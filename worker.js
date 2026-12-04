@@ -93,38 +93,41 @@ export default {
       return Response.json({ success: true });
     }
 
-    // 3A. Endpoint Sync Massal Program Detail -> D1 (sales_detail)
+   // 3A. Endpoint Sync Massal Program Detail -> D1 (sales_detail)
     if (url.pathname === "/api/sync/sales-detail" && request.method === "POST") {
-      const auth = request.headers.get("Authorization") || "";
-      if (auth !== "Bearer QMAPS_SYNC_2027") {
-        return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
-      }
-      const { headers, rows } = await request.json();
-      if (Array.isArray(headers) && headers.length > 0) {
-        await env.DB.prepare(
-          "INSERT OR REPLACE INTO sales_detail (uniq_id, tanggal, raw_json) VALUES ('__META_HEADERS__', '', ?)"
-        ).bind(JSON.stringify(headers)).run();
-      }
-      if (!Array.isArray(rows) || rows.length === 0) {
-        return Response.json({ success: true, inserted: 0 });
-      }
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        if (auth !== "Bearer QMAPS_SYNC_2027") {
+          return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
+        }
+        const { headers, rows } = await request.json();
+        const stmt = env.DB.prepare(`
+          INSERT OR REPLACE INTO sales_detail
+          (uniq_id, tanggal, amo, wh, reg, salesman, program, reward, cust_id, cust_name, raw_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
 
-      const stmt = env.DB.prepare(`
-        INSERT OR REPLACE INTO sales_detail
-        (uniq_id, tanggal, amo, wh, reg, salesman, program, reward, cust_id, cust_name, raw_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
+        const batch = [];
+        if (Array.isArray(headers) && headers.length > 0) {
+          batch.push(stmt.bind("__META_HEADERS__", "", "", "", "", "", "", "", "", "", JSON.stringify(headers)));
+        }
+        if (Array.isArray(rows)) {
+          for (const r of rows) {
+            batch.push(stmt.bind(
+              String(r.uniq_id || ""), String(r.tanggal || ""), String(r.amo || ""),
+              String(r.wh || ""), String(r.reg || ""), String(r.salesman || ""),
+              String(r.program || ""), String(r.reward || ""), String(r.cust_id || ""),
+              String(r.cust_name || ""), JSON.stringify(r.rawRow || [])
+            ));
+          }
+        }
 
-      const batch = rows.map(r => stmt.bind(
-        r.uniq_id, r.tanggal || "", r.amo || "", r.wh || "", r.reg || "",
-        r.salesman || "", r.program || "", r.reward || "", r.cust_id || "", r.cust_name || "",
-        JSON.stringify(r.rawRow || [])
-      ));
-
-      await env.DB.batch(batch);
-      return Response.json({ success: true, inserted: rows.length });
+        if (batch.length > 0) await env.DB.batch(batch);
+        return Response.json({ success: true, inserted: rows ? rows.length : 0 });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
     }
-
     // 3B. Endpoint Baca Cepat Program Detail (< 50ms) dari D1
     if (url.pathname === "/api/sales-detail") {
       const amo = (url.searchParams.get("amo") || "ALL").toUpperCase();

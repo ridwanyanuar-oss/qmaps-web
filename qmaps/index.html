@@ -5497,31 +5497,23 @@ function selectSidebarLeaf(btn) {
   updateSdRealProgress(startOffset, estimatedTotal, 'Menghubungi Server Program...');
 
   try {
-    const res = await callAppsScript(
-      {
-        action: 'getSalesDetail',
-        amo: document.getElementById('sdFilterAmo')?.value || 'ALL',
-        wh: document.getElementById('sdFilterWh')?.value || 'ALL',
-        region: document.getElementById('sdFilterRegion')?.value || 'ALL',
-        salesMan: document.getElementById('sdFilterSalesMan')?.value || '',
-        program: document.getElementById('sdFilterProgram')?.value || 'ALL',
-        reward: document.getElementById('sdFilterReward')?.value || 'ALL',
-        custId: document.getElementById('sdFilterCustId')?.value || '',
-        custName: document.getElementById('sdFilterCustName')?.value || '',
-        dateFrom: document.getElementById('sdFilterDateFrom')?.value || '',
-        dateTo: document.getElementById('sdFilterDateTo')?.value || '',
-        offset: String(startOffset),
-        limit: String(SD_BATCH_LIMIT)
-      },
-      (prog) => {
-        const batchSpan = Math.max(1, estimatedTotal - startOffset);
-        const estRows = startOffset + Math.round(batchSpan * (prog.ratio || 0));
-        const statusMsg = prog.phase === 'downloading'
-          ? `Mengunduh Program (${Math.round((prog.bytesLoaded || 0) / 1024)} KB)...`
-          : 'Memproses Data Program...';
-        updateSdRealProgress(estRows, estimatedTotal, statusMsg);
-      }
-    );
+    const sdQuery = new URLSearchParams({
+      amo: document.getElementById('sdFilterAmo')?.value || 'ALL',
+      wh: document.getElementById('sdFilterWh')?.value || 'ALL',
+      region: document.getElementById('sdFilterRegion')?.value || 'ALL',
+      salesMan: document.getElementById('sdFilterSalesMan')?.value || '',
+      program: document.getElementById('sdFilterProgram')?.value || 'ALL',
+      reward: document.getElementById('sdFilterReward')?.value || 'ALL',
+      custId: document.getElementById('sdFilterCustId')?.value || '',
+      custName: document.getElementById('sdFilterCustName')?.value || '',
+      dateFrom: document.getElementById('sdFilterDateFrom')?.value || '',
+      dateTo: document.getElementById('sdFilterDateTo')?.value || '',
+      offset: String(startOffset),
+      limit: String(SD_BATCH_LIMIT)
+    });
+    updateSdRealProgress(startOffset + Math.round((estimatedTotal - startOffset) * 0.4), estimatedTotal, 'Menarik dari Cloudflare D1...');
+    const d1Resp = await fetch(`https://ktng.asia/api/sales-detail?${sdQuery.toString()}`);
+    const res = await d1Resp.json();
 
     if (!res || !res.success) {
       showToast((res && res.message) ? res.message : 'Gagal menarik data Program Detail.', 'error');
@@ -5771,44 +5763,52 @@ function selectSidebarLeaf(btn) {
     let successCount = 0;
 
     try {
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        updateSdRealProgress(i, items.length, `Mengunduh PDF (${i + 1}/${items.length}) • ${item.folder}...`);
+     let completedCount = 0;
+        let nextIndex = 0;
+        const CONCURRENCY = 6; // Unduh 6 PDF secara bersamaan
 
-        let pdfBytes = null;
-        try {
-          // 1. Coba fetch langsung jika URL publik mendukung CORS
-          const directResp = await fetch(item.url);
-          if (directResp.ok) {
-            const buf = await directResp.arrayBuffer();
-            if (buf.byteLength > 100) pdfBytes = new Uint8Array(buf);
-          }
-        } catch (e) {}
+        const downloadWorker = async () => {
+          while (nextIndex < items.length) {
+            const currentIdx = nextIndex++;
+            const item = items[currentIdx];
 
-        // 2. Jika terblokir CORS / Google Drive private, ambil melalui proxy Apps Script
-        if (!pdfBytes) {
-          try {
-            const proxyRes = await callAppsScript({
-              action: 'fetchPdfBase64',
-              url: item.url
-            });
-            if (proxyRes && proxyRes.success && proxyRes.base64) {
-              const binStr = atob(proxyRes.base64);
-              const len = binStr.length;
-              const bytes = new Uint8Array(len);
-              for (let b = 0; b < len; b++) bytes[b] = binStr.charCodeAt(b);
-              pdfBytes = bytes;
+            let pdfBytes = null;
+            try {
+              const directResp = await fetch(item.url);
+              if (directResp.ok) {
+                const buf = await directResp.arrayBuffer();
+                if (buf.byteLength > 100) pdfBytes = new Uint8Array(buf);
+              }
+            } catch (e) {}
+
+            if (!pdfBytes) {
+              try {
+                const proxyRes = await callAppsScript({
+                  action: 'fetchPdfBase64',
+                  url: item.url
+                });
+                if (proxyRes && proxyRes.success && proxyRes.base64) {
+                  const binStr = atob(proxyRes.base64);
+                  const len = binStr.length;
+                  const bytes = new Uint8Array(len);
+                  for (let b = 0; b < len; b++) bytes[b] = binStr.charCodeAt(b);
+                  pdfBytes = bytes;
+                }
+              } catch (err) {}
             }
-          } catch (err) {}
-        }
 
-        if (pdfBytes) {
-          const regionSubFolder = rootFolder.folder(item.folder);
-          regionSubFolder.file(item.fileName, pdfBytes);
-          successCount++;
-        }
-      }
+            if (pdfBytes) {
+              const regionSubFolder = rootFolder.folder(item.folder);
+              regionSubFolder.file(item.fileName, pdfBytes);
+              successCount++;
+            }
 
+            completedCount++;
+            updateSdRealProgress(completedCount, items.length, `Mengunduh PDF (${completedCount}/${items.length}) • ${item.folder}...`);
+          }
+        };
+
+        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, () => downloadWorker()));
       if (successCount === 0) {
         showToast('Gagal mengunduh file PDF dari server/Drive. Pastikan endpoint proxy Code.gs sudah di-deploy.', 'error');
         return;

@@ -1,8 +1,17 @@
 {
   "name": "qmaps-portal",
+  "main": "worker.js",
   "compatibility_date": "2026-12-04",
   "assets": {
     "directory": "./qmaps",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "qmaps-db",
+      "database_id": "6f68d908-7ac4-467b-9361-f6cb38070a95"
+    }
+  ]
 }

@@ -2,7 +2,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // 1. Endpoint Sync Massal dari Google Sheets ke D1 (Batch Upsert)
+    // 1. Endpoint Sync Massal dari Google Sheets ke D1
     if (url.pathname === "/api/sync/customers" && request.method === "POST") {
       const auth = request.headers.get("Authorization") || "";
       if (auth !== "Bearer QMAPS_SYNC_2027") {
@@ -33,25 +33,55 @@ export default {
       return Response.json({ success: true, inserted: rows.length });
     }
 
-    // 2. Endpoint Baca Data Cepat (< 50ms) untuk Peta & Inquiry
+    // 2. Endpoint Baca Data Cepat (< 50ms) untuk Peta & Customer Inquiry
     if (url.pathname === "/api/customers") {
-      const reg = url.searchParams.get("reg") || "";
-      const wh = url.searchParams.get("wh") || "";
+      const regionsParam = url.searchParams.get("regions") || "";
+      const isAll = url.searchParams.get("all") === "1";
       const includeRaw = url.searchParams.get("includeRaw") === "1";
+      const limit = Math.min(20000, parseInt(url.searchParams.get("limit") || "5000", 10));
+      const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
+
       const cols = includeRaw
         ? "*"
         : "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status";
 
       let query = `SELECT ${cols} FROM customers`;
       const params = [];
-      const conds = [];
-      if (reg && reg !== "ALL") { conds.push("reg = ?"); params.push(reg); }
-      if (wh && wh !== "ALL") { conds.push("wh = ?"); params.push(wh); }
-      if (conds.length > 0) query += " WHERE " + conds.join(" AND ");
-      query += " LIMIT 5000";
+
+      if (!isAll && regionsParam) {
+        const regList = regionsParam.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+        if (regList.length > 0) {
+          const placeholders = regList.map(() => "?").join(",");
+          query += ` WHERE reg IN (${placeholders})`;
+          params.push(...regList);
+        }
+      }
+
+      query += ` LIMIT ? OFFSET ?`;
+      params.push(limit, offset);
 
       const { results } = await env.DB.prepare(query).bind(...params).all();
-      return Response.json({ success: true, customers: results });
+      const mapped = results.map(r => ({
+        id: r.id,
+        customer: r.customer,
+        name: r.company || r.customer || r.id,
+        company: r.company,
+        amo: r.amo,
+        wh: r.wh,
+        reg: r.reg,
+        srName: r.nama_sr,
+        srNik: r.nik,
+        category: r.channel || "Outlet",
+        channel: r.channel,
+        lat: r.latitude,
+        lng: r.longitude,
+        kppStatus: r.kpp_status,
+        phone: r.phone,
+        status: r.outlet_status || "Belum",
+        rawRow: includeRaw && r.raw_json ? JSON.parse(r.raw_json) : undefined
+      }));
+
+      return Response.json({ success: true, customers: mapped });
     }
 
     // 3. Endpoint Check-In Real-Time dari APK Mobile & Web

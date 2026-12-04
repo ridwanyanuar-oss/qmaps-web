@@ -2,7 +2,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // 1. Endpoint Sync Massal dari Google Sheets ke D1
+    // 1. Endpoint Sync Massal dari Google Sheets ke D1 (Callsheet / Customers)
     if (url.pathname === "/api/sync/customers" && request.method === "POST") {
       const auth = request.headers.get("Authorization") || "";
       if (auth !== "Bearer QMAPS_SYNC_2027") {
@@ -91,6 +91,111 @@ export default {
         "UPDATE customers SET outlet_status = 'Sukses', updated_at = ? WHERE id = ?"
       ).bind(new Date().toISOString(), body.customerId).run();
       return Response.json({ success: true });
+    }
+
+    // 3A. Endpoint Sync Massal Program Detail -> D1 (sales_detail)
+    if (url.pathname === "/api/sync/sales-detail" && request.method === "POST") {
+      const auth = request.headers.get("Authorization") || "";
+      if (auth !== "Bearer QMAPS_SYNC_2027") {
+        return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
+      }
+      const { headers, rows } = await request.json();
+      if (Array.isArray(headers) && headers.length > 0) {
+        await env.DB.prepare(
+          "INSERT OR REPLACE INTO sales_detail (uniq_id, tanggal, raw_json) VALUES ('__META_HEADERS__', '', ?)"
+        ).bind(JSON.stringify(headers)).run();
+      }
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return Response.json({ success: true, inserted: 0 });
+      }
+
+      const stmt = env.DB.prepare(`
+        INSERT OR REPLACE INTO sales_detail
+        (uniq_id, tanggal, amo, wh, reg, salesman, program, reward, cust_id, cust_name, raw_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      const batch = rows.map(r => stmt.bind(
+        r.uniq_id, r.tanggal || "", r.amo || "", r.wh || "", r.reg || "",
+        r.salesman || "", r.program || "", r.reward || "", r.cust_id || "", r.cust_name || "",
+        JSON.stringify(r.rawRow || [])
+      ));
+
+      await env.DB.batch(batch);
+      return Response.json({ success: true, inserted: rows.length });
+    }
+
+    // 3B. Endpoint Baca Cepat Program Detail (< 50ms) dari D1
+    if (url.pathname === "/api/sales-detail") {
+      const amo = (url.searchParams.get("amo") || "ALL").toUpperCase();
+      const wh = (url.searchParams.get("wh") || "ALL").toUpperCase();
+      const reg = (url.searchParams.get("region") || "ALL").toUpperCase();
+      const salesMan = (url.searchParams.get("salesMan") || "").trim().toUpperCase();
+      const program = (url.searchParams.get("program") || "ALL").toUpperCase();
+      const reward = (url.searchParams.get("reward") || "ALL").toUpperCase();
+      const custId = (url.searchParams.get("custId") || "").trim().toUpperCase();
+      const custName = (url.searchParams.get("custName") || "").trim().toUpperCase();
+      const dateFrom = (url.searchParams.get("dateFrom") || "").trim();
+      const dateTo = (url.searchParams.get("dateTo") || "").trim();
+      const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
+      const limit = Math.min(5000, Math.max(1, parseInt(url.searchParams.get("limit") || "5000", 10)));
+
+      const conds = ["uniq_id != '__META_HEADERS__'"];
+      const params = [];
+
+      if (amo !== "ALL") { conds.push("amo = ?"); params.push(amo); }
+      if (wh !== "ALL") { conds.push("wh = ?"); params.push(wh); }
+      if (reg !== "ALL") { conds.push("reg = ?"); params.push(reg); }
+      if (program !== "ALL") { conds.push("program = ?"); params.push(program); }
+      if (reward !== "ALL") { conds.push("reward = ?"); params.push(reward); }
+      if (dateFrom) { conds.push("tanggal >= ?"); params.push(dateFrom); }
+      if (dateTo) { conds.push("tanggal <= ?"); params.push(dateTo); }
+      if (salesMan) { conds.push("salesman LIKE ?"); params.push(`%${salesMan}%`); }
+      if (custId) { conds.push("cust_id LIKE ?"); params.push(`%${custId}%`); }
+      if (custName) { conds.push("cust_name LIKE ?"); params.push(`%${custName}%`); }
+
+      const whereSql = "WHERE " + conds.join(" AND ");
+
+      const metaRow = await env.DB.prepare("SELECT raw_json FROM sales_detail WHERE uniq_id = '__META_HEADERS__'").first();
+      const headers = metaRow && metaRow.raw_json ? JSON.parse(metaRow.raw_json) : [];
+
+      const countRes = await env.DB.prepare(`SELECT COUNT(*) as total FROM sales_detail ${whereSql}`).bind(...params).first();
+      const totalMatched = Number(countRes?.total || 0);
+
+      const dataRes = await env.DB.prepare(
+        `SELECT raw_json FROM sales_detail ${whereSql} ORDER BY tanggal ASC, amo ASC, wh ASC, reg ASC LIMIT ? OFFSET ?`
+      ).bind(...params, limit, offset).all();
+
+      const rows = (dataRes.results || []).map(item => JSON.parse(item.raw_json || "[]"));
+
+      let filterOptions = null;
+      if (offset === 0) {
+        const [amos, whs, regs, progs, rews] = await Promise.all([
+          env.DB.prepare("SELECT DISTINCT amo FROM sales_detail WHERE amo != '' AND uniq_id != '__META_HEADERS__' ORDER BY amo").all(),
+          env.DB.prepare("SELECT DISTINCT wh FROM sales_detail WHERE wh != '' AND uniq_id != '__META_HEADERS__' ORDER BY wh").all(),
+          env.DB.prepare("SELECT DISTINCT reg FROM sales_detail WHERE reg != '' AND uniq_id != '__META_HEADERS__' ORDER BY reg").all(),
+          env.DB.prepare("SELECT DISTINCT program FROM sales_detail WHERE program != '' AND uniq_id != '__META_HEADERS__' ORDER BY program").all(),
+          env.DB.prepare("SELECT DISTINCT reward FROM sales_detail WHERE reward != '' AND uniq_id != '__META_HEADERS__' ORDER BY reward").all()
+        ]);
+        filterOptions = {
+          amo: (amos.results || []).map(r => r.amo),
+          wh: (whs.results || []).map(r => r.wh),
+          region: (regs.results || []).map(r => r.reg),
+          program: (progs.results || []).map(r => r.program),
+          reward: (rews.results || []).map(r => r.reward)
+        };
+      }
+
+      return Response.json({
+        success: true,
+        headers,
+        rows,
+        totalMatched,
+        offset,
+        nextOffset: offset + rows.length,
+        hasMore: (offset + rows.length) < totalMatched,
+        filterOptions
+      });
     }
 
     // 4. Sajikan Halaman Web Portal dari Folder ./qmaps

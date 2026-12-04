@@ -3878,7 +3878,7 @@ function startNavigationTo(destLat, destLng, labelName) {
       }).catch(() => {});
     }
 
-   async function loadCallsheetCustomers(region, notify = false, includeRaw = false, onProgress = null) {
+  async function loadCallsheetCustomers(region, notify = false, includeRaw = false, onProgress = null) {
       const cacheKey = `qmaps_cache_data_${region}`;
       const container = document.getElementById('outletListContainer');
 
@@ -3906,34 +3906,55 @@ function startNavigationTo(destLat, destLng, labelName) {
         container.innerHTML = `
           <div class="bg-white rounded-2xl p-6 text-center border border-slate-100 shadow-card space-y-2">
             <div class="w-6 h-6 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin mx-auto"></div>
-            <p class="text-xs font-bold text-slate-500">Memuat data Callsheet & Leveling Lvl untuk: ${region}...</p>
+            <p class="text-xs font-bold text-slate-500">Memuat data cepat dari Cloudflare D1...</p>
           </div>
         `;
       }
 
-      // 2. Sinkronkan data terbaru di latar belakang (hanya kirim rawRow jika includeRaw = true)
-    try {
-    const res = await callAppsScript({
-      action: 'getCustomers',
-      region: region,
-      includeRaw: includeRaw ? '1' : ''
-    }, onProgress);
-        if (res && res.success) {
+      try {
+        // 2. Susun Parameter Query ke Cloudflare D1 (/api/customers)
+        const pos = String((state.currentUser && state.currentUser.position) || '').toUpperCase().trim();
+        const isAreaMgr = pos === 'AREA MANAGER';
+        const regionsList = (Array.isArray(state.allowedRegions) && state.allowedRegions.length > 0)
+          ? state.allowedRegions
+          : [region];
 
-          state.outlets = res.customers || [];
-          state.srPoints = res.srPoints || [];
-          state.monitoringLinks = res.links || [];
-          state.dbHeaders = res.dbHeaders || [];
-          renderMyMenuLinks(state.monitoringLinks);
-          state.allowedRegions = res.allowedRegions || [region];
-          state.isSupervisorOrAbove = Boolean(res.isSupervisorOrAbove);
-          state.callsheetInfoMessage = res.message || '';
+        const d1Params = new URLSearchParams({
+          limit: '10000',
+          includeRaw: includeRaw ? '1' : '0'
+        });
+
+        if (isAreaMgr) {
+          d1Params.set('all', '1');
+        } else {
+          d1Params.set('regions', regionsList.join(','));
+        }
+
+        if (typeof onProgress === 'function') {
+          onProgress({ phase: 'downloading', ratio: 0.4, bytesLoaded: 0, bytesTotal: 0 });
+        }
+
+        // 3. Tarik Data Outlet dari Cloudflare D1 (< 50ms)
+        const d1Response = await fetch(`https://ktng.asia/api/customers?${d1Params.toString()}`);
+        const d1Json = await d1Response.json();
+
+        if (typeof onProgress === 'function') {
+          onProgress({ phase: 'done', ratio: 1 });
+        }
+
+        if (d1Json && d1Json.success && Array.isArray(d1Json.customers)) {
+          state.outlets = d1Json.customers;
+          state.callsheetInfoMessage = `Berhasil memuat ${state.outlets.length} customer dari Cloudflare D1.`;
 
           try {
-            localStorage.setItem('qmaps_sr_points', JSON.stringify(state.srPoints));
-            // Simpan versi ringan (tanpa rawRow 67 kolom) ke cache agar tidak melebihi batas 5MB localStorage
             const lightCustomers = state.outlets.map(({ rawRow, ...rest }) => rest);
-            localStorage.setItem(cacheKey, JSON.stringify({ ...res, customers: lightCustomers }));
+            localStorage.setItem(cacheKey, JSON.stringify({
+              customers: lightCustomers,
+              srPoints: state.srPoints,
+              links: state.monitoringLinks,
+              allowedRegions: state.allowedRegions,
+              isSupervisorOrAbove: state.isSupervisorOrAbove
+            }));
           } catch (e) {}
 
           updateScopeLabels();
@@ -3941,18 +3962,19 @@ function startNavigationTo(destLat, destLng, labelName) {
           renderOutlets();
           renderOutletsOnMap();
           renderSrPointsOnMap();
+
           if (notify) {
-            showToast(`Data diperbarui (${state.outlets.length} outlet${state.isSupervisorOrAbove ? ', ' + state.srPoints.length + ' titik SR' : ''})`, 'success');
+            showToast(`Data D1 diperbarui (${state.outlets.length} outlet)`, 'success');
           }
         }
       } catch (err) {
+        console.error('Gagal menarik dari D1:', err);
         if (state.outlets.length === 0) {
-          state.callsheetInfoMessage = err.message;
+          state.callsheetInfoMessage = 'Gagal terhubung ke server D1.';
           renderOutlets();
         }
       }
     }
-
     // =========================================================================
     // 9. FORM LOGIN & VALIDASI SHEET LVL
     // =========================================================================
@@ -4653,13 +4675,19 @@ let cachedOrgUsers = [];
 
       showToast(`Check-In Sukses di ${outlet.name}!`, 'success');
 
-      if (state.currentUser) {
+     if (state.currentUser) {
         callAppsScript({
           action: 'checkin',
           region: state.currentUser.region,
           customerId: outlet.id,
           lat: state.lat !== null ? String(state.lat) : '',
           lng: state.lng !== null ? String(state.lng) : ''
+        }).catch(() => {});
+
+        fetch('https://ktng.asia/api/checkin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ customerId: outlet.id })
         }).catch(() => {});
       }
     }

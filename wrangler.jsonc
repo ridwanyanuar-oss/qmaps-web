@@ -2,6 +2,8 @@
   "name": "qmaps-portal",
   "compatibility_date": "2026-12-04",
   "assets": {
-    "directory": "./qmaps"
+    "directory": "./qmaps",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
   }
 }

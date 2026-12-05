@@ -1833,73 +1833,76 @@
             </div>
           </div>
 
-          <!-- Filter Box Lengkap (Amo, WH, Region, Salesman, Program, Reward Program, Id Cust, Cust Name, Week, Tanggal) -->
-         <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 md:grid-cols-4 gap-1.5 text-[10px] shrink-0">
-            <!-- Kolom 1: Amo, WH, Region -->
-            <div class="space-y-1">
-              <div class="flex items-center gap-1.5">
-                <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Amo</label>
-                <select id="sdFilterAmo" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
-                  <option value="ALL">ALL</option>
-                </select>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <label class="w-24 text-right font-semibold text-slate-700 shrink-0">WH</label>
-                <select id="sdFilterWh" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
-                  <option value="ALL">ALL</option>
-                </select>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Region</label>
-                <select id="sdFilterRegion" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800">
-                  <option value="ALL">ALL</option>
-                </select>
-              </div>
+         <!-- Filter Box 2 Baris x 5 Kolom: (AMO | REGION | CUSTOMER | PROGRAM | Start Date) / (WH | SALESMAN | COMPANY | LOYALTY | End Date) -->
+          <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 md:grid-cols-5 gap-x-2.5 gap-y-1.5 text-[10px] shrink-0">
+            <!-- Baris 1 Kolom 1: AMO -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-700 shrink-0">AMO</label>
+              <select id="sdFilterAmo" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
+                <option value="ALL">ALL</option>
+              </select>
             </div>
 
-            <!-- Kolom 2: Salesman, Program, Reward Program -->
-            <div class="space-y-1">
-              <div class="flex items-center gap-1.5">
-                <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Salesman</label>
-                <input type="text" id="sdFilterSalesMan" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="NIK / Nama Salesman..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
-              </div>
-              <div class="flex items-center gap-1.5">
-                <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Program</label>
-                <select id="sdFilterProgram" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800">
-                  <option value="ALL">ALL</option>
-                </select>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Reward Program</label>
-                <select id="sdFilterReward" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800">
-                  <option value="ALL">ALL</option>
-                </select>
-              </div>
+            <!-- Baris 1 Kolom 2: REGION -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-700 shrink-0">REGION</label>
+              <select id="sdFilterRegion" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800">
+                <option value="ALL">ALL</option>
+              </select>
             </div>
 
-            <!-- Kolom 3: Id Cust, Cust Name, Week -->
-            <div class="space-y-1">
-              <div class="flex items-center gap-1.5">
-                <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Id Cust</label>
-                <input type="text" id="sdFilterCustId" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="Id Cust..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
-              </div>
-              <div class="flex items-center gap-1.5">
-                <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Cust Name</label>
-                <input type="text" id="sdFilterCustName" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="Cust Name..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
-              </div>
-              
+            <!-- Baris 1 Kolom 3: CUSTOMER (sebelumnya Id Cust) -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-700 shrink-0">CUSTOMER</label>
+              <input type="text" id="sdFilterCustId" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="CUSTOMER..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
             </div>
 
-            <!-- Kolom 4: Tanggal (Start Date - End Date) -->
-            <div class="space-y-1">
-              <div class="flex items-center gap-1.5">
-                <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
-                <input type="date" id="sdFilterDateFrom" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
-              </div>
-              <div class="flex items-center gap-1.5">
-                <label class="w-24 text-right font-semibold text-slate-700 shrink-0">End Date</label>
-                <input type="date" id="sdFilterDateTo" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
-              </div>
+            <!-- Baris 1 Kolom 4: PROGRAM -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-700 shrink-0">PROGRAM</label>
+              <select id="sdFilterProgram" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <!-- Baris 1 Kolom 5: Start Date -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
+              <input type="date" id="sdFilterDateFrom" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
+            </div>
+
+            <!-- Baris 2 Kolom 1: WH -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-700 shrink-0">WH</label>
+              <select id="sdFilterWh" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <!-- Baris 2 Kolom 2: SALESMAN -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-700 shrink-0">SALESMAN</label>
+              <input type="text" id="sdFilterSalesMan" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="NIK / Nama Salesman..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
+            </div>
+
+            <!-- Baris 2 Kolom 3: COMPANY (sebelumnya Cust Name) -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-700 shrink-0">COMPANY</label>
+              <input type="text" id="sdFilterCustName" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="COMPANY..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
+            </div>
+
+            <!-- Baris 2 Kolom 4: LOYALTY (sebelumnya Reward Program) -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-700 shrink-0">LOYALTY</label>
+              <select id="sdFilterReward" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <!-- Baris 2 Kolom 5: End Date -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label>
+              <input type="date" id="sdFilterDateTo" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
             </div>
           </div>
 

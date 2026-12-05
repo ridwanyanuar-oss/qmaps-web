@@ -2880,6 +2880,7 @@ function getRedMotor3DSvg(w = 34, h = 46) {
 
       outletMarkersLayer = L.layerGroup().addTo(gojekMap);
       srMarkersLayer = L.layerGroup().addTo(gojekMap);
+      cctvMarkersLayer = L.layerGroup().addTo(gojekMap);
 
       const updateMapViewportRender = () => {
         const mapEl = document.getElementById('gojekLiveMap');
@@ -2900,6 +2901,7 @@ if (state.lat !== null && state.lng !== null) {
       }
       renderOutletsOnMap(true);
       renderSrPointsOnMap();
+      renderCctvPointsOnMap();
       setTimeout(() => { if (gojekMap) gojekMap.invalidateSize(true); }, 250);
     }
 
@@ -3052,6 +3054,111 @@ function startNavigationTo(destLat, destLng, labelName) {
     duration: 0.9
   });
 }
+
+let cctvMarkersLayer = null;
+
+    const QMAPS_CCTV_LOCATIONS = [
+      // WH Banjarmasin
+      { wh: 'Banjarmasin', label: 'Mess Asam-Asam (In Door)', lat: -3.9182, lng: 115.0725, loc: 'Asam-Asam, Tanah Laut' },
+      { wh: 'Banjarmasin', label: 'Mess Asam-Asam (Out Door)', lat: -3.9188, lng: 115.0732, loc: 'Asam-Asam, Tanah Laut' },
+      { wh: 'Banjarmasin', label: 'Mess Kapuas (In Door)', lat: -3.0085, lng: 114.3876, loc: 'Kuala Kapuas, Kalteng' },
+      { wh: 'Banjarmasin', label: 'Mess Kapuas (Out Door)', lat: -3.0091, lng: 114.3883, loc: 'Kuala Kapuas, Kalteng' },
+      { wh: 'Banjarmasin', label: 'Mess Karang Anyar (In Door)', lat: -3.4425, lng: 114.8124, loc: 'Karang Anyar, Banjarbaru' },
+      { wh: 'Banjarmasin', label: 'Mess Karang Anyar (Out Door)', lat: -3.4431, lng: 114.8130, loc: 'Karang Anyar, Banjarbaru' },
+      { wh: 'Banjarmasin', label: 'Mess Pelaihari (In Door)', lat: -3.8021, lng: 114.7642, loc: 'Pelaihari, Tanah Laut' },
+      { wh: 'Banjarmasin', label: 'Mess Pelaihari (Out Door)', lat: -3.8027, lng: 114.7649, loc: 'Pelaihari, Tanah Laut' },
+      // WH Batulicin
+      { wh: 'Batulicin', label: 'Cantung 2', lat: -3.0645, lng: 116.0124, loc: 'Cantung, Kotabaru' },
+      { wh: 'Batulicin', label: 'Cantung', lat: -3.0652, lng: 116.0131, loc: 'Cantung, Kotabaru' },
+      { wh: 'Batulicin', label: 'Kotabaru 2', lat: -3.2375, lng: 116.2248, loc: 'Pulau Laut, Kotabaru' },
+      { wh: 'Batulicin', label: 'Kotabaru', lat: -3.2382, lng: 116.2255, loc: 'Pulau Laut, Kotabaru' },
+      { wh: 'Batulicin', label: 'Lontar', lat: -3.9812, lng: 116.0485, loc: 'Lontar, Pulau Laut Barat' },
+      { wh: 'Batulicin', label: 'Lontar 2', lat: -3.9819, lng: 116.0492, loc: 'Lontar, Pulau Laut Barat' },
+      { wh: 'Batulicin', label: 'Sungai Danau 2', lat: -3.7764, lng: 115.3942, loc: 'Sungai Danau, Satui' },
+      { wh: 'Batulicin', label: 'Sungai Danau', lat: -3.7771, lng: 115.3949, loc: 'Sungai Danau, Satui' },
+      // WH Hulu Sungai
+      { wh: 'Hulu Sungai', label: 'IP Camera Outdoor PTZ With Cloud Sim', lat: -2.4185, lng: 115.2492, loc: 'Area Hulu Sungai' },
+      { wh: 'Hulu Sungai', label: 'Mess Ampah 1', lat: -1.8024, lng: 115.1542, loc: 'Ampah, Barito Timur' },
+      { wh: 'Hulu Sungai', label: 'Mess Ampah 2', lat: -1.8031, lng: 115.1549, loc: 'Ampah, Barito Timur' },
+      { wh: 'Hulu Sungai', label: 'Mess Amuntai', lat: -2.4172, lng: 115.2485, loc: 'Amuntai, HSU' },
+      { wh: 'Hulu Sungai', label: 'Mess Amuntai 2', lat: -2.4179, lng: 115.2491, loc: 'Amuntai, HSU' },
+      { wh: 'Hulu Sungai', label: 'Mess Bontok 1', lat: -1.7215, lng: 114.8432, loc: 'Buntok, Barito Selatan' },
+      { wh: 'Hulu Sungai', label: 'Mess Bontok 2', lat: -1.7222, lng: 114.8439, loc: 'Buntok, Barito Selatan' },
+      { wh: 'Hulu Sungai', label: 'Mess Muara Teweh 1', lat: -0.9542, lng: 114.8965, loc: 'Muara Teweh, Barito Utara' },
+      { wh: 'Hulu Sungai', label: 'Mess Muara Teweh 2', lat: -0.9549, lng: 114.8972, loc: 'Muara Teweh, Barito Utara' },
+      { wh: 'Hulu Sungai', label: 'Mess Rantau', lat: -2.9365, lng: 115.1432, loc: 'Rantau, Tapin' },
+      { wh: 'Hulu Sungai', label: 'Mess Tanjung 2', lat: -2.1642, lng: 115.3821, loc: 'Tanjung, Tabalong' },
+      { wh: 'Hulu Sungai', label: 'Mess Tanjung 1', lat: -2.1635, lng: 115.3814, loc: 'Tanjung, Tabalong' }
+    ];
+
+    function openCctvFromMap(whName, camLabel) {
+      if (gojekMap) gojekMap.closePopup();
+      const cctvLeaf = document.querySelector('[data-sidebar-leaf="cctv-bardi"]');
+      if (cctvLeaf && typeof selectSidebarLeaf === 'function') {
+        selectSidebarLeaf(cctvLeaf);
+      }
+      const targetUrl = `https://cctv.ktng.asia/playback?wh=${encodeURIComponent(whName)}&cam=${encodeURIComponent(camLabel)}`;
+      openMyMenuItem(`Live Mess CCTV • ${camLabel}`, targetUrl);
+    }
+
+    function renderCctvPointsOnMap() {
+      if (!gojekMap || !cctvMarkersLayer) return;
+      cctvMarkersLayer.clearLayers();
+
+      const pos = String((state.currentUser && state.currentUser.position) || '').toUpperCase().trim();
+      const userWh = String((state.currentUser && state.currentUser.wh) || '').toUpperCase().trim();
+
+      const visibleCams = QMAPS_CCTV_LOCATIONS.filter(cam => {
+        if (pos === 'AREA MANAGER') return true;
+        if (!userWh) return true;
+        return userWh.includes(cam.wh.toUpperCase());
+      });
+
+      visibleCams.forEach(cam => {
+        const cctvPinHtml = `
+          <div style="width:30px;height:30px;border-radius:999px;background:radial-gradient(circle at 35% 35%, #0284c7 0%, #0f172a 100%);border:2px solid #38bdf8;box-shadow:0 2px 8px rgba(2,132,199,0.75);display:flex;align-items:center;justify-content:center;color:#ffffff;cursor:pointer;" title="${cam.label}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16.75 12h3.632a1 1 0 0 1 .894 1.447l-2.034 4.069a1 1 0 0 1-1.708.134l-2.124-2.97"/>
+              <path d="M17.106 9.053a1 1 0 0 1 .447 1.341l-3.106 6.211a1 1 0 0 1-1.342.447L3.61 12.3a2.92 2.92 0 0 1-1.3-3.91L3.69 5.6a2.92 2.92 0 0 1 3.92-1.3z"/>
+              <path d="M2 19h3.76a2 2 0 0 0 1.8-1.1L9 15"/>
+              <path d="M2 21v-4"/>
+              <circle cx="7" cy="9" r="1" fill="currentColor"/>
+            </svg>
+          </div>
+        `;
+
+        const cctvIcon = L.divIcon({
+          html: cctvPinHtml,
+          className: 'gojek-vehicle-wrapper',
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+
+        const safeWh = cam.wh.replace(/'/g, "\\'");
+        const safeLabel = cam.label.replace(/'/g, "\\'");
+
+        const marker = L.marker([cam.lat, cam.lng], { icon: cctvIcon, zIndexOffset: 850 });
+        marker.bindPopup(`
+          <div style="font-family:system-ui,-apple-system,sans-serif;min-width:205px;line-height:1.35;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+              <span style="background:#0284c7;color:#ffffff;font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:999px;">📹 CCTV MESS</span>
+              <span style="background:#e0f2fe;color:#0369a1;font-size:9px;font-weight:800;padding:2px 6px;border-radius:6px;">WH ${cam.wh.toUpperCase()}</span>
+            </div>
+            <div style="font-size:12px;font-weight:800;color:#0f172a;margin-top:2px;">${cam.label}</div>
+            <div style="font-size:10px;color:#475569;margin-top:2px;">📍 ${cam.loc}</div>
+            <div style="margin-top:8px;padding-top:6px;border-top:1px dashed #cbd5e1;display:flex;justify-content:flex-end;">
+              <button type="button" onclick="openCctvFromMap('${safeWh}', '${safeLabel}')"
+                style="width:100%;padding:6px 10px;border-radius:8px;background:linear-gradient(135deg,#0284c7,#1d4ed8);color:#ffffff;border:none;font-size:10.5px;font-weight:800;cursor:pointer;box-shadow:0 2px 6px rgba(2,132,199,0.4);">
+                ▶ Buka Live CCTV
+              </button>
+            </div>
+          </div>
+        `);
+
+        marker.addTo(cctvMarkersLayer);
+      });
+    }
+    
    function renderSrPointsOnMap() {
       if (!gojekMap || !srMarkersLayer) return;
       srMarkersLayer.clearLayers();

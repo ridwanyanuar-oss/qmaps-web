@@ -3097,8 +3097,8 @@ let cctvMarkersLayer = null;
       if (cctvLeaf && typeof selectSidebarLeaf === 'function') {
         selectSidebarLeaf(cctvLeaf);
       }
-      const targetUrl = `https://cctv.ktng.asia/playback?wh=${encodeURIComponent(whName)}&cam=${encodeURIComponent(camLabel)}`;
-      openMyMenuItem(`Live Mess CCTV • ${camLabel}`, targetUrl);
+     const targetUrl = `https://cctv.ktng.asia/playback?wh=${encodeURIComponent(whName)}`;
+      openMyMenuItem(`Live Mess CCTV • WH ${whName}`, targetUrl);
     }
 
     function renderCctvPointsOnMap() {

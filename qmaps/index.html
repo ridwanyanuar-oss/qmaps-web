@@ -1662,66 +1662,66 @@
             </div>
           </div>
 
-          <!-- Filter Box Multi-Kolom -->
-        <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-4 gap-2 text-[10.5px] shrink-0">
-          <div class="space-y-1">
+          <!-- Filter Box 2 Baris x 4 Kolom: (AMO | REG | CUSTOMER | KPP STATUS) / (WH | CHANNEL | COMPANY | OUTLET STATUS) -->
+          <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-4 gap-x-4 gap-y-1.5 text-[10.5px] shrink-0">
+            <!-- Baris 1 Kolom 1: AMO -->
             <div class="flex items-center gap-1.5">
-              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">AMO</label>
+              <label class="w-24 text-right font-semibold text-slate-600 shrink-0">AMO</label>
               <select id="dbFilterAmo" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-700">
                 <option value="ALL">ALL</option>
               </select>
             </div>
+
+            <!-- Baris 1 Kolom 2: REG -->
             <div class="flex items-center gap-1.5">
-              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">WH</label>
-              <select id="dbFilterWh" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-700">
-                <option value="ALL">ALL</option>
-              </select>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">REG</label>
+              <label class="w-24 text-right font-semibold text-slate-600 shrink-0">REG</label>
               <select id="dbFilterRegion" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
                 <option value="ALL">ALL</option>
               </select>
             </div>
-          </div>
 
-            <div class="space-y-1">
-              <div class="flex items-center gap-1.5">
-                <label class="w-20 text-right font-semibold text-slate-600 shrink-0">Channel</label>
-                <select id="dbFilterChannel" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
-                  <option value="ALL">ALL</option>
-                </select>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <label class="w-20 text-right font-semibold text-slate-600 shrink-0">Id / Cust</label>
-                <input type="text" id="dbFilterCustId" onkeyup="if(event.key==='Enter') filterCustomerDatabase(true)" placeholder="Id / Customer..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" />
-              </div>
+            <!-- Baris 1 Kolom 3: CUSTOMER -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-24 text-right font-semibold text-slate-600 shrink-0">CUSTOMER</label>
+              <input type="text" id="dbFilterCustId" onkeyup="if(event.key==='Enter') filterCustomerDatabase(true)" placeholder="Id / Customer..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" />
             </div>
 
-            <div class="space-y-1">
-              <div class="flex items-center gap-1.5">
-                <label class="w-20 text-right font-semibold text-slate-600 shrink-0">Outlet Status</label>
-                <select id="dbFilterStatus" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
-                  <option value="ALL">ALL</option>
-                </select>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <label class="w-20 text-right font-semibold text-slate-600 shrink-0">Company</label>
-                <input type="text" id="dbFilterName" onkeyup="if(event.key==='Enter') filterCustomerDatabase(true)" placeholder="Nama Toko / Company..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" />
-              </div>
+            <!-- Baris 1 Kolom 4: KPP STATUS -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-24 text-right font-semibold text-slate-600 shrink-0">KPP STATUS</label>
+              <select id="dbFilterKpp" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
             </div>
 
-            <div class="space-y-1">
-              <div class="flex items-center gap-1.5">
-                <label class="w-20 text-right font-semibold text-slate-600 shrink-0">Kpp Status</label>
-                <select id="dbFilterKpp" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
-                  <option value="ALL">ALL</option>
-                </select>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <label class="w-20 text-right font-semibold text-slate-600 shrink-0">Nama SR / NIK</label>
-                <input type="text" id="dbFilterSr" onkeyup="if(event.key==='Enter') filterCustomerDatabase(true)" placeholder="Cari Nama SR / NIK..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" />
-              </div>
+            <!-- Baris 2 Kolom 1: WH -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-24 text-right font-semibold text-slate-600 shrink-0">WH</label>
+              <select id="dbFilterWh" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <!-- Baris 2 Kolom 2: CHANNEL -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-24 text-right font-semibold text-slate-600 shrink-0">CHANNEL</label>
+              <select id="dbFilterChannel" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <!-- Baris 2 Kolom 3: COMPANY -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-24 text-right font-semibold text-slate-600 shrink-0">COMPANY</label>
+              <input type="text" id="dbFilterName" onkeyup="if(event.key==='Enter') filterCustomerDatabase(true)" placeholder="Nama Toko / Company..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" />
+            </div>
+
+            <!-- Baris 2 Kolom 4: OUTLET STATUS -->
+            <div class="flex items-center gap-1.5">
+              <label class="w-24 text-right font-semibold text-slate-600 shrink-0">OUTLET STATUS</label>
+              <select id="dbFilterStatus" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
             </div>
           </div>
 

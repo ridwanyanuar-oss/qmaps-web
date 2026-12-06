@@ -5607,6 +5607,7 @@ const loginErrorBox = document.getElementById('loginErrorBox');
 function updateLoginButtonState() {
   const hasPass = loginPassInput.value.trim().length > 0;
   loginErrorBox.classList.add('hidden');
+  loginSubmitBtn.disabled = false;
 
   if (hasPass) {
     loginSubmitBtn.className = 'w-full py-3.5 px-4 rounded bg-gradient-to-b from-[#527CA3] to-[#3A5F85] hover:from-[#3A5F85] hover:to-[#24415E] active:scale-[0.99] text-white font-extrabold text-xs tracking-wider uppercase shadow transition duration-200 flex items-center justify-center gap-2 cursor-pointer';
@@ -5767,7 +5768,8 @@ window.onQmapsOverlayOkConfirmed = function(isValid) {
     loginErrorBox.classList.remove('hidden');
   }
 };
-
+loginSubmitBtn.disabled = false;
+loginPassInput.disabled = false;
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const nikVal = loginPassInput.value.trim();

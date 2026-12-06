@@ -5481,7 +5481,7 @@ function toggleAllSidebarTrees(expand) {
 }
 
 function resetAllMenuModules() {
-  // Berlaku khusus untuk Program Detail View (#tab-salesdetail) & Cust Detail Inquiry (#tab-database)
+  // 1. Reset input & dropdown pada Program Detail View & Cust Detail Inquiry
   ['tab-salesdetail', 'tab-database'].forEach(tabId => {
     const container = document.getElementById(tabId);
     if (!container) return;
@@ -5494,7 +5494,17 @@ function resetAllMenuModules() {
     });
   });
 
-  // Reset state & data tabel Program Detail View
+  // 2. Kosongkan isi tabel (tbody) & reset counter pada Program Detail View
+  const sdContainer = document.getElementById('tab-salesdetail');
+  if (sdContainer) {
+    sdContainer.querySelectorAll('tbody').forEach(tb => {
+      tb.innerHTML = '';
+    });
+    const sdCountEl = document.getElementById('sdShowingLabel') || document.getElementById('sdRowCountLabel') || document.getElementById('sdTotalCount');
+    if (sdCountEl) sdCountEl.textContent = '(0 / 0 rows loaded)';
+  }
+
+  // 3. Reset variabel data Program Detail View
   if (typeof sdLoadedRows !== 'undefined') sdLoadedRows = [];
   if (typeof sdTotalMatched !== 'undefined') sdTotalMatched = 0;
   if (typeof sdHasMore !== 'undefined') sdHasMore = false;
@@ -5544,12 +5554,12 @@ function selectSidebarLeaf(btn) {
     populateFiltersFromLvl();
 
       const todayIso = new Date().toISOString().slice(0, 10);
-      const fromEl = document.getElementById('sdFilterDateFrom');
-      const toEl = document.getElementById('sdFilterDateTo');
-      if (fromEl && !fromEl.value) fromEl.value = todayIso;
-      if (toEl && !toEl.value) toEl.value = todayIso;
+  const fromEl = document.getElementById('sdFilterDateFrom');
+  const toEl = document.getElementById('sdFilterDateTo');
+  if (fromEl) fromEl.value = todayIso;
+  if (toEl) toEl.value = todayIso;
 
-      updateAddInquiryButtonState();
+  updateAddInquiryButtonState();
     }
 
     function updateAddInquiryButtonState() {

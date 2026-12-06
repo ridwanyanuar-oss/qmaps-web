@@ -5480,7 +5480,29 @@ function toggleAllSidebarTrees(expand) {
   });
 }
 
+function resetAllMenuModules() {
+  // Berlaku khusus untuk Program Detail View (#tab-salesdetail) & Cust Detail Inquiry (#tab-database)
+  ['tab-salesdetail', 'tab-database'].forEach(tabId => {
+    const container = document.getElementById(tabId);
+    if (!container) return;
+
+    container.querySelectorAll('input[type="text"], input[type="search"]').forEach(inp => {
+      inp.value = '';
+    });
+    container.querySelectorAll('select').forEach(sel => {
+      sel.selectedIndex = 0;
+    });
+  });
+
+  // Reset state & data tabel Program Detail View
+  if (typeof sdLoadedRows !== 'undefined') sdLoadedRows = [];
+  if (typeof sdTotalMatched !== 'undefined') sdTotalMatched = 0;
+  if (typeof sdHasMore !== 'undefined') sdHasMore = false;
+  if (typeof sdHeaders !== 'undefined') sdHeaders = [];
+}
+
 function selectSidebarLeaf(btn) {
+  resetAllMenuModules();
   document.querySelectorAll('[data-sidebar-leaf]').forEach(el => {
     el.classList.remove('is-active');
   });

@@ -750,11 +750,11 @@
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) return;
       el.classList.add('boot-fade-out');
-      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 950);
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
     };
 
-    // Efek dentuman bass & servo mekanikal berat ala Optimus Prime (Web Audio API)
-    function playOptimusBassImpact() {
+    // Efek Dentuman Ledakan & Transformasi Mekanikal Cybertron (Multi-Layer Web Audio)
+    function playCybertronTransformation() {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
@@ -763,79 +763,185 @@
 
         const now = ctx.currentTime;
 
-        // 1. Sub-bass impact saat kedua logo bertabrakan/menyatu
+        // Master compressor agar bass menggelegar padat tanpa pecah
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-14, now);
+        compressor.knee.setValueAtTime(12, now);
+        compressor.ratio.setValueAtTime(8, now);
+        compressor.attack.setValueAtTime(0.005, now);
+        compressor.release.setValueAtTime(0.25, now);
+        compressor.connect(ctx.destination);
+
+        // LAYER 1: Seismic Sub-Bass Explosion Drop (dentuman ledakan bawah 140Hz -> 26Hz)
         const subOsc = ctx.createOscillator();
         const subGain = ctx.createGain();
         subOsc.type = 'sawtooth';
-        subOsc.frequency.setValueAtTime(115, now);
-        subOsc.frequency.exponentialRampToValueAtTime(36, now + 0.85);
+        subOsc.frequency.setValueAtTime(145, now);
+        subOsc.frequency.exponentialRampToValueAtTime(26, now + 1.45);
 
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(240, now);
-        filter.frequency.exponentialRampToValueAtTime(75, now + 0.85);
+        const subFilter = ctx.createBiquadFilter();
+        subFilter.type = 'lowpass';
+        subFilter.frequency.setValueAtTime(320, now);
+        subFilter.frequency.exponentialRampToValueAtTime(65, now + 1.45);
 
         subGain.gain.setValueAtTime(0.001, now);
-        subGain.gain.exponentialRampToValueAtTime(0.22, now + 0.04);
-        subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+        subGain.gain.exponentialRampToValueAtTime(0.55, now + 0.035);
+        subGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.6);
 
-        subOsc.connect(filter);
-        filter.connect(subGain);
-        subGain.connect(ctx.destination);
+        subOsc.connect(subFilter);
+        subFilter.connect(subGain);
+        subGain.connect(compressor);
         subOsc.start(now);
-        subOsc.stop(now + 1.0);
+        subOsc.stop(now + 1.65);
 
-        // 2. Nada brass/synth rendah berwibawa
-        [110, 164.81, 220].forEach((freq, i) => {
+        // LAYER 2: Shockwave Noise Blast (ledakan udara & dentuman benturan logo)
+        const bufferSize = ctx.sampleRate * 1.4;
+        const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.32));
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = noiseBuffer;
+
+        const blastFilter = ctx.createBiquadFilter();
+        blastFilter.type = 'bandpass';
+        blastFilter.frequency.setValueAtTime(180, now);
+        blastFilter.frequency.exponentialRampToValueAtTime(48, now + 1.2);
+        blastFilter.Q.value = 1.4;
+
+        const blastGain = ctx.createGain();
+        blastGain.gain.setValueAtTime(0.65, now);
+        blastGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+
+        noise.connect(blastFilter);
+        blastFilter.connect(blastGain);
+        blastGain.connect(compressor);
+        noise.start(now);
+
+        // LAYER 3: Hydraulic Servo & Gear Shifting ("Chk-Chk-Clank" ala Transformer)
+        const servoSteps = [
+          { t: 0.08, f1: 420, f2: 140, dur: 0.16, type: 'square' },
+          { t: 0.26, f1: 210, f2: 580, dur: 0.18, type: 'sawtooth' },
+          { t: 0.46, f1: 690, f2: 110, dur: 0.22, type: 'square' },
+          { t: 0.70, f1: 150, f2: 75,  dur: 0.35, type: 'sawtooth' }
+        ];
+        servoSteps.forEach(step => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(freq, now + 0.1 + i * 0.06);
-          gain.gain.setValueAtTime(0.001, now + 0.1 + i * 0.06);
-          gain.gain.exponentialRampToValueAtTime(0.08, now + 0.16 + i * 0.06);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + 0.1 + i * 0.06);
-          osc.stop(now + 1.2);
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(650, now + step.t);
+          bp.Q.value = 3.0;
+
+          osc.type = step.type;
+          osc.frequency.setValueAtTime(step.f1, now + step.t);
+          osc.frequency.exponentialRampToValueAtTime(step.f2, now + step.t + step.dur);
+
+          gain.gain.setValueAtTime(0.001, now + step.t);
+          gain.gain.exponentialRampToValueAtTime(0.22, now + step.t + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + step.t + step.dur);
+
+          osc.connect(bp);
+          bp.connect(gain);
+          gain.connect(compressor);
+          osc.start(now + step.t);
+          osc.stop(now + step.t + step.dur + 0.02);
+        });
+
+        // LAYER 4: Heroic Dark Brass Chord (D1 - A1 - D2 - F2)
+        [73.42, 110.00, 146.83, 174.61].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(420, now + 0.35);
+
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now + 0.35 + idx * 0.05);
+
+          gain.gain.setValueAtTime(0.001, now + 0.35 + idx * 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.11, now + 0.55 + idx * 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.3);
+
+          osc.connect(lp);
+          lp.connect(gain);
+          gain.connect(compressor);
+          osc.start(now + 0.35 + idx * 0.05);
+          osc.stop(now + 2.4);
         });
       } catch (e) {}
     }
 
-    // Suara Optimus Prime: bariton sangat dalam, lambat, tegas, dan berwibawa
+    // Sub-bass resonator yang mengiringi suara Optimus Prime agar terasa berat di dada
+    function pulseVoiceSubHarmonic(durationSec) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume();
+
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(52, now); // 52 Hz deep chest resonance
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(0.16, now + 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + durationSec + 0.05);
+      } catch (e) {}
+    }
+
+    // Suara Optimus Prime: Jauh lebih dalam, berat, tegas, lambat, dan heroik
     function speakOptimusPrime() {
       if (voiceStarted) return;
       try {
         if (!('speechSynthesis' in window)) return;
         window.speechSynthesis.cancel();
 
-        const utter = new SpeechSynthesisUtterance(
-          'Systems online... Autobots, roll out. Welcome to Q-MAPS Portal.'
-        );
-        utter.lang = 'en-US';
-        utter.pitch = 0.42;  // Nada sangat rendah & berat (bariton dalam khas Optimus Prime)
-        utter.rate = 0.78;   // Tempo lambat, mantap, penuh wibawa
-        utter.volume = 1.0;
-
         const voices = window.speechSynthesis.getVoices();
         const optimusVoice =
           voices.find(v => /en-US/i.test(v.lang) && /Microsoft David|Microsoft Mark|Guy|Christopher|Eric|Alex/i.test(v.name)) ||
+          voices.find(v => /en-GB/i.test(v.lang) && /George|Daniel|Arthur|Male/i.test(v.name)) ||
           voices.find(v => /en-US/i.test(v.lang) && !/Female|Zira|Jenny|Aria|Samantha/i.test(v.name)) ||
           voices.find(v => /en/i.test(v.lang));
 
-        if (optimusVoice) utter.voice = optimusVoice;
+        // Kalimat dipecah 2 bagian dengan jeda dramatis agar terdengar sangat tegas & heroik
+        const line1 = new SpeechSynthesisUtterance('All systems... online.');
+        const line2 = new SpeechSynthesisUtterance('Autobots, roll out. Welcome... to Q-MAPS Portal.');
 
-        utter.onstart = () => {
+        [line1, line2].forEach(u => {
+          u.lang = 'en-US';
+          u.pitch = 0.16;  // Pitch bariton paling rendah & berat (deep resonant bass voice)
+          u.rate = 0.72;   // Tempo lambat, tegas, dan penuh wibawa komandan
+          u.volume = 1.0;
+          if (optimusVoice) u.voice = optimusVoice;
+        });
+
+        line1.onstart = () => {
           voiceStarted = true;
-          playOptimusBassImpact();
+          playCybertronTransformation();
+          pulseVoiceSubHarmonic(2.2);
         };
 
-        // Tunggu 0.75 detik setelah kalimat Optimus Prime selesai sebelum masuk ke portal
-        utter.onend = () => {
-          setTimeout(dismissBoot, 750);
+        line1.onend = () => {
+          // Jeda dramatis 350ms sebelum kalimat heroik utama
+          setTimeout(() => {
+            pulseVoiceSubHarmonic(3.6);
+            window.speechSynthesis.speak(line2);
+          }, 350);
         };
 
-        window.speechSynthesis.speak(utter);
+        line2.onend = () => {
+          setTimeout(dismissBoot, 850);
+        };
+
+        window.speechSynthesis.speak(line1);
       } catch (e) {}
     }
 
@@ -846,8 +952,8 @@
       };
     }
 
-    // Mulai bicara tepat saat kedua logo menyatu di tengah (±1.1 detik)
-    setTimeout(speakOptimusPrime, 1100);
+    // Picu ledakan transformasi & suara tepat saat kedua logo bertumbukan di tengah (±1.05 detik)
+    setTimeout(speakOptimusPrime, 1050);
 
     // Cadangan jika kebijakan autoplay browser menahan audio sampai klik/sentuhan pertama
     const unlockOptimusAudio = () => {
@@ -858,9 +964,9 @@
     window.addEventListener('pointerdown', unlockOptimusAudio, { once: true });
     window.addEventListener('keydown', unlockOptimusAudio, { once: true });
 
-    // Waktu tampil (±5.4 detik) agar seluruh kalimat Optimus Prime selesai utuh
-    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 5400));
-    setTimeout(dismissBoot, 6600);
+    // Waktu tampil disesuaikan (±7.2 detik) agar seluruh suara & gema selesai tanpa terpotong
+    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 7200));
+    setTimeout(dismissBoot, 8500);
   })();
 </script>
 

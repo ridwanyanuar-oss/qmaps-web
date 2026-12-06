@@ -922,7 +922,7 @@
     <div class="boot-hud-ring-inner"></div>
     <div class="boot-hud-core"></div>
   </div>
-  <div class="boot-subtitle">WELCOME TO THE Q-MAPS PORTAL • ALL SYSTEMS FULLY CONNECTED</div>
+  <div class="boot-subtitle">WELCOME TO THE Q-MAPS SYSTEM</div>
   <div class="boot-swipe-bar"></div>
 
   <audio id="bootTransformSfx" src="transform.mp3" preload="auto"></audio>
@@ -964,14 +964,14 @@
         triggerLogoGlitch();
         const stage = document.querySelector('#qmapsBootOverlay .boot-stage');
         if (stage && stage.animate) {
-          const px = Math.round(9 * intensity);
+          const px = Math.round(10 * intensity);
           stage.animate([
             { transform: 'translate(0, 0) scale(1)' },
             { transform: `translate(-${px}px, ${Math.round(px * 0.6)}px) scale(1.04)` },
             { transform: `translate(${px}px, -${Math.round(px * 0.6)}px) scale(1.03)` },
             { transform: `translate(-${Math.round(px * 0.6)}px, -${Math.round(px * 0.4)}px) scale(1.015)` },
             { transform: 'translate(0, 0) scale(1)' }
-          ], { duration: 480, easing: 'ease-out' });
+          ], { duration: 460, easing: 'ease-out' });
         }
       }
     }
@@ -984,18 +984,18 @@
 
       triggerLogoGlitch();
       playPortalExitWhoosh();
-      triggerVisualFlash('exit', 0.8);
+      triggerVisualFlash('exit', 0.85);
 
       setTimeout(() => {
         el.classList.add('boot-fade-out');
-        setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
-      }, 180);
+        setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 850);
+      }, 160);
     };
 
-    function fadeAudioVolume(audioEl, targetVol, durationMs = 350) {
+    function fadeAudioVolume(audioEl, targetVol, durationMs = 280) {
       if (!audioEl || audioEl.paused) return;
       const startVol = audioEl.volume;
-      const steps = 14;
+      const steps = 12;
       const stepTime = durationMs / steps;
       let currentStep = 0;
       const timer = setInterval(() => {
@@ -1012,17 +1012,17 @@
         try {
           aWhoosh.pause();
           aWhoosh.currentTime = 0;
-          aWhoosh.volume = 0.62;
-          aWhoosh.playbackRate = 1.18;
-          aWhoosh.play().catch(() => playSynthWhoosh(0.85, 0.42));
-          setTimeout(() => fadeAudioVolume(aWhoosh, 0, 650), 220);
+          aWhoosh.volume = 0.65;
+          aWhoosh.playbackRate = 1.25;
+          aWhoosh.play().catch(() => playSynthWhoosh(0.8, 0.42));
+          setTimeout(() => fadeAudioVolume(aWhoosh, 0, 580), 200);
           return;
         } catch (e) {}
       }
-      playSynthWhoosh(0.85, 0.42);
+      playSynthWhoosh(0.8, 0.42);
     }
 
-    function playSynthWhoosh(dur = 0.95, peak = 0.38) {
+    function playSynthWhoosh(dur = 0.85, peak = 0.38) {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
@@ -1041,7 +1041,7 @@
         const bp = ctx.createBiquadFilter();
         bp.type = 'bandpass';
         bp.frequency.setValueAtTime(240, now);
-        bp.frequency.exponentialRampToValueAtTime(1900, now + dur * 0.55);
+        bp.frequency.exponentialRampToValueAtTime(1950, now + dur * 0.55);
         bp.frequency.exponentialRampToValueAtTime(180, now + dur);
         bp.Q.value = 1.6;
 
@@ -1056,7 +1056,8 @@
       } catch (e) {}
     }
 
-    function triggerOptimusVocalGrowl(durationSec) {
+    // 3-Layer Gravel & Sub-Bass Growl meniru tekstur serak komandan Optimus Prime
+    function triggerOptimusGravelGrowl(durationSec = 2.0) {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
@@ -1064,67 +1065,81 @@
         if (ctx.state === 'suspended') ctx.resume();
         const now = ctx.currentTime;
 
+        // 1. Sub-bass dada sangat rendah (45 Hz -> 38 Hz)
         const sub = ctx.createOscillator();
         const subG = ctx.createGain();
         sub.type = 'sine';
-        sub.frequency.setValueAtTime(52, now);
-        sub.frequency.linearRampToValueAtTime(44, now + durationSec);
+        sub.frequency.setValueAtTime(46, now);
+        sub.frequency.linearRampToValueAtTime(38, now + durationSec);
         subG.gain.setValueAtTime(0.001, now);
-        subG.gain.exponentialRampToValueAtTime(0.32, now + 0.08);
+        subG.gain.exponentialRampToValueAtTime(0.38, now + 0.06);
         subG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
         sub.connect(subG);
         subG.connect(ctx.destination);
         sub.start(now);
         sub.stop(now + durationSec + 0.04);
 
+        // 2. Tekstur serak metalik (Sawtooth rendah 64 Hz bergetar)
         const rasp = ctx.createOscillator();
         const raspFilter = ctx.createBiquadFilter();
         const raspG = ctx.createGain();
         rasp.type = 'sawtooth';
-        rasp.frequency.setValueAtTime(78, now);
-        rasp.frequency.linearRampToValueAtTime(68, now + durationSec);
+        rasp.frequency.setValueAtTime(66, now);
+        rasp.frequency.linearRampToValueAtTime(58, now + durationSec);
+
+        // LFO getaran serak tenggorokan (28 Hz)
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.setValueAtTime(28, now);
+        lfoGain.gain.setValueAtTime(9, now);
+        lfo.connect(lfoGain);
+        lfoGain.connect(rasp.frequency);
 
         raspFilter.type = 'bandpass';
-        raspFilter.frequency.setValueAtTime(210, now);
-        raspFilter.Q.value = 3.2;
+        raspFilter.frequency.setValueAtTime(195, now);
+        raspFilter.Q.value = 3.8;
 
         raspG.gain.setValueAtTime(0.001, now);
-        raspG.gain.exponentialRampToValueAtTime(0.14, now + 0.06);
+        raspG.gain.exponentialRampToValueAtTime(0.20, now + 0.05);
         raspG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
         rasp.connect(raspFilter);
         raspFilter.connect(raspG);
         raspG.connect(ctx.destination);
+        lfo.start(now);
         rasp.start(now);
+        lfo.stop(now + durationSec + 0.04);
         rasp.stop(now + durationSec + 0.04);
       } catch (e) {}
     }
 
+    // FASE 1 (0.05s): Whoosh masuk mengiringi pergerakan logo
     function startLogoSlideWhoosh() {
       if (whooshStarted) return;
       const aWhoosh = document.getElementById('bootWhooshSfx');
       if (aWhoosh) {
-        aWhoosh.volume = 0.55;
-        aWhoosh.playbackRate = 1.15;
+        aWhoosh.volume = 0.56;
+        aWhoosh.playbackRate = 1.22;
         const p = aWhoosh.play();
         if (p && typeof p.then === 'function') {
           p.then(() => { whooshStarted = true; })
-           .catch(() => { if (!whooshStarted) { whooshStarted = true; playSynthWhoosh(0.95, 0.36); } });
+           .catch(() => { if (!whooshStarted) { whooshStarted = true; playSynthWhoosh(0.85, 0.36); } });
         }
       } else {
         whooshStarted = true;
-        playSynthWhoosh(0.95, 0.36);
+        playSynthWhoosh(0.85, 0.36);
       }
     }
 
+    // FASE 2 (0.95s): Benturan tengah -> Flash + Glitch + Transformasi Mekanikal
     function startLogoCollisionTransform() {
       triggerVisualFlash('impact', 1.0);
       if (transformStarted) return;
 
       const aTransform = document.getElementById('bootTransformSfx');
       if (aTransform) {
-        aTransform.volume = 0.78;
-        aTransform.playbackRate = 1.08;
+        aTransform.volume = 0.80;
+        aTransform.playbackRate = 1.15;
         const p = aTransform.play();
         if (p && typeof p.then === 'function') {
           p.then(() => { transformStarted = true; })
@@ -1135,6 +1150,7 @@
       }
     }
 
+    // FASE 3 (1.55s): Suara Optimus Prime Serak & Berat dalam 1 kalimat lugas
     function speakOptimusPrime() {
       if (voiceStarted) return;
       try {
@@ -1151,37 +1167,26 @@
           voices.find(v => /en-US/i.test(v.lang) && !/Female|Zira|Jenny|Aria|Samantha/i.test(v.name)) ||
           voices.find(v => /en/i.test(v.lang));
 
-        const part1 = new SpeechSynthesisUtterance('Welcome... to the Q-MAPS Portal.');
-        const part2 = new SpeechSynthesisUtterance('All systems, fully connected.');
+        const utter = new SpeechSynthesisUtterance('Welcome to the Q-MAPS System.');
+        utter.lang = 'en-US';
+        utter.pitch = 0.05;  // Pitch terendah untuk karakter suara serak berat
+        utter.rate = 0.88;   // Tempo tegas & proporsional dengan durasi efek
+        utter.volume = 1.0;
+        if (optimusVoice) utter.voice = optimusVoice;
 
-        [part1, part2].forEach(u => {
-          u.lang = 'en-US';
-          u.pitch = 0.08;
-          u.rate = 0.90;
-          u.volume = 1.0;
-          if (optimusVoice) u.voice = optimusVoice;
-        });
-
-        part1.onstart = () => {
+        utter.onstart = () => {
           voiceStarted = true;
-          fadeAudioVolume(aWhoosh, 0.12, 300);
-          fadeAudioVolume(aTransform, 0.16, 300);
-          triggerOptimusVocalGrowl(1.9);
+          fadeAudioVolume(aWhoosh, 0.10, 240);
+          fadeAudioVolume(aTransform, 0.14, 240);
+          triggerOptimusGravelGrowl(2.05);
         };
 
-        part1.onend = () => {
-          setTimeout(() => {
-            triggerOptimusVocalGrowl(1.7);
-            window.speechSynthesis.speak(part2);
-          }, 160);
+        utter.onend = () => {
+          fadeAudioVolume(aTransform, 0, 220);
+          setTimeout(dismissBoot, 160);
         };
 
-        part2.onend = () => {
-          fadeAudioVolume(aTransform, 0, 300);
-          setTimeout(dismissBoot, 220);
-        };
-
-        window.speechSynthesis.speak(part1);
+        window.speechSynthesis.speak(utter);
       } catch (e) {}
     }
 
@@ -1192,9 +1197,10 @@
       };
     }
 
-    setTimeout(startLogoSlideWhoosh, 50);
-    setTimeout(startLogoCollisionTransform, 1020);
-    setTimeout(speakOptimusPrime, 1850);
+    // TIMELINE RINGKAS & SINKRON (±4.3 DETIK TOTAL)
+    setTimeout(startLogoSlideWhoosh, 50);         // 0.05s: Logo meluncur + Whoosh
+    setTimeout(startLogoCollisionTransform, 950); // 0.95s: Tabrakan + Flash + Glitch + Transform
+    setTimeout(speakOptimusPrime, 1550);          // 1.55s: Suara serak "Welcome to the Q-MAPS System."
 
     const unlockOptimusAudio = () => {
       if (!whooshStarted) startLogoSlideWhoosh();
@@ -1206,8 +1212,9 @@
     window.addEventListener('pointerdown', unlockOptimusAudio, { once: true });
     window.addEventListener('keydown', unlockOptimusAudio, { once: true });
 
-    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 6200));
-    setTimeout(dismissBoot, 7600);
+    // Pengaman penutup otomatis
+    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 4300));
+    setTimeout(dismissBoot, 5400);
   })();
 </script>
   

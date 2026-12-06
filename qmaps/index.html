@@ -5593,223 +5593,222 @@ let cctvMarkersLayer = null;
       }
     }
     // =========================================================================
-    // 9. FORM LOGIN & VALIDASI SHEET LVL
-    // =========================================================================
-    const loginUserInput = document.getElementById('loginUserInput');
-    const loginPassInput = document.getElementById('loginPassInput');
-    const loginSubmitBtn = document.getElementById('loginSubmitBtn');
-    const loginBtnLabel = document.getElementById('loginBtnLabel');
-    const loginBtnSpinner = document.getElementById('loginBtnSpinner');
-    const loginErrorBox = document.getElementById('loginErrorBox');
+// 9. FORM LOGIN & VALIDASI SHEET LVL
+// =========================================================================
+const loginUserInput = document.getElementById('loginUserInput');
+const loginPassInput = document.getElementById('loginPassInput');
+const loginSubmitBtn = document.getElementById('loginSubmitBtn');
+const loginBtnLabel = document.getElementById('loginBtnLabel');
+const loginBtnSpinner = document.getElementById('loginBtnSpinner');
+const loginErrorBox = document.getElementById('loginErrorBox');
 
-    function updateLoginButtonState() {
-      const hasPass = loginPassInput.value.trim().length > 0;
+function updateLoginButtonState() {
+  const hasPass = loginPassInput.value.trim().length > 0;
+  loginErrorBox.classList.add('hidden');
+
+  if (hasPass) {
+    loginSubmitBtn.className = 'w-full py-3.5 px-4 rounded bg-gradient-to-b from-[#527CA3] to-[#3A5F85] hover:from-[#3A5F85] hover:to-[#24415E] active:scale-[0.99] text-white font-extrabold text-xs tracking-wider uppercase shadow transition duration-200 flex items-center justify-center gap-2 cursor-pointer';
+  } else {
+    loginSubmitBtn.className = 'w-full py-3.5 px-4 rounded bg-slate-300 text-slate-600 font-extrabold text-xs tracking-wider uppercase transition duration-200 flex items-center justify-center gap-2';
+  }
+  loginBtnLabel.textContent = 'USER VERIFICATION';
+}
+
+loginPassInput.addEventListener('input', () => {
+  loginUserInput.value = '';
+  updateLoginButtonState();
+});
+
+document.getElementById('togglePassVisibilityBtn').addEventListener('click', () => {
+  const isPwd = loginPassInput.type === 'password';
+  loginPassInput.type = isPwd ? 'text' : 'password';
+  document.getElementById('eyeOffIcon').classList.toggle('hidden', isPwd);
+  document.getElementById('eyeOnIcon').classList.toggle('hidden', !isPwd);
+});
+
+let githubLvlUsersCache = null;
+
+async function loadGithubLvlUsers() {
+  if (Array.isArray(githubLvlUsersCache) && githubLvlUsersCache.length > 0) {
+    return githubLvlUsersCache;
+  }
+  const resp = await fetch(`./users-lvl.json?v=${Date.now()}`, { cache: 'no-store' });
+  if (!resp.ok) throw new Error('Gagal memuat database user GitHub (users-lvl.json).');
+  const list = await resp.json();
+  githubLvlUsersCache = Array.isArray(list) ? list : [];
+  return githubLvlUsersCache;
+}
+
+function buildUserSessionFromGithubLvl(allUsers, matchedUser, lat, lng, deviceId) {
+  const pos = String(matchedUser.position || '').trim().toUpperCase();
+  const userWh = String(matchedUser.wh || '').trim().toUpperCase();
+  const userNik = String(matchedUser.nik || '').trim().toUpperCase();
+  const userName = String(matchedUser.name || '').trim().toUpperCase();
+  const userRegion = String(matchedUser.region || '').trim().toUpperCase();
+
+  const srList = allUsers.filter(u => {
+    const p = String(u.position || '').trim().toUpperCase();
+    return p === 'SR-RT' || p === 'SR-WS' || p === 'SR-MO' || p === 'SR';
+  });
+
+  let visibleSr = [];
+  let isSupervisorOrAbove = false;
+
+  if (pos === 'AREA MANAGER') {
+    isSupervisorOrAbove = true;
+    visibleSr = srList;
+  } else if (pos === 'HOD') {
+    isSupervisorOrAbove = true;
+    visibleSr = srList.filter(sr => String(sr.wh || '').trim().toUpperCase() === userWh);
+  } else if (pos === 'SPV-WS' || pos === 'SPV-RT') {
+    isSupervisorOrAbove = true;
+    visibleSr = srList.filter(sr =>
+      (userNik && String(sr.nikLeader || '').trim().toUpperCase() === userNik) ||
+      (userName && String(sr.leader || '').trim().toUpperCase() === userName) ||
+      (userRegion && String(sr.leader || '').trim().toUpperCase() === userRegion)
+    );
+  } else {
+    visibleSr = srList.filter(sr => String(sr.region || '').trim().toUpperCase() === userRegion);
+  }
+
+  const allowedRegions = Array.from(new Set(visibleSr.map(sr => String(sr.region || '').trim().toUpperCase()).filter(Boolean)));
+  if (allowedRegions.length === 0 && userRegion) allowedRegions.push(userRegion);
+
+  const now = new Date();
+  const loginDateStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+  const locStr = (lat !== null && lng !== null && !isNaN(lat)) ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : 'GPS Belum Terkunci';
+
+  return {
+    user: {
+      amo: matchedUser.amo || '-',
+      wh: matchedUser.wh || '-',
+      position: matchedUser.position || '-',
+      region: userRegion,
+      nik: matchedUser.nik,
+      name: matchedUser.name || userRegion,
+      unit: matchedUser.unit || 'MOTOR',
+      profileUrl: matchedUser.profileUrl || '',
+      whatsapp: matchedUser.whatsapp || '-',
+      loginDate: loginDateStr,
+      deviceId: String(deviceId || 'WEB-APP').substring(0, 7),
+      loginLocation: locStr,
+      isSupervisorOrAbove: isSupervisorOrAbove,
+      allowedRegions: allowedRegions
+    },
+    orgUsers: allUsers.map(u => ({
+      amo: String(u.amo || '').toUpperCase(),
+      nik: String(u.nik || '').toUpperCase(),
+      name: String(u.name || u.region || '').toUpperCase(),
+      position: u.position || '',
+      region: String(u.region || '').toUpperCase(),
+      wh: String(u.wh || '').toUpperCase(),
+      nikLeader: String(u.nikLeader || '').toUpperCase(),
+      leader: String(u.leader || '').toUpperCase(),
+      photoUrl: u.profileUrl || '',
+      loginDate: '',
+      isLoggedIn: false
+    }))
+  };
+}
+
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const nikVal = loginPassInput.value.trim();
+
+  if (!nikVal) {
+    loginErrorBox.textContent = 'Silakan masukkan NIK Anda terlebih dahulu.';
+    loginErrorBox.classList.remove('hidden');
+    return;
+  }
+
+  loginSubmitBtn.disabled = true;
+  loginBtnSpinner.classList.remove('hidden');
+  loginBtnLabel.textContent = 'VERIFYING YOUR CREDENTIAL';
+  loginErrorBox.textContent = '';
+  loginErrorBox.classList.add('hidden');
+
+  if (typeof window.startQmapsVerificationOverlay === 'function') {
+    window.startQmapsVerificationOverlay(true);
+  }
+
+  try {
+    const allUsers = await loadGithubLvlUsers();
+    const cleanInput = nikVal.toUpperCase();
+    const cleanNoZero = cleanInput.replace(/^0+/, '');
+
+    const matched = allUsers.find(u => {
+      const uNik = String(u.nik || '').trim().toUpperCase();
+      return uNik && (uNik === cleanInput || (cleanNoZero !== '' && uNik.replace(/^0+/, '') === cleanNoZero));
+    });
+
+    if (matched) {
+      const sessionData = buildUserSessionFromGithubLvl(allUsers, matched, state.lat, state.lng, state.deviceId);
+      const u = sessionData.user;
+
+      loginUserInput.value = `${u.region || '-'} • ${u.name || ''}`;
+      localStorage.setItem('qmaps_logged_user', JSON.stringify(u));
+      state.outlets = [];
+      cachedOrgUsers = sessionData.orgUsers;
+      try { localStorage.setItem('qmaps_org_users', JSON.stringify(cachedOrgUsers)); } catch (err) {}
+      state.allowedRegions = u.allowedRegions;
+      state.isSupervisorOrAbove = u.isSupervisorOrAbove;
+      state.hasAutoZoomedToNearest = false;
+      state.selectedTargetOutletId = null;
+
+      enterDashboard(u, true);
+      showToast(`Selamat datang, ${u.name} (${u.position})!`, 'success');
+
+      if (typeof window.finishQmapsVerification === 'function') {
+        window.finishQmapsVerification(true);
+      }
+
+      callAppsScript({
+        action: 'login',
+        userId: u.region,
+        password: nikVal,
+        lat: state.lat !== null ? String(state.lat) : '',
+        lng: state.lng !== null ? String(state.lng) : '',
+        deviceId: state.deviceId
+      }).then(bgRes => {
+        if (bgRes && bgRes.success) {
+          if (Array.isArray(bgRes.srPoints)) {
+            state.srPoints = bgRes.srPoints;
+            renderSrPointsOnMap();
+            updateScopeLabels();
+          }
+          if (Array.isArray(bgRes.links)) {
+            state.monitoringLinks = bgRes.links;
+            renderMyMenuLinks(state.monitoringLinks);
+          }
+        }
+      }).catch(() => {});
+
+      if (window.QMapsAndroid && typeof window.QMapsAndroid.startBackgroundTracking === 'function') {
+        window.QMapsAndroid.startBackgroundTracking(u.region, state.customApiUrl);
+      }
+    } else {
+      loginErrorBox.textContent = 'Your credential is not valid.';
       loginErrorBox.classList.add('hidden');
-
-      if (hasPass) {
-        loginSubmitBtn.className = 'w-full py-3.5 px-4 rounded bg-gradient-to-b from-[#527CA3] to-[#3A5F85] hover:from-[#3A5F85] hover:to-[#24415E] active:scale-[0.99] text-white font-extrabold text-xs tracking-wider uppercase shadow transition duration-200 flex items-center justify-center gap-2 cursor-pointer';
+      if (typeof window.finishQmapsVerification === 'function') {
+        window.finishQmapsVerification(false);
       } else {
-        loginSubmitBtn.className = 'w-full py-3.5 px-4 rounded bg-slate-300 text-slate-600 font-extrabold text-xs tracking-wider uppercase transition duration-200 flex items-center justify-center gap-2';
-      }
-      loginBtnLabel.textContent = 'USER VERIFICATION';
-    }
-
-    loginPassInput.addEventListener('input', () => {
-      loginUserInput.value = '';
-      updateLoginButtonState();
-    });
-
-    document.getElementById('togglePassVisibilityBtn').addEventListener('click', () => {
-      const isPwd = loginPassInput.type === 'password';
-      loginPassInput.type = isPwd ? 'text' : 'password';
-      document.getElementById('eyeOffIcon').classList.toggle('hidden', isPwd);
-      document.getElementById('eyeOnIcon').classList.toggle('hidden', !isPwd);
-    });
-
-    let githubLvlUsersCache = null;
-
-    async function loadGithubLvlUsers() {
-      if (Array.isArray(githubLvlUsersCache) && githubLvlUsersCache.length > 0) {
-        return githubLvlUsersCache;
-      }
-      const resp = await fetch(`./users-lvl.json?v=${Date.now()}`, { cache: 'no-store' });
-      if (!resp.ok) throw new Error('Gagal memuat database user GitHub (users-lvl.json).');
-      const list = await resp.json();
-      githubLvlUsersCache = Array.isArray(list) ? list : [];
-      return githubLvlUsersCache;
-    }
-
-    function buildUserSessionFromGithubLvl(allUsers, matchedUser, lat, lng, deviceId) {
-      const pos = String(matchedUser.position || '').trim().toUpperCase();
-      const userWh = String(matchedUser.wh || '').trim().toUpperCase();
-      const userNik = String(matchedUser.nik || '').trim().toUpperCase();
-      const userName = String(matchedUser.name || '').trim().toUpperCase();
-      const userRegion = String(matchedUser.region || '').trim().toUpperCase();
-
-      const srList = allUsers.filter(u => {
-        const p = String(u.position || '').trim().toUpperCase();
-        return p === 'SR-RT' || p === 'SR-WS' || p === 'SR-MO' || p === 'SR';
-      });
-
-      let visibleSr = [];
-      let isSupervisorOrAbove = false;
-
-      if (pos === 'AREA MANAGER') {
-        isSupervisorOrAbove = true;
-        visibleSr = srList;
-      } else if (pos === 'HOD') {
-        isSupervisorOrAbove = true;
-        visibleSr = srList.filter(sr => String(sr.wh || '').trim().toUpperCase() === userWh);
-      } else if (pos === 'SPV-WS' || pos === 'SPV-RT') {
-        isSupervisorOrAbove = true;
-        visibleSr = srList.filter(sr =>
-          (userNik && String(sr.nikLeader || '').trim().toUpperCase() === userNik) ||
-          (userName && String(sr.leader || '').trim().toUpperCase() === userName) ||
-          (userRegion && String(sr.leader || '').trim().toUpperCase() === userRegion)
-        );
-      } else {
-        visibleSr = srList.filter(sr => String(sr.region || '').trim().toUpperCase() === userRegion);
-      }
-
-      const allowedRegions = Array.from(new Set(visibleSr.map(sr => String(sr.region || '').trim().toUpperCase()).filter(Boolean)));
-      if (allowedRegions.length === 0 && userRegion) allowedRegions.push(userRegion);
-
-      const now = new Date();
-      const loginDateStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-      const locStr = (lat !== null && lng !== null && !isNaN(lat)) ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : 'GPS Belum Terkunci';
-
-      return {
-        user: {
-          amo: matchedUser.amo || '-',
-          wh: matchedUser.wh || '-',
-          position: matchedUser.position || '-',
-          region: userRegion,
-          nik: matchedUser.nik,
-          name: matchedUser.name || userRegion,
-          unit: matchedUser.unit || 'MOTOR',
-          profileUrl: matchedUser.profileUrl || '',
-          whatsapp: matchedUser.whatsapp || '-',
-          loginDate: loginDateStr,
-          deviceId: String(deviceId || 'WEB-APP').substring(0, 7),
-          loginLocation: locStr,
-          isSupervisorOrAbove: isSupervisorOrAbove,
-          allowedRegions: allowedRegions
-        },
-        orgUsers: allUsers.map(u => ({
-          amo: String(u.amo || '').toUpperCase(),
-          nik: String(u.nik || '').toUpperCase(),
-          name: String(u.name || u.region || '').toUpperCase(),
-          position: u.position || '',
-          region: String(u.region || '').toUpperCase(),
-          wh: String(u.wh || '').toUpperCase(),
-          nikLeader: String(u.nikLeader || '').toUpperCase(),
-          leader: String(u.leader || '').toUpperCase(),
-          photoUrl: u.profileUrl || '',
-          loginDate: '',
-          isLoggedIn: false
-        }))
-      };
-    }
-
-    document.getElementById('loginForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const nikVal = loginPassInput.value.trim();
-
-      if (!nikVal) {
-        loginErrorBox.textContent = 'Silakan masukkan NIK Anda terlebih dahulu.';
         loginErrorBox.classList.remove('hidden');
-        return;
       }
-
-      loginSubmitBtn.disabled = true;
-      loginBtnSpinner.classList.remove('hidden');
-      loginBtnLabel.textContent = 'VERIFYING YOUR CREDENTIAL';
-      loginErrorBox.textContent = '';
-      loginErrorBox.classList.add('hidden');
-
-      if (typeof window.startQmapsVerificationOverlay === 'function') {
-        window.startQmapsVerificationOverlay(true);
-      }
-
-      try {
-        const allUsers = await loadGithubLvlUsers();
-        const cleanInput = nikVal.toUpperCase();
-        const cleanNoZero = cleanInput.replace(/^0+/, '');
-
-        const matched = allUsers.find(u => {
-          const uNik = String(u.nik || '').trim().toUpperCase();
-          return uNik && (uNik === cleanInput || (cleanNoZero !== '' && uNik.replace(/^0+/, '') === cleanNoZero));
-        });
-
-        if (matched) {
-          const sessionData = buildUserSessionFromGithubLvl(allUsers, matched, state.lat, state.lng, state.deviceId);
-          const u = sessionData.user;
-
-          loginUserInput.value = `${u.region || '-'} • ${u.name || ''}`;
-          localStorage.setItem('qmaps_logged_user', JSON.stringify(u));
-          state.outlets = [];
-          cachedOrgUsers = sessionData.orgUsers;
-          try { localStorage.setItem('qmaps_org_users', JSON.stringify(cachedOrgUsers)); } catch (err) {}
-          state.allowedRegions = u.allowedRegions;
-          state.isSupervisorOrAbove = u.isSupervisorOrAbove;
-          state.hasAutoZoomedToNearest = false;
-          state.selectedTargetOutletId = null;
-
-          enterDashboard(u, true);
-          showToast(`Selamat datang, ${u.name} (${u.position})!`, 'success');
-
-          if (typeof window.finishQmapsVerification === 'function') {
-            window.finishQmapsVerification(true);
-          }
-
-          // Catat login & GPS ke Google Sheets di latar belakang tanpa menahan layar
-          callAppsScript({
-            action: 'login',
-            userId: u.region,
-            password: nikVal,
-            lat: state.lat !== null ? String(state.lat) : '',
-            lng: state.lng !== null ? String(state.lng) : '',
-            deviceId: state.deviceId
-          }).then(bgRes => {
-            if (bgRes && bgRes.success) {
-              if (Array.isArray(bgRes.srPoints)) {
-                state.srPoints = bgRes.srPoints;
-                renderSrPointsOnMap();
-                updateScopeLabels();
-              }
-              if (Array.isArray(bgRes.links)) {
-                state.monitoringLinks = bgRes.links;
-                renderMyMenuLinks(state.monitoringLinks);
-              }
-            }
-          }).catch(() => {});
-
-          if (window.QMapsAndroid && typeof window.QMapsAndroid.startBackgroundTracking === 'function') {
-            window.QMapsAndroid.startBackgroundTracking(u.region, state.customApiUrl);
-          }
-        } else {
-          loginErrorBox.textContent = 'Your credential is not valid.';
-          loginErrorBox.classList.add('hidden');
-          if (typeof window.finishQmapsVerification === 'function') {
-            window.finishQmapsVerification(false);
-          } else {
-            loginErrorBox.classList.remove('hidden');
-          }
-        }
-      } catch (err) {
-        loginErrorBox.textContent = 'Your credential is not valid.';
-        loginErrorBox.classList.add('hidden');
-        if (typeof window.finishQmapsVerification === 'function') {
-          window.finishQmapsVerification(false);
-        } else {
-          loginErrorBox.classList.remove('hidden');
-        }
-      } finally {
-        loginSubmitBtn.disabled = false;
-        loginBtnSpinner.classList.add('hidden');
-        loginBtnLabel.textContent = 'USER VERIFICATION';
-      }
-    });
+    }
+  } catch (err) {
+    loginErrorBox.textContent = 'Your credential is not valid.';
+    loginErrorBox.classList.add('hidden');
+    if (typeof window.finishQmapsVerification === 'function') {
+      window.finishQmapsVerification(false);
+    } else {
+      loginErrorBox.classList.remove('hidden');
+    }
+  } finally {
+    loginSubmitBtn.disabled = false;
+    loginBtnSpinner.classList.add('hidden');
+    loginBtnLabel.textContent = 'USER VERIFICATION';
+  }
+});
 
     // =========================================================================
     // 10. DASHBOARD, HITUNGAN DINAMIS & RENDER LIST CUSTOMER CALLSHEET

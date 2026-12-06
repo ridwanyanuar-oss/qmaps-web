@@ -7484,7 +7484,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
   }
 </script>
     
-   <!-- Q-MAPS User Verification Cinematic Result Screen + Interactive OK Button (COMPLETE) -->
+   <!-- Q-MAPS User Verification Cinematic Result Screen + Interactive OK Button (FINAL COMPLETE) -->
 <style id="qmapsVerifyOverlayStyles">
   #qmapsVerifyOverlay {
     position: fixed;
@@ -7972,14 +7972,35 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }
     }
 
-    function checkAppShellVisible() {
-      const shell = document.getElementById('appShell');
-      if (!shell) return false;
-      if (shell.classList.contains('hidden')) return false;
-      const style = window.getComputedStyle(shell);
-      return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0;
+    // Cek apakah form login (input NIK / tombol User Verification) masih tampil di layar
+    function isLoginFormStillVisible() {
+      const inputs = document.querySelectorAll('input');
+      for (let i = 0; i < inputs.length; i++) {
+        const inp = inputs[i];
+        if (inp.closest('#qmapsVerifyOverlay') || inp.closest('#appShell')) continue;
+        if (inp.offsetWidth > 0 && inp.offsetHeight > 0) {
+          return true;
+        }
+      }
+      return false;
     }
 
+    // 1. Cek apakah portal utama sudah terbuka -> VALID
+    function checkPortalEntered() {
+      const shell = document.getElementById('appShell');
+      if (shell && !shell.classList.contains('hidden')) {
+        const style = window.getComputedStyle(shell);
+        if (style.display !== 'none' && style.visibility !== 'hidden') {
+          return true;
+        }
+      }
+      if (!isLoginFormStillVisible()) {
+        return true;
+      }
+      return false;
+    }
+
+    // 2. Cek apakah tombol verifikasi masih dalam status memuat (loading)
     function isPageStillLoading() {
       if (!document.body) return false;
       const buttons = document.querySelectorAll('button, [role="button"]');
@@ -7993,21 +8014,20 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       return false;
     }
 
+    // 3. Cek pesan error merah asli yang benar-benar tampil (offsetHeight > 0) di form login
     function findVisibleLoginErrorText() {
-      if (!document.body) return '';
-      const nodes = document.querySelectorAll('div, p, span, small, strong');
+      if (!document.body || !isLoginFormStillVisible()) return '';
+      const nodes = document.querySelectorAll('div, p, span');
       for (let i = 0; i < nodes.length; i++) {
         const el = nodes[i];
-        if (el.closest('#qmapsVerifyOverlay') || el.closest('#appShell') || el.children.length > 2) continue;
-        const st = window.getComputedStyle(el);
-        if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+        if (el.closest('#qmapsVerifyOverlay') || el.closest('#appShell') || el.children.length > 1) continue;
+        if (el.offsetWidth === 0 || el.offsetHeight === 0) continue;
         const raw = (el.textContent || '').trim();
+        if (raw.length > 120) continue;
         const up = raw.toUpperCase();
         if (
-          up.includes('TIDAK TERDAFTAR') ||
-          up.includes('TIDAK VALID') ||
-          up.includes('NOT VALID') ||
-          up.includes('INVALID CREDENTIAL') ||
+          up.includes('NIK TIDAK TERDAFTAR') ||
+          up.includes('TIDAK TERDAFTAR ATAU TIDAK VALID') ||
           up.includes('NIK WAJIB')
         ) {
           return raw;
@@ -8016,7 +8036,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       return '';
     }
 
-    // Tampilkan hasil VALID / NOT VALID + tombol OK setelah ucapan pertama selesai
+    // Tampilkan hasil VALID / NOT VALID beserta tombol OK
     function presentVerificationOutcome(outcome) {
       if (verifyResult) return;
       verifyResult = outcome;
@@ -8113,12 +8133,10 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       triggerVerifyFlash();
       playVerifySfx('whoosh');
 
-      // Ucapkan langsung di konteks interaksi pengguna agar browser tidak memblokir audio
       speakOptimusLine('Wait... Verifying your credentials...', () => {
         firstSpeechCompleted = true;
       });
 
-      // Pengaman jika event onend speechSynthesis tertahan oleh browser
       setTimeout(() => {
         firstSpeechCompleted = true;
       }, 2600);
@@ -8126,11 +8144,10 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       if (resultCheckTimer) clearInterval(resultCheckTimer);
       resultCheckTimer = setInterval(() => {
         const elapsed = Date.now() - verifyStartedAt;
-        // Tahan tampilan "WAIT... VERIFYING YOUR CREDENTIALS..." minimal 2.4 detik & tunggu suara selesai
         if (elapsed < 2400 || !firstSpeechCompleted) return;
 
-        // 1. Jika #appShell terbuka -> VALID
-        if (checkAppShellVisible()) {
+        // 1. Jika portal terbuka atau form login sudah hilang -> VALID
+        if (checkPortalEntered()) {
           presentVerificationOutcome('granted');
           return;
         }
@@ -8141,33 +8158,30 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           return;
         }
 
-        // 3. Jika loading tombol selesai DAN pesan error nyata tampil di halaman -> NOT VALID
+        // 3. Jika loading tombol selesai DAN pesan error merah asli tampil di form login -> NOT VALID
         if (!isPageStillLoading() && findVisibleLoginErrorText()) {
           presentVerificationOutcome('denied');
           return;
         }
 
-        // 4. Batas pengaman maksimal (12 detik) jika server tidak merespons sama sekali
+        // 4. Batas pengaman maksimal (12 detik) jika server tidak merespons
         if (elapsed >= 12000 && !isPageStillLoading()) {
-          presentVerificationOutcome(checkAppShellVisible() ? 'granted' : 'denied');
+          presentVerificationOutcome(checkPortalEntered() ? 'granted' : 'denied');
         }
       }, 150);
     };
 
-    // Event klik tombol OK
     const okButtonEl = document.getElementById('vbootOkBtn');
     if (okButtonEl) {
       okButtonEl.addEventListener('click', handleOkButtonClick);
     }
 
-    // Reset catatan error lama saat pengguna mulai mengetik NIK baru
     document.addEventListener('input', (e) => {
       if (e.target && e.target.tagName === 'INPUT' && !verifyActive) {
         lastShownErrorText = '';
       }
     }, true);
 
-    // Tangkap klik pada tombol USER VERIFICATION dari pengguna
     ['pointerdown', 'click'].forEach(evtName => {
       document.addEventListener(evtName, (e) => {
         if (isInitialBootLoaderStillRunning() || verifyActive) return;
@@ -8181,7 +8195,6 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }, true);
     });
 
-    // Tangkap tombol Enter saat mengetik NIK maupun saat tombol OK sudah tampil
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && verifyActive && (verifyResult === 'granted' || verifyResult === 'denied')) {
         e.preventDefault();
@@ -8199,10 +8212,9 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }
     }, true);
 
-    // Pantau perubahan DOM jika sistem menjalankan auto-verification tanpa klik
     if (window.MutationObserver && document.body) {
       const obs = new MutationObserver(() => {
-        if (isInitialBootLoaderStillRunning() || verifyActive || checkAppShellVisible()) return;
+        if (isInitialBootLoaderStillRunning() || verifyActive || checkPortalEntered()) return;
 
         if (isPageStillLoading()) {
           lastShownErrorText = '';

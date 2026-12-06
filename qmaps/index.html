@@ -607,26 +607,66 @@
     overflow: hidden;
     transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s ease;
   }
-  /* Efek memudar masuk ke portal (Zoom-Warp + Flash) */
+  /* Swipe tirai portal terbuka dari tengah saat selesai */
+  #qmapsBootOverlay::before,
+  #qmapsBootOverlay::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 50%;
+    background: #040810;
+    z-index: 20;
+    pointer-events: none;
+    transform: scaleY(0);
+    transition: transform 0.65s cubic-bezier(0.77, 0, 0.175, 1);
+  }
+  #qmapsBootOverlay::before { top: 0; transform-origin: top; }
+  #qmapsBootOverlay::after  { bottom: 0; transform-origin: bottom; }
+
   #qmapsBootOverlay.boot-fade-out {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
   }
   #qmapsBootOverlay.boot-fade-out .boot-stage {
-    transform: scale(1.16);
-    filter: blur(6px);
+    transform: scale(1.22);
+    filter: blur(8px) brightness(1.4);
     transition: transform 0.85s cubic-bezier(0.16, 1, 0.3, 1), filter 0.85s ease;
   }
+
   .boot-stage {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 28px;
     position: relative;
-    padding: 0 24px;
+    padding: 16px 36px;
+    overflow: hidden;
     transition: transform 0.4s ease;
   }
+
+  /* Efek Swipe Cahaya Melintas di Atas Logo */
+  .boot-light-sweep {
+    position: absolute;
+    top: -20%;
+    left: -120%;
+    width: 65%;
+    height: 140%;
+    background: linear-gradient(
+      115deg,
+      transparent 0%,
+      rgba(56, 189, 248, 0.08) 35%,
+      rgba(255, 255, 255, 0.55) 50%,
+      rgba(56, 189, 248, 0.08) 65%,
+      transparent 100%
+    );
+    transform: skewX(-24deg);
+    pointer-events: none;
+    z-index: 6;
+    animation: lightSweepPass 1.6s cubic-bezier(0.22, 1, 0.36, 1) 1.25s forwards;
+  }
+
   .boot-logo-left {
     display: flex;
     align-items: center;
@@ -655,7 +695,14 @@
     width: auto;
     object-fit: contain;
     filter: drop-shadow(0 8px 26px rgba(56, 189, 248, 0.42));
+    transition: filter 0.2s ease;
   }
+
+  /* Kelas Distorsi Hologram / Glitch Chromatic pada Logo */
+  .boot-real-logo.is-glitching {
+    animation: cyberLogoGlitch 0.65s steps(2, end) forwards;
+  }
+
   .boot-glow-burst {
     position: absolute;
     width: 480px;
@@ -665,11 +712,12 @@
     pointer-events: none;
     animation: pulseGlow 2.2s ease-out 0.95s forwards;
   }
+
   /* Kilatan Cahaya Ledakan & Portal Warp Flash */
   .boot-impact-flash {
     position: absolute;
     inset: 0;
-    background: radial-gradient(circle at 50% 45%, #ffffff 0%, #bae6fd 28%, rgba(56, 189, 248, 0.52) 58%, transparent 82%);
+    background: radial-gradient(circle at 50% 45%, #ffffff 0%, #bae6fd 28%, rgba(56, 189, 248, 0.55) 58%, transparent 82%);
     opacity: 0;
     pointer-events: none;
     mix-blend-mode: screen;
@@ -679,9 +727,10 @@
     animation: impactFlashAnim 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
   .boot-impact-flash.is-portal-exit {
-    animation: portalExitFlashAnim 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: portalExitFlashAnim 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
-  /* Cincin Gelombang Kejut (Shockwave Ring) */
+
+  /* Cincin Gelombang Kejut */
   .boot-shockwave {
     position: absolute;
     width: 42px;
@@ -695,22 +744,72 @@
   .boot-shockwave.is-flashing {
     animation: shockwaveExpand 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
-  .boot-hud-ring {
-    margin-top: 44px;
-    width: 34px;
-    height: 34px;
-    border: 2.5px solid rgba(56, 189, 248, 0.2);
-    border-top-color: #38bdf8;
-    border-bottom-color: #e0f2fe;
-    border-radius: 9999px;
-    box-shadow: 0 0 16px rgba(56, 189, 248, 0.45);
+
+  /* Spinner Loading Multi-Ring HUD Futuristik */
+  .boot-hud-spinner-wrap {
+    margin-top: 42px;
+    position: relative;
+    width: 46px;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     opacity: 0;
-    animation: fadeInHud 0.5s ease 0.95s forwards, spinHud 0.95s linear infinite;
+    animation: fadeInHud 0.5s ease 0.95s forwards;
   }
+  .boot-hud-ring-outer {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    border-top-color: #38bdf8;
+    border-right-color: rgba(56, 189, 248, 0.45);
+    box-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
+    animation: spinHud 1.1s linear infinite;
+  }
+  .boot-hud-ring-inner {
+    position: absolute;
+    inset: 7px;
+    border-radius: 9999px;
+    border: 2px dashed rgba(224, 242, 254, 0.85);
+    animation: spinHudReverse 1.6s linear infinite;
+  }
+  .boot-hud-core {
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    background: #e0f2fe;
+    box-shadow: 0 0 12px #38bdf8, 0 0 22px #ffffff;
+    animation: pulseCore 1s ease-in-out infinite alternate;
+  }
+
+  /* Bar Swipe Progress Tipis di Bawah Teks */
+  .boot-swipe-bar {
+    margin-top: 12px;
+    width: 180px;
+    height: 2px;
+    background: rgba(56, 189, 248, 0.16);
+    border-radius: 9999px;
+    overflow: hidden;
+    position: relative;
+    opacity: 0;
+    animation: fadeInHud 0.6s ease 1.1s forwards;
+  }
+  .boot-swipe-bar::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -50%;
+    width: 50%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, #38bdf8, #ffffff, #38bdf8, transparent);
+    animation: swipeBarScan 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
   .boot-subtitle {
-    margin-top: 16px;
+    margin-top: 14px;
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.28em;
     text-transform: uppercase;
@@ -719,6 +818,7 @@
     opacity: 0;
     animation: fadeInHud 0.6s ease 1.1s forwards;
   }
+
   @keyframes jarvisSlideLeft {
     0%   { opacity: 0; transform: translateX(-190px) scale(0.86); filter: blur(8px); }
     70%  { opacity: 1; filter: blur(0); }
@@ -728,6 +828,19 @@
     0%   { opacity: 0; transform: translateX(190px) scale(0.86); filter: blur(8px); }
     70%  { opacity: 1; filter: blur(0); }
     100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
+  }
+  @keyframes cyberLogoGlitch {
+    0%   { transform: translate(0, 0) skewX(0deg); filter: drop-shadow(-4px 0 0 rgba(239, 68, 68, 0.85)) drop-shadow(4px 0 0 rgba(56, 189, 248, 0.95)) brightness(1.4); }
+    20%  { transform: translate(-4px, 2px) skewX(-8deg); filter: drop-shadow(5px 0 0 rgba(239, 68, 68, 0.9)) drop-shadow(-5px 0 0 rgba(56, 189, 248, 0.95)) contrast(1.3); }
+    40%  { transform: translate(4px, -2px) skewX(6deg); filter: drop-shadow(-3px 1px 0 rgba(168, 85, 247, 0.85)) drop-shadow(3px -1px 0 rgba(56, 189, 248, 0.95)); }
+    60%  { transform: translate(-2px, -1px) skewX(-4deg); filter: drop-shadow(3px 0 0 rgba(239, 68, 68, 0.7)) drop-shadow(-3px 0 0 rgba(56, 189, 248, 0.85)) brightness(1.25); }
+    80%  { transform: translate(2px, 1px) skewX(2deg); }
+    100% { transform: translate(0, 0) skewX(0deg); filter: drop-shadow(0 8px 26px rgba(56, 189, 248, 0.42)); }
+  }
+  @keyframes lightSweepPass {
+    0%   { left: -120%; opacity: 0; }
+    20%  { opacity: 1; }
+    100% { left: 160%; opacity: 0; }
   }
   @keyframes expandDivider {
     from { height: 0px; opacity: 0; }
@@ -746,7 +859,7 @@
   }
   @keyframes portalExitFlashAnim {
     0%   { opacity: 0; }
-    25%  { opacity: 0.92; }
+    25%  { opacity: 0.95; }
     100% { opacity: 0; }
   }
   @keyframes shockwaveExpand {
@@ -760,15 +873,28 @@
   @keyframes spinHud {
     to { transform: rotate(360deg); }
   }
+  @keyframes spinHudReverse {
+    to { transform: rotate(-360deg); }
+  }
+  @keyframes pulseCore {
+    from { transform: scale(0.8); opacity: 0.7; }
+    to   { transform: scale(1.2); opacity: 1; }
+  }
+  @keyframes swipeBarScan {
+    0%   { left: -55%; }
+    100% { left: 110%; }
+  }
 </style>
 
   
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
-  <!-- Q-MAPS x KT&G TSPM Boot Loader + Optimus Prime Voice -->
+  
+ <!-- Q-MAPS x KT&G TSPM Boot Loader + Optimus Prime Voice -->
 <div id="qmapsBootOverlay" aria-hidden="true">
   <div id="bootImpactFlash" class="boot-impact-flash"></div>
   <div class="boot-stage">
+    <div class="boot-light-sweep"></div>
     <div id="bootShockwave" class="boot-shockwave"></div>
     <div class="boot-glow-burst"></div>
 
@@ -790,11 +916,15 @@
     </div>
   </div>
 
-  <!-- HUD Ring & Status -->
-  <div class="boot-hud-ring"></div>
+  <!-- Multi-Ring HUD Spinner & Swipe Bar -->
+  <div class="boot-hud-spinner-wrap">
+    <div class="boot-hud-ring-outer"></div>
+    <div class="boot-hud-ring-inner"></div>
+    <div class="boot-hud-core"></div>
+  </div>
   <div class="boot-subtitle">WELCOME TO THE Q-MAPS PORTAL • ALL SYSTEMS FULLY CONNECTED</div>
+  <div class="boot-swipe-bar"></div>
 
-  <!-- File Audio Asli (Opsional: upload transform.mp3 & boot-whoosh.mp3 ke folder qmaps/) -->
   <audio id="bootTransformSfx" src="transform.mp3" preload="auto"></audio>
   <audio id="bootWhooshSfx" src="boot-whoosh.mp3" preload="auto"></audio>
 </div>
@@ -806,7 +936,15 @@
     let voiceStarted = false;
     let bootDismissed = false;
 
-    // Kilatan Flash, Gelombang Kejut & Getaran Layar
+    function triggerLogoGlitch() {
+      const logos = document.querySelectorAll('#qmapsBootOverlay .boot-real-logo');
+      logos.forEach(img => {
+        img.classList.remove('is-glitching');
+        void img.offsetWidth;
+        img.classList.add('is-glitching');
+      });
+    }
+
     function triggerVisualFlash(mode = 'impact', intensity = 1) {
       const flash = document.getElementById('bootImpactFlash');
       const wave = document.getElementById('bootShockwave');
@@ -823,6 +961,7 @@
       }
 
       if (mode === 'impact') {
+        triggerLogoGlitch();
         const stage = document.querySelector('#qmapsBootOverlay .boot-stage');
         if (stage && stage.animate) {
           const px = Math.round(9 * intensity);
@@ -837,14 +976,13 @@
       }
     }
 
-    // Penutup Boot Loader dengan Portal Flash + Whoosh Exit Memudar Masuk ke Web
     const dismissBoot = () => {
       if (bootDismissed) return;
       bootDismissed = true;
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) return;
 
-      // Putar suara Whoosh penutup + kilatan cahaya portal sebelum layar memudar
+      triggerLogoGlitch();
       playPortalExitWhoosh();
       triggerVisualFlash('exit', 0.8);
 
@@ -868,7 +1006,6 @@
       }, stepTime);
     }
 
-    // Suara Whoosh Keluar + Fade Out saat transisi masuk ke halaman portal
     function playPortalExitWhoosh() {
       const aWhoosh = document.getElementById('bootWhooshSfx');
       if (aWhoosh) {
@@ -919,7 +1056,6 @@
       } catch (e) {}
     }
 
-    // Lapisan Suara Serak & Sub-Bass Mekanikal (Vocal Gravel + Chest Sub-Bass) untuk Suara Optimus
     function triggerOptimusVocalGrowl(durationSec) {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -928,7 +1064,6 @@
         if (ctx.state === 'suspended') ctx.resume();
         const now = ctx.currentTime;
 
-        // 1. Sub-bass dada 48 Hz (menggetarkan)
         const sub = ctx.createOscillator();
         const subG = ctx.createGain();
         sub.type = 'sine';
@@ -942,7 +1077,6 @@
         sub.start(now);
         sub.stop(now + durationSec + 0.04);
 
-        // 2. Tekstur serak metalik (Sawtooth rendah 76 Hz melalui bandpass)
         const rasp = ctx.createOscillator();
         const raspFilter = ctx.createBiquadFilter();
         const raspG = ctx.createGain();
@@ -966,7 +1100,6 @@
       } catch (e) {}
     }
 
-    // FASE 1 (0.05s): Suara Whoosh mengiringi logo meluncur dari kiri & kanan
     function startLogoSlideWhoosh() {
       if (whooshStarted) return;
       const aWhoosh = document.getElementById('bootWhooshSfx');
@@ -984,7 +1117,6 @@
       }
     }
 
-    // FASE 2 (1.02s): Tabrakan tengah -> Flash + Shake + Suara Transformasi Mekanikal
     function startLogoCollisionTransform() {
       triggerVisualFlash('impact', 1.0);
       if (transformStarted) return;
@@ -992,7 +1124,7 @@
       const aTransform = document.getElementById('bootTransformSfx');
       if (aTransform) {
         aTransform.volume = 0.78;
-        aTransform.playbackRate = 1.08; // Tempo sedikit lebih sigap menyatu dengan visual
+        aTransform.playbackRate = 1.08;
         const p = aTransform.play();
         if (p && typeof p.then === 'function') {
           p.then(() => { transformStarted = true; })
@@ -1003,7 +1135,6 @@
       }
     }
 
-    // FASE 3 (1.85s): Suara Optimus Prime (Tegas, Tidak Lambat, Serak & Ngebass)
     function speakOptimusPrime() {
       if (voiceStarted) return;
       try {
@@ -1014,7 +1145,6 @@
         const aTransform = document.getElementById('bootTransformSfx');
 
         const voices = window.speechSynthesis.getVoices();
-        // Prioritaskan suara pria paling berat & bertekstur serak
         const optimusVoice =
           voices.find(v => /en-US/i.test(v.lang) && /Microsoft Mark|Microsoft David|Guy|Christopher|Eric|Alex/i.test(v.name)) ||
           voices.find(v => /en-GB/i.test(v.lang) && /George|Daniel|Arthur|Male/i.test(v.name)) ||
@@ -1026,15 +1156,14 @@
 
         [part1, part2].forEach(u => {
           u.lang = 'en-US';
-          u.pitch = 0.08;  // Pitch terendah agar ngebass berat
-          u.rate = 0.90;   // Tempo pas & tegas (tidak lambat / tidak terseret)
+          u.pitch = 0.08;
+          u.rate = 0.90;
           u.volume = 1.0;
           if (optimusVoice) u.voice = optimusVoice;
         });
 
         part1.onstart = () => {
           voiceStarted = true;
-          // Kecilkan SFX latar ke 14% agar vokal dominan
           fadeAudioVolume(aWhoosh, 0.12, 300);
           fadeAudioVolume(aTransform, 0.16, 300);
           triggerOptimusVocalGrowl(1.9);
@@ -1049,7 +1178,6 @@
 
         part2.onend = () => {
           fadeAudioVolume(aTransform, 0, 300);
-          // Langsung picu Portal Flash + Exit Whoosh memudar masuk ke web
           setTimeout(dismissBoot, 220);
         };
 
@@ -1064,12 +1192,10 @@
       };
     }
 
-    // JADWAL SINKRONISASI VISUAL & AUDIO YANG RINGKAS & PADAT
-    setTimeout(startLogoSlideWhoosh, 50);          // 0.05s: Logo meluncur + Whoosh masuk
-    setTimeout(startLogoCollisionTransform, 1020); // 1.02s: Logo bertabrakan + Flash + Transform
-    setTimeout(speakOptimusPrime, 1850);           // 1.85s: Suara Optimus Prime tegas & ngebass
+    setTimeout(startLogoSlideWhoosh, 50);
+    setTimeout(startLogoCollisionTransform, 1020);
+    setTimeout(speakOptimusPrime, 1850);
 
-    // Cadangan jika kebijakan autoplay browser menahan audio sampai interaksi pertama
     const unlockOptimusAudio = () => {
       if (!whooshStarted) startLogoSlideWhoosh();
       if (!transformStarted) startLogoCollisionTransform();
@@ -1080,7 +1206,6 @@
     window.addEventListener('pointerdown', unlockOptimusAudio, { once: true });
     window.addEventListener('keydown', unlockOptimusAudio, { once: true });
 
-    // Penutup pengaman
     window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 6200));
     setTimeout(dismissBoot, 7600);
   })();

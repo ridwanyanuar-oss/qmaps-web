@@ -2363,7 +2363,7 @@
             </div>
 
             <div id="loginErrorBox" class="hidden rounded bg-rose-50 border border-rose-300 px-3 py-2 text-[11px] font-bold text-rose-700">
-              NIK tidak terdaftar di sistem.
+              Your credential is not valid.
             </div>
 
             <button
@@ -5629,7 +5629,7 @@ let cctvMarkersLayer = null;
 
       loginSubmitBtn.disabled = true;
       loginBtnSpinner.classList.remove('hidden');
-      loginBtnLabel.textContent = 'VERIFICATION LOADING';
+      loginBtnLabel.textContent = 'VERIFYING YOUR CREDENTIAL';
       loginErrorBox.classList.add('hidden');
 
       try {
@@ -5667,7 +5667,7 @@ renderMyMenuLinks(state.monitoringLinks);
             window.QMapsAndroid.startBackgroundTracking(res.user.region, state.customApiUrl);
           }
         } else {
-          loginErrorBox.textContent = (res && res.message) ? res.message : 'NIK tidak ditemukan atau tidak valid.';
+          loginErrorBox.textContent = (res && res.message) ? res.message : 'Your credential is not valid.';
           loginErrorBox.classList.remove('hidden');
         }
       } catch (err) {
@@ -8565,7 +8565,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       for (let i = 0; i < buttons.length; i++) {
         if (buttons[i].closest('#qmapsVerifyOverlay')) continue;
         const txt = (buttons[i].textContent || '').toUpperCase();
-        if (txt.includes('VERIFICATION LOADING')) return true;
+        if (txt.includes('VERIFYING YOUR CREDENTIAL')) return true;
       }
       return false;
     }
@@ -8620,7 +8620,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }
     }, true);
 
-    // 3. Pemantau otomatis saat tombol berubah menjadi "VERIFICATION LOADING" (setelah boot loader awal selesai)
+    // 3. Pemantau otomatis saat tombol berubah menjadi "VERIFYING YOUR CREDENTIAL" (setelah boot loader awal selesai)
     setInterval(() => {
       if (isInitialBootLoaderStillRunning()) return;
       if (!verifyActive) {

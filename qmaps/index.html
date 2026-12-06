@@ -593,8 +593,236 @@
       color: #F8FAFC !important;
     }
   </style>
+
+  <style id="qmapsBootLoaderStyles">
+  #qmapsBootOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: radial-gradient(circle at 50% 45%, #162a42 0%, #0a1422 65%, #050a12 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.75s ease;
+  }
+  #qmapsBootOverlay.boot-fade-out {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .boot-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    position: relative;
+  }
+  .boot-logo-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    opacity: 0;
+    transform: translateX(-140px) scale(0.92);
+    animation: slideFromLeft 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.15s forwards;
+  }
+  .boot-divider {
+    width: 1.5px;
+    height: 0px;
+    background: linear-gradient(180deg, transparent, rgba(125, 211, 252, 0.85), transparent);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.7);
+    animation: expandDivider 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.95s forwards;
+  }
+  .boot-logo-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    opacity: 0;
+    transform: translateX(140px) scale(0.92);
+    animation: slideFromRight 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.15s forwards;
+  }
+  .boot-glow-burst {
+    position: absolute;
+    width: 340px;
+    height: 110px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, transparent 70%);
+    opacity: 0;
+    pointer-events: none;
+    animation: pulseGlow 1.6s ease-out 0.9s forwards;
+  }
+  .boot-win-spinner {
+    margin-top: 44px;
+    width: 28px;
+    height: 28px;
+    border: 2.5px solid rgba(255, 255, 255, 0.14);
+    border-top-color: #38bdf8;
+    border-right-color: #38bdf8;
+    border-radius: 9999px;
+    opacity: 0;
+    animation: fadeInSpinner 0.5s ease 0.85s forwards, spinWin 0.85s linear infinite;
+  }
+  .boot-subtitle {
+    margin-top: 14px;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 11px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: rgba(226, 232, 240, 0.72);
+    opacity: 0;
+    animation: fadeInSpinner 0.6s ease 1.05s forwards;
+  }
+  @keyframes slideFromLeft {
+    0%   { opacity: 0; transform: translateX(-140px) scale(0.92); filter: blur(6px); }
+    70%  { opacity: 1; filter: blur(0); }
+    100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
+  }
+  @keyframes slideFromRight {
+    0%   { opacity: 0; transform: translateX(140px) scale(0.92); filter: blur(6px); }
+    70%  { opacity: 1; filter: blur(0); }
+    100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); }
+  }
+  @keyframes expandDivider {
+    from { height: 0px; opacity: 0; }
+    to   { height: 52px; opacity: 1; }
+  }
+  @keyframes pulseGlow {
+    0%   { opacity: 0; transform: scale(0.75); }
+    45%  { opacity: 1; transform: scale(1.08); }
+    100% { opacity: 0.45; transform: scale(1); }
+  }
+  @keyframes fadeInSpinner {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes spinWin {
+    to { transform: rotate(360deg); }
+  }
+</style>
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
+  <!-- Q-MAPS x KT&G TSPM Windows-Style Boot Loader + Robot Voice -->
+<div id="qmapsBootOverlay" aria-hidden="true">
+  <div class="boot-stage">
+    <div class="boot-glow-burst"></div>
+
+    <!-- Sisi Kiri: Q-MAPS Logo -->
+    <div class="boot-logo-left">
+      <div style="width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#2563eb,#0ea5e9);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(14,165,233,0.45);border:1px solid rgba(255,255,255,0.25);">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"></path>
+          <circle cx="12" cy="11" r="2.2" fill="#ffffff"></circle>
+        </svg>
+      </div>
+      <div style="text-align:left;">
+        <div style="font-family:'Segoe UI',system-ui,sans-serif;font-size:22px;font-weight:800;letter-spacing:0.06em;color:#ffffff;line-height:1.1;">Q-MAPS</div>
+        <div style="font-family:'Segoe UI',system-ui,sans-serif;font-size:9.5px;font-weight:600;letter-spacing:0.18em;color:#7dd3fc;text-transform:uppercase;">Enterprise Portal</div>
+      </div>
+    </div>
+
+    <!-- Garis Pertemuan di Tengah -->
+    <div class="boot-divider"></div>
+
+    <!-- Sisi Kanan: KT&G TSPM Logo -->
+    <div class="boot-logo-right">
+      <div style="width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#1e3a5f,#3A5F85);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(58,95,133,0.5);border:1px solid rgba(255,255,255,0.25);">
+        <span style="font-family:'Segoe UI',system-ui,sans-serif;font-size:13px;font-weight:900;letter-spacing:0.04em;color:#ffffff;">KT&amp;G</span>
+      </div>
+      <div style="text-align:left;">
+        <div style="font-family:'Segoe UI',system-ui,sans-serif;font-size:21px;font-weight:800;letter-spacing:0.05em;color:#ffffff;line-height:1.1;">KT&amp;G TSPM</div>
+        <div style="font-family:'Segoe UI',system-ui,sans-serif;font-size:9.5px;font-weight:600;letter-spacing:0.16em;color:#cbd5e1;text-transform:uppercase;">Sales &amp; Field System</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Windows-Style Loading Ring -->
+  <div class="boot-win-spinner"></div>
+  <div class="boot-subtitle">Initializing Workspace...</div>
+</div>
+
+<script>
+  (function() {
+    let voicePlayed = false;
+
+    function playBootChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume();
+
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.08);
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + idx * 0.08 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + idx * 0.08 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.08);
+          osc.stop(ctx.currentTime + idx * 0.08 + 0.5);
+        });
+      } catch (e) {}
+    }
+
+    function speakRobotWelcome() {
+      if (voicePlayed) return;
+      try {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+
+        const utter = new SpeechSynthesisUtterance('Welcome to Q-MAPS Portal');
+        utter.lang = 'en-US';
+        utter.pitch = 0.78;
+        utter.rate = 0.94;
+        utter.volume = 1.0;
+
+        const voices = window.speechSynthesis.getVoices();
+        const preferred = voices.find(v =>
+          /en-US|en-GB/i.test(v.lang) &&
+          /Google US English|Microsoft David|Microsoft Mark|Daniel|Alex/i.test(v.name)
+        ) || voices.find(v => /en/i.test(v.lang));
+        if (preferred) utter.voice = preferred;
+
+        utter.onstart = () => {
+          voicePlayed = true;
+          playBootChime();
+        };
+
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => {
+        if (!voicePlayed) speakRobotWelcome();
+      };
+    }
+    setTimeout(speakRobotWelcome, 850);
+
+    const unlockAudioOnInteract = () => {
+      if (!voicePlayed) speakRobotWelcome();
+      window.removeEventListener('pointerdown', unlockAudioOnInteract);
+      window.removeEventListener('keydown', unlockAudioOnInteract);
+    };
+    window.addEventListener('pointerdown', unlockAudioOnInteract, { once: true });
+    window.addEventListener('keydown', unlockAudioOnInteract, { once: true });
+
+    const dismissBoot = () => {
+      const el = document.getElementById('qmapsBootOverlay');
+      if (!el || el.classList.contains('boot-fade-out')) return;
+      el.classList.add('boot-fade-out');
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 800);
+    };
+
+    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 2600));
+    setTimeout(dismissBoot, 3800);
+  })();
+</script>
 
   <!-- OVERLAY KUNCI LAYAR JIKA LOKASI REAL-TIME MATI -->
   <div id="gpsLockOverlay" class="hidden fixed inset-0 z-[2000] bg-slate-950/95 backdrop-blur-sm text-white flex-col items-center justify-center text-center p-6">

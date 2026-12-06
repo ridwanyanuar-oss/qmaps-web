@@ -672,7 +672,7 @@
     animation: circleShockwaveOut 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
-  /* 3. Cincin Pengunci Ketukan Mekanikal (Hanya aktif selama 5 ketukan transform) */
+  /* 3. Cincin Pengunci 8 Ketukan Mekanikal */
   .boot-mech-ring {
     position: absolute;
     left: 50%;
@@ -688,7 +688,7 @@
     z-index: 5;
   }
   .boot-mech-ring.is-snapping {
-    animation: mechRingSnap 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: mechRingSnap 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
   /* 4. Kilatan Flash Lingkaran Penuh */
@@ -730,22 +730,54 @@
     animation: luxurySlideLeft 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards;
   }
 
-  /* GARIS MIRING EFEK CAKAR PANJANG (Muncul setelah ketukan selesai & bergerak perlahan sampai akhir) */
-  .boot-claw-divider {
+  /* PEMISAH TENGAH: Garis Ketukan -> Menyusut -> Transformasi Langsung Jadi Garis Cakar */
+  .boot-divider-morph {
     position: relative;
-    width: 38px;
+    width: 40px;
     height: 155px;
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 7;
-    transform: rotate(25deg);
-    opacity: 0;
     pointer-events: none;
   }
-  .boot-claw-divider.is-active {
+
+  /* Garis Vertikal Ketukan (Aktif selama 8 ketukan, lalu menyusut menjadi inti cakar) */
+  .boot-beat-line {
+    position: absolute;
+    width: 2.5px;
+    height: 0px;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, transparent, rgba(56, 189, 248, 0.85), #ffffff, rgba(56, 189, 248, 0.85), transparent);
+    box-shadow: 0 0 18px rgba(125, 211, 252, 0.95);
+    opacity: 0;
+    transform-origin: center center;
+    animation: expandBeatLine 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.88s forwards;
+  }
+  .boot-beat-line.is-beating {
+    animation: beatLinePulse 0.16s ease-out forwards;
+    height: 76px;
     opacity: 1;
   }
+  /* Menyusut padat menjadi titik energi sebelum membelah jadi 3 cakar */
+  .boot-beat-line.is-shrinking {
+    animation: beatLineShrinkToClaw 0.24s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  /* Wadah 3 Bilah Cakar Miring (Langsung terbuka dari penyusutan garis ketukan) */
+  .boot-claw-group {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: rotate(0deg) scale(0.2);
+    opacity: 0;
+  }
+  .boot-claw-group.is-morphed {
+    animation: morphIntoClawAngle 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
   .boot-claw-blade {
     position: absolute;
     width: 2.5px;
@@ -761,26 +793,26 @@
     );
     box-shadow: 0 0 14px #38bdf8, 0 0 26px rgba(224, 242, 254, 0.95);
     clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
-    transform-origin: top center;
-    transform: scaleY(0);
+    transform-origin: center center;
+    transform: scaleY(0.08);
     opacity: 0;
   }
-  .boot-claw-divider.is-active .boot-claw-blade.blade-center {
+  .boot-claw-group.is-morphed .boot-claw-blade.blade-center {
     height: 165px;
     width: 3px;
-    animation: clawSlowExtend 2.7s cubic-bezier(0.22, 1, 0.36, 1) 0s forwards;
+    animation: clawSlowExtend 2.55s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards;
   }
-  .boot-claw-divider.is-active .boot-claw-blade.blade-left {
-    left: 5px;
+  .boot-claw-group.is-morphed .boot-claw-blade.blade-left {
+    left: 6px;
     height: 126px;
     width: 2px;
-    animation: clawSlowExtend 2.6s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+    animation: clawSlowExtend 2.45s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
   }
-  .boot-claw-divider.is-active .boot-claw-blade.blade-right {
-    right: 5px;
+  .boot-claw-group.is-morphed .boot-claw-blade.blade-right {
+    right: 6px;
     height: 126px;
     width: 2px;
-    animation: clawSlowExtend 2.6s cubic-bezier(0.22, 1, 0.36, 1) 0.28s forwards;
+    animation: clawSlowExtend 2.45s cubic-bezier(0.22, 1, 0.36, 1) 0.24s forwards;
   }
 
   .boot-claw-spark {
@@ -793,8 +825,8 @@
     top: -15%;
     opacity: 0;
   }
-  .boot-claw-divider.is-active .boot-claw-spark {
-    animation: clawSlowSparkGlide 2.6s cubic-bezier(0.25, 0.1, 0.25, 1) 0.15s forwards;
+  .boot-claw-group.is-morphed .boot-claw-spark {
+    animation: clawSlowSparkGlide 2.45s cubic-bezier(0.25, 0.1, 0.25, 1) 0.15s forwards;
   }
 
   .boot-logo-right {
@@ -913,10 +945,28 @@
     100% { transform: scale(1); filter: drop-shadow(0 6px 20px rgba(56, 189, 248, 0.3)); }
   }
 
+  /* Keyframes Garis Ketukan Menyusut -> Transformasi Cakar */
+  @keyframes expandBeatLine {
+    from { height: 0px; opacity: 0; }
+    to   { height: 76px; opacity: 1; }
+  }
+  @keyframes beatLinePulse {
+    0%   { transform: scaleY(1.28) scaleX(2.2); box-shadow: 0 0 28px #ffffff, 0 0 42px #38bdf8; }
+    100% { transform: scaleY(0.95) scaleX(1); box-shadow: 0 0 16px rgba(125, 211, 252, 0.9); }
+  }
+  @keyframes beatLineShrinkToClaw {
+    0%   { height: 76px; opacity: 1; transform: scaleY(1) rotate(0deg); }
+    65%  { height: 14px; opacity: 1; transform: scaleY(0.2) rotate(18deg); box-shadow: 0 0 34px #ffffff; }
+    100% { height: 4px;  opacity: 0; transform: scaleY(0.05) rotate(25deg); }
+  }
+  @keyframes morphIntoClawAngle {
+    0%   { opacity: 0.4; transform: rotate(8deg) scale(0.25); }
+    100% { opacity: 1;   transform: rotate(25deg) scale(1); }
+  }
   @keyframes clawSlowExtend {
-    0%   { opacity: 0; transform: scaleY(0.05) translateY(-14px); }
-    20%  { opacity: 0.95; transform: scaleY(0.45) translateY(-4px); }
-    100% { opacity: 1; transform: scaleY(1.12) translateY(10px); }
+    0%   { opacity: 0.5; transform: scaleY(0.12); }
+    22%  { opacity: 0.95; transform: scaleY(0.5); }
+    100% { opacity: 1; transform: scaleY(1.12); }
   }
   @keyframes clawSlowSparkGlide {
     0%   { top: -12%; opacity: 0; }
@@ -990,12 +1040,15 @@
            alt="Q-MAPS Portal" class="boot-real-logo" />
     </div>
 
-    <!-- Pemisah Tengah: Garis Miring Efek Cakar Panjang (Muncul setelah ketukan selesai) -->
-    <div id="bootClawDivider" class="boot-claw-divider">
-      <div class="boot-claw-blade blade-left"></div>
-      <div class="boot-claw-blade blade-center"></div>
-      <div class="boot-claw-blade blade-right"></div>
-      <div class="boot-claw-spark"></div>
+    <!-- Pemisah Tengah: Garis Ketukan Menyusut -> Transformasi Langsung Jadi Garis Cakar -->
+    <div class="boot-divider-morph">
+      <div id="bootBeatLine" class="boot-beat-line"></div>
+      <div id="bootClawGroup" class="boot-claw-group">
+        <div class="boot-claw-blade blade-left"></div>
+        <div class="boot-claw-blade blade-center"></div>
+        <div class="boot-claw-blade blade-right"></div>
+        <div class="boot-claw-spark"></div>
+      </div>
     </div>
 
     <!-- Sisi Kanan: Logo Asli KT&G TSPM -->
@@ -1043,10 +1096,11 @@
       });
     }
 
-    // Ketukan Visual Mekanikal (7 ketukan penuh + 0.5 ketukan aksen kunci akhir)
-    function triggerMechanicalBeat(step, isHalfAccent = false) {
+    // Ketukan Visual Mekanikal (8 ketukan presisi + denyut garis ketukan tengah)
+    function triggerMechanicalBeat(step) {
       if (bootDismissed) return;
       const ring = document.getElementById('bootMechRing');
+      const beatLine = document.getElementById('bootBeatLine');
       const leftLogo = document.querySelector('#qmapsBootOverlay .boot-logo-left .boot-real-logo');
       const rightLogo = document.querySelector('#qmapsBootOverlay .boot-logo-right .boot-real-logo');
 
@@ -1055,50 +1109,56 @@
         void ring.offsetWidth;
         ring.classList.add('is-snapping');
       }
+      if (beatLine && !beatLine.classList.contains('is-shrinking')) {
+        beatLine.classList.remove('is-beating');
+        void beatLine.offsetWidth;
+        beatLine.classList.add('is-beating');
+      }
 
-      const isFinalLock = isHalfAccent || step === 7;
+      const isFinalLock = step === 8;
       const targetLogos = isFinalLock
         ? [leftLogo, rightLogo]
         : (step % 2 === 1 ? [leftLogo] : [rightLogo]);
 
       targetLogos.forEach((logo, idx) => {
         if (!logo || !logo.animate) return;
-        const shiftX = isHalfAccent
-          ? (idx === 0 ? 2.5 : -2.5)
-          : (step === 7 ? (idx === 0 ? 4.5 : -4.5) : (step % 2 === 1 ? 5 : -5));
-        const scaleVal = isHalfAccent ? 1.03 : (step === 7 ? 1.06 : 1.035);
-        const dur = isHalfAccent ? 110 : (step === 7 ? 210 : 155);
+        const shiftX = isFinalLock ? (idx === 0 ? 4.5 : -4.5) : (step % 2 === 1 ? 5 : -5);
+        const scaleVal = isFinalLock ? 1.06 : 1.034;
 
         logo.animate([
           { transform: 'translateX(0) scale(1)', filter: 'drop-shadow(0 0 18px rgba(186, 230, 253, 0.85)) brightness(1.25)' },
           { transform: `translateX(${shiftX}px) scale(${scaleVal})`, filter: 'drop-shadow(0 0 26px rgba(56, 189, 248, 1)) brightness(1.42)' },
           { transform: 'translateX(0) scale(1)', filter: 'drop-shadow(0 6px 20px rgba(56, 189, 248, 0.3)) brightness(1)' }
-        ], { duration: dur, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+        ], { duration: isFinalLock ? 210 : 145, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
       });
     }
 
-    // Munculkan & gerakkan garis cakar miring secara perlahan setelah 7.5 ketukan selesai
-    function activateSlowClawSlash() {
-      const claw = document.getElementById('bootClawDivider');
-      if (!claw) return;
-      claw.classList.remove('is-active');
-      void claw.offsetWidth;
-      claw.classList.add('is-active');
+    // Garis ketukan langsung menyusut & bertransformasi menjadi 3 bilah cakar miring
+    function morphBeatLineIntoClaw() {
+      const beatLine = document.getElementById('bootBeatLine');
+      const clawGroup = document.getElementById('bootClawGroup');
+      if (beatLine) {
+        beatLine.classList.remove('is-beating');
+        beatLine.classList.add('is-shrinking');
+      }
+      if (clawGroup) {
+        setTimeout(() => {
+          clawGroup.classList.remove('is-morphed');
+          void clawGroup.offsetWidth;
+          clawGroup.classList.add('is-morphed');
+        }, 120);
+      }
     }
 
-    // Jadwalkan 7.5 ketukan (7 ketukan penuh + 1 ketukan setengah cepat), lalu munculkan cakar
-    function scheduleTransformBeatsThenClaw() {
-      // 7 ketukan utama (jarak ~155ms) + ketukan ke-7.5 (aksen setengah ketukan di 1020ms)
-      const fullBeats = [0, 155, 310, 465, 620, 775, 930];
-      fullBeats.forEach((delayMs, index) => {
-        setTimeout(() => triggerMechanicalBeat(index + 1, false), delayMs);
+    // Jadwalkan 8 ketukan, lalu garis ketukan langsung menyusut transformasi jadi garis cakar
+    function schedule8BeatsThenMorphToClaw() {
+      const beatOffsets = [0, 145, 290, 435, 580, 725, 870, 1015]; // 8 ketukan penuh
+      beatOffsets.forEach((delayMs, index) => {
+        setTimeout(() => triggerMechanicalBeat(index + 1), delayMs);
       });
 
-      // Ketukan ke-7.5 (setengah ketukan cepat pengunci akhir)
-      setTimeout(() => triggerMechanicalBeat(8, true), 1020);
-
-      // Tepat setelah 7.5 ketukan selesai (1150ms), ketukan berhenti & cakar muncul bergerak perlahan
-      setTimeout(activateSlowClawSlash, 1150);
+      // Tepat di akhir ketukan ke-8 (1120ms), garis ketukan menyusut & langsung berubah menjadi cakar
+      setTimeout(morphBeatLineIntoClaw, 1120);
     }
 
     function triggerVisualFlash(mode = 'impact') {
@@ -1118,7 +1178,7 @@
 
       if (mode === 'impact') {
         triggerElegantLogoEnergize();
-        scheduleTransformBeatsThenClaw();
+        schedule8BeatsThenMorphToClaw();
         const stage = document.querySelector('#qmapsBootOverlay .boot-stage');
         if (stage && stage.animate) {
           stage.animate([
@@ -1196,16 +1256,16 @@
           g.connect(ctx.destination);
           src.start(now);
         } else {
-          // 7.5 ketukan audio mekanikal pas dengan visual (7 ketukan penuh + 0.5 aksen kunci)
+          // 8 ketukan mekanikal presisi pas dengan visual
           const beats = [
             { t: 0.000, f1: 720,  f2: 260,  d: 0.13, gain: 0.40 },
-            { t: 0.155, f1: 310,  f2: 880,  d: 0.13, gain: 0.38 },
-            { t: 0.310, f1: 920,  f2: 280,  d: 0.13, gain: 0.42 },
-            { t: 0.465, f1: 340,  f2: 980,  d: 0.13, gain: 0.40 },
-            { t: 0.620, f1: 1040, f2: 260,  d: 0.13, gain: 0.44 },
-            { t: 0.775, f1: 380,  f2: 1120, d: 0.13, gain: 0.42 },
-            { t: 0.930, f1: 1180, f2: 165,  d: 0.16, gain: 0.50 },
-            { t: 1.020, f1: 640,  f2: 120,  d: 0.11, gain: 0.46 } // 0.5 ketukan pengunci cepat
+            { t: 0.145, f1: 310,  f2: 880,  d: 0.13, gain: 0.38 },
+            { t: 0.290, f1: 920,  f2: 280,  d: 0.13, gain: 0.42 },
+            { t: 0.435, f1: 340,  f2: 980,  d: 0.13, gain: 0.40 },
+            { t: 0.580, f1: 1040, f2: 260,  d: 0.13, gain: 0.44 },
+            { t: 0.725, f1: 380,  f2: 1120, d: 0.13, gain: 0.42 },
+            { t: 0.870, f1: 1160, f2: 210,  d: 0.14, gain: 0.46 },
+            { t: 1.015, f1: 1240, f2: 135,  d: 0.22, gain: 0.54 }
           ];
           beats.forEach(b => {
             const osc = ctx.createOscillator();
@@ -1324,7 +1384,7 @@
       const aTransform = document.getElementById('bootTransformSfx');
       if (aTransform) {
         aTransform.volume = 0.78;
-        aTransform.playbackRate = 0.96; // Disesuaikan agar durasi audio pas dengan 7.5 ketukan (~1.15s)
+        aTransform.playbackRate = 0.94;
         const p = aTransform.play();
         if (p && typeof p.then === 'function') {
           p.then(() => { transformStarted = true; })
@@ -1393,10 +1453,10 @@
       };
     }
 
-    // URUTAN WAKTU 7.5 KETUKAN PRESISI:
+    // TIMELINE 8 KETUKAN -> MORPH CAKAR -> SUARA OPTIMUS:
     setTimeout(startLogoSlideWhoosh, 50);         // 0.05s: Logo meluncur + Whoosh
-    setTimeout(startLogoCollisionTransform, 950); // 0.95s: 7.5 ketukan suara & visual (selesai pada 2.10s)
-    setTimeout(speakOptimusPrime, 2100);          // 2.10s: Ketukan berhenti -> Garis cakar muncul bergerak perlahan + Suara Optimus Prime
+    setTimeout(startLogoCollisionTransform, 950); // 0.95s: 8 ketukan suara & visual (selesai pada 2.07s)
+    setTimeout(speakOptimusPrime, 2120);          // 2.12s: Garis ketukan menyusut -> langsung berubah jadi cakar + Suara Optimus Prime
 
     const unlockOptimusAudio = () => {
       if (!whooshStarted) startLogoSlideWhoosh();
@@ -1408,8 +1468,8 @@
     window.addEventListener('pointerdown', unlockOptimusAudio, { once: true });
     window.addEventListener('keydown', unlockOptimusAudio, { once: true });
 
-    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 4850));
-    setTimeout(dismissBoot, 5950);
+    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 4900));
+    setTimeout(dismissBoot, 6000);
   })();
 </script>
   

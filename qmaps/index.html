@@ -5010,7 +5010,7 @@ let cctvMarkersLayer = null;
 
       loginSubmitBtn.disabled = true;
       loginBtnSpinner.classList.remove('hidden');
-      loginBtnLabel.textContent = 'VERIFICATION LOADING...';
+      loginBtnLabel.textContent = 'Verifying a credential...';
       loginErrorBox.classList.add('hidden');
 
       try {
@@ -7946,7 +7946,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       for (let i = 0; i < buttons.length; i++) {
         if (buttons[i].closest('#qmapsVerifyOverlay')) continue;
         const txt = (buttons[i].textContent || '').toUpperCase();
-        if (txt.includes('VERIFICATION LOADING')) return true;
+        if (txt.includes('VERIFYING A CREDENTIAL') || txt.includes('VERIFICATION LOADING')) return true;
       }
       return false;
     }
@@ -8001,7 +8001,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }
     }, true);
 
-    // 3. Pemantau otomatis saat tombol berubah menjadi "VERIFICATION LOADING..." (setelah boot loader awal selesai)
+    // 3. Pemantau otomatis saat tombol berubah menjadi "Verifying a credential..." (setelah boot loader awal selesai)
     setInterval(() => {
       if (isInitialBootLoaderStillRunning()) return;
       if (!verifyActive) {

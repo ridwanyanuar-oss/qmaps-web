@@ -1994,8 +1994,10 @@
   </div>
 </div>
 
-        <!-- Bottom Status Bar ala GNIS (Warna Mengikuti Rect Header) -->
-    <div id="bottomStatusBar" class="gnis-menubar mt-auto border-t border-white/20 px-3 py-1 text-[10px] text-white flex flex-wrap items-center justify-between gap-2 select-none shadow-inner">
+        </main>
+
+    <!-- Bottom Status Bar ala GNIS (Warna Mengikuti Rect Header) -->
+    <div id="bottomStatusBar" class="gnis-menubar shrink-0 z-30 border-t border-white/20 px-3 py-1 text-[10px] text-white flex flex-wrap items-center justify-between gap-2 select-none shadow-inner">
       <span class="text-white/95">💬 <strong id="unitTypePill" class="text-amber-200">TSPM</strong> • Status Retrieved</span>
 
       <!-- Kontrol Langsung: Switch Dark/Light + Color Theme + Ukuran Layar -->
@@ -2021,24 +2023,23 @@
 
         <!-- Ukuran Layar Langsung (- / 100% / +) -->
         <div class="hidden sm:flex items-center gap-1 border-l border-white/25 pl-2.5 text-white" title="Ukuran Layar">
-          <button type="button" onclick="stepAppScreenScale(-5)" class="w-4 h-4 rounded-xs bg-white/15 border border-white/30 hover:bg-white/25 text-white font-extrabold text-[9.5px] flex items-center justify-center cursor-pointer">−</button>
+          <button type="button" onclick="stepAppScreenScale(-5)" class="w-4 h-4 rounded-xs bg-white/15 border border-white/30 hover:bg-white/25 text-white font-extrabold text-[9.5px] flex items-center justify-center cursor-pointer">-</button>
           <span id="screenScaleLabel" onclick="setAppScreenScale(100)" title="Reset 100%" class="font-mono font-bold text-[9.5px] px-1 cursor-pointer">100%</span>
           <button type="button" onclick="stepAppScreenScale(5)" class="w-4 h-4 rounded-xs bg-white/15 border border-white/30 hover:bg-white/25 text-white font-extrabold text-[9.5px] flex items-center justify-center cursor-pointer">+</button>
         </div>
       </div>
 
       <div class="flex items-center gap-2">
-        <span id="liveDateTime" class="font-mono text-sky-100">-</span>
+        <span id="liveDateTime" class="font-mono text-sky-100"></span>
         <button type="button" id="hardRefreshBtn" onclick="hardReloadApp()" title="Hard Refresh & Bersihkan Cache (Ctrl + Shift + R)"
           class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold text-[9.5px] shadow-2xs transition cursor-pointer">
-          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <svg class="w-3 h-3 fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
           <span>Reload</span>
         </button>
       </div>
     </div>
-  </main>
   </div>
 
   <!-- Bottom Fixed 4-Tab Navigation Bar (Khusus Layar Mobile md:hidden agar nyaman 1 tangan) -->

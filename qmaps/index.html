@@ -7833,7 +7833,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }
     }
 
-    // FASE 1: Muncul INSTAN (0ms) saat tombol User Verification diklik
+    // FASE 1: Muncul INSTAN (0ms) saat verifikasi dimulai
     window.startQmapsVerificationOverlay = function() {
       if (verifyActive) return;
       verifyActive = true;
@@ -7886,7 +7886,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }, 250);
     };
 
-    // 1. Deteksi instan pada pointerdown, click, dan submit sebelum tombol menjadi disabled/loading
+    // 1. Deteksi instan pada pointerdown, click, dan submit
     function handleTriggerAttempt(target) {
       if (!target || verifyActive) return;
       const btn = target.closest('button, [role="button"], input[type="submit"], a');
@@ -7910,7 +7910,27 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       if (!verifyActive) window.startQmapsVerificationOverlay();
     }, true);
 
-    // 2. Pantau kemunculan #appShell (tanda verifikasi berhasil masuk portal)
+    // 2. Deteksi otomatis saat tombol/layar berubah menjadi "VERIFICATION LOADING..." (termasuk auto-verification)
+    function checkVerificationLoadingState() {
+      if (verifyActive || verifyCompleted) return;
+      const buttons = document.querySelectorAll('button, [role="button"]');
+      for (let i = 0; i < buttons.length; i++) {
+        const txt = (buttons[i].innerText || buttons[i].textContent || '').toUpperCase();
+        if (txt.includes('VERIFICATION LOADING') || (txt.includes('VERIFYING') && !buttons[i].closest('#qmapsVerifyOverlay'))) {
+          window.startQmapsVerificationOverlay();
+          return;
+        }
+      }
+    }
+
+    if (window.MutationObserver) {
+      const bodyObserver = new MutationObserver(() => {
+        checkVerificationLoadingState();
+      });
+      bodyObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
+    }
+
+    // 3. Pantau kemunculan #appShell (tanda verifikasi berhasil masuk portal)
     const appShell = document.getElementById('appShell');
     if (appShell && window.MutationObserver) {
       const observer = new MutationObserver(() => {
@@ -7926,8 +7946,9 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       observer.observe(appShell, { attributes: true, attributeFilter: ['class', 'style'] });
     }
 
-    // 3. Pengaman pengecekan status #appShell
+    // 4. Pengaman pengecekan berkala untuk status loading & #appShell
     setInterval(() => {
+      checkVerificationLoadingState();
       const overlay = document.getElementById('qmapsVerifyOverlay');
       if (overlay && overlay.classList.contains('is-visible') && !verifyGranted) {
         const shell = document.getElementById('appShell');
@@ -7935,7 +7956,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           window.completeQmapsVerificationOverlay();
         }
       }
-    }, 350);
+    }, 200);
   })();
 </script>
 </body>

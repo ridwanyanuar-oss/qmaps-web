@@ -5678,8 +5678,8 @@ renderMyMenuLinks(state.monitoringLinks);
         } else {
           loginErrorBox.textContent = 'Your credential is not valid.';
           loginErrorBox.classList.remove('hidden');
-          if (typeof window.playOptimusInvalidCredentialVoice === 'function') {
-            window.playOptimusInvalidCredentialVoice();
+          if (typeof window.finishQmapsVerification === 'function') {
+            window.finishQmapsVerification(false);
           }
         }
       } catch (err) {
@@ -8365,21 +8365,22 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     <div class="vboot-ring-inner"></div>
     <div class="vboot-core"></div>
   </div>
-  <div id="vbootStatusText" class="vboot-status-text">WAIT... VERIFYING YOUR CREDENTIALS...</div>
+  <div id="vbootStatusText" class="vboot-status-text">VERIFYING YOUR CREDENTIAL...</div>
+  <div id="vbootSubDetail" class="vboot-sub-detail" style="margin-top:6px;font-size:11px;letter-spacing:0.14em;color:#94a3b8;text-align:center;">PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID</div>
   <div class="vboot-swipe-bar"></div>
+  <button type="button" id="vbootOkBtn" style="display:none;margin-top:24px;min-width:168px;padding:11px 38px;border-radius:9999px;border:1.5px solid rgba(125,211,252,0.8);background:linear-gradient(135deg,rgba(14,165,233,0.35),rgba(2,132,199,0.55));color:#ffffff;font-size:13px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;cursor:pointer;box-shadow:0 0 24px rgba(56,189,248,0.5);">OK</button>
 </div>
 
 <script>
   (function() {
-    const MIN_VERIFY_DISPLAY_MS = 3800; // Durasi tampil minimum 3.8 detik
-    const MAX_VERIFY_DISPLAY_MS = 6500; // Pengaman maksimum 6.5 detik agar tidak pernah macet/stuck
     let verifyActive = false;
-    let verifyOutcome = null; // 'granted' | 'denied' | 'exiting' | null
+    let verifyResult = null;
+    let pendingOutcome = null;
     let verifyStartedAt = 0;
-    let exitCheckTimer = null;
-    let cooldownUntil = 0;
+    let firstSpeechCompleted = false;
+    let invalidVoiceSpokenForThisAttempt = false;
+    let waitTimer = null;
 
-    // Cek apakah Boot Loader Awal (#qmapsBootOverlay) masih aktif di layar
     function isInitialBootLoaderStillRunning() {
       const bootEl = document.getElementById('qmapsBootOverlay');
       if (!bootEl) return false;
@@ -8450,9 +8451,12 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       } catch (e) {}
     }
 
-    function speakOptimusLine(text) {
+    function speakOptimusLine(text, onDone) {
       try {
-        if (!('speechSynthesis' in window)) return;
+        if (!('speechSynthesis' in window)) {
+          if (onDone) setTimeout(onDone, 1800);
+          return;
+        }
         window.speechSynthesis.cancel();
         const voices = window.speechSynthesis.getVoices();
         const optimusVoice =
@@ -8469,180 +8473,217 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         if (optimusVoice) utter.voice = optimusVoice;
 
         utter.onstart = () => triggerVerifyVocalGrowl(text.length * 0.07);
+        utter.onend = () => { if (onDone) onDone(); };
+        utter.onerror = () => { if (onDone) onDone(); };
+
         window.speechSynthesis.speak(utter);
-      } catch (e) {}
+      } catch (e) {
+        if (onDone) setTimeout(onDone, 1800);
+      }
     }
 
-    function executeExitSequence(mode) {
-      if (verifyOutcome === 'exiting') return;
-      verifyOutcome = 'exiting';
+    window.playOptimusInvalidCredentialVoice = function() {
+      if (invalidVoiceSpokenForThisAttempt) return;
+      invalidVoiceSpokenForThisAttempt = true;
+      speakOptimusLine('Your credential is not valid.');
+    };
 
-      if (exitCheckTimer) {
-        clearInterval(exitCheckTimer);
-        exitCheckTimer = null;
-      }
-
-      const overlay = document.getElementById('qmapsVerifyOverlay');
-      if (!overlay) {
-        verifyActive = false;
-        verifyOutcome = null;
-        return;
-      }
-
-      overlay.classList.add(mode === 'granted' ? 'is-granted' : 'is-denied');
-      triggerVerifyFlash();
-
-      if (mode === 'granted') {
-        playVerifySfx('transform');
-      }
-
-      setTimeout(() => {
-        playVerifySfx('whoosh');
-        overlay.classList.add('is-exiting');
-
-        const voiceLine = mode === 'granted'
-          ? 'Welcome back... to the Q-MAPS System.'
-          : 'Your credential is not valid.';
-        speakOptimusLine(voiceLine);
-
-        setTimeout(() => {
-          overlay.classList.remove('is-visible', 'is-granted', 'is-denied', 'is-exiting');
-          verifyActive = false;
-          verifyOutcome = null;
-          cooldownUntil = Date.now() + 1200;
-        }, 850);
-      }, 300);
+    function isLoginErrorBoxShownOnScreen() {
+      const errBox = document.getElementById('loginErrorBox');
+      if (!errBox || errBox.classList.contains('hidden')) return false;
+      const txt = (errBox.textContent || '').trim().toUpperCase();
+      return txt.includes('YOUR CREDENTIAL IS NOT VALID');
     }
 
-    // FASE 1: Muncul hanya jika Boot Loader Awal sudah selesai
-    window.startQmapsVerificationOverlay = function() {
-      if (isInitialBootLoaderStillRunning()) return;
-      if (verifyActive || Date.now() < cooldownUntil) return;
+    function presentVerificationOutcome(isValid) {
+      if (verifyResult) return;
+      verifyResult = isValid ? 'granted' : 'denied';
 
-      verifyActive = true;
-      verifyOutcome = null;
-      verifyStartedAt = Date.now();
+      if (waitTimer) {
+        clearInterval(waitTimer);
+        waitTimer = null;
+      }
 
       const overlay = document.getElementById('qmapsVerifyOverlay');
       const statusEl = document.getElementById('vbootStatusText');
+      const subEl = document.getElementById('vbootSubDetail');
+      const okBtn = document.getElementById('vbootOkBtn');
+      if (!overlay) return;
+
+      triggerVerifyFlash();
+
+      if (isValid) {
+        overlay.classList.remove('is-denied');
+        overlay.classList.add('is-granted');
+        if (statusEl) {
+          statusEl.textContent = 'CREDENTIAL VERIFIED • VALID';
+          statusEl.style.color = '#a7f3d0';
+        }
+        if (subEl) subEl.textContent = 'ACCESS GRANTED — CLICK OK TO ENTER PORTAL';
+        if (okBtn) {
+          okBtn.style.borderColor = 'rgba(110, 231, 183, 0.85)';
+          okBtn.style.background = 'linear-gradient(135deg, rgba(16, 185, 129, 0.4), rgba(5, 150, 105, 0.6))';
+          okBtn.style.boxShadow = '0 0 24px rgba(16, 185, 129, 0.55)';
+        }
+        playVerifySfx('transform');
+      } else {
+        // Suara ditahan di dalam overlay (tidak dibunyikan di sini)
+        overlay.classList.remove('is-granted');
+        overlay.classList.add('is-denied');
+        if (statusEl) {
+          statusEl.textContent = 'YOUR CREDENTIAL IS NOT VALID.';
+          statusEl.style.color = '#fecaca';
+        }
+        if (subEl) subEl.textContent = 'CLICK OK TO RETURN TO LOGIN SCREEN';
+        if (okBtn) {
+          okBtn.style.borderColor = 'rgba(252, 165, 165, 0.85)';
+          okBtn.style.background = 'linear-gradient(135deg, rgba(239, 68, 68, 0.4), rgba(185, 28, 28, 0.6))';
+          okBtn.style.boxShadow = '0 0 24px rgba(239, 68, 68, 0.55)';
+        }
+      }
+
+      if (okBtn) {
+        okBtn.style.display = 'inline-block';
+        setTimeout(() => okBtn.focus(), 80);
+      }
+    }
+
+    function handleOkButtonClick() {
+      if (!verifyResult || verifyResult === 'exiting') return;
+      const finalOutcome = verifyResult;
+      verifyResult = 'exiting';
+
+      const overlay = document.getElementById('qmapsVerifyOverlay');
+      const okBtn = document.getElementById('vbootOkBtn');
+      if (okBtn) okBtn.style.display = 'none';
+
+      triggerVerifyFlash();
+      playVerifySfx('whoosh');
+
+      if (finalOutcome === 'granted') {
+        speakOptimusLine('Welcome back... to the Q-MAPS System.');
+      }
+
+      if (overlay) {
+        overlay.classList.add('is-exiting');
+        setTimeout(() => {
+          overlay.classList.remove('is-visible', 'is-granted', 'is-denied', 'is-exiting');
+          verifyActive = false;
+          verifyResult = null;
+          pendingOutcome = null;
+
+          // Tepat saat overlay tertutup dan kotak teks merah tampil di layar login:
+          if (finalOutcome === 'denied' && isLoginErrorBoxShownOnScreen()) {
+            window.playOptimusInvalidCredentialVoice();
+          }
+        }, 800);
+      } else {
+        verifyActive = false;
+        verifyResult = null;
+        pendingOutcome = null;
+        if (finalOutcome === 'denied' && isLoginErrorBoxShownOnScreen()) {
+          window.playOptimusInvalidCredentialVoice();
+        }
+      }
+    }
+
+    window.finishQmapsVerification = function(isValid) {
+      pendingOutcome = Boolean(isValid);
+      if (!verifyActive) {
+        window.startQmapsVerificationOverlay();
+      }
+    };
+
+    window.startQmapsVerificationOverlay = function() {
+      if (isInitialBootLoaderStillRunning() || verifyActive) return;
+
+      verifyActive = true;
+      verifyResult = null;
+      verifyStartedAt = Date.now();
+      firstSpeechCompleted = false;
+      invalidVoiceSpokenForThisAttempt = false;
+
+      const overlay = document.getElementById('qmapsVerifyOverlay');
+      const statusEl = document.getElementById('vbootStatusText');
+      const subEl = document.getElementById('vbootSubDetail');
+      const okBtn = document.getElementById('vbootOkBtn');
       if (!overlay) {
         verifyActive = false;
         return;
       }
 
       overlay.classList.remove('is-granted', 'is-denied', 'is-exiting');
-      if (statusEl) statusEl.textContent = 'WAIT... VERIFYING YOUR CREDENTIALS...';
+      if (okBtn) okBtn.style.display = 'none';
+      if (statusEl) {
+        statusEl.textContent = 'VERIFYING YOUR CREDENTIAL...';
+        statusEl.style.color = '#e0f2fe';
+      }
+      if (subEl) subEl.textContent = 'PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID';
       overlay.classList.add('is-visible');
 
       triggerVerifyFlash();
       playVerifySfx('whoosh');
 
+      // Diucapkan 1 kali saja setiap kali USER VERIFICATION diklik / Enter ditekan
+      speakOptimusLine('Verifying your credential...', () => {
+        firstSpeechCompleted = true;
+      });
+
       setTimeout(() => {
-        if (verifyActive && verifyOutcome !== 'exiting') {
-          speakOptimusLine('Wait... Verifying your credentials...');
-        }
-      }, 180);
+        firstSpeechCompleted = true;
+      }, 2400);
 
-      if (exitCheckTimer) clearInterval(exitCheckTimer);
-      exitCheckTimer = setInterval(() => {
-        detectVerificationResult();
+      if (waitTimer) clearInterval(waitTimer);
+      waitTimer = setInterval(() => {
         const elapsed = Date.now() - verifyStartedAt;
-
-        // Jika sudah >= 3.8 detik dan loading selesai -> tentukan hasil
-        if (!verifyOutcome && elapsed >= MIN_VERIFY_DISPLAY_MS && !isPageLoading()) {
-          verifyOutcome = checkAppShellVisible() ? 'granted' : 'denied';
-        }
-
-        // Pengaman mutlak: maksimal 6.5 detik wajib keluar agar tidak pernah stuck
-        if (!verifyOutcome && elapsed >= MAX_VERIFY_DISPLAY_MS) {
-          verifyOutcome = checkAppShellVisible() ? 'granted' : 'denied';
-        }
-
-        if ((verifyOutcome === 'granted' || verifyOutcome === 'denied') && elapsed >= MIN_VERIFY_DISPLAY_MS) {
-          executeExitSequence(verifyOutcome);
+        if (elapsed >= 2200 && firstSpeechCompleted && pendingOutcome !== null) {
+          presentVerificationOutcome(pendingOutcome);
         }
       }, 120);
     };
 
-    function checkAppShellVisible() {
-      const shell = document.getElementById('appShell');
-      if (!shell) return false;
-      const style = window.getComputedStyle(shell);
-      return !shell.classList.contains('hidden') && style.display !== 'none' && style.visibility !== 'hidden';
+    const okButtonEl = document.getElementById('vbootOkBtn');
+    if (okButtonEl) {
+      okButtonEl.addEventListener('click', handleOkButtonClick);
     }
 
-    function isPageLoading() {
-      if (!document.body) return false;
-      const buttons = document.querySelectorAll('button, [role="button"]');
-      for (let i = 0; i < buttons.length; i++) {
-        if (buttons[i].closest('#qmapsVerifyOverlay')) continue;
-        const txt = (buttons[i].textContent || '').toUpperCase();
-        if (txt.includes('VERIFYING YOUR CREDENTIAL')) return true;
-      }
-      return false;
-    }
-
-    function detectVerificationResult() {
-      if (!verifyActive || verifyOutcome === 'exiting') return;
-      const elapsed = Date.now() - verifyStartedAt;
-
-      if (checkAppShellVisible()) {
-        verifyOutcome = 'granted';
-        return;
-      }
-
-      if (elapsed < 500) return;
-
-      if (!isPageLoading()) {
-        const fullText = (document.body.textContent || '').toUpperCase();
-        if (
-          fullText.includes('TIDAK TERDAFTAR') ||
-          fullText.includes('TIDAK VALID') ||
-          fullText.includes('NOT VALID') ||
-          fullText.includes('INVALID CREDENTIAL') ||
-          fullText.includes('NIK WAJIB') ||
-          fullText.includes('GAGAL')
-        ) {
-          verifyOutcome = 'denied';
+    const loginErrEl = document.getElementById('loginErrorBox');
+    if (loginErrEl && window.MutationObserver) {
+      const errObserver = new MutationObserver(() => {
+        if (!verifyActive && isLoginErrorBoxShownOnScreen()) {
+          window.playOptimusInvalidCredentialVoice();
         }
-      }
+      });
+      errObserver.observe(loginErrEl, { attributes: true, attributeFilter: ['class'], childList: true, characterData: true });
     }
 
-    // 1. Tangkap klik pada tombol USER VERIFICATION (hanya setelah boot loader awal hilang)
     document.addEventListener('click', (e) => {
-      if (isInitialBootLoaderStillRunning() || verifyActive || Date.now() < cooldownUntil) return;
+      if (isInitialBootLoaderStillRunning() || verifyActive) return;
       const btn = e.target.closest('button, [role="button"], input[type="submit"]');
-      if (!btn || btn.closest('#qmapsVerifyOverlay')) return;
+      if (!btn || btn.closest('#qmapsVerifyOverlay') || btn.closest('#appShell')) return;
       const btnText = (btn.textContent || btn.value || btn.id || '').toUpperCase();
-      if (btnText.includes('VERIF') || btnText.includes('LOGIN') || btnText.includes('MASUK')) {
+      if (btnText.includes('USER VERIFICATION') || btnText.includes('VERIF')) {
+        pendingOutcome = null;
         window.startQmapsVerificationOverlay();
       }
     }, true);
 
-    // 2. Tangkap tombol Enter pada kolom input NIK
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !isInitialBootLoaderStillRunning() && !verifyActive && Date.now() >= cooldownUntil) {
+      if (e.key === 'Enter' && verifyActive && (verifyResult === 'granted' || verifyResult === 'denied')) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleOkButtonClick();
+        return;
+      }
+
+      if (e.key === 'Enter' && !isInitialBootLoaderStillRunning() && !verifyActive) {
         const active = document.activeElement;
-        if (active && active.tagName === 'INPUT') {
-          const pageText = (document.body.textContent || '').toUpperCase();
-          if (pageText.includes('USER VERIFICATION') || pageText.includes('EMPLOYEE NO')) {
-            window.startQmapsVerificationOverlay();
-          }
+        if (active && active.id === 'loginPassInput') {
+          pendingOutcome = null;
+          window.startQmapsVerificationOverlay();
         }
       }
     }, true);
-
-    // 3. Pemantau otomatis saat tombol berubah menjadi "VERIFYING YOUR CREDENTIAL" (setelah boot loader awal selesai)
-    setInterval(() => {
-      if (isInitialBootLoaderStillRunning()) return;
-      if (!verifyActive) {
-        if (isPageLoading() && Date.now() >= cooldownUntil) {
-          window.startQmapsVerificationOverlay();
-        }
-      } else {
-        detectVerificationResult();
-      }
-    }, 100);
   })();
 </script>
 </body>

@@ -753,60 +753,86 @@
       setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 950);
     };
 
-    function playJarvisHudChime() {
+    // Efek dentuman bass & servo mekanikal berat ala Optimus Prime (Web Audio API)
+    function playOptimusBassImpact() {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
         const ctx = new AudioCtx();
         if (ctx.state === 'suspended') ctx.resume();
 
-        const freqs = [330, 493.88, 659.25, 987.77];
-        freqs.forEach((f, i) => {
+        const now = ctx.currentTime;
+
+        // 1. Sub-bass impact saat kedua logo bertabrakan/menyatu
+        const subOsc = ctx.createOscillator();
+        const subGain = ctx.createGain();
+        subOsc.type = 'sawtooth';
+        subOsc.frequency.setValueAtTime(115, now);
+        subOsc.frequency.exponentialRampToValueAtTime(36, now + 0.85);
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(240, now);
+        filter.frequency.exponentialRampToValueAtTime(75, now + 0.85);
+
+        subGain.gain.setValueAtTime(0.001, now);
+        subGain.gain.exponentialRampToValueAtTime(0.22, now + 0.04);
+        subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+
+        subOsc.connect(filter);
+        filter.connect(subGain);
+        subGain.connect(ctx.destination);
+        subOsc.start(now);
+        subOsc.stop(now + 1.0);
+
+        // 2. Nada brass/synth rendah berwibawa
+        [110, 164.81, 220].forEach((freq, i) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = 'triangle';
-          osc.frequency.setValueAtTime(f, ctx.currentTime + i * 0.09);
-          gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.09);
-          gain.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + i * 0.09 + 0.04);
-          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.09 + 0.65);
+          osc.frequency.setValueAtTime(freq, now + 0.1 + i * 0.06);
+          gain.gain.setValueAtTime(0.001, now + 0.1 + i * 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.08, now + 0.16 + i * 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
           osc.connect(gain);
           gain.connect(ctx.destination);
-          osc.start(ctx.currentTime + i * 0.09);
-          osc.stop(ctx.currentTime + i * 0.09 + 0.7);
+          osc.start(now + 0.1 + i * 0.06);
+          osc.stop(now + 1.2);
         });
       } catch (e) {}
     }
 
-    function speakJarvisWelcome() {
+    // Suara Optimus Prime: bariton sangat dalam, lambat, tegas, dan berwibawa
+    function speakOptimusPrime() {
       if (voiceStarted) return;
       try {
         if (!('speechSynthesis' in window)) return;
         window.speechSynthesis.cancel();
 
         const utter = new SpeechSynthesisUtterance(
-          'Initializing all systems... Welcome to Q-MAPS Portal.'
+          'Systems online... Autobots, roll out. Welcome to Q-MAPS Portal.'
         );
-        utter.lang = 'en-GB';
-        utter.pitch = 0.84;
-        utter.rate = 0.85;
+        utter.lang = 'en-US';
+        utter.pitch = 0.42;  // Nada sangat rendah & berat (bariton dalam khas Optimus Prime)
+        utter.rate = 0.78;   // Tempo lambat, mantap, penuh wibawa
         utter.volume = 1.0;
 
         const voices = window.speechSynthesis.getVoices();
-        const jarvisVoice =
-          voices.find(v => /en-GB/i.test(v.lang) && /Male|Daniel|George|Arthur|Oliver/i.test(v.name)) ||
-          voices.find(v => /en-GB/i.test(v.lang)) ||
-          voices.find(v => /en-US/i.test(v.lang) && /David|Mark|Guy|Matthew/i.test(v.name)) ||
+        const optimusVoice =
+          voices.find(v => /en-US/i.test(v.lang) && /Microsoft David|Microsoft Mark|Guy|Christopher|Eric|Alex/i.test(v.name)) ||
+          voices.find(v => /en-US/i.test(v.lang) && !/Female|Zira|Jenny|Aria|Samantha/i.test(v.name)) ||
           voices.find(v => /en/i.test(v.lang));
 
-        if (jarvisVoice) utter.voice = jarvisVoice;
+        if (optimusVoice) utter.voice = optimusVoice;
 
         utter.onstart = () => {
           voiceStarted = true;
-          playJarvisHudChime();
+          playOptimusBassImpact();
         };
 
+        // Tunggu 0.75 detik setelah kalimat Optimus Prime selesai sebelum masuk ke portal
         utter.onend = () => {
-          setTimeout(dismissBoot, 650);
+          setTimeout(dismissBoot, 750);
         };
 
         window.speechSynthesis.speak(utter);
@@ -816,22 +842,25 @@
     if ('speechSynthesis' in window) {
       window.speechSynthesis.getVoices();
       window.speechSynthesis.onvoiceschanged = () => {
-        if (!voiceStarted) speakJarvisWelcome();
+        if (!voiceStarted) speakOptimusPrime();
       };
     }
 
-    setTimeout(speakJarvisWelcome, 1100);
+    // Mulai bicara tepat saat kedua logo menyatu di tengah (±1.1 detik)
+    setTimeout(speakOptimusPrime, 1100);
 
-    const unlockJarvisAudio = () => {
-      if (!voiceStarted) speakJarvisWelcome();
-      window.removeEventListener('pointerdown', unlockJarvisAudio);
-      window.removeEventListener('keydown', unlockJarvisAudio);
+    // Cadangan jika kebijakan autoplay browser menahan audio sampai klik/sentuhan pertama
+    const unlockOptimusAudio = () => {
+      if (!voiceStarted) speakOptimusPrime();
+      window.removeEventListener('pointerdown', unlockOptimusAudio);
+      window.removeEventListener('keydown', unlockOptimusAudio);
     };
-    window.addEventListener('pointerdown', unlockJarvisAudio, { once: true });
-    window.addEventListener('keydown', unlockJarvisAudio, { once: true });
+    window.addEventListener('pointerdown', unlockOptimusAudio, { once: true });
+    window.addEventListener('keydown', unlockOptimusAudio, { once: true });
 
-    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 4800));
-    setTimeout(dismissBoot, 6000);
+    // Waktu tampil (±5.4 detik) agar seluruh kalimat Optimus Prime selesai utuh
+    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 5400));
+    setTimeout(dismissBoot, 6600);
   })();
 </script>
 

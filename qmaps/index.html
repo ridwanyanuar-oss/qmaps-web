@@ -2333,8 +2333,10 @@
                   <input
                     id="loginPassInput"
                     type="password"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
                     autocomplete="current-password"
-                    placeholder="Masukkan NIK Anda"
+                    placeholder="Input your Nik Number"
                     class="w-full pl-10 pr-11 py-3 rounded bg-white border border-slate-300 text-sm font-bold text-slate-800 placeholder:text-slate-400 placeholder:font-medium focus:outline-none focus:border-[#3A5F85] focus:ring-2 focus:ring-[#3A5F85]/20 transition"
                   />
                   <button id="togglePassVisibilityBtn" type="button" title="Tampilkan/Sembunyikan NIK" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 transition">
@@ -5615,6 +5617,10 @@ function updateLoginButtonState() {
 }
 
 loginPassInput.addEventListener('input', () => {
+  const digitsOnly = loginPassInput.value.replace(/\D+/g, '');
+  if (loginPassInput.value !== digitsOnly) {
+    loginPassInput.value = digitsOnly;
+  }
   loginUserInput.value = '';
   updateLoginButtonState();
 });
@@ -8238,7 +8244,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
   #qmapsVerifyOverlay {
     position: fixed;
     inset: 0;
-    z-index: 99998;
+    z-index: 2147483646;
     background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%);
     display: flex;
     flex-direction: column;
@@ -8733,8 +8739,14 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
       if (!verifyActive) {
         window.startQmapsVerificationOverlay(false);
-        return;
       }
+
+      // Cadangan pengaman: jika setelah 2.3 detik timer utama belum mengubah warna, paksa tampilkan hasil
+      setTimeout(() => {
+        if (verifyActive && !verifyResult) {
+          presentVerificationOutcome(outcome);
+        }
+      }, 2300);
 
       if (verifyResult && verifyResult !== 'exiting') {
         presentVerificationOutcome(outcome);

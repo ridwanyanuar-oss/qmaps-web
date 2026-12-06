@@ -7736,9 +7736,13 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
 <script>
   (function() {
+    const MIN_VERIFY_DISPLAY_MS = 2800; // Durasi minimal layar "WAIT... VERIFYING..." tampil (2.8 detik)
     let verifyActive = false;
     let verifyGranted = false;
     let verifyCompleted = false;
+    let verifyStartedAt = 0;
+    let firstSpeechDone = false;
+    let portalReadyToExit = false;
 
     function triggerVerifyFlash() {
       const flash = document.getElementById('vbootImpactFlash');
@@ -7805,7 +7809,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     function speakOptimusLine(text, onDone) {
       try {
         if (!('speechSynthesis' in window)) {
-          if (onDone) setTimeout(onDone, 1400);
+          if (onDone) setTimeout(onDone, 1600);
           return;
         }
         window.speechSynthesis.cancel();
@@ -7829,34 +7833,12 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
         window.speechSynthesis.speak(utter);
       } catch (e) {
-        if (onDone) setTimeout(onDone, 1400);
+        if (onDone) setTimeout(onDone, 1600);
       }
     }
 
-    // FASE 1: Muncul INSTAN (0ms) saat verifikasi dimulai
-    window.startQmapsVerificationOverlay = function() {
-      if (verifyActive) return;
-      verifyActive = true;
-      verifyGranted = false;
-      verifyCompleted = false;
-
-      const overlay = document.getElementById('qmapsVerifyOverlay');
-      const statusEl = document.getElementById('vbootStatusText');
-      if (!overlay) return;
-
-      overlay.classList.remove('is-granted', 'is-exiting');
-      if (statusEl) statusEl.textContent = 'WAIT... VERIFYING YOUR CREDENTIALS...';
-      overlay.classList.add('is-visible');
-
-      triggerVerifyFlash();
-      playVerifySfx('whoosh');
-      setTimeout(() => {
-        speakOptimusLine('Wait... Verifying your credentials...');
-      }, 180);
-    };
-
-    // FASE 2: Saat sukses masuk portal -> Teks layar tetap "WAIT... VERIFYING YOUR CREDENTIALS...", "Welcome Back, Boss..." hanya diucapkan
-    window.completeQmapsVerificationOverlay = function() {
+    // Jalankan transisi keluar hanya setelah durasi minimum tercapai & ucapan pertama selesai
+    function executeGrantedExitSequence() {
       if (verifyGranted || verifyCompleted) return;
       verifyGranted = true;
 
@@ -7874,6 +7856,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         playVerifySfx('whoosh');
         overlay.classList.add('is-exiting');
 
+        // "Welcome Back, Boss..." hanya diucapkan saat masuk portal
         speakOptimusLine('Welcome back... Boss...', () => {
           verifyCompleted = true;
         });
@@ -7882,8 +7865,63 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           overlay.classList.remove('is-visible', 'is-granted', 'is-exiting');
           verifyActive = false;
           verifyCompleted = true;
-        }, 900);
-      }, 250);
+        }, 950);
+      }, 300);
+    }
+
+    function tryProceedToPortalExit() {
+      if (!portalReadyToExit || verifyGranted || verifyCompleted) return;
+      const elapsed = Date.now() - verifyStartedAt;
+      const remaining = Math.max(0, MIN_VERIFY_DISPLAY_MS - elapsed);
+
+      if (remaining > 0 || !firstSpeechDone) {
+        setTimeout(tryProceedToPortalExit, Math.max(150, remaining));
+        return;
+      }
+      executeGrantedExitSequence();
+    }
+
+    // FASE 1: Muncul INSTAN (0ms) dan bertahan minimal 2.8 detik
+    window.startQmapsVerificationOverlay = function() {
+      if (verifyActive) return;
+      verifyActive = true;
+      verifyGranted = false;
+      verifyCompleted = false;
+      verifyStartedAt = Date.now();
+      firstSpeechDone = false;
+      portalReadyToExit = false;
+
+      const overlay = document.getElementById('qmapsVerifyOverlay');
+      const statusEl = document.getElementById('vbootStatusText');
+      if (!overlay) return;
+
+      overlay.classList.remove('is-granted', 'is-exiting');
+      if (statusEl) statusEl.textContent = 'WAIT... VERIFYING YOUR CREDENTIALS...';
+      overlay.classList.add('is-visible');
+
+      triggerVerifyFlash();
+      playVerifySfx('whoosh');
+
+      setTimeout(() => {
+        speakOptimusLine('Wait... Verifying your credentials...', () => {
+          firstSpeechDone = true;
+          tryProceedToPortalExit();
+        });
+        // Pengaman jika browser menahan speechSynthesis tanpa interaksi
+        setTimeout(() => {
+          if (!firstSpeechDone) {
+            firstSpeechDone = true;
+            tryProceedToPortalExit();
+          }
+        }, 2600);
+      }, 150);
+    };
+
+    // FASE 2: Menandai portal sudah siap dibuka (menunggu minimum hold time selesai)
+    window.completeQmapsVerificationOverlay = function() {
+      if (verifyGranted || verifyCompleted) return;
+      portalReadyToExit = true;
+      tryProceedToPortalExit();
     };
 
     // 1. Deteksi instan pada pointerdown, click, dan submit
@@ -7910,7 +7948,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       if (!verifyActive) window.startQmapsVerificationOverlay();
     }, true);
 
-    // 2. Deteksi otomatis saat tombol/layar berubah menjadi "VERIFICATION LOADING..." (termasuk auto-verification)
+    // 2. Deteksi otomatis saat tombol/layar berubah menjadi "VERIFICATION LOADING..."
     function checkVerificationLoadingState() {
       if (verifyActive || verifyCompleted) return;
       const buttons = document.querySelectorAll('button, [role="button"]');
@@ -7946,7 +7984,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       observer.observe(appShell, { attributes: true, attributeFilter: ['class', 'style'] });
     }
 
-    // 4. Pengaman pengecekan berkala untuk status loading & #appShell
+    // 4. Pengaman pengecekan berkala
     setInterval(() => {
       checkVerificationLoadingState();
       const overlay = document.getElementById('qmapsVerifyOverlay');

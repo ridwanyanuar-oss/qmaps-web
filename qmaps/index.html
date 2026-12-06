@@ -7483,12 +7483,13 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     window.location.replace(url.toString());
   }
 </script>
+    
     <!-- Q-MAPS User Verification Cinematic Loader + Optimus Prime Voice -->
 <style id="qmapsVerifyOverlayStyles">
   #qmapsVerifyOverlay {
     position: fixed;
     inset: 0;
-    z-index: 99998;
+    z-index: 2147483647;
     background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%);
     display: flex;
     flex-direction: column;
@@ -7498,18 +7499,18 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.45s ease;
   }
   #qmapsVerifyOverlay.is-visible {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: all;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: all !important;
+    transition: none !important;
   }
   #qmapsVerifyOverlay.is-exiting {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s ease;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s ease !important;
   }
   #qmapsVerifyOverlay.is-exiting .vboot-stage {
     transform: scale(1.12);
@@ -7663,14 +7664,6 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     text-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
     text-align: center;
     padding: 0 20px;
-    transition: color 0.35s ease, text-shadow 0.35s ease, transform 0.35s ease;
-  }
-  #qmapsVerifyOverlay.is-granted .vboot-status-text {
-    color: #ffffff;
-    font-size: 13.5px;
-    letter-spacing: 0.34em;
-    text-shadow: 0 0 18px rgba(56, 189, 248, 0.95), 0 0 32px rgba(186, 230, 253, 0.8);
-    transform: scale(1.04);
   }
 
   .vboot-swipe-bar {
@@ -7840,7 +7833,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }
     }
 
-    // FASE 1: Saat klik User Verification -> Tampilkan "WAIT... VERIFYING YOUR CREDENTIALS..." + Suara
+    // FASE 1: Muncul INSTAN (0ms) saat tombol User Verification diklik
     window.startQmapsVerificationOverlay = function() {
       if (verifyActive) return;
       verifyActive = true;
@@ -7859,7 +7852,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       playVerifySfx('whoosh');
       setTimeout(() => {
         speakOptimusLine('Wait... Verifying your credentials...');
-      }, 250);
+      }, 180);
     };
 
     // FASE 2: Saat sukses masuk portal -> Teks layar tetap "WAIT... VERIFYING YOUR CREDENTIALS...", "Welcome Back, Boss..." hanya diucapkan
@@ -7877,7 +7870,6 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       triggerVerifyFlash();
       playVerifySfx('transform');
 
-      // Langsung mulai memudar masuk ke portal sambil Optimus Prime mengucapkan "Welcome back... Boss..."
       setTimeout(() => {
         playVerifySfx('whoosh');
         overlay.classList.add('is-exiting');
@@ -7894,11 +7886,12 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }, 250);
     };
 
-    // 1. Deteksi klik pada tombol User Verification / Login
-    document.addEventListener('click', function(e) {
-      const btn = e.target.closest('button, [role="button"], input[type="submit"]');
+    // 1. Deteksi instan pada pointerdown, click, dan submit sebelum tombol menjadi disabled/loading
+    function handleTriggerAttempt(target) {
+      if (!target || verifyActive) return;
+      const btn = target.closest('button, [role="button"], input[type="submit"], a');
       if (!btn) return;
-      const label = (btn.innerText || btn.value || btn.id || '').toUpperCase();
+      const label = (btn.innerText || btn.textContent || btn.value || btn.id || '').toUpperCase();
       if (
         label.includes('VERIF') ||
         label.includes('LOGIN') ||
@@ -7909,6 +7902,12 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       ) {
         window.startQmapsVerificationOverlay();
       }
+    }
+
+    document.addEventListener('pointerdown', (e) => handleTriggerAttempt(e.target), true);
+    document.addEventListener('click', (e) => handleTriggerAttempt(e.target), true);
+    document.addEventListener('submit', () => {
+      if (!verifyActive) window.startQmapsVerificationOverlay();
     }, true);
 
     // 2. Pantau kemunculan #appShell (tanda verifikasi berhasil masuk portal)
@@ -7936,7 +7935,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           window.completeQmapsVerificationOverlay();
         }
       }
-    }, 450);
+    }, 350);
   })();
 </script>
 </body>

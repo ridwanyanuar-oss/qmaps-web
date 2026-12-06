@@ -5406,10 +5406,13 @@ function openCctvPopupWindow(url) {
   }
 
   if (viewerSection) {
-    viewerSection.classList.remove('hidden');
-    viewerSection.classList.add('flex');
-  }
-
+      viewerSection.classList.remove('hidden');
+      viewerSection.classList.add('flex');
+    }
+    if (frame && frame.contentWindow) {
+      frame.contentWindow.postMessage({ type: 'SET_CCTV_MUTE', muted: false }, '*');
+    }
+      
   const isCctv = name.toLowerCase().includes('cctv');
   if (titleEl) titleEl.textContent = isCctv ? `📹 ${name}` : `📄 ${name}`;
   if (extBtn) extBtn.href = rawUrl;
@@ -5509,6 +5512,12 @@ function resetAllMenuModules() {
   if (typeof sdTotalMatched !== 'undefined') sdTotalMatched = 0;
   if (typeof sdHasMore !== 'undefined') sdHasMore = false;
   if (typeof sdHeaders !== 'undefined') sdHeaders = [];
+
+  // 4. Bisukan (mute) audio iframe CCTV saat pindah ke menu lain tanpa memutus stream
+  const cctvFrame = document.getElementById('myMenuViewerFrame');
+  if (cctvFrame && cctvFrame.contentWindow) {
+    cctvFrame.contentWindow.postMessage({ type: 'SET_CCTV_MUTE', muted: true }, '*');
+  }
 }
 
 function selectSidebarLeaf(btn) {

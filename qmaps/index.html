@@ -672,7 +672,7 @@
     animation: circleShockwaveOut 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
-  /* 3. Cincin Pengunci Ketukan Mekanikal Berkelanjutan */
+  /* 3. Cincin Pengunci Ketukan Mekanikal (Hanya aktif selama 5 ketukan transform) */
   .boot-mech-ring {
     position: absolute;
     left: 50%;
@@ -730,17 +730,21 @@
     animation: luxurySlideLeft 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards;
   }
 
-  /* GARIS MIRING EFEK CAKAR PANJANG BERGERAK (3 Bilah Tajam Sejajar) */
+  /* GARIS MIRING EFEK CAKAR PANJANG (Muncul setelah ketukan selesai & bergerak perlahan sampai akhir) */
   .boot-claw-divider {
     position: relative;
-    width: 34px;
-    height: 145px;
+    width: 38px;
+    height: 155px;
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 7;
     transform: rotate(25deg);
+    opacity: 0;
     pointer-events: none;
+  }
+  .boot-claw-divider.is-active {
+    opacity: 1;
   }
   .boot-claw-blade {
     position: absolute;
@@ -761,47 +765,36 @@
     transform: scaleY(0);
     opacity: 0;
   }
-  /* Bilah cakar utama (tengah paling panjang) */
-  .boot-claw-blade.blade-center {
-    height: 155px;
+  .boot-claw-divider.is-active .boot-claw-blade.blade-center {
+    height: 165px;
     width: 3px;
-    animation:
-      clawSlashStrike 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.88s forwards,
-      clawEnergyFlow 1.3s ease-in-out 1.35s infinite alternate;
+    animation: clawSlowExtend 2.7s cubic-bezier(0.22, 1, 0.36, 1) 0s forwards;
   }
-  /* Bilah cakar pendamping kiri & kanan */
-  .boot-claw-blade.blade-left {
+  .boot-claw-divider.is-active .boot-claw-blade.blade-left {
     left: 5px;
-    height: 118px;
+    height: 126px;
     width: 2px;
-    animation:
-      clawSlashStrike 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.96s forwards,
-      clawEnergyFlow 1.3s ease-in-out 1.45s infinite alternate;
+    animation: clawSlowExtend 2.6s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
   }
-  .boot-claw-blade.blade-right {
+  .boot-claw-divider.is-active .boot-claw-blade.blade-right {
     right: 5px;
-    height: 118px;
+    height: 126px;
     width: 2px;
-    animation:
-      clawSlashStrike 0.45s cubic-bezier(0.16, 1, 0.3, 1) 1.04s forwards,
-      clawEnergyFlow 1.3s ease-in-out 1.55s infinite alternate;
+    animation: clawSlowExtend 2.6s cubic-bezier(0.22, 1, 0.36, 1) 0.28s forwards;
   }
 
-  /* Kilatan sabetan partikel meluncur sepanjang garis cakar */
   .boot-claw-spark {
     position: absolute;
     width: 4px;
-    height: 36px;
+    height: 40px;
     border-radius: 9999px;
     background: linear-gradient(180deg, transparent, #ffffff, #7dd3fc, transparent);
     box-shadow: 0 0 16px #ffffff, 0 0 28px #38bdf8;
     top: -15%;
     opacity: 0;
-    animation: clawSparkGlide 1.15s cubic-bezier(0.4, 0, 0.2, 1) 1.1s infinite;
   }
-
-  .boot-claw-divider.is-beat .boot-claw-blade {
-    filter: brightness(1.7) drop-shadow(0 0 18px #ffffff);
+  .boot-claw-divider.is-active .boot-claw-spark {
+    animation: clawSlowSparkGlide 2.6s cubic-bezier(0.25, 0.1, 0.25, 1) 0.15s forwards;
   }
 
   .boot-logo-right {
@@ -920,21 +913,16 @@
     100% { transform: scale(1); filter: drop-shadow(0 6px 20px rgba(56, 189, 248, 0.3)); }
   }
 
-  /* Keyframes Sabetan Cakar Panjang */
-  @keyframes clawSlashStrike {
-    0%   { opacity: 0; transform: scaleY(0) translateY(-18px); }
-    65%  { opacity: 1; transform: scaleY(1.08) translateY(4px); }
-    100% { opacity: 0.92; transform: scaleY(1) translateY(0); }
+  @keyframes clawSlowExtend {
+    0%   { opacity: 0; transform: scaleY(0.05) translateY(-14px); }
+    20%  { opacity: 0.95; transform: scaleY(0.45) translateY(-4px); }
+    100% { opacity: 1; transform: scaleY(1.12) translateY(10px); }
   }
-  @keyframes clawEnergyFlow {
-    0%   { opacity: 0.72; transform: scaleY(0.96); }
-    100% { opacity: 1;    transform: scaleY(1.06); }
-  }
-  @keyframes clawSparkGlide {
-    0%   { top: -15%; opacity: 0; }
-    20%  { opacity: 1; }
-    80%  { opacity: 1; }
-    100% { top: 95%; opacity: 0; }
+  @keyframes clawSlowSparkGlide {
+    0%   { top: -12%; opacity: 0; }
+    18%  { opacity: 1; }
+    85%  { opacity: 0.9; }
+    100% { top: 96%; opacity: 0; }
   }
 
   @keyframes mechRingSnap {
@@ -984,7 +972,6 @@
     100% { left: 110%; }
   }
 </style>
-  
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
 
@@ -1003,7 +990,7 @@
            alt="Q-MAPS Portal" class="boot-real-logo" />
     </div>
 
-    <!-- Pemisah Tengah: Garis Miring Efek Cakar Panjang Bergerak -->
+    <!-- Pemisah Tengah: Garis Miring Efek Cakar Panjang (Muncul setelah ketukan selesai) -->
     <div id="bootClawDivider" class="boot-claw-divider">
       <div class="boot-claw-blade blade-left"></div>
       <div class="boot-claw-blade blade-center"></div>
@@ -1046,8 +1033,6 @@
     let transformStarted = false;
     let voiceStarted = false;
     let bootDismissed = false;
-    let beatIntervalId = null;
-    let beatCounter = 0;
 
     function triggerElegantLogoEnergize() {
       const logos = document.querySelectorAll('#qmapsBootOverlay .boot-real-logo');
@@ -1058,11 +1043,10 @@
       });
     }
 
-    // Ketukan Visual Mekanikal Berkelanjutan (Berjalan terus sampai masuk ke portal)
+    // Ketukan Visual Mekanikal (Hanya 5 ketukan mengikuti suara transform.mp3)
     function triggerMechanicalBeat(step) {
       if (bootDismissed) return;
       const ring = document.getElementById('bootMechRing');
-      const claw = document.getElementById('bootClawDivider');
       const leftLogo = document.querySelector('#qmapsBootOverlay .boot-logo-left .boot-real-logo');
       const rightLogo = document.querySelector('#qmapsBootOverlay .boot-logo-right .boot-real-logo');
 
@@ -1071,49 +1055,42 @@
         void ring.offsetWidth;
         ring.classList.add('is-snapping');
       }
-      if (claw) {
-        claw.classList.remove('is-beat');
-        void claw.offsetWidth;
-        claw.classList.add('is-beat');
-        // Sedikit sudut hentakan cakar pada tiap ketukan
-        const angle = step % 2 === 1 ? 27 : 23;
-        claw.style.transform = `rotate(${angle}deg) scale(${step % 5 === 0 ? 1.08 : 1.02})`;
-        setTimeout(() => {
-          if (claw) claw.style.transform = 'rotate(25deg) scale(1)';
-        }, 140);
-      }
 
-      const isPowerBeat = step % 5 === 0;
-      const targetLogos = isPowerBeat
+      const isFinalLock = step === 5;
+      const targetLogos = isFinalLock
         ? [leftLogo, rightLogo]
         : (step % 2 === 1 ? [leftLogo] : [rightLogo]);
 
       targetLogos.forEach((logo, idx) => {
         if (!logo || !logo.animate) return;
-        const shiftX = isPowerBeat ? (idx === 0 ? 4 : -4) : (step % 2 === 1 ? 4.5 : -4.5);
-        const scaleVal = isPowerBeat ? 1.055 : 1.032;
+        const shiftX = isFinalLock ? (idx === 0 ? 4 : -4) : (step % 2 === 1 ? 5 : -5);
+        const scaleVal = isFinalLock ? 1.055 : 1.032;
         logo.animate([
           { transform: 'translateX(0) scale(1)', filter: 'drop-shadow(0 0 18px rgba(186, 230, 253, 0.85)) brightness(1.25)' },
           { transform: `translateX(${shiftX}px) scale(${scaleVal})`, filter: 'drop-shadow(0 0 26px rgba(56, 189, 248, 1)) brightness(1.42)' },
           { transform: 'translateX(0) scale(1)', filter: 'drop-shadow(0 6px 20px rgba(56, 189, 248, 0.3)) brightness(1)' }
-        ], { duration: isPowerBeat ? 260 : 175, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+        ], { duration: isFinalLock ? 280 : 175, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
       });
     }
 
-    // Mulai siklus ketukan mekanikal terus-menerus sampai layar boot ditutup
-    function startContinuousMechanicalBeats() {
-      if (beatIntervalId) return;
-      beatCounter = 1;
-      triggerMechanicalBeat(beatCounter);
-      beatIntervalId = setInterval(() => {
-        if (bootDismissed) {
-          clearInterval(beatIntervalId);
-          beatIntervalId = null;
-          return;
-        }
-        beatCounter++;
-        triggerMechanicalBeat(beatCounter);
-      }, 210); // Ritme ketukan cepat presisi sampai akhir
+    // Munculkan & gerakkan garis cakar miring secara perlahan setelah ketukan selesai
+    function activateSlowClawSlash() {
+      const claw = document.getElementById('bootClawDivider');
+      if (!claw) return;
+      claw.classList.remove('is-active');
+      void claw.offsetWidth;
+      claw.classList.add('is-active');
+    }
+
+    // Jadwalkan 5 ketukan pas dengan audio transform, lalu munculkan cakar setelah ketukan berakhir
+    function scheduleTransformBeatsThenClaw() {
+      const beatOffsets = [0, 175, 355, 540, 730];
+      beatOffsets.forEach((delayMs, index) => {
+        setTimeout(() => triggerMechanicalBeat(index + 1), delayMs);
+      });
+
+      // Tepat setelah ketukan terakhir selesai (950ms), ketukan berhenti & cakar muncul bergerak perlahan
+      setTimeout(activateSlowClawSlash, 950);
     }
 
     function triggerVisualFlash(mode = 'impact') {
@@ -1133,7 +1110,7 @@
 
       if (mode === 'impact') {
         triggerElegantLogoEnergize();
-        startContinuousMechanicalBeats();
+        scheduleTransformBeatsThenClaw();
         const stage = document.querySelector('#qmapsBootOverlay .boot-stage');
         if (stage && stage.animate) {
           stage.animate([
@@ -1149,10 +1126,6 @@
     const dismissBoot = () => {
       if (bootDismissed) return;
       bootDismissed = true;
-      if (beatIntervalId) {
-        clearInterval(beatIntervalId);
-        beatIntervalId = null;
-      }
 
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) return;
@@ -1215,31 +1188,32 @@
           g.connect(ctx.destination);
           src.start(now);
         } else {
-          // 12 ketukan mekanikal terus menerus sampai akhir
-          for (let i = 0; i < 12; i++) {
-            const t = i * 0.21;
-            const isUp = i % 2 === 1;
-            const f1 = isUp ? 320 : 880;
-            const f2 = isUp ? 980 : 180;
+          const beats = [
+            { t: 0.000, f1: 720,  f2: 260,  d: 0.14, gain: 0.42 },
+            { t: 0.175, f1: 310,  f2: 880,  d: 0.15, gain: 0.40 },
+            { t: 0.355, f1: 960,  f2: 290,  d: 0.15, gain: 0.44 },
+            { t: 0.540, f1: 360,  f2: 1080, d: 0.16, gain: 0.42 },
+            { t: 0.730, f1: 1180, f2: 145,  d: 0.30, gain: 0.52 }
+          ];
+          beats.forEach(b => {
             const osc = ctx.createOscillator();
             const bp = ctx.createBiquadFilter();
             const g = ctx.createGain();
             osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(f1, now + t);
-            osc.frequency.exponentialRampToValueAtTime(f2, now + t + 0.14);
+            osc.frequency.setValueAtTime(b.f1, now + b.t);
+            osc.frequency.exponentialRampToValueAtTime(b.f2, now + b.t + b.d);
             bp.type = 'bandpass';
-            bp.frequency.setValueAtTime((f1 + f2) * 0.65, now + t);
+            bp.frequency.setValueAtTime((b.f1 + b.f2) * 0.65, now + b.t);
             bp.Q.value = 6.0;
-            const vol = i < 5 ? 0.42 : 0.16;
-            g.gain.setValueAtTime(0.001, now + t);
-            g.gain.exponentialRampToValueAtTime(vol, now + t + 0.015);
-            g.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.15);
+            g.gain.setValueAtTime(0.001, now + b.t);
+            g.gain.exponentialRampToValueAtTime(b.gain, now + b.t + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + b.t + b.d);
             osc.connect(bp);
             bp.connect(g);
             g.connect(ctx.destination);
-            osc.start(now + t);
-            osc.stop(now + t + 0.16);
-          }
+            osc.start(now + b.t);
+            osc.stop(now + b.t + b.d + 0.02);
+          });
         }
       } catch (e) {}
     }
@@ -1409,7 +1383,7 @@
 
     setTimeout(startLogoSlideWhoosh, 50);
     setTimeout(startLogoCollisionTransform, 950);
-    setTimeout(speakOptimusPrime, 1650);
+    setTimeout(speakOptimusPrime, 1900);
 
     const unlockOptimusAudio = () => {
       if (!whooshStarted) startLogoSlideWhoosh();
@@ -1421,8 +1395,8 @@
     window.addEventListener('pointerdown', unlockOptimusAudio, { once: true });
     window.addEventListener('keydown', unlockOptimusAudio, { once: true });
 
-    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 4500));
-    setTimeout(dismissBoot, 5600);
+    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 4600));
+    setTimeout(dismissBoot, 5700);
   })();
 </script>
   

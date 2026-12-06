@@ -773,9 +773,11 @@
     </div>
   </div>
 
+  
+
   <!-- HUD Ring & Status -->
   <div class="boot-hud-ring"></div>
-  <div class="boot-subtitle">WELCOME BACK, BOSS • ALL SYSTEMS CONNECTED</div>
+<div class="boot-subtitle">WELCOME TO THE Q-MAPS PORTAL • ALL SYSTEMS FULLY CONNECTED</div>
 </div>
 
 <script>
@@ -793,7 +795,8 @@
       setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
     };
 
-    function triggerImpactShake() {
+    // Efek Kilatan Flash, Gelombang Kejut & Getaran Layar Berirama
+    function triggerImpactShake(intensity = 1) {
       const flash = document.getElementById('bootImpactFlash');
       const wave = document.getElementById('bootShockwave');
       if (flash) {
@@ -809,18 +812,19 @@
 
       const stage = document.querySelector('#qmapsBootOverlay .boot-stage');
       if (!stage || !stage.animate) return;
+      const px = Math.round(10 * intensity);
       stage.animate([
         { transform: 'translate(0, 0) scale(1)' },
-        { transform: 'translate(-9px, 6px) scale(1.04)' },
-        { transform: 'translate(9px, -6px) scale(1.03)' },
-        { transform: 'translate(-7px, -4px) scale(1.02)' },
-        { transform: 'translate(6px, 5px) scale(1.01)' },
-        { transform: 'translate(-3px, 2px) scale(1)' },
+        { transform: `translate(-${px}px, ${Math.round(px * 0.6)}px) scale(1.04)` },
+        { transform: `translate(${px}px, -${Math.round(px * 0.6)}px) scale(1.03)` },
+        { transform: `translate(-${Math.round(px * 0.7)}px, -${Math.round(px * 0.4)}px) scale(1.02)` },
+        { transform: `translate(${Math.round(px * 0.6)}px, ${Math.round(px * 0.5)}px) scale(1.01)` },
         { transform: 'translate(0, 0) scale(1)' }
-      ], { duration: 520, easing: 'ease-out' });
+      ], { duration: 650, easing: 'ease-out' });
     }
 
-    function playMegaCybertronExplosion() {
+    // Efek Transformasi Mekanikal & Ledakan Berirama Panjang ala Transformers (±4.2 Detik)
+    function playRhythmicTransformerSequence() {
       if (explosionPlayed) return;
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -842,7 +846,7 @@
         };
 
         const shaper = ctx.createWaveShaper();
-        shaper.curve = makeDistortionCurve(45);
+        shaper.curve = makeDistortionCurve(42);
         shaper.oversample = '4x';
 
         const masterGain = ctx.createGain();
@@ -850,139 +854,131 @@
         shaper.connect(masterGain);
         masterGain.connect(ctx.destination);
 
-        // LAYER 1: Thunder Punch Kick (175Hz -> 42Hz)
-        const punchOsc = ctx.createOscillator();
-        const punchGain = ctx.createGain();
-        punchOsc.type = 'sine';
-        punchOsc.frequency.setValueAtTime(175, now);
-        punchOsc.frequency.exponentialRampToValueAtTime(42, now + 0.45);
-        punchGain.gain.setValueAtTime(0.001, now);
-        punchGain.gain.exponentialRampToValueAtTime(0.95, now + 0.015);
-        punchGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
-        punchOsc.connect(punchGain);
-        punchGain.connect(shaper);
-        punchOsc.start(now);
-        punchOsc.stop(now + 0.8);
+        // Fungsi pembantu dentuman bass berirama (Bisa dipanggil berulang dengan jeda)
+        const triggerHeavyBoom = (startTime, startFreq, endFreq, duration, peakGain) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const lp = ctx.createBiquadFilter();
 
-        // LAYER 2: Seismic Sub-Drop Panjang (115Hz -> 30Hz)
-        const subOsc = ctx.createOscillator();
-        const subGain = ctx.createGain();
-        const subLP = ctx.createBiquadFilter();
-        subOsc.type = 'sawtooth';
-        subOsc.frequency.setValueAtTime(115, now);
-        subOsc.frequency.exponentialRampToValueAtTime(30, now + 2.1);
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(startFreq, startTime);
+          osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + duration);
 
-        subLP.type = 'lowpass';
-        subLP.frequency.setValueAtTime(280, now);
-        subLP.frequency.exponentialRampToValueAtTime(75, now + 2.1);
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(290, startTime);
+          lp.frequency.exponentialRampToValueAtTime(68, startTime + duration);
 
-        subGain.gain.setValueAtTime(0.001, now);
-        subGain.gain.exponentialRampToValueAtTime(0.85, now + 0.03);
-        subGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+          gain.gain.setValueAtTime(0.001, startTime);
+          gain.gain.exponentialRampToValueAtTime(peakGain, startTime + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
-        subOsc.connect(subLP);
-        subLP.connect(subGain);
-        subGain.connect(shaper);
-        subOsc.start(now);
-        subOsc.stop(now + 2.25);
+          osc.connect(lp);
+          lp.connect(gain);
+          gain.connect(shaper);
+          osc.start(startTime);
+          osc.stop(startTime + duration + 0.05);
+        };
 
-        // LAYER 3: Ledakan Shockwave & Gemuruh Brown Noise
-        const dur = 2.0;
-        const bufSize = Math.floor(ctx.sampleRate * dur);
-        const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-        const ch = noiseBuf.getChannelData(0);
-        let lastOut = 0;
-        for (let i = 0; i < bufSize; i++) {
-          const white = Math.random() * 2 - 1;
-          lastOut = (lastOut + 0.06 * white) / 1.06;
-          const env = Math.pow(1 - i / bufSize, 1.8);
-          ch[i] = (lastOut * 3.5 + white * 0.35) * env;
-        }
-        const noiseSrc = ctx.createBufferSource();
-        noiseSrc.buffer = noiseBuf;
+        // Fungsi pembantu dentuman udara / ledakan shockwave panjang
+        const triggerShockwaveRumble = (startTime, duration, peakGain) => {
+          const bufSize = Math.floor(ctx.sampleRate * duration);
+          const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+          const ch = noiseBuf.getChannelData(0);
+          let lastOut = 0;
+          for (let i = 0; i < bufSize; i++) {
+            const white = Math.random() * 2 - 1;
+            lastOut = (lastOut + 0.055 * white) / 1.055;
+            const env = Math.pow(1 - i / bufSize, 1.45);
+            ch[i] = (lastOut * 3.6 + white * 0.28) * env;
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = noiseBuf;
 
-        const noiseFilter = ctx.createBiquadFilter();
-        noiseFilter.type = 'lowpass';
-        noiseFilter.frequency.setValueAtTime(950, now);
-        noiseFilter.frequency.exponentialRampToValueAtTime(90, now + 1.8);
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(880, startTime);
+          filter.frequency.exponentialRampToValueAtTime(75, startTime + duration * 0.9);
 
-        const noiseGain = ctx.createGain();
-        noiseGain.gain.setValueAtTime(0.95, now);
-        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.95);
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(peakGain, startTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
-        noiseSrc.connect(noiseFilter);
-        noiseFilter.connect(noiseGain);
-        noiseGain.connect(shaper);
-        noiseSrc.start(now);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(shaper);
+          src.start(startTime);
+        };
 
-        // LAYER 4: Dentuman Susulan (Secondary Boom)
-        const boom2Osc = ctx.createOscillator();
-        const boom2Gain = ctx.createGain();
-        boom2Osc.type = 'triangle';
-        boom2Osc.frequency.setValueAtTime(125, now + 0.32);
-        boom2Osc.frequency.exponentialRampToValueAtTime(34, now + 1.45);
-        boom2Gain.gain.setValueAtTime(0.001, now + 0.32);
-        boom2Gain.gain.exponentialRampToValueAtTime(0.75, now + 0.35);
-        boom2Gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.65);
-        boom2Osc.connect(boom2Gain);
-        boom2Gain.connect(shaper);
-        boom2Osc.start(now + 0.32);
-        boom2Osc.stop(now + 1.7);
+        // KETUKAN 1 (0.00s): Dentuman Utama Saat Kedua Logo Bertabrakan + Gemuruh Panjang
+        triggerHeavyBoom(now, 165, 34, 2.4, 0.92);
+        triggerShockwaveRumble(now, 2.3, 0.90);
 
-        // LAYER 5: Hydraulic Metal Transformation
-        const gears = [
-          { t: 0.05, f1: 520, f2: 120, d: 0.18, type: 'sawtooth' },
-          { t: 0.22, f1: 190, f2: 740, d: 0.20, type: 'square' },
-          { t: 0.44, f1: 860, f2: 95,  d: 0.26, type: 'sawtooth' },
-          { t: 0.72, f1: 310, f2: 68,  d: 0.42, type: 'square' }
+        // IRAMA MEKANIKAL TRANSFORMASI BERURUTAN ("Chk - Chk - Whirr - Clank - Lock")
+        const transformBeats = [
+          { t: 0.35, f1: 480, f2: 140, d: 0.28, type: 'sawtooth', bpFreq: 680, g: 0.34 }, // Chk 1
+          { t: 0.72, f1: 210, f2: 640, d: 0.32, type: 'square',   bpFreq: 820, g: 0.32 }, // Whirr up
+          { t: 1.12, f1: 790, f2: 115, d: 0.35, type: 'sawtooth', bpFreq: 640, g: 0.38 }, // Clank down
+          { t: 1.55, f1: 160, f2: 520, d: 0.34, type: 'square',   bpFreq: 760, g: 0.30 }, // Servo shift
+          { t: 1.98, f1: 620, f2: 82,  d: 0.48, type: 'sawtooth', bpFreq: 520, g: 0.42 }  // Heavy Armor Lock
         ];
-        gears.forEach(g => {
+
+        transformBeats.forEach(b => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           const bp = ctx.createBiquadFilter();
           bp.type = 'bandpass';
-          bp.frequency.setValueAtTime(720, now + g.t);
-          bp.Q.value = 2.5;
+          bp.frequency.setValueAtTime(b.bpFreq, now + b.t);
+          bp.Q.value = 2.4;
 
-          osc.type = g.type;
-          osc.frequency.setValueAtTime(g.f1, now + g.t);
-          osc.frequency.exponentialRampToValueAtTime(g.f2, now + g.t + g.d);
+          osc.type = b.type;
+          osc.frequency.setValueAtTime(b.f1, now + b.t);
+          osc.frequency.exponentialRampToValueAtTime(b.f2, now + b.t + b.d);
 
-          gain.gain.setValueAtTime(0.001, now + g.t);
-          gain.gain.exponentialRampToValueAtTime(0.32, now + g.t + 0.02);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + g.t + g.d);
+          gain.gain.setValueAtTime(0.001, now + b.t);
+          gain.gain.exponentialRampToValueAtTime(b.g, now + b.t + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + b.t + b.d);
 
           osc.connect(bp);
           bp.connect(gain);
           gain.connect(masterGain);
-          osc.start(now + g.t);
-          osc.stop(now + g.t + g.d + 0.03);
+          osc.start(now + b.t);
+          osc.stop(now + b.t + b.d + 0.04);
         });
 
-        // LAYER 6: Epic Low Horn / Brass Chord
+        // KETUKAN 2 (1.15s): Dentuman Bass Susulan di Tengah Transformasi
+        triggerHeavyBoom(now + 1.15, 130, 32, 1.9, 0.78);
+        setTimeout(() => triggerImpactShake(0.65), 1150);
+
+        // KETUKAN 3 (2.00s): Dentuman Penguncian Akhir (Final Lock Slam) + Gemuruh Panjang
+        triggerHeavyBoom(now + 2.00, 145, 28, 2.4, 0.88);
+        triggerShockwaveRumble(now + 2.00, 2.2, 0.72);
+        setTimeout(() => triggerImpactShake(0.85), 2000);
+
+        // HEROIC CINEMA BRASS SWELL (2.10s -> 4.80s): Nada tanduk rendah epik mengiringi suara Optimus
         [73.42, 110.00, 146.83].forEach((freq, i) => {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           const lp = ctx.createBiquadFilter();
           lp.type = 'lowpass';
-          lp.frequency.setValueAtTime(520, now + 0.4);
+          lp.frequency.setValueAtTime(480, now + 2.1);
 
           osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(freq, now + 0.4 + i * 0.04);
+          osc.frequency.setValueAtTime(freq, now + 2.1 + i * 0.05);
 
-          gain.gain.setValueAtTime(0.001, now + 0.4 + i * 0.04);
-          gain.gain.exponentialRampToValueAtTime(0.18, now + 0.65 + i * 0.04);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
+          gain.gain.setValueAtTime(0.001, now + 2.1 + i * 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.19, now + 2.55 + i * 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 4.9);
 
           osc.connect(lp);
           lp.connect(gain);
           gain.connect(masterGain);
-          osc.start(now + 0.4 + i * 0.04);
-          osc.stop(now + 2.9);
+          osc.start(now + 2.1 + i * 0.05);
+          osc.stop(now + 5.0);
         });
       } catch (e) {}
     }
 
+    // Resonator getaran dada 56 Hz yang menyertai suara Optimus Prime
     function pulseVoiceSubHarmonic(durationSec) {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -994,9 +990,9 @@
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(58, now);
+        osc.frequency.setValueAtTime(56, now);
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.exponentialRampToValueAtTime(0.24, now + 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.24, now + 0.18);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
 
         osc.connect(gain);
@@ -1006,6 +1002,7 @@
       } catch (e) {}
     }
 
+    // Suara Optimus Prime: Natural, Lambat, Berat, dengan Jeda Dramatis
     function speakOptimusPrime() {
       if (voiceStarted) return;
       try {
@@ -1019,34 +1016,43 @@
           voices.find(v => /en-US/i.test(v.lang) && !/Female|Zira|Jenny|Aria|Samantha/i.test(v.name)) ||
           voices.find(v => /en/i.test(v.lang));
 
-        const line1 = new SpeechSynthesisUtterance('Welcome back, Boss.');
-        const line2 = new SpeechSynthesisUtterance('Welcome to the Q-MAPS Portal... All systems, connected.');
+        // Dipecah menjadi 3 frasa berirama agar pelafalan robotik terdengar alami & megah
+        const part1 = new SpeechSynthesisUtterance('Welcome...');
+        const part2 = new SpeechSynthesisUtterance('to the Q-MAPS Portal.');
+        const part3 = new SpeechSynthesisUtterance('All systems... fully connected.');
 
-        [line1, line2].forEach(u => {
+        [part1, part2, part3].forEach(u => {
           u.lang = 'en-US';
-          u.pitch = 0.12;
-          u.rate = 0.72;
+          u.pitch = 0.14;  // Bariton dalam khas Optimus Prime
+          u.rate = 0.74;   // Tempo tenang, berwibawa, & tidak terburu-buru
           u.volume = 1.0;
           if (optimusVoice) u.voice = optimusVoice;
         });
 
-        line1.onstart = () => {
+        part1.onstart = () => {
           voiceStarted = true;
-          pulseVoiceSubHarmonic(2.0);
+          pulseVoiceSubHarmonic(1.5);
         };
 
-        line1.onend = () => {
+        part1.onend = () => {
           setTimeout(() => {
-            pulseVoiceSubHarmonic(3.8);
-            window.speechSynthesis.speak(line2);
-          }, 380);
+            pulseVoiceSubHarmonic(2.2);
+            window.speechSynthesis.speak(part2);
+          }, 260);
         };
 
-        line2.onend = () => {
-          setTimeout(dismissBoot, 900);
+        part2.onend = () => {
+          setTimeout(() => {
+            pulseVoiceSubHarmonic(2.6);
+            window.speechSynthesis.speak(part3);
+          }, 420);
         };
 
-        window.speechSynthesis.speak(line1);
+        part3.onend = () => {
+          setTimeout(dismissBoot, 950);
+        };
+
+        window.speechSynthesis.speak(part1);
       } catch (e) {}
     }
 
@@ -1057,16 +1063,20 @@
       };
     }
 
-    // Picu kilatan flash, getaran layar & dentuman ledakan tepat saat logo bertemu (detik ke-1.05)
+    // 1.05s: Kedua logo bertemu -> ledakan transformasi berirama panjang dimulai
     setTimeout(() => {
-      triggerImpactShake();
-      playMegaCybertronExplosion();
-      speakOptimusPrime();
+      triggerImpactShake(1.0);
+      playRhythmicTransformerSequence();
     }, 1050);
+
+    // 2.25s: Setelah irama transformasi mekanikal mengunci, Optimus Prime mulai berbicara
+    setTimeout(() => {
+      speakOptimusPrime();
+    }, 2250);
 
     // Cadangan jika kebijakan autoplay browser menahan audio sampai sentuhan/klik pertama
     const unlockOptimusAudio = () => {
-      if (!explosionPlayed) playMegaCybertronExplosion();
+      if (!explosionPlayed) playRhythmicTransformerSequence();
       if (!voiceStarted) speakOptimusPrime();
       window.removeEventListener('pointerdown', unlockOptimusAudio);
       window.removeEventListener('keydown', unlockOptimusAudio);
@@ -1074,10 +1084,13 @@
     window.addEventListener('pointerdown', unlockOptimusAudio, { once: true });
     window.addEventListener('keydown', unlockOptimusAudio, { once: true });
 
-    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 7600));
-    setTimeout(dismissBoot, 9000);
+    // Waktu tampil disesuaikan (±8.8 detik) agar seluruh irama transformasi + kalimat selesai utuh
+    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 8800));
+    setTimeout(dismissBoot, 10200);
   })();
 </script>
+
+  
   <!-- OVERLAY KUNCI LAYAR JIKA LOKASI REAL-TIME MATI -->
   <div id="gpsLockOverlay" class="hidden fixed inset-0 z-[2000] bg-slate-950/95 backdrop-blur-sm text-white flex-col items-center justify-center text-center p-6">
 

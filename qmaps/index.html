@@ -7484,7 +7484,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
   }
 </script>
     
-    <!-- Q-MAPS User Verification Cinematic Loader + Optimus Prime Voice (SAFE & INSTANT ERROR CATCH) -->
+   <!-- Q-MAPS User Verification Cinematic Loader + Optimus Prime Voice (SAFE & ANTI-STUCK) -->
 <style id="qmapsVerifyOverlayStyles">
   #qmapsVerifyOverlay {
     position: fixed;
@@ -7741,13 +7741,12 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 <script>
   (function() {
     const MIN_VERIFY_DISPLAY_MS = 3800; // Durasi tampil minimum 3.8 detik
-    const MAX_VERIFY_DISPLAY_MS = 6500; // Pengaman maksimum 6.5 detik agar tidak pernah stuck
+    const MAX_VERIFY_DISPLAY_MS = 6500; // Pengaman maksimum 6.5 detik agar tidak pernah macet/stuck
     let verifyActive = false;
     let verifyOutcome = null; // 'granted' | 'denied' | 'exiting' | null
     let verifyStartedAt = 0;
     let exitCheckTimer = null;
     let cooldownUntil = 0;
-    let lastErrorSignature = '';
 
     // Cek apakah Boot Loader Awal (#qmapsBootOverlay) masih aktif di layar
     function isInitialBootLoaderStillRunning() {
@@ -7843,39 +7842,6 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       } catch (e) {}
     }
 
-    function getCurrentNikValue() {
-      const inputs = document.querySelectorAll('input[type="text"], input[type="password"], input[type="number"], input:not([type])');
-      for (let i = 0; i < inputs.length; i++) {
-        if (!inputs[i].closest('#qmapsVerifyOverlay') && inputs[i].offsetParent !== null) {
-          return (inputs[i].value || '').trim();
-        }
-      }
-      return '';
-    }
-
-    function getCurrentErrorText() {
-      if (!document.body) return '';
-      const els = document.querySelectorAll('div, p, span, alert');
-      for (let i = 0; i < els.length; i++) {
-        const el = els[i];
-        if (el.closest('#qmapsVerifyOverlay') || el.children.length > 3) continue;
-        const st = window.getComputedStyle(el);
-        if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
-        const txt = (el.textContent || '').trim();
-        const up = txt.toUpperCase();
-        if (
-          up.includes('TIDAK TERDAFTAR') ||
-          up.includes('TIDAK VALID') ||
-          up.includes('NOT VALID') ||
-          up.includes('INVALID CREDENTIAL') ||
-          up.includes('NIK WAJIB')
-        ) {
-          return txt;
-        }
-      }
-      return '';
-    }
-
     function executeExitSequence(mode) {
       if (verifyOutcome === 'exiting') return;
       verifyOutcome = 'exiting';
@@ -7912,20 +7878,18 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           overlay.classList.remove('is-visible', 'is-granted', 'is-denied', 'is-exiting');
           verifyActive = false;
           verifyOutcome = null;
-          cooldownUntil = Date.now() + 900;
-          const errNow = getCurrentErrorText();
-          if (errNow) lastErrorSignature = errNow + '|' + getCurrentNikValue();
+          cooldownUntil = Date.now() + 1200;
         }, 850);
       }, 300);
     }
 
-    // FASE 1: Muncul hanya setelah Boot Loader Awal selesai
-    window.startQmapsVerificationOverlay = function(presetOutcome = null) {
+    // FASE 1: Muncul hanya jika Boot Loader Awal sudah selesai
+    window.startQmapsVerificationOverlay = function() {
       if (isInitialBootLoaderStillRunning()) return;
       if (verifyActive || Date.now() < cooldownUntil) return;
 
       verifyActive = true;
-      verifyOutcome = presetOutcome;
+      verifyOutcome = null;
       verifyStartedAt = Date.now();
 
       const overlay = document.getElementById('qmapsVerifyOverlay');
@@ -7953,10 +7917,12 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         detectVerificationResult();
         const elapsed = Date.now() - verifyStartedAt;
 
+        // Jika sudah >= 3.8 detik dan loading selesai -> tentukan hasil
         if (!verifyOutcome && elapsed >= MIN_VERIFY_DISPLAY_MS && !isPageLoading()) {
           verifyOutcome = checkAppShellVisible() ? 'granted' : 'denied';
         }
 
+        // Pengaman mutlak: maksimal 6.5 detik wajib keluar agar tidak pernah stuck
         if (!verifyOutcome && elapsed >= MAX_VERIFY_DISPLAY_MS) {
           verifyOutcome = checkAppShellVisible() ? 'granted' : 'denied';
         }
@@ -7994,26 +7960,33 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         return;
       }
 
-      if (elapsed < 450) return;
+      if (elapsed < 500) return;
 
-      if (!isPageLoading() && getCurrentErrorText()) {
-        verifyOutcome = 'denied';
+      if (!isPageLoading()) {
+        const fullText = (document.body.textContent || '').toUpperCase();
+        if (
+          fullText.includes('TIDAK TERDAFTAR') ||
+          fullText.includes('TIDAK VALID') ||
+          fullText.includes('NOT VALID') ||
+          fullText.includes('INVALID CREDENTIAL') ||
+          fullText.includes('NIK WAJIB') ||
+          fullText.includes('GAGAL')
+        ) {
+          verifyOutcome = 'denied';
+        }
       }
     }
 
-    // 1. Tangkap pada pointerdown, mousedown, touchstart, & click (fase capture)
-    ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach(evtName => {
-      document.addEventListener(evtName, (e) => {
-        if (isInitialBootLoaderStillRunning() || verifyActive || Date.now() < cooldownUntil) return;
-        const btn = e.target.closest('button, [role="button"], input[type="submit"]');
-        if (!btn || btn.closest('#qmapsVerifyOverlay')) return;
-        const btnText = (btn.textContent || btn.value || btn.id || '').toUpperCase();
-        if (btnText.includes('VERIF') || btnText.includes('LOGIN') || btnText.includes('MASUK')) {
-          lastErrorSignature = '';
-          window.startQmapsVerificationOverlay(null);
-        }
-      }, true);
-    });
+    // 1. Tangkap klik pada tombol USER VERIFICATION (hanya setelah boot loader awal hilang)
+    document.addEventListener('click', (e) => {
+      if (isInitialBootLoaderStillRunning() || verifyActive || Date.now() < cooldownUntil) return;
+      const btn = e.target.closest('button, [role="button"], input[type="submit"]');
+      if (!btn || btn.closest('#qmapsVerifyOverlay')) return;
+      const btnText = (btn.textContent || btn.value || btn.id || '').toUpperCase();
+      if (btnText.includes('VERIF') || btnText.includes('LOGIN') || btnText.includes('MASUK')) {
+        window.startQmapsVerificationOverlay();
+      }
+    }, true);
 
     // 2. Tangkap tombol Enter pada kolom input NIK
     document.addEventListener('keydown', (e) => {
@@ -8022,45 +7995,23 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         if (active && active.tagName === 'INPUT') {
           const pageText = (document.body.textContent || '').toUpperCase();
           if (pageText.includes('USER VERIFICATION') || pageText.includes('EMPLOYEE NO')) {
-            lastErrorSignature = '';
-            window.startQmapsVerificationOverlay(null);
+            window.startQmapsVerificationOverlay();
           }
         }
       }
     }, true);
 
-    // 3. MutationObserver Instan (0ms): Tangkap "VERIFICATION LOADING" ATAU kemunculan baru pesan error "NIK tidak terdaftar"
-    if (window.MutationObserver && document.body) {
-      const domObserver = new MutationObserver(() => {
-        if (isInitialBootLoaderStillRunning()) return;
-
-        if (!verifyActive && Date.now() >= cooldownUntil) {
-          if (isPageLoading()) {
-            lastErrorSignature = '';
-            window.startQmapsVerificationOverlay(null);
-            return;
-          }
-          const errTxt = getCurrentErrorText();
-          if (errTxt) {
-            const sig = errTxt + '|' + getCurrentNikValue();
-            if (sig !== lastErrorSignature) {
-              lastErrorSignature = sig;
-              window.startQmapsVerificationOverlay('denied');
-            }
-          }
-        } else if (verifyActive) {
-          detectVerificationResult();
+    // 3. Pemantau otomatis saat tombol berubah menjadi "VERIFICATION LOADING..." (setelah boot loader awal selesai)
+    setInterval(() => {
+      if (isInitialBootLoaderStillRunning()) return;
+      if (!verifyActive) {
+        if (isPageLoading() && Date.now() >= cooldownUntil) {
+          window.startQmapsVerificationOverlay();
         }
-      });
-
-      domObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ['class', 'style', 'hidden']
-      });
-    }
+      } else {
+        detectVerificationResult();
+      }
+    }, 100);
   })();
 </script>
 </body>

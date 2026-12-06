@@ -1551,23 +1551,26 @@
           </div>
 
 <!-- Organization Chart Hierarki Bertingkat ke Bawah -->
-        <div>
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-            <div class="gnis-section-title">
-              <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span>
-              <span>Organization Structure &amp; Reporting Line</span>
-            </div>
-            <div class="flex items-center gap-1.5">
+        <div id="orgChartSection" class="flex flex-col bg-white">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+        <div class="gnis-section-title">
+          <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▶</span>
+          <span>Organization Structure &amp; Reporting Line</span>
+        </div>
+        <div class="flex items-center gap-1.5">
 <button id="btnOrgExpandAll" type="button" onclick="toggleAllOrgNodes(true)" class="px-2.5 py-0.5 bg-[#3A5F85] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer transition">
   Expand All
 </button>
 <button id="btnOrgCollapseAll" type="button" onclick="toggleAllOrgNodes(false)" class="px-2.5 py-0.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer transition">
   Collapse
 </button>
-            </div>
-          </div>
+<button id="btnOrgFullscreen" type="button" onclick="toggleOrgFullscreen()" class="px-2.5 py-0.5 bg-slate-700 hover:bg-slate-800 text-white border border-slate-700 text-[10px] font-bold rounded-xs cursor-pointer transition">
+  ⛶ Full Screen
+</button>
+        </div>
+      </div>
 
-         <div id="orgTreeScrollBox" class="org-tree-scroll max-h-[600px]">
+      <div id="orgTreeScrollBox" class="org-tree-scroll max-h-[600px]">
             <div id="orgScaleWrapper" class="org-scale-wrapper">
               <div id="orgChartRootContainer" class="org-tree">
                 <div class="text-slate-400 text-[11px] py-6">Memuat bagan organisasi...</div>
@@ -4474,6 +4477,53 @@ let cachedOrgUsers = [];
     }
 
     window.addEventListener('resize', fitOrgChartToFrame);
+
+    function toggleOrgFullscreen() {
+      const section = document.getElementById('orgChartSection');
+      const scrollBox = document.getElementById('orgTreeScrollBox');
+      const btn = document.getElementById('btnOrgFullscreen');
+      if (!section) return;
+
+      const isCurrentlyFs = document.fullscreenElement === section || section.classList.contains('fixed');
+
+      if (!isCurrentlyFs) {
+        if (section.requestFullscreen) {
+          section.requestFullscreen().catch(() => {});
+        }
+        section.classList.add('fixed', 'inset-0', 'z-[9999]', 'p-4', 'w-screen', 'h-screen');
+        if (scrollBox) {
+          scrollBox.classList.remove('max-h-[600px]');
+          scrollBox.classList.add('flex-1', 'h-full', 'max-h-none');
+        }
+        if (btn) btn.textContent = '✕ Exit Full Screen';
+      } else {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+        section.classList.remove('fixed', 'inset-0', 'z-[9999]', 'p-4', 'w-screen', 'h-screen');
+        if (scrollBox) {
+          scrollBox.classList.add('max-h-[600px]');
+          scrollBox.classList.remove('flex-1', 'h-full', 'max-h-none');
+        }
+        if (btn) btn.textContent = '⛶ Full Screen';
+      }
+      setTimeout(fitOrgChartToFrame, 120);
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      const section = document.getElementById('orgChartSection');
+      const scrollBox = document.getElementById('orgTreeScrollBox');
+      const btn = document.getElementById('btnOrgFullscreen');
+      if (!document.fullscreenElement && section && section.classList.contains('fixed')) {
+        section.classList.remove('fixed', 'inset-0', 'z-[9999]', 'p-4', 'w-screen', 'h-screen');
+        if (scrollBox) {
+          scrollBox.classList.add('max-h-[600px]');
+          scrollBox.classList.remove('flex-1', 'h-full', 'max-h-none');
+        }
+        if (btn) btn.textContent = '⛶ Full Screen';
+        setTimeout(fitOrgChartToFrame, 120);
+      }
+    });
 
     function updateCustomerCounters() {
       const total = state.outlets.length;

@@ -1608,18 +1608,27 @@
       grantBtn.textContent = 'MEMINTA PERSETUJUAN...';
       if (errBox) errBox.classList.remove('is-shown');
 
+      // 1. Buka kunci mesin suara (Web Audio + SpeechSynthesis) langsung dalam 1 klik
       unlockBrowserAudioEngine();
 
-      const locResult = await requestLocationPermission();
-      setRowState('Location', locResult);
+      // 2. Jika dibuka di APK Android, panggil izin native sekaligus
+      if (window.QMapsAndroid && typeof window.QMapsAndroid.requestAllPermissions === 'function') {
+        try { window.QMapsAndroid.requestAllPermissions(); } catch (e) {}
+      }
 
-      const mediaResult = await requestCameraAndMicPermission();
+      // 3. Jalankan permintaan Lokasi DAN Kamera+Mikrofon secara BERSAMAAN (Paralel)
+      const [locResult, mediaResult] = await Promise.all([
+        requestLocationPermission(),
+        requestCameraAndMicPermission()
+      ]);
+
+      setRowState('Location', locResult);
       setRowState('Camera', mediaResult.camera);
       setRowState('Sound', mediaResult.sound);
 
       if (locResult === 'granted' && mediaResult.camera === 'granted' && mediaResult.sound === 'granted') {
         grantBtn.textContent = 'AKSES DIIZINKAN • MEMUAT PORTAL...';
-        setTimeout(unlockBootLoaderAndStart, 400);
+        setTimeout(unlockBootLoaderAndStart, 350);
       } else {
         grantBtn.disabled = false;
         grantBtn.textContent = 'COBA IZINKAN ULANG';

@@ -7736,13 +7736,13 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
 <script>
   (function() {
-    const MIN_VERIFY_DISPLAY_MS = 2800; // Durasi minimal layar "WAIT... VERIFYING..." tampil (2.8 detik)
+    const MIN_VERIFY_DISPLAY_MS = 4500; // Kunci durasi minimal 4.5 detik penuh agar benar-benar sempat tampil
     let verifyActive = false;
     let verifyGranted = false;
     let verifyCompleted = false;
     let verifyStartedAt = 0;
-    let firstSpeechDone = false;
     let portalReadyToExit = false;
+    let exitCheckTimer = null;
 
     function triggerVerifyFlash() {
       const flash = document.getElementById('vbootImpactFlash');
@@ -7758,14 +7758,14 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         try {
           el.pause();
           el.currentTime = 0;
-          el.volume = type === 'whoosh' ? 0.50 : 0.68;
-          el.playbackRate = type === 'whoosh' ? 1.18 : 1.05;
+          el.volume = type === 'whoosh' ? 0.52 : 0.72;
+          el.playbackRate = type === 'whoosh' ? 1.15 : 1.02;
           el.play().catch(() => {});
         } catch (e) {}
       }
     }
 
-    function triggerVerifyVocalGrowl(durationSec = 2.0) {
+    function triggerVerifyVocalGrowl(durationSec = 2.2) {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
@@ -7779,7 +7779,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         sub.frequency.setValueAtTime(44, now);
         sub.frequency.linearRampToValueAtTime(36, now + durationSec);
         subG.gain.setValueAtTime(0.001, now);
-        subG.gain.exponentialRampToValueAtTime(0.32, now + 0.06);
+        subG.gain.exponentialRampToValueAtTime(0.34, now + 0.06);
         subG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
         sub.connect(subG);
         subG.connect(ctx.destination);
@@ -7796,7 +7796,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         bp.frequency.setValueAtTime(185, now);
         bp.Q.value = 4.0;
         raspG.gain.setValueAtTime(0.001, now);
-        raspG.gain.exponentialRampToValueAtTime(0.18, now + 0.05);
+        raspG.gain.exponentialRampToValueAtTime(0.20, now + 0.05);
         raspG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
         rasp.connect(bp);
         bp.connect(raspG);
@@ -7809,7 +7809,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     function speakOptimusLine(text, onDone) {
       try {
         if (!('speechSynthesis' in window)) {
-          if (onDone) setTimeout(onDone, 1600);
+          if (onDone) setTimeout(onDone, 1800);
           return;
         }
         window.speechSynthesis.cancel();
@@ -7823,24 +7823,28 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = 'en-US';
         utter.pitch = 0.04;
-        utter.rate = 0.85;
+        utter.rate = 0.84;
         utter.volume = 1.0;
         if (optimusVoice) utter.voice = optimusVoice;
 
-        utter.onstart = () => triggerVerifyVocalGrowl(text.length * 0.065);
+        utter.onstart = () => triggerVerifyVocalGrowl(text.length * 0.07);
         utter.onend = () => { if (onDone) onDone(); };
         utter.onerror = () => { if (onDone) onDone(); };
 
         window.speechSynthesis.speak(utter);
       } catch (e) {
-        if (onDone) setTimeout(onDone, 1600);
+        if (onDone) setTimeout(onDone, 1800);
       }
     }
 
-    // Jalankan transisi keluar hanya setelah durasi minimum tercapai & ucapan pertama selesai
+    // Eksekusi keluar setelah 4.5 detik penuh tercapai
     function executeGrantedExitSequence() {
       if (verifyGranted || verifyCompleted) return;
       verifyGranted = true;
+      if (exitCheckTimer) {
+        clearInterval(exitCheckTimer);
+        exitCheckTimer = null;
+      }
 
       const overlay = document.getElementById('qmapsVerifyOverlay');
       const statusEl = document.getElementById('vbootStatusText');
@@ -7852,11 +7856,11 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       triggerVerifyFlash();
       playVerifySfx('transform');
 
+      // Tahan 0.6 detik untuk efek penguncian transform, lalu fade out sambil mengucapkan "Welcome back... Boss..."
       setTimeout(() => {
         playVerifySfx('whoosh');
         overlay.classList.add('is-exiting');
 
-        // "Welcome Back, Boss..." hanya diucapkan saat masuk portal
         speakOptimusLine('Welcome back... Boss...', () => {
           verifyCompleted = true;
         });
@@ -7865,30 +7869,17 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           overlay.classList.remove('is-visible', 'is-granted', 'is-exiting');
           verifyActive = false;
           verifyCompleted = true;
-        }, 950);
-      }, 300);
+        }, 1100);
+      }, 600);
     }
 
-    function tryProceedToPortalExit() {
-      if (!portalReadyToExit || verifyGranted || verifyCompleted) return;
-      const elapsed = Date.now() - verifyStartedAt;
-      const remaining = Math.max(0, MIN_VERIFY_DISPLAY_MS - elapsed);
-
-      if (remaining > 0 || !firstSpeechDone) {
-        setTimeout(tryProceedToPortalExit, Math.max(150, remaining));
-        return;
-      }
-      executeGrantedExitSequence();
-    }
-
-    // FASE 1: Muncul INSTAN (0ms) dan bertahan minimal 2.8 detik
+    // FASE 1: Muncul INSTAN dan terkunci tampil minimal 4.5 detik penuh
     window.startQmapsVerificationOverlay = function() {
       if (verifyActive) return;
       verifyActive = true;
       verifyGranted = false;
       verifyCompleted = false;
       verifyStartedAt = Date.now();
-      firstSpeechDone = false;
       portalReadyToExit = false;
 
       const overlay = document.getElementById('qmapsVerifyOverlay');
@@ -7903,25 +7894,27 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       playVerifySfx('whoosh');
 
       setTimeout(() => {
-        speakOptimusLine('Wait... Verifying your credentials...', () => {
-          firstSpeechDone = true;
-          tryProceedToPortalExit();
-        });
-        // Pengaman jika browser menahan speechSynthesis tanpa interaksi
-        setTimeout(() => {
-          if (!firstSpeechDone) {
-            firstSpeechDone = true;
-            tryProceedToPortalExit();
-          }
-        }, 2600);
+        speakOptimusLine('Wait... Verifying your credentials...');
+      }, 220);
+
+      // Pengecek waktu presisi: baru izinkan keluar setelah >= 4.5 detik DAN portal siap
+      if (exitCheckTimer) clearInterval(exitCheckTimer);
+      exitCheckTimer = setInterval(() => {
+        const elapsed = Date.now() - verifyStartedAt;
+        if (portalReadyToExit && elapsed >= MIN_VERIFY_DISPLAY_MS && !verifyGranted) {
+          executeGrantedExitSequence();
+        }
       }, 150);
     };
 
-    // FASE 2: Menandai portal sudah siap dibuka (menunggu minimum hold time selesai)
+    // FASE 2: Menandai portal sudah siap dibuka
     window.completeQmapsVerificationOverlay = function() {
       if (verifyGranted || verifyCompleted) return;
       portalReadyToExit = true;
-      tryProceedToPortalExit();
+      const elapsed = Date.now() - verifyStartedAt;
+      if (elapsed >= MIN_VERIFY_DISPLAY_MS) {
+        executeGrantedExitSequence();
+      }
     };
 
     // 1. Deteksi instan pada pointerdown, click, dan submit

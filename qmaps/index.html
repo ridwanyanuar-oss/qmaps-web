@@ -5437,7 +5437,8 @@ let cctvMarkersLayer = null;
 
       fetch(`${state.customApiUrl}?${params.toString()}`, {
         method: 'GET',
-        redirect: 'follow'
+        redirect: 'follow',
+        credentials: 'omit'
       })
         .then(async res => {
           if (!res.body || typeof res.body.getReader !== 'function') {
@@ -8544,8 +8545,9 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         // Suara ditahan di dalam overlay (tidak dibunyikan di sini)
         overlay.classList.remove('is-granted');
         overlay.classList.add('is-denied');
+        const rawErrTxt = (document.getElementById('loginErrorBox')?.textContent || '').trim();
         if (statusEl) {
-          statusEl.textContent = 'YOUR CREDENTIAL IS NOT VALID.';
+          statusEl.textContent = rawErrTxt || 'YOUR CREDENTIAL IS NOT VALID.';
           statusEl.style.color = '#fecaca';
         }
         if (subEl) subEl.textContent = 'CLICK OK TO RETURN TO LOGIN SCREEN';
@@ -8554,6 +8556,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           okBtn.style.background = 'linear-gradient(135deg, rgba(239, 68, 68, 0.4), rgba(185, 28, 28, 0.6))';
           okBtn.style.boxShadow = '0 0 24px rgba(239, 68, 68, 0.55)';
         }
+      }
       }
 
       if (okBtn) {

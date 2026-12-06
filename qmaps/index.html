@@ -5672,16 +5672,11 @@ renderMyMenuLinks(state.monitoringLinks);
          enterDashboard(res.user, state.outlets.length === 0 && !state.isSupervisorOrAbove);
           showToast(`Selamat datang, ${res.user.name} (${res.user.position})!`, 'success');
 
-          if (typeof window.finishQmapsVerification === 'function') {
-            window.finishQmapsVerification(true);
-          }
-
           if (window.QMapsAndroid && typeof window.QMapsAndroid.startBackgroundTracking === 'function') {
             window.QMapsAndroid.startBackgroundTracking(res.user.region, state.customApiUrl);
           }
         } else {
-          const serverMsg = (res && res.message) ? String(res.message) : 'Your credential is not valid.';
-          loginErrorBox.textContent = serverMsg;
+          loginErrorBox.textContent = 'Your credential is not valid.';
           loginErrorBox.classList.remove('hidden');
           if (typeof window.finishQmapsVerification === 'function') {
             window.finishQmapsVerification(false);
@@ -5690,9 +5685,6 @@ renderMyMenuLinks(state.monitoringLinks);
       } catch (err) {
         loginErrorBox.textContent = err.message;
         loginErrorBox.classList.remove('hidden');
-        if (typeof window.finishQmapsVerification === 'function') {
-          window.finishQmapsVerification(false);
-        }
       } finally {
         loginSubmitBtn.disabled = false;
         loginBtnSpinner.classList.add('hidden');

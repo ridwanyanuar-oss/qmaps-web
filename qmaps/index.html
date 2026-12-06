@@ -1025,7 +1025,7 @@
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
 
-<!-- Q-MAPS Pre-Boot Hardware & Audio Permission Gate (Location, Camera, Microphone/Sound) -->
+<!-- Q-MAPS Pre-Boot Hardware & Audio Permission Gate (PREMIUM ENTERPRISE HUD) -->
 <style id="qmapsPermGateStyles">
   html.qmaps-perm-locked #qmapsBootOverlay {
     opacity: 0 !important;
@@ -1037,56 +1037,144 @@
     position: fixed;
     inset: 0;
     z-index: 2147483647;
-    background: radial-gradient(circle at 50% 45%, #112236 0%, #070f1b 60%, #03060c 100%);
+    background:
+      radial-gradient(circle at 50% 38%, rgba(14, 165, 233, 0.14) 0%, transparent 55%),
+      radial-gradient(circle at 50% 50%, #0d1b2e 0%, #060d18 65%, #02050a 100%);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 24px;
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    padding: 20px;
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
     color: #e2e8f0;
     opacity: 1;
     visibility: visible;
-    transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.55s ease;
+    overflow: hidden;
+    transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.6s ease;
   }
+
+  /* Latar belakang grid teknis halus */
+  #qmapsPermGate::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+    background-size: 38px 38px;
+    mask-image: radial-gradient(circle at 50% 50%, black 35%, transparent 80%);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, black 35%, transparent 80%);
+    pointer-events: none;
+  }
+
   #qmapsPermGate.is-hidden {
     opacity: 0 !important;
     visibility: hidden !important;
     pointer-events: none !important;
   }
+  #qmapsPermGate.is-hidden .perm-card {
+    transform: scale(0.96) translateY(-10px);
+    filter: blur(4px);
+    transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), filter 0.55s ease;
+  }
 
   .perm-card {
+    position: relative;
     width: 100%;
-    max-width: 440px;
-    background: rgba(15, 23, 42, 0.78);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    border-radius: 18px;
-    padding: 28px 26px;
-    box-shadow: 0 0 40px rgba(14, 165, 233, 0.2), inset 0 0 20px rgba(56, 189, 248, 0.08);
-    backdrop-filter: blur(12px);
+    max-width: 470px;
+    background: linear-gradient(165deg, rgba(15, 26, 46, 0.88) 0%, rgba(8, 15, 29, 0.94) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 22px;
+    padding: 30px 28px 28px;
+    box-shadow:
+      0 25px 60px -15px rgba(0, 0, 0, 0.85),
+      0 0 45px rgba(14, 165, 233, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
     text-align: center;
+    overflow: hidden;
+    animation: permCardEnter 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  /* Garis aksen cahaya cyan di puncak kartu */
+  .perm-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 15%;
+    right: 15%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #38bdf8, #e0f2fe, #38bdf8, transparent);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.8);
+  }
+
+  /* Corner brackets presisi di sudut kartu */
+  .perm-corner {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: rgba(56, 189, 248, 0.55);
+    border-style: solid;
+    pointer-events: none;
+  }
+  .perm-corner.tl { top: 10px; left: 10px; border-width: 1.5px 0 0 1.5px; border-top-left-radius: 6px; }
+  .perm-corner.tr { top: 10px; right: 10px; border-width: 1.5px 1.5px 0 0; border-top-right-radius: 6px; }
+  .perm-corner.bl { bottom: 10px; left: 10px; border-width: 0 0 1.5px 1.5px; border-bottom-left-radius: 6px; }
+  .perm-corner.br { bottom: 10px; right: 10px; border-width: 0 1.5px 1.5px 0; border-bottom-right-radius: 6px; }
+
+  /* Baris Logo Co-Branding */
+  .perm-brand-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+  .perm-brand-logo {
+    height: 28px;
+    width: auto;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 10px rgba(56, 189, 248, 0.25));
+  }
+  .perm-brand-sep {
+    width: 1px;
+    height: 22px;
+    background: linear-gradient(180deg, transparent, rgba(148, 163, 184, 0.45), transparent);
   }
 
   .perm-badge {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.28em;
+    font-weight: 700;
+    letter-spacing: 0.26em;
     text-transform: uppercase;
-    color: #38bdf8;
-    background: rgba(56, 189, 248, 0.12);
-    border: 1px solid rgba(56, 189, 248, 0.3);
+    color: #7dd3fc;
+    background: rgba(14, 165, 233, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.28);
     padding: 5px 14px;
     border-radius: 9999px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
+  }
+  .perm-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 8px #38bdf8;
+    animation: permPulseDot 1.6s ease-in-out infinite;
   }
 
   .perm-title {
-    font-size: 18px;
+    font-size: 19px;
     font-weight: 800;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #f8fafc;
+    background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
     margin: 0 0 8px 0;
   }
 
@@ -1094,13 +1182,18 @@
     font-size: 12.5px;
     line-height: 1.55;
     color: #94a3b8;
-    margin: 0 0 22px 0;
+    margin: 0 auto 22px auto;
+    max-width: 390px;
+  }
+  .perm-desc strong {
+    color: #e2e8f0;
+    font-weight: 600;
   }
 
   .perm-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 11px;
     margin-bottom: 22px;
     text-align: left;
   }
@@ -1109,133 +1202,277 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 11px 14px;
-    border-radius: 12px;
-    background: rgba(15, 23, 42, 0.9);
-    border: 1px solid rgba(148, 163, 184, 0.2);
-    transition: border-color 0.3s ease, background 0.3s ease;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: linear-gradient(90deg, rgba(15, 23, 42, 0.85) 0%, rgba(15, 23, 42, 0.65) 100%);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .perm-item.is-ok {
-    border-color: rgba(16, 185, 129, 0.55);
-    background: rgba(6, 78, 59, 0.25);
+    border-color: rgba(16, 185, 129, 0.45);
+    background: linear-gradient(90deg, rgba(6, 78, 59, 0.32) 0%, rgba(15, 23, 42, 0.78) 100%);
+    box-shadow: 0 0 20px rgba(16, 185, 129, 0.08), inset 0 1px 0 rgba(110, 231, 183, 0.12);
   }
   .perm-item.is-denied {
-    border-color: rgba(239, 68, 68, 0.6);
-    background: rgba(127, 29, 29, 0.25);
+    border-color: rgba(239, 68, 68, 0.5);
+    background: linear-gradient(90deg, rgba(127, 29, 29, 0.34) 0%, rgba(15, 23, 42, 0.78) 100%);
+    box-shadow: 0 0 20px rgba(239, 68, 68, 0.1), inset 0 1px 0 rgba(252, 165, 165, 0.12);
+  }
+
+  .perm-item-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .perm-icon-box {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    color: #38bdf8;
+    transition: all 0.3s ease;
+  }
+  .perm-item.is-ok .perm-icon-box {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.4);
+    color: #34d399;
+  }
+  .perm-item.is-denied .perm-icon-box {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #f87171;
   }
 
   .perm-item-info {
     display: flex;
     flex-direction: column;
     gap: 2px;
+    min-width: 0;
   }
   .perm-item-name {
     font-size: 13px;
     font-weight: 700;
-    color: #f1f5f9;
+    color: #f8fafc;
+    letter-spacing: 0.01em;
   }
   .perm-item-sub {
     font-size: 11px;
     color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .perm-status-pill {
-    font-size: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-size: 9.5px;
     font-weight: 800;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.15em;
     text-transform: uppercase;
-    padding: 4px 10px;
+    padding: 5px 11px;
     border-radius: 9999px;
-    background: rgba(245, 158, 11, 0.18);
+    background: rgba(245, 158, 11, 0.14);
     color: #fbbf24;
-    border: 1px solid rgba(245, 158, 11, 0.4);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    transition: all 0.3s ease;
+  }
+  .perm-status-pill::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 6px currentColor;
   }
   .perm-item.is-ok .perm-status-pill {
-    background: rgba(16, 185, 129, 0.2);
+    background: rgba(16, 185, 129, 0.16);
     color: #34d399;
-    border-color: rgba(16, 185, 129, 0.5);
+    border-color: rgba(16, 185, 129, 0.45);
   }
   .perm-item.is-denied .perm-status-pill {
-    background: rgba(239, 68, 68, 0.2);
+    background: rgba(239, 68, 68, 0.16);
     color: #f87171;
-    border-color: rgba(239, 68, 68, 0.5);
+    border-color: rgba(239, 68, 68, 0.45);
   }
 
   .perm-error-box {
     display: none;
     font-size: 11.5px;
-    line-height: 1.5;
+    line-height: 1.55;
     color: #fecaca;
-    background: rgba(185, 28, 28, 0.28);
-    border: 1px solid rgba(248, 113, 113, 0.5);
-    border-radius: 10px;
-    padding: 10px 12px;
-    margin-bottom: 16px;
+    background: linear-gradient(135deg, rgba(153, 27, 27, 0.35), rgba(127, 29, 29, 0.25));
+    border: 1px solid rgba(248, 113, 113, 0.45);
+    border-radius: 12px;
+    padding: 11px 14px;
+    margin-bottom: 18px;
     text-align: left;
   }
   .perm-error-box.is-shown {
     display: block;
+    animation: permCardEnter 0.3s ease forwards;
   }
 
   .perm-action-btn {
+    position: relative;
+    overflow: hidden;
     width: 100%;
-    padding: 13px 20px;
-    border-radius: 9999px;
-    border: 1.5px solid rgba(125, 211, 252, 0.8);
-    background: linear-gradient(135deg, #0284c7, #0369a1);
+    padding: 14px 22px;
+    border-radius: 14px;
+    border: 1px solid rgba(125, 211, 252, 0.65);
+    background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 50%, #0369a1 100%);
     color: #ffffff;
     font-size: 12.5px;
     font-weight: 800;
-    letter-spacing: 0.2em;
+    letter-spacing: 0.22em;
     text-transform: uppercase;
     cursor: pointer;
-    box-shadow: 0 0 24px rgba(14, 165, 233, 0.45);
-    transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    box-shadow:
+      0 10px 25px -5px rgba(2, 132, 199, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: transform 0.2s ease, box-shadow 0.25s ease, opacity 0.2s ease;
+  }
+  /* Efek kilau cahaya berjalan pada tombol */
+  .perm-action-btn::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 60%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+    transform: skewX(-20deg);
+    animation: permBtnShimmer 3.2s infinite;
   }
   .perm-action-btn:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 0 32px rgba(56, 189, 248, 0.75);
+    transform: translateY(-1.5px);
+    box-shadow:
+      0 14px 30px -5px rgba(14, 165, 233, 0.75),
+      inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  }
+  .perm-action-btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.99);
   }
   .perm-action-btn:disabled {
-    opacity: 0.6;
+    opacity: 0.65;
     cursor: wait;
+  }
+
+  .perm-footer-note {
+    margin-top: 14px;
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+
+  @keyframes permCardEnter {
+    from { opacity: 0; transform: translateY(12px) scale(0.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes permPulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%      { opacity: 0.45; transform: scale(0.8); }
+  }
+  @keyframes permBtnShimmer {
+    0%   { left: -100%; }
+    45%  { left: 150%; }
+    100% { left: 150%; }
   }
 </style>
 
 <script>
-  // Kunci boot loader sejak milidetik pertama sebelum DOM dirender
   document.documentElement.classList.add('qmaps-perm-locked');
 </script>
 
 <div id="qmapsPermGate" aria-modal="true" role="dialog">
   <div class="perm-card">
-    <div class="perm-badge">Q-MAPS SECURITY PROTOCOL</div>
+    <span class="perm-corner tl"></span>
+    <span class="perm-corner tr"></span>
+    <span class="perm-corner bl"></span>
+    <span class="perm-corner br"></span>
+
+    <div class="perm-brand-bar">
+      <img src="qmapsportal.png"
+           onerror="if(!this.dataset.t){this.dataset.t=1;this.src='qmapsportal.webp';}else if(this.dataset.t==1){this.dataset.t=2;this.src='qmapsportal.svg';}"
+           alt="Q-MAPS Portal" class="perm-brand-logo" />
+      <span class="perm-brand-sep"></span>
+      <img src="logo-ktng.png"
+           onerror="if(!this.dataset.t){this.dataset.t=1;this.src='logo-ktng.webp';}else if(this.dataset.t==1){this.dataset.t=2;this.src='logo-ktng.svg';}"
+           alt="KT&G TSPM" class="perm-brand-logo" />
+    </div>
+
+    <div class="perm-badge">
+      <span class="perm-badge-dot"></span>
+      <span>Q-MAPS SECURITY PROTOCOL</span>
+    </div>
+
     <h2 class="perm-title">System Access Permission</h2>
     <p class="perm-desc">
-      Izinkan akses <strong>Lokasi</strong>, <strong>Kamera</strong>, dan <strong>Suara</strong> terlebih dahulu untuk mengaktifkan sistem Q-MAPS Portal.
+      Izinkan akses <strong>Lokasi</strong>, <strong>Kamera</strong>, dan <strong>Suara</strong> terlebih dahulu untuk menginisialisasi sistem Q-MAPS Portal.
     </p>
 
     <div class="perm-list">
+      <!-- Modul 1: GPS & Location -->
       <div id="permRowLocation" class="perm-item">
-        <div class="perm-item-info">
-          <span class="perm-item-name">GPS &amp; Lock-Location</span>
-          <span class="perm-item-sub">Validasi titik koordinat presensi &amp; kunjungan</span>
+        <div class="perm-item-left">
+          <div class="perm-icon-box" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"></path>
+              <circle cx="12" cy="11" r="2.5"></circle>
+            </svg>
+          </div>
+          <div class="perm-item-info">
+            <span class="perm-item-name">GPS &amp; Lock-Location</span>
+            <span class="perm-item-sub">Validasi titik koordinat presensi &amp; kunjungan</span>
+          </div>
         </div>
         <span id="permStatusLocation" class="perm-status-pill">REQUIRED</span>
       </div>
 
+      <!-- Modul 2: Camera -->
       <div id="permRowCamera" class="perm-item">
-        <div class="perm-item-info">
-          <span class="perm-item-name">Camera Access</span>
-          <span class="perm-item-sub">Verifikasi foto aktivitas lapangan</span>
+        <div class="perm-item-left">
+          <div class="perm-icon-box" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+          </div>
+          <div class="perm-item-info">
+            <span class="perm-item-name">Camera Access</span>
+            <span class="perm-item-sub">Verifikasi foto aktivitas lapangan</span>
+          </div>
         </div>
         <span id="permStatusCamera" class="perm-status-pill">REQUIRED</span>
       </div>
 
+      <!-- Modul 3: Voice & Audio -->
       <div id="permRowSound" class="perm-item">
-        <div class="perm-item-info">
-          <span class="perm-item-name">Voice &amp; Audio System</span>
-          <span class="perm-item-sub">Mikrofon &amp; notifikasi suara sistem</span>
+        <div class="perm-item-left">
+          <div class="perm-icon-box" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="23"></line>
+              <line x1="8" y1="23" x2="16" y2="23"></line>
+            </svg>
+          </div>
+          <div class="perm-item-info">
+            <span class="perm-item-name">Voice &amp; Audio System</span>
+            <span class="perm-item-sub">Mikrofon &amp; notifikasi suara sistem</span>
+          </div>
         </div>
         <span id="permStatusSound" class="perm-status-pill">REQUIRED</span>
       </div>
@@ -1246,6 +1483,8 @@
     <button type="button" id="permGrantAllBtn" class="perm-action-btn">
       IZINKAN &amp; LANJUTKAN
     </button>
+
+    <div class="perm-footer-note">END-TO-END ENCRYPTED • KT&amp;G TSPM ENTERPRISE</div>
   </div>
 </div>
 
@@ -1279,7 +1518,6 @@
           if (gateEl.parentNode) gateEl.parentNode.removeChild(gateEl);
         }, 650);
       }
-      // Picu event kustom jika boot loader menunggu sinyal siap
       window.dispatchEvent(new Event('qmaps:permissions-granted'));
     }
 
@@ -1287,13 +1525,12 @@
       try {
         if (!navigator.permissions || !navigator.permissions.query) return 'prompt';
         const res = await navigator.permissions.query({ name });
-        return res.state; // 'granted' | 'prompt' | 'denied'
+        return res.state;
       } catch (e) {
         return 'prompt';
       }
     }
 
-    // Cek awal: jika lokasi, kamera, dan mikrofon sudah diizinkan sebelumnya, langsung lewati gate
     async function checkInitialPermissions() {
       const [locState, camState, micState] = await Promise.all([
         queryPermissionState('geolocation'),
@@ -1346,11 +1583,9 @@
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        // Matikan kembali stream agar indikator kamera/mic tidak menyala terus saat standby
         stream.getTracks().forEach(track => track.stop());
         return { camera: 'granted', sound: 'granted' };
       } catch (e) {
-        // Coba cek satu per satu jika salah satu ditolak
         let cam = 'denied';
         let snd = 'denied';
         try {
@@ -1373,14 +1608,11 @@
       grantBtn.textContent = 'MEMINTA PERSETUJUAN...';
       if (errBox) errBox.classList.remove('is-shown');
 
-      // 1. Buka kunci audio engine browser di dalam event klik user
       unlockBrowserAudioEngine();
 
-      // 2. Minta izin Lokasi
       const locResult = await requestLocationPermission();
       setRowState('Location', locResult);
 
-      // 3. Minta izin Kamera & Suara (Mikrofon)
       const mediaResult = await requestCameraAndMicPermission();
       setRowState('Camera', mediaResult.camera);
       setRowState('Sound', mediaResult.sound);
@@ -1393,7 +1625,7 @@
         grantBtn.textContent = 'COBA IZINKAN ULANG';
         if (errBox) {
           errBox.innerHTML =
-            '<strong>Izin belum lengkap:</strong> Klik ikon gembok/pengaturan situs di bilah alamat browser (kiri atas), ubah <strong>Lokasi</strong>, <strong>Kamera</strong>, dan <strong>Mikrofon/Suara</strong> menjadi <strong>Izinkan (Allow)</strong>, lalu tekan tombol di bawah.';
+            '<strong>Izin belum lengkap:</strong> Klik ikon pengaturan/gembok di sebelah kiri bilah alamat URL browser, ubah <strong>Lokasi</strong>, <strong>Kamera</strong>, dan <strong>Mikrofon/Suara</strong> menjadi <strong>Izinkan (Allow)</strong>, lalu tekan tombol di bawah.';
           errBox.classList.add('is-shown');
         }
       }
@@ -1403,7 +1635,6 @@
       grantBtn.addEventListener('click', handleGrantAllClick);
     }
 
-    // Jalankan pengecekan otomatis saat skrip dimuat
     checkInitialPermissions();
   })();
 </script>

@@ -1025,6 +1025,389 @@
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
 
+<!-- Q-MAPS Pre-Boot Hardware & Audio Permission Gate (Location, Camera, Microphone/Sound) -->
+<style id="qmapsPermGateStyles">
+  html.qmaps-perm-locked #qmapsBootOverlay {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+
+  #qmapsPermGate {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    background: radial-gradient(circle at 50% 45%, #112236 0%, #070f1b 60%, #03060c 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: #e2e8f0;
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.55s ease;
+  }
+  #qmapsPermGate.is-hidden {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+
+  .perm-card {
+    width: 100%;
+    max-width: 440px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 18px;
+    padding: 28px 26px;
+    box-shadow: 0 0 40px rgba(14, 165, 233, 0.2), inset 0 0 20px rgba(56, 189, 248, 0.08);
+    backdrop-filter: blur(12px);
+    text-align: center;
+  }
+
+  .perm-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    padding: 5px 14px;
+    border-radius: 9999px;
+    margin-bottom: 14px;
+  }
+
+  .perm-title {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #f8fafc;
+    margin: 0 0 8px 0;
+  }
+
+  .perm-desc {
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #94a3b8;
+    margin: 0 0 22px 0;
+  }
+
+  .perm-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 22px;
+    text-align: left;
+  }
+
+  .perm-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    transition: border-color 0.3s ease, background 0.3s ease;
+  }
+  .perm-item.is-ok {
+    border-color: rgba(16, 185, 129, 0.55);
+    background: rgba(6, 78, 59, 0.25);
+  }
+  .perm-item.is-denied {
+    border-color: rgba(239, 68, 68, 0.6);
+    background: rgba(127, 29, 29, 0.25);
+  }
+
+  .perm-item-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .perm-item-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f1f5f9;
+  }
+  .perm-item-sub {
+    font-size: 11px;
+    color: #94a3b8;
+  }
+
+  .perm-status-pill {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.4);
+  }
+  .perm-item.is-ok .perm-status-pill {
+    background: rgba(16, 185, 129, 0.2);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.5);
+  }
+  .perm-item.is-denied .perm-status-pill {
+    background: rgba(239, 68, 68, 0.2);
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.5);
+  }
+
+  .perm-error-box {
+    display: none;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #fecaca;
+    background: rgba(185, 28, 28, 0.28);
+    border: 1px solid rgba(248, 113, 113, 0.5);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    text-align: left;
+  }
+  .perm-error-box.is-shown {
+    display: block;
+  }
+
+  .perm-action-btn {
+    width: 100%;
+    padding: 13px 20px;
+    border-radius: 9999px;
+    border: 1.5px solid rgba(125, 211, 252, 0.8);
+    background: linear-gradient(135deg, #0284c7, #0369a1);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 0 24px rgba(14, 165, 233, 0.45);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+  }
+  .perm-action-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 0 32px rgba(56, 189, 248, 0.75);
+  }
+  .perm-action-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+</style>
+
+<script>
+  // Kunci boot loader sejak milidetik pertama sebelum DOM dirender
+  document.documentElement.classList.add('qmaps-perm-locked');
+</script>
+
+<div id="qmapsPermGate" aria-modal="true" role="dialog">
+  <div class="perm-card">
+    <div class="perm-badge">Q-MAPS SECURITY PROTOCOL</div>
+    <h2 class="perm-title">System Access Permission</h2>
+    <p class="perm-desc">
+      Izinkan akses <strong>Lokasi</strong>, <strong>Kamera</strong>, dan <strong>Suara</strong> terlebih dahulu untuk mengaktifkan sistem Q-MAPS Portal.
+    </p>
+
+    <div class="perm-list">
+      <div id="permRowLocation" class="perm-item">
+        <div class="perm-item-info">
+          <span class="perm-item-name">GPS &amp; Lock-Location</span>
+          <span class="perm-item-sub">Validasi titik koordinat presensi &amp; kunjungan</span>
+        </div>
+        <span id="permStatusLocation" class="perm-status-pill">REQUIRED</span>
+      </div>
+
+      <div id="permRowCamera" class="perm-item">
+        <div class="perm-item-info">
+          <span class="perm-item-name">Camera Access</span>
+          <span class="perm-item-sub">Verifikasi foto aktivitas lapangan</span>
+        </div>
+        <span id="permStatusCamera" class="perm-status-pill">REQUIRED</span>
+      </div>
+
+      <div id="permRowSound" class="perm-item">
+        <div class="perm-item-info">
+          <span class="perm-item-name">Voice &amp; Audio System</span>
+          <span class="perm-item-sub">Mikrofon &amp; notifikasi suara sistem</span>
+        </div>
+        <span id="permStatusSound" class="perm-status-pill">REQUIRED</span>
+      </div>
+    </div>
+
+    <div id="permErrorBox" class="perm-error-box"></div>
+
+    <button type="button" id="permGrantAllBtn" class="perm-action-btn">
+      IZINKAN &amp; LANJUTKAN
+    </button>
+  </div>
+</div>
+
+<script>
+  (function() {
+    const gateEl = document.getElementById('qmapsPermGate');
+    const grantBtn = document.getElementById('permGrantAllBtn');
+    const errBox = document.getElementById('permErrorBox');
+
+    function setRowState(key, state) {
+      const row = document.getElementById('permRow' + key);
+      const pill = document.getElementById('permStatus' + key);
+      if (!row || !pill) return;
+      row.classList.remove('is-ok', 'is-denied');
+      if (state === 'granted') {
+        row.classList.add('is-ok');
+        pill.textContent = 'ALLOWED';
+      } else if (state === 'denied') {
+        row.classList.add('is-denied');
+        pill.textContent = 'BLOCKED';
+      } else {
+        pill.textContent = 'REQUIRED';
+      }
+    }
+
+    function unlockBootLoaderAndStart() {
+      document.documentElement.classList.remove('qmaps-perm-locked');
+      if (gateEl) {
+        gateEl.classList.add('is-hidden');
+        setTimeout(() => {
+          if (gateEl.parentNode) gateEl.parentNode.removeChild(gateEl);
+        }, 650);
+      }
+      // Picu event kustom jika boot loader menunggu sinyal siap
+      window.dispatchEvent(new Event('qmaps:permissions-granted'));
+    }
+
+    async function queryPermissionState(name) {
+      try {
+        if (!navigator.permissions || !navigator.permissions.query) return 'prompt';
+        const res = await navigator.permissions.query({ name });
+        return res.state; // 'granted' | 'prompt' | 'denied'
+      } catch (e) {
+        return 'prompt';
+      }
+    }
+
+    // Cek awal: jika lokasi, kamera, dan mikrofon sudah diizinkan sebelumnya, langsung lewati gate
+    async function checkInitialPermissions() {
+      const [locState, camState, micState] = await Promise.all([
+        queryPermissionState('geolocation'),
+        queryPermissionState('camera'),
+        queryPermissionState('microphone')
+      ]);
+
+      setRowState('Location', locState);
+      setRowState('Camera', camState);
+      setRowState('Sound', micState);
+
+      if (locState === 'granted' && camState === 'granted' && micState === 'granted') {
+        unlockBootLoaderAndStart();
+      }
+    }
+
+    function unlockBrowserAudioEngine() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          if (ctx.state === 'suspended') ctx.resume();
+        }
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.getVoices();
+          const silentUtter = new SpeechSynthesisUtterance(' ');
+          silentUtter.volume = 0;
+          window.speechSynthesis.speak(silentUtter);
+        }
+      } catch (e) {}
+    }
+
+    function requestLocationPermission() {
+      return new Promise((resolve) => {
+        if (!('geolocation' in navigator)) {
+          resolve('denied');
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          () => resolve('granted'),
+          (err) => resolve(err && err.code === 1 ? 'denied' : 'granted'),
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+        );
+      });
+    }
+
+    async function requestCameraAndMicPermission() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return { camera: 'denied', sound: 'denied' };
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        // Matikan kembali stream agar indikator kamera/mic tidak menyala terus saat standby
+        stream.getTracks().forEach(track => track.stop());
+        return { camera: 'granted', sound: 'granted' };
+      } catch (e) {
+        // Coba cek satu per satu jika salah satu ditolak
+        let cam = 'denied';
+        let snd = 'denied';
+        try {
+          const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          vStream.getTracks().forEach(t => t.stop());
+          cam = 'granted';
+        } catch (_) {}
+        try {
+          const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          aStream.getTracks().forEach(t => t.stop());
+          snd = 'granted';
+        } catch (_) {}
+        return { camera: cam, sound: snd };
+      }
+    }
+
+    async function handleGrantAllClick() {
+      if (!grantBtn) return;
+      grantBtn.disabled = true;
+      grantBtn.textContent = 'MEMINTA PERSETUJUAN...';
+      if (errBox) errBox.classList.remove('is-shown');
+
+      // 1. Buka kunci audio engine browser di dalam event klik user
+      unlockBrowserAudioEngine();
+
+      // 2. Minta izin Lokasi
+      const locResult = await requestLocationPermission();
+      setRowState('Location', locResult);
+
+      // 3. Minta izin Kamera & Suara (Mikrofon)
+      const mediaResult = await requestCameraAndMicPermission();
+      setRowState('Camera', mediaResult.camera);
+      setRowState('Sound', mediaResult.sound);
+
+      if (locResult === 'granted' && mediaResult.camera === 'granted' && mediaResult.sound === 'granted') {
+        grantBtn.textContent = 'AKSES DIIZINKAN • MEMUAT PORTAL...';
+        setTimeout(unlockBootLoaderAndStart, 400);
+      } else {
+        grantBtn.disabled = false;
+        grantBtn.textContent = 'COBA IZINKAN ULANG';
+        if (errBox) {
+          errBox.innerHTML =
+            '<strong>Izin belum lengkap:</strong> Klik ikon gembok/pengaturan situs di bilah alamat browser (kiri atas), ubah <strong>Lokasi</strong>, <strong>Kamera</strong>, dan <strong>Mikrofon/Suara</strong> menjadi <strong>Izinkan (Allow)</strong>, lalu tekan tombol di bawah.';
+          errBox.classList.add('is-shown');
+        }
+      }
+    }
+
+    if (grantBtn) {
+      grantBtn.addEventListener('click', handleGrantAllClick);
+    }
+
+    // Jalankan pengecekan otomatis saat skrip dimuat
+    checkInitialPermissions();
+  })();
+</script>
+  
 <!-- Q-MAPS x KT&G TSPM Boot Loader + Optimus Prime Voice -->
 <div id="qmapsBootOverlay" aria-hidden="true">
   <div id="bootImpactFlash" class="boot-impact-flash"></div>
@@ -1081,7 +1464,7 @@
 </div>
 
 <script>
-  (function() {
+  function startQmapsInitialBootLoader() {
     let whooshStarted = false;
     let transformStarted = false;
     let voiceStarted = false;
@@ -1468,9 +1851,14 @@
     window.addEventListener('pointerdown', unlockOptimusAudio, { once: true });
     window.addEventListener('keydown', unlockOptimusAudio, { once: true });
 
-    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 4900));
-    setTimeout(dismissBoot, 6000);
-  })();
+   setTimeout(dismissBoot, 5200);
+  }
+
+  if (!document.documentElement.classList.contains('qmaps-perm-locked')) {
+    startQmapsInitialBootLoader();
+  } else {
+    window.addEventListener('qmaps:permissions-granted', startQmapsInitialBootLoader, { once: true });
+  }
 </script>
   
   <!-- OVERLAY KUNCI LAYAR JIKA LOKASI REAL-TIME MATI -->

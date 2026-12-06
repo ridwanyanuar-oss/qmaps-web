@@ -906,8 +906,17 @@
   <div class="boot-subtitle">WELCOME TO THE Q-MAPS SYSTEM</div>
   <div class="boot-swipe-bar"></div>
 
-  <audio id="bootTransformSfx" src="transform.mp3" preload="auto"></audio>
-  <audio id="bootWhooshSfx" src="boot-whoosh.mp3" preload="auto"></audio>
+  <!-- Dual-Path Audio Elements (Otomatis mencari di root maupun folder qmaps/) -->
+  <audio id="bootTransformSfx" preload="auto">
+    <source src="transform.mp3" type="audio/mpeg">
+    <source src="/transform.mp3" type="audio/mpeg">
+    <source src="qmaps/transform.mp3" type="audio/mpeg">
+  </audio>
+  <audio id="bootWhooshSfx" preload="auto">
+    <source src="boot-whoosh.mp3" type="audio/mpeg">
+    <source src="/boot-whoosh.mp3" type="audio/mpeg">
+    <source src="qmaps/boot-whoosh.mp3" type="audio/mpeg">
+  </audio>
 </div>
 
 <script>
@@ -926,7 +935,7 @@
       });
     }
 
-    // Kilatan lembut, cincin gelombang & hentakan magnetik halus (tidak kasar)
+    // Kilatan lembut, cincin gelombang & hentakan magnetik halus
     function triggerVisualFlash(mode = 'impact') {
       const flash = document.getElementById('bootImpactFlash');
       const wave = document.getElementById('bootShockwave');
@@ -986,23 +995,90 @@
       }, stepTime);
     }
 
+    // Sintesis cadangan lengkap (Whoosh + 5 Ketukan Mekanikal Transformasi)
+    function playSynthFallback(mode) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume();
+        const now = ctx.currentTime;
+
+        if (mode === 'whoosh') {
+          const dur = 0.85;
+          const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < data.length; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.sin((i / data.length) * Math.PI);
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(240, now);
+          bp.frequency.exponentialRampToValueAtTime(1850, now + dur * 0.55);
+          bp.frequency.exponentialRampToValueAtTime(180, now + dur);
+          bp.Q.value = 1.6;
+
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.36, now);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(ctx.destination);
+          src.start(now);
+        } else {
+          // 5 ketukan mekanikal ala transform.mp3
+          const beats = [
+            { t: 0.00, f1: 720,  f2: 260,  d: 0.14, gain: 0.42 },
+            { t: 0.18, f1: 310,  f2: 880,  d: 0.15, gain: 0.40 },
+            { t: 0.37, f1: 960,  f2: 290,  d: 0.15, gain: 0.44 },
+            { t: 0.56, f1: 360,  f2: 1080, d: 0.16, gain: 0.42 },
+            { t: 0.76, f1: 1180, f2: 145,  d: 0.34, gain: 0.52 }
+          ];
+          beats.forEach(b => {
+            const osc = ctx.createOscillator();
+            const bp = ctx.createBiquadFilter();
+            const g = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(b.f1, now + b.t);
+            osc.frequency.exponentialRampToValueAtTime(b.f2, now + b.t + b.d);
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime((b.f1 + b.f2) * 0.65, now + b.t);
+            bp.Q.value = 6.0;
+            g.gain.setValueAtTime(0.001, now + b.t);
+            g.gain.exponentialRampToValueAtTime(b.gain, now + b.t + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + b.t + b.d);
+            osc.connect(bp);
+            bp.connect(g);
+            g.connect(ctx.destination);
+            osc.start(now + b.t);
+            osc.stop(now + b.t + b.d + 0.02);
+          });
+        }
+      } catch (e) {}
+    }
+
     function playPortalExitWhoosh() {
       const aWhoosh = document.getElementById('bootWhooshSfx');
-      if (aWhoosh) {
+      if (aWhoosh && aWhoosh.readyState >= 2) {
         try {
           aWhoosh.pause();
           aWhoosh.currentTime = 0;
           aWhoosh.volume = 0.56;
           aWhoosh.playbackRate = 1.22;
-          aWhoosh.play().catch(() => playSynthWhoosh(0.85, 0.34));
+          aWhoosh.play().catch(() => playSynthFallback('whoosh'));
           setTimeout(() => fadeAudioVolume(aWhoosh, 0, 620), 200);
           return;
         } catch (e) {}
       }
-      playSynthWhoosh(0.85, 0.34);
+      playSynthFallback('whoosh');
     }
 
-    function playSynthWhoosh(dur = 0.85, peak = 0.32) {
+    // Resonator Bariton Serak + Cybernetic Metallic Chorus
+    function triggerOptimusCyberneticResonance(durationSec = 2.0) {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
@@ -1010,42 +1086,6 @@
         if (ctx.state === 'suspended') ctx.resume();
         const now = ctx.currentTime;
 
-        const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < data.length; i++) {
-          data[i] = (Math.random() * 2 - 1) * Math.sin((i / data.length) * Math.PI);
-        }
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(240, now);
-        bp.frequency.exponentialRampToValueAtTime(1850, now + dur * 0.55);
-        bp.frequency.exponentialRampToValueAtTime(180, now + dur);
-        bp.Q.value = 1.6;
-
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(peak, now);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-        src.connect(bp);
-        bp.connect(g);
-        g.connect(ctx.destination);
-        src.start(now);
-      } catch (e) {}
-    }
-
-    // Resonator Bariton Serak + Cybernetic Metallic Chorus (Meniru referensi suara Optimus Prime)
-    function triggerOptimusCyberneticResonance(durationSec = 2.3) {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        if (ctx.state === 'suspended') ctx.resume();
-        const now = ctx.currentTime;
-
-        // 1. Sub-bass dada dalam (44 Hz -> 36 Hz)
         const sub = ctx.createOscillator();
         const subG = ctx.createGain();
         sub.type = 'sine';
@@ -1059,7 +1099,6 @@
         sub.start(now);
         sub.stop(now + durationSec + 0.05);
 
-        // 2. Harmonik serak logam (62 Hz Sawtooth + LFO getaran tenggorokan 30 Hz)
         const rasp = ctx.createOscillator();
         const raspFilter = ctx.createBiquadFilter();
         const raspG = ctx.createGain();
@@ -1086,7 +1125,6 @@
         raspFilter.connect(raspG);
         raspG.connect(ctx.destination);
 
-        // 3. Gema logam singkat (Cybernetic Metallic Chorus 24ms)
         const delay = ctx.createDelay();
         delay.delayTime.setValueAtTime(0.024, now);
         const delayGain = ctx.createGain();
@@ -1107,17 +1145,17 @@
       if (whooshStarted) return;
       const aWhoosh = document.getElementById('bootWhooshSfx');
       if (aWhoosh) {
-        aWhoosh.volume = 0.48;
+        aWhoosh.volume = 0.52;
         aWhoosh.playbackRate = 1.18;
         const p = aWhoosh.play();
         if (p && typeof p.then === 'function') {
           p.then(() => { whooshStarted = true; })
-           .catch(() => { if (!whooshStarted) { whooshStarted = true; playSynthWhoosh(0.85, 0.30); } });
+           .catch(() => { if (!whooshStarted) { whooshStarted = true; playSynthFallback('whoosh'); } });
+          return;
         }
-      } else {
-        whooshStarted = true;
-        playSynthWhoosh(0.85, 0.30);
       }
+      whooshStarted = true;
+      playSynthFallback('whoosh');
     }
 
     // FASE 2 (0.95s): Logo menyatu elegan + Soft Flash + Suara Transformasi Mekanikal
@@ -1127,16 +1165,17 @@
 
       const aTransform = document.getElementById('bootTransformSfx');
       if (aTransform) {
-        aTransform.volume = 0.72;
+        aTransform.volume = 0.78;
         aTransform.playbackRate = 1.12;
         const p = aTransform.play();
         if (p && typeof p.then === 'function') {
           p.then(() => { transformStarted = true; })
-           .catch(() => { transformStarted = true; });
+           .catch(() => { if (!transformStarted) { transformStarted = true; playSynthFallback('transform'); } });
+          return;
         }
-      } else {
-        transformStarted = true;
       }
+      transformStarted = true;
+      playSynthFallback('transform');
     }
 
     // FASE 3 (1.50s): Suara Optimus Prime dengan intonasi komandan & resonansi serak
@@ -1156,14 +1195,13 @@
           voices.find(v => /en-US/i.test(v.lang) && !/Female|Zira|Jenny|Aria|Samantha/i.test(v.name)) ||
           voices.find(v => /en/i.test(v.lang));
 
-        // Dipecah dengan jeda mikro 90ms agar intonasi tegas seperti "It is... Optimus Prime."
         const part1 = new SpeechSynthesisUtterance('Welcome...');
         const part2 = new SpeechSynthesisUtterance('to the Q-MAPS System.');
 
         [part1, part2].forEach(u => {
           u.lang = 'en-US';
-          u.pitch = 0.04;  // Bariton paling rendah & serak
-          u.rate = 0.86;   // Tegas, berwibawa, & tidak lambat
+          u.pitch = 0.04;
+          u.rate = 0.86;
           u.volume = 1.0;
           if (optimusVoice) u.voice = optimusVoice;
         });
@@ -1199,9 +1237,9 @@
     }
 
     // TIMELINE SINKRON (±4.3 DETIK)
-    setTimeout(startLogoSlideWhoosh, 50);         // 0.05s: Logo meluncur mulus + Whoosh
-    setTimeout(startLogoCollisionTransform, 950); // 0.95s: Logo menyatu elegan + Rim-Glow + Transform
-    setTimeout(speakOptimusPrime, 1500);          // 1.50s: Suara Optimus Prime serak & berwibawa
+    setTimeout(startLogoSlideWhoosh, 50);
+    setTimeout(startLogoCollisionTransform, 950);
+    setTimeout(speakOptimusPrime, 1500);
 
     const unlockOptimusAudio = () => {
       if (!whooshStarted) startLogoSlideWhoosh();

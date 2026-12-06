@@ -5380,13 +5380,18 @@ function openCctvPopupWindow(url) {
   }
 }
 
-    function openMyMenuItem(name, rawUrl) {
-  const viewerSection = document.getElementById('tab-mymenu-viewer');
-  const frame = document.getElementById('myMenuViewerFrame');
-  const titleEl = document.getElementById('myMenuViewerTitle');
-  const extBtn = document.getElementById('myMenuViewerExternalBtn');
-  const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
-  const mainEl = document.querySelector('#appShell main');
+   function openMyMenuItem(name, rawUrl) {
+    if (typeof resetAllMenuModules === 'function') resetAllMenuModules();
+    if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
+      const sep = rawUrl.includes('?') ? '&' : '?';
+      rawUrl = `${rawUrl}${sep}_cb=${Date.now()}`;
+    }
+    const viewerSection = document.getElementById('tab-mymenu-viewer');
+    const frame = document.getElementById('myMenuViewerFrame');
+    const titleEl = document.getElementById('myMenuViewerTitle');
+    const extBtn = document.getElementById('myMenuViewerExternalBtn');
+    const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
+    const mainEl = document.querySelector('#appShell main');
 
   ['tab-database', 'tab-salesdetail'].forEach(id => {
     const el = document.getElementById(id);
@@ -5480,7 +5485,33 @@ function toggleAllSidebarTrees(expand) {
   });
 }
 
+function resetAllMenuModules() {
+  // 1. Reset semua input teks dan dropdown filter ke kondisi awal
+  document.querySelectorAll('input[type="text"], input[type="search"]').forEach(inp => {
+    if (inp.id !== 'menuSearchInput') inp.value = '';
+  });
+  document.querySelectorAll('select').forEach(sel => {
+    sel.selectedIndex = 0;
+  });
+
+  // 2. Hentikan & kosongkan iframe eksternal (CCTV) agar tidak menumpuk cache/stream
+  document.querySelectorAll('iframe').forEach(ifr => {
+    ifr.src = 'about:blank';
+  });
+
+  // 3. Reset state paginasi, pencarian, dan cache data Program Detail
+  if (typeof sdLoadedRows !== 'undefined') sdLoadedRows = [];
+  if (typeof sdTotalMatched !== 'undefined') sdTotalMatched = 0;
+  if (typeof sdHasMore !== 'undefined') sdHasMore = false;
+  if (typeof state === 'object' && state !== null) {
+    state.page = 1;
+    state.searchQuery = '';
+    state.selectedFilter = 'ALL';
+  }
+}
+
 function selectSidebarLeaf(btn) {
+  resetAllMenuModules();
   document.querySelectorAll('[data-sidebar-leaf]').forEach(el => {
     el.classList.remove('is-active');
   });

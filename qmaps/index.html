@@ -782,7 +782,8 @@
 
 <script>
   (function() {
-    let sfxStarted = false;
+    let whooshStarted = false;
+    let transformStarted = false;
     let voiceStarted = false;
     let bootDismissed = false;
 
@@ -792,9 +793,10 @@
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) return;
       el.classList.add('boot-fade-out');
-      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 950);
     };
 
+    // Efek Kilatan Flash, Gelombang Kejut & Getaran Layar tepat saat tabrakan logo
     function triggerImpactShake(intensity = 1) {
       const flash = document.getElementById('bootImpactFlash');
       const wave = document.getElementById('bootShockwave');
@@ -811,183 +813,132 @@
 
       const stage = document.querySelector('#qmapsBootOverlay .boot-stage');
       if (!stage || !stage.animate) return;
-      const px = Math.round(10 * intensity);
+      const px = Math.round(9 * intensity);
       stage.animate([
         { transform: 'translate(0, 0) scale(1)' },
-        { transform: `translate(-${px}px, ${Math.round(px * 0.6)}px) scale(1.04)` },
-        { transform: `translate(${px}px, -${Math.round(px * 0.6)}px) scale(1.03)` },
-        { transform: `translate(-${Math.round(px * 0.7)}px, -${Math.round(px * 0.4)}px) scale(1.02)` },
-        { transform: `translate(${Math.round(px * 0.6)}px, ${Math.round(px * 0.5)}px) scale(1.01)` },
+        { transform: `translate(-${px}px, ${Math.round(px * 0.6)}px) scale(1.035)` },
+        { transform: `translate(${px}px, -${Math.round(px * 0.6)}px) scale(1.025)` },
+        { transform: `translate(-${Math.round(px * 0.6)}px, -${Math.round(px * 0.4)}px) scale(1.015)` },
         { transform: 'translate(0, 0) scale(1)' }
-      ], { duration: 600, easing: 'ease-out' });
+      ], { duration: 520, easing: 'ease-out' });
     }
 
-    // Sintesis Cadangan Presisi Tinggi (Meniru File 1: Chk-Chk-Chk-Clank + File 2: Sci-Fi Power-Up Whoosh)
-    function playAuthenticSynthFallback() {
+    // Haluskan penurunan volume efek (Audio Ducking) saat suara Optimus Prime masuk
+    function fadeAudioVolume(audioEl, targetVol, durationMs = 450) {
+      if (!audioEl || audioEl.paused) return;
+      const startVol = audioEl.volume;
+      const steps = 15;
+      const stepTime = durationMs / steps;
+      let currentStep = 0;
+      const timer = setInterval(() => {
+        currentStep++;
+        const ratio = currentStep / steps;
+        audioEl.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * ratio));
+        if (currentStep >= steps) clearInterval(timer);
+      }, stepTime);
+    }
+
+    // Sintesis cadangan jika file MP3 belum dimuat
+    function playSynthFallback(mode) {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
         const ctx = new AudioCtx();
         if (ctx.state === 'suspended') ctx.resume();
-
         const now = ctx.currentTime;
-        const master = ctx.createGain();
-        master.gain.setValueAtTime(0.95, now);
-        master.connect(ctx.destination);
 
-        // BAGIAN A (Meniru File 2): Sci-Fi Power-Up Chime & Whoosh Impact (0.00s - 1.35s)
-        const sub = ctx.createOscillator();
-        const subG = ctx.createGain();
-        sub.type = 'sine';
-        sub.frequency.setValueAtTime(140, now);
-        sub.frequency.exponentialRampToValueAtTime(38, now + 0.85);
-        subG.gain.setValueAtTime(0.001, now);
-        subG.gain.exponentialRampToValueAtTime(0.75, now + 0.02);
-        subG.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
-        sub.connect(subG);
-        subG.connect(master);
-        sub.start(now);
-        sub.stop(now + 1.0);
-
-        // Chime Kristal Futuristik (E4 - B4 - E5 - G#5) ala File 2
-        [329.63, 493.88, 659.25, 830.61].forEach((freq, idx) => {
+        if (mode === 'whoosh') {
           const osc = ctx.createOscillator();
           const g = ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(freq, now + 0.08 + idx * 0.075);
-          g.gain.setValueAtTime(0.001, now + 0.08 + idx * 0.075);
-          g.gain.exponentialRampToValueAtTime(0.18, now + 0.11 + idx * 0.075);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.95 + idx * 0.075);
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(90, now);
+          osc.frequency.exponentialRampToValueAtTime(220, now + 0.85);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 1.25);
+          g.gain.setValueAtTime(0.01, now);
+          g.gain.exponentialRampToValueAtTime(0.35, now + 0.85);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
           osc.connect(g);
-          g.connect(master);
-          osc.start(now + 0.08 + idx * 0.075);
-          osc.stop(now + 1.1 + idx * 0.075);
-        });
-
-        // BAGIAN B (Meniru File 1): 5 Ketukan Mekanikal Transformer ("Chk-Chk-Chk-Chk-Clank") (0.45s - 1.85s)
-        const g1Beats = [
-          { t: 0.45, f1: 720,  f2: 260, d: 0.14, q: 6.0, gain: 0.48 },
-          { t: 0.64, f1: 310,  f2: 880, d: 0.15, q: 7.0, gain: 0.46 },
-          { t: 0.84, f1: 960,  f2: 290, d: 0.15, q: 6.5, gain: 0.50 },
-          { t: 1.04, f1: 360,  f2: 1080,d: 0.16, q: 7.5, gain: 0.48 },
-          { t: 1.26, f1: 1180, f2: 145, d: 0.34, q: 5.0, gain: 0.62 } // Clank pengunci terakhir
-        ];
-
-        g1Beats.forEach(b => {
-          // Lapisan resonansi logam (Sawtooth + Bandpass tajam)
-          const osc = ctx.createOscillator();
-          const bp = ctx.createBiquadFilter();
-          const g = ctx.createGain();
-
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(b.f1, now + b.t);
-          osc.frequency.exponentialRampToValueAtTime(b.f2, now + b.t + b.d);
-
-          bp.type = 'bandpass';
-          bp.frequency.setValueAtTime((b.f1 + b.f2) * 0.65, now + b.t);
-          bp.Q.value = b.q;
-
-          g.gain.setValueAtTime(0.001, now + b.t);
-          g.gain.exponentialRampToValueAtTime(b.gain, now + b.t + 0.015);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + b.t + b.d);
-
-          osc.connect(bp);
-          bp.connect(g);
-          g.connect(master);
-          osc.start(now + b.t);
-          osc.stop(now + b.t + b.d + 0.02);
-
-          // Lapisan hentakan mekanikal pendek di tiap ketukan
-          const hit = ctx.createOscillator();
-          const hitG = ctx.createGain();
-          hit.type = 'square';
-          hit.frequency.setValueAtTime(190, now + b.t);
-          hit.frequency.exponentialRampToValueAtTime(65, now + b.t + 0.09);
-          hitG.gain.setValueAtTime(0.22, now + b.t);
-          hitG.gain.exponentialRampToValueAtTime(0.0001, now + b.t + 0.1);
-          hit.connect(hitG);
-          hitG.connect(master);
-          hit.start(now + b.t);
-          hit.stop(now + b.t + 0.11);
-        });
-
-        // BAGIAN C (Meniru Akhir File 2): Swoosh Udara Kencang Menutup Transformasi (1.35s - 2.15s)
-        const wDur = 0.8;
-        const wBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * wDur), ctx.sampleRate);
-        const wData = wBuf.getChannelData(0);
-        for (let i = 0; i < wData.length; i++) {
-          const env = Math.sin((i / wData.length) * Math.PI);
-          wData[i] = (Math.random() * 2 - 1) * env;
+          g.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 1.35);
+        } else {
+          const beats = [
+            { t: 0.00, f1: 720, f2: 260, d: 0.14, gain: 0.36 },
+            { t: 0.19, f1: 310, f2: 880, d: 0.15, gain: 0.34 },
+            { t: 0.39, f1: 960, f2: 290, d: 0.15, gain: 0.38 },
+            { t: 0.59, f1: 360, f2: 1080, d: 0.16, gain: 0.36 },
+            { t: 0.80, f1: 1180, f2: 145, d: 0.34, gain: 0.45 }
+          ];
+          beats.forEach(b => {
+            const osc = ctx.createOscillator();
+            const bp = ctx.createBiquadFilter();
+            const g = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(b.f1, now + b.t);
+            osc.frequency.exponentialRampToValueAtTime(b.f2, now + b.t + b.d);
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime((b.f1 + b.f2) * 0.65, now + b.t);
+            bp.Q.value = 6.0;
+            g.gain.setValueAtTime(0.001, now + b.t);
+            g.gain.exponentialRampToValueAtTime(b.gain, now + b.t + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + b.t + b.d);
+            osc.connect(bp);
+            bp.connect(g);
+            g.connect(ctx.destination);
+            osc.start(now + b.t);
+            osc.stop(now + b.t + b.d + 0.02);
+          });
         }
-        const wSrc = ctx.createBufferSource();
-        wSrc.buffer = wBuf;
-        const wFilter = ctx.createBiquadFilter();
-        wFilter.type = 'bandpass';
-        wFilter.frequency.setValueAtTime(320, now + 1.35);
-        wFilter.frequency.exponentialRampToValueAtTime(2200, now + 1.75);
-        wFilter.frequency.exponentialRampToValueAtTime(420, now + 2.15);
-        wFilter.Q.value = 1.8;
-
-        const wGain = ctx.createGain();
-        wGain.gain.setValueAtTime(0.45, now + 1.35);
-        wGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.15);
-
-        wSrc.connect(wFilter);
-        wFilter.connect(wGain);
-        wGain.connect(master);
-        wSrc.start(now + 1.35);
       } catch (e) {}
     }
 
-    // Putar 2 file MP3 asli jika tersedia di folder qmaps/, atau jalankan sintesis presisi tinggi
-    function playBootSoundSequence() {
-      if (sfxStarted) return;
-      const aTransform = document.getElementById('bootTransformSfx');
+    // FASE 1 (0.15s): Suara Whoosh mengiringi kedua logo meluncur dari kiri & kanan
+    function startLogoSlideWhoosh() {
+      if (whooshStarted) return;
       const aWhoosh = document.getElementById('bootWhooshSfx');
-
-      let playedRealFile = false;
-
       if (aWhoosh) {
-        aWhoosh.volume = 0.95;
-        const p1 = aWhoosh.play();
-        if (p1 && typeof p1.then === 'function') {
-          p1.then(() => {
-            sfxStarted = true;
-            playedRealFile = true;
-          }).catch(() => {
-            if (!sfxStarted) {
-              sfxStarted = true;
-              playAuthenticSynthFallback();
-            }
-          });
+        aWhoosh.volume = 0.58;        // Seimbang agar tidak memekakkan telinga
+        aWhoosh.playbackRate = 1.05;  // Tempo sedikit dipercepat agar memuncak pas di 1.05s
+        const p = aWhoosh.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => { whooshStarted = true; })
+           .catch(() => { if (!whooshStarted) { whooshStarted = true; playSynthFallback('whoosh'); } });
         }
-      }
-
-      if (aTransform) {
-        aTransform.volume = 1.0;
-        setTimeout(() => {
-          const p2 = aTransform.play();
-          if (p2 && typeof p2.catch === 'function') {
-            p2.catch(() => {
-              if (!playedRealFile && !sfxStarted) {
-                sfxStarted = true;
-                playAuthenticSynthFallback();
-              }
-            });
-          }
-        }, 280);
-      } else if (!sfxStarted) {
-        sfxStarted = true;
-        playAuthenticSynthFallback();
+      } else {
+        whooshStarted = true;
+        playSynthFallback('whoosh');
       }
     }
 
-    // Suara Optimus Prime: Natural, Lambat, Berat, dengan Jeda Dramatis
+    // FASE 2 (1.05s): Kedua logo bertemu -> Flash + Shake + Suara Transformasi Mekanikal
+    function startLogoCollisionTransform() {
+      triggerImpactShake(1.0);
+      if (transformStarted) return;
+
+      const aTransform = document.getElementById('bootTransformSfx');
+      if (aTransform) {
+        aTransform.volume = 0.72;        // Hentakan transformasi mantap & jelas
+        aTransform.playbackRate = 0.95;  // Tempo sedikit diperlambat agar mekanikalnya berwibawa
+        const p = aTransform.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => { transformStarted = true; })
+           .catch(() => { if (!transformStarted) { transformStarted = true; playSynthFallback('transform'); } });
+        }
+      } else {
+        transformStarted = true;
+        playSynthFallback('transform');
+      }
+    }
+
+    // FASE 3 (2.15s): Suara Optimus Prime masuk dengan latar efek otomatis mengecil (ducking)
     function speakOptimusPrime() {
       if (voiceStarted) return;
       try {
         if (!('speechSynthesis' in window)) return;
         window.speechSynthesis.cancel();
+
+        const aWhoosh = document.getElementById('bootWhooshSfx');
+        const aTransform = document.getElementById('bootTransformSfx');
 
         const voices = window.speechSynthesis.getVoices();
         const optimusVoice =
@@ -1002,30 +953,31 @@
 
         [part1, part2, part3].forEach(u => {
           u.lang = 'en-US';
-          u.pitch = 0.14;
-          u.rate = 0.74;
-          u.volume = 1.0;
+          u.pitch = 0.14;  // Bariton dalam khas Optimus Prime
+          u.rate = 0.78;   // Tempo pas: tegas, lambat, tapi tidak terseret
+          u.volume = 1.0;  // Volume penuh agar mendominasi atas SFX
           if (optimusVoice) u.voice = optimusVoice;
         });
 
         part1.onstart = () => {
           voiceStarted = true;
+          // Kecilkan volume SFX latar ke 18% agar suara "Welcome..." terdengar jernih
+          fadeAudioVolume(aWhoosh, 0.16, 400);
+          fadeAudioVolume(aTransform, 0.20, 400);
         };
 
         part1.onend = () => {
-          setTimeout(() => {
-            window.speechSynthesis.speak(part2);
-          }, 240);
+          setTimeout(() => window.speechSynthesis.speak(part2), 200);
         };
 
         part2.onend = () => {
-          setTimeout(() => {
-            window.speechSynthesis.speak(part3);
-          }, 380);
+          setTimeout(() => window.speechSynthesis.speak(part3), 320);
         };
 
         part3.onend = () => {
-          setTimeout(dismissBoot, 850);
+          fadeAudioVolume(aWhoosh, 0, 500);
+          fadeAudioVolume(aTransform, 0, 500);
+          setTimeout(dismissBoot, 750);
         };
 
         window.speechSynthesis.speak(part1);
@@ -1039,20 +991,15 @@
       };
     }
 
-    // 1.05s: Kedua logo bertemu -> Flash + Getaran + Efek Transformasi & Whoosh
-    setTimeout(() => {
-      triggerImpactShake(1.0);
-      playBootSoundSequence();
-    }, 1050);
+    // JADWAL SINKRONISASI VISUAL & AUDIO
+    setTimeout(startLogoSlideWhoosh, 150);        // 0.15s: Logo mulai meluncur + suara whoosh
+    setTimeout(startLogoCollisionTransform, 1050); // 1.05s: Logo bertemu di tengah + flash + transform
+    setTimeout(speakOptimusPrime, 2150);          // 2.15s: SFX mereda + suara Optimus Prime masuk
 
-    // 2.25s: Suara Optimus Prime menyapa
-    setTimeout(() => {
-      speakOptimusPrime();
-    }, 2250);
-
-    // Cadangan jika kebijakan autoplay browser menahan audio sampai klik/sentuhan pertama
+    // Cadangan jika kebijakan autoplay browser menahan audio sampai interaksi pertama
     const unlockOptimusAudio = () => {
-      if (!sfxStarted) playBootSoundSequence();
+      if (!whooshStarted) startLogoSlideWhoosh();
+      if (!transformStarted) startLogoCollisionTransform();
       if (!voiceStarted) speakOptimusPrime();
       window.removeEventListener('pointerdown', unlockOptimusAudio);
       window.removeEventListener('keydown', unlockOptimusAudio);
@@ -1060,8 +1007,9 @@
     window.addEventListener('pointerdown', unlockOptimusAudio, { once: true });
     window.addEventListener('keydown', unlockOptimusAudio, { once: true });
 
-    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 8200));
-    setTimeout(dismissBoot, 9600);
+    // Penutup pengaman
+    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 7800));
+    setTimeout(dismissBoot, 9200);
   })();
 </script>
   

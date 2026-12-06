@@ -8500,12 +8500,11 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     let waitTimer = null;
     let exitTimer = null;
 
-    function isInitialBootLoaderStillRunning() {
+    function removeInitialBootOverlay() {
       const bootEl = document.getElementById('qmapsBootOverlay');
-      if (!bootEl) return false;
-      if (bootEl.classList.contains('boot-fade-out')) return false;
-      const st = window.getComputedStyle(bootEl);
-      return st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.05;
+      if (bootEl && bootEl.parentNode) {
+        bootEl.parentNode.removeChild(bootEl);
+      }
     }
 
     function triggerVerifyFlash() {
@@ -8607,11 +8606,22 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       speakOptimusLine('Your credential is not valid.');
     };
 
-    function isLoginErrorBoxShownOnScreen() {
-      const errBox = document.getElementById('loginErrorBox');
-      if (!errBox || errBox.classList.contains('hidden')) return false;
-      const txt = (errBox.textContent || '').trim().toUpperCase();
-      return txt.includes('YOUR CREDENTIAL IS NOT VALID');
+    function showOverlayForce(overlay) {
+      if (!overlay) return;
+      overlay.classList.remove('is-exiting');
+      overlay.classList.add('is-visible');
+      overlay.style.display = 'flex';
+      overlay.style.opacity = '1';
+      overlay.style.visibility = 'visible';
+      overlay.style.pointerEvents = 'all';
+    }
+
+    function hideOverlayForce(overlay) {
+      if (!overlay) return;
+      overlay.classList.remove('is-visible', 'is-granted', 'is-denied', 'is-exiting');
+      overlay.style.opacity = '0';
+      overlay.style.visibility = 'hidden';
+      overlay.style.pointerEvents = 'none';
     }
 
     function presentVerificationOutcome(isValid) {
@@ -8628,6 +8638,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       const okBtn = document.getElementById('vbootOkBtn');
       if (!overlay) return;
 
+      showOverlayForce(overlay);
       triggerVerifyFlash();
 
       if (isValid) {
@@ -8684,8 +8695,9 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       if (exitTimer) clearTimeout(exitTimer);
       if (overlay) {
         overlay.classList.add('is-exiting');
+        overlay.style.opacity = '0';
         exitTimer = setTimeout(() => {
-          overlay.classList.remove('is-visible', 'is-granted', 'is-denied', 'is-exiting');
+          hideOverlayForce(overlay);
           verifyActive = false;
           verifyResult = null;
           pendingOutcome = null;
@@ -8714,6 +8726,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         }
       }
     }
+
     window.finishQmapsVerification = function(isValid) {
       const outcome = Boolean(isValid);
       pendingOutcome = outcome;
@@ -8723,16 +8736,14 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         return;
       }
 
-      // Jika hasil sudah terlanjur ditampilkan berbeda, langsung perbarui sesuai hasil terbaru
       if (verifyResult && verifyResult !== 'exiting') {
         presentVerificationOutcome(outcome);
       }
     };
 
     window.startQmapsVerificationOverlay = function(resetOutcome = true) {
-      if (isInitialBootLoaderStillRunning()) return;
+      removeInitialBootOverlay();
 
-      // Bersihkan sisa timer penutupan dari percobaan login sebelumnya
       if (exitTimer) {
         clearTimeout(exitTimer);
         exitTimer = null;
@@ -8768,7 +8779,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         statusEl.style.color = '#e0f2fe';
       }
       if (subEl) subEl.textContent = 'PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID';
-      overlay.classList.add('is-visible');
+      showOverlayForce(overlay);
 
       triggerVerifyFlash();
       playVerifySfx('whoosh');

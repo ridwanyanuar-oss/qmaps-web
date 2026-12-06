@@ -5595,7 +5595,7 @@ let cctvMarkersLayer = null;
       }
     }
     // =========================================================================
-// 9. FORM LOGIN & VALIDASI SHEET LVL
+// 9. FORM LOGIN & VALIDASI SHEET LVL (DIRECT OVERLAY + OK GATE)
 // =========================================================================
 const loginUserInput = document.getElementById('loginUserInput');
 const loginPassInput = document.getElementById('loginPassInput');
@@ -5717,6 +5717,57 @@ function buildUserSessionFromGithubLvl(allUsers, matchedUser, lat, lng, deviceId
   };
 }
 
+// Callback yang dieksekusi TEPAT setelah user menekan tombol OK di layar overlay
+window.onQmapsOverlayOkConfirmed = function(isValid) {
+  if (isValid && window._pendingValidSession) {
+    const { sessionData, nikVal } = window._pendingValidSession;
+    window._pendingValidSession = null;
+    const u = sessionData.user;
+
+    loginUserInput.value = `${u.region || '-'} • ${u.name || ''}`;
+    localStorage.setItem('qmaps_logged_user', JSON.stringify(u));
+    state.outlets = [];
+    cachedOrgUsers = sessionData.orgUsers;
+    try { localStorage.setItem('qmaps_org_users', JSON.stringify(cachedOrgUsers)); } catch (err) {}
+    state.allowedRegions = u.allowedRegions;
+    state.isSupervisorOrAbove = u.isSupervisorOrAbove;
+    state.hasAutoZoomedToNearest = false;
+    state.selectedTargetOutletId = null;
+
+    enterDashboard(u, true);
+    showToast(`Selamat datang, ${u.name} (${u.position})!`, 'success');
+
+    callAppsScript({
+      action: 'login',
+      userId: u.region,
+      password: nikVal,
+      lat: state.lat !== null ? String(state.lat) : '',
+      lng: state.lng !== null ? String(state.lng) : '',
+      deviceId: state.deviceId
+    }).then(bgRes => {
+      if (bgRes && bgRes.success) {
+        if (Array.isArray(bgRes.srPoints)) {
+          state.srPoints = bgRes.srPoints;
+          renderSrPointsOnMap();
+          updateScopeLabels();
+        }
+        if (Array.isArray(bgRes.links)) {
+          state.monitoringLinks = bgRes.links;
+          renderMyMenuLinks(state.monitoringLinks);
+        }
+      }
+    }).catch(() => {});
+
+    if (window.QMapsAndroid && typeof window.QMapsAndroid.startBackgroundTracking === 'function') {
+      window.QMapsAndroid.startBackgroundTracking(u.region, state.customApiUrl);
+    }
+  } else {
+    window._pendingValidSession = null;
+    loginErrorBox.textContent = 'Your credential is not valid.';
+    loginErrorBox.classList.remove('hidden');
+  }
+};
+
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const nikVal = loginPassInput.value.trim();
@@ -5732,7 +5783,9 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   loginBtnLabel.textContent = 'VERIFYING YOUR CREDENTIAL';
   loginErrorBox.textContent = '';
   loginErrorBox.classList.add('hidden');
+  window._pendingValidSession = null;
 
+  // 1. Langsung tampilkan layar overlay seketika saat tombol diklik
   if (typeof window.startQmapsVerificationOverlay === 'function') {
     window.startQmapsVerificationOverlay(true);
   }
@@ -5749,65 +5802,24 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
 
     if (matched) {
       const sessionData = buildUserSessionFromGithubLvl(allUsers, matched, state.lat, state.lng, state.deviceId);
-      const u = sessionData.user;
-
-      loginUserInput.value = `${u.region || '-'} • ${u.name || ''}`;
-      localStorage.setItem('qmaps_logged_user', JSON.stringify(u));
-      state.outlets = [];
-      cachedOrgUsers = sessionData.orgUsers;
-      try { localStorage.setItem('qmaps_org_users', JSON.stringify(cachedOrgUsers)); } catch (err) {}
-      state.allowedRegions = u.allowedRegions;
-      state.isSupervisorOrAbove = u.isSupervisorOrAbove;
-      state.hasAutoZoomedToNearest = false;
-      state.selectedTargetOutletId = null;
-
-      enterDashboard(u, true);
-      showToast(`Selamat datang, ${u.name} (${u.position})!`, 'success');
-
+      window._pendingValidSession = { sessionData, nikVal };
       if (typeof window.finishQmapsVerification === 'function') {
         window.finishQmapsVerification(true);
-      }
-
-      callAppsScript({
-        action: 'login',
-        userId: u.region,
-        password: nikVal,
-        lat: state.lat !== null ? String(state.lat) : '',
-        lng: state.lng !== null ? String(state.lng) : '',
-        deviceId: state.deviceId
-      }).then(bgRes => {
-        if (bgRes && bgRes.success) {
-          if (Array.isArray(bgRes.srPoints)) {
-            state.srPoints = bgRes.srPoints;
-            renderSrPointsOnMap();
-            updateScopeLabels();
-          }
-          if (Array.isArray(bgRes.links)) {
-            state.monitoringLinks = bgRes.links;
-            renderMyMenuLinks(state.monitoringLinks);
-          }
-        }
-      }).catch(() => {});
-
-      if (window.QMapsAndroid && typeof window.QMapsAndroid.startBackgroundTracking === 'function') {
-        window.QMapsAndroid.startBackgroundTracking(u.region, state.customApiUrl);
+      } else {
+        window.onQmapsOverlayOkConfirmed(true);
       }
     } else {
-      loginErrorBox.textContent = 'Your credential is not valid.';
-      loginErrorBox.classList.add('hidden');
       if (typeof window.finishQmapsVerification === 'function') {
         window.finishQmapsVerification(false);
       } else {
-        loginErrorBox.classList.remove('hidden');
+        window.onQmapsOverlayOkConfirmed(false);
       }
     }
   } catch (err) {
-    loginErrorBox.textContent = 'Your credential is not valid.';
-    loginErrorBox.classList.add('hidden');
     if (typeof window.finishQmapsVerification === 'function') {
       window.finishQmapsVerification(false);
     } else {
-      loginErrorBox.classList.remove('hidden');
+      window.onQmapsOverlayOkConfirmed(false);
     }
   } finally {
     loginSubmitBtn.disabled = false;
@@ -5815,7 +5827,6 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
     loginBtnLabel.textContent = 'USER VERIFICATION';
   }
 });
-
     // =========================================================================
     // 10. DASHBOARD, HITUNGAN DINAMIS & RENDER LIST CUSTOMER CALLSHEET
     // =========================================================================
@@ -8244,9 +8255,9 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
   #qmapsVerifyOverlay {
     position: fixed;
     inset: 0;
-    z-index: 2147483646;
+    z-index: 2147483647;
     background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%);
-    display: flex;
+    display: none;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -8256,6 +8267,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     pointer-events: none;
   }
   #qmapsVerifyOverlay.is-visible {
+    display: flex !important;
     opacity: 1 !important;
     visibility: visible !important;
     pointer-events: all !important;
@@ -8265,14 +8277,8 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     opacity: 0 !important;
     visibility: hidden !important;
     pointer-events: none !important;
-    transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s ease !important;
+    transition: opacity 0.55s ease, visibility 0.55s ease !important;
   }
-  #qmapsVerifyOverlay.is-exiting .vboot-stage {
-    transform: scale(1.12);
-    filter: blur(6px) brightness(1.2);
-    transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), filter 0.85s ease;
-  }
-
   .vboot-stage {
     display: flex;
     align-items: center;
@@ -8280,9 +8286,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     gap: 34px;
     position: relative;
     padding: 24px 48px;
-    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   }
-
   .vboot-circle-aura {
     position: absolute;
     left: 50%;
@@ -8291,17 +8295,9 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     height: 560px;
     border-radius: 50%;
     transform: translate(-50%, -50%) scale(0.75);
-    background: radial-gradient(
-      circle at 50% 50%,
-      rgba(56, 189, 248, 0.38) 0%,
-      rgba(14, 165, 233, 0.16) 38%,
-      rgba(14, 165, 233, 0) 68%
-    );
-    mix-blend-mode: screen;
+    background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.38) 0%, rgba(14, 165, 233, 0.16) 38%, rgba(14, 165, 233, 0) 68%);
     pointer-events: none;
-    animation: vbootAuraBreath 2.2s ease-in-out infinite alternate;
   }
-
   .vboot-impact-flash {
     position: absolute;
     left: 50%;
@@ -8310,22 +8306,14 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     height: 150vmax;
     border-radius: 50%;
     transform: translate(-50%, -50%) scale(0.3);
-    background: radial-gradient(
-      circle at 50% 50%,
-      rgba(255, 255, 255, 0.95) 0%,
-      rgba(186, 230, 253, 0.6) 24%,
-      rgba(56, 189, 248, 0.25) 46%,
-      rgba(56, 189, 248, 0) 68%
-    );
+    background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.95) 0%, rgba(186, 230, 253, 0.6) 24%, rgba(56, 189, 248, 0.25) 46%, rgba(56, 189, 248, 0) 68%);
     opacity: 0;
     pointer-events: none;
-    mix-blend-mode: screen;
     z-index: 10;
   }
   .vboot-impact-flash.is-flashing {
-    animation: vbootFlashPulse 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: vbootFlashPulse 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
-
   .vboot-logo {
     max-height: 74px;
     width: auto;
@@ -8333,15 +8321,13 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     position: relative;
     z-index: 6;
     filter: drop-shadow(0 6px 22px rgba(56, 189, 248, 0.32));
-    transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), filter 0.5s ease;
   }
   #qmapsVerifyOverlay.is-granted .vboot-logo {
-    filter: drop-shadow(0 0 26px rgba(186, 230, 253, 0.92)) brightness(1.18);
+    filter: drop-shadow(0 0 26px rgba(110, 231, 183, 0.92)) brightness(1.18);
   }
   #qmapsVerifyOverlay.is-denied .vboot-logo {
     filter: drop-shadow(0 0 24px rgba(248, 113, 113, 0.85));
   }
-
   .vboot-claw-group {
     position: relative;
     width: 36px;
@@ -8358,12 +8344,10 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     background: linear-gradient(180deg, transparent 0%, rgba(56, 189, 248, 0.85) 20%, #ffffff 50%, rgba(56, 189, 248, 0.85) 80%, transparent 100%);
     box-shadow: 0 0 14px #38bdf8, 0 0 24px rgba(224, 242, 254, 0.95);
     clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
-    animation: vbootClawPulse 1.4s ease-in-out infinite alternate;
   }
   .vboot-claw-blade.c-center { width: 3px; height: 155px; }
-  .vboot-claw-blade.c-left   { left: 5px; width: 2px; height: 118px; animation-delay: 0.15s; }
-  .vboot-claw-blade.c-right  { right: 5px; width: 2px; height: 118px; animation-delay: 0.3s; }
-
+  .vboot-claw-blade.c-left   { left: 5px; width: 2px; height: 118px; }
+  .vboot-claw-blade.c-right  { right: 5px; width: 2px; height: 118px; }
   .vboot-spinner-wrap {
     margin-top: 34px;
     position: relative;
@@ -8381,7 +8365,6 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     border: 2px solid rgba(56, 189, 248, 0.18);
     border-top-color: #38bdf8;
     border-right-color: #bae6fd;
-    box-shadow: 0 0 15px rgba(56, 189, 248, 0.35);
     animation: vbootSpin 1s linear infinite;
   }
   .vboot-ring-inner {
@@ -8390,7 +8373,6 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     border-radius: 50%;
     border: 1.5px solid transparent;
     border-bottom-color: #7dd3fc;
-    border-left-color: rgba(224, 242, 254, 0.6);
     animation: vbootSpinReverse 1.5s linear infinite;
   }
   .vboot-core {
@@ -8399,7 +8381,6 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     border-radius: 50%;
     background: #e0f2fe;
     box-shadow: 0 0 12px #38bdf8, 0 0 20px #ffffff;
-    transition: background 0.3s ease, box-shadow 0.3s ease;
   }
   #qmapsVerifyOverlay.is-granted .vboot-core {
     background: #34d399;
@@ -8409,22 +8390,18 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     background: #f87171;
     box-shadow: 0 0 14px #ef4444, 0 0 24px #fecaca;
   }
-
   .vboot-status-text {
     margin-top: 16px;
     position: relative;
     z-index: 6;
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.3em;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.25em;
     text-transform: uppercase;
     color: #e0f2fe;
-    text-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
     text-align: center;
     padding: 0 20px;
   }
-
   .vboot-swipe-bar {
     margin-top: 12px;
     position: relative;
@@ -8443,28 +8420,16 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     width: 50%;
     height: 100%;
     background: linear-gradient(90deg, transparent, #38bdf8, #ffffff, #38bdf8, transparent);
-    animation: vbootSwipeScan 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  }
-
-  @keyframes vbootAuraBreath {
-    0%   { opacity: 0.55; transform: translate(-50%, -50%) scale(0.75); }
-    100% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.05); }
+    animation: vbootSwipeScan 1.25s linear infinite;
   }
   @keyframes vbootFlashPulse {
     0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.25); }
     18%  { opacity: 0.92; transform: translate(-50%, -50%) scale(1.02); }
     100% { opacity: 0; transform: translate(-50%, -50%) scale(1.32); }
   }
-  @keyframes vbootClawPulse {
-    0%   { opacity: 0.72; transform: scaleY(0.94); }
-    100% { opacity: 1; transform: scaleY(1.06); }
-  }
   @keyframes vbootSpin { to { transform: rotate(360deg); } }
   @keyframes vbootSpinReverse { to { transform: rotate(-360deg); } }
-  @keyframes vbootSwipeScan {
-    0%   { left: -55%; }
-    100% { left: 110%; }
-  }
+  @keyframes vbootSwipeScan { 0% { left: -55%; } 100% { left: 110%; } }
 </style>
 
 <div id="qmapsVerifyOverlay" aria-hidden="true">
@@ -8490,27 +8455,21 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     <div class="vboot-core"></div>
   </div>
   <div id="vbootStatusText" class="vboot-status-text">VERIFYING YOUR CREDENTIAL...</div>
-  <div id="vbootSubDetail" class="vboot-sub-detail" style="margin-top:6px;font-size:11px;letter-spacing:0.14em;color:#94a3b8;text-align:center;">PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID</div>
+  <div id="vbootSubDetail" style="margin-top:6px;font-size:11px;letter-spacing:0.14em;color:#94a3b8;text-align:center;">PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID</div>
   <div class="vboot-swipe-bar"></div>
-  <button type="button" id="vbootOkBtn" style="display:none;margin-top:24px;min-width:168px;padding:11px 38px;border-radius:9999px;border:1.5px solid rgba(125,211,252,0.8);background:linear-gradient(135deg,rgba(14,165,233,0.35),rgba(2,132,199,0.55));color:#ffffff;font-size:13px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;cursor:pointer;box-shadow:0 0 24px rgba(56,189,248,0.5);">OK</button>
+  <button type="button" id="vbootOkBtn" style="display:none;position:relative;z-index:20;margin-top:24px;min-width:168px;padding:12px 40px;border-radius:9999px;border:1.5px solid rgba(125,211,252,0.85);background:linear-gradient(135deg,rgba(14,165,233,0.4),rgba(2,132,199,0.65));color:#ffffff;font-size:13px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;cursor:pointer;box-shadow:0 0 24px rgba(56,189,248,0.55);">OK</button>
 </div>
 
 <script>
   (function() {
     let verifyActive = false;
     let verifyResult = null;
-    let pendingOutcome = null;
-    let verifyStartedAt = 0;
-    let firstSpeechCompleted = false;
-    let invalidVoiceSpokenForThisAttempt = false;
-    let waitTimer = null;
+    let outcomeTimer = null;
     let exitTimer = null;
 
     function removeInitialBootOverlay() {
       const bootEl = document.getElementById('qmapsBootOverlay');
-      if (bootEl && bootEl.parentNode) {
-        bootEl.parentNode.removeChild(bootEl);
-      }
+      if (bootEl && bootEl.parentNode) bootEl.parentNode.removeChild(bootEl);
     }
 
     function triggerVerifyFlash() {
@@ -8528,59 +8487,14 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           el.pause();
           el.currentTime = 0;
           el.volume = type === 'whoosh' ? 0.50 : 0.70;
-          el.playbackRate = type === 'whoosh' ? 1.15 : 1.02;
           el.play().catch(() => {});
         } catch (e) {}
       }
     }
 
-    function triggerVerifyVocalGrowl(durationSec = 2.0) {
+    function speakOptimusLine(text) {
       try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        if (ctx.state === 'suspended') ctx.resume();
-        const now = ctx.currentTime;
-
-        const sub = ctx.createOscillator();
-        const subG = ctx.createGain();
-        sub.type = 'sine';
-        sub.frequency.setValueAtTime(44, now);
-        sub.frequency.linearRampToValueAtTime(36, now + durationSec);
-        subG.gain.setValueAtTime(0.001, now);
-        subG.gain.exponentialRampToValueAtTime(0.32, now + 0.06);
-        subG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
-        sub.connect(subG);
-        subG.connect(ctx.destination);
-        sub.start(now);
-        sub.stop(now + durationSec + 0.05);
-
-        const rasp = ctx.createOscillator();
-        const bp = ctx.createBiquadFilter();
-        const raspG = ctx.createGain();
-        rasp.type = 'sawtooth';
-        rasp.frequency.setValueAtTime(64, now);
-        rasp.frequency.linearRampToValueAtTime(55, now + durationSec);
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(185, now);
-        bp.Q.value = 4.0;
-        raspG.gain.setValueAtTime(0.001, now);
-        raspG.gain.exponentialRampToValueAtTime(0.18, now + 0.05);
-        raspG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
-        rasp.connect(bp);
-        bp.connect(raspG);
-        raspG.connect(ctx.destination);
-        rasp.start(now);
-        rasp.stop(now + durationSec + 0.05);
-      } catch (e) {}
-    }
-
-    function speakOptimusLine(text, onDone) {
-      try {
-        if (!('speechSynthesis' in window)) {
-          if (onDone) setTimeout(onDone, 1800);
-          return;
-        }
+        if (!('speechSynthesis' in window)) return;
         window.speechSynthesis.cancel();
         const voices = window.speechSynthesis.getVoices();
         const optimusVoice =
@@ -8595,56 +8509,19 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         utter.rate = 0.84;
         utter.volume = 1.0;
         if (optimusVoice) utter.voice = optimusVoice;
-
-        utter.onstart = () => triggerVerifyVocalGrowl(text.length * 0.07);
-        utter.onend = () => { if (onDone) onDone(); };
-        utter.onerror = () => { if (onDone) onDone(); };
-
         window.speechSynthesis.speak(utter);
-      } catch (e) {
-        if (onDone) setTimeout(onDone, 1800);
-      }
-    }
-
-    window.playOptimusInvalidCredentialVoice = function() {
-      if (invalidVoiceSpokenForThisAttempt) return;
-      invalidVoiceSpokenForThisAttempt = true;
-      speakOptimusLine('Your credential is not valid.');
-    };
-
-    function showOverlayForce(overlay) {
-      if (!overlay) return;
-      overlay.classList.remove('is-exiting');
-      overlay.classList.add('is-visible');
-      overlay.style.display = 'flex';
-      overlay.style.opacity = '1';
-      overlay.style.visibility = 'visible';
-      overlay.style.pointerEvents = 'all';
-    }
-
-    function hideOverlayForce(overlay) {
-      if (!overlay) return;
-      overlay.classList.remove('is-visible', 'is-granted', 'is-denied', 'is-exiting');
-      overlay.style.opacity = '0';
-      overlay.style.visibility = 'hidden';
-      overlay.style.pointerEvents = 'none';
+      } catch (e) {}
     }
 
     function presentVerificationOutcome(isValid) {
       verifyResult = isValid ? 'granted' : 'denied';
-
-      if (waitTimer) {
-        clearInterval(waitTimer);
-        waitTimer = null;
-      }
-
       const overlay = document.getElementById('qmapsVerifyOverlay');
       const statusEl = document.getElementById('vbootStatusText');
       const subEl = document.getElementById('vbootSubDetail');
       const okBtn = document.getElementById('vbootOkBtn');
       if (!overlay) return;
 
-      showOverlayForce(overlay);
+      overlay.classList.add('is-visible');
       triggerVerifyFlash();
 
       if (isValid) {
@@ -8657,8 +8534,8 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         if (subEl) subEl.textContent = 'ACCESS GRANTED — CLICK OK TO ENTER PORTAL';
         if (okBtn) {
           okBtn.style.borderColor = 'rgba(110, 231, 183, 0.85)';
-          okBtn.style.background = 'linear-gradient(135deg, rgba(16, 185, 129, 0.4), rgba(5, 150, 105, 0.6))';
-          okBtn.style.boxShadow = '0 0 24px rgba(16, 185, 129, 0.55)';
+          okBtn.style.background = 'linear-gradient(135deg, rgba(16, 185, 129, 0.45), rgba(5, 150, 105, 0.7))';
+          okBtn.style.boxShadow = '0 0 24px rgba(16, 185, 129, 0.6)';
         }
         playVerifySfx('transform');
       } else {
@@ -8671,20 +8548,20 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         if (subEl) subEl.textContent = 'CLICK OK TO RETURN TO LOGIN SCREEN';
         if (okBtn) {
           okBtn.style.borderColor = 'rgba(252, 165, 165, 0.85)';
-          okBtn.style.background = 'linear-gradient(135deg, rgba(239, 68, 68, 0.4), rgba(185, 28, 28, 0.6))';
-          okBtn.style.boxShadow = '0 0 24px rgba(239, 68, 68, 0.55)';
+          okBtn.style.background = 'linear-gradient(135deg, rgba(239, 68, 68, 0.45), rgba(185, 28, 28, 0.7))';
+          okBtn.style.boxShadow = '0 0 24px rgba(239, 68, 68, 0.6)';
         }
       }
 
       if (okBtn) {
         okBtn.style.display = 'inline-block';
-        setTimeout(() => okBtn.focus(), 80);
+        setTimeout(() => okBtn.focus(), 60);
       }
     }
 
     function handleOkButtonClick() {
       if (!verifyResult || verifyResult === 'exiting') return;
-      const finalOutcome = verifyResult;
+      const isValid = verifyResult === 'granted';
       verifyResult = 'exiting';
 
       const overlay = document.getElementById('qmapsVerifyOverlay');
@@ -8694,95 +8571,46 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       triggerVerifyFlash();
       playVerifySfx('whoosh');
 
-      if (finalOutcome === 'granted') {
+      if (isValid) {
         speakOptimusLine('Welcome back... to the Q-MAPS System.');
+      } else {
+        speakOptimusLine('Your credential is not valid.');
       }
 
       if (exitTimer) clearTimeout(exitTimer);
       if (overlay) {
         overlay.classList.add('is-exiting');
-        overlay.style.opacity = '0';
         exitTimer = setTimeout(() => {
-          hideOverlayForce(overlay);
+          overlay.classList.remove('is-visible', 'is-granted', 'is-denied', 'is-exiting');
           verifyActive = false;
           verifyResult = null;
-          pendingOutcome = null;
           exitTimer = null;
-
-          if (finalOutcome === 'denied') {
-            const errBox = document.getElementById('loginErrorBox');
-            if (errBox) {
-              errBox.textContent = 'Your credential is not valid.';
-              errBox.classList.remove('hidden');
-            }
-            window.playOptimusInvalidCredentialVoice();
+          if (typeof window.onQmapsOverlayOkConfirmed === 'function') {
+            window.onQmapsOverlayOkConfirmed(isValid);
           }
-        }, 650);
+        }, 500);
       } else {
         verifyActive = false;
         verifyResult = null;
-        pendingOutcome = null;
-        if (finalOutcome === 'denied') {
-          const errBox = document.getElementById('loginErrorBox');
-          if (errBox) {
-            errBox.textContent = 'Your credential is not valid.';
-            errBox.classList.remove('hidden');
-          }
-          window.playOptimusInvalidCredentialVoice();
+        if (typeof window.onQmapsOverlayOkConfirmed === 'function') {
+          window.onQmapsOverlayOkConfirmed(isValid);
         }
       }
     }
 
-    window.finishQmapsVerification = function(isValid) {
-      const outcome = Boolean(isValid);
-      pendingOutcome = outcome;
-
-      if (!verifyActive) {
-        window.startQmapsVerificationOverlay(false);
-      }
-
-      // Cadangan pengaman: jika setelah 2.3 detik timer utama belum mengubah warna, paksa tampilkan hasil
-      setTimeout(() => {
-        if (verifyActive && !verifyResult) {
-          presentVerificationOutcome(outcome);
-        }
-      }, 2300);
-
-      if (verifyResult && verifyResult !== 'exiting') {
-        presentVerificationOutcome(outcome);
-      }
-    };
-
-    window.startQmapsVerificationOverlay = function(resetOutcome = true) {
+    window.startQmapsVerificationOverlay = function() {
       removeInitialBootOverlay();
-
-      if (exitTimer) {
-        clearTimeout(exitTimer);
-        exitTimer = null;
-      }
-      if (waitTimer) {
-        clearInterval(waitTimer);
-        waitTimer = null;
-      }
-
-      if (resetOutcome) {
-        pendingOutcome = null;
-      }
+      if (outcomeTimer) { clearTimeout(outcomeTimer); outcomeTimer = null; }
+      if (exitTimer) { clearTimeout(exitTimer); exitTimer = null; }
 
       verifyActive = true;
       verifyResult = null;
-      verifyStartedAt = Date.now();
-      firstSpeechCompleted = false;
-      invalidVoiceSpokenForThisAttempt = false;
 
       const overlay = document.getElementById('qmapsVerifyOverlay');
       const statusEl = document.getElementById('vbootStatusText');
       const subEl = document.getElementById('vbootSubDetail');
       const okBtn = document.getElementById('vbootOkBtn');
-      if (!overlay) {
-        verifyActive = false;
-        return;
-      }
+      if (!overlay) return;
 
       overlay.classList.remove('is-granted', 'is-denied', 'is-exiting');
       if (okBtn) okBtn.style.display = 'none';
@@ -8791,25 +8619,22 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         statusEl.style.color = '#e0f2fe';
       }
       if (subEl) subEl.textContent = 'PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID';
-      showOverlayForce(overlay);
+      overlay.classList.add('is-visible');
 
       triggerVerifyFlash();
       playVerifySfx('whoosh');
+      speakOptimusLine('Verifying your credential...');
+    };
 
-      speakOptimusLine('Verifying your credential...', () => {
-        firstSpeechCompleted = true;
-      });
-
-      setTimeout(() => {
-        firstSpeechCompleted = true;
-      }, 2400);
-
-      waitTimer = setInterval(() => {
-        const elapsed = Date.now() - verifyStartedAt;
-        if (elapsed >= 2200 && firstSpeechCompleted && pendingOutcome !== null) {
-          presentVerificationOutcome(pendingOutcome);
-        }
-      }, 120);
+    window.finishQmapsVerification = function(isValid) {
+      const outcome = Boolean(isValid);
+      if (!verifyActive) {
+        window.startQmapsVerificationOverlay();
+      }
+      if (outcomeTimer) clearTimeout(outcomeTimer);
+      outcomeTimer = setTimeout(() => {
+        presentVerificationOutcome(outcome);
+      }, 1800);
     };
 
     const okButtonEl = document.getElementById('vbootOkBtn');

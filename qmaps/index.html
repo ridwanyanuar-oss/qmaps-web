@@ -7584,6 +7584,9 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
   #qmapsVerifyOverlay.is-granted .vboot-logo {
     filter: drop-shadow(0 0 26px rgba(186, 230, 253, 0.92)) brightness(1.18);
   }
+  #qmapsVerifyOverlay.is-denied .vboot-logo {
+    filter: drop-shadow(0 0 24px rgba(248, 113, 113, 0.85));
+  }
 
   /* Pemisah Cakar Miring Panjang di Tengah */
   .vboot-claw-group {
@@ -7649,6 +7652,10 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
   #qmapsVerifyOverlay.is-granted .vboot-core {
     background: #34d399;
     box-shadow: 0 0 14px #10b981, 0 0 24px #a7f3d0;
+  }
+  #qmapsVerifyOverlay.is-denied .vboot-core {
+    background: #f87171;
+    box-shadow: 0 0 14px #ef4444, 0 0 24px #fecaca;
   }
 
   .vboot-status-text {
@@ -7736,13 +7743,12 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
 <script>
   (function() {
-    const MIN_VERIFY_DISPLAY_MS = 4500; // Kunci durasi minimal 4.5 detik penuh agar benar-benar sempat tampil
+    const MIN_VERIFY_DISPLAY_MS = 4500; // Durasi minimal layar "WAIT... VERIFYING..." tampil (4.5 detik penuh)
     let verifyActive = false;
-    let verifyGranted = false;
-    let verifyCompleted = false;
+    let verifyOutcome = null; // 'granted' | 'denied' | null
     let verifyStartedAt = 0;
-    let portalReadyToExit = false;
     let exitCheckTimer = null;
+    let cooldownUntil = 0;
 
     function triggerVerifyFlash() {
       const flash = document.getElementById('vbootImpactFlash');
@@ -7837,10 +7843,9 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }
     }
 
-    // Eksekusi keluar setelah 4.5 detik penuh tercapai
-    function executeGrantedExitSequence() {
-      if (verifyGranted || verifyCompleted) return;
-      verifyGranted = true;
+    // Eksekusi keluar setelah 4.5 detik penuh tercapai (baik SUKSES maupun TIDAK VALID)
+    function executeExitSequence(mode) {
+      if (!verifyActive) return;
       if (exitCheckTimer) {
         clearInterval(exitCheckTimer);
         exitCheckTimer = null;
@@ -7851,42 +7856,44 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       if (!overlay) return;
 
       if (statusEl) statusEl.textContent = 'WAIT... VERIFYING YOUR CREDENTIALS...';
-      overlay.classList.add('is-granted');
+      overlay.classList.add(mode === 'granted' ? 'is-granted' : 'is-denied');
 
       triggerVerifyFlash();
-      playVerifySfx('transform');
+      if (mode === 'granted') {
+        playVerifySfx('transform');
+      }
 
-      // Tahan 0.6 detik untuk efek penguncian transform, lalu fade out sambil mengucapkan "Welcome back... Boss..."
       setTimeout(() => {
         playVerifySfx('whoosh');
         overlay.classList.add('is-exiting');
 
-        speakOptimusLine('Welcome back... Boss...', () => {
-          verifyCompleted = true;
-        });
+        // Ucapan sesuai hasil verifikasi:
+        const voiceLine = mode === 'granted'
+          ? 'Welcome back... Boss...'
+          : 'Your credential is not valid.';
+        speakOptimusLine(voiceLine);
 
         setTimeout(() => {
-          overlay.classList.remove('is-visible', 'is-granted', 'is-exiting');
+          overlay.classList.remove('is-visible', 'is-granted', 'is-denied', 'is-exiting');
           verifyActive = false;
-          verifyCompleted = true;
-        }, 1100);
-      }, 600);
+          verifyOutcome = null;
+          cooldownUntil = Date.now() + 900; // Beri jeda 0.9s agar tidak langsung terpicu ulang sebelum klik berikutnya
+        }, 950);
+      }, 450);
     }
 
-    // FASE 1: Muncul INSTAN dan terkunci tampil minimal 4.5 detik penuh
+    // FASE 1: Muncul INSTAN saat "VERIFICATION LOADING" terbaca
     window.startQmapsVerificationOverlay = function() {
-      if (verifyActive) return;
+      if (verifyActive || Date.now() < cooldownUntil) return;
       verifyActive = true;
-      verifyGranted = false;
-      verifyCompleted = false;
+      verifyOutcome = null;
       verifyStartedAt = Date.now();
-      portalReadyToExit = false;
 
       const overlay = document.getElementById('qmapsVerifyOverlay');
       const statusEl = document.getElementById('vbootStatusText');
       if (!overlay) return;
 
-      overlay.classList.remove('is-granted', 'is-exiting');
+      overlay.classList.remove('is-granted', 'is-denied', 'is-exiting');
       if (statusEl) statusEl.textContent = 'WAIT... VERIFYING YOUR CREDENTIALS...';
       overlay.classList.add('is-visible');
 
@@ -7897,97 +7904,94 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         speakOptimusLine('Wait... Verifying your credentials...');
       }, 220);
 
-      // Pengecek waktu presisi: baru izinkan keluar setelah >= 4.5 detik DAN portal siap
+      // Pengecek hasil & waktu minimal 4.5 detik penuh
       if (exitCheckTimer) clearInterval(exitCheckTimer);
       exitCheckTimer = setInterval(() => {
+        detectVerificationResult();
         const elapsed = Date.now() - verifyStartedAt;
-        if (portalReadyToExit && elapsed >= MIN_VERIFY_DISPLAY_MS && !verifyGranted) {
-          executeGrantedExitSequence();
+        if (verifyOutcome && elapsed >= MIN_VERIFY_DISPLAY_MS) {
+          const finalMode = verifyOutcome;
+          verifyOutcome = 'processing';
+          executeExitSequence(finalMode);
         }
       }, 150);
     };
 
-    // FASE 2: Menandai portal sudah siap dibuka
-    window.completeQmapsVerificationOverlay = function() {
-      if (verifyGranted || verifyCompleted) return;
-      portalReadyToExit = true;
-      const elapsed = Date.now() - verifyStartedAt;
-      if (elapsed >= MIN_VERIFY_DISPLAY_MS) {
-        executeGrantedExitSequence();
-      }
-    };
+    // Deteksi apakah hasil verifikasi SUKSES (#appShell tampil) atau GAGAL (NIK tidak terdaftar / tidak valid)
+    function detectVerificationResult() {
+      if (!verifyActive || verifyOutcome === 'processing') return;
 
-    // 1. Deteksi instan pada pointerdown, click, dan submit
-    function handleTriggerAttempt(target) {
-      if (!target || verifyActive) return;
-      const btn = target.closest('button, [role="button"], input[type="submit"], a');
-      if (!btn) return;
-      const label = (btn.innerText || btn.textContent || btn.value || btn.id || '').toUpperCase();
+      // 1. Cek jika #appShell sudah tampil -> SUKSES
+      const shell = document.getElementById('appShell');
+      if (shell && !shell.classList.contains('hidden') && shell.style.display !== 'none' && shell.offsetParent !== null) {
+        verifyOutcome = 'granted';
+        return;
+      }
+
+      // 2. Cek jika pesan error NIK tidak valid muncul di halaman verifikasi -> GAGAL
+      const bodyText = (document.body.innerText || '').toUpperCase();
       if (
-        label.includes('VERIF') ||
-        label.includes('LOGIN') ||
-        label.includes('MASUK') ||
-        btn.id === 'verifyUserBtn' ||
-        btn.id === 'btnVerifyUser' ||
-        btn.id === 'loginBtn'
+        bodyText.includes('TIDAK TERDAFTAR') ||
+        bodyText.includes('TIDAK VALID') ||
+        bodyText.includes('NOT VALID') ||
+        bodyText.includes('INVALID CREDENTIAL') ||
+        bodyText.includes('NIK WAJIB')
       ) {
-        window.startQmapsVerificationOverlay();
+        // Pastikan proses loading pada tombol sudah selesai (kembali menjadi USER VERIFICATION)
+        const stillLoading = isVerificationLoadingVisible();
+        if (!stillLoading) {
+          verifyOutcome = 'denied';
+        }
       }
     }
 
-    document.addEventListener('pointerdown', (e) => handleTriggerAttempt(e.target), true);
-    document.addEventListener('click', (e) => handleTriggerAttempt(e.target), true);
-    document.addEventListener('submit', () => {
-      if (!verifyActive) window.startQmapsVerificationOverlay();
-    }, true);
-
-    // 2. Deteksi otomatis saat tombol/layar berubah menjadi "VERIFICATION LOADING..."
-    function checkVerificationLoadingState() {
-      if (verifyActive || verifyCompleted) return;
-      const buttons = document.querySelectorAll('button, [role="button"]');
-      for (let i = 0; i < buttons.length; i++) {
-        const txt = (buttons[i].innerText || buttons[i].textContent || '').toUpperCase();
-        if (txt.includes('VERIFICATION LOADING') || (txt.includes('VERIFYING') && !buttons[i].closest('#qmapsVerifyOverlay'))) {
-          window.startQmapsVerificationOverlay();
-          return;
+    // Cek apakah teks "VERIFICATION LOADING" sedang aktif di halaman
+    function isVerificationLoadingVisible() {
+      const candidates = document.querySelectorAll('button, [role="button"], span, div');
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        if (el.closest('#qmapsVerifyOverlay') || el.children.length > 2) continue;
+        const txt = (el.innerText || el.textContent || '').toUpperCase();
+        if (txt.includes('VERIFICATION LOADING')) {
+          return true;
         }
+      }
+      return false;
+    }
+
+    // Pemantau otomatis setiap kali teks "VERIFICATION LOADING" muncul di DOM
+    function scanForVerificationLoading() {
+      if (verifyActive || Date.now() < cooldownUntil) return;
+      if (isVerificationLoadingVisible()) {
+        window.startQmapsVerificationOverlay();
       }
     }
 
     if (window.MutationObserver) {
       const bodyObserver = new MutationObserver(() => {
-        checkVerificationLoadingState();
-      });
-      bodyObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
-    }
-
-    // 3. Pantau kemunculan #appShell (tanda verifikasi berhasil masuk portal)
-    const appShell = document.getElementById('appShell');
-    if (appShell && window.MutationObserver) {
-      const observer = new MutationObserver(() => {
-        const isShellVisible =
-          !appShell.classList.contains('hidden') &&
-          appShell.style.display !== 'none' &&
-          appShell.offsetParent !== null;
-
-        if (isShellVisible && verifyActive && !verifyGranted) {
-          window.completeQmapsVerificationOverlay();
+        if (!verifyActive) {
+          scanForVerificationLoading();
+        } else {
+          detectVerificationResult();
         }
       });
-      observer.observe(appShell, { attributes: true, attributeFilter: ['class', 'style'] });
+      bodyObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['class', 'style', 'disabled']
+      });
     }
 
-    // 4. Pengaman pengecekan berkala
+    // Polling pengaman berkecepatan tinggi (120ms) agar tidak pernah terlewat
     setInterval(() => {
-      checkVerificationLoadingState();
-      const overlay = document.getElementById('qmapsVerifyOverlay');
-      if (overlay && overlay.classList.contains('is-visible') && !verifyGranted) {
-        const shell = document.getElementById('appShell');
-        if (shell && !shell.classList.contains('hidden') && shell.style.display !== 'none') {
-          window.completeQmapsVerificationOverlay();
-        }
+      if (!verifyActive) {
+        scanForVerificationLoading();
+      } else {
+        detectVerificationResult();
       }
-    }, 200);
+    }, 120);
   })();
 </script>
 </body>

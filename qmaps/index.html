@@ -883,7 +883,40 @@
     0%   { left: -55%; }
     100% { left: 110%; }
   }
+
+  /* Efek Visual Pengiring Ketukan "Ch - Ck - Ch - Ck - Clank" */
+  .boot-mech-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%) scale(1.35);
+    border: 1.5px solid rgba(125, 211, 252, 0.85);
+    box-shadow: 0 0 22px rgba(56, 189, 248, 0.7), inset 0 0 16px rgba(224, 242, 254, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .boot-mech-ring.is-snapping {
+    animation: mechRingSnap 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  .boot-divider.is-beat {
+    animation: dividerBeatPulse 0.22s ease-out;
+  }
+  @keyframes mechRingSnap {
+    0%   { opacity: 0.95; transform: translate(-50%, -50%) scale(1.45); border-width: 2.5px; }
+    65%  { opacity: 0.75; transform: translate(-50%, -50%) scale(0.45); border-width: 1.5px; }
+    100% { opacity: 0;    transform: translate(-50%, -50%) scale(0.25); }
+  }
+  @keyframes dividerBeatPulse {
+    0%   { transform: scaleY(1.35) scaleX(2.4); box-shadow: 0 0 32px #ffffff, 0 0 48px #38bdf8; }
+    100% { transform: scaleY(1) scaleX(1); box-shadow: 0 0 18px rgba(125, 211, 252, 0.9); }
+  }
 </style>
+
+  
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
 
@@ -892,6 +925,7 @@
   <div id="bootImpactFlash" class="boot-impact-flash"></div>
   <div class="boot-stage">
     <div id="bootShockwave" class="boot-shockwave"></div>
+    <div id="bootMechRing" class="boot-mech-ring"></div>
     <div class="boot-circle-supernova"></div>
 
     <!-- Sisi Kiri: Logo Asli Q-MAPS Portal -->
@@ -902,7 +936,7 @@
     </div>
 
     <!-- Garis Pertemuan Tengah -->
-    <div class="boot-divider"></div>
+    <div id="bootDivider" class="boot-divider"></div>
 
     <!-- Sisi Kanan: Logo Asli KT&G TSPM -->
     <div class="boot-logo-right">
@@ -949,6 +983,50 @@
       });
     }
 
+    // Visual Pengiring Setiap Ketukan "Ch - Ck - Ch - Ck - Clank"
+    function triggerMechanicalBeat(step) {
+      const ring = document.getElementById('bootMechRing');
+      const divider = document.getElementById('bootDivider');
+      const leftLogo = document.querySelector('#qmapsBootOverlay .boot-logo-left .boot-real-logo');
+      const rightLogo = document.querySelector('#qmapsBootOverlay .boot-logo-right .boot-real-logo');
+
+      if (ring) {
+        ring.classList.remove('is-snapping');
+        void ring.offsetWidth;
+        ring.classList.add('is-snapping');
+      }
+      if (divider) {
+        divider.classList.remove('is-beat');
+        void divider.offsetWidth;
+        divider.classList.add('is-beat');
+      }
+
+      // Gerakan penguncian mekanikal bergantian pada tiap ketukan (step 1..5)
+      const isFinalLock = step === 5;
+      const targetLogos = isFinalLock
+        ? [leftLogo, rightLogo]
+        : (step % 2 === 1 ? [leftLogo] : [rightLogo]);
+
+      targetLogos.forEach((logo, idx) => {
+        if (!logo || !logo.animate) return;
+        const shiftX = isFinalLock ? (idx === 0 ? 4 : -4) : (step % 2 === 1 ? 5 : -5);
+        const scaleVal = isFinalLock ? 1.06 : 1.035;
+        logo.animate([
+          { transform: 'translateX(0) scale(1)', filter: 'drop-shadow(0 0 18px rgba(186, 230, 253, 0.9)) brightness(1.3)' },
+          { transform: `translateX(${shiftX}px) scale(${scaleVal})`, filter: 'drop-shadow(0 0 26px rgba(56, 189, 248, 1)) brightness(1.45)' },
+          { transform: 'translateX(0) scale(1)', filter: 'drop-shadow(0 6px 20px rgba(56, 189, 248, 0.3)) brightness(1)' }
+        ], { duration: isFinalLock ? 320 : 190, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+      });
+    }
+
+    // Jalankan 5 ketukan visual sinkron dengan irama transform.mp3
+    function scheduleMechanicalVisualBeats() {
+      const beatOffsets = [0, 165, 335, 510, 700]; // ms selaras dengan 5 ketukan ch-ck-ch-ck-clank
+      beatOffsets.forEach((delayMs, index) => {
+        setTimeout(() => triggerMechanicalBeat(index + 1), delayMs);
+      });
+    }
+
     function triggerVisualFlash(mode = 'impact') {
       const flash = document.getElementById('bootImpactFlash');
       const wave = document.getElementById('bootShockwave');
@@ -966,6 +1044,7 @@
 
       if (mode === 'impact') {
         triggerElegantLogoEnergize();
+        scheduleMechanicalVisualBeats();
         const stage = document.querySelector('#qmapsBootOverlay .boot-stage');
         if (stage && stage.animate) {
           stage.animate([
@@ -1044,10 +1123,10 @@
         } else {
           const beats = [
             { t: 0.00, f1: 720,  f2: 260,  d: 0.14, gain: 0.42 },
-            { t: 0.18, f1: 310,  f2: 880,  d: 0.15, gain: 0.40 },
-            { t: 0.37, f1: 960,  f2: 290,  d: 0.15, gain: 0.44 },
-            { t: 0.56, f1: 360,  f2: 1080, d: 0.16, gain: 0.42 },
-            { t: 0.76, f1: 1180, f2: 145,  d: 0.34, gain: 0.52 }
+            { t: 0.165,f1: 310,  f2: 880,  d: 0.15, gain: 0.40 },
+            { t: 0.335,f1: 960,  f2: 290,  d: 0.15, gain: 0.44 },
+            { t: 0.510,f1: 360,  f2: 1080, d: 0.16, gain: 0.42 },
+            { t: 0.700,f1: 1180, f2: 145,  d: 0.34, gain: 0.52 }
           ];
           beats.forEach(b => {
             const osc = ctx.createOscillator();
@@ -1235,10 +1314,9 @@
       };
     }
 
-    // TIMELINE SINKRON (±4.3 DETIK)
-    setTimeout(startLogoSlideWhoosh, 50);         // 0.05s: Cahaya lingkaran mulai membesar + Logo meluncur + Whoosh
-    setTimeout(startLogoCollisionTransform, 950); // 0.95s: Cahaya meledak penuh -> lalu fade out menghilang + Transform
-    setTimeout(speakOptimusPrime, 1500);          // 1.50s: Suara Optimus Prime serak & berwibawa
+    setTimeout(startLogoSlideWhoosh, 50);
+    setTimeout(startLogoCollisionTransform, 950);
+    setTimeout(speakOptimusPrime, 1650);
 
     const unlockOptimusAudio = () => {
       if (!whooshStarted) startLogoSlideWhoosh();
@@ -1250,8 +1328,8 @@
     window.addEventListener('pointerdown', unlockOptimusAudio, { once: true });
     window.addEventListener('keydown', unlockOptimusAudio, { once: true });
 
-    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 4400));
-    setTimeout(dismissBoot, 5500);
+    window.addEventListener('DOMContentLoaded', () => setTimeout(dismissBoot, 4500));
+    setTimeout(dismissBoot, 5600);
   })();
 </script>
   

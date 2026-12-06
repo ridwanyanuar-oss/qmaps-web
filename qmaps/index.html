@@ -625,29 +625,32 @@
     gap: 32px;
     position: relative;
     padding: 20px 44px;
-    overflow: hidden;
+    overflow: visible;
     transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  /* Sapuan Kilau Sutra (Silk Glass Light Sweep) di Atas Kedua Logo */
+  /* Sapuan Cahaya Melintas Penuh Layar Tanpa Terpotong Kotak */
   .boot-light-sweep {
-    position: absolute;
-    top: -25%;
-    left: -130%;
-    width: 55%;
-    height: 150%;
+    position: fixed;
+    top: -15%;
+    left: -140%;
+    width: 60%;
+    height: 130%;
     background: linear-gradient(
       115deg,
       transparent 0%,
-      rgba(125, 211, 252, 0.06) 35%,
-      rgba(255, 255, 255, 0.42) 50%,
-      rgba(125, 211, 252, 0.06) 65%,
+      rgba(56, 189, 248, 0.04) 32%,
+      rgba(186, 230, 253, 0.28) 47%,
+      rgba(255, 255, 255, 0.52) 50%,
+      rgba(186, 230, 253, 0.28) 53%,
+      rgba(56, 189, 248, 0.04) 68%,
       transparent 100%
     );
     transform: skewX(-22deg);
     pointer-events: none;
-    z-index: 6;
-    animation: silkSweepPass 1.85s cubic-bezier(0.22, 1, 0.36, 1) 1.05s forwards;
+    mix-blend-mode: screen;
+    z-index: 8;
+    animation: silkSweepPass 1.55s cubic-bezier(0.22, 1, 0.36, 1) 0.98s forwards;
   }
 
   .boot-logo-left {
@@ -691,14 +694,21 @@
   }
 
   .boot-glow-burst {
-    position: absolute;
-    width: 520px;
-    height: 170px;
-    background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(14, 165, 233, 0.08) 45%, transparent 72%);
-    opacity: 0;
-    pointer-events: none;
-    animation: pulseGlow 2.4s ease-out 0.9s forwards;
-  }
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 920px;
+  height: 460px;
+  transform: translate(-50%, -50%) scale(0.4);
+  background:
+    radial-gradient(ellipse 48% 42% at 50% 50%, rgba(255, 255, 255, 0.65) 0%, rgba(125, 211, 252, 0.42) 24%, rgba(14, 165, 233, 0.16) 52%, transparent 74%),
+    radial-gradient(ellipse 95% 8% at 50% 50%, rgba(224, 242, 254, 0.85) 0%, rgba(56, 189, 248, 0.35) 45%, transparent 78%);
+  filter: blur(10px);
+  mix-blend-mode: screen;
+  opacity: 0;
+  pointer-events: none;
+  animation: pulseGlow 2.3s cubic-bezier(0.16, 1, 0.3, 1) 0.92s forwards;
+}
 
   /* Kilatan Cahaya Lembut & Terukur (Soft Cinema Flash) */
   .boot-impact-flash {
@@ -830,10 +840,11 @@
     to   { height: 68px; opacity: 1; }
   }
   @keyframes pulseGlow {
-    0%   { opacity: 0; transform: scale(0.8); }
-    45%  { opacity: 1; transform: scale(1.06); }
-    100% { opacity: 0.65; transform: scale(1); }
-  }
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
+  22%  { opacity: 1; transform: translate(-50%, -50%) scale(1.18); }
+  55%  { opacity: 0.82; transform: translate(-50%, -50%) scale(1.05); }
+  100% { opacity: 0.55; transform: translate(-50%, -50%) scale(1); }
+}
   @keyframes softImpactFlash {
     0%   { opacity: 0; }
     18%  { opacity: 0.78; }
@@ -874,8 +885,8 @@
  <!-- Q-MAPS x KT&G TSPM Boot Loader + Optimus Prime Voice -->
 <div id="qmapsBootOverlay" aria-hidden="true">
   <div id="bootImpactFlash" class="boot-impact-flash"></div>
+  <div class="boot-light-sweep"></div>
   <div class="boot-stage">
-    <div class="boot-light-sweep"></div>
     <div id="bootShockwave" class="boot-shockwave"></div>
     <div class="boot-glow-burst"></div>
 

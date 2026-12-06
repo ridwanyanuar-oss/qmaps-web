@@ -7768,7 +7768,6 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }
     }
 
-    // Resonator bariton serak Optimus Prime
     function triggerVerifyVocalGrowl(durationSec = 2.0) {
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -7841,7 +7840,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }
     }
 
-    // FASE 1: Dipanggil saat user klik User Verification
+    // FASE 1: Saat klik User Verification -> Tampilkan "WAIT... VERIFYING YOUR CREDENTIALS..." + Suara
     window.startQmapsVerificationOverlay = function() {
       if (verifyActive) return;
       verifyActive = true;
@@ -7863,7 +7862,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }, 250);
     };
 
-    // FASE 2: Dipanggil otomatis saat verifikasi berhasil & portal terbuka
+    // FASE 2: Saat sukses masuk portal -> Teks layar tetap "WAIT... VERIFYING YOUR CREDENTIALS...", "Welcome Back, Boss..." hanya diucapkan
     window.completeQmapsVerificationOverlay = function() {
       if (verifyGranted || verifyCompleted) return;
       verifyGranted = true;
@@ -7872,33 +7871,30 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       const statusEl = document.getElementById('vbootStatusText');
       if (!overlay) return;
 
-      if (!overlay.classList.contains('is-visible')) {
-        overlay.classList.add('is-visible');
-      }
-
+      if (statusEl) statusEl.textContent = 'WAIT... VERIFYING YOUR CREDENTIALS...';
       overlay.classList.add('is-granted');
-      if (statusEl) statusEl.textContent = 'WELCOME BACK, BOSS...';
 
       triggerVerifyFlash();
       playVerifySfx('transform');
 
+      // Langsung mulai memudar masuk ke portal sambil Optimus Prime mengucapkan "Welcome back... Boss..."
       setTimeout(() => {
+        playVerifySfx('whoosh');
+        overlay.classList.add('is-exiting');
+
         speakOptimusLine('Welcome back... Boss...', () => {
           verifyCompleted = true;
-          triggerVerifyFlash();
-          playVerifySfx('whoosh');
-          setTimeout(() => {
-            overlay.classList.add('is-exiting');
-            setTimeout(() => {
-              overlay.classList.remove('is-visible', 'is-granted', 'is-exiting');
-              verifyActive = false;
-            }, 850);
-          }, 180);
         });
-      }, 320);
+
+        setTimeout(() => {
+          overlay.classList.remove('is-visible', 'is-granted', 'is-exiting');
+          verifyActive = false;
+          verifyCompleted = true;
+        }, 900);
+      }, 250);
     };
 
-    // 1. Deteksi otomatis klik pada tombol User Verification / Login
+    // 1. Deteksi klik pada tombol User Verification / Login
     document.addEventListener('click', function(e) {
       const btn = e.target.closest('button, [role="button"], input[type="submit"]');
       if (!btn) return;
@@ -7931,7 +7927,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       observer.observe(appShell, { attributes: true, attributeFilter: ['class', 'style'] });
     }
 
-    // 3. Pengaman jika proses verifikasi gagal/dibatalkan setelah 15 detik
+    // 3. Pengaman pengecekan status #appShell
     setInterval(() => {
       const overlay = document.getElementById('qmapsVerifyOverlay');
       if (overlay && overlay.classList.contains('is-visible') && !verifyGranted) {

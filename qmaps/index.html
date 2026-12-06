@@ -5789,16 +5789,20 @@ let cctvMarkersLayer = null;
           }
         } else {
           loginErrorBox.textContent = 'Your credential is not valid.';
-          loginErrorBox.classList.remove('hidden');
+          loginErrorBox.classList.add('hidden');
           if (typeof window.finishQmapsVerification === 'function') {
             window.finishQmapsVerification(false);
+          } else {
+            loginErrorBox.classList.remove('hidden');
           }
         }
       } catch (err) {
-        loginErrorBox.textContent = err.message || 'Your credential is not valid.';
-        loginErrorBox.classList.remove('hidden');
+        loginErrorBox.textContent = 'Your credential is not valid.';
+        loginErrorBox.classList.add('hidden');
         if (typeof window.finishQmapsVerification === 'function') {
           window.finishQmapsVerification(false);
+        } else {
+          loginErrorBox.classList.remove('hidden');
         }
       } finally {
         loginSubmitBtn.disabled = false;
@@ -8688,7 +8692,12 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           pendingOutcome = null;
           exitTimer = null;
 
-          if (finalOutcome === 'denied' && isLoginErrorBoxShownOnScreen()) {
+          if (finalOutcome === 'denied') {
+            const errBox = document.getElementById('loginErrorBox');
+            if (errBox) {
+              errBox.textContent = 'Your credential is not valid.';
+              errBox.classList.remove('hidden');
+            }
             window.playOptimusInvalidCredentialVoice();
           }
         }, 650);
@@ -8696,12 +8705,16 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         verifyActive = false;
         verifyResult = null;
         pendingOutcome = null;
-        if (finalOutcome === 'denied' && isLoginErrorBoxShownOnScreen()) {
+        if (finalOutcome === 'denied') {
+          const errBox = document.getElementById('loginErrorBox');
+          if (errBox) {
+            errBox.textContent = 'Your credential is not valid.';
+            errBox.classList.remove('hidden');
+          }
           window.playOptimusInvalidCredentialVoice();
         }
       }
     }
-
     window.finishQmapsVerification = function(isValid) {
       const outcome = Boolean(isValid);
       pendingOutcome = outcome;

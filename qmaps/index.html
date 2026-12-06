@@ -5639,6 +5639,7 @@ let cctvMarkersLayer = null;
       loginSubmitBtn.disabled = true;
       loginBtnSpinner.classList.remove('hidden');
       loginBtnLabel.textContent = 'VERIFYING YOUR CREDENTIAL';
+      loginErrorBox.textContent = '';
       loginErrorBox.classList.add('hidden');
 
       if (typeof window.startQmapsVerificationOverlay === 'function') {
@@ -5667,13 +5668,14 @@ let cctvMarkersLayer = null;
           try { localStorage.setItem('qmaps_sr_points', JSON.stringify(state.srPoints)); } catch (e) {}
           state.monitoringLinks = res.links || [];
           state.dbHeaders = res.dbHeaders || [];
-renderMyMenuLinks(state.monitoringLinks);
+          renderMyMenuLinks(state.monitoringLinks);
           state.allowedRegions = res.user.allowedRegions || [res.user.region];
           state.isSupervisorOrAbove = Boolean(res.user.isSupervisorOrAbove);
           state.callsheetInfoMessage = res.customerMessage || '';
           state.hasAutoZoomedToNearest = false;
           state.selectedTargetOutletId = null;
-         enterDashboard(res.user, state.outlets.length === 0 && !state.isSupervisorOrAbove);
+
+          enterDashboard(res.user, state.outlets.length === 0 && !state.isSupervisorOrAbove);
           showToast(`Selamat datang, ${res.user.name} (${res.user.position})!`, 'success');
 
           if (typeof window.finishQmapsVerification === 'function') {

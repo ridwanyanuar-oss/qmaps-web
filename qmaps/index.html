@@ -622,9 +622,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 32px;
+    gap: 36px;
     position: relative;
-    padding: 24px 48px;
+    padding: 28px 52px;
     overflow: visible;
     transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -672,7 +672,26 @@
     animation: circleShockwaveOut 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
-  /* 3. Kilatan Flash Lingkaran Penuh (Circular Flash -> Fade Out) */
+  /* 3. Cincin Pengunci Ketukan Mekanikal Berkelanjutan */
+  .boot-mech-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 250px;
+    height: 250px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%) scale(1.35);
+    border: 1.5px solid rgba(125, 211, 252, 0.85);
+    box-shadow: 0 0 22px rgba(56, 189, 248, 0.7), inset 0 0 16px rgba(224, 242, 254, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+  .boot-mech-ring.is-snapping {
+    animation: mechRingSnap 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  /* 4. Kilatan Flash Lingkaran Penuh */
   .boot-impact-flash {
     position: absolute;
     left: 50%;
@@ -711,14 +730,78 @@
     animation: luxurySlideLeft 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards;
   }
 
-  .boot-divider {
-    width: 1.5px;
-    height: 0px;
+  /* GARIS MIRING EFEK CAKAR PANJANG BERGERAK (3 Bilah Tajam Sejajar) */
+  .boot-claw-divider {
     position: relative;
-    z-index: 6;
-    background: linear-gradient(180deg, transparent, rgba(56, 189, 248, 0.8), #ffffff, rgba(56, 189, 248, 0.8), transparent);
-    box-shadow: 0 0 18px rgba(125, 211, 252, 0.9);
-    animation: expandDivider 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.88s forwards;
+    width: 34px;
+    height: 145px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 7;
+    transform: rotate(25deg);
+    pointer-events: none;
+  }
+  .boot-claw-blade {
+    position: absolute;
+    width: 2.5px;
+    height: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(56, 189, 248, 0.85) 20%,
+      #ffffff 50%,
+      rgba(56, 189, 248, 0.85) 80%,
+      transparent 100%
+    );
+    box-shadow: 0 0 14px #38bdf8, 0 0 26px rgba(224, 242, 254, 0.95);
+    clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+    transform-origin: top center;
+    transform: scaleY(0);
+    opacity: 0;
+  }
+  /* Bilah cakar utama (tengah paling panjang) */
+  .boot-claw-blade.blade-center {
+    height: 155px;
+    width: 3px;
+    animation:
+      clawSlashStrike 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.88s forwards,
+      clawEnergyFlow 1.3s ease-in-out 1.35s infinite alternate;
+  }
+  /* Bilah cakar pendamping kiri & kanan */
+  .boot-claw-blade.blade-left {
+    left: 5px;
+    height: 118px;
+    width: 2px;
+    animation:
+      clawSlashStrike 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.96s forwards,
+      clawEnergyFlow 1.3s ease-in-out 1.45s infinite alternate;
+  }
+  .boot-claw-blade.blade-right {
+    right: 5px;
+    height: 118px;
+    width: 2px;
+    animation:
+      clawSlashStrike 0.45s cubic-bezier(0.16, 1, 0.3, 1) 1.04s forwards,
+      clawEnergyFlow 1.3s ease-in-out 1.55s infinite alternate;
+  }
+
+  /* Kilatan sabetan partikel meluncur sepanjang garis cakar */
+  .boot-claw-spark {
+    position: absolute;
+    width: 4px;
+    height: 36px;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, transparent, #ffffff, #7dd3fc, transparent);
+    box-shadow: 0 0 16px #ffffff, 0 0 28px #38bdf8;
+    top: -15%;
+    opacity: 0;
+    animation: clawSparkGlide 1.15s cubic-bezier(0.4, 0, 0.2, 1) 1.1s infinite;
+  }
+
+  .boot-claw-divider.is-beat .boot-claw-blade {
+    filter: brightness(1.7) drop-shadow(0 0 18px #ffffff);
   }
 
   .boot-logo-right {
@@ -746,7 +829,7 @@
 
   /* Multi-Ring HUD Spinner */
   .boot-hud-spinner-wrap {
-    margin-top: 42px;
+    margin-top: 38px;
     position: relative;
     z-index: 6;
     width: 42px;
@@ -836,12 +919,29 @@
     35%  { transform: scale(1.045); filter: drop-shadow(0 0 26px rgba(186, 230, 253, 0.9)) brightness(1.22); }
     100% { transform: scale(1); filter: drop-shadow(0 6px 20px rgba(56, 189, 248, 0.3)); }
   }
-  @keyframes expandDivider {
-    from { height: 0px; opacity: 0; }
-    to   { height: 68px; opacity: 1; }
+
+  /* Keyframes Sabetan Cakar Panjang */
+  @keyframes clawSlashStrike {
+    0%   { opacity: 0; transform: scaleY(0) translateY(-18px); }
+    65%  { opacity: 1; transform: scaleY(1.08) translateY(4px); }
+    100% { opacity: 0.92; transform: scaleY(1) translateY(0); }
+  }
+  @keyframes clawEnergyFlow {
+    0%   { opacity: 0.72; transform: scaleY(0.96); }
+    100% { opacity: 1;    transform: scaleY(1.06); }
+  }
+  @keyframes clawSparkGlide {
+    0%   { top: -15%; opacity: 0; }
+    20%  { opacity: 1; }
+    80%  { opacity: 1; }
+    100% { top: 95%; opacity: 0; }
   }
 
-  /* Keyframes Cahaya Lingkaran: Membesar -> Meledak -> Fade Out Menghilang Bersih */
+  @keyframes mechRingSnap {
+    0%   { opacity: 0.9; transform: translate(-50%, -50%) scale(1.42); border-width: 2px; }
+    65%  { opacity: 0.7; transform: translate(-50%, -50%) scale(0.42); border-width: 1.5px; }
+    100% { opacity: 0;   transform: translate(-50%, -50%) scale(0.22); }
+  }
   @keyframes circleGrowExplodeFade {
     0%   { opacity: 0.12; transform: translate(-50%, -50%) scale(0.05); }
     18%  { opacity: 0.55; transform: translate(-50%, -50%) scale(0.28); }
@@ -883,39 +983,7 @@
     0%   { left: -55%; }
     100% { left: 110%; }
   }
-
-  /* Efek Visual Pengiring Ketukan "Ch - Ck - Ch - Ck - Clank" */
-  .boot-mech-ring {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 240px;
-    height: 240px;
-    border-radius: 50%;
-    transform: translate(-50%, -50%) scale(1.35);
-    border: 1.5px solid rgba(125, 211, 252, 0.85);
-    box-shadow: 0 0 22px rgba(56, 189, 248, 0.7), inset 0 0 16px rgba(224, 242, 254, 0.45);
-    opacity: 0;
-    pointer-events: none;
-    z-index: 5;
-  }
-  .boot-mech-ring.is-snapping {
-    animation: mechRingSnap 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  }
-  .boot-divider.is-beat {
-    animation: dividerBeatPulse 0.22s ease-out;
-  }
-  @keyframes mechRingSnap {
-    0%   { opacity: 0.95; transform: translate(-50%, -50%) scale(1.45); border-width: 2.5px; }
-    65%  { opacity: 0.75; transform: translate(-50%, -50%) scale(0.45); border-width: 1.5px; }
-    100% { opacity: 0;    transform: translate(-50%, -50%) scale(0.25); }
-  }
-  @keyframes dividerBeatPulse {
-    0%   { transform: scaleY(1.35) scaleX(2.4); box-shadow: 0 0 32px #ffffff, 0 0 48px #38bdf8; }
-    100% { transform: scaleY(1) scaleX(1); box-shadow: 0 0 18px rgba(125, 211, 252, 0.9); }
-  }
 </style>
-
   
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
@@ -935,8 +1003,13 @@
            alt="Q-MAPS Portal" class="boot-real-logo" />
     </div>
 
-    <!-- Garis Pertemuan Tengah -->
-    <div id="bootDivider" class="boot-divider"></div>
+    <!-- Pemisah Tengah: Garis Miring Efek Cakar Panjang Bergerak -->
+    <div id="bootClawDivider" class="boot-claw-divider">
+      <div class="boot-claw-blade blade-left"></div>
+      <div class="boot-claw-blade blade-center"></div>
+      <div class="boot-claw-blade blade-right"></div>
+      <div class="boot-claw-spark"></div>
+    </div>
 
     <!-- Sisi Kanan: Logo Asli KT&G TSPM -->
     <div class="boot-logo-right">
@@ -973,6 +1046,8 @@
     let transformStarted = false;
     let voiceStarted = false;
     let bootDismissed = false;
+    let beatIntervalId = null;
+    let beatCounter = 0;
 
     function triggerElegantLogoEnergize() {
       const logos = document.querySelectorAll('#qmapsBootOverlay .boot-real-logo');
@@ -983,10 +1058,11 @@
       });
     }
 
-    // Visual Pengiring Setiap Ketukan "Ch - Ck - Ch - Ck - Clank"
+    // Ketukan Visual Mekanikal Berkelanjutan (Berjalan terus sampai masuk ke portal)
     function triggerMechanicalBeat(step) {
+      if (bootDismissed) return;
       const ring = document.getElementById('bootMechRing');
-      const divider = document.getElementById('bootDivider');
+      const claw = document.getElementById('bootClawDivider');
       const leftLogo = document.querySelector('#qmapsBootOverlay .boot-logo-left .boot-real-logo');
       const rightLogo = document.querySelector('#qmapsBootOverlay .boot-logo-right .boot-real-logo');
 
@@ -995,36 +1071,49 @@
         void ring.offsetWidth;
         ring.classList.add('is-snapping');
       }
-      if (divider) {
-        divider.classList.remove('is-beat');
-        void divider.offsetWidth;
-        divider.classList.add('is-beat');
+      if (claw) {
+        claw.classList.remove('is-beat');
+        void claw.offsetWidth;
+        claw.classList.add('is-beat');
+        // Sedikit sudut hentakan cakar pada tiap ketukan
+        const angle = step % 2 === 1 ? 27 : 23;
+        claw.style.transform = `rotate(${angle}deg) scale(${step % 5 === 0 ? 1.08 : 1.02})`;
+        setTimeout(() => {
+          if (claw) claw.style.transform = 'rotate(25deg) scale(1)';
+        }, 140);
       }
 
-      // Gerakan penguncian mekanikal bergantian pada tiap ketukan (step 1..5)
-      const isFinalLock = step === 5;
-      const targetLogos = isFinalLock
+      const isPowerBeat = step % 5 === 0;
+      const targetLogos = isPowerBeat
         ? [leftLogo, rightLogo]
         : (step % 2 === 1 ? [leftLogo] : [rightLogo]);
 
       targetLogos.forEach((logo, idx) => {
         if (!logo || !logo.animate) return;
-        const shiftX = isFinalLock ? (idx === 0 ? 4 : -4) : (step % 2 === 1 ? 5 : -5);
-        const scaleVal = isFinalLock ? 1.06 : 1.035;
+        const shiftX = isPowerBeat ? (idx === 0 ? 4 : -4) : (step % 2 === 1 ? 4.5 : -4.5);
+        const scaleVal = isPowerBeat ? 1.055 : 1.032;
         logo.animate([
-          { transform: 'translateX(0) scale(1)', filter: 'drop-shadow(0 0 18px rgba(186, 230, 253, 0.9)) brightness(1.3)' },
-          { transform: `translateX(${shiftX}px) scale(${scaleVal})`, filter: 'drop-shadow(0 0 26px rgba(56, 189, 248, 1)) brightness(1.45)' },
+          { transform: 'translateX(0) scale(1)', filter: 'drop-shadow(0 0 18px rgba(186, 230, 253, 0.85)) brightness(1.25)' },
+          { transform: `translateX(${shiftX}px) scale(${scaleVal})`, filter: 'drop-shadow(0 0 26px rgba(56, 189, 248, 1)) brightness(1.42)' },
           { transform: 'translateX(0) scale(1)', filter: 'drop-shadow(0 6px 20px rgba(56, 189, 248, 0.3)) brightness(1)' }
-        ], { duration: isFinalLock ? 320 : 190, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+        ], { duration: isPowerBeat ? 260 : 175, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
       });
     }
 
-    // Jalankan 5 ketukan visual sinkron dengan irama transform.mp3
-    function scheduleMechanicalVisualBeats() {
-      const beatOffsets = [0, 165, 335, 510, 700]; // ms selaras dengan 5 ketukan ch-ck-ch-ck-clank
-      beatOffsets.forEach((delayMs, index) => {
-        setTimeout(() => triggerMechanicalBeat(index + 1), delayMs);
-      });
+    // Mulai siklus ketukan mekanikal terus-menerus sampai layar boot ditutup
+    function startContinuousMechanicalBeats() {
+      if (beatIntervalId) return;
+      beatCounter = 1;
+      triggerMechanicalBeat(beatCounter);
+      beatIntervalId = setInterval(() => {
+        if (bootDismissed) {
+          clearInterval(beatIntervalId);
+          beatIntervalId = null;
+          return;
+        }
+        beatCounter++;
+        triggerMechanicalBeat(beatCounter);
+      }, 210); // Ritme ketukan cepat presisi sampai akhir
     }
 
     function triggerVisualFlash(mode = 'impact') {
@@ -1044,7 +1133,7 @@
 
       if (mode === 'impact') {
         triggerElegantLogoEnergize();
-        scheduleMechanicalVisualBeats();
+        startContinuousMechanicalBeats();
         const stage = document.querySelector('#qmapsBootOverlay .boot-stage');
         if (stage && stage.animate) {
           stage.animate([
@@ -1060,6 +1149,11 @@
     const dismissBoot = () => {
       if (bootDismissed) return;
       bootDismissed = true;
+      if (beatIntervalId) {
+        clearInterval(beatIntervalId);
+        beatIntervalId = null;
+      }
+
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) return;
 
@@ -1121,32 +1215,31 @@
           g.connect(ctx.destination);
           src.start(now);
         } else {
-          const beats = [
-            { t: 0.00, f1: 720,  f2: 260,  d: 0.14, gain: 0.42 },
-            { t: 0.165,f1: 310,  f2: 880,  d: 0.15, gain: 0.40 },
-            { t: 0.335,f1: 960,  f2: 290,  d: 0.15, gain: 0.44 },
-            { t: 0.510,f1: 360,  f2: 1080, d: 0.16, gain: 0.42 },
-            { t: 0.700,f1: 1180, f2: 145,  d: 0.34, gain: 0.52 }
-          ];
-          beats.forEach(b => {
+          // 12 ketukan mekanikal terus menerus sampai akhir
+          for (let i = 0; i < 12; i++) {
+            const t = i * 0.21;
+            const isUp = i % 2 === 1;
+            const f1 = isUp ? 320 : 880;
+            const f2 = isUp ? 980 : 180;
             const osc = ctx.createOscillator();
             const bp = ctx.createBiquadFilter();
             const g = ctx.createGain();
             osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(b.f1, now + b.t);
-            osc.frequency.exponentialRampToValueAtTime(b.f2, now + b.t + b.d);
+            osc.frequency.setValueAtTime(f1, now + t);
+            osc.frequency.exponentialRampToValueAtTime(f2, now + t + 0.14);
             bp.type = 'bandpass';
-            bp.frequency.setValueAtTime((b.f1 + b.f2) * 0.65, now + b.t);
+            bp.frequency.setValueAtTime((f1 + f2) * 0.65, now + t);
             bp.Q.value = 6.0;
-            g.gain.setValueAtTime(0.001, now + b.t);
-            g.gain.exponentialRampToValueAtTime(b.gain, now + b.t + 0.015);
-            g.gain.exponentialRampToValueAtTime(0.0001, now + b.t + b.d);
+            const vol = i < 5 ? 0.42 : 0.16;
+            g.gain.setValueAtTime(0.001, now + t);
+            g.gain.exponentialRampToValueAtTime(vol, now + t + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.15);
             osc.connect(bp);
             bp.connect(g);
             g.connect(ctx.destination);
-            osc.start(now + b.t);
-            osc.stop(now + b.t + b.d + 0.02);
-          });
+            osc.start(now + t);
+            osc.stop(now + t + 0.16);
+          }
         }
       } catch (e) {}
     }
@@ -1245,7 +1338,7 @@
       const aTransform = document.getElementById('bootTransformSfx');
       if (aTransform) {
         aTransform.volume = 0.78;
-        aTransform.playbackRate = 1.12;
+        aTransform.playbackRate = 1.05;
         const p = aTransform.play();
         if (p && typeof p.then === 'function') {
           p.then(() => { transformStarted = true; })
@@ -1287,7 +1380,7 @@
         part1.onstart = () => {
           voiceStarted = true;
           fadeAudioVolume(aWhoosh, 0.08, 220);
-          fadeAudioVolume(aTransform, 0.12, 220);
+          fadeAudioVolume(aTransform, 0.14, 220);
           triggerOptimusCyberneticResonance(0.95);
         };
 

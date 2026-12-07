@@ -3675,8 +3675,9 @@
              <div>
                <label class="block font-bold text-slate-600 mb-0.5">In-Out</label>
                <select id="editOrgInOut" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800">
-                 <option value="IN">IN</option>
-                 <option value="OUT">OUT</option>
+                 <option value="">-</option>
+                 <option value="INNER">INNER</option>
+                 <option value="OUTER">OUTER</option>
                </select>
              </div>
              <div>
@@ -3690,7 +3691,7 @@
                Batal
              </button>
              <button type="submit" id="saveOrgEditBtn" class="px-4 py-1.5 bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-bold rounded-xs cursor-pointer shadow-xs">
-               💾 Simpan ke D1 &amp; Sheet
+               💾 Simpan
              </button>
            </div>
          </form>
@@ -9157,7 +9158,7 @@ window.openOrgEditModal = function(nik) {
     document.getElementById('editOrgLeader').value = readColVal(row, ['leader']);
     document.getElementById('editOrgNikDriver').value = readColVal(row, ['nik_driver', 'nikDriver']);
     document.getElementById('editOrgDriver').value = readColVal(row, ['driver']);
-    document.getElementById('editOrgInOut').value = readColVal(row, ['in_out', 'inOut']).toUpperCase() || 'IN';
+    document.getElementById('editOrgInOut').value = readColVal(row, ['in_out', 'inOut']).toUpperCase() || '';
     document.getElementById('editOrgWhatsapp').value = readColVal(row, ['sr_whatsapp', 'whatsapp']);
 
     document.getElementById('orgEditModal').classList.remove('hidden');
@@ -9227,7 +9228,7 @@ window.openOrgEditModal = function(nik) {
     } finally {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '💾 Simpan ke D1 & Sheet';
+        btn.textContent = '💾 Simpan';
       }
     }
   };

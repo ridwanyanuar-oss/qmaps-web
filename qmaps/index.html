@@ -2604,6 +2604,12 @@
                     </button>
                   </li>
                   <li>
+                    <button type="button" data-sidebar-leaf="user-mgmt" onclick="selectSidebarLeaf(this); openUserManagementModule()" class="gnis-tree-node w-full text-left">
+                      <span class="gnis-doc-icon">≡</span>
+                      <span class="truncate">User Management</span>
+                    </button>
+                  </li>
+                  <li>
                     <button type="button" data-sidebar-leaf="profile" onclick="selectSidebarLeaf(this); switchTab('profile')" class="gnis-tree-node w-full text-left">
                       <span class="gnis-doc-icon">≡</span>
                       <span class="truncate">Setting My Environment</span>
@@ -3607,6 +3613,108 @@
          </div>
        </div>
      </section>
+
+        <!-- ================================================================ -->
+        <!-- TAB BARU: USER MANAGEMENT (HAK AKSES & OTORISASI USER)           -->
+        <!-- ================================================================ -->
+        <section id="tab-user-mgmt" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]">
+          <!-- Action Toolbar Atas -->
+          <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-extrabold text-[#2B547E]">🔐 User Management &amp; Access Control.</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="usrMgmtInquiryBtn" onclick="runUserMgmtInquiry(true)"
+                class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="10.5" cy="10.5" r="6.5"></circle>
+                  <line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line>
+                </svg>
+                <span>Inquiry</span>
+              </button>
+              <button type="button" onclick="saveUserMgmtPermissions()"
+                class="px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#2B547E] text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
+                💾 Save Access
+              </button>
+              <button type="button" onclick="closeUserManagementModule(); switchTab('utama')"
+                class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
+                Close
+              </button>
+            </div>
+          </div>
+
+          <!-- Filter Box -->
+          <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-4 gap-x-4 gap-y-1.5 text-[10.5px] shrink-0">
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">WH</label>
+              <select id="usrMgmtFilterWh" onchange="filterUserMgmtRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">POSITION</label>
+              <select id="usrMgmtFilterPos" onchange="filterUserMgmtRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">NIK / NAME</label>
+              <input type="text" id="usrMgmtSearchInput" onkeyup="filterUserMgmtRows()" placeholder="Cari NIK atau Nama..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" />
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">STATUS</label>
+              <select id="usrMgmtFilterStatus" onchange="filterUserMgmtRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+                <option value="ALL">ALL</option>
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="SUSPENDED">SUSPENDED</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Header Bar Jumlah Row -->
+          <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
+            <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
+              <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
+              <span>User Role &amp; Menu Authorization MNT.</span>
+              <span id="usrMgmtShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 users loaded)</span>
+            </div>
+            <span class="text-[10px] text-slate-500 font-semibold">Centang hak akses modul &amp; status aktif user di bawah</span>
+          </div>
+
+          <!-- Frame Tabel User Management -->
+          <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+            <div class="w-full h-full overflow-x-scroll overflow-y-scroll">
+              <table class="w-full border-collapse text-[10.5px] whitespace-nowrap">
+                <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none">
+                  <tr>
+                    <th class="w-10 border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">NIK</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-left">User Name</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Position</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">WH / Area</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Region</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Scope Data</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Live Map</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Cust Inquiry</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Program View</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Live CCTV</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">System Mgr</th>
+                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Account Status</th>
+                    <th class="px-2.5 py-1.5 text-center">Last Login</th>
+                  </tr>
+                </thead>
+                <tbody id="usrMgmtBody" class="divide-y divide-slate-200 text-slate-700">
+                  <tr>
+                    <td colspan="14" class="py-12 text-center text-slate-400 font-semibold">Memuat daftar user...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
 
         <!-- Modal Edit Baris Organization Structure -->
      <div id="orgEditModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
@@ -9308,6 +9416,206 @@ window.openOrgAddModal = function() {
     if (typeof orig === 'function') {
       window[fnName] = function(...args) {
         window.closeOrgTableModule();
+        return orig.apply(this, args);
+      };
+    }
+  });
+})();
+</script>
+
+    <script>
+(function() {
+  let usrMgmtRaw = [];
+  let usrMgmtFiltered = [];
+  const STORAGE_KEY = 'qmaps_user_permissions_v1';
+
+  function loadSavedPerms() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (_) { return {}; }
+  }
+
+  function getDefaultPermsForPos(pos) {
+    const p = String(pos || '').toUpperCase().trim();
+    const isTop = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(p);
+    const isLeader = isTop || p === 'HOD' || p.startsWith('SPV');
+    return {
+      scope: isTop ? 'ALL REGION' : (p === 'HOD' ? 'WH SCOPE' : (isLeader ? 'TEAM REG' : 'OWN REG')),
+      map: true,
+      cust: true,
+      prog: true,
+      cctv: isLeader,
+      sysMgr: isTop,
+      status: 'ACTIVE'
+    };
+  }
+
+  window.closeUserManagementModule = function() {
+    const sec = document.getElementById('tab-user-mgmt');
+    if (sec) {
+      sec.classList.add('hidden');
+      sec.classList.remove('flex');
+    }
+  };
+
+  window.openUserManagementModule = function() {
+    if (typeof window.closeOrgTableModule === 'function') window.closeOrgTableModule();
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
+    });
+    ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
+      const el = document.getElementById(`tab-${t}`);
+      if (el) el.classList.add('hidden');
+    });
+
+    const sec = document.getElementById('tab-user-mgmt');
+    if (sec) {
+      sec.classList.remove('hidden');
+      sec.classList.add('flex');
+    }
+
+    const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
+    if (breadcrumb) breadcrumb.textContent = '[SYSMA002M1] System Manager > User Management.';
+
+    window.runUserMgmtInquiry(false);
+  };
+
+  window.runUserMgmtInquiry = async function(notify = true) {
+    const tbody = document.getElementById('usrMgmtBody');
+    const btn = document.getElementById('usrMgmtInquiryBtn');
+    if (btn) btn.disabled = true;
+
+    if (tbody && usrMgmtRaw.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="14" class="py-10 text-center text-blue-600 font-bold">Memuat data user dari Cloudflare D1...</td></tr>';
+    }
+
+    try {
+      const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const json = await resp.json();
+      const users = Array.isArray(json.users) ? json.users : [];
+      const savedPerms = loadSavedPerms();
+
+      usrMgmtRaw = users.map(u => {
+        const nik = String(u.nik || '').trim();
+        const def = getDefaultPermsForPos(u.position);
+        const p = savedPerms[nik] ? { ...def, ...savedPerms[nik] } : def;
+        return {
+          nik,
+          name: String(u.name_sr || u.region || '-').trim(),
+          position: String(u.position || '-').trim(),
+          wh: String(u.wh || u.amo || '-').trim(),
+          region: String(u.region || '-').trim(),
+          loginDate: String(u.login_date || '-').trim(),
+          perms: p
+        };
+      });
+
+      const whSel = document.getElementById('usrMgmtFilterWh');
+      if (whSel) {
+        const prev = whSel.value || 'ALL';
+        whSel.innerHTML = '<option value="ALL">ALL</option>' +
+          [...new Set(usrMgmtRaw.map(u => u.wh).filter(v => v && v !== '-'))].sort()
+            .map(w => `<option value="${w}">${w}</option>`).join('');
+        if ([...whSel.options].some(o => o.value === prev)) whSel.value = prev;
+      }
+
+      const posSel = document.getElementById('usrMgmtFilterPos');
+      if (posSel) {
+        const prev = posSel.value || 'ALL';
+        posSel.innerHTML = '<option value="ALL">ALL</option>' +
+          [...new Set(usrMgmtRaw.map(u => u.position).filter(v => v && v !== '-'))].sort()
+            .map(p => `<option value="${p}">${p}</option>`).join('');
+        if ([...posSel.options].some(o => o.value === prev)) posSel.value = prev;
+      }
+
+      window.filterUserMgmtRows();
+      if (notify && typeof showToast === 'function') {
+        showToast(`Data User Management diperbarui (${usrMgmtFiltered.length} user).`, 'success');
+      }
+    } catch (err) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="14" class="py-8 text-center text-rose-600 font-semibold">Gagal memuat user: ${err.message}</td></tr>`;
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.toggleUsrPerm = function(nik, field, val) {
+    const item = usrMgmtRaw.find(u => u.nik === String(nik));
+    if (!item) return;
+    item.perms[field] = val;
+    if (field === 'status') window.filterUserMgmtRows();
+  };
+
+  window.filterUserMgmtRows = function() {
+    const fWh = (document.getElementById('usrMgmtFilterWh')?.value || 'ALL').toUpperCase();
+    const fPos = (document.getElementById('usrMgmtFilterPos')?.value || 'ALL').toUpperCase();
+    const fSearch = (document.getElementById('usrMgmtSearchInput')?.value || '').trim().toUpperCase();
+    const fStatus = (document.getElementById('usrMgmtFilterStatus')?.value || 'ALL').toUpperCase();
+
+    usrMgmtFiltered = usrMgmtRaw.filter(u => {
+      if (fWh !== 'ALL' && u.wh.toUpperCase() !== fWh) return false;
+      if (fPos !== 'ALL' && u.position.toUpperCase() !== fPos) return false;
+      if (fStatus !== 'ALL' && u.perms.status.toUpperCase() !== fStatus) return false;
+      if (fSearch && !u.nik.toUpperCase().includes(fSearch) && !u.name.toUpperCase().includes(fSearch)) return false;
+      return true;
+    });
+
+    const lbl = document.getElementById('usrMgmtShowingLabel');
+    if (lbl) lbl.textContent = `(${usrMgmtFiltered.length} / ${usrMgmtRaw.length} users loaded)`;
+
+    const tbody = document.getElementById('usrMgmtBody');
+    if (!tbody) return;
+
+    if (usrMgmtFiltered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="14" class="py-8 text-center text-slate-400">Tidak ada user yang cocok dengan filter.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = usrMgmtFiltered.map((u, idx) => {
+      const nikEsc = u.nik.replace(/'/g, "\\'");
+      const isAct = u.perms.status === 'ACTIVE';
+      return `
+        <tr class="hover:bg-[#EBF4FF]">
+          <td class="border-r border-slate-200 px-2 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${idx + 1}</td>
+          <td class="border-r border-slate-200 px-2.5 py-1 text-center bg-[#E6F4EA] font-bold text-slate-800">${u.nik}</td>
+          <td class="border-r border-slate-200 px-2.5 py-1 font-semibold text-slate-800">${u.name}</td>
+          <td class="border-r border-slate-200 px-2.5 py-1 text-center font-bold text-[#2B547E]">${u.position}</td>
+          <td class="border-r border-slate-200 px-2.5 py-1 text-center">${u.wh}</td>
+          <td class="border-r border-slate-200 px-2.5 py-1 text-center font-semibold">${u.region}</td>
+          <td class="border-r border-slate-200 px-2 py-1 text-center">
+            <span class="px-1.5 py-0.5 rounded-xs bg-sky-50 border border-sky-200 text-sky-800 text-[9.5px] font-bold">${u.perms.scope}</span>
+          </td>
+          <td class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${u.perms.map ? 'checked' : ''} onchange="toggleUsrPerm('${nikEsc}','map',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
+          <td class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${u.perms.cust ? 'checked' : ''} onchange="toggleUsrPerm('${nikEsc}','cust',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
+          <td class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${u.perms.prog ? 'checked' : ''} onchange="toggleUsrPerm('${nikEsc}','prog',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
+          <td class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${u.perms.cctv ? 'checked' : ''} onchange="toggleUsrPerm('${nikEsc}','cctv',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
+          <td class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${u.perms.sysMgr ? 'checked' : ''} onchange="toggleUsrPerm('${nikEsc}','sysMgr',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
+          <td class="border-r border-slate-200 px-2 py-1 text-center">
+            <select onchange="toggleUsrPerm('${nikEsc}','status',this.value)" class="px-1.5 py-0.5 rounded-xs border text-[9.5px] font-extrabold cursor-pointer ${isAct ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-rose-50 border-rose-300 text-rose-700'}">
+              <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
+              <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
+            </select>
+          </td>
+          <td class="px-2.5 py-1 text-center text-slate-500">${u.loginDate}</td>
+        </tr>
+      `;
+    }).join('');
+  };
+
+  window.saveUserMgmtPermissions = function() {
+    const map = {};
+    usrMgmtRaw.forEach(u => { map[u.nik] = u.perms; });
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(map)); } catch (_) {}
+    if (typeof showToast === 'function') {
+      showToast('Pengaturan hak akses User Management berhasil disimpan!', 'success');
+    }
+  };
+
+  ['switchTab', 'openCustomerDatabase', 'openSalesDetailView', 'openMyMenuItem', 'openOrgTableModule'].forEach(fnName => {
+    const orig = window[fnName];
+    if (typeof orig === 'function') {
+      window[fnName] = function(...args) {
+        window.closeUserManagementModule();
         return orig.apply(this, args);
       };
     }

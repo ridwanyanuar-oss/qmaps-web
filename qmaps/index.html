@@ -8902,6 +8902,40 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     }
   };
 
+ function getOrgTableSortRank(row) {
+    const pos = readColVal(row, ['position']).toUpperCase().replace(/\s+/g, ' ').trim();
+    const wh  = readColVal(row, ['wh']).toUpperCase().replace(/\s+/g, ' ').trim();
+    const amo = readColVal(row, ['amo']).toUpperCase().replace(/\s+/g, ' ').trim();
+
+    // 1. KELOMPOK ATAS: Posisi SR (Urut WH -> Position SR-WS, SR-RT, SR-MO)
+    if (pos === 'SR' || pos.startsWith('SR-') || pos.startsWith('SR ')) {
+      let whRank = 9;
+      if (wh.includes('BANJARMASIN')) whRank = 1;
+      else if (wh.includes('BATULICIN')) whRank = 2;
+      else if (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI')) whRank = 3;
+
+      let posRank = 9;
+      if (pos === 'SR-WS') posRank = 1;
+      else if (pos === 'SR-RT') posRank = 2;
+      else if (pos === 'SR-MO') posRank = 3;
+
+      return (whRank * 10) + posRank;
+    }
+
+    // 2. KELOMPOK BAWAH: Urutan Spesifik Supervisor, HOD & Area Manager
+    if (pos === 'SPV-WS' && wh.includes('BANJARMASIN')) return 101;
+    if (pos === 'SPV-RT' && wh.includes('BANJARMASIN')) return 102;
+    if (pos === 'HOD' && wh.includes('BATULICIN')) return 103;
+    if (pos === 'HOD' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 104;
+    if (pos === 'SPV-RT' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 105;
+    if (pos === 'AREA MANAGER' && amo.includes('BANJARMASIN')) return 106;
+
+    if (pos.startsWith('SPV')) return 107;
+    if (pos === 'HOD') return 108;
+    if (pos === 'AREA MANAGER') return 109;
+    return 199;
+  }
+
   window.filterOrgTableRows = function() {
     const fAmo = (document.getElementById('orgTblFilterAmo')?.value || 'ALL').toUpperCase();
     const fWh = (document.getElementById('orgTblFilterWh')?.value || 'ALL').toUpperCase();
@@ -8912,26 +8946,39 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     const fInOut = (document.getElementById('orgTblFilterInOut')?.value || 'ALL').toUpperCase();
     const fUnit = (document.getElementById('orgTblFilterUnit')?.value || 'ALL').toUpperCase();
 
-    orgTblFiltered = orgTblRaw.filter(u => {
-      const vAmo = readColVal(u, ['amo']).toUpperCase();
-      const vWh = readColVal(u, ['wh']).toUpperCase();
-      const vCh = readColVal(u, ['chanel', 'channel']).toUpperCase();
-      const vReg = readColVal(u, ['region']).toUpperCase();
-      const vLeader = readColVal(u, ['leader']).toUpperCase();
-      const vSrName = readColVal(u, ['name_sr', 'name']).toUpperCase();
-      const vInOut = readColVal(u, ['in_out', 'inOut']).toUpperCase();
-      const vUnit = readColVal(u, ['unit']).toUpperCase();
+    orgTblFiltered = orgTblRaw
+      .filter(u => {
+        const vAmo = readColVal(u, ['amo']).toUpperCase();
+        const vWh = readColVal(u, ['wh']).toUpperCase();
+        const vCh = readColVal(u, ['chanel', 'channel']).toUpperCase();
+        const vReg = readColVal(u, ['region']).toUpperCase();
+        const vLeader = readColVal(u, ['leader']).toUpperCase();
+        const vSrName = readColVal(u, ['name_sr', 'name']).toUpperCase();
+        const vInOut = readColVal(u, ['in_out', 'inOut']).toUpperCase();
+        const vUnit = readColVal(u, ['unit']).toUpperCase();
 
-      if (fAmo !== 'ALL' && vAmo !== fAmo) return false;
-      if (fWh !== 'ALL' && vWh !== fWh) return false;
-      if (fCh !== 'ALL' && vCh !== fCh) return false;
-      if (fReg !== 'ALL' && (!isSrRow(u) || vReg !== fReg)) return false;
-      if (fLeader !== 'ALL' && vLeader !== fLeader) return false;
-      if (fName && (!isSrRow(u) || !vSrName.includes(fName))) return false;
-      if (fInOut !== 'ALL' && vInOut !== fInOut) return false;
-      if (fUnit !== 'ALL' && vUnit !== fUnit) return false;
-      return true;
-    });
+        if (fAmo !== 'ALL' && vAmo !== fAmo) return false;
+        if (fWh !== 'ALL' && vWh !== fWh) return false;
+        if (fCh !== 'ALL' && vCh !== fCh) return false;
+        if (fReg !== 'ALL' && (!isSrRow(u) || vReg !== fReg)) return false;
+        if (fLeader !== 'ALL' && vLeader !== fLeader) return false;
+        if (fName && (!isSrRow(u) || !vSrName.includes(fName))) return false;
+        if (fInOut !== 'ALL' && vInOut !== fInOut) return false;
+        if (fUnit !== 'ALL' && vUnit !== fUnit) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const rankDiff = getOrgTableSortRank(a) - getOrgTableSortRank(b);
+        if (rankDiff !== 0) return rankDiff;
+
+        const regA = readColVal(a, ['region']).toUpperCase();
+        const regB = readColVal(b, ['region']).toUpperCase();
+        if (regA !== regB) return regA.localeCompare(regB);
+
+        const nameA = readColVal(a, ['name_sr', 'name']).toUpperCase();
+        const nameB = readColVal(b, ['name_sr', 'name']).toUpperCase();
+        return nameA.localeCompare(nameB);
+      });
 
     const lbl = document.getElementById('orgTblShowingLabel');
     if (lbl) lbl.textContent = `(${orgTblFiltered.length} / ${orgTblRaw.length} rows loaded)`;
@@ -8964,7 +9011,6 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       `;
     }).join('');
   };
-
   window.exportOrgTableExcel = function() {
     if (!orgTblFiltered.length) {
       if (typeof showToast === 'function') showToast('Tidak ada data untuk di-download.', 'warning');

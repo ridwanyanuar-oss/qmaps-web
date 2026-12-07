@@ -6692,7 +6692,6 @@ function playStreetSnapClickSound() {
     if (ctx.state === 'suspended') ctx.resume();
     const now = ctx.currentTime;
 
-    // Sama persis dengan bunyi beep terminal di awal scan CCTV (880 Hz -> 1120 Hz)
     const beep = ctx.createOscillator();
     const gain = ctx.createGain();
     beep.type = 'square';
@@ -6709,7 +6708,7 @@ function playStreetSnapClickSound() {
   } catch (_) {}
 }
 
-function playGoogleEarthWhooshSound(totalSec = 18.8) {
+function playGoogleEarthWhooshSound(totalSec = 20.5) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
   try {
@@ -6893,7 +6892,6 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
       .catch(() => {});
   };
 
-  // Reverse Geocoding & Polygon batas (country menggunakan polygon_threshold=0.03 agar vektor batas negara ringan & instan tampil di Globe 3D)
   fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(tLat)}&lon=${encodeURIComponent(tLng)}&polygon_geojson=1&accept-language=id`)
     .then(r => r.ok ? r.json() : null)
     .then(data => {
@@ -6980,9 +6978,9 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
     containerBox.appendChild(svContainer);
   }
 
-  // Total durasi 19.0 detik agar tahap COUNTRY dan ISLAND bertahan lama dengan garis vektor jelas sebelum menukik
-  const TOTAL_DURATION_MS = 19000;
-  playGoogleEarthWhooshSound(18.8);
+  // Total durasi 20.8 detik agar ritme Country, Island, Province, City, District, Subdistrict, Street sama rata (±1.55 detik per tahap)
+  const TOTAL_DURATION_MS = 20800;
+  playGoogleEarthWhooshSound(20.5);
 
   if (globeBox && typeof Globe !== 'undefined') {
     globeBox.innerHTML = '';
@@ -7046,20 +7044,22 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
       }
     };
 
-    // Porsi COUNTRY diperpanjang (0.31 -> 0.45 = ±2.66 detik penuh) & ISLAND (0.45 -> 0.54 = ±1.71 detik)
+    // Ritme seragam ±1.55 detik (7.5%) per tingkat wilayah:
+    // Country (0.285->0.36), Island (0.36->0.435), Province (0.435->0.51),
+    // City (0.51->0.585), District/Kecamatan (0.585->0.66), Subdistrict/Kelurahan (0.66->0.735), Street (0.735->0.81)
     const STAGES = [
-      { maxP: 0.11, key: 'galaxy',      zoom: 3,  radius: 15,     color: '#38bdf8', label: () => 'GALAXY • ORBITING' },
-      { maxP: 0.24, key: 'earth',       zoom: 3,  radius: 15,     color: '#38bdf8', label: () => 'EARTH • GLOBAL ROTATION' },
-      { maxP: 0.31, key: 'continent',   zoom: 4,  radius: 12,     color: '#38bdf8', label: () => `CONTINENT • ${geoLabels.continent}` },
-      { maxP: 0.45, key: 'country',     zoom: 5,  radius: 8.0,    color: '#f59e0b', label: () => `COUNTRY • ${geoLabels.country}` },
-      { maxP: 0.54, key: 'island',      zoom: 6,  radius: 4.2,    color: '#38bdf8', label: () => `ISLAND • ${geoLabels.island}` },
-      { maxP: 0.60, key: 'province',    zoom: 8,  radius: 1.6,    color: '#10b981', label: () => `PROVINCE • ${geoLabels.province}` },
-      { maxP: 0.65, key: 'city',        zoom: 11, radius: 0.14,   color: '#eab308', label: () => `CITY • ${geoLabels.city}` },
-      { maxP: 0.70, key: 'district',    zoom: 13, radius: 0.045,  color: '#f97316', label: () => `DISTRICT • ${geoLabels.district}` },
-      { maxP: 0.74, key: 'subdistrict', zoom: 15, radius: 0.015,  color: '#ec4899', label: () => `SUBDISTRICT • ${geoLabels.subdistrict}` },
-      { maxP: 0.78, key: 'street',      zoom: 17, radius: 0.004,  color: '#06b6d4', label: () => `STREET • ${geoLabels.street}` },
-      { maxP: 0.96, key: 'streetview',  zoom: 18, radius: 0.002,  color: '#38bdf8', label: () => `STREET VIEW 360° • ${geoLabels.street}` },
-      { maxP: 1.00, key: 'here',        zoom: 17, radius: 0.001,  color: '#22c55e', label: () => `HERE • ${geoLabels.street} (${coordStr})` }
+      { maxP: 0.100, key: 'galaxy',      zoom: 3,  radius: 15,     color: '#38bdf8', label: () => 'GALAXY • ORBITING' },
+      { maxP: 0.220, key: 'earth',       zoom: 3,  radius: 15,     color: '#38bdf8', label: () => 'EARTH • GLOBAL ROTATION' },
+      { maxP: 0.285, key: 'continent',   zoom: 4,  radius: 12,     color: '#38bdf8', label: () => `CONTINENT • ${geoLabels.continent}` },
+      { maxP: 0.360, key: 'country',     zoom: 5,  radius: 8.0,    color: '#f59e0b', label: () => `COUNTRY • ${geoLabels.country}` },
+      { maxP: 0.435, key: 'island',      zoom: 6,  radius: 4.2,    color: '#38bdf8', label: () => `ISLAND • ${geoLabels.island}` },
+      { maxP: 0.510, key: 'province',    zoom: 8,  radius: 1.6,    color: '#10b981', label: () => `PROVINCE • ${geoLabels.province}` },
+      { maxP: 0.585, key: 'city',        zoom: 11, radius: 0.14,   color: '#eab308', label: () => `CITY • ${geoLabels.city}` },
+      { maxP: 0.660, key: 'district',    zoom: 13, radius: 0.045,  color: '#f97316', label: () => `DISTRICT • ${geoLabels.district}` },
+      { maxP: 0.735, key: 'subdistrict', zoom: 15, radius: 0.015,  color: '#ec4899', label: () => `SUBDISTRICT • ${geoLabels.subdistrict}` },
+      { maxP: 0.810, key: 'street',      zoom: 17, radius: 0.004,  color: '#06b6d4', label: () => `STREET • ${geoLabels.street}` },
+      { maxP: 0.965, key: 'streetview',  zoom: 18, radius: 0.002,  color: '#38bdf8', label: () => `STREET VIEW 360° • ${geoLabels.street}` },
+      { maxP: 1.000, key: 'here',        zoom: 17, radius: 0.001,  color: '#22c55e', label: () => `HERE • ${geoLabels.street} (${coordStr})` }
     ];
 
     const easeInOutCubic = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -7121,12 +7121,13 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
           showStagePolygon(st.key, st.radius, st.color);
         }
 
+        // Kecepatan kamera Leaflet disamakan seragam (1.25 detik halus) untuk Province, City, District, Subdistrict, dan Street
         if (leafletDiveStarted && mapObj && ['island', 'province', 'city', 'district', 'subdistrict', 'street'].includes(st.key)) {
           try {
             mapObj.flyTo([tLat, tLng], st.zoom, {
               animate: true,
-              duration: 0.78,
-              easeLinearity: 0.35
+              duration: 1.25,
+              easeLinearity: 0.25
             });
           } catch (_) {}
         }
@@ -7137,15 +7138,15 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
         hudBadge.textContent = nextLabel;
       }
 
-      // Fase 1 (0% - 56%):
-      // - 0%..24%: Orbit keliling bumi
-      // - 24%..34%: Menukik ke Continent & berhenti anggun di ketinggian Country (alt 0.85)
-      // - 34%..45%: Tahan pandangan di Country agar garis vektor batas negara terlihat jelas
-      // - 45%..55%: Menukik dari Country ke Island & Province
-      if (rawP <= 0.56) {
-        const orbitPhase = Math.min(1, rawP / 0.24);
-        const toCountryPhase = rawP <= 0.24 ? 0 : Math.min(1, (rawP - 0.24) / 0.10);
-        const countryToIslandPhase = rawP <= 0.45 ? 0 : Math.min(1, (rawP - 0.45) / 0.10);
+      // Fase 1 (0% - 45%):
+      // - 0%..22%: Orbit keliling bumi
+      // - 22%..29.5%: Menukik ke Continent & Country (alt 0.85)
+      // - 29.5%..36%: Jeda anggun di Country (±1.35 detik)
+      // - 36%..44%: Menukik mulus dari Country ke Island (alt 0.28)
+      if (rawP <= 0.45) {
+        const orbitPhase = Math.min(1, rawP / 0.22);
+        const toCountryPhase = rawP <= 0.22 ? 0 : Math.min(1, (rawP - 0.22) / 0.075);
+        const countryToIslandPhase = rawP <= 0.36 ? 0 : Math.min(1, (rawP - 0.36) / 0.08);
 
         const orbitEase = easeInOutSine(orbitPhase);
         const c1Ease = easeInOutCubic(toCountryPhase);
@@ -7175,8 +7176,8 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
         earth.pointOfView({ lat: curLat, lng: curLng, altitude: curAlt }, 0);
       }
 
-      // Fase 2 (Mulai 52% - 78%): Cross-fade mulus ke Citra Satelit Leaflet setelah Country & Island selesai ditampilkan di Globe 3D
-      if (rawP >= 0.52 && !leafletDiveStarted) {
+      // Fase 2 (Mulai 42% - 81%): Cross-fade mulus ke Citra Satelit Leaflet & zoom seragam tiap tahap wilayah
+      if (rawP >= 0.42 && !leafletDiveStarted) {
         leafletDiveStarted = true;
         globeBox.style.transition = 'opacity 0.65s ease-in-out';
         globeBox.style.opacity = '0';
@@ -7185,8 +7186,8 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
           try {
             mapObj.flyTo([tLat, tLng], st.zoom, {
               animate: true,
-              duration: 0.75,
-              easeLinearity: 0.35
+              duration: 1.25,
+              easeLinearity: 0.25
             });
           } catch (_) {}
         }
@@ -7197,8 +7198,8 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
         }, 700);
       }
 
-      // Fase 3 (78% - 96%): Google Street View 360° (4x Klik Putar Kanan Tajam 0° -> 90° -> 180° -> 270° -> 360°)
-      if (rawP >= 0.78 && !landingStarted) {
+      // Fase 3 (81% - 96.5%): Google Street View 360° (4x Klik Putar Kanan Tajam 0° -> 90° -> 180° -> 270° -> 360°)
+      if (rawP >= 0.81 && !landingStarted) {
         if (!streetViewStarted) {
           streetViewStarted = true;
           if (svContainer) {
@@ -7207,7 +7208,7 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
           }
         }
 
-        const svProgress = Math.min(0.999, (rawP - 0.78) / 0.18);
+        const svProgress = Math.min(0.999, (rawP - 0.81) / 0.155);
         const quarterStep = Math.min(4, Math.floor(svProgress * 5));
         if (quarterStep !== lastSvQuarterStep) {
           lastSvQuarterStep = quarterStep;
@@ -7215,8 +7216,8 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
         }
       }
 
-      // Fase 4 (Mulai 96%): Tutup Street View, hapus poligon sementara, dan mendarat presisi di "HERE"
-      if (rawP >= 0.96 && !landingStarted) {
+      // Fase 4 (Mulai 96.5%): Tutup Street View, hapus poligon sementara, dan mendarat presisi di "HERE"
+      if (rawP >= 0.965 && !landingStarted) {
         landingStarted = true;
         if (svContainer) {
           svContainer.style.opacity = '0';
@@ -7259,7 +7260,6 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
     mapObj.flyTo([tLat, tLng], 17, { animate: true, duration: 1.5 });
   }
 };
-
     
     
     function enterDashboard(user, shouldFetchCallsheet = true) {

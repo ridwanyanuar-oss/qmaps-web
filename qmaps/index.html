@@ -2598,7 +2598,7 @@
                 </div>
                 <ul id="systemManagerSubmenu" class="gnis-tree-leaf-list">
                   <li>
-                    <button type="button" data-sidebar-leaf="org-table" onclick="selectSidebarLeaf(this); openOrgTableModule()" class="gnis-tree-node w-full text-left">
+                    <button type="button" data-sidebar-leaf="org-table" onclick="selectSidebarLeaf(this); openOrgChartModule()" class="gnis-tree-node w-full text-left">
                       <span class="gnis-doc-icon">≡</span>
                       <span class="truncate">Organization Structure</span>
                     </button>
@@ -3071,36 +3071,6 @@
             </div>
           </div>
 
-<!-- Organization Chart Hierarki Bertingkat ke Bawah -->
-        <div id="orgChartSection" class="flex flex-col bg-white">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-        <div class="gnis-section-title">
-          <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▶</span>
-          <span>Organization Structure &amp; Reporting Line</span>
-        </div>
-        <div class="flex items-center gap-1.5">
-<button id="btnOrgExpandAll" type="button" onclick="toggleAllOrgNodes(true)" class="px-2.5 py-0.5 bg-[#3A5F85] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer transition">
-  Expand All
-</button>
-<button id="btnOrgCollapseAll" type="button" onclick="toggleAllOrgNodes(false)" class="px-2.5 py-0.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer transition">
-  Collapse
-</button>
-<button id="btnOrgFullscreen" type="button" onclick="toggleOrgFullscreen()" class="px-2.5 py-0.5 bg-slate-700 hover:bg-slate-800 text-white border border-slate-700 text-[10px] font-bold rounded-xs cursor-pointer transition">
-  ⛶ Full Screen
-</button>
-        </div>
-      </div>
-
-      <div id="orgTreeScrollBox" class="org-tree-scroll max-h-[600px]">
-            <div id="orgScaleWrapper" class="org-scale-wrapper">
-              <div id="orgChartRootContainer" class="org-tree">
-                <div class="text-slate-400 text-[11px] py-6">Memuat bagan organisasi...</div>
-              </div>
-            </div>
-          </div>
-        </div>
-        
-
           <!-- Section 3: System Environment (Gaya GNIS) -->
           <div>
             <div class="flex items-center justify-between mb-1.5">
@@ -3498,133 +3468,52 @@
         </section>
 
 <!-- ================================================================ -->
-     <!-- TAB BARU: ORGANIZATION STRUCTURE TABLE (DATA LVL JSON)           -->
-     <!-- ================================================================ -->
-     <section id="tab-org-table" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]">
-       <!-- Action Toolbar Atas -->
-       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-         <div class="flex items-center gap-1.5">
-           <span class="text-[11px] font-extrabold text-[#2B547E]">🏢 Organization Structure.</span>
-         </div>
-         <div class="flex items-center gap-1.5">
-           <button type="button" id="orgTblInquiryBtn" onclick="runOrgTableInquiry(true)"
-             class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
-             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-               <circle cx="10.5" cy="10.5" r="6.5"></circle>
-               <line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line>
-             </svg>
-             <span>Inquiry</span>
-           </button>
-           <button type="button" onclick="exportOrgTableExcel()"
-             class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
-             Excel
-           </button>
-           <button type="button" onclick="closeOrgTableModule(); switchTab('utama')"
-             class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
-             Close
-           </button>
-         </div>
-       </div>
+        <!-- TAB BARU: ORGANIZATION STRUCTURE (BAGAN POHON REPORTING LINE)    -->
+        <!-- ================================================================ -->
+        <section id="tab-org-chart" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-white">
+          <div id="orgChartSection" class="flex-1 flex flex-col bg-white min-h-0">
+            <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
+              <div class="gnis-section-title">
+                <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▶</span>
+                <span>Organization Structure &amp; Reporting Line</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button id="btnOrgExpandAll" type="button" onclick="toggleAllOrgNodes(true)" class="px-2.5 py-0.5 bg-[#3A5F85] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer transition">
+                  Expand All
+                </button>
+                <button id="btnOrgCollapseAll" type="button" onclick="toggleAllOrgNodes(false)" class="px-2.5 py-0.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer transition">
+                  Collapse
+                </button>
+                <button id="btnOrgFullscreen" type="button" onclick="toggleOrgFullscreen()" class="px-2.5 py-0.5 bg-slate-700 hover:bg-slate-800 text-white border border-slate-700 text-[10px] font-bold rounded-xs cursor-pointer transition">
+                  ⛶ Full Screen
+                </button>
+                <button type="button" onclick="closeOrgChartModule(); switchTab('utama')" class="px-2.5 py-0.5 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer transition">
+                  Close
+                </button>
+              </div>
+            </div>
 
-       <!-- Filter Box 2 Baris x 4 Kolom: (AMO | REGION | LEADER | IN-OUT) / (WH | CH | NAME | UNIT) -->
-       <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-4 gap-x-4 gap-y-1.5 text-[10.5px] shrink-0">
-         <div class="flex items-center gap-1.5">
-           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">AMO</label>
-           <select id="orgTblFilterAmo" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-700">
-             <option value="ALL">ALL</option>
-           </select>
-         </div>
-
-         <div class="flex items-center gap-1.5">
-           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">REGION</label>
-           <select id="orgTblFilterRegion" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
-             <option value="ALL">ALL</option>
-           </select>
-         </div>
-
-         <div class="flex items-center gap-1.5">
-           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">LEADER</label>
-           <select id="orgTblFilterLeader" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
-             <option value="ALL">ALL</option>
-           </select>
-         </div>
-
-         <div class="flex items-center gap-1.5">
-           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">IN-OUT</label>
-           <select id="orgTblFilterInOut" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
-             <option value="ALL">ALL</option>
-           </select>
-         </div>
-
-         <div class="flex items-center gap-1.5">
-           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">WH</label>
-           <select id="orgTblFilterWh" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-700">
-             <option value="ALL">ALL</option>
-           </select>
-         </div>
-
-         <div class="flex items-center gap-1.5">
-           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">CHANNEL</label>
-           <select id="orgTblFilterChanel" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
-             <option value="ALL">ALL</option>
-           </select>
-         </div>
-
-         <div class="flex items-center gap-1.5">
-           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">SR-NAME</label>
-           <select id="orgTblFilterName" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
-             <option value="ALL">ALL</option>
-           </select>
-         </div>
-
-         <div class="flex items-center gap-1.5">
-           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">UNIT</label>
-           <select id="orgTblFilterUnit" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
-             <option value="ALL">ALL</option>
-           </select>
-         </div>
-       </div>
-
-       <!-- Header Bar Jumlah Row + Button Add User di Seberangnya -->
-       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
-         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
-           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
-           <span>Organization Structure MNT.</span>
-           <span id="orgTblShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
-         </div>
-
-         <button type="button" onclick="openOrgAddModal()"
-           class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors shrink-0">
-           <span>+ Add User</span>
-         </button>
-       </div>
-
-       <!-- Frame Tabel Utama -->
-       <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-         <div class="w-full h-full overflow-x-scroll overflow-y-scroll">
-           <table id="orgTblGrid" class="w-full table-fixed border-collapse text-[10.5px] whitespace-nowrap">
-             <thead id="orgTblHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
-             <tbody id="orgTblBody" class="divide-y divide-slate-200 text-slate-700">
-               <tr>
-                 <td class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data Lvl JSON...</td>
-               </tr>
-             </tbody>
-           </table>
-         </div>
-       </div>
-     </section>
+            <div id="orgTreeScrollBox" class="org-tree-scroll flex-1 h-full max-h-none">
+              <div id="orgScaleWrapper" class="org-scale-wrapper">
+                <div id="orgChartRootContainer" class="org-tree">
+                  <div class="text-slate-400 text-[11px] py-6">Memuat bagan organisasi...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <!-- ================================================================ -->
-        <!-- TAB BARU: USER MANAGEMENT (HAK AKSES & OTORISASI USER)           -->
+        <!-- TAB BARU: USER MANAGEMENT & ACCESS CONTROL TABLE                 -->
         <!-- ================================================================ -->
-        <section id="tab-user-mgmt" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]">
+        <section id="tab-org-table" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]">
           <!-- Action Toolbar Atas -->
           <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-1.5">
               <span class="text-[11px] font-extrabold text-[#2B547E]">🔐 User Management &amp; Access Control.</span>
             </div>
             <div class="flex items-center gap-1.5">
-              <button type="button" id="usrMgmtInquiryBtn" onclick="runUserMgmtInquiry(true)"
+              <button type="button" id="orgTblInquiryBtn" onclick="runOrgTableInquiry(true)"
                 class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
                 <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="10.5" cy="10.5" r="6.5"></circle>
@@ -3632,83 +3521,102 @@
                 </svg>
                 <span>Inquiry</span>
               </button>
-              <button type="button" onclick="saveUserMgmtPermissions()"
+              <button type="button" onclick="exportOrgTableExcel()"
+                class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
+                Excel
+              </button>
+              <button type="button" onclick="saveOrgAccessPermissions()"
                 class="px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#2B547E] text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
                 💾 Save Access
               </button>
-              <button type="button" onclick="closeUserManagementModule(); switchTab('utama')"
+              <button type="button" onclick="closeOrgTableModule(); switchTab('utama')"
                 class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
                 Close
               </button>
             </div>
           </div>
 
-          <!-- Filter Box -->
+          <!-- Filter Box 2 Baris x 4 Kolom -->
           <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-4 gap-x-4 gap-y-1.5 text-[10.5px] shrink-0">
             <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">AMO</label>
+              <select id="orgTblFilterAmo" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">REGION</label>
+              <select id="orgTblFilterRegion" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">LEADER</label>
+              <select id="orgTblFilterLeader" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">IN-OUT</label>
+              <select id="orgTblFilterInOut" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-1.5">
               <label class="w-20 text-right font-semibold text-slate-600 shrink-0">WH</label>
-              <select id="usrMgmtFilterWh" onchange="filterUserMgmtRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-700">
+              <select id="orgTblFilterWh" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-700">
                 <option value="ALL">ALL</option>
               </select>
             </div>
 
             <div class="flex items-center gap-1.5">
-              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">POSITION</label>
-              <select id="usrMgmtFilterPos" onchange="filterUserMgmtRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">CHANNEL</label>
+              <select id="orgTblFilterChanel" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
                 <option value="ALL">ALL</option>
               </select>
             </div>
 
             <div class="flex items-center gap-1.5">
-              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">NIK / NAME</label>
-              <input type="text" id="usrMgmtSearchInput" onkeyup="filterUserMgmtRows()" placeholder="Cari NIK atau Nama..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" />
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">SR-NAME</label>
+              <select id="orgTblFilterName" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+                <option value="ALL">ALL</option>
+              </select>
             </div>
 
             <div class="flex items-center gap-1.5">
-              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">STATUS</label>
-              <select id="usrMgmtFilterStatus" onchange="filterUserMgmtRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+              <label class="w-20 text-right font-semibold text-slate-600 shrink-0">UNIT</label>
+              <select id="orgTblFilterUnit" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
                 <option value="ALL">ALL</option>
-                <option value="ACTIVE">ACTIVE</option>
-                <option value="SUSPENDED">SUSPENDED</option>
               </select>
             </div>
           </div>
 
-          <!-- Header Bar Jumlah Row -->
+          <!-- Header Bar Jumlah Row + Button Add User -->
           <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
             <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
               <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
-              <span>User Role &amp; Menu Authorization MNT.</span>
-              <span id="usrMgmtShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 users loaded)</span>
+              <span>User Management &amp; Access Control MNT.</span>
+              <span id="orgTblShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
             </div>
-            <span class="text-[10px] text-slate-500 font-semibold">Centang hak akses modul &amp; status aktif user di bawah</span>
+
+            <button type="button" onclick="openOrgAddModal()"
+              class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors shrink-0">
+              <span>+ Add User</span>
+            </button>
           </div>
 
-          <!-- Frame Tabel User Management -->
+          <!-- Frame Tabel Utama -->
           <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
             <div class="w-full h-full overflow-x-scroll overflow-y-scroll">
-              <table class="w-full border-collapse text-[10.5px] whitespace-nowrap">
-                <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none">
+              <table id="orgTblGrid" class="w-full table-fixed border-collapse text-[10.5px] whitespace-nowrap">
+                <thead id="orgTblHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
+                <tbody id="orgTblBody" class="divide-y divide-slate-200 text-slate-700">
                   <tr>
-                    <th class="w-10 border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">NIK</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-left">User Name</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Position</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">WH / Area</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Region</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Scope Data</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Live Map</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Cust Inquiry</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Program View</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Live CCTV</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">System Mgr</th>
-                    <th class="border-r border-slate-300 px-2.5 py-1.5 text-center">Account Status</th>
-                    <th class="px-2.5 py-1.5 text-center">Last Login</th>
-                  </tr>
-                </thead>
-                <tbody id="usrMgmtBody" class="divide-y divide-slate-200 text-slate-700">
-                  <tr>
-                    <td colspan="14" class="py-12 text-center text-slate-400 font-semibold">Memuat daftar user...</td>
+                    <td class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data...</td>
                   </tr>
                 </tbody>
               </table>
@@ -9000,6 +8908,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 (function() {
   let orgTblRaw = [];
   let orgTblFiltered = [];
+  const PERM_STORAGE_KEY = 'qmaps_user_permissions_v1';
 
   const ORG_TBL_COLS = [
     { label: 'Amo', keys: ['amo'] },
@@ -9020,6 +8929,35 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     { label: 'Login Location', keys: ['login_location', 'loginLocation'] },
     { label: 'Profile', keys: ['profile_url', 'profileUrl'] }
   ];
+
+  const ACCESS_COLS = [
+    { label: 'Scope Data', width: 105 },
+    { label: 'Live Map', width: 72 },
+    { label: 'Cust Inquiry', width: 82 },
+    { label: 'Program View', width: 88 },
+    { label: 'Live CCTV', width: 75 },
+    { label: 'System Mgr', width: 80 },
+    { label: 'Account Status', width: 108 }
+  ];
+
+  function loadSavedPerms() {
+    try { return JSON.parse(localStorage.getItem(PERM_STORAGE_KEY) || '{}'); } catch (_) { return {}; }
+  }
+
+  function getDefaultPermsForPos(pos) {
+    const p = String(pos || '').toUpperCase().trim();
+    const isTop = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(p);
+    const isLeader = isTop || p === 'HOD' || p.startsWith('SPV');
+    return {
+      scope: isTop ? 'ALL REGION' : (p === 'HOD' ? 'WH SCOPE' : (isLeader ? 'TEAM REG' : 'OWN REG')),
+      map: true,
+      cust: true,
+      prog: true,
+      cctv: isLeader,
+      sysMgr: isTop,
+      status: 'ACTIVE'
+    };
+  }
 
   function readColVal(row, keys) {
     if (!row || typeof row !== 'object') return '';
@@ -9053,6 +8991,58 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
   }
 
+  window.toggleOrgAccessPerm = function(nik, field, val) {
+    const item = orgTblRaw.find(u => readColVal(u, ['nik']) === String(nik));
+    if (!item || !item._perms) return;
+    item._perms[field] = val;
+    if (field === 'status') window.filterOrgTableRows();
+  };
+
+  window.saveOrgAccessPermissions = function() {
+    const map = {};
+    orgTblRaw.forEach(u => {
+      const nik = readColVal(u, ['nik']);
+      if (nik && u._perms) map[nik] = u._perms;
+    });
+    try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(map)); } catch (_) {}
+    if (typeof showToast === 'function') {
+      showToast('Hak akses & status user berhasil disimpan!', 'success');
+    }
+  };
+
+  window.closeOrgChartModule = function() {
+    const sec = document.getElementById('tab-org-chart');
+    if (sec) {
+      sec.classList.add('hidden');
+      sec.classList.remove('flex');
+    }
+  };
+
+  window.openOrgChartModule = function() {
+    window.closeOrgTableModule();
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
+    });
+    ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
+      const el = document.getElementById(`tab-${t}`);
+      if (el) el.classList.add('hidden');
+    });
+
+    const sec = document.getElementById('tab-org-chart');
+    if (sec) {
+      sec.classList.remove('hidden');
+      sec.classList.add('flex');
+    }
+
+    const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
+    if (breadcrumb) breadcrumb.textContent = '[SYSMA001M1] System Manager > Organization Structure & Reporting Line.';
+
+    if (typeof loadAndRenderOrgChart === 'function') {
+      loadAndRenderOrgChart();
+    }
+  };
+
   window.closeOrgTableModule = function() {
     const sec = document.getElementById('tab-org-table');
     if (sec) {
@@ -9061,13 +9051,11 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     }
   };
 
-  window.openOrgTableModule = function() {
+  window.openUserManagementModule = function() {
+    window.closeOrgChartModule();
     ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail'].forEach(id => {
       const el = document.getElementById(id);
-      if (el) {
-        el.classList.add('hidden');
-        el.classList.remove('flex');
-      }
+      if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     });
     ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
       const el = document.getElementById(`tab-${t}`);
@@ -9081,18 +9069,19 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     }
 
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
-    if (breadcrumb) breadcrumb.textContent = '[SYSMA001M1] System Manager > Organization Structure.';
+    if (breadcrumb) breadcrumb.textContent = '[SYSMA002M1] System Manager > User Management & Access Control.';
 
     window.runOrgTableInquiry(false);
   };
-
+    
   window.runOrgTableInquiry = async function(notify = true) {
     const tbody = document.getElementById('orgTblBody');
     const btn = document.getElementById('orgTblInquiryBtn');
+    const totalColsCount = ORG_TBL_COLS.length + ACCESS_COLS.length + 1;
     if (btn) btn.disabled = true;
 
     if (tbody && orgTblRaw.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${ORG_TBL_COLS.length + 1}" class="py-10 text-center text-blue-600 font-bold">Memuat data cepat dari Cloudflare D1...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-10 text-center text-blue-600 font-bold">Memuat data cepat dari Cloudflare D1...</td></tr>`;
     }
 
     try {
@@ -9101,6 +9090,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
       const json = await resp.json();
       const d1Rows = Array.isArray(json.users) ? json.users : [];
+      const savedPerms = loadSavedPerms();
 
       orgTblRaw = d1Rows.map(row => {
         const item = { ...row };
@@ -9108,11 +9098,15 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           const pos = readColVal(item, ['position']).toUpperCase();
           if (pos.includes('-')) item.chanel = pos.split('-')[1] || '';
         }
+        const nik = readColVal(item, ['nik']);
+        const def = getDefaultPermsForPos(readColVal(item, ['position']));
+        item._perms = savedPerms[nik] ? { ...def, ...savedPerms[nik] } : def;
         return item;
       });
 
+      const accessWidth = ACCESS_COLS.reduce((sum, c) => sum + c.width, 0);
       const tbl = document.getElementById('orgTblGrid');
-      if (tbl) tbl.style.width = `${40 + (ORG_TBL_COLS.length * 125)}px`;
+      if (tbl) tbl.style.width = `${40 + (ORG_TBL_COLS.length * 125) + accessWidth}px`;
 
       const thead = document.getElementById('orgTblHead');
       if (thead) {
@@ -9120,15 +9114,14 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           <tr>
             <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
             ${ORG_TBL_COLS.map(c => `<th style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${c.label}">${c.label}</th>`).join('')}
+            ${ACCESS_COLS.map(c => `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;" class="border-r border-slate-300 px-2 py-1.5 text-center bg-[#C7D8EA] truncate" title="${c.label}">${c.label}</th>`).join('')}
           </tr>
         `;
       }
-      
-      // 1. AMO & WH
+
       fillOrgFilterSelect('orgTblFilterAmo', orgTblRaw.map(u => readColVal(u, ['amo'])));
       fillOrgFilterSelect('orgTblFilterWh', orgTblRaw.map(u => readColVal(u, ['wh'])));
 
-      // 2. CH (Chanel): Urutan tetap WS, RT, MO
       const chSelect = document.getElementById('orgTblFilterChanel');
       if (chSelect) {
         const prevCh = chSelect.value || 'ALL';
@@ -9140,19 +9133,12 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         `;
         if (['ALL', 'WS', 'RT', 'MO'].includes(prevCh)) chSelect.value = prevCh;
       }
-      
-      // 3. REGION: Hanya tampilkan Region milik posisi SR
+
       const srRows = orgTblRaw.filter(isSrRow);
       fillOrgFilterSelect('orgTblFilterRegion', srRows.map(u => readColVal(u, ['region'])));
-
-      // 4. LEADER & NAME SR
       fillOrgFilterSelect('orgTblFilterLeader', orgTblRaw.map(u => readColVal(u, ['leader'])));
       fillOrgFilterSelect('orgTblFilterName', srRows.map(u => readColVal(u, ['name_sr', 'name'])));
-
-      // 5. IN-OUT
       fillOrgFilterSelect('orgTblFilterInOut', orgTblRaw.map(u => readColVal(u, ['in_out', 'inOut'])));
-
-      // 6. UNIT: Hanya VAN atau MOTOR saja
       fillOrgFilterSelect('orgTblFilterUnit', ['VAN', 'MOTOR']);
 
       window.filterOrgTableRows();
@@ -9161,7 +9147,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }
     } catch (err) {
       if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="${ORG_TBL_COLS.length + 1}" class="py-8 text-center text-rose-600 font-semibold">Gagal mengambil data D1: ${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-8 text-center text-rose-600 font-semibold">Gagal mengambil data D1: ${err.message}</td></tr>`;
       }
       if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error');
     } finally {
@@ -9169,12 +9155,11 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     }
   };
 
- function getOrgTableSortRank(row) {
+  function getOrgTableSortRank(row) {
     const pos = readColVal(row, ['position']).toUpperCase().replace(/\s+/g, ' ').trim();
     const wh  = readColVal(row, ['wh']).toUpperCase().replace(/\s+/g, ' ').trim();
     const amo = readColVal(row, ['amo']).toUpperCase().replace(/\s+/g, ' ').trim();
 
-    // 1. KELOMPOK ATAS: Posisi SR (Urut WH -> Position SR-WS, SR-RT, SR-MO)
     if (pos === 'SR' || pos.startsWith('SR-') || pos.startsWith('SR ')) {
       let whRank = 9;
       if (wh.includes('BANJARMASIN')) whRank = 1;
@@ -9189,19 +9174,18 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       return (whRank * 10) + posRank;
     }
 
-    // 2. KELOMPOK BAWAH: Urutan Spesifik Supervisor, HOD & Area Manager
     if (pos === 'SPV-WS' && wh.includes('BANJARMASIN')) return 101;
     if (pos === 'SPV-RT' && wh.includes('BANJARMASIN')) return 102;
     if (pos === 'HOD' && wh.includes('BATULICIN')) return 103;
     if (pos === 'HOD' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 104;
     if (pos === 'SPV-RT' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 105;
     if (pos === 'AREA MANAGER' && amo.includes('BANJARMASIN')) return 106;
-   if (pos === 'CHIEF ADMIN') return 107;
-  if (pos === 'FMS') return 108;
+    if (pos === 'CHIEF ADMIN') return 107;
+    if (pos === 'FMS') return 108;
 
-    if (pos.startsWith('SPV')) return 107;
-    if (pos === 'HOD') return 108;
-    if (pos === 'AREA MANAGER') return 109;
+    if (pos.startsWith('SPV')) return 109;
+    if (pos === 'HOD') return 110;
+    if (pos === 'AREA MANAGER') return 111;
     return 199;
   }
 
@@ -9254,10 +9238,10 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
     const tbody = document.getElementById('orgTblBody');
     if (!tbody) return;
-    const colCount = ORG_TBL_COLS.length + 1;
+    const totalColsCount = ORG_TBL_COLS.length + ACCESS_COLS.length + 1;
 
     if (orgTblFiltered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-8 text-center text-slate-400">Tidak ada data struktur organisasi yang cocok dengan filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-8 text-center text-slate-400">Tidak ada data struktur organisasi yang cocok dengan filter.</td></tr>`;
       return;
     }
 
@@ -9273,15 +9257,46 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       }).join('');
 
       const nikKey = readColVal(row, ['nik']).replace(/'/g, "\\'");
+      const p = row._perms || getDefaultPermsForPos(readColVal(row, ['position']));
+      const isAct = p.status === 'ACTIVE';
+
+      const accessCells = `
+        <td style="width:105px;min-width:105px;max-width:105px;" class="border-r border-slate-200 px-2 py-1 text-center">
+          <span class="px-1.5 py-0.5 rounded-xs bg-sky-50 border border-sky-200 text-sky-800 text-[9.5px] font-bold">${p.scope}</span>
+        </td>
+        <td style="width:72px;min-width:72px;max-width:72px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center">
+          <input type="checkbox" ${p.map ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','map',this.checked)" class="cursor-pointer accent-[#2B547E]" />
+        </td>
+        <td style="width:82px;min-width:82px;max-width:82px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center">
+          <input type="checkbox" ${p.cust ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','cust',this.checked)" class="cursor-pointer accent-[#2B547E]" />
+        </td>
+        <td style="width:88px;min-width:88px;max-width:88px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center">
+          <input type="checkbox" ${p.prog ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','prog',this.checked)" class="cursor-pointer accent-[#2B547E]" />
+        </td>
+        <td style="width:75px;min-width:75px;max-width:75px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center">
+          <input type="checkbox" ${p.cctv ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','cctv',this.checked)" class="cursor-pointer accent-[#2B547E]" />
+        </td>
+        <td style="width:80px;min-width:80px;max-width:80px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center">
+          <input type="checkbox" ${p.sysMgr ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','sysMgr',this.checked)" class="cursor-pointer accent-[#2B547E]" />
+        </td>
+        <td style="width:108px;min-width:108px;max-width:108px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
+          <select onchange="toggleOrgAccessPerm('${nikKey}','status',this.value)" class="px-1.5 py-0.5 rounded-xs border text-[9.5px] font-extrabold cursor-pointer ${isAct ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-rose-50 border-rose-300 text-rose-700'}">
+            <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
+            <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
+          </select>
+        </td>
+      `;
 
       return `
-        <tr ondblclick="openOrgEditModal('${nikKey}')" title="Klik dua kali untuk mengedit baris ini" class="hover:bg-[#EBF4FF] cursor-pointer select-none">
+        <tr ondblclick="openOrgEditModal('${nikKey}')" title="Klik dua kali untuk mengedit data user" class="hover:bg-[#EBF4FF] cursor-pointer select-none">
           <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${idx + 1}</td>
           ${cells}
+          ${accessCells}
         </tr>
       `;
     }).join('');
-        };
+  };
+
   window.exportOrgTableExcel = function() {
     if (!orgTblFiltered.length) {
       if (typeof showToast === 'function') showToast('Tidak ada data untuk di-download.', 'warning');
@@ -9292,8 +9307,21 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       return;
     }
     const sheetData = [
-      ['No', ...ORG_TBL_COLS.map(c => c.label)],
-      ...orgTblFiltered.map((row, i) => [i + 1, ...ORG_TBL_COLS.map(c => readColVal(row, c.keys))])
+      ['No', ...ORG_TBL_COLS.map(c => c.label), 'Scope Data', 'Live Map', 'Cust Inquiry', 'Program View', 'Live CCTV', 'System Mgr', 'Account Status'],
+      ...orgTblFiltered.map((row, i) => {
+        const p = row._perms || getDefaultPermsForPos(readColVal(row, ['position']));
+        return [
+          i + 1,
+          ...ORG_TBL_COLS.map(c => readColVal(row, c.keys)),
+          p.scope,
+          p.map ? 'YES' : 'NO',
+          p.cust ? 'YES' : 'NO',
+          p.prog ? 'YES' : 'NO',
+          p.cctv ? 'YES' : 'NO',
+          p.sysMgr ? 'YES' : 'NO',
+          p.status
+        ];
+      })
     ];
     const ws = XLSX.utils.aoa_to_sheet(sheetData);
     const wb = XLSX.utils.book_new();
@@ -9302,7 +9330,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     if (typeof showToast === 'function') showToast(`File Excel (${orgTblFiltered.length} rows) berhasil di-download!`, 'success');
   };
 
-window.openOrgAddModal = function() {
+  window.openOrgAddModal = function() {
     document.getElementById('orgEditForm')?.reset();
     document.getElementById('editOrgOriginalNik').value = '';
     const titleEl = document.getElementById('orgEditModalTitle');
@@ -9373,7 +9401,6 @@ window.openOrgAddModal = function() {
     const gsAction = isNewUser ? 'addOrgRow' : 'updateOrgRow';
 
     try {
-      // 1. Simpan / Update langsung ke Cloudflare D1
       const d1Resp = await fetch(d1Endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -9382,7 +9409,6 @@ window.openOrgAddModal = function() {
       const d1Json = await d1Resp.json();
       if (!d1Json.success) throw new Error(d1Json.message || 'Gagal menyimpan ke D1');
 
-      // 2. Simpan / Update langsung ke Google Sheets 'Lvl' via Apps Script
       let sheetNote = '';
       if (typeof callAppsScript === 'function') {
         try {
@@ -9410,212 +9436,13 @@ window.openOrgAddModal = function() {
       }
     }
   };
-  
+
   ['switchTab', 'openCustomerDatabase', 'openSalesDetailView', 'openMyMenuItem'].forEach(fnName => {
     const orig = window[fnName];
     if (typeof orig === 'function') {
       window[fnName] = function(...args) {
         window.closeOrgTableModule();
-        return orig.apply(this, args);
-      };
-    }
-  });
-})();
-</script>
-
-    <script>
-(function() {
-  let usrMgmtRaw = [];
-  let usrMgmtFiltered = [];
-  const STORAGE_KEY = 'qmaps_user_permissions_v1';
-
-  function loadSavedPerms() {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (_) { return {}; }
-  }
-
-  function getDefaultPermsForPos(pos) {
-    const p = String(pos || '').toUpperCase().trim();
-    const isTop = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(p);
-    const isLeader = isTop || p === 'HOD' || p.startsWith('SPV');
-    return {
-      scope: isTop ? 'ALL REGION' : (p === 'HOD' ? 'WH SCOPE' : (isLeader ? 'TEAM REG' : 'OWN REG')),
-      map: true,
-      cust: true,
-      prog: true,
-      cctv: isLeader,
-      sysMgr: isTop,
-      status: 'ACTIVE'
-    };
-  }
-
-  window.closeUserManagementModule = function() {
-    const sec = document.getElementById('tab-user-mgmt');
-    if (sec) {
-      sec.classList.add('hidden');
-      sec.classList.remove('flex');
-    }
-  };
-
-  window.openUserManagementModule = function() {
-    if (typeof window.closeOrgTableModule === 'function') window.closeOrgTableModule();
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
-    });
-    ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
-      const el = document.getElementById(`tab-${t}`);
-      if (el) el.classList.add('hidden');
-    });
-
-    const sec = document.getElementById('tab-user-mgmt');
-    if (sec) {
-      sec.classList.remove('hidden');
-      sec.classList.add('flex');
-    }
-
-    const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
-    if (breadcrumb) breadcrumb.textContent = '[SYSMA002M1] System Manager > User Management.';
-
-    window.runUserMgmtInquiry(false);
-  };
-
-  window.runUserMgmtInquiry = async function(notify = true) {
-    const tbody = document.getElementById('usrMgmtBody');
-    const btn = document.getElementById('usrMgmtInquiryBtn');
-    if (btn) btn.disabled = true;
-
-    if (tbody && usrMgmtRaw.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="14" class="py-10 text-center text-blue-600 font-bold">Memuat data user dari Cloudflare D1...</td></tr>';
-    }
-
-    try {
-      const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const json = await resp.json();
-      const users = Array.isArray(json.users) ? json.users : [];
-      const savedPerms = loadSavedPerms();
-
-      usrMgmtRaw = users.map(u => {
-        const nik = String(u.nik || '').trim();
-        const def = getDefaultPermsForPos(u.position);
-        const p = savedPerms[nik] ? { ...def, ...savedPerms[nik] } : def;
-        return {
-          nik,
-          name: String(u.name_sr || u.region || '-').trim(),
-          position: String(u.position || '-').trim(),
-          wh: String(u.wh || u.amo || '-').trim(),
-          region: String(u.region || '-').trim(),
-          loginDate: String(u.login_date || '-').trim(),
-          perms: p
-        };
-      });
-
-      const whSel = document.getElementById('usrMgmtFilterWh');
-      if (whSel) {
-        const prev = whSel.value || 'ALL';
-        whSel.innerHTML = '<option value="ALL">ALL</option>' +
-          [...new Set(usrMgmtRaw.map(u => u.wh).filter(v => v && v !== '-'))].sort()
-            .map(w => `<option value="${w}">${w}</option>`).join('');
-        if ([...whSel.options].some(o => o.value === prev)) whSel.value = prev;
-      }
-
-      const posSel = document.getElementById('usrMgmtFilterPos');
-      if (posSel) {
-        const prev = posSel.value || 'ALL';
-        posSel.innerHTML = '<option value="ALL">ALL</option>' +
-          [...new Set(usrMgmtRaw.map(u => u.position).filter(v => v && v !== '-'))].sort()
-            .map(p => `<option value="${p}">${p}</option>`).join('');
-        if ([...posSel.options].some(o => o.value === prev)) posSel.value = prev;
-      }
-
-      window.filterUserMgmtRows();
-      if (notify && typeof showToast === 'function') {
-        showToast(`Data User Management diperbarui (${usrMgmtFiltered.length} user).`, 'success');
-      }
-    } catch (err) {
-      if (tbody) tbody.innerHTML = `<tr><td colspan="14" class="py-8 text-center text-rose-600 font-semibold">Gagal memuat user: ${err.message}</td></tr>`;
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  };
-
-  window.toggleUsrPerm = function(nik, field, val) {
-    const item = usrMgmtRaw.find(u => u.nik === String(nik));
-    if (!item) return;
-    item.perms[field] = val;
-    if (field === 'status') window.filterUserMgmtRows();
-  };
-
-  window.filterUserMgmtRows = function() {
-    const fWh = (document.getElementById('usrMgmtFilterWh')?.value || 'ALL').toUpperCase();
-    const fPos = (document.getElementById('usrMgmtFilterPos')?.value || 'ALL').toUpperCase();
-    const fSearch = (document.getElementById('usrMgmtSearchInput')?.value || '').trim().toUpperCase();
-    const fStatus = (document.getElementById('usrMgmtFilterStatus')?.value || 'ALL').toUpperCase();
-
-    usrMgmtFiltered = usrMgmtRaw.filter(u => {
-      if (fWh !== 'ALL' && u.wh.toUpperCase() !== fWh) return false;
-      if (fPos !== 'ALL' && u.position.toUpperCase() !== fPos) return false;
-      if (fStatus !== 'ALL' && u.perms.status.toUpperCase() !== fStatus) return false;
-      if (fSearch && !u.nik.toUpperCase().includes(fSearch) && !u.name.toUpperCase().includes(fSearch)) return false;
-      return true;
-    });
-
-    const lbl = document.getElementById('usrMgmtShowingLabel');
-    if (lbl) lbl.textContent = `(${usrMgmtFiltered.length} / ${usrMgmtRaw.length} users loaded)`;
-
-    const tbody = document.getElementById('usrMgmtBody');
-    if (!tbody) return;
-
-    if (usrMgmtFiltered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="14" class="py-8 text-center text-slate-400">Tidak ada user yang cocok dengan filter.</td></tr>';
-      return;
-    }
-
-    tbody.innerHTML = usrMgmtFiltered.map((u, idx) => {
-      const nikEsc = u.nik.replace(/'/g, "\\'");
-      const isAct = u.perms.status === 'ACTIVE';
-      return `
-        <tr class="hover:bg-[#EBF4FF]">
-          <td class="border-r border-slate-200 px-2 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${idx + 1}</td>
-          <td class="border-r border-slate-200 px-2.5 py-1 text-center bg-[#E6F4EA] font-bold text-slate-800">${u.nik}</td>
-          <td class="border-r border-slate-200 px-2.5 py-1 font-semibold text-slate-800">${u.name}</td>
-          <td class="border-r border-slate-200 px-2.5 py-1 text-center font-bold text-[#2B547E]">${u.position}</td>
-          <td class="border-r border-slate-200 px-2.5 py-1 text-center">${u.wh}</td>
-          <td class="border-r border-slate-200 px-2.5 py-1 text-center font-semibold">${u.region}</td>
-          <td class="border-r border-slate-200 px-2 py-1 text-center">
-            <span class="px-1.5 py-0.5 rounded-xs bg-sky-50 border border-sky-200 text-sky-800 text-[9.5px] font-bold">${u.perms.scope}</span>
-          </td>
-          <td class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${u.perms.map ? 'checked' : ''} onchange="toggleUsrPerm('${nikEsc}','map',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
-          <td class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${u.perms.cust ? 'checked' : ''} onchange="toggleUsrPerm('${nikEsc}','cust',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
-          <td class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${u.perms.prog ? 'checked' : ''} onchange="toggleUsrPerm('${nikEsc}','prog',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
-          <td class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${u.perms.cctv ? 'checked' : ''} onchange="toggleUsrPerm('${nikEsc}','cctv',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
-          <td class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${u.perms.sysMgr ? 'checked' : ''} onchange="toggleUsrPerm('${nikEsc}','sysMgr',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
-          <td class="border-r border-slate-200 px-2 py-1 text-center">
-            <select onchange="toggleUsrPerm('${nikEsc}','status',this.value)" class="px-1.5 py-0.5 rounded-xs border text-[9.5px] font-extrabold cursor-pointer ${isAct ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-rose-50 border-rose-300 text-rose-700'}">
-              <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
-              <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
-            </select>
-          </td>
-          <td class="px-2.5 py-1 text-center text-slate-500">${u.loginDate}</td>
-        </tr>
-      `;
-    }).join('');
-  };
-
-  window.saveUserMgmtPermissions = function() {
-    const map = {};
-    usrMgmtRaw.forEach(u => { map[u.nik] = u.perms; });
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(map)); } catch (_) {}
-    if (typeof showToast === 'function') {
-      showToast('Pengaturan hak akses User Management berhasil disimpan!', 'success');
-    }
-  };
-
-  ['switchTab', 'openCustomerDatabase', 'openSalesDetailView', 'openMyMenuItem', 'openOrgTableModule'].forEach(fnName => {
-    const orig = window[fnName];
-    if (typeof orig === 'function') {
-      window[fnName] = function(...args) {
-        window.closeUserManagementModule();
+        window.closeOrgChartModule();
         return orig.apply(this, args);
       };
     }

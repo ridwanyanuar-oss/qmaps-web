@@ -6241,7 +6241,17 @@ let cachedOrgUsers = [];
       }
 
       const allNames = new Set(allUsers.map(u => norm(u.name)).filter(Boolean));
-   let roots = allUsers.filter(u => !allNames.has(norm(u.leader)));
+      let roots = allUsers.filter(u => !allNames.has(norm(u.leader)));
+
+      if (roots.length === 0) {
+        roots = allUsers.filter(u => norm(u.position) === 'AREA MANAGER');
+      }
+      if (roots.length === 0) {
+        roots = allUsers.filter(u => !norm(u.leader) || norm(u.leader) === '-' || norm(u.leader) === 'HOD');
+      }
+      if (roots.length === 0 && allUsers.length > 0) {
+        roots = [allUsers[0]];
+      }
       
       function buildNodeHtml(person, depth = 0, visited = new Set()) {
         const myId = norm(person.nik) || norm(person.name);

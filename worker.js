@@ -327,8 +327,7 @@ export default {
         if (pos === "AREA MANAGER" || pos === "CHIEF ADMIN" || pos === "FMS") {
           isSupervisorOrAbove = true;
           visibleSr = allSr;
-        } 
-        else if (pos === "HOD") {
+        } else if (pos === "HOD") {
           isSupervisorOrAbove = true;
           visibleSr = allSr.filter(sr => String(sr.wh || "").toUpperCase() === String(matched.wh || "").toUpperCase());
         } else if (pos === "SPV-WS" || pos === "SPV-RT") {
@@ -384,6 +383,8 @@ export default {
           wh: u.wh,
           nikLeader: u.nik_leader,
           leader: u.leader,
+          nikDriver: u.nik_driver || "",
+          driver: u.driver || "",
           photoUrl: u.profile_url || "",
           loginDate: u.login_date || "",
           isLoggedIn: String(u.login_date || "").startsWith(todayStr)

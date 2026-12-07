@@ -3579,13 +3579,18 @@
          </div>
        </div>
 
-       <!-- Header Bar Jumlah Row -->
+       <!-- Header Bar Jumlah Row + Button Add User di Seberangnya -->
        <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
          <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
            <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
            <span>Organization Structure MNT.</span>
            <span id="orgTblShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
          </div>
+
+         <button type="button" onclick="openOrgAddModal()"
+           class="px-2.5 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-2xs transition-colors shrink-0">
+           <span>+ Add User</span>
+         </button>
        </div>
 
        <!-- Frame Tabel Utama -->
@@ -3607,7 +3612,7 @@
      <div id="orgEditModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
        <div class="bg-white border border-slate-400 rounded-xs shadow-xl w-full max-w-2xl overflow-hidden text-[11px]">
          <div class="bg-[#2B547E] text-white px-3.5 py-2 font-bold flex items-center justify-between">
-           <span>✏️ Edit Data Organization Structure (D1 &amp; Sheet Lvl)</span>
+           <span id="orgEditModalTitle">✏️ Edit Data Organization Structure (D1 &amp; Sheet Lvl)</span>
            <button type="button" onclick="closeOrgEditModal()" class="text-white/80 hover:text-white font-bold cursor-pointer">✕</button>
          </div>
 
@@ -9141,9 +9146,20 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     if (typeof showToast === 'function') showToast(`File Excel (${orgTblFiltered.length} rows) berhasil di-download!`, 'success');
   };
 
-window.openOrgEditModal = function(nik) {
+window.openOrgAddModal = function() {
+    document.getElementById('orgEditForm')?.reset();
+    document.getElementById('editOrgOriginalNik').value = '';
+    const titleEl = document.getElementById('orgEditModalTitle');
+    if (titleEl) titleEl.textContent = '➕ Tambah User Baru Organization Structure (D1 & Sheet Lvl)';
+    document.getElementById('orgEditModal').classList.remove('hidden');
+  };
+
+  window.openOrgEditModal = function(nik) {
     const row = orgTblRaw.find(u => readColVal(u, ['nik']) === String(nik));
     if (!row) return;
+
+    const titleEl = document.getElementById('orgEditModalTitle');
+    if (titleEl) titleEl.textContent = '✏️ Edit Data Organization Structure (D1 & Sheet Lvl)';
 
     document.getElementById('editOrgOriginalNik').value = readColVal(row, ['nik']);
     document.getElementById('editOrgNik').value = readColVal(row, ['nik']);
@@ -9194,22 +9210,28 @@ window.openOrgEditModal = function(nik) {
       sr_whatsapp: document.getElementById('editOrgWhatsapp').value.trim()
     };
 
+    const isNewUser = !payload.originalNik;
+    const d1Endpoint = isNewUser
+      ? 'https://ktng.asia/api/org-structure/add'
+      : 'https://ktng.asia/api/org-structure/update';
+    const gsAction = isNewUser ? 'addOrgRow' : 'updateOrgRow';
+
     try {
-      // 1. Update langsung ke Cloudflare D1
-      const d1Resp = await fetch('https://ktng.asia/api/org-structure/update', {
+      // 1. Simpan / Update langsung ke Cloudflare D1
+      const d1Resp = await fetch(d1Endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
       const d1Json = await d1Resp.json();
-      if (!d1Json.success) throw new Error(d1Json.message || 'Gagal update ke D1');
+      if (!d1Json.success) throw new Error(d1Json.message || 'Gagal menyimpan ke D1');
 
-      // 2. Update langsung ke Google Sheets 'Lvl' via Apps Script
+      // 2. Simpan / Update langsung ke Google Sheets 'Lvl' via Apps Script
       let sheetNote = '';
       if (typeof callAppsScript === 'function') {
         try {
           const gsRes = await callAppsScript({
-            action: 'updateOrgRow',
+            action: gsAction,
             data: JSON.stringify(payload)
           });
           sheetNote = (gsRes && gsRes.success) ? ' & Sheet Lvl!' : ' (D1 sukses, cek Sheet Lvl).';
@@ -9221,7 +9243,7 @@ window.openOrgEditModal = function(nik) {
       window.closeOrgEditModal();
       await window.runOrgTableInquiry(false);
       if (typeof showToast === 'function') {
-        showToast('Data berhasil diperbarui di D1' + sheetNote, 'success');
+        showToast((isNewUser ? 'User baru ditambahkan ke D1' : 'Data diperbarui di D1') + sheetNote, 'success');
       }
     } catch (err) {
       if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error');

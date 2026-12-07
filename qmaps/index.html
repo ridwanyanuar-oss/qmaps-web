@@ -6678,10 +6678,12 @@ let cachedOrgUsers = [];
       document.getElementById('dailyPerfBar').style.width = `${pct}%`;
     }
 
-    window._hasPlayedOrbitalIntro = false;
-window._real3dGlobeInstance = null;
+   
 
-function playGoogleEarthWhooshSound() {
+window._hasPlayedOrbitalIntro = false;
+window._earthIntroRafId = null;
+
+function playGoogleEarthWhooshSound(totalSec = 5.4) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
   try {
@@ -6689,22 +6691,21 @@ function playGoogleEarthWhooshSound() {
     if (ctx.state === 'suspended') ctx.resume();
     const now = ctx.currentTime;
 
-    // Bunyi klik halus saat mengunci target
+    // 1. Klik halus pembuka transmisi satelit
     const clickOsc = ctx.createOscillator();
     const clickGain = ctx.createGain();
     clickOsc.type = 'sine';
-    clickOsc.frequency.setValueAtTime(1100, now);
-    clickOsc.frequency.exponentialRampToValueAtTime(420, now + 0.03);
-    clickGain.gain.setValueAtTime(0.18, now);
+    clickOsc.frequency.setValueAtTime(1150, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(440, now + 0.03);
+    clickGain.gain.setValueAtTime(0.16, now);
     clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
     clickOsc.connect(clickGain);
     clickGain.connect(ctx.destination);
     clickOsc.start(now);
     clickOsc.stop(now + 0.04);
 
-    // Suara angin menukik mulus (Google Earth dive whoosh)
-    const dur = 3.2;
-    const bufSize = Math.floor(ctx.sampleRate * dur);
+    // 2. Suara angin menukik panjang & lembut sepanjang 10 tahap zoom
+    const bufSize = Math.floor(ctx.sampleRate * totalSec);
     const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
     const data = noiseBuf.getChannelData(0);
     for (let i = 0; i < bufSize; i++) {
@@ -6716,26 +6717,31 @@ function playGoogleEarthWhooshSound() {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(150, now + 0.2);
-    filter.frequency.exponentialRampToValueAtTime(760, now + 1.6);
-    filter.frequency.exponentialRampToValueAtTime(140, now + dur);
-    filter.Q.value = 1.8;
+    filter.frequency.setValueAtTime(130, now + 0.1);
+    filter.frequency.exponentialRampToValueAtTime(680, now + totalSec * 0.55);
+    filter.frequency.exponentialRampToValueAtTime(140, now + totalSec);
+    filter.Q.value = 1.6;
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.001, now + 0.2);
-    gain.gain.exponentialRampToValueAtTime(0.24, now + 1.3);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    gain.gain.setValueAtTime(0.001, now + 0.1);
+    gain.gain.exponentialRampToValueAtTime(0.22, now + totalSec * 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + totalSec);
 
     noiseSrc.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
-    noiseSrc.start(now + 0.2);
+    noiseSrc.start(now + 0.1);
   } catch (_) {}
 }
 
 window.playEarthToUserZoomIntro = function(forceReplay = false) {
   if (window._hasPlayedOrbitalIntro && !forceReplay) return;
   window._hasPlayedOrbitalIntro = true;
+
+  if (window._earthIntroRafId) {
+    cancelAnimationFrame(window._earthIntroRafId);
+    window._earthIntroRafId = null;
+  }
 
   const mapObj = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : null;
   const globeBox = document.getElementById('real3dEarthContainer');
@@ -6759,20 +6765,31 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
   };
 
   const [tLat, tLng] = getTargetLatLng();
+  const prevLayerKey = window.activeBaseLayerKey || 'default';
 
-  // Siapkan peta jalan Leaflet di belakang layar pada zoom menengah (13) agar tile siap & tidak ada layar hijau
-  if (mapObj) {
-    try {
-      mapObj.stop();
-      mapObj.setView([tLat, tLng], 13, { animate: false });
-    } catch (_) {}
+  // Gunakan sementara citra satelit asli di Leaflet agar transisi dari Globe 3D menyatu 100% mulus
+  if (mapObj && window.mapBaseLayers && window.mapBaseLayers.satellite) {
+    if (window.activeBaseLayerKey && window.mapBaseLayers[window.activeBaseLayerKey]) {
+      mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
+    }
+    window.mapBaseLayers.satellite.addTo(mapObj);
+    window.activeBaseLayerKey = 'satellite';
+    mapObj.stop();
+    mapObj.setView([tLat, tLng], 9, { animate: false });
   }
 
-  // Jalankan Bola Bumi 3D WebGL Realistis (Globe.gl)
+  const TOTAL_DURATION_MS = 5600;
+  playGoogleEarthWhooshSound(5.5);
+
   if (globeBox && typeof Globe !== 'undefined') {
     globeBox.innerHTML = '';
     globeBox.style.opacity = '1';
     globeBox.classList.remove('hidden');
+
+    const hudBadge = document.createElement('div');
+    hudBadge.style.cssText = 'position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:30;padding:5px 16px;border-radius:999px;background:rgba(2,6,23,0.72);border:1px solid rgba(56,189,248,0.45);color:#e0f2fe;font-family:ui-monospace,monospace;font-size:11px;font-weight:800;letter-spacing:0.22em;backdrop-filter:blur(6px);box-shadow:0 4px 16px rgba(0,0,0,0.45);white-space:nowrap;';
+    hudBadge.textContent = 'GALAXY';
+    globeBox.appendChild(hudBadge);
 
     const w = globeBox.clientWidth || window.innerWidth;
     const h = globeBox.clientHeight || 480;
@@ -6786,45 +6803,104 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
       .showAtmosphere(true)
       .atmosphereColor('#38bdf8')
       .atmosphereAltitude(0.18)
-      .pointsData([{ lat: tLat, lng: tLng, size: 0.45, color: '#ef4444' }])
-      .pointAltitude(0.01)
+      .pointsData([{ lat: tLat, lng: tLng, size: 0.35, color: '#ef4444' }])
+      .pointAltitude(0.008)
       .pointColor('color')
       .pointRadius('size');
 
-    // Mulai dari sudut pandang luar angkasa yang memperlihatkan bentuk bulat bumi utuh
-    earth.pointOfView({ lat: 5.0, lng: tLng - 35, altitude: 2.6 }, 0);
-    playGoogleEarthWhooshSound();
+    const controls = earth.controls();
+    if (controls) {
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+    }
 
-    // Tahap 1 (250ms): Bumi berputar halus mendekat ke benua Asia / Indonesia
-    setTimeout(() => {
-      earth.pointOfView({ lat: tLat, lng: tLng, altitude: 0.85 }, 1600);
-    }, 250);
+    const STAGES = [
+      { maxP: 0.14, label: 'GALAXY' },
+      { maxP: 0.26, label: 'EARTH' },
+      { maxP: 0.38, label: 'CONTINENT • ASIA' },
+      { maxP: 0.50, label: 'COUNTRY • INDONESIA' },
+      { maxP: 0.61, label: 'PROVINCE • KALIMANTAN' },
+      { maxP: 0.71, label: 'CITY • BANJARMASIN' },
+      { maxP: 0.80, label: 'DISTRICT' },
+      { maxP: 0.89, label: 'SUBDISTRICT' },
+      { maxP: 0.96, label: 'STREET' },
+      { maxP: 1.00, label: 'HERE • TARGET LOCKED' }
+    ];
 
-    // Tahap 2 (1850ms): Menukik tajam menembus atmosfer menuju pulau & kota target
-    setTimeout(() => {
-      earth.pointOfView({ lat: tLat, lng: tLng, altitude: 0.08 }, 1500);
-    }, 1850);
+    const easeInOutCubic = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-    // Tahap 3 (3250ms): Cross-fade mulus ke peta jalan Leaflet & zoom presisi ke titik GPS user (zoom 17)
-    setTimeout(() => {
-      globeBox.style.opacity = '0';
-      if (mapObj) {
-        try {
-          mapObj.flyTo([tLat, tLng], 17, { animate: true, duration: 1.1, easeLinearity: 0.25 });
-        } catch (_) {}
+    const startTime = performance.now();
+    let leafletDiveStarted = false;
+
+    const animateSequence = (now) => {
+      const elapsed = now - startTime;
+      const rawP = Math.min(1, elapsed / TOTAL_DURATION_MS);
+
+      const currentStage = STAGES.find(s => rawP <= s.maxP) || STAGES[STAGES.length - 1];
+      if (hudBadge && hudBadge.textContent !== currentStage.label) {
+        hudBadge.textContent = currentStage.label;
       }
-      setTimeout(() => {
-        globeBox.classList.add('hidden');
-        globeBox.innerHTML = '';
-      }, 750);
-    }, 3250);
+
+      // Fase 1 (0% - 62%): Globe 3D berputar & menukik eksponensial dari Galaxy (alt 5.2) ke Province (alt 0.055)
+      if (rawP <= 0.64) {
+        const gRatio = Math.min(1, rawP / 0.62);
+        const gEase = easeInOutCubic(gRatio);
+        const startAlt = 5.2;
+        const endAlt = 0.055;
+        const curAlt = startAlt * Math.pow(endAlt / startAlt, gEase);
+        const curLat = 8.0 * (1 - gEase) + tLat * gEase;
+        const curLng = (tLng - 55.0) * (1 - gEase) + tLng * gEase;
+        earth.pointOfView({ lat: curLat, lng: curLng, altitude: curAlt }, 0);
+      }
+
+      // Fase 2 (Mulai 58%): Cross-fade mulus ke Leaflet Satellite & lanjutkan menukik City -> District -> Subdistrict -> Street -> Here
+      if (rawP >= 0.58 && !leafletDiveStarted) {
+        leafletDiveStarted = true;
+        globeBox.style.transition = 'opacity 0.65s ease-out';
+        globeBox.style.opacity = '0';
+
+        if (mapObj) {
+          try {
+            mapObj.flyTo([tLat, tLng], 18, {
+              animate: true,
+              duration: 2.35,
+              easeLinearity: 0.25
+            });
+          } catch (_) {}
+        }
+
+        setTimeout(() => {
+          globeBox.classList.add('hidden');
+          globeBox.innerHTML = '';
+        }, 700);
+      }
+
+      if (rawP < 1) {
+        window._earthIntroRafId = requestAnimationFrame(animateSequence);
+      } else {
+        window._earthIntroRafId = null;
+        setTimeout(() => {
+          const restoreKey = document.body.classList.contains('qmaps-dark')
+            ? 'dark'
+            : (prevLayerKey === 'satellite' ? 'default' : prevLayerKey);
+          if (mapObj && window.mapBaseLayers && window.mapBaseLayers[restoreKey] && window.activeBaseLayerKey !== restoreKey) {
+            mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
+            window.mapBaseLayers[restoreKey].addTo(mapObj);
+            window.activeBaseLayerKey = restoreKey;
+          }
+          if (mapObj) {
+            try { mapObj.setView([tLat, tLng], 17, { animate: true }); } catch (_) {}
+          }
+        }, 250);
+      }
+    };
+
+    window._earthIntroRafId = requestAnimationFrame(animateSequence);
   } else if (mapObj) {
-    // Fallback jika WebGL tidak tersedia
-    mapObj.setView([tLat, tLng], 13, { animate: false });
-    mapObj.flyTo([tLat, tLng], 17, { animate: true, duration: 1.5 });
+    mapObj.setView([tLat, tLng], 11, { animate: false });
+    mapObj.flyTo([tLat, tLng], 17, { animate: true, duration: 2.0 });
   }
-};
-    function enterDashboard(user, shouldFetchCallsheet = true) {
+};    function enterDashboard(user, shouldFetchCallsheet = true) {
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function') {
      if (!window.applyCurrentUserAccessControls(user)) return;

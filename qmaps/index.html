@@ -273,15 +273,12 @@
       padding: 16px 12px 22px 12px;
       background: #ffffff;
       border: 1px solid #cbd5e1;
-      display: flex;
-      justify-content: flex-start;
-      align-items: flex-start;
+      text-align: center;
     }
     .org-scale-wrapper {
-      display: block;
+      display: inline-block;
       margin: 0 auto;
-      transform-origin: top left;
-      transition: transform 0.2s ease;
+      zoom: 1;
     }
     .org-branch-list.hidden { display: none !important; }
     .org-tree, .org-tree ul {
@@ -6137,30 +6134,23 @@ let cachedOrgUsers = [];
       const tree = document.getElementById('orgChartRootContainer');
       if (!box || !wrapper || !tree) return;
 
-      wrapper.style.transform = 'scale(1)';
+      wrapper.style.zoom = '1';
+      wrapper.style.transform = 'none';
       wrapper.style.width = 'auto';
       wrapper.style.height = 'auto';
 
       requestAnimationFrame(() => {
         const rootUl = tree.firstElementChild;
-        const availableWidth = box.getBoundingClientRect().width - 28;
-        const contentWidth = rootUl
-          ? Math.max(rootUl.getBoundingClientRect().width, rootUl.scrollWidth, tree.scrollWidth)
-          : tree.scrollWidth;
-        const contentHeight = rootUl
-          ? Math.max(rootUl.getBoundingClientRect().height, rootUl.scrollHeight, tree.scrollHeight)
-          : tree.scrollHeight;
+        const availableWidth = box.clientWidth - 28;
+        const contentWidth = rootUl ? Math.max(tree.scrollWidth, rootUl.scrollWidth) : tree.scrollWidth;
 
-        if (contentWidth > 0 && availableWidth > 100) {
-          const scale = contentWidth > availableWidth
-            ? Math.max(0.25, availableWidth / contentWidth)
-            : 1;
-
-          wrapper.style.transform = `scale(${scale.toFixed(4)})`;
-          wrapper.style.width = `${Math.ceil(contentWidth * scale)}px`;
-          wrapper.style.height = `${Math.ceil(contentHeight * scale)}px`;
-          box.scrollLeft = 0;
+        if (contentWidth > availableWidth && availableWidth > 100) {
+          const scale = Math.max(0.25, availableWidth / contentWidth);
+          wrapper.style.zoom = scale.toFixed(4);
+        } else {
+          wrapper.style.zoom = '1';
         }
+        box.scrollLeft = 0;
       });
     }
   

@@ -3565,8 +3565,10 @@
          </div>
 
          <div class="flex items-center gap-1.5">
-           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">NAME</label>
-           <input type="text" id="orgTblFilterName" onkeyup="filterOrgTableRows()" placeholder="Sr Name..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" />
+           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">SR-NAME</label>
+           <select id="orgTblFilterName" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
+             <option value="ALL">ALL</option>
+           </select>
          </div>
 
          <div class="flex items-center gap-1.5">
@@ -8879,8 +8881,9 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       const srRows = orgTblRaw.filter(isSrRow);
       fillOrgFilterSelect('orgTblFilterRegion', srRows.map(u => readColVal(u, ['region'])));
 
-      // 4. LEADER
+      // 4. LEADER & NAME SR
       fillOrgFilterSelect('orgTblFilterLeader', orgTblRaw.map(u => readColVal(u, ['leader'])));
+      fillOrgFilterSelect('orgTblFilterName', srRows.map(u => readColVal(u, ['name_sr', 'name'])));
 
       // 5. IN-OUT
       fillOrgFilterSelect('orgTblFilterInOut', orgTblRaw.map(u => readColVal(u, ['in_out', 'inOut'])));
@@ -8942,7 +8945,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     const fCh = (document.getElementById('orgTblFilterChanel')?.value || 'ALL').toUpperCase();
     const fReg = (document.getElementById('orgTblFilterRegion')?.value || 'ALL').toUpperCase();
     const fLeader = (document.getElementById('orgTblFilterLeader')?.value || 'ALL').toUpperCase();
-    const fName = (document.getElementById('orgTblFilterName')?.value || '').trim().toUpperCase();
+    const fName = (document.getElementById('orgTblFilterName')?.value || 'ALL').toUpperCase();
     const fInOut = (document.getElementById('orgTblFilterInOut')?.value || 'ALL').toUpperCase();
     const fUnit = (document.getElementById('orgTblFilterUnit')?.value || 'ALL').toUpperCase();
 
@@ -8962,7 +8965,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         if (fCh !== 'ALL' && vCh !== fCh) return false;
         if (fReg !== 'ALL' && (!isSrRow(u) || vReg !== fReg)) return false;
         if (fLeader !== 'ALL' && vLeader !== fLeader) return false;
-        if (fName && (!isSrRow(u) || !vSrName.includes(fName))) return false;
+        if (fName !== 'ALL' && (!isSrRow(u) || vSrName !== fName)) return false;
         if (fInOut !== 'ALL' && vInOut !== fInOut) return false;
         if (fUnit !== 'ALL' && vUnit !== fUnit) return false;
         return true;

@@ -7560,79 +7560,74 @@ function openCctvPopupWindow(url) {
   }
 }
 
-    let cctvXrayAudioTimer = null;
-let cctvXrayFailSafeTimer = null;
+    let cctvXrayFailSafeTimer = null;
 
 function stopCctvXrayScannerAudio() {
-  if (cctvXrayAudioTimer) {
-    clearInterval(cctvXrayAudioTimer);
-    cctvXrayAudioTimer = null;
-  }
+  try {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  } catch (_) {}
 }
 
-function playSingleXraySweepSound() {
+function playRetroRobotVoice() {
+  stopCctvXrayScannerAudio();
+
+  // 1. Bunyi bip terminal komputer jadul (1x pendek sebagai pembuka transmisi)
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    if (ctx.state === 'suspended') ctx.resume();
-    const now = ctx.currentTime;
-    const dur = 1.25;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
 
-    // 1. Desis Sinar Laser / X-Ray Beam (Pink/White Noise tersaring tajam, tanpa dengung rendah)
-    const bufferSize = Math.floor(ctx.sampleRate * dur);
-    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
+      const beep = ctx.createOscillator();
+      const gain = ctx.createGain();
+      beep.type = 'square';
+      beep.frequency.setValueAtTime(880, now);
+      beep.frequency.setValueAtTime(1120, now + 0.08);
+
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.18);
+
+      beep.connect(gain);
+      gain.connect(ctx.destination);
+      beep.start(now);
+      beep.stop(now + 0.19);
     }
+  } catch (_) {}
 
-    const noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = noiseBuffer;
+  // 2. Suara Robot Jadul mengucapkan "WAITING FOR CONNECTION" (1x tanpa looping)
+  try {
+    if (!('speechSynthesis' in window)) return;
 
-    // Highpass agar bebas suara bass/lenguhan rendah
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.setValueAtTime(900, now);
+    const speakNow = () => {
+      const utter = new SpeechSynthesisUtterance('Waiting... for... connection.');
+      utter.lang = 'en-US';
+      utter.pitch = 0.55;  // Nada rendah khas robot retro / komputer jadul
+      utter.rate = 0.82;   // Tempo sedikit lambat & patah-patah mekanis
+      utter.volume = 1.0;
 
-    // Bandpass menyapu naik-turun mengikuti gerakan garis laser merah
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(1400, now);
-    bp.frequency.exponentialRampToValueAtTime(3400, now + dur * 0.5);
-    bp.frequency.exponentialRampToValueAtTime(1400, now + dur);
-    bp.Q.value = 9.0;
+      const voices = window.speechSynthesis.getVoices();
+      const roboticVoice =
+        voices.find(v => /david|mark|alex|daniel|fred|google uk english male|microsoft/i.test(v.name) && /en/i.test(v.lang)) ||
+        voices.find(v => /en/i.test(v.lang));
+      if (roboticVoice) {
+        utter.voice = roboticVoice;
+      }
 
-    const beamGain = ctx.createGain();
-    beamGain.gain.setValueAtTime(0.001, now);
-    beamGain.gain.exponentialRampToValueAtTime(0.18, now + 0.08);
-    beamGain.gain.setValueAtTime(0.16, now + dur - 0.12);
-    beamGain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+      window.speechSynthesis.speak(utter);
+    };
 
-    noiseSrc.connect(hp);
-    hp.connect(bp);
-    bp.connect(beamGain);
-    beamGain.connect(ctx.destination);
-    noiseSrc.start(now);
-
-    // 2. Pulsa Optik Digital Cepat (Sepersekian detik, seperti sensor optik membaca grid)
-    const tickTimes = [0.05, 0.28, 0.52, 0.76, 1.0];
-    tickTimes.forEach((offset, idx) => {
-      const osc = ctx.createOscillator();
-      const tGain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(idx % 2 === 0 ? 1850 : 2100, now + offset);
-
-      tGain.gain.setValueAtTime(0.0001, now + offset);
-      tGain.gain.exponentialRampToValueAtTime(0.035, now + offset + 0.006);
-      tGain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.035);
-
-      osc.connect(tGain);
-      tGain.connect(ctx.destination);
-      osc.start(now + offset);
-      osc.stop(now + offset + 0.04);
-    });
-  } catch (e) {}
+    if (window.speechSynthesis.getVoices().length === 0) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        window.speechSynthesis.onvoiceschanged = null;
+        speakNow();
+      };
+    } else {
+      setTimeout(speakNow, 180);
+    }
+  } catch (_) {}
 }
 
 function showCctvScannerOverlay(frameEl) {
@@ -7645,9 +7640,8 @@ function showCctvScannerOverlay(frameEl) {
   scannerEl.classList.remove('is-fading');
   scannerEl.classList.add('is-active');
 
-  // Mainkan suara X-Ray Scanner langsung & ulangi tiap 1.45 detik selama connecting
-  playSingleXraySweepSound();
-  cctvXrayAudioTimer = setInterval(playSingleXraySweepSound, 1450);
+  // Ucapkan "WAITING FOR CONNECTION" 1 kali dengan suara robot jadul
+  playRetroRobotVoice();
 
   const dismissScanner = () => {
     stopCctvXrayScannerAudio();
@@ -7661,14 +7655,12 @@ function showCctvScannerOverlay(frameEl) {
     }, 680);
   };
 
-  // Hilang setelah iframe CCTV selesai memuat (+ jeda 1.8 detik agar inisialisasi stream selesai)
   if (frameEl) {
     frameEl.onload = () => {
-      setTimeout(dismissScanner, 1800);
+      setTimeout(dismissScanner, 2200);
     };
   }
 
-  // Batas maksimal 6.5 detik agar tidak pernah macet di layar
   cctvXrayFailSafeTimer = setTimeout(dismissScanner, 6500);
 }
 
@@ -7684,6 +7676,7 @@ function hideCctvScannerOverlayImmediately() {
   }
 }
 
+    
 function openMyMenuItem(name, rawUrl) {
   const viewerSection = document.getElementById('tab-mymenu-viewer');
   const frame = document.getElementById('myMenuViewerFrame');

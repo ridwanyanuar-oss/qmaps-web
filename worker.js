@@ -298,14 +298,13 @@ export default {
 
         await env.DB.prepare(`
           UPDATE org_structure
-          SET login_date = ?, device_registration = ?, login_location = ?, in_out = 'IN', updated_at = ?
+          SET login_date = ?, device_registration = ?, login_location = ?, updated_at = ?
           WHERE nik = ?
         `).bind(todayStr, devStr, locStr, new Date().toISOString(), matched.nik).run();
 
         matched.login_date = todayStr;
         matched.device_registration = devStr;
         matched.login_location = locStr;
-        matched.in_out = "IN";
 
         const pos = String(matched.position || "").trim().toUpperCase();
         const allSr = allUsers.filter(u => {
@@ -423,7 +422,7 @@ export default {
 
         await env.DB.prepare(`
           UPDATE org_structure
-          SET login_date = ?, device_registration = ?, login_location = ?, in_out = 'IN', updated_at = ?
+          SET login_date = ?, device_registration = ?, login_location = ?, updated_at = ?
           WHERE UPPER(region) = ?
         `).bind(todayStr, devStr, locStr, new Date().toISOString(), cleanReg).run();
 

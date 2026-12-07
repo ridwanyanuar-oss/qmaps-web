@@ -3558,7 +3558,7 @@
          </div>
 
          <div class="flex items-center gap-1.5">
-           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">CH</label>
+           <label class="w-20 text-right font-semibold text-slate-600 shrink-0">CHANNEL</label>
            <select id="orgTblFilterChanel" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700">
              <option value="ALL">ALL</option>
            </select>
@@ -8874,9 +8874,19 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       fillOrgFilterSelect('orgTblFilterAmo', orgTblRaw.map(u => readColVal(u, ['amo'])));
       fillOrgFilterSelect('orgTblFilterWh', orgTblRaw.map(u => readColVal(u, ['wh'])));
 
-      // 2. CH (Chanel)
-      fillOrgFilterSelect('orgTblFilterChanel', orgTblRaw.map(u => readColVal(u, ['chanel', 'channel'])));
-
+      // 2. CH (Chanel): Urutan tetap WS, RT, MO
+      const chSelect = document.getElementById('orgTblFilterChanel');
+      if (chSelect) {
+        const prevCh = chSelect.value || 'ALL';
+        chSelect.innerHTML = `
+          <option value="ALL">ALL</option>
+          <option value="WS">WS</option>
+          <option value="RT">RT</option>
+          <option value="MO">MO</option>
+        `;
+        if (['ALL', 'WS', 'RT', 'MO'].includes(prevCh)) chSelect.value = prevCh;
+      }
+      
       // 3. REGION: Hanya tampilkan Region milik posisi SR
       const srRows = orgTblRaw.filter(isSrRow);
       fillOrgFilterSelect('orgTblFilterRegion', srRows.map(u => readColVal(u, ['region'])));

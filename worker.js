@@ -475,6 +475,49 @@ export default {
       }
     }
 
+    // 4F. Endpoint Tambah User Baru Organization Structure -> D1 (POST /api/org-structure/add)
+    if (url.pathname === "/api/org-structure/add" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const nik = String(body.nik || "").trim();
+        if (!nik) {
+          return Response.json({ success: false, message: "NIK wajib diisi." }, { status: 400 });
+        }
+
+        const existing = await env.DB.prepare("SELECT nik FROM org_structure WHERE nik = ?").bind(nik).first();
+        if (existing) {
+          return Response.json({ success: false, message: `NIK ${nik} sudah terdaftar di database!` }, { status: 409 });
+        }
+
+        const now = new Date().toISOString();
+        await env.DB.prepare(`
+          INSERT INTO org_structure
+          (nik, amo, wh, chanel, nik_leader, leader, region, name_sr, position, nik_driver, driver, in_out, unit, sr_whatsapp, login_date, device_registration, login_location, profile_url, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '', ?)
+        `).bind(
+          nik,
+          String(body.amo || "").trim(),
+          String(body.wh || "").trim(),
+          String(body.chanel || "").trim(),
+          String(body.nik_leader || "").trim(),
+          String(body.leader || "").trim(),
+          String(body.region || "").trim(),
+          String(body.name_sr || "").trim(),
+          String(body.position || "").trim(),
+          String(body.nik_driver || "").trim(),
+          String(body.driver || "").trim(),
+          String(body.in_out || "").trim(),
+          String(body.unit || "").trim(),
+          String(body.sr_whatsapp || "").trim(),
+          now
+        ).run();
+
+        return Response.json({ success: true, message: "User baru berhasil ditambahkan ke Cloudflare D1!" });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
+    }
+
     // 5. Sajikan Halaman Web Portal dari Folder ./qmaps
     if (env && env.ASSETS) {
       return env.ASSETS.fetch(request);

@@ -6380,12 +6380,13 @@ let cachedOrgUsers = [];
         const contentWidth = Math.max(wrapper.offsetWidth, tree.scrollWidth);
 
         if (contentWidth > availableWidth && availableWidth > 100) {
-          const scale = Math.max(0.25, availableWidth / contentWidth);
+          // Batas minimal zoom 0.78 (78%) agar teks & kartu tetap besar dan jelas terbaca
+          const scale = Math.max(0.78, availableWidth / contentWidth);
           wrapper.style.zoom = scale.toFixed(4);
         } else {
           wrapper.style.zoom = '1';
         }
-        box.scrollLeft = 0;
+        box.scrollLeft = Math.max(0, (box.scrollWidth - box.clientWidth) / 2);
       });
     }
   
@@ -6722,8 +6723,8 @@ function playOrgWindSwirlSound(totalSec = 2.6) {
           ? 'px-2.5 py-0.5 bg-[#3A5F85] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer transition'
           : 'px-2.5 py-0.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer transition';
       }
-if (expand) animateOrgCardsScatterToOrder();
-      fitOrgChartToFrame();
+fitOrgChartToFrame();
+      if (expand) animateOrgCardsScatterToOrder();
     }
 
     window.addEventListener('resize', fitOrgChartToFrame);

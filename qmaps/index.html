@@ -6683,7 +6683,7 @@ let cachedOrgUsers = [];
 window._hasPlayedOrbitalIntro = false;
 window._earthIntroRafId = null;
 
-function playGoogleEarthWhooshSound(totalSec = 6.2) {
+function playGoogleEarthWhooshSound(totalSec = 8.4) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
   try {
@@ -6704,13 +6704,13 @@ function playGoogleEarthWhooshSound(totalSec = 6.2) {
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(110, now + 0.1);
-    filter.frequency.exponentialRampToValueAtTime(420, now + totalSec * 0.65);
+    filter.frequency.exponentialRampToValueAtTime(420, now + totalSec * 0.55);
     filter.frequency.exponentialRampToValueAtTime(130, now + totalSec);
     filter.Q.value = 1.4;
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, now + 0.1);
-    gain.gain.exponentialRampToValueAtTime(0.16, now + totalSec * 0.55);
+    gain.gain.exponentialRampToValueAtTime(0.16, now + totalSec * 0.45);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + totalSec);
 
     noiseSrc.connect(filter);
@@ -6731,9 +6731,13 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
 
   const oldHud = document.getElementById('earthZoomStageHud');
   if (oldHud) oldHud.remove();
+  const oldPano = document.getElementById('streetPanoramaLayer');
+  if (oldPano) oldPano.remove();
 
   const mapObj = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : null;
   const globeBox = document.getElementById('real3dEarthContainer');
+  const mapEl = document.getElementById('gojekLiveMap');
+  const containerBox = (globeBox && globeBox.parentElement) || (mapEl && mapEl.parentElement);
 
   const getTargetLatLng = () => {
     const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
@@ -6756,7 +6760,6 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
   const [tLat, tLng] = getTargetLatLng();
   const prevLayerKey = window.activeBaseLayerKey || 'default';
 
-  // Data hierarki wilayah real-time dari GPS terkini
   const geoLabels = {
     continent: 'ASIA',
     country: 'INDONESIA',
@@ -6767,6 +6770,7 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
     street: `${tLat.toFixed(5)}, ${tLng.toFixed(5)}`
   };
 
+  // 1. Reverse Geocoding real-time dari titik GPS user
   fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(tLat)}&lon=${encodeURIComponent(tLng)}&accept-language=id`)
     .then(r => r.ok ? r.json() : null)
     .then(data => {
@@ -6789,23 +6793,33 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
     })
     .catch(() => {});
 
-  // Siapkan peta Leaflet langsung pada zoom jalan raya (15 -> 17) agar tidak memunculkan gumpalan hijau
-  const streetLayerKey = document.body.classList.contains('qmaps-dark')
-    ? 'dark'
-    : (prevLayerKey === 'satellite' ? 'default' : prevLayerKey);
+  // 2. Cari foto jalan nyata bergeotag terdekat (Wikimedia Commons Geosearch API - Gratis & Bebas Key)
+  let realStreetPhotoUrl = null;
+  fetch(`https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${tLat}|${tLng}&ggsradius=600&ggslimit=3&ggsnamespace=6&prop=imageinfo&iiprop=url&iiurlwidth=1280&format=json&origin=*`)
+    .then(r => r.ok ? r.json() : null)
+    .then(res => {
+      const pages = res?.query?.pages;
+      if (!pages) return;
+      const firstPage = Object.values(pages).find(p => p?.imageinfo?.[0]?.thumburl || p?.imageinfo?.[0]?.url);
+      if (firstPage) {
+        realStreetPhotoUrl = firstPage.imageinfo[0].thumburl || firstPage.imageinfo[0].url;
+      }
+    })
+    .catch(() => {});
 
-  if (mapObj && window.mapBaseLayers && window.mapBaseLayers[streetLayerKey]) {
+  // Siapkan peta satelit terlebih dahulu untuk fase Street -> Panorama -> Here
+  if (mapObj && window.mapBaseLayers && window.mapBaseLayers.satellite) {
     if (window.activeBaseLayerKey && window.mapBaseLayers[window.activeBaseLayerKey]) {
       mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
     }
-    window.mapBaseLayers[streetLayerKey].addTo(mapObj);
-    window.activeBaseLayerKey = streetLayerKey;
+    window.mapBaseLayers.satellite.addTo(mapObj);
+    window.activeBaseLayerKey = 'satellite';
     mapObj.stop();
     mapObj.setView([tLat, tLng], 15, { animate: false });
   }
 
-  const TOTAL_DURATION_MS = 6500;
-  playGoogleEarthWhooshSound(6.4);
+  const TOTAL_DURATION_MS = 8600;
+  playGoogleEarthWhooshSound(8.5);
 
   if (globeBox && typeof Globe !== 'undefined') {
     globeBox.innerHTML = '';
@@ -6815,14 +6829,13 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
 
     const hudBadge = document.createElement('div');
     hudBadge.id = 'earthZoomStageHud';
-    hudBadge.style.cssText = 'position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:35;padding:5px 16px;border-radius:999px;background:rgba(2,6,23,0.78);border:1px solid rgba(56,189,248,0.45);color:#e0f2fe;font-family:ui-monospace,monospace;font-size:11px;font-weight:800;letter-spacing:0.18em;backdrop-filter:blur(6px);box-shadow:0 4px 16px rgba(0,0,0,0.45);white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:opacity 0.5s ease;';
+    hudBadge.style.cssText = 'position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:45;padding:5px 16px;border-radius:999px;background:rgba(2,6,23,0.82);border:1px solid rgba(56,189,248,0.5);color:#e0f2fe;font-family:ui-monospace,monospace;font-size:11px;font-weight:800;letter-spacing:0.18em;backdrop-filter:blur(6px);box-shadow:0 4px 16px rgba(0,0,0,0.5);white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:opacity 0.5s ease;';
     hudBadge.textContent = 'GALAXY';
-    (globeBox.parentElement || globeBox).appendChild(hudBadge);
+    if (containerBox) containerBox.appendChild(hudBadge);
 
     const w = globeBox.clientWidth || window.innerWidth;
     const h = globeBox.clientHeight || 480;
 
-    // Bumi 3D murni & realistis tanpa titik merah / laser / efek buatan
     const earth = Globe()(globeBox)
       .width(w)
       .height(h)
@@ -6834,15 +6847,16 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
       .atmosphereAltitude(0.15);
 
     const getStageLabel = (p) => {
-      if (p <= 0.14) return 'GALAXY';
-      if (p <= 0.34) return 'EARTH • ORBITAL VIEW';
-      if (p <= 0.48) return `CONTINENT • ${geoLabels.continent}`;
-      if (p <= 0.60) return `COUNTRY • ${geoLabels.country}`;
-      if (p <= 0.70) return `PROVINCE • ${geoLabels.province}`;
-      if (p <= 0.79) return `CITY • ${geoLabels.city}`;
-      if (p <= 0.87) return `DISTRICT • ${geoLabels.district}`;
-      if (p <= 0.93) return `SUBDISTRICT • ${geoLabels.subdistrict}`;
-      if (p <= 0.98) return `STREET • ${geoLabels.street}`;
+      if (p <= 0.11) return 'GALAXY';
+      if (p <= 0.27) return 'EARTH • ORBITAL VIEW';
+      if (p <= 0.37) return `CONTINENT • ${geoLabels.continent}`;
+      if (p <= 0.46) return `COUNTRY • ${geoLabels.country}`;
+      if (p <= 0.54) return `PROVINCE • ${geoLabels.province}`;
+      if (p <= 0.61) return `CITY • ${geoLabels.city}`;
+      if (p <= 0.67) return `DISTRICT • ${geoLabels.district}`;
+      if (p <= 0.72) return `SUBDISTRICT • ${geoLabels.subdistrict}`;
+      if (p <= 0.78) return `STREET • ${geoLabels.street}`;
+      if (p <= 0.94) return `STREET PANORAMA 360° • ${geoLabels.street}`;
       return `HERE • ${geoLabels.street}`;
     };
 
@@ -6851,6 +6865,8 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
 
     const startTime = performance.now();
     let leafletDiveStarted = false;
+    let panoramaStarted = false;
+    let landingStarted = false;
 
     const animateSequence = (now) => {
       const elapsed = now - startTime;
@@ -6861,22 +6877,17 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
         hudBadge.textContent = nextLabel;
       }
 
-      // Fase 1 (0% - 42%): Berkeliling mengorbit bumi 220 derajat sebelum mulai menukik
-      // Fase 2 (42% - 76%): Menukik mulus dari ketinggian orbit ke provinsi & kota target
-      if (rawP <= 0.78) {
-        const orbitPhase = Math.min(1, rawP / 0.42);
-        const divePhase = rawP <= 0.42 ? 0 : Math.min(1, (rawP - 0.42) / 0.34);
+      // Fase 1 (0% - 58%): Berkeliling mengorbit bumi 210° lalu menukik ke Provinsi & Kota
+      if (rawP <= 0.60) {
+        const orbitPhase = Math.min(1, rawP / 0.32);
+        const divePhase = rawP <= 0.32 ? 0 : Math.min(1, (rawP - 0.32) / 0.26);
 
         const orbitEase = easeOutQuart(orbitPhase);
         const diveEase = easeInOutCubic(divePhase);
 
-        // Ketinggian: mulai dari 4.6 (Galaxy), mengorbit di 2.35 (Earth bulat utuh), lalu menukik eksponensial ke 0.14
         const orbitAlt = 4.6 - (4.6 - 2.35) * orbitEase;
-        const curAlt = divePhase === 0
-          ? orbitAlt
-          : 2.35 * Math.pow(0.14 / 2.35, diveEase);
+        const curAlt = divePhase === 0 ? orbitAlt : 2.35 * Math.pow(0.14 / 2.35, diveEase);
 
-        // Rotasi keliling bumi dari belahan barat (-140 deg) memutar mulus menuju bujur target
         const startLng = tLng - 210;
         const midLng = tLng - 25;
         const curLng = divePhase === 0
@@ -6889,17 +6900,17 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
         earth.pointOfView({ lat: curLat, lng: curLng, altitude: curAlt }, 0);
       }
 
-      // Fase 3 (Mulai 72%): Cross-fade mulus ke peta jalan Leaflet & zoom halus ke titik GPS user
-      if (rawP >= 0.72 && !leafletDiveStarted) {
+      // Fase 2 (55% - 76%): Cross-fade ke Citra Satelit Jalan Raya & Zoom mendekat ke Jalan (Street)
+      if (rawP >= 0.55 && !leafletDiveStarted) {
         leafletDiveStarted = true;
-        globeBox.style.transition = 'opacity 0.85s ease-in-out';
+        globeBox.style.transition = 'opacity 0.75s ease-in-out';
         globeBox.style.opacity = '0';
 
         if (mapObj) {
           try {
-            mapObj.flyTo([tLat, tLng], 17, {
+            mapObj.flyTo([tLat, tLng], 18, {
               animate: true,
-              duration: 1.85,
+              duration: 1.65,
               easeLinearity: 0.25
             });
           } catch (_) {}
@@ -6908,19 +6919,83 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
         setTimeout(() => {
           globeBox.classList.add('hidden');
           globeBox.innerHTML = '';
-        }, 900);
+        }, 800);
+      }
+
+      // Fase 3 (77% - 93%): STREET PANORAMA VIEW (Menoleh 360° melihat pemandangan jalan sebelum mendarat ke HERE)
+      if (rawP >= 0.77 && !panoramaStarted) {
+        panoramaStarted = true;
+
+        if (realStreetPhotoUrl && containerBox) {
+          // Jika tersedia foto jalan nyata bergeotag, tampilkan panorama foto menyapu kiri-kanan
+          const panoDiv = document.createElement('div');
+          panoDiv.id = 'streetPanoramaLayer';
+          panoDiv.style.cssText = 'position:absolute;inset:0;z-index:25;overflow:hidden;background:#020617;opacity:0;transition:opacity 0.55s ease;pointer-events:none;';
+          panoDiv.innerHTML = `
+            <img src="${realStreetPhotoUrl}" style="width:145%;height:100%;max-width:none;object-fit:cover;transform:translateX(0%);transition:transform 1.5s ease-in-out;" />
+            <div style="position:absolute;inset:0;box-shadow:inset 0 0 60px rgba(0,0,0,0.65);"></div>
+          `;
+          containerBox.appendChild(panoDiv);
+          requestAnimationFrame(() => {
+            panoDiv.style.opacity = '1';
+            const img = panoDiv.querySelector('img');
+            if (img) setTimeout(() => { img.style.transform = 'translateX(-28%)'; }, 80);
+          });
+        } else if (mapEl) {
+          // Perspektif 3D Street-Level Tilt & Pan di atas citra satelit resolusi tinggi jalan user
+          mapEl.style.transformOrigin = 'center 72%';
+          mapEl.style.transition = 'transform 0.75s cubic-bezier(0.22, 1, 0.36, 1)';
+          mapEl.style.transform = 'perspective(850px) rotateX(48deg) rotateZ(-14deg) scale(1.52)';
+          setTimeout(() => {
+            if (mapEl) {
+              mapEl.style.transition = 'transform 0.85s ease-in-out';
+              mapEl.style.transform = 'perspective(850px) rotateX(48deg) rotateZ(14deg) scale(1.52)';
+            }
+          }, 760);
+        }
+      }
+
+      // Fase 4 (Mulai 93%): Mendarat tegak lurus ke titik terakhir "HERE" & kembalikan peta navigasi
+      if (rawP >= 0.93 && !landingStarted) {
+        landingStarted = true;
+
+        const panoEl = document.getElementById('streetPanoramaLayer');
+        if (panoEl) {
+          panoEl.style.opacity = '0';
+          setTimeout(() => panoEl.remove(), 550);
+        }
+        if (mapEl) {
+          mapEl.style.transition = 'transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)';
+          mapEl.style.transform = 'none';
+        }
+
+        const restoreKey = document.body.classList.contains('qmaps-dark')
+          ? 'dark'
+          : (prevLayerKey === 'satellite' ? 'default' : prevLayerKey);
+        if (mapObj && window.mapBaseLayers && window.mapBaseLayers[restoreKey] && window.activeBaseLayerKey !== restoreKey) {
+          mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
+          window.mapBaseLayers[restoreKey].addTo(mapObj);
+          window.activeBaseLayerKey = restoreKey;
+        }
+        if (mapObj) {
+          try { mapObj.setView([tLat, tLng], 17, { animate: true }); } catch (_) {}
+        }
       }
 
       if (rawP < 1) {
         window._earthIntroRafId = requestAnimationFrame(animateSequence);
       } else {
         window._earthIntroRafId = null;
+        if (mapEl) {
+          mapEl.style.transform = '';
+          mapEl.style.transition = '';
+        }
         setTimeout(() => {
           if (hudBadge) {
             hudBadge.style.opacity = '0';
             setTimeout(() => hudBadge.remove(), 450);
           }
-        }, 400);
+        }, 450);
       }
     };
 

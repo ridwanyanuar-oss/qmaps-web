@@ -6149,11 +6149,25 @@ let cachedOrgUsers = [];
         }
       });
 
-      function getWhRank(whStr) {
-        const w = norm(whStr);
-        if (w.includes('BANJARMASIN')) return 1;
-        if (w.includes('BATULICIN')) return 2;
-        if (w.includes('HULU SUNGAI') || w.includes('HULUSUNGAI')) return 3;
+      function getLeaderGroupRank(item) {
+        const n = norm(item.name);
+        const p = norm(item.position).replace(/\s+/g, ' ');
+        const w = norm(item.wh);
+
+        // Urutan spesifik baris ke-2 dari kiri ke kanan
+        if (n.includes('KHUSUYUDI')) return 1;
+        if (n.includes('MUHAMMAD FAUZAN')) return 2;
+        if (n.includes('ADITIYA')) return 3;
+        if (p === 'CHIEF ADMIN' || n.includes('MUSLIMAH')) return 4;
+        if (p === 'FMS' || n.includes('IRVAN SAPUTRA')) return 5;
+        if (n.includes('EDY KUSUMA')) return 6;
+        if (n.includes('HARIS AFRIANI')) return 7;
+        if (n.includes('M SANDI') || n.includes('SANDI')) return 8;
+
+        // Fallback jika nanti ada tambahan leader baru
+        if (w.includes('BANJARMASIN')) return 10;
+        if (w.includes('BATULICIN')) return 20;
+        if (w.includes('HULU SUNGAI') || w.includes('HULUSUNGAI')) return 30;
         return 99;
       }
 
@@ -6176,15 +6190,12 @@ let cachedOrgUsers = [];
             return true;
           })
           .sort((a, b) => {
-            // 1. Urutan Leader dari kiri ke kanan: WH Banjarmasin -> WH Batulicin -> WH Hulu Sungai
-            const whDiff = getWhRank(a.wh) - getWhRank(b.wh);
-            if (whDiff !== 0) return whDiff;
+            const rankDiff = getLeaderGroupRank(a) - getLeaderGroupRank(b);
+            if (rankDiff !== 0) return rankDiff;
 
-            // 2. Urutan SR dari atas ke bawah: SR-WS -> SR-MO -> SR-RT
             const posDiff = getSrPosRank(a.position) - getSrPosRank(b.position);
             if (posDiff !== 0) return posDiff;
 
-            // 3. Jika WH & Position sama, urutkan berdasarkan nama A-Z
             return (a.name || '').localeCompare(b.name || '');
           });
       }

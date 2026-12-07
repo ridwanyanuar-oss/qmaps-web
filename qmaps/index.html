@@ -7577,44 +7577,80 @@ function playSingleXraySweepSound() {
     const ctx = new AudioCtx();
     if (ctx.state === 'suspended') ctx.resume();
     const now = ctx.currentTime;
+    const dur = 1.35;
 
-    // 1. Sapuan frekuensi tinggi X-Ray Scanner (naik lalu turun seperti sinar laser)
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
+    // 1. Dengung Arus Listrik Tegangan Tinggi (Electric Hum 60Hz + 120Hz)
+    const humOsc = ctx.createOscillator();
+    const humSub = ctx.createOscillator();
+    const humFilter = ctx.createBiquadFilter();
+    const humGain = ctx.createGain();
 
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(520, now);
-    osc.frequency.exponentialRampToValueAtTime(1950, now + 0.55);
-    osc.frequency.exponentialRampToValueAtTime(640, now + 1.15);
+    humOsc.type = 'sawtooth';
+    humOsc.frequency.setValueAtTime(62, now);
+    humOsc.frequency.linearRampToValueAtTime(78, now + dur * 0.5);
+    humOsc.frequency.linearRampToValueAtTime(58, now + dur);
 
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1200, now);
-    filter.Q.value = 3.5;
+    humSub.type = 'square';
+    humSub.frequency.setValueAtTime(124, now);
+    humSub.frequency.linearRampToValueAtTime(156, now + dur * 0.5);
+    humSub.frequency.linearRampToValueAtTime(116, now + dur);
 
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(0.16, now + 0.08);
-    gain.gain.exponentialRampToValueAtTime(0.0008, now + 1.2);
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.frequency.setValueAtTime(55, now);
+    lfoGain.gain.setValueAtTime(18, now);
+    lfo.connect(lfoGain);
+    lfoGain.connect(humOsc.frequency);
 
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 1.25);
+    humFilter.type = 'lowpass';
+    humFilter.frequency.setValueAtTime(420, now);
+    humFilter.Q.value = 3.2;
 
-    // 2. Denyut sonar halus Infrared lock-on
-    const ping = ctx.createOscillator();
-    const pingGain = ctx.createGain();
-    ping.type = 'triangle';
-    ping.frequency.setValueAtTime(2480, now + 0.12);
-    pingGain.gain.setValueAtTime(0.001, now + 0.12);
-    pingGain.gain.exponentialRampToValueAtTime(0.09, now + 0.14);
-    pingGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.34);
+    humGain.gain.setValueAtTime(0.001, now);
+    humGain.gain.exponentialRampToValueAtTime(0.18, now + 0.08);
+    humGain.gain.setValueAtTime(0.16, now + dur - 0.15);
+    humGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
 
-    ping.connect(pingGain);
-    pingGain.connect(ctx.destination);
-    ping.start(now + 0.12);
-    ping.stop(now + 0.36);
+    humOsc.connect(humFilter);
+    humSub.connect(humFilter);
+    humFilter.connect(humGain);
+    humGain.connect(ctx.destination);
+
+    lfo.start(now);
+    humOsc.start(now);
+    humSub.start(now);
+    lfo.stop(now + dur + 0.05);
+    humOsc.stop(now + dur + 0.05);
+    humSub.stop(now + dur + 0.05);
+
+    // 2. Desis Sinar Laser / Plasma X-Ray Menyapu (Filtered Electric Noise)
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
+    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const crackle = Math.random() > 0.96 ? (Math.random() * 2 - 1) * 1.6 : 0;
+      data[i] = ((Math.random() * 2 - 1) * 0.55) + crackle;
+    }
+
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = noiseBuffer;
+
+    const beamFilter = ctx.createBiquadFilter();
+    beamFilter.type = 'bandpass';
+    beamFilter.frequency.setValueAtTime(650, now);
+    beamFilter.frequency.exponentialRampToValueAtTime(1450, now + dur * 0.5);
+    beamFilter.frequency.exponentialRampToValueAtTime(600, now + dur);
+    beamFilter.Q.value = 4.5;
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.001, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.14, now + 0.1);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    noiseSrc.connect(beamFilter);
+    beamFilter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noiseSrc.start(now);
   } catch (e) {}
 }
 

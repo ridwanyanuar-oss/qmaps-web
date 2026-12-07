@@ -5605,6 +5605,19 @@ let cctvMarkersLayer = null;
   }
 
     function syncLocationToSheets(region, lat, lng) {
+      // 1. Update koordinat GPS langsung ke Cloudflare D1
+      fetch('https://ktng.asia/api/update-location', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          region: region,
+          lat: String(lat),
+          lng: String(lng),
+          deviceId: state.deviceId
+        })
+      }).catch(() => {});
+
+      // 2. Sinkronisasi background ke Google Sheets
       callAppsScript({
         action: 'updateLocation',
         region: region,
@@ -5757,89 +5770,37 @@ let cctvMarkersLayer = null;
       document.getElementById('eyeOnIcon').classList.toggle('hidden', !isPwd);
     });
 
-    let githubLvlUsersCache = null;
+    let d1LvlUsersCache = null;
 
     async function loadGithubLvlUsers() {
-      if (Array.isArray(githubLvlUsersCache) && githubLvlUsersCache.length > 0) {
-        return githubLvlUsersCache;
+      if (Array.isArray(d1LvlUsersCache) && d1LvlUsersCache.length > 0) {
+        return d1LvlUsersCache;
       }
-      const resp = await fetch(`./users-lvl.json?v=${Date.now()}`, { cache: 'no-store' });
-      if (!resp.ok) throw new Error('Gagal memuat database user GitHub (users-lvl.json).');
-      const list = await resp.json();
-      githubLvlUsersCache = Array.isArray(list) ? list : [];
-      return githubLvlUsersCache;
-    }
-
-    function buildUserSessionFromGithubLvl(allUsers, matchedUser, lat, lng, deviceId) {
-      const pos = String(matchedUser.position || '').trim().toUpperCase();
-      const userWh = String(matchedUser.wh || '').trim().toUpperCase();
-      const userNik = String(matchedUser.nik || '').trim().toUpperCase();
-      const userName = String(matchedUser.name || '').trim().toUpperCase();
-      const userRegion = String(matchedUser.region || '').trim().toUpperCase();
-
-      const srList = allUsers.filter(u => {
-        const p = String(u.position || '').trim().toUpperCase();
-        return p === 'SR-RT' || p === 'SR-WS' || p === 'SR-MO' || p === 'SR';
-      });
-
-      let visibleSr = [];
-      let isSupervisorOrAbove = false;
-
-      if (pos === 'AREA MANAGER') {
-        isSupervisorOrAbove = true;
-        visibleSr = srList;
-      } else if (pos === 'HOD') {
-        isSupervisorOrAbove = true;
-        visibleSr = srList.filter(sr => String(sr.wh || '').trim().toUpperCase() === userWh);
-      } else if (pos === 'SPV-WS' || pos === 'SPV-RT') {
-        isSupervisorOrAbove = true;
-        visibleSr = srList.filter(sr =>
-          (userNik && String(sr.nikLeader || '').trim().toUpperCase() === userNik) ||
-          (userName && String(sr.leader || '').trim().toUpperCase() === userName) ||
-          (userRegion && String(sr.leader || '').trim().toUpperCase() === userRegion)
-        );
-      } else {
-        visibleSr = srList.filter(sr => String(sr.region || '').trim().toUpperCase() === userRegion);
-      }
-
-      const allowedRegions = Array.from(new Set(visibleSr.map(sr => String(sr.region || '').trim().toUpperCase()).filter(Boolean)));
-      if (allowedRegions.length === 0 && userRegion) allowedRegions.push(userRegion);
-
-      const now = new Date();
-      const loginDateStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
-      const locStr = (lat !== null && lng !== null && !isNaN(lat)) ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : 'GPS Belum Terkunci';
-
-      return {
-        user: {
-          amo: matchedUser.amo || '-',
-          wh: matchedUser.wh || '-',
-          position: matchedUser.position || '-',
-          region: userRegion,
-          nik: matchedUser.nik,
-          name: matchedUser.name || userRegion,
-          unit: matchedUser.unit || 'MOTOR',
-          profileUrl: matchedUser.profileUrl || '',
-          whatsapp: matchedUser.whatsapp || '-',
-          loginDate: loginDateStr,
-          deviceId: String(deviceId || 'WEB-APP').substring(0, 7),
-          loginLocation: locStr,
-          isSupervisorOrAbove: isSupervisorOrAbove,
-          allowedRegions: allowedRegions
-        },
-        orgUsers: allUsers.map(u => ({
-          amo: String(u.amo || '').toUpperCase(),
-          nik: String(u.nik || '').toUpperCase(),
-          name: String(u.name || u.region || '').toUpperCase(),
-          position: u.position || '',
-          region: String(u.region || '').toUpperCase(),
-          wh: String(u.wh || '').toUpperCase(),
-          nikLeader: String(u.nikLeader || '').toUpperCase(),
-          leader: String(u.leader || '').toUpperCase(),
-          photoUrl: u.profileUrl || '',
-          loginDate: '',
-          isLoggedIn: false
-        }))
-      };
+      const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
+      if (!resp.ok) throw new Error('Gagal memuat database user dari Cloudflare D1.');
+      const json = await resp.json();
+      const rows = Array.isArray(json.users) ? json.users : [];
+      d1LvlUsersCache = rows.map(u => ({
+        amo: u.amo || '',
+        wh: u.wh || '',
+        chanel: u.chanel || '',
+        position: u.position || '',
+        region: u.region || '',
+        nik: u.nik || '',
+        name: u.name_sr || u.region || '',
+        nikLeader: u.nik_leader || '',
+        leader: u.leader || '',
+        nikDriver: u.nik_driver || '',
+        driver: u.driver || '',
+        inOut: u.in_out || '',
+        unit: u.unit || 'MOTOR',
+        profileUrl: u.profile_url || '',
+        whatsapp: u.sr_whatsapp || '',
+        loginDate: u.login_date || '',
+        deviceRegistration: u.device_registration || '',
+        loginLocation: u.login_location || ''
+      }));
+      return d1LvlUsersCache;
     }
 
     // Callback yang dieksekusi TEPAT setelah user menekan tombol OK di layar overlay
@@ -5852,16 +5813,21 @@ let cctvMarkersLayer = null;
         loginUserInput.value = `${u.region || '-'} • ${u.name || ''}`;
         localStorage.setItem('qmaps_logged_user', JSON.stringify(u));
         state.outlets = [];
-        cachedOrgUsers = sessionData.orgUsers;
+        cachedOrgUsers = sessionData.orgUsers || [];
         try { localStorage.setItem('qmaps_org_users', JSON.stringify(cachedOrgUsers)); } catch (err) {}
-        state.allowedRegions = u.allowedRegions;
-        state.isSupervisorOrAbove = u.isSupervisorOrAbove;
+        state.allowedRegions = u.allowedRegions || [u.region];
+        state.isSupervisorOrAbove = Boolean(u.isSupervisorOrAbove);
+        if (Array.isArray(sessionData.srPoints)) {
+          state.srPoints = sessionData.srPoints;
+          try { localStorage.setItem('qmaps_sr_points', JSON.stringify(state.srPoints)); } catch (err) {}
+        }
         state.hasAutoZoomedToNearest = false;
         state.selectedTargetOutletId = null;
 
         enterDashboard(u, true);
         showToast(`Selamat datang, ${u.name} (${u.position})!`, 'success');
 
+        // Sinkronisasi background ke Google Sheets agar spreadsheet ikut tercatat
         callAppsScript({
           action: 'login',
           userId: u.region,
@@ -5870,16 +5836,9 @@ let cctvMarkersLayer = null;
           lng: state.lng !== null ? String(state.lng) : '',
           deviceId: state.deviceId
         }).then(bgRes => {
-          if (bgRes && bgRes.success) {
-            if (Array.isArray(bgRes.srPoints)) {
-              state.srPoints = bgRes.srPoints;
-              renderSrPointsOnMap();
-              updateScopeLabels();
-            }
-            if (Array.isArray(bgRes.links)) {
-              state.monitoringLinks = bgRes.links;
-              renderMyMenuLinks(state.monitoringLinks);
-            }
+          if (bgRes && bgRes.success && Array.isArray(bgRes.links)) {
+            state.monitoringLinks = bgRes.links;
+            renderMyMenuLinks(state.monitoringLinks);
           }
         }).catch(() => {});
 
@@ -5919,18 +5878,22 @@ let cctvMarkersLayer = null;
       }
 
       try {
-        const allUsers = await loadGithubLvlUsers();
-        const cleanInput = nikVal.toUpperCase();
-        const cleanNoZero = cleanInput.replace(/^0+/, '');
-
-        const matched = allUsers.find(u => {
-          const uNik = String(u.nik || '').trim().toUpperCase();
-          return uNik && (uNik === cleanInput || (cleanNoZero !== '' && uNik.replace(/^0+/, '') === cleanNoZero));
+        // Verifikasi langsung ke Cloudflare D1 (/api/login)
+        const resp = await fetch('https://ktng.asia/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: '',
+            password: nikVal,
+            lat: state.lat !== null ? String(state.lat) : '',
+            lng: state.lng !== null ? String(state.lng) : '',
+            deviceId: state.deviceId
+          })
         });
+        const d1Session = await resp.json();
 
-        if (matched) {
-          const sessionData = buildUserSessionFromGithubLvl(allUsers, matched, state.lat, state.lng, state.deviceId);
-          window._pendingValidSession = { sessionData, nikVal };
+        if (d1Session && d1Session.success && d1Session.user) {
+          window._pendingValidSession = { sessionData: d1Session, nikVal };
           if (typeof window.finishQmapsVerification === 'function') {
             window.finishQmapsVerification(true);
           } else {
@@ -5957,6 +5920,7 @@ let cctvMarkersLayer = null;
     };
 
     document.getElementById('loginForm').addEventListener('submit', window.runQmapsLoginVerification);
+    
     // =========================================================================
     // 10. DASHBOARD, HITUNGAN DINAMIS & RENDER LIST CUSTOMER CALLSHEET
     // =========================================================================
@@ -6008,23 +5972,26 @@ let cachedOrgUsers = [];
       const container = document.getElementById('orgChartRootContainer');
       if (!container) return;
 
-      if (!Array.isArray(cachedOrgUsers) || cachedOrgUsers.length === 0) {
-        try {
-          const savedOrg = JSON.parse(localStorage.getItem('qmaps_org_users') || '[]');
-          if (Array.isArray(savedOrg) && savedOrg.length > 0) cachedOrgUsers = savedOrg;
-        } catch (e) {}
-      }
-
-      if (Array.isArray(cachedOrgUsers) && cachedOrgUsers.length > 0) {
-        renderOrgChartTree(cachedOrgUsers);
-        return;
-      }
-
       try {
-        if (typeof callAppsScript === 'function') {
-          const res = await callAppsScript({ action: 'getOrgChart' });
-          if (res && Array.isArray(res.users) && res.users.length > 0) {
-            cachedOrgUsers = res.users;
+        const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
+        if (resp.ok) {
+          const json = await resp.json();
+          const rows = Array.isArray(json.users) ? json.users : [];
+          if (rows.length > 0) {
+            const todayStr = new Date().toLocaleDateString('en-GB');
+            cachedOrgUsers = rows.map(u => ({
+              amo: u.amo || '',
+              nik: u.nik || '',
+              name: u.name_sr || u.region || '',
+              position: u.position || '',
+              region: u.region || '',
+              wh: u.wh || '',
+              nikLeader: u.nik_leader || '',
+              leader: u.leader || '',
+              photoUrl: u.profile_url || '',
+              loginDate: u.login_date || '',
+              isLoggedIn: String(u.login_date || '').startsWith(todayStr)
+            }));
             try { localStorage.setItem('qmaps_org_users', JSON.stringify(cachedOrgUsers)); } catch (e) {}
             renderOrgChartTree(cachedOrgUsers);
             return;
@@ -6032,19 +5999,10 @@ let cachedOrgUsers = [];
         }
       } catch (err) {}
 
-      if (window.google && google.script && google.script.run) {
-        google.script.run
-          .withSuccessHandler(list => {
-            cachedOrgUsers = Array.isArray(list) ? list : [];
-            try { localStorage.setItem('qmaps_org_users', JSON.stringify(cachedOrgUsers)); } catch (e) {}
-            renderOrgChartTree(cachedOrgUsers);
-          })
-          .withFailureHandler(() => {
-            container.innerHTML = '<div class="text-rose-500 text-[11px] py-4">Gagal memuat struktur organisasi.</div>';
-          })
-          .getOrgChartData();
+      if (Array.isArray(cachedOrgUsers) && cachedOrgUsers.length > 0) {
+        renderOrgChartTree(cachedOrgUsers);
       } else {
-        container.innerHTML = '<div class="text-amber-600 text-[11px] py-4">Klik SIGN-OUT lalu login ulang 1x untuk menyinkronkan bagan organisasi.</div>';
+        container.innerHTML = '<div class="text-rose-500 text-[11px] py-4">Gagal memuat struktur organisasi dari D1.</div>';
       }
     }
 

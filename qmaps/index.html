@@ -7,9 +7,11 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js" crossorigin=""></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin=""></script>
+  <script src="https://unpkg.com/globe.gl@2.35.1/dist/globe.gl.min.js" crossorigin=""></script>
 
  <script>
     tailwind.config = {
@@ -2931,6 +2933,7 @@
 
           <!-- Kanvas Peta Interaktif -->
           <div id="mapContainerBox" class="relative w-full h-[56vh] min-h-[360px] max-h-[560px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden">
+            <div id="real3dEarthContainer" class="hidden absolute inset-0 z-20 bg-[#020617] pointer-events-none transition-opacity duration-700"></div>
             <div id="gojekLiveMap" class="w-full h-full z-10"></div>
 
             <!-- 1. Kiri Atas: Tombol Fullscreen -->
@@ -6676,17 +6679,17 @@ let cachedOrgUsers = [];
     }
 
     window._hasPlayedOrbitalIntro = false;
+window._real3dGlobeInstance = null;
 
 function playGoogleEarthWhooshSound() {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
-
   try {
     const ctx = new AudioCtx();
     if (ctx.state === 'suspended') ctx.resume();
     const now = ctx.currentTime;
 
-    // 1. Bunyi klik halus saat mengunci target
+    // Bunyi klik halus saat mengunci target
     const clickOsc = ctx.createOscillator();
     const clickGain = ctx.createGain();
     clickOsc.type = 'sine';
@@ -6699,8 +6702,8 @@ function playGoogleEarthWhooshSound() {
     clickOsc.start(now);
     clickOsc.stop(now + 0.04);
 
-    // 2. Suara angin menukik (Google Earth smooth dive whoosh)
-    const dur = 2.8;
+    // Suara angin menukik mulus (Google Earth dive whoosh)
+    const dur = 3.2;
     const bufSize = Math.floor(ctx.sampleRate * dur);
     const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
     const data = noiseBuf.getChannelData(0);
@@ -6713,20 +6716,20 @@ function playGoogleEarthWhooshSound() {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(160, now + 0.15);
-    filter.frequency.exponentialRampToValueAtTime(780, now + 1.35);
+    filter.frequency.setValueAtTime(150, now + 0.2);
+    filter.frequency.exponentialRampToValueAtTime(760, now + 1.6);
     filter.frequency.exponentialRampToValueAtTime(140, now + dur);
     filter.Q.value = 1.8;
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.001, now + 0.15);
-    gain.gain.exponentialRampToValueAtTime(0.24, now + 1.1);
+    gain.gain.setValueAtTime(0.001, now + 0.2);
+    gain.gain.exponentialRampToValueAtTime(0.24, now + 1.3);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     noiseSrc.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
-    noiseSrc.start(now + 0.15);
+    noiseSrc.start(now + 0.2);
   } catch (_) {}
 }
 
@@ -6735,7 +6738,7 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
   window._hasPlayedOrbitalIntro = true;
 
   const mapObj = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : null;
-  if (!mapObj) return;
+  const globeBox = document.getElementById('real3dEarthContainer');
 
   const getTargetLatLng = () => {
     const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
@@ -6756,40 +6759,70 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
   };
 
   const [tLat, tLng] = getTargetLatLng();
-  const prevLayerKey = window.activeBaseLayerKey || 'default';
 
-  // 1. Ganti sementara ke citra satelit bumi asli & mulai dari ketinggian luar angkasa (zoom 3)
-  if (window.mapBaseLayers && window.mapBaseLayers.satellite) {
-    if (window.activeBaseLayerKey && window.mapBaseLayers[window.activeBaseLayerKey]) {
-      mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
-    }
-    window.mapBaseLayers.satellite.addTo(mapObj);
-    window.activeBaseLayerKey = 'satellite';
+  // Siapkan peta jalan Leaflet di belakang layar pada zoom menengah (13) agar tile siap & tidak ada layar hijau
+  if (mapObj) {
+    try {
+      mapObj.stop();
+      mapObj.setView([tLat, tLng], 13, { animate: false });
+    } catch (_) {}
   }
 
-  mapObj.stop();
-  mapObj.setView([tLat - 1.5, tLng - 2.0], 3, { animate: false });
+  // Jalankan Bola Bumi 3D WebGL Realistis (Globe.gl)
+  if (globeBox && typeof Globe !== 'undefined') {
+    globeBox.innerHTML = '';
+    globeBox.style.opacity = '1';
+    globeBox.classList.remove('hidden');
 
-  // 2. Mainkan suara hembusan menukik & jalankan 1 gerakan flyTo parabola mulus ala Google Earth
-  playGoogleEarthWhooshSound();
+    const w = globeBox.clientWidth || window.innerWidth;
+    const h = globeBox.clientHeight || 480;
 
-  setTimeout(() => {
-    mapObj.flyTo([tLat, tLng], 17, {
-      animate: true,
-      duration: 3.4,
-      easeLinearity: 0.2
-    });
-  }, 180);
+    const earth = Globe()(globeBox)
+      .width(w)
+      .height(h)
+      .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+      .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+      .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+      .showAtmosphere(true)
+      .atmosphereColor('#38bdf8')
+      .atmosphereAltitude(0.18)
+      .pointsData([{ lat: tLat, lng: tLng, size: 0.45, color: '#ef4444' }])
+      .pointAltitude(0.01)
+      .pointColor('color')
+      .pointRadius('size');
 
-  // 3. Setelah mendarat di titik user, kembalikan ke layer peta jalan (default/dark) dengan mulus
-  mapObj.once('moveend', () => {
-    const restoreKey = document.body.classList.contains('qmaps-dark') ? 'dark' : (prevLayerKey === 'satellite' ? 'default' : prevLayerKey);
-    if (window.mapBaseLayers && window.mapBaseLayers[restoreKey] && window.activeBaseLayerKey !== restoreKey) {
-      mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
-      window.mapBaseLayers[restoreKey].addTo(mapObj);
-      window.activeBaseLayerKey = restoreKey;
-    }
-  });
+    // Mulai dari sudut pandang luar angkasa yang memperlihatkan bentuk bulat bumi utuh
+    earth.pointOfView({ lat: 5.0, lng: tLng - 35, altitude: 2.6 }, 0);
+    playGoogleEarthWhooshSound();
+
+    // Tahap 1 (250ms): Bumi berputar halus mendekat ke benua Asia / Indonesia
+    setTimeout(() => {
+      earth.pointOfView({ lat: tLat, lng: tLng, altitude: 0.85 }, 1600);
+    }, 250);
+
+    // Tahap 2 (1850ms): Menukik tajam menembus atmosfer menuju pulau & kota target
+    setTimeout(() => {
+      earth.pointOfView({ lat: tLat, lng: tLng, altitude: 0.08 }, 1500);
+    }, 1850);
+
+    // Tahap 3 (3250ms): Cross-fade mulus ke peta jalan Leaflet & zoom presisi ke titik GPS user (zoom 17)
+    setTimeout(() => {
+      globeBox.style.opacity = '0';
+      if (mapObj) {
+        try {
+          mapObj.flyTo([tLat, tLng], 17, { animate: true, duration: 1.1, easeLinearity: 0.25 });
+        } catch (_) {}
+      }
+      setTimeout(() => {
+        globeBox.classList.add('hidden');
+        globeBox.innerHTML = '';
+      }, 750);
+    }, 3250);
+  } else if (mapObj) {
+    // Fallback jika WebGL tidak tersedia
+    mapObj.setView([tLat, tLng], 13, { animate: false });
+    mapObj.flyTo([tLat, tLng], 17, { animate: true, duration: 1.5 });
+  }
 };
     function enterDashboard(user, shouldFetchCallsheet = true) {
       state.currentUser = user;

@@ -93,7 +93,7 @@ export default {
       return Response.json({ success: true });
     }
 
-   // 3A. Endpoint Sync Massal Program Detail -> D1 (sales_detail)
+    // 3A. Endpoint Sync Massal Program Detail -> D1 (sales_detail)
     if (url.pathname === "/api/sync/sales-detail" && request.method === "POST") {
       try {
         const auth = request.headers.get("Authorization") || "";
@@ -128,6 +128,7 @@ export default {
         return Response.json({ success: false, message: err.message }, { status: 500 });
       }
     }
+
     // 3B. Endpoint Baca Cepat Program Detail (< 50ms) dari D1
     if (url.pathname === "/api/sales-detail") {
       const amo = (url.searchParams.get("amo") || "ALL").toUpperCase();
@@ -201,7 +202,241 @@ export default {
       });
     }
 
-    // 4. Sajikan Halaman Web Portal dari Folder ./qmaps
-    return env.ASSETS.fetch(request);
+    // 4A. Endpoint Sync Sheet 'Lvl' -> D1 (org_structure)
+    if (url.pathname === "/api/sync/org-structure" && request.method === "POST") {
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        if (auth !== "Bearer QMAPS_SYNC_2027") {
+          return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
+        }
+        const { rows } = await request.json();
+        if (!Array.isArray(rows) || rows.length === 0) {
+          return Response.json({ success: true, synced: 0 });
+        }
+        const stmt = env.DB.prepare(`
+          INSERT OR REPLACE INTO org_structure
+          (nik, amo, wh, chanel, nik_leader, leader, region, name_sr, position, nik_driver, driver, in_out, unit, sr_whatsapp, login_date, device_registration, login_location, profile_url, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        const now = new Date().toISOString();
+        const batch = rows.map(r => stmt.bind(
+          String(r.nik || ""),
+          String(r.amo || ""),
+          String(r.wh || ""),
+          String(r.chanel || ""),
+          String(r.nik_leader || ""),
+          String(r.leader || ""),
+          String(r.region || ""),
+          String(r.name_sr || ""),
+          String(r.position || ""),
+          String(r.nik_driver || ""),
+          String(r.driver || ""),
+          String(r.in_out || ""),
+          String(r.unit || ""),
+          String(r.sr_whatsapp || ""),
+          String(r.login_date || ""),
+          String(r.device_registration || ""),
+          String(r.login_location || ""),
+          String(r.profile_url || ""),
+          now
+        ));
+        await env.DB.batch(batch);
+        return Response.json({ success: true, synced: rows.length });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
+    }
+
+    // 4B. Endpoint Baca Data Organization Structure dari D1
+    if (url.pathname === "/api/org-structure") {
+      const { results } = await env.DB.prepare(
+        "SELECT * FROM org_structure ORDER BY amo ASC, wh ASC, position ASC, region ASC"
+      ).all();
+      return Response.json({
+        success: true,
+        users: results || []
+      });
+    }
+
+    // 4C. Endpoint Login & Verifikasi User Langsung dari D1 (POST /api/login)
+    if (url.pathname === "/api/login" && request.method === "POST") {
+      try {
+        const { userId, password, lat, lng, deviceId } = await request.json();
+        const cleanUser = String(userId || "").trim().toUpperCase();
+        const cleanPass = String(password || "").trim().toUpperCase();
+        const cleanNoZero = cleanPass.replace(/^0+/, "");
+
+        if (!cleanPass) {
+          return Response.json({ success: false, message: "NIK wajib diisi untuk verifikasi." });
+        }
+
+        const { results } = await env.DB.prepare(
+          "SELECT * FROM org_structure ORDER BY amo ASC, wh ASC, position ASC, region ASC"
+        ).all();
+        const allUsers = results || [];
+
+        const matched = allUsers.find(u => {
+          const uNik = String(u.nik || "").trim().toUpperCase();
+          const uReg = String(u.region || "").trim().toUpperCase();
+          const nikMatch = uNik && (uNik === cleanPass || (cleanNoZero !== "" && uNik.replace(/^0+/, "") === cleanNoZero));
+          return nikMatch && (!cleanUser || uReg === cleanUser);
+        });
+
+        if (!matched) {
+          return Response.json({ success: false, message: "Your credential is not valid." });
+        }
+
+        const nowWita = new Date(Date.now() + 8 * 3600000);
+        const dd = String(nowWita.getUTCDate()).padStart(2, "0");
+        const mm = String(nowWita.getUTCMonth() + 1).padStart(2, "0");
+        const yyyy = nowWita.getUTCFullYear();
+        const todayStr = `${dd}/${mm}/${yyyy}`;
+
+        const hasGps = lat !== null && lng !== null && lat !== "" && lng !== "" && !isNaN(Number(lat));
+        const locStr = hasGps ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : (matched.login_location || "GPS Belum Terkunci");
+        const devStr = String(deviceId || matched.device_registration || "WEB-APP").substring(0, 7);
+
+        await env.DB.prepare(`
+          UPDATE org_structure
+          SET login_date = ?, device_registration = ?, login_location = ?, in_out = 'IN', updated_at = ?
+          WHERE nik = ?
+        `).bind(todayStr, devStr, locStr, new Date().toISOString(), matched.nik).run();
+
+        matched.login_date = todayStr;
+        matched.device_registration = devStr;
+        matched.login_location = locStr;
+        matched.in_out = "IN";
+
+        const pos = String(matched.position || "").trim().toUpperCase();
+        const allSr = allUsers.filter(u => {
+          const p = String(u.position || "").trim().toUpperCase();
+          return p === "SR-RT" || p === "SR-WS" || p === "SR-MO" || p === "SR" || p.startsWith("SR-");
+        });
+
+        let visibleSr = [];
+        let isSupervisorOrAbove = false;
+
+        if (pos === "AREA MANAGER") {
+          isSupervisorOrAbove = true;
+          visibleSr = allSr;
+        } else if (pos === "HOD") {
+          isSupervisorOrAbove = true;
+          visibleSr = allSr.filter(sr => String(sr.wh || "").toUpperCase() === String(matched.wh || "").toUpperCase());
+        } else if (pos === "SPV-WS" || pos === "SPV-RT") {
+          isSupervisorOrAbove = true;
+          visibleSr = allSr.filter(sr =>
+            (matched.nik && String(sr.nik_leader || "").toUpperCase() === String(matched.nik || "").toUpperCase()) ||
+            (matched.name_sr && String(sr.leader || "").toUpperCase() === String(matched.name_sr || "").toUpperCase()) ||
+            (matched.region && String(sr.leader || "").toUpperCase() === String(matched.region || "").toUpperCase())
+          );
+        } else {
+          isSupervisorOrAbove = false;
+          visibleSr = allSr.filter(sr => String(sr.region || "").toUpperCase() === String(matched.region || "").toUpperCase());
+        }
+
+        const allowedRegions = Array.from(new Set(visibleSr.map(s => String(s.region || "").toUpperCase()).filter(Boolean)));
+        if (allowedRegions.length === 0 && matched.region) {
+          allowedRegions.push(String(matched.region).toUpperCase());
+        }
+
+        const srPoints = isSupervisorOrAbove ? visibleSr.map(sr => {
+          let sLat = null, sLng = null;
+          if (sr.login_location && sr.login_location.includes(",")) {
+            const parts = sr.login_location.split(",");
+            const pLat = parseFloat(parts[0].trim());
+            const pLng = parseFloat(parts[1].trim());
+            if (!isNaN(pLat) && !isNaN(pLng) && (pLat !== 0 || pLng !== 0)) {
+              sLat = pLat;
+              sLng = pLng;
+            }
+          }
+          return {
+            region: sr.region,
+            name: sr.name_sr,
+            nik: sr.nik,
+            position: sr.position,
+            wh: sr.wh,
+            leader: sr.leader,
+            unit: sr.unit || "MOTOR",
+            profileUrl: sr.profile_url || "",
+            loginDate: sr.login_date || "Belum Login",
+            isLoggedIn: String(sr.login_date || "").startsWith(todayStr),
+            lat: sLat,
+            lng: sLng
+          };
+        }) : [];
+
+        const orgUsers = allUsers.map(u => ({
+          amo: u.amo,
+          nik: u.nik,
+          name: u.name_sr || u.region,
+          position: u.position,
+          region: u.region,
+          wh: u.wh,
+          nikLeader: u.nik_leader,
+          leader: u.leader,
+          photoUrl: u.profile_url || "",
+          loginDate: u.login_date || "",
+          isLoggedIn: String(u.login_date || "").startsWith(todayStr)
+        }));
+
+        return Response.json({
+          success: true,
+          message: "Verifikasi berhasil via Cloudflare D1!",
+          user: {
+            amo: matched.amo || "-",
+            wh: matched.wh || "-",
+            position: matched.position || "-",
+            region: String(matched.region || "").toUpperCase(),
+            nik: matched.nik,
+            name: matched.name_sr || matched.region,
+            unit: matched.unit || "MOTOR",
+            profileUrl: matched.profile_url || "",
+            whatsapp: matched.sr_whatsapp || "-",
+            loginDate: todayStr,
+            deviceId: devStr,
+            loginLocation: locStr,
+            isSupervisorOrAbove,
+            allowedRegions
+          },
+          srPoints,
+          orgUsers
+        });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
+    }
+
+    // 4D. Endpoint Update GPS Location ke D1 (POST /api/update-location)
+    if (url.pathname === "/api/update-location" && request.method === "POST") {
+      try {
+        const { region, lat, lng, deviceId } = await request.json();
+        const cleanReg = String(region || "").trim().toUpperCase();
+        if (!cleanReg || lat === null || lng === null || isNaN(Number(lat))) {
+          return Response.json({ success: false });
+        }
+
+        const nowWita = new Date(Date.now() + 8 * 3600000);
+        const todayStr = `${String(nowWita.getUTCDate()).padStart(2, "0")}/${String(nowWita.getUTCMonth() + 1).padStart(2, "0")}/${nowWita.getUTCFullYear()}`;
+        const locStr = `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`;
+        const devStr = String(deviceId || "WEB-APP").substring(0, 7);
+
+        await env.DB.prepare(`
+          UPDATE org_structure
+          SET login_date = ?, device_registration = ?, login_location = ?, in_out = 'IN', updated_at = ?
+          WHERE UPPER(region) = ?
+        `).bind(todayStr, devStr, locStr, new Date().toISOString(), cleanReg).run();
+
+        return Response.json({ success: true, loginLocation: locStr, loginDate: todayStr });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
+    }
+
+    // 5. Sajikan Halaman Web Portal dari Folder ./qmaps
+    if (env && env.ASSETS) {
+      return env.ASSETS.fetch(request);
+    }
+    return new Response("Not Found", { status: 404 });
   }
 };

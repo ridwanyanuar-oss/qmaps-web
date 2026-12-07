@@ -6373,6 +6373,108 @@ let cachedOrgUsers = [];
       });
     }
   
+
+function playOrgWindSwirlSound(totalSec = 2.6) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      try {
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume();
+        const now = ctx.currentTime;
+
+        const bufSize = Math.floor(ctx.sampleRate * totalSec);
+        const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = noiseBuf;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(520, now + 0.02);
+        filter.frequency.exponentialRampToValueAtTime(210, now + totalSec * 0.48);
+        filter.frequency.exponentialRampToValueAtTime(115, now + totalSec);
+        filter.Q.value = 1.6;
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.001, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.16, now + 0.28);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + totalSec * 0.65);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + totalSec);
+
+        noiseSrc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        noiseSrc.start(now + 0.02);
+      } catch (_) {}
+    }
+
+    function animateOrgCardsScatterToOrder() {
+      const box = document.getElementById('orgTreeScrollBox');
+      const cards = Array.from(document.querySelectorAll('#orgChartRootContainer .org-card'));
+      if (!box || cards.length === 0) return;
+
+      box.classList.add('org-is-assembling');
+      if (!document.getElementById('orgScatterAnimStyle')) {
+        const st = document.createElement('style');
+        st.id = 'orgScatterAnimStyle';
+        st.textContent = `
+          #orgTreeScrollBox.org-is-assembling .org-tree li::before,
+          #orgTreeScrollBox.org-is-assembling .org-tree li::after,
+          #orgTreeScrollBox.org-is-assembling .org-tree ul::before {
+            opacity: 0 !important;
+          }
+          #orgTreeScrollBox .org-tree li::before,
+          #orgTreeScrollBox .org-tree li::after,
+          #orgTreeScrollBox .org-tree ul::before {
+            transition: opacity 0.45s ease;
+          }
+        `;
+        document.head.appendChild(st);
+      }
+
+      cards.forEach((card) => {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 260 + Math.random() * 520;
+        const rx = Math.round(Math.cos(angle) * dist);
+        const ry = Math.round(Math.sin(angle) * dist);
+        const rot = Math.round((Math.random() - 0.5) * 95);
+        const scl = (0.55 + Math.random() * 0.65).toFixed(2);
+
+        card.style.transition = 'none';
+        card.style.opacity = '0.15';
+        card.style.transform = `translate(${rx}px, ${ry}px) rotate(${rot}deg) scale(${scl})`;
+        card.style.zIndex = '20';
+      });
+
+      void box.offsetWidth;
+
+      const totalAnimSec = Math.min(2.8, 1.35 + cards.length * 0.015);
+      playOrgWindSwirlSound(totalAnimSec);
+
+      cards.forEach((card, idx) => {
+        const delayMs = 60 + idx * 24;
+        setTimeout(() => {
+          card.style.transition = 'transform 0.68s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease-out';
+          card.style.opacity = '1';
+          card.style.transform = 'translate(0px, 0px) rotate(0deg) scale(1)';
+          setTimeout(() => {
+            card.style.zIndex = '';
+            card.style.transition = '';
+            card.style.transform = '';
+          }, 700);
+        }, delayMs);
+      });
+
+      const finishDelay = 60 + cards.length * 24 + 520;
+      setTimeout(() => {
+        box.classList.remove('org-is-assembling');
+      }, finishDelay);
+    }
+
     function renderOrgChartTree(allUsers) {
       const container = document.getElementById('orgChartRootContainer');
       if (!container) return;
@@ -6398,7 +6500,6 @@ let cachedOrgUsers = [];
         const p = norm(item.position).replace(/\s+/g, ' ');
         const w = norm(item.wh);
 
-        // Urutan spesifik baris ke-2 dari kiri ke kanan
         if (n.includes('KHUSUYUDI')) return 1;
         if (n.includes('MUHAMMAD FAUZAN')) return 2;
         if (n.includes('ADITIYA')) return 3;
@@ -6408,7 +6509,6 @@ let cachedOrgUsers = [];
         if (n.includes('HARIS AFRIANI')) return 7;
         if (n.includes('M SANDI') || n.includes('SANDI')) return 8;
 
-        // Fallback jika nanti ada tambahan leader baru
         if (w.includes('BANJARMASIN')) return 10;
         if (w.includes('BATULICIN')) return 20;
         if (w.includes('HULU SUNGAI') || w.includes('HULUSUNGAI')) return 30;
@@ -6455,7 +6555,6 @@ let cachedOrgUsers = [];
           total += countDescendants(d, new Set(visited));
         });
 
-        // Hitung +1 jika Salesman memiliki Driver dalam 1 row yang sama
         const drvName = String(person.driver || '').trim();
         if (drvName && drvName !== '-' && drvName.toUpperCase() !== 'NULL') {
           total += 1;
@@ -6475,7 +6574,7 @@ let cachedOrgUsers = [];
       if (roots.length === 0 && allUsers.length > 0) {
         roots = [allUsers[0]];
       }
-      
+
       function buildNodeHtml(person, depth = 0, visited = new Set()) {
         const myId = norm(person.nik) || norm(person.name);
         if (visited.has(myId)) return '';
@@ -6525,7 +6624,6 @@ let cachedOrgUsers = [];
              </button>`
           : '';
 
-        // Level 1+ (bawahan Supervisor & Driver) disusun vertikal ke bawah (org-vertical-stack)
         const stackClass = depth >= 1 ? 'org-vertical-stack' : '';
         const isCollapsedDefault = depth >= 1;
         const childrenHtml = directCount > 0
@@ -6566,7 +6664,10 @@ let cachedOrgUsers = [];
 
       container.innerHTML = `<ul>${roots.map(r => buildNodeHtml(r, 0)).join('')}</ul>`;
       fitOrgChartToFrame();
+      animateOrgCardsScatterToOrder();
     }
+
+    
 
     function toggleOrgBranch(btn) {
       const li = btn.closest('li');
@@ -6605,7 +6706,7 @@ let cachedOrgUsers = [];
           ? 'px-2.5 py-0.5 bg-[#3A5F85] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer transition'
           : 'px-2.5 py-0.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer transition';
       }
-
+if (expand) animateOrgCardsScatterToOrder();
       fitOrgChartToFrame();
     }
 

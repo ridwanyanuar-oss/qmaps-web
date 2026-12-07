@@ -6091,10 +6091,25 @@ let cachedOrgUsers = [];
               wh: u.wh || '',
               nikLeader: u.nik_leader || '',
               leader: u.leader || '',
+              nikDriver: u.nik_driver || '',
+              driver: u.driver || '',
               photoUrl: u.profile_url || '',
               loginDate: u.login_date || '',
               isLoggedIn: String(u.login_date || '').startsWith(todayStr)
             }));
+            try { localStorage.setItem('qmaps_org_users', JSON.stringify(cachedOrgUsers)); } catch (e) {}
+            renderOrgChartTree(cachedOrgUsers);
+            return;
+          }
+        }
+      } catch (err) {}
+
+      if (Array.isArray(cachedOrgUsers) && cachedOrgUsers.length > 0) {
+        renderOrgChartTree(cachedOrgUsers);
+      } else {
+        container.innerHTML = '<div class="text-rose-500 text-[11px] py-4">Gagal memuat struktur organisasi dari D1.</div>';
+      }
+    }
             try { localStorage.setItem('qmaps_org_users', JSON.stringify(cachedOrgUsers)); } catch (e) {}
             renderOrgChartTree(cachedOrgUsers);
             return;

@@ -8952,19 +8952,18 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       });
 
       const tbl = document.getElementById('orgTblGrid');
-      if (tbl) tbl.style.width = `${110 + (ORG_TBL_COLS.length * 125)}px`;
+      if (tbl) tbl.style.width = `${40 + (ORG_TBL_COLS.length * 125)}px`;
 
       const thead = document.getElementById('orgTblHead');
       if (thead) {
         thead.innerHTML = `
           <tr>
             <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
-            <th style="width:70px;min-width:70px;max-width:70px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-[40px] z-20 bg-[#CBD5E1]">Action</th>
             ${ORG_TBL_COLS.map(c => `<th style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${c.label}">${c.label}</th>`).join('')}
           </tr>
         `;
       }
-
+      
       // 1. AMO & WH
       fillOrgFilterSelect('orgTblFilterAmo', orgTblRaw.map(u => readColVal(u, ['amo'])));
       fillOrgFilterSelect('orgTblFilterWh', orgTblRaw.map(u => readColVal(u, ['wh'])));
@@ -9093,7 +9092,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
     const tbody = document.getElementById('orgTblBody');
     if (!tbody) return;
-    const colCount = ORG_TBL_COLS.length + 2;
+    const colCount = ORG_TBL_COLS.length + 1;
 
     if (orgTblFiltered.length === 0) {
       tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-8 text-center text-slate-400">Tidak ada data struktur organisasi yang cocok dengan filter.</td></tr>`;
@@ -9114,18 +9113,12 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       const nikKey = readColVal(row, ['nik']).replace(/'/g, "\\'");
 
       return `
-        <tr class="hover:bg-[#EBF4FF]">
+        <tr ondblclick="openOrgEditModal('${nikKey}')" title="Klik dua kali untuk mengedit baris ini" class="hover:bg-[#EBF4FF] cursor-pointer select-none">
           <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${idx + 1}</td>
-          <td style="width:70px;min-width:70px;max-width:70px;" class="border-r border-slate-200 px-1.5 py-1 text-center sticky left-[40px] z-10 bg-[#F8FAFC]">
-            <button type="button" onclick="openOrgEditModal('${nikKey}')" class="px-2 py-0.5 bg-amber-500 hover:bg-amber-600 text-white text-[9.5px] font-bold rounded-xs cursor-pointer shadow-2xs">
-              ✏️ Edit
-            </button>
-          </td>
           ${cells}
         </tr>
       `;
     }).join('');
-
         };
   window.exportOrgTableExcel = function() {
     if (!orgTblFiltered.length) {

@@ -6210,6 +6210,12 @@ let cachedOrgUsers = [];
         direct.forEach(d => {
           total += countDescendants(d, new Set(visited));
         });
+
+        // Hitung +1 jika Salesman memiliki Driver dalam 1 row yang sama
+        const drvName = String(person.driver || '').trim();
+        if (drvName && drvName !== '-' && drvName.toUpperCase() !== 'NULL') {
+          total += 1;
+        }
         return total;
       }
 
@@ -6218,31 +6224,52 @@ let cachedOrgUsers = [];
       let roots = allUsers.filter(u => (curNik && norm(u.nik) === curNik) || (curName && norm(u.name) === curName));
 
       if (roots.length === 0) {
-     const allNames = new Set(allUsers.map(u => norm(u.name)).filter(Boolean));
-     roots = allUsers.filter(u => !allNames.has(norm(u.leader)));
-   }
-       
+        const allNames = new Set(allUsers.map(u => norm(u.name)).filter(Boolean));
+        roots = allUsers.filter(u => !allNames.has(norm(u.leader)));
+      }
 
       function buildNodeHtml(person, depth = 0, visited = new Set()) {
         const myId = norm(person.nik) || norm(person.name);
         if (visited.has(myId)) return '';
-        if (depth > 4) return '';
+        if (depth > 5) return '';
         visited.add(myId);
 
         const directChildren = getDirectChildren(person);
-        const directCount = directChildren.length;
-        const totalCount = countDescendants(person);
+        const rawDriverName = String(person.driver || '').trim();
+        const rawDriverNik = String(person.nikDriver || person.nik_driver || '').trim();
+        const hasDriver = !person.isDriverCard && rawDriverName !== '' && rawDriverName !== '-' && rawDriverName.toUpperCase() !== 'NULL';
+
+        const driverObj = hasDriver ? [{
+          nik: rawDriverNik || `DRV_${myId}`,
+          name: rawDriverName.toUpperCase(),
+          position: rawDriverNik && rawDriverNik !== '-' ? `DRIVER • ${rawDriverNik}` : 'DRIVER',
+          wh: person.wh || person.region || '-',
+          region: person.region || '',
+          photoUrl: '',
+          isLoggedIn: false,
+          isDriverCard: true
+        }] : [];
+
+        const allSubNodes = [...directChildren, ...driverObj];
+        const directCount = allSubNodes.length;
+        const totalCount = person.isDriverCard ? 0 : countDescendants(person);
         const initial = (person.name || '?').trim().charAt(0).toUpperCase();
         const avatarSize = depth >= 2 ? 'w-8 h-8 text-xs' : 'w-9 h-9 text-xs';
 
-        const avatarHtml = person.photoUrl
-          ? `<img src="${person.photoUrl}" alt="${person.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" class="${avatarSize} rounded-full object-cover border border-slate-200 shrink-0" />
-             <div style="display:none" class="${avatarSize} rounded-full bg-slate-200 text-slate-600 font-extrabold items-center justify-center shrink-0">${initial}</div>`
-          : `<div class="${avatarSize} rounded-full bg-slate-200 text-slate-600 font-extrabold flex items-center justify-center shrink-0">${initial}</div>`;
+        const avatarHtml = person.isDriverCard
+          ? `<div class="${avatarSize} rounded-full bg-amber-100 text-amber-700 border border-amber-300 font-extrabold flex items-center justify-center shrink-0">
+               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+             </div>`
+          : (person.photoUrl
+              ? `<img src="${person.photoUrl}" alt="${person.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" class="${avatarSize} rounded-full object-cover border border-slate-200 shrink-0" />
+                 <div style="display:none" class="${avatarSize} rounded-full bg-slate-200 text-slate-600 font-extrabold items-center justify-center shrink-0">${initial}</div>`
+              : `<div class="${avatarSize} rounded-full bg-slate-200 text-slate-600 font-extrabold flex items-center justify-center shrink-0">${initial}</div>`);
 
-        const statusDot = person.isLoggedIn
-          ? `<span title="Active Hari Ini" class="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white absolute bottom-0 right-0"></span>`
-          : `<span title="Non Active" class="w-2 h-2 rounded-full bg-slate-300 ring-2 ring-white absolute bottom-0 right-0"></span>`;
+        const statusDot = person.isDriverCard
+          ? `<span title="Driver Operasional" class="w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white absolute bottom-0 right-0"></span>`
+          : (person.isLoggedIn
+              ? `<span title="Active Hari Ini" class="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white absolute bottom-0 right-0"></span>`
+              : `<span title="Non Active" class="w-2 h-2 rounded-full bg-slate-300 ring-2 ring-white absolute bottom-0 right-0"></span>`);
 
         const pillHtml = directCount > 0
           ? `<button type="button" onclick="toggleOrgBranch(this)" class="org-pill-btn">
@@ -6250,25 +6277,29 @@ let cachedOrgUsers = [];
              </button>`
           : '';
 
-        // Level 1+ (bawahan Supervisor) disusun vertikal ke bawah (org-vertical-stack) agar tidak melebar ke samping
+        // Level 1+ (bawahan Supervisor & Driver) disusun vertikal ke bawah (org-vertical-stack)
         const stackClass = depth >= 1 ? 'org-vertical-stack' : '';
         const isCollapsedDefault = depth >= 1;
         const childrenHtml = directCount > 0
           ? `<ul data-depth="${depth + 1}" class="org-branch-list ${stackClass} ${isCollapsedDefault ? 'hidden' : ''}">
-               ${directChildren.map(child => buildNodeHtml(child, depth + 1, new Set(visited))).join('')}
+               ${allSubNodes.map(child => buildNodeHtml(child, depth + 1, new Set(visited))).join('')}
              </ul>`
           : '';
 
+        const driverCardStyle = person.isDriverCard ? 'style="background:#FFFBEB;border-color:#FCD34D;"' : '';
+        const driverTitleClass = person.isDriverCard ? 'text-amber-900' : 'text-slate-800';
+        const driverPosClass = person.isDriverCard ? 'text-amber-700' : 'text-slate-600';
+
         return `
           <li>
-            <div class="org-card ${depth === 0 ? 'is-root' : ''}">
+            <div class="org-card ${depth === 0 ? 'is-root' : ''}" ${driverCardStyle}>
               <div class="relative shrink-0">
                 ${avatarHtml}
                 ${statusDot}
               </div>
               <div class="min-w-0 flex-1">
-                <div class="text-[10.5px] font-extrabold text-slate-800 uppercase truncate" title="${person.name}">${person.name}</div>
-                <div class="text-[9.5px] text-slate-600 truncate" title="${person.position}">${person.position || '-'}</div>
+                <div class="text-[10.5px] font-extrabold ${driverTitleClass} uppercase truncate" title="${person.name}">${person.name}</div>
+                <div class="text-[9.5px] ${driverPosClass} truncate" title="${person.position}">${person.position || '-'}</div>
                 <div class="text-[9px] text-slate-500 truncate">${person.wh || person.region || '-'}</div>
               </div>
               ${pillHtml}

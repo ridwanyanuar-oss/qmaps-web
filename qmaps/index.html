@@ -7577,80 +7577,61 @@ function playSingleXraySweepSound() {
     const ctx = new AudioCtx();
     if (ctx.state === 'suspended') ctx.resume();
     const now = ctx.currentTime;
-    const dur = 1.35;
+    const dur = 1.25;
 
-    // 1. Dengung Arus Listrik Tegangan Tinggi (Electric Hum 60Hz + 120Hz)
-    const humOsc = ctx.createOscillator();
-    const humSub = ctx.createOscillator();
-    const humFilter = ctx.createBiquadFilter();
-    const humGain = ctx.createGain();
-
-    humOsc.type = 'sawtooth';
-    humOsc.frequency.setValueAtTime(62, now);
-    humOsc.frequency.linearRampToValueAtTime(78, now + dur * 0.5);
-    humOsc.frequency.linearRampToValueAtTime(58, now + dur);
-
-    humSub.type = 'square';
-    humSub.frequency.setValueAtTime(124, now);
-    humSub.frequency.linearRampToValueAtTime(156, now + dur * 0.5);
-    humSub.frequency.linearRampToValueAtTime(116, now + dur);
-
-    const lfo = ctx.createOscillator();
-    const lfoGain = ctx.createGain();
-    lfo.frequency.setValueAtTime(55, now);
-    lfoGain.gain.setValueAtTime(18, now);
-    lfo.connect(lfoGain);
-    lfoGain.connect(humOsc.frequency);
-
-    humFilter.type = 'lowpass';
-    humFilter.frequency.setValueAtTime(420, now);
-    humFilter.Q.value = 3.2;
-
-    humGain.gain.setValueAtTime(0.001, now);
-    humGain.gain.exponentialRampToValueAtTime(0.18, now + 0.08);
-    humGain.gain.setValueAtTime(0.16, now + dur - 0.15);
-    humGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
-
-    humOsc.connect(humFilter);
-    humSub.connect(humFilter);
-    humFilter.connect(humGain);
-    humGain.connect(ctx.destination);
-
-    lfo.start(now);
-    humOsc.start(now);
-    humSub.start(now);
-    lfo.stop(now + dur + 0.05);
-    humOsc.stop(now + dur + 0.05);
-    humSub.stop(now + dur + 0.05);
-
-    // 2. Desis Sinar Laser / Plasma X-Ray Menyapu (Filtered Electric Noise)
+    // 1. Desis Sinar Laser / X-Ray Beam (Pink/White Noise tersaring tajam, tanpa dengung rendah)
     const bufferSize = Math.floor(ctx.sampleRate * dur);
     const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
-      const crackle = Math.random() > 0.96 ? (Math.random() * 2 - 1) * 1.6 : 0;
-      data[i] = ((Math.random() * 2 - 1) * 0.55) + crackle;
+      data[i] = Math.random() * 2 - 1;
     }
 
     const noiseSrc = ctx.createBufferSource();
     noiseSrc.buffer = noiseBuffer;
 
-    const beamFilter = ctx.createBiquadFilter();
-    beamFilter.type = 'bandpass';
-    beamFilter.frequency.setValueAtTime(650, now);
-    beamFilter.frequency.exponentialRampToValueAtTime(1450, now + dur * 0.5);
-    beamFilter.frequency.exponentialRampToValueAtTime(600, now + dur);
-    beamFilter.Q.value = 4.5;
+    // Highpass agar bebas suara bass/lenguhan rendah
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(900, now);
 
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.001, now);
-    noiseGain.gain.exponentialRampToValueAtTime(0.14, now + 0.1);
-    noiseGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    // Bandpass menyapu naik-turun mengikuti gerakan garis laser merah
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1400, now);
+    bp.frequency.exponentialRampToValueAtTime(3400, now + dur * 0.5);
+    bp.frequency.exponentialRampToValueAtTime(1400, now + dur);
+    bp.Q.value = 9.0;
 
-    noiseSrc.connect(beamFilter);
-    beamFilter.connect(noiseGain);
-    noiseGain.connect(ctx.destination);
+    const beamGain = ctx.createGain();
+    beamGain.gain.setValueAtTime(0.001, now);
+    beamGain.gain.exponentialRampToValueAtTime(0.18, now + 0.08);
+    beamGain.gain.setValueAtTime(0.16, now + dur - 0.12);
+    beamGain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+
+    noiseSrc.connect(hp);
+    hp.connect(bp);
+    bp.connect(beamGain);
+    beamGain.connect(ctx.destination);
     noiseSrc.start(now);
+
+    // 2. Pulsa Optik Digital Cepat (Sepersekian detik, seperti sensor optik membaca grid)
+    const tickTimes = [0.05, 0.28, 0.52, 0.76, 1.0];
+    tickTimes.forEach((offset, idx) => {
+      const osc = ctx.createOscillator();
+      const tGain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(idx % 2 === 0 ? 1850 : 2100, now + offset);
+
+      tGain.gain.setValueAtTime(0.0001, now + offset);
+      tGain.gain.exponentialRampToValueAtTime(0.035, now + offset + 0.006);
+      tGain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.035);
+
+      osc.connect(tGain);
+      tGain.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.04);
+    });
   } catch (e) {}
 }
 

@@ -6751,7 +6751,7 @@ function playStreetSnapClickSound() {
   } catch (_) {}
 }
 
-function playGoogleEarthWhooshSound(totalSec = 17.2) {
+function playStreetSnapClickSound() {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
   try {
@@ -6759,35 +6759,32 @@ function playGoogleEarthWhooshSound(totalSec = 17.2) {
     if (ctx.state === 'suspended') ctx.resume();
     const now = ctx.currentTime;
 
-    const bufSize = Math.floor(ctx.sampleRate * totalSec);
-    const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-    const data = noiseBuf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
+    // Sintesis persis seperti ketukan pengunci terakhir (beat ke-8) di boot loader awal Q-MAPS
+    const osc = ctx.createOscillator();
+    const bp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
 
-    const noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = noiseBuf;
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1240, now);
+    osc.frequency.exponentialRampToValueAtTime(135, now + 0.22);
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(110, now + 0.1);
-    filter.frequency.exponentialRampToValueAtTime(420, now + totalSec * 0.48);
-    filter.frequency.exponentialRampToValueAtTime(130, now + totalSec);
-    filter.Q.value = 1.4;
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime((1240 + 135) * 0.65, now);
+    bp.Q.value = 6.0;
 
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.001, now + 0.1);
-    gain.gain.exponentialRampToValueAtTime(0.14, now + totalSec * 0.42);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + totalSec);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.54, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
 
-    noiseSrc.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-    noiseSrc.start(now + 0.1);
+    osc.connect(bp);
+    bp.connect(g);
+    g.connect(ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + 0.24);
   } catch (_) {}
 }
-
+    
 function resolveContinentFromLatLng(lat, lng) {
   if (lat < -60) return 'ANTARCTICA';
   if (lng >= -170 && lng <= -30) {

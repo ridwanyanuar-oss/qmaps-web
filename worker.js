@@ -433,6 +433,49 @@ export default {
       }
     }
 
+    // 4E. Endpoint Edit 1 Baris Organization Structure -> D1 (POST /api/org-structure/update)
+    if (url.pathname === "/api/org-structure/update" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const originalNik = String(body.originalNik || body.nik || "").trim();
+        const newNik = String(body.nik || originalNik).trim();
+
+        if (!originalNik) {
+          return Response.json({ success: false, message: "NIK tidak boleh kosong." }, { status: 400 });
+        }
+
+        const now = new Date().toISOString();
+        await env.DB.prepare(`
+          UPDATE org_structure
+          SET nik = ?, amo = ?, wh = ?, chanel = ?, nik_leader = ?, leader = ?,
+              region = ?, name_sr = ?, position = ?, nik_driver = ?, driver = ?,
+              in_out = ?, unit = ?, sr_whatsapp = ?, updated_at = ?
+          WHERE nik = ?
+        `).bind(
+          newNik,
+          String(body.amo || "").trim(),
+          String(body.wh || "").trim(),
+          String(body.chanel || "").trim(),
+          String(body.nik_leader || "").trim(),
+          String(body.leader || "").trim(),
+          String(body.region || "").trim(),
+          String(body.name_sr || "").trim(),
+          String(body.position || "").trim(),
+          String(body.nik_driver || "").trim(),
+          String(body.driver || "").trim(),
+          String(body.in_out || "").trim(),
+          String(body.unit || "").trim(),
+          String(body.sr_whatsapp || "").trim(),
+          now,
+          originalNik
+        ).run();
+
+        return Response.json({ success: true, message: "Berhasil diperbarui di Cloudflare D1!" });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
+    }
+
     // 5. Sajikan Halaman Web Portal dari Folder ./qmaps
     if (env && env.ASSETS) {
       return env.ASSETS.fetch(request);

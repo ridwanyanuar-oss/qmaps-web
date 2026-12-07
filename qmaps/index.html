@@ -6240,15 +6240,9 @@ let cachedOrgUsers = [];
         return total;
       }
 
-      const curNik = norm(state.currentUser?.nik);
-      const curName = norm(state.currentUser?.name);
-      let roots = allUsers.filter(u => (curNik && norm(u.nik) === curNik) || (curName && norm(u.name) === curName));
-
-      if (roots.length === 0) {
-        const allNames = new Set(allUsers.map(u => norm(u.name)).filter(Boolean));
-        roots = allUsers.filter(u => !allNames.has(norm(u.leader)));
-      }
-
+      const allNames = new Set(allUsers.map(u => norm(u.name)).filter(Boolean));
+   let roots = allUsers.filter(u => !allNames.has(norm(u.leader)));
+      
       function buildNodeHtml(person, depth = 0, visited = new Set()) {
         const myId = norm(person.nik) || norm(person.name);
         if (visited.has(myId)) return '';

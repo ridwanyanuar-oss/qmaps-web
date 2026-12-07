@@ -3602,6 +3602,100 @@
          </div>
        </div>
      </section>
+
+        <!-- Modal Edit Baris Organization Structure -->
+     <div id="orgEditModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+       <div class="bg-white border border-slate-400 rounded-xs shadow-xl w-full max-w-2xl overflow-hidden text-[11px]">
+         <div class="bg-[#2B547E] text-white px-3.5 py-2 font-bold flex items-center justify-between">
+           <span>✏️ Edit Data Organization Structure (D1 &amp; Sheet Lvl)</span>
+           <button type="button" onclick="closeOrgEditModal()" class="text-white/80 hover:text-white font-bold cursor-pointer">✕</button>
+         </div>
+
+         <form id="orgEditForm" onsubmit="saveOrgRowEdit(event)" class="p-3.5 space-y-2.5 max-h-[78vh] overflow-y-auto bg-[#F8FAFC]">
+           <input type="hidden" id="editOrgOriginalNik" />
+
+           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">NIK SR (Key)</label>
+               <input type="text" id="editOrgNik" required class="w-full px-2 py-1 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-800" />
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Name Sr</label>
+               <input type="text" id="editOrgNameSr" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Amo</label>
+               <input type="text" id="editOrgAmo" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Wh</label>
+               <input type="text" id="editOrgWh" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Channel</label>
+               <select id="editOrgChanel" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800">
+                 <option value="">-</option>
+                 <option value="WS">WS</option>
+                 <option value="RT">RT</option>
+                 <option value="MO">MO</option>
+               </select>
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Position</label>
+               <input type="text" id="editOrgPosition" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Region</label>
+               <input type="text" id="editOrgRegion" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Unit</label>
+               <select id="editOrgUnit" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800">
+                 <option value="">-</option>
+                 <option value="VAN">VAN</option>
+                 <option value="MOTOR">MOTOR</option>
+               </select>
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Nik Leader</label>
+               <input type="text" id="editOrgNikLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Leader</label>
+               <input type="text" id="editOrgLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Nik Driver</label>
+               <input type="text" id="editOrgNikDriver" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Driver</label>
+               <input type="text" id="editOrgDriver" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">In-Out</label>
+               <select id="editOrgInOut" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800">
+                 <option value="IN">IN</option>
+                 <option value="OUT">OUT</option>
+               </select>
+             </div>
+             <div>
+               <label class="block font-bold text-slate-600 mb-0.5">Sr Whatsapp</label>
+               <input type="text" id="editOrgWhatsapp" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+             </div>
+           </div>
+
+           <div class="pt-2 border-t border-slate-300 flex justify-end gap-2">
+             <button type="button" onclick="closeOrgEditModal()" class="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xs cursor-pointer">
+               Batal
+             </button>
+             <button type="submit" id="saveOrgEditBtn" class="px-4 py-1.5 bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-bold rounded-xs cursor-pointer shadow-xs">
+               💾 Simpan ke D1 &amp; Sheet
+             </button>
+           </div>
+         </form>
+       </div>
+     </div>
         
         <!-- Pop-up Konfirmasi Download Excel -->
 <div id="dbExcelConfirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">

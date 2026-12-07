@@ -202,7 +202,7 @@ export default {
       });
     }
 
-    // 4A. Endpoint Sync Sheet 'Lvl' -> D1 (org_structure)
+    // 4A. Endpoint Sync Sheet 'Lvl' -> D1 (org_structure) [Bersihkan data lama dulu]
     if (url.pathname === "/api/sync/org-structure" && request.method === "POST") {
       try {
         const auth = request.headers.get("Authorization") || "";
@@ -213,33 +213,38 @@ export default {
         if (!Array.isArray(rows) || rows.length === 0) {
           return Response.json({ success: true, synced: 0 });
         }
+
+        const delStmt = env.DB.prepare("DELETE FROM org_structure");
         const stmt = env.DB.prepare(`
           INSERT OR REPLACE INTO org_structure
           (nik, amo, wh, chanel, nik_leader, leader, region, name_sr, position, nik_driver, driver, in_out, unit, sr_whatsapp, login_date, device_registration, login_location, profile_url, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
         const now = new Date().toISOString();
-        const batch = rows.map(r => stmt.bind(
-          String(r.nik || ""),
-          String(r.amo || ""),
-          String(r.wh || ""),
-          String(r.chanel || ""),
-          String(r.nik_leader || ""),
-          String(r.leader || ""),
-          String(r.region || ""),
-          String(r.name_sr || ""),
-          String(r.position || ""),
-          String(r.nik_driver || ""),
-          String(r.driver || ""),
-          String(r.in_out || ""),
-          String(r.unit || ""),
-          String(r.sr_whatsapp || ""),
-          String(r.login_date || ""),
-          String(r.device_registration || ""),
-          String(r.login_location || ""),
-          String(r.profile_url || ""),
-          now
-        ));
+        const batch = [
+          delStmt,
+          ...rows.map(r => stmt.bind(
+            String(r.nik || ""),
+            String(r.amo || ""),
+            String(r.wh || ""),
+            String(r.chanel || ""),
+            String(r.nik_leader || ""),
+            String(r.leader || ""),
+            String(r.region || ""),
+            String(r.name_sr || ""),
+            String(r.position || ""),
+            String(r.nik_driver || ""),
+            String(r.driver || ""),
+            String(r.in_out || ""),
+            String(r.unit || ""),
+            String(r.sr_whatsapp || ""),
+            String(r.login_date || ""),
+            String(r.device_registration || ""),
+            String(r.login_location || ""),
+            String(r.profile_url || ""),
+            now
+          ))
+        ];
         await env.DB.batch(batch);
         return Response.json({ success: true, synced: rows.length });
       } catch (err) {

@@ -1213,227 +1213,7 @@
   }
 </style>
 
-<style id="earthOrbitalZoomStyles">
-  #earthOrbitalOverlay {
-    position: absolute;
-    inset: 0;
-    z-index: 40;
-    background: radial-gradient(circle at 50% 48%, #071b34 0%, #020813 65%, #000205 100%);
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    pointer-events: none;
-    transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  #earthOrbitalOverlay.is-active {
-    display: flex;
-    opacity: 1;
-  }
-  #earthOrbitalOverlay.is-fading {
-    opacity: 0;
-  }
 
-  /* Bintang Luar Angkasa */
-  .space-stars {
-    position: absolute;
-    inset: 0;
-    background-image:
-      radial-gradient(1.5px 1.5px at 18% 24%, rgba(255,255,255,0.9), transparent),
-      radial-gradient(1px 1px at 72% 18%, rgba(186,230,253,0.85), transparent),
-      radial-gradient(1.5px 1.5px at 84% 66%, rgba(255,255,255,0.8), transparent),
-      radial-gradient(1px 1px at 32% 78%, rgba(125,211,252,0.85), transparent),
-      radial-gradient(1.5px 1.5px at 54% 12%, rgba(255,255,255,0.75), transparent);
-    background-size: 400px 400px;
-    opacity: 0.8;
-  }
-
-  /* Satelit di Orbit Atas & Sinar Laser Uplink dari Bumi */
-  .orbital-satellite-unit {
-    position: relative;
-    z-index: 8;
-    margin-bottom: 18px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    animation: satHover 2.2s ease-in-out infinite alternate;
-  }
-  .sat-body {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.85));
-  }
-  .sat-wing {
-    width: 34px;
-    height: 12px;
-    background: linear-gradient(90deg, #0284c7, #38bdf8, #0284c7);
-    border: 1px solid #bae6fd;
-    border-radius: 2px;
-  }
-  .sat-core {
-    width: 16px;
-    height: 18px;
-    background: #e0f2fe;
-    border: 1.5px solid #0284c7;
-    border-radius: 3px;
-    position: relative;
-  }
-  .sat-dish {
-    width: 10px;
-    height: 5px;
-    border-bottom: 2px solid #ef4444;
-    border-radius: 0 0 10px 10px;
-    margin-top: 2px;
-    box-shadow: 0 2px 8px #ef4444;
-  }
-
-  /* Sinar Laser Merah/Cyan Menyaut dari Lokasi User di Bumi ke Satelit */
-  .uplink-laser-beam {
-    position: absolute;
-    top: 32px;
-    width: 3px;
-    height: 125px;
-    background: linear-gradient(0deg, #ef4444 0%, #fca5a5 45%, #38bdf8 85%, transparent 100%);
-    box-shadow: 0 0 14px #ef4444, 0 0 26px rgba(56, 189, 248, 0.8);
-    transform-origin: bottom center;
-    animation: laserShootUp 1.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    z-index: 7;
-  }
-
-  /* Bola Bumi & Animasi Zoom Menembus Atmosfer */
-  .orbital-globe-wrap {
-    position: relative;
-    width: 220px;
-    height: 220px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    animation: globeDiveSequence 3.8s cubic-bezier(0.32, 0.05, 0.25, 1) forwards;
-  }
-  .orbital-globe {
-    width: 185px;
-    height: 185px;
-    border-radius: 50%;
-    background:
-      radial-gradient(circle at 35% 32%, rgba(56, 189, 248, 0.45) 0%, rgba(14, 116, 144, 0.28) 48%, rgba(2, 6, 23, 0.96) 85%),
-      repeating-linear-gradient(0deg, rgba(56, 189, 248, 0.16) 0px, rgba(56, 189, 248, 0.16) 1px, transparent 1px, transparent 18px),
-      repeating-linear-gradient(90deg, rgba(56, 189, 248, 0.16) 0px, rgba(56, 189, 248, 0.16) 1px, transparent 1px, transparent 18px),
-      #062442;
-    box-shadow:
-      inset -24px -20px 45px rgba(0, 0, 0, 0.9),
-      inset 10px 10px 28px rgba(125, 211, 252, 0.5),
-      0 0 55px rgba(14, 165, 233, 0.5);
-    position: relative;
-    overflow: hidden;
-  }
-  .orbital-ring {
-    position: absolute;
-    inset: -14px;
-    border-radius: 50%;
-    border: 1.5px dashed rgba(56, 189, 248, 0.6);
-    animation: spinOrbitalRing 8s linear infinite;
-  }
-
-  /* Titik Suar User di Bumi + Crosshair Kunci Target */
-  .earth-user-beacon {
-    position: absolute;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: #ef4444;
-    box-shadow: 0 0 12px #ef4444, 0 0 24px #fca5a5;
-    animation: beaconPing 0.7s ease-in-out infinite alternate;
-  }
-  .orbital-crosshair {
-    position: absolute;
-    width: 48px;
-    height: 48px;
-    border: 2px solid #ef4444;
-    border-radius: 50%;
-    box-shadow: 0 0 20px rgba(239, 68, 68, 0.9);
-    animation: targetLockSnap 0.6s ease-out infinite alternate;
-  }
-  .orbital-crosshair::before,
-  .orbital-crosshair::after {
-    content: "";
-    position: absolute;
-    background: #fca5a5;
-  }
-  .orbital-crosshair::before { left: 50%; top: -10px; bottom: -10px; width: 1.5px; transform: translateX(-50%); }
-  .orbital-crosshair::after { top: 50%; left: -10px; right: -10px; height: 1.5px; transform: translateY(-50%); }
-
-  /* Lapisan Awan Atmosfer yang Ditembus Saat Turun */
-  .atmosphere-clouds {
-    position: absolute;
-    inset: -20%;
-    z-index: 9;
-    pointer-events: none;
-    opacity: 0;
-    background:
-      radial-gradient(ellipse 38% 24% at 25% 35%, rgba(255, 255, 255, 0.78) 0%, rgba(224, 242, 254, 0.25) 55%, transparent 75%),
-      radial-gradient(ellipse 42% 28% at 74% 62%, rgba(255, 255, 255, 0.82) 0%, rgba(224, 242, 254, 0.28) 55%, transparent 78%),
-      radial-gradient(ellipse 45% 30% at 48% 50%, rgba(255, 255, 255, 0.65) 0%, transparent 72%);
-    animation: cloudPassThrough 2.3s cubic-bezier(0.4, 0, 0.2, 1) 1.1s forwards;
-  }
-
-  .orbital-hud-text {
-    margin-top: 22px;
-    position: relative;
-    z-index: 10;
-    text-align: center;
-  }
-  .orbital-hud-title {
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.28em;
-    color: #e0f2fe;
-    text-transform: uppercase;
-    text-shadow: 0 0 12px rgba(56, 189, 248, 0.9);
-  }
-  .orbital-hud-coords {
-    margin-top: 5px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    color: #38bdf8;
-  }
-
-  @keyframes satHover {
-    from { transform: translateY(-3px); }
-    to   { transform: translateY(3px); }
-  }
-  @keyframes laserShootUp {
-    0%   { transform: scaleY(0); opacity: 0.2; }
-    60%  { transform: scaleY(1); opacity: 1; }
-    100% { transform: scaleY(1); opacity: 0.85; }
-  }
-  @keyframes globeDiveSequence {
-    0%   { transform: scale(0.85); opacity: 1; }
-    32%  { transform: scale(1.0); opacity: 1; }
-    78%  { transform: scale(2.8); opacity: 0.95; }
-    100% { transform: scale(6.5); opacity: 0; }
-  }
-  @keyframes cloudPassThrough {
-    0%   { transform: scale(0.45); opacity: 0; }
-    45%  { transform: scale(1.15); opacity: 0.92; }
-    100% { transform: scale(2.6); opacity: 0; }
-  }
-  @keyframes spinOrbitalRing {
-    from { transform: rotate(0deg); }
-    to   { transform: rotate(360deg); }
-  }
-  @keyframes beaconPing {
-    from { transform: scale(0.8); }
-    to   { transform: scale(1.4); }
-  }
-  @keyframes targetLockSnap {
-    from { transform: scale(1.18); border-color: #38bdf8; }
-    to   { transform: scale(0.92); border-color: #ef4444; }
-  }
-</style>
   
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
@@ -3151,33 +2931,6 @@
 
           <!-- Kanvas Peta Interaktif -->
           <div id="mapContainerBox" class="relative w-full h-[56vh] min-h-[360px] max-h-[560px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden">
-            <!-- OVERLAY SATELIT ORBIT, LASER UPLINK & AWAN ATMOSFER -->
-            <div id="earthOrbitalOverlay" aria-hidden="true">
-              <div class="space-stars"></div>
-              <div class="atmosphere-clouds"></div>
-
-              <div class="orbital-satellite-unit">
-                <div class="sat-body">
-                  <div class="sat-wing"></div>
-                  <div class="sat-core"></div>
-                  <div class="sat-wing"></div>
-                </div>
-                <div class="sat-dish"></div>
-                <div class="uplink-laser-beam"></div>
-              </div>
-
-              <div class="orbital-globe-wrap">
-                <div class="orbital-ring"></div>
-                <div class="orbital-globe"></div>
-                <div class="earth-user-beacon"></div>
-                <div class="orbital-crosshair"></div>
-              </div>
-
-              <div class="orbital-hud-text">
-                <div class="orbital-hud-title" id="orbitalHudStage">UPLINK LASER DETECTED • ORBITAL LOCK</div>
-                <div class="orbital-hud-coords" id="orbitalHudCoords">ALTITUDE: 35,786 KM • ACQUIRING TARGET</div>
-              </div>
-            </div>
             <div id="gojekLiveMap" class="w-full h-full z-10"></div>
 
             <!-- 1. Kiri Atas: Tombol Fullscreen -->
@@ -6924,7 +6677,7 @@ let cachedOrgUsers = [];
 
     window._hasPlayedOrbitalIntro = false;
 
-function playOrbitalAudioSequence() {
+function playGoogleEarthWhooshSound() {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
 
@@ -6933,57 +6686,22 @@ function playOrbitalAudioSequence() {
     if (ctx.state === 'suspended') ctx.resume();
     const now = ctx.currentTime;
 
-    // 1. BUNYI KLIK TAKTIL DI AWAL (0.00s)
+    // 1. Bunyi klik halus saat mengunci target
     const clickOsc = ctx.createOscillator();
     const clickGain = ctx.createGain();
-    clickOsc.type = 'triangle';
-    clickOsc.frequency.setValueAtTime(1600, now);
-    clickOsc.frequency.exponentialRampToValueAtTime(320, now + 0.035);
-    clickGain.gain.setValueAtTime(0.32, now);
-    clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+    clickOsc.type = 'sine';
+    clickOsc.frequency.setValueAtTime(1100, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(420, now + 0.03);
+    clickGain.gain.setValueAtTime(0.18, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
     clickOsc.connect(clickGain);
     clickGain.connect(ctx.destination);
     clickOsc.start(now);
-    clickOsc.stop(now + 0.045);
+    clickOsc.stop(now + 0.04);
 
-    // 2. SINYAL LASER MENYAUT KE SATELIT (0.08s - 0.95s)
-    const laserOsc = ctx.createOscillator();
-    const laserGain = ctx.createGain();
-    laserOsc.type = 'sine';
-    laserOsc.frequency.setValueAtTime(620, now + 0.08);
-    laserOsc.frequency.exponentialRampToValueAtTime(2450, now + 0.85);
-    laserGain.gain.setValueAtTime(0.001, now + 0.08);
-    laserGain.gain.exponentialRampToValueAtTime(0.14, now + 0.22);
-    laserGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
-    laserOsc.connect(laserGain);
-    laserGain.connect(ctx.destination);
-    laserOsc.start(now + 0.08);
-    laserOsc.stop(now + 0.98);
-
-    // 3. SUARA ROBOT MENGUCAPKAN "LOCK LOCATION" (di detik ke-2.35 saat target terkunci)
-    setTimeout(() => {
-      try {
-        if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance('Lock... location.');
-          utter.lang = 'en-US';
-          utter.pitch = 0.52; // Nada rendah khas robot
-          utter.rate = 0.88;
-          utter.volume = 1.0;
-          const voices = window.speechSynthesis.getVoices();
-          const robotV =
-            voices.find(v => /david|mark|alex|daniel|fred|google uk english male|microsoft/i.test(v.name) && /en/i.test(v.lang)) ||
-            voices.find(v => /en/i.test(v.lang));
-          if (robotV) utter.voice = robotV;
-          window.speechSynthesis.speak(utter);
-        }
-      } catch (_) {}
-    }, 2350);
-
-    // 4. SUARA TERAKHIR "WHOOOOOSH..." MENEMBUS AWAN KE LOKASI USER (3.15s - 4.75s)
-    const whooshStart = now + 3.15;
-    const whooshDur = 1.65;
-    const bufSize = Math.floor(ctx.sampleRate * whooshDur);
+    // 2. Suara angin menukik (Google Earth smooth dive whoosh)
+    const dur = 2.8;
+    const bufSize = Math.floor(ctx.sampleRate * dur);
     const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
     const data = noiseBuf.getChannelData(0);
     for (let i = 0; i < bufSize; i++) {
@@ -6993,22 +6711,22 @@ function playOrbitalAudioSequence() {
     const noiseSrc = ctx.createBufferSource();
     noiseSrc.buffer = noiseBuf;
 
-    const whooshFilter = ctx.createBiquadFilter();
-    whooshFilter.type = 'bandpass';
-    whooshFilter.frequency.setValueAtTime(220, whooshStart);
-    whooshFilter.frequency.exponentialRampToValueAtTime(1150, whooshStart + 0.55);
-    whooshFilter.frequency.exponentialRampToValueAtTime(180, whooshStart + whooshDur);
-    whooshFilter.Q.value = 2.4;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(160, now + 0.15);
+    filter.frequency.exponentialRampToValueAtTime(780, now + 1.35);
+    filter.frequency.exponentialRampToValueAtTime(140, now + dur);
+    filter.Q.value = 1.8;
 
-    const whooshGain = ctx.createGain();
-    whooshGain.gain.setValueAtTime(0.001, whooshStart);
-    whooshGain.gain.exponentialRampToValueAtTime(0.32, whooshStart + 0.45);
-    whooshGain.gain.exponentialRampToValueAtTime(0.0001, whooshStart + whooshDur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now + 0.15);
+    gain.gain.exponentialRampToValueAtTime(0.24, now + 1.1);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
-    noiseSrc.connect(whooshFilter);
-    whooshFilter.connect(whooshGain);
-    whooshGain.connect(ctx.destination);
-    noiseSrc.start(whooshStart);
+    noiseSrc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noiseSrc.start(now + 0.15);
   } catch (_) {}
 }
 
@@ -7017,9 +6735,7 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
   window._hasPlayedOrbitalIntro = true;
 
   const mapObj = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : null;
-  const overlay = document.getElementById('earthOrbitalOverlay');
-  const stageEl = document.getElementById('orbitalHudStage');
-  const coordsEl = document.getElementById('orbitalHudCoords');
+  if (!mapObj) return;
 
   const getTargetLatLng = () => {
     const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
@@ -7039,53 +6755,41 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
     return [lat, lng];
   };
 
-  // Jalankan rangkaian suara: KLIK -> LASER -> ROBOT "LOCK LOCATION" -> WHOOOOOSH...
-  playOrbitalAudioSequence();
+  const [tLat, tLng] = getTargetLatLng();
+  const prevLayerKey = window.activeBaseLayerKey || 'default';
 
-  if (overlay) {
-    overlay.classList.remove('is-active', 'is-fading');
-    void overlay.offsetWidth;
-    overlay.classList.add('is-active');
-    if (stageEl) stageEl.textContent = 'UPLINK LASER DETECTED • ORBITAL LOCK';
-    if (coordsEl) coordsEl.textContent = 'ALTITUDE: 35,786 KM • ACQUIRING TARGET';
+  // 1. Ganti sementara ke citra satelit bumi asli & mulai dari ketinggian luar angkasa (zoom 3)
+  if (window.mapBaseLayers && window.mapBaseLayers.satellite) {
+    if (window.activeBaseLayerKey && window.mapBaseLayers[window.activeBaseLayerKey]) {
+      mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
+    }
+    window.mapBaseLayers.satellite.addTo(mapObj);
+    window.activeBaseLayerKey = 'satellite';
   }
 
-  // Tahap 1 (0.0s): Posisikan peta di luar bumi (zoom level 3)
-  if (mapObj && typeof mapObj.setView === 'function') {
-    try { mapObj.setView([0.5, 115.0], 3, { animate: false }); } catch (_) {}
-  }
+  mapObj.stop();
+  mapObj.setView([tLat - 1.5, tLng - 2.0], 3, { animate: false });
 
-  // Tahap 2 (1.1s): Turun melewati lapisan awan menuju sektor regional (zoom level 7)
-  setTimeout(() => {
-    const [tLat, tLng] = getTargetLatLng();
-    if (stageEl) stageEl.textContent = 'PENETRATING CLOUD LAYER • DESCENDING...';
-    if (coordsEl) coordsEl.textContent = `SECTOR ${tLat.toFixed(4)}, ${tLng.toFixed(4)} • ALT: 120 KM`;
-    if (mapObj && typeof mapObj.flyTo === 'function') {
-      try { mapObj.flyTo([tLat, tLng], 7, { duration: 1.2, easeLinearity: 0.35 }); } catch (_) {}
-    }
-  }, 1100);
+  // 2. Mainkan suara hembusan menukik & jalankan 1 gerakan flyTo parabola mulus ala Google Earth
+  playGoogleEarthWhooshSound();
 
-  // Tahap 3 (2.35s): Target terkunci (Suara Robot "LOCK LOCATION") & zoom ke kota (zoom level 12)
   setTimeout(() => {
-    const [tLat, tLng] = getTargetLatLng();
-    if (stageEl) stageEl.textContent = 'TARGET LOCKED • LOCK LOCATION';
-    if (coordsEl) coordsEl.textContent = `GPS LOCK: ${tLat.toFixed(6)}, ${tLng.toFixed(6)}`;
-    if (mapObj && typeof mapObj.flyTo === 'function') {
-      try { mapObj.flyTo([tLat, tLng], 12, { duration: 0.85, easeLinearity: 0.3 }); } catch (_) {}
-    }
-  }, 2350);
+    mapObj.flyTo([tLat, tLng], 17, {
+      animate: true,
+      duration: 3.4,
+      easeLinearity: 0.2
+    });
+  }, 180);
 
-  // Tahap 4 (3.25s): Tirai membuka disertai suara "WHOOOOOSH..." meluncur tepat ke jalan lokasi user (zoom level 17)
-  setTimeout(() => {
-    const [tLat, tLng] = getTargetLatLng();
-    if (overlay) {
-      overlay.classList.add('is-fading');
-      setTimeout(() => overlay.classList.remove('is-active', 'is-fading'), 850);
+  // 3. Setelah mendarat di titik user, kembalikan ke layer peta jalan (default/dark) dengan mulus
+  mapObj.once('moveend', () => {
+    const restoreKey = document.body.classList.contains('qmaps-dark') ? 'dark' : (prevLayerKey === 'satellite' ? 'default' : prevLayerKey);
+    if (window.mapBaseLayers && window.mapBaseLayers[restoreKey] && window.activeBaseLayerKey !== restoreKey) {
+      mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
+      window.mapBaseLayers[restoreKey].addTo(mapObj);
+      window.activeBaseLayerKey = restoreKey;
     }
-    if (mapObj && typeof mapObj.flyTo === 'function') {
-      try { mapObj.flyTo([tLat, tLng], 17, { duration: 1.6, easeLinearity: 0.22 }); } catch (_) {}
-    }
-  }, 3250);
+  });
 };
     function enterDashboard(user, shouldFetchCallsheet = true) {
       state.currentUser = user;

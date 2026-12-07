@@ -6110,19 +6110,7 @@ let cachedOrgUsers = [];
         container.innerHTML = '<div class="text-rose-500 text-[11px] py-4">Gagal memuat struktur organisasi dari D1.</div>';
       }
     }
-            try { localStorage.setItem('qmaps_org_users', JSON.stringify(cachedOrgUsers)); } catch (e) {}
-            renderOrgChartTree(cachedOrgUsers);
-            return;
-          }
-        }
-      } catch (err) {}
-
-      if (Array.isArray(cachedOrgUsers) && cachedOrgUsers.length > 0) {
-        renderOrgChartTree(cachedOrgUsers);
-      } else {
-        container.innerHTML = '<div class="text-rose-500 text-[11px] py-4">Gagal memuat struktur organisasi dari D1.</div>';
-      }
-    }
+           
 
     function fitOrgChartToFrame() {
       const box = document.getElementById('orgTreeScrollBox');

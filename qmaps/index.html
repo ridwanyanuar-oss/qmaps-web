@@ -6692,32 +6692,22 @@ function playStreetSnapClickSound() {
     if (ctx.state === 'suspended') ctx.resume();
     const now = ctx.currentTime;
 
-    // Sama persis dengan ketukan terakhir (final lock) sawtooth pada boot loader Q-MAPS
-    const osc = ctx.createOscillator();
-    const bp = ctx.createBiquadFilter();
-    const g = ctx.createGain();
+    // Sama persis dengan bunyi beep terminal di awal scan CCTV (880 Hz -> 1120 Hz)
+    const beep = ctx.createOscillator();
+    const gain = ctx.createGain();
+    beep.type = 'square';
+    beep.frequency.setValueAtTime(880, now);
+    beep.frequency.setValueAtTime(1120, now + 0.08);
 
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(1240, now);
-    osc.frequency.exponentialRampToValueAtTime(135, now + 0.22);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.18);
 
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime((1240 + 135) * 0.65, now);
-    bp.Q.value = 6.0;
-
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.exponentialRampToValueAtTime(0.54, now + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-
-    osc.connect(bp);
-    bp.connect(g);
-    g.connect(ctx.destination);
-
-    osc.start(now);
-    osc.stop(now + 0.24);
+    beep.connect(gain);
+    gain.connect(ctx.destination);
+    beep.start(now);
+    beep.stop(now + 0.19);
   } catch (_) {}
 }
-
     
 function playGoogleEarthWhooshSound(totalSec = 17.2) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;

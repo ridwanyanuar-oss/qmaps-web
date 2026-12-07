@@ -273,11 +273,12 @@
       padding: 16px 12px 22px 12px;
       background: #ffffff;
       border: 1px solid #cbd5e1;
-      display: block;
-      text-align: center;
+      display: flex;
+      justify-content: flex-start;
+      align-items: flex-start;
     }
     .org-scale-wrapper {
-      display: inline-block;
+      display: block;
       margin: 0 auto;
       transform-origin: top left;
       transition: transform 0.2s ease;
@@ -6142,9 +6143,13 @@ let cachedOrgUsers = [];
 
       requestAnimationFrame(() => {
         const rootUl = tree.firstElementChild;
-        const availableWidth = box.clientWidth - 32;
-        const contentWidth = Math.max(tree.scrollWidth, rootUl ? rootUl.scrollWidth : 0);
-        const contentHeight = Math.max(tree.scrollHeight, rootUl ? rootUl.scrollHeight : 0);
+        const availableWidth = box.getBoundingClientRect().width - 28;
+        const contentWidth = rootUl
+          ? Math.max(rootUl.getBoundingClientRect().width, rootUl.scrollWidth, tree.scrollWidth)
+          : tree.scrollWidth;
+        const contentHeight = rootUl
+          ? Math.max(rootUl.getBoundingClientRect().height, rootUl.scrollHeight, tree.scrollHeight)
+          : tree.scrollHeight;
 
         if (contentWidth > 0 && availableWidth > 100) {
           const scale = contentWidth > availableWidth
@@ -6154,6 +6159,7 @@ let cachedOrgUsers = [];
           wrapper.style.transform = `scale(${scale.toFixed(4)})`;
           wrapper.style.width = `${Math.ceil(contentWidth * scale)}px`;
           wrapper.style.height = `${Math.ceil(contentHeight * scale)}px`;
+          box.scrollLeft = 0;
         }
       });
     }

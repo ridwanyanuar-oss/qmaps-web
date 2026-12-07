@@ -8952,13 +8952,14 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
       });
 
       const tbl = document.getElementById('orgTblGrid');
-      if (tbl) tbl.style.width = `${40 + (ORG_TBL_COLS.length * 125)}px`;
+      if (tbl) tbl.style.width = `${110 + (ORG_TBL_COLS.length * 125)}px`;
 
       const thead = document.getElementById('orgTblHead');
       if (thead) {
         thead.innerHTML = `
           <tr>
             <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
+            <th style="width:70px;min-width:70px;max-width:70px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-[40px] z-20 bg-[#CBD5E1]">Action</th>
             ${ORG_TBL_COLS.map(c => `<th style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${c.label}">${c.label}</th>`).join('')}
           </tr>
         `;
@@ -9092,7 +9093,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
     const tbody = document.getElementById('orgTblBody');
     if (!tbody) return;
-    const colCount = ORG_TBL_COLS.length + 1;
+    const colCount = ORG_TBL_COLS.length + 2;
 
     if (orgTblFiltered.length === 0) {
       tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-8 text-center text-slate-400">Tidak ada data struktur organisasi yang cocok dengan filter.</td></tr>`;
@@ -9110,14 +9111,22 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         return `<td style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-200 px-2.5 py-1 truncate ${bgClass}" title="${val || '-'}">${content}</td>`;
       }).join('');
 
+      const nikKey = readColVal(row, ['nik']).replace(/'/g, "\\'");
+
       return `
         <tr class="hover:bg-[#EBF4FF]">
           <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${idx + 1}</td>
+          <td style="width:70px;min-width:70px;max-width:70px;" class="border-r border-slate-200 px-1.5 py-1 text-center sticky left-[40px] z-10 bg-[#F8FAFC]">
+            <button type="button" onclick="openOrgEditModal('${nikKey}')" class="px-2 py-0.5 bg-amber-500 hover:bg-amber-600 text-white text-[9.5px] font-bold rounded-xs cursor-pointer shadow-2xs">
+              ✏️ Edit
+            </button>
+          </td>
           ${cells}
         </tr>
       `;
     }).join('');
-  };
+
+        };
   window.exportOrgTableExcel = function() {
     if (!orgTblFiltered.length) {
       if (typeof showToast === 'function') showToast('Tidak ada data untuk di-download.', 'warning');
@@ -9138,6 +9147,98 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     if (typeof showToast === 'function') showToast(`File Excel (${orgTblFiltered.length} rows) berhasil di-download!`, 'success');
   };
 
+window.openOrgEditModal = function(nik) {
+    const row = orgTblRaw.find(u => readColVal(u, ['nik']) === String(nik));
+    if (!row) return;
+
+    document.getElementById('editOrgOriginalNik').value = readColVal(row, ['nik']);
+    document.getElementById('editOrgNik').value = readColVal(row, ['nik']);
+    document.getElementById('editOrgNameSr').value = readColVal(row, ['name_sr', 'name']);
+    document.getElementById('editOrgAmo').value = readColVal(row, ['amo']);
+    document.getElementById('editOrgWh').value = readColVal(row, ['wh']);
+    document.getElementById('editOrgChanel').value = readColVal(row, ['chanel', 'channel']).toUpperCase();
+    document.getElementById('editOrgPosition').value = readColVal(row, ['position']);
+    document.getElementById('editOrgRegion').value = readColVal(row, ['region']);
+    document.getElementById('editOrgUnit').value = readColVal(row, ['unit']).toUpperCase();
+    document.getElementById('editOrgNikLeader').value = readColVal(row, ['nik_leader', 'nikLeader']);
+    document.getElementById('editOrgLeader').value = readColVal(row, ['leader']);
+    document.getElementById('editOrgNikDriver').value = readColVal(row, ['nik_driver', 'nikDriver']);
+    document.getElementById('editOrgDriver').value = readColVal(row, ['driver']);
+    document.getElementById('editOrgInOut').value = readColVal(row, ['in_out', 'inOut']).toUpperCase() || 'IN';
+    document.getElementById('editOrgWhatsapp').value = readColVal(row, ['sr_whatsapp', 'whatsapp']);
+
+    document.getElementById('orgEditModal').classList.remove('hidden');
+  };
+
+  window.closeOrgEditModal = function() {
+    document.getElementById('orgEditModal')?.classList.add('hidden');
+  };
+
+  window.saveOrgRowEdit = async function(e) {
+    e.preventDefault();
+    const btn = document.getElementById('saveOrgEditBtn');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+    }
+
+    const payload = {
+      originalNik: document.getElementById('editOrgOriginalNik').value.trim(),
+      nik: document.getElementById('editOrgNik').value.trim(),
+      name_sr: document.getElementById('editOrgNameSr').value.trim(),
+      amo: document.getElementById('editOrgAmo').value.trim(),
+      wh: document.getElementById('editOrgWh').value.trim(),
+      chanel: document.getElementById('editOrgChanel').value.trim(),
+      position: document.getElementById('editOrgPosition').value.trim(),
+      region: document.getElementById('editOrgRegion').value.trim(),
+      unit: document.getElementById('editOrgUnit').value.trim(),
+      nik_leader: document.getElementById('editOrgNikLeader').value.trim(),
+      leader: document.getElementById('editOrgLeader').value.trim(),
+      nik_driver: document.getElementById('editOrgNikDriver').value.trim(),
+      driver: document.getElementById('editOrgDriver').value.trim(),
+      in_out: document.getElementById('editOrgInOut').value.trim(),
+      sr_whatsapp: document.getElementById('editOrgWhatsapp').value.trim()
+    };
+
+    try {
+      // 1. Update langsung ke Cloudflare D1
+      const d1Resp = await fetch('https://ktng.asia/api/org-structure/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const d1Json = await d1Resp.json();
+      if (!d1Json.success) throw new Error(d1Json.message || 'Gagal update ke D1');
+
+      // 2. Update langsung ke Google Sheets 'Lvl' via Apps Script
+      let sheetNote = '';
+      if (typeof callAppsScript === 'function') {
+        try {
+          const gsRes = await callAppsScript({
+            action: 'updateOrgRow',
+            data: JSON.stringify(payload)
+          });
+          sheetNote = (gsRes && gsRes.success) ? ' & Sheet Lvl!' : ' (D1 sukses, cek Sheet Lvl).';
+        } catch (_) {
+          sheetNote = ' (D1 sukses).';
+        }
+      }
+
+      window.closeOrgEditModal();
+      await window.runOrgTableInquiry(false);
+      if (typeof showToast === 'function') {
+        showToast('Data berhasil diperbarui di D1' + sheetNote, 'success');
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '💾 Simpan ke D1 & Sheet';
+      }
+    }
+  };
+  
   ['switchTab', 'openCustomerDatabase', 'openSalesDetailView', 'openMyMenuItem'].forEach(fnName => {
     const orig = window[fnName];
     if (typeof orig === 'function') {

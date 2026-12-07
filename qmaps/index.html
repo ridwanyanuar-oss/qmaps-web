@@ -6263,7 +6263,7 @@ let cachedOrgUsers = [];
         const driverObj = hasDriver ? [{
           nik: rawDriverNik || `DRV_${myId}`,
           name: rawDriverName.toUpperCase(),
-          position: rawDriverNik && rawDriverNik !== '-' ? `DRIVER • ${rawDriverNik}` : 'DRIVER',
+          position: person.region && person.region !== '-' ? `DRIVER | (${person.region})` : 'DRIVER',
           wh: person.wh || person.region || '-',
           region: person.region || '',
           photoUrl: '',
@@ -6311,6 +6311,13 @@ let cachedOrgUsers = [];
         const driverTitleClass = person.isDriverCard ? 'text-amber-900' : 'text-slate-800';
         const driverPosClass = person.isDriverCard ? 'text-amber-700' : 'text-slate-600';
 
+        const rawPos = String(person.position || '-').trim().toUpperCase();
+        const rawReg = String(person.region || '').trim().toUpperCase();
+        const isSrCard = !person.isDriverCard && (rawPos === 'SR' || rawPos.startsWith('SR-') || rawPos.startsWith('SR '));
+        const displayPos = (isSrCard && rawReg && rawReg !== '-')
+          ? `${rawPos} | (${rawReg})`
+          : rawPos;
+
         return `
           <li>
             <div class="org-card ${depth === 0 ? 'is-root' : ''}" ${driverCardStyle}>
@@ -6320,7 +6327,7 @@ let cachedOrgUsers = [];
               </div>
               <div class="min-w-0 flex-1">
                 <div class="text-[10.5px] font-extrabold ${driverTitleClass} uppercase truncate" title="${person.name}">${person.name}</div>
-                <div class="text-[9.5px] ${driverPosClass} truncate" title="${person.position}">${person.position || '-'}</div>
+                <div class="text-[9.5px] ${driverPosClass} truncate" title="${displayPos}">${displayPos}</div>
                 <div class="text-[9px] text-slate-500 truncate">${person.wh || person.region || '-'}</div>
               </div>
               ${pillHtml}

@@ -273,12 +273,12 @@
       padding: 16px 12px 22px 12px;
       background: #ffffff;
       border: 1px solid #cbd5e1;
-      display: flex;
-      justify-content: center;
-      align-items: flex-start;
+      display: block;
+      text-align: center;
     }
     .org-scale-wrapper {
       display: inline-block;
+      margin: 0 auto;
       transform-origin: top left;
       transition: transform 0.2s ease;
     }
@@ -6141,9 +6141,10 @@ let cachedOrgUsers = [];
       wrapper.style.height = 'auto';
 
       requestAnimationFrame(() => {
-        const availableWidth = box.clientWidth - 28;
-        const contentWidth = tree.scrollWidth;
-        const contentHeight = tree.scrollHeight;
+        const rootUl = tree.firstElementChild;
+        const availableWidth = box.clientWidth - 32;
+        const contentWidth = Math.max(tree.scrollWidth, rootUl ? rootUl.scrollWidth : 0);
+        const contentHeight = Math.max(tree.scrollHeight, rootUl ? rootUl.scrollHeight : 0);
 
         if (contentWidth > 0 && availableWidth > 100) {
           const scale = contentWidth > availableWidth
@@ -6155,6 +6156,7 @@ let cachedOrgUsers = [];
           wrapper.style.height = `${Math.ceil(contentHeight * scale)}px`;
         }
       });
+    }
     }
     function renderOrgChartTree(allUsers) {
       const container = document.getElementById('orgChartRootContainer');

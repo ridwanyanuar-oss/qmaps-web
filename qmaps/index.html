@@ -3310,8 +3310,7 @@
           </div>
         </div>
 
-        <div class="flex-1 min-h-0 w-full bg-slate-950 border border-slate-300 rounded-xs overflow-hidden relative shadow-xs">
-          <div class="flex-1 min-h-0 w-full bg-slate-950 border border-slate-300 rounded-xs overflow-hidden relative shadow-xs">
+        <div class="flex-1 min-h-[520px] h-[calc(100vh-118px)] w-full bg-slate-950 border border-slate-300 rounded-xs overflow-hidden relative shadow-xs">
           <!-- OVERLAY X-RAY SCANNER & INFRARED UNTUK LIVE MESS CCTV -->
           <div id="cctvScannerOverlay" aria-hidden="true">
             <span class="ir-bracket tl"></span>
@@ -7715,7 +7714,8 @@ function openMyMenuItem(name, rawUrl) {
       hideCctvScannerOverlayImmediately();
     }
     frame.setAttribute('allow', 'autoplay; fullscreen; camera; microphone; encrypted-media; clipboard-read; clipboard-write');
-    frame.setAttribute('scrolling', isCctv ? 'auto' : 'no');
+    frame.setAttribute('scrolling', 'yes');
+    frame.className = 'w-full h-full border-0 block';
     frame.src = toEmbeddableUrl(rawUrl);
   }
 }

@@ -6692,19 +6692,62 @@ function playStreetSnapClickSound() {
     if (ctx.state === 'suspended') ctx.resume();
     const now = ctx.currentTime;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(1450, now);
-    osc.frequency.exponentialRampToValueAtTime(380, now + 0.045);
+    // Rangkaian 4 mikro-impuls cepat "klik-ch-ck-ch-ck" khas mekanikal transform
+    const microSteps = [
+      { t: 0.000, f1: 1180, f2: 320,  d: 0.055, gain: 0.28 }, // klik
+      { t: 0.048, f1: 420,  f2: 1480, d: 0.055, gain: 0.24 }, // ch
+      { t: 0.096, f1: 1620, f2: 290,  d: 0.060, gain: 0.26 }, // ck
+      { t: 0.145, f1: 540,  f2: 1760, d: 0.075, gain: 0.30 }  // ch-ck lock
+    ];
 
-    gain.gain.setValueAtTime(0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+    microSteps.forEach((s) => {
+      const osc = ctx.createOscillator();
+      const bp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.055);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(s.f1, now + s.t);
+      osc.frequency.exponentialRampToValueAtTime(s.f2, now + s.t + s.d);
+
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime((s.f1 + s.f2) * 0.75, now + s.t);
+      bp.Q.value = 6.5;
+
+      g.gain.setValueAtTime(0.001, now + s.t);
+      g.gain.exponentialRampToValueAtTime(s.gain, now + s.t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + s.t + s.d);
+
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(ctx.destination);
+
+      osc.start(now + s.t);
+      osc.stop(now + s.t + s.d + 0.01);
+    });
+
+    // Lapisan gesekan metalik halus (ch-ck) di atasnya
+    const noiseDur = 0.18;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * noiseDur), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      data[i] = (Math.random() * 2 - 1) * (i % 450 < 220 ? 1 : 0.25);
+    }
+    const nSrc = ctx.createBufferSource();
+    nSrc.buffer = buf;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(2400, now);
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.001, now);
+    nGain.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + noiseDur);
+
+    nSrc.connect(hp);
+    hp.connect(nGain);
+    nGain.connect(ctx.destination);
+    nSrc.start(now);
   } catch (_) {}
 }
 

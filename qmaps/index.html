@@ -6708,8 +6708,8 @@ function playStreetSnapClickSound() {
     beep.stop(now + 0.19);
   } catch (_) {}
 }
-    
-function playGoogleEarthWhooshSound(totalSec = 17.2) {
+
+function playGoogleEarthWhooshSound(totalSec = 18.8) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
   try {
@@ -6881,9 +6881,9 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
     return { type: 'Polygon', coordinates: [pts] };
   };
 
-  const fetchBoundaryPolygon = (queryText, targetKey) => {
+  const fetchBoundaryPolygon = (queryText, targetKey, simplifier = 0.005) => {
     if (!queryText) return;
-    fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(queryText)}&polygon_geojson=1&polygon_threshold=0.005&limit=1`)
+    fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(queryText)}&polygon_geojson=1&polygon_threshold=${simplifier}&limit=1`)
       .then(r => r.ok ? r.json() : null)
       .then(arr => {
         if (Array.isArray(arr) && arr[0] && arr[0].geojson) {
@@ -6893,7 +6893,7 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
       .catch(() => {});
   };
 
-  // Segera jalankan Reverse Geocoding & ambil seluruh Polygon batas selagi kamera berputar di Galaxy & Earth
+  // Reverse Geocoding & Polygon batas (country menggunakan polygon_threshold=0.03 agar vektor batas negara ringan & instan tampil di Globe 3D)
   fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(tLat)}&lon=${encodeURIComponent(tLng)}&polygon_geojson=1&accept-language=id`)
     .then(r => r.ok ? r.json() : null)
     .then(data => {
@@ -6916,13 +6916,13 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
       if (subdistName) geoLabels.subdistrict = String(subdistName).toUpperCase();
       if (roadName) geoLabels.street = String(roadName).toUpperCase();
 
-      if (countryName) fetchBoundaryPolygon(countryName, 'country');
-      fetchBoundaryPolygon(geoLabels.island, 'island');
-      if (provName) fetchBoundaryPolygon(`${provName}, ${countryName}`, 'province');
-      if (cityName) fetchBoundaryPolygon(`${cityName}, ${provName}`, 'city');
-      if (distName) fetchBoundaryPolygon(`${distName}, ${cityName}`, 'district');
-      if (subdistName) fetchBoundaryPolygon(`${subdistName}, ${distName}, ${cityName}`, 'subdistrict');
-      if (roadName) fetchBoundaryPolygon(`${roadName}, ${cityName}`, 'street');
+      if (countryName) fetchBoundaryPolygon(countryName, 'country', 0.035);
+      fetchBoundaryPolygon(geoLabels.island, 'island', 0.015);
+      if (provName) fetchBoundaryPolygon(`${provName}, ${countryName}`, 'province', 0.008);
+      if (cityName) fetchBoundaryPolygon(`${cityName}, ${provName}`, 'city', 0.004);
+      if (distName) fetchBoundaryPolygon(`${distName}, ${cityName}`, 'district', 0.002);
+      if (subdistName) fetchBoundaryPolygon(`${subdistName}, ${distName}, ${cityName}`, 'subdistrict', 0.001);
+      if (roadName) fetchBoundaryPolygon(`${roadName}, ${cityName}`, 'street', 0.0005);
     })
     .catch(() => {});
 
@@ -6980,9 +6980,9 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
     containerBox.appendChild(svContainer);
   }
 
-  // Total durasi 17.5 detik: 4.5 detik pertama khusus berputar lama di Galaxy & Earth orbit agar Geocoding & Polygon selesai 100%
-  const TOTAL_DURATION_MS = 17500;
-  playGoogleEarthWhooshSound(17.2);
+  // Total durasi 19.0 detik agar tahap COUNTRY dan ISLAND bertahan lama dengan garis vektor jelas sebelum menukik
+  const TOTAL_DURATION_MS = 19000;
+  playGoogleEarthWhooshSound(18.8);
 
   if (globeBox && typeof Globe !== 'undefined') {
     globeBox.innerHTML = '';
@@ -7008,10 +7008,10 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
       .showAtmosphere(true)
       .atmosphereColor('#60a5fa')
       .atmosphereAltitude(0.15)
-      .polygonCapColor(() => 'rgba(56, 189, 248, 0.08)')
-      .polygonSideColor(() => 'rgba(56, 189, 248, 0.15)')
-      .polygonStrokeColor(() => '#38bdf8')
-      .polygonAltitude(0.006);
+      .polygonCapColor(() => 'rgba(245, 158, 11, 0.12)')
+      .polygonSideColor(() => 'rgba(245, 158, 11, 0.25)')
+      .polygonStrokeColor(() => '#f59e0b')
+      .polygonAltitude(0.012);
 
     const showStagePolygon = (stageKey, radiusDeg, colorHex = '#38bdf8') => {
       const geo = boundaryGeoJsons[stageKey] || buildFallbackRadiusGeoJson(tLat, tLng, radiusDeg, stageKey === 'street');
@@ -7022,7 +7022,7 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
           : [{ type: 'Feature', geometry: geo, properties: {} }];
         earth
           .polygonStrokeColor(() => colorHex)
-          .polygonCapColor(() => 'rgba(56, 189, 248, 0.06)')
+          .polygonCapColor(() => 'rgba(245, 158, 11, 0.10)')
           .polygonsData(features);
       }
 
@@ -7046,18 +7046,18 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
       }
     };
 
-    // Rentang 0% - 26% (±4.55 detik) khusus berputar lama di GALAXY & EARTH ORBITAL VIEW memberi waktu Geocoding
+    // Porsi COUNTRY diperpanjang (0.31 -> 0.45 = ±2.66 detik penuh) & ISLAND (0.45 -> 0.54 = ±1.71 detik)
     const STAGES = [
-      { maxP: 0.12, key: 'galaxy',      zoom: 3,  radius: 15,     color: '#38bdf8', label: () => 'GALAXY • ORBITING' },
-      { maxP: 0.26, key: 'earth',       zoom: 3,  radius: 15,     color: '#38bdf8', label: () => 'EARTH • GLOBAL ROTATION' },
-      { maxP: 0.32, key: 'continent',   zoom: 4,  radius: 12,     color: '#38bdf8', label: () => `CONTINENT • ${geoLabels.continent}` },
-      { maxP: 0.38, key: 'country',     zoom: 5,  radius: 8.0,    color: '#f59e0b', label: () => `COUNTRY • ${geoLabels.country}` },
-      { maxP: 0.44, key: 'island',      zoom: 6,  radius: 4.2,    color: '#38bdf8', label: () => `ISLAND • ${geoLabels.island}` },
-      { maxP: 0.50, key: 'province',    zoom: 8,  radius: 1.6,    color: '#10b981', label: () => `PROVINCE • ${geoLabels.province}` },
-      { maxP: 0.55, key: 'city',        zoom: 11, radius: 0.14,   color: '#eab308', label: () => `CITY • ${geoLabels.city}` },
-      { maxP: 0.60, key: 'district',    zoom: 13, radius: 0.045,  color: '#f97316', label: () => `DISTRICT • ${geoLabels.district}` },
-      { maxP: 0.65, key: 'subdistrict', zoom: 15, radius: 0.015,  color: '#ec4899', label: () => `SUBDISTRICT • ${geoLabels.subdistrict}` },
-      { maxP: 0.70, key: 'street',      zoom: 17, radius: 0.004,  color: '#06b6d4', label: () => `STREET • ${geoLabels.street}` },
+      { maxP: 0.11, key: 'galaxy',      zoom: 3,  radius: 15,     color: '#38bdf8', label: () => 'GALAXY • ORBITING' },
+      { maxP: 0.24, key: 'earth',       zoom: 3,  radius: 15,     color: '#38bdf8', label: () => 'EARTH • GLOBAL ROTATION' },
+      { maxP: 0.31, key: 'continent',   zoom: 4,  radius: 12,     color: '#38bdf8', label: () => `CONTINENT • ${geoLabels.continent}` },
+      { maxP: 0.45, key: 'country',     zoom: 5,  radius: 8.0,    color: '#f59e0b', label: () => `COUNTRY • ${geoLabels.country}` },
+      { maxP: 0.54, key: 'island',      zoom: 6,  radius: 4.2,    color: '#38bdf8', label: () => `ISLAND • ${geoLabels.island}` },
+      { maxP: 0.60, key: 'province',    zoom: 8,  radius: 1.6,    color: '#10b981', label: () => `PROVINCE • ${geoLabels.province}` },
+      { maxP: 0.65, key: 'city',        zoom: 11, radius: 0.14,   color: '#eab308', label: () => `CITY • ${geoLabels.city}` },
+      { maxP: 0.70, key: 'district',    zoom: 13, radius: 0.045,  color: '#f97316', label: () => `DISTRICT • ${geoLabels.district}` },
+      { maxP: 0.74, key: 'subdistrict', zoom: 15, radius: 0.015,  color: '#ec4899', label: () => `SUBDISTRICT • ${geoLabels.subdistrict}` },
+      { maxP: 0.78, key: 'street',      zoom: 17, radius: 0.004,  color: '#06b6d4', label: () => `STREET • ${geoLabels.street}` },
       { maxP: 0.96, key: 'streetview',  zoom: 18, radius: 0.002,  color: '#38bdf8', label: () => `STREET VIEW 360° • ${geoLabels.street}` },
       { maxP: 1.00, key: 'here',        zoom: 17, radius: 0.001,  color: '#22c55e', label: () => `HERE • ${geoLabels.street} (${coordStr})` }
     ];
@@ -7137,35 +7137,46 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
         hudBadge.textContent = nextLabel;
       }
 
-      // Fase 1 (0% - 46%): Berputar penuh 360° mengelilingi bumi di Galaxy & Orbit (0% - 26%), lalu menukik mulus ke Benua, Negara & Pulau
-      if (rawP <= 0.47) {
-        const orbitPhase = Math.min(1, rawP / 0.26);
-        const divePhase = rawP <= 0.26 ? 0 : Math.min(1, (rawP - 0.26) / 0.19);
+      // Fase 1 (0% - 56%):
+      // - 0%..24%: Orbit keliling bumi
+      // - 24%..34%: Menukik ke Continent & berhenti anggun di ketinggian Country (alt 0.85)
+      // - 34%..45%: Tahan pandangan di Country agar garis vektor batas negara terlihat jelas
+      // - 45%..55%: Menukik dari Country ke Island & Province
+      if (rawP <= 0.56) {
+        const orbitPhase = Math.min(1, rawP / 0.24);
+        const toCountryPhase = rawP <= 0.24 ? 0 : Math.min(1, (rawP - 0.24) / 0.10);
+        const countryToIslandPhase = rawP <= 0.45 ? 0 : Math.min(1, (rawP - 0.45) / 0.10);
 
         const orbitEase = easeInOutSine(orbitPhase);
-        const diveEase = easeInOutCubic(divePhase);
+        const c1Ease = easeInOutCubic(toCountryPhase);
+        const c2Ease = easeInOutCubic(countryToIslandPhase);
 
-        // Ketinggian luar angkasa bertahan tinggi (5.0 -> 2.45) selama rotasi keliling bumi, baru menukik ke 0.28
-        const orbitAlt = 5.0 - (5.0 - 2.45) * orbitEase;
-        const curAlt = divePhase === 0 ? orbitAlt : 2.45 * Math.pow(0.28 / 2.45, diveEase);
+        let curAlt = 5.0 - (5.0 - 2.45) * orbitEase;
+        if (toCountryPhase > 0) {
+          curAlt = 2.45 * Math.pow(0.85 / 2.45, c1Ease);
+        }
+        if (countryToIslandPhase > 0) {
+          curAlt = 0.85 * Math.pow(0.28 / 0.85, c2Ease);
+        }
 
-        // Berputar satu putaran penuh (360° + 25°) mengelilingi bola bumi sebelum menukik
         const startLng = tLng - 385;
-        const midLng = tLng - 25;
-        const curLng = divePhase === 0
-          ? startLng + (midLng - startLng) * orbitEase
-          : midLng + (tLng - midLng) * diveEase;
+        const midLng = tLng - 20;
+        let curLng = startLng + (midLng - startLng) * orbitEase;
+        if (toCountryPhase > 0) {
+          curLng = midLng + (tLng - midLng) * c1Ease;
+        }
 
         const startLat = 18 * Math.cos(orbitEase * Math.PI * 0.5) + 8;
-        const curLat = divePhase === 0
-          ? startLat
-          : 8 * (1 - diveEase) + tLat * diveEase;
+        let curLat = startLat;
+        if (toCountryPhase > 0) {
+          curLat = 8 * (1 - c1Ease) + tLat * c1Ease;
+        }
 
         earth.pointOfView({ lat: curLat, lng: curLng, altitude: curAlt }, 0);
       }
 
-      // Fase 2 (Mulai 43% - 70%): Cross-fade mulus ke Citra Satelit Leaflet untuk tahapan Island -> Province -> City -> District -> Subdistrict -> Street
-      if (rawP >= 0.43 && !leafletDiveStarted) {
+      // Fase 2 (Mulai 52% - 78%): Cross-fade mulus ke Citra Satelit Leaflet setelah Country & Island selesai ditampilkan di Globe 3D
+      if (rawP >= 0.52 && !leafletDiveStarted) {
         leafletDiveStarted = true;
         globeBox.style.transition = 'opacity 0.65s ease-in-out';
         globeBox.style.opacity = '0';
@@ -7186,8 +7197,8 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
         }, 700);
       }
 
-      // Fase 3 (70% - 96%): Google Street View 360° (4x Klik Putar Kanan Tajam 0° -> 90° -> 180° -> 270° -> 360°)
-      if (rawP >= 0.70 && !landingStarted) {
+      // Fase 3 (78% - 96%): Google Street View 360° (4x Klik Putar Kanan Tajam 0° -> 90° -> 180° -> 270° -> 360°)
+      if (rawP >= 0.78 && !landingStarted) {
         if (!streetViewStarted) {
           streetViewStarted = true;
           if (svContainer) {
@@ -7196,7 +7207,7 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
           }
         }
 
-        const svProgress = Math.min(0.999, (rawP - 0.70) / 0.26);
+        const svProgress = Math.min(0.999, (rawP - 0.78) / 0.18);
         const quarterStep = Math.min(4, Math.floor(svProgress * 5));
         if (quarterStep !== lastSvQuarterStep) {
           lastSvQuarterStep = quarterStep;
@@ -7247,7 +7258,9 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
     mapObj.setView([tLat, tLng], 15, { animate: false });
     mapObj.flyTo([tLat, tLng], 17, { animate: true, duration: 1.5 });
   }
-};   
+};
+
+    
     
     function enterDashboard(user, shouldFetchCallsheet = true) {
       state.currentUser = user;

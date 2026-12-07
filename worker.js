@@ -301,11 +301,15 @@ export default {
         const locStr = hasGps ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : (matched.login_location || "GPS Belum Terkunci");
         const devStr = String(deviceId || matched.device_registration || "WEB-APP").substring(0, 7);
 
-        await env.DB.prepare(`
-          UPDATE org_structure
-          SET login_date = ?, device_registration = ?, login_location = ?, updated_at = ?
-          WHERE nik = ?
-        `).bind(todayStr, devStr, locStr, new Date().toISOString(), matched.nik).run();
+        try {
+          await env.DB.prepare(`
+            UPDATE org_structure
+            SET login_date = ?, device_registration = ?, login_location = ?
+            WHERE nik = ?
+          `).bind(todayStr, devStr, locStr, matched.nik).run();
+        } catch (_) {
+          // Tetap lanjutkan login meskipun update log tanggal/lokasi terkendala
+        }
 
         matched.login_date = todayStr;
         matched.device_registration = devStr;
@@ -425,11 +429,13 @@ export default {
         const locStr = `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`;
         const devStr = String(deviceId || "WEB-APP").substring(0, 7);
 
-        await env.DB.prepare(`
-          UPDATE org_structure
-          SET login_date = ?, device_registration = ?, login_location = ?, updated_at = ?
-          WHERE UPPER(region) = ?
-        `).bind(todayStr, devStr, locStr, new Date().toISOString(), cleanReg).run();
+        try {
+          await env.DB.prepare(`
+            UPDATE org_structure
+            SET login_date = ?, device_registration = ?, login_location = ?
+            WHERE UPPER(region) = ?
+          `).bind(todayStr, devStr, locStr, cleanReg).run();
+        } catch (_) {}
 
         return Response.json({ success: true, loginLocation: locStr, loginDate: todayStr });
       } catch (err) {
@@ -448,12 +454,11 @@ export default {
           return Response.json({ success: false, message: "NIK tidak boleh kosong." }, { status: 400 });
         }
 
-        const now = new Date().toISOString();
         await env.DB.prepare(`
           UPDATE org_structure
           SET nik = ?, amo = ?, wh = ?, chanel = ?, nik_leader = ?, leader = ?,
               region = ?, name_sr = ?, position = ?, nik_driver = ?, driver = ?,
-              in_out = ?, unit = ?, sr_whatsapp = ?, updated_at = ?
+              in_out = ?, unit = ?, sr_whatsapp = ?
           WHERE nik = ?
         `).bind(
           newNik,
@@ -470,7 +475,6 @@ export default {
           String(body.in_out || "").trim(),
           String(body.unit || "").trim(),
           String(body.sr_whatsapp || "").trim(),
-          now,
           originalNik
         ).run();
 
@@ -494,11 +498,10 @@ export default {
           return Response.json({ success: false, message: `NIK ${nik} sudah terdaftar di database!` }, { status: 409 });
         }
 
-        const now = new Date().toISOString();
         await env.DB.prepare(`
           INSERT INTO org_structure
-          (nik, amo, wh, chanel, nik_leader, leader, region, name_sr, position, nik_driver, driver, in_out, unit, sr_whatsapp, login_date, device_registration, login_location, profile_url, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '', ?)
+          (nik, amo, wh, chanel, nik_leader, leader, region, name_sr, position, nik_driver, driver, in_out, unit, sr_whatsapp, login_date, device_registration, login_location, profile_url)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '')
         `).bind(
           nik,
           String(body.amo || "").trim(),
@@ -513,8 +516,7 @@ export default {
           String(body.driver || "").trim(),
           String(body.in_out || "").trim(),
           String(body.unit || "").trim(),
-          String(body.sr_whatsapp || "").trim(),
-          now
+          String(body.sr_whatsapp || "").trim()
         ).run();
 
         return Response.json({ success: true, message: "User baru berhasil ditambahkan ke Cloudflare D1!" });

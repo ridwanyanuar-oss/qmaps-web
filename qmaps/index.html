@@ -8789,50 +8789,37 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
   const ORG_TBL_COLS = [
     { label: 'Amo', keys: ['amo'] },
-    { label: 'Wh', keys: ['wh', 'warehouse'] },
-    { label: 'Chanel', keys: ['chanel', 'channel', 'ch', 'catCh', 'category'] },
-    { label: 'Nik Leader', keys: ['nikLeader', 'nik_leader', 'leaderNik'] },
-    { label: 'Region', keys: ['region', 'reg', 'regionCode'] },
-    { label: 'Nik Sr', keys: ['nikSr', 'nik_sr', 'nik', 'employeeNo'] },
-    { label: 'Name Sr', keys: ['nameSr', 'name_sr', 'srName', 'namaSr', 'name'] },
-    { label: 'Position', keys: ['position', 'pos', 'jabatan'] },
-    { label: 'Nik Driver', keys: ['nikDriver', 'nik_driver', 'driverNik', 'nikDrv'] },
-    { label: 'Driver', keys: ['driver', 'driverName', 'namaDriver', 'drvName'] },
-    { label: 'In-Out', keys: ['inOut', 'in_out', 'inout', 'statusInOut', 'workStatus', 'status'] },
-    { label: 'Unit', keys: ['unit', 'vehicle', 'kendaraan'] },
-    { label: 'Sr Whatsapp', keys: ['srWhatsapp', 'sr_whatsapp', 'whatsapp', 'wa', 'phone', 'noHp'] },
-    { label: 'Login Date', keys: ['loginDate', 'login_date', 'lastLogin', 'tanggalLogin', 'dateLogin'] },
-    { label: 'Device Registration', keys: ['deviceRegistration', 'device_registration', 'deviceId', 'device', 'uuid', 'devId'] },
-    { label: 'Login Location', keys: ['loginLocation', 'login_location', 'location', 'latlong', 'gps', 'coord'] },
-    { label: 'Profile', keys: ['profile', 'profileUrl', 'urlprofile', 'photoUrl', 'foto'] }
+    { label: 'Wh', keys: ['wh'] },
+    { label: 'Chanel', keys: ['chanel', 'channel'] },
+    { label: 'Nik Leader', keys: ['nik_leader', 'nikLeader'] },
+    { label: 'Region', keys: ['region'] },
+    { label: 'Nik Sr', keys: ['nik'] },
+    { label: 'Name Sr', keys: ['name_sr', 'name'] },
+    { label: 'Position', keys: ['position'] },
+    { label: 'Nik Driver', keys: ['nik_driver', 'nikDriver'] },
+    { label: 'Driver', keys: ['driver'] },
+    { label: 'In-Out', keys: ['in_out', 'inOut'] },
+    { label: 'Unit', keys: ['unit'] },
+    { label: 'Sr Whatsapp', keys: ['sr_whatsapp', 'whatsapp'] },
+    { label: 'Login Date', keys: ['login_date', 'loginDate'] },
+    { label: 'Device Registration', keys: ['device_registration', 'deviceRegistration'] },
+    { label: 'Login Location', keys: ['login_location', 'loginLocation'] },
+    { label: 'Profile', keys: ['profile_url', 'profileUrl'] }
   ];
-
-  function normKey(s) {
-    return String(s || '').toLowerCase().replace(/[\s_-]+/g, '');
-  }
 
   function readColVal(row, keys) {
     if (!row || typeof row !== 'object') return '';
     for (const k of keys) {
-      if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '' && String(row[k]).trim() !== '-') {
-        return String(row[k]).trim();
-      }
-    }
-    const normMap = {};
-    Object.keys(row).forEach(rk => {
-      normMap[normKey(rk)] = row[rk];
-    });
-    for (const k of keys) {
-      const nk = normKey(k);
-      if (normMap[nk] !== undefined && normMap[nk] !== null && String(normMap[nk]).trim() !== '' && String(normMap[nk]).trim() !== '-') {
-        return String(normMap[nk]).trim();
+      const val = row[k];
+      if (val !== undefined && val !== null && String(val).trim() !== '' && String(val).trim() !== '-') {
+        return String(val).trim();
       }
     }
     return '';
   }
 
-  function isSrPosition(row) {
-    const pos = readColVal(row, ['position', 'pos', 'jabatan']).toUpperCase();
+  function isSrRow(row) {
+    const pos = readColVal(row, ['position']).toUpperCase();
     return pos === 'SR' || pos.startsWith('SR-') || pos.startsWith('SR ');
   }
 
@@ -8841,7 +8828,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     if (!sel) return;
     const prev = sel.value || 'ALL';
     sel.innerHTML = '<option value="ALL">ALL</option>';
-    [...new Set(values.map(v => String(v || '').trim()).filter(v => v && v !== '-'))]
+    [...new Set(values.map(v => String(v || '').trim()).filter(v => v && v !== '-' && v !== '0'))]
       .sort((a, b) => a.localeCompare(b))
       .forEach(v => {
         const opt = document.createElement('option');
@@ -8850,61 +8837,6 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         sel.appendChild(opt);
       });
     if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
-  }
-
-  // Gabungkan data users-lvl.json dengan data live dari server/srPoints/session agar kolom lengkap
-  function mergeWithLiveServerData(baseList, liveList) {
-    const liveByNik = new Map();
-    const liveByName = new Map();
-
-    const registerLive = (item) => {
-      if (!item || typeof item !== 'object') return;
-      const nik = readColVal(item, ['nikSr', 'nik', 'employeeNo']).toUpperCase().replace(/^0+/, '');
-      const name = readColVal(item, ['nameSr', 'srName', 'name']).toUpperCase();
-      if (nik) liveByNik.set(nik, { ...(liveByNik.get(nik) || {}), ...item });
-      if (name) liveByName.set(name, { ...(liveByName.get(name) || {}), ...item });
-    };
-
-    if (Array.isArray(liveList)) liveList.forEach(registerLive);
-    if (typeof state !== 'undefined' && Array.isArray(state.srPoints)) {
-      state.srPoints.forEach(sr => {
-        const latlong = (sr.lat && sr.lng) ? `${Number(sr.lat).toFixed(5)}, ${Number(sr.lng).toFixed(5)}` : '';
-        registerLive({
-          ...sr,
-          loginLocation: sr.loginLocation || latlong,
-          inOut: sr.inOut || (sr.isLoggedIn ? 'IN' : 'OUT')
-        });
-      });
-    }
-    if (typeof state !== 'undefined' && state.currentUser) {
-      registerLive(state.currentUser);
-    }
-
-    return baseList.map(row => {
-      const nik = readColVal(row, ['nikSr', 'nik', 'employeeNo']).toUpperCase().replace(/^0+/, '');
-      const name = readColVal(row, ['nameSr', 'srName', 'name']).toUpperCase();
-      const liveMatch = (nik && liveByNik.get(nik)) || (name && liveByName.get(name)) || {};
-
-      const merged = { ...row };
-      Object.keys(liveMatch).forEach(k => {
-        const curVal = merged[k];
-        const liveVal = liveMatch[k];
-        if ((curVal === undefined || curVal === null || String(curVal).trim() === '' || String(curVal).trim() === '-') &&
-            liveVal !== undefined && liveVal !== null && String(liveVal).trim() !== '' && String(liveVal).trim() !== '-') {
-          merged[k] = liveVal;
-        }
-      });
-
-      // Normalisasi otomatis kolom In-Out jika belum terisi eksplisit
-      if (!readColVal(merged, ['inOut', 'in_out', 'inout', 'statusInOut'])) {
-        const lDate = readColVal(merged, ['loginDate', 'lastLogin']);
-        if (lDate) {
-          merged.inOut = 'IN';
-        }
-      }
-
-      return merged;
-    });
   }
 
   window.closeOrgTableModule = function() {
@@ -8940,29 +8872,30 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     window.runOrgTableInquiry(false);
   };
 
-  window.runOrgTableInquiry = async function(forceReload = true) {
+  window.runOrgTableInquiry = async function(notify = true) {
+    const tbody = document.getElementById('orgTblBody');
+    const btn = document.getElementById('orgTblInquiryBtn');
+    if (btn) btn.disabled = true;
+
+    if (tbody && orgTblRaw.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="${ORG_TBL_COLS.length + 1}" class="py-10 text-center text-blue-600 font-bold">Memuat data cepat dari Cloudflare D1...</td></tr>`;
+    }
+
     try {
-      let jsonList = [];
-      if (!forceReload && typeof loadGithubLvlUsers === 'function') {
-        jsonList = await loadGithubLvlUsers();
-      } else {
-        const resp = await fetch(`./users-lvl.json?v=${Date.now()}`, { cache: 'no-store' });
-        if (!resp.ok) throw new Error('Gagal memuat users-lvl.json');
-        jsonList = await resp.json();
-      }
-      jsonList = Array.isArray(jsonList) ? jsonList : [];
+      const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
 
-      // Ambil juga data live dari Apps Script (getOrgChart) untuk melengkapi kolom kosong
-      let liveServerUsers = [];
-      if (typeof callAppsScript === 'function') {
-        try {
-          const res = await callAppsScript({ action: 'getOrgChart' });
-          if (res && Array.isArray(res.users)) liveServerUsers = res.users;
-          else if (Array.isArray(res)) liveServerUsers = res;
-        } catch (e) {}
-      }
+      const json = await resp.json();
+      const d1Rows = Array.isArray(json.users) ? json.users : [];
 
-      orgTblRaw = mergeWithLiveServerData(jsonList, liveServerUsers);
+      orgTblRaw = d1Rows.map(row => {
+        const item = { ...row };
+        if (!readColVal(item, ['chanel', 'channel'])) {
+          const pos = readColVal(item, ['position']).toUpperCase();
+          if (pos.includes('-')) item.chanel = pos.split('-')[1] || '';
+        }
+        return item;
+      });
 
       const tbl = document.getElementById('orgTblGrid');
       if (tbl) tbl.style.width = `${40 + (ORG_TBL_COLS.length * 125)}px`;
@@ -8977,30 +8910,37 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         `;
       }
 
-      // Isi Dropdown Filter sesuai aturan spesifik:
+      // 1. AMO & WH
       fillOrgFilterSelect('orgTblFilterAmo', orgTblRaw.map(u => readColVal(u, ['amo'])));
-      fillOrgFilterSelect('orgTblFilterWh', orgTblRaw.map(u => readColVal(u, ['wh', 'warehouse'])));
-      fillOrgFilterSelect('orgTblFilterChanel', orgTblRaw.map(u => readColVal(u, ['chanel', 'channel', 'ch', 'catCh'])));
+      fillOrgFilterSelect('orgTblFilterWh', orgTblRaw.map(u => readColVal(u, ['wh'])));
 
-      // 1. Filter Region: HANYA tampilkan Region milik posisi SR (jangan tampilkan nama non-SR)
-      const srOnlyRows = orgTblRaw.filter(isSrPosition);
-      fillOrgFilterSelect('orgTblFilterRegion', srOnlyRows.map(u => readColVal(u, ['region', 'reg'])));
+      // 2. CH (Chanel)
+      fillOrgFilterSelect('orgTblFilterChanel', orgTblRaw.map(u => readColVal(u, ['chanel', 'channel'])));
 
-      // 2. Filter Leader: ambil dari kolom Leader
-      fillOrgFilterSelect('orgTblFilterLeader', orgTblRaw.map(u => readColVal(u, ['leader', 'nikLeader'])));
+      // 3. REGION: Hanya tampilkan Region milik posisi SR
+      const srRows = orgTblRaw.filter(isSrRow);
+      fillOrgFilterSelect('orgTblFilterRegion', srRows.map(u => readColVal(u, ['region'])));
 
-      // 3. Filter In-Out
-      fillOrgFilterSelect('orgTblFilterInOut', orgTblRaw.map(u => readColVal(u, ['inOut', 'in_out', 'inout', 'statusInOut'])));
+      // 4. LEADER
+      fillOrgFilterSelect('orgTblFilterLeader', orgTblRaw.map(u => readColVal(u, ['leader'])));
 
-      // 4. Filter Unit: HANYA VAN dan MOTOR saja
+      // 5. IN-OUT
+      fillOrgFilterSelect('orgTblFilterInOut', orgTblRaw.map(u => readColVal(u, ['in_out', 'inOut'])));
+
+      // 6. UNIT: Hanya VAN atau MOTOR saja
       fillOrgFilterSelect('orgTblFilterUnit', ['VAN', 'MOTOR']);
 
       window.filterOrgTableRows();
-      if (forceReload && typeof showToast === 'function') {
-        showToast(`Berhasil memuat ${orgTblFiltered.length} baris Organization Structure.`, 'success');
+      if (notify && typeof showToast === 'function') {
+        showToast(`Data D1 diperbarui (${orgTblFiltered.length} baris).`, 'success');
       }
     } catch (err) {
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="${ORG_TBL_COLS.length + 1}" class="py-8 text-center text-rose-600 font-semibold">Gagal mengambil data D1: ${err.message}</td></tr>`;
+      }
       if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   };
 
@@ -9016,21 +8956,20 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
     orgTblFiltered = orgTblRaw.filter(u => {
       const vAmo = readColVal(u, ['amo']).toUpperCase();
-      const vWh = readColVal(u, ['wh', 'warehouse']).toUpperCase();
-      const vCh = readColVal(u, ['chanel', 'channel', 'ch', 'catCh']).toUpperCase();
-      const vReg = readColVal(u, ['region', 'reg']).toUpperCase();
-      const vLeader = readColVal(u, ['leader', 'nikLeader']).toUpperCase();
-      // Filter Sr Name ambil khusus dari Name Sr
-      const vSrName = readColVal(u, ['nameSr', 'name_sr', 'srName', 'namaSr', 'name']).toUpperCase();
-      const vInOut = readColVal(u, ['inOut', 'in_out', 'inout', 'statusInOut']).toUpperCase();
-      const vUnit = readColVal(u, ['unit', 'vehicle']).toUpperCase();
+      const vWh = readColVal(u, ['wh']).toUpperCase();
+      const vCh = readColVal(u, ['chanel', 'channel']).toUpperCase();
+      const vReg = readColVal(u, ['region']).toUpperCase();
+      const vLeader = readColVal(u, ['leader']).toUpperCase();
+      const vSrName = readColVal(u, ['name_sr', 'name']).toUpperCase();
+      const vInOut = readColVal(u, ['in_out', 'inOut']).toUpperCase();
+      const vUnit = readColVal(u, ['unit']).toUpperCase();
 
       if (fAmo !== 'ALL' && vAmo !== fAmo) return false;
       if (fWh !== 'ALL' && vWh !== fWh) return false;
       if (fCh !== 'ALL' && vCh !== fCh) return false;
-      if (fReg !== 'ALL' && (!isSrPosition(u) || vReg !== fReg)) return false;
+      if (fReg !== 'ALL' && (!isSrRow(u) || vReg !== fReg)) return false;
       if (fLeader !== 'ALL' && vLeader !== fLeader) return false;
-      if (fName && !vSrName.includes(fName)) return false;
+      if (fName && (!isSrRow(u) || !vSrName.includes(fName))) return false;
       if (fInOut !== 'ALL' && vInOut !== fInOut) return false;
       if (fUnit !== 'ALL' && vUnit !== fUnit) return false;
       return true;

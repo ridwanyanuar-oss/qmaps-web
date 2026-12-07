@@ -4840,7 +4840,7 @@ let cctvMarkersLayer = null;
       const userWh = String((state.currentUser && state.currentUser.wh) || '').toUpperCase().trim();
 
       const visibleCams = QMAPS_CCTV_LOCATIONS.filter(cam => {
-        if (pos === 'AREA MANAGER') return true;
+        if (['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos)) return true;
         if (!userWh) return true;
         return userWh.includes(cam.wh.toUpperCase());
       });
@@ -5765,7 +5765,7 @@ let cctvMarkersLayer = null;
       try {
         // 2. Susun Parameter Query ke Cloudflare D1 (/api/customers)
         const pos = String((state.currentUser && state.currentUser.position) || '').toUpperCase().trim();
-        const isAreaMgr = pos === 'AREA MANAGER';
+        const isAreaMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
         const regionsList = (Array.isArray(state.allowedRegions) && state.allowedRegions.length > 0)
           ? state.allowedRegions
           : [region];
@@ -6052,10 +6052,11 @@ if (userLabelCell) userLabelCell.classList.toggle('hidden', isSrUser);
 if (userValueCell) userValueCell.classList.toggle('hidden', isSrUser);
 if (isSrUser && userListPanel) userListPanel.classList.add('hidden');
 
-   if (pos === 'AREA MANAGER') {
-     setSafeText('cardRegCode', 'ALL REGION');
-     setSafeText('callsheetFilterSubtitle', `Akses Area Manager • Semua Region (${state.srPoints.length} Titik SR)`);
-   } else if (pos === 'HOD') {
+   if (['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos)) {
+  setSafeText('cardRegCode', 'ALL REGION');
+  setSafeText('callsheetFilterSubtitle', `Akses ${pos} • Semua Region (${state.srPoints.length} Titik SR)`);
+} 
+   else if (pos === 'HOD') {
      setSafeText('cardRegCode', state.currentUser.wh);
      setSafeText('callsheetFilterSubtitle', `WH: ${state.currentUser.wh} (${state.allowedRegions.length} Reg • ${state.srPoints.length} SR)`);
    } else if (pos === 'SPV-WS' || pos === 'SPV-RT') {
@@ -8335,7 +8336,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
           const savedUser = JSON.parse(savedUserRaw);
           if (savedUser && savedUser.region && isLoginDateToday(savedUser.loginDate)) {
             const posSaved = String(savedUser.position || '').toUpperCase();
-            const isSupSaved = posSaved === 'AREA MANAGER' || posSaved === 'HOD' || posSaved === 'SPV-WS' || posSaved === 'SPV-RT';
+            const isSupSaved = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS', 'HOD', 'SPV-WS', 'SPV-RT'].includes(posSaved);
             enterDashboard(savedUser, !isSupSaved);
             if (window.QMapsAndroid && typeof window.QMapsAndroid.startBackgroundTracking === 'function') {
               window.QMapsAndroid.startBackgroundTracking(savedUser.region, state.customApiUrl);
@@ -9042,6 +9043,8 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     if (pos === 'HOD' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 104;
     if (pos === 'SPV-RT' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 105;
     if (pos === 'AREA MANAGER' && amo.includes('BANJARMASIN')) return 106;
+   if (pos === 'CHIEF ADMIN') return 107;
+  if (pos === 'FMS') return 108;
 
     if (pos.startsWith('SPV')) return 107;
     if (pos === 'HOD') return 108;

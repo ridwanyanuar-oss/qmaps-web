@@ -6743,6 +6743,10 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
     window._earthIntroRafId = null;
   }
 
+  // Bersihkan sisa badge HUD lama jika ada
+  const oldHud = document.getElementById('earthZoomStageHud');
+  if (oldHud) oldHud.remove();
+
   const mapObj = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : null;
   const globeBox = document.getElementById('real3dEarthContainer');
 
@@ -6767,7 +6771,41 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
   const [tLat, tLng] = getTargetLatLng();
   const prevLayerKey = window.activeBaseLayerKey || 'default';
 
-  // Gunakan sementara citra satelit asli di Leaflet agar transisi dari Globe 3D menyatu 100% mulus
+  // Data hierarki wilayah default (langsung diperbarui oleh hasil bacaan GPS terkini)
+  const geoLabels = {
+    continent: 'ASIA',
+    country: 'INDONESIA',
+    province: (state.currentUser?.amo || 'KALIMANTAN').toUpperCase(),
+    city: (state.currentUser?.wh || 'KOTA').toUpperCase(),
+    district: 'KECAMATAN',
+    subdistrict: 'KELURAHAN',
+    street: `${tLat.toFixed(5)}, ${tLng.toFixed(5)}`
+  };
+
+  // Baca nama wilayah nyata dari koordinat GPS user terkini secara paralel
+  fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(tLat)}&lon=${encodeURIComponent(tLng)}&accept-language=id`)
+    .then(r => r.ok ? r.json() : null)
+    .then(data => {
+      if (!data || !data.address) return;
+      const a = data.address;
+      if (a.country) geoLabels.country = String(a.country).toUpperCase();
+      if (a.state || a.region) geoLabels.province = String(a.state || a.region).toUpperCase();
+      if (a.city || a.county || a.town || a.municipality) {
+        geoLabels.city = String(a.city || a.county || a.town || a.municipality).toUpperCase();
+      }
+      if (a.city_district || a.suburb || a.district) {
+        geoLabels.district = String(a.city_district || a.suburb || a.district).toUpperCase();
+      }
+      if (a.village || a.neighbourhood || a.hamlet || a.quarter) {
+        geoLabels.subdistrict = String(a.village || a.neighbourhood || a.hamlet || a.quarter).toUpperCase();
+      }
+      if (a.road || a.pedestrian) {
+        geoLabels.street = String(a.road || a.pedestrian).toUpperCase();
+      }
+    })
+    .catch(() => {});
+
+  // Siapkan peta satelit Leaflet di balik layar pada zoom menengah agar tile terunduh mulus
   if (mapObj && window.mapBaseLayers && window.mapBaseLayers.satellite) {
     if (window.activeBaseLayerKey && window.mapBaseLayers[window.activeBaseLayerKey]) {
       mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
@@ -6783,13 +6821,16 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
 
   if (globeBox && typeof Globe !== 'undefined') {
     globeBox.innerHTML = '';
+    globeBox.style.transition = 'none';
     globeBox.style.opacity = '1';
     globeBox.classList.remove('hidden');
 
+    // Pasang kapsul indikator tahapan pada induk (#mapContainerBox) agar tetap terlihat sampai tahap HERE
     const hudBadge = document.createElement('div');
-    hudBadge.style.cssText = 'position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:30;padding:5px 16px;border-radius:999px;background:rgba(2,6,23,0.72);border:1px solid rgba(56,189,248,0.45);color:#e0f2fe;font-family:ui-monospace,monospace;font-size:11px;font-weight:800;letter-spacing:0.22em;backdrop-filter:blur(6px);box-shadow:0 4px 16px rgba(0,0,0,0.45);white-space:nowrap;';
+    hudBadge.id = 'earthZoomStageHud';
+    hudBadge.style.cssText = 'position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:35;padding:5px 16px;border-radius:999px;background:rgba(2,6,23,0.78);border:1px solid rgba(56,189,248,0.5);color:#e0f2fe;font-family:ui-monospace,monospace;font-size:11px;font-weight:800;letter-spacing:0.18em;backdrop-filter:blur(6px);box-shadow:0 4px 16px rgba(0,0,0,0.45);white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:opacity 0.4s ease;';
     hudBadge.textContent = 'GALAXY';
-    globeBox.appendChild(hudBadge);
+    (globeBox.parentElement || globeBox).appendChild(hudBadge);
 
     const w = globeBox.clientWidth || window.innerWidth;
     const h = globeBox.clientHeight || 480;
@@ -6814,18 +6855,18 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
       controls.dampingFactor = 0.08;
     }
 
-    const STAGES = [
-      { maxP: 0.14, label: 'GALAXY' },
-      { maxP: 0.26, label: 'EARTH' },
-      { maxP: 0.38, label: 'CONTINENT • ASIA' },
-      { maxP: 0.50, label: 'COUNTRY • INDONESIA' },
-      { maxP: 0.61, label: 'PROVINCE • KALIMANTAN' },
-      { maxP: 0.71, label: 'CITY • BANJARMASIN' },
-      { maxP: 0.80, label: 'DISTRICT' },
-      { maxP: 0.89, label: 'SUBDISTRICT' },
-      { maxP: 0.96, label: 'STREET' },
-      { maxP: 1.00, label: 'HERE • TARGET LOCKED' }
-    ];
+    const getStageLabel = (p) => {
+      if (p <= 0.14) return 'GALAXY';
+      if (p <= 0.26) return 'EARTH';
+      if (p <= 0.38) return `CONTINENT • ${geoLabels.continent}`;
+      if (p <= 0.50) return `COUNTRY • ${geoLabels.country}`;
+      if (p <= 0.61) return `PROVINCE • ${geoLabels.province}`;
+      if (p <= 0.71) return `CITY • ${geoLabels.city}`;
+      if (p <= 0.80) return `DISTRICT • ${geoLabels.district}`;
+      if (p <= 0.89) return `SUBDISTRICT • ${geoLabels.subdistrict}`;
+      if (p <= 0.96) return `STREET • ${geoLabels.street}`;
+      return `HERE • ${geoLabels.street}`;
+    };
 
     const easeInOutCubic = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
@@ -6836,9 +6877,9 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
       const elapsed = now - startTime;
       const rawP = Math.min(1, elapsed / TOTAL_DURATION_MS);
 
-      const currentStage = STAGES.find(s => rawP <= s.maxP) || STAGES[STAGES.length - 1];
-      if (hudBadge && hudBadge.textContent !== currentStage.label) {
-        hudBadge.textContent = currentStage.label;
+      const nextLabel = getStageLabel(rawP);
+      if (hudBadge && hudBadge.textContent !== nextLabel) {
+        hudBadge.textContent = nextLabel;
       }
 
       // Fase 1 (0% - 62%): Globe 3D berputar & menukik eksponensial dari Galaxy (alt 5.2) ke Province (alt 0.055)
@@ -6880,6 +6921,10 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
       } else {
         window._earthIntroRafId = null;
         setTimeout(() => {
+          if (hudBadge) {
+            hudBadge.style.opacity = '0';
+            setTimeout(() => hudBadge.remove(), 450);
+          }
           const restoreKey = document.body.classList.contains('qmaps-dark')
             ? 'dark'
             : (prevLayerKey === 'satellite' ? 'default' : prevLayerKey);
@@ -6891,7 +6936,7 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
           if (mapObj) {
             try { mapObj.setView([tLat, tLng], 17, { animate: true }); } catch (_) {}
           }
-        }, 250);
+        }, 350);
       }
     };
 
@@ -6900,7 +6945,9 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
     mapObj.setView([tLat, tLng], 11, { animate: false });
     mapObj.flyTo([tLat, tLng], 17, { animate: true, duration: 2.0 });
   }
-};    function enterDashboard(user, shouldFetchCallsheet = true) {
+};   
+    
+    function enterDashboard(user, shouldFetchCallsheet = true) {
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function') {
      if (!window.applyCurrentUserAccessControls(user)) return;

@@ -6457,6 +6457,9 @@ let cachedOrgUsers = [];
 
     function enterDashboard(user, shouldFetchCallsheet = true) {
       state.currentUser = user;
+      if (typeof window.applyCurrentUserAccessControls === 'function') {
+     if (!window.applyCurrentUserAccessControls(user)) return;
+   }
       state.elapsedSeconds = 0;
       renderMyMenuLinks(state.monitoringLinks);
 
@@ -9011,18 +9014,35 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     if (field === 'status') window.filterOrgTableRows();
   };
 
-  window.saveOrgAccessPermissions = function() {
+  window.saveOrgAccessPermissions = async function() {
     const map = {};
     orgTblRaw.forEach(u => {
       const nik = readColVal(u, ['nik']);
       if (nik && u._perms) map[nik] = u._perms;
     });
     try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(map)); } catch (_) {}
+
+    if (typeof window.applyCurrentUserAccessControls === 'function') {
+      window.applyCurrentUserAccessControls();
+    }
+
+    try {
+      const resp = await fetch('https://ktng.asia/api/org-structure/permissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permissions: map })
+      });
+      const json = await resp.json();
+      if (json && json.success) {
+        if (typeof showToast === 'function') showToast('Hak akses & status akun tersimpan ke server D1!', 'success');
+        return;
+      }
+    } catch (_) {}
+
     if (typeof showToast === 'function') {
-      showToast('Hak akses & status user berhasil disimpan!', 'success');
+      showToast('Hak akses disimpan (pastikan endpoint D1 /api/org-structure/permissions aktif).', 'warning');
     }
   };
-
   window.closeOrgChartModule = function() {
     const sec = document.getElementById('tab-org-chart');
     if (sec) {
@@ -9451,6 +9471,47 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     }
   };
 
+  window.applyCurrentUserAccessControls = function(targetUser = null) {
+    const u = targetUser || (typeof state !== 'undefined' ? state.currentUser : null);
+    if (!u || !u.nik) return true;
+
+    const savedMap = loadSavedPerms();
+    const rowInList = orgTblRaw.find(r => readColVal(r, ['nik']) === String(u.nik));
+    const perms = (rowInList && rowInList._perms)
+      || savedMap[String(u.nik)]
+      || u.permissions
+      || getDefaultPermsForPos(u.position);
+
+    // 1. Jika status akun SUSPENDED -> blokir dan keluarkan dari portal
+    if (String(perms.status || '').toUpperCase() === 'SUSPENDED') {
+      localStorage.removeItem('qmaps_logged_user');
+      document.getElementById('appShell')?.classList.add('hidden');
+      document.getElementById('loginScreen')?.classList.remove('hidden');
+      const errBox = document.getElementById('loginErrorBox');
+      if (errBox) {
+        errBox.textContent = 'Akun Anda berstatus SUSPENDED. Hubungi Area Manager / Admin.';
+        errBox.classList.remove('hidden');
+      }
+      return false;
+    }
+
+    // 2. Sembunyikan / tampilkan menu sidebar & topbar sesuai checklist
+    const toggleNav = (selector, allowed) => {
+      document.querySelectorAll(selector).forEach(el => {
+        const wrapper = el.closest('li') || el;
+        wrapper.classList.toggle('hidden', !allowed);
+      });
+    };
+
+    toggleNav('[data-sidebar-leaf="utama"], [data-tab="utama"]', perms.map !== false);
+    toggleNav('[data-sidebar-leaf="customer"], [data-sidebar-leaf="database"], [data-tab="customer"]', perms.cust !== false);
+    toggleNav('[data-sidebar-leaf="laporan"], [data-sidebar-leaf="salesdetail"], [data-tab="laporan"]', perms.prog !== false);
+    toggleNav('[data-sidebar-leaf="cctv-bardi"]', Boolean(perms.cctv));
+    toggleNav('[data-sidebar-leaf="user-mgmt"]', Boolean(perms.sysMgr));
+
+    return true;
+  };
+  
   ['switchTab', 'openCustomerDatabase', 'openSalesDetailView', 'openMyMenuItem'].forEach(fnName => {
     const orig = window[fnName];
     if (typeof orig === 'function') {

@@ -2892,10 +2892,10 @@
         <!-- ========================================================= -->
         <!-- TAB 1: UTAMA (PETA LAPANGAN + RINGKASAN DATA GNIS)        -->
         <!-- ========================================================= -->
-        <section id="tab-utama" class="p-2.5 sm:p-3 space-y-2.5">
+        <section id="tab-utama" class="flex-1 flex flex-col min-h-0 p-2.5 sm:p-3 gap-2.5">
 
           <!-- Blok Ringkasan Identitas & Status GPS (Gaya ST.Info GNIS) -->
-          <div class="border border-slate-300 rounded-xs bg-[#F8FAFC] p-2">
+          <div class="border border-slate-300 rounded-xs bg-[#F8FAFC] p-2 shrink-0">
             <div class="flex items-center justify-between mb-1.5">
               <div class="gnis-section-title">
                 <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span>
@@ -2948,7 +2948,7 @@
           </div>
 
           <!-- Kanvas Peta Interaktif -->
-          <div id="mapContainerBox" class="relative w-full h-[56vh] min-h-[360px] max-h-[560px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden">
+          <div id="mapContainerBox" class="relative w-full flex-1 min-h-[380px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden">
             <div id="real3dEarthContainer" class="hidden absolute inset-0 z-20 bg-[#020617] pointer-events-none transition-opacity duration-700"></div>
             <div id="gojekLiveMap" class="w-full h-full z-10"></div>
 
@@ -9133,7 +9133,13 @@ const sdSection = document.getElementById('tab-salesdetail');
       }
 
       ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
-        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+        const el = document.getElementById(`tab-${t}`);
+        if (!el) return;
+        const isActive = t === tabName;
+        el.classList.toggle('hidden', !isActive);
+        if (t === 'utama') {
+          el.classList.toggle('flex', isActive);
+        }
       });
       document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(b => {
         const active = b.dataset.tab === tabName;
@@ -9223,7 +9229,7 @@ const sdSection = document.getElementById('tab-salesdetail');
         expandIcon.classList.add('hidden');
         compressIcon.classList.remove('hidden');
       } else {
-        mapBox.className = 'relative w-full h-[58vh] min-h-[380px] max-h-[540px] bg-[#E8ECEF] overflow-hidden shadow-md border-b border-slate-200 transition-all duration-200';
+        mapBox.className = 'relative w-full flex-1 min-h-[380px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden';
         expandIcon.classList.remove('hidden');
         compressIcon.classList.add('hidden');
       }

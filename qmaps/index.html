@@ -6683,7 +6683,7 @@ let cachedOrgUsers = [];
 window._hasPlayedOrbitalIntro = false;
 window._earthIntroRafId = null;
 
-function playGoogleEarthWhooshSound(totalSec = 8.4) {
+function playGoogleEarthWhooshSound(totalSec = 9.4) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
   try {
@@ -6704,13 +6704,13 @@ function playGoogleEarthWhooshSound(totalSec = 8.4) {
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(110, now + 0.1);
-    filter.frequency.exponentialRampToValueAtTime(420, now + totalSec * 0.55);
+    filter.frequency.exponentialRampToValueAtTime(420, now + totalSec * 0.52);
     filter.frequency.exponentialRampToValueAtTime(130, now + totalSec);
     filter.Q.value = 1.4;
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, now + 0.1);
-    gain.gain.exponentialRampToValueAtTime(0.16, now + totalSec * 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.16, now + totalSec * 0.42);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + totalSec);
 
     noiseSrc.connect(filter);
@@ -6731,8 +6731,8 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
 
   const oldHud = document.getElementById('earthZoomStageHud');
   if (oldHud) oldHud.remove();
-  const oldPano = document.getElementById('streetPanoramaLayer');
-  if (oldPano) oldPano.remove();
+  const oldSv = document.getElementById('googleStreetViewOverlay');
+  if (oldSv) oldSv.remove();
 
   const mapObj = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : null;
   const globeBox = document.getElementById('real3dEarthContainer');
@@ -6770,7 +6770,7 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
     street: `${tLat.toFixed(5)}, ${tLng.toFixed(5)}`
   };
 
-  // 1. Reverse Geocoding real-time dari titik GPS user
+  // Reverse Geocoding real-time dari koordinat GPS user
   fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(tLat)}&lon=${encodeURIComponent(tLng)}&accept-language=id`)
     .then(r => r.ok ? r.json() : null)
     .then(data => {
@@ -6793,21 +6793,7 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
     })
     .catch(() => {});
 
-  // 2. Cari foto jalan nyata bergeotag terdekat (Wikimedia Commons Geosearch API - Gratis & Bebas Key)
-  let realStreetPhotoUrl = null;
-  fetch(`https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord=${tLat}|${tLng}&ggsradius=600&ggslimit=3&ggsnamespace=6&prop=imageinfo&iiprop=url&iiurlwidth=1280&format=json&origin=*`)
-    .then(r => r.ok ? r.json() : null)
-    .then(res => {
-      const pages = res?.query?.pages;
-      if (!pages) return;
-      const firstPage = Object.values(pages).find(p => p?.imageinfo?.[0]?.thumburl || p?.imageinfo?.[0]?.url);
-      if (firstPage) {
-        realStreetPhotoUrl = firstPage.imageinfo[0].thumburl || firstPage.imageinfo[0].url;
-      }
-    })
-    .catch(() => {});
-
-  // Siapkan peta satelit terlebih dahulu untuk fase Street -> Panorama -> Here
+  // Siapkan peta satelit terlebih dahulu
   if (mapObj && window.mapBaseLayers && window.mapBaseLayers.satellite) {
     if (window.activeBaseLayerKey && window.mapBaseLayers[window.activeBaseLayerKey]) {
       mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
@@ -6818,8 +6804,48 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
     mapObj.setView([tLat, tLng], 15, { animate: false });
   }
 
-  const TOTAL_DURATION_MS = 8600;
-  playGoogleEarthWhooshSound(8.5);
+  // Siapkan wadah Google Maps Street View lebih awal (hidden) agar sudah selesai termuat saat kamera tiba di jalan
+  let svContainer = null;
+  let svPanoInstance = null;
+  if (containerBox) {
+    svContainer = document.createElement('div');
+    svContainer.id = 'googleStreetViewOverlay';
+    svContainer.style.cssText = 'position:absolute;inset:0;z-index:26;background:#020617;opacity:0;visibility:hidden;pointer-events:none;transition:opacity 0.65s ease;overflow:hidden;';
+
+    if (window.google && window.google.maps && window.google.maps.StreetViewPanorama) {
+      // Mode 1: Jika Google Maps JS API Key aktif, gunakan StreetViewPanorama 360° murni
+      const panoCanvas = document.createElement('div');
+      panoCanvas.style.cssText = 'width:100%;height:100%;';
+      svContainer.appendChild(panoCanvas);
+      svPanoInstance = new google.maps.StreetViewPanorama(panoCanvas, {
+        position: { lat: tLat, lng: tLng },
+        pov: { heading: 0, pitch: 4 },
+        zoom: 1,
+        disableDefaultUI: true,
+        showRoadLabels: true
+      });
+    } else {
+      // Mode 2: Google Maps Street View Embed langsung (Gratis tanpa API Key)
+      const svUrl = `https://maps.google.com/maps?q=&layer=c&cbll=${tLat},${tLng}&cbp=11,0,0,0,0&output=svembed`;
+      svContainer.innerHTML = `
+        <iframe
+          id="googleStreetViewFrame"
+          src="${svUrl}"
+          style="width:118%;height:118%;margin-left:-9%;margin-top:-4%;border:0;transform:translateX(0%);transition:transform 3.0s ease-in-out;"
+          allowfullscreen
+          loading="eager"
+          referrerpolicy="no-referrer-when-downgrade">
+        </iframe>
+        <div style="position:absolute;top:14px;right:14px;padding:4px 10px;border-radius:999px;background:rgba(2,6,23,0.72);border:1px solid rgba(255,255,255,0.2);color:#f8fafc;font-family:ui-monospace,monospace;font-size:10px;font-weight:700;letter-spacing:0.12em;">
+          GOOGLE STREET VIEW
+        </div>
+      `;
+    }
+    containerBox.appendChild(svContainer);
+  }
+
+  const TOTAL_DURATION_MS = 9600;
+  playGoogleEarthWhooshSound(9.4);
 
   if (globeBox && typeof Globe !== 'undefined') {
     globeBox.innerHTML = '';
@@ -6829,7 +6855,7 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
 
     const hudBadge = document.createElement('div');
     hudBadge.id = 'earthZoomStageHud';
-    hudBadge.style.cssText = 'position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:45;padding:5px 16px;border-radius:999px;background:rgba(2,6,23,0.82);border:1px solid rgba(56,189,248,0.5);color:#e0f2fe;font-family:ui-monospace,monospace;font-size:11px;font-weight:800;letter-spacing:0.18em;backdrop-filter:blur(6px);box-shadow:0 4px 16px rgba(0,0,0,0.5);white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:opacity 0.5s ease;';
+    hudBadge.style.cssText = 'position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:45;padding:5px 16px;border-radius:999px;background:rgba(2,6,23,0.84);border:1px solid rgba(56,189,248,0.5);color:#e0f2fe;font-family:ui-monospace,monospace;font-size:11px;font-weight:800;letter-spacing:0.18em;backdrop-filter:blur(6px);box-shadow:0 4px 16px rgba(0,0,0,0.5);white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;pointer-events:none;transition:opacity 0.5s ease;';
     hudBadge.textContent = 'GALAXY';
     if (containerBox) containerBox.appendChild(hudBadge);
 
@@ -6847,16 +6873,16 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
       .atmosphereAltitude(0.15);
 
     const getStageLabel = (p) => {
-      if (p <= 0.11) return 'GALAXY';
-      if (p <= 0.27) return 'EARTH • ORBITAL VIEW';
-      if (p <= 0.37) return `CONTINENT • ${geoLabels.continent}`;
-      if (p <= 0.46) return `COUNTRY • ${geoLabels.country}`;
-      if (p <= 0.54) return `PROVINCE • ${geoLabels.province}`;
-      if (p <= 0.61) return `CITY • ${geoLabels.city}`;
-      if (p <= 0.67) return `DISTRICT • ${geoLabels.district}`;
-      if (p <= 0.72) return `SUBDISTRICT • ${geoLabels.subdistrict}`;
-      if (p <= 0.78) return `STREET • ${geoLabels.street}`;
-      if (p <= 0.94) return `STREET PANORAMA 360° • ${geoLabels.street}`;
+      if (p <= 0.10) return 'GALAXY';
+      if (p <= 0.24) return 'EARTH • ORBITAL VIEW';
+      if (p <= 0.33) return `CONTINENT • ${geoLabels.continent}`;
+      if (p <= 0.41) return `COUNTRY • ${geoLabels.country}`;
+      if (p <= 0.48) return `PROVINCE • ${geoLabels.province}`;
+      if (p <= 0.54) return `CITY • ${geoLabels.city}`;
+      if (p <= 0.60) return `DISTRICT • ${geoLabels.district}`;
+      if (p <= 0.65) return `SUBDISTRICT • ${geoLabels.subdistrict}`;
+      if (p <= 0.70) return `STREET • ${geoLabels.street}`;
+      if (p <= 0.94) return `STREET VIEW 360° • ${geoLabels.street}`;
       return `HERE • ${geoLabels.street}`;
     };
 
@@ -6865,7 +6891,7 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
 
     const startTime = performance.now();
     let leafletDiveStarted = false;
-    let panoramaStarted = false;
+    let streetViewStarted = false;
     let landingStarted = false;
 
     const animateSequence = (now) => {
@@ -6877,10 +6903,10 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
         hudBadge.textContent = nextLabel;
       }
 
-      // Fase 1 (0% - 58%): Berkeliling mengorbit bumi 210° lalu menukik ke Provinsi & Kota
-      if (rawP <= 0.60) {
-        const orbitPhase = Math.min(1, rawP / 0.32);
-        const divePhase = rawP <= 0.32 ? 0 : Math.min(1, (rawP - 0.32) / 0.26);
+      // Fase 1 (0% - 52%): Berkeliling bumi 210° lalu menukik mulus ke Provinsi & Kota
+      if (rawP <= 0.54) {
+        const orbitPhase = Math.min(1, rawP / 0.28);
+        const divePhase = rawP <= 0.28 ? 0 : Math.min(1, (rawP - 0.28) / 0.24);
 
         const orbitEase = easeOutQuart(orbitPhase);
         const diveEase = easeInOutCubic(divePhase);
@@ -6900,17 +6926,17 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
         earth.pointOfView({ lat: curLat, lng: curLng, altitude: curAlt }, 0);
       }
 
-      // Fase 2 (55% - 76%): Cross-fade ke Citra Satelit Jalan Raya & Zoom mendekat ke Jalan (Street)
-      if (rawP >= 0.55 && !leafletDiveStarted) {
+      // Fase 2 (50% - 69%): Cross-fade ke Citra Satelit & Zoom ke Jalan Raya (Street)
+      if (rawP >= 0.50 && !leafletDiveStarted) {
         leafletDiveStarted = true;
-        globeBox.style.transition = 'opacity 0.75s ease-in-out';
+        globeBox.style.transition = 'opacity 0.7s ease-in-out';
         globeBox.style.opacity = '0';
 
         if (mapObj) {
           try {
             mapObj.flyTo([tLat, tLng], 18, {
               animate: true,
-              duration: 1.65,
+              duration: 1.5,
               easeLinearity: 0.25
             });
           } catch (_) {}
@@ -6919,54 +6945,40 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
         setTimeout(() => {
           globeBox.classList.add('hidden');
           globeBox.innerHTML = '';
-        }, 800);
+        }, 750);
       }
 
-      // Fase 3 (77% - 93%): STREET PANORAMA VIEW (Menoleh 360° melihat pemandangan jalan sebelum mendarat ke HERE)
-      if (rawP >= 0.77 && !panoramaStarted) {
-        panoramaStarted = true;
-
-        if (realStreetPhotoUrl && containerBox) {
-          // Jika tersedia foto jalan nyata bergeotag, tampilkan panorama foto menyapu kiri-kanan
-          const panoDiv = document.createElement('div');
-          panoDiv.id = 'streetPanoramaLayer';
-          panoDiv.style.cssText = 'position:absolute;inset:0;z-index:25;overflow:hidden;background:#020617;opacity:0;transition:opacity 0.55s ease;pointer-events:none;';
-          panoDiv.innerHTML = `
-            <img src="${realStreetPhotoUrl}" style="width:145%;height:100%;max-width:none;object-fit:cover;transform:translateX(0%);transition:transform 1.5s ease-in-out;" />
-            <div style="position:absolute;inset:0;box-shadow:inset 0 0 60px rgba(0,0,0,0.65);"></div>
-          `;
-          containerBox.appendChild(panoDiv);
-          requestAnimationFrame(() => {
-            panoDiv.style.opacity = '1';
-            const img = panoDiv.querySelector('img');
-            if (img) setTimeout(() => { img.style.transform = 'translateX(-28%)'; }, 80);
-          });
-        } else if (mapEl) {
-          // Perspektif 3D Street-Level Tilt & Pan di atas citra satelit resolusi tinggi jalan user
-          mapEl.style.transformOrigin = 'center 72%';
-          mapEl.style.transition = 'transform 0.75s cubic-bezier(0.22, 1, 0.36, 1)';
-          mapEl.style.transform = 'perspective(850px) rotateX(48deg) rotateZ(-14deg) scale(1.52)';
-          setTimeout(() => {
-            if (mapEl) {
-              mapEl.style.transition = 'transform 0.85s ease-in-out';
-              mapEl.style.transform = 'perspective(850px) rotateX(48deg) rotateZ(14deg) scale(1.52)';
-            }
-          }, 760);
+      // Fase 3 (70% - 94%): Tampilkan Google Maps Street View & Putar Melihat Sekeliling
+      if (rawP >= 0.70 && !streetViewStarted) {
+        streetViewStarted = true;
+        if (svContainer) {
+          svContainer.style.visibility = 'visible';
+          svContainer.style.opacity = '1';
+          const svFrame = document.getElementById('googleStreetViewFrame');
+          if (svFrame) {
+            setTimeout(() => {
+              svFrame.style.transform = 'translateX(6%)';
+            }, 120);
+            setTimeout(() => {
+              svFrame.style.transform = 'translateX(-6%)';
+            }, 1250);
+          }
         }
       }
 
-      // Fase 4 (Mulai 93%): Mendarat tegak lurus ke titik terakhir "HERE" & kembalikan peta navigasi
-      if (rawP >= 0.93 && !landingStarted) {
+      // Jika memakai Google Maps JS API, putar sudut POV kamera 160° secara real-time selama fase Street View
+      if (streetViewStarted && !landingStarted && svPanoInstance) {
+        const svRatio = Math.min(1, (rawP - 0.70) / 0.24);
+        const sweepHeading = Math.sin(svRatio * Math.PI * 1.5) * 95;
+        svPanoInstance.setPov({ heading: sweepHeading, pitch: 4 });
+      }
+
+      // Fase 4 (Mulai 94%): Tutup Street View & Kembali Mulus ke Titik Akhir "HERE"
+      if (rawP >= 0.94 && !landingStarted) {
         landingStarted = true;
-
-        const panoEl = document.getElementById('streetPanoramaLayer');
-        if (panoEl) {
-          panoEl.style.opacity = '0';
-          setTimeout(() => panoEl.remove(), 550);
-        }
-        if (mapEl) {
-          mapEl.style.transition = 'transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)';
-          mapEl.style.transform = 'none';
+        if (svContainer) {
+          svContainer.style.opacity = '0';
+          setTimeout(() => svContainer.remove(), 680);
         }
 
         const restoreKey = document.body.classList.contains('qmaps-dark')
@@ -6986,10 +6998,6 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
         window._earthIntroRafId = requestAnimationFrame(animateSequence);
       } else {
         window._earthIntroRafId = null;
-        if (mapEl) {
-          mapEl.style.transform = '';
-          mapEl.style.transition = '';
-        }
         setTimeout(() => {
           if (hudBadge) {
             hudBadge.style.opacity = '0';
@@ -6998,6 +7006,8 @@ window.playEarthToUserZoomIntro = function(forceReplay = false) {
         }, 450);
       }
     };
+
+    
 
     window._earthIntroRafId = requestAnimationFrame(animateSequence);
   } else if (mapObj) {

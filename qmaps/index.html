@@ -282,23 +282,39 @@
       margin: 0 auto;
     }
     .org-branch-list.hidden { display: none !important; }
-    .org-tree, .org-tree ul {
-      padding-top: 16px;
-      position: relative;
-      display: inline-flex;
+    .org-tree {
+      display: flex;
       justify-content: center;
+      align-items: flex-start;
+      margin: 0 auto;
+    }
+    .org-tree ul {
+      padding-top: 18px;
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
       margin: 0 auto;
       padding-left: 0;
       list-style: none;
     }
-    .org-tree > ul { padding-top: 0; }
+    .org-tree > ul {
+      padding-top: 0;
+      flex-direction: column;
+      align-items: center;
+    }
     .org-tree li {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       text-align: center;
       list-style-type: none;
       position: relative;
-      padding: 16px 4px 0 4px;
+      padding: 18px 5px 0 5px;
     }
-    .org-tree > ul > li { padding-top: 0; }
+    .org-tree > ul > li {
+      padding-top: 0;
+    }
 
     /* Garis penghubung horizontal & vertikal */
     .org-tree li::before, .org-tree li::after {
@@ -308,7 +324,7 @@
       right: 50%;
       border-top: 1.5px solid #cbd5e1;
       width: 50%;
-      height: 16px;
+      height: 18px;
     }
     .org-tree li::after {
       right: auto;
@@ -330,7 +346,7 @@
       left: 50%;
       border-left: 1.5px solid #cbd5e1;
       width: 0;
-      height: 16px;
+      height: 18px;
     }
 
     /* Kartu Personel Ringkas */

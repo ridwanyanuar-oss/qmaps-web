@@ -3186,10 +3186,11 @@
             </button>
 
             
-            <!-- 4. Kanan Bawah: Tombol Fokus GPS Biru + Pegman Browse Street View Images -->
-            <div class="absolute right-3 bottom-4 z-30 flex flex-col items-end gap-2">
+<!-- 4. Kanan Bawah: Tombol Fokus GPS Biru + Pegman Browse Street View Images -->
+            <div class="absolute right-3 bottom-4 z-40 flex flex-col items-end gap-1.5">
               <!-- Tombol Fokus GPS Biru -->
-              <button id="locateGpsBtn" type="button" title="Fokus ke Lokasi Saya" class="w-9 h-9 rounded-lg bg-white/95 hover:bg-slate-50 shadow-md border border-slate-300 text-blue-600 flex items-center justify-center transition cursor-pointer">
+              <button id="locateGpsBtn" type="button" title="Fokus ke Lokasi Saya"
+                class="w-9 h-9 rounded-lg bg-white hover:bg-slate-50 shadow-md border border-slate-300 text-blue-600 flex items-center justify-center transition cursor-pointer">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="3.5" fill="currentColor" />
                   <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
@@ -3200,7 +3201,7 @@
               <!-- Tombol Pegman Street View + Preview Card + Tooltip Hitam -->
               <div id="streetViewPegmanWrap" class="relative flex items-end select-none">
                 <!-- Kartu Preview Street View 360° + Tooltip Hitam -->
-                <div id="streetViewHoverCard" class="hidden absolute right-11 bottom-0 z-40 flex flex-col items-end pointer-events-auto">
+                <div id="streetViewHoverCard" class="hidden absolute right-11 bottom-0 z-50 flex flex-col items-end pointer-events-auto">
                   <div onclick="openInteractiveStreetView()" class="w-40 h-24 rounded-xl bg-slate-900 border-2 border-white shadow-xl overflow-hidden relative cursor-pointer group">
                     <iframe id="streetViewMiniPreviewFrame" src="about:blank" class="w-full h-full border-0 pointer-events-none scale-110" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
                     <div class="absolute inset-0 bg-black/20 group-hover:bg-black/10 flex items-center justify-center transition">
@@ -3215,8 +3216,8 @@
                 </div>
 
                 <!-- Tombol Ikon Orang Kuning (Pegman) -->
-                <button id="pegmanStreetViewBtn" type="button" draggable="true" title="Browse Street View images (Klik atau Tarik ke Peta)"
-                  class="w-9 h-9 rounded-lg bg-white/95 hover:bg-amber-50 shadow-md border border-slate-300 flex items-center justify-center transition cursor-grab active:cursor-grabbing">
+                <button id="pegmanStreetViewBtn" type="button" draggable="true" onclick="openInteractiveStreetView()" title="Browse Street View images (Klik untuk buka 360° atau Tarik ke Peta)"
+                  class="w-9 h-9 rounded-lg bg-white hover:bg-amber-50 shadow-md border border-slate-300 flex items-center justify-center transition cursor-grab active:cursor-grabbing">
                   <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none">
                     <!-- Bayangan Siluet Orang Belakang -->
                     <circle cx="14.5" cy="6" r="2.3" fill="#CBD5E1"/>
@@ -3229,10 +3230,10 @@
               </div>
             </div>
 
-            
           </div>
         </section>
 
+            
         <!-- ========================================================= -->
         <!-- TAB 2: CUSTOMER INQUIRY (DATA CALLSHEET)                  -->
         <!-- ========================================================= -->

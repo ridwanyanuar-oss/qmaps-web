@@ -9474,19 +9474,11 @@ const sdSection = document.getElementById('tab-salesdetail');
     });
 
 
-// =========================================================================
-    // FITUR AI STREET — OSIRIS AI FULL 34 LAYERS INTELLIGENCE MAP
-    // =========================================================================
-    const OSIRIS_BASE_URL = 'https://osirisai.live';
-    const OSIRIS_FULL_LAYERS = [
-      'flights', 'private', 'jets', 'military', 'maritime', 'transit',
-      'satellites', 'sat_comms', 'sat_military', 'sat_navigation', 'sat_earth', 'sat_science',
-      'cctv', 'cctv_previews', 'live_news', 'earthquakes', 'fires', 'weather',
-      'global_incidents', 'day_night', 'cables', 'sdk_sea', 'sdk_air', 'sdk_naval',
-      'live_clouds', 'wind', 'rain', 'wind_controls', 'rain_controls', 'wind_particles',
-      'terrain_3d', 'terrain_elevation', 'malware', 'cyber_attacks'
-    ].join(',');
 
+
+// =========================================================================
+    // FITUR AI STREET — Q-MAPS TACTICAL INTELLIGENCE 3D/2D (MANDIRI ALA OSIRIS)
+    // =========================================================================
     window.getAiStreetTargetCoords = function() {
       if (typeof state !== 'undefined' && state.lat !== null && state.lng !== null && (state.lat !== 0 || state.lng !== 0)) {
         return { lat: Number(state.lat), lng: Number(state.lng) };
@@ -9498,7 +9490,20 @@ const sdSection = document.getElementById('tab-salesdetail');
       return { lat: -3.4425, lng: 114.8124 };
     };
 
-    window.openAiStreetOsiris = function(customLat = null, customLng = null) {
+    window.closeQmapsIntelModal = function() {
+      if (window._intelClockTimer) {
+        clearInterval(window._intelClockTimer);
+        window._intelClockTimer = null;
+      }
+      if (window._intelRefreshTimer) {
+        clearInterval(window._intelRefreshTimer);
+        window._intelRefreshTimer = null;
+      }
+      const modal = document.getElementById('qmapsAiStreetModal');
+      if (modal) modal.remove();
+    };
+
+    window.openAiStreetOsiris = async function(customLat = null, customLng = null) {
       const coords = (customLat !== null && customLng !== null)
         ? { lat: Number(customLat), lng: Number(customLng) }
         : window.getAiStreetTargetCoords();
@@ -9507,53 +9512,358 @@ const sdSection = document.getElementById('tab-salesdetail');
       if (!mapBox) return;
 
       document.getElementById('aiStreetHoverCard')?.classList.add('hidden');
-      const oldModal = document.getElementById('qmapsAiStreetModal');
-      if (oldModal) oldModal.remove();
+      window.closeQmapsIntelModal();
 
-      const osirisTargetUrl = `${OSIRIS_BASE_URL}/?layers=${OSIRIS_FULL_LAYERS}&lat=${coords.lat.toFixed(6)}&lng=${coords.lng.toFixed(6)}&zoom=6`;
+      const intelState = {
+        mode: '3D', // '3D' (Globe) atau '2D' (Tactical Map)
+        layers: {
+          rainRadar: true,
+          earthquakes: true,
+          flights: true,
+          cctv: true,
+          outlets: true
+        },
+        data: {
+          rainPath: '',
+          quakes: [],
+          flights: [],
+          cctvs: typeof QMAPS_CCTV_LOCATIONS !== 'undefined' ? QMAPS_CCTV_LOCATIONS : [],
+          outlets: (typeof state !== 'undefined' && Array.isArray(state.outlets)) ? state.outlets.slice(0, 250) : []
+        }
+      };
 
       const aiModal = document.createElement('div');
       aiModal.id = 'qmapsAiStreetModal';
-      aiModal.style.cssText = 'position:absolute;inset:0;z-index:999;background:#020617;display:flex;flex-direction:column;';
+      aiModal.style.cssText = 'position:absolute;inset:0;z-index:999;background:#030712;display:flex;flex-direction:column;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;';
 
       aiModal.innerHTML = `
-        <div class="bg-[#090D16] border-b border-amber-500/40 px-3 py-1.5 flex items-center justify-between gap-2 text-white text-xs shrink-0">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-extrabold text-[10px] tracking-wider">
-              <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span>
-              OSIRIS GLOBAL INTELLIGENCE (34 LAYERS)
-            </span>
-            <span class="font-mono text-[10.5px] text-slate-400 truncate">${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}</span>
+        <!-- Top Telemetry Bar ala OSIRIS -->
+        <div class="bg-[#070B14] border-b border-amber-500/35 px-3 py-1.5 flex items-center justify-between gap-2 text-white text-[11px] shrink-0 select-none">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+              <span class="font-extrabold tracking-[0.22em] text-amber-400">OSIRIS // Q-MAPS INTEL</span>
+            </div>
+            <span id="intelZuluClock" class="hidden sm:inline text-[10px] text-cyan-300 border-l border-slate-700 pl-3">ZULU --:--:--Z</span>
+            <span id="intelTelemetryStats" class="hidden md:inline text-[10px] text-slate-400 border-l border-slate-700 pl-3">SYNCING FEEDS...</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <a href="${osirisTargetUrl}" target="_blank" rel="noopener noreferrer"
-              class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] transition">
-              ↗ Full Screen Tab
-            </a>
-            <button type="button" onclick="document.getElementById('qmapsAiStreetModal')?.remove()"
-              class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10px] cursor-pointer transition">
-              ✕ Tutup
-            </button>
+            <button type="button" id="intelMode3dBtn" class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold text-[10px] cursor-pointer">3D GLOBE</button>
+            <button type="button" id="intelMode2dBtn" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold text-[10px] cursor-pointer">2D TACTICAL</button>
+            <button type="button" onclick="window.closeQmapsIntelModal()" class="ml-1 px-2.5 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10px] cursor-pointer">✕ TUTUP</button>
           </div>
         </div>
-        <div class="relative flex-1 w-full h-full overflow-hidden bg-slate-950">
-          <iframe src="${osirisTargetUrl}"
-            allow="autoplay; fullscreen; camera; microphone; geolocation"
-            class="w-full h-full border-0 relative z-10"
-            loading="eager"
-            referrerpolicy="no-referrer-when-downgrade"></iframe>
-          <div class="absolute inset-0 z-0 flex flex-col items-center justify-center text-center p-6 text-slate-300 space-y-2">
-            <div class="w-7 h-7 border-2 border-amber-400/30 border-t-amber-400 rounded-full animate-spin"></div>
-            <p class="text-xs font-extrabold text-amber-300 tracking-wider">INITIALIZING OSIRIS 3D TELEMETRY...</p>
-            <p class="text-[11px] text-slate-400 max-w-md">Jika tampilan tidak muncul di dalam bingkai karena pembatasan frame eksternal situs OSIRIS, klik tombol <b>"Full Screen Tab"</b> di kanan atas.</p>
+
+        <!-- Main Canvas + Floating Left Control Panel -->
+        <div class="relative flex-1 w-full h-full overflow-hidden bg-[#020617]">
+          <div id="intel3dCanvas" class="w-full h-full"></div>
+          <div id="intel2dCanvas" class="hidden w-full h-full"></div>
+
+          <!-- Panel Kontrol Layer Kiri (Toggle Switches ala OSIRIS) -->
+          <div class="absolute left-3 top-3 z-30 w-56 rounded-lg bg-[#090E1A]/90 backdrop-blur-md border border-slate-700/80 p-2.5 text-white shadow-2xl space-y-2 select-none">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+              <span class="text-[10px] font-extrabold tracking-[0.18em] text-amber-400">LIVE DATA LAYERS</span>
+              <span class="text-[9px] text-emerald-400 font-bold">● REALTIME</span>
+            </div>
+
+            <label class="flex items-center justify-between text-[10.5px] cursor-pointer py-0.5 hover:text-cyan-300">
+              <span>🌧️ Live Rain &amp; Clouds</span>
+              <input type="checkbox" data-intel-layer="rainRadar" checked class="accent-amber-500 cursor-pointer" />
+            </label>
+
+            <label class="flex items-center justify-between text-[10.5px] cursor-pointer py-0.5 hover:text-cyan-300">
+              <span>🌋 Earthquakes (USGS)</span>
+              <input type="checkbox" data-intel-layer="earthquakes" checked class="accent-amber-500 cursor-pointer" />
+            </label>
+
+            <label class="flex items-center justify-between text-[10.5px] cursor-pointer py-0.5 hover:text-cyan-300">
+              <span>✈️ Live Flights (ADS-B)</span>
+              <input type="checkbox" data-intel-layer="flights" checked class="accent-amber-500 cursor-pointer" />
+            </label>
+
+            <label class="flex items-center justify-between text-[10.5px] cursor-pointer py-0.5 hover:text-cyan-300">
+              <span>📹 Mess CCTV Nodes</span>
+              <input type="checkbox" data-intel-layer="cctv" checked class="accent-amber-500 cursor-pointer" />
+            </label>
+
+            <label class="flex items-center justify-between text-[10.5px] cursor-pointer py-0.5 hover:text-cyan-300">
+              <span>🏪 Outlet Telemetry</span>
+              <input type="checkbox" data-intel-layer="outlets" checked class="accent-amber-500 cursor-pointer" />
+            </label>
+
+            <div class="pt-1.5 border-t border-slate-800 flex items-center justify-between text-[9.5px] text-slate-400">
+              <span>TARGET: ${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}</span>
+              <button type="button" id="intelRefreshFeedsBtn" class="text-cyan-400 hover:underline font-bold cursor-pointer">↻ Sync</button>
+            </div>
+          </div>
+
+          <!-- Bottom Live Ticker -->
+          <div id="intelBottomTicker" class="absolute bottom-0 inset-x-0 z-30 bg-[#070B14]/90 border-t border-slate-800 px-3 py-1 text-[10px] text-slate-300 truncate">
+            INITIALIZING GLOBAL TELEMETRY STREAM...
           </div>
         </div>
       `;
 
       mapBox.appendChild(aiModal);
-      if (typeof showToast === 'function') {
-        showToast(`OSIRIS AI Live dibuka (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`, 'info');
+
+      // Jam ZULU Real-Time
+      const updateZuluClock = () => {
+        const el = document.getElementById('intelZuluClock');
+        if (el) {
+          const iso = new Date().toISOString().substring(11, 19);
+          el.textContent = `ZULU ${iso}Z`;
+        }
+      };
+      updateZuluClock();
+      window._intelClockTimer = setInterval(updateZuluClock, 1000);
+
+      // Inisialisasi Globe 3D (Three-Globe)
+      const globeContainer = document.getElementById('intel3dCanvas');
+      let intelGlobe = null;
+      if (globeContainer && typeof Globe !== 'undefined') {
+        intelGlobe = Globe()(globeContainer)
+          .width(globeContainer.clientWidth || mapBox.clientWidth)
+          .height(globeContainer.clientHeight || mapBox.clientHeight)
+          .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-night.jpg')
+          .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+          .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+          .showAtmosphere(true)
+          .atmosphereColor('#38bdf8')
+          .atmosphereAltitude(0.16)
+          .pointLat('lat')
+          .pointLng('lng')
+          .pointColor('color')
+          .pointAltitude('alt')
+          .pointRadius('radius')
+          .pointLabel('label')
+          .ringLat('lat')
+          .ringLng('lng')
+          .ringColor(() => t => `rgba(244, 63, 94, ${1 - t})`)
+          .ringMaxRadius('maxR')
+          .ringPropagationSpeed(2.5)
+          .ringRepeatPeriod(1100);
+
+        intelGlobe.pointOfView({ lat: coords.lat, lng: coords.lng, altitude: 0.75 }, 800);
       }
+
+      // Inisialisasi Peta 2D Tactical (Leaflet Dark + Radar Cuaca)
+      let intelMap2d = null;
+      let intel2dRadarLayer = null;
+      let intel2dMarkersLayer = null;
+
+      function ensureIntel2dMap() {
+        if (intelMap2d) {
+          setTimeout(() => intelMap2d.invalidateSize(), 80);
+          return;
+        }
+        const el2d = document.getElementById('intel2dCanvas');
+        if (!el2d || typeof L === 'undefined') return;
+        intelMap2d = L.map(el2d, {
+          center: [coords.lat, coords.lng],
+          zoom: 7,
+          zoomControl: false,
+          attributionControl: false
+        });
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          maxZoom: 19
+        }).addTo(intelMap2d);
+        intel2dMarkersLayer = L.layerGroup().addTo(intelMap2d);
+      }
+
+      // Fungsi Render Semua Titik & Radar ke 3D Globe dan 2D Map
+      function renderIntelLayers() {
+        const points = [];
+        const rings = [];
+
+        // Titik Posisi User Aktif
+        points.push({
+          lat: coords.lat,
+          lng: coords.lng,
+          color: '#38bdf8',
+          alt: 0.03,
+          radius: 0.45,
+          label: `<div style="background:#0f172a;color:#38bdf8;padding:4px 8px;border:1px solid #38bdf8;border-radius:4px;font-size:11px;"><b>📍 USER POSITION</b><br/>${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}</div>`
+        });
+
+        if (intelState.layers.earthquakes) {
+          intelState.data.quakes.forEach(q => {
+            points.push({
+              lat: q.lat,
+              lng: q.lng,
+              color: '#f43f5e',
+              alt: 0.02,
+              radius: Math.max(0.25, q.mag * 0.09),
+              label: `<div style="background:#0f172a;color:#fecdd3;padding:4px 8px;border:1px solid #f43f5e;border-radius:4px;font-size:11px;"><b>🌋 M${q.mag.toFixed(1)} EARTHQUAKE</b><br/>${q.place}</div>`
+            });
+            rings.push({ lat: q.lat, lng: q.lng, maxR: Math.max(2, q.mag * 0.8) });
+          });
+        }
+
+        if (intelState.layers.flights) {
+          intelState.data.flights.forEach(f => {
+            points.push({
+              lat: f.lat,
+              lng: f.lng,
+              color: '#34d399',
+              alt: 0.04,
+              radius: 0.22,
+              label: `<div style="background:#0f172a;color:#a7f3d0;padding:4px 8px;border:1px solid #10b981;border-radius:4px;font-size:11px;"><b>✈️ FLIGHT ${f.callsign}</b><br/>Alt: ${f.altM}m • Spd: ${f.spdKmh} km/h</div>`
+            });
+          });
+        }
+
+        if (intelState.layers.cctv) {
+          intelState.data.cctvs.forEach(c => {
+            points.push({
+              lat: c.lat,
+              lng: c.lng,
+              color: '#fbbf24',
+              alt: 0.025,
+              radius: 0.28,
+              label: `<div style="background:#0f172a;color:#fde68a;padding:4px 8px;border:1px solid #f59e0b;border-radius:4px;font-size:11px;"><b>📹 CCTV ${c.wh.toUpperCase()}</b><br/>${c.label}</div>`
+            });
+          });
+        }
+
+        if (intelState.layers.outlets) {
+          intelState.data.outlets.forEach(o => {
+            if (o.lat && o.lng) {
+              points.push({
+                lat: Number(o.lat),
+                lng: Number(o.lng),
+                color: '#60a5fa',
+                alt: 0.01,
+                radius: 0.14,
+                label: `<div style="background:#0f172a;color:#dbeafe;padding:4px 8px;border:1px solid #3b82f6;border-radius:4px;font-size:11px;"><b>🏪 ${o.id}</b><br/>${o.name}</div>`
+              });
+            }
+          });
+        }
+
+        if (intelGlobe) {
+          intelGlobe.pointsData(points).ringsData(rings);
+        }
+
+        if (intelMap2d && intel2dMarkersLayer) {
+          intel2dMarkersLayer.clearLayers();
+          points.forEach(p => {
+            L.circleMarker([p.lat, p.lng], {
+              radius: 5,
+              fillColor: p.color,
+              color: '#0f172a',
+              weight: 1,
+              fillOpacity: 0.9
+            }).bindPopup(p.label).addTo(intel2dMarkersLayer);
+          });
+
+          if (intel2dRadarLayer) {
+            intelMap2d.removeLayer(intel2dRadarLayer);
+            intel2dRadarLayer = null;
+          }
+          if (intelState.layers.rainRadar && intelState.data.rainPath) {
+            intel2dRadarLayer = L.tileLayer(`https://tilecache.rainviewer.com${intelState.data.rainPath}/256/{z}/{x}/{y}/2/1_1.png`, {
+              opacity: 0.55,
+              zIndex: 20
+            }).addTo(intelMap2d);
+          }
+        }
+
+        const statsEl = document.getElementById('intelTelemetryStats');
+        if (statsEl) {
+          statsEl.textContent = `FLIGHTS: ${intelState.data.flights.length} • QUAKES: ${intelState.data.quakes.length} • CCTV: ${intelState.data.cctvs.length}`;
+        }
+      }
+
+      // Ambil Data Live dari API Publik Gratis (USGS, RainViewer, OpenSky)
+      async function fetchLiveOsintFeeds() {
+        const tickerEl = document.getElementById('intelBottomTicker');
+        if (tickerEl) tickerEl.textContent = 'FETCHING LIVE SATELLITE, WEATHER RADAR, USGS SEISMIC & ADS-B FLIGHTS...';
+
+        await Promise.allSettled([
+          // 1. RainViewer Live Radar
+          fetch('https://api.rainviewer.com/public/weather-maps.json')
+            .then(r => r.json())
+            .then(rv => {
+              const past = rv?.radar?.past;
+              if (Array.isArray(past) && past.length > 0) {
+                intelState.data.rainPath = past[past.length - 1].path;
+              }
+            }),
+
+          // 2. USGS Earthquakes (24 Jam Terakhir)
+          fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson')
+            .then(r => r.json())
+            .then(eq => {
+              if (Array.isArray(eq.features)) {
+                intelState.data.quakes = eq.features.slice(0, 60).map(f => ({
+                  lat: f.geometry.coordinates[1],
+                  lng: f.geometry.coordinates[0],
+                  mag: f.properties.mag || 2.5,
+                  place: f.properties.place || 'Unknown'
+                }));
+              }
+            }),
+
+          // 3. OpenSky Network Live Flights (Area Asia Tenggara / Indonesia)
+          fetch('https://opensky-network.org/api/states/all?lamin=-11.5&lomin=94.0&lamax=7.5&lomax=141.5')
+            .then(r => r.json())
+            .then(os => {
+              if (Array.isArray(os.states)) {
+                intelState.data.flights = os.states
+                  .filter(s => s[5] !== null && s[6] !== null)
+                  .slice(0, 120)
+                  .map(s => ({
+                    callsign: (s[1] || 'N/A').trim(),
+                    lng: Number(s[5]),
+                    lat: Number(s[6]),
+                    altM: Math.round(s[7] || 0),
+                    spdKmh: Math.round((s[9] || 0) * 3.6)
+                  }));
+              }
+            })
+        ]);
+
+        renderIntelLayers();
+
+        if (tickerEl) {
+          const latestQuake = intelState.data.quakes[0];
+          const quakeMsg = latestQuake ? `LATEST SEISMIC: M${latestQuake.mag.toFixed(1)} ${latestQuake.place}` : 'SEISMIC NOMINAL';
+          tickerEl.textContent = `● LIVE FEED ACTIVE  |  ${quakeMsg}  |  ACTIVE FLIGHTS IN REGION: ${intelState.data.flights.length}  |  RAIN RADAR: ONLINE`;
+        }
+      }
+
+      // Event Switch 3D Globe vs 2D Tactical Map
+      document.getElementById('intelMode3dBtn')?.addEventListener('click', () => {
+        intelState.mode = '3D';
+        document.getElementById('intel3dCanvas')?.classList.remove('hidden');
+        document.getElementById('intel2dCanvas')?.classList.add('hidden');
+        document.getElementById('intelMode3dBtn').className = 'px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold text-[10px] cursor-pointer';
+        document.getElementById('intelMode2dBtn').className = 'px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold text-[10px] cursor-pointer';
+      });
+
+      document.getElementById('intelMode2dBtn')?.addEventListener('click', () => {
+        intelState.mode = '2D';
+        document.getElementById('intel3dCanvas')?.classList.add('hidden');
+        document.getElementById('intel2dCanvas')?.classList.remove('hidden');
+        document.getElementById('intelMode2dBtn').className = 'px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold text-[10px] cursor-pointer';
+        document.getElementById('intelMode3dBtn').className = 'px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 font-bold text-[10px] cursor-pointer';
+        ensureIntel2dMap();
+        renderIntelLayers();
+      });
+
+      // Event Toggle Switch Layer Kiri
+      aiModal.querySelectorAll('[data-intel-layer]').forEach(chk => {
+        chk.addEventListener('change', (e) => {
+          const key = e.target.dataset.intelLayer;
+          intelState.layers[key] = e.target.checked;
+          renderIntelLayers();
+        });
+      });
+
+      document.getElementById('intelRefreshFeedsBtn')?.addEventListener('click', fetchLiveOsintFeeds);
+
+      await fetchLiveOsintFeeds();
+      window._intelRefreshTimer = setInterval(fetchLiveOsintFeeds, 45000);
     };
 
     (function initAiStreetControl() {
@@ -9591,6 +9901,7 @@ const sdSection = document.getElementById('tab-salesdetail');
         });
       }
     })();
+    
     
     
     

@@ -3186,7 +3186,7 @@
             </button>
 
             
-<!-- 4. Kanan Bawah: Tombol Fokus GPS Biru + AI Street Video Realtime -->
+<!-- 4. Kanan Bawah: Tombol Fokus GPS Biru + Tombol Teks AI -->
             <div class="absolute right-3 bottom-4 z-40 flex flex-col items-end gap-1.5">
               <!-- Tombol Fokus GPS Biru -->
               <button id="locateGpsBtn" type="button" title="Fokus ke Lokasi Saya"
@@ -3198,41 +3198,11 @@
                 </svg>
               </button>
 
-              <!-- Tombol AI Street (OSIRIS Live Video Realtime) -->
-              <div id="aiStreetControlWrap" class="relative flex items-end select-none">
-                <!-- Kartu Preview Hover AI Street -->
-                <div id="aiStreetHoverCard" class="hidden absolute right-10 bottom-0 z-50 flex items-end pointer-events-auto">
-                  <div onclick="openAiStreetOsiris()"
-                    class="w-[148px] h-[82px] rounded-lg bg-slate-950 border border-cyan-400/60 shadow-[0_8px_22px_rgba(2,132,199,0.45)] overflow-hidden relative cursor-pointer group p-2 flex flex-col justify-between">
-                    <div class="flex items-center justify-between">
-                      <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-600/90 text-white text-[8px] font-extrabold tracking-wider">
-                        <span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span> LIVE
-                      </span>
-                      <span class="text-[8.5px] font-mono font-bold text-cyan-300">OSIRIS AI</span>
-                    </div>
-                    <div class="text-left">
-                      <p class="text-[10px] font-extrabold text-white leading-tight group-hover:text-cyan-300 transition">AI Street Video</p>
-                      <p id="aiStreetHoverCoord" class="text-[8.5px] font-mono text-slate-400 truncate mt-0.5">Klik atau tarik ke jalan</p>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Tombol Ikon Kamera AI Street (32x32px) -->
-                <button id="aiStreetBtn" type="button" draggable="true" onclick="openAiStreetOsiris()"
-                  class="relative w-8 h-8 rounded-md bg-slate-900 hover:bg-slate-800 shadow-md border border-cyan-400/70 text-cyan-300 flex items-center justify-center transition cursor-grab active:cursor-grabbing">
-                  <!-- Titik Indikator LIVE di Sudut Kanan Atas -->
-                  <span class="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500 border border-white"></span>
-                  </span>
-                  <!-- Ikon Lensa AI Vision -->
-                  <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/>
-                    <circle cx="12" cy="12" r="3" fill="currentColor" fill-opacity="0.35"/>
-                    <path d="M12 3v2M12 19v2M3 12h2M19 12h2" stroke-width="1.6"/>
-                  </svg>
-                </button>
-              </div>
+              <!-- Tombol Teks AI (Klik Langsung Tanpa Hover Card) -->
+              <button id="aiStreetBtn" type="button" onclick="openAiStreetOsiris()" title="Buka Q-MAPS Intelligence"
+                class="w-8 h-8 rounded-md bg-slate-900 hover:bg-slate-800 shadow-md border border-amber-400/70 text-amber-400 font-extrabold text-[11px] tracking-wider flex items-center justify-center transition cursor-pointer select-none">
+                AI
+              </button>
             </div>
             
           </div>
@@ -9479,7 +9449,7 @@ const sdSection = document.getElementById('tab-salesdetail');
 
 
 // =========================================================================
-    // FITUR Q-MAPS INTELLIGENCE — TACTICAL 3D GLOBE & 5M ULTRA-ZOOM HUD (100% FREE)
+    // FITUR Q-MAPS INTELLIGENCE — REALISTIC 3D GLOBE & 5M ULTRA-ZOOM HUD
     // =========================================================================
     window.getAiStreetTargetCoords = function() {
       if (typeof state !== 'undefined' && state.lat !== null && state.lng !== null && (state.lat !== 0 || state.lng !== 0)) {
@@ -9489,7 +9459,7 @@ const sdSection = document.getElementById('tab-salesdetail');
         const c = gojekMap.getCenter();
         return { lat: c.lat, lng: c.lng };
       }
-      return { lat: -3.4425, lng: 114.8124 };
+      return { lat: -3.31943, lng: 114.59075 };
     };
 
     window.closeQmapsIntelModal = function() {
@@ -9500,6 +9470,10 @@ const sdSection = document.getElementById('tab-salesdetail');
       if (window._intelRefreshTimer) {
         clearInterval(window._intelRefreshTimer);
         window._intelRefreshTimer = null;
+      }
+      if (window._intelCloudRaf) {
+        cancelAnimationFrame(window._intelCloudRaf);
+        window._intelCloudRaf = null;
       }
       const modal = document.getElementById('qmapsAiStreetModal');
       if (modal) modal.remove();
@@ -9513,12 +9487,11 @@ const sdSection = document.getElementById('tab-salesdetail');
       const mapBox = document.getElementById('mapContainerBox');
       if (!mapBox) return;
 
-      document.getElementById('aiStreetHoverCard')?.classList.add('hidden');
       window.closeQmapsIntelModal();
 
       const intelState = {
-        mode: '3D',       // '3D' (Globe) atau '2D' (Ultra Zoom 5m)
-        baseStyle: 'SAT', // 'SAT' (Satellite Hybrid Gratis) atau 'MAP' (Dark OSM Gratis)
+        mode: '3D',
+        baseStyle: 'SAT',
         autoRotate: false,
         layers: {
           rainRadar: true,
@@ -9544,8 +9517,25 @@ const sdSection = document.getElementById('tab-salesdetail');
       aiModal.style.cssText = 'position:absolute;inset:0;z-index:999;background:#02050a;display:flex;flex-direction:column;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#e2e8f0;';
 
       aiModal.innerHTML = `
-        <!-- TOP HUD BAR (GAYA COMMAND CENTER) -->
-        <div class="bg-[#060a12]/95 border-b border-amber-500/30 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shrink-0 select-none z-40">
+        <style>
+          @keyframes qIntelPulse {
+            0%, 100% { transform: scale(1); opacity: 0.95; }
+            50% { transform: scale(1.45); opacity: 0.45; }
+          }
+          .qintel-dot {
+            border-radius: 9999px;
+            pointer-events: auto;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+          }
+          .qintel-dot:hover {
+            transform: scale(1.8);
+            z-index: 50;
+          }
+        </style>
+
+        <!-- TOP HUD BAR -->
+        <div class="bg-[#050811]/95 border-b border-amber-500/30 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] shrink-0 select-none z-40">
           <div class="flex items-center gap-3 min-w-0">
             <div class="flex items-center gap-2">
               <span class="w-5 h-5 rounded bg-amber-500/15 border border-amber-400/60 flex items-center justify-center text-amber-400 font-black text-xs">Q</span>
@@ -9559,8 +9549,7 @@ const sdSection = document.getElementById('tab-salesdetail');
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0">
-            <!-- Tombol HERE (Langsung terbang & zoom ke posisi user saat ini) -->
-            <button type="button" id="intelHereBtn" title="Terbang & Fokus ke Posisi Anda Sekarang"
+            <button type="button" id="intelHereBtn" title="Fokus ke Posisi Anda Sekarang"
               class="px-2.5 py-1 rounded bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/60 text-white font-extrabold text-[10px] tracking-wider flex items-center gap-1 shadow-[0_0_12px_rgba(16,185,129,0.45)] cursor-pointer transition">
               <span>📍</span><span>HERE</span>
             </button>
@@ -9583,7 +9572,7 @@ const sdSection = document.getElementById('tab-salesdetail');
           <div id="intel2dCanvas" class="hidden w-full h-full"></div>
 
           <!-- PANEL KIRI: LAYER SWITCHES + KONTROL 3D / 2D / MAP / SAT -->
-          <div class="absolute left-3 top-3 z-30 w-56 rounded-xl bg-[#080d18]/88 backdrop-blur-md border border-amber-500/25 p-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.75)] space-y-2 select-none">
+          <div class="absolute left-3 top-3 z-30 w-56 rounded-xl bg-[#070c16]/85 backdrop-blur-md border border-amber-500/25 p-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.75)] space-y-2 select-none">
             <div class="flex items-center justify-between border-b border-slate-800/90 pb-1.5">
               <span class="text-[9.5px] font-extrabold tracking-[0.2em] text-amber-400">TACTICAL LAYERS</span>
               <span class="text-[8.5px] text-emerald-400 font-bold animate-pulse">● LIVE</span>
@@ -9620,7 +9609,6 @@ const sdSection = document.getElementById('tab-salesdetail');
               </label>
             </div>
 
-            <!-- Bar Switch 3D / 2D & MAP / SAT -->
             <div class="pt-2 border-t border-slate-800/90 grid grid-cols-4 gap-1 text-[9.5px] font-extrabold">
               <button type="button" id="intelBtn3D" class="py-1 rounded bg-amber-500 text-slate-950 cursor-pointer">3D</button>
               <button type="button" id="intelBtn2D" class="py-1 rounded bg-slate-900 text-slate-400 border border-slate-700 hover:text-white cursor-pointer">2D</button>
@@ -9629,7 +9617,7 @@ const sdSection = document.getElementById('tab-salesdetail');
             </div>
           </div>
 
-          <!-- PANEL KANAN: KONTROL ZOOM FLEKSIBEL (+ / − / 5M ULTRA ZOOM) -->
+          <!-- PANEL KANAN: KONTROL ZOOM FLEKSIBEL (+ / − / 5m) -->
           <div class="absolute right-3 top-3 z-30 flex flex-col items-end gap-1.5 select-none">
             <div class="flex flex-col rounded-lg overflow-hidden bg-[#080d18]/90 border border-amber-500/30 shadow-xl">
               <button type="button" id="intelZoomInBtn" title="Zoom In (Mendekat)" class="w-8 h-8 flex items-center justify-center text-amber-300 hover:bg-amber-500/20 font-extrabold text-base border-b border-slate-800 cursor-pointer">+</button>
@@ -9639,7 +9627,7 @@ const sdSection = document.getElementById('tab-salesdetail');
           </div>
 
           <!-- BOTTOM LIVE TELEMETRY & SCALE BAR -->
-          <div class="absolute bottom-0 inset-x-0 z-30 bg-[#060a12]/92 border-t border-slate-800/90 px-3 py-1 flex items-center justify-between gap-3 text-[10px] select-none">
+          <div class="absolute bottom-0 inset-x-0 z-30 bg-[#050811]/92 border-t border-slate-800/90 px-3 py-1 flex items-center justify-between gap-3 text-[10px] select-none">
             <div id="intelCursorCoord" class="text-amber-300 font-bold shrink-0">
               POS ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)} • SCALE: ORBIT
             </div>
@@ -9652,7 +9640,6 @@ const sdSection = document.getElementById('tab-salesdetail');
 
       mapBox.appendChild(aiModal);
 
-      // Jam ZULU Real-Time
       const updateZuluClock = () => {
         const el = document.getElementById('intelZuluClock');
         if (el) el.textContent = `ZULU ${new Date().toISOString().substring(11, 19)}Z`;
@@ -9661,11 +9648,12 @@ const sdSection = document.getElementById('tab-salesdetail');
       window._intelClockTimer = setInterval(updateZuluClock, 1000);
 
       // =====================================================================
-      // 1. INISIALISASI 3D GLOBE FLEKSIBEL (ROTASI, TILT, ZOOM HALUS)
+      // 1. INISIALISASI 3D GLOBE REALISTIS (AWAN 3D + MICRO-LED DOTS)
       // =====================================================================
       const globeContainer = document.getElementById('intel3dCanvas');
       let intelGlobe = null;
       let current3dAlt = 0.65;
+      let cloudMesh = null;
 
       function getGlobeTextureUrl() {
         return intelState.baseStyle === 'SAT'
@@ -9682,24 +9670,71 @@ const sdSection = document.getElementById('tab-salesdetail');
           .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
           .showAtmosphere(true)
           .atmosphereColor('#38bdf8')
-          .atmosphereAltitude(0.18)
-          .pointLat('lat')
-          .pointLng('lng')
-          .pointColor('color')
-          .pointAltitude('alt')
-          .pointRadius('radius')
-          .pointLabel('label')
+          .atmosphereAltitude(0.16)
+          // Gunakan htmlElementsData agar marker tampil sebagai micro-LED flat realistis, bukan silinder balok
+          .htmlElementsData([])
+          .htmlLat('lat')
+          .htmlLng('lng')
+          .htmlAltitude('alt')
+          .htmlElement(d => {
+            const el = document.createElement('div');
+            el.className = 'qintel-dot';
+            el.title = d.title || '';
+            el.style.width = `${d.size || 6}px`;
+            el.style.height = `${d.size || 6}px`;
+            el.style.background = d.color;
+            el.style.border = '1px solid rgba(255,255,255,0.85)';
+            el.style.boxShadow = `0 0 ${d.glow || 8}px ${d.color}`;
+            if (d.pulse) {
+              el.style.animation = 'qIntelPulse 1.8s infinite ease-in-out';
+            }
+            el.onclick = (ev) => {
+              ev.stopPropagation();
+              if (typeof showToast === 'function' && d.title) {
+                showToast(d.title, 'info');
+              }
+            };
+            return el;
+          })
           .arcColor('color')
-          .arcDashLength(0.45)
-          .arcDashGap(0.25)
-          .arcDashAnimateTime(2600)
-          .arcStroke(0.45)
+          .arcDashLength(0.42)
+          .arcDashGap(0.28)
+          .arcDashAnimateTime(3200)
+          .arcStroke(0.28)
+          .arcAltitudeAutoScale(0.32)
           .ringLat('lat')
           .ringLng('lng')
-          .ringColor(() => t => `rgba(244, 63, 94, ${1 - t})`)
+          .ringColor(() => t => `rgba(244, 63, 94, ${0.75 * (1 - t)})`)
           .ringMaxRadius('maxR')
-          .ringPropagationSpeed(2.4)
-          .ringRepeatPeriod(1100);
+          .ringPropagationSpeed(1.8)
+          .ringRepeatPeriod(1400);
+
+        // Tambahkan lapisan awan 3D realistis berputar pelan (jika THREE tersedia dari Globe.gl)
+        try {
+          const THREE_REF = window.THREE || (intelGlobe.scene && intelGlobe.scene().children[0]?.constructor);
+          if (window.THREE) {
+            const CLOUDS_URL = 'https://unpkg.com/three-globe/example/img/earth-clouds.png';
+            new window.THREE.TextureLoader().load(CLOUDS_URL, (cloudsTexture) => {
+              const radius = intelGlobe.getGlobeRadius() * 1.008;
+              const cloudGeo = new window.THREE.SphereGeometry(radius, 64, 64);
+              const cloudMat = new window.THREE.MeshPhongMaterial({
+                map: cloudsTexture,
+                transparent: true,
+                opacity: 0.55,
+                depthWrite: false
+              });
+              cloudMesh = new window.THREE.Mesh(cloudGeo, cloudMat);
+              cloudMesh.visible = intelState.layers.rainRadar;
+              intelGlobe.scene().add(cloudMesh);
+
+              const rotateClouds = () => {
+                if (cloudMesh) cloudMesh.rotation.y += 0.00025;
+                window._intelCloudRaf = requestAnimationFrame(rotateClouds);
+              };
+              rotateClouds();
+            });
+          }
+        } catch (_) {}
 
         const ctrl = intelGlobe.controls();
         if (ctrl) {
@@ -9710,7 +9745,7 @@ const sdSection = document.getElementById('tab-salesdetail');
           ctrl.minDistance = 101.2;
           ctrl.maxDistance = 600;
           ctrl.autoRotate = false;
-          ctrl.autoRotateSpeed = 0.55;
+          ctrl.autoRotateSpeed = 0.45;
         }
 
         intelGlobe.onGlobeClick(({ lat, lng }) => {
@@ -9741,7 +9776,6 @@ const sdSection = document.getElementById('tab-salesdetail');
         if (intel2dLabelLayer) intelMap2d.removeLayer(intel2dLabelLayer);
 
         if (intelState.baseStyle === 'SAT') {
-          // 100% Gratis Tanpa API Key: Esri World Imagery + Esri Reference Boundaries/Places
           intel2dBaseLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
             maxNativeZoom: 19,
             maxZoom: 21
@@ -9753,7 +9787,6 @@ const sdSection = document.getElementById('tab-salesdetail');
             opacity: 0.9
           }).addTo(intelMap2d);
         } else {
-          // 100% Gratis Tanpa API Key: OpenStreetMap + Filter Gelap CSS (qmaps-dark-tiles)
           intel2dBaseLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxNativeZoom: 19,
             maxZoom: 21,
@@ -9790,7 +9823,6 @@ const sdSection = document.getElementById('tab-salesdetail');
 
           apply2dBaseTiles();
           intel2dMarkersLayer = L.layerGroup().addTo(intelMap2d);
-
           L.control.scale({ position: 'bottomright', imperial: false, maxWidth: 120 }).addTo(intelMap2d);
 
           intelMap2d.on('moveend zoomend', () => {
@@ -9808,84 +9840,101 @@ const sdSection = document.getElementById('tab-salesdetail');
       }
 
       // =====================================================================
-      // 3. RENDER MARKER & LAYER (BISA ZOOM SAMPAI SKALA 5 METER)
+      // 3. RENDER MICRO-LED MARKERS & LAYERS
       // =====================================================================
       function renderIntelLayers() {
-        const points3d = [];
+        const dots3d = [];
         const rings3d = [];
         const arcs3d = [];
 
+        if (cloudMesh) {
+          cloudMesh.visible = intelState.layers.rainRadar;
+        }
+
         const freshUser = window.getAiStreetTargetCoords();
-        points3d.push({
+        dots3d.push({
           lat: freshUser.lat,
           lng: freshUser.lng,
           color: '#10b981',
-          alt: 0.035,
-          radius: 0.45,
-          label: `<div style="background:#06101c;color:#34d399;padding:5px 9px;border:1px solid #10b981;border-radius:6px;font-size:11px;"><b>📍 YOU ARE HERE</b><br/>${freshUser.lat.toFixed(5)}, ${freshUser.lng.toFixed(5)}</div>`
+          alt: 0.008,
+          size: 10,
+          glow: 14,
+          pulse: true,
+          title: `📍 YOU ARE HERE (${freshUser.lat.toFixed(5)}, ${freshUser.lng.toFixed(5)})`
         });
 
         if (intelState.layers.earthquakes) {
           intelState.data.quakes.forEach(q => {
-            points3d.push({
+            dots3d.push({
               lat: q.lat,
               lng: q.lng,
               color: '#f43f5e',
-              alt: 0.02,
-              radius: Math.max(0.24, q.mag * 0.085),
-              label: `<div style="background:#06101c;color:#fecdd3;padding:5px 9px;border:1px solid #f43f5e;border-radius:6px;font-size:11px;"><b>🌋 M${q.mag.toFixed(1)} SEISMIC</b><br/>${q.place}</div>`
+              alt: 0.006,
+              size: Math.max(6, Math.round(q.mag * 1.8)),
+              glow: 10,
+              pulse: true,
+              title: `🌋 M${q.mag.toFixed(1)} • ${q.place}`
             });
-            rings3d.push({ lat: q.lat, lng: q.lng, maxR: Math.max(2, q.mag * 0.85) });
+            rings3d.push({ lat: q.lat, lng: q.lng, maxR: Math.max(1.8, q.mag * 0.65) });
           });
         }
 
         if (intelState.layers.flights) {
           intelState.data.flights.forEach(f => {
-            points3d.push({
+            dots3d.push({
               lat: f.lat,
               lng: f.lng,
               color: '#34d399',
-              alt: 0.045,
-              radius: 0.22,
-              label: `<div style="background:#06101c;color:#a7f3d0;padding:5px 9px;border:1px solid #10b981;border-radius:6px;font-size:11px;"><b>✈️ FLIGHT ${f.callsign}</b><br/>Alt: ${f.altM}m • Spd: ${f.spdKmh} km/h</div>`
+              alt: 0.015,
+              size: 6,
+              glow: 8,
+              pulse: false,
+              title: `✈️ ${f.callsign} • Alt ${f.altM}m • ${f.spdKmh} km/h`
             });
           });
         }
 
-        if (intelState.layers.satellites) {
+        if (intelState.layers.satellites || intelState.layers.windFlow) {
           intelState.data.satArcs.forEach(a => arcs3d.push(a));
         }
 
         if (intelState.layers.cctv) {
           intelState.data.cctvs.forEach(c => {
-            points3d.push({
+            dots3d.push({
               lat: c.lat,
               lng: c.lng,
               color: '#fbbf24',
-              alt: 0.028,
-              radius: 0.28,
-              label: `<div style="background:#06101c;color:#fde68a;padding:5px 9px;border:1px solid #f59e0b;border-radius:6px;font-size:11px;"><b>📹 CCTV ${c.wh.toUpperCase()}</b><br/>${c.label}</div>`
+              alt: 0.007,
+              size: 7,
+              glow: 10,
+              pulse: false,
+              title: `📹 CCTV ${c.wh.toUpperCase()} • ${c.label}`
             });
           });
         }
 
         if (intelState.layers.outlets) {
-          intelState.data.outlets.slice(0, 400).forEach(o => {
-            if (o.lat && o.lng) {
-              points3d.push({
+          // Sampling titik outlet agar tampilan 3D tetap rapi dan realistis seperti titik cahaya kota
+          const step = Math.max(1, Math.floor(intelState.data.outlets.length / 180));
+          for (let i = 0; i < intelState.data.outlets.length; i += step) {
+            const o = intelState.data.outlets[i];
+            if (o && o.lat && o.lng) {
+              dots3d.push({
                 lat: Number(o.lat),
                 lng: Number(o.lng),
                 color: '#38bdf8',
-                alt: 0.012,
-                radius: 0.14,
-                label: `<div style="background:#06101c;color:#bae6fd;padding:5px 9px;border:1px solid #0284c7;border-radius:6px;font-size:11px;"><b>🏪 ${o.id}</b><br/>${o.name} (${o.reg || '-'})</div>`
+                alt: 0.004,
+                size: 4,
+                glow: 6,
+                pulse: false,
+                title: `🏪 ${o.id} • ${o.name}`
               });
             }
-          });
+          }
         }
 
         if (intelGlobe) {
-          intelGlobe.pointsData(points3d).ringsData(rings3d).arcsData(arcs3d);
+          intelGlobe.htmlElementsData(dots3d).ringsData(rings3d).arcsData(arcs3d);
         }
 
         if (intelMap2d && intel2dMarkersLayer) {
@@ -10003,11 +10052,10 @@ const sdSection = document.getElementById('tab-salesdetail');
         if (tickerEl) tickerEl.textContent = 'SYNCHRONIZING LIVE SATELLITE, RAIN RADAR, USGS SEISMIC & ADS-B TELEMETRY...';
 
         intelState.data.satArcs = [
-          { startLat: 1.3521, startLng: 103.8198, endLat: -3.4425, endLng: 114.8124, color: ['#38bdf8', '#fbbf24'] },
-          { startLat: -6.2088, startLng: 106.8456, endLat: -3.4425, endLng: 114.8124, color: ['#10b981', '#38bdf8'] },
-          { startLat: -3.4425, startLng: 114.8124, endLat: -1.2379, endLng: 116.8529, color: ['#fbbf24', '#f43f5e'] },
-          { startLat: -3.4425, startLng: 114.8124, endLat: -5.1477, endLng: 119.4327, color: ['#38bdf8', '#a855f7'] },
-          { startLat: 14.5995, startLng: 120.9842, endLat: -3.4425, endLng: 114.8124, color: ['#34d399', '#38bdf8'] }
+          { startLat: 1.3521, startLng: 103.8198, endLat: -3.3194, endLng: 114.5907, color: ['rgba(56,189,248,0.65)', 'rgba(251,191,36,0.65)'] },
+          { startLat: -6.2088, startLng: 106.8456, endLat: -3.3194, endLng: 114.5907, color: ['rgba(16,185,129,0.65)', 'rgba(56,189,248,0.65)'] },
+          { startLat: -3.3194, startLng: 114.5907, endLat: -1.2379, endLng: 116.8529, color: ['rgba(251,191,36,0.65)', 'rgba(244,63,94,0.65)'] },
+          { startLat: -3.3194, startLng: 114.5907, endLat: -5.1477, endLng: 119.4327, color: ['rgba(56,189,248,0.65)', 'rgba(168,85,247,0.65)'] }
         ];
 
         await Promise.allSettled([
@@ -10102,7 +10150,6 @@ const sdSection = document.getElementById('tab-salesdetail');
       document.getElementById('intelBtn3D')?.addEventListener('click', () => switchIntelMode('3D'));
       document.getElementById('intelBtn2D')?.addEventListener('click', () => switchIntelMode('2D', null, null, 17));
 
-      // Switch MAP vs SAT
       document.getElementById('intelBtnMap')?.addEventListener('click', () => {
         intelState.baseStyle = 'MAP';
         document.getElementById('intelBtnMap').className = 'py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-400/60 cursor-pointer';
@@ -10119,7 +10166,6 @@ const sdSection = document.getElementById('tab-salesdetail');
         apply2dBaseTiles();
       });
 
-      // Tombol HERE: Terbang langsung ke posisi GPS/User terkini & Zoom detail
       document.getElementById('intelHereBtn')?.addEventListener('click', () => {
         const here = window.getAiStreetTargetCoords();
         if (intelState.mode === '3D') {
@@ -10137,7 +10183,6 @@ const sdSection = document.getElementById('tab-salesdetail');
         }
       });
 
-      // Tombol ORBIT (Auto-Rotate Globe)
       document.getElementById('intelAutoRotBtn')?.addEventListener('click', (e) => {
         intelState.autoRotate = !intelState.autoRotate;
         if (intelGlobe && intelGlobe.controls()) {
@@ -10147,7 +10192,6 @@ const sdSection = document.getElementById('tab-salesdetail');
         e.currentTarget.classList.toggle('text-amber-300', intelState.autoRotate);
       });
 
-      // Tombol Zoom In (+), Zoom Out (−), dan Zoom 5m
       document.getElementById('intelZoomInBtn')?.addEventListener('click', () => {
         if (intelState.mode === '3D') {
           if (current3dAlt <= 0.05) {
@@ -10181,7 +10225,6 @@ const sdSection = document.getElementById('tab-salesdetail');
         }
       });
 
-      // Tombol 5m: Langsung mengunci kamera ke skala detail ±5 meter (Zoom Level 21)
       document.getElementById('intelZoom5mBtn')?.addEventListener('click', () => {
         const target = (intelState.mode === '3D' && intelGlobe)
           ? { lat: intelGlobe.pointOfView().lat, lng: intelGlobe.pointOfView().lng }
@@ -10192,7 +10235,6 @@ const sdSection = document.getElementById('tab-salesdetail');
         }
       });
 
-      // Toggle Switch Layer Kiri
       aiModal.querySelectorAll('[data-intel-layer]').forEach(chk => {
         chk.addEventListener('change', (e) => {
           const key = e.target.dataset.intelLayer;
@@ -10204,43 +10246,6 @@ const sdSection = document.getElementById('tab-salesdetail');
       await fetchLiveOsintFeeds();
       window._intelRefreshTimer = setInterval(fetchLiveOsintFeeds, 45000);
     };
-
-    (function initAiStreetControl() {
-      const wrap = document.getElementById('aiStreetControlWrap');
-      const btn = document.getElementById('aiStreetBtn');
-      const hoverCard = document.getElementById('aiStreetHoverCard');
-      const coordLabel = document.getElementById('aiStreetHoverCoord');
-      const mapEl = document.getElementById('gojekLiveMap');
-      if (!wrap || !btn || !hoverCard) return;
-
-      let hideTimer = null;
-
-      wrap.addEventListener('mouseenter', () => {
-        clearTimeout(hideTimer);
-        const c = window.getAiStreetTargetCoords();
-        if (coordLabel) coordLabel.textContent = `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}`;
-        hoverCard.classList.remove('hidden');
-      });
-
-      wrap.addEventListener('mouseleave', () => {
-        hideTimer = setTimeout(() => hoverCard.classList.add('hidden'), 250);
-      });
-
-      if (mapEl) {
-        mapEl.addEventListener('dragover', (e) => e.preventDefault());
-        mapEl.addEventListener('drop', (e) => {
-          e.preventDefault();
-          if (typeof gojekMap === 'undefined' || !gojekMap) return;
-          const rect = mapEl.getBoundingClientRect();
-          const pt = L.point(e.clientX - rect.left, e.clientY - rect.top);
-          const latlng = gojekMap.containerPointToLatLng(pt);
-          if (latlng) {
-            window.openAiStreetOsiris(latlng.lat, latlng.lng);
-          }
-        });
-      }
-    })();
-
     
     
     

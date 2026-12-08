@@ -1292,7 +1292,7 @@
     background:
       radial-gradient(circle at 50% 38%, rgba(14, 165, 233, 0.14) 0%, transparent 55%),
       radial-gradient(circle at 50% 50%, #0d1b2e 0%, #060d18 65%, #02050a 100%);
-    display: flex;
+    display: none;
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -1796,6 +1796,8 @@
 
       if (locState === 'granted' && camState === 'granted' && micState === 'granted') {
         unlockBootLoaderAndStart();
+      } else if (gateEl) {
+        gateEl.style.display = 'flex';
       }
     }
 
@@ -2671,12 +2673,33 @@
       </div>
 
       <div class="flex items-center gap-2.5 shrink-0">
-        <button id="syncBtn" type="button" title="Refresh Data" class="px-2 py-0.5 rounded bg-white/15 hover:bg-white/25 border border-white/25 font-bold text-[10px] flex items-center gap-1 transition">
-          <svg id="syncIcon" class="w-3 h-3 text-white transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-          <span class="hidden xs:inline sm:inline">Refresh</span>
-        </button>
+        <div class="relative" id="refreshDropdownWrap">
+          <button id="syncBtn" type="button" title="Pilih Mode Refresh" class="px-2 py-0.5 rounded bg-white/15 hover:bg-white/25 border border-white/25 font-bold text-[10px] flex items-center gap-1 transition cursor-pointer">
+            <svg id="syncIcon" class="w-3 h-3 text-white transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span class="hidden xs:inline sm:inline">Refresh</span>
+            <span class="text-[8px] opacity-80">▾</span>
+          </button>
+
+          <!-- Dropdown Pilihan Refresh Only vs Hard Reset -->
+          <div id="refreshOptionMenu" class="hidden absolute right-0 mt-1 w-44 rounded-xs bg-white text-slate-800 shadow-xl border border-slate-300 z-[1200] overflow-hidden text-[10.5px]">
+            <button type="button" id="optRefreshOnlyBtn" class="w-full px-3 py-2 text-left hover:bg-blue-50 flex items-center gap-2 font-bold text-[#2B547E] border-b border-slate-200 cursor-pointer">
+              <span>🔄</span>
+              <div>
+                <div>Refresh Only</div>
+                <div class="text-[8.5px] font-normal text-slate-500">Sync GPS &amp; data terbaru</div>
+              </div>
+            </button>
+            <button type="button" id="optHardResetBtn" class="w-full px-3 py-2 text-left hover:bg-rose-50 flex items-center gap-2 font-bold text-rose-600 cursor-pointer">
+              <span>⚡</span>
+              <div>
+                <div>Hard Reset</div>
+                <div class="text-[8.5px] font-normal text-slate-500">Hapus cache &amp; muat ulang</div>
+              </div>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -9263,7 +9286,29 @@ const sdSection = document.getElementById('tab-salesdetail');
         loadCallsheetCustomers(state.currentUser.region, true);
       }
     }
-    document.getElementById('syncBtn').addEventListener('click', manualSyncAll);
+    const syncBtnEl = document.getElementById('syncBtn');
+    const refreshMenuEl = document.getElementById('refreshOptionMenu');
+
+    syncBtnEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      refreshMenuEl?.classList.toggle('hidden');
+    });
+
+    document.getElementById('optRefreshOnlyBtn')?.addEventListener('click', () => {
+      refreshMenuEl?.classList.add('hidden');
+      manualSyncAll();
+    });
+
+    document.getElementById('optHardResetBtn')?.addEventListener('click', () => {
+      refreshMenuEl?.classList.add('hidden');
+      hardReloadApp();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#refreshDropdownWrap')) {
+        refreshMenuEl?.classList.add('hidden');
+      }
+    });
     document.getElementById('locateGpsBtn').addEventListener('click', () => {
       state.selectedTargetOutletId = null;
       clearRouteLayers();

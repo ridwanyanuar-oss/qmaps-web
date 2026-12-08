@@ -8502,14 +8502,19 @@ function openWarehouseCctvSession(forcedWh = '') {
   const pos = String(u.position || '').toUpperCase().trim();
   const isAreaMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
 
-  // Tentukan sesi Warehouse berdasarkan user yang login (kecuali Area Manager/Admin yang bebas pilih)
-  let whSession = String(forcedWh || u.wh || 'Banjarmasin').trim();
+  let whSession = String(forcedWh || (!isAreaMgr ? u.wh : '') || '').trim();
   if (/banjarmasin/i.test(whSession)) whSession = 'Banjarmasin';
   else if (/batulicin/i.test(whSession)) whSession = 'Batulicin';
   else if (/hulu\s*sungai/i.test(whSession)) whSession = 'Hulu Sungai';
+  else if (!isAreaMgr) whSession = 'Banjarmasin';
 
-  const targetUrl = `https://cctv.ktng.asia/playback?wh=${encodeURIComponent(whSession)}&scope=${isAreaMgr ? 'ALL' : 'LOCKED'}`;
-  openMyMenuItem(`Live Mess CCTV • Sesi WH ${whSession}`, targetUrl);
+  const queryParams = new URLSearchParams();
+  if (whSession) queryParams.set('wh', whSession);
+  queryParams.set('scope', isAreaMgr ? 'ALL' : 'LOCKED');
+
+  const targetUrl = `https://cctv.ktng.asia/playback?${queryParams.toString()}`;
+  const titleLabel = whSession ? `Live Mess CCTV • Sesi WH ${whSession}` : 'Live Mess CCTV • All Warehouse';
+  openMyMenuItem(titleLabel, targetUrl);
 }
     
     

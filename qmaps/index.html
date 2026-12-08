@@ -5823,9 +5823,6 @@ let cctvMarkersLayer = null;
           state.hasAutoZoomedToNearest = true;
           gojekMap.invalidateSize(true);
           gojekMap.setView([state.lat, state.lng], 17, { animate: true });
-          if (window._earthIntroRafId && typeof window.playEarthToUserZoomIntro === 'function') {
-            window.playEarthToUserZoomIntro(true);
-          }
         }
         if (coordFormatted !== lastSyncedCoords) {
           lastSyncedCoords = coordFormatted;
@@ -7120,26 +7117,36 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
       return;
     }
 
+    const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
+    if (u.loginLocation && String(u.loginLocation).includes(',')) {
+      const parts = String(u.loginLocation).split(',');
+      const pLat = parseFloat(parts[0].trim());
+      const pLng = parseFloat(parts[1].trim());
+      if (!isNaN(pLat) && !isNaN(pLng) && (pLat !== 0 || pLng !== 0)) {
+        resolve([pLat, pLng]);
+        return;
+      }
+    }
+
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           if (typeof state !== 'undefined') {
             state.lat = pos.coords.latitude;
             state.lng = pos.coords.longitude;
-            state.gpsLocked = true;
           }
           resolve([pos.coords.latitude, pos.coords.longitude]);
         },
         () => {
-          const c = mapObj ? mapObj.getCenter() : { lat: -3.31943, lng: 114.59075 };
+          const c = mapObj ? mapObj.getCenter() : { lat: 0, lng: 115 };
           resolve([c.lat, c.lng]);
         },
-        { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 4000, maximumAge: 10000 }
       );
       return;
     }
 
-    const c = mapObj ? mapObj.getCenter() : { lat: -3.31943, lng: 114.59075 };
+    const c = mapObj ? mapObj.getCenter() : { lat: 0, lng: 115 };
     resolve([c.lat, c.lng]);
   });
 

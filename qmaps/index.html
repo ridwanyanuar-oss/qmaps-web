@@ -397,7 +397,7 @@
       border-color: #cbd5e1;
     }
 
-    /* Perbesar Kartu & Teks Saat Expand All Diklik */
+    /* Perbesar Kartu & Teks Saat Expand All Diklik (Skala 67%) */
     .org-tree.is-expanded-all .org-card {
       width: 225px !important;
       padding: 10px 12px 16px 11px !important;
@@ -6406,20 +6406,22 @@ let cachedOrgUsers = [];
       wrapper.style.zoom = '1';
       wrapper.style.transform = 'none';
 
-      // Saat Expand All aktif, pertahankan ukuran besar 100% tanpa dikecilkan
+      // Saat Expand All aktif: kunci skala di 67% (0.67) dan pusatkan scroll tepat di bawah RIDWAN YANUAR
       if (tree.classList.contains('is-expanded-all')) {
+        wrapper.style.zoom = '0.67';
         requestAnimationFrame(() => {
           box.scrollLeft = Math.max(0, (box.scrollWidth - box.clientWidth) / 2);
         });
         return;
       }
 
+      // Saat dibuka awal / Collapse: otomatis pas 1 layar penuh (Fit One Frame)
       requestAnimationFrame(() => {
         const availableWidth = box.clientWidth - 28;
         const contentWidth = Math.max(wrapper.offsetWidth, tree.scrollWidth);
 
         if (contentWidth > availableWidth && availableWidth > 100) {
-          const scale = Math.max(0.78, availableWidth / contentWidth);
+          const scale = Math.max(0.25, availableWidth / contentWidth);
           wrapper.style.zoom = scale.toFixed(4);
         } else {
           wrapper.style.zoom = '1';
@@ -6746,6 +6748,7 @@ function playOrgWindSwirlSound(totalSec = 2.6) {
         if (expand) {
           ul.classList.remove('hidden');
         } else {
+          // Saat Collapse: lipat semua SR (level 2+) dan kembalikan ke 1 layar penuh
           if (depth >= 2) {
             ul.classList.add('hidden');
           } else {

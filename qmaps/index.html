@@ -2786,15 +2786,15 @@
                  <ul id="controlMonitoringSubmenu" class="gnis-tree-leaf-list">
                    <!-- GANTI BAGIAN INI DI SIDEBAR -->
 <li id="sidebarCctvBardiItem">
-  <button type="button" data-sidebar-leaf="cctv-bardi" onclick="selectSidebarLeaf(this); openMyMenuItem('Live Mess CCTV', 'https://cctv.ktng.asia/playback')" class="gnis-tree-node w-full text-left">
+  <button type="button" data-sidebar-leaf="cctv-bardi" onclick="selectSidebarLeaf(this); openWarehouseCctvSession();" class="gnis-tree-node w-full text-left">
     <span class="gnis-doc-icon">📹</span>
     <span class="truncate">Live Mess CCTV</span>
   </button>
 </li>
-                 </ul>
-               </li>
-                </ul>
-              </li>
+</ul>
+</li>
+</ul>
+ </li>
 
 
 
@@ -5077,14 +5077,13 @@ let cctvMarkersLayer = null;
     ];
 
     function openCctvFromMap(whName, camLabel) {
-      if (gojekMap) gojekMap.closePopup();
-      const cctvLeaf = document.querySelector('[data-sidebar-leaf="cctv-bardi"]');
-      if (cctvLeaf && typeof selectSidebarLeaf === 'function') {
-        selectSidebarLeaf(cctvLeaf);
-      }
-     const targetUrl = `https://cctv.ktng.asia/playback?wh=${encodeURIComponent(whName)}`;
-      openMyMenuItem(`Live Mess CCTV • WH ${whName}`, targetUrl);
-    }
+  if (gojekMap) gojekMap.closePopup();
+  const cctvLeaf = document.querySelector('[data-sidebar-leaf="cctv-bardi"]');
+  if (cctvLeaf && typeof selectSidebarLeaf === 'function') {
+    selectSidebarLeaf(cctvLeaf);
+  }
+  openWarehouseCctvSession(whName);
+}
 
     function renderCctvPointsOnMap() {
       if (!gojekMap || !cctvMarkersLayer) return;
@@ -8498,6 +8497,21 @@ function hideCctvScannerOverlayImmediately() {
   }
 }
 
+function openWarehouseCctvSession(forcedWh = '') {
+  const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
+  const pos = String(u.position || '').toUpperCase().trim();
+  const isAreaMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
+
+  // Tentukan sesi Warehouse berdasarkan user yang login (kecuali Area Manager/Admin yang bebas pilih)
+  let whSession = String(forcedWh || u.wh || 'Banjarmasin').trim();
+  if (/banjarmasin/i.test(whSession)) whSession = 'Banjarmasin';
+  else if (/batulicin/i.test(whSession)) whSession = 'Batulicin';
+  else if (/hulu\s*sungai/i.test(whSession)) whSession = 'Hulu Sungai';
+
+  const targetUrl = `https://cctv.ktng.asia/playback?wh=${encodeURIComponent(whSession)}&scope=${isAreaMgr ? 'ALL' : 'LOCKED'}`;
+  openMyMenuItem(`Live Mess CCTV • Sesi WH ${whSession}`, targetUrl);
+}
+    
     
 function openMyMenuItem(name, rawUrl) {
   const viewerSection = document.getElementById('tab-mymenu-viewer');

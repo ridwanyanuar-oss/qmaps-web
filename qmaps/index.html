@@ -1819,14 +1819,29 @@
 
     function requestLocationPermission() {
       return new Promise((resolve) => {
+        const isApk = Boolean(window.QMapsAndroid) || /; wv\)/i.test(navigator.userAgent || '');
         if (!('geolocation' in navigator)) {
-          resolve('denied');
+          resolve(isApk ? 'denied' : 'granted');
           return;
         }
         navigator.geolocation.getCurrentPosition(
-          () => resolve('granted'),
-          (err) => resolve(err && err.code === 1 ? 'denied' : 'granted'),
-          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+          (pos) => {
+            if (pos && pos.coords) {
+              state.lat = pos.coords.latitude;
+              state.lng = pos.coords.longitude;
+              state.gpsLocked = true;
+            }
+            resolve('granted');
+          },
+          (err) => {
+            // Di HP / APK Android wajib GPS aktif; di Laptop/PC kantor yang GPS-nya dikunci IT tetap izinkan masuk
+            if (isApk && err && err.code === 1) {
+              resolve('denied');
+            } else {
+              resolve('granted');
+            }
+          },
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
         );
       });
     }
@@ -5842,36 +5857,53 @@ if (isFirstLock && gojekMap) {
     }
 
     function handleGpsError(err) {
-    lastGpsErrorCode = err ? err.code : 0;
-    const loginGpsText = document.getElementById('loginGpsStatusText');
-    const loginPin = document.getElementById('loginGpsPinIcon');
+      lastGpsErrorCode = err ? err.code : 0;
+      const loginGpsText = document.getElementById('loginGpsStatusText');
+      const loginPin = document.getElementById('loginGpsPinIcon');
 
-    if (!isAndroidApkEnvironment()) {
-      unlockAppScreen();
-      if (loginGpsText) {
-        loginGpsText.textContent = 'Web Desktop Mode • Lokasi Opsional';
-        loginGpsText.className = 'text-sky-200 font-semibold truncate';
+      if (!isAndroidApkEnvironment()) {
+        unlockAppScreen();
+        // Estimasi lokasi berbasis IP jaringan jika GPS Windows dikunci oleh kebijakan IT kantor
+        fetch('https://ipapi.co/json/')
+          .then(r => r.ok ? r.json() : null)
+          .then(ipData => {
+            if (ipData && ipData.latitude && ipData.longitude && (state.lat === null || state.lng === null)) {
+              state.lat = Number(ipData.latitude);
+              state.lng = Number(ipData.longitude);
+              const ipCoord = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
+              if (loginGpsText) {
+                loginGpsText.textContent = `${ipCoord} • Network Location (${ipData.city || 'PC'})`;
+                loginGpsText.className = 'text-sky-200 font-semibold truncate';
+              }
+              setSafeText('modalGpsStatus', ipCoord);
+              setSafeText('profLoginLocation', ipCoord);
+              if (state.currentUser) {
+                updateVehicleOnMap(state.lat, state.lng, state.heading, true);
+                if (gojekMap) gojekMap.setView([state.lat, state.lng], 15, { animate: true });
+                syncLocationToSheets(state.currentUser.region, state.lat, state.lng);
+              }
+            }
+          })
+          .catch(() => {});
+        return;
       }
-      setSafeText('modalGpsStatus', 'Web Desktop Mode');
-      return;
-    }
 
-    let msg = 'Lokasi perangkat mati atau izin ditolak. Klik tombol di bawah untuk mengaktifkan lokasi.';
-    if (err && err.code === 1) msg = 'Izin lokasi ditolak. Klik tombol di bawah untuk mengizinkan akses lokasi.';
-    if (err && err.code === 2) msg = 'Lokasi perangkat tidak aktif atau sinyal lokasi tidak tersedia. Klik tombol di bawah.';
-    if (err && err.code === 3) msg = 'Waktu deteksi lokasi habis. Klik tombol di bawah untuk mencoba ulang.';
+      let msg = 'Lokasi perangkat mati atau izin ditolak. Klik tombol di bawah untuk mengaktifkan lokasi.';
+      if (err && err.code === 1) msg = 'Izin lokasi ditolak. Klik tombol di bawah untuk mengizinkan akses lokasi.';
+      if (err && err.code === 2) msg = 'Lokasi perangkat tidak aktif atau sinyal lokasi tidak tersedia. Klik tombol di bawah.';
+      if (err && err.code === 3) msg = 'Waktu deteksi lokasi habis. Klik tombol di bawah untuk mencoba ulang.';
 
-    lockAppScreen(msg);
+      lockAppScreen(msg);
 
-    if (loginGpsText) {
-      loginGpsText.textContent = msg;
-      loginGpsText.className = 'text-amber-200 font-semibold truncate';
+      if (loginGpsText) {
+        loginGpsText.textContent = msg;
+        loginGpsText.className = 'text-amber-200 font-semibold truncate';
+      }
+      if (loginPin) {
+        loginPin.className = 'w-4 h-4 text-amber-300 shrink-0';
+      }
+      setSafeText('modalGpsStatus', msg);
     }
-    if (loginPin) {
-      loginPin.className = 'w-4 h-4 text-amber-300 shrink-0';
-    }
-    setSafeText('modalGpsStatus', msg);
-  }
 
  async function startLiveGpsTracking(forceFresh = false) {
     if (!('geolocation' in navigator)) {

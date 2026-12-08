@@ -5773,7 +5773,11 @@ let cctvMarkersLayer = null;
       lastValidGpsTimestamp = nowMs;
       unlockAppScreen();
 
-      if (state.gpsLocked && (nowMs - lastGpsUiUpdate < 5000)) {
+     const distMoved = (state.lat !== null && state.lng !== null)
+        ? calcDistanceMeters(state.lat, state.lng, newLat, newLng)
+        : Infinity;
+
+      if (state.gpsLocked && distMoved < 5 && (nowMs - lastGpsUiUpdate < 5000)) {
         return;
       }
       lastGpsUiUpdate = nowMs;
@@ -5810,6 +5814,9 @@ let cctvMarkersLayer = null;
       setSafeText('profLoginLocation', coordFormatted);
 
       if (state.currentUser) {
+        state.currentUser.loginLocation = coordFormatted;
+        try { localStorage.setItem('qmaps_logged_user', JSON.stringify(state.currentUser)); } catch (e) {}
+
         const isFirstLock = !state.hasAutoZoomedToNearest;
         updateVehicleOnMap(state.lat, state.lng, computedHeading, isFirstLock);
         if (isFirstLock && gojekMap) {
@@ -7655,16 +7662,7 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
      switchTab('utama');
   state.hasAutoZoomedToNearest = false;
 
-  // Gunakan koordinat GPS aktif atau koordinat login terakhir sebagai titik awal peta (bukan koordinat statis)
-  if ((state.lat === null || state.lng === null) && user.loginLocation && String(user.loginLocation).includes(',')) {
-    const parts = String(user.loginLocation).split(',');
-    const parsedLat = parseFloat(parts[0].trim());
-    const parsedLng = parseFloat(parts[1].trim());
-    if (!isNaN(parsedLat) && !isNaN(parsedLng) && (parsedLat !== 0 || parsedLng !== 0)) {
-      state.lat = parsedLat;
-      state.lng = parsedLng;
-    }
-  }
+ 
 
   initGojekMap();
   if (typeof gojekMap !== 'undefined' && gojekMap) {
@@ -7686,7 +7684,9 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
   }
 
   // Paksa permintaan GPS segar segera setelah dashboard terbuka
-  startLiveGpsTracking();
+  lastGpsUiUpdate = 0;
+startLiveGpsTracking(true);
+      
 if (typeof window.playEarthToUserZoomIntro === 'function') {
     setTimeout(() => window.playEarthToUserZoomIntro(true), 120);
   }

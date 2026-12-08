@@ -4075,12 +4075,15 @@
 
       <div class="flex items-center gap-2">
         <span id="liveDateTime" class="font-mono text-sky-100"></span>
-        <button type="button" id="hardRefreshBtn" onclick="hardReloadApp()" title="Hard Refresh & Bersihkan Cache (Ctrl + Shift + R)"
+        <button type="button" id="appFullscreenBtn" onclick="toggleAppFullScreen()" title="Tampilan Layar Penuh (App Mode)"
           class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold text-[9.5px] shadow-2xs transition cursor-pointer">
-          <svg class="w-3 h-3 fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          <svg id="appFsEnterIcon" class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
           </svg>
-          <span>Reload</span>
+          <svg id="appFsExitIcon" class="w-3 h-3 hidden" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+          </svg>
+          <span id="appFsLabel">Full Screen</span>
         </button>
       </div>
     </div>
@@ -9772,6 +9775,63 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     setAppScreenScale(cur + delta);
   }
 
+function updateAppFullScreenUi() {
+    const isFs = Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.msFullscreenElement
+    );
+    const enterIcon = document.getElementById('appFsEnterIcon');
+    const exitIcon = document.getElementById('appFsExitIcon');
+    const label = document.getElementById('appFsLabel');
+
+    if (enterIcon) enterIcon.classList.toggle('hidden', isFs);
+    if (exitIcon) exitIcon.classList.toggle('hidden', !isFs);
+    if (label) label.textContent = isFs ? 'Exit Full' : 'Full Screen';
+
+    if (typeof gojekMap !== 'undefined' && gojekMap) {
+      setTimeout(() => gojekMap.invalidateSize(true), 150);
+    }
+    if (typeof fitOrgChartToFrame === 'function') {
+      setTimeout(fitOrgChartToFrame, 150);
+    }
+  }
+
+  async function toggleAppFullScreen() {
+    const docEl = document.documentElement;
+    const isFs = Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.msFullscreenElement
+    );
+
+    try {
+      if (!isFs) {
+        if (docEl.requestFullscreen) {
+          await docEl.requestFullscreen();
+        } else if (docEl.webkitRequestFullscreen) {
+          await docEl.webkitRequestFullscreen();
+        } else if (docEl.msRequestFullscreen) {
+          await docEl.msRequestFullscreen();
+        }
+      } else {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+          await document.webkitExitFullscreen();
+        } else if (document.msExitFullscreen) {
+          await document.msExitFullscreen();
+        }
+      }
+    } catch (e) {
+      showToast('Browser membatasi mode layar penuh otomatis, tekan F11 di keyboard.', 'info');
+    }
+    updateAppFullScreenUi();
+  }
+
+  document.addEventListener('fullscreenchange', updateAppFullScreenUi);
+  document.addEventListener('webkitfullscreenchange', updateAppFullScreenUi);
+    
   async function hardReloadApp() {
     const btn = document.getElementById('hardRefreshBtn');
     const icon = btn?.querySelector('svg');

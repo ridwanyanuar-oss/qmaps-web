@@ -6053,11 +6053,14 @@ let cctvMarkersLayer = null;
   }
 
     function syncLocationToSheets(region, lat, lng) {
+      const userNik = (state.currentUser && state.currentUser.nik) ? String(state.currentUser.nik).trim() : '';
+
       // 1. Update koordinat GPS langsung ke Cloudflare D1
       fetch('https://ktng.asia/api/update-location', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          nik: userNik,
           region: region,
           lat: String(lat),
           lng: String(lng),
@@ -6065,16 +6068,16 @@ let cctvMarkersLayer = null;
         })
       }).catch(() => {});
 
-      // 2. Sinkronisasi background ke Google Sheets
+      // 2. Sinkronisasi ke Google Sheets (menimpa Kolom Y Login Location)
       callAppsScript({
         action: 'updateLocation',
+        nik: userNik,
         region: region,
         lat: String(lat),
         lng: String(lng),
         deviceId: state.deviceId
       }).catch(() => {});
     }
-
   async function loadCallsheetCustomers(region, notify = false, includeRaw = false, onProgress = null) {
       const cacheKey = `qmaps_cache_data_${region}`;
       const container = document.getElementById('outletListContainer');
@@ -6326,6 +6329,22 @@ let cctvMarkersLayer = null;
       }
 
       try {
+        // Ambil koordinat GPS terkini sebelum verifikasi login dikirim
+        if ('geolocation' in navigator && (state.lat === null || state.lng === null)) {
+          await new Promise((resolve) => {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => {
+                state.lat = pos.coords.latitude;
+                state.lng = pos.coords.longitude;
+                state.gpsLocked = true;
+                resolve();
+              },
+              () => resolve(),
+              { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
+            );
+          });
+        }
+
         // Verifikasi langsung ke Cloudflare D1 (/api/login)
         const resp = await fetch('https://ktng.asia/api/login', {
           method: 'POST',
@@ -9720,6 +9739,7 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
         try {
           const savedUser = JSON.parse(savedUserRaw);
           if (savedUser && savedUser.region && isLoginDateToday(savedUser.loginDate)) {
+            lastSyncedCoords = '';
             const posSaved = String(savedUser.position || '').toUpperCase();
             const isSupSaved = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS', 'HOD', 'SPV-WS', 'SPV-RT'].includes(posSaved);
             enterDashboard(savedUser, !isSupSaved);

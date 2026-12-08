@@ -9473,9 +9473,20 @@ const sdSection = document.getElementById('tab-salesdetail');
       if (gojekMap) gojekMap.zoomOut();
     });
 
+
+// =========================================================================
+    // FITUR AI STREET — OSIRIS AI FULL 34 LAYERS INTELLIGENCE MAP
     // =========================================================================
-    // FITUR AI STREET — REALTIME STREET & LIVE WEBCAM VIEW
-    // =========================================================================
+    const OSIRIS_BASE_URL = 'https://osirisai.live';
+    const OSIRIS_FULL_LAYERS = [
+      'flights', 'private', 'jets', 'military', 'maritime', 'transit',
+      'satellites', 'sat_comms', 'sat_military', 'sat_navigation', 'sat_earth', 'sat_science',
+      'cctv', 'cctv_previews', 'live_news', 'earthquakes', 'fires', 'weather',
+      'global_incidents', 'day_night', 'cables', 'sdk_sea', 'sdk_air', 'sdk_naval',
+      'live_clouds', 'wind', 'rain', 'wind_controls', 'rain_controls', 'wind_particles',
+      'terrain_3d', 'terrain_elevation', 'malware', 'cyber_attacks'
+    ].join(',');
+
     window.getAiStreetTargetCoords = function() {
       if (typeof state !== 'undefined' && state.lat !== null && state.lng !== null && (state.lat !== 0 || state.lng !== 0)) {
         return { lat: Number(state.lat), lng: Number(state.lng) };
@@ -9484,7 +9495,7 @@ const sdSection = document.getElementById('tab-salesdetail');
         const c = gojekMap.getCenter();
         return { lat: c.lat, lng: c.lng };
       }
-      return { lat: -3.37161, lng: 114.45391 };
+      return { lat: -3.4425, lng: 114.8124 };
     };
 
     window.openAiStreetOsiris = function(customLat = null, customLng = null) {
@@ -9499,47 +9510,88 @@ const sdSection = document.getElementById('tab-salesdetail');
       const oldModal = document.getElementById('qmapsAiStreetModal');
       if (oldModal) oldModal.remove();
 
-      const streetEmbedUrl = `https://maps.google.com/maps?q=&layer=c&cbll=${coords.lat},${coords.lng}&cbp=11,0,0,0,0&output=svembed`;
-      const windyLiveUrl = `https://www.windy.com/-Webcams/webcams?${coords.lat.toFixed(4)},${coords.lng.toFixed(4)},11`;
+      const osirisTargetUrl = `${OSIRIS_BASE_URL}/?layers=${OSIRIS_FULL_LAYERS}&lat=${coords.lat.toFixed(6)}&lng=${coords.lng.toFixed(6)}&zoom=6`;
 
       const aiModal = document.createElement('div');
       aiModal.id = 'qmapsAiStreetModal';
       aiModal.style.cssText = 'position:absolute;inset:0;z-index:999;background:#020617;display:flex;flex-direction:column;';
 
       aiModal.innerHTML = `
-        <div class="bg-slate-900 border-b border-cyan-500/40 px-3 py-2 flex items-center justify-between gap-2 text-white text-xs shrink-0">
+        <div class="bg-[#090D16] border-b border-amber-500/40 px-3 py-1.5 flex items-center justify-between gap-2 text-white text-xs shrink-0">
           <div class="flex items-center gap-2 min-w-0">
-            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 font-extrabold text-[10px]">
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-extrabold text-[10px] tracking-wider">
               <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span>
-              AI STREET • LIVE VIEW
+              OSIRIS GLOBAL INTELLIGENCE (34 LAYERS)
             </span>
-            <span class="font-mono text-[11px] text-slate-300 truncate">${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}</span>
+            <span class="font-mono text-[10.5px] text-slate-400 truncate">${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <a href="${windyLiveUrl}" target="_blank" rel="noopener noreferrer"
-              class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10.5px] transition">
-              📹 Live Webcams Sekitar
+            <a href="${osirisTargetUrl}" target="_blank" rel="noopener noreferrer"
+              class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold text-[10px] transition">
+              ↗ Full Screen Tab
             </a>
             <button type="button" onclick="document.getElementById('qmapsAiStreetModal')?.remove()"
-              class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10.5px] cursor-pointer transition">
+              class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10px] cursor-pointer transition">
               ✕ Tutup
             </button>
           </div>
         </div>
         <div class="relative flex-1 w-full h-full overflow-hidden bg-slate-950">
-          <iframe src="${streetEmbedUrl}"
-            allow="autoplay; fullscreen; camera; microphone"
+          <iframe src="${osirisTargetUrl}"
+            allow="autoplay; fullscreen; camera; microphone; geolocation"
             class="w-full h-full border-0 relative z-10"
             loading="eager"
             referrerpolicy="no-referrer-when-downgrade"></iframe>
+          <div class="absolute inset-0 z-0 flex flex-col items-center justify-center text-center p-6 text-slate-300 space-y-2">
+            <div class="w-7 h-7 border-2 border-amber-400/30 border-t-amber-400 rounded-full animate-spin"></div>
+            <p class="text-xs font-extrabold text-amber-300 tracking-wider">INITIALIZING OSIRIS 3D TELEMETRY...</p>
+            <p class="text-[11px] text-slate-400 max-w-md">Jika tampilan tidak muncul di dalam bingkai karena pembatasan frame eksternal situs OSIRIS, klik tombol <b>"Full Screen Tab"</b> di kanan atas.</p>
+          </div>
         </div>
       `;
 
       mapBox.appendChild(aiModal);
       if (typeof showToast === 'function') {
-        showToast(`AI Street dibuka (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`, 'info');
+        showToast(`OSIRIS AI Live dibuka (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`, 'info');
       }
     };
+
+    (function initAiStreetControl() {
+      const wrap = document.getElementById('aiStreetControlWrap');
+      const btn = document.getElementById('aiStreetBtn');
+      const hoverCard = document.getElementById('aiStreetHoverCard');
+      const coordLabel = document.getElementById('aiStreetHoverCoord');
+      const mapEl = document.getElementById('gojekLiveMap');
+      if (!wrap || !btn || !hoverCard) return;
+
+      let hideTimer = null;
+
+      wrap.addEventListener('mouseenter', () => {
+        clearTimeout(hideTimer);
+        const c = window.getAiStreetTargetCoords();
+        if (coordLabel) coordLabel.textContent = `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}`;
+        hoverCard.classList.remove('hidden');
+      });
+
+      wrap.addEventListener('mouseleave', () => {
+        hideTimer = setTimeout(() => hoverCard.classList.add('hidden'), 250);
+      });
+
+      if (mapEl) {
+        mapEl.addEventListener('dragover', (e) => e.preventDefault());
+        mapEl.addEventListener('drop', (e) => {
+          e.preventDefault();
+          if (typeof gojekMap === 'undefined' || !gojekMap) return;
+          const rect = mapEl.getBoundingClientRect();
+          const pt = L.point(e.clientX - rect.left, e.clientY - rect.top);
+          const latlng = gojekMap.containerPointToLatLng(pt);
+          if (latlng) {
+            window.openAiStreetOsiris(latlng.lat, latlng.lng);
+          }
+        });
+      }
+    })();
+    
     
     
     let isMapFullscreen = false;

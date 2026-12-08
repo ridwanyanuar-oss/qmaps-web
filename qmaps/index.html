@@ -6688,7 +6688,7 @@ function playOrgWindSwirlSound(totalSec = 2.6) {
           : '';
 
         const stackClass = depth >= 1 ? 'org-vertical-stack' : '';
-        const isCollapsedDefault = depth >= 1;
+        const isCollapsedDefault = false;
         const childrenHtml = directCount > 0
           ? `<ul data-depth="${depth + 1}" class="org-branch-list ${stackClass} ${isCollapsedDefault ? 'hidden' : ''}">
                ${allSubNodes.map(child => buildNodeHtml(child, depth + 1, new Set(visited))).join('')}
@@ -6726,9 +6726,10 @@ function playOrgWindSwirlSound(totalSec = 2.6) {
       }
 
       container.innerHTML = `<ul>${roots.map(r => buildNodeHtml(r, 0)).join('')}</ul>`;
-      fitOrgChartToFrame();
-      animateOrgCardsScatterToOrder();
-    }
+   container.classList.add('is-expanded-all');
+   fitOrgChartToFrame();
+   animateOrgCardsScatterToOrder();
+ }
 
     
 
@@ -10308,6 +10309,15 @@ setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
 
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SYSMA001M1] System Manager > Organization Structure & Reporting Line.';
+
+    const btnExp = document.getElementById('btnOrgExpandAll');
+    const btnCol = document.getElementById('btnOrgCollapseAll');
+    if (btnExp) {
+      btnExp.className = 'px-2.5 py-0.5 bg-[#3A5F85] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer transition';
+    }
+    if (btnCol) {
+      btnCol.className = 'px-2.5 py-0.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer transition';
+    }
 
     if (typeof loadAndRenderOrgChart === 'function') {
       loadAndRenderOrgChart();

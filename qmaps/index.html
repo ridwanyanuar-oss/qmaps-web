@@ -9477,8 +9477,9 @@ const sdSection = document.getElementById('tab-salesdetail');
 
 
 
+
 // =========================================================================
-    // FITUR Q-MAPS INTELLIGENCE — TACTICAL 3D GLOBE & 5M ULTRA-ZOOM HUD
+    // FITUR Q-MAPS INTELLIGENCE — TACTICAL 3D GLOBE & 5M ULTRA-ZOOM HUD (100% FREE)
     // =========================================================================
     window.getAiStreetTargetCoords = function() {
       if (typeof state !== 'undefined' && state.lat !== null && state.lng !== null && (state.lat !== 0 || state.lng !== 0)) {
@@ -9517,7 +9518,7 @@ const sdSection = document.getElementById('tab-salesdetail');
 
       const intelState = {
         mode: '3D',       // '3D' (Globe) atau '2D' (Ultra Zoom 5m)
-        baseStyle: 'SAT', // 'SAT' (Satellite Hybrid) atau 'MAP' (Dark Tactical)
+        baseStyle: 'SAT', // 'SAT' (Satellite Hybrid Gratis) atau 'MAP' (Dark OSM Gratis)
         autoRotate: false,
         layers: {
           rainRadar: true,
@@ -9619,7 +9620,7 @@ const sdSection = document.getElementById('tab-salesdetail');
               </label>
             </div>
 
-            <!-- Bar Switch 3D / 2D & MAP / SAT ala OSIRIS -->
+            <!-- Bar Switch 3D / 2D & MAP / SAT -->
             <div class="pt-2 border-t border-slate-800/90 grid grid-cols-4 gap-1 text-[9.5px] font-extrabold">
               <button type="button" id="intelBtn3D" class="py-1 rounded bg-amber-500 text-slate-950 cursor-pointer">3D</button>
               <button type="button" id="intelBtn2D" class="py-1 rounded bg-slate-900 text-slate-400 border border-slate-700 hover:text-white cursor-pointer">2D</button>
@@ -9628,7 +9629,7 @@ const sdSection = document.getElementById('tab-salesdetail');
             </div>
           </div>
 
-          <!-- PANEL KANAN: KONTROL ZOOM FLEKSIBEL (+ / − / RESET / 5M ULTRA ZOOM) -->
+          <!-- PANEL KANAN: KONTROL ZOOM FLEKSIBEL (+ / − / 5M ULTRA ZOOM) -->
           <div class="absolute right-3 top-3 z-30 flex flex-col items-end gap-1.5 select-none">
             <div class="flex flex-col rounded-lg overflow-hidden bg-[#080d18]/90 border border-amber-500/30 shadow-xl">
               <button type="button" id="intelZoomInBtn" title="Zoom In (Mendekat)" class="w-8 h-8 flex items-center justify-center text-amber-300 hover:bg-amber-500/20 font-extrabold text-base border-b border-slate-800 cursor-pointer">+</button>
@@ -9700,24 +9701,21 @@ const sdSection = document.getElementById('tab-salesdetail');
           .ringPropagationSpeed(2.4)
           .ringRepeatPeriod(1100);
 
-        // Pengaturan OrbitControls agar rotasi, geser, dan zoom sangat fleksibel & responsif
         const ctrl = intelGlobe.controls();
         if (ctrl) {
           ctrl.enableDamping = true;
           ctrl.dampingFactor = 0.08;
           ctrl.rotateSpeed = 0.85;
           ctrl.zoomSpeed = 1.15;
-          ctrl.minDistance = 101.2; // Bisa zoom sangat dekat ke permukaan bumi 3D
+          ctrl.minDistance = 101.2;
           ctrl.maxDistance = 600;
           ctrl.autoRotate = false;
           ctrl.autoRotateSpeed = 0.55;
         }
 
-        // Klik di permukaan Globe 3D langsung mengarahkan kamera ke titik klik
         intelGlobe.onGlobeClick(({ lat, lng }) => {
           updateScaleHud(lat, lng, '3D');
           if (current3dAlt <= 0.06) {
-            // Jika sudah sangat dekat di 3D, otomatis transisi mulus ke peta 2D skala 5 meter
             switchIntelMode('2D', lat, lng, 20);
           } else {
             current3dAlt = Math.max(0.05, current3dAlt * 0.55);
@@ -9729,7 +9727,7 @@ const sdSection = document.getElementById('tab-salesdetail');
       }
 
       // =====================================================================
-      // 2. INISIALISASI 2D ULTRA-ZOOM (MENDUKUNG SKALA DETAIL HINGGA 5 METER)
+      // 2. INISIALISASI 2D ULTRA-ZOOM (100% GRATIS TANPA API KEY HINGGA 5M)
       // =====================================================================
       let intelMap2d = null;
       let intel2dBaseLayer = null;
@@ -9743,20 +9741,23 @@ const sdSection = document.getElementById('tab-salesdetail');
         if (intel2dLabelLayer) intelMap2d.removeLayer(intel2dLabelLayer);
 
         if (intelState.baseStyle === 'SAT') {
-          // Citra Satelit Resolusi Tinggi dengan over-zoom hingga level 21 (skala ±5 meter)
+          // 100% Gratis Tanpa API Key: Esri World Imagery + Esri Reference Boundaries/Places
           intel2dBaseLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
             maxNativeZoom: 19,
             maxZoom: 21
           }).addTo(intelMap2d);
-          intel2dLabelLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', {
-            maxNativeZoom: 19,
+
+          intel2dLabelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+            maxNativeZoom: 18,
             maxZoom: 21,
             opacity: 0.9
           }).addTo(intelMap2d);
         } else {
-          intel2dBaseLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          // 100% Gratis Tanpa API Key: OpenStreetMap + Filter Gelap CSS (qmaps-dark-tiles)
+          intel2dBaseLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxNativeZoom: 19,
-            maxZoom: 21
+            maxZoom: 21,
+            className: 'qmaps-dark-tiles'
           }).addTo(intelMap2d);
         }
       }
@@ -9782,7 +9783,7 @@ const sdSection = document.getElementById('tab-salesdetail');
             center: [targetLat, targetLng],
             zoom: targetZoom,
             minZoom: 3,
-            maxZoom: 21, // Mendukung zoom maksimal skala ±5 meter
+            maxZoom: 21,
             zoomControl: false,
             attributionControl: false
           });
@@ -9790,7 +9791,6 @@ const sdSection = document.getElementById('tab-salesdetail');
           apply2dBaseTiles();
           intel2dMarkersLayer = L.layerGroup().addTo(intelMap2d);
 
-          // Tampilkan garis skala metrik nyata (5m / 10m / dst) di pojok kanan bawah
           L.control.scale({ position: 'bottomright', imperial: false, maxWidth: 120 }).addTo(intelMap2d);
 
           intelMap2d.on('moveend zoomend', () => {
@@ -9815,7 +9815,6 @@ const sdSection = document.getElementById('tab-salesdetail');
         const rings3d = [];
         const arcs3d = [];
 
-        // 1. Marker Posisi User (HERE)
         const freshUser = window.getAiStreetTargetCoords();
         points3d.push({
           lat: freshUser.lat,
@@ -9826,7 +9825,6 @@ const sdSection = document.getElementById('tab-salesdetail');
           label: `<div style="background:#06101c;color:#34d399;padding:5px 9px;border:1px solid #10b981;border-radius:6px;font-size:11px;"><b>📍 YOU ARE HERE</b><br/>${freshUser.lat.toFixed(5)}, ${freshUser.lng.toFixed(5)}</div>`
         });
 
-        // 2. Gempa Bumi Real-Time (USGS)
         if (intelState.layers.earthquakes) {
           intelState.data.quakes.forEach(q => {
             points3d.push({
@@ -9841,7 +9839,6 @@ const sdSection = document.getElementById('tab-salesdetail');
           });
         }
 
-        // 3. Penerbangan Live (OpenSky ADS-B) + Jalur Koridor Udara
         if (intelState.layers.flights) {
           intelState.data.flights.forEach(f => {
             points3d.push({
@@ -9855,12 +9852,10 @@ const sdSection = document.getElementById('tab-salesdetail');
           });
         }
 
-        // 4. Busur Satelit / Jaringan Data (Orbital Arcs ala OSIRIS)
         if (intelState.layers.satellites) {
           intelState.data.satArcs.forEach(a => arcs3d.push(a));
         }
 
-        // 5. Mess CCTV Nodes
         if (intelState.layers.cctv) {
           intelState.data.cctvs.forEach(c => {
             points3d.push({
@@ -9874,7 +9869,6 @@ const sdSection = document.getElementById('tab-salesdetail');
           });
         }
 
-        // 6. Outlet Callsheet (sampai 400 titik di 3D, dan semua titik dalam viewport saat zoom 2D)
         if (intelState.layers.outlets) {
           intelState.data.outlets.slice(0, 400).forEach(o => {
             if (o.lat && o.lng) {
@@ -9894,13 +9888,11 @@ const sdSection = document.getElementById('tab-salesdetail');
           intelGlobe.pointsData(points3d).ringsData(rings3d).arcsData(arcs3d);
         }
 
-        // Render ke Peta 2D Tactical (dengan ikon HTML presisi yang tetap tajam pada zoom 5 meter)
         if (intelMap2d && intel2dMarkersLayer) {
           intel2dMarkersLayer.clearLayers();
           const z2d = intelMap2d.getZoom();
           const bounds2d = intelMap2d.getBounds().pad(0.25);
 
-          // Marker HERE berdenyut
           const hereIcon = L.divIcon({
             className: 'gojek-vehicle-wrapper',
             iconSize: [28, 28],
@@ -9913,7 +9905,6 @@ const sdSection = document.getElementById('tab-salesdetail');
             .bindPopup(`<b>📍 HERE (Posisi Anda)</b><br/>${freshUser.lat.toFixed(6)}, ${freshUser.lng.toFixed(6)}`)
             .addTo(intel2dMarkersLayer);
 
-          // Marker CCTV
           if (intelState.layers.cctv) {
             intelState.data.cctvs.forEach(c => {
               if (!bounds2d.contains([c.lat, c.lng])) return;
@@ -9929,7 +9920,6 @@ const sdSection = document.getElementById('tab-salesdetail');
             });
           }
 
-          // Marker Outlet (Muncul dengan label nama & kode saat zoom dekat hingga 5 meter)
           if (intelState.layers.outlets) {
             let countRendered = 0;
             for (let i = 0; i < intelState.data.outlets.length; i++) {
@@ -9957,7 +9947,6 @@ const sdSection = document.getElementById('tab-salesdetail');
             }
           }
 
-          // Marker Penerbangan Live
           if (intelState.layers.flights) {
             intelState.data.flights.forEach(f => {
               if (!bounds2d.contains([f.lat, f.lng])) return;
@@ -9973,7 +9962,6 @@ const sdSection = document.getElementById('tab-salesdetail');
             });
           }
 
-          // Marker Gempa USGS
           if (intelState.layers.earthquakes) {
             intelState.data.quakes.forEach(q => {
               if (!bounds2d.contains([q.lat, q.lng])) return;
@@ -9987,7 +9975,6 @@ const sdSection = document.getElementById('tab-salesdetail');
             });
           }
 
-          // Overlay Radar Hujan & Awan RainViewer
           if (intel2dRadarLayer) {
             intelMap2d.removeLayer(intel2dRadarLayer);
             intel2dRadarLayer = null;
@@ -10015,7 +10002,6 @@ const sdSection = document.getElementById('tab-salesdetail');
         const tickerEl = document.getElementById('intelBottomTicker');
         if (tickerEl) tickerEl.textContent = 'SYNCHRONIZING LIVE SATELLITE, RAIN RADAR, USGS SEISMIC & ADS-B TELEMETRY...';
 
-        // Generate jalur koridor satelit & udara melintasi wilayah Indonesia
         intelState.data.satArcs = [
           { startLat: 1.3521, startLng: 103.8198, endLat: -3.4425, endLng: 114.8124, color: ['#38bdf8', '#fbbf24'] },
           { startLat: -6.2088, startLng: 106.8456, endLat: -3.4425, endLng: 114.8124, color: ['#10b981', '#38bdf8'] },
@@ -10254,6 +10240,8 @@ const sdSection = document.getElementById('tab-salesdetail');
         });
       }
     })();
+
+    
     
     
     

@@ -5819,11 +5819,16 @@ let cctvMarkersLayer = null;
 
         const isFirstLock = !state.hasAutoZoomedToNearest;
         updateVehicleOnMap(state.lat, state.lng, computedHeading, isFirstLock);
-        if (isFirstLock && gojekMap) {
+
+if (isFirstLock && gojekMap) {
           state.hasAutoZoomedToNearest = true;
           gojekMap.invalidateSize(true);
           gojekMap.setView([state.lat, state.lng], 17, { animate: true });
+          if (typeof window.playEarthToUserZoomIntro === 'function') {
+            window.playEarthToUserZoomIntro(true);
+          }
         }
+        
         if (coordFormatted !== lastSyncedCoords) {
           lastSyncedCoords = coordFormatted;
           syncLocationToSheets(state.currentUser.region, state.lat, state.lng);
@@ -7111,22 +7116,18 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
     window._introBoundaryLayer = null;
   }
 
-  const resolveFreshTargetLatLng = () => new Promise((resolve) => {
+const resolveFreshTargetLatLng = () => new Promise((resolve) => {
     if (typeof state !== 'undefined' && state.lat !== null && state.lng !== null && !isNaN(state.lat) && !isNaN(state.lng) && (state.lat !== 0 || state.lng !== 0)) {
       resolve([Number(state.lat), Number(state.lng)]);
       return;
     }
 
-    const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
-    if (u.loginLocation && String(u.loginLocation).includes(',')) {
-      const parts = String(u.loginLocation).split(',');
-      const pLat = parseFloat(parts[0].trim());
-      const pLng = parseFloat(parts[1].trim());
-      if (!isNaN(pLat) && !isNaN(pLng) && (pLat !== 0 || pLng !== 0)) {
-        resolve([pLat, pLng]);
-        return;
-      }
-    }
+    let resolved = false;
+    const done = (coords) => {
+      if (resolved) return;
+      resolved = true;
+      resolve(coords);
+    };
 
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
@@ -7134,22 +7135,39 @@ window.playEarthToUserZoomIntro = async function(forceReplay = false) {
           if (typeof state !== 'undefined') {
             state.lat = pos.coords.latitude;
             state.lng = pos.coords.longitude;
+            state.gpsLocked = true;
           }
-          resolve([pos.coords.latitude, pos.coords.longitude]);
+          done([pos.coords.latitude, pos.coords.longitude]);
         },
         () => {
-          const c = mapObj ? mapObj.getCenter() : { lat: 0, lng: 115 };
-          resolve([c.lat, c.lng]);
+          if (typeof state !== 'undefined' && state.lat !== null && state.lng !== null) {
+            done([Number(state.lat), Number(state.lng)]);
+          } else {
+            const c = mapObj ? mapObj.getCenter() : { lat: -3.31943, lng: 114.59075 };
+            done([c.lat, c.lng]);
+          }
         },
-        { enableHighAccuracy: true, timeout: 4000, maximumAge: 10000 }
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
       );
-      return;
     }
 
-    const c = mapObj ? mapObj.getCenter() : { lat: 0, lng: 115 };
-    resolve([c.lat, c.lng]);
-  });
+    const pollTimer = setInterval(() => {
+      if (resolved) { clearInterval(pollTimer); return; }
+      if (typeof state !== 'undefined' && state.lat !== null && state.lng !== null && (state.lat !== 0 || state.lng !== 0)) {
+        clearInterval(pollTimer);
+        done([Number(state.lat), Number(state.lng)]);
+      }
+    }, 250);
 
+    setTimeout(() => {
+      clearInterval(pollTimer);
+      if (!resolved) {
+        const c = mapObj ? mapObj.getCenter() : { lat: -3.31943, lng: 114.59075 };
+        done([c.lat, c.lng]);
+      }
+    }, 8500);
+  });
+  
   const [tLat, tLng] = await resolveFreshTargetLatLng();
   const prevLayerKey = window.activeBaseLayerKey || 'default';
   const coordStr = `${tLat.toFixed(5)}, ${tLng.toFixed(5)}`;

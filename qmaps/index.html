@@ -1858,19 +1858,31 @@
 
     async function handleGrantAllClick() {
       if (!grantBtn) return;
+
+      // 1. Langsung masuk ke mode Full Screen dalam 1 klik yang sama
+      if (typeof triggerAutoFullScreenOnce === 'function') {
+        triggerAutoFullScreenOnce();
+      } else {
+        const docEl = document.documentElement;
+        const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.msRequestFullscreen;
+        if (reqFs && !document.fullscreenElement) {
+          Promise.resolve(reqFs.call(docEl)).catch(() => {});
+        }
+      }
+
       grantBtn.disabled = true;
       grantBtn.textContent = 'MEMINTA PERSETUJUAN...';
       if (errBox) errBox.classList.remove('is-shown');
 
-      // 1. Buka kunci mesin suara (Web Audio + SpeechSynthesis) langsung dalam 1 klik
+      // 2. Buka kunci mesin suara (Web Audio + SpeechSynthesis)
       unlockBrowserAudioEngine();
 
-      // 2. Jika dibuka di APK Android, panggil izin native sekaligus
+      // 3. Jika dibuka di APK Android, panggil izin native sekaligus
       if (window.QMapsAndroid && typeof window.QMapsAndroid.requestAllPermissions === 'function') {
         try { window.QMapsAndroid.requestAllPermissions(); } catch (e) {}
       }
 
-      // 3. Jalankan permintaan Lokasi DAN Kamera+Mikrofon secara BERSAMAAN (Paralel)
+      // 4. Jalankan permintaan Lokasi DAN Kamera+Mikrofon secara BERSAMAAN
       const [locResult, mediaResult] = await Promise.all([
         requestLocationPermission(),
         requestCameraAndMicPermission()
@@ -1893,7 +1905,6 @@
         }
       }
     }
-
     if (grantBtn) {
       grantBtn.addEventListener('click', handleGrantAllClick);
     }

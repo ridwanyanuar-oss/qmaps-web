@@ -1859,30 +1859,19 @@
     async function handleGrantAllClick() {
       if (!grantBtn) return;
 
-      // 1. Langsung masuk ke mode Full Screen dalam 1 klik yang sama
-      if (typeof triggerAutoFullScreenOnce === 'function') {
-        triggerAutoFullScreenOnce();
-      } else {
-        const docEl = document.documentElement;
-        const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.msRequestFullscreen;
-        if (reqFs && !document.fullscreenElement) {
-          Promise.resolve(reqFs.call(docEl)).catch(() => {});
-        }
-      }
-
       grantBtn.disabled = true;
       grantBtn.textContent = 'MEMINTA PERSETUJUAN...';
       if (errBox) errBox.classList.remove('is-shown');
 
-      // 2. Buka kunci mesin suara (Web Audio + SpeechSynthesis)
+      // 1. Buka kunci mesin suara (Web Audio + SpeechSynthesis)
       unlockBrowserAudioEngine();
 
-      // 3. Jika dibuka di APK Android, panggil izin native sekaligus
+      // 2. Jika dibuka di APK Android, panggil izin native sekaligus
       if (window.QMapsAndroid && typeof window.QMapsAndroid.requestAllPermissions === 'function') {
         try { window.QMapsAndroid.requestAllPermissions(); } catch (e) {}
       }
 
-      // 4. Jalankan permintaan Lokasi DAN Kamera+Mikrofon secara BERSAMAAN
+      // 3. Jalankan permintaan Lokasi DAN Kamera+Mikrofon secara BERSAMAAN (bilah URL tetap tampil)
       const [locResult, mediaResult] = await Promise.all([
         requestLocationPermission(),
         requestCameraAndMicPermission()
@@ -1893,18 +1882,34 @@
       setRowState('Sound', mediaResult.sound);
 
       if (locResult === 'granted' && mediaResult.camera === 'granted' && mediaResult.sound === 'granted') {
+        // 4. Baru masuk Full Screen SETELAH semua izin berstatus ALLOWED
+        if (typeof triggerAutoFullScreenOnce === 'function') {
+          triggerAutoFullScreenOnce();
+        } else {
+          const docEl = document.documentElement;
+          const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.msRequestFullscreen;
+          if (reqFs && !document.fullscreenElement) {
+            Promise.resolve(reqFs.call(docEl)).catch(() => {});
+          }
+        }
+
         grantBtn.textContent = 'AKSES DIIZINKAN • MEMUAT PORTAL...';
         setTimeout(unlockBootLoaderAndStart, 350);
       } else {
+        // Keluar dari Full Screen jika sedang aktif agar pengguna bisa melihat bilah URL & ikon gembok
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
         grantBtn.disabled = false;
         grantBtn.textContent = 'COBA IZINKAN ULANG';
         if (errBox) {
           errBox.innerHTML =
-            '<strong>Izin belum lengkap:</strong> Klik ikon pengaturan/gembok di sebelah kiri bilah alamat URL browser, ubah <strong>Lokasi</strong>, <strong>Kamera</strong>, dan <strong>Mikrofon/Suara</strong> menjadi <strong>Izinkan (Allow)</strong>, lalu tekan tombol di bawah.';
+            '<strong>Izin belum lengkap:</strong> Klik ikon pengaturan/gembok di sebelah kiri bilah alamat URL browser, ubah <strong>Lokasi</strong>, <strong>Kamera</strong>, dan <strong>Mikrofon/Suara</strong> menjadi <strong>Izinkan (Allow)</strong> (dan pastikan <em>Location Services</em> di Windows/Mac menyala), lalu tekan tombol di bawah.';
           errBox.classList.add('is-shown');
         }
       }
     }
+    
     if (grantBtn) {
       grantBtn.addEventListener('click', handleGrantAllClick);
     }

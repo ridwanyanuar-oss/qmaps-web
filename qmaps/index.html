@@ -5856,13 +5856,12 @@ let cctvMarkersLayer = null;
     setSafeText('modalGpsStatus', msg);
   }
 
-  async function startLiveGpsTracking() {
+ async function startLiveGpsTracking(forceFresh = false) {
     if (!('geolocation' in navigator)) {
       if (isAndroidApkEnvironment()) lockAppScreen('Perangkat tidak mendukung fitur lokasi.');
       return;
     }
 
-    // Jika gerbang izin awal masih terbuka dan izin belum 'granted', tahan dulu agar tidak memicu pop-up ganda di atas peta
     if (document.documentElement.classList.contains('qmaps-perm-locked') && navigator.permissions && navigator.permissions.query) {
       try {
         const perm = await navigator.permissions.query({ name: 'geolocation' });
@@ -5874,16 +5873,16 @@ let cctvMarkersLayer = null;
       navigator.geolocation.clearWatch(gpsWatchId);
       gpsWatchId = null;
     }
+
     const isAndroidApk = isAndroidApkEnvironment();
     const geoOptions = {
-      enableHighAccuracy: isAndroidApk,
-      timeout: isAndroidApk ? 12000 : 8000,
-      maximumAge: isAndroidApk ? 0 : 60000
+      enableHighAccuracy: true,
+      timeout: isAndroidApk ? 12000 : 10000,
+      maximumAge: forceFresh ? 0 : 5000
     };
+
     navigator.geolocation.getCurrentPosition(handleGpsSuccess, handleGpsError, geoOptions);
-    if (isAndroidApk) {
-      gpsWatchId = navigator.geolocation.watchPosition(handleGpsSuccess, handleGpsError, geoOptions);
-    }
+    gpsWatchId = navigator.geolocation.watchPosition(handleGpsSuccess, handleGpsError, geoOptions);
   }
 
   // Pengaman otomatis setiap 5 detik: khusus APK Android
@@ -9332,23 +9331,25 @@ const sdSection = document.getElementById('tab-salesdetail');
         refreshMenuEl?.classList.add('hidden');
       }
     });
+    
     document.getElementById('locateGpsBtn').addEventListener('click', () => {
       state.selectedTargetOutletId = null;
+      state.hasAutoZoomedToNearest = false;
+      lastGpsUiUpdate = 0; // Reset throttle 5 detik agar langsung update instan
       clearRouteLayers();
-      startLiveGpsTracking();
+      startLiveGpsTracking(true);
 
-      const targetLat = state.lat !== null ? state.lat : (gojekMap ? gojekMap.getCenter().lat : -3.31943);
-      const targetLng = state.lng !== null ? state.lng : (gojekMap ? gojekMap.getCenter().lng : 114.59075);
-
-      if (gojekMap) {
-        updateVehicleOnMap(targetLat, targetLng, state.heading, false);
-        gojekMap.flyTo([targetLat, targetLng], 17, {
+      if (state.lat !== null && state.lng !== null && gojekMap) {
+        updateVehicleOnMap(state.lat, state.lng, state.heading, false);
+        gojekMap.flyTo([state.lat, state.lng], 17, {
           animate: true,
           duration: 0.8
         });
       }
-      showToast('Zoom ke lokasi kendaraan Anda saat ini', 'info');
+      showToast('Memperbarui titik GPS real-time Anda...', 'info');
     });
+
+    
     document.getElementById('customZoomInBtn').addEventListener('click', () => {
       if (gojekMap) gojekMap.zoomIn();
     });

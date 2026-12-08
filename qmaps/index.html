@@ -97,6 +97,40 @@
     .leaflet-popup-content {
       margin: 10px 12px !important;
     }
+
+    /* === CIRCLE RED RADAR MENCIUT-MEMBESAR & LINE LASER PUTUS-PUTUS === */
+    @keyframes qmapsRedRadarPulse {
+      0% {
+        transform: scale(0.32);
+        opacity: 0.95;
+      }
+      50% {
+        transform: scale(1.38);
+        opacity: 0.55;
+      }
+      100% {
+        transform: scale(0.32);
+        opacity: 0.95;
+      }
+    }
+    .qmaps-red-radar-circle {
+      position: absolute;
+      border-radius: 9999px;
+      border: 1.8px solid #ef4444;
+      background: radial-gradient(circle, rgba(239, 68, 68, 0.14) 0%, rgba(239, 68, 68, 0.04) 65%, transparent 100%);
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.75), inset 0 0 6px rgba(239, 68, 68, 0.45);
+      animation: qmapsRedRadarPulse 2.2s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .qmaps-red-laser-dashed {
+      filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.9));
+      animation: qmapsRedLaserBlink 1.1s ease-in-out infinite alternate;
+    }
+    @keyframes qmapsRedLaserBlink {
+      from { opacity: 0.65; }
+      to   { opacity: 1; }
+    }
+    
 /* Kilau Gold Emas Mengkilat untuk Rumah Outlet KPP */
     .outlet-kpp-gold-wrap {
       filter: drop-shadow(0 2px 5px rgba(217, 119, 6, 0.75)) drop-shadow(0 0 2px rgba(254, 240, 138, 0.9));
@@ -641,6 +675,7 @@
       border-color: #1E293B !important;
     }
     body.qmaps-dark #toggleFullscreenMapBtn,
+    body.qmaps-dark #toggleRadarMuteBtn,
     body.qmaps-dark #customZoomInBtn,
     body.qmaps-dark #customZoomOutBtn,
     body.qmaps-dark #toggleMapLayerBtn,
@@ -3058,14 +3093,30 @@
             </button>
 
             <!-- 2. Kiri Bawah (Seberang Tombol GPS): Tombol Zoom In (+) & Zoom Out (-) -->
-            <!-- 2. Kiri Bawah: Tombol Zoom In (+), Zoom Out (-), & Pemilih Layer Peta -->
+           <!-- 2. Kiri Bawah: Tombol Zoom In (+), Zoom Out (-), & Pemilih Layer Peta -->
             <div class="absolute left-3 bottom-4 z-30 flex flex-col gap-1.5">
+              <!-- Tombol Mute / Unmute Suara Detector Radar -->
+              <button id="toggleRadarMuteBtn" type="button" onclick="toggleRadarDetectorMute()" title="Mute / Unmute Suara Radar Detector"
+                class="w-8 h-8 rounded bg-white/95 hover:bg-slate-50 shadow border border-slate-400 text-emerald-600 flex items-center justify-center transition cursor-pointer">
+                <!-- Ikon Speaker Aktif (Unmute) -->
+                <svg id="radarUnmuteIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.2" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+                <!-- Ikon Speaker Mute (Merah) -->
+                <svg id="radarMuteIcon" class="w-4 h-4 hidden text-rose-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <line x1="23" y1="9" x2="17" y2="15" stroke-linecap="round" />
+                  <line x1="17" y1="9" x2="23" y2="15" stroke-linecap="round" />
+                </svg>
+              </button>
+
               <!-- Tombol + dan - -->
               <div class="flex flex-col rounded overflow-hidden shadow border border-slate-400 bg-white/95 w-8">
                 <button id="customZoomInBtn" type="button" title="Perbesar Peta (+)" class="w-8 h-8 flex items-center justify-center text-slate-800 hover:bg-slate-100 font-extrabold text-base border-b border-slate-300 transition">+</button>
                 <button id="customZoomOutBtn" type="button" title="Perkecil Peta (-)" class="w-8 h-8 flex items-center justify-center text-slate-800 hover:bg-slate-100 font-extrabold text-base transition">−</button>
               </div>
-
+              
               <!-- Tombol Kecil Pilih Layer Peta (Tepat di Bawah Tombol +/-) -->
               <div class="relative flex items-center">
                 <button id="toggleMapLayerBtn" type="button" onclick="toggleMapLayerPicker()" title="Pilih Jenis & Layer Peta"
@@ -5057,7 +5108,7 @@ if (state.lat !== null && state.lng !== null) {
               ${regText}
             </div>
             <div style="position:relative;width:78px;height:78px;display:flex;align-items:center;justify-content:center;">
-              <div style="position:absolute;width:54px;height:54px;border-radius:999px;background:rgba(2,132,199,0.22);border:1px solid rgba(2,132,199,0.45);"></div>
+              <div class="qmaps-red-radar-circle" style="width:68px;height:68px;"></div>
               <div id="vehicleRotator" class="vehicle-rotator" style="position:relative;z-index:10;display:flex;align-items:center;justify-content:center;transform:rotate(${state.heading}deg);">
                 ${vehicleSvg}
               </div>
@@ -5090,6 +5141,7 @@ if (state.lat !== null && state.lng !== null) {
       } else if (centerMap) {
         gojekMap.panTo([lat, lng], { animate: false });
       }
+renderSrPointsOnMap();
 
       if (!state.isSupervisorOrAbove || state.selectedTargetOutletId) {
         drawRouteToTargetOutlet(lat, lng);
@@ -5251,16 +5303,130 @@ let cctvMarkersLayer = null;
         marker.addTo(cctvMarkersLayer);
       });
     }
-    
-   function renderSrPointsOnMap() {
+
+
+
+let srLaserLayer = null;
+    let radarDetectorLoopTimer = null;
+    let radarDetectorMuted = localStorage.getItem('qmaps_radar_muted') === '1';
+    let activeRadarProximityData = null;
+
+    function updateRadarMuteButtonUi() {
+      const btn = document.getElementById('toggleRadarMuteBtn');
+      const unmuteIcon = document.getElementById('radarUnmuteIcon');
+      const muteIcon = document.getElementById('radarMuteIcon');
+      if (!btn || !unmuteIcon || !muteIcon) return;
+
+      unmuteIcon.classList.toggle('hidden', radarDetectorMuted);
+      muteIcon.classList.toggle('hidden', !radarDetectorMuted);
+      btn.classList.toggle('text-rose-600', radarDetectorMuted);
+      btn.classList.toggle('text-emerald-600', !radarDetectorMuted);
+      btn.title = radarDetectorMuted
+        ? 'Suara Radar Detector: MUTE (Klik untuk Unmute)'
+        : 'Suara Radar Detector: AKTIF (Klik untuk Mute)';
+    }
+
+    window.toggleRadarDetectorMute = function() {
+      radarDetectorMuted = !radarDetectorMuted;
+      localStorage.setItem('qmaps_radar_muted', radarDetectorMuted ? '1' : '0');
+      updateRadarMuteButtonUi();
+
+      if (radarDetectorMuted) {
+        stopRadarDetectorLoop();
+        if (typeof showToast === 'function') showToast('Suara Radar Detector di-mute', 'info');
+      } else {
+        if (typeof showToast === 'function') showToast('Suara Radar Detector aktif', 'success');
+        if (activeRadarProximityData) {
+          startRadarDetectorLoop(activeRadarProximityData.distM, activeRadarProximityData.name);
+        }
+      }
+    };
+
+    function emitSingleRadarSonarBurst(nearestDistMeters) {
+      if (radarDetectorMuted) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      try {
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume();
+        const t = ctx.currentTime;
+
+        const beeps = [0, 0.14, 0.28];
+        beeps.forEach((offset, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          const baseFreq = nearestDistMeters <= 50 ? 1580 : 1180;
+          osc.frequency.setValueAtTime(baseFreq + (i * 140), t + offset);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq + 320, t + offset + 0.08);
+
+          gain.gain.setValueAtTime(0.001, t + offset);
+          gain.gain.exponentialRampToValueAtTime(0.16, t + offset + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.095);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t + offset);
+          osc.stop(t + offset + 0.105);
+        });
+      } catch (_) {}
+    }
+
+    function startRadarDetectorLoop(nearestDistMeters, targetName) {
+      activeRadarProximityData = { distM: nearestDistMeters, name: targetName };
+      if (radarDetectorMuted) {
+        stopRadarDetectorLoop();
+        return;
+      }
+      if (radarDetectorLoopTimer) return;
+
+      emitSingleRadarSonarBurst(nearestDistMeters);
+      radarDetectorLoopTimer = setInterval(() => {
+        if (!activeRadarProximityData || radarDetectorMuted) {
+          stopRadarDetectorLoop();
+          return;
+        }
+        emitSingleRadarSonarBurst(activeRadarProximityData.distM);
+      }, 1800);
+    }
+
+    function stopRadarDetectorLoop() {
+      if (radarDetectorLoopTimer) {
+        clearInterval(radarDetectorLoopTimer);
+        radarDetectorLoopTimer = null;
+      }
+    }
+
+    function playRadarProximityDetector(nearestDistMeters, targetName) {
+      startRadarDetectorLoop(nearestDistMeters, targetName);
+    }
+
+    setTimeout(updateRadarMuteButtonUi, 100);
+
+    function renderSrPointsOnMap() {
       if (!gojekMap || !srMarkersLayer) return;
       srMarkersLayer.clearLayers();
 
-      if (!state.isSupervisorOrAbove || !Array.isArray(state.srPoints) || state.srPoints.length === 0) {
+      if (!srLaserLayer) {
+        srLaserLayer = L.layerGroup().addTo(gojekMap);
+      } else {
+        srLaserLayer.clearLayers();
+      }
+
+      if (!Array.isArray(state.srPoints) || state.srPoints.length === 0) {
+        activeRadarProximityData = null;
+        stopRadarDetectorLoop();
         return;
       }
 
-      const activeSrList = state.srPoints.filter(sr => sr.isLoggedIn && sr.lat !== null && sr.lng !== null);
+      const myNik = state.currentUser ? String(state.currentUser.nik || '').trim() : '';
+      const activeSrList = state.srPoints.filter(sr =>
+        sr.isLoggedIn &&
+        sr.lat !== null &&
+        sr.lng !== null &&
+        String(sr.nik || '').trim() !== myNik
+      );
+
       const THRESHOLD_DEG = 0.00045;
       const srGroups = [];
 
@@ -5283,7 +5449,7 @@ let cctvMarkersLayer = null;
             ...group.members[0],
             displayLat: group.members[0].lat,
             displayLng: group.members[0].lng,
-            scale: 1.18
+            scale: 1.15
           });
         } else {
           const scale = count <= 3 ? 0.85 : 0.75;
@@ -5300,30 +5466,42 @@ let cctvMarkersLayer = null;
         }
       });
 
+      let nearestUserIn1Km = null;
+
       spacedSrList.forEach(sr => {
         const isVan = String(sr.unit || '').toUpperCase().includes('VAN');
         const miniVehicleSvg = isVan ? getGoCarVan3DSvg(36, 54) : getGoRideMotor3DSvg(32, 46);
 
+        const distSrMeters = (state.lat !== null && state.lng !== null)
+          ? calcDistanceMeters(state.lat, state.lng, sr.lat, sr.lng)
+          : null;
+
+        const isWithin1Km = distSrMeters !== null && distSrMeters <= 1000;
+        if (isWithin1Km) {
+          if (!nearestUserIn1Km || distSrMeters < nearestUserIn1Km.distance) {
+            nearestUserIn1Km = { sr, distance: distSrMeters };
+          }
+        }
+
+        // Circle Red Radar Menciut-Membesar pada SEMUA ikon User Active
         const srPinHtml = `
-          <div style="width:74px;height:66px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${sr.scale});transform-origin:center bottom;transition:transform 0.2s ease;">
-            <div style="padding:1px 6px;border-radius:999px;background:#7C3AED;color:#FFFFFF;font-size:8.5px;font-weight:800;border:1.5px solid #FFFFFF;white-space:nowrap;">
-              SR • ${sr.region}
+          <div style="position:relative;width:78px;height:74px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${sr.scale});transform-origin:center bottom;">
+            <div class="qmaps-red-radar-circle" style="width:54px;height:54px;left:12px;bottom:2px;"></div>
+            <div style="position:relative;z-index:5;padding:1px 6px;border-radius:999px;background:#7C3AED;color:#FFFFFF;font-size:8.5px;font-weight:800;border:1.5px solid #FFFFFF;white-space:nowrap;">
+              SR • ${sr.region}${isWithin1Km ? ` (${distSrMeters}m)` : ''}
             </div>
-            ${miniVehicleSvg}
+            <div style="position:relative;z-index:5;">${miniVehicleSvg}</div>
           </div>
         `;
 
         const srIcon = L.divIcon({
           html: srPinHtml,
           className: 'gojek-vehicle-wrapper',
-          iconSize: [74, 66],
-          iconAnchor: [37, 52]
+          iconSize: [78, 74],
+          iconAnchor: [39, 60]
         });
 
         const srMarker = L.marker([sr.displayLat, sr.displayLng], { icon: srIcon, zIndexOffset: 900 });
-        const distSrMeters = (state.lat !== null && state.lng !== null)
-          ? calcDistanceMeters(state.lat, state.lng, sr.lat, sr.lng)
-          : null;
         const travelSrText = formatTravelEstimate(distSrMeters);
         const safeSrName = String(sr.name || '').replace(/'/g, "\\'");
 
@@ -5349,7 +5527,44 @@ let cctvMarkersLayer = null;
 
         srMarker.addTo(srMarkersLayer);
       });
+
+      // Line Laser Tipis Putus-Putus + Suara Detector ke User Terdekat dalam Radius <= 1 Kilometer
+      if (nearestUserIn1Km && state.lat !== null && state.lng !== null) {
+        const targetSr = nearestUserIn1Km.sr;
+        const distM = nearestUserIn1Km.distance;
+
+        L.polyline(
+          [[state.lat, state.lng], [targetSr.displayLat, targetSr.displayLng]],
+          {
+            color: '#ef4444',
+            weight: 1.6,
+            opacity: 0.95,
+            dashArray: '6, 5',
+            className: 'qmaps-red-laser-dashed'
+          }
+        ).addTo(srLaserLayer);
+
+        // Label jarak di tengah garis laser putus-putus
+        const midLat = (state.lat + targetSr.displayLat) / 2;
+        const midLng = (state.lng + targetSr.displayLng) / 2;
+        const badgeIcon = L.divIcon({
+          className: 'gojek-vehicle-wrapper',
+          iconSize: [74, 18],
+          iconAnchor: [37, 9],
+          html: `<div style="background:rgba(15,23,42,0.9);color:#fca5a5;border:1px solid #ef4444;border-radius:999px;font-size:8.5px;font-weight:800;text-align:center;padding:0 5px;line-height:15px;white-space:nowrap;box-shadow:0 0 6px rgba(239,68,68,0.6);">📡 ${distM} m</div>`
+        });
+        L.marker([midLat, midLng], { icon: badgeIcon, interactive: false }).addTo(srLaserLayer);
+
+        playRadarProximityDetector(distM, targetSr.name);
+      } else {
+        activeRadarProximityData = null;
+        stopRadarDetectorLoop();
+      }
     }
+
+    
+
+    
 
     function getOutletStatusColor(status, isTarget) {
       if (isTarget) return '#0284C7';

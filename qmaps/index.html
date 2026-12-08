@@ -5856,11 +5856,20 @@ let cctvMarkersLayer = null;
     setSafeText('modalGpsStatus', msg);
   }
 
-  function startLiveGpsTracking() {
+  async function startLiveGpsTracking() {
     if (!('geolocation' in navigator)) {
       if (isAndroidApkEnvironment()) lockAppScreen('Perangkat tidak mendukung fitur lokasi.');
       return;
     }
+
+    // Jika gerbang izin awal masih terbuka dan izin belum 'granted', tahan dulu agar tidak memicu pop-up ganda di atas peta
+    if (document.documentElement.classList.contains('qmaps-perm-locked') && navigator.permissions && navigator.permissions.query) {
+      try {
+        const perm = await navigator.permissions.query({ name: 'geolocation' });
+        if (perm.state !== 'granted') return;
+      } catch (e) {}
+    }
+
     if (gpsWatchId !== null) {
       navigator.geolocation.clearWatch(gpsWatchId);
       gpsWatchId = null;

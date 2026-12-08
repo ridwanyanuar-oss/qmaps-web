@@ -5406,7 +5406,9 @@ let srLaserLayer = null;
 
 
 
-function isFieldStaffPosition(posRaw) {
+
+
+    function isFieldStaffPosition(posRaw) {
       const p = String(posRaw || '').toUpperCase().replace(/\s+/g, '-').trim();
       return (
         p === 'SR' ||
@@ -5418,6 +5420,11 @@ function isFieldStaffPosition(posRaw) {
         p.startsWith('DRIVER') ||
         p.startsWith('MD-')
       );
+    }
+
+    function isManagerRadarAllPosition(posRaw) {
+      const p = String(posRaw || '').toUpperCase().replace(/\s+/g, ' ').trim();
+      return p === 'AREA MANAGER' || p === 'MANAGER' || p.includes('AREA MANAGER') || p.includes('MANAGER');
     }
 
     function renderSrPointsOnMap() {
@@ -5433,29 +5440,32 @@ function isFieldStaffPosition(posRaw) {
       const myPos = state.currentUser ? String(state.currentUser.position || '').toUpperCase().trim() : '';
       const myNik = state.currentUser ? String(state.currentUser.nik || '').trim() : '';
 
-      // Aturan 3: SR-WS, SR-MO, SR-RT, DRIVER, dan MD tidak melihat & tidak mendengar user lainnya
+      // 1. SR-WS, SR-MO, SR-RT, DRIVER, dan MD tidak melihat & tidak mendengar radar user lain
       if (isFieldStaffPosition(myPos)) {
         activeRadarProximityData = null;
         stopRadarDetectorLoop();
         return;
       }
 
+      // Jika data user global belum dimuat, langsung tarik seluruh user dari /api/org-structure
       if (!Array.isArray(state.srPoints) || state.srPoints.length === 0) {
-        activeRadarProximityData = null;
-        stopRadarDetectorLoop();
+        if (!window._isSyncingLivePeers) {
+          window._isSyncingLivePeers = true;
+          syncLiveActiveUsersFromServer().finally(() => { window._isSyncingLivePeers = false; });
+        }
         return;
       }
 
-      const isAreaManager = myPos === 'AREA MANAGER';
+      const isManagerAll = isManagerRadarAllPosition(myPos);
 
       const activeSrList = state.srPoints.filter(sr => {
         if (!sr.isLoggedIn || sr.lat === null || sr.lng === null) return false;
         if (String(sr.nik || '').trim() === myNik) return false;
 
-        // Aturan 1: AREA MANAGER melihat semua user aktif
-        if (isAreaManager) return true;
+        // 2. AREA MANAGER / MANAGER melihat & mendengar radar SEMUA POSITION tanpa filter Structure Organization
+        if (isManagerAll) return true;
 
-        // Aturan 2: Position selain SR-WS, SR-MO, SR-RT, DRIVER, MD hanya melihat user SR-WS, SR-MO, SR-RT, DRIVER, MD
+        // 3. Position selain Manager & selain SR/Driver/MD melihat semua user SR-WS, SR-MO, SR-RT, DRIVER, dan MD
         return isFieldStaffPosition(sr.position);
       });
 
@@ -5521,11 +5531,11 @@ function isFieldStaffPosition(posRaw) {
 
         const badgeLabel = isFieldStaff
           ? `${posUp || 'SR'} • ${sr.region !== '-' ? sr.region : sr.name}`
-          : (sr.name || posUp || 'USER');
+          : `${sr.name || posUp || 'USER'}`;
 
         const srPinHtml = `
-          <div style="position:relative;width:82px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${sr.scale});transform-origin:center bottom;">
-            <div class="qmaps-red-radar-circle" style="width:54px;height:54px;left:14px;bottom:2px;"></div>
+          <div style="position:relative;width:86px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${sr.scale});transform-origin:center bottom;">
+            <div class="qmaps-red-radar-circle" style="width:54px;height:54px;left:16px;bottom:2px;"></div>
             <div style="position:relative;z-index:5;padding:1px 6px;border-radius:999px;background:#7C3AED;color:#FFFFFF;font-size:8.5px;font-weight:800;border:1.5px solid #FFFFFF;white-space:nowrap;">
               ${badgeLabel}${isWithin1Km ? ` (${distSrMeters}m)` : ''}
             </div>
@@ -5536,8 +5546,8 @@ function isFieldStaffPosition(posRaw) {
         const srIcon = L.divIcon({
           html: srPinHtml,
           className: 'gojek-vehicle-wrapper',
-          iconSize: [82, 76],
-          iconAnchor: [41, 62]
+          iconSize: [86, 76],
+          iconAnchor: [43, 62]
         });
 
         const srMarker = L.marker([sr.displayLat, sr.displayLng], { icon: srIcon, zIndexOffset: 900 });
@@ -5598,7 +5608,6 @@ function isFieldStaffPosition(posRaw) {
         stopRadarDetectorLoop();
       }
     }
-
     
 
     
@@ -8032,6 +8041,7 @@ if (typeof window.playEarthToUserZoomIntro === 'function') {
   updateCustomerCounters();
   renderOutletsOnMap();
   renderSrPointsOnMap();
+  syncLiveActiveUsersFromServer();
 
   if (shouldFetchCallsheet) {
     loadCallsheetCustomers(user.region, false, false);

@@ -3215,14 +3215,13 @@
                   </div>
                 </div>
 
+              
                 <!-- Tombol Ikon Orang Kuning (Pegman) -->
                 <button id="pegmanStreetViewBtn" type="button" draggable="true" onclick="openInteractiveStreetView()" title="Browse Street View images (Klik untuk buka 360° atau Tarik ke Peta)"
                   class="w-9 h-9 rounded-lg bg-white hover:bg-amber-50 shadow-md border border-slate-300 flex items-center justify-center transition cursor-grab active:cursor-grabbing">
                   <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none">
-                    <!-- Bayangan Siluet Orang Belakang -->
                     <circle cx="14.5" cy="6" r="2.3" fill="#CBD5E1"/>
                     <path d="M11.5 10.5c0-1.1.9-2 2-2h2c1.1 0 2 .9 2 2v4h-1.5v5h-3v-5H11.5v-4z" fill="#CBD5E1"/>
-                    <!-- Pegman Kuning Utama -->
                     <circle cx="10" cy="5.5" r="2.6" fill="#F59E0B" stroke="#92400E" stroke-width="1"/>
                     <path d="M6.8 10.2c0-1.2 1-2.2 2.2-2.2h2c1.2 0 2.2 1 2.2 2.2v4.3h-1.6v5.5H8.4v-5.5H6.8v-4.3z" fill="#FBBF24" stroke="#92400E" stroke-width="1" stroke-linejoin="round"/>
                   </svg>
@@ -9465,24 +9464,27 @@ const sdSection = document.getElementById('tab-salesdetail');
     });
 
     document.getElementById('customZoomOutBtn').addEventListener('click', () => {
-// =========================================================================
-    // FITUR BROWSE STREET VIEW IMAGES (HOVER PREVIEW, KLIK & DRAG PEGMAN)
+      if (gojekMap) gojekMap.zoomOut();
+    });
+
     // =========================================================================
-    function getStreetViewTargetCoords() {
-      if (state.lat !== null && state.lng !== null && (state.lat !== 0 || state.lng !== 0)) {
+    // FITUR BROWSE STREET VIEW IMAGES (KLIK, HOVER PREVIEW & DRAG-DROP PEGMAN)
+    // =========================================================================
+    window.getStreetViewTargetCoords = function() {
+      if (typeof state !== 'undefined' && state.lat !== null && state.lng !== null && (state.lat !== 0 || state.lng !== 0)) {
         return { lat: Number(state.lat), lng: Number(state.lng) };
       }
-      if (gojekMap) {
+      if (typeof gojekMap !== 'undefined' && gojekMap) {
         const c = gojekMap.getCenter();
         return { lat: c.lat, lng: c.lng };
       }
       return { lat: -3.31943, lng: 114.59075 };
-    }
+    };
 
-    function openInteractiveStreetView(customLat = null, customLng = null) {
+    window.openInteractiveStreetView = function(customLat = null, customLng = null) {
       const coords = (customLat !== null && customLng !== null)
         ? { lat: Number(customLat), lng: Number(customLng) }
-        : getStreetViewTargetCoords();
+        : window.getStreetViewTargetCoords();
 
       const mapBox = document.getElementById('mapContainerBox');
       if (!mapBox) return;
@@ -9493,13 +9495,13 @@ const sdSection = document.getElementById('tab-salesdetail');
 
       const svModal = document.createElement('div');
       svModal.id = 'qmapsInteractiveStreetViewModal';
-      svModal.className = 'absolute inset-0 z-50 bg-slate-950 flex flex-col';
+      svModal.style.cssText = 'position:absolute;inset:0;z-index:999;background:#020617;display:flex;flex-direction:column;';
 
       const svUrl = `https://maps.google.com/maps?q=&layer=c&cbll=${coords.lat},${coords.lng}&cbp=11,0,0,0,0&output=svembed`;
       const gmapsExtUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${coords.lat},${coords.lng}`;
 
       svModal.innerHTML = `
-        <div class="bg-slate-900/95 border-b border-slate-700 px-3 py-2 flex items-center justify-between gap-2 text-white text-xs shrink-0">
+        <div class="bg-slate-900 border-b border-slate-700 px-3 py-2 flex items-center justify-between gap-2 text-white text-xs shrink-0">
           <div class="flex items-center gap-2 min-w-0">
             <span class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold text-[10px]">STREET VIEW 360°</span>
             <span class="font-mono text-[11px] text-sky-300 truncate">${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}</span>
@@ -9507,7 +9509,7 @@ const sdSection = document.getElementById('tab-salesdetail');
           <div class="flex items-center gap-1.5 shrink-0">
             <a href="${gmapsExtUrl}" target="_blank" rel="noopener noreferrer"
               class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10.5px] transition">
-              ↗ Buka Google Maps
+              ↗ Buka Full Google Maps
             </a>
             <button type="button" onclick="document.getElementById('qmapsInteractiveStreetViewModal')?.remove()"
               class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-[10.5px] cursor-pointer transition">
@@ -9515,14 +9517,16 @@ const sdSection = document.getElementById('tab-salesdetail');
             </button>
           </div>
         </div>
-        <div class="relative flex-1 w-full h-full overflow-hidden">
+        <div class="relative flex-1 w-full h-full overflow-hidden bg-slate-900">
           <iframe src="${svUrl}" class="w-full h-full border-0" allowfullscreen loading="eager" referrerpolicy="no-referrer-when-downgrade"></iframe>
         </div>
       `;
 
       mapBox.appendChild(svModal);
-      showToast(`Membuka Street View di ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`, 'info');
-    }
+      if (typeof showToast === 'function') {
+        showToast(`Street View 360° dibuka (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`, 'info');
+      }
+    };
 
     (function initPegmanStreetViewControl() {
       const wrap = document.getElementById('streetViewPegmanWrap');
@@ -9537,7 +9541,7 @@ const sdSection = document.getElementById('tab-salesdetail');
 
       const showPreviewCard = () => {
         clearTimeout(hideTimer);
-        const c = getStreetViewTargetCoords();
+        const c = window.getStreetViewTargetCoords();
         const key = `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
         if (miniFrame && lastMiniCoord !== key) {
           lastMiniCoord = key;
@@ -9547,40 +9551,29 @@ const sdSection = document.getElementById('tab-salesdetail');
       };
 
       const scheduleHidePreview = () => {
-        hideTimer = setTimeout(() => hoverCard.classList.add('hidden'), 260);
+        hideTimer = setTimeout(() => hoverCard.classList.add('hidden'), 280);
       };
 
       wrap.addEventListener('mouseenter', showPreviewCard);
       wrap.addEventListener('mouseleave', scheduleHidePreview);
 
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (hoverCard.classList.contains('hidden')) {
-          showPreviewCard();
-        } else {
-          openInteractiveStreetView();
-        }
-      });
-
-      // Mendukung tarik-lepas (drag & drop) Pegman langsung ke titik manapun di atas peta
       if (mapEl) {
-        mapEl.addEventListener('dragover', (e) => e.preventDefault());
+        mapEl.addEventListener('dragover', (e) => {
+          e.preventDefault();
+        });
         mapEl.addEventListener('drop', (e) => {
           e.preventDefault();
-          if (!gojekMap) return;
+          if (typeof gojekMap === 'undefined' || !gojekMap) return;
           const rect = mapEl.getBoundingClientRect();
           const pt = L.point(e.clientX - rect.left, e.clientY - rect.top);
           const latlng = gojekMap.containerPointToLatLng(pt);
           if (latlng) {
-            openInteractiveStreetView(latlng.lat, latlng.lng);
+            window.openInteractiveStreetView(latlng.lat, latlng.lng);
           }
         });
       }
     })();
-
-      
-      if (gojekMap) gojekMap.zoomOut();
-    });
+    
     let isMapFullscreen = false;
     document.getElementById('toggleFullscreenMapBtn').addEventListener('click', () => {
       const mapBox = document.getElementById('mapContainerBox');

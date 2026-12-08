@@ -275,25 +275,22 @@
       padding: 16px 20px 26px 20px;
       background: #ffffff;
       border: 1px solid #cbd5e1;
-      text-align: left;
-      position: relative;
+      text-align: center;
     }
     .org-scale-wrapper {
       display: inline-block;
-      min-width: 100%;
-      margin: 0;
+      margin: 0 auto;
       vertical-align: top;
     }
     .org-branch-list.hidden { display: none !important; }
     .org-tree {
       display: inline-flex;
-      justify-content: center;
+      justify-content: flex-start;
       align-items: flex-start;
-      min-width: 100%;
-      margin: 0;
-      padding: 0 18px;
-      box-sizing: border-box;
+      margin: 0 auto;
+      padding: 0 16px;
     }
+    
     .org-tree ul {
       padding-top: 18px;
       position: relative;
@@ -6412,33 +6409,27 @@ let cachedOrgUsers = [];
       wrapper.style.zoom = '1';
       wrapper.style.transform = 'none';
 
-      const section = document.getElementById('orgChartSection');
-      const isFullScreen = document.fullscreenElement === section || (section && section.classList.contains('fixed'));
-
-      requestAnimationFrame(() => {
-        const availableWidth = box.clientWidth - 24;
-        const contentWidth = tree.scrollWidth;
-
-        if (tree.classList.contains('is-expanded-all')) {
-          // Di Full Screen gunakan 0.67; di Dashboard sesuaikan agar semua 8 kolom muat utuh tanpa terpotong kiri
-          const autoFitScale = (contentWidth > 0 && availableWidth > 100)
-            ? Math.min(0.67, availableWidth / contentWidth)
-            : 0.67;
-          const targetScale = isFullScreen ? 0.67 : Math.max(0.48, autoFitScale);
-          wrapper.style.zoom = targetScale.toFixed(4);
-        } else {
-          // Saat dibuka awal / Collapse: otomatis pas 1 layar penuh
-          if (contentWidth > availableWidth && availableWidth > 100) {
-            const scale = Math.max(0.25, availableWidth / contentWidth);
-            wrapper.style.zoom = scale.toFixed(4);
-          } else {
-            wrapper.style.zoom = '1';
-          }
-        }
-
+      // Saat Expand All aktif: kunci skala di 67% (0.67) dan pusatkan scroll tepat di bawah RIDWAN YANUAR
+      if (tree.classList.contains('is-expanded-all')) {
+        wrapper.style.zoom = '0.67';
         requestAnimationFrame(() => {
           box.scrollLeft = Math.max(0, (box.scrollWidth - box.clientWidth) / 2);
         });
+        return;
+      }
+
+      // Saat dibuka awal / Collapse: otomatis pas 1 layar penuh (Fit One Frame)
+      requestAnimationFrame(() => {
+        const availableWidth = box.clientWidth - 28;
+        const contentWidth = Math.max(wrapper.offsetWidth, tree.scrollWidth);
+
+        if (contentWidth > availableWidth && availableWidth > 100) {
+          const scale = Math.max(0.25, availableWidth / contentWidth);
+          wrapper.style.zoom = scale.toFixed(4);
+        } else {
+          wrapper.style.zoom = '1';
+        }
+        box.scrollLeft = Math.max(0, (box.scrollWidth - box.clientWidth) / 2);
       });
     }
   

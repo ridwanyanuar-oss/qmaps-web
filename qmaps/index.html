@@ -5032,8 +5032,9 @@ function getRedMotor3DSvg(w = 34, h = 46) {
         if (!mapEl || !gojekMap) return;
         mapEl.classList.toggle('show-outlet-labels', gojekMap.getZoom() >= 16);
         renderOutletsOnMap(false);
+        renderSrPointsOnMap();
       };
-
+      
       gojekMap.on('zoomend', updateMapViewportRender);
       gojekMap.on('moveend', () => {
         if (state.isSupervisorOrAbove) {
@@ -5709,48 +5710,88 @@ let livePeersSyncTimer = null;
         srMarker.addTo(srMarkersLayer);
       });
 
+
+
       if (usersWithin1Km.length > 0 && state.lat !== null && state.lng !== null) {
+        // Tambahkan keyframes animasi panah meluncur 1x saja
+        if (!document.getElementById('qmapsMovingArrowStyle')) {
+          const arrowStyle = document.createElement('style');
+          arrowStyle.id = 'qmapsMovingArrowStyle';
+          arrowStyle.textContent = `
+            @keyframes qmapsArrowSlideLoop {
+              0% {
+                transform: translate(0px, 0px) rotate(var(--arrow-deg)) scale(0.65);
+                opacity: 0;
+              }
+              14% {
+                opacity: 1;
+                transform: translate(calc(var(--arrow-dx) * 0.14), calc(var(--arrow-dy) * 0.14)) rotate(var(--arrow-deg)) scale(1);
+              }
+              82% {
+                opacity: 1;
+                transform: translate(calc(var(--arrow-dx) * 0.88), calc(var(--arrow-dy) * 0.88)) rotate(var(--arrow-deg)) scale(1);
+              }
+              100% {
+                transform: translate(var(--arrow-dx), var(--arrow-dy)) rotate(var(--arrow-deg)) scale(0.75);
+                opacity: 0;
+              }
+            }
+            .qmaps-looping-arrow {
+              animation: qmapsArrowSlideLoop 1.65s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+              will-change: transform, opacity;
+            }
+          `;
+          document.head.appendChild(arrowStyle);
+        }
+
         const originPt = gojekMap.latLngToLayerPoint([state.lat, state.lng]);
 
         usersWithin1Km.forEach(({ sr: targetSr }) => {
-          // 1. Garis laser merah putus-putus langsung tanpa rect hitam
+          // 1. Garis laser merah putus-putus
           L.polyline(
             [[state.lat, state.lng], [targetSr.displayLat, targetSr.displayLng]],
             {
               color: '#ef4444',
               weight: 1.8,
-              opacity: 0.95,
+              opacity: 0.92,
               dashArray: '6, 5',
               className: 'qmaps-red-laser-dashed'
             }
           ).addTo(srLaserLayer);
 
-          // 2. Kepala panah merah presisi yang berputar mengikuti sudut arah ke setiap user
+          // 2. Kepala panah merah bergerak looping dari posisi Anda ke titik user tujuan
           const targetPt = gojekMap.latLngToLayerPoint([targetSr.displayLat, targetSr.displayLng]);
           const dx = targetPt.x - originPt.x;
           const dy = targetPt.y - originPt.y;
           const distPx = Math.hypot(dx, dy);
 
-          if (distPx > 8) {
+          if (distPx > 12) {
             const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-            // Mundurkan posisi ujung panah sedikit (22px) dari pusat kendaraan tujuan agar tidak tertutup ikon mobil/motor
-            const stopRatio = Math.max(0.55, (distPx - 22) / distPx);
-            const arrowPt = L.point(originPt.x + dx * stopRatio, originPt.y + dy * stopRatio);
-            const arrowLatLng = gojekMap.layerPointToLatLng(arrowPt);
+            // Berhenti 20px sebelum pusat ikon kendaraan user agar tidak menumpuk di atas mobil/motor
+            const travelRatio = Math.max(0.6, (distPx - 20) / distPx);
+            const moveDx = dx * travelRatio;
+            const moveDy = dy * travelRatio;
 
-            const arrowIcon = L.divIcon({
+            const movingArrowIcon = L.divIcon({
               className: 'gojek-vehicle-wrapper',
               iconSize: [16, 16],
               iconAnchor: [8, 8],
               html: `
-                <div style="width:16px;height:16px;display:flex;align-items:center;justify-content:center;transform:rotate(${angleDeg}deg);filter:drop-shadow(0 0 4px rgba(239,68,68,0.9));pointer-events:none;">
+                <div class="qmaps-looping-arrow"
+                     style="--arrow-dx:${moveDx.toFixed(1)}px;--arrow-dy:${moveDy.toFixed(1)}px;--arrow-deg:${angleDeg.toFixed(1)}deg;width:16px;height:16px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 5px rgba(239,68,68,0.95));pointer-events:none;">
                   <svg width="14" height="14" viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg">
                     <polygon points="1,2 13,7 1,12 4.2,7" fill="#ef4444" stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round"/>
                   </svg>
                 </div>
               `
             });
-            L.marker(arrowLatLng, { icon: arrowIcon, interactive: false, zIndexOffset: 950 }).addTo(srLaserLayer);
+
+            // Titik jangkar di posisi Anda (state.lat, state.lng), lalu animasi CSS meluncur ke arah target
+            L.marker([state.lat, state.lng], {
+              icon: movingArrowIcon,
+              interactive: false,
+              zIndexOffset: 960
+            }).addTo(srLaserLayer);
           }
         });
 

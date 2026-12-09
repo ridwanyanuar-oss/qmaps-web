@@ -5405,7 +5405,118 @@ let srLaserLayer = null;
 
 
 
+let livePeersSyncTimer = null;
 
+    function parseLatLngFlexible(u) {
+      if (!u || typeof u !== 'object') return null;
+      const directLat = Number(u.lat ?? u.latitude);
+      const directLng = Number(u.lng ?? u.longitude);
+      if (!isNaN(directLat) && !isNaN(directLng) && (directLat !== 0 || directLng !== 0) && Math.abs(directLat) <= 90 && Math.abs(directLng) <= 180) {
+        return { lat: directLat, lng: directLng };
+      }
+      const rawStr = String(u.login_location || u.loginLocation || u.latlong || u.gps || '').trim();
+      const match = rawStr.match(/(-?\d+\.\d+)\s*[,;\s]\s*(-?\d+\.\d+)/);
+      if (match) {
+        const pLat = Number(match[1]);
+        const pLng = Number(match[2]);
+        if (!isNaN(pLat) && !isNaN(pLng) && (pLat !== 0 || pLng !== 0) && Math.abs(pLat) <= 90 && Math.abs(pLng) <= 180) {
+          return { lat: pLat, lng: pLng };
+        }
+      }
+      return null;
+    }
+
+    function checkIsActiveWithin24Hours(rawStr) {
+      if (!rawStr) return false;
+      const raw = String(rawStr).trim();
+      if (!raw || raw === '-' || raw.toLowerCase().includes('belum')) return false;
+
+      const now = new Date();
+      const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      const formatVariants = (d) => {
+        const yyyy = String(d.getFullYear());
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return [`${yyyy}-${mm}-${dd}`, `${dd}/${mm}/${yyyy}`, `${dd}-${mm}-${yyyy}`];
+      };
+
+      const validPrefixes = [...formatVariants(now), ...formatVariants(yesterday)];
+      if (validPrefixes.some(p => raw.includes(p))) return true;
+
+      const bulanShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const rx = new RegExp(`\\b0?(${now.getDate()}|${yesterday.getDate()})\\s+(${bulanShort[now.getMonth()]}|${bulanShort[yesterday.getMonth()]})\\s+${now.getFullYear()}\\b`, 'i');
+      if (rx.test(raw)) return true;
+
+      const parsed = new Date(raw);
+      if (!isNaN(parsed.getTime())) {
+        return (now.getTime() - parsed.getTime()) <= 36 * 60 * 60 * 1000;
+      }
+      return true;
+    }
+
+    async function syncLiveActiveUsersFromServer() {
+      if (!state.currentUser) return;
+      try {
+        const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
+        if (!resp.ok) return;
+        const json = await resp.json();
+        const rows = Array.isArray(json.users) ? json.users : (Array.isArray(json.data) ? json.data : []);
+        if (rows.length === 0) return;
+
+        const parsedUsers = rows.map(u => {
+          const coords = parseLatLngFlexible(u);
+          const lDate = String(u.login_date || u.loginDate || '').trim();
+          const hasRecentLogin = checkIsActiveWithin24Hours(lDate);
+
+          return {
+            nik: String(u.nik || '').trim(),
+            name: u.name_sr || u.name || u.region || '-',
+            position: u.position || '',
+            amo: u.amo || '-',
+            region: u.region || '-',
+            wh: u.wh || '-',
+            nikLeader: String(u.nik_leader || u.nikLeader || '').trim(),
+            leader: u.leader || '-',
+            unit: u.unit || 'MOTOR',
+            loginDate: lDate || '-',
+            isLoggedIn: Boolean(coords && hasRecentLogin),
+            lat: coords ? coords.lat : null,
+            lng: coords ? coords.lng : null
+          };
+        });
+
+        state.srPoints = parsedUsers;
+
+        // Jika PC tidak memiliki GPS hardware, ikuti koordinat terkini user dari server D1/Sheet Lvl
+        const myNikNow = state.currentUser ? String(state.currentUser.nik || '').trim() : '';
+        const myServerRecord = parsedUsers.find(u => u.nik === myNikNow);
+        if (myServerRecord && myServerRecord.lat !== null && myServerRecord.lng !== null && lastValidGpsTimestamp === 0) {
+          const movedFromServer = (state.lat !== null && state.lng !== null)
+            ? calcDistanceMeters(state.lat, state.lng, myServerRecord.lat, myServerRecord.lng)
+            : Infinity;
+          if (movedFromServer >= 5) {
+            state.lat = myServerRecord.lat;
+            state.lng = myServerRecord.lng;
+            state.gpsLocked = true;
+            const coordStr = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
+            setSafeText('profLoginLocation', coordStr);
+            setSafeText('modalGpsStatus', coordStr);
+            updateVehicleOnMap(state.lat, state.lng, state.heading, true);
+          }
+        }
+
+        if (typeof updateUserStatusListSummary === 'function') updateUserStatusListSummary();
+        renderSrPointsOnMap();
+      } catch (_) {}
+    }
+
+    setTimeout(() => {
+      if (!livePeersSyncTimer) {
+        livePeersSyncTimer = setInterval(syncLiveActiveUsersFromServer, 8000);
+      }
+    }, 400);
+
+    
 
 
     function isFieldStaffPosition(posRaw) {
@@ -6145,6 +6256,9 @@ if (isFirstLock && gojekMap) {
       }
     }
 
+
+    
+
     function handleGpsError(err) {
       lastGpsErrorCode = err ? err.code : 0;
       const loginGpsText = document.getElementById('loginGpsStatusText');
@@ -6152,30 +6266,43 @@ if (isFirstLock && gojekMap) {
 
       if (!isAndroidApkEnvironment()) {
         unlockAppScreen();
-        // Estimasi lokasi berbasis IP jaringan jika GPS Windows dikunci oleh kebijakan IT kantor
-        fetch('https://ipapi.co/json/')
-          .then(r => r.ok ? r.json() : null)
-          .then(ipData => {
-            if (ipData && ipData.latitude && ipData.longitude && (state.lat === null || state.lng === null)) {
-              state.lat = Number(ipData.latitude);
-              state.lng = Number(ipData.longitude);
-              state.gpsLocked = true;
-              const ipCoord = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
-              
-              if (loginGpsText) {
-                loginGpsText.textContent = `${ipCoord} • Network Location (${ipData.city || 'PC'})`;
-                loginGpsText.className = 'text-sky-200 font-semibold truncate';
+
+        // Jika GPS hardware PC gagal/timeout, cek dulu apakah user sudah punya koordinat live terbaru di server D1/Sheet Lvl
+        const savedUser = state.currentUser || (() => {
+          try { return JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) { return null; }
+        })();
+
+        if (savedUser && savedUser.nik) {
+          fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`)
+            .then(r => r.ok ? r.json() : null)
+            .then(json => {
+              const rows = Array.isArray(json?.users) ? json.users : [];
+              const me = rows.find(u => String(u.nik || '').trim() === String(savedUser.nik).trim());
+              const serverCoords = me ? parseLatLngFlexible(me) : null;
+              if (serverCoords) {
+                state.lat = serverCoords.lat;
+                state.lng = serverCoords.lng;
+                state.gpsLocked = true;
+                const srvStr = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
+                if (loginGpsText) {
+                  loginGpsText.textContent = `${srvStr} • Live Synced Location`;
+                  loginGpsText.className = 'text-emerald-200 font-bold truncate';
+                }
+                setSafeText('modalGpsStatus', srvStr);
+                setSafeText('profLoginLocation', srvStr);
+                if (state.currentUser) {
+                  updateVehicleOnMap(state.lat, state.lng, state.heading, true);
+                  if (gojekMap) gojekMap.setView([state.lat, state.lng], 17, { animate: true });
+                }
+                return;
               }
-              setSafeText('modalGpsStatus', ipCoord);
-              setSafeText('profLoginLocation', ipCoord);
-              if (state.currentUser) {
-                updateVehicleOnMap(state.lat, state.lng, state.heading, true);
-                if (gojekMap) gojekMap.setView([state.lat, state.lng], 15, { animate: true });
-                syncLocationToSheets(state.currentUser.region, state.lat, state.lng);
-              }
-            }
-          })
-          .catch(() => {});
+              fallbackToIpNetworkLocation(loginGpsText);
+            })
+            .catch(() => fallbackToIpNetworkLocation(loginGpsText));
+          return;
+        }
+
+        fallbackToIpNetworkLocation(loginGpsText);
         return;
       }
 
@@ -6196,43 +6323,78 @@ if (isFirstLock && gojekMap) {
       setSafeText('modalGpsStatus', msg);
     }
 
- async function startLiveGpsTracking(forceFresh = false) {
-    if (!('geolocation' in navigator)) {
-      if (isAndroidApkEnvironment()) lockAppScreen('Perangkat tidak mendukung fitur lokasi.');
-      return;
+    function fallbackToIpNetworkLocation(loginGpsText) {
+      fetch('https://ipapi.co/json/')
+        .then(r => r.ok ? r.json() : null)
+        .then(ipData => {
+          if (ipData && ipData.latitude && ipData.longitude && (state.lat === null || state.lng === null)) {
+            state.lat = Number(ipData.latitude);
+            state.lng = Number(ipData.longitude);
+            state.gpsLocked = true;
+            const ipCoord = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
+            if (loginGpsText) {
+              loginGpsText.textContent = `${ipCoord} • Network Location (${ipData.city || 'PC'})`;
+              loginGpsText.className = 'text-sky-200 font-semibold truncate';
+            }
+            setSafeText('modalGpsStatus', ipCoord);
+            setSafeText('profLoginLocation', ipCoord);
+            if (state.currentUser) {
+              updateVehicleOnMap(state.lat, state.lng, state.heading, true);
+              if (gojekMap) gojekMap.setView([state.lat, state.lng], 15, { animate: true });
+            }
+          }
+        })
+        .catch(() => {});
     }
 
-    if (document.documentElement.classList.contains('qmaps-perm-locked') && navigator.permissions && navigator.permissions.query) {
-      try {
-        const perm = await navigator.permissions.query({ name: 'geolocation' });
-        if (perm.state !== 'granted') return;
-      } catch (e) {}
+    async function startLiveGpsTracking(forceFresh = false) {
+      if (!('geolocation' in navigator)) {
+        if (isAndroidApkEnvironment()) lockAppScreen('Perangkat tidak mendukung fitur lokasi.');
+        return;
+      }
+
+      if (document.documentElement.classList.contains('qmaps-perm-locked') && navigator.permissions && navigator.permissions.query) {
+        try {
+          const perm = await navigator.permissions.query({ name: 'geolocation' });
+          if (perm.state !== 'granted') return;
+        } catch (e) {}
+      }
+
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+      }
+
+      const isAndroidApk = isAndroidApkEnvironment();
+      // Gunakan maximumAge: 0 agar browser SELALU mengambil lokasi terkini, bukan lokasi cache terakhir
+      const geoOptions = {
+        enableHighAccuracy: true,
+        timeout: isAndroidApk ? 12000 : 8000,
+        maximumAge: 0
+      };
+
+      navigator.geolocation.getCurrentPosition(handleGpsSuccess, handleGpsError, geoOptions);
+      gpsWatchId = navigator.geolocation.watchPosition(handleGpsSuccess, handleGpsError, geoOptions);
     }
 
-    if (gpsWatchId !== null) {
-      navigator.geolocation.clearWatch(gpsWatchId);
-      gpsWatchId = null;
-    }
+    // Polling GPS segar setiap 6 detik agar pergerakan user langsung terdeteksi tanpa tertahan cache
+    setInterval(() => {
+      if (isAndroidApkEnvironment()) {
+        if (state.gpsLocked && lastValidGpsTimestamp > 0 && (Date.now() - lastValidGpsTimestamp > 15000)) {
+          lockAppScreen('Sinyal lokasi real-time terputus. Pastikan GPS perangkat tetap aktif.');
+        }
+      }
+      if ('geolocation' in navigator && !document.documentElement.classList.contains('qmaps-perm-locked')) {
+        navigator.geolocation.getCurrentPosition(
+          handleGpsSuccess,
+          () => {},
+          { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
+        );
+      }
+    }, 6000);
 
-    const isAndroidApk = isAndroidApkEnvironment();
-    const geoOptions = {
-      enableHighAccuracy: true,
-      timeout: isAndroidApk ? 12000 : 10000,
-      maximumAge: forceFresh ? 0 : 5000
-    };
 
-    navigator.geolocation.getCurrentPosition(handleGpsSuccess, handleGpsError, geoOptions);
-    gpsWatchId = navigator.geolocation.watchPosition(handleGpsSuccess, handleGpsError, geoOptions);
-  }
-
-  // Pengaman otomatis setiap 5 detik: khusus APK Android
-  setInterval(() => {
-    if (!isAndroidApkEnvironment()) return;
-    if (state.gpsLocked && lastValidGpsTimestamp > 0 && (Date.now() - lastValidGpsTimestamp > 15000)) {
-      lockAppScreen('Sinyal lokasi real-time terputus. Pastikan GPS perangkat tetap aktif.');
-      startLiveGpsTracking();
-    }
-  }, 5000);
+    
 
     document.getElementById('simDriveBtn').addEventListener('click', () => {
       const compass = document.getElementById('simDriveCompass');

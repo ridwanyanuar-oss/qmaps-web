@@ -99,36 +99,51 @@
     }
 
 
-/* === MOBILE LEGENDS 3D VEHICLE SHOWCASE SPIN & PEDESTAL === */
-    @keyframes qmapsMlSpin3D {
-      0%   { transform: perspective(420px) rotateY(0deg) translateY(0px) scale(1.05); }
-      25%  { transform: perspective(420px) rotateY(90deg) translateY(-3px) scale(1.08); }
-      50%  { transform: perspective(420px) rotateY(180deg) translateY(0px) scale(1.05); }
-      75%  { transform: perspective(420px) rotateY(270deg) translateY(-3px) scale(1.08); }
-      100% { transform: perspective(420px) rotateY(360deg) translateY(0px) scale(1.05); }
+/* === MOBILE LEGENDS 3D ISOMETRIC TURNTABLE SHOWCASE & PEDESTAL === */
+    @keyframes qmapsMlTurntable3D {
+      0%   { transform: perspective(520px) rotateX(38deg) rotateZ(0deg) scale(1.12); }
+      25%  { transform: perspective(520px) rotateX(38deg) rotateZ(90deg) scale(1.14); }
+      50%  { transform: perspective(520px) rotateX(38deg) rotateZ(180deg) scale(1.12); }
+      75%  { transform: perspective(520px) rotateX(38deg) rotateZ(270deg) scale(1.14); }
+      100% { transform: perspective(520px) rotateX(38deg) rotateZ(360deg) scale(1.12); }
+    }
+    @keyframes qmapsMlPedestalSpin {
+      0%   { transform: rotateX(68deg) rotateZ(0deg); }
+      100% { transform: rotateX(68deg) rotateZ(360deg); }
+    }
+    @keyframes qmapsMlCardFloat3D {
+      0%, 100% { transform: perspective(260px) rotateX(18deg) rotateY(-14deg) translateY(0px); }
+      50%      { transform: perspective(260px) rotateX(22deg) rotateY(14deg) translateY(-2px); }
     }
     .qmaps-ml-spin-3d {
-      animation: qmapsMlSpin3D 5.5s linear infinite;
+      animation: qmapsMlTurntable3D 7s linear infinite;
       transform-style: preserve-3d;
-      filter: drop-shadow(0 10px 14px rgba(56, 189, 248, 0.45));
+      filter: drop-shadow(0 14px 12px rgba(2, 6, 23, 0.85)) drop-shadow(0 0 14px rgba(56, 189, 248, 0.55));
+    }
+    .qmaps-ml-card-3d {
+      animation: qmapsMlCardFloat3D 3.4s ease-in-out infinite;
+      filter: drop-shadow(0 5px 6px rgba(2, 6, 23, 0.75)) drop-shadow(0 0 6px rgba(56, 189, 248, 0.4));
     }
     .qmaps-ml-pedestal-ring {
       position: absolute;
-      bottom: 24px;
-      width: 135px;
-      height: 36px;
+      bottom: 14px;
+      width: 142px;
+      height: 142px;
       border-radius: 9999px;
-      border: 1.5px solid rgba(56, 189, 248, 0.55);
-      background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.25) 0%, transparent 72%);
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45), inset 0 0 10px rgba(251, 191, 36, 0.35);
+      border: 2px dashed rgba(56, 189, 248, 0.75);
+      background: radial-gradient(circle at center, rgba(56, 189, 248, 0.28) 0%, rgba(14, 165, 233, 0.08) 52%, transparent 72%);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.55), inset 0 0 14px rgba(251, 191, 36, 0.35);
+      animation: qmapsMlPedestalSpin 9s linear infinite;
       pointer-events: none;
     }
     .qmaps-ml-pedestal-ring.is-inner {
-      bottom: 29px;
-      width: 92px;
-      height: 22px;
-      border-color: rgba(251, 191, 36, 0.65);
-    }
+      bottom: 32px;
+      width: 104px;
+      height: 104px;
+      border: 1.5px solid rgba(251, 191, 36, 0.8);
+      animation: qmapsMlPedestalSpin 6s linear infinite reverse;
+    }    
+
     
 
     /* === CIRCLE RED RADAR MENCIUT-MEMBESAR & LINE LASER PUTUS-PUTUS === */
@@ -3289,14 +3304,33 @@ async function requestCameraAndMicPermission() {
                   <button type="button" onclick="closeAllMapSubDrawers()" class="w-6 h-6 rounded-md bg-white/10 hover:bg-rose-500/80 text-white text-xs font-bold flex items-center justify-center cursor-pointer transition">✕</button>
                 </div>
 
-                <!-- Panggung 3D Showcase Kendaraan Berputar -->
-                <div class="relative h-36 w-full shrink-0 border-b border-white/15 bg-[radial-gradient(ellipse_at_center,_rgba(56,189,248,0.22)_0%,_rgba(15,23,42,0.4)_65%,_rgba(2,6,23,0.75)_100%)] flex flex-col items-center justify-center overflow-hidden">
-                  <div class="qmaps-ml-pedestal-ring"></div>
-                  <div class="qmaps-ml-pedestal-ring is-inner"></div>
-                  <div id="mlShowcaseVehicleStage" class="relative z-10 qmaps-ml-spin-3d flex items-center justify-center"></div>
-                  <div class="relative z-10 mt-1 text-center px-2">
-                    <div id="mlShowcaseUnitName" class="text-[10px] font-black text-white tracking-wide uppercase truncate max-w-[230px] drop-shadow">PILIH UNIT FIELD</div>
-                    <div id="mlShowcaseUnitSub" class="text-[8.5px] font-bold text-sky-300 tracking-wider uppercase">3D HOLOGRAPHIC PREVIEW</div>
+                <!-- Panggung 3D Showcase Foto Profil & Kendaraan Isometrik Berputar -->
+                <div class="relative h-40 w-full shrink-0 border-b border-white/15 bg-[radial-gradient(ellipse_at_center,_rgba(56,189,248,0.24)_0%,_rgba(15,23,42,0.5)_65%,_rgba(2,6,23,0.85)_100%)] flex flex-col justify-between p-2.5 overflow-hidden">
+                  <div class="relative z-10 flex-1 flex items-center justify-around gap-2">
+                    <!-- Kiri: Foto Profil User Terpilih -->
+                    <div class="flex flex-col items-center justify-center shrink-0">
+                      <div id="mlShowcaseAvatarBox" class="relative w-16 h-16 rounded-2xl p-0.5 bg-gradient-to-tr from-amber-400 via-sky-400 to-emerald-400 shadow-[0_0_18px_rgba(56,189,248,0.45)]">
+                        <div class="w-full h-full rounded-[14px] bg-slate-900 overflow-hidden flex items-center justify-center text-lg font-black text-amber-300">
+                          ?
+                        </div>
+                      </div>
+                      <span id="mlShowcaseStatusPill" class="mt-1.5 px-2 py-0.5 rounded-full text-[7.5px] font-black tracking-wider uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                        ACTIVE
+                      </span>
+                    </div>
+
+                    <!-- Kanan: Turntable Panggung 3D Kendaraan -->
+                    <div class="relative w-32 h-28 flex items-center justify-center">
+                      <div class="qmaps-ml-pedestal-ring"></div>
+                      <div class="qmaps-ml-pedestal-ring is-inner"></div>
+                      <div id="mlShowcaseVehicleStage" class="relative z-10 qmaps-ml-spin-3d flex items-center justify-center"></div>
+                    </div>
+                  </div>
+
+                  <!-- Info Nama & Unit Terpilih di Bawah Panggung -->
+                  <div class="relative z-10 text-center pt-1 border-t border-white/10">
+                    <div id="mlShowcaseUnitName" class="text-[10px] font-black text-white tracking-wide uppercase truncate drop-shadow">PILIH UNIT FIELD</div>
+                    <div id="mlShowcaseUnitSub" class="text-[8.5px] font-bold text-sky-300 tracking-wider uppercase truncate">3D HOLOGRAPHIC PREVIEW</div>
                   </div>
                 </div>
 
@@ -5685,6 +5719,7 @@ let livePeersSyncTimer = null;
             nikLeader: String(u.nik_leader || u.nikLeader || '').trim(),
             leader: u.leader || '-',
             unit: u.unit || 'MOTOR',
+            profileUrl: u.profile_url || u.profileUrl || u.photoUrl || '',
             loginDate: lDate || '-',
             isLoggedIn: Boolean(coords && hasRecentLogin),
             lat: coords ? coords.lat : null,
@@ -10464,23 +10499,17 @@ const sdSection = document.getElementById('tab-salesdetail');
       return isVan ? getGoCarVan3DSvg(w, h) : getGoRideMotor3DSvg(w, h);
     }
 
-    function updateMlShowcaseStage(u) {
-      const stageEl = document.getElementById('mlShowcaseVehicleStage');
-      const nameEl = document.getElementById('mlShowcaseUnitName');
-      const subEl = document.getElementById('mlShowcaseUnitSub');
-      if (!stageEl || !u) return;
-
-      const isActive = isUserActiveToday(u);
-      selectedShowcaseNik = String(u.nik || '');
-      stageEl.innerHTML = getUserVehicle3dSvgHtml(u, isActive, 52, 74);
-      if (nameEl) nameEl.textContent = `${u.name || '-'} (${u.region || '-'})`;
-      if (subEl) {
-        const unitStr = String(u.unit || 'MOTOR').toUpperCase();
-        const posStr = String(u.position || 'USER').toUpperCase();
-        subEl.textContent = `${posStr} • ${unitStr} • ${isActive ? 'ONLINE ACTIVE' : 'OFFLINE'}`;
+    function getUserAvatarHtml(u, sizeClasses = 'w-10 h-10 rounded-xl text-xs') {
+      const rawUrl = String((u && (u.profileUrl || u.profile_url || u.photoUrl)) || '').trim();
+      const initial = String((u && u.name) || '?').trim().charAt(0).toUpperCase();
+      if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
+        return `<img src="${rawUrl}" alt="${u.name \vert{}\vert{} ''}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" class="${sizeClasses} object-cover" />
+                <div style="display:none" class="${sizeClasses} bg-slate-800 text-amber-300 font-black items-center justify-center">${initial}</div>`;
+      }
+      return `<div class="${sizeClasses} bg-slate-800 text-amber-300 font-black flex items-center justify-center">${initial}</div>`; }  function updateMlShowcaseStage(u) { const stageEl = document.getElementById('mlShowcaseVehicleStage'); const avatarBox = document.getElementById('mlShowcaseAvatarBox'); const statusPill = document.getElementById('mlShowcaseStatusPill'); const nameEl = document.getElementById('mlShowcaseUnitName'); const subEl = document.getElementById('mlShowcaseUnitSub'); if (!stageEl \vert{}\vert{} !u) return;  const isActive = isUserActiveToday(u); selectedShowcaseNik = String(u.nik \vert{}\vert{} ''); stageEl.innerHTML = getUserVehicle3dSvgHtml(u, isActive, 46, 68);  if (avatarBox) { avatarBox.innerHTML = getUserAvatarHtml(u, 'w-full h-full rounded-[14px] text-xl'); } if (statusPill) { statusPill.textContent = isActive ? '● ONLINE' : '● OFFLINE'; statusPill.className = isActive ? 'mt-1.5 px-2 py-0.5 rounded-full text-[7.5px] font-black tracking-wider uppercase bg-emerald-500/25 text-emerald-300 border border-emerald-400/50' : 'mt-1.5 px-2 py-0.5 rounded-full text-[7.5px] font-black tracking-wider uppercase bg-rose-500/25 text-rose-300 border border-rose-400/50'; } if (nameEl) nameEl.textContent = `${u.name || '-'} (${u.region \vert{}\vert{} '-'})`; if (subEl) { const unitStr = String(u.unit \vert{}\vert{} 'MOTOR').toUpperCase(); const posStr = String(u.position \vert{}\vert{} 'USER').toUpperCase(); subEl.textContent = `${posStr} • ${unitStr} •${u.wh || '-'}`;
         subEl.className = isActive
-          ? 'text-[8.5px] font-extrabold text-emerald-300 tracking-wider uppercase'
-          : 'text-[8.5px] font-extrabold text-rose-300 tracking-wider uppercase';
+          ? 'text-[8.5px] font-extrabold text-emerald-300 tracking-wider uppercase truncate'
+          : 'text-[8.5px] font-extrabold text-rose-300 tracking-wider uppercase truncate';
       }
     }
 
@@ -10629,6 +10658,8 @@ const sdSection = document.getElementById('tab-salesdetail');
           : null;
         const distBadge = distMeters !== null ? `${(distMeters / 1000).toFixed(1)} kM` : 'No GPS';
 
+        const avatarHtml = getUserAvatarHtml(u, 'w-10 h-10 rounded-xl text-xs');
+
         return `
           <div onclick="focusAndZoomToRosterUser('${safeNik}')"
             class="group relative p-2 rounded-xl border transition cursor-pointer flex items-center gap-2.5 ${
@@ -10636,8 +10667,13 @@ const sdSection = document.getElementById('tab-salesdetail');
                 ? 'bg-gradient-to-r from-sky-900/75 to-slate-900/80 border-amber-400/80 shadow-[0_0_12px_rgba(251,191,36,0.25)]'
                 : 'bg-white/5 hover:bg-white/15 border-white/10'
             }">
-            <div class="w-10 h-10 rounded-lg bg-slate-900/80 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
-              <div class="qmaps-ml-spin-3d">${miniVehSvg}</div>
+            <div class="relative w-11 h-11 shrink-0">
+              <div class="w-10 h-10 rounded-xl border ${isActive ? 'border-emerald-400/70' : 'border-rose-400/60'} overflow-hidden shadow">
+                ${avatarHtml}
+              </div>
+              <div class="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-slate-950/90 border border-white/25 flex items-center justify-center shadow-md">
+                <div class="qmaps-ml-card-3d">${miniVehSvg}</div>
+              </div>
             </div>
 
             <div class="min-w-0 flex-1">
@@ -10655,6 +10691,7 @@ const sdSection = document.getElementById('tab-salesdetail');
             </div>
           </div>
         `;
+        
       }).join('');
     }
     

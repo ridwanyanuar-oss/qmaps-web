@@ -10581,12 +10581,16 @@ let outletSubDrawerSortedCache = [];
 
       isMapFullscreen = !isMapFullscreen;
 
-      if (isMapFullscreen) {
-        mapBox.className = 'fixed inset-0 z-50 w-screen h-screen bg-[#E8ECEF] overflow-hidden';
+     if (isMapFullscreen) {
+        mapBox.className = 'fixed inset-0 z-[9990] w-screen h-screen bg-[#E8ECEF] overflow-hidden';
+        document.querySelector('.gnis-topbar')?.classList.add('hidden');
+        document.getElementById('bottomStatusBar')?.classList.add('hidden');
         expandIcon.classList.add('hidden');
         compressIcon.classList.remove('hidden');
       } else {
         mapBox.className = 'relative w-full flex-1 min-h-[420px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden';
+        document.querySelector('.gnis-topbar')?.classList.remove('hidden');
+        document.getElementById('bottomStatusBar')?.classList.remove('hidden');
         expandIcon.classList.remove('hidden');
         compressIcon.classList.add('hidden');
       }

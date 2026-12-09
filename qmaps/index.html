@@ -3328,6 +3328,7 @@ async function requestCameraAndMicPermission() {
                       <div class="qmaps-ml-pedestal-ring is-inner"></div>
                       <div id="mlShowcaseVehicleStage" class="relative z-10 w-full h-full flex items-center justify-center"></div>
                     </div>
+                  </div>
 
                   <!-- Info Nama & Unit Terpilih di Bawah Panggung -->
                   <div class="relative z-10 text-center pt-1 border-t border-white/10">
@@ -10689,34 +10690,37 @@ let ml3dRenderer = null;
       return group;
     }
 
-    function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
+
+
+function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
       if (typeof THREE === 'undefined') {
         stageEl.innerHTML = `<div class="qmaps-ml-card-3d">${vehicleType === 'VAN' ? getGoCarVan3DSvg(46, 68) : (vehicleType === 'MOTOR' ? getGoRideMotor3DSvg(42, 60) : getPoliceCar3DSvg(46, 68))}</div>`;
         return;
       }
 
       const key = `${vehicleType}_${isActive ? '1' : '0'}`;
-      const w = stageEl.clientWidth || 144;
-      const h = stageEl.clientHeight || 112;
+      const w = 144;
+      const h = 112;
 
       if (!ml3dRenderer) {
         stageEl.innerHTML = '';
         ml3dScene = new THREE.Scene();
         ml3dCamera = new THREE.PerspectiveCamera(34, w / h, 0.1, 50);
-        ml3dCamera.position.set(2.55, 1.55, 2.75);
-        ml3dCamera.lookAt(0, 0.42, 0);
+        ml3dCamera.position.set(3.45, 2.15, 3.65);
+        ml3dCamera.lookAt(0, 0.38, 0);
 
-        // Pencahayaan Studio 3 Titik (Key Light, Rim Light Cyan, & Ambient)
-        const ambient = new THREE.AmbientLight(0xffffff, 0.65);
-        const keyLight = new THREE.DirectionalLight(0xffffff, 1.6);
-        keyLight.position.set(3, 5, 4);
-        const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.1);
-        rimLight.position.set(-4, 2, -3);
+        const ambient = new THREE.AmbientLight(0xffffff, 0.75);
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.7);
+        keyLight.position.set(4, 6, 5);
+        const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.2);
+        rimLight.position.set(-4, 2.5, -3);
         ml3dScene.add(ambient, keyLight, rimLight);
 
         ml3dRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
         ml3dRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         ml3dRenderer.setSize(w, h);
+        ml3dRenderer.domElement.style.display = 'block';
+        ml3dRenderer.domElement.style.margin = '0 auto';
         stageEl.appendChild(ml3dRenderer.domElement);
 
         const animateLoop = () => {
@@ -10729,9 +10733,12 @@ let ml3dRenderer = null;
           }
         };
         animateLoop();
-      } else if (!stageEl.contains(ml3dRenderer.domElement)) {
-        stageEl.innerHTML = '';
-        stageEl.appendChild(ml3dRenderer.domElement);
+      } else {
+        ml3dRenderer.setSize(w, h);
+        if (!stageEl.contains(ml3dRenderer.domElement)) {
+          stageEl.innerHTML = '';
+          stageEl.appendChild(ml3dRenderer.domElement);
+        }
       }
 
       if (ml3dCurrentKey !== key) {
@@ -10740,11 +10747,14 @@ let ml3dRenderer = null;
           ml3dScene.remove(ml3dVehicleGroup);
         }
         ml3dVehicleGroup = buildRealistic3dVehicleMesh(vehicleType, isActive);
+        ml3dVehicleGroup.scale.set(0.88, 0.88, 0.88);
         ml3dVehicleGroup.rotation.y = 0.65;
         ml3dScene.add(ml3dVehicleGroup);
       }
     }
 
+
+    
     function updateMlShowcaseStage(u) {
       const stageEl = document.getElementById('mlShowcaseVehicleStage');
       const avatarBox = document.getElementById('mlShowcaseAvatarBox');

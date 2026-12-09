@@ -7836,7 +7836,7 @@ function playOrgWindSwirlSound(totalSec = 2.6) {
       setSafeText('countBelumPill', belum);
       setSafeText('countTotalPill', total);
 
-      setSafeText('drawerOutletCountBadge', total > 999 ? '999+' : total);
+      setSafeText('drawerOutletCountBadge', total > 999 ? 'CUST' : total);
       setSafeText('subDrawerOutletTotalLabel', `${total.toLocaleString('id-ID')} Outlet`);
 
       const outletSub = document.getElementById('outletRosterSubDrawer');

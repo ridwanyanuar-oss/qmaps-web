@@ -5031,8 +5031,12 @@ function getRedMotor3DSvg(w = 34, h = 46) {
         const mapEl = document.getElementById('gojekLiveMap');
         if (!mapEl || !gojekMap) return;
         mapEl.classList.toggle('show-outlet-labels', gojekMap.getZoom() >= 16);
+        if (state.lat !== null && state.lng !== null) {
+          updateVehicleOnMap(state.lat, state.lng, state.heading, false);
+        }
         renderOutletsOnMap(false);
         renderSrPointsOnMap();
+        renderCctvPointsOnMap();
       };
       
       gojekMap.on('zoomend', updateMapViewportRender);
@@ -5085,6 +5089,22 @@ if (state.lat !== null && state.lng !== null) {
       `;
     }
 
+
+function getMapElementZoomScale() {
+      if (!gojekMap) return 1;
+      const z = gojekMap.getZoom();
+      if (z >= 16) return 1.0;
+      if (z === 15) return 0.85;
+      if (z === 14) return 0.72;
+      if (z === 13) return 0.60;
+      if (z === 12) return 0.50;
+      if (z >= 10) return 0.40;
+      if (z >= 8)  return 0.32;
+      return 0.25; // Skala pulau / negara (zoom <= 7)
+    }
+
+
+    
     function updateVehicleOnMap(lat, lng, headingDeg = null, centerMap = false) {
       if (!gojekMap || lat === null || lng === null) return;
 
@@ -5103,9 +5123,14 @@ if (state.lat !== null && state.lng !== null) {
       const regText = (state.currentUser && state.currentUser.region) ? state.currentUser.region : 'REG';
 
       if (!vehicleMarker) {
+        const zScale = getMapElementZoomScale();
+      const baseVehScale = 0.75 * zScale;
+      const showOwnBadge = !gojekMap || gojekMap.getZoom() >= 10;
+
+      if (!vehicleMarker) {
         const iconHtml = `
-         <div style="width:96px;height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transform:scale(0.75);transform-origin:center center;">
-            <div id="floatingVehicleRegBadge" style="margin-bottom:2px;padding:1px 8px;border-radius:999px;background:#0369A1;color:#FFFFFF;font-size:9.5px;font-weight:800;letter-spacing:0.5px;border:1.5px solid #FFFFFF;box-shadow:0 2px 6px rgba(15,23,42,0.35);white-space:nowrap;">
+         <div id="ownVehicleScaleBox" style="width:96px;height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transform:scale(${baseVehScale.toFixed(3)});transform-origin:center center;transition:transform 0.18s ease;">
+            <div id="floatingVehicleRegBadge" style="display:${showOwnBadge ? 'block' : 'none'};margin-bottom:2px;padding:1px 8px;border-radius:999px;background:#0369A1;color:#FFFFFF;font-size:9.5px;font-weight:800;letter-spacing:0.5px;border:1.5px solid #FFFFFF;box-shadow:0 2px 6px rgba(15,23,42,0.35);white-space:nowrap;">
               ${regText}
             </div>
             <div style="position:relative;width:78px;height:78px;display:flex;align-items:center;justify-content:center;">
@@ -5128,8 +5153,13 @@ if (state.lat !== null && state.lng !== null) {
       } else {
         vehicleMarker.setLatLng([lat, lng]);
         vehicleMarker.setPopupContent(buildVehiclePopupHtml());
+        const scaleBox = document.getElementById('ownVehicleScaleBox');
+        if (scaleBox) scaleBox.style.transform = `scale(${baseVehScale.toFixed(3)})`;
         const badgeEl = document.getElementById('floatingVehicleRegBadge');
-        if (badgeEl) badgeEl.textContent = regText;
+        if (badgeEl) {
+          badgeEl.textContent = regText;
+          badgeEl.style.display = showOwnBadge ? 'block' : 'none';
+        }
         const rotator = document.getElementById('vehicleRotator');
         if (rotator) {
           rotator.innerHTML = vehicleSvg;
@@ -5261,8 +5291,9 @@ let cctvMarkersLayer = null;
       });
 
       visibleCams.forEach(cam => {
+        const zScale = getMapElementZoomScale();
         const cctvPinHtml = `
-          <div style="width:30px;height:30px;border-radius:999px;background:radial-gradient(circle at 35% 35%, #0284c7 0%, #0f172a 100%);border:2px solid #38bdf8;box-shadow:0 2px 8px rgba(2,132,199,0.75);display:flex;align-items:center;justify-content:center;color:#ffffff;cursor:pointer;" title="${cam.label}">
+          <div style="width:30px;height:30px;border-radius:999px;background:radial-gradient(circle at 35% 35%, #0284c7 0%, #0f172a 100%);border:2px solid #38bdf8;box-shadow:0 2px 8px rgba(2,132,199,0.75);display:flex;align-items:center;justify-content:center;color:#ffffff;cursor:pointer;transform:scale(${zScale.toFixed(3)});transform-origin:center center;transition:transform 0.18s ease;" title="${cam.label}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M16.75 12h3.632a1 1 0 0 1 .894 1.447l-2.034 4.069a1 1 0 0 1-1.708.134l-2.124-2.97"/>
               <path d="M17.106 9.053a1 1 0 0 1 .447 1.341l-3.106 6.211a1 1 0 0 1-1.342.447L3.61 12.3a2.92 2.92 0 0 1-1.3-3.91L3.69 5.6a2.92 2.92 0 0 1 3.92-1.3z"/>
@@ -5642,6 +5673,10 @@ let livePeersSyncTimer = null;
       let nearestUserIn1Km = null;
       const usersWithin1Km = [];
 
+      const zScale = getMapElementZoomScale();
+      const currentZoom = gojekMap.getZoom();
+      const showPeerLabel = currentZoom >= 11;
+
       spacedSrList.forEach(sr => {
         const isVan = String(sr.unit || '').toUpperCase().includes('VAN');
         const posUp = String(sr.position || '').toUpperCase().trim();
@@ -5663,13 +5698,14 @@ let livePeersSyncTimer = null;
         }
 
         const badgeLabel = isFieldStaff
-          ? `${posUp || 'SR'} • ${sr.region !== '-' ? sr.region : sr.name}`
-          : `${sr.name || posUp || 'USER'}`;
+          ? `${posUp || 'SR'} • ${sr.region !== '-' ? sr.region : sr.name}` : `${sr.name || posUp || 'USER'}`;
+
+        const finalPeerScale = (sr.scale * zScale).toFixed(3);
 
         const srPinHtml = `
-          <div style="position:relative;width:86px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${sr.scale});transform-origin:center bottom;">
+          <div style="position:relative;width:86px;height:76px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${finalPeerScale});transform-origin:center bottom;transition:transform 0.18s ease;">
             <div class="qmaps-red-radar-circle" style="width:54px;height:54px;left:16px;bottom:2px;"></div>
-            <div style="position:relative;z-index:5;padding:1px 6px;border-radius:999px;background:#7C3AED;color:#FFFFFF;font-size:8.5px;font-weight:800;border:1.5px solid #FFFFFF;white-space:nowrap;">
+            <div style="display:${showPeerLabel ? 'block' : 'none'};position:relative;z-index:5;padding:1px 6px;border-radius:999px;background:#7C3AED;color:#FFFFFF;font-size:8.5px;font-weight:800;border:1.5px solid #FFFFFF;white-space:nowrap;">
               ${badgeLabel}${isWithin1Km ? ` (${distSrMeters}m)` : ''}
             </div>
             <div style="position:relative;z-index:5;">${miniVehicleSvg}</div>
@@ -5690,7 +5726,7 @@ let livePeersSyncTimer = null;
         srMarker.bindPopup(`
           <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:190px;line-height:1.35;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
-              <span style="background:#7C3AED;color:#FFFFFF;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;">${posUp || 'REG'} • ${sr.region}</span>
+              <span style="background:#7C3AED;color:#FFFFFF;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;">${posUp \vert{}\vert{} 'REG'} •${sr.region}</span>
               <span style="background:#DCFCE7;color:#15803D;font-size:9px;font-weight:800;padding:2px 6px;border-radius:6px;">✓ AKTIF</span>
             </div>
             <div style="font-size:12px;font-weight:800;color:#0F172A;">${sr.name}</div>
@@ -5710,10 +5746,7 @@ let livePeersSyncTimer = null;
         srMarker.addTo(srMarkersLayer);
       });
 
-
-
       if (usersWithin1Km.length > 0 && state.lat !== null && state.lng !== null) {
-        // Tambahkan keyframes animasi panah meluncur 1x saja
         if (!document.getElementById('qmapsMovingArrowStyle')) {
           const arrowStyle = document.createElement('style');
           arrowStyle.id = 'qmapsMovingArrowStyle';
@@ -5745,30 +5778,29 @@ let livePeersSyncTimer = null;
         }
 
         const originPt = gojekMap.latLngToLayerPoint([state.lat, state.lng]);
+        const arrowSizePx = Math.max(7, Math.round(14 * zScale));
 
         usersWithin1Km.forEach(({ sr: targetSr }) => {
-          // 1. Garis laser merah putus-putus
           L.polyline(
             [[state.lat, state.lng], [targetSr.displayLat, targetSr.displayLng]],
             {
               color: '#ef4444',
-              weight: 1.8,
+              weight: Math.max(0.8, 1.8 * zScale),
               opacity: 0.92,
-              dashArray: '6, 5',
+              dashArray: `${Math.max(3, Math.round(6 * zScale))},${Math.max(2, Math.round(5 * zScale))}`,
               className: 'qmaps-red-laser-dashed'
             }
           ).addTo(srLaserLayer);
 
-          // 2. Kepala panah merah bergerak looping dari posisi Anda ke titik user tujuan
           const targetPt = gojekMap.latLngToLayerPoint([targetSr.displayLat, targetSr.displayLng]);
           const dx = targetPt.x - originPt.x;
           const dy = targetPt.y - originPt.y;
           const distPx = Math.hypot(dx, dy);
 
-          if (distPx > 12) {
+          if (distPx > 8) {
             const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-            // Berhenti 20px sebelum pusat ikon kendaraan user agar tidak menumpuk di atas mobil/motor
-            const travelRatio = Math.max(0.6, (distPx - 20) / distPx);
+            const stopOffsetPx = Math.max(6, Math.round(20 * zScale));
+            const travelRatio = Math.max(0.55, (distPx - stopOffsetPx) / distPx);
             const moveDx = dx * travelRatio;
             const moveDy = dy * travelRatio;
 
@@ -5778,15 +5810,14 @@ let livePeersSyncTimer = null;
               iconAnchor: [8, 8],
               html: `
                 <div class="qmaps-looping-arrow"
-                     style="--arrow-dx:${moveDx.toFixed(1)}px;--arrow-dy:${moveDy.toFixed(1)}px;--arrow-deg:${angleDeg.toFixed(1)}deg;width:16px;height:16px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 5px rgba(239,68,68,0.95));pointer-events:none;">
-                  <svg width="14" height="14" viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg">
+                     style="--arrow-dx:${moveDx.toFixed(1)}px;--arrow-dy:${moveDy.toFixed(1)}px;--arrow-deg:${angleDeg.toFixed(1)}deg;width:16px;height:16px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 4px rgba(239,68,68,0.95));pointer-events:none;">
+                  <svg width="${arrowSizePx}" height="${arrowSizePx}" viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg">
                     <polygon points="1,2 13,7 1,12 4.2,7" fill="#ef4444" stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round"/>
                   </svg>
                 </div>
               `
             });
 
-            // Titik jangkar di posisi Anda (state.lat, state.lng), lalu animasi CSS meluncur ke arah target
             L.marker([state.lat, state.lng], {
               icon: movingArrowIcon,
               interactive: false,

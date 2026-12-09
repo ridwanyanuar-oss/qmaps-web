@@ -3125,7 +3125,7 @@ async function requestCameraAndMicPermission() {
             <!-- SWIPE MENU DRAWER KIRI FULL-HEIGHT TRANSPARENT GLASS -->
             <div id="mapLeftControlDrawer" class="absolute left-0 top-0 bottom-0 h-full z-40 flex items-center transition-transform duration-300 ease-out" style="transform: translateX(0px);">
               <!-- Panel Vertikal Memanjang Atas-Bawah -->
-              <div class="h-full w-11 bg-slate-950/35 backdrop-blur-lg border-r border-white/25 shadow-[4px_0_24px_rgba(0,0,0,0.22)] py-3 px-1.5 flex flex-col items-center justify-between shrink-0">
+              <div class="relative z-30 h-full w-11 bg-slate-950/35 backdrop-blur-lg border-r border-white/25 shadow-[4px_0_24px_rgba(0,0,0,0.22)] py-3 px-1.5 flex flex-col items-center justify-between shrink-0">
                 <!-- Grup Tombol Atas -->
                 <div class="flex flex-col items-center gap-2">
                   <!-- 1. Fullscreen -->
@@ -5139,7 +5139,13 @@ function getGoCarVan3DSvg(w = 52, h = 78) {
 
     function toggleMapLayerPicker() {
       const bar = document.getElementById('mapLayerPickerBar');
-      if (bar) bar.classList.toggle('hidden');
+      if (bar) {
+        document.getElementById('radarRadiusMenu')?.classList.add('hidden');
+        if (typeof window.syncMapFloatingPopupsPosition === 'function') {
+          window.syncMapFloatingPopupsPosition();
+        }
+        bar.classList.toggle('hidden');
+      }
     }
 
     function selectMapBaseLayer(layerKey) {
@@ -5592,10 +5598,29 @@ let srLaserLayer = null;
       });
     }
 
+    window.syncMapFloatingPopupsPosition = function() {
+      const isSubOpen =
+        !document.getElementById('userRosterSubDrawer')?.classList.contains('hidden') ||
+        !document.getElementById('outletRosterSubDrawer')?.classList.contains('hidden');
+
+      const posClass = (isSubOpen && window.innerWidth >= 640) ? 'left-[340px]' : (isSubOpen ? 'left-[308px]' : 'left-11');
+
+      ['radarRadiusMenu', 'mapLayerPickerBar'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('left-11', 'left-[308px]', 'left-[340px]');
+        el.classList.add(posClass, 'z-[60]');
+      });
+    };
+
     window.toggleRadarRadiusMenu = function(e) {
       if (e) e.stopPropagation();
       const menu = document.getElementById('radarRadiusMenu');
-      if (menu) menu.classList.toggle('hidden');
+      if (menu) {
+        document.getElementById('mapLayerPickerBar')?.classList.add('hidden');
+        window.syncMapFloatingPopupsPosition();
+        menu.classList.toggle('hidden');
+      }
     };
 
     window._fitRadarBoundsPending = false;

@@ -8675,14 +8675,23 @@ if (typeof window.playEarthToUserZoomIntro === 'function') {
       const query = state.searchQuery.trim().toLowerCase();
       const regCode = state.currentUser ? state.currentUser.region : '-';
 
-      const filtered = state.outlets.filter(item => {
-        const matchStatus = state.activeFilter === 'ALL' || item.status === state.activeFilter;
-        const matchQuery = !query ||
-          item.id.toLowerCase().includes(query) ||
-          item.name.toLowerCase().includes(query) ||
-          String(item.reg || '').toLowerCase().includes(query);
-        return matchStatus && matchQuery;
-      });
+      const hasUserGps = state.lat !== null && state.lng !== null && !isNaN(state.lat) && !isNaN(state.lng);
+      const filtered = state.outlets
+        .filter(item => {
+          const matchStatus = state.activeFilter === 'ALL' || item.status === state.activeFilter;
+          const matchQuery = !query ||
+            item.id.toLowerCase().includes(query) ||
+            item.name.toLowerCase().includes(query) ||
+            String(item.reg || '').toLowerCase().includes(query);
+          return matchStatus && matchQuery;
+        })
+        .map(item => {
+          const d = (hasUserGps && item.lat !== null && item.lng !== null && !isNaN(item.lat) && !isNaN(item.lng))
+            ? calcDistanceMeters(state.lat, state.lng, item.lat, item.lng)
+            : null;
+          return { ...item, _distM: d !== null ? d : -1 };
+        })
+        .sort((a, b) => b._distM - a._distM || String(a.id || '').localeCompare(String(b.id || '')));
 
       if (filtered.length === 0) {
         const infoText = state.callsheetInfoMessage || `Tidak ada data customer pada sheet Callsheet untuk "${regCode}".`;
@@ -10316,21 +10325,31 @@ const sdSection = document.getElementById('tab-salesdetail');
       focusOutletOnMap(outletId);
     };
 
-    function renderOutletSubDrawerList() {
+
+function renderOutletSubDrawerList() {
       const container = document.getElementById('outletSubDrawerCardsContainer');
       if (!container) return;
 
       const q = (document.getElementById('subDrawerOutletSearchInput')?.value || '').trim().toLowerCase();
       const list = Array.isArray(state.outlets) ? state.outlets : [];
+      const hasUserGps = state.lat !== null && state.lng !== null && !isNaN(state.lat) && !isNaN(state.lng);
 
-      const filtered = list.filter(o => {
-        const matchSt = currentOutletSubFilter === 'ALL' || o.status === currentOutletSubFilter;
-        const matchQ = !q ||
-          String(o.id || '').toLowerCase().includes(q) ||
-          String(o.name || '').toLowerCase().includes(q) ||
-          String(o.reg || '').toLowerCase().includes(q);
-        return matchSt && matchQ;
-      });
+      const filtered = list
+        .filter(o => {
+          const matchSt = currentOutletSubFilter === 'ALL' || o.status === currentOutletSubFilter;
+          const matchQ = !q ||
+            String(o.id || '').toLowerCase().includes(q) ||
+            String(o.name || '').toLowerCase().includes(q) ||
+            String(o.reg || '').toLowerCase().includes(q);
+          return matchSt && matchQ;
+        })
+        .map(o => {
+          const d = (hasUserGps && o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng))
+            ? calcDistanceMeters(state.lat, state.lng, o.lat, o.lng)
+            : null;
+          return { ...o, _distM: d !== null ? d : Infinity };
+        })
+        .sort((a, b) => a._distM - b._distM || String(a.id || '').localeCompare(String(b.id || '')));
 
       setSafeText('subDrawerOutletTotalLabel', `${filtered.length.toLocaleString('id-ID')} Outlet`);
 
@@ -10350,10 +10369,9 @@ const sdSection = document.getElementById('tab-salesdetail');
             ? 'bg-amber-500/20 text-amber-200 border-amber-400/40'
             : 'bg-rose-500/20 text-rose-300 border-rose-400/40';
 
-        const distM = (state.lat !== null && state.lng !== null && o.lat !== null && o.lng !== null)
-          ? calcDistanceMeters(state.lat, state.lng, o.lat, o.lng)
-          : null;
-        const distStr = distM !== null ? `${(distM / 1000).toFixed(1)} kM` : 'No GPS';
+        const distStr = o._distM !== Infinity
+          ? (o._distM < 1000 ? `${o._distM} m` : `${(o._distM / 1000).toFixed(1)} kM`)
+          : 'No GPS';
 
         return `
           <div onclick="focusOutletFromSubDrawer('${safeId}')"
@@ -10369,10 +10387,12 @@ const sdSection = document.getElementById('tab-salesdetail');
           </div>
         `;
       }).join('') + (filtered.length > 80
-        ? `<div class="p-2 text-center text-[9px] text-sky-300 font-bold">Menampilkan 80 dari ${filtered.length.toLocaleString('id-ID')} outlet. Ketik pada kolom Search di atas untuk hasil spesifik.</div>`
+        ? `<div class="p-2 text-center text-[9px] text-sky-300 font-bold">Menampilkan 80 outlet terdekat dari ${filtered.length.toLocaleString('id-ID')} outlet. Ketik pada kolom Search di atas untuk mencari spesifik.</div>`
         : '');
     }
 
+
+    
     function manualSyncAll() {
       const icon = document.getElementById('syncIcon');
       icon.classList.add('rotate-[360deg]');

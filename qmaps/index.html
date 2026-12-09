@@ -6159,7 +6159,9 @@ if (isFirstLock && gojekMap) {
             if (ipData && ipData.latitude && ipData.longitude && (state.lat === null || state.lng === null)) {
               state.lat = Number(ipData.latitude);
               state.lng = Number(ipData.longitude);
+              state.gpsLocked = true;
               const ipCoord = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
+              
               if (loginGpsText) {
                 loginGpsText.textContent = `${ipCoord} • Network Location (${ipData.city || 'PC'})`;
                 loginGpsText.className = 'text-sky-200 font-semibold truncate';

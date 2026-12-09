@@ -397,30 +397,70 @@
     }
 
 
-/* === METEOR BIRU SOFT EDGES PING-PONG BERBASIS JARAK UNTUK RADAR USER === */
-    @keyframes qmapsRadarBounceImpact {
-      0%   { transform: scale(0.35); opacity: 1; }
-      100% { transform: scale(2.8); opacity: 0; }
+
+/* === GELOMBANG RING SANGAT TIPIS FIRE ORANGE - PURPLE ANTAR USER === */
+    @keyframes qmapsRadarRingShatter {
+      0% {
+        transform: scale(0.85);
+        opacity: 0.95;
+        border-width: 1px;
+      }
+      55% {
+        transform: scale(1.75);
+        opacity: 0.6;
+        border-width: 0.7px;
+      }
+      100% {
+        transform: scale(2.45);
+        opacity: 0;
+        border-width: 0.3px;
+      }
     }
-    .qmaps-radar-blue-arc {
+    .qmaps-radar-firepurple-arc {
       fill: none;
       stroke-linecap: round;
     }
-    .qmaps-radar-blue-meteor-glow {
-      fill: none;
-      stroke-linecap: round;
-      filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.85)) drop-shadow(0 0 16px rgba(14, 165, 233, 0.55));
+    .qmaps-radar-thin-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      border-style: solid;
+      border-width: 0.85px;
+      background: transparent;
+      pointer-events: none;
+      box-sizing: border-box;
     }
-    .qmaps-radar-blue-meteor-core {
-      fill: none;
-      stroke-linecap: round;
-      filter: drop-shadow(0 0 5px #bae6fd);
+    .qmaps-radar-thin-ring.is-fire-orange {
+      border-color: rgba(249, 115, 22, 0.95);
+      box-shadow: 0 0 5px rgba(249, 115, 22, 0.8), inset 0 0 3px rgba(251, 146, 60, 0.45);
     }
-    .qmaps-radar-bounce-ring {
-      transform-box: fill-box;
-      transform-origin: center center;
-      animation: qmapsRadarBounceImpact 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    .qmaps-radar-thin-ring.is-neon-purple {
+      border-color: rgba(168, 85, 247, 0.95);
+      box-shadow: 0 0 6px rgba(168, 85, 247, 0.85), inset 0 0 3px rgba(192, 132, 252, 0.45);
     }
+    .qmaps-radar-shatter-burst {
+      position: relative;
+      width: 26px;
+      height: 26px;
+      pointer-events: none;
+    }
+    .qmaps-radar-shatter-ring-1 {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      border: 0.9px solid #f97316;
+      box-shadow: 0 0 7px rgba(249, 115, 22, 0.85);
+      animation: qmapsRadarRingShatter 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .qmaps-radar-shatter-ring-2 {
+      position: absolute;
+      inset: 3px;
+      border-radius: 9999px;
+      border: 0.8px dashed #c084fc;
+      box-shadow: 0 0 8px rgba(168, 85, 247, 0.9);
+      animation: qmapsRadarRingShatter 0.64s cubic-bezier(0.16, 1, 0.3, 1) 0.06s forwards;
+    }
+    
 
 
 
@@ -7058,8 +7098,8 @@ const badgeLabel = isFieldStaff
       }
 
       if (usersWithin1Km.length > 0 && state.lat !== null && state.lng !== null) {
-        // Bangun kurva Bezier melengkung halus antar dua titik
-        const buildRadarBlueArc = (startLL, endLL, curveFactor = 0.28, steps = 38) => {
+        // Bangun kurva Bezier melengkung halus (64 titik agar pergerakan ring sangat mulus)
+        const buildRadarCurvedArc = (startLL, endLL, curveFactor = 0.34, steps = 64) => {
           const p1 = gojekMap.latLngToLayerPoint(startLL);
           const p2 = gojekMap.latLngToLayerPoint(endLL);
           const midX = (p1.x + p2.x) * 0.5;
@@ -7067,7 +7107,7 @@ const badgeLabel = isFieldStaff
           const dx = p2.x - p1.x;
           const dy = p2.y - p1.y;
           const spanPx = Math.hypot(dx, dy);
-          const lift = Math.min(spanPx * 0.32, 48 * Math.max(0.5, zScale));
+          const lift = Math.min(spanPx * 0.36, 54 * Math.max(0.5, zScale));
 
           const ctrlX = midX - dy * curveFactor;
           const ctrlY = midY + dx * curveFactor - lift;
@@ -7083,111 +7123,113 @@ const badgeLabel = isFieldStaff
           return latLngs;
         };
 
-        // Efek kilatan cincin biru saat meteor diterima / dipantulkan
-        const triggerRadarBounceFlash = (latLngPos) => {
+        // Ambil titik koordinat pada progres t (0..1) di sepanjang kurva melengkung
+        const sampleRadarArcLatLng = (arcCoords, tRaw) => {
+          const t = Math.max(0, Math.min(1, tRaw));
+          const maxIdx = arcCoords.length - 1;
+          const exact = t * maxIdx;
+          const i0 = Math.floor(exact);
+          const i1 = Math.min(maxIdx, i0 + 1);
+          const frac = exact - i0;
+          const a = arcCoords[i0];
+          const b = arcCoords[i1];
+          return [
+            a.lat + (b.lat - a.lat) * frac,
+            a.lng + (b.lng - a.lng) * frac
+          ];
+        };
+
+        // Efek cincin tipis pecah (Fire Orange + Purple) ketika gelombang mencapai tujuan
+        const triggerRadarRingShatter = (latLngPos) => {
           if (!gojekMap || !srLaserLayer || !latLngPos) return;
-          const flashIcon = L.divIcon({
+          const shatterIcon = L.divIcon({
             className: 'gojek-vehicle-wrapper',
-            iconSize: [22, 22],
-            iconAnchor: [11, 11],
-            html: `<div class="qmaps-radar-bounce-ring" style="width:22px;height:22px;border-radius:9999px;border:1.8px solid #7dd3fc;box-shadow:0 0 10px #38bdf8,inset 0 0 6px #bae6fd;"></div>`
+            iconSize: [26, 26],
+            iconAnchor: [13, 13],
+            html: `
+              <div class="qmaps-radar-shatter-burst">
+                <div class="qmaps-radar-shatter-ring-1"></div>
+                <div class="qmaps-radar-shatter-ring-2"></div>
+              </div>
+            `
           });
-          const fMarker = L.marker(latLngPos, { icon: flashIcon, interactive: false, zIndexOffset: 970 }).addTo(srLaserLayer);
+          const fMarker = L.marker(latLngPos, { icon: shatterIcon, interactive: false, zIndexOffset: 970 }).addTo(srLaserLayer);
           setTimeout(() => {
             if (srLaserLayer && srLaserLayer.hasLayer(fMarker)) {
               srLaserLayer.removeLayer(fMarker);
             }
-          }, 580);
+          }, 680);
         };
 
-        // Hitung durasi perjalanan meteor proporsional terhadap jarak (makin dekat = makin cepat sampai)
-        const calcTravelDurationMs = (distM) => {
+        // Faktor kecepatan sinyal jaringan dinamis (lambat saat sinyal padat/lemah, cepat saat sinyal penuh)
+        const getRadarSignalSpeedMult = () => {
+          const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+          if (!navigator.onLine) return 1.65;
+          if (conn) {
+            if (conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g') return 1.75;
+            if (conn.effectiveType === '3g') return 1.32;
+            if (typeof conn.rtt === 'number' && conn.rtt > 250) return 1.35;
+          }
+          return 1.0;
+        };
+
+        // Durasi dasar proporsional terhadap jarak (makin dekat = makin cepat sampai)
+        const calcBaseTravelMs = (distM) => {
           const safeDist = Math.max(20, Number(distM) || 200);
-          return Math.round(Math.min(4200, Math.max(850, 750 + (safeDist * 0.85))));
+          return Math.round(Math.min(4400, Math.max(900, 800 + (safeDist * 0.85))));
         };
 
         const myOriginLL = [state.lat, state.lng];
         const pingPongPairs = [];
+        const RINGS_PER_WAVE = 5; // 5 cincin sangat tipis berurutan seperti gelombang suara
 
         usersWithin1Km.forEach(({ sr: targetSr, distance: distMeters }, idx) => {
           const peerLL = [targetSr.displayLat, targetSr.displayLng];
           const bendSign = idx % 2 === 0 ? 1 : -1;
 
-          // Jalur 1 (INBOUND): User sekitar -> Posisi Saya
-          const inArcCoords = buildRadarBlueArc(peerLL, myOriginLL, 0.30 * bendSign, 38);
+          // Busur 1 (INBOUND): User sekitar -> Posisi Saya (sangat melengkung)
+          const inArcCoords = buildRadarCurvedArc(peerLL, myOriginLL, 0.36 * bendSign, 64);
           L.polyline(inArcCoords, {
-            color: '#7dd3fc',
-            weight: Math.max(0.75, 1.2 * zScale),
-            opacity: 0.24,
+            color: '#c084fc',
+            weight: Math.max(0.45, 0.7 * zScale),
+            opacity: 0.22,
             interactive: false,
-            className: 'qmaps-radar-blue-arc'
+            className: 'qmaps-radar-firepurple-arc'
           }).addTo(srLaserLayer);
 
-          const inAura = L.polyline(inArcCoords, {
-            color: '#38bdf8',
-            weight: Math.max(3.2, 5.4 * zScale),
-            opacity: 0.45,
-            dashArray: '24 220',
-            dashOffset: '26',
-            interactive: false,
-            className: 'qmaps-radar-blue-meteor-glow'
-          }).addTo(srLaserLayer);
-
-          const inCore = L.polyline(inArcCoords, {
-            color: '#e0f2fe',
-            weight: Math.max(1.5, 2.5 * zScale),
-            opacity: 0.95,
-            dashArray: '12 220',
-            dashOffset: '26',
-            interactive: false,
-            className: 'qmaps-radar-blue-meteor-core'
-          }).addTo(srLaserLayer);
-
-          // Jalur 2 (OUTBOUND / PANTULAN): Posisi Saya -> User sekitar
-          const outArcCoords = buildRadarBlueArc(myOriginLL, peerLL, -0.22 * bendSign, 38);
+          // Busur 2 (OUTBOUND / PANTULAN): Posisi Saya -> User sekitar
+          const outArcCoords = buildRadarCurvedArc(myOriginLL, peerLL, -0.28 * bendSign, 64);
           L.polyline(outArcCoords, {
-            color: '#38bdf8',
-            weight: Math.max(0.7, 1.1 * zScale),
+            color: '#fb923c',
+            weight: Math.max(0.45, 0.7 * zScale),
             opacity: 0.20,
             interactive: false,
-            className: 'qmaps-radar-blue-arc'
+            className: 'qmaps-radar-firepurple-arc'
           }).addTo(srLaserLayer);
 
-          const outAura = L.polyline(outArcCoords, {
-            color: '#0ea5e9',
-            weight: Math.max(3.2, 5.4 * zScale),
-            opacity: 0.45,
-            dashArray: '24 220',
-            dashOffset: '26',
-            interactive: false,
-            className: 'qmaps-radar-blue-meteor-glow'
-          }).addTo(srLaserLayer);
+          // Buat 5 marker ring sangat tipis (selang-seling Fire Orange & Neon Purple)
+          const ringMarkers = [];
+          for (let r = 0; r < RINGS_PER_WAVE; r++) {
+            const isFire = r % 2 === 0;
+            const ringIcon = L.divIcon({
+              className: 'gojek-vehicle-wrapper',
+              iconSize: [24, 24],
+              iconAnchor: [12, 12],
+              html: `<div class="qmaps-radar-thin-ring ${isFire ? 'is-fire-orange' : 'is-neon-purple'}" style="transform:scale(0.15);opacity:0;"></div>`
+            });
+            const m = L.marker(peerLL, { icon: ringIcon, interactive: false, zIndexOffset: 965 - r }).addTo(srLaserLayer);
+            ringMarkers.push(m);
+          }
 
-          const outCore = L.polyline(outArcCoords, {
-            color: '#bae6fd',
-            weight: Math.max(1.5, 2.5 * zScale),
-            opacity: 0.95,
-            dashArray: '12 220',
-            dashOffset: '26',
-            interactive: false,
-            className: 'qmaps-radar-blue-meteor-core'
-          }).addTo(srLaserLayer);
-
-          [inAura, inCore, outAura, outCore].forEach(layer => {
-            const el = layer.getElement && layer.getElement();
-            if (el) el.setAttribute('pathLength', '100');
-          });
-
-          const legDur = calcTravelDurationMs(distMeters);
           pingPongPairs.push({
-            inAuraEl: inAura.getElement && inAura.getElement(),
-            inCoreEl: inCore.getElement && inCore.getElement(),
-            outAuraEl: outAura.getElement && outAura.getElement(),
-            outCoreEl: outCore.getElement && outCore.getElement(),
+            inArcCoords,
+            outArcCoords,
+            ringMarkers,
             peerLL,
-            legDurationMs: legDur,
-            phaseOffsetMs: idx * 240,
-            lastCycleHalf: -1
+            baseLegMs: calcBaseTravelMs(distMeters),
+            signalJitter: 0.88 + ((idx % 4) * 0.11),
+            phaseOffsetMs: idx * 260,
+            lastPhase: -1
           });
         });
 
@@ -7195,50 +7237,80 @@ const badgeLabel = isFieldStaff
         const stepRadarPingPong = (now) => {
           if (!gojekMap || !srLaserLayer || pingPongPairs.length === 0) return;
 
+          const netMult = getRadarSignalSpeedMult();
+
           pingPongPairs.forEach(pair => {
-            const legDur = pair.legDurationMs;
-            const fullCycleMs = (legDur * 2) + 120;
+            const legDur = pair.baseLegMs * pair.signalJitter * netMult;
+            const fullCycleMs = (legDur * 2) + 180;
             const tCycle = (now - startPingPongTime + pair.phaseOffsetMs) % fullCycleMs;
 
+            const updateRingsAlongArc = (arcCoords, uMain, isInbound) => {
+              pair.ringMarkers.forEach((m, rIdx) => {
+                // Jarak jeda antar cincin di belakang gelombang utama (ring terdepan paling besar, ekor makin kecil)
+                const lag = rIdx * 0.068;
+                const uRing = uMain - lag;
+                const el = m.getElement && m.getElement();
+                const ringDiv = el ? el.firstElementChild : null;
+
+                if (uRing <= 0 || uRing > 1.04) {
+                  if (ringDiv) ringDiv.style.opacity = '0';
+                  return;
+                }
+
+                const clampedU = Math.min(1, uRing);
+                const pos = sampleRadarArcLatLng(arcCoords, clampedU);
+                m.setLatLng(pos);
+
+                if (ringDiv) {
+                  // Kecil saat jauh di awal (scale 0.16), membesar saat mendekati tujuan (scale 0.95),
+                  // dan pecah memudar tepat di ujung tujuan (uRing > 0.92)
+                  const trailShrink = 1 - (rIdx * 0.12);
+                  let scaleVal = (0.16 + clampedU * 0.78) * trailShrink * Math.max(0.65, zScale);
+                  let opacityVal = Math.min(0.95, 0.35 + clampedU * 0.65) * (1 - rIdx * 0.13);
+
+                  if (uRing > 0.90) {
+                    const shatterT = (uRing - 0.90) / 0.14;
+                    scaleVal += shatterT * 0.65; // Membesar pecah saat menyentuh tujuan
+                    opacityVal *= Math.max(0, 1 - shatterT);
+                  }
+
+                  ringDiv.style.transform = `scale(${scaleVal.toFixed(3)})`;
+                  ringDiv.style.opacity = opacityVal.toFixed(2);
+                }
+              });
+            };
+
             if (tCycle < legDur) {
-              // FASE 1: User sekitar menembak meteor ke Posisi Saya
+              // FASE 1 (INBOUND): User sekitar memancarkan gelombang ring tipis Fire Orange-Purple ke Posisi Saya
               const u = tCycle / legDur;
-              const eased = 1 - Math.pow(1 - u, 1.55);
-              const inOffset = (26 - eased * 130).toFixed(2);
+              const eased = u < 0.5
+                ? 1.45 * u * u
+                : 1 - Math.pow(-2 * u + 2, 2) / 2;
 
-              if (pair.inAuraEl) pair.inAuraEl.style.strokeDashoffset = inOffset;
-              if (pair.inCoreEl) pair.inCoreEl.style.strokeDashoffset = inOffset;
-              if (pair.outAuraEl) pair.outAuraEl.style.strokeDashoffset = '26';
-              if (pair.outCoreEl) pair.outCoreEl.style.strokeDashoffset = '26';
-
-              if (pair.lastCycleHalf !== 0) {
-                pair.lastCycleHalf = 0;
-              }
+              updateRingsAlongArc(pair.inArcCoords, eased * 1.25, true);
+              pair.lastPhase = 0;
             } else if (tCycle < legDur * 2) {
-              // FASE 2: Tepat saat masuk -> Saya langsung memantulkan kembali ke user tersebut
-              if (pair.lastCycleHalf !== 1) {
-                pair.lastCycleHalf = 1;
-                triggerRadarBounceFlash(myOriginLL);
+              // FASE 2 (OUTBOUND / PANTULAN): Tepat saat diterima -> memantul melengkung kembali ke user tersebut
+              if (pair.lastPhase !== 1) {
+                pair.lastPhase = 1;
+                triggerRadarRingShatter(myOriginLL);
               }
 
               const uOut = (tCycle - legDur) / legDur;
-              const easedOut = 1 - Math.pow(1 - uOut, 1.65);
-              const outOffset = (26 - easedOut * 130).toFixed(2);
+              const easedOut = 1 - Math.pow(1 - uOut, 1.7);
 
-              if (pair.inAuraEl) pair.inAuraEl.style.strokeDashoffset = '26';
-              if (pair.inCoreEl) pair.inCoreEl.style.strokeDashoffset = '26';
-              if (pair.outAuraEl) pair.outAuraEl.style.strokeDashoffset = outOffset;
-              if (pair.outCoreEl) pair.outCoreEl.style.strokeDashoffset = outOffset;
+              updateRingsAlongArc(pair.outArcCoords, easedOut * 1.25, false);
             } else {
-              // FASE 3: Tiba kembali di user pengirim -> kilatan terima lalu ulang siklus
-              if (pair.lastCycleHalf !== 2) {
-                pair.lastCycleHalf = 2;
-                triggerRadarBounceFlash(pair.peerLL);
+              // FASE 3: Pecah saat tiba kembali di user pengirim lalu ulang siklus
+              if (pair.lastPhase !== 2) {
+                pair.lastPhase = 2;
+                triggerRadarRingShatter(pair.peerLL);
               }
-              if (pair.inAuraEl) pair.inAuraEl.style.strokeDashoffset = '26';
-              if (pair.inCoreEl) pair.inCoreEl.style.strokeDashoffset = '26';
-              if (pair.outAuraEl) pair.outAuraEl.style.strokeDashoffset = '26';
-              if (pair.outCoreEl) pair.outCoreEl.style.strokeDashoffset = '26';
+              pair.ringMarkers.forEach(m => {
+                const el = m.getElement && m.getElement();
+                const ringDiv = el ? el.firstElementChild : null;
+                if (ringDiv) ringDiv.style.opacity = '0';
+              });
             }
           });
 

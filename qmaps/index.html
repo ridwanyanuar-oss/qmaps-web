@@ -5853,9 +5853,11 @@ let livePeersSyncTimer = null;
       if (!gojekMap || !outletMarkersLayer) return;
       outletMarkersLayer.clearLayers();
 
+
       const currentZoom = gojekMap.getZoom();
+      const zScale = getMapElementZoomScale();
       const mapBounds = gojekMap.getBounds().pad(0.2);
-      const useLightweightDots = state.isSupervisorOrAbove && currentZoom < 15;
+      const useLightweightDots = currentZoom <= 13;
 
       const activeTargetInfo = (state.lat !== null && state.lng !== null && !state.isSupervisorOrAbove)
         ? getActiveTargetOutletInfo(state.lat, state.lng)
@@ -5865,7 +5867,7 @@ let livePeersSyncTimer = null;
       const currentTargetId = activeTargetInfo ? String(activeTargetInfo.outlet.id) : null;
 
       let renderedCount = 0;
-      const MAX_MAP_MARKERS = 180;
+      const MAX_MAP_MARKERS = currentZoom <= 11 ? 300 : 180;
 
       state.outlets.forEach(outlet => {
         if (outlet.lat === null || outlet.lng === null || isNaN(outlet.lat) || isNaN(outlet.lng)) return;
@@ -5880,113 +5882,114 @@ let livePeersSyncTimer = null;
         }
         renderedCount++;
 
-        // MODE 1: Titik Ringan saat zoom out (Area Manager / HOD / SPV)
+        // MODE 1: Titik Proporsional Kecil saat Zoom Out (zoom <= 13)
         if (useLightweightDots && !isCurrentTarget) {
-          const dotColor = getOutletStatusColor(outlet.status, false);
+          const isKppDot = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
+          const dotColor = isKppDot ? '#059669' : getOutletStatusColor(outlet.status, false);
+          const dotRadius = currentZoom >= 12 ? 4.2 : (currentZoom >= 10 ? 3.2 : 2.3);
           const circlePin = L.circleMarker([outlet.lat, outlet.lng], {
-            radius: currentZoom >= 13 ? 5 : 4,
+            radius: dotRadius,
             fillColor: dotColor,
             color: '#FFFFFF',
-            weight: 1.2,
+            weight: currentZoom >= 11 ? 1.0 : 0.6,
             opacity: 1,
-            fillOpacity: 0.9
+            fillOpacity: 0.92
           });
 
-         circlePin.on('click', () => {
-        state.selectedTargetOutletId = outlet.id;
-        if (state.lat !== null && state.lng !== null) {
-          drawRouteToTargetOutlet(state.lat, state.lng, true);
+          circlePin.on('click', () => {
+            state.selectedTargetOutletId = outlet.id;
+            if (state.lat !== null && state.lng !== null) {
+              drawRouteToTargetOutlet(state.lat, state.lng, true);
+            }
+            const distMeters = calcDistanceMeters(state.lat, state.lng, outlet.lat, outlet.lng);
+            const travelText = formatTravelEstimate(distMeters);
+            const safeName = String(outlet.name || '').replace(/'/g, "\\'");
+            circlePin.bindPopup(`
+              <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:190px;">
+                <span style="background:#EFF6FF;color:#1D4ED8;font-size:9px;font-weight:800;padding:1px 6px;border-radius:5px;">REG: ${outlet.reg}</span>
+                <strong style="font-size:12px;color:#0F172A;display:block;margin-top:3px;">${outlet.id} • ${outlet.name}</strong>
+                <span style="font-size:10px;color:#64748B;display:block;margin-top:2px;">${outlet.category} • Status: <b>${outlet.status}</b></span>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;padding-top:6px;border-top:1px dashed #CBD5E1;">
+                  <span style="font-size:10.5px;font-weight:800;color:#0284C7;">🚗 ${travelText}</span>
+                  <button type="button" onclick="startNavigationTo(${outlet.lat}, ${outlet.lng}, '${safeName}')" style="padding:4px 10px;border-radius:8px;background:#0284C7;color:#FFFFFF;border:none;font-size:10px;font-weight:800;cursor:pointer;box-shadow:0 2px 5px rgba(2,132,199,0.35);">
+                    🧭 Go To
+                  </button>
+                </div>
+              </div>
+            `).openPopup();
+          });
+
+          circlePin.addTo(outletMarkersLayer);
+          return;
         }
-        const distMeters = calcDistanceMeters(state.lat, state.lng, outlet.lat, outlet.lng);
-        const travelText = formatTravelEstimate(distMeters);
-        const safeName = String(outlet.name || '').replace(/'/g, "\\'");
-        circlePin.bindPopup(`
-          <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:190px;">
-            <span style="background:#EFF6FF;color:#1D4ED8;font-size:9px;font-weight:800;padding:1px 6px;border-radius:5px;">REG: ${outlet.reg}</span>
-            <strong style="font-size:12px;color:#0F172A;display:block;margin-top:3px;">${outlet.id} • ${outlet.name}</strong>
-            <span style="font-size:10px;color:#64748B;display:block;margin-top:2px;">${outlet.category} • Status: <b>${outlet.status}</b></span>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;padding-top:6px;border-top:1px dashed #CBD5E1;">
-              <span style="font-size:10.5px;font-weight:800;color:#0284C7;">🚗 ${travelText}</span>
-              <button type="button" onclick="startNavigationTo(${outlet.lat}, ${outlet.lng}, '${safeName}')" style="padding:4px 10px;border-radius:8px;background:#0284C7;color:#FFFFFF;border:none;font-size:10px;font-weight:800;cursor:pointer;box-shadow:0 2px 5px rgba(2,132,199,0.35);">
-                🧭 Go To
-              </button>
+
+        // MODE 2: Ikon Toko SVG Detail dengan Auto-Scale sesuai Zoom (zoom >= 14)
+        const isKpp = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
+        const storeSvg = isKpp ? `
+          <svg viewBox="0 0 44 44" width="${isCurrentTarget ? 30 : 26}" height="${isCurrentTarget ? 30 : 26}" style="width:${isCurrentTarget ? 30 : 26}px;height:${isCurrentTarget ? 30 : 26}px;display:block;" xmlns="http://www.w3.org/2000/svg">
+            <rect x="7" y="16" width="30" height="22" rx="2.5" fill="#FFFFFF" stroke="#065F46" stroke-width="2"/>
+            <rect x="11" y="21" width="10" height="8" rx="1.2" fill="#ECFDF5" stroke="#059669" stroke-width="1.3"/>
+            <rect x="24" y="21" width="9" height="16" rx="1.2" fill="#10B981" stroke="#065F46" stroke-width="1.3"/>
+            <circle cx="26" cy="29.5" r="0.9" fill="#ECFDF5"/>
+            <path d="M3 16 L8 6 L36 6 L41 16 Z" fill="#059669" stroke="#065F46" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M3 16 Q8 19.5 13 16 Q17.5 19.5 22 16 Q26.5 19.5 31 16 Q36 19.5 41 16" fill="#059669" stroke="#065F46" stroke-width="1.3"/>
+            <text x="22" y="13.8" text-anchor="middle" fill="#FFFFFF" font-family="Plus Jakarta Sans, Inter, sans-serif" font-weight="900" font-size="7.2" letter-spacing="0.6">KPP</text>
+          </svg>
+        ` : getOutletStoreSvg(outlet.status, isCurrentTarget);
+
+        const labelColor = isCurrentTarget ? '#0284C7' : (isKpp ? '#047857' : '#0F172A');
+        const labelText = state.isSupervisorOrAbove ? `${outlet.reg} • ${outlet.id}` : outlet.id;
+        const targetClass = isCurrentTarget ? 'is-target-label' : '';
+        const outletScale = isCurrentTarget ? Math.max(0.55, zScale) : zScale;
+
+        const pinHtml = `
+          <div style="width:82px;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${outletScale.toFixed(3)});transform-origin:center bottom;transition:transform 0.18s ease;">
+            <span class="outlet-id-label ${targetClass}" style="color:${labelColor};line-height:1;margin-bottom:1px;white-space:nowrap;">
+              ${labelText}
+            </span>
+            ${storeSvg}
+          </div>
+        `;
+        const markerIcon = L.divIcon({
+          html: pinHtml,
+          className: 'gojek-vehicle-wrapper',
+          iconSize: [82, 42],
+          iconAnchor: [41, 40]
+        });
+
+        const marker = L.marker([outlet.lat, outlet.lng], {
+          icon: markerIcon,
+          zIndexOffset: isCurrentTarget ? 800 : 100
+        });
+
+        marker.on('click', () => {
+          state.selectedTargetOutletId = outlet.id;
+          if (state.lat !== null && state.lng !== null) {
+            drawRouteToTargetOutlet(state.lat, state.lng, true);
+          }
+          const distMeters = calcDistanceMeters(state.lat, state.lng, outlet.lat, outlet.lng);
+          const travelText = formatTravelEstimate(distMeters);
+          const safeName = String(outlet.name || '').replace(/'/g, "\\'");
+
+          marker.bindPopup(`
+            <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:190px;">
+              <span style="background:#EFF6FF;color:#1D4ED8;font-size:9px;font-weight:800;padding:1px 6px;border-radius:5px;border:1px solid #BFDBFE;">REG: ${outlet.reg}</span>
+              <strong style="font-size:12px;color:#0F172A;display:block;margin-top:3px;">${outlet.id} • ${outlet.name}</strong>
+              <span style="font-size:10px;color:#64748B;display:block;margin-top:2px;">${outlet.category} • Status: <b>${outlet.status}</b></span>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;padding-top:6px;border-top:1px dashed #CBD5E1;">
+                <span style="font-size:10.5px;font-weight:800;color:#0284C7;">🚗 ${travelText}</span>
+                <button type="button" onclick="startNavigationTo(${outlet.lat}, ${outlet.lng}, '${safeName}')" style="padding:4px 10px;border-radius:8px;background:#0284C7;color:#FFFFFF;border:none;font-size:10px;font-weight:800;cursor:pointer;box-shadow:0 2px 5px rgba(2,132,199,0.35);">
+                  🧭 Go To
+                </button>
+              </div>
             </div>
-          </div>
-        `).openPopup();
-      });
-
-      circlePin.addTo(outletMarkersLayer);
-      return;
-    }
-
-   // MODE 2: Ikon Toko SVG Detail (Saat zoom dekat >= 15 atau user SR)
-    const isKpp = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
-    const storeSvg = isKpp ? `
-      <svg viewBox="0 0 44 44" width="${isCurrentTarget ? 30 : 26}" height="${isCurrentTarget ? 30 : 26}" style="width:${isCurrentTarget ? 30 : 26}px;height:${isCurrentTarget ? 30 : 26}px;display:block;" xmlns="http://www.w3.org/2000/svg">
-        <!-- Badan Rumah Putih dengan Garis Tepi Hijau Tua -->
-        <rect x="7" y="16" width="30" height="22" rx="2.5" fill="#FFFFFF" stroke="#065F46" stroke-width="2"/>
-        <!-- Jendela Kiri -->
-        <rect x="11" y="21" width="10" height="8" rx="1.2" fill="#ECFDF5" stroke="#059669" stroke-width="1.3"/>
-        <!-- Pintu Hijau -->
-        <rect x="24" y="21" width="9" height="16" rx="1.2" fill="#10B981" stroke="#065F46" stroke-width="1.3"/>
-        <circle cx="26" cy="29.5" r="0.9" fill="#ECFDF5"/>
-        <!-- Atap Hijau Solid -->
-        <path d="M3 16 L8 6 L36 6 L41 16 Z" fill="#059669" stroke="#065F46" stroke-width="1.5" stroke-linejoin="round"/>
-        <path d="M3 16 Q8 19.5 13 16 Q17.5 19.5 22 16 Q26.5 19.5 31 16 Q36 19.5 41 16" fill="#059669" stroke="#065F46" stroke-width="1.3"/>
-        <!-- Tulisan KPP Putih Tegas di Tengah Atap -->
-        <text x="22" y="13.8" text-anchor="middle" fill="#FFFFFF" font-family="Plus Jakarta Sans, Inter, sans-serif" font-weight="900" font-size="7.2" letter-spacing="0.6">KPP</text>
-      </svg>
-    ` : getOutletStoreSvg(outlet.status, isCurrentTarget);
-
-    const labelColor = isCurrentTarget ? '#0284C7' : (isKpp ? '#047857' : '#0F172A');
-    const labelText = state.isSupervisorOrAbove ? `${outlet.reg} • ${outlet.id}` : outlet.id;
-    const targetClass = isCurrentTarget ? 'is-target-label' : '';
-
-    const pinHtml = `
-      <div style="width:82px;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;">
-        <span class="outlet-id-label ${targetClass}" style="color:${labelColor};line-height:1;margin-bottom:1px;white-space:nowrap;">
-          ${labelText}
-        </span>
-        ${storeSvg}
-      </div>
-    `;
-    const markerIcon = L.divIcon({
-      html: pinHtml,
-      className: 'gojek-vehicle-wrapper',
-      iconSize: [82, 42],
-      iconAnchor: [41, 40]
-    });
-
-    const marker = L.marker([outlet.lat, outlet.lng], {
-      icon: markerIcon,
-      zIndexOffset: isCurrentTarget ? 800 : 100
-    });
-
-    marker.on('click', () => {
-      state.selectedTargetOutletId = outlet.id;
-      if (state.lat !== null && state.lng !== null) {
-        drawRouteToTargetOutlet(state.lat, state.lng, true);
-      }
-      const distMeters = calcDistanceMeters(state.lat, state.lng, outlet.lat, outlet.lng);
-      const travelText = formatTravelEstimate(distMeters);
-      const safeName = String(outlet.name || '').replace(/'/g, "\\'");
-
-      marker.bindPopup(`
-        <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:190px;">
-          <span style="background:#EFF6FF;color:#1D4ED8;font-size:9px;font-weight:800;padding:1px 6px;border-radius:5px;border:1px solid #BFDBFE;">REG: ${outlet.reg}</span>
-          <strong style="font-size:12px;color:#0F172A;display:block;margin-top:3px;">${outlet.id} • ${outlet.name}</strong>
-          <span style="font-size:10px;color:#64748B;display:block;margin-top:2px;">${outlet.category} • Status: <b>${outlet.status}</b></span>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;padding-top:6px;border-top:1px dashed #CBD5E1;">
-            <span style="font-size:10.5px;font-weight:800;color:#0284C7;">🚗 ${travelText}</span>
-            <button type="button" onclick="startNavigationTo(${outlet.lat}, ${outlet.lng}, '${safeName}')" style="padding:4px 10px;border-radius:8px;background:#0284C7;color:#FFFFFF;border:none;font-size:10px;font-weight:800;cursor:pointer;box-shadow:0 2px 5px rgba(2,132,199,0.35);">
-              🧭 Go To
-            </button>
-          </div>
-        </div>
-      `).openPopup();
-    });
+          `).openPopup();
+        });
         marker.addTo(outletMarkersLayer);
       });
+
+
+      
 
       if (recalcRoute && state.lat !== null && state.lng !== null) {
         fitMapToUserAndTargetOutlet(state.lat, state.lng, false);

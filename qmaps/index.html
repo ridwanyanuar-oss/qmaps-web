@@ -11211,7 +11211,7 @@ function updateMlShowcaseStage(u) {
               </div>
               <!-- Baris 3: Wh + Distance kM -->
               <div class="flex items-center justify-between gap-1 text-[7.5px] font-normal text-slate-400 leading-tight">
-                <span class="truncate text-emerald-300/90">${u.wh || '-'}</span>
+                <span class="truncate text-emerald-300/90">${formatShortWhCode(u.wh)}</span>
                 <span class="font-normal ${isActive ? 'text-emerald-300' : 'text-slate-400'} shrink-0">${distBadge}</span>
               </div>
             </div>

@@ -3369,11 +3369,11 @@ async function requestCameraAndMicPermission() {
                   </div>
                 </div>
 
-                <!-- Tab Filter: ALL | ACTIVE | NON ACTIVE -->
+                <!-- Tab Filter: ALL | ON | OFF -->
                 <div class="px-1.5 py-1 border-b border-white/15 grid grid-cols-3 gap-0.5 text-[7px] font-semibold shrink-0 bg-slate-950/25">
                   <button type="button" data-roster-filter="ALL" onclick="setUserRosterFilter('ALL')" class="roster-filter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition truncate">ALL (<span id="rosterCountAll">0</span>)</button>
-                  <button type="button" data-roster-filter="ACTIVE" onclick="setUserRosterFilter('ACTIVE')" class="roster-filter-btn py-1 rounded bg-slate-950/35 text-emerald-300 hover:bg-slate-950/55 cursor-pointer transition truncate">ACTIVE (<span id="rosterCountAct">0</span>)</button>
-                  <button type="button" data-roster-filter="NON" onclick="setUserRosterFilter('NON')" class="roster-filter-btn py-1 rounded bg-slate-950/35 text-rose-300 hover:bg-slate-950/55 cursor-pointer transition truncate">NON ACTIVE (<span id="rosterCountNon">0</span>)</button>
+                  <button type="button" data-roster-filter="ACTIVE" onclick="setUserRosterFilter('ACTIVE')" class="roster-filter-btn py-1 rounded bg-slate-950/35 text-emerald-300 hover:bg-slate-950/55 cursor-pointer transition truncate">ON (<span id="rosterCountAct">0</span>)</button>
+                  <button type="button" data-roster-filter="NON" onclick="setUserRosterFilter('NON')" class="roster-filter-btn py-1 rounded bg-slate-950/35 text-rose-300 hover:bg-slate-950/55 cursor-pointer transition truncate">OFF (<span id="rosterCountNon">0</span>)</button>
                 </div>
               
 
@@ -10384,6 +10384,7 @@ window.setOutletSubDrawerFilter = function(statusMode) {
     function formatShortWhCode(rawWh) {
       const w = String(rawWh || '').trim().toUpperCase();
       if (!w || w === '-') return '-';
+      if (w.includes('AMO') && w.includes('BANJARMASIN')) return 'AMO_BJM';
       if (w.includes('BANJARMASIN')) return 'BJM';
       if (w.includes('BATULICIN')) return 'BTL';
       if (w.includes('HULU SUNGAI') || w.includes('HULUSUNGAI')) return 'HLS';
@@ -10969,7 +10970,7 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
 
 
     
-    function updateMlShowcaseStage(u) {
+function updateMlShowcaseStage(u) {
       const stageEl = document.getElementById('mlShowcaseVehicleStage');
       const avatarBox = document.getElementById('mlShowcaseAvatarBox');
       const statusPill = document.getElementById('mlShowcaseStatusPill');
@@ -10988,25 +10989,32 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
       renderRealistic3dShowcaseCanvas(stageEl, vType, isActive);
 
       if (avatarBox) {
-        avatarBox.innerHTML = getUserAvatarHtml(u, 'w-full h-full rounded-[14px] text-xl');
+        avatarBox.innerHTML = getUserAvatarHtml(u, 'w-full h-full rounded-[10px] text-xs');
       }
       if (statusPill) {
         statusPill.textContent = isActive ? '● ONLINE' : '● OFFLINE';
         statusPill.className = isActive
-          ? 'mt-1.5 px-2 py-0.5 rounded-full text-[7.5px] font-black tracking-wider uppercase bg-emerald-500/25 text-emerald-300 border border-emerald-400/50'
-          : 'mt-1.5 px-2 py-0.5 rounded-full text-[7.5px] font-black tracking-wider uppercase bg-rose-500/25 text-rose-300 border border-rose-400/50';
+          ? 'mt-1 px-1.5 py-0.5 rounded-full text-[6.5px] font-normal tracking-wide uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+          : 'mt-1 px-1.5 py-0.5 rounded-full text-[6.5px] font-normal tracking-wide uppercase bg-rose-500/20 text-rose-300 border border-rose-400/40';
       }
-      if (nameEl) nameEl.textContent = `${u.name || '-'} (${u.region || '-'})`;
+
+      const whShort = formatShortWhCode(u.wh);
+      const regClean = String(u.region || '-').trim();
+
+      if (nameEl) {
+        nameEl.textContent = u.name || '-';
+      }
       if (subEl) {
-        const unitStr = String(u.unit || 'MOTOR').toUpperCase();
-        const posStr = String(u.position || 'USER').toUpperCase();
-        subEl.textContent = `${posStr} • ${unitStr} • ${u.wh || '-'}`;
+        subEl.textContent = isFieldStaff
+          ? `${posUp || '-'} | ${regClean} | ${whShort}`
+          : `${posUp || '-'} | ${whShort}`;
         subEl.className = isActive
-          ? 'text-[8.5px] font-extrabold text-emerald-300 tracking-wider uppercase truncate'
-          : 'text-[8.5px] font-extrabold text-rose-300 tracking-wider uppercase truncate';
+          ? 'text-[7.5px] font-normal text-emerald-300 tracking-wide truncate'
+          : 'text-[7.5px] font-normal text-rose-300 tracking-wide truncate';
       }
     }
 
+    
     
     function updateUserStatusListSummary() {
       const users = Array.isArray(state.srPoints) ? state.srPoints : [];

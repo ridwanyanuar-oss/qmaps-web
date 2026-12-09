@@ -3207,17 +3207,6 @@ async function requestCameraAndMicPermission() {
                     </svg>
                     <span id="drawerOutletCountBadge" class="text-[7px] font-black text-amber-200 leading-none mt-0.5">0</span>
                   </button>
-
-<!-- 4D. Tombol Baru: List Outlet KPP (Tepat di Bawah Tombol CUST) -->
-                  <button id="toggleKppRosterDrawerBtn" type="button" onclick="toggleKppRosterSubDrawer(event)" title="Daftar Outlet KPP & Sorot Panah di Peta"
-                    class="relative w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-emerald-400/80 text-emerald-300 shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none">
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                    </svg>
-                    <span class="text-[7px] font-black text-emerald-200 leading-none mt-0.5">KPP</span>
-                  </button>
-
-                  
                 </div>
 
                 <!-- Grup Tombol Bawah (Zoom & Layer Peta) -->
@@ -6183,11 +6172,10 @@ const badgeLabel = isFieldStaff
       return '#EF4444';
     }
 
-
-
-function renderOutletsOnMap(recalcRoute = true) {
+    function renderOutletsOnMap(recalcRoute = true) {
       if (!gojekMap || !outletMarkersLayer) return;
       outletMarkersLayer.clearLayers();
+
 
       const currentZoom = gojekMap.getZoom();
       const zScale = getMapElementZoomScale();
@@ -6208,15 +6196,8 @@ function renderOutletsOnMap(recalcRoute = true) {
         if (outlet.lat === null || outlet.lng === null || isNaN(outlet.lat) || isNaN(outlet.lng)) return;
 
         const isCurrentTarget = currentTargetId !== null && String(outlet.id) === currentTargetId;
-        const isKppOutlet = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
-        const isKppPointed = Boolean(window.isKppHighlightMode && isKppOutlet);
 
-        // Saat tombol KPP aktif, sembunyikan total seluruh outlet non-KPP di peta
-        if (window.isKppHighlightMode && !isKppOutlet) {
-          return;
-        }
-
-        if (!isCurrentTarget && !isKppPointed) {
+        if (!isCurrentTarget) {
           if (renderedCount >= MAX_MAP_MARKERS) return;
           if (state.outlets.length > 100 && !mapBounds.contains([outlet.lat, outlet.lng])) {
             return;
@@ -6225,8 +6206,9 @@ function renderOutletsOnMap(recalcRoute = true) {
         renderedCount++;
 
         // MODE 1: Titik Proporsional Kecil saat Zoom Out (zoom <= 13)
-        if (useLightweightDots && !isCurrentTarget && !isKppPointed) {
-          const dotColor = isKppOutlet ? '#059669' : getOutletStatusColor(outlet.status, false);
+        if (useLightweightDots && !isCurrentTarget) {
+          const isKppDot = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
+          const dotColor = isKppDot ? '#059669' : getOutletStatusColor(outlet.status, false);
           const dotRadius = currentZoom >= 12 ? 4.2 : (currentZoom >= 10 ? 3.2 : 2.3);
           const circlePin = L.circleMarker([outlet.lat, outlet.lng], {
             radius: dotRadius,
@@ -6264,9 +6246,10 @@ function renderOutletsOnMap(recalcRoute = true) {
           return;
         }
 
-        // MODE 2: Ikon Toko SVG Detail dengan Auto-Scale Presisi saat Zoom Out
-        const storeSvg = isKppOutlet ? `
-          <svg viewBox="0 0 44 44" width="${(isCurrentTarget || isKppPointed) ? 28 : 24}" height="${(isCurrentTarget || isKppPointed) ? 28 : 24}" style="width:${(isCurrentTarget || isKppPointed) ? 28 : 24}px;height:${(isCurrentTarget || isKppPointed) ? 28 : 24}px;display:block;" xmlns="http://www.w3.org/2000/svg">
+        // MODE 2: Ikon Toko SVG Detail dengan Auto-Scale sesuai Zoom (zoom >= 14)
+        const isKpp = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
+        const storeSvg = isKpp ? `
+          <svg viewBox="0 0 44 44" width="${isCurrentTarget ? 30 : 26}" height="${isCurrentTarget ? 30 : 26}" style="width:${isCurrentTarget ? 30 : 26}px;height:${isCurrentTarget ? 30 : 26}px;display:block;" xmlns="http://www.w3.org/2000/svg">
             <rect x="7" y="16" width="30" height="22" rx="2.5" fill="#FFFFFF" stroke="#065F46" stroke-width="2"/>
             <rect x="11" y="21" width="10" height="8" rx="1.2" fill="#ECFDF5" stroke="#059669" stroke-width="1.3"/>
             <rect x="24" y="21" width="9" height="16" rx="1.2" fill="#10B981" stroke="#065F46" stroke-width="1.3"/>
@@ -6277,49 +6260,29 @@ function renderOutletsOnMap(recalcRoute = true) {
           </svg>
         ` : getOutletStoreSvg(outlet.status, isCurrentTarget);
 
-        const kppArrowHtml = isKppPointed
-          ? `<div class="qmaps-target-pointer-arrow" style="position:relative;z-index:25;margin-bottom:1.5px;display:flex;flex-direction:column;align-items:center;">
-               <svg width="20" height="20" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                 <path d="M12 21L4 11h5V3h6v8h5l-8 10z" fill="#EF4444" stroke="#FDE047" stroke-width="1.8" stroke-linejoin="round"/>
-               </svg>
-             </div>`
-          : '';
-
-        const showKppText = currentZoom >= 12 || isCurrentTarget;
-        const labelText = isKppPointed
-          ? `${outlet.name}`
-          : (state.isSupervisorOrAbove ? `${outlet.reg} • ${outlet.id}` : outlet.id);
-
-        const labelPillHtml = isKppPointed
-          ? (showKppText
-              ? `<div style="position:relative;z-index:10;margin-bottom:2px;padding:1.5px 7px;border-radius:999px;background:rgba(15,23,42,0.88);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#FDE047;font-size:8px;font-weight:800;letter-spacing:0.3px;border:1.2px solid #FACC15;box-shadow:0 2px 6px rgba(0,0,0,0.35);text-shadow:0 1px 2px rgba(0,0,0,0.85);white-space:nowrap;">
-                   ${labelText}
-                 </div>`
-              : '')
-          : `<span class="outlet-id-label ${isCurrentTarget ? 'is-target-label' : ''}" style="color:${isCurrentTarget ? '#0284C7' : (isKppOutlet ? '#047857' : '#0F172A')};line-height:1;margin-bottom:1px;white-space:nowrap;">
-               ${labelText}
-             </span>`;
-
-        // Auto mengecil presisi mengikuti zScale pada semua level zoom out
-        const outletScale = isCurrentTarget ? Math.max(0.45, zScale) : zScale;
+        const labelColor = isCurrentTarget ? '#0284C7' : (isKpp ? '#047857' : '#0F172A');
+        const labelText = state.isSupervisorOrAbove ? `${outlet.reg} • ${outlet.id}` : outlet.id;
+        const targetClass = isCurrentTarget ? 'is-target-label' : '';
+        const outletScale = isCurrentTarget ? Math.max(0.55, zScale) : zScale;
 
         const pinHtml = `
-          <div style="width:104px;height:78px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${outletScale.toFixed(3)});transform-origin:52px 76px;transition:transform 0.16s ease;">
-            ${kppArrowHtml}
-            ${labelPillHtml}
+          <div style="width:82px;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${outletScale.toFixed(3)});transform-origin:center bottom;transition:transform 0.18s ease;">
+            <span class="outlet-id-label ${targetClass}" style="color:${labelColor};line-height:1;margin-bottom:1px;white-space:nowrap;">
+              ${labelText}
+            </span>
             ${storeSvg}
           </div>
         `;
         const markerIcon = L.divIcon({
           html: pinHtml,
           className: 'gojek-vehicle-wrapper',
-          iconSize: [104, 78],
-          iconAnchor: [52, 76]
+          iconSize: [82, 42],
+          iconAnchor: [41, 40]
         });
 
         const marker = L.marker([outlet.lat, outlet.lng], {
           icon: markerIcon,
-          zIndexOffset: isCurrentTarget ? 800 : (isKppPointed ? 600 : 100)
+          zIndexOffset: isCurrentTarget ? 800 : 100
         });
 
         marker.on('click', () => {
@@ -6348,6 +6311,9 @@ function renderOutletsOnMap(recalcRoute = true) {
         marker.addTo(outletMarkersLayer);
       });
 
+
+      
+
       if (recalcRoute && state.lat !== null && state.lng !== null) {
         fitMapToUserAndTargetOutlet(state.lat, state.lng, false);
         if (!state.isSupervisorOrAbove || state.selectedTargetOutletId) {
@@ -6357,8 +6323,6 @@ function renderOutletsOnMap(recalcRoute = true) {
         }
       }
     }
-
-    
 
     function renderStyledRoadPolyline(latLngCoords, isFallback = false) {
       if (!gojekMap) return;
@@ -10307,9 +10271,6 @@ const sdSection = document.getElementById('tab-salesdetail');
 
     let currentOutletSubFilter = 'ALL';
 
-window.isKppOnlySubDrawer = false;
-    window.isKppHighlightMode = false;
-
     window.closeAllMapSubDrawers = function() {
       ['userRosterSubDrawer', 'outletRosterSubDrawer'].forEach(id => {
         const el = document.getElementById(id);
@@ -10318,11 +10279,6 @@ window.isKppOnlySubDrawer = false;
           el.classList.remove('flex');
         }
       });
-      window.isKppOnlySubDrawer = false;
-      if (window.isKppHighlightMode) {
-        window.isKppHighlightMode = false;
-        renderOutletsOnMap(false);
-      }
     };
 
     window.toggleOutletRosterSubDrawer = function(e) {
@@ -10340,88 +10296,15 @@ window.isKppOnlySubDrawer = false;
         userSub.classList.remove('flex');
       }
 
-      const wasKppMode = window.isKppOnlySubDrawer;
-      window.isKppOnlySubDrawer = false;
-      window.isKppHighlightMode = false;
-
-      const willOpen = sub.classList.contains('hidden') || wasKppMode;
+      const willOpen = sub.classList.contains('hidden');
       sub.classList.toggle('hidden', !willOpen);
       sub.classList.toggle('flex', willOpen);
-
-      const headerTitle = sub.querySelector('span.uppercase');
-      if (headerTitle) headerTitle.textContent = 'OUTLET CALLSHEET';
-
-      renderOutletsOnMap(false);
 
       if (willOpen) {
         document.getElementById('radarRadiusMenu')?.classList.add('hidden');
         document.getElementById('mapLayerPickerBar')?.classList.add('hidden');
         renderOutletSubDrawerList();
         setTimeout(() => document.getElementById('subDrawerOutletSearchInput')?.focus(), 120);
-      }
-    };
-
-    window.toggleKppRosterSubDrawer = function(e) {
-      if (e) e.stopPropagation();
-      const sub = document.getElementById('outletRosterSubDrawer');
-      const userSub = document.getElementById('userRosterSubDrawer');
-      if (!sub) return;
-
-      if (typeof applyMapLeftDrawerState === 'function' && isMapLeftDrawerHidden) {
-        applyMapLeftDrawerState(false);
-      }
-
-      if (userSub) {
-        userSub.classList.add('hidden');
-        userSub.classList.remove('flex');
-      }
-
-      const willOpen = sub.classList.contains('hidden') || !window.isKppOnlySubDrawer;
-      window.isKppOnlySubDrawer = willOpen;
-      window.isKppHighlightMode = willOpen;
-
-      sub.classList.toggle('hidden', !willOpen);
-      sub.classList.toggle('flex', willOpen);
-
-      const headerTitle = sub.querySelector('span.uppercase');
-      if (headerTitle) {
-        headerTitle.textContent = willOpen ? 'OUTLET KPP ONLY' : 'OUTLET CALLSHEET';
-      }
-
-      renderOutletsOnMap(false);
-
-      if (willOpen) {
-        document.getElementById('radarRadiusMenu')?.classList.add('hidden');
-        document.getElementById('mapLayerPickerBar')?.classList.add('hidden');
-        renderOutletSubDrawerList();
-
-        // Auto Zoom-Out Peta agar semua outlet KPP + lokasi user masuk dalam 1 Proper Frame View
-        if (gojekMap) {
-          const kppPoints = [];
-          if (state.lat !== null && state.lng !== null) {
-            kppPoints.push([state.lat, state.lng]);
-          }
-          (state.outlets || []).forEach(o => {
-            const isKpp = String(o.kppStatus || '').trim().toUpperCase() === 'KPP';
-            if (isKpp && o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng)) {
-              kppPoints.push([o.lat, o.lng]);
-            }
-          });
-
-          if (kppPoints.length > 0) {
-            const bounds = L.latLngBounds(kppPoints);
-            const leftPad = window.innerWidth >= 768 ? 340 : 60;
-            if (bounds.isValid()) {
-              gojekMap.fitBounds(bounds, {
-                paddingTopLeft: [leftPad, 70],
-                paddingBottomRight: [60, 60],
-                maxZoom: 16,
-                animate: true,
-                duration: 0.9
-              });
-            }
-          }
-        }
       }
     };
 
@@ -10536,9 +10419,6 @@ let outletSubDrawerSortedCache = [];
       }
     }
 
-
-
-
     function renderOutletSubDrawerList() {
       const container = document.getElementById('outletSubDrawerCardsContainer');
       if (!container) return;
@@ -10549,9 +10429,6 @@ let outletSubDrawerSortedCache = [];
 
       outletSubDrawerSortedCache = list
         .filter(o => {
-          if (window.isKppOnlySubDrawer && String(o.kppStatus || '').trim().toUpperCase() !== 'KPP') {
-            return false;
-          }
           const matchSt = currentOutletSubFilter === 'ALL' || o.status === currentOutletSubFilter;
           const matchQ = !q ||
             String(o.id || '').toLowerCase().includes(q) ||

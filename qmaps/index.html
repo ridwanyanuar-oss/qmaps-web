@@ -3185,19 +3185,29 @@ async function requestCameraAndMicPermission() {
                       <line x1="17" y1="9" x2="23" y2="15" stroke-linecap="round" />
                     </svg>
                   </button>
+                  
 
-                  <!-- 4B. Tombol List User Active / Non-Active -->
-                  <button id="toggleUserRosterDrawerBtn" type="button" onclick="toggleUserRosterSubDrawer(event)" title="Daftar User Active & Non-Active (3D Showcase)"
-                    class="relative w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-sky-400/80 text-sky-300 shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none">
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                      <circle cx="9" cy="7" r="4" />
-                      <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                    </svg>
-                    <span id="drawerUserActiveBadge" class="text-[7.5px] font-black text-emerald-300 leading-none mt-0.5">0</span>
+                  <!-- 4B. Tombol List User Active (Hijau) / Non-Active (Merah) -->
+                  <button id="toggleUserRosterDrawerBtn" type="button" onclick="toggleUserRosterSubDrawer(event)" title="Daftar User Active (Hijau) & Non-Active (Merah)"
+                    class="relative w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-sky-400/80 shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none px-0.5">
+                    <!-- Dua Ikon Orang: Kiri Hijau (Active), Kanan Merah (Non-Active) -->
+                    <div class="flex items-center justify-center -space-x-0.5 leading-none">
+                      <svg class="w-3 h-3 text-emerald-400 drop-shadow-[0_0_3px_rgba(52,211,153,0.6)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="7" r="4" />
+                        <path d="M5.5 21v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2" />
+                      </svg>
+                      <svg class="w-3 h-3 text-rose-400 drop-shadow-[0_0_3px_rgba(251,113,133,0.6)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="7" r="4" />
+                        <path d="M5.5 21v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2" />
+                      </svg>
+                    </div>
+                    <!-- Angka Active (Hijau) / Non-Active (Merah) -->
+                    <div class="text-[6.5px] font-extrabold leading-none mt-0.5 tracking-tighter whitespace-nowrap">
+                      <span id="drawerUserActiveBadge" class="text-emerald-300">0</span><span class="text-white/50">/</span><span id="drawerUserNonActiveBadge" class="text-rose-400">0</span>
+                    </div>
                   </button>
 
+                  
                   <!-- 4C. Tombol Baru: List Outlet Callsheet (Tepat di Bawah Daftar User) -->
                   <button id="toggleOutletRosterDrawerBtn" type="button" onclick="toggleOutletRosterSubDrawer(event)" title="Daftar Outlet Callsheet & Navigasi Peta"
                     class="relative w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-amber-400/80 text-amber-300 shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none">
@@ -10994,6 +11004,7 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
       const nonActiveCount = users.length - activeCount;
 
       setSafeText('drawerUserActiveBadge', activeCount);
+      setSafeText('drawerUserNonActiveBadge', nonActiveCount);
       setSafeText('rosterCountAll', users.length);
       setSafeText('rosterCountAct', activeCount);
       setSafeText('rosterCountNon', nonActiveCount);

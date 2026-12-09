@@ -100,13 +100,15 @@
 
 
 /* === MOBILE LEGENDS 3D ISOMETRIC TURNTABLE SHOWCASE & PEDESTAL === */
-    @keyframes qmapsMlTurntable3D {
-      0%   { transform: perspective(520px) rotateX(38deg) rotateZ(0deg) scale(1.12); }
-      25%  { transform: perspective(520px) rotateX(38deg) rotateZ(90deg) scale(1.14); }
-      50%  { transform: perspective(520px) rotateX(38deg) rotateZ(180deg) scale(1.12); }
-      75%  { transform: perspective(520px) rotateX(38deg) rotateZ(270deg) scale(1.14); }
-      100% { transform: perspective(520px) rotateX(38deg) rotateZ(360deg) scale(1.12); }
+   @keyframes qmapsMlTurntable3D {
+      0%   { transform: perspective(380px) rotateX(48deg) rotateZ(0deg) translateY(0px) scale(1.22); }
+      25%  { transform: perspective(380px) rotateX(48deg) rotateZ(90deg) translateY(-2px) scale(1.25); }
+      50%  { transform: perspective(380px) rotateX(48deg) rotateZ(180deg) translateY(0px) scale(1.22); }
+      75%  { transform: perspective(380px) rotateX(48deg) rotateZ(270deg) translateY(-2px) scale(1.25); }
+      100% { transform: perspective(380px) rotateX(48deg) rotateZ(360deg) translateY(0px) scale(1.22); }
     }
+
+    
     @keyframes qmapsMlPedestalSpin {
       0%   { transform: rotateX(68deg) rotateZ(0deg); }
       100% { transform: rotateX(68deg) rotateZ(360deg); }
@@ -4415,165 +4417,196 @@ async function requestCameraAndMicPermission() {
     // =========================================================================
     // 1. IKON KENDARAAN 3D REALISTIS & IKON OUTLET MINI SVG (RINGAN UNTUK APK)
     // =========================================================================
-    function getGoCarVan3DSvg(w = 52, h = 78) {
+function getGoCarVan3DSvg(w = 52, h = 78) {
       return `
-        <svg viewBox="0 0 84 128" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;" xmlns="http://www.w3.org/2000/svg">
+        <svg viewBox="0 0 110 130" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <linearGradient id="vanBodyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#E2E8F0"/>
-              <stop offset="20%" stop-color="#FFFFFF"/>
-              <stop offset="80%" stop-color="#FFFFFF"/>
+            <linearGradient id="gmapVanRoof" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#FFFFFF"/>
+              <stop offset="60%" stop-color="#F1F5F9"/>
               <stop offset="100%" stop-color="#CBD5E1"/>
             </linearGradient>
-            <linearGradient id="oceanLineGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#0284C7"/>
-              <stop offset="50%" stop-color="#0369A1"/>
-              <stop offset="100%" stop-color="#075985"/>
+            <linearGradient id="gmapVanSide" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#CBD5E1"/>
+              <stop offset="100%" stop-color="#64748B"/>
             </linearGradient>
-            <linearGradient id="glassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient id="gmapVanGlass" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="#0F172A"/>
-              <stop offset="50%" stop-color="#1E293B"/>
-              <stop offset="100%" stop-color="#334155"/>
+              <stop offset="55%" stop-color="#1E293B"/>
+              <stop offset="100%" stop-color="#38BDF8"/>
+            </linearGradient>
+            <linearGradient id="gmapOceanStripe" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#0284C7"/>
+              <stop offset="100%" stop-color="#0369A1"/>
             </linearGradient>
           </defs>
-          <rect x="16" y="15" width="54" height="104" rx="16" fill="#0F172A" opacity="0.28"/>
-          <path d="M17 41 L8 44 L9 49 L17 47 Z" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.3"/>
-          <path d="M67 41 L76 44 L75 49 L67 47 Z" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.3"/>
-          <rect x="17" y="10" width="50" height="108" rx="15" fill="url(#vanBodyGrad)" stroke="#475569" stroke-width="1.4"/>
-          <path d="M26 14 L28 31 M58 14 L56 31" stroke="#0284C7" stroke-width="2.4" stroke-linecap="round"/>
-          <path d="M22 13 Q27 11 32 14 L30 18 L21 17 Z" fill="#FEF08A"/>
-          <path d="M62 13 Q57 11 52 14 L54 18 L63 17 Z" fill="#FEF08A"/>
-          <path d="M22 33 Q42 28 62 33 L59 49 Q42 46 25 49 Z" fill="url(#glassGrad)"/>
-          <path d="M27 35 L39 33 L35 46 L26 47 Z" fill="#FFFFFF" opacity="0.22"/>
-          <rect x="23" y="51" width="38" height="48" rx="6" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="1.2"/>
-          <rect x="24" y="52" width="3.8" height="46" rx="1.8" fill="url(#oceanLineGrad)"/>
-          <rect x="56.2" y="52" width="3.8" height="46" rx="1.8" fill="url(#oceanLineGrad)"/>
-          <text x="42" y="79" text-anchor="middle" fill="#0369A1" font-family="Plus Jakarta Sans, Inter, sans-serif" font-weight="900" font-size="11.5" letter-spacing="1.4">ESSE</text>
-          <line x1="30" y1="83.5" x2="54" y2="83.5" stroke="#0284C7" stroke-width="1.5" stroke-linecap="round"/>
-          <path d="M25 101 Q42 103 59 101 L61 110 Q42 113 23 110 Z" fill="url(#glassGrad)"/>
-          <rect x="21" y="112" width="9" height="3.2" rx="1.5" fill="#EF4444"/>
-          <rect x="54" y="112" width="9" height="3.2" rx="1.5" fill="#EF4444"/>
+          <!-- Bayangan 3D Lembut di Bawah Mobil -->
+          <ellipse cx="56" cy="74" rx="34" ry="50" fill="#020617" opacity="0.34"/>
+          <!-- Roda 3D Kiri & Kanan -->
+          <rect x="20" y="34" width="9" height="20" rx="4" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+          <rect x="81" y="34" width="9" height="20" rx="4" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+          <rect x="20" y="84" width="9" height="20" rx="4" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+          <rect x="81" y="84" width="9" height="20" rx="4" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+          <!-- Dinding Bodi Bawah 3D (Efek Ketebalan Tinggi Mobil) -->
+          <rect x="24" y="18" width="62" height="102" rx="18" fill="url(#gmapVanSide)" stroke="#334155" stroke-width="1.5"/>
+          <!-- Spion Kiri & Kanan 3D -->
+          <path d="M24 44 L13 47 L15 53 L24 50 Z" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.4"/>
+          <path d="M86 44 L97 47 L95 53 L86 50 Z" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.4"/>
+          <!-- Kap Mesin & Atap 3D Bervolume -->
+          <rect x="27" y="13" width="56" height="98" rx="16" fill="url(#gmapVanRoof)" stroke="#64748B" stroke-width="1.3"/>
+          <!-- Lampu Depan LED 3D -->
+          <path d="M31 16 Q38 13 44 17 L41 21 L30 20 Z" fill="#FEF08A" stroke="#F59E0B" stroke-width="0.8"/>
+          <path d="M79 16 Q72 13 66 17 L69 21 L80 20 Z" fill="#FEF08A" stroke="#F59E0B" stroke-width="0.8"/>
+          <!-- Kaca Depan Panoramik 3D Miring -->
+          <path d="M31 35 Q55 28 79 35 L75 53 Q55 49 35 53 Z" fill="url(#gmapVanGlass)"/>
+          <path d="M37 37 L53 34 L48 49 L36 50 Z" fill="#FFFFFF" opacity="0.28"/>
+          <!-- Kabin Atap ESSE -->
+          <rect x="33" y="55" width="44" height="44" rx="7" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="1.3"/>
+          <rect x="34" y="56" width="4.5" height="42" rx="2" fill="url(#gmapOceanStripe)"/>
+          <rect x="71.5" y="56" width="4.5" height="42" rx="2" fill="url(#gmapOceanStripe)"/>
+          <text x="55" y="81" text-anchor="middle" fill="#0369A1" font-family="system-ui, sans-serif" font-weight="900" font-size="12.5" letter-spacing="1.4">ESSE</text>
+          <!-- Kaca Belakang 3D & Lampu Rem -->
+          <path d="M36 101 Q55 104 74 101 L77 109 Q55 113 33 109 Z" fill="url(#gmapVanGlass)"/>
+          <rect x="31" y="113" width="11" height="3.8" rx="1.8" fill="#EF4444"/>
+          <rect x="68" y="113" width="11" height="3.8" rx="1.8" fill="#EF4444"/>
         </svg>
       `;
     }
 
     function getPoliceCar3DSvg(w = 50, h = 76) {
       return `
-        <svg viewBox="0 0 84 128" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;" xmlns="http://www.w3.org/2000/svg">
+        <svg viewBox="0 0 110 130" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <linearGradient id="policeWhiteGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#E2E8F0"/>
-              <stop offset="22%" stop-color="#FFFFFF"/>
-              <stop offset="78%" stop-color="#FFFFFF"/>
-              <stop offset="100%" stop-color="#CBD5E1"/>
+            <linearGradient id="gmapPolBody" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#FFFFFF"/>
+              <stop offset="65%" stop-color="#E2E8F0"/>
+              <stop offset="100%" stop-color="#94A3B8"/>
             </linearGradient>
-            <linearGradient id="policeNavyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#0F172A"/>
+            <linearGradient id="gmapPolNavy" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#020617"/>
               <stop offset="50%" stop-color="#1E293B"/>
               <stop offset="100%" stop-color="#0F172A"/>
             </linearGradient>
-            <linearGradient id="policeGlassGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#020617"/>
-              <stop offset="50%" stop-color="#1E293B"/>
-              <stop offset="100%" stop-color="#334155"/>
-            </linearGradient>
           </defs>
-          <rect x="16" y="15" width="54" height="104" rx="17" fill="#0F172A" opacity="0.28"/>
-          <path d="M17 42 L8 45 L9 50 L17 48 Z" fill="#1E293B" stroke="#0F172A" stroke-width="1.2"/>
-          <path d="M67 42 L76 45 L75 50 L67 48 Z" fill="#1E293B" stroke="#0F172A" stroke-width="1.2"/>
-          <rect x="17" y="10" width="50" height="108" rx="16" fill="url(#policeWhiteGrad)" stroke="#334155" stroke-width="1.5"/>
-          <path d="M22 12 Q42 9 62 12 L59 34 Q42 30 25 34 Z" fill="url(#policeNavyGrad)"/>
-          <path d="M25 31 Q42 27 59 31" stroke="#38BDF8" stroke-width="1.8" fill="none"/>
-          <path d="M22 13 Q27 11 32 14 L30 18 L21 17 Z" fill="#FEF08A"/>
-          <path d="M62 13 Q57 11 52 14 L54 18 L63 17 Z" fill="#FEF08A"/>
-          <path d="M22 35 Q42 30 62 35 L58 51 Q42 48 26 51 Z" fill="url(#policeGlassGrad)"/>
-          <path d="M27 37 L39 35 L35 48 L26 49 Z" fill="#FFFFFF" opacity="0.22"/>
-          <rect x="24" y="52" width="36" height="45" rx="7" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
-          <rect x="18" y="52" width="4.5" height="45" rx="2" fill="#1E293B"/>
-          <rect x="61.5" y="52" width="4.5" height="45" rx="2" fill="#1E293B"/>
-          <text x="42" y="84" text-anchor="middle" fill="#0F172A" font-family="Plus Jakarta Sans, Inter, sans-serif" font-weight="900" font-size="9.5" letter-spacing="1.2">POLICE</text>
-          <rect x="22" y="61" width="40" height="8.5" rx="3.5" fill="#0F172A" stroke="#475569" stroke-width="1"/>
-          <rect x="24" y="62.5" width="14.5" height="5.5" rx="2" fill="#EF4444"/>
-          <rect x="39.5" y="62.5" width="5" height="5.5" rx="1" fill="#F8FAFC"/>
-          <rect x="45.5" y="62.5" width="14.5" height="5.5" rx="2" fill="#2563EB"/>
-          <circle cx="31" cy="65" r="8" fill="#EF4444" opacity="0.25"/>
-          <circle cx="53" cy="65" r="8" fill="#3B82F6" opacity="0.25"/>
-          <path d="M26 98 Q42 100 58 98 L60 107 Q42 110 24 107 Z" fill="url(#policeGlassGrad)"/>
-          <path d="M23 107 Q42 110 61 107 L59 116 Q42 118 25 116 Z" fill="url(#policeNavyGrad)"/>
-          <rect x="21" y="112" width="9" height="3.2" rx="1.5" fill="#EF4444"/>
-          <rect x="54" y="112" width="9" height="3.2" rx="1.5" fill="#EF4444"/>
+          <!-- Bayangan 3D -->
+          <ellipse cx="56" cy="74" rx="34" ry="50" fill="#020617" opacity="0.38"/>
+          <!-- 4 Ban 3D -->
+          <rect x="20" y="34" width="9" height="20" rx="4" fill="#020617" stroke="#475569" stroke-width="1.2"/>
+          <rect x="81" y="34" width="9" height="20" rx="4" fill="#020617" stroke="#475569" stroke-width="1.2"/>
+          <rect x="20" y="84" width="9" height="20" rx="4" fill="#020617" stroke="#475569" stroke-width="1.2"/>
+          <rect x="81" y="84" width="9" height="20" rx="4" fill="#020617" stroke="#475569" stroke-width="1.2"/>
+          <!-- Sisi Bodi Bawah 3D -->
+          <rect x="24" y="18" width="62" height="102" rx="18" fill="#334155" stroke="#0F172A" stroke-width="1.6"/>
+          <!-- Spion -->
+          <path d="M24 44 L13 47 L15 53 L24 50 Z" fill="#1E293B" stroke="#0F172A" stroke-width="1.2"/>
+          <path d="M86 44 L97 47 L95 53 L86 50 Z" fill="#1E293B" stroke="#0F172A" stroke-width="1.2"/>
+          <!-- Atap & Kap 3D -->
+          <rect x="27" y="13" width="56" height="98" rx="16" fill="url(#gmapPolBody)" stroke="#1E293B" stroke-width="1.4"/>
+          <!-- Kap Mesin Hitam-Navy Patroli -->
+          <path d="M31 15 Q55 11 79 15 L75 36 Q55 32 35 36 Z" fill="url(#gmapPolNavy)"/>
+          <path d="M31 16 Q38 13 44 17 L41 21 L30 20 Z" fill="#FEF08A"/>
+          <path d="M79 16 Q72 13 66 17 L69 21 L80 20 Z" fill="#FEF08A"/>
+          <!-- Kaca Depan -->
+          <path d="M31 37 Q55 31 79 37 L74 54 Q55 50 36 54 Z" fill="#0F172A"/>
+          <path d="M37 39 L53 36 L48 50 L36 51 Z" fill="#FFFFFF" opacity="0.25"/>
+          <!-- Atap Putih & Sirene LED 3D -->
+          <rect x="33" y="55" width="44" height="42" rx="8" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
+          <rect x="28" y="55" width="4.5" height="42" rx="2" fill="#0F172A"/>
+          <rect x="77.5" y="55" width="4.5" height="42" rx="2" fill="#0F172A"/>
+          <rect x="31" y="63" width="48" height="9.5" rx="4" fill="#020617" stroke="#64748B" stroke-width="1.1"/>
+          <rect x="33.5" y="65" width="17" height="5.5" rx="2" fill="#EF4444"/>
+          <rect x="52" y="65" width="6" height="5.5" rx="1" fill="#FFFFFF"/>
+          <rect x="59.5" y="65" width="17" height="5.5" rx="2" fill="#2563EB"/>
+          <circle cx="41" cy="68" r="10" fill="#EF4444" opacity="0.3"/>
+          <circle cx="69" cy="68" r="10" fill="#3B82F6" opacity="0.3"/>
+          <text x="55" y="87" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-weight="900" font-size="10" letter-spacing="1.2">POLICE</text>
+          <!-- Bagasi Belakang & Lampu Rem -->
+          <path d="M35 98 Q55 101 75 98 L77 109 Q55 113 33 109 Z" fill="url(#gmapPolNavy)"/>
+          <rect x="31" y="113" width="11" height="3.8" rx="1.8" fill="#EF4444"/>
+          <rect x="68" y="113" width="11" height="3.8" rx="1.8" fill="#EF4444"/>
         </svg>
       `;
     }
 
     function getGoRideMotor3DSvg(w = 46, h = 64) {
       return `
-        <svg viewBox="0 0 80 112" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;" xmlns="http://www.w3.org/2000/svg">
+        <svg viewBox="0 0 92 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <linearGradient id="oceanBikeBody" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#38BDF8"/>
-              <stop offset="50%" stop-color="#0284C7"/>
-              <stop offset="100%" stop-color="#075985"/>
-            </linearGradient>
-            <linearGradient id="oceanJacketGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#0EA5E9"/>
-              <stop offset="55%" stop-color="#0369A1"/>
-              <stop offset="100%" stop-color="#1E3A8A"/>
-            </linearGradient>
-            <linearGradient id="oceanHelmetGrad" x1="20%" y1="10%" x2="80%" y2="90%">
+            <linearGradient id="gmapBikeShell" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="#7DD3FC"/>
-              <stop offset="45%" stop-color="#0284C7"/>
+              <stop offset="50%" stop-color="#0284C7"/>
               <stop offset="100%" stop-color="#0C4A6E"/>
             </linearGradient>
+            <radialGradient id="gmapHelmet3D" cx="35%" cy="30%" r="65%">
+              <stop offset="0%" stop-color="#BAE6FD"/>
+              <stop offset="45%" stop-color="#0284C7"/>
+              <stop offset="100%" stop-color="#082F49"/>
+            </radialGradient>
           </defs>
-          <ellipse cx="42" cy="59" rx="18" ry="38" fill="#0F172A" opacity="0.26"/>
-          <rect x="36" y="10" width="8" height="22" rx="4" fill="#1E293B"/>
-          <path d="M35 14 L28 4 L52 4 L45 14 Z" fill="#FEF08A" opacity="0.48"/>
-          <path d="M32 20 Q40 13 48 20 L46 33 L34 33 Z" fill="url(#oceanBikeBody)" stroke="#0C4A6E" stroke-width="1"/>
-          <line x1="40" y1="17" x2="40" y2="29" stroke="#E0F2FE" stroke-width="1.5" stroke-linecap="round"/>
-          <rect x="19" y="31" width="42" height="4.5" rx="2.2" fill="#334155"/>
-          <ellipse cx="20" cy="29" rx="4" ry="2.5" fill="#0F172A" stroke="#38BDF8" stroke-width="1"/>
-          <ellipse cx="60" cy="29" rx="4" ry="2.5" fill="#0F172A" stroke="#38BDF8" stroke-width="1"/>
-          <rect x="35" y="77" width="10" height="22" rx="4.5" fill="#1E293B"/>
-          <path d="M29 61 L51 61 L48 87 L32 87 Z" fill="url(#oceanBikeBody)" stroke="#0C4A6E" stroke-width="1"/>
-          <rect x="35" y="86" width="10" height="3" rx="1.5" fill="#EF4444"/>
-          <rect x="23" y="38" width="34" height="28" rx="13" fill="url(#oceanJacketGrad)" stroke="#0C4A6E" stroke-width="1.2"/>
-          <path d="M26 42 L22 34 M54 42 L58 34" stroke="#0284C7" stroke-width="5.5" stroke-linecap="round"/>
-          <path d="M27 46 L31 46 M49 46 L53 46" stroke="#BAE6FD" stroke-width="1.6" stroke-linecap="round"/>
-          <circle cx="40" cy="48" r="12.5" fill="url(#oceanHelmetGrad)" stroke="#082F49" stroke-width="1.2"/>
-          <path d="M30 43 Q40 37 50 43 Q48 47 40 46 Q32 47 30 43 Z" fill="#0F172A"/>
-          <path d="M33 42 Q40 39 45 41" stroke="#E0F2FE" stroke-width="1.3" stroke-linecap="round" opacity="0.8"/>
+          <!-- Bayangan 3D -->
+          <ellipse cx="47" cy="64" rx="22" ry="42" fill="#020617" opacity="0.34"/>
+          <!-- Ban Depan & Belakang -->
+          <rect x="41" y="12" width="10" height="24" rx="5" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+          <rect x="40" y="82" width="12" height="24" rx="5" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+          <!-- Sorot Lampu Depan -->
+          <path d="M40 16 L31 4 L61 4 L52 16 Z" fill="#FEF08A" opacity="0.52"/>
+          <!-- Batok Depan & Stang 3D -->
+          <path d="M36 23 Q46 15 56 23 L54 37 L38 37 Z" fill="url(#gmapBikeShell)" stroke="#082F49" stroke-width="1.2"/>
+          <rect x="21" y="34" width="50" height="5.5" rx="2.7" fill="#1E293B" stroke="#64748B" stroke-width="0.9"/>
+          <ellipse cx="23" cy="31" rx="4.5" ry="2.8" fill="#0F172A" stroke="#38BDF8" stroke-width="1.1"/>
+          <ellipse cx="69" cy="31" rx="4.5" ry="2.8" fill="#0F172A" stroke="#38BDF8" stroke-width="1.1"/>
+          <!-- Bodi Belakang Motor -->
+          <path d="M34 65 L58 65 L54 92 L38 92 Z" fill="url(#gmapBikeShell)" stroke="#082F49" stroke-width="1.2"/>
+          <rect x="40" y="91" width="12" height="3.5" rx="1.6" fill="#EF4444"/>
+          <!-- Jaket Pengendara 3D -->
+          <rect x="26" y="41" width="40" height="31" rx="15" fill="#0369A1" stroke="#082F49" stroke-width="1.3"/>
+          <path d="M30 46 L25 37 M62 46 L67 37" stroke="#0284C7" stroke-width="6" stroke-linecap="round"/>
+          <!-- Helm 3D Mengkilap -->
+          <circle cx="46" cy="52" r="14.5" fill="url(#gmapHelmet3D)" stroke="#082F49" stroke-width="1.4"/>
+          <path d="M34 46 Q46 39 58 46 Q55 51 46 50 Q37 51 34 46 Z" fill="#020617"/>
+          <path d="M38 45 Q46 42 53 44" stroke="#E0F2FE" stroke-width="1.5" stroke-linecap="round" opacity="0.85"/>
         </svg>
       `;
     }
-function getRedMotor3DSvg(w = 34, h = 46) {
+
+    function getRedMotor3DSvg(w = 34, h = 46) {
       return `
-        <svg viewBox="0 0 80 112" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;" xmlns="http://www.w3.org/2000/svg">
-          <ellipse cx="42" cy="59" rx="18" ry="38" fill="#0F172A" opacity="0.28"/>
-          <rect x="36" y="10" width="8" height="22" rx="4" fill="#1E293B"/>
-          <path d="M32 20 Q40 13 48 20 L46 33 L34 33 Z" fill="#DC2626" stroke="#7F1D1D" stroke-width="1.2"/>
-          <rect x="19" y="31" width="42" height="4.5" rx="2.2" fill="#334155"/>
-          <rect x="35" y="77" width="10" height="22" rx="4.5" fill="#1E293B"/>
-          <path d="M29 61 L51 61 L48 87 L32 87 Z" fill="#DC2626" stroke="#7F1D1D" stroke-width="1.2"/>
-          <rect x="23" y="38" width="34" height="28" rx="13" fill="#B91C1C" stroke="#7F1D1D" stroke-width="1.2"/>
-          <circle cx="40" cy="48" r="12.5" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.2"/>
-          <path d="M30 43 Q40 37 50 43 Q48 47 40 46 Q32 47 30 43 Z" fill="#0F172A"/>
+        <svg viewBox="0 0 92 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="47" cy="64" rx="22" ry="42" fill="#020617" opacity="0.34"/>
+          <rect x="41" y="12" width="10" height="24" rx="5" fill="#0F172A"/>
+          <path d="M36 23 Q46 15 56 23 L54 37 L38 37 Z" fill="#DC2626" stroke="#7F1D1D" stroke-width="1.2"/>
+          <rect x="21" y="34" width="50" height="5.5" rx="2.7" fill="#1E293B"/>
+          <rect x="40" y="82" width="12" height="24" rx="5" fill="#0F172A"/>
+          <path d="M34 65 L58 65 L54 92 L38 92 Z" fill="#DC2626" stroke="#7F1D1D" stroke-width="1.2"/>
+          <rect x="26" y="41" width="40" height="31" rx="15" fill="#991B1B" stroke="#7F1D1D" stroke-width="1.3"/>
+          <circle cx="46" cy="52" r="14.5" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.4"/>
+          <path d="M34 46 Q46 39 58 46 Q55 51 46 50 Q37 51 34 46 Z" fill="#020617"/>
         </svg>
       `;
     }
 
     function getRedVan3DSvg(w = 36, h = 52) {
       return `
-        <svg viewBox="0 0 84 128" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;" xmlns="http://www.w3.org/2000/svg">
-          <rect x="16" y="15" width="54" height="104" rx="16" fill="#0F172A" opacity="0.28"/>
-          <rect x="17" y="10" width="50" height="108" rx="15" fill="#DC2626" stroke="#7F1D1D" stroke-width="1.5"/>
-          <path d="M22 33 Q42 28 62 33 L59 49 Q42 46 25 49 Z" fill="#0F172A"/>
-          <rect x="23" y="51" width="38" height="48" rx="6" fill="#FEE2E2" stroke="#991B1B" stroke-width="1.2"/>
-          <text x="42" y="79" text-anchor="middle" fill="#991B1B" font-family="Plus Jakarta Sans, sans-serif" font-weight="900" font-size="11">OFF</text>
-          <path d="M25 101 Q42 103 59 101 L61 110 Q42 113 23 110 Z" fill="#0F172A"/>
+        <svg viewBox="0 0 110 130" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="56" cy="74" rx="34" ry="50" fill="#020617" opacity="0.36"/>
+          <rect x="20" y="34" width="9" height="20" rx="4" fill="#0F172A"/>
+          <rect x="81" y="34" width="9" height="20" rx="4" fill="#0F172A"/>
+          <rect x="20" y="84" width="9" height="20" rx="4" fill="#0F172A"/>
+          <rect x="81" y="84" width="9" height="20" rx="4" fill="#0F172A"/>
+          <rect x="24" y="18" width="62" height="102" rx="18" fill="#7F1D1D" stroke="#450A0A" stroke-width="1.5"/>
+          <rect x="27" y="13" width="56" height="98" rx="16" fill="#DC2626" stroke="#7F1D1D" stroke-width="1.3"/>
+          <path d="M31 35 Q55 28 79 35 L75 53 Q55 49 35 53 Z" fill="#0F172A"/>
+          <rect x="33" y="55" width="44" height="44" rx="7" fill="#FEE2E2" stroke="#991B1B" stroke-width="1.3"/>
+          <text x="55" y="81" text-anchor="middle" fill="#991B1B" font-family="system-ui, sans-serif" font-weight="900" font-size="12">OFF</text>
+          <path d="M36 101 Q55 104 74 101 L77 109 Q55 113 33 109 Z" fill="#0F172A"/>
         </svg>
       `;
     }
+
+
+
+
+    
     function getOutletStoreSvg(status, isSelectedTarget = false) {
       let awningDark = '#DC2626';
       let awningLight = '#FCA5A5';

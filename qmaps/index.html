@@ -5122,7 +5122,7 @@ function getMapElementZoomScale() {
         : (isVan ? getGoCarVan3DSvg() : getGoRideMotor3DSvg());
       const regText = (state.currentUser && state.currentUser.region) ? state.currentUser.region : 'REG';
 
-      if (!vehicleMarker) {
+     
         const zScale = getMapElementZoomScale();
       const baseVehScale = 0.75 * zScale;
       const showOwnBadge = !gojekMap || gojekMap.getZoom() >= 10;
@@ -5726,7 +5726,7 @@ let livePeersSyncTimer = null;
         srMarker.bindPopup(`
           <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:190px;line-height:1.35;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
-              <span style="background:#7C3AED;color:#FFFFFF;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;">${posUp \vert{}\vert{} 'REG'} •${sr.region}</span>
+              <span style="background:#7C3AED;color:#FFFFFF;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;">${posUp || 'REG'} • ${sr.region}</span>
               <span style="background:#DCFCE7;color:#15803D;font-size:9px;font-weight:800;padding:2px 6px;border-radius:6px;">✓ AKTIF</span>
             </div>
             <div style="font-size:12px;font-weight:800;color:#0F172A;">${sr.name}</div>
@@ -5834,6 +5834,8 @@ let livePeersSyncTimer = null;
         stopRadarDetectorLoop();
       }
     }
+
+      
     
 
     

@@ -10529,6 +10529,9 @@ let outletSubDrawerSortedCache = [];
       }
     }
 
+
+
+
     function renderOutletSubDrawerList() {
       const container = document.getElementById('outletSubDrawerCardsContainer');
       if (!container) return;
@@ -10539,12 +10542,10 @@ let outletSubDrawerSortedCache = [];
 
       outletSubDrawerSortedCache = list
         .filter(o => {
-          outletSubDrawerSortedCache = list
-     .filter(o => {
-       if (window.isKppOnlySubDrawer && String(o.kppStatus || '').trim().toUpperCase() !== 'KPP') {
-         return false;
-       }
-       const matchSt = currentOutletSubFilter === 'ALL' || o.status === currentOutletSubFilter;
+          if (window.isKppOnlySubDrawer && String(o.kppStatus || '').trim().toUpperCase() !== 'KPP') {
+            return false;
+          }
+          const matchSt = currentOutletSubFilter === 'ALL' || o.status === currentOutletSubFilter;
           const matchQ = !q ||
             String(o.id || '').toLowerCase().includes(q) ||
             String(o.name || '').toLowerCase().includes(q) ||

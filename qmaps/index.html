@@ -201,65 +201,120 @@
     }
 
 
-/* === ANIMASI MERCUSUAR BURJ KHALIFA WH, PEMANCAR BERPUTAR & SONAR LISTRIK === */
-   @keyframes qmapsWhRainbowBeacon {
+/* === PEMANCAR NYALA API PERTAMINA (MERAH -> REDUP -> BIRU -> REDUP -> HIJAU -> REDUP) & ATMOSFER RADIASI === */
+    @keyframes qmapsWhPertaminaFlameBeacon {
       0%, 100% {
         fill: #ef4444;
         stroke: #fecaca;
-        filter: drop-shadow(0 0 8px #ef4444) drop-shadow(0 0 16px #ef4444);
-        transform: scale(0.92);
+        opacity: 1;
+        filter: drop-shadow(0 0 10px #ef4444) drop-shadow(0 0 22px #dc2626);
+        transform: scale(1.32);
       }
-      20% {
-        fill: #eab308;
-        stroke: #fef08a;
-        filter: drop-shadow(0 0 9px #eab308) drop-shadow(0 0 18px #facc15);
-        transform: scale(1.25);
+      16% {
+        fill: #7f1d1d;
+        stroke: #991b1b;
+        opacity: 0.25;
+        filter: drop-shadow(0 0 2px #7f1d1d);
+        transform: scale(0.72);
       }
-      40% {
-        fill: #22c55e;
-        stroke: #bbf7d0;
-        filter: drop-shadow(0 0 9px #22c55e) drop-shadow(0 0 18px #4ade80);
-        transform: scale(1.0);
-      }
-      60% {
+      33% {
         fill: #3b82f6;
         stroke: #bfdbfe;
-        filter: drop-shadow(0 0 9px #3b82f6) drop-shadow(0 0 18px #60a5fa);
-        transform: scale(1.28);
+        opacity: 1;
+        filter: drop-shadow(0 0 10px #3b82f6) drop-shadow(0 0 22px #2563eb);
+        transform: scale(1.35);
       }
-      80% {
-        fill: #f97316;
-        stroke: #fed7aa;
-        filter: drop-shadow(0 0 9px #f97316) drop-shadow(0 0 18px #fb923c);
-        transform: scale(1.05);
+      50% {
+        fill: #1e3a8a;
+        stroke: #1d4ed8;
+        opacity: 0.25;
+        filter: drop-shadow(0 0 2px #1e3a8a);
+        transform: scale(0.72);
+      }
+      66% {
+        fill: #22c55e;
+        stroke: #bbf7d0;
+        opacity: 1;
+        filter: drop-shadow(0 0 10px #22c55e) drop-shadow(0 0 22px #16a34a);
+        transform: scale(1.35);
+      }
+      83% {
+        fill: #14532d;
+        stroke: #15803d;
+        opacity: 0.25;
+        filter: drop-shadow(0 0 2px #14532d);
+        transform: scale(0.72);
       }
     }
-    @keyframes qmapsWhRainbowSweep {
+
+    @keyframes qmapsWhPertaminaSweep {
       0%, 100% {
-        fill: rgba(239, 68, 68, 0.65);
+        fill: rgba(239, 68, 68, 0.72);
         stroke: #ef4444;
+        opacity: 0.95;
       }
-      20% {
-        fill: rgba(234, 179, 8, 0.65);
-        stroke: #eab308;
+      16% {
+        fill: rgba(127, 29, 29, 0.12);
+        stroke: #7f1d1d;
+        opacity: 0.2;
       }
-      40% {
-        fill: rgba(34, 197, 94, 0.65);
-        stroke: #22c55e;
-      }
-      60% {
-        fill: rgba(59, 130, 246, 0.65);
+      33% {
+        fill: rgba(59, 130, 246, 0.72);
         stroke: #3b82f6;
+        opacity: 0.95;
       }
-      80% {
-        fill: rgba(249, 115, 22, 0.65);
-        stroke: #f97316;
+      50% {
+        fill: rgba(30, 58, 138, 0.12);
+        stroke: #1e3a8a;
+        opacity: 0.2;
+      }
+      66% {
+        fill: rgba(34, 197, 94, 0.72);
+        stroke: #22c55e;
+        opacity: 0.95;
+      }
+      83% {
+        fill: rgba(20, 83, 45, 0.12);
+        stroke: #14532d;
+        opacity: 0.2;
       }
     }
+
+    @keyframes qmapsWhAtmospherePulse {
+      0%, 100% {
+        transform: translate(-50%, -50%) scale(0.85);
+        opacity: 0.65;
+        background: radial-gradient(circle, rgba(239, 68, 68, 0.55) 0%, rgba(239, 68, 68, 0.18) 45%, transparent 72%);
+      }
+      16% {
+        transform: translate(-50%, -50%) scale(0.55);
+        opacity: 0.15;
+      }
+      33% {
+        transform: translate(-50%, -50%) scale(1.15);
+        opacity: 0.7;
+        background: radial-gradient(circle, rgba(59, 130, 246, 0.55) 0%, rgba(59, 130, 246, 0.18) 45%, transparent 72%);
+      }
+      50% {
+        transform: translate(-50%, -50%) scale(0.55);
+        opacity: 0.15;
+      }
+      66% {
+        transform: translate(-50%, -50%) scale(1.15);
+        opacity: 0.7;
+        background: radial-gradient(circle, rgba(34, 197, 94, 0.55) 0%, rgba(34, 197, 94, 0.18) 45%, transparent 72%);
+      }
+      83% {
+        transform: translate(-50%, -50%) scale(0.55);
+        opacity: 0.15;
+      }
+    }
+
     @keyframes qmapsWhRadarDishSpin {
       0%   { transform: rotate(0deg); }
       100% { transform: rotate(360deg); }
     }
+
     @keyframes qmapsWhElectricSonar {
       0% {
         transform: translate(-50%, -50%) scale(0.18);
@@ -274,6 +329,48 @@
       }
     }
 
+    .qmaps-wh-beacon-tip {
+      transform-box: fill-box;
+      transform-origin: center center;
+      animation: qmapsWhPertaminaFlameBeacon 3.6s ease-in-out infinite;
+    }
+    .qmaps-wh-rainbow-beam {
+      animation: qmapsWhPertaminaSweep 3.6s ease-in-out infinite;
+    }
+    .qmaps-wh-atmosphere-aura {
+      position: absolute;
+      left: 50%;
+      top: 22px;
+      width: 68px;
+      height: 68px;
+      border-radius: 9999px;
+      filter: blur(5px);
+      animation: qmapsWhAtmospherePulse 3.6s ease-in-out infinite;
+      pointer-events: none;
+    }
+    .qmaps-wh-radar-spinner {
+      transform-box: fill-box;
+      transform-origin: center center;
+      animation: qmapsWhRadarDishSpin 2.4s linear infinite;
+    }
+    .qmaps-wh-electric-ring {
+      position: absolute;
+      left: 50%;
+      bottom: 6px;
+      width: 74px;
+      height: 74px;
+      border-radius: 9999px;
+      border: 1.1px solid #38bdf8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.85), inset 0 0 5px rgba(125, 211, 252, 0.55);
+      animation: qmapsWhElectricSonar 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      pointer-events: none;
+    }
+    .qmaps-wh-electric-ring.is-delay {
+      animation-delay: 1.2s;
+      border-color: #7dd3fc;
+    }
+    
+    
 
     @keyframes qmapsWhMeteorImpact {
       0%   { transform: scale(0.4); opacity: 1; }
@@ -299,7 +396,31 @@
       animation: qmapsWhMeteorImpact 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
 
-    
+    /* === METEOR BIRU SOFT EDGES UNTUK RADAR USER TERDEKAT === */
+    @keyframes qmapsRadarBlueMeteorFlow {
+      0% {
+        stroke-dashoffset: 100;
+      }
+      100% {
+        stroke-dashoffset: -100;
+      }
+    }
+    .qmaps-radar-blue-arc {
+      fill: none;
+      stroke-linecap: round;
+    }
+    .qmaps-radar-blue-meteor-glow {
+      fill: none;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.85)) drop-shadow(0 0 16px rgba(14, 165, 233, 0.55));
+      animation: qmapsRadarBlueMeteorFlow 2.1s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+    }
+    .qmaps-radar-blue-meteor-core {
+      fill: none;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 5px #7dd3fc);
+      animation: qmapsRadarBlueMeteorFlow 2.1s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+    }
     
 /* Kilau Gold Emas Mengkilat untuk Rumah Outlet KPP */
     .outlet-kpp-gold-wrap {
@@ -5955,6 +6076,7 @@ function getBurjKhalifaOfficeSvg() {
           <div style="position:relative;width:96px;height:148px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${zScale.toFixed(3)});transform-origin:center bottom;transition:transform 0.18s ease;">
             <div class="qmaps-wh-electric-ring" style="width:74px;height:74px;bottom:6px;"></div>
             <div class="qmaps-wh-electric-ring is-delay" style="width:74px;height:74px;bottom:6px;"></div>
+            <div class="qmaps-wh-atmosphere-aura"></div>
 
             <div style="display:${showWhBadge ? 'block' : 'none'};position:relative;z-index:10;margin-bottom:2px;padding:1.5px 8px;border-radius:999px;background:rgba(2,6,23,0.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#7DD3FC;font-size:8px;font-weight:700;letter-spacing:0.4px;border:1px solid rgba(56,189,248,0.65);box-shadow:0 2px 6px rgba(0,0,0,0.4);white-space:nowrap;">
               ${wh.code} • WH
@@ -6619,90 +6741,79 @@ const badgeLabel = isFieldStaff
       });
 
       if (usersWithin1Km.length > 0 && state.lat !== null && state.lng !== null) {
-        if (!document.getElementById('qmapsMovingArrowStyle')) {
-          const arrowStyle = document.createElement('style');
-          arrowStyle.id = 'qmapsMovingArrowStyle';
-          arrowStyle.textContent = `
-            @keyframes qmapsArrowSlideLoop {
-              0% {
-                transform: translate(0px, 0px) rotate(var(--arrow-deg)) scale(0.65);
-                opacity: 0;
-              }
-              14% {
-                opacity: 1;
-                transform: translate(calc(var(--arrow-dx) * 0.14), calc(var(--arrow-dy) * 0.14)) rotate(var(--arrow-deg)) scale(1);
-              }
-              82% {
-                opacity: 1;
-                transform: translate(calc(var(--arrow-dx) * 0.88), calc(var(--arrow-dy) * 0.88)) rotate(var(--arrow-deg)) scale(1);
-              }
-              100% {
-                transform: translate(var(--arrow-dx), var(--arrow-dy)) rotate(var(--arrow-deg)) scale(0.75);
-                opacity: 0;
-              }
-            }
-            .qmaps-looping-arrow {
-              animation: qmapsArrowSlideLoop 1.65s cubic-bezier(0.35, 0, 0.25, 1) infinite;
-              will-change: transform, opacity;
-            }
-          `;
-          document.head.appendChild(arrowStyle);
-        }
+        // Bangun kurva Bezier melengkung halus dari posisi user ke target terdekat
+        const buildRadarBlueArc = (startLL, endLL, curveFactor = 0.26, steps = 38) => {
+          const p1 = gojekMap.latLngToLayerPoint(startLL);
+          const p2 = gojekMap.latLngToLayerPoint(endLL);
+          const midX = (p1.x + p2.x) * 0.5;
+          const midY = (p1.y + p2.y) * 0.5;
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const spanPx = Math.hypot(dx, dy);
+          const lift = Math.min(spanPx * 0.28, 42 * Math.max(0.5, zScale));
 
-        const originPt = gojekMap.latLngToLayerPoint([state.lat, state.lng]);
-        const arrowSizePx = Math.max(7, Math.round(14 * zScale));
+          const ctrlX = midX - dy * curveFactor;
+          const ctrlY = midY + dx * curveFactor - lift;
 
-        usersWithin1Km.forEach(({ sr: targetSr }) => {
-          L.polyline(
-            [[state.lat, state.lng], [targetSr.displayLat, targetSr.displayLng]],
-            {
-              color: '#ef4444',
-              weight: Math.max(0.8, 1.8 * zScale),
-              opacity: 0.92,
-              dashArray: `${Math.max(3, Math.round(6 * zScale))},${Math.max(2, Math.round(5 * zScale))}`,
-              className: 'qmaps-red-laser-dashed'
-            }
-          ).addTo(srLaserLayer);
-
-          const targetPt = gojekMap.latLngToLayerPoint([targetSr.displayLat, targetSr.displayLng]);
-          const dx = targetPt.x - originPt.x;
-          const dy = targetPt.y - originPt.y;
-          const distPx = Math.hypot(dx, dy);
-
-          if (distPx > 8) {
-            const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-            const stopOffsetPx = Math.max(6, Math.round(20 * zScale));
-            const travelRatio = Math.max(0.55, (distPx - stopOffsetPx) / distPx);
-            const moveDx = dx * travelRatio;
-            const moveDy = dy * travelRatio;
-
-            const movingArrowIcon = L.divIcon({
-              className: 'gojek-vehicle-wrapper',
-              iconSize: [16, 16],
-              iconAnchor: [8, 8],
-              html: `
-                <div class="qmaps-looping-arrow"
-                     style="--arrow-dx:${moveDx.toFixed(1)}px;--arrow-dy:${moveDy.toFixed(1)}px;--arrow-deg:${angleDeg.toFixed(1)}deg;width:16px;height:16px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 4px rgba(239,68,68,0.95));pointer-events:none;">
-                  <svg width="${arrowSizePx}" height="${arrowSizePx}" viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg">
-                    <polygon points="1,2 13,7 1,12 4.2,7" fill="#ef4444" stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round"/>
-                  </svg>
-                </div>
-              `
-            });
-
-            L.marker([state.lat, state.lng], {
-              icon: movingArrowIcon,
-              interactive: false,
-              zIndexOffset: 960
-            }).addTo(srLaserLayer);
+          const latLngs = [];
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const inv = 1 - t;
+            const x = inv * inv * p1.x + 2 * inv * t * ctrlX + t * t * p2.x;
+            const y = inv * inv * p1.y + 2 * inv * t * ctrlY + t * t * p2.y;
+            latLngs.push(gojekMap.layerPointToLatLng(L.point(x, y)));
           }
+          return latLngs;
+        };
+
+        usersWithin1Km.forEach(({ sr: targetSr }, idx) => {
+          const bendDir = idx % 2 === 0 ? 0.26 : -0.26;
+          const arcCoords = buildRadarBlueArc([state.lat, state.lng], [targetSr.displayLat, targetSr.displayLng], bendDir, 38);
+          const delaySec = (idx * 0.35).toFixed(2);
+
+          // 1. Jalur lintasan tipis biru lembut transparan
+          L.polyline(arcCoords, {
+            color: '#7dd3fc',
+            weight: Math.max(0.8, 1.3 * zScale),
+            opacity: 0.28,
+            interactive: false,
+            className: 'qmaps-radar-blue-arc'
+          }).addTo(srLaserLayer);
+
+          // 2. Pendar luar meteor biru soft edges (aura lembut melebar)
+          const blueMeteorAura = L.polyline(arcCoords, {
+            color: '#38bdf8',
+            weight: Math.max(3.2, 5.4 * zScale),
+            opacity: 0.45,
+            dashArray: '26 174',
+            interactive: false,
+            className: 'qmaps-radar-blue-meteor-glow'
+          }).addTo(srLaserLayer);
+
+          // 3. Inti cahaya meteor biru terang di tengah
+          const blueMeteorCore = L.polyline(arcCoords, {
+            color: '#bae6fd',
+            weight: Math.max(1.5, 2.5 * zScale),
+            opacity: 0.95,
+            dashArray: '14 186',
+            interactive: false,
+            className: 'qmaps-radar-blue-meteor-core'
+          }).addTo(srLaserLayer);
+
+          [blueMeteorAura, blueMeteorCore].forEach(layer => {
+            const pathEl = layer.getElement && layer.getElement();
+            if (pathEl) {
+              pathEl.setAttribute('pathLength', '100');
+              pathEl.style.animationDelay = `${delaySec}s`;
+            }
+          });
         });
 
         if (nearestUserIn1Km) {
           playRadarProximityDetector(nearestUserIn1Km.distance, nearestUserIn1Km.sr.name);
         }
 
-        // Sesuaikan frame view peta agar posisi user & seluruh target yang tersorot garis merah masuk dalam 1 layar
+        // Sesuaikan frame view peta agar posisi user & seluruh target masuk dalam 1 layar
         if (window._fitRadarBoundsPending && gojekMap) {
           window._fitRadarBoundsPending = false;
           const allTargetCoords = [
@@ -6728,10 +6839,6 @@ const badgeLabel = isFieldStaff
         }
       }
     }
-
-      
-    
-
     
 
     

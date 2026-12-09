@@ -6634,13 +6634,31 @@ if (isFirstLock && gojekMap) {
       }
     };
 
-    window.runQmapsLoginVerification = async function(e) {
+
+window.runQmapsLoginVerification = async function(e) {
       if (e && typeof e.preventDefault === 'function') e.preventDefault();
       const nikVal = loginPassInput.value.trim();
 
       if (!nikVal) {
         loginErrorBox.textContent = 'Silakan masukkan NIK Anda terlebih dahulu.';
         loginErrorBox.classList.remove('hidden');
+        return;
+      }
+
+      // === VALIDASI WAJIB GPS TERKUNCI SEBELUM MASUK PORTAL ===
+      const gpsStatusTextEl = document.getElementById('loginGpsStatusText');
+      const isStillDetectingGps = gpsStatusTextEl && gpsStatusTextEl.textContent.toLowerCase().includes('mendeteksi');
+      const hasValidCoords = state.gpsLocked && state.lat !== null && state.lng !== null && !isNaN(state.lat) && !isNaN(state.lng) && (state.lat !== 0 || state.lng !== 0);
+
+      if (!hasValidCoords || isStillDetectingGps) {
+        loginErrorBox.textContent = 'Lokasi GPS belum terkunci ("Mendeteksi Lokasi GPS..."). Pastikan izin lokasi browser/HP aktif dan tunggu koordinat muncul sebelum login.';
+        loginErrorBox.classList.remove('hidden');
+        if (typeof startLiveGpsTracking === 'function') {
+          startLiveGpsTracking(true);
+        }
+        if (typeof showToast === 'function') {
+          showToast('Menunggu kunci koordinat GPS sebelum masuk ke Portal...', 'warning');
+        }
         return;
       }
 
@@ -6660,22 +6678,8 @@ if (isFirstLock && gojekMap) {
       }
 
       try {
-        // Ambil koordinat GPS terkini sebelum verifikasi login dikirim
-        if ('geolocation' in navigator && (state.lat === null || state.lng === null)) {
-          await new Promise((resolve) => {
-            navigator.geolocation.getCurrentPosition(
-              (pos) => {
-                state.lat = pos.coords.latitude;
-                state.lng = pos.coords.longitude;
-                state.gpsLocked = true;
-                resolve();
-              },
-              () => resolve(),
-              { enableHighAccuracy: true, timeout: 6000, maximumAge: 0 }
-            );
-          });
-        }
 
+    
         // Verifikasi langsung ke Cloudflare D1 (/api/login)
         const resp = await fetch('https://ktng.asia/api/login', {
           method: 'POST',

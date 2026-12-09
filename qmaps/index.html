@@ -275,13 +275,9 @@
     }
 
 
-    @keyframes qmapsWhMeteorDash {
-      0% {
-        stroke-dashoffset: 100;
-      }
-      100% {
-        stroke-dashoffset: -100;
-      }
+    @keyframes qmapsWhMeteorImpact {
+      0%   { transform: scale(0.4); opacity: 1; }
+      100% { transform: scale(3.2); opacity: 0; }
     }
     .qmaps-wh-arc-track {
       fill: none;
@@ -290,14 +286,17 @@
     .qmaps-wh-meteor-streak {
       fill: none;
       stroke-linecap: round;
-      filter: drop-shadow(0 0 6px #ffffff) drop-shadow(0 0 12px #bae6fd);
-      animation: qmapsWhMeteorDash 2.4s linear infinite;
+      filter: drop-shadow(0 0 6px #ffffff) drop-shadow(0 0 14px #7dd3fc);
     }
     .qmaps-wh-meteor-head {
       fill: none;
       stroke-linecap: round;
-      filter: drop-shadow(0 0 4px #ffffff);
-      animation: qmapsWhMeteorDash 2.4s linear infinite;
+      filter: drop-shadow(0 0 5px #ffffff);
+    }
+    .qmaps-wh-impact-ring {
+      transform-box: fill-box;
+      transform-origin: center center;
+      animation: qmapsWhMeteorImpact 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
 
     
@@ -5708,33 +5707,39 @@ function getBurjKhalifaOfficeSvg() {
       const showWhBadge = currentZoom >= 9;
 
 
-// 1. Lintasan Busur Lengkung & Meteor Putih Berekor Terbang Antar-WH (BJM <-> BTL <-> HLS)
-      const whPairs = [
-        [QMAPS_WAREHOUSE_LOCATIONS[0], QMAPS_WAREHOUSE_LOCATIONS[1], 0.16, 0],     // BJM -> BTL
-        [QMAPS_WAREHOUSE_LOCATIONS[1], QMAPS_WAREHOUSE_LOCATIONS[0], -0.14, 1.2],  // BTL -> BJM
-        [QMAPS_WAREHOUSE_LOCATIONS[0], QMAPS_WAREHOUSE_LOCATIONS[2], -0.16, 0.5],  // BJM -> HLS
-        [QMAPS_WAREHOUSE_LOCATIONS[2], QMAPS_WAREHOUSE_LOCATIONS[0], 0.14, 1.7],   // HLS -> BJM
-        [QMAPS_WAREHOUSE_LOCATIONS[1], QMAPS_WAREHOUSE_LOCATIONS[2], 0.16, 0.9],   // BTL -> HLS
-        [QMAPS_WAREHOUSE_LOCATIONS[2], QMAPS_WAREHOUSE_LOCATIONS[1], -0.14, 2.1]   // HLS -> BTL
+// 1. Estafet Meteor Berantai 3 Gelombang (BJM -> BTL & HLS -> BTL balas ke HLS & BJM -> HLS balas ke BJM & BTL)
+      const whBjm = QMAPS_WAREHOUSE_LOCATIONS[0];
+      const whBtl = QMAPS_WAREHOUSE_LOCATIONS[1];
+      const whHls = QMAPS_WAREHOUSE_LOCATIONS[2];
+
+      // 6 Lintasan Busur Sangat Melengkung Tinggi (curveFactor besar + archLift tinggi)
+      const allArcSpecs = [
+        { id: 'BJM_TO_BTL', from: whBjm, to: whBtl, bend: 0.48,  lift: 78 },
+        { id: 'BJM_TO_HLS', from: whBjm, to: whHls, bend: -0.48, lift: 78 },
+        { id: 'BTL_TO_HLS', from: whBtl, to: whHls, bend: 0.52,  lift: 84 },
+        { id: 'BTL_TO_BJM', from: whBtl, to: whBjm, bend: -0.36, lift: 56 },
+        { id: 'HLS_TO_BJM', from: whHls, to: whBjm, bend: 0.36,  lift: 56 },
+        { id: 'HLS_TO_BTL', from: whHls, to: whBtl, bend: -0.38, lift: 60 }
       ];
 
-      // Hitung titik puncak menara dalam koordinat peta agar meteor meluncur dari antena puncak gedung
       const spireOffsetPx = 114 * zScale;
       const getSpireLatLng = (wh) => {
         const basePt = gojekMap.latLngToLayerPoint([wh.lat, wh.lng]);
         return gojekMap.layerPointToLatLng(L.point(basePt.x, basePt.y - spireOffsetPx));
       };
 
-      // Bangun kurva Bezier lengkung halus antar 2 titik
-      const buildCurvedArcPoints = (startLL, endLL, curveFactor = 0.16, steps = 36) => {
+      const buildHighCurvedArc = (startLL, endLL, curveFactor = 0.48, archLiftPx = 78, steps = 54) => {
         const p1 = gojekMap.latLngToLayerPoint(startLL);
         const p2 = gojekMap.latLngToLayerPoint(endLL);
         const midX = (p1.x + p2.x) * 0.5;
         const midY = (p1.y + p2.y) * 0.5;
         const dx = p2.x - p1.x;
         const dy = p2.y - p1.y;
+        const spanPx = Math.hypot(dx, dy);
+        const lift = Math.min(spanPx * 0.46, archLiftPx * Math.max(0.45, zScale));
+
         const ctrlX = midX - dy * curveFactor;
-        const ctrlY = midY + dx * curveFactor;
+        const ctrlY = midY + dx * curveFactor - lift;
 
         const latLngs = [];
         for (let i = 0; i <= steps; i++) {
@@ -5747,50 +5752,201 @@ function getBurjKhalifaOfficeSvg() {
         return latLngs;
       };
 
-      whPairs.forEach(([whA, whB, curveBend, delaySec]) => {
-        if (!whA || !whB) return;
+      // Simpan referensi elemen SVG meteor untuk animasi estafet berantai
+      const arcRegistry = {};
+      allArcSpecs.forEach(spec => {
+        if (!spec.from || !spec.to) return;
+        const spireA = getSpireLatLng(spec.from);
+        const spireB = getSpireLatLng(spec.to);
+        const arcCoords = buildHighCurvedArc(spireA, spireB, spec.bend, spec.lift, 54);
 
-        const spireA = getSpireLatLng(whA);
-        const spireB = getSpireLatLng(whB);
-        const arcCoords = buildCurvedArcPoints(spireA, spireB, curveBend, 38);
-
-        // Lapisan 1: Jalur Orbit Tipis Transparan (seperti garis lintasan pada peta cyber)
+        // Garis lintasan tipis transparan
         L.polyline(arcCoords, {
           color: '#94a3b8',
-          weight: Math.max(0.8, 1.35 * zScale),
-          opacity: 0.32,
+          weight: Math.max(0.75, 1.25 * zScale),
+          opacity: 0.28,
           interactive: false,
           className: 'qmaps-wh-arc-track'
         }).addTo(whMarkersLayer);
 
-        // Lapisan 2: Ekor Cahaya Meteor Putih Bercahaya (pathLength="100")
-        const meteorTail = L.polyline(arcCoords, {
+        // Ekor cahaya meteor putih
+        const tailLayer = L.polyline(arcCoords, {
           color: '#e0f2fe',
-          weight: Math.max(1.8, 3.0 * zScale),
-          opacity: 0.9,
-          dashArray: '22 178',
+          weight: Math.max(1.8, 3.1 * zScale),
+          opacity: 0.92,
+          dashArray: '24 220',
+          dashOffset: '26',
           interactive: false,
           className: 'qmaps-wh-meteor-streak'
         }).addTo(whMarkersLayer);
 
-        // Lapisan 3: Inti Kepala Meteor Putih Terang Pekat di Ujung Depan
-        const meteorCore = L.polyline(arcCoords, {
+        // Inti kepala meteor putih pekat
+        const headLayer = L.polyline(arcCoords, {
           color: '#ffffff',
-          weight: Math.max(2.2, 3.6 * zScale),
+          weight: Math.max(2.3, 3.9 * zScale),
           opacity: 1,
-          dashArray: '8 192',
+          dashArray: '8 220',
+          dashOffset: '26',
           interactive: false,
           className: 'qmaps-wh-meteor-head'
         }).addTo(whMarkersLayer);
 
-        [meteorTail, meteorCore].forEach(layer => {
-          const pathEl = layer.getElement && layer.getElement();
-          if (pathEl) {
-            pathEl.setAttribute('pathLength', '100');
-            pathEl.style.animationDelay = `${delaySec}s`;
-          }
-        });
+        const tailEl = tailLayer.getElement && tailLayer.getElement();
+        const headEl = headLayer.getElement && headLayer.getElement();
+        if (tailEl) tailEl.setAttribute('pathLength', '100');
+        if (headEl) headEl.setAttribute('pathLength', '100');
+
+        arcRegistry[spec.id] = { tailEl, headEl, targetWh: spec.to };
       });
+
+      // Kilatan gelombang saat meteor tiba di puncak menara penerima
+      const triggerSpireImpactFlash = (wh) => {
+        if (!gojekMap || !whMarkersLayer || !wh) return;
+        const spireLL = getSpireLatLng(wh);
+        const flashIcon = L.divIcon({
+          className: 'gojek-vehicle-wrapper',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+          html: `<div class="qmaps-wh-impact-ring" style="width:24px;height:24px;border-radius:9999px;border:2px solid #ffffff;box-shadow:0 0 12px #38bdf8,inset 0 0 8px #ffffff;"></div>`
+        });
+        const flashMarker = L.marker(spireLL, { icon: flashIcon, interactive: false, zIndexOffset: 950 }).addTo(whMarkersLayer);
+        setTimeout(() => {
+          if (whMarkersLayer && whMarkersLayer.hasLayer(flashMarker)) {
+            whMarkersLayer.removeLayer(flashMarker);
+          }
+        }, 680);
+      };
+
+      // Kurva progres sinyal realistis:
+      // - Mode 'FAST' (Sinyal Penuh 5G/Fiber): melesat secepat kilat di awal lalu menghunjam tajam
+      // - Mode 'SLOW_SURGE' (Sinyal Padat -> Surge): merayap lambat banget di tengah lintasan lalu melesat cepat di akhir
+      // - Mode 'HEAVY_LAG' (Sinyal Lemah): meluncur pelan & berat sepanjang busur
+      const evalSignalProgress = (u, profile) => {
+        if (profile === 'FAST') {
+          return 1 - Math.pow(1 - u, 2.3);
+        }
+        if (profile === 'SLOW_SURGE') {
+          if (u < 0.62) {
+            return (u / 0.62) * 0.24; // Lambat banget merayap di awal-tengah
+          }
+          const t2 = (u - 0.62) / 0.38;
+          return 0.24 + (t2 * t2) * 0.76; // Melesat cepat banget menuju menara tujuan
+        }
+        // HEAVY_LAG: ritme lambat & berat
+        return u * u * (3 - 2 * u);
+      };
+
+      // Hentikan loop estafet lama jika peta di-render ulang
+      if (window._whMeteorRelayRaf) {
+        cancelAnimationFrame(window._whMeteorRelayRaf);
+        window._whMeteorRelayRaf = null;
+      }
+
+      // 3 Gelombang Berantai dalam 1 Siklus Estafet:
+      // Gelombang 1: BJM menembakkan 2 meteor serentak -> ke BTL & ke HLS
+      // Gelombang 2: Tepat setelah BTL menerima, BTL menembakkan 2 meteor -> ke HLS & ke BJM
+      // Gelombang 3: Tepat setelah HLS menerima, HLS menembakkan 2 meteor -> ke BJM & ke BTL
+      const getDynamicNetworkSpeedFactor = () => {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (!navigator.onLine) return 1.55; // Lambat saat offline
+        if (conn) {
+          if (conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g') return 1.65;
+          if (conn.effectiveType === '3g') return 1.25;
+          if (typeof conn.rtt === 'number' && conn.rtt > 250) return 1.3;
+        }
+        return 1.0;
+      };
+
+      let cycleIndex = 0;
+      let waveIndex = 0;
+      let waveStartTime = performance.now();
+      let waveImpacted = false;
+
+      const WAVE_SEQUENCES = [
+        // Wave 0: BJM menembak 2 meteor (1 ke BTL, 1 ke HLS)
+        () => {
+          const isSurge = cycleIndex % 2 === 0;
+          return [
+            { arcId: 'BJM_TO_BTL', duration: isSurge ? 1650 : 3400, profile: isSurge ? 'FAST' : 'SLOW_SURGE' },
+            { arcId: 'BJM_TO_HLS', duration: isSurge ? 2100 : 3900, profile: isSurge ? 'SLOW_SURGE' : 'HEAVY_LAG' }
+          ];
+        },
+        // Wave 1: BTL menembak 2 meteor (1 ke HLS, 1 ke BJM)
+        () => {
+          const isFast = cycleIndex % 3 !== 1;
+          return [
+            { arcId: 'BTL_TO_HLS', duration: isFast ? 1500 : 3700, profile: isFast ? 'FAST' : 'SLOW_SURGE' },
+            { arcId: 'BTL_TO_BJM', duration: isFast ? 1850 : 3200, profile: 'SLOW_SURGE' }
+          ];
+        },
+        // Wave 2: HLS menembak 2 meteor (1 ke BJM, 1 ke BTL)
+        () => {
+          const isFast = cycleIndex % 2 === 1;
+          return [
+            { arcId: 'HLS_TO_BJM', duration: isFast ? 1550 : 3800, profile: isFast ? 'FAST' : 'HEAVY_LAG' },
+            { arcId: 'HLS_TO_BTL', duration: isFast ? 1900 : 3400, profile: 'SLOW_SURGE' }
+          ];
+        }
+      ];
+
+      let activeShots = WAVE_SEQUENCES[0]();
+
+      const hideAllMeteors = () => {
+        Object.values(arcRegistry).forEach(item => {
+          if (item.tailEl) item.tailEl.style.strokeDashoffset = '26';
+          if (item.headEl) item.headEl.style.strokeDashoffset = '26';
+        });
+      };
+
+      const stepMeteorRelay = (now) => {
+        if (!gojekMap || !whMarkersLayer) return;
+
+        const netMult = getDynamicNetworkSpeedFactor();
+        const elapsed = now - waveStartTime;
+        let maxWaveDur = 0;
+
+        hideAllMeteors();
+
+        activeShots.forEach(shot => {
+          const dur = shot.duration * netMult;
+          if (dur > maxWaveDur) maxWaveDur = dur;
+
+          const reg = arcRegistry[shot.arcId];
+          if (!reg || !reg.tailEl || !reg.headEl) return;
+
+          const rawU = Math.min(1, elapsed / dur);
+          const easedP = evalSignalProgress(rawU, shot.profile);
+
+          // Gerakkan dashoffset dari +26 (sebelum start) hingga -105 (keluar menara tujuan)
+          const offsetVal = (26 - easedP * 131).toFixed(2);
+          reg.tailEl.style.strokeDashoffset = offsetVal;
+          reg.headEl.style.strokeDashoffset = offsetVal;
+        });
+
+        // Picu kilatan dampak cahaya tepat saat meteor mencapai puncak menara penerima
+        if (!waveImpacted && elapsed >= maxWaveDur * 0.92) {
+          waveImpacted = true;
+          activeShots.forEach(shot => {
+            const reg = arcRegistry[shot.arcId];
+            if (reg && reg.targetWh) triggerSpireImpactFlash(reg.targetWh);
+          });
+        }
+
+        // Lanjut ke gelombang berikutnya setelah gelombang saat ini tiba di menara tujuan
+        if (elapsed >= maxWaveDur + 140) {
+          waveIndex = (waveIndex + 1) % 3;
+          if (waveIndex === 0) cycleIndex++;
+          activeShots = WAVE_SEQUENCES[waveIndex]();
+          waveStartTime = now;
+          waveImpacted = false;
+        }
+
+        window._whMeteorRelayRaf = requestAnimationFrame(stepMeteorRelay);
+      };
+
+      window._whMeteorRelayRaf = requestAnimationFrame(stepMeteorRelay);
+
+      
       
 
       // 2. Render 3 Menara Burj Khalifa WH

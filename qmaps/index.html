@@ -3063,46 +3063,33 @@ async function requestCameraAndMicPermission() {
        </div>
         </div>
 
-        <!-- ========================================================= -->
-        <!-- TAB 1: UTAMA (PETA LAPANGAN + RINGKASAN DATA GNIS)        -->
-        <!-- ========================================================= -->
-        <section id="tab-utama" class="flex-1 flex flex-col min-h-0 p-2.5 sm:p-3 gap-2.5">
 
-          <!-- Blok Ringkasan Identitas & Status GPS (Gaya ST.Info GNIS) -->
-          <div class="border border-slate-300 rounded-xs bg-[#F8FAFC] p-2 shrink-0">
-            <div class="flex items-center justify-between mb-1.5">
-              <div class="gnis-section-title">
-                <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span>
-                <span>ST.Info &amp; Field Telemetry</span>
-              </div>
-              <div class="flex items-center gap-2 text-[10px]">
-                <span class="font-mono font-extrabold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-xs" id="liveStopwatch">00 : 00 : 00</span>
-                <button id="startResumeBtn" type="button" disabled class="hidden">TELAH DIMULAI</button>
-              </div>
+ <!-- ========================================================= -->
+        <!-- TAB 2: CUSTOMER INQUIRY (DATA CALLSHEET) -->
+ <!-- ========================================================= -->
+<section id="tab-utama" class="flex-1 flex flex-col w-full min-w-0 min-h-0 p-2.5 sm:p-3 gap-2">
+
+          <!-- Blok Ringkas Telemetry (Region/Scope masuk dalam kurung di samping judul) -->
+          <div class="w-full border border-slate-300 rounded-xs bg-[#F8FAFC] px-2.5 py-1.5 shrink-0 flex items-center justify-between gap-2">
+            <div class="gnis-section-title min-w-0">
+              <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px] shrink-0">▸</span>
+              <span class="truncate">ST.Info &amp; Field Telemetry (<span id="cardRegCode" class="text-blue-700 font-extrabold">-</span>)</span>
             </div>
+            <div class="flex items-center gap-2 text-[10px] shrink-0">
+              <span class="font-mono font-extrabold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-xs" id="liveStopwatch">00 : 00 : 00</span>
+              <button id="startResumeBtn" type="button" disabled class="hidden">TELAH DIMULAI</button>
+            </div>
+          </div>
 
-            <div id="stInfoSummaryGrid" class="grid grid-cols-2 md:grid-cols-6">
-           <div id="regionScopeLabelCell" class="gnis-label-cell">Region / Scope</div>
-           <div class="gnis-value-cell text-blue-700 truncate" id="cardRegCode">-</div>
-
-           <div class="gnis-label-cell">Total Callsheet</div>
-           <div class="gnis-value-cell flex items-center justify-between gap-1">
-             <span id="dashTotalOutletText" class="truncate">Outlet: 0</span>
-             <button id="openMapToCustomerBtn" type="button" class="text-[9.5px] text-blue-600 underline font-bold shrink-0">Daftar</button>
-           </div>
-
-            
-          <!-- Kanvas Peta Interaktif -->
-          <div id="mapContainerBox" class="relative w-full flex-1 min-h-[380px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden">
+          <!-- Kanvas Peta Interaktif Full-Width -->
+          <div id="mapContainerBox" class="relative w-full flex-1 min-h-[420px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden">
             <div id="real3dEarthContainer" class="hidden absolute inset-0 z-20 bg-[#020617] pointer-events-none transition-opacity duration-700"></div>
             <div id="gojekLiveMap" class="w-full h-full z-10"></div>
 
-
-
-            <!-- SWIPE MENU DRAWER KIRI FULL-HEIGHT TRANSPARENT GLASS (TERKUNCI DALAM FRAME PETA) -->
+            <!-- SWIPE MENU DRAWER KIRI FULL-HEIGHT TRANSPARENT GLASS -->
             <div id="mapLeftControlDrawer" class="absolute left-0 top-0 bottom-0 h-full z-40 flex items-center transition-transform duration-300 ease-out" style="transform: translateX(0px);">
-              <!-- Panel Vertikal Memanjang Atas-Bawah (Ultra-Transparent Frosted Glass) -->
-              <div class="h-full w-11 bg-slate-950/35 backdrop-blur-lg border-r border-white/25 shadow-[4px_0_24px_rgba(0,0,0,0.22)] py-3 px-1.5 flex flex-col items-center justify-between">
+              <!-- Panel Vertikal Memanjang Atas-Bawah -->
+              <div class="h-full w-11 bg-slate-950/35 backdrop-blur-lg border-r border-white/25 shadow-[4px_0_24px_rgba(0,0,0,0.22)] py-3 px-1.5 flex flex-col items-center justify-between shrink-0">
                 <!-- Grup Tombol Atas -->
                 <div class="flex flex-col items-center gap-2">
                   <!-- 1. Fullscreen -->
@@ -3163,7 +3150,7 @@ async function requestCameraAndMicPermission() {
                     </svg>
                   </button>
 
-<!-- 4B. Tombol List User Active / Non-Active (Tepat di Bawah Sound) -->
+                  <!-- 4B. Tombol List User Active / Non-Active -->
                   <button id="toggleUserRosterDrawerBtn" type="button" onclick="toggleUserRosterSubDrawer(event)" title="Daftar User Active & Non-Active (3D Showcase)"
                     class="relative w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-sky-400/80 text-sky-300 shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -3174,7 +3161,16 @@ async function requestCameraAndMicPermission() {
                     </svg>
                     <span id="drawerUserActiveBadge" class="text-[7.5px] font-black text-emerald-300 leading-none mt-0.5">0</span>
                   </button>
-                  
+
+                  <!-- 4C. Tombol Baru: List Outlet Callsheet (Tepat di Bawah Daftar User) -->
+                  <button id="toggleOutletRosterDrawerBtn" type="button" onclick="toggleOutletRosterSubDrawer(event)" title="Daftar Outlet Callsheet & Navigasi Peta"
+                    class="relative w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-amber-400/80 text-amber-300 shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                      <polyline points="9 22 9 12 15 12 15 22" />
+                    </svg>
+                    <span id="drawerOutletCountBadge" class="text-[7px] font-black text-amber-200 leading-none mt-0.5">0</span>
+                  </button>
                 </div>
 
                 <!-- Grup Tombol Bawah (Zoom & Layer Peta) -->
@@ -3280,13 +3276,9 @@ async function requestCameraAndMicPermission() {
                 </div>
               </div>
 
-
-
-<!-- SUB-SWIPE PANEL: USER ROSTER & 3D VEHICLE SHOWCASE (MOBILE LEGENDS STYLE) -->
+              <!-- SUB-SWIPE PANEL 1: USER ROSTER & 3D VEHICLE SHOWCASE -->
               <div id="userRosterSubDrawer"
-                class="hidden h-full w-64 sm:w-72 bg-slate-950/55 backdrop-blur-xl border-r border-amber-400/35 shadow-[8px_0_32px_rgba(0,0,0,0.55)] flex-col overflow-hidden select-none">
-                
-                <!-- Header Sub-Panel -->
+                class="hidden h-full w-64 sm:w-72 bg-slate-950/60 backdrop-blur-xl border-r border-amber-400/35 shadow-[8px_0_32px_rgba(0,0,0,0.55)] flex-col overflow-hidden select-none">
                 <div class="px-3 py-2 border-b border-white/15 bg-gradient-to-r from-sky-950/60 via-slate-900/50 to-amber-950/40 flex items-center justify-between shrink-0">
                   <div>
                     <div class="text-[10px] font-black tracking-[0.18em] text-amber-300 uppercase">FIELD UNIT ROSTER</div>
@@ -3294,53 +3286,82 @@ async function requestCameraAndMicPermission() {
                       <span class="text-emerald-400">● 0 Active</span> • <span class="text-rose-400">● 0 Off</span>
                     </div>
                   </div>
-                  <button type="button" onclick="closeUserRosterSubDrawer()" class="w-6 h-6 rounded-md bg-white/10 hover:bg-rose-500/80 text-white text-xs font-bold flex items-center justify-center cursor-pointer transition">✕</button>
+                  <button type="button" onclick="closeAllMapSubDrawers()" class="w-6 h-6 rounded-md bg-white/10 hover:bg-rose-500/80 text-white text-xs font-bold flex items-center justify-center cursor-pointer transition">✕</button>
                 </div>
 
-                <!-- Panggung 3D Showcase Kendaraan Berputar (Mobile Legends Hero Pedestal Style) -->
+                <!-- Panggung 3D Showcase Kendaraan Berputar -->
                 <div class="relative h-36 w-full shrink-0 border-b border-white/15 bg-[radial-gradient(ellipse_at_center,_rgba(56,189,248,0.22)_0%,_rgba(15,23,42,0.4)_65%,_rgba(2,6,23,0.75)_100%)] flex flex-col items-center justify-center overflow-hidden">
-                  <!-- Cincin Pedestal Hologram Bawah -->
                   <div class="qmaps-ml-pedestal-ring"></div>
                   <div class="qmaps-ml-pedestal-ring is-inner"></div>
-
-                  <!-- Kendaraan 3D Berputar 360° -->
-                  <div id="mlShowcaseVehicleStage" class="relative z-10 qmaps-ml-spin-3d flex items-center justify-center">
-                    <!-- Diisi dinamis oleh JS -->
-                  </div>
-
-                  <!-- Info Unit Terpilih di Panggung -->
+                  <div id="mlShowcaseVehicleStage" class="relative z-10 qmaps-ml-spin-3d flex items-center justify-center"></div>
                   <div class="relative z-10 mt-1 text-center px-2">
                     <div id="mlShowcaseUnitName" class="text-[10px] font-black text-white tracking-wide uppercase truncate max-w-[230px] drop-shadow">PILIH UNIT FIELD</div>
                     <div id="mlShowcaseUnitSub" class="text-[8.5px] font-bold text-sky-300 tracking-wider uppercase">3D HOLOGRAPHIC PREVIEW</div>
                   </div>
                 </div>
 
-                <!-- Tab Filter: ALL / ACTIVE / NON-ACTIVE -->
+                <!-- Tab Filter: ALL / ACTIVE / OFF -->
                 <div class="px-2 py-1.5 border-b border-white/10 grid grid-cols-3 gap-1 text-[9px] font-extrabold shrink-0 bg-slate-950/40">
                   <button type="button" data-roster-filter="ALL" onclick="setUserRosterFilter('ALL')" class="roster-filter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition">ALL (<span id="rosterCountAll">0</span>)</button>
                   <button type="button" data-roster-filter="ACTIVE" onclick="setUserRosterFilter('ACTIVE')" class="roster-filter-btn py-1 rounded bg-white/10 text-emerald-300 hover:bg-white/20 cursor-pointer transition">ACTIVE (<span id="rosterCountAct">0</span>)</button>
                   <button type="button" data-roster-filter="NON" onclick="setUserRosterFilter('NON')" class="roster-filter-btn py-1 rounded bg-white/10 text-rose-300 hover:bg-white/20 cursor-pointer transition">OFF (<span id="rosterCountNon">0</span>)</button>
                 </div>
 
-                <!-- Daftar Kartu User Scrollable -->
+                <!-- Daftar Kartu User -->
                 <div id="userRosterCardsContainer" class="flex-1 overflow-y-auto p-2 space-y-1.5">
                   <div class="py-8 text-center text-[10px] text-slate-400">Memuat data unit lapangan...</div>
                 </div>
               </div>
 
-              
+              <!-- SUB-SWIPE PANEL 2: LIST OUTLET CALLSHEET + SEARCH PALING ATAS -->
+              <div id="outletRosterSubDrawer"
+                class="hidden h-full w-64 sm:w-72 bg-slate-950/60 backdrop-blur-xl border-r border-amber-400/35 shadow-[8px_0_32px_rgba(0,0,0,0.55)] flex-col overflow-hidden select-none">
+                
+                <!-- Kolom Search Paling Atas di Dalam Sub-Swipe Menu List Outlet -->
+                <div class="p-2 border-b border-white/15 bg-slate-950/75 shrink-0 space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-black tracking-[0.16em] text-amber-300 uppercase">OUTLET CALLSHEET</span>
+                    <div class="flex items-center gap-1.5">
+                      <span id="subDrawerOutletTotalLabel" class="text-[9px] font-extrabold text-sky-300">0 Outlet</span>
+                      <button type="button" onclick="closeAllMapSubDrawers()" class="w-5 h-5 rounded bg-white/10 hover:bg-rose-500/80 text-white text-[10px] font-bold flex items-center justify-center cursor-pointer transition">✕</button>
+                    </div>
+                  </div>
+                  <div class="relative">
+                    <input id="subDrawerOutletSearchInput" type="text" oninput="renderOutletSubDrawerList()"
+                      placeholder="Cari ID, nama outlet, atau REG..."
+                      class="w-full pl-7 pr-6 py-1.5 rounded-lg bg-white/10 border border-white/25 text-[10.5px] font-semibold text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-400" />
+                    <svg class="w-3.5 h-3.5 text-amber-300 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                      <circle cx="11" cy="11" r="7" />
+                      <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
+                    </svg>
+                    <button type="button" onclick="const inp=document.getElementById('subDrawerOutletSearchInput');if(inp){inp.value='';renderOutletSubDrawerList();}"
+                      title="Hapus Pencarian" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 hover:text-white cursor-pointer">✕</button>
+                  </div>
+                </div>
+
+                <!-- Filter Status Cepat Outlet -->
+                <div class="px-2 py-1.5 border-b border-white/10 grid grid-cols-4 gap-1 text-[8.5px] font-extrabold shrink-0 bg-slate-950/40">
+                  <button type="button" data-outlet-subfilter="ALL" onclick="setOutletSubDrawerFilter('ALL')" class="outlet-subfilter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition">ALL</button>
+                  <button type="button" data-outlet-subfilter="Sukses" onclick="setOutletSubDrawerFilter('Sukses')" class="outlet-subfilter-btn py-1 rounded bg-white/10 text-emerald-300 hover:bg-white/20 cursor-pointer transition">SUKSES</button>
+                  <button type="button" data-outlet-subfilter="Pending" onclick="setOutletSubDrawerFilter('Pending')" class="outlet-subfilter-btn py-1 rounded bg-white/10 text-amber-200 hover:bg-white/20 cursor-pointer transition">PENDING</button>
+                  <button type="button" data-outlet-subfilter="Belum" onclick="setOutletSubDrawerFilter('Belum')" class="outlet-subfilter-btn py-1 rounded bg-white/10 text-rose-300 hover:bg-white/20 cursor-pointer transition">BELUM</button>
+                </div>
+
+                <!-- Daftar Outlet Scrollable -->
+                <div id="outletSubDrawerCardsContainer" class="flex-1 overflow-y-auto p-2 space-y-1.5">
+                  <div class="py-8 text-center text-[10px] text-slate-400">Memuat daftar outlet...</div>
+                </div>
+              </div>
 
               <!-- Handle Tab Kanan (Transparent Glass) untuk Swipe / Klik Hide & Show -->
               <button id="toggleMapDrawerHandle" type="button" onclick="toggleMapLeftDrawer()" title="Geser / Klik untuk Hide & Show Menu Kontrol"
-                class="w-5 h-16 bg-slate-950/35 hover:bg-slate-950/65 backdrop-blur-lg border border-l-0 border-white/25 rounded-r-xl shadow-md flex items-center justify-center text-amber-300 cursor-pointer touch-pan-y select-none">
+                class="w-5 h-16 bg-slate-950/35 hover:bg-slate-950/65 backdrop-blur-lg border border-l-0 border-white/25 rounded-r-xl shadow-md flex items-center justify-center text-amber-300 cursor-pointer touch-pan-y select-none shrink-0">
                 <svg id="mapDrawerChevronIcon" class="w-3.5 h-3.5 transition-transform duration-300 drop-shadow" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
                 </svg>
               </button>
             </div>
 
-
-            
             <!-- TOMBOL BIRU LOKASI TERKINI (TETAP BERDIRI SENDIRI DI KANAN BAWAH) -->
             <button id="locateGpsBtn" type="button" title="Fokus ke Lokasi Saya"
               class="absolute right-3 bottom-4 z-40 w-9 h-9 rounded-lg bg-white hover:bg-slate-50 shadow-md border border-slate-300 text-blue-600 flex items-center justify-center transition cursor-pointer">
@@ -3350,11 +3371,11 @@ async function requestCameraAndMicPermission() {
                 <circle cx="12" cy="12" r="8" stroke-opacity="0.65" />
               </svg>
             </button>
-
-            
           </div>
         </section>
 
+
+        
             
         <!-- ========================================================= -->
         <!-- TAB 2: CUSTOMER INQUIRY (DATA CALLSHEET)                  -->
@@ -7693,14 +7714,22 @@ function playOrgWindSwirlSound(totalSec = 2.6) {
       setSafeText('countPendingPill', pending);
       setSafeText('countBelumPill', belum);
       setSafeText('countTotalPill', total);
-      setSafeText('dashTotalOutletText', `Outlet: ${total}`);
+
+      setSafeText('drawerOutletCountBadge', total > 999 ? '999+' : total);
+      setSafeText('subDrawerOutletTotalLabel', `${total.toLocaleString('id-ID')} Outlet`);
+
+      const outletSub = document.getElementById('outletRosterSubDrawer');
+      if (outletSub && !outletSub.classList.contains('hidden')) {
+        renderOutletSubDrawerList();
+      }
 
       setSafeText('statTotalVisit', total);
       setSafeText('statSuksesVisit', sukses);
       setSafeText('statPendingVisit', pending);
       const pct = total > 0 ? Math.round((sukses / total) * 100) : 0;
       setSafeText('dailyPerfPercent', `${pct}%`);
-      document.getElementById('dailyPerfBar').style.width = `${pct}%`;
+      const perfBar = document.getElementById('dailyPerfBar');
+      if (perfBar) perfBar.style.width = `${pct}%`;
     }
 
    
@@ -10109,7 +10138,119 @@ const sdSection = document.getElementById('tab-salesdetail');
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    document.getElementById('openMapToCustomerBtn').addEventListener('click', () => switchTab('customer'));
+    let currentOutletSubFilter = 'ALL';
+
+    window.closeAllMapSubDrawers = function() {
+      ['userRosterSubDrawer', 'outletRosterSubDrawer'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.classList.add('hidden');
+          el.classList.remove('flex');
+        }
+      });
+    };
+
+    window.toggleOutletRosterSubDrawer = function(e) {
+      if (e) e.stopPropagation();
+      const sub = document.getElementById('outletRosterSubDrawer');
+      const userSub = document.getElementById('userRosterSubDrawer');
+      if (!sub) return;
+
+      if (typeof applyMapLeftDrawerState === 'function' && isMapLeftDrawerHidden) {
+        applyMapLeftDrawerState(false);
+      }
+
+      if (userSub) {
+        userSub.classList.add('hidden');
+        userSub.classList.remove('flex');
+      }
+
+      const willOpen = sub.classList.contains('hidden');
+      sub.classList.toggle('hidden', !willOpen);
+      sub.classList.toggle('flex', willOpen);
+
+      if (willOpen) {
+        document.getElementById('radarRadiusMenu')?.classList.add('hidden');
+        document.getElementById('mapLayerPickerBar')?.classList.add('hidden');
+        renderOutletSubDrawerList();
+        setTimeout(() => document.getElementById('subDrawerOutletSearchInput')?.focus(), 120);
+      }
+    };
+
+    window.setOutletSubDrawerFilter = function(statusMode) {
+      currentOutletSubFilter = statusMode;
+      document.querySelectorAll('.outlet-subfilter-btn').forEach(btn => {
+        const active = btn.dataset.outletSubfilter === statusMode;
+        btn.className = active
+          ? 'outlet-subfilter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition'
+          : 'outlet-subfilter-btn py-1 rounded bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer transition';
+      });
+      renderOutletSubDrawerList();
+    };
+
+    window.focusOutletFromSubDrawer = function(outletId) {
+      if (window.innerWidth < 768) {
+        window.closeAllMapSubDrawers();
+      }
+      focusOutletOnMap(outletId);
+    };
+
+    function renderOutletSubDrawerList() {
+      const container = document.getElementById('outletSubDrawerCardsContainer');
+      if (!container) return;
+
+      const q = (document.getElementById('subDrawerOutletSearchInput')?.value || '').trim().toLowerCase();
+      const list = Array.isArray(state.outlets) ? state.outlets : [];
+
+      const filtered = list.filter(o => {
+        const matchSt = currentOutletSubFilter === 'ALL' || o.status === currentOutletSubFilter;
+        const matchQ = !q ||
+          String(o.id || '').toLowerCase().includes(q) ||
+          String(o.name || '').toLowerCase().includes(q) ||
+          String(o.reg || '').toLowerCase().includes(q);
+        return matchSt && matchQ;
+      });
+
+      setSafeText('subDrawerOutletTotalLabel', `${filtered.length.toLocaleString('id-ID')} Outlet`);
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div class="py-8 text-center text-[10px] text-slate-300">Outlet tidak ditemukan.</div>';
+        return;
+      }
+
+      const visibleSlice = filtered.slice(0, 80);
+      container.innerHTML = visibleSlice.map(o => {
+        const safeId = String(o.id || '').replace(/'/g, "\\'");
+        const isSukses = o.status === 'Sukses';
+        const isPending = o.status === 'Pending';
+        const badgeCls = isSukses
+          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
+          : isPending
+            ? 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+            : 'bg-rose-500/20 text-rose-300 border-rose-400/40';
+
+        const distM = (state.lat !== null && state.lng !== null && o.lat !== null && o.lng !== null)
+          ? calcDistanceMeters(state.lat, state.lng, o.lat, o.lng)
+          : null;
+        const distStr = distM !== null ? `${(distM / 1000).toFixed(1)} kM` : 'No GPS';
+
+        return `
+          <div onclick="focusOutletFromSubDrawer('${safeId}')"
+            class="p-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/10 hover:border-amber-400/60 transition cursor-pointer space-y-1">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[10px] font-extrabold text-white truncate">${o.id} – ${o.name}</span>
+              <span class="px-1.5 py-0.5 rounded border text-[8px] font-extrabold shrink-0 ${badgeCls}">${o.status || 'Belum'}</span>
+            </div>
+            <div class="flex items-center justify-between text-[8.5px] text-slate-300">
+              <span class="truncate">REG: <b class="text-sky-300">${o.reg || '-'}</b> • ${o.category || '-'}</span>
+              <span class="font-mono font-bold text-amber-300 shrink-0">📍 ${distStr}</span>
+            </div>
+          </div>
+        `;
+      }).join('') + (filtered.length > 80
+        ? `<div class="p-2 text-center text-[9px] text-sky-300 font-bold">Menampilkan 80 dari ${filtered.length.toLocaleString('id-ID')} outlet. Ketik pada kolom Search di atas untuk hasil spesifik.</div>`
+        : '');
+    }
 
     function manualSyncAll() {
       const icon = document.getElementById('syncIcon');
@@ -10196,7 +10337,7 @@ const sdSection = document.getElementById('tab-salesdetail');
       if (isMapLeftDrawerHidden) {
         document.getElementById('radarRadiusMenu')?.classList.add('hidden');
         document.getElementById('mapLayerPickerBar')?.classList.add('hidden');
-        closeUserRosterSubDrawer();
+        closeAllMapSubDrawers();
       }
     }
 
@@ -10372,6 +10513,10 @@ const sdSection = document.getElementById('tab-salesdetail');
       if (typeof applyMapLeftDrawerState === 'function' && isMapLeftDrawerHidden) {
         applyMapLeftDrawerState(false);
       }
+
+      // Tambahkan 2 baris ini agar sub-drawer outlet tertutup saat sub-drawer user dibuka:
+      document.getElementById('outletRosterSubDrawer')?.classList.add('hidden');
+      document.getElementById('outletRosterSubDrawer')?.classList.remove('flex');
 
       const willOpen = sub.classList.contains('hidden');
       sub.classList.toggle('hidden', !willOpen);

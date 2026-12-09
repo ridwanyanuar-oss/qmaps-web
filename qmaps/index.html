@@ -3394,12 +3394,11 @@ async function requestCameraAndMicPermission() {
                   </div>
                 </div>
 
-                <!-- Filter Status Cepat Outlet -->
-                <div class="px-2 py-1.5 border-b border-white/15 grid grid-cols-4 gap-0.5 text-[7px] font-extrabold shrink-0 bg-slate-950/25">
+                <!-- Filter KPP Status Outlet (ALL | KPP | NON KPP) -->
+                <div class="px-1.5 py-1 border-b border-white/15 grid grid-cols-3 gap-1 text-[7.5px] font-semibold shrink-0 bg-slate-950/25">
                   <button type="button" data-outlet-subfilter="ALL" onclick="setOutletSubDrawerFilter('ALL')" class="outlet-subfilter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition">ALL</button>
-                  <button type="button" data-outlet-subfilter="Sukses" onclick="setOutletSubDrawerFilter('Sukses')" class="outlet-subfilter-btn py-1 rounded bg-slate-950/35 text-emerald-300 hover:bg-slate-950/55 cursor-pointer transition">SUKSES</button>
-                  <button type="button" data-outlet-subfilter="Pending" onclick="setOutletSubDrawerFilter('Pending')" class="outlet-subfilter-btn py-1 rounded bg-slate-950/35 text-amber-200 hover:bg-slate-950/55 cursor-pointer transition">PENDING</button>
-                  <button type="button" data-outlet-subfilter="Belum" onclick="setOutletSubDrawerFilter('Belum')" class="outlet-subfilter-btn py-1 rounded bg-slate-950/35 text-rose-300 hover:bg-slate-950/55 cursor-pointer transition">BELUM</button>
+                  <button type="button" data-outlet-subfilter="KPP" onclick="setOutletSubDrawerFilter('KPP')" class="outlet-subfilter-btn py-1 rounded bg-slate-950/35 text-emerald-300 hover:bg-slate-950/55 cursor-pointer transition">KPP</button>
+                  <button type="button" data-outlet-subfilter="NON_KPP" onclick="setOutletSubDrawerFilter('NON_KPP')" class="outlet-subfilter-btn py-1 rounded bg-slate-950/35 text-slate-200 hover:bg-slate-950/55 cursor-pointer transition">NON KPP</button>
                 </div>
 
                 
@@ -10333,13 +10332,15 @@ const sdSection = document.getElementById('tab-salesdetail');
       }
     };
 
+
+
     window.setOutletSubDrawerFilter = function(statusMode) {
       currentOutletSubFilter = statusMode;
       document.querySelectorAll('.outlet-subfilter-btn').forEach(btn => {
         const active = btn.dataset.outletSubfilter === statusMode;
         btn.className = active
           ? 'outlet-subfilter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition'
-          : 'outlet-subfilter-btn py-1 rounded bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer transition';
+          : 'outlet-subfilter-btn py-1 rounded bg-slate-950/35 text-slate-200 hover:bg-slate-950/55 cursor-pointer transition';
       });
       renderOutletSubDrawerList();
     };
@@ -10351,9 +10352,16 @@ const sdSection = document.getElementById('tab-salesdetail');
       focusOutletOnMap(outletId);
     };
 
+    function formatShortWhCode(rawWh) {
+      const w = String(rawWh || '').trim().toUpperCase();
+      if (!w || w === '-') return '-';
+      if (w.includes('BANJARMASIN')) return 'BJM';
+      if (w.includes('BATULICIN')) return 'BTL';
+      if (w.includes('HULU SUNGAI') || w.includes('HULUSUNGAI')) return 'HLS';
+      return w.replace(/_?WH$/i, '').trim() || '-';
+    }
 
-
-let outletSubDrawerSortedCache = [];
+    let outletSubDrawerSortedCache = [];
     let outletSubDrawerVisibleLimit = 80;
 
     window.loadMoreOutletSubDrawerItems = function(step = 80) {
@@ -10368,7 +10376,7 @@ let outletSubDrawerSortedCache = [];
 
       const totalCount = outletSubDrawerSortedCache.length;
       if (totalCount === 0) {
-        container.innerHTML = '<div class="py-8 text-center text-[10px] text-slate-300">Outlet tidak ditemukan.</div>';
+        container.innerHTML = '<div class="py-8 text-center text-[9px] text-slate-300">Outlet tidak ditemukan.</div>';
         return;
       }
 
@@ -10378,28 +10386,35 @@ let outletSubDrawerSortedCache = [];
 
       const cardsHtml = visibleSlice.map(o => {
         const safeId = String(o.id || '').replace(/'/g, "\\'");
-        const isSukses = o.status === 'Sukses';
-        const isPending = o.status === 'Pending';
-        const badgeCls = isSukses
-          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40'
-          : isPending
-            ? 'bg-amber-500/20 text-amber-200 border-amber-400/40'
-            : 'bg-rose-500/20 text-rose-300 border-rose-400/40';
+        const custCode = String(o.customer || o.id || '-').trim();
+        const companyName = String(o.name || o.company || '-').trim();
+        const regVal = String(o.reg || '-').trim();
+        const chVal = String(o.channel || o.category || '-').trim();
+        const whShort = formatShortWhCode(o.wh || (o.rawRow && o.rawRow[4]));
 
         const distStr = o._distM !== Infinity
           ? (o._distM < 1000 ? `${o._distM} m` : `${(o._distM / 1000).toFixed(1)} kM`)
-          : 'No GPS';
+          : '';
 
         return `
           <div onclick="focusOutletFromSubDrawer('${safeId}')"
-            class="p-2 rounded-xl bg-slate-950/40 hover:bg-slate-950/60 border border-white/15 hover:border-amber-400/65 shadow-sm transition cursor-pointer space-y-1">
+            class="px-2 py-1.5 rounded-lg bg-slate-950/40 hover:bg-slate-950/60 border border-white/15 hover:border-amber-400/65 shadow-sm transition cursor-pointer space-y-0.5">
+            <!-- Baris 1 (Atas): Customer -->
             <div class="flex items-center justify-between gap-1">
-              <span class="text-[10px] font-extrabold text-white truncate">${o.id} – ${o.name}</span>
-              <span class="px-1.5 py-0.5 rounded border text-[8px] font-extrabold shrink-0 ${badgeCls}">${o.status || 'Belum'}</span>
+              <span class="text-[8.5px] font-normal text-amber-200 truncate">${custCode}</span>
+              ${distStr ? `<span class="text-[7.5px] font-normal text-amber-300/90 shrink-0">${distStr}</span>` : ''}
             </div>
-            <div class="flex items-center justify-between text-[8.5px] text-slate-300">
-              <span class="truncate">REG: <b class="text-sky-300">${o.reg || '-'}</b> • ${o.category || '-'}</span>
-              <span class="font-mono font-bold text-amber-300 shrink-0">📍 ${distStr}</span>
+            <!-- Baris 2 (Tengah): Company -->
+            <div class="text-[9px] font-normal text-white leading-tight truncate" title="${companyName}">
+              ${companyName}
+            </div>
+            <!-- Baris 3 (Bawah): REG | CH | WH -->
+            <div class="text-[7.5px] font-normal text-slate-300 truncate pt-0.5">
+              <span class="text-sky-300">${regVal}</span>
+              <span class="text-white/35 mx-0.5">|</span>
+              <span>${chVal}</span>
+              <span class="text-white/35 mx-0.5">|</span>
+              <span class="text-emerald-300">${whShort}</span>
             </div>
           </div>
         `;
@@ -10410,25 +10425,24 @@ let outletSubDrawerSortedCache = [];
           <div id="outletSwipeMoreWrap" class="pt-1 pb-2 flex flex-col items-center">
             <button type="button" onclick="loadMoreOutletSubDrawerItems(80)"
               title="Klik atau Swipe ke atas untuk memuat +${nextStep} outlet lagi"
-              class="group w-full py-2 px-3 rounded-xl bg-slate-900/75 hover:bg-slate-900/95 active:scale-[0.98] backdrop-blur-md border border-amber-400/45 hover:border-amber-400 shadow-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition select-none">
-              <span class="text-[9.5px] font-extrabold text-amber-300 tracking-wide">
-                Tampilkan +${nextStep} Outlet Lagi (${visibleSlice.length.toLocaleString('id-ID')} / ${totalCount.toLocaleString('id-ID')})
+              class="group w-full py-1.5 px-2 rounded-lg bg-slate-900/75 hover:bg-slate-900/95 active:scale-[0.98] backdrop-blur-md border border-amber-400/45 hover:border-amber-400 shadow-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition select-none">
+              <span class="text-[8px] font-normal text-amber-300">
+                +${nextStep} Lagi (${visibleSlice.length.toLocaleString('id-ID')}/${totalCount.toLocaleString('id-ID')})
               </span>
-              <svg class="w-4 h-4 text-amber-300 animate-bounce mt-0.5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+              <svg class="w-3.5 h-3.5 text-amber-300 animate-bounce" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
             </button>
           </div>
         `
         : `
-          <div class="py-2.5 text-center text-[9px] font-bold text-emerald-300">
-            ✓ Semua ${totalCount.toLocaleString('id-ID')} outlet telah ditampilkan
+          <div class="py-2 text-center text-[8px] font-normal text-emerald-300">
+            ✓ Semua ${totalCount.toLocaleString('id-ID')} outlet ditampilkan
           </div>
         `;
 
       container.innerHTML = cardsHtml + footerHtml;
 
-      // Dukung gesture swipe ke atas saat berada di dasar daftar untuk langsung memuat +80 lagi
       const swipeWrap = document.getElementById('outletSwipeMoreWrap');
       if (swipeWrap && remaining > 0) {
         let touchStartY = 0;
@@ -10454,12 +10468,21 @@ let outletSubDrawerSortedCache = [];
 
       outletSubDrawerSortedCache = list
         .filter(o => {
-          const matchSt = currentOutletSubFilter === 'ALL' || o.status === currentOutletSubFilter;
+          const kppVal = String(o.kppStatus || (o.rawRow && o.rawRow[26]) || '').trim().toUpperCase();
+          const isKpp = kppVal === 'KPP';
+
+          let matchKpp = true;
+          if (currentOutletSubFilter === 'KPP') matchKpp = isKpp;
+          else if (currentOutletSubFilter === 'NON_KPP') matchKpp = !isKpp;
+
+          const whShort = formatShortWhCode(o.wh || (o.rawRow && o.rawRow[4])).toLowerCase();
           const matchQ = !q ||
             String(o.id || '').toLowerCase().includes(q) ||
+            String(o.customer || '').toLowerCase().includes(q) ||
             String(o.name || '').toLowerCase().includes(q) ||
-            String(o.reg || '').toLowerCase().includes(q);
-          return matchSt && matchQ;
+            String(o.reg || '').toLowerCase().includes(q) ||
+            whShort.includes(q);
+          return matchKpp && matchQ;
         })
         .map(o => {
           const d = (hasUserGps && o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng))

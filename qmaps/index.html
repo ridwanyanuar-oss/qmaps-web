@@ -5968,6 +5968,7 @@ const badgeLabel = isFieldStaff
         });
 
         const srMarker = L.marker([sr.displayLat, sr.displayLng], { icon: srIcon, zIndexOffset: 900 });
+        srMarker._userNik = String(sr.nik || '').trim();
         const travelSrText = formatTravelEstimate(distSrMeters);
         const safeSrName = String(sr.name || '').replace(/'/g, "\\'");
 
@@ -10859,8 +10860,9 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
     };
 
     window.focusAndZoomToRosterUser = function(nik) {
+      const cleanNik = String(nik || '').trim();
       const users = Array.isArray(state.srPoints) ? state.srPoints : [];
-      const target = users.find(u => String(u.nik || '').trim() === String(nik).trim());
+      const target = users.find(u => String(u.nik || '').trim() === cleanNik);
       if (!target) return;
 
       updateMlShowcaseStage(target);
@@ -10878,21 +10880,26 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
       }
 
       if (gojekMap) {
-        gojekMap.flyTo([target.lat, target.lng], 18, {
+        // Cari marker persis berdasarkan NIK user yang diklik
+        let matchedMarker = null;
+        if (srMarkersLayer) {
+          srMarkersLayer.eachLayer(layer => {
+            if (layer._userNik && layer._userNik === cleanNik) {
+              matchedMarker = layer;
+            }
+          });
+        }
+
+        const focusLatLng = matchedMarker ? matchedMarker.getLatLng() : L.latLng(target.lat, target.lng);
+
+        gojekMap.flyTo(focusLatLng, 18, {
           animate: true,
           duration: 0.95
         });
 
         setTimeout(() => {
-          if (srMarkersLayer) {
-            srMarkersLayer.eachLayer(layer => {
-              if (layer.getLatLng) {
-                const ll = layer.getLatLng();
-                if (Math.abs(ll.lat - target.lat) < 0.0008 && Math.abs(ll.lng - target.lng) < 0.0008) {
-                  layer.openPopup();
-                }
-              }
-            });
+          if (matchedMarker) {
+            matchedMarker.openPopup();
           }
         }, 980);
       }

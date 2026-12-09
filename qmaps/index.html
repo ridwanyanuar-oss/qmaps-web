@@ -3318,62 +3318,65 @@ async function requestCameraAndMicPermission() {
                             </svg>
                           </div>
                           <span class="text-[6.5px] font-bold text-blue-700 leading-none">Maps</span>
-                        </button>
-                   </div>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
+              </div>
 
-              <!-- SUB-SWIPE PANEL 1: USER ROSTER & 3D VEHICLE SHOWCASE -->
+
+<!-- SUB-SWIPE PANEL 1: USER ROSTER & 3D VEHICLE SHOWCASE -->
               <div id="userRosterSubDrawer"
-                class="hidden h-full w-64 sm:w-72 bg-slate-950/35 backdrop-blur-md border-r border-amber-400/35 shadow-[8px_0_32px_rgba(0,0,0,0.45)] flex-col overflow-hidden select-none">
-                <div class="px-3 py-2 border-b border-white/15 bg-gradient-to-r from-sky-950/60 via-slate-900/50 to-amber-950/40 flex items-center justify-between shrink-0">
-                  <div>
-                    <div class="text-[10px] font-black tracking-[0.18em] text-amber-300 uppercase">FIELD UNIT ROSTER</div>
-                    <div id="subDrawerUserSummary" class="text-[9px] font-bold text-slate-300 mt-0.5">
-                      <span class="text-emerald-400">● 0 Active</span> • <span class="text-rose-400">● 0 Off</span>
+                class="hidden h-full w-[154px] sm:w-[172px] bg-slate-950/35 backdrop-blur-md border-r border-amber-400/35 shadow-[8px_0_32px_rgba(0,0,0,0.45)] flex-col overflow-hidden select-none">
+                <div class="px-1.5 py-1.5 border-b border-white/15 bg-gradient-to-r from-sky-950/60 via-slate-900/50 to-amber-950/40 flex items-center justify-between gap-1 shrink-0">
+                  <div class="min-w-0">
+                    <div class="text-[8.5px] font-normal tracking-wide text-amber-300 truncate">Field Unit Roster</div>
+                    <div id="subDrawerUserSummary" class="text-[7.5px] font-normal text-slate-300 mt-0.5 truncate">
+                      <span class="text-emerald-400">● 0 Active</span> • <span class="text-rose-400">● 0 Non</span>
                     </div>
                   </div>
-                  <button type="button" onclick="closeAllMapSubDrawers()" class="w-6 h-6 rounded-md bg-white/10 hover:bg-rose-500/80 text-white text-xs font-bold flex items-center justify-center cursor-pointer transition">✕</button>
+                  <button type="button" onclick="closeAllMapSubDrawers()" class="w-4 h-4 rounded bg-white/15 hover:bg-rose-500/80 text-white text-[9px] font-normal flex items-center justify-center cursor-pointer transition shrink-0">✕</button>
                 </div>
 
                 <!-- Panggung 3D Showcase Foto Profil & Kendaraan Isometrik Berputar -->
-                <div class="relative h-40 w-full shrink-0 border-b border-white/15 bg-[radial-gradient(ellipse_at_center,_rgba(56,189,248,0.24)_0%,_rgba(15,23,42,0.5)_65%,_rgba(2,6,23,0.85)_100%)] flex flex-col justify-between p-2.5 overflow-hidden">
-                  <div class="relative z-10 flex-1 flex items-center justify-around gap-2">
+                <div class="relative h-32 w-full shrink-0 border-b border-white/15 bg-[radial-gradient(ellipse_at_center,_rgba(56,189,248,0.24)_0%,_rgba(15,23,42,0.5)_65%,_rgba(2,6,23,0.85)_100%)] flex flex-col justify-between p-1.5 overflow-hidden">
+                  <div class="relative z-10 flex-1 flex items-center justify-around gap-1">
                     <!-- Kiri: Foto Profil User Terpilih -->
                     <div class="flex flex-col items-center justify-center shrink-0">
-                      <div id="mlShowcaseAvatarBox" class="relative w-16 h-16 rounded-2xl p-0.5 bg-gradient-to-tr from-amber-400 via-sky-400 to-emerald-400 shadow-[0_0_18px_rgba(56,189,248,0.45)]">
-                        <div class="w-full h-full rounded-[14px] bg-slate-900 overflow-hidden flex items-center justify-center text-lg font-black text-amber-300">
+                      <div id="mlShowcaseAvatarBox" class="relative w-11 h-11 rounded-xl p-0.5 bg-gradient-to-tr from-amber-400 via-sky-400 to-emerald-400 shadow-[0_0_12px_rgba(56,189,248,0.4)]">
+                        <div class="w-full h-full rounded-[10px] bg-slate-900 overflow-hidden flex items-center justify-center text-xs font-normal text-amber-300">
                           ?
                         </div>
                       </div>
-                      <span id="mlShowcaseStatusPill" class="mt-1.5 px-2 py-0.5 rounded-full text-[7.5px] font-black tracking-wider uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                      <span id="mlShowcaseStatusPill" class="mt-1 px-1.5 py-0.5 rounded-full text-[6.5px] font-normal tracking-wide uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
                         ACTIVE
                       </span>
                     </div>
 
                     <!-- Kanan: Turntable Panggung 3D WebGL Realistis -->
-                    <div class="relative w-36 h-28 flex items-center justify-center">
-                      <div class="qmaps-ml-pedestal-ring"></div>
-                      <div class="qmaps-ml-pedestal-ring is-inner"></div>
+                    <div class="relative w-24 h-20 flex items-center justify-center">
+                      <div class="qmaps-ml-pedestal-ring" style="width:84px;height:84px;"></div>
+                      <div class="qmaps-ml-pedestal-ring is-inner" style="width:60px;height:60px;"></div>
                       <div id="mlShowcaseVehicleStage" class="relative z-10 w-full h-full flex items-center justify-center"></div>
                     </div>
                   </div>
 
                   <!-- Info Nama & Unit Terpilih di Bawah Panggung -->
                   <div class="relative z-10 text-center pt-1 border-t border-white/10">
-                    <div id="mlShowcaseUnitName" class="text-[10px] font-black text-white tracking-wide uppercase truncate drop-shadow">PILIH UNIT FIELD</div>
-                    <div id="mlShowcaseUnitSub" class="text-[8.5px] font-bold text-sky-300 tracking-wider uppercase truncate">3D HOLOGRAPHIC PREVIEW</div>
+                    <div id="mlShowcaseUnitName" class="text-[8.5px] font-normal text-white tracking-wide truncate drop-shadow">Pilih Unit Field</div>
+                    <div id="mlShowcaseUnitSub" class="text-[7.5px] font-normal text-sky-300 tracking-wide truncate">3D Holographic Preview</div>
                   </div>
                 </div>
 
-                <!-- Tab Filter: ALL / ACTIVE / OFF -->
-                <div class="px-2 py-1.5 border-b border-white/10 grid grid-cols-3 gap-1 text-[9px] font-extrabold shrink-0 bg-slate-950/40">
-                  <button type="button" data-roster-filter="ALL" onclick="setUserRosterFilter('ALL')" class="roster-filter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition">ALL (<span id="rosterCountAll">0</span>)</button>
-                  <button type="button" data-roster-filter="ACTIVE" onclick="setUserRosterFilter('ACTIVE')" class="roster-filter-btn py-1 rounded bg-white/10 text-emerald-300 hover:bg-white/20 cursor-pointer transition">ACTIVE (<span id="rosterCountAct">0</span>)</button>
-                  <button type="button" data-roster-filter="NON" onclick="setUserRosterFilter('NON')" class="roster-filter-btn py-1 rounded bg-white/10 text-rose-300 hover:bg-white/20 cursor-pointer transition">OFF (<span id="rosterCountNon">0</span>)</button>
+                <!-- Tab Filter: ALL | ACTIVE | NON ACTIVE -->
+                <div class="px-1.5 py-1 border-b border-white/15 grid grid-cols-3 gap-0.5 text-[7px] font-semibold shrink-0 bg-slate-950/25">
+                  <button type="button" data-roster-filter="ALL" onclick="setUserRosterFilter('ALL')" class="roster-filter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition truncate">ALL (<span id="rosterCountAll">0</span>)</button>
+                  <button type="button" data-roster-filter="ACTIVE" onclick="setUserRosterFilter('ACTIVE')" class="roster-filter-btn py-1 rounded bg-slate-950/35 text-emerald-300 hover:bg-slate-950/55 cursor-pointer transition truncate">ACTIVE (<span id="rosterCountAct">0</span>)</button>
+                  <button type="button" data-roster-filter="NON" onclick="setUserRosterFilter('NON')" class="roster-filter-btn py-1 rounded bg-slate-950/35 text-rose-300 hover:bg-slate-950/55 cursor-pointer transition truncate">NON ACTIVE (<span id="rosterCountNon">0</span>)</button>
                 </div>
+              
 
                 <!-- Daftar Kartu User -->
                 <div id="userRosterCardsContainer" class="flex-1 overflow-y-auto p-2 space-y-1.5">
@@ -5617,12 +5620,14 @@ let srLaserLayer = null;
         !document.getElementById('userRosterSubDrawer')?.classList.contains('hidden') ||
         !document.getElementById('outletRosterSubDrawer')?.classList.contains('hidden');
 
-      const posClass = (isSubOpen && window.innerWidth >= 640) ? 'left-[340px]' : (isSubOpen ? 'left-[308px]' : 'left-11');
+      const posClass = (isSubOpen && window.innerWidth >= 640)
+        ? 'left-[224px]'
+        : (isSubOpen ? 'left-[206px]' : 'left-11');
 
       ['radarRadiusMenu', 'mapLayerPickerBar'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
-        el.classList.remove('left-11', 'left-[308px]', 'left-[340px]');
+        el.classList.remove('left-11', 'left-[206px]', 'left-[224px]', 'left-[308px]', 'left-[340px]');
         el.classList.add(posClass, 'z-[60]');
       });
     };
@@ -5937,8 +5942,13 @@ let livePeersSyncTimer = null;
       }
 
       const activeSrList = state.srPoints.filter(sr => {
-        if (!sr.isLoggedIn || sr.lat === null || sr.lng === null) return false;
+        if (sr.lat === null || sr.lng === null) return false;
         if (String(sr.nik || '').trim() === myNik) return false;
+
+        const isAct = isUserActiveToday(sr);
+        if (currentRosterFilter === 'ACTIVE' && !isAct) return false;
+        if (currentRosterFilter === 'NON' && isAct) return false;
+        if (currentRosterFilter === 'ALL' && !isAct && !sr.isLoggedIn) return false;
 
         if (activeScope === 'ALL REGION') return true;
         if (activeScope === 'AMO SCOPE') return myAmo && String(sr.amo || '').toUpperCase().trim() === myAmo;
@@ -6004,12 +6014,10 @@ let livePeersSyncTimer = null;
       const showPeerLabel = currentZoom >= 11;
 
       spacedSrList.forEach(sr => {
-        const isVan = String(sr.unit || '').toUpperCase().includes('VAN');
         const posUp = String(sr.position || '').toUpperCase().trim();
-        const isFieldStaff = isFieldStaffPosition(posUp);
-        const miniVehicleSvg = !isFieldStaff
-          ? getPoliceCar3DSvg(34, 52)
-          : (isVan ? getGoCarVan3DSvg(36, 54) : getGoRideMotor3DSvg(32, 46));
+      const isFieldStaff = isFieldStaffPosition(posUp);
+      const isSrAct = isUserActiveToday(sr);
+      const miniVehicleSvg = getUserVehicle3dSvgHtml(sr, isSrAct, 34, 52);
 
         const distSrMeters = (state.lat !== null && state.lng !== null)
           ? calcDistanceMeters(state.lat, state.lng, sr.lat, sr.lng)
@@ -11055,15 +11063,20 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
       }
     };
 
+
+
     window.setUserRosterFilter = function(filterMode) {
       currentRosterFilter = filterMode;
       document.querySelectorAll('.roster-filter-btn').forEach(btn => {
         const active = btn.dataset.rosterFilter === filterMode;
         btn.className = active
-          ? 'roster-filter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition'
-          : 'roster-filter-btn py-1 rounded bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer transition';
+          ? 'roster-filter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition truncate'
+          : 'roster-filter-btn py-1 rounded bg-slate-950/35 text-slate-200 hover:bg-slate-950/55 cursor-pointer transition truncate';
       });
       renderUserActiveNonActiveList();
+      if (typeof renderSrPointsOnMap === 'function') {
+        renderSrPointsOnMap();
+      }
     };
 
     window.focusAndZoomToRosterUser = function(nik) {
@@ -11090,7 +11103,6 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
       }
 
       if (gojekMap) {
-        // Cari marker persis berdasarkan NIK user yang diklik
         let matchedMarker = null;
         if (srMarkersLayer) {
           srMarkersLayer.eachLayer(layer => {
@@ -11125,7 +11137,7 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
 
       const allUsers = Array.isArray(state.srPoints) ? state.srPoints : [];
       if (allUsers.length === 0) {
-        container.innerHTML = '<div class="py-8 text-center text-[10px] text-slate-400">Belum ada data user pada scope ini.</div>';
+        container.innerHTML = '<div class="py-8 text-center text-[9px] font-normal text-slate-400">Belum ada data user pada scope ini.</div>';
         return;
       }
 
@@ -11139,7 +11151,7 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
         .sort((a, b) => Number(isUserActiveToday(b)) - Number(isUserActiveToday(a)) || String(a.name || '').localeCompare(String(b.name || '')));
 
       if (filteredUsers.length === 0) {
-        container.innerHTML = '<div class="py-8 text-center text-[10px] text-slate-400">Tidak ada user pada kategori ini.</div>';
+        container.innerHTML = '<div class="py-8 text-center text-[9px] font-normal text-slate-400">Tidak ada user pada kategori ini.</div>';
         return;
       }
 
@@ -11149,47 +11161,55 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
       container.innerHTML = filteredUsers.map(u => {
         const isActive = isUserActiveToday(u);
         const isSelected = String(u.nik || '') === selectedShowcaseNik;
-        const miniVehSvg = getUserVehicle3dSvgHtml(u, isActive, 24, 34);
+        const miniVehSvg = getUserVehicle3dSvgHtml(u, isActive, 20, 28);
         const safeNik = String(u.nik || '').replace(/'/g, "\\'");
         const distMeters = (state.lat !== null && state.lng !== null && u.lat !== null && u.lng !== null)
           ? calcDistanceMeters(state.lat, state.lng, u.lat, u.lng)
           : null;
         const distBadge = distMeters !== null ? `${(distMeters / 1000).toFixed(1)} kM` : 'No GPS';
 
-        const avatarHtml = getUserAvatarHtml(u, 'w-10 h-10 rounded-xl text-xs');
+        const avatarHtml = getUserAvatarHtml(u, 'w-8 h-8 rounded-lg text-[10px]');
+        const posRaw = String(u.position || '-').trim().toUpperCase();
+        const regRaw = String(u.region || '-').trim();
+        const isFieldRole = isFieldStaffPosition(posRaw);
+        const line2Html = isFieldRole
+          ? `<span>${posRaw}</span> <span class="text-white/35 mx-0.5">|</span> <span class="text-sky-300">${regRaw}</span>`
+          : `<span>${posRaw}</span>`;
 
         return `
           <div onclick="focusAndZoomToRosterUser('${safeNik}')"
-            class="group relative p-2 rounded-xl border transition cursor-pointer flex items-center gap-2.5 ${
+            class="group relative px-1.5 py-1.5 rounded-lg border transition cursor-pointer flex items-center gap-1.5 ${
               isSelected
-                ? 'bg-gradient-to-r from-sky-900/75 to-slate-900/80 border-amber-400/80 shadow-[0_0_12px_rgba(251,191,36,0.25)]'
+                ? 'bg-gradient-to-r from-sky-900/75 to-slate-900/80 border-amber-400/80 shadow-[0_0_10px_rgba(251,191,36,0.22)]'
                 : 'bg-slate-950/40 hover:bg-slate-950/60 border-white/15'
             }">
-            <div class="relative w-11 h-11 shrink-0">
-              <div class="w-10 h-10 rounded-xl border ${isActive ? 'border-emerald-400/70' : 'border-rose-400/60'} overflow-hidden shadow">
+            <div class="relative w-9 h-9 shrink-0">
+              <div class="w-8 h-8 rounded-lg border ${isActive ? 'border-emerald-400/70' : 'border-rose-400/60'} overflow-hidden shadow">
                 ${avatarHtml}
               </div>
-              <div class="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-slate-950/90 border border-white/25 flex items-center justify-center shadow-md">
+              <div class="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded bg-slate-950/90 border border-white/25 flex items-center justify-center shadow">
                 <div class="qmaps-ml-card-3d">${miniVehSvg}</div>
               </div>
             </div>
 
-            <div class="min-w-0 flex-1">
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <!-- Baris 1: Name + Lampu Indikator Hijau/Merah -->
               <div class="flex items-center justify-between gap-1">
-                <span class="text-[10.5px] font-extrabold text-white group-hover:text-amber-300 truncate">${u.name || '-'}</span>
+                <span class="text-[8.5px] font-normal text-white group-hover:text-amber-300 truncate">${u.name || '-'}</span>
                 <span class="w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]' : 'bg-rose-500'}"></span>
               </div>
-              <div class="text-[9px] text-slate-300 truncate mt-0.5">
-                ${u.position || '-'} • <b class="text-sky-300">${u.region || '-'}</b>
+              <!-- Baris 2: Position | Region (untuk SR/Driver/MD) atau Position (selain itu) -->
+              <div class="text-[7.5px] font-normal text-slate-300 truncate leading-tight">
+                ${line2Html}
               </div>
-              <div class="flex items-center justify-between text-[8.5px] text-slate-400 mt-0.5">
-                <span class="truncate">${u.wh || '-'}</span>
-                <span class="font-mono font-bold ${isActive ? 'text-emerald-300' : 'text-slate-400'} shrink-0">${distBadge}</span>
+              <!-- Baris 3: Wh + Distance kM -->
+              <div class="flex items-center justify-between gap-1 text-[7.5px] font-normal text-slate-400 leading-tight">
+                <span class="truncate text-emerald-300/90">${u.wh || '-'}</span>
+                <span class="font-normal ${isActive ? 'text-emerald-300' : 'text-slate-400'} shrink-0">${distBadge}</span>
               </div>
             </div>
           </div>
         `;
-        
       }).join('');
     }
     

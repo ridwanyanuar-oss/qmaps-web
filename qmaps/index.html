@@ -273,73 +273,31 @@
         opacity: 0;
       }
     }
-    @keyframes qmapsWhLinkFlow {
-      0%   { stroke-dashoffset: 36; }
-      100% { stroke-dashoffset: 0; }
-    }
-    @keyframes qmapsWhLinkGlowPulse {
-      0%, 100% { opacity: 0.45; }
-      50%      { opacity: 0.95; }
-    }
-    @keyframes qmapsWhPacketTravel {
+
+
+    @keyframes qmapsWhMeteorDash {
       0% {
-        transform: translate(0px, 0px) scale(0.75);
-        opacity: 0;
-      }
-      12% {
-        opacity: 1;
-        transform: translate(calc(var(--wh-dx) * 0.12), calc(var(--wh-dy) * 0.12)) scale(1.1);
-      }
-      88% {
-        opacity: 1;
-        transform: translate(calc(var(--wh-dx) * 0.88), calc(var(--wh-dy) * 0.88)) scale(1.1);
+        stroke-dashoffset: 100;
       }
       100% {
-        transform: translate(var(--wh-dx), var(--wh-dy)) scale(0.75);
-        opacity: 0;
+        stroke-dashoffset: -100;
       }
     }
-    .qmaps-wh-beacon-tip {
-      transform-box: fill-box;
-      transform-origin: center center;
-      animation: qmapsWhRainbowBeacon 2.5s linear infinite;
-    }
-    .qmaps-wh-rainbow-beam {
-      animation: qmapsWhRainbowSweep 2.5s linear infinite;
-    }
-    .qmaps-wh-radar-spinner {
-      transform-box: fill-box;
-      transform-origin: center center;
-      animation: qmapsWhRadarDishSpin 2.4s linear infinite;
-    }
-    .qmaps-wh-electric-ring {
-      position: absolute;
-      left: 50%;
-      bottom: 4px;
-      width: 58px;
-      height: 58px;
-      border-radius: 9999px;
-      border: 1.1px solid #38bdf8;
-      box-shadow: 0 0 8px rgba(56, 189, 248, 0.85), inset 0 0 5px rgba(125, 211, 252, 0.55);
-      animation: qmapsWhElectricSonar 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-      pointer-events: none;
-    }
-    .qmaps-wh-electric-ring.is-delay {
-      animation-delay: 1.2s;
-      border-color: #7dd3fc;
-    }
-    .qmaps-wh-link-aura {
-      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.85));
-      animation: qmapsWhLinkGlowPulse 2.2s ease-in-out infinite;
-    }
-    .qmaps-wh-link-beam {
+    .qmaps-wh-arc-track {
+      fill: none;
       stroke-linecap: round;
-      filter: drop-shadow(0 0 4px rgba(125, 211, 252, 0.95));
-      animation: qmapsWhLinkFlow 1.4s linear infinite;
     }
-    .qmaps-wh-packet-dot {
-      animation: qmapsWhPacketTravel 2.8s cubic-bezier(0.35, 0, 0.25, 1) infinite;
-      will-change: transform, opacity;
+    .qmaps-wh-meteor-streak {
+      fill: none;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 6px #ffffff) drop-shadow(0 0 12px #bae6fd);
+      animation: qmapsWhMeteorDash 2.4s linear infinite;
+    }
+    .qmaps-wh-meteor-head {
+      fill: none;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 4px #ffffff);
+      animation: qmapsWhMeteorDash 2.4s linear infinite;
     }
 
     
@@ -5749,74 +5707,91 @@ function getBurjKhalifaOfficeSvg() {
       const currentZoom = gojekMap.getZoom();
       const showWhBadge = currentZoom >= 9;
 
-      // 1. Jalur Sonar Penghubung Antar-WH (BJM <-> BTL <-> HLS)
+
+// 1. Lintasan Busur Lengkung & Meteor Putih Berekor Terbang Antar-WH (BJM <-> BTL <-> HLS)
       const whPairs = [
-        [QMAPS_WAREHOUSE_LOCATIONS[0], QMAPS_WAREHOUSE_LOCATIONS[1]],
-        [QMAPS_WAREHOUSE_LOCATIONS[0], QMAPS_WAREHOUSE_LOCATIONS[2]],
-        [QMAPS_WAREHOUSE_LOCATIONS[1], QMAPS_WAREHOUSE_LOCATIONS[2]]
+        [QMAPS_WAREHOUSE_LOCATIONS[0], QMAPS_WAREHOUSE_LOCATIONS[1], 0.16, 0],     // BJM -> BTL
+        [QMAPS_WAREHOUSE_LOCATIONS[1], QMAPS_WAREHOUSE_LOCATIONS[0], -0.14, 1.2],  // BTL -> BJM
+        [QMAPS_WAREHOUSE_LOCATIONS[0], QMAPS_WAREHOUSE_LOCATIONS[2], -0.16, 0.5],  // BJM -> HLS
+        [QMAPS_WAREHOUSE_LOCATIONS[2], QMAPS_WAREHOUSE_LOCATIONS[0], 0.14, 1.7],   // HLS -> BJM
+        [QMAPS_WAREHOUSE_LOCATIONS[1], QMAPS_WAREHOUSE_LOCATIONS[2], 0.16, 0.9],   // BTL -> HLS
+        [QMAPS_WAREHOUSE_LOCATIONS[2], QMAPS_WAREHOUSE_LOCATIONS[1], -0.14, 2.1]   // HLS -> BTL
       ];
 
-      whPairs.forEach(([whA, whB], pairIdx) => {
+      // Hitung titik puncak menara dalam koordinat peta agar meteor meluncur dari antena puncak gedung
+      const spireOffsetPx = 114 * zScale;
+      const getSpireLatLng = (wh) => {
+        const basePt = gojekMap.latLngToLayerPoint([wh.lat, wh.lng]);
+        return gojekMap.layerPointToLatLng(L.point(basePt.x, basePt.y - spireOffsetPx));
+      };
+
+      // Bangun kurva Bezier lengkung halus antar 2 titik
+      const buildCurvedArcPoints = (startLL, endLL, curveFactor = 0.16, steps = 36) => {
+        const p1 = gojekMap.latLngToLayerPoint(startLL);
+        const p2 = gojekMap.latLngToLayerPoint(endLL);
+        const midX = (p1.x + p2.x) * 0.5;
+        const midY = (p1.y + p2.y) * 0.5;
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const ctrlX = midX - dy * curveFactor;
+        const ctrlY = midY + dx * curveFactor;
+
+        const latLngs = [];
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const inv = 1 - t;
+          const x = inv * inv * p1.x + 2 * inv * t * ctrlX + t * t * p2.x;
+          const y = inv * inv * p1.y + 2 * inv * t * ctrlY + t * t * p2.y;
+          latLngs.push(gojekMap.layerPointToLatLng(L.point(x, y)));
+        }
+        return latLngs;
+      };
+
+      whPairs.forEach(([whA, whB, curveBend, delaySec]) => {
         if (!whA || !whB) return;
 
-        L.polyline(
-          [[whA.lat, whA.lng], [whB.lat, whB.lng]],
-          {
-            color: '#0284c7',
-            weight: Math.max(2.2, 4.5 * zScale),
-            opacity: 0.35,
-            interactive: false,
-            className: 'qmaps-wh-link-aura'
+        const spireA = getSpireLatLng(whA);
+        const spireB = getSpireLatLng(whB);
+        const arcCoords = buildCurvedArcPoints(spireA, spireB, curveBend, 38);
+
+        // Lapisan 1: Jalur Orbit Tipis Transparan (seperti garis lintasan pada peta cyber)
+        L.polyline(arcCoords, {
+          color: '#94a3b8',
+          weight: Math.max(0.8, 1.35 * zScale),
+          opacity: 0.32,
+          interactive: false,
+          className: 'qmaps-wh-arc-track'
+        }).addTo(whMarkersLayer);
+
+        // Lapisan 2: Ekor Cahaya Meteor Putih Bercahaya (pathLength="100")
+        const meteorTail = L.polyline(arcCoords, {
+          color: '#e0f2fe',
+          weight: Math.max(1.8, 3.0 * zScale),
+          opacity: 0.9,
+          dashArray: '22 178',
+          interactive: false,
+          className: 'qmaps-wh-meteor-streak'
+        }).addTo(whMarkersLayer);
+
+        // Lapisan 3: Inti Kepala Meteor Putih Terang Pekat di Ujung Depan
+        const meteorCore = L.polyline(arcCoords, {
+          color: '#ffffff',
+          weight: Math.max(2.2, 3.6 * zScale),
+          opacity: 1,
+          dashArray: '8 192',
+          interactive: false,
+          className: 'qmaps-wh-meteor-head'
+        }).addTo(whMarkersLayer);
+
+        [meteorTail, meteorCore].forEach(layer => {
+          const pathEl = layer.getElement && layer.getElement();
+          if (pathEl) {
+            pathEl.setAttribute('pathLength', '100');
+            pathEl.style.animationDelay = `${delaySec}s`;
           }
-        ).addTo(whMarkersLayer);
-
-        L.polyline(
-          [[whA.lat, whA.lng], [whB.lat, whB.lng]],
-          {
-            color: '#7dd3fc',
-            weight: Math.max(1.0, 1.8 * zScale),
-            opacity: 0.92,
-            dashArray: `${Math.max(4, Math.round(8 * zScale))},${Math.max(3, Math.round(6 * zScale))}`,
-            interactive: false,
-            className: 'qmaps-wh-link-beam'
-          }
-        ).addTo(whMarkersLayer);
-
-        const ptA = gojekMap.latLngToLayerPoint([whA.lat, whA.lng]);
-        const ptB = gojekMap.latLngToLayerPoint([whB.lat, whB.lng]);
-        const dx = ptB.x - ptA.x;
-        const dy = ptB.y - ptA.y;
-        const distPx = Math.hypot(dx, dy);
-
-        if (distPx > 14) {
-          const pulseSize = Math.max(5, Math.round(9 * zScale));
-          const delaySec = (pairIdx * 0.55).toFixed(2);
-
-          const forwardIcon = L.divIcon({
-            className: 'gojek-vehicle-wrapper',
-            iconSize: [14, 14],
-            iconAnchor: [7, 7],
-            html: `
-              <div class="qmaps-wh-packet-dot" style="--wh-dx:${dx.toFixed(1)}px;--wh-dy:${dy.toFixed(1)}px;animation-delay:${delaySec}s;width:14px;height:14px;display:flex;align-items:center;justify-content:center;pointer-events:none;">
-                <span style="width:${pulseSize}px;height:${pulseSize}px;border-radius:9999px;background:#ffffff;border:1.5px solid #38bdf8;box-shadow:0 0 8px #38bdf8,0 0 14px #7dd3fc;display:block;"></span>
-              </div>
-            `
-          });
-          L.marker([whA.lat, whA.lng], { icon: forwardIcon, interactive: false, zIndexOffset: 910 }).addTo(whMarkersLayer);
-
-          const reverseIcon = L.divIcon({
-            className: 'gojek-vehicle-wrapper',
-            iconSize: [14, 14],
-            iconAnchor: [7, 7],
-            html: `
-              <div class="qmaps-wh-packet-dot" style="--wh-dx:${(-dx).toFixed(1)}px;--wh-dy:${(-dy).toFixed(1)}px;animation-delay:${(Number(delaySec) + 1.4).toFixed(2)}s;width:14px;height:14px;display:flex;align-items:center;justify-content:center;pointer-events:none;">
-                <span style="width:${pulseSize}px;height:${pulseSize}px;border-radius:9999px;background:#e0f2fe;border:1.5px solid #0284c7;box-shadow:0 0 8px #38bdf8;display:block;"></span>
-              </div>
-            `
-          });
-          L.marker([whB.lat, whB.lng], { icon: reverseIcon, interactive: false, zIndexOffset: 910 }).addTo(whMarkersLayer);
-        }
+        });
       });
+      
 
       // 2. Render 3 Menara Burj Khalifa WH
       QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {

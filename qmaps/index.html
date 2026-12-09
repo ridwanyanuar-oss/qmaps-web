@@ -98,6 +98,39 @@
       margin: 10px 12px !important;
     }
 
+
+/* === MOBILE LEGENDS 3D VEHICLE SHOWCASE SPIN & PEDESTAL === */
+    @keyframes qmapsMlSpin3D {
+      0%   { transform: perspective(420px) rotateY(0deg) translateY(0px) scale(1.05); }
+      25%  { transform: perspective(420px) rotateY(90deg) translateY(-3px) scale(1.08); }
+      50%  { transform: perspective(420px) rotateY(180deg) translateY(0px) scale(1.05); }
+      75%  { transform: perspective(420px) rotateY(270deg) translateY(-3px) scale(1.08); }
+      100% { transform: perspective(420px) rotateY(360deg) translateY(0px) scale(1.05); }
+    }
+    .qmaps-ml-spin-3d {
+      animation: qmapsMlSpin3D 5.5s linear infinite;
+      transform-style: preserve-3d;
+      filter: drop-shadow(0 10px 14px rgba(56, 189, 248, 0.45));
+    }
+    .qmaps-ml-pedestal-ring {
+      position: absolute;
+      bottom: 24px;
+      width: 135px;
+      height: 36px;
+      border-radius: 9999px;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.25) 0%, transparent 72%);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45), inset 0 0 10px rgba(251, 191, 36, 0.35);
+      pointer-events: none;
+    }
+    .qmaps-ml-pedestal-ring.is-inner {
+      bottom: 29px;
+      width: 92px;
+      height: 22px;
+      border-color: rgba(251, 191, 36, 0.65);
+    }
+    
+
     /* === CIRCLE RED RADAR MENCIUT-MEMBESAR & LINE LASER PUTUS-PUTUS === */
     @keyframes qmapsRedRadarPulse {
       0% {
@@ -3058,36 +3091,7 @@ async function requestCameraAndMicPermission() {
              <button id="openMapToCustomerBtn" type="button" class="text-[9.5px] text-blue-600 underline font-bold shrink-0">Daftar</button>
            </div>
 
-            <div id="userActiveLabelCell" class="gnis-label-cell">User Active / Non</div>
-              <div id="devicePermissionCard" class="gnis-value-cell flex items-center justify-between gap-1.5">
-             <button id="toggleUserStatusListBtn" type="button" onclick="toggleUserActiveListPanel()" class="px-2 py-0.5 rounded-xs bg-[#2B547E] hover:bg-[#1E3F63] text-white font-bold text-[9.5px] flex items-center gap-1 transition cursor-pointer shrink-0">
-               <span id="toggleUserStatusListText">Show List</span>
-             </button>
-             <div class="flex items-center gap-2.5 shrink-0 text-[10.5px] font-extrabold">
-               <span title="User Active (Login Hari Ini)" class="inline-flex items-center gap-1 text-emerald-700">
-                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
-                 <span id="userActiveCircleCount">0</span>
-               </span>
-               <span title="User Non Active" class="inline-flex items-center gap-1 text-rose-600">
-                 <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>
-                 <span id="userNonActiveCircleCount">0</span>
-               </span>
-             </div>
-           </div>
-            </div>
-
-            <!-- Panel Collapsible List User Active & Non Active -->
-            <div id="userActiveListPanel" class="hidden mt-2 border border-slate-300 rounded-xs bg-white overflow-hidden">
-              <div class="bg-[#EDF2F7] px-2.5 py-1 border-b border-slate-300 flex items-center justify-between text-[10px] font-extrabold text-[#2B547E]">
-                <span>Daftar User Active &amp; Non Active</span>
-                <span id="userActiveSummaryText" class="text-slate-600">Active: 0 | Non Active: 0</span>
-              </div>
-              <div id="userActiveNonActiveListContainer" class="max-h-48 overflow-y-auto divide-y divide-slate-200 text-[10.5px]">
-                <div class="p-2.5 text-center text-slate-400">Belum ada data user.</div>
-              </div>
-            </div>
-          </div>
-
+            
           <!-- Kanvas Peta Interaktif -->
           <div id="mapContainerBox" class="relative w-full flex-1 min-h-[380px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden">
             <div id="real3dEarthContainer" class="hidden absolute inset-0 z-20 bg-[#020617] pointer-events-none transition-opacity duration-700"></div>
@@ -3158,6 +3162,19 @@ async function requestCameraAndMicPermission() {
                       <line x1="17" y1="9" x2="23" y2="15" stroke-linecap="round" />
                     </svg>
                   </button>
+
+<!-- 4B. Tombol List User Active / Non-Active (Tepat di Bawah Sound) -->
+                  <button id="toggleUserRosterDrawerBtn" type="button" onclick="toggleUserRosterSubDrawer(event)" title="Daftar User Active & Non-Active (3D Showcase)"
+                    class="relative w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-sky-400/80 text-sky-300 shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                      <circle cx="9" cy="7" r="4" />
+                      <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                    </svg>
+                    <span id="drawerUserActiveBadge" class="text-[7.5px] font-black text-emerald-300 leading-none mt-0.5">0</span>
+                  </button>
+                  
                 </div>
 
                 <!-- Grup Tombol Bawah (Zoom & Layer Peta) -->
@@ -3262,6 +3279,56 @@ async function requestCameraAndMicPermission() {
                   </div>
                 </div>
               </div>
+
+
+
+<!-- SUB-SWIPE PANEL: USER ROSTER & 3D VEHICLE SHOWCASE (MOBILE LEGENDS STYLE) -->
+              <div id="userRosterSubDrawer"
+                class="hidden h-full w-64 sm:w-72 bg-slate-950/55 backdrop-blur-xl border-r border-amber-400/35 shadow-[8px_0_32px_rgba(0,0,0,0.55)] flex-col overflow-hidden select-none">
+                
+                <!-- Header Sub-Panel -->
+                <div class="px-3 py-2 border-b border-white/15 bg-gradient-to-r from-sky-950/60 via-slate-900/50 to-amber-950/40 flex items-center justify-between shrink-0">
+                  <div>
+                    <div class="text-[10px] font-black tracking-[0.18em] text-amber-300 uppercase">FIELD UNIT ROSTER</div>
+                    <div id="subDrawerUserSummary" class="text-[9px] font-bold text-slate-300 mt-0.5">
+                      <span class="text-emerald-400">● 0 Active</span> • <span class="text-rose-400">● 0 Off</span>
+                    </div>
+                  </div>
+                  <button type="button" onclick="closeUserRosterSubDrawer()" class="w-6 h-6 rounded-md bg-white/10 hover:bg-rose-500/80 text-white text-xs font-bold flex items-center justify-center cursor-pointer transition">✕</button>
+                </div>
+
+                <!-- Panggung 3D Showcase Kendaraan Berputar (Mobile Legends Hero Pedestal Style) -->
+                <div class="relative h-36 w-full shrink-0 border-b border-white/15 bg-[radial-gradient(ellipse_at_center,_rgba(56,189,248,0.22)_0%,_rgba(15,23,42,0.4)_65%,_rgba(2,6,23,0.75)_100%)] flex flex-col items-center justify-center overflow-hidden">
+                  <!-- Cincin Pedestal Hologram Bawah -->
+                  <div class="qmaps-ml-pedestal-ring"></div>
+                  <div class="qmaps-ml-pedestal-ring is-inner"></div>
+
+                  <!-- Kendaraan 3D Berputar 360° -->
+                  <div id="mlShowcaseVehicleStage" class="relative z-10 qmaps-ml-spin-3d flex items-center justify-center">
+                    <!-- Diisi dinamis oleh JS -->
+                  </div>
+
+                  <!-- Info Unit Terpilih di Panggung -->
+                  <div class="relative z-10 mt-1 text-center px-2">
+                    <div id="mlShowcaseUnitName" class="text-[10px] font-black text-white tracking-wide uppercase truncate max-w-[230px] drop-shadow">PILIH UNIT FIELD</div>
+                    <div id="mlShowcaseUnitSub" class="text-[8.5px] font-bold text-sky-300 tracking-wider uppercase">3D HOLOGRAPHIC PREVIEW</div>
+                  </div>
+                </div>
+
+                <!-- Tab Filter: ALL / ACTIVE / NON-ACTIVE -->
+                <div class="px-2 py-1.5 border-b border-white/10 grid grid-cols-3 gap-1 text-[9px] font-extrabold shrink-0 bg-slate-950/40">
+                  <button type="button" data-roster-filter="ALL" onclick="setUserRosterFilter('ALL')" class="roster-filter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition">ALL (<span id="rosterCountAll">0</span>)</button>
+                  <button type="button" data-roster-filter="ACTIVE" onclick="setUserRosterFilter('ACTIVE')" class="roster-filter-btn py-1 rounded bg-white/10 text-emerald-300 hover:bg-white/20 cursor-pointer transition">ACTIVE (<span id="rosterCountAct">0</span>)</button>
+                  <button type="button" data-roster-filter="NON" onclick="setUserRosterFilter('NON')" class="roster-filter-btn py-1 rounded bg-white/10 text-rose-300 hover:bg-white/20 cursor-pointer transition">OFF (<span id="rosterCountNon">0</span>)</button>
+                </div>
+
+                <!-- Daftar Kartu User Scrollable -->
+                <div id="userRosterCardsContainer" class="flex-1 overflow-y-auto p-2 space-y-1.5">
+                  <div class="py-8 text-center text-[10px] text-slate-400">Memuat data unit lapangan...</div>
+                </div>
+              </div>
+
+              
 
               <!-- Handle Tab Kanan (Transparent Glass) untuk Swipe / Klik Hide & Show -->
               <button id="toggleMapDrawerHandle" type="button" onclick="toggleMapLeftDrawer()" title="Geser / Klik untuk Hide & Show Menu Kontrol"
@@ -7126,7 +7193,7 @@ const userValueCell = document.getElementById('devicePermissionCard');
 const userListPanel = document.getElementById('userActiveListPanel');
 
 if (summaryGrid) {
-  summaryGrid.className = isSrUser ? 'grid grid-cols-2' : 'grid grid-cols-2 md:grid-cols-6';
+  summaryGrid.className = isSrUser ? 'grid grid-cols-2' : 'grid grid-cols-2 md:grid-cols-4';
 }
 if (regionLabelCell) regionLabelCell.classList.toggle('hidden', isSrUser);
 if (regionValueCell) regionValueCell.classList.toggle('hidden', isSrUser);
@@ -10241,92 +10308,212 @@ const sdSection = document.getElementById('tab-salesdetail');
       return rawDate.startsWith(todaySlash) || rawDate.startsWith(todayDash) || rawDate.startsWith(todayIso);
     }
 
+    
+    let currentRosterFilter = 'ALL';
+    let selectedShowcaseNik = '';
+
+    function getUserVehicle3dSvgHtml(u, isActive, w = 44, h = 64) {
+      const posUp = String((u && u.position) || '').toUpperCase().trim();
+      const isVan = String((u && u.unit) || '').toUpperCase().includes('VAN');
+      const isFieldStaff = typeof isFieldStaffPosition === 'function' ? isFieldStaffPosition(posUp) : posUp.startsWith('SR');
+
+      if (!isFieldStaff) return getPoliceCar3DSvg(w, h);
+      if (!isActive) return isVan ? getRedVan3DSvg(w, h) : getRedMotor3DSvg(w, h);
+      return isVan ? getGoCarVan3DSvg(w, h) : getGoRideMotor3DSvg(w, h);
+    }
+
+    function updateMlShowcaseStage(u) {
+      const stageEl = document.getElementById('mlShowcaseVehicleStage');
+      const nameEl = document.getElementById('mlShowcaseUnitName');
+      const subEl = document.getElementById('mlShowcaseUnitSub');
+      if (!stageEl || !u) return;
+
+      const isActive = isUserActiveToday(u);
+      selectedShowcaseNik = String(u.nik || '');
+      stageEl.innerHTML = getUserVehicle3dSvgHtml(u, isActive, 52, 74);
+      if (nameEl) nameEl.textContent = `${u.name || '-'} (${u.region || '-'})`;
+      if (subEl) {
+        const unitStr = String(u.unit || 'MOTOR').toUpperCase();
+        const posStr = String(u.position || 'USER').toUpperCase();
+        subEl.textContent = `${posStr} • ${unitStr} • ${isActive ? 'ONLINE ACTIVE' : 'OFFLINE'}`;
+        subEl.className = isActive
+          ? 'text-[8.5px] font-extrabold text-emerald-300 tracking-wider uppercase'
+          : 'text-[8.5px] font-extrabold text-rose-300 tracking-wider uppercase';
+      }
+    }
+
     function updateUserStatusListSummary() {
       const users = Array.isArray(state.srPoints) ? state.srPoints : [];
       const activeCount = users.filter(u => isUserActiveToday(u)).length;
       const nonActiveCount = users.length - activeCount;
 
-      setSafeText('userActiveCircleCount', activeCount);
-      setSafeText('userNonActiveCircleCount', nonActiveCount);
-      setSafeText('userActiveSummaryText', `Active: ${activeCount} | Non Active: ${nonActiveCount}`);
+      setSafeText('drawerUserActiveBadge', activeCount);
+      setSafeText('rosterCountAll', users.length);
+      setSafeText('rosterCountAct', activeCount);
+      setSafeText('rosterCountNon', nonActiveCount);
+
+      const sumEl = document.getElementById('subDrawerUserSummary');
+      if (sumEl) {
+        sumEl.innerHTML = `<span class="text-emerald-400">● ${activeCount} Active</span> • <span class="text-rose-400">● ${nonActiveCount} Off</span>`;
+      }
+
+      const subDrawer = document.getElementById('userRosterSubDrawer');
+      if (subDrawer && !subDrawer.classList.contains('hidden')) {
+        renderUserActiveNonActiveList();
+      }
     }
-    function toggleUserActiveListPanel() {
-      const panel = document.getElementById('userActiveListPanel');
-      const btnText = document.getElementById('toggleUserStatusListText');
-      if (!panel) return;
 
-      const willShow = panel.classList.contains('hidden');
-      panel.classList.toggle('hidden', !willShow);
-      if (btnText) btnText.textContent = willShow ? 'Hide List' : 'Show List';
-      if (willShow) renderUserActiveNonActiveList();
-    }
+    window.toggleUserRosterSubDrawer = function(e) {
+      if (e) e.stopPropagation();
+      const sub = document.getElementById('userRosterSubDrawer');
+      if (!sub) return;
 
-    function renderUserActiveNonActiveList() {
-      const container = document.getElementById('userActiveNonActiveListContainer');
-      if (!container) return;
+      if (typeof applyMapLeftDrawerState === 'function' && isMapLeftDrawerHidden) {
+        applyMapLeftDrawerState(false);
+      }
 
-      updateUserStatusListSummary();
+      const willOpen = sub.classList.contains('hidden');
+      sub.classList.toggle('hidden', !willOpen);
+      sub.classList.toggle('flex', willOpen);
+
+      if (willOpen) {
+        document.getElementById('radarRadiusMenu')?.classList.add('hidden');
+        document.getElementById('mapLayerPickerBar')?.classList.add('hidden');
+        renderUserActiveNonActiveList();
+      }
+    };
+
+    window.closeUserRosterSubDrawer = function() {
+      const sub = document.getElementById('userRosterSubDrawer');
+      if (sub) {
+        sub.classList.add('hidden');
+        sub.classList.remove('flex');
+      }
+    };
+
+    window.setUserRosterFilter = function(filterMode) {
+      currentRosterFilter = filterMode;
+      document.querySelectorAll('.roster-filter-btn').forEach(btn => {
+        const active = btn.dataset.rosterFilter === filterMode;
+        btn.className = active
+          ? 'roster-filter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer transition'
+          : 'roster-filter-btn py-1 rounded bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer transition';
+      });
+      renderUserActiveNonActiveList();
+    };
+
+    window.focusAndZoomToRosterUser = function(nik) {
       const users = Array.isArray(state.srPoints) ? state.srPoints : [];
-      if (users.length === 0) {
-        container.innerHTML = '<div class="p-2.5 text-center text-slate-400">Belum ada data user pada scope ini.</div>';
+      const target = users.find(u => String(u.nik || '').trim() === String(nik).trim());
+      if (!target) return;
+
+      updateMlShowcaseStage(target);
+      renderUserActiveNonActiveList();
+
+      if (target.lat === null || target.lng === null || isNaN(target.lat) || isNaN(target.lng)) {
+        if (typeof showToast === 'function') {
+          showToast(`Koordinat GPS ${target.name} belum tersedia.`, 'warning');
+        }
         return;
       }
 
-      // Kelompokkan user berdasarkan Leader (Hierarki)
-      const groupsMap = {};
-      users.forEach(u => {
-        const leaderKey = String(u.leader || '').trim() || 'TANPA LEADER';
-        if (!groupsMap[leaderKey]) groupsMap[leaderKey] = [];
-        groupsMap[leaderKey].push(u);
-      });
+      if (window.innerWidth < 768) {
+        window.closeUserRosterSubDrawer();
+      }
 
-      const leaderNames = Object.keys(groupsMap).sort((a, b) => a.localeCompare(b));
+      if (gojekMap) {
+        gojekMap.flyTo([target.lat, target.lng], 18, {
+          animate: true,
+          duration: 0.95
+        });
 
-      container.innerHTML = leaderNames.map(leaderName => {
-        const members = groupsMap[leaderName].sort((a, b) => Number(isUserActiveToday(b)) - Number(isUserActiveToday(a)));
-        const activeInGroup = members.filter(m => isUserActiveToday(m)).length;
-        const totalInGroup = members.length;
+        setTimeout(() => {
+          if (srMarkersLayer) {
+            srMarkersLayer.eachLayer(layer => {
+              if (layer.getLatLng) {
+                const ll = layer.getLatLng();
+                if (Math.abs(ll.lat - target.lat) < 0.0008 && Math.abs(ll.lng - target.lng) < 0.0008) {
+                  layer.openPopup();
+                }
+              }
+            });
+          }
+        }, 980);
+      }
 
-        const memberRows = members.map(u => {
-          const isActive = isUserActiveToday(u);
-          const badgeCls = isActive
-            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            : 'bg-rose-50 text-rose-700 border-rose-200';
-          const dotCls = isActive ? 'bg-emerald-500' : 'bg-rose-500';
-          const statusLabel = isActive ? 'ACTIVE' : 'NON ACTIVE';
+      if (typeof showToast === 'function') {
+        showToast(`Fokus ke lokasi ${target.name} (${target.region})`, 'success');
+      }
+    };
 
-          return `
-            <div class="pl-5 pr-2.5 py-1.5 flex items-center justify-between gap-2 bg-white hover:bg-slate-50 border-t border-slate-100">
-              <div class="min-w-0 flex items-start gap-1.5">
-                <span class="text-slate-300 font-bold select-none">└</span>
-                <div class="min-w-0">
-                  <div class="font-extrabold text-slate-800 truncate">${u.name || '-'}</div>
-                  <div class="text-[9.5px] text-slate-500 truncate">${u.region || '-'} • ${u.wh || '-'} • Last: ${u.loginDate || '-'}</div>
-                </div>
-              </div>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[9px] font-extrabold shrink-0 ${badgeCls}">
-                <span class="w-1.5 h-1.5 rounded-full ${dotCls}"></span>${statusLabel}
-              </span>
-            </div>
-          `;
-        }).join('');
+    function renderUserActiveNonActiveList() {
+      const container = document.getElementById('userRosterCardsContainer');
+      if (!container) return;
+
+      const allUsers = Array.isArray(state.srPoints) ? state.srPoints : [];
+      if (allUsers.length === 0) {
+        container.innerHTML = '<div class="py-8 text-center text-[10px] text-slate-400">Belum ada data user pada scope ini.</div>';
+        return;
+      }
+
+      const filteredUsers = allUsers
+        .filter(u => {
+          const act = isUserActiveToday(u);
+          if (currentRosterFilter === 'ACTIVE') return act;
+          if (currentRosterFilter === 'NON') return !act;
+          return true;
+        })
+        .sort((a, b) => Number(isUserActiveToday(b)) - Number(isUserActiveToday(a)) || String(a.name || '').localeCompare(String(b.name || '')));
+
+      if (filteredUsers.length === 0) {
+        container.innerHTML = '<div class="py-8 text-center text-[10px] text-slate-400">Tidak ada user pada kategori ini.</div>';
+        return;
+      }
+
+      const showcaseTarget = filteredUsers.find(u => String(u.nik || '') === selectedShowcaseNik) || filteredUsers[0];
+      if (showcaseTarget) updateMlShowcaseStage(showcaseTarget);
+
+      container.innerHTML = filteredUsers.map(u => {
+        const isActive = isUserActiveToday(u);
+        const isSelected = String(u.nik || '') === selectedShowcaseNik;
+        const miniVehSvg = getUserVehicle3dSvgHtml(u, isActive, 24, 34);
+        const safeNik = String(u.nik || '').replace(/'/g, "\\'");
+        const distMeters = (state.lat !== null && state.lng !== null && u.lat !== null && u.lng !== null)
+          ? calcDistanceMeters(state.lat, state.lng, u.lat, u.lng)
+          : null;
+        const distBadge = distMeters !== null ? `${(distMeters / 1000).toFixed(1)} kM` : 'No GPS';
 
         return `
-          <div class="border-b border-slate-200 last:border-b-0">
-            <div class="px-2.5 py-1.5 bg-slate-100/90 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span class="text-[11px]">👔</span>
-                <span class="text-[10px] font-extrabold text-[#2B547E] uppercase truncate">LEADER: ${leaderName}</span>
-              </div>
-              <span class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[9px] font-extrabold text-slate-700 shrink-0">
-                ${activeInGroup}/${totalInGroup} Active
-              </span>
+          <div onclick="focusAndZoomToRosterUser('${safeNik}')"
+            class="group relative p-2 rounded-xl border transition cursor-pointer flex items-center gap-2.5 ${
+              isSelected
+                ? 'bg-gradient-to-r from-sky-900/75 to-slate-900/80 border-amber-400/80 shadow-[0_0_12px_rgba(251,191,36,0.25)]'
+                : 'bg-white/5 hover:bg-white/15 border-white/10'
+            }">
+            <div class="w-10 h-10 rounded-lg bg-slate-900/80 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+              <div class="qmaps-ml-spin-3d">${miniVehSvg}</div>
             </div>
-            <div>${memberRows}</div>
+
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[10.5px] font-extrabold text-white group-hover:text-amber-300 truncate">${u.name || '-'}</span>
+                <span class="w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-emerald-400 shadow-[0_0_6px_#34d399]' : 'bg-rose-500'}"></span>
+              </div>
+              <div class="text-[9px] text-slate-300 truncate mt-0.5">
+                ${u.position || '-'} • <b class="text-sky-300">${u.region || '-'}</b>
+              </div>
+              <div class="flex items-center justify-between text-[8.5px] text-slate-400 mt-0.5">
+                <span class="truncate">${u.wh || '-'}</span>
+                <span class="font-mono font-bold ${isActive ? 'text-emerald-300' : 'text-slate-400'} shrink-0">${distBadge}</span>
+              </div>
+            </div>
           </div>
         `;
       }).join('');
     }
+    
+    
+    
     document.querySelectorAll('.filter-pill').forEach(pill => {
       pill.addEventListener('click', () => {
         state.activeFilter = pill.dataset.filter;

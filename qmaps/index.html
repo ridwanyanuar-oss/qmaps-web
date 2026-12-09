@@ -2065,31 +2065,42 @@
       } catch (e) {}
     }
 
+
+
     function requestLocationPermission() {
       return new Promise((resolve) => {
         const isApk = Boolean(window.QMapsAndroid) || /; wv\)/i.test(navigator.userAgent || '');
         if (!('geolocation' in navigator)) {
+          if (!isApk && typeof fallbackToIpNetworkLocation === 'function') {
+            fallbackToIpNetworkLocation(document.getElementById('loginGpsStatusText'));
+          }
           resolve(isApk ? 'denied' : 'granted');
           return;
         }
         navigator.geolocation.getCurrentPosition(
           (pos) => {
-            if (pos && pos.coords) {
+            if (pos && pos.coords && (pos.coords.latitude !== 0 || pos.coords.longitude !== 0)) {
               state.lat = pos.coords.latitude;
               state.lng = pos.coords.longitude;
               state.gpsLocked = true;
+              lastValidGpsTimestamp = Date.now();
+            } else if (!isApk && typeof fallbackToIpNetworkLocation === 'function') {
+              fallbackToIpNetworkLocation(document.getElementById('loginGpsStatusText'));
             }
             resolve('granted');
           },
           (err) => {
-            // Di HP / APK Android wajib GPS aktif; di Laptop/PC kantor yang GPS-nya dikunci IT tetap izinkan masuk
+            // Di HP / APK Android wajib GPS aktif; di Laptop/PC kantor yang GPS-nya dikunci IT langsung pakai WH Default
             if (isApk && err && err.code === 1) {
               resolve('denied');
             } else {
+              if (!isApk && typeof fallbackToIpNetworkLocation === 'function') {
+                fallbackToIpNetworkLocation(document.getElementById('loginGpsStatusText'));
+              }
               resolve('granted');
             }
           },
-          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+          { enableHighAccuracy: false, timeout: 4000, maximumAge: 0 }
         );
       });
     }
@@ -7158,18 +7169,34 @@ if (!isAndroidApkEnvironment()) {
 
 
 function resolveDefaultWhCoordinates() {
-      const savedUser = state.currentUser || (() => {
-        try { return JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) { return null; }
-      })();
+      let savedUser = state.currentUser;
+      if (!savedUser) {
+        try {
+          savedUser = JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null');
+        } catch (_) {
+          savedUser = null;
+        }
+      }
 
       let rawWh = savedUser ? String(savedUser.wh || savedUser.amo || '').trim() : '';
 
-      // Jika belum login, coba cocokkan dari NIK yang sedang diketik di form login
-      if (!rawWh) {
-        const typedNik = (document.getElementById('loginPassInput')?.value || '').trim();
-        if (typedNik && Array.isArray(d1LvlUsersCache)) {
-          const found = d1LvlUsersCache.find(u => String(u.nik || '').trim() === typedNik);
-          if (found) rawWh = String(found.wh || found.amo || '').trim();
+      // Jika WH belum ada di objek sesi, cari berdasarkan NIK di cache organisasi / form login
+      const lookupNik = (savedUser && savedUser.nik)
+        ? String(savedUser.nik).trim()
+        : (document.getElementById('loginPassInput')?.value || '').trim();
+
+      if (!rawWh && lookupNik) {
+        const sources = [
+          Array.isArray(d1LvlUsersCache) ? d1LvlUsersCache : [],
+          Array.isArray(cachedOrgUsers) ? cachedOrgUsers : [],
+          (() => { try { return JSON.parse(localStorage.getItem('qmaps_org_users') || '[]'); } catch (_) { return []; } })()
+        ];
+        for (const list of sources) {
+          const found = list.find(u => String(u.nik || '').trim() === lookupNik);
+          if (found && (found.wh || found.amo)) {
+            rawWh = String(found.wh || found.amo).trim();
+            break;
+          }
         }
       }
 
@@ -7187,6 +7214,8 @@ function resolveDefaultWhCoordinates() {
       }
       return null;
     }
+
+    
 
     function applyFallbackCoordinates(latVal, lngVal, sourceLabel, loginGpsText) {
       if (lastValidGpsTimestamp > 0) return; // Abaikan jika GPS perangkat asli sudah aktif
@@ -9114,9 +9143,21 @@ const resolveFreshTargetLatLng = () => new Promise((resolve) => {
     setTimeout(() => gojekMap.invalidateSize(true), 500);
   }
 
+
+// Jika GPS perangkat asli belum terkunci (misal laptop dikunci IT), langsung terapkan koordinat WH Default sebelum fallback ke IP
+  if (lastValidGpsTimestamp === 0 && !isAndroidApkEnvironment()) {
+    const whDefault = resolveDefaultWhCoordinates();
+    if (whDefault) {
+      state.lat = whDefault.lat;
+      state.lng = whDefault.lng;
+      state.gpsLocked = true;
+    }
+  }
+
   if (state.lat !== null && state.lng !== null) {
-    const liveCoord = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
+    const liveCoord = `${state.lat.toFixed(6)}, ${state.lng.toFixed(6)}`;
     setSafeText('profLoginLocation', liveCoord);
+    setSafeText('modalGpsStatus', liveCoord);
     updateVehicleOnMap(state.lat, state.lng, state.heading, true);
     if (gojekMap) gojekMap.setView([state.lat, state.lng], 17, { animate: false });
     syncLocationToSheets(user.region, state.lat, state.lng);
@@ -9126,6 +9167,7 @@ const resolveFreshTargetLatLng = () => new Promise((resolve) => {
     const fallbackLng = gojekMap ? gojekMap.getCenter().lng : 114.59075;
     updateVehicleOnMap(fallbackLat, fallbackLng, state.heading, false);
   }
+      
 
   // Paksa permintaan GPS segar segera setelah dashboard terbuka
   lastGpsUiUpdate = 0;

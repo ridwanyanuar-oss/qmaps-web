@@ -5437,17 +5437,28 @@ let srLaserLayer = null;
         srLaserLayer.clearLayers();
       }
 
-      const myPos = state.currentUser ? String(state.currentUser.position || '').toUpperCase().trim() : '';
-      const myNik = state.currentUser ? String(state.currentUser.nik || '').trim() : '';
+      
+      const u = state.currentUser || {};
+      const myPos = String(u.position || '').toUpperCase().trim();
+      const myNik = String(u.nik || '').trim();
+      const myName = String(u.name || '').toUpperCase().trim();
+      const myAmo = String(u.amo || '').toUpperCase().trim();
+      const myWh = String(u.wh || '').toUpperCase().trim();
 
-      // 1. SR-WS, SR-MO, SR-RT, DRIVER, dan MD tidak melihat & tidak mendengar radar user lain
-      if (isFieldStaffPosition(myPos)) {
+      let savedPermsMap = {};
+      try { savedPermsMap = JSON.parse(localStorage.getItem('qmaps_user_permissions_v1') || '{}'); } catch (_) {}
+      const myPerm = savedPermsMap[myNik] || (u.permissions || {});
+      const isTopMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(myPos) || myPos.includes('MANAGER');
+      const defaultScope = isTopMgr ? 'ALL REGION' : (myPos === 'HOD' ? 'WH SCOPE' : (myPos.startsWith('SPV') ? 'TEAM REG' : 'OWN REG'));
+      const activeScope = String(myPerm.scope || defaultScope).toUpperCase().trim();
+
+      // OWN REG: Hanya melihat diri sendiri (tidak melihat & tidak mendengar radar user lain)
+      if (activeScope === 'OWN REG') {
         activeRadarProximityData = null;
         stopRadarDetectorLoop();
         return;
       }
 
-      // Jika data user global belum dimuat, langsung tarik seluruh user dari /api/org-structure
       if (!Array.isArray(state.srPoints) || state.srPoints.length === 0) {
         if (!window._isSyncingLivePeers) {
           window._isSyncingLivePeers = true;
@@ -5456,18 +5467,22 @@ let srLaserLayer = null;
         return;
       }
 
-      const isManagerAll = isManagerRadarAllPosition(myPos);
-
       const activeSrList = state.srPoints.filter(sr => {
         if (!sr.isLoggedIn || sr.lat === null || sr.lng === null) return false;
         if (String(sr.nik || '').trim() === myNik) return false;
 
-        // 2. AREA MANAGER / MANAGER melihat & mendengar radar SEMUA POSITION tanpa filter Structure Organization
-        if (isManagerAll) return true;
-
-        // 3. Position selain Manager & selain SR/Driver/MD melihat semua user SR-WS, SR-MO, SR-RT, DRIVER, dan MD
-        return isFieldStaffPosition(sr.position);
+        if (activeScope === 'ALL REGION') return true;
+        if (activeScope === 'AMO SCOPE') return myAmo && String(sr.amo || '').toUpperCase().trim() === myAmo;
+        if (activeScope === 'WH SCOPE') return myWh && String(sr.wh || '').toUpperCase().trim() === myWh;
+        if (activeScope === 'TEAM REG') {
+          const srLeader = String(sr.leader || '').toUpperCase().trim();
+          const srNikLeader = String(sr.nikLeader || sr.nik_leader || '').trim();
+          return (myNik && srNikLeader === myNik) || (myName && srLeader === myName);
+        }
+        return false;
       });
+
+      
 
       const THRESHOLD_DEG = 0.00045;
       const srGroups = [];
@@ -11537,6 +11552,7 @@ function updateAppFullScreenUi() {
     if (!item || !item._perms) return;
     item._perms[field] = val;
     if (field === 'status') window.filterOrgTableRows();
+    if (field === 'scope' && typeof renderSrPointsOnMap === 'function') renderSrPointsOnMap();
   };
 
   window.saveOrgAccessPermissions = async function() {
@@ -11827,10 +11843,14 @@ function updateAppFullScreenUi() {
       const nikKey = readColVal(row, ['nik']).replace(/'/g, "\\'");
       const p = row._perms || getDefaultPermsForPos(readColVal(row, ['position']));
       const isAct = p.status === 'ACTIVE';
+      const curScope = String(p.scope || getDefaultPermsForPos(readColVal(row, ['position'])).scope).toUpperCase();
+      const scopeDataOptions = ['ALL REGION', 'AMO SCOPE', 'WH SCOPE', 'TEAM REG', 'OWN REG'];
 
       const accessCells = `
-        <td style="width:105px;min-width:105px;max-width:105px;" class="border-r border-slate-200 px-2 py-1 text-center">
-          <span class="px-1.5 py-0.5 rounded-xs bg-sky-50 border border-sky-200 text-sky-800 text-[9.5px] font-bold">${p.scope}</span>
+        <td style="width:105px;min-width:105px;max-width:105px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
+          <select onchange="toggleOrgAccessPerm('${nikKey}','scope',this.value)" class="w-full px-1 py-0.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-800 text-[9.5px] font-bold cursor-pointer">
+            ${scopeDataOptions.map(opt => `<option value="${opt}" ${curScope === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+          </select>
         </td>
         <td style="width:72px;min-width:72px;max-width:72px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center">
           <input type="checkbox" ${p.map ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','map',this.checked)" class="cursor-pointer accent-[#2B547E]" />

@@ -423,6 +423,37 @@
     }
 
 
+
+/* === METEOR CIRCLE BALL MINI & EKOR ASLI CCTV <-> WAREHOUSE === */
+    @keyframes qmapsCctvWhImpact {
+      0%   { transform: scale(0.25); opacity: 0.95; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+    .qmaps-cctv-wh-arc {
+      fill: none;
+      stroke-linecap: round;
+    }
+    .qmaps-cctv-wh-meteor-tail {
+      fill: none;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 3px rgba(186, 230, 253, 0.85));
+    }
+    .qmaps-cctv-wh-ball {
+      width: 5px;
+      height: 5px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 35%, #ffffff 0%, #bae6fd 55%, #38bdf8 100%);
+      box-shadow: 0 0 5px #ffffff, 0 0 10px #38bdf8, 0 0 14px rgba(56, 189, 248, 0.75);
+      pointer-events: none;
+    }
+    .qmaps-cctv-wh-impact-ring {
+      transform-box: fill-box;
+      transform-origin: center center;
+      animation: qmapsCctvWhImpact 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    
+    
+    
     
 /* Kilau Gold Emas Mengkilat untuk Rumah Outlet KPP */
     .outlet-kpp-gold-wrap {
@@ -6177,9 +6208,17 @@ let cctvMarkersLayer = null;
   openWarehouseCctvSession(whName);
 }
 
-    function renderCctvPointsOnMap() {
+
+
+
+function renderCctvPointsOnMap() {
       if (!gojekMap || !cctvMarkersLayer) return;
       cctvMarkersLayer.clearLayers();
+
+      if (window._cctvWhRelayRaf) {
+        cancelAnimationFrame(window._cctvWhRelayRaf);
+        window._cctvWhRelayRaf = null;
+      }
 
       const pos = String((state.currentUser && state.currentUser.position) || '').toUpperCase().trim();
       const userWh = String((state.currentUser && state.currentUser.wh) || '').toUpperCase().trim();
@@ -6190,8 +6229,200 @@ let cctvMarkersLayer = null;
         return userWh.includes(cam.wh.toUpperCase());
       });
 
-      visibleCams.forEach(cam => {
-        const zScale = getMapElementZoomScale();
+      const zScale = getMapElementZoomScale();
+      const spireOffsetPx = 114 * zScale;
+
+      // Cari titik puncak menara WH induk untuk setiap CCTV
+      const resolveMatchingWhSpire = (camWh) => {
+        const key = String(camWh || '').toUpperCase().trim();
+        const whObj = QMAPS_WAREHOUSE_LOCATIONS.find(w =>
+          w.name.toUpperCase().includes(key) || w.label.toUpperCase().includes(key)
+        );
+        if (!whObj) return null;
+        const basePt = gojekMap.latLngToLayerPoint([whObj.lat, whObj.lng]);
+        return {
+          wh: whObj,
+          spireLL: gojekMap.layerPointToLatLng(L.point(basePt.x, basePt.y - spireOffsetPx))
+        };
+      };
+
+      // Bangun kurva Bezier melengkung halus (60 titik presisi agar pergerakan bola & ekor mulus)
+      const buildCctvWhArc = (startLL, endLL, curveFactor = 0.34, archLiftPx = 46, steps = 60) => {
+        const p1 = gojekMap.latLngToLayerPoint(startLL);
+        const p2 = gojekMap.latLngToLayerPoint(endLL);
+        const midX = (p1.x + p2.x) * 0.5;
+        const midY = (p1.y + p2.y) * 0.5;
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const spanPx = Math.hypot(dx, dy);
+        const lift = Math.min(spanPx * 0.36, archLiftPx * Math.max(0.45, zScale));
+
+        const ctrlX = midX - dy * curveFactor;
+        const ctrlY = midY + dx * curveFactor - lift;
+
+        const latLngs = [];
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const inv = 1 - t;
+          const x = inv * inv * p1.x + 2 * inv * t * ctrlX + t * t * p2.x;
+          const y = inv * inv * p1.y + 2 * inv * t * ctrlY + t * t * p2.y;
+          latLngs.push(gojekMap.layerPointToLatLng(L.point(x, y)));
+        }
+        return latLngs;
+      };
+
+      // Ambil koordinat tepat pada progres t (0..1) di sepanjang busur untuk posisi bola meteor
+      const sampleArcLatLng = (arcCoords, tRaw) => {
+        const t = Math.max(0, Math.min(1, tRaw));
+        const maxIdx = arcCoords.length - 1;
+        const exact = t * maxIdx;
+        const i0 = Math.floor(exact);
+        const i1 = Math.min(maxIdx, i0 + 1);
+        const frac = exact - i0;
+        const a = arcCoords[i0];
+        const b = arcCoords[i1];
+        return [
+          a.lat + (b.lat - a.lat) * frac,
+          a.lng + (b.lng - a.lng) * frac
+        ];
+      };
+
+      // Kilatan cincin mini saat bola meteor tiba / memantul
+      const triggerCctvWhMiniFlash = (latLngPos) => {
+        if (!gojekMap || !cctvMarkersLayer || !latLngPos) return;
+        const flashIcon = L.divIcon({
+          className: 'gojek-vehicle-wrapper',
+          iconSize: [14, 14],
+          iconAnchor: [7, 7],
+          html: `<div class="qmaps-cctv-wh-impact-ring" style="width:14px;height:14px;border-radius:9999px;border:1.3px solid #ffffff;box-shadow:0 0 6px #38bdf8;"></div>`
+        });
+        const fMarker = L.marker(latLngPos, { icon: flashIcon, interactive: false, zIndexOffset: 940 }).addTo(cctvMarkersLayer);
+        setTimeout(() => {
+          if (cctvMarkersLayer && cctvMarkersLayer.hasLayer(fMarker)) {
+            cctvMarkersLayer.removeLayer(fMarker);
+          }
+        }, 460);
+      };
+
+      // Faktor kecepatan sinyal jaringan dinamis
+      const getCctvSignalSpeedMult = () => {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (!navigator.onLine) return 1.65;
+        if (conn) {
+          if (conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g') return 1.75;
+          if (conn.effectiveType === '3g') return 1.32;
+          if (typeof conn.rtt === 'number' && conn.rtt > 250) return 1.35;
+        }
+        return 1.0;
+      };
+
+      const cctvRelayPairs = [];
+      const ballScale = Math.max(0.55, Math.min(1.0, zScale));
+
+      visibleCams.forEach((cam, idx) => {
+        const whTarget = resolveMatchingWhSpire(cam.wh);
+        if (whTarget) {
+          const camLL = [cam.lat, cam.lng];
+          const spireLL = whTarget.spireLL;
+          const distMeters = calcDistanceMeters(cam.lat, cam.lng, whTarget.wh.lat, whTarget.wh.lng) || 15000;
+          const bendSign = idx % 2 === 0 ? 1 : -1;
+
+          // Busur 1 (PANCAR): CCTV -> WH
+          const sendArc = buildCctvWhArc(camLL, spireLL, 0.36 * bendSign, 52, 60);
+          L.polyline(sendArc, {
+            color: '#94a3b8',
+            weight: Math.max(0.45, 0.7 * zScale),
+            opacity: 0.2,
+            interactive: false,
+            className: 'qmaps-cctv-wh-arc'
+          }).addTo(cctvMarkersLayer);
+
+          // Ekor meteor meruncing (2 lapis: ekor luar tipis transparan + ekor dalam terang)
+          const sendTailOuter = L.polyline(sendArc, {
+            color: '#7dd3fc',
+            weight: Math.max(0.9, 1.45 * zScale),
+            opacity: 0.45,
+            dashArray: '14 220',
+            dashOffset: '16',
+            interactive: false,
+            className: 'qmaps-cctv-wh-meteor-tail'
+          }).addTo(cctvMarkersLayer);
+
+          const sendTailInner = L.polyline(sendArc, {
+            color: '#e0f2fe',
+            weight: Math.max(0.55, 0.9 * zScale),
+            opacity: 0.92,
+            dashArray: '7 220',
+            dashOffset: '10',
+            interactive: false,
+            className: 'qmaps-cctv-wh-meteor-tail'
+          }).addTo(cctvMarkersLayer);
+
+          // Busur 2 (PENTAL BALIK): WH -> CCTV
+          const bounceArc = buildCctvWhArc(spireLL, camLL, -0.26 * bendSign, 38, 60);
+          L.polyline(bounceArc, {
+            color: '#7dd3fc',
+            weight: Math.max(0.4, 0.65 * zScale),
+            opacity: 0.16,
+            interactive: false,
+            className: 'qmaps-cctv-wh-arc'
+          }).addTo(cctvMarkersLayer);
+
+          const bounceTailOuter = L.polyline(bounceArc, {
+            color: '#38bdf8',
+            weight: Math.max(0.9, 1.45 * zScale),
+            opacity: 0.45,
+            dashArray: '14 220',
+            dashOffset: '16',
+            interactive: false,
+            className: 'qmaps-cctv-wh-meteor-tail'
+          }).addTo(cctvMarkersLayer);
+
+          const bounceTailInner = L.polyline(bounceArc, {
+            color: '#bae6fd',
+            weight: Math.max(0.55, 0.9 * zScale),
+            opacity: 0.92,
+            dashArray: '7 220',
+            dashOffset: '10',
+            interactive: false,
+            className: 'qmaps-cctv-wh-meteor-tail'
+          }).addTo(cctvMarkersLayer);
+
+          [sendTailOuter, sendTailInner, bounceTailOuter, bounceTailInner].forEach(l => {
+            const el = l.getElement && l.getElement();
+            if (el) el.setAttribute('pathLength', '100');
+          });
+
+          // Kepala meteor berupa Circle Ball kecil bercahaya
+          const ballIcon = L.divIcon({
+            className: 'gojek-vehicle-wrapper',
+            iconSize: [8, 8],
+            iconAnchor: [4, 4],
+            html: `<div style="width:8px;height:8px;display:flex;align-items:center;justify-content:center;transform:scale(${ballScale.toFixed(2)});"><div class="qmaps-cctv-wh-ball"></div></div>`
+          });
+          const ballMarker = L.marker(camLL, { icon: ballIcon, interactive: false, zIndexOffset: 945 }).addTo(cctvMarkersLayer);
+          ballMarker.setOpacity(0);
+
+          const baseLegMs = Math.round(Math.min(4400, Math.max(1150, 950 + (distMeters / 45))));
+
+          cctvRelayPairs.push({
+            sendArc,
+            bounceArc,
+            sendTailOuterEl: sendTailOuter.getElement && sendTailOuter.getElement(),
+            sendTailInnerEl: sendTailInner.getElement && sendTailInner.getElement(),
+            bounceTailOuterEl: bounceTailOuter.getElement && bounceTailOuter.getElement(),
+            bounceTailInnerEl: bounceTailInner.getElement && bounceTailInner.getElement(),
+            ballMarker,
+            camLL,
+            spireLL,
+            baseLegMs,
+            phaseOffsetMs: (idx * 310) % 2400,
+            signalJitter: 0.88 + ((idx % 4) * 0.12),
+            lastPhase: -1
+          });
+        }
+
+        // Render Pin Kamera CCTV
         const cctvPinHtml = `
           <div style="width:30px;height:30px;border-radius:999px;background:radial-gradient(circle at 35% 35%, #0284c7 0%, #0f172a 100%);border:2px solid #38bdf8;box-shadow:0 2px 8px rgba(2,132,199,0.75);display:flex;align-items:center;justify-content:center;color:#ffffff;cursor:pointer;transform:scale(${zScale.toFixed(3)});transform-origin:center center;transition:transform 0.18s ease;" title="${cam.label}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -6234,8 +6465,82 @@ let cctvMarkersLayer = null;
 
         marker.addTo(cctvMarkersLayer);
       });
+
+      // Loop animasi Circle Ball + Ekor Meteor Pancar-Pental CCTV <-> WH
+      if (cctvRelayPairs.length > 0) {
+        const relayStart = performance.now();
+        const stepCctvWhRelay = (now) => {
+          if (!gojekMap || !cctvMarkersLayer) return;
+
+          const netMult = getCctvSignalSpeedMult();
+
+          cctvRelayPairs.forEach(pair => {
+            const legDur = pair.baseLegMs * pair.signalJitter * netMult;
+            const totalCycle = (legDur * 2) + 180;
+            const t = (now - relayStart + pair.phaseOffsetMs) % totalCycle;
+
+            if (t < legDur) {
+              // FASE 1 (PANCAR): CCTV -> WH
+              const u = t / legDur;
+              const eased = u < 0.5
+                ? 1.4 * u * u
+                : 1 - Math.pow(-2 * u + 2, 2) / 2;
+
+              // Posisi bola tepat di ujung depan ekor meteor
+              const ballPos = sampleArcLatLng(pair.sendArc, eased);
+              pair.ballMarker.setLatLng(ballPos);
+              pair.ballMarker.setOpacity(1);
+
+              // Ekor trailing tepat di belakang bola (dari 0 ke -100)
+              const outerOff = (14 - eased * 114).toFixed(2);
+              const innerOff = (7 - eased * 107).toFixed(2);
+              if (pair.sendTailOuterEl) pair.sendTailOuterEl.style.strokeDashoffset = outerOff;
+              if (pair.sendTailInnerEl) pair.sendTailInnerEl.style.strokeDashoffset = innerOff;
+              if (pair.bounceTailOuterEl) pair.bounceTailOuterEl.style.strokeDashoffset = '16';
+              if (pair.bounceTailInnerEl) pair.bounceTailInnerEl.style.strokeDashoffset = '10';
+              pair.lastPhase = 0;
+            } else if (t < legDur * 2) {
+              // FASE 2 (PENTAL BALIK): WH -> CCTV
+              if (pair.lastPhase !== 1) {
+                pair.lastPhase = 1;
+                triggerCctvWhMiniFlash(pair.spireLL);
+              }
+              const uBack = (t - legDur) / legDur;
+              const easedBack = 1 - Math.pow(1 - uBack, 1.75);
+
+              const ballPosBack = sampleArcLatLng(pair.bounceArc, easedBack);
+              pair.ballMarker.setLatLng(ballPosBack);
+              pair.ballMarker.setOpacity(1);
+
+              const outerOffBack = (14 - easedBack * 114).toFixed(2);
+              const innerOffBack = (7 - easedBack * 107).toFixed(2);
+              if (pair.sendTailOuterEl) pair.sendTailOuterEl.style.strokeDashoffset = '16';
+              if (pair.sendTailInnerEl) pair.sendTailInnerEl.style.strokeDashoffset = '10';
+              if (pair.bounceTailOuterEl) pair.bounceTailOuterEl.style.strokeDashoffset = outerOffBack;
+              if (pair.bounceTailInnerEl) pair.bounceTailInnerEl.style.strokeDashoffset = innerOffBack;
+            } else {
+              // Tiba kembali di CCTV -> sembunyikan bola sejenak & kilatan terima
+              if (pair.lastPhase !== 2) {
+                pair.lastPhase = 2;
+                triggerCctvWhMiniFlash(pair.camLL);
+              }
+              pair.ballMarker.setOpacity(0);
+              if (pair.sendTailOuterEl) pair.sendTailOuterEl.style.strokeDashoffset = '16';
+              if (pair.sendTailInnerEl) pair.sendTailInnerEl.style.strokeDashoffset = '10';
+              if (pair.bounceTailOuterEl) pair.bounceTailOuterEl.style.strokeDashoffset = '16';
+              if (pair.bounceTailInnerEl) pair.bounceTailInnerEl.style.strokeDashoffset = '10';
+            }
+          });
+
+          window._cctvWhRelayRaf = requestAnimationFrame(stepCctvWhRelay);
+        };
+
+        window._cctvWhRelayRaf = requestAnimationFrame(stepCctvWhRelay);
+      }
     }
 
+
+    
 
 
 let srLaserLayer = null;

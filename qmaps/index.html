@@ -5560,8 +5560,8 @@ let srLaserLayer = null;
 
       unmuteIcon.classList.toggle('hidden', radarDetectorMuted);
       muteIcon.classList.toggle('hidden', !radarDetectorMuted);
-      btn.classList.toggle('text-rose-600', radarDetectorMuted);
-      btn.classList.toggle('text-emerald-600', !radarDetectorMuted);
+      btn.classList.toggle('text-rose-400', radarDetectorMuted);
+      btn.classList.toggle('text-emerald-300', !radarDetectorMuted);
       btn.title = radarDetectorMuted
         ? 'Suara Radar Detector: MUTE (Klik untuk Unmute)'
         : 'Suara Radar Detector: AKTIF (Klik untuk Mute)';
@@ -10419,7 +10419,7 @@ const sdSection = document.getElementById('tab-salesdetail');
         expandIcon.classList.add('hidden');
         compressIcon.classList.remove('hidden');
       } else {
-        mapBox.className = 'relative w-full flex-1 min-h-[380px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden';
+        mapBox.className = 'relative w-full flex-1 min-h-[420px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden';
         expandIcon.classList.remove('hidden');
         compressIcon.classList.add('hidden');
       }
@@ -10503,10 +10503,38 @@ const sdSection = document.getElementById('tab-salesdetail');
       const rawUrl = String((u && (u.profileUrl || u.profile_url || u.photoUrl)) || '').trim();
       const initial = String((u && u.name) || '?').trim().charAt(0).toUpperCase();
       if (rawUrl && /^https?:\/\//i.test(rawUrl)) {
-        return `<img src="${rawUrl}" alt="${u.name \vert{}\vert{} ''}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" class="${sizeClasses} object-cover" />
+        return `<img src="${rawUrl}" alt="${u.name || ''}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" class="${sizeClasses} object-cover" />
                 <div style="display:none" class="${sizeClasses} bg-slate-800 text-amber-300 font-black items-center justify-center">${initial}</div>`;
       }
-      return `<div class="${sizeClasses} bg-slate-800 text-amber-300 font-black flex items-center justify-center">${initial}</div>`; }  function updateMlShowcaseStage(u) { const stageEl = document.getElementById('mlShowcaseVehicleStage'); const avatarBox = document.getElementById('mlShowcaseAvatarBox'); const statusPill = document.getElementById('mlShowcaseStatusPill'); const nameEl = document.getElementById('mlShowcaseUnitName'); const subEl = document.getElementById('mlShowcaseUnitSub'); if (!stageEl \vert{}\vert{} !u) return;  const isActive = isUserActiveToday(u); selectedShowcaseNik = String(u.nik \vert{}\vert{} ''); stageEl.innerHTML = getUserVehicle3dSvgHtml(u, isActive, 46, 68);  if (avatarBox) { avatarBox.innerHTML = getUserAvatarHtml(u, 'w-full h-full rounded-[14px] text-xl'); } if (statusPill) { statusPill.textContent = isActive ? '● ONLINE' : '● OFFLINE'; statusPill.className = isActive ? 'mt-1.5 px-2 py-0.5 rounded-full text-[7.5px] font-black tracking-wider uppercase bg-emerald-500/25 text-emerald-300 border border-emerald-400/50' : 'mt-1.5 px-2 py-0.5 rounded-full text-[7.5px] font-black tracking-wider uppercase bg-rose-500/25 text-rose-300 border border-rose-400/50'; } if (nameEl) nameEl.textContent = `${u.name || '-'} (${u.region \vert{}\vert{} '-'})`; if (subEl) { const unitStr = String(u.unit \vert{}\vert{} 'MOTOR').toUpperCase(); const posStr = String(u.position \vert{}\vert{} 'USER').toUpperCase(); subEl.textContent = `${posStr} • ${unitStr} •${u.wh || '-'}`;
+      return `<div class="${sizeClasses} bg-slate-800 text-amber-300 font-black flex items-center justify-center">${initial}</div>`;
+    }
+
+    function updateMlShowcaseStage(u) {
+      const stageEl = document.getElementById('mlShowcaseVehicleStage');
+      const avatarBox = document.getElementById('mlShowcaseAvatarBox');
+      const statusPill = document.getElementById('mlShowcaseStatusPill');
+      const nameEl = document.getElementById('mlShowcaseUnitName');
+      const subEl = document.getElementById('mlShowcaseUnitSub');
+      if (!stageEl || !u) return;
+
+      const isActive = isUserActiveToday(u);
+      selectedShowcaseNik = String(u.nik || '');
+      stageEl.innerHTML = getUserVehicle3dSvgHtml(u, isActive, 46, 68);
+
+      if (avatarBox) {
+        avatarBox.innerHTML = getUserAvatarHtml(u, 'w-full h-full rounded-[14px] text-xl');
+      }
+      if (statusPill) {
+        statusPill.textContent = isActive ? '● ONLINE' : '● OFFLINE';
+        statusPill.className = isActive
+          ? 'mt-1.5 px-2 py-0.5 rounded-full text-[7.5px] font-black tracking-wider uppercase bg-emerald-500/25 text-emerald-300 border border-emerald-400/50'
+          : 'mt-1.5 px-2 py-0.5 rounded-full text-[7.5px] font-black tracking-wider uppercase bg-rose-500/25 text-rose-300 border border-rose-400/50';
+      }
+      if (nameEl) nameEl.textContent = `${u.name || '-'} (${u.region || '-'})`;
+      if (subEl) {
+        const unitStr = String(u.unit || 'MOTOR').toUpperCase();
+        const posStr = String(u.position || 'USER').toUpperCase();
+        subEl.textContent = `${posStr} • ${unitStr} • ${u.wh || '-'}`;
         subEl.className = isActive
           ? 'text-[8.5px] font-extrabold text-emerald-300 tracking-wider uppercase truncate'
           : 'text-[8.5px] font-extrabold text-rose-300 tracking-wider uppercase truncate';

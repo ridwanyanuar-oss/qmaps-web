@@ -10326,40 +10326,31 @@ const sdSection = document.getElementById('tab-salesdetail');
     };
 
 
-function renderOutletSubDrawerList() {
+
+let outletSubDrawerSortedCache = [];
+    let outletSubDrawerVisibleLimit = 80;
+
+    window.loadMoreOutletSubDrawerItems = function(step = 80) {
+      if (outletSubDrawerVisibleLimit >= outletSubDrawerSortedCache.length) return;
+      outletSubDrawerVisibleLimit = Math.min(outletSubDrawerSortedCache.length, outletSubDrawerVisibleLimit + step);
+      paintOutletSubDrawerCards();
+    };
+
+    function paintOutletSubDrawerCards() {
       const container = document.getElementById('outletSubDrawerCardsContainer');
       if (!container) return;
 
-      const q = (document.getElementById('subDrawerOutletSearchInput')?.value || '').trim().toLowerCase();
-      const list = Array.isArray(state.outlets) ? state.outlets : [];
-      const hasUserGps = state.lat !== null && state.lng !== null && !isNaN(state.lat) && !isNaN(state.lng);
-
-      const filtered = list
-        .filter(o => {
-          const matchSt = currentOutletSubFilter === 'ALL' || o.status === currentOutletSubFilter;
-          const matchQ = !q ||
-            String(o.id || '').toLowerCase().includes(q) ||
-            String(o.name || '').toLowerCase().includes(q) ||
-            String(o.reg || '').toLowerCase().includes(q);
-          return matchSt && matchQ;
-        })
-        .map(o => {
-          const d = (hasUserGps && o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng))
-            ? calcDistanceMeters(state.lat, state.lng, o.lat, o.lng)
-            : null;
-          return { ...o, _distM: d !== null ? d : Infinity };
-        })
-        .sort((a, b) => a._distM - b._distM || String(a.id || '').localeCompare(String(b.id || '')));
-
-      setSafeText('subDrawerOutletTotalLabel', `${filtered.length.toLocaleString('id-ID')} Outlet`);
-
-      if (filtered.length === 0) {
+      const totalCount = outletSubDrawerSortedCache.length;
+      if (totalCount === 0) {
         container.innerHTML = '<div class="py-8 text-center text-[10px] text-slate-300">Outlet tidak ditemukan.</div>';
         return;
       }
 
-      const visibleSlice = filtered.slice(0, 80);
-      container.innerHTML = visibleSlice.map(o => {
+      const visibleSlice = outletSubDrawerSortedCache.slice(0, outletSubDrawerVisibleLimit);
+      const remaining = totalCount - visibleSlice.length;
+      const nextStep = Math.min(80, remaining);
+
+      const cardsHtml = visibleSlice.map(o => {
         const safeId = String(o.id || '').replace(/'/g, "\\'");
         const isSukses = o.status === 'Sukses';
         const isPending = o.status === 'Pending';
@@ -10386,10 +10377,79 @@ function renderOutletSubDrawerList() {
             </div>
           </div>
         `;
-      }).join('') + (filtered.length > 80
-        ? `<div class="p-2 text-center text-[9px] text-sky-300 font-bold">Menampilkan 80 outlet terdekat dari ${filtered.length.toLocaleString('id-ID')} outlet. Ketik pada kolom Search di atas untuk mencari spesifik.</div>`
-        : '');
+      }).join('');
+
+      const footerHtml = remaining > 0
+        ? `
+          <div id="outletSwipeMoreWrap" class="pt-1 pb-2 flex flex-col items-center">
+            <button type="button" onclick="loadMoreOutletSubDrawerItems(80)"
+              title="Klik atau Swipe ke atas untuk memuat +${nextStep} outlet lagi"
+              class="group w-full py-2 px-3 rounded-xl bg-slate-900/75 hover:bg-slate-900/95 active:scale-[0.98] backdrop-blur-md border border-amber-400/45 hover:border-amber-400 shadow-lg flex flex-col items-center justify-center gap-0.5 cursor-pointer transition select-none">
+              <span class="text-[9.5px] font-extrabold text-amber-300 tracking-wide">
+                Tampilkan +${nextStep} Outlet Lagi (${visibleSlice.length.toLocaleString('id-ID')} / ${totalCount.toLocaleString('id-ID')})
+              </span>
+              <svg class="w-4 h-4 text-amber-300 animate-bounce mt-0.5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+          </div>
+        `
+        : `
+          <div class="py-2.5 text-center text-[9px] font-bold text-emerald-300">
+            ✓ Semua ${totalCount.toLocaleString('id-ID')} outlet telah ditampilkan
+          </div>
+        `;
+
+      container.innerHTML = cardsHtml + footerHtml;
+
+      // Dukung gesture swipe ke atas saat berada di dasar daftar untuk langsung memuat +80 lagi
+      const swipeWrap = document.getElementById('outletSwipeMoreWrap');
+      if (swipeWrap && remaining > 0) {
+        let touchStartY = 0;
+        swipeWrap.addEventListener('touchstart', (e) => {
+          if (e.touches && e.touches.length === 1) touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+        swipeWrap.addEventListener('touchend', (e) => {
+          if (!e.changedTouches || !e.changedTouches.length) return;
+          if (touchStartY - e.changedTouches[0].clientY > 18) {
+            loadMoreOutletSubDrawerItems(80);
+          }
+        }, { passive: true });
+      }
     }
+
+    function renderOutletSubDrawerList() {
+      const container = document.getElementById('outletSubDrawerCardsContainer');
+      if (!container) return;
+
+      const q = (document.getElementById('subDrawerOutletSearchInput')?.value || '').trim().toLowerCase();
+      const list = Array.isArray(state.outlets) ? state.outlets : [];
+      const hasUserGps = state.lat !== null && state.lng !== null && !isNaN(state.lat) && !isNaN(state.lng);
+
+      outletSubDrawerSortedCache = list
+        .filter(o => {
+          const matchSt = currentOutletSubFilter === 'ALL' || o.status === currentOutletSubFilter;
+          const matchQ = !q ||
+            String(o.id || '').toLowerCase().includes(q) ||
+            String(o.name || '').toLowerCase().includes(q) ||
+            String(o.reg || '').toLowerCase().includes(q);
+          return matchSt && matchQ;
+        })
+        .map(o => {
+          const d = (hasUserGps && o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng))
+            ? calcDistanceMeters(state.lat, state.lng, o.lat, o.lng)
+            : null;
+          return { ...o, _distM: d !== null ? d : Infinity };
+        })
+        .sort((a, b) => a._distM - b._distM || String(a.id || '').localeCompare(String(b.id || '')));
+
+      setSafeText('subDrawerOutletTotalLabel', `${outletSubDrawerSortedCache.length.toLocaleString('id-ID')} Outlet`);
+
+      outletSubDrawerVisibleLimit = 80;
+      container.scrollTop = 0;
+      paintOutletSubDrawerCards();
+    }
+    
 
 
     

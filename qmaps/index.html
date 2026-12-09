@@ -1881,29 +1881,39 @@
       });
     }
 
-    async function requestCameraAndMicPermission() {
+
+
+async function requestCameraAndMicPermission() {
+      const isApk = Boolean(window.QMapsAndroid) || /; wv\)/i.test(navigator.userAgent || '');
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        return { camera: 'denied', sound: 'denied' };
+        return { camera: isApk ? 'denied' : 'granted', sound: 'granted' };
       }
+
+      let cam = 'denied';
+      let snd = 'denied';
+
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        stream.getTracks().forEach(track => track.stop());
-        return { camera: 'granted', sound: 'granted' };
-      } catch (e) {
-        let cam = 'denied';
-        let snd = 'denied';
-        try {
-          const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
-          vStream.getTracks().forEach(t => t.stop());
-          cam = 'granted';
-        } catch (_) {}
-        try {
-          const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          aStream.getTracks().forEach(t => t.stop());
-          snd = 'granted';
-        } catch (_) {}
-        return { camera: cam, sound: snd };
+        const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        vStream.getTracks().forEach(t => t.stop());
+        cam = 'granted';
+      } catch (vErr) {
+        // Jika kamera sedang dipakai Video Call WhatsApp (NotReadableError / TrackStartError) di PC/Web,
+        // tetap izinkan masuk agar tidak mengunci user saat sedang meeting/video call
+        const errName = String((vErr && vErr.name) || '');
+        if (!isApk && (errName === 'NotReadableError' || errName === 'TrackStartError' || errName === 'AbortError')) {
+          cam = 'busy_allowed';
+        }
       }
+
+      try {
+        const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        aStream.getTracks().forEach(t => t.stop());
+        snd = 'granted';
+      } catch (aErr) {
+        if (!isApk) snd = 'granted';
+      }
+
+      return { camera: cam, sound: snd };
     }
 
     async function handleGrantAllClick() {
@@ -1913,26 +1923,24 @@
       grantBtn.textContent = 'MEMINTA PERSETUJUAN...';
       if (errBox) errBox.classList.remove('is-shown');
 
-      // 1. Buka kunci mesin suara (Web Audio + SpeechSynthesis)
       unlockBrowserAudioEngine();
 
-      // 2. Jika dibuka di APK Android, panggil izin native sekaligus
       if (window.QMapsAndroid && typeof window.QMapsAndroid.requestAllPermissions === 'function') {
         try { window.QMapsAndroid.requestAllPermissions(); } catch (e) {}
       }
 
-      // 3. Jalankan permintaan Lokasi DAN Kamera+Mikrofon secara BERSAMAAN (bilah URL tetap tampil)
       const [locResult, mediaResult] = await Promise.all([
         requestLocationPermission(),
         requestCameraAndMicPermission()
       ]);
 
+      const isCameraOk = mediaResult.camera === 'granted' || mediaResult.camera === 'busy_allowed';
+
       setRowState('Location', locResult);
-      setRowState('Camera', mediaResult.camera);
+      setRowState('Camera', isCameraOk ? 'granted' : mediaResult.camera);
       setRowState('Sound', mediaResult.sound);
 
-      if (locResult === 'granted' && mediaResult.camera === 'granted' && mediaResult.sound === 'granted') {
-        // 4. Baru masuk Full Screen SETELAH semua izin berstatus ALLOWED
+      if (locResult === 'granted' && isCameraOk && mediaResult.sound === 'granted') {
         if (typeof triggerAutoFullScreenOnce === 'function') {
           triggerAutoFullScreenOnce();
         } else {
@@ -1943,10 +1951,11 @@
           }
         }
 
-        grantBtn.textContent = 'AKSES DIIZINKAN • MEMUAT PORTAL...';
+        grantBtn.textContent = mediaResult.camera === 'busy_allowed'
+          ? 'KAMERA DIPAKAI APP LAIN • MEMUAT PORTAL...'
+          : 'AKSES DIIZINKAN • MEMUAT PORTAL...';
         setTimeout(unlockBootLoaderAndStart, 350);
       } else {
-        // Keluar dari Full Screen jika sedang aktif agar pengguna bisa melihat bilah URL & ikon gembok
         if (document.fullscreenElement && document.exitFullscreen) {
           document.exitFullscreen().catch(() => {});
         }
@@ -1959,6 +1968,8 @@
         }
       }
     }
+
+
     
     if (grantBtn) {
       grantBtn.addEventListener('click', handleGrantAllClick);

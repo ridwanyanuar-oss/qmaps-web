@@ -5494,8 +5494,9 @@ function getGoCarVan3DSvg(w = 52, h = 78) {
         transit: L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 22 }),
         biking: L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 22 })
       };
-      window.activeBaseLayerKey = 'default';
-      window.mapBaseLayers.default.addTo(gojekMap);
+      window.activeBaseLayerKey = 'satellite';
+window.mapBaseLayers.satellite.addTo(gojekMap);
+setTimeout(() => selectMapBaseLayer('satellite'), 80);
 
       window.trafficOverlayLayer = L.tileLayer('https://mt0.google.com/vt/lyrs=h@159000000,traffic|seconds_into_week:-1&style=3&x={x}&y={y}&z={z}', {
         maxNativeZoom: 19,
@@ -9398,9 +9399,10 @@ const resolveFreshTargetLatLng = () => new Promise((resolve) => {
           window._introBoundaryLayer = null;
         }
 
-        const restoreKey = document.body.classList.contains('qmaps-dark')
-          ? 'dark'
-          : (prevLayerKey === 'satellite' ? 'default' : prevLayerKey);
+        const restoreKey = (prevLayerKey === 'default' || prevLayerKey === 'satellite')
+  ? 'satellite'
+  : prevLayerKey;
+        
         if (mapObj && window.mapBaseLayers && window.mapBaseLayers[restoreKey] && window.activeBaseLayerKey !== restoreKey) {
           mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
           window.mapBaseLayers[restoreKey].addTo(mapObj);

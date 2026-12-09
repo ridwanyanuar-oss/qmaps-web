@@ -5073,9 +5073,33 @@ function getGoCarVan3DSvg(w = 52, h = 78) {
       if (!forceZoom && state.hasAutoZoomedToNearest) return;
 
       state.hasAutoZoomedToNearest = true;
+
+      const targetInfo = getActiveTargetOutletInfo(userLat, userLng);
+      if (targetInfo && targetInfo.outlet && targetInfo.outlet.lat !== null && targetInfo.outlet.lng !== null) {
+        const bounds = L.latLngBounds([
+          [userLat, userLng],
+          [targetInfo.outlet.lat, targetInfo.outlet.lng]
+        ]);
+
+        const isDrawerOpen =
+          !document.getElementById('outletRosterSubDrawer')?.classList.contains('hidden') ||
+          !document.getElementById('userRosterSubDrawer')?.classList.contains('hidden');
+        const leftPad = (isDrawerOpen && window.innerWidth >= 768) ? 340 : 60;
+
+        if (bounds.isValid()) {
+          gojekMap.fitBounds(bounds, {
+            paddingTopLeft: [leftPad, 65],
+            paddingBottomRight: [60, 65],
+            maxZoom: 17,
+            animate: true,
+            duration: 0.85
+          });
+          return;
+        }
+      }
+
       gojekMap.setView([userLat, userLng], 17, { animate: false });
     }
-
     function clearRouteLayers() {
       if (!gojekMap) return;
       if (routeOutlinePolyline) {

@@ -5388,6 +5388,8 @@ let srLaserLayer = null;
       if (menu) menu.classList.toggle('hidden');
     };
 
+    window._fitRadarBoundsPending = false;
+
     window.setRadarDetectionRadius = function(meters) {
       radarDetectionRadiusMeters = Number(meters) || 1000;
       localStorage.setItem('qmaps_radar_radius_m', String(radarDetectionRadiusMeters));
@@ -5395,6 +5397,8 @@ let srLaserLayer = null;
 
       const menu = document.getElementById('radarRadiusMenu');
       if (menu) menu.classList.add('hidden');
+
+      window._fitRadarBoundsPending = true;
 
       if (typeof renderSrPointsOnMap === 'function') {
         renderSrPointsOnMap();
@@ -5901,9 +5905,31 @@ let livePeersSyncTimer = null;
         if (nearestUserIn1Km) {
           playRadarProximityDetector(nearestUserIn1Km.distance, nearestUserIn1Km.sr.name);
         }
+
+        // Sesuaikan frame view peta agar posisi user & seluruh target yang tersorot garis merah masuk dalam 1 layar
+        if (window._fitRadarBoundsPending && gojekMap) {
+          window._fitRadarBoundsPending = false;
+          const allTargetCoords = [
+            [state.lat, state.lng],
+            ...usersWithin1Km.map(item => [item.sr.displayLat, item.sr.displayLng])
+          ];
+          const bounds = L.latLngBounds(allTargetCoords);
+          if (bounds.isValid()) {
+            gojekMap.fitBounds(bounds, {
+              padding: [55, 55],
+              maxZoom: 17,
+              animate: true,
+              duration: 0.75
+            });
+          }
+        }
       } else {
         activeRadarProximityData = null;
         stopRadarDetectorLoop();
+        if (window._fitRadarBoundsPending && gojekMap && state.lat !== null && state.lng !== null) {
+          window._fitRadarBoundsPending = false;
+          gojekMap.flyTo([state.lat, state.lng], 16, { animate: true, duration: 0.65 });
+        }
       }
     }
 

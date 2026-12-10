@@ -102,6 +102,15 @@ export default {
           return Response.json({ success: false, message: "Tidak ada data yang diperbarui." }, { status: 400 });
         }
 
+        const { results: orgRows } = await env.DB.prepare(
+          "SELECT region, name_sr, nik, wh, amo, leader FROM org_structure"
+        ).all();
+        const regLookup = {};
+        for (const org of orgRows || []) {
+          const rKey = String(org.region || "").trim().toUpperCase();
+          if (rKey) regLookup[rKey] = org;
+        }
+
         const now = new Date().toISOString();
         const stmts = [];
 
@@ -109,24 +118,31 @@ export default {
           const idVal = String(u.id || u.Id || u.CUSTOMER || "").trim();
           if (!idVal) continue;
 
-          const regVal = u.REG !== undefined ? String(u.REG).trim().toUpperCase() : null;
-          const whVal = u.WH !== undefined ? String(u.WH).trim() : null;
-          const amoVal = u.AMO !== undefined ? String(u.AMO).trim() : null;
-          const compVal = u.COMPANY !== undefined ? String(u.COMPANY).trim() : null;
-          const chVal = (u.CHANNEL ?? u["CAT CH"]) !== undefined ? String(u.CHANNEL ?? u["CAT CH"]).trim() : null;
-          const kppVal = u["KPP STATUS"] !== undefined ? String(u["KPP STATUS"]).trim() : null;
-          const statusVal = u["OUTLET STATUS"] !== undefined ? String(u["OUTLET STATUS"]).trim() : null;
-          const srNameVal = u["NAMA SR"] !== undefined ? String(u["NAMA SR"]).trim() : null;
-          const nikVal = u.NIK !== undefined ? String(u.NIK).trim() : null;
-          const phoneVal = (u.PHONE ?? u["NO HP"]) !== undefined ? String(u.PHONE ?? u["NO HP"]).trim() : null;
-          const latVal = u.LAT !== undefined && u.LAT !== "" && !isNaN(Number(u.LAT)) ? Number(u.LAT) : null;
-          const lngVal = u.LONG !== undefined && u.LONG !== "" && !isNaN(Number(u.LONG)) ? Number(u.LONG) : null;
+          const regVal = u.REG !== undefined && u.REG !== "-" ? String(u.REG).trim().toUpperCase() : null;
+          const matchedOrg = regVal ? regLookup[regVal] : null;
 
-          // Susun raw_json array terbaru dari objek record yang dikirim frontend
+          const whVal = u.WH !== undefined && u.WH !== "-" ? String(u.WH).trim() : (matchedOrg?.wh || null);
+          const amoVal = u.AMO !== undefined && u.AMO !== "-" ? String(u.AMO).trim() : (matchedOrg?.amo || null);
+          const compVal = u.COMPANY !== undefined && u.COMPANY !== "-" ? String(u.COMPANY).trim() : null;
+          const chVal = (u.CHANNEL ?? u["CAT CH"]) !== undefined && (u.CHANNEL ?? u["CAT CH"]) !== "-"
+            ? String(u.CHANNEL ?? u["CAT CH"]).trim()
+            : null;
+          const kppVal = u["KPP STATUS"] !== undefined && u["KPP STATUS"] !== "-" ? String(u["KPP STATUS"]).trim() : null;
+          const statusVal = u["OUTLET STATUS"] !== undefined && u["OUTLET STATUS"] !== "-" ? String(u["OUTLET STATUS"]).trim() : null;
+          const srNameVal = u["NAMA SR"] !== undefined && u["NAMA SR"] !== "-" ? String(u["NAMA SR"]).trim() : (matchedOrg?.name_sr || null);
+          const nikVal = u.NIK !== undefined && u.NIK !== "-" ? String(u.NIK).trim() : (matchedOrg?.nik || null);
+          const leaderVal = u.LEADER !== void 0 && u.LEADER !== "-" ? String(u.LEADER).trim() : (matchedOrg?.leader || null);
+          const phoneVal = (u.PHONE ?? u["NO HP"]) !== undefined && (u.PHONE ?? u["NO HP"]) !== "-"
+            ? String(u.PHONE ?? u["NO HP"]).trim()
+            : null;
+          const latVal = u.LAT !== undefined && u.LAT !== "" && u.LAT !== "-" && !isNaN(Number(u.LAT)) ? Number(u.LAT) : null;
+          const lngVal = u.LONG !== undefined && u.LONG !== "" && u.LONG !== "-" && !isNaN(Number(u.LONG)) ? Number(u.LONG) : null;
+
+          // Hanya timpa raw_json jika struktur 67 kolomnya lengkap
           const orderedValues = Object.keys(u)
             .filter(k => k !== "id")
             .map(k => u[k] ?? "");
-          const rawJsonStr = orderedValues.length > 0 ? JSON.stringify(orderedValues) : null;
+          const rawJsonStr = orderedValues.length >= 60 ? JSON.stringify(orderedValues) : null;
 
           stmts.push(
             env.DB.prepare(`
@@ -140,6 +156,7 @@ export default {
                   outlet_status = COALESCE(?, outlet_status),
                   nama_sr = COALESCE(?, nama_sr),
                   nik = COALESCE(?, nik),
+                  leader = COALESCE(?, leader),
                   phone = COALESCE(?, phone),
                   latitude = COALESCE(?, latitude),
                   longitude = COALESCE(?, longitude),
@@ -148,7 +165,7 @@ export default {
               WHERE id = ? OR customer = ?
             `).bind(
               regVal, whVal, amoVal, compVal, chVal,
-              kppVal, statusVal, srNameVal, nikVal, phoneVal,
+              kppVal, statusVal, srNameVal, nikVal, leaderVal, phoneVal,
               latVal, lngVal, rawJsonStr, now,
               idVal, idVal
             )

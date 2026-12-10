@@ -8779,6 +8779,17 @@ function switchLeftSidebarMode(mode) {
       return [];
     }
 
+
+function populateDbSelect(selectId, values) {
+      const sel = document.getElementById(selectId);
+      if (!sel) return;
+      const currentVal = sel.value || 'ALL';
+      const uniqueSorted = Array.from(new Set((values || []).map(v => String(v || '').trim()).filter(Boolean))).sort();
+      sel.innerHTML = '<option value="ALL">ALL</option>' + uniqueSorted.map(v => `<option value="${v}">${v}</option>`).join('');
+      if (uniqueSorted.includes(currentVal)) sel.value = currentVal;
+    }
+    
+
     async function populateFiltersFromLvl() {
       let lvlList = getLvlHierarchyList();
       if (lvlList.length === 0) {

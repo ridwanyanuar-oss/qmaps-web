@@ -3,6 +3,76 @@
   window.__QMAPS_ERP_REPORTS_LOADED__ = true;
 
   // =========================================================================
+  // HELPER GLOBAL 67 KOLOM CALLSHEET & DROPDOWN (DIPAKAI INQUIRY & ATTRIBUTE TABLE)
+  // =========================================================================
+  const DEFAULT_67_HEADERS = [
+    'Id', 'COMPANY', 'AMO', 'WH', 'CHANNEL', 'REG', 'NAMA SR', 'NIK',
+    'WEEK', 'VISIT DAY', 'RUTE', 'CLASS', 'ADDR', 'PROVINSI', 'KABUPATEN',
+    'KECAMATAN', 'KELURAHAN', 'KODE POS', 'PHONE', 'OWNER', 'KTP', 'NPWP',
+    'LAT', 'LONG', 'CAT CH', 'SUB CLASS', 'KPP STATUS', 'OUTLET STATUS',
+    'VISIT WEEK', 'FREKUENSI', 'NO URUT', 'CREDIT LIMIT', 'TOP', 'PRICE GROUP',
+    'DISC GROUP', 'TAX', 'JOIN DATE', 'LAST VISIT', 'LAST ORDER', 'AVG OMSET',
+    'TARGET', 'ACHIEVEMENT', 'STATUS AKTIF', 'KETERANGAN', 'FOTO OUTLET',
+    'CREATED BY', 'CREATED AT', 'UPDATED BY', 'UPDATED AT', 'AREA', 'SUB AREA',
+    'RAYON', 'CLUSTER', 'ZONA', 'JARAK WH', 'WAKTU TEMPUH', 'HARI BUKA',
+    'JAM BUKA', 'JAM TUTUP', 'LUAS TOKO', 'JUMLAH KARYAWAN', 'KULKAS',
+    'RAK DISPLAY', 'COMPETITOR', 'NOTES', 'CUSTOMER', 'LEADER'
+  ];
+
+  window.getActiveDbHeaders = function() {
+    if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0) {
+      return String(state.dbHeaders[0]).trim().toUpperCase() === 'NO'
+        ? state.dbHeaders.slice(1)
+        : state.dbHeaders;
+    }
+    return DEFAULT_67_HEADERS;
+  };
+
+  window.getColIdxByName = function(headers, colName) {
+    const target = String(colName || '').trim().toUpperCase();
+    return (headers || []).findIndex(h => String(h || '').trim().toUpperCase() === target);
+  };
+
+  window.getDbCellValue = function(o, colName, cIdx) {
+    const key = String(colName || '').trim().toUpperCase();
+    const raw = Array.isArray(o.rawRow) ? o.rawRow : [];
+
+    // Cocokkan kolom utama D1 terlebih dahulu agar tidak pernah tertukar
+    if (key === 'ID') return o.id || raw[0] || '-';
+    if (key === 'COMPANY') return o.company || o.name || raw[1] || '-';
+    if (key === 'AMO') return o.amo || raw[2] || '-';
+    if (key === 'WH') return o.wh || raw[3] || '-';
+    if (key === 'CHANNEL') return o.channel || o.category || raw[4] || '-';
+    if (key === 'REG' || key === 'REGION') return o.reg || raw[5] || '-';
+    if (key === 'NAMA SR') return o.srName || raw[6] || '-';
+    if (key === 'NIK') return o.srNik || raw[7] || '-';
+    if (key === 'CUSTOMER') return o.customer || (o.id && o.name ? `[${o.id}] ${o.name}` : o.id) || '-';
+    if (key === 'LAT' || key === 'LATITUDE') return (o.lat !== null && o.lat !== undefined) ? o.lat : '-';
+    if (key === 'LONG' || key === 'LONGITUDE') return (o.lng !== null && o.lng !== undefined) ? o.lng : '-';
+    if (key === 'KPP STATUS') return o.kppStatus || raw[26] || '-';
+    if (key === 'OUTLET STATUS') return o.status || raw[27] || '-';
+    if (key === 'PHONE' || key === 'NO HP') return o.phone || raw[18] || '-';
+
+    // Kolom lainnya ambil langsung dari indeks rawRow yang sejajar
+    if (cIdx >= 0 && raw[cIdx] !== undefined && raw[cIdx] !== null && raw[cIdx] !== '') {
+      return raw[cIdx];
+    }
+    return '-';
+  };
+
+  window.populateDbSelect = function(selectId, values) {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const currentVal = sel.value || 'ALL';
+    const uniqueSorted = Array.from(
+      new Set((values || []).map(v => String(v || '').trim()).filter(v => v && v !== '-'))
+    ).sort();
+    sel.innerHTML = '<option value="ALL">ALL</option>' +
+      uniqueSorted.map(v => `<option value="${v}">${v}</option>`).join('');
+    if (uniqueSorted.includes(currentVal)) sel.value = currentVal;
+  };
+
+  // =========================================================================
   // MODUL 1: CUSTOMER DETAIL INQUIRY (FULL 67 KOLOM)
   // =========================================================================
   let dbCurrentPage = 1;
@@ -106,21 +176,13 @@
   };
 
   window.refreshDbFilterDropdowns = function() {
-    const headers = getActiveDbHeaders();
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
-    const amoIdx = getColIdxByName(headers, 'Amo');
-    const whIdx = getColIdxByName(headers, 'WH');
-    const regIdx = getColIdxByName(headers, 'REG');
-    const chnIdx = getColIdxByName(headers, 'Channel');
-    const stIdx = getColIdxByName(headers, 'Outlet Status');
-    const kppIdx = getColIdxByName(headers, 'Kpp Status');
-
-    populateDbSelect('dbFilterAmo', allOutlets.map(o => o.rawRow?.[amoIdx] || o.amo));
-    populateDbSelect('dbFilterWh', allOutlets.map(o => o.rawRow?.[whIdx] || o.wh));
-    populateDbSelect('dbFilterRegion', allOutlets.map(o => o.rawRow?.[regIdx] || o.reg));
-    populateDbSelect('dbFilterChannel', allOutlets.map(o => o.rawRow?.[chnIdx] || o.channel));
-    populateDbSelect('dbFilterStatus', allOutlets.map(o => o.rawRow?.[stIdx] || o.status));
-    populateDbSelect('dbFilterKpp', allOutlets.map(o => o.rawRow?.[kppIdx] || o.kppStatus));
+    window.populateDbSelect('dbFilterAmo', allOutlets.map(o => o.amo));
+    window.populateDbSelect('dbFilterWh', allOutlets.map(o => o.wh));
+    window.populateDbSelect('dbFilterRegion', allOutlets.map(o => o.reg));
+    window.populateDbSelect('dbFilterChannel', allOutlets.map(o => o.channel || o.category));
+    window.populateDbSelect('dbFilterStatus', allOutlets.map(o => o.status));
+    window.populateDbSelect('dbFilterKpp', allOutlets.map(o => o.kppStatus));
   };
 
   window.openCustomerDatabase = function() {
@@ -145,16 +207,16 @@
     if (typeof populateFiltersFromLvl === 'function') populateFiltersFromLvl();
     window.refreshDbFilterDropdowns();
 
-    const headers = getActiveDbHeaders();
+    const headers = window.getActiveDbHeaders();
     const tbl = document.getElementById('customerDatabaseTable');
-    if (tbl) tbl.style.width = `${40 + (headers.length * 110)}px`;
+    if (tbl) tbl.style.width = `${40 + (headers.length * 115)}px`;
 
     const thead = document.getElementById('customerDatabaseTableHead');
     if (thead) {
       thead.innerHTML = `
         <tr>
           <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
-          ${headers.map(h => `<th style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${h}">${h}</th>`).join('')}
+          ${headers.map(h => `<th style="width:115px;min-width:115px;max-width:115px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${h}">${h}</th>`).join('')}
         </tr>
       `;
     }
@@ -176,17 +238,14 @@
     dbVisibleLimit = 0;
     setDbInquiryState(true);
     const estimatedTotal = Math.max(1, state.outlets.length || DB_BATCH_LIMIT);
-    updateDbLoadingProgress(0, estimatedTotal, 'Menghubungi Server Callsheet...');
+    updateDbLoadingProgress(0, estimatedTotal, 'Menghubungi Server Cloudflare D1...');
 
     try {
       const hasValidRawRow = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
-      if (!hasValidRawRow && state.currentUser) {
+      if (!hasValidRawRow && state.currentUser && typeof loadCallsheetCustomers === 'function') {
         await loadCallsheetCustomers(state.currentUser.region, false, true, (prog) => {
           const estRows = Math.round(estimatedTotal * (prog.ratio || 0));
-          const statusMsg = prog.phase === 'downloading'
-            ? `Mengunduh Callsheet (${Math.round((prog.bytesLoaded || 0) / 1024)} KB)...`
-            : 'Memproses Data Customer...';
-          updateDbLoadingProgress(estRows, estimatedTotal, statusMsg);
+          updateDbLoadingProgress(estRows, estimatedTotal, 'Mengunduh 67 Kolom dari Cloudflare D1...');
         });
       }
 
@@ -218,6 +277,8 @@
       } else {
         showToast(`Total ${totalCount.toLocaleString('id-ID')} baris customer berhasil ditampilkan.`, 'success');
       }
+    } catch (err) {
+      showToast('Gagal memuat Customer Detail Inquiry: ' + err.message, 'error');
     } finally {
       setDbInquiryState(false);
     }
@@ -230,19 +291,6 @@
       dbVisibleLimit = DB_BATCH_LIMIT;
     }
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
-    const headers = getActiveDbHeaders();
-
-    const idIdx = getColIdxByName(headers, 'Id');
-    const custIdx = getColIdxByName(headers, 'Customer');
-    const compIdx = getColIdxByName(headers, 'Company');
-    const amoIdx = getColIdxByName(headers, 'Amo');
-    const whIdx = getColIdxByName(headers, 'WH');
-    const regIdx = getColIdxByName(headers, 'REG');
-    const srIdx = getColIdxByName(headers, 'Nama SR');
-    const nikIdx = getColIdxByName(headers, 'Nik');
-    const chnIdx = getColIdxByName(headers, 'Channel');
-    const stIdx = getColIdxByName(headers, 'Outlet Status');
-    const kppIdx = getColIdxByName(headers, 'Kpp Status');
 
     const fAmo = (document.getElementById('dbFilterAmo')?.value || 'ALL').toUpperCase();
     const fWh = (document.getElementById('dbFilterWh')?.value || 'ALL').toUpperCase();
@@ -255,16 +303,15 @@
     const fSr = (document.getElementById('dbFilterSr')?.value || '').trim().toUpperCase();
 
     dbFilteredRows = allOutlets.filter(o => {
-      const r = o.rawRow || [];
-      const vAmo = String(r[amoIdx] || o.amo || '').toUpperCase();
-      const vWh = String(r[whIdx] || '').toUpperCase();
-      const vReg = String(r[regIdx] || o.reg || '').toUpperCase();
-      const vChn = String(r[chnIdx] || '').toUpperCase();
-      const vId = `${r[idIdx] || o.id || ''} ${r[custIdx] || ''}`.toUpperCase();
-      const vName = String(r[compIdx] || o.name || '').toUpperCase();
-      const vSt = String(r[stIdx] || '').toUpperCase();
-      const vKpp = String(r[kppIdx] || o.kppStatus || '').toUpperCase();
-      const vSr = `${r[srIdx] || ''} ${r[nikIdx] || ''}`.toUpperCase();
+      const vAmo = String(o.amo || '').toUpperCase();
+      const vWh = String(o.wh || '').toUpperCase();
+      const vReg = String(o.reg || '').toUpperCase();
+      const vChn = String(o.channel || o.category || '').toUpperCase();
+      const vId = `${o.id || ''} ${o.customer || ''}`.toUpperCase();
+      const vName = String(o.company || o.name || '').toUpperCase();
+      const vSt = String(o.status || '').toUpperCase();
+      const vKpp = String(o.kppStatus || '').toUpperCase();
+      const vSr = `${o.srName || ''} ${o.srNik || ''}`.toUpperCase();
 
       if (fAmo !== 'ALL' && vAmo !== fAmo) return false;
       if (fWh !== 'ALL' && vWh !== fWh) return false;
@@ -292,7 +339,7 @@
     const scrollBox = document.getElementById('dbScrollContainer');
     if (!tbody) return;
 
-    const headers = getActiveDbHeaders();
+    const headers = window.getActiveDbHeaders();
     const colCount = headers.length + 1;
     const pageItems = dbFilteredRows.slice(0, dbVisibleLimit);
     const total = pageItems.length;
@@ -322,9 +369,9 @@
       const o = pageItems[i];
       let cells = '';
       for (let cIdx = 0; cIdx < headers.length; cIdx++) {
-        const val = getDbCellValue(o, headers[cIdx], cIdx);
-        const bgClass = cIdx < 3 ? 'bg-[#E6F4EA] font-semibold text-slate-800' : '';
-        cells += `<td style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-200 px-2.5 py-0.5 truncate ${bgClass}" title="${val || '-'}">${val || '-'}</td>`;
+        const val = window.getDbCellValue(o, headers[cIdx], cIdx);
+        const bgClass = cIdx < 2 ? 'bg-[#E6F4EA] font-semibold text-slate-800' : '';
+        cells += `<td style="width:115px;min-width:115px;max-width:115px;" class="border-r border-slate-200 px-2.5 py-0.5 truncate ${bgClass}" title="${val || '-'}">${val || '-'}</td>`;
       }
       html += `
         <tr style="height:${DB_ROW_HEIGHT}px;" class="hover:bg-[#EBF4FF]">
@@ -359,10 +406,10 @@
       await window.loadExternalScriptOnce('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js');
     }
 
-    const headers = getActiveDbHeaders();
+    const headers = window.getActiveDbHeaders();
     const sheetData = [
       ['No', ...headers],
-      ...dbFilteredRows.map((o, i) => [i + 1, ...headers.map((h, cIdx) => getDbCellValue(o, h, cIdx))])
+      ...dbFilteredRows.map((o, i) => [i + 1, ...headers.map((h, cIdx) => window.getDbCellValue(o, h, cIdx))])
     ];
     const ws = XLSX.utils.aoa_to_sheet(sheetData);
     const wb = XLSX.utils.book_new();
@@ -519,11 +566,11 @@
 
       if (Array.isArray(res.headers) && res.headers.length > 0) sdHeaders = res.headers;
       if (res.filterOptions) {
-        populateDbSelect('sdFilterAmo', res.filterOptions.amo || []);
-        populateDbSelect('sdFilterWh', res.filterOptions.wh || []);
-        populateDbSelect('sdFilterRegion', res.filterOptions.region || []);
-        populateDbSelect('sdFilterProgram', res.filterOptions.program || []);
-        populateDbSelect('sdFilterReward', res.filterOptions.reward || []);
+        window.populateDbSelect('sdFilterAmo', res.filterOptions.amo || []);
+        window.populateDbSelect('sdFilterWh', res.filterOptions.wh || []);
+        window.populateDbSelect('sdFilterRegion', res.filterOptions.region || []);
+        window.populateDbSelect('sdFilterProgram', res.filterOptions.program || []);
+        window.populateDbSelect('sdFilterReward', res.filterOptions.reward || []);
       }
 
       const newRows = Array.isArray(res.rows) ? res.rows : [];

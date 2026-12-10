@@ -26,38 +26,47 @@
     return (headers || []).findIndex(h => String(h || '').trim().toUpperCase() === target);
   };
 
-  window.getDbCellValue = function(o, colName, cIdx) {
+window.getDbCellValue = function(o, colName, cIdx) {
     const raw = Array.isArray(o.rawRow) ? o.rawRow : [];
     const key = String(colName || '').trim().toUpperCase();
 
-    // Kolom 0 ('Id'): berisi "[00169351] TMAKSUMBJM" (tersimpan di o.customer)
+
+  // Jika rawRow sudah 81 elemen penuh dari worker baru (Kolom A..CC), baca langsung raw[cIdx]
+    if (raw.length >= 81 && cIdx >= 0) {
+      const val = raw[cIdx];
+      return (val !== undefined && val !== null) ? String(val) : '';
+    }
+
+    // Kompatibilitas jika rawRow masih 80 elemen (Kolom B..CC):
+    // Kolom 0 ('Id'): berisi "[00169351] TMAKSUMBJM"
     if (cIdx === 0 || key === 'ID') {
       if (o.customer && String(o.customer).trim() !== '') return o.customer;
       if (o.id && (o.company || o.name)) return `[${o.id}] ${o.company || o.name}`;
-      return o.id || '-';
+      return o.id || '';
     }
 
     // Kolom 1..80 ('Customer' s/d 'OTP_Balasan'): sejajar 1:1 dengan rawRow[cIdx - 1]
     const rawIdx = cIdx - 1;
-    if (rawIdx >= 0 && raw[rawIdx] !== undefined && raw[rawIdx] !== null && raw[rawIdx] !== '') {
-      return raw[rawIdx];
+    if (rawIdx >= 0 && raw.length > 0) {
+      const val = raw[rawIdx];
+      return (val !== undefined && val !== null) ? String(val) : '';
     }
 
-    // Fallback dari properti terstruktur D1 jika rawRow belum ditarik (includeRaw=0)
-    if (key === 'CUSTOMER') return o.id || '-';
-    if (key === 'COMPANY') return o.company || o.name || '-';
-    if (key === 'AMO') return o.amo || '-';
-    if (key === 'WH') return o.wh || '-';
-    if (key === 'CH' || key === 'CHANNEL') return o.channel || o.category || '-';
-    if (key === 'REG') return o.reg || '-';
-    if (key === 'NAMA SR') return o.srName || '-';
-    if (key === 'NIK') return o.srNik || '-';
-    if (key === 'LATITUDE') return (o.lat !== null && o.lat !== undefined) ? o.lat : '-';
-    if (key === 'LONGITUDE') return (o.lng !== null && o.lng !== undefined) ? o.lng : '-';
-    if (key === 'KPP STATUS') return o.kppStatus || '-';
-    if (key === 'PHONE') return o.phone || '-';
-    if (key === 'OUTLET STATUS') return o.status || '-';
-    return '-';
+    // Fallback jika rawRow belum ditarik (includeRaw=0)
+    if (key === 'CUSTOMER') return o.id || '';
+    if (key === 'COMPANY') return o.company || o.name || '';
+    if (key === 'AMO') return o.amo || '';
+    if (key === 'WH') return o.wh || '';
+    if (key === 'CH' || key === 'CHANNEL') return o.channel || o.category || '';
+    if (key === 'REG') return o.reg || '';
+    if (key === 'NAMA SR') return o.srName || '';
+    if (key === 'NIK') return o.srNik || '';
+    if (key === 'LATITUDE') return (o.lat !== null && o.lat !== undefined) ? o.lat : '';
+    if (key === 'LONGITUDE') return (o.lng !== null && o.lng !== undefined) ? o.lng : '';
+    if (key === 'KPP STATUS') return o.kppStatus || '';
+    if (key === 'PHONE') return o.phone || '';
+    if (key === 'OUTLET STATUS') return o.status || '';
+    return '';
   };
 
   window.populateDbSelect = function(selectId, values) {

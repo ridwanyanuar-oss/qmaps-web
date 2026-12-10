@@ -5,7 +5,7 @@
   window.spatialSelectedIds = window.spatialSelectedIds || new Set();
   window.spatialDirtyOutletIds = window.spatialDirtyOutletIds || new Set();
 
-  let activeSpatialMode = null; // 'polygon' | 'freehand' | 'radius'
+  let activeSpatialMode = null; // 'touch' | 'polygon' | 'freehand' | 'radius'
   let spatialDrawLayer = null;
   let tempDrawPoints = [];
   let tempShapeOverlay = null;
@@ -148,8 +148,17 @@
     gojekMap.off('mouseup', onFreehandOrRadiusUp);
     gojekMap.dragging.enable();
     gojekMap.doubleClickZoom.enable();
+    if (gojekMap.touchZoom) gojekMap.touchZoom.enable();
+
     const mapEl = document.getElementById('gojekLiveMap');
-    if (mapEl) mapEl.style.cursor = '';
+    if (mapEl) {
+      mapEl.style.cursor = '';
+      mapEl.style.touchAction = '';
+      mapEl.removeEventListener('touchstart', onTouchCoretanStart);
+      mapEl.removeEventListener('touchmove', onTouchCoretanMove);
+      mapEl.removeEventListener('touchend', onTouchCoretanEnd);
+      mapEl.removeEventListener('touchcancel', onTouchCoretanEnd);
+    }
   }
 
   window.clearSpatialSelection = function() {
@@ -180,6 +189,7 @@
     radiusCenterLL = null;
 
     const labels = {
+      touch: 'Free Touchscreen',
       polygon: 'Polygon (Klik titik)',
       freehand: 'Freehand (Geser)',
       radius: 'Radius (Tarik)'
@@ -190,7 +200,21 @@
     const mapEl = document.getElementById('gojekLiveMap');
     if (mapEl) mapEl.style.cursor = 'crosshair';
 
-    if (mode === 'polygon') {
+    if (mode === 'touch') {
+      gojekMap.dragging.disable();
+      gojekMap.doubleClickZoom.disable();
+      if (gojekMap.touchZoom) gojekMap.touchZoom.disable();
+      if (mapEl) {
+        mapEl.style.touchAction = 'none';
+        mapEl.addEventListener('touchstart', onTouchCoretanStart, { passive: false });
+        mapEl.addEventListener('touchmove', onTouchCoretanMove, { passive: false });
+        mapEl.addEventListener('touchend', onTouchCoretanEnd, { passive: false });
+        mapEl.addEventListener('touchcancel', onTouchCoretanEnd, { passive: false });
+      }
+      if (typeof showToast === 'function') {
+        showToast('Coret layar dengan jari melingkari area outlet, lalu angkat jari untuk selesai.', 'info');
+      }
+    } else if (mode === 'polygon') {
       gojekMap.doubleClickZoom.disable();
       gojekMap.on('click', onPolygonClick);
       gojekMap.on('mousemove', onPolygonMouseMove);
@@ -213,6 +237,61 @@
       }
     }
   };
+
+  function getTouchLatLng(touchEvent) {
+    const touch = (touchEvent.touches && touchEvent.touches[0]) || (touchEvent.changedTouches && touchEvent.changedTouches[0]);
+    if (!touch || !gojekMap) return null;
+    const containerPoint = gojekMap.mouseEventToContainerPoint(touch);
+    return gojekMap.containerPointToLatLng(containerPoint);
+  }
+
+  function onTouchCoretanStart(e) {
+    if (e.touches && e.touches.length > 1) return;
+    e.preventDefault();
+    const ll = getTouchLatLng(e);
+    if (!ll) return;
+    isFreehandDrawing = true;
+    tempDrawPoints = [[ll.lat, ll.lng]];
+    if (tempShapeOverlay) spatialDrawLayer.removeLayer(tempShapeOverlay);
+    tempShapeOverlay = L.polygon(tempDrawPoints, {
+      color: '#ef4444',
+      weight: 2.5,
+      fillColor: '#facc15',
+      fillOpacity: 0.28
+    }).addTo(spatialDrawLayer);
+  }
+
+  function onTouchCoretanMove(e) {
+    if (!isFreehandDrawing) return;
+    e.preventDefault();
+    const ll = getTouchLatLng(e);
+    if (!ll) return;
+    tempDrawPoints.push([ll.lat, ll.lng]);
+    if (tempShapeOverlay) spatialDrawLayer.removeLayer(tempShapeOverlay);
+    tempShapeOverlay = L.polygon(tempDrawPoints, {
+      color: '#ef4444',
+      weight: 2.5,
+      fillColor: '#facc15',
+      fillOpacity: 0.28
+    }).addTo(spatialDrawLayer);
+  }
+
+  function onTouchCoretanEnd(e) {
+    if (!isFreehandDrawing) return;
+    e.preventDefault();
+    isFreehandDrawing = false;
+
+    if (tempDrawPoints.length >= 3) {
+      selectOutletsInsidePolygon(tempDrawPoints);
+    } else if (typeof showToast === 'function') {
+      showToast('Coretan area terlalu kecil, silakan ulangi melingkari area outlet.', 'warning');
+    }
+
+    cleanupMapDrawListeners();
+    activeSpatialMode = null;
+    const lbl = document.getElementById('qgisActiveToolLabel');
+    if (lbl) lbl.textContent = 'Select Area';
+  }
 
   function onPolygonClick(e) {
     tempDrawPoints.push([e.latlng.lat, e.latlng.lng]);

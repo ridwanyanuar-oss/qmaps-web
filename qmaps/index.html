@@ -5600,6 +5600,7 @@ if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
       srMarkersLayer = L.layerGroup().addTo(gojekMap);
       cctvMarkersLayer = L.layerGroup().addTo(gojekMap);
       whMarkersLayer = L.layerGroup().addTo(gojekMap);
+      whBordersLayer = L.layerGroup().addTo(gojekMap);
 
       const updateMapViewportRender = () => {
         const mapEl = document.getElementById('gojekLiveMap');
@@ -5612,6 +5613,7 @@ if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
         renderSrPointsOnMap();
         renderCctvPointsOnMap();
         renderWarehouseMarkersOnMap();
+        renderWarehouseBordersOnMap();
       };
       
       gojekMap.on('zoomend', updateMapViewportRender);
@@ -5744,6 +5746,7 @@ if (state.lat !== null && state.lng !== null) {
       renderSrPointsOnMap();
       renderCctvPointsOnMap();
       renderWarehouseMarkersOnMap();
+      renderWarehouseBordersOnMap();
       setTimeout(() => { if (gojekMap) gojekMap.invalidateSize(true); }, 250);
     }
 
@@ -5926,6 +5929,111 @@ function startNavigationTo(destLat, destLng, labelName) {
 
 
     let whMarkersLayer = null;
+
+    let whBordersLayer = null;
+
+    // Menghitung poligon keliling terluar (Convex Hull) dari kumpulan koordinat [lat, lng]
+    function computeConvexHullLatLngs(points) {
+      if (!Array.isArray(points) || points.length < 3) return points;
+
+      // Urutkan berdasarkan lng (x), lalu lat (y)
+      const sorted = points
+        .map(p => ({ x: p[1], y: p[0] }))
+        .sort((a, b) => (a.x === b.x ? a.y - b.y : a.x - b.x));
+
+      const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+      const lower = [];
+      for (const p of sorted) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+          lower.pop();
+        }
+        lower.push(p);
+      }
+
+      const upper = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const p = sorted[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+          upper.pop();
+        }
+        upper.push(p);
+      }
+
+      upper.pop();
+      lower.pop();
+      return lower.concat(upper).map(pt => [pt.y, pt.x]);
+    }
+
+    function renderWarehouseBordersOnMap() {
+      if (!gojekMap || !whBordersLayer) return;
+      whBordersLayer.clearLayers();
+
+      const whStyles = [
+        {
+          code: 'BJM',
+          match: ['BANJARMASIN', 'BJM'],
+          label: 'BORDER WH BANJARMASIN',
+          stroke: '#38bdf8', // Biru Langit
+          fill: '#0284c7'
+        },
+        {
+          code: 'BTL',
+          match: ['BATULICIN', 'BTL'],
+          label: 'BORDER WH BATULICIN',
+          stroke: '#f59e0b', // Kuning Emas / Amber
+          fill: '#d97706'
+        },
+        {
+          code: 'HLS',
+          match: ['HULU SUNGAI', 'HULUSUNGAI', 'HLS'],
+          label: 'BORDER WH HULU SUNGAI',
+          stroke: '#10b981', // Hijau Zamrud
+          fill: '#059669'
+        }
+      ];
+
+      whStyles.forEach(cfg => {
+        const coords = [];
+
+        // 1. Masukkan titik pusat menara WH sebagai jangkar wilayah
+        const whAnchor = QMAPS_WAREHOUSE_LOCATIONS.find(w => w.code === cfg.code);
+        if (whAnchor) coords.push([whAnchor.lat, whAnchor.lng]);
+
+        // 2. Kumpulkan seluruh koordinat outlet yang termasuk dalam WH ini
+        (state.outlets || []).forEach(o => {
+          if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
+          const whStr = String(o.wh || (o.rawRow && o.rawRow[4]) || '').toUpperCase();
+          if (cfg.match.some(m => whStr.includes(m))) {
+            coords.push([Number(o.lat), Number(o.lng)]);
+          }
+        });
+
+        // 3. Gambar garis border terluar jika minimal ada 3 titik koordinat
+        if (coords.length >= 3) {
+          const hullLatLngs = computeConvexHullLatLngs(coords);
+          if (hullLatLngs.length >= 3) {
+            const poly = L.polygon(hullLatLngs, {
+              color: cfg.stroke,
+              weight: 2.2,
+              opacity: 0.9,
+              dashArray: '8, 6',
+              fillColor: cfg.fill,
+              fillOpacity: 0.08,
+              interactive: true
+            });
+
+            poly.bindTooltip(cfg.label, {
+              sticky: true,
+              direction: 'center',
+              className: 'font-extrabold text-[10px] px-2 py-0.5 rounded bg-slate-900/85 text-white border border-white/25'
+            });
+
+            poly.addTo(whBordersLayer);
+          }
+        }
+      });
+    }
 
     const QMAPS_WAREHOUSE_LOCATIONS = [
       { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672451 },
@@ -8463,6 +8571,7 @@ function resolveDefaultWhCoordinates() {
           renderOutlets();
           renderOutletsOnMap();
           renderSrPointsOnMap();
+          renderWarehouseBordersOnMap();
         } catch (e) {}
       } else if (state.outlets.length === 0) {
         container.innerHTML = `
@@ -8524,6 +8633,7 @@ function resolveDefaultWhCoordinates() {
           renderOutlets();
           renderOutletsOnMap();
           renderSrPointsOnMap();
+          renderWarehouseBordersOnMap();
 
           if (notify) {
             showToast(`Data D1 diperbarui (${state.outlets.length} outlet)`, 'success');
@@ -10129,6 +10239,7 @@ if (typeof window.playEarthToUserZoomIntro === 'function') {
   updateCustomerCounters();
   renderOutletsOnMap();
   renderSrPointsOnMap();
+      renderWarehouseBordersOnMap();
   syncLiveActiveUsersFromServer();
 
   if (shouldFetchCallsheet) {
@@ -11724,6 +11835,7 @@ const sdSection = document.getElementById('tab-salesdetail');
             gojekMap.invalidateSize();
             renderOutletsOnMap(false);
             renderSrPointsOnMap();
+            renderWarehouseBordersOnMap();
           }, 120);
         }
       } else if (tabName === 'customer') {

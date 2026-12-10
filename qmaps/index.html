@@ -993,12 +993,14 @@
     }
 
     /* Input, Select & Tombol Kecil */
-    body.qmaps-dark input,
-    body.qmaps-dark select {
+   body.qmaps-dark input,
+    body.qmaps-dark select,
+    body.qmaps-dark select option {
       background-color: #090D16 !important;
       color: #F8FAFC !important;
       border-color: #334155 !important;
     }
+    
     body.qmaps-dark #quickThemeSwitchBtn,
     body.qmaps-dark #selectMenuTreeToolbar button {
       background-color: #1E293B !important;
@@ -4683,9 +4685,11 @@ async function requestCameraAndMicPermission() {
 
               <!-- Pilih Nama Kolom -->
               <select id="bulkEditColumnSelect" onchange="onBulkColumnChanged()"
-                class="px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-extrabold text-slate-800 min-w-[155px]">
-                <option value="">-- Pilih Nama Kolom --</option>
+                style="background-color:#ffffff;color:#0f172a;"
+                class="px-2 py-1 bg-white border border-amber-400 rounded-xs font-extrabold text-slate-900 min-w-[175px]">
+                <option value="" style="background-color:#ffffff;color:#0f172a;">-- Pilih Nama Kolom --</option>
               </select>
+              
 
               <span class="font-bold text-slate-500">=</span>
 

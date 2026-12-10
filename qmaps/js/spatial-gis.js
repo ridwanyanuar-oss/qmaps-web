@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101914');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110400');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -249,6 +249,9 @@
       spatialDrawLayer.clearLayers();
     }
     window.spatialSelectedIds.clear();
+    window.__quickViewRenderLimit = 200;
+    window.__quickViewFilterCol = '__ALL__';
+    window.__quickViewFilterText = '';
     const lbl = document.getElementById('qgisActiveToolLabel');
     if (lbl) lbl.textContent = 'GIS';
     setAttrTableButtonVisible(false);
@@ -502,6 +505,7 @@
 
   function selectOutletsInsidePolygon(polyCoords) {
     window.spatialSelectedIds.clear();
+    window.__quickViewRenderLimit = 200;
     (state.outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
       if (isPointInsidePolygon(Number(o.lat), Number(o.lng), polyCoords)) {
@@ -528,6 +532,7 @@
 
   function selectOutletsInsideRadius(cLat, cLng, radiusM) {
     window.spatialSelectedIds.clear();
+    window.__quickViewRenderLimit = 200;
     (state.outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
       const d = calcDistanceMeters(cLat, cLng, Number(o.lat), Number(o.lng));
@@ -668,8 +673,8 @@
       return;
     }
 
-    const slice = rowsToShow.slice(0, 600);
-    tbody.innerHTML = slice.map((o, idx) => {
+    // Di Table besar langsung tampilkan semua data tanpa pemotongan
+    tbody.innerHTML = rowsToShow.map((o, idx) => {
       const idStr = String(o.id);
       const isSel = window.spatialSelectedIds.has(idStr);
       const isDirty = window.spatialDirtyOutletIds.has(idStr);
@@ -1543,109 +1548,176 @@
         </div>
       `;
     } else {
-      const footerCountEl = document.getElementById('qgisFooterUniqueCount');
-      if (footerCountEl) footerCountEl.textContent = selCount > 0 ? `(${selCount})` : '';
+      window.__quickViewRenderLimit = window.__quickViewRenderLimit || 200;
+      window.__quickViewFilterCol = window.__quickViewFilterCol || '__ALL__';
+      window.__quickViewFilterText = window.__quickViewFilterText || '';
 
       const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
-      const selectedOutlets = allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)));
-      const quickHeaders = ['Id', 'Customer', 'Company', 'Amo', 'WH', 'CH', 'REG', 'Nama SR', 'Nik', 'KPP Status', 'Outlet Status'];
+      const baseSelectedOutlets = allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)));
 
-      const quickTableHtml = selectedOutlets.length > 0
+      const filterTextLower = String(window.__quickViewFilterText || '').trim().toLowerCase();
+      const filterCol = window.__quickViewFilterCol || '__ALL__';
+
+      const filteredQuickOutlets = !filterTextLower
+        ? baseSelectedOutlets
+        : baseSelectedOutlets.filter(o => {
+            if (filterCol === '__ALL__') {
+              return headers.some((h, idx) => String(getInquiryCellValue(o, h, idx) || '').toLowerCase().includes(filterTextLower));
+            }
+            const cIdx = getInquiryColIdx(headers, filterCol);
+            return String(getInquiryCellValue(o, filterCol, cIdx) || '').toLowerCase().includes(filterTextLower);
+          });
+
+      const footerCountEl = document.getElementById('qgisFooterUniqueCount');
+      if (footerCountEl) {
+        footerCountEl.textContent = filteredQuickOutlets.length > 0 ? `(${filteredQuickOutlets.length})` : '';
+      }
+
+      // Jika user memilih kolom spesifik pada dropdown Filter di Quick View, tampilkan kolom kunci + kolom yang dipilih tersebut
+      const activeQuickHeaders = (filterCol && filterCol !== '__ALL__' && !['Id', 'Company'].includes(filterCol))
+        ? ['Id', 'Company', filterCol, ...headers.filter(h => !['Id', 'Company', filterCol].includes(h))]
+        : headers;
+
+      const visibleQuickOutlets = filteredQuickOutlets.slice(0, window.__quickViewRenderLimit);
+      const hasMoreQuickRows = filteredQuickOutlets.length > visibleQuickOutlets.length;
+
+      const buildQuickRowsHtml = (listSlice, startIndex) => listSlice.map((o, idx) => {
+        const idStr = String(o.id).replace(/'/g, "\\'");
+        const cells = activeQuickHeaders.map(h => {
+          const cIdx = getInquiryColIdx(headers, h);
+          const val = getInquiryCellValue(o, h, cIdx);
+          const isHighlightedCol = filterCol !== '__ALL__' && h === filterCol;
+          return `<td class="px-1.5 py-0.5 border-r border-slate-200 max-w-[115px] truncate ${isHighlightedCol ? 'bg-amber-300/25 font-bold text-amber-100' : ''}" title="${val || '-'}">${val || '-'}</td>`;
+        }).join('');
+        return `
+          <tr onclick="if(typeof focusOutletOnMap==='function') focusOutletOnMap('${idStr}');"
+            title="Klik untuk fokus ke outlet ini di peta"
+            class="bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium cursor-pointer">
+            <td class="px-1 py-0.5 text-center border-r border-blue-400/50 bg-[#1E40AF] sticky left-0 z-10 font-bold">${startIndex + idx + 1}</td>
+            ${cells}
+          </tr>
+        `;
+      }).join('');
+
+      window.__onQuickViewTableScroll = function(el) {
+        if (!el) return;
+        if (el.scrollTop + el.clientHeight < el.scrollHeight - 28) return;
+
+        const allSel = (Array.isArray(state.outlets) ? state.outlets : []).filter(o => window.spatialSelectedIds.has(String(o.id)));
+        const fTxt = String(window.__quickViewFilterText || '').trim().toLowerCase();
+        const fCol = window.__quickViewFilterCol || '__ALL__';
+        const curFiltered = !fTxt
+          ? allSel
+          : allSel.filter(o => {
+              if (fCol === '__ALL__') {
+                return headers.some((h, idx) => String(getInquiryCellValue(o, h, idx) || '').toLowerCase().includes(fTxt));
+              }
+              const cIdx = getInquiryColIdx(headers, fCol);
+              return String(getInquiryCellValue(o, fCol, cIdx) || '').toLowerCase().includes(fTxt);
+            });
+
+        const curLimit = window.__quickViewRenderLimit || 200;
+        if (curLimit >= curFiltered.length) return;
+
+        const nextLimit = Math.min(curFiltered.length, curLimit + 200);
+        const nextSlice = curFiltered.slice(curLimit, nextLimit);
+        window.__quickViewRenderLimit = nextLimit;
+
+        const tbodyEl = document.getElementById('qgisQuickViewTbody');
+        if (tbodyEl) {
+          tbodyEl.insertAdjacentHTML('beforeend', buildQuickRowsHtml(nextSlice, curLimit));
+        }
+        const statusRow = document.getElementById('qgisQuickViewFooterStatus');
+        if (statusRow) {
+          statusRow.textContent = nextLimit >= curFiltered.length
+            ? `Semua ${curFiltered.length.toLocaleString('id-ID')} data ditampilkan`
+            : `Menampilkan ${nextLimit.toLocaleString('id-ID')} dari ${curFiltered.length.toLocaleString('id-ID')} (scroll ke bawah untuk +200)`;
+        }
+      };
+
+      const quickTableHtml = baseSelectedOutlets.length > 0
         ? `
-          <div class="flex-1 min-h-[110px] border border-slate-300 bg-white rounded-xs overflow-auto mt-1">
-            <table class="border-collapse text-[9px] whitespace-nowrap">
+          <!-- Filter Kolom + Search Cepat Di Atas Quick View -->
+          <div class="grid grid-cols-12 items-center gap-1 shrink-0 pt-0.5">
+            <select onchange="window.__quickViewFilterCol=this.value; window.__quickViewRenderLimit=200; window.renderQgisStyleTabBody();"
+              style="background-color:#ffffff;color:#0f172a;"
+              title="Filter berdasarkan kolom"
+              class="col-span-5 px-1 py-0.5 bg-white border border-amber-400 rounded-xs font-bold text-[9px] text-slate-900 cursor-pointer">
+              <option value="__ALL__" ${filterCol === '__ALL__' ? 'selected' : ''}>Filter: All (${headers.length})</option>
+              ${headers.map(h => `<option value="${h}" ${filterCol === h ? 'selected' : ''}>${h}</option>`).join('')}
+            </select>
+            <input type="text" value="${String(window.__quickViewFilterText || '').replace(/"/g, '&quot;')}"
+              oninput="window.__quickViewFilterText=this.value; window.__quickViewRenderLimit=200; window.renderQgisStyleTabBody();"
+              placeholder="Cari isi kolom..."
+              class="col-span-7 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[9px] font-semibold text-slate-800 focus:outline-none focus:border-blue-500" />
+          </div>
+
+          <div onscroll="window.__onQuickViewTableScroll(this)" class="flex-1 min-h-[120px] border border-slate-300 bg-white rounded-xs overflow-auto">
+            <table class="border-collapse text-[8.5px] whitespace-nowrap w-full">
               <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-bold border-b border-slate-300">
                 <tr>
-                  <th class="px-1.5 py-0.5 text-center border-r border-slate-300 bg-[#CBD5E1] sticky left-0 z-20">No</th>
-                  ${quickHeaders.map(h => `<th class="px-2 py-0.5 text-left border-r border-slate-300">${h}</th>`).join('')}
+                  <th class="px-1 py-0.5 text-center border-r border-slate-300 bg-[#CBD5E1] sticky left-0 z-20">No</th>
+                  ${activeQuickHeaders.map(h => `<th class="px-1.5 py-0.5 text-left border-r border-slate-300 ${filterCol !== '__ALL__' && h === filterCol ? 'bg-amber-200 text-slate-950' : ''}">${h}</th>`).join('')}
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-200">
-                ${selectedOutlets.slice(0, 200).map((o, idx) => {
-                  const idStr = String(o.id).replace(/'/g, "\\'");
-                  const cells = quickHeaders.map(h => {
-                    const cIdx = getInquiryColIdx(headers, h);
-                    const val = getInquiryCellValue(o, h, cIdx);
-                    return `<td class="px-2 py-0.5 border-r border-slate-200 max-w-[110px] truncate" title="${val || '-'}">${val || '-'}</td>`;
-                  }).join('');
-                  return `
-                    <tr onclick="if(typeof focusOutletOnMap==='function') focusOutletOnMap('${idStr}');"
-                      title="Klik untuk fokus ke outlet ini di peta"
-                      class="bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium cursor-pointer">
-                      <td class="px-1.5 py-0.5 text-center border-r border-blue-400/50 bg-[#1E40AF] sticky left-0 z-10 font-bold">${idx + 1}</td>
-                      ${cells}
-                    </tr>
-                  `;
-                }).join('')}
+              <tbody id="qgisQuickViewTbody" class="divide-y divide-slate-200">
+                ${visibleQuickOutlets.length > 0
+                  ? buildQuickRowsHtml(visibleQuickOutlets, 0)
+                  : `<tr><td colspan="${activeQuickHeaders.length + 1}" class="py-4 text-center text-slate-400">Tidak ada data yang cocok dengan filter.</td></tr>`
+                }
               </tbody>
+              ${filteredQuickOutlets.length > 0 ? `
+                <tfoot>
+                  <tr>
+                    <td id="qgisQuickViewFooterStatus" colspan="${activeQuickHeaders.length + 1}" class="px-2 py-0.5 text-center text-[8px] font-semibold bg-slate-100 text-slate-600 border-t border-slate-300">
+                      ${hasMoreQuickRows
+                        ? `Menampilkan ${visibleQuickOutlets.length.toLocaleString('id-ID')} dari ${filteredQuickOutlets.length.toLocaleString('id-ID')} (scroll ke bawah untuk +200)`
+                        : `Semua ${filteredQuickOutlets.length.toLocaleString('id-ID')} data ditampilkan`}
+                    </td>
+                  </tr>
+                </tfoot>
+              ` : ''}
             </table>
           </div>
         `
         : `
-          <div class="flex-1 flex items-center justify-center text-center text-[9px] text-slate-400 px-2 border border-dashed border-slate-300 rounded-xs bg-white/60 mt-1">
+          <div class="flex-1 flex items-center justify-center text-center text-[9px] text-slate-400 px-2 border border-dashed border-slate-300 rounded-xs bg-white/60">
             Belum ada outlet terpilih.<br/>Gunakan alat seleksi di atas untuk menampilkan Quick View tabel data.
           </div>
         `;
 
       body.innerHTML = `
-        <div class="flex-1 min-h-0 flex flex-col gap-1 text-[9.5px] overflow-hidden">
-          <div class="text-[9px] font-bold text-[#2B547E] uppercase tracking-wider shrink-0">
-            Spatial Selection Tools
-          </div>
-
-          <div class="space-y-1 shrink-0">
-            <button type="button" onclick="startSpatialSelectMode('touch')"
-              class="md:hidden w-full p-1.5 rounded-xs bg-amber-50 hover:bg-amber-100 border border-amber-400 text-left flex items-center gap-2 cursor-pointer transition">
-              <span class="text-sm">👆</span>
-              <div class="min-w-0">
-                <div class="font-bold text-slate-900">Free Touchscreen</div>
-                <div class="text-[8.5px] text-slate-600 truncate">Coret layar HP melingkari area outlet</div>
-              </div>
+        <div class="flex-1 min-h-0 flex flex-col gap-1 text-[9px] overflow-hidden">
+          <!-- Baris 1 Rapat: Tombol Alat Seleksi Spasial -->
+          <div class="grid grid-cols-3 gap-1 shrink-0">
+            <button type="button" onclick="startSpatialSelectMode('touch')" title="Free Touchscreen (Coret Layar)"
+              class="md:hidden col-span-3 py-1 px-1.5 rounded-xs bg-amber-50 hover:bg-amber-100 border border-amber-400 font-bold text-slate-900 flex items-center justify-center gap-1 cursor-pointer">
+              <span>👆</span><span>Free Touch</span>
             </button>
-
-            <button type="button" onclick="startSpatialSelectMode('polygon')"
-              class="hidden md:flex w-full p-1.5 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2 cursor-pointer transition">
-              <span class="text-amber-600 font-bold text-xs">⬠</span>
-              <div class="min-w-0">
-                <div class="font-bold text-slate-800">Select by Polygon</div>
-                <div class="text-[8.5px] text-slate-500 truncate">Klik sudut, klik kanan / Enter selesai</div>
-              </div>
+            <button type="button" onclick="startSpatialSelectMode('polygon')" title="Select by Polygon (Klik sudut, klik kanan selesai)"
+              class="hidden md:flex py-1 px-1 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 font-bold text-slate-800 items-center justify-center gap-1 cursor-pointer">
+              <span class="text-amber-600">⬠</span><span>Polygon</span>
             </button>
-
-            <button type="button" onclick="startSpatialSelectMode('freehand')"
-              class="hidden md:flex w-full p-1.5 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2 cursor-pointer transition">
-              <span class="text-amber-600 font-bold text-xs">✍️</span>
-              <div class="min-w-0">
-                <div class="font-bold text-slate-800">Select by Freehand</div>
-                <div class="text-[8.5px] text-slate-500 truncate">Tahan &amp; geser kursor melingkari area</div>
-              </div>
+            <button type="button" onclick="startSpatialSelectMode('freehand')" title="Select by Freehand (Tahan & geser kursor)"
+              class="hidden md:flex py-1 px-1 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 font-bold text-slate-800 items-center justify-center gap-1 cursor-pointer">
+              <span class="text-amber-600">✍️</span><span>Freehand</span>
             </button>
-
-            <button type="button" onclick="startSpatialSelectMode('radius')"
-              class="hidden md:flex w-full p-1.5 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2 cursor-pointer transition">
-              <span class="text-amber-600 font-bold text-xs">⭕</span>
-              <div class="min-w-0">
-                <div class="font-bold text-slate-800">Select by Radius</div>
-                <div class="text-[8.5px] text-slate-500 truncate">Klik pusat &amp; tarik lingkaran radius</div>
-              </div>
+            <button type="button" onclick="startSpatialSelectMode('radius')" title="Select by Radius (Klik pusat & tarik)"
+              class="hidden md:flex py-1 px-1 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 font-bold text-slate-800 items-center justify-center gap-1 cursor-pointer">
+              <span class="text-amber-600">⭕</span><span>Radius</span>
             </button>
           </div>
 
-          <div class="pt-1 border-t border-slate-300 space-y-1 shrink-0">
-            <div class="text-[9px] font-bold text-[#2B547E] uppercase tracking-wider">
-              Attribute &amp; Selection Actions
-            </div>
-
-            <button type="button" onclick="openSpatialAttributeTable()"
-              class="w-full py-1.5 px-2 rounded-xs bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-bold flex items-center justify-between cursor-pointer transition shadow-2xs">
+          <!-- Baris 2 Rapat: Tombol Table Besar + Clear Selection Sejajar -->
+          <div class="grid grid-cols-12 gap-1 shrink-0">
+            <button type="button" onclick="openSpatialAttributeTable()" title="Buka Tabel Layar Penuh (Semua Data)"
+              class="col-span-8 py-1 px-1.5 rounded-xs bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-bold flex items-center justify-between cursor-pointer transition">
               <span>▦ Table</span>
-              <span class="px-1.5 py-0 rounded-xs bg-amber-400 text-slate-950 text-[8.5px] font-bold">${selCount} Selected</span>
+              <span class="px-1 py-0 rounded-xs bg-amber-400 text-slate-950 text-[8px] font-extrabold">${selCount} Selected</span>
             </button>
-
-            <button type="button" onclick="clearSpatialSelection()"
-              class="w-full py-1 px-2 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-semibold flex items-center justify-center gap-1 cursor-pointer transition">
-              <span>🧹</span>
-              <span>Clear Selection</span>
+            <button type="button" onclick="clearSpatialSelection()" title="Hapus Seleksi"
+              class="col-span-4 py-1 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold flex items-center justify-center gap-0.5 cursor-pointer transition">
+              <span>🧹</span><span>Clear</span>
             </button>
           </div>
 
@@ -1754,7 +1826,6 @@
     hideLayerStylingPanelOnly();
   }
 
-  // 1. Auto-reset & hide saat pindah ke menu portal lain
   function syncLayerStylingPanelWithMapTab() {
     if (!isLiveMapTabActive()) {
       resetSpatialBlockAndHidePanel();
@@ -1775,7 +1846,6 @@
     });
   }
 
-  // 2. Auto-reset Spatial Block saat klik sesuatu di luar panel Layer Styling (selama tidak sedang menggambar & modal tabel tidak terbuka)
   document.addEventListener('pointerdown', (e) => {
     if (activeSpatialMode !== null || isFreehandDrawing) return;
 
@@ -1799,12 +1869,10 @@
     }
   }, true);
 
-  // 3. Auto-reset saat menutup panel Layer Styling lewat tombol ✕
   window.closeQgisLayerStylingPanel = function() {
     resetSpatialBlockAndHidePanel();
   };
 
-  // 4. Auto-reset saat drawer kiri di-hide
   const origToggleMapDrawer = window.toggleMapLeftDrawer;
   if (typeof origToggleMapDrawer === 'function') {
     window.toggleMapLeftDrawer = function(...args) {
@@ -1817,7 +1885,6 @@
     };
   }
 
-  // 5. Tombol GIS: Klik -> Muncul | Klik lagi -> Hide & Reset
   const baseOpenStyleImpl = window.__spatialOpenStyleImpl;
   window.__spatialOpenStyleImpl = async function() {
     if (!isLiveMapTabActive()) return;

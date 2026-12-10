@@ -5543,8 +5543,9 @@ if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
    gojekMap = L.map('gojekLiveMap', {
       center: [startLat, startLng],
       zoom: 17,
-      minZoom: 3,
-      maxZoom: 22,
+      minZoom: 2,
+   maxZoom: 22,
+   worldCopyJump: true,
       preferCanvas: false,
       zoomControl: false,
       attributionControl: false,
@@ -5614,6 +5615,122 @@ if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
       };
       
       gojekMap.on('zoomend', updateMapViewportRender);
+
+// === MODE 3D EARTH GLOBE OTOMATIS SAAT ZOOM OUT JAUH (ZOOM <= 3) ===
+      window.isInteractiveEarthGlobeActive = false;
+      window._interactiveEarthInstance = null;
+
+      window.openInteractiveEarthGlobe = function() {
+        const globeBox = document.getElementById('real3dEarthContainer');
+        if (!globeBox || typeof Globe === 'undefined' || window.isInteractiveEarthGlobeActive) return;
+        if (window._earthIntroRafId) return; // Jangan ganggu saat animasi intro berjalan
+
+        window.isInteractiveEarthGlobeActive = true;
+        const center = gojekMap.getCenter();
+        const w = globeBox.clientWidth || window.innerWidth;
+        const h = globeBox.clientHeight || 480;
+
+        globeBox.innerHTML = '';
+        globeBox.classList.remove('hidden', 'pointer-events-none');
+        globeBox.style.pointerEvents = 'auto';
+        globeBox.style.transition = 'opacity 0.45s ease';
+        globeBox.style.opacity = '1';
+
+        const earth = Globe()(globeBox)
+          .width(w)
+          .height(h)
+          .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+          .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+          .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+          .showAtmosphere(true)
+          .atmosphereColor('#38bdf8')
+          .atmosphereAltitude(0.18);
+
+        // Titik penanda posisi user & 3 Warehouse di atas Bola Bumi 3D
+        const globePins = [];
+        if (state.lat !== null && state.lng !== null) {
+          globePins.push({ lat: state.lat, lng: state.lng, size: 0.55, color: '#22c55e', label: 'Posisi Anda' });
+        }
+        QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
+          globePins.push({ lat: wh.lat, lng: wh.lng, size: 0.45, color: '#38bdf8', label: wh.label });
+        });
+        earth
+          .pointsData(globePins)
+          .pointLat('lat')
+          .pointLng('lng')
+          .pointColor('color')
+          .pointAltitude(0.02)
+          .pointRadius('size');
+
+        earth.pointOfView({ lat: center.lat, lng: center.lng, altitude: 2.35 }, 0);
+        const controls = earth.controls();
+        if (controls) {
+          controls.autoRotate = true;
+          controls.autoRotateSpeed = 0.45;
+          controls.enableZoom = true;
+          controls.minDistance = 125;
+          controls.maxDistance = 520;
+        }
+
+        // Klik di mana saja pada Bola Bumi 3D untuk langsung mendarat (zoom-in) ke titik tersebut
+        earth.onGlobeClick(({ lat, lng }) => {
+          window.closeInteractiveEarthGlobe(lat, lng, 6);
+        });
+
+        // Jika user scroll zoom-in mendekati permukaan bumi (altitude < 1.35), otomatis masuk ke peta satelit
+        globeBox.addEventListener('wheel', (ev) => {
+          if (ev.deltaY < 0 && window._interactiveEarthInstance) {
+            const pov = window._interactiveEarthInstance.pointOfView();
+            if (pov && pov.altitude <= 1.45) {
+              window.closeInteractiveEarthGlobe(pov.lat, pov.lng, 5);
+            }
+          }
+        }, { passive: true });
+
+        window._interactiveEarthInstance = earth;
+      };
+
+      window.closeInteractiveEarthGlobe = function(targetLat = null, targetLng = null, targetZoom = 5) {
+        const globeBox = document.getElementById('real3dEarthContainer');
+        if (!window.isInteractiveEarthGlobeActive) return;
+
+        let lat = targetLat;
+        let lng = targetLng;
+        if ((lat === null || lng === null) && window._interactiveEarthInstance) {
+          const pov = window._interactiveEarthInstance.pointOfView();
+          lat = pov ? pov.lat : gojekMap.getCenter().lat;
+          lng = pov ? pov.lng : gojekMap.getCenter().lng;
+        }
+
+        window.isInteractiveEarthGlobeActive = false;
+        window._interactiveEarthInstance = null;
+
+        if (globeBox) {
+          globeBox.style.opacity = '0';
+          globeBox.style.pointerEvents = 'none';
+          globeBox.classList.add('pointer-events-none');
+          setTimeout(() => {
+            if (!window.isInteractiveEarthGlobeActive) {
+              globeBox.classList.add('hidden');
+              globeBox.innerHTML = '';
+            }
+          }, 420);
+        }
+
+        if (lat !== null && lng !== null) {
+          gojekMap.setView([lat, lng], targetZoom, { animate: true });
+        }
+      };
+
+      gojekMap.on('zoomend', () => {
+        if (window._earthIntroRafId) return;
+        if (gojekMap.getZoom() <= 3) {
+          window.openInteractiveEarthGlobe();
+        } else if (window.isInteractiveEarthGlobeActive) {
+          window.closeInteractiveEarthGlobe();
+        }
+      });
+      
       gojekMap.on('moveend', () => {
         if (state.isSupervisorOrAbove) {
           renderOutletsOnMap(false);
@@ -11890,12 +12007,28 @@ window.setOutletSubDrawerFilter = function(statusMode) {
     });
 
     
-    document.getElementById('customZoomInBtn').addEventListener('click', () => {
+   document.getElementById('customZoomInBtn').addEventListener('click', () => {
+      if (window.isInteractiveEarthGlobeActive && typeof window.closeInteractiveEarthGlobe === 'function') {
+        window.closeInteractiveEarthGlobe(null, null, 5);
+        return;
+      }
       if (gojekMap) gojekMap.zoomIn();
     });
 
     document.getElementById('customZoomOutBtn').addEventListener('click', () => {
-      if (gojekMap) gojekMap.zoomOut();
+      if (window.isInteractiveEarthGlobeActive && window._interactiveEarthInstance) {
+        const pov = window._interactiveEarthInstance.pointOfView();
+        const nextAlt = Math.min(4.2, (pov ? pov.altitude : 2.35) + 0.55);
+        window._interactiveEarthInstance.pointOfView({ altitude: nextAlt }, 400);
+        return;
+      }
+      if (gojekMap) {
+        if (gojekMap.getZoom() <= 3 && typeof window.openInteractiveEarthGlobe === 'function') {
+          window.openInteractiveEarthGlobe();
+        } else {
+          gojekMap.zoomOut();
+        }
+      }
     });
 
 

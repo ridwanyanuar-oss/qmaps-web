@@ -110,6 +110,13 @@
     document.body.insertAdjacentHTML('beforeend', modalHtml);
   }
 
+  function setAttrTableButtonVisible(isVisible) {
+    const attrBtn = document.getElementById('qgisAttrTableBtn');
+    if (!attrBtn) return;
+    attrBtn.classList.toggle('hidden', !isVisible);
+    attrBtn.classList.toggle('flex', isVisible);
+  }
+
   function updateSpatialSelectionBadge() {
     const count = window.spatialSelectedIds.size;
     const badge = document.getElementById('qgisSelectedBadge');
@@ -162,6 +169,7 @@
   }
 
   window.clearSpatialSelection = function() {
+    document.getElementById('qgisSelectDropdown')?.classList.add('hidden');
     cleanupMapDrawListeners();
     activeSpatialMode = null;
     tempDrawPoints = [];
@@ -171,7 +179,8 @@
     }
     window.spatialSelectedIds.clear();
     const lbl = document.getElementById('qgisActiveToolLabel');
-    if (lbl) lbl.textContent = 'Select Area';
+    if (lbl) lbl.textContent = 'GIS';
+    setAttrTableButtonVisible(false);
     updateSpatialSelectionBadge();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
   };
@@ -187,15 +196,16 @@
     activeSpatialMode = mode;
     tempDrawPoints = [];
     radiusCenterLL = null;
+    setAttrTableButtonVisible(false);
 
     const labels = {
-      touch: 'Free Touchscreen',
-      polygon: 'Polygon (Klik titik)',
-      freehand: 'Freehand (Geser)',
-      radius: 'Radius (Tarik)'
+      touch: 'CORET',
+      polygon: 'POLY',
+      freehand: 'DRAW',
+      radius: 'RAD'
     };
     const lbl = document.getElementById('qgisActiveToolLabel');
-    if (lbl) lbl.textContent = labels[mode] || 'Select Area';
+    if (lbl) lbl.textContent = labels[mode] || 'GIS';
 
     const mapEl = document.getElementById('gojekLiveMap');
     if (mapEl) mapEl.style.cursor = 'crosshair';
@@ -283,6 +293,7 @@
 
     if (tempDrawPoints.length >= 3) {
       selectOutletsInsidePolygon(tempDrawPoints);
+      setAttrTableButtonVisible(true);
     } else if (typeof showToast === 'function') {
       showToast('Coretan area terlalu kecil, silakan ulangi melingkari area outlet.', 'warning');
     }
@@ -290,7 +301,7 @@
     cleanupMapDrawListeners();
     activeSpatialMode = null;
     const lbl = document.getElementById('qgisActiveToolLabel');
-    if (lbl) lbl.textContent = 'Select Area';
+    if (lbl) lbl.textContent = 'GIS';
   }
 
   function onPolygonClick(e) {
@@ -320,10 +331,11 @@
   function onPolygonFinish() {
     if (tempDrawPoints.length < 3) return;
     selectOutletsInsidePolygon(tempDrawPoints);
+    setAttrTableButtonVisible(true);
     cleanupMapDrawListeners();
     activeSpatialMode = null;
     const lbl = document.getElementById('qgisActiveToolLabel');
-    if (lbl) lbl.textContent = 'Select Area';
+    if (lbl) lbl.textContent = 'GIS';
   }
 
   function onFreehandOrRadiusDown(e) {
@@ -365,15 +377,17 @@
 
     if (activeSpatialMode === 'freehand' && tempDrawPoints.length >= 3) {
       selectOutletsInsidePolygon(tempDrawPoints);
+      setAttrTableButtonVisible(true);
     } else if (activeSpatialMode === 'radius' && radiusCenterLL) {
       const rMeters = calcDistanceMeters(radiusCenterLL.lat, radiusCenterLL.lng, e.latlng.lat, e.latlng.lng) || 50;
       selectOutletsInsideRadius(radiusCenterLL.lat, radiusCenterLL.lng, rMeters);
+      setAttrTableButtonVisible(true);
     }
 
     cleanupMapDrawListeners();
     activeSpatialMode = null;
     const lbl = document.getElementById('qgisActiveToolLabel');
-    if (lbl) lbl.textContent = 'Select Area';
+    if (lbl) lbl.textContent = 'GIS';
   }
 
   function selectOutletsInsidePolygon(polyCoords) {
@@ -413,7 +427,7 @@
     if (typeof ensureErpReportsLoaded === 'function') {
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
-      await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101517');
+      await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101503');
     }
 
     attrShowSelectedOnly = window.spatialSelectedIds.size > 0;
@@ -531,7 +545,7 @@
     `;
 
     if (rowsToShow.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${headers.length + 2}" class="py-12 text-center text-slate-400 font-semibold">Tidak ada outlet yang dipilih. Gunakan alat <b>Select Area</b> di peta terlebih dahulu atau klik <b>Selected Only</b> untuk melihat semua baris.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${headers.length + 2}" class="py-12 text-center text-slate-400 font-semibold">Tidak ada outlet yang dipilih. Gunakan alat <b>GIS</b> di peta terlebih dahulu atau klik <b>Selected Only</b> untuk melihat semua baris.</td></tr>`;
       return;
     }
 

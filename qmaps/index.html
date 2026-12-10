@@ -2497,10 +2497,13 @@ async function requestCameraAndMicPermission() {
                     <span id="drawerOutletCountBadge" class="text-[7px] font-black text-amber-200 leading-none mt-0.5">0</span>
           </button>
 
-          <!-- TOMBOL GIS (SPATIAL SELECTION TOOLS) DI BAWAH TOMBOL CUST -->
+
+
+
+<!-- TOMBOL GIS (SPATIAL SELECTION TOOLS) DI BAWAH TOMBOL CUST -->
           <div id="gisMenuWrap" class="relative flex items-center">
             <button type="button" id="gisToggleBtn"
-              onclick="document.getElementById('qgisSelectDropdown').classList.toggle('hidden')"
+              onclick="if(typeof closeAllMapSubDrawers==='function')closeAllMapSubDrawers();document.getElementById('qgisSelectDropdown').classList.toggle('hidden');"
               title="GIS Spatial Selection Tools"
               class="relative w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-amber-400/80 text-amber-300 shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none">
               <span class="text-[6px] leading-none text-amber-200/90 -mt-0.5">▲</span>
@@ -2551,8 +2554,9 @@ async function requestCameraAndMicPermission() {
             </div>
           </div>
 
-          <!-- TOMBOL ATTRIBUTE TABLE (MUNCUL SETELAH PROSES VEKTORING / CORETAN SELESAI) -->
+          <!-- TOMBOL ATTRIBUTE TABLE (TERSEMBUNYI SEBELUM PROSES VEKTORING / CORETAN SELESAI) -->
           <button type="button" id="qgisAttrTableBtn" onclick="openSpatialAttributeTable()" title="Open Attribute Table"
+            style="display: none;"
             class="hidden relative w-8 h-8 rounded-lg bg-[#2B547E]/90 hover:bg-[#1E3A5F] backdrop-blur-md border border-sky-300/60 text-white shadow-sm flex-col items-center justify-center transition cursor-pointer select-none">
             <span id="qgisSelectedBadge" class="hidden absolute -top-1.5 -right-1.5 px-1 rounded-full bg-amber-400 text-slate-950 text-[7.5px] font-black shadow">
               <span id="qgisSelectedCount">0</span>
@@ -2561,6 +2565,7 @@ async function requestCameraAndMicPermission() {
             <span class="text-[6.5px] font-black tracking-tight leading-none mt-0.5">ATTR</span>
           </button>
         </div>
+                  
 
                 <!-- Grup Tombol Bawah (Zoom & Layer Peta) -->
                 <div class="flex flex-col items-center gap-2">
@@ -2776,66 +2781,7 @@ async function requestCameraAndMicPermission() {
 
 
 
-<!-- TOOLBAR SPATIAL SELECTION & ATTRIBUTE TABLE (ALA QGIS) -->
-            <div id="qgisSpatialToolbar" class="absolute top-3 right-3 z-40 flex items-center gap-1.5 select-none">
-              <!-- Indikator Jumlah Outlet Terseleksi -->
-              <div id="qgisSelectedBadge" class="hidden px-2.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-extrabold text-[10px] shadow-md border border-amber-200 flex items-center gap-1.5">
-                <span>🟡 <span id="qgisSelectedCount">0</span> Selected</span>
-                <button type="button" onclick="clearSpatialSelection()" title="Bersihkan Seleksi" class="ml-1 px-1 rounded bg-slate-950/15 hover:bg-slate-950/30 font-black cursor-pointer">✕</button>
-              </div>
 
-              <!-- Dropdown Mode Seleksi Peta -->
-              <div class="relative" id="qgisSelectMenuWrap">
-                <button type="button" id="qgisSelectModeBtn" onclick="toggleQgisSelectMenu(event)" title="Spatial Selection Tools"
-                  class="h-8 px-2.5 rounded-lg bg-slate-900/75 hover:bg-slate-900/95 backdrop-blur-md border border-white/25 hover:border-amber-400 text-white text-[10px] font-extrabold shadow-md flex items-center gap-1.5 cursor-pointer transition">
-                  <span class="text-amber-300 text-xs">⬠</span>
-                  <span id="qgisActiveToolLabel">Select Area</span>
-                  <span class="text-[8px] opacity-80">▾</span>
-                </button>
-
-                <div id="qgisSelectDropdown" class="hidden absolute right-0 mt-1 w-52 rounded-lg bg-slate-950/95 backdrop-blur-xl border border-white/20 shadow-2xl overflow-hidden text-[10.5px] text-slate-100 z-50">
-                  <button type="button" onclick="startSpatialSelectMode('touch')" class="md:hidden w-full px-3 py-2.5 text-left bg-amber-500/15 hover:bg-amber-500/30 flex items-center gap-2 border-b border-amber-400/30 cursor-pointer">
-                    <span class="text-amber-300 text-sm">👆</span>
-                    <div>
-                      <div class="font-extrabold text-amber-300">Free Touchscreen</div>
-                      <div class="text-[8.5px] text-slate-300">Coret layar HP melingkari area</div>
-                    </div>
-                  </button>
-                  <button type="button" onclick="startSpatialSelectMode('polygon')" class="hidden md:flex w-full px-3 py-2 text-left hover:bg-amber-500/20 items-center gap-2 border-b border-white/10 cursor-pointer">
-                    <span class="text-amber-300">⬠</span>
-                    <div>
-                      <div class="font-bold">Select by Polygon</div>
-                      <div class="text-[8.5px] text-slate-400">Klik titik sudut, double-click selesai</div>
-                    </div>
-                  </button>
-                  <button type="button" onclick="startSpatialSelectMode('freehand')" class="hidden md:flex w-full px-3 py-2 text-left hover:bg-amber-500/20 items-center gap-2 border-b border-white/10 cursor-pointer">
-                    <span class="text-amber-300">✍️</span>
-                    <div>
-                      <div class="font-bold">Select by Freehand</div>
-                      <div class="text-[8.5px] text-slate-400">Tahan &amp; geser kursor melingkari area</div>
-                    </div>
-                  </button>
-                  <button type="button" onclick="startSpatialSelectMode('radius')" class="hidden md:flex w-full px-3 py-2 text-left hover:bg-amber-500/20 items-center gap-2 border-b border-white/10 cursor-pointer">
-                    <span class="text-amber-300">⭕</span>
-                    <div>
-                      <div class="font-bold">Select by Radius</div>
-                      <div class="text-[8.5px] text-slate-400">Klik pusat &amp; tarik lingkaran radius</div>
-                    </div>
-                  </button>
-                  <button type="button" onclick="clearSpatialSelection()" class="w-full px-3 py-2 text-left hover:bg-rose-500/25 text-rose-300 font-bold flex items-center gap-2 cursor-pointer">
-                    <span>🧹</span>
-                    <span>Clear Selection</span>
-                  </button>
-                </div>
-
-                
-              <!-- Tombol Open Attribute Table (Selected / All) -->
-              <button type="button" onclick="openSpatialAttributeTable()" title="Open Attribute Table (F6)"
-                class="h-8 px-2.5 rounded-lg bg-[#2B547E]/90 hover:bg-[#1E3A5F] backdrop-blur-md border border-sky-300/40 text-white text-[10px] font-extrabold shadow-md flex items-center gap-1.5 cursor-pointer transition">
-                <span>▦</span>
-                <span class="hidden sm:inline">Attribute Table</span>
-              </button>
-            </div>
 
 
 
@@ -11008,7 +10954,7 @@ const origSwitchTab = window.switchTab;
   };
 
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#qgisSelectMenuWrap')) {
+    if (!e.target.closest('#gisMenuWrap')) {
       document.getElementById('qgisSelectDropdown')?.classList.add('hidden');
     }
   });

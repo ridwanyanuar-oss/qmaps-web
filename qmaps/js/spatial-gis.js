@@ -1679,37 +1679,33 @@
 
 
 // =========================================================================
-  // AUTO-HIDE LAYER STYLING SAAT PINDAH MENU PORTAL (PERTAHANKAN APPLY TERAKHIR)
+  // AUTO-HIDE LAYER STYLING SAAT PINDAH MENU & PURE TOGGLE PADA TOMBOL GIS
   // =========================================================================
-  let wasLayerStylingOpenBeforeLeaveMap = false;
-
   function isLiveMapTabActive() {
     const mapTab = document.getElementById('tab-utama');
     return Boolean(mapTab && !mapTab.classList.contains('hidden'));
   }
 
-  function syncLayerStylingPanelWithMapTab() {
+  function hideLayerStylingPanelOnly() {
     const panel = document.getElementById('qgisLayerStylingPanel');
-    if (!panel) return;
+    if (panel) {
+      panel.classList.add('hidden');
+      panel.classList.remove('flex');
+    }
+  }
 
-    const onMapTab = isLiveMapTabActive();
-    if (!onMapTab) {
-      if (!panel.classList.contains('hidden')) {
-        wasLayerStylingOpenBeforeLeaveMap = true;
-        panel.classList.add('hidden');
-        panel.classList.remove('flex');
-      }
-    } else if (wasLayerStylingOpenBeforeLeaveMap) {
-      wasLayerStylingOpenBeforeLeaveMap = false;
-      showLayerStylingPanelBounded();
-      if (typeof window.renderQgisStyleTabBody === 'function') {
-        window.renderQgisStyleTabBody();
-      }
+  function syncLayerStylingPanelWithMapTab() {
+    if (!isLiveMapTabActive()) {
+      // Pindah ke menu portal lain -> selalu sembunyikan panel Layer Styling
+      hideLayerStylingPanelOnly();
+    } else {
+      // Kembali ke Live Map Tracking -> panel tetap tersembunyi, tetapi style terakhir tetap diterapkan di peta
+      hideLayerStylingPanelOnly();
       applyQgisLayerStyling(true);
     }
   }
 
-  // Pantau setiap perubahan tampilan #tab-utama (saat pindah ke Customer Inquiry, Cust Detail Inquiry, Program Detail, CCTV, dll.)
+  // Pantau perpindahan tab menu portal (#tab-utama)
   const mapTabObserverTarget = document.getElementById('tab-utama');
   if (mapTabObserverTarget && typeof MutationObserver !== 'undefined') {
     const mapVisibilityObserver = new MutationObserver(() => {
@@ -1721,19 +1717,30 @@
     });
   }
 
-  // Lindungi juga agar openQgisLayerStylingPanel tidak bisa dibuka di luar Live Maps Tracking
-  const origOpenStyleImpl = window.__spatialOpenStyleImpl;
+  // Ikut sembunyikan panel Layer Styling jika swap menu drawer kiri ditutup
+  const origToggleMapDrawer = window.toggleMapLeftDrawer;
+  if (typeof origToggleMapDrawer === 'function') {
+    window.toggleMapLeftDrawer = function(...args) {
+      const res = origToggleMapDrawer.apply(this, args);
+      const drawer = document.getElementById('mapLeftControlDrawer');
+      if (drawer && drawer.style.transform && drawer.style.transform.includes('-44px')) {
+        hideLayerStylingPanelOnly();
+      }
+      return res;
+    };
+  }
+
+  // Tombol GIS: Klik -> Muncul | Klik lagi -> Hide | Klik lagi -> Muncul (dengan state terakhir)
+  const baseOpenStyleImpl = window.__spatialOpenStyleImpl;
   window.__spatialOpenStyleImpl = async function() {
     if (!isLiveMapTabActive()) return;
-    wasLayerStylingOpenBeforeLeaveMap = false;
-    return origOpenStyleImpl.apply(this, arguments);
+    const panel = document.getElementById('qgisLayerStylingPanel');
+    if (panel && !panel.classList.contains('hidden')) {
+      hideLayerStylingPanelOnly();
+      return;
+    }
+    return baseOpenStyleImpl.apply(this, arguments);
   };
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
-
-  const origCloseStylePanel = window.closeQgisLayerStylingPanel;
-  window.closeQgisLayerStylingPanel = function() {
-    wasLayerStylingOpenBeforeLeaveMap = false;
-    return origCloseStylePanel.apply(this, arguments);
-  };
   
 })();

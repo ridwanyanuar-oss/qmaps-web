@@ -5764,7 +5764,7 @@ function startNavigationTo(destLat, destLng, labelName) {
   updateVehicleOnMap(state.lat, state.lng, headingDeg, false);
 
   // 2. Zoom-in fokus ke posisi kendaraan bersiap melaju ke rute (zoom 17)
-  gojekMap.flyTo([state.lat, state.lng], 17, {
+  gojekMap.flyTo([state.lat, state.lng], 19, {
     animate: true,
     duration: 0.9
   });
@@ -9651,7 +9651,7 @@ const resolveFreshTargetLatLng = () => new Promise((resolve) => {
       { maxP: 0.675, key: 'subdistrict', zoom: 15, radius: 0.015,  color: '#ec4899', label: () => `SUBDISTRICT • ${geoLabels.subdistrict}` },
       { maxP: 0.745, key: 'street',      zoom: 17, radius: 0.004,  color: '#06b6d4', label: () => `STREET • ${geoLabels.street}` },
       { maxP: 0.972, key: 'streetview',  zoom: 18, radius: 0.002,  color: '#38bdf8', label: () => `STREET VIEW 360° • ${geoLabels.street}` },
-      { maxP: 1.000, key: 'here',        zoom: 17, radius: 0.001,  color: '#22c55e', label: () => `HERE • ${geoLabels.street} (${coordStr})` }
+      { maxP: 1.000, key: 'here',        zoom: 19, radius: 0.001,  color: '#22c55e', label: () => `HERE • ${geoLabels.street} (${coordStr})` }
     ];
 
     const easeInOutCubic = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -9821,7 +9821,7 @@ const resolveFreshTargetLatLng = () => new Promise((resolve) => {
           window.activeBaseLayerKey = restoreKey;
         }
         if (mapObj) {
-          try { mapObj.setView([tLat, tLng], 17, { animate: true }); } catch (_) {}
+          try { mapObj.setView([tLat, tLng], 19, { animate: true }); } catch (_) {}
         }
       }
 
@@ -11834,7 +11834,7 @@ window.setOutletSubDrawerFilter = function(statusMode) {
 
       if (state.lat !== null && state.lng !== null && gojekMap) {
         updateVehicleOnMap(state.lat, state.lng, state.heading, false);
-        gojekMap.flyTo([state.lat, state.lng], 17, {
+        gojekMap.flyTo([state.lat, state.lng], 19, {
           animate: true,
           duration: 0.8
         });

@@ -13,6 +13,45 @@
   let radiusCenterLL = null;
   let attrShowSelectedOnly = true;
 
+  const FALLBACK_DB_HEADERS = [
+    'No', 'Id', 'AMO', 'REGION', 'WH', 'NIK', 'NAMA SR', 'REG', 'CUSTOMER', 'COMPANY',
+    'ADDR', 'LAT', 'LONG', 'CHANNEL', 'CAT CH', 'CLASS', 'KPP STATUS', 'OUTLET STATUS'
+  ];
+
+  function safeGetDbHeaders() {
+    if (typeof window.getActiveDbHeaders === 'function') return window.getActiveDbHeaders();
+    if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0) return state.dbHeaders;
+    return FALLBACK_DB_HEADERS;
+  }
+
+  function safeGetColIdx(headers, colName) {
+    if (typeof window.getColIdxByName === 'function') return window.getColIdxByName(headers, colName);
+    const target = String(colName || '').trim().toUpperCase();
+    return headers.findIndex(h => String(h || '').trim().toUpperCase() === target);
+  }
+
+  function safeGetCellValue(o, colName, cIdx) {
+    if (typeof window.getDbCellValue === 'function') return window.getDbCellValue(o, colName, cIdx);
+    if (Array.isArray(o.rawRow) && cIdx >= 0 && o.rawRow[cIdx] !== undefined && o.rawRow[cIdx] !== '') {
+      return o.rawRow[cIdx];
+    }
+    const key = String(colName || '').trim().toUpperCase();
+    if (key === 'ID' || key === 'CUSTOMER') return o.customer || o.id || '-';
+    if (key === 'AMO') return o.amo || '-';
+    if (key === 'REGION' || key === 'REG') return o.reg || '-';
+    if (key === 'WH') return o.wh || '-';
+    if (key === 'NIK') return o.srNik || '-';
+    if (key === 'NAMA SR') return o.srName || '-';
+    if (key === 'COMPANY') return o.name || '-';
+    if (key === 'ADDR') return o.address || '-';
+    if (key === 'LAT') return o.lat ?? '-';
+    if (key === 'LONG') return o.lng ?? '-';
+    if (key === 'CHANNEL' || key === 'CAT CH') return o.category || '-';
+    if (key === 'KPP STATUS') return o.kppStatus || '-';
+    if (key === 'OUTLET STATUS') return o.status || '-';
+    return '-';
+  }
+
   // 1. Suntikkan HTML Modal Attribute Table & Bulk Edit secara otomatis saat modul dimuat
   function ensureSpatialAttrModalInjected() {
     if (document.getElementById('spatialAttrModal')) return;
@@ -309,12 +348,14 @@
   window.openSpatialAttributeTable = async function() {
     ensureSpatialAttrModalInjected();
 
-    const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
-    if (!hasRaw && state.currentUser && typeof loadCallsheetCustomers === 'function') {
-      if (typeof showToast === 'function') showToast('Memuat atribut lengkap 67 kolom...', 'info');
-      await loadCallsheetCustomers(state.currentUser.region, false, true);
+    // Muat helper kolom dari js/erp-reports.js jika belum tersedia
+    if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
+      try {
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=20261210');
+      } catch (_) {}
     }
 
+    // Langsung buka modal Attribute Table agar tampilan responsif instan
     attrShowSelectedOnly = window.spatialSelectedIds.size > 0;
     const toggleBtn = document.getElementById('attrToggleSelectedOnlyBtn');
     if (toggleBtn) {
@@ -324,9 +365,26 @@
         : 'px-2.5 py-0.5 rounded-xs bg-white/20 text-white font-bold text-[10px] cursor-pointer';
     }
 
-    const headers = getActiveDbHeaders();
+    const modal = document.getElementById('spatialAttrModal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    // Jika rawRow 67 kolom belum ada, tarik dari server sambil menampilkan tabel sementara
+    const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
+    if (!hasRaw && state.currentUser && typeof loadCallsheetCustomers === 'function') {
+      renderSpatialAttributeTable();
+      if (typeof showToast === 'function') showToast('Memuat atribut lengkap 67 kolom...', 'info');
+      try {
+        await loadCallsheetCustomers(state.currentUser.region, false, true);
+      } catch (_) {}
+    }
+
+    const headers = safeGetDbHeaders();
     const colSelect = document.getElementById('bulkEditColumnSelect');
-    if (colSelect && colSelect.options.length <= 1) {
+    if (colSelect) {
+      colSelect.innerHTML = '<option value="" style="background-color:#ffffff;color:#0f172a;">-- Pilih Nama Kolom --</option>';
       headers.forEach((h, idx) => {
         if (idx <= 1) return;
         const opt = document.createElement('option');
@@ -338,12 +396,15 @@
       });
     }
 
-    document.getElementById('spatialAttrModal')?.classList.remove('hidden');
     renderSpatialAttributeTable();
   };
 
   window.closeSpatialAttributeTable = function() {
-    document.getElementById('spatialAttrModal')?.classList.add('hidden');
+    const modal = document.getElementById('spatialAttrModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
   };
 
   window.toggleAttrShowSelectedOnly = function() {
@@ -365,13 +426,13 @@
     dl.innerHTML = '';
     if (!colName) return;
 
-    const headers = getActiveDbHeaders();
-    const cIdx = getColIdxByName(headers, colName);
+    const headers = safeGetDbHeaders();
+    const cIdx = safeGetColIdx(headers, colName);
     if (cIdx < 0) return;
 
     const uniqueVals = new Set();
     (state.outlets || []).forEach(o => {
-      const v = String(getDbCellValue(o, colName, cIdx) || '').trim();
+      const v = String(safeGetCellValue(o, colName, cIdx) || '').trim();
       if (v && v !== '-' && uniqueVals.size < 80) uniqueVals.add(v);
     });
 
@@ -388,7 +449,7 @@
     const titleEl = document.getElementById('attrModalTitle');
     if (!thead || !tbody) return;
 
-    const headers = getActiveDbHeaders();
+    const headers = safeGetDbHeaders();
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
     const rowsToShow = attrShowSelectedOnly
       ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
@@ -423,7 +484,7 @@
       const rowBg = isSel ? 'bg-[#1D4ED8] text-white font-semibold' : 'hover:bg-blue-50';
 
       const cells = headers.map((h, cIdx) => {
-        const val = getDbCellValue(o, h, cIdx);
+        const val = safeGetCellValue(o, h, cIdx);
         return `<td style="width:120px;min-width:120px;max-width:120px;" class="border-r border-slate-300/60 px-2 py-1 truncate" title="${val || '-'}">${val || '-'}</td>`;
       }).join('');
 
@@ -475,8 +536,8 @@
       return;
     }
 
-    const headers = getActiveDbHeaders();
-    const cIdx = getColIdxByName(headers, colName);
+    const headers = safeGetDbHeaders();
+    const cIdx = safeGetColIdx(headers, colName);
     const colUpper = colName.trim().toUpperCase();
     let updatedCount = 0;
 
@@ -485,7 +546,7 @@
       if (!window.spatialSelectedIds.has(idStr)) return;
 
       if (!Array.isArray(o.rawRow)) {
-        o.rawRow = headers.map((h, i) => getDbCellValue(o, h, i));
+        o.rawRow = headers.map((h, i) => safeGetCellValue(o, h, i));
       }
       if (cIdx >= 0) o.rawRow[cIdx] = newValue;
 
@@ -522,13 +583,13 @@
     const btn = document.getElementById('saveBulkChangesBtn');
     if (btn) btn.disabled = true;
 
-    const headers = getActiveDbHeaders();
+    const headers = safeGetDbHeaders();
     const modifiedRecords = (state.outlets || [])
       .filter(o => window.spatialDirtyOutletIds.has(String(o.id)))
       .map(o => {
         const recordObj = { id: o.id };
         headers.forEach((h, idx) => {
-          recordObj[h] = getDbCellValue(o, h, idx);
+          recordObj[h] = safeGetCellValue(o, h, idx);
         });
         return recordObj;
       });
@@ -565,9 +626,15 @@
     }
   };
 
-  window.exportAttrTableExcel = function() {
+  window.exportAttrTableExcel = async function() {
+    if (typeof XLSX === 'undefined' && typeof window.loadExternalScriptOnce === 'function') {
+      try {
+        await window.loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+      } catch (_) {}
+    }
     if (typeof XLSX === 'undefined') return;
-    const headers = getActiveDbHeaders();
+
+    const headers = safeGetDbHeaders();
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
     const rowsToExport = attrShowSelectedOnly
       ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
@@ -580,7 +647,7 @@
 
     const sheetData = [
       ['No', ...headers],
-      ...rowsToExport.map((o, i) => [i + 1, ...headers.map((h, idx) => getDbCellValue(o, h, idx))])
+      ...rowsToExport.map((o, i) => [i + 1, ...headers.map((h, idx) => safeGetCellValue(o, h, idx))])
     ];
     const ws = XLSX.utils.aoa_to_sheet(sheetData);
     const wb = XLSX.utils.book_new();

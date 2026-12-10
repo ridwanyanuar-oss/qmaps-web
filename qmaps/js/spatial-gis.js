@@ -52,14 +52,12 @@
     return '-';
   }
 
-  // 1. Suntikkan HTML Modal Attribute Table & Bulk Edit secara otomatis saat modul dimuat
   function ensureSpatialAttrModalInjected() {
     if (document.getElementById('spatialAttrModal')) return;
 
     const modalHtml = `
       <div id="spatialAttrModal" class="hidden fixed inset-0 z-[9995] bg-slate-950/75 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4">
         <div class="bg-white border border-slate-400 rounded-xs shadow-2xl w-full max-w-6xl h-[86vh] flex flex-col overflow-hidden text-[11px]">
-          <!-- Header Window -->
           <div class="bg-[#2B547E] text-white px-3 py-2 flex items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-2 min-w-0">
               <span class="text-amber-300 font-extrabold">▦</span>
@@ -83,7 +81,6 @@
             </div>
           </div>
 
-          <!-- Bilah Bulk Edit by Column Name -->
           <div class="bg-[#EDF2F7] border-b border-slate-300 px-3 py-2 flex flex-wrap items-center gap-2 shrink-0">
             <span class="font-extrabold text-[#2B547E] flex items-center gap-1">
               <span>⚡ Bulk Edit Column:</span>
@@ -113,7 +110,6 @@
             </button>
           </div>
 
-          <!-- Tabel Atribut -->
           <div class="flex-1 overflow-auto bg-white">
             <table id="spatialAttrTable" class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
               <thead id="spatialAttrHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
@@ -142,7 +138,6 @@
     }
   }
 
-  // Algoritma Ray-Casting Point-in-Polygon
   function isPointInsidePolygon(lat, lng, polyLatLngs) {
     let inside = false;
     for (let i = 0, j = polyLatLngs.length - 1; i < polyLatLngs.length; j = i++) {
@@ -348,14 +343,12 @@
   window.openSpatialAttributeTable = async function() {
     ensureSpatialAttrModalInjected();
 
-    // Muat helper kolom dari js/erp-reports.js jika belum tersedia
     if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=20261210');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=20261211');
       } catch (_) {}
     }
 
-    // Langsung buka modal Attribute Table agar tampilan responsif instan
     attrShowSelectedOnly = window.spatialSelectedIds.size > 0;
     const toggleBtn = document.getElementById('attrToggleSelectedOnlyBtn');
     if (toggleBtn) {
@@ -371,7 +364,6 @@
       modal.classList.add('flex');
     }
 
-    // Jika rawRow 67 kolom belum ada, tarik dari server sambil menampilkan tabel sementara
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
     if (!hasRaw && state.currentUser && typeof loadCallsheetCustomers === 'function') {
       renderSpatialAttributeTable();
@@ -611,10 +603,16 @@
 
       if (d1Json && d1Json.success) {
         window.spatialDirtyOutletIds.clear();
+        if (state.currentUser && state.currentUser.region) {
+          localStorage.removeItem(`qmaps_cache_data_${state.currentUser.region}`);
+        }
         updateSpatialSelectionBadge();
         renderSpatialAttributeTable();
+        if (typeof loadCallsheetCustomers === 'function' && state.currentUser) {
+          loadCallsheetCustomers(state.currentUser.region, false, false);
+        }
         if (typeof showToast === 'function') {
-          showToast(`Berhasil menyimpan ${modifiedRecords.length} outlet ke Database D1 & Google Sheets!`, 'success');
+          showToast(`Berhasil menyimpan ${modifiedRecords.length} outlet ke Database D1!`, 'success');
         }
       } else if (typeof showToast === 'function') {
         showToast((d1Json && d1Json.message) || 'Perubahan diterapkan di sesi lokal.', 'warning');

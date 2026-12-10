@@ -1,8 +1,9 @@
-const CACHE_NAME = 'qmaps-portal-v20261210';
+const CACHE_NAME = 'qmaps-portal-v20261210-2';
 
 const CORE_ASSETS = [
   './',
   'index.html',
+  'css/tailwind.min.css?v=20261210',
   'css/qmaps-theme.css?v=20261210',
   'js/spatial-gis.js?v=20261210',
   'js/org-system.js?v=20261210',

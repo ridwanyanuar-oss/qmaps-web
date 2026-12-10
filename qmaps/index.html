@@ -5453,8 +5453,28 @@ function getGoCarVan3DSvg(w = 52, h = 78) {
       if (window.activeBaseLayerKey && window.mapBaseLayers[window.activeBaseLayerKey]) {
         gojekMap.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
       }
+      
       window.mapBaseLayers[layerKey].addTo(gojekMap);
       window.activeBaseLayerKey = layerKey;
+
+if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
+        if (layerKey === 'satellite') {
+          if (!gojekMap.hasLayer(window.satelliteRoadLabelsLayer)) {
+            window.satelliteRoadLabelsLayer.addTo(gojekMap);
+          }
+          if (!gojekMap.hasLayer(window.satelliteLabelsLayer)) {
+            window.satelliteLabelsLayer.addTo(gojekMap);
+          }
+        } else {
+          if (gojekMap.hasLayer(window.satelliteRoadLabelsLayer)) {
+            gojekMap.removeLayer(window.satelliteRoadLabelsLayer);
+          }
+          if (gojekMap.hasLayer(window.satelliteLabelsLayer)) {
+            gojekMap.removeLayer(window.satelliteLabelsLayer);
+          }
+        }
+      }
+    
 
       document.querySelectorAll('.map-layer-card').forEach(btn => {
         const isSelected = btn.dataset.mapLayer === layerKey;
@@ -5543,9 +5563,26 @@ function getGoCarVan3DSvg(w = 52, h = 78) {
         transit: L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 22 }),
         biking: L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 22 })
       };
+
+
+// Layer Transparan Nama Jalan, Nama Wilayah & Batas Administrasi untuk Mode Satelit
+      window.satelliteRoadLabelsLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+        { maxNativeZoom: 19, maxZoom: 22, opacity: 0.9, pane: 'overlayPane' }
+      );
+      window.satelliteLabelsLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        { maxNativeZoom: 19, maxZoom: 22, opacity: 1, pane: 'overlayPane' }
+      );
+
+      
       window.activeBaseLayerKey = 'satellite';
-window.mapBaseLayers.satellite.addTo(gojekMap);
-setTimeout(() => selectMapBaseLayer('satellite'), 80);
+      window.mapBaseLayers.satellite.addTo(gojekMap);
+      window.satelliteRoadLabelsLayer.addTo(gojekMap);
+      window.satelliteLabelsLayer.addTo(gojekMap);
+      setTimeout(() => selectMapBaseLayer('satellite'), 80);
+      
+      
 
       window.trafficOverlayLayer = L.tileLayer('https://mt0.google.com/vt/lyrs=h@159000000,traffic|seconds_into_week:-1&style=3&x={x}&y={y}&z={z}', {
         maxNativeZoom: 19,
@@ -9811,15 +9848,25 @@ const resolveFreshTargetLatLng = () => new Promise((resolve) => {
           window._introBoundaryLayer = null;
         }
 
-        const restoreKey = (prevLayerKey === 'default' || prevLayerKey === 'satellite')
-  ? 'satellite'
-  : prevLayerKey;
+
+const restoreKey = (prevLayerKey === 'default' || prevLayerKey === 'satellite')
+          ? 'satellite'
+          : prevLayerKey;
         
-        if (mapObj && window.mapBaseLayers && window.mapBaseLayers[restoreKey] && window.activeBaseLayerKey !== restoreKey) {
-          mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
-          window.mapBaseLayers[restoreKey].addTo(mapObj);
-          window.activeBaseLayerKey = restoreKey;
+        if (mapObj && window.mapBaseLayers && window.mapBaseLayers[restoreKey]) {
+          if (window.activeBaseLayerKey !== restoreKey) {
+            mapObj.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
+            window.mapBaseLayers[restoreKey].addTo(mapObj);
+            window.activeBaseLayerKey = restoreKey;
+          }
+          if (restoreKey === 'satellite' && window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
+            if (!mapObj.hasLayer(window.satelliteRoadLabelsLayer)) window.satelliteRoadLabelsLayer.addTo(mapObj);
+            if (!mapObj.hasLayer(window.satelliteLabelsLayer)) window.satelliteLabelsLayer.addTo(mapObj);
+          }
         }
+
+
+    
         if (mapObj) {
           try { mapObj.setView([tLat, tLng], 19, { animate: true }); } catch (_) {}
         }

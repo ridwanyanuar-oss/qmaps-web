@@ -146,14 +146,27 @@
     return inside;
   }
 
+  function onPolygonKeyDown(e) {
+    if (activeSpatialMode !== 'polygon') return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      onPolygonFinish(e);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      window.clearSpatialSelection();
+    }
+  }
+
   function cleanupMapDrawListeners() {
     if (typeof gojekMap === 'undefined' || !gojekMap) return;
     gojekMap.off('click', onPolygonClick);
     gojekMap.off('dblclick', onPolygonFinish);
+    gojekMap.off('contextmenu', onPolygonFinish);
     gojekMap.off('mousemove', onPolygonMouseMove);
     gojekMap.off('mousedown', onFreehandOrRadiusDown);
     gojekMap.off('mousemove', onFreehandOrRadiusMove);
     gojekMap.off('mouseup', onFreehandOrRadiusUp);
+    document.removeEventListener('keydown', onPolygonKeyDown);
     gojekMap.dragging.enable();
     gojekMap.doubleClickZoom.enable();
     if (gojekMap.touchZoom) gojekMap.touchZoom.enable();
@@ -230,8 +243,10 @@
       gojekMap.on('click', onPolygonClick);
       gojekMap.on('mousemove', onPolygonMouseMove);
       gojekMap.on('dblclick', onPolygonFinish);
+      gojekMap.on('contextmenu', onPolygonFinish);
+      document.addEventListener('keydown', onPolygonKeyDown);
       if (typeof showToast === 'function') {
-        showToast('Klik titik-titik sudut area di peta, lalu Double-Click untuk menyelesaikan seleksi.', 'info');
+        showToast('Klik kiri titik sudut area, lalu Klik Kanan / Double-Click / Enter untuk selesai.', 'info');
       }
     } else if (mode === 'freehand' || mode === 'radius') {
       gojekMap.dragging.disable();
@@ -268,7 +283,8 @@
       color: '#ef4444',
       weight: 2.5,
       fillColor: '#facc15',
-      fillOpacity: 0.28
+      fillOpacity: 0.28,
+      interactive: false
     }).addTo(spatialDrawLayer);
   }
 
@@ -283,7 +299,8 @@
       color: '#ef4444',
       weight: 2.5,
       fillColor: '#facc15',
-      fillOpacity: 0.28
+      fillOpacity: 0.28,
+      interactive: false
     }).addTo(spatialDrawLayer);
   }
 
@@ -305,18 +322,27 @@
   }
 
   function onPolygonClick(e) {
+    if (activeSpatialMode !== 'polygon') return;
+    // Abaikan klik ganda pada titik yang hampir identik agar tidak menggandakan vertex
+    if (tempDrawPoints.length > 0) {
+      const lastPt = tempDrawPoints[tempDrawPoints.length - 1];
+      if (Math.hypot(lastPt[0] - e.latlng.lat, lastPt[1] - e.latlng.lng) < 0.00001) {
+        return;
+      }
+    }
     tempDrawPoints.push([e.latlng.lat, e.latlng.lng]);
     if (tempShapeOverlay) spatialDrawLayer.removeLayer(tempShapeOverlay);
     tempShapeOverlay = L.polygon(tempDrawPoints, {
       color: '#ef4444',
       weight: 2,
       fillColor: '#facc15',
-      fillOpacity: 0.22
+      fillOpacity: 0.22,
+      interactive: false
     }).addTo(spatialDrawLayer);
   }
 
   function onPolygonMouseMove(e) {
-    if (tempDrawPoints.length === 0) return;
+    if (activeSpatialMode !== 'polygon' || tempDrawPoints.length === 0) return;
     const previewPts = [...tempDrawPoints, [e.latlng.lat, e.latlng.lng]];
     if (tempShapeOverlay) spatialDrawLayer.removeLayer(tempShapeOverlay);
     tempShapeOverlay = L.polygon(previewPts, {
@@ -324,17 +350,41 @@
       weight: 1.8,
       dashArray: '5, 5',
       fillColor: '#facc15',
-      fillOpacity: 0.18
+      fillOpacity: 0.18,
+      interactive: false
     }).addTo(spatialDrawLayer);
   }
 
-  function onPolygonFinish() {
-    if (tempDrawPoints.length < 3) return;
+  function onPolygonFinish(e) {
+    if (e && e.originalEvent && typeof e.originalEvent.preventDefault === 'function') {
+      e.originalEvent.preventDefault();
+    }
+    if (activeSpatialMode !== 'polygon') return;
+
+    if (tempDrawPoints.length < 3) {
+      if (typeof showToast === 'function') {
+        showToast('Minimal buat 3 titik sudut untuk menutup area poligon.', 'warning');
+      }
+      return;
+    }
+
+    const finalPoly = [...tempDrawPoints];
     cleanupMapDrawListeners();
     activeSpatialMode = null;
+
+    if (tempShapeOverlay) spatialDrawLayer.removeLayer(tempShapeOverlay);
+    tempShapeOverlay = L.polygon(finalPoly, {
+      color: '#ef4444',
+      weight: 2.2,
+      fillColor: '#facc15',
+      fillOpacity: 0.25,
+      interactive: false
+    }).addTo(spatialDrawLayer);
+
     const lbl = document.getElementById('qgisActiveToolLabel');
     if (lbl) lbl.textContent = 'GIS';
-    selectOutletsInsidePolygon(tempDrawPoints);
+
+    selectOutletsInsidePolygon(finalPoly);
   }
 
   function onFreehandOrRadiusDown(e) {
@@ -355,7 +405,8 @@
         color: '#ef4444',
         weight: 2,
         fillColor: '#facc15',
-        fillOpacity: 0.24
+        fillOpacity: 0.24,
+        interactive: false
       }).addTo(spatialDrawLayer);
     } else if (activeSpatialMode === 'radius' && radiusCenterLL) {
       const rMeters = calcDistanceMeters(radiusCenterLL.lat, radiusCenterLL.lng, e.latlng.lat, e.latlng.lng) || 50;
@@ -365,7 +416,8 @@
         color: '#ef4444',
         weight: 2,
         fillColor: '#facc15',
-        fillOpacity: 0.24
+        fillOpacity: 0.24,
+        interactive: false
       }).addTo(spatialDrawLayer);
     }
   }
@@ -433,7 +485,7 @@
     if (typeof ensureErpReportsLoaded === 'function') {
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
-      await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101552');
+      await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101547');
     }
 
     attrShowSelectedOnly = window.spatialSelectedIds.size > 0;

@@ -1,3 +1,15 @@
+const DEFAULT_CALLSHEET_81_HEADERS = [
+  "Id", "Customer", "Company", "Amo", "WH", "CH", "REG", "Nama SR", "Nik", "WK",
+  "Cycle", "CODE", "CAT CH", "Address", "PROV", "KAB", "KEC", "KEL", "Channel", "Leader",
+  "Latitude", "Longitude", "Latlong Wh", "Latlong Reg", "Latlong", "Chn", "Kpp Status", "Package", "Favorit", "Linkage Wholesaler",
+  "Phone", "Virtual OTP", "Salesman OTP", "OTP Status", "KTP", "KTP ID", "Profile", "urlprofile", "Latlong Update", "Phone Validation",
+  "Outlet Status", "Temporary Program", "Alocattion Program", "MDM NUMBER", "MDM", "CM TGT", "CM ACT", "EC TGT", "EC ACT", "TSPM PACK",
+  "PARTNER PACK", "TOTAL PACK", "TSPM", "PARTNER", "COUNT JUARA 3 SKU L2M", "TGT VOL JUARA", "ACT VOL JUARA", "ECD 20", "ESSE CHANGE 20", "ESSE CHANGE JUICY 20",
+  "ESSE DOUBLE POP 16", "ECD PINEAPPLE 20", "EDP LOLLY 16", "JUARA 3SKU L2M STATUS", "TSPM ACTIVE OUTLET", "TGT SKU ACTIVE", "ACT SKU ACTIVE", "JUARA HISTORY L2M", "BRAND AVAILABILITY", "JUARA KLIK GREEN GRAPE 12",
+  "JUARA KLIK BERRY 12", "Reward Sakti Total", "Reward Retail Sakti 1", "Reward Retail Sakti 2", "Qty Reward Retail Sakti 1", "Qty Reward Retail Sakti 2", "tabledata", "chartcontribute", "Trigger_WA", "OTP_Kirim",
+  "OTP_Balasan"
+];
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -8,10 +20,7 @@ export default {
       if (auth !== "Bearer QMAPS_SYNC_2027") {
         return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
       }
-      const { rows } = await request.json();
-      if (!Array.isArray(rows) || rows.length === 0) {
-        return Response.json({ success: true, inserted: 0 });
-      }
+      const { headers, rows } = await request.json();
 
       const stmt = env.DB.prepare(`
         INSERT OR REPLACE INTO customers 
@@ -20,20 +29,35 @@ export default {
       `);
 
       const now = new Date().toISOString();
-      const batch = rows.map(r => stmt.bind(
-        r.id || "", r.customer || "", r.company || "", r.amo || "", r.wh || "", r.ch || "", r.reg || "",
-        r.nama_sr || "", r.nik || "", r.channel || "", r.leader || "",
-        r.latitude !== null && r.latitude !== "" ? Number(r.latitude) : null,
-        r.longitude !== null && r.longitude !== "" ? Number(r.longitude) : null,
-        r.kpp_status || "", r.phone || "", r.outlet_status || "Belum",
-        JSON.stringify(r.rawRow || []), now
-      ));
+      const batch = [];
 
-      await env.DB.batch(batch);
-      return Response.json({ success: true, inserted: rows.length });
+      if (Array.isArray(headers) && headers.length > 0) {
+        batch.push(stmt.bind("__META_HEADERS__", "", "", "", "", "", "", "", "", "", "", null, null, "", "", "", JSON.stringify(headers), now));
+      }
+
+      if (Array.isArray(rows) && rows.length > 0) {
+        for (const r of rows) {
+          const rawArr = Array.isArray(r.rawRow) ? r.rawRow : [];
+          const full81Row = rawArr.length === 80
+            ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...rawArr]
+            : rawArr;
+
+          batch.push(stmt.bind(
+            r.id || "", r.customer || "", r.company || "", r.amo || "", r.wh || "", r.ch || "", r.reg || "",
+            r.nama_sr || "", r.nik || "", r.channel || "", r.leader || "",
+            r.latitude !== null && r.latitude !== "" ? Number(r.latitude) : null,
+            r.longitude !== null && r.longitude !== "" ? Number(r.longitude) : null,
+            r.kpp_status || "", r.phone || "", r.outlet_status || "Belum",
+            JSON.stringify(full81Row), now
+          ));
+        }
+      }
+
+      if (batch.length > 0) await env.DB.batch(batch);
+      return Response.json({ success: true, inserted: Array.isArray(rows) ? rows.length : 0 });
     }
 
-    // 2. Endpoint Baca Data Cepat (< 50ms) untuk Peta & Customer Inquiry
+    // 2. Endpoint Baca Data Cepat (< 50ms) untuk Peta & Customer Inquiry (Identik 81 Kolom)
     if (url.pathname === "/api/customers") {
       const regionsParam = url.searchParams.get("regions") || "";
       const isAll = url.searchParams.get("all") === "1";
@@ -41,47 +65,67 @@ export default {
       const limit = Math.min(20000, parseInt(url.searchParams.get("limit") || "5000", 10));
       const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
 
+      const metaRow = includeRaw
+        ? await env.DB.prepare("SELECT raw_json FROM customers WHERE id = '__META_HEADERS__'").first()
+        : null;
+      const activeHeaders = metaRow && metaRow.raw_json
+        ? JSON.parse(metaRow.raw_json)
+        : DEFAULT_CALLSHEET_81_HEADERS;
+
       const cols = includeRaw
         ? "*"
         : "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status";
 
-      let query = `SELECT ${cols} FROM customers`;
+      const conds = ["id != '__META_HEADERS__'"];
       const params = [];
 
       if (!isAll && regionsParam) {
         const regList = regionsParam.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
         if (regList.length > 0) {
           const placeholders = regList.map(() => "?").join(",");
-          query += ` WHERE UPPER(reg) IN (${placeholders})`;
+          conds.push(`UPPER(reg) IN (${placeholders})`);
           params.push(...regList);
         }
       }
 
-      query += ` LIMIT ? OFFSET ?`;
+      const query = `SELECT ${cols} FROM customers WHERE ${conds.join(" AND ")} LIMIT ? OFFSET ?`;
       params.push(limit, offset);
 
       const { results } = await env.DB.prepare(query).bind(...params).all();
-      const mapped = results.map(r => ({
-        id: r.id,
-        customer: r.customer,
-        name: r.company || r.customer || r.id,
-        company: r.company,
-        amo: r.amo,
-        wh: r.wh,
-        reg: r.reg,
-        srName: r.nama_sr,
-        srNik: r.nik,
-        category: r.channel || "Outlet",
-        channel: r.channel,
-        lat: r.latitude,
-        lng: r.longitude,
-        kppStatus: r.kpp_status,
-        phone: r.phone,
-        status: r.outlet_status || "Belum",
-        rawRow: includeRaw && r.raw_json ? JSON.parse(r.raw_json) : undefined
-      }));
+      const mapped = (results || []).map(r => {
+        let fullRow = undefined;
+        if (includeRaw && r.raw_json) {
+          const parsed = JSON.parse(r.raw_json);
+          fullRow = Array.isArray(parsed) && parsed.length === 80
+            ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...parsed]
+            : parsed;
+        }
+        return {
+          id: r.id,
+          customer: r.customer,
+          name: r.company || r.customer || r.id,
+          company: r.company,
+          amo: r.amo,
+          wh: r.wh,
+          reg: r.reg,
+          srName: r.nama_sr,
+          srNik: r.nik,
+          category: r.channel || "Outlet",
+          channel: r.channel,
+          lat: r.latitude,
+          lng: r.longitude,
+          kppStatus: r.kpp_status,
+          phone: r.phone,
+          status: r.outlet_status || "Belum",
+          rawRow: fullRow
+        };
+      });
 
-      return Response.json({ success: true, customers: mapped });
+      return Response.json({
+        success: true,
+        headers: activeHeaders,
+        customers: mapped
+      });
     }
 
     // 3. Endpoint Check-In Real-Time dari APK Mobile & Web
@@ -102,6 +146,11 @@ export default {
           return Response.json({ success: false, message: "Tidak ada data yang diperbarui." }, { status: 400 });
         }
 
+        const metaRow = await env.DB.prepare("SELECT raw_json FROM customers WHERE id = '__META_HEADERS__'").first();
+        const activeHeaders = metaRow && metaRow.raw_json
+          ? JSON.parse(metaRow.raw_json)
+          : DEFAULT_CALLSHEET_81_HEADERS;
+
         const { results: orgRows } = await env.DB.prepare(
           "SELECT region, name_sr, nik, wh, amo, leader FROM org_structure"
         ).all();
@@ -115,34 +164,43 @@ export default {
         const stmts = [];
 
         for (const u of updates) {
-          const idVal = String(u.id || u.Id || u.CUSTOMER || "").trim();
+          const idVal = String(u.id || u.Customer || u.Id || "").trim();
           if (!idVal) continue;
 
           const regVal = u.REG !== undefined && u.REG !== "-" ? String(u.REG).trim().toUpperCase() : null;
           const matchedOrg = regVal ? regLookup[regVal] : null;
 
           const whVal = u.WH !== undefined && u.WH !== "-" ? String(u.WH).trim() : (matchedOrg?.wh || null);
-          const amoVal = u.AMO !== undefined && u.AMO !== "-" ? String(u.AMO).trim() : (matchedOrg?.amo || null);
-          const compVal = u.COMPANY !== undefined && u.COMPANY !== "-" ? String(u.COMPANY).trim() : null;
-          const chVal = (u.CHANNEL ?? u["CAT CH"]) !== undefined && (u.CHANNEL ?? u["CAT CH"]) !== "-"
-            ? String(u.CHANNEL ?? u["CAT CH"]).trim()
+          const amoVal = (u.Amo ?? u.AMO) !== undefined && (u.Amo ?? u.AMO) !== "-" ? String(u.Amo ?? u.AMO).trim() : (matchedOrg?.amo || null);
+          const compVal = (u.Company ?? u.COMPANY) !== undefined && (u.Company ?? u.COMPANY) !== "-" ? String(u.Company ?? u.COMPANY).trim() : null;
+          const chVal = (u.CH ?? u.Channel ?? u.CHANNEL ?? u["CAT CH"]) !== undefined && (u.CH ?? u.Channel ?? u.CHANNEL ?? u["CAT CH"]) !== "-"
+            ? String(u.CH ?? u.Channel ?? u.CHANNEL ?? u["CAT CH"]).trim()
             : null;
-          const kppVal = u["KPP STATUS"] !== undefined && u["KPP STATUS"] !== "-" ? String(u["KPP STATUS"]).trim() : null;
-          const statusVal = u["OUTLET STATUS"] !== undefined && u["OUTLET STATUS"] !== "-" ? String(u["OUTLET STATUS"]).trim() : null;
-          const srNameVal = u["NAMA SR"] !== undefined && u["NAMA SR"] !== "-" ? String(u["NAMA SR"]).trim() : (matchedOrg?.name_sr || null);
-          const nikVal = u.NIK !== undefined && u.NIK !== "-" ? String(u.NIK).trim() : (matchedOrg?.nik || null);
-          const leaderVal = u.LEADER !== void 0 && u.LEADER !== "-" ? String(u.LEADER).trim() : (matchedOrg?.leader || null);
-          const phoneVal = (u.PHONE ?? u["NO HP"]) !== undefined && (u.PHONE ?? u["NO HP"]) !== "-"
-            ? String(u.PHONE ?? u["NO HP"]).trim()
+          const kppVal = (u["Kpp Status"] ?? u["KPP STATUS"]) !== undefined && (u["Kpp Status"] ?? u["KPP STATUS"]) !== "-"
+            ? String(u["Kpp Status"] ?? u["KPP STATUS"]).trim()
             : null;
-          const latVal = u.LAT !== undefined && u.LAT !== "" && u.LAT !== "-" && !isNaN(Number(u.LAT)) ? Number(u.LAT) : null;
-          const lngVal = u.LONG !== undefined && u.LONG !== "" && u.LONG !== "-" && !isNaN(Number(u.LONG)) ? Number(u.LONG) : null;
+          const statusVal = (u["Outlet Status"] ?? u["OUTLET STATUS"]) !== undefined && (u["Outlet Status"] ?? u["OUTLET STATUS"]) !== "-"
+            ? String(u["Outlet Status"] ?? u["OUTLET STATUS"]).trim()
+            : null;
+          const srNameVal = (u["Nama SR"] ?? u["NAMA SR"]) !== undefined && (u["Nama SR"] ?? u["NAMA SR"]) !== "-"
+            ? String(u["Nama SR"] ?? u["NAMA SR"]).trim()
+            : (matchedOrg?.name_sr || null);
+          const nikVal = (u.Nik ?? u.NIK) !== undefined && (u.Nik ?? u.NIK) !== "-"
+            ? String(u.Nik ?? u.NIK).trim()
+            : (matchedOrg?.nik || null);
+          const leaderVal = (u.Leader ?? u.LEADER) !== undefined && (u.Leader ?? u.LEADER) !== "-"
+            ? String(u.Leader ?? u.LEADER).trim()
+            : (matchedOrg?.leader || null);
+          const phoneVal = (u.Phone ?? u.PHONE) !== undefined && (u.Phone ?? u.PHONE) !== "-"
+            ? String(u.Phone ?? u.PHONE).trim()
+            : null;
+          const rawLat = u.Latitude ?? u.LAT;
+          const rawLng = u.Longitude ?? u.LONG;
+          const latVal = rawLat !== undefined && rawLat !== "" && rawLat !== "-" && !isNaN(Number(rawLat)) ? Number(rawLat) : null;
+          const lngVal = rawLng !== undefined && rawLng !== "" && rawLng !== "-" && !isNaN(Number(rawLng)) ? Number(rawLng) : null;
 
-          // Hanya timpa raw_json jika struktur 67 kolomnya lengkap
-          const orderedValues = Object.keys(u)
-            .filter(k => k !== "id")
-            .map(k => u[k] ?? "");
-          const rawJsonStr = orderedValues.length >= 60 ? JSON.stringify(orderedValues) : null;
+          const ordered81Values = activeHeaders.map(h => (u[h] !== undefined && u[h] !== null ? String(u[h]) : ""));
+          const rawJsonStr = ordered81Values.length >= 80 ? JSON.stringify(ordered81Values) : null;
 
           stmts.push(
             env.DB.prepare(`
@@ -396,9 +454,7 @@ export default {
             SET login_date = ?, device_registration = ?, login_location = ?
             WHERE nik = ?
           `).bind(todayStr, devStr, locStr, matched.nik).run();
-        } catch (_) {
-          // Tetap lanjutkan login meskipun update log tanggal/lokasi terkendala
-        }
+        } catch (_) {}
 
         matched.login_date = todayStr;
         matched.device_registration = devStr;

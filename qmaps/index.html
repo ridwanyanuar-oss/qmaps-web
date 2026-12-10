@@ -7807,15 +7807,13 @@ const badgeLabel = isFieldStaff
       const mapBounds = gojekMap.getBounds().pad(0.2);
       const useLightweightDots = currentZoom <= 13;
 
-      const activeTargetInfo = (state.lat !== null && state.lng !== null && !state.isSupervisorOrAbove)
+
+const activeTargetInfo = (state.lat !== null && state.lng !== null && !state.isSupervisorOrAbove)
         ? getActiveTargetOutletInfo(state.lat, state.lng)
         : (state.selectedTargetOutletId && state.lat !== null && state.lng !== null)
           ? getActiveTargetOutletInfo(state.lat, state.lng)
           : null;
-
-
-      const isCurrentTarget = currentTargetId !== null && String(outlet.id) === currentTargetId;
-const isSpatialSel = window.spatialSelectedIds && window.spatialSelectedIds.has(String(outlet.id));
+      const currentTargetId = activeTargetInfo ? String(activeTargetInfo.outlet.id) : null;
 
       let renderedCount = 0;
       const MAX_MAP_MARKERS = currentZoom <= 11 ? 300 : 180;
@@ -7824,6 +7822,9 @@ const isSpatialSel = window.spatialSelectedIds && window.spatialSelectedIds.has(
         if (outlet.lat === null || outlet.lng === null || isNaN(outlet.lat) || isNaN(outlet.lng)) return;
 
         const isCurrentTarget = currentTargetId !== null && String(outlet.id) === currentTargetId;
+        const isSpatialSel = window.spatialSelectedIds && window.spatialSelectedIds.has(String(outlet.id));
+      
+      
         const kppValMap = String(outlet.kppStatus || (outlet.rawRow && outlet.rawRow[26]) || '').trim().toUpperCase();
         const isKppPin = kppValMap === 'KPP';
         if (currentOutletSubFilter === 'KPP' && !isKppPin) return;

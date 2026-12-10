@@ -17,7 +17,7 @@
 
 
 
-<link rel="stylesheet" href="css/qmaps-theme.css?v=20261210" />
+<link rel="stylesheet" href="css/qmaps-theme.css?v=20261211" />
 
   
 
@@ -5869,6 +5869,16 @@ let srLaserLayer = null;
 
 
 let livePeersSyncTimer = null;
+    let liveOutletsSyncTimer = null;
+    setTimeout(() => {
+      if (!liveOutletsSyncTimer) {
+        liveOutletsSyncTimer = setInterval(() => {
+          if (state.currentUser && !document.hidden) {
+            loadCallsheetCustomers(state.currentUser.region, false, false);
+          }
+        }, 20000);
+      }
+    }, 2000);
 
     function parseLatLngFlexible(u) {
       if (!u || typeof u !== 'object') return null;
@@ -8303,7 +8313,7 @@ function playOrgWindSwirlSound(totalSec = 2.6) {
       if (window._hasPlayedOrbitalIntro && !forceReplay) return;
       if (!window.__QMAPS_EARTH_INTRO_LOADED__) {
         if (!earthIntroPromise) {
-          earthIntroPromise = window.loadExternalScriptOnce('js/earth-intro.js?v=20261210');
+          earthIntroPromise = window.loadExternalScriptOnce('js/earth-intro.js?v=20261211');
         }
         await earthIntroPromise;
       }
@@ -8685,7 +8695,7 @@ function switchLeftSidebarMode(mode) {
     function ensureErpReportsLoaded() {
       if (window.__QMAPS_ERP_REPORTS_LOADED__) return Promise.resolve();
       if (erpReportsPromise) return erpReportsPromise;
-      erpReportsPromise = window.loadExternalScriptOnce('js/erp-reports.js?v=20261210');
+      erpReportsPromise = window.loadExternalScriptOnce('js/erp-reports.js?v=20261211');
       return erpReportsPromise;
     }
 
@@ -10748,7 +10758,7 @@ window.loadExternalScriptOnce = function(src) {
   function ensureOrgSystemLoaded() {
     if (window.__QMAPS_ORG_SYSTEM_LOADED__) return Promise.resolve();
     if (orgSysPromise) return orgSysPromise;
-    orgSysPromise = window.loadExternalScriptOnce('js/org-system.js?v=20261210');
+    orgSysPromise = window.loadExternalScriptOnce('js/org-system.js?v=20261211');
     return orgSysPromise;
   }
 
@@ -10830,7 +10840,7 @@ const origSwitchTab = window.switchTab;
     if (window.__QMAPS_SPATIAL_GIS_LOADED__) return Promise.resolve();
     if (spatialModulePromise) return spatialModulePromise;
 
-    spatialModulePromise = window.loadExternalScriptOnce('js/spatial-gis.js?v=20261210');
+    spatialModulePromise = window.loadExternalScriptOnce('js/spatial-gis.js?v=20261211');
     return spatialModulePromise;
   }
 
@@ -10873,7 +10883,7 @@ const origSwitchTab = window.switchTab;
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js?v=20261210').catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=20261211').catch(() => {});
     });
   }
 </script>

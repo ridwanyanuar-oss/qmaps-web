@@ -3718,6 +3718,65 @@ async function requestCameraAndMicPermission() {
               </button>
             </div>
 
+
+
+<!-- TOOLBAR SPATIAL SELECTION & ATTRIBUTE TABLE (ALA QGIS) -->
+            <div id="qgisSpatialToolbar" class="absolute top-3 right-3 z-40 flex items-center gap-1.5 select-none">
+              <!-- Indikator Jumlah Outlet Terseleksi -->
+              <div id="qgisSelectedBadge" class="hidden px-2.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-extrabold text-[10px] shadow-md border border-amber-200 flex items-center gap-1.5">
+                <span>🟡 <span id="qgisSelectedCount">0</span> Selected</span>
+                <button type="button" onclick="clearSpatialSelection()" title="Bersihkan Seleksi" class="ml-1 px-1 rounded bg-slate-950/15 hover:bg-slate-950/30 font-black cursor-pointer">✕</button>
+              </div>
+
+              <!-- Dropdown Mode Seleksi Peta -->
+              <div class="relative" id="qgisSelectMenuWrap">
+                <button type="button" id="qgisSelectModeBtn" onclick="toggleQgisSelectMenu(event)" title="Spatial Selection Tools"
+                  class="h-8 px-2.5 rounded-lg bg-slate-900/75 hover:bg-slate-900/95 backdrop-blur-md border border-white/25 hover:border-amber-400 text-white text-[10px] font-extrabold shadow-md flex items-center gap-1.5 cursor-pointer transition">
+                  <span class="text-amber-300 text-xs">⬠</span>
+                  <span id="qgisActiveToolLabel">Select Area</span>
+                  <span class="text-[8px] opacity-80">▾</span>
+                </button>
+
+                <div id="qgisSelectDropdown" class="hidden absolute right-0 mt-1 w-48 rounded-lg bg-slate-950/95 backdrop-blur-xl border border-white/20 shadow-2xl overflow-hidden text-[10.5px] text-slate-100 z-50">
+                  <button type="button" onclick="startSpatialSelectMode('polygon')" class="w-full px-3 py-2 text-left hover:bg-amber-500/20 flex items-center gap-2 border-b border-white/10 cursor-pointer">
+                    <span class="text-amber-300">⬠</span>
+                    <div>
+                      <div class="font-bold">Select by Polygon</div>
+                      <div class="text-[8.5px] text-slate-400">Klik titik sudut, double-click selesai</div>
+                    </div>
+                  </button>
+                  <button type="button" onclick="startSpatialSelectMode('freehand')" class="w-full px-3 py-2 text-left hover:bg-amber-500/20 flex items-center gap-2 border-b border-white/10 cursor-pointer">
+                    <span class="text-amber-300">✍️</span>
+                    <div>
+                      <div class="font-bold">Select by Freehand</div>
+                      <div class="text-[8.5px] text-slate-400">Tahan &amp; geser kursor melingkari area</div>
+                    </div>
+                  </button>
+                  <button type="button" onclick="startSpatialSelectMode('radius')" class="w-full px-3 py-2 text-left hover:bg-amber-500/20 flex items-center gap-2 border-b border-white/10 cursor-pointer">
+                    <span class="text-amber-300">⭕</span>
+                    <div>
+                      <div class="font-bold">Select by Radius</div>
+                      <div class="text-[8.5px] text-slate-400">Klik pusat &amp; tarik lingkaran radius</div>
+                    </div>
+                  </button>
+                  <button type="button" onclick="clearSpatialSelection()" class="w-full px-3 py-1.5 text-left hover:bg-rose-500/25 text-rose-300 font-bold flex items-center gap-2 cursor-pointer">
+                    <span>🧹</span>
+                    <span>Clear Selection</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Tombol Open Attribute Table (Selected / All) -->
+              <button type="button" onclick="openSpatialAttributeTable()" title="Open Attribute Table (F6)"
+                class="h-8 px-2.5 rounded-lg bg-[#2B547E]/90 hover:bg-[#1E3A5F] backdrop-blur-md border border-sky-300/40 text-white text-[10px] font-extrabold shadow-md flex items-center gap-1.5 cursor-pointer transition">
+                <span>▦</span>
+                <span class="hidden sm:inline">Attribute Table</span>
+              </button>
+            </div>
+
+            
+            
+
             <!-- TOMBOL BIRU LOKASI TERKINI (TETAP BERDIRI SENDIRI DI KANAN BAWAH) -->
             <button id="locateGpsBtn" type="button" title="Fokus ke Lokasi Saya"
               class="absolute right-3 bottom-4 z-40 w-9 h-9 rounded-lg bg-white hover:bg-slate-50 shadow-md border border-slate-300 text-blue-600 flex items-center justify-center transition cursor-pointer">
@@ -4585,6 +4644,82 @@ async function requestCameraAndMicPermission() {
          </form>
        </div>
      </div>
+
+
+
+
+<!-- MODAL ATTRIBUTE TABLE & BULK EDIT BY COLUMN NAME (ALA QGIS) -->
+        <div id="spatialAttrModal" class="hidden fixed inset-0 z-[9995] bg-slate-950/75 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4">
+          <div class="bg-white border border-slate-400 rounded-xs shadow-2xl w-full max-w-6xl h-[86vh] flex flex-col overflow-hidden text-[11px]">
+            <!-- Header Window -->
+            <div class="bg-[#2B547E] text-white px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-amber-300 font-extrabold">▦</span>
+                <span id="attrModalTitle" class="font-extrabold truncate">
+                  Customer_Database — Features Total: 0, Selected: 0
+                </span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" id="attrToggleSelectedOnlyBtn" onclick="toggleAttrShowSelectedOnly()"
+                  class="px-2.5 py-0.5 rounded-xs bg-amber-400 text-slate-950 font-extrabold text-[10px] cursor-pointer">
+                  Selected Only
+                </button>
+                <button type="button" onclick="exportAttrTableExcel()"
+                  class="px-2.5 py-0.5 rounded-xs bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold text-[10px] cursor-pointer">
+                  Excel
+                </button>
+                <button type="button" onclick="closeSpatialAttributeTable()"
+                  class="px-2.5 py-0.5 rounded-xs bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px] cursor-pointer">
+                  ✕ Close
+                </button>
+              </div>
+            </div>
+
+            <!-- BILAH BULK EDIT BY COLUMN NAME (FIELD CALCULATOR) -->
+            <div class="bg-[#EDF2F7] border-b border-slate-300 px-3 py-2 flex flex-wrap items-center gap-2 shrink-0">
+              <span class="font-extrabold text-[#2B547E] flex items-center gap-1">
+                <span>⚡ Bulk Edit Column:</span>
+              </span>
+
+              <!-- Pilih Nama Kolom -->
+              <select id="bulkEditColumnSelect" onchange="onBulkColumnChanged()"
+                class="px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-extrabold text-slate-800 min-w-[155px]">
+                <option value="">-- Pilih Nama Kolom --</option>
+              </select>
+
+              <span class="font-bold text-slate-500">=</span>
+
+              <!-- Input Nilai Baru (Otomatis muncul saran nilai yang sudah ada via datalist) -->
+              <input type="text" id="bulkEditValueInput" list="bulkEditValueSuggestions"
+                placeholder="Ketik nilai baru untuk semua baris terpilih..."
+                class="flex-1 min-w-[200px] px-2.5 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600" />
+              <datalist id="bulkEditValueSuggestions"></datalist>
+
+              <!-- Tombol Terapkan ke Baris Terpilih -->
+              <button type="button" onclick="applyBulkEditToSelectedRows()"
+                class="px-3 py-1 rounded-xs bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-[10.5px] shadow-2xs cursor-pointer transition">
+                Update Selected (<span id="bulkEditTargetCount">0</span>)
+              </button>
+
+              <!-- Tombol Simpan Permanen ke D1 & Google Sheets -->
+              <button type="button" id="saveBulkChangesBtn" onclick="saveBulkAttributeChangesToServer()"
+                class="px-3 py-1 rounded-xs bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10.5px] shadow-2xs cursor-pointer transition">
+                💾 Save Changes (<span id="bulkDirtyCount">0</span>)
+              </button>
+            </div>
+
+            <!-- Tabel Atribut (Baris Terseleksi Otomatis Disorot Biru/Kuning ala QGIS) -->
+            <div class="flex-1 overflow-auto bg-white">
+              <table id="spatialAttrTable" class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
+                <thead id="spatialAttrHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
+                <tbody id="spatialAttrBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+
+        
         
         <!-- Pop-up Konfirmasi Download Excel -->
 <div id="dbExcelConfirmModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
@@ -7652,12 +7787,15 @@ const badgeLabel = isFieldStaff
 
     
 
-    function getOutletStatusColor(status, isTarget) {
-      if (isTarget) return '#0284C7';
-      if (status === 'Sukses') return '#10B981';
-      if (status === 'Pending') return '#F59E0B';
-      return '#EF4444';
-    }
+   function getOutletStatusColor(status, isTarget, isSpatialSelected = false) {
+   if (isSpatialSelected) return '#FACC15'; // Kuning menyala ala QGIS
+   if (isTarget) return '#0284C7';
+   if (status === 'Sukses') return '#10B981';
+   if (status === 'Pending') return '#F59E0B';
+   return '#EF4444';
+ }
+
+    
 
     function renderOutletsOnMap(recalcRoute = true) {
       if (!gojekMap || !outletMarkersLayer) return;
@@ -7674,7 +7812,10 @@ const badgeLabel = isFieldStaff
         : (state.selectedTargetOutletId && state.lat !== null && state.lng !== null)
           ? getActiveTargetOutletInfo(state.lat, state.lng)
           : null;
-      const currentTargetId = activeTargetInfo ? String(activeTargetInfo.outlet.id) : null;
+
+
+      const isCurrentTarget = currentTargetId !== null && String(outlet.id) === currentTargetId;
+const isSpatialSel = window.spatialSelectedIds && window.spatialSelectedIds.has(String(outlet.id));
 
       let renderedCount = 0;
       const MAX_MAP_MARKERS = currentZoom <= 11 ? 300 : 180;
@@ -7699,12 +7840,12 @@ const badgeLabel = isFieldStaff
         // MODE 1: Titik Proporsional Kecil saat Zoom Out (zoom <= 13)
         if (useLightweightDots && !isCurrentTarget) {
           const isKppDot = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
-          const dotColor = isKppDot ? '#059669' : getOutletStatusColor(outlet.status, false);
+          const dotColor = isSpatialSel ? '#FACC15' : (isKppDot ? '#059669' : getOutletStatusColor(outlet.status, false, false));
           const dotRadius = currentZoom >= 12 ? 4.2 : (currentZoom >= 10 ? 3.2 : 2.3);
           const circlePin = L.circleMarker([outlet.lat, outlet.lng], {
             radius: dotRadius,
             fillColor: dotColor,
-            color: '#FFFFFF',
+            color: isSpatialSel ? '#0F172A' : '#FFFFFF',
             weight: currentZoom >= 11 ? 1.0 : 0.6,
             opacity: 1,
             fillOpacity: 0.92
@@ -14148,6 +14289,534 @@ function updateAppFullScreenUi() {
       };
     }
   });
+})();
+</script>
+
+    <script>
+(function() {
+  window.spatialSelectedIds = new Set();
+  window.spatialDirtyOutletIds = new Set();
+  let activeSpatialMode = null; // 'polygon' | 'freehand' | 'radius'
+  let spatialDrawLayer = null;
+  let tempDrawPoints = [];
+  let tempShapeOverlay = null;
+  let isFreehandDrawing = false;
+  let radiusCenterLL = null;
+  let attrShowSelectedOnly = true;
+
+  window.toggleQgisSelectMenu = function(e) {
+    if (e) e.stopPropagation();
+    document.getElementById('qgisSelectDropdown')?.classList.toggle('hidden');
+  };
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#qgisSelectMenuWrap')) {
+      document.getElementById('qgisSelectDropdown')?.classList.add('hidden');
+    }
+  });
+
+  function updateSpatialSelectionBadge() {
+    const count = window.spatialSelectedIds.size;
+    const badge = document.getElementById('qgisSelectedBadge');
+    const countEl = document.getElementById('qgisSelectedCount');
+    const targetCountEl = document.getElementById('bulkEditTargetCount');
+    const dirtyCountEl = document.getElementById('bulkDirtyCount');
+
+    if (countEl) countEl.textContent = count.toLocaleString('id-ID');
+    if (targetCountEl) targetCountEl.textContent = count.toLocaleString('id-ID');
+    if (dirtyCountEl) dirtyCountEl.textContent = window.spatialDirtyOutletIds.size.toLocaleString('id-ID');
+    if (badge) {
+      badge.classList.toggle('hidden', count === 0);
+      badge.classList.toggle('flex', count > 0);
+    }
+  }
+
+  // Algoritma Ray-Casting Point-in-Polygon
+  function isPointInsidePolygon(lat, lng, polyLatLngs) {
+    let inside = false;
+    for (let i = 0, j = polyLatLngs.length - 1; i < polyLatLngs.length; j = i++) {
+      const xi = polyLatLngs[i][0], yi = polyLatLngs[i][1];
+      const xj = polyLatLngs[j][0], yj = polyLatLngs[j][1];
+      const intersect = ((yi > lng) !== (yj > lng)) &&
+        (lat < (xj - xi) * (lng - yi) / ((yj - yi) || 1e-12) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function cleanupMapDrawListeners() {
+    if (!gojekMap) return;
+    gojekMap.off('click', onPolygonClick);
+    gojekMap.off('dblclick', onPolygonFinish);
+    gojekMap.off('mousemove', onPolygonMouseMove);
+    gojekMap.off('mousedown', onFreehandOrRadiusDown);
+    gojekMap.off('mousemove', onFreehandOrRadiusMove);
+    gojekMap.off('mouseup', onFreehandOrRadiusUp);
+    gojekMap.dragging.enable();
+    gojekMap.doubleClickZoom.enable();
+    const mapEl = document.getElementById('gojekLiveMap');
+    if (mapEl) mapEl.style.cursor = '';
+  }
+
+  window.clearSpatialSelection = function() {
+    cleanupMapDrawListeners();
+    activeSpatialMode = null;
+    tempDrawPoints = [];
+    radiusCenterLL = null;
+    if (spatialDrawLayer && gojekMap) {
+      spatialDrawLayer.clearLayers();
+    }
+    window.spatialSelectedIds.clear();
+    const lbl = document.getElementById('qgisActiveToolLabel');
+    if (lbl) lbl.textContent = 'Select Area';
+    updateSpatialSelectionBadge();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+  };
+
+  window.startSpatialSelectMode = function(mode) {
+    document.getElementById('qgisSelectDropdown')?.classList.add('hidden');
+    if (!gojekMap) return;
+
+    cleanupMapDrawListeners();
+    if (!spatialDrawLayer) spatialDrawLayer = L.layerGroup().addTo(gojekMap);
+    spatialDrawLayer.clearLayers();
+
+    activeSpatialMode = mode;
+    tempDrawPoints = [];
+    radiusCenterLL = null;
+
+    const labels = {
+      polygon: 'Polygon (Klik titik)',
+      freehand: 'Freehand (Geser)',
+      radius: 'Radius (Tarik)'
+    };
+    const lbl = document.getElementById('qgisActiveToolLabel');
+    if (lbl) lbl.textContent = labels[mode] || 'Select Area';
+
+    const mapEl = document.getElementById('gojekLiveMap');
+    if (mapEl) mapEl.style.cursor = 'crosshair';
+
+    if (mode === 'polygon') {
+      gojekMap.doubleClickZoom.disable();
+      gojekMap.on('click', onPolygonClick);
+      gojekMap.on('mousemove', onPolygonMouseMove);
+      gojekMap.on('dblclick', onPolygonFinish);
+      showToast('Klik titik-titik sudut area di peta, lalu Double-Click untuk menyelesaikan seleksi.', 'info');
+    } else if (mode === 'freehand' || mode === 'radius') {
+      gojekMap.dragging.disable();
+      gojekMap.on('mousedown', onFreehandOrRadiusDown);
+      gojekMap.on('mousemove', onFreehandOrRadiusMove);
+      gojekMap.on('mouseup', onFreehandOrRadiusUp);
+      showToast(
+        mode === 'freehand'
+          ? 'Tahan klik kiri mouse dan gambar lingkaran bebas mengelilingi outlet.'
+          : 'Klik titik pusat lalu tarik keluar untuk menentukan radius seleksi.',
+        'info'
+      );
+    }
+  };
+
+  function onPolygonClick(e) {
+    tempDrawPoints.push([e.latlng.lat, e.latlng.lng]);
+    if (tempShapeOverlay) spatialDrawLayer.removeLayer(tempShapeOverlay);
+    tempShapeOverlay = L.polygon(tempDrawPoints, {
+      color: '#ef4444',
+      weight: 2,
+      fillColor: '#facc15',
+      fillOpacity: 0.22
+    }).addTo(spatialDrawLayer);
+  }
+
+  function onPolygonMouseMove(e) {
+    if (tempDrawPoints.length === 0) return;
+    const previewPts = [...tempDrawPoints, [e.latlng.lat, e.latlng.lng]];
+    if (tempShapeOverlay) spatialDrawLayer.removeLayer(tempShapeOverlay);
+    tempShapeOverlay = L.polygon(previewPts, {
+      color: '#ef4444',
+      weight: 1.8,
+      dashArray: '5, 5',
+      fillColor: '#facc15',
+      fillOpacity: 0.18
+    }).addTo(spatialDrawLayer);
+  }
+
+  function onPolygonFinish() {
+    if (tempDrawPoints.length < 3) return;
+    selectOutletsInsidePolygon(tempDrawPoints);
+    cleanupMapDrawListeners();
+    activeSpatialMode = null;
+    const lbl = document.getElementById('qgisActiveToolLabel');
+    if (lbl) lbl.textContent = 'Select Area';
+  }
+
+  function onFreehandOrRadiusDown(e) {
+    isFreehandDrawing = true;
+    if (activeSpatialMode === 'freehand') {
+      tempDrawPoints = [[e.latlng.lat, e.latlng.lng]];
+    } else if (activeSpatialMode === 'radius') {
+      radiusCenterLL = e.latlng;
+    }
+  }
+
+  function onFreehandOrRadiusMove(e) {
+    if (!isFreehandDrawing) return;
+    if (activeSpatialMode === 'freehand') {
+      tempDrawPoints.push([e.latlng.lat, e.latlng.lng]);
+      if (tempShapeOverlay) spatialDrawLayer.removeLayer(tempShapeOverlay);
+      tempShapeOverlay = L.polygon(tempDrawPoints, {
+        color: '#ef4444',
+        weight: 2,
+        fillColor: '#facc15',
+        fillOpacity: 0.24
+      }).addTo(spatialDrawLayer);
+    } else if (activeSpatialMode === 'radius' && radiusCenterLL) {
+      const rMeters = calcDistanceMeters(radiusCenterLL.lat, radiusCenterLL.lng, e.latlng.lat, e.latlng.lng) || 50;
+      if (tempShapeOverlay) spatialDrawLayer.removeLayer(tempShapeOverlay);
+      tempShapeOverlay = L.circle(radiusCenterLL, {
+        radius: rMeters,
+        color: '#ef4444',
+        weight: 2,
+        fillColor: '#facc15',
+        fillOpacity: 0.24
+      }).addTo(spatialDrawLayer);
+    }
+  }
+
+  function onFreehandOrRadiusUp(e) {
+    if (!isFreehandDrawing) return;
+    isFreehandDrawing = false;
+
+    if (activeSpatialMode === 'freehand' && tempDrawPoints.length >= 3) {
+      selectOutletsInsidePolygon(tempDrawPoints);
+    } else if (activeSpatialMode === 'radius' && radiusCenterLL) {
+      const rMeters = calcDistanceMeters(radiusCenterLL.lat, radiusCenterLL.lng, e.latlng.lat, e.latlng.lng) || 50;
+      selectOutletsInsideRadius(radiusCenterLL.lat, radiusCenterLL.lng, rMeters);
+    }
+
+    cleanupMapDrawListeners();
+    activeSpatialMode = null;
+    const lbl = document.getElementById('qgisActiveToolLabel');
+    if (lbl) lbl.textContent = 'Select Area';
+  }
+
+  function selectOutletsInsidePolygon(polyCoords) {
+    window.spatialSelectedIds.clear();
+    (state.outlets || []).forEach(o => {
+      if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
+      if (isPointInsidePolygon(Number(o.lat), Number(o.lng), polyCoords)) {
+        window.spatialSelectedIds.add(String(o.id));
+      }
+    });
+    updateSpatialSelectionBadge();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+    showToast(`${window.spatialSelectedIds.size} outlet terpilih di dalam area seleksi.`, 'success');
+  }
+
+  function selectOutletsInsideRadius(cLat, cLng, radiusM) {
+    window.spatialSelectedIds.clear();
+    (state.outlets || []).forEach(o => {
+      if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
+      const d = calcDistanceMeters(cLat, cLng, Number(o.lat), Number(o.lng));
+      if (d !== null && d <= radiusM) {
+        window.spatialSelectedIds.add(String(o.id));
+      }
+    });
+    updateSpatialSelectionBadge();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+    showToast(`${window.spatialSelectedIds.size} outlet terpilih dalam radius ${formatDistanceText(radiusM)}.`, 'success');
+  }
+
+  // Shortcut F6 untuk membuka Attribute Table seperti di QGIS
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'F6') {
+      e.preventDefault();
+      window.openSpatialAttributeTable();
+    }
+  });
+
+  window.openSpatialAttributeTable = async function() {
+    // Pastikan data rawRow lengkap tersedia
+    const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
+    if (!hasRaw && state.currentUser && typeof loadCallsheetCustomers === 'function') {
+      showToast('Memuat atribut lengkap 67 kolom...', 'info');
+      await loadCallsheetCustomers(state.currentUser.region, false, true);
+    }
+
+    attrShowSelectedOnly = window.spatialSelectedIds.size > 0;
+    const toggleBtn = document.getElementById('attrToggleSelectedOnlyBtn');
+    if (toggleBtn) {
+      toggleBtn.textContent = attrShowSelectedOnly ? 'Selected Only' : 'Show All';
+      toggleBtn.className = attrShowSelectedOnly
+        ? 'px-2.5 py-0.5 rounded-xs bg-amber-400 text-slate-950 font-extrabold text-[10px] cursor-pointer'
+        : 'px-2.5 py-0.5 rounded-xs bg-white/20 text-white font-bold text-[10px] cursor-pointer';
+    }
+
+    // Isi dropdown nama kolom untuk Bulk Edit
+    const headers = getActiveDbHeaders();
+    const colSelect = document.getElementById('bulkEditColumnSelect');
+    if (colSelect && colSelect.options.length <= 1) {
+      headers.forEach((h, idx) => {
+        // Lewati kolom Id & Customer agar Primary Key tidak tertimpa tidak sengaja
+        if (idx <= 1) return;
+        const opt = document.createElement('option');
+        opt.value = h;
+        opt.textContent = h;
+        colSelect.appendChild(opt);
+      });
+    }
+
+    document.getElementById('spatialAttrModal')?.classList.remove('hidden');
+    renderSpatialAttributeTable();
+  };
+
+  window.closeSpatialAttributeTable = function() {
+    document.getElementById('spatialAttrModal')?.classList.add('hidden');
+  };
+
+  window.toggleAttrShowSelectedOnly = function() {
+    attrShowSelectedOnly = !attrShowSelectedOnly;
+    const toggleBtn = document.getElementById('attrToggleSelectedOnlyBtn');
+    if (toggleBtn) {
+      toggleBtn.textContent = attrShowSelectedOnly ? 'Selected Only' : 'Show All';
+      toggleBtn.className = attrShowSelectedOnly
+        ? 'px-2.5 py-0.5 rounded-xs bg-amber-400 text-slate-950 font-extrabold text-[10px] cursor-pointer'
+        : 'px-2.5 py-0.5 rounded-xs bg-white/20 text-white font-bold text-[10px] cursor-pointer';
+    }
+    renderSpatialAttributeTable();
+  };
+
+  window.onBulkColumnChanged = function() {
+    const colName = document.getElementById('bulkEditColumnSelect')?.value || '';
+    const dl = document.getElementById('bulkEditValueSuggestions');
+    if (!dl) return;
+    dl.innerHTML = '';
+    if (!colName) return;
+
+    const headers = getActiveDbHeaders();
+    const cIdx = getColIdxByName(headers, colName);
+    if (cIdx < 0) return;
+
+    const uniqueVals = new Set();
+    (state.outlets || []).forEach(o => {
+      const v = String(getDbCellValue(o, colName, cIdx) || '').trim();
+      if (v && v !== '-' && uniqueVals.size < 80) uniqueVals.add(v);
+    });
+
+    [...uniqueVals].sort().forEach(v => {
+      const opt = document.createElement('option');
+      opt.value = v;
+      dl.appendChild(opt);
+    });
+  };
+
+  function renderSpatialAttributeTable() {
+    const thead = document.getElementById('spatialAttrHead');
+    const tbody = document.getElementById('spatialAttrBody');
+    const titleEl = document.getElementById('attrModalTitle');
+    if (!thead || !tbody) return;
+
+    const headers = getActiveDbHeaders();
+    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const rowsToShow = attrShowSelectedOnly
+      ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
+      : allOutlets;
+
+    if (titleEl) {
+      titleEl.textContent = `Customer_Database — Features Total: ${allOutlets.length.toLocaleString('id-ID')}, Showing: ${rowsToShow.length.toLocaleString('id-ID')}, Selected: ${window.spatialSelectedIds.size.toLocaleString('id-ID')}`;
+    }
+    updateSpatialSelectionBadge();
+
+    thead.innerHTML = `
+      <tr>
+        <th style="width:36px;" class="border-r border-slate-300 px-1.5 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">
+          <input type="checkbox" ${rowsToShow.length > 0 && rowsToShow.every(o => window.spatialSelectedIds.has(String(o.id))) ? 'checked' : ''}
+            onchange="toggleSelectAllAttrRows(this.checked)" class="cursor-pointer" />
+        </th>
+        <th style="width:45px;" class="border-r border-slate-300 px-2 py-1.5 text-center bg-[#CBD5E1]">No</th>
+        ${headers.map(h => `<th style="width:120px;min-width:120px;" class="border-r border-slate-300 px-2 py-1.5 text-center truncate" title="${h}">${h}</th>`).join('')}
+      </tr>
+    `;
+
+    if (rowsToShow.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="${headers.length + 2}" class="py-12 text-center text-slate-400 font-semibold">Tidak ada outlet yang dipilih. Gunakan alat <b>Select Area</b> di peta terlebih dahulu atau klik <b>Selected Only</b> untuk melihat semua baris.</td></tr>`;
+      return;
+    }
+
+    const slice = rowsToShow.slice(0, 600);
+    tbody.innerHTML = slice.map((o, idx) => {
+      const idStr = String(o.id);
+      const isSel = window.spatialSelectedIds.has(idStr);
+      const isDirty = window.spatialDirtyOutletIds.has(idStr);
+      const rowBg = isSel ? 'bg-[#1D4ED8] text-white font-semibold' : 'hover:bg-blue-50';
+
+      const cells = headers.map((h, cIdx) => {
+        const val = getDbCellValue(o, h, cIdx);
+        return `<td style="width:120px;min-width:120px;max-width:120px;" class="border-r border-slate-300/60 px-2 py-1 truncate" title="${val || '-'}">${val || '-'}</td>`;
+      }).join('');
+
+      return `
+        <tr class="${rowBg}">
+          <td class="border-r border-slate-300/60 px-1.5 py-1 text-center sticky left-0 z-10 ${isSel ? 'bg-[#1E40AF]' : 'bg-slate-100'}">
+            <input type="checkbox" ${isSel ? 'checked' : ''} onchange="toggleSingleAttrRow('${idStr.replace(/'/g, "\\'")}', this.checked)" class="cursor-pointer" />
+          </td>
+          <td class="border-r border-slate-300/60 px-2 py-1 text-center ${isDirty ? 'text-amber-300 font-black' : ''}">
+            ${idx + 1}${isDirty ? '*' : ''}
+          </td>
+          ${cells}
+        </tr>
+      `;
+    }).join('');
+  }
+
+  window.toggleSingleAttrRow = function(idStr, checked) {
+    if (checked) window.spatialSelectedIds.add(idStr);
+    else window.spatialSelectedIds.delete(idStr);
+    renderSpatialAttributeTable();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+  };
+
+  window.toggleSelectAllAttrRows = function(checked) {
+    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const targetList = attrShowSelectedOnly
+      ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
+      : allOutlets;
+
+    targetList.forEach(o => {
+      if (checked) window.spatialSelectedIds.add(String(o.id));
+      else window.spatialSelectedIds.delete(String(o.id));
+    });
+    renderSpatialAttributeTable();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+  };
+
+  // BULK EDIT BY COLUMN NAME
+  window.applyBulkEditToSelectedRows = function() {
+    const colName = document.getElementById('bulkEditColumnSelect')?.value || '';
+    const newValue = document.getElementById('bulkEditValueInput')?.value ?? '';
+
+    if (!colName) {
+      showToast('Pilih nama kolom yang ingin diubah terlebih dahulu.', 'warning');
+      return;
+    }
+    if (window.spatialSelectedIds.size === 0) {
+      showToast('Belum ada baris outlet yang diseleksi.', 'warning');
+      return;
+    }
+
+    const headers = getActiveDbHeaders();
+    const cIdx = getColIdxByName(headers, colName);
+    const colUpper = colName.trim().toUpperCase();
+    let updatedCount = 0;
+
+    (state.outlets || []).forEach(o => {
+      const idStr = String(o.id);
+      if (!window.spatialSelectedIds.has(idStr)) return;
+
+      if (!Array.isArray(o.rawRow)) {
+        o.rawRow = headers.map((h, i) => getDbCellValue(o, h, i));
+      }
+      if (cIdx >= 0) {
+        o.rawRow[cIdx] = newValue;
+      }
+
+      // Sinkronkan properti objek utama di memori agar peta & callsheet langsung berubah
+      if (colUpper === 'REG') o.reg = newValue;
+      else if (colUpper === 'WH') o.wh = newValue;
+      else if (colUpper === 'AMO') o.amo = newValue;
+      else if (colUpper === 'COMPANY') o.name = newValue;
+      else if (colUpper === 'CHANNEL' || colUpper === 'CAT CH') o.category = newValue;
+      else if (colUpper === 'KPP STATUS') o.kppStatus = newValue;
+      else if (colUpper === 'OUTLET STATUS') o.status = newValue;
+      else if (colUpper === 'NAMA SR') o.srName = newValue;
+      else if (colUpper === 'NIK') o.srNik = newValue;
+
+      window.spatialDirtyOutletIds.add(idStr);
+      updatedCount++;
+    });
+
+    updateSpatialSelectionBadge();
+    renderSpatialAttributeTable();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+    if (typeof renderWarehouseBordersOnMap === 'function') renderWarehouseBordersOnMap();
+    if (typeof renderOutlets === 'function') renderOutlets();
+
+    showToast(`Kolom "${colName}" berhasil diubah menjadi "${newValue}" pada ${updatedCount} outlet! Klik Save Changes untuk menyimpan ke server.`, 'success');
+  };
+
+  window.saveBulkAttributeChangesToServer = async function() {
+    if (window.spatialDirtyOutletIds.size === 0) {
+      showToast('Tidak ada perubahan yang perlu disimpan.', 'info');
+      return;
+    }
+
+    const btn = document.getElementById('saveBulkChangesBtn');
+    if (btn) btn.disabled = true;
+
+    const headers = getActiveDbHeaders();
+    const modifiedRecords = (state.outlets || [])
+      .filter(o => window.spatialDirtyOutletIds.has(String(o.id)))
+      .map(o => {
+        const recordObj = { id: o.id };
+        headers.forEach((h, idx) => {
+          recordObj[h] = getDbCellValue(o, h, idx);
+        });
+        return recordObj;
+      });
+
+    try {
+      // 1. Simpan ke Cloudflare D1
+      const d1Resp = await fetch('https://ktng.asia/api/customers/bulk-update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ updates: modifiedRecords })
+      });
+      const d1Json = await d1Resp.json();
+
+      // 2. Sinkronkan ke Google Sheets Callsheet
+      if (typeof callAppsScript === 'function') {
+        callAppsScript({
+          action: 'bulkUpdateCustomers',
+          updates: JSON.stringify(modifiedRecords)
+        }).catch(() => {});
+      }
+
+      if (d1Json && d1Json.success) {
+        window.spatialDirtyOutletIds.clear();
+        updateSpatialSelectionBadge();
+        renderSpatialAttributeTable();
+        showToast(`Berhasil menyimpan ${modifiedRecords.length} outlet ke Database D1 & Google Sheets!`, 'success');
+      } else {
+        showToast((d1Json && d1Json.message) || 'Perubahan diterapkan di sesi lokal (pastikan endpoint D1 /api/customers/bulk-update aktif).', 'warning');
+      }
+    } catch (err) {
+      showToast('Gagal menyimpan ke server: ' + err.message, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.exportAttrTableExcel = function() {
+    if (typeof XLSX === 'undefined') return;
+    const headers = getActiveDbHeaders();
+    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const rowsToExport = attrShowSelectedOnly
+      ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
+      : allOutlets;
+
+    if (!rowsToExport.length) {
+      showToast('Tidak ada baris untuk di-export.', 'warning');
+      return;
+    }
+
+    const sheetData = [
+      ['No', ...headers],
+      ...rowsToExport.map((o, i) => [i + 1, ...headers.map((h, idx) => getDbCellValue(o, h, idx))])
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(sheetData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Selected_Attributes');
+    XLSX.writeFile(wb, `QMAPS_Selected_Outlets_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
 })();
 </script>
     

@@ -2547,6 +2547,15 @@ async function requestCameraAndMicPermission() {
                   <div class="text-[8.5px] text-slate-400">Klik pusat &amp; tarik lingkaran radius</div>
                 </div>
               </button>
+
+<button type="button" onclick="openQgisLayerStylingPanel()" class="w-full px-3 py-2 text-left hover:bg-sky-500/20 text-sky-300 font-bold flex items-center gap-2 border-b border-white/10 cursor-pointer">
+                <span>🎨</span>
+                <div>
+                  <div class="font-extrabold">Layer Styling</div>
+                  <div class="text-[8.5px] text-slate-400">Atur warna titik &amp; label kolom</div>
+                </div>
+              </button>
+              
               <button type="button" onclick="clearSpatialSelection()" class="w-full px-3 py-2 text-left hover:bg-rose-500/25 text-rose-300 font-bold flex items-center gap-2 cursor-pointer">
                 <span>🧹</span>
                 <span>Clear Selection</span>
@@ -6621,6 +6630,15 @@ const activeTargetInfo = (state.lat !== null && state.lng !== null && !state.isS
 
         const isCurrentTarget = currentTargetId !== null && String(outlet.id) === currentTargetId;
         const isSpatialSel = window.spatialSelectedIds && window.spatialSelectedIds.has(String(outlet.id));
+
+        const stCfg = window.qgisLayerStyle || {};
+        const customPinColor = (typeof window.resolveQgisOutletColor === 'function')
+          ? window.resolveQgisOutletColor(outlet, isSpatialSel, isCurrentTarget)
+          : null;
+        const customPinLabel = (typeof window.resolveQgisOutletLabel === 'function')
+          ? window.resolveQgisOutletLabel(outlet)
+          : null;
+        
       
       
         const kppValMap = String(outlet.kppStatus || (outlet.rawRow && outlet.rawRow[26]) || '').trim().toUpperCase();
@@ -6639,17 +6657,19 @@ const activeTargetInfo = (state.lat !== null && state.lng !== null && !state.isS
         // MODE 1: Titik Proporsional Kecil saat Zoom Out (zoom <= 13)
         if (useLightweightDots && !isCurrentTarget) {
           const isKppDot = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
-          const dotColor = isSpatialSel ? '#FACC15' : (isKppDot ? '#059669' : getOutletStatusColor(outlet.status, false, false));
-          const dotRadius = currentZoom >= 12 ? 4.2 : (currentZoom >= 10 ? 3.2 : 2.3);
+          const dotColor = customPinColor || (isSpatialSel ? '#FACC15' : (isKppDot ? '#059669' : getOutletStatusColor(outlet.status, false, false)));
+          const dotRadius = stCfg.pointSize ? Number(stCfg.pointSize) : (currentZoom >= 12 ? 4.2 : (currentZoom >= 10 ? 3.2 : 2.3));
+          const dotOpacity = stCfg.opacity !== undefined ? Number(stCfg.opacity) : 0.92;
           const circlePin = L.circleMarker([outlet.lat, outlet.lng], {
             radius: dotRadius,
             fillColor: dotColor,
-            color: isSpatialSel ? '#0F172A' : '#FFFFFF',
+            color: isSpatialSel ? '#0F172A' : (stCfg.strokeColor || '#FFFFFF'),
             weight: currentZoom >= 11 ? 1.0 : 0.6,
-            opacity: 1,
-            fillOpacity: 0.92
+            opacity: dotOpacity,
+            fillOpacity: dotOpacity
           });
 
+          
           circlePin.on('click', () => {
             state.selectedTargetOutletId = outlet.id;
             if (state.lat !== null && state.lng !== null) {
@@ -6691,19 +6711,24 @@ const activeTargetInfo = (state.lat !== null && state.lng !== null && !state.isS
           </svg>
         ` : getOutletStoreSvg(outlet.status, isCurrentTarget);
 
-        const labelColor = isCurrentTarget ? '#0284C7' : (isKpp ? '#047857' : '#0F172A');
-        const labelText = state.isSupervisorOrAbove ? `${outlet.reg} • ${outlet.id}` : outlet.id;
+        const labelColor = stCfg.labelColor || (isCurrentTarget ? '#0284C7' : (isKpp ? '#047857' : '#0F172A'));
+        const labelFontSize = stCfg.labelSize ? `${stCfg.labelSize}px` : '9px';
+        const labelText = stCfg.labelMode === 'none'
+          ? ''
+          : (customPinLabel !== null ? customPinLabel : (state.isSupervisorOrAbove ? `${outlet.reg} • ${outlet.id}` : outlet.id));
         const targetClass = isCurrentTarget ? 'is-target-label' : '';
         const outletScale = isCurrentTarget ? Math.max(0.55, zScale) : zScale;
 
         const pinHtml = `
           <div style="width:82px;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${outletScale.toFixed(3)});transform-origin:center bottom;transition:transform 0.18s ease;">
-            <span class="outlet-id-label ${targetClass}" style="color:${labelColor};line-height:1;margin-bottom:1px;white-space:nowrap;">
+            <span class="outlet-id-label ${targetClass}" style="color:${labelColor};font-size:${labelFontSize};line-height:1;margin-bottom:1px;white-space:nowrap;">
               ${labelText}
             </span>
             ${storeSvg}
           </div>
         `;
+
+        
         const markerIcon = L.divIcon({
           html: pinHtml,
           className: 'gojek-vehicle-wrapper',
@@ -10973,6 +10998,12 @@ const origSwitchTab = window.switchTab;
   window.openSpatialAttributeTable = async function() {
     await ensureSpatialGisLoaded();
     window.openSpatialAttributeTable();
+  };
+
+  window.openQgisLayerStylingPanel = async function() {
+    document.getElementById('qgisSelectDropdown')?.classList.add('hidden');
+    await ensureSpatialGisLoaded();
+    window.openQgisLayerStylingPanel();
   };
 
   document.addEventListener('keydown', (e) => {

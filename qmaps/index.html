@@ -7574,6 +7574,9 @@ function resolveDefaultWhCoordinates() {
 
         if (d1Json && d1Json.success && Array.isArray(d1Json.customers)) {
           state.outlets = d1Json.customers;
+          if (Array.isArray(d1Json.headers) && d1Json.headers.length > 0) {
+            state.dbHeaders = d1Json.headers;
+          }
           state.callsheetInfoMessage = `Berhasil memuat ${state.outlets.length} customer dari Cloudflare D1.`;
 
           try {
@@ -7582,6 +7585,7 @@ function resolveDefaultWhCoordinates() {
               customers: lightCustomers,
               srPoints: state.srPoints,
               links: state.monitoringLinks,
+              dbHeaders: state.dbHeaders,
               allowedRegions: state.allowedRegions,
               isSupervisorOrAbove: state.isSupervisorOrAbove
             }));

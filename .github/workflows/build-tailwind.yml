@@ -23,7 +23,7 @@ jobs:
       - name: Compile & Minify Tailwind CSS
         working-directory: qmaps
         run: |
-          npx tailwindcss -c tailwind.config.js -i css/tailwind-input.css -o css/tailwind.min.css --minify
+          npx --yes tailwindcss@3 -c tailwind.config.js -i css/tailwind-input.css -o css/tailwind.min.css --minify
 
       - name: Commit compiled CSS
         run: |

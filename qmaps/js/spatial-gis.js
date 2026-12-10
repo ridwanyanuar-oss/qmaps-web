@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612102016');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110530');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -944,7 +944,7 @@
   };
 
   // =========================================================================
-  // UNIFIED QGIS LAYER STYLING + SPATIAL SUITE + AI ROUTE CLUSTERING
+  // UNIFIED QGIS LAYER STYLING + SPATIAL SUITE + AI ROUTE SIMULATION
   // =========================================================================
   const QGIS_PALETTE = [
     '#22C55E', '#38BDF8', '#6366F1', '#EAB308', '#EC4899',
@@ -1007,7 +1007,7 @@
 
   window.resolveQgisOutletColor = function(outlet, isSpatialSel, isCurrentTarget) {
     if (isSpatialSel) return '#FACC15';
-    if (window.__activeAiClusterMode && outlet.__aiClusterTag) {
+    if (window.__activeAiClusterMode && window.__aiClusterState?.previewOnMap && outlet.__aiClusterTag) {
       const found = (window.__aiClusterState?.results || []).find(r => r.tagName === outlet.__aiClusterTag);
       if (found) return found.color;
     }
@@ -1449,7 +1449,7 @@
               class="w-6 h-6 rounded-xs flex items-center justify-center text-xs cursor-pointer transition text-slate-200 hover:bg-white/10">
               ⬠
             </button>
-            <button type="button" id="qgisStyleTabAiCluster" onclick="switchQgisStyleTab('aicluster')" title="AI Route & Territory Clustering (Road Network)"
+            <button type="button" id="qgisStyleTabAiCluster" onclick="switchQgisStyleTab('aicluster')" title="AI Route & Territory Simulation (Road Network)"
               class="w-6 h-6 rounded-xs flex items-center justify-center text-xs cursor-pointer transition text-slate-200 hover:bg-white/10">
               🤖
             </button>
@@ -1626,6 +1626,7 @@
         tagPrefix: 'CLUSTER',
         targetSaveCol: 'REG',
         useRealRoad: true,
+        previewOnMap: true,
         isRunning: false,
         results: []
       };
@@ -1658,12 +1659,12 @@
         <div class="flex-1 min-h-0 flex flex-col gap-1.5 text-[9.5px] overflow-hidden">
           <div class="flex items-center justify-between text-[9px] font-bold text-[#2B547E] uppercase tracking-wider shrink-0">
             <span>🤖 AI Road-Territory Cluster</span>
-            <span class="font-mono text-[8.5px] bg-sky-100 text-sky-800 px-1 rounded-xs">OSRM Road</span>
+            <span class="font-mono text-[8px] bg-amber-100 text-amber-800 border border-amber-300 px-1 rounded-xs">SIMULASI</span>
           </div>
 
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Filter Kolom</span>
-            <select onchange="window.__aiClusterState.filterCol=this.value; window.__aiClusterState.filterVal=''; window.__aiClusterState.results=[]; window.renderQgisStyleTabBody();"
+            <select onchange="window.__aiClusterState.filterCol=this.value; window.__aiClusterState.filterVal=''; window.clearAiClusterOverlay(true);"
               style="background-color:#ffffff;color:#0f172a;"
               class="col-span-8 px-1.5 py-0.5 bg-white border border-amber-400 rounded-xs font-bold text-[9px] text-slate-900 cursor-pointer">
               ${headers.map(h => `<option value="${h}" ${aiSt.filterCol === h ? 'selected' : ''}>${h}</option>`).join('')}
@@ -1672,7 +1673,7 @@
 
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Nilai Filter</span>
-            <select onchange="window.__aiClusterState.filterVal=this.value; window.__aiClusterState.results=[]; window.renderQgisStyleTabBody();"
+            <select onchange="window.__aiClusterState.filterVal=this.value; window.clearAiClusterOverlay(true);"
               style="background-color:#ffffff;color:#0f172a;"
               class="col-span-8 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[9px] text-slate-900 cursor-pointer">
               <option value="__ALL__" ${aiSt.filterVal === '__ALL__' ? 'selected' : ''}>ALL (${allOutlets.length})</option>
@@ -1706,21 +1707,31 @@
           <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
             <button type="button" onclick="window.runAiRoadTerritoryClustering()" ${aiSt.isRunning ? 'disabled' : ''}
               class="col-span-9 py-1.5 px-2 rounded-xs bg-gradient-to-r from-[#1E3A8A] to-[#0284C7] hover:opacity-95 text-white font-extrabold text-[9.5px] flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition">
-              <span>${aiSt.isRunning ? '⏳ Menghitung Akses Jalan...' : '✨ Generate AI Cluster (1..' + kDiv + ')'}</span>
+              <span>${aiSt.isRunning ? '⏳ Simulasi Jalan Nyata...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
             </button>
-            <button type="button" onclick="window.clearAiClusterOverlay()" title="Reset Hasil Klaster"
+            <button type="button" onclick="window.clearAiClusterOverlay()" title="Reset Simulasi"
               class="col-span-3 py-1.5 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-[9px] cursor-pointer">
               Reset
             </button>
           </div>
 
           ${aiSt.results.length > 0 ? `
-            <div class="flex-1 min-h-[100px] border border-slate-300 bg-white rounded-xs overflow-y-auto">
+            <!-- Bar Kontrol Preview on Maps (Simulasi Tanpa Mengubah Data Asli) -->
+            <div class="px-2 py-1 rounded-xs bg-amber-50 border border-amber-300 flex items-center justify-between gap-1.5 shrink-0">
+              <label class="inline-flex items-center gap-1.5 font-extrabold text-[9px] text-amber-900 cursor-pointer">
+                <input type="checkbox" ${aiSt.previewOnMap ? 'checked' : ''}
+                  onchange="window.toggleAiClusterMapPreview(this.checked)" class="w-3 h-3" />
+                <span>👁️ Preview on Maps</span>
+              </label>
+              <span class="text-[8px] font-semibold text-amber-700">Data asli aman (Belum disimpan)</span>
+            </div>
+
+            <div class="flex-1 min-h-[90px] border border-slate-300 bg-white rounded-xs overflow-y-auto">
               <table class="w-full border-collapse text-[9px]">
                 <thead class="sticky top-0 z-10 bg-[#E2E8F0] text-slate-700 font-bold border-b border-slate-300">
                   <tr>
                     <th class="w-7 px-1 py-0.5 text-center border-r border-slate-300">Seq</th>
-                    <th class="px-1.5 py-0.5 text-left border-r border-slate-300">Tag Name</th>
+                    <th class="px-1.5 py-0.5 text-left border-r border-slate-300">Tag Name (Preview)</th>
                     <th class="w-9 px-1 py-0.5 text-center border-r border-slate-300">Color</th>
                     <th class="w-12 px-1 py-0.5 text-right">Outlet</th>
                   </tr>
@@ -1742,21 +1753,22 @@
               </table>
             </div>
 
+            <!-- Bar Simpan Permanen (Hanya Berubah Jika Save Changes Diklik) -->
             <div class="grid grid-cols-12 items-center gap-1 pt-1 border-t border-slate-300 shrink-0">
               <select onchange="window.__aiClusterState.targetSaveCol=this.value;"
                 style="background-color:#ffffff;color:#0f172a;"
-                title="Simpan Tag Klaster ke Kolom Database"
+                title="Pilih Kolom Target saat Save Changes"
                 class="col-span-5 px-1 py-0.5 bg-white border border-emerald-500 rounded-xs font-bold text-[8.5px] text-slate-900">
-                ${headers.map((h, i) => i > 1 ? `<option value="${h}" ${aiSt.targetSaveCol === h ? 'selected' : ''}>To: ${h}</option>` : '').join('')}
+                ${headers.map((h, i) => i > 1 ? `<option value="${h}" ${aiSt.targetSaveCol === h ? 'selected' : ''}>Col: ${h}</option>` : '').join('')}
               </select>
               <button type="button" onclick="window.applyAiClustersToDatabase()"
                 class="col-span-7 py-1 px-1.5 rounded-xs bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[8.5px] cursor-pointer truncate">
-                💾 Apply &amp; Save Tag ke DB
+                💾 Save Changes ke DB
               </button>
             </div>
           ` : `
             <div class="flex-1 flex items-center justify-center text-center text-[9px] text-slate-400 px-2 border border-dashed border-slate-300 rounded-xs bg-white/60">
-              Pilih <b>Filter Kolom</b> &amp; <b>Index Bagi</b>, lalu klik <b>Generate AI Cluster</b> untuk membagi teritori berdasarkan akses jalan nyata.
+              Pilih <b>Filter Kolom</b> &amp; <b>Index Bagi</b>, lalu klik <b>Simulasi AI Cluster</b> untuk melihat <b>Preview on Maps</b> tanpa mengubah data asli.
             </div>
           `}
         </div>
@@ -1982,7 +1994,7 @@
     window.qgisLayerStyle.opacity = 1.0;
     window.qgisLayerStyle.labelSize = 10;
     window.qgisLayerStyle.labelColor = '#0F172A';
-    window.clearAiClusterOverlay();
+    window.clearAiClusterOverlay(true);
     window.renderQgisStyleTabBody();
     applyQgisLayerStyling(true);
   };
@@ -1999,7 +2011,7 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY CLUSTERING ENGINE (CAPACITATED + OSRM REAL ROAD)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (CAPACITATED + OSRM REAL ROAD)
   // =========================================================================
   let aiClusterOverlayLayer = null;
 
@@ -2170,6 +2182,7 @@
       }).filter(g => g.members.length > 0)
         .sort((a, b) => (b.avgLat - a.avgLat) || (a.avgLng - b.avgLng));
 
+      // Simpan hanya properti simulasi sementara (TIDAK menyentuh rawRow / reg / wh / database sebelum Save Changes)
       aiSt.results = rawGroups.map((grp, idx) => {
         const seqNo = idx + 1;
         const tagName = `${prefix}_${String(seqNo).padStart(2, '0')}`;
@@ -2179,8 +2192,6 @@
           o.__aiClusterTag = tagName;
           o.__aiClusterSeq = seqNo;
           o.__aiVisitOrder = mIdx + 1;
-          window.qgisLayerStyle.categoryColors[String(o.id)] = color;
-          window.qgisLayerStyle.categoryColors[tagName] = color;
         });
 
         return {
@@ -2194,11 +2205,12 @@
         };
       });
 
+      aiSt.previewOnMap = true;
       window.__activeAiClusterMode = true;
       renderAiClustersOnMap();
       if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
       if (typeof showToast === 'function') {
-        showToast(`AI berhasil membagi ${N} outlet menjadi ${aiSt.results.length} klaster jalan nyata!`, 'success');
+        showToast(`Simulasi selesai: ${N} outlet dibagi ke ${aiSt.results.length} klaster (Preview on Maps aktif, data asli belum diubah).`, 'info');
       }
     } finally {
       aiSt.isRunning = false;
@@ -2206,12 +2218,29 @@
     }
   };
 
+  window.toggleAiClusterMapPreview = function(enabled) {
+    const aiSt = window.__aiClusterState;
+    if (!aiSt) return;
+    aiSt.previewOnMap = Boolean(enabled);
+    window.__activeAiClusterMode = aiSt.previewOnMap && aiSt.results.length > 0;
+
+    if (window.__activeAiClusterMode) {
+      renderAiClustersOnMap();
+    } else if (aiClusterOverlayLayer) {
+      aiClusterOverlayLayer.clearLayers();
+    }
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+  };
+
   function renderAiClustersOnMap() {
     if (typeof gojekMap === 'undefined' || !gojekMap) return;
     if (!aiClusterOverlayLayer) aiClusterOverlayLayer = L.layerGroup().addTo(gojekMap);
     aiClusterOverlayLayer.clearLayers();
 
-    const results = window.__aiClusterState?.results || [];
+    const aiSt = window.__aiClusterState;
+    if (!aiSt || !aiSt.previewOnMap) return;
+
+    const results = aiSt.results || [];
     results.forEach(c => {
       const pts = c.outlets.map(o => [Number(o.lat), Number(o.lng)]);
       if (pts.length >= 3) {
@@ -2228,9 +2257,9 @@
 
       const tagIcon = L.divIcon({
         className: 'ai-cluster-tag-badge',
-        iconSize: [120, 24],
-        iconAnchor: [60, 12],
-        html: `<div style="background:${c.color};color:#0f172a;border:1.5px solid #ffffff;border-radius:999px;padding:1px 8px;font-size:9.5px;font-weight:900;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.45);white-space:nowrap;">
+        iconSize: [130, 24],
+        iconAnchor: [65, 12],
+        html: `<div style="background:${c.color};color:#0f172a;border:1.5px solid #ffffff;border-radius:999px;padding:1px 8px;font-size:9px;font-weight:900;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.45);white-space:nowrap;">
           #${c.clusterNo} ${c.tagName} (${c.count})
         </div>`
       });
@@ -2242,30 +2271,38 @@
     const res = window.__aiClusterState?.results;
     if (!res || !res[idx]) return;
     res[idx].color = newColor;
-    window.qgisLayerStyle.categoryColors[res[idx].tagName] = newColor;
-    renderAiClustersOnMap();
+    if (window.__aiClusterState.previewOnMap) renderAiClustersOnMap();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
   };
 
   window.focusAiClusterOnMap = function(idx) {
     const c = window.__aiClusterState?.results?.[idx];
     if (!c || !gojekMap || !c.outlets.length) return;
+    if (!window.__aiClusterState.previewOnMap) {
+      window.toggleAiClusterMapPreview(true);
+      window.renderQgisStyleTabBody();
+    }
     const bounds = L.latLngBounds(c.outlets.map(o => [Number(o.lat), Number(o.lng)]));
     if (bounds.isValid()) {
       gojekMap.fitBounds(bounds, { padding: [50, 50], maxZoom: 16, animate: true });
     }
   };
 
-  window.clearAiClusterOverlay = function() {
+  window.clearAiClusterOverlay = function(silent = false) {
     window.__activeAiClusterMode = false;
-    if (window.__aiClusterState) window.__aiClusterState.results = [];
+    if (window.__aiClusterState) {
+      window.__aiClusterState.results = [];
+      window.__aiClusterState.previewOnMap = true;
+    }
     if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
     (state.outlets || []).forEach(o => {
       delete o.__aiClusterTag;
       delete o.__aiClusterSeq;
+      delete o.__aiVisitOrder;
     });
-    window.qgisLayerStyle.symbologyMode = 'default';
-    window.renderQgisStyleTabBody();
+    if (!silent) {
+      window.renderQgisStyleTabBody();
+    }
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
   };
 
@@ -2278,6 +2315,7 @@
     const cIdx = getInquiryColIdx(headers, targetCol);
     const colUpper = targetCol.trim().toUpperCase();
 
+    // Ubah data asli & tandai dirty HANYA saat user menekan Save Changes ke DB
     window.spatialSelectedIds.clear();
     aiSt.results.forEach(c => {
       c.outlets.forEach(o => {
@@ -2299,6 +2337,7 @@
     });
 
     await window.saveBulkAttributeChangesToServer();
+    window.clearAiClusterOverlay();
   };
 
   // =========================================================================
@@ -2355,6 +2394,9 @@
     const clickedToast = Boolean(e.target.closest('#toastBox'));
 
     if (!clickedInsidePanel && !clickedGisBtn && !clickedToast) {
+      // Jangan tutup panel saat simulasi AI Cluster aktif agar user bebas geser/zoom peta meninjau Preview on Maps
+      if (window.__activeAiClusterMode) return;
+
       const hasActiveBlock =
         window.spatialSelectedIds.size > 0 ||
         tempDrawPoints.length > 0 ||

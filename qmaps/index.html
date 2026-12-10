@@ -10872,6 +10872,14 @@ const origSwitchTab = window.switchTab;
 </script>
 <!-- CLOSE GIS -->
 
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js?v=20261210').catch(() => {});
+    });
+  }
+</script>
+
     
 </body>
 </html>

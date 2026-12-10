@@ -345,7 +345,7 @@
 
     if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101214');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101223');
       } catch (_) {}
     }
 

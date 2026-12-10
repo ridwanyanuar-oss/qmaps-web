@@ -526,11 +526,13 @@
       if (!window.spatialSelectedIds.has(idStr)) return;
 
       if (!Array.isArray(o.rawRow)) {
-        o.rawRow = headers.slice(1).map((h, i) => getInquiryCellValue(o, h, i + 1));
+        o.rawRow = headers.map((h, i) => getInquiryCellValue(o, h, i));
       }
-      // rawRow[0] sejajar dengan headers[1] ('Customer')
-      const rawIdx = cIdx - 1;
-      if (rawIdx >= 0) o.rawRow[rawIdx] = newValue;
+      if (o.rawRow.length >= 81 && cIdx >= 0) {
+        o.rawRow[cIdx] = newValue;
+      } else if (cIdx - 1 >= 0) {
+        o.rawRow[cIdx - 1] = newValue;
+      }
 
       if (colUpper === 'REG' || colUpper === 'REGION') o.reg = newValue;
       else if (colUpper === 'WH') o.wh = newValue;

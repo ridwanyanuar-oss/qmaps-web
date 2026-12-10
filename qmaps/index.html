@@ -7504,12 +7504,7 @@ function resolveDefaultWhCoordinates() {
       }
 
       try {
-        // 2. Susun Parameter Query ke Cloudflare D1 (/api/customers)
-        const pos = String((state.currentUser && state.currentUser.position) || '').toUpperCase().trim();
-        const isAreaMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
-        const regionsList = (Array.isArray(state.allowedRegions) && state.allowedRegions.length > 0)
-          ? state.allowedRegions
-          : [region];
+     
 
 // 2. Susun Parameter Query ke Cloudflare D1 (/api/customers)
         const pos = String((state.currentUser && state.currentUser.position) || '').toUpperCase().trim();

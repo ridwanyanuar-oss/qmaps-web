@@ -1676,4 +1676,64 @@
       panel.classList.remove('flex');
     }
   };
+
+
+// =========================================================================
+  // AUTO-HIDE LAYER STYLING SAAT PINDAH MENU PORTAL (PERTAHANKAN APPLY TERAKHIR)
+  // =========================================================================
+  let wasLayerStylingOpenBeforeLeaveMap = false;
+
+  function isLiveMapTabActive() {
+    const mapTab = document.getElementById('tab-utama');
+    return Boolean(mapTab && !mapTab.classList.contains('hidden'));
+  }
+
+  function syncLayerStylingPanelWithMapTab() {
+    const panel = document.getElementById('qgisLayerStylingPanel');
+    if (!panel) return;
+
+    const onMapTab = isLiveMapTabActive();
+    if (!onMapTab) {
+      if (!panel.classList.contains('hidden')) {
+        wasLayerStylingOpenBeforeLeaveMap = true;
+        panel.classList.add('hidden');
+        panel.classList.remove('flex');
+      }
+    } else if (wasLayerStylingOpenBeforeLeaveMap) {
+      wasLayerStylingOpenBeforeLeaveMap = false;
+      showLayerStylingPanelBounded();
+      if (typeof window.renderQgisStyleTabBody === 'function') {
+        window.renderQgisStyleTabBody();
+      }
+      applyQgisLayerStyling(true);
+    }
+  }
+
+  // Pantau setiap perubahan tampilan #tab-utama (saat pindah ke Customer Inquiry, Cust Detail Inquiry, Program Detail, CCTV, dll.)
+  const mapTabObserverTarget = document.getElementById('tab-utama');
+  if (mapTabObserverTarget && typeof MutationObserver !== 'undefined') {
+    const mapVisibilityObserver = new MutationObserver(() => {
+      syncLayerStylingPanelWithMapTab();
+    });
+    mapVisibilityObserver.observe(mapTabObserverTarget, {
+      attributes: true,
+      attributeFilter: ['class', 'style']
+    });
+  }
+
+  // Lindungi juga agar openQgisLayerStylingPanel tidak bisa dibuka di luar Live Maps Tracking
+  const origOpenStyleImpl = window.__spatialOpenStyleImpl;
+  window.__spatialOpenStyleImpl = async function() {
+    if (!isLiveMapTabActive()) return;
+    wasLayerStylingOpenBeforeLeaveMap = false;
+    return origOpenStyleImpl.apply(this, arguments);
+  };
+  window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
+
+  const origCloseStylePanel = window.closeQgisLayerStylingPanel;
+  window.closeQgisLayerStylingPanel = function() {
+    wasLayerStylingOpenBeforeLeaveMap = false;
+    return origCloseStylePanel.apply(this, arguments);
+  };
+  
 })();

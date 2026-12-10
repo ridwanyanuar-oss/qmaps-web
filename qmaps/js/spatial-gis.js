@@ -13,56 +13,28 @@
   let radiusCenterLL = null;
   let attrShowSelectedOnly = true;
 
-  // 67 Kolom Asli Callsheet (Indeks 0..66 persis sesuai rawRow D1)
-  const CALLSHEET_67_HEADERS = [
-    'CUSTOMER', 'Id', 'COMPANY', 'AMO', 'WH', 'CHANNEL', 'REG', 'NAMA SR', 'NIK', 'LEADER',
-    'ADDR', 'KELURAHAN', 'KECAMATAN', 'KABUPATEN', 'PROVINSI', 'KODE POS', 'PHONE', 'OWNER', 'KTP', 'NPWP',
-    'LAT', 'LONG', 'CAT CH', 'CLASS', 'SUB CLASS', 'TYPE', 'KPP STATUS', 'OUTLET STATUS', 'VISIT DAY', 'VISIT WEEK',
-    'FREKUENSI', 'RUTE', 'NO URUT', 'CREDIT LIMIT', 'TOP', 'PRICE GROUP', 'DISC GROUP', 'TAX', 'JOIN DATE', 'LAST VISIT',
-    'LAST ORDER', 'AVG OMSET', 'TARGET', 'ACHIEVEMENT', 'STATUS AKTIF', 'KETERANGAN', 'FOTO OUTLET', 'CREATED BY', 'CREATED AT', 'UPDATED BY',
-    'UPDATED AT', 'AREA', 'SUB AREA', 'RAYON', 'CLUSTER', 'ZONA', 'JARAK WH', 'WAKTU TEMPUH', 'HARI BUKA', 'JAM BUKA',
-    'JAM TUTUP', 'LUAS TOKO', 'JUMLAH KARYAWAN', 'KULKAS', 'RAK DISPLAY', 'COMPETITOR', 'NOTES'
-  ];
-
-  function safeGetDbHeaders() {
+  function getInquiryHeaders() {
     if (typeof window.getActiveDbHeaders === 'function') {
-      const hList = window.getActiveDbHeaders();
-      if (Array.isArray(hList) && hList.length > 0) {
-        // Buang header 'No' di awal agar tidak bentrok dengan kolom nomor urut modal
-        return String(hList[0]).trim().toUpperCase() === 'NO' ? hList.slice(1) : hList;
-      }
+      return window.getActiveDbHeaders();
     }
     if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0) {
-      return String(state.dbHeaders[0]).trim().toUpperCase() === 'NO' ? state.dbHeaders.slice(1) : state.dbHeaders;
+      return state.dbHeaders;
     }
-    return CALLSHEET_67_HEADERS;
+    return ['No', 'Id', 'AMO', 'REGION', 'WH', 'NIK', 'NAMA SR', 'REG', 'CUSTOMER', 'COMPANY'];
   }
 
-  function safeGetColIdx(headers, colName) {
+  function getInquiryColIdx(headers, colName) {
+    if (typeof window.getColIdxByName === 'function') {
+      return window.getColIdxByName(headers, colName);
+    }
     const target = String(colName || '').trim().toUpperCase();
     return headers.findIndex(h => String(h || '').trim().toUpperCase() === target);
   }
 
-  function safeGetCellValue(o, colName, cIdx) {
-    const key = String(colName || '').trim().toUpperCase();
-
-    // Pemetaan eksplisit untuk kolom utama agar tidak pernah tertukar indeks
-    if (key === 'CUSTOMER') return o.customer || (Array.isArray(o.rawRow) && o.rawRow[0]) || o.id || '-';
-    if (key === 'ID') return o.id || (Array.isArray(o.rawRow) && o.rawRow[1]) || '-';
-    if (key === 'COMPANY') return o.company || o.name || (Array.isArray(o.rawRow) && o.rawRow[2]) || '-';
-    if (key === 'AMO') return o.amo || (Array.isArray(o.rawRow) && o.rawRow[3]) || '-';
-    if (key === 'WH') return o.wh || (Array.isArray(o.rawRow) && o.rawRow[4]) || '-';
-    if (key === 'CHANNEL') return o.channel || o.category || (Array.isArray(o.rawRow) && o.rawRow[5]) || '-';
-    if (key === 'REG' || key === 'REGION') return o.reg || (Array.isArray(o.rawRow) && o.rawRow[6]) || '-';
-    if (key === 'NAMA SR') return o.srName || (Array.isArray(o.rawRow) && o.rawRow[7]) || '-';
-    if (key === 'NIK') return o.srNik || (Array.isArray(o.rawRow) && o.rawRow[8]) || '-';
-    if (key === 'PHONE' || key === 'NO HP') return o.phone || (Array.isArray(o.rawRow) && o.rawRow[16]) || '-';
-    if (key === 'LAT' || key === 'LATITUDE') return (o.lat !== null && o.lat !== undefined) ? o.lat : '-';
-    if (key === 'LONG' || key === 'LONGITUDE') return (o.lng !== null && o.lng !== undefined) ? o.lng : '-';
-    if (key === 'KPP STATUS') return o.kppStatus || (Array.isArray(o.rawRow) && o.rawRow[26]) || '-';
-    if (key === 'OUTLET STATUS') return o.status || (Array.isArray(o.rawRow) && o.rawRow[27]) || '-';
-
-    // Untuk kolom ke-10 s/d ke-67 ambil langsung dari indeks rawRow yang sejajar
+  function getInquiryCellValue(o, colName, cIdx) {
+    if (typeof window.getDbCellValue === 'function') {
+      return window.getDbCellValue(o, colName, cIdx);
+    }
     if (Array.isArray(o.rawRow) && cIdx >= 0 && o.rawRow[cIdx] !== undefined && o.rawRow[cIdx] !== '') {
       return o.rawRow[cIdx];
     }
@@ -360,6 +332,13 @@
   window.openSpatialAttributeTable = async function() {
     ensureSpatialAttrModalInjected();
 
+    // Muat modul Customer Detail Inquiry (js/erp-reports.js) agar header & mapping 67 kolom identik 100%
+    if (typeof ensureErpReportsLoaded === 'function') {
+      await ensureErpReportsLoaded();
+    } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
+      await window.loadExternalScriptOnce('js/erp-reports.js?v=20261211');
+    }
+
     attrShowSelectedOnly = window.spatialSelectedIds.size > 0;
     const toggleBtn = document.getElementById('attrToggleSelectedOnlyBtn');
     if (toggleBtn) {
@@ -384,13 +363,12 @@
       } catch (_) {}
     }
 
-    const headers = safeGetDbHeaders();
+    const headers = getInquiryHeaders();
     const colSelect = document.getElementById('bulkEditColumnSelect');
     if (colSelect) {
       colSelect.innerHTML = '<option value="" style="background-color:#ffffff;color:#0f172a;">-- Pilih Nama Kolom --</option>';
-      headers.forEach((h) => {
-        const hUp = String(h || '').trim().toUpperCase();
-        if (hUp === 'NO' || hUp === 'ID' || hUp === 'CUSTOMER') return;
+      headers.forEach((h, idx) => {
+        if (idx <= 1) return;
         const opt = document.createElement('option');
         opt.value = h;
         opt.textContent = h;
@@ -430,12 +408,13 @@
     dl.innerHTML = '';
     if (!colName) return;
 
-    const headers = safeGetDbHeaders();
-    const cIdx = safeGetColIdx(headers, colName);
+    const headers = getInquiryHeaders();
+    const cIdx = getInquiryColIdx(headers, colName);
+    if (cIdx < 0) return;
 
     const uniqueVals = new Set();
     (state.outlets || []).forEach(o => {
-      const v = String(safeGetCellValue(o, colName, cIdx) || '').trim();
+      const v = String(getInquiryCellValue(o, colName, cIdx) || '').trim();
       if (v && v !== '-' && uniqueVals.size < 80) uniqueVals.add(v);
     });
 
@@ -452,7 +431,7 @@
     const titleEl = document.getElementById('attrModalTitle');
     if (!thead || !tbody) return;
 
-    const headers = safeGetDbHeaders();
+    const headers = getInquiryHeaders();
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
     const rowsToShow = attrShowSelectedOnly
       ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
@@ -463,19 +442,19 @@
     }
     updateSpatialSelectionBadge();
 
+    // Header identik persis dengan Customer Detail Inquiry (kolom pertama adalah 'No' dari headers[0])
     thead.innerHTML = `
       <tr>
         <th style="width:36px;" class="border-r border-slate-300 px-1.5 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">
           <input type="checkbox" ${rowsToShow.length > 0 && rowsToShow.every(o => window.spatialSelectedIds.has(String(o.id))) ? 'checked' : ''}
             onchange="toggleSelectAllAttrRows(this.checked)" class="cursor-pointer" />
         </th>
-        <th style="width:45px;" class="border-r border-slate-300 px-2 py-1.5 text-center bg-[#CBD5E1]">No</th>
-        ${headers.map(h => `<th style="width:125px;min-width:125px;" class="border-r border-slate-300 px-2 py-1.5 text-center truncate" title="${h}">${h}</th>`).join('')}
+        ${headers.map((h, i) => `<th style="width:${i === 0 ? 48 : 120}px;min-width:${i === 0 ? 48 : 120}px;" class="border-r border-slate-300 px-2 py-1.5 text-center truncate" title="${h}">${h}</th>`).join('')}
       </tr>
     `;
 
     if (rowsToShow.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${headers.length + 2}" class="py-12 text-center text-slate-400 font-semibold">Tidak ada outlet yang dipilih. Gunakan alat <b>Select Area</b> di peta terlebih dahulu atau klik <b>Selected Only</b> untuk melihat semua baris.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" class="py-12 text-center text-slate-400 font-semibold">Tidak ada outlet yang dipilih. Gunakan alat <b>Select Area</b> di peta terlebih dahulu atau klik <b>Selected Only</b> untuk melihat semua baris.</td></tr>`;
       return;
     }
 
@@ -487,17 +466,17 @@
       const rowBg = isSel ? 'bg-[#1D4ED8] text-white font-semibold' : 'hover:bg-blue-50';
 
       const cells = headers.map((h, cIdx) => {
-        const val = safeGetCellValue(o, h, cIdx);
-        return `<td style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-300/60 px-2 py-1 truncate" title="${val || '-'}">${val || '-'}</td>`;
+        if (cIdx === 0) {
+          return `<td style="width:48px;min-width:48px;" class="border-r border-slate-300/60 px-2 py-1 text-center ${isDirty ? 'text-amber-300 font-black' : ''}">${idx + 1}${isDirty ? '*' : ''}</td>`;
+        }
+        const val = getInquiryCellValue(o, h, cIdx);
+        return `<td style="width:120px;min-width:120px;max-width:120px;" class="border-r border-slate-300/60 px-2 py-1 truncate" title="${val || '-'}">${val || '-'}</td>`;
       }).join('');
 
       return `
         <tr class="${rowBg}">
           <td class="border-r border-slate-300/60 px-1.5 py-1 text-center sticky left-0 z-10 ${isSel ? 'bg-[#1E40AF]' : 'bg-slate-100'}">
             <input type="checkbox" ${isSel ? 'checked' : ''} onchange="toggleSingleAttrRow('${idStr.replace(/'/g, "\\'")}', this.checked)" class="cursor-pointer" />
-          </td>
-          <td class="border-r border-slate-300/60 px-2 py-1 text-center ${isDirty ? 'text-amber-300 font-black' : ''}">
-            ${idx + 1}${isDirty ? '*' : ''}
           </td>
           ${cells}
         </tr>
@@ -539,8 +518,8 @@
       return;
     }
 
-    const headers = safeGetDbHeaders();
-    const cIdx = safeGetColIdx(headers, colName);
+    const headers = getInquiryHeaders();
+    const cIdx = getInquiryColIdx(headers, colName);
     const colUpper = colName.trim().toUpperCase();
     let updatedCount = 0;
 
@@ -549,9 +528,11 @@
       if (!window.spatialSelectedIds.has(idStr)) return;
 
       if (!Array.isArray(o.rawRow)) {
-        o.rawRow = headers.map((h, i) => safeGetCellValue(o, h, i));
+        o.rawRow = headers.slice(1).map((h, i) => getInquiryCellValue(o, h, i + 1));
       }
-      if (cIdx >= 0) o.rawRow[cIdx] = newValue;
+      // rawRow[0] sejajar dengan headers[1] ('Id')
+      const rawIdx = cIdx - 1;
+      if (rawIdx >= 0) o.rawRow[rawIdx] = newValue;
 
       if (colUpper === 'REG' || colUpper === 'REGION') o.reg = newValue;
       else if (colUpper === 'WH') o.wh = newValue;
@@ -587,13 +568,14 @@
     const btn = document.getElementById('saveBulkChangesBtn');
     if (btn) btn.disabled = true;
 
-    const headers = safeGetDbHeaders();
+    const headers = getInquiryHeaders();
     const modifiedRecords = (state.outlets || [])
       .filter(o => window.spatialDirtyOutletIds.has(String(o.id)))
       .map(o => {
         const recordObj = { id: o.id };
         headers.forEach((h, idx) => {
-          recordObj[h] = safeGetCellValue(o, h, idx);
+          if (idx === 0) return; // Lewati kolom 'No'
+          recordObj[h] = getInquiryCellValue(o, h, idx);
         });
         return recordObj;
       });
@@ -644,7 +626,7 @@
     }
     if (typeof XLSX === 'undefined') return;
 
-    const headers = safeGetDbHeaders();
+    const headers = getInquiryHeaders();
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
     const rowsToExport = attrShowSelectedOnly
       ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
@@ -656,8 +638,8 @@
     }
 
     const sheetData = [
-      ['No', ...headers],
-      ...rowsToExport.map((o, i) => [i + 1, ...headers.map((h, idx) => safeGetCellValue(o, h, idx))])
+      headers,
+      ...rowsToExport.map((o, i) => headers.map((h, idx) => idx === 0 ? (i + 1) : getInquiryCellValue(o, h, idx)))
     ];
     const ws = XLSX.utils.aoa_to_sheet(sheetData);
     const wb = XLSX.utils.book_new();

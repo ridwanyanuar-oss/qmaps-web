@@ -13,21 +13,40 @@
   let radiusCenterLL = null;
   let attrShowSelectedOnly = true;
 
+  const FULL_81_CALLSHEET_HEADERS = [
+    'Id', 'Customer', 'Company', 'Amo', 'WH', 'CH', 'REG', 'Nama SR', 'Nik',
+    'Leader', 'Nik Leader', 'Driver', 'Nik Driver', 'In-Out', 'Unit',
+    'KPP Status', 'Outlet Status', 'Phone', 'Address', 'Kelurahan', 'Kecamatan',
+    'Kabupaten', 'Provinsi', 'Kode Pos', 'Latitude', 'Longitude', 'Latlong',
+    'Cat CH', 'Sub Channel', 'Segment', 'Class', 'Visit Day', 'Visit Week',
+    'Frequency', 'Last Visit', 'Last Order', 'Credit Limit', 'Payment Term',
+    'NPWP', 'Owner Name', 'Owner Phone', 'Created Date', 'Updated Date',
+    'Zone', 'Route', 'Cluster', 'Territory', 'Sub Territory', 'Area Code',
+    'Distrik', 'Pasar', 'Landmark', 'Note', 'Status Aktif', 'Foto Outlet',
+    'Keterangan 1', 'Keterangan 2', 'Keterangan 3', 'Target Vol', 'Actual Vol',
+    'Ach %', 'Sku Active', 'Branding', 'Display', 'Cooler', 'Promo',
+    'Loyalty', 'Tier', 'Point', 'Voucher', 'Survey Status', 'Audit Status',
+    'Verify GPS', 'Radius Check', 'Distance', 'Last Sync', 'Source',
+    'Batch', 'Remark', 'Flag', 'Extra'
+  ];
+
   function getInquiryHeaders() {
     if (typeof window.getActiveDbHeaders === 'function') {
-      return window.getActiveDbHeaders();
+      const h = window.getActiveDbHeaders();
+      if (Array.isArray(h) && h.length > 10) return h;
     }
-    if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0) {
+    if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 10) {
       return String(state.dbHeaders[0]).trim().toUpperCase() === 'NO'
         ? state.dbHeaders.slice(1)
         : state.dbHeaders;
     }
-    return ['Id', 'Customer', 'Company', 'Amo', 'WH', 'CH', 'REG', 'Nama SR', 'Nik'];
+    return FULL_81_CALLSHEET_HEADERS;
   }
 
   function getInquiryColIdx(headers, colName) {
     if (typeof window.getColIdxByName === 'function') {
-      return window.getColIdxByName(headers, colName);
+      const idx = window.getColIdxByName(headers, colName);
+      if (idx >= 0) return idx;
     }
     const target = String(colName || '').trim().toUpperCase();
     return headers.findIndex(h => String(h || '').trim().toUpperCase() === target);
@@ -51,6 +70,8 @@
     if (upper === 'KPP STATUS') return o.kppStatus || '-';
     if (upper === 'OUTLET STATUS') return o.status || '-';
     if (upper === 'PHONE') return o.phone || '-';
+    if (upper === 'LATITUDE') return o.lat ?? '-';
+    if (upper === 'LONGITUDE') return o.lng ?? '-';
     if (Array.isArray(o.rawRow) && cIdx >= 0) {
       if (o.rawRow.length >= 81 && o.rawRow[cIdx] !== undefined) return o.rawRow[cIdx];
       if (cIdx - 1 >= 0 && o.rawRow[cIdx - 1] !== undefined) return o.rawRow[cIdx - 1];
@@ -63,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101753');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110210');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -239,7 +260,6 @@
   window.__spatialStartModeImpl = function(mode) {
     if (typeof gojekMap === 'undefined' || !gojekMap) return;
 
-    // Tutup sementara panel Layer Styling saat pengguna mulai menggambar di peta agar area peta luas
     document.getElementById('qgisLayerStylingPanel')?.classList.add('hidden');
 
     cleanupMapDrawListeners();
@@ -487,9 +507,7 @@
         window.spatialSelectedIds.add(String(o.id));
       }
     });
-
-
-setAttrTableButtonVisible(true);
+    setAttrTableButtonVisible(true);
     const panelPoly = document.getElementById('qgisLayerStylingPanel');
     if (panelPoly) { panelPoly.classList.remove('hidden'); panelPoly.classList.add('flex'); }
     if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
@@ -519,8 +537,6 @@ setAttrTableButtonVisible(true);
       showToast(`${window.spatialSelectedIds.size} outlet terpilih dalam radius ${formatDistanceText(radiusM)}.`, 'success');
     }
   }
-
-    
 
   window.__spatialOpenAttrImpl = async function() {
     ensureSpatialAttrModalInjected();
@@ -828,22 +844,24 @@ setAttrTableButtonVisible(true);
   };
 
   // =========================================================================
-  // UNIFIED QGIS LAYER STYLING + SPATIAL SUITE PANEL (RESIZABLE & DRAGGABLE)
+  // UNIFIED QGIS LAYER STYLING + SPATIAL SUITE (CATEGORIZED TABLE & 81 LABELS)
   // =========================================================================
   const QGIS_PALETTE = [
-    '#F472B6', '#38BDF8', '#34D399', '#FBBF24', '#A78BFA',
-    '#FB7185', '#2DD4BF', '#FB923C', '#60A5FA', '#4ADE80',
-    '#E879F9', '#FACC15', '#22D3EE', '#F87171', '#818CF8'
+    '#22C55E', '#38BDF8', '#6366F1', '#EAB308', '#EC4899',
+    '#F97316', '#14B8A6', '#A855F7', '#EF4444', '#84CC16',
+    '#06B6D4', '#F43F5E', '#8B5CF6', '#10B981', '#F59E0B'
   ];
 
   window.qgisLayerStyle = window.qgisLayerStyle || {
     activeTab: 'spatial',       // 'spatial' | 'symbology' | 'labels'
-    symbologyMode: 'default',   // 'default' | 'single' | 'categorized'
+    symbologyMode: 'categorized',
     iconType: 'default',        // 'default' | 'circle' | 'pin' | 'diamond' | 'star'
     singleColor: '#F472B6',
     strokeColor: '#0F172A',
     categoryField: 'REG',
     categoryColors: {},
+    categoryIcons: {},          // per-value icon: '' | 'default' | 'circle' | 'pin' | 'diamond' | 'star'
+    categoryChecked: {},        // per-value checkbox: true | false
     pointSize: 6,
     opacity: 1.0,
     labelMode: 'default',       // 'default' | 'single' | 'none'
@@ -866,21 +884,30 @@ setAttrTableButtonVisible(true);
     return QGIS_PALETTE[Math.abs(h) % QGIS_PALETTE.length];
   }
 
+  function getOutletCategoryVal(outlet) {
+    const cfg = window.qgisLayerStyle;
+    const headers = getInquiryHeaders();
+    const cIdx = getInquiryColIdx(headers, cfg.categoryField);
+    return String(getInquiryCellValue(outlet, cfg.categoryField, cIdx) || '-').trim();
+  }
+
+  window.isQgisCategoryVisible = function(outlet) {
+    const cfg = window.qgisLayerStyle;
+    if (!cfg || !cfg.categoryField) return true;
+    const val = getOutletCategoryVal(outlet);
+    if (cfg.categoryChecked[val] === false) return false;
+    return true;
+  };
+
   window.resolveQgisOutletColor = function(outlet, isSpatialSel, isCurrentTarget) {
     if (isSpatialSel) return '#FACC15';
     const cfg = window.qgisLayerStyle;
-    if (!cfg || cfg.symbologyMode === 'default') return null;
-    if (cfg.symbologyMode === 'single') return cfg.singleColor || '#F472B6';
-    if (cfg.symbologyMode === 'categorized') {
-      const headers = getInquiryHeaders();
-      const cIdx = getInquiryColIdx(headers, cfg.categoryField);
-      const val = String(getInquiryCellValue(outlet, cfg.categoryField, cIdx) || '-').trim();
-      if (!cfg.categoryColors[val]) {
-        cfg.categoryColors[val] = hashStringColor(val);
-      }
-      return cfg.categoryColors[val];
+    if (!cfg) return null;
+    const val = getOutletCategoryVal(outlet);
+    if (!cfg.categoryColors[val]) {
+      cfg.categoryColors[val] = hashStringColor(val);
     }
-    return null;
+    return cfg.categoryColors[val];
   };
 
   window.resolveQgisOutletLabel = function(outlet) {
@@ -897,32 +924,31 @@ setAttrTableButtonVisible(true);
     const cfg = window.qgisLayerStyle;
     if (!cfg) return null;
 
-    const isDefaultAll = cfg.iconType === 'default' && !customColor && Number(cfg.pointSize) === 6 && Number(cfg.opacity) === 1;
-    if (isDefaultAll) return null;
-
+    const val = getOutletCategoryVal(outlet);
+    const chosenIcon = cfg.categoryIcons[val] || cfg.iconType || 'default';
     const fill = customColor || (String(outlet.kppStatus || '').toUpperCase() === 'KPP' ? '#10B981' : '#EF4444');
     const stroke = isCurrentTarget ? '#0284C7' : '#FFFFFF';
     const sz = Math.max(16, Math.round((Number(cfg.pointSize) || 6) * 4.2));
     const op = cfg.opacity !== undefined ? Number(cfg.opacity) : 1;
 
-    if (cfg.iconType === 'circle') {
+    if (chosenIcon === 'circle') {
       return `<svg viewBox="0 0 32 32" width="${sz}" height="${sz}" style="width:${sz}px;height:${sz}px;opacity:${op};display:block;">
         <circle cx="16" cy="16" r="11" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>
       </svg>`;
     }
-    if (cfg.iconType === 'pin') {
+    if (chosenIcon === 'pin') {
       const h = Math.round(sz * 1.15);
       return `<svg viewBox="0 0 32 36" width="${sz}" height="${h}" style="width:${sz}px;height:${h}px;opacity:${op};display:block;">
         <path d="M16 2C9.4 2 4 7.4 4 14c0 9 12 20 12 20s12-11 12-20c0-6.6-5.4-12-12-12z" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>
         <circle cx="16" cy="14" r="4.5" fill="#FFFFFF"/>
       </svg>`;
     }
-    if (cfg.iconType === 'diamond') {
+    if (chosenIcon === 'diamond') {
       return `<svg viewBox="0 0 32 32" width="${sz}" height="${sz}" style="width:${sz}px;height:${sz}px;opacity:${op};display:block;">
         <polygon points="16,3 29,16 16,29 3,16" fill="${fill}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>
       </svg>`;
     }
-    if (cfg.iconType === 'star') {
+    if (chosenIcon === 'star') {
       return `<svg viewBox="0 0 32 32" width="${sz}" height="${sz}" style="width:${sz}px;height:${sz}px;opacity:${op};display:block;">
         <polygon points="16,2 20.2,11.2 30.2,12.4 22.8,19.3 24.8,29.2 16,24.2 7.2,29.2 9.2,19.3 1.8,12.4 11.8,11.2" fill="${fill}" stroke="${stroke}" stroke-width="2" stroke-linejoin="round"/>
       </svg>`;
@@ -958,6 +984,7 @@ setAttrTableButtonVisible(true);
     (state.outlets || []).forEach(o => {
       if (count >= 250) return;
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
+      if (!window.isQgisCategoryVisible(o)) return;
       if (!bounds.contains([o.lat, o.lng])) return;
 
       const text = String(getInquiryCellValue(o, cfg.labelField, cIdx) || '').trim();
@@ -986,35 +1013,97 @@ setAttrTableButtonVisible(true);
     renderStandaloneQgisLabels();
   }
 
-  function buildCategoryLegendHtml() {
+  function buildCategorizedQgisTableHtml() {
     const cfg = window.qgisLayerStyle;
-    if (cfg.symbologyMode !== 'categorized') return '';
     const headers = getInquiryHeaders();
     const cIdx = getInquiryColIdx(headers, cfg.categoryField);
     const counts = {};
+
     (state.outlets || []).forEach(o => {
       const val = String(getInquiryCellValue(o, cfg.categoryField, cIdx) || '-').trim();
       counts[val] = (counts[val] || 0) + 1;
       if (!cfg.categoryColors[val]) cfg.categoryColors[val] = hashStringColor(val);
+      if (cfg.categoryChecked[val] === undefined) cfg.categoryChecked[val] = true;
     });
 
-    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 40);
+    const entries = Object.entries(counts).sort((a, b) => a[0].localeCompare(b[0]));
+    const allChecked = entries.length > 0 && entries.every(([val]) => cfg.categoryChecked[val] !== false);
+
     return `
-      <div class="mt-1.5 border border-slate-300 bg-white rounded-xs max-h-40 overflow-y-auto divide-y divide-slate-200">
-        ${entries.map(([val, cnt]) => `
-          <div class="px-2 py-1 flex items-center justify-between gap-2 text-[10px]">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <input type="color" value="${cfg.categoryColors[val]}"
-                onchange="window.qgisLayerStyle.categoryColors['${val.replace(/'/g, "\\'")}']=this.value; window.applyQgisLayerStyleFromUi();"
-                class="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer shrink-0" />
-              <span class="font-bold text-slate-800 truncate" title="${val}">${val}</span>
-            </div>
-            <span class="text-[9px] font-mono text-slate-500 shrink-0">(${cnt})</span>
-          </div>
-        `).join('')}
+      <div class="border border-slate-300 bg-white rounded-xs overflow-hidden flex flex-col">
+        <div class="max-h-56 overflow-y-auto">
+          <table class="w-full border-collapse text-[10px]">
+            <thead class="sticky top-0 z-10 bg-[#E2E8F0] text-slate-700 font-extrabold border-b border-slate-300">
+              <tr>
+                <th class="w-7 px-1.5 py-1 text-center border-r border-slate-300" title="Select / Unselect All">
+                  <input type="checkbox" ${allChecked ? 'checked' : ''}
+                    onchange="window.toggleAllQgisCategoryItems(this.checked)" class="cursor-pointer" />
+                </th>
+                <th class="px-2 py-1 text-left border-r border-slate-300">${cfg.categoryField}</th>
+                <th class="w-11 px-1 py-1 text-center border-r border-slate-300">Color</th>
+                <th class="w-20 px-1 py-1 text-center">Icon</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${entries.length === 0
+                ? `<tr><td colspan="4" class="py-4 text-center text-slate-400">Tidak ada data pada kolom ${cfg.categoryField}</td></tr>`
+                : entries.map(([val, cnt]) => {
+                    const safeVal = val.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    const isChk = cfg.categoryChecked[val] !== false;
+                    const rowIcon = cfg.categoryIcons[val] || 'default';
+                    return `
+                      <tr class="hover:bg-blue-50/80 ${!isChk ? 'opacity-50 bg-slate-50' : ''}">
+                        <td class="px-1.5 py-1 text-center border-r border-slate-200">
+                          <input type="checkbox" ${isChk ? 'checked' : ''}
+                            onchange="window.toggleSingleQgisCategoryItem('${safeVal}', this.checked)" class="cursor-pointer" />
+                        </td>
+                        <td class="px-2 py-1 font-bold text-slate-800 border-r border-slate-200 truncate max-w-[115px]" title="${val} (${cnt})">
+                          ${val} <span class="font-normal text-slate-400">(${cnt})</span>
+                        </td>
+                        <td class="px-1 py-0.5 text-center border-r border-slate-200">
+                          <input type="color" value="${cfg.categoryColors[val]}"
+                            oninput="window.qgisLayerStyle.categoryColors['${safeVal}']=this.value; window.applyQgisLayerStyleFromUi();"
+                            onchange="window.qgisLayerStyle.categoryColors['${safeVal}']=this.value; window.applyQgisLayerStyleFromUi();"
+                            class="w-6 h-5 p-0 border border-slate-300 rounded-xs bg-transparent cursor-pointer" />
+                        </td>
+                        <td class="px-1 py-0.5 text-center">
+                          <select onchange="window.qgisLayerStyle.categoryIcons['${safeVal}']=this.value; window.applyQgisLayerStyleFromUi();"
+                            style="background-color:#ffffff;color:#0f172a;"
+                            class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs text-[9.5px] font-bold text-slate-800 cursor-pointer">
+                            <option value="default" ${rowIcon === 'default' ? 'selected' : ''}>🏪 Store</option>
+                            <option value="circle" ${rowIcon === 'circle' ? 'selected' : ''}>⚪ Circle</option>
+                            <option value="pin" ${rowIcon === 'pin' ? 'selected' : ''}>📍 Pin</option>
+                            <option value="diamond" ${rowIcon === 'diamond' ? 'selected' : ''}>💠 Diamond</option>
+                            <option value="star" ${rowIcon === 'star' ? 'selected' : ''}>⭐ Star</option>
+                          </select>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+            </tbody>
+          </table>
+        </div>
       </div>
     `;
   }
+
+  window.toggleAllQgisCategoryItems = function(checked) {
+    const cfg = window.qgisLayerStyle;
+    const headers = getInquiryHeaders();
+    const cIdx = getInquiryColIdx(headers, cfg.categoryField);
+    (state.outlets || []).forEach(o => {
+      const val = String(getInquiryCellValue(o, cfg.categoryField, cIdx) || '-').trim();
+      cfg.categoryChecked[val] = Boolean(checked);
+    });
+    window.renderQgisStyleTabBody();
+    window.applyQgisLayerStyleFromUi();
+  };
+
+  window.toggleSingleQgisCategoryItem = function(val, checked) {
+    window.qgisLayerStyle.categoryChecked[val] = Boolean(checked);
+    window.renderQgisStyleTabBody();
+    window.applyQgisLayerStyleFromUi();
+  };
 
   function attachPanelResizeAndDrag(panelEl) {
     if (!panelEl || panelEl.dataset.resizeAttached) return;
@@ -1053,9 +1142,9 @@ setAttrTableButtonVisible(true);
       const pt = getClientXY(ev);
       const dx = pt.x - actionState.startX;
       const dy = pt.y - actionState.startY;
-      const minW = 260;
+      const minW = 280;
       const maxW = window.innerWidth - 20;
-      const minH = 260;
+      const minH = 280;
       const maxH = window.innerHeight - 24;
 
       if (actionState.type === 'drag') {
@@ -1110,17 +1199,15 @@ setAttrTableButtonVisible(true);
 
     const panelHtml = `
       <div id="qgisLayerStylingPanel"
-        style="width: 340px; height: 470px; top: 56px; right: 16px;"
+        style="width: 360px; height: 490px; top: 56px; right: 16px;"
         class="hidden fixed z-[9990] bg-[#F0F0F0] border border-slate-400 rounded-xs shadow-2xl text-[11px] text-slate-800 select-none flex flex-col overflow-hidden">
         
-        <!-- Edge & Corner Resize Handles -->
         <div data-resize-dir="w" title="Geser tepi kiri untuk ubah lebar" class="absolute top-0 bottom-0 left-0 w-1.5 cursor-ew-resize z-30 hover:bg-sky-400/40"></div>
         <div data-resize-dir="e" title="Geser tepi kanan untuk ubah lebar" class="absolute top-0 bottom-0 right-0 w-1.5 cursor-ew-resize z-30 hover:bg-sky-400/40"></div>
         <div data-resize-dir="s" title="Geser tepi bawah untuk ubah tinggi" class="absolute left-0 right-0 bottom-0 h-1.5 cursor-ns-resize z-30 hover:bg-sky-400/40"></div>
         <div data-resize-dir="sw" title="Geser sudut kiri bawah" class="absolute left-0 bottom-0 w-3 h-3 cursor-nesw-resize z-40"></div>
         <div data-resize-dir="se" title="Geser sudut kanan bawah" class="absolute right-0 bottom-0 w-3.5 h-3.5 cursor-nwse-resize z-40 flex items-end justify-end p-0.5 text-[8px] text-slate-500">◢</div>
 
-        <!-- Draggable Title Bar -->
         <div data-panel-drag="1" title="Geser untuk memindahkan posisi panel"
           class="bg-[#2B547E] text-white px-3 py-1.5 flex items-center justify-between shrink-0 cursor-move">
           <div class="flex items-center gap-1.5 font-extrabold truncate">
@@ -1133,22 +1220,20 @@ setAttrTableButtonVisible(true);
           </button>
         </div>
 
-        <!-- Active Layer Info -->
         <div class="px-2 py-1.5 border-b border-slate-300 bg-[#F8FAFC] shrink-0">
           <div class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-700 flex items-center justify-between gap-1.5 truncate">
-            <span class="truncate"><span class="text-sky-600 mr-1">⁙</span>Customer_Database (81 Kolom)</span>
+            <span class="truncate"><span class="text-sky-600 mr-1">⁙</span>Customer_Database (${getInquiryHeaders().length} Kolom)</span>
             <span class="text-[9px] font-mono text-amber-700 bg-amber-100 px-1.5 rounded-xs shrink-0">Sel: <b id="panelSpatialSelectedCount">0</b></span>
           </div>
         </div>
 
-        <!-- Body: Strip 3 Tab Kiri + Konten Fleksibel -->
         <div class="flex-1 min-h-0 flex overflow-hidden">
           <div class="w-10 bg-[#4A5568] flex flex-col items-center py-2 gap-2 shrink-0">
-            <button type="button" id="qgisStyleTabSpatial" onclick="switchQgisStyleTab('spatial')" title="Spatial Selection Suite"
+            <button type="button" id="qgisStyleTabSpatial" onclick="switchQgisStyleTab('spatial')" title="Spatial Selection Tools"
               class="w-7 h-7 rounded-xs flex items-center justify-center text-sm cursor-pointer transition text-slate-200 hover:bg-white/10">
               ⬠
             </button>
-            <button type="button" id="qgisStyleTabSymbology" onclick="switchQgisStyleTab('symbology')" title="Symbology (Warna & Icon Peta)"
+            <button type="button" id="qgisStyleTabSymbology" onclick="switchQgisStyleTab('symbology')" title="Symbology (Warna & Icon Kolom)"
               class="w-7 h-7 rounded-xs flex items-center justify-center text-sm cursor-pointer transition text-slate-200 hover:bg-white/10">
               🖌️
             </button>
@@ -1161,7 +1246,6 @@ setAttrTableButtonVisible(true);
           <div id="qgisStyleBodyContent" class="flex-1 min-w-0 p-2.5 space-y-2.5 bg-[#F4F4F4] overflow-y-auto"></div>
         </div>
 
-        <!-- Footer -->
         <div class="bg-[#E2E8F0] border-t border-slate-300 px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0">
           <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
             <input type="checkbox" id="qgisLiveUpdateChk" checked
@@ -1277,53 +1361,18 @@ setAttrTableButtonVisible(true);
       `;
     } else if (cfg.activeTab === 'symbology') {
       body.innerHTML = `
-        <div class="space-y-1">
-          <div class="text-[10px] font-extrabold text-slate-600 uppercase">1. Mode Pewarnaan</div>
-          <select onchange="window.onQgisSymbologyModeChanged(this.value)"
+        <div class="grid grid-cols-4 items-center gap-2">
+          <span class="font-extrabold text-slate-700">Value</span>
+          <select onchange="window.onQgisCategoryFieldChanged(this.value)"
             style="background-color:#ffffff;color:#0f172a;"
-            class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-900">
-            <option value="default" ${cfg.symbologyMode === 'default' ? 'selected' : ''}>Default Q-MAPS (Status / KPP)</option>
-            <option value="single" ${cfg.symbologyMode === 'single' ? 'selected' : ''}>Single Symbol (1 Warna)</option>
-            <option value="categorized" ${cfg.symbologyMode === 'categorized' ? 'selected' : ''}>Categorized (Color by Column)</option>
+            class="col-span-3 w-full px-2 py-1 bg-white border border-amber-400 rounded-xs font-extrabold text-slate-900">
+            ${headers.map(h => `<option value="${h}" ${cfg.categoryField === h ? 'selected' : ''}>abc  ${h}</option>`).join('')}
           </select>
         </div>
 
-        ${cfg.symbologyMode === 'single' ? `
-          <div class="grid grid-cols-3 items-center gap-2">
-            <span class="font-semibold text-slate-600">Fill Color</span>
-            <input type="color" value="${cfg.singleColor}"
-              oninput="window.qgisLayerStyle.singleColor=this.value; window.applyQgisLayerStyleFromUi();"
-              onchange="window.qgisLayerStyle.singleColor=this.value; window.applyQgisLayerStyleFromUi();"
-              class="col-span-2 w-full h-7 bg-white border border-slate-300 rounded-xs cursor-pointer" />
-          </div>
-        ` : ''}
+        ${buildCategorizedQgisTableHtml()}
 
-        ${cfg.symbologyMode === 'categorized' ? `
-          <div class="grid grid-cols-3 items-center gap-2">
-            <span class="font-semibold text-slate-600">Column</span>
-            <select onchange="window.onQgisCategoryFieldChanged(this.value)"
-              style="background-color:#ffffff;color:#0f172a;"
-              class="col-span-2 w-full px-2 py-1 bg-white border border-amber-400 rounded-xs font-bold text-slate-900">
-              ${headers.map(h => `<option value="${h}" ${cfg.categoryField === h ? 'selected' : ''}>${h}</option>`).join('')}
-            </select>
-          </div>
-          ${buildCategoryLegendHtml()}
-        ` : ''}
-
-        <div class="space-y-1 pt-1 border-t border-slate-300">
-          <div class="text-[10px] font-extrabold text-slate-600 uppercase">2. Icon Peta (Marker Shape)</div>
-          <select onchange="window.qgisLayerStyle.iconType=this.value; window.applyQgisLayerStyleFromUi();"
-            style="background-color:#ffffff;color:#0f172a;"
-            class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-900">
-            <option value="default" ${cfg.iconType === 'default' ? 'selected' : ''}>🏪 Toko / Store (Default)</option>
-            <option value="circle" ${cfg.iconType === 'circle' ? 'selected' : ''}>⚪ Titik Lingkaran (Circle)</option>
-            <option value="pin" ${cfg.iconType === 'pin' ? 'selected' : ''}>📍 Pin Lokasi (Map Pin)</option>
-            <option value="diamond" ${cfg.iconType === 'diamond' ? 'selected' : ''}>💠 Berlian (Diamond)</option>
-            <option value="star" ${cfg.iconType === 'star' ? 'selected' : ''}>⭐ Bintang (Star)</option>
-          </select>
-        </div>
-
-        <div class="grid grid-cols-3 items-center gap-2">
+        <div class="grid grid-cols-3 items-center gap-2 pt-1 border-t border-slate-300">
           <span class="font-semibold text-slate-600">Size</span>
           <input type="range" min="3" max="12" step="0.5" value="${cfg.pointSize}"
             oninput="window.qgisLayerStyle.pointSize=Number(this.value); document.getElementById('qgisSizeVal').textContent=this.value+' px'; window.applyQgisLayerStyleFromUi();"
@@ -1353,11 +1402,11 @@ setAttrTableButtonVisible(true);
         </div>
 
         <div class="grid grid-cols-3 items-center gap-2">
-          <span class="font-semibold text-slate-600">Label Kolom</span>
+          <span class="font-semibold text-slate-600">Label Kolom (${headers.length})</span>
           <select onchange="window.onQgisLabelFieldChanged(this.value)"
             style="background-color:#ffffff;color:#0f172a;"
             class="col-span-2 w-full px-2 py-1 bg-white border border-blue-500 rounded-xs font-bold text-slate-900">
-            ${headers.map(h => `<option value="${h}" ${cfg.labelField === h ? 'selected' : ''}>abc  ${h}</option>`).join('')}
+            ${headers.map((h, i) => `<option value="${h}" ${cfg.labelField === h ? 'selected' : ''}>${i + 1}. ${h}</option>`).join('')}
           </select>
         </div>
 
@@ -1387,15 +1436,6 @@ setAttrTableButtonVisible(true);
     updateSpatialSelectionBadge();
   };
 
-  window.onQgisSymbologyModeChanged = async function(mode) {
-    window.qgisLayerStyle.symbologyMode = mode;
-    if (mode === 'categorized') {
-      await ensureFull81ColumnsReady();
-    }
-    window.renderQgisStyleTabBody();
-    window.applyQgisLayerStyleFromUi();
-  };
-
   window.onQgisCategoryFieldChanged = async function(colName) {
     window.qgisLayerStyle.categoryField = colName;
     await ensureFull81ColumnsReady();
@@ -1413,9 +1453,13 @@ setAttrTableButtonVisible(true);
     window.applyQgisLayerStyleFromUi();
   };
 
-  window.switchQgisStyleTab = function(tabName) {
+  window.switchQgisStyleTab = async function(tabName) {
     window.qgisLayerStyle.activeTab = tabName;
+    await ensureFull81ColumnsReady();
     window.renderQgisStyleTabBody();
+    if (tabName === 'symbology') {
+      window.applyQgisLayerStyleFromUi();
+    }
   };
 
   window.applyQgisLayerStyleFromUi = function(force = false) {
@@ -1423,8 +1467,8 @@ setAttrTableButtonVisible(true);
   };
 
   window.resetQgisLayerStyle = function() {
-    window.qgisLayerStyle.symbologyMode = 'default';
-    window.qgisLayerStyle.iconType = 'default';
+    window.qgisLayerStyle.categoryChecked = {};
+    window.qgisLayerStyle.categoryIcons = {};
     window.qgisLayerStyle.labelMode = 'default';
     window.qgisLayerStyle.pointSize = 6;
     window.qgisLayerStyle.opacity = 1.0;

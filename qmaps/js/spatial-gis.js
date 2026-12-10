@@ -1739,20 +1739,7 @@
             </div>
           </div>
 
-          <!-- Filter Kolom + Search Cepat Di Atas Quick View -->
-          <div class="grid grid-cols-12 items-center gap-1 shrink-0">
-            <select onchange="window.__quickViewFilterCol=this.value; window.__quickViewRenderLimit=200; window.renderQgisStyleTabBody();"
-              style="background-color:#ffffff;color:#0f172a;"
-              title="Filter berdasarkan kolom"
-              class="col-span-5 px-1 py-0.5 bg-white border border-sky-400 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
-              <option value="__ALL__" ${filterCol === '__ALL__' ? 'selected' : ''}>Filter: All (${headers.length})</option>
-              ${headers.map(h => `<option value="${h}" ${filterCol === h ? 'selected' : ''}>${h}</option>`).join('')}
-            </select>
-            <input type="text" value="${String(window.__quickViewFilterText || '').replace(/"/g, '&quot;')}"
-              oninput="window.__quickViewFilterText=this.value; window.__quickViewRenderLimit=200; window.renderQgisStyleTabBody();"
-              placeholder="Cari isi kolom..."
-              class="col-span-7 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[8.5px] font-semibold text-slate-800 focus:outline-none focus:border-blue-500" />
-          </div>
+         
 
           <div onscroll="window.__onQuickViewTableScroll(this)" class="flex-1 min-h-[110px] border border-slate-300 bg-white rounded-xs overflow-auto">
             <table class="border-collapse text-[8.5px] whitespace-nowrap w-full">

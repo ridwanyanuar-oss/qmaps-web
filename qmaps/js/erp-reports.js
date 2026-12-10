@@ -2,30 +2,23 @@
   if (window.__QMAPS_ERP_REPORTS_LOADED__) return;
   window.__QMAPS_ERP_REPORTS_LOADED__ = true;
 
+// =========================================================================
+  // HELPER GLOBAL 81 KOLOM CALLSHEET ASLI (DIPAKAI INQUIRY & ATTRIBUTE TABLE)
   // =========================================================================
-  // HELPER GLOBAL 67 KOLOM CALLSHEET & DROPDOWN (DIPAKAI INQUIRY & ATTRIBUTE TABLE)
-  // =========================================================================
-  const DEFAULT_67_HEADERS = [
-    'Id', 'COMPANY', 'AMO', 'WH', 'CHANNEL', 'REG', 'NAMA SR', 'NIK',
-    'WEEK', 'VISIT DAY', 'RUTE', 'CLASS', 'ADDR', 'PROVINSI', 'KABUPATEN',
-    'KECAMATAN', 'KELURAHAN', 'KODE POS', 'PHONE', 'OWNER', 'KTP', 'NPWP',
-    'LAT', 'LONG', 'CAT CH', 'SUB CLASS', 'KPP STATUS', 'OUTLET STATUS',
-    'VISIT WEEK', 'FREKUENSI', 'NO URUT', 'CREDIT LIMIT', 'TOP', 'PRICE GROUP',
-    'DISC GROUP', 'TAX', 'JOIN DATE', 'LAST VISIT', 'LAST ORDER', 'AVG OMSET',
-    'TARGET', 'ACHIEVEMENT', 'STATUS AKTIF', 'KETERANGAN', 'FOTO OUTLET',
-    'CREATED BY', 'CREATED AT', 'UPDATED BY', 'UPDATED AT', 'AREA', 'SUB AREA',
-    'RAYON', 'CLUSTER', 'ZONA', 'JARAK WH', 'WAKTU TEMPUH', 'HARI BUKA',
-    'JAM BUKA', 'JAM TUTUP', 'LUAS TOKO', 'JUMLAH KARYAWAN', 'KULKAS',
-    'RAK DISPLAY', 'COMPETITOR', 'NOTES', 'CUSTOMER', 'LEADER'
+  const EXACT_CALLSHEET_HEADERS = [
+    'Id', 'Customer', 'Company', 'Amo', 'WH', 'CH', 'REG', 'Nama SR', 'Nik', 'WK',
+    'Cycle', 'CODE', 'CAT CH', 'Address', 'PROV', 'KAB', 'KEC', 'KEL', 'Channel', 'Leader',
+    'Latitude', 'Longitude', 'Latlong Wh', 'Latlong Reg', 'Latlong', 'Chn', 'Kpp Status', 'Package', 'Favorit', 'Linkage Wholesaler',
+    'Phone', 'Virtual OTP', 'Salesman OTP', 'OTP Status', 'KTP', 'KTP ID', 'Profile', 'urlprofile', 'Latlong Update', 'Phone Validation',
+    'Outlet Status', 'Temporary Program', 'Alocattion Program', 'MDM NUMBER', 'MDM', 'CM TGT', 'CM ACT', 'EC TGT', 'EC ACT', 'TSPM PACK',
+    'PARTNER PACK', 'TOTAL PACK', 'TSPM', 'PARTNER', 'COUNT JUARA 3 SKU L2M', 'TGT VOL JUARA', 'ACT VOL JUARA', 'ECD 20', 'ESSE CHANGE 20', 'ESSE CHANGE JUICY 20',
+    'ESSE DOUBLE POP 16', 'ECD PINEAPPLE 20', 'EDP LOLLY 16', 'JUARA 3SKU L2M STATUS', 'TSPM ACTIVE OUTLET', 'TGT SKU ACTIVE', 'ACT SKU ACTIVE', 'JUARA HISTORY L2M', 'BRAND AVAILABILITY', 'JUARA KLIK GREEN GRAPE 12',
+    'JUARA KLIK BERRY 12', 'Reward Sakti Total', 'Reward Retail Sakti 1', 'Reward Retail Sakti 2', 'Qty Reward Retail Sakti 1', 'Qty Reward Retail Sakti 2', 'tabledata', 'chartcontribute', 'Trigger_WA', 'OTP_Kirim',
+    'OTP_Balasan'
   ];
 
   window.getActiveDbHeaders = function() {
-    if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0) {
-      return String(state.dbHeaders[0]).trim().toUpperCase() === 'NO'
-        ? state.dbHeaders.slice(1)
-        : state.dbHeaders;
-    }
-    return DEFAULT_67_HEADERS;
+    return EXACT_CALLSHEET_HEADERS;
   };
 
   window.getColIdxByName = function(headers, colName) {
@@ -34,29 +27,36 @@
   };
 
   window.getDbCellValue = function(o, colName, cIdx) {
-    const key = String(colName || '').trim().toUpperCase();
     const raw = Array.isArray(o.rawRow) ? o.rawRow : [];
+    const key = String(colName || '').trim().toUpperCase();
 
-    // Cocokkan kolom utama D1 terlebih dahulu agar tidak pernah tertukar
-    if (key === 'ID') return o.id || raw[0] || '-';
-    if (key === 'COMPANY') return o.company || o.name || raw[1] || '-';
-    if (key === 'AMO') return o.amo || raw[2] || '-';
-    if (key === 'WH') return o.wh || raw[3] || '-';
-    if (key === 'CHANNEL') return o.channel || o.category || raw[4] || '-';
-    if (key === 'REG' || key === 'REGION') return o.reg || raw[5] || '-';
-    if (key === 'NAMA SR') return o.srName || raw[6] || '-';
-    if (key === 'NIK') return o.srNik || raw[7] || '-';
-    if (key === 'CUSTOMER') return o.customer || (o.id && o.name ? `[${o.id}] ${o.name}` : o.id) || '-';
-    if (key === 'LAT' || key === 'LATITUDE') return (o.lat !== null && o.lat !== undefined) ? o.lat : '-';
-    if (key === 'LONG' || key === 'LONGITUDE') return (o.lng !== null && o.lng !== undefined) ? o.lng : '-';
-    if (key === 'KPP STATUS') return o.kppStatus || raw[26] || '-';
-    if (key === 'OUTLET STATUS') return o.status || raw[27] || '-';
-    if (key === 'PHONE' || key === 'NO HP') return o.phone || raw[18] || '-';
-
-    // Kolom lainnya ambil langsung dari indeks rawRow yang sejajar
-    if (cIdx >= 0 && raw[cIdx] !== undefined && raw[cIdx] !== null && raw[cIdx] !== '') {
-      return raw[cIdx];
+    // Kolom 0 ('Id'): berisi "[00169351] TMAKSUMBJM" (tersimpan di o.customer)
+    if (cIdx === 0 || key === 'ID') {
+      if (o.customer && String(o.customer).trim() !== '') return o.customer;
+      if (o.id && (o.company || o.name)) return `[${o.id}] ${o.company || o.name}`;
+      return o.id || '-';
     }
+
+    // Kolom 1..80 ('Customer' s/d 'OTP_Balasan'): sejajar 1:1 dengan rawRow[cIdx - 1]
+    const rawIdx = cIdx - 1;
+    if (rawIdx >= 0 && raw[rawIdx] !== undefined && raw[rawIdx] !== null && raw[rawIdx] !== '') {
+      return raw[rawIdx];
+    }
+
+    // Fallback dari properti terstruktur D1 jika rawRow belum ditarik (includeRaw=0)
+    if (key === 'CUSTOMER') return o.id || '-';
+    if (key === 'COMPANY') return o.company || o.name || '-';
+    if (key === 'AMO') return o.amo || '-';
+    if (key === 'WH') return o.wh || '-';
+    if (key === 'CH' || key === 'CHANNEL') return o.channel || o.category || '-';
+    if (key === 'REG') return o.reg || '-';
+    if (key === 'NAMA SR') return o.srName || '-';
+    if (key === 'NIK') return o.srNik || '-';
+    if (key === 'LATITUDE') return (o.lat !== null && o.lat !== undefined) ? o.lat : '-';
+    if (key === 'LONGITUDE') return (o.lng !== null && o.lng !== undefined) ? o.lng : '-';
+    if (key === 'KPP STATUS') return o.kppStatus || '-';
+    if (key === 'PHONE') return o.phone || '-';
+    if (key === 'OUTLET STATUS') return o.status || '-';
     return '-';
   };
 
@@ -72,6 +72,7 @@
     if (uniqueSorted.includes(currentVal)) sel.value = currentVal;
   };
 
+  
   // =========================================================================
   // MODUL 1: CUSTOMER DETAIL INQUIRY (FULL 67 KOLOM)
   // =========================================================================

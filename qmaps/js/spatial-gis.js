@@ -2011,7 +2011,7 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY SIMULATION ENGINE (CAPACITATED + OSRM REAL ROAD)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (VORONOI NON-OVERLAPPING + OSRM)
   // =========================================================================
   let aiClusterOverlayLayer = null;
 
@@ -2033,6 +2033,88 @@
     upper.pop();
     lower.pop();
     return lower.concat(upper);
+  }
+
+  // Potong poligon dengan garis tengah tegak lurus (Sutherland-Hodgman Half-Plane Clipping)
+  // Menghasilkan sel Voronoi yang 100% bersebelahan rapat tanpa pernah bertumpukan!
+  function clipPolygonByBisector(poly, siteA, siteB) {
+    if (!poly || poly.length < 3) return [];
+    const midLat = (siteA.lat + siteB.lat) * 0.5;
+    const midLng = (siteA.lng + siteB.lng) * 0.5;
+    const dLat = siteB.lat - siteA.lat;
+    const dLng = siteB.lng - siteA.lng;
+
+    const isInside = (pt) => ((pt[0] - midLat) * dLat + (pt[1] - midLng) * dLng) <= 0;
+    const intersect = (p1, p2) => {
+      const v1 = (p1[0] - midLat) * dLat + (p1[1] - midLng) * dLng;
+      const v2 = (p2[0] - midLat) * dLat + (p2[1] - midLng) * dLng;
+      const denom = v1 - v2;
+      if (Math.abs(denom) < 1e-14) return p1;
+      const t = v1 / denom;
+      return [p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])];
+    };
+
+    const output = [];
+    for (let i = 0; i < poly.length; i++) {
+      const curr = poly[i];
+      const prev = poly[(i + poly.length - 1) % poly.length];
+      const currIn = isInside(curr);
+      const prevIn = isInside(prev);
+
+      if (currIn) {
+        if (!prevIn) output.push(intersect(prev, curr));
+        output.push(curr);
+      } else if (prevIn) {
+        output.push(intersect(prev, curr));
+      }
+    }
+    return output;
+  }
+
+  // Perluas batas luar teritori sedikit agar mencakup seluruh titik tepi dengan rapi
+  function expandHullMargin(hull, marginDeg = 0.012) {
+    if (!hull || hull.length < 3) return hull;
+    const cLat = hull.reduce((s, p) => s + p[0], 0) / hull.length;
+    const cLng = hull.reduce((s, p) => s + p[1], 0) / hull.length;
+    return hull.map(p => {
+      const ang = Math.atan2(p[0] - cLat, p[1] - cLng);
+      return [p[0] + Math.sin(ang) * marginDeg, p[1] + Math.cos(ang) * marginDeg];
+    });
+  }
+
+  // Potong poligon dengan batas luar wilayah (outerHull) agar sel Voronoi tidak melebar keluar area outlet
+  function clipPolygonByConvexBoundary(subjectPoly, clipHull) {
+    let output = subjectPoly;
+    for (let i = 0; i < clipHull.length; i++) {
+      if (!output || output.length < 3) return [];
+      const edgeA = clipHull[i];
+      const edgeB = clipHull[(i + 1) % clipHull.length];
+      const inside = (p) => ((edgeB[0] - edgeA[0]) * (p[1] - edgeA[1]) - (edgeB[1] - edgeA[1]) * (p[0] - edgeA[0])) >= 0;
+      const lineIntersect = (p1, p2) => {
+        const x1 = p1[0], y1 = p1[1], x2 = p2[0], y2 = p2[1];
+        const x3 = edgeA[0], y3 = edgeA[1], x4 = edgeB[0], y4 = edgeB[1];
+        const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+        if (Math.abs(denom) < 1e-14) return p1;
+        const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+        return [x1 + t * (x2 - x1), y1 + t * (y2 - y1)];
+      };
+
+      const input = output;
+      output = [];
+      for (let j = 0; j < input.length; j++) {
+        const curr = input[j];
+        const prev = input[(j + input.length - 1) % input.length];
+        const cIn = inside(curr);
+        const pIn = inside(prev);
+        if (cIn) {
+          if (!pIn) output.push(lineIntersect(prev, curr));
+          output.push(curr);
+        } else if (pIn) {
+          output.push(lineIntersect(prev, curr));
+        }
+      }
+    }
+    return output;
   }
 
   async function fetchOsrmRoadMatrix(coordsList) {
@@ -2076,9 +2158,9 @@
 
     try {
       const points = targetOutlets.map(o => ({ outlet: o, lat: Number(o.lat), lng: Number(o.lng), cluster: 0 }));
-      const centroids = [];
-      centroids.push({ lat: points[0].lat, lng: points[0].lng });
 
+      // 1. K-Means++ Initialization agar titik pusat tersebar merata
+      const centroids = [{ lat: points[0].lat, lng: points[0].lng }];
       while (centroids.length < K) {
         let maxD = -1;
         let bestPt = points[centroids.length % N];
@@ -2096,28 +2178,39 @@
         centroids.push({ lat: bestPt.lat, lng: bestPt.lng });
       }
 
+      // 2. Spatially Compact Balanced Clustering (menjaga area tetap kompak tanpa menyeberangi area lain)
       const baseCap = Math.floor(N / K);
       const remainder = N % K;
       const maxCapPerCluster = Array.from({ length: K }, (_, i) => baseCap + (i < remainder ? 1 : 0));
 
-      for (let iter = 0; iter < 14; iter++) {
+      for (let iter = 0; iter < 16; iter++) {
         const counts = new Array(K).fill(0);
+        // Penalti kuota halus agar setiap titik tetap memilih centroid terdekat secara geografis (compact)
         const scored = points.map((p, idx) => {
           const dists = centroids.map((c, ci) => ({
             ci,
             d: Math.hypot(p.lat - c.lat, p.lng - c.lng)
           })).sort((a, b) => a.d - b.d);
-          const regret = dists.length > 1 ? (dists[1].d - dists[0].d) : dists[0].d;
-          return { idx, dists, regret };
-        }).sort((a, b) => b.regret - a.regret);
+          const ratio = dists.length > 1 ? (dists[1].d / (dists[0].d || 1e-9)) : 99;
+          return { idx, dists, ratio };
+        }).sort((a, b) => b.ratio - a.ratio);
 
         for (const item of scored) {
+          let assigned = false;
           for (const cand of item.dists) {
-            if (counts[cand.ci] < maxCapPerCluster[cand.ci]) {
+            // Izinkan toleransi kapasitas +18% agar titik tidak ditarik jauh melewati klaster tetangga
+            const softCap = Math.ceil(maxCapPerCluster[cand.ci] * 1.18);
+            if (counts[cand.ci] < softCap) {
               points[item.idx].cluster = cand.ci;
               counts[cand.ci]++;
+              assigned = true;
               break;
             }
+          }
+          if (!assigned) {
+            const fallbackCi = item.dists[0].ci;
+            points[item.idx].cluster = fallbackCi;
+            counts[fallbackCi]++;
           }
         }
 
@@ -2130,12 +2223,13 @@
         }
       }
 
+      // 3. Kalibrasi Akses Jalan Nyata via OSRM Table Matrix untuk titik perbatasan
       if (aiSt.useRealRoad && K > 1 && K <= 25) {
         const boundaryCandidates = points.filter(p => {
           const sortedC = centroids
             .map((c, ci) => ({ ci, d: Math.hypot(p.lat - c.lat, p.lng - c.lng) }))
             .sort((a, b) => a.d - b.d);
-          return sortedC.length > 1 && (sortedC[1].d / (sortedC[0].d || 1e-9)) < 1.35;
+          return sortedC.length > 1 && (sortedC[1].d / (sortedC[0].d || 1e-9)) < 1.32;
         }).slice(0, Math.max(0, 45 - K));
 
         if (boundaryCandidates.length > 0) {
@@ -2153,18 +2247,9 @@
 
               for (let ci = 0; ci < K; ci++) {
                 const rDist = roadRow[ci];
-                if (typeof rDist === 'number' && rDist > 0 && rDist < minRoadDist * 0.82) {
-                  const swapPartner = points.find(other =>
-                    other.cluster === ci &&
-                    Math.hypot(other.lat - centroids[bPt.cluster].lat, other.lng - centroids[bPt.cluster].lng) <
-                    Math.hypot(other.lat - centroids[ci].lat, other.lng - centroids[ci].lng)
-                  );
-                  if (swapPartner) {
-                    swapPartner.cluster = bPt.cluster;
-                    bestRoadCluster = ci;
-                    minRoadDist = rDist;
-                    break;
-                  }
+                if (typeof rDist === 'number' && rDist > 0 && rDist < minRoadDist * 0.85) {
+                  bestRoadCluster = ci;
+                  minRoadDist = rDist;
                 }
               }
               bPt.cluster = bestRoadCluster;
@@ -2173,20 +2258,53 @@
         }
       }
 
+      // 4. Hitung Poligon Voronoi Non-Overlapping untuk setiap Klaster
+      const allCoords = points.map(p => [p.lat, p.lng]);
+      const outerBoundary = expandHullMargin(computeConvexHull(allCoords), 0.014);
+
       const prefix = String(aiSt.tagPrefix || 'CLUSTER').trim().toUpperCase();
       const rawGroups = Array.from({ length: K }, (_, ci) => {
         const members = points.filter(p => p.cluster === ci).map(p => p.outlet);
-        const avgLat = members.length ? members.reduce((s, o) => s + Number(o.lat), 0) / members.length : 0;
-        const avgLng = members.length ? members.reduce((s, o) => s + Number(o.lng), 0) / members.length : 0;
-        return { members, avgLat, avgLng };
+        const avgLat = members.length ? members.reduce((s, o) => s + Number(o.lat), 0) / members.length : centroids[ci].lat;
+        const avgLng = members.length ? members.reduce((s, o) => s + Number(o.lng), 0) / members.length : centroids[ci].lng;
+        return { members, siteLat: avgLat, siteLng: avgLng };
       }).filter(g => g.members.length > 0)
-        .sort((a, b) => (b.avgLat - a.avgLat) || (a.avgLng - b.avgLng));
+        .sort((a, b) => (b.siteLat - a.siteLat) || (a.siteLng - b.siteLng));
 
-      // Simpan hanya properti simulasi sementara (TIDAK menyentuh rawRow / reg / wh / database sebelum Save Changes)
+      const boundingBox = [
+        [-90, -180],
+        [-90, 180],
+        [90, 180],
+        [90, -180]
+      ];
+
       aiSt.results = rawGroups.map((grp, idx) => {
         const seqNo = idx + 1;
         const tagName = `${prefix}_${String(seqNo).padStart(2, '0')}`;
         const color = QGIS_PALETTE[idx % QGIS_PALETTE.length];
+
+        // Bangun poligon Voronoi: potong boundingBox terhadap semua site tetangga, lalu potong dengan batas terluar outlet
+        let cellPoly = [...boundingBox];
+        const siteA = { lat: grp.siteLat, lng: grp.siteLng };
+        for (let j = 0; j < rawGroups.length; j++) {
+          if (idx === j) continue;
+          const siteB = { lat: rawGroups[j].siteLat, lng: rawGroups[j].siteLng };
+          cellPoly = clipPolygonByBisector(cellPoly, siteA, siteB);
+        }
+        if (outerBoundary && outerBoundary.length >= 3 && cellPoly.length >= 3) {
+          const clipped = clipPolygonByConvexBoundary(cellPoly, outerBoundary);
+          if (clipped && clipped.length >= 3) {
+            cellPoly = clipped;
+          }
+        }
+
+        // Hitung titik visual pusat poligon (pole of inaccessibility sederhana) agar badge tidak menumpuk
+        const polyLat = cellPoly.length >= 3
+          ? cellPoly.reduce((s, p) => s + p[0], 0) / cellPoly.length
+          : grp.siteLat;
+        const polyLng = cellPoly.length >= 3
+          ? cellPoly.reduce((s, p) => s + p[1], 0) / cellPoly.length
+          : grp.siteLng;
 
         grp.members.forEach((o, mIdx) => {
           o.__aiClusterTag = tagName;
@@ -2199,8 +2317,9 @@
           tagName,
           color,
           count: grp.members.length,
-          centerLat: grp.avgLat,
-          centerLng: grp.avgLng,
+          centerLat: polyLat,
+          centerLng: polyLng,
+          polygonCoords: cellPoly,
           outlets: grp.members
         };
       });
@@ -2210,7 +2329,7 @@
       renderAiClustersOnMap();
       if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
       if (typeof showToast === 'function') {
-        showToast(`Simulasi selesai: ${N} outlet dibagi ke ${aiSt.results.length} klaster (Preview on Maps aktif, data asli belum diubah).`, 'info');
+        showToast(`Simulasi selesai: ${N} outlet terbagi rapi ke ${aiSt.results.length} zona teritori tanpa bertumpukan.`, 'info');
       }
     } finally {
       aiSt.isRunning = false;
@@ -2241,29 +2360,45 @@
     if (!aiSt || !aiSt.previewOnMap) return;
 
     const results = aiSt.results || [];
+    const placedBadgePts = [];
+
     results.forEach(c => {
-      const pts = c.outlets.map(o => [Number(o.lat), Number(o.lng)]);
-      if (pts.length >= 3) {
-        const hull = computeConvexHull(pts);
-        L.polygon(hull, {
+      const poly = (c.polygonCoords && c.polygonCoords.length >= 3)
+        ? c.polygonCoords
+        : computeConvexHull(c.outlets.map(o => [Number(o.lat), Number(o.lng)]));
+
+      if (poly && poly.length >= 3) {
+        L.polygon(poly, {
           color: c.color,
           weight: 2,
+          opacity: 0.9,
           fillColor: c.color,
-          fillOpacity: 0.14,
-          dashArray: '4, 4',
+          fillOpacity: 0.16,
+          lineJoin: 'round',
           interactive: false
         }).addTo(aiClusterOverlayLayer);
       }
 
+      // Geser posisi badge secara vertikal jika terlalu dekat dengan badge klaster lain di layar
+      let badgeLatLng = L.latLng(c.centerLat, c.centerLng);
+      let pt = gojekMap.latLngToLayerPoint(badgeLatLng);
+      let guard = 0;
+      while (placedBadgePts.some(p => Math.abs(p.x - pt.x) < 95 && Math.abs(p.y - pt.y) < 22) && guard < 12) {
+        pt = L.point(pt.x, pt.y + 22);
+        guard++;
+      }
+      placedBadgePts.push(pt);
+      badgeLatLng = gojekMap.layerPointToLatLng(pt);
+
       const tagIcon = L.divIcon({
         className: 'ai-cluster-tag-badge',
-        iconSize: [130, 24],
-        iconAnchor: [65, 12],
-        html: `<div style="background:${c.color};color:#0f172a;border:1.5px solid #ffffff;border-radius:999px;padding:1px 8px;font-size:9px;font-weight:900;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.45);white-space:nowrap;">
+        iconSize: [128, 22],
+        iconAnchor: [64, 11],
+        html: `<div style="background:${c.color};color:#0f172a;border:1.5px solid #ffffff;border-radius:999px;padding:1px 7px;font-size:8.5px;font-weight:900;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,0.45);white-space:nowrap;">
           #${c.clusterNo} ${c.tagName} (${c.count})
         </div>`
       });
-      L.marker([c.centerLat, c.centerLng], { icon: tagIcon, interactive: false, zIndexOffset: 960 }).addTo(aiClusterOverlayLayer);
+      L.marker(badgeLatLng, { icon: tagIcon, interactive: false, zIndexOffset: 960 }).addTo(aiClusterOverlayLayer);
     });
   }
 
@@ -2315,7 +2450,6 @@
     const cIdx = getInquiryColIdx(headers, targetCol);
     const colUpper = targetCol.trim().toUpperCase();
 
-    // Ubah data asli & tandai dirty HANYA saat user menekan Save Changes ke DB
     window.spatialSelectedIds.clear();
     aiSt.results.forEach(c => {
       c.outlets.forEach(o => {
@@ -2394,7 +2528,6 @@
     const clickedToast = Boolean(e.target.closest('#toastBox'));
 
     if (!clickedInsidePanel && !clickedGisBtn && !clickedToast) {
-      // Jangan tutup panel saat simulasi AI Cluster aktif agar user bebas geser/zoom peta meninjau Preview on Maps
       if (window.__activeAiClusterMode) return;
 
       const hasActiveBlock =
@@ -2436,4 +2569,4 @@
     return baseOpenStyleImpl.apply(this, arguments);
   };
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
-})();
+  })();

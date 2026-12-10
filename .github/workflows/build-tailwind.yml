@@ -6,6 +6,7 @@ on:
     paths:
       - 'qmaps/index.html'
       - 'qmaps/js/**'
+      - 'qmaps/css/qmaps-theme.css'
       - 'qmaps/tailwind.config.js'
       - 'qmaps/css/tailwind-input.css'
   workflow_dispatch:
@@ -25,10 +26,17 @@ jobs:
         run: |
           npx --yes tailwindcss@3 -c tailwind.config.js -i css/tailwind-input.css -o css/tailwind.min.css --minify
 
-      - name: Commit compiled CSS
+      - name: Auto-Bump Cache Version
+        working-directory: qmaps
+        run: |
+          VER=$(date +'%Y%m%d%H%M')
+          sed -i "s/qmaps-portal-v[0-9a-zA-Z_-]*/qmaps-portal-v${VER}/g" sw.js
+          sed -i "s/?v=[0-9a-zA-Z_-]*/?v=${VER}/g" sw.js index.html
+
+      - name: Commit compiled CSS & Cache Version
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add qmaps/css/tailwind.min.css
-          git diff --staged --quiet || git commit -m "chore: auto-compile tailwind.min.css"
+          git add qmaps/css/tailwind.min.css qmaps/sw.js qmaps/index.html
+          git diff --staged --quiet || git commit -m "chore: auto-compile css & bump cache version"
           git push

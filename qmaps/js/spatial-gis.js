@@ -336,7 +336,7 @@
     if (typeof ensureErpReportsLoaded === 'function') {
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
-      await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101237');
+      await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101249');
     }
 
     attrShowSelectedOnly = window.spatialSelectedIds.size > 0;

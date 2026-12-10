@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101754');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110230');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -508,6 +508,7 @@
       }
     });
     setAttrTableButtonVisible(true);
+    window.qgisLayerStyle.activeTab = 'spatial';
     const panelPoly = document.getElementById('qgisLayerStylingPanel');
     if (panelPoly) { panelPoly.classList.remove('hidden'); panelPoly.classList.add('flex'); }
     if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
@@ -528,6 +529,7 @@
       }
     });
     setAttrTableButtonVisible(true);
+    window.qgisLayerStyle.activeTab = 'spatial';
     const panelRad = document.getElementById('qgisLayerStylingPanel');
     if (panelRad) { panelRad.classList.remove('hidden'); panelRad.classList.add('flex'); }
     if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
@@ -844,7 +846,7 @@
   };
 
   // =========================================================================
-  // UNIFIED QGIS LAYER STYLING + SPATIAL SUITE (CATEGORIZED TABLE & 81 LABELS)
+  // UNIFIED QGIS LAYER STYLING + SPATIAL SUITE (DEFAULT Q-MAPS / CATEGORIZED)
   // =========================================================================
   const QGIS_PALETTE = [
     '#22C55E', '#38BDF8', '#6366F1', '#EAB308', '#EC4899',
@@ -853,16 +855,15 @@
   ];
 
   window.qgisLayerStyle = window.qgisLayerStyle || {
-    activeTab: 'spatial',       // 'spatial' | 'symbology' | 'labels'
-    symbologyMode: 'categorized',
-    iconType: 'default',        // 'default' | 'circle' | 'pin' | 'diamond' | 'star'
-    singleColor: '#F472B6',
+    activeTab: 'symbology',     // Symbology paling atas sebagai default
+    symbologyMode: 'default',   // 'default' (Default Q-Maps) | 'categorized' (Categorized)
+    iconType: 'default',
     strokeColor: '#0F172A',
     categoryField: 'REG',
     categoryColors: {},
-    categoryIcons: {},          // per-value icon: '' | 'default' | 'circle' | 'pin' | 'diamond' | 'star'
-    categoryChecked: {},        // per-value checkbox: true | false
-    pointSize: 6,
+    categoryIcons: {},
+    categoryChecked: {},
+    pointSize: 5,
     opacity: 1.0,
     labelMode: 'default',       // 'default' | 'single' | 'none'
     labelField: 'Id',
@@ -893,7 +894,7 @@
 
   window.isQgisCategoryVisible = function(outlet) {
     const cfg = window.qgisLayerStyle;
-    if (!cfg || !cfg.categoryField) return true;
+    if (!cfg || cfg.symbologyMode !== 'categorized') return true;
     const val = getOutletCategoryVal(outlet);
     if (cfg.categoryChecked[val] === false) return false;
     return true;
@@ -902,7 +903,7 @@
   window.resolveQgisOutletColor = function(outlet, isSpatialSel, isCurrentTarget) {
     if (isSpatialSel) return '#FACC15';
     const cfg = window.qgisLayerStyle;
-    if (!cfg) return null;
+    if (!cfg || cfg.symbologyMode === 'default') return null;
     const val = getOutletCategoryVal(outlet);
     if (!cfg.categoryColors[val]) {
       cfg.categoryColors[val] = hashStringColor(val);
@@ -924,11 +925,18 @@
     const cfg = window.qgisLayerStyle;
     if (!cfg) return null;
 
+    if (cfg.symbologyMode === 'default') {
+      const isDefaultSliders = Number(cfg.pointSize) === 5 && Number(cfg.opacity) === 1;
+      if (isDefaultSliders && !customColor) return null;
+    }
+
     const val = getOutletCategoryVal(outlet);
-    const chosenIcon = cfg.categoryIcons[val] || cfg.iconType || 'default';
+    const chosenIcon = cfg.symbologyMode === 'categorized'
+      ? (cfg.categoryIcons[val] || cfg.iconType || 'default')
+      : (cfg.iconType || 'default');
     const fill = customColor || (String(outlet.kppStatus || '').toUpperCase() === 'KPP' ? '#10B981' : '#EF4444');
     const stroke = isCurrentTarget ? '#0284C7' : '#FFFFFF';
-    const sz = Math.max(16, Math.round((Number(cfg.pointSize) || 6) * 4.2));
+    const sz = Math.max(16, Math.round((Number(cfg.pointSize) || 5) * 4.5));
     const op = cfg.opacity !== undefined ? Number(cfg.opacity) : 1;
 
     if (chosenIcon === 'circle') {
@@ -1030,59 +1038,57 @@
     const allChecked = entries.length > 0 && entries.every(([val]) => cfg.categoryChecked[val] !== false);
 
     return `
-      <div class="border border-slate-300 bg-white rounded-xs overflow-hidden flex flex-col">
-        <div class="max-h-56 overflow-y-auto">
-          <table class="w-full border-collapse text-[10px]">
-            <thead class="sticky top-0 z-10 bg-[#E2E8F0] text-slate-700 font-extrabold border-b border-slate-300">
-              <tr>
-                <th class="w-7 px-1.5 py-1 text-center border-r border-slate-300" title="Select / Unselect All">
-                  <input type="checkbox" ${allChecked ? 'checked' : ''}
-                    onchange="window.toggleAllQgisCategoryItems(this.checked)" class="cursor-pointer" />
-                </th>
-                <th class="px-2 py-1 text-left border-r border-slate-300">${cfg.categoryField}</th>
-                <th class="w-11 px-1 py-1 text-center border-r border-slate-300">Color</th>
-                <th class="w-20 px-1 py-1 text-center">Icon</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-200">
-              ${entries.length === 0
-                ? `<tr><td colspan="4" class="py-4 text-center text-slate-400">Tidak ada data pada kolom ${cfg.categoryField}</td></tr>`
-                : entries.map(([val, cnt]) => {
-                    const safeVal = val.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                    const isChk = cfg.categoryChecked[val] !== false;
-                    const rowIcon = cfg.categoryIcons[val] || 'default';
-                    return `
-                      <tr class="hover:bg-blue-50/80 ${!isChk ? 'opacity-50 bg-slate-50' : ''}">
-                        <td class="px-1.5 py-1 text-center border-r border-slate-200">
-                          <input type="checkbox" ${isChk ? 'checked' : ''}
-                            onchange="window.toggleSingleQgisCategoryItem('${safeVal}', this.checked)" class="cursor-pointer" />
-                        </td>
-                        <td class="px-2 py-1 font-bold text-slate-800 border-r border-slate-200 truncate max-w-[115px]" title="${val} (${cnt})">
-                          ${val} <span class="font-normal text-slate-400">(${cnt})</span>
-                        </td>
-                        <td class="px-1 py-0.5 text-center border-r border-slate-200">
-                          <input type="color" value="${cfg.categoryColors[val]}"
-                            oninput="window.qgisLayerStyle.categoryColors['${safeVal}']=this.value; window.applyQgisLayerStyleFromUi();"
-                            onchange="window.qgisLayerStyle.categoryColors['${safeVal}']=this.value; window.applyQgisLayerStyleFromUi();"
-                            class="w-6 h-5 p-0 border border-slate-300 rounded-xs bg-transparent cursor-pointer" />
-                        </td>
-                        <td class="px-1 py-0.5 text-center">
-                          <select onchange="window.qgisLayerStyle.categoryIcons['${safeVal}']=this.value; window.applyQgisLayerStyleFromUi();"
-                            style="background-color:#ffffff;color:#0f172a;"
-                            class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs text-[9.5px] font-bold text-slate-800 cursor-pointer">
-                            <option value="default" ${rowIcon === 'default' ? 'selected' : ''}>🏪 Store</option>
-                            <option value="circle" ${rowIcon === 'circle' ? 'selected' : ''}>⚪ Circle</option>
-                            <option value="pin" ${rowIcon === 'pin' ? 'selected' : ''}>📍 Pin</option>
-                            <option value="diamond" ${rowIcon === 'diamond' ? 'selected' : ''}>💠 Diamond</option>
-                            <option value="star" ${rowIcon === 'star' ? 'selected' : ''}>⭐ Star</option>
-                          </select>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('')}
-            </tbody>
-          </table>
-        </div>
+      <div class="flex-1 min-h-0 border border-slate-300 bg-white rounded-xs overflow-y-auto">
+        <table class="w-full border-collapse text-[10px]">
+          <thead class="sticky top-0 z-10 bg-[#E2E8F0] text-slate-700 font-extrabold border-b border-slate-300">
+            <tr>
+              <th class="w-7 px-1.5 py-1 text-center border-r border-slate-300" title="Select / Unselect All">
+                <input type="checkbox" ${allChecked ? 'checked' : ''}
+                  onchange="window.toggleAllQgisCategoryItems(this.checked)" class="cursor-pointer" />
+              </th>
+              <th class="px-2 py-1 text-left border-r border-slate-300">${cfg.categoryField} (${entries.length})</th>
+              <th class="w-11 px-1 py-1 text-center border-r border-slate-300">Color</th>
+              <th class="w-20 px-1 py-1 text-center">Icon</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            ${entries.length === 0
+              ? `<tr><td colspan="4" class="py-6 text-center text-slate-400">Tidak ada data pada kolom ${cfg.categoryField}</td></tr>`
+              : entries.map(([val, cnt]) => {
+                  const safeVal = val.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                  const isChk = cfg.categoryChecked[val] !== false;
+                  const rowIcon = cfg.categoryIcons[val] || 'default';
+                  return `
+                    <tr class="hover:bg-blue-50/80 ${!isChk ? 'opacity-50 bg-slate-50' : ''}">
+                      <td class="px-1.5 py-1 text-center border-r border-slate-200">
+                        <input type="checkbox" ${isChk ? 'checked' : ''}
+                          onchange="window.toggleSingleQgisCategoryItem('${safeVal}', this.checked)" class="cursor-pointer" />
+                      </td>
+                      <td class="px-2 py-1 font-bold text-slate-800 border-r border-slate-200 truncate max-w-[115px]" title="${val} (${cnt})">
+                        ${val} <span class="font-normal text-slate-400">(${cnt})</span>
+                      </td>
+                      <td class="px-1 py-0.5 text-center border-r border-slate-200">
+                        <input type="color" value="${cfg.categoryColors[val]}"
+                          oninput="window.qgisLayerStyle.categoryColors['${safeVal}']=this.value; window.applyQgisLayerStyleFromUi();"
+                          onchange="window.qgisLayerStyle.categoryColors['${safeVal}']=this.value; window.applyQgisLayerStyleFromUi();"
+                          class="w-6 h-5 p-0 border border-slate-300 rounded-xs bg-transparent cursor-pointer" />
+                      </td>
+                      <td class="px-1 py-0.5 text-center">
+                        <select onchange="window.qgisLayerStyle.categoryIcons['${safeVal}']=this.value; window.applyQgisLayerStyleFromUi();"
+                          style="background-color:#ffffff;color:#0f172a;"
+                          class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs text-[9.5px] font-bold text-slate-800 cursor-pointer">
+                          <option value="default" ${rowIcon === 'default' ? 'selected' : ''}>🏪 Store</option>
+                          <option value="circle" ${rowIcon === 'circle' ? 'selected' : ''}>⚪ Circle</option>
+                          <option value="pin" ${rowIcon === 'pin' ? 'selected' : ''}>📍 Pin</option>
+                          <option value="diamond" ${rowIcon === 'diamond' ? 'selected' : ''}>💠 Diamond</option>
+                          <option value="star" ${rowIcon === 'star' ? 'selected' : ''}>⭐ Star</option>
+                        </select>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+          </tbody>
+        </table>
       </div>
     `;
   }
@@ -1199,7 +1205,7 @@
 
     const panelHtml = `
       <div id="qgisLayerStylingPanel"
-        style="width: 360px; height: 490px; top: 56px; right: 16px;"
+        style="width: 360px; height: 520px; top: 56px; right: 16px;"
         class="hidden fixed z-[9990] bg-[#F0F0F0] border border-slate-400 rounded-xs shadow-2xl text-[11px] text-slate-800 select-none flex flex-col overflow-hidden">
         
         <div data-resize-dir="w" title="Geser tepi kiri untuk ubah lebar" class="absolute top-0 bottom-0 left-0 w-1.5 cursor-ew-resize z-30 hover:bg-sky-400/40"></div>
@@ -1227,13 +1233,10 @@
           </div>
         </div>
 
+        <!-- Strip Urutan Baru: 1. Symbology (Paling Atas), 2. Labels, 3. Spatial Tools -->
         <div class="flex-1 min-h-0 flex overflow-hidden">
           <div class="w-10 bg-[#4A5568] flex flex-col items-center py-2 gap-2 shrink-0">
-            <button type="button" id="qgisStyleTabSpatial" onclick="switchQgisStyleTab('spatial')" title="Spatial Selection Tools"
-              class="w-7 h-7 rounded-xs flex items-center justify-center text-sm cursor-pointer transition text-slate-200 hover:bg-white/10">
-              ⬠
-            </button>
-            <button type="button" id="qgisStyleTabSymbology" onclick="switchQgisStyleTab('symbology')" title="Symbology (Warna & Icon Kolom)"
+            <button type="button" id="qgisStyleTabSymbology" onclick="switchQgisStyleTab('symbology')" title="Symbology (Default Q-Maps / Categorized)"
               class="w-7 h-7 rounded-xs flex items-center justify-center text-sm cursor-pointer transition text-slate-200 hover:bg-white/10">
               🖌️
             </button>
@@ -1241,9 +1244,13 @@
               class="w-7 h-7 rounded-xs flex items-center justify-center text-sm cursor-pointer transition text-slate-200 hover:bg-white/10">
               🏷️
             </button>
+            <button type="button" id="qgisStyleTabSpatial" onclick="switchQgisStyleTab('spatial')" title="Spatial Selection Tools"
+              class="w-7 h-7 rounded-xs flex items-center justify-center text-sm cursor-pointer transition text-slate-200 hover:bg-white/10">
+              ⬠
+            </button>
           </div>
 
-          <div id="qgisStyleBodyContent" class="flex-1 min-w-0 p-2.5 space-y-2.5 bg-[#F4F4F4] overflow-y-auto"></div>
+          <div id="qgisStyleBodyContent" class="flex-1 min-w-0 min-h-0 p-2.5 flex flex-col gap-2 bg-[#F4F4F4] overflow-hidden"></div>
         </div>
 
         <div class="bg-[#E2E8F0] border-t border-slate-300 px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0">
@@ -1287,7 +1294,7 @@
     const headers = getInquiryHeaders();
     const selCount = window.spatialSelectedIds.size;
 
-    ['Spatial', 'Symbology', 'Labels'].forEach(key => {
+    ['Symbology', 'Labels', 'Spatial'].forEach(key => {
       const btn = document.getElementById(`qgisStyleTab${key}`);
       const isAct = cfg.activeTab === key.toLowerCase();
       if (btn) {
@@ -1297,82 +1304,33 @@
       }
     });
 
-    if (cfg.activeTab === 'spatial') {
+    if (cfg.activeTab === 'symbology') {
+      const isCategorized = cfg.symbologyMode === 'categorized';
       body.innerHTML = `
-        <div class="text-[10px] font-extrabold text-[#2B547E] uppercase tracking-wider">
-          Spatial Selection Tools
-        </div>
-
-        <div class="space-y-1.5">
-          <button type="button" onclick="startSpatialSelectMode('touch')"
-            class="md:hidden w-full p-2 rounded-xs bg-amber-50 hover:bg-amber-100 border border-amber-400 text-left flex items-center gap-2.5 cursor-pointer transition">
-            <span class="text-base">👆</span>
-            <div class="min-w-0">
-              <div class="font-extrabold text-slate-900">Free Touchscreen</div>
-              <div class="text-[9.5px] text-slate-600 truncate">Coret layar HP melingkari area outlet</div>
-            </div>
-          </button>
-
-          <button type="button" onclick="startSpatialSelectMode('polygon')"
-            class="hidden md:flex w-full p-2 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2.5 cursor-pointer transition">
-            <span class="text-amber-600 font-black text-sm">⬠</span>
-            <div class="min-w-0">
-              <div class="font-extrabold text-slate-800">Select by Polygon</div>
-              <div class="text-[9.5px] text-slate-500 truncate">Klik sudut, klik kanan / Enter selesai</div>
-            </div>
-          </button>
-
-          <button type="button" onclick="startSpatialSelectMode('freehand')"
-            class="hidden md:flex w-full p-2 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2.5 cursor-pointer transition">
-            <span class="text-amber-600 font-black text-sm">✍️</span>
-            <div class="min-w-0">
-              <div class="font-extrabold text-slate-800">Select by Freehand</div>
-              <div class="text-[9.5px] text-slate-500 truncate">Tahan &amp; geser kursor melingkari area</div>
-            </div>
-          </button>
-
-          <button type="button" onclick="startSpatialSelectMode('radius')"
-            class="hidden md:flex w-full p-2 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2.5 cursor-pointer transition">
-            <span class="text-amber-600 font-black text-sm">⭕</span>
-            <div class="min-w-0">
-              <div class="font-extrabold text-slate-800">Select by Radius</div>
-              <div class="text-[9.5px] text-slate-500 truncate">Klik pusat &amp; tarik lingkaran radius</div>
-            </div>
-          </button>
-        </div>
-
-        <div class="pt-2 border-t border-slate-300 space-y-1.5">
-          <div class="text-[10px] font-extrabold text-[#2B547E] uppercase tracking-wider">
-            Attribute &amp; Selection Actions
-          </div>
-
-          <button type="button" onclick="openSpatialAttributeTable()"
-            class="w-full py-2 px-2.5 rounded-xs bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-extrabold flex items-center justify-between cursor-pointer transition shadow-2xs">
-            <span>▦ Table</span>
-            <span class="px-1.5 py-0.5 rounded-xs bg-amber-400 text-slate-950 text-[9px] font-black">${selCount} Selected</span>
-          </button>
-
-          <button type="button" onclick="clearSpatialSelection()"
-            class="w-full py-1.5 px-2.5 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
-            <span>🧹</span>
-            <span>Clear Selection</span>
-          </button>
-        </div>
-      `;
-    } else if (cfg.activeTab === 'symbology') {
-      body.innerHTML = `
-        <div class="grid grid-cols-4 items-center gap-2">
-          <span class="font-extrabold text-slate-700">Value</span>
-          <select onchange="window.onQgisCategoryFieldChanged(this.value)"
+        <!-- Dropdown Paling Atas: Default Q-Maps vs Categorized -->
+        <div class="shrink-0">
+          <select onchange="window.onQgisSymbologyModeChanged(this.value)"
             style="background-color:#ffffff;color:#0f172a;"
-            class="col-span-3 w-full px-2 py-1 bg-white border border-amber-400 rounded-xs font-extrabold text-slate-900">
-            ${headers.map(h => `<option value="${h}" ${cfg.categoryField === h ? 'selected' : ''}>abc  ${h}</option>`).join('')}
+            class="w-full px-2 py-1.5 bg-white border border-slate-400 rounded-xs font-extrabold text-slate-900 cursor-pointer">
+            <option value="default" ${!isCategorized ? 'selected' : ''}>Default Q-Maps</option>
+            <option value="categorized" ${isCategorized ? 'selected' : ''}>Categorized</option>
           </select>
         </div>
 
-        ${buildCategorizedQgisTableHtml()}
+        <!-- Pilihan Value (Hanya Muncul Saat Categorized Dipilih) -->
+        ${isCategorized ? `
+          <div class="grid grid-cols-4 items-center gap-2 shrink-0">
+            <span class="font-extrabold text-slate-700">Value</span>
+            <select onchange="window.onQgisCategoryFieldChanged(this.value)"
+              style="background-color:#ffffff;color:#0f172a;"
+              class="col-span-3 w-full px-2 py-1 bg-white border border-amber-400 rounded-xs font-extrabold text-slate-900 cursor-pointer">
+              ${headers.map(h => `<option value="${h}" ${cfg.categoryField === h ? 'selected' : ''}>abc  ${h}</option>`).join('')}
+            </select>
+          </div>
+        ` : ''}
 
-        <div class="grid grid-cols-3 items-center gap-2 pt-1 border-t border-slate-300">
+        <!-- Style (Size & Opacity) Dipindah Tepat Di Bawah Value -->
+        <div class="grid grid-cols-3 items-center gap-2 pt-1 border-t border-slate-300 shrink-0">
           <span class="font-semibold text-slate-600">Size</span>
           <input type="range" min="3" max="12" step="0.5" value="${cfg.pointSize}"
             oninput="window.qgisLayerStyle.pointSize=Number(this.value); document.getElementById('qgisSizeVal').textContent=this.value+' px'; window.applyQgisLayerStyleFromUi();"
@@ -1380,60 +1338,143 @@
           <span id="qgisSizeVal" class="font-mono text-right font-bold">${cfg.pointSize} px</span>
         </div>
 
-        <div class="grid grid-cols-3 items-center gap-2">
+        <div class="grid grid-cols-3 items-center gap-2 pb-1 border-b border-slate-300 shrink-0">
           <span class="font-semibold text-slate-600">Opacity</span>
           <input type="range" min="0.1" max="1" step="0.05" value="${cfg.opacity}"
             oninput="window.qgisLayerStyle.opacity=Number(this.value); document.getElementById('qgisOpVal').textContent=Math.round(this.value*100)+'%'; window.applyQgisLayerStyleFromUi();"
             class="w-full" />
           <span id="qgisOpVal" class="font-mono text-right font-bold">${Math.round(cfg.opacity * 100)}%</span>
         </div>
+
+        <!-- Tabel Unique Value Memanjang Penuh Ke Bawah Dengan Scrollbar Di Dalam Frame -->
+        ${isCategorized
+          ? buildCategorizedQgisTableHtml()
+          : `<div class="flex-1 flex items-center justify-center text-center text-[10px] text-slate-400 px-3">
+               Mode <b>Default Q-Maps</b> aktif (Status / KPP).<br/>Pilih <b>Categorized</b> di atas untuk menampilkan daftar nilai unik per kolom.
+             </div>`
+        }
+      `;
+    } else if (cfg.activeTab === 'labels') {
+      body.innerHTML = `
+        <div class="space-y-2 overflow-y-auto flex-1 pr-0.5">
+          <div class="space-y-1">
+            <div class="text-[10px] font-extrabold text-slate-600 uppercase">Mode Label Peta</div>
+            <select onchange="window.qgisLayerStyle.labelMode=this.value; window.renderQgisStyleTabBody(); window.applyQgisLayerStyleFromUi();"
+              style="background-color:#ffffff;color:#0f172a;"
+              class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-900">
+              <option value="default" ${cfg.labelMode === 'default' ? 'selected' : ''}>Default Labels (Zoom ≥ 16)</option>
+              <option value="single" ${cfg.labelMode === 'single' ? 'selected' : ''}>Single Labels (Tampil Terus)</option>
+              <option value="none" ${cfg.labelMode === 'none' ? 'selected' : ''}>No Labels (Sembunyikan)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-3 items-center gap-2">
+            <span class="font-semibold text-slate-600">Label Kolom (${headers.length})</span>
+            <select onchange="window.onQgisLabelFieldChanged(this.value)"
+              style="background-color:#ffffff;color:#0f172a;"
+              class="col-span-2 w-full px-2 py-1 bg-white border border-blue-500 rounded-xs font-bold text-slate-900">
+              ${headers.map((h, i) => `<option value="${h}" ${cfg.labelField === h ? 'selected' : ''}>${i + 1}. ${h}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="grid grid-cols-3 items-center gap-2">
+            <span class="font-semibold text-slate-600">Font Size</span>
+            <input type="number" min="7" max="22" value="${cfg.labelSize}"
+              oninput="window.qgisLayerStyle.labelSize=Number(this.value)||10; window.applyQgisLayerStyleFromUi();"
+              onchange="window.qgisLayerStyle.labelSize=Number(this.value)||10; window.applyQgisLayerStyleFromUi();"
+              class="col-span-2 w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-900" />
+          </div>
+
+          <div class="grid grid-cols-3 items-center gap-2">
+            <span class="font-semibold text-slate-600">Text Color</span>
+            <input type="color" value="${cfg.labelColor}"
+              oninput="window.qgisLayerStyle.labelColor=this.value; window.applyQgisLayerStyleFromUi();"
+              onchange="window.qgisLayerStyle.labelColor=this.value; window.applyQgisLayerStyleFromUi();"
+              class="col-span-2 w-full h-7 bg-white border border-slate-300 rounded-xs cursor-pointer" />
+          </div>
+
+          <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer pt-1">
+            <input type="checkbox" ${cfg.labelBuffer ? 'checked' : ''}
+              onchange="window.qgisLayerStyle.labelBuffer=this.checked; window.applyQgisLayerStyleFromUi();" />
+            <span>Text Buffer (Outline Putih)</span>
+          </label>
+        </div>
       `;
     } else {
       body.innerHTML = `
-        <div class="space-y-1">
-          <div class="text-[10px] font-extrabold text-slate-600 uppercase">Mode Label Peta</div>
-          <select onchange="window.qgisLayerStyle.labelMode=this.value; window.renderQgisStyleTabBody(); window.applyQgisLayerStyleFromUi();"
-            style="background-color:#ffffff;color:#0f172a;"
-            class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-900">
-            <option value="default" ${cfg.labelMode === 'default' ? 'selected' : ''}>Default Labels (Zoom ≥ 16)</option>
-            <option value="single" ${cfg.labelMode === 'single' ? 'selected' : ''}>Single Labels (Tampil Terus)</option>
-            <option value="none" ${cfg.labelMode === 'none' ? 'selected' : ''}>No Labels (Sembunyikan)</option>
-          </select>
-        </div>
+        <div class="space-y-2 overflow-y-auto flex-1 pr-0.5">
+          <div class="text-[10px] font-extrabold text-[#2B547E] uppercase tracking-wider">
+            Spatial Selection Tools
+          </div>
 
-        <div class="grid grid-cols-3 items-center gap-2">
-          <span class="font-semibold text-slate-600">Label Kolom (${headers.length})</span>
-          <select onchange="window.onQgisLabelFieldChanged(this.value)"
-            style="background-color:#ffffff;color:#0f172a;"
-            class="col-span-2 w-full px-2 py-1 bg-white border border-blue-500 rounded-xs font-bold text-slate-900">
-            ${headers.map((h, i) => `<option value="${h}" ${cfg.labelField === h ? 'selected' : ''}>${i + 1}. ${h}</option>`).join('')}
-          </select>
-        </div>
+          <div class="space-y-1.5">
+            <button type="button" onclick="startSpatialSelectMode('touch')"
+              class="md:hidden w-full p-2 rounded-xs bg-amber-50 hover:bg-amber-100 border border-amber-400 text-left flex items-center gap-2.5 cursor-pointer transition">
+              <span class="text-base">👆</span>
+              <div class="min-w-0">
+                <div class="font-extrabold text-slate-900">Free Touchscreen</div>
+                <div class="text-[9.5px] text-slate-600 truncate">Coret layar HP melingkari area outlet</div>
+              </div>
+            </button>
 
-        <div class="grid grid-cols-3 items-center gap-2">
-          <span class="font-semibold text-slate-600">Font Size</span>
-          <input type="number" min="7" max="22" value="${cfg.labelSize}"
-            oninput="window.qgisLayerStyle.labelSize=Number(this.value)||10; window.applyQgisLayerStyleFromUi();"
-            onchange="window.qgisLayerStyle.labelSize=Number(this.value)||10; window.applyQgisLayerStyleFromUi();"
-            class="col-span-2 w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-900" />
-        </div>
+            <button type="button" onclick="startSpatialSelectMode('polygon')"
+              class="hidden md:flex w-full p-2 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2.5 cursor-pointer transition">
+              <span class="text-amber-600 font-black text-sm">⬠</span>
+              <div class="min-w-0">
+                <div class="font-extrabold text-slate-800">Select by Polygon</div>
+                <div class="text-[9.5px] text-slate-500 truncate">Klik sudut, klik kanan / Enter selesai</div>
+              </div>
+            </button>
 
-        <div class="grid grid-cols-3 items-center gap-2">
-          <span class="font-semibold text-slate-600">Text Color</span>
-          <input type="color" value="${cfg.labelColor}"
-            oninput="window.qgisLayerStyle.labelColor=this.value; window.applyQgisLayerStyleFromUi();"
-            onchange="window.qgisLayerStyle.labelColor=this.value; window.applyQgisLayerStyleFromUi();"
-            class="col-span-2 w-full h-7 bg-white border border-slate-300 rounded-xs cursor-pointer" />
-        </div>
+            <button type="button" onclick="startSpatialSelectMode('freehand')"
+              class="hidden md:flex w-full p-2 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2.5 cursor-pointer transition">
+              <span class="text-amber-600 font-black text-sm">✍️</span>
+              <div class="min-w-0">
+                <div class="font-extrabold text-slate-800">Select by Freehand</div>
+                <div class="text-[9.5px] text-slate-500 truncate">Tahan &amp; geser kursor melingkari area</div>
+              </div>
+            </button>
 
-        <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer pt-1">
-          <input type="checkbox" ${cfg.labelBuffer ? 'checked' : ''}
-            onchange="window.qgisLayerStyle.labelBuffer=this.checked; window.applyQgisLayerStyleFromUi();" />
-          <span>Text Buffer (Outline Putih)</span>
-        </label>
+            <button type="button" onclick="startSpatialSelectMode('radius')"
+              class="hidden md:flex w-full p-2 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2.5 cursor-pointer transition">
+              <span class="text-amber-600 font-black text-sm">⭕</span>
+              <div class="min-w-0">
+                <div class="font-extrabold text-slate-800">Select by Radius</div>
+                <div class="text-[9.5px] text-slate-500 truncate">Klik pusat &amp; tarik lingkaran radius</div>
+              </div>
+            </button>
+          </div>
+
+          <div class="pt-2 border-t border-slate-300 space-y-1.5">
+            <div class="text-[10px] font-extrabold text-[#2B547E] uppercase tracking-wider">
+              Attribute &amp; Selection Actions
+            </div>
+
+            <button type="button" onclick="openSpatialAttributeTable()"
+              class="w-full py-2 px-2.5 rounded-xs bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-extrabold flex items-center justify-between cursor-pointer transition shadow-2xs">
+              <span>▦ Table</span>
+              <span class="px-1.5 py-0.5 rounded-xs bg-amber-400 text-slate-950 text-[9px] font-black">${selCount} Selected</span>
+            </button>
+
+            <button type="button" onclick="clearSpatialSelection()"
+              class="w-full py-1.5 px-2.5 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
+              <span>🧹</span>
+              <span>Clear Selection</span>
+            </button>
+          </div>
+        </div>
       `;
     }
     updateSpatialSelectionBadge();
+  };
+
+  window.onQgisSymbologyModeChanged = async function(mode) {
+    window.qgisLayerStyle.symbologyMode = mode;
+    if (mode === 'categorized') {
+      await ensureFull81ColumnsReady();
+    }
+    window.renderQgisStyleTabBody();
+    window.applyQgisLayerStyleFromUi();
   };
 
   window.onQgisCategoryFieldChanged = async function(colName) {
@@ -1455,11 +1496,10 @@
 
   window.switchQgisStyleTab = async function(tabName) {
     window.qgisLayerStyle.activeTab = tabName;
-    await ensureFull81ColumnsReady();
-    window.renderQgisStyleTabBody();
-    if (tabName === 'symbology') {
-      window.applyQgisLayerStyleFromUi();
+    if (tabName === 'symbology' && window.qgisLayerStyle.symbologyMode === 'categorized') {
+      await ensureFull81ColumnsReady();
     }
+    window.renderQgisStyleTabBody();
   };
 
   window.applyQgisLayerStyleFromUi = function(force = false) {
@@ -1467,10 +1507,11 @@
   };
 
   window.resetQgisLayerStyle = function() {
+    window.qgisLayerStyle.symbologyMode = 'default';
     window.qgisLayerStyle.categoryChecked = {};
     window.qgisLayerStyle.categoryIcons = {};
     window.qgisLayerStyle.labelMode = 'default';
-    window.qgisLayerStyle.pointSize = 6;
+    window.qgisLayerStyle.pointSize = 5;
     window.qgisLayerStyle.opacity = 1.0;
     window.qgisLayerStyle.labelSize = 10;
     window.qgisLayerStyle.labelColor = '#0F172A';

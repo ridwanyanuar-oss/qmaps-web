@@ -63,7 +63,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101731');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101719');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -487,14 +487,16 @@
         window.spatialSelectedIds.add(String(o.id));
       }
     });
-    setAttrTableButtonVisible(true);
+
+
+setAttrTableButtonVisible(true);
+    const panelPoly = document.getElementById('qgisLayerStylingPanel');
+    if (panelPoly) { panelPoly.classList.remove('hidden'); panelPoly.classList.add('flex'); }
+    if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
     updateSpatialSelectionBadge();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
     if (typeof showToast === 'function') {
       showToast(`${window.spatialSelectedIds.size} outlet terpilih di dalam area seleksi.`, 'success');
-    }
-    if (window.spatialSelectedIds.size > 0) {
-      window.__spatialOpenAttrImpl();
     }
   }
 
@@ -508,15 +510,17 @@
       }
     });
     setAttrTableButtonVisible(true);
+    const panelRad = document.getElementById('qgisLayerStylingPanel');
+    if (panelRad) { panelRad.classList.remove('hidden'); panelRad.classList.add('flex'); }
+    if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
     updateSpatialSelectionBadge();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
     if (typeof showToast === 'function') {
       showToast(`${window.spatialSelectedIds.size} outlet terpilih dalam radius ${formatDistanceText(radiusM)}.`, 'success');
     }
-    if (window.spatialSelectedIds.size > 0) {
-      window.__spatialOpenAttrImpl();
-    }
   }
+
+    
 
   window.__spatialOpenAttrImpl = async function() {
     ensureSpatialAttrModalInjected();
@@ -1106,7 +1110,7 @@
 
     const panelHtml = `
       <div id="qgisLayerStylingPanel"
-        style="width: 340px; height: 470px; top: 56px; left: 54px;"
+        style="width: 340px; height: 470px; top: 56px; right: 16px;"
         class="hidden fixed z-[9990] bg-[#F0F0F0] border border-slate-400 rounded-xs shadow-2xl text-[11px] text-slate-800 select-none flex flex-col overflow-hidden">
         
         <!-- Edge & Corner Resize Handles -->
@@ -1260,7 +1264,7 @@
 
           <button type="button" onclick="openSpatialAttributeTable()"
             class="w-full py-2 px-2.5 rounded-xs bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-extrabold flex items-center justify-between cursor-pointer transition shadow-2xs">
-            <span>▦ Open Attribute Table</span>
+            <span>▦ Table</span>
             <span class="px-1.5 py-0.5 rounded-xs bg-amber-400 text-slate-950 text-[9px] font-black">${selCount} Selected</span>
           </button>
 

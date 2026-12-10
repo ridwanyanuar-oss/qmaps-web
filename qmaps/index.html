@@ -2773,12 +2773,13 @@ async function requestCameraAndMicPermission() {
               </button>
             </div>
 
-            
-            
 
-            <!-- TOMBOL BIRU LOKASI TERKINI (TETAP BERDIRI SENDIRI DI KANAN BAWAH) -->
-            <button id="locateGpsBtn" type="button" title="Fokus ke Lokasi Saya"
-              class="absolute right-3 bottom-4 z-40 w-9 h-9 rounded-lg bg-white hover:bg-slate-50 shadow-md border border-slate-300 text-blue-600 flex items-center justify-center transition cursor-pointer">
+
+            
+         <!-- TOMBOL BIRU LOKASI TERKINI (GLASS BENING DI KANAN BAWAH) -->
+        <button id="locateGpsBtn" type="button" title="Fokus ke Lokasi Saya"
+          style="top: auto; bottom: 18px; right: 12px; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);"
+          class="absolute right-3 bottom-4 z-40 w-9 h-9 rounded-lg bg-slate-950/55 hover:bg-slate-900/75 shadow-lg border border-white/30 text-sky-300 flex items-center justify-center transition cursor-pointer">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                 <circle cx="12" cy="12" r="3.5" fill="currentColor" />
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3M2 12h3m14 0h3" />

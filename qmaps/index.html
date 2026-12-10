@@ -6593,6 +6593,7 @@ const activeTargetInfo = (state.lat !== null && state.lng !== null && !state.isS
         const isKppPin = kppValMap === 'KPP';
         if (currentOutletSubFilter === 'KPP' && !isKppPin) return;
         if (currentOutletSubFilter === 'NON_KPP' && isKppPin) return;
+        if (typeof window.isQgisCategoryVisible === 'function' && !window.isQgisCategoryVisible(outlet)) return;
 
         if (!isCurrentTarget) {
           if (renderedCount >= MAX_MAP_MARKERS) return;

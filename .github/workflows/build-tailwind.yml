@@ -26,17 +26,17 @@ jobs:
         run: |
           npx --yes tailwindcss@3 -c tailwind.config.js -i css/tailwind-input.css -o css/tailwind.min.css --minify
 
-      - name: Auto-Bump Cache Version
+      - name: Auto-Bump Cache Version Across All Files
         working-directory: qmaps
         run: |
           VER=$(date +'%Y%m%d%H%M')
           sed -i "s/qmaps-portal-v[0-9a-zA-Z_-]*/qmaps-portal-v${VER}/g" sw.js
-          sed -i "s/?v=[0-9a-zA-Z_-]*/?v=${VER}/g" sw.js index.html
+          sed -i "s/?v=[0-9a-zA-Z_-]*/?v=${VER}/g" sw.js index.html js/*.js
 
       - name: Commit compiled CSS & Cache Version
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add qmaps/css/tailwind.min.css qmaps/sw.js qmaps/index.html
+          git add qmaps/css/tailwind.min.css qmaps/sw.js qmaps/index.html qmaps/js/
           git diff --staged --quiet || git commit -m "chore: auto-compile css & bump cache version"
           git push

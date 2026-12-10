@@ -13,42 +13,59 @@
   let radiusCenterLL = null;
   let attrShowSelectedOnly = true;
 
-  const FALLBACK_DB_HEADERS = [
-    'No', 'Id', 'AMO', 'REGION', 'WH', 'NIK', 'NAMA SR', 'REG', 'CUSTOMER', 'COMPANY',
-    'ADDR', 'LAT', 'LONG', 'CHANNEL', 'CAT CH', 'CLASS', 'KPP STATUS', 'OUTLET STATUS'
+  // 67 Kolom Asli Callsheet (Indeks 0..66 persis sesuai rawRow D1)
+  const CALLSHEET_67_HEADERS = [
+    'CUSTOMER', 'Id', 'COMPANY', 'AMO', 'WH', 'CHANNEL', 'REG', 'NAMA SR', 'NIK', 'LEADER',
+    'ADDR', 'KELURAHAN', 'KECAMATAN', 'KABUPATEN', 'PROVINSI', 'KODE POS', 'PHONE', 'OWNER', 'KTP', 'NPWP',
+    'LAT', 'LONG', 'CAT CH', 'CLASS', 'SUB CLASS', 'TYPE', 'KPP STATUS', 'OUTLET STATUS', 'VISIT DAY', 'VISIT WEEK',
+    'FREKUENSI', 'RUTE', 'NO URUT', 'CREDIT LIMIT', 'TOP', 'PRICE GROUP', 'DISC GROUP', 'TAX', 'JOIN DATE', 'LAST VISIT',
+    'LAST ORDER', 'AVG OMSET', 'TARGET', 'ACHIEVEMENT', 'STATUS AKTIF', 'KETERANGAN', 'FOTO OUTLET', 'CREATED BY', 'CREATED AT', 'UPDATED BY',
+    'UPDATED AT', 'AREA', 'SUB AREA', 'RAYON', 'CLUSTER', 'ZONA', 'JARAK WH', 'WAKTU TEMPUH', 'HARI BUKA', 'JAM BUKA',
+    'JAM TUTUP', 'LUAS TOKO', 'JUMLAH KARYAWAN', 'KULKAS', 'RAK DISPLAY', 'COMPETITOR', 'NOTES'
   ];
 
   function safeGetDbHeaders() {
-    if (typeof window.getActiveDbHeaders === 'function') return window.getActiveDbHeaders();
-    if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0) return state.dbHeaders;
-    return FALLBACK_DB_HEADERS;
+    if (typeof window.getActiveDbHeaders === 'function') {
+      const hList = window.getActiveDbHeaders();
+      if (Array.isArray(hList) && hList.length > 0) {
+        // Buang header 'No' di awal agar tidak bentrok dengan kolom nomor urut modal
+        return String(hList[0]).trim().toUpperCase() === 'NO' ? hList.slice(1) : hList;
+      }
+    }
+    if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0) {
+      return String(state.dbHeaders[0]).trim().toUpperCase() === 'NO' ? state.dbHeaders.slice(1) : state.dbHeaders;
+    }
+    return CALLSHEET_67_HEADERS;
   }
 
   function safeGetColIdx(headers, colName) {
-    if (typeof window.getColIdxByName === 'function') return window.getColIdxByName(headers, colName);
     const target = String(colName || '').trim().toUpperCase();
     return headers.findIndex(h => String(h || '').trim().toUpperCase() === target);
   }
 
   function safeGetCellValue(o, colName, cIdx) {
-    if (typeof window.getDbCellValue === 'function') return window.getDbCellValue(o, colName, cIdx);
+    const key = String(colName || '').trim().toUpperCase();
+
+    // Pemetaan eksplisit untuk kolom utama agar tidak pernah tertukar indeks
+    if (key === 'CUSTOMER') return o.customer || (Array.isArray(o.rawRow) && o.rawRow[0]) || o.id || '-';
+    if (key === 'ID') return o.id || (Array.isArray(o.rawRow) && o.rawRow[1]) || '-';
+    if (key === 'COMPANY') return o.company || o.name || (Array.isArray(o.rawRow) && o.rawRow[2]) || '-';
+    if (key === 'AMO') return o.amo || (Array.isArray(o.rawRow) && o.rawRow[3]) || '-';
+    if (key === 'WH') return o.wh || (Array.isArray(o.rawRow) && o.rawRow[4]) || '-';
+    if (key === 'CHANNEL') return o.channel || o.category || (Array.isArray(o.rawRow) && o.rawRow[5]) || '-';
+    if (key === 'REG' || key === 'REGION') return o.reg || (Array.isArray(o.rawRow) && o.rawRow[6]) || '-';
+    if (key === 'NAMA SR') return o.srName || (Array.isArray(o.rawRow) && o.rawRow[7]) || '-';
+    if (key === 'NIK') return o.srNik || (Array.isArray(o.rawRow) && o.rawRow[8]) || '-';
+    if (key === 'PHONE' || key === 'NO HP') return o.phone || (Array.isArray(o.rawRow) && o.rawRow[16]) || '-';
+    if (key === 'LAT' || key === 'LATITUDE') return (o.lat !== null && o.lat !== undefined) ? o.lat : '-';
+    if (key === 'LONG' || key === 'LONGITUDE') return (o.lng !== null && o.lng !== undefined) ? o.lng : '-';
+    if (key === 'KPP STATUS') return o.kppStatus || (Array.isArray(o.rawRow) && o.rawRow[26]) || '-';
+    if (key === 'OUTLET STATUS') return o.status || (Array.isArray(o.rawRow) && o.rawRow[27]) || '-';
+
+    // Untuk kolom ke-10 s/d ke-67 ambil langsung dari indeks rawRow yang sejajar
     if (Array.isArray(o.rawRow) && cIdx >= 0 && o.rawRow[cIdx] !== undefined && o.rawRow[cIdx] !== '') {
       return o.rawRow[cIdx];
     }
-    const key = String(colName || '').trim().toUpperCase();
-    if (key === 'ID' || key === 'CUSTOMER') return o.customer || o.id || '-';
-    if (key === 'AMO') return o.amo || '-';
-    if (key === 'REGION' || key === 'REG') return o.reg || '-';
-    if (key === 'WH') return o.wh || '-';
-    if (key === 'NIK') return o.srNik || '-';
-    if (key === 'NAMA SR') return o.srName || '-';
-    if (key === 'COMPANY') return o.name || '-';
-    if (key === 'ADDR') return o.address || '-';
-    if (key === 'LAT') return o.lat ?? '-';
-    if (key === 'LONG') return o.lng ?? '-';
-    if (key === 'CHANNEL' || key === 'CAT CH') return o.category || '-';
-    if (key === 'KPP STATUS') return o.kppStatus || '-';
-    if (key === 'OUTLET STATUS') return o.status || '-';
     return '-';
   }
 
@@ -343,12 +360,6 @@
   window.openSpatialAttributeTable = async function() {
     ensureSpatialAttrModalInjected();
 
-    if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
-      try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101223');
-      } catch (_) {}
-    }
-
     attrShowSelectedOnly = window.spatialSelectedIds.size > 0;
     const toggleBtn = document.getElementById('attrToggleSelectedOnlyBtn');
     if (toggleBtn) {
@@ -377,8 +388,9 @@
     const colSelect = document.getElementById('bulkEditColumnSelect');
     if (colSelect) {
       colSelect.innerHTML = '<option value="" style="background-color:#ffffff;color:#0f172a;">-- Pilih Nama Kolom --</option>';
-      headers.forEach((h, idx) => {
-        if (idx <= 1) return;
+      headers.forEach((h) => {
+        const hUp = String(h || '').trim().toUpperCase();
+        if (hUp === 'NO' || hUp === 'ID' || hUp === 'CUSTOMER') return;
         const opt = document.createElement('option');
         opt.value = h;
         opt.textContent = h;
@@ -420,7 +432,6 @@
 
     const headers = safeGetDbHeaders();
     const cIdx = safeGetColIdx(headers, colName);
-    if (cIdx < 0) return;
 
     const uniqueVals = new Set();
     (state.outlets || []).forEach(o => {
@@ -459,7 +470,7 @@
             onchange="toggleSelectAllAttrRows(this.checked)" class="cursor-pointer" />
         </th>
         <th style="width:45px;" class="border-r border-slate-300 px-2 py-1.5 text-center bg-[#CBD5E1]">No</th>
-        ${headers.map(h => `<th style="width:120px;min-width:120px;" class="border-r border-slate-300 px-2 py-1.5 text-center truncate" title="${h}">${h}</th>`).join('')}
+        ${headers.map(h => `<th style="width:125px;min-width:125px;" class="border-r border-slate-300 px-2 py-1.5 text-center truncate" title="${h}">${h}</th>`).join('')}
       </tr>
     `;
 
@@ -477,7 +488,7 @@
 
       const cells = headers.map((h, cIdx) => {
         const val = safeGetCellValue(o, h, cIdx);
-        return `<td style="width:120px;min-width:120px;max-width:120px;" class="border-r border-slate-300/60 px-2 py-1 truncate" title="${val || '-'}">${val || '-'}</td>`;
+        return `<td style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-300/60 px-2 py-1 truncate" title="${val || '-'}">${val || '-'}</td>`;
       }).join('');
 
       return `
@@ -542,15 +553,16 @@
       }
       if (cIdx >= 0) o.rawRow[cIdx] = newValue;
 
-      if (colUpper === 'REG') o.reg = newValue;
+      if (colUpper === 'REG' || colUpper === 'REGION') o.reg = newValue;
       else if (colUpper === 'WH') o.wh = newValue;
       else if (colUpper === 'AMO') o.amo = newValue;
-      else if (colUpper === 'COMPANY') o.name = newValue;
-      else if (colUpper === 'CHANNEL' || colUpper === 'CAT CH') o.category = newValue;
+      else if (colUpper === 'COMPANY') { o.company = newValue; o.name = newValue; }
+      else if (colUpper === 'CHANNEL' || colUpper === 'CAT CH') { o.channel = newValue; o.category = newValue; }
       else if (colUpper === 'KPP STATUS') o.kppStatus = newValue;
       else if (colUpper === 'OUTLET STATUS') o.status = newValue;
       else if (colUpper === 'NAMA SR') o.srName = newValue;
       else if (colUpper === 'NIK') o.srNik = newValue;
+      else if (colUpper === 'PHONE' || colUpper === 'NO HP') o.phone = newValue;
 
       window.spatialDirtyOutletIds.add(idStr);
       updatedCount++;

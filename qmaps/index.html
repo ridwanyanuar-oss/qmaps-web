@@ -6773,36 +6773,73 @@ const activeTargetInfo = (state.lat !== null && state.lng !== null && !state.isS
           return;
         }
 
-        // MODE 2: Ikon Toko SVG Detail dengan Auto-Scale sesuai Zoom (zoom >= 14)
-        const isKpp = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
-        const storeSvg = isKpp ? `
-          <svg viewBox="0 0 44 44" width="${isCurrentTarget ? 30 : 26}" height="${isCurrentTarget ? 30 : 26}" style="width:${isCurrentTarget ? 30 : 26}px;height:${isCurrentTarget ? 30 : 26}px;display:block;" xmlns="http://www.w3.org/2000/svg">
-            <rect x="7" y="16" width="30" height="22" rx="2.5" fill="#FFFFFF" stroke="#065F46" stroke-width="2"/>
-            <rect x="11" y="21" width="10" height="8" rx="1.2" fill="#ECFDF5" stroke="#059669" stroke-width="1.3"/>
-            <rect x="24" y="21" width="9" height="16" rx="1.2" fill="#10B981" stroke="#065F46" stroke-width="1.3"/>
-            <circle cx="26" cy="29.5" r="0.9" fill="#ECFDF5"/>
-            <path d="M3 16 L8 6 L36 6 L41 16 Z" fill="#059669" stroke="#065F46" stroke-width="1.5" stroke-linejoin="round"/>
-            <path d="M3 16 Q8 19.5 13 16 Q17.5 19.5 22 16 Q26.5 19.5 31 16 Q36 19.5 41 16" fill="#059669" stroke="#065F46" stroke-width="1.3"/>
-            <text x="22" y="13.8" text-anchor="middle" fill="#FFFFFF" font-family="Plus Jakarta Sans, Inter, sans-serif" font-weight="900" font-size="7.2" letter-spacing="0.6">KPP</text>
-          </svg>
-        ` : getOutletStoreSvg(outlet.status, isCurrentTarget);
+        // MODE 2: Ikon Peta Detail (Mendukung Pilihan Icon & Warna dari Layer Styling)
 
-        const labelColor = stCfg.labelColor || (isCurrentTarget ? '#0284C7' : (isKpp ? '#047857' : '#0F172A'));
-        const labelFontSize = stCfg.labelSize ? `${stCfg.labelSize}px` : '9px';
-        const labelText = stCfg.labelMode === 'none'
-          ? ''
-          : (customPinLabel !== null ? customPinLabel : (state.isSupervisorOrAbove ? `${outlet.reg} • ${outlet.id}` : outlet.id));
-        const targetClass = isCurrentTarget ? 'is-target-label' : '';
-        const outletScale = isCurrentTarget ? Math.max(0.55, zScale) : zScale;
+const isKpp = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
 
-        const pinHtml = `
-          <div style="width:82px;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${outletScale.toFixed(3)});transform-origin:center bottom;transition:transform 0.18s ease;">
-            <span class="outlet-id-label ${targetClass}" style="color:${labelColor};font-size:${labelFontSize};line-height:1;margin-bottom:1px;white-space:nowrap;">
-              ${labelText}
-            </span>
-            ${storeSvg}
-          </div>
-        `;
+const customIconSvg = (typeof window.resolveQgisOutletIconSvg === 'function')
+
+? window.resolveQgisOutletIconSvg(outlet, customPinColor, isCurrentTarget)
+
+: null;
+
+
+
+const storeSvg = customIconSvg || (isKpp ? `
+
+<svg viewBox="0 0 44 44" width="${isCurrentTarget ? 30 : 26}" height="${isCurrentTarget ? 30 : 26}" style="width:${isCurrentTarget ? 30 : 26}px;height:${isCurrentTarget ? 30 : 26}px;display:block;" xmlns="http://www.w3.org/2000/svg">
+
+<rect x="7" y="16" width="30" height="22" rx="2.5" fill="#FFFFFF" stroke="#065F46" stroke-width="2"/>
+
+<rect x="11" y="21" width="10" height="8" rx="1.2" fill="#ECFDF5" stroke="#059669" stroke-width="1.3"/>
+
+<rect x="24" y="21" width="9" height="16" rx="1.2" fill="#10B981" stroke="#065F46" stroke-width="1.3"/>
+
+<circle cx="26" cy="29.5" r="0.9" fill="#ECFDF5"/>
+
+<path d="M3 16 L8 6 L36 6 L41 16 Z" fill="#059669" stroke="#065F46" stroke-width="1.5" stroke-linejoin="round"/>
+
+<path d="M3 16 Q8 19.5 13 16 Q17.5 19.5 22 16 Q26.5 19.5 31 16 Q36 19.5 41 16" fill="#059669" stroke="#065F46" stroke-width="1.3"/>
+
+<text x="22" y="13.8" text-anchor="middle" fill="#FFFFFF" font-family="Plus Jakarta Sans, Inter, sans-serif" font-weight="900" font-size="7.2" letter-spacing="0.6">KPP</text>
+
+</svg>
+
+` : getOutletStoreSvg(outlet.status, isCurrentTarget));
+
+
+
+const labelColor = stCfg.labelColor || (isCurrentTarget ? '#0284C7' : (isKpp ? '#047857' : '#0F172A'));
+
+const labelFontSize = stCfg.labelSize ? `${stCfg.labelSize}px` : '9px';
+
+const labelText = stCfg.labelMode === 'none'
+
+? ''
+
+: (customPinLabel !== null ? customPinLabel : (state.isSupervisorOrAbove ? `${outlet.reg} • ${outlet.id}` : outlet.id));
+
+const targetClass = isCurrentTarget ? 'is-target-label' : '';
+
+const outletScale = isCurrentTarget ? Math.max(0.55, zScale) : zScale;
+
+
+
+const pinHtml = `
+
+<div style="width:82px;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;cursor:pointer;transform:scale(${outletScale.toFixed(3)});transform-origin:center bottom;transition:transform 0.18s ease;">
+
+<span class="outlet-id-label ${targetClass}" style="color:${labelColor};font-size:${labelFontSize};line-height:1;margin-bottom:1px;white-space:nowrap;">
+
+${labelText}
+
+</span>
+
+${storeSvg}
+
+</div>
+
+`;
 
         
         const markerIcon = L.divIcon({
@@ -11035,7 +11072,7 @@ const origSwitchTab = window.switchTab;
 
   
 
-    <!-- CALL GIS -->
+<!-- CALL GIS -->
 <script>
 (function() {
   window.spatialSelectedIds = new Set();
@@ -11046,7 +11083,7 @@ const origSwitchTab = window.switchTab;
     if (window.__QMAPS_SPATIAL_GIS_LOADED__) return Promise.resolve();
     if (spatialModulePromise) return spatialModulePromise;
 
-    spatialModulePromise = window.loadExternalScriptOnce('js/spatial-gis.js?v=202612101630');
+    spatialModulePromise = window.loadExternalScriptOnce('js/spatial-gis.js?v=202612110030');
     return spatialModulePromise;
   }
 
@@ -11058,28 +11095,38 @@ const origSwitchTab = window.switchTab;
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#gisMenuWrap')) {
       document.getElementById('qgisSelectDropdown')?.classList.add('hidden');
+      document.getElementById('gisBtnArrow')?.classList.remove('rotate-90');
     }
   });
 
   window.startSpatialSelectMode = async function(mode) {
     await ensureSpatialGisLoaded();
-    window.startSpatialSelectMode(mode);
+    if (typeof window.__spatialStartModeImpl === 'function') {
+      window.__spatialStartModeImpl(mode);
+    }
   };
 
   window.clearSpatialSelection = async function() {
     await ensureSpatialGisLoaded();
-    window.clearSpatialSelection();
+    if (typeof window.__spatialClearImpl === 'function') {
+      window.__spatialClearImpl();
+    }
   };
 
   window.openSpatialAttributeTable = async function() {
     await ensureSpatialGisLoaded();
-    window.openSpatialAttributeTable();
+    if (typeof window.__spatialOpenAttrImpl === 'function') {
+      window.__spatialOpenAttrImpl();
+    }
   };
 
   window.openQgisLayerStylingPanel = async function() {
     document.getElementById('qgisSelectDropdown')?.classList.add('hidden');
+    document.getElementById('gisBtnArrow')?.classList.remove('rotate-90');
     await ensureSpatialGisLoaded();
-    window.openQgisLayerStylingPanel();
+    if (typeof window.__spatialOpenStyleImpl === 'function') {
+      window.__spatialOpenStyleImpl();
+    }
   };
 
   document.addEventListener('keydown', (e) => {
@@ -11091,6 +11138,8 @@ const origSwitchTab = window.switchTab;
 })();
 </script>
 <!-- CLOSE GIS -->
+    
+
 
 <script>
   if ('serviceWorker' in navigator) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qmaps-portal-v20261210-2';
+const CACHE_NAME = 'qmaps-portal-v20261211';
 
 const CORE_ASSETS = [
   './',

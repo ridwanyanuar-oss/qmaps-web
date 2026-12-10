@@ -113,6 +113,7 @@
   function setAttrTableButtonVisible(isVisible) {
     const attrBtn = document.getElementById('qgisAttrTableBtn');
     if (!attrBtn) return;
+    attrBtn.style.display = isVisible ? 'flex' : 'none';
     attrBtn.classList.toggle('hidden', !isVisible);
     attrBtn.classList.toggle('flex', isVisible);
   }
@@ -291,17 +292,16 @@
     e.preventDefault();
     isFreehandDrawing = false;
 
-    if (tempDrawPoints.length >= 3) {
-      selectOutletsInsidePolygon(tempDrawPoints);
-      setAttrTableButtonVisible(true);
-    } else if (typeof showToast === 'function') {
-      showToast('Coretan area terlalu kecil, silakan ulangi melingkari area outlet.', 'warning');
-    }
-
     cleanupMapDrawListeners();
     activeSpatialMode = null;
     const lbl = document.getElementById('qgisActiveToolLabel');
     if (lbl) lbl.textContent = 'GIS';
+
+    if (tempDrawPoints.length >= 3) {
+      selectOutletsInsidePolygon(tempDrawPoints);
+    } else if (typeof showToast === 'function') {
+      showToast('Coretan area terlalu kecil, silakan ulangi melingkari area outlet.', 'warning');
+    }
   }
 
   function onPolygonClick(e) {
@@ -330,12 +330,11 @@
 
   function onPolygonFinish() {
     if (tempDrawPoints.length < 3) return;
-    selectOutletsInsidePolygon(tempDrawPoints);
-    setAttrTableButtonVisible(true);
     cleanupMapDrawListeners();
     activeSpatialMode = null;
     const lbl = document.getElementById('qgisActiveToolLabel');
     if (lbl) lbl.textContent = 'GIS';
+    selectOutletsInsidePolygon(tempDrawPoints);
   }
 
   function onFreehandOrRadiusDown(e) {
@@ -375,19 +374,18 @@
     if (!isFreehandDrawing) return;
     isFreehandDrawing = false;
 
-    if (activeSpatialMode === 'freehand' && tempDrawPoints.length >= 3) {
-      selectOutletsInsidePolygon(tempDrawPoints);
-      setAttrTableButtonVisible(true);
-    } else if (activeSpatialMode === 'radius' && radiusCenterLL) {
-      const rMeters = calcDistanceMeters(radiusCenterLL.lat, radiusCenterLL.lng, e.latlng.lat, e.latlng.lng) || 50;
-      selectOutletsInsideRadius(radiusCenterLL.lat, radiusCenterLL.lng, rMeters);
-      setAttrTableButtonVisible(true);
-    }
-
+    const finishedMode = activeSpatialMode;
     cleanupMapDrawListeners();
     activeSpatialMode = null;
     const lbl = document.getElementById('qgisActiveToolLabel');
     if (lbl) lbl.textContent = 'GIS';
+
+    if (finishedMode === 'freehand' && tempDrawPoints.length >= 3) {
+      selectOutletsInsidePolygon(tempDrawPoints);
+    } else if (finishedMode === 'radius' && radiusCenterLL) {
+      const rMeters = calcDistanceMeters(radiusCenterLL.lat, radiusCenterLL.lng, e.latlng.lat, e.latlng.lng) || 50;
+      selectOutletsInsideRadius(radiusCenterLL.lat, radiusCenterLL.lng, rMeters);
+    }
   }
 
   function selectOutletsInsidePolygon(polyCoords) {
@@ -398,10 +396,14 @@
         window.spatialSelectedIds.add(String(o.id));
       }
     });
+    setAttrTableButtonVisible(true);
     updateSpatialSelectionBadge();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
     if (typeof showToast === 'function') {
       showToast(`${window.spatialSelectedIds.size} outlet terpilih di dalam area seleksi.`, 'success');
+    }
+    if (window.spatialSelectedIds.size > 0) {
+      window.openSpatialAttributeTable();
     }
   }
 
@@ -414,10 +416,14 @@
         window.spatialSelectedIds.add(String(o.id));
       }
     });
+    setAttrTableButtonVisible(true);
     updateSpatialSelectionBadge();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
     if (typeof showToast === 'function') {
       showToast(`${window.spatialSelectedIds.size} outlet terpilih dalam radius ${formatDistanceText(radiusM)}.`, 'success');
+    }
+    if (window.spatialSelectedIds.size > 0) {
+      window.openSpatialAttributeTable();
     }
   }
 

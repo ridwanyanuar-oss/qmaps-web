@@ -9,8 +9,6 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin=""></script>
   <script src="https://unpkg.com/globe.gl@2.35.1/dist/globe.gl.min.js" crossorigin=""></script>
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js" crossorigin=""></script>
 
@@ -10352,156 +10350,24 @@ function switchLeftSidebarMode(mode) {
       });
     }
 
-    let dbCurrentPage = 1;
-    let dbFilteredRows = [];
 
-    const DEFAULT_CALLSHEET_HEADERS = [
-      'Id','Customer','Company','Amo','WH','CH','REG','Nama SR','Nik','WK','Cycle','CODE','CAT CH',
-      'Address','PROV','KAB','KEC','KEL','Channel','Leader','Latitude','Longitude','Latlong Wh',
-      'Latlong Reg','Latlong','Chn','Kpp Status','Package','Favorit','Linkage Wholesaler','Phone',
-      'Virtual OTP','Salesman OTP','OTP Status','KTP','KTP ID','Profile','urlprofile','Latlong Update',
-      'Phone Validation','Outlet Status','Temporary Program','Alocattion Program','MDM NUMBER','MDM',
-      'CM TGT','CM ACT','EC TGT','EC ACT','TSPM PACK','PARTNER PACK','TOTAL PACK','TSPM','PARTNER',
-      'COUNT JUARA 3 SKU L2M','TGT VOL JUARA','ACT VOL JUARA','ECD 20','ESSE CHANGE 20',
-      'ESSE CHANGE JUICY 20','ESSE DOUBLE POP 16','ECD PINEAPPLE 20','EDP LOLLY 16',
-      'JUARA 3SKU L2M STATUS','TSPM ACTIVE OUTLET','TGT SKU ACTIVE','ACT SKU ACTIVE',
-      'JUARA HISTORY L2M','BRAND AVAILABILITY','JUARA KLIK GREEN GRAPE 12','JUARA KLIK BERRY 12'
-    ];
 
-    function getActiveDbHeaders() {
-      return (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0)
-        ? state.dbHeaders
-        : DEFAULT_CALLSHEET_HEADERS;
+// =========================================================================
+    // LAZY LOADER MODUL LAPORAN & DATABASE (js/erp-reports.js)
+    // =========================================================================
+    let erpReportsPromise = null;
+    function ensureErpReportsLoaded() {
+      if (window.__QMAPS_ERP_REPORTS_LOADED__) return Promise.resolve();
+      if (erpReportsPromise) return erpReportsPromise;
+      erpReportsPromise = window.loadExternalScriptOnce('js/erp-reports.js?v=20261210');
+      return erpReportsPromise;
     }
 
-    function getColIdxByName(headers, targetName) {
-      const target = targetName.toUpperCase();
-      return headers.findIndex(h => String(h || '').trim().toUpperCase() === target);
-    }
-
-    function populateDbSelect(selectId, values) {
-      const sel = document.getElementById(selectId);
-      if (!sel || sel.options.length > 1) return;
-      [...new Set(values.filter(Boolean))].sort().forEach(v => {
-        const opt = document.createElement('option');
-        opt.value = v;
-        opt.textContent = v;
-        sel.appendChild(opt);
-      });
-    }
-
-    let dbHasQueried = false;
-
-    let dbLoadingCounterTimer = null;
-
-    function updateDbLoadingProgress(currentRows, totalRows, statusText = '') {
-      const counterEl = document.getElementById('dbLoadingRowCounter');
-      const pctEl = document.getElementById('dbLoadingPercentText');
-      const barEl = document.getElementById('dbLoadingProgressBar');
-      const labelEl = document.querySelector('#dbLoadingOverlay > span');
-
-      const safeTotal = Math.max(1, Number(totalRows) || DB_BATCH_LIMIT);
-      const safeCurrent = Math.min(safeTotal, Math.max(0, Number(currentRows) || 0));
-      const pct = Math.min(100, Math.max(0, Math.round((safeCurrent / safeTotal) * 100)));
-
-      if (labelEl && statusText) labelEl.textContent = statusText;
-      if (counterEl) {
-        counterEl.textContent = `${safeCurrent.toLocaleString('id-ID')} / ${safeTotal.toLocaleString('id-ID')} rows`;
-      }
-      if (pctEl) pctEl.textContent = `${pct}%`;
-      if (barEl) barEl.style.width = `${pct}%`;
-    }
-
-    function setDbInquiryState(isSearching) {
-      const btn = document.getElementById('dbInquiryBtn');
-      const addBtn = document.getElementById('dbAddInquiryBtn');
-      const label = document.getElementById('dbInquiryLabel');
-      const overlay = document.getElementById('dbLoadingOverlay');
-
-      if (btn) {
-        btn.disabled = isSearching;
-        if (isSearching) {
-          btn.classList.remove('bg-[#4A5568]', 'hover:bg-slate-700', 'text-white', 'border-slate-500');
-          btn.classList.add('bg-[#DC2626]', 'text-[#FACC15]', 'border-red-800');
-        } else {
-          btn.classList.remove('bg-[#DC2626]', 'text-[#FACC15]', 'border-red-800');
-          btn.classList.add('bg-[#4A5568]', 'hover:bg-slate-700', 'text-white', 'border-slate-500');
-        }
-      }
-      if (addBtn && isSearching) addBtn.disabled = true;
-      if (label) {
-        label.classList.toggle('text-[#FACC15]', isSearching);
-        label.classList.toggle('text-white', !isSearching);
-      }
-      if (overlay) {
-        overlay.classList.toggle('hidden', !isSearching);
-        overlay.classList.toggle('flex', isSearching);
-      }
-    }
-
-    const DB_BATCH_LIMIT = 5000;
-    let dbVisibleLimit = DB_BATCH_LIMIT;
-
-    function updateDbAddInquiryButtonState() {
-      const total = dbFilteredRows.length;
-      const loaded = Math.min(total, dbVisibleLimit);
-      const showingEl = document.getElementById('dbShowingLabel');
-      const addBtn = document.getElementById('dbAddInquiryBtn');
-
-      if (showingEl) {
-        showingEl.textContent = `(${loaded.toLocaleString('id-ID')} / ${total.toLocaleString('id-ID')} rows loaded)`;
-      }
-      if (!addBtn) return;
-
-      if (loaded < total) {
-        const sisa = total - loaded;
-        const nextBatch = Math.min(DB_BATCH_LIMIT, sisa);
-        addBtn.disabled = false;
-        addBtn.textContent = `Additional Inquiry (+${nextBatch.toLocaleString('id-ID')})`;
-        addBtn.className = 'px-2.5 py-0.5 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-600 text-[10px] font-bold rounded-xs cursor-pointer transition-colors shrink-0 shadow-2xs';
-      } else {
-        addBtn.disabled = true;
-        addBtn.textContent = 'Additional Inquiry';
-        addBtn.className = 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed transition-colors shrink-0';
-      }
-    }
-
-    async function loadMoreCustomerDatabase() {
-      const total = dbFilteredRows.length;
-      if (dbVisibleLimit >= total) return;
-
-      const prevLoaded = dbVisibleLimit;
-      const targetLimit = Math.min(total, dbVisibleLimit + DB_BATCH_LIMIT);
-      const STEP_CHUNK = 1000;
-
-      setDbInquiryState(true);
-      updateDbLoadingProgress(prevLoaded, targetLimit, 'Memuat Baris Tambahan...');
-
-      try {
-        while (dbVisibleLimit < targetLimit) {
-          await new Promise(r => requestAnimationFrame(() => setTimeout(r, 35)));
-          dbVisibleLimit = Math.min(targetLimit, dbVisibleLimit + STEP_CHUNK);
-          renderCustomerDatabaseTable();
-          updateDbAddInquiryButtonState();
-          updateDbLoadingProgress(dbVisibleLimit, targetLimit, `Menampilkan ${dbVisibleLimit.toLocaleString('id-ID')} rows...`);
-        }
-
-        updateDbLoadingProgress(dbVisibleLimit, targetLimit, 'Selesai!');
-        await new Promise(r => setTimeout(r, 120));
-        showToast(`Menampilkan ${dbVisibleLimit.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} baris (+${(dbVisibleLimit - prevLoaded).toLocaleString('id-ID')} rows).`, 'info');
-      } finally {
-        setDbInquiryState(false);
-      }
-    }
-
-function getLvlHierarchyList() {
+    function getLvlHierarchyList() {
       if (Array.isArray(cachedOrgUsers) && cachedOrgUsers.length > 0) return cachedOrgUsers;
       try {
         const saved = JSON.parse(localStorage.getItem('qmaps_org_users') || '[]');
-        if (Array.isArray(saved) && saved.length > 0) {
-          cachedOrgUsers = saved;
-          return saved;
-        }
+        if (Array.isArray(saved) && saved.length > 0) { cachedOrgUsers = saved; return saved; }
       } catch (e) {}
       return [];
     }
@@ -10518,363 +10384,47 @@ function getLvlHierarchyList() {
           }
         } catch (e) {}
       }
-
       const curUser = state.currentUser || {};
-    const isSrLevel = (u) => {
-      const p = String((u && u.position) || '').trim().toUpperCase();
-      return p === 'SR' || p.startsWith('SR-');
-    };
+      const isSrLevel = (u) => {
+        const p = String((u && u.position) || '').trim().toUpperCase();
+        return p === 'SR' || p.startsWith('SR-');
+      };
+      const srRows = lvlList.filter(isSrLevel);
+      const leaderNamesSet = new Set(
+        lvlList.filter(u => !isSrLevel(u)).flatMap(u => [u.name, u.region])
+          .map(v => String(v || '').trim().toUpperCase()).filter(Boolean)
+      );
+      lvlList.forEach(u => {
+        const lName = String((u && u.leader) || '').trim().toUpperCase();
+        if (lName) leaderNamesSet.add(lName);
+      });
 
-    const srRows = lvlList.filter(isSrLevel);
-    const leaderNamesSet = new Set(
-      lvlList
-        .filter(u => !isSrLevel(u))
-        .flatMap(u => [u.name, u.region])
-        .map(v => String(v || '').trim().toUpperCase())
-        .filter(Boolean)
-    );
-    lvlList.forEach(u => {
-      const lName = String((u && u.leader) || '').trim().toUpperCase();
-      if (lName) leaderNamesSet.add(lName);
-    });
+      const amoVals = srRows.map(u => u.amo).filter(v => v && v !== '-');
+      const whVals = srRows.map(u => u.wh).filter(v => v && v !== '-' && !leaderNamesSet.has(String(v).trim().toUpperCase()));
+      const regVals = srRows.map(u => u.region)
+        .concat(Array.isArray(state.allowedRegions) ? state.allowedRegions : [])
+        .concat(isSrLevel(curUser) ? [curUser.region] : [])
+        .filter(v => v && v !== '-' && !leaderNamesSet.has(String(v).trim().toUpperCase()));
 
-    const amoVals = srRows.map(u => u.amo).filter(v => v && v !== '-');
-    const whVals = srRows
-      .map(u => u.wh)
-      .filter(v => v && v !== '-' && !leaderNamesSet.has(String(v).trim().toUpperCase()));
-    const regVals = srRows
-      .map(u => u.region)
-      .concat(Array.isArray(state.allowedRegions) ? state.allowedRegions : [])
-      .concat(isSrLevel(curUser) ? [curUser.region] : [])
-      .filter(v => v && v !== '-' && !leaderNamesSet.has(String(v).trim().toUpperCase()));
-
-      // Isi Dropdown di Menu Customer Detail Inquiry (Amo, WH & REG)
-    populateDbSelect('dbFilterAmo', amoVals);
-    populateDbSelect('dbFilterWh', whVals);
-    populateDbSelect('dbFilterRegion', regVals);
-
-      // Isi Dropdown di Menu Salesman Program Detail View (Amo, WH, Region)
+      populateDbSelect('dbFilterAmo', amoVals);
+      populateDbSelect('dbFilterWh', whVals);
+      populateDbSelect('dbFilterRegion', regVals);
       populateDbSelect('sdFilterAmo', amoVals);
       populateDbSelect('sdFilterWh', whVals);
       populateDbSelect('sdFilterRegion', regVals);
     }
 
-    function openCustomerDatabase() {
-      const viewerSection = document.getElementById('tab-mymenu-viewer');
-      if (viewerSection) {
-        viewerSection.classList.add('hidden');
-        viewerSection.classList.remove('flex');
-      }
-      ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
-        const el = document.getElementById(`tab-${t}`);
-        if (el) el.classList.add('hidden');
-      });
-
-      const sdSection = document.getElementById('tab-salesdetail');
-      if (sdSection) {
-        sdSection.classList.add('hidden');
-        sdSection.classList.remove('flex');
-      }
-
-      const dbSection = document.getElementById('tab-database');
-      if (dbSection) {
-        dbSection.classList.remove('hidden');
-        dbSection.classList.add('flex');
-      }
-
-      const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
-    if (breadcrumb) breadcrumb.textContent = '[SMSAA002M1] Customers Information MNT. > Customer Detail Inquiry.';
-
-    populateFiltersFromLvl();
-    refreshDbFilterDropdowns();
-
-      const headers = getActiveDbHeaders();
-      const tbl = document.getElementById('customerDatabaseTable');
-      if (tbl) {
-        tbl.style.width = `${40 + (headers.length * 110)}px`;
-      }
-      const thead = document.getElementById('customerDatabaseTableHead');
-      if (thead) {
-        thead.innerHTML = `
-          <tr>
-            <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
-            ${headers.map(h => `<th style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${h}">${h}</th>`).join('')}
-          </tr>
-        `;
-      }
-
-      dbHasQueried = false;
-      dbFilteredRows = [];
-      dbCurrentPage = 1;
-      dbVisibleLimit = DB_BATCH_LIMIT;
-      setDbInquiryState(false);
-      updateDbAddInquiryButtonState();
-
-      const tbody = document.getElementById('customerDatabaseTableBody');
-      if (tbody) {
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="${headers.length + 1}" class="py-12 text-center text-slate-400 font-semibold">
-              Klik tombol <b>Inquiry</b> untuk menampilkan data (maksimal 5.000 rows per tarikan)...
-            </td>
-          </tr>
-        `;
-      }
+    async function openCustomerDatabase() {
+      await ensureErpReportsLoaded();
+      window.openCustomerDatabase();
     }
 
-    function refreshDbFilterDropdowns() {
-      const headers = getActiveDbHeaders();
-      const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
-      const amoIdx = getColIdxByName(headers, 'Amo');
-      const whIdx = getColIdxByName(headers, 'WH');
-      const regIdx = getColIdxByName(headers, 'REG');
-      const chnIdx = getColIdxByName(headers, 'Channel');
-      const stIdx = getColIdxByName(headers, 'Outlet Status');
-      const kppIdx = getColIdxByName(headers, 'Kpp Status');
-populateDbSelect('dbFilterAmo', allOutlets.map(o => o.rawRow?.[amoIdx] || o.amo));
-
-      populateDbSelect('dbFilterWh', allOutlets.map(o => o.rawRow?.[whIdx] || o.wh));
-      populateDbSelect('dbFilterRegion', allOutlets.map(o => o.rawRow?.[regIdx] || o.reg));
-      populateDbSelect('dbFilterChannel', allOutlets.map(o => o.rawRow?.[chnIdx] || o.channel));
-      populateDbSelect('dbFilterStatus', allOutlets.map(o => o.rawRow?.[stIdx] || o.status));
-      populateDbSelect('dbFilterKpp', allOutlets.map(o => o.rawRow?.[kppIdx] || o.kppStatus));
+    async function openSalesDetailView() {
+      await ensureErpReportsLoaded();
+      window.openSalesDetailView();
     }
 
-    async function runCustomerDatabaseInquiry() {
-      dbVisibleLimit = 0;
-      setDbInquiryState(true);
-      const estimatedTotal = Math.max(1, state.outlets.length || DB_BATCH_LIMIT);
-      updateDbLoadingProgress(0, estimatedTotal, 'Menghubungi Server Callsheet...');
-
-      try {
-        const hasValidRawRow = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
-        if (!hasValidRawRow && state.currentUser) {
-          await loadCallsheetCustomers(state.currentUser.region, false, true, (prog) => {
-            const estRows = Math.round(estimatedTotal * (prog.ratio || 0));
-            const statusMsg = prog.phase === 'downloading'
-              ? `Mengunduh Callsheet (${Math.round((prog.bytesLoaded || 0) / 1024)} KB)...`
-              : 'Memproses Data Customer...';
-            updateDbLoadingProgress(estRows, estimatedTotal, statusMsg);
-          });
-        }
-
-        refreshDbFilterDropdowns();
-        dbHasQueried = true;
-
-        dbVisibleLimit = DB_BATCH_LIMIT;
-        filterCustomerDatabase(true);
-
-        const totalCount = dbFilteredRows.length || 0;
-        const targetBatch = Math.min(totalCount, DB_BATCH_LIMIT);
-
-        if (targetBatch > 0) {
-          dbVisibleLimit = 0;
-          const STEP_CHUNK = 1000;
-          while (dbVisibleLimit < targetBatch) {
-            dbVisibleLimit = Math.min(targetBatch, dbVisibleLimit + STEP_CHUNK);
-            renderCustomerDatabaseTable();
-            updateDbAddInquiryButtonState();
-            updateDbLoadingProgress(dbVisibleLimit, targetBatch, `Menyusun Tabel (${dbVisibleLimit.toLocaleString('id-ID')} rows)...`);
-            await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
-          }
-        }
-
-        updateDbLoadingProgress(targetBatch, Math.max(1, targetBatch), 'Selesai!');
-        await new Promise(r => setTimeout(r, 120));
-
-        if (totalCount > targetBatch) {
-          showToast(`Menampilkan ${targetBatch.toLocaleString('id-ID')} dari ${totalCount.toLocaleString('id-ID')} baris. Klik "Additional Inquiry" untuk menarik 5.000 baris berikutnya.`, 'info');
-        } else {
-          showToast(`Total ${totalCount.toLocaleString('id-ID')} baris customer berhasil ditampilkan.`, 'success');
-        }
-      } finally {
-        setDbInquiryState(false);
-      }
-    }
-
-    function filterCustomerDatabase(resetPage = false) {
-      if (!dbHasQueried) return;
-      if (resetPage) {
-        dbCurrentPage = 1;
-        dbVisibleLimit = DB_BATCH_LIMIT;
-      }
-      const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
-      const headers = getActiveDbHeaders();
-
-      const idIdx = getColIdxByName(headers, 'Id');
-      const custIdx = getColIdxByName(headers, 'Customer');
-      const compIdx = getColIdxByName(headers, 'Company');
-      const amoIdx = getColIdxByName(headers, 'Amo');
-      const whIdx = getColIdxByName(headers, 'WH');
-      const regIdx = getColIdxByName(headers, 'REG');
-      const srIdx = getColIdxByName(headers, 'Nama SR');
-      const nikIdx = getColIdxByName(headers, 'Nik');
-      const chnIdx = getColIdxByName(headers, 'Channel');
-      const stIdx = getColIdxByName(headers, 'Outlet Status');
-      const kppIdx = getColIdxByName(headers, 'Kpp Status');
-
-      const fAmo = (document.getElementById('dbFilterAmo')?.value || 'ALL').toUpperCase();
-      const fWh = (document.getElementById('dbFilterWh')?.value || 'ALL').toUpperCase();
-      const fReg = (document.getElementById('dbFilterRegion')?.value || 'ALL').toUpperCase();
-      const fChn = (document.getElementById('dbFilterChannel')?.value || 'ALL').toUpperCase();
-      const fId = (document.getElementById('dbFilterCustId')?.value || '').trim().toUpperCase();
-      const fSt = (document.getElementById('dbFilterStatus')?.value || 'ALL').toUpperCase();
-      const fName = (document.getElementById('dbFilterName')?.value || '').trim().toUpperCase();
-      const fKpp = (document.getElementById('dbFilterKpp')?.value || 'ALL').toUpperCase();
-      const fSr = (document.getElementById('dbFilterSr')?.value || '').trim().toUpperCase();
-
-      dbFilteredRows = allOutlets.filter(o => {
-        const r = o.rawRow || [];
-        const vAmo = String(r[amoIdx] || o.amo || '').toUpperCase();
-        const vWh = String(r[whIdx] || '').toUpperCase();
-        const vReg = String(r[regIdx] || o.reg || '').toUpperCase();
-        const vChn = String(r[chnIdx] || '').toUpperCase();
-        const vId = `${r[idIdx] || o.id || ''} ${r[custIdx] || ''}`.toUpperCase();
-        const vName = String(r[compIdx] || o.name || '').toUpperCase();
-        const vSt = String(r[stIdx] || '').toUpperCase();
-        const vKpp = String(r[kppIdx] || o.kppStatus || '').toUpperCase();
-        const vSr = `${r[srIdx] || ''} ${r[nikIdx] || ''}`.toUpperCase();
-
-        if (fAmo !== 'ALL' && vAmo !== fAmo) return false;
-        if (fWh !== 'ALL' && vWh !== fWh) return false;
-        if (fReg !== 'ALL' && vReg !== fReg) return false;
-        if (fChn !== 'ALL' && vChn !== fChn) return false;
-        if (fId && !vId.includes(fId)) return false;
-        if (fName && !vName.includes(fName)) return false;
-        if (fSt !== 'ALL' && vSt !== fSt) return false;
-        if (fKpp !== 'ALL' && vKpp !== fKpp) return false;
-        if (fSr && !vSr.includes(fSr)) return false;
-        return true;
-      });
-      if (resetPage) {
-        const sb = document.getElementById('dbScrollContainer');
-        if (sb) sb.scrollTop = 0;
-      }
-
-      updateDbAddInquiryButtonState();
-      renderCustomerDatabaseTable();
-    }
-
-    const DB_ROW_HEIGHT = 23; // Tinggi standar 1 baris (px)
-    function getDbCellValue(o, headerName, cIdx) {
-      if (Array.isArray(o.rawRow) && o.rawRow.length > cIdx && o.rawRow[cIdx] !== '') {
-        return o.rawRow[cIdx];
-      }
-      const key = String(headerName || '').trim().toUpperCase();
-      const map = {
-        'ID': o.id,
-        'CUSTOMER': o.customer || o.id,
-        'COMPANY': o.name || o.company,
-        'WH': o.wh,
-        'REG': o.reg || o.region,
-        'NAMA SR': o.srName || o.salesman,
-        'NIK': o.srNik || o.nik,
-        'ADDRESS': o.address,
-        'CHANNEL': o.channel,
-        'LATITUDE': o.lat,
-        'LONGITUDE': o.lng,
-        'KPP STATUS': o.kppStatus,
-        'PHONE': o.phone,
-        'OUTLET STATUS': o.status
-      };
-      return map[key] ?? '';
-    }
-
-    function renderCustomerDatabaseTable() {
-      const tbody = document.getElementById('customerDatabaseTableBody');
-      const scrollBox = document.getElementById('dbScrollContainer');
-      if (!tbody) return;
-
-      const headers = getActiveDbHeaders();
-      const colCount = headers.length + 1;
-      const pageItems = dbFilteredRows.slice(0, dbVisibleLimit);
-      const total = pageItems.length;
-
-      updateDbAddInquiryButtonState();
-
-      if (total === 0) {
-        tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-8 text-center text-slate-400">Tidak ada data customer yang cocok dengan filter.</td></tr>`;
-        return;
-      }
-
-      const scrollTop = scrollBox ? scrollBox.scrollTop : 0;
-      const viewHeight = scrollBox ? (scrollBox.clientHeight || 440) : 440;
-      const buffer = 10;
-
-      const firstVisible = Math.max(0, Math.floor(scrollTop / DB_ROW_HEIGHT) - buffer);
-      const visibleCount = Math.ceil(viewHeight / DB_ROW_HEIGHT) + (buffer * 2);
-      const lastVisible = Math.min(total, firstVisible + visibleCount);
-
-      const topPad = firstVisible * DB_ROW_HEIGHT;
-      const bottomPad = Math.max(0, (total - lastVisible) * DB_ROW_HEIGHT);
-
-      let html = '';
-      if (topPad > 0) {
-        html += `<tr style="height:${topPad}px;"><td colspan="${colCount}" style="padding:0;border:0;"></td></tr>`;
-      }
-
-      for (let i = firstVisible; i < lastVisible; i++) {
-        const o = pageItems[i];
-        const rowNum = i + 1;
-        let cells = '';
-        for (let cIdx = 0; cIdx < headers.length; cIdx++) {
-          const val = getDbCellValue(o, headers[cIdx], cIdx);
-          const bgClass = cIdx < 3 ? 'bg-[#E6F4EA] font-semibold text-slate-800' : '';
-          cells += `<td style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-200 px-2.5 py-0.5 truncate ${bgClass}" title="${val || '-'}">${val || '-'}</td>`;
-        }
-        html += `
-          <tr style="height:${DB_ROW_HEIGHT}px;" class="hover:bg-[#EBF4FF]">
-            <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-0.5 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${rowNum}</td>
-            ${cells}
-          </tr>
-        `;
-      }
-
-      if (bottomPad > 0) {
-        html += `<tr style="height:${bottomPad}px;"><td colspan="${colCount}" style="padding:0;border:0;"></td></tr>`;
-      }
-
-      tbody.innerHTML = html;
-    }
-   function exportCustomerDatabaseCsv() {
-  if (!dbFilteredRows || !dbFilteredRows.length) {
-    alert('Tidak ada data untuk di-download. Silakan klik Inquiry terlebih dahulu.');
-    return;
-  }
-  const countEl = document.getElementById('dbExcelConfirmCount');
-  if (countEl) countEl.textContent = `Total data yang akan di-download: ${dbFilteredRows.length} entries`;
-  const modal = document.getElementById('dbExcelConfirmModal');
-  if (modal) modal.classList.remove('hidden');
-}
-
-function closeDbExcelConfirm() {
-  const modal = document.getElementById('dbExcelConfirmModal');
-  if (modal) modal.classList.add('hidden');
-}
-
-async function confirmDbExcelDownload() {
-  closeDbExcelConfirm();
-  if (!dbFilteredRows.length) return;
-  if (typeof XLSX === 'undefined') {
-    await window.loadExternalScriptOnce('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js');
-  }
-
-  const headers = getActiveDbHeaders();
-  const sheetData = [
-    ['No', ...headers],
-    ...dbFilteredRows.map((o, i) => {
-      const cols = headers.map((h, cIdx) => getDbCellValue(o, h, cIdx));
-      return [i + 1, ...cols];
-    })
-  ];
-
-  const ws = XLSX.utils.aoa_to_sheet(sheetData);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Customer_Database');
-  XLSX.writeFile(wb, `Customer_Database_Full_${new Date().toISOString().slice(0, 10)}.xlsx`);
-  showToast(`File Excel (${dbFilteredRows.length.toLocaleString('id-ID')} rows) berhasil di-download!`, 'success');
-}
-   function toEmbeddableUrl(rawUrl) {
+    function toEmbeddableUrl(rawUrl) {
       if (!rawUrl) return '';
       if (rawUrl.includes('sharepoint.com') && !rawUrl.includes('action=embedview')) {
         return rawUrl + (rawUrl.includes('?') ? '&action=embedview&wdAllowInteractivity=True' : '?action=embedview&wdAllowInteractivity=True');
@@ -10882,238 +10432,148 @@ async function confirmDbExcelDownload() {
       return rawUrl;
     }
 
-function openCctvPopupWindow(url) {
-  const w = Math.min(1280, Math.round(window.screen.width * 0.85));
-  const h = Math.min(820, Math.round(window.screen.height * 0.85));
-  const left = Math.round((window.screen.width - w) / 2);
-  const top = Math.round((window.screen.height - h) / 2);
-  const win = window.open(
-    url,
-    'QMapsLiveCctvWindow',
-    `width=${w},height=${h},left=${left},top=${top},menubar=no,toolbar=no,location=yes,status=no,resizable=yes,scrollbars=yes`
-  );
-  if (win) {
-    win.focus();
-  } else {
-    window.open(url, '_blank', 'noopener,noreferrer');
-  }
-}
-
     let cctvXrayFailSafeTimer = null;
 
-function stopCctvXrayScannerAudio() {
-  try {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    function stopCctvXrayScannerAudio() {
+      try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
     }
-  } catch (_) {}
-}
 
-function playRetroRobotVoice() {
-  stopCctvXrayScannerAudio();
+    function playRetroRobotVoice() {
+      stopCctvXrayScannerAudio();
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          if (ctx.state === 'suspended') ctx.resume();
+          const now = ctx.currentTime;
+          const beep = ctx.createOscillator();
+          const gain = ctx.createGain();
+          beep.type = 'square';
+          beep.frequency.setValueAtTime(880, now);
+          beep.frequency.setValueAtTime(1120, now + 0.08);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.18);
+          beep.connect(gain); gain.connect(ctx.destination);
+          beep.start(now); beep.stop(now + 0.19);
+        }
+      } catch (_) {}
 
-  // 1. Bunyi bip terminal komputer jadul (1x pendek sebagai pembuka transmisi)
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
-      const ctx = new AudioCtx();
-      if (ctx.state === 'suspended') ctx.resume();
-      const now = ctx.currentTime;
-
-      const beep = ctx.createOscillator();
-      const gain = ctx.createGain();
-      beep.type = 'square';
-      beep.frequency.setValueAtTime(880, now);
-      beep.frequency.setValueAtTime(1120, now + 0.08);
-
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.18);
-
-      beep.connect(gain);
-      gain.connect(ctx.destination);
-      beep.start(now);
-      beep.stop(now + 0.19);
+      try {
+        if (!('speechSynthesis' in window)) return;
+        const speakNow = () => {
+          const utter = new SpeechSynthesisUtterance('Waiting... for... connection.');
+          utter.lang = 'en-US'; utter.pitch = 0.55; utter.rate = 0.82; utter.volume = 1.0;
+          const voices = window.speechSynthesis.getVoices();
+          const roboticVoice = voices.find(v => /david|mark|alex|daniel|fred|google uk english male|microsoft/i.test(v.name) && /en/i.test(v.lang)) || voices.find(v => /en/i.test(v.lang));
+          if (roboticVoice) utter.voice = roboticVoice;
+          window.speechSynthesis.speak(utter);
+        };
+        if (window.speechSynthesis.getVoices().length === 0) {
+          window.speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.onvoiceschanged = null; speakNow(); };
+        } else {
+          setTimeout(speakNow, 180);
+        }
+      } catch (_) {}
     }
-  } catch (_) {}
 
-  // 2. Suara Robot Jadul mengucapkan "WAITING FOR CONNECTION" (1x tanpa looping)
-  try {
-    if (!('speechSynthesis' in window)) return;
+    function showCctvScannerOverlay(frameEl) {
+      const scannerEl = document.getElementById('cctvScannerOverlay');
+      if (!scannerEl) return;
+      if (cctvXrayFailSafeTimer) clearTimeout(cctvXrayFailSafeTimer);
+      stopCctvXrayScannerAudio();
+      if (frameEl) { frameEl.style.opacity = '0'; frameEl.style.visibility = 'hidden'; frameEl.style.transition = 'opacity 0.55s ease'; }
+      scannerEl.classList.remove('is-fading');
+      scannerEl.classList.add('is-active');
+      playRetroRobotVoice();
 
-    const speakNow = () => {
-      const utter = new SpeechSynthesisUtterance('Waiting... for... connection.');
-      utter.lang = 'en-US';
-      utter.pitch = 0.55;  // Nada rendah khas robot retro / komputer jadul
-      utter.rate = 0.82;   // Tempo sedikit lambat & patah-patah mekanis
-      utter.volume = 1.0;
+      cctvXrayFailSafeTimer = setTimeout(() => {
+        stopCctvXrayScannerAudio();
+        cctvXrayFailSafeTimer = null;
+        if (frameEl) { frameEl.style.visibility = 'visible'; frameEl.style.opacity = '1'; }
+        scannerEl.classList.add('is-fading');
+        setTimeout(() => scannerEl.classList.remove('is-active', 'is-fading'), 680);
+      }, 5500);
+    }
 
-      const voices = window.speechSynthesis.getVoices();
-      const roboticVoice =
-        voices.find(v => /david|mark|alex|daniel|fred|google uk english male|microsoft/i.test(v.name) && /en/i.test(v.lang)) ||
-        voices.find(v => /en/i.test(v.lang));
-      if (roboticVoice) {
-        utter.voice = roboticVoice;
+    function hideCctvScannerOverlayImmediately() {
+      stopCctvXrayScannerAudio();
+      if (cctvXrayFailSafeTimer) { clearTimeout(cctvXrayFailSafeTimer); cctvXrayFailSafeTimer = null; }
+      document.getElementById('cctvScannerOverlay')?.classList.remove('is-active', 'is-fading');
+      const frameEl = document.getElementById('myMenuViewerFrame');
+      if (frameEl) { frameEl.style.visibility = 'visible'; frameEl.style.opacity = '1'; }
+    }
+
+    function openWarehouseCctvSession(forcedWh = '') {
+      const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
+      const pos = String(u.position || '').toUpperCase().trim();
+      const isAreaMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
+
+      let whSession = String(forcedWh || (!isAreaMgr ? u.wh : '') || '').trim();
+      if (/banjarmasin/i.test(whSession)) whSession = 'Banjarmasin';
+      else if (/batulicin/i.test(whSession)) whSession = 'Batulicin';
+      else if (/hulu\s*sungai/i.test(whSession)) whSession = 'Hulu Sungai';
+      else if (!isAreaMgr) whSession = 'Banjarmasin';
+
+      const queryParams = new URLSearchParams();
+      if (whSession) queryParams.set('wh', whSession);
+      queryParams.set('scope', isAreaMgr ? 'ALL' : 'LOCKED');
+
+      const targetUrl = `https://cctv.ktng.asia/playback?${queryParams.toString()}`;
+      const titleLabel = whSession ? `Live Mess CCTV • Sesi WH ${whSession}` : 'Live Mess CCTV • All Warehouse';
+      openMyMenuItem(titleLabel, targetUrl);
+    }
+
+    function openMyMenuItem(name, rawUrl) {
+      const viewerSection = document.getElementById('tab-mymenu-viewer');
+      const frame = document.getElementById('myMenuViewerFrame');
+      const titleEl = document.getElementById('myMenuViewerTitle');
+      const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
+      const mainEl = document.querySelector('#appShell main');
+
+      ['tab-database', 'tab-salesdetail'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
+      });
+      ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
+        document.getElementById(`tab-${t}`)?.classList.add('hidden');
+      });
+
+      if (mainEl) { mainEl.classList.remove('overflow-y-auto'); mainEl.classList.add('overflow-hidden'); }
+      if (viewerSection) { viewerSection.classList.remove('hidden'); viewerSection.classList.add('flex'); }
+
+      const isCctv = name.toLowerCase().includes('cctv');
+      if (titleEl) titleEl.textContent = isCctv ? `📹 ${name}` : `📄 ${name}`;
+      if (breadcrumb) {
+        breadcrumb.textContent = isCctv ? `[RMUM20106A] Control Monitoring > ${name}` : `[RMUM20105A] My Menu > ${name}`;
       }
 
-      window.speechSynthesis.speak(utter);
-    };
-
-    if (window.speechSynthesis.getVoices().length === 0) {
-      window.speechSynthesis.onvoiceschanged = () => {
-        window.speechSynthesis.onvoiceschanged = null;
-        speakNow();
-      };
-    } else {
-      setTimeout(speakNow, 180);
+      if (frame) {
+        frame.onload = null;
+        if (isCctv) showCctvScannerOverlay(frame);
+        else hideCctvScannerOverlayImmediately();
+        frame.setAttribute('allow', 'autoplay; fullscreen; camera; microphone; encrypted-media; clipboard-read; clipboard-write');
+        frame.setAttribute('scrolling', 'yes');
+        frame.className = 'w-full h-full border-0 block';
+        frame.src = toEmbeddableUrl(rawUrl);
+      }
     }
-  } catch (_) {}
-}
 
-function showCctvScannerOverlay(frameEl) {
-  const scannerEl = document.getElementById('cctvScannerOverlay');
-  if (!scannerEl) return;
-
-  if (cctvXrayFailSafeTimer) clearTimeout(cctvXrayFailSafeTimer);
-  stopCctvXrayScannerAudio();
-
-  if (frameEl) {
-    frameEl.style.opacity = '0';
-    frameEl.style.visibility = 'hidden';
-    frameEl.style.transition = 'opacity 0.55s ease';
-  }
-
-  scannerEl.classList.remove('is-fading');
-  scannerEl.classList.add('is-active');
-
-  playRetroRobotVoice();
-
-  const dismissScanner = () => {
-    stopCctvXrayScannerAudio();
-    if (cctvXrayFailSafeTimer) {
-      clearTimeout(cctvXrayFailSafeTimer);
-      cctvXrayFailSafeTimer = null;
-    }
-    if (frameEl) {
-      frameEl.style.visibility = 'visible';
-      frameEl.style.opacity = '1';
-    }
-    scannerEl.classList.add('is-fading');
-    setTimeout(() => {
-      scannerEl.classList.remove('is-active', 'is-fading');
-    }, 680);
-  };
-
-  cctvXrayFailSafeTimer = setTimeout(dismissScanner, 5500);
-}
-function hideCctvScannerOverlayImmediately() {
-  stopCctvXrayScannerAudio();
-  if (cctvXrayFailSafeTimer) {
-    clearTimeout(cctvXrayFailSafeTimer);
-    cctvXrayFailSafeTimer = null;
-  }
-  const scannerEl = document.getElementById('cctvScannerOverlay');
-  if (scannerEl) {
-    scannerEl.classList.remove('is-active', 'is-fading');
-  }
-  const frameEl = document.getElementById('myMenuViewerFrame');
-  if (frameEl) {
-    frameEl.style.visibility = 'visible';
-    frameEl.style.opacity = '1';
-  }
-}
-
-function openWarehouseCctvSession(forcedWh = '') {
-  const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
-  const pos = String(u.position || '').toUpperCase().trim();
-  const isAreaMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
-
-  let whSession = String(forcedWh || (!isAreaMgr ? u.wh : '') || '').trim();
-  if (/banjarmasin/i.test(whSession)) whSession = 'Banjarmasin';
-  else if (/batulicin/i.test(whSession)) whSession = 'Batulicin';
-  else if (/hulu\s*sungai/i.test(whSession)) whSession = 'Hulu Sungai';
-  else if (!isAreaMgr) whSession = 'Banjarmasin';
-
-  const queryParams = new URLSearchParams();
-  if (whSession) queryParams.set('wh', whSession);
-  queryParams.set('scope', isAreaMgr ? 'ALL' : 'LOCKED');
-
-  const targetUrl = `https://cctv.ktng.asia/playback?${queryParams.toString()}`;
-  const titleLabel = whSession ? `Live Mess CCTV • Sesi WH ${whSession}` : 'Live Mess CCTV • All Warehouse';
-  openMyMenuItem(titleLabel, targetUrl);
-}
-    
-    
-function openMyMenuItem(name, rawUrl) {
-  const viewerSection = document.getElementById('tab-mymenu-viewer');
-  const frame = document.getElementById('myMenuViewerFrame');
-  const titleEl = document.getElementById('myMenuViewerTitle');
-  const extBtn = document.getElementById('myMenuViewerExternalBtn');
-  const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
-  const mainEl = document.querySelector('#appShell main');
-
-  ['tab-database', 'tab-salesdetail'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.classList.add('hidden');
-      el.classList.remove('flex');
-    }
-  });
-  ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
-    const el = document.getElementById(`tab-${t}`);
-    if (el) el.classList.add('hidden');
-  });
-
-  if (mainEl) {
-    mainEl.classList.remove('overflow-y-auto');
-    mainEl.classList.add('overflow-hidden');
-  }
-
-  if (viewerSection) {
-    viewerSection.classList.remove('hidden');
-    viewerSection.classList.add('flex');
-  }
-
-  const isCctv = name.toLowerCase().includes('cctv');
-  if (titleEl) titleEl.textContent = isCctv ? `📹 ${name}` : `📄 ${name}`;
-  if (extBtn) extBtn.href = rawUrl;
-  if (breadcrumb) {
-    breadcrumb.textContent = isCctv
-      ? `[RMUM20106A] Control Monitoring > ${name}`
-      : `[RMUM20105A] My Menu > ${name}`;
-  }
-
-  if (frame) {
-    frame.onload = null;
-    if (isCctv) {
-      showCctvScannerOverlay(frame);
-    } else {
-      hideCctvScannerOverlayImmediately();
-    }
-    frame.setAttribute('allow', 'autoplay; fullscreen; camera; microphone; encrypted-media; clipboard-read; clipboard-write');
-    frame.setAttribute('scrolling', 'yes');
-    frame.className = 'w-full h-full border-0 block';
-    frame.src = toEmbeddableUrl(rawUrl);
-  }
-}
-   function renderMyMenuLinks(links) {
-  const container = document.getElementById('myMenuLinksList');
-  if (!container) return;
-
-  let list = Array.isArray(links) ? links : [];
-  if (list.length > 0) {
-    try { localStorage.setItem('qmaps_mymenu_links_cache', JSON.stringify(list)); } catch (e) {}
-  } else {
-    try {
-      const cached = JSON.parse(localStorage.getItem('qmaps_mymenu_links_cache') || '[]');
-      if (Array.isArray(cached) && cached.length > 0) list = cached;
-    } catch (e) {}
-  }
-
-  if (list.length === 0) {
-    container.innerHTML = `<p class="text-[10px] text-slate-400 py-1 px-2">Belum ada link di sheet 'link'.</p>`;
-    return;
-  }
-
+    function renderMyMenuLinks(links) {
+      const container = document.getElementById('myMenuLinksList');
+      if (!container) return;
+      let list = Array.isArray(links) ? links : [];
+      if (list.length > 0) {
+        try { localStorage.setItem('qmaps_mymenu_links_cache', JSON.stringify(list)); } catch (e) {}
+      } else {
+        try {
+          const cached = JSON.parse(localStorage.getItem('qmaps_mymenu_links_cache') || '[]');
+          if (Array.isArray(cached) && cached.length > 0) list = cached;
+        } catch (e) {}
+      }
+      if (list.length === 0) {
+        container.innerHTML = `<p class="text-[10px] text-slate-400 py-1 px-2">Belum ada link di sheet 'link'.</p>`;
+        return;
+      }
       container.innerHTML = list.map(item => `
         <button type="button" onclick="openMyMenuItem('${String(item.name).replace(/'/g, "\\'")}', '${String(item.url).replace(/'/g, "\\'")}')"
            class="w-full text-left py-1.5 px-2 rounded hover:bg-blue-100/80 flex items-center justify-between gap-1.5 font-semibold text-[#2B547E] transition cursor-pointer">
@@ -11123,536 +10583,61 @@ function openMyMenuItem(name, rawUrl) {
       `).join('');
     }
 
-function toggleSidebarMenuGroup(listId, iconId, barEl = null) {
-  const listEl = document.getElementById(listId);
-  const iconEl = document.getElementById(iconId);
-  if (!listEl) return;
-  const isHidden = listEl.classList.toggle('hidden');
-  if (iconEl) iconEl.textContent = isHidden ? '+' : '−';
-  if (barEl) barEl.classList.toggle('is-expanded', !isHidden);
-}
+    function toggleSidebarMenuGroup(listId, iconId, barEl = null) {
+      const listEl = document.getElementById(listId);
+      const iconEl = document.getElementById(iconId);
+      if (!listEl) return;
+      const isHidden = listEl.classList.toggle('hidden');
+      if (iconEl) iconEl.textContent = isHidden ? '+' : '−';
+      if (barEl) barEl.classList.toggle('is-expanded', !isHidden);
+    }
 
-function toggleAllSidebarTrees(expand) {
-  const pairs = [
-    { list: 'rootPortalSubtree', icon: 'rootPortalToggleIcon' },
-    { list: 'fieldOperationSubmenu', icon: 'fieldOperationToggleIcon' },
-    { list: 'masterDataSubmenu', icon: 'masterDataToggleIcon' },
-    { list: 'masterDataProgramSubmenu', icon: 'masterDataProgramToggleIcon' },
-    { list: 'controlMonitoringSubmenu', icon: 'controlMonitoringToggleIcon' },
-    { list: 'systemManagerSubmenu', icon: 'systemManagerToggleIcon' }
-  ];
-  pairs.forEach(p => {
-    const listEl = document.getElementById(p.list);
-    const iconEl = document.getElementById(p.icon);
-    if (listEl) listEl.classList.toggle('hidden', !expand);
-    if (iconEl) iconEl.textContent = expand ? '−' : '+';
-  });
-}
-
-function resetAllMenuModules() {
-  // 1. Reset input & dropdown pada Program Detail View & Cust Detail Inquiry
-  ['tab-salesdetail', 'tab-database'].forEach(tabId => {
-    const container = document.getElementById(tabId);
-    if (!container) return;
-
-    container.querySelectorAll('input[type="text"], input[type="search"]').forEach(inp => {
-      inp.value = '';
-    });
-    container.querySelectorAll('select').forEach(sel => {
-      sel.selectedIndex = 0;
-    });
-  });
-
-  // 2. Kosongkan isi tabel (tbody) & reset counter pada Program Detail View
-  const sdContainer = document.getElementById('tab-salesdetail');
-  if (sdContainer) {
-    sdContainer.querySelectorAll('tbody').forEach(tb => {
-      tb.innerHTML = '';
-    });
-    const sdCountEl = document.getElementById('sdShowingLabel') || document.getElementById('sdRowCountLabel') || document.getElementById('sdTotalCount');
-    if (sdCountEl) sdCountEl.textContent = '(0 / 0 rows loaded)';
-  }
-
-  // 3. Reset variabel data Program Detail View
-  if (typeof sdLoadedRows !== 'undefined') sdLoadedRows = [];
-  if (typeof sdTotalMatched !== 'undefined') sdTotalMatched = 0;
-  if (typeof sdHasMore !== 'undefined') sdHasMore = false;
-  if (typeof sdHeaders !== 'undefined') sdHeaders = [];
-
-  // 4. Tutup viewer & hentikan total stream/audio CCTV saat pindah ke menu lain
-  const viewerSection = document.getElementById('tab-mymenu-viewer');
-  if (viewerSection) {
-    viewerSection.classList.add('hidden');
-    viewerSection.classList.remove('flex');
-  }
-  const cctvFrame = document.getElementById('myMenuViewerFrame');
-  if (cctvFrame && cctvFrame.src && cctvFrame.src !== 'about:blank') {
-    cctvFrame.src = 'about:blank';
-  }
-}
-
-function selectSidebarLeaf(btn) {
-  resetAllMenuModules();
-  document.querySelectorAll('[data-sidebar-leaf]').forEach(el => {
-    el.classList.remove('is-active');
-  });
-  if (btn) btn.classList.add('is-active');
-}
-
-// =========================================================================
-    // LOGIKA MENU: [SMSRA003M1] SALESMAN PROGRAM DETAIL VIEW (PER 5.000 ROW)
-    // =========================================================================
-    const SD_BATCH_LIMIT = 5000;
-    let sdHeaders = [];
-    let sdLoadedRows = [];
-    let sdTotalMatched = 0;
-    let sdHasMore = false;
-    let sdLoadingTimer = null;
-
-    function openSalesDetailView() {
-      ['tab-mymenu-viewer', 'tab-database'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) {
-          el.classList.add('hidden');
-          el.classList.remove('flex');
-        }
+    function toggleAllSidebarTrees(expand) {
+      [
+        { list: 'rootPortalSubtree', icon: 'rootPortalToggleIcon' },
+        { list: 'fieldOperationSubmenu', icon: 'fieldOperationToggleIcon' },
+        { list: 'masterDataSubmenu', icon: 'masterDataToggleIcon' },
+        { list: 'masterDataProgramSubmenu', icon: 'masterDataProgramToggleIcon' },
+        { list: 'controlMonitoringSubmenu', icon: 'controlMonitoringToggleIcon' },
+        { list: 'systemManagerSubmenu', icon: 'systemManagerToggleIcon' }
+      ].forEach(p => {
+        const listEl = document.getElementById(p.list);
+        const iconEl = document.getElementById(p.icon);
+        if (listEl) listEl.classList.toggle('hidden', !expand);
+        if (iconEl) iconEl.textContent = expand ? '−' : '+';
       });
-      ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
-        const el = document.getElementById(`tab-${t}`);
-        if (el) el.classList.add('hidden');
+    }
+
+    function resetAllMenuModules() {
+      ['tab-salesdetail', 'tab-database'].forEach(tabId => {
+        const container = document.getElementById(tabId);
+        if (!container) return;
+        container.querySelectorAll('input[type="text"], input[type="search"]').forEach(inp => { inp.value = ''; });
+        container.querySelectorAll('select').forEach(sel => { sel.selectedIndex = 0; });
       });
 
-      const sdSection = document.getElementById('tab-salesdetail');
-      if (sdSection) {
-        sdSection.classList.remove('hidden');
-        sdSection.classList.add('flex');
+      const sdContainer = document.getElementById('tab-salesdetail');
+      if (sdContainer) {
+        sdContainer.querySelectorAll('tbody').forEach(tb => { tb.innerHTML = ''; });
+        const sdCountEl = document.getElementById('sdShowingLabel') || document.getElementById('sdRowCountLabel') || document.getElementById('sdTotalCount');
+        if (sdCountEl) sdCountEl.textContent = '(0 / 0 rows loaded)';
       }
 
-      const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
-    if (breadcrumb) breadcrumb.textContent = '[SMSRA003M1] Salesman Program Detail View';
+      if (typeof window.resetSalesDetailState === 'function') window.resetSalesDetailState();
 
-    populateFiltersFromLvl();
-
-      const todayIso = new Date().toISOString().slice(0, 10);
-  const fromEl = document.getElementById('sdFilterDateFrom');
-  const toEl = document.getElementById('sdFilterDateTo');
-  if (fromEl) fromEl.value = todayIso;
-  if (toEl) toEl.value = todayIso;
-
-  updateAddInquiryButtonState();
+      const viewerSection = document.getElementById('tab-mymenu-viewer');
+      if (viewerSection) { viewerSection.classList.add('hidden'); viewerSection.classList.remove('flex'); }
+      const cctvFrame = document.getElementById('myMenuViewerFrame');
+      if (cctvFrame && cctvFrame.src && cctvFrame.src !== 'about:blank') cctvFrame.src = 'about:blank';
     }
 
-    function updateAddInquiryButtonState() {
-      const addBtn = document.getElementById('sdAddInquiryBtn');
-      const showingEl = document.getElementById('sdShowingLabel');
-      if (showingEl) {
-        showingEl.textContent = `(${sdLoadedRows.length.toLocaleString('id-ID')} / ${sdTotalMatched.toLocaleString('id-ID')} rows loaded)`;
-      }
-      if (!addBtn) return;
-
-      if (sdHasMore) {
-        const sisa = sdTotalMatched - sdLoadedRows.length;
-        const nextBatch = Math.min(SD_BATCH_LIMIT, sisa);
-        addBtn.disabled = false;
-        addBtn.textContent = `Additional Inquiry (+${nextBatch.toLocaleString('id-ID')})`;
-        addBtn.className = 'px-2.5 py-0.5 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-600 text-[10px] font-bold rounded-xs cursor-pointer transition-colors shrink-0 shadow-2xs';
-      } else {
-        addBtn.disabled = true;
-        addBtn.textContent = 'Additional Inquiry';
-        addBtn.className = 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed transition-colors shrink-0';
-      }
+    function selectSidebarLeaf(btn) {
+      resetAllMenuModules();
+      document.querySelectorAll('[data-sidebar-leaf]').forEach(el => el.classList.remove('is-active'));
+      if (btn) btn.classList.add('is-active');
     }
-
-    function updateSdRealProgress(loadedRows, targetRows, statusText = '') {
-    const counterEl = document.getElementById('sdLoadingRowCounter');
-    const pctEl = document.getElementById('sdLoadingPercentText');
-    const barEl = document.getElementById('sdLoadingProgressBar');
-    const labelEl = document.querySelector('#sdLoadingOverlay > span');
-
-    const safeTarget = Math.max(1, Number(targetRows) || SD_BATCH_LIMIT);
-    const safeLoaded = Math.min(safeTarget, Math.max(0, Number(loadedRows) || 0));
-    const pct = Math.min(100, Math.max(0, Math.round((safeLoaded / safeTarget) * 100)));
-
-    if (labelEl && statusText) labelEl.textContent = statusText;
-    if (counterEl) {
-      counterEl.textContent = `${safeLoaded.toLocaleString('id-ID')} / ${safeTarget.toLocaleString('id-ID')} rows`;
-    }
-    if (pctEl) pctEl.textContent = `${pct}%`;
-    if (barEl) barEl.style.width = `${pct}%`;
-  }
-
-  function setSdInquiryState(isSearching) {
-    const btn = document.getElementById('sdInquiryBtn');
-    const addBtn = document.getElementById('sdAddInquiryBtn');
-    const overlay = document.getElementById('sdLoadingOverlay');
-
-    if (btn) {
-      btn.disabled = isSearching;
-      btn.classList.toggle('bg-[#DC2626]', isSearching);
-      btn.classList.toggle('text-[#FACC15]', isSearching);
-      btn.classList.toggle('bg-[#4A5568]', !isSearching);
-      btn.classList.toggle('text-white', !isSearching);
-    }
-    if (addBtn && isSearching) addBtn.disabled = true;
-    if (overlay) {
-      overlay.classList.toggle('hidden', !isSearching);
-      overlay.classList.toggle('flex', isSearching);
-    }
-  }
-
-  async function runSalesDetailInquiry(isAppend = false) {
-  if (!isAppend) {
-    sdLoadedRows = [];
-    sdTotalMatched = 0;
-    sdHasMore = false;
-  }
-
-  const startOffset = isAppend ? sdLoadedRows.length : 0;
-  const estimatedTotal = isAppend && sdTotalMatched > 0
-    ? Math.min(sdTotalMatched, startOffset + SD_BATCH_LIMIT)
-    : (startOffset + SD_BATCH_LIMIT);
-
-  setSdInquiryState(true);
-  updateSdRealProgress(startOffset, estimatedTotal, 'Menghubungi Server Program...');
-
-  try {
-    const sdQuery = new URLSearchParams({
-      amo: document.getElementById('sdFilterAmo')?.value || 'ALL',
-      wh: document.getElementById('sdFilterWh')?.value || 'ALL',
-      region: document.getElementById('sdFilterRegion')?.value || 'ALL',
-      salesMan: document.getElementById('sdFilterSalesMan')?.value || '',
-      program: document.getElementById('sdFilterProgram')?.value || 'ALL',
-      reward: document.getElementById('sdFilterReward')?.value || 'ALL',
-      custId: document.getElementById('sdFilterCustId')?.value || '',
-      custName: document.getElementById('sdFilterCustName')?.value || '',
-      dateFrom: document.getElementById('sdFilterDateFrom')?.value || '',
-      dateTo: document.getElementById('sdFilterDateTo')?.value || '',
-      offset: String(startOffset),
-      limit: String(SD_BATCH_LIMIT)
-    });
-    updateSdRealProgress(startOffset + Math.round((estimatedTotal - startOffset) * 0.4), estimatedTotal, 'Menarik dari Cloudflare D1...');
-    const d1Resp = await fetch(`https://ktng.asia/api/sales-detail?${sdQuery.toString()}`);
-    const res = await d1Resp.json();
-
-    if (!res || !res.success) {
-      showToast((res && res.message) ? res.message : 'Gagal menarik data Program Detail.', 'error');
-      return;
-    }
-
-    if (Array.isArray(res.headers) && res.headers.length > 0) {
-      sdHeaders = res.headers;
-    }
-    if (res.filterOptions) {
-      populateDbSelect('sdFilterAmo', res.filterOptions.amo || []);
-      populateDbSelect('sdFilterWh', res.filterOptions.wh || []);
-      populateDbSelect('sdFilterRegion', res.filterOptions.region || []);
-      populateDbSelect('sdFilterProgram', res.filterOptions.program || []);
-      populateDbSelect('sdFilterReward', res.filterOptions.reward || []);
-    }
-
-    const newRows = Array.isArray(res.rows) ? res.rows : [];
-    const targetLoaded = startOffset + newRows.length;
-    sdTotalMatched = Number(res.totalMatched) || targetLoaded;
-    sdHasMore = Boolean(res.hasMore);
-
-    const tbl = document.getElementById('salesDetailTable');
-    const thead = document.getElementById('salesDetailTableHead');
-    if (tbl) tbl.style.width = `${40 + (sdHeaders.length * 110)}px`;
-    if (thead) {
-      thead.innerHTML = `
-        <tr>
-          <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
-          ${sdHeaders.map(h => `<th style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${h}">${h}</th>`).join('')}
-        </tr>
-      `;
-    }
-
-    if (!isAppend) {
-      const sb = document.getElementById('sdScrollContainer');
-      if (sb) sb.scrollTop = 0;
-    }
-
-    // Render bertahap per 1.000 baris persis seperti Customer Detail Inquiry
-    if (newRows.length > 0) {
-      const STEP_CHUNK = 1000;
-      let appended = 0;
-      while (appended < newRows.length) {
-        const nextSlice = newRows.slice(appended, appended + STEP_CHUNK);
-        sdLoadedRows = sdLoadedRows.concat(nextSlice);
-        appended += nextSlice.length;
-
-        renderSalesDetailTable();
-        updateAddInquiryButtonState();
-        updateSdRealProgress(sdLoadedRows.length, targetLoaded, `Menyusun Tabel (${sdLoadedRows.length.toLocaleString('id-ID')} rows)...`);
-        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
-      }
-    } else {
-      renderSalesDetailTable();
-      updateAddInquiryButtonState();
-    }
-
-    updateSdRealProgress(sdLoadedRows.length, Math.max(1, targetLoaded), 'Selesai!');
-    await new Promise(r => setTimeout(r, 120));
-
-    if (sdHasMore) {
-      showToast(`Menampilkan ${sdLoadedRows.length.toLocaleString('id-ID')} dari ${sdTotalMatched.toLocaleString('id-ID')} baris. Klik "Additional Inquiry" untuk menarik 5.000 baris berikutnya.`, 'info');
-    } else {
-      showToast(`Total ${sdLoadedRows.length.toLocaleString('id-ID')} baris program berhasil ditampilkan.`, 'success');
-    }
-  } catch (err) {
-    showToast('Error: ' + err.message, 'error');
-  } finally {
-    setSdInquiryState(false);
-  }
-}
-   function renderSalesDetailTable() {
-      const tbody = document.getElementById('salesDetailTableBody');
-      const scrollBox = document.getElementById('sdScrollContainer');
-      if (!tbody) return;
-
-      const colCount = (sdHeaders.length || 1) + 1;
-      const total = sdLoadedRows.length;
-
-      if (total === 0) {
-        tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-10 text-center text-slate-400">Tidak ada data program yang cocok dengan filter.</td></tr>`;
-        return;
-      }
-
-      const scrollTop = scrollBox ? scrollBox.scrollTop : 0;
-      const viewHeight = scrollBox ? (scrollBox.clientHeight || 440) : 440;
-      const buffer = 10;
-
-      const firstVisible = Math.max(0, Math.floor(scrollTop / DB_ROW_HEIGHT) - buffer);
-      const visibleCount = Math.ceil(viewHeight / DB_ROW_HEIGHT) + (buffer * 2);
-      const lastVisible = Math.min(total, firstVisible + visibleCount);
-
-      const topPad = firstVisible * DB_ROW_HEIGHT;
-      const bottomPad = Math.max(0, (total - lastVisible) * DB_ROW_HEIGHT);
-
-      let html = '';
-      if (topPad > 0) {
-        html += `<tr style="height:${topPad}px;"><td colspan="${colCount}" style="padding:0;border:0;"></td></tr>`;
-      }
-
-      for (let i = firstVisible; i < lastVisible; i++) {
-        const r = sdLoadedRows[i] || [];
-        let cells = '';
-        for (let cIdx = 0; cIdx < sdHeaders.length; cIdx++) {
-          const val = r[cIdx] ?? '';
-          const bgClass = cIdx < 3 ? 'bg-[#E6F4EA] font-semibold text-slate-800' : '';
-          const isLink = typeof val === 'string' && /^https?:\/\//i.test(val.trim());
-          const cellContent = isLink
-            ? `<a href="${val}" target="_blank" class="text-blue-600 underline">Lihat Foto</a>`
-            : (val || '-');
-          cells += `<td style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-200 px-2.5 py-0.5 truncate ${bgClass}" title="${val || '-'}">${cellContent}</td>`;
-        }
-        html += `
-          <tr style="height:${DB_ROW_HEIGHT}px;" class="hover:bg-[#EBF4FF]">
-            <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-0.5 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${i + 1}</td>
-            ${cells}
-          </tr>
-        `;
-      }
-
-      if (bottomPad > 0) {
-        html += `<tr style="height:${bottomPad}px;"><td colspan="${colCount}" style="padding:0;border:0;"></td></tr>`;
-      }
-
-      tbody.innerHTML = html;
-    }
-
-
-async function exportSalesDetailCsv() {
-    if (!sdLoadedRows || !sdLoadedRows.length) {
-      showToast('Tidak ada data untuk di-download. Klik Inquiry terlebih dahulu.', 'warning');
-      return;
-    }
-    if (typeof XLSX === 'undefined') {
-      await window.loadExternalScriptOnce('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js');
-    }
-
-    const sheetData = [
-      ['No', ...sdHeaders],
-      ...sdLoadedRows.map((r, i) => {
-        const cols = sdHeaders.map((_, cIdx) => r[cIdx] ?? '');
-        return [i + 1, ...cols];
-      })
-    ];
-
-    const ws = XLSX.utils.aoa_to_sheet(sheetData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Program_Detail');
-    XLSX.writeFile(wb, `Program_Detail_${sdLoadedRows.length}_rows_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    showToast(`File Excel (${sdLoadedRows.length.toLocaleString('id-ID')} rows) berhasil di-download!`, 'success');
-  }
 
     
-
-  async function exportSalesDetailPdfZip() {
-    if (!sdLoadedRows || !sdLoadedRows.length) {
-      showToast('Tidak ada data untuk di-download. Klik Inquiry terlebih dahulu.', 'warning');
-      return;
-    }
-    if (typeof JSZip === 'undefined') {
-      showToast('Library ZIP sedang dimuat, coba beberapa detik lagi.', 'warning');
-      return;
-    }
-
-    const norm = (s) => String(s || '').trim().toUpperCase().replace(/\s+/g, '');
-    const pdfColIdx = sdHeaders.findIndex(h => norm(h) === 'GENERATEPDF');
-    if (pdfColIdx === -1) {
-      showToast('Kolom "generatepdf" tidak ditemukan pada tabel.', 'error');
-      return;
-    }
-
-    let dateColIdx = sdHeaders.findIndex(h => ['TANGGAL', 'SALESDATE', 'DATE', 'TIMESTAMP'].includes(norm(h)));
-   if (dateColIdx === -1) {
-     dateColIdx = sdHeaders.findIndex(h => norm(h).includes('TANGGAL') || norm(h).includes('DATE'));
-   }
-
-   let whColIdx = sdHeaders.findIndex(h => norm(h) === 'WH' || norm(h) === 'WAREHOUSE');
-   if (whColIdx === -1) {
-     whColIdx = sdHeaders.findIndex(h => norm(h).includes('WH'));
-   }
-
-   let regColIdx = sdHeaders.findIndex(h => norm(h) === 'REG' || norm(h) === 'REGION' || norm(h) === 'REGIONCODE');
-   if (regColIdx === -1) {
-     regColIdx = sdHeaders.findIndex(h => norm(h).includes('REGION'));
-   }
-
-   let idColIdx = sdHeaders.findIndex(h => ['IDCUST', 'CUSTID', 'CUSTOMERCODE', 'ID'].includes(norm(h)));
-   if (idColIdx === -1) {
-     idColIdx = sdHeaders.findIndex(h => norm(h) === 'UNIQID');
-   }
-
-   const sanitizeName = (val, fallback) => {
-     const cleaned = String(val || '').trim().replace(/[\\/:*?"<>|]/g, '-');
-     return cleaned || fallback;
-   };
-
-   const usedFilePaths = new Set();
-   const items = [];
-
-   sdLoadedRows.forEach((row, idx) => {
-     const rawUrl = String(row[pdfColIdx] || '').trim();
-     if (!/^https?:\/\//i.test(rawUrl)) return;
-
-     const rawDate = dateColIdx >= 0 ? String(row[dateColIdx] || '').trim().split(' ')[0] : '';
-     const rawWh = whColIdx >= 0 ? String(row[whColIdx] || '').trim() : '';
-     const rawRegion = regColIdx >= 0 ? String(row[regColIdx] || '').trim() : '';
-     const rawId = idColIdx >= 0 ? String(row[idColIdx] || '').trim() : '';
-
-     const dateFolder = sanitizeName(rawDate, 'TANPA_DATE');
-     const whFolder = sanitizeName(rawWh, 'TANPA_WH');
-     const regionFolder = sanitizeName(rawRegion, 'TANPA_REGION');
-     const safeId = sanitizeName(rawId, `Row_${idx + 1}`);
-
-     // Susunan folder berjenjang: Date / WH / Region
-     const folderPath = `${dateFolder}/${whFolder}/${regionFolder}`;
-
-     // Nama file: Id_Date_Region.pdf
-     const baseFileName = `${safeId}_${dateFolder}_${regionFolder}`;
-     let finalFileName = `${baseFileName}.pdf`;
-     let dupCounter = 2;
-     while (usedFilePaths.has(`${folderPath}/${finalFileName}`)) {
-       finalFileName = `${baseFileName}_${dupCounter}.pdf`;
-       dupCounter++;
-     }
-     usedFilePaths.add(`${folderPath}/${finalFileName}`);
-
-     items.push({
-       url: rawUrl,
-       folder: folderPath,
-       fileName: finalFileName
-     });
-   });
-
-    if (items.length === 0) {
-      showToast('Tidak ada link PDF valid pada kolom generatepdf.', 'warning');
-      return;
-    }
-
-    const pdfBtn = document.getElementById('sdPdfDownloadBtn');
-    const origHtml = pdfBtn ? pdfBtn.innerHTML : 'Pdf';
-    if (pdfBtn) pdfBtn.disabled = true;
-
-    setSdInquiryState(true);
-    updateSdRealProgress(0, items.length, 'Menyiapkan Unduhan PDF...');
-
-    const zip = new JSZip();
-    const rootFolder = zip.folder(`Program_Detail_PDF_${new Date().toISOString().slice(0, 10)}`);
-    let successCount = 0;
-
-    try {
-     let completedCount = 0;
-        let nextIndex = 0;
-        const CONCURRENCY = 6; // Unduh 6 PDF secara bersamaan
-
-        const downloadWorker = async () => {
-          while (nextIndex < items.length) {
-            const currentIdx = nextIndex++;
-            const item = items[currentIdx];
-
-            let pdfBytes = null;
-            try {
-              const directResp = await fetch(item.url);
-              if (directResp.ok) {
-                const buf = await directResp.arrayBuffer();
-                if (buf.byteLength > 100) pdfBytes = new Uint8Array(buf);
-              }
-            } catch (e) {}
-
-            if (!pdfBytes) {
-              try {
-                const proxyRes = await callAppsScript({
-                  action: 'fetchPdfBase64',
-                  url: item.url
-                });
-                if (proxyRes && proxyRes.success && proxyRes.base64) {
-                  const binStr = atob(proxyRes.base64);
-                  const len = binStr.length;
-                  const bytes = new Uint8Array(len);
-                  for (let b = 0; b < len; b++) bytes[b] = binStr.charCodeAt(b);
-                  pdfBytes = bytes;
-                }
-              } catch (err) {}
-            }
-
-            if (pdfBytes) {
-              const regionSubFolder = rootFolder.folder(item.folder);
-              regionSubFolder.file(item.fileName, pdfBytes);
-              successCount++;
-            }
-
-            completedCount++;
-            updateSdRealProgress(completedCount, items.length, `Mengunduh PDF (${completedCount}/${items.length}) • ${item.folder}...`);
-          }
-        };
-
-        await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, () => downloadWorker()));
-      if (successCount === 0) {
-        showToast('Gagal mengunduh file PDF dari server/Drive. Pastikan endpoint proxy Code.gs sudah di-deploy.', 'error');
-        return;
-      }
-
-      updateSdRealProgress(items.length, items.length, 'Membuat Folder ZIP per Region...');
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
-      const dlUrl = URL.createObjectURL(zipBlob);
-      const a = document.createElement('a');
-      a.href = dlUrl;
-      a.download = `Program_Detail_PDF_${new Date().toISOString().slice(0, 10)}.zip`;
-      a.click();
-      URL.revokeObjectURL(dlUrl);
-
-      showToast(`Berhasil mengunduh ${successCount} dari ${items.length} file PDF dalam folder per Region!`, 'success');
-    } finally {
-      setSdInquiryState(false);
-      if (pdfBtn) {
-        pdfBtn.disabled = false;
-        pdfBtn.innerHTML = origHtml;
-      }
-    }
-  }
     
     function switchTab(tabName) {
   const mainEl = document.querySelector('#appShell main');
@@ -12104,11 +11089,11 @@ window.setOutletSubDrawerFilter = function(statusMode) {
   if (icon) icon.classList.add('animate-spin');
   try {
     await loadCallsheetCustomers(state.currentUser.region, true);
-    const dbTab = document.getElementById('tab-database');
-    if (dbTab && !dbTab.classList.contains('hidden')) {
-      refreshDbFilterDropdowns();
-      if (dbHasQueried) filterCustomerDatabase(true);
+    if (typeof window.isDbTabActiveAndQueried === 'function' && window.isDbTabActiveAndQueried()) {
+      if (typeof window.refreshDbFilterDropdowns === 'function') window.refreshDbFilterDropdowns();
+      if (typeof window.filterCustomerDatabase === 'function') window.filterCustomerDatabase(true);
     }
+    
     showToast('Data berhasil di-refresh', 'success');
   } catch (err) {
     console.error('Refresh error:', err);
@@ -13483,22 +12468,70 @@ window.loadExternalScriptOnce = function(src) {
     return true;
   };
 
-  ['switchTab', 'openCustomerDatabase', 'openSalesDetailView', 'openMyMenuItem'].forEach(fnName => {
-    const orig = window[fnName];
-    if (typeof orig === 'function') {
-      window[fnName] = function(...args) {
-        window.closeOrgTableModule();
-        window.closeOrgChartModule();
-        return orig.apply(this, args);
-      };
+
+
+const origSwitchTab = window.switchTab;
+  if (typeof origSwitchTab === 'function') {
+    window.switchTab = function(...args) {
+      window.closeOrgTableModule();
+      window.closeOrgChartModule();
+      return origSwitchTab.apply(this, args);
+    };
+  }
+})();
+</script>
+
+  
+
+    <!-- CALL GIS -->
+<script>
+(function() {
+  window.spatialSelectedIds = new Set();
+  window.spatialDirtyOutletIds = new Set();
+  let spatialModulePromise = null;
+
+  function ensureSpatialGisLoaded() {
+    if (window.__QMAPS_SPATIAL_GIS_LOADED__) return Promise.resolve();
+    if (spatialModulePromise) return spatialModulePromise;
+
+    spatialModulePromise = window.loadExternalScriptOnce('js/spatial-gis.js?v=20261210');
+    return spatialModulePromise;
+  }
+
+  window.toggleQgisSelectMenu = function(e) {
+    if (e) e.stopPropagation();
+    document.getElementById('qgisSelectDropdown')?.classList.toggle('hidden');
+  };
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#qgisSelectMenuWrap')) {
+      document.getElementById('qgisSelectDropdown')?.classList.add('hidden');
+    }
+  });
+
+  window.startSpatialSelectMode = async function(mode) {
+    await ensureSpatialGisLoaded();
+    window.startSpatialSelectMode(mode);
+  };
+
+  window.clearSpatialSelection = async function() {
+    await ensureSpatialGisLoaded();
+    window.clearSpatialSelection();
+  };
+
+  window.openSpatialAttributeTable = async function() {
+    await ensureSpatialGisLoaded();
+    window.openSpatialAttributeTable();
+  };
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'F6') {
+      e.preventDefault();
+      window.openSpatialAttributeTable();
     }
   });
 })();
 </script>
-
-
-    
-    
 <!-- CLOSE GIS -->
 
     

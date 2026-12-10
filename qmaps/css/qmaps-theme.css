@@ -793,3 +793,21 @@ body.qmaps-dark #locateGpsBtn {
   border-color: #334155 !important;
   color: #F8FAFC !important;
 }
+
+
+/* Percepat rendering daftar panjang (hanya render kartu yang terlihat di layar) */
+#outletListContainer > div,
+#userRosterCardsContainer > div,
+#outletSubDrawerCardsContainer > div {
+  content-visibility: auto;
+  contain-intrinsic-size: 68px;
+}
+
+/* Optimasi akselerasi GPU ringan pada perangkat low-end */
+@media (max-width: 768px) {
+  .backdrop-blur-lg,
+  .backdrop-blur-md {
+    backdrop-filter: blur(4px) !important;
+    -webkit-backdrop-filter: blur(4px) !important;
+  }
+}

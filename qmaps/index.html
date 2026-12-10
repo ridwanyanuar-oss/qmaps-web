@@ -4,13 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Q-MAPS PORTAL 2027</title>
+  <link rel="preconnect" href="https://ktng.asia" crossorigin />
+  <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="https://unpkg.com/globe.gl@2.35.1/dist/globe.gl.min.js" crossorigin=""></script>
-  <script src="https://unpkg.com/three@0.160.0/build/three.min.js" crossorigin=""></script>
+  
 
  <script>
     tailwind.config = {
@@ -4597,10 +4599,15 @@ if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
       window.isInteractiveEarthGlobeActive = false;
       window._interactiveEarthInstance = null;
 
-      window.openInteractiveEarthGlobe = function() {
+     window.openInteractiveEarthGlobe = async function() {
         const globeBox = document.getElementById('real3dEarthContainer');
-        if (!globeBox || typeof Globe === 'undefined' || window.isInteractiveEarthGlobeActive) return;
-        if (window._earthIntroRafId) return; // Jangan ganggu saat animasi intro berjalan
+        if (!globeBox || window.isInteractiveEarthGlobeActive || window._earthIntroRafId) return;
+        if (typeof Globe === 'undefined' && typeof window.loadExternalScriptOnce === 'function') {
+          try {
+            await window.loadExternalScriptOnce('https://unpkg.com/globe.gl@2.35.1/dist/globe.gl.min.js');
+          } catch (_) { return; }
+        }
+        if (typeof Globe === 'undefined') return;
 
         window.isInteractiveEarthGlobeActive = true;
         const center = gojekMap.getCenter();
@@ -8692,7 +8699,13 @@ const resolveFreshTargetLatLng = () => new Promise((resolve) => {
   // Total durasi 22.4 detik: kecepatan seimbang di seluruh tahapan wilayah & Street View 360° tetap panjang (±5.1 detik)
   const TOTAL_DURATION_MS = 22400;
   playGoogleEarthWhooshSound(22.2);
-
+  
+if (globeBox && typeof Globe === 'undefined' && typeof window.loadExternalScriptOnce === 'function') {
+    try {
+      await window.loadExternalScriptOnce('https://unpkg.com/globe.gl@2.35.1/dist/globe.gl.min.js');
+    } catch (_) {}
+  }
+  
   if (globeBox && typeof Globe !== 'undefined') {
     globeBox.innerHTML = '';
     globeBox.style.transition = 'none';
@@ -10321,8 +10334,15 @@ let ml3dRenderer = null;
 function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
       if (typeof THREE === 'undefined') {
         stageEl.innerHTML = `<div class="qmaps-ml-card-3d">${vehicleType === 'VAN' ? getGoCarVan3DSvg(46, 68) : (vehicleType === 'MOTOR' ? getGoRideMotor3DSvg(42, 60) : getPoliceCar3DSvg(46, 68))}</div>`;
+        if (typeof window.loadExternalScriptOnce === 'function') {
+          window.loadExternalScriptOnce('https://unpkg.com/three@0.160.0/build/three.min.js')
+            .then(() => { if (typeof THREE !== 'undefined') renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive); })
+            .catch(() => {});
+        }
         return;
       }
+
+    
 
       const key = `${vehicleType}_${isActive ? '1' : '0'}`;
       const w = 144;

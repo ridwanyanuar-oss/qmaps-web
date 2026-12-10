@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101900');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110330');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -243,6 +243,7 @@
     cleanupMapDrawListeners();
     activeSpatialMode = null;
     tempDrawPoints = [];
+    tempShapeOverlay = null;
     radiusCenterLL = null;
     if (spatialDrawLayer && typeof gojekMap !== 'undefined' && gojekMap) {
       spatialDrawLayer.clearLayers();
@@ -516,6 +517,13 @@
     if (typeof showToast === 'function') {
       showToast(`${window.spatialSelectedIds.size} outlet terpilih di dalam area seleksi.`, 'success');
     }
+    if (window.spatialSelectedIds.size > 0) {
+      ensureFull81ColumnsReady().then(() => {
+        if (window.qgisLayerStyle.activeTab === 'spatial' && typeof window.renderQgisStyleTabBody === 'function') {
+          window.renderQgisStyleTabBody();
+        }
+      });
+    }
   }
 
   function selectOutletsInsideRadius(cLat, cLng, radiusM) {
@@ -535,6 +543,13 @@
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
     if (typeof showToast === 'function') {
       showToast(`${window.spatialSelectedIds.size} outlet terpilih dalam radius ${formatDistanceText(radiusM)}.`, 'success');
+    }
+    if (window.spatialSelectedIds.size > 0) {
+      ensureFull81ColumnsReady().then(() => {
+        if (window.qgisLayerStyle.activeTab === 'spatial' && typeof window.renderQgisStyleTabBody === 'function') {
+          window.renderQgisStyleTabBody();
+        }
+      });
     }
   }
 
@@ -752,8 +767,12 @@
     if (typeof renderOutlets === 'function') renderOutlets();
 
     if (typeof showToast === 'function') {
-      showToast(`Kolom "${colName}" berhasil diubah menjadi "${newValue}" pada ${updatedCount} outlet! Klik Save Changes untuk menyimpan ke server.`, 'success');
+      showToast(`Kolom "${colName}" berhasil diubah menjadi "${newValue}" pada ${updatedCount} outlet!`, 'success');
     }
+
+    // Auto-reset Spatial Block & seleksi setelah Update Selected
+    window.__spatialClearImpl();
+    window.closeSpatialAttributeTable();
   };
 
   window.saveBulkAttributeChangesToServer = async function() {
@@ -804,6 +823,10 @@
         if (typeof showToast === 'function') {
           showToast(`Berhasil menyimpan ${modifiedRecords.length} outlet ke Database D1!`, 'success');
         }
+
+        // Auto-reset Spatial Block & seleksi setelah Save Changes
+        window.__spatialClearImpl();
+        window.closeSpatialAttributeTable();
       } else if (typeof showToast === 'function') {
         showToast((d1Json && d1Json.message) || 'Perubahan diterapkan di sesi lokal.', 'warning');
       }
@@ -884,7 +907,6 @@
     return QGIS_PALETTE[Math.abs(h) % QGIS_PALETTE.length];
   }
 
-  // Kolom aktif: 'Id' saat mode Default Q-Maps, atau categoryField saat mode Categorized
   function getActiveStyleField() {
     const cfg = window.qgisLayerStyle;
     return cfg.symbologyMode === 'categorized' ? (cfg.categoryField || 'REG') : 'Id';
@@ -912,7 +934,6 @@
     if (!cfg) return null;
     const val = getOutletCategoryVal(outlet);
     if (cfg.symbologyMode === 'default') {
-      // Di mode Default Q-Maps, jika user mengatur warna khusus untuk Id tersebut pakai warna itu; jika tidak pakai warna status/KPP default
       return cfg.categoryColors[val] || null;
     }
     if (!cfg.categoryColors[val]) {
@@ -1110,8 +1131,6 @@
     const entries = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b));
     cfg.uniqueCount = entries.length;
     const allChecked = entries.length > 0 && entries.every(val => cfg.categoryChecked[val] !== false);
-
-    // Batasi render DOM maksimal 500 baris unik agar tetap super ringan pada mode Id
     const visibleEntries = entries.slice(0, 500);
 
     return `
@@ -1334,7 +1353,7 @@
         <div class="px-1.5 py-1 border-b border-slate-300 bg-[#F8FAFC] shrink-0">
           <div class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-[9.5px] text-slate-700 flex items-center justify-between gap-1 truncate">
             <span class="truncate"><span class="text-sky-600 mr-1">⁙</span>Customer_Database (${getInquiryHeaders().length} Kolom)</span>
-            <span class="text-[8.5px] font-mono text-amber-800 bg-amber-100 px-1 rounded-xs shrink-0">Sel: <b>${window.spatialSelectedIds.size}</b></span>
+            <span class="text-[8.5px] font-mono text-amber-800 bg-amber-100 px-1 rounded-xs shrink-0">Sel: <b id="panelSpatialSelectedCount">${window.spatialSelectedIds.size}</b></span>
           </div>
         </div>
 
@@ -1525,15 +1544,56 @@
       `;
     } else {
       const footerCountEl = document.getElementById('qgisFooterUniqueCount');
-      if (footerCountEl) footerCountEl.textContent = '';
+      if (footerCountEl) footerCountEl.textContent = selCount > 0 ? `(${selCount})` : '';
+
+      const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+      const selectedOutlets = allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)));
+      const quickHeaders = ['Id', 'Customer', 'Company', 'Amo', 'WH', 'CH', 'REG', 'Nama SR', 'Nik', 'KPP Status', 'Outlet Status'];
+
+      const quickTableHtml = selectedOutlets.length > 0
+        ? `
+          <div class="flex-1 min-h-[110px] border border-slate-300 bg-white rounded-xs overflow-auto mt-1">
+            <table class="border-collapse text-[9px] whitespace-nowrap">
+              <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-bold border-b border-slate-300">
+                <tr>
+                  <th class="px-1.5 py-0.5 text-center border-r border-slate-300 bg-[#CBD5E1] sticky left-0 z-20">No</th>
+                  ${quickHeaders.map(h => `<th class="px-2 py-0.5 text-left border-r border-slate-300">${h}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                ${selectedOutlets.slice(0, 200).map((o, idx) => {
+                  const idStr = String(o.id).replace(/'/g, "\\'");
+                  const cells = quickHeaders.map(h => {
+                    const cIdx = getInquiryColIdx(headers, h);
+                    const val = getInquiryCellValue(o, h, cIdx);
+                    return `<td class="px-2 py-0.5 border-r border-slate-200 max-w-[110px] truncate" title="${val || '-'}">${val || '-'}</td>`;
+                  }).join('');
+                  return `
+                    <tr onclick="if(typeof focusOutletOnMap==='function') focusOutletOnMap('${idStr}');"
+                      title="Klik untuk fokus ke outlet ini di peta"
+                      class="bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium cursor-pointer">
+                      <td class="px-1.5 py-0.5 text-center border-r border-blue-400/50 bg-[#1E40AF] sticky left-0 z-10 font-bold">${idx + 1}</td>
+                      ${cells}
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `
+        : `
+          <div class="flex-1 flex items-center justify-center text-center text-[9px] text-slate-400 px-2 border border-dashed border-slate-300 rounded-xs bg-white/60 mt-1">
+            Belum ada outlet terpilih.<br/>Gunakan alat seleksi di atas untuk menampilkan Quick View tabel data.
+          </div>
+        `;
 
       body.innerHTML = `
-        <div class="space-y-1.5 overflow-y-auto flex-1 pr-0.5 text-[9.5px]">
-          <div class="text-[9px] font-bold text-[#2B547E] uppercase tracking-wider">
+        <div class="flex-1 min-h-0 flex flex-col gap-1 text-[9.5px] overflow-hidden">
+          <div class="text-[9px] font-bold text-[#2B547E] uppercase tracking-wider shrink-0">
             Spatial Selection Tools
           </div>
 
-          <div class="space-y-1">
+          <div class="space-y-1 shrink-0">
             <button type="button" onclick="startSpatialSelectMode('touch')"
               class="md:hidden w-full p-1.5 rounded-xs bg-amber-50 hover:bg-amber-100 border border-amber-400 text-left flex items-center gap-2 cursor-pointer transition">
               <span class="text-sm">👆</span>
@@ -1571,7 +1631,7 @@
             </button>
           </div>
 
-          <div class="pt-1.5 border-t border-slate-300 space-y-1">
+          <div class="pt-1 border-t border-slate-300 space-y-1 shrink-0">
             <div class="text-[9px] font-bold text-[#2B547E] uppercase tracking-wider">
               Attribute &amp; Selection Actions
             </div>
@@ -1588,6 +1648,8 @@
               <span>Clear Selection</span>
             </button>
           </div>
+
+          ${quickTableHtml}
         </div>
       `;
     }
@@ -1669,17 +1731,8 @@
   };
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
-  window.closeQgisLayerStylingPanel = function() {
-    const panel = document.getElementById('qgisLayerStylingPanel');
-    if (panel) {
-      panel.classList.add('hidden');
-      panel.classList.remove('flex');
-    }
-  };
-
-
-// =========================================================================
-  // AUTO-HIDE LAYER STYLING SAAT PINDAH MENU & PURE TOGGLE PADA TOMBOL GIS
+  // =========================================================================
+  // AUTO-RESET SPATIAL BLOCK SAAT PINDAH MENU, KLIK LUAR PANEL, SAVE, UPDATE & REFRESH
   // =========================================================================
   function isLiveMapTabActive() {
     const mapTab = document.getElementById('tab-utama');
@@ -1694,18 +1747,23 @@
     }
   }
 
+  function resetSpatialBlockAndHidePanel() {
+    if (window.spatialSelectedIds.size > 0 || activeSpatialMode !== null || tempDrawPoints.length > 0) {
+      window.__spatialClearImpl();
+    }
+    hideLayerStylingPanelOnly();
+  }
+
+  // 1. Auto-reset & hide saat pindah ke menu portal lain
   function syncLayerStylingPanelWithMapTab() {
     if (!isLiveMapTabActive()) {
-      // Pindah ke menu portal lain -> selalu sembunyikan panel Layer Styling
-      hideLayerStylingPanelOnly();
+      resetSpatialBlockAndHidePanel();
     } else {
-      // Kembali ke Live Map Tracking -> panel tetap tersembunyi, tetapi style terakhir tetap diterapkan di peta
       hideLayerStylingPanelOnly();
       applyQgisLayerStyling(true);
     }
   }
 
-  // Pantau perpindahan tab menu portal (#tab-utama)
   const mapTabObserverTarget = document.getElementById('tab-utama');
   if (mapTabObserverTarget && typeof MutationObserver !== 'undefined') {
     const mapVisibilityObserver = new MutationObserver(() => {
@@ -1717,30 +1775,58 @@
     });
   }
 
-  // Ikut sembunyikan panel Layer Styling jika swap menu drawer kiri ditutup
+  // 2. Auto-reset Spatial Block saat klik sesuatu di luar panel Layer Styling (selama tidak sedang menggambar & modal tabel tidak terbuka)
+  document.addEventListener('pointerdown', (e) => {
+    if (activeSpatialMode !== null || isFreehandDrawing) return;
+
+    const attrModal = document.getElementById('spatialAttrModal');
+    if (attrModal && !attrModal.classList.contains('hidden')) return;
+
+    const clickedInsidePanel = Boolean(e.target.closest('#qgisLayerStylingPanel'));
+    const clickedGisBtn = Boolean(e.target.closest('#gisMenuWrap'));
+    const clickedToast = Boolean(e.target.closest('#toastBox'));
+
+    if (!clickedInsidePanel && !clickedGisBtn && !clickedToast) {
+      const hasActiveBlock =
+        window.spatialSelectedIds.size > 0 ||
+        tempDrawPoints.length > 0 ||
+        (spatialDrawLayer && spatialDrawLayer.getLayers().length > 0);
+
+      if (hasActiveBlock) {
+        window.__spatialClearImpl();
+      }
+      hideLayerStylingPanelOnly();
+    }
+  }, true);
+
+  // 3. Auto-reset saat menutup panel Layer Styling lewat tombol ✕
+  window.closeQgisLayerStylingPanel = function() {
+    resetSpatialBlockAndHidePanel();
+  };
+
+  // 4. Auto-reset saat drawer kiri di-hide
   const origToggleMapDrawer = window.toggleMapLeftDrawer;
   if (typeof origToggleMapDrawer === 'function') {
     window.toggleMapLeftDrawer = function(...args) {
       const res = origToggleMapDrawer.apply(this, args);
       const drawer = document.getElementById('mapLeftControlDrawer');
       if (drawer && drawer.style.transform && drawer.style.transform.includes('-44px')) {
-        hideLayerStylingPanelOnly();
+        resetSpatialBlockAndHidePanel();
       }
       return res;
     };
   }
 
-  // Tombol GIS: Klik -> Muncul | Klik lagi -> Hide | Klik lagi -> Muncul (dengan state terakhir)
+  // 5. Tombol GIS: Klik -> Muncul | Klik lagi -> Hide & Reset
   const baseOpenStyleImpl = window.__spatialOpenStyleImpl;
   window.__spatialOpenStyleImpl = async function() {
     if (!isLiveMapTabActive()) return;
     const panel = document.getElementById('qgisLayerStylingPanel');
     if (panel && !panel.classList.contains('hidden')) {
-      hideLayerStylingPanelOnly();
+      resetSpatialBlockAndHidePanel();
       return;
     }
     return baseOpenStyleImpl.apply(this, arguments);
   };
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
-  
 })();

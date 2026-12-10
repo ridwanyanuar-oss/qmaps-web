@@ -506,7 +506,6 @@
     updateSpatialSelectionBadge();
     renderSpatialAttributeTable();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
-    if (typeof renderWarehouseBordersOnMap === 'function') renderWarehouseBordersOnMap();
     if (typeof renderOutlets === 'function') renderOutlets();
 
     if (typeof showToast === 'function') {

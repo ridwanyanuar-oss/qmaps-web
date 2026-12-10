@@ -2729,35 +2729,42 @@ async function requestCameraAndMicPermission() {
                   <span class="text-[8px] opacity-80">▾</span>
                 </button>
 
-                <div id="qgisSelectDropdown" class="hidden absolute right-0 mt-1 w-48 rounded-lg bg-slate-950/95 backdrop-blur-xl border border-white/20 shadow-2xl overflow-hidden text-[10.5px] text-slate-100 z-50">
-                  <button type="button" onclick="startSpatialSelectMode('polygon')" class="w-full px-3 py-2 text-left hover:bg-amber-500/20 flex items-center gap-2 border-b border-white/10 cursor-pointer">
+                <div id="qgisSelectDropdown" class="hidden absolute right-0 mt-1 w-52 rounded-lg bg-slate-950/95 backdrop-blur-xl border border-white/20 shadow-2xl overflow-hidden text-[10.5px] text-slate-100 z-50">
+                  <button type="button" onclick="startSpatialSelectMode('touch')" class="md:hidden w-full px-3 py-2.5 text-left bg-amber-500/15 hover:bg-amber-500/30 flex items-center gap-2 border-b border-amber-400/30 cursor-pointer">
+                    <span class="text-amber-300 text-sm">👆</span>
+                    <div>
+                      <div class="font-extrabold text-amber-300">Free Touchscreen</div>
+                      <div class="text-[8.5px] text-slate-300">Coret layar HP melingkari area</div>
+                    </div>
+                  </button>
+                  <button type="button" onclick="startSpatialSelectMode('polygon')" class="hidden md:flex w-full px-3 py-2 text-left hover:bg-amber-500/20 items-center gap-2 border-b border-white/10 cursor-pointer">
                     <span class="text-amber-300">⬠</span>
                     <div>
                       <div class="font-bold">Select by Polygon</div>
                       <div class="text-[8.5px] text-slate-400">Klik titik sudut, double-click selesai</div>
                     </div>
                   </button>
-                  <button type="button" onclick="startSpatialSelectMode('freehand')" class="w-full px-3 py-2 text-left hover:bg-amber-500/20 flex items-center gap-2 border-b border-white/10 cursor-pointer">
+                  <button type="button" onclick="startSpatialSelectMode('freehand')" class="hidden md:flex w-full px-3 py-2 text-left hover:bg-amber-500/20 items-center gap-2 border-b border-white/10 cursor-pointer">
                     <span class="text-amber-300">✍️</span>
                     <div>
                       <div class="font-bold">Select by Freehand</div>
                       <div class="text-[8.5px] text-slate-400">Tahan &amp; geser kursor melingkari area</div>
                     </div>
                   </button>
-                  <button type="button" onclick="startSpatialSelectMode('radius')" class="w-full px-3 py-2 text-left hover:bg-amber-500/20 flex items-center gap-2 border-b border-white/10 cursor-pointer">
+                  <button type="button" onclick="startSpatialSelectMode('radius')" class="hidden md:flex w-full px-3 py-2 text-left hover:bg-amber-500/20 items-center gap-2 border-b border-white/10 cursor-pointer">
                     <span class="text-amber-300">⭕</span>
                     <div>
                       <div class="font-bold">Select by Radius</div>
                       <div class="text-[8.5px] text-slate-400">Klik pusat &amp; tarik lingkaran radius</div>
                     </div>
                   </button>
-                  <button type="button" onclick="clearSpatialSelection()" class="w-full px-3 py-1.5 text-left hover:bg-rose-500/25 text-rose-300 font-bold flex items-center gap-2 cursor-pointer">
+                  <button type="button" onclick="clearSpatialSelection()" class="w-full px-3 py-2 text-left hover:bg-rose-500/25 text-rose-300 font-bold flex items-center gap-2 cursor-pointer">
                     <span>🧹</span>
                     <span>Clear Selection</span>
                   </button>
                 </div>
-              </div>
 
+                
               <!-- Tombol Open Attribute Table (Selected / All) -->
               <button type="button" onclick="openSpatialAttributeTable()" title="Open Attribute Table (F6)"
                 class="h-8 px-2.5 rounded-lg bg-[#2B547E]/90 hover:bg-[#1E3A5F] backdrop-blur-md border border-sky-300/40 text-white text-[10px] font-extrabold shadow-md flex items-center gap-1.5 cursor-pointer transition">

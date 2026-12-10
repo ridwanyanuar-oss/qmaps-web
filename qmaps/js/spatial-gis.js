@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101954');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110500');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -842,7 +842,6 @@
       showToast(`Kolom "${colName}" berhasil diubah menjadi "${newValue}" pada ${updatedCount} outlet!`, 'success');
     }
 
-    // Jika di Quick View, segarkan tampilan nilai & biarkan user tekan Save Changes atau lanjut edit
     if (isQuick) {
       if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
     } else {
@@ -902,7 +901,6 @@
           showToast(`Berhasil menyimpan ${modifiedRecords.length} outlet ke Database D1!`, 'success');
         }
 
-        // Auto-reset Spatial Block & seleksi setelah Save Changes
         window.__spatialClearImpl();
         window.closeSpatialAttributeTable();
       } else if (typeof showToast === 'function') {
@@ -946,7 +944,7 @@
   };
 
   // =========================================================================
-  // UNIFIED QGIS LAYER STYLING + SPATIAL SUITE
+  // UNIFIED QGIS LAYER STYLING + SPATIAL SUITE + AI ROUTE CLUSTERING
   // =========================================================================
   const QGIS_PALETTE = [
     '#22C55E', '#38BDF8', '#6366F1', '#EAB308', '#EC4899',
@@ -1009,6 +1007,10 @@
 
   window.resolveQgisOutletColor = function(outlet, isSpatialSel, isCurrentTarget) {
     if (isSpatialSel) return '#FACC15';
+    if (window.__activeAiClusterMode && outlet.__aiClusterTag) {
+      const found = (window.__aiClusterState?.results || []).find(r => r.tagName === outlet.__aiClusterTag);
+      if (found) return found.color;
+    }
     const cfg = window.qgisLayerStyle;
     if (!cfg) return null;
     const val = getOutletCategoryVal(outlet);
@@ -1405,7 +1407,6 @@
         style="width: 340px; height: 520px; top: 56px; right: 16px;"
         class="hidden fixed z-[9990] bg-[#F0F0F0] border border-slate-400 rounded-xs shadow-2xl text-[10px] text-slate-800 select-none flex flex-col overflow-hidden">
         
-        <!-- 4 Tepi & 4 Sudut Lancip untuk Bulky Resize Lebar/Tinggi -->
         <div data-resize-dir="n" title="Tarik tepi atas" class="absolute top-0 left-3 right-3 h-1.5 cursor-ns-resize z-30 hover:bg-sky-400/40"></div>
         <div data-resize-dir="s" title="Tarik tepi bawah" class="absolute bottom-0 left-3 right-3 h-1.5 cursor-ns-resize z-30 hover:bg-sky-400/40"></div>
         <div data-resize-dir="w" title="Tarik tepi kiri" class="absolute top-3 bottom-3 left-0 w-1.5 cursor-ew-resize z-30 hover:bg-sky-400/40"></div>
@@ -1415,7 +1416,6 @@
         <div data-resize-dir="sw" title="Tarik sudut kiri bawah" class="absolute bottom-0 left-0 w-3.5 h-3.5 cursor-nesw-resize z-40 hover:bg-amber-400/60 flex items-end justify-start p-0.5 text-[7px] text-slate-500">◣</div>
         <div data-resize-dir="se" title="Tarik sudut kanan bawah" class="absolute bottom-0 right-0 w-3.5 h-3.5 cursor-nwse-resize z-40 hover:bg-amber-400/60 flex items-end justify-end p-0.5 text-[7px] text-slate-500">◢</div>
 
-        <!-- Draggable Title Bar -->
         <div data-panel-drag="1" title="Geser untuk memindahkan posisi panel"
           class="bg-[#2B547E] text-white px-2.5 py-1 flex items-center justify-between shrink-0 cursor-move">
           <div class="flex items-center gap-1.5 font-bold text-[10.5px] truncate">
@@ -1428,7 +1428,6 @@
           </button>
         </div>
 
-        <!-- Active Layer Bar -->
         <div class="px-1.5 py-1 border-b border-slate-300 bg-[#F8FAFC] shrink-0">
           <div class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-[9.5px] text-slate-700 flex items-center justify-between gap-1 truncate">
             <span class="truncate"><span class="text-sky-600 mr-1">⁙</span>Customer_Database (${getInquiryHeaders().length} Kolom)</span>
@@ -1436,7 +1435,6 @@
           </div>
         </div>
 
-        <!-- Strip Urutan: 1. Symbology, 2. Labels, 3. Spatial Tools (Default Aktif saat GIS diklik) -->
         <div class="flex-1 min-h-0 flex overflow-hidden">
           <div class="w-8 bg-[#4A5568] flex flex-col items-center py-1.5 gap-1.5 shrink-0">
             <button type="button" id="qgisStyleTabSymbology" onclick="switchQgisStyleTab('symbology')" title="Symbology (Default Q-Maps / Categorized)"
@@ -1451,12 +1449,15 @@
               class="w-6 h-6 rounded-xs flex items-center justify-center text-xs cursor-pointer transition text-slate-200 hover:bg-white/10">
               ⬠
             </button>
+            <button type="button" id="qgisStyleTabAiCluster" onclick="switchQgisStyleTab('aicluster')" title="AI Route & Territory Clustering (Road Network)"
+              class="w-6 h-6 rounded-xs flex items-center justify-center text-xs cursor-pointer transition text-slate-200 hover:bg-white/10">
+              🤖
+            </button>
           </div>
 
           <div id="qgisStyleBodyContent" class="flex-1 min-w-0 min-h-0 p-1.5 flex flex-col gap-1.5 bg-[#F4F4F4] overflow-hidden"></div>
         </div>
 
-        <!-- Footer: Live update + Total Unique dalam kurung kecil tidak bold -->
         <div class="bg-[#E2E8F0] border-t border-slate-300 px-2 py-1 flex items-center justify-between gap-1.5 shrink-0 text-[9.5px]">
           <label class="inline-flex items-center gap-1 font-medium text-slate-700 cursor-pointer truncate">
             <input type="checkbox" id="qgisLiveUpdateChk" checked
@@ -1500,7 +1501,7 @@
     const headers = getInquiryHeaders();
     const selCount = window.spatialSelectedIds.size;
 
-    ['Symbology', 'Labels', 'Spatial'].forEach(key => {
+    ['Symbology', 'Labels', 'Spatial', 'AiCluster'].forEach(key => {
       const btn = document.getElementById(`qgisStyleTab${key}`);
       const isAct = cfg.activeTab === key.toLowerCase();
       if (btn) {
@@ -1617,50 +1618,173 @@
           </label>
         </div>
       `;
+    } else if (cfg.activeTab === 'aicluster') {
+      window.__aiClusterState = window.__aiClusterState || {
+        filterCol: 'WH',
+        filterVal: '',
+        splitIndex: 5,
+        tagPrefix: 'CLUSTER',
+        targetSaveCol: 'REG',
+        useRealRoad: true,
+        isRunning: false,
+        results: []
+      };
+      const aiSt = window.__aiClusterState;
+      const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+
+      const colIdx = getInquiryColIdx(headers, aiSt.filterCol);
+      const uniqueVals = Array.from(new Set(
+        allOutlets.map(o => String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '-').trim()).filter(v => v && v !== '-')
+      )).sort();
+
+      if (!aiSt.filterVal && uniqueVals.length > 0) {
+        aiSt.filterVal = uniqueVals[0];
+      }
+
+      const matchedOutlets = allOutlets.filter(o => {
+        if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
+        if (!aiSt.filterVal || aiSt.filterVal === '__ALL__') return true;
+        return String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '').trim() === aiSt.filterVal;
+      });
+
+      const totalMatched = matchedOutlets.length;
+      const kDiv = Math.max(1, Math.min(50, Number(aiSt.splitIndex) || 1));
+      const estPerCluster = totalMatched > 0 ? Math.ceil(totalMatched / kDiv) : 0;
+
+      const footerCountEl = document.getElementById('qgisFooterUniqueCount');
+      if (footerCountEl) footerCountEl.textContent = totalMatched > 0 ? `(${totalMatched} -> ${kDiv}x${estPerCluster})` : '';
+
+      body.innerHTML = `
+        <div class="flex-1 min-h-0 flex flex-col gap-1.5 text-[9.5px] overflow-hidden">
+          <div class="flex items-center justify-between text-[9px] font-bold text-[#2B547E] uppercase tracking-wider shrink-0">
+            <span>🤖 AI Road-Territory Cluster</span>
+            <span class="font-mono text-[8.5px] bg-sky-100 text-sky-800 px-1 rounded-xs">OSRM Road</span>
+          </div>
+
+          <div class="grid grid-cols-12 items-center gap-1 shrink-0">
+            <span class="col-span-4 font-bold text-slate-700">Filter Kolom</span>
+            <select onchange="window.__aiClusterState.filterCol=this.value; window.__aiClusterState.filterVal=''; window.__aiClusterState.results=[]; window.renderQgisStyleTabBody();"
+              style="background-color:#ffffff;color:#0f172a;"
+              class="col-span-8 px-1.5 py-0.5 bg-white border border-amber-400 rounded-xs font-bold text-[9px] text-slate-900 cursor-pointer">
+              ${headers.map(h => `<option value="${h}" ${aiSt.filterCol === h ? 'selected' : ''}>${h}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="grid grid-cols-12 items-center gap-1 shrink-0">
+            <span class="col-span-4 font-bold text-slate-700">Nilai Filter</span>
+            <select onchange="window.__aiClusterState.filterVal=this.value; window.__aiClusterState.results=[]; window.renderQgisStyleTabBody();"
+              style="background-color:#ffffff;color:#0f172a;"
+              class="col-span-8 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[9px] text-slate-900 cursor-pointer">
+              <option value="__ALL__" ${aiSt.filterVal === '__ALL__' ? 'selected' : ''}>ALL (${allOutlets.length})</option>
+              ${uniqueVals.map(v => `<option value="${v}" ${aiSt.filterVal === v ? 'selected' : ''}>${v}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="grid grid-cols-12 items-center gap-1 shrink-0">
+            <span class="col-span-4 font-bold text-slate-700">Index Bagi</span>
+            <input type="number" min="1" max="50" value="${kDiv}"
+              oninput="window.__aiClusterState.splitIndex=Math.max(1, Number(this.value)||1); window.renderQgisStyleTabBody();"
+              class="col-span-3 px-1.5 py-0.5 bg-white border border-blue-500 rounded-xs font-extrabold text-[9.5px] text-blue-900 text-center" />
+            <div class="col-span-5 text-right font-mono text-[8.5px] bg-slate-200/80 px-1.5 py-0.5 rounded-xs text-slate-700 truncate" title="Total Outlet / Index Bagi">
+              <b>${totalMatched}</b> ÷ <b>${kDiv}</b> = <b class="text-emerald-700">${estPerCluster}</b>/klaster
+            </div>
+          </div>
+
+          <div class="grid grid-cols-12 items-center gap-1 shrink-0">
+            <span class="col-span-4 font-bold text-slate-700">Tag Prefix</span>
+            <input type="text" value="${aiSt.tagPrefix}"
+              oninput="window.__aiClusterState.tagPrefix=this.value;"
+              placeholder="CLUSTER"
+              class="col-span-4 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[9px] text-slate-800 uppercase" />
+            <label class="col-span-4 inline-flex items-center justify-end gap-1 text-[8.5px] font-semibold text-slate-700 cursor-pointer">
+              <input type="checkbox" ${aiSt.useRealRoad ? 'checked' : ''}
+                onchange="window.__aiClusterState.useRealRoad=this.checked;" class="w-3 h-3" />
+              <span>Jalan Nyata</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
+            <button type="button" onclick="window.runAiRoadTerritoryClustering()" ${aiSt.isRunning ? 'disabled' : ''}
+              class="col-span-9 py-1.5 px-2 rounded-xs bg-gradient-to-r from-[#1E3A8A] to-[#0284C7] hover:opacity-95 text-white font-extrabold text-[9.5px] flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition">
+              <span>${aiSt.isRunning ? '⏳ Menghitung Akses Jalan...' : '✨ Generate AI Cluster (1..' + kDiv + ')'}</span>
+            </button>
+            <button type="button" onclick="window.clearAiClusterOverlay()" title="Reset Hasil Klaster"
+              class="col-span-3 py-1.5 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-[9px] cursor-pointer">
+              Reset
+            </button>
+          </div>
+
+          ${aiSt.results.length > 0 ? `
+            <div class="flex-1 min-h-[100px] border border-slate-300 bg-white rounded-xs overflow-y-auto">
+              <table class="w-full border-collapse text-[9px]">
+                <thead class="sticky top-0 z-10 bg-[#E2E8F0] text-slate-700 font-bold border-b border-slate-300">
+                  <tr>
+                    <th class="w-7 px-1 py-0.5 text-center border-r border-slate-300">Seq</th>
+                    <th class="px-1.5 py-0.5 text-left border-r border-slate-300">Tag Name</th>
+                    <th class="w-9 px-1 py-0.5 text-center border-r border-slate-300">Color</th>
+                    <th class="w-12 px-1 py-0.5 text-right">Outlet</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                  ${aiSt.results.map((c, idx) => `
+                    <tr onclick="window.focusAiClusterOnMap(${idx})" class="hover:bg-blue-50 cursor-pointer">
+                      <td class="px-1 py-0.5 text-center font-extrabold text-slate-700 border-r border-slate-200">${c.clusterNo}</td>
+                      <td class="px-1.5 py-0.5 font-bold text-slate-800 border-r border-slate-200 truncate">${c.tagName}</td>
+                      <td class="px-1 py-0.5 text-center border-r border-slate-200" onclick="event.stopPropagation()">
+                        <input type="color" value="${c.color}"
+                          oninput="window.updateAiClusterColor(${idx}, this.value)"
+                          class="w-5 h-4 p-0 border border-slate-300 rounded-xs bg-transparent cursor-pointer" />
+                      </td>
+                      <td class="px-1.5 py-0.5 text-right font-mono font-bold text-emerald-700">${c.count}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="grid grid-cols-12 items-center gap-1 pt-1 border-t border-slate-300 shrink-0">
+              <select onchange="window.__aiClusterState.targetSaveCol=this.value;"
+                style="background-color:#ffffff;color:#0f172a;"
+                title="Simpan Tag Klaster ke Kolom Database"
+                class="col-span-5 px-1 py-0.5 bg-white border border-emerald-500 rounded-xs font-bold text-[8.5px] text-slate-900">
+                ${headers.map((h, i) => i > 1 ? `<option value="${h}" ${aiSt.targetSaveCol === h ? 'selected' : ''}>To: ${h}</option>` : '').join('')}
+              </select>
+              <button type="button" onclick="window.applyAiClustersToDatabase()"
+                class="col-span-7 py-1 px-1.5 rounded-xs bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[8.5px] cursor-pointer truncate">
+                💾 Apply &amp; Save Tag ke DB
+              </button>
+            </div>
+          ` : `
+            <div class="flex-1 flex items-center justify-center text-center text-[9px] text-slate-400 px-2 border border-dashed border-slate-300 rounded-xs bg-white/60">
+              Pilih <b>Filter Kolom</b> &amp; <b>Index Bagi</b>, lalu klik <b>Generate AI Cluster</b> untuk membagi teritori berdasarkan akses jalan nyata.
+            </div>
+          `}
+        </div>
+      `;
     } else {
       window.__quickViewRenderLimit = window.__quickViewRenderLimit || 200;
-      window.__quickViewFilterCol = window.__quickViewFilterCol || '__ALL__';
-      window.__quickViewFilterText = window.__quickViewFilterText || '';
       window.__quickBulkCol = window.__quickBulkCol || '';
       window.__quickBulkVal = window.__quickBulkVal || '';
 
       const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
       const baseSelectedOutlets = allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)));
 
-      const filterTextLower = String(window.__quickViewFilterText || '').trim().toLowerCase();
-      const filterCol = window.__quickViewFilterCol || '__ALL__';
-
-      const filteredQuickOutlets = !filterTextLower
-        ? baseSelectedOutlets
-        : baseSelectedOutlets.filter(o => {
-            if (filterCol === '__ALL__') {
-              return headers.some((h, idx) => String(getInquiryCellValue(o, h, idx) || '').toLowerCase().includes(filterTextLower));
-            }
-            const cIdx = getInquiryColIdx(headers, filterCol);
-            return String(getInquiryCellValue(o, filterCol, cIdx) || '').toLowerCase().includes(filterTextLower);
-          });
-
       const footerCountEl = document.getElementById('qgisFooterUniqueCount');
       if (footerCountEl) {
-        footerCountEl.textContent = filteredQuickOutlets.length > 0 ? `(${filteredQuickOutlets.length})` : '';
+        footerCountEl.textContent = baseSelectedOutlets.length > 0 ? `(${baseSelectedOutlets.length})` : '';
       }
 
-      const activeQuickHeaders = (filterCol && filterCol !== '__ALL__' && !['Id', 'Company'].includes(filterCol))
-        ? ['Id', 'Company', filterCol, ...headers.filter(h => !['Id', 'Company', filterCol].includes(h))]
-        : headers;
-
-      const visibleQuickOutlets = filteredQuickOutlets.slice(0, window.__quickViewRenderLimit);
-      const hasMoreQuickRows = filteredQuickOutlets.length > visibleQuickOutlets.length;
+      const visibleQuickOutlets = baseSelectedOutlets.slice(0, window.__quickViewRenderLimit);
+      const hasMoreQuickRows = baseSelectedOutlets.length > visibleQuickOutlets.length;
       const dirtyCountNow = window.spatialDirtyOutletIds.size;
 
       const buildQuickRowsHtml = (listSlice, startIndex) => listSlice.map((o, idx) => {
         const idStr = String(o.id).replace(/'/g, "\\'");
         const isDirty = window.spatialDirtyOutletIds.has(String(o.id));
-        const cells = activeQuickHeaders.map(h => {
+        const cells = headers.map(h => {
           const cIdx = getInquiryColIdx(headers, h);
           const val = getInquiryCellValue(o, h, cIdx);
-          const isHighlightedCol = filterCol !== '__ALL__' && h === filterCol;
-          return `<td class="px-1.5 py-0.5 border-r border-slate-200 max-w-[115px] truncate ${isHighlightedCol ? 'bg-amber-300/25 font-bold text-amber-100' : ''}" title="${val || '-'}">${val || '-'}</td>`;
+          return `<td class="px-1.5 py-0.5 border-r border-slate-200 max-w-[115px] truncate" title="${val || '-'}">${val || '-'}</td>`;
         }).join('');
         return `
           <tr onclick="if(typeof focusOutletOnMap==='function') focusOutletOnMap('${idStr}');"
@@ -1677,23 +1801,11 @@
         if (el.scrollTop + el.clientHeight < el.scrollHeight - 28) return;
 
         const allSel = (Array.isArray(state.outlets) ? state.outlets : []).filter(o => window.spatialSelectedIds.has(String(o.id)));
-        const fTxt = String(window.__quickViewFilterText || '').trim().toLowerCase();
-        const fCol = window.__quickViewFilterCol || '__ALL__';
-        const curFiltered = !fTxt
-          ? allSel
-          : allSel.filter(o => {
-              if (fCol === '__ALL__') {
-                return headers.some((h, idx) => String(getInquiryCellValue(o, h, idx) || '').toLowerCase().includes(fTxt));
-              }
-              const cIdx = getInquiryColIdx(headers, fCol);
-              return String(getInquiryCellValue(o, fCol, cIdx) || '').toLowerCase().includes(fTxt);
-            });
-
         const curLimit = window.__quickViewRenderLimit || 200;
-        if (curLimit >= curFiltered.length) return;
+        if (curLimit >= allSel.length) return;
 
-        const nextLimit = Math.min(curFiltered.length, curLimit + 200);
-        const nextSlice = curFiltered.slice(curLimit, nextLimit);
+        const nextLimit = Math.min(allSel.length, curLimit + 200);
+        const nextSlice = allSel.slice(curLimit, nextLimit);
         window.__quickViewRenderLimit = nextLimit;
 
         const tbodyEl = document.getElementById('qgisQuickViewTbody');
@@ -1702,15 +1814,14 @@
         }
         const statusRow = document.getElementById('qgisQuickViewFooterStatus');
         if (statusRow) {
-          statusRow.textContent = nextLimit >= curFiltered.length
-            ? `Semua ${curFiltered.length.toLocaleString('id-ID')} data ditampilkan`
-            : `Menampilkan ${nextLimit.toLocaleString('id-ID')} dari ${curFiltered.length.toLocaleString('id-ID')} (scroll ke bawah untuk +200)`;
+          statusRow.textContent = nextLimit >= allSel.length
+            ? `Semua ${allSel.length.toLocaleString('id-ID')} data ditampilkan`
+            : `Menampilkan ${nextLimit.toLocaleString('id-ID')} dari ${allSel.length.toLocaleString('id-ID')} (scroll ke bawah untuk +200)`;
         }
       };
 
       const quickTableHtml = baseSelectedOutlets.length > 0
         ? `
-          <!-- Bulk Edit Langsung Di Quick View Depan Layer Style -->
           <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1 space-y-1 shrink-0">
             <div class="grid grid-cols-12 items-center gap-1">
               <select id="quickBulkColSelect"
@@ -1739,33 +1850,26 @@
             </div>
           </div>
 
-         
-
           <div onscroll="window.__onQuickViewTableScroll(this)" class="flex-1 min-h-[110px] border border-slate-300 bg-white rounded-xs overflow-auto">
             <table class="border-collapse text-[8.5px] whitespace-nowrap w-full">
               <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-bold border-b border-slate-300">
                 <tr>
                   <th class="px-1 py-0.5 text-center border-r border-slate-300 bg-[#CBD5E1] sticky left-0 z-20">No</th>
-                  ${activeQuickHeaders.map(h => `<th class="px-1.5 py-0.5 text-left border-r border-slate-300 ${filterCol !== '__ALL__' && h === filterCol ? 'bg-amber-200 text-slate-950' : ''}">${h}</th>`).join('')}
+                  ${headers.map(h => `<th class="px-1.5 py-0.5 text-left border-r border-slate-300">${h}</th>`).join('')}
                 </tr>
               </thead>
               <tbody id="qgisQuickViewTbody" class="divide-y divide-slate-200">
-                ${visibleQuickOutlets.length > 0
-                  ? buildQuickRowsHtml(visibleQuickOutlets, 0)
-                  : `<tr><td colspan="${activeQuickHeaders.length + 1}" class="py-4 text-center text-slate-400">Tidak ada data yang cocok dengan filter.</td></tr>`
-                }
+                ${buildQuickRowsHtml(visibleQuickOutlets, 0)}
               </tbody>
-              ${filteredQuickOutlets.length > 0 ? `
-                <tfoot>
-                  <tr>
-                    <td id="qgisQuickViewFooterStatus" colspan="${activeQuickHeaders.length + 1}" class="px-2 py-0.5 text-center text-[8px] font-semibold bg-slate-100 text-slate-600 border-t border-slate-300">
-                      ${hasMoreQuickRows
-                        ? `Menampilkan ${visibleQuickOutlets.length.toLocaleString('id-ID')} dari ${filteredQuickOutlets.length.toLocaleString('id-ID')} (scroll ke bawah untuk +200)`
-                        : `Semua ${filteredQuickOutlets.length.toLocaleString('id-ID')} data ditampilkan`}
-                    </td>
-                  </tr>
-                </tfoot>
-              ` : ''}
+              <tfoot>
+                <tr>
+                  <td id="qgisQuickViewFooterStatus" colspan="${headers.length + 1}" class="px-2 py-0.5 text-center text-[8px] font-semibold bg-slate-100 text-slate-600 border-t border-slate-300">
+                    ${hasMoreQuickRows
+                      ? `Menampilkan ${visibleQuickOutlets.length.toLocaleString('id-ID')} dari ${baseSelectedOutlets.length.toLocaleString('id-ID')} (scroll ke bawah untuk +200)`
+                      : `Semua ${baseSelectedOutlets.length.toLocaleString('id-ID')} data ditampilkan`}
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         `
@@ -1777,7 +1881,6 @@
 
       body.innerHTML = `
         <div class="flex-1 min-h-0 flex flex-col gap-1 text-[9px] overflow-hidden">
-          <!-- Baris 1 Rapat: Tombol Alat Seleksi Spasial -->
           <div class="grid grid-cols-3 gap-1 shrink-0">
             <button type="button" onclick="startSpatialSelectMode('touch')" title="Free Touchscreen (Coret Layar)"
               class="md:hidden col-span-3 py-1 px-1.5 rounded-xs bg-amber-50 hover:bg-amber-100 border border-amber-400 font-bold text-slate-900 flex items-center justify-center gap-1 cursor-pointer">
@@ -1797,7 +1900,6 @@
             </button>
           </div>
 
-          <!-- Baris 2 Rapat: Tombol Table Besar + Clear Selection Sejajar -->
           <div class="grid grid-cols-12 gap-1 shrink-0">
             <button type="button" onclick="openSpatialAttributeTable()" title="Buka Tabel Layar Penuh (Semua Data)"
               class="col-span-8 py-1 px-1.5 rounded-xs bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-bold flex items-center justify-between cursor-pointer transition">
@@ -1860,7 +1962,7 @@
 
   window.switchQgisStyleTab = async function(tabName) {
     window.qgisLayerStyle.activeTab = tabName;
-    if (tabName === 'symbology' && window.qgisLayerStyle.symbologyMode === 'categorized') {
+    if ((tabName === 'symbology' && window.qgisLayerStyle.symbologyMode === 'categorized') || tabName === 'aicluster') {
       await ensureFull81ColumnsReady();
     }
     window.renderQgisStyleTabBody();
@@ -1880,12 +1982,13 @@
     window.qgisLayerStyle.opacity = 1.0;
     window.qgisLayerStyle.labelSize = 10;
     window.qgisLayerStyle.labelColor = '#0F172A';
+    window.clearAiClusterOverlay();
     window.renderQgisStyleTabBody();
     applyQgisLayerStyling(true);
   };
 
   window.__spatialOpenStyleImpl = async function() {
-    if (window.spatialSelectedIds.size === 0) {
+    if (window.spatialSelectedIds.size === 0 && !window.__activeAiClusterMode) {
       window.qgisLayerStyle.activeTab = 'spatial';
     }
     showLayerStylingPanelBounded();
@@ -1894,6 +1997,309 @@
     window.renderQgisStyleTabBody();
   };
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
+
+  // =========================================================================
+  // AI ROUTE & TERRITORY CLUSTERING ENGINE (CAPACITATED + OSRM REAL ROAD)
+  // =========================================================================
+  let aiClusterOverlayLayer = null;
+
+  function computeConvexHull(points) {
+    if (points.length < 3) return points;
+    const sorted = [...points].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lower = [];
+    for (const p of sorted) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+      lower.push(p);
+    }
+    const upper = [];
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const p = sorted[i];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+      upper.push(p);
+    }
+    upper.pop();
+    lower.pop();
+    return lower.concat(upper);
+  }
+
+  async function fetchOsrmRoadMatrix(coordsList) {
+    if (!Array.isArray(coordsList) || coordsList.length < 2 || coordsList.length > 45) return null;
+    try {
+      const param = coordsList.map(c => `${c.lng.toFixed(5)},${c.lat.toFixed(5)}`).join(';');
+      const url = `https://router.project-osrm.org/table/v1/driving/${param}?annotations=distance`;
+      const resp = await fetch(url);
+      if (!resp.ok) return null;
+      const json = await resp.json();
+      return (json && json.code === 'Ok' && Array.isArray(json.distances)) ? json.distances : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  window.runAiRoadTerritoryClustering = async function() {
+    const aiSt = window.__aiClusterState;
+    if (!aiSt || aiSt.isRunning) return;
+
+    await ensureFull81ColumnsReady();
+    const headers = getInquiryHeaders();
+    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const colIdx = getInquiryColIdx(headers, aiSt.filterCol);
+
+    const targetOutlets = allOutlets.filter(o => {
+      if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
+      if (!aiSt.filterVal || aiSt.filterVal === '__ALL__') return true;
+      return String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '').trim() === aiSt.filterVal;
+    });
+
+    const N = targetOutlets.length;
+    const K = Math.max(1, Math.min(N, Math.min(50, Number(aiSt.splitIndex) || 1)));
+    if (N === 0) {
+      if (typeof showToast === 'function') showToast('Tidak ada outlet berkoordinat valid pada filter tersebut.', 'warning');
+      return;
+    }
+
+    aiSt.isRunning = true;
+    window.renderQgisStyleTabBody();
+
+    try {
+      const points = targetOutlets.map(o => ({ outlet: o, lat: Number(o.lat), lng: Number(o.lng), cluster: 0 }));
+      const centroids = [];
+      centroids.push({ lat: points[0].lat, lng: points[0].lng });
+
+      while (centroids.length < K) {
+        let maxD = -1;
+        let bestPt = points[centroids.length % N];
+        for (const p of points) {
+          let minD = Infinity;
+          for (const c of centroids) {
+            const d = Math.hypot(p.lat - c.lat, p.lng - c.lng);
+            if (d < minD) minD = d;
+          }
+          if (minD > maxD) {
+            maxD = minD;
+            bestPt = p;
+          }
+        }
+        centroids.push({ lat: bestPt.lat, lng: bestPt.lng });
+      }
+
+      const baseCap = Math.floor(N / K);
+      const remainder = N % K;
+      const maxCapPerCluster = Array.from({ length: K }, (_, i) => baseCap + (i < remainder ? 1 : 0));
+
+      for (let iter = 0; iter < 14; iter++) {
+        const counts = new Array(K).fill(0);
+        const scored = points.map((p, idx) => {
+          const dists = centroids.map((c, ci) => ({
+            ci,
+            d: Math.hypot(p.lat - c.lat, p.lng - c.lng)
+          })).sort((a, b) => a.d - b.d);
+          const regret = dists.length > 1 ? (dists[1].d - dists[0].d) : dists[0].d;
+          return { idx, dists, regret };
+        }).sort((a, b) => b.regret - a.regret);
+
+        for (const item of scored) {
+          for (const cand of item.dists) {
+            if (counts[cand.ci] < maxCapPerCluster[cand.ci]) {
+              points[item.idx].cluster = cand.ci;
+              counts[cand.ci]++;
+              break;
+            }
+          }
+        }
+
+        for (let ci = 0; ci < K; ci++) {
+          const members = points.filter(p => p.cluster === ci);
+          if (members.length > 0) {
+            centroids[ci].lat = members.reduce((s, m) => s + m.lat, 0) / members.length;
+            centroids[ci].lng = members.reduce((s, m) => s + m.lng, 0) / members.length;
+          }
+        }
+      }
+
+      if (aiSt.useRealRoad && K > 1 && K <= 25) {
+        const boundaryCandidates = points.filter(p => {
+          const sortedC = centroids
+            .map((c, ci) => ({ ci, d: Math.hypot(p.lat - c.lat, p.lng - c.lng) }))
+            .sort((a, b) => a.d - b.d);
+          return sortedC.length > 1 && (sortedC[1].d / (sortedC[0].d || 1e-9)) < 1.35;
+        }).slice(0, Math.max(0, 45 - K));
+
+        if (boundaryCandidates.length > 0) {
+          const matrixCoords = [...centroids, ...boundaryCandidates.map(b => ({ lat: b.lat, lng: b.lng }))];
+          const roadMatrix = await fetchOsrmRoadMatrix(matrixCoords);
+
+          if (roadMatrix) {
+            boundaryCandidates.forEach((bPt, bIdx) => {
+              const rowIdx = K + bIdx;
+              const roadRow = roadMatrix[rowIdx];
+              if (!Array.isArray(roadRow)) return;
+
+              let bestRoadCluster = bPt.cluster;
+              let minRoadDist = typeof roadRow[bPt.cluster] === 'number' ? roadRow[bPt.cluster] : Infinity;
+
+              for (let ci = 0; ci < K; ci++) {
+                const rDist = roadRow[ci];
+                if (typeof rDist === 'number' && rDist > 0 && rDist < minRoadDist * 0.82) {
+                  const swapPartner = points.find(other =>
+                    other.cluster === ci &&
+                    Math.hypot(other.lat - centroids[bPt.cluster].lat, other.lng - centroids[bPt.cluster].lng) <
+                    Math.hypot(other.lat - centroids[ci].lat, other.lng - centroids[ci].lng)
+                  );
+                  if (swapPartner) {
+                    swapPartner.cluster = bPt.cluster;
+                    bestRoadCluster = ci;
+                    minRoadDist = rDist;
+                    break;
+                  }
+                }
+              }
+              bPt.cluster = bestRoadCluster;
+            });
+          }
+        }
+      }
+
+      const prefix = String(aiSt.tagPrefix || 'CLUSTER').trim().toUpperCase();
+      const rawGroups = Array.from({ length: K }, (_, ci) => {
+        const members = points.filter(p => p.cluster === ci).map(p => p.outlet);
+        const avgLat = members.length ? members.reduce((s, o) => s + Number(o.lat), 0) / members.length : 0;
+        const avgLng = members.length ? members.reduce((s, o) => s + Number(o.lng), 0) / members.length : 0;
+        return { members, avgLat, avgLng };
+      }).filter(g => g.members.length > 0)
+        .sort((a, b) => (b.avgLat - a.avgLat) || (a.avgLng - b.avgLng));
+
+      aiSt.results = rawGroups.map((grp, idx) => {
+        const seqNo = idx + 1;
+        const tagName = `${prefix}_${String(seqNo).padStart(2, '0')}`;
+        const color = QGIS_PALETTE[idx % QGIS_PALETTE.length];
+
+        grp.members.forEach((o, mIdx) => {
+          o.__aiClusterTag = tagName;
+          o.__aiClusterSeq = seqNo;
+          o.__aiVisitOrder = mIdx + 1;
+          window.qgisLayerStyle.categoryColors[String(o.id)] = color;
+          window.qgisLayerStyle.categoryColors[tagName] = color;
+        });
+
+        return {
+          clusterNo: seqNo,
+          tagName,
+          color,
+          count: grp.members.length,
+          centerLat: grp.avgLat,
+          centerLng: grp.avgLng,
+          outlets: grp.members
+        };
+      });
+
+      window.__activeAiClusterMode = true;
+      renderAiClustersOnMap();
+      if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+      if (typeof showToast === 'function') {
+        showToast(`AI berhasil membagi ${N} outlet menjadi ${aiSt.results.length} klaster jalan nyata!`, 'success');
+      }
+    } finally {
+      aiSt.isRunning = false;
+      window.renderQgisStyleTabBody();
+    }
+  };
+
+  function renderAiClustersOnMap() {
+    if (typeof gojekMap === 'undefined' || !gojekMap) return;
+    if (!aiClusterOverlayLayer) aiClusterOverlayLayer = L.layerGroup().addTo(gojekMap);
+    aiClusterOverlayLayer.clearLayers();
+
+    const results = window.__aiClusterState?.results || [];
+    results.forEach(c => {
+      const pts = c.outlets.map(o => [Number(o.lat), Number(o.lng)]);
+      if (pts.length >= 3) {
+        const hull = computeConvexHull(pts);
+        L.polygon(hull, {
+          color: c.color,
+          weight: 2,
+          fillColor: c.color,
+          fillOpacity: 0.14,
+          dashArray: '4, 4',
+          interactive: false
+        }).addTo(aiClusterOverlayLayer);
+      }
+
+      const tagIcon = L.divIcon({
+        className: 'ai-cluster-tag-badge',
+        iconSize: [120, 24],
+        iconAnchor: [60, 12],
+        html: `<div style="background:${c.color};color:#0f172a;border:1.5px solid #ffffff;border-radius:999px;padding:1px 8px;font-size:9.5px;font-weight:900;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,0.45);white-space:nowrap;">
+          #${c.clusterNo} ${c.tagName} (${c.count})
+        </div>`
+      });
+      L.marker([c.centerLat, c.centerLng], { icon: tagIcon, interactive: false, zIndexOffset: 960 }).addTo(aiClusterOverlayLayer);
+    });
+  }
+
+  window.updateAiClusterColor = function(idx, newColor) {
+    const res = window.__aiClusterState?.results;
+    if (!res || !res[idx]) return;
+    res[idx].color = newColor;
+    window.qgisLayerStyle.categoryColors[res[idx].tagName] = newColor;
+    renderAiClustersOnMap();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+  };
+
+  window.focusAiClusterOnMap = function(idx) {
+    const c = window.__aiClusterState?.results?.[idx];
+    if (!c || !gojekMap || !c.outlets.length) return;
+    const bounds = L.latLngBounds(c.outlets.map(o => [Number(o.lat), Number(o.lng)]));
+    if (bounds.isValid()) {
+      gojekMap.fitBounds(bounds, { padding: [50, 50], maxZoom: 16, animate: true });
+    }
+  };
+
+  window.clearAiClusterOverlay = function() {
+    window.__activeAiClusterMode = false;
+    if (window.__aiClusterState) window.__aiClusterState.results = [];
+    if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
+    (state.outlets || []).forEach(o => {
+      delete o.__aiClusterTag;
+      delete o.__aiClusterSeq;
+    });
+    window.qgisLayerStyle.symbologyMode = 'default';
+    window.renderQgisStyleTabBody();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+  };
+
+  window.applyAiClustersToDatabase = async function() {
+    const aiSt = window.__aiClusterState;
+    if (!aiSt || !aiSt.results.length) return;
+
+    const targetCol = aiSt.targetSaveCol || 'REG';
+    const headers = getInquiryHeaders();
+    const cIdx = getInquiryColIdx(headers, targetCol);
+    const colUpper = targetCol.trim().toUpperCase();
+
+    window.spatialSelectedIds.clear();
+    aiSt.results.forEach(c => {
+      c.outlets.forEach(o => {
+        const idStr = String(o.id);
+        window.spatialSelectedIds.add(idStr);
+        window.spatialDirtyOutletIds.add(idStr);
+
+        if (!Array.isArray(o.rawRow)) {
+          o.rawRow = headers.map((h, i) => getInquiryCellValue(o, h, i));
+        }
+        if (o.rawRow.length >= 81 && cIdx >= 0) o.rawRow[cIdx] = c.tagName;
+        else if (cIdx - 1 >= 0) o.rawRow[cIdx - 1] = c.tagName;
+
+        if (colUpper === 'REG' || colUpper === 'REGION') o.reg = c.tagName;
+        else if (colUpper === 'WH') o.wh = c.tagName;
+        else if (colUpper === 'AMO') o.amo = c.tagName;
+        else if (colUpper === 'CH' || colUpper === 'CHANNEL' || colUpper === 'CAT CH') { o.channel = c.tagName; o.category = c.tagName; }
+      });
+    });
+
+    await window.saveBulkAttributeChangesToServer();
+  };
 
   // =========================================================================
   // AUTO-RESET SPATIAL BLOCK SAAT PINDAH MENU, KLIK LUAR PANEL, SAVE, UPDATE & REFRESH

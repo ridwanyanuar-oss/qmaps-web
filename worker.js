@@ -52,7 +52,7 @@ export default {
         const regList = regionsParam.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
         if (regList.length > 0) {
           const placeholders = regList.map(() => "?").join(",");
-          query += ` WHERE reg IN (${placeholders})`;
+          query += ` WHERE UPPER(reg) IN (${placeholders})`;
           params.push(...regList);
         }
       }
@@ -91,6 +91,78 @@ export default {
         "UPDATE customers SET outlet_status = 'Sukses', updated_at = ? WHERE id = ?"
       ).bind(new Date().toISOString(), body.customerId).run();
       return Response.json({ success: true });
+    }
+
+    // 3-BULK. Endpoint Bulk Edit Atribut Outlet dari Spatial Attribute Table (POST /api/customers/bulk-update)
+    if (url.pathname === "/api/customers/bulk-update" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const updates = Array.isArray(body.updates) ? body.updates : [];
+        if (updates.length === 0) {
+          return Response.json({ success: false, message: "Tidak ada data yang diperbarui." }, { status: 400 });
+        }
+
+        const now = new Date().toISOString();
+        const stmts = [];
+
+        for (const u of updates) {
+          const idVal = String(u.id || u.Id || u.CUSTOMER || "").trim();
+          if (!idVal) continue;
+
+          const regVal = u.REG !== undefined ? String(u.REG).trim().toUpperCase() : null;
+          const whVal = u.WH !== undefined ? String(u.WH).trim() : null;
+          const amoVal = u.AMO !== undefined ? String(u.AMO).trim() : null;
+          const compVal = u.COMPANY !== undefined ? String(u.COMPANY).trim() : null;
+          const chVal = (u.CHANNEL ?? u["CAT CH"]) !== undefined ? String(u.CHANNEL ?? u["CAT CH"]).trim() : null;
+          const kppVal = u["KPP STATUS"] !== undefined ? String(u["KPP STATUS"]).trim() : null;
+          const statusVal = u["OUTLET STATUS"] !== undefined ? String(u["OUTLET STATUS"]).trim() : null;
+          const srNameVal = u["NAMA SR"] !== undefined ? String(u["NAMA SR"]).trim() : null;
+          const nikVal = u.NIK !== undefined ? String(u.NIK).trim() : null;
+          const phoneVal = (u.PHONE ?? u["NO HP"]) !== undefined ? String(u.PHONE ?? u["NO HP"]).trim() : null;
+          const latVal = u.LAT !== undefined && u.LAT !== "" && !isNaN(Number(u.LAT)) ? Number(u.LAT) : null;
+          const lngVal = u.LONG !== undefined && u.LONG !== "" && !isNaN(Number(u.LONG)) ? Number(u.LONG) : null;
+
+          // Susun raw_json array terbaru dari objek record yang dikirim frontend
+          const orderedValues = Object.keys(u)
+            .filter(k => k !== "id")
+            .map(k => u[k] ?? "");
+          const rawJsonStr = orderedValues.length > 0 ? JSON.stringify(orderedValues) : null;
+
+          stmts.push(
+            env.DB.prepare(`
+              UPDATE customers
+              SET reg = COALESCE(?, reg),
+                  wh = COALESCE(?, wh),
+                  amo = COALESCE(?, amo),
+                  company = COALESCE(?, company),
+                  channel = COALESCE(?, channel),
+                  kpp_status = COALESCE(?, kpp_status),
+                  outlet_status = COALESCE(?, outlet_status),
+                  nama_sr = COALESCE(?, nama_sr),
+                  nik = COALESCE(?, nik),
+                  phone = COALESCE(?, phone),
+                  latitude = COALESCE(?, latitude),
+                  longitude = COALESCE(?, longitude),
+                  raw_json = COALESCE(?, raw_json),
+                  updated_at = ?
+              WHERE id = ? OR customer = ?
+            `).bind(
+              regVal, whVal, amoVal, compVal, chVal,
+              kppVal, statusVal, srNameVal, nikVal, phoneVal,
+              latVal, lngVal, rawJsonStr, now,
+              idVal, idVal
+            )
+          );
+        }
+
+        if (stmts.length > 0) {
+          await env.DB.batch(stmts);
+        }
+
+        return Response.json({ success: true, updated: stmts.length });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
     }
 
     // 3A. Endpoint Sync Massal Program Detail -> D1 (sales_detail)

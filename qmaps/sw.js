@@ -9,7 +9,9 @@ const CORE_ASSETS = [
   'js/erp-reports.js?v=20261210',
   'js/earth-intro.js?v=20261210',
   'qmapsportal.png',
-  'logo-ktng.png'
+  'logo-ktng.png',
+  'transform.mp3',
+  'boot-whoosh.mp3'
 ];
 
 self.addEventListener('install', (event) => {

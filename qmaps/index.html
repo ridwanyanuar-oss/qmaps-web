@@ -4525,6 +4525,20 @@ if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
         biking: L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 22 })
       };
 
+      window.mapBaseLayers.satellite.on('tileerror', function() {
+  if (window.activeBaseLayerKey === 'satellite' && gojekMap && window.mapBaseLayers.default) {
+    gojekMap.removeLayer(window.mapBaseLayers.satellite);
+    if (window.satelliteRoadLabelsLayer && gojekMap.hasLayer(window.satelliteRoadLabelsLayer)) {
+      gojekMap.removeLayer(window.satelliteRoadLabelsLayer);
+    }
+    if (window.satelliteLabelsLayer && gojekMap.hasLayer(window.satelliteLabelsLayer)) {
+      gojekMap.removeLayer(window.satelliteLabelsLayer);
+    }
+    window.mapBaseLayers.default.addTo(gojekMap);
+    window.activeBaseLayerKey = 'default';
+  }
+});
+
 
 // Layer Transparan Nama Jalan, Nama Wilayah & Batas Administrasi untuk Mode Satelit
       window.satelliteRoadLabelsLayer = L.tileLayer(

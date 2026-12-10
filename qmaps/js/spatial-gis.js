@@ -63,7 +63,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101718');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110130');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -158,10 +158,12 @@
     const countEl = document.getElementById('qgisSelectedCount');
     const targetCountEl = document.getElementById('bulkEditTargetCount');
     const dirtyCountEl = document.getElementById('bulkDirtyCount');
+    const panelCountEl = document.getElementById('panelSpatialSelectedCount');
 
     if (countEl) countEl.textContent = count.toLocaleString('id-ID');
     if (targetCountEl) targetCountEl.textContent = count.toLocaleString('id-ID');
     if (dirtyCountEl) dirtyCountEl.textContent = window.spatialDirtyOutletIds.size.toLocaleString('id-ID');
+    if (panelCountEl) panelCountEl.textContent = count.toLocaleString('id-ID');
     if (badge) {
       badge.classList.toggle('hidden', count === 0);
       badge.classList.toggle('flex', count > 0);
@@ -217,7 +219,6 @@
   }
 
   window.__spatialClearImpl = function() {
-    document.getElementById('qgisSelectDropdown')?.classList.add('hidden');
     cleanupMapDrawListeners();
     activeSpatialMode = null;
     tempDrawPoints = [];
@@ -230,13 +231,16 @@
     if (lbl) lbl.textContent = 'GIS';
     setAttrTableButtonVisible(false);
     updateSpatialSelectionBadge();
+    if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
   };
   window.clearSpatialSelection = window.__spatialClearImpl;
 
   window.__spatialStartModeImpl = function(mode) {
-    document.getElementById('qgisSelectDropdown')?.classList.add('hidden');
     if (typeof gojekMap === 'undefined' || !gojekMap) return;
+
+    // Tutup sementara panel Layer Styling saat pengguna mulai menggambar di peta agar area peta luas
+    document.getElementById('qgisLayerStylingPanel')?.classList.add('hidden');
 
     cleanupMapDrawListeners();
     if (!spatialDrawLayer) spatialDrawLayer = L.layerGroup().addTo(gojekMap);
@@ -820,7 +824,7 @@
   };
 
   // =========================================================================
-  // QGIS LAYER STYLING PANEL (LIVE UPDATE: WARNA KOLOM + LABEL + ICON PETA)
+  // UNIFIED QGIS LAYER STYLING + SPATIAL SUITE PANEL (RESIZABLE & DRAGGABLE)
   // =========================================================================
   const QGIS_PALETTE = [
     '#F472B6', '#38BDF8', '#34D399', '#FBBF24', '#A78BFA',
@@ -829,7 +833,7 @@
   ];
 
   window.qgisLayerStyle = window.qgisLayerStyle || {
-    activeTab: 'symbology',     // 'symbology' | 'labels'
+    activeTab: 'spatial',       // 'spatial' | 'symbology' | 'labels'
     symbologyMode: 'default',   // 'default' | 'single' | 'categorized'
     iconType: 'default',        // 'default' | 'circle' | 'pin' | 'diamond' | 'star'
     singleColor: '#F472B6',
@@ -936,8 +940,6 @@
     const cfg = window.qgisLayerStyle;
     if (!cfg || cfg.labelMode !== 'single') return;
 
-    // Pada zoom >= 14 label sudah dirender oleh MODE 2 di renderOutletsOnMap;
-    // pada zoom <= 13 (titik circle) render label mandiri di sini agar tetap tampil!
     const zoom = gojekMap.getZoom();
     if (zoom >= 14 || zoom < 10) return;
 
@@ -994,7 +996,7 @@
 
     const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 40);
     return `
-      <div class="mt-1.5 border border-slate-300 bg-white rounded-xs max-h-36 overflow-y-auto divide-y divide-slate-200">
+      <div class="mt-1.5 border border-slate-300 bg-white rounded-xs max-h-40 overflow-y-auto divide-y divide-slate-200">
         ${entries.map(([val, cnt]) => `
           <div class="px-2 py-1 flex items-center justify-between gap-2 text-[10px]">
             <div class="flex items-center gap-1.5 min-w-0">
@@ -1010,33 +1012,140 @@
     `;
   }
 
+  function attachPanelResizeAndDrag(panelEl) {
+    if (!panelEl || panelEl.dataset.resizeAttached) return;
+    panelEl.dataset.resizeAttached = '1';
+
+    let actionState = null;
+
+    const getClientXY = (ev) => {
+      const src = (ev.touches && ev.touches[0]) || ev;
+      return { x: src.clientX, y: src.clientY };
+    };
+
+    const startAction = (type, ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const pt = getClientXY(ev);
+      const rect = panelEl.getBoundingClientRect();
+      panelEl.style.right = 'auto';
+      panelEl.style.left = `${rect.left}px`;
+      panelEl.style.top = `${rect.top}px`;
+      panelEl.style.width = `${rect.width}px`;
+      panelEl.style.height = `${rect.height}px`;
+      actionState = {
+        type,
+        startX: pt.x,
+        startY: pt.y,
+        startLeft: rect.left,
+        startTop: rect.top,
+        startW: rect.width,
+        startH: rect.height
+      };
+    };
+
+    const onMove = (ev) => {
+      if (!actionState) return;
+      const pt = getClientXY(ev);
+      const dx = pt.x - actionState.startX;
+      const dy = pt.y - actionState.startY;
+      const minW = 260;
+      const maxW = window.innerWidth - 20;
+      const minH = 260;
+      const maxH = window.innerHeight - 24;
+
+      if (actionState.type === 'drag') {
+        const nextL = Math.max(8, Math.min(window.innerWidth - actionState.startW - 8, actionState.startLeft + dx));
+        const nextT = Math.max(8, Math.min(window.innerHeight - 60, actionState.startTop + dy));
+        panelEl.style.left = `${nextL}px`;
+        panelEl.style.top = `${nextT}px`;
+        return;
+      }
+
+      if (actionState.type.includes('e')) {
+        const newW = Math.max(minW, Math.min(maxW, actionState.startW + dx));
+        panelEl.style.width = `${newW}px`;
+      }
+      if (actionState.type.includes('w')) {
+        const rawW = actionState.startW - dx;
+        if (rawW >= minW && rawW <= maxW) {
+          panelEl.style.width = `${rawW}px`;
+          panelEl.style.left = `${actionState.startLeft + dx}px`;
+        }
+      }
+      if (actionState.type.includes('s')) {
+        const newH = Math.max(minH, Math.min(maxH, actionState.startH + dy));
+        panelEl.style.height = `${newH}px`;
+      }
+    };
+
+    const onEnd = () => {
+      actionState = null;
+    };
+
+    const dragHandle = panelEl.querySelector('[data-panel-drag]');
+    if (dragHandle) {
+      dragHandle.addEventListener('mousedown', (e) => startAction('drag', e));
+      dragHandle.addEventListener('touchstart', (e) => startAction('drag', e), { passive: false });
+    }
+
+    panelEl.querySelectorAll('[data-resize-dir]').forEach(handle => {
+      const dir = handle.dataset.resizeDir;
+      handle.addEventListener('mousedown', (e) => startAction(dir, e));
+      handle.addEventListener('touchstart', (e) => startAction(dir, e), { passive: false });
+    });
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('mouseup', onEnd);
+    window.addEventListener('touchend', onEnd);
+  }
+
   function ensureLayerStylingPanelInjected() {
     if (document.getElementById('qgisLayerStylingPanel')) return;
 
     const panelHtml = `
-      <div id="qgisLayerStylingPanel" class="hidden fixed top-14 right-3 z-[9990] w-[330px] max-w-[94vw] bg-[#F0F0F0] border border-slate-400 rounded-xs shadow-2xl text-[11px] text-slate-800 select-none overflow-hidden">
-        <div class="bg-[#2B547E] text-white px-3 py-1.5 flex items-center justify-between">
-          <div class="flex items-center gap-1.5 font-extrabold">
+      <div id="qgisLayerStylingPanel"
+        style="width: 340px; height: 470px; top: 56px; left: 54px;"
+        class="hidden fixed z-[9990] bg-[#F0F0F0] border border-slate-400 rounded-xs shadow-2xl text-[11px] text-slate-800 select-none flex flex-col overflow-hidden">
+        
+        <!-- Edge & Corner Resize Handles -->
+        <div data-resize-dir="w" title="Geser tepi kiri untuk ubah lebar" class="absolute top-0 bottom-0 left-0 w-1.5 cursor-ew-resize z-30 hover:bg-sky-400/40"></div>
+        <div data-resize-dir="e" title="Geser tepi kanan untuk ubah lebar" class="absolute top-0 bottom-0 right-0 w-1.5 cursor-ew-resize z-30 hover:bg-sky-400/40"></div>
+        <div data-resize-dir="s" title="Geser tepi bawah untuk ubah tinggi" class="absolute left-0 right-0 bottom-0 h-1.5 cursor-ns-resize z-30 hover:bg-sky-400/40"></div>
+        <div data-resize-dir="sw" title="Geser sudut kiri bawah" class="absolute left-0 bottom-0 w-3 h-3 cursor-nesw-resize z-40"></div>
+        <div data-resize-dir="se" title="Geser sudut kanan bawah" class="absolute right-0 bottom-0 w-3.5 h-3.5 cursor-nwse-resize z-40 flex items-end justify-end p-0.5 text-[8px] text-slate-500">◢</div>
+
+        <!-- Draggable Title Bar -->
+        <div data-panel-drag="1" title="Geser untuk memindahkan posisi panel"
+          class="bg-[#2B547E] text-white px-3 py-1.5 flex items-center justify-between shrink-0 cursor-move">
+          <div class="flex items-center gap-1.5 font-extrabold truncate">
             <span>🎨</span>
-            <span>Layer Styling — Q-GIS</span>
+            <span class="truncate">GIS Spatial &amp; Layer Styling</span>
           </div>
-          <button type="button" onclick="closeQgisLayerStylingPanel()"
-            class="w-5 h-5 rounded-xs bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px] flex items-center justify-center cursor-pointer">
+          <button type="button" onmousedown="event.stopPropagation()" onclick="closeQgisLayerStylingPanel()"
+            class="w-5 h-5 rounded-xs bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px] flex items-center justify-center cursor-pointer shrink-0">
             ✕
           </button>
         </div>
 
-        <div class="p-2 border-b border-slate-300 bg-[#F8FAFC]">
-          <div class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-700 flex items-center gap-1.5 truncate">
-            <span class="text-sky-600">⁙</span>
-            <span class="truncate">Customer_Database (81 Kolom)</span>
+        <!-- Active Layer Info -->
+        <div class="px-2 py-1.5 border-b border-slate-300 bg-[#F8FAFC] shrink-0">
+          <div class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-700 flex items-center justify-between gap-1.5 truncate">
+            <span class="truncate"><span class="text-sky-600 mr-1">⁙</span>Customer_Database (81 Kolom)</span>
+            <span class="text-[9px] font-mono text-amber-700 bg-amber-100 px-1.5 rounded-xs shrink-0">Sel: <b id="panelSpatialSelectedCount">0</b></span>
           </div>
         </div>
 
-        <div class="flex min-h-[330px]">
-          <div class="w-9 bg-[#4A5568] flex flex-col items-center py-2 gap-2 shrink-0">
+        <!-- Body: Strip 3 Tab Kiri + Konten Fleksibel -->
+        <div class="flex-1 min-h-0 flex overflow-hidden">
+          <div class="w-10 bg-[#4A5568] flex flex-col items-center py-2 gap-2 shrink-0">
+            <button type="button" id="qgisStyleTabSpatial" onclick="switchQgisStyleTab('spatial')" title="Spatial Selection Suite"
+              class="w-7 h-7 rounded-xs flex items-center justify-center text-sm cursor-pointer transition text-slate-200 hover:bg-white/10">
+              ⬠
+            </button>
             <button type="button" id="qgisStyleTabSymbology" onclick="switchQgisStyleTab('symbology')" title="Symbology (Warna & Icon Peta)"
-              class="w-7 h-7 rounded-xs flex items-center justify-center text-sm cursor-pointer transition bg-white/20 text-amber-300">
+              class="w-7 h-7 rounded-xs flex items-center justify-center text-sm cursor-pointer transition text-slate-200 hover:bg-white/10">
               🖌️
             </button>
             <button type="button" id="qgisStyleTabLabels" onclick="switchQgisStyleTab('labels')" title="Labels (Label Kolom)"
@@ -1045,10 +1154,11 @@
             </button>
           </div>
 
-          <div id="qgisStyleBodyContent" class="flex-1 p-2.5 space-y-2.5 bg-[#F4F4F4] overflow-y-auto max-h-[64vh]"></div>
+          <div id="qgisStyleBodyContent" class="flex-1 min-w-0 p-2.5 space-y-2.5 bg-[#F4F4F4] overflow-y-auto"></div>
         </div>
 
-        <div class="bg-[#E2E8F0] border-t border-slate-300 px-2.5 py-1.5 flex items-center justify-between gap-2">
+        <!-- Footer -->
+        <div class="bg-[#E2E8F0] border-t border-slate-300 px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0">
           <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
             <input type="checkbox" id="qgisLiveUpdateChk" checked
               onchange="window.qgisLayerStyle.liveUpdate=this.checked; if(this.checked) window.applyQgisLayerStyleFromUi(true);" />
@@ -1069,6 +1179,9 @@
     `;
     document.body.insertAdjacentHTML('beforeend', panelHtml);
 
+    const panelEl = document.getElementById('qgisLayerStylingPanel');
+    attachPanelResizeAndDrag(panelEl);
+
     if (typeof gojekMap !== 'undefined' && gojekMap) {
       gojekMap.on('moveend zoomend', () => {
         if (window.qgisLayerStyle.labelMode === 'single') {
@@ -1084,13 +1197,81 @@
 
     const cfg = window.qgisLayerStyle;
     const headers = getInquiryHeaders();
+    const selCount = window.spatialSelectedIds.size;
 
-    document.getElementById('qgisStyleTabSymbology')?.classList.toggle('bg-white/20', cfg.activeTab === 'symbology');
-    document.getElementById('qgisStyleTabSymbology')?.classList.toggle('text-amber-300', cfg.activeTab === 'symbology');
-    document.getElementById('qgisStyleTabLabels')?.classList.toggle('bg-white/20', cfg.activeTab === 'labels');
-    document.getElementById('qgisStyleTabLabels')?.classList.toggle('text-amber-300', cfg.activeTab === 'labels');
+    ['Spatial', 'Symbology', 'Labels'].forEach(key => {
+      const btn = document.getElementById(`qgisStyleTab${key}`);
+      const isAct = cfg.activeTab === key.toLowerCase();
+      if (btn) {
+        btn.classList.toggle('bg-white/25', isAct);
+        btn.classList.toggle('text-amber-300', isAct);
+        btn.classList.toggle('text-slate-200', !isAct);
+      }
+    });
 
-    if (cfg.activeTab === 'symbology') {
+    if (cfg.activeTab === 'spatial') {
+      body.innerHTML = `
+        <div class="text-[10px] font-extrabold text-[#2B547E] uppercase tracking-wider">
+          Spatial Selection Tools
+        </div>
+
+        <div class="space-y-1.5">
+          <button type="button" onclick="startSpatialSelectMode('touch')"
+            class="md:hidden w-full p-2 rounded-xs bg-amber-50 hover:bg-amber-100 border border-amber-400 text-left flex items-center gap-2.5 cursor-pointer transition">
+            <span class="text-base">👆</span>
+            <div class="min-w-0">
+              <div class="font-extrabold text-slate-900">Free Touchscreen</div>
+              <div class="text-[9.5px] text-slate-600 truncate">Coret layar HP melingkari area outlet</div>
+            </div>
+          </button>
+
+          <button type="button" onclick="startSpatialSelectMode('polygon')"
+            class="hidden md:flex w-full p-2 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2.5 cursor-pointer transition">
+            <span class="text-amber-600 font-black text-sm">⬠</span>
+            <div class="min-w-0">
+              <div class="font-extrabold text-slate-800">Select by Polygon</div>
+              <div class="text-[9.5px] text-slate-500 truncate">Klik sudut, klik kanan / Enter selesai</div>
+            </div>
+          </button>
+
+          <button type="button" onclick="startSpatialSelectMode('freehand')"
+            class="hidden md:flex w-full p-2 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2.5 cursor-pointer transition">
+            <span class="text-amber-600 font-black text-sm">✍️</span>
+            <div class="min-w-0">
+              <div class="font-extrabold text-slate-800">Select by Freehand</div>
+              <div class="text-[9.5px] text-slate-500 truncate">Tahan &amp; geser kursor melingkari area</div>
+            </div>
+          </button>
+
+          <button type="button" onclick="startSpatialSelectMode('radius')"
+            class="hidden md:flex w-full p-2 rounded-xs bg-white hover:bg-amber-50 border border-slate-300 hover:border-amber-400 text-left items-center gap-2.5 cursor-pointer transition">
+            <span class="text-amber-600 font-black text-sm">⭕</span>
+            <div class="min-w-0">
+              <div class="font-extrabold text-slate-800">Select by Radius</div>
+              <div class="text-[9.5px] text-slate-500 truncate">Klik pusat &amp; tarik lingkaran radius</div>
+            </div>
+          </button>
+        </div>
+
+        <div class="pt-2 border-t border-slate-300 space-y-1.5">
+          <div class="text-[10px] font-extrabold text-[#2B547E] uppercase tracking-wider">
+            Attribute &amp; Selection Actions
+          </div>
+
+          <button type="button" onclick="openSpatialAttributeTable()"
+            class="w-full py-2 px-2.5 rounded-xs bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-extrabold flex items-center justify-between cursor-pointer transition shadow-2xs">
+            <span>▦ Open Attribute Table</span>
+            <span class="px-1.5 py-0.5 rounded-xs bg-amber-400 text-slate-950 text-[9px] font-black">${selCount} Selected</span>
+          </button>
+
+          <button type="button" onclick="clearSpatialSelection()"
+            class="w-full py-1.5 px-2.5 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
+            <span>🧹</span>
+            <span>Clear Selection</span>
+          </button>
+        </div>
+      `;
+    } else if (cfg.activeTab === 'symbology') {
       body.innerHTML = `
         <div class="space-y-1">
           <div class="text-[10px] font-extrabold text-slate-600 uppercase">1. Mode Pewarnaan</div>
@@ -1199,6 +1380,7 @@
         </label>
       `;
     }
+    updateSpatialSelectionBadge();
   };
 
   window.onQgisSymbologyModeChanged = async function(mode) {
@@ -1250,14 +1432,22 @@
 
   window.__spatialOpenStyleImpl = async function() {
     ensureLayerStylingPanelInjected();
+    const panel = document.getElementById('qgisLayerStylingPanel');
+    if (panel) {
+      panel.classList.remove('hidden');
+      panel.classList.add('flex');
+    }
+    window.renderQgisStyleTabBody();
     await ensureFull81ColumnsReady();
     window.renderQgisStyleTabBody();
-    const panel = document.getElementById('qgisLayerStylingPanel');
-    if (panel) panel.classList.remove('hidden');
   };
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   window.closeQgisLayerStylingPanel = function() {
-    document.getElementById('qgisLayerStylingPanel')?.classList.add('hidden');
+    const panel = document.getElementById('qgisLayerStylingPanel');
+    if (panel) {
+      panel.classList.add('hidden');
+      panel.classList.remove('flex');
+    }
   };
 })();

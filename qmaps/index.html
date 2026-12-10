@@ -7511,6 +7511,49 @@ function resolveDefaultWhCoordinates() {
           ? state.allowedRegions
           : [region];
 
+// 2. Susun Parameter Query ke Cloudflare D1 (/api/customers)
+        const pos = String((state.currentUser && state.currentUser.position) || '').toUpperCase().trim();
+        const isAreaMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
+
+        // Pastikan HOD & SPV selalu mendapatkan daftar REG milik seluruh SR di bawahnya
+        let regionsList = Array.isArray(state.allowedRegions) ? [...state.allowedRegions] : [];
+        const userWh = String((state.currentUser && state.currentUser.wh) || '').toUpperCase().trim();
+        const userNik = String((state.currentUser && state.currentUser.nik) || '').trim();
+        const userName = String((state.currentUser && state.currentUser.name) || '').toUpperCase().trim();
+        const allStaff = (Array.isArray(state.srPoints) && state.srPoints.length > 0)
+          ? state.srPoints
+          : (typeof getLvlHierarchyList === 'function' ? getLvlHierarchyList() : []);
+
+        if (!isAreaMgr && allStaff.length > 0) {
+          const srOnly = allStaff.filter(u => {
+            const p = String(u.position || '').toUpperCase().trim();
+            return p === 'SR' || p.startsWith('SR-');
+          });
+
+          if (pos === 'HOD' && userWh) {
+            const whRegs = srOnly
+              .filter(sr => String(sr.wh || '').toUpperCase().trim() === userWh)
+              .map(sr => String(sr.region || '').toUpperCase().trim())
+              .filter(Boolean);
+            if (whRegs.length > 0) regionsList = Array.from(new Set(whRegs));
+          } else if (pos.startsWith('SPV')) {
+            const teamRegs = srOnly
+              .filter(sr =>
+                (userNik && String(sr.nikLeader || sr.nik_leader || '').trim() === userNik) ||
+                (userName && String(sr.leader || '').toUpperCase().trim() === userName)
+              )
+              .map(sr => String(sr.region || '').toUpperCase().trim())
+              .filter(Boolean);
+            if (teamRegs.length > 0) regionsList = Array.from(new Set(teamRegs));
+          }
+        }
+
+        if (regionsList.length === 0 && region) {
+          regionsList = [region];
+        }
+        state.allowedRegions = regionsList;
+        
+
         const d1Params = new URLSearchParams({
           limit: '10000',
           includeRaw: includeRaw ? '1' : '0'

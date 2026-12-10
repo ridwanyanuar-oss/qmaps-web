@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612101928');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110430');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -129,7 +129,7 @@
               <span>⚡ Bulk Edit Column:</span>
             </span>
 
-            <select id="bulkEditColumnSelect" onchange="onBulkColumnChanged()"
+            <select id="bulkEditColumnSelect" onchange="onBulkColumnChanged('modal')"
               style="background-color:#ffffff;color:#0f172a;"
               class="px-2 py-1 bg-white border border-amber-400 rounded-xs font-extrabold text-slate-900 min-w-[175px]">
               <option value="" style="background-color:#ffffff;color:#0f172a;">-- Pilih Nama Kolom --</option>
@@ -142,7 +142,7 @@
               class="flex-1 min-w-[200px] px-2.5 py-1 bg-white border border-slate-300 rounded-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600" />
             <datalist id="bulkEditValueSuggestions"></datalist>
 
-            <button type="button" onclick="applyBulkEditToSelectedRows()"
+            <button type="button" onclick="applyBulkEditToSelectedRows('modal')"
               class="px-3 py-1 rounded-xs bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-[10.5px] shadow-2xs cursor-pointer transition">
               Update Selected (<span id="bulkEditTargetCount">0</span>)
             </button>
@@ -153,10 +153,11 @@
             </button>
           </div>
 
-          <div class="flex-1 overflow-auto bg-white">
+          <div onscroll="window.__onLargeAttrTableScroll(this)" class="flex-1 overflow-auto bg-white">
             <table id="spatialAttrTable" class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
               <thead id="spatialAttrHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
               <tbody id="spatialAttrBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
+              <tfoot id="spatialAttrFoot"></tfoot>
             </table>
           </div>
         </div>
@@ -175,15 +176,18 @@
 
   function updateSpatialSelectionBadge() {
     const count = window.spatialSelectedIds.size;
+    const dirtyCount = window.spatialDirtyOutletIds.size;
     const badge = document.getElementById('qgisSelectedBadge');
     const countEl = document.getElementById('qgisSelectedCount');
     const targetCountEl = document.getElementById('bulkEditTargetCount');
     const dirtyCountEl = document.getElementById('bulkDirtyCount');
+    const quickDirtyEl = document.getElementById('quickBulkDirtyCount');
     const panelCountEl = document.getElementById('panelSpatialSelectedCount');
 
     if (countEl) countEl.textContent = count.toLocaleString('id-ID');
     if (targetCountEl) targetCountEl.textContent = count.toLocaleString('id-ID');
-    if (dirtyCountEl) dirtyCountEl.textContent = window.spatialDirtyOutletIds.size.toLocaleString('id-ID');
+    if (dirtyCountEl) dirtyCountEl.textContent = dirtyCount.toLocaleString('id-ID');
+    if (quickDirtyEl) quickDirtyEl.textContent = dirtyCount.toLocaleString('id-ID');
     if (panelCountEl) panelCountEl.textContent = count.toLocaleString('id-ID');
     if (badge) {
       badge.classList.toggle('hidden', count === 0);
@@ -250,8 +254,11 @@
     }
     window.spatialSelectedIds.clear();
     window.__quickViewRenderLimit = 200;
+    window.__largeAttrRenderLimit = 200;
     window.__quickViewFilterCol = '__ALL__';
     window.__quickViewFilterText = '';
+    window.__quickBulkCol = '';
+    window.__quickBulkVal = '';
     const lbl = document.getElementById('qgisActiveToolLabel');
     if (lbl) lbl.textContent = 'GIS';
     setAttrTableButtonVisible(false);
@@ -506,6 +513,7 @@
   function selectOutletsInsidePolygon(polyCoords) {
     window.spatialSelectedIds.clear();
     window.__quickViewRenderLimit = 200;
+    window.__largeAttrRenderLimit = 200;
     (state.outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
       if (isPointInsidePolygon(Number(o.lat), Number(o.lng), polyCoords)) {
@@ -533,6 +541,7 @@
   function selectOutletsInsideRadius(cLat, cLng, radiusM) {
     window.spatialSelectedIds.clear();
     window.__quickViewRenderLimit = 200;
+    window.__largeAttrRenderLimit = 200;
     (state.outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
       const d = calcDistanceMeters(cLat, cLng, Number(o.lat), Number(o.lng));
@@ -562,6 +571,7 @@
     ensureSpatialAttrModalInjected();
     await ensureFull81ColumnsReady();
 
+    window.__largeAttrRenderLimit = 200;
     attrShowSelectedOnly = window.spatialSelectedIds.size > 0;
     const toggleBtn = document.getElementById('attrToggleSelectedOnlyBtn');
     if (toggleBtn) {
@@ -606,6 +616,7 @@
 
   window.toggleAttrShowSelectedOnly = function() {
     attrShowSelectedOnly = !attrShowSelectedOnly;
+    window.__largeAttrRenderLimit = 200;
     const toggleBtn = document.getElementById('attrToggleSelectedOnlyBtn');
     if (toggleBtn) {
       toggleBtn.textContent = attrShowSelectedOnly ? 'Selected Only' : 'Show All';
@@ -616,9 +627,12 @@
     renderSpatialAttributeTable();
   };
 
-  window.onBulkColumnChanged = function() {
-    const colName = document.getElementById('bulkEditColumnSelect')?.value || '';
-    const dl = document.getElementById('bulkEditValueSuggestions');
+  window.onBulkColumnChanged = function(source = 'modal') {
+    const isQuick = source === 'quick';
+    const colName = isQuick
+      ? (document.getElementById('quickBulkColSelect')?.value || '')
+      : (document.getElementById('bulkEditColumnSelect')?.value || '');
+    const dl = document.getElementById(isQuick ? 'quickBulkValueSuggestions' : 'bulkEditValueSuggestions');
     if (!dl) return;
     dl.innerHTML = '';
     if (!colName) return;
@@ -640,9 +654,65 @@
     });
   };
 
+  function buildLargeAttrRowsHtml(listSlice, startIndex, headers) {
+    return listSlice.map((o, idx) => {
+      const idStr = String(o.id);
+      const isSel = window.spatialSelectedIds.has(idStr);
+      const isDirty = window.spatialDirtyOutletIds.has(idStr);
+      const rowBg = isSel ? 'bg-[#1D4ED8] text-white font-semibold' : 'hover:bg-blue-50';
+
+      const cells = headers.map((h, cIdx) => {
+        const val = getInquiryCellValue(o, h, cIdx);
+        return `<td style="width:120px;min-width:120px;max-width:120px;" class="border-r border-slate-300/60 px-2 py-1 truncate" title="${val || '-'}">${val || '-'}</td>`;
+      }).join('');
+
+      return `
+        <tr class="${rowBg}">
+          <td class="border-r border-slate-300/60 px-1.5 py-1 text-center sticky left-0 z-10 ${isSel ? 'bg-[#1E40AF]' : 'bg-slate-100'}">
+            <input type="checkbox" ${isSel ? 'checked' : ''} onchange="toggleSingleAttrRow('${idStr.replace(/'/g, "\\'")}', this.checked)" class="cursor-pointer" />
+          </td>
+          <td class="border-r border-slate-300/60 px-2 py-1 text-center ${isDirty ? 'text-amber-300 font-black' : ''}">
+            ${startIndex + idx + 1}${isDirty ? '*' : ''}
+          </td>
+          ${cells}
+        </tr>
+      `;
+    }).join('');
+  }
+
+  window.__onLargeAttrTableScroll = function(el) {
+    if (!el) return;
+    if (el.scrollTop + el.clientHeight < el.scrollHeight - 40) return;
+
+    const headers = getInquiryHeaders();
+    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const rowsToShow = attrShowSelectedOnly
+      ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
+      : allOutlets;
+
+    const curLimit = window.__largeAttrRenderLimit || 200;
+    if (curLimit >= rowsToShow.length) return;
+
+    const nextLimit = Math.min(rowsToShow.length, curLimit + 200);
+    const nextSlice = rowsToShow.slice(curLimit, nextLimit);
+    window.__largeAttrRenderLimit = nextLimit;
+
+    const tbody = document.getElementById('spatialAttrBody');
+    if (tbody) {
+      tbody.insertAdjacentHTML('beforeend', buildLargeAttrRowsHtml(nextSlice, curLimit, headers));
+    }
+    const statusCell = document.getElementById('largeAttrFooterStatus');
+    if (statusCell) {
+      statusCell.textContent = nextLimit >= rowsToShow.length
+        ? `Semua ${rowsToShow.length.toLocaleString('id-ID')} baris ditampilkan`
+        : `Menampilkan ${nextLimit.toLocaleString('id-ID')} dari ${rowsToShow.length.toLocaleString('id-ID')} baris (scroll ke bawah untuk +200)`;
+    }
+  };
+
   function renderSpatialAttributeTable() {
     const thead = document.getElementById('spatialAttrHead');
     const tbody = document.getElementById('spatialAttrBody');
+    const tfoot = document.getElementById('spatialAttrFoot');
     const titleEl = document.getElementById('attrModalTitle');
     if (!thead || !tbody) return;
 
@@ -651,6 +721,10 @@
     const rowsToShow = attrShowSelectedOnly
       ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
       : allOutlets;
+
+    window.__largeAttrRenderLimit = window.__largeAttrRenderLimit || 200;
+    const visibleSlice = rowsToShow.slice(0, window.__largeAttrRenderLimit);
+    const hasMore = rowsToShow.length > visibleSlice.length;
 
     if (titleEl) {
       titleEl.textContent = `Customer_Database — Features Total: ${allOutlets.length.toLocaleString('id-ID')}, Showing: ${rowsToShow.length.toLocaleString('id-ID')}, Selected: ${window.spatialSelectedIds.size.toLocaleString('id-ID')}`;
@@ -670,33 +744,22 @@
 
     if (rowsToShow.length === 0) {
       tbody.innerHTML = `<tr><td colspan="${headers.length + 2}" class="py-12 text-center text-slate-400 font-semibold">Tidak ada outlet yang dipilih. Gunakan alat <b>GIS</b> di peta terlebih dahulu atau klik <b>Selected Only</b> untuk melihat semua baris.</td></tr>`;
+      if (tfoot) tfoot.innerHTML = '';
       return;
     }
 
-    // Di Table besar langsung tampilkan semua data tanpa pemotongan
-    tbody.innerHTML = rowsToShow.map((o, idx) => {
-      const idStr = String(o.id);
-      const isSel = window.spatialSelectedIds.has(idStr);
-      const isDirty = window.spatialDirtyOutletIds.has(idStr);
-      const rowBg = isSel ? 'bg-[#1D4ED8] text-white font-semibold' : 'hover:bg-blue-50';
-
-      const cells = headers.map((h, cIdx) => {
-        const val = getInquiryCellValue(o, h, cIdx);
-        return `<td style="width:120px;min-width:120px;max-width:120px;" class="border-r border-slate-300/60 px-2 py-1 truncate" title="${val || '-'}">${val || '-'}</td>`;
-      }).join('');
-
-      return `
-        <tr class="${rowBg}">
-          <td class="border-r border-slate-300/60 px-1.5 py-1 text-center sticky left-0 z-10 ${isSel ? 'bg-[#1E40AF]' : 'bg-slate-100'}">
-            <input type="checkbox" ${isSel ? 'checked' : ''} onchange="toggleSingleAttrRow('${idStr.replace(/'/g, "\\'")}', this.checked)" class="cursor-pointer" />
+    tbody.innerHTML = buildLargeAttrRowsHtml(visibleSlice, 0, headers);
+    if (tfoot) {
+      tfoot.innerHTML = `
+        <tr>
+          <td id="largeAttrFooterStatus" colspan="${headers.length + 2}" class="px-3 py-1.5 text-left text-[10px] font-bold bg-slate-100 text-slate-600 border-t border-slate-300">
+            ${hasMore
+              ? `Menampilkan ${visibleSlice.length.toLocaleString('id-ID')} dari ${rowsToShow.length.toLocaleString('id-ID')} baris (scroll ke bawah untuk +200)`
+              : `Semua ${rowsToShow.length.toLocaleString('id-ID')} baris ditampilkan`}
           </td>
-          <td class="border-r border-slate-300/60 px-2 py-1 text-center ${isDirty ? 'text-amber-300 font-black' : ''}">
-            ${idx + 1}${isDirty ? '*' : ''}
-          </td>
-          ${cells}
         </tr>
       `;
-    }).join('');
+    }
   }
 
   window.toggleSingleAttrRow = function(idStr, checked) {
@@ -720,9 +783,14 @@
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
   };
 
-  window.applyBulkEditToSelectedRows = function() {
-    const colName = document.getElementById('bulkEditColumnSelect')?.value || '';
-    const newValue = document.getElementById('bulkEditValueInput')?.value ?? '';
+  window.applyBulkEditToSelectedRows = function(source = 'modal') {
+    const isQuick = source === 'quick';
+    const colName = isQuick
+      ? (document.getElementById('quickBulkColSelect')?.value || '')
+      : (document.getElementById('bulkEditColumnSelect')?.value || '');
+    const newValue = isQuick
+      ? (document.getElementById('quickBulkValInput')?.value ?? '')
+      : (document.getElementById('bulkEditValueInput')?.value ?? '');
 
     if (!colName) {
       if (typeof showToast === 'function') showToast('Pilih nama kolom yang ingin diubah terlebih dahulu.', 'warning');
@@ -767,7 +835,6 @@
     });
 
     updateSpatialSelectionBadge();
-    renderSpatialAttributeTable();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
     if (typeof renderOutlets === 'function') renderOutlets();
 
@@ -775,9 +842,13 @@
       showToast(`Kolom "${colName}" berhasil diubah menjadi "${newValue}" pada ${updatedCount} outlet!`, 'success');
     }
 
-    // Auto-reset Spatial Block & seleksi setelah Update Selected
-    window.__spatialClearImpl();
-    window.closeSpatialAttributeTable();
+    // Jika di Quick View, segarkan tampilan nilai & biarkan user tekan Save Changes atau lanjut edit
+    if (isQuick) {
+      if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
+    } else {
+      window.__spatialClearImpl();
+      window.closeSpatialAttributeTable();
+    }
   };
 
   window.saveBulkAttributeChangesToServer = async function() {
@@ -787,7 +858,9 @@
     }
 
     const btn = document.getElementById('saveBulkChangesBtn');
+    const qBtn = document.getElementById('quickSaveBulkChangesBtn');
     if (btn) btn.disabled = true;
+    if (qBtn) qBtn.disabled = true;
 
     const headers = getInquiryHeaders();
     const modifiedRecords = (state.outlets || [])
@@ -839,6 +912,7 @@
       if (typeof showToast === 'function') showToast('Gagal menyimpan ke server: ' + err.message, 'error');
     } finally {
       if (btn) btn.disabled = false;
+      if (qBtn) qBtn.disabled = false;
     }
   };
 
@@ -881,7 +955,7 @@
   ];
 
   window.qgisLayerStyle = window.qgisLayerStyle || {
-    activeTab: 'symbology',     // Symbology paling atas sebagai default
+    activeTab: 'spatial',       // Default langsung menampilkan menu Spatial Selection Tools
     symbologyMode: 'default',   // 'default' (key kolom Id) | 'categorized' (kolom pilihan Filter)
     iconType: 'default',
     strokeColor: '#0F172A',
@@ -1093,7 +1167,7 @@
     panel.classList.add('flex');
 
     if (!panel.dataset.userPositioned) {
-      const defaultW = Math.min(330, maxAvailW);
+      const defaultW = Math.min(340, maxAvailW);
       panel.style.right = 'auto';
       panel.style.left = `${Math.max(bounds.left, bounds.right - defaultW)}px`;
       panel.style.top = `${bounds.top}px`;
@@ -1328,7 +1402,7 @@
 
     const panelHtml = `
       <div id="qgisLayerStylingPanel"
-        style="width: 330px; height: 520px; top: 56px; right: 16px;"
+        style="width: 340px; height: 520px; top: 56px; right: 16px;"
         class="hidden fixed z-[9990] bg-[#F0F0F0] border border-slate-400 rounded-xs shadow-2xl text-[10px] text-slate-800 select-none flex flex-col overflow-hidden">
         
         <!-- 4 Tepi & 4 Sudut Lancip untuk Bulky Resize Lebar/Tinggi -->
@@ -1362,7 +1436,7 @@
           </div>
         </div>
 
-        <!-- Strip Urutan: 1. Symbology (Paling Atas), 2. Labels, 3. Spatial Tools -->
+        <!-- Strip Urutan: 1. Symbology, 2. Labels, 3. Spatial Tools (Default Aktif saat GIS diklik) -->
         <div class="flex-1 min-h-0 flex overflow-hidden">
           <div class="w-8 bg-[#4A5568] flex flex-col items-center py-1.5 gap-1.5 shrink-0">
             <button type="button" id="qgisStyleTabSymbology" onclick="switchQgisStyleTab('symbology')" title="Symbology (Default Q-Maps / Categorized)"
@@ -1445,7 +1519,6 @@
       }
 
       body.innerHTML = `
-        <!-- 1. Dropdown Paling Atas: Default Q-Maps vs Categorized -->
         <div class="shrink-0">
           <select onchange="window.onQgisSymbologyModeChanged(this.value)"
             style="background-color:#ffffff;color:#0f172a;"
@@ -1455,7 +1528,6 @@
           </select>
         </div>
 
-        <!-- 2. Filter (Hanya Muncul Saat Categorized) & Label Peta Di Bawahnya -->
         ${isCategorized ? `
           <div class="grid grid-cols-4 items-center gap-1.5 shrink-0 text-[9.5px]">
             <span class="font-bold text-slate-700">Filter</span>
@@ -1478,7 +1550,6 @@
           </select>
         </div>
 
-        <!-- 3. Style (Size & Opacity) Dipindah Di Bawah Filter/Label -->
         <div class="grid grid-cols-4 items-center gap-1.5 pt-1 border-t border-slate-300 shrink-0 text-[9.5px]">
           <span class="font-semibold text-slate-600">Size</span>
           <input type="range" min="3" max="12" step="0.5" value="${cfg.pointSize}"
@@ -1495,7 +1566,6 @@
           <span id="qgisOpVal" class="font-mono text-right font-semibold text-[9px]">${Math.round(cfg.opacity * 100)}%</span>
         </div>
 
-        <!-- 4. Tabel Unique Value (Default: Key Kolom Id | Categorized: Kolom Filter) -->
         ${tableHtml}
       `;
     } else if (cfg.activeTab === 'labels') {
@@ -1551,6 +1621,8 @@
       window.__quickViewRenderLimit = window.__quickViewRenderLimit || 200;
       window.__quickViewFilterCol = window.__quickViewFilterCol || '__ALL__';
       window.__quickViewFilterText = window.__quickViewFilterText || '';
+      window.__quickBulkCol = window.__quickBulkCol || '';
+      window.__quickBulkVal = window.__quickBulkVal || '';
 
       const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
       const baseSelectedOutlets = allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)));
@@ -1573,16 +1645,17 @@
         footerCountEl.textContent = filteredQuickOutlets.length > 0 ? `(${filteredQuickOutlets.length})` : '';
       }
 
-      // Jika user memilih kolom spesifik pada dropdown Filter di Quick View, tampilkan kolom kunci + kolom yang dipilih tersebut
       const activeQuickHeaders = (filterCol && filterCol !== '__ALL__' && !['Id', 'Company'].includes(filterCol))
         ? ['Id', 'Company', filterCol, ...headers.filter(h => !['Id', 'Company', filterCol].includes(h))]
         : headers;
 
       const visibleQuickOutlets = filteredQuickOutlets.slice(0, window.__quickViewRenderLimit);
       const hasMoreQuickRows = filteredQuickOutlets.length > visibleQuickOutlets.length;
+      const dirtyCountNow = window.spatialDirtyOutletIds.size;
 
       const buildQuickRowsHtml = (listSlice, startIndex) => listSlice.map((o, idx) => {
         const idStr = String(o.id).replace(/'/g, "\\'");
+        const isDirty = window.spatialDirtyOutletIds.has(String(o.id));
         const cells = activeQuickHeaders.map(h => {
           const cIdx = getInquiryColIdx(headers, h);
           const val = getInquiryCellValue(o, h, cIdx);
@@ -1593,7 +1666,7 @@
           <tr onclick="if(typeof focusOutletOnMap==='function') focusOutletOnMap('${idStr}');"
             title="Klik untuk fokus ke outlet ini di peta"
             class="bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium cursor-pointer">
-            <td class="px-1 py-0.5 text-center border-r border-blue-400/50 bg-[#1E40AF] sticky left-0 z-10 font-bold">${startIndex + idx + 1}</td>
+            <td class="px-1 py-0.5 text-center border-r border-blue-400/50 bg-[#1E40AF] sticky left-0 z-10 font-bold ${isDirty ? 'text-amber-300' : ''}">${startIndex + idx + 1}${isDirty ? '*' : ''}</td>
             ${cells}
           </tr>
         `;
@@ -1637,22 +1710,51 @@
 
       const quickTableHtml = baseSelectedOutlets.length > 0
         ? `
+          <!-- Bulk Edit Langsung Di Quick View Depan Layer Style -->
+          <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1 space-y-1 shrink-0">
+            <div class="grid grid-cols-12 items-center gap-1">
+              <select id="quickBulkColSelect"
+                onchange="window.__quickBulkCol=this.value; onBulkColumnChanged('quick');"
+                style="background-color:#ffffff;color:#0f172a;"
+                class="col-span-5 px-1 py-0.5 bg-white border border-amber-400 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
+                <option value="">-- Bulk Col --</option>
+                ${headers.map((h, i) => i > 1 ? `<option value="${h}" ${window.__quickBulkCol === h ? 'selected' : ''}>${h}</option>` : '').join('')}
+              </select>
+              <input type="text" id="quickBulkValInput" list="quickBulkValueSuggestions"
+                value="${String(window.__quickBulkVal || '').replace(/"/g, '&quot;')}"
+                oninput="window.__quickBulkVal=this.value;"
+                placeholder="Nilai baru..."
+                class="col-span-7 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-[8.5px] text-slate-800 focus:outline-none focus:border-blue-600" />
+              <datalist id="quickBulkValueSuggestions"></datalist>
+            </div>
+            <div class="grid grid-cols-2 gap-1">
+              <button type="button" onclick="applyBulkEditToSelectedRows('quick')"
+                class="py-0.5 px-1 rounded-xs bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-[8.5px] cursor-pointer transition truncate">
+                ⚡ Update (${selCount})
+              </button>
+              <button type="button" id="quickSaveBulkChangesBtn" onclick="saveBulkAttributeChangesToServer()"
+                class="py-0.5 px-1 rounded-xs bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[8.5px] cursor-pointer transition truncate">
+                💾 Save (<span id="quickBulkDirtyCount">${dirtyCountNow}</span>)
+              </button>
+            </div>
+          </div>
+
           <!-- Filter Kolom + Search Cepat Di Atas Quick View -->
-          <div class="grid grid-cols-12 items-center gap-1 shrink-0 pt-0.5">
+          <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <select onchange="window.__quickViewFilterCol=this.value; window.__quickViewRenderLimit=200; window.renderQgisStyleTabBody();"
               style="background-color:#ffffff;color:#0f172a;"
               title="Filter berdasarkan kolom"
-              class="col-span-5 px-1 py-0.5 bg-white border border-amber-400 rounded-xs font-bold text-[9px] text-slate-900 cursor-pointer">
+              class="col-span-5 px-1 py-0.5 bg-white border border-sky-400 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
               <option value="__ALL__" ${filterCol === '__ALL__' ? 'selected' : ''}>Filter: All (${headers.length})</option>
               ${headers.map(h => `<option value="${h}" ${filterCol === h ? 'selected' : ''}>${h}</option>`).join('')}
             </select>
             <input type="text" value="${String(window.__quickViewFilterText || '').replace(/"/g, '&quot;')}"
               oninput="window.__quickViewFilterText=this.value; window.__quickViewRenderLimit=200; window.renderQgisStyleTabBody();"
               placeholder="Cari isi kolom..."
-              class="col-span-7 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[9px] font-semibold text-slate-800 focus:outline-none focus:border-blue-500" />
+              class="col-span-7 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[8.5px] font-semibold text-slate-800 focus:outline-none focus:border-blue-500" />
           </div>
 
-          <div onscroll="window.__onQuickViewTableScroll(this)" class="flex-1 min-h-[120px] border border-slate-300 bg-white rounded-xs overflow-auto">
+          <div onscroll="window.__onQuickViewTableScroll(this)" class="flex-1 min-h-[110px] border border-slate-300 bg-white rounded-xs overflow-auto">
             <table class="border-collapse text-[8.5px] whitespace-nowrap w-full">
               <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-bold border-b border-slate-300">
                 <tr>
@@ -1796,6 +1898,9 @@
   };
 
   window.__spatialOpenStyleImpl = async function() {
+    if (window.spatialSelectedIds.size === 0) {
+      window.qgisLayerStyle.activeTab = 'spatial';
+    }
     showLayerStylingPanelBounded();
     window.renderQgisStyleTabBody();
     await ensureFull81ColumnsReady();

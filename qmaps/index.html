@@ -5209,8 +5209,12 @@ function getBurjKhalifaOfficeSvg() {
         });
       };
 
-      const stepMeteorRelay = (now) => {
-        if (!gojekMap || !whMarkersLayer) return;
+     const stepMeteorRelay = (now) => {
+  if (!gojekMap || !whMarkersLayer) return;
+  if (document.hidden || document.getElementById('tab-utama')?.classList.contains('hidden')) {
+    window._whMeteorRelayRaf = requestAnimationFrame(stepMeteorRelay);
+    return;
+  }
 
         const netMult = getDynamicNetworkSpeedFactor();
         const elapsed = now - waveStartTime;
@@ -5626,7 +5630,11 @@ function renderCctvPointsOnMap() {
       if (cctvRelayPairs.length > 0) {
         const relayStart = performance.now();
         const stepCctvWhRelay = (now) => {
-          if (!gojekMap || !cctvMarkersLayer) return;
+  if (!gojekMap || !cctvMarkersLayer) return;
+  if (document.hidden || document.getElementById('tab-utama')?.classList.contains('hidden')) {
+    window._cctvWhRelayRaf = requestAnimationFrame(stepCctvWhRelay);
+    return;
+  }
 
           const netMult = getCctvSignalSpeedMult();
 
@@ -6428,7 +6436,11 @@ const badgeLabel = isFieldStaff
 
         const startPingPongTime = performance.now();
         const stepRadarPingPong = (now) => {
-          if (!gojekMap || !srLaserLayer || pingPongPairs.length === 0) return;
+  if (!gojekMap || !srLaserLayer || pingPongPairs.length === 0) return;
+  if (document.hidden || document.getElementById('tab-utama')?.classList.contains('hidden')) {
+    window._radarPingPongRaf = requestAnimationFrame(stepRadarPingPong);
+    return;
+  }
 
           const netMult = getRadarSignalSpeedMult();
 
@@ -9681,7 +9693,10 @@ function renderRealistic3dShowcaseCanvas(stageEl, vehicleType, isActive) {
         stageEl.appendChild(ml3dRenderer.domElement);
 
         const animateLoop = () => {
-          ml3dRafId = requestAnimationFrame(animateLoop);
+  ml3dRafId = requestAnimationFrame(animateLoop);
+  const drawerEl = document.getElementById('userRosterSubDrawer');
+  if (document.hidden || !drawerEl || drawerEl.classList.contains('hidden')) return;
+          
           if (ml3dVehicleGroup) {
             ml3dVehicleGroup.rotation.y += 0.018;
           }

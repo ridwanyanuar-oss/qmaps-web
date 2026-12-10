@@ -4517,13 +4517,13 @@ if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
      
 
      window.mapBaseLayers = {
-    default: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 22 }),
-    dark: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 22, className: 'qmaps-dark-tiles' }),
-        satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 19, maxZoom: 22 }),
-        terrain: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxNativeZoom: 17, maxZoom: 22 }),
-        transit: L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 22 }),
-        biking: L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 22 })
-      };
+  default: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21 }),
+  dark: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21, className: 'qmaps-dark-tiles' }),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 17, maxZoom: 21 }),
+  terrain: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxNativeZoom: 17, maxZoom: 21 }),
+  transit: L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21 }),
+  biking: L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21 })
+};
 
       window.mapBaseLayers.satellite.on('tileerror', function() {
   if (window.activeBaseLayerKey === 'satellite' && gojekMap && window.mapBaseLayers.default) {
@@ -4543,11 +4543,11 @@ if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
 // Layer Transparan Nama Jalan, Nama Wilayah & Batas Administrasi untuk Mode Satelit
       window.satelliteRoadLabelsLayer = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
-        { maxNativeZoom: 19, maxZoom: 22, opacity: 0.9, pane: 'overlayPane' }
+        { maxNativeZoom: 17, maxZoom: 22, opacity: 0.9, pane: 'overlayPane' }
       );
       window.satelliteLabelsLayer = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-        { maxNativeZoom: 19, maxZoom: 22, opacity: 1, pane: 'overlayPane' }
+        { maxNativeZoom: 17, maxZoom: 22, opacity: 1, pane: 'overlayPane' }
       );
 
       
@@ -4591,6 +4591,25 @@ if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
       };
       
       gojekMap.on('zoomend', updateMapViewportRender);
+
+
+window._autoSwitchedToOsmAtMaxZoom = false;
+
+      gojekMap.on('zoomend', () => {
+        const z = gojekMap.getZoom();
+
+        // Pindah otomatis ke OpenStreetMap agar tajam saat zoom maksimal (>= 18)
+        if (z >= 18 && window.activeBaseLayerKey === 'satellite') {
+          window._autoSwitchedToOsmAtMaxZoom = true;
+          selectMapBaseLayer('default');
+        }
+        // Kembali otomatis ke Satellite saat di-zoom out (<= 17)
+        else if (z <= 17 && window._autoSwitchedToOsmAtMaxZoom && window.activeBaseLayerKey === 'default') {
+          window._autoSwitchedToOsmAtMaxZoom = false;
+          selectMapBaseLayer('satellite');
+        }
+      });
+      
 
 // === MODE 3D EARTH GLOBE OTOMATIS SAAT ZOOM OUT JAUH (ZOOM <= 3) ===
       window.isInteractiveEarthGlobeActive = false;

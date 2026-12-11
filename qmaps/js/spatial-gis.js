@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110219');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612111044');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -2237,7 +2237,7 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY SIMULATION ENGINE (VORONOI + FULL DNA + AUTO TOUR)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (ELECTRIC FLASH + 25..100% + TOUR)
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -2245,6 +2245,23 @@
   let aiCameraTourTimer = null;
   let aiCameraTourActive = false;
   let aiCameraTourIndex = 0;
+  let aiBuildStageRatio = 1.0;
+  let aiElectricFlashProgress = 0;
+  let aiBuildTimers = [];
+
+  function clearAiBuildTimers() {
+    aiBuildTimers.forEach(t => clearTimeout(t));
+    aiBuildTimers = [];
+  }
+
+  function scalePolygonFromCenter(poly, centerLat, centerLng, ratio) {
+    if (!poly || poly.length < 3 || ratio >= 0.999) return poly;
+    const r = Math.max(0.05, Math.min(1.0, ratio));
+    return poly.map(p => [
+      centerLat + (p[0] - centerLat) * r,
+      centerLng + (p[1] - centerLng) * r
+    ]);
+  }
 
   function computeConvexHull(points) {
     if (points.length < 3) return points;
@@ -2424,7 +2441,7 @@
         canvas.style.position = 'absolute';
         canvas.style.top = '0';
         canvas.style.left = '0';
-        canvas.style.zIndex = '420';
+        canvas.style.zIndex = '430';
         this._canvas = canvas;
         map.getPanes().overlayPane.appendChild(canvas);
         map.on('move zoom viewreset resize', this._reset, this);
@@ -2452,6 +2469,84 @@
     return aiDnaCanvasLayer;
   }
 
+  function drawElectricExplosionOverlay(ctx, w, h, results, progress) {
+    if (!results || !results.length || progress <= 0 || progress >= 1) return;
+
+    const allPx = [];
+    results.forEach(c => {
+      (c.polygonCoords || []).forEach(ll => {
+        const pt = gojekMap.latLngToContainerPoint([ll[0], ll[1]]);
+        allPx.push(pt);
+      });
+    });
+    if (!allPx.length) return;
+
+    const minX = Math.min(...allPx.map(p => p.x));
+    const maxX = Math.max(...allPx.map(p => p.x));
+    const minY = Math.min(...allPx.map(p => p.y));
+    const maxY = Math.max(...allPx.map(p => p.y));
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    const maxRadius = Math.max(120, Math.hypot(maxX - minX, maxY - minY) * 0.65);
+
+    const intensity = Math.sin(progress * Math.PI);
+    const currentR = maxRadius * (0.12 + progress * 1.15);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, currentR);
+    coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * intensity})`);
+    coreGrad.addColorStop(0.28, `rgba(186, 230, 253, ${0.88 * intensity})`);
+    coreGrad.addColorStop(0.58, `rgba(14, 165, 233, ${0.52 * intensity})`);
+    coreGrad.addColorStop(0.85, `rgba(99, 102, 241, ${0.22 * intensity})`);
+    coreGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+    ctx.fillStyle = coreGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    [1.0, 0.72, 0.45].forEach((scale, rIdx) => {
+      const ringR = currentR * scale;
+      ctx.beginPath();
+      ctx.strokeStyle = rIdx === 0
+        ? `rgba(255, 255, 255, ${0.95 * intensity})`
+        : `rgba(56, 189, 248, ${0.78 * intensity})`;
+      ctx.lineWidth = (3.4 - rIdx * 0.8);
+      ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    results.forEach((c, idx) => {
+      const targetPt = gojekMap.latLngToContainerPoint([c.centerLat, c.centerLng]);
+      const boltEndX = cx + (targetPt.x - cx) * Math.min(1, progress * 1.35);
+      const boltEndY = cy + (targetPt.y - cy) * Math.min(1, progress * 1.35);
+
+      ctx.beginPath();
+      ctx.strokeStyle = idx % 2 === 0
+        ? `rgba(255, 255, 255, ${0.95 * intensity})`
+        : `rgba(125, 211, 252, ${0.90 * intensity})`;
+      ctx.lineWidth = 2.1;
+      ctx.moveTo(cx, cy);
+
+      const segments = 9;
+      for (let s = 1; s < segments; s++) {
+        const t = s / segments;
+        const jitter = (Math.sin(progress * 42 + idx * 3.1 + s * 2.7) * 18) * (1 - Math.abs(t - 0.5));
+        const px = cx + (boltEndX - cx) * t + jitter;
+        const py = cy + (boltEndY - cy) * t - jitter * 0.75;
+        ctx.lineTo(px, py);
+      }
+      ctx.lineTo(boltEndX, boltEndY);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * intensity})`;
+      ctx.arc(boltEndX, boltEndY, 4.5 * intensity, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.restore();
+  }
+
   function startAiPolygonDnaAnimation() {
     if (aiDnaAnimRafId) cancelAnimationFrame(aiDnaAnimRafId);
     ensureAiDnaCanvasLayer();
@@ -2474,94 +2569,104 @@
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      dnaPhase += 0.05;
+      dnaPhase += 0.055;
 
-      aiSt.results.forEach((c, idx) => {
-        const poly = c.polygonCoords;
-        if (!poly || poly.length < 3) return;
+      if (aiElectricFlashProgress > 0 && aiElectricFlashProgress < 1) {
+        drawElectricExplosionOverlay(ctx, w, h, aiSt.results, aiElectricFlashProgress);
+      }
 
-        const pts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        pts.forEach(p => {
-          if (p.x < minX) minX = p.x;
-          if (p.x > maxX) maxX = p.x;
-          if (p.y < minY) minY = p.y;
-          if (p.y > maxY) maxY = p.y;
-        });
+      if (aiBuildStageRatio > 0) {
+        const stageRatio = Math.max(0.05, Math.min(1.0, aiBuildStageRatio));
 
-        if (maxX < 0 || minX > w || maxY < 0 || minY > h) return;
+        aiSt.results.forEach((c, idx) => {
+          const rawPoly = c.polygonCoords;
+          if (!rawPoly || rawPoly.length < 3) return;
 
-        const boxW = Math.max(20, maxX - minX);
-        const boxH = Math.max(20, maxY - minY);
-        const isActiveFocus = aiCameraTourActive && (idx === (aiCameraTourIndex % aiSt.results.length));
+          const poly = scalePolygonFromCenter(rawPoly, c.centerLat, c.centerLng, stageRatio);
 
-        ctx.save();
-        ctx.beginPath();
-        pts.forEach((p, i) => {
-          if (i === 0) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
-        });
-        ctx.closePath();
-        ctx.clip();
+          const pts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          pts.forEach(p => {
+            if (p.x < minX) minX = p.x;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.y > maxY) maxY = p.y;
+          });
 
-        ctx.fillStyle = c.color;
-        ctx.globalAlpha = isActiveFocus ? 0.14 : 0.06;
-        ctx.fillRect(minX, minY, boxW, boxH);
+          if (maxX < 0 || minX > w || maxY < 0 || minY > h) return;
 
-        const rowSpacing = Math.max(20, Math.min(34, boxH / 4));
-        const rowCount = Math.max(2, Math.ceil(boxH / rowSpacing) + 1);
-        const amp = rowSpacing * 0.42;
-        const freq = (Math.PI * 2.4) / Math.max(68, boxW * 0.55);
+          const boxW = Math.max(16, maxX - minX);
+          const boxH = Math.max(16, maxY - minY);
+          const isActiveFocus = aiCameraTourActive && (idx === (aiCameraTourIndex % aiSt.results.length));
 
-        for (let r = 0; r < rowCount; r++) {
-          const rowCenterY = minY + (r + 0.35) * rowSpacing;
-          const rowPhase = dnaPhase + idx * 0.8 + r * 0.65;
-
+          ctx.save();
           ctx.beginPath();
-          ctx.strokeStyle = c.color;
-          ctx.lineWidth = isActiveFocus ? 2.0 : 1.4;
-          ctx.globalAlpha = isActiveFocus ? 0.82 : 0.54;
-          for (let x = minX; x <= maxX; x += 4) {
-            const y1 = rowCenterY + Math.sin((x - minX) * freq + rowPhase) * amp;
-            if (x === minX) ctx.moveTo(x, y1);
-            else ctx.lineTo(x, y1);
-          }
-          ctx.stroke();
+          pts.forEach((p, i) => {
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          });
+          ctx.closePath();
+          ctx.clip();
 
-          ctx.beginPath();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = isActiveFocus ? 1.4 : 1.0;
-          ctx.globalAlpha = isActiveFocus ? 0.65 : 0.40;
-          for (let x = minX; x <= maxX; x += 4) {
-            const y2 = rowCenterY + Math.sin((x - minX) * freq + rowPhase + Math.PI) * amp;
-            if (x === minX) ctx.moveTo(x, y2);
-            else ctx.lineTo(x, y2);
-          }
-          ctx.stroke();
+          ctx.fillStyle = c.color;
+          ctx.globalAlpha = isActiveFocus ? 0.16 : 0.08;
+          ctx.fillRect(minX, minY, boxW, boxH);
 
-          const stepX = Math.max(14, Math.round(boxW / 10));
-          for (let x = minX + stepX * 0.5; x < maxX; x += stepX) {
-            const y1 = rowCenterY + Math.sin((x - minX) * freq + rowPhase) * amp;
-            const y2 = rowCenterY + Math.sin((x - minX) * freq + rowPhase + Math.PI) * amp;
+          const rowSpacing = Math.max(20, Math.min(34, boxH / 4));
+          const rowCount = Math.max(2, Math.ceil(boxH / rowSpacing) + 1);
+          const amp = rowSpacing * 0.42;
+          const freq = (Math.PI * 2.4) / Math.max(68, boxW * 0.55);
+
+          for (let r = 0; r < rowCount; r++) {
+            const rowCenterY = minY + (r + 0.35) * rowSpacing;
+            const rowPhase = dnaPhase + idx * 0.8 + r * 0.65;
 
             ctx.beginPath();
             ctx.strokeStyle = c.color;
-            ctx.lineWidth = 0.9;
-            ctx.globalAlpha = isActiveFocus ? 0.48 : 0.28;
-            ctx.moveTo(x, y1);
-            ctx.lineTo(x, y2);
+            ctx.lineWidth = isActiveFocus ? 2.0 : 1.4;
+            ctx.globalAlpha = isActiveFocus ? 0.85 : 0.58;
+            for (let x = minX; x <= maxX; x += 4) {
+              const y1 = rowCenterY + Math.sin((x - minX) * freq + rowPhase) * amp;
+              if (x === minX) ctx.moveTo(x, y1);
+              else ctx.lineTo(x, y1);
+            }
             ctx.stroke();
 
             ctx.beginPath();
-            ctx.fillStyle = '#ffffff';
-            ctx.globalAlpha = isActiveFocus ? 0.85 : 0.48;
-            ctx.arc(x, y1, isActiveFocus ? 1.8 : 1.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = isActiveFocus ? 1.4 : 1.0;
+            ctx.globalAlpha = isActiveFocus ? 0.68 : 0.44;
+            for (let x = minX; x <= maxX; x += 4) {
+              const y2 = rowCenterY + Math.sin((x - minX) * freq + rowPhase + Math.PI) * amp;
+              if (x === minX) ctx.moveTo(x, y2);
+              else ctx.lineTo(x, y2);
+            }
+            ctx.stroke();
 
-        ctx.restore();
-      });
+            const stepX = Math.max(14, Math.round(boxW / 10));
+            for (let x = minX + stepX * 0.5; x < maxX; x += stepX) {
+              const y1 = rowCenterY + Math.sin((x - minX) * freq + rowPhase) * amp;
+              const y2 = rowCenterY + Math.sin((x - minX) * freq + rowPhase + Math.PI) * amp;
+
+              ctx.beginPath();
+              ctx.strokeStyle = c.color;
+              ctx.lineWidth = 0.9;
+              ctx.globalAlpha = isActiveFocus ? 0.50 : 0.30;
+              ctx.moveTo(x, y1);
+              ctx.lineTo(x, y2);
+              ctx.stroke();
+
+              ctx.beginPath();
+              ctx.fillStyle = '#ffffff';
+              ctx.globalAlpha = isActiveFocus ? 0.88 : 0.52;
+              ctx.arc(x, y1, isActiveFocus ? 1.8 : 1.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          ctx.restore();
+        });
+      }
 
       aiDnaAnimRafId = requestAnimationFrame(renderDnaFrame);
     };
@@ -2595,7 +2700,7 @@
     }
   };
 
-  window.fitAllAiClustersExtent = function(durationSec = 0.75) {
+  window.fitAllAiClustersExtent = function(durationSec = 0.70) {
     const aiSt = window.__aiClusterState;
     if (!aiSt || !aiSt.results || aiSt.results.length === 0 || !gojekMap) return;
 
@@ -2642,22 +2747,18 @@
       window.addEventListener('touchstart', onUserInterruptCameraTour, true);
       window.addEventListener('wheel', onUserInterruptCameraTour, true);
       window.addEventListener('keydown', onUserInterruptCameraTour, true);
-    }, 350);
-
-    // Awal: stay zoom to fit / extent seluruh klaster
-    window.fitAllAiClustersExtent(0.7);
+    }, 300);
 
     const stepShootNextCluster = () => {
       if (!aiCameraTourActive || !window.__aiClusterState?.results?.length || !gojekMap) return;
 
       const list = window.__aiClusterState.results;
 
-      // Setelah semua poligon tersorot 1 per 1 -> stay zoom to fit / extent di akhir tanpa looping
       if (aiCameraTourIndex >= list.length) {
-        window.fitAllAiClustersExtent(0.75);
+        window.fitAllAiClustersExtent(0.70);
         aiCameraTourTimer = setTimeout(() => {
           window.stopAiClusterCameraTour(true);
-        }, 800);
+        }, 750);
         return;
       }
 
@@ -2684,16 +2785,16 @@
           paddingTopLeft: [50, 60],
           paddingBottomRight: [panelW + 50, 50],
           maxZoom: proportionalMaxZoom,
-          duration: 0.65,
+          duration: 0.70,
           easeLinearity: 0.4
         });
       }
 
       aiCameraTourIndex++;
-      aiCameraTourTimer = setTimeout(stepShootNextCluster, 1350);
+      aiCameraTourTimer = setTimeout(stepShootNextCluster, 1400);
     };
 
-    aiCameraTourTimer = setTimeout(stepShootNextCluster, 1050);
+    stepShootNextCluster();
   };
 
   window.runAiRoadTerritoryClustering = async function() {
@@ -2701,6 +2802,7 @@
     if (!aiSt || aiSt.isRunning) return;
 
     window.stopAiClusterCameraTour(true);
+    clearAiBuildTimers();
     await ensureFull81ColumnsReady();
     const headers = getInquiryHeaders();
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
@@ -2888,13 +2990,53 @@
 
       aiSt.previewOnMap = true;
       window.__activeAiClusterMode = true;
-      renderAiClustersOnMap();
+
+      // TAHAP 0: FitBounds ke area total poligon & tutup dengan LEDAKAN CAHAYA SILAU LISTRIK dulu sebelum poligon muncul
+      window.fitAllAiClustersExtent(0.65);
+      aiBuildStageRatio = 0;
+      aiElectricFlashProgress = 0.04;
+      if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
       startAiPolygonDnaAnimation();
       if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
-      if (typeof showToast === 'function') {
-        showToast(`Simulasi DNA Biometrik aktif (${aiSt.results.length} zona). Auto-shoot kamera berjalan—gerakkan mouse atau klik untuk berhenti.`, 'info');
+      if (typeof window.triggerAiBiometricPulse === 'function') {
+        window.triggerAiBiometricPulse(1.0, 1.45);
       }
-      window.startAiClusterCameraTour();
+
+      const flashStart = performance.now();
+      const flashDuration = 850;
+      const stepElectricFlash = (now) => {
+        const elapsed = now - flashStart;
+        if (elapsed < flashDuration && window.__activeAiClusterMode) {
+          aiElectricFlashProgress = Math.max(0.02, Math.min(0.99, elapsed / flashDuration));
+          requestAnimationFrame(stepElectricFlash);
+        } else {
+          aiElectricFlashProgress = 0;
+        }
+      };
+      requestAnimationFrame(stepElectricFlash);
+
+      // TAHAP 1: Pembentukan bertahap 25% -> 50% -> 75% -> 100%
+      const buildStages = [0.25, 0.50, 0.75, 1.0];
+      buildStages.forEach((ratio, sIdx) => {
+        const timer = setTimeout(() => {
+          aiBuildStageRatio = ratio;
+          renderAiClustersOnMap();
+          if (typeof window.triggerAiBiometricPulse === 'function') {
+            window.triggerAiBiometricPulse(0.55 + ratio * 0.4, 0.95 + ratio * 0.4);
+          }
+          if (ratio >= 1.0) {
+            if (typeof showToast === 'function') {
+              showToast(`Poligon DNA Biometrik terbentuk 100% (${aiSt.results.length} zona). Memulai auto-view...`, 'info');
+            }
+            // TAHAP 2: Setelah terbentuk 100% sempurna, jalankan auto-view (0.70s speed, 1.40s jeda) lalu akhir fitBounds
+            const tourStartTimer = setTimeout(() => {
+              window.startAiClusterCameraTour();
+            }, 450);
+            aiBuildTimers.push(tourStartTimer);
+          }
+        }, flashDuration + sIdx * 480);
+        aiBuildTimers.push(timer);
+      });
     } finally {
       aiSt.isRunning = false;
       window.renderQgisStyleTabBody();
@@ -2908,10 +3050,14 @@
     window.__activeAiClusterMode = aiSt.previewOnMap && aiSt.results.length > 0;
 
     if (window.__activeAiClusterMode) {
+      aiElectricFlashProgress = 0;
+      aiBuildStageRatio = 1.0;
       renderAiClustersOnMap();
       startAiPolygonDnaAnimation();
     } else {
       window.stopAiClusterCameraTour(true);
+      clearAiBuildTimers();
+      aiElectricFlashProgress = 0;
       if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
     }
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
@@ -2932,19 +3078,24 @@
     }
 
     const aiSt = window.__aiClusterState;
-    if (!aiSt || !aiSt.previewOnMap) return;
+    if (!aiSt || !aiSt.previewOnMap || aiBuildStageRatio <= 0) return;
 
     const results = aiSt.results || [];
+    const stageRatio = Math.max(0.05, Math.min(1.0, aiBuildStageRatio));
+    const stagePct = Math.round(stageRatio * 100);
 
     results.forEach(c => {
-      const poly = (c.polygonCoords && c.polygonCoords.length >= 3)
+      const basePoly = (c.polygonCoords && c.polygonCoords.length >= 3)
         ? c.polygonCoords
         : computeConvexHull(c.outlets.map(o => [Number(o.lat), Number(o.lng)]));
+
+      const poly = scalePolygonFromCenter(basePoly, c.centerLat, c.centerLng, stageRatio);
 
       if (poly && poly.length >= 3) {
         L.polygon(poly, {
           color: c.color,
-          weight: 2.2,
+          weight: stagePct < 100 ? 1.8 : 2.2,
+          dashArray: stagePct < 100 ? '4, 4' : null,
           opacity: 0.92,
           fillColor: c.color,
           fillOpacity: 0.04,
@@ -2971,12 +3122,16 @@
       const padV = Math.max(0.5, 1.5 * scaleRatio).toFixed(1);
       const padH = Math.max(3, 6 * scaleRatio).toFixed(1);
 
+      const labelText = stagePct < 100
+        ? `#${c.clusterNo} ${stagePct}%`
+        : `#${c.clusterNo} ${c.tagName} (${c.count})`;
+
       const tagIcon = L.divIcon({
         className: 'ai-cluster-tag-badge',
         iconSize: [maxLabelW, 20],
         iconAnchor: [Math.round(maxLabelW / 2), 10],
         html: `<div style="width:${maxLabelW}px;margin:0 auto;background:rgba(15,23,42,0.72);color:#ffffff;border:1.2px solid ${c.color};border-radius:999px;padding:${padV}px ${padH}px;font-size:${fontSizePx}px;font-weight:800;text-align:center;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.45);pointer-events:none;">
-          #${c.clusterNo} ${c.tagName} (${c.count})
+          ${labelText}
         </div>`
       });
       L.marker([c.centerLat, c.centerLng], { icon: tagIcon, interactive: false, zIndexOffset: 960 }).addTo(aiClusterOverlayLayer);
@@ -3007,13 +3162,16 @@
         paddingTopLeft: [50, 60],
         paddingBottomRight: [panelW + 50, 50],
         maxZoom: 16,
-        duration: 0.7
+        duration: 0.70
       });
     }
   };
 
   window.clearAiClusterOverlay = function(silent = false) {
     window.stopAiClusterCameraTour(true);
+    clearAiBuildTimers();
+    aiElectricFlashProgress = 0;
+    aiBuildStageRatio = 1.0;
     window.__activeAiClusterMode = false;
     if (window.__aiClusterState) {
       window.__aiClusterState.results = [];
@@ -3033,6 +3191,7 @@
 
   window.applyAiClustersToDatabase = async function() {
     window.stopAiClusterCameraTour(true);
+    clearAiBuildTimers();
     const aiSt = window.__aiClusterState;
     if (!aiSt || !aiSt.results.length) return;
 

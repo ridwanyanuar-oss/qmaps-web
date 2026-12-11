@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612102355');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110845');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -93,6 +93,191 @@
         await loadCallsheetCustomers(state.currentUser.region, false, true);
       } catch (_) {}
     }
+  }
+
+  // =========================================================================
+  // AI BIOMETRIC INTERACTIVE WAVEFORM + WEB AUDIO SYNTHESIZER
+  // =========================================================================
+  const aiBioAudio = {
+    ctx: null,
+    masterGain: null,
+    osc1: null,
+    osc2: null,
+    lfo: null,
+    energy: 0.14,       // Amplitudo gelombang & volume dasar (0.12 - 1.0)
+    targetEnergy: 0.14,
+    rafId: null,
+    muted: false
+  };
+
+  function ensureAiBiometricAudioStarted() {
+    if (aiBioAudio.muted) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!aiBioAudio.ctx) {
+        const ctx = new AudioCtx();
+        const master = ctx.createGain();
+        master.gain.value = 0.015;
+        master.connect(ctx.destination);
+
+        // Gelombang dasar biometrik (harmonic dual-oscillator + filter lembut)
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 420;
+        filter.Q.value = 3.2;
+        filter.connect(master);
+
+        const osc1 = ctx.createOscillator();
+        osc1.type = 'sine';
+        osc1.frequency.value = 110; // A2 hangat
+
+        const osc2 = ctx.createOscillator();
+        osc2.type = 'triangle';
+        osc2.frequency.value = 220.5; // Harmonik halus
+
+        const osc2Gain = ctx.createGain();
+        osc2Gain.gain.value = 0.25;
+
+        osc1.connect(filter);
+        osc2.connect(osc2Gain);
+        osc2Gain.connect(filter);
+
+        osc1.start();
+        osc2.start();
+
+        aiBioAudio.ctx = ctx;
+        aiBioAudio.masterGain = master;
+        aiBioAudio.filter = filter;
+        aiBioAudio.osc1 = osc1;
+        aiBioAudio.osc2 = osc2;
+      }
+      if (aiBioAudio.ctx.state === 'suspended') {
+        aiBioAudio.ctx.resume();
+      }
+    } catch (_) {}
+  }
+
+  // Dipanggil setiap kali user klik / ketik pada Filter Kolom, Nilai Filter, Category, Index Bagi, atau Simulasi
+  window.triggerAiBiometricPulse = function(boost = 0.65, pitchShift = 1.0) {
+    aiBioAudio.targetEnergy = Math.min(1.0, Math.max(aiBioAudio.targetEnergy, boost));
+    ensureAiBiometricAudioStarted();
+
+    if (aiBioAudio.ctx && aiBioAudio.masterGain && !aiBioAudio.muted) {
+      const now = aiBioAudio.ctx.currentTime;
+      const peakGain = Math.min(0.16, 0.02 + boost * 0.12);
+      aiBioAudio.masterGain.gain.cancelScheduledValues(now);
+      aiBioAudio.masterGain.gain.setTargetAtTime(peakGain, now, 0.03);
+      aiBioAudio.masterGain.gain.setTargetAtTime(0.014, now + 0.18, 0.22);
+
+      if (aiBioAudio.filter) {
+        aiBioAudio.filter.frequency.cancelScheduledValues(now);
+        aiBioAudio.filter.frequency.setTargetAtTime(380 + boost * 950 * pitchShift, now, 0.03);
+        aiBioAudio.filter.frequency.setTargetAtTime(360, now + 0.2, 0.25);
+      }
+      if (aiBioAudio.osc2) {
+        aiBioAudio.osc2.frequency.setTargetAtTime(220 + boost * 160 * pitchShift, now, 0.03);
+        aiBioAudio.osc2.frequency.setTargetAtTime(220.5, now + 0.22, 0.25);
+      }
+    }
+  };
+
+  window.toggleAiBiometricMute = function() {
+    aiBioAudio.muted = !aiBioAudio.muted;
+    if (aiBioAudio.masterGain && aiBioAudio.ctx) {
+      aiBioAudio.masterGain.gain.setTargetAtTime(aiBioAudio.muted ? 0 : 0.014, aiBioAudio.ctx.currentTime, 0.03);
+    } else if (!aiBioAudio.muted) {
+      window.triggerAiBiometricPulse(0.45, 1.1);
+    }
+    window.renderQgisStyleTabBody();
+  };
+
+  function startAiBiometricWaveformLoop() {
+    if (aiBioAudio.rafId) cancelAnimationFrame(aiBioAudio.rafId);
+    let phase = 0;
+
+    const renderFrame = () => {
+      const canvas = document.getElementById('aiBiometricWaveCanvas');
+      if (!canvas) {
+        aiBioAudio.rafId = null;
+        return;
+      }
+
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.max(180, Math.floor(rect.width * dpr));
+      const targetH = Math.max(90, Math.floor(rect.height * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const midY = h * 0.5;
+
+      // Interpolasi energi gelombang & peluruhan alami
+      aiBioAudio.energy += (aiBioAudio.targetEnergy - aiBioAudio.energy) * 0.18;
+      aiBioAudio.targetEnergy += (0.14 - aiBioAudio.targetEnergy) * 0.05;
+      const ampScale = aiBioAudio.energy;
+      phase += 0.055 + ampScale * 0.11;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid halus biometrik di tengah
+      ctx.strokeStyle = 'rgba(14, 165, 233, 0.12)';
+      ctx.lineWidth = 1 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      ctx.lineTo(w, midY);
+      ctx.stroke();
+
+      // 4 Lapisan gelombang sinus harmonik (AI Biometric Voice Wave)
+      const layers = [
+        { color: 'rgba(14, 165, 233, 0.88)', freq: 2.4, speed: 1.0, amp: 0.38, width: 2.2 },
+        { color: 'rgba(16, 185, 129, 0.72)', freq: 3.6, speed: -1.35, amp: 0.28, width: 1.7 },
+        { color: 'rgba(99, 102, 241, 0.62)', freq: 5.1, speed: 1.75, amp: 0.20, width: 1.4 },
+        { color: 'rgba(56, 189, 248, 0.35)', freq: 1.6, speed: -0.7, amp: 0.44, width: 1.1 }
+      ];
+
+      layers.forEach(layer => {
+        ctx.beginPath();
+        ctx.strokeStyle = layer.color;
+        ctx.lineWidth = layer.width * dpr;
+
+        for (let x = 0; x <= w; x += 2 * dpr) {
+          const normX = x / w; // 0..1
+          // Envelope Gaussian agar gelombang memuncak tepat di tengah dan meruncing di kiri/kanan
+          const envelope = Math.pow(Math.sin(normX * Math.PI), 1.75);
+          const wave = Math.sin(normX * Math.PI * 2 * layer.freq + phase * layer.speed);
+          const harmonic = Math.cos(normX * Math.PI * 4 * layer.freq - phase * 0.8) * 0.25;
+          const y = midY + (wave + harmonic) * envelope * (h * layer.amp) * ampScale;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      });
+
+      // Bar spektrum biometrik simetris di pusat
+      const barCount = 21;
+      const barSpacing = Math.min(8 * dpr, (w * 0.65) / barCount);
+      const startX = (w - (barCount - 1) * barSpacing) * 0.5;
+      for (let i = 0; i < barCount; i++) {
+        const distCenter = Math.abs(i - (barCount - 1) / 2) / ((barCount - 1) / 2);
+        const centerWeight = 1 - distCenter * 0.75;
+        const pulse = Math.abs(Math.sin(phase * 1.4 + i * 0.55));
+        const barH = Math.max(3 * dpr, pulse * centerWeight * (h * 0.52) * ampScale);
+        const bx = startX + i * barSpacing;
+
+        ctx.fillStyle = `rgba(2, 132, 199, ${0.25 + ampScale * 0.55})`;
+        ctx.fillRect(bx - 1.2 * dpr, midY - barH * 0.5, 2.4 * dpr, barH);
+      }
+
+      aiBioAudio.rafId = requestAnimationFrame(renderFrame);
+    };
+
+    aiBioAudio.rafId = requestAnimationFrame(renderFrame);
   }
 
   function ensureSpatialAttrModalInjected() {
@@ -953,8 +1138,8 @@
   ];
 
   window.qgisLayerStyle = window.qgisLayerStyle || {
-    activeTab: 'spatial',       // Default langsung menampilkan menu Spatial Selection Tools
-    symbologyMode: 'default',   // 'default' (key kolom Id) | 'categorized' (kolom pilihan Filter)
+    activeTab: 'spatial',
+    symbologyMode: 'default',
     iconType: 'default',
     strokeColor: '#0F172A',
     categoryField: 'REG',
@@ -963,7 +1148,7 @@
     categoryChecked: {},
     pointSize: 5,
     opacity: 1.0,
-    labelMode: 'default',       // 'default' | 'single' | 'none'
+    labelMode: 'default',
     labelField: 'Id',
     labelSize: 10,
     labelColor: '#0F172A',
@@ -1622,6 +1807,8 @@
       window.__aiClusterState = window.__aiClusterState || {
         filterCol: 'WH',
         filterVal: '',
+        categoryCol: 'CH',
+        categoryVal: '__ALL__',
         splitIndex: 5,
         tagPrefix: 'CLUSTER',
         targetSaveCol: 'REG',
@@ -1642,10 +1829,26 @@
         aiSt.filterVal = uniqueVals[0];
       }
 
-      const matchedOutlets = allOutlets.filter(o => {
+      // Filter tahap 1 berdasarkan Filter Kolom & Nilai Filter
+      const step1Outlets = allOutlets.filter(o => {
         if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
         if (!aiSt.filterVal || aiSt.filterVal === '__ALL__') return true;
         return String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '').trim() === aiSt.filterVal;
+      });
+
+      // Daftar unique value untuk Category tepat di bawah Nilai Filter
+      const catColIdx = getInquiryColIdx(headers, aiSt.categoryCol);
+      const uniqueCatVals = Array.from(new Set(
+        step1Outlets.map(o => String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '-').trim()).filter(v => v && v !== '-')
+      )).sort();
+
+      if (aiSt.categoryVal && aiSt.categoryVal !== '__ALL__' && !uniqueCatVals.includes(aiSt.categoryVal)) {
+        aiSt.categoryVal = '__ALL__';
+      }
+
+      const matchedOutlets = step1Outlets.filter(o => {
+        if (!aiSt.categoryVal || aiSt.categoryVal === '__ALL__') return true;
+        return String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '').trim() === aiSt.categoryVal;
       });
 
       const totalMatched = matchedOutlets.length;
@@ -1659,12 +1862,19 @@
         <div class="flex-1 min-h-0 flex flex-col gap-1.5 text-[9.5px] overflow-hidden">
           <div class="flex items-center justify-between text-[9px] font-bold text-[#2B547E] uppercase tracking-wider shrink-0">
             <span>🤖 AI Road-Territory Cluster</span>
-            <span class="font-mono text-[8px] bg-amber-100 text-amber-800 border border-amber-300 px-1 rounded-xs">SIMULASI</span>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="window.toggleAiBiometricMute()" title="Suara Biometrik AI On/Off"
+                class="px-1 py-0 rounded-xs bg-slate-200 hover:bg-slate-300 text-slate-800 text-[8.5px] cursor-pointer">
+                ${aiBioAudio.muted ? '🔇' : '🔊'}
+              </button>
+              <span class="font-mono text-[8px] bg-amber-100 text-amber-800 border border-amber-300 px-1 rounded-xs">SIMULASI</span>
+            </div>
           </div>
 
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Filter Kolom</span>
-            <select onchange="window.__aiClusterState.filterCol=this.value; window.__aiClusterState.filterVal=''; window.clearAiClusterOverlay(true);"
+            <select onmousedown="window.triggerAiBiometricPulse(0.45, 0.9)"
+              onchange="window.triggerAiBiometricPulse(0.75, 1.05); window.__aiClusterState.filterCol=this.value; window.__aiClusterState.filterVal=''; window.__aiClusterState.categoryVal='__ALL__'; window.clearAiClusterOverlay(true);"
               style="background-color:#ffffff;color:#0f172a;"
               class="col-span-8 px-1.5 py-0.5 bg-white border border-amber-400 rounded-xs font-bold text-[9px] text-slate-900 cursor-pointer">
               ${headers.map(h => `<option value="${h}" ${aiSt.filterCol === h ? 'selected' : ''}>${h}</option>`).join('')}
@@ -1673,7 +1883,8 @@
 
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Nilai Filter</span>
-            <select onchange="window.__aiClusterState.filterVal=this.value; window.clearAiClusterOverlay(true);"
+            <select onmousedown="window.triggerAiBiometricPulse(0.45, 1.0)"
+              onchange="window.triggerAiBiometricPulse(0.8, 1.15); window.__aiClusterState.filterVal=this.value; window.__aiClusterState.categoryVal='__ALL__'; window.clearAiClusterOverlay(true);"
               style="background-color:#ffffff;color:#0f172a;"
               class="col-span-8 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[9px] text-slate-900 cursor-pointer">
               <option value="__ALL__" ${aiSt.filterVal === '__ALL__' ? 'selected' : ''}>ALL (${allOutlets.length})</option>
@@ -1681,10 +1892,31 @@
             </select>
           </div>
 
+          <!-- Dropdown Category Tepat Di Bawah Nilai Filter -->
+          <div class="grid grid-cols-12 items-center gap-1 shrink-0">
+            <span class="col-span-4 font-bold text-slate-700">Category</span>
+            <select onmousedown="window.triggerAiBiometricPulse(0.45, 1.1)"
+              onchange="window.triggerAiBiometricPulse(0.82, 1.2); window.__aiClusterState.categoryCol=this.value; window.__aiClusterState.categoryVal='__ALL__'; window.clearAiClusterOverlay(true);"
+              style="background-color:#ffffff;color:#0f172a;"
+              title="Kolom Category"
+              class="col-span-4 px-1 py-0.5 bg-white border border-sky-400 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
+              ${headers.map(h => `<option value="${h}" ${aiSt.categoryCol === h ? 'selected' : ''}>${h}</option>`).join('')}
+            </select>
+            <select onmousedown="window.triggerAiBiometricPulse(0.45, 1.15)"
+              onchange="window.triggerAiBiometricPulse(0.85, 1.25); window.__aiClusterState.categoryVal=this.value; window.clearAiClusterOverlay(true);"
+              style="background-color:#ffffff;color:#0f172a;"
+              title="Nilai Category"
+              class="col-span-4 px-1 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
+              <option value="__ALL__" ${aiSt.categoryVal === '__ALL__' ? 'selected' : ''}>ALL (${step1Outlets.length})</option>
+              ${uniqueCatVals.map(v => `<option value="${v}" ${aiSt.categoryVal === v ? 'selected' : ''}>${v}</option>`).join('')}
+            </select>
+          </div>
+
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Index Bagi</span>
             <input type="number" min="1" max="50" value="${kDiv}"
-              oninput="window.__aiClusterState.splitIndex=Math.max(1, Number(this.value)||1); window.renderQgisStyleTabBody();"
+              onfocus="window.triggerAiBiometricPulse(0.5, 1.1)"
+              oninput="window.triggerAiBiometricPulse(0.85, 1.3); window.__aiClusterState.splitIndex=Math.max(1, Number(this.value)||1); window.renderQgisStyleTabBody();"
               class="col-span-3 px-1.5 py-0.5 bg-white border border-blue-500 rounded-xs font-extrabold text-[9.5px] text-blue-900 text-center" />
             <div class="col-span-5 text-right font-mono text-[8.5px] bg-slate-200/80 px-1.5 py-0.5 rounded-xs text-slate-700 truncate" title="Total Outlet / Index Bagi">
               <b>${totalMatched}</b> ÷ <b>${kDiv}</b> = <b class="text-emerald-700">${estPerCluster}</b>/klaster
@@ -1694,39 +1926,39 @@
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Tag Prefix</span>
             <input type="text" value="${aiSt.tagPrefix}"
-              oninput="window.__aiClusterState.tagPrefix=this.value;"
+              onfocus="window.triggerAiBiometricPulse(0.45, 1.15)"
+              oninput="window.triggerAiBiometricPulse(0.75, 1.25); window.__aiClusterState.tagPrefix=this.value;"
               placeholder="CLUSTER"
               class="col-span-4 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[9px] text-slate-800 uppercase" />
             <label class="col-span-4 inline-flex items-center justify-end gap-1 text-[8.5px] font-semibold text-slate-700 cursor-pointer">
               <input type="checkbox" ${aiSt.useRealRoad ? 'checked' : ''}
-                onchange="window.__aiClusterState.useRealRoad=this.checked;" class="w-3 h-3" />
+                onchange="window.triggerAiBiometricPulse(0.65, 1.2); window.__aiClusterState.useRealRoad=this.checked;" class="w-3 h-3" />
               <span>Jalan Nyata</span>
             </label>
           </div>
 
           <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
-            <button type="button" onclick="window.runAiRoadTerritoryClustering()" ${aiSt.isRunning ? 'disabled' : ''}
+            <button type="button" onclick="window.triggerAiBiometricPulse(1.0, 1.45); window.runAiRoadTerritoryClustering();" ${aiSt.isRunning ? 'disabled' : ''}
               class="col-span-9 py-1.5 px-2 rounded-xs bg-gradient-to-r from-[#1E3A8A] to-[#0284C7] hover:opacity-95 text-white font-extrabold text-[9.5px] flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition">
               <span>${aiSt.isRunning ? '⏳ Simulasi Jalan Nyata...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
             </button>
-            <button type="button" onclick="window.clearAiClusterOverlay()" title="Reset Simulasi"
+            <button type="button" onclick="window.triggerAiBiometricPulse(0.6, 0.85); window.clearAiClusterOverlay();" title="Reset Simulasi"
               class="col-span-3 py-1.5 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-[9px] cursor-pointer">
               Reset
             </button>
           </div>
 
           ${aiSt.results.length > 0 ? `
-            <!-- Bar Kontrol Preview on Maps (Simulasi Tanpa Mengubah Data Asli) -->
             <div class="px-2 py-1 rounded-xs bg-amber-50 border border-amber-300 flex items-center justify-between gap-1.5 shrink-0">
               <label class="inline-flex items-center gap-1.5 font-extrabold text-[9px] text-amber-900 cursor-pointer">
                 <input type="checkbox" ${aiSt.previewOnMap ? 'checked' : ''}
-                  onchange="window.toggleAiClusterMapPreview(this.checked)" class="w-3 h-3" />
+                  onchange="window.triggerAiBiometricPulse(0.7, 1.2); window.toggleAiClusterMapPreview(this.checked)" class="w-3 h-3" />
                 <span>👁️ Preview on Maps</span>
               </label>
               <span class="text-[8px] font-semibold text-amber-700">Data asli aman (Belum disimpan)</span>
             </div>
 
-            <div class="flex-1 min-h-[90px] border border-slate-300 bg-white rounded-xs overflow-y-auto">
+            <div class="flex-1 min-h-[85px] border border-slate-300 bg-white rounded-xs overflow-y-auto">
               <table class="w-full border-collapse text-[9px]">
                 <thead class="sticky top-0 z-10 bg-[#E2E8F0] text-slate-700 font-bold border-b border-slate-300">
                   <tr>
@@ -1738,7 +1970,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-200">
                   ${aiSt.results.map((c, idx) => `
-                    <tr onclick="window.focusAiClusterOnMap(${idx})" class="hover:bg-blue-50 cursor-pointer">
+                    <tr onclick="window.triggerAiBiometricPulse(0.65, 1.15); window.focusAiClusterOnMap(${idx})" class="hover:bg-blue-50 cursor-pointer">
                       <td class="px-1 py-0.5 text-center font-extrabold text-slate-700 border-r border-slate-200">${c.clusterNo}</td>
                       <td class="px-1.5 py-0.5 font-bold text-slate-800 border-r border-slate-200 truncate">${c.tagName}</td>
                       <td class="px-1 py-0.5 text-center border-r border-slate-200" onclick="event.stopPropagation()">
@@ -1753,7 +1985,6 @@
               </table>
             </div>
 
-            <!-- Bar Simpan Permanen (Hanya Berubah Jika Save Changes Diklik) -->
             <div class="grid grid-cols-12 items-center gap-1 pt-1 border-t border-slate-300 shrink-0">
               <select onchange="window.__aiClusterState.targetSaveCol=this.value;"
                 style="background-color:#ffffff;color:#0f172a;"
@@ -1761,18 +1992,32 @@
                 class="col-span-5 px-1 py-0.5 bg-white border border-emerald-500 rounded-xs font-bold text-[8.5px] text-slate-900">
                 ${headers.map((h, i) => i > 1 ? `<option value="${h}" ${aiSt.targetSaveCol === h ? 'selected' : ''}>Col: ${h}</option>` : '').join('')}
               </select>
-              <button type="button" onclick="window.applyAiClustersToDatabase()"
+              <button type="button" onclick="window.triggerAiBiometricPulse(0.95, 1.35); window.applyAiClustersToDatabase()"
                 class="col-span-7 py-1 px-1.5 rounded-xs bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[8.5px] cursor-pointer truncate">
                 💾 Save Changes ke DB
               </button>
             </div>
           ` : `
-            <div class="flex-1 flex items-center justify-center text-center text-[9px] text-slate-400 px-2 border border-dashed border-slate-300 rounded-xs bg-white/60">
-              Pilih <b>Filter Kolom</b> &amp; <b>Index Bagi</b>, lalu klik <b>Simulasi AI Cluster</b> untuk melihat <b>Preview on Maps</b> tanpa mengubah data asli.
+            <!-- Animasi Gelombang Suara AI Biometrik Interaktif di Tengah Area Sebelum Simulasi -->
+            <div onclick="window.triggerAiBiometricPulse(0.9, 1.3)"
+              title="AI Biometric Acoustic Engine — Klik atau ubah filter untuk melihat respons gelombang suara"
+              class="flex-1 min-h-[110px] relative border border-sky-300/80 rounded-xs bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 overflow-hidden flex flex-col items-center justify-center cursor-pointer shadow-inner">
+              <canvas id="aiBiometricWaveCanvas" class="w-full h-full block"></canvas>
+              <div class="absolute bottom-1.5 inset-x-2 flex items-center justify-between text-[8px] font-mono text-sky-300/85 pointer-events-none">
+                <span class="flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                  <span>AI ACOUSTIC BIOMETRIC</span>
+                </span>
+                <span>${totalMatched.toLocaleString('id-ID')} PTS READY</span>
+              </div>
             </div>
           `}
         </div>
       `;
+
+      if (aiSt.results.length === 0) {
+        requestAnimationFrame(() => startAiBiometricWaveformLoop());
+      }
     } else {
       window.__quickViewRenderLimit = window.__quickViewRenderLimit || 200;
       window.__quickBulkCol = window.__quickBulkCol || '';
@@ -1974,6 +2219,9 @@
 
   window.switchQgisStyleTab = async function(tabName) {
     window.qgisLayerStyle.activeTab = tabName;
+    if (tabName === 'aicluster') {
+      window.triggerAiBiometricPulse(0.75, 1.15);
+    }
     if ((tabName === 'symbology' && window.qgisLayerStyle.symbologyMode === 'categorized') || tabName === 'aicluster') {
       await ensureFull81ColumnsReady();
     }
@@ -2035,8 +2283,6 @@
     return lower.concat(upper);
   }
 
-  // Potong poligon dengan garis tengah tegak lurus (Sutherland-Hodgman Half-Plane Clipping)
-  // Menghasilkan sel Voronoi yang 100% bersebelahan rapat tanpa pernah bertumpukan!
   function clipPolygonByBisector(poly, siteA, siteB) {
     if (!poly || poly.length < 3) return [];
     const midLat = (siteA.lat + siteB.lat) * 0.5;
@@ -2071,7 +2317,6 @@
     return output;
   }
 
-  // Perluas batas luar teritori sedikit agar mencakup seluruh titik tepi dengan rapi
   function expandHullMargin(hull, marginDeg = 0.012) {
     if (!hull || hull.length < 3) return hull;
     const cLat = hull.reduce((s, p) => s + p[0], 0) / hull.length;
@@ -2082,7 +2327,6 @@
     });
   }
 
-  // Potong poligon dengan batas luar wilayah (outerHull) agar sel Voronoi tidak melebar keluar area outlet
   function clipPolygonByConvexBoundary(subjectPoly, clipHull) {
     let output = subjectPoly;
     for (let i = 0; i < clipHull.length; i++) {
@@ -2139,11 +2383,18 @@
     const headers = getInquiryHeaders();
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
     const colIdx = getInquiryColIdx(headers, aiSt.filterCol);
+    const catColIdx = getInquiryColIdx(headers, aiSt.categoryCol);
 
     const targetOutlets = allOutlets.filter(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
-      if (!aiSt.filterVal || aiSt.filterVal === '__ALL__') return true;
-      return String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '').trim() === aiSt.filterVal;
+      const passFilter1 = (!aiSt.filterVal || aiSt.filterVal === '__ALL__')
+        ? true
+        : String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '').trim() === aiSt.filterVal;
+      if (!passFilter1) return false;
+      const passCategory = (!aiSt.categoryVal || aiSt.categoryVal === '__ALL__')
+        ? true
+        : String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '').trim() === aiSt.categoryVal;
+      return passCategory;
     });
 
     const N = targetOutlets.length;
@@ -2159,7 +2410,6 @@
     try {
       const points = targetOutlets.map(o => ({ outlet: o, lat: Number(o.lat), lng: Number(o.lng), cluster: 0 }));
 
-      // 1. K-Means++ Initialization agar titik pusat tersebar merata
       const centroids = [{ lat: points[0].lat, lng: points[0].lng }];
       while (centroids.length < K) {
         let maxD = -1;
@@ -2178,14 +2428,12 @@
         centroids.push({ lat: bestPt.lat, lng: bestPt.lng });
       }
 
-      // 2. Spatially Compact Balanced Clustering (menjaga area tetap kompak tanpa menyeberangi area lain)
       const baseCap = Math.floor(N / K);
       const remainder = N % K;
       const maxCapPerCluster = Array.from({ length: K }, (_, i) => baseCap + (i < remainder ? 1 : 0));
 
       for (let iter = 0; iter < 16; iter++) {
         const counts = new Array(K).fill(0);
-        // Penalti kuota halus agar setiap titik tetap memilih centroid terdekat secara geografis (compact)
         const scored = points.map((p, idx) => {
           const dists = centroids.map((c, ci) => ({
             ci,
@@ -2198,7 +2446,6 @@
         for (const item of scored) {
           let assigned = false;
           for (const cand of item.dists) {
-            // Izinkan toleransi kapasitas +18% agar titik tidak ditarik jauh melewati klaster tetangga
             const softCap = Math.ceil(maxCapPerCluster[cand.ci] * 1.18);
             if (counts[cand.ci] < softCap) {
               points[item.idx].cluster = cand.ci;
@@ -2223,7 +2470,6 @@
         }
       }
 
-      // 3. Kalibrasi Akses Jalan Nyata via OSRM Table Matrix untuk titik perbatasan
       if (aiSt.useRealRoad && K > 1 && K <= 25) {
         const boundaryCandidates = points.filter(p => {
           const sortedC = centroids
@@ -2258,7 +2504,6 @@
         }
       }
 
-      // 4. Hitung Poligon Voronoi Non-Overlapping untuk setiap Klaster
       const allCoords = points.map(p => [p.lat, p.lng]);
       const outerBoundary = expandHullMargin(computeConvexHull(allCoords), 0.014);
 
@@ -2283,7 +2528,6 @@
         const tagName = `${prefix}_${String(seqNo).padStart(2, '0')}`;
         const color = QGIS_PALETTE[idx % QGIS_PALETTE.length];
 
-        // Bangun poligon Voronoi: potong boundingBox terhadap semua site tetangga, lalu potong dengan batas terluar outlet
         let cellPoly = [...boundingBox];
         const siteA = { lat: grp.siteLat, lng: grp.siteLng };
         for (let j = 0; j < rawGroups.length; j++) {
@@ -2298,7 +2542,6 @@
           }
         }
 
-        // Hitung titik visual pusat poligon (pole of inaccessibility sederhana) agar badge tidak menumpuk
         const polyLat = cellPoly.length >= 3
           ? cellPoly.reduce((s, p) => s + p[0], 0) / cellPoly.length
           : grp.siteLat;
@@ -2379,7 +2622,6 @@
         }).addTo(aiClusterOverlayLayer);
       }
 
-      // Geser posisi badge secara vertikal jika terlalu dekat dengan badge klaster lain di layar
       let badgeLatLng = L.latLng(c.centerLat, c.centerLng);
       let pt = gojekMap.latLngToLayerPoint(badgeLatLng);
       let guard = 0;
@@ -2569,4 +2811,4 @@
     return baseOpenStyleImpl.apply(this, arguments);
   };
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
-  })();
+})();

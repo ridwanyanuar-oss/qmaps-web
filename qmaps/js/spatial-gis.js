@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110117');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110945');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -2237,7 +2237,7 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY SIMULATION ENGINE (VORONOI + DNA WAVE + AUTO CAMERA TOUR)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (VORONOI + FULL DNA + AUTO TOUR)
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -2344,6 +2344,61 @@
     return output;
   }
 
+  function pointToPolygonEdgeDist(lat, lng, poly) {
+    let minD = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const dx = b[1] - a[1];
+      const dy = b[0] - a[0];
+      const lenSq = dx * dx + dy * dy;
+      let t = lenSq > 0 ? ((lng - a[1]) * dx + (lat - a[0]) * dy) / lenSq : 0;
+      t = Math.max(0, Math.min(1, t));
+      const projLng = a[1] + t * dx;
+      const projLat = a[0] + t * dy;
+      const d = Math.hypot(lat - projLat, lng - projLng);
+      if (d < minD) minD = d;
+    }
+    return minD;
+  }
+
+  // Pole of Inaccessibility: mencari titik pusat terdalam 100% di dalam batas poligon
+  function findPolygonVisualCenter(poly) {
+    if (!poly || poly.length < 3) return { lat: 0, lng: 0 };
+    let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+    poly.forEach(p => {
+      if (p[0] < minLat) minLat = p[0];
+      if (p[0] > maxLat) maxLat = p[0];
+      if (p[1] < minLng) minLng = p[1];
+      if (p[1] > maxLng) maxLng = p[1];
+    });
+
+    let bestLat = (minLat + maxLat) * 0.5;
+    let bestLng = (minLng + maxLng) * 0.5;
+    let bestScore = isPointInsidePolygon(bestLat, bestLng, poly)
+      ? pointToPolygonEdgeDist(bestLat, bestLng, poly)
+      : -1;
+
+    const steps = 12;
+    const stepLat = (maxLat - minLat) / steps;
+    const stepLng = (maxLng - minLng) / steps;
+
+    for (let r = 1; r < steps; r++) {
+      for (let c = 1; c < steps; c++) {
+        const candLat = minLat + r * stepLat;
+        const candLng = minLng + c * stepLng;
+        if (!isPointInsidePolygon(candLat, candLng, poly)) continue;
+        const score = pointToPolygonEdgeDist(candLat, candLng, poly);
+        if (score > bestScore) {
+          bestScore = score;
+          bestLat = candLat;
+          bestLng = candLng;
+        }
+      }
+    }
+    return { lat: bestLat, lng: bestLng };
+  }
+
   async function fetchOsrmRoadMatrix(coordsList) {
     if (!Array.isArray(coordsList) || coordsList.length < 2 || coordsList.length > 45) return null;
     try {
@@ -2420,7 +2475,7 @@
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      dnaPhase += 0.048;
+      dnaPhase += 0.05;
 
       aiSt.results.forEach((c, idx) => {
         const poly = c.polygonCoords;
@@ -2437,9 +2492,8 @@
 
         if (maxX < 0 || minX > w || maxY < 0 || minY > h) return;
 
-        const boxW = Math.max(24, maxX - minX);
-        const boxH = Math.max(24, maxY - minY);
-        const midY = (minY + maxY) * 0.5;
+        const boxW = Math.max(20, maxX - minX);
+        const boxH = Math.max(20, maxY - minY);
         const isActiveFocus = aiCameraTourActive && (idx === (aiCameraTourIndex % aiSt.results.length));
 
         ctx.save();
@@ -2452,64 +2506,61 @@
         ctx.clip();
 
         ctx.fillStyle = c.color;
-        ctx.globalAlpha = isActiveFocus ? 0.16 : 0.08;
+        ctx.globalAlpha = isActiveFocus ? 0.14 : 0.06;
         ctx.fillRect(minX, minY, boxW, boxH);
 
-        const amp = Math.min(boxH * 0.24, 34);
-        const freq = (Math.PI * 2.6) / Math.max(80, boxW * 0.65);
-        const localPhase = dnaPhase + idx * 0.85;
+        // Gelombang frekuensi DNA memenuhi SELURUH bidang vertikal poligon (multi-row DNA ribbons)
+        const rowSpacing = Math.max(20, Math.min(34, boxH / 4));
+        const rowCount = Math.max(2, Math.ceil(boxH / rowSpacing) + 1);
+        const amp = rowSpacing * 0.42;
+        const freq = (Math.PI * 2.4) / Math.max(68, boxW * 0.55);
 
-        ctx.beginPath();
-        ctx.strokeStyle = c.color;
-        ctx.lineWidth = isActiveFocus ? 2.4 : 1.7;
-        ctx.globalAlpha = isActiveFocus ? 0.85 : 0.58;
-        for (let x = minX; x <= maxX; x += 4) {
-          const y1 = midY + Math.sin((x - minX) * freq + localPhase) * amp;
-          if (x === minX) ctx.moveTo(x, y1);
-          else ctx.lineTo(x, y1);
-        }
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = isActiveFocus ? 1.8 : 1.2;
-        ctx.globalAlpha = isActiveFocus ? 0.72 : 0.45;
-        for (let x = minX; x <= maxX; x += 4) {
-          const y2 = midY + Math.sin((x - minX) * freq + localPhase + Math.PI) * amp;
-          if (x === minX) ctx.moveTo(x, y2);
-          else ctx.lineTo(x, y2);
-        }
-        ctx.stroke();
-
-        const stepX = Math.max(14, Math.round(boxW / 12));
-        for (let x = minX + stepX * 0.5; x < maxX; x += stepX) {
-          const y1 = midY + Math.sin((x - minX) * freq + localPhase) * amp;
-          const y2 = midY + Math.sin((x - minX) * freq + localPhase + Math.PI) * amp;
+        for (let r = 0; r < rowCount; r++) {
+          const rowCenterY = minY + (r + 0.35) * rowSpacing;
+          const rowPhase = dnaPhase + idx * 0.8 + r * 0.65;
 
           ctx.beginPath();
           ctx.strokeStyle = c.color;
-          ctx.lineWidth = 1.1;
-          ctx.globalAlpha = isActiveFocus ? 0.55 : 0.32;
-          ctx.moveTo(x, y1);
-          ctx.lineTo(x, y2);
+          ctx.lineWidth = isActiveFocus ? 2.0 : 1.4;
+          ctx.globalAlpha = isActiveFocus ? 0.82 : 0.54;
+          for (let x = minX; x <= maxX; x += 4) {
+            const y1 = rowCenterY + Math.sin((x - minX) * freq + rowPhase) * amp;
+            if (x === minX) ctx.moveTo(x, y1);
+            else ctx.lineTo(x, y1);
+          }
           ctx.stroke();
 
           ctx.beginPath();
-          ctx.fillStyle = '#ffffff';
-          ctx.globalAlpha = isActiveFocus ? 0.9 : 0.55;
-          ctx.arc(x, y1, isActiveFocus ? 2.3 : 1.6, 0, Math.PI * 2);
-          ctx.fill();
-        }
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = isActiveFocus ? 1.4 : 1.0;
+          ctx.globalAlpha = isActiveFocus ? 0.65 : 0.40;
+          for (let x = minX; x <= maxX; x += 4) {
+            const y2 = rowCenterY + Math.sin((x - minX) * freq + rowPhase + Math.PI) * amp;
+            if (x === minX) ctx.moveTo(x, y2);
+            else ctx.lineTo(x, y2);
+          }
+          ctx.stroke();
 
-        const scanRatio = (Math.sin(localPhase * 0.45) + 1) * 0.5;
-        const scanX = minX + scanRatio * boxW;
-        const grad = ctx.createLinearGradient(scanX - 18, 0, scanX + 18, 0);
-        grad.addColorStop(0, 'rgba(255,255,255,0)');
-        grad.addColorStop(0.5, c.color);
-        grad.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = grad;
-        ctx.globalAlpha = isActiveFocus ? 0.25 : 0.12;
-        ctx.fillRect(scanX - 18, minY, 36, boxH);
+          const stepX = Math.max(14, Math.round(boxW / 10));
+          for (let x = minX + stepX * 0.5; x < maxX; x += stepX) {
+            const y1 = rowCenterY + Math.sin((x - minX) * freq + rowPhase) * amp;
+            const y2 = rowCenterY + Math.sin((x - minX) * freq + rowPhase + Math.PI) * amp;
+
+            ctx.beginPath();
+            ctx.strokeStyle = c.color;
+            ctx.lineWidth = 0.9;
+            ctx.globalAlpha = isActiveFocus ? 0.48 : 0.28;
+            ctx.moveTo(x, y1);
+            ctx.lineTo(x, y2);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.fillStyle = '#ffffff';
+            ctx.globalAlpha = isActiveFocus ? 0.85 : 0.48;
+            ctx.arc(x, y1, isActiveFocus ? 1.8 : 1.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
 
         ctx.restore();
       });
@@ -2774,12 +2825,9 @@
           }
         }
 
-        const polyLat = cellPoly.length >= 3
-          ? cellPoly.reduce((s, p) => s + p[0], 0) / cellPoly.length
-          : grp.siteLat;
-        const polyLng = cellPoly.length >= 3
-          ? cellPoly.reduce((s, p) => s + p[1], 0) / cellPoly.length
-          : grp.siteLng;
+        const visualCenter = cellPoly.length >= 3
+          ? findPolygonVisualCenter(cellPoly)
+          : { lat: grp.siteLat, lng: grp.siteLng };
 
         grp.members.forEach((o, mIdx) => {
           o.__aiClusterTag = tagName;
@@ -2792,8 +2840,8 @@
           tagName,
           color,
           count: grp.members.length,
-          centerLat: polyLat,
-          centerLng: polyLng,
+          centerLat: visualCenter.lat,
+          centerLng: visualCenter.lng,
           polygonCoords: cellPoly,
           outlets: grp.members
         };
@@ -2835,11 +2883,19 @@
     if (!aiClusterOverlayLayer) aiClusterOverlayLayer = L.layerGroup().addTo(gojekMap);
     aiClusterOverlayLayer.clearLayers();
 
+    if (!window.__aiZoomHooked) {
+      window.__aiZoomHooked = true;
+      gojekMap.on('zoomend', () => {
+        if (window.__activeAiClusterMode && window.__aiClusterState?.previewOnMap) {
+          renderAiClustersOnMap();
+        }
+      });
+    }
+
     const aiSt = window.__aiClusterState;
     if (!aiSt || !aiSt.previewOnMap) return;
 
     const results = aiSt.results || [];
-    const placedBadgePts = [];
 
     results.forEach(c => {
       const poly = (c.polygonCoords && c.polygonCoords.length >= 3)
@@ -2852,31 +2908,40 @@
           weight: 2.2,
           opacity: 0.92,
           fillColor: c.color,
-          fillOpacity: 0.06,
+          fillOpacity: 0.04,
           lineJoin: 'round',
           interactive: false
         }).addTo(aiClusterOverlayLayer);
       }
 
-      let badgeLatLng = L.latLng(c.centerLat, c.centerLng);
-      let pt = gojekMap.latLngToLayerPoint(badgeLatLng);
-      let guard = 0;
-      while (placedBadgePts.some(p => Math.abs(p.x - pt.x) < 95 && Math.abs(p.y - pt.y) < 22) && guard < 12) {
-        pt = L.point(pt.x, pt.y + 22);
-        guard++;
+      // Hitung lebar & tinggi piksel poligon pada zoom saat ini agar ukuran label menyesuaikan otomatis & tidak keluar batas
+      let polyScreenW = 90;
+      let polyScreenH = 40;
+      if (poly && poly.length >= 3) {
+        const pxPts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+        const xs = pxPts.map(p => p.x);
+        const ys = pxPts.map(p => p.y);
+        polyScreenW = Math.max(16, Math.max(...xs) - Math.min(...xs));
+        polyScreenH = Math.max(14, Math.max(...ys) - Math.min(...ys));
       }
-      placedBadgePts.push(pt);
-      badgeLatLng = gojekMap.layerPointToLatLng(pt);
+
+      if (polyScreenW < 24 || polyScreenH < 14) return;
+
+      const maxLabelW = Math.max(36, Math.min(126, Math.floor(polyScreenW * 0.72)));
+      const scaleRatio = Math.max(0.52, Math.min(1.0, maxLabelW / 120));
+      const fontSizePx = (8.5 * scaleRatio).toFixed(1);
+      const padV = Math.max(0.5, 1.5 * scaleRatio).toFixed(1);
+      const padH = Math.max(3, 6 * scaleRatio).toFixed(1);
 
       const tagIcon = L.divIcon({
         className: 'ai-cluster-tag-badge',
-        iconSize: [128, 22],
-        iconAnchor: [64, 11],
-        html: `<div style="background:${c.color};color:#0f172a;border:1.5px solid #ffffff;border-radius:999px;padding:1px 7px;font-size:8.5px;font-weight:900;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,0.45);white-space:nowrap;">
+        iconSize: [maxLabelW, 20],
+        iconAnchor: [Math.round(maxLabelW / 2), 10],
+        html: `<div style="width:${maxLabelW}px;margin:0 auto;background:rgba(15,23,42,0.72);color:#ffffff;border:1.2px solid ${c.color};border-radius:999px;padding:${padV}px ${padH}px;font-size:${fontSizePx}px;font-weight:800;text-align:center;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.45);pointer-events:none;">
           #${c.clusterNo} ${c.tagName} (${c.count})
         </div>`
       });
-      L.marker(badgeLatLng, { icon: tagIcon, interactive: false, zIndexOffset: 960 }).addTo(aiClusterOverlayLayer);
+      L.marker([c.centerLat, c.centerLng], { icon: tagIcon, interactive: false, zIndexOffset: 960 }).addTo(aiClusterOverlayLayer);
     });
   }
 

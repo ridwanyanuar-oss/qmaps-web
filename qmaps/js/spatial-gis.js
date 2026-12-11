@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110428');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612111244');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -96,7 +96,7 @@
   }
 
   // =========================================================================
-  // AI BIOMETRIC WAVEFORM + OPTIMUS, TRANSFORM & WHOOSHCINEMATIC AUDIO ENGINE
+  // AI BIOMETRIC WAVEFORM + OPTIMUS, TRANSFORM, LASER PRINTER & WHOOSH ENGINE
   // =========================================================================
   const aiBioAudio = {
     audioEl: null,
@@ -167,14 +167,18 @@
     return aiBioAudio.whooshEl;
   }
 
+  function getSharedAudioCtx() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
+    if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
+    return aiBioAudio.ctx;
+  }
+
   function playWakeupSynthFallback(boost = 0.7, pitchShift = 1.0) {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
-      if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
-
-      const ctx = aiBioAudio.ctx;
+      const ctx = getSharedAudioCtx();
+      if (!ctx) return;
       const now = ctx.currentTime;
       const gain = ctx.createGain();
       const vol = Math.min(0.45, 0.12 + boost * 0.3);
@@ -195,42 +199,34 @@
     } catch (_) {}
   }
 
-  function playOptimusSynthFallback(durationSec = 2.0) {
+  function playOptimusSynthFallback(durationSec = 1.5) {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
-      if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
-
-      const ctx = aiBioAudio.ctx;
+      const ctx = getSharedAudioCtx();
+      if (!ctx) return;
       const now = ctx.currentTime;
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.02, now);
-      gain.gain.exponentialRampToValueAtTime(0.42, now + durationSec * 0.78);
+      gain.gain.exponentialRampToValueAtTime(0.42, now + durationSec * 0.72);
       gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
       gain.connect(ctx.destination);
 
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(58, now);
-      osc.frequency.exponentialRampToValueAtTime(640, now + durationSec * 0.8);
-      osc.frequency.exponentialRampToValueAtTime(110, now + durationSec);
+      osc.frequency.setValueAtTime(64, now);
+      osc.frequency.exponentialRampToValueAtTime(680, now + durationSec * 0.75);
+      osc.frequency.exponentialRampToValueAtTime(120, now + durationSec);
       osc.connect(gain);
       osc.start(now);
       osc.stop(now + durationSec + 0.05);
     } catch (_) {}
   }
 
-  function playTransformSynthFallback(durationSec = 2.4) {
+  function playTransformSynthFallback(durationSec = 1.8) {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
-      if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
-
-      const ctx = aiBioAudio.ctx;
+      const ctx = getSharedAudioCtx();
+      if (!ctx) return;
       const now = ctx.currentTime;
-      const steps = [180, 320, 140, 420, 220, 560];
+      const steps = [190, 340, 150, 440, 240, 580];
       const stepDur = durationSec / steps.length;
 
       steps.forEach((freq, i) => {
@@ -252,41 +248,59 @@
     } catch (_) {}
   }
 
-  function playLaserPulseSynth(idx = 0) {
+  // Suara Laser Pencetak Digital saat mencetak poligon cluster 1 per 1
+  function playDigitalLaserPrinterSound(idx = 0, durationMs = 300) {
     if (aiBioAudio.muted) return;
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
-      if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
-
-      const ctx = aiBioAudio.ctx;
+      const ctx = getSharedAudioCtx();
+      if (!ctx) return;
       const now = ctx.currentTime;
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.005, now);
-      gain.gain.exponentialRampToValueAtTime(0.22, now + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-      gain.connect(ctx.destination);
+      const durSec = Math.max(0.18, Math.min(0.45, durationMs / 1000));
 
-      const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      const baseF = 720 + (idx % 6) * 85;
-      osc.frequency.setValueAtTime(baseF * 1.4, now);
-      osc.frequency.exponentialRampToValueAtTime(baseF * 0.45, now + 0.22);
-      osc.connect(gain);
-      osc.start(now);
-      osc.stop(now + 0.25);
+      // Carrier raster laser berfrekuensi tinggi + modulasi stepper digital
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.002, now);
+      master.gain.exponentialRampToValueAtTime(0.17, now + 0.02);
+      master.gain.setValueAtTime(0.15, now + durSec * 0.72);
+      master.gain.exponentialRampToValueAtTime(0.001, now + durSec);
+      master.connect(ctx.destination);
+
+      const carrier = ctx.createOscillator();
+      carrier.type = 'sawtooth';
+      const baseFreq = 980 + (idx % 6) * 115;
+      carrier.frequency.setValueAtTime(baseFreq, now);
+      carrier.frequency.linearRampToValueAtTime(baseFreq * 1.42, now + durSec * 0.65);
+      carrier.frequency.exponentialRampToValueAtTime(baseFreq * 1.85, now + durSec);
+
+      // LFO cepat mensimulasikan head pencetak laser digital (stepper pulse)
+      const modOsc = ctx.createOscillator();
+      modOsc.type = 'square';
+      modOsc.frequency.setValueAtTime(42 + (idx % 4) * 6, now);
+      const modGain = ctx.createGain();
+      modGain.gain.setValueAtTime(240, now);
+      modOsc.connect(modGain);
+      modGain.connect(carrier.frequency);
+
+      // Bandpass filter agar terdengar tajam seperti printer laser optik
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1650, now);
+      filter.Q.setValueAtTime(3.2, now);
+
+      carrier.connect(filter);
+      filter.connect(master);
+
+      carrier.start(now);
+      modOsc.start(now);
+      carrier.stop(now + durSec + 0.02);
+      modOsc.stop(now + durSec + 0.02);
     } catch (_) {}
   }
 
   function playWhooshSynthFallback(durationSec = 1.4) {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
-      if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
-
-      const ctx = aiBioAudio.ctx;
+      const ctx = getSharedAudioCtx();
+      if (!ctx) return;
       const now = ctx.currentTime;
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.01, now);
@@ -2393,7 +2407,7 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY SIMULATION ENGINE (OPTIMUS -> TRANSFORM -> LASER -> WHOOSH)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (OPTIMUS -> TRANSFORM -> LASER -> XRAY)
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -2402,14 +2416,13 @@
   let aiCameraTourActive = false;
   let aiCameraTourIndex = 0;
 
-  // Mode tampilan poligon: 'all' (tampil semua) | 'solo' (hanya index aktif) | 'built_up_to' (muncul bertambah 1 per 1 dari laser)
   let aiPolygonRenderMode = 'all';
   let aiBuiltMaxIndex = -1;
-  let aiLaserBeamState = null; // { targetIdx, progress }
+  let aiLaserBeamState = null;
 
   let aiBuildStageRatio = 1.0;
   let aiElectricFlashProgress = 0;
-  let aiWhooshSweepProgress = 0;
+  let aiRedXrayProgress = 0;
   let aiSequenceRafId = null;
   let aiLastOverlayStageBucket = -1;
 
@@ -2419,7 +2432,7 @@
       aiSequenceRafId = null;
     }
     aiElectricFlashProgress = 0;
-    aiWhooshSweepProgress = 0;
+    aiRedXrayProgress = 0;
     aiLaserBeamState = null;
   }
 
@@ -2639,9 +2652,9 @@
   }
 
   // =========================================================================
-  // EFEK 1: CAHAYA KILATAN AWAL MEMBESAR -> MELEDAK BIG BANG (OPTIMUS.MP3)
+  // EFEK 1: CAHAYA MELEDAK SINGKAT DI AWAL (SINKRON OPTIMUS.MP3)
   // =========================================================================
-  function drawBigBangNuclearOverlay(ctx, w, h, results, progress) {
+  function drawShortElectricBlastOverlay(ctx, w, h, results, progress) {
     if (!results || !results.length || progress <= 0 || progress >= 1) return;
 
     const allPx = [];
@@ -2658,68 +2671,69 @@
     const maxY = Math.max(...allPx.map(p => p.y));
     const cx = (minX + maxX) * 0.5;
     const cy = (minY + maxY) * 0.5;
-    const screenDiag = Math.max(320, Math.hypot(w, h) * 1.15);
+    const regionDiag = Math.max(240, Math.hypot(maxX - minX, maxY - minY) * 1.15);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    const isDetonating = progress >= 0.72;
-    const chargeT = Math.min(1, progress / 0.72);
-    const blastT = isDetonating ? (progress - 0.72) / 0.28 : 0;
+    // Kurva cepat: membesar ke puncak di 52%, lalu meluruh cepat agar langsung disambut transform
+    const isBlast = progress >= 0.52;
+    const chargeT = Math.min(1, progress / 0.52);
+    const decayT = isBlast ? (progress - 0.52) / 0.48 : 0;
 
-    const radius = isDetonating
-      ? (screenDiag * 0.28 + Math.pow(blastT, 0.65) * screenDiag * 1.15)
-      : (10 + Math.pow(chargeT, 2.35) * screenDiag * 0.27);
+    const radius = isBlast
+      ? (regionDiag * 0.35 + Math.pow(decayT, 0.55) * regionDiag * 1.1)
+      : (12 + Math.pow(chargeT, 1.9) * regionDiag * 0.34);
 
-    const alpha = isDetonating
-      ? Math.max(0, 1.0 - Math.pow(blastT, 1.7))
-      : (0.35 + chargeT * 0.65);
+    const alpha = isBlast
+      ? Math.max(0, 1.0 - Math.pow(decayT, 1.35))
+      : (0.4 + chargeT * 0.6);
 
-    if (isDetonating) {
-      const flashAlpha = Math.sin(blastT * Math.PI) * 0.92;
-      ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha})`;
+    if (isBlast && decayT < 0.45) {
+      const flashA = Math.sin((decayT / 0.45) * Math.PI) * 0.72;
+      ctx.fillStyle = `rgba(255, 255, 255, ${flashA})`;
       ctx.fillRect(0, 0, w, h);
     }
 
     const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, Math.max(8, radius));
     grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, alpha * 1.1)})`);
-    grad.addColorStop(0.22, `rgba(224, 242, 254, ${0.95 * alpha})`);
-    grad.addColorStop(0.48, `rgba(56, 189, 248, ${0.72 * alpha})`);
-    grad.addColorStop(0.76, `rgba(99, 102, 241, ${0.38 * alpha})`);
+    grad.addColorStop(0.26, `rgba(224, 242, 254, ${0.92 * alpha})`);
+    grad.addColorStop(0.54, `rgba(56, 189, 248, ${0.65 * alpha})`);
+    grad.addColorStop(0.82, `rgba(99, 102, 241, ${0.30 * alpha})`);
     grad.addColorStop(1, 'rgba(14, 165, 233, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    [1.0, 0.78, 0.56, 0.34].forEach((scale, idx) => {
+    [1.0, 0.72, 0.46].forEach((scale, idx) => {
       const rRing = radius * scale;
       if (rRing < 4) return;
       ctx.beginPath();
-      ctx.strokeStyle = idx % 2 === 0
-        ? `rgba(255, 255, 255, ${0.92 * alpha})`
-        : `rgba(56, 189, 248, ${0.82 * alpha})`;
-      ctx.lineWidth = (isDetonating ? 4.2 : 2.6) - idx * 0.45;
+      ctx.strokeStyle = idx === 0
+        ? `rgba(255, 255, 255, ${0.9 * alpha})`
+        : `rgba(56, 189, 248, ${0.78 * alpha})`;
+      ctx.lineWidth = (isBlast ? 3.5 : 2.3) - idx * 0.45;
       ctx.arc(cx, cy, rRing, 0, Math.PI * 2);
       ctx.stroke();
     });
 
     results.forEach((c, idx) => {
       const targetPt = gojekMap.latLngToContainerPoint([c.centerLat, c.centerLng]);
-      const reach = isDetonating ? 1.0 : Math.min(1.0, chargeT * 1.25);
+      const reach = isBlast ? 1.0 : Math.min(1.0, chargeT * 1.3);
       const endX = cx + (targetPt.x - cx) * reach;
       const endY = cy + (targetPt.y - cy) * reach;
 
       ctx.beginPath();
       ctx.strokeStyle = idx % 2 === 0
-        ? `rgba(255, 255, 255, ${0.95 * alpha})`
-        : `rgba(125, 211, 252, ${0.88 * alpha})`;
-      ctx.lineWidth = isDetonating ? 2.8 : (1.2 + chargeT * 1.4);
+        ? `rgba(255, 255, 255, ${0.92 * alpha})`
+        : `rgba(125, 211, 252, ${0.85 * alpha})`;
+      ctx.lineWidth = isBlast ? 2.4 : (1.1 + chargeT * 1.2);
       ctx.moveTo(cx, cy);
 
-      const segs = 10;
+      const segs = 8;
       for (let s = 1; s < segs; s++) {
         const t = s / segs;
-        const ampJitter = (12 + chargeT * 22) * (1 - Math.abs(t - 0.5));
-        const jitter = Math.sin(progress * 55 + idx * 2.9 + s * 3.1) * ampJitter;
+        const ampJitter = (10 + chargeT * 18) * (1 - Math.abs(t - 0.5));
+        const jitter = Math.sin(progress * 60 + idx * 2.9 + s * 3.1) * ampJitter;
         ctx.lineTo(
           cx + (endX - cx) * t + jitter,
           cy + (endY - cy) * t - jitter * 0.72
@@ -2733,81 +2747,82 @@
   }
 
   // =========================================================================
-  // EFEK 2: SINAR LASER PEMBENTUK POLIGON SATU PER SATU
+  // EFEK 2: SINAR LASER PENCETAK DIGITAL 1 PER 1 POLIGON CLUSTER
   // =========================================================================
-  function drawPolygonFormationLaserOverlay(ctx, results, laserState) {
+  function drawDigitalPrinterLaserOverlay(ctx, results, laserState) {
     if (!laserState || !results || !results[laserState.targetIdx]) return;
     const targetCluster = results[laserState.targetIdx];
     const progress = Math.max(0.01, Math.min(0.99, laserState.progress));
 
-    // Titik asal pancaran laser (pusat keseluruhan wilayah teritori)
     let sumLat = 0, sumLng = 0;
     results.forEach(r => { sumLat += r.centerLat; sumLng += r.centerLng; });
     const originPt = gojekMap.latLngToContainerPoint([sumLat / results.length, sumLng / results.length]);
-    const targetPt = gojekMap.latLngToContainerPoint([targetCluster.centerLat, targetCluster.centerLng]);
+    const poly = targetCluster.polygonCoords;
+    if (!poly || poly.length < 3) return;
 
-    const beamReach = Math.min(1, progress * 1.5);
-    const tipX = originPt.x + (targetPt.x - originPt.x) * beamReach;
-    const tipY = originPt.y + (targetPt.y - originPt.y) * beamReach;
-    const pulseAlpha = Math.sin(progress * Math.PI);
+    const pts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+    const totalEdges = pts.length;
+    const headFloat = progress * totalEdges;
+    const edgeIdx = Math.min(totalEdges - 1, Math.floor(headFloat));
+    const edgeFrac = headFloat - edgeIdx;
+    const pA = pts[edgeIdx];
+    const pB = pts[(edgeIdx + 1) % totalEdges];
+
+    // Titik kepala laser pencetak menyusuri keliling perimeter poligon secara digital
+    const headX = pA.x + (pB.x - pA.x) * edgeFrac;
+    const headY = pA.y + (pB.y - pA.y) * edgeFrac;
+    const pulseAlpha = Math.sin(progress * Math.PI * 0.92 + 0.12);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    // 1. Sinar laser utama berenergi tinggi dari pusat ke klaster target
+    // 1. Berkas laser pencetak dari pusat menuju kepala cetak di keliling poligon
     ctx.beginPath();
     ctx.strokeStyle = targetCluster.color;
-    ctx.lineWidth = 5.5 * pulseAlpha;
-    ctx.globalAlpha = 0.75 * pulseAlpha;
+    ctx.lineWidth = 4.2 * pulseAlpha;
+    ctx.globalAlpha = 0.72 * pulseAlpha;
     ctx.moveTo(originPt.x, originPt.y);
-    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(headX, headY);
     ctx.stroke();
 
     ctx.beginPath();
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.2 * pulseAlpha;
+    ctx.lineWidth = 1.8 * pulseAlpha;
     ctx.globalAlpha = 0.95 * pulseAlpha;
     ctx.moveTo(originPt.x, originPt.y);
-    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(headX, headY);
     ctx.stroke();
 
-    // 2. Titik ledak laser pada pusat poligon & sapuan perimeter poligon yang terbentuk
-    const flareR = 14 + 26 * pulseAlpha;
-    const tipGrad = ctx.createRadialGradient(tipX, tipY, 1, tipX, tipY, flareR);
-    tipGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * pulseAlpha})`);
-    tipGrad.addColorStop(0.45, targetCluster.color);
-    tipGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = tipGrad;
+    // 2. Garis cetak neon yang sudah dilalui kepala laser di sisi poligon
     ctx.beginPath();
-    ctx.arc(tipX, tipY, flareR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 3. Laser menelusuri sisi-sisi poligon target saat terbentuk
-    const poly = targetCluster.polygonCoords;
-    if (poly && poly.length >= 3 && progress > 0.25) {
-      const edgeT = (progress - 0.25) / 0.75;
-      const pts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
-      const totalEdges = pts.length;
-      const activeEdgeFloat = edgeT * totalEdges;
-
-      ctx.beginPath();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.8;
-      ctx.globalAlpha = 0.9 * pulseAlpha;
-      pts.forEach((p, idx) => {
-        if (idx === 0) ctx.moveTo(p.x, p.y);
-        else if (idx <= activeEdgeFloat) ctx.lineTo(p.x, p.y);
-      });
-      ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.6;
+    ctx.globalAlpha = 0.92;
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i <= edgeIdx; i++) {
+      ctx.lineTo(pts[i].x, pts[i].y);
     }
+    ctx.lineTo(headX, headY);
+    ctx.stroke();
+
+    // 3. Titik api kepala laser pencetak digital (Etching Spark)
+    const sparkR = 12 + 14 * pulseAlpha;
+    const headGrad = ctx.createRadialGradient(headX, headY, 1, headX, headY, sparkR);
+    headGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    headGrad.addColorStop(0.45, targetCluster.color);
+    headGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = headGrad;
+    ctx.beginPath();
+    ctx.arc(headX, headY, sparkR, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }
 
   // =========================================================================
-  // EFEK 3: KILATAN KILAU SCANNER POLIGON PENUTUP (SINKRON WHOOSHCINEMATIC)
+  // EFEK 3: KILATAN X-RAY MERAH BERBARENGAN SOUND WHOOSHCINEMATIC SAAT SEMPURNA
   // =========================================================================
-  function drawWhooshPolygonScannerOverlay(ctx, results, progress) {
+  function drawRedXrayScannerOverlay(ctx, results, progress) {
     if (!results || !results.length || progress <= 0 || progress >= 1) return;
 
     const allPx = [];
@@ -2825,12 +2840,10 @@
     const polyW = Math.max(40, maxX - minX);
     const polyH = Math.max(40, maxY - minY);
 
-    // 2 gelombang sapuan scanner cepat mengikuti tempo whooshcinematic & 2x zoom pulse
     const intensity = Math.sin(progress * Math.PI);
-    const scanNorm = (progress * 1.45) % 1.0;
-    const sweepPos = -0.25 + scanNorm * 1.5;
-    const x1 = minX + (sweepPos - 0.22) * polyW;
-    const x2 = minX + (sweepPos + 0.22) * polyW;
+    const sweepPos = -0.25 + progress * 1.5;
+    const x1 = minX + (sweepPos - 0.24) * polyW;
+    const x2 = minX + (sweepPos + 0.24) * polyW;
     const flareX = minX + sweepPos * polyW;
 
     ctx.save();
@@ -2850,39 +2863,46 @@
 
     ctx.globalCompositeOperation = 'lighter';
 
-    const sweepGrad = ctx.createLinearGradient(x1, minY, x2, minY + polyH * 0.35);
-    sweepGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    sweepGrad.addColorStop(0.28, `rgba(56, 189, 248, ${0.45 * intensity})`);
-    sweepGrad.addColorStop(0.46, `rgba(224, 242, 254, ${0.90 * intensity})`);
-    sweepGrad.addColorStop(0.50, `rgba(255, 255, 255, ${1.0 * intensity})`);
-    sweepGrad.addColorStop(0.54, `rgba(167, 243, 208, ${0.88 * intensity})`);
-    sweepGrad.addColorStop(0.72, `rgba(14, 165, 233, ${0.40 * intensity})`);
-    sweepGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
-
-    ctx.fillStyle = sweepGrad;
+    // 1. Pendaran X-Ray Merah lembut di seluruh jaringan poligon
+    ctx.fillStyle = `rgba(239, 68, 68, ${0.18 * intensity})`;
     ctx.fillRect(minX, minY, polyW, polyH);
 
-    // Garis sinar scanner vertikal-diagonal
+    // 2. Berkas sapuan kilatan X-Ray Merah-Putih berenergi tinggi
+    const xrayGrad = ctx.createLinearGradient(x1, minY, x2, minY + polyH * 0.28);
+    xrayGrad.addColorStop(0, 'rgba(220, 38, 38, 0)');
+    xrayGrad.addColorStop(0.25, `rgba(239, 68, 68, ${0.52 * intensity})`);
+    xrayGrad.addColorStop(0.45, `rgba(254, 202, 202, ${0.92 * intensity})`);
+    xrayGrad.addColorStop(0.50, `rgba(255, 255, 255, ${1.0 * intensity})`);
+    xrayGrad.addColorStop(0.55, `rgba(254, 202, 202, ${0.92 * intensity})`);
+    xrayGrad.addColorStop(0.75, `rgba(220, 38, 38, ${0.52 * intensity})`);
+    xrayGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+
+    ctx.fillStyle = xrayGrad;
+    ctx.fillRect(minX, minY, polyW, polyH);
+
+    // 3. Garis inti laser X-Ray Merah tajam
     ctx.beginPath();
-    ctx.strokeStyle = `rgba(255, 255, 255, ${0.96 * intensity})`;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.98 * intensity})`;
     ctx.lineWidth = 3.2;
-    ctx.moveTo(flareX + polyW * 0.06, minY);
-    ctx.lineTo(flareX - polyW * 0.06, maxY);
+    ctx.moveTo(flareX + polyW * 0.05, minY);
+    ctx.lineTo(flareX - polyW * 0.05, maxY);
     ctx.stroke();
 
-    // Kilau partikel bintang di seluruh wilayah poligon
-    for (let i = 0; i < 36; i++) {
-      const sx = minX + ((i * 137 + progress * polyW * 1.6) % polyW);
-      const sy = minY + ((i * 89 + i * i * 17) % polyH);
-      const distToBeam = Math.abs(sx - flareX);
-      if (distToBeam < polyW * 0.34) {
-        const sparkAlpha = (1 - distToBeam / (polyW * 0.34)) * intensity;
-        const rSpark = 1.6 + (i % 3) * 1.1;
-        ctx.beginPath();
-        ctx.fillStyle = `rgba(255, 255, 255, ${sparkAlpha})`;
-        ctx.arc(sx, sy, rSpark, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    ctx.beginPath();
+    ctx.strokeStyle = `rgba(248, 113, 113, ${0.92 * intensity})`;
+    ctx.lineWidth = 7.5;
+    ctx.moveTo(flareX + polyW * 0.05, minY);
+    ctx.lineTo(flareX - polyW * 0.05, maxY);
+    ctx.stroke();
+
+    // 4. Garis kisi-kisi X-Ray horizontal tipis saat tersorot berkas
+    ctx.strokeStyle = `rgba(254, 202, 202, ${0.38 * intensity})`;
+    ctx.lineWidth = 1.0;
+    for (let y = minY; y <= maxY; y += 14) {
+      ctx.beginPath();
+      ctx.moveTo(Math.max(minX, flareX - polyW * 0.24), y);
+      ctx.lineTo(Math.min(maxX, flareX + polyW * 0.24), y);
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -2918,9 +2938,9 @@
 
       dnaPhase += 0.055;
 
-      // 1. Awal: Cahaya kilatan Big Bang Nuclear (optimus.mp3)
+      // 1. Awal: Cahaya meledak singkat (sinkron optimus.mp3)
       if (aiElectricFlashProgress > 0 && aiElectricFlashProgress < 1) {
-        drawBigBangNuclearOverlay(ctx, w, h, aiSt.results, aiElectricFlashProgress);
+        drawShortElectricBlastOverlay(ctx, w, h, aiSt.results, aiElectricFlashProgress);
       }
 
       // 2. Poligon DNA Biometrik
@@ -2933,10 +2953,9 @@
           const rawPoly = c.polygonCoords;
           if (!rawPoly || rawPoly.length < 3) return;
 
-          // Jika poligon ini sedang ditembak laser pembentukan -> animasikan skala poligonnya dari 0.15 -> 1.0
           const isLaserTarget = aiLaserBeamState && aiLaserBeamState.targetIdx === idx;
           const localScale = isLaserTarget
-            ? Math.min(1.0, 0.18 + 0.82 * aiLaserBeamState.progress)
+            ? Math.min(1.0, 0.20 + 0.80 * aiLaserBeamState.progress)
             : stageRatio;
 
           const poly = scalePolygonFromCenter(rawPoly, c.centerLat, c.centerLng, localScale);
@@ -3024,14 +3043,14 @@
         });
       }
 
-      // 3. Tembakan Laser Pembentuk Poligon Satu per Satu
+      // 3. Laser Pencetak Digital 1 per 1 Poligon
       if (aiLaserBeamState) {
-        drawPolygonFormationLaserOverlay(ctx, aiSt.results, aiLaserBeamState);
+        drawDigitalPrinterLaserOverlay(ctx, aiSt.results, aiLaserBeamState);
       }
 
-      // 4. Penutup: Kilau kilatan scanner poligon total (sinkron whooshcinematic.mp3)
-      if (aiWhooshSweepProgress > 0 && aiWhooshSweepProgress < 1) {
-        drawWhooshPolygonScannerOverlay(ctx, aiSt.results, aiWhooshSweepProgress);
+      // 4. Kilatan X-Ray Merah Penutup di Wilayah Poligon (sinkron whooshcinematic.mp3)
+      if (aiRedXrayProgress > 0 && aiRedXrayProgress < 1) {
+        drawRedXrayScannerOverlay(ctx, aiSt.results, aiRedXrayProgress);
       }
 
       aiDnaAnimRafId = requestAnimationFrame(renderDnaFrame);
@@ -3055,8 +3074,8 @@
     return b.isValid() ? b : null;
   }
 
-  // Zoom Fit dekat pas dengan wilayah poligon keseluruhan yang masih terlihat jelas semua
-  window.fitAllAiClustersExtent = function(durationSec = 0.65, zoomOffset = 0) {
+  // Zoom Fit dekat dengan sedikit gerakan kamera sinematik yang balance dan enak dilihat
+  window.fitAllAiClustersExtent = function(durationSec = 0.65, zoomOffset = 0, panOffsetPx = null) {
     if (!gojekMap) return;
     const fullBounds = getAllClustersBounds();
     if (!fullBounds) return;
@@ -3071,9 +3090,13 @@
     const targetZoom = Math.max(4, Math.min(16.5, baseZoom + zoomOffset));
     const center = fullBounds.getCenter();
 
-    // Geser titik tengah sedikit ke kiri agar terpusat presisi di area peta sebelah kiri panel
+    const extraX = panOffsetPx ? panOffsetPx.x : 0;
+    const extraY = panOffsetPx ? panOffsetPx.y : 0;
     const centerPx = gojekMap.project(center, targetZoom);
-    const shiftedCenter = gojekMap.unproject(L.point(centerPx.x + panelW * 0.45, centerPx.y), targetZoom);
+    const shiftedCenter = gojekMap.unproject(
+      L.point(centerPx.x + panelW * 0.45 + extraX, centerPx.y + extraY),
+      targetZoom
+    );
 
     gojekMap.flyTo(shiftedCenter, targetZoom, {
       duration: durationSec,
@@ -3118,9 +3141,9 @@
   };
 
   // =========================================================================
-  // TAHAP PENUTUP: MUNCUL SEMUA POLIGON LENGKAP + ZOOM OUT 2X -> ZOOM FIT 2X + WHOOSHCINEMATIC
+  // PENUTUP: KILATAN X-RAY MERAH BERBARENGAN SOUND WHOOSHCINEMATIC + ZOOM FIT SMOOTH
   // =========================================================================
-  function runFinaleCompletePolygonsWithWhoosh() {
+  function runFinaleRedXrayWithWhoosh() {
     aiCameraTourActive = false;
     aiPolygonRenderMode = 'all';
     aiLaserBeamState = null;
@@ -3140,7 +3163,7 @@
     const whooshEl = getWhooshCinematicAudioElement();
     const whooshDurMs = (whooshEl && isFinite(whooshEl.duration) && whooshEl.duration > 0.25)
       ? whooshEl.duration * 1000
-      : 1500;
+      : 1450;
 
     if (!aiBioAudio.muted) {
       if (whooshEl.dataset.failedAll === '1') {
@@ -3156,12 +3179,12 @@
       }
     }
 
-    // Sinkronkan kilatan cahaya scanner di dalam wilayah poligon dengan durasi whooshcinematic
+    // Kilatan X-Ray Merah berjalan tepat di wilayah poligon sinkron dengan whooshcinematic.mp3
     const startTime = performance.now();
-    aiWhooshSweepProgress = 0.01;
-    const stepFinaleSweep = (now) => {
+    aiRedXrayProgress = 0.01;
+    const stepFinaleXray = (now) => {
       if (!window.__activeAiClusterMode) {
-        aiWhooshSweepProgress = 0;
+        aiRedXrayProgress = 0;
         return;
       }
       const p = (whooshEl && !whooshEl.paused && !whooshEl.ended && whooshEl.duration > 0)
@@ -3169,35 +3192,25 @@
         : ((now - startTime) / whooshDurMs);
 
       if (p < 1.0) {
-        aiWhooshSweepProgress = Math.max(0.01, Math.min(0.99, p));
-        requestAnimationFrame(stepFinaleSweep);
+        aiRedXrayProgress = Math.max(0.01, Math.min(0.99, p));
+        requestAnimationFrame(stepFinaleXray);
       } else {
-        aiWhooshSweepProgress = 0;
+        aiRedXrayProgress = 0;
       }
     };
-    requestAnimationFrame(stepFinaleSweep);
+    requestAnimationFrame(stepFinaleXray);
 
-    // Gerakan kamera penutup: Zoom Out 2x dari Zoom Fit -> kembali 2x ke Zoom Fit mengikuti tempo kilatan
-    const stepMs = Math.max(240, Math.round(whooshDurMs / 4));
-    // Pulse 1: Zoom Out (-0.55 level) -> kembali ke Zoom Fit (0)
-    window.fitAllAiClustersExtent(stepMs / 1000, -0.55);
+    // Gerakan kamera sinematik halus pada Zoom Fit keseluruhan
+    const halfDurSec = Math.max(0.32, (whooshDurMs / 2) / 1000);
+    window.fitAllAiClustersExtent(halfDurSec, -0.28, { x: 0, y: -6 });
     setTimeout(() => {
       if (!window.__activeAiClusterMode) return;
-      window.fitAllAiClustersExtent(stepMs / 1000, 0);
-    }, stepMs);
-    // Pulse 2: Zoom Out kedua (-0.42 level) -> kembali ke Zoom Fit (0)
-    setTimeout(() => {
-      if (!window.__activeAiClusterMode) return;
-      window.fitAllAiClustersExtent(stepMs / 1000, -0.42);
-    }, stepMs * 2);
-    setTimeout(() => {
-      if (!window.__activeAiClusterMode) return;
-      window.fitAllAiClustersExtent(stepMs / 1000, 0);
-    }, stepMs * 3);
+      window.fitAllAiClustersExtent(halfDurSec, 0, { x: 0, y: 0 });
+    }, Math.round(whooshDurMs * 0.48));
   }
 
   // =========================================================================
-  // TAHAP 3: TETAP DI FIT ZOOM (BREATHING ZOOM OUT/IN DIKIT) + TEMBAK LASER 1 PER 1
+  // LASER PENCETAK DIGITAL 1 PER 1 POLIGON CLUSTER (SMOOTH TRANSITION)
   // =========================================================================
   window.startAiClusterCameraTour = function() {
     const aiSt = window.__aiClusterState;
@@ -3224,48 +3237,53 @@
     }, 300);
 
     const list = aiSt.results;
-    const stepIntervalMs = Math.max(220, Math.min(420, Math.round(3200 / Math.max(1, list.length))));
+    const stepIntervalMs = Math.max(260, Math.min(440, Math.round(3300 / Math.max(1, list.length))));
 
-    const shootNextPolygonLaser = () => {
+    const printNextPolygonLaser = () => {
       if (!aiCameraTourActive || !window.__aiClusterState?.results?.length || !gojekMap) return;
 
-      // Jika semua poligon sudah terbentuk satu per satu -> masuk ke penutup lengkap!
+      // Setelah semua poligon selesai dicetak 1 per 1 -> sambut dengan X-Ray Merah + whooshcinematic
       if (aiCameraTourIndex >= list.length) {
-        runFinaleCompletePolygonsWithWhoosh();
+        runFinaleRedXrayWithWhoosh();
         return;
       }
 
       const idx = aiCameraTourIndex;
       aiBuiltMaxIndex = idx;
       renderAiClustersOnMap();
-      playLaserPulseSynth(idx);
+      playDigitalLaserPrinterSound(idx, stepIntervalMs);
 
-      // Tetap di Fit Zoom dengan sedikit zoom out saat menembak dan kembali zoom in saat poligon terkunci
-      const isEvenStep = idx % 2 === 0;
-      window.fitAllAiClustersExtent(stepIntervalMs / 1100, isEvenStep ? -0.22 : 0.0);
+      // Gerakan kamera sinematik halus pada Zoom Fit (sedikit drift & breathing zoom yang enak dilihat)
+      const angle = (idx / Math.max(1, list.length)) * Math.PI * 2;
+      const driftX = Math.round(Math.cos(angle) * 10);
+      const driftY = Math.round(Math.sin(angle) * 8);
+      const zBreath = (idx % 2 === 0) ? -0.16 : 0.0;
+      window.fitAllAiClustersExtent(stepIntervalMs / 950, zBreath, { x: driftX, y: driftY });
 
-      // Animasi tembakan laser dari pusat ke poligon ke-idx
+      // Animasi laser pencetak menyusuri keliling poligon ke-idx secara smooth
       const laserStart = performance.now();
-      const stepLaserBeam = (now) => {
+      const stepLaserPrint = (now) => {
         if (!aiCameraTourActive) {
           aiLaserBeamState = null;
           return;
         }
-        const lp = Math.min(1.0, (now - laserStart) / stepIntervalMs);
-        if (lp < 1.0) {
-          aiLaserBeamState = { targetIdx: idx, progress: lp };
-          requestAnimationFrame(stepLaserBeam);
+        const rawP = Math.min(1.0, (now - laserStart) / stepIntervalMs);
+        // Smooth ease-out cubic
+        const smoothP = 1 - Math.pow(1 - rawP, 3);
+        if (rawP < 1.0) {
+          aiLaserBeamState = { targetIdx: idx, progress: smoothP };
+          requestAnimationFrame(stepLaserPrint);
         } else {
           aiLaserBeamState = null;
         }
       };
-      requestAnimationFrame(stepLaserBeam);
+      requestAnimationFrame(stepLaserPrint);
 
       aiCameraTourIndex++;
-      aiCameraTourTimer = setTimeout(shootNextPolygonLaser, stepIntervalMs);
+      aiCameraTourTimer = setTimeout(printNextPolygonLaser, stepIntervalMs);
     };
 
-    shootNextPolygonLaser();
+    printNextPolygonLaser();
   };
 
   window.runAiRoadTerritoryClustering = async function() {
@@ -3465,12 +3483,12 @@
       aiBuiltMaxIndex = aiSt.results.length - 1;
 
       // 1. Zoom Fit dekat ke keseluruhan wilayah poligon
-      window.fitAllAiClustersExtent(0.60, 0);
+      window.fitAllAiClustersExtent(0.55, 0);
 
-      // 2. Putar OPTIMUS SOUND bersamaan cahaya kilatan awal membesar -> meledak Big Bang
+      // 2. Putar OPTIMUS SOUND bersamaan cahaya meledak singkat di awal
       aiBuildStageRatio = 0;
       aiElectricFlashProgress = 0.01;
-      aiWhooshSweepProgress = 0;
+      aiRedXrayProgress = 0;
       aiLastOverlayStageBucket = -1;
       if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
       startAiPolygonDnaAnimation();
@@ -3481,14 +3499,14 @@
 
       if (!aiBioAudio.muted) {
         if (optimusEl.dataset.failedAll === '1') {
-          playOptimusSynthFallback(2.0);
+          playOptimusSynthFallback(1.45);
         } else {
           try {
             optimusEl.volume = 1.0;
             optimusEl.currentTime = 0;
-            optimusEl.play().catch(() => playOptimusSynthFallback(2.0));
+            optimusEl.play().catch(() => playOptimusSynthFallback(1.45));
           } catch (_) {
-            playOptimusSynthFallback(2.0);
+            playOptimusSynthFallback(1.45);
           }
         }
       }
@@ -3505,98 +3523,71 @@
           return;
         }
 
-        const optimusDurMs = (optimusEl && isFinite(optimusEl.duration) && optimusEl.duration > 0.3)
-          ? optimusEl.duration * 1000
-          : 2000;
+        // Cahaya meledak awal dibuat ringkas (~1050ms) agar tidak terlalu lama, langsung disambut TRANSFORM
+        const shortBlastMs = 1050;
+        const p1 = Math.min(1.0, (now - phase1Start) / shortBlastMs);
 
-        const transformDurMs = (transformEl && isFinite(transformEl.duration) && transformEl.duration > 0.3)
-          ? transformEl.duration * 1000
-          : 2400;
-
-        // TAHAP A: Cahaya kilatan awal membesar -> meledak (optimus.mp3)
-        if (phase2Start === null) {
-          const p1 = (optimusEl && !optimusEl.paused && !optimusEl.ended && optimusEl.duration > 0)
-            ? (optimusEl.currentTime / optimusEl.duration)
-            : ((now - phase1Start) / optimusDurMs);
-
-          // Saat cahaya kilatan awal hampir habis (>= 82%), langsung sambut dengan sound TRANSFORM!
-          if (p1 >= 0.82 && !transformStarted) {
-            transformStarted = true;
-            phase2Start = now;
-            if (!aiBioAudio.muted) {
-              if (transformEl.dataset.failedAll === '1') {
-                playTransformSynthFallback(2.4);
-              } else {
-                try {
-                  transformEl.volume = 1.0;
-                  transformEl.currentTime = 0;
-                  transformEl.play().catch(() => playTransformSynthFallback(2.4));
-                } catch (_) {
-                  playTransformSynthFallback(2.4);
-                }
+        // Saat gema akhir optimus / kilatan awal mencapai 62%, langsung sambut dengan sound TRANSFORM + kemunculan poligon smooth!
+        if (p1 >= 0.62 && !transformStarted) {
+          transformStarted = true;
+          phase2Start = now;
+          if (!aiBioAudio.muted) {
+            if (transformEl.dataset.failedAll === '1') {
+              playTransformSynthFallback(1.9);
+            } else {
+              try {
+                transformEl.volume = 1.0;
+                transformEl.currentTime = 0;
+                transformEl.play().catch(() => playTransformSynthFallback(1.9));
+              } catch (_) {
+                playTransformSynthFallback(1.9);
               }
             }
           }
-
-          if (p1 < 1.0) {
-            aiElectricFlashProgress = Math.max(0.01, Math.min(0.99, p1));
-            if (phase2Start === null) {
-              aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
-              return;
-            }
-          } else {
-            aiElectricFlashProgress = 0;
-            if (phase2Start === null) phase2Start = now;
-          }
         }
 
-        // Lanjutkan peluruhan kilatan optimus jika masih tersisa < 18%
-        if (aiElectricFlashProgress > 0) {
-          const p1Rem = (optimusEl && !optimusEl.paused && !optimusEl.ended && optimusEl.duration > 0)
-            ? (optimusEl.currentTime / optimusEl.duration)
-            : ((now - phase1Start) / optimusDurMs);
-          aiElectricFlashProgress = p1Rem < 1.0 ? p1Rem : 0;
+        aiElectricFlashProgress = p1 < 1.0 ? Math.max(0.01, p1) : 0;
+
+        if (phase2Start === null) {
+          aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
+          return;
         }
 
-        // TAHAP B: Poligon mulai muncul dari kecil membesar agak lambat (mengikuti durasi sound TRANSFORM)
+        // TAHAP B: Kemunculan poligon dari kecil membesar secara smooth & seimbang berbarengan dengan sound TRANSFORM
+        const transformDurMs = (transformEl && isFinite(transformEl.duration) && transformEl.duration > 0.3)
+          ? Math.min(2200, transformEl.duration * 1000)
+          : 1850;
+
         if (stayStart === null) {
-          const gProgress = (transformEl && !transformEl.paused && !transformEl.ended && transformEl.duration > 0)
-            ? (transformEl.currentTime / transformEl.duration)
-            : ((now - phase2Start) / transformDurMs);
+          const gProgress = Math.min(1.0, (now - phase2Start) / transformDurMs);
+          // Smooth ease-in-out sine agar transisi kemunculannya lembut dan enak dilihat
+          const smoothGrowth = -(Math.cos(Math.PI * gProgress) - 1) / 2;
+          aiBuildStageRatio = 0.03 + 0.97 * smoothGrowth;
 
-          const clampedG = Math.min(1.0, gProgress);
-          // Kurva lambat & halus dari kecil membesar (ease-in-out cubic)
-          const slowEase = clampedG < 0.5
-            ? 4 * clampedG * clampedG * clampedG
-            : 1 - Math.pow(-2 * clampedG + 2, 3) / 2;
-
-          aiBuildStageRatio = 0.03 + 0.97 * slowEase;
-
-          const stageBucket = Math.floor(aiBuildStageRatio * 20);
+          const stageBucket = Math.floor(aiBuildStageRatio * 24);
           if (stageBucket !== aiLastOverlayStageBucket) {
             aiLastOverlayStageBucket = stageBucket;
             renderAiClustersOnMap();
           }
 
-          if (clampedG < 1.0) {
+          if (gProgress < 1.0) {
             aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
             return;
           } else {
             aiBuildStageRatio = 1.0;
             renderAiClustersOnMap();
             stayStart = now;
-            // Stay sebentar di Fit Zoom
             window.fitAllAiClustersExtent(0.45, 0);
           }
         }
 
-        // TAHAP C: Stay sebentar (750ms) di Fit Zoom setelah poligon membesar penuh
-        if (now - stayStart < 750) {
+        // TAHAP C: Stay sebentar (600ms) di Zoom Fit
+        if (now - stayStart < 600) {
           aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
           return;
         }
 
-        // TAHAP D: Masuk ke proses tembak laser pembentuk poligon satu per satu (tetap di Fit Zoom) -> lalu Finale Whoosh Cinematic
+        // TAHAP D: Masuk ke pencetakan laser digital 1 per 1 poligon cluster -> ditutup X-Ray Merah + whooshcinematic
         aiSequenceRafId = null;
         if (!laserLaunched) {
           laserLaunched = true;

@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110407');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612111222');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -96,11 +96,12 @@
   }
 
   // =========================================================================
-  // AI BIOMETRIC INTERACTIVE WAVEFORM + OPTIMUS & WHOOSHCINEMATIC AUDIO ENGINE
+  // AI BIOMETRIC WAVEFORM + OPTIMUS, TRANSFORM & WHOOSHCINEMATIC AUDIO ENGINE
   // =========================================================================
   const aiBioAudio = {
     audioEl: null,
     optimusEl: null,
+    transformEl: null,
     whooshEl: null,
     ctx: null,
     energy: 0.14,
@@ -140,6 +141,18 @@
       'assets/optimus_sound.mp3'
     ]);
     return aiBioAudio.optimusEl;
+  }
+
+  function getTransformAudioElement() {
+    if (aiBioAudio.transformEl) return aiBioAudio.transformEl;
+    aiBioAudio.transformEl = createSmartAudioLoader([
+      'transform.mp3',
+      'assets/transform.mp3',
+      'audio/transform.mp3',
+      'transformers.mp3',
+      'assets/transformers.mp3'
+    ]);
+    return aiBioAudio.transformEl;
   }
 
   function getWhooshCinematicAudioElement() {
@@ -182,7 +195,7 @@
     } catch (_) {}
   }
 
-  function playOptimusSynthFallback(durationSec = 2.2) {
+  function playOptimusSynthFallback(durationSec = 2.0) {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
@@ -208,7 +221,65 @@
     } catch (_) {}
   }
 
-  function playWhooshSynthFallback(durationSec = 1.2) {
+  function playTransformSynthFallback(durationSec = 2.4) {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
+      if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
+
+      const ctx = aiBioAudio.ctx;
+      const now = ctx.currentTime;
+      const steps = [180, 320, 140, 420, 220, 560];
+      const stepDur = durationSec / steps.length;
+
+      steps.forEach((freq, i) => {
+        const t0 = now + i * stepDur;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.01, t0);
+        gain.gain.exponentialRampToValueAtTime(0.28, t0 + stepDur * 0.35);
+        gain.gain.exponentialRampToValueAtTime(0.002, t0 + stepDur);
+        gain.connect(ctx.destination);
+
+        const osc = ctx.createOscillator();
+        osc.type = i % 2 === 0 ? 'square' : 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t0);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.45, t0 + stepDur);
+        osc.connect(gain);
+        osc.start(t0);
+        osc.stop(t0 + stepDur + 0.02);
+      });
+    } catch (_) {}
+  }
+
+  function playLaserPulseSynth(idx = 0) {
+    if (aiBioAudio.muted) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
+      if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
+
+      const ctx = aiBioAudio.ctx;
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.005, now);
+      gain.gain.exponentialRampToValueAtTime(0.22, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      gain.connect(ctx.destination);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      const baseF = 720 + (idx % 6) * 85;
+      osc.frequency.setValueAtTime(baseF * 1.4, now);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 0.45, now + 0.22);
+      osc.connect(gain);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } catch (_) {}
+  }
+
+  function playWhooshSynthFallback(durationSec = 1.4) {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
@@ -219,14 +290,14 @@
       const now = ctx.currentTime;
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.01, now);
-      gain.gain.exponentialRampToValueAtTime(0.36, now + durationSec * 0.42);
+      gain.gain.exponentialRampToValueAtTime(0.38, now + durationSec * 0.42);
       gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
       gain.connect(ctx.destination);
 
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(190, now);
-      osc.frequency.exponentialRampToValueAtTime(980, now + durationSec * 0.45);
+      osc.frequency.exponentialRampToValueAtTime(1020, now + durationSec * 0.45);
       osc.frequency.exponentialRampToValueAtTime(140, now + durationSec);
       osc.connect(gain);
       osc.start(now);
@@ -262,6 +333,7 @@
     if (aiBioAudio.muted) {
       if (aiBioAudio.audioEl) aiBioAudio.audioEl.pause();
       if (aiBioAudio.optimusEl) aiBioAudio.optimusEl.pause();
+      if (aiBioAudio.transformEl) aiBioAudio.transformEl.pause();
       if (aiBioAudio.whooshEl) aiBioAudio.whooshEl.pause();
     } else {
       window.triggerAiBiometricPulse(0.65, 1.05);
@@ -2024,7 +2096,7 @@
               </label>
               <button type="button" onclick="${aiCameraTourActive ? 'window.stopAiClusterCameraTour()' : 'window.startAiClusterCameraTour()'}"
                 class="px-1.5 py-0.5 rounded-xs ${aiCameraTourActive ? 'bg-rose-600 text-white' : 'bg-sky-600 text-white'} font-bold text-[8px] cursor-pointer">
-                ${aiCameraTourActive ? '⏹ Stop Tour' : '🎥 Auto-Shoot'}
+                ${aiCameraTourActive ? '⏹ Stop Laser' : '⚡ Replay Laser'}
               </button>
             </div>
 
@@ -2321,7 +2393,7 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY SIMULATION ENGINE (SPOTLIGHT TOUR + WHOOSH POLYGON)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (OPTIMUS -> TRANSFORM -> LASER -> WHOOSH)
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -2329,11 +2401,15 @@
   let aiCameraTourTimer = null;
   let aiCameraTourActive = false;
   let aiCameraTourIndex = 0;
-  let aiSoloClusterIndex = null;      // null = tampilkan semua poligon; angka = hanya tampilkan 1 poligon yang sedang di-view
 
-  let aiBuildStageRatio = 1.0;          // 0 -> 1.0 pertumbuhan kontinu dari kecil membesar
-  let aiElectricFlashProgress = 0;      // 0..1 progres ledakan Big Bang Nuclear (sinkron optimus.mp3)
-  let aiWhooshSweepProgress = 0;        // 0..1 progres kilau sapuan penutup di dalam poligon (sinkron whooshcinematic.mp3)
+  // Mode tampilan poligon: 'all' (tampil semua) | 'solo' (hanya index aktif) | 'built_up_to' (muncul bertambah 1 per 1 dari laser)
+  let aiPolygonRenderMode = 'all';
+  let aiBuiltMaxIndex = -1;
+  let aiLaserBeamState = null; // { targetIdx, progress }
+
+  let aiBuildStageRatio = 1.0;
+  let aiElectricFlashProgress = 0;
+  let aiWhooshSweepProgress = 0;
   let aiSequenceRafId = null;
   let aiLastOverlayStageBucket = -1;
 
@@ -2344,6 +2420,7 @@
     }
     aiElectricFlashProgress = 0;
     aiWhooshSweepProgress = 0;
+    aiLaserBeamState = null;
   }
 
   function scalePolygonFromCenter(poly, centerLat, centerLng, ratio) {
@@ -2562,7 +2639,7 @@
   }
 
   // =========================================================================
-  // EFEK 1: BIG BANG NUCLEAR CHARGING -> EXPLOSION (SINKRON OPTIMUS.MP3)
+  // EFEK 1: CAHAYA KILATAN AWAL MEMBESAR -> MELEDAK BIG BANG (OPTIMUS.MP3)
   // =========================================================================
   function drawBigBangNuclearOverlay(ctx, w, h, results, progress) {
     if (!results || !results.length || progress <= 0 || progress >= 1) return;
@@ -2656,9 +2733,81 @@
   }
 
   // =========================================================================
-  // EFEK 2: KILAU KILATAN CAHAYA SAPUAN PENUTUP HANYA DI DALAM WILAYAH POLIGON
+  // EFEK 2: SINAR LASER PEMBENTUK POLIGON SATU PER SATU
   // =========================================================================
-  function drawWhooshPolygonRegionSweepOverlay(ctx, results, progress) {
+  function drawPolygonFormationLaserOverlay(ctx, results, laserState) {
+    if (!laserState || !results || !results[laserState.targetIdx]) return;
+    const targetCluster = results[laserState.targetIdx];
+    const progress = Math.max(0.01, Math.min(0.99, laserState.progress));
+
+    // Titik asal pancaran laser (pusat keseluruhan wilayah teritori)
+    let sumLat = 0, sumLng = 0;
+    results.forEach(r => { sumLat += r.centerLat; sumLng += r.centerLng; });
+    const originPt = gojekMap.latLngToContainerPoint([sumLat / results.length, sumLng / results.length]);
+    const targetPt = gojekMap.latLngToContainerPoint([targetCluster.centerLat, targetCluster.centerLng]);
+
+    const beamReach = Math.min(1, progress * 1.5);
+    const tipX = originPt.x + (targetPt.x - originPt.x) * beamReach;
+    const tipY = originPt.y + (targetPt.y - originPt.y) * beamReach;
+    const pulseAlpha = Math.sin(progress * Math.PI);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    // 1. Sinar laser utama berenergi tinggi dari pusat ke klaster target
+    ctx.beginPath();
+    ctx.strokeStyle = targetCluster.color;
+    ctx.lineWidth = 5.5 * pulseAlpha;
+    ctx.globalAlpha = 0.75 * pulseAlpha;
+    ctx.moveTo(originPt.x, originPt.y);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.2 * pulseAlpha;
+    ctx.globalAlpha = 0.95 * pulseAlpha;
+    ctx.moveTo(originPt.x, originPt.y);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+
+    // 2. Titik ledak laser pada pusat poligon & sapuan perimeter poligon yang terbentuk
+    const flareR = 14 + 26 * pulseAlpha;
+    const tipGrad = ctx.createRadialGradient(tipX, tipY, 1, tipX, tipY, flareR);
+    tipGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * pulseAlpha})`);
+    tipGrad.addColorStop(0.45, targetCluster.color);
+    tipGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = tipGrad;
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, flareR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. Laser menelusuri sisi-sisi poligon target saat terbentuk
+    const poly = targetCluster.polygonCoords;
+    if (poly && poly.length >= 3 && progress > 0.25) {
+      const edgeT = (progress - 0.25) / 0.75;
+      const pts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+      const totalEdges = pts.length;
+      const activeEdgeFloat = edgeT * totalEdges;
+
+      ctx.beginPath();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.8;
+      ctx.globalAlpha = 0.9 * pulseAlpha;
+      pts.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(p.x, p.y);
+        else if (idx <= activeEdgeFloat) ctx.lineTo(p.x, p.y);
+      });
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // EFEK 3: KILATAN KILAU SCANNER POLIGON PENUTUP (SINKRON WHOOSHCINEMATIC)
+  // =========================================================================
+  function drawWhooshPolygonScannerOverlay(ctx, results, progress) {
     if (!results || !results.length || progress <= 0 || progress >= 1) return;
 
     const allPx = [];
@@ -2676,14 +2825,16 @@
     const polyW = Math.max(40, maxX - minX);
     const polyH = Math.max(40, maxY - minY);
 
+    // 2 gelombang sapuan scanner cepat mengikuti tempo whooshcinematic & 2x zoom pulse
     const intensity = Math.sin(progress * Math.PI);
-    const sweepPos = -0.35 + progress * 1.7;
-    const x1 = minX + (sweepPos - 0.25) * polyW;
-    const x2 = minX + (sweepPos + 0.25) * polyW;
+    const scanNorm = (progress * 1.45) % 1.0;
+    const sweepPos = -0.25 + scanNorm * 1.5;
+    const x1 = minX + (sweepPos - 0.22) * polyW;
+    const x2 = minX + (sweepPos + 0.22) * polyW;
     const flareX = minX + sweepPos * polyW;
 
     ctx.save();
-    // Kunci clip STRICT hanya di dalam gabungan seluruh poligon klaster (bukan seluruh layar!)
+    // Clip STRICT di dalam wilayah gabungan seluruh poligon
     ctx.beginPath();
     results.forEach(c => {
       const poly = c.polygonCoords;
@@ -2699,34 +2850,33 @@
 
     ctx.globalCompositeOperation = 'lighter';
 
-    // Sapuan berkas kilau cahaya hanya berjalan di wilayah poligon
     const sweepGrad = ctx.createLinearGradient(x1, minY, x2, minY + polyH * 0.35);
     sweepGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    sweepGrad.addColorStop(0.28, `rgba(56, 189, 248, ${0.42 * intensity})`);
-    sweepGrad.addColorStop(0.46, `rgba(224, 242, 254, ${0.88 * intensity})`);
+    sweepGrad.addColorStop(0.28, `rgba(56, 189, 248, ${0.45 * intensity})`);
+    sweepGrad.addColorStop(0.46, `rgba(224, 242, 254, ${0.90 * intensity})`);
     sweepGrad.addColorStop(0.50, `rgba(255, 255, 255, ${1.0 * intensity})`);
-    sweepGrad.addColorStop(0.54, `rgba(167, 243, 208, ${0.85 * intensity})`);
-    sweepGrad.addColorStop(0.72, `rgba(14, 165, 233, ${0.38 * intensity})`);
+    sweepGrad.addColorStop(0.54, `rgba(167, 243, 208, ${0.88 * intensity})`);
+    sweepGrad.addColorStop(0.72, `rgba(14, 165, 233, ${0.40 * intensity})`);
     sweepGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
 
     ctx.fillStyle = sweepGrad;
     ctx.fillRect(minX, minY, polyW, polyH);
 
-    // Garis lens-flare tajam di dalam poligon
+    // Garis sinar scanner vertikal-diagonal
     ctx.beginPath();
-    ctx.strokeStyle = `rgba(255, 255, 255, ${0.95 * intensity})`;
-    ctx.lineWidth = 3.0;
-    ctx.moveTo(flareX + polyW * 0.08, minY);
-    ctx.lineTo(flareX - polyW * 0.08, maxY);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.96 * intensity})`;
+    ctx.lineWidth = 3.2;
+    ctx.moveTo(flareX + polyW * 0.06, minY);
+    ctx.lineTo(flareX - polyW * 0.06, maxY);
     ctx.stroke();
 
-    // Percikan bintang kilau merata di dalam wilayah poligon saja
-    for (let i = 0; i < 32; i++) {
-      const sx = minX + ((i * 137 + progress * polyW * 1.4) % polyW);
+    // Kilau partikel bintang di seluruh wilayah poligon
+    for (let i = 0; i < 36; i++) {
+      const sx = minX + ((i * 137 + progress * polyW * 1.6) % polyW);
       const sy = minY + ((i * 89 + i * i * 17) % polyH);
       const distToBeam = Math.abs(sx - flareX);
-      if (distToBeam < polyW * 0.32) {
-        const sparkAlpha = (1 - distToBeam / (polyW * 0.32)) * intensity;
+      if (distToBeam < polyW * 0.34) {
+        const sparkAlpha = (1 - distToBeam / (polyW * 0.34)) * intensity;
         const rSpark = 1.6 + (i % 3) * 1.1;
         ctx.beginPath();
         ctx.fillStyle = `rgba(255, 255, 255, ${sparkAlpha})`;
@@ -2736,6 +2886,12 @@
     }
 
     ctx.restore();
+  }
+
+  function isClusterIndexVisibleInRenderMode(idx) {
+    if (aiPolygonRenderMode === 'all') return true;
+    if (aiPolygonRenderMode === 'built_up_to') return idx <= aiBuiltMaxIndex;
+    return true;
   }
 
   function startAiPolygonDnaAnimation() {
@@ -2762,22 +2918,28 @@
 
       dnaPhase += 0.055;
 
-      // 1. Awal: Cahaya silau listrik membesar -> meledak Big Bang Nuclear (optimus.mp3)
+      // 1. Awal: Cahaya kilatan Big Bang Nuclear (optimus.mp3)
       if (aiElectricFlashProgress > 0 && aiElectricFlashProgress < 1) {
         drawBigBangNuclearOverlay(ctx, w, h, aiSt.results, aiElectricFlashProgress);
       }
 
-      // 2. Poligon DNA Biometrik: saat auto-view spotlight aktif, hanya render poligon yg sedang disorot saja
+      // 2. Poligon DNA Biometrik
       if (aiBuildStageRatio > 0) {
         const stageRatio = Math.max(0.03, Math.min(1.0, aiBuildStageRatio));
 
         aiSt.results.forEach((c, idx) => {
-          if (aiSoloClusterIndex !== null && idx !== aiSoloClusterIndex) return;
+          if (!isClusterIndexVisibleInRenderMode(idx)) return;
 
           const rawPoly = c.polygonCoords;
           if (!rawPoly || rawPoly.length < 3) return;
 
-          const poly = scalePolygonFromCenter(rawPoly, c.centerLat, c.centerLng, stageRatio);
+          // Jika poligon ini sedang ditembak laser pembentukan -> animasikan skala poligonnya dari 0.15 -> 1.0
+          const isLaserTarget = aiLaserBeamState && aiLaserBeamState.targetIdx === idx;
+          const localScale = isLaserTarget
+            ? Math.min(1.0, 0.18 + 0.82 * aiLaserBeamState.progress)
+            : stageRatio;
+
+          const poly = scalePolygonFromCenter(rawPoly, c.centerLat, c.centerLng, localScale);
 
           const pts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
           let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -2792,7 +2954,6 @@
 
           const boxW = Math.max(12, maxX - minX);
           const boxH = Math.max(12, maxY - minY);
-          const isActiveFocus = (aiSoloClusterIndex === idx);
 
           ctx.save();
           ctx.beginPath();
@@ -2804,7 +2965,7 @@
           ctx.clip();
 
           ctx.fillStyle = c.color;
-          ctx.globalAlpha = isActiveFocus ? 0.16 : 0.08;
+          ctx.globalAlpha = isLaserTarget ? 0.22 : 0.08;
           ctx.fillRect(minX, minY, boxW, boxH);
 
           const rowSpacing = Math.max(20, Math.min(34, boxH / 4));
@@ -2818,8 +2979,8 @@
 
             ctx.beginPath();
             ctx.strokeStyle = c.color;
-            ctx.lineWidth = isActiveFocus ? 2.1 : 1.4;
-            ctx.globalAlpha = isActiveFocus ? 0.88 : 0.58;
+            ctx.lineWidth = isLaserTarget ? 2.1 : 1.4;
+            ctx.globalAlpha = isLaserTarget ? 0.88 : 0.58;
             for (let x = minX; x <= maxX; x += 4) {
               const y1 = rowCenterY + Math.sin((x - minX) * freq + rowPhase) * amp;
               if (x === minX) ctx.moveTo(x, y1);
@@ -2829,8 +2990,8 @@
 
             ctx.beginPath();
             ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = isActiveFocus ? 1.5 : 1.0;
-            ctx.globalAlpha = isActiveFocus ? 0.72 : 0.44;
+            ctx.lineWidth = isLaserTarget ? 1.5 : 1.0;
+            ctx.globalAlpha = isLaserTarget ? 0.72 : 0.44;
             for (let x = minX; x <= maxX; x += 4) {
               const y2 = rowCenterY + Math.sin((x - minX) * freq + rowPhase + Math.PI) * amp;
               if (x === minX) ctx.moveTo(x, y2);
@@ -2846,15 +3007,15 @@
               ctx.beginPath();
               ctx.strokeStyle = c.color;
               ctx.lineWidth = 0.9;
-              ctx.globalAlpha = isActiveFocus ? 0.52 : 0.30;
+              ctx.globalAlpha = isLaserTarget ? 0.52 : 0.30;
               ctx.moveTo(x, y1);
               ctx.lineTo(x, y2);
               ctx.stroke();
 
               ctx.beginPath();
               ctx.fillStyle = '#ffffff';
-              ctx.globalAlpha = isActiveFocus ? 0.90 : 0.52;
-              ctx.arc(x, y1, isActiveFocus ? 1.9 : 1.2, 0, Math.PI * 2);
+              ctx.globalAlpha = isLaserTarget ? 0.90 : 0.52;
+              ctx.arc(x, y1, isLaserTarget ? 1.9 : 1.2, 0, Math.PI * 2);
               ctx.fill();
             }
           }
@@ -2863,9 +3024,14 @@
         });
       }
 
-      // 3. Akhir: Kilau kilatan cahaya sapuan penutup hanya di dalam wilayah poligon saja (whooshcinematic.mp3)
+      // 3. Tembakan Laser Pembentuk Poligon Satu per Satu
+      if (aiLaserBeamState) {
+        drawPolygonFormationLaserOverlay(ctx, aiSt.results, aiLaserBeamState);
+      }
+
+      // 4. Penutup: Kilau kilatan scanner poligon total (sinkron whooshcinematic.mp3)
       if (aiWhooshSweepProgress > 0 && aiWhooshSweepProgress < 1) {
-        drawWhooshPolygonRegionSweepOverlay(ctx, aiSt.results, aiWhooshSweepProgress);
+        drawWhooshPolygonScannerOverlay(ctx, aiSt.results, aiWhooshSweepProgress);
       }
 
       aiDnaAnimRafId = requestAnimationFrame(renderDnaFrame);
@@ -2874,29 +3040,125 @@
     aiDnaAnimRafId = requestAnimationFrame(renderDnaFrame);
   }
 
-  function playFinaleWhooshCinematicOnPolygons() {
+  function getAllClustersBounds() {
+    const aiSt = window.__aiClusterState;
+    if (!aiSt || !aiSt.results || aiSt.results.length === 0) return null;
+    const allPts = [];
+    aiSt.results.forEach(c => {
+      if (Array.isArray(c.polygonCoords) && c.polygonCoords.length >= 3) {
+        c.polygonCoords.forEach(ll => allPts.push([ll[0], ll[1]]));
+      } else {
+        c.outlets.forEach(o => allPts.push([Number(o.lat), Number(o.lng)]));
+      }
+    });
+    const b = L.latLngBounds(allPts);
+    return b.isValid() ? b : null;
+  }
+
+  // Zoom Fit dekat pas dengan wilayah poligon keseluruhan yang masih terlihat jelas semua
+  window.fitAllAiClustersExtent = function(durationSec = 0.65, zoomOffset = 0) {
+    if (!gojekMap) return;
+    const fullBounds = getAllClustersBounds();
+    if (!fullBounds) return;
+
+    const panelEl = document.getElementById('qgisLayerStylingPanel');
+    const panelW = (panelEl && !panelEl.classList.contains('hidden')) ? panelEl.getBoundingClientRect().width : 0;
+
+    const prevSnap = gojekMap.options.zoomSnap;
+    gojekMap.options.zoomSnap = 0.25;
+
+    const baseZoom = gojekMap.getBoundsZoom(fullBounds, false, L.point(panelW + 32, 38));
+    const targetZoom = Math.max(4, Math.min(16.5, baseZoom + zoomOffset));
+    const center = fullBounds.getCenter();
+
+    // Geser titik tengah sedikit ke kiri agar terpusat presisi di area peta sebelah kiri panel
+    const centerPx = gojekMap.project(center, targetZoom);
+    const shiftedCenter = gojekMap.unproject(L.point(centerPx.x + panelW * 0.45, centerPx.y), targetZoom);
+
+    gojekMap.flyTo(shiftedCenter, targetZoom, {
+      duration: durationSec,
+      easeLinearity: 0.35
+    });
+
+    setTimeout(() => {
+      if (gojekMap) gojekMap.options.zoomSnap = prevSnap || 1;
+    }, Math.round(durationSec * 1000) + 120);
+  };
+
+  function onUserInterruptCameraTour(e) {
+    if (!aiCameraTourActive) return;
+    if (e && e.type === 'mousemove' && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) < 4) return;
+    window.stopAiClusterCameraTour(true);
+  }
+
+  window.stopAiClusterCameraTour = function(silent = false) {
+    aiCameraTourActive = false;
+    aiPolygonRenderMode = 'all';
+    aiLaserBeamState = null;
+    if (aiCameraTourTimer) {
+      clearTimeout(aiCameraTourTimer);
+      aiCameraTourTimer = null;
+    }
+    window.removeEventListener('mousemove', onUserInterruptCameraTour, true);
+    window.removeEventListener('mousedown', onUserInterruptCameraTour, true);
+    window.removeEventListener('touchstart', onUserInterruptCameraTour, true);
+    window.removeEventListener('wheel', onUserInterruptCameraTour, true);
+    window.removeEventListener('keydown', onUserInterruptCameraTour, true);
+
+    if (window.__activeAiClusterMode && window.__aiClusterState?.previewOnMap) {
+      renderAiClustersOnMap();
+    }
+
+    if (!silent && typeof showToast === 'function') {
+      showToast('Koreografi laser poligon dihentikan.', 'info');
+    }
+    if (typeof window.renderQgisStyleTabBody === 'function' && window.qgisLayerStyle?.activeTab === 'aicluster') {
+      window.renderQgisStyleTabBody();
+    }
+  };
+
+  // =========================================================================
+  // TAHAP PENUTUP: MUNCUL SEMUA POLIGON LENGKAP + ZOOM OUT 2X -> ZOOM FIT 2X + WHOOSHCINEMATIC
+  // =========================================================================
+  function runFinaleCompletePolygonsWithWhoosh() {
+    aiCameraTourActive = false;
+    aiPolygonRenderMode = 'all';
+    aiLaserBeamState = null;
+    aiBuildStageRatio = 1.0;
+    renderAiClustersOnMap();
+
+    window.removeEventListener('mousemove', onUserInterruptCameraTour, true);
+    window.removeEventListener('mousedown', onUserInterruptCameraTour, true);
+    window.removeEventListener('touchstart', onUserInterruptCameraTour, true);
+    window.removeEventListener('wheel', onUserInterruptCameraTour, true);
+    window.removeEventListener('keydown', onUserInterruptCameraTour, true);
+
+    if (typeof window.renderQgisStyleTabBody === 'function' && window.qgisLayerStyle?.activeTab === 'aicluster') {
+      window.renderQgisStyleTabBody();
+    }
+
     const whooshEl = getWhooshCinematicAudioElement();
-    const whooshDurMs = (whooshEl && isFinite(whooshEl.duration) && whooshEl.duration > 0.2)
+    const whooshDurMs = (whooshEl && isFinite(whooshEl.duration) && whooshEl.duration > 0.25)
       ? whooshEl.duration * 1000
-      : 1350;
+      : 1500;
 
     if (!aiBioAudio.muted) {
       if (whooshEl.dataset.failedAll === '1') {
-        playWhooshSynthFallback(1.3);
+        playWhooshSynthFallback(1.45);
       } else {
         try {
           whooshEl.volume = 1.0;
           whooshEl.currentTime = 0;
-          whooshEl.play().catch(() => playWhooshSynthFallback(1.3));
+          whooshEl.play().catch(() => playWhooshSynthFallback(1.45));
         } catch (_) {
-          playWhooshSynthFallback(1.3);
+          playWhooshSynthFallback(1.45);
         }
       }
     }
 
+    // Sinkronkan kilatan cahaya scanner di dalam wilayah poligon dengan durasi whooshcinematic
     const startTime = performance.now();
     aiWhooshSweepProgress = 0.01;
-
     const stepFinaleSweep = (now) => {
       if (!window.__activeAiClusterMode) {
         aiWhooshSweepProgress = 0;
@@ -2914,76 +3176,29 @@
       }
     };
     requestAnimationFrame(stepFinaleSweep);
-  }
 
-  function onUserInterruptCameraTour(e) {
-    if (!aiCameraTourActive) return;
-    if (e && e.type === 'mousemove' && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) < 4) return;
-    window.stopAiClusterCameraTour(true);
-  }
-
-  window.stopAiClusterCameraTour = function(silent = false) {
-    aiCameraTourActive = false;
-    aiSoloClusterIndex = null; // Kembalikan agar seluruh poligon terlihat saat berhenti
-    if (aiCameraTourTimer) {
-      clearTimeout(aiCameraTourTimer);
-      aiCameraTourTimer = null;
-    }
-    window.removeEventListener('mousemove', onUserInterruptCameraTour, true);
-    window.removeEventListener('mousedown', onUserInterruptCameraTour, true);
-    window.removeEventListener('touchstart', onUserInterruptCameraTour, true);
-    window.removeEventListener('wheel', onUserInterruptCameraTour, true);
-    window.removeEventListener('keydown', onUserInterruptCameraTour, true);
-
-    if (window.__activeAiClusterMode && window.__aiClusterState?.previewOnMap) {
-      renderAiClustersOnMap();
-    }
-
-    if (!silent && typeof showToast === 'function') {
-      showToast('Auto-shoot kamera dihentikan.', 'info');
-    }
-    if (typeof window.renderQgisStyleTabBody === 'function' && window.qgisLayerStyle?.activeTab === 'aicluster') {
-      window.renderQgisStyleTabBody();
-    }
-  };
-
-  // Zoom Fit lebih dekat & maksimal pas dengan wilayah poligon keseluruhan yang masih terlihat jelas semua
-  window.fitAllAiClustersExtent = function(durationSec = 0.70) {
-    const aiSt = window.__aiClusterState;
-    if (!aiSt || !aiSt.results || aiSt.results.length === 0 || !gojekMap) return;
-
-    const allPts = [];
-    aiSt.results.forEach(c => {
-      if (Array.isArray(c.polygonCoords) && c.polygonCoords.length >= 3) {
-        c.polygonCoords.forEach(ll => allPts.push([ll[0], ll[1]]));
-      } else {
-        c.outlets.forEach(o => allPts.push([Number(o.lat), Number(o.lng)]));
-      }
-    });
-
-    const fullBounds = L.latLngBounds(allPts);
-    if (!fullBounds.isValid()) return;
-
-    const panelEl = document.getElementById('qgisLayerStylingPanel');
-    const panelW = (panelEl && !panelEl.classList.contains('hidden')) ? panelEl.getBoundingClientRect().width : 0;
-
-    // Gunakan zoomSnap fractional sementara agar fitBounds benar-benar rapat & dekat tanpa mundur 1 level integer
-    const prevSnap = gojekMap.options.zoomSnap;
-    gojekMap.options.zoomSnap = 0.25;
-
-    gojekMap.flyToBounds(fullBounds, {
-      paddingTopLeft: [18, 22],
-      paddingBottomRight: [panelW + 18, 22],
-      maxZoom: 16.5,
-      duration: durationSec,
-      easeLinearity: 0.35
-    });
-
+    // Gerakan kamera penutup: Zoom Out 2x dari Zoom Fit -> kembali 2x ke Zoom Fit mengikuti tempo kilatan
+    const stepMs = Math.max(240, Math.round(whooshDurMs / 4));
+    // Pulse 1: Zoom Out (-0.55 level) -> kembali ke Zoom Fit (0)
+    window.fitAllAiClustersExtent(stepMs / 1000, -0.55);
     setTimeout(() => {
-      if (gojekMap) gojekMap.options.zoomSnap = prevSnap || 1;
-    }, Math.round(durationSec * 1000) + 120);
-  };
+      if (!window.__activeAiClusterMode) return;
+      window.fitAllAiClustersExtent(stepMs / 1000, 0);
+    }, stepMs);
+    // Pulse 2: Zoom Out kedua (-0.42 level) -> kembali ke Zoom Fit (0)
+    setTimeout(() => {
+      if (!window.__activeAiClusterMode) return;
+      window.fitAllAiClustersExtent(stepMs / 1000, -0.42);
+    }, stepMs * 2);
+    setTimeout(() => {
+      if (!window.__activeAiClusterMode) return;
+      window.fitAllAiClustersExtent(stepMs / 1000, 0);
+    }, stepMs * 3);
+  }
 
+  // =========================================================================
+  // TAHAP 3: TETAP DI FIT ZOOM (BREATHING ZOOM OUT/IN DIKIT) + TEMBAK LASER 1 PER 1
+  // =========================================================================
   window.startAiClusterCameraTour = function() {
     const aiSt = window.__aiClusterState;
     if (!aiSt || !aiSt.results || aiSt.results.length === 0 || !gojekMap) return;
@@ -2995,6 +3210,9 @@
 
     aiCameraTourActive = true;
     aiCameraTourIndex = 0;
+    aiPolygonRenderMode = 'built_up_to';
+    aiBuiltMaxIndex = -1;
+    renderAiClustersOnMap();
 
     setTimeout(() => {
       if (!aiCameraTourActive) return;
@@ -3005,75 +3223,49 @@
       window.addEventListener('keydown', onUserInterruptCameraTour, true);
     }, 300);
 
-    const stepShootNextCluster = () => {
+    const list = aiSt.results;
+    const stepIntervalMs = Math.max(220, Math.min(420, Math.round(3200 / Math.max(1, list.length))));
+
+    const shootNextPolygonLaser = () => {
       if (!aiCameraTourActive || !window.__aiClusterState?.results?.length || !gojekMap) return;
 
-      const list = window.__aiClusterState.results;
-
-      // TAHAP AKHIR: Semua poligon sudah disorot 1 per 1 -> munculkan SEMUA poligon + Zoom Fit dekat + Whoosh Cinematic + Kilau di wilayah poligon!
+      // Jika semua poligon sudah terbentuk satu per satu -> masuk ke penutup lengkap!
       if (aiCameraTourIndex >= list.length) {
-        aiCameraTourActive = false;
-        aiSoloClusterIndex = null; // Tampilkan kembali seluruh poligon
-        renderAiClustersOnMap();
-        window.fitAllAiClustersExtent(0.70);
-        playFinaleWhooshCinematicOnPolygons();
-
-        window.removeEventListener('mousemove', onUserInterruptCameraTour, true);
-        window.removeEventListener('mousedown', onUserInterruptCameraTour, true);
-        window.removeEventListener('touchstart', onUserInterruptCameraTour, true);
-        window.removeEventListener('wheel', onUserInterruptCameraTour, true);
-        window.removeEventListener('keydown', onUserInterruptCameraTour, true);
-
-        if (typeof window.renderQgisStyleTabBody === 'function' && window.qgisLayerStyle?.activeTab === 'aicluster') {
-          window.renderQgisStyleTabBody();
-        }
+        runFinaleCompletePolygonsWithWhoosh();
         return;
       }
 
       const idx = aiCameraTourIndex;
-      const targetCluster = list[idx];
-
-      // Spotlight Tunggal: HANYA tampilkan poligon yang sedang di-view saja, poligon sebelumnya hilang!
-      aiSoloClusterIndex = idx;
+      aiBuiltMaxIndex = idx;
       renderAiClustersOnMap();
+      playLaserPulseSynth(idx);
 
-      if (typeof window.triggerAiBiometricPulse === 'function') {
-        window.triggerAiBiometricPulse(0.65, 1.0 + (idx % 5) * 0.08);
-      }
+      // Tetap di Fit Zoom dengan sedikit zoom out saat menembak dan kembali zoom in saat poligon terkunci
+      const isEvenStep = idx % 2 === 0;
+      window.fitAllAiClustersExtent(stepIntervalMs / 1100, isEvenStep ? -0.22 : 0.0);
 
-      const panelEl = document.getElementById('qgisLayerStylingPanel');
-      const panelW = (panelEl && !panelEl.classList.contains('hidden')) ? panelEl.getBoundingClientRect().width : 0;
-      const polyPts = (targetCluster.polygonCoords && targetCluster.polygonCoords.length >= 3)
-        ? targetCluster.polygonCoords
-        : targetCluster.outlets.map(o => [Number(o.lat), Number(o.lng)]);
-      const bounds = L.latLngBounds(polyPts);
-
-      if (bounds.isValid()) {
-        const spanDeg = Math.max(
-          Math.abs(bounds.getNorth() - bounds.getSouth()),
-          Math.abs(bounds.getEast() - bounds.getWest())
-        );
-        const proportionalMaxZoom = spanDeg > 0.12 ? 12.5 : (spanDeg > 0.05 ? 14 : (spanDeg > 0.015 ? 15.2 : 16.2));
-
-        const prevSnap = gojekMap.options.zoomSnap;
-        gojekMap.options.zoomSnap = 0.25;
-        gojekMap.flyToBounds(bounds, {
-          paddingTopLeft: [34, 42],
-          paddingBottomRight: [panelW + 34, 34],
-          maxZoom: proportionalMaxZoom,
-          duration: 0.70,
-          easeLinearity: 0.4
-        });
-        setTimeout(() => {
-          if (gojekMap) gojekMap.options.zoomSnap = prevSnap || 1;
-        }, 780);
-      }
+      // Animasi tembakan laser dari pusat ke poligon ke-idx
+      const laserStart = performance.now();
+      const stepLaserBeam = (now) => {
+        if (!aiCameraTourActive) {
+          aiLaserBeamState = null;
+          return;
+        }
+        const lp = Math.min(1.0, (now - laserStart) / stepIntervalMs);
+        if (lp < 1.0) {
+          aiLaserBeamState = { targetIdx: idx, progress: lp };
+          requestAnimationFrame(stepLaserBeam);
+        } else {
+          aiLaserBeamState = null;
+        }
+      };
+      requestAnimationFrame(stepLaserBeam);
 
       aiCameraTourIndex++;
-      aiCameraTourTimer = setTimeout(stepShootNextCluster, 1400);
+      aiCameraTourTimer = setTimeout(shootNextPolygonLaser, stepIntervalMs);
     };
 
-    stepShootNextCluster();
+    shootNextPolygonLaser();
   };
 
   window.runAiRoadTerritoryClustering = async function() {
@@ -3269,12 +3461,13 @@
 
       aiSt.previewOnMap = true;
       window.__activeAiClusterMode = true;
-      aiSoloClusterIndex = null;
+      aiPolygonRenderMode = 'all';
+      aiBuiltMaxIndex = aiSt.results.length - 1;
 
-      // 1. Zoom Fit dekat ke seluruh area poligon terlebih dahulu
-      window.fitAllAiClustersExtent(0.65);
+      // 1. Zoom Fit dekat ke keseluruhan wilayah poligon
+      window.fitAllAiClustersExtent(0.60, 0);
 
-      // 2. Putar OPTIMUS SOUND berbarengan cahaya dari kecil membesar -> meledak Big Bang Nuclear
+      // 2. Putar OPTIMUS SOUND bersamaan cahaya kilatan awal membesar -> meledak Big Bang
       aiBuildStageRatio = 0;
       aiElectricFlashProgress = 0.01;
       aiWhooshSweepProgress = 0;
@@ -3284,23 +3477,27 @@
       if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
 
       const optimusEl = getOptimusAudioElement();
+      const transformEl = getTransformAudioElement();
+
       if (!aiBioAudio.muted) {
         if (optimusEl.dataset.failedAll === '1') {
-          playOptimusSynthFallback(2.2);
+          playOptimusSynthFallback(2.0);
         } else {
           try {
             optimusEl.volume = 1.0;
             optimusEl.currentTime = 0;
-            optimusEl.play().catch(() => playOptimusSynthFallback(2.2));
+            optimusEl.play().catch(() => playOptimusSynthFallback(2.0));
           } catch (_) {
-            playOptimusSynthFallback(2.2);
+            playOptimusSynthFallback(2.0);
           }
         }
       }
 
       const phase1Start = performance.now();
+      let transformStarted = false;
       let phase2Start = null;
-      let tourLaunched = false;
+      let stayStart = null;
+      let laserLaunched = false;
 
       const stepCinematicSequence = (now) => {
         if (!window.__activeAiClusterMode) {
@@ -3308,49 +3505,102 @@
           return;
         }
 
-        // TAHAP A: Cahaya Big Bang Nuclear membesar dari kecil -> meledak sesuai durasi optimus.mp3
         const optimusDurMs = (optimusEl && isFinite(optimusEl.duration) && optimusEl.duration > 0.3)
           ? optimusEl.duration * 1000
-          : 2200;
+          : 2000;
 
+        const transformDurMs = (transformEl && isFinite(transformEl.duration) && transformEl.duration > 0.3)
+          ? transformEl.duration * 1000
+          : 2400;
+
+        // TAHAP A: Cahaya kilatan awal membesar -> meledak (optimus.mp3)
         if (phase2Start === null) {
           const p1 = (optimusEl && !optimusEl.paused && !optimusEl.ended && optimusEl.duration > 0)
             ? (optimusEl.currentTime / optimusEl.duration)
             : ((now - phase1Start) / optimusDurMs);
 
+          // Saat cahaya kilatan awal hampir habis (>= 82%), langsung sambut dengan sound TRANSFORM!
+          if (p1 >= 0.82 && !transformStarted) {
+            transformStarted = true;
+            phase2Start = now;
+            if (!aiBioAudio.muted) {
+              if (transformEl.dataset.failedAll === '1') {
+                playTransformSynthFallback(2.4);
+              } else {
+                try {
+                  transformEl.volume = 1.0;
+                  transformEl.currentTime = 0;
+                  transformEl.play().catch(() => playTransformSynthFallback(2.4));
+                } catch (_) {
+                  playTransformSynthFallback(2.4);
+                }
+              }
+            }
+          }
+
           if (p1 < 1.0) {
             aiElectricFlashProgress = Math.max(0.01, Math.min(0.99, p1));
+            if (phase2Start === null) {
+              aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
+              return;
+            }
+          } else {
+            aiElectricFlashProgress = 0;
+            if (phase2Start === null) phase2Start = now;
+          }
+        }
+
+        // Lanjutkan peluruhan kilatan optimus jika masih tersisa < 18%
+        if (aiElectricFlashProgress > 0) {
+          const p1Rem = (optimusEl && !optimusEl.paused && !optimusEl.ended && optimusEl.duration > 0)
+            ? (optimusEl.currentTime / optimusEl.duration)
+            : ((now - phase1Start) / optimusDurMs);
+          aiElectricFlashProgress = p1Rem < 1.0 ? p1Rem : 0;
+        }
+
+        // TAHAP B: Poligon mulai muncul dari kecil membesar agak lambat (mengikuti durasi sound TRANSFORM)
+        if (stayStart === null) {
+          const gProgress = (transformEl && !transformEl.paused && !transformEl.ended && transformEl.duration > 0)
+            ? (transformEl.currentTime / transformEl.duration)
+            : ((now - phase2Start) / transformDurMs);
+
+          const clampedG = Math.min(1.0, gProgress);
+          // Kurva lambat & halus dari kecil membesar (ease-in-out cubic)
+          const slowEase = clampedG < 0.5
+            ? 4 * clampedG * clampedG * clampedG
+            : 1 - Math.pow(-2 * clampedG + 2, 3) / 2;
+
+          aiBuildStageRatio = 0.03 + 0.97 * slowEase;
+
+          const stageBucket = Math.floor(aiBuildStageRatio * 20);
+          if (stageBucket !== aiLastOverlayStageBucket) {
+            aiLastOverlayStageBucket = stageBucket;
+            renderAiClustersOnMap();
+          }
+
+          if (clampedG < 1.0) {
             aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
             return;
           } else {
-            aiElectricFlashProgress = 0;
-            phase2Start = now;
+            aiBuildStageRatio = 1.0;
+            renderAiClustersOnMap();
+            stayStart = now;
+            // Stay sebentar di Fit Zoom
+            window.fitAllAiClustersExtent(0.45, 0);
           }
         }
 
-        // TAHAP B: Poligon DNA Biometrik tumbuh dari kecil membesar -> penuh 100%
-        const growthDurMs = 1750;
-        const gProgress = Math.min(1.0, (now - phase2Start) / growthDurMs);
-        aiBuildStageRatio = 0.04 + 0.96 * Math.pow(gProgress, 0.85);
-
-        const stageBucket = Math.floor(aiBuildStageRatio * 20);
-        if (stageBucket !== aiLastOverlayStageBucket) {
-          aiLastOverlayStageBucket = stageBucket;
-          renderAiClustersOnMap();
-        }
-
-        if (gProgress < 1.0) {
+        // TAHAP C: Stay sebentar (750ms) di Fit Zoom setelah poligon membesar penuh
+        if (now - stayStart < 750) {
           aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
-        } else {
-          aiBuildStageRatio = 1.0;
-          renderAiClustersOnMap();
-          aiSequenceRafId = null;
+          return;
+        }
 
-          // TAHAP C: Setelah terbentuk penuh, mulai Auto-View Spotlight (muncul 1 poligon yg di-view saja, pindah -> sebelumnya hilang, di akhir muncul semua + whooshcinematic)
-          if (!tourLaunched) {
-            tourLaunched = true;
-            window.startAiClusterCameraTour();
-          }
+        // TAHAP D: Masuk ke proses tembak laser pembentuk poligon satu per satu (tetap di Fit Zoom) -> lalu Finale Whoosh Cinematic
+        aiSequenceRafId = null;
+        if (!laserLaunched) {
+          laserLaunched = true;
+          window.startAiClusterCameraTour();
         }
       };
 
@@ -3369,7 +3619,7 @@
 
     if (window.__activeAiClusterMode) {
       stopAiSequenceTimeline();
-      aiSoloClusterIndex = null;
+      aiPolygonRenderMode = 'all';
       aiBuildStageRatio = 1.0;
       renderAiClustersOnMap();
       startAiPolygonDnaAnimation();
@@ -3403,8 +3653,7 @@
     const stagePct = Math.round(stageRatio * 100);
 
     results.forEach((c, idx) => {
-      // Saat auto-view aktif, hanya gambar poligon yang sedang disorot saja
-      if (aiSoloClusterIndex !== null && idx !== aiSoloClusterIndex) return;
+      if (!isClusterIndexVisibleInRenderMode(idx)) return;
 
       const basePoly = (c.polygonCoords && c.polygonCoords.length >= 3)
         ? c.polygonCoords
@@ -3415,11 +3664,11 @@
       if (poly && poly.length >= 3) {
         L.polygon(poly, {
           color: c.color,
-          weight: aiSoloClusterIndex === idx ? 2.8 : (stagePct < 100 ? 1.8 : 2.2),
+          weight: (aiPolygonRenderMode === 'built_up_to' && idx === aiBuiltMaxIndex) ? 2.8 : (stagePct < 100 ? 1.8 : 2.2),
           dashArray: stagePct < 100 ? '4, 4' : null,
           opacity: 0.95,
           fillColor: c.color,
-          fillOpacity: aiSoloClusterIndex === idx ? 0.09 : 0.04,
+          fillOpacity: (aiPolygonRenderMode === 'built_up_to' && idx === aiBuiltMaxIndex) ? 0.10 : 0.04,
           lineJoin: 'round',
           interactive: false
         }).addTo(aiClusterOverlayLayer);
@@ -3494,7 +3743,8 @@
   window.clearAiClusterOverlay = function(silent = false) {
     window.stopAiClusterCameraTour(true);
     stopAiSequenceTimeline();
-    aiSoloClusterIndex = null;
+    aiPolygonRenderMode = 'all';
+    aiBuiltMaxIndex = -1;
     aiBuildStageRatio = 1.0;
     window.__activeAiClusterMode = false;
     if (window.__aiClusterState) {

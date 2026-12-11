@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110510');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612111320');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -3119,7 +3119,7 @@
   };
 
   // =========================================================================
-  // PENUTUP: KILATAN X-RAY MERAH BERBARENGAN TEPAT DENGAN SOUND WHOOSHCINEMATIC
+  // PENUTUP: KILAT X-RAY + SOUND WHOOSHCINEMATIC + ZOOM FIT SINEMATIK MENYATU
   // =========================================================================
   function runFinaleRedXrayWithWhoosh() {
     aiCameraTourActive = false;
@@ -3152,25 +3152,27 @@
     let audioStartedAt = performance.now();
     let zoomPulseScheduled = false;
 
-    const triggerCameraNafas = (totalMs) => {
+    const triggerUnifiedCameraMotion = (totalMs) => {
       if (zoomPulseScheduled) return;
       zoomPulseScheduled = true;
-      const halfSec = Math.max(0.35, (totalMs * 0.48) / 1000);
-      window.fitAllAiClustersExtent(halfSec, -0.24, { x: 0, y: -5 });
+      // Gerakan zoom keluar halus di awal sapuan whoosh lalu kembali mulus ke fit zoom di akhir sapuan
+      const outSec = Math.max(0.32, (totalMs * 0.42) / 1000);
+      const settleSec = Math.max(0.45, (totalMs * 0.55) / 1000);
+      window.fitAllAiClustersExtent(outSec, -0.22, { x: 0, y: -4 });
       setTimeout(() => {
         if (!window.__activeAiClusterMode) return;
-        window.fitAllAiClustersExtent(halfSec, 0, { x: 0, y: 0 });
-      }, Math.round(totalMs * 0.48));
+        window.fitAllAiClustersExtent(settleSec, 0, { x: 0, y: 0 });
+      }, Math.round(totalMs * 0.42));
     };
 
-    const beginXrayLoop = () => {
+    const beginUnifiedFinaleLoop = () => {
       audioStartedAt = performance.now();
       if (whooshEl && isFinite(whooshEl.duration) && whooshEl.duration > 0.25) {
         lockedDurationMs = whooshEl.duration * 1000;
       }
-      triggerCameraNafas(lockedDurationMs);
+      triggerUnifiedCameraMotion(lockedDurationMs);
 
-      const stepFinaleXray = (now) => {
+      const stepUnifiedFinale = (now) => {
         if (!window.__activeAiClusterMode) {
           aiRedXrayProgress = 0;
           aiFinaleXrayRafId = null;
@@ -3181,29 +3183,32 @@
           lockedDurationMs = whooshEl.duration * 1000;
         }
 
-        // Prioritaskan posisi aktual pemutaran audio whooshcinematic agar kilatan X-Ray 100% berbarengan
-        let p = 0;
+        let rawP = 0;
         if (whooshEl && !aiBioAudio.muted && whooshEl.dataset.failedAll !== '1' && !whooshEl.paused && whooshEl.duration > 0.2) {
-          p = whooshEl.currentTime / whooshEl.duration;
+          rawP = whooshEl.currentTime / whooshEl.duration;
         } else {
-          p = (now - audioStartedAt) / lockedDurationMs;
+          rawP = (now - audioStartedAt) / lockedDurationMs;
         }
 
-        if (p < 1.0 && !(whooshEl && whooshEl.ended)) {
-          aiRedXrayProgress = Math.max(0.01, Math.min(0.99, p));
-          aiFinaleXrayRafId = requestAnimationFrame(stepFinaleXray);
+        if (rawP < 1.0 && !(whooshEl && whooshEl.ended)) {
+          // Ease-in-out cubic agar sapuan X-Ray dan tempo whoosh menyatu mulus dari awal sampai akhir
+          const easedP = rawP < 0.5
+            ? 4 * rawP * rawP * rawP
+            : 1 - Math.pow(-2 * rawP + 2, 3) / 2;
+          aiRedXrayProgress = Math.max(0.01, Math.min(0.99, easedP));
+          aiFinaleXrayRafId = requestAnimationFrame(stepUnifiedFinale);
         } else {
           aiRedXrayProgress = 0;
           aiFinaleXrayRafId = null;
         }
       };
 
-      aiFinaleXrayRafId = requestAnimationFrame(stepFinaleXray);
+      aiFinaleXrayRafId = requestAnimationFrame(stepUnifiedFinale);
     };
 
     if (aiBioAudio.muted || (whooshEl && whooshEl.dataset.failedAll === '1')) {
       playWhooshSynthFallback(lockedDurationMs / 1000);
-      beginXrayLoop();
+      beginUnifiedFinaleLoop();
       return;
     }
 
@@ -3220,8 +3225,7 @@
       };
       whooshEl.addEventListener('playing', onActualPlay);
 
-      // Mulai loop X-Ray tepat saat play() dijalankan agar langsung berbarengan dengan suara
-      beginXrayLoop();
+      beginUnifiedFinaleLoop();
 
       const playPromise = whooshEl.play();
       if (playPromise && typeof playPromise.catch === 'function') {
@@ -3232,7 +3236,7 @@
       }
     } catch (_) {
       playWhooshSynthFallback(fallbackMs / 1000);
-      beginXrayLoop();
+      beginUnifiedFinaleLoop();
     }
   }
 

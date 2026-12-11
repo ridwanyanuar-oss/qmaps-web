@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110714');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110533');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -1340,6 +1340,7 @@
     const val = getOutletCategoryVal(outlet);
     if (cfg.categoryChecked[val] === false) return false;
 
+    // Sinkronkan filter tab AI Road-Territory Cluster ke tampilan titik di peta
     if (cfg.activeTab === 'aicluster' && window.__aiClusterState) {
       const aiSt = window.__aiClusterState;
       const headers = getInquiryHeaders();
@@ -1971,7 +1972,9 @@
           </label>
         </div>
       `;
-    } else if (cfg.activeTab === 'aicluster') {
+
+
+} else if (cfg.activeTab === 'aicluster') {
       window.__aiClusterState = window.__aiClusterState || {
         filterCol: '',
         filterVal: '',
@@ -2084,6 +2087,7 @@
             </select>
           </div>
 
+      
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Index Bagi</span>
             <input type="number" min="1" max="50" value="${kDiv}"
@@ -2425,7 +2429,7 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY SIMULATION ENGINE (1 REG, NO SEA/ISLAND CROSSING)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (OPTIMUS -> TRANSFORM -> LASER -> XRAY)
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -2457,51 +2461,6 @@
     aiElectricFlashProgress = 0;
     aiRedXrayProgress = 0;
     aiLaserBeamState = null;
-  }
-
-  function haversineMeters(lat1, lng1, lat2, lng2) {
-    const R = 6371000;
-    const toRad = d => d * Math.PI / 180;
-    const dLat = toRad(lat2 - lat1);
-    const dLng = toRad(lng2 - lng1);
-    const a = Math.sin(dLat / 2) ** 2 +
-      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
-  }
-
-  // Pisahkan titik ke komponen daratan/pulau terpisah agar tidak melintasi laut/perairan
-  function splitIntoLandmassComponents(points, gapThresholdMeters = 4500) {
-    const n = points.length;
-    if (n === 0) return [];
-    if (n === 1) return [[points[0]]];
-
-    const visited = new Array(n).fill(false);
-    const components = [];
-
-    for (let i = 0; i < n; i++) {
-      if (visited[i]) continue;
-      visited[i] = true;
-      const comp = [points[i]];
-      const queue = [i];
-
-      while (queue.length > 0) {
-        const cur = queue.shift();
-        const pA = points[cur];
-        for (let j = 0; j < n; j++) {
-          if (visited[j]) continue;
-          const distM = haversineMeters(pA.lat, pA.lng, points[j].lat, points[j].lng);
-          if (distM <= gapThresholdMeters) {
-            visited[j] = true;
-            comp.push(points[j]);
-            queue.push(j);
-          }
-        }
-      }
-      components.push(comp);
-    }
-
-    // Jika ada titik tunggal yang sangat jauh (> 8 km) dari komponen utama, tetap jadikan komponen sendiri agar tidak ditarik melintasi laut
-    return components.sort((a, b) => b.length - a.length);
   }
 
   function scalePolygonFromCenter(poly, centerLat, centerLng, ratio) {
@@ -2567,7 +2526,7 @@
     return output;
   }
 
-  function expandHullMargin(hull, marginDeg = 0.008) {
+  function expandHullMargin(hull, marginDeg = 0.012) {
     if (!hull || hull.length < 3) return hull;
     const cLat = hull.reduce((s, p) => s + p[0], 0) / hull.length;
     const cLng = hull.reduce((s, p) => s + p[1], 0) / hull.length;
@@ -2677,26 +2636,6 @@
     } catch (_) {
       return null;
     }
-  }
-
-  // Cek apakah rute darat antar 2 titik berindikasi penyeberangan laut/jalur memutar ekstrem
-  async function isSeaOrFerryDetour(ptA, ptB) {
-    const straightM = haversineMeters(ptA.lat, ptA.lng, ptB.lat, ptB.lng);
-    if (straightM > 7000) return true;
-    try {
-      const url = `https://router.project-osrm.org/route/v1/driving/${ptA.lng.toFixed(5)},${ptA.lat.toFixed(5)};${ptB.lng.toFixed(5)},${ptB.lat.toFixed(5)}?overview=false`;
-      const resp = await fetch(url);
-      if (!resp.ok) return false;
-      const json = await resp.json();
-      const routeDist = json?.routes?.[0]?.distance;
-      if (typeof routeDist === 'number' && routeDist > 0) {
-        // Jika rute darat > 2.2x jarak lurus atau memutar jauh (> 1.8x), anggap terpisah perairan/laut
-        if (routeDist > straightM * 2.2 || (straightM > 2500 && routeDist > straightM * 1.8)) {
-          return true;
-        }
-      }
-    } catch (_) {}
-    return false;
   }
 
   function ensureAiDnaCanvasLayer() {
@@ -2914,6 +2853,7 @@
     const polyW = Math.max(40, maxX - minX);
     const polyH = Math.max(40, maxY - minY);
 
+    // Kurva amplop sinematik yang menyatu dengan suara whooshcinematic (naik halus, puncak di tengah, mereda lembut)
     const intensity = Math.pow(Math.sin(progress * Math.PI), 0.78);
     const sweepPos = -0.22 + progress * 1.44;
     const x1 = minX + (sweepPos - 0.24) * polyW;
@@ -3204,6 +3144,9 @@
     }
   };
 
+  // =========================================================================
+  // PENUTUP: KILAT X-RAY + SOUND WHOOSHCINEMATIC + ZOOM FIT SINEMATIK MENYATU
+  // =========================================================================
   function runFinaleRedXrayWithWhoosh() {
     aiCameraTourActive = false;
     aiPolygonRenderMode = 'all';
@@ -3238,6 +3181,7 @@
     const triggerUnifiedCameraMotion = (totalMs) => {
       if (zoomPulseScheduled) return;
       zoomPulseScheduled = true;
+      // Gerakan zoom keluar halus di awal sapuan whoosh lalu kembali mulus ke fit zoom di akhir sapuan
       const outSec = Math.max(0.32, (totalMs * 0.42) / 1000);
       const settleSec = Math.max(0.45, (totalMs * 0.55) / 1000);
       window.fitAllAiClustersExtent(outSec, -0.22, { x: 0, y: -4 });
@@ -3273,6 +3217,7 @@
         }
 
         if (rawP < 1.0 && !(whooshEl && whooshEl.ended)) {
+          // Ease-in-out cubic agar sapuan X-Ray dan tempo whoosh menyatu mulus dari awal sampai akhir
           const easedP = rawP < 0.5
             ? 4 * rawP * rawP * rawP
             : 1 - Math.pow(-2 * rawP + 2, 3) / 2;
@@ -3321,6 +3266,9 @@
     }
   }
 
+  // =========================================================================
+  // LASER PENCETAK DIGITAL 1 PER 1 POLIGON CLUSTER (SMOOTH TRANSITION)
+  // =========================================================================
   window.startAiClusterCameraTour = function() {
     const aiSt = window.__aiClusterState;
     if (!aiSt || !aiSt.results || aiSt.results.length === 0 || !gojekMap) return;
@@ -3400,17 +3348,16 @@
     await ensureFull81ColumnsReady();
     const headers = getInquiryHeaders();
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
-    const colIdx = aiSt.filterCol ? getInquiryColIdx(headers, aiSt.filterCol) : -1;
-    const catColIdx = aiSt.categoryCol ? getInquiryColIdx(headers, aiSt.categoryCol) : -1;
-    const regColIdx = getInquiryColIdx(headers, 'REG');
+    const colIdx = getInquiryColIdx(headers, aiSt.filterCol);
+    const catColIdx = getInquiryColIdx(headers, aiSt.categoryCol);
 
     const targetOutlets = allOutlets.filter(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
-      const passFilter1 = (!aiSt.filterCol || !aiSt.filterVal || aiSt.filterVal === '__ALL__')
+      const passFilter1 = (!aiSt.filterVal || aiSt.filterVal === '__ALL__')
         ? true
         : String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '').trim() === aiSt.filterVal;
       if (!passFilter1) return false;
-      const passCategory = (!aiSt.categoryCol || !aiSt.categoryVal || aiSt.categoryVal === '__ALL__')
+      const passCategory = (!aiSt.categoryVal || aiSt.categoryVal === '__ALL__')
         ? true
         : String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '').trim() === aiSt.categoryVal;
       return passCategory;
@@ -3427,194 +3374,135 @@
     window.renderQgisStyleTabBody();
 
     try {
-      // 1. Kelompokkan titik berdasarkan 1 REG / Region agar 1 klaster tidak pernah lintas REG
-      const regBucketsMap = new Map();
-      targetOutlets.forEach(o => {
-        const rawReg = regColIdx >= 0 ? String(getInquiryCellValue(o, 'REG', regColIdx) || '').trim() : '';
-        const regKey = (rawReg && rawReg !== '-') ? rawReg : (String(o.reg || '').trim() || 'REG_DEFAULT');
-        if (!regBucketsMap.has(regKey)) regBucketsMap.set(regKey, []);
-        regBucketsMap.get(regKey).push({ outlet: o, lat: Number(o.lat), lng: Number(o.lng), regKey, cluster: 0 });
-      });
+      const points = targetOutlets.map(o => ({ outlet: o, lat: Number(o.lat), lng: Number(o.lng), cluster: 0 }));
 
-      const regEntries = Array.from(regBucketsMap.entries());
-      const prefix = String(aiSt.tagPrefix || 'CLUSTER').trim().toUpperCase();
-      const allClusterGroups = [];
-
-      // Alokasikan jumlah klaster proporsional per REG (minimal 1 klaster per REG yang punya outlet)
-      const regQuotas = regEntries.map(([regKey, pts]) => ({
-        regKey,
-        pts,
-        quota: Math.max(1, Math.round((pts.length / N) * K))
-      }));
-
-      // Sesuaikan total kuota agar tidak melebihi K bila REG lebih banyak dari K
-      let sumQuota = regQuotas.reduce((s, r) => s + r.quota, 0);
-      while (sumQuota > K && regQuotas.some(r => r.quota > 1)) {
-        regQuotas.sort((a, b) => b.quota - a.quota);
-        const targetR = regQuotas.find(r => r.quota > 1);
-        if (!targetR) break;
-        targetR.quota--;
-        sumQuota--;
+      const centroids = [{ lat: points[0].lat, lng: points[0].lng }];
+      while (centroids.length < K) {
+        let maxD = -1;
+        let bestPt = points[centroids.length % N];
+        for (const p of points) {
+          let minD = Infinity;
+          for (const c of centroids) {
+            const d = Math.hypot(p.lat - c.lat, p.lng - c.lng);
+            if (d < minD) minD = d;
+          }
+          if (minD > maxD) {
+            maxD = minD;
+            bestPt = p;
+          }
+        }
+        centroids.push({ lat: bestPt.lat, lng: bestPt.lng });
       }
 
-      for (const rq of regQuotas) {
-        const regPoints = rq.pts;
-        const subK = Math.min(regPoints.length, rq.quota);
+      const baseCap = Math.floor(N / K);
+      const remainder = N % K;
+      const maxCapPerCluster = Array.from({ length: K }, (_, i) => baseCap + (i < remainder ? 1 : 0));
 
-        // 2. Pisahkan pulau / daratan terpisah (celah > 4.5 km atau rute darat memutar/laut)
-        let landmassList = splitIntoLandmassComponents(regPoints, 4500);
+      for (let iter = 0; iter < 16; iter++) {
+        const counts = new Array(K).fill(0);
+        const scored = points.map((p, idx) => {
+          const dists = centroids.map((c, ci) => ({
+            ci,
+            d: Math.hypot(p.lat - c.lat, p.lng - c.lng)
+          })).sort((a, b) => a.d - b.d);
+          const ratio = dists.length > 1 ? (dists[1].d / (dists[0].d || 1e-9)) : 99;
+          return { idx, dists, ratio };
+        }).sort((a, b) => b.ratio - a.ratio);
 
-        if (aiSt.useRealRoad && landmassList.length > 1 && landmassList.length <= 8) {
-          const mergedLandmasses = [];
-          for (const comp of landmassList) {
-            let attached = false;
-            for (const existing of mergedLandmasses) {
-              const cA = {
-                lat: existing.reduce((s, p) => s + p.lat, 0) / existing.length,
-                lng: existing.reduce((s, p) => s + p.lng, 0) / existing.length
-              };
-              const cB = {
-                lat: comp.reduce((s, p) => s + p.lat, 0) / comp.length,
-                lng: comp.reduce((s, p) => s + p.lng, 0) / comp.length
-              };
-              const detourSea = await isSeaOrFerryDetour(cA, cB);
-              if (!detourSea && haversineMeters(cA.lat, cA.lng, cB.lat, cB.lng) < 4200) {
-                existing.push(...comp);
-                attached = true;
-                break;
-              }
+        for (const item of scored) {
+          let assigned = false;
+          for (const cand of item.dists) {
+            const softCap = Math.ceil(maxCapPerCluster[cand.ci] * 1.18);
+            if (counts[cand.ci] < softCap) {
+              points[item.idx].cluster = cand.ci;
+              counts[cand.ci]++;
+              assigned = true;
+              break;
             }
-            if (!attached) mergedLandmasses.push([...comp]);
           }
-          landmassList = mergedLandmasses;
+          if (!assigned) {
+            const fallbackCi = item.dists[0].ci;
+            points[item.idx].cluster = fallbackCi;
+            counts[fallbackCi]++;
+          }
         }
 
-        // Bagi subK antar komponen daratan/pulau di dalam REG yang sama
-        for (const comp of landmassList) {
-          const compK = Math.max(1, Math.min(comp.length, Math.max(1, Math.round((comp.length / regPoints.length) * subK))));
-          const centroids = [{ lat: comp[0].lat, lng: comp[0].lng }];
-          while (centroids.length < compK) {
-            let maxD = -1;
-            let bestPt = comp[centroids.length % comp.length];
-            for (const p of comp) {
-              let minD = Infinity;
-              for (const c of centroids) {
-                const d = Math.hypot(p.lat - c.lat, p.lng - c.lng);
-                if (d < minD) minD = d;
-              }
-              if (minD > maxD) {
-                maxD = minD;
-                bestPt = p;
-              }
-            }
-            centroids.push({ lat: bestPt.lat, lng: bestPt.lng });
+        for (let ci = 0; ci < K; ci++) {
+          const members = points.filter(p => p.cluster === ci);
+          if (members.length > 0) {
+            centroids[ci].lat = members.reduce((s, m) => s + m.lat, 0) / members.length;
+            centroids[ci].lng = members.reduce((s, m) => s + m.lng, 0) / members.length;
           }
+        }
+      }
 
-          const baseCap = Math.floor(comp.length / compK);
-          const rem = comp.length % compK;
-          const capArr = Array.from({ length: compK }, (_, i) => baseCap + (i < rem ? 1 : 0));
+      if (aiSt.useRealRoad && K > 1 && K <= 25) {
+        const boundaryCandidates = points.filter(p => {
+          const sortedC = centroids
+            .map((c, ci) => ({ ci, d: Math.hypot(p.lat - c.lat, p.lng - c.lng) }))
+            .sort((a, b) => a.d - b.d);
+          return sortedC.length > 1 && (sortedC[1].d / (sortedC[0].d || 1e-9)) < 1.32;
+        }).slice(0, Math.max(0, 45 - K));
 
-          for (let iter = 0; iter < 14; iter++) {
-            const counts = new Array(compK).fill(0);
-            const scored = comp.map((p, idx) => {
-              const dists = centroids.map((c, ci) => ({
-                ci,
-                d: Math.hypot(p.lat - c.lat, p.lng - c.lng)
-              })).sort((a, b) => a.d - b.d);
-              const ratio = dists.length > 1 ? (dists[1].d / (dists[0].d || 1e-9)) : 99;
-              return { idx, dists, ratio };
-            }).sort((a, b) => b.ratio - a.ratio);
+        if (boundaryCandidates.length > 0) {
+          const matrixCoords = [...centroids, ...boundaryCandidates.map(b => ({ lat: b.lat, lng: b.lng }))];
+          const roadMatrix = await fetchOsrmRoadMatrix(matrixCoords);
 
-            for (const item of scored) {
-              let assigned = false;
-              for (const cand of item.dists) {
-                const softCap = Math.ceil(capArr[cand.ci] * 1.18);
-                if (counts[cand.ci] < softCap) {
-                  comp[item.idx].cluster = cand.ci;
-                  counts[cand.ci]++;
-                  assigned = true;
-                  break;
+          if (roadMatrix) {
+            boundaryCandidates.forEach((bPt, bIdx) => {
+              const rowIdx = K + bIdx;
+              const roadRow = roadMatrix[rowIdx];
+              if (!Array.isArray(roadRow)) return;
+
+              let bestRoadCluster = bPt.cluster;
+              let minRoadDist = typeof roadRow[bPt.cluster] === 'number' ? roadRow[bPt.cluster] : Infinity;
+
+              for (let ci = 0; ci < K; ci++) {
+                const rDist = roadRow[ci];
+                if (typeof rDist === 'number' && rDist > 0 && rDist < minRoadDist * 0.85) {
+                  bestRoadCluster = ci;
+                  minRoadDist = rDist;
                 }
               }
-              if (!assigned) {
-                const fb = item.dists[0].ci;
-                comp[item.idx].cluster = fb;
-                counts[fb]++;
-              }
-            }
-
-            for (let ci = 0; ci < compK; ci++) {
-              const members = comp.filter(p => p.cluster === ci);
-              if (members.length > 0) {
-                centroids[ci].lat = members.reduce((s, m) => s + m.lat, 0) / members.length;
-                centroids[ci].lng = members.reduce((s, m) => s + m.lng, 0) / members.length;
-              }
-            }
+              bPt.cluster = bestRoadCluster;
+            });
           }
-
-          if (aiSt.useRealRoad && compK > 1 && compK <= 25) {
-            const boundaryCandidates = comp.filter(p => {
-              const sortedC = centroids
-                .map((c, ci) => ({ ci, d: Math.hypot(p.lat - c.lat, p.lng - c.lng) }))
-                .sort((a, b) => a.d - b.d);
-              return sortedC.length > 1 && (sortedC[1].d / (sortedC[0].d || 1e-9)) < 1.32;
-            }).slice(0, Math.max(0, 40 - compK));
-
-            if (boundaryCandidates.length > 0) {
-              const roadMatrix = await fetchOsrmRoadMatrix([
-                ...centroids,
-                ...boundaryCandidates.map(b => ({ lat: b.lat, lng: b.lng }))
-              ]);
-              if (roadMatrix) {
-                boundaryCandidates.forEach((bPt, bIdx) => {
-                  const roadRow = roadMatrix[compK + bIdx];
-                  if (!Array.isArray(roadRow)) return;
-                  let bestCi = bPt.cluster;
-                  let minRoad = typeof roadRow[bPt.cluster] === 'number' ? roadRow[bPt.cluster] : Infinity;
-                  for (let ci = 0; ci < compK; ci++) {
-                    const rDist = roadRow[ci];
-                    if (typeof rDist === 'number' && rDist > 0 && rDist < minRoad * 0.85) {
-                      bestCi = ci;
-                      minRoad = rDist;
-                    }
-                  }
-                  bPt.cluster = bestCi;
-                });
-              }
-            }
-          }
-
-          // Batasi poligon hanya pada komponen daratan/pulau ini (tidak menyeberangi laut)
-          const compCoords = comp.map(p => [p.lat, p.lng]);
-          const compBoundary = expandHullMargin(computeConvexHull(compCoords), 0.006);
-          const compGroups = Array.from({ length: compK }, (_, ci) => {
-            const members = comp.filter(p => p.cluster === ci).map(p => p.outlet);
-            const avgLat = members.length ? members.reduce((s, o) => s + Number(o.lat), 0) / members.length : centroids[ci].lat;
-            const avgLng = members.length ? members.reduce((s, o) => s + Number(o.lng), 0) / members.length : centroids[ci].lng;
-            return { members, siteLat: avgLat, siteLng: avgLng, regKey: rq.regKey, compBoundary };
-          }).filter(g => g.members.length > 0);
-
-          allClusterGroups.push(...compGroups);
         }
       }
 
-      const sortedGroups = allClusterGroups.sort((a, b) => (b.siteLat - a.siteLat) || (a.siteLng - b.siteLng));
-      const boundingBox = [[-90, -180], [-90, 180], [90, 180], [90, -180]];
+      const allCoords = points.map(p => [p.lat, p.lng]);
+      const outerBoundary = expandHullMargin(computeConvexHull(allCoords), 0.014);
 
-      aiSt.results = sortedGroups.map((grp, idx) => {
+      const prefix = String(aiSt.tagPrefix || 'CLUSTER').trim().toUpperCase();
+      const rawGroups = Array.from({ length: K }, (_, ci) => {
+        const members = points.filter(p => p.cluster === ci).map(p => p.outlet);
+        const avgLat = members.length ? members.reduce((s, o) => s + Number(o.lat), 0) / members.length : centroids[ci].lat;
+        const avgLng = members.length ? members.reduce((s, o) => s + Number(o.lng), 0) / members.length : centroids[ci].lng;
+        return { members, siteLat: avgLat, siteLng: avgLng };
+      }).filter(g => g.members.length > 0)
+        .sort((a, b) => (b.siteLat - a.siteLat) || (a.siteLng - b.siteLng));
+
+      const boundingBox = [
+        [-90, -180],
+        [-90, 180],
+        [90, 180],
+        [90, -180]
+      ];
+
+      aiSt.results = rawGroups.map((grp, idx) => {
         const seqNo = idx + 1;
         const tagName = `${prefix}_${String(seqNo).padStart(2, '0')}`;
         const color = QGIS_PALETTE[idx % QGIS_PALETTE.length];
 
         let cellPoly = [...boundingBox];
         const siteA = { lat: grp.siteLat, lng: grp.siteLng };
-        for (let j = 0; j < sortedGroups.length; j++) {
+        for (let j = 0; j < rawGroups.length; j++) {
           if (idx === j) continue;
-          const siteB = { lat: sortedGroups[j].siteLat, lng: sortedGroups[j].siteLng };
+          const siteB = { lat: rawGroups[j].siteLat, lng: rawGroups[j].siteLng };
           cellPoly = clipPolygonByBisector(cellPoly, siteA, siteB);
         }
-        if (grp.compBoundary && grp.compBoundary.length >= 3 && cellPoly.length >= 3) {
-          const clipped = clipPolygonByConvexBoundary(cellPoly, grp.compBoundary);
+        if (outerBoundary && outerBoundary.length >= 3 && cellPoly.length >= 3) {
+          const clipped = clipPolygonByConvexBoundary(cellPoly, outerBoundary);
           if (clipped && clipped.length >= 3) {
             cellPoly = clipped;
           }
@@ -3633,7 +3521,6 @@
         return {
           clusterNo: seqNo,
           tagName,
-          regKey: grp.regKey,
           color,
           count: grp.members.length,
           centerLat: visualCenter.lat,
@@ -3905,6 +3792,7 @@
     window.renderQgisStyleTabBody();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
 
+    // Auto-fit kamera peta ke titik outlet yang cocok dengan filter aktif
     const aiSt = window.__aiClusterState;
     if (aiSt && (aiSt.filterVal || aiSt.categoryVal) && typeof gojekMap !== 'undefined' && gojekMap) {
       const visiblePts = (state.outlets || [])

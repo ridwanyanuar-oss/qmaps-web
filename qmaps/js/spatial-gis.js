@@ -1339,6 +1339,23 @@
     if (!cfg) return true;
     const val = getOutletCategoryVal(outlet);
     if (cfg.categoryChecked[val] === false) return false;
+
+    // Sinkronkan filter tab AI Road-Territory Cluster ke tampilan titik di peta
+    if (cfg.activeTab === 'aicluster' && window.__aiClusterState) {
+      const aiSt = window.__aiClusterState;
+      const headers = getInquiryHeaders();
+
+      if (aiSt.filterCol && aiSt.filterVal && aiSt.filterVal !== '__ALL__') {
+        const cIdx1 = getInquiryColIdx(headers, aiSt.filterCol);
+        const v1 = String(getInquiryCellValue(outlet, aiSt.filterCol, cIdx1) || '').trim();
+        if (v1 !== aiSt.filterVal) return false;
+      }
+      if (aiSt.categoryCol && aiSt.categoryVal && aiSt.categoryVal !== '__ALL__') {
+        const cIdx2 = getInquiryColIdx(headers, aiSt.categoryCol);
+        const v2 = String(getInquiryCellValue(outlet, aiSt.categoryCol, cIdx2) || '').trim();
+        if (v2 !== aiSt.categoryVal) return false;
+      }
+    }
     return true;
   };
 
@@ -1955,14 +1972,16 @@
           </label>
         </div>
       `;
-    } else if (cfg.activeTab === 'aicluster') {
+
+
+} else if (cfg.activeTab === 'aicluster') {
       window.__aiClusterState = window.__aiClusterState || {
-        filterCol: 'WH',
+        filterCol: '',
         filterVal: '',
-        categoryCol: 'CH',
-        categoryVal: '__ALL__',
-        splitIndex: 5,
-        tagPrefix: 'CLUSTER',
+        categoryCol: '',
+        categoryVal: '',
+        splitIndex: '',
+        tagPrefix: '',
         targetSaveCol: 'REG',
         useRealRoad: true,
         previewOnMap: true,
@@ -1972,41 +1991,44 @@
       const aiSt = window.__aiClusterState;
       const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
 
-      const colIdx = getInquiryColIdx(headers, aiSt.filterCol);
-      const uniqueVals = Array.from(new Set(
-        allOutlets.map(o => String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '-').trim()).filter(v => v && v !== '-')
-      )).sort();
-
-      if (!aiSt.filterVal && uniqueVals.length > 0) {
-        aiSt.filterVal = uniqueVals[0];
-      }
+      const hasCol1 = Boolean(aiSt.filterCol);
+      const colIdx = hasCol1 ? getInquiryColIdx(headers, aiSt.filterCol) : -1;
+      const uniqueVals = hasCol1
+        ? Array.from(new Set(
+            allOutlets.map(o => String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '-').trim()).filter(v => v && v !== '-')
+          )).sort()
+        : [];
 
       const step1Outlets = allOutlets.filter(o => {
         if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
-        if (!aiSt.filterVal || aiSt.filterVal === '__ALL__') return true;
+        if (!hasCol1 || !aiSt.filterVal || aiSt.filterVal === '__ALL__') return true;
         return String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '').trim() === aiSt.filterVal;
       });
 
-      const catColIdx = getInquiryColIdx(headers, aiSt.categoryCol);
-      const uniqueCatVals = Array.from(new Set(
-        step1Outlets.map(o => String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '-').trim()).filter(v => v && v !== '-')
-      )).sort();
+      const hasCol2 = Boolean(aiSt.categoryCol);
+      const catColIdx = hasCol2 ? getInquiryColIdx(headers, aiSt.categoryCol) : -1;
+      const uniqueCatVals = hasCol2
+        ? Array.from(new Set(
+            step1Outlets.map(o => String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '-').trim()).filter(v => v && v !== '-')
+          )).sort()
+        : [];
 
       if (aiSt.categoryVal && aiSt.categoryVal !== '__ALL__' && !uniqueCatVals.includes(aiSt.categoryVal)) {
-        aiSt.categoryVal = '__ALL__';
+        aiSt.categoryVal = '';
       }
 
       const matchedOutlets = step1Outlets.filter(o => {
-        if (!aiSt.categoryVal || aiSt.categoryVal === '__ALL__') return true;
+        if (!hasCol2 || !aiSt.categoryVal || aiSt.categoryVal === '__ALL__') return true;
         return String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '').trim() === aiSt.categoryVal;
       });
 
       const totalMatched = matchedOutlets.length;
-      const kDiv = Math.max(1, Math.min(50, Number(aiSt.splitIndex) || 1));
-      const estPerCluster = totalMatched > 0 ? Math.ceil(totalMatched / kDiv) : 0;
+      const kNum = Number(aiSt.splitIndex) || 0;
+      const kDiv = kNum > 0 ? Math.min(50, kNum) : 0;
+      const estPerCluster = (totalMatched > 0 && kDiv > 0) ? Math.ceil(totalMatched / kDiv) : 0;
 
       const footerCountEl = document.getElementById('qgisFooterUniqueCount');
-      if (footerCountEl) footerCountEl.textContent = totalMatched > 0 ? `(${totalMatched} -> ${kDiv}x${estPerCluster})` : '';
+      if (footerCountEl) footerCountEl.textContent = (totalMatched > 0 && kDiv > 0) ? `(${totalMatched} -> ${kDiv}x${estPerCluster})` : (totalMatched > 0 ? `(${totalMatched})` : '');
 
       body.innerHTML = `
         <div class="flex-1 min-h-0 flex flex-col gap-1.5 text-[9.5px] overflow-hidden">
@@ -2024,9 +2046,10 @@
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Filter Kolom</span>
             <select onmousedown="window.triggerAiBiometricPulse(0.45, 0.9)"
-              onchange="window.triggerAiBiometricPulse(0.75, 1.05); window.__aiClusterState.filterCol=this.value; window.__aiClusterState.filterVal=''; window.__aiClusterState.categoryVal='__ALL__'; window.clearAiClusterOverlay(true);"
+              onchange="window.triggerAiBiometricPulse(0.75, 1.05); window.__aiClusterState.filterCol=this.value; window.__aiClusterState.filterVal=''; window.__aiClusterState.categoryVal=''; window.onAiClusterFilterChanged();"
               style="background-color:#ffffff;color:#0f172a;"
               class="col-span-8 px-1.5 py-0.5 bg-white border border-amber-400 rounded-xs font-bold text-[9px] text-slate-900 cursor-pointer">
+              <option value="" ${!aiSt.filterCol ? 'selected' : ''}></option>
               ${headers.map(h => `<option value="${h}" ${aiSt.filterCol === h ? 'selected' : ''}>${h}</option>`).join('')}
             </select>
           </div>
@@ -2034,10 +2057,11 @@
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Nilai Filter</span>
             <select onmousedown="window.triggerAiBiometricPulse(0.45, 1.0)"
-              onchange="window.triggerAiBiometricPulse(0.8, 1.15); window.__aiClusterState.filterVal=this.value; window.__aiClusterState.categoryVal='__ALL__'; window.clearAiClusterOverlay(true);"
+              onchange="window.triggerAiBiometricPulse(0.8, 1.15); window.__aiClusterState.filterVal=this.value; window.__aiClusterState.categoryVal=''; window.onAiClusterFilterChanged();"
               style="background-color:#ffffff;color:#0f172a;"
               class="col-span-8 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[9px] text-slate-900 cursor-pointer">
-              <option value="__ALL__" ${aiSt.filterVal === '__ALL__' ? 'selected' : ''}>ALL (${allOutlets.length})</option>
+              <option value="" ${!aiSt.filterVal ? 'selected' : ''}></option>
+              ${hasCol1 ? `<option value="__ALL__" ${aiSt.filterVal === '__ALL__' ? 'selected' : ''}>ALL (${allOutlets.length})</option>` : ''}
               ${uniqueVals.map(v => `<option value="${v}" ${aiSt.filterVal === v ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
@@ -2045,22 +2069,25 @@
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Category</span>
             <select onmousedown="window.triggerAiBiometricPulse(0.45, 1.1)"
-              onchange="window.triggerAiBiometricPulse(0.82, 1.2); window.__aiClusterState.categoryCol=this.value; window.__aiClusterState.categoryVal='__ALL__'; window.clearAiClusterOverlay(true);"
+              onchange="window.triggerAiBiometricPulse(0.82, 1.2); window.__aiClusterState.categoryCol=this.value; window.__aiClusterState.categoryVal=''; window.onAiClusterFilterChanged();"
               style="background-color:#ffffff;color:#0f172a;"
               title="Kolom Category"
               class="col-span-4 px-1 py-0.5 bg-white border border-sky-400 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
+              <option value="" ${!aiSt.categoryCol ? 'selected' : ''}></option>
               ${headers.map(h => `<option value="${h}" ${aiSt.categoryCol === h ? 'selected' : ''}>${h}</option>`).join('')}
             </select>
             <select onmousedown="window.triggerAiBiometricPulse(0.45, 1.15)"
-              onchange="window.triggerAiBiometricPulse(0.85, 1.25); window.__aiClusterState.categoryVal=this.value; window.clearAiClusterOverlay(true);"
+              onchange="window.triggerAiBiometricPulse(0.85, 1.25); window.__aiClusterState.categoryVal=this.value; window.onAiClusterFilterChanged();"
               style="background-color:#ffffff;color:#0f172a;"
               title="Nilai Category"
               class="col-span-4 px-1 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
-              <option value="__ALL__" ${aiSt.categoryVal === '__ALL__' ? 'selected' : ''}>ALL (${step1Outlets.length})</option>
+              <option value="" ${!aiSt.categoryVal ? 'selected' : ''}></option>
+              ${hasCol2 ? `<option value="__ALL__" ${aiSt.categoryVal === '__ALL__' ? 'selected' : ''}>ALL (${step1Outlets.length})</option>` : ''}
               ${uniqueCatVals.map(v => `<option value="${v}" ${aiSt.categoryVal === v ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
 
+      
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Index Bagi</span>
             <input type="number" min="1" max="50" value="${kDiv}"
@@ -2386,8 +2413,7 @@
     window.qgisLayerStyle.opacity = 1.0;
     window.qgisLayerStyle.labelSize = 10;
     window.qgisLayerStyle.labelColor = '#0F172A';
-    window.clearAiClusterOverlay(true);
-    window.renderQgisStyleTabBody();
+    window.clearAiClusterOverlay(false);
     applyQgisLayerStyling(true);
   };
 
@@ -3750,6 +3776,44 @@
     }
   };
 
+  window.onAiClusterFilterChanged = function() {
+    window.stopAiClusterCameraTour(true);
+    stopAiSequenceTimeline();
+    window.__activeAiClusterMode = false;
+    if (window.__aiClusterState) {
+      window.__aiClusterState.results = [];
+    }
+    if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
+    (state.outlets || []).forEach(o => {
+      delete o.__aiClusterTag;
+      delete o.__aiClusterSeq;
+      delete o.__aiVisitOrder;
+    });
+    window.renderQgisStyleTabBody();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+
+    // Auto-fit kamera peta ke titik outlet yang cocok dengan filter aktif
+    const aiSt = window.__aiClusterState;
+    if (aiSt && (aiSt.filterVal || aiSt.categoryVal) && typeof gojekMap !== 'undefined' && gojekMap) {
+      const visiblePts = (state.outlets || [])
+        .filter(o => o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng) && window.isQgisCategoryVisible(o))
+        .map(o => [Number(o.lat), Number(o.lng)]);
+      if (visiblePts.length > 0) {
+        const b = L.latLngBounds(visiblePts);
+        if (b.isValid()) {
+          const panelEl = document.getElementById('qgisLayerStylingPanel');
+          const panelW = (panelEl && !panelEl.classList.contains('hidden')) ? panelEl.getBoundingClientRect().width : 0;
+          gojekMap.flyToBounds(b, {
+            paddingTopLeft: [24, 28],
+            paddingBottomRight: [panelW + 24, 24],
+            maxZoom: 16,
+            duration: 0.55
+          });
+        }
+      }
+    }
+  };
+
   window.clearAiClusterOverlay = function(silent = false) {
     window.stopAiClusterCameraTour(true);
     stopAiSequenceTimeline();
@@ -3758,6 +3822,12 @@
     aiBuildStageRatio = 1.0;
     window.__activeAiClusterMode = false;
     if (window.__aiClusterState) {
+      window.__aiClusterState.filterCol = '';
+      window.__aiClusterState.filterVal = '';
+      window.__aiClusterState.categoryCol = '';
+      window.__aiClusterState.categoryVal = '';
+      window.__aiClusterState.splitIndex = '';
+      window.__aiClusterState.tagPrefix = '';
       window.__aiClusterState.results = [];
       window.__aiClusterState.previewOnMap = true;
     }

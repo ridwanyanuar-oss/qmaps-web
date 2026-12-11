@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110157');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612111010');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -2362,7 +2362,6 @@
     return minD;
   }
 
-  // Pole of Inaccessibility: mencari titik pusat terdalam 100% di dalam batas poligon
   function findPolygonVisualCenter(poly) {
     if (!poly || poly.length < 3) return { lat: 0, lng: 0 };
     let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
@@ -2509,7 +2508,6 @@
         ctx.globalAlpha = isActiveFocus ? 0.14 : 0.06;
         ctx.fillRect(minX, minY, boxW, boxH);
 
-        // Gelombang frekuensi DNA memenuhi SELURUH bidang vertikal poligon (multi-row DNA ribbons)
         const rowSpacing = Math.max(20, Math.min(34, boxH / 4));
         const rowCount = Math.max(2, Math.ceil(boxH / rowSpacing) + 1);
         const amp = rowSpacing * 0.42;
@@ -2597,6 +2595,34 @@
     }
   };
 
+  window.fitAllAiClustersExtent = function(durationSec = 0.75) {
+    const aiSt = window.__aiClusterState;
+    if (!aiSt || !aiSt.results || aiSt.results.length === 0 || !gojekMap) return;
+
+    const allPts = [];
+    aiSt.results.forEach(c => {
+      if (Array.isArray(c.polygonCoords) && c.polygonCoords.length >= 3) {
+        c.polygonCoords.forEach(ll => allPts.push([ll[0], ll[1]]));
+      } else {
+        c.outlets.forEach(o => allPts.push([Number(o.lat), Number(o.lng)]));
+      }
+    });
+
+    const fullBounds = L.latLngBounds(allPts);
+    if (!fullBounds.isValid()) return;
+
+    const panelEl = document.getElementById('qgisLayerStylingPanel');
+    const panelW = (panelEl && !panelEl.classList.contains('hidden')) ? panelEl.getBoundingClientRect().width : 0;
+
+    gojekMap.flyToBounds(fullBounds, {
+      paddingTopLeft: [45, 55],
+      paddingBottomRight: [panelW + 45, 45],
+      maxZoom: 15,
+      duration: durationSec,
+      easeLinearity: 0.35
+    });
+  };
+
   window.startAiClusterCameraTour = function() {
     const aiSt = window.__aiClusterState;
     if (!aiSt || !aiSt.results || aiSt.results.length === 0 || !gojekMap) return;
@@ -2616,17 +2642,30 @@
       window.addEventListener('touchstart', onUserInterruptCameraTour, true);
       window.addEventListener('wheel', onUserInterruptCameraTour, true);
       window.addEventListener('keydown', onUserInterruptCameraTour, true);
-    }, 450);
+    }, 350);
+
+    // Awal: stay zoom to fit / extent seluruh klaster
+    window.fitAllAiClustersExtent(0.7);
 
     const stepShootNextCluster = () => {
       if (!aiCameraTourActive || !window.__aiClusterState?.results?.length || !gojekMap) return;
 
       const list = window.__aiClusterState.results;
-      const idx = aiCameraTourIndex % list.length;
+
+      // Setelah semua poligon tersorot 1 per 1 -> stay zoom to fit / extent di akhir tanpa looping
+      if (aiCameraTourIndex >= list.length) {
+        window.fitAllAiClustersExtent(0.75);
+        aiCameraTourTimer = setTimeout(() => {
+          window.stopAiClusterCameraTour(true);
+        }, 800);
+        return;
+      }
+
+      const idx = aiCameraTourIndex;
       const targetCluster = list[idx];
 
       if (typeof window.triggerAiBiometricPulse === 'function') {
-        window.triggerAiBiometricPulse(0.68, 1.0 + (idx % 5) * 0.08);
+        window.triggerAiBiometricPulse(0.65, 1.0 + (idx % 5) * 0.08);
       }
 
       const panelEl = document.getElementById('qgisLayerStylingPanel');
@@ -2642,19 +2681,19 @@
         const proportionalMaxZoom = spanDeg > 0.12 ? 12 : (spanDeg > 0.05 ? 14 : (spanDeg > 0.015 ? 15 : 16));
 
         gojekMap.flyToBounds(bounds, {
-          paddingTopLeft: [55, 65],
-          paddingBottomRight: [panelW + 55, 55],
+          paddingTopLeft: [50, 60],
+          paddingBottomRight: [panelW + 50, 50],
           maxZoom: proportionalMaxZoom,
-          duration: 1.35,
-          easeLinearity: 0.25
+          duration: 0.65,
+          easeLinearity: 0.4
         });
       }
 
       aiCameraTourIndex++;
-      aiCameraTourTimer = setTimeout(stepShootNextCluster, 3100);
+      aiCameraTourTimer = setTimeout(stepShootNextCluster, 1350);
     };
 
-    stepShootNextCluster();
+    aiCameraTourTimer = setTimeout(stepShootNextCluster, 1050);
   };
 
   window.runAiRoadTerritoryClustering = async function() {
@@ -2914,7 +2953,6 @@
         }).addTo(aiClusterOverlayLayer);
       }
 
-      // Hitung lebar & tinggi piksel poligon pada zoom saat ini agar ukuran label menyesuaikan otomatis & tidak keluar batas
       let polyScreenW = 90;
       let polyScreenH = 40;
       if (poly && poly.length >= 3) {
@@ -2969,7 +3007,7 @@
         paddingTopLeft: [50, 60],
         paddingBottomRight: [panelW + 50, 50],
         maxZoom: 16,
-        duration: 1.0
+        duration: 0.7
       });
     }
   };

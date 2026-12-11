@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110320');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612111138');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -96,10 +96,12 @@
   }
 
   // =========================================================================
-  // AI BIOMETRIC INTERACTIVE WAVEFORM + WAKEUP.MP3 AUDIO ENGINE
+  // AI BIOMETRIC INTERACTIVE WAVEFORM + OPTIMUS & WHOOSHCINEMATIC AUDIO ENGINE
   // =========================================================================
   const aiBioAudio = {
     audioEl: null,
+    optimusEl: null,
+    whooshEl: null,
     ctx: null,
     energy: 0.14,
     targetEnergy: 0.14,
@@ -108,20 +110,49 @@
     useSynthFallback: false
   };
 
-  function getWakeupAudioElement() {
-    if (aiBioAudio.audioEl) return aiBioAudio.audioEl;
-    const audio = new Audio('wakeup.mp3');
+  function createSmartAudioLoader(candidates) {
+    let idx = 0;
+    const audio = new Audio(candidates[0]);
     audio.preload = 'auto';
     audio.addEventListener('error', () => {
-      if (!audio.dataset.triedAssets) {
-        audio.dataset.triedAssets = '1';
-        audio.src = 'assets/wakeup.mp3';
+      idx++;
+      if (idx < candidates.length) {
+        audio.src = candidates[idx];
       } else {
-        aiBioAudio.useSynthFallback = true;
+        audio.dataset.failedAll = '1';
       }
     });
-    aiBioAudio.audioEl = audio;
     return audio;
+  }
+
+  function getWakeupAudioElement() {
+    if (aiBioAudio.audioEl) return aiBioAudio.audioEl;
+    aiBioAudio.audioEl = createSmartAudioLoader(['wakeup.mp3', 'assets/wakeup.mp3', 'audio/wakeup.mp3']);
+    return aiBioAudio.audioEl;
+  }
+
+  function getOptimusAudioElement() {
+    if (aiBioAudio.optimusEl) return aiBioAudio.optimusEl;
+    aiBioAudio.optimusEl = createSmartAudioLoader([
+      'optimus.mp3',
+      'assets/optimus.mp3',
+      'audio/optimus.mp3',
+      'optimus_sound.mp3',
+      'assets/optimus_sound.mp3'
+    ]);
+    return aiBioAudio.optimusEl;
+  }
+
+  function getWhooshCinematicAudioElement() {
+    if (aiBioAudio.whooshEl) return aiBioAudio.whooshEl;
+    aiBioAudio.whooshEl = createSmartAudioLoader([
+      'whooshcinematic.mp3',
+      'assets/whooshcinematic.mp3',
+      'audio/whooshcinematic.mp3',
+      'whoosh_cinematic.mp3',
+      'assets/whoosh_cinematic.mp3'
+    ]);
+    return aiBioAudio.whooshEl;
   }
 
   function playWakeupSynthFallback(boost = 0.7, pitchShift = 1.0) {
@@ -152,17 +183,69 @@
     } catch (_) {}
   }
 
+  function playOptimusSynthFallback(durationSec = 2.2) {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
+      if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
+
+      const ctx = aiBioAudio.ctx;
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.02, now);
+      gain.gain.exponentialRampToValueAtTime(0.42, now + durationSec * 0.78);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+      gain.connect(ctx.destination);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(58, now);
+      osc.frequency.exponentialRampToValueAtTime(640, now + durationSec * 0.8);
+      osc.frequency.exponentialRampToValueAtTime(110, now + durationSec);
+      osc.connect(gain);
+      osc.start(now);
+      osc.stop(now + durationSec + 0.05);
+    } catch (_) {}
+  }
+
+  function playWhooshSynthFallback(durationSec = 1.2) {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
+      if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
+
+      const ctx = aiBioAudio.ctx;
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.01, now);
+      gain.gain.exponentialRampToValueAtTime(0.36, now + durationSec * 0.42);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+      gain.connect(ctx.destination);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(980, now + durationSec * 0.45);
+      osc.frequency.exponentialRampToValueAtTime(140, now + durationSec);
+      osc.connect(gain);
+      osc.start(now);
+      osc.stop(now + durationSec + 0.05);
+    } catch (_) {}
+  }
+
   window.triggerAiBiometricPulse = function(boost = 0.65, pitchShift = 1.0) {
     aiBioAudio.targetEnergy = Math.min(1.0, Math.max(aiBioAudio.targetEnergy, boost));
     if (aiBioAudio.muted) return;
 
-    if (aiBioAudio.useSynthFallback) {
+    const el = getWakeupAudioElement();
+    if (el.dataset.failedAll === '1') {
       playWakeupSynthFallback(boost, pitchShift);
       return;
     }
 
     try {
-      const el = getWakeupAudioElement();
       el.volume = Math.min(1.0, Math.max(0.22, 0.25 + boost * 0.75));
       el.playbackRate = Math.min(1.35, Math.max(0.88, 0.92 + (pitchShift - 0.9) * 0.45));
       el.currentTime = 0;
@@ -177,9 +260,11 @@
 
   window.toggleAiBiometricMute = function() {
     aiBioAudio.muted = !aiBioAudio.muted;
-    if (aiBioAudio.muted && aiBioAudio.audioEl) {
-      aiBioAudio.audioEl.pause();
-    } else if (!aiBioAudio.muted) {
+    if (aiBioAudio.muted) {
+      if (aiBioAudio.audioEl) aiBioAudio.audioEl.pause();
+      if (aiBioAudio.optimusEl) aiBioAudio.optimusEl.pause();
+      if (aiBioAudio.whooshEl) aiBioAudio.whooshEl.pause();
+    } else {
       window.triggerAiBiometricPulse(0.65, 1.05);
     }
     window.renderQgisStyleTabBody();
@@ -1847,7 +1932,7 @@
           <div class="flex items-center justify-between text-[9px] font-bold text-[#2B547E] uppercase tracking-wider shrink-0">
             <span>🤖 AI Road-Territory Cluster</span>
             <div class="flex items-center gap-1">
-              <button type="button" onclick="window.toggleAiBiometricMute()" title="Suara Wakeup AI On/Off"
+              <button type="button" onclick="window.toggleAiBiometricMute()" title="Suara AI On/Off"
                 class="px-1 py-0 rounded-xs bg-slate-200 hover:bg-slate-300 text-slate-800 text-[8.5px] cursor-pointer">
                 ${aiBioAudio.muted ? '🔇' : '🔊'}
               </button>
@@ -1921,7 +2006,7 @@
           </div>
 
           <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
-            <button type="button" onclick="window.triggerAiBiometricPulse(1.0, 1.45); window.runAiRoadTerritoryClustering();" ${aiSt.isRunning ? 'disabled' : ''}
+            <button type="button" onclick="window.runAiRoadTerritoryClustering();" ${aiSt.isRunning ? 'disabled' : ''}
               class="col-span-9 py-1.5 px-2 rounded-xs bg-gradient-to-r from-[#1E3A8A] to-[#0284C7] hover:opacity-95 text-white font-extrabold text-[9.5px] flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition">
               <span>${aiSt.isRunning ? '⏳ Simulasi Jalan Nyata...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
             </button>
@@ -2237,7 +2322,7 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY SIMULATION ENGINE (ELECTRIC FLASH + 25..100% + TOUR)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (OPTIMUS BIG BANG + GROWTH + WHOOSH)
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -2245,18 +2330,25 @@
   let aiCameraTourTimer = null;
   let aiCameraTourActive = false;
   let aiCameraTourIndex = 0;
-  let aiBuildStageRatio = 1.0;
-  let aiElectricFlashProgress = 0;
-  let aiBuildTimers = [];
 
-  function clearAiBuildTimers() {
-    aiBuildTimers.forEach(t => clearTimeout(t));
-    aiBuildTimers = [];
+  let aiBuildStageRatio = 1.0;          // 0 -> 1.0 pertumbuhan kontinu dari kecil membesar
+  let aiElectricFlashProgress = 0;      // 0..1 progres ledakan Big Bang Nuclear (sinkron optimus.mp3)
+  let aiWhooshSweepProgress = 0;        // 0..1 progres kilau sapuan cepat penutup (sinkron whooshcinematic.mp3)
+  let aiSequenceRafId = null;
+  let aiLastOverlayStageBucket = -1;
+
+  function stopAiSequenceTimeline() {
+    if (aiSequenceRafId) {
+      cancelAnimationFrame(aiSequenceRafId);
+      aiSequenceRafId = null;
+    }
+    aiElectricFlashProgress = 0;
+    aiWhooshSweepProgress = 0;
   }
 
   function scalePolygonFromCenter(poly, centerLat, centerLng, ratio) {
     if (!poly || poly.length < 3 || ratio >= 0.999) return poly;
-    const r = Math.max(0.05, Math.min(1.0, ratio));
+    const r = Math.max(0.03, Math.min(1.0, ratio));
     return poly.map(p => [
       centerLat + (p[0] - centerLat) * r,
       centerLng + (p[1] - centerLng) * r
@@ -2469,14 +2561,16 @@
     return aiDnaCanvasLayer;
   }
 
-  function drawElectricExplosionOverlay(ctx, w, h, results, progress) {
+  // =========================================================================
+  // EFEK 1: BIG BANG NUCLEAR CHARGING -> EXPLOSION (SINKRON OPTIMUS.MP3)
+  // =========================================================================
+  function drawBigBangNuclearOverlay(ctx, w, h, results, progress) {
     if (!results || !results.length || progress <= 0 || progress >= 1) return;
 
     const allPx = [];
     results.forEach(c => {
       (c.polygonCoords || []).forEach(ll => {
-        const pt = gojekMap.latLngToContainerPoint([ll[0], ll[1]]);
-        allPx.push(pt);
+        allPx.push(gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
       });
     });
     if (!allPx.length) return;
@@ -2487,62 +2581,137 @@
     const maxY = Math.max(...allPx.map(p => p.y));
     const cx = (minX + maxX) * 0.5;
     const cy = (minY + maxY) * 0.5;
-    const maxRadius = Math.max(120, Math.hypot(maxX - minX, maxY - minY) * 0.65);
-
-    const intensity = Math.sin(progress * Math.PI);
-    const currentR = maxRadius * (0.12 + progress * 1.15);
+    const screenDiag = Math.max(320, Math.hypot(w, h) * 1.15);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, currentR);
-    coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * intensity})`);
-    coreGrad.addColorStop(0.28, `rgba(186, 230, 253, ${0.88 * intensity})`);
-    coreGrad.addColorStop(0.58, `rgba(14, 165, 233, ${0.52 * intensity})`);
-    coreGrad.addColorStop(0.85, `rgba(99, 102, 241, ${0.22 * intensity})`);
-    coreGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
-    ctx.fillStyle = coreGrad;
+    // Fase 0.00 -> 0.72: Dari inti kecil membesar-membesar-membesar mengumpulkan energi
+    // Fase 0.72 -> 1.00: Meledak seperti Big Bang Nuclear memenuhi seluruh layar peta!
+    const isDetonating = progress >= 0.72;
+    const chargeT = Math.min(1, progress / 0.72);
+    const blastT = isDetonating ? (progress - 0.72) / 0.28 : 0;
+
+    // Kurva pertumbuhan dari sangat kecil ke seluruh layar
+    const radius = isDetonating
+      ? (screenDiag * 0.28 + Math.pow(blastT, 0.65) * screenDiag * 1.15)
+      : (10 + Math.pow(chargeT, 2.35) * screenDiag * 0.27);
+
+    const alpha = isDetonating
+      ? Math.max(0, 1.0 - Math.pow(blastT, 1.7))
+      : (0.35 + chargeT * 0.65);
+
+    // 1. Kilatan Silau Full-Screen saat meledak
+    if (isDetonating) {
+      const flashAlpha = Math.sin(blastT * Math.PI) * 0.92;
+      ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // 2. Bola Plasma Inti Big Bang Nuclear
+    const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, Math.max(8, radius));
+    grad.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, alpha * 1.1)})`);
+    grad.addColorStop(0.22, `rgba(224, 242, 254, ${0.95 * alpha})`);
+    grad.addColorStop(0.48, `rgba(56, 189, 248, ${0.72 * alpha})`);
+    grad.addColorStop(0.76, `rgba(99, 102, 241, ${0.38 * alpha})`);
+    grad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    [1.0, 0.72, 0.45].forEach((scale, rIdx) => {
-      const ringR = currentR * scale;
+    // 3. Cincin gelombang kejut berlapis yang membesar dari kecil ke seluruh layar
+    [1.0, 0.78, 0.56, 0.34].forEach((scale, idx) => {
+      const rRing = radius * scale;
+      if (rRing < 4) return;
       ctx.beginPath();
-      ctx.strokeStyle = rIdx === 0
-        ? `rgba(255, 255, 255, ${0.95 * intensity})`
-        : `rgba(56, 189, 248, ${0.78 * intensity})`;
-      ctx.lineWidth = (3.4 - rIdx * 0.8);
-      ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = idx % 2 === 0
+        ? `rgba(255, 255, 255, ${0.92 * alpha})`
+        : `rgba(56, 189, 248, ${0.82 * alpha})`;
+      ctx.lineWidth = (isDetonating ? 4.2 : 2.6) - idx * 0.45;
+      ctx.arc(cx, cy, rRing, 0, Math.PI * 2);
       ctx.stroke();
     });
 
+    // 4. Sambaran petir listrik radial memancar dari inti menuju setiap klaster
     results.forEach((c, idx) => {
       const targetPt = gojekMap.latLngToContainerPoint([c.centerLat, c.centerLng]);
-      const boltEndX = cx + (targetPt.x - cx) * Math.min(1, progress * 1.35);
-      const boltEndY = cy + (targetPt.y - cy) * Math.min(1, progress * 1.35);
+      const reach = isDetonating ? 1.0 : Math.min(1.0, chargeT * 1.25);
+      const endX = cx + (targetPt.x - cx) * reach;
+      const endY = cy + (targetPt.y - cy) * reach;
 
       ctx.beginPath();
       ctx.strokeStyle = idx % 2 === 0
-        ? `rgba(255, 255, 255, ${0.95 * intensity})`
-        : `rgba(125, 211, 252, ${0.90 * intensity})`;
-      ctx.lineWidth = 2.1;
+        ? `rgba(255, 255, 255, ${0.95 * alpha})`
+        : `rgba(125, 211, 252, ${0.88 * alpha})`;
+      ctx.lineWidth = isDetonating ? 2.8 : (1.2 + chargeT * 1.4);
       ctx.moveTo(cx, cy);
 
-      const segments = 9;
-      for (let s = 1; s < segments; s++) {
-        const t = s / segments;
-        const jitter = (Math.sin(progress * 42 + idx * 3.1 + s * 2.7) * 18) * (1 - Math.abs(t - 0.5));
-        const px = cx + (boltEndX - cx) * t + jitter;
-        const py = cy + (boltEndY - cy) * t - jitter * 0.75;
-        ctx.lineTo(px, py);
+      const segs = 10;
+      for (let s = 1; s < segs; s++) {
+        const t = s / segs;
+        const ampJitter = (12 + chargeT * 22) * (1 - Math.abs(t - 0.5));
+        const jitter = Math.sin(progress * 55 + idx * 2.9 + s * 3.1) * ampJitter;
+        ctx.lineTo(
+          cx + (endX - cx) * t + jitter,
+          cy + (endY - cy) * t - jitter * 0.72
+        );
       }
-      ctx.lineTo(boltEndX, boltEndY);
+      ctx.lineTo(endX, endY);
       ctx.stroke();
-
-      ctx.beginPath();
-      ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * intensity})`;
-      ctx.arc(boltEndX, boltEndY, 4.5 * intensity, 0, Math.PI * 2);
-      ctx.fill();
     });
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // EFEK 2: KILAU KILATAN CAHAYA SAPUAN CEPAT MERATA (SINKRON WHOOSHCINEMATIC)
+  // =========================================================================
+  function drawWhooshCinematicSweepOverlay(ctx, w, h, progress) {
+    if (progress <= 0 || progress >= 1) return;
+
+    const intensity = Math.sin(progress * Math.PI);
+    const sweepPos = -0.35 + progress * 1.7; // Sapuan diagonal melintasi seluruh layar peta
+    const x1 = (sweepPos - 0.25) * w;
+    const x2 = (sweepPos + 0.25) * w;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    // 1. Sapuan berkas cahaya sinematik diagonal lebar melintasi seluruh peta
+    const sweepGrad = ctx.createLinearGradient(x1, 0, x2, h * 0.35);
+    sweepGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    sweepGrad.addColorStop(0.28, `rgba(56, 189, 248, ${0.38 * intensity})`);
+    sweepGrad.addColorStop(0.46, `rgba(224, 242, 254, ${0.85 * intensity})`);
+    sweepGrad.addColorStop(0.50, `rgba(255, 255, 255, ${0.98 * intensity})`);
+    sweepGrad.addColorStop(0.54, `rgba(167, 243, 208, ${0.82 * intensity})`);
+    sweepGrad.addColorStop(0.72, `rgba(14, 165, 233, ${0.35 * intensity})`);
+    sweepGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+
+    ctx.fillStyle = sweepGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Garis kilatan lens-flare tajam & percikan bintang kilau merata di seluruh layar
+    const flareX = sweepPos * w;
+    ctx.beginPath();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.95 * intensity})`;
+    ctx.lineWidth = 3.2;
+    ctx.moveTo(flareX + w * 0.08, 0);
+    ctx.lineTo(flareX - w * 0.08, h);
+    ctx.stroke();
+
+    // Kilau partikel bintang di seluruh layar peta
+    for (let i = 0; i < 28; i++) {
+      const sx = ((i * 173 + progress * 420) % w);
+      const sy = ((i * 97 + i * i * 13) % h);
+      const distToBeam = Math.abs(sx - flareX);
+      if (distToBeam < w * 0.28) {
+        const sparkAlpha = (1 - distToBeam / (w * 0.28)) * intensity;
+        const rSpark = 1.5 + (i % 3) * 1.1;
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(255, 255, 255, ${sparkAlpha})`;
+        ctx.arc(sx, sy, rSpark, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
     ctx.restore();
   }
@@ -2571,12 +2740,14 @@
 
       dnaPhase += 0.055;
 
+      // 1. Efek awal: Cahaya silau listrik membesar -> meledak Big Bang Nuclear (optimus.mp3)
       if (aiElectricFlashProgress > 0 && aiElectricFlashProgress < 1) {
-        drawElectricExplosionOverlay(ctx, w, h, aiSt.results, aiElectricFlashProgress);
+        drawBigBangNuclearOverlay(ctx, w, h, aiSt.results, aiElectricFlashProgress);
       }
 
+      // 2. Poligon DNA Biometrik tumbuh bertahap dari kecil membesar -> 100%
       if (aiBuildStageRatio > 0) {
-        const stageRatio = Math.max(0.05, Math.min(1.0, aiBuildStageRatio));
+        const stageRatio = Math.max(0.03, Math.min(1.0, aiBuildStageRatio));
 
         aiSt.results.forEach((c, idx) => {
           const rawPoly = c.polygonCoords;
@@ -2595,8 +2766,8 @@
 
           if (maxX < 0 || minX > w || maxY < 0 || minY > h) return;
 
-          const boxW = Math.max(16, maxX - minX);
-          const boxH = Math.max(16, maxY - minY);
+          const boxW = Math.max(12, maxX - minX);
+          const boxH = Math.max(12, maxY - minY);
           const isActiveFocus = aiCameraTourActive && (idx === (aiCameraTourIndex % aiSt.results.length));
 
           ctx.save();
@@ -2666,6 +2837,11 @@
 
           ctx.restore();
         });
+      }
+
+      // 3. Efek penutup pembentukan poligon: Kilau kilatan cahaya sapuan cepat merata (whooshcinematic.mp3)
+      if (aiWhooshSweepProgress > 0 && aiWhooshSweepProgress < 1) {
+        drawWhooshCinematicSweepOverlay(ctx, w, h, aiWhooshSweepProgress);
       }
 
       aiDnaAnimRafId = requestAnimationFrame(renderDnaFrame);
@@ -2802,7 +2978,7 @@
     if (!aiSt || aiSt.isRunning) return;
 
     window.stopAiClusterCameraTour(true);
-    clearAiBuildTimers();
+    stopAiSequenceTimeline();
     await ensureFull81ColumnsReady();
     const headers = getInquiryHeaders();
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
@@ -2991,52 +3167,136 @@
       aiSt.previewOnMap = true;
       window.__activeAiClusterMode = true;
 
-      // TAHAP 0: FitBounds ke area total poligon & tutup dengan LEDAKAN CAHAYA SILAU LISTRIK dulu sebelum poligon muncul
+      // 1. Zoom FitBounds ke area total poligon dulu
       window.fitAllAiClustersExtent(0.65);
+
+      // 2. Mulai putar OPTIMUS SOUND berbarengan dengan cahaya Big Bang Nuclear dari kecil membesar -> meledak!
       aiBuildStageRatio = 0;
-      aiElectricFlashProgress = 0.04;
+      aiElectricFlashProgress = 0.01;
+      aiWhooshSweepProgress = 0;
+      aiLastOverlayStageBucket = -1;
       if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
       startAiPolygonDnaAnimation();
       if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
-      if (typeof window.triggerAiBiometricPulse === 'function') {
-        window.triggerAiBiometricPulse(1.0, 1.45);
+
+      const optimusEl = getOptimusAudioElement();
+      if (!aiBioAudio.muted) {
+        if (optimusEl.dataset.failedAll === '1') {
+          playOptimusSynthFallback(2.2);
+        } else {
+          try {
+            optimusEl.volume = 1.0;
+            optimusEl.currentTime = 0;
+            optimusEl.play().catch(() => playOptimusSynthFallback(2.2));
+          } catch (_) {
+            playOptimusSynthFallback(2.2);
+          }
+        }
       }
 
-      const flashStart = performance.now();
-      const flashDuration = 850;
-      const stepElectricFlash = (now) => {
-        const elapsed = now - flashStart;
-        if (elapsed < flashDuration && window.__activeAiClusterMode) {
-          aiElectricFlashProgress = Math.max(0.02, Math.min(0.99, elapsed / flashDuration));
-          requestAnimationFrame(stepElectricFlash);
+      // Timeline sinkron presisi dengan durasi audio optimus.mp3 & whooshcinematic.mp3
+      const phase1Start = performance.now();
+      let phase2Start = null;
+      let whooshTriggered = false;
+      let whooshStart = null;
+      let tourLaunched = false;
+
+      const stepCinematicSequence = (now) => {
+        if (!window.__activeAiClusterMode) {
+          stopAiSequenceTimeline();
+          return;
+        }
+
+        // TAHAP A: Cahaya Big Bang Nuclear membesar dari kecil -> meledak sesuai durasi optimus.mp3
+        const optimusDurMs = (optimusEl && isFinite(optimusEl.duration) && optimusEl.duration > 0.3)
+          ? optimusEl.duration * 1000
+          : 2200;
+
+        if (phase2Start === null) {
+          const p1 = (optimusEl && !optimusEl.paused && !optimusEl.ended && optimusEl.duration > 0)
+            ? (optimusEl.currentTime / optimusEl.duration)
+            : ((now - phase1Start) / optimusDurMs);
+
+          if (p1 < 1.0) {
+            aiElectricFlashProgress = Math.max(0.01, Math.min(0.99, p1));
+            aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
+            return;
+          } else {
+            aiElectricFlashProgress = 0;
+            phase2Start = now;
+          }
+        }
+
+        // TAHAP B: Poligon DNA Biometrik tumbuh mulus dari kecil membesar (0.03 -> 1.00)
+        const whooshEl = getWhooshCinematicAudioElement();
+        const whooshDurMs = (whooshEl && isFinite(whooshEl.duration) && whooshEl.duration > 0.2)
+          ? whooshEl.duration * 1000
+          : 1250;
+
+        const growthDurMs = 1900;
+        const gProgress = Math.min(1.0, (now - phase2Start) / growthDurMs);
+        // Easing halus agar terasa dari kecil membesar-membesar hingga penuh
+        aiBuildStageRatio = 0.04 + 0.96 * Math.pow(gProgress, 0.85);
+
+        // Perbarui garis vektor & persentase poligon setiap kelipatan 5% agar ringan
+        const stageBucket = Math.floor(aiBuildStageRatio * 20);
+        if (stageBucket !== aiLastOverlayStageBucket) {
+          aiLastOverlayStageBucket = stageBucket;
+          renderAiClustersOnMap();
+        }
+
+        // TAHAP C: Saat pertumbuhan poligon hampir selesai (>= 78%), sambut dengan WHOOSHCINEMATIC + kilatan cahaya sapuan cepat merata
+        if (gProgress >= 0.78 && !whooshTriggered) {
+          whooshTriggered = true;
+          whooshStart = now;
+          aiWhooshSweepProgress = 0.01;
+          if (!aiBioAudio.muted) {
+            if (whooshEl.dataset.failedAll === '1') {
+              playWhooshSynthFallback(1.25);
+            } else {
+              try {
+                whooshEl.volume = 1.0;
+                whooshEl.currentTime = 0;
+                whooshEl.play().catch(() => playWhooshSynthFallback(1.25));
+              } catch (_) {
+                playWhooshSynthFallback(1.25);
+              }
+            }
+          }
+        }
+
+        if (whooshTriggered) {
+          const wProgress = (whooshEl && !whooshEl.paused && !whooshEl.ended && whooshEl.duration > 0)
+            ? (whooshEl.currentTime / whooshEl.duration)
+            : ((now - whooshStart) / whooshDurMs);
+
+          if (wProgress < 1.0) {
+            aiWhooshSweepProgress = Math.max(0.01, Math.min(0.99, wProgress));
+          } else {
+            aiWhooshSweepProgress = 0;
+          }
+        }
+
+        // Lanjutkan loop sampai pertumbuhan 100% DAN sapuan whoosh selesai
+        if (gProgress < 1.0 || (whooshTriggered && aiWhooshSweepProgress > 0)) {
+          aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
         } else {
-          aiElectricFlashProgress = 0;
+          aiBuildStageRatio = 1.0;
+          aiWhooshSweepProgress = 0;
+          renderAiClustersOnMap();
+          aiSequenceRafId = null;
+
+          if (!tourLaunched) {
+            tourLaunched = true;
+            if (typeof showToast === 'function') {
+              showToast(`Teritori DNA Biometrik terbentuk 100% (${aiSt.results.length} zona). Memulai auto-view...`, 'info');
+            }
+            window.startAiClusterCameraTour();
+          }
         }
       };
-      requestAnimationFrame(stepElectricFlash);
 
-      // TAHAP 1: Pembentukan bertahap 25% -> 50% -> 75% -> 100%
-      const buildStages = [0.25, 0.50, 0.75, 1.0];
-      buildStages.forEach((ratio, sIdx) => {
-        const timer = setTimeout(() => {
-          aiBuildStageRatio = ratio;
-          renderAiClustersOnMap();
-          if (typeof window.triggerAiBiometricPulse === 'function') {
-            window.triggerAiBiometricPulse(0.55 + ratio * 0.4, 0.95 + ratio * 0.4);
-          }
-          if (ratio >= 1.0) {
-            if (typeof showToast === 'function') {
-              showToast(`Poligon DNA Biometrik terbentuk 100% (${aiSt.results.length} zona). Memulai auto-view...`, 'info');
-            }
-            // TAHAP 2: Setelah terbentuk 100% sempurna, jalankan auto-view (0.70s speed, 1.40s jeda) lalu akhir fitBounds
-            const tourStartTimer = setTimeout(() => {
-              window.startAiClusterCameraTour();
-            }, 450);
-            aiBuildTimers.push(tourStartTimer);
-          }
-        }, flashDuration + sIdx * 480);
-        aiBuildTimers.push(timer);
-      });
+      aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
     } finally {
       aiSt.isRunning = false;
       window.renderQgisStyleTabBody();
@@ -3050,14 +3310,13 @@
     window.__activeAiClusterMode = aiSt.previewOnMap && aiSt.results.length > 0;
 
     if (window.__activeAiClusterMode) {
-      aiElectricFlashProgress = 0;
+      stopAiSequenceTimeline();
       aiBuildStageRatio = 1.0;
       renderAiClustersOnMap();
       startAiPolygonDnaAnimation();
     } else {
       window.stopAiClusterCameraTour(true);
-      clearAiBuildTimers();
-      aiElectricFlashProgress = 0;
+      stopAiSequenceTimeline();
       if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
     }
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
@@ -3081,7 +3340,7 @@
     if (!aiSt || !aiSt.previewOnMap || aiBuildStageRatio <= 0) return;
 
     const results = aiSt.results || [];
-    const stageRatio = Math.max(0.05, Math.min(1.0, aiBuildStageRatio));
+    const stageRatio = Math.max(0.03, Math.min(1.0, aiBuildStageRatio));
     const stagePct = Math.round(stageRatio * 100);
 
     results.forEach(c => {
@@ -3169,8 +3428,7 @@
 
   window.clearAiClusterOverlay = function(silent = false) {
     window.stopAiClusterCameraTour(true);
-    clearAiBuildTimers();
-    aiElectricFlashProgress = 0;
+    stopAiSequenceTimeline();
     aiBuildStageRatio = 1.0;
     window.__activeAiClusterMode = false;
     if (window.__aiClusterState) {
@@ -3191,7 +3449,7 @@
 
   window.applyAiClustersToDatabase = async function() {
     window.stopAiClusterCameraTour(true);
-    clearAiBuildTimers();
+    stopAiSequenceTimeline();
     const aiSt = window.__aiClusterState;
     if (!aiSt || !aiSt.results.length) return;
 

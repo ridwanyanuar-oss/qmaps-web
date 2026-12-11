@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110049');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110915');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -96,98 +96,91 @@
   }
 
   // =========================================================================
-  // AI BIOMETRIC INTERACTIVE WAVEFORM + WEB AUDIO SYNTHESIZER
+  // AI BIOMETRIC INTERACTIVE WAVEFORM + WAKEUP.MP3 AUDIO ENGINE
   // =========================================================================
   const aiBioAudio = {
+    audioEl: null,
     ctx: null,
-    masterGain: null,
-    osc1: null,
-    osc2: null,
-    lfo: null,
-    energy: 0.14,       // Amplitudo gelombang & volume dasar (0.12 - 1.0)
+    energy: 0.14,
     targetEnergy: 0.14,
     rafId: null,
-    muted: false
+    muted: false,
+    useSynthFallback: false
   };
 
-  function ensureAiBiometricAudioStarted() {
-    if (aiBioAudio.muted) return;
+  function getWakeupAudioElement() {
+    if (aiBioAudio.audioEl) return aiBioAudio.audioEl;
+    const audio = new Audio('wakeup.mp3');
+    audio.preload = 'auto';
+    audio.addEventListener('error', () => {
+      if (!audio.dataset.triedAssets) {
+        audio.dataset.triedAssets = '1';
+        audio.src = 'assets/wakeup.mp3';
+      } else {
+        aiBioAudio.useSynthFallback = true;
+      }
+    });
+    aiBioAudio.audioEl = audio;
+    return audio;
+  }
+
+  function playWakeupSynthFallback(boost = 0.7, pitchShift = 1.0) {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      if (!aiBioAudio.ctx) {
-        const ctx = new AudioCtx();
-        const master = ctx.createGain();
-        master.gain.value = 0.015;
-        master.connect(ctx.destination);
+      if (!aiBioAudio.ctx) aiBioAudio.ctx = new AudioCtx();
+      if (aiBioAudio.ctx.state === 'suspended') aiBioAudio.ctx.resume();
 
-        // Gelombang dasar biometrik (harmonic dual-oscillator + filter lembut)
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.value = 420;
-        filter.Q.value = 3.2;
-        filter.connect(master);
+      const ctx = aiBioAudio.ctx;
+      const now = ctx.currentTime;
+      const gain = ctx.createGain();
+      const vol = Math.min(0.45, 0.12 + boost * 0.3);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(vol, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(vol * 0.75, now + 0.24);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.52);
+      gain.connect(ctx.destination);
 
-        const osc1 = ctx.createOscillator();
-        osc1.type = 'sine';
-        osc1.frequency.value = 110; // A2 hangat
-
-        const osc2 = ctx.createOscillator();
-        osc2.type = 'triangle';
-        osc2.frequency.value = 220.5; // Harmonik halus
-
-        const osc2Gain = ctx.createGain();
-        osc2Gain.gain.value = 0.25;
-
-        osc1.connect(filter);
-        osc2.connect(osc2Gain);
-        osc2Gain.connect(filter);
-
-        osc1.start();
-        osc2.start();
-
-        aiBioAudio.ctx = ctx;
-        aiBioAudio.masterGain = master;
-        aiBioAudio.filter = filter;
-        aiBioAudio.osc1 = osc1;
-        aiBioAudio.osc2 = osc2;
-      }
-      if (aiBioAudio.ctx.state === 'suspended') {
-        aiBioAudio.ctx.resume();
-      }
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880 * pitchShift, now);
+      osc.frequency.exponentialRampToValueAtTime(340 * pitchShift, now + 0.22);
+      osc.frequency.exponentialRampToValueAtTime(1180 * pitchShift, now + 0.48);
+      osc.connect(gain);
+      osc.start(now);
+      osc.stop(now + 0.54);
     } catch (_) {}
   }
 
-  // Dipanggil setiap kali user klik / ketik pada Filter Kolom, Nilai Filter, Category, Index Bagi, atau Simulasi
   window.triggerAiBiometricPulse = function(boost = 0.65, pitchShift = 1.0) {
     aiBioAudio.targetEnergy = Math.min(1.0, Math.max(aiBioAudio.targetEnergy, boost));
-    ensureAiBiometricAudioStarted();
+    if (aiBioAudio.muted) return;
 
-    if (aiBioAudio.ctx && aiBioAudio.masterGain && !aiBioAudio.muted) {
-      const now = aiBioAudio.ctx.currentTime;
-      const peakGain = Math.min(0.16, 0.02 + boost * 0.12);
-      aiBioAudio.masterGain.gain.cancelScheduledValues(now);
-      aiBioAudio.masterGain.gain.setTargetAtTime(peakGain, now, 0.03);
-      aiBioAudio.masterGain.gain.setTargetAtTime(0.014, now + 0.18, 0.22);
+    if (aiBioAudio.useSynthFallback) {
+      playWakeupSynthFallback(boost, pitchShift);
+      return;
+    }
 
-      if (aiBioAudio.filter) {
-        aiBioAudio.filter.frequency.cancelScheduledValues(now);
-        aiBioAudio.filter.frequency.setTargetAtTime(380 + boost * 950 * pitchShift, now, 0.03);
-        aiBioAudio.filter.frequency.setTargetAtTime(360, now + 0.2, 0.25);
+    try {
+      const el = getWakeupAudioElement();
+      el.volume = Math.min(1.0, Math.max(0.22, 0.25 + boost * 0.75));
+      el.playbackRate = Math.min(1.35, Math.max(0.88, 0.92 + (pitchShift - 0.9) * 0.45));
+      el.currentTime = 0;
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => playWakeupSynthFallback(boost, pitchShift));
       }
-      if (aiBioAudio.osc2) {
-        aiBioAudio.osc2.frequency.setTargetAtTime(220 + boost * 160 * pitchShift, now, 0.03);
-        aiBioAudio.osc2.frequency.setTargetAtTime(220.5, now + 0.22, 0.25);
-      }
+    } catch (_) {
+      playWakeupSynthFallback(boost, pitchShift);
     }
   };
 
   window.toggleAiBiometricMute = function() {
     aiBioAudio.muted = !aiBioAudio.muted;
-    if (aiBioAudio.masterGain && aiBioAudio.ctx) {
-      aiBioAudio.masterGain.gain.setTargetAtTime(aiBioAudio.muted ? 0 : 0.014, aiBioAudio.ctx.currentTime, 0.03);
+    if (aiBioAudio.muted && aiBioAudio.audioEl) {
+      aiBioAudio.audioEl.pause();
     } else if (!aiBioAudio.muted) {
-      window.triggerAiBiometricPulse(0.45, 1.1);
+      window.triggerAiBiometricPulse(0.65, 1.05);
     }
     window.renderQgisStyleTabBody();
   };
@@ -217,28 +210,23 @@
       const h = canvas.height;
       const midY = h * 0.5;
 
-      // Interpolasi energi gelombang & peluruhan alami
-      aiBioAudio.energy += (aiBioAudio.targetEnergy - aiBioAudio.energy) * 0.18;
-      aiBioAudio.targetEnergy += (0.14 - aiBioAudio.targetEnergy) * 0.05;
+      const isPlayingWakeup = aiBioAudio.audioEl && !aiBioAudio.audioEl.paused && !aiBioAudio.audioEl.ended;
+      if (isPlayingWakeup) {
+        aiBioAudio.targetEnergy = Math.max(aiBioAudio.targetEnergy, 0.72);
+      }
+
+      aiBioAudio.energy += (aiBioAudio.targetEnergy - aiBioAudio.energy) * 0.2;
+      aiBioAudio.targetEnergy += (0.14 - aiBioAudio.targetEnergy) * 0.055;
       const ampScale = aiBioAudio.energy;
-      phase += 0.055 + ampScale * 0.11;
+      phase += 0.06 + ampScale * 0.12;
 
       ctx.clearRect(0, 0, w, h);
 
-      // Grid halus biometrik di tengah
-      ctx.strokeStyle = 'rgba(14, 165, 233, 0.12)';
-      ctx.lineWidth = 1 * dpr;
-      ctx.beginPath();
-      ctx.moveTo(0, midY);
-      ctx.lineTo(w, midY);
-      ctx.stroke();
-
-      // 4 Lapisan gelombang sinus harmonik (AI Biometric Voice Wave)
       const layers = [
-        { color: 'rgba(14, 165, 233, 0.88)', freq: 2.4, speed: 1.0, amp: 0.38, width: 2.2 },
-        { color: 'rgba(16, 185, 129, 0.72)', freq: 3.6, speed: -1.35, amp: 0.28, width: 1.7 },
-        { color: 'rgba(99, 102, 241, 0.62)', freq: 5.1, speed: 1.75, amp: 0.20, width: 1.4 },
-        { color: 'rgba(56, 189, 248, 0.35)', freq: 1.6, speed: -0.7, amp: 0.44, width: 1.1 }
+        { color: 'rgba(14, 165, 233, 0.92)', freq: 2.4, speed: 1.0, amp: 0.40, width: 2.3 },
+        { color: 'rgba(16, 185, 129, 0.80)', freq: 3.6, speed: -1.35, amp: 0.30, width: 1.8 },
+        { color: 'rgba(99, 102, 241, 0.72)', freq: 5.1, speed: 1.75, amp: 0.22, width: 1.5 },
+        { color: 'rgba(2, 132, 199, 0.38)', freq: 1.6, speed: -0.7, amp: 0.45, width: 1.2 }
       ];
 
       layers.forEach(layer => {
@@ -247,8 +235,7 @@
         ctx.lineWidth = layer.width * dpr;
 
         for (let x = 0; x <= w; x += 2 * dpr) {
-          const normX = x / w; // 0..1
-          // Envelope Gaussian agar gelombang memuncak tepat di tengah dan meruncing di kiri/kanan
+          const normX = x / w;
           const envelope = Math.pow(Math.sin(normX * Math.PI), 1.75);
           const wave = Math.sin(normX * Math.PI * 2 * layer.freq + phase * layer.speed);
           const harmonic = Math.cos(normX * Math.PI * 4 * layer.freq - phase * 0.8) * 0.25;
@@ -259,7 +246,6 @@
         ctx.stroke();
       });
 
-      // Bar spektrum biometrik simetris di pusat
       const barCount = 21;
       const barSpacing = Math.min(8 * dpr, (w * 0.65) / barCount);
       const startX = (w - (barCount - 1) * barSpacing) * 0.5;
@@ -270,7 +256,7 @@
         const barH = Math.max(3 * dpr, pulse * centerWeight * (h * 0.52) * ampScale);
         const bx = startX + i * barSpacing;
 
-        ctx.fillStyle = `rgba(2, 132, 199, ${0.25 + ampScale * 0.55})`;
+        ctx.fillStyle = `rgba(2, 132, 199, ${0.28 + ampScale * 0.58})`;
         ctx.fillRect(bx - 1.2 * dpr, midY - barH * 0.5, 2.4 * dpr, barH);
       }
 
@@ -1829,14 +1815,12 @@
         aiSt.filterVal = uniqueVals[0];
       }
 
-      // Filter tahap 1 berdasarkan Filter Kolom & Nilai Filter
       const step1Outlets = allOutlets.filter(o => {
         if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
         if (!aiSt.filterVal || aiSt.filterVal === '__ALL__') return true;
         return String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '').trim() === aiSt.filterVal;
       });
 
-      // Daftar unique value untuk Category tepat di bawah Nilai Filter
       const catColIdx = getInquiryColIdx(headers, aiSt.categoryCol);
       const uniqueCatVals = Array.from(new Set(
         step1Outlets.map(o => String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '-').trim()).filter(v => v && v !== '-')
@@ -1863,7 +1847,7 @@
           <div class="flex items-center justify-between text-[9px] font-bold text-[#2B547E] uppercase tracking-wider shrink-0">
             <span>🤖 AI Road-Territory Cluster</span>
             <div class="flex items-center gap-1">
-              <button type="button" onclick="window.toggleAiBiometricMute()" title="Suara Biometrik AI On/Off"
+              <button type="button" onclick="window.toggleAiBiometricMute()" title="Suara Wakeup AI On/Off"
                 class="px-1 py-0 rounded-xs bg-slate-200 hover:bg-slate-300 text-slate-800 text-[8.5px] cursor-pointer">
                 ${aiBioAudio.muted ? '🔇' : '🔊'}
               </button>
@@ -1892,7 +1876,6 @@
             </select>
           </div>
 
-          <!-- Dropdown Category Tepat Di Bawah Nilai Filter -->
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Category</span>
             <select onmousedown="window.triggerAiBiometricPulse(0.45, 1.1)"
@@ -1955,7 +1938,10 @@
                   onchange="window.triggerAiBiometricPulse(0.7, 1.2); window.toggleAiClusterMapPreview(this.checked)" class="w-3 h-3" />
                 <span>👁️ Preview on Maps</span>
               </label>
-              <span class="text-[8px] font-semibold text-amber-700">Data asli aman (Belum disimpan)</span>
+              <button type="button" onclick="${aiCameraTourActive ? 'window.stopAiClusterCameraTour()' : 'window.startAiClusterCameraTour()'}"
+                class="px-1.5 py-0.5 rounded-xs ${aiCameraTourActive ? 'bg-rose-600 text-white' : 'bg-sky-600 text-white'} font-bold text-[8px] cursor-pointer">
+                ${aiCameraTourActive ? '⏹ Stop Tour' : '🎥 Auto-Shoot'}
+              </button>
             </div>
 
             <div class="flex-1 min-h-[85px] border border-slate-300 bg-white rounded-xs overflow-y-auto">
@@ -1998,18 +1984,10 @@
               </button>
             </div>
           ` : `
-            <!-- Animasi Gelombang Suara AI Biometrik Interaktif di Tengah Area Sebelum Simulasi -->
-            <div onclick="window.triggerAiBiometricPulse(0.9, 1.3)"
-              title="AI Biometric Acoustic Engine — Klik atau ubah filter untuk melihat respons gelombang suara"
-              class="flex-1 min-h-[110px] relative border border-sky-300/80 rounded-xs bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 overflow-hidden flex flex-col items-center justify-center cursor-pointer shadow-inner">
-              <canvas id="aiBiometricWaveCanvas" class="w-full h-full block"></canvas>
-              <div class="absolute bottom-1.5 inset-x-2 flex items-center justify-between text-[8px] font-mono text-sky-300/85 pointer-events-none">
-                <span class="flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>AI ACOUSTIC BIOMETRIC</span>
-                </span>
-                <span>${totalMatched.toLocaleString('id-ID')} PTS READY</span>
-              </div>
+            <!-- Gelombang Suara Transparan Murni Tanpa Text -->
+            <div onclick="window.triggerAiBiometricPulse(0.95, 1.2)"
+              class="flex-1 min-h-[110px] relative bg-transparent overflow-hidden flex items-center justify-center cursor-pointer">
+              <canvas id="aiBiometricWaveCanvas" class="w-full h-full block bg-transparent"></canvas>
             </div>
           `}
         </div>
@@ -2259,9 +2237,14 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY SIMULATION ENGINE (VORONOI NON-OVERLAPPING + OSRM)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (VORONOI + DNA WAVE + AUTO CAMERA TOUR)
   // =========================================================================
   let aiClusterOverlayLayer = null;
+  let aiDnaCanvasLayer = null;
+  let aiDnaAnimRafId = null;
+  let aiCameraTourTimer = null;
+  let aiCameraTourActive = false;
+  let aiCameraTourIndex = 0;
 
   function computeConvexHull(points) {
     if (points.length < 3) return points;
@@ -2375,10 +2358,259 @@
     }
   }
 
+  function ensureAiDnaCanvasLayer() {
+    if (typeof gojekMap === 'undefined' || !gojekMap) return null;
+    if (aiDnaCanvasLayer) return aiDnaCanvasLayer;
+
+    const DnaOverlay = L.Layer.extend({
+      onAdd: function(map) {
+        this._map = map;
+        const canvas = L.DomUtil.create('canvas', 'ai-dna-biometric-canvas leaflet-zoom-animated');
+        canvas.style.pointerEvents = 'none';
+        canvas.style.position = 'absolute';
+        canvas.style.top = '0';
+        canvas.style.left = '0';
+        canvas.style.zIndex = '420';
+        this._canvas = canvas;
+        map.getPanes().overlayPane.appendChild(canvas);
+        map.on('move zoom viewreset resize', this._reset, this);
+        this._reset();
+      },
+      onRemove: function(map) {
+        map.off('move zoom viewreset resize', this._reset, this);
+        if (this._canvas && this._canvas.parentNode) {
+          this._canvas.parentNode.removeChild(this._canvas);
+        }
+        this._canvas = null;
+      },
+      _reset: function() {
+        if (!this._map || !this._canvas) return;
+        const size = this._map.getSize();
+        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(this._canvas, topLeft);
+        this._canvas.width = size.x;
+        this._canvas.height = size.y;
+      }
+    });
+
+    aiDnaCanvasLayer = new DnaOverlay();
+    aiDnaCanvasLayer.addTo(gojekMap);
+    return aiDnaCanvasLayer;
+  }
+
+  function startAiPolygonDnaAnimation() {
+    if (aiDnaAnimRafId) cancelAnimationFrame(aiDnaAnimRafId);
+    ensureAiDnaCanvasLayer();
+    let dnaPhase = 0;
+
+    const renderDnaFrame = () => {
+      const aiSt = window.__aiClusterState;
+      if (!aiSt || !aiSt.previewOnMap || !aiSt.results || aiSt.results.length === 0 || !aiDnaCanvasLayer || !aiDnaCanvasLayer._canvas || !gojekMap) {
+        if (aiDnaCanvasLayer && aiDnaCanvasLayer._canvas) {
+          const c = aiDnaCanvasLayer._canvas;
+          c.getContext('2d').clearRect(0, 0, c.width, c.height);
+        }
+        aiDnaAnimRafId = null;
+        return;
+      }
+
+      const canvas = aiDnaCanvasLayer._canvas;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      dnaPhase += 0.048;
+
+      aiSt.results.forEach((c, idx) => {
+        const poly = c.polygonCoords;
+        if (!poly || poly.length < 3) return;
+
+        const pts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        pts.forEach(p => {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        });
+
+        if (maxX < 0 || minX > w || maxY < 0 || minY > h) return;
+
+        const boxW = Math.max(24, maxX - minX);
+        const boxH = Math.max(24, maxY - minY);
+        const midY = (minY + maxY) * 0.5;
+        const isActiveFocus = aiCameraTourActive && (idx === (aiCameraTourIndex % aiSt.results.length));
+
+        ctx.save();
+        ctx.beginPath();
+        pts.forEach((p, i) => {
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.closePath();
+        ctx.clip();
+
+        ctx.fillStyle = c.color;
+        ctx.globalAlpha = isActiveFocus ? 0.16 : 0.08;
+        ctx.fillRect(minX, minY, boxW, boxH);
+
+        const amp = Math.min(boxH * 0.24, 34);
+        const freq = (Math.PI * 2.6) / Math.max(80, boxW * 0.65);
+        const localPhase = dnaPhase + idx * 0.85;
+
+        ctx.beginPath();
+        ctx.strokeStyle = c.color;
+        ctx.lineWidth = isActiveFocus ? 2.4 : 1.7;
+        ctx.globalAlpha = isActiveFocus ? 0.85 : 0.58;
+        for (let x = minX; x <= maxX; x += 4) {
+          const y1 = midY + Math.sin((x - minX) * freq + localPhase) * amp;
+          if (x === minX) ctx.moveTo(x, y1);
+          else ctx.lineTo(x, y1);
+        }
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = isActiveFocus ? 1.8 : 1.2;
+        ctx.globalAlpha = isActiveFocus ? 0.72 : 0.45;
+        for (let x = minX; x <= maxX; x += 4) {
+          const y2 = midY + Math.sin((x - minX) * freq + localPhase + Math.PI) * amp;
+          if (x === minX) ctx.moveTo(x, y2);
+          else ctx.lineTo(x, y2);
+        }
+        ctx.stroke();
+
+        const stepX = Math.max(14, Math.round(boxW / 12));
+        for (let x = minX + stepX * 0.5; x < maxX; x += stepX) {
+          const y1 = midY + Math.sin((x - minX) * freq + localPhase) * amp;
+          const y2 = midY + Math.sin((x - minX) * freq + localPhase + Math.PI) * amp;
+
+          ctx.beginPath();
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 1.1;
+          ctx.globalAlpha = isActiveFocus ? 0.55 : 0.32;
+          ctx.moveTo(x, y1);
+          ctx.lineTo(x, y2);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.fillStyle = '#ffffff';
+          ctx.globalAlpha = isActiveFocus ? 0.9 : 0.55;
+          ctx.arc(x, y1, isActiveFocus ? 2.3 : 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const scanRatio = (Math.sin(localPhase * 0.45) + 1) * 0.5;
+        const scanX = minX + scanRatio * boxW;
+        const grad = ctx.createLinearGradient(scanX - 18, 0, scanX + 18, 0);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.5, c.color);
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grad;
+        ctx.globalAlpha = isActiveFocus ? 0.25 : 0.12;
+        ctx.fillRect(scanX - 18, minY, 36, boxH);
+
+        ctx.restore();
+      });
+
+      aiDnaAnimRafId = requestAnimationFrame(renderDnaFrame);
+    };
+
+    aiDnaAnimRafId = requestAnimationFrame(renderDnaFrame);
+  }
+
+  function onUserInterruptCameraTour(e) {
+    if (!aiCameraTourActive) return;
+    if (e && e.type === 'mousemove' && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) < 4) return;
+    window.stopAiClusterCameraTour(true);
+  }
+
+  window.stopAiClusterCameraTour = function(silent = false) {
+    aiCameraTourActive = false;
+    if (aiCameraTourTimer) {
+      clearTimeout(aiCameraTourTimer);
+      aiCameraTourTimer = null;
+    }
+    window.removeEventListener('mousemove', onUserInterruptCameraTour, true);
+    window.removeEventListener('mousedown', onUserInterruptCameraTour, true);
+    window.removeEventListener('touchstart', onUserInterruptCameraTour, true);
+    window.removeEventListener('wheel', onUserInterruptCameraTour, true);
+    window.removeEventListener('keydown', onUserInterruptCameraTour, true);
+
+    if (!silent && typeof showToast === 'function') {
+      showToast('Auto-shoot kamera dihentikan.', 'info');
+    }
+    if (typeof window.renderQgisStyleTabBody === 'function' && window.qgisLayerStyle?.activeTab === 'aicluster') {
+      window.renderQgisStyleTabBody();
+    }
+  };
+
+  window.startAiClusterCameraTour = function() {
+    const aiSt = window.__aiClusterState;
+    if (!aiSt || !aiSt.results || aiSt.results.length === 0 || !gojekMap) return;
+
+    window.stopAiClusterCameraTour(true);
+    if (!aiSt.previewOnMap) {
+      window.toggleAiClusterMapPreview(true);
+    }
+
+    aiCameraTourActive = true;
+    aiCameraTourIndex = 0;
+
+    setTimeout(() => {
+      if (!aiCameraTourActive) return;
+      window.addEventListener('mousemove', onUserInterruptCameraTour, true);
+      window.addEventListener('mousedown', onUserInterruptCameraTour, true);
+      window.addEventListener('touchstart', onUserInterruptCameraTour, true);
+      window.addEventListener('wheel', onUserInterruptCameraTour, true);
+      window.addEventListener('keydown', onUserInterruptCameraTour, true);
+    }, 450);
+
+    const stepShootNextCluster = () => {
+      if (!aiCameraTourActive || !window.__aiClusterState?.results?.length || !gojekMap) return;
+
+      const list = window.__aiClusterState.results;
+      const idx = aiCameraTourIndex % list.length;
+      const targetCluster = list[idx];
+
+      if (typeof window.triggerAiBiometricPulse === 'function') {
+        window.triggerAiBiometricPulse(0.68, 1.0 + (idx % 5) * 0.08);
+      }
+
+      const panelEl = document.getElementById('qgisLayerStylingPanel');
+      const panelW = (panelEl && !panelEl.classList.contains('hidden')) ? panelEl.getBoundingClientRect().width : 0;
+      const coords = targetCluster.outlets.map(o => [Number(o.lat), Number(o.lng)]);
+      const bounds = L.latLngBounds(coords);
+
+      if (bounds.isValid()) {
+        const spanDeg = Math.max(
+          Math.abs(bounds.getNorth() - bounds.getSouth()),
+          Math.abs(bounds.getEast() - bounds.getWest())
+        );
+        const proportionalMaxZoom = spanDeg > 0.12 ? 12 : (spanDeg > 0.05 ? 14 : (spanDeg > 0.015 ? 15 : 16));
+
+        gojekMap.flyToBounds(bounds, {
+          paddingTopLeft: [55, 65],
+          paddingBottomRight: [panelW + 55, 55],
+          maxZoom: proportionalMaxZoom,
+          duration: 1.35,
+          easeLinearity: 0.25
+        });
+      }
+
+      aiCameraTourIndex++;
+      aiCameraTourTimer = setTimeout(stepShootNextCluster, 3100);
+    };
+
+    stepShootNextCluster();
+  };
+
   window.runAiRoadTerritoryClustering = async function() {
     const aiSt = window.__aiClusterState;
     if (!aiSt || aiSt.isRunning) return;
 
+    window.stopAiClusterCameraTour(true);
     await ensureFull81ColumnsReady();
     const headers = getInquiryHeaders();
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
@@ -2570,10 +2802,12 @@
       aiSt.previewOnMap = true;
       window.__activeAiClusterMode = true;
       renderAiClustersOnMap();
+      startAiPolygonDnaAnimation();
       if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
       if (typeof showToast === 'function') {
-        showToast(`Simulasi selesai: ${N} outlet terbagi rapi ke ${aiSt.results.length} zona teritori tanpa bertumpukan.`, 'info');
+        showToast(`Simulasi DNA Biometrik aktif (${aiSt.results.length} zona). Auto-shoot kamera berjalan—gerakkan mouse atau klik untuk berhenti.`, 'info');
       }
+      window.startAiClusterCameraTour();
     } finally {
       aiSt.isRunning = false;
       window.renderQgisStyleTabBody();
@@ -2588,8 +2822,10 @@
 
     if (window.__activeAiClusterMode) {
       renderAiClustersOnMap();
-    } else if (aiClusterOverlayLayer) {
-      aiClusterOverlayLayer.clearLayers();
+      startAiPolygonDnaAnimation();
+    } else {
+      window.stopAiClusterCameraTour(true);
+      if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
     }
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
   };
@@ -2613,10 +2849,10 @@
       if (poly && poly.length >= 3) {
         L.polygon(poly, {
           color: c.color,
-          weight: 2,
-          opacity: 0.9,
+          weight: 2.2,
+          opacity: 0.92,
           fillColor: c.color,
-          fillOpacity: 0.16,
+          fillOpacity: 0.06,
           lineJoin: 'round',
           interactive: false
         }).addTo(aiClusterOverlayLayer);
@@ -2653,19 +2889,28 @@
   };
 
   window.focusAiClusterOnMap = function(idx) {
+    window.stopAiClusterCameraTour(true);
     const c = window.__aiClusterState?.results?.[idx];
     if (!c || !gojekMap || !c.outlets.length) return;
     if (!window.__aiClusterState.previewOnMap) {
       window.toggleAiClusterMapPreview(true);
       window.renderQgisStyleTabBody();
     }
+    const panelEl = document.getElementById('qgisLayerStylingPanel');
+    const panelW = (panelEl && !panelEl.classList.contains('hidden')) ? panelEl.getBoundingClientRect().width : 0;
     const bounds = L.latLngBounds(c.outlets.map(o => [Number(o.lat), Number(o.lng)]));
     if (bounds.isValid()) {
-      gojekMap.fitBounds(bounds, { padding: [50, 50], maxZoom: 16, animate: true });
+      gojekMap.flyToBounds(bounds, {
+        paddingTopLeft: [50, 60],
+        paddingBottomRight: [panelW + 50, 50],
+        maxZoom: 16,
+        duration: 1.0
+      });
     }
   };
 
   window.clearAiClusterOverlay = function(silent = false) {
+    window.stopAiClusterCameraTour(true);
     window.__activeAiClusterMode = false;
     if (window.__aiClusterState) {
       window.__aiClusterState.results = [];
@@ -2684,6 +2929,7 @@
   };
 
   window.applyAiClustersToDatabase = async function() {
+    window.stopAiClusterCameraTour(true);
     const aiSt = window.__aiClusterState;
     if (!aiSt || !aiSt.results.length) return;
 

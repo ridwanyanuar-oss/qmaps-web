@@ -671,8 +671,8 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { await window.loadExternalScriptOnce('js/org-system.js?v=202612122335'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { await window.loadExternalScriptOnce('js/org-system.js?v=202612122335'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=2026121312'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=2026121312'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612122335'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {

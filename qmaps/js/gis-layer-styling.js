@@ -41,7 +41,7 @@
 
     aiScriptLoadingPromise = new Promise((resolve) => {
       const s = document.createElement('script');
-      s.src = 'js/gis-ai-cluster.js?v=202612120710';
+      s.src = 'js/gis-ai-cluster.js?v=202612121514';
       s.async = true;
       s.onload = () => resolve(true);
       s.onerror = () => {
@@ -84,9 +84,11 @@
     const val = getOutletCategoryVal(outlet);
     if (cfg.categoryChecked[val] === false) return false;
 
-    if (cfg.activeTab === 'aicluster' && window.__aiClusterState && core().getInquiryHeaders) {
+    const { getInquiryHeaders, getInquiryColIdx, getInquiryCellValue } = core();
+    if (!getInquiryHeaders) return true;
+
+    if (cfg.activeTab === 'aicluster' && window.__aiClusterState) {
       const aiSt = window.__aiClusterState;
-      const { getInquiryHeaders, getInquiryColIdx, getInquiryCellValue } = core();
       const headers = getInquiryHeaders();
 
       if (aiSt.filterCol && aiSt.filterVal && aiSt.filterVal !== '__ALL__') {
@@ -100,6 +102,23 @@
         if (v2 !== aiSt.categoryVal) return false;
       }
     }
+
+    if (cfg.activeTab === 'spatial' && window.__spatialFilterState) {
+      const spSt = window.__spatialFilterState;
+      const headers = getInquiryHeaders();
+
+      if (spSt.filterCol && spSt.filterVal && spSt.filterVal !== '__ALL__') {
+        const cIdx1 = getInquiryColIdx(headers, spSt.filterCol);
+        const v1 = String(getInquiryCellValue(outlet, spSt.filterCol, cIdx1) || '').trim();
+        if (v1 !== spSt.filterVal) return false;
+      }
+      if (spSt.categoryCol && spSt.categoryVal && spSt.categoryVal !== '__ALL__') {
+        const cIdx2 = getInquiryColIdx(headers, spSt.categoryCol);
+        const v2 = String(getInquiryCellValue(outlet, spSt.categoryCol, cIdx2) || '').trim();
+        if (v2 !== spSt.categoryVal) return false;
+      }
+    }
+
     return true;
   };
 
@@ -786,6 +805,7 @@
       await core().ensureFull81ColumnsReady();
     }
     window.renderQgisStyleTabBody();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
   };
 
   window.applyQgisLayerStyleFromUi = function(force = false) {
@@ -802,6 +822,7 @@
     window.qgisLayerStyle.opacity = 1.0;
     window.qgisLayerStyle.labelSize = 10;
     window.qgisLayerStyle.labelColor = '#0F172A';
+    if (typeof window.clearSpatialTabFilter === 'function') window.clearSpatialTabFilter(false);
     if (typeof window.clearAiClusterOverlay === 'function') window.clearAiClusterOverlay(false);
     applyQgisLayerStyling(true);
   };

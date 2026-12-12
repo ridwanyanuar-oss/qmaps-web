@@ -173,9 +173,10 @@
     return keys;
   }
 
+  // Format Bio pada Summary KPI: tepat 2 angka desimal di belakang koma
   function formatBioNumber(val) {
     const num = Number(val) || 0;
-    return num.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+    return num.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   const TABLE_COLUMNS = [
@@ -375,11 +376,11 @@
         </div>
       </div>
 
-      <!-- Summary KPI Grid (11 Kartu: Semua Volume Bio kecuali Total Volume Pack) -->
+      <!-- Summary KPI Grid (11 Kartu: Bio 2 Desimal, Pack Tanpa Separator) -->
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 text-[10px] shrink-0">
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME BIO</span>
-          <span id="srRepKpiBio" class="font-mono font-extrabold text-teal-700 shrink-0">0</span>
+          <span id="srRepKpiBio" class="font-mono font-extrabold text-teal-700 shrink-0">0,00</span>
         </div>
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME PACK</span>
@@ -391,11 +392,11 @@
         </div>
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME TSPM</span>
-          <span id="srRepKpiTspm" class="font-mono font-extrabold text-sky-700 shrink-0">0</span>
+          <span id="srRepKpiTspm" class="font-mono font-extrabold text-sky-700 shrink-0">0,00</span>
         </div>
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME PARTNER</span>
-          <span id="srRepKpiPartner" class="font-mono font-extrabold text-amber-700 shrink-0">0</span>
+          <span id="srRepKpiPartner" class="font-mono font-extrabold text-amber-700 shrink-0">0,00</span>
         </div>
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">PRODUCT ITEM</span>
@@ -404,23 +405,23 @@
 
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME ESSE</span>
-          <span id="srRepKpiEsse" class="font-mono font-extrabold text-slate-800 shrink-0">0</span>
+          <span id="srRepKpiEsse" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
         </div>
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME OTHER TSPM</span>
-          <span id="srRepKpiOtherTspm" class="font-mono font-extrabold text-slate-800 shrink-0">0</span>
+          <span id="srRepKpiOtherTspm" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
         </div>
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME WIN</span>
-          <span id="srRepKpiWin" class="font-mono font-extrabold text-slate-800 shrink-0">0</span>
+          <span id="srRepKpiWin" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
         </div>
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME CLIMAX</span>
-          <span id="srRepKpiClimax" class="font-mono font-extrabold text-slate-800 shrink-0">0</span>
+          <span id="srRepKpiClimax" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
         </div>
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1 sm:col-span-2 lg:col-span-2">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME OTHER PARTNER</span>
-          <span id="srRepKpiOtherPartner" class="font-mono font-extrabold text-slate-800 shrink-0">0</span>
+          <span id="srRepKpiOtherPartner" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
         </div>
       </div>
 
@@ -657,16 +658,20 @@
     if (custInp) custInp.value = '';
     if (compInp) compInp.value = '';
 
-    const zeroIds = [
-      'srRepKpiBio', 'srRepKpiPack', 'srRepKpiTspm', 'srRepKpiPartner',
-      'srRepKpiProdItem', 'srRepKpiEsse', 'srRepKpiOtherTspm',
+    const bioIds = [
+      'srRepKpiBio', 'srRepKpiTspm', 'srRepKpiPartner',
+      'srRepKpiEsse', 'srRepKpiOtherTspm',
       'srRepKpiWin', 'srRepKpiClimax', 'srRepKpiOtherPartner'
     ];
-    zeroIds.forEach(id => {
+    bioIds.forEach(id => {
       const el = document.getElementById(id);
-      if (el) el.textContent = '0';
+      if (el) el.textContent = '0,00';
     });
+    const packEl = document.getElementById('srRepKpiPack');
+    const prodEl = document.getElementById('srRepKpiProdItem');
     const amtEl = document.getElementById('srRepKpiAmt');
+    if (packEl) packEl.textContent = '0';
+    if (prodEl) prodEl.textContent = '0';
     if (amtEl) amtEl.textContent = 'Rp 0';
 
     const showingEl = document.getElementById('srRepShowingLabel');
@@ -695,7 +700,6 @@
     return `<tr class="${rowBg} hover:bg-blue-50/70">${cells}</tr>`;
   }
 
-  // Render cepat non-blocking: 250 baris pertama langsung muncul instan, sisanya bertahap per frame
   function renderTableRowsProgressive(onFirstPaintDone = null) {
     const tbody = document.getElementById('srRepTableBody');
     const showingEl = document.getElementById('srRepShowingLabel');
@@ -863,13 +867,13 @@
         const isEsse = famUp.includes('ESSE') || brandUp.includes('ESSE');
         const isWin = famUp.includes('WIN') || brandUp.includes('WIN');
         const isClimax = famUp.includes('CLIMAX') || brandUp.includes('CLIMAX');
+        const isExplicitOtherPartner = famUp.includes('OTHER PARTNER');
 
-        // Semua metrik volume dihitung dari Bio (kecuali TOTAL VOLUME PACK dari Sales Qty.)
         if (facUp === 'TSPM') {
           sumTspm += bio;
           if (isEsse) sumEsse += bio;
           else sumOtherTspm += bio;
-        } else if (facUp === 'PARTNER') {
+        } else if (facUp === 'PARTNER' || isExplicitOtherPartner) {
           sumPartner += bio;
           if (isWin) sumWin += bio;
           else if (isClimax) sumClimax += bio;
@@ -890,7 +894,7 @@
       setRetrieveProgress(100, initialSliceCount, totalMatched, 'Data Retrieved!');
 
       document.getElementById('srRepKpiBio').textContent = formatBioNumber(sumBio);
-      document.getElementById('srRepKpiPack').textContent = sumPack.toLocaleString('id-ID');
+      document.getElementById('srRepKpiPack').textContent = String(Math.round(sumPack));
       document.getElementById('srRepKpiAmt').textContent = 'Rp ' + sumAmt.toLocaleString('id-ID');
       document.getElementById('srRepKpiTspm').textContent = formatBioNumber(sumTspm);
       document.getElementById('srRepKpiPartner').textContent = formatBioNumber(sumPartner);

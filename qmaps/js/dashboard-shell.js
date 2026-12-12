@@ -53,16 +53,16 @@
           <span class="px-3 py-0.5 rounded-full bg-[#24415E] border border-sky-300/40 text-[11px] font-extrabold tracking-wide shadow-inner">
             Sales-Portal
           </span>
-          <button type="button" data-tab="utama" class="nav-tab-top hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-amber-200 hover:bg-white/10 transition items-center gap-1">
+          <button type="button" data-tab="utama" class="nav-tab-top hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-amber-200 hover:bg-white/10 transition items-center gap-1 cursor-pointer">
             <span>›</span><span>Live Map MNT.</span>
           </button>
-          <button type="button" data-tab="customer" class="nav-tab-top hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-white/90 hover:bg-white/10 transition items-center gap-1">
-            <span>›</span><span>Customer Inquiry</span>
+          <button type="button" onclick="openCustomerDatabase()" class="hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-white/90 hover:bg-white/10 transition items-center gap-1 cursor-pointer">
+            <span>›</span><span>Customer Data MNT.</span>
           </button>
           <button type="button" onclick="openSalesmanSalesDetailView()" class="hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-white/90 hover:bg-white/10 transition items-center gap-1 cursor-pointer">
             <span>›</span><span>Report MNT.</span>
           </button>
-          <button type="button" data-tab="profile" class="nav-tab-top hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-white/90 hover:bg-white/10 transition items-center gap-1">
+          <button type="button" data-tab="profile" class="nav-tab-top hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-white/90 hover:bg-white/10 transition items-center gap-1 cursor-pointer">
             <span>›</span><span>Setting My Environment</span>
           </button>
         </div>
@@ -91,8 +91,8 @@
       <aside class="hidden md:flex md:w-56 shrink-0 bg-[#F4F6F9] border-r border-slate-300 flex-col justify-between select-none">
         <div>
           <div class="p-2 bg-[#E3E9F0] border-b border-slate-300 flex items-center gap-1">
-            <input type="text" placeholder="Cari menu / outlet..." onfocus="switchTab('customer')" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded-xs focus:outline-none" />
-            <button type="button" onclick="switchTab('customer')" class="px-2 py-1 bg-[#4A729A] text-white text-[10px] font-bold rounded-xs shrink-0">Search</button>
+            <input type="text" placeholder="Cari menu / outlet..." onfocus="openCustomerDatabase()" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded-xs focus:outline-none" />
+            <button type="button" onclick="openCustomerDatabase()" class="px-2 py-1 bg-[#4A729A] text-white text-[10px] font-bold rounded-xs shrink-0 cursor-pointer">Search</button>
           </div>
 
           <div class="px-2.5 py-1.5 bg-[#D5DFEA] border-b border-slate-300 flex items-center justify-between gap-1">
@@ -127,22 +127,10 @@
                           <span class="truncate">Live Map Tracking</span>
                         </button>
                       </li>
-                      <li>
-                        <button type="button" data-sidebar-leaf="customer" onclick="selectSidebarLeaf(this); switchTab('customer')" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Salesman Callsheet</span>
-                        </button>
-                      </li>
-                      <li>
-                        <button type="button" data-sidebar-leaf="laporan" onclick="selectSidebarLeaf(this); switchTab('laporan')" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Daily Visit Report</span>
-                        </button>
-                      </li>
                     </ul>
                   </li>
 
-                  <!-- Customer Data MNT. -->
+                  <!-- Customer Data MNT. (TERPISAH KE cust-detail-inquiry.js) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('masterDataSubmenu', 'masterDataToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="masterDataToggleIcon" class="gnis-pm-icon">−</span>
@@ -158,7 +146,7 @@
                     </ul>
                   </li>
 
-                  <!-- Master Program MNT. -->
+                  <!-- Master Program MNT. (TERPISAH KE program-detail-view.js) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('masterDataProgramSubmenu', 'masterDataProgramToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="masterDataProgramToggleIcon" class="gnis-pm-icon">−</span>
@@ -174,7 +162,7 @@
                     </ul>
                   </li>
 
-                  <!-- Report MNT. (MENU BARU) -->
+                  <!-- Report MNT. (TERPISAH KE sales-detail-view.js) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('reportMntSubmenu', 'reportMntToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="reportMntToggleIcon" class="gnis-pm-icon">−</span>
@@ -460,76 +448,14 @@
             </div>
           </section>
 
-          <!-- TAB 2: CUSTOMER CALLSHEET -->
-          <section id="tab-customer" class="hidden p-2.5 sm:p-3 space-y-3">
-            <div class="border border-slate-300 bg-[#F8FAFC] p-3 space-y-2.5">
-              <div class="flex items-center justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="gnis-section-title">
-                    <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span>
-                    <span>Salesman Callsheet Inquiry</span>
-                  </div>
-                  <p id="callsheetFilterSubtitle" class="text-[10px] font-semibold text-slate-500 mt-0.5 truncate">Filter Callsheet • Kolom G (REG): -</p>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <button id="refreshCallsheetBtn" type="button" class="px-2.5 py-1 rounded-xs bg-white border border-slate-300 hover:bg-slate-100 text-[10.5px] font-bold text-slate-700">Refresh</button>
-                  <button id="toggleSearchBtn" type="button" class="px-2.5 py-1 rounded-xs bg-[#4A729A] text-white text-[10.5px] font-bold">Search</button>
-                </div>
-              </div>
-              <div id="searchBarWrap" class="hidden">
-                <input id="outletSearchInput" type="text" placeholder="Ketik kode, region, atau nama outlet..." class="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-xs focus:outline-none focus:border-blue-500" />
-              </div>
-              <div class="grid grid-cols-4 gap-1.5">
-                <button type="button" data-filter="Sukses" class="filter-pill bg-emerald-50 border border-emerald-300 rounded-xs py-1 px-2 flex items-center justify-between"><span class="text-[9px] font-extrabold text-emerald-700">SUKSES</span><span id="countSuksesPill" class="text-[10px] font-extrabold text-emerald-700">0</span></button>
-                <button type="button" data-filter="Pending" class="filter-pill bg-amber-50 border border-amber-300 rounded-xs py-1 px-2 flex items-center justify-between"><span class="text-[9px] font-extrabold text-amber-700">PENDING</span><span id="countPendingPill" class="text-[10px] font-extrabold text-amber-700">0</span></button>
-                <button type="button" data-filter="Belum" class="filter-pill bg-rose-50 border border-rose-300 rounded-xs py-1 px-2 flex items-center justify-between"><span class="text-[9px] font-extrabold text-rose-700">BELUM</span><span id="countBelumPill" class="text-[10px] font-extrabold text-rose-700">0</span></button>
-                <button type="button" data-filter="ALL" class="filter-pill ring-1 ring-blue-600 bg-blue-50 border border-blue-300 rounded-xs py-1 px-2 flex items-center justify-between"><span class="text-[9px] font-extrabold text-blue-700">TOTAL</span><span id="countTotalPill" class="text-[10px] font-extrabold text-blue-700">0</span></button>
-              </div>
-              <div class="bg-white border border-slate-300 px-2.5 py-1.5 flex items-center justify-between">
-                <span class="text-[10.5px] font-bold text-slate-700">Simulasi Dekat Outlet (Radius &lt; 50m)</span>
-                <label class="relative inline-flex items-center cursor-pointer">
-                  <input id="nearRadiusToggle" type="checkbox" class="sr-only peer" />
-                  <div class="w-8 h-4 bg-slate-300 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
-                </label>
-              </div>
-            </div>
-            <div id="outletListContainer" class="space-y-2"></div>
-          </section>
-
-          <!-- TAB 3: DAILY VISIT REPORT -->
-          <section id="tab-laporan" class="hidden p-2.5 sm:p-3 space-y-3">
-            <div class="border border-slate-300 bg-[#F8FAFC] p-3 space-y-2.5">
-              <div class="flex items-center justify-between">
-                <div class="gnis-section-title">
-                  <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span>
-                  <span>Daily Activity &amp; Visit Report (<span id="reportDateLabel">Hari Ini</span>)</span>
-                </div>
-                <span id="dailyPerfPercent" class="text-xs font-extrabold text-blue-700">0%</span>
-              </div>
-              <div class="grid grid-cols-2 md:grid-cols-6">
-                <div class="gnis-label-cell">Check-In Time</div><div class="gnis-value-cell font-mono text-emerald-700" id="reportCheckInTime">--:--:--</div>
-                <div class="gnis-label-cell">Check-Out Time</div><div class="gnis-value-cell font-mono text-rose-600" id="reportCheckOutTime">--:--</div>
-                <div class="gnis-label-cell">Work Duration</div><div class="gnis-value-cell text-blue-700" id="reportDurationPill">0 Jam 0 Mnt</div>
-                <div class="gnis-label-cell">Target REG</div><div class="gnis-value-cell" id="statTotalVisit">0</div>
-                <div class="gnis-label-cell">Visit Sukses</div><div class="gnis-value-cell text-emerald-700" id="statSuksesVisit">0</div>
-                <div class="gnis-label-cell">Visit Pending</div><div class="gnis-value-cell text-amber-600" id="statPendingVisit">0</div>
-              </div>
-              <div class="w-full h-2 bg-slate-200 rounded-xs overflow-hidden"><div id="dailyPerfBar" class="h-full bg-[#3A5F85] transition-all duration-500" style="width: 0%;"></div></div>
-            </div>
-            <div class="border border-slate-300 bg-white p-3 space-y-2">
-              <div class="gnis-section-title"><span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span><span>Detail Kunjungan Hari Ini</span></div>
-              <div id="todayVisitList" class="text-xs text-slate-500">Belum ada kunjungan hari ini.</div>
-            </div>
-          </section>
-
-          <!-- TAB 4: SETTING MY ENVIRONMENT -->
+          <!-- TAB: SETTING MY ENVIRONMENT -->
           <section id="tab-profile" class="hidden p-2.5 sm:p-3 space-y-4">
             <div>
               <div class="gnis-section-title mb-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span><span>ST.Info</span></div>
               <div class="border border-slate-300 bg-[#F8FAFC] p-3 flex flex-col sm:flex-row gap-3 items-start">
                 <div class="flex flex-col items-center gap-1.5 shrink-0 mx-auto sm:mx-0">
                   <div id="profileAvatarWrapper" class="w-24 h-28 border border-slate-300 bg-[#E2E8F0] flex items-center justify-center text-blue-600 overflow-hidden"></div>
-                  <button id="openProfileCameraTabBtn" type="button" class="w-full py-1 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-[10px] font-bold text-slate-700 rounded-xs">📷 Ganti Foto</button>
+                  <button id="openProfileCameraTabBtn" type="button" class="w-full py-1 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-[10px] font-bold text-slate-700 rounded-xs cursor-pointer">📷 Ganti Foto</button>
                 </div>
                 <div class="flex-1 w-full grid grid-cols-2 lg:grid-cols-6">
                   <div class="gnis-label-cell">Employee No.</div><div class="gnis-value-cell bg-sky-100/80 text-blue-900" id="profNik">-</div>
@@ -553,17 +479,17 @@
               </div>
             </div>
             <div class="pt-2">
-              <button id="logoutBtn" type="button" class="w-full sm:w-auto px-6 py-2.5 rounded-xs bg-[#E06666] hover:bg-rose-600 text-white font-extrabold text-xs tracking-wider flex items-center justify-center gap-2 shadow transition">
+              <button id="logoutBtn" type="button" class="w-full sm:w-auto px-6 py-2.5 rounded-xs bg-[#E06666] hover:bg-rose-600 text-white font-extrabold text-xs tracking-wider flex items-center justify-center gap-2 shadow transition cursor-pointer">
                 <span>SIGN-OUT SYSTEM</span>
               </button>
             </div>
           </section>
 
-          <!-- TAB 5: MY MENU VIEWER (CCTV / LINKS) -->
+          <!-- TAB: MY MENU VIEWER (CCTV / LINKS) -->
           <section id="tab-mymenu-viewer" class="hidden flex-1 flex-col min-h-0 h-full overflow-hidden p-2 gap-1.5">
             <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-3 py-1 flex items-center justify-between gap-2 shrink-0">
               <span class="text-xs font-extrabold text-[#2B547E] truncate" id="myMenuViewerTitle">📄 Document Viewer</span>
-              <button type="button" onclick="resetAllMenuModules(); switchTab('utama')" class="px-2.5 py-0.5 bg-slate-600 hover:bg-slate-700 text-white text-[10px] font-bold rounded-xs transition">✕ Tutup Viewer</button>
+              <button type="button" onclick="resetAllMenuModules(); switchTab('utama')" class="px-2.5 py-0.5 bg-slate-600 hover:bg-slate-700 text-white text-[10px] font-bold rounded-xs transition cursor-pointer">✕ Tutup Viewer</button>
             </div>
             <div class="flex-1 min-h-[520px] h-[calc(100vh-118px)] w-full bg-slate-950 border border-slate-300 rounded-xs overflow-hidden relative shadow-xs">
               <div id="cctvScannerOverlay" aria-hidden="true">
@@ -576,89 +502,16 @@
             </div>
           </section>
 
-          <!-- TAB 6: CUSTOMER DATABASE -->
-          <section id="tab-database" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]">
-            <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <span class="text-[11px] font-extrabold text-[#2B547E]">🗄️ Customer Detail Inquiry.</span>
-              <div class="flex items-center gap-1.5">
-                <button type="button" id="dbInquiryBtn" onclick="runCustomerDatabaseInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs cursor-pointer"><span id="dbInquiryLabel">Inquiry</span></button>
-                <button type="button" onclick="exportCustomerDatabaseCsv()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
-                <button type="button" onclick="switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
-              </div>
-            </div>
-            <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-4 gap-x-4 gap-y-1.5 text-[10.5px] shrink-0">
-              <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">AMO</label><select id="dbFilterAmo" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">REG</label><select id="dbFilterRegion" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">CUSTOMER</label><input type="text" id="dbFilterCustId" onkeyup="if(event.key==='Enter') filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs" /></div>
-              <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">KPP STATUS</label><select id="dbFilterKpp" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">WH</label><select id="dbFilterWh" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">CHANNEL</label><select id="dbFilterChannel" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">COMPANY</label><input type="text" id="dbFilterName" onkeyup="if(event.key==='Enter') filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs" /></div>
-              <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">OUTLET STATUS</label><select id="dbFilterStatus" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
-              <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span><span>Sales Customer MNT.</span><span id="dbShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span></div>
-              <button type="button" id="dbAddInquiryBtn" disabled onclick="loadMoreCustomerDatabase()" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed">Additional Inquiry</button>
-            </div>
-            <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-              <div id="dbLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/90 flex flex-col items-center justify-center gap-2"><span class="text-[11px] font-extrabold text-[#2B547E]">Retrieving Database...</span><span id="dbLoadingRowCounter" class="text-[10px]">0 / 0</span><span id="dbLoadingPercentText" class="text-[10px]">0%</span><div id="dbLoadingProgressBar" class="h-1.5 w-40 bg-blue-600"></div></div>
-              <div id="dbScrollContainer" onscroll="renderCustomerDatabaseTable()" class="w-full h-full overflow-x-scroll overflow-y-scroll">
-                <table id="customerDatabaseTable" class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
-                  <thead id="customerDatabaseTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300"></thead>
-                  <tbody id="customerDatabaseTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-
-          <!-- TAB 7: PROGRAM DETAIL VIEW -->
-          <section id="tab-salesdetail" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]">
-            <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <span class="text-[11px] font-extrabold text-[#2B547E]">📊 Salesman Program Detail View</span>
-              <div class="flex items-center gap-1.5">
-                <button type="button" id="sdInquiryBtn" onclick="runSalesDetailInquiry(false)" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs cursor-pointer"><span id="sdInquiryLabel">Inquiry</span></button>
-                <button type="button" onclick="exportSalesDetailCsv()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
-                <button type="button" id="sdPdfDownloadBtn" onclick="exportSalesDetailPdfZip()" class="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Pdf</button>
-                <button type="button" onclick="switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
-              </div>
-            </div>
-            <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 md:grid-cols-5 gap-x-2.5 gap-y-1.5 text-[10px] shrink-0">
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">AMO</label><select id="sdFilterAmo" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">REGION</label><select id="sdFilterRegion" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">CUSTOMER</label><input type="text" id="sdFilterCustId" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs" /></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">PROGRAM</label><select id="sdFilterProgram" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label><input type="date" id="sdFilterDateFrom" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" /></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">WH</label><select id="sdFilterWh" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">SALESMAN</label><input type="text" id="sdFilterSalesMan" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs" /></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">COMPANY</label><input type="text" id="sdFilterCustName" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs" /></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">LOYALTY</label><select id="sdFilterReward" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label><input type="date" id="sdFilterDateTo" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" /></div>
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
-              <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span><span>Salesman Program Detail</span><span id="sdShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span></div>
-              <button type="button" id="sdAddInquiryBtn" disabled onclick="runSalesDetailInquiry(true)" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed">Additional Inquiry (+5,000)</button>
-            </div>
-            <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-              <div id="sdLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/90 flex flex-col items-center justify-center gap-2"><span class="text-[11px] font-extrabold text-[#2B547E]">Retrieving Program Detail...</span><span id="sdLoadingRowCounter" class="text-[10px]">0 / 5.000</span><span id="sdLoadingPercentText" class="text-[10px]">0%</span><div id="sdLoadingProgressBar" class="h-1.5 w-40 bg-blue-600"></div></div>
-              <div id="sdScrollContainer" onscroll="renderSalesDetailTable()" class="w-full h-full overflow-x-scroll overflow-y-scroll">
-                <table id="salesDetailTable" class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
-                  <thead id="salesDetailTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300"></thead>
-                  <tbody id="salesDetailTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-
           <!-- TAB ORG CHART & USER MGMT -->
           <section id="tab-org-chart" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-white">
             <div id="orgChartSection" class="flex-1 flex flex-col bg-white min-h-0">
               <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex items-center justify-between gap-2 mb-1.5 shrink-0">
                 <span class="text-[11px] font-extrabold text-[#2B547E]">▶ Organization Structure &amp; Reporting Line</span>
                 <div class="flex items-center gap-1.5">
-                  <button id="btnOrgExpandAll" type="button" onclick="toggleAllOrgNodes(true)" class="px-2.5 py-0.5 bg-[#3A5F85] text-white text-[10px] font-bold rounded-xs">Expand All</button>
-                  <button id="btnOrgCollapseAll" type="button" onclick="toggleAllOrgNodes(false)" class="px-2.5 py-0.5 bg-white text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs">Collapse</button>
-                  <button id="btnOrgFullscreen" type="button" onclick="toggleOrgFullscreen()" class="px-2.5 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-xs">⛶ Full Screen</button>
-                  <button type="button" onclick="closeOrgChartModule(); switchTab('utama')" class="px-2.5 py-0.5 bg-[#D96B6B] text-white text-[10px] font-bold rounded-xs">Close</button>
+                  <button id="btnOrgExpandAll" type="button" onclick="toggleAllOrgNodes(true)" class="px-2.5 py-0.5 bg-[#3A5F85] text-white text-[10px] font-bold rounded-xs cursor-pointer">Expand All</button>
+                  <button id="btnOrgCollapseAll" type="button" onclick="toggleAllOrgNodes(false)" class="px-2.5 py-0.5 bg-white text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Collapse</button>
+                  <button id="btnOrgFullscreen" type="button" onclick="toggleOrgFullscreen()" class="px-2.5 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-xs cursor-pointer">⛶ Full Screen</button>
+                  <button type="button" onclick="closeOrgChartModule(); switchTab('utama')" class="px-2.5 py-0.5 bg-[#D96B6B] text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
                 </div>
               </div>
               <div id="orgTreeScrollBox" class="org-tree-scroll flex-1 h-full"><div id="orgScaleWrapper" class="org-scale-wrapper"><div id="orgChartRootContainer" class="org-tree"></div></div></div>
@@ -669,10 +522,10 @@
             <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0">
               <span class="text-[11px] font-extrabold text-[#2B547E]">🔐 User Management &amp; Access Control.</span>
               <div class="flex items-center gap-1.5">
-                <button type="button" id="orgTblInquiryBtn" onclick="runOrgTableInquiry(true)" class="px-2.5 py-1 bg-[#4A5568] text-white text-[10px] font-bold rounded-xs">Inquiry</button>
-                <button type="button" onclick="exportOrgTableExcel()" class="px-2.5 py-1 bg-white border border-slate-300 text-[10px] font-bold rounded-xs">Excel</button>
-                <button type="button" onclick="saveOrgAccessPermissions()" class="px-2.5 py-1 bg-[#2B547E] text-white text-[10px] font-bold rounded-xs">💾 Save Access</button>
-                <button type="button" onclick="closeOrgTableModule(); switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] text-white text-[10px] font-bold rounded-xs">Close</button>
+                <button type="button" id="orgTblInquiryBtn" onclick="runOrgTableInquiry(true)" class="px-2.5 py-1 bg-[#4A5568] text-white text-[10px] font-bold rounded-xs cursor-pointer">Inquiry</button>
+                <button type="button" onclick="exportOrgTableExcel()" class="px-2.5 py-1 bg-white border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
+                <button type="button" onclick="saveOrgAccessPermissions()" class="px-2.5 py-1 bg-[#2B547E] text-white text-[10px] font-bold rounded-xs cursor-pointer">💾 Save Access</button>
+                <button type="button" onclick="closeOrgTableModule(); switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
               </div>
             </div>
             <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-4 gap-2 text-[10.5px] shrink-0">
@@ -687,7 +540,7 @@
             </div>
             <div class="flex items-center justify-between px-1 text-[10.5px] shrink-0">
               <span id="orgTblShowingLabel" class="font-semibold text-slate-600">(0 / 0 rows loaded)</span>
-              <button type="button" onclick="openOrgAddModal()" class="px-2.5 py-1 bg-[#4A5568] text-white text-[10px] font-bold rounded-xs">+ Add User</button>
+              <button type="button" onclick="openOrgAddModal()" class="px-2.5 py-1 bg-[#4A5568] text-white text-[10px] font-bold rounded-xs cursor-pointer">+ Add User</button>
             </div>
             <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden">
               <div class="w-full h-full overflow-x-scroll overflow-y-scroll">
@@ -734,12 +587,111 @@
     <!-- Bottom Mobile 4-Tab Navigation Bar -->
     <nav class="md:hidden fixed bottom-0 left-0 right-0 w-full bg-[#3A5F85] text-white border-t border-slate-400 px-1 py-1.5 grid grid-cols-4 z-40 shadow-lg">
       <button type="button" data-tab="utama" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-0.5 text-amber-300"><span class="text-[9px] font-extrabold">MAP</span></button>
-      <button type="button" data-tab="customer" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/75"><span class="text-[9px] font-bold">CUSTOMER</span></button>
+      <button type="button" onclick="openCustomerDatabase()" class="flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/75"><span class="text-[9px] font-bold">CUSTOMER</span></button>
       <button type="button" onclick="openSalesmanSalesDetailView()" class="flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/75"><span class="text-[9px] font-bold">REPORT</span></button>
       <button type="button" data-tab="profile" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/75"><span class="text-[9px] font-bold">ENV / USER</span></button>
     </nav>
   </div>
   `;
+
+  // =========================================================================
+  // LAZY-LOADERS UNTUK 3 MODUL LAPORAN TERPISAH
+  // =========================================================================
+  window.openCustomerDatabase = async function () {
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=2026121303');
+    if (typeof window.mountCustDetailInquiryView === 'function') {
+      await window.mountCustDetailInquiryView();
+    }
+  };
+
+  window.openSalesDetailView = async function () {
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=2026121303');
+    if (typeof window.mountProgramDetailView === 'function') {
+      await window.mountProgramDetailView();
+    }
+  };
+
+  window.openSalesmanSalesDetailView = async function () {
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=2026121303');
+    if (typeof window.openSalesmanSalesDetailView === 'function') {
+      await window.openSalesmanSalesDetailView();
+    }
+  };
+
+  // =========================================================================
+  // HELPER SIDEBAR & TAB NAVIGATION
+  // =========================================================================
+  window.toggleAllSidebarTrees = function (expand) {
+    [
+      { list: 'rootPortalSubtree', icon: 'rootPortalToggleIcon' },
+      { list: 'fieldOperationSubmenu', icon: 'fieldOperationToggleIcon' },
+      { list: 'masterDataSubmenu', icon: 'masterDataToggleIcon' },
+      { list: 'masterDataProgramSubmenu', icon: 'masterDataProgramToggleIcon' },
+      { list: 'reportMntSubmenu', icon: 'reportMntToggleIcon' },
+      { list: 'controlMonitoringSubmenu', icon: 'controlMonitoringToggleIcon' },
+      { list: 'systemManagerSubmenu', icon: 'systemManagerToggleIcon' }
+    ].forEach(p => {
+      const listEl = document.getElementById(p.list);
+      const iconEl = document.getElementById(p.icon);
+      if (listEl) listEl.classList.toggle('hidden', !expand);
+      if (iconEl) iconEl.textContent = expand ? '−' : '+';
+    });
+  };
+
+  window.switchTab = function (tabName) {
+    const mainEl = document.querySelector('#appShell main');
+    if (mainEl) {
+      mainEl.classList.remove('overflow-hidden');
+      mainEl.classList.add('overflow-y-auto');
+    }
+
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-org-chart', 'tab-org-table'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+    });
+
+    ['utama', 'profile'].forEach(t => {
+      const el = document.getElementById(`tab-${t}`);
+      if (!el) return;
+      const isActive = t === tabName;
+      el.classList.toggle('hidden', !isActive);
+      if (t === 'utama') {
+        el.classList.toggle('flex', isActive);
+      }
+    });
+
+    document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(b => {
+      const active = b.dataset.tab === tabName;
+      b.classList.toggle('text-amber-300', active);
+      b.classList.toggle('text-white/75', !active);
+    });
+
+    const titles = {
+      utama: '[RMUM20101A] Sales-Portal > Live Map & Field Operation',
+      profile: '[RMUM20104A] My Environment Information > Setting My Environment'
+    };
+    if (typeof setSafeText === 'function') {
+      setSafeText('gnisBreadcrumbTitle', titles[tabName] || titles.utama);
+    }
+
+    if (tabName === 'utama') {
+      if (typeof updateCustomerCounters === 'function') updateCustomerCounters();
+      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
+      if (mapRef) {
+        setTimeout(() => {
+          mapRef.invalidateSize();
+          if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+          if (typeof renderSrPointsOnMap === 'function') renderSrPointsOnMap();
+        }, 120);
+      }
+    } else if (tabName === 'profile') {
+      if (typeof loadAndRenderOrgChart === 'function') loadAndRenderOrgChart();
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   let isMounted = false;
 
@@ -750,32 +702,12 @@
     const mountRoot = document.getElementById('dashboardMountRoot') || document.body;
     mountRoot.insertAdjacentHTML('beforeend', DASHBOARD_HTML);
 
-    // Bind event listener elemen-elemen dashboard yang baru di-inject
     document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    document.querySelectorAll('.filter-pill').forEach(pill => {
-      pill.addEventListener('click', () => {
-        state.activeFilter = pill.dataset.filter;
-        document.querySelectorAll('.filter-pill').forEach(p => {
-          p.classList.toggle('ring-2', p.dataset.filter === state.activeFilter);
-          p.classList.toggle('ring-blue-500', p.dataset.filter === state.activeFilter);
-        });
-        if (typeof renderOutlets === 'function') renderOutlets();
-      });
-    });
-
-    document.getElementById('toggleSearchBtn')?.addEventListener('click', () => {
-      document.getElementById('searchBarWrap')?.classList.toggle('hidden');
-    });
-    document.getElementById('outletSearchInput')?.addEventListener('input', e => {
-      state.searchQuery = e.target.value;
-      if (typeof renderOutlets === 'function') renderOutlets();
-    });
-    document.getElementById('nearRadiusToggle')?.addEventListener('change', e => {
-      state.nearRadiusMode = e.target.checked;
-      if (typeof renderOutlets === 'function') renderOutlets();
+    document.getElementById('openProfileCameraTabBtn')?.addEventListener('click', () => {
+      if (typeof openProfileCameraModal === 'function') openProfileCameraModal();
     });
 
     const syncBtnEl = document.getElementById('syncBtn');
@@ -797,17 +729,20 @@
       state.selectedTargetOutletId = null;
       state.hasAutoZoomedToNearest = false;
       if (typeof startLiveGpsTracking === 'function') startLiveGpsTracking(true);
-      if (state.lat !== null && state.lng !== null && window.gojekMap) {
-        window.gojekMap.flyTo([state.lat, state.lng], 19, { animate: true, duration: 0.8 });
+      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
+      if (state.lat !== null && state.lng !== null && mapRef) {
+        mapRef.flyTo([state.lat, state.lng], 19, { animate: true, duration: 0.8 });
       }
-      showToast('Memperbarui titik GPS real-time Anda...', 'info');
+      if (typeof showToast === 'function') showToast('Memperbarui titik GPS real-time Anda...', 'info');
     });
 
     document.getElementById('customZoomInBtn')?.addEventListener('click', () => {
-      if (window.gojekMap) window.gojekMap.zoomIn();
+      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
+      if (mapRef) mapRef.zoomIn();
     });
     document.getElementById('customZoomOutBtn')?.addEventListener('click', () => {
-      if (window.gojekMap) window.gojekMap.zoomOut();
+      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
+      if (mapRef) mapRef.zoomOut();
     });
 
     document.getElementById('toggleFullscreenMapBtn')?.addEventListener('click', () => {
@@ -818,7 +753,8 @@
       mapBox.classList.toggle('z-[9990]', isFs);
       mapBox.classList.toggle('w-screen', isFs);
       mapBox.classList.toggle('h-screen', isFs);
-      if (window.gojekMap) setTimeout(() => window.gojekMap.invalidateSize(), 120);
+      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
+      if (mapRef) setTimeout(() => mapRef.invalidateSize(), 120);
     });
 
     document.getElementById('logoutBtn')?.addEventListener('click', () => {
@@ -826,11 +762,11 @@
       state.currentUser = null;
       document.getElementById('appShell')?.classList.add('hidden');
       document.getElementById('loginScreen')?.classList.remove('hidden');
-      showToast('Anda telah keluar dari sesi.', 'info');
+      if (typeof showToast === 'function') showToast('Anda telah keluar dari sesi.', 'info');
     });
 
-    setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
-    setAppThemeColor(localStorage.getItem('qmaps_theme_color') || 'blue');
-    setAppScreenScale(localStorage.getItem('qmaps_screen_scale') || '100');
+    if (typeof setAppThemeMode === 'function') setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
+    if (typeof setAppThemeColor === 'function') setAppThemeColor(localStorage.getItem('qmaps_theme_color') || 'blue');
+    if (typeof setAppScreenScale === 'function') setAppScreenScale(localStorage.getItem('qmaps_screen_scale') || '100');
   };
 })();

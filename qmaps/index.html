@@ -609,7 +609,9 @@
       if (barEl) barEl.classList.toggle('is-expanded', !isHidden);
     }
     function selectSidebarLeaf(btn) {
-      if (typeof window.closeCctvViewerModule === 'function') window.closeCctvViewerModule();
+      if (typeof window.hideAllWorkspaceSections === 'function') {
+        window.hideAllWorkspaceSections();
+      }
       document.querySelectorAll('[data-sidebar-leaf]').forEach(el => el.classList.remove('is-active'));
       if (btn) btn.classList.add('is-active');
     }

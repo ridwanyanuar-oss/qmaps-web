@@ -598,21 +598,21 @@
   // LAZY-LOADERS UNTUK 3 MODUL LAPORAN TERPISAH
   // =========================================================================
   window.openCustomerDatabase = async function () {
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612121832');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612121840');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
   };
 
   window.openSalesDetailView = async function () {
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612121832');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612121840');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
   };
 
   window.openSalesmanSalesDetailView = async function () {
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612121832');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612121840');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }

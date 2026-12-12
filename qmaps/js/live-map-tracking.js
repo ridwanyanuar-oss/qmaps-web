@@ -1,0 +1,816 @@
+// =========================================================================
+// QMAPS MODULE: LIVE MAP TRACKING, 3D VEHICLES, RADAR & ROUTING
+// =========================================================================
+(function () {
+  window.__QMAPS_LIVE_MAP_LOADED__ = true;
+
+  // =======================================================================
+  // 1. IKON KENDARAAN 3D & OUTLET SVG
+  // =======================================================================
+  window.getGoCarVan3DSvg = function (w = 52, h = 78) {
+    return `
+      <svg viewBox="0 0 110 130" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="gmapVanRoof" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FFFFFF"/><stop offset="60%" stop-color="#F1F5F9"/><stop offset="100%" stop-color="#CBD5E1"/>
+          </linearGradient>
+          <linearGradient id="gmapVanSide" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#CBD5E1"/><stop offset="100%" stop-color="#64748B"/>
+          </linearGradient>
+          <linearGradient id="gmapVanGlass" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#0F172A"/><stop offset="55%" stop-color="#1E293B"/><stop offset="100%" stop-color="#38BDF8"/>
+          </linearGradient>
+          <linearGradient id="gmapOceanStripe" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#0284C7"/><stop offset="100%" stop-color="#0369A1"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="56" cy="74" rx="34" ry="50" fill="#020617" opacity="0.34"/>
+        <rect x="20" y="34" width="9" height="20" rx="4" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+        <rect x="81" y="34" width="9" height="20" rx="4" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+        <rect x="20" y="84" width="9" height="20" rx="4" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+        <rect x="81" y="84" width="9" height="20" rx="4" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+        <rect x="24" y="18" width="62" height="102" rx="18" fill="url(#gmapVanSide)" stroke="#334155" stroke-width="1.5"/>
+        <path d="M24 44 L13 47 L15 53 L24 50 Z" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.4"/>
+        <path d="M86 44 L97 47 L95 53 L86 50 Z" fill="#FFFFFF" stroke="#0284C7" stroke-width="1.4"/>
+        <rect x="27" y="13" width="56" height="98" rx="16" fill="url(#gmapVanRoof)" stroke="#64748B" stroke-width="1.3"/>
+        <path d="M31 16 Q38 13 44 17 L41 21 L30 20 Z" fill="#FEF08A" stroke="#F59E0B" stroke-width="0.8"/>
+        <path d="M79 16 Q72 13 66 17 L69 21 L80 20 Z" fill="#FEF08A" stroke="#F59E0B" stroke-width="0.8"/>
+        <path d="M31 35 Q55 28 79 35 L75 53 Q55 49 35 53 Z" fill="url(#gmapVanGlass)"/>
+        <rect x="33" y="55" width="44" height="44" rx="7" fill="#FFFFFF" stroke="#7DD3FC" stroke-width="1.3"/>
+        <rect x="34" y="56" width="4.5" height="42" rx="2" fill="url(#gmapOceanStripe)"/>
+        <rect x="71.5" y="56" width="4.5" height="42" rx="2" fill="url(#gmapOceanStripe)"/>
+        <text x="55" y="81" text-anchor="middle" fill="#0369A1" font-family="system-ui, sans-serif" font-weight="900" font-size="12.5" letter-spacing="1.4">ESSE</text>
+        <path d="M36 101 Q55 104 74 101 L77 109 Q55 113 33 109 Z" fill="url(#gmapVanGlass)"/>
+        <rect x="31" y="113" width="11" height="3.8" rx="1.8" fill="#EF4444"/>
+        <rect x="68" y="113" width="11" height="3.8" rx="1.8" fill="#EF4444"/>
+      </svg>
+    `;
+  };
+
+  window.getPoliceCar3DSvg = function (w = 50, h = 76) {
+    return `
+      <svg viewBox="0 0 110 130" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="gmapPolBody" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FFFFFF"/><stop offset="65%" stop-color="#E2E8F0"/><stop offset="100%" stop-color="#94A3B8"/>
+          </linearGradient>
+          <linearGradient id="gmapPolNavy" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#020617"/><stop offset="50%" stop-color="#1E293B"/><stop offset="100%" stop-color="#0F172A"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="56" cy="74" rx="34" ry="50" fill="#020617" opacity="0.38"/>
+        <rect x="20" y="34" width="9" height="20" rx="4" fill="#020617" stroke="#475569" stroke-width="1.2"/>
+        <rect x="81" y="34" width="9" height="20" rx="4" fill="#020617" stroke="#475569" stroke-width="1.2"/>
+        <rect x="20" y="84" width="9" height="20" rx="4" fill="#020617" stroke="#475569" stroke-width="1.2"/>
+        <rect x="81" y="84" width="9" height="20" rx="4" fill="#020617" stroke="#475569" stroke-width="1.2"/>
+        <rect x="24" y="18" width="62" height="102" rx="18" fill="#334155" stroke="#0F172A" stroke-width="1.6"/>
+        <rect x="27" y="13" width="56" height="98" rx="16" fill="url(#gmapPolBody)" stroke="#1E293B" stroke-width="1.4"/>
+        <path d="M31 15 Q55 11 79 15 L75 36 Q55 32 35 36 Z" fill="url(#gmapPolNavy)"/>
+        <path d="M31 37 Q55 31 79 37 L74 54 Q55 50 36 54 Z" fill="#0F172A"/>
+        <rect x="33" y="55" width="44" height="42" rx="8" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
+        <rect x="31" y="63" width="48" height="9.5" rx="4" fill="#020617" stroke="#64748B" stroke-width="1.1"/>
+        <rect x="33.5" y="65" width="17" height="5.5" rx="2" fill="#EF4444"/>
+        <rect x="52" y="65" width="6" height="5.5" rx="1" fill="#FFFFFF"/>
+        <rect x="59.5" y="65" width="17" height="5.5" rx="2" fill="#2563EB"/>
+        <text x="55" y="87" text-anchor="middle" fill="#0F172A" font-family="system-ui, sans-serif" font-weight="900" font-size="10" letter-spacing="1.2">POLICE</text>
+        <path d="M35 98 Q55 101 75 98 L77 109 Q55 113 33 109 Z" fill="url(#gmapPolNavy)"/>
+      </svg>
+    `;
+  };
+
+  window.getGoRideMotor3DSvg = function (w = 46, h = 64) {
+    return `
+      <svg viewBox="0 0 92 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="gmapBikeShell" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#7DD3FC"/><stop offset="50%" stop-color="#0284C7"/><stop offset="100%" stop-color="#0C4A6E"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="47" cy="64" rx="22" ry="42" fill="#020617" opacity="0.34"/>
+        <rect x="41" y="12" width="10" height="24" rx="5" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+        <rect x="40" y="82" width="12" height="24" rx="5" fill="#0F172A" stroke="#475569" stroke-width="1.2"/>
+        <path d="M40 16 L31 4 L61 4 L52 16 Z" fill="#FEF08A" opacity="0.52"/>
+        <path d="M36 23 Q46 15 56 23 L54 37 L38 37 Z" fill="url(#gmapBikeShell)" stroke="#082F49" stroke-width="1.2"/>
+        <rect x="21" y="34" width="50" height="5.5" rx="2.7" fill="#1E293B"/>
+        <path d="M34 65 L58 65 L54 92 L38 92 Z" fill="url(#gmapBikeShell)" stroke="#082F49" stroke-width="1.2"/>
+        <rect x="26" y="41" width="40" height="31" rx="15" fill="#0369A1" stroke="#082F49" stroke-width="1.3"/>
+        <circle cx="46" cy="52" r="14.5" fill="#0284C7" stroke="#082F49" stroke-width="1.4"/>
+        <path d="M34 46 Q46 39 58 46 Q55 51 46 50 Q37 51 34 46 Z" fill="#020617"/>
+      </svg>
+    `;
+  };
+
+  window.getRedMotor3DSvg = function (w = 34, h = 46) {
+    return `
+      <svg viewBox="0 0 92 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+        <ellipse cx="47" cy="64" rx="22" ry="42" fill="#020617" opacity="0.34"/>
+        <rect x="41" y="12" width="10" height="24" rx="5" fill="#0F172A"/>
+        <path d="M36 23 Q46 15 56 23 L54 37 L38 37 Z" fill="#DC2626" stroke="#7F1D1D" stroke-width="1.2"/>
+        <rect x="21" y="34" width="50" height="5.5" rx="2.7" fill="#1E293B"/>
+        <rect x="40" y="82" width="12" height="24" rx="5" fill="#0F172A"/>
+        <path d="M34 65 L58 65 L54 92 L38 92 Z" fill="#DC2626" stroke="#7F1D1D" stroke-width="1.2"/>
+        <rect x="26" y="41" width="40" height="31" rx="15" fill="#991B1B" stroke="#7F1D1D" stroke-width="1.3"/>
+        <circle cx="46" cy="52" r="14.5" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.4"/>
+        <path d="M34 46 Q46 39 58 46 Q55 51 46 50 Q37 51 34 46 Z" fill="#020617"/>
+      </svg>
+    `;
+  };
+
+  window.getRedVan3DSvg = function (w = 36, h = 52) {
+    return `
+      <svg viewBox="0 0 110 130" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
+        <ellipse cx="56" cy="74" rx="34" ry="50" fill="#020617" opacity="0.36"/>
+        <rect x="24" y="18" width="62" height="102" rx="18" fill="#7F1D1D" stroke="#450A0A" stroke-width="1.5"/>
+        <rect x="27" y="13" width="56" height="98" rx="16" fill="#DC2626" stroke="#7F1D1D" stroke-width="1.3"/>
+        <path d="M31 35 Q55 28 79 35 L75 53 Q55 49 35 53 Z" fill="#0F172A"/>
+        <rect x="33" y="55" width="44" height="44" rx="7" fill="#FEE2E2" stroke="#991B1B" stroke-width="1.3"/>
+        <text x="55" y="81" text-anchor="middle" fill="#991B1B" font-family="system-ui, sans-serif" font-weight="900" font-size="12">OFF</text>
+      </svg>
+    `;
+  };
+
+  window.getOutletStoreSvg = function (status, isSelectedTarget = false) {
+    let awningDark = '#DC2626', awningLight = '#FCA5A5', wallStroke = '#991B1B', doorFill = '#EF4444';
+    if (status === 'Sukses') {
+      awningDark = '#059669'; awningLight = '#6EE7B7'; wallStroke = '#065F46'; doorFill = '#10B981';
+    } else if (status === 'Pending') {
+      awningDark = '#D97706'; awningLight = '#FDE68A'; wallStroke = '#92400E'; doorFill = '#F59E0B';
+    }
+    if (isSelectedTarget) {
+      awningDark = '#0284C7'; awningLight = '#BAE6FD'; wallStroke = '#0C4A6E'; doorFill = '#0EA5E9';
+    }
+    const size = isSelectedTarget ? 28 : 24;
+    return `
+      <svg viewBox="0 0 44 44" width="${size}" height="${size}" style="width:${size}px;height:${size}px;display:block;" xmlns="http://www.w3.org/2000/svg">
+        <rect x="7" y="16" width="30" height="22" rx="2.5" fill="#FFFFFF" stroke="${wallStroke}" stroke-width="2"/>
+        <rect x="11" y="21" width="10" height="8" rx="1.2" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.3"/>
+        <rect x="24" y="21" width="9" height="16" rx="1.2" fill="${doorFill}" stroke="${wallStroke}" stroke-width="1.3"/>
+        <path d="M4 15 L8 7 L36 7 L40 15 Z" fill="${awningDark}" stroke="${wallStroke}" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M13 7 L11 15 L17 15 L18 7 Z" fill="${awningLight}"/>
+        <path d="M26 7 L27 15 L33 15 L31 7 Z" fill="${awningLight}"/>
+      </svg>
+    `;
+  };
+
+  // =======================================================================
+  // 2. RUMUS JARAK, BEARING & ESTIMASI PERJALANAN
+  // =======================================================================
+  window.calcDistanceMeters = function (lat1, lon1, lat2, lon2) {
+    if (lat1 === null || lon1 === null || lat2 === null || lon2 === null) return null;
+    const R = 6371000;
+    const toRad = deg => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  };
+
+  window.calcBearingDegrees = function (lat1, lon1, lat2, lon2) {
+    const toRad = deg => (deg * Math.PI) / 180;
+    const toDeg = rad => (rad * 180) / Math.PI;
+    const dLon = toRad(lon2 - lon1);
+    const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+    const x =
+      Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+      Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  };
+
+  window.formatDistanceText = function (meters) {
+    if (meters === null || isNaN(meters)) return 'Koordinat belum diisi';
+    if (meters < 1000) return `${meters} m`;
+    return `${(meters / 1000).toFixed(2).replace('.', ',')} km`;
+  };
+
+  window.formatTravelEstimate = function (meters) {
+    if (meters === null || isNaN(meters)) return 'Jarak tidak tersedia';
+    const roadMeters = Math.round(meters * 1.25);
+    const distStr = roadMeters < 1000 ? `${roadMeters} m` : `${(roadMeters / 1000).toFixed(1).replace('.', ',')} km`;
+    const totalMins = Math.max(1, Math.round((roadMeters / 1000) / 40 * 60));
+    const timeStr = totalMins < 60 ? `${totalMins} mnt` : `${Math.floor(totalMins / 60)} jam ${totalMins % 60} mnt`;
+    return `${distStr} • ±${timeStr}`;
+  };
+
+  // =======================================================================
+  // 3. STATE & LAYER PETA LEAFLET
+  // =======================================================================
+  let vehicleMarker = null;
+  let outletMarkersLayer = null;
+  let srMarkersLayer = null;
+  let cctvMarkersLayer = null;
+  let whMarkersLayer = null;
+  let srLaserLayer = null;
+  let routeOutlinePolyline = null;
+  let routePolyline = null;
+  let isFetchingRoute = false;
+
+  let radarDetectorMuted = localStorage.getItem('qmaps_radar_muted') === '1';
+  let radarDetectionRadiusMeters = Number(localStorage.getItem('qmaps_radar_radius_m') || 1000);
+  let currentRosterFilter = 'ALL';
+  let currentOutletSubFilter = 'ALL';
+  let isMapLeftDrawerHidden = localStorage.getItem('qmaps_map_drawer_hidden') === '1';
+
+  const QMAPS_WAREHOUSE_LOCATIONS = [
+    { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672451 },
+    { code: 'BTL', name: 'Batulicin_Wh', label: 'WH BATULICIN', lat: -3.415696, lng: 115.977721 },
+    { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384557 }
+  ];
+
+  function isUserVanUnit() {
+    const unitStr = (state.currentUser && state.currentUser.unit) ? state.currentUser.unit.toUpperCase() : 'MOTOR';
+    return unitStr.includes('VAN') || unitStr.includes('MOBIL') || unitStr.includes('CAR');
+  }
+
+  function isFieldStaffPosition(posRaw) {
+    const p = String(posRaw || '').toUpperCase().replace(/\s+/g, '-').trim();
+    return p === 'SR' || p.startsWith('SR-') || p === 'DRIVER' || p === 'MD';
+  }
+
+  function getMapElementZoomScale() {
+    if (!window.gojekMap) return 1;
+    const z = window.gojekMap.getZoom();
+    if (z >= 16) return 1.0;
+    if (z === 15) return 0.85;
+    if (z === 14) return 0.72;
+    if (z === 13) return 0.60;
+    if (z === 12) return 0.50;
+    if (z >= 10) return 0.40;
+    if (z >= 8) return 0.32;
+    return 0.25;
+  }
+
+  window.getActiveTargetOutletInfo = function (userLat, userLng) {
+    if (userLat === null || userLng === null) return null;
+    if (state.selectedTargetOutletId) {
+      const chosen = state.outlets.find(
+        o => String(o.id) === String(state.selectedTargetOutletId) && o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng)
+      );
+      if (chosen) {
+        return { outlet: chosen, distance: calcDistanceMeters(userLat, userLng, chosen.lat, chosen.lng), isManual: true };
+      }
+      state.selectedTargetOutletId = null;
+    }
+
+    let nearest = null;
+    let minDist = Infinity;
+    state.outlets.forEach(o => {
+      if (o.status !== 'Sukses' && o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng)) {
+        const d = calcDistanceMeters(userLat, userLng, o.lat, o.lng);
+        if (d !== null && d < minDist) {
+          minDist = d;
+          nearest = { outlet: o, distance: d, isManual: false };
+        }
+      }
+    });
+    return nearest;
+  };
+
+  window.fitMapToUserAndTargetOutlet = function (userLat, userLng, forceZoom = false) {
+    if (!window.gojekMap || userLat === null || userLng === null) return;
+    if (!forceZoom && state.hasAutoZoomedToNearest) return;
+    state.hasAutoZoomedToNearest = true;
+
+    const targetInfo = getActiveTargetOutletInfo(userLat, userLng);
+    if (targetInfo && targetInfo.outlet && targetInfo.outlet.lat !== null && targetInfo.outlet.lng !== null) {
+      const bounds = L.latLngBounds([[userLat, userLng], [targetInfo.outlet.lat, targetInfo.outlet.lng]]);
+      if (bounds.isValid()) {
+        window.gojekMap.fitBounds(bounds, { paddingTopLeft: [60, 65], paddingBottomRight: [60, 65], maxZoom: 17, animate: true, duration: 0.85 });
+        return;
+      }
+    }
+    window.gojekMap.setView([userLat, userLng], 17, { animate: false });
+  };
+
+  window.clearRouteLayers = function () {
+    if (!window.gojekMap) return;
+    if (routeOutlinePolyline) { window.gojekMap.removeLayer(routeOutlinePolyline); routeOutlinePolyline = null; }
+    if (routePolyline) { window.gojekMap.removeLayer(routePolyline); routePolyline = null; }
+  };
+
+  window.goToSelectedOutlet = function (outletId) {
+    const target = state.outlets.find(o => String(o.id) === String(outletId));
+    if (!target || target.lat === null || target.lng === null) {
+      if (typeof showToast === 'function') showToast('Koordinat outlet tidak valid.', 'warning');
+      return;
+    }
+    state.selectedTargetOutletId = String(target.id);
+    if (window.gojekMap) window.gojekMap.closePopup();
+    renderOutletsOnMap(false);
+    if (state.lat !== null && state.lng !== null) {
+      fitMapToUserAndTargetOutlet(state.lat, state.lng, true);
+      drawRouteToTargetOutlet(state.lat, state.lng, true);
+    } else if (window.gojekMap) {
+      window.gojekMap.setView([target.lat, target.lng], 16, { animate: false });
+    }
+    if (typeof showToast === 'function') showToast(`Rute diarahkan ke ${target.id} – ${target.name} (REG: ${target.reg})`, 'success');
+  };
+
+  window.drawRouteToTargetOutlet = async function (userLat, userLng) {
+    if (!window.gojekMap) return;
+    const targetInfo = getActiveTargetOutletInfo(userLat, userLng);
+    if (!targetInfo || !targetInfo.outlet) { clearRouteLayers(); return; }
+    const targetOutlet = targetInfo.outlet;
+    if (isFetchingRoute) return;
+    isFetchingRoute = true;
+    try {
+      const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${userLng},${userLat};${targetOutlet.lng},${targetOutlet.lat}?overview=full&geometries=geojson`);
+      const data = await res.json();
+      clearRouteLayers();
+      if (data.code === 'Ok' && data.routes && data.routes.length > 0) {
+        const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+        routePolyline = L.polyline([[userLat, userLng], ...coords, [targetOutlet.lat, targetOutlet.lng]], { color: '#00C817', weight: 5 }).addTo(window.gojekMap);
+      }
+    } catch (_) {} finally { isFetchingRoute = false; }
+  };
+
+  window.startNavigationTo = function (destLat, destLng) {
+    if (!window.gojekMap || state.lat === null || state.lng === null) return;
+    window.gojekMap.closePopup();
+    const headingDeg = calcBearingDegrees(state.lat, state.lng, destLat, destLng);
+    state.heading = headingDeg;
+    updateVehicleOnMap(state.lat, state.lng, headingDeg, false);
+    window.gojekMap.flyTo([state.lat, state.lng], 19, { animate: true, duration: 0.9 });
+  };
+
+  // =======================================================================
+  // 4. LAYER PICKER & INISIALISASI MAP
+  // =======================================================================
+  window.toggleMapLayerPicker = function () {
+    const bar = document.getElementById('mapLayerPickerBar');
+    if (bar) {
+      document.getElementById('radarRadiusMenu')?.classList.add('hidden');
+      bar.classList.toggle('hidden');
+    }
+  };
+
+  window.selectMapBaseLayer = function (layerKey) {
+    if (!window.gojekMap || !window.mapBaseLayers || !window.mapBaseLayers[layerKey]) return;
+    if (window.activeBaseLayerKey && window.mapBaseLayers[window.activeBaseLayerKey]) {
+      window.gojekMap.removeLayer(window.mapBaseLayers[window.activeBaseLayerKey]);
+    }
+    window.mapBaseLayers[layerKey].addTo(window.gojekMap);
+    window.activeBaseLayerKey = layerKey;
+
+    if (window.satelliteRoadLabelsLayer && window.satelliteLabelsLayer) {
+      if (layerKey === 'satellite') {
+        if (!window.gojekMap.hasLayer(window.satelliteRoadLabelsLayer)) window.satelliteRoadLabelsLayer.addTo(window.gojekMap);
+        if (!window.gojekMap.hasLayer(window.satelliteLabelsLayer)) window.satelliteLabelsLayer.addTo(window.gojekMap);
+      } else {
+        if (window.gojekMap.hasLayer(window.satelliteRoadLabelsLayer)) window.gojekMap.removeLayer(window.satelliteRoadLabelsLayer);
+        if (window.gojekMap.hasLayer(window.satelliteLabelsLayer)) window.gojekMap.removeLayer(window.satelliteLabelsLayer);
+      }
+    }
+  };
+
+  window.toggleMapOverlayLayer = function (overlayKey) {
+    if (!window.gojekMap || overlayKey !== 'traffic' || !window.trafficOverlayLayer) return;
+    window.isTrafficOverlayActive = !window.isTrafficOverlayActive;
+    if (window.isTrafficOverlayActive) {
+      window.trafficOverlayLayer.addTo(window.gojekMap);
+      if (typeof showToast === 'function') showToast('Layer Traffic diaktifkan', 'success');
+    } else {
+      window.gojekMap.removeLayer(window.trafficOverlayLayer);
+      if (typeof showToast === 'function') showToast('Layer Traffic dinonaktifkan', 'info');
+    }
+  };
+
+  window.initGojekMap = function () {
+    if (window.gojekMap) {
+      setTimeout(() => window.gojekMap.invalidateSize(), 150);
+      return;
+    }
+    const mapEl = document.getElementById('gojekLiveMap');
+    if (!mapEl) return;
+
+    const startLat = state.lat !== null ? state.lat : -3.31943;
+    const startLng = state.lng !== null ? state.lng : 114.59075;
+    const isWebDesktop = typeof isAndroidApkEnvironment === 'function' ? !isAndroidApkEnvironment() : true;
+
+    const map = L.map('gojekLiveMap', {
+      center: [startLat, startLng],
+      zoom: 17,
+      minZoom: 2,
+      maxZoom: 22,
+      worldCopyJump: true,
+      preferCanvas: false,
+      zoomControl: false,
+      attributionControl: false,
+      zoomAnimation: isWebDesktop,
+      fadeAnimation: isWebDesktop,
+      markerZoomAnimation: false
+    });
+    window.gojekMap = map;
+    if (typeof gojekMap !== 'undefined') gojekMap = map;
+
+    window.mapBaseLayers = {
+      default: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21 }),
+      dark: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21, className: 'qmaps-dark-tiles' }),
+      satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 17, maxZoom: 21 }),
+      terrain: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxNativeZoom: 17, maxZoom: 21 }),
+      transit: L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21 }),
+      biking: L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21 })
+    };
+
+    window.satelliteRoadLabelsLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+      { maxNativeZoom: 17, maxZoom: 22, opacity: 0.9, pane: 'overlayPane' }
+    );
+    window.satelliteLabelsLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      { maxNativeZoom: 17, maxZoom: 22, opacity: 1, pane: 'overlayPane' }
+    );
+
+    window.activeBaseLayerKey = 'satellite';
+    window.mapBaseLayers.satellite.addTo(map);
+    window.satelliteRoadLabelsLayer.addTo(map);
+    window.satelliteLabelsLayer.addTo(map);
+
+    window.trafficOverlayLayer = L.tileLayer('https://mt0.google.com/vt/lyrs=h@159000000,traffic|seconds_into_week:-1&style=3&x={x}&y={y}&z={z}', {
+      maxNativeZoom: 19,
+      maxZoom: 22,
+      opacity: 0.85
+    });
+
+    outletMarkersLayer = L.layerGroup().addTo(map);
+    srMarkersLayer = L.layerGroup().addTo(map);
+    cctvMarkersLayer = L.layerGroup().addTo(map);
+    whMarkersLayer = L.layerGroup().addTo(map);
+
+    map.on('zoomend', () => {
+      const el = document.getElementById('gojekLiveMap');
+      if (el) el.classList.toggle('show-outlet-labels', map.getZoom() >= 16);
+      if (state.lat !== null && state.lng !== null) updateVehicleOnMap(state.lat, state.lng, state.heading, false);
+      renderOutletsOnMap(false);
+      renderSrPointsOnMap();
+      renderCctvPointsOnMap();
+      renderWarehouseMarkersOnMap();
+    });
+
+    map.on('moveend', () => {
+      if (state.isSupervisorOrAbove) renderOutletsOnMap(false);
+    });
+
+    if (state.lat !== null && state.lng !== null) {
+      updateVehicleOnMap(state.lat, state.lng, state.heading, true);
+      fitMapToUserAndTargetOutlet(state.lat, state.lng, true);
+    }
+    renderOutletsOnMap(true);
+    renderSrPointsOnMap();
+    renderCctvPointsOnMap();
+    renderWarehouseMarkersOnMap();
+    setTimeout(() => { if (window.gojekMap) window.gojekMap.invalidateSize(true); }, 250);
+  };
+
+  // =======================================================================
+  // 5. VEHICLE, PEER SR, OUTLET & WAREHOUSE MARKERS
+  // =======================================================================
+  function buildVehiclePopupHtml() {
+    const u = state.currentUser || {};
+    const regCode = u.region || '-';
+    const userName = u.name || 'User Aktif';
+    const unitLabel = (u.unit || 'MOTOR').toUpperCase();
+    const whLabel = u.wh || '-';
+    const posLabel = u.position || '-';
+    const coordLabel = (state.lat !== null && state.lng !== null)
+      ? `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`
+      : (u.loginLocation || 'GPS Aktif');
+
+    return `
+      <div style="font-family:'Plus Jakarta Sans',sans-serif;min-width:175px;line-height:1.35;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+          <span style="background:#0284C7;color:#FFFFFF;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;">USER: ${regCode}</span>
+          <span style="background:#E0F2FE;color:#0369A1;font-size:9.5px;font-weight:800;padding:2px 6px;border-radius:6px;">${unitLabel}</span>
+        </div>
+        <div style="font-size:12px;font-weight:800;color:#0F172A;margin-top:2px;">${userName}</div>
+        <div style="font-size:10px;color:#475569;margin-top:2px;">${posLabel} • <b>${whLabel}</b></div>
+        <div style="font-size:9.5px;font-family:monospace;color:#059669;font-weight:700;margin-top:4px;padding-top:4px;border-top:1px solid #E2E8F0;">📍 ${coordLabel}</div>
+      </div>
+    `;
+  }
+
+  window.updateVehicleOnMap = function (lat, lng, headingDeg = null, centerMap = false) {
+    if (!window.gojekMap || lat === null || lng === null) return;
+    if (headingDeg !== null && !isNaN(headingDeg)) state.heading = headingDeg;
+
+    const pos = (state.currentUser && state.currentUser.position) ? String(state.currentUser.position).trim().toUpperCase() : '';
+    const isStandardSr = pos === 'SR-WS' || pos === 'SR-RT' || pos === 'SR-MO';
+    const isVan = isUserVanUnit();
+    const vehicleSvg = !isStandardSr ? getPoliceCar3DSvg() : (isVan ? getGoCarVan3DSvg() : getGoRideMotor3DSvg());
+    const regText = (state.currentUser && state.currentUser.region) ? state.currentUser.region : 'REG';
+
+    const zScale = getMapElementZoomScale();
+    const baseVehScale = 0.75 * zScale;
+    const showOwnBadge = !window.gojekMap || window.gojekMap.getZoom() >= 10;
+
+    if (!vehicleMarker) {
+      const iconHtml = `
+        <div id="ownVehicleScaleBox" style="width:96px;height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transform:scale(${baseVehScale.toFixed(3)});transform-origin:center center;">
+          <div id="floatingVehicleRegBadge" style="display:${showOwnBadge ? 'block' : 'none'};margin-bottom:2px;padding:1.5px 9px;border-radius:999px;background:rgba(15,23,42,0.42);color:#FFFFFF;font-size:9.5px;font-weight:800;border:1px solid rgba(125,211,252,0.65);white-space:nowrap;">${regText}</div>
+          <div style="position:relative;width:78px;height:78px;display:flex;align-items:center;justify-content:center;">
+            <div class="qmaps-red-radar-circle" style="width:68px;height:68px;"></div>
+            <div id="vehicleRotator" class="vehicle-rotator" style="position:relative;z-index:10;display:flex;align-items:center;justify-content:center;transform:rotate(${state.heading}deg);">${vehicleSvg}</div>
+          </div>
+        </div>
+      `;
+      const customIcon = L.divIcon({ html: iconHtml, className: 'gojek-vehicle-wrapper', iconSize: [96, 104], iconAnchor: [48, 62] });
+      vehicleMarker = L.marker([lat, lng], { icon: customIcon, zIndexOffset: 1000 }).bindPopup(buildVehiclePopupHtml()).addTo(window.gojekMap);
+    } else {
+      vehicleMarker.setLatLng([lat, lng]);
+      vehicleMarker.setPopupContent(buildVehiclePopupHtml());
+      const scaleBox = document.getElementById('ownVehicleScaleBox');
+      if (scaleBox) scaleBox.style.transform = `scale(${baseVehScale.toFixed(3)})`;
+      const rotator = document.getElementById('vehicleRotator');
+      if (rotator) {
+        rotator.innerHTML = vehicleSvg;
+        rotator.style.transform = `rotate(${state.heading}deg)`;
+      }
+    }
+
+    if (!state.hasAutoZoomedToNearest && (state.outlets.length > 0 || state.srPoints.length > 0)) {
+      fitMapToUserAndTargetOutlet(lat, lng, false);
+    } else if (centerMap) {
+      window.gojekMap.panTo([lat, lng], { animate: false });
+    }
+    renderSrPointsOnMap();
+    if (!state.isSupervisorOrAbove || state.selectedTargetOutletId) {
+      drawRouteToTargetOutlet(lat, lng);
+    }
+  };
+
+  window.renderWarehouseMarkersOnMap = function () {
+    if (!window.gojekMap || !whMarkersLayer) return;
+    whMarkersLayer.clearLayers();
+    const zScale = getMapElementZoomScale();
+
+    QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
+      const whIcon = L.divIcon({
+        html: `<div style="padding:2px 8px;border-radius:999px;background:rgba(2,6,23,0.85);color:#7DD3FC;font-size:9px;font-weight:800;border:1px solid #38BDF8;white-space:nowrap;transform:scale(${zScale.toFixed(3)});">🏢 ${wh.code} • WH</div>`,
+        className: 'gojek-vehicle-wrapper',
+        iconSize: [80, 24],
+        iconAnchor: [40, 12]
+      });
+      L.marker([wh.lat, wh.lng], { icon: whIcon, zIndexOffset: 920 })
+        .bindPopup(`<b>${wh.name}</b><br>📍 ${wh.lat.toFixed(6)}, ${wh.lng.toFixed(6)}`)
+        .addTo(whMarkersLayer);
+    });
+  };
+
+  window.renderCctvPointsOnMap = function () {
+    if (!window.gojekMap || !cctvMarkersLayer) return;
+    cctvMarkersLayer.clearLayers();
+  };
+
+  window.getOutletStatusColor = function (status, isTarget, isSpatialSelected = false) {
+    if (isSpatialSelected) return '#FACC15';
+    if (isTarget) return '#0284C7';
+    if (status === 'Sukses') return '#10B981';
+    if (status === 'Pending') return '#F59E0B';
+    return '#EF4444';
+  };
+
+  window.renderOutletsOnMap = function (recalcRoute = true) {
+    if (!window.gojekMap || !outletMarkersLayer) return;
+    outletMarkersLayer.clearLayers();
+
+    const currentZoom = window.gojekMap.getZoom();
+    const mapBounds = window.gojekMap.getBounds().pad(0.2);
+    const useLightweightDots = currentZoom <= 13;
+    const MAX_MAP_MARKERS = currentZoom <= 11 ? 300 : 180;
+    let renderedCount = 0;
+
+    state.outlets.forEach(outlet => {
+      if (outlet.lat === null || outlet.lng === null || isNaN(outlet.lat) || isNaN(outlet.lng)) return;
+      if (renderedCount >= MAX_MAP_MARKERS) return;
+      if (state.outlets.length > 100 && !mapBounds.contains([outlet.lat, outlet.lng])) return;
+      renderedCount++;
+
+      const isKpp = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
+      if (currentOutletSubFilter === 'KPP' && !isKpp) return;
+      if (currentOutletSubFilter === 'NON_KPP' && isKpp) return;
+
+      if (useLightweightDots) {
+        L.circleMarker([outlet.lat, outlet.lng], {
+          radius: 3.5,
+          fillColor: isKpp ? '#059669' : getOutletStatusColor(outlet.status, false),
+          color: '#FFFFFF',
+          weight: 0.8,
+          fillOpacity: 0.9
+        }).bindPopup(`<b>${outlet.id} • ${outlet.name}</b><br>REG: ${outlet.reg}`).addTo(outletMarkersLayer);
+      } else {
+        const pinIcon = L.divIcon({
+          html: `<div style="display:flex;flex-direction:column;align-items:center;"><span style="font-size:8.5px;font-weight:800;color:#0F172A;background:rgba(255,255,255,0.85);padding:0 4px;border-radius:4px;">${outlet.id}</span>${getOutletStoreSvg(outlet.status, false)}</div>`,
+          className: 'gojek-vehicle-wrapper',
+          iconSize: [70, 38],
+          iconAnchor: [35, 36]
+        });
+        L.marker([outlet.lat, outlet.lng], { icon: pinIcon })
+          .bindPopup(`<b>${outlet.id} • ${outlet.name}</b><br>REG: ${outlet.reg} • Status: ${outlet.status}`)
+          .addTo(outletMarkersLayer);
+      }
+    });
+
+    if (recalcRoute && state.lat !== null && state.lng !== null && state.selectedTargetOutletId) {
+      drawRouteToTargetOutlet(state.lat, state.lng, true);
+    }
+  };
+
+  // =======================================================================
+  // 6. RADAR, PEER SR & DRAWER ROSTER
+  // =======================================================================
+  function parseLatLngFlexible(u) {
+    if (!u || typeof u !== 'object') return null;
+    const directLat = Number(u.lat ?? u.latitude);
+    const directLng = Number(u.lng ?? u.longitude);
+    if (!isNaN(directLat) && !isNaN(directLng) && (directLat !== 0 || directLng !== 0)) {
+      return { lat: directLat, lng: directLng };
+    }
+    const rawStr = String(u.login_location || u.loginLocation || '').trim();
+    const match = rawStr.match(/(-?\d+\.\d+)\s*[,;\s]\s*(-?\d+\.\d+)/);
+    if (match) return { lat: Number(match[1]), lng: Number(match[2]) };
+    return null;
+  }
+
+  window.isUserActiveToday = function (u) {
+    if (!u) return false;
+    const rawDate = String(u.loginDate || '').trim();
+    if (!rawDate || rawDate === '-' || rawDate.toLowerCase().includes('belum')) return false;
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, '0');
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const yyyy = String(now.getFullYear());
+    return rawDate.includes(`${dd}/${mm}/${yyyy}`) || rawDate.includes(`${yyyy}-${mm}-${dd}`);
+  };
+
+  window.updateUserStatusListSummary = function () {
+    const users = Array.isArray(state.srPoints) ? state.srPoints : [];
+    const activeCount = users.filter(u => isUserActiveToday(u)).length;
+    const nonActiveCount = users.length - activeCount;
+    if (typeof setSafeText === 'function') {
+      setSafeText('drawerUserActiveBadge', activeCount);
+      setSafeText('drawerUserNonActiveBadge', nonActiveCount);
+      setSafeText('rosterCountAll', users.length);
+      setSafeText('rosterCountAct', activeCount);
+      setSafeText('rosterCountNon', nonActiveCount);
+    }
+  };
+
+  window.syncLiveActiveUsersFromServer = async function () {
+    if (!state.currentUser) return;
+    try {
+      const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
+      if (!resp.ok) return;
+      const json = await resp.json();
+      const rows = Array.isArray(json.users) ? json.users : [];
+      if (rows.length === 0) return;
+
+      state.srPoints = rows.map(u => {
+        const coords = parseLatLngFlexible(u);
+        return {
+          nik: String(u.nik || '').trim(),
+          name: u.name_sr || u.name || u.region || '-',
+          position: u.position || '',
+          amo: u.amo || '-',
+          region: u.region || '-',
+          wh: u.wh || '-',
+          nikLeader: String(u.nik_leader || '').trim(),
+          leader: u.leader || '-',
+          unit: u.unit || 'MOTOR',
+          profileUrl: u.profile_url || '',
+          loginDate: String(u.login_date || '').trim() || '-',
+          isLoggedIn: Boolean(coords),
+          lat: coords ? coords.lat : null,
+          lng: coords ? coords.lng : null
+        };
+      });
+      updateUserStatusListSummary();
+      renderSrPointsOnMap();
+    } catch (_) {}
+  };
+
+  setInterval(() => {
+    if (state.currentUser && !document.hidden) syncLiveActiveUsersFromServer();
+  }, 10000);
+
+  window.renderSrPointsOnMap = function () {
+    if (!window.gojekMap || !srMarkersLayer) return;
+    srMarkersLayer.clearLayers();
+    if (!srLaserLayer) srLaserLayer = L.layerGroup().addTo(window.gojekMap);
+    else srLaserLayer.clearLayers();
+
+    const u = state.currentUser || {};
+    const myNik = String(u.nik || '').trim();
+    const zScale = getMapElementZoomScale();
+
+    (state.srPoints || []).forEach(sr => {
+      if (sr.lat === null || sr.lng === null || String(sr.nik || '').trim() === myNik) return;
+      const posUp = String(sr.position || '').toUpperCase().trim();
+      const isAct = isUserActiveToday(sr);
+      const isVan = String(sr.unit || '').toUpperCase().includes('VAN');
+      const svg = !isFieldStaffPosition(posUp)
+        ? getPoliceCar3DSvg(34, 52)
+        : (isAct ? (isVan ? getGoCarVan3DSvg(34, 52) : getGoRideMotor3DSvg(34, 52)) : (isVan ? getRedVan3DSvg(34, 52) : getRedMotor3DSvg(34, 52)));
+
+      const srIcon = L.divIcon({
+        html: `<div style="display:flex;flex-direction:column;align-items:center;transform:scale(${zScale.toFixed(3)});"><span style="padding:1px 6px;border-radius:999px;background:rgba(15,23,42,0.75);color:#fff;font-size:8.5px;font-weight:800;white-space:nowrap;">${sr.region} • ${sr.name}</span>${svg}</div>`,
+        className: 'gojek-vehicle-wrapper',
+        iconSize: [96, 80],
+        iconAnchor: [48, 65]
+      });
+
+      L.marker([sr.lat, sr.lng], { icon: srIcon, zIndexOffset: 900 })
+        .bindPopup(`<b>${sr.name}</b> (${posUp} • ${sr.region})<br>WH: ${sr.wh}<br>📍 ${sr.lat.toFixed(5)}, ${sr.lng.toFixed(5)}`)
+        .addTo(srMarkersLayer);
+    });
+  };
+
+  window.toggleRadarRadiusMenu = function (e) {
+    if (e) e.stopPropagation();
+    document.getElementById('mapLayerPickerBar')?.classList.add('hidden');
+    document.getElementById('radarRadiusMenu')?.classList.toggle('hidden');
+  };
+
+  window.setRadarDetectionRadius = function (meters) {
+    radarDetectionRadiusMeters = Number(meters) || 1000;
+    localStorage.setItem('qmaps_radar_radius_m', String(radarDetectionRadiusMeters));
+    const lbl = document.getElementById('radarRadiusBtnLabel');
+    if (lbl) lbl.textContent = radarDetectionRadiusMeters >= 9999999 ? 'ALL' : `${radarDetectionRadiusMeters / 1000}KM`;
+    document.getElementById('radarRadiusMenu')?.classList.add('hidden');
+    renderSrPointsOnMap();
+  };
+
+  window.toggleRadarDetectorMute = function () {
+    radarDetectorMuted = !radarDetectorMuted;
+    localStorage.setItem('qmaps_radar_muted', radarDetectorMuted ? '1' : '0');
+    document.getElementById('radarUnmuteIcon')?.classList.toggle('hidden', radarDetectorMuted);
+    document.getElementById('radarMuteIcon')?.classList.toggle('hidden', !radarDetectorMuted);
+  };
+
+  window.toggleMapLeftDrawer = function () {
+    isMapLeftDrawerHidden = !isMapLeftDrawerHidden;
+    localStorage.setItem('qmaps_map_drawer_hidden', isMapLeftDrawerHidden ? '1' : '0');
+    const drawer = document.getElementById('mapLeftControlDrawer');
+    if (drawer) drawer.style.transform = isMapLeftDrawerHidden ? 'translateX(-44px)' : 'translateX(0px)';
+  };
+
+  window.closeAllMapSubDrawers = function () {
+    ['userRosterSubDrawer', 'outletRosterSubDrawer'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
+    });
+  };
+
+  window.toggleUserRosterSubDrawer = function (e) {
+    if (e) e.stopPropagation();
+    const sub = document.getElementById('userRosterSubDrawer');
+    if (!sub) return;
+    document.getElementById('outletRosterSubDrawer')?.classList.add('hidden');
+    const willOpen = sub.classList.contains('hidden');
+    sub.classList.toggle('hidden', !willOpen);
+    sub.classList.toggle('flex', willOpen);
+  };
+
+  window.toggleOutletRosterSubDrawer = function (e) {
+    if (e) e.stopPropagation();
+    const sub = document.getElementById('outletRosterSubDrawer');
+    if (!sub) return;
+    document.getElementById('userRosterSubDrawer')?.classList.add('hidden');
+    const willOpen = sub.classList.contains('hidden');
+    sub.classList.toggle('hidden', !willOpen);
+    sub.classList.toggle('flex', willOpen);
+    if (willOpen) renderOutletSubDrawerList();
+  };
+
+  window.setOutletSubDrawerFilter = function (mode) {
+    currentOutletSubFilter = mode;
+    renderOutletSubDrawerList();
+    renderOutletsOnMap(false);
+  };
+
+  window.setUserRosterFilter = function (mode) {
+    currentRosterFilter = mode;
+    renderSrPointsOnMap();
+  };
+
+  window.renderOutletSubDrawerList = function () {
+    const container = document.getElementById('outletSubDrawerCardsContainer');
+    if (!container) return;
+    const q = (document.getElementById('subDrawerOutletSearchInput')?.value || '').trim().toLowerCase();
+    const list = (state.outlets || []).filter(o => {
+      const isKpp = String(o.kppStatus || '').trim().toUpperCase() === 'KPP';
+      if (currentOutletSubFilter === 'KPP' && !isKpp) return false;
+      if (currentOutletSubFilter === 'NON_KPP' && isKpp) return false;
+      return !q || String(o.id || '').toLowerCase().includes(q) || String(o.name || '').toLowerCase().includes(q);
+    }).slice(0, 80);
+
+    container.innerHTML = list.map(o => `
+      <div onclick="goToSelectedOutlet('${String(o.id).replace(/'/g, "\\'")}')" class="px-2 py-1.5 rounded-lg bg-slate-950/40 hover:bg-slate-950/65 border border-white/15 cursor-pointer">
+        <div class="text-[8.5px] text-amber-200 truncate">${o.id}</div>
+        <div class="text-[9px] text-white truncate">${o.name}</div>
+        <div class="text-[7.5px] text-sky-300 truncate">${o.reg} • ${o.category}</div>
+      </div>
+    `).join('');
+  };
+})();

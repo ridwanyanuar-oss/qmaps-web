@@ -114,7 +114,7 @@
                 </div>
 
                 <ul id="rootPortalSubtree" class="gnis-tree-sub">
-                  <!-- Field Operation MNT. -->
+                  <!-- 1. Field Operation MNT. -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('fieldOperationSubmenu', 'fieldOperationToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="fieldOperationToggleIcon" class="gnis-pm-icon">−</span>
@@ -130,7 +130,7 @@
                     </ul>
                   </li>
 
-                  <!-- Customer Data MNT. (TERPISAH KE cust-detail-inquiry.js) -->
+                  <!-- 2. Customer Data MNT. (TERPISAH KE cust-detail-inquiry.js) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('masterDataSubmenu', 'masterDataToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="masterDataToggleIcon" class="gnis-pm-icon">−</span>
@@ -146,7 +146,23 @@
                     </ul>
                   </li>
 
-                  <!-- Master Program MNT. (TERPISAH KE program-detail-view.js) -->
+                  <!-- 3. Report MNT. (DI ATAS Master Program MNT. -> TERPISAH KE sales-detail-view.js) -->
+                  <li>
+                    <div onclick="toggleSidebarMenuGroup('reportMntSubmenu', 'reportMntToggleIcon')" class="gnis-tree-node font-semibold">
+                      <span id="reportMntToggleIcon" class="gnis-pm-icon">−</span>
+                      <span class="truncate">Report MNT.</span>
+                    </div>
+                    <ul id="reportMntSubmenu" class="gnis-tree-leaf-list">
+                      <li>
+                        <button type="button" data-sidebar-leaf="salesreport" onclick="selectSidebarLeaf(this); openSalesmanSalesDetailView()" class="gnis-tree-node w-full text-left">
+                          <span class="gnis-doc-icon">≡</span>
+                          <span class="truncate">Salesman Detail View</span>
+                        </button>
+                      </li>
+                    </ul>
+                  </li>
+
+                  <!-- 4. Master Program MNT. (TERPISAH KE program-detail-view.js) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('masterDataProgramSubmenu', 'masterDataProgramToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="masterDataProgramToggleIcon" class="gnis-pm-icon">−</span>
@@ -162,23 +178,7 @@
                     </ul>
                   </li>
 
-                  <!-- Report MNT. (TERPISAH KE sales-detail-view.js) -->
-                  <li>
-                    <div onclick="toggleSidebarMenuGroup('reportMntSubmenu', 'reportMntToggleIcon')" class="gnis-tree-node font-semibold">
-                      <span id="reportMntToggleIcon" class="gnis-pm-icon">−</span>
-                      <span class="truncate">Report MNT.</span>
-                    </div>
-                    <ul id="reportMntSubmenu" class="gnis-tree-leaf-list">
-                      <li>
-                        <button type="button" data-sidebar-leaf="salesreport" onclick="selectSidebarLeaf(this); openSalesmanSalesDetailView()" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Salesman Sales Detail View</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-
-                  <!-- Control Monitoring. -->
+                  <!-- 5. Control Monitoring. -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('controlMonitoringSubmenu', 'controlMonitoringToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="controlMonitoringToggleIcon" class="gnis-pm-icon">−</span>
@@ -626,8 +626,8 @@
       { list: 'rootPortalSubtree', icon: 'rootPortalToggleIcon' },
       { list: 'fieldOperationSubmenu', icon: 'fieldOperationToggleIcon' },
       { list: 'masterDataSubmenu', icon: 'masterDataToggleIcon' },
-      { list: 'masterDataProgramSubmenu', icon: 'masterDataProgramToggleIcon' },
       { list: 'reportMntSubmenu', icon: 'reportMntToggleIcon' },
+      { list: 'masterDataProgramSubmenu', icon: 'masterDataProgramToggleIcon' },
       { list: 'controlMonitoringSubmenu', icon: 'controlMonitoringToggleIcon' },
       { list: 'systemManagerSubmenu', icon: 'systemManagerToggleIcon' }
     ].forEach(p => {

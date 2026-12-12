@@ -10,131 +10,203 @@ const DEFAULT_CALLSHEET_81_HEADERS = [
   "OTP_Balasan"
 ];
 
+// Helper: Ambil daftar user dari D1, otomatis fallback ke /users-lvl.json jika D1 belum terisi/terhubung
+async function getAllOrgUsers(request, env) {
+  let dbUsers = [];
+  try {
+    if (env && env.DB) {
+      const { results } = await env.DB.prepare(
+        "SELECT * FROM org_structure ORDER BY amo ASC, wh ASC, position ASC, region ASC"
+      ).all();
+      if (Array.isArray(results) && results.length > 0) {
+        dbUsers = results;
+      }
+    }
+  } catch (_) {}
+
+  if (dbUsers.length > 0) {
+    return { users: dbUsers, source: "D1" };
+  }
+
+  // Fallback ke file statis users-lvl.json di folder ./qmaps
+  try {
+    if (env && env.ASSETS) {
+      const assetUrl = new URL("/users-lvl.json", request.url);
+      const assetRes = await env.ASSETS.fetch(new Request(assetUrl));
+      if (assetRes.ok) {
+        const rawJson = await assetRes.json();
+        const arr = Array.isArray(rawJson)
+          ? rawJson
+          : (rawJson.users || rawJson.records || []);
+
+        const normalized = arr.map(u => ({
+          nik: String(u.nik ?? u.NIK ?? u.Nik ?? "").trim(),
+          amo: String(u.amo ?? u.AMO ?? u.Amo ?? "").trim(),
+          wh: String(u.wh ?? u.WH ?? u.Wh ?? "").trim(),
+          chanel: String(u.chanel ?? u.channel ?? u.CH ?? "").trim(),
+          nik_leader: String(u.nik_leader ?? u.nikLeader ?? u["NIK LEADER"] ?? "").trim(),
+          leader: String(u.leader ?? u.LEADER ?? u.Leader ?? "").trim(),
+          region: String(u.region ?? u.REG ?? u.reg ?? "").trim(),
+          name_sr: String(u.name_sr ?? u.name ?? u.nama_sr ?? u["Nama SR"] ?? "").trim(),
+          position: String(u.position ?? u.POSITION ?? u.Position ?? "").trim(),
+          nik_driver: String(u.nik_driver ?? u.nikDriver ?? "").trim(),
+          driver: String(u.driver ?? u.DRIVER ?? "").trim(),
+          in_out: String(u.in_out ?? u.inOut ?? "").trim(),
+          unit: String(u.unit ?? u.UNIT ?? "MOTOR").trim(),
+          sr_whatsapp: String(u.sr_whatsapp ?? u.whatsapp ?? u.phone ?? "").trim(),
+          login_date: String(u.login_date ?? u.loginDate ?? "").trim(),
+          device_registration: String(u.device_registration ?? u.deviceId ?? "").trim(),
+          login_location: String(u.login_location ?? u.loginLocation ?? "").trim(),
+          profile_url: String(u.profile_url ?? u.photoUrl ?? u.urlprofile ?? "").trim()
+        }));
+
+        return { users: normalized, source: "ASSETS" };
+      }
+    }
+  } catch (_) {}
+
+  return { users: [], source: "NONE" };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
     // 1. Endpoint Sync Massal dari Google Sheets ke D1 (Callsheet / Customers)
     if (url.pathname === "/api/sync/customers" && request.method === "POST") {
-      const auth = request.headers.get("Authorization") || "";
-      if (auth !== "Bearer QMAPS_SYNC_2027") {
-        return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
-      }
-      const { headers, rows } = await request.json();
-
-      const stmt = env.DB.prepare(`
-        INSERT OR REPLACE INTO customers 
-        (id, customer, company, amo, wh, ch, reg, nama_sr, nik, channel, leader, latitude, longitude, kpp_status, phone, outlet_status, raw_json, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-
-      const now = new Date().toISOString();
-      const batch = [];
-
-      if (Array.isArray(headers) && headers.length > 0) {
-        batch.push(stmt.bind("__META_HEADERS__", "", "", "", "", "", "", "", "", "", "", null, null, "", "", "", JSON.stringify(headers), now));
-      }
-
-      if (Array.isArray(rows) && rows.length > 0) {
-        for (const r of rows) {
-          const rawArr = Array.isArray(r.rawRow) ? r.rawRow : [];
-          const full81Row = rawArr.length === 80
-            ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...rawArr]
-            : rawArr;
-
-          batch.push(stmt.bind(
-            r.id || "", r.customer || "", r.company || "", r.amo || "", r.wh || "", r.ch || "", r.reg || "",
-            r.nama_sr || "", r.nik || "", r.channel || "", r.leader || "",
-            r.latitude !== null && r.latitude !== "" ? Number(r.latitude) : null,
-            r.longitude !== null && r.longitude !== "" ? Number(r.longitude) : null,
-            r.kpp_status || "", r.phone || "", r.outlet_status || "Belum",
-            JSON.stringify(full81Row), now
-          ));
+      try {
+        const auth = request.headers.get("Authorization") || "";
+        if (auth !== "Bearer QMAPS_SYNC_2027") {
+          return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
         }
-      }
+        const { headers, rows } = await request.json();
 
-      if (batch.length > 0) await env.DB.batch(batch);
-      return Response.json({ success: true, inserted: Array.isArray(rows) ? rows.length : 0 });
+        const stmt = env.DB.prepare(`
+          INSERT OR REPLACE INTO customers 
+          (id, customer, company, amo, wh, ch, reg, nama_sr, nik, channel, leader, latitude, longitude, kpp_status, phone, outlet_status, raw_json, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        const now = new Date().toISOString();
+        const batch = [];
+
+        if (Array.isArray(headers) && headers.length > 0) {
+          batch.push(stmt.bind("__META_HEADERS__", "", "", "", "", "", "", "", "", "", "", null, null, "", "", "", JSON.stringify(headers), now));
+        }
+
+        if (Array.isArray(rows) && rows.length > 0) {
+          for (const r of rows) {
+            const rawArr = Array.isArray(r.rawRow) ? r.rawRow : [];
+            const full81Row = rawArr.length === 80
+              ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...rawArr]
+              : rawArr;
+
+            batch.push(stmt.bind(
+              r.id || "", r.customer || "", r.company || "", r.amo || "", r.wh || "", r.ch || "", r.reg || "",
+              r.nama_sr || "", r.nik || "", r.channel || "", r.leader || "",
+              r.latitude !== null && r.latitude !== "" ? Number(r.latitude) : null,
+              r.longitude !== null && r.longitude !== "" ? Number(r.longitude) : null,
+              r.kpp_status || "", r.phone || "", r.outlet_status || "Belum",
+              JSON.stringify(full81Row), now
+            ));
+          }
+        }
+
+        if (batch.length > 0) await env.DB.batch(batch);
+        return Response.json({ success: true, inserted: Array.isArray(rows) ? rows.length : 0 });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
     }
 
     // 2. Endpoint Baca Data Cepat (< 50ms) untuk Peta & Customer Inquiry (Identik 81 Kolom)
     if (url.pathname === "/api/customers") {
-      const regionsParam = url.searchParams.get("regions") || "";
-      const isAll = url.searchParams.get("all") === "1";
-      const includeRaw = url.searchParams.get("includeRaw") === "1";
-      const limit = Math.min(20000, parseInt(url.searchParams.get("limit") || "5000", 10));
-      const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
+      try {
+        const regionsParam = url.searchParams.get("regions") || "";
+        const isAll = url.searchParams.get("all") === "1";
+        const includeRaw = url.searchParams.get("includeRaw") === "1";
+        const limit = Math.min(20000, parseInt(url.searchParams.get("limit") || "5000", 10));
+        const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
 
-      const metaRow = includeRaw
-        ? await env.DB.prepare("SELECT raw_json FROM customers WHERE id = '__META_HEADERS__'").first()
-        : null;
-      const activeHeaders = metaRow && metaRow.raw_json
-        ? JSON.parse(metaRow.raw_json)
-        : DEFAULT_CALLSHEET_81_HEADERS;
+        const metaRow = includeRaw
+          ? await env.DB.prepare("SELECT raw_json FROM customers WHERE id = '__META_HEADERS__'").first()
+          : null;
+        const activeHeaders = metaRow && metaRow.raw_json
+          ? JSON.parse(metaRow.raw_json)
+          : DEFAULT_CALLSHEET_81_HEADERS;
 
-      const cols = includeRaw
-        ? "*"
-        : "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status";
+        const cols = includeRaw
+          ? "*"
+          : "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status";
 
-      const conds = ["id != '__META_HEADERS__'"];
-      const params = [];
+        const conds = ["id != '__META_HEADERS__'"];
+        const params = [];
 
-      if (!isAll && regionsParam) {
-        const regList = regionsParam.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
-        if (regList.length > 0) {
-          const placeholders = regList.map(() => "?").join(",");
-          conds.push(`UPPER(reg) IN (${placeholders})`);
-          params.push(...regList);
+        if (!isAll && regionsParam) {
+          const regList = regionsParam.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+          if (regList.length > 0) {
+            const placeholders = regList.map(() => "?").join(",");
+            conds.push(`UPPER(reg) IN (${placeholders})`);
+            params.push(...regList);
+          }
         }
+
+        const query = `SELECT ${cols} FROM customers WHERE ${conds.join(" AND ")} LIMIT ? OFFSET ?`;
+        params.push(limit, offset);
+
+        const { results } = await env.DB.prepare(query).bind(...params).all();
+        const mapped = (results || []).map(r => {
+          let fullRow = undefined;
+          if (includeRaw && r.raw_json) {
+            const parsed = JSON.parse(r.raw_json);
+            fullRow = Array.isArray(parsed) && parsed.length === 80
+              ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...parsed]
+              : parsed;
+          }
+          return {
+            id: r.id,
+            customer: r.customer,
+            name: r.company || r.customer || r.id,
+            company: r.company,
+            amo: r.amo,
+            wh: r.wh,
+            reg: r.reg,
+            srName: r.nama_sr,
+            srNik: r.nik,
+            category: r.channel || "Outlet",
+            channel: r.channel,
+            lat: r.latitude,
+            lng: r.longitude,
+            kppStatus: r.kpp_status,
+            phone: r.phone,
+            status: r.outlet_status || "Belum",
+            rawRow: fullRow
+          };
+        });
+
+        return Response.json({
+          success: true,
+          headers: activeHeaders,
+          customers: mapped
+        });
+      } catch (err) {
+        return Response.json({ success: true, headers: DEFAULT_CALLSHEET_81_HEADERS, customers: [], warning: err.message });
       }
-
-      const query = `SELECT ${cols} FROM customers WHERE ${conds.join(" AND ")} LIMIT ? OFFSET ?`;
-      params.push(limit, offset);
-
-      const { results } = await env.DB.prepare(query).bind(...params).all();
-      const mapped = (results || []).map(r => {
-        let fullRow = undefined;
-        if (includeRaw && r.raw_json) {
-          const parsed = JSON.parse(r.raw_json);
-          fullRow = Array.isArray(parsed) && parsed.length === 80
-            ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...parsed]
-            : parsed;
-        }
-        return {
-          id: r.id,
-          customer: r.customer,
-          name: r.company || r.customer || r.id,
-          company: r.company,
-          amo: r.amo,
-          wh: r.wh,
-          reg: r.reg,
-          srName: r.nama_sr,
-          srNik: r.nik,
-          category: r.channel || "Outlet",
-          channel: r.channel,
-          lat: r.latitude,
-          lng: r.longitude,
-          kppStatus: r.kpp_status,
-          phone: r.phone,
-          status: r.outlet_status || "Belum",
-          rawRow: fullRow
-        };
-      });
-
-      return Response.json({
-        success: true,
-        headers: activeHeaders,
-        customers: mapped
-      });
     }
 
     // 3. Endpoint Check-In Real-Time dari APK Mobile & Web
     if (url.pathname === "/api/checkin" && request.method === "POST") {
-      const body = await request.json();
-      await env.DB.prepare(
-        "UPDATE customers SET outlet_status = 'Sukses', updated_at = ? WHERE id = ?"
-      ).bind(new Date().toISOString(), body.customerId).run();
-      return Response.json({ success: true });
+      try {
+        const body = await request.json();
+        if (env && env.DB) {
+          await env.DB.prepare(
+            "UPDATE customers SET outlet_status = 'Sukses', updated_at = ? WHERE id = ?"
+          ).bind(new Date().toISOString(), body.customerId).run();
+        }
+        return Response.json({ success: true });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
     }
 
     // 3-BULK. Endpoint Bulk Edit Atribut Outlet dari Spatial Attribute Table (POST /api/customers/bulk-update)
@@ -151,9 +223,7 @@ export default {
           ? JSON.parse(metaRow.raw_json)
           : DEFAULT_CALLSHEET_81_HEADERS;
 
-        const { results: orgRows } = await env.DB.prepare(
-          "SELECT region, name_sr, nik, wh, amo, leader FROM org_structure"
-        ).all();
+        const { users: orgRows } = await getAllOrgUsers(request, env);
         const regLookup = {};
         for (const org of orgRows || []) {
           const rKey = String(org.region || "").trim().toUpperCase();
@@ -278,75 +348,79 @@ export default {
 
     // 3B. Endpoint Baca Cepat Program Detail (< 50ms) dari D1
     if (url.pathname === "/api/sales-detail") {
-      const amo = (url.searchParams.get("amo") || "ALL").toUpperCase();
-      const wh = (url.searchParams.get("wh") || "ALL").toUpperCase();
-      const reg = (url.searchParams.get("region") || "ALL").toUpperCase();
-      const salesMan = (url.searchParams.get("salesMan") || "").trim().toUpperCase();
-      const program = (url.searchParams.get("program") || "ALL").toUpperCase();
-      const reward = (url.searchParams.get("reward") || "ALL").toUpperCase();
-      const custId = (url.searchParams.get("custId") || "").trim().toUpperCase();
-      const custName = (url.searchParams.get("custName") || "").trim().toUpperCase();
-      const dateFrom = (url.searchParams.get("dateFrom") || "").trim();
-      const dateTo = (url.searchParams.get("dateTo") || "").trim();
-      const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
-      const limit = Math.min(5000, Math.max(1, parseInt(url.searchParams.get("limit") || "5000", 10)));
+      try {
+        const amo = (url.searchParams.get("amo") || "ALL").toUpperCase();
+        const wh = (url.searchParams.get("wh") || "ALL").toUpperCase();
+        const reg = (url.searchParams.get("region") || "ALL").toUpperCase();
+        const salesMan = (url.searchParams.get("salesMan") || "").trim().toUpperCase();
+        const program = (url.searchParams.get("program") || "ALL").toUpperCase();
+        const reward = (url.searchParams.get("reward") || "ALL").toUpperCase();
+        const custId = (url.searchParams.get("custId") || "").trim().toUpperCase();
+        const custName = (url.searchParams.get("custName") || "").trim().toUpperCase();
+        const dateFrom = (url.searchParams.get("dateFrom") || "").trim();
+        const dateTo = (url.searchParams.get("dateTo") || "").trim();
+        const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
+        const limit = Math.min(5000, Math.max(1, parseInt(url.searchParams.get("limit") || "5000", 10)));
 
-      const conds = ["uniq_id != '__META_HEADERS__'"];
-      const params = [];
+        const conds = ["uniq_id != '__META_HEADERS__'"];
+        const params = [];
 
-      if (amo !== "ALL") { conds.push("amo = ?"); params.push(amo); }
-      if (wh !== "ALL") { conds.push("wh = ?"); params.push(wh); }
-      if (reg !== "ALL") { conds.push("reg = ?"); params.push(reg); }
-      if (program !== "ALL") { conds.push("program = ?"); params.push(program); }
-      if (reward !== "ALL") { conds.push("reward = ?"); params.push(reward); }
-      if (dateFrom) { conds.push("tanggal >= ?"); params.push(dateFrom); }
-      if (dateTo) { conds.push("tanggal <= ?"); params.push(dateTo); }
-      if (salesMan) { conds.push("salesman LIKE ?"); params.push(`%${salesMan}%`); }
-      if (custId) { conds.push("cust_id LIKE ?"); params.push(`%${custId}%`); }
-      if (custName) { conds.push("cust_name LIKE ?"); params.push(`%${custName}%`); }
+        if (amo !== "ALL") { conds.push("amo = ?"); params.push(amo); }
+        if (wh !== "ALL") { conds.push("wh = ?"); params.push(wh); }
+        if (reg !== "ALL") { conds.push("reg = ?"); params.push(reg); }
+        if (program !== "ALL") { conds.push("program = ?"); params.push(program); }
+        if (reward !== "ALL") { conds.push("reward = ?"); params.push(reward); }
+        if (dateFrom) { conds.push("tanggal >= ?"); params.push(dateFrom); }
+        if (dateTo) { conds.push("tanggal <= ?"); params.push(dateTo); }
+        if (salesMan) { conds.push("salesman LIKE ?"); params.push(`%${salesMan}%`); }
+        if (custId) { conds.push("cust_id LIKE ?"); params.push(`%${custId}%`); }
+        if (custName) { conds.push("cust_name LIKE ?"); params.push(`%${custName}%`); }
 
-      const whereSql = "WHERE " + conds.join(" AND ");
+        const whereSql = "WHERE " + conds.join(" AND ");
 
-      const metaRow = await env.DB.prepare("SELECT raw_json FROM sales_detail WHERE uniq_id = '__META_HEADERS__'").first();
-      const headers = metaRow && metaRow.raw_json ? JSON.parse(metaRow.raw_json) : [];
+        const metaRow = await env.DB.prepare("SELECT raw_json FROM sales_detail WHERE uniq_id = '__META_HEADERS__'").first();
+        const headers = metaRow && metaRow.raw_json ? JSON.parse(metaRow.raw_json) : [];
 
-      const countRes = await env.DB.prepare(`SELECT COUNT(*) as total FROM sales_detail ${whereSql}`).bind(...params).first();
-      const totalMatched = Number(countRes?.total || 0);
+        const countRes = await env.DB.prepare(`SELECT COUNT(*) as total FROM sales_detail ${whereSql}`).bind(...params).first();
+        const totalMatched = Number(countRes?.total || 0);
 
-      const dataRes = await env.DB.prepare(
-        `SELECT raw_json FROM sales_detail ${whereSql} ORDER BY tanggal ASC, amo ASC, wh ASC, reg ASC LIMIT ? OFFSET ?`
-      ).bind(...params, limit, offset).all();
+        const dataRes = await env.DB.prepare(
+          `SELECT raw_json FROM sales_detail ${whereSql} ORDER BY tanggal ASC, amo ASC, wh ASC, reg ASC LIMIT ? OFFSET ?`
+        ).bind(...params, limit, offset).all();
 
-      const rows = (dataRes.results || []).map(item => JSON.parse(item.raw_json || "[]"));
+        const rows = (dataRes.results || []).map(item => JSON.parse(item.raw_json || "[]"));
 
-      let filterOptions = null;
-      if (offset === 0) {
-        const [amos, whs, regs, progs, rews] = await Promise.all([
-          env.DB.prepare("SELECT DISTINCT amo FROM sales_detail WHERE amo != '' AND uniq_id != '__META_HEADERS__' ORDER BY amo").all(),
-          env.DB.prepare("SELECT DISTINCT wh FROM sales_detail WHERE wh != '' AND uniq_id != '__META_HEADERS__' ORDER BY wh").all(),
-          env.DB.prepare("SELECT DISTINCT reg FROM sales_detail WHERE reg != '' AND uniq_id != '__META_HEADERS__' ORDER BY reg").all(),
-          env.DB.prepare("SELECT DISTINCT program FROM sales_detail WHERE program != '' AND uniq_id != '__META_HEADERS__' ORDER BY program").all(),
-          env.DB.prepare("SELECT DISTINCT reward FROM sales_detail WHERE reward != '' AND uniq_id != '__META_HEADERS__' ORDER BY reward").all()
-        ]);
-        filterOptions = {
-          amo: (amos.results || []).map(r => r.amo),
-          wh: (whs.results || []).map(r => r.wh),
-          region: (regs.results || []).map(r => r.reg),
-          program: (progs.results || []).map(r => r.program),
-          reward: (rews.results || []).map(r => r.reward)
-        };
+        let filterOptions = null;
+        if (offset === 0) {
+          const [amos, whs, regs, progs, rews] = await Promise.all([
+            env.DB.prepare("SELECT DISTINCT amo FROM sales_detail WHERE amo != '' AND uniq_id != '__META_HEADERS__' ORDER BY amo").all(),
+            env.DB.prepare("SELECT DISTINCT wh FROM sales_detail WHERE wh != '' AND uniq_id != '__META_HEADERS__' ORDER BY wh").all(),
+            env.DB.prepare("SELECT DISTINCT reg FROM sales_detail WHERE reg != '' AND uniq_id != '__META_HEADERS__' ORDER BY reg").all(),
+            env.DB.prepare("SELECT DISTINCT program FROM sales_detail WHERE program != '' AND uniq_id != '__META_HEADERS__' ORDER BY program").all(),
+            env.DB.prepare("SELECT DISTINCT reward FROM sales_detail WHERE reward != '' AND uniq_id != '__META_HEADERS__' ORDER BY reward").all()
+          ]);
+          filterOptions = {
+            amo: (amos.results || []).map(r => r.amo),
+            wh: (whs.results || []).map(r => r.wh),
+            region: (regs.results || []).map(r => r.reg),
+            program: (progs.results || []).map(r => r.program),
+            reward: (rews.results || []).map(r => r.reward)
+          };
+        }
+
+        return Response.json({
+          success: true,
+          headers,
+          rows,
+          totalMatched,
+          offset,
+          nextOffset: offset + rows.length,
+          hasMore: (offset + rows.length) < totalMatched,
+          filterOptions
+        });
+      } catch (err) {
+        return Response.json({ success: true, headers: [], rows: [], totalMatched: 0, hasMore: false, warning: err.message });
       }
-
-      return Response.json({
-        success: true,
-        headers,
-        rows,
-        totalMatched,
-        offset,
-        nextOffset: offset + rows.length,
-        hasMore: (offset + rows.length) < totalMatched,
-        filterOptions
-      });
     }
 
     // 4A. Endpoint Sync Sheet 'Lvl' -> D1 (org_structure) [Bersihkan data lama dulu]
@@ -399,18 +473,16 @@ export default {
       }
     }
 
-    // 4B. Endpoint Baca Data Organization Structure dari D1
+    // 4B. Endpoint Baca Data Organization Structure dari D1 / Fallback JSON
     if (url.pathname === "/api/org-structure") {
-      const { results } = await env.DB.prepare(
-        "SELECT * FROM org_structure ORDER BY amo ASC, wh ASC, position ASC, region ASC"
-      ).all();
+      const { users } = await getAllOrgUsers(request, env);
       return Response.json({
         success: true,
-        users: results || []
+        users
       });
     }
 
-    // 4C. Endpoint Login & Verifikasi User Langsung dari D1 (POST /api/login)
+    // 4C. Endpoint Login & Verifikasi User (D1 dengan Fallback ke users-lvl.json)
     if (url.pathname === "/api/login" && request.method === "POST") {
       try {
         const { userId, password, lat, lng, deviceId } = await request.json();
@@ -422,10 +494,7 @@ export default {
           return Response.json({ success: false, message: "NIK wajib diisi untuk verifikasi." });
         }
 
-        const { results } = await env.DB.prepare(
-          "SELECT * FROM org_structure ORDER BY amo ASC, wh ASC, position ASC, region ASC"
-        ).all();
-        const allUsers = results || [];
+        const { users: allUsers, source } = await getAllOrgUsers(request, env);
 
         const matched = allUsers.find(u => {
           const uNik = String(u.nik || "").trim().toUpperCase();
@@ -448,13 +517,15 @@ export default {
         const locStr = hasGps ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : (matched.login_location || "GPS Belum Terkunci");
         const devStr = String(deviceId || matched.device_registration || "WEB-APP").substring(0, 7);
 
-        try {
-          await env.DB.prepare(`
-            UPDATE org_structure
-            SET login_date = ?, device_registration = ?, login_location = ?
-            WHERE nik = ?
-          `).bind(todayStr, devStr, locStr, matched.nik).run();
-        } catch (_) {}
+        if (source === "D1" && env && env.DB) {
+          try {
+            await env.DB.prepare(`
+              UPDATE org_structure
+              SET login_date = ?, device_registration = ?, login_location = ?
+              WHERE nik = ?
+            `).bind(todayStr, devStr, locStr, matched.nik).run();
+          } catch (_) {}
+        }
 
         matched.login_date = todayStr;
         matched.device_registration = devStr;
@@ -537,7 +608,7 @@ export default {
 
         return Response.json({
           success: true,
-          message: "Verifikasi berhasil via Cloudflare D1!",
+          message: `Verifikasi berhasil via ${source}!`,
           user: {
             amo: matched.amo || "-",
             wh: matched.wh || "-",
@@ -576,13 +647,15 @@ export default {
         const locStr = `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`;
         const devStr = String(deviceId || "WEB-APP").substring(0, 7);
 
-        try {
-          await env.DB.prepare(`
-            UPDATE org_structure
-            SET login_date = ?, device_registration = ?, login_location = ?
-            WHERE UPPER(region) = ?
-          `).bind(todayStr, devStr, locStr, cleanReg).run();
-        } catch (_) {}
+        if (env && env.DB) {
+          try {
+            await env.DB.prepare(`
+              UPDATE org_structure
+              SET login_date = ?, device_registration = ?, login_location = ?
+              WHERE UPPER(region) = ?
+            `).bind(todayStr, devStr, locStr, cleanReg).run();
+          } catch (_) {}
+        }
 
         return Response.json({ success: true, loginLocation: locStr, loginDate: todayStr });
       } catch (err) {

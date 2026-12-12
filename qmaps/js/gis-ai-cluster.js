@@ -8,6 +8,22 @@
     '#F97316', '#14B8A6', '#A855F7', '#EF4444', '#84CC16'
   ];
 
+  // Standar Index Ratio Target / Channel / SR
+  const DEFAULT_CH_SR_RATIOS = {
+    RT: 350,
+    MO: 200,
+    WS: 60
+  };
+
+  function getChannelSrTarget(chRaw, customRatios) {
+    const ratios = customRatios || DEFAULT_CH_SR_RATIOS;
+    const ch = String(chRaw || '').trim().toUpperCase();
+    if (ch === 'RT' || ch.includes('RETAIL')) return Number(ratios.RT) || 350;
+    if (ch === 'MO' || ch.includes('MODERN')) return Number(ratios.MO) || 200;
+    if (ch === 'WS' || ch.includes('WHOLESALE') || ch.includes('GROSIR')) return Number(ratios.WS) || 60;
+    return Number(ratios.RT) || 350;
+  }
+
   // =========================================================================
   // SHP / GEOJSON KELURAHAN LOADER & SPATIAL INDEX (CACHED PER OUTLET)
   // =========================================================================
@@ -184,7 +200,6 @@
       ) {
         return false;
       }
-      // Kunci keras batas Kabupaten (WADMKK) agar tidak merembet ke Hulu Sungai / kabupaten lain
       if (hasKabLock && sp.kabName) {
         const normKab = normalizeAdminName(sp.kabName);
         if (normKab && !allowedKabSet.has(normKab)) return false;
@@ -257,7 +272,7 @@
     return vis.size === remaining.length;
   }
 
-  // Pembagian Teritori Berurutan dengan Kunci Batas Kabupaten & Pertimbangan Rute Nyata
+  // Pembagian Teritori Berurutan dengan Kunci Batas Kabupaten, Ratio SR (RT:350/MO:200/WS:60), & Rute Nyata
   async function unifyAndBalanceClusterPolygons(atomicUnits, shpGraph, regionBounds, isolateWater, routeOpts) {
     if (!shpGraph || !shpGraph.localPolys.length) return;
     const { localPolys, adjList, polyIdToLocalIdx, polyToLandmass } = shpGraph;
@@ -420,16 +435,17 @@
           const distFromSeed = distKm(localPolys[nextNode].centerLat, localPolys[nextNode].centerLng, seedLat, seedLng);
           const distFromCenter = distKm(localPolys[nextNode].centerLat, localPolys[nextNode].centerLng, cLat, cLng);
 
-          if (currentW >= quotaW * 0.62 && (distFromSeed > maxRadiusKm * 1.15 || distFromCenter > maxRadiusKm * 0.85)) {
+          // Tetap patuhi batas jarak tempuh efektif agar tidak memaksakan rute terlalu jauh
+          if (currentW >= quotaW * 0.65 && (distFromSeed > maxRadiusKm * 1.15 || distFromCenter > maxRadiusKm * 0.85)) {
             break;
           }
 
-          if (frontier.size === 0 && currentW >= quotaW * 0.50 && distFromCenter > maxRadiusKm) {
+          if (frontier.size === 0 && currentW >= quotaW * 0.55 && distFromCenter > maxRadiusKm) {
             break;
           }
 
           const nextW = polyLoad[nextNode];
-          if (currentW > quotaW * 0.78 && (currentW + nextW - quotaW) > (quotaW - currentW) * 1.15) {
+          if (currentW > quotaW * 0.85 && (currentW + nextW - quotaW) > (quotaW - currentW) * 1.05) {
             break;
           }
 
@@ -508,7 +524,7 @@
     };
     enforceContiguityPass();
 
-    // 4. Penyeimbangan Halus Perbatasan dengan Filter Jarak & Rute Jalan Nyata OSRM
+    // 4. Penyeimbangan Ketat Gap/SR (Toleransi <= 8%) dengan Filter Jarak & Rute Jalan Nyata OSRM
     const roadPairDistanceKm = new Map();
     if (useRealRoad) {
       const clusterCenters = new Map();
@@ -567,7 +583,7 @@
       const cids = Array.from(cidSet).sort((a, b) => a - b);
       if (cids.length < 2) continue;
 
-      for (let iter = 0; iter < 110; iter++) {
+      for (let iter = 0; iter < 160; iter++) {
         const loadMap = new Map();
         const centerMap = new Map();
         const nodeCountMap = new Map();
@@ -595,6 +611,7 @@
         if (idealLoad <= 0) break;
 
         let transferred = false;
+        // Cek seluruh pasangan berurutan (k dan k+1) agar gap/SR antar-klaster sekecil mungkin (<= 8%)
         for (let k = 0; k < cids.length - 1; k++) {
           const upperCid = cids[k];
           const lowerCid = cids[k + 1];
@@ -602,7 +619,7 @@
           const lowLoad = loadMap.get(lowerCid);
 
           const diff = Math.abs(upLoad - lowLoad);
-          if (diff <= idealLoad * 0.16) continue;
+          if (diff <= idealLoad * 0.08) continue;
 
           const receiverCid = upLoad < lowLoad ? upperCid : lowerCid;
           const donorCid = upLoad < lowLoad ? lowerCid : upperCid;
@@ -624,13 +641,14 @@
               const straightToRec = distKm(candLat, candLng, recCenter.lat, recCenter.lng);
               const straightToDon = distKm(candLat, candLng, donCenter.lat, donCenter.lng);
 
-              if (straightToRec > maxRadiusKm || straightToRec > straightToDon * 1.28) continue;
+              // Tetap patuhi aturan Max Radius & jangan menarik kelurahan jika memutar jauh
+              if (straightToRec > maxRadiusKm || straightToRec > straightToDon * 1.25) continue;
 
               const roadToRec = roadPairDistanceKm.get(`${receiverCid}_${candNode}`);
               const roadToDon = roadPairDistanceKm.get(`${donorCid}_${candNode}`);
               if (roadToRec !== undefined) {
                 if (straightToRec > 0.3 && (roadToRec / straightToRec) > detourBarrier) continue;
-                if (roadToDon !== undefined && roadToRec > roadToDon * 1.18) continue;
+                if (roadToDon !== undefined && roadToRec > roadToDon * 1.15) continue;
               }
 
               const nodeLoad = polyLoad[candNode];
@@ -1006,7 +1024,7 @@
   }
 
   // =========================================================================
-  // AI CLUSTER ENGINE + HARD KABUPATEN LOCK + STATIC DNA TEXTURE
+  // AI CLUSTER ENGINE + CHANNEL SR RATIO (RT:350/MO:200/WS:60) + KAB LOCK
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -1326,11 +1344,13 @@
       const kelColIdx = getInquiryColIdx(headers, 'Kelurahan');
       const kecColIdx = getInquiryColIdx(headers, 'Kecamatan');
       const kabColIdx = getInquiryColIdx(headers, 'Kabupaten');
+      const chColIdx = getInquiryColIdx(headers, 'CH');
       const isolateWater = aiSt.isolateWaterIsland !== false;
       const waterGapThresholdKm = Math.max(0.5, Number(aiSt.waterGapKm) || 2.5);
       const maxRadiusKm = Math.max(1, Number(aiSt.maxRadiusKm) || 18);
       const detourBarrier = Math.max(1.5, Number(aiSt.detourBarrier) || 2.8);
-      const useVolumeWeight = aiSt.weightMode === 'VOLUME';
+      const weightMode = aiSt.weightMode || 'CH_RATIO';
+      const chRatios = aiSt.chRatios || DEFAULT_CH_SR_RATIOS;
 
       const haversineKm = (lat1, lng1, lat2, lng2) => {
         const dLat = (lat2 - lat1) * 111.0;
@@ -1379,14 +1399,14 @@
         const lat = Number(o.lat);
         const lng = Number(o.lng);
         const rawVol = volColIdx >= 0 ? parseFloat(String(getInquiryCellValue(o, 'Target Vol', volColIdx) || '0').replace(/[^0-9.]/g, '')) : 0;
-        let matchedShp = shpPolygons.length > 0 ? findShpPolygonForOutlet(o, shpPolygons) : null;
+        const rawCh = chColIdx >= 0 ? String(getInquiryCellValue(o, 'CH', chColIdx) || o.channel || 'RT').trim() : (o.channel || 'RT');
+        const srTargetForOutlet = getChannelSrTarget(rawCh, chRatios);
+        const srLoadUnit = 100 / srTargetForOutlet; // 1.0 SR penuh = 100 poin beban (RT=350 -> 0.2857, MO=200 -> 0.50, WS=60 -> 1.6667)
 
-        // Jika titik berada di luar Kabupaten sah Warehouse (outlier), jangan tarik poligon kabupaten luar
+        let matchedShp = shpPolygons.length > 0 ? findShpPolygonForOutlet(o, shpPolygons) : null;
         if (matchedShp && allowedKabSet.size > 0 && matchedShp.kabName) {
           const nk = normalizeAdminName(matchedShp.kabName);
-          if (nk && !allowedKabSet.has(nk)) {
-            matchedShp = null;
-          }
+          if (nk && !allowedKabSet.has(nk)) matchedShp = null;
         }
 
         const dbKel = kelColIdx >= 0 ? String(getInquiryCellValue(o, 'Kelurahan', kelColIdx) || '').trim() : '';
@@ -1408,10 +1428,15 @@
         }
 
         const landmassId = matchedShp ? (polyToLandmass.get(matchedShp.id) || 'LANDMASS_0') : '';
+        const computedWeight = weightMode === 'VOLUME'
+          ? ((rawVol > 0) ? rawVol : 1)
+          : (weightMode === 'CH_RATIO' ? srLoadUnit : 1);
 
         return {
           outlet: o, lat, lng,
-          weight: (useVolumeWeight && rawVol > 0) ? rawVol : 1,
+          chType: rawCh.toUpperCase(),
+          srLoad: srLoadUnit / 100,
+          weight: computedWeight,
           adminKey, adminLabel, shpPoly: matchedShp, landmassId
         };
       });
@@ -1441,7 +1466,7 @@
           unitMap.set(key, {
             key, adminLabel: p.adminLabel, shpPoly: p.shpPoly,
             landmassId: p.landmassId || 'LANDMASS_0',
-            members: [], sumLat: 0, sumLng: 0, weight: 0, cluster: 0
+            members: [], sumLat: 0, sumLng: 0, weight: 0, srLoad: 0, cluster: 0
           });
         }
         const u = unitMap.get(key);
@@ -1449,6 +1474,7 @@
         u.sumLat += p.lat;
         u.sumLng += p.lng;
         u.weight += p.weight;
+        u.srLoad += p.srLoad;
       });
 
       const atomicUnits = Array.from(unitMap.values()).map(u => {
@@ -1505,7 +1531,7 @@
           outletCount: units.reduce((s, u) => s + u.members.length, 0),
           totalWeight: units.reduce((s, u) => s + u.weight, 0)
         }))
-        .sort((a, b) => b.outletCount - a.outletCount);
+        .sort((a, b) => b.totalWeight - a.totalWeight);
 
       const activeLandmasses = landmassList.slice(0, K);
       const overflowLandmasses = landmassList.slice(K);
@@ -1580,7 +1606,7 @@
             let assigned = false;
             const uWeight = subUnits[item.idx].weight;
             for (const cand of item.dists) {
-              if (loadW[cand.ci] + uWeight <= targetW * 1.15 || loadW[cand.ci] === 0) {
+              if (loadW[cand.ci] + uWeight <= targetW * 1.12 || loadW[cand.ci] === 0) {
                 subUnits[item.idx].cluster = clusterOffset + cand.ci;
                 loadW[cand.ci] += uWeight;
                 assigned = true;
@@ -1667,12 +1693,14 @@
       let rawGroups = allCentroids.map(c => {
         const groupUnits = atomicUnits.filter(u => u.cluster === c.globalCi);
         const members = groupUnits.flatMap(u => u.members);
+        const srLoadSum = groupUnits.reduce((s, u) => s + (u.srLoad || 0), 0);
         const shpParts = groupUnits.map(u => u.shpPoly?.ringLatLng).filter(Boolean);
         const adminLabels = Array.from(new Set(groupUnits.filter(u => u.members.length > 0).map(u => u.adminLabel).filter(Boolean)));
         const avgLat = members.length ? members.reduce((s, o) => s + Number(o.lat), 0) / members.length : c.lat;
         const avgLng = members.length ? members.reduce((s, o) => s + Number(o.lng), 0) / members.length : c.lng;
         return {
           members, shpParts,
+          srLoadSum,
           adminCount: adminLabels.length,
           adminNames: adminLabels.join(', '),
           siteLat: avgLat, siteLng: avgLng,
@@ -1758,6 +1786,7 @@
           clusterNo: seqNo, tagName, zoneKind: grp.zoneKind,
           landmassId: grp.landmassId,
           adminCount: grp.adminCount, adminNames: grp.adminNames,
+          srLoadPct: Math.round((grp.srLoadSum || 0) * 100),
           color, count: grp.members.length,
           centerLat: blockCenter.lat || grp.siteLat,
           centerLng: blockCenter.lng || grp.siteLng,
@@ -2708,10 +2737,13 @@
       splitIndex: '', tagPrefix: '', targetSaveCol: 'REG',
       adminBasis: 'SHP_KELURAHAN', useRealRoad: true,
       isolateWaterIsland: true, waterGapKm: 2.5, maxRadiusKm: 18, detourBarrier: 2.8,
-      weightMode: 'COUNT', sortOrder: 'NORTH_SOUTH', showAdvParams: false,
+      weightMode: 'CH_RATIO',
+      chRatios: { ...DEFAULT_CH_SR_RATIOS },
+      sortOrder: 'NORTH_SOUTH', showAdvParams: false,
       previewOnMap: true, isRunning: false, results: []
     };
     const aiSt = window.__aiClusterState;
+    aiSt.chRatios = aiSt.chRatios || { ...DEFAULT_CH_SR_RATIOS };
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
 
     const hasCol1 = Boolean(aiSt.filterCol);
@@ -2739,6 +2771,13 @@
       return String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '').trim() === aiSt.categoryVal;
     });
 
+    const chColIdx = getInquiryColIdx(headers, 'CH');
+    const totalSrEq = matchedOutlets.reduce((sum, o) => {
+      const ch = chColIdx >= 0 ? String(getInquiryCellValue(o, 'CH', chColIdx) || o.channel || 'RT') : (o.channel || 'RT');
+      return sum + (1 / getChannelSrTarget(ch, aiSt.chRatios));
+    }, 0);
+    const recSrCount = totalSrEq > 0 ? Math.max(1, Math.round(totalSrEq)) : 0;
+
     const totalMatched = matchedOutlets.length;
     const kNum = Number(aiSt.splitIndex) || 0;
     const kDiv = kNum > 0 ? Math.min(50, kNum) : 0;
@@ -2753,7 +2792,7 @@
           <span>🤖 AI Road-Territory Cluster</span>
           <div class="flex items-center gap-1">
             <button type="button" onclick="window.__aiClusterState.showAdvParams=!window.__aiClusterState.showAdvParams; window.renderQgisStyleTabBody();"
-              title="Parameter Spesifik (SHP Kelurahan, Isolasi Pulau/Sungai, Max Radius)"
+              title="Parameter Spesifik (Ratio SR RT:350/MO:200/WS:60, SHP Kelurahan, Pulau)"
               class="px-1.5 py-0 rounded-xs ${aiSt.showAdvParams ? 'bg-sky-600 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-800'} text-[8px] font-extrabold cursor-pointer">
               ⚙️ Spec
             </button>
@@ -2761,7 +2800,7 @@
               class="px-1 py-0 rounded-xs bg-slate-200 hover:bg-slate-300 text-slate-800 text-[8.5px] cursor-pointer">
               ${aiBioAudio.muted ? '🔇' : '🔊'}
             </button>
-            <span class="font-mono text-[8px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-1 rounded-xs">4D-SHP</span>
+            <span class="font-mono text-[8px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-1 rounded-xs">SR-350/200/60</span>
           </div>
         </div>
 
@@ -2813,8 +2852,11 @@
             onfocus="window.triggerAiBiometricPulse(0.5, 1.1)"
             oninput="window.triggerAiBiometricPulse(0.85, 1.3); window.__aiClusterState.splitIndex=this.value ? Math.max(1, Number(this.value)||1) : ''; window.renderQgisStyleTabBody();"
             class="col-span-3 px-1.5 py-0.5 bg-white border border-blue-500 rounded-xs font-extrabold text-[9.5px] text-blue-900 text-center" />
-          <div class="col-span-5 text-right font-mono text-[8.5px] bg-slate-200/80 px-1.5 py-0.5 rounded-xs text-slate-700 truncate">
-            <b>${totalMatched}</b> ÷ <b>${kDiv}</b> = <b class="text-emerald-700">${estPerCluster}</b>/klaster
+          <div class="col-span-5 text-right font-mono text-[8px] bg-slate-200/80 px-1 py-0.5 rounded-xs text-slate-700 truncate"
+            title="Idealnya ${recSrCount} SR berdasarkan rasio RT:${aiSt.chRatios.RT} / MO:${aiSt.chRatios.MO} / WS:${aiSt.chRatios.WS}">
+            ${kDiv > 0
+              ? `<b>${totalMatched}</b>÷<b>${kDiv}</b>=<b class="text-emerald-700">${estPerCluster}</b> (Ideal:${recSrCount})`
+              : `Ideal Ratio: <b class="text-blue-700">${recSrCount} SR</b>`}
           </div>
         </div>
 
@@ -2834,6 +2876,14 @@
 
         ${aiSt.showAdvParams ? `
           <div class="bg-slate-200/75 border border-slate-300 rounded-xs p-1 space-y-1 shrink-0 text-[8.5px]">
+            <div class="grid grid-cols-12 items-center gap-1">
+              <span class="col-span-4 font-bold text-slate-800">Ratio Tgt/SR</span>
+              <div class="col-span-8 flex items-center justify-between gap-1 text-[8px] font-bold">
+                <span>RT:<input type="number" min="1" value="${aiSt.chRatios.RT}" onchange="window.__aiClusterState.chRatios.RT=Math.max(1,Number(this.value)||350); window.renderQgisStyleTabBody();" class="w-9 px-0.5 bg-white border border-slate-300 rounded-xs text-center" /></span>
+                <span>MO:<input type="number" min="1" value="${aiSt.chRatios.MO}" onchange="window.__aiClusterState.chRatios.MO=Math.max(1,Number(this.value)||200); window.renderQgisStyleTabBody();" class="w-9 px-0.5 bg-white border border-slate-300 rounded-xs text-center" /></span>
+                <span>WS:<input type="number" min="1" value="${aiSt.chRatios.WS}" onchange="window.__aiClusterState.chRatios.WS=Math.max(1,Number(this.value)||60); window.renderQgisStyleTabBody();" class="w-8 px-0.5 bg-white border border-slate-300 rounded-xs text-center" /></span>
+              </div>
+            </div>
             <div class="grid grid-cols-12 items-center gap-1">
               <span class="col-span-4 font-bold text-slate-800">Basis Batas</span>
               <select onchange="window.__aiClusterState.adminBasis=this.value;" style="background-color:#ffffff;color:#0f172a;"
@@ -2867,6 +2917,7 @@
               </div>
               <select onchange="window.__aiClusterState.weightMode=this.value;" style="background-color:#ffffff;color:#0f172a;"
                 class="col-span-4 px-1 py-0 bg-white border border-slate-300 rounded-xs font-bold text-[8px]">
+                <option value="CH_RATIO" ${aiSt.weightMode === 'CH_RATIO' ? 'selected' : ''}>Bal: Ratio CH</option>
                 <option value="COUNT" ${aiSt.weightMode === 'COUNT' ? 'selected' : ''}>Bal: Outlet</option>
                 <option value="VOLUME" ${aiSt.weightMode === 'VOLUME' ? 'selected' : ''}>Bal: Volume</option>
               </select>
@@ -2885,7 +2936,7 @@
         <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
           <button type="button" onclick="window.runAiRoadTerritoryClustering();" ${aiSt.isRunning ? 'disabled' : ''}
             class="col-span-9 py-1.5 px-2 rounded-xs bg-gradient-to-r from-[#1E3A8A] to-[#0284C7] hover:opacity-95 text-white font-extrabold text-[9.5px] flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition">
-            <span>${aiSt.isRunning ? '⏳ Mengunci Batas Kabupaten...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
+            <span>${aiSt.isRunning ? '⏳ Mengoptimasi Ratio SR & Rute...' : '✨ Simulasi AI Cluster (1..' + (kDiv || recSrCount) + ')'}</span>
           </button>
           <button type="button" onclick="window.triggerAiBiometricPulse(0.6, 0.85); window.clearAiClusterOverlay();"
             class="col-span-3 py-1.5 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-[9px] cursor-pointer">
@@ -2919,9 +2970,9 @@
               <tbody class="divide-y divide-slate-200">
                 ${aiSt.results.map((c, idx) => {
                   const badgeZone = c.zoneKind === 'BOAT_ISLAND' ? '⛴️' : (c.zoneKind === 'RIVER' ? '🌊' : '');
-                  const adminNote = c.adminCount ? ` (${c.adminCount} Kel)` : '';
+                  const adminNote = c.adminCount ? ` (${c.adminCount} Kel | ${c.srLoadPct}% SR)` : ` (${c.srLoadPct}% SR)`;
                   return `
-                    <tr onclick="window.triggerAiBiometricPulse(0.65, 1.15); window.focusAiClusterOnMap(${idx})" class="hover:bg-blue-50 cursor-pointer" title="${c.adminNames || c.tagName}">
+                    <tr onclick="window.triggerAiBiometricPulse(0.65, 1.15); window.focusAiClusterOnMap(${idx})" class="hover:bg-blue-50 cursor-pointer" title="${c.adminNames || c.tagName} — Beban SR: ${c.srLoadPct}%">
                       <td class="px-1 py-0.5 text-center font-extrabold text-slate-700 border-r border-slate-200">${c.clusterNo}</td>
                       <td class="px-1.5 py-0.5 font-bold text-slate-800 border-r border-slate-200 truncate">${badgeZone ? badgeZone + ' ' : ''}${c.tagName}<span class="text-[7.5px] font-normal text-slate-500">${adminNote}</span></td>
                       <td class="px-1 py-0.5 text-center border-r border-slate-200" onclick="event.stopPropagation()">

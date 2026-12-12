@@ -61,10 +61,40 @@
   function formatSalesDateDisplay(row) {
     const raw = String(pickField(row, ['Sales Date', 'sales_date', 'Date'], '')).trim();
     if (!raw) return '-';
+
+    // 1. Format ISO: YYYY-MM-DD atau YYYY/MM/DD
     const isoMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-    if (isoMatch) return `${isoMatch[3].padStart(2, '0')}/${isoMatch[2].padStart(2, '0')}/${isoMatch[1]}`;
-    const dmyMatch = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-    if (dmyMatch) return `${dmyMatch[1].padStart(2, '0')}/${dmyMatch[2].padStart(2, '0')}/${dmyMatch[3]}`;
+    if (isoMatch) {
+      return `${isoMatch[3].padStart(2, '0')}/${isoMatch[2].padStart(2, '0')}/${isoMatch[1]}`;
+    }
+
+    // 2. Format Slash/Dash: MM/DD/YYYY (Pandas/Colab) atau DD/MM/YYYY
+    const slashMatch = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (slashMatch) {
+      const p1 = Number(slashMatch[1]);
+      const p2 = Number(slashMatch[2]);
+      const yyyy = slashMatch[3];
+      const fileMonth = Number(row._fileMonth || 0);
+
+      let day = p1;
+      let month = p2;
+
+      if (p1 > 12) {
+        day = p1; month = p2; // Pasti DD/MM/YYYY (contoh: 25/12/2026)
+      } else if (p2 > 12) {
+        month = p1; day = p2; // Pasti MM/DD/YYYY (contoh: 12/25/2026)
+      } else if (fileMonth && p1 === fileMonth && p2 !== fileMonth) {
+        month = p1; day = p2; // Cocok dengan bulan file JSON (MM/DD/YYYY, contoh: 12/01/2026)
+      } else if (fileMonth && p2 === fileMonth && p1 !== fileMonth) {
+        day = p1; month = p2; // Cocok dengan bulan file JSON (DD/MM/YYYY, contoh: 01/12/2026)
+      } else {
+        // Default US format MM/DD/YYYY dari ekspor Colab/Pandas
+        month = p1; day = p2;
+      }
+
+      return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${yyyy}`;
+    }
+
     return raw;
   }
 
@@ -452,6 +482,7 @@
       const loadingLbl = document.getElementById('srRepLoadingText');
       if (loadingLbl) loadingLbl.textContent = `Mengunduh data bulan ${mk} (sales_${mk}.json)...`;
 
+      const expectedMonthNum = Number(mk.split('-')[1] || 0);
       const urls = [`data/sales_${mk}.json`, `./data/sales_${mk}.json`, `/qmaps/data/sales_${mk}.json`];
       let monthRows = [];
       for (const u of urls) {
@@ -463,7 +494,11 @@
             const rawArr = Array.isArray(json)
               ? json
               : (Array.isArray(json.records) ? json.records : (Array.isArray(json.rows) ? json.rows : (Array.isArray(json.data) ? json.data : [])));
-            monthRows = rawArr.map(item => normalizeRow(item, headersRef)).filter(Boolean);
+            monthRows = rawArr.map(item => {
+              const norm = normalizeRow(item, headersRef);
+              if (norm) norm._fileMonth = expectedMonthNum;
+              return norm;
+            }).filter(Boolean);
             break;
           }
         } catch (_) {}

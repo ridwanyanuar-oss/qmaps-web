@@ -1,35 +1,53 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALESMAN SALES DETAIL VIEW (summary_sales.json)
+// QMAPS MODULE: REPORT MNT. -> SALESMAN SALES DETAIL VIEW (MONTHLY JSON)
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
 
   const srState = {
-    rawRecords: [],
+    monthCache: {},          // Cache per 'YYYY-MM' agar tidak fetch ulang bulan yang sama
+    manifestMonths: null,    // Daftar bulan dari data/sales_manifest.json
     filteredRecords: [],
     loadedCount: 0,
     pageSize: 5000,
-    isLoaded: false,
     hasQueried: false,
     multiFilters: {
-      amo: new Set(),
-      region: new Set(),
-      prodName: new Set(),
       wh: new Set(),
-      channelMid: new Set(),
-      channelLow: new Set()
+      ch: new Set(),
+      region: new Set(),
+      brand: new Set(),
+      bio: new Set(),
+      factory: new Set(),
+      fam: new Set()
     },
     optionsCache: {
-      amo: [],
-      region: [],
-      prodName: [],
       wh: [],
-      channelMid: [],
-      channelLow: []
+      ch: [],
+      region: [],
+      brand: [],
+      bio: [],
+      factory: [],
+      fam: []
     }
   };
 
-  // Helper fleksibel membaca nama field dari JSON agar tahan terhadap variasi penamaan header
+  const RAW_HEADERS_12 = [
+    "Ws. Name", "CH", "Region", "Sales Date", "Customer Code",
+    "Customer Name", "Brand", "Sales Qty.", "Sales Price", "Bio",
+    "FACTORY", "FAM"
+  ];
+
+  // Normalisasi baris baik dalam bentuk Object ({ "Ws. Name": ... }) maupun Array (12 kolom)
+  function normalizeRow(raw, headersRef = RAW_HEADERS_12) {
+    if (!raw) return null;
+    if (Array.isArray(raw)) {
+      const obj = {};
+      headersRef.forEach((h, idx) => { obj[h] = raw[idx]; });
+      return obj;
+    }
+    return raw;
+  }
+
   function pickField(row, candidates, fallback = '-') {
     if (!row || typeof row !== 'object') return fallback;
     for (const key of candidates) {
@@ -37,41 +55,16 @@
         return row[key];
       }
     }
-    const lowerMap = {};
-    Object.keys(row).forEach(k => { lowerMap[k.toLowerCase().trim()] = row[k]; });
-    for (const key of candidates) {
-      const val = lowerMap[key.toLowerCase().trim()];
-      if (val !== undefined && val !== null && String(val).trim() !== '') {
-        return val;
-      }
-    }
     return fallback;
   }
 
   function formatSalesDateDisplay(row) {
-    const raw = String(pickField(row, [
-      'Sales Date', 'sales_date', 'Date', 'date', 'Tanggal', 'tanggal', 'Trx Date', 'Bulan'
-    ], '')).trim();
+    const raw = String(pickField(row, ['Sales Date', 'sales_date', 'Date'], '')).trim();
     if (!raw) return '-';
-
-    // Jika format YYYY-MM-DD atau ISO timestamp
     const isoMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-    if (isoMatch) {
-      return `${isoMatch[3].padStart(2, '0')}/${isoMatch[2].padStart(2, '0')}/${isoMatch[1]}`;
-    }
-
-    // Jika format DD/MM/YYYY atau DD-MM-YYYY
+    if (isoMatch) return `${isoMatch[3].padStart(2, '0')}/${isoMatch[2].padStart(2, '0')}/${isoMatch[1]}`;
     const dmyMatch = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-    if (dmyMatch) {
-      return `${dmyMatch[1].padStart(2, '0')}/${dmyMatch[2].padStart(2, '0')}/${dmyMatch[3]}`;
-    }
-
-    // Fallback jika sumber data hanya menyediakan YYYY-MM (Bulan)
-    const ymMatch = raw.match(/^(\d{4})[-/](\d{1,2})$/);
-    if (ymMatch) {
-      return `01/${ymMatch[2].padStart(2, '0')}/${ymMatch[1]}`;
-    }
-
+    if (dmyMatch) return `${dmyMatch[1].padStart(2, '0')}/${dmyMatch[2].padStart(2, '0')}/${dmyMatch[3]}`;
     return raw;
   }
 
@@ -81,24 +74,9 @@
     return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
   }
 
-  function formatSalesTimeDisplay(row) {
-    const rawTime = String(pickField(row, [
-      'Sales Time', 'sales_time', 'Time', 'time', 'Jam', 'jam', 'Created Time'
-    ], '')).trim();
-    if (rawTime) return rawTime;
-
-    // Cek jika jam menempel pada kolom Sales Date / Timestamp
-    const rawDate = String(pickField(row, ['Sales Date', 'sales_date', 'Date', 'Tanggal'], '')).trim();
-    const timeMatch = rawDate.match(/(\d{1,2}:\d{2}(?::\d{2})?)/);
-    return timeMatch ? timeMatch[1] : '-';
-  }
-
   function getTodayIsoString() {
     const now = new Date();
-    const yyyy = now.getFullYear();
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   }
 
   function formatIsoToSlash(isoStr) {
@@ -107,25 +85,42 @@
     return `${d}/${m}/${y}`;
   }
 
+  // Menghitung daftar 'YYYY-MM' di antara Start Date dan End Date
+  function getMonthKeysInRange(dateFromIso, dateToIso) {
+    const startIso = dateFromIso || getTodayIsoString();
+    const endIso = dateToIso || startIso;
+    const [sY, sM] = startIso.split('-').map(Number);
+    const [eY, eM] = endIso.split('-').map(Number);
+    if (!sY || !sM || !eY || !eM) return [startIso.slice(0, 7)];
+
+    const keys = [];
+    let curY = sY;
+    let curM = sM;
+    while (curY < eY || (curY === eY && curM <= eM)) {
+      keys.push(`${curY}-${String(curM).padStart(2, '0')}`);
+      curM++;
+      if (curM > 12) {
+        curM = 1;
+        curY++;
+      }
+      if (keys.length > 60) break; // Batas aman maksimal 5 tahun sekaligus
+    }
+    return keys;
+  }
+
   const TABLE_COLUMNS = [
-    { label: 'Date', width: '92px', align: 'center', getVal: r => formatSalesDateDisplay(r) },
-    { label: 'Sales Time', width: '85px', align: 'center', getVal: r => formatSalesTimeDisplay(r) },
-    { label: 'AMO / Org.', width: '115px', align: 'left', getVal: r => pickField(r, ['Org. Name', 'AMO', 'amo']) },
-    { label: 'From W/H', width: '90px', align: 'center', getVal: r => pickField(r, ['From W/H', 'from_wh', 'WH Code']) },
-    { label: 'WH Name', width: '130px', align: 'left', getVal: r => pickField(r, ['Ws. Name', 'WH Name', 'wh_name', 'WH']) },
-    { label: 'Region', width: '75px', align: 'center', getVal: r => pickField(r, ['Region', 'REG', 'region']) },
-    { label: 'Customer', width: '105px', align: 'center', getVal: r => pickField(r, ['Customer', 'Customer Code', 'Cust. Code', 'Cust Code', 'customer_code', 'cust_id', 'Id']) },
-    { label: 'Company', width: '175px', align: 'left', getVal: r => pickField(r, ['Company', 'Customer Name', 'Cust. Name', 'Cust Name', 'customer_name', 'cust_name']) },
-    { label: 'Virtual Customer', width: '115px', align: 'center', getVal: r => pickField(r, ['Virtual Customer', 'Virtual Cust.', 'Virtual Cust', 'virtual_customer', 'Virtual_Customer']) },
-    { label: 'Virtual Customer Name', width: '175px', align: 'left', getVal: r => pickField(r, ['Virtual Customer Name', 'Virtual Cust. Name', 'Virtual Cust Name', 'virtual_customer_name']) },
-    { label: 'Channel(High)', width: '115px', align: 'left', getVal: r => pickField(r, ['Channel(High)', 'Channel High', 'channel_high']) },
-    { label: 'Channel(Mid)', width: '110px', align: 'left', getVal: r => pickField(r, ['Channel(Mid)', 'Channel Mid', 'channel_mid']) },
-    { label: 'Channel(Low)', width: '115px', align: 'left', getVal: r => pickField(r, ['Channel(Low)', 'Channel Low', 'channel_low']) },
-    { label: 'Prod. Code', width: '105px', align: 'center', getVal: r => pickField(r, ['Prod. Code', 'Prod Code', 'prod_code', 'Product Code']) },
-    { label: 'Prod. Name', width: '205px', align: 'left', getVal: r => pickField(r, ['Prod. Name', 'Prod Name', 'prod_name', 'Product Name']) },
-    { label: 'Total Qty', width: '90px', align: 'right', isNum: true, getVal: r => Number(pickField(r, ['total_qty', 'Total Qty', 'Qty', 'Volume'], 0)) || 0 },
-    { label: 'Total Amount (Rp)', width: '140px', align: 'right', isCurrency: true, getVal: r => Number(pickField(r, ['total_amount', 'Total Amount', 'Amount'], 0)) || 0 },
-    { label: 'Remark', width: '170px', align: 'left', getVal: r => pickField(r, ['Remark', 'remark', 'Remarks', 'Note', 'Keterangan']) }
+    { label: 'Sales Date', width: '95px', align: 'center', getVal: r => formatSalesDateDisplay(r) },
+    { label: 'Ws. Name', width: '135px', align: 'left', getVal: r => pickField(r, ['Ws. Name']) },
+    { label: 'CH', width: '85px', align: 'center', getVal: r => pickField(r, ['CH']) },
+    { label: 'Region', width: '80px', align: 'center', getVal: r => pickField(r, ['Region']) },
+    { label: 'Customer Code', width: '115px', align: 'center', getVal: r => pickField(r, ['Customer Code']) },
+    { label: 'Customer Name', width: '190px', align: 'left', getVal: r => pickField(r, ['Customer Name']) },
+    { label: 'Brand', width: '195px', align: 'left', getVal: r => pickField(r, ['Brand']) },
+    { label: 'Sales Qty.', width: '95px', align: 'right', isNum: true, getVal: r => Number(pickField(r, ['Sales Qty.'], 0)) || 0 },
+    { label: 'Sales Price', width: '135px', align: 'right', isCurrency: true, getVal: r => Number(pickField(r, ['Sales Price'], 0)) || 0 },
+    { label: 'Bio', width: '95px', align: 'center', getVal: r => pickField(r, ['Bio']) },
+    { label: 'FACTORY', width: '110px', align: 'center', getVal: r => pickField(r, ['FACTORY']) },
+    { label: 'FAM', width: '110px', align: 'center', getVal: r => pickField(r, ['FAM']) }
   ];
 
   // =========================================================================
@@ -227,7 +222,7 @@
     const selectedSet = srState.multiFilters[filterKey] || new Set();
 
     if (opts.length === 0) {
-      listEl.innerHTML = `<div class="py-2 text-center text-slate-400">Tidak ada opsi</div>`;
+      listEl.innerHTML = `<div class="py-2 text-center text-slate-400">Klik Inquiry dulu / tidak ada opsi</div>`;
       return;
     }
 
@@ -259,7 +254,7 @@
       <!-- Action Toolbar Atas -->
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-1.5">
-          <span class="text-[11px] font-extrabold text-[#2B547E]">📈 Salesman Sales Detail View</span>
+          <span class="text-[11px] font-extrabold text-[#2B547E]">📈 Salesman Detail View</span>
         </div>
         <div class="flex items-center gap-1.5">
           <button type="button" id="srRepInquiryBtn" onclick="runSalesReportInquiry(false)"
@@ -281,36 +276,39 @@
         </div>
       </div>
 
-      <!-- Filter Box 2 Baris x 5 Kolom (Semua Dropdown Multi-Select Checklist) -->
+      <!-- Filter Box Multi-Select Checklist -->
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 md:grid-cols-5 gap-x-2.5 gap-y-1.5 text-[10px] shrink-0">
         <!-- Baris 1 -->
-        ${buildMultiSelectHtml('amo', 'AMO', true)}
-        ${buildMultiSelectHtml('region', 'REGION', false)}
+        ${buildMultiSelectHtml('wh', 'Ws. Name', true)}
+        ${buildMultiSelectHtml('region', 'Region', false)}
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">CUSTOMER</label>
           <input type="text" id="srRepFilterCust" onkeyup="if(event.key==='Enter') runSalesReportInquiry(false)" placeholder="Customer Code..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
         </div>
-        ${buildMultiSelectHtml('prodName', 'Prod. Name', false)}
+        ${buildMultiSelectHtml('brand', 'Brand', false)}
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
-          <input type="date" id="srRepFilterDateFrom" value="${todayStr}" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
+          <input type="date" id="srRepFilterDateFrom" value="${todayStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
         </div>
 
         <!-- Baris 2 -->
-        ${buildMultiSelectHtml('wh', 'WH', true)}
-        ${buildMultiSelectHtml('channelMid', 'Channel(Mid)', false)}
+        ${buildMultiSelectHtml('ch', 'CH', true)}
+        ${buildMultiSelectHtml('factory', 'FACTORY', false)}
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">COMPANY</label>
           <input type="text" id="srRepFilterCompany" onkeyup="if(event.key==='Enter') runSalesReportInquiry(false)" placeholder="Customer Name..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
         </div>
-        ${buildMultiSelectHtml('channelLow', 'Channel(Low)', false)}
+        ${buildMultiSelectHtml('fam', 'FAM', false)}
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label>
-          <input type="date" id="srRepFilterDateTo" value="${todayStr}" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
+          <input type="date" id="srRepFilterDateTo" value="${todayStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
         </div>
+
+        <!-- Baris 3: Filter Bio -->
+        ${buildMultiSelectHtml('bio', 'Bio', false)}
       </div>
 
-      <!-- Summary KPI Bar (4 Kolom Sesuai Permintaan) -->
+      <!-- Summary KPI Bar (4 Kolom) -->
       <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-[10.5px] shrink-0">
         <div class="bg-white border border-slate-300 rounded-xs px-2.5 py-1 flex items-center justify-between">
           <span class="font-bold text-slate-500">TOTAL VOLUME</span>
@@ -334,7 +332,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
-          <span>Salesman Sales Detail</span>
+          <span>Salesman Detail</span>
           <span id="srRepShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
         </div>
         <div class="flex items-center gap-2 ml-auto">
@@ -352,7 +350,7 @@
       <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="srRepLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/90 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span class="text-[11px] font-extrabold text-[#2B547E]">Memuat summary_sales.json...</span>
+          <span id="srRepLoadingText" class="text-[11px] font-extrabold text-[#2B547E]">Memuat data penjualan bulanan...</span>
         </div>
         <div class="w-full h-full overflow-x-scroll overflow-y-scroll">
           <table class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
@@ -378,7 +376,116 @@
     ).join('')}</tr>`;
   }
 
-  // Reset total saat user membuka menu atau berpindah ke menu lain
+  function rebuildChecklistOptionsFromRecords(records) {
+    const sets = {
+      wh: new Set(),
+      ch: new Set(),
+      region: new Set(),
+      brand: new Set(),
+      bio: new Set(),
+      factory: new Set(),
+      fam: new Set()
+    };
+
+    records.forEach(r => {
+      const addVal = (setObj, val) => {
+        const s = String(val || '').trim();
+        if (s && s !== '-') setObj.add(s);
+      };
+      addVal(sets.wh, pickField(r, ['Ws. Name'], ''));
+      addVal(sets.ch, pickField(r, ['CH'], ''));
+      addVal(sets.region, pickField(r, ['Region'], ''));
+      addVal(sets.brand, pickField(r, ['Brand'], ''));
+      addVal(sets.bio, pickField(r, ['Bio'], ''));
+      addVal(sets.factory, pickField(r, ['FACTORY'], ''));
+      addVal(sets.fam, pickField(r, ['FAM'], ''));
+    });
+
+    Object.keys(sets).forEach(k => {
+      srState.optionsCache[k] = Array.from(sets[k]).sort();
+    });
+  }
+
+  // Ambil daftar bulan yang tersedia di data/sales_manifest.json (jika ada)
+  async function loadManifestIfNeeded() {
+    if (srState.manifestMonths !== null) return srState.manifestMonths;
+    const urls = ['data/sales_manifest.json', './data/sales_manifest.json', '/qmaps/data/sales_manifest.json'];
+    for (const u of urls) {
+      try {
+        const res = await fetch(`${u}?_t=${Date.now()}`);
+        if (res.ok) {
+          const json = await res.json();
+          const list = Array.isArray(json) ? json : (json.months || json.files || Object.keys(json.summary || {}));
+          if (Array.isArray(list) && list.length > 0) {
+            srState.manifestMonths = list.map(item => {
+              const str = typeof item === 'string' ? item : (item.month || item.file || '');
+              const m = str.match(/(\d{4}-\d{2})/);
+              return m ? m[1] : '';
+            }).filter(Boolean);
+            return srState.manifestMonths;
+          }
+        }
+      } catch (_) {}
+    }
+    srState.manifestMonths = [];
+    return srState.manifestMonths;
+  }
+
+  // Fetch file bulanan data/sales_YYYY-MM.json sesuai rentang tanggal
+  async function fetchMonthlyRecordsForRange(dateFromIso, dateToIso) {
+    await loadManifestIfNeeded();
+    let monthKeys = getMonthKeysInRange(dateFromIso, dateToIso);
+
+    // Filter hanya bulan yang terdaftar di manifest jika manifest tersedia
+    if (Array.isArray(srState.manifestMonths) && srState.manifestMonths.length > 0) {
+      const validSet = new Set(srState.manifestMonths);
+      monthKeys = monthKeys.filter(mk => validSet.has(mk));
+    }
+
+    const combined = [];
+    for (const mk of monthKeys) {
+      if (srState.monthCache[mk]) {
+        combined.push(...srState.monthCache[mk]);
+        continue;
+      }
+
+      const loadingLbl = document.getElementById('srRepLoadingText');
+      if (loadingLbl) loadingLbl.textContent = `Mengunduh data bulan ${mk} (sales_${mk}.json)...`;
+
+      const urls = [`data/sales_${mk}.json`, `./data/sales_${mk}.json`, `/qmaps/data/sales_${mk}.json`];
+      let monthRows = [];
+      for (const u of urls) {
+        try {
+          const res = await fetch(`${u}?_t=${Date.now()}`);
+          if (res.ok) {
+            const json = await res.json();
+            const headersRef = Array.isArray(json.headers) ? json.headers : RAW_HEADERS_12;
+            const rawArr = Array.isArray(json)
+              ? json
+              : (Array.isArray(json.records) ? json.records : (Array.isArray(json.rows) ? json.rows : (Array.isArray(json.data) ? json.data : [])));
+            monthRows = rawArr.map(item => normalizeRow(item, headersRef)).filter(Boolean);
+            break;
+          }
+        } catch (_) {}
+      }
+
+      srState.monthCache[mk] = monthRows;
+      combined.push(...monthRows);
+    }
+
+    rebuildChecklistOptionsFromRecords(combined);
+    return combined;
+  }
+
+  window.preloadMonthOptionsOnDateChange = async function () {
+    const dateFrom = (document.getElementById('srRepFilterDateFrom')?.value || '').trim();
+    const dateTo = (document.getElementById('srRepFilterDateTo')?.value || '').trim();
+    if (!dateFrom || !dateTo) return;
+    try {
+      await fetchMonthlyRecordsForRange(dateFrom, dateTo);
+    } catch (_) {}
+  };
+
   window.resetSalesDetailViewState = function () {
     srState.filteredRecords = [];
     srState.loadedCount = 0;
@@ -424,42 +531,6 @@
     }
   };
 
-  async function ensureSalesJsonLoaded() {
-    if (srState.isLoaded && srState.rawRecords.length > 0) return;
-    const overlay = document.getElementById('srRepLoadingOverlay');
-    if (overlay) overlay.classList.remove('hidden');
-
-    try {
-      const urls = ['data/summary_sales.json', './data/summary_sales.json', '/qmaps/data/summary_sales.json'];
-      let payload = null;
-      for (const u of urls) {
-        try {
-          const res = await fetch(`${u}?_t=${Date.now()}`);
-          if (res.ok) {
-            payload = await res.json();
-            break;
-          }
-        } catch (_) {}
-      }
-      if (!payload || !Array.isArray(payload.records)) {
-        throw new Error('File data/summary_sales.json tidak ditemukan.');
-      }
-
-      srState.rawRecords = payload.records;
-      srState.isLoaded = true;
-
-      const uniqueSorted = (arr) => Array.from(new Set(arr.map(v => String(v || '').trim()).filter(v => v && v !== '-'))).sort();
-      srState.optionsCache.amo = uniqueSorted(srState.rawRecords.map(r => pickField(r, ['Org. Name', 'AMO', 'amo'], '')));
-      srState.optionsCache.region = uniqueSorted(srState.rawRecords.map(r => pickField(r, ['Region', 'REG', 'region'], '')));
-      srState.optionsCache.prodName = uniqueSorted(srState.rawRecords.map(r => pickField(r, ['Prod. Name', 'Prod Name', 'prod_name'], '')));
-      srState.optionsCache.wh = uniqueSorted(srState.rawRecords.map(r => pickField(r, ['Ws. Name', 'WH Name', 'wh_name'], '')));
-      srState.optionsCache.channelMid = uniqueSorted(srState.rawRecords.map(r => pickField(r, ['Channel(Mid)', 'Channel Mid', 'channel_mid'], '')));
-      srState.optionsCache.channelLow = uniqueSorted(srState.rawRecords.map(r => pickField(r, ['Channel(Low)', 'Channel Low', 'channel_low'], '')));
-    } finally {
-      if (overlay) overlay.classList.add('hidden');
-    }
-  }
-
   function renderTableRows() {
     const tbody = document.getElementById('srRepTableBody');
     const showingEl = document.getElementById('srRepShowingLabel');
@@ -498,7 +569,6 @@
 
   window.runSalesReportInquiry = async function (appendMore = false) {
     injectSalesReportSection();
-    await ensureSalesJsonLoaded();
 
     if (appendMore) {
       srState.loadedCount = Math.min(srState.filteredRecords.length, srState.loadedCount + srState.pageSize);
@@ -506,83 +576,93 @@
       return;
     }
 
-    srState.hasQueried = true;
+    const overlay = document.getElementById('srRepLoadingOverlay');
+    if (overlay) overlay.classList.remove('hidden');
 
-    const selAmo = srState.multiFilters.amo;
-    const selReg = srState.multiFilters.region;
-    const selProd = srState.multiFilters.prodName;
-    const selWh = srState.multiFilters.wh;
-    const selChMid = srState.multiFilters.channelMid;
-    const selChLow = srState.multiFilters.channelLow;
+    try {
+      const dateFrom = (document.getElementById('srRepFilterDateFrom')?.value || getTodayIsoString()).trim();
+      const dateTo = (document.getElementById('srRepFilterDateTo')?.value || dateFrom).trim();
+      const recordsPool = await fetchMonthlyRecordsForRange(dateFrom, dateTo);
 
-    const custQ = (document.getElementById('srRepFilterCust')?.value || '').trim().toLowerCase();
-    const compQ = (document.getElementById('srRepFilterCompany')?.value || '').trim().toLowerCase();
-    const dateFrom = (document.getElementById('srRepFilterDateFrom')?.value || '').trim();
-    const dateTo = (document.getElementById('srRepFilterDateTo')?.value || '').trim();
+      srState.hasQueried = true;
 
-    const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
-    const pos = String(u.position || '').toUpperCase().trim();
-    const isTopMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
-    const allowedRegs = Array.isArray(state.allowedRegions) ? state.allowedRegions.map(x => String(x).toUpperCase()) : [];
+      const selWh = srState.multiFilters.wh;
+      const selCh = srState.multiFilters.ch;
+      const selReg = srState.multiFilters.region;
+      const selBrand = srState.multiFilters.brand;
+      const selBio = srState.multiFilters.bio;
+      const selFactory = srState.multiFilters.factory;
+      const selFam = srState.multiFilters.fam;
 
-    let sumVolume = 0;
-    let sumAmt = 0;
-    const uniqueProductSet = new Set();
-    let minIsoDate = '';
-    let maxIsoDate = '';
+      const custQ = (document.getElementById('srRepFilterCust')?.value || '').trim().toLowerCase();
+      const compQ = (document.getElementById('srRepFilterCompany')?.value || '').trim().toLowerCase();
 
-    srState.filteredRecords = srState.rawRecords.filter(r => {
-      const rReg = String(pickField(r, ['Region', 'REG', 'region'], '')).toUpperCase().trim();
-      if (!isTopMgr && allowedRegs.length > 0 && !allowedRegs.includes(rReg)) return false;
+      const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
+      const pos = String(u.position || '').toUpperCase().trim();
+      const isTopMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
+      const allowedRegs = Array.isArray(state.allowedRegions) ? state.allowedRegions.map(x => String(x).toUpperCase()) : [];
 
-      const rAmo = String(pickField(r, ['Org. Name', 'AMO', 'amo'], '')).trim();
-      const rWh = String(pickField(r, ['Ws. Name', 'WH Name', 'wh_name'], '')).trim();
-      const rProd = String(pickField(r, ['Prod. Name', 'Prod Name', 'prod_name'], '')).trim();
-      const rChMid = String(pickField(r, ['Channel(Mid)', 'Channel Mid', 'channel_mid'], '')).trim();
-      const rChLow = String(pickField(r, ['Channel(Low)', 'Channel Low', 'channel_low'], '')).trim();
+      let sumVolume = 0;
+      let sumAmt = 0;
+      const uniqueBrandSet = new Set();
+      let minIsoDate = '';
+      let maxIsoDate = '';
 
-      if (selAmo.size > 0 && !selAmo.has(rAmo)) return false;
-      if (selReg.size > 0 && !selReg.has(rReg)) return false;
-      if (selProd.size > 0 && !selProd.has(rProd)) return false;
-      if (selWh.size > 0 && !selWh.has(rWh)) return false;
-      if (selChMid.size > 0 && !selChMid.has(rChMid)) return false;
-      if (selChLow.size > 0 && !selChLow.has(rChLow)) return false;
+      srState.filteredRecords = recordsPool.filter(r => {
+        const rReg = String(pickField(r, ['Region'], '')).toUpperCase().trim();
+        if (!isTopMgr && allowedRegs.length > 0 && !allowedRegs.includes(rReg)) return false;
 
-      const rowIsoDate = toIsoDateComparable(r);
-      if (dateFrom && rowIsoDate && rowIsoDate < dateFrom) return false;
-      if (dateTo && rowIsoDate && rowIsoDate > dateTo) return false;
+        const rWh = String(pickField(r, ['Ws. Name'], '')).trim();
+        const rCh = String(pickField(r, ['CH'], '')).trim();
+        const rBrand = String(pickField(r, ['Brand'], '')).trim();
+        const rBio = String(pickField(r, ['Bio'], '')).trim();
+        const rFactory = String(pickField(r, ['FACTORY'], '')).trim();
+        const rFam = String(pickField(r, ['FAM'], '')).trim();
 
-      const custCodeVal = String(pickField(r, ['Customer', 'Customer Code', 'Cust. Code', 'Cust Code', 'customer_code', 'cust_id', 'Id'], '')).toLowerCase();
-      const compNameVal = String(pickField(r, ['Company', 'Customer Name', 'Cust. Name', 'Cust Name', 'customer_name', 'cust_name'], '')).toLowerCase();
+        if (selWh.size > 0 && !selWh.has(rWh)) return false;
+        if (selCh.size > 0 && !selCh.has(rCh)) return false;
+        if (selReg.size > 0 && !selReg.has(rReg)) return false;
+        if (selBrand.size > 0 && !selBrand.has(rBrand)) return false;
+        if (selBio.size > 0 && !selBio.has(rBio)) return false;
+        if (selFactory.size > 0 && !selFactory.has(rFactory)) return false;
+        if (selFam.size > 0 && !selFam.has(rFam)) return false;
 
-      if (custQ && !custCodeVal.includes(custQ)) return false;
-      if (compQ && !compNameVal.includes(compQ)) return false;
+        const rowIsoDate = toIsoDateComparable(r);
+        if (dateFrom && rowIsoDate && rowIsoDate < dateFrom) return false;
+        if (dateTo && rowIsoDate && rowIsoDate > dateTo) return false;
 
-      const vol = Number(pickField(r, ['total_qty', 'Total Qty', 'Qty', 'Volume'], 0)) || 0;
-      const amt = Number(pickField(r, ['total_amount', 'Total Amount', 'Amount'], 0)) || 0;
-      const pCode = String(pickField(r, ['Prod. Code', 'Prod Code', 'prod_code'], rProd)).trim();
+        const custCodeVal = String(pickField(r, ['Customer Code'], '')).toLowerCase();
+        const compNameVal = String(pickField(r, ['Customer Name'], '')).toLowerCase();
+        if (custQ && !custCodeVal.includes(custQ)) return false;
+        if (compQ && !compNameVal.includes(compQ)) return false;
 
-      sumVolume += vol;
-      sumAmt += amt;
-      if (pCode && pCode !== '-') uniqueProductSet.add(pCode);
-      if (rowIsoDate) {
-        if (!minIsoDate || rowIsoDate < minIsoDate) minIsoDate = rowIsoDate;
-        if (!maxIsoDate || rowIsoDate > maxIsoDate) maxIsoDate = rowIsoDate;
-      }
-      return true;
-    });
+        const vol = Number(pickField(r, ['Sales Qty.'], 0)) || 0;
+        const amt = Number(pickField(r, ['Sales Price'], 0)) || 0;
 
-    document.getElementById('srRepKpiVolume').textContent = sumVolume.toLocaleString('id-ID');
-    document.getElementById('srRepKpiAmt').textContent = 'Rp ' + sumAmt.toLocaleString('id-ID');
-    document.getElementById('srRepKpiProdUnique').textContent = uniqueProductSet.size.toLocaleString('id-ID');
+        sumVolume += vol;
+        sumAmt += amt;
+        if (rBrand && rBrand !== '-') uniqueBrandSet.add(rBrand);
+        if (rowIsoDate) {
+          if (!minIsoDate || rowIsoDate < minIsoDate) minIsoDate = rowIsoDate;
+          if (!maxIsoDate || rowIsoDate > maxIsoDate) maxIsoDate = rowIsoDate;
+        }
+        return true;
+      });
 
-    const periodText = (minIsoDate && maxIsoDate)
-      ? `${formatIsoToSlash(minIsoDate)} - ${formatIsoToSlash(maxIsoDate)}`
-      : `${formatIsoToSlash(dateFrom)} - ${formatIsoToSlash(dateTo)}`;
-    document.getElementById('srRepKpiPeriod').textContent = periodText;
+      document.getElementById('srRepKpiVolume').textContent = sumVolume.toLocaleString('id-ID');
+      document.getElementById('srRepKpiAmt').textContent = 'Rp ' + sumAmt.toLocaleString('id-ID');
+      document.getElementById('srRepKpiProdUnique').textContent = uniqueBrandSet.size.toLocaleString('id-ID');
 
-    srState.loadedCount = Math.min(srState.filteredRecords.length, srState.pageSize);
-    renderTableRows();
+      const periodText = (minIsoDate && maxIsoDate)
+        ? `${formatIsoToSlash(minIsoDate)} - ${formatIsoToSlash(maxIsoDate)}`
+        : `${formatIsoToSlash(dateFrom)} - ${formatIsoToSlash(dateTo)}`;
+      document.getElementById('srRepKpiPeriod').textContent = periodText;
+
+      srState.loadedCount = Math.min(srState.filteredRecords.length, srState.pageSize);
+      renderTableRows();
+    } finally {
+      if (overlay) overlay.classList.add('hidden');
+    }
   };
 
   window.exportSalesReportCsv = function () {
@@ -600,13 +680,12 @@
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `Salesman_Sales_Detail_${getTodayIsoString()}.csv`;
+    a.download = `Salesman_Detail_${getTodayIsoString()}.csv`;
     a.click();
   };
 
   window.openSalesmanSalesDetailView = async function () {
     injectSalesReportSection();
-    // Pastikan selalu mulai dalam keadaan kosong (belum Inquiry) & tanggal default today()
     window.resetSalesDetailViewState();
 
     const mainEl = document.querySelector('#appShell main');
@@ -634,7 +713,7 @@
       breadcrumb.textContent = '[RMUM20107A] Report MNT. > Salesman Detail View';
     }
 
-    // Muat daftar opsi checklist di background tanpa menampilkan isi tabel
-    await ensureSalesJsonLoaded();
+    // Muat opsi checklist untuk bulan hari ini secara silent tanpa menampilkan data di tabel
+    await window.preloadMonthOptionsOnDateChange();
   };
 })();

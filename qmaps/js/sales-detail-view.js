@@ -375,7 +375,7 @@
         </div>
       </div>
 
-      <!-- Summary KPI Grid (11 Kartu Lengkap) -->
+      <!-- Summary KPI Grid (11 Kartu: Semua Volume Bio kecuali Total Volume Pack) -->
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 text-[10px] shrink-0">
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME BIO</span>
@@ -864,19 +864,20 @@
         const isWin = famUp.includes('WIN') || brandUp.includes('WIN');
         const isClimax = famUp.includes('CLIMAX') || brandUp.includes('CLIMAX');
 
+        // Semua metrik volume dihitung dari Bio (kecuali TOTAL VOLUME PACK dari Sales Qty.)
         if (facUp === 'TSPM') {
-          sumTspm += qty;
-          if (isEsse) sumEsse += qty;
-          else sumOtherTspm += qty;
+          sumTspm += bio;
+          if (isEsse) sumEsse += bio;
+          else sumOtherTspm += bio;
         } else if (facUp === 'PARTNER') {
-          sumPartner += qty;
-          if (isWin) sumWin += qty;
-          else if (isClimax) sumClimax += qty;
-          else sumOtherPartner += qty;
+          sumPartner += bio;
+          if (isWin) sumWin += bio;
+          else if (isClimax) sumClimax += bio;
+          else sumOtherPartner += bio;
         } else {
-          if (isEsse) sumEsse += qty;
-          if (isWin) sumWin += qty;
-          if (isClimax) sumClimax += qty;
+          if (isEsse) sumEsse += bio;
+          if (isWin) sumWin += bio;
+          if (isClimax) sumClimax += bio;
         }
 
         if (rBrand && rBrand !== '-') uniqueProductSet.add(rBrand);
@@ -891,18 +892,17 @@
       document.getElementById('srRepKpiBio').textContent = formatBioNumber(sumBio);
       document.getElementById('srRepKpiPack').textContent = sumPack.toLocaleString('id-ID');
       document.getElementById('srRepKpiAmt').textContent = 'Rp ' + sumAmt.toLocaleString('id-ID');
-      document.getElementById('srRepKpiTspm').textContent = sumTspm.toLocaleString('id-ID');
-      document.getElementById('srRepKpiPartner').textContent = sumPartner.toLocaleString('id-ID');
+      document.getElementById('srRepKpiTspm').textContent = formatBioNumber(sumTspm);
+      document.getElementById('srRepKpiPartner').textContent = formatBioNumber(sumPartner);
       document.getElementById('srRepKpiProdItem').textContent = uniqueProductSet.size.toLocaleString('id-ID');
-      document.getElementById('srRepKpiEsse').textContent = sumEsse.toLocaleString('id-ID');
-      document.getElementById('srRepKpiOtherTspm').textContent = sumOtherTspm.toLocaleString('id-ID');
-      document.getElementById('srRepKpiWin').textContent = sumWin.toLocaleString('id-ID');
-      document.getElementById('srRepKpiClimax').textContent = sumClimax.toLocaleString('id-ID');
-      document.getElementById('srRepKpiOtherPartner').textContent = sumOtherPartner.toLocaleString('id-ID');
+      document.getElementById('srRepKpiEsse').textContent = formatBioNumber(sumEsse);
+      document.getElementById('srRepKpiOtherTspm').textContent = formatBioNumber(sumOtherTspm);
+      document.getElementById('srRepKpiWin').textContent = formatBioNumber(sumWin);
+      document.getElementById('srRepKpiClimax').textContent = formatBioNumber(sumClimax);
+      document.getElementById('srRepKpiOtherPartner').textContent = formatBioNumber(sumOtherPartner);
 
       srState.loadedCount = initialSliceCount;
 
-      // Render tabel dulu -> sembunyikan overlay -> baru bunyikan "Cling" setelah layar tergambar
       renderTableRowsProgressive(() => {
         showLoadingOverlay(false);
         requestAnimationFrame(() => playRetrieveDoneCling());

@@ -126,9 +126,9 @@
   }
 
   // =========================================================================
-  // DETEKSI TOPOLOGI DARATAN & PULAU TERPISAH DARI MESH SHP (BFS GRAPH)
+  // GRAF KETETANGGAAN POLIGON SHP: ISOLASI PULAU + PENYATUAN BLOK KLASTER
   // =========================================================================
-  function areShpPolygonsConnectedByLand(polyA, polyB, maxBridgeDeg = 0.0025) {
+  function areShpPolygonsConnectedByLand(polyA, polyB, maxBridgeDeg = 0.0018) {
     const bA = polyA.bbox;
     const bB = polyB.bbox;
     if (
@@ -142,8 +142,8 @@
 
     const rA = polyA.ringLatLng;
     const rB = polyB.ringLatLng;
-    const stepA = Math.max(1, Math.floor(rA.length / 80));
-    const stepB = Math.max(1, Math.floor(rB.length / 80));
+    const stepA = Math.max(1, Math.floor(rA.length / 95));
+    const stepB = Math.max(1, Math.floor(rB.length / 95));
 
     for (let i = 0; i < rA.length; i += stepA) {
       const latA = rA[i][0], lngA = rA[i][1];
@@ -159,8 +159,8 @@
     return false;
   }
 
-  function computeShpLandmassComponents(shpPolygons, regionBounds) {
-    const pad = 0.12;
+  function buildShpTopologyGraph(shpPolygons, regionBounds) {
+    const pad = 0.06;
     const localPolys = shpPolygons.filter(sp =>
       sp.bbox.maxLat >= regionBounds.minLat - pad &&
       sp.bbox.minLat <= regionBounds.maxLat + pad &&
@@ -169,6 +169,19 @@
     );
 
     const n = localPolys.length;
+    const adjList = Array.from({ length: n }, () => []);
+    const polyIdToLocalIdx = new Map();
+    localPolys.forEach((p, idx) => polyIdToLocalIdx.set(p.id, idx));
+
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        if (areShpPolygonsConnectedByLand(localPolys[i], localPolys[j], 0.0018)) {
+          adjList[i].push(j);
+          adjList[j].push(i);
+        }
+      }
+    }
+
     const visited = new Uint8Array(n);
     const polyToLandmass = new Map();
     let compId = 0;
@@ -183,19 +196,170 @@
       let head = 0;
       while (head < queue.length) {
         const currIdx = queue[head++];
-        const currPoly = localPolys[currIdx];
-
-        for (let j = 0; j < n; j++) {
-          if (visited[j]) continue;
-          if (areShpPolygonsConnectedByLand(currPoly, localPolys[j], 0.0025)) {
-            visited[j] = 1;
-            polyToLandmass.set(localPolys[j].id, currentLandmass);
-            queue.push(j);
+        const neighbors = adjList[currIdx];
+        for (let k = 0; k < neighbors.length; k++) {
+          const nb = neighbors[k];
+          if (!visited[nb]) {
+            visited[nb] = 1;
+            polyToLandmass.set(localPolys[nb].id, currentLandmass);
+            queue.push(nb);
           }
         }
       }
     }
-    return polyToLandmass;
+
+    return { localPolys, adjList, polyIdToLocalIdx, polyToLandmass };
+  }
+
+  // Menyatukan poligon terpisah dalam klaster yang sama & mengisi kelurahan kosong di antaranya
+  function unifyAndFillClusterPolygons(atomicUnits, shpGraph, regionBounds, isolateWater) {
+    if (!shpGraph || !shpGraph.localPolys.length) return;
+    const { localPolys, adjList, polyIdToLocalIdx, polyToLandmass } = shpGraph;
+    const n = localPolys.length;
+
+    // Peta localIdx -> clusterId (untuk kelurahan yang memiliki outlet)
+    const polyCluster = new Int32Array(n).fill(-1);
+    const polyHasOutlets = new Uint8Array(n);
+    const polyWeight = new Float64Array(n);
+
+    atomicUnits.forEach(u => {
+      if (!u.shpPoly) return;
+      const lIdx = polyIdToLocalIdx.get(u.shpPoly.id);
+      if (lIdx !== undefined) {
+        polyCluster[lIdx] = u.cluster;
+        polyHasOutlets[lIdx] = 1;
+        polyWeight[lIdx] += u.members.length;
+      }
+    });
+
+    // 1. Isi kelurahan kosong (0 outlet) yang berada di dalam/pinggir area kerja via BFS dari kelurahan berisi outlet
+    const fillQueue = [];
+    for (let i = 0; i < n; i++) {
+      if (polyCluster[i] >= 0) fillQueue.push(i);
+    }
+
+    let qHead = 0;
+    while (qHead < fillQueue.length) {
+      const curr = fillQueue[qHead++];
+      const cId = polyCluster[curr];
+      const currLm = polyToLandmass.get(localPolys[curr].id);
+
+      for (const nb of adjList[curr]) {
+        if (polyCluster[nb] >= 0) continue;
+        const nbPoly = localPolys[nb];
+        // Batasi agar tidak meluber jauh keluar kotak area kerja
+        if (
+          nbPoly.centerLat < regionBounds.minLat - 0.025 ||
+          nbPoly.centerLat > regionBounds.maxLat + 0.025 ||
+          nbPoly.centerLng < regionBounds.minLng - 0.025 ||
+          nbPoly.centerLng > regionBounds.maxLng + 0.025
+        ) {
+          continue;
+        }
+        if (isolateWater && polyToLandmass.get(nbPoly.id) !== currLm) continue;
+
+        polyCluster[nb] = cId;
+        fillQueue.push(nb);
+      }
+    }
+
+    // 2. Penegakan Kontiguitas (Enforce Contiguity): Jika satu klaster masih terpecah > 1 pulau darat,
+    // satukan bagian yang lebih kecil ke klaster tetangga yang berbatasan langsung dengannya!
+    for (let pass = 0; pass < 6; pass++) {
+      let mergedAny = false;
+      const clusterIds = new Set();
+      for (let i = 0; i < n; i++) {
+        if (polyCluster[i] >= 0) clusterIds.add(polyCluster[i]);
+      }
+
+      for (const cid of clusterIds) {
+        const members = [];
+        for (let i = 0; i < n; i++) {
+          if (polyCluster[i] === cid) members.push(i);
+        }
+        if (members.length <= 1) continue;
+
+        const vis = new Set();
+        const components = [];
+        for (const startNode of members) {
+          if (vis.has(startNode)) continue;
+          const comp = [startNode];
+          vis.add(startNode);
+          let h = 0;
+          while (h < comp.length) {
+            const u = comp[h++];
+            for (const nb of adjList[u]) {
+              if (polyCluster[nb] === cid && !vis.has(nb)) {
+                vis.add(nb);
+                comp.push(nb);
+              }
+            }
+          }
+          const score = comp.reduce((s, idx) => s + (polyHasOutlets[idx] ? (100 + polyWeight[idx]) : 1), 0);
+          components.push({ comp, score });
+        }
+
+        if (components.length > 1) {
+          components.sort((a, b) => b.score - a.score);
+          // Pertahankan komponen utama terbesar (components[0]), pindahkan komponen terpisah ke tetangganya
+          for (let cIdx = 1; cIdx < components.length; cIdx++) {
+            const detached = components[cIdx].comp;
+            const neighborVotes = new Map();
+            detached.forEach(u => {
+              adjList[u].forEach(nb => {
+                const nbCid = polyCluster[nb];
+                if (nbCid >= 0 && nbCid !== cid) {
+                  neighborVotes.set(nbCid, (neighborVotes.get(nbCid) || 0) + 1);
+                }
+              });
+            });
+
+            if (neighborVotes.size > 0) {
+              let bestTargetCid = -1;
+              let maxVotes = -1;
+              for (const [tCid, votes] of neighborVotes.entries()) {
+                if (votes > maxVotes) { maxVotes = votes; bestTargetCid = tCid; }
+              }
+              if (bestTargetCid >= 0) {
+                detached.forEach(u => { polyCluster[u] = bestTargetCid; });
+                mergedAny = true;
+              }
+            }
+          }
+        }
+      }
+      if (!mergedAny) break;
+    }
+
+    // 3. Sinkronkan kembali hasil penyatuan ke atomicUnits & tambahkan poligon kosong pengisi celah ke klaster terkait
+    const existingPolyIds = new Set();
+    atomicUnits.forEach(u => {
+      if (!u.shpPoly) return;
+      existingPolyIds.add(u.shpPoly.id);
+      const lIdx = polyIdToLocalIdx.get(u.shpPoly.id);
+      if (lIdx !== undefined && polyCluster[lIdx] >= 0) {
+        u.cluster = polyCluster[lIdx];
+      }
+    });
+
+    for (let i = 0; i < n; i++) {
+      const cid = polyCluster[i];
+      if (cid < 0) continue;
+      const sp = localPolys[i];
+      if (existingPolyIds.has(sp.id)) continue;
+
+      atomicUnits.push({
+        key: `FILL_${sp.id}`,
+        adminLabel: sp.kelName,
+        shpPoly: sp,
+        landmassId: polyToLandmass.get(sp.id) || 'LANDMASS_0',
+        members: [], // 0 outlet, hanya untuk menyatukan poligon wilayah agar tidak berlubang
+        lat: sp.centerLat,
+        lng: sp.centerLng,
+        weight: 0,
+        cluster: cid
+      });
+    }
   }
 
   // =========================================================================
@@ -224,7 +388,6 @@
       }
     });
 
-    // Hanya sisi luar (count === 1) yang dipertahankan; sisi batas internal antar-kelurahan dihapus
     const adj = new Map();
     let exteriorCount = 0;
     directedEdges.forEach(e => {
@@ -519,7 +682,7 @@
   }
 
   // =========================================================================
-  // AI CLUSTER ENGINE + DISSOLVED ZERO-OVERLAP BLOCK + STATIC DNA TEXTURE
+  // AI CLUSTER ENGINE + CONTIGUOUS UNIFIED BLOCK + STATIC DNA TEXTURE
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -859,9 +1022,9 @@
         if (ln > regMaxLng) regMaxLng = ln;
       });
 
-      const polyToLandmass = (isolateWater && shpPolygons.length > 0)
-        ? computeShpLandmassComponents(shpPolygons, { minLat: regMinLat, maxLat: regMaxLat, minLng: regMinLng, maxLng: regMaxLng })
-        : new Map();
+      const regionBounds = { minLat: regMinLat, maxLat: regMaxLat, minLng: regMinLng, maxLng: regMaxLng };
+      const shpGraph = shpPolygons.length > 0 ? buildShpTopologyGraph(shpPolygons, regionBounds) : null;
+      const polyToLandmass = (isolateWater && shpGraph) ? shpGraph.polyToLandmass : new Map();
 
       const rawPoints = targetOutlets.map(o => {
         const lat = Number(o.lat);
@@ -1134,12 +1297,17 @@
         }
       }
 
+      // Satukan fragmen klaster yang terpisah pada daratan yang sama & isi kelurahan kosong di antaranya
+      if (adminBasis === 'SHP_KELURAHAN' && shpGraph) {
+        unifyAndFillClusterPolygons(atomicUnits, shpGraph, regionBounds, isolateWater);
+      }
+
       const prefix = String(aiSt.tagPrefix || 'CLUSTER').trim().toUpperCase();
       let rawGroups = allCentroids.map(c => {
         const groupUnits = atomicUnits.filter(u => u.cluster === c.globalCi);
         const members = groupUnits.flatMap(u => u.members);
         const shpParts = groupUnits.map(u => u.shpPoly?.ringLatLng).filter(Boolean);
-        const adminLabels = Array.from(new Set(groupUnits.map(u => u.adminLabel).filter(Boolean)));
+        const adminLabels = Array.from(new Set(groupUnits.filter(u => u.members.length > 0).map(u => u.adminLabel).filter(Boolean)));
         const avgLat = members.length ? members.reduce((s, o) => s + Number(o.lat), 0) / members.length : c.lat;
         const avgLng = members.length ? members.reduce((s, o) => s + Number(o.lng), 0) / members.length : c.lng;
         return {
@@ -1190,11 +1358,9 @@
 
         if (validShpParts.length > 0) {
           polygonParts = validShpParts;
-          // Gabungkan batas kelurahan SHP menjadi perimeter terluar tanpa garis internal / tumpang tindih
           dissolvedRings = extractDissolvedOuterRings(validShpParts);
           primaryPoly = [...dissolvedRings].sort((a, b) => b.length - a.length)[0];
         } else {
-          // Pemotongan Voronoi yang dijamin 0% saling tumpang tindih di dalam satu daratan/pulau
           let cellPoly = [...boundingBox];
           const siteA = { lat: grp.siteLat, lng: grp.siteLng };
           for (let j = 0; j < rawGroups.length; j++) {
@@ -1998,7 +2164,6 @@
       const rings = getClusterDissolvedRings(c);
       const allScreenPts = [];
 
-      // Gambar poligon perimeter terluar hasil Dissolve (0% tumpang tindih antar-klaster & tanpa garis internal)
       rings.forEach(rawRing => {
         if (!Array.isArray(rawRing) || rawRing.length < 3) return;
         const cleanRing = rawRing.filter(ll => Array.isArray(ll) && isFinite(ll[0]) && isFinite(ll[1]));
@@ -2362,7 +2527,7 @@
         <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
           <button type="button" onclick="window.runAiRoadTerritoryClustering();" ${aiSt.isRunning ? 'disabled' : ''}
             class="col-span-9 py-1.5 px-2 rounded-xs bg-gradient-to-r from-[#1E3A8A] to-[#0284C7] hover:opacity-95 text-white font-extrabold text-[9.5px] flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition">
-            <span>${aiSt.isRunning ? '⏳ Memproses Dissolve SHP...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
+            <span>${aiSt.isRunning ? '⏳ Menyatukan Blok SHP...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
           </button>
           <button type="button" onclick="window.triggerAiBiometricPulse(0.6, 0.85); window.clearAiClusterOverlay();"
             class="col-span-3 py-1.5 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-[9px] cursor-pointer">

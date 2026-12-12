@@ -178,7 +178,7 @@
                     </ul>
                   </li>
 
-                  <!-- 5. Control Monitoring. -->
+                  <!-- 5. Control Monitoring. (TERPISAH KE live-mess-cctv.js) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('controlMonitoringSubmenu', 'controlMonitoringToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="controlMonitoringToggleIcon" class="gnis-pm-icon">−</span>
@@ -485,23 +485,6 @@
             </div>
           </section>
 
-          <!-- TAB: MY MENU VIEWER (CCTV / LINKS) -->
-          <section id="tab-mymenu-viewer" class="hidden flex-1 flex-col min-h-0 h-full overflow-hidden p-2 gap-1.5">
-            <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-3 py-1 flex items-center justify-between gap-2 shrink-0">
-              <span class="text-xs font-extrabold text-[#2B547E] truncate" id="myMenuViewerTitle">📄 Document Viewer</span>
-              <button type="button" onclick="resetAllMenuModules(); switchTab('utama')" class="px-2.5 py-0.5 bg-slate-600 hover:bg-slate-700 text-white text-[10px] font-bold rounded-xs transition cursor-pointer">✕ Tutup Viewer</button>
-            </div>
-            <div class="flex-1 min-h-[520px] h-[calc(100vh-118px)] w-full bg-slate-950 border border-slate-300 rounded-xs overflow-hidden relative shadow-xs">
-              <div id="cctvScannerOverlay" aria-hidden="true">
-                <span class="ir-bracket tl"></span><span class="ir-bracket tr"></span><span class="ir-bracket bl"></span><span class="ir-bracket br"></span>
-                <div class="ir-scan-beam"></div>
-                <div class="ir-status-title">WAITING FOR CONNECTION...</div>
-                <div class="ir-status-sub">INFRARED OPTICS &amp; X-RAY STREAM INITIALIZING</div>
-              </div>
-              <iframe id="myMenuViewerFrame" src="about:blank" allow="autoplay; fullscreen" class="w-full h-full border-0 block overflow-hidden" allowfullscreen></iframe>
-            </div>
-          </section>
-
           <!-- TAB ORG CHART & USER MGMT -->
           <section id="tab-org-chart" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-white">
             <div id="orgChartSection" class="flex-1 flex flex-col bg-white min-h-0">
@@ -595,26 +578,40 @@
   `;
 
   // =========================================================================
-  // LAZY-LOADERS UNTUK 3 MODUL LAPORAN TERPISAH
+  // LAZY-LOADERS UNTUK MODUL TERPISAH (LAPORAN & LIVE MESS CCTV)
   // =========================================================================
   window.openCustomerDatabase = async function () {
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612121840');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=2026121307');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
   };
 
   window.openSalesDetailView = async function () {
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612121840');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=2026121307');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
   };
 
   window.openSalesmanSalesDetailView = async function () {
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612121840');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=2026121307');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
+    }
+  };
+
+  window.openWarehouseCctvSession = async function (forcedWh = '') {
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=2026121307');
+    if (typeof window.openWarehouseCctvSession === 'function') {
+      window.openWarehouseCctvSession(forcedWh);
+    }
+  };
+
+  window.openMyMenuItem = async function (name, rawUrl) {
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=2026121307');
+    if (typeof window.openMyMenuItem === 'function') {
+      window.openMyMenuItem(name, rawUrl);
     }
   };
 
@@ -643,6 +640,10 @@
     if (mainEl) {
       mainEl.classList.remove('overflow-hidden');
       mainEl.classList.add('overflow-y-auto');
+    }
+
+    if (typeof window.closeCctvViewerModule === 'function') {
+      window.closeCctvViewerModule();
     }
 
     ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-org-chart', 'tab-org-table'].forEach(id => {

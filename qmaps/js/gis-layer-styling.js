@@ -41,7 +41,7 @@
 
     aiScriptLoadingPromise = new Promise((resolve) => {
       const s = document.createElement('script');
-      s.src = 'js/gis-ai-cluster.js?v=202612120726';
+      s.src = 'js/gis-ai-cluster.js?v=202612121521';
       s.async = true;
       s.onload = () => resolve(true);
       s.onerror = () => {
@@ -871,6 +871,9 @@
   }
 
   document.addEventListener('pointerdown', (e) => {
+    // Jangan batalkan mode gambar ketika pengguna sedang mengklik peta untuk menggambar poligon/radius/freehand!
+    if (core().isDrawingActive && core().isDrawingActive()) return;
+
     const attrModal = document.getElementById('spatialAttrModal');
     if (attrModal && !attrModal.classList.contains('hidden')) return;
 

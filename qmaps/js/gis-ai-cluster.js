@@ -126,7 +126,7 @@
   }
 
   // =========================================================================
-  // GRAF KETETANGGAAN POLIGON SHP: ISOLASI PULAU + SEQUENTIAL AREA SWEEP
+  // GRAF KETETANGGAAN POLIGON SHP: ISOLASI PULAU + ROUTE-AWARE SWEEP
   // =========================================================================
   function areShpPolygonsConnectedByLand(polyA, polyB, maxBridgeDeg = 0.0018) {
     const bA = polyA.bbox;
@@ -233,12 +233,23 @@
     return vis.size === remaining.length;
   }
 
-  // Pembagian Teritori Berurutan (Sequential Area Sweep) per Daratan/Pulau
-  // Cluster 1 ambil dari utara ke bawah hingga kuota penuh, lalu Cluster 2 menyambung di bawahnya, dst.
-  function unifyAndBalanceClusterPolygons(atomicUnits, shpGraph, regionBounds, isolateWater, sortOrder) {
+  // Pembagian Teritori Berurutan dengan Pertimbangan Jarak & Rute Nyata (Efektif & Efisien)
+  async function unifyAndBalanceClusterPolygons(atomicUnits, shpGraph, regionBounds, isolateWater, routeOpts) {
     if (!shpGraph || !shpGraph.localPolys.length) return;
     const { localPolys, adjList, polyIdToLocalIdx, polyToLandmass } = shpGraph;
     const n = localPolys.length;
+    const {
+      sortOrder = 'NORTH_SOUTH',
+      maxRadiusKm = 18,
+      detourBarrier = 2.8,
+      useRealRoad = true
+    } = routeOpts || {};
+
+    const distKm = (lat1, lng1, lat2, lng2) => {
+      const dLat = (lat2 - lat1) * 111.0;
+      const dLng = (lng2 - lng1) * 111.0 * Math.cos(((lat1 + lat2) * 0.5 * Math.PI) / 180);
+      return Math.hypot(dLat, dLng);
+    };
 
     const polyCluster = new Int32Array(n).fill(-1);
     const polyHasOutlets = new Uint8Array(n);
@@ -298,8 +309,7 @@
       landmassClustersMap.get(lm).add(cid);
     }
 
-    // 2. Sequential Contiguous Sweep per Daratan/Pulau:
-    // Mengambil area secara berurutan dari ujung utara ke selatan (tanpa melompati klaster di bawahnya)
+    // 2. Sequential Contiguous Sweep dengan Batas Jarak & Kekompakan Rute
     for (const [lmId, cidSet] of landmassClustersMap.entries()) {
       const cids = Array.from(cidSet).sort((a, b) => a - b);
       if (cids.length < 2) continue;
@@ -315,11 +325,10 @@
       const hubLat = lmNodes.reduce((s, idx) => s + localPolys[idx].centerLat, 0) / lmNodes.length;
       const hubLng = lmNodes.reduce((s, idx) => s + localPolys[idx].centerLng, 0) / lmNodes.length;
 
-      // Skor urutan sapuan geografis (Utara -> Selatan dengan sedikit bobot barat->timur agar rapi)
       const getSweepRank = (idx) => {
         const p = localPolys[idx];
         if (sortOrder === 'NEAREST_CENTER') {
-          return Math.hypot((p.centerLat - hubLat) * 111, (p.centerLng - hubLng) * 108);
+          return distKm(p.centerLat, p.centerLng, hubLat, hubLng);
         }
         return -p.centerLat + p.centerLng * 0.12;
       };
@@ -335,7 +344,6 @@
         const unassigned = lmNodes.filter(idx => polyCluster[idx] < 0);
         if (!unassigned.length) break;
 
-        // Klaster terakhir langsung mengambil seluruh sisa wilayah daratan tersebut
         if (kIdx === cids.length - 1) {
           unassigned.forEach(idx => { polyCluster[idx] = cid; });
           break;
@@ -344,16 +352,21 @@
         const quotaW = remainingW / remainingClusters;
         const reserveMinNodes = remainingClusters - 1;
 
-        // Mulai tepat di garis depan paling atas yang bersentuhan dengan klaster sebelumnya
         unassigned.sort((a, b) => getSweepRank(a) - getSweepRank(b));
         const startNode = unassigned[0];
+        const seedLat = localPolys[startNode].centerLat;
+        const seedLng = localPolys[startNode].centerLng;
 
         const assignedSet = new Set([startNode]);
         polyCluster[startNode] = cid;
         let currentW = polyLoad[startNode];
+        let sumLat = seedLat;
+        let sumLng = seedLng;
 
-        // Ekspansi bertahap ke kelurahan paling atas berikutnya (Sweep Frontier)
         while (currentW < quotaW && (unassigned.length - assignedSet.size) > reserveMinNodes) {
+          const cLat = sumLat / assignedSet.size;
+          const cLng = sumLng / assignedSet.size;
+
           const frontier = new Set();
           for (const u of assignedSet) {
             for (const nb of adjList[u]) {
@@ -365,25 +378,46 @@
 
           let nextNode = -1;
           if (frontier.size > 0) {
-            const candidates = Array.from(frontier).sort((a, b) => getSweepRank(a) - getSweepRank(b));
+            // Prioritaskan kelurahan yang berada di garis sapuan sekaligus tetap kompak dekat pusat klaster
+            const candidates = Array.from(frontier).sort((a, b) => {
+              const dA = distKm(localPolys[a].centerLat, localPolys[a].centerLng, cLat, cLng);
+              const dB = distKm(localPolys[b].centerLat, localPolys[b].centerLng, cLat, cLng);
+              const scoreA = getSweepRank(a) + dA * 0.008;
+              const scoreB = getSweepRank(b) + dB * 0.008;
+              return scoreA - scoreB;
+            });
             nextNode = candidates[0];
           } else {
-            // Jika front terputus teluk/lekukan, ambil node paling atas yang tersisa
             const rem = unassigned.filter(idx => polyCluster[idx] < 0);
             if (rem.length > 0) nextNode = rem[0];
           }
 
           if (nextNode < 0) break;
 
-          // Jangan sampai mengambil node terakhir membuat beban melonjak terlalu jauh melewati kuota
+          const distFromSeed = distKm(localPolys[nextNode].centerLat, localPolys[nextNode].centerLng, seedLat, seedLng);
+          const distFromCenter = distKm(localPolys[nextNode].centerLat, localPolys[nextNode].centerLng, cLat, cLng);
+
+          // Jika jarak tempuh sudah melebihi batas efektif (Max Radius) & klaster sudah memiliki minimal 62% kuota,
+          // JANGAN paksakan memanjang demi membagi rata!
+          if (currentW >= quotaW * 0.62 && (distFromSeed > maxRadiusKm * 1.15 || distFromCenter > maxRadiusKm * 0.85)) {
+            break;
+          }
+
+          // Jika terputus celah jauh (> 1.4x Max Radius), biarkan klaster berikutnya menangani area jauh tersebut
+          if (frontier.size === 0 && currentW >= quotaW * 0.50 && distFromCenter > maxRadiusKm) {
+            break;
+          }
+
           const nextW = polyLoad[nextNode];
-          if (currentW > quotaW * 0.72 && (currentW + nextW - quotaW) > (quotaW - currentW) * 1.15) {
+          if (currentW > quotaW * 0.78 && (currentW + nextW - quotaW) > (quotaW - currentW) * 1.15) {
             break;
           }
 
           assignedSet.add(nextNode);
           polyCluster[nextNode] = cid;
           currentW += nextW;
+          sumLat += localPolys[nextNode].centerLat;
+          sumLng += localPolys[nextNode].centerLng;
         }
 
         remainingW = Math.max(0, remainingW - currentW);
@@ -391,7 +425,7 @@
       }
     }
 
-    // 3. Penegakan Kontiguitas (Pastikan tidak ada poligon terpisah di dalam klaster yang sama)
+    // 3. Penegakan Kontiguitas (Setiap klaster tetap 1 blok utuh tanpa fragmen terpisah)
     const enforceContiguityPass = () => {
       for (let pass = 0; pass < 6; pass++) {
         let mergedAny = false;
@@ -454,25 +488,94 @@
     };
     enforceContiguityPass();
 
-    // 4. Penyeimbangan Halus di Garis Perbatasan Berurutan (Hanya antar-klaster bersebelahan)
+    // 4. Penyeimbangan Halus Perbatasan dengan Filter Jarak & Rute Jalan Nyata OSRM
+    // Kumpulkan kelurahan di garis perbatasan untuk dicek jarak jalan OSRM agar tidak memutar jauh
+    const roadPairDistanceKm = new Map();
+    if (useRealRoad) {
+      const clusterCenters = new Map();
+      const clusterCounts = new Map();
+      for (let i = 0; i < n; i++) {
+        const c = polyCluster[i];
+        if (c < 0) continue;
+        const cur = clusterCenters.get(c) || { lat: 0, lng: 0 };
+        cur.lat += localPolys[i].centerLat;
+        cur.lng += localPolys[i].centerLng;
+        clusterCenters.set(c, cur);
+        clusterCounts.set(c, (clusterCounts.get(c) || 0) + 1);
+      }
+
+      const activeCids = Array.from(clusterCenters.keys()).sort((a, b) => a - b);
+      activeCids.forEach(c => {
+        const cnt = clusterCounts.get(c) || 1;
+        const cur = clusterCenters.get(c);
+        cur.lat /= cnt;
+        cur.lng /= cnt;
+      });
+
+      const borderNodes = [];
+      for (let i = 0; i < n; i++) {
+        const c = polyCluster[i];
+        if (c < 0 || polyLoad[i] <= 0) continue;
+        const isBorder = adjList[i].some(nb => polyCluster[nb] >= 0 && polyCluster[nb] !== c);
+        if (isBorder) borderNodes.push(i);
+      }
+
+      const maxBorders = Math.max(0, 44 - activeCids.length);
+      const sampledBorders = borderNodes.slice(0, maxBorders);
+
+      if (activeCids.length >= 2 && activeCids.length <= 25 && sampledBorders.length > 0) {
+        const matrixCoords = [
+          ...activeCids.map(c => clusterCenters.get(c)),
+          ...sampledBorders.map(nodeIdx => ({ lat: localPolys[nodeIdx].centerLat, lng: localPolys[nodeIdx].centerLng }))
+        ];
+        const roadMatrix = await fetchOsrmRoadMatrix(matrixCoords);
+        if (roadMatrix) {
+          sampledBorders.forEach((nodeIdx, bIdx) => {
+            const row = roadMatrix[activeCids.length + bIdx];
+            if (!Array.isArray(row)) return;
+            activeCids.forEach((cid, cPos) => {
+              const meters = row[cPos];
+              if (typeof meters === 'number' && meters > 0) {
+                roadPairDistanceKm.set(`${cid}_${nodeIdx}`, meters / 1000);
+              }
+            });
+          });
+        }
+      }
+    }
+
     for (const [, cidSet] of landmassClustersMap.entries()) {
       const cids = Array.from(cidSet).sort((a, b) => a - b);
       if (cids.length < 2) continue;
 
-      for (let iter = 0; iter < 120; iter++) {
+      for (let iter = 0; iter < 110; iter++) {
         const loadMap = new Map();
-        cids.forEach(c => loadMap.set(c, 0));
+        const centerMap = new Map();
+        const nodeCountMap = new Map();
+        cids.forEach(c => { loadMap.set(c, 0); centerMap.set(c, { lat: 0, lng: 0 }); nodeCountMap.set(c, 0); });
+
         for (let i = 0; i < n; i++) {
           const c = polyCluster[i];
-          if (loadMap.has(c)) loadMap.set(c, loadMap.get(c) + polyLoad[i]);
+          if (loadMap.has(c)) {
+            loadMap.set(c, loadMap.get(c) + polyLoad[i]);
+            const cm = centerMap.get(c);
+            cm.lat += localPolys[i].centerLat;
+            cm.lng += localPolys[i].centerLng;
+            nodeCountMap.set(c, nodeCountMap.get(c) + 1);
+          }
         }
+        cids.forEach(c => {
+          const cnt = nodeCountMap.get(c) || 1;
+          const cm = centerMap.get(c);
+          cm.lat /= cnt;
+          cm.lng /= cnt;
+        });
 
         const totalLmLoad = cids.reduce((s, c) => s + loadMap.get(c), 0);
         const idealLoad = totalLmLoad / cids.length;
         if (idealLoad <= 0) break;
 
         let transferred = false;
-        // Cek pasangan berurutan (cids[k] dan cids[k+1]) agar garis potong tetap terjaga
         for (let k = 0; k < cids.length - 1; k++) {
           const upperCid = cids[k];
           const lowerCid = cids[k + 1];
@@ -480,12 +583,14 @@
           const lowLoad = loadMap.get(lowerCid);
 
           const diff = Math.abs(upLoad - lowLoad);
-          if (diff <= idealLoad * 0.14) continue;
+          if (diff <= idealLoad * 0.16) continue;
 
           const receiverCid = upLoad < lowLoad ? upperCid : lowerCid;
           const donorCid = upLoad < lowLoad ? lowerCid : upperCid;
           const recLoad = loadMap.get(receiverCid);
           const donLoad = loadMap.get(donorCid);
+          const recCenter = centerMap.get(receiverCid);
+          const donCenter = centerMap.get(donorCid);
 
           let bestNode = -1;
           let bestGain = 0;
@@ -494,6 +599,24 @@
             if (polyCluster[i] !== receiverCid) continue;
             for (const candNode of adjList[i]) {
               if (polyCluster[candNode] !== donorCid) continue;
+
+              const candLat = localPolys[candNode].centerLat;
+              const candLng = localPolys[candNode].centerLng;
+              const straightToRec = distKm(candLat, candLng, recCenter.lat, recCenter.lng);
+              const straightToDon = distKm(candLat, candLng, donCenter.lat, donCenter.lng);
+
+              // Syarat 1: Jangan tarik kelurahan jika jaraknya ke pusat penerima melebihi Max Radius
+              // atau jauh lebih dekat ke pusat pendonor (menghindari wilayah melar/memutar)
+              if (straightToRec > maxRadiusKm || straightToRec > straightToDon * 1.28) continue;
+
+              // Syarat 2: Cek jarak jalan OSRM jika tersedia—jika jalan memutar > detourBarrier, tolak!
+              const roadToRec = roadPairDistanceKm.get(`${receiverCid}_${candNode}`);
+              const roadToDon = roadPairDistanceKm.get(`${donorCid}_${candNode}`);
+              if (roadToRec !== undefined) {
+                if (straightToRec > 0.3 && (roadToRec / straightToRec) > detourBarrier) continue;
+                if (roadToDon !== undefined && roadToRec > roadToDon * 1.18) continue;
+              }
+
               const nodeLoad = polyLoad[candNode];
               const newDiff = Math.abs((donLoad - nodeLoad) - (recLoad + nodeLoad));
               const gain = (donLoad - recLoad) - newDiff;
@@ -867,7 +990,7 @@
   }
 
   // =========================================================================
-  // AI CLUSTER ENGINE + SEQUENTIAL CONTIGUOUS SWEEP + STATIC DNA TEXTURE
+  // AI CLUSTER ENGINE + ROUTE-EFFICIENT CONTIGUOUS BLOCK + STATIC DNA TEXTURE
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -1397,7 +1520,7 @@
           const scored = subUnits.map((u, idx) => {
             const dists = subCentroids.map((c, ci) => {
               const km = haversineKm(u.lat, u.lng, c.lat, c.lng);
-              const radiusPenalty = km > maxRadiusKm ? (1 + (km - maxRadiusKm) * 0.12) : 1.0;
+              const radiusPenalty = km > maxRadiusKm ? (1 + (km - maxRadiusKm) * 0.35) : 1.0;
               return { ci, d: km * radiusPenalty };
             }).sort((a, b) => a.d - b.d);
             const ratio = dists.length > 1 ? (dists[1].d / (dists[0].d || 1e-9)) : 99;
@@ -1408,7 +1531,7 @@
             let assigned = false;
             const uWeight = subUnits[item.idx].weight;
             for (const cand of item.dists) {
-              if (loadW[cand.ci] + uWeight <= targetW * 1.12 || loadW[cand.ci] === 0) {
+              if (loadW[cand.ci] + uWeight <= targetW * 1.15 || loadW[cand.ci] === 0) {
                 subUnits[item.idx].cluster = clusterOffset + cand.ci;
                 loadW[cand.ci] += uWeight;
                 assigned = true;
@@ -1482,9 +1605,14 @@
         }
       }
 
-      // Sequential Contiguous Sweep per Daratan/Pulau
+      // Sequential Contiguous Sweep dengan pertimbangan Max Radius & Rute Nyata OSRM
       if (adminBasis === 'SHP_KELURAHAN' && shpGraph) {
-        unifyAndBalanceClusterPolygons(atomicUnits, shpGraph, regionBounds, isolateWater, aiSt.sortOrder);
+        await unifyAndBalanceClusterPolygons(atomicUnits, shpGraph, regionBounds, isolateWater, {
+          sortOrder: aiSt.sortOrder,
+          maxRadiusKm,
+          detourBarrier,
+          useRealRoad: aiSt.useRealRoad
+        });
       }
 
       const prefix = String(aiSt.tagPrefix || 'CLUSTER').trim().toUpperCase();
@@ -2709,7 +2837,7 @@
         <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
           <button type="button" onclick="window.runAiRoadTerritoryClustering();" ${aiSt.isRunning ? 'disabled' : ''}
             class="col-span-9 py-1.5 px-2 rounded-xs bg-gradient-to-r from-[#1E3A8A] to-[#0284C7] hover:opacity-95 text-white font-extrabold text-[9.5px] flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition">
-            <span>${aiSt.isRunning ? '⏳ Memproses Sequential Sweep...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
+            <span>${aiSt.isRunning ? '⏳ Mengoptimasi Rute & Jarak...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
           </button>
           <button type="button" onclick="window.triggerAiBiometricPulse(0.6, 0.85); window.clearAiClusterOverlay();"
             class="col-span-3 py-1.5 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-[9px] cursor-pointer">

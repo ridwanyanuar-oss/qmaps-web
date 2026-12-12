@@ -130,7 +130,7 @@
                     </ul>
                   </li>
 
-                  <!-- 2. Customer Data MNT. (TERPISAH KE cust-detail-inquiry.js) -->
+                  <!-- 2. Customer Data MNT. -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('masterDataSubmenu', 'masterDataToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="masterDataToggleIcon" class="gnis-pm-icon">−</span>
@@ -146,7 +146,7 @@
                     </ul>
                   </li>
 
-                  <!-- 3. Report MNT. (DI ATAS Master Program MNT. -> TERPISAH KE sales-detail-view.js) -->
+                  <!-- 3. Report MNT. -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('reportMntSubmenu', 'reportMntToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="reportMntToggleIcon" class="gnis-pm-icon">−</span>
@@ -162,7 +162,7 @@
                     </ul>
                   </li>
 
-                  <!-- 4. Master Program MNT. (TERPISAH KE program-detail-view.js) -->
+                  <!-- 4. Master Program MNT. -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('masterDataProgramSubmenu', 'masterDataProgramToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="masterDataProgramToggleIcon" class="gnis-pm-icon">−</span>
@@ -178,7 +178,7 @@
                     </ul>
                   </li>
 
-                  <!-- 5. Control Monitoring. (TERPISAH KE live-mess-cctv.js) -->
+                  <!-- 5. Control Monitoring. -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('controlMonitoringSubmenu', 'controlMonitoringToggleIcon')" class="gnis-tree-node font-semibold">
                       <span id="controlMonitoringToggleIcon" class="gnis-pm-icon">−</span>
@@ -578,38 +578,59 @@
   `;
 
   // =========================================================================
+  // PENUTUP SEMUA WORKSPACE SECTION (ANTI-TUMPANG TINDIH ANTAR MENU)
+  // =========================================================================
+  window.hideAllWorkspaceSections = function () {
+    if (typeof window.closeCctvViewerModule === 'function') {
+      window.closeCctvViewerModule();
+    }
+    if (typeof window.resetSalesDetailViewState === 'function') {
+      window.resetSalesDetailViewState();
+    }
+    document.querySelectorAll('#appShell main > section').forEach(sec => {
+      sec.classList.add('hidden');
+      sec.classList.remove('flex');
+    });
+  };
+
+  // =========================================================================
   // LAZY-LOADERS UNTUK MODUL TERPISAH (LAPORAN & LIVE MESS CCTV)
   // =========================================================================
   window.openCustomerDatabase = async function () {
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612122312');
+    window.hideAllWorkspaceSections();
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=2026121312');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
   };
 
   window.openSalesDetailView = async function () {
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612122312');
+    window.hideAllWorkspaceSections();
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=2026121312');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
   };
 
   window.openSalesmanSalesDetailView = async function () {
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612122312');
+    window.hideAllWorkspaceSections();
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=2026121312');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
   };
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612122312');
+    window.hideAllWorkspaceSections();
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=2026121312');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
   };
 
   window.openMyMenuItem = async function (name, rawUrl) {
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612122312');
+    window.hideAllWorkspaceSections();
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=2026121312');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -642,17 +663,7 @@
       mainEl.classList.add('overflow-y-auto');
     }
 
-    if (typeof window.closeCctvViewerModule === 'function') {
-      window.closeCctvViewerModule();
-    }
-
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-org-chart', 'tab-org-table'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.classList.add('hidden');
-        el.classList.remove('flex');
-      }
-    });
+    window.hideAllWorkspaceSections();
 
     ['utama', 'profile'].forEach(t => {
       const el = document.getElementById(`tab-${t}`);

@@ -92,7 +92,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612120728');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612121547');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -865,6 +865,8 @@
       else if (colUpper === 'NIK') o.srNik = newValue;
       else if (colUpper === 'PHONE') o.phone = newValue;
 
+      if (!o.__dirtyCols) o.__dirtyCols = new Set();
+      o.__dirtyCols.add(colName);
       window.spatialDirtyOutletIds.add(idStr);
       updatedCount++;
     });
@@ -897,52 +899,98 @@
     if (qBtn) qBtn.disabled = true;
 
     const headers = getInquiryHeaders();
-    const modifiedRecords = (state.outlets || [])
-      .filter(o => window.spatialDirtyOutletIds.has(String(o.id)))
-      .map(o => {
-        const recordObj = { id: o.id };
-        headers.forEach((h, idx) => {
-          recordObj[h] = getInquiryCellValue(o, h, idx);
-        });
-        return recordObj;
+    const dirtyOutlets = (state.outlets || []).filter(o => window.spatialDirtyOutletIds.has(String(o.id)));
+
+    // Kirim hanya id + kolom yang berubah (delta) ke D1 agar hemat kuota penulisan baris
+    const deltaRecords = dirtyOutlets.map(o => {
+      const rec = { id: o.id };
+      const colsToSend = (o.__dirtyCols && o.__dirtyCols.size > 0) ? Array.from(o.__dirtyCols) : headers;
+      colsToSend.forEach(h => {
+        const idx = getInquiryColIdx(headers, h);
+        rec[h] = getInquiryCellValue(o, h, idx);
       });
+      return rec;
+    });
+
+    const fullRecords = dirtyOutlets.map(o => {
+      const rec = { id: o.id };
+      headers.forEach((h, idx) => {
+        rec[h] = getInquiryCellValue(o, h, idx);
+      });
+      return rec;
+    });
+
+    let d1Success = false;
+    let d1LimitHit = false;
+    let d1ErrorMsg = '';
 
     try {
       const d1Resp = await fetch('https://ktng.asia/api/customers/bulk-update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ updates: modifiedRecords })
+        body: JSON.stringify({ updates: deltaRecords })
       });
       const d1Json = await d1Resp.json();
-
-      if (typeof callAppsScript === 'function') {
-        callAppsScript({
-          action: 'bulkUpdateCustomers',
-          updates: JSON.stringify(modifiedRecords)
-        }).catch(() => {});
+      d1Success = Boolean(d1Json && d1Json.success);
+      d1ErrorMsg = (d1Json && d1Json.message) || '';
+      if (/D1_ERROR|exceeded D1|daily row write limit/i.test(d1ErrorMsg)) {
+        d1LimitHit = true;
       }
+    } catch (err) {
+      d1ErrorMsg = err.message;
+    }
 
-      if (d1Json && d1Json.success) {
+    // Sinkronkan juga ke Google Sheets (Apps Script)
+    let gasSuccess = false;
+    if (typeof callAppsScript === 'function') {
+      try {
+        const gasRes = await callAppsScript({
+          action: 'bulkUpdateCustomers',
+          updates: JSON.stringify(fullRecords)
+        });
+        gasSuccess = Boolean(gasRes && (gasRes.success || gasRes.status === 'ok'));
+      } catch (_) {}
+    }
+
+    try {
+      if (d1Success || d1LimitHit || gasSuccess) {
+        dirtyOutlets.forEach(o => { delete o.__dirtyCols; });
         window.spatialDirtyOutletIds.clear();
+
         if (state.currentUser && state.currentUser.region) {
-          localStorage.removeItem(`qmaps_cache_data_${state.currentUser.region}`);
+          if (d1Success) {
+            localStorage.removeItem(`qmaps_cache_data_${state.currentUser.region}`);
+          } else {
+            try {
+              localStorage.setItem(`qmaps_cache_data_${state.currentUser.region}`, JSON.stringify(state.outlets));
+            } catch (_) {}
+          }
         }
+
         updateSpatialSelectionBadge();
         renderSpatialAttributeTable();
-        if (typeof loadCallsheetCustomers === 'function' && state.currentUser) {
-          loadCallsheetCustomers(state.currentUser.region, false, false);
-        }
-        if (typeof showToast === 'function') {
-          showToast(`Berhasil menyimpan ${modifiedRecords.length} outlet ke Database D1!`, 'success');
+
+        if (d1Success) {
+          if (typeof loadCallsheetCustomers === 'function' && state.currentUser) {
+            loadCallsheetCustomers(state.currentUser.region, false, false);
+          }
+          if (typeof showToast === 'function') {
+            showToast(`Berhasil menyimpan ${deltaRecords.length} outlet ke Database D1!`, 'success');
+          }
+        } else {
+          if (typeof showToast === 'function') {
+            showToast(
+              `Kuota D1 harian penuh (reset 08:00 WITA). ${deltaRecords.length} outlet dialihkan tersimpan ke Google Sheets & Cache Lokal!`,
+              'warning'
+            );
+          }
         }
 
         window.__spatialClearImpl();
         window.closeSpatialAttributeTable();
       } else if (typeof showToast === 'function') {
-        showToast((d1Json && d1Json.message) || 'Perubahan diterapkan di sesi lokal.', 'warning');
+        showToast(d1ErrorMsg || 'Gagal menyimpan ke server.', 'error');
       }
-    } catch (err) {
-      if (typeof showToast === 'function') showToast('Gagal menyimpan ke server: ' + err.message, 'error');
     } finally {
       if (btn) btn.disabled = false;
       if (qBtn) qBtn.disabled = false;

@@ -3186,7 +3186,7 @@
         }
       });
 
-      aiSt.results = rawGroups.map((grp, idx) => {
+aiSt.results = rawGroups.map((grp, idx) => {
         const seqNo = idx + 1;
         const tagName = `${prefix}_${String(seqNo).padStart(2, '0')}`;
         const color = QGIS_PALETTE[idx % QGIS_PALETTE.length];
@@ -3194,12 +3194,21 @@
         let polygonParts = [];
         let primaryPoly = [];
 
-        // Jika poligon asli Kelurahan SHP tersedia, gunakan langsung geometri batas Kelurahan SHP
-        if (grp.shpParts && grp.shpParts.length > 0) {
-          polygonParts = grp.shpParts;
-          // Pilih poligon kelurahan terluas sebagai pusat penempatan label klaster
+        // Validasi apakah grp.shpParts memiliki koordinat [lat, lng] valid dalam rentang bumi
+        const validShpParts = (grp.shpParts || []).filter(ring =>
+          Array.isArray(ring) &&
+          ring.length >= 3 &&
+          !isNaN(ring[0][0]) &&
+          !isNaN(ring[0][1]) &&
+          Math.abs(ring[0][0]) <= 90 &&
+          Math.abs(ring[0][1]) <= 180
+        );
+
+        if (validShpParts.length > 0) {
+          polygonParts = validShpParts;
           primaryPoly = [...polygonParts].sort((a, b) => b.length - a.length)[0];
         } else {
+          // Fallback otomatis ke poligon teritori Voronoi + Convex Hull berbasis kelompok Kelurahan
           let cellPoly = [...boundingBox];
           const siteA = { lat: grp.siteLat, lng: grp.siteLng };
           for (let j = 0; j < rawGroups.length; j++) {
@@ -3215,18 +3224,27 @@
             if (clipped && clipped.length >= 3) {
               cellPoly = clipped;
             }
-          } else if (grp.members.length < 3) {
-            const rDeg = 0.006;
-            cellPoly = Array.from({ length: 8 }, (_, k) => {
-              const a = (k / 8) * Math.PI * 2;
-              return [grp.siteLat + Math.sin(a) * rDeg, grp.siteLng + Math.cos(a) * rDeg];
-            });
           }
+
+          if (!cellPoly || cellPoly.length < 3) {
+            const memberCoords = grp.members.map(o => [Number(o.lat), Number(o.lng)]);
+            const hull = computeConvexHull(memberCoords);
+            if (hull && hull.length >= 3) {
+              cellPoly = expandHullMargin(hull, 0.008);
+            } else {
+              const rDeg = 0.007;
+              cellPoly = Array.from({ length: 8 }, (_, k) => {
+                const a = (k / 8) * Math.PI * 2;
+                return [grp.siteLat + Math.sin(a) * rDeg, grp.siteLng + Math.cos(a) * rDeg];
+              });
+            }
+          }
+
           primaryPoly = cellPoly;
           polygonParts = [cellPoly];
         }
 
-        const visualCenter = primaryPoly.length >= 3
+        const visualCenter = (primaryPoly && primaryPoly.length >= 3)
           ? findPolygonVisualCenter(primaryPoly)
           : { lat: grp.siteLat, lng: grp.siteLng };
 
@@ -3244,13 +3262,13 @@
           adminNames: grp.adminNames,
           color,
           count: grp.members.length,
-          centerLat: visualCenter.lat,
-          centerLng: visualCenter.lng,
+          centerLat: visualCenter.lat || grp.siteLat,
+          centerLng: visualCenter.lng || grp.siteLng,
           polygonCoords: primaryPoly,
           polygonParts,
           outlets: grp.members
         };
-      });
+      });      
 
       aiSt.previewOnMap = true;
       window.__activeAiClusterMode = true;

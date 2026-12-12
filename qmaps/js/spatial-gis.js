@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612110720');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612120848');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -93,6 +93,115 @@
         await loadCallsheetCustomers(state.currentUser.region, false, true);
       } catch (_) {}
     }
+  }
+
+  // =========================================================================
+  // SHP / GEOJSON KELURAHAN LOADER & SPATIAL INDEX (data/kelurahan.geojson)
+  // =========================================================================
+  window.__qmapsKelurahanCache = window.__qmapsKelurahanCache || {
+    loaded: false,
+    loadingPromise: null,
+    polygons: [], // [{ id, kelName, kecName, kabName, ringLatLng, bbox, centerLat, centerLng }]
+    errorMsg: ''
+  };
+
+  async function ensureKelurahanGeoJsonLoaded() {
+    const cache = window.__qmapsKelurahanCache;
+    if (cache.loaded && cache.polygons.length > 0) return cache.polygons;
+    if (cache.loadingPromise) return cache.loadingPromise;
+
+    cache.loadingPromise = (async () => {
+      const urls = ['data/kelurahan.geojson', './data/kelurahan.geojson', '/qmaps/data/kelurahan.geojson'];
+      let geojson = null;
+
+      for (const u of urls) {
+        try {
+          const resp = await fetch(u);
+          if (resp.ok) {
+            geojson = await resp.json();
+            break;
+          }
+        } catch (_) {}
+      }
+
+      if (!geojson || !Array.isArray(geojson.features)) {
+        cache.errorMsg = 'Gagal memuat data/kelurahan.geojson';
+        cache.loadingPromise = null;
+        return [];
+      }
+
+      const parsedPolys = [];
+      let polyCounter = 0;
+
+      geojson.features.forEach((feat, fIdx) => {
+        const geom = feat && feat.geometry;
+        if (!geom || !geom.coordinates) return;
+        const props = feat.properties || {};
+
+        const kelName = String(
+          props.WADMKD || props.NAMOBJ || props.KELURAHAN || props.DESA || props.DESAKEL || props.NAME_4 || `KEL_${fIdx + 1}`
+        ).trim();
+        const kecName = String(
+          props.WADMKC || props.KECAMATAN || props.NAME_3 || ''
+        ).trim();
+        const kabName = String(
+          props.WADMKK || props.KABUPATEN || props.NAME_2 || ''
+        ).trim();
+
+        const rawPolys = geom.type === 'Polygon'
+          ? [geom.coordinates[0]]
+          : (geom.type === 'MultiPolygon' ? geom.coordinates.map(p => p[0]) : []);
+
+        rawPolys.forEach((ring, partIdx) => {
+          if (!Array.isArray(ring) || ring.length < 3) return;
+          let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+          let sumLat = 0, sumLng = 0;
+
+          const ringLatLng = ring.map(coord => {
+            const lng = Number(coord[0]);
+            const lat = Number(coord[1]);
+            if (lat < minLat) minLat = lat;
+            if (lat > maxLat) maxLat = lat;
+            if (lng < minLng) minLng = lng;
+            if (lng > maxLng) maxLng = lng;
+            sumLat += lat;
+            sumLng += lng;
+            return [lat, lng];
+          });
+
+          polyCounter++;
+          parsedPolys.push({
+            id: `SHP_${fIdx}_${partIdx}_${polyCounter}`,
+            kelName,
+            kecName,
+            kabName,
+            ringLatLng,
+            bbox: { minLat, maxLat, minLng, maxLng },
+            centerLat: sumLat / ringLatLng.length,
+            centerLng: sumLng / ringLatLng.length
+          });
+        });
+      });
+
+      cache.polygons = parsedPolys;
+      cache.loaded = parsedPolys.length > 0;
+      cache.loadingPromise = null;
+      return parsedPolys;
+    })();
+
+    return cache.loadingPromise;
+  }
+
+  function findShpPolygonForPoint(lat, lng, shpPolygons) {
+    for (let i = 0; i < shpPolygons.length; i++) {
+      const sp = shpPolygons[i];
+      const b = sp.bbox;
+      if (lat < b.minLat || lat > b.maxLat || lng < b.minLng || lng > b.maxLng) continue;
+      if (isPointInsidePolygon(lat, lng, sp.ringLatLng)) {
+        return sp;
+      }
+    }
+    return null;
   }
 
   // =========================================================================
@@ -1340,7 +1449,6 @@
     const val = getOutletCategoryVal(outlet);
     if (cfg.categoryChecked[val] === false) return false;
 
-    // Sinkronkan filter tab AI Road-Territory Cluster ke tampilan titik di peta
     if (cfg.activeTab === 'aicluster' && window.__aiClusterState) {
       const aiSt = window.__aiClusterState;
       const headers = getInquiryHeaders();
@@ -1803,7 +1911,7 @@
               class="w-6 h-6 rounded-xs flex items-center justify-center text-xs cursor-pointer transition text-slate-200 hover:bg-white/10">
               ⬠
             </button>
-            <button type="button" id="qgisStyleTabAiCluster" onclick="switchQgisStyleTab('aicluster')" title="AI Route & Territory Simulation (Road Network)"
+            <button type="button" id="qgisStyleTabAiCluster" onclick="switchQgisStyleTab('aicluster')" title="AI Route & Territory Simulation (SHP Kelurahan)"
               class="w-6 h-6 rounded-xs flex items-center justify-center text-xs cursor-pointer transition text-slate-200 hover:bg-white/10">
               🤖
             </button>
@@ -1972,9 +2080,7 @@
           </label>
         </div>
       `;
-
-
-} else if (cfg.activeTab === 'aicluster') {
+    } else if (cfg.activeTab === 'aicluster') {
       window.__aiClusterState = window.__aiClusterState || {
         filterCol: '',
         filterVal: '',
@@ -1983,7 +2089,15 @@
         splitIndex: '',
         tagPrefix: '',
         targetSaveCol: 'REG',
+        adminBasis: 'SHP_KELURAHAN', // Default: data/kelurahan.geojson
         useRealRoad: true,
+        isolateWaterIsland: true,
+        waterGapKm: 2.5,
+        maxRadiusKm: 18,
+        detourBarrier: 2.8,
+        weightMode: 'COUNT',
+        sortOrder: 'NORTH_SOUTH',
+        showAdvParams: false,
         previewOnMap: true,
         isRunning: false,
         results: []
@@ -2031,15 +2145,20 @@
       if (footerCountEl) footerCountEl.textContent = (totalMatched > 0 && kDiv > 0) ? `(${totalMatched} -> ${kDiv}x${estPerCluster})` : (totalMatched > 0 ? `(${totalMatched})` : '');
 
       body.innerHTML = `
-        <div class="flex-1 min-h-0 flex flex-col gap-1.5 text-[9.5px] overflow-hidden">
+        <div class="flex-1 min-h-0 flex flex-col gap-1 text-[9.5px] overflow-hidden">
           <div class="flex items-center justify-between text-[9px] font-bold text-[#2B547E] uppercase tracking-wider shrink-0">
             <span>🤖 AI Road-Territory Cluster</span>
             <div class="flex items-center gap-1">
+              <button type="button" onclick="window.__aiClusterState.showAdvParams=!window.__aiClusterState.showAdvParams; window.renderQgisStyleTabBody();"
+                title="Parameter Spesifik (SHP Kelurahan, Isolasi Pulau/Sungai, Max Radius)"
+                class="px-1.5 py-0 rounded-xs ${aiSt.showAdvParams ? 'bg-sky-600 text-white' : 'bg-slate-200 hover:bg-slate-300 text-slate-800'} text-[8px] font-extrabold cursor-pointer">
+                ⚙️ Spec
+              </button>
               <button type="button" onclick="window.toggleAiBiometricMute()" title="Suara AI On/Off"
                 class="px-1 py-0 rounded-xs bg-slate-200 hover:bg-slate-300 text-slate-800 text-[8.5px] cursor-pointer">
                 ${aiBioAudio.muted ? '🔇' : '🔊'}
               </button>
-              <span class="font-mono text-[8px] bg-amber-100 text-amber-800 border border-amber-300 px-1 rounded-xs">SIMULASI</span>
+              <span class="font-mono text-[8px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-1 rounded-xs">SHP</span>
             </div>
           </div>
 
@@ -2087,12 +2206,11 @@
             </select>
           </div>
 
-      
           <div class="grid grid-cols-12 items-center gap-1 shrink-0">
             <span class="col-span-4 font-bold text-slate-700">Index Bagi</span>
-            <input type="number" min="1" max="50" value="${kDiv}"
+            <input type="number" min="1" max="50" value="${kDiv || ''}"
               onfocus="window.triggerAiBiometricPulse(0.5, 1.1)"
-              oninput="window.triggerAiBiometricPulse(0.85, 1.3); window.__aiClusterState.splitIndex=Math.max(1, Number(this.value)||1); window.renderQgisStyleTabBody();"
+              oninput="window.triggerAiBiometricPulse(0.85, 1.3); window.__aiClusterState.splitIndex=this.value ? Math.max(1, Number(this.value)||1) : ''; window.renderQgisStyleTabBody();"
               class="col-span-3 px-1.5 py-0.5 bg-white border border-blue-500 rounded-xs font-extrabold text-[9.5px] text-blue-900 text-center" />
             <div class="col-span-5 text-right font-mono text-[8.5px] bg-slate-200/80 px-1.5 py-0.5 rounded-xs text-slate-700 truncate" title="Total Outlet / Index Bagi">
               <b>${totalMatched}</b> ÷ <b>${kDiv}</b> = <b class="text-emerald-700">${estPerCluster}</b>/klaster
@@ -2113,10 +2231,66 @@
             </label>
           </div>
 
+          ${aiSt.showAdvParams ? `
+            <div class="bg-slate-200/75 border border-slate-300 rounded-xs p-1 space-y-1 shrink-0 text-[8.5px]">
+              <div class="grid grid-cols-12 items-center gap-1">
+                <span class="col-span-4 font-bold text-slate-800">Basis Batas</span>
+                <select onchange="window.__aiClusterState.adminBasis=this.value;"
+                  style="background-color:#ffffff;color:#0f172a;"
+                  title="Gunakan poligon asli Kelurahan dari data/kelurahan.geojson"
+                  class="col-span-8 px-1 py-0 bg-white border border-emerald-500 rounded-xs font-bold text-[8px]">
+                  <option value="SHP_KELURAHAN" ${aiSt.adminBasis === 'SHP_KELURAHAN' ? 'selected' : ''}>🗺️ SHP Kelurahan (data/kelurahan.geojson)</option>
+                  <option value="KELURAHAN" ${aiSt.adminBasis === 'KELURAHAN' ? 'selected' : ''}>🏘️ Kolom Kelurahan DB (Utuh)</option>
+                  <option value="KECAMATAN" ${aiSt.adminBasis === 'KECAMATAN' ? 'selected' : ''}>🏛️ Kolom Kecamatan DB (Utuh)</option>
+                  <option value="POINT" ${aiSt.adminBasis === 'POINT' ? 'selected' : ''}>📍 Titik GPS Bebas (Voronoi)</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-12 items-center gap-1">
+                <label class="col-span-7 inline-flex items-center gap-1 font-bold text-slate-800 cursor-pointer" title="Pisahkan Pulau Terpisah, Sungai & Rute Kapal/Perahu">
+                  <input type="checkbox" ${aiSt.isolateWaterIsland ? 'checked' : ''}
+                    onchange="window.__aiClusterState.isolateWaterIsland=this.checked;" class="w-3 h-3" />
+                  <span>⛴️ Isolasi Pulau/Sungai</span>
+                </label>
+                <div class="col-span-5 flex items-center justify-end gap-1">
+                  <span class="text-slate-600">Gap:</span>
+                  <input type="number" step="0.5" min="0.5" max="50" value="${aiSt.waterGapKm}"
+                    oninput="window.__aiClusterState.waterGapKm=Math.max(0.5, Number(this.value)||2.5);"
+                    class="w-11 px-1 py-0 bg-white border border-slate-300 rounded-xs text-center font-bold" />
+                  <span class="text-slate-600">km</span>
+                </div>
+              </div>
+              <div class="grid grid-cols-12 items-center gap-1">
+                <span class="col-span-4 font-semibold text-slate-700">Max Radius</span>
+                <div class="col-span-4 flex items-center gap-0.5">
+                  <input type="number" step="1" min="1" max="200" value="${aiSt.maxRadiusKm}"
+                    oninput="window.__aiClusterState.maxRadiusKm=Math.max(1, Number(this.value)||18);"
+                    class="w-11 px-1 py-0 bg-white border border-slate-300 rounded-xs text-center font-bold" />
+                  <span class="text-slate-600">km</span>
+                </div>
+                <select onchange="window.__aiClusterState.weightMode=this.value;"
+                  style="background-color:#ffffff;color:#0f172a;"
+                  title="Basis Keseimbangan Klaster"
+                  class="col-span-4 px-1 py-0 bg-white border border-slate-300 rounded-xs font-bold text-[8px]">
+                  <option value="COUNT" ${aiSt.weightMode === 'COUNT' ? 'selected' : ''}>Bal: Outlet</option>
+                  <option value="VOLUME" ${aiSt.weightMode === 'VOLUME' ? 'selected' : ''}>Bal: Volume</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-12 items-center gap-1">
+                <span class="col-span-4 font-semibold text-slate-700">Urutan Seq</span>
+                <select onchange="window.__aiClusterState.sortOrder=this.value;"
+                  style="background-color:#ffffff;color:#0f172a;"
+                  class="col-span-8 px-1 py-0 bg-white border border-slate-300 rounded-xs font-bold text-[8px]">
+                  <option value="NORTH_SOUTH" ${aiSt.sortOrder === 'NORTH_SOUTH' ? 'selected' : ''}>Utara → Selatan (Top-Down)</option>
+                  <option value="NEAREST_CENTER" ${aiSt.sortOrder === 'NEAREST_CENTER' ? 'selected' : ''}>Terdekat Pusat / WH → Luar</option>
+                </select>
+              </div>
+            </div>
+          ` : ''}
+
           <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
             <button type="button" onclick="window.runAiRoadTerritoryClustering();" ${aiSt.isRunning ? 'disabled' : ''}
               class="col-span-9 py-1.5 px-2 rounded-xs bg-gradient-to-r from-[#1E3A8A] to-[#0284C7] hover:opacity-95 text-white font-extrabold text-[9.5px] flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition">
-              <span>${aiSt.isRunning ? '⏳ Simulasi Jalan Nyata...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
+              <span>${aiSt.isRunning ? '⏳ Memproses Batas SHP Kelurahan...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
             </button>
             <button type="button" onclick="window.triggerAiBiometricPulse(0.6, 0.85); window.clearAiClusterOverlay();" title="Reset Simulasi"
               class="col-span-3 py-1.5 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-[9px] cursor-pointer">
@@ -2142,24 +2316,28 @@
                 <thead class="sticky top-0 z-10 bg-[#E2E8F0] text-slate-700 font-bold border-b border-slate-300">
                   <tr>
                     <th class="w-7 px-1 py-0.5 text-center border-r border-slate-300">Seq</th>
-                    <th class="px-1.5 py-0.5 text-left border-r border-slate-300">Tag Name (Preview)</th>
+                    <th class="px-1.5 py-0.5 text-left border-r border-slate-300">Tag Name (Kelurahan SHP)</th>
                     <th class="w-9 px-1 py-0.5 text-center border-r border-slate-300">Color</th>
                     <th class="w-12 px-1 py-0.5 text-right">Outlet</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
-                  ${aiSt.results.map((c, idx) => `
-                    <tr onclick="window.triggerAiBiometricPulse(0.65, 1.15); window.focusAiClusterOnMap(${idx})" class="hover:bg-blue-50 cursor-pointer">
-                      <td class="px-1 py-0.5 text-center font-extrabold text-slate-700 border-r border-slate-200">${c.clusterNo}</td>
-                      <td class="px-1.5 py-0.5 font-bold text-slate-800 border-r border-slate-200 truncate">${c.tagName}</td>
-                      <td class="px-1 py-0.5 text-center border-r border-slate-200" onclick="event.stopPropagation()">
-                        <input type="color" value="${c.color}"
-                          oninput="window.updateAiClusterColor(${idx}, this.value)"
-                          class="w-5 h-4 p-0 border border-slate-300 rounded-xs bg-transparent cursor-pointer" />
-                      </td>
-                      <td class="px-1.5 py-0.5 text-right font-mono font-bold text-emerald-700">${c.count}</td>
-                    </tr>
-                  `).join('')}
+                  ${aiSt.results.map((c, idx) => {
+                    const badgeZone = c.zoneKind === 'BOAT_ISLAND' ? '⛴️' : (c.zoneKind === 'RIVER' ? '🌊' : '');
+                    const adminNote = c.adminCount ? ` (${c.adminCount} Kel)` : '';
+                    return `
+                      <tr onclick="window.triggerAiBiometricPulse(0.65, 1.15); window.focusAiClusterOnMap(${idx})" class="hover:bg-blue-50 cursor-pointer" title="${c.adminNames || c.tagName}">
+                        <td class="px-1 py-0.5 text-center font-extrabold text-slate-700 border-r border-slate-200">${c.clusterNo}</td>
+                        <td class="px-1.5 py-0.5 font-bold text-slate-800 border-r border-slate-200 truncate">${badgeZone ? badgeZone + ' ' : ''}${c.tagName}<span class="text-[7.5px] font-normal text-slate-500">${adminNote}</span></td>
+                        <td class="px-1 py-0.5 text-center border-r border-slate-200" onclick="event.stopPropagation()">
+                          <input type="color" value="${c.color}"
+                            oninput="window.updateAiClusterColor(${idx}, this.value)"
+                            class="w-5 h-4 p-0 border border-slate-300 rounded-xs bg-transparent cursor-pointer" />
+                        </td>
+                        <td class="px-1.5 py-0.5 text-right font-mono font-bold text-emerald-700">${c.count}</td>
+                      </tr>
+                    `;
+                  }).join('')}
                 </tbody>
               </table>
             </div>
@@ -2429,7 +2607,7 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY SIMULATION ENGINE (OPTIMUS -> TRANSFORM -> LASER -> XRAY)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (SHP KELURAHAN + ISLAND + RIVER)
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -2463,6 +2641,22 @@
     aiLaserBeamState = null;
   }
 
+  function detectMarineOrRiverAccessType(outlet, headers) {
+    const checkCols = ['Note', 'Remark', 'Keterangan 1', 'Keterangan 2', 'Keterangan 3', 'Landmark', 'Pasar', 'Distrik', 'Kecamatan', 'Kelurahan', 'Kabupaten', 'Address'];
+    const combinedText = checkCols.map(col => {
+      const idx = getInquiryColIdx(headers, col);
+      return idx >= 0 ? String(getInquiryCellValue(outlet, col, idx) || '') : '';
+    }).join(' ').toLowerCase();
+
+    if (/\b(kapal|perahu|feri|ferry|speedboat|klotok|jukung|sampan|penyeberangan|laut|selat|pulau|island|p\.|ps\.|muara|pesisir)\b/.test(combinedText)) {
+      return 'BOAT_ISLAND';
+    }
+    if (/\b(sungai|river|bantaran|seberang)\b/.test(combinedText)) {
+      return 'RIVER';
+    }
+    return 'LAND';
+  }
+
   function scalePolygonFromCenter(poly, centerLat, centerLng, ratio) {
     if (!poly || poly.length < 3 || ratio >= 0.999) return poly;
     const r = Math.max(0.03, Math.min(1.0, ratio));
@@ -2470,6 +2664,13 @@
       centerLat + (p[0] - centerLat) * r,
       centerLng + (p[1] - centerLng) * r
     ]);
+  }
+
+  function getClusterPolygonsList(c) {
+    if (Array.isArray(c.polygonParts) && c.polygonParts.length > 0) {
+      return c.polygonParts;
+    }
+    return (c.polygonCoords && c.polygonCoords.length >= 3) ? [c.polygonCoords] : [];
   }
 
   function computeConvexHull(points) {
@@ -2526,7 +2727,7 @@
     return output;
   }
 
-  function expandHullMargin(hull, marginDeg = 0.012) {
+  function expandHullMargin(hull, marginDeg = 0.009) {
     if (!hull || hull.length < 3) return hull;
     const cLat = hull.reduce((s, p) => s + p[0], 0) / hull.length;
     const cLng = hull.reduce((s, p) => s + p[1], 0) / hull.length;
@@ -2638,53 +2839,545 @@
     }
   }
 
-  function ensureAiDnaCanvasLayer() {
-    if (typeof gojekMap === 'undefined' || !gojekMap) return null;
-    if (aiDnaCanvasLayer) return aiDnaCanvasLayer;
+  window.runAiRoadTerritoryClustering = async function() {
+    const aiSt = window.__aiClusterState;
+    if (!aiSt || aiSt.isRunning) return;
 
-    const DnaOverlay = L.Layer.extend({
-      onAdd: function(map) {
-        this._map = map;
-        const canvas = L.DomUtil.create('canvas', 'ai-dna-biometric-canvas leaflet-zoom-animated');
-        canvas.style.pointerEvents = 'none';
-        canvas.style.position = 'absolute';
-        canvas.style.top = '0';
-        canvas.style.left = '0';
-        canvas.style.zIndex = '430';
-        this._canvas = canvas;
-        map.getPanes().overlayPane.appendChild(canvas);
-        map.on('move zoom viewreset resize', this._reset, this);
-        this._reset();
-      },
-      onRemove: function(map) {
-        map.off('move zoom viewreset resize', this._reset, this);
-        if (this._canvas && this._canvas.parentNode) {
-          this._canvas.parentNode.removeChild(this._canvas);
-        }
-        this._canvas = null;
-      },
-      _reset: function() {
-        if (!this._map || !this._canvas) return;
-        const size = this._map.getSize();
-        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
-        L.DomUtil.setPosition(this._canvas, topLeft);
-        this._canvas.width = size.x;
-        this._canvas.height = size.y;
-      }
+    window.stopAiClusterCameraTour(true);
+    stopAiSequenceTimeline();
+    await ensureFull81ColumnsReady();
+    const headers = getInquiryHeaders();
+    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const colIdx = getInquiryColIdx(headers, aiSt.filterCol);
+    const catColIdx = getInquiryColIdx(headers, aiSt.categoryCol);
+
+    const targetOutlets = allOutlets.filter(o => {
+      if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
+      const passFilter1 = (!aiSt.filterVal || aiSt.filterVal === '__ALL__')
+        ? true
+        : String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '').trim() === aiSt.filterVal;
+      if (!passFilter1) return false;
+      const passCategory = (!aiSt.categoryVal || aiSt.categoryVal === '__ALL__')
+        ? true
+        : String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '').trim() === aiSt.categoryVal;
+      return passCategory;
     });
 
-    aiDnaCanvasLayer = new DnaOverlay();
-    aiDnaCanvasLayer.addTo(gojekMap);
-    return aiDnaCanvasLayer;
-  }
+    const N = targetOutlets.length;
+    const K = Math.max(1, Math.min(N, Math.min(50, Number(aiSt.splitIndex) || 1)));
+    if (N === 0) {
+      if (typeof showToast === 'function') showToast('Tidak ada outlet berkoordinat valid pada filter tersebut.', 'warning');
+      return;
+    }
+
+    aiSt.isRunning = true;
+    window.renderQgisStyleTabBody();
+
+    try {
+      const adminBasis = aiSt.adminBasis || 'SHP_KELURAHAN';
+      let shpPolygons = [];
+      if (adminBasis === 'SHP_KELURAHAN') {
+        shpPolygons = await ensureKelurahanGeoJsonLoaded();
+        if (!shpPolygons.length && typeof showToast === 'function') {
+          showToast('File data/kelurahan.geojson belum terbaca, beralih ke kolom Kelurahan DB.', 'warning');
+        }
+      }
+
+      const volColIdx = getInquiryColIdx(headers, 'Target Vol');
+      const kelColIdx = getInquiryColIdx(headers, 'Kelurahan');
+      const kecColIdx = getInquiryColIdx(headers, 'Kecamatan');
+      const isolateWater = aiSt.isolateWaterIsland !== false;
+      const waterGapThresholdKm = Math.max(0.5, Number(aiSt.waterGapKm) || 2.5);
+      const maxRadiusKm = Math.max(1, Number(aiSt.maxRadiusKm) || 18);
+      const detourBarrier = Math.max(1.5, Number(aiSt.detourBarrier) || 2.8);
+      const useVolumeWeight = aiSt.weightMode === 'VOLUME';
+
+      const haversineKm = (lat1, lng1, lat2, lng2) => {
+        const dLat = (lat2 - lat1) * 111.0;
+        const dLng = (lng2 - lng1) * 111.0 * Math.cos(((lat1 + lat2) * 0.5 * Math.PI) / 180);
+        return Math.hypot(dLat, dLng);
+      };
+
+      // 1. Petakan setiap outlet ke poligon SHP Kelurahan asli atau kolom administratif DB
+      const rawPoints = targetOutlets.map(o => {
+        const lat = Number(o.lat);
+        const lng = Number(o.lng);
+        const rawVol = volColIdx >= 0 ? parseFloat(String(getInquiryCellValue(o, 'Target Vol', volColIdx) || '0').replace(/[^0-9.]/g, '')) : 0;
+        const matchedShp = shpPolygons.length > 0 ? findShpPolygonForPoint(lat, lng, shpPolygons) : null;
+
+        const dbKel = kelColIdx >= 0 ? String(getInquiryCellValue(o, 'Kelurahan', kelColIdx) || '').trim() : '';
+        const dbKec = kecColIdx >= 0 ? String(getInquiryCellValue(o, 'Kecamatan', kecColIdx) || '').trim() : '';
+
+        let adminKey = '';
+        let adminLabel = '';
+        if (adminBasis === 'SHP_KELURAHAN' && matchedShp) {
+          adminKey = matchedShp.id;
+          adminLabel = matchedShp.kelName;
+        } else if (adminBasis === 'KELURAHAN' || adminBasis === 'SHP_KELURAHAN') {
+          const cleanKel = (dbKel && dbKel !== '-') ? dbKel.toUpperCase() : '';
+          adminKey = cleanKel ? `${dbKec.toUpperCase()}__${cleanKel}` : '';
+          adminLabel = (dbKel && dbKel !== '-') ? dbKel : '';
+        } else if (adminBasis === 'KECAMATAN') {
+          const cleanKec = (dbKec && dbKec !== '-') ? dbKec.toUpperCase() : '';
+          adminKey = cleanKec;
+          adminLabel = (dbKec && dbKec !== '-') ? dbKec : '';
+        }
+
+        return {
+          outlet: o,
+          lat,
+          lng,
+          weight: (useVolumeWeight && rawVol > 0) ? rawVol : 1,
+          accessType: isolateWater ? detectMarineOrRiverAccessType(o, headers) : 'LAND',
+          adminKey,
+          adminLabel,
+          shpPoly: matchedShp
+        };
+      });
+
+      // Titik yang tidak punya nama kelurahan digabungkan ke unit terdekatnya
+      if (adminBasis !== 'POINT') {
+        const knownAdminPts = rawPoints.filter(p => Boolean(p.adminKey));
+        if (knownAdminPts.length > 0) {
+          rawPoints.forEach(p => {
+            if (p.adminKey) return;
+            let bestNear = knownAdminPts[0];
+            let bestKm = Infinity;
+            for (const kp of knownAdminPts) {
+              const d = haversineKm(p.lat, p.lng, kp.lat, kp.lng);
+              if (d < bestKm) {
+                bestKm = d;
+                bestNear = kp;
+              }
+            }
+            p.adminKey = bestNear.adminKey;
+            p.adminLabel = bestNear.adminLabel;
+            p.shpPoly = bestNear.shpPoly;
+          });
+        }
+      }
+
+      // 2. Bangun Super-Nodes Atomik (1 Kelurahan SHP utuh = 1 unit yang tidak boleh terbelah)
+      const unitMap = new Map();
+      rawPoints.forEach((p, idx) => {
+        const key = (adminBasis !== 'POINT' && p.adminKey) ? p.adminKey : `PT_${idx}`;
+        if (!unitMap.has(key)) {
+          unitMap.set(key, {
+            key,
+            adminLabel: p.adminLabel,
+            shpPoly: p.shpPoly,
+            members: [],
+            sumLat: 0,
+            sumLng: 0,
+            weight: 0,
+            accessCounts: { LAND: 0, RIVER: 0, BOAT_ISLAND: 0 },
+            cluster: 0
+          });
+        }
+        const u = unitMap.get(key);
+        u.members.push(p.outlet);
+        u.sumLat += p.lat;
+        u.sumLng += p.lng;
+        u.weight += p.weight;
+        u.accessCounts[p.accessType] = (u.accessCounts[p.accessType] || 0) + 1;
+      });
+
+      const atomicUnits = Array.from(unitMap.values()).map(u => {
+        const cnt = u.members.length;
+        const dominantAccess = u.accessCounts.BOAT_ISLAND > 0
+          ? 'BOAT_ISLAND'
+          : (u.accessCounts.RIVER > cnt * 0.4 ? 'RIVER' : 'LAND');
+        return {
+          ...u,
+          lat: u.shpPoly ? u.shpPoly.centerLat : (u.sumLat / cnt),
+          lng: u.shpPoly ? u.shpPoly.centerLng : (u.sumLng / cnt),
+          accessType: dominantAccess
+        };
+      });
+
+      // Deteksi otomatis pulau terpisah / seberang perairan berdasarkan celah jarak antar-kelurahan
+      if (isolateWater && atomicUnits.length > 2) {
+        atomicUnits.forEach((u, i) => {
+          if (u.accessType !== 'LAND') return;
+          let minKm = Infinity;
+          for (let j = 0; j < atomicUnits.length; j++) {
+            if (i === j) continue;
+            const d = haversineKm(u.lat, u.lng, atomicUnits[j].lat, atomicUnits[j].lng);
+            if (d < minKm) minKm = d;
+          }
+          if (minKm > waterGapThresholdKm) {
+            u.accessType = 'BOAT_ISLAND';
+          }
+        });
+      }
+
+      const marineUnits = atomicUnits.filter(u => u.accessType === 'BOAT_ISLAND');
+      const riverUnits = atomicUnits.filter(u => u.accessType === 'RIVER');
+      const landUnits = atomicUnits.filter(u => u.accessType === 'LAND');
+
+      const marineOutletsCount = marineUnits.reduce((s, u) => s + u.members.length, 0);
+      const riverOutletsCount = riverUnits.reduce((s, u) => s + u.members.length, 0);
+
+      const marineQuota = marineUnits.length > 0 && K > 1 ? Math.min(marineUnits.length, Math.max(1, Math.round((marineOutletsCount / N) * K)), Math.max(1, K - 1)) : 0;
+      const riverQuota = riverUnits.length > 0 && (K - marineQuota) > 1 ? Math.min(riverUnits.length, Math.max(1, Math.round((riverOutletsCount / N) * K)), Math.max(1, K - marineQuota - 1)) : 0;
+      const landQuota = Math.max(1, Math.min(landUnits.length || K, K - marineQuota - riverQuota));
+
+      const assignUnitsToClusters = (subUnits, subK, clusterOffset, zoneType) => {
+        if (!subUnits.length || subK <= 0) return [];
+        const actualK = Math.min(subUnits.length, subK);
+        const subCentroids = [{ lat: subUnits[0].lat, lng: subUnits[0].lng }];
+        while (subCentroids.length < actualK) {
+          let maxD = -1;
+          let bestU = subUnits[subCentroids.length % subUnits.length];
+          for (const u of subUnits) {
+            let minD = Infinity;
+            for (const c of subCentroids) {
+              const d = haversineKm(u.lat, u.lng, c.lat, c.lng);
+              if (d < minD) minD = d;
+            }
+            if (minD > maxD) {
+              maxD = minD;
+              bestU = u;
+            }
+          }
+          subCentroids.push({ lat: bestU.lat, lng: bestU.lng });
+        }
+
+        const totalW = subUnits.reduce((s, u) => s + u.weight, 0);
+        const targetW = totalW / actualK;
+
+        for (let iter = 0; iter < 15; iter++) {
+          const loadW = new Array(actualK).fill(0);
+          const scored = subUnits.map((u, idx) => {
+            const dists = subCentroids.map((c, ci) => {
+              const km = haversineKm(u.lat, u.lng, c.lat, c.lng);
+              const radiusPenalty = km > maxRadiusKm ? (1 + (km - maxRadiusKm) * 0.45) : 1.0;
+              return { ci, d: km * radiusPenalty };
+            }).sort((a, b) => a.d - b.d);
+            const ratio = dists.length > 1 ? (dists[1].d / (dists[0].d || 1e-9)) : 99;
+            return { idx, dists, ratio };
+          }).sort((a, b) => b.ratio - a.ratio);
+
+          for (const item of scored) {
+            let assigned = false;
+            const uWeight = subUnits[item.idx].weight;
+            for (const cand of item.dists) {
+              const softCap = targetW * 1.20;
+              if (loadW[cand.ci] + uWeight <= softCap || loadW[cand.ci] === 0) {
+                subUnits[item.idx].cluster = clusterOffset + cand.ci;
+                loadW[cand.ci] += uWeight;
+                assigned = true;
+                break;
+              }
+            }
+            if (!assigned) {
+              const fb = item.dists[0].ci;
+              subUnits[item.idx].cluster = clusterOffset + fb;
+              loadW[fb] += uWeight;
+            }
+          }
+
+          for (let ci = 0; ci < actualK; ci++) {
+            const mems = subUnits.filter(u => u.cluster === clusterOffset + ci);
+            if (mems.length > 0) {
+              subCentroids[ci].lat = mems.reduce((s, m) => s + m.lat, 0) / mems.length;
+              subCentroids[ci].lng = mems.reduce((s, m) => s + m.lng, 0) / mems.length;
+            }
+          }
+        }
+        return subCentroids.map((c, ci) => ({ ...c, globalCi: clusterOffset + ci, zoneType }));
+      };
+
+      const allCentroids = [];
+      allCentroids.push(...assignUnitsToClusters(landUnits, landQuota, 0, 'LAND'));
+      allCentroids.push(...assignUnitsToClusters(riverUnits, riverQuota, allCentroids.length, 'RIVER'));
+      allCentroids.push(...assignUnitsToClusters(marineUnits, marineQuota, allCentroids.length, 'BOAT_ISLAND'));
+
+      const totalActiveClusters = Math.max(1, allCentroids.length);
+
+      // Kalibrasi jarak jalan nyata OSRM + penghalang detour sungai/selat
+      if (aiSt.useRealRoad && totalActiveClusters > 1 && totalActiveClusters <= 25) {
+        const boundaryUnits = atomicUnits.filter(u => {
+          const sameCentroids = allCentroids.filter(c => c.zoneType === u.accessType);
+          if (sameCentroids.length < 2) return false;
+          const sortedC = sameCentroids
+            .map(c => ({ ci: c.globalCi, d: haversineKm(u.lat, u.lng, c.lat, c.lng) }))
+            .sort((a, b) => a.d - b.d);
+          return (sortedC[1].d / (sortedC[0].d || 1e-9)) < 1.32;
+        }).slice(0, Math.max(0, 45 - totalActiveClusters));
+
+        if (boundaryUnits.length > 0) {
+          const matrixCoords = [
+            ...allCentroids.map(c => ({ lat: c.lat, lng: c.lng })),
+            ...boundaryUnits.map(b => ({ lat: b.lat, lng: b.lng }))
+          ];
+          const roadMatrix = await fetchOsrmRoadMatrix(matrixCoords);
+
+          if (roadMatrix) {
+            boundaryUnits.forEach((bUnit, bIdx) => {
+              const rowIdx = totalActiveClusters + bIdx;
+              const roadRow = roadMatrix[rowIdx];
+              if (!Array.isArray(roadRow)) return;
+
+              let bestRoadCluster = bUnit.cluster;
+              let minRoadDist = typeof roadRow[bUnit.cluster] === 'number' ? roadRow[bUnit.cluster] : Infinity;
+
+              allCentroids.forEach(c => {
+                if (c.zoneType !== bUnit.accessType) return;
+                const rDist = roadRow[c.globalCi];
+                const straightM = haversineKm(bUnit.lat, bUnit.lng, c.lat, c.lng) * 1000;
+                if (straightM > 300 && typeof rDist === 'number' && rDist > straightM * detourBarrier) return;
+
+                if (typeof rDist === 'number' && rDist > 0 && rDist < minRoadDist * 0.85) {
+                  bestRoadCluster = c.globalCi;
+                  minRoadDist = rDist;
+                }
+              });
+              bUnit.cluster = bestRoadCluster;
+            });
+          }
+        }
+      }
+
+      const prefix = String(aiSt.tagPrefix || 'CLUSTER').trim().toUpperCase();
+      let rawGroups = allCentroids.map(c => {
+        const groupUnits = atomicUnits.filter(u => u.cluster === c.globalCi);
+        const members = groupUnits.flatMap(u => u.members);
+        const shpParts = groupUnits.map(u => u.shpPoly?.ringLatLng).filter(Boolean);
+        const adminLabels = Array.from(new Set(groupUnits.map(u => u.adminLabel).filter(Boolean)));
+        const avgLat = members.length ? members.reduce((s, o) => s + Number(o.lat), 0) / members.length : c.lat;
+        const avgLng = members.length ? members.reduce((s, o) => s + Number(o.lng), 0) / members.length : c.lng;
+        return {
+          members,
+          shpParts,
+          adminCount: adminLabels.length,
+          adminNames: adminLabels.join(', '),
+          siteLat: avgLat,
+          siteLng: avgLng,
+          zoneKind: c.zoneType
+        };
+      }).filter(g => g.members.length > 0);
+
+      if (aiSt.sortOrder === 'NEAREST_CENTER' && rawGroups.length > 1) {
+        const hubLat = rawGroups.reduce((s, g) => s + g.siteLat, 0) / rawGroups.length;
+        const hubLng = rawGroups.reduce((s, g) => s + g.siteLng, 0) / rawGroups.length;
+        rawGroups.sort((a, b) => haversineKm(a.siteLat, a.siteLng, hubLat, hubLng) - haversineKm(b.siteLat, b.siteLng, hubLat, hubLng));
+      } else {
+        rawGroups.sort((a, b) => (b.siteLat - a.siteLat) || (a.siteLng - b.siteLng));
+      }
+
+      const boundingBox = [
+        [-90, -180],
+        [-90, 180],
+        [90, 180],
+        [90, -180]
+      ];
+
+      const groupBoundaryMap = new Map();
+      ['LAND', 'RIVER', 'BOAT_ISLAND'].forEach(kind => {
+        const kindPts = [];
+        rawGroups.forEach(g => {
+          if (g.zoneKind === kind) {
+            g.members.forEach(o => kindPts.push([Number(o.lat), Number(o.lng)]));
+          }
+        });
+        if (kindPts.length >= 3) {
+          groupBoundaryMap.set(kind, expandHullMargin(computeConvexHull(kindPts), kind === 'LAND' ? 0.010 : 0.015));
+        }
+      });
+
+      aiSt.results = rawGroups.map((grp, idx) => {
+        const seqNo = idx + 1;
+        const tagName = `${prefix}_${String(seqNo).padStart(2, '0')}`;
+        const color = QGIS_PALETTE[idx % QGIS_PALETTE.length];
+
+        let polygonParts = [];
+        let primaryPoly = [];
+
+        // Jika poligon asli Kelurahan SHP tersedia, gunakan langsung geometri batas Kelurahan SHP
+        if (grp.shpParts && grp.shpParts.length > 0) {
+          polygonParts = grp.shpParts;
+          // Pilih poligon kelurahan terluas sebagai pusat penempatan label klaster
+          primaryPoly = [...polygonParts].sort((a, b) => b.length - a.length)[0];
+        } else {
+          let cellPoly = [...boundingBox];
+          const siteA = { lat: grp.siteLat, lng: grp.siteLng };
+          for (let j = 0; j < rawGroups.length; j++) {
+            if (idx === j) continue;
+            if (rawGroups[j].zoneKind !== grp.zoneKind) continue;
+            const siteB = { lat: rawGroups[j].siteLat, lng: rawGroups[j].siteLng };
+            cellPoly = clipPolygonByBisector(cellPoly, siteA, siteB);
+          }
+
+          const kindHull = groupBoundaryMap.get(grp.zoneKind);
+          if (kindHull && kindHull.length >= 3 && cellPoly.length >= 3) {
+            const clipped = clipPolygonByConvexBoundary(cellPoly, kindHull);
+            if (clipped && clipped.length >= 3) {
+              cellPoly = clipped;
+            }
+          } else if (grp.members.length < 3) {
+            const rDeg = 0.006;
+            cellPoly = Array.from({ length: 8 }, (_, k) => {
+              const a = (k / 8) * Math.PI * 2;
+              return [grp.siteLat + Math.sin(a) * rDeg, grp.siteLng + Math.cos(a) * rDeg];
+            });
+          }
+          primaryPoly = cellPoly;
+          polygonParts = [cellPoly];
+        }
+
+        const visualCenter = primaryPoly.length >= 3
+          ? findPolygonVisualCenter(primaryPoly)
+          : { lat: grp.siteLat, lng: grp.siteLng };
+
+        grp.members.forEach((o, mIdx) => {
+          o.__aiClusterTag = tagName;
+          o.__aiClusterSeq = seqNo;
+          o.__aiVisitOrder = mIdx + 1;
+        });
+
+        return {
+          clusterNo: seqNo,
+          tagName,
+          zoneKind: grp.zoneKind,
+          adminCount: grp.adminCount,
+          adminNames: grp.adminNames,
+          color,
+          count: grp.members.length,
+          centerLat: visualCenter.lat,
+          centerLng: visualCenter.lng,
+          polygonCoords: primaryPoly,
+          polygonParts,
+          outlets: grp.members
+        };
+      });
+
+      aiSt.previewOnMap = true;
+      window.__activeAiClusterMode = true;
+      aiPolygonRenderMode = 'all';
+      aiBuiltMaxIndex = aiSt.results.length - 1;
+
+      window.fitAllAiClustersExtent(0.55, 0);
+
+      aiBuildStageRatio = 0;
+      aiElectricFlashProgress = 0.01;
+      aiRedXrayProgress = 0;
+      aiLastOverlayStageBucket = -1;
+      if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
+      startAiPolygonDnaAnimation();
+      if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+
+      const optimusEl = getOptimusAudioElement();
+      const transformEl = getTransformAudioElement();
+
+      if (!aiBioAudio.muted) {
+        if (optimusEl.dataset.failedAll === '1') {
+          playOptimusSynthFallback(1.45);
+        } else {
+          try {
+            optimusEl.volume = 1.0;
+            optimusEl.currentTime = 0;
+            optimusEl.play().catch(() => playOptimusSynthFallback(1.45));
+          } catch (_) {
+            playOptimusSynthFallback(1.45);
+          }
+        }
+      }
+
+      const phase1Start = performance.now();
+      let transformStarted = false;
+      let phase2Start = null;
+      let stayStart = null;
+      let laserLaunched = false;
+
+      const stepCinematicSequence = (now) => {
+        if (!window.__activeAiClusterMode) {
+          stopAiSequenceTimeline();
+          return;
+        }
+
+        const shortBlastMs = 1050;
+        const p1 = Math.min(1.0, (now - phase1Start) / shortBlastMs);
+
+        if (p1 >= 0.62 && !transformStarted) {
+          transformStarted = true;
+          phase2Start = now;
+          if (!aiBioAudio.muted) {
+            if (transformEl.dataset.failedAll === '1') {
+              playTransformSynthFallback(1.9);
+            } else {
+              try {
+                transformEl.volume = 1.0;
+                transformEl.currentTime = 0;
+                transformEl.play().catch(() => playTransformSynthFallback(1.9));
+              } catch (_) {
+                playTransformSynthFallback(1.9);
+              }
+            }
+          }
+        }
+
+        aiElectricFlashProgress = p1 < 1.0 ? Math.max(0.01, p1) : 0;
+
+        if (phase2Start === null) {
+          aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
+          return;
+        }
+
+        const transformDurMs = (transformEl && isFinite(transformEl.duration) && transformEl.duration > 0.3)
+          ? Math.min(2200, transformEl.duration * 1000)
+          : 1850;
+
+        if (stayStart === null) {
+          const gProgress = Math.min(1.0, (now - phase2Start) / transformDurMs);
+          const smoothGrowth = -(Math.cos(Math.PI * gProgress) - 1) / 2;
+          aiBuildStageRatio = 0.03 + 0.97 * smoothGrowth;
+
+          const stageBucket = Math.floor(aiBuildStageRatio * 24);
+          if (stageBucket !== aiLastOverlayStageBucket) {
+            aiLastOverlayStageBucket = stageBucket;
+            renderAiClustersOnMap();
+          }
+
+          if (gProgress < 1.0) {
+            aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
+            return;
+          } else {
+            aiBuildStageRatio = 1.0;
+            renderAiClustersOnMap();
+            stayStart = now;
+            window.fitAllAiClustersExtent(0.45, 0);
+          }
+        }
+
+        if (now - stayStart < 600) {
+          aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
+          return;
+        }
+
+        aiSequenceRafId = null;
+        if (!laserLaunched) {
+          laserLaunched = true;
+          window.startAiClusterCameraTour();
+        }
+      };
+
+      aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
+    } finally {
+      aiSt.isRunning = false;
+      window.renderQgisStyleTabBody();
+    }
+  };
 
   function drawShortElectricBlastOverlay(ctx, w, h, results, progress) {
     if (!results || !results.length || progress <= 0 || progress >= 1) return;
 
     const allPx = [];
     results.forEach(c => {
-      (c.polygonCoords || []).forEach(ll => {
-        allPx.push(gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+      getClusterPolygonsList(c).forEach(part => {
+        part.forEach(ll => {
+          allPx.push(gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+        });
       });
     });
     if (!allPx.length) return;
@@ -2840,8 +3533,10 @@
 
     const allPx = [];
     results.forEach(c => {
-      (c.polygonCoords || []).forEach(ll => {
-        allPx.push(gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+      getClusterPolygonsList(c).forEach(part => {
+        part.forEach(ll => {
+          allPx.push(gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+        });
       });
     });
     if (!allPx.length) return;
@@ -2853,7 +3548,6 @@
     const polyW = Math.max(40, maxX - minX);
     const polyH = Math.max(40, maxY - minY);
 
-    // Kurva amplop sinematik yang menyatu dengan suara whooshcinematic (naik halus, puncak di tengah, mereda lembut)
     const intensity = Math.pow(Math.sin(progress * Math.PI), 0.78);
     const sweepPos = -0.22 + progress * 1.44;
     const x1 = minX + (sweepPos - 0.24) * polyW;
@@ -2863,14 +3557,15 @@
     ctx.save();
     ctx.beginPath();
     results.forEach(c => {
-      const poly = c.polygonCoords;
-      if (!poly || poly.length < 3) return;
-      poly.forEach((ll, i) => {
-        const pt = gojekMap.latLngToContainerPoint([ll[0], ll[1]]);
-        if (i === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
+      getClusterPolygonsList(c).forEach(poly => {
+        if (!poly || poly.length < 3) return;
+        poly.forEach((ll, i) => {
+          const pt = gojekMap.latLngToContainerPoint([ll[0], ll[1]]);
+          if (i === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.closePath();
       });
-      ctx.closePath();
     });
     ctx.clip();
 
@@ -2957,37 +3652,50 @@
         aiSt.results.forEach((c, idx) => {
           if (!isClusterIndexVisibleInRenderMode(idx)) return;
 
-          const rawPoly = c.polygonCoords;
-          if (!rawPoly || rawPoly.length < 3) return;
+          const parts = getClusterPolygonsList(c);
+          if (!parts.length) return;
 
           const isLaserTarget = aiLaserBeamState && aiLaserBeamState.targetIdx === idx;
           const localScale = isLaserTarget
             ? Math.min(1.0, 0.20 + 0.80 * aiLaserBeamState.progress)
             : stageRatio;
 
-          const poly = scalePolygonFromCenter(rawPoly, c.centerLat, c.centerLng, localScale);
+          const allPts = [];
+          ctx.save();
+          ctx.beginPath();
+          parts.forEach(rawPoly => {
+            if (!rawPoly || rawPoly.length < 3) return;
+            const poly = scalePolygonFromCenter(rawPoly, c.centerLat, c.centerLng, localScale);
+            poly.forEach((ll, i) => {
+              const p = gojekMap.latLngToContainerPoint([ll[0], ll[1]]);
+              allPts.push(p);
+              if (i === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
+            });
+            ctx.closePath();
+          });
 
-          const pts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+          if (!allPts.length) {
+            ctx.restore();
+            return;
+          }
+
           let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-          pts.forEach(p => {
+          allPts.forEach(p => {
             if (p.x < minX) minX = p.x;
             if (p.x > maxX) maxX = p.x;
             if (p.y < minY) minY = p.y;
             if (p.y > maxY) maxY = p.y;
           });
 
-          if (maxX < 0 || minX > w || maxY < 0 || minY > h) return;
+          if (maxX < 0 || minX > w || maxY < 0 || minY > h) {
+            ctx.restore();
+            return;
+          }
 
           const boxW = Math.max(12, maxX - minX);
           const boxH = Math.max(12, maxY - minY);
 
-          ctx.save();
-          ctx.beginPath();
-          pts.forEach((p, i) => {
-            if (i === 0) ctx.moveTo(p.x, p.y);
-            else ctx.lineTo(p.x, p.y);
-          });
-          ctx.closePath();
           ctx.clip();
 
           ctx.fillStyle = c.color;
@@ -3007,7 +3715,7 @@
             ctx.strokeStyle = c.color;
             ctx.lineWidth = isLaserTarget ? 2.1 : 1.4;
             ctx.globalAlpha = isLaserTarget ? 0.88 : 0.58;
-            for (let x = minX; x <= maxX; x += 4) {
+            for (let x = minX; x <= maxX; x += 5) {
               const y1 = rowCenterY + Math.sin((x - minX) * freq + rowPhase) * amp;
               if (x === minX) ctx.moveTo(x, y1);
               else ctx.lineTo(x, y1);
@@ -3018,7 +3726,7 @@
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = isLaserTarget ? 1.5 : 1.0;
             ctx.globalAlpha = isLaserTarget ? 0.72 : 0.44;
-            for (let x = minX; x <= maxX; x += 4) {
+            for (let x = minX; x <= maxX; x += 5) {
               const y2 = rowCenterY + Math.sin((x - minX) * freq + rowPhase + Math.PI) * amp;
               if (x === minX) ctx.moveTo(x, y2);
               else ctx.lineTo(x, y2);
@@ -3069,8 +3777,9 @@
     if (!aiSt || !aiSt.results || aiSt.results.length === 0) return null;
     const allPts = [];
     aiSt.results.forEach(c => {
-      if (Array.isArray(c.polygonCoords) && c.polygonCoords.length >= 3) {
-        c.polygonCoords.forEach(ll => allPts.push([ll[0], ll[1]]));
+      const parts = getClusterPolygonsList(c);
+      if (parts.length > 0) {
+        parts.forEach(p => p.forEach(ll => allPts.push([ll[0], ll[1]])));
       } else {
         c.outlets.forEach(o => allPts.push([Number(o.lat), Number(o.lng)]));
       }
@@ -3144,9 +3853,6 @@
     }
   };
 
-  // =========================================================================
-  // PENUTUP: KILAT X-RAY + SOUND WHOOSHCINEMATIC + ZOOM FIT SINEMATIK MENYATU
-  // =========================================================================
   function runFinaleRedXrayWithWhoosh() {
     aiCameraTourActive = false;
     aiPolygonRenderMode = 'all';
@@ -3181,7 +3887,6 @@
     const triggerUnifiedCameraMotion = (totalMs) => {
       if (zoomPulseScheduled) return;
       zoomPulseScheduled = true;
-      // Gerakan zoom keluar halus di awal sapuan whoosh lalu kembali mulus ke fit zoom di akhir sapuan
       const outSec = Math.max(0.32, (totalMs * 0.42) / 1000);
       const settleSec = Math.max(0.45, (totalMs * 0.55) / 1000);
       window.fitAllAiClustersExtent(outSec, -0.22, { x: 0, y: -4 });
@@ -3217,7 +3922,6 @@
         }
 
         if (rawP < 1.0 && !(whooshEl && whooshEl.ended)) {
-          // Ease-in-out cubic agar sapuan X-Ray dan tempo whoosh menyatu mulus dari awal sampai akhir
           const easedP = rawP < 0.5
             ? 4 * rawP * rawP * rawP
             : 1 - Math.pow(-2 * rawP + 2, 3) / 2;
@@ -3266,9 +3970,6 @@
     }
   }
 
-  // =========================================================================
-  // LASER PENCETAK DIGITAL 1 PER 1 POLIGON CLUSTER (SMOOTH TRANSITION)
-  // =========================================================================
   window.startAiClusterCameraTour = function() {
     const aiSt = window.__aiClusterState;
     if (!aiSt || !aiSt.results || aiSt.results.length === 0 || !gojekMap) return;
@@ -3339,334 +4040,6 @@
     printNextPolygonLaser();
   };
 
-  window.runAiRoadTerritoryClustering = async function() {
-    const aiSt = window.__aiClusterState;
-    if (!aiSt || aiSt.isRunning) return;
-
-    window.stopAiClusterCameraTour(true);
-    stopAiSequenceTimeline();
-    await ensureFull81ColumnsReady();
-    const headers = getInquiryHeaders();
-    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
-    const colIdx = getInquiryColIdx(headers, aiSt.filterCol);
-    const catColIdx = getInquiryColIdx(headers, aiSt.categoryCol);
-
-    const targetOutlets = allOutlets.filter(o => {
-      if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
-      const passFilter1 = (!aiSt.filterVal || aiSt.filterVal === '__ALL__')
-        ? true
-        : String(getInquiryCellValue(o, aiSt.filterCol, colIdx) || '').trim() === aiSt.filterVal;
-      if (!passFilter1) return false;
-      const passCategory = (!aiSt.categoryVal || aiSt.categoryVal === '__ALL__')
-        ? true
-        : String(getInquiryCellValue(o, aiSt.categoryCol, catColIdx) || '').trim() === aiSt.categoryVal;
-      return passCategory;
-    });
-
-    const N = targetOutlets.length;
-    const K = Math.max(1, Math.min(N, Math.min(50, Number(aiSt.splitIndex) || 1)));
-    if (N === 0) {
-      if (typeof showToast === 'function') showToast('Tidak ada outlet berkoordinat valid pada filter tersebut.', 'warning');
-      return;
-    }
-
-    aiSt.isRunning = true;
-    window.renderQgisStyleTabBody();
-
-    try {
-      const points = targetOutlets.map(o => ({ outlet: o, lat: Number(o.lat), lng: Number(o.lng), cluster: 0 }));
-
-      const centroids = [{ lat: points[0].lat, lng: points[0].lng }];
-      while (centroids.length < K) {
-        let maxD = -1;
-        let bestPt = points[centroids.length % N];
-        for (const p of points) {
-          let minD = Infinity;
-          for (const c of centroids) {
-            const d = Math.hypot(p.lat - c.lat, p.lng - c.lng);
-            if (d < minD) minD = d;
-          }
-          if (minD > maxD) {
-            maxD = minD;
-            bestPt = p;
-          }
-        }
-        centroids.push({ lat: bestPt.lat, lng: bestPt.lng });
-      }
-
-      const baseCap = Math.floor(N / K);
-      const remainder = N % K;
-      const maxCapPerCluster = Array.from({ length: K }, (_, i) => baseCap + (i < remainder ? 1 : 0));
-
-      for (let iter = 0; iter < 16; iter++) {
-        const counts = new Array(K).fill(0);
-        const scored = points.map((p, idx) => {
-          const dists = centroids.map((c, ci) => ({
-            ci,
-            d: Math.hypot(p.lat - c.lat, p.lng - c.lng)
-          })).sort((a, b) => a.d - b.d);
-          const ratio = dists.length > 1 ? (dists[1].d / (dists[0].d || 1e-9)) : 99;
-          return { idx, dists, ratio };
-        }).sort((a, b) => b.ratio - a.ratio);
-
-        for (const item of scored) {
-          let assigned = false;
-          for (const cand of item.dists) {
-            const softCap = Math.ceil(maxCapPerCluster[cand.ci] * 1.18);
-            if (counts[cand.ci] < softCap) {
-              points[item.idx].cluster = cand.ci;
-              counts[cand.ci]++;
-              assigned = true;
-              break;
-            }
-          }
-          if (!assigned) {
-            const fallbackCi = item.dists[0].ci;
-            points[item.idx].cluster = fallbackCi;
-            counts[fallbackCi]++;
-          }
-        }
-
-        for (let ci = 0; ci < K; ci++) {
-          const members = points.filter(p => p.cluster === ci);
-          if (members.length > 0) {
-            centroids[ci].lat = members.reduce((s, m) => s + m.lat, 0) / members.length;
-            centroids[ci].lng = members.reduce((s, m) => s + m.lng, 0) / members.length;
-          }
-        }
-      }
-
-      if (aiSt.useRealRoad && K > 1 && K <= 25) {
-        const boundaryCandidates = points.filter(p => {
-          const sortedC = centroids
-            .map((c, ci) => ({ ci, d: Math.hypot(p.lat - c.lat, p.lng - c.lng) }))
-            .sort((a, b) => a.d - b.d);
-          return sortedC.length > 1 && (sortedC[1].d / (sortedC[0].d || 1e-9)) < 1.32;
-        }).slice(0, Math.max(0, 45 - K));
-
-        if (boundaryCandidates.length > 0) {
-          const matrixCoords = [...centroids, ...boundaryCandidates.map(b => ({ lat: b.lat, lng: b.lng }))];
-          const roadMatrix = await fetchOsrmRoadMatrix(matrixCoords);
-
-          if (roadMatrix) {
-            boundaryCandidates.forEach((bPt, bIdx) => {
-              const rowIdx = K + bIdx;
-              const roadRow = roadMatrix[rowIdx];
-              if (!Array.isArray(roadRow)) return;
-
-              let bestRoadCluster = bPt.cluster;
-              let minRoadDist = typeof roadRow[bPt.cluster] === 'number' ? roadRow[bPt.cluster] : Infinity;
-
-              for (let ci = 0; ci < K; ci++) {
-                const rDist = roadRow[ci];
-                if (typeof rDist === 'number' && rDist > 0 && rDist < minRoadDist * 0.85) {
-                  bestRoadCluster = ci;
-                  minRoadDist = rDist;
-                }
-              }
-              bPt.cluster = bestRoadCluster;
-            });
-          }
-        }
-      }
-
-      const allCoords = points.map(p => [p.lat, p.lng]);
-      const outerBoundary = expandHullMargin(computeConvexHull(allCoords), 0.014);
-
-      const prefix = String(aiSt.tagPrefix || 'CLUSTER').trim().toUpperCase();
-      const rawGroups = Array.from({ length: K }, (_, ci) => {
-        const members = points.filter(p => p.cluster === ci).map(p => p.outlet);
-        const avgLat = members.length ? members.reduce((s, o) => s + Number(o.lat), 0) / members.length : centroids[ci].lat;
-        const avgLng = members.length ? members.reduce((s, o) => s + Number(o.lng), 0) / members.length : centroids[ci].lng;
-        return { members, siteLat: avgLat, siteLng: avgLng };
-      }).filter(g => g.members.length > 0)
-        .sort((a, b) => (b.siteLat - a.siteLat) || (a.siteLng - b.siteLng));
-
-      const boundingBox = [
-        [-90, -180],
-        [-90, 180],
-        [90, 180],
-        [90, -180]
-      ];
-
-      aiSt.results = rawGroups.map((grp, idx) => {
-        const seqNo = idx + 1;
-        const tagName = `${prefix}_${String(seqNo).padStart(2, '0')}`;
-        const color = QGIS_PALETTE[idx % QGIS_PALETTE.length];
-
-        let cellPoly = [...boundingBox];
-        const siteA = { lat: grp.siteLat, lng: grp.siteLng };
-        for (let j = 0; j < rawGroups.length; j++) {
-          if (idx === j) continue;
-          const siteB = { lat: rawGroups[j].siteLat, lng: rawGroups[j].siteLng };
-          cellPoly = clipPolygonByBisector(cellPoly, siteA, siteB);
-        }
-        if (outerBoundary && outerBoundary.length >= 3 && cellPoly.length >= 3) {
-          const clipped = clipPolygonByConvexBoundary(cellPoly, outerBoundary);
-          if (clipped && clipped.length >= 3) {
-            cellPoly = clipped;
-          }
-        }
-
-        const visualCenter = cellPoly.length >= 3
-          ? findPolygonVisualCenter(cellPoly)
-          : { lat: grp.siteLat, lng: grp.siteLng };
-
-        grp.members.forEach((o, mIdx) => {
-          o.__aiClusterTag = tagName;
-          o.__aiClusterSeq = seqNo;
-          o.__aiVisitOrder = mIdx + 1;
-        });
-
-        return {
-          clusterNo: seqNo,
-          tagName,
-          color,
-          count: grp.members.length,
-          centerLat: visualCenter.lat,
-          centerLng: visualCenter.lng,
-          polygonCoords: cellPoly,
-          outlets: grp.members
-        };
-      });
-
-      aiSt.previewOnMap = true;
-      window.__activeAiClusterMode = true;
-      aiPolygonRenderMode = 'all';
-      aiBuiltMaxIndex = aiSt.results.length - 1;
-
-      window.fitAllAiClustersExtent(0.55, 0);
-
-      aiBuildStageRatio = 0;
-      aiElectricFlashProgress = 0.01;
-      aiRedXrayProgress = 0;
-      aiLastOverlayStageBucket = -1;
-      if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
-      startAiPolygonDnaAnimation();
-      if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
-
-      const optimusEl = getOptimusAudioElement();
-      const transformEl = getTransformAudioElement();
-
-      if (!aiBioAudio.muted) {
-        if (optimusEl.dataset.failedAll === '1') {
-          playOptimusSynthFallback(1.45);
-        } else {
-          try {
-            optimusEl.volume = 1.0;
-            optimusEl.currentTime = 0;
-            optimusEl.play().catch(() => playOptimusSynthFallback(1.45));
-          } catch (_) {
-            playOptimusSynthFallback(1.45);
-          }
-        }
-      }
-
-      const phase1Start = performance.now();
-      let transformStarted = false;
-      let phase2Start = null;
-      let stayStart = null;
-      let laserLaunched = false;
-
-      const stepCinematicSequence = (now) => {
-        if (!window.__activeAiClusterMode) {
-          stopAiSequenceTimeline();
-          return;
-        }
-
-        const shortBlastMs = 1050;
-        const p1 = Math.min(1.0, (now - phase1Start) / shortBlastMs);
-
-        if (p1 >= 0.62 && !transformStarted) {
-          transformStarted = true;
-          phase2Start = now;
-          if (!aiBioAudio.muted) {
-            if (transformEl.dataset.failedAll === '1') {
-              playTransformSynthFallback(1.9);
-            } else {
-              try {
-                transformEl.volume = 1.0;
-                transformEl.currentTime = 0;
-                transformEl.play().catch(() => playTransformSynthFallback(1.9));
-              } catch (_) {
-                playTransformSynthFallback(1.9);
-              }
-            }
-          }
-        }
-
-        aiElectricFlashProgress = p1 < 1.0 ? Math.max(0.01, p1) : 0;
-
-        if (phase2Start === null) {
-          aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
-          return;
-        }
-
-        const transformDurMs = (transformEl && isFinite(transformEl.duration) && transformEl.duration > 0.3)
-          ? Math.min(2200, transformEl.duration * 1000)
-          : 1850;
-
-        if (stayStart === null) {
-          const gProgress = Math.min(1.0, (now - phase2Start) / transformDurMs);
-          const smoothGrowth = -(Math.cos(Math.PI * gProgress) - 1) / 2;
-          aiBuildStageRatio = 0.03 + 0.97 * smoothGrowth;
-
-          const stageBucket = Math.floor(aiBuildStageRatio * 24);
-          if (stageBucket !== aiLastOverlayStageBucket) {
-            aiLastOverlayStageBucket = stageBucket;
-            renderAiClustersOnMap();
-          }
-
-          if (gProgress < 1.0) {
-            aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
-            return;
-          } else {
-            aiBuildStageRatio = 1.0;
-            renderAiClustersOnMap();
-            stayStart = now;
-            window.fitAllAiClustersExtent(0.45, 0);
-          }
-        }
-
-        if (now - stayStart < 600) {
-          aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
-          return;
-        }
-
-        aiSequenceRafId = null;
-        if (!laserLaunched) {
-          laserLaunched = true;
-          window.startAiClusterCameraTour();
-        }
-      };
-
-      aiSequenceRafId = requestAnimationFrame(stepCinematicSequence);
-    } finally {
-      aiSt.isRunning = false;
-      window.renderQgisStyleTabBody();
-    }
-  };
-
-  window.toggleAiClusterMapPreview = function(enabled) {
-    const aiSt = window.__aiClusterState;
-    if (!aiSt) return;
-    aiSt.previewOnMap = Boolean(enabled);
-    window.__activeAiClusterMode = aiSt.previewOnMap && aiSt.results.length > 0;
-
-    if (window.__activeAiClusterMode) {
-      stopAiSequenceTimeline();
-      aiPolygonRenderMode = 'all';
-      aiBuildStageRatio = 1.0;
-      renderAiClustersOnMap();
-      startAiPolygonDnaAnimation();
-    } else {
-      window.stopAiClusterCameraTour(true);
-      stopAiSequenceTimeline();
-      if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
-    }
-    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
-  };
-
   function renderAiClustersOnMap() {
     if (typeof gojekMap === 'undefined' || !gojekMap) return;
     if (!aiClusterOverlayLayer) aiClusterOverlayLayer = L.layerGroup().addTo(gojekMap);
@@ -3691,31 +4064,32 @@
     results.forEach((c, idx) => {
       if (!isClusterIndexVisibleInRenderMode(idx)) return;
 
-      const basePoly = (c.polygonCoords && c.polygonCoords.length >= 3)
-        ? c.polygonCoords
-        : computeConvexHull(c.outlets.map(o => [Number(o.lat), Number(o.lng)]));
+      const parts = getClusterPolygonsList(c);
+      const allScreenPts = [];
 
-      const poly = scalePolygonFromCenter(basePoly, c.centerLat, c.centerLng, stageRatio);
+      parts.forEach(basePoly => {
+        if (!basePoly || basePoly.length < 3) return;
+        const poly = scalePolygonFromCenter(basePoly, c.centerLat, c.centerLng, stageRatio);
 
-      if (poly && poly.length >= 3) {
         L.polygon(poly, {
           color: c.color,
-          weight: (aiPolygonRenderMode === 'built_up_to' && idx === aiBuiltMaxIndex) ? 2.8 : (stagePct < 100 ? 1.8 : 2.2),
-          dashArray: stagePct < 100 ? '4, 4' : null,
+          weight: (aiPolygonRenderMode === 'built_up_to' && idx === aiBuiltMaxIndex) ? 2.8 : (stagePct < 100 ? 1.8 : 2.1),
+          dashArray: stagePct < 100 ? '4, 4' : (c.zoneKind === 'BOAT_ISLAND' ? '6, 3' : null),
           opacity: 0.95,
           fillColor: c.color,
-          fillOpacity: (aiPolygonRenderMode === 'built_up_to' && idx === aiBuiltMaxIndex) ? 0.10 : 0.04,
+          fillOpacity: (aiPolygonRenderMode === 'built_up_to' && idx === aiBuiltMaxIndex) ? 0.11 : 0.05,
           lineJoin: 'round',
           interactive: false
         }).addTo(aiClusterOverlayLayer);
-      }
+
+        poly.forEach(ll => allScreenPts.push(gojekMap.latLngToContainerPoint([ll[0], ll[1]])));
+      });
 
       let polyScreenW = 90;
       let polyScreenH = 40;
-      if (poly && poly.length >= 3) {
-        const pxPts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
-        const xs = pxPts.map(p => p.x);
-        const ys = pxPts.map(p => p.y);
+      if (allScreenPts.length >= 3) {
+        const xs = allScreenPts.map(p => p.x);
+        const ys = allScreenPts.map(p => p.y);
         polyScreenW = Math.max(16, Math.max(...xs) - Math.min(...xs));
         polyScreenH = Math.max(14, Math.max(...ys) - Math.min(...ys));
       }
@@ -3728,9 +4102,10 @@
       const padV = Math.max(0.5, 1.5 * scaleRatio).toFixed(1);
       const padH = Math.max(3, 6 * scaleRatio).toFixed(1);
 
+      const zoneIcon = c.zoneKind === 'BOAT_ISLAND' ? '⛴️ ' : (c.zoneKind === 'RIVER' ? '🌊 ' : '');
       const labelText = stagePct < 100
         ? `#${c.clusterNo} ${stagePct}%`
-        : `#${c.clusterNo} ${c.tagName} (${c.count})`;
+        : `${zoneIcon}#${c.clusterNo} ${c.tagName} (${c.count})`;
 
       const tagIcon = L.divIcon({
         className: 'ai-cluster-tag-badge',
@@ -3762,8 +4137,9 @@
     }
     const panelEl = document.getElementById('qgisLayerStylingPanel');
     const panelW = (panelEl && !panelEl.classList.contains('hidden')) ? panelEl.getBoundingClientRect().width : 0;
-    const polyPts = (c.polygonCoords && c.polygonCoords.length >= 3)
-      ? c.polygonCoords
+    const parts = getClusterPolygonsList(c);
+    const polyPts = parts.length > 0
+      ? parts.flat()
       : c.outlets.map(o => [Number(o.lat), Number(o.lng)]);
     const bounds = L.latLngBounds(polyPts);
     if (bounds.isValid()) {
@@ -3792,7 +4168,6 @@
     window.renderQgisStyleTabBody();
     if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
 
-    // Auto-fit kamera peta ke titik outlet yang cocok dengan filter aktif
     const aiSt = window.__aiClusterState;
     if (aiSt && (aiSt.filterVal || aiSt.categoryVal) && typeof gojekMap !== 'undefined' && gojekMap) {
       const visiblePts = (state.outlets || [])

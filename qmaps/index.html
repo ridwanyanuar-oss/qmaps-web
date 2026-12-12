@@ -10,13 +10,13 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612121858" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=2026121310" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612121858" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=2026121310" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
-      position: fixed; inset: 0; z-index: 2147483647;
+      position: fixed; inset: 0; z-index: 2147483640;
       background: radial-gradient(circle at 50% 38%, rgba(14, 165, 233, 0.14) 0%, transparent 55%), radial-gradient(circle at 50% 50%, #0d1b2e 0%, #060d18 65%, #02050a 100%);
       display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px;
       font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif; color: #e2e8f0;
@@ -56,7 +56,7 @@
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
 
-  <!-- Pre-Boot Hardware & Audio Permission Gate -->
+  <!-- Hardware & Audio Permission Gate (Muncul setelah Boot Loader jika masih ada izin yang belum aktif) -->
   <div id="qmapsPermGate" aria-modal="true" role="dialog">
     <div class="perm-card">
       <div class="perm-brand-bar">
@@ -293,9 +293,9 @@
       if (el) el.textContent = val;
     }
 
-    // Lazy Wrappers untuk Kamera Profil (js/profile-camera.js)
+    // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612121858');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=2026121310');
       window.openProfileCameraModal();
     };
 
@@ -316,8 +316,18 @@
       }
     }
 
-    // Permission Gate Logic
-    (function initPermissionGate() {
+    // =========================================================================
+    // BOOT AWAL SEBAGAI PEMBUKA UTAMA + PENGECEKAN IZIN SETELAH BOOT
+    // =========================================================================
+    async function runInitialBootThenCheckPermissions() {
+      // 1. Jalankan animasi Boot Loader terlebih dahulu sebagai pembuka utama
+      try {
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=2026121310');
+        if (typeof window.startQmapsInitialBootLoader === 'function') {
+          window.startQmapsInitialBootLoader();
+        }
+      } catch (_) {}
+
       const gateEl = document.getElementById('qmapsPermGate');
       const grantBtn = document.getElementById('permGrantAllBtn');
       const errBox = document.getElementById('permErrorBox');
@@ -331,36 +341,60 @@
         else if (st === 'denied') { row.classList.add('is-denied'); pill.textContent = 'BLOCKED'; }
       }
 
-      async function checkPerms() {
+      async function checkPermsAfterBoot() {
+        const isApk = typeof isAndroidApkEnvironment === 'function' && isAndroidApkEnvironment();
         try {
           if (!navigator.permissions || !navigator.permissions.query) return;
-          const [l, c, m] = await Promise.all(['geolocation', 'camera', 'microphone'].map(n => navigator.permissions.query({ name: n }).catch(() => ({ state: 'prompt' }))));
-          setRowState('Location', l.state); setRowState('Camera', c.state); setRowState('Sound', m.state);
-          if (!(l.state === 'granted' && c.state === 'granted' && m.state === 'granted') && gateEl) gateEl.style.display = 'flex';
+          const [l, c, m] = await Promise.all(
+            ['geolocation', 'camera', 'microphone'].map(n =>
+              navigator.permissions.query({ name: n }).catch(() => ({ state: 'prompt' }))
+            )
+          );
+
+          // Di Web/PC, jika GPS diblokir browser tetap izinkan masuk via WH Default
+          const locOk = l.state === 'granted' || !isApk;
+          setRowState('Location', locOk ? 'granted' : l.state);
+          setRowState('Camera', c.state);
+          setRowState('Sound', m.state);
+
+          if (!(locOk && c.state === 'granted' && m.state === 'granted') && gateEl) {
+            gateEl.style.display = 'flex';
+          }
         } catch (_) {}
       }
 
       grantBtn?.addEventListener('click', async () => {
         grantBtn.disabled = true;
         grantBtn.textContent = 'MEMINTA PERSETUJUAN...';
+        const isApk = typeof isAndroidApkEnvironment === 'function' && isAndroidApkEnvironment();
+
         try {
           if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
             const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             s.getTracks().forEach(t => t.stop());
           }
-          setRowState('Location', 'granted'); setRowState('Camera', 'granted'); setRowState('Sound', 'granted');
+          if (!isApk && typeof fallbackToIpNetworkLocation === 'function') {
+            fallbackToIpNetworkLocation(document.getElementById('loginGpsStatusText'));
+          }
+          setRowState('Location', 'granted');
+          setRowState('Camera', 'granted');
+          setRowState('Sound', 'granted');
           gateEl?.classList.add('is-hidden');
-          setTimeout(() => gateEl?.remove(), 600);
+          setTimeout(() => gateEl?.remove(), 550);
           if (typeof startLiveGpsTracking === 'function') startLiveGpsTracking();
         } catch (e) {
           grantBtn.disabled = false;
           grantBtn.textContent = 'COBA IZINKAN ULANG';
-          if (errBox) { errBox.textContent = 'Pastikan izin Lokasi, Kamera, dan Mikrofon diizinkan di pengaturan browser.'; errBox.classList.add('is-shown'); }
+          if (errBox) {
+            errBox.textContent = 'Klik ikon pengaturan di sebelah kiri alamat URL browser, ubah Kamera & Mikrofon menjadi Izinkan (Allow), lalu klik tombol di bawah.';
+            errBox.classList.add('is-shown');
+          }
         }
       });
 
-      checkPerms();
-    })();
+      // 2. Cek izin setelah animasi boot awal selesai
+      setTimeout(checkPermsAfterBoot, 2600);
+    }
 
     // Jam Real-Time
     setInterval(() => {
@@ -476,8 +510,8 @@
       }
 
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612121858'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612121858')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=2026121310'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=2026121310')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -519,9 +553,9 @@
 
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612121858'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612121858'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612121858')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=2026121310'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=2026121310'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=2026121310')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
@@ -599,10 +633,13 @@
       window.location.reload();
     }
 
-    // Boot & Auto-Restore Sesi
+    // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612121858');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=2026121310');
       startLiveGpsTracking();
+
+      // Jalankan Boot Loader sebagai pembuka utama saat website dibuka
+      runInitialBootThenCheckPermissions();
 
       document.getElementById('loginGpsBox')?.addEventListener('click', () => { startLiveGpsTracking(); showToast('Updating location...', 'info'); });
       document.getElementById('retryGpsModalBtn')?.addEventListener('click', () => { startLiveGpsTracking(); showToast('Request GPS Access...', 'info'); });
@@ -632,12 +669,12 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { await window.loadExternalScriptOnce('js/org-system.js?v=202612121858'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { await window.loadExternalScriptOnce('js/org-system.js?v=202612121858'); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612121858'); window.__spatialOpenStyleImpl?.(); };
+    window.openOrgChartModule = async () => { await window.loadExternalScriptOnce('js/org-system.js?v=2026121310'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { await window.loadExternalScriptOnce('js/org-system.js?v=2026121310'); window.openUserManagementModule(); };
+    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=2026121310'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612121858').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=2026121310').catch(() => {}));
     }
   </script>
 </body>

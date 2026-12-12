@@ -1,11 +1,11 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALESMAN SALES DETAIL VIEW (MONTHLY JSON)
+// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (MONTHLY JSON)
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
 
   const srState = {
-    monthCache: {},          // Cache per 'YYYY-MM' agar tidak fetch ulang bulan yang sama
+    monthCache: {},          // Cache per 'YYYY-MM'
     manifestMonths: null,    // Daftar bulan dari data/sales_manifest.json
     filteredRecords: [],
     loadedCount: 0,
@@ -15,18 +15,16 @@
       wh: new Set(),
       ch: new Set(),
       region: new Set(),
-      brand: new Set(),
-      bio: new Set(),
       factory: new Set(),
+      brand: new Set(),
       fam: new Set()
     },
     optionsCache: {
       wh: [],
       ch: [],
       region: [],
-      brand: [],
-      bio: [],
       factory: [],
+      brand: [],
       fam: []
     }
   };
@@ -37,7 +35,42 @@
     "FACTORY", "FAM"
   ];
 
-  // Normalisasi baris baik dalam bentuk Object ({ "Ws. Name": ... }) maupun Array (12 kolom)
+  // =========================================================================
+  // EFEK SUARA "CLING" SOFT TONE DONE SAAT DATA SELESAI DI-RETRIEVE
+  // =========================================================================
+  function playRetrieveDoneCling() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+
+      // Nada kristal lembut dua lapis (B5 -> E6) untuk efek "Cling" elegan
+      const notes = [
+        { freq: 987.77, start: 0.00, dur: 0.55, peak: 0.13 }, // B5
+        { freq: 1318.51, start: 0.07, dur: 0.75, peak: 0.16 }, // E6 (Cling utama)
+        { freq: 2637.02, start: 0.07, dur: 0.45, peak: 0.04 }  // Harmonik kristal halus
+      ];
+
+      notes.forEach(n => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(n.freq, now + n.start);
+
+        gain.gain.setValueAtTime(0.0001, now + n.start);
+        gain.gain.exponentialRampToValueAtTime(n.peak, now + n.start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n.start);
+        osc.stop(now + n.start + n.dur + 0.02);
+      });
+    } catch (_) {}
+  }
+
   function normalizeRow(raw, headersRef = RAW_HEADERS_12) {
     if (!raw) return null;
     if (Array.isArray(raw)) {
@@ -62,13 +95,11 @@
     const raw = String(pickField(row, ['Sales Date', 'sales_date', 'Date'], '')).trim();
     if (!raw) return '-';
 
-    // 1. Format ISO: YYYY-MM-DD atau YYYY/MM/DD
     const isoMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if (isoMatch) {
       return `${isoMatch[3].padStart(2, '0')}/${isoMatch[2].padStart(2, '0')}/${isoMatch[1]}`;
     }
 
-    // 2. Format Slash/Dash: MM/DD/YYYY (Pandas/Colab) atau DD/MM/YYYY
     const slashMatch = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
     if (slashMatch) {
       const p1 = Number(slashMatch[1]);
@@ -80,15 +111,14 @@
       let month = p2;
 
       if (p1 > 12) {
-        day = p1; month = p2; // Pasti DD/MM/YYYY (contoh: 25/12/2026)
+        day = p1; month = p2;
       } else if (p2 > 12) {
-        month = p1; day = p2; // Pasti MM/DD/YYYY (contoh: 12/25/2026)
+        month = p1; day = p2;
       } else if (fileMonth && p1 === fileMonth && p2 !== fileMonth) {
-        month = p1; day = p2; // Cocok dengan bulan file JSON (MM/DD/YYYY, contoh: 12/01/2026)
+        month = p1; day = p2;
       } else if (fileMonth && p2 === fileMonth && p1 !== fileMonth) {
-        day = p1; month = p2; // Cocok dengan bulan file JSON (DD/MM/YYYY, contoh: 01/12/2026)
+        day = p1; month = p2;
       } else {
-        // Default US format MM/DD/YYYY dari ekspor Colab/Pandas
         month = p1; day = p2;
       }
 
@@ -109,13 +139,6 @@
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   }
 
-  function formatIsoToSlash(isoStr) {
-    if (!isoStr || !isoStr.includes('-')) return '-';
-    const [y, m, d] = isoStr.split('-');
-    return `${d}/${m}/${y}`;
-  }
-
-  // Menghitung daftar 'YYYY-MM' di antara Start Date dan End Date
   function getMonthKeysInRange(dateFromIso, dateToIso) {
     const startIso = dateFromIso || getTodayIsoString();
     const endIso = dateToIso || startIso;
@@ -133,9 +156,14 @@
         curM = 1;
         curY++;
       }
-      if (keys.length > 60) break; // Batas aman maksimal 5 tahun sekaligus
+      if (keys.length > 60) break;
     }
     return keys;
+  }
+
+  function formatBioNumber(val) {
+    const num = Number(val) || 0;
+    return num.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
   }
 
   const TABLE_COLUMNS = [
@@ -306,7 +334,7 @@
         </div>
       </div>
 
-      <!-- Filter Box Multi-Select Checklist -->
+      <!-- Filter Box 2 Baris x 5 Kolom -->
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 md:grid-cols-5 gap-x-2.5 gap-y-1.5 text-[10px] shrink-0">
         <!-- Baris 1 -->
         ${buildMultiSelectHtml('wh', 'Ws. Name', true)}
@@ -315,7 +343,7 @@
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">CUSTOMER</label>
           <input type="text" id="srRepFilterCust" onkeyup="if(event.key==='Enter') runSalesReportInquiry(false)" placeholder="Customer Code..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
         </div>
-        ${buildMultiSelectHtml('brand', 'Brand', false)}
+        ${buildMultiSelectHtml('factory', 'FACTORY', false)}
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
           <input type="date" id="srRepFilterDateFrom" value="${todayStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
@@ -323,7 +351,7 @@
 
         <!-- Baris 2 -->
         ${buildMultiSelectHtml('ch', 'CH', true)}
-        ${buildMultiSelectHtml('factory', 'FACTORY', false)}
+        ${buildMultiSelectHtml('brand', 'Brand', false)}
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">COMPANY</label>
           <input type="text" id="srRepFilterCompany" onkeyup="if(event.key==='Enter') runSalesReportInquiry(false)" placeholder="Customer Name..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
@@ -333,28 +361,54 @@
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label>
           <input type="date" id="srRepFilterDateTo" value="${todayStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
         </div>
-
-        <!-- Baris 3: Filter Bio -->
-        ${buildMultiSelectHtml('bio', 'Bio', false)}
       </div>
 
-      <!-- Summary KPI Bar (4 Kolom) -->
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-[10.5px] shrink-0">
-        <div class="bg-white border border-slate-300 rounded-xs px-2.5 py-1 flex items-center justify-between">
-          <span class="font-bold text-slate-500">TOTAL VOLUME</span>
-          <span id="srRepKpiVolume" class="font-mono font-extrabold text-blue-700">0</span>
+      <!-- Summary KPI Grid (11 Kartu Lengkap) -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 text-[10px] shrink-0">
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME BIO</span>
+          <span id="srRepKpiBio" class="font-mono font-extrabold text-teal-700 shrink-0">0</span>
         </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2.5 py-1 flex items-center justify-between">
-          <span class="font-bold text-slate-500">TOTAL AMOUNT</span>
-          <span id="srRepKpiAmt" class="font-mono font-extrabold text-emerald-700">Rp 0</span>
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME PACK</span>
+          <span id="srRepKpiPack" class="font-mono font-extrabold text-blue-700 shrink-0">0</span>
         </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2.5 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 shrink-0">TRANSACTION PERIOD</span>
-          <span id="srRepKpiPeriod" class="font-mono font-extrabold text-slate-800 truncate">-</span>
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">TOTAL AMOUNT</span>
+          <span id="srRepKpiAmt" class="font-mono font-extrabold text-emerald-700 shrink-0">Rp 0</span>
         </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2.5 py-1 flex items-center justify-between">
-          <span class="font-bold text-slate-500">COUNT OF PRODUCT (UNIQUE)</span>
-          <span id="srRepKpiProdUnique" class="font-mono font-extrabold text-indigo-700">0</span>
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME TSPM</span>
+          <span id="srRepKpiTspm" class="font-mono font-extrabold text-sky-700 shrink-0">0</span>
+        </div>
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME PARTNER</span>
+          <span id="srRepKpiPartner" class="font-mono font-extrabold text-amber-700 shrink-0">0</span>
+        </div>
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">PRODUCT ITEM</span>
+          <span id="srRepKpiProdItem" class="font-mono font-extrabold text-indigo-700 shrink-0">0</span>
+        </div>
+
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME ESSE</span>
+          <span id="srRepKpiEsse" class="font-mono font-extrabold text-slate-800 shrink-0">0</span>
+        </div>
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME OTHER TSPM</span>
+          <span id="srRepKpiOtherTspm" class="font-mono font-extrabold text-slate-800 shrink-0">0</span>
+        </div>
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME WIN</span>
+          <span id="srRepKpiWin" class="font-mono font-extrabold text-slate-800 shrink-0">0</span>
+        </div>
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME CLIMAX</span>
+          <span id="srRepKpiClimax" class="font-mono font-extrabold text-slate-800 shrink-0">0</span>
+        </div>
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1 sm:col-span-2 lg:col-span-2">
+          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME OTHER PARTNER</span>
+          <span id="srRepKpiOtherPartner" class="font-mono font-extrabold text-slate-800 shrink-0">0</span>
         </div>
       </div>
 
@@ -376,12 +430,44 @@
         </div>
       </div>
 
-      <!-- Frame Tabel Utama -->
+      <!-- Frame Tabel Utama + Retrieve Loading Overlay (Logo Q-MAPS & Counter) -->
       <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-        <div id="srRepLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/90 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2 px-4">
-          <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span id="srRepLoadingText" class="text-[11px] font-extrabold text-[#2B547E]">Memuat data penjualan bulanan...</span>
+        <div id="srRepLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/90 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2.5 px-4">
+          <div class="relative w-20 h-20 flex items-center justify-center">
+            <div class="absolute inset-0 rounded-full border-4 border-sky-200/70 border-t-[#0284C7] border-r-[#22C55E] animate-spin shadow-[0_0_15px_rgba(14,165,233,0.35)]"></div>
+            <svg viewBox="0 0 100 100" class="w-14 h-14 drop-shadow-[0_0_8px_rgba(34,211,238,0.65)] animate-pulse" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="srQHexBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#38BDF8"/>
+                  <stop offset="50%" stop-color="#0284C7"/>
+                  <stop offset="100%" stop-color="#1E3A8A"/>
+                </linearGradient>
+                <linearGradient id="srQTailGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#86EFAC"/>
+                  <stop offset="50%" stop-color="#22C55E"/>
+                  <stop offset="100%" stop-color="#15803D"/>
+                </linearGradient>
+              </defs>
+              <circle cx="50" cy="50" r="44" fill="#0F172A" stroke="#38BDF8" stroke-width="2" stroke-dasharray="10 4 3 4"/>
+              <polygon points="35,20 65,20 80,35 80,65 65,80 35,80 20,65 20,35" fill="none" stroke="url(#srQHexBlue)" stroke-width="7" stroke-linejoin="round"/>
+              <polygon points="38,27 62,27 73,38 73,62 62,73 38,73 27,62 27,38" fill="none" stroke="#7DD3FC" stroke-width="1.5"/>
+              <polygon points="48,50 58,50 86,78 76,86" fill="url(#srQTailGreen)" stroke="#DCFCE7" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <span id="srRepLoadingText" class="text-[11px] font-extrabold text-[#2B547E] tracking-wide">Retrieving Sales Detail...</span>
+
+          <div class="w-56 space-y-1 text-center">
+            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold">
+              <span id="srRepLoadingRowCounter" class="text-slate-700">0 / 0 rows</span>
+              <span id="srRepLoadingPercentText" class="text-[#0284C7]">0%</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden border border-slate-300/70">
+              <div id="srRepLoadingProgressBar" class="h-full bg-gradient-to-r from-[#0284C7] to-[#22C55E] transition-all duration-100" style="width: 0%;"></div>
+            </div>
+          </div>
         </div>
+
         <div class="w-full h-full overflow-x-scroll overflow-y-scroll">
           <table class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
             <thead id="srRepTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
@@ -406,14 +492,24 @@
     ).join('')}</tr>`;
   }
 
+  function setRetrieveProgress(pct, currentRow, totalRow, statusMsg = null) {
+    const bar = document.getElementById('srRepLoadingProgressBar');
+    const pctEl = document.getElementById('srRepLoadingPercentText');
+    const cntEl = document.getElementById('srRepLoadingRowCounter');
+    const txtEl = document.getElementById('srRepLoadingText');
+    if (bar) bar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+    if (pctEl) pctEl.textContent = `${Math.round(pct)}%`;
+    if (cntEl) cntEl.textContent = `${currentRow.toLocaleString('id-ID')} / ${totalRow.toLocaleString('id-ID')} rows`;
+    if (txtEl && statusMsg) txtEl.textContent = statusMsg;
+  }
+
   function rebuildChecklistOptionsFromRecords(records) {
     const sets = {
       wh: new Set(),
       ch: new Set(),
       region: new Set(),
-      brand: new Set(),
-      bio: new Set(),
       factory: new Set(),
+      brand: new Set(),
       fam: new Set()
     };
 
@@ -425,9 +521,8 @@
       addVal(sets.wh, pickField(r, ['Ws. Name'], ''));
       addVal(sets.ch, pickField(r, ['CH'], ''));
       addVal(sets.region, pickField(r, ['Region'], ''));
-      addVal(sets.brand, pickField(r, ['Brand'], ''));
-      addVal(sets.bio, pickField(r, ['Bio'], ''));
       addVal(sets.factory, pickField(r, ['FACTORY'], ''));
+      addVal(sets.brand, pickField(r, ['Brand'], ''));
       addVal(sets.fam, pickField(r, ['FAM'], ''));
     });
 
@@ -436,7 +531,6 @@
     });
   }
 
-  // Ambil daftar bulan yang tersedia di data/sales_manifest.json (jika ada)
   async function loadManifestIfNeeded() {
     if (srState.manifestMonths !== null) return srState.manifestMonths;
     const urls = ['data/sales_manifest.json', './data/sales_manifest.json', '/qmaps/data/sales_manifest.json'];
@@ -461,26 +555,33 @@
     return srState.manifestMonths;
   }
 
-  // Fetch file bulanan data/sales_YYYY-MM.json sesuai rentang tanggal
-  async function fetchMonthlyRecordsForRange(dateFromIso, dateToIso) {
+  async function fetchMonthlyRecordsForRange(dateFromIso, dateToIso, updateOverlay = false) {
     await loadManifestIfNeeded();
     let monthKeys = getMonthKeysInRange(dateFromIso, dateToIso);
 
-    // Filter hanya bulan yang terdaftar di manifest jika manifest tersedia
     if (Array.isArray(srState.manifestMonths) && srState.manifestMonths.length > 0) {
       const validSet = new Set(srState.manifestMonths);
       monthKeys = monthKeys.filter(mk => validSet.has(mk));
     }
 
     const combined = [];
-    for (const mk of monthKeys) {
+    const totalFiles = Math.max(1, monthKeys.length);
+
+    for (let i = 0; i < monthKeys.length; i++) {
+      const mk = monthKeys[i];
       if (srState.monthCache[mk]) {
         combined.push(...srState.monthCache[mk]);
+        if (updateOverlay) {
+          const pct = Math.round(((i + 1) / totalFiles) * 65);
+          setRetrieveProgress(pct, combined.length, combined.length, `Membaca cache bulan ${mk}...`);
+        }
         continue;
       }
 
-      const loadingLbl = document.getElementById('srRepLoadingText');
-      if (loadingLbl) loadingLbl.textContent = `Mengunduh data bulan ${mk} (sales_${mk}.json)...`;
+      if (updateOverlay) {
+        const pct = Math.round(((i + 0.3) / totalFiles) * 65);
+        setRetrieveProgress(pct, combined.length, combined.length, `Retrieving sales_${mk}.json...`);
+      }
 
       const expectedMonthNum = Number(mk.split('-')[1] || 0);
       const urls = [`data/sales_${mk}.json`, `./data/sales_${mk}.json`, `/qmaps/data/sales_${mk}.json`];
@@ -517,7 +618,7 @@
     const dateTo = (document.getElementById('srRepFilterDateTo')?.value || '').trim();
     if (!dateFrom || !dateTo) return;
     try {
-      await fetchMonthlyRecordsForRange(dateFrom, dateTo);
+      await fetchMonthlyRecordsForRange(dateFrom, dateTo, false);
     } catch (_) {}
   };
 
@@ -542,14 +643,17 @@
     if (custInp) custInp.value = '';
     if (compInp) compInp.value = '';
 
-    const kpiVol = document.getElementById('srRepKpiVolume');
-    const kpiAmt = document.getElementById('srRepKpiAmt');
-    const kpiPer = document.getElementById('srRepKpiPeriod');
-    const kpiProd = document.getElementById('srRepKpiProdUnique');
-    if (kpiVol) kpiVol.textContent = '0';
-    if (kpiAmt) kpiAmt.textContent = 'Rp 0';
-    if (kpiPer) kpiPer.textContent = `${formatIsoToSlash(todayStr)} - ${formatIsoToSlash(todayStr)}`;
-    if (kpiProd) kpiProd.textContent = '0';
+    const zeroIds = [
+      'srRepKpiBio', 'srRepKpiPack', 'srRepKpiTspm', 'srRepKpiPartner',
+      'srRepKpiProdItem', 'srRepKpiEsse', 'srRepKpiOtherTspm',
+      'srRepKpiWin', 'srRepKpiClimax', 'srRepKpiOtherPartner'
+    ];
+    zeroIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = '0';
+    });
+    const amtEl = document.getElementById('srRepKpiAmt');
+    if (amtEl) amtEl.textContent = 'Rp 0';
 
     const showingEl = document.getElementById('srRepShowingLabel');
     if (showingEl) showingEl.textContent = '(0 / 0 rows loaded)';
@@ -605,28 +709,42 @@
   window.runSalesReportInquiry = async function (appendMore = false) {
     injectSalesReportSection();
 
-    if (appendMore) {
-      srState.loadedCount = Math.min(srState.filteredRecords.length, srState.loadedCount + srState.pageSize);
-      renderTableRows();
-      return;
-    }
-
     const overlay = document.getElementById('srRepLoadingOverlay');
+    const inqBtn = document.getElementById('srRepInquiryBtn');
+    const inqLbl = document.getElementById('srRepInquiryLabel');
+
     if (overlay) overlay.classList.remove('hidden');
+    if (inqBtn) inqBtn.disabled = true;
+    if (inqLbl) inqLbl.textContent = 'Retrieving...';
+    setRetrieveProgress(10, 0, 0, 'Retrieving Sales Detail...');
+
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 40)));
 
     try {
+      if (appendMore) {
+        const prevLoaded = srState.loadedCount;
+        const nextLoaded = Math.min(srState.filteredRecords.length, srState.loadedCount + srState.pageSize);
+        setRetrieveProgress(65, prevLoaded, srState.filteredRecords.length, 'Loading Additional Rows...');
+        await new Promise(r => setTimeout(r, 180));
+        srState.loadedCount = nextLoaded;
+        renderTableRows();
+        setRetrieveProgress(100, nextLoaded, srState.filteredRecords.length, 'Data Retrieved!');
+        playRetrieveDoneCling();
+        await new Promise(r => setTimeout(r, 150));
+        return;
+      }
+
       const dateFrom = (document.getElementById('srRepFilterDateFrom')?.value || getTodayIsoString()).trim();
       const dateTo = (document.getElementById('srRepFilterDateTo')?.value || dateFrom).trim();
-      const recordsPool = await fetchMonthlyRecordsForRange(dateFrom, dateTo);
+      const recordsPool = await fetchMonthlyRecordsForRange(dateFrom, dateTo, true);
 
       srState.hasQueried = true;
 
       const selWh = srState.multiFilters.wh;
       const selCh = srState.multiFilters.ch;
       const selReg = srState.multiFilters.region;
-      const selBrand = srState.multiFilters.brand;
-      const selBio = srState.multiFilters.bio;
       const selFactory = srState.multiFilters.factory;
+      const selBrand = srState.multiFilters.brand;
       const selFam = srState.multiFilters.fam;
 
       const custQ = (document.getElementById('srRepFilterCust')?.value || '').trim().toLowerCase();
@@ -637,11 +755,17 @@
       const isTopMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
       const allowedRegs = Array.isArray(state.allowedRegions) ? state.allowedRegions.map(x => String(x).toUpperCase()) : [];
 
-      let sumVolume = 0;
+      let sumBio = 0;
+      let sumPack = 0;
       let sumAmt = 0;
-      const uniqueBrandSet = new Set();
-      let minIsoDate = '';
-      let maxIsoDate = '';
+      let sumTspm = 0;
+      let sumPartner = 0;
+      let sumEsse = 0;
+      let sumOtherTspm = 0;
+      let sumWin = 0;
+      let sumClimax = 0;
+      let sumOtherPartner = 0;
+      const uniqueProductSet = new Set();
 
       srState.filteredRecords = recordsPool.filter(r => {
         const rReg = String(pickField(r, ['Region'], '')).toUpperCase().trim();
@@ -649,17 +773,15 @@
 
         const rWh = String(pickField(r, ['Ws. Name'], '')).trim();
         const rCh = String(pickField(r, ['CH'], '')).trim();
-        const rBrand = String(pickField(r, ['Brand'], '')).trim();
-        const rBio = String(pickField(r, ['Bio'], '')).trim();
         const rFactory = String(pickField(r, ['FACTORY'], '')).trim();
+        const rBrand = String(pickField(r, ['Brand'], '')).trim();
         const rFam = String(pickField(r, ['FAM'], '')).trim();
 
         if (selWh.size > 0 && !selWh.has(rWh)) return false;
         if (selCh.size > 0 && !selCh.has(rCh)) return false;
         if (selReg.size > 0 && !selReg.has(rReg)) return false;
-        if (selBrand.size > 0 && !selBrand.has(rBrand)) return false;
-        if (selBio.size > 0 && !selBio.has(rBio)) return false;
         if (selFactory.size > 0 && !selFactory.has(rFactory)) return false;
+        if (selBrand.size > 0 && !selBrand.has(rBrand)) return false;
         if (selFam.size > 0 && !selFam.has(rFam)) return false;
 
         const rowIsoDate = toIsoDateComparable(r);
@@ -671,32 +793,69 @@
         if (custQ && !custCodeVal.includes(custQ)) return false;
         if (compQ && !compNameVal.includes(compQ)) return false;
 
-        const vol = Number(pickField(r, ['Sales Qty.'], 0)) || 0;
+        const qty = Number(pickField(r, ['Sales Qty.'], 0)) || 0;
         const amt = Number(pickField(r, ['Sales Price'], 0)) || 0;
+        const bio = Number(pickField(r, ['Bio'], 0)) || 0;
 
-        sumVolume += vol;
+        sumBio += bio;
+        sumPack += qty;
         sumAmt += amt;
-        if (rBrand && rBrand !== '-') uniqueBrandSet.add(rBrand);
-        if (rowIsoDate) {
-          if (!minIsoDate || rowIsoDate < minIsoDate) minIsoDate = rowIsoDate;
-          if (!maxIsoDate || rowIsoDate > maxIsoDate) maxIsoDate = rowIsoDate;
+
+        const facUp = rFactory.toUpperCase();
+        const famUp = rFam.toUpperCase();
+        const brandUp = rBrand.toUpperCase();
+
+        const isEsse = famUp.includes('ESSE') || brandUp.includes('ESSE');
+        const isWin = famUp.includes('WIN') || brandUp.includes('WIN');
+        const isClimax = famUp.includes('CLIMAX') || brandUp.includes('CLIMAX');
+
+        if (facUp === 'TSPM') {
+          sumTspm += qty;
+          if (isEsse) sumEsse += qty;
+          else sumOtherTspm += qty;
+        } else if (facUp === 'PARTNER') {
+          sumPartner += qty;
+          if (isWin) sumWin += qty;
+          else if (isClimax) sumClimax += qty;
+          else sumOtherPartner += qty;
+        } else {
+          if (isEsse) sumEsse += qty;
+          if (isWin) sumWin += qty;
+          if (isClimax) sumClimax += qty;
         }
+
+        if (rBrand && rBrand !== '-') uniqueProductSet.add(rBrand);
         return true;
       });
 
-      document.getElementById('srRepKpiVolume').textContent = sumVolume.toLocaleString('id-ID');
+      const totalMatched = srState.filteredRecords.length;
+      const initialSliceCount = Math.min(totalMatched, srState.pageSize);
+
+      setRetrieveProgress(85, initialSliceCount, totalMatched, 'Menyusun ringkasan & tabel...');
+      await new Promise(r => setTimeout(r, 140));
+
+      document.getElementById('srRepKpiBio').textContent = formatBioNumber(sumBio);
+      document.getElementById('srRepKpiPack').textContent = sumPack.toLocaleString('id-ID');
       document.getElementById('srRepKpiAmt').textContent = 'Rp ' + sumAmt.toLocaleString('id-ID');
-      document.getElementById('srRepKpiProdUnique').textContent = uniqueBrandSet.size.toLocaleString('id-ID');
+      document.getElementById('srRepKpiTspm').textContent = sumTspm.toLocaleString('id-ID');
+      document.getElementById('srRepKpiPartner').textContent = sumPartner.toLocaleString('id-ID');
+      document.getElementById('srRepKpiProdItem').textContent = uniqueProductSet.size.toLocaleString('id-ID');
+      document.getElementById('srRepKpiEsse').textContent = sumEsse.toLocaleString('id-ID');
+      document.getElementById('srRepKpiOtherTspm').textContent = sumOtherTspm.toLocaleString('id-ID');
+      document.getElementById('srRepKpiWin').textContent = sumWin.toLocaleString('id-ID');
+      document.getElementById('srRepKpiClimax').textContent = sumClimax.toLocaleString('id-ID');
+      document.getElementById('srRepKpiOtherPartner').textContent = sumOtherPartner.toLocaleString('id-ID');
 
-      const periodText = (minIsoDate && maxIsoDate)
-        ? `${formatIsoToSlash(minIsoDate)} - ${formatIsoToSlash(maxIsoDate)}`
-        : `${formatIsoToSlash(dateFrom)} - ${formatIsoToSlash(dateTo)}`;
-      document.getElementById('srRepKpiPeriod').textContent = periodText;
-
-      srState.loadedCount = Math.min(srState.filteredRecords.length, srState.pageSize);
+      srState.loadedCount = initialSliceCount;
       renderTableRows();
+
+      setRetrieveProgress(100, initialSliceCount, totalMatched, 'Data Retrieved!');
+      playRetrieveDoneCling();
+      await new Promise(r => setTimeout(r, 180));
     } finally {
       if (overlay) overlay.classList.add('hidden');
+      if (inqBtn) inqBtn.disabled = false;
+      if (inqLbl) inqLbl.textContent = 'Inquiry';
     }
   };
 
@@ -748,7 +907,6 @@
       breadcrumb.textContent = '[RMUM20107A] Report MNT. > Salesman Detail View';
     }
 
-    // Muat opsi checklist untuk bulan hari ini secara silent tanpa menampilkan data di tabel
     await window.preloadMonthOptionsOnDateChange();
   };
 })();

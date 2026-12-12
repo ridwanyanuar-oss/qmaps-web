@@ -376,8 +376,9 @@
         </div>
       </div>
 
-      <!-- Summary KPI Grid (11 Kartu: Bio 2 Desimal, Pack Tanpa Separator) -->
+      <!-- Summary KPI Grid (2 Baris x 6 Kolom = 12 Kartu Lengkap) -->
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 text-[10px] shrink-0">
+        <!-- Baris 1 -->
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME BIO</span>
           <span id="srRepKpiBio" class="font-mono font-extrabold text-teal-700 shrink-0">0,00</span>
@@ -403,9 +404,14 @@
           <span id="srRepKpiProdItem" class="font-mono font-extrabold text-indigo-700 shrink-0">0</span>
         </div>
 
+        <!-- Baris 2: ESSE -> JUARA -> OTHER TSPM -> WIN -> CLIMAX -> OTHER PARTNER -->
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME ESSE</span>
           <span id="srRepKpiEsse" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
+        </div>
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME JUARA</span>
+          <span id="srRepKpiJuara" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
         </div>
         <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME OTHER TSPM</span>
@@ -419,7 +425,7 @@
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME CLIMAX</span>
           <span id="srRepKpiClimax" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
         </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1 sm:col-span-2 lg:col-span-2">
+        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
           <span class="font-bold text-slate-500 truncate">TOTAL VOLUME OTHER PARTNER</span>
           <span id="srRepKpiOtherPartner" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
         </div>
@@ -660,7 +666,7 @@
 
     const bioIds = [
       'srRepKpiBio', 'srRepKpiTspm', 'srRepKpiPartner',
-      'srRepKpiEsse', 'srRepKpiOtherTspm',
+      'srRepKpiEsse', 'srRepKpiJuara', 'srRepKpiOtherTspm',
       'srRepKpiWin', 'srRepKpiClimax', 'srRepKpiOtherPartner'
     ];
     bioIds.forEach(id => {
@@ -820,6 +826,7 @@
       let sumTspm = 0;
       let sumPartner = 0;
       let sumEsse = 0;
+      let sumJuara = 0;
       let sumOtherTspm = 0;
       let sumWin = 0;
       let sumClimax = 0;
@@ -865,6 +872,7 @@
         const brandUp = rBrand.toUpperCase();
 
         const isEsse = famUp.includes('ESSE') || brandUp.includes('ESSE');
+        const isJuara = famUp.includes('JUARA') || brandUp.includes('JUARA');
         const isWin = famUp.includes('WIN') || brandUp.includes('WIN');
         const isClimax = famUp.includes('CLIMAX') || brandUp.includes('CLIMAX');
         const isExplicitOtherPartner = famUp.includes('OTHER PARTNER');
@@ -872,6 +880,7 @@
         if (facUp === 'TSPM') {
           sumTspm += bio;
           if (isEsse) sumEsse += bio;
+          else if (isJuara) sumJuara += bio;
           else sumOtherTspm += bio;
         } else if (facUp === 'PARTNER' || isExplicitOtherPartner) {
           sumPartner += bio;
@@ -880,6 +889,7 @@
           else sumOtherPartner += bio;
         } else {
           if (isEsse) sumEsse += bio;
+          if (isJuara) sumJuara += bio;
           if (isWin) sumWin += bio;
           if (isClimax) sumClimax += bio;
         }
@@ -900,6 +910,7 @@
       document.getElementById('srRepKpiPartner').textContent = formatBioNumber(sumPartner);
       document.getElementById('srRepKpiProdItem').textContent = uniqueProductSet.size.toLocaleString('id-ID');
       document.getElementById('srRepKpiEsse').textContent = formatBioNumber(sumEsse);
+      document.getElementById('srRepKpiJuara').textContent = formatBioNumber(sumJuara);
       document.getElementById('srRepKpiOtherTspm').textContent = formatBioNumber(sumOtherTspm);
       document.getElementById('srRepKpiWin').textContent = formatBioNumber(sumWin);
       document.getElementById('srRepKpiClimax').textContent = formatBioNumber(sumClimax);

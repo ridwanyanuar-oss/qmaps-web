@@ -3245,6 +3245,206 @@
     window.clearAiClusterOverlay();
   };
 
+
+
+
+// =========================================================================
+  // TRAFFIC & THERMAL HEATMAP ENGINE (LIVE ROAD + CANVAS DENSITY HEATMAP)
+  // =========================================================================
+  let aiLiveTrafficTileLayer = null;
+  let aiThermalHeatCanvasLayer = null;
+
+  function getThermalHeatColorStop(t) {
+    // Gradasi Termal: Biru/Cyan (Rendah) -> Hijau -> Kuning -> Oranye -> Merah Menyala (Padat/Tinggi)
+    if (t <= 0.2) return 'rgba(14, 165, 233, 0.35)';
+    if (t <= 0.4) return 'rgba(34, 197, 94, 0.50)';
+    if (t <= 0.65) return 'rgba(234, 179, 8, 0.68)';
+    if (t <= 0.85) return 'rgba(249, 115, 22, 0.82)';
+    return 'rgba(239, 68, 68, 0.92)';
+  }
+
+  function renderThermalHeatmapCanvas() {
+    if (!aiThermalHeatCanvasLayer || !aiThermalHeatCanvasLayer._canvas || typeof gojekMap === 'undefined' || !gojekMap) return;
+    const aiSt = window.__aiClusterState || {};
+    const canvas = aiThermalHeatCanvasLayer._canvas;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if (!aiSt.showThermalHeatmap) return;
+
+    const heatMode = aiSt.thermalHeatMode || 'OUTLET_TRAFFIC';
+    const zoom = gojekMap.getZoom();
+    const radiusPx = Math.max(18, Math.min(54, Math.round(zoom * 2.6)));
+    const points = [];
+
+    if (heatMode === 'OUTLET_TRAFFIC') {
+      // Sumber 1: Kepadatan titik kunjungan outlet aktif
+      const outlets = Array.isArray(state.outlets) ? state.outlets : [];
+      outlets.forEach(o => {
+        if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
+        if (typeof window.isQgisCategoryVisible === 'function' && !window.isQgisCategoryVisible(o)) return;
+        const meta = o.__kelAiMeta;
+        const weight = meta && meta.attr === 'Very Attractive' ? 1.0 : (meta && meta.attr === 'Attractive' ? 0.85 : 0.65);
+        points.push({ lat: Number(o.lat), lng: Number(o.lng), w: weight });
+      });
+    } else {
+      // Sumber 2 & 3: Data Poligon kelurahan_ai_cluster.min.json (Vol Bio atau Friksi Infra)
+      const polys = window.__qmapsKelurahanCache?.polygons || [];
+      const maxVol = polys.reduce((m, p) => Math.max(m, p.aiMeta?.volBio || 0), 1);
+
+      polys.forEach(sp => {
+        const m = sp.aiMeta;
+        if (!m) return;
+        let wVal = 0;
+        if (heatMode === 'MARKET_VOL') {
+          wVal = Math.min(1.0, (m.volBio / maxVol) * 1.6);
+        } else if (heatMode === 'ACCESS_FRICTION') {
+          // Sorot wilayah infra Poor / Medium & kepadatan outlet tinggi sebagai zona hambatan traffic lapangan
+          if (m.infra === 'Poor') wVal = 0.95;
+          else if (m.infra === 'Medium') wVal = 0.60;
+          else if (m.zone === 'Urban' && m.volBio > maxVol * 0.45) wVal = 0.75;
+          else wVal = 0.15;
+        }
+        if (wVal > 0.1) {
+          points.push({ lat: sp.centerLat, lng: sp.centerLng, w: wVal });
+        }
+      });
+    }
+
+    if (!points.length) return;
+
+    // Tahap 1: Gambar akumulasi intensitas grayscale alpha pada offscreen buffer
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = w;
+    offCanvas.height = h;
+    const offCtx = offCanvas.getContext('2d');
+
+    points.forEach(pt => {
+      const px = gojekMap.latLngToContainerPoint([pt.lat, pt.lng]);
+      if (px.x < -radiusPx || px.x > w + radiusPx || px.y < -radiusPx || px.y > h + radiusPx) return;
+
+      const grad = offCtx.createRadialGradient(px.x, px.y, 1, px.x, px.y, radiusPx);
+      const alpha = Math.max(0.08, Math.min(0.45, pt.w * 0.32));
+      grad.addColorStop(0, `rgba(0, 0, 0, ${alpha})`);
+      grad.addColorStop(0.55, `rgba(0, 0, 0, ${alpha * 0.45})`);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      offCtx.fillStyle = grad;
+      offCtx.beginPath();
+      offCtx.arc(px.x, px.y, radiusPx, 0, Math.PI * 2);
+      offCtx.fill();
+    });
+
+    // Tahap 2: Warnai (Colorize) piksel berdasarkan akumulasi panas
+    const imgData = offCtx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3];
+      if (a === 0) continue;
+      const norm = Math.min(1, a / 210);
+      let r = 0, g = 0, b = 0;
+      if (norm < 0.25) {
+        const k = norm / 0.25;
+        r = 14; g = Math.round(165 + k * 55); b = 233;
+      } else if (norm < 0.50) {
+        const k = (norm - 0.25) / 0.25;
+        r = Math.round(14 + k * 220); g = 215; b = Math.round(233 * (1 - k));
+      } else if (norm < 0.75) {
+        const k = (norm - 0.50) / 0.25;
+        r = 245; g = Math.round(215 - k * 100); b = 15;
+      } else {
+        const k = (norm - 0.75) / 0.25;
+        r = 239; g = Math.round(115 - k * 75); b = Math.round(15 + k * 45);
+      }
+      data[i] = r;
+      data[i + 1] = g;
+      data[i + 2] = b;
+      data[i + 3] = Math.round(Math.min(205, a * 1.15));
+    }
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  function ensureThermalHeatCanvasLayer() {
+    if (typeof gojekMap === 'undefined' || !gojekMap) return null;
+    if (aiThermalHeatCanvasLayer && gojekMap.hasLayer(aiThermalHeatCanvasLayer)) return aiThermalHeatCanvasLayer;
+
+    const HeatOverlay = L.Layer.extend({
+      onAdd: function(map) {
+        this._map = map;
+        const canvas = L.DomUtil.create('canvas', 'ai-thermal-heatmap-canvas leaflet-zoom-animated');
+        canvas.style.pointerEvents = 'none';
+        canvas.style.position = 'absolute';
+        canvas.style.top = '0';
+        canvas.style.left = '0';
+        canvas.style.zIndex = '425';
+        this._canvas = canvas;
+        map.getPanes().overlayPane.appendChild(canvas);
+        map.on('moveend zoomend viewreset resize', this._reset, this);
+        this._reset();
+      },
+      onRemove: function(map) {
+        map.off('moveend zoomend viewreset resize', this._reset, this);
+        if (this._canvas && this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
+        this._canvas = null;
+      },
+      _reset: function() {
+        if (!this._map || !this._canvas) return;
+        const size = this._map.getSize();
+        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(this._canvas, topLeft);
+        this._canvas.width = size.x;
+        this._canvas.height = size.y;
+        renderThermalHeatmapCanvas();
+      }
+    });
+
+    aiThermalHeatCanvasLayer = new HeatOverlay();
+    aiThermalHeatCanvasLayer.addTo(gojekMap);
+    return aiThermalHeatCanvasLayer;
+  }
+
+  window.toggleQmapsLiveRoadTraffic = function(enabled) {
+    const aiSt = window.__aiClusterState;
+    if (!aiSt || typeof gojekMap === 'undefined' || !gojekMap) return;
+    aiSt.showLiveRoadTraffic = Boolean(enabled);
+
+    if (aiSt.showLiveRoadTraffic) {
+      if (!aiLiveTrafficTileLayer) {
+        // Layer overlay garis lalu lintas jalan raya real-time transparan
+        aiLiveTrafficTileLayer = L.tileLayer('https://mt{s}.google.com/vt?lyrs=h,traffic&x={x}&y={y}&z={z}', {
+          subdomains: ['0', '1', '2', '3'],
+          opacity: 0.85,
+          zIndex: 440,
+          attribution: 'Traffic Overlay'
+        });
+      }
+      if (!gojekMap.hasLayer(aiLiveTrafficTileLayer)) {
+        aiLiveTrafficTileLayer.addTo(gojekMap);
+      }
+    } else if (aiLiveTrafficTileLayer && gojekMap.hasLayer(aiLiveTrafficTileLayer)) {
+      gojekMap.removeLayer(aiLiveTrafficTileLayer);
+    }
+  };
+
+  window.toggleQmapsThermalHeatmap = async function(enabled, modeOverride = null) {
+    const aiSt = window.__aiClusterState;
+    if (!aiSt || typeof gojekMap === 'undefined' || !gojekMap) return;
+    aiSt.showThermalHeatmap = Boolean(enabled);
+    if (modeOverride) aiSt.thermalHeatMode = modeOverride;
+
+    if (aiSt.showThermalHeatmap) {
+      await ensureKelurahanGeoJsonLoaded();
+      ensureThermalHeatCanvasLayer();
+      renderThermalHeatmapCanvas();
+    } else if (aiThermalHeatCanvasLayer && aiThermalHeatCanvasLayer._canvas) {
+      const c = aiThermalHeatCanvasLayer._canvas;
+      c.getContext('2d').clearRect(0, 0, c.width, c.height);
+    }
+  };
+
+  
+
   window.renderAiClusterTabContent = function(body, headers) {
     const { getInquiryColIdx, getInquiryCellValue } = core();
     window.__aiClusterState = window.__aiClusterState || {
@@ -3257,6 +3457,9 @@
       chMaxCaps: { ...DEFAULT_CH_SR_MAX_CAPS },
       sortOrder: 'AUTO_10_SCAN', showAdvParams: false,
       lastWinningAngle: '',
+      showLiveRoadTraffic: false,
+      showThermalHeatmap: false,
+      thermalHeatMode: 'OUTLET_TRAFFIC',
       previewOnMap: true, isRunning: false, results: []
     };
     const aiSt = window.__aiClusterState;
@@ -3473,6 +3676,29 @@
             </div>
           </div>
         ` : ''}
+
+
+        <div class="bg-slate-900/95 text-white border border-slate-700 rounded-xs px-1.5 py-1 flex items-center justify-between gap-1 shrink-0 text-[8.5px]">
+          <label class="inline-flex items-center gap-1 font-bold text-emerald-300 cursor-pointer shrink-0" title="Tampilkan garis arus lalu lintas jalan raya (Hijau/Kuning/Merah)">
+            <input type="checkbox" ${aiSt.showLiveRoadTraffic ? 'checked' : ''}
+              onchange="window.triggerAiBiometricPulse(0.6, 1.15); window.toggleQmapsLiveRoadTraffic(this.checked);" class="w-3 h-3" />
+            <span>🚦 Live Traffic</span>
+          </label>
+          <div class="flex items-center gap-1 min-w-0">
+            <label class="inline-flex items-center gap-1 font-bold text-amber-300 cursor-pointer shrink-0" title="Tampilkan peta panas kepadatan outlet, volume pasar, atau friksi akses">
+              <input type="checkbox" ${aiSt.showThermalHeatmap ? 'checked' : ''}
+                onchange="window.triggerAiBiometricPulse(0.7, 1.25); window.toggleQmapsThermalHeatmap(this.checked);" class="w-3 h-3" />
+              <span>🔥 Heatmap</span>
+            </label>
+            <select onchange="window.toggleQmapsThermalHeatmap(true, this.value); window.renderQgisStyleTabBody();"
+              style="background-color:#1e293b;color:#f8fafc;"
+              class="px-1 py-0 border border-slate-600 rounded-xs font-bold text-[8px] cursor-pointer">
+              <option value="OUTLET_TRAFFIC" ${aiSt.thermalHeatMode === 'OUTLET_TRAFFIC' ? 'selected' : ''}>Outlet</option>
+              <option value="MARKET_VOL" ${aiSt.thermalHeatMode === 'MARKET_VOL' ? 'selected' : ''}>Vol Bio</option>
+              <option value="ACCESS_FRICTION" ${aiSt.thermalHeatMode === 'ACCESS_FRICTION' ? 'selected' : ''}>Friksi</option>
+            </select>
+          </div>
+        </div>
 
         <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
           <button type="button" onclick="window.runAiRoadTerritoryClustering();" ${aiSt.isRunning ? 'disabled' : ''}

@@ -84,7 +84,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612120141');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612121026');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -101,7 +101,7 @@
   window.__qmapsKelurahanCache = window.__qmapsKelurahanCache || {
     loaded: false,
     loadingPromise: null,
-    polygons: [], // [{ id, kelName, kecName, kabName, ringLatLng, bbox, centerLat, centerLng }]
+    polygons: [],
     errorMsg: ''
   };
 
@@ -157,17 +157,23 @@
           let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
           let sumLat = 0, sumLng = 0;
 
-          const ringLatLng = ring.map(coord => {
+          const ringLatLng = [];
+          for (let k = 0; k < ring.length; k++) {
+            const coord = ring[k];
+            if (!Array.isArray(coord) || coord.length < 2) continue;
             const lng = Number(coord[0]);
             const lat = Number(coord[1]);
+            if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
             if (lat < minLat) minLat = lat;
             if (lat > maxLat) maxLat = lat;
             if (lng < minLng) minLng = lng;
             if (lng > maxLng) maxLng = lng;
             sumLat += lat;
             sumLng += lng;
-            return [lat, lng];
-          });
+            ringLatLng.push([lat, lng]);
+          }
+
+          if (ringLatLng.length < 3) return;
 
           polyCounter++;
           parsedPolys.push({
@@ -205,7 +211,7 @@
   }
 
   // =========================================================================
-  // AI BIOMETRIC WAVEFORM + OPTIMUS, TRANSFORM, LASER PRINTER & WHOOSH ENGINE
+  // AI BIOMETRIC WAVEFORM + OPTIMUS, TRANSFORM, 4D LASER & WHOOSH ENGINE
   // =========================================================================
   const aiBioAudio = {
     audioEl: null,
@@ -363,41 +369,49 @@
       const ctx = getSharedAudioCtx();
       if (!ctx) return;
       const now = ctx.currentTime;
-      const durSec = Math.max(0.18, Math.min(0.45, durationMs / 1000));
+      const durSec = Math.max(0.20, Math.min(0.48, durationMs / 1000));
 
       const master = ctx.createGain();
       master.gain.setValueAtTime(0.002, now);
-      master.gain.exponentialRampToValueAtTime(0.17, now + 0.02);
-      master.gain.setValueAtTime(0.15, now + durSec * 0.72);
+      master.gain.exponentialRampToValueAtTime(0.18, now + 0.025);
+      master.gain.setValueAtTime(0.16, now + durSec * 0.72);
       master.gain.exponentialRampToValueAtTime(0.001, now + durSec);
       master.connect(ctx.destination);
 
       const carrier = ctx.createOscillator();
       carrier.type = 'sawtooth';
-      const baseFreq = 980 + (idx % 6) * 115;
+      const baseFreq = 860 + (idx % 6) * 110;
       carrier.frequency.setValueAtTime(baseFreq, now);
-      carrier.frequency.linearRampToValueAtTime(baseFreq * 1.42, now + durSec * 0.65);
-      carrier.frequency.exponentialRampToValueAtTime(baseFreq * 1.85, now + durSec);
+      carrier.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + durSec * 0.55);
+      carrier.frequency.linearRampToValueAtTime(baseFreq * 2.05, now + durSec);
+
+      const subOsc = ctx.createOscillator();
+      subOsc.type = 'triangle';
+      subOsc.frequency.setValueAtTime(baseFreq * 0.5, now);
+      subOsc.frequency.exponentialRampToValueAtTime(baseFreq * 0.85, now + durSec);
 
       const modOsc = ctx.createOscillator();
       modOsc.type = 'square';
-      modOsc.frequency.setValueAtTime(42 + (idx % 4) * 6, now);
+      modOsc.frequency.setValueAtTime(48 + (idx % 4) * 7, now);
       const modGain = ctx.createGain();
-      modGain.gain.setValueAtTime(240, now);
+      modGain.gain.setValueAtTime(260, now);
       modOsc.connect(modGain);
       modGain.connect(carrier.frequency);
 
       const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(1650, now);
-      filter.Q.setValueAtTime(3.2, now);
+      filter.frequency.setValueAtTime(1750, now);
+      filter.Q.setValueAtTime(3.0, now);
 
       carrier.connect(filter);
+      subOsc.connect(filter);
       filter.connect(master);
 
       carrier.start(now);
+      subOsc.start(now);
       modOsc.start(now);
       carrier.stop(now + durSec + 0.02);
+      subOsc.stop(now + durSec + 0.02);
       modOsc.stop(now + durSec + 0.02);
     } catch (_) {}
   }
@@ -1911,7 +1925,7 @@
               class="w-6 h-6 rounded-xs flex items-center justify-center text-xs cursor-pointer transition text-slate-200 hover:bg-white/10">
               ⬠
             </button>
-            <button type="button" id="qgisStyleTabAiCluster" onclick="switchQgisStyleTab('aicluster')" title="AI Route & Territory Simulation (SHP Kelurahan)"
+            <button type="button" id="qgisStyleTabAiCluster" onclick="switchQgisStyleTab('aicluster')" title="AI Route & Territory Simulation (4D Printing & SHP)"
               class="w-6 h-6 rounded-xs flex items-center justify-center text-xs cursor-pointer transition text-slate-200 hover:bg-white/10">
               🤖
             </button>
@@ -2089,7 +2103,7 @@
         splitIndex: '',
         tagPrefix: '',
         targetSaveCol: 'REG',
-        adminBasis: 'SHP_KELURAHAN', // Default: data/kelurahan.geojson
+        adminBasis: 'SHP_KELURAHAN',
         useRealRoad: true,
         isolateWaterIsland: true,
         waterGapKm: 2.5,
@@ -2158,7 +2172,7 @@
                 class="px-1 py-0 rounded-xs bg-slate-200 hover:bg-slate-300 text-slate-800 text-[8.5px] cursor-pointer">
                 ${aiBioAudio.muted ? '🔇' : '🔊'}
               </button>
-              <span class="font-mono text-[8px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-1 rounded-xs">SHP</span>
+              <span class="font-mono text-[8px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-1 rounded-xs">4D-SHP</span>
             </div>
           </div>
 
@@ -2290,7 +2304,7 @@
           <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
             <button type="button" onclick="window.runAiRoadTerritoryClustering();" ${aiSt.isRunning ? 'disabled' : ''}
               class="col-span-9 py-1.5 px-2 rounded-xs bg-gradient-to-r from-[#1E3A8A] to-[#0284C7] hover:opacity-95 text-white font-extrabold text-[9.5px] flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition">
-              <span>${aiSt.isRunning ? '⏳ Memproses Batas SHP Kelurahan...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
+              <span>${aiSt.isRunning ? '⏳ Memproses 4D SHP Kelurahan...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
             </button>
             <button type="button" onclick="window.triggerAiBiometricPulse(0.6, 0.85); window.clearAiClusterOverlay();" title="Reset Simulasi"
               class="col-span-3 py-1.5 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-[9px] cursor-pointer">
@@ -2307,7 +2321,7 @@
               </label>
               <button type="button" onclick="${aiCameraTourActive ? 'window.stopAiClusterCameraTour()' : 'window.startAiClusterCameraTour()'}"
                 class="px-1.5 py-0.5 rounded-xs ${aiCameraTourActive ? 'bg-rose-600 text-white' : 'bg-sky-600 text-white'} font-bold text-[8px] cursor-pointer">
-                ${aiCameraTourActive ? '⏹ Stop Laser' : '⚡ Replay Laser'}
+                ${aiCameraTourActive ? '⏹ Stop 4D Print' : '⚡ Replay 4D Print'}
               </button>
             </div>
 
@@ -2607,7 +2621,7 @@
   window.openQgisLayerStylingPanel = window.__spatialOpenStyleImpl;
 
   // =========================================================================
-  // AI ROUTE & TERRITORY SIMULATION ENGINE (SHP KELURAHAN + ISLAND + RIVER)
+  // AI ROUTE & TERRITORY SIMULATION ENGINE (4D PRINTING + SHP KELURAHAN)
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -2898,7 +2912,6 @@
         return Math.hypot(dLat, dLng);
       };
 
-      // 1. Petakan setiap outlet ke poligon SHP Kelurahan asli atau kolom administratif DB
       const rawPoints = targetOutlets.map(o => {
         const lat = Number(o.lat);
         const lng = Number(o.lng);
@@ -2935,7 +2948,6 @@
         };
       });
 
-      // Titik yang tidak punya nama kelurahan digabungkan ke unit terdekatnya
       if (adminBasis !== 'POINT') {
         const knownAdminPts = rawPoints.filter(p => Boolean(p.adminKey));
         if (knownAdminPts.length > 0) {
@@ -2957,7 +2969,6 @@
         }
       }
 
-      // 2. Bangun Super-Nodes Atomik (1 Kelurahan SHP utuh = 1 unit yang tidak boleh terbelah)
       const unitMap = new Map();
       rawPoints.forEach((p, idx) => {
         const key = (adminBasis !== 'POINT' && p.adminKey) ? p.adminKey : `PT_${idx}`;
@@ -2995,7 +3006,6 @@
         };
       });
 
-      // Deteksi otomatis pulau terpisah / seberang perairan berdasarkan celah jarak antar-kelurahan
       if (isolateWater && atomicUnits.length > 2) {
         atomicUnits.forEach((u, i) => {
           if (u.accessType !== 'LAND') return;
@@ -3095,7 +3105,6 @@
 
       const totalActiveClusters = Math.max(1, allCentroids.length);
 
-      // Kalibrasi jarak jalan nyata OSRM + penghalang detour sungai/selat
       if (aiSt.useRealRoad && totalActiveClusters > 1 && totalActiveClusters <= 25) {
         const boundaryUnits = atomicUnits.filter(u => {
           const sameCentroids = allCentroids.filter(c => c.zoneType === u.accessType);
@@ -3186,7 +3195,7 @@
         }
       });
 
-aiSt.results = rawGroups.map((grp, idx) => {
+      aiSt.results = rawGroups.map((grp, idx) => {
         const seqNo = idx + 1;
         const tagName = `${prefix}_${String(seqNo).padStart(2, '0')}`;
         const color = QGIS_PALETTE[idx % QGIS_PALETTE.length];
@@ -3194,21 +3203,16 @@ aiSt.results = rawGroups.map((grp, idx) => {
         let polygonParts = [];
         let primaryPoly = [];
 
-        // Validasi apakah grp.shpParts memiliki koordinat [lat, lng] valid dalam rentang bumi
         const validShpParts = (grp.shpParts || []).filter(ring =>
           Array.isArray(ring) &&
           ring.length >= 3 &&
-          !isNaN(ring[0][0]) &&
-          !isNaN(ring[0][1]) &&
-          Math.abs(ring[0][0]) <= 90 &&
-          Math.abs(ring[0][1]) <= 180
+          ring.every(pt => Array.isArray(pt) && isFinite(pt[0]) && isFinite(pt[1]) && Math.abs(pt[0]) <= 90 && Math.abs(pt[1]) <= 180)
         );
 
         if (validShpParts.length > 0) {
           polygonParts = validShpParts;
           primaryPoly = [...polygonParts].sort((a, b) => b.length - a.length)[0];
         } else {
-          // Fallback otomatis ke poligon teritori Voronoi + Convex Hull berbasis kelompok Kelurahan
           let cellPoly = [...boundingBox];
           const siteA = { lat: grp.siteLat, lng: grp.siteLng };
           for (let j = 0; j < rawGroups.length; j++) {
@@ -3268,7 +3272,7 @@ aiSt.results = rawGroups.map((grp, idx) => {
           polygonParts,
           outlets: grp.members
         };
-      });      
+      });
 
       aiSt.previewOnMap = true;
       window.__activeAiClusterMode = true;
@@ -3387,6 +3391,66 @@ aiSt.results = rawGroups.map((grp, idx) => {
     }
   };
 
+  window.toggleAiClusterMapPreview = function(enabled) {
+    const aiSt = window.__aiClusterState;
+    if (!aiSt) return;
+    aiSt.previewOnMap = Boolean(enabled);
+    window.__activeAiClusterMode = aiSt.previewOnMap && aiSt.results.length > 0;
+
+    if (window.__activeAiClusterMode) {
+      stopAiSequenceTimeline();
+      aiPolygonRenderMode = 'all';
+      aiBuildStageRatio = 1.0;
+      renderAiClustersOnMap();
+      startAiPolygonDnaAnimation();
+    } else {
+      window.stopAiClusterCameraTour(true);
+      stopAiSequenceTimeline();
+      if (aiClusterOverlayLayer) aiClusterOverlayLayer.clearLayers();
+    }
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+  };
+
+  function ensureAiDnaCanvasLayer() {
+    if (typeof gojekMap === 'undefined' || !gojekMap) return null;
+    if (aiDnaCanvasLayer && gojekMap.hasLayer(aiDnaCanvasLayer)) return aiDnaCanvasLayer;
+
+    const DnaOverlay = L.Layer.extend({
+      onAdd: function(map) {
+        this._map = map;
+        const canvas = L.DomUtil.create('canvas', 'ai-dna-biometric-canvas leaflet-zoom-animated');
+        canvas.style.pointerEvents = 'none';
+        canvas.style.position = 'absolute';
+        canvas.style.top = '0';
+        canvas.style.left = '0';
+        canvas.style.zIndex = '430';
+        this._canvas = canvas;
+        map.getPanes().overlayPane.appendChild(canvas);
+        map.on('move zoom viewreset resize', this._reset, this);
+        this._reset();
+      },
+      onRemove: function(map) {
+        map.off('move zoom viewreset resize', this._reset, this);
+        if (this._canvas && this._canvas.parentNode) {
+          this._canvas.parentNode.removeChild(this._canvas);
+        }
+        this._canvas = null;
+      },
+      _reset: function() {
+        if (!this._map || !this._canvas) return;
+        const size = this._map.getSize();
+        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(this._canvas, topLeft);
+        this._canvas.width = size.x;
+        this._canvas.height = size.y;
+      }
+    });
+
+    aiDnaCanvasLayer = new DnaOverlay();
+    aiDnaCanvasLayer.addTo(gojekMap);
+    return aiDnaCanvasLayer;
+  }
+
   function drawShortElectricBlastOverlay(ctx, w, h, results, progress) {
     if (!results || !results.length || progress <= 0 || progress >= 1) return;
 
@@ -3480,6 +3544,9 @@ aiSt.results = rawGroups.map((grp, idx) => {
     ctx.restore();
   }
 
+  // =========================================================================
+  // EFEK 4D PRINTING LASER: TRI-BEAM CONVERGENCE + Z-AXIS EXTRUSION + CURING
+  // =========================================================================
   function drawDigitalPrinterLaserOverlay(ctx, results, laserState) {
     if (!laserState || !results || !results[laserState.targetIdx]) return;
     const targetCluster = results[laserState.targetIdx];
@@ -3487,61 +3554,158 @@ aiSt.results = rawGroups.map((grp, idx) => {
 
     let sumLat = 0, sumLng = 0;
     results.forEach(r => { sumLat += r.centerLat; sumLng += r.centerLng; });
-    const originPt = gojekMap.latLngToContainerPoint([sumLat / results.length, sumLng / results.length]);
-    const poly = targetCluster.polygonCoords;
+    const centerPt = gojekMap.latLngToContainerPoint([sumLat / results.length, sumLng / results.length]);
+    const emitterX = centerPt.x;
+    const emitterY = centerPt.y - 45;
+
+    const parts = getClusterPolygonsList(targetCluster);
+    const poly = (parts && parts.length > 0) ? parts[0] : targetCluster.polygonCoords;
     if (!poly || poly.length < 3) return;
 
-    const pts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
-    const totalEdges = pts.length;
+    const basePts = poly.map(ll => gojekMap.latLngToContainerPoint([ll[0], ll[1]]));
+    const totalEdges = basePts.length;
     const headFloat = progress * totalEdges;
     const edgeIdx = Math.min(totalEdges - 1, Math.floor(headFloat));
     const edgeFrac = headFloat - edgeIdx;
-    const pA = pts[edgeIdx];
-    const pB = pts[(edgeIdx + 1) % totalEdges];
 
-    const headX = pA.x + (pB.x - pA.x) * edgeFrac;
-    const headY = pA.y + (pB.y - pA.y) * edgeFrac;
-    const pulseAlpha = Math.sin(progress * Math.PI * 0.92 + 0.12);
+    const pA = basePts[edgeIdx];
+    const pB = basePts[(edgeIdx + 1) % totalEdges];
+
+    const zLift = Math.sin(progress * Math.PI) * 22;
+    const headBaseX = pA.x + (pB.x - pA.x) * edgeFrac;
+    const headBaseY = pA.y + (pB.y - pA.y) * edgeFrac;
+    const headTopX = headBaseX;
+    const headTopY = headBaseY - zLift;
+
+    const pulseAlpha = Math.sin(progress * Math.PI * 0.94 + 0.10);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
+    // 1. Dinding Ekstrusi 4D (Z-Axis Photopolymer Wall) pada sisi yang sudah tercetak
+    if (zLift > 1.5 && edgeIdx >= 0) {
+      ctx.beginPath();
+      ctx.moveTo(basePts[0].x, basePts[0].y);
+      for (let i = 1; i <= edgeIdx; i++) {
+        ctx.lineTo(basePts[i].x, basePts[i].y);
+      }
+      ctx.lineTo(headBaseX, headBaseY);
+      ctx.lineTo(headTopX, headTopY);
+      for (let i = edgeIdx; i >= 0; i--) {
+        ctx.lineTo(basePts[i].x, basePts[i].y - zLift);
+      }
+      ctx.closePath();
+
+      const wallGrad = ctx.createLinearGradient(0, headTopY, 0, headBaseY + 12);
+      wallGrad.addColorStop(0, '#ffffff');
+      wallGrad.addColorStop(0.35, targetCluster.color);
+      wallGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = wallGrad;
+      ctx.globalAlpha = 0.28 * pulseAlpha;
+      ctx.fill();
+    }
+
+    // 2. Kontur Lapisan Atas 4D (Elevated Wireframe Layer) & Pilar Vertikal
     ctx.beginPath();
     ctx.strokeStyle = targetCluster.color;
-    ctx.lineWidth = 4.2 * pulseAlpha;
-    ctx.globalAlpha = 0.72 * pulseAlpha;
-    ctx.moveTo(originPt.x, originPt.y);
-    ctx.lineTo(headX, headY);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.8 * pulseAlpha;
-    ctx.globalAlpha = 0.95 * pulseAlpha;
-    ctx.moveTo(originPt.x, originPt.y);
-    ctx.lineTo(headX, headY);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.6;
-    ctx.globalAlpha = 0.92;
-    ctx.moveTo(pts[0].x, pts[0].y);
+    ctx.lineWidth = 2.2;
+    ctx.globalAlpha = 0.85;
+    ctx.moveTo(basePts[0].x, basePts[0].y - zLift);
     for (let i = 1; i <= edgeIdx; i++) {
-      ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.lineTo(basePts[i].x, basePts[i].y - zLift);
     }
-    ctx.lineTo(headX, headY);
+    ctx.lineTo(headTopX, headTopY);
     ctx.stroke();
 
-    const sparkR = 12 + 14 * pulseAlpha;
-    const headGrad = ctx.createRadialGradient(headX, headY, 1, headX, headY, sparkR);
-    headGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    headGrad.addColorStop(0.45, targetCluster.color);
-    headGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = headGrad;
+    const pillarStep = Math.max(1, Math.floor(totalEdges / 14));
+    for (let i = 0; i <= edgeIdx; i += pillarStep) {
+      ctx.beginPath();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.1;
+      ctx.globalAlpha = 0.55 * pulseAlpha;
+      ctx.moveTo(basePts[i].x, basePts[i].y);
+      ctx.lineTo(basePts[i].x, basePts[i].y - zLift);
+      ctx.stroke();
+    }
+
+    // 3. Garis Curing Pijar Putih-Neon di Permukaan Peta (Base Layer)
     ctx.beginPath();
-    ctx.arc(headX, headY, sparkR, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.8;
+    ctx.globalAlpha = 0.95;
+    ctx.moveTo(basePts[0].x, basePts[0].y);
+    for (let i = 1; i <= edgeIdx; i++) {
+      ctx.lineTo(basePts[i].x, basePts[i].y);
+    }
+    ctx.lineTo(headBaseX, headBaseY);
+    ctx.stroke();
+
+    // 4. Tri-Beam 4D Laser Convergence (3 Sinar Laser Menyatu ke Kepala Cetak)
+    const beamOffsets = [
+      { dx: -18, dy: -8, width: 1.5, color: '#38bdf8' },
+      { dx: 0, dy: -16, width: 3.4, color: targetCluster.color },
+      { dx: 18, dy: -8, width: 1.5, color: '#a855f7' }
+    ];
+
+    beamOffsets.forEach(b => {
+      const ox = emitterX + b.dx;
+      const oy = emitterY + b.dy;
+
+      ctx.beginPath();
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = b.width * 2.2 * pulseAlpha;
+      ctx.globalAlpha = 0.55 * pulseAlpha;
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(headTopX, headTopY);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.0, b.width * 0.75) * pulseAlpha;
+      ctx.globalAlpha = 0.95 * pulseAlpha;
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(headTopX, headTopY);
+      ctx.stroke();
+    });
+
+    // Sinar vertikal penekan dari nozzle atas ke dasar poligon (Z-Axis Curing Beam)
+    ctx.beginPath();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.4 * pulseAlpha;
+    ctx.globalAlpha = 0.95;
+    ctx.moveTo(headTopX, headTopY);
+    ctx.lineTo(headBaseX, headBaseY);
+    ctx.stroke();
+
+    // 5. Cincin Proyektor 4D & Titik Plasma Fotopolimerisasi (Nozzle & Base Spark)
+    const emitterGrad = ctx.createRadialGradient(emitterX, emitterY - 8, 1, emitterX, emitterY - 8, 18);
+    emitterGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+    emitterGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.55)');
+    emitterGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = emitterGrad;
+    ctx.beginPath();
+    ctx.arc(emitterX, emitterY - 8, 18, 0, Math.PI * 2);
     ctx.fill();
+
+    [
+      { x: headTopX, y: headTopY, r: 13 + 12 * pulseAlpha },
+      { x: headBaseX, y: headBaseY, r: 10 + 10 * pulseAlpha }
+    ].forEach(pt => {
+      const sparkGrad = ctx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, pt.r);
+      sparkGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      sparkGrad.addColorStop(0.4, targetCluster.color);
+      sparkGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = sparkGrad;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.ellipse(headBaseX, headBaseY, 12 + pulseAlpha * 8, 5 + pulseAlpha * 3, 0, 0, Math.PI * 2);
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -3797,11 +3961,16 @@ aiSt.results = rawGroups.map((grp, idx) => {
     aiSt.results.forEach(c => {
       const parts = getClusterPolygonsList(c);
       if (parts.length > 0) {
-        parts.forEach(p => p.forEach(ll => allPts.push([ll[0], ll[1]])));
+        parts.forEach(p => p.forEach(ll => {
+          if (Array.isArray(ll) && isFinite(ll[0]) && isFinite(ll[1])) {
+            allPts.push([ll[0], ll[1]]);
+          }
+        }));
       } else {
         c.outlets.forEach(o => allPts.push([Number(o.lat), Number(o.lng)]));
       }
     });
+    if (!allPts.length) return null;
     const b = L.latLngBounds(allPts);
     return b.isValid() ? b : null;
   }
@@ -3864,7 +4033,7 @@ aiSt.results = rawGroups.map((grp, idx) => {
     }
 
     if (!silent && typeof showToast === 'function') {
-      showToast('Koreografi laser poligon dihentikan.', 'info');
+      showToast('Koreografi 4D printing dihentikan.', 'info');
     }
     if (typeof window.renderQgisStyleTabBody === 'function' && window.qgisLayerStyle?.activeTab === 'aicluster') {
       window.renderQgisStyleTabBody();
@@ -4013,7 +4182,7 @@ aiSt.results = rawGroups.map((grp, idx) => {
     }, 300);
 
     const list = aiSt.results;
-    const stepIntervalMs = Math.max(280, Math.min(460, Math.round(3400 / Math.max(1, list.length))));
+    const stepIntervalMs = Math.max(300, Math.min(480, Math.round(3500 / Math.max(1, list.length))));
 
     const printNextPolygonLaser = () => {
       if (!aiCameraTourActive || !window.__aiClusterState?.results?.length || !gojekMap) return;
@@ -4060,7 +4229,9 @@ aiSt.results = rawGroups.map((grp, idx) => {
 
   function renderAiClustersOnMap() {
     if (typeof gojekMap === 'undefined' || !gojekMap) return;
-    if (!aiClusterOverlayLayer) aiClusterOverlayLayer = L.layerGroup().addTo(gojekMap);
+    if (!aiClusterOverlayLayer || !gojekMap.hasLayer(aiClusterOverlayLayer)) {
+      aiClusterOverlayLayer = L.layerGroup().addTo(gojekMap);
+    }
     aiClusterOverlayLayer.clearLayers();
 
     if (!window.__aiZoomHooked) {
@@ -4086,39 +4257,46 @@ aiSt.results = rawGroups.map((grp, idx) => {
       const allScreenPts = [];
 
       parts.forEach(basePoly => {
-        if (!basePoly || basePoly.length < 3) return;
-        const poly = scalePolygonFromCenter(basePoly, c.centerLat, c.centerLng, stageRatio);
+        if (!Array.isArray(basePoly) || basePoly.length < 3) return;
+        const cleanPoly = basePoly.filter(ll => Array.isArray(ll) && isFinite(ll[0]) && isFinite(ll[1]));
+        if (cleanPoly.length < 3) return;
 
-        L.polygon(poly, {
-          color: c.color,
-          weight: (aiPolygonRenderMode === 'built_up_to' && idx === aiBuiltMaxIndex) ? 2.8 : (stagePct < 100 ? 1.8 : 2.1),
-          dashArray: stagePct < 100 ? '4, 4' : (c.zoneKind === 'BOAT_ISLAND' ? '6, 3' : null),
-          opacity: 0.95,
-          fillColor: c.color,
-          fillOpacity: (aiPolygonRenderMode === 'built_up_to' && idx === aiBuiltMaxIndex) ? 0.11 : 0.05,
-          lineJoin: 'round',
-          interactive: false
-        }).addTo(aiClusterOverlayLayer);
+        const poly = scalePolygonFromCenter(cleanPoly, c.centerLat, c.centerLng, stageRatio);
 
-        poly.forEach(ll => allScreenPts.push(gojekMap.latLngToContainerPoint([ll[0], ll[1]])));
+        try {
+          L.polygon(poly, {
+            color: c.color,
+            weight: (aiPolygonRenderMode === 'built_up_to' && idx === aiBuiltMaxIndex) ? 2.8 : (stagePct < 100 ? 1.8 : 2.2),
+            dashArray: stagePct < 100 ? '4, 4' : (c.zoneKind === 'BOAT_ISLAND' ? '6, 3' : null),
+            opacity: 0.95,
+            fillColor: c.color,
+            fillOpacity: (aiPolygonRenderMode === 'built_up_to' && idx === aiBuiltMaxIndex) ? 0.14 : 0.08,
+            lineJoin: 'round',
+            interactive: false
+          }).addTo(aiClusterOverlayLayer);
+
+          poly.forEach(ll => allScreenPts.push(gojekMap.latLngToContainerPoint([ll[0], ll[1]])));
+        } catch (err) {
+          console.warn('Polygon render skip:', err);
+        }
       });
 
-      let polyScreenW = 90;
-      let polyScreenH = 40;
+      let polyScreenW = 96;
+      let polyScreenH = 44;
       if (allScreenPts.length >= 3) {
         const xs = allScreenPts.map(p => p.x);
         const ys = allScreenPts.map(p => p.y);
-        polyScreenW = Math.max(16, Math.max(...xs) - Math.min(...xs));
-        polyScreenH = Math.max(14, Math.max(...ys) - Math.min(...ys));
+        polyScreenW = Math.max(28, Math.max(...xs) - Math.min(...xs));
+        polyScreenH = Math.max(18, Math.max(...ys) - Math.min(...ys));
       }
 
-      if (polyScreenW < 24 || polyScreenH < 14) return;
+      if (!isFinite(c.centerLat) || !isFinite(c.centerLng)) return;
 
-      const maxLabelW = Math.max(36, Math.min(126, Math.floor(polyScreenW * 0.72)));
-      const scaleRatio = Math.max(0.52, Math.min(1.0, maxLabelW / 120));
+      const maxLabelW = Math.max(48, Math.min(132, Math.floor(polyScreenW * 0.75)));
+      const scaleRatio = Math.max(0.58, Math.min(1.0, maxLabelW / 120));
       const fontSizePx = (8.5 * scaleRatio).toFixed(1);
-      const padV = Math.max(0.5, 1.5 * scaleRatio).toFixed(1);
-      const padH = Math.max(3, 6 * scaleRatio).toFixed(1);
+      const padV = Math.max(0.8, 1.5 * scaleRatio).toFixed(1);
+      const padH = Math.max(4, 6 * scaleRatio).toFixed(1);
 
       const zoneIcon = c.zoneKind === 'BOAT_ISLAND' ? '⛴️ ' : (c.zoneKind === 'RIVER' ? '🌊 ' : '');
       const labelText = stagePct < 100
@@ -4129,7 +4307,7 @@ aiSt.results = rawGroups.map((grp, idx) => {
         className: 'ai-cluster-tag-badge',
         iconSize: [maxLabelW, 20],
         iconAnchor: [Math.round(maxLabelW / 2), 10],
-        html: `<div style="width:${maxLabelW}px;margin:0 auto;background:rgba(15,23,42,0.72);color:#ffffff;border:1.2px solid ${c.color};border-radius:999px;padding:${padV}px ${padH}px;font-size:${fontSizePx}px;font-weight:800;text-align:center;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.45);pointer-events:none;">
+        html: `<div style="width:${maxLabelW}px;margin:0 auto;background:rgba(15,23,42,0.78);color:#ffffff;border:1.4px solid ${c.color};border-radius:999px;padding:${padV}px ${padH}px;font-size:${fontSizePx}px;font-weight:800;text-align:center;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.45);pointer-events:none;">
           ${labelText}
         </div>`
       });
@@ -4157,7 +4335,7 @@ aiSt.results = rawGroups.map((grp, idx) => {
     const panelW = (panelEl && !panelEl.classList.contains('hidden')) ? panelEl.getBoundingClientRect().width : 0;
     const parts = getClusterPolygonsList(c);
     const polyPts = parts.length > 0
-      ? parts.flat()
+      ? parts.flat().filter(ll => Array.isArray(ll) && isFinite(ll[0]) && isFinite(ll[1]))
       : c.outlets.map(o => [Number(o.lat), Number(o.lng)]);
     const bounds = L.latLngBounds(polyPts);
     if (bounds.isValid()) {

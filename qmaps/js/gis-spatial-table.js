@@ -5,6 +5,14 @@
   window.spatialSelectedIds = window.spatialSelectedIds || new Set();
   window.spatialDirtyOutletIds = window.spatialDirtyOutletIds || new Set();
 
+  window.__spatialFilterState = window.__spatialFilterState || {
+    expanded: false,
+    filterCol: '',
+    filterVal: '',
+    categoryCol: '',
+    categoryVal: ''
+  };
+
   let activeSpatialMode = null; // 'touch' | 'polygon' | 'freehand' | 'radius'
   let spatialDrawLayer = null;
   let tempDrawPoints = [];
@@ -84,7 +92,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612120706');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612121507');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -136,7 +144,6 @@
     }
   }
 
-  // Ekspor helper inti agar dapat digunakan oleh gis-layer-styling.js & gis-ai-cluster.js
   window.__QGIS_CORE__ = {
     getInquiryHeaders,
     getInquiryColIdx,
@@ -152,6 +159,57 @@
       tempDrawPoints.length > 0 ||
       Boolean(spatialDrawLayer && spatialDrawLayer.getLayers().length > 0)
     )
+  };
+
+  // =========================================================================
+  // FILTER OPSIONAL TAB SPATIAL (TERINTEGRASI KE PETA & SELEKSI AREA)
+  // =========================================================================
+  window.toggleSpatialFilterBox = async function() {
+    const st = window.__spatialFilterState;
+    st.expanded = !st.expanded;
+    if (st.expanded) {
+      await ensureFull81ColumnsReady();
+    }
+    if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
+  };
+
+  window.onSpatialTabFilterChanged = function() {
+    if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
+    if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+
+    const st = window.__spatialFilterState;
+    if (st && (st.filterVal || st.categoryVal) && typeof gojekMap !== 'undefined' && gojekMap) {
+      const visiblePts = (state.outlets || [])
+        .filter(o => o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng) && (typeof window.isQgisCategoryVisible !== 'function' || window.isQgisCategoryVisible(o)))
+        .map(o => [Number(o.lat), Number(o.lng)]);
+      if (visiblePts.length > 0) {
+        const b = L.latLngBounds(visiblePts);
+        if (b.isValid()) {
+          const panelEl = document.getElementById('qgisLayerStylingPanel');
+          const panelW = (panelEl && !panelEl.classList.contains('hidden')) ? panelEl.getBoundingClientRect().width : 0;
+          gojekMap.flyToBounds(b, {
+            paddingTopLeft: [24, 28],
+            paddingBottomRight: [panelW + 24, 24],
+            maxZoom: 16,
+            duration: 0.55
+          });
+        }
+      }
+    }
+  };
+
+  window.clearSpatialTabFilter = function(silent = false) {
+    const st = window.__spatialFilterState;
+    if (st) {
+      st.filterCol = '';
+      st.filterVal = '';
+      st.categoryCol = '';
+      st.categoryVal = '';
+    }
+    if (!silent) {
+      if (typeof window.renderQgisStyleTabBody === 'function') window.renderQgisStyleTabBody();
+      if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+    }
   };
 
   function ensureSpatialAttrModalInjected() {
@@ -490,6 +548,7 @@
     window.__largeAttrRenderLimit = 200;
     (state.outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
+      if (typeof window.isQgisCategoryVisible === 'function' && !window.isQgisCategoryVisible(o)) return;
       if (isPointInsidePolygon(Number(o.lat), Number(o.lng), polyCoords)) {
         window.spatialSelectedIds.add(String(o.id));
       }
@@ -518,6 +577,7 @@
     window.__largeAttrRenderLimit = 200;
     (state.outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
+      if (typeof window.isQgisCategoryVisible === 'function' && !window.isQgisCategoryVisible(o)) return;
       const d = calcDistanceMeters(cLat, cLng, Number(o.lat), Number(o.lng));
       if (d !== null && d <= radiusM) {
         window.spatialSelectedIds.add(String(o.id));
@@ -917,19 +977,51 @@
     XLSX.writeFile(wb, `QMAPS_Selected_Outlets_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  // Builder UI tab Spatial Selection + Quick View
+  // Builder UI tab Spatial Selection + Optional Filter + Quick View
   window.renderSpatialTabContent = function(body, headers) {
     const selCount = window.spatialSelectedIds.size;
     window.__quickViewRenderLimit = window.__quickViewRenderLimit || 200;
     window.__quickBulkCol = window.__quickBulkCol || '';
     window.__quickBulkVal = window.__quickBulkVal || '';
 
+    const fSt = window.__spatialFilterState;
     const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+
+    const hasCol1 = Boolean(fSt.filterCol);
+    const colIdx = hasCol1 ? getInquiryColIdx(headers, fSt.filterCol) : -1;
+    const uniqueVals = hasCol1
+      ? Array.from(new Set(allOutlets.map(o => String(getInquiryCellValue(o, fSt.filterCol, colIdx) || '-').trim()).filter(v => v && v !== '-'))).sort()
+      : [];
+
+    const step1Outlets = allOutlets.filter(o => {
+      if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
+      if (!hasCol1 || !fSt.filterVal || fSt.filterVal === '__ALL__') return true;
+      return String(getInquiryCellValue(o, fSt.filterCol, colIdx) || '').trim() === fSt.filterVal;
+    });
+
+    const hasCol2 = Boolean(fSt.categoryCol);
+    const catColIdx = hasCol2 ? getInquiryColIdx(headers, fSt.categoryCol) : -1;
+    const uniqueCatVals = hasCol2
+      ? Array.from(new Set(step1Outlets.map(o => String(getInquiryCellValue(o, fSt.categoryCol, catColIdx) || '-').trim()).filter(v => v && v !== '-'))).sort()
+      : [];
+
+    if (fSt.categoryVal && fSt.categoryVal !== '__ALL__' && !uniqueCatVals.includes(fSt.categoryVal)) {
+      fSt.categoryVal = '';
+    }
+
+    const hasActiveFilter = Boolean((fSt.filterCol && fSt.filterVal && fSt.filterVal !== '__ALL__') || (fSt.categoryCol && fSt.categoryVal && fSt.categoryVal !== '__ALL__'));
+    const filteredOutletsCount = step1Outlets.filter(o => {
+      if (!hasCol2 || !fSt.categoryVal || fSt.categoryVal === '__ALL__') return true;
+      return String(getInquiryCellValue(o, fSt.categoryCol, catColIdx) || '').trim() === fSt.categoryVal;
+    }).length;
+
     const baseSelectedOutlets = allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)));
 
     const footerCountEl = document.getElementById('qgisFooterUniqueCount');
     if (footerCountEl) {
-      footerCountEl.textContent = baseSelectedOutlets.length > 0 ? `(${baseSelectedOutlets.length})` : '';
+      if (baseSelectedOutlets.length > 0) footerCountEl.textContent = `(${baseSelectedOutlets.length})`;
+      else if (hasActiveFilter) footerCountEl.textContent = `(Filter: ${filteredOutletsCount})`;
+      else footerCountEl.textContent = '';
     }
 
     const visibleQuickOutlets = baseSelectedOutlets.slice(0, window.__quickViewRenderLimit);
@@ -977,6 +1069,55 @@
           : `Menampilkan ${nextLimit.toLocaleString('id-ID')} dari ${allSel.length.toLocaleString('id-ID')} (scroll ke bawah untuk +200)`;
       }
     };
+
+    const filterBoxHtml = (fSt.expanded || hasActiveFilter)
+      ? `
+        <div class="bg-sky-50/90 border border-sky-300 rounded-xs p-1 space-y-1 shrink-0 text-[9px]">
+          <div class="flex items-center justify-between text-[8.5px] font-extrabold text-[#1E3A5F]">
+            <span>🔍 FILTER OUTLET DI MAPS ${hasActiveFilter ? `<span class="text-emerald-700">(${filteredOutletsCount} tampil)</span>` : ''}</span>
+            <button type="button" onclick="window.clearSpatialTabFilter();" title="Reset Filter"
+              class="px-1.5 py-0 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-[8px] cursor-pointer">
+              Reset Filter
+            </button>
+          </div>
+          <div class="grid grid-cols-12 items-center gap-1">
+            <span class="col-span-4 font-bold text-slate-700">Filter Kolom</span>
+            <select onchange="window.__spatialFilterState.filterCol=this.value; window.__spatialFilterState.filterVal=''; window.__spatialFilterState.categoryVal=''; window.onSpatialTabFilterChanged();"
+              style="background-color:#ffffff;color:#0f172a;"
+              class="col-span-8 px-1.5 py-0.5 bg-white border border-amber-400 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
+              <option value="" ${!fSt.filterCol ? 'selected' : ''}></option>
+              ${headers.map(h => `<option value="${h}" ${fSt.filterCol === h ? 'selected' : ''}>${h}</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-12 items-center gap-1">
+            <span class="col-span-4 font-bold text-slate-700">Nilai Filter</span>
+            <select onchange="window.__spatialFilterState.filterVal=this.value; window.__spatialFilterState.categoryVal=''; window.onSpatialTabFilterChanged();"
+              style="background-color:#ffffff;color:#0f172a;"
+              class="col-span-8 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
+              <option value="" ${!fSt.filterVal ? 'selected' : ''}></option>
+              ${hasCol1 ? `<option value="__ALL__" ${fSt.filterVal === '__ALL__' ? 'selected' : ''}>ALL (${allOutlets.length})</option>` : ''}
+              ${uniqueVals.map(v => `<option value="${v}" ${fSt.filterVal === v ? 'selected' : ''}>${v}</option>`).join('')}
+            </select>
+          </div>
+          <div class="grid grid-cols-12 items-center gap-1">
+            <span class="col-span-4 font-bold text-slate-700">Category</span>
+            <select onchange="window.__spatialFilterState.categoryCol=this.value; window.__spatialFilterState.categoryVal=''; window.onSpatialTabFilterChanged();"
+              style="background-color:#ffffff;color:#0f172a;"
+              class="col-span-4 px-1 py-0.5 bg-white border border-sky-400 rounded-xs font-bold text-[8px] text-slate-900 cursor-pointer">
+              <option value="" ${!fSt.categoryCol ? 'selected' : ''}></option>
+              ${headers.map(h => `<option value="${h}" ${fSt.categoryCol === h ? 'selected' : ''}>${h}</option>`).join('')}
+            </select>
+            <select onchange="window.__spatialFilterState.categoryVal=this.value; window.onSpatialTabFilterChanged();"
+              style="background-color:#ffffff;color:#0f172a;"
+              class="col-span-4 px-1 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[8px] text-slate-900 cursor-pointer">
+              <option value="" ${!fSt.categoryVal ? 'selected' : ''}></option>
+              ${hasCol2 ? `<option value="__ALL__" ${fSt.categoryVal === '__ALL__' ? 'selected' : ''}>ALL (${step1Outlets.length})</option>` : ''}
+              ${uniqueCatVals.map(v => `<option value="${v}" ${fSt.categoryVal === v ? 'selected' : ''}>${v}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      `
+      : '';
 
     const quickTableHtml = baseSelectedOutlets.length > 0
       ? `
@@ -1060,15 +1201,21 @@
 
         <div class="grid grid-cols-12 gap-1 shrink-0">
           <button type="button" onclick="openSpatialAttributeTable()" title="Buka Tabel Layar Penuh (Semua Data)"
-            class="col-span-8 py-1 px-1.5 rounded-xs bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-bold flex items-center justify-between cursor-pointer transition">
+            class="col-span-6 py-1 px-1.5 rounded-xs bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-bold flex items-center justify-between cursor-pointer transition">
             <span>▦ Table</span>
-            <span class="px-1 py-0 rounded-xs bg-amber-400 text-slate-950 text-[8px] font-extrabold">${selCount} Selected</span>
+            <span class="px-1 py-0 rounded-xs bg-amber-400 text-slate-950 text-[8px] font-extrabold">${selCount}</span>
+          </button>
+          <button type="button" onclick="window.toggleSpatialFilterBox()" title="Buka/Tutup Filter Outlet di Peta"
+            class="col-span-3 py-1 px-1 rounded-xs ${fSt.expanded || hasActiveFilter ? 'bg-sky-600 text-white border border-sky-700' : 'bg-white hover:bg-sky-50 text-sky-800 border border-sky-300'} font-bold flex items-center justify-center gap-0.5 cursor-pointer transition">
+            <span>🔍</span><span>Filter</span>
           </button>
           <button type="button" onclick="clearSpatialSelection()" title="Hapus Seleksi"
-            class="col-span-4 py-1 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold flex items-center justify-center gap-0.5 cursor-pointer transition">
+            class="col-span-3 py-1 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold flex items-center justify-center gap-0.5 cursor-pointer transition">
             <span>🧹</span><span>Clear</span>
           </button>
         </div>
+
+        ${filterBoxHtml}
 
         ${quickTableHtml}
       </div>

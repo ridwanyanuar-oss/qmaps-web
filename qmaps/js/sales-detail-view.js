@@ -11,6 +11,7 @@
     loadedCount: 0,
     pageSize: 5000,
     hasQueried: false,
+    renderToken: 0,
     multiFilters: {
       wh: new Set(),
       ch: new Set(),
@@ -36,7 +37,7 @@
   ];
 
   // =========================================================================
-  // EFEK SUARA "CLING" SOFT TONE DONE SAAT DATA SELESAI DI-RETRIEVE
+  // EFEK SUARA "CLING" SOFT TONE DONE (DIPANGGIL SETELAH DATA TAMPIL)
   // =========================================================================
   function playRetrieveDoneCling() {
     try {
@@ -46,11 +47,10 @@
       if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
 
-      // Nada kristal lembut dua lapis (B5 -> E6) untuk efek "Cling" elegan
       const notes = [
         { freq: 987.77, start: 0.00, dur: 0.55, peak: 0.13 }, // B5
-        { freq: 1318.51, start: 0.07, dur: 0.75, peak: 0.16 }, // E6 (Cling utama)
-        { freq: 2637.02, start: 0.07, dur: 0.45, peak: 0.04 }  // Harmonik kristal halus
+        { freq: 1318.51, start: 0.07, dur: 0.75, peak: 0.16 }, // E6
+        { freq: 2637.02, start: 0.07, dur: 0.45, peak: 0.04 }  // Harmonik kristal
       ];
 
       notes.forEach(n => {
@@ -69,6 +69,18 @@
         osc.stop(now + n.start + n.dur + 0.02);
       });
     } catch (_) {}
+  }
+
+  function showLoadingOverlay(show) {
+    const overlay = document.getElementById('srRepLoadingOverlay');
+    if (!overlay) return;
+    if (show) {
+      overlay.classList.remove('hidden');
+      overlay.style.display = 'flex';
+    } else {
+      overlay.classList.add('hidden');
+      overlay.style.display = 'none';
+    }
   }
 
   function normalizeRow(raw, headersRef = RAW_HEADERS_12) {
@@ -430,9 +442,9 @@
         </div>
       </div>
 
-      <!-- Frame Tabel Utama + Retrieve Loading Overlay (Logo Q-MAPS & Counter) -->
+      <!-- Frame Tabel Utama + Retrieve Loading Overlay -->
       <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-        <div id="srRepLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/90 backdrop-blur-[2px] flex flex-col items-center justify-center gap-2.5 px-4">
+        <div id="srRepLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 backdrop-blur-[2px] flex-col items-center justify-center gap-2.5 px-4">
           <div class="relative w-20 h-20 flex items-center justify-center">
             <div class="absolute inset-0 rounded-full border-4 border-sky-200/70 border-t-[#0284C7] border-r-[#22C55E] animate-spin shadow-[0_0_15px_rgba(14,165,233,0.35)]"></div>
             <svg viewBox="0 0 100 100" class="w-14 h-14 drop-shadow-[0_0_8px_rgba(34,211,238,0.65)] animate-pulse" xmlns="http://www.w3.org/2000/svg">
@@ -623,9 +635,11 @@
   };
 
   window.resetSalesDetailViewState = function () {
+    srState.renderToken += 1;
     srState.filteredRecords = [];
     srState.loadedCount = 0;
     srState.hasQueried = false;
+    showLoadingOverlay(false);
 
     Object.keys(srState.multiFilters).forEach(k => {
       srState.multiFilters[k].clear();
@@ -670,11 +684,29 @@
     }
   };
 
-  function renderTableRows() {
+  function buildRowHtml(r, idx) {
+    const rowBg = idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white';
+    const cells = TABLE_COLUMNS.map(col => {
+      let val = col.getVal(r);
+      if (col.isCurrency) val = 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
+      else if (col.isNum) val = (Number(val) || 0).toLocaleString('id-ID');
+      return `<td style="width:${col.width};min-width:${col.width};text-align:${col.align};" class="px-2 py-1 border-r border-slate-200 truncate" title="${val}">${val}</td>`;
+    }).join('');
+    return `<tr class="${rowBg} hover:bg-blue-50/70">${cells}</tr>`;
+  }
+
+  // Render cepat non-blocking: 250 baris pertama langsung muncul instan, sisanya bertahap per frame
+  function renderTableRowsProgressive(onFirstPaintDone = null) {
     const tbody = document.getElementById('srRepTableBody');
     const showingEl = document.getElementById('srRepShowingLabel');
     const addBtn = document.getElementById('srRepAddInquiryBtn');
-    if (!tbody) return;
+    if (!tbody) {
+      if (onFirstPaintDone) onFirstPaintDone();
+      return;
+    }
+
+    srState.renderToken += 1;
+    const myToken = srState.renderToken;
 
     const total = srState.filteredRecords.length;
     const slice = srState.filteredRecords.slice(0, srState.loadedCount);
@@ -690,47 +722,70 @@
     }
 
     if (slice.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data sesuai filter pada periode tanggal tersebut.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data pada rentang tanggal/filter yang dipilih. Ubah Start Date / End Date lalu klik Inquiry.</td></tr>`;
+      if (onFirstPaintDone) onFirstPaintDone();
       return;
     }
 
-    tbody.innerHTML = slice.map((r, idx) => {
-      const rowBg = idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white';
-      const cells = TABLE_COLUMNS.map(col => {
-        let val = col.getVal(r);
-        if (col.isCurrency) val = 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
-        else if (col.isNum) val = (Number(val) || 0).toLocaleString('id-ID');
-        return `<td style="width:${col.width};min-width:${col.width};text-align:${col.align};" class="px-2 py-1 border-r border-slate-200 truncate" title="${val}">${val}</td>`;
-      }).join('');
-      return `<tr class="${rowBg} hover:bg-blue-50/70">${cells}</tr>`;
-    }).join('');
+    const INITIAL_BATCH = 250;
+    const CHUNK_SIZE = 750;
+    const firstEnd = Math.min(slice.length, INITIAL_BATCH);
+
+    let firstHtml = '';
+    for (let i = 0; i < firstEnd; i++) {
+      firstHtml += buildRowHtml(slice[i], i);
+    }
+    tbody.innerHTML = firstHtml;
+
+    if (onFirstPaintDone) onFirstPaintDone();
+
+    let cursor = firstEnd;
+    function appendNextChunk() {
+      if (srState.renderToken !== myToken || cursor >= slice.length) return;
+      const end = Math.min(slice.length, cursor + CHUNK_SIZE);
+      let chunkHtml = '';
+      for (let i = cursor; i < end; i++) {
+        chunkHtml += buildRowHtml(slice[i], i);
+      }
+      tbody.insertAdjacentHTML('beforeend', chunkHtml);
+      cursor = end;
+      if (cursor < slice.length) {
+        requestAnimationFrame(appendNextChunk);
+      }
+    }
+
+    if (cursor < slice.length) {
+      requestAnimationFrame(appendNextChunk);
+    }
   }
 
   window.runSalesReportInquiry = async function (appendMore = false) {
     injectSalesReportSection();
 
-    const overlay = document.getElementById('srRepLoadingOverlay');
     const inqBtn = document.getElementById('srRepInquiryBtn');
     const inqLbl = document.getElementById('srRepInquiryLabel');
 
-    if (overlay) overlay.classList.remove('hidden');
+    showLoadingOverlay(true);
     if (inqBtn) inqBtn.disabled = true;
     if (inqLbl) inqLbl.textContent = 'Retrieving...';
     setRetrieveProgress(10, 0, 0, 'Retrieving Sales Detail...');
 
-    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 40)));
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 35)));
 
     try {
       if (appendMore) {
         const prevLoaded = srState.loadedCount;
         const nextLoaded = Math.min(srState.filteredRecords.length, srState.loadedCount + srState.pageSize);
-        setRetrieveProgress(65, prevLoaded, srState.filteredRecords.length, 'Loading Additional Rows...');
-        await new Promise(r => setTimeout(r, 180));
+        setRetrieveProgress(70, prevLoaded, srState.filteredRecords.length, 'Loading Additional Rows...');
+        await new Promise(r => setTimeout(r, 120));
+
         srState.loadedCount = nextLoaded;
-        renderTableRows();
         setRetrieveProgress(100, nextLoaded, srState.filteredRecords.length, 'Data Retrieved!');
-        playRetrieveDoneCling();
-        await new Promise(r => setTimeout(r, 150));
+
+        renderTableRowsProgressive(() => {
+          showLoadingOverlay(false);
+          requestAnimationFrame(() => playRetrieveDoneCling());
+        });
         return;
       }
 
@@ -831,8 +886,7 @@
       const totalMatched = srState.filteredRecords.length;
       const initialSliceCount = Math.min(totalMatched, srState.pageSize);
 
-      setRetrieveProgress(85, initialSliceCount, totalMatched, 'Menyusun ringkasan & tabel...');
-      await new Promise(r => setTimeout(r, 140));
+      setRetrieveProgress(100, initialSliceCount, totalMatched, 'Data Retrieved!');
 
       document.getElementById('srRepKpiBio').textContent = formatBioNumber(sumBio);
       document.getElementById('srRepKpiPack').textContent = sumPack.toLocaleString('id-ID');
@@ -847,13 +901,16 @@
       document.getElementById('srRepKpiOtherPartner').textContent = sumOtherPartner.toLocaleString('id-ID');
 
       srState.loadedCount = initialSliceCount;
-      renderTableRows();
 
-      setRetrieveProgress(100, initialSliceCount, totalMatched, 'Data Retrieved!');
-      playRetrieveDoneCling();
-      await new Promise(r => setTimeout(r, 180));
+      // Render tabel dulu -> sembunyikan overlay -> baru bunyikan "Cling" setelah layar tergambar
+      renderTableRowsProgressive(() => {
+        showLoadingOverlay(false);
+        requestAnimationFrame(() => playRetrieveDoneCling());
+      });
+    } catch (err) {
+      showLoadingOverlay(false);
+      if (typeof showToast === 'function') showToast('Gagal memuat data penjualan: ' + err.message, 'error');
     } finally {
-      if (overlay) overlay.classList.add('hidden');
       if (inqBtn) inqBtn.disabled = false;
       if (inqLbl) inqLbl.textContent = 'Inquiry';
     }

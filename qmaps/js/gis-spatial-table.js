@@ -92,7 +92,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612120716');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612121521');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -152,6 +152,7 @@
     isPointInsidePolygon,
     setAttrTableButtonVisible,
     updateSpatialSelectionBadge,
+    isDrawingActive: () => (activeSpatialMode !== null || isFreehandDrawing),
     hasActiveSpatialBlock: () => (
       activeSpatialMode !== null ||
       isFreehandDrawing ||

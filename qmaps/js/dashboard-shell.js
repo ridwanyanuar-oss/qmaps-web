@@ -581,35 +581,35 @@
   // LAZY-LOADERS UNTUK MODUL TERPISAH (LAPORAN & LIVE MESS CCTV)
   // =========================================================================
   window.openCustomerDatabase = async function () {
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612121854');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612121858');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
   };
 
   window.openSalesDetailView = async function () {
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612121854');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612121858');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
   };
 
   window.openSalesmanSalesDetailView = async function () {
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612121854');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612121858');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
   };
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612121854');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612121858');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
   };
 
   window.openMyMenuItem = async function (name, rawUrl) {
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612121854');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612121858');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }

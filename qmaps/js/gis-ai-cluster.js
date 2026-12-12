@@ -54,8 +54,12 @@
         const kelName = String(
           props.WADMKD || props.NAMOBJ || props.KELURAHAN || props.DESA || props.DESAKEL || props.NAME_4 || `KEL_${fIdx + 1}`
         ).trim();
-        const kecName = String(props.WADMKC || props.KECAMATAN || props.NAME_3 || '').trim();
-        const kabName = String(props.WADMKK || props.KABUPATEN || props.NAME_2 || '').trim();
+        const kecName = String(
+          props.WADMKC || props.KECAMATAN || props.NAME_3 || ''
+        ).trim();
+        const kabName = String(
+          props.WADMKK || props.KABUPATEN || props.NAME_2 || ''
+        ).trim();
 
         const rawPolys = geom.type === 'Polygon'
           ? [geom.coordinates[0]]
@@ -125,8 +129,16 @@
     return found;
   }
 
+  function normalizeAdminName(str) {
+    return String(str || '')
+      .toUpperCase()
+      .replace(/^(KABUPATEN|KAB\.|KOTA|KECAMATAN|KEC\.)\s+/g, '')
+      .replace(/[^A-Z0-9]/g, '')
+      .trim();
+  }
+
   // =========================================================================
-  // GRAF KETETANGGAAN POLIGON SHP: ISOLASI PULAU + ROUTE-AWARE SWEEP
+  // GRAF KETETANGGAAN POLIGON SHP: KUNCI KABUPATEN + ISOLASI PULAU + SWEEP
   // =========================================================================
   function areShpPolygonsConnectedByLand(polyA, polyB, maxBridgeDeg = 0.0018) {
     const bA = polyA.bbox;
@@ -159,14 +171,26 @@
     return false;
   }
 
-  function buildShpTopologyGraph(shpPolygons, regionBounds) {
-    const pad = 0.06;
-    const localPolys = shpPolygons.filter(sp =>
-      sp.bbox.maxLat >= regionBounds.minLat - pad &&
-      sp.bbox.minLat <= regionBounds.maxLat + pad &&
-      sp.bbox.maxLng >= regionBounds.minLng - pad &&
-      sp.bbox.minLng <= regionBounds.maxLng + pad
-    );
+  function buildShpTopologyGraph(shpPolygons, regionBounds, allowedKabSet) {
+    const pad = 0.04;
+    const hasKabLock = allowedKabSet && allowedKabSet.size > 0;
+
+    const localPolys = shpPolygons.filter(sp => {
+      if (
+        sp.bbox.maxLat < regionBounds.minLat - pad ||
+        sp.bbox.minLat > regionBounds.maxLat + pad ||
+        sp.bbox.maxLng < regionBounds.minLng - pad ||
+        sp.bbox.minLng > regionBounds.maxLng + pad
+      ) {
+        return false;
+      }
+      // Kunci keras batas Kabupaten (WADMKK) agar tidak merembet ke Hulu Sungai / kabupaten lain
+      if (hasKabLock && sp.kabName) {
+        const normKab = normalizeAdminName(sp.kabName);
+        if (normKab && !allowedKabSet.has(normKab)) return false;
+      }
+      return true;
+    });
 
     const n = localPolys.length;
     const adjList = Array.from({ length: n }, () => []);
@@ -233,7 +257,7 @@
     return vis.size === remaining.length;
   }
 
-  // Pembagian Teritori Berurutan dengan Pertimbangan Jarak & Rute Nyata (Efektif & Efisien)
+  // Pembagian Teritori Berurutan dengan Kunci Batas Kabupaten & Pertimbangan Rute Nyata
   async function unifyAndBalanceClusterPolygons(atomicUnits, shpGraph, regionBounds, isolateWater, routeOpts) {
     if (!shpGraph || !shpGraph.localPolys.length) return;
     const { localPolys, adjList, polyIdToLocalIdx, polyToLandmass } = shpGraph;
@@ -267,7 +291,7 @@
       }
     });
 
-    // 1. Isi kelurahan kosong (0 outlet) di dalam area kerja
+    // 1. Isi kelurahan kosong (0 outlet) hanya di dalam Kabupaten & area kerja yang sah
     const fillQueue = [];
     for (let i = 0; i < n; i++) {
       if (polyCluster[i] >= 0) fillQueue.push(i);
@@ -282,10 +306,10 @@
         if (polyCluster[nb] >= 0) continue;
         const nbPoly = localPolys[nb];
         if (
-          nbPoly.centerLat < regionBounds.minLat - 0.025 ||
-          nbPoly.centerLat > regionBounds.maxLat + 0.025 ||
-          nbPoly.centerLng < regionBounds.minLng - 0.025 ||
-          nbPoly.centerLng > regionBounds.maxLng + 0.025
+          nbPoly.centerLat < regionBounds.minLat - 0.02 ||
+          nbPoly.centerLat > regionBounds.maxLat + 0.02 ||
+          nbPoly.centerLng < regionBounds.minLng - 0.02 ||
+          nbPoly.centerLng > regionBounds.maxLng + 0.02
         ) {
           continue;
         }
@@ -378,7 +402,6 @@
 
           let nextNode = -1;
           if (frontier.size > 0) {
-            // Prioritaskan kelurahan yang berada di garis sapuan sekaligus tetap kompak dekat pusat klaster
             const candidates = Array.from(frontier).sort((a, b) => {
               const dA = distKm(localPolys[a].centerLat, localPolys[a].centerLng, cLat, cLng);
               const dB = distKm(localPolys[b].centerLat, localPolys[b].centerLng, cLat, cLng);
@@ -397,13 +420,10 @@
           const distFromSeed = distKm(localPolys[nextNode].centerLat, localPolys[nextNode].centerLng, seedLat, seedLng);
           const distFromCenter = distKm(localPolys[nextNode].centerLat, localPolys[nextNode].centerLng, cLat, cLng);
 
-          // Jika jarak tempuh sudah melebihi batas efektif (Max Radius) & klaster sudah memiliki minimal 62% kuota,
-          // JANGAN paksakan memanjang demi membagi rata!
           if (currentW >= quotaW * 0.62 && (distFromSeed > maxRadiusKm * 1.15 || distFromCenter > maxRadiusKm * 0.85)) {
             break;
           }
 
-          // Jika terputus celah jauh (> 1.4x Max Radius), biarkan klaster berikutnya menangani area jauh tersebut
           if (frontier.size === 0 && currentW >= quotaW * 0.50 && distFromCenter > maxRadiusKm) {
             break;
           }
@@ -489,7 +509,6 @@
     enforceContiguityPass();
 
     // 4. Penyeimbangan Halus Perbatasan dengan Filter Jarak & Rute Jalan Nyata OSRM
-    // Kumpulkan kelurahan di garis perbatasan untuk dicek jarak jalan OSRM agar tidak memutar jauh
     const roadPairDistanceKm = new Map();
     if (useRealRoad) {
       const clusterCenters = new Map();
@@ -605,11 +624,8 @@
               const straightToRec = distKm(candLat, candLng, recCenter.lat, recCenter.lng);
               const straightToDon = distKm(candLat, candLng, donCenter.lat, donCenter.lng);
 
-              // Syarat 1: Jangan tarik kelurahan jika jaraknya ke pusat penerima melebihi Max Radius
-              // atau jauh lebih dekat ke pusat pendonor (menghindari wilayah melar/memutar)
               if (straightToRec > maxRadiusKm || straightToRec > straightToDon * 1.28) continue;
 
-              // Syarat 2: Cek jarak jalan OSRM jika tersedia—jika jalan memutar > detourBarrier, tolak!
               const roadToRec = roadPairDistanceKm.get(`${receiverCid}_${candNode}`);
               const roadToDon = roadPairDistanceKm.get(`${donorCid}_${candNode}`);
               if (roadToRec !== undefined) {
@@ -990,7 +1006,7 @@
   }
 
   // =========================================================================
-  // AI CLUSTER ENGINE + ROUTE-EFFICIENT CONTIGUOUS BLOCK + STATIC DNA TEXTURE
+  // AI CLUSTER ENGINE + HARD KABUPATEN LOCK + STATIC DNA TEXTURE
   // =========================================================================
   let aiClusterOverlayLayer = null;
   let aiDnaCanvasLayer = null;
@@ -1309,6 +1325,7 @@
       const volColIdx = getInquiryColIdx(headers, 'Target Vol');
       const kelColIdx = getInquiryColIdx(headers, 'Kelurahan');
       const kecColIdx = getInquiryColIdx(headers, 'Kecamatan');
+      const kabColIdx = getInquiryColIdx(headers, 'Kabupaten');
       const isolateWater = aiSt.isolateWaterIsland !== false;
       const waterGapThresholdKm = Math.max(0.5, Number(aiSt.waterGapKm) || 2.5);
       const maxRadiusKm = Math.max(1, Number(aiSt.maxRadiusKm) || 18);
@@ -1321,8 +1338,32 @@
         return Math.hypot(dLat, dLng);
       };
 
+      // Identifikasi Kabupaten (City) resmi milik Warehouse ini (abaikan outlier < 1% data)
+      const kabFreq = new Map();
+      targetOutlets.forEach(o => {
+        const matchedShp = shpPolygons.length > 0 ? findShpPolygonForOutlet(o, shpPolygons) : null;
+        const rawKab = (matchedShp && matchedShp.kabName)
+          ? matchedShp.kabName
+          : (kabColIdx >= 0 ? String(getInquiryCellValue(o, 'Kabupaten', kabColIdx) || '') : '');
+        const normK = normalizeAdminName(rawKab);
+        if (normK && normK !== '-') {
+          kabFreq.set(normK, (kabFreq.get(normK) || 0) + 1);
+        }
+      });
+
+      const minKabThreshold = Math.max(2, Math.floor(targetOutlets.length * 0.01));
+      const allowedKabSet = new Set();
+      for (const [kName, cnt] of kabFreq.entries()) {
+        if (cnt >= minKabThreshold) allowedKabSet.add(kName);
+      }
+
       let regMinLat = Infinity, regMaxLat = -Infinity, regMinLng = Infinity, regMaxLng = -Infinity;
       targetOutlets.forEach(o => {
+        const matchedShp = shpPolygons.length > 0 ? findShpPolygonForOutlet(o, shpPolygons) : null;
+        if (allowedKabSet.size > 0 && matchedShp && matchedShp.kabName) {
+          const nk = normalizeAdminName(matchedShp.kabName);
+          if (nk && !allowedKabSet.has(nk)) return;
+        }
         const la = Number(o.lat), ln = Number(o.lng);
         if (la < regMinLat) regMinLat = la;
         if (la > regMaxLat) regMaxLat = la;
@@ -1331,14 +1372,22 @@
       });
 
       const regionBounds = { minLat: regMinLat, maxLat: regMaxLat, minLng: regMinLng, maxLng: regMaxLng };
-      const shpGraph = shpPolygons.length > 0 ? buildShpTopologyGraph(shpPolygons, regionBounds) : null;
+      const shpGraph = shpPolygons.length > 0 ? buildShpTopologyGraph(shpPolygons, regionBounds, allowedKabSet) : null;
       const polyToLandmass = (isolateWater && shpGraph) ? shpGraph.polyToLandmass : new Map();
 
       const rawPoints = targetOutlets.map(o => {
         const lat = Number(o.lat);
         const lng = Number(o.lng);
         const rawVol = volColIdx >= 0 ? parseFloat(String(getInquiryCellValue(o, 'Target Vol', volColIdx) || '0').replace(/[^0-9.]/g, '')) : 0;
-        const matchedShp = shpPolygons.length > 0 ? findShpPolygonForOutlet(o, shpPolygons) : null;
+        let matchedShp = shpPolygons.length > 0 ? findShpPolygonForOutlet(o, shpPolygons) : null;
+
+        // Jika titik berada di luar Kabupaten sah Warehouse (outlier), jangan tarik poligon kabupaten luar
+        if (matchedShp && allowedKabSet.size > 0 && matchedShp.kabName) {
+          const nk = normalizeAdminName(matchedShp.kabName);
+          if (nk && !allowedKabSet.has(nk)) {
+            matchedShp = null;
+          }
+        }
 
         const dbKel = kelColIdx >= 0 ? String(getInquiryCellValue(o, 'Kelurahan', kelColIdx) || '').trim() : '';
         const dbKec = kecColIdx >= 0 ? String(getInquiryCellValue(o, 'Kecamatan', kecColIdx) || '').trim() : '';
@@ -1605,7 +1654,6 @@
         }
       }
 
-      // Sequential Contiguous Sweep dengan pertimbangan Max Radius & Rute Nyata OSRM
       if (adminBasis === 'SHP_KELURAHAN' && shpGraph) {
         await unifyAndBalanceClusterPolygons(atomicUnits, shpGraph, regionBounds, isolateWater, {
           sortOrder: aiSt.sortOrder,
@@ -2837,7 +2885,7 @@
         <div class="grid grid-cols-12 gap-1 shrink-0 pt-0.5">
           <button type="button" onclick="window.runAiRoadTerritoryClustering();" ${aiSt.isRunning ? 'disabled' : ''}
             class="col-span-9 py-1.5 px-2 rounded-xs bg-gradient-to-r from-[#1E3A8A] to-[#0284C7] hover:opacity-95 text-white font-extrabold text-[9.5px] flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition">
-            <span>${aiSt.isRunning ? '⏳ Mengoptimasi Rute & Jarak...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
+            <span>${aiSt.isRunning ? '⏳ Mengunci Batas Kabupaten...' : '✨ Simulasi AI Cluster (1..' + kDiv + ')'}</span>
           </button>
           <button type="button" onclick="window.triggerAiBiometricPulse(0.6, 0.85); window.clearAiClusterOverlay();"
             class="col-span-3 py-1.5 px-1 rounded-xs bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-[9px] cursor-pointer">

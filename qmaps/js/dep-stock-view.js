@@ -78,6 +78,11 @@
       .trim();
   }
 
+  function isExcludedKaWarehouse(whRaw) {
+    const norm = normalizeWhKey(whRaw);
+    return norm === 'KA' || norm === 'KAWH';
+  }
+
   // Urutan Wajib Warehouse: 1. Banjarmasin_WH -> 2. Batulicin_WH -> 3. Hulu Sungai_WH -> 4. KA_WH
   function getWarehouseSortRank(whRaw) {
     const norm = normalizeWhKey(whRaw);
@@ -270,19 +275,16 @@
       };
     });
 
-    // Pengurutan Baku: WH Priority -> Fast Moving ke Slow Moving
     enriched.sort((a, b) => {
       const whDiff = compareWarehousesByPriority(a['Wh'], b['Wh']);
       if (whDiff !== 0) return whDiff;
 
-      // Fast moving (Avg Bio/WD tertinggi) di atas, slow moving di bawah
       if (Math.abs(b._avgBioWd - a._avgBioWd) > 0.0001) {
         return b._avgBioWd - a._avgBioWd;
       }
       if (Math.abs(b._avgPackWd - a._avgPackWd) > 0.01) {
         return b._avgPackWd - a._avgPackWd;
       }
-      // Jika sama-sama 0 sell-out, urutkan dari stok terbesar agar slow-moving berstok besar mudah terlihat
       return b._activeBio - a._activeBio;
     });
 
@@ -328,14 +330,18 @@
   }
 
   // =========================================================================
-  // 4. ENGINE ANALISIS MUTASI STOK ANTAR-WH & FOKUS SALESMAN / FIFO
+  // 4. ENGINE ANALISIS MUTASI STOK ANTAR-WH & FOKUS SALESMAN / FIFO (NON-KA_WH)
   // =========================================================================
   function computeStockIntelligence(allRows, filteredRows) {
-    const sourceRows = (allRows && allRows.length > 0) ? allRows : filteredRows;
+    // Kecualikan KA_WH / KA-WH dari seluruh perhitungan mutasi & analisa stok
+    const validAllRows = (allRows && allRows.length > 0 ? allRows : filteredRows)
+      .filter(r => !isExcludedKaWarehouse(r['Wh']));
+    const validFilteredRows = (filteredRows || [])
+      .filter(r => !isExcludedKaWarehouse(r['Wh']));
 
-    // 1. Rekomendasi Mutasi Antar-WH per Brand
+    // 1. Rekomendasi Mutasi Antar-WH per Brand (Hanya Banjarmasin_WH, Batulicin_WH, Hulu Sungai_WH)
     const byBrand = {};
-    sourceRows.forEach(r => {
+    validAllRows.forEach(r => {
       const bKey = normalizeBrandKey(r['Brand']);
       if (!byBrand[bKey]) byBrand[bKey] = [];
       byBrand[bKey].push(r);
@@ -344,17 +350,15 @@
     const mutations = [];
     Object.keys(byBrand).forEach(bKey => {
       const items = byBrand[bKey];
-      // Gudang yang membutuhkan stok (Habis / Critical / Low <= 7 WD dengan run-rate aktif)
       const deficits = items
         .filter(x => x._avgBioWd > 0 && x._coverDays <= 7)
         .map(x => {
-          const targetBio = x._avgBioWd * 10; // Target buffer aman 10 hari kerja
+          const targetBio = x._avgBioWd * 10;
           const neededBio = Math.max(0.05, targetBio - x._activeBio);
           return { row: x, neededBio };
         })
         .sort((a, b) => a.row._coverDays - b.row._coverDays);
 
-      // Gudang donor yang kelebihan stok (> 14 WD atau punya stok mengendap tanpa penjualan di WH tersebut)
       const donors = items
         .filter(x => (x._avgBioWd > 0 && x._coverDays > 14) || (x._avgBioWd <= 0 && x._activeBio >= 0.5))
         .map(x => {
@@ -397,8 +401,8 @@
 
     mutations.sort((a, b) => b.urgencyScore - a.urgencyScore);
 
-    // 2. Analisis Produk Slow Moving / Aging Stock -> Fokus Penjualan Salesman & Ketat FIFO
-    const slowFifoAlerts = filteredRows
+    // 2. Analisis Produk Slow Moving / Aging Stock -> Fokus Penjualan Salesman & Ketat FIFO (Tanpa KA_WH)
+    const slowFifoAlerts = validFilteredRows
       .filter(r => r._activeBio > 0 && (r._avgBioWd <= 0 || r._coverDays >= 18))
       .map(r => {
         const isZeroSell = r._avgBioWd <= 0;
@@ -419,7 +423,6 @@
         };
       })
       .sort((a, b) => {
-        // Kelompokkan tetap mengikuti urutan WH baku, lalu tingkat urgensi slow moving
         const whDiff = compareWarehousesByPriority(a.wh, b.wh);
         if (whDiff !== 0) return whDiff;
         return b.severityScore - a.severityScore;
@@ -691,7 +694,7 @@
   };
 
   // =========================================================================
-  // 7. ANALYTICAL ASSISTANT HOLOGRAM (WH ORDER + MUTASI ANTAR-WH + FIFO)
+  // 7. ANALYTICAL ASSISTANT HOLOGRAM (WH ORDER + MUTASI ANTAR-WH + FIFO, NON-KA_WH)
   // =========================================================================
   function setStockAssistantPlayEnabled(enabled) {
     const btn = document.getElementById('dsAssistantPlayBtn');
@@ -718,7 +721,7 @@
               STOCK INTELLIGENCE
             </span>
             <span class="text-[12.5px] font-extrabold text-white uppercase">ANALYTICAL ASSISTANT • DEP. STOCK STATUS</span>
-            <span id="dsHoloScopePill" class="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 font-semibold text-[9.5px]">Scope: ALL</span>
+            <span id="dsHoloScopePill" class="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 font-semibold text-[9.5px]">Scope: ALL (Non-KA_WH)</span>
           </div>
           <div class="flex items-center gap-1.5">
             <button type="button" onclick="startStockVoiceNarration()"
@@ -753,7 +756,7 @@
           <div class="bg-slate-950/85 border border-cyan-400/40 rounded-xl px-3 py-2">
             <div class="text-[9.5px] font-bold text-cyan-200 uppercase">TOTAL STOCK BIO</div>
             <div id="dsHoloBioVal" class="text-[19px] font-extrabold text-white mt-0.5">0,00</div>
-            <div id="dsHoloBioSub" class="text-[9.5px] text-emerald-300 font-semibold">PC 2026 &amp; PC 2027</div>
+            <div id="dsHoloBioSub" class="text-[9.5px] text-emerald-300 font-semibold">PC 2026 &amp; PC 2027 (Non-KA_WH)</div>
           </div>
           <div class="bg-slate-950/85 border border-sky-400/40 rounded-xl px-3 py-2">
             <div class="text-[9.5px] font-bold text-sky-200 uppercase">TOTAL STOCK PACK</div>
@@ -774,11 +777,11 @@
 
         <!-- 3 Kolom Sejajar Fit-In-Frame: 1. Stock WH (Urutan Baku) | 2. Rekomendasi Mutasi Antar WH | 3. Fokus Salesman & FIFO -->
         <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2 min-h-0 overflow-hidden">
-          <!-- Kolom 1 (4 Cols): Stock Summary per WH (Urutan Banjarmasin -> Batulicin -> Hulu Sungai -> KA) -->
+          <!-- Kolom 1 (4 Cols): Stock Summary per WH (Urutan Banjarmasin -> Batulicin -> Hulu Sungai, Non-KA_WH) -->
           <div class="lg:col-span-4 bg-slate-950/85 border border-cyan-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden">
             <div class="flex items-center justify-between pb-1 border-b border-cyan-400/25 shrink-0">
               <span class="text-[10.5px] font-extrabold text-cyan-200 uppercase">1. STOCK PER WAREHOUSE</span>
-              <span class="text-[9px] text-cyan-300 font-semibold">Urutan Baku WH</span>
+              <span class="text-[9px] text-cyan-300 font-semibold">Non-KA_WH</span>
             </div>
             <div id="dsHoloWhListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 text-[10.5px]"></div>
           </div>
@@ -807,7 +810,8 @@
 
   function renderStockAssistantPanels() {
     ensureStockAssistantOverlay();
-    const rows = dsState.filteredRecords;
+    // Hanya analisa gudang operasional (kecualikan KA_WH / KA-WH)
+    const rows = dsState.filteredRecords.filter(r => !isExcludedKaWarehouse(r['Wh']));
     const intel = dsState.intelligence || computeStockIntelligence(dsState.allAccessibleEnriched, rows);
     const selPc = dsState.multiFilters.pc;
     const only2026 = selPc.has('2026') && !selPc.has('2027');
@@ -841,12 +845,12 @@
       }
     });
 
-    const pcScopeLabel = only2026 ? 'PC 2026 Only' : (only2027 ? 'PC 2027 Only' : 'PC 2026 & 2027');
+    const pcScopeLabel = only2026 ? 'PC 2026 Only (Non-KA_WH)' : (only2027 ? 'PC 2027 Only (Non-KA_WH)' : 'PC 2026 & 2027 (Non-KA_WH)');
     document.getElementById('dsHoloScopePill').textContent = `Scope: ${pcScopeLabel}`;
     document.getElementById('dsHoloBioVal').textContent = `${totBio.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bio`;
     document.getElementById('dsHoloBioSub').textContent = pcScopeLabel;
     document.getElementById('dsHoloPackVal').textContent = `${Math.round(totPack).toLocaleString('id-ID')} Pack`;
-    document.getElementById('dsHoloSkuSub').textContent = `${rows.length} Baris SKU • ${Object.keys(whMap).length} Gudang`;
+    document.getElementById('dsHoloSkuSub').textContent = `${rows.length} Baris SKU • ${Object.keys(whMap).length} Gudang Aktif`;
 
     document.getElementById('dsHoloMutCountVal').textContent = `${intel.mutations.length} Rute Mutasi`;
     document.getElementById('dsHoloMutSub').textContent = intel.mutations.length > 0
@@ -860,7 +864,6 @@
 
     document.getElementById('dsHoloRunRateTag').textContent = `${dsState.runRatePeriodLabel}`;
 
-    // 1. Render Warehouse List sesuai Urutan Baku: Banjarmasin_WH -> Batulicin_WH -> Hulu Sungai_WH -> KA_WH
     const whList = Object.values(whMap).sort((a, b) => compareWarehousesByPriority(a.name, b.name));
     const safeTotBio = totBio || 1;
     document.getElementById('dsHoloWhListBox').innerHTML = whList.map((w, i) => {
@@ -885,7 +888,6 @@
       `;
     }).join('');
 
-    // 2. Render Rekomendasi Mutasi Antar WH
     const mutBox = document.getElementById('dsHoloMutationListBox');
     if (mutBox) {
       mutBox.innerHTML = intel.mutations.length > 0
@@ -906,7 +908,6 @@
         : `<div class="text-slate-300 text-center py-6">Tidak ada kebutuhan mutasi mendesak antar warehouse.</div>`;
     }
 
-    // 3. Render Fokus Penjualan Salesman & FIFO (Slow Moving)
     const fifoBox = document.getElementById('dsHoloFifoListBox');
     if (fifoBox) {
       fifoBox.innerHTML = intel.slowFifoAlerts.length > 0
@@ -931,13 +932,13 @@
 
   window.startStockVoiceNarration = function () {
     window.stopStockVoiceNarration();
-    if (!('speechSynthesis' in window) || !dsState.filteredRecords.length) return;
+    const rows = dsState.filteredRecords.filter(r => !isExcludedKaWarehouse(r['Wh']));
+    if (!('speechSynthesis' in window) || !rows.length) return;
 
-    const rows = dsState.filteredRecords;
     const intel = dsState.intelligence || computeStockIntelligence(dsState.allAccessibleEnriched, rows);
     const totBio = rows.reduce((a, b) => a + b._activeBio, 0);
 
-    let text = `Analisis status stok berurutan dari Banjarmasin, Batulicin, Hulu Sungai, hingga K A menunjukkan total ketersediaan ${totBio.toFixed(2).replace('.', ',')} bio. `;
+    let text = `Analisis status stok gudang operasional Banjarmasin, Batulicin, dan Hulu Sungai menunjukkan total ketersediaan ${totBio.toFixed(2).replace('.', ',')} bio. `;
 
     if (intel.mutations.length > 0) {
       const topMut = intel.mutations[0];
@@ -988,7 +989,7 @@
 
   window.shareStockSummaryToWhatsApp = function () {
     document.getElementById('dsAssistantWaMenu')?.classList.add('hidden');
-    const rows = dsState.filteredRecords;
+    const rows = dsState.filteredRecords.filter(r => !isExcludedKaWarehouse(r['Wh']));
     const intel = dsState.intelligence || computeStockIntelligence(dsState.allAccessibleEnriched, rows);
     const totBio = rows.reduce((a, b) => a + b._activeBio, 0);
 
@@ -1000,7 +1001,7 @@
       `• *${s.brand}* (${s.wh}): ${s.activeBio.toFixed(2)} Bio - ${s.isZeroSell ? 'Zero Sell-Out' : s.coverDays.toFixed(0) + ' WD'}`
     ).join('\n');
 
-    const msg = `*DEP. STOCK STATUS & ACTION PLAN*\n` +
+    const msg = `*DEP. STOCK STATUS & ACTION PLAN (NON-KA_WH)*\n` +
       `• Total Bio Tersedia: *${totBio.toFixed(2)} Bio*\n\n` +
       `*🔄 REKOMENDASI MUTASI ANTAR WH:*\n${mutLines || '• Tidak ada mutasi mendesak'}\n\n` +
       `*⚠️ FOKUS SALESMAN & FIFO (SLOW MOVING):*\n${fifoLines || '• Semua SKU bergerak sehat'}`;
@@ -1061,7 +1062,7 @@
             <span>PLAY</span>
           </button>
           <span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">
-            ANALYTICAL ASSISTANT (MUTASI ANTAR WH, STOCK COVER &amp; FIFO)
+            ANALYTICAL ASSISTANT (MUTASI ANTAR WH, STOCK COVER &amp; FIFO • NON-KA_WH)
           </span>
         </div>
 

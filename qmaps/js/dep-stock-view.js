@@ -48,7 +48,7 @@
   ];
 
   // =========================================================================
-  // 1. HELPER PENCARIAN FIELD TAHAN SPASI/KAPITAL & NORMALISASI ANGKA
+  // 1. HELPER NORMALISASI FIELD, GUDANG & ANGKA
   // =========================================================================
   function getFieldLoose(obj, candidates, fallback = '') {
     if (!obj || typeof obj !== 'object') return fallback;
@@ -69,9 +69,18 @@
 
   function normalizeWhKey(whRaw) {
     return String(whRaw || '')
-      .replace(/[_\s]+/g, ' ')
-      .trim()
-      .toUpperCase();
+      .toUpperCase()
+      .replace(/^AMO[\s_-]+/i, '')
+      .replace(/[_\s-]+WH$/i, '')
+      .replace(/[^A-Z0-9]/g, '')
+      .trim();
+  }
+
+  function normalizeBrandKey(brdRaw) {
+    return String(brdRaw || '')
+      .toUpperCase()
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   function parseNumericSafe(val) {
@@ -199,7 +208,7 @@
 
     return records.map(r => {
       const whKey = normalizeWhKey(r['Wh']);
-      const brdKey = String(r['Brand'] || '').trim().toUpperCase();
+      const brdKey = normalizeBrandKey(r['Brand']);
       const rr = dsState.runRateMap[`${whKey}||${brdKey}`] || { avgBioPerWd: 0, avgPackPerWd: 0 };
 
       const b26 = Number(r['Bio PC 2026']) || 0;
@@ -282,7 +291,6 @@
     const searchRoot = document.getElementById('leftSidebarSelectPanel') || document.getElementById('appShell') || document.body;
     const allNodes = Array.from(searchRoot.querySelectorAll('*'));
 
-    // Cari teks "Customer Data MNT." secara langsung agar kloning jatuh tepat pada folder induk <li>
     const custFolderTextEl = allNodes.find(el => {
       if (el.children.length > 0) return false;
       return /^Customer\s*Data\s*MNT\.$/i.test((el.textContent || '').trim());
@@ -293,11 +301,9 @@
     const customerDataLi = custFolderTextEl.closest('li');
     if (!customerDataLi || !customerDataLi.parentElement) return false;
 
-    // Kloning seluruh folder <li>Customer Data MNT.</li> beserta ikon (-) dan garis pohonnya
     const clonedFolderLi = customerDataLi.cloneNode(true);
     clonedFolderLi.id = 'qmapsMenuDepSalesWrap';
 
-    // 1. Ganti judul folder menjadi "Dep. Sales MNT." dan beri ID unik pada sub-list & ikon
     const headerRow = clonedFolderLi.firstElementChild;
     const subUl = clonedFolderLi.querySelector('ul');
     if (headerRow && subUl) {
@@ -313,7 +319,6 @@
       replaceExactTextNode(headerRow, /Customer\s*Data\s*MNT\./i, 'Dep. Sales MNT.');
     }
 
-    // 2. Pastikan hanya ada 1 sub-item di dalamnya ("Dep. Stock Status")
     if (subUl) {
       while (subUl.children.length > 1) {
         subUl.removeChild(subUl.lastElementChild);
@@ -328,7 +333,6 @@
       }
     }
 
-    // Sisipkan tepat setelah folder "Customer Data MNT." (di atas "Report MNT.")
     customerDataLi.insertAdjacentElement('afterend', clonedFolderLi);
     return true;
   }
@@ -1005,80 +1009,105 @@
     if (Object.keys(dsState.runRateMap).length > 0) return dsState.runRateMap;
 
     try {
-      let latestMonth = '';
+      const candidateMonths = [];
+
+      // 1. Ekstrak semua pola YYYY-MM dari sales_manifest.json
       for (const u of ['data/sales_manifest.json', './data/sales_manifest.json', '/qmaps/data/sales_manifest.json']) {
-        const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
-        if (res.ok) {
-          const json = await res.json();
-          const list = Array.isArray(json) ? json : (json.months || json.files || Object.keys(json.summary || json || {}));
-          const sorted = list.map(x => {
-            const m = String(typeof x === 'string' ? x : (x.month || x.file || '')).match(/(\d{4}-\d{2})/);
-            return m ? m[1] : '';
-          }).filter(Boolean).sort();
-          if (sorted.length > 0) latestMonth = sorted[sorted.length - 1];
-          break;
-        }
-      }
-
-      if (!latestMonth) return dsState.runRateMap;
-
-      for (const u of [`data/sales_${latestMonth}.json`, `./data/sales_${latestMonth}.json`, `/qmaps/data/sales_${latestMonth}.json`]) {
-        const res = await fetch(u);
-        if (res.ok) {
-          const json = await res.json();
-          const headers = Array.isArray(json.headers) ? json.headers : SALES_FALLBACK_HEADERS;
-          const rows = Array.isArray(json) ? json : (json.records || json.rows || json.data || []);
-
-          const acc = {};
-          let maxDay = 1;
-
-          for (let i = 0; i < rows.length; i++) {
-            let r = rows[i];
-            if (Array.isArray(r)) {
-              const mapped = {};
-              for (let h = 0; h < headers.length; h++) mapped[headers[h]] = r[h];
-              r = mapped;
-            }
-
-            const wh = getFieldLoose(r, ['Ws. Name', 'Wh', 'Warehouse'], '');
-            const brd = getFieldLoose(r, ['Brand', 'SKU'], '');
-            const bio = parseNumericSafe(getFieldLoose(r, ['Bio', 'Total Bio'], 0));
-            const qty = parseNumericSafe(getFieldLoose(r, ['Sales Qty.', 'Qty'], 0));
-            const dtRaw = String(getFieldLoose(r, ['Sales Date', 'Date'], '')).trim();
-
-            const dMatchIso = dtRaw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-            const dMatchSlash = dtRaw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-            if (dMatchIso) {
-              const dNum = Number(dMatchIso[3]);
-              if (dNum > maxDay) maxDay = dNum;
-            } else if (dMatchSlash) {
-              const dNum = Number(dMatchSlash[1]) > 12 ? Number(dMatchSlash[1]) : Number(dMatchSlash[2]);
-              if (dNum > maxDay) maxDay = dNum;
-            }
-
-            if (wh && brd) {
-              const key = `${normalizeWhKey(wh)}||${String(brd).trim().toUpperCase()}`;
-              if (!acc[key]) acc[key] = { bio: 0, pack: 0 };
-              acc[key].bio += bio;
-              acc[key].pack += qty;
+        try {
+          const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) {
+            const rawText = await res.text();
+            const matches = rawText.match(/20\d{2}-(?:0[1-9]|1[0-2])/g);
+            if (matches && matches.length > 0) {
+              Array.from(new Set(matches)).sort().reverse().forEach(m => candidateMonths.push(m));
+              break;
             }
           }
+        } catch (_) {}
+      }
 
-          const [yrNum, moNum] = latestMonth.split('-').map(Number);
-          const { wdCount } = countWorkingDaysMonToSat(yrNum, moNum, maxDay);
-          const safeWd = Math.max(1, wdCount);
+      // 2. Tambahkan fallback bulan berjalan (2026-12) & 2 bulan sebelumnya
+      const now = new Date();
+      for (let offset = 0; offset <= 2; offset++) {
+        const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        if (!candidateMonths.includes(ym)) candidateMonths.push(ym);
+      }
 
-          Object.keys(acc).forEach(k => {
-            dsState.runRateMap[k] = {
-              avgBioPerWd: acc[k].bio / safeWd,
-              avgPackPerWd: acc[k].pack / safeWd,
-              mtdBio: acc[k].bio,
-              elapsedWd: safeWd
-            };
-          });
-          dsState.runRatePeriodLabel = `${latestMonth} (${safeWd} WD)`;
-          break;
+      // 3. Muat file penjualan bulanan terbaru yang memiliki baris transaksi > 0
+      for (const ym of candidateMonths) {
+        let loadedJson = null;
+        for (const u of [`data/sales_${ym}.json`, `./data/sales_${ym}.json`, `/qmaps/data/sales_${ym}.json`]) {
+          try {
+            const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
+            if (res.ok) {
+              loadedJson = await res.json();
+              break;
+            }
+          } catch (_) {}
         }
+
+        if (!loadedJson) continue;
+
+        const headers = Array.isArray(loadedJson.headers) ? loadedJson.headers : SALES_FALLBACK_HEADERS;
+        const rows = Array.isArray(loadedJson)
+          ? loadedJson
+          : (loadedJson.records || loadedJson.rows || loadedJson.data || []);
+
+        if (!Array.isArray(rows) || rows.length === 0) continue;
+
+        const acc = {};
+        let maxDay = 1;
+
+        for (let i = 0; i < rows.length; i++) {
+          let r = rows[i];
+          if (Array.isArray(r)) {
+            const mapped = {};
+            for (let h = 0; h < headers.length; h++) mapped[headers[h]] = r[h];
+            r = mapped;
+          }
+
+          const wh = getFieldLoose(r, ['Ws. Name', 'Wh', 'Warehouse', 'WH'], '');
+          const brd = getFieldLoose(r, ['Brand', 'SKU', 'Product'], '');
+          const bio = parseNumericSafe(getFieldLoose(r, ['Bio', 'Total Bio'], 0));
+          const qty = parseNumericSafe(getFieldLoose(r, ['Sales Qty.', 'Qty'], 0));
+          const dtRaw = String(getFieldLoose(r, ['Sales Date', 'Date'], '')).trim();
+
+          const dMatchIso = dtRaw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+          const dMatchSlash = dtRaw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+          if (dMatchIso) {
+            const dNum = Number(dMatchIso[3]);
+            if (dNum > maxDay) maxDay = dNum;
+          } else if (dMatchSlash) {
+            const p1 = Number(dMatchSlash[1]);
+            const p2 = Number(dMatchSlash[2]);
+            const dNum = p1 > 12 ? p1 : p2;
+            if (dNum > maxDay) maxDay = dNum;
+          }
+
+          if (wh && brd) {
+            const key = `${normalizeWhKey(wh)}||${normalizeBrandKey(brd)}`;
+            if (!acc[key]) acc[key] = { bio: 0, pack: 0 };
+            acc[key].bio += bio;
+            acc[key].pack += qty;
+          }
+        }
+
+        const [yrNum, moNum] = ym.split('-').map(Number);
+        const { wdCount } = countWorkingDaysMonToSat(yrNum, moNum, maxDay);
+        const safeWd = Math.max(1, wdCount);
+
+        Object.keys(acc).forEach(k => {
+          dsState.runRateMap[k] = {
+            avgBioPerWd: acc[k].bio / safeWd,
+            avgPackPerWd: acc[k].pack / safeWd,
+            mtdBio: acc[k].bio,
+            elapsedWd: safeWd
+          };
+        });
+
+        dsState.runRatePeriodLabel = `${ym} (${safeWd} WD • ${Object.keys(acc).length} SKU)`;
+        break;
       }
     } catch (_) {}
 
@@ -1164,7 +1193,7 @@
 
       const basisEl = document.getElementById('dsRunRateBasisInfo');
       if (basisEl && dsState.runRatePeriodLabel !== '-') {
-        basisEl.textContent = `※ Stock Cover (WD) dihitung dari rata-rata penjualan harian periode ${dsState.runRatePeriodLabel}.`;
+        basisEl.textContent = `※ Stock Cover (WD) dihitung dari rata-rata penjualan harian ${dsState.runRatePeriodLabel}.`;
       }
 
       setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0);

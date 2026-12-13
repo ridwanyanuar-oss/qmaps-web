@@ -37,9 +37,26 @@
   ];
 
   // =========================================================================
-  // EFEK SUARA "WAKEUP" CHIME SAAT DATA SELESAI DI-RETRIEVE
+  // EFEK SUARA "WAKEUP" MILIK USER (wakeup.mp3) SAAT DATA SELESAI TAMPIL
   // =========================================================================
-  function playRetrieveDoneWakeup() {
+  function ensureWakeupAudioEl() {
+    let el = document.getElementById('srWakeupSfx');
+    if (!el) {
+      document.body.insertAdjacentHTML('beforeend', `
+        <audio id="srWakeupSfx" preload="auto">
+          <source src="wakeup.mp3" type="audio/mpeg">
+          <source src="/wakeup.mp3" type="audio/mpeg">
+          <source src="qmaps/wakeup.mp3" type="audio/mpeg">
+          <source src="wakeup.wav" type="audio/wav">
+          <source src="wakeup.ogg" type="audio/ogg">
+        </audio>
+      `);
+      el = document.getElementById('srWakeupSfx');
+    }
+    return el;
+  }
+
+  function playWakeupSynthFallback() {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
@@ -47,7 +64,6 @@
       if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
 
-      // Arpeggio Wake-Up Major (C5 -> E5 -> G5 -> C6)
       const notes = [
         { freq: 523.25, start: 0.00, dur: 0.28, peak: 0.14 }, // C5
         { freq: 659.25, start: 0.08, dur: 0.30, peak: 0.15 }, // E5
@@ -71,6 +87,23 @@
         osc.stop(now + n.start + n.dur + 0.02);
       });
     } catch (_) {}
+  }
+
+  function playRetrieveDoneWakeup() {
+    const audioEl = ensureWakeupAudioEl();
+    if (audioEl) {
+      try {
+        audioEl.pause();
+        audioEl.currentTime = 0;
+        audioEl.volume = 0.85;
+        const p = audioEl.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => playWakeupSynthFallback());
+        }
+        return;
+      } catch (_) {}
+    }
+    playWakeupSynthFallback();
   }
 
   function showLoadingOverlay(show) {
@@ -382,102 +415,75 @@
         </div>
       </div>
 
-      <!-- Mini Grafik Visual + Factory Contribution Panel -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-1.5 text-[10px] shrink-0">
-        <!-- Grafik 1: Percent Contribution By Factory -->
-        <div class="lg:col-span-4 bg-white border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-col justify-between gap-1">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-extrabold text-[#2B547E] tracking-wide uppercase">Factory Contribution (Bio)</span>
-            <div class="flex items-center gap-2 font-mono font-extrabold text-[10px]">
-              <span class="text-sky-700">TSPM: <span id="srRepPctTspm">0,0%</span></span>
-              <span class="text-amber-600">PARTNER: <span id="srRepPctPartner">0,0%</span></span>
+      <!-- UNIFIED EXECUTIVE SUMMARY & VISUAL GRAPHICS PANEL -->
+      <div class="bg-white border border-slate-300 rounded-xs p-2 flex flex-col gap-1.5 text-[10px] shrink-0 shadow-2xs">
+        <!-- Strip Atas: 4 Metrik Utama -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pb-1.5 border-b border-slate-200">
+          <div class="bg-[#F8FAFC] border border-slate-200 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-500 truncate">TOTAL VOLUME BIO</span>
+            <span id="srRepKpiBio" class="font-mono font-extrabold text-teal-700 text-[11px] shrink-0">0,00</span>
+          </div>
+          <div class="bg-[#F8FAFC] border border-slate-200 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-500 truncate">TOTAL VOLUME PACK</span>
+            <span id="srRepKpiPack" class="font-mono font-extrabold text-blue-700 text-[11px] shrink-0">0</span>
+          </div>
+          <div class="bg-[#F8FAFC] border border-slate-200 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-500 truncate">TOTAL AMOUNT</span>
+            <span id="srRepKpiAmt" class="font-mono font-extrabold text-emerald-700 text-[11px] shrink-0">Rp 0</span>
+          </div>
+          <div class="bg-[#F8FAFC] border border-slate-200 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
+            <span class="font-bold text-slate-500 truncate">PRODUCT ITEM</span>
+            <span id="srRepKpiProdItem" class="font-mono font-extrabold text-indigo-700 text-[11px] shrink-0">0</span>
+          </div>
+        </div>
+
+        <!-- Baris Grafik Terpadu (3 Kolom: Pie Chart Factory | Brand Breakdown | Combo Bar + Line Daily Trend) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
+          <!-- 1. Factory Contribution (PIE CHART) -->
+          <div class="lg:col-span-3 bg-[#F8FAFC] border border-slate-200 rounded-xs px-2.5 py-1.5 flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-[#2B547E] tracking-wide uppercase text-[9.5px]">Factory Contribution (Bio)</span>
+            </div>
+            <div class="flex items-center gap-2.5 my-auto pt-1">
+              <div id="srRepFactoryPieBox" class="w-16 h-16 shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 36 36" class="w-16 h-16 -rotate-90">
+                  <circle cx="18" cy="18" r="14" fill="transparent" stroke="#E2E8F0" stroke-width="7"></circle>
+                </svg>
+              </div>
+              <div class="flex-1 min-w-0 space-y-1 text-[9.5px]">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="flex items-center gap-1 font-bold text-slate-700"><span class="w-2 h-2 rounded-full bg-sky-600 inline-block"></span>TSPM</span>
+                  <span id="srRepPieTspmText" class="font-mono font-extrabold text-sky-700">0,00 (0,0%)</span>
+                </div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="flex items-center gap-1 font-bold text-slate-700"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>PARTNER</span>
+                  <span id="srRepPiePartnerText" class="font-mono font-extrabold text-amber-600">0,00 (0,0%)</span>
+                </div>
+              </div>
             </div>
           </div>
-          <div class="w-full h-3 bg-slate-100 rounded-xs overflow-hidden flex border border-slate-300">
-            <div id="srRepBarTspm" class="h-full bg-gradient-to-r from-sky-600 to-blue-500 transition-all duration-300 flex items-center justify-center text-[8.5px] font-bold text-white" style="width: 0%;"></div>
-            <div id="srRepBarPartner" class="h-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-300 flex items-center justify-center text-[8.5px] font-bold text-white" style="width: 0%;"></div>
-          </div>
-          <div class="flex items-center justify-between text-[9px] text-slate-500 font-semibold">
-            <span>■ TSPM (Esse, Juara, Other)</span>
-            <span>■ PARTNER (Win, Climax, Other)</span>
-          </div>
-        </div>
 
-        <!-- Grafik 2: Brand Family Volume Breakdown (Horizontal Bar Chart) -->
-        <div class="lg:col-span-4 bg-white border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-col justify-between gap-1">
-          <div class="flex items-center justify-between">
-            <span class="font-extrabold text-[#2B547E] tracking-wide uppercase">Volume By Brand Family (Bio)</span>
-            <span class="text-[9px] text-slate-400 font-semibold">Share %</span>
+          <!-- 2. Brand Family Summary & Share Chart (ESSE, JUARA, OTHER TSPM, WIN, CLIMAX, OTHER PARTNER) -->
+          <div class="lg:col-span-4 bg-[#F8FAFC] border border-slate-200 rounded-xs px-2.5 py-1.5 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-extrabold text-[#2B547E] tracking-wide uppercase text-[9.5px]">Volume &amp; Share By Brand (Bio)</span>
+              <span class="text-[8.5px] text-slate-400 font-semibold">Bio / %</span>
+            </div>
+            <div id="srRepBrandChartBox" class="grid grid-cols-1 gap-y-0.5 text-[9px]">
+              <div class="text-slate-400 text-center py-2">Klik Inquiry untuk menampilkan grafik...</div>
+            </div>
           </div>
-          <div id="srRepBrandChartBox" class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[9px]">
-            <div class="text-slate-400 col-span-2 text-center py-1">Klik Inquiry untuk melihat grafik...</div>
-          </div>
-        </div>
 
-        <!-- Grafik 3: Daily Bio Volume Spark-Bar Trend -->
-        <div class="lg:col-span-4 bg-white border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-col justify-between gap-1">
-          <div class="flex items-center justify-between">
-            <span class="font-extrabold text-[#2B547E] tracking-wide uppercase">Daily Volume Trend (Bio)</span>
-            <span id="srRepTrendRangeLabel" class="text-[9px] font-mono text-slate-500">-</span>
+          <!-- 3. Daily Volume Trend (Combo Bar + Line Trend + Tanggal di Bawah) -->
+          <div class="lg:col-span-5 bg-[#F8FAFC] border border-slate-200 rounded-xs px-2.5 py-1.5 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-0.5">
+              <span class="font-extrabold text-[#2B547E] tracking-wide uppercase text-[9.5px]">Daily Volume Trend (Bar + Line Bio)</span>
+              <span id="srRepTrendRangeLabel" class="text-[8.5px] font-mono text-slate-500">-</span>
+            </div>
+            <div id="srRepDailyChartBox" class="w-full h-[76px] flex items-center justify-center">
+              <span class="text-[9px] text-slate-400">Menunggu data Inquiry...</span>
+            </div>
           </div>
-          <div id="srRepDailyChartBox" class="h-10 flex items-end gap-0.5 pt-1 border-b border-slate-200 overflow-hidden">
-            <div class="w-full text-center text-[9px] text-slate-400 self-center">Menunggu data Inquiry...</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Summary KPI Grid (2 Baris x 6 Kolom = 12 Kartu Lengkap) -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 text-[10px] shrink-0">
-        <!-- Baris 1 -->
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME BIO</span>
-          <span id="srRepKpiBio" class="font-mono font-extrabold text-teal-700 shrink-0">0,00</span>
-        </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME PACK</span>
-          <span id="srRepKpiPack" class="font-mono font-extrabold text-blue-700 shrink-0">0</span>
-        </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL AMOUNT</span>
-          <span id="srRepKpiAmt" class="font-mono font-extrabold text-emerald-700 shrink-0">Rp 0</span>
-        </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME TSPM</span>
-          <span id="srRepKpiTspm" class="font-mono font-extrabold text-sky-700 shrink-0">0,00</span>
-        </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME PARTNER</span>
-          <span id="srRepKpiPartner" class="font-mono font-extrabold text-amber-700 shrink-0">0,00</span>
-        </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">PRODUCT ITEM</span>
-          <span id="srRepKpiProdItem" class="font-mono font-extrabold text-indigo-700 shrink-0">0</span>
-        </div>
-
-        <!-- Baris 2: ESSE -> JUARA -> OTHER TSPM -> WIN -> CLIMAX -> OTHER PARTNER -->
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME ESSE</span>
-          <span id="srRepKpiEsse" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
-        </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME JUARA</span>
-          <span id="srRepKpiJuara" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
-        </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME OTHER TSPM</span>
-          <span id="srRepKpiOtherTspm" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
-        </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME WIN</span>
-          <span id="srRepKpiWin" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
-        </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME CLIMAX</span>
-          <span id="srRepKpiClimax" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
-        </div>
-        <div class="bg-white border border-slate-300 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-          <span class="font-bold text-slate-500 truncate">TOTAL VOLUME OTHER PARTNER</span>
-          <span id="srRepKpiOtherPartner" class="font-mono font-extrabold text-slate-800 shrink-0">0,00</span>
         </div>
       </div>
 
@@ -551,6 +557,7 @@
     `;
     mainEl.appendChild(section);
     renderTableHeader();
+    ensureWakeupAudioEl();
   }
 
   function renderTableHeader() {
@@ -561,7 +568,10 @@
     ).join('')}</tr>`;
   }
 
-  function renderMiniAnalyticsCharts(metrics) {
+  // =========================================================================
+  // RENDER GRAFIK TERPADU: PIE CHART + BRAND BARS + COMBO BAR & LINE TREND
+  // =========================================================================
+  function renderUnifiedAnalyticsCharts(metrics) {
     const {
       sumBio, sumTspm, sumPartner,
       sumEsse, sumJuara, sumOtherTspm,
@@ -569,72 +579,145 @@
       dailyBioMap
     } = metrics;
 
-    // 1. Percent Contribution by Factory (TSPM vs PARTNER)
+    // 1. Factory Contribution PIE CHART (SVG)
     const factoryTotal = (sumTspm + sumPartner) || sumBio || 0;
     const pctTspm = factoryTotal > 0 ? (sumTspm / factoryTotal) * 100 : 0;
     const pctPartner = factoryTotal > 0 ? (sumPartner / factoryTotal) * 100 : 0;
 
-    const pctTspmEl = document.getElementById('srRepPctTspm');
-    const pctPartnerEl = document.getElementById('srRepPctPartner');
-    const barTspmEl = document.getElementById('srRepBarTspm');
-    const barPartnerEl = document.getElementById('srRepBarPartner');
+    const pieBox = document.getElementById('srRepFactoryPieBox');
+    const tspmTxt = document.getElementById('srRepPieTspmText');
+    const partnerTxt = document.getElementById('srRepPiePartnerText');
 
-    if (pctTspmEl) pctTspmEl.textContent = formatPercent(pctTspm);
-    if (pctPartnerEl) pctPartnerEl.textContent = formatPercent(pctPartner);
-    if (barTspmEl) {
-      barTspmEl.style.width = `${pctTspm.toFixed(2)}%`;
-      barTspmEl.textContent = pctTspm >= 14 ? formatPercent(pctTspm) : '';
-    }
-    if (barPartnerEl) {
-      barPartnerEl.style.width = `${pctPartner.toFixed(2)}%`;
-      barPartnerEl.textContent = pctPartner >= 14 ? formatPercent(pctPartner) : '';
+    if (tspmTxt) tspmTxt.textContent = `${formatBioNumber(sumTspm)} (${formatPercent(pctTspm)})`;
+    if (partnerTxt) partnerTxt.textContent = `${formatBioNumber(sumPartner)} (${formatPercent(pctPartner)})`;
+
+    if (pieBox) {
+      if (factoryTotal <= 0) {
+        pieBox.innerHTML = `
+          <svg viewBox="0 0 36 36" class="w-16 h-16 -rotate-90">
+            <circle cx="18" cy="18" r="9" fill="transparent" stroke="#E2E8F0" stroke-width="18"></circle>
+          </svg>
+        `;
+      } else {
+        const radius = 9;
+        const circumference = 2 * Math.PI * radius;
+        const tspmLen = (pctTspm / 100) * circumference;
+        const partnerLen = (pctPartner / 100) * circumference;
+
+        pieBox.innerHTML = `
+          <svg viewBox="0 0 36 36" class="w-16 h-16 -rotate-90 drop-shadow-2xs">
+            <title>TSPM: ${formatBioNumber(sumTspm)} (${formatPercent(pctTspm)}) | PARTNER: ${formatBioNumber(sumPartner)} (${formatPercent(pctPartner)})</title>
+            <circle cx="18" cy="18" r="${radius}" fill="transparent" stroke="#F59E0B" stroke-width="18"
+              stroke-dasharray="${partnerLen.toFixed(2)} ${circumference.toFixed(2)}"
+              stroke-dashoffset="${(-tspmLen).toFixed(2)}"></circle>
+            <circle cx="18" cy="18" r="${radius}" fill="transparent" stroke="#0284C7" stroke-width="18"
+              stroke-dasharray="${tspmLen.toFixed(2)} ${circumference.toFixed(2)}"
+              stroke-dashoffset="0"></circle>
+            <circle cx="18" cy="18" r="17.2" fill="none" stroke="#FFFFFF" stroke-width="0.8"></circle>
+          </svg>
+        `;
+      }
     }
 
-    // 2. Volume By Brand Family Horizontal Bars
+    // 2. Brand Family Summary & Horizontal Bars (Urutan: ESSE -> JUARA -> OTHER TSPM -> WIN -> CLIMAX -> OTHER PARTNER)
     const brandBox = document.getElementById('srRepBrandChartBox');
     if (brandBox) {
       const items = [
         { name: 'ESSE', val: sumEsse, color: 'bg-sky-600' },
-        { name: 'WIN', val: sumWin, color: 'bg-amber-500' },
         { name: 'JUARA', val: sumJuara, color: 'bg-blue-500' },
-        { name: 'CLIMAX', val: sumClimax, color: 'bg-orange-500' },
         { name: 'OTHER TSPM', val: sumOtherTspm, color: 'bg-cyan-600' },
+        { name: 'WIN', val: sumWin, color: 'bg-amber-500' },
+        { name: 'CLIMAX', val: sumClimax, color: 'bg-orange-500' },
         { name: 'OTHER PARTNER', val: sumOtherPartner, color: 'bg-rose-500' }
       ];
       const baseTotal = sumBio || 1;
       brandBox.innerHTML = items.map(it => {
         const pct = sumBio > 0 ? (it.val / baseTotal) * 100 : 0;
         return `
-          <div class="flex items-center gap-1.5 min-w-0">
-            <span class="w-20 font-bold text-slate-600 truncate shrink-0" title="${it.name}">${it.name}</span>
-            <div class="flex-1 h-2 bg-slate-100 rounded-xs overflow-hidden border border-slate-200">
+          <div class="flex items-center gap-1.5 min-w-0 leading-tight">
+            <span class="w-[86px] font-bold text-slate-600 truncate shrink-0" title="${it.name}">${it.name}</span>
+            <div class="flex-1 h-2 bg-slate-200/80 rounded-xs overflow-hidden">
               <div class="h-full ${it.color} transition-all duration-300" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
             </div>
-            <span class="w-10 text-right font-mono font-bold text-slate-700 shrink-0">${pct.toFixed(1)}%</span>
+            <span class="w-12 text-right font-mono font-extrabold text-slate-800 shrink-0">${formatBioNumber(it.val)}</span>
+            <span class="w-9 text-right font-mono text-slate-500 shrink-0">(${pct.toFixed(0)}%)</span>
           </div>
         `;
       }).join('');
     }
 
-    // 3. Daily Volume Trend Bars
+    // 3. Daily Volume Trend: Combo Bar + Line Trend + Tanggal di Bawah
     const dailyBox = document.getElementById('srRepDailyChartBox');
     const trendLbl = document.getElementById('srRepTrendRangeLabel');
     if (dailyBox) {
       const sortedDates = Object.keys(dailyBioMap || {}).sort();
       if (sortedDates.length === 0) {
         if (trendLbl) trendLbl.textContent = '-';
-        dailyBox.innerHTML = `<div class="w-full text-center text-[9px] text-slate-400 self-center">Tidak ada data harian</div>`;
+        dailyBox.innerHTML = `<span class="text-[9px] text-slate-400">Tidak ada data harian</span>`;
       } else {
         const firstD = sortedDates[0].split('-').reverse().join('/');
         const lastD = sortedDates[sortedDates.length - 1].split('-').reverse().join('/');
-        if (trendLbl) trendLbl.textContent = `${firstD} - ${lastD} (${sortedDates.length} hari)`;
+        if (trendLbl) trendLbl.textContent = `${firstD} - ${lastD} (${sortedDates.length}d)`;
+
+        const n = sortedDates.length;
         const maxVal = Math.max(...sortedDates.map(d => dailyBioMap[d] || 0), 0.01);
-        dailyBox.innerHTML = sortedDates.map(d => {
-          const v = dailyBioMap[d] || 0;
-          const hPct = Math.max(8, Math.round((v / maxVal) * 100));
-          const labelDate = d.split('-').reverse().join('/');
-          return `<div title="${labelDate}: ${formatBioNumber(v)} Bio" class="flex-1 min-w-[3px] bg-gradient-to-t from-[#0284C7] to-[#38BDF8] hover:from-emerald-600 hover:to-emerald-400 rounded-t-[1px] transition-all" style="height:${hPct}%"></div>`;
+
+        const svgW = Math.max(260, n * 24);
+        const svgH = 74;
+        const padLeft = 8;
+        const padRight = 8;
+        const padTop = 10;
+        const padBottom = 16;
+        const chartW = svgW - padLeft - padRight;
+        const chartH = svgH - padTop - padBottom;
+        const slotW = chartW / n;
+        const barW = Math.min(16, Math.max(4, slotW * 0.56));
+        const labelStep = n <= 12 ? 1 : (n <= 20 ? 2 : 3);
+
+        const points = sortedDates.map((d, idx) => {
+          const val = dailyBioMap[d] || 0;
+          const cx = padLeft + idx * slotW + slotW / 2;
+          const barH = Math.max(2, (val / maxVal) * chartH);
+          const cy = padTop + (chartH - barH);
+          const ddmm = `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+          const fullDate = d.split('-').reverse().join('/');
+          return { d, val, cx, cy, barH, ddmm, fullDate, idx };
+        });
+
+        const polylineStr = points.map(p => `${p.cx.toFixed(1)},${p.cy.toFixed(1)}`).join(' ');
+
+        const barsSvg = points.map(p => `
+          <rect x="${(p.cx - barW / 2).toFixed(1)}" y="${p.cy.toFixed(1)}" width="${barW.toFixed(1)}" height="${p.barH.toFixed(1)}"
+            rx="1" fill="#BAE6FD" stroke="#38BDF8" stroke-width="0.6">
+            <title>${p.fullDate}: ${formatBioNumber(p.val)} Bio</title>
+          </rect>
+        `).join('');
+
+        const lineSvg = points.length > 1
+          ? `<polyline fill="none" stroke="#0284C7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${polylineStr}" />`
+          : '';
+
+        const dotsSvg = points.map(p => `
+          <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.3" fill="#0F172A" stroke="#38BDF8" stroke-width="1">
+            <title>${p.fullDate}: ${formatBioNumber(p.val)} Bio</title>
+          </circle>
+        `).join('');
+
+        const labelsSvg = points.map(p => {
+          const showLbl = (p.idx % labelStep === 0) || (p.idx === n - 1);
+          if (!showLbl) return '';
+          return `<text x="${p.cx.toFixed(1)}" y="${svgH - 3}" text-anchor="middle" font-size="7.5" font-family="monospace" font-weight="700" fill="#475569">${p.ddmm}</text>`;
         }).join('');
+
+        dailyBox.innerHTML = `
+          <svg viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none" class="w-full h-full overflow-visible">
+            <line x1="${padLeft}" y1="${padTop + chartH}" x2="${svgW - padRight}" y2="${padTop + chartH}" stroke="#CBD5E1" stroke-width="0.8" />
+            ${barsSvg}
+            ${lineSvg}
+            ${dotsSvg}
+            ${labelsSvg}
+          </svg>
+        `;
       }
     }
   }
@@ -792,23 +875,16 @@
     if (custInp) custInp.value = '';
     if (compInp) compInp.value = '';
 
-    const bioIds = [
-      'srRepKpiBio', 'srRepKpiTspm', 'srRepKpiPartner',
-      'srRepKpiEsse', 'srRepKpiJuara', 'srRepKpiOtherTspm',
-      'srRepKpiWin', 'srRepKpiClimax', 'srRepKpiOtherPartner'
-    ];
-    bioIds.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = '0,00';
-    });
+    const bioEl = document.getElementById('srRepKpiBio');
     const packEl = document.getElementById('srRepKpiPack');
     const prodEl = document.getElementById('srRepKpiProdItem');
     const amtEl = document.getElementById('srRepKpiAmt');
+    if (bioEl) bioEl.textContent = '0,00';
     if (packEl) packEl.textContent = '0';
     if (prodEl) prodEl.textContent = '0';
     if (amtEl) amtEl.textContent = 'Rp 0';
 
-    renderMiniAnalyticsCharts({
+    renderUnifiedAnalyticsCharts({
       sumBio: 0, sumTspm: 0, sumPartner: 0,
       sumEsse: 0, sumJuara: 0, sumOtherTspm: 0,
       sumWin: 0, sumClimax: 0, sumOtherPartner: 0,
@@ -906,6 +982,7 @@
 
   window.runSalesReportInquiry = async function (appendMore = false) {
     injectSalesReportSection();
+    ensureWakeupAudioEl();
 
     const inqBtn = document.getElementById('srRepInquiryBtn');
     const inqLbl = document.getElementById('srRepInquiryLabel');
@@ -1045,17 +1122,9 @@
       document.getElementById('srRepKpiBio').textContent = formatBioNumber(sumBio);
       document.getElementById('srRepKpiPack').textContent = String(Math.round(sumPack));
       document.getElementById('srRepKpiAmt').textContent = 'Rp ' + sumAmt.toLocaleString('id-ID');
-      document.getElementById('srRepKpiTspm').textContent = formatBioNumber(sumTspm);
-      document.getElementById('srRepKpiPartner').textContent = formatBioNumber(sumPartner);
       document.getElementById('srRepKpiProdItem').textContent = uniqueProductSet.size.toLocaleString('id-ID');
-      document.getElementById('srRepKpiEsse').textContent = formatBioNumber(sumEsse);
-      document.getElementById('srRepKpiJuara').textContent = formatBioNumber(sumJuara);
-      document.getElementById('srRepKpiOtherTspm').textContent = formatBioNumber(sumOtherTspm);
-      document.getElementById('srRepKpiWin').textContent = formatBioNumber(sumWin);
-      document.getElementById('srRepKpiClimax').textContent = formatBioNumber(sumClimax);
-      document.getElementById('srRepKpiOtherPartner').textContent = formatBioNumber(sumOtherPartner);
 
-      renderMiniAnalyticsCharts({
+      renderUnifiedAnalyticsCharts({
         sumBio, sumTspm, sumPartner,
         sumEsse, sumJuara, sumOtherTspm,
         sumWin, sumClimax, sumOtherPartner,

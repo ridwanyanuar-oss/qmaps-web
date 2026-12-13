@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (HOLOGRAM PRO ANALYTICS)
+// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (HOLOGRAM + REC & WA)
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
@@ -25,6 +25,9 @@
     activeSlide: 1,          // 1: Overview & Trend | 2: Brand All & Top 10 | 3: Region, WH & CH DoD
     vScrollRaf: null,
     lastVRange: { start: -1, end: -1, total: -1 },
+    isRecordingVideo: false,
+    lastRecordedImageBlob: null,
+    lastRecordedVideoBlob: null,
     multiFilters: {
       wh: new Set(),
       ch: new Set(),
@@ -60,13 +63,14 @@
   ];
 
   // =========================================================================
-  // CSS CRISP HOLOGRAM, PROGRESSIVE REVEAL & REALISTIC VOLUMETRIC PROJECTOR
+  // CSS TRANSPARENT HOLOGRAM, PROGRESSIVE REVEAL & VOLUMETRIC PROJECTOR
   // =========================================================================
   function injectHighlightStyles() {
     if (document.getElementById('srRepHighlightStyles')) return;
     const styleEl = document.createElement('style');
     styleEl.id = 'srRepHighlightStyles';
     styleEl.textContent = `
+      /* Transparent Hologram Overlay di Atas Dashboard Shell */
       #srRepHoloOverlay {
         position: absolute;
         inset: 0;
@@ -76,13 +80,15 @@
         display: none;
         flex-direction: column;
         justify-content: space-between;
-        padding: 10px 14px 0 14px;
+        padding: 8px 14px 0 14px;
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         text-rendering: optimizeLegibility;
         background:
-          radial-gradient(ellipse 75% 42% at 50% 100%, rgba(56, 189, 248, 0.28) 0%, rgba(14, 116, 144, 0.14) 40%, rgba(6, 14, 28, 0.96) 76%, #040914 100%);
+          radial-gradient(ellipse 80% 35% at 50% 100%, rgba(56, 189, 248, 0.24) 0%, rgba(14, 116, 144, 0.08) 45%, rgba(6, 14, 28, 0.28) 100%);
+        backdrop-filter: blur(2.5px);
+        -webkit-backdrop-filter: blur(2.5px);
         overflow: hidden;
         contain: layout paint;
       }
@@ -95,13 +101,22 @@
         to { opacity: 1; }
       }
 
-      /* Panel Kaca Tajam Anti-Blur */
+      /* Top Command Header Translucent */
+      .sr-holo-topbar {
+        background: linear-gradient(180deg, rgba(7, 17, 32, 0.88) 0%, rgba(10, 24, 44, 0.82) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.38);
+        border-radius: 10px;
+        padding: 6px 10px;
+        box-shadow: 0 4px 18px rgba(2, 8, 20, 0.35);
+      }
+
+      /* Panel Kaca Hologram Transparan Tajam */
       .sr-holo-glass {
         position: relative;
         z-index: 2;
-        background: linear-gradient(165deg, rgba(16, 36, 60, 0.88) 0%, rgba(9, 21, 38, 0.94) 100%);
-        border: 1px solid rgba(56, 189, 248, 0.34);
-        box-shadow: 0 4px 16px rgba(2, 8, 20, 0.5), inset 0 1px 0 rgba(186, 230, 253, 0.18);
+        background: linear-gradient(165deg, rgba(11, 26, 46, 0.82) 0%, rgba(7, 17, 32, 0.88) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.42);
+        box-shadow: 0 6px 20px rgba(2, 8, 20, 0.32), inset 0 1px 0 rgba(186, 230, 253, 0.22);
       }
 
       .sr-num {
@@ -109,13 +124,13 @@
         letter-spacing: -0.01em;
       }
 
-      /* Mode Presentasi: Item tersembunyi sebelum dibacakan, muncul instan saat diucapkan, tetap stay setelah selesai */
+      /* Progressive Reveal 1-per-1 Saat Presentasi Berjalan */
       .sr-pres-item {
         transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.14s ease-out, box-shadow 0.14s ease-out;
       }
       #srRepHoloOverlay.sr-pres-mode .sr-pres-item:not(.sr-pres-revealed) {
-        opacity: 0.04;
-        transform: translateY(8px) scale(0.985);
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
         pointer-events: none;
       }
       #srRepHoloOverlay.sr-pres-mode .sr-pres-item.sr-pres-revealed {
@@ -127,7 +142,7 @@
       .sr-laser-active {
         z-index: 20 !important;
         border-color: #FB7185 !important;
-        box-shadow: 0 0 0 1.5px rgba(251, 113, 133, 0.95), 0 0 18px rgba(244, 63, 94, 0.38) !important;
+        box-shadow: 0 0 0 1.5px rgba(251, 113, 133, 0.95), 0 0 18px rgba(244, 63, 94, 0.4) !important;
       }
 
       /* Realistic Volumetric Projector Light Bar di Dasar Layar */
@@ -135,7 +150,7 @@
         position: relative;
         z-index: 3;
         width: 100%;
-        height: 20px;
+        height: 18px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -145,8 +160,8 @@
       }
       .sr-projector-cone {
         width: 68%;
-        height: 15px;
-        background: conic-gradient(from 180deg at 50% 100%, transparent 125deg, rgba(125, 211, 252, 0.18) 162deg, rgba(224, 242, 254, 0.42) 180deg, rgba(125, 211, 252, 0.18) 198deg, transparent 235deg);
+        height: 13px;
+        background: conic-gradient(from 180deg at 50% 100%, transparent 125deg, rgba(125, 211, 252, 0.22) 162deg, rgba(224, 242, 254, 0.48) 180deg, rgba(125, 211, 252, 0.22) 198deg, transparent 235deg);
         filter: blur(2px);
       }
       .sr-projector-lens-bar {
@@ -162,7 +177,7 @@
       .sr-projector-housing {
         width: 38%;
         min-width: 270px;
-        height: 4.5px;
+        height: 4px;
         background: linear-gradient(180deg, #1E293B 0%, #090D16 100%);
         border-top: 1px solid rgba(148, 163, 184, 0.45);
         border-radius: 4px 4px 0 0;
@@ -339,14 +354,461 @@
   }
 
   // =========================================================================
-  // SLIDE SWITCHER (3 SLIDE) & FULLSCREEN HOLOGRAM SHOW/HIDE
+  // RECORD IMAGE (3 SLIDE), RECORD VIDEO (3 SLIDE) & SHARE TO WHATSAPP
+  // =========================================================================
+  function drawSlideCanvasFrame(ctx, W, H, slideIdx, m) {
+    // Background gelap elegan untuk export media agar kontras tinggi saat dibagikan di WA
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, '#071224');
+    bgGrad.addColorStop(0.55, '#0C1E38');
+    bgGrad.addColorStop(1, '#050B16');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Top Header Banner
+    ctx.fillStyle = 'rgba(14, 116, 144, 0.28)';
+    ctx.fillRect(24, 18, W - 48, 54);
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(24, 18, W - 48, 54);
+
+    ctx.fillStyle = '#67E8F9';
+    ctx.font = 'bold 13px Inter, sans-serif';
+    ctx.fillText(`BIO SALES PERFORMANCE • SLIDE ${slideIdx} OF 3`, 40, 41);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 18px Inter, sans-serif';
+    const slideTitles = {
+      1: '1. OVERVIEW, WORKING DAY EOM PROJECTION & TREND',
+      2: '2. DETAIL PERFORMANCE BY BRAND ALL & TOP 10',
+      3: '3. REGION (WS & NON WS), WAREHOUSE & CHANNEL DoD'
+    };
+    ctx.fillText(slideTitles[slideIdx] || '', 40, 62);
+
+    ctx.fillStyle = '#BAE6FD';
+    ctx.font = 'bold 13px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${formatIsoToSlash(m.dateFrom)} - ${formatIsoToSlash(m.dateTo)}`, W - 40, 41);
+    ctx.fillStyle = '#FDE68A';
+    ctx.fillText(m.filterInfo?.badgeText || 'Scope: ALL Data', W - 40, 62);
+    ctx.textAlign = 'left';
+
+    const drawGlassBox = (x, y, w, h, title, borderCol = 'rgba(56,189,248,0.45)') => {
+      ctx.fillStyle = 'rgba(15, 34, 58, 0.88)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = borderCol;
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(x, y, w, h);
+      if (title) {
+        ctx.fillStyle = '#7DD3FC';
+        ctx.font = 'bold 12px Inter, sans-serif';
+        ctx.fillText(title, x + 14, y + 22);
+      }
+    };
+
+    const baseTotal = m.sumBio || 1;
+
+    if (slideIdx === 1) {
+      // 4 KPI Cards
+      const kpis = [
+        { title: 'TOTAL VOLUME BIO', val: formatBioNumber(m.sumBio), sub: `vs LY: ${formatBioNumber(m.periodSameLyBio)}`, col: '#34D399' },
+        { title: `POTENSI CLOSING ${m.eomProj?.monthName?.toUpperCase() || 'EOM'}`, val: formatBioNumber(m.eomProj?.projectedBio || 0), sub: `${m.eomProj?.elapsedWD || 0}/${m.eomProj?.totalWD || 0} WD • Avg ${formatBioNumber(m.eomProj?.avgPerWd || 0)}/WD`, col: '#38BDF8' },
+        { title: 'TOTAL VOLUME PACK', val: Math.round(m.sumPack).toLocaleString('id-ID'), sub: `${m.totalRows.toLocaleString('id-ID')} trx • ${m.uniqueCount} SKUs`, col: '#FFFFFF' },
+        { title: 'TOTAL AMOUNT (IDR)', val: `Rp ${Math.round(m.sumAmt).toLocaleString('id-ID')}`, sub: 'Gross Revenue', col: '#FBBF24' }
+      ];
+      const cw = (W - 48 - 36) / 4;
+      kpis.forEach((k, i) => {
+        const kx = 24 + i * (cw + 12);
+        drawGlassBox(kx, 88, cw, 88, k.title);
+        ctx.fillStyle = k.col;
+        ctx.font = 'bold 22px monospace';
+        ctx.fillText(k.val, kx + 14, 134);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '11px Inter, sans-serif';
+        ctx.fillText(k.sub, kx + 14, 158);
+      });
+
+      // Lower 3 Panels
+      const py = 192;
+      const ph = H - py - 24;
+      // Col 1: Factory, CH & WH
+      drawGlassBox(24, py, 330, ph, 'FACTORY, CH & ALL WAREHOUSE');
+      const pctT = ((m.sumTspm / baseTotal) * 100).toFixed(1);
+      const pctP = ((m.sumPartner / baseTotal) * 100).toFixed(1);
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(`TSPM   : ${formatBioNumber(m.sumTspm)} (${pctT}%)`, 38, py + 52);
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillText(`PARTNER: ${formatBioNumber(m.sumPartner)} (${pctP}%)`, 38, py + 74);
+
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = 'bold 11px Inter, sans-serif';
+      ctx.fillText('CHANNEL (CH):', 38, py + 106);
+      (m.chList || []).slice(0, 3).forEach((c, idx) => {
+        const cp = ((c.bio / baseTotal) * 100).toFixed(1);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '12px monospace';
+        ctx.fillText(`• ${c.name}: ${formatBioNumber(c.bio)} (${cp}%)`, 38, py + 126 + idx * 20);
+      });
+
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = 'bold 11px Inter, sans-serif';
+      ctx.fillText('WAREHOUSE (WH):', 38, py + 196);
+      (m.whList || []).slice(0, 6).forEach((w, idx) => {
+        const wp = ((w.bio / baseTotal) * 100).toFixed(1);
+        ctx.fillStyle = '#E2E8F0';
+        ctx.font = '11.5px monospace';
+        ctx.fillText(`#${idx + 1} ${w.name.slice(0, 16)}: ${formatBioNumber(w.bio)} (${wp}%)`, 38, py + 216 + idx * 20);
+      });
+
+      // Col 2: Brand Family Share
+      drawGlassBox(368, py, 410, ph, 'VOLUME & SHARE BY BRAND FAMILY');
+      const fams = [
+        { n: 'ESSE (TSPM)', v: m.sumEsse, c: '#38BDF8' },
+        { n: 'WIN (PARTNER)', v: m.sumWin, c: '#FBBF24' },
+        { n: 'CLIMAX (PARTNER)', v: m.sumClimax, c: '#F59E0B' },
+        { n: 'JUARA (TSPM)', v: m.sumJuara, c: '#60A5FA' },
+        { n: 'OTHER TSPM', v: m.sumOtherTspm, c: '#0284C7' },
+        { n: 'OTHER PARTNER', v: m.sumOtherPartner, c: '#D97706' }
+      ];
+      fams.forEach((f, idx) => {
+        const fy = py + 54 + idx * 44;
+        const fp = (f.v / baseTotal) * 100;
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = 'bold 12px Inter, sans-serif';
+        ctx.fillText(f.n, 382, fy);
+        ctx.textAlign = 'right';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(`${formatBioNumber(f.v)} (${fp.toFixed(1)}%)`, 762, fy);
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = '#1E293B';
+        ctx.fillRect(382, fy + 8, 380, 10);
+        ctx.fillStyle = f.c;
+        ctx.fillRect(382, fy + 8, Math.max(2, (Math.min(100, fp) / 100) * 380), 10);
+      });
+
+      // Col 3: Trend & YTD
+      drawGlassBox(792, py, W - 816, ph, `VOLUME TREND & YTD ${m.ytdYear} VS ${m.ytdPrevYear}`);
+      ctx.fillStyle = '#34D399';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(`YTD ${m.ytdYear}: ${formatBioNumber(m.ytdBio)} Bio`, 806, py + 52);
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText(`YTD ${m.ytdPrevYear}: ${formatBioNumber(m.ytdLastYearBio)} Bio`, 806, py + 74);
+
+      const tData = buildAggregatedTrendSeries(m.dailyBioMap, m.dateFrom, m.dateTo, m.eomProj);
+      const bkts = tData.buckets.slice(-12);
+      if (bkts.length > 0) {
+        const maxV = Math.max(...bkts.map(b => b.val), 1);
+        const gx = 812;
+        const gy = py + 115;
+        const gw = W - 848;
+        const gh = ph - 155;
+        const step = gw / bkts.length;
+        bkts.forEach((b, i) => {
+          const bh = Math.max(4, (b.val / maxV) * gh);
+          const bx = gx + i * step + step * 0.2;
+          const bw = step * 0.6;
+          const by = gy + gh - bh;
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 10px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(formatBioNumber(b.val), bx + bw / 2, by - 5);
+          ctx.fillStyle = '#BAE6FD';
+          ctx.fillText(b.shortLabel, bx + bw / 2, gy + gh + 16);
+        });
+        ctx.textAlign = 'left';
+      }
+    } else if (slideIdx === 2) {
+      const py = 88;
+      const ph = H - py - 24;
+      drawGlassBox(24, py, 740, ph, `TOP 14 BRAND PERFORMANCE (${m.allBrandList.length} ACTIVE SKUs)`);
+      (m.allBrandList || []).slice(0, 14).forEach((b, idx) => {
+        const ry = py + 48 + idx * 34;
+        const bp = (b.bio / baseTotal) * 100;
+        ctx.fillStyle = '#38BDF8';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(`#${idx + 1}`, 38, ry);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 12px Inter, sans-serif';
+        ctx.fillText(b.name.slice(0, 26), 72, ry);
+
+        ctx.fillStyle = '#1E293B';
+        ctx.fillRect(300, ry - 10, 260, 11);
+        ctx.fillStyle = b.factory === 'TSPM' ? '#38BDF8' : '#FBBF24';
+        ctx.fillRect(300, ry - 10, Math.max(2, (Math.min(100, bp) / 100) * 260), 11);
+
+        ctx.fillStyle = '#FDE68A';
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${formatBioNumber(b.bio)} (${bp.toFixed(1)}%)`, 748, ry);
+        ctx.textAlign = 'left';
+      });
+
+      drawGlassBox(780, py, W - 804, ph, 'BRAND PORTFOLIO & TOP 10 INSIGHT', 'rgba(52,211,153,0.45)');
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(`Top 10 Contribution Share: ${(m.top10SharePct || 0).toFixed(1)}%`, 796, py + 54);
+
+      if (m.topRisingBrand) {
+        ctx.fillStyle = '#34D399';
+        ctx.font = 'bold 12.5px Inter, sans-serif';
+        ctx.fillText(`▲ TOP 10 NAIK: ${m.topRisingBrand.brand}`, 796, py + 92);
+        ctx.font = '12px monospace';
+        ctx.fillText(`+${formatBioNumber(m.topRisingBrand.delta)} Bio (+${Math.min(999, m.topRisingBrand.growthPct).toFixed(1)}%)`, 796, py + 112);
+      }
+      if (m.topDecliningBrand) {
+        ctx.fillStyle = '#FB7185';
+        ctx.font = 'bold 12.5px Inter, sans-serif';
+        ctx.fillText(`▼ TOP 10 TURUN: ${m.topDecliningBrand.brand}`, 796, py + 148);
+        ctx.font = '12px monospace';
+        ctx.fillText(`${formatBioNumber(m.topDecliningBrand.delta)} Bio (-${Math.min(100, Math.abs(m.topDecliningBrand.growthPct)).toFixed(1)}%)`, 796, py + 168);
+      }
+    } else {
+      const py = 88;
+      const ph = H - py - 24;
+      const colW = (W - 48 - 24) / 3;
+
+      // Col 1: Region DoD
+      drawGlassBox(24, py, colW, ph, 'ALL REGION & PER REGION (DoD)');
+      (m.regionList || []).slice(0, 13).forEach((rg, idx) => {
+        const ry = py + 48 + idx * 35;
+        const rp = (rg.bio / baseTotal) * 100;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(`#${idx + 1} ${rg.name}`, 38, ry);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FDE68A';
+        ctx.fillText(`${formatBioNumber(rg.bio)} (${rp.toFixed(1)}%)`, 24 + colW - 14, ry);
+        ctx.textAlign = 'left';
+      });
+
+      // Col 2: Top 5 REG WS & Top 5 REG NON WS
+      drawGlassBox(24 + colW + 12, py, colW, ph, 'TOP 5 REG WS & TOP 5 REG NON WS', 'rgba(251,191,36,0.45)');
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = 'bold 12px Inter, sans-serif';
+      ctx.fillText('TOP 5 REGION WS:', 38 + colW + 12, py + 48);
+      (m.regWsList || []).slice(0, 5).forEach((r, idx) => {
+        const ry = py + 72 + idx * 32;
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '12px monospace';
+        ctx.fillText(`#${idx + 1} ${r.name}: ${formatBioNumber(r.bio)} Bio`, 38 + colW + 12, ry);
+      });
+
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = 'bold 12px Inter, sans-serif';
+      ctx.fillText('TOP 5 REGION NON WS:', 38 + colW + 12, py + 256);
+      (m.regNonWsList || []).slice(0, 5).forEach((r, idx) => {
+        const ry = py + 280 + idx * 32;
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '12px monospace';
+        ctx.fillText(`#${idx + 1} ${r.name}: ${formatBioNumber(r.bio)} Bio`, 38 + colW + 12, ry);
+      });
+
+      // Col 3: WH & CH DoD
+      drawGlassBox(24 + (colW + 12) * 2, py, colW, ph, 'WAREHOUSE & CHANNEL (CH) DoD', 'rgba(52,211,153,0.45)');
+      (m.whList || []).slice(0, 8).forEach((w, idx) => {
+        const ry = py + 48 + idx * 34;
+        const wp = (w.bio / baseTotal) * 100;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(`#${idx + 1} ${w.name.slice(0, 15)}`, 38 + (colW + 12) * 2, ry);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#34D399';
+        ctx.fillText(`${formatBioNumber(w.bio)} (${wp.toFixed(1)}%)`, W - 38, ry);
+        ctx.textAlign = 'left';
+      });
+    }
+  }
+
+  async function generateThreeSlideCompositeImageBlob() {
+    if (!srState.lastMetrics) return null;
+    const W = 1280;
+    const singleH = 620;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = singleH * 3;
+    const ctx = canvas.getContext('2d');
+
+    for (let s = 1; s <= 3; s++) {
+      ctx.save();
+      ctx.translate(0, (s - 1) * singleH);
+      drawSlideCanvasFrame(ctx, W, singleH, s, srState.lastMetrics);
+      ctx.restore();
+    }
+
+    return new Promise(resolve => canvas.toBlob(blob => resolve(blob), 'image/png', 0.95));
+  }
+
+  async function generateThreeSlideVideoBlob() {
+    if (!srState.lastMetrics) return null;
+    const W = 1280;
+    const H = 640;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    const stream = canvas.captureStream(30);
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+      ? 'video/webm;codecs=vp9'
+      : 'video/webm';
+    const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 3_500_000 });
+    const chunks = [];
+    recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+    const recDonePromise = new Promise(resolve => {
+      recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }));
+    });
+
+    recorder.start();
+    // Rekam Slide 1 -> Slide 2 -> Slide 3 (masing-masing 2.4 detik)
+    for (let s = 1; s <= 3; s++) {
+      window.switchDashboardSlide(s, false, true);
+      const startT = performance.now();
+      while (performance.now() - startT < 2400) {
+        drawSlideCanvasFrame(ctx, W, H, s, srState.lastMetrics);
+        await new Promise(r => requestAnimationFrame(r));
+      }
+    }
+    recorder.stop();
+    const blob = await recDonePromise;
+    window.switchDashboardSlide(1, false, false);
+    return blob;
+  }
+
+  function buildWhatsAppShareSummaryText(m) {
+    const scope = m.filterInfo?.badgeText || 'Scope: ALL Data';
+    const eomLine = m.eomProj
+      ? `\n📈 Potensi Closing ${m.eomProj.monthName}: *${formatBioNumber(m.eomProj.projectedBio)} Bio* (${m.eomProj.elapsedWD}/${m.eomProj.totalWD} WD)`
+      : '';
+    return `*ANALYTICAL ASSISTANT*\n` +
+      `📅 Periode: ${formatIsoToSlash(m.dateFrom)} - ${formatIsoToSlash(m.dateTo)}\n` +
+      `🎯 ${scope}\n` +
+      `• Total Volume Bio: *${formatBioNumber(m.sumBio)} Bio*\n` +
+      `• Total Volume Pack: *${Math.round(m.sumPack).toLocaleString('id-ID')} Pack*\n` +
+      `• Total Amount: *Rp ${Math.round(m.sumAmt).toLocaleString('id-ID')}*` +
+      eomLine;
+  }
+
+  function triggerDownloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  window.recordThreeSlideImage = async function () {
+    if (!srState.hasQueried || !srState.lastMetrics || srState.lastMetrics.totalRows === 0) {
+      if (typeof showToast === 'function') showToast('Klik Inquiry terlebih dahulu sebelum Record Image.', 'warning');
+      return;
+    }
+    const btn = document.getElementById('srRepRecImgBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const blob = await generateThreeSlideCompositeImageBlob();
+      if (blob) {
+        srState.lastRecordedImageBlob = blob;
+        const fname = `Bio_Sales_3Slide_${srState.lastMetrics.dateTo}.png`;
+        triggerDownloadBlob(blob, fname);
+        if (typeof showToast === 'function') showToast('Image 3 Slide berhasil direkam & diunduh!', 'success');
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.recordThreeSlideVideo = async function () {
+    if (srState.isRecordingVideo) return;
+    if (!srState.hasQueried || !srState.lastMetrics || srState.lastMetrics.totalRows === 0) {
+      if (typeof showToast === 'function') showToast('Klik Inquiry terlebih dahulu sebelum Record Video.', 'warning');
+      return;
+    }
+    const btn = document.getElementById('srRepRecVidBtn');
+    const lbl = document.getElementById('srRepRecVidLabel');
+    srState.isRecordingVideo = true;
+    if (btn) btn.disabled = true;
+    if (lbl) lbl.textContent = 'Recording 3 Slides...';
+    try {
+      const blob = await generateThreeSlideVideoBlob();
+      if (blob) {
+        srState.lastRecordedVideoBlob = blob;
+        const fname = `Bio_Sales_3Slide_${srState.lastMetrics.dateTo}.webm`;
+        triggerDownloadBlob(blob, fname);
+        if (typeof showToast === 'function') showToast('Video 3 Slide berhasil direkam & diunduh!', 'success');
+      }
+    } finally {
+      srState.isRecordingVideo = false;
+      if (btn) btn.disabled = false;
+      if (lbl) lbl.textContent = 'Record Video';
+    }
+  };
+
+  window.toggleWaShareMenu = function (e) {
+    if (e) e.stopPropagation();
+    const menu = document.getElementById('srRepWaShareDropdown');
+    if (menu) menu.classList.toggle('hidden');
+  };
+
+  window.shareThreeSlideToWhatsApp = async function (mediaType = 'image') {
+    const menu = document.getElementById('srRepWaShareDropdown');
+    if (menu) menu.classList.add('hidden');
+
+    if (!srState.hasQueried || !srState.lastMetrics || srState.lastMetrics.totalRows === 0) {
+      if (typeof showToast === 'function') showToast('Klik Inquiry terlebih dahulu sebelum Share ke WhatsApp.', 'warning');
+      return;
+    }
+
+    const shareText = buildWhatsAppShareSummaryText(srState.lastMetrics);
+    let blob = null;
+    let filename = '';
+
+    if (mediaType === 'video') {
+      if (typeof showToast === 'function') showToast('Menyiapkan video 3 slide untuk WhatsApp...', 'info');
+      blob = srState.lastRecordedVideoBlob || (await generateThreeSlideVideoBlob());
+      srState.lastRecordedVideoBlob = blob;
+      filename = `Bio_Sales_3Slide_${srState.lastMetrics.dateTo}.webm`;
+    } else {
+      blob = srState.lastRecordedImageBlob || (await generateThreeSlideCompositeImageBlob());
+      srState.lastRecordedImageBlob = blob;
+      filename = `Bio_Sales_3Slide_${srState.lastMetrics.dateTo}.png`;
+    }
+
+    if (blob) {
+      const file = new File([blob], filename, { type: blob.type });
+      // Coba Native Web Share dengan lampiran file (bekerja langsung di Android/iOS/Windows Share)
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: 'ANALYTICAL ASSISTANT',
+            text: shareText
+          });
+          return;
+        } catch (_) {}
+      }
+      // Fallback Desktop: Unduh file otomatis & buka WhatsApp dengan ringkasan teks
+      triggerDownloadBlob(blob, filename);
+    }
+
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(shareText + `\n\n(Lampirkan file ${filename} yang baru terunduh)`)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  // =========================================================================
+  // SLIDE SWITCHER (3 SLIDE) & TRANSPARENT HOLOGRAM PLAY/BACK
   // =========================================================================
   window.switchDashboardSlide = function (slideNum, isUserClick = false, withWoosh = true) {
     const targetSlide = Number(slideNum) || 1;
     const changed = srState.activeSlide !== targetSlide;
     if (isUserClick) {
       srState.manualSlideOverride = true;
-      // Jika user mengklik tab slide secara manual saat presentasi, tampilkan semua isi slide tersebut
       setPresentationProgressiveMode(false);
     }
     srState.activeSlide = targetSlide;
@@ -365,8 +827,8 @@
       }
       if (tabBtn) {
         tabBtn.className = isMatch
-          ? 'px-3.5 py-1 rounded-full bg-cyan-500/25 text-cyan-200 border border-cyan-300 font-bold text-[11px] cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.3)]'
-          : 'px-3.5 py-1 rounded-full bg-slate-900/75 hover:bg-cyan-950/75 text-slate-300 hover:text-cyan-200 border border-cyan-500/30 font-semibold text-[11px] cursor-pointer transition-colors';
+          ? 'px-3.5 py-1 rounded-full bg-cyan-500/30 text-cyan-100 border border-cyan-300 font-bold text-[11px] cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.3)]'
+          : 'px-3.5 py-1 rounded-full bg-slate-950/75 hover:bg-cyan-950/80 text-slate-200 hover:text-cyan-200 border border-cyan-500/35 font-semibold text-[11px] cursor-pointer transition-colors';
       }
     }
   };
@@ -416,7 +878,7 @@
     const limitDay = upToDay !== null ? Math.min(daysInMonth, Math.max(1, upToDay)) : daysInMonth;
     let wdCount = 0;
     for (let d = 1; d <= limitDay; d++) {
-      const dow = new Date(year, month1Based - 1, d).getDay(); // 0 = Minggu
+      const dow = new Date(year, month1Based - 1, d).getDay();
       if (dow !== 0) wdCount++;
     }
     return { wdCount, daysInMonth };
@@ -468,36 +930,32 @@
       if (gran.mode === 'YEAR') {
         const key = y;
         if (!bucketMap[key]) {
-          bucketMap[key] = { key, shortLabel: y, fullLabel: `Tahun ${y}`, spokenLabel: `tahun ${y}`, val: 0, wdSet: new Set() };
+          bucketMap[key] = { key, shortLabel: y, fullLabel: `Tahun ${y}`, spokenLabel: `tahun ${y}`, val: 0 };
         }
         bucketMap[key].val += val;
-        bucketMap[key].wdSet.add(d);
       } else if (gran.mode === 'QUARTER') {
         const qNum = Math.floor(mIdx / 3) + 1;
         const key = `${y}-Q${qNum}`;
         if (!bucketMap[key]) {
-          bucketMap[key] = { key, shortLabel: `Q${qNum}'${y.slice(2)}`, fullLabel: `Q${qNum} ${y}`, spokenLabel: `kuartal ${qNum} tahun ${y}`, val: 0, wdSet: new Set() };
+          bucketMap[key] = { key, shortLabel: `Q${qNum}'${y.slice(2)}`, fullLabel: `Q${qNum} ${y}`, spokenLabel: `kuartal ${qNum} tahun ${y}`, val: 0 };
         }
         bucketMap[key].val += val;
-        bucketMap[key].wdSet.add(d);
       } else if (gran.mode === 'MONTH') {
         const key = `${y}-${m}`;
         if (!bucketMap[key]) {
-          bucketMap[key] = { key, shortLabel: `${MONTH_SHORT_ID[mIdx]}'${y.slice(2)}`, fullLabel: `${MONTH_NAMES_ID[mIdx]} ${y}`, spokenLabel: `bulan ${MONTH_NAMES_ID[mIdx]} ${y}`, val: 0, wdSet: new Set() };
+          bucketMap[key] = { key, shortLabel: `${MONTH_SHORT_ID[mIdx]}'${y.slice(2)}`, fullLabel: `${MONTH_NAMES_ID[mIdx]} ${y}`, spokenLabel: `bulan ${MONTH_NAMES_ID[mIdx]} ${y}`, val: 0 };
         }
         bucketMap[key].val += val;
-        bucketMap[key].wdSet.add(d);
       } else if (gran.mode === 'WEEK') {
         const wk = getIsoWeekInfo(d);
         if (!bucketMap[wk.key]) {
-          bucketMap[wk.key] = { key: wk.key, shortLabel: wk.shortLabel, fullLabel: wk.fullLabel, spokenLabel: wk.spokenLabel, val: 0, wdSet: new Set() };
+          bucketMap[wk.key] = { key: wk.key, shortLabel: wk.shortLabel, fullLabel: wk.fullLabel, spokenLabel: wk.spokenLabel, val: 0 };
         }
         bucketMap[wk.key].val += val;
-        bucketMap[wk.key].wdSet.add(d);
       } else {
         const ddmm = `${d.slice(8, 10)}/${m}`;
         const fullDate = d.split('-').reverse().join('/');
-        bucketMap[d] = { key: d, shortLabel: ddmm, fullLabel: fullDate, spokenLabel: formatIndonesianFullDate(d), val, wdSet: new Set([d]) };
+        bucketMap[d] = { key: d, shortLabel: ddmm, fullLabel: fullDate, spokenLabel: formatIndonesianFullDate(d), val };
       }
     });
 
@@ -508,7 +966,6 @@
       const prevB = buckets[buckets.length - 2];
       const currB = buckets[buckets.length - 1];
 
-      // Jika mode MONTH dan bulan berjalan belum full closing -> gunakan perbandingan Run-Rate per Hari Kerja (bukan total mentah)
       if (gran.mode === 'MONTH' && eomProj && !eomProj.isFullMonth) {
         const [pY, pM] = prevB.key.split('-').map(Number);
         const { wdCount: prevFullWd } = countWorkingDaysMonToSat(pY, pM, null);
@@ -742,15 +1199,15 @@
     if (srState.isSpeakingAnalysis && !srState.isPausedAnalysis) {
       if (startResumeBtn) {
         startResumeBtn.innerHTML = `<span>↻</span><span>Restart</span>`;
-        startResumeBtn.className = 'px-2.5 py-1 bg-cyan-950/90 hover:bg-cyan-900 text-cyan-200 border border-cyan-400/50 text-[10.5px] font-bold rounded-full flex items-center gap-1 cursor-pointer';
+        startResumeBtn.className = 'px-2.5 py-1 bg-cyan-950/90 hover:bg-cyan-900 text-cyan-200 border border-cyan-400/50 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer';
       }
       if (pauseBtn) {
         pauseBtn.disabled = false;
-        pauseBtn.className = 'px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 border border-amber-300 text-[10.5px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer';
+        pauseBtn.className = 'px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 border border-amber-300 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer';
       }
       if (stopBtn) {
         stopBtn.disabled = false;
-        stopBtn.className = 'px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10.5px] font-bold rounded-full flex items-center gap-1 cursor-pointer';
+        stopBtn.className = 'px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer';
       }
       if (statusPill) {
         statusPill.textContent = '🔊 Analyzing Live...';
@@ -759,15 +1216,15 @@
     } else if (srState.isSpeakingAnalysis && srState.isPausedAnalysis) {
       if (startResumeBtn) {
         startResumeBtn.innerHTML = `<span>▶</span><span>Resume</span>`;
-        startResumeBtn.className = 'px-2.5 py-1 bg-emerald-500 hover:bg-emerald-600 text-slate-950 border border-emerald-300 text-[10.5px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer';
+        startResumeBtn.className = 'px-2.5 py-1 bg-emerald-500 hover:bg-emerald-600 text-slate-950 border border-emerald-300 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer';
       }
       if (pauseBtn) {
         pauseBtn.disabled = true;
-        pauseBtn.className = 'px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10.5px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
+        pauseBtn.className = 'px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
       }
       if (stopBtn) {
         stopBtn.disabled = false;
-        stopBtn.className = 'px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10.5px] font-bold rounded-full flex items-center gap-1 cursor-pointer';
+        stopBtn.className = 'px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer';
       }
       if (statusPill) {
         statusPill.textContent = '⏸ Paused';
@@ -776,15 +1233,15 @@
     } else {
       if (startResumeBtn) {
         startResumeBtn.innerHTML = `<span>▶</span><span>Start Analysis</span>`;
-        startResumeBtn.className = 'px-2.5 py-1 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white border border-cyan-300 text-[10.5px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer';
+        startResumeBtn.className = 'px-2.5 py-1 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white border border-cyan-300 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer';
       }
       if (pauseBtn) {
         pauseBtn.disabled = true;
-        pauseBtn.className = 'px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10.5px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
+        pauseBtn.className = 'px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
       }
       if (stopBtn) {
         stopBtn.disabled = true;
-        stopBtn.className = 'px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10.5px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
+        stopBtn.className = 'px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
       }
       if (statusPill) {
         statusPill.textContent = 'Hologram Ready';
@@ -819,7 +1276,7 @@
         window.speechSynthesis.cancel();
       }
     } catch (_) {}
-    // Pastikan setelah presentasi selesai/stop semua card & chart tetap terlihat
+    // Setelah selesai pembacaan Slide 3 / Stop -> tampilkan semua card & chart tetap terlihat
     setPresentationProgressiveMode(false);
     updateVoiceControlsUi();
     if (playFinishedWakeup) {
@@ -863,7 +1320,7 @@
       dailyBioMap, dateFrom, dateTo, totalRows,
       periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
       eomProj, topRisingBrand, topDecliningBrand, top10SharePct,
-      chList, regionList, whList, allBrandList, filterInfo
+      chList, regionList, whList, allBrandList, regWsList, regNonWsList, filterInfo
     } = m;
 
     const segments = [];
@@ -874,7 +1331,7 @@
       ? `tanggal ${formatIndonesianFullDate(dateFrom)}`
       : `periode ${formatIndonesianFullDate(dateFrom)} hingga ${formatIndonesianFullDate(dateTo)}`;
 
-    // 1. SLIDE 1 - TOTAL VOLUME BIO (Pembukaan sadar filter + Same-Period YoY)
+    // 1. SLIDE 1 - CARD 1: TOTAL VOLUME BIO
     let bioText = `Analisis performa penjualan Bio ${scopeText}, ${periodText}, mencapai ${formatSpokenIndonesianNumber(sumBio, 2)} bio.`;
     if (periodSameLyBio > 0) {
       const yoyPeriodPct = ((sumBio - periodSameLyBio) / periodSameLyBio) * 100;
@@ -884,7 +1341,7 @@
     }
     segments.push({ slide: 1, targetId: 'srRepCardBio', text: bioText });
 
-    // 2. SLIDE 1 - POTENSI CLOSING EOM (WORKING DAY + DISCLAIMER)
+    // 2. SLIDE 1 - CARD 2: POTENSI CLOSING EOM (WORKING DAY + DISCLAIMER)
     if (eomProj) {
       if (eomProj.isFullMonth) {
         segments.push({
@@ -901,20 +1358,21 @@
       }
     }
 
-    // 3. SLIDE 1 - VOLUME PACK & TOTAL AMOUNT IDR
+    // 3. SLIDE 1 - CARD 3: VOLUME PACK
     segments.push({
       slide: 1,
       targetId: 'srRepCardPack',
       text: `Volume pack tercatat ${Math.round(sumPack).toLocaleString('id-ID')} pack dari ${totalRows.toLocaleString('id-ID')} transaksi.`
     });
 
+    // 4. SLIDE 1 - CARD 4: TOTAL AMOUNT IDR
     segments.push({
       slide: 1,
       targetId: 'srRepCardAmt',
       text: `Total pendapatan mencapai ${formatSpokenRupiah(sumAmt)} dari ${uniqueCount} item produk aktif.`
     });
 
-    // 4. SLIDE 1 - FACTORY, CH & WH SPLIT
+    // 5. SLIDE 1 - PANEL 1: FACTORY, CH & ALL WH
     const factoryTotal = (sumTspm + sumPartner) || sumBio || 1;
     const pctTspm = ((sumTspm / factoryTotal) * 100).toFixed(1).replace('.', ',');
     const pctPartner = ((sumPartner / factoryTotal) * 100).toFixed(1).replace('.', ',');
@@ -929,14 +1387,14 @@
     }
     segments.push({ slide: 1, targetId: 'srRepFactoryPanel', text: factoryAndChText });
 
-    // 5. SLIDE 1 - BRAND FAMILY SHARE
+    // 6. SLIDE 1 - PANEL 2: BRAND FAMILY SHARE
     segments.push({
       slide: 1,
       targetId: 'srRepBrandPanel',
       text: `Pada rincian brand family, posisi teratas dipimpin kelompok Esse diikuti Win dan Climax.`
     });
 
-    // 6. SLIDE 1 - VOLUME TREND (Run-Rate MoM jika bulan belum closing) & YTD VS LY
+    // 7. SLIDE 1 - PANEL 3: VOLUME TREND & YTD VS LY
     const seq = trendData.sequentialComp;
     let trendText = '';
     if (seq) {
@@ -958,38 +1416,57 @@
       segments.push({ slide: 1, targetId: 'srRepTrendPanel', text: trendText });
     }
 
-    // 7. SLIDE 2 - DETAIL ANALYSIS BY BRAND ALL & TOP 10
+    // 8. SLIDE 2 - PANEL 1 & 2: BY BRAND ALL & TOP 10
     if (Array.isArray(allBrandList) && allBrandList.length > 0) {
       const b1 = allBrandList[0];
       const b1Pct = ((b1.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
-      let brandAllText = `Beralih ke portofolio seluruh merek, sepuluh besar brand menyumbang ${top10SharePct.toFixed(1).replace('.', ',')} persen total volume, dipimpin ${b1.name} sebesar ${formatSpokenIndonesianNumber(b1.bio, 2)} bio atau ${b1Pct} persen.`;
+      segments.push({
+        slide: 2,
+        targetId: 'srRepSlide2LeftCard',
+        text: `Beralih ke slide kedua, dari ${allBrandList.length} merek aktif, kontributor pertama adalah ${b1.name} sebesar ${formatSpokenIndonesianNumber(b1.bio, 2)} bio atau ${b1Pct} persen.`
+      });
 
+      let p2Text = `Sepuluh besar merek menyumbang ${top10SharePct.toFixed(1).replace('.', ',')} persen total volume.`;
       if (topRisingBrand && !topRisingBrand.isSingleDay) {
         const pctUp = Math.min(999, topRisingBrand.growthPct).toFixed(1).replace('.', ',');
-        brandAllText += ` Dari sepuluh besar brand, yang paling naik adalah ${topRisingBrand.brand} sebesar ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio atau ${pctUp} persen,`;
+        p2Text += ` Merek yang paling naik adalah ${topRisingBrand.brand} sebesar ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio atau ${pctUp} persen,`;
       }
       if (topDecliningBrand && !topDecliningBrand.isSingleDay) {
         const pctDown = Math.min(100, Math.abs(topDecliningBrand.growthPct)).toFixed(1).replace('.', ',');
-        brandAllText += ` sedangkan yang turun adalah ${topDecliningBrand.brand} sebesar ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio atau ${pctDown} persen.`;
+        p2Text += ` sedangkan yang turun adalah ${topDecliningBrand.brand} sebesar ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio atau ${pctDown} persen.`;
       }
-      segments.push({ slide: 2, targetId: 'srRepSlide2BrandCard', text: brandAllText });
+      segments.push({ slide: 2, targetId: 'srRepSlide2RightCard', text: p2Text });
     }
 
-    // 8. SLIDE 3 - DAY-OVER-DAY INSIGHT REGION, WAREHOUSE & CHANNEL
-    if ((Array.isArray(regionList) && regionList.length > 0) || (Array.isArray(whList) && whList.length > 0)) {
-      let geoText = `Terakhir pada rincian day over day per region, warehouse, dan channel,`;
-      if (regionList.length > 0) {
-        const topReg = regionList[0];
-        const regPct = ((topReg.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
-        geoText += ` kontributor region tertinggi adalah ${topReg.name} sebesar ${formatSpokenIndonesianNumber(topReg.bio, 2)} bio atau ${regPct} persen,`;
+    // 9. SLIDE 3 - KOLOM 1 (REGION & TOP 5 WS / NON WS), KOLOM 2 (WAREHOUSE), KOLOM 3 (CH & FAM DoD)
+    if (Array.isArray(regionList) && regionList.length > 0) {
+      const topReg = regionList[0];
+      const regPct = ((topReg.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+      let regText = `Pada slide ketiga, kontributor region tertinggi adalah ${topReg.name} sebesar ${formatSpokenIndonesianNumber(topReg.bio, 2)} bio atau ${regPct} persen.`;
+      if (Array.isArray(regWsList) && regWsList.length > 0) {
+        regText += ` Pada segmen region WS dipimpin ${regWsList[0].name} sebesar ${formatSpokenIndonesianNumber(regWsList[0].bio, 2)} bio,`;
       }
-      if (whList.length > 0) {
-        const topWh = whList[0];
-        const whPct = ((topWh.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
-        geoText += ` dan pada level warehouse dipimpin oleh ${topWh.name} sebesar ${formatSpokenIndonesianNumber(topWh.bio, 2)} bio atau ${whPct} persen.`;
+      if (Array.isArray(regNonWsList) && regNonWsList.length > 0) {
+        regText += ` sedangkan region non WS dipimpin ${regNonWsList[0].name} sebesar ${formatSpokenIndonesianNumber(regNonWsList[0].bio, 2)} bio.`;
       }
-      segments.push({ slide: 3, targetId: 'srRepSlide3GeoCard', text: geoText });
+      segments.push({ slide: 3, targetId: 'srRepSlide3Col1', text: regText });
     }
+
+    if (Array.isArray(whList) && whList.length > 0) {
+      const topWh = whList[0];
+      const whPct = ((topWh.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+      segments.push({
+        slide: 3,
+        targetId: 'srRepSlide3Col2',
+        text: `Pada level warehouse, kontributor terbesar dipimpin oleh ${topWh.name} sebesar ${formatSpokenIndonesianNumber(topWh.bio, 2)} bio atau ${whPct} persen.`
+      });
+    }
+
+    segments.push({
+      slide: 3,
+      targetId: 'srRepSlide3Col3',
+      text: `Demikian ringkasan evaluasi day over day per channel, pabrik, dan brand family.`
+    });
 
     return segments;
   }
@@ -1017,7 +1494,7 @@
     srState.manualSlideOverride = false;
     window.switchDashboardSlide(1, false, false);
 
-    // Aktifkan mode Progressive Reveal (kartu muncul satu per satu saat diucapkan)
+    // Aktifkan Progressive Reveal: seluruh slide tampil 1-per-1 sesuai pembahasan, baru tampil semua setelah Slide 3 selesai
     setPresentationProgressiveMode(true);
 
     srState.voiceSessionToken += 1;
@@ -1068,7 +1545,6 @@
         if (idx + 1 < utteranceQueue.length) {
           window.speechSynthesis.speak(utteranceQueue[idx + 1]);
         } else {
-          // Selesai semua slide -> semua tetap stay terlihat & bunyikan wakeup.mp3
           window.stopSalesVoiceAnalysis(true);
         }
       };
@@ -1104,7 +1580,7 @@
         }
         revealAndHighlightTarget(seg.targetId);
         fallbackIdx += 1;
-        srState.voiceRafId = setTimeout(stepFallback, 2800);
+        srState.voiceRafId = setTimeout(stepFallback, 2600);
       };
       stepFallback();
     }
@@ -1340,6 +1816,9 @@
         p.classList.remove('flex');
       });
     }
+    if (!e.target.closest('#srRepWaShareWrap')) {
+      document.getElementById('srRepWaShareDropdown')?.classList.add('hidden');
+    }
   });
 
   function updateSrMultiButtonLabel(filterKey) {
@@ -1399,7 +1878,7 @@
   };
 
   // =========================================================================
-  // HELPER STRIP RINGKASAN KONSISTEN DI SETIAP SLIDE (FACTORY, FAM, CH, WH)
+  // HELPER STRIP RINGKASAN KONSISTEN DI SLIDE 2 & SLIDE 3
   // =========================================================================
   function buildCrossDimensionStripHtml(slideSuffix) {
     return `
@@ -1425,7 +1904,7 @@
   }
 
   // =========================================================================
-  // INJECT & RESET TAMPILAN (PROPER VIEW-IN-FRAME FULLSCREEN HOLOGRAM)
+  // INJECT & RESET TAMPILAN (TRANSPARENT HOLOGRAM + RECORD & SHARE WA)
   // =========================================================================
   function injectSalesReportSection() {
     if (document.getElementById('tab-salesreport')) return;
@@ -1440,72 +1919,104 @@
     if (!document.getElementById('srRepHoloOverlay')) {
       appShellEl.insertAdjacentHTML('beforeend', `
         <div id="srRepHoloOverlay">
-          <!-- Top Header Bar Hologram Fullscreen -->
-          <div class="relative z-10 flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-cyan-400/30 shrink-0">
+          <!-- Top Header Bar Hologram -->
+          <div class="sr-holo-topbar relative z-20 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-2 min-w-0 flex-wrap">
               <span class="px-2.5 py-0.5 rounded-full bg-cyan-400/20 border border-cyan-300/60 text-cyan-200 font-extrabold text-[9.5px] tracking-widest uppercase">
                 HOLOGRAM ANALYTICS
               </span>
-              <span class="text-[13.5px] font-extrabold tracking-wide text-white uppercase truncate">
-                BIO SALES PERFORMANCE DASHBOARD
+              <span class="text-[13px] font-extrabold tracking-wide text-white uppercase truncate">
+                BIO SALES PERFORMANCE
               </span>
-              <span id="srRepFilterScopeBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 font-semibold text-[10px] truncate">
+              <span id="srRepFilterScopeBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 font-semibold text-[9.5px] truncate">
                 Scope: ALL Data
               </span>
-              <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/55 text-emerald-200 font-semibold text-[10px] sr-num truncate">
+              <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/55 text-emerald-200 font-semibold text-[9.5px] sr-num truncate">
                 ▲ Top 10 Naik: -
               </span>
-              <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/55 text-rose-200 font-semibold text-[10px] sr-num truncate">
+              <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/55 text-rose-200 font-semibold text-[9.5px] sr-num truncate">
                 ▼ Top 10 Turun: -
               </span>
             </div>
 
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span id="srRepVoiceStatusPill" class="px-2.5 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-500/40 text-cyan-200 font-bold text-[10px]">
+              <span id="srRepVoiceStatusPill" class="px-2 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-500/40 text-cyan-200 font-bold text-[9.5px]">
                 Hologram Ready
               </span>
               <button type="button" id="srRepVoiceStartBtn" onclick="startOrResumeSalesVoiceAnalysis(false)"
-                class="px-2.5 py-1 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white border border-cyan-300 text-[10.5px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer">
+                class="px-2.5 py-1 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white border border-cyan-300 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer">
                 <span>▶</span><span>Start Analysis</span>
               </button>
               <button type="button" id="srRepVoicePauseBtn" disabled onclick="pauseSalesVoiceAnalysis()"
-                class="px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10.5px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed">
+                class="px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed">
                 <span>⏸</span><span>Pause</span>
               </button>
               <button type="button" id="srRepVoiceStopBtn" disabled onclick="stopSalesVoiceAnalysis(false)"
-                class="px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10.5px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed">
+                class="px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed">
                 <span>⏹</span><span>Stop</span>
               </button>
 
-              <span id="srRepHoloPeriodPill" class="px-2.5 py-1 bg-slate-900/85 border border-cyan-400/40 rounded-full font-semibold text-[10.5px] text-cyan-100 sr-num flex items-center gap-1.5">
+              <!-- Tombol Record Image 3 Slide -->
+              <button type="button" id="srRepRecImgBtn" onclick="recordThreeSlideImage()"
+                title="Rekam & Unduh Gambar 3 Slide"
+                class="px-2.5 py-1 bg-indigo-600/85 hover:bg-indigo-500 text-white border border-indigo-300/60 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer">
+                <span>📸</span><span>Record Image</span>
+              </button>
+
+              <!-- Tombol Record Video 3 Slide -->
+              <button type="button" id="srRepRecVidBtn" onclick="recordThreeSlideVideo()"
+                title="Rekam & Unduh Video 3 Slide"
+                class="px-2.5 py-1 bg-purple-600/85 hover:bg-purple-500 text-white border border-purple-300/60 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer">
+                <span>🎥</span><span id="srRepRecVidLabel">Record Video</span>
+              </button>
+
+              <!-- Tombol Share to WhatsApp (Bisa Image atau Video 3 Slide) -->
+              <div id="srRepWaShareWrap" class="relative">
+                <button type="button" onclick="toggleWaShareMenu(event)"
+                  class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-300/70 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer">
+                  <span>📲</span><span>Share WA ▾</span>
+                </button>
+                <div id="srRepWaShareDropdown" class="hidden absolute right-0 mt-1 w-48 bg-slate-900 border border-emerald-400/60 rounded-lg shadow-xl z-50 overflow-hidden text-[10.5px]">
+                  <button type="button" onclick="shareThreeSlideToWhatsApp('image')"
+                    class="w-full px-3 py-2 text-left text-white hover:bg-emerald-600/30 flex items-center gap-2 cursor-pointer border-b border-slate-800">
+                    <span>🖼️</span><span>Share Image (3 Slide)</span>
+                  </button>
+                  <button type="button" onclick="shareThreeSlideToWhatsApp('video')"
+                    class="w-full px-3 py-2 text-left text-white hover:bg-emerald-600/30 flex items-center gap-2 cursor-pointer">
+                    <span>🎬</span><span>Share Video (3 Slide)</span>
+                  </button>
+                </div>
+              </div>
+
+              <span id="srRepHoloPeriodPill" class="px-2.5 py-1 bg-slate-900/85 border border-cyan-400/40 rounded-full font-semibold text-[10px] text-cyan-100 sr-num flex items-center gap-1">
                 <span>📅</span>
                 <span>${defaultSlash} - ${defaultSlash} (1d)</span>
               </span>
 
               <button type="button" onclick="setBioSalesDashboardVisible(false)"
-                class="px-3 py-1 bg-rose-600/90 hover:bg-rose-600 text-white border border-rose-400/75 text-[10.5px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer">
-                <span>✕</span><span>Hide</span>
+                class="px-3 py-1 bg-rose-600/90 hover:bg-rose-600 text-white border border-rose-400/75 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer">
+                <span>✕</span><span>BACK</span>
               </button>
             </div>
           </div>
 
           <!-- Navigation 3 Slide -->
-          <div class="relative z-10 flex flex-wrap items-center justify-between gap-2 py-1.5 shrink-0">
+          <div class="relative z-10 flex flex-wrap items-center justify-between gap-2 py-1 shrink-0">
             <div class="flex items-center gap-2 flex-wrap">
               <button type="button" id="srRepSlideTab_1" onclick="switchDashboardSlide(1, true, true)"
-                class="px-3.5 py-1 rounded-full bg-cyan-500/25 text-cyan-200 border border-cyan-300 font-bold text-[11px] cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.3)]">
+                class="px-3.5 py-1 rounded-full bg-cyan-500/30 text-cyan-100 border border-cyan-300 font-bold text-[11px] cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.3)]">
                 1. Overview &amp; Trend
               </button>
               <button type="button" id="srRepSlideTab_2" onclick="switchDashboardSlide(2, true, true)"
-                class="px-3.5 py-1 rounded-full bg-slate-900/75 hover:bg-cyan-950/75 text-slate-300 hover:text-cyan-200 border border-cyan-500/30 font-semibold text-[11px] cursor-pointer transition-colors">
+                class="px-3.5 py-1 rounded-full bg-slate-950/75 hover:bg-cyan-950/80 text-slate-200 hover:text-cyan-200 border border-cyan-500/35 font-semibold text-[11px] cursor-pointer transition-colors">
                 2. By Brand All &amp; Top 10
               </button>
               <button type="button" id="srRepSlideTab_3" onclick="switchDashboardSlide(3, true, true)"
-                class="px-3.5 py-1 rounded-full bg-slate-900/75 hover:bg-cyan-950/75 text-slate-300 hover:text-cyan-200 border border-cyan-500/30 font-semibold text-[11px] cursor-pointer transition-colors">
-                3. Region, WH &amp; CH DoD
+                class="px-3.5 py-1 rounded-full bg-slate-950/75 hover:bg-cyan-950/80 text-slate-200 hover:text-cyan-200 border border-cyan-500/35 font-semibold text-[11px] cursor-pointer transition-colors">
+                3. Region (WS/Non-WS), WH &amp; CH DoD
               </button>
             </div>
-            <span id="srRepBaselineLegendPill" class="px-2.5 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-400/35 text-cyan-200 font-semibold text-[10.5px] sr-num">
+            <span id="srRepBaselineLegendPill" class="px-2.5 py-0.5 rounded-full bg-slate-950/85 border border-cyan-400/40 text-cyan-200 font-semibold text-[10px] sr-num">
               Baseline: Same-Period YoY &amp; Sequential PoP
             </span>
           </div>
@@ -1516,7 +2027,7 @@
             <!-- ============================================================= -->
             <!-- SLIDE 1: OVERVIEW, WORKING DAY EOM CLOSING, ALL WH, FAM & TREND -->
             <!-- ============================================================= -->
-            <div id="srRepSlide_1" class="flex-1 flex flex-col gap-2.5 min-h-0">
+            <div id="srRepSlide_1" class="flex-1 flex flex-col gap-2 min-h-0">
               <!-- Baris 1: 4 Kartu KPI Proporsional -->
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 shrink-0">
                 <!-- CARD 1: TOTAL VOLUME BIO -->
@@ -1528,13 +2039,13 @@
                     </svg>
                   </div>
                   <div class="min-w-0">
-                    <div class="text-[10px] font-bold text-cyan-200/85 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
-                    <div id="srRepKpiBio" class="font-extrabold text-white text-[21px] leading-tight sr-num">0,00</div>
+                    <div class="text-[10px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
+                    <div id="srRepKpiBio" class="font-extrabold text-white text-[20px] leading-tight sr-num">0,00</div>
                     <div id="srRepKpiBioSub" class="text-[10px] font-semibold text-emerald-300 sr-num truncate">vs LY Same Period: -</div>
                   </div>
                 </div>
 
-                <!-- CARD 2: POTENSI CLOSING EOM (WORKING DAY + BULAN TAHUN + DISCLAIMER) -->
+                <!-- CARD 2: POTENSI CLOSING EOM (BULAN & TAHUN + DISCLAIMER) -->
                 <div id="srRepCardEom" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3">
                   <div class="w-10 h-10 rounded-full bg-cyan-400/20 border border-cyan-300/60 text-cyan-200 flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -1548,7 +2059,7 @@
                       <span id="srRepKpiEomVal" class="font-extrabold text-cyan-300 text-[20px] leading-tight sr-num">0,00</span>
                       <span id="srRepKpiEomSub" class="text-[9.5px] font-semibold text-slate-200 sr-num truncate">0/0 WD</span>
                     </div>
-                    <div class="text-[8.5px] text-amber-200/85 leading-tight truncate" title="Disclaimer: Proyeksi menyesuaikan apabila ada perubahan hari kerja berdasarkan aktual kondisi manajemen.">
+                    <div class="text-[8.5px] text-amber-200/90 leading-tight truncate" title="Disclaimer: Proyeksi menyesuaikan apabila ada penyesuaian working day berdasarkan aktual kondisi manajemen.">
                       *Menyesuaikan perubahan WD aktual manajemen
                     </div>
                   </div>
@@ -1564,8 +2075,8 @@
                     </svg>
                   </div>
                   <div class="min-w-0">
-                    <div class="text-[10px] font-bold text-cyan-200/85 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
-                    <div id="srRepKpiPack" class="font-extrabold text-white text-[21px] leading-tight sr-num">0</div>
+                    <div class="text-[10px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
+                    <div id="srRepKpiPack" class="font-extrabold text-white text-[20px] leading-tight sr-num">0</div>
                     <div id="srRepKpiTrxSub" class="text-[10px] font-semibold text-sky-300 sr-num truncate">0 transactions • 0 SKUs</div>
                   </div>
                 </div>
@@ -1576,35 +2087,25 @@
                     IDR
                   </div>
                   <div class="min-w-0">
-                    <div class="text-[10px] font-bold text-cyan-200/85 uppercase tracking-wider truncate">TOTAL AMOUNT (IDR)</div>
-                    <div id="srRepKpiAmt" class="font-extrabold text-emerald-300 text-[19px] leading-tight sr-num truncate">Rp 0</div>
-                    <div class="text-[10px] font-semibold text-amber-200/80 truncate">Gross Revenue</div>
+                    <div class="text-[10px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL AMOUNT (IDR)</div>
+                    <div id="srRepKpiAmt" class="font-extrabold text-emerald-300 text-[18.5px] leading-tight sr-num truncate">Rp 0</div>
+                    <div class="text-[10px] font-semibold text-amber-200/85 truncate">Gross Revenue</div>
                   </div>
                 </div>
               </div>
 
-              <!-- Baris 2: 3 Panel Grafik Proporsional -->
+              <!-- Baris 2: 3 Panel Grafik Proporsional Tanpa Ruang Kosong -->
               <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch min-h-0">
                 <!-- PANEL 1 (3 Cols): FACTORY, CHANNEL (CH) & ALL WAREHOUSE (WH) -->
                 <div id="srRepFactoryPanel" class="sr-pres-item sr-holo-glass lg:col-span-3 rounded-xl px-3.5 py-2.5 flex flex-col justify-between overflow-hidden min-h-0">
                   <div class="text-[10.5px] font-extrabold text-cyan-200 uppercase tracking-wide shrink-0">FACTORY, CH &amp; ALL WH</div>
-                  <div id="srRepFactoryPieBox" class="flex items-center justify-center py-0.5 shrink-0">
-                    <div class="flex items-center gap-2">
-                      <span class="text-[10px] font-bold text-amber-300 sr-num">PARTNER<br>0,0%</span>
-                      <svg viewBox="0 0 42 42" class="w-[74px] h-[74px]">
-                        <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="rgba(148,163,184,0.22)" stroke-width="5"></circle>
-                        <text x="21" y="20" text-anchor="middle" font-size="6.2" font-weight="800" fill="#FFFFFF">0,00</text>
-                        <text x="21" y="26" text-anchor="middle" font-size="3.4" font-weight="700" fill="#BAE6FD">TOTAL BIO</text>
-                      </svg>
-                      <span class="text-[10px] font-bold text-cyan-300 sr-num">TSPM<br>0,0%</span>
-                    </div>
-                  </div>
+                  <div id="srRepFactoryPieBox" class="flex items-center justify-center py-0.5 shrink-0"></div>
                   <div class="flex items-center justify-center gap-2.5 text-[9.5px] font-bold text-slate-200 pb-1 border-b border-cyan-400/20 sr-num shrink-0">
                     <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#38BDF8] inline-block"></span><span id="srRepLegendTspm">TSPM: 0,00</span></span>
                     <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#FBBF24] inline-block"></span><span id="srRepLegendPartner">PARTNER: 0,00</span></span>
                   </div>
                   <div class="pt-1 flex flex-col gap-1 shrink-0">
-                    <div class="text-[9px] font-extrabold text-cyan-200/85 uppercase">BY CHANNEL (CH)</div>
+                    <div class="text-[9px] font-extrabold text-cyan-200/90 uppercase">BY CHANNEL (CH)</div>
                     <div id="srRepChannelBarsBox" class="space-y-1 text-[10px] sr-num"></div>
                   </div>
                   <div class="pt-1 mt-1 border-t border-cyan-400/20 flex-1 flex flex-col min-h-0 overflow-hidden">
@@ -1616,7 +2117,7 @@
                   </div>
                 </div>
 
-                <!-- PANEL 2 (4 Cols): VOLUME & SHARE BY BRAND FAMILY -->
+                <!-- PANEL 2 (4 Cols): VOLUME & SHARE BY BRAND FAMILY + REGION TOP MATRIX -->
                 <div id="srRepBrandPanel" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl px-3.5 py-2.5 flex flex-col justify-between min-h-0">
                   <div class="flex items-center justify-between mb-1 shrink-0">
                     <span class="text-[10.5px] font-extrabold text-cyan-200 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND FAMILY</span>
@@ -1635,7 +2136,7 @@
                   </div>
                 </div>
 
-                <!-- PANEL 3 (5 Cols): VOLUME TREND + SEQUENTIAL VERSUS + YTD VS LY -->
+                <!-- PANEL 3 (5 Cols): VOLUME TREND + PERIOD SUMMARY MATRIX -->
                 <div id="srRepTrendPanel" class="sr-pres-item sr-holo-glass lg:col-span-5 rounded-xl px-3.5 py-2.5 flex flex-col justify-between min-h-0">
                   <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1 shrink-0">
                     <span id="srRepTrendPanelTitle" class="text-[10.5px] font-extrabold text-cyan-200 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
@@ -1648,9 +2149,9 @@
                       </span>
                     </div>
                   </div>
-                  <div id="srRepDailyChartBox" class="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden">
-                    <span class="text-[11px] text-slate-300">Menunggu data Inquiry...</span>
-                  </div>
+                  <div id="srRepDailyChartBox" class="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden"></div>
+                  <!-- Matrix Statistik Ringkas di Bawah Grafik Trend agar Padat & Informatif -->
+                  <div id="srRepS1TrendMatrix" class="mt-1.5 pt-1.5 border-t border-cyan-400/20 grid grid-cols-3 gap-2 text-[9.5px] sr-num shrink-0"></div>
                 </div>
               </div>
             </div>
@@ -1658,12 +2159,12 @@
             <!-- ============================================================= -->
             <!-- SLIDE 2: BY BRAND ALL + TOP TEN BRAND ANALYSIS + CROSS STRIP  -->
             <!-- ============================================================= -->
-            <div id="srRepSlide_2" class="hidden flex-1 flex-col gap-2.5 min-h-0">
+            <div id="srRepSlide_2" class="hidden flex-1 flex-col gap-2 min-h-0">
               ${buildCrossDimensionStripHtml('s2')}
 
-              <div id="srRepSlide2BrandCard" class="sr-pres-item sr-holo-glass flex-1 rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-0">
+              <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch min-h-0">
                 <!-- Kiri (7 Cols): Detail Semua Brand -->
-                <div class="lg:col-span-7 bg-slate-950/55 border border-cyan-400/30 rounded-lg p-3 flex flex-col justify-between overflow-hidden min-h-0">
+                <div id="srRepSlide2LeftCard" class="sr-pres-item sr-holo-glass lg:col-span-7 rounded-xl p-3 flex flex-col justify-between overflow-hidden min-h-0">
                   <div class="flex items-center justify-between text-[11px] mb-1.5 pb-1 border-b border-cyan-400/25 shrink-0">
                     <span class="font-extrabold text-cyan-200 uppercase tracking-wider">DETAIL PERFORMANCE BY BRAND ALL (SEMUA SKU)</span>
                     <span id="srRepAllBrandCountLabel" class="font-bold text-emerald-300 sr-num">0 Active Brands</span>
@@ -1672,24 +2173,24 @@
                 </div>
 
                 <!-- Kanan (5 Cols): Brand Portfolio Insight & Top Ten Brand Analysis -->
-                <div class="lg:col-span-5 bg-slate-950/65 border border-emerald-400/35 rounded-lg p-3 flex flex-col justify-between overflow-hidden min-h-0">
+                <div id="srRepSlide2RightCard" class="sr-pres-item sr-holo-glass lg:col-span-5 rounded-xl p-3 flex flex-col justify-between overflow-hidden min-h-0">
                   <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-cyan-400/25 shrink-0">
                     <span class="text-[11px] font-extrabold text-emerald-300 uppercase tracking-wide">BRAND PORTFOLIO &amp; TOP 10 ANALYSIS</span>
                     <span id="srRepTop10ShareBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[10px] font-bold sr-num">Top 10 Share: 0%</span>
                   </div>
 
                   <div class="mt-2 grid grid-cols-3 gap-2 shrink-0 sr-num">
-                    <div class="bg-slate-900/85 border border-amber-400/40 rounded-md p-2">
+                    <div class="bg-slate-950/75 border border-amber-400/40 rounded-md p-2">
                       <div class="text-[9px] text-amber-300 uppercase font-bold">👑 #1 LEADER</div>
                       <div id="srRepS2TopBrandName" class="text-[11px] font-extrabold text-white truncate mt-0.5">-</div>
                       <div id="srRepS2TopBrandVal" class="text-[9.5px] text-amber-200 font-semibold truncate">-</div>
                     </div>
-                    <div class="bg-slate-900/85 border border-emerald-400/40 rounded-md p-2">
+                    <div class="bg-slate-950/75 border border-emerald-400/40 rounded-md p-2">
                       <div class="text-[9px] text-emerald-300 uppercase font-bold">▲ TOP 10 NAIK</div>
                       <div id="srRepS2RiseBrandName" class="text-[11px] font-extrabold text-white truncate mt-0.5">-</div>
                       <div id="srRepS2RiseBrandVal" class="text-[9.5px] text-emerald-300 font-semibold truncate">-</div>
                     </div>
-                    <div class="bg-slate-900/85 border border-rose-400/40 rounded-md p-2">
+                    <div class="bg-slate-950/75 border border-rose-400/40 rounded-md p-2">
                       <div class="text-[9px] text-rose-300 uppercase font-bold">▼ TOP 10 TURUN</div>
                       <div id="srRepS2DropBrandName" class="text-[11px] font-extrabold text-white truncate mt-0.5">-</div>
                       <div id="srRepS2DropBrandVal" class="text-[9.5px] text-rose-300 font-semibold truncate">-</div>
@@ -1705,37 +2206,51 @@
             </div>
 
             <!-- ============================================================= -->
-            <!-- SLIDE 3: DAY-OVER-DAY INSIGHT REGION, WH, CH, FACTORY & FAM   -->
+            <!-- SLIDE 3: REGION (ALL, TOP 5 WS & TOP 5 NON WS), WH & CH DoD   -->
             <!-- ============================================================= -->
-            <div id="srRepSlide_3" class="hidden flex-1 flex-col gap-2.5 min-h-0">
+            <div id="srRepSlide_3" class="hidden flex-1 flex-col gap-2 min-h-0">
               ${buildCrossDimensionStripHtml('s3')}
 
-              <div id="srRepSlide3GeoCard" class="sr-pres-item sr-holo-glass flex-1 rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-0">
-                <!-- Kolom 1 (4 Cols): All Region & Per Region DoD Analysis -->
-                <div class="lg:col-span-4 bg-slate-950/55 border border-cyan-400/30 rounded-lg p-3 flex flex-col justify-between overflow-hidden min-h-0">
-                  <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-cyan-400/25 shrink-0">
-                    <span class="text-[10.5px] font-extrabold text-cyan-200 uppercase tracking-wide">ALL REGION &amp; PER REGION (DoD)</span>
+              <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch min-h-0">
+                <!-- Kolom 1 (5 Cols): All Region DoD + Top 5 REG WS & Top 5 REG NON WS -->
+                <div id="srRepSlide3Col1" class="sr-pres-item sr-holo-glass lg:col-span-5 rounded-xl p-3 flex flex-col justify-between overflow-hidden min-h-0">
+                  <div class="flex items-center justify-between gap-1 pb-1 border-b border-cyan-400/25 shrink-0">
+                    <span class="text-[10.5px] font-extrabold text-cyan-200 uppercase tracking-wide">REGION DoD + TOP 5 REG WS &amp; NON WS</span>
                     <span id="srRepAllRegDodBadge" class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-300/50 text-cyan-100 text-[9.5px] font-bold sr-num">All Reg: -</span>
                   </div>
-                  <div id="srRepRegDetailListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-2 pr-1 sr-num"></div>
+
+                  <!-- Bagian Atas: All Region DoD -->
+                  <div id="srRepRegDetailListBox" class="flex-1 overflow-y-auto space-y-1 mt-1.5 pr-1 sr-num min-h-0"></div>
+
+                  <!-- Bagian Bawah: Split 2 Kolom Top 5 REG WS vs Top 5 REG NON WS -->
+                  <div class="mt-1.5 pt-1.5 border-t border-cyan-400/25 grid grid-cols-2 gap-2 shrink-0 sr-num">
+                    <div class="bg-slate-950/75 border border-sky-400/35 rounded-md p-2">
+                      <div class="text-[9.5px] font-extrabold text-sky-300 uppercase mb-1">TOP 5 REG WS</div>
+                      <div id="srRepTop5RegWsBox" class="space-y-0.5 text-[9.5px]"></div>
+                    </div>
+                    <div class="bg-slate-950/75 border border-amber-400/35 rounded-md p-2">
+                      <div class="text-[9.5px] font-extrabold text-amber-300 uppercase mb-1">TOP 5 REG NON WS</div>
+                      <div id="srRepTop5RegNonWsBox" class="space-y-0.5 text-[9.5px]"></div>
+                    </div>
+                  </div>
                 </div>
 
                 <!-- Kolom 2 (4 Cols): All Warehouse & Per Warehouse DoD Analysis -->
-                <div class="lg:col-span-4 bg-slate-950/55 border border-amber-400/35 rounded-lg p-3 flex flex-col justify-between overflow-hidden min-h-0">
-                  <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-cyan-400/25 shrink-0">
+                <div id="srRepSlide3Col2" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl p-3 flex flex-col justify-between overflow-hidden min-h-0">
+                  <div class="flex items-center justify-between gap-1 pb-1 border-b border-cyan-400/25 shrink-0">
                     <span class="text-[10.5px] font-extrabold text-amber-300 uppercase tracking-wide">ALL WH &amp; PER WH (DoD)</span>
                     <span id="srRepAllWhDodBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[9.5px] font-bold sr-num">All WH: -</span>
                   </div>
-                  <div id="srRepWhDetailListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-2 pr-1 sr-num"></div>
+                  <div id="srRepWhDetailListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 sr-num"></div>
+                  <div id="srRepS3WhMatrixFooter" class="mt-1.5 pt-1.5 border-t border-cyan-400/20 grid grid-cols-2 gap-2 text-[9.5px] sr-num shrink-0"></div>
                 </div>
 
-                <!-- Kolom 3 (4 Cols): Comparative Chart + Per Channel (CH) + Factory & Brand FAM DoD -->
-                <div class="lg:col-span-4 bg-slate-950/65 border border-emerald-400/35 rounded-lg p-3 flex flex-col justify-between overflow-hidden min-h-0">
+                <!-- Kolom 3 (3 Cols): Top Region Share Chart + Per Channel (CH) + Factory & Brand FAM DoD -->
+                <div id="srRepSlide3Col3" class="sr-pres-item sr-holo-glass lg:col-span-3 rounded-xl p-3 flex flex-col justify-between overflow-hidden min-h-0">
                   <div class="pb-1 border-b border-cyan-400/25 shrink-0 flex items-center justify-between">
-                    <span class="text-[10.5px] font-extrabold text-emerald-300 uppercase tracking-wide">TOP REGION &amp; WH SHARE CHART</span>
+                    <span class="text-[10.5px] font-extrabold text-emerald-300 uppercase tracking-wide">TOP REGION SHARE</span>
                     <span class="text-[9.5px] text-slate-300 font-semibold">Bio %</span>
                   </div>
-                  <!-- Grafik Batang Komparasi Region vs WH mengisi ruang -->
                   <div id="srRepS3CompareChartBox" class="py-1.5 border-b border-cyan-400/20 shrink-0"></div>
 
                   <div class="pt-1.5 flex-1 flex flex-col min-h-0 overflow-hidden">
@@ -1820,17 +2335,17 @@
         </div>
       </div>
 
-      <!-- Baris Polos Trigger BIO SALES PERFORMANCE DASHBOARD -->
+      <!-- Baris Polos Trigger ANALYTICAL ASSISTANT -->
       <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
         <div class="flex items-center gap-2 min-w-0">
           <button type="button" id="srRepDashToggleBtn" onclick="toggleBioSalesDashboard()"
-            title="Buka Fullscreen Hologram Bio Sales Performance Dashboard"
+            title="Buka Transparent Hologram ANALYTICAL ASSISTANT"
             class="px-2.5 py-0.5 bg-white hover:bg-sky-50 text-[#2B547E] border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs">
             <span>▼</span>
-            <span>Show</span>
+            <span>PLAY</span>
           </button>
           <span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">
-            BIO SALES PERFORMANCE DASHBOARD
+            ANALYTICAL ASSISTANT
           </span>
         </div>
 
@@ -2031,7 +2546,7 @@
   }
 
   // =========================================================================
-  // RENDER SLIDE 2 (BY BRAND ALL & TOP 10) & SLIDE 3 (REGION, WH & CH DoD)
+  // RENDER SLIDE 2 & SLIDE 3 (TERMASUK TOP 5 REG WS & TOP 5 REG NON WS)
   // =========================================================================
   function formatDodBadgeHtml(item) {
     if (!item || !item.hasDod) return `<span class="text-slate-400 text-[9.5px]">-</span>`;
@@ -2045,6 +2560,7 @@
     const {
       sumBio, sumTspm, sumPartner,
       regionList, whList, chList, allBrandList, famList,
+      regWsList, regNonWsList,
       topRisingBrand, topDecliningBrand, top10SharePct
     } = metrics;
     const baseTotal = sumBio || 1;
@@ -2129,7 +2645,7 @@
         top10Box.innerHTML = allBrandList.slice(0, 10).map((b, idx) => {
           const pct = sumBio > 0 ? (b.bio / baseTotal) * 100 : 0;
           return `
-            <div class="bg-slate-900/75 border border-slate-800 rounded-xs px-2 py-1 flex items-center justify-between gap-2">
+            <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1 flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 min-w-0">
                 <span class="w-5 font-extrabold text-amber-300 shrink-0">#${idx + 1}</span>
                 <span class="font-bold text-white truncate" title="${b.name}">${b.name}</span>
@@ -2160,7 +2676,7 @@
             : 'bg-gradient-to-r from-amber-400 to-orange-400';
 
           return `
-            <div class="bg-slate-900/65 border border-cyan-500/25 rounded-md px-2.5 py-1.5 flex items-center gap-2 text-[10.5px]">
+            <div class="bg-slate-950/65 border border-cyan-500/25 rounded-md px-2.5 py-1.5 flex items-center gap-2 text-[10.5px]">
               <span class="w-6 font-extrabold text-cyan-200/80 shrink-0">#${idx + 1}</span>
               <span class="w-44 font-bold text-white truncate shrink-0" title="${b.name}">${b.name}</span>
               <span class="px-1.5 py-0 text-[8.5px] font-extrabold border rounded-xs shrink-0 ${badgeCls}">${b.factory}</span>
@@ -2176,7 +2692,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // SLIDE 3: DAY-OVER-DAY INSIGHT ALL REGION & PER REGION, ALL WH & PER WH, CH, FACTORY & FAM
+    // SLIDE 3: REGION (ALL, TOP 5 WS & TOP 5 NON WS), WH & CH DoD
     // -----------------------------------------------------------------------
     const allRegDodEl = document.getElementById('srRepAllRegDodBadge');
     const allWhDodEl = document.getElementById('srRepAllWhDodBadge');
@@ -2207,30 +2723,60 @@
     const regDetailBox = document.getElementById('srRepRegDetailListBox');
     if (regDetailBox) {
       if (regionList.length === 0) {
-        regDetailBox.innerHTML = `<div class="text-slate-300 text-[10.5px] text-center py-6">Tidak ada data Region</div>`;
+        regDetailBox.innerHTML = `<div class="text-slate-300 text-[10px] text-center py-4">Tidak ada data Region</div>`;
       } else {
         regDetailBox.innerHTML = regionList.map((rg, idx) => {
           const pct = sumBio > 0 ? (rg.bio / baseTotal) * 100 : 0;
           const whCnt = rg.whCount || 0;
           return `
-            <div class="bg-slate-900/70 border border-cyan-500/25 rounded-md px-2.5 py-1.5 flex flex-col gap-1">
-              <div class="flex items-center justify-between gap-1 text-[10.5px]">
-                <div class="flex items-center gap-1.5 min-w-0">
+            <div class="bg-slate-950/70 border border-cyan-500/25 rounded-md px-2 py-1 flex flex-col gap-0.5">
+              <div class="flex items-center justify-between gap-1 text-[10px]">
+                <div class="flex items-center gap-1 min-w-0">
                   <span class="font-extrabold text-cyan-300">#${idx + 1}</span>
                   <span class="font-bold text-white truncate">${rg.name}</span>
-                  <span class="px-1.5 py-0 rounded-xs bg-cyan-500/20 text-cyan-200 text-[8.5px] font-bold">${whCnt} WH</span>
+                  <span class="px-1 py-0 rounded-xs bg-cyan-500/20 text-cyan-200 text-[8px] font-bold">${whCnt} WH</span>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
+                <div class="flex items-center gap-1.5 shrink-0">
                   ${formatDodBadgeHtml(rg)}
                   <span class="font-extrabold text-amber-200">${formatBioNumber(rg.bio)} (${formatPercent(pct)})</span>
                 </div>
               </div>
-              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div class="w-full h-1 bg-slate-800 rounded-full overflow-hidden">
                 <div class="h-full bg-gradient-to-r from-cyan-400 to-blue-400 rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
               </div>
             </div>
           `;
         }).join('');
+      }
+    }
+
+    // Top 5 REG WS & Top 5 REG NON WS
+    const top5WsBox = document.getElementById('srRepTop5RegWsBox');
+    const top5NonWsBox = document.getElementById('srRepTop5RegNonWsBox');
+    if (top5WsBox) {
+      if (!Array.isArray(regWsList) || regWsList.length === 0) {
+        top5WsBox.innerHTML = `<div class="text-slate-400">-</div>`;
+      } else {
+        const wsTot = regWsList.reduce((a, b) => a + b.bio, 0) || 1;
+        top5WsBox.innerHTML = regWsList.slice(0, 5).map((r, i) => `
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-slate-200 font-bold truncate">#${i + 1} ${r.name}</span>
+            <span class="text-sky-300 font-extrabold shrink-0">${formatBioNumber(r.bio)} (${((r.bio / wsTot) * 100).toFixed(0)}%)</span>
+          </div>
+        `).join('');
+      }
+    }
+    if (top5NonWsBox) {
+      if (!Array.isArray(regNonWsList) || regNonWsList.length === 0) {
+        top5NonWsBox.innerHTML = `<div class="text-slate-400">-</div>`;
+      } else {
+        const nonWsTot = regNonWsList.reduce((a, b) => a + b.bio, 0) || 1;
+        top5NonWsBox.innerHTML = regNonWsList.slice(0, 5).map((r, i) => `
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-slate-200 font-bold truncate">#${i + 1} ${r.name}</span>
+            <span class="text-amber-300 font-extrabold shrink-0">${formatBioNumber(r.bio)} (${((r.bio / nonWsTot) * 100).toFixed(0)}%)</span>
+          </div>
+        `).join('');
       }
     }
 
@@ -2242,7 +2788,7 @@
         whDetailBox.innerHTML = whList.map((w, idx) => {
           const pct = sumBio > 0 ? (w.bio / baseTotal) * 100 : 0;
           return `
-            <div class="bg-slate-900/70 border border-cyan-500/25 rounded-md px-2.5 py-1.5 flex flex-col gap-1">
+            <div class="bg-slate-950/70 border border-cyan-500/25 rounded-md px-2.5 py-1.5 flex flex-col gap-1">
               <div class="flex items-center justify-between gap-1 text-[10.5px]">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="font-extrabold text-amber-300">#${idx + 1}</span>
@@ -2262,7 +2808,23 @@
       }
     }
 
-    // Chart Komparasi Top Region & Top WH mengisi ruang di Kolom 3 Slide 3
+    // Matrix Footer WH di Kolom 2 Slide 3 agar tidak ada ruang kosong
+    const s3WhFooter = document.getElementById('srRepS3WhMatrixFooter');
+    if (s3WhFooter) {
+      const avgWh = whList.length > 0 ? sumBio / whList.length : 0;
+      const totPack = whList.reduce((a, b) => a + (b.pack || 0), 0);
+      s3WhFooter.innerHTML = `
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
+          <div class="text-[8.5px] text-slate-400 uppercase">AVG BIO / WH</div>
+          <div class="text-cyan-300 font-extrabold">${formatBioNumber(avgWh)} Bio</div>
+        </div>
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
+          <div class="text-[8.5px] text-slate-400 uppercase">TOTAL PACK ALL WH</div>
+          <div class="text-amber-300 font-extrabold">${Math.round(totPack).toLocaleString('id-ID')} Pk</div>
+        </div>
+      `;
+    }
+
     const s3CompChart = document.getElementById('srRepS3CompareChartBox');
     if (s3CompChart) {
       const top5Reg = regionList.slice(0, 5);
@@ -2292,7 +2854,7 @@
         s3ChBox.innerHTML = chList.map(c => {
           const pct = sumBio > 0 ? (c.bio / baseTotal) * 100 : 0;
           return `
-            <div class="bg-slate-900/75 border border-emerald-500/25 rounded-md px-2 py-1 flex items-center justify-between gap-1 text-[10px]">
+            <div class="bg-slate-950/75 border border-emerald-500/25 rounded-md px-2 py-1 flex items-center justify-between gap-1 text-[10px]">
               <span class="font-extrabold text-white truncate">${c.name} (${pct.toFixed(0)}%)</span>
               <div class="flex items-center gap-1.5 shrink-0">
                 ${formatDodBadgeHtml(c)}
@@ -2362,7 +2924,6 @@
       }
     }
 
-    // Card 2: Working Day EOM Closing Projection (Tampilkan Bulan & Tahun)
     const eomTitleEl = document.getElementById('srRepKpiEomTitle');
     const eomValEl = document.getElementById('srRepKpiEomVal');
     const eomSubEl = document.getElementById('srRepKpiEomSub');
@@ -2587,9 +3148,38 @@
       }).join('');
     }
 
-    // 3. GRAFIK TREN PROPORSIONAL (TANPA STRETCH / TANPA MELEOT)
+    // 3. GRAFIK TREN PROPORSIONAL + MATRIX STATISTIK DI BAWAHNYA
     const dailyBox = document.getElementById('srRepDailyChartBox');
+    const trendMatrixEl = document.getElementById('srRepS1TrendMatrix');
     const buckets = trendData.buckets;
+
+    if (trendMatrixEl) {
+      if (buckets.length === 0) {
+        trendMatrixEl.innerHTML = '';
+      } else {
+        let peakB = buckets[0];
+        let lowB = buckets[0];
+        buckets.forEach(b => {
+          if (b.val > peakB.val) peakB = b;
+          if (b.val < lowB.val) lowB = b;
+        });
+        const avgVal = sumBio / buckets.length;
+        trendMatrixEl.innerHTML = `
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
+            <div class="text-[8.5px] text-slate-400 uppercase">PEAK (${peakB.shortLabel})</div>
+            <div class="text-emerald-300 font-extrabold">${formatBioNumber(peakB.val)} Bio</div>
+          </div>
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
+            <div class="text-[8.5px] text-slate-400 uppercase">LOWEST (${lowB.shortLabel})</div>
+            <div class="text-rose-300 font-extrabold">${formatBioNumber(lowB.val)} Bio</div>
+          </div>
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
+            <div class="text-[8.5px] text-slate-400 uppercase">AVG / PERIOD</div>
+            <div class="text-cyan-300 font-extrabold">${formatBioNumber(avgVal)} Bio</div>
+          </div>
+        `;
+      }
+    }
 
     if (dailyBox) {
       if (buckets.length === 0) {
@@ -2603,11 +3193,11 @@
 
         const boxRect = dailyBox.getBoundingClientRect();
         const svgW = Math.max(440, Math.round(boxRect.width) || 500);
-        const svgH = Math.max(195, Math.round(boxRect.height) || 215);
+        const svgH = Math.max(155, Math.round(boxRect.height) || 175);
         const padLeft = 36;
         const padRight = 14;
-        const padTop = 22;
-        const padBottom = 22;
+        const padTop = 20;
+        const padBottom = 20;
         const chartW = svgW - padLeft - padRight;
         const chartH = svgH - padTop - padBottom;
         const slotW = chartW / n;
@@ -2628,7 +3218,7 @@
           const gy = padTop + chartH - (tVal / yMax) * chartH;
           return `
             <line x1="${padLeft}" y1="${gy.toFixed(1)}" x2="${svgW - padRight}" y2="${gy.toFixed(1)}" stroke="rgba(103,232,249,0.18)" stroke-width="1" />
-            <text x="${padLeft - 6}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" font-size="10" font-weight="700" fill="#BAE6FD">${tVal}</text>
+            <text x="${padLeft - 6}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="#BAE6FD">${tVal}</text>
           `;
         }).join('');
 
@@ -2653,24 +3243,24 @@
         }
 
         const areaSvg = areaPath ? `<path d="${areaPath}" fill="url(#srHoloTrendAreaGrad)" />` : '';
-        const lineSvg = smoothPath ? `<path d="${smoothPath}" fill="none" stroke="#67E8F9" stroke-width="2.4" stroke-linecap="round" />` : '';
+        const lineSvg = smoothPath ? `<path d="${smoothPath}" fill="none" stroke="#67E8F9" stroke-width="2.3" stroke-linecap="round" />` : '';
 
         const dotsSvg = points.map(p => `
-          <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="3.5" fill="#FFFFFF" stroke="#22D3EE" stroke-width="1.5">
+          <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="3.2" fill="#FFFFFF" stroke="#22D3EE" stroke-width="1.4">
             <title>${p.fullLabel}: ${p.shortBio} Bio</title>
           </circle>
         `).join('');
 
         const valueLabelsSvg = points.map(p => {
           if (n > 20 && p.idx % 2 !== 0 && p.idx !== n - 1) return '';
-          const labelY = Math.max(12, p.cy - 7);
-          return `<text x="${p.cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="800" fill="#FFFFFF">${p.shortBio}</text>`;
+          const labelY = Math.max(11, p.cy - 6);
+          return `<text x="${p.cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#FFFFFF">${p.shortBio}</text>`;
         }).join('');
 
         const periodLabelsSvg = points.map(p => {
           const showLbl = (p.idx % labelStep === 0) || (p.idx === n - 1);
           if (!showLbl) return '';
-          return `<text x="${p.cx.toFixed(1)}" y="${svgH - 4}" text-anchor="middle" font-size="10" font-weight="700" fill="#BAE6FD">${p.shortLabel}</text>`;
+          return `<text x="${p.cx.toFixed(1)}" y="${svgH - 4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#BAE6FD">${p.shortLabel}</text>`;
         }).join('');
 
         dailyBox.innerHTML = `
@@ -2908,6 +3498,8 @@
     srState.loadedCount = 0;
     srState.hasQueried = false;
     srState.lastMetrics = null;
+    srState.lastRecordedImageBlob = null;
+    srState.lastRecordedVideoBlob = null;
     srState.lastVRange = { start: -1, end: -1, total: -1 };
     showLoadingOverlay(false);
 
@@ -2954,7 +3546,7 @@
       dailyBioMap: {}, dateFrom: defaultDateStr, dateTo: defaultDateStr,
       periodSameLyBio: 0, ytdBio: 0, ytdLastYearBio: 0, ytdYear: curYr, ytdPrevYear: String(Number(curYr) - 1),
       eomProj: null, topRisingBrand: null, topDecliningBrand: null, top10SharePct: 0, familyGrowthMap: {},
-      chList: [], regionList: [], whList: [], allBrandList: [], famList: [],
+      chList: [], regionList: [], whList: [], allBrandList: [], famList: [], regWsList: [], regNonWsList: [],
       filterInfo: { hasFilter: false, spokenScope: 'untuk seluruh wilayah', badgeText: 'Scope: ALL Data' }
     });
 
@@ -2966,6 +3558,8 @@
     ensureWakeupAudioEl();
     prewarmSpeechEngine();
     window.stopSalesVoiceAnalysis(false);
+    srState.lastRecordedImageBlob = null;
+    srState.lastRecordedVideoBlob = null;
 
     const fallbackDate = srState.latestDataDateIso || getTodayIsoString();
     const dateFrom = (document.getElementById('srRepFilterDateFrom')?.value || fallbackDate).trim();
@@ -3039,6 +3633,10 @@
       const whMetaMap = {};
       const regDailyMap = {};
       const regMetaMap = {};
+      const regWsDailyMap = {};
+      const regWsMetaMap = {};
+      const regNonWsDailyMap = {};
+      const regNonWsMetaMap = {};
       const chDailyMap = {};
       const chMetaMap = {};
       const famDailyMap = {};
@@ -3092,6 +3690,21 @@
           regMetaMap[rReg].amt += amt;
           regMetaMap[rReg].trx += 1;
           if (rWh && rWh !== '-') regMetaMap[rReg].whSet.add(rWh);
+
+          const chUp = rCh.toUpperCase();
+          if (chUp === 'WS' || (chUp.includes('WS') && !chUp.includes('NON'))) {
+            if (!regWsDailyMap[rReg]) regWsDailyMap[rReg] = {};
+            if (!regWsMetaMap[rReg]) regWsMetaMap[rReg] = { pack: 0, amt: 0, trx: 0 };
+            if (rowIsoDate) regWsDailyMap[rReg][rowIsoDate] = (regWsDailyMap[rReg][rowIsoDate] || 0) + bio;
+            regWsMetaMap[rReg].pack += qty;
+            regWsMetaMap[rReg].amt += amt;
+          } else if (chUp.includes('NON')) {
+            if (!regNonWsDailyMap[rReg]) regNonWsDailyMap[rReg] = {};
+            if (!regNonWsMetaMap[rReg]) regNonWsMetaMap[rReg] = { pack: 0, amt: 0, trx: 0 };
+            if (rowIsoDate) regNonWsDailyMap[rReg][rowIsoDate] = (regNonWsDailyMap[rReg][rowIsoDate] || 0) + bio;
+            regNonWsMetaMap[rReg].pack += qty;
+            regNonWsMetaMap[rReg].amt += amt;
+          }
         }
 
         if (rWh && rWh !== '-') {
@@ -3152,6 +3765,8 @@
       const allBrandList = computeEntityAnalytics(brandDailyMap, brandMetaMap, sortedDates);
       const whList = computeEntityAnalytics(whDailyMap, whMetaMap, sortedDates);
       const regionList = computeEntityAnalytics(regDailyMap, regMetaMap, sortedDates);
+      const regWsList = computeEntityAnalytics(regWsDailyMap, regWsMetaMap, sortedDates);
+      const regNonWsList = computeEntityAnalytics(regNonWsDailyMap, regNonWsMetaMap, sortedDates);
 
       const { topRisingBrand, topDecliningBrand, top10SharePct, familyGrowthMap } = computeTop10BrandTrends(allBrandList, sortedDates);
 
@@ -3261,7 +3876,7 @@
         dailyBioMap, dateFrom, dateTo, totalRows: totalMatched,
         periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
         eomProj, topRisingBrand, topDecliningBrand, top10SharePct, familyGrowthMap,
-        chList, regionList, whList, allBrandList, famList, filterInfo
+        chList, regionList, whList, allBrandList, famList, regWsList, regNonWsList, filterInfo
       };
 
       renderUnifiedAnalyticsCharts(srState.lastMetrics);

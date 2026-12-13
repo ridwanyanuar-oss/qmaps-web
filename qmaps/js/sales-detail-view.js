@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (LUXURY DASHBOARD + AI VOICE)
+// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (DARK LUXURY + AI VOICE)
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
@@ -10,7 +10,7 @@
     latestDataDateIso: null, // Tanggal transaksi terbaru dari JSON (YYYY-MM-DD)
     filteredRecords: [],
     loadedCount: 0,
-    pageSize: 10000,         // Otomatis 10.000 (1 bln) atau 100.000 (>= 2 bln)
+    pageSize: 10000,
     hasQueried: false,
     renderToken: 0,
     lastMetrics: null,
@@ -18,6 +18,7 @@
     voiceSessionToken: 0,
     voiceRafId: null,
     isDashboardShown: false, // Default HIDE sampai user klik Show
+    activeSlide: 1,          // 1: Overview & CH | 2: Region-WH Flow | 3: Constellation
     multiFilters: {
       wh: new Set(),
       ch: new Set(),
@@ -53,22 +54,31 @@
   ];
 
   // =========================================================================
-  // CSS THIN HIGHLIGHT BORDER ONLY (TANPA MOUSE POINTER)
+  // CSS DARK LUXURY THEME & THIN HIGHLIGHT BORDER
   // =========================================================================
   function injectHighlightStyles() {
     if (document.getElementById('srRepHighlightStyles')) return;
     const styleEl = document.createElement('style');
     styleEl.id = 'srRepHighlightStyles';
     styleEl.textContent = `
+      .sr-lux-shell {
+        background: radial-gradient(circle at 18% 12%, #132238 0%, #0B111E 52%, #070B14 100%);
+        border: 1px solid rgba(217, 179, 108, 0.35);
+        box-shadow: 0 12px 32px -8px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      }
+      .sr-lux-card {
+        background: linear-gradient(165deg, rgba(23, 33, 54, 0.92) 0%, rgba(12, 18, 32, 0.96) 100%);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      }
       .sr-laser-target {
         position: relative;
-        transition: box-shadow 0.14s ease-out, border-color 0.14s ease-out, transform 0.14s ease-out;
+        transition: box-shadow 0.14s ease-out, border-color 0.14s ease-out;
       }
       .sr-laser-active {
         z-index: 20 !important;
-        border-color: #EF4444 !important;
-        box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.88), 0 4px 12px -2px rgba(239, 68, 68, 0.22) !important;
-        transform: translateY(-1px);
+        border-color: #F43F5E !important;
+        box-shadow: 0 0 0 1.5px rgba(244, 63, 94, 0.95), 0 0 18px rgba(244, 63, 94, 0.32) !important;
       }
     `;
     document.head.appendChild(styleEl);
@@ -108,8 +118,34 @@
   }
 
   // =========================================================================
-  // SHOW / HIDE BIO SALES PERFORMANCE DASHBOARD
+  // SLIDE SWITCHER & SHOW / HIDE BIO SALES PERFORMANCE DASHBOARD
   // =========================================================================
+  window.switchDashboardSlide = function (slideNum) {
+    const targetSlide = Number(slideNum) || 1;
+    srState.activeSlide = targetSlide;
+
+    [1, 2, 3].forEach(num => {
+      const panel = document.getElementById(`srRepSlide_${num}`);
+      const tabBtn = document.getElementById(`srRepSlideTab_${num}`);
+      if (panel) {
+        if (num === targetSlide) {
+          panel.classList.remove('hidden');
+          panel.classList.add('flex');
+        } else {
+          panel.classList.add('hidden');
+          panel.classList.remove('flex');
+        }
+      }
+      if (tabBtn) {
+        if (num === targetSlide) {
+          tabBtn.className = 'px-2 py-0.5 rounded-xs bg-amber-400/20 text-amber-300 border border-amber-400/50 font-extrabold text-[9px] cursor-pointer transition-colors';
+        } else {
+          tabBtn.className = 'px-2 py-0.5 rounded-xs bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-700/80 font-bold text-[9px] cursor-pointer transition-colors';
+        }
+      }
+    });
+  };
+
   window.setBioSalesDashboardVisible = function (show) {
     srState.isDashboardShown = Boolean(show);
     const bodyEl = document.getElementById('srRepDashboardBody');
@@ -117,6 +153,7 @@
     const iconEl = document.getElementById('srRepDashToggleIcon');
     const lblEl = document.getElementById('srRepDashToggleLabel');
     const trendHeaderBox = document.getElementById('srRepTrendHeaderBadges');
+    const slideSwitcherBox = document.getElementById('srRepSlideSwitcherBox');
     const voiceBtn = document.getElementById('srRepVoiceAnalysisBtn');
 
     if (bodyEl) {
@@ -134,6 +171,10 @@
       trendHeaderBox.classList.toggle('hidden', !srState.isDashboardShown);
       trendHeaderBox.classList.toggle('flex', srState.isDashboardShown);
     }
+    if (slideSwitcherBox) {
+      slideSwitcherBox.classList.toggle('hidden', !srState.isDashboardShown);
+      slideSwitcherBox.classList.toggle('flex', srState.isDashboardShown);
+    }
     if (voiceBtn) {
       voiceBtn.classList.toggle('hidden', !srState.isDashboardShown);
       voiceBtn.classList.toggle('flex', srState.isDashboardShown);
@@ -141,11 +182,11 @@
 
     if (toggleBtn && lblEl) {
       if (srState.isDashboardShown) {
-        toggleBtn.className = 'px-2.5 py-0.5 bg-slate-800 hover:bg-slate-900 text-amber-300 border border-slate-700 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs';
+        toggleBtn.className = 'px-2.5 py-0.5 bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/45 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0';
         if (iconEl) iconEl.textContent = '▲';
         lblEl.textContent = 'Hide';
       } else {
-        toggleBtn.className = 'px-2.5 py-0.5 bg-white hover:bg-sky-50 text-[#1E3A5F] border border-slate-300 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs';
+        toggleBtn.className = 'px-2.5 py-0.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/40 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs';
         if (iconEl) iconEl.textContent = '▼';
         lblEl.textContent = 'Show';
       }
@@ -237,7 +278,7 @@
   }
 
   // =========================================================================
-  // HELPER PERIODE (DAY/WEEK/MONTH/QUARTER) & TOP 10 BRAND TREND (NAIK & TURUN)
+  // HELPER PERIODE (DAY/WEEK/MONTH/QUARTER) & TOP 10 BRAND TREND
   // =========================================================================
   function getIsoWeekInfo(isoDateStr) {
     const [y, m, d] = isoDateStr.split('-').map(Number);
@@ -447,7 +488,7 @@
   }
 
   // =========================================================================
-  // AI VOICE ANALYSIS (1 UTTERANCE UTUH TANPA JEDA + REAL-TIME HIGHLIGHT SYNC)
+  // AI VOICE ANALYSIS (1 UTTERANCE UTUH TANPA JEDA + SINKRONISASI SLIDE & HIGHLIGHT)
   // =========================================================================
   function updateVoiceAnalysisButtonUi(isSpeaking) {
     srState.isSpeakingAnalysis = isSpeaking;
@@ -459,13 +500,13 @@
     const visCls = srState.isDashboardShown ? 'flex' : 'hidden';
 
     if (isSpeaking) {
-      btn.className = `${visCls} px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors`;
+      btn.className = `${visCls} px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors`;
       if (iconEl) iconEl.textContent = '⏹';
-      lblEl.textContent = 'Stop Analysis';
+      lblEl.textContent = 'STOP ANALYSIS';
     } else {
-      btn.className = `${visCls} px-2.5 py-1 bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] hover:from-[#1E293B] hover:to-[#1D4ED8] text-amber-200 border border-slate-700 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors`;
+      btn.className = `${visCls} px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/50 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors`;
       if (iconEl) iconEl.textContent = '🔊';
-      lblEl.textContent = 'Start Analysis';
+      lblEl.textContent = 'START ANALYSIS';
     }
   }
 
@@ -514,6 +555,23 @@
     return `${Number(d)} ${MONTH_NAMES_ID[Number(m) - 1] || m} ${y}`;
   }
 
+  // Menghitung bobot waktu bicara sebenarnya per segmen (mengakomodasi panjang pengucapan angka)
+  function estimateSpokenWeightUnits(text) {
+    const words = text.trim().split(/\s+/);
+    let weight = 0;
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      if (/\d/.test(w)) {
+        // Angka berdigit banyak membutuhkan waktu baca ~3.2x kata biasa
+        weight += Math.max(2.4, w.length * 0.55);
+      } else {
+        weight += Math.max(1.0, w.length * 0.19);
+      }
+      if (/[,.]$/.test(w)) weight += 0.35;
+    }
+    return Math.max(2, weight);
+  }
+
   function buildIndonesianAnalysisTimeline(m) {
     const {
       sumBio, sumPack, sumAmt, uniqueCount,
@@ -522,7 +580,8 @@
       sumWin, sumClimax, sumOtherPartner,
       dailyBioMap, dateFrom, dateTo, totalRows,
       ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
-      topRisingBrand, topDecliningBrand
+      topRisingBrand, topDecliningBrand,
+      chList, regionList, whList
     } = m;
 
     const rawSegments = [];
@@ -538,56 +597,48 @@
       ? `tanggal ${formatIndonesianFullDate(dateFrom)}`
       : `periode ${formatIndonesianFullDate(dateFrom)} hingga ${formatIndonesianFullDate(dateTo)}`;
 
-    // 1. Kartu Total Volume Bio
+    // 1. Kartu Total Volume Bio (Slide 1)
     rawSegments.push({
+      slide: 1,
       targetId: 'srRepCardBio',
       text: `Performa penjualan Bio ${scopeText}, ${periodText}, mencapai ${formatSpokenIndonesianNumber(sumBio, 2)} bio,`
     });
 
-    // 2. Kartu Total Volume Pack
+    // 2. Kartu Total Volume Pack (Slide 1)
     rawSegments.push({
+      slide: 1,
       targetId: 'srRepCardPack',
       text: `setara ${Math.round(sumPack).toLocaleString('id-ID')} pack dari ${totalRows.toLocaleString('id-ID')} transaksi,`
     });
 
-    // 3. Kartu Total Amount & Product Item
+    // 3. Kartu Total Amount & Product Item (Slide 1)
     rawSegments.push({
+      slide: 1,
       targetId: 'srRepCardAmt',
       text: `dengan total pendapatan ${formatSpokenRupiah(sumAmt)} dari ${uniqueCount} item produk aktif.`
     });
 
-    // 4. Badge YTD vs YTD Last Year
-    if (ytdBio > 0 || ytdLastYearBio > 0) {
-      if (ytdLastYearBio > 0) {
-        const yoyDiffPct = ((ytdBio - ytdLastYearBio) / ytdLastYearBio) * 100;
-        const pctAbs = Math.abs(yoyDiffPct).toFixed(1).replace('.', ',');
-        const dirWord = yoyDiffPct >= 0 ? `naik ${pctAbs} persen` : `turun ${pctAbs} persen`;
-        rawSegments.push({
-          targetId: 'srRepYtdBadge',
-          text: `Secara year to date, tahun ${ytdYear} tercatat ${formatSpokenIndonesianNumber(ytdBio, 2)} bio dibanding tahun lalu ${ytdPrevYear} sebesar ${formatSpokenIndonesianNumber(ytdLastYearBio, 2)} bio, atau ${dirWord}.`
-        });
-      } else {
-        rawSegments.push({
-          targetId: 'srRepYtdBadge',
-          text: `Akumulasi year to date tahun ${ytdYear} mencapai ${formatSpokenIndonesianNumber(ytdBio, 2)} bio.`
-        });
-      }
-    }
-
-    // 5. Panel Factory Contribution
+    // 4. Factory Contribution & Channel Contribution (Slide 1)
     const factoryTotal = (sumTspm + sumPartner) || sumBio || 1;
     const pctTspm = ((sumTspm / factoryTotal) * 100).toFixed(1).replace('.', ',');
     const pctPartner = ((sumPartner / factoryTotal) * 100).toFixed(1).replace('.', ',');
-    const dominanceText = sumTspm >= sumPartner
-      ? `Pada kontribusi pabrik, TSPM mendominasi ${pctTspm} persen atau ${formatSpokenIndonesianNumber(sumTspm, 2)} bio, dibanding Partner ${pctPartner} persen atau ${formatSpokenIndonesianNumber(sumPartner, 2)} bio.`
-      : `Pada kontribusi pabrik, Partner mendominasi ${pctPartner} persen atau ${formatSpokenIndonesianNumber(sumPartner, 2)} bio, dibanding TSPM ${pctTspm} persen atau ${formatSpokenIndonesianNumber(sumTspm, 2)} bio.`;
+    let factoryAndChText = sumTspm >= sumPartner
+      ? `Pada kontribusi pabrik, TSPM mendominasi ${pctTspm} persen atau ${formatSpokenIndonesianNumber(sumTspm, 2)} bio dibanding Partner ${pctPartner} persen.`
+      : `Pada kontribusi pabrik, Partner mendominasi ${pctPartner} persen atau ${formatSpokenIndonesianNumber(sumPartner, 2)} bio dibanding TSPM ${pctTspm} persen.`;
+
+    if (Array.isArray(chList) && chList.length > 0) {
+      const topCh = chList[0];
+      const topChPct = ((topCh.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+      factoryAndChText += ` Sedangkan berdasarkan channel, kontribusi tertinggi berasal dari channel ${topCh.name} sebesar ${formatSpokenIndonesianNumber(topCh.bio, 2)} bio atau ${topChPct} persen.`;
+    }
 
     rawSegments.push({
+      slide: 1,
       targetId: 'srRepFactoryPanel',
-      text: dominanceText
+      text: factoryAndChText
     });
 
-    // 6. Panel Volume & Share By Brand + Naik & Turun dari Top 10 Brand
+    // 5. Volume & Share By Brand + Top 10 Naik & Turun (Slide 1)
     const brandRanking = [
       { name: 'Esse', val: sumEsse },
       { name: 'Juara', val: sumJuara },
@@ -604,25 +655,26 @@
 
       if (topRisingBrand && !topRisingBrand.isSingleDay) {
         const pctUp = Math.min(999, topRisingBrand.growthPct).toFixed(1).replace('.', ',');
-        brandText += ` sedangkan dari sepuluh besar kontribusi brand, yang sedang naik trennya adalah ${topRisingBrand.brand}, naik ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio atau ${pctUp} persen,`;
+        brandText += ` dari sepuluh besar kontribusi brand yang sedang naik trennya adalah ${topRisingBrand.brand} naik ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio atau ${pctUp} persen,`;
       } else if (topRisingBrand && topRisingBrand.isSingleDay) {
-        brandText += ` dengan item tertinggi hari ini ${topRisingBrand.brand} sebesar ${formatSpokenIndonesianNumber(topRisingBrand.total, 2)} bio,`;
+        brandText += ` dengan item tertinggi ${topRisingBrand.brand} sebesar ${formatSpokenIndonesianNumber(topRisingBrand.total, 2)} bio,`;
       }
 
       if (topDecliningBrand && !topDecliningBrand.isSingleDay) {
         const pctDown = Math.min(100, Math.abs(topDecliningBrand.growthPct)).toFixed(1).replace('.', ',');
-        brandText += ` dan yang sedang turun trennya adalah ${topDecliningBrand.brand}, turun ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio atau ${pctDown} persen.`;
+        brandText += ` dan yang sedang turun trennya adalah ${topDecliningBrand.brand} turun ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio atau ${pctDown} persen.`;
       } else {
         brandText = brandText.replace(/,$/, '.');
       }
 
       rawSegments.push({
+        slide: 1,
         targetId: 'srRepBrandPanel',
         text: brandText
       });
     }
 
-    // 7. Panel Volume Trend
+    // 6. Volume Trend & YTD vs YTD Last Year (Slide 1)
     const buckets = trendData.buckets;
     const unitLabelMap = {
       DAY: { noun: 'harian', perUnit: 'per hari' },
@@ -632,11 +684,9 @@
     };
     const uMeta = unitLabelMap[trendData.mode] || unitLabelMap.DAY;
 
+    let trendAndYtdText = '';
     if (buckets.length === 1) {
-      rawSegments.push({
-        targetId: 'srRepTrendPanel',
-        text: `Pada grafik tren ${uMeta.noun}, volume tercatat pada ${buckets[0].spokenLabel} sebesar ${formatSpokenIndonesianNumber(buckets[0].val, 2)} bio.`
-      });
+      trendAndYtdText = `Pada grafik tren ${uMeta.noun}, volume tercatat ${formatSpokenIndonesianNumber(buckets[0].val, 2)} bio.`;
     } else if (buckets.length > 1) {
       let peakB = buckets[0];
       let lowB = buckets[0];
@@ -645,28 +695,77 @@
         if (b.val < lowB.val) lowB = b;
       });
       const avgVal = sumBio / buckets.length;
-      const direction = buckets[buckets.length - 1].val >= buckets[0].val ? 'cenderung meningkat' : 'mengalami penyesuaian';
+      trendAndYtdText = `Pada tren ${uMeta.noun}, rata-rata penjualan ${formatSpokenIndonesianNumber(avgVal, 2)} bio ${uMeta.perUnit} dengan puncak tertinggi pada ${peakB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(peakB.val, 2)} bio.`;
+    }
 
+    if (ytdBio > 0 && ytdLastYearBio > 0) {
+      const yoyDiffPct = ((ytdBio - ytdLastYearBio) / ytdLastYearBio) * 100;
+      const pctAbs = Math.abs(yoyDiffPct).toFixed(1).replace('.', ',');
+      const dirWord = yoyDiffPct >= 0 ? `naik ${pctAbs} persen` : `turun ${pctAbs} persen`;
+      trendAndYtdText += ` Akumulasi year to date tahun ${ytdYear} mencapai ${formatSpokenIndonesianNumber(ytdBio, 2)} bio dibanding tahun lalu ${formatSpokenIndonesianNumber(ytdLastYearBio, 2)} bio atau ${dirWord}.`;
+    }
+
+    if (trendAndYtdText) {
       rawSegments.push({
+        slide: 1,
         targetId: 'srRepTrendPanel',
-        text: `Pada tren ${uMeta.noun} selama ${buckets.length} periode, rata-rata penjualan ${formatSpokenIndonesianNumber(avgVal, 2)} bio ${uMeta.perUnit}, tertinggi pada ${peakB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(peakB.val, 2)} bio, dan terendah pada ${lowB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(lowB.val, 2)} bio, dengan arah tren ${direction}.`
+        text: trendAndYtdText
       });
     }
 
-    // Gabung jadi 1 teks utuh tanpa pemisah kalimat keras agar TTS mengalir lancar tanpa jeda
+    // 7. Auto-Slide ke Slide 2: Analisis per Region & Warehouse
+    if ((Array.isArray(regionList) && regionList.length > 0) || (Array.isArray(whList) && whList.length > 0)) {
+      let geoText = 'Beralih ke pemetaan wilayah,';
+      if (regionList.length > 0) {
+        const topReg = regionList[0];
+        const regPct = ((topReg.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+        geoText += ` kontributor region terbesar adalah ${topReg.name} sebesar ${formatSpokenIndonesianNumber(topReg.bio, 2)} bio atau ${regPct} persen,`;
+      }
+      if (whList.length > 0) {
+        const topWh = whList[0];
+        const whPct = ((topWh.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+        geoText += ` sementara pada level warehouse dipimpin oleh ${topWh.name} sebesar ${formatSpokenIndonesianNumber(topWh.bio, 2)} bio atau ${whPct} persen.`;
+      }
+      rawSegments.push({
+        slide: 2,
+        targetId: 'srRepSlide2FlowCard',
+        text: geoText
+      });
+    }
+
+    // Susun peta karakter & peta bobot waktu bicara yang presisi (anti kecepatan +1)
     let fullText = '';
-    const timeline = rawSegments.map(seg => {
+    let totalWeight = 0;
+    const weightedItems = rawSegments.map(seg => {
       const startChar = fullText.length;
       fullText += (fullText ? ' ' : '') + seg.text;
       const endChar = fullText.length;
+      const weight = estimateSpokenWeightUnits(seg.text);
+      const startWeight = totalWeight;
+      totalWeight += weight;
       return {
+        slide: seg.slide,
         targetId: seg.targetId,
         startChar,
-        endChar
+        endChar,
+        startRatio: 0,
+        endRatio: 1,
+        _sw: startWeight,
+        _ew: totalWeight
       };
     });
 
-    return { fullText, timeline };
+    const safeTotalW = Math.max(1, totalWeight);
+    const timeline = weightedItems.map(it => ({
+      slide: it.slide,
+      targetId: it.targetId,
+      startChar: it.startChar,
+      endChar: it.endChar,
+      startRatio: it._sw / safeTotalW,
+      endRatio: it._ew / safeTotalW
+    }));
+
+    return { fullText, timeline, totalWeight: safeTotalW };
   }
 
   window.toggleSalesVoiceAnalysis = function () {
@@ -685,11 +784,12 @@
     if (!srState.isDashboardShown) {
       window.setBioSalesDashboardVisible(true);
     }
+    window.switchDashboardSlide(1);
 
     srState.voiceSessionToken += 1;
     const currentToken = srState.voiceSessionToken;
 
-    const { fullText, timeline } = buildIndonesianAnalysisTimeline(srState.lastMetrics);
+    const { fullText, timeline, totalWeight } = buildIndonesianAnalysisTimeline(srState.lastMetrics);
     if (!fullText || timeline.length === 0) return;
 
     const hasSpeechApi = ('speechSynthesis' in window) && (typeof SpeechSynthesisUtterance !== 'undefined');
@@ -709,21 +809,36 @@
     updateVoiceAnalysisButtonUi(true);
     highlightDashboardTarget(timeline[0].targetId);
 
-    const findTargetByCharIndex = (charIdx) => {
-      for (let i = 0; i < timeline.length; i++) {
-        if (charIdx >= timeline[i].startChar && charIdx <= timeline[i].endChar) {
-          return timeline[i].targetId;
-        }
+    const applyTimelineStep = (step) => {
+      if (!step) return;
+      if (srState.activeSlide !== step.slide) {
+        window.switchDashboardSlide(step.slide);
       }
-      return timeline[timeline.length - 1].targetId;
+      highlightDashboardTarget(step.targetId);
     };
 
-    const totalChars = Math.max(1, fullText.length);
+    const findStepByCharIndex = (charIdx) => {
+      for (let i = 0; i < timeline.length; i++) {
+        if (charIdx >= timeline[i].startChar && charIdx <= timeline[i].endChar) {
+          return timeline[i];
+        }
+      }
+      return timeline[timeline.length - 1];
+    };
+
+    const findStepByRatio = (ratio) => {
+      for (let i = 0; i < timeline.length; i++) {
+        if (ratio >= timeline[i].startRatio && ratio <= timeline[i].endRatio) {
+          return timeline[i];
+        }
+      }
+      return timeline[timeline.length - 1];
+    };
+
+    let boundarySupported = false;
     let speechStartedAt = 0;
-    // Kalibrasi kecepatan bicara dinamis: mulai dari ~16.5 karakter/detik dan dikalibrasi oleh onboundary
-    let charsPerMs = 16.5 / 1000;
-    let lastBoundaryChar = 0;
-    let lastBoundaryTime = 0;
+    // Kecepatan bicara terkalibrasi untuk Google Bahasa Indonesia rate 1.06 (~2.95 unit bobot per detik)
+    const estimatedTotalMs = Math.max(5000, (totalWeight / 2.95) * 1000);
 
     if (hasSpeechApi) {
       try {
@@ -731,7 +846,7 @@
         window.__srActiveUtterance = utter;
 
         utter.lang = 'id-ID';
-        utter.rate = 1.12; // Sedikit lebih sigap agar lancar & natural tanpa lambat
+        utter.rate = 1.06;
         utter.pitch = 1.0;
         utter.volume = 1.0;
         if (idVoice) utter.voice = idVoice;
@@ -739,22 +854,15 @@
         utter.onstart = () => {
           if (srState.voiceSessionToken !== currentToken) return;
           speechStartedAt = performance.now();
-          lastBoundaryTime = speechStartedAt;
-          highlightDashboardTarget(timeline[0].targetId);
+          applyTimelineStep(timeline[0]);
         };
 
-        // Kalibrasi posisi real-time setiap kali browser mengirim boundary kata
         utter.onboundary = (ev) => {
           if (srState.voiceSessionToken !== currentToken) return;
           if (typeof ev.charIndex === 'number') {
-            const now = performance.now();
-            if (speechStartedAt === 0) speechStartedAt = now;
-            if (ev.charIndex > 5 && now > speechStartedAt + 200) {
-              charsPerMs = ev.charIndex / (now - speechStartedAt);
-            }
-            lastBoundaryChar = ev.charIndex;
-            lastBoundaryTime = now;
-            highlightDashboardTarget(findTargetByCharIndex(ev.charIndex));
+            boundarySupported = true;
+            if (speechStartedAt === 0) speechStartedAt = performance.now();
+            applyTimelineStep(findStepByCharIndex(ev.charIndex));
           }
         };
 
@@ -772,7 +880,6 @@
       } catch (_) {}
     }
 
-    // Loop sinkronisasi visual mulus (requestAnimationFrame)
     const fallbackStart = performance.now();
     const syncTick = () => {
       if (srState.voiceSessionToken !== currentToken) return;
@@ -782,15 +889,16 @@
         return;
       }
 
-      const now = performance.now();
-      const baseTime = lastBoundaryTime > 0 ? lastBoundaryTime : (speechStartedAt > 0 ? speechStartedAt : fallbackStart);
-      const predictedChar = Math.min(totalChars, Math.floor(lastBoundaryChar + (now - baseTime) * charsPerMs));
+      if (!boundarySupported) {
+        const refStart = speechStartedAt > 0 ? speechStartedAt : fallbackStart;
+        const elapsed = performance.now() - refStart;
+        const ratio = Math.min(0.999, elapsed / estimatedTotalMs);
+        applyTimelineStep(findStepByRatio(ratio));
 
-      highlightDashboardTarget(findTargetByCharIndex(predictedChar));
-
-      if (!hasSpeechApi && predictedChar >= totalChars) {
-        window.stopSalesVoiceAnalysis();
-        return;
+        if (!hasSpeechApi && elapsed >= estimatedTotalMs) {
+          window.stopSalesVoiceAnalysis();
+          return;
+        }
       }
 
       srState.voiceRafId = requestAnimationFrame(syncTick);
@@ -807,7 +915,7 @@
   }
 
   // =========================================================================
-  // NORMALISASI & PARSING TANGGAL CEPAT (DI-CACHE DI OBJEK ROW)
+  // NORMALISASI & PARSING TANGGAL CEPAT
   // =========================================================================
   function computeRowDatesFast(row, expectedMonthNum) {
     const raw = String(pickField(row, ['Sales Date', 'sales_date', 'Date'], '')).trim();
@@ -1088,7 +1196,7 @@
   };
 
   // =========================================================================
-  // INJECT & RESET TAMPILAN (LUXURY 7-CARD BIO SALES PERFORMANCE DASHBOARD)
+  // INJECT & RESET TAMPILAN (DARK EXECUTIVE LUXURY 3-SLIDE DASHBOARD)
   // =========================================================================
   function injectSalesReportSection() {
     if (document.getElementById('tab-salesreport')) return;
@@ -1157,174 +1265,261 @@
         </div>
       </div>
 
-      <!-- BIO SALES PERFORMANCE DASHBOARD (LUXURY 7-CARD EXECUTIVE VIEW - COLLAPSIBLE) -->
-      <div class="bg-gradient-to-br from-[#F8FAFC] via-[#F1F5F9] to-[#EFF6FF] border border-slate-300/90 rounded-md px-2.5 py-1.5 flex flex-col gap-2 text-[10px] shrink-0 shadow-xs">
+      <!-- BIO SALES PERFORMANCE DASHBOARD (DARK LUXURY OBSIDIAN + GOLD THEME) -->
+      <div class="sr-lux-shell rounded-md px-2.5 py-1.5 flex flex-col gap-2 text-[10px] text-slate-200 shrink-0">
         <!-- Header Bar Dashboard -->
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0 flex-wrap">
             <button type="button" id="srRepDashToggleBtn" onclick="toggleBioSalesDashboard()"
               title="Tampilkan / Sembunyikan Bio Sales Performance Dashboard"
-              class="px-2.5 py-0.5 bg-white hover:bg-sky-50 text-[#1E3A5F] border border-slate-300 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs">
+              class="px-2.5 py-0.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/40 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0">
               <span id="srRepDashToggleIcon">▼</span>
               <span id="srRepDashToggleLabel">Show</span>
             </button>
-            <span class="text-[11px] font-black tracking-wide bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0F766E] bg-clip-text text-transparent uppercase truncate">
+            <span class="text-[11px] font-black tracking-wider text-amber-200 uppercase truncate">
               BIO SALES PERFORMANCE DASHBOARD
             </span>
 
             <!-- Badge Tren Top 10 Brand (Naik & Turun): tersembunyi sampai user klik Show -->
             <div id="srRepTrendHeaderBadges" class="hidden items-center gap-1.5 flex-wrap">
-              <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-300/90 text-emerald-900 font-bold text-[9px] truncate shadow-2xs">
+              <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/80 border border-emerald-400/45 text-emerald-300 font-bold text-[9px] truncate">
                 ▲ Top 10 Naik: -
               </span>
-              <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-rose-50 to-amber-50 border border-rose-300/90 text-rose-900 font-bold text-[9px] truncate shadow-2xs">
+              <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-950/80 border border-rose-400/45 text-rose-300 font-bold text-[9px] truncate">
                 ▼ Top 10 Turun: -
               </span>
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <!-- Slide Switcher (Tersembunyi sampai user klik Show) -->
+            <div id="srRepSlideSwitcherBox" class="hidden items-center gap-1 mr-1">
+              <button type="button" id="srRepSlideTab_1" onclick="switchDashboardSlide(1)"
+                class="px-2 py-0.5 rounded-xs bg-amber-400/20 text-amber-300 border border-amber-400/50 font-extrabold text-[9px] cursor-pointer transition-colors">
+                1. Overview &amp; CH
+              </button>
+              <button type="button" id="srRepSlideTab_2" onclick="switchDashboardSlide(2)"
+                class="px-2 py-0.5 rounded-xs bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-700/80 font-bold text-[9px] cursor-pointer transition-colors">
+                2. Region &amp; WH Flow
+              </button>
+              <button type="button" id="srRepSlideTab_3" onclick="switchDashboardSlide(3)"
+                class="px-2 py-0.5 rounded-xs bg-slate-900/70 text-slate-400 hover:text-slate-200 border border-slate-700/80 font-bold text-[9px] cursor-pointer transition-colors">
+                3. Spatial Radar
+              </button>
+            </div>
+
             <!-- Tombol Sound Start Analysis: tersembunyi sampai user klik Show -->
             <button type="button" id="srRepVoiceAnalysisBtn" onclick="toggleSalesVoiceAnalysis()"
               title="Dengarkan analisis performa penjualan dalam Bahasa Indonesia"
-              class="hidden px-2.5 py-1 bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] hover:from-[#1E293B] hover:to-[#1D4ED8] text-amber-200 border border-slate-700 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
+              class="hidden px-2.5 py-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-400/50 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
               <span id="srRepVoiceIcon">🔊</span>
-              <span id="srRepVoiceLabel">Start Analysis</span>
+              <span id="srRepVoiceLabel">START ANALYSIS</span>
             </button>
 
             <!-- Pill Periode Tanggal -->
-            <span id="srRepDashPeriodPill" class="px-2.5 py-1 bg-white/95 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-700 flex items-center gap-1.5 shadow-2xs">
+            <span id="srRepDashPeriodPill" class="px-2.5 py-1 bg-slate-900/90 border border-slate-700 rounded-sm font-mono font-bold text-[10px] text-slate-200 flex items-center gap-1.5">
               <span>📅</span>
               <span>${defaultSlash} - ${defaultSlash} (1d)</span>
             </span>
           </div>
         </div>
 
-        <!-- Isi 7 Kartu Luxury Dashboard (Tersembunyi secara default sampai tombol Show diklik) -->
-        <div id="srRepDashboardBody" class="hidden flex-col gap-2 pt-1.5 border-t border-slate-200/80">
-          <!-- Baris 1: 4 Kartu KPI Luxury -->
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
-            <!-- CARD 1: TOTAL VOLUME BIO (Emerald-Teal Luxury) -->
-            <div id="srRepCardBio" class="sr-laser-target bg-gradient-to-br from-white via-teal-50/45 to-emerald-50/75 border border-teal-200/90 border-t-2 border-t-teal-600 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-xs">
-              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
-                </svg>
-              </div>
-              <div class="min-w-0">
-                <div class="text-[9px] font-extrabold text-teal-800/75 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
-                <div id="srRepKpiBio" class="font-mono font-black text-teal-950 text-[15px] leading-tight">0,00</div>
-                <div class="text-[8.5px] font-semibold text-teal-700 truncate">Total Bio Volume</div>
-              </div>
-            </div>
+        <!-- BODY DASHBOARD (3 SLIDES - DEFAULT HIDDEN) -->
+        <div id="srRepDashboardBody" class="hidden flex-col gap-2 pt-1.5 border-t border-slate-700/70">
 
-            <!-- CARD 2: TOTAL VOLUME PACK (Royal Sapphire Luxury) -->
-            <div id="srRepCardPack" class="sr-laser-target bg-gradient-to-br from-white via-sky-50/45 to-blue-50/75 border border-blue-200/90 border-t-2 border-t-blue-600 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-xs">
-              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                  <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                  <line x1="12" y1="22.08" x2="12" y2="12" />
-                </svg>
-              </div>
-              <div class="min-w-0">
-                <div class="text-[9px] font-extrabold text-blue-800/75 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
-                <div id="srRepKpiPack" class="font-mono font-black text-slate-900 text-[15px] leading-tight">0</div>
-                <div id="srRepKpiTrxSub" class="text-[8.5px] font-semibold text-blue-700 truncate">0 transactions</div>
-              </div>
-            </div>
-
-            <!-- CARD 3: TOTAL AMOUNT (Champagne Emerald-Gold Luxury) -->
-            <div id="srRepCardAmt" class="sr-laser-target bg-gradient-to-br from-white via-emerald-50/45 to-amber-50/65 border border-amber-200/90 border-t-2 border-t-amber-500 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-xs">
-              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-amber-200 flex items-center justify-center shrink-0 shadow-xs">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                  <line x1="12" y1="1" x2="12" y2="23" />
-                  <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-                </svg>
-              </div>
-              <div class="min-w-0">
-                <div class="text-[9px] font-extrabold text-amber-800/80 uppercase tracking-wider truncate">TOTAL AMOUNT</div>
-                <div id="srRepKpiAmt" class="font-mono font-black text-emerald-800 text-[15px] leading-tight truncate">Rp 0</div>
-                <div class="text-[8.5px] font-semibold text-amber-700/80 truncate">Gross Revenue</div>
-              </div>
-            </div>
-
-            <!-- CARD 4: PRODUCT ITEM (Royal Amethyst-Indigo Luxury) -->
-            <div id="srRepCardProd" class="sr-laser-target bg-gradient-to-br from-white via-indigo-50/45 to-purple-50/75 border border-indigo-200/90 border-t-2 border-t-indigo-600 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-xs">
-              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-600 to-purple-700 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                  <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                  <line x1="7" y1="7" x2="7.01" y2="7" />
-                </svg>
-              </div>
-              <div class="min-w-0">
-                <div class="text-[9px] font-extrabold text-indigo-800/75 uppercase tracking-wider truncate">PRODUCT ITEM</div>
-                <div id="srRepKpiProdItem" class="font-mono font-black text-indigo-950 text-[15px] leading-tight">0</div>
-                <div class="text-[8.5px] font-semibold text-indigo-700 truncate">Active SKUs</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Baris 2: 3 Panel Grafik Visual Luxury (Total 7 Cards) -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
-            <!-- CARD 5: FACTORY CONTRIBUTION (Pearl Sapphire Card) -->
-            <div id="srRepFactoryPanel" class="sr-laser-target lg:col-span-3 bg-gradient-to-b from-white via-white to-blue-50/40 border border-slate-200/95 border-t-2 border-t-blue-600 rounded-md px-3 py-2 flex flex-col justify-between shadow-xs">
-              <div class="text-[9.5px] font-extrabold text-[#1E3A8A] uppercase tracking-wide">FACTORY CONTRIBUTION (BIO)</div>
-              <div id="srRepFactoryPieBox" class="flex-1 flex items-center justify-center py-0.5">
-                <div class="flex items-center gap-2">
-                  <span class="text-[9.5px] font-bold text-amber-600">PARTNER<br>0,0%</span>
-                  <svg viewBox="0 0 42 42" class="w-20 h-20">
-                    <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#E2E8F0" stroke-width="5"></circle>
-                    <text x="21" y="20" text-anchor="middle" font-size="6.5" font-weight="800" fill="#1E293B">0,00</text>
-                    <text x="21" y="26" text-anchor="middle" font-size="3.4" font-weight="700" fill="#94A3B8">TOTAL BIO</text>
+          <!-- =============================================================== -->
+          <!-- SLIDE 1: EXECUTIVE OVERVIEW + FACTORY + BRAND + CH + TREND      -->
+          <!-- =============================================================== -->
+          <div id="srRepSlide_1" class="flex flex-col gap-2">
+            <!-- Baris 1: 4 Kartu KPI Dark Luxury -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              <!-- CARD 1: TOTAL VOLUME BIO -->
+              <div id="srRepCardBio" class="sr-laser-target sr-lux-card rounded-md px-3 py-2 flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
                   </svg>
-                  <span class="text-[9.5px] font-bold text-blue-600">TSPM<br>0,0%</span>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
+                  <div id="srRepKpiBio" class="font-mono font-black text-white text-[15px] leading-tight">0,00</div>
+                  <div class="text-[8.5px] font-semibold text-emerald-400 truncate">Total Bio Volume</div>
                 </div>
               </div>
-              <div class="flex items-center justify-center gap-3 text-[9px] font-bold text-slate-600 pt-0.5 border-t border-slate-100">
-                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#2563EB] inline-block"></span><span id="srRepLegendTspm">TSPM: 0,00 (0,0%)</span></span>
-                <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#F59E0B] inline-block"></span><span id="srRepLegendPartner">PARTNER: 0,00 (0,0%)</span></span>
+
+              <!-- CARD 2: TOTAL VOLUME PACK (DENGAN SEPARATOR RIBUAN) -->
+              <div id="srRepCardPack" class="sr-laser-target sr-lux-card rounded-md px-3 py-2 flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full bg-sky-500/15 border border-sky-400/40 text-sky-300 flex items-center justify-center shrink-0">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                    <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                    <line x1="12" y1="22.08" x2="12" y2="12" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
+                  <div id="srRepKpiPack" class="font-mono font-black text-white text-[15px] leading-tight">0</div>
+                  <div id="srRepKpiTrxSub" class="text-[8.5px] font-semibold text-sky-400 truncate">0 transactions</div>
+                </div>
+              </div>
+
+              <!-- CARD 3: TOTAL AMOUNT (IKON IDR) -->
+              <div id="srRepCardAmt" class="sr-laser-target sr-lux-card rounded-md px-3 py-2 flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full bg-emerald-500/15 border border-amber-400/45 text-amber-300 flex items-center justify-center shrink-0 font-mono font-black text-[9.5px] tracking-tighter">
+                  IDR
+                </div>
+                <div class="min-w-0">
+                  <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">TOTAL AMOUNT</div>
+                  <div id="srRepKpiAmt" class="font-mono font-black text-emerald-400 text-[15px] leading-tight truncate">Rp 0</div>
+                  <div class="text-[8.5px] font-semibold text-slate-400 truncate">Gross Revenue</div>
+                </div>
+              </div>
+
+              <!-- CARD 4: PRODUCT ITEM -->
+              <div id="srRepCardProd" class="sr-laser-target sr-lux-card rounded-md px-3 py-2 flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full bg-indigo-500/15 border border-indigo-400/40 text-indigo-300 flex items-center justify-center shrink-0">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                    <line x1="7" y1="7" x2="7.01" y2="7" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">PRODUCT ITEM</div>
+                  <div id="srRepKpiProdItem" class="font-mono font-black text-white text-[15px] leading-tight">0</div>
+                  <div class="text-[8.5px] font-semibold text-indigo-300 truncate">Active SKUs</div>
+                </div>
               </div>
             </div>
 
-            <!-- CARD 6: VOLUME & SHARE BY BRAND + TOP 10 NAIK & TURUN (Pearl Gold-Amber Card) -->
-            <div id="srRepBrandPanel" class="sr-laser-target lg:col-span-4 bg-gradient-to-b from-white via-white to-amber-50/35 border border-slate-200/95 border-t-2 border-t-amber-500 rounded-md px-3 py-2 flex flex-col justify-between shadow-xs">
-              <div class="flex items-center justify-between mb-1">
-                <span class="text-[9.5px] font-extrabold text-slate-800 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND (BIO)</span>
-                <span class="text-[9px] text-slate-400 font-semibold">Bio / %</span>
-              </div>
-              <div id="srRepBrandChartBox" class="grid grid-cols-1 gap-y-1 text-[9.5px] my-auto">
-                <div class="text-slate-400 text-center py-2">Klik Inquiry untuk menampilkan grafik...</div>
-              </div>
-              <div class="mt-1.5 pt-1 border-t border-slate-100 grid grid-cols-1 gap-0.5 text-[8.5px]">
-                <div class="flex items-center justify-between gap-1">
-                  <span class="font-extrabold text-emerald-700 shrink-0">▲ TOP 10 NAIK:</span>
-                  <span id="srRepRisingBrandText" class="font-mono font-bold text-emerald-800 truncate">-</span>
+            <!-- Baris 2: 3 Panel Grafik Visual Dark Luxury -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
+              <!-- CARD 5: FACTORY CONTRIBUTION + CONTRIBUTION BY CH / CHANNEL -->
+              <div id="srRepFactoryPanel" class="sr-laser-target sr-lux-card lg:col-span-3 rounded-md px-3 py-2 flex flex-col justify-between">
+                <div class="text-[9.5px] font-extrabold text-amber-200/90 uppercase tracking-wide">FACTORY &amp; CH CONTRIBUTION</div>
+                <div id="srRepFactoryPieBox" class="flex items-center justify-center py-0.5">
+                  <div class="flex items-center gap-2">
+                    <span class="text-[9px] font-bold text-amber-400">PARTNER<br>0,0%</span>
+                    <svg viewBox="0 0 42 42" class="w-[72px] h-[72px]">
+                      <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#1E293B" stroke-width="5"></circle>
+                      <text x="21" y="20" text-anchor="middle" font-size="6.2" font-weight="800" fill="#F8FAFC">0,00</text>
+                      <text x="21" y="26" text-anchor="middle" font-size="3.2" font-weight="700" fill="#94A3B8">TOTAL BIO</text>
+                    </svg>
+                    <span class="text-[9px] font-bold text-sky-400">TSPM<br>0,0%</span>
+                  </div>
                 </div>
-                <div class="flex items-center justify-between gap-1">
-                  <span class="font-extrabold text-rose-700 shrink-0">▼ TOP 10 TURUN:</span>
-                  <span id="srRepDecliningBrandText" class="font-mono font-bold text-rose-800 truncate">-</span>
+                <div class="flex items-center justify-center gap-2.5 text-[8.5px] font-bold text-slate-300 pb-1 border-b border-slate-700/70">
+                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#3B82F6] inline-block"></span><span id="srRepLegendTspm">TSPM: 0,00 (0,0%)</span></span>
+                  <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#F59E0B] inline-block"></span><span id="srRepLegendPartner">PARTNER: 0,00 (0,0%)</span></span>
+                </div>
+                <!-- Contribution by CH / Channel -->
+                <div class="pt-1 flex flex-col gap-0.5">
+                  <div class="text-[8px] font-extrabold text-slate-400 uppercase tracking-wider">CONTRIBUTION BY CH (CHANNEL)</div>
+                  <div id="srRepChannelBarsBox" class="space-y-0.5 text-[8.5px]">
+                    <div class="text-slate-500">-</div>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <!-- CARD 7: VOLUME TREND + YTD VS YTD LAST YEAR (Pearl Teal-Cyan Card) -->
-            <div id="srRepTrendPanel" class="sr-laser-target lg:col-span-5 bg-gradient-to-b from-white via-white to-sky-50/40 border border-slate-200/95 border-t-2 border-t-teal-600 rounded-md px-3 py-2 flex flex-col justify-between shadow-xs">
-              <div class="flex flex-wrap items-center justify-between gap-1 mb-0.5">
-                <span id="srRepTrendPanelTitle" class="text-[9.5px] font-extrabold text-teal-900 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <span id="srRepYtdBadge" class="sr-laser-target px-1.5 py-0.5 rounded-xs bg-teal-50 border border-teal-200 text-teal-800 font-mono font-extrabold text-[8.5px]" title="Perbandingan Volume YTD Tahun Ini vs Tahun Lalu">
-                    YTD: 0,00 vs LY: 0,00
-                  </span>
-                  <span id="srRepTrendRangeLabel" class="text-[8.5px] font-mono font-semibold text-slate-400 hidden sm:inline">-</span>
+              <!-- CARD 6: VOLUME & SHARE BY BRAND + TOP 10 NAIK & TURUN -->
+              <div id="srRepBrandPanel" class="sr-laser-target sr-lux-card lg:col-span-4 rounded-md px-3 py-2 flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="text-[9.5px] font-extrabold text-amber-200/90 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND (BIO)</span>
+                  <span class="text-[9px] text-slate-400 font-semibold">Bio / %</span>
+                </div>
+                <div id="srRepBrandChartBox" class="grid grid-cols-1 gap-y-1 text-[9.5px] my-auto">
+                  <div class="text-slate-400 text-center py-2">Klik Inquiry untuk menampilkan grafik...</div>
+                </div>
+                <div class="mt-1.5 pt-1 border-t border-slate-700/70 grid grid-cols-1 gap-0.5 text-[8.5px]">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="font-extrabold text-emerald-400 shrink-0">▲ TOP 10 NAIK:</span>
+                    <span id="srRepRisingBrandText" class="font-mono font-bold text-emerald-300 truncate">-</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="font-extrabold text-rose-400 shrink-0">▼ TOP 10 TURUN:</span>
+                    <span id="srRepDecliningBrandText" class="font-mono font-bold text-rose-300 truncate">-</span>
+                  </div>
                 </div>
               </div>
-              <div id="srRepDailyChartBox" class="w-full h-[96px] flex items-center justify-center">
-                <span class="text-[9px] text-slate-400">Menunggu data Inquiry...</span>
+
+              <!-- CARD 7: VOLUME TREND + YTD VS YTD LAST YEAR -->
+              <div id="srRepTrendPanel" class="sr-laser-target sr-lux-card lg:col-span-5 rounded-md px-3 py-2 flex flex-col justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-1 mb-0.5">
+                  <span id="srRepTrendPanelTitle" class="text-[9.5px] font-extrabold text-amber-200/90 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span id="srRepYtdBadge" class="px-1.5 py-0.5 rounded-xs bg-emerald-950/90 border border-emerald-400/40 text-emerald-300 font-mono font-extrabold text-[8.5px]">
+                      YTD: 0,00 vs LY: 0,00
+                    </span>
+                    <span id="srRepTrendRangeLabel" class="text-[8.5px] font-mono font-semibold text-slate-400 hidden sm:inline">-</span>
+                  </div>
+                </div>
+                <div id="srRepDailyChartBox" class="w-full h-[106px] flex items-center justify-center">
+                  <span class="text-[9px] text-slate-400">Menunggu data Inquiry...</span>
+                </div>
               </div>
             </div>
           </div>
+
+          <!-- =============================================================== -->
+          <!-- SLIDE 2: REGION & WAREHOUSE HIERARCHY FLOW (MODEL GAMBAR 3)     -->
+          <!-- =============================================================== -->
+          <div id="srRepSlide_2" class="hidden flex-col gap-2">
+            <div id="srRepSlide2FlowCard" class="sr-laser-target sr-lux-card rounded-md p-2.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch min-h-[178px]">
+              <!-- Kiri & Tengah: Node Tree Graph (Total Bio -> Region -> Warehouse) -->
+              <div class="lg:col-span-8 bg-[#070C16]/90 border border-slate-800 rounded-md p-2 flex flex-col justify-between overflow-hidden">
+                <div class="flex items-center justify-between text-[9px] mb-1">
+                  <span class="font-extrabold text-amber-300 uppercase tracking-wider">HIERARCHY FLOW: TOTAL BIO ➔ REGION ➔ WAREHOUSE</span>
+                  <span id="srRepGeoFlowSub" class="font-mono text-slate-400">0 Region • 0 Warehouse</span>
+                </div>
+                <div id="srRepHierarchySvgBox" class="w-full h-[146px] flex items-center justify-center">
+                  <span class="text-slate-500 text-[9.5px]">Klik Inquiry untuk melihat aliran Region &amp; Warehouse...</span>
+                </div>
+              </div>
+
+              <!-- Kanan: Executive Insight Card ala Panel Kanan Gambar 3 -->
+              <div id="srRepGeoInsightCard" class="lg:col-span-4 bg-gradient-to-b from-[#131D31] to-[#0B1220] border border-amber-400/30 rounded-md p-2.5 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between gap-1 pb-1 border-b border-slate-700/80">
+                    <span class="text-[9.5px] font-extrabold text-amber-300 uppercase tracking-wide">REGIONAL &amp; WH INTELLIGENCE</span>
+                    <span class="px-1.5 py-0.2 rounded-xs bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[8px] font-bold">Active</span>
+                  </div>
+                  <div class="mt-1.5 grid grid-cols-2 gap-1.5">
+                    <div class="bg-slate-900/80 border border-slate-700/80 rounded-xs p-1.5">
+                      <div class="text-[8px] text-slate-400 uppercase font-bold">TOP REGION</div>
+                      <div id="srRepTopRegName" class="text-[10.5px] font-black text-white truncate">-</div>
+                      <div id="srRepTopRegVal" class="font-mono text-[9px] text-sky-400 font-bold">0,00 Bio (0%)</div>
+                    </div>
+                    <div class="bg-slate-900/80 border border-slate-700/80 rounded-xs p-1.5">
+                      <div class="text-[8px] text-slate-400 uppercase font-bold">TOP WAREHOUSE</div>
+                      <div id="srRepTopWhName" class="text-[10.5px] font-black text-white truncate">-</div>
+                      <div id="srRepTopWhVal" class="font-mono text-[9px] text-amber-300 font-bold">0,00 Bio (0%)</div>
+                    </div>
+                  </div>
+                </div>
+                <div id="srRepWhRankingMiniList" class="mt-1.5 space-y-1 text-[8.5px] max-h-[68px] overflow-y-auto pr-0.5"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- =============================================================== -->
+          <!-- SLIDE 3: SPATIAL CONSTELLATION RADAR (MODEL GAMBAR 4)           -->
+          <!-- =============================================================== -->
+          <div id="srRepSlide_3" class="hidden flex-col gap-2">
+            <div id="srRepSlide3RadarCard" class="sr-laser-target sr-lux-card rounded-md p-2.5 flex flex-col justify-between min-h-[178px] bg-[radial-gradient(circle_at_center,#13233D_0%,#080D18_75%)]">
+              <div class="flex items-center justify-between text-[9px] mb-1">
+                <span class="font-extrabold text-amber-300 uppercase tracking-wider">SPATIAL CONSTELLATION: REGION &amp; WAREHOUSE NETWORK</span>
+                <div class="flex items-center gap-3 text-[8.5px] font-bold">
+                  <span class="flex items-center gap-1 text-amber-300"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>Total Center</span>
+                  <span class="flex items-center gap-1 text-sky-300"><span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>Region Orbit</span>
+                  <span class="flex items-center gap-1 text-purple-300"><span class="w-2 h-2 rounded-full bg-purple-400 inline-block"></span>Warehouse Node</span>
+                </div>
+              </div>
+              <div id="srRepConstellationSvgBox" class="w-full h-[146px] flex items-center justify-center">
+                <span class="text-slate-500 text-[9.5px]">Klik Inquiry untuk memetakan konstelasi wilayah...</span>
+              </div>
+            </div>
+          </div>
+
         </div>
       </div>
 
@@ -1410,7 +1605,207 @@
   }
 
   // =========================================================================
-  // RENDER GRAFIK DASHBOARD: DONUT PIE + BRAND BARS + TOP 10 TREND + YTD VS LY
+  // RENDER SLIDE 2 (HIERARCHY FLOW) & SLIDE 3 (SPATIAL CONSTELLATION RADAR)
+  // =========================================================================
+  function renderGeoHierarchyAndConstellation(metrics) {
+    const { sumBio, regionList, whList, regWhMap } = metrics;
+    const baseTotal = sumBio || 1;
+
+    const subLbl = document.getElementById('srRepGeoFlowSub');
+    if (subLbl) {
+      subLbl.textContent = `${regionList.length} Region • ${whList.length} Warehouse`;
+    }
+
+    const topReg = regionList[0] || { name: '-', bio: 0 };
+    const topWh = whList[0] || { name: '-', bio: 0 };
+    const regPct = sumBio > 0 ? (topReg.bio / baseTotal) * 100 : 0;
+    const whPct = sumBio > 0 ? (topWh.bio / baseTotal) * 100 : 0;
+
+    const topRegNameEl = document.getElementById('srRepTopRegName');
+    const topRegValEl = document.getElementById('srRepTopRegVal');
+    const topWhNameEl = document.getElementById('srRepTopWhName');
+    const topWhValEl = document.getElementById('srRepTopWhVal');
+    if (topRegNameEl) topRegNameEl.textContent = topReg.name;
+    if (topRegValEl) topRegValEl.textContent = `${formatBioNumber(topReg.bio)} Bio (${formatPercent(regPct)})`;
+    if (topWhNameEl) topWhNameEl.textContent = topWh.name;
+    if (topWhValEl) topWhValEl.textContent = `${formatBioNumber(topWh.bio)} Bio (${formatPercent(whPct)})`;
+
+    const miniList = document.getElementById('srRepWhRankingMiniList');
+    if (miniList) {
+      if (whList.length === 0) {
+        miniList.innerHTML = `<div class="text-slate-500">Belum ada data warehouse</div>`;
+      } else {
+        miniList.innerHTML = whList.slice(0, 5).map((w, idx) => {
+          const pct = sumBio > 0 ? (w.bio / baseTotal) * 100 : 0;
+          return `
+            <div class="flex items-center gap-1.5">
+              <span class="w-4 font-mono text-amber-400 font-bold">#${idx + 1}</span>
+              <span class="w-24 text-slate-200 font-bold truncate" title="${w.name}">${w.name}</span>
+              <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-sky-400 to-amber-400" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+              </div>
+              <span class="font-mono text-slate-300 font-bold">${formatBioNumber(w.bio)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // SLIDE 2 SVG: Bezier Hierarchy Flow (Model Gambar 3)
+    const flowBox = document.getElementById('srRepHierarchySvgBox');
+    if (flowBox) {
+      if (regionList.length === 0) {
+        flowBox.innerHTML = `<span class="text-slate-500 text-[9.5px]">Tidak ada data wilayah</span>`;
+      } else {
+        const topRegs = regionList.slice(0, 5);
+        const topWhs = whList.slice(0, 7);
+        const W = 540;
+        const H = 146;
+        const rootX = 56;
+        const rootY = H / 2;
+        const regX = 225;
+        const whX = 415;
+
+        const regCoords = topRegs.map((rg, i) => {
+          const stepY = H / (topRegs.length + 1);
+          return { ...rg, x: regX, y: stepY * (i + 1) };
+        });
+
+        const whCoords = topWhs.map((wh, i) => {
+          const stepY = H / (topWhs.length + 1);
+          return { ...wh, x: whX, y: stepY * (i + 1) };
+        });
+
+        const rootToRegCurves = regCoords.map(rc => {
+          const c1x = rootX + 65;
+          const c2x = rc.x - 65;
+          return `<path d="M ${rootX + 34} ${rootY} C ${c1x} ${rootY}, ${c2x} ${rc.y}, ${rc.x - 42} ${rc.y}" fill="none" stroke="rgba(251, 191, 36, 0.45)" stroke-width="1.4" />`;
+        }).join('');
+
+        const regToWhCurves = whCoords.map(wc => {
+          const parentReg = regCoords.find(rc => (regWhMap[rc.name] || new Set()).has(wc.name)) || regCoords[0];
+          const c1x = parentReg.x + 55;
+          const c2x = wc.x - 55;
+          return `<path d="M ${parentReg.x + 42} ${parentReg.y} C ${c1x} ${parentReg.y}, ${c2x} ${wc.y}, ${wc.x - 52} ${wc.y}" fill="none" stroke="rgba(56, 189, 248, 0.4)" stroke-width="1.2" />`;
+        }).join('');
+
+        const regNodesSvg = regCoords.map(rc => {
+          const pct = sumBio > 0 ? ((rc.bio / baseTotal) * 100).toFixed(0) : '0';
+          return `
+            <g transform="translate(${rc.x - 42}, ${rc.y - 11})">
+              <rect width="84" height="22" rx="4" fill="#132238" stroke="#F59E0B" stroke-width="1" />
+              <text x="8" y="10" font-size="7.5" font-weight="800" fill="#FDE68A">${rc.name.slice(0, 10)}</text>
+              <text x="8" y="18" font-size="6.8" font-family="monospace" fill="#93C5FD">${formatBioNumber(rc.bio)} (${pct}%)</text>
+            </g>
+          `;
+        }).join('');
+
+        const whNodesSvg = whCoords.map(wc => {
+          const pct = sumBio > 0 ? ((wc.bio / baseTotal) * 100).toFixed(0) : '0';
+          return `
+            <g transform="translate(${wc.x - 52}, ${wc.y - 9})">
+              <rect width="108" height="18" rx="3" fill="#0F172A" stroke="#38BDF8" stroke-width="0.85" />
+              <text x="6" y="11.5" font-size="7" font-weight="700" fill="#E2E8F0">${wc.name.slice(0, 13)} • ${pct}%</text>
+            </g>
+          `;
+        }).join('');
+
+        flowBox.innerHTML = `
+          <svg viewBox="0 0 ${W} ${H}" class="w-full h-full">
+            ${rootToRegCurves}
+            ${regToWhCurves}
+            <g transform="translate(${rootX}, ${rootY})">
+              <circle r="34" fill="rgba(245, 158, 11, 0.14)" stroke="#F59E0B" stroke-width="1.5" stroke-dasharray="4 2" />
+              <circle r="26" fill="#0F172A" stroke="#FBBF24" stroke-width="1.2" />
+              <text y="-2" text-anchor="middle" font-size="7.2" font-family="monospace" font-weight="800" fill="#FDE68A">${formatBioNumber(sumBio)}</text>
+              <text y="8" text-anchor="middle" font-size="5.5" font-weight="700" fill="#94A3B8">TOTAL BIO</text>
+            </g>
+            ${regNodesSvg}
+            ${whNodesSvg}
+          </svg>
+        `;
+      }
+    }
+
+    // SLIDE 3 SVG: Spatial Constellation Radar (Model Gambar 4)
+    const constBox = document.getElementById('srRepConstellationSvgBox');
+    if (constBox) {
+      if (regionList.length === 0) {
+        constBox.innerHTML = `<span class="text-slate-500 text-[9.5px]">Tidak ada data konstelasi</span>`;
+      } else {
+        const W = 760;
+        const H = 146;
+        const cx = W / 2;
+        const cy = H / 2;
+        const regs = regionList.slice(0, 6);
+        const whs = whList.slice(0, 10);
+
+        const regNodes = regs.map((rg, i) => {
+          const angle = (i / regs.length) * Math.PI * 2 - Math.PI / 2;
+          const rx = cx + Math.cos(angle) * 145;
+          const ry = cy + Math.sin(angle) * 42;
+          return { ...rg, x: rx, y: ry };
+        });
+
+        const whNodes = whs.map((wh, i) => {
+          const angle = (i / whs.length) * Math.PI * 2 - Math.PI / 3;
+          const wx = cx + Math.cos(angle) * 295;
+          const wy = cy + Math.sin(angle) * 56;
+          return { ...wh, x: wx, y: wy };
+        });
+
+        const linesSvg = [
+          ...regNodes.map(rn => `<line x1="${cx}" y1="${cy}" x2="${rn.x.toFixed(1)}" y2="${rn.y.toFixed(1)}" stroke="rgba(251, 191, 36, 0.45)" stroke-width="1.3" />`),
+          ...whNodes.map(wn => {
+            const parent = regNodes.find(rn => (regWhMap[rn.name] || new Set()).has(wn.name)) || regNodes[0];
+            return `<line x1="${parent.x.toFixed(1)}" y1="${parent.y.toFixed(1)}" x2="${wn.x.toFixed(1)}" y2="${wn.y.toFixed(1)}" stroke="rgba(168, 85, 247, 0.4)" stroke-width="1" />`;
+          })
+        ].join('');
+
+        const regCircles = regNodes.map(rn => {
+          const pct = sumBio > 0 ? ((rn.bio / baseTotal) * 100).toFixed(1) : '0';
+          return `
+            <g transform="translate(${rn.x.toFixed(1)}, ${rn.y.toFixed(1)})">
+              <circle r="13" fill="rgba(56, 189, 248, 0.2)" stroke="#38BDF8" stroke-width="1.3" />
+              <circle r="6" fill="#0284C7" />
+              <text x="16" y="-1" font-size="7.5" font-weight="800" fill="#E0F2FE">${rn.name}</text>
+              <text x="16" y="7" font-size="6.8" font-family="monospace" fill="#7DD3FC">${formatBioNumber(rn.bio)} (${pct}%)</text>
+            </g>
+          `;
+        }).join('');
+
+        const whCircles = whNodes.map(wn => {
+          const pct = sumBio > 0 ? ((wn.bio / baseTotal) * 100).toFixed(1) : '0';
+          return `
+            <g transform="translate(${wn.x.toFixed(1)}, ${wn.y.toFixed(1)})">
+              <circle r="8" fill="rgba(192, 132, 252, 0.22)" stroke="#C084FC" stroke-width="1" />
+              <circle r="3.5" fill="#E879F9" />
+              <text x="11" y="2.5" font-size="6.8" font-weight="700" fill="#CBD5E1">${wn.name.slice(0, 13)} (${pct}%)</text>
+            </g>
+          `;
+        }).join('');
+
+        constBox.innerHTML = `
+          <svg viewBox="0 0 ${W} ${H}" class="w-full h-full">
+            <ellipse cx="${cx}" cy="${cy}" rx="145" ry="42" fill="none" stroke="rgba(148,163,184,0.16)" stroke-dasharray="3 3" />
+            <ellipse cx="${cx}" cy="${cy}" rx="295" ry="56" fill="none" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3 3" />
+            ${linesSvg}
+            ${whCircles}
+            ${regCircles}
+            <g transform="translate(${cx}, ${cy})">
+              <circle r="24" fill="rgba(245, 158, 11, 0.22)" stroke="#FBBF24" stroke-width="1.6" />
+              <circle r="17" fill="#0F172A" stroke="#F59E0B" stroke-width="1.2" />
+              <text y="-1" text-anchor="middle" font-size="6.8" font-family="monospace" font-weight="800" fill="#FDE68A">${formatBioNumber(sumBio)}</text>
+              <text y="7" text-anchor="middle" font-size="5" font-weight="700" fill="#94A3B8">BIO</text>
+            </g>
+          </svg>
+        `;
+      }
+    }
+  }
+
+  // =========================================================================
+  // RENDER GRAFIK DASHBOARD UTAMA
   // =========================================================================
   function renderUnifiedAnalyticsCharts(metrics) {
     const {
@@ -1418,7 +1813,7 @@
       sumEsse, sumJuara, sumOtherTspm,
       sumWin, sumClimax, sumOtherPartner,
       dailyBioMap, dateFrom, dateTo, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
-      topRisingBrand, topDecliningBrand, familyGrowthMap
+      topRisingBrand, topDecliningBrand, familyGrowthMap, chList
     } = metrics;
 
     const trendData = buildAggregatedTrendSeries(dailyBioMap, dateFrom, dateTo);
@@ -1481,11 +1876,11 @@
         const sign = diffPct >= 0 ? '+' : '';
         const pctStr = `${sign}${diffPct.toFixed(1).replace('.', ',')}%`;
         ytdBadge.className = diffPct >= 0
-          ? 'sr-laser-target px-1.5 py-0.5 rounded-xs bg-emerald-50 border border-emerald-300 text-emerald-800 font-mono font-extrabold text-[8.5px]'
-          : 'sr-laser-target px-1.5 py-0.5 rounded-xs bg-rose-50 border border-rose-300 text-rose-800 font-mono font-extrabold text-[8.5px]';
+          ? 'px-1.5 py-0.5 rounded-xs bg-emerald-950/90 border border-emerald-400/45 text-emerald-300 font-mono font-extrabold text-[8.5px]'
+          : 'px-1.5 py-0.5 rounded-xs bg-rose-950/90 border border-rose-400/45 text-rose-300 font-mono font-extrabold text-[8.5px]';
         ytdBadge.textContent = `YTD ${curYr}: ${formatBioNumber(curVal)} vs ${prvYr}: ${formatBioNumber(prvVal)} (${pctStr})`;
       } else {
-        ytdBadge.className = 'sr-laser-target px-1.5 py-0.5 rounded-xs bg-teal-50 border border-teal-200 text-teal-800 font-mono font-extrabold text-[8.5px]';
+        ytdBadge.className = 'px-1.5 py-0.5 rounded-xs bg-emerald-950/90 border border-emerald-400/45 text-emerald-300 font-mono font-extrabold text-[8.5px]';
         ytdBadge.textContent = `YTD ${curYr}: ${formatBioNumber(curVal)} vs ${prvYr}: ${formatBioNumber(prvVal)}`;
       }
     }
@@ -1510,43 +1905,67 @@
       pieBox.innerHTML = `
         <div class="flex items-center justify-center gap-2 w-full">
           <div class="text-right leading-tight shrink-0">
-            <div class="text-[8px] font-bold text-slate-400 uppercase">PARTNER</div>
-            <div class="font-mono font-extrabold text-[10px] text-amber-600">${formatPercent(pctPartner)}</div>
+            <div class="text-[7.5px] font-bold text-slate-400 uppercase">PARTNER</div>
+            <div class="font-mono font-extrabold text-[9.5px] text-amber-400">${formatPercent(pctPartner)}</div>
           </div>
 
-          <svg viewBox="0 0 42 42" class="w-[82px] h-[82px] shrink-0">
-            <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#E2E8F0" stroke-width="5.2"></circle>
+          <svg viewBox="0 0 42 42" class="w-[70px] h-[70px] shrink-0">
+            <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#1E293B" stroke-width="5.2"></circle>
             ${factoryTotal > 0 ? `
               <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#F59E0B" stroke-width="5.2"
                 stroke-dasharray="${partnerDash.toFixed(2)} ${(100 - partnerDash).toFixed(2)}"
                 stroke-dashoffset="${(25 - tspmDash).toFixed(2)}"></circle>
-              <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#2563EB" stroke-width="5.2"
+              <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#3B82F6" stroke-width="5.2"
                 stroke-dasharray="${tspmDash.toFixed(2)} ${(100 - tspmDash).toFixed(2)}"
                 stroke-dashoffset="25"></circle>
             ` : ''}
-            <text x="21" y="20.2" text-anchor="middle" font-size="5.6" font-family="monospace" font-weight="800" fill="#1E293B">${formatBioNumber(sumBio)}</text>
+            <text x="21" y="20.2" text-anchor="middle" font-size="5.6" font-family="monospace" font-weight="800" fill="#F8FAFC">${formatBioNumber(sumBio)}</text>
             <text x="21" y="25.5" text-anchor="middle" font-size="3.1" font-weight="700" fill="#94A3B8">TOTAL BIO</text>
           </svg>
 
           <div class="text-left leading-tight shrink-0">
-            <div class="text-[8px] font-bold text-slate-400 uppercase">TSPM</div>
-            <div class="font-mono font-extrabold text-[10px] text-blue-600">${formatPercent(pctTspm)}</div>
+            <div class="text-[7.5px] font-bold text-slate-400 uppercase">TSPM</div>
+            <div class="font-mono font-extrabold text-[9.5px] text-sky-400">${formatPercent(pctTspm)}</div>
           </div>
         </div>
       `;
     }
 
-    // 2. VOLUME & SHARE BY BRAND + INDIKATOR NAIK/TURUN
+    // 1B. CONTRIBUTION BY CH / CHANNEL
+    const chBox = document.getElementById('srRepChannelBarsBox');
+    if (chBox) {
+      if (!Array.isArray(chList) || chList.length === 0) {
+        chBox.innerHTML = `<div class="text-slate-500">-</div>`;
+      } else {
+        const chColors = ['bg-sky-400', 'bg-amber-400', 'bg-emerald-400', 'bg-purple-400'];
+        chBox.innerHTML = chList.slice(0, 4).map((c, idx) => {
+          const pct = sumBio > 0 ? (c.bio / sumBio) * 100 : 0;
+          const barC = chColors[idx % chColors.length];
+          return `
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-16 font-bold text-slate-300 truncate shrink-0" title="${c.name}">${c.name}</span>
+              <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full ${barC} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+              </div>
+              <span class="font-mono font-bold text-slate-200 shrink-0">${formatBioNumber(c.bio)}</span>
+              <span class="w-8 text-right font-mono text-slate-400 shrink-0">(${pct.toFixed(0)}%)</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // 2. VOLUME & SHARE BY BRAND
     const brandBox = document.getElementById('srRepBrandChartBox');
     if (brandBox) {
       const famG = familyGrowthMap || {};
       const items = [
-        { name: 'ESSE', group: 'TSPM', val: sumEsse, barColor: 'bg-[#2563EB]', badgeCls: 'bg-blue-50 text-blue-600 border-blue-200' },
-        { name: 'JUARA', group: 'TSPM', val: sumJuara, barColor: 'bg-[#2563EB]', badgeCls: 'bg-blue-50 text-blue-600 border-blue-200' },
-        { name: 'OTHER TSPM', group: 'TSPM', val: sumOtherTspm, barColor: 'bg-[#3B82F6]', badgeCls: 'bg-blue-50 text-blue-600 border-blue-200' },
-        { name: 'WIN', group: 'PARTNER', val: sumWin, barColor: 'bg-[#F59E0B]', badgeCls: 'bg-amber-50 text-amber-600 border-amber-200' },
-        { name: 'CLIMAX', group: 'PARTNER', val: sumClimax, barColor: 'bg-[#F59E0B]', badgeCls: 'bg-amber-50 text-amber-600 border-amber-200' },
-        { name: 'OTHER PARTNER', group: 'PARTNER', val: sumOtherPartner, barColor: 'bg-[#F97316]', badgeCls: 'bg-amber-50 text-amber-600 border-amber-200' }
+        { name: 'ESSE', group: 'TSPM', val: sumEsse, barColor: 'bg-gradient-to-r from-blue-600 to-sky-400', badgeCls: 'bg-blue-950/90 text-sky-300 border-sky-500/40' },
+        { name: 'WIN', group: 'PARTNER', val: sumWin, barColor: 'bg-gradient-to-r from-amber-600 to-amber-400', badgeCls: 'bg-amber-950/90 text-amber-300 border-amber-500/40' },
+        { name: 'CLIMAX', group: 'PARTNER', val: sumClimax, barColor: 'bg-gradient-to-r from-amber-600 to-amber-400', badgeCls: 'bg-amber-950/90 text-amber-300 border-amber-500/40' },
+        { name: 'JUARA', group: 'TSPM', val: sumJuara, barColor: 'bg-gradient-to-r from-blue-600 to-sky-400', badgeCls: 'bg-blue-950/90 text-sky-300 border-blue-500/40' },
+        { name: 'OTHER TSPM', group: 'TSPM', val: sumOtherTspm, barColor: 'bg-gradient-to-r from-blue-600 to-sky-400', badgeCls: 'bg-blue-950/90 text-sky-300 border-blue-500/40' },
+        { name: 'OTHER PARTNER', group: 'PARTNER', val: sumOtherPartner, barColor: 'bg-gradient-to-r from-orange-600 to-amber-400', badgeCls: 'bg-amber-950/90 text-amber-300 border-amber-500/40' }
       ];
       const baseTotal = sumBio || 1;
       brandBox.innerHTML = items.map(it => {
@@ -1556,29 +1975,29 @@
         let dirTag = '';
         if (gInfo && sortedDates.length >= 2) {
           if (gInfo.delta > 0) {
-            dirTag = `<span class="text-[7.5px] font-extrabold text-emerald-600 shrink-0" title="Naik +${formatBioNumber(gInfo.delta)} Bio">▲</span>`;
+            dirTag = `<span class="text-[7.5px] font-extrabold text-emerald-400 shrink-0">▲</span>`;
           } else if (gInfo.delta < 0) {
-            dirTag = `<span class="text-[7.5px] font-extrabold text-rose-600 shrink-0" title="Turun ${formatBioNumber(gInfo.delta)} Bio">▼</span>`;
+            dirTag = `<span class="text-[7.5px] font-extrabold text-rose-400 shrink-0">▼</span>`;
           }
         }
         return `
           <div class="flex items-center gap-1.5 min-w-0">
             <div class="w-[132px] flex items-center gap-1 shrink-0 min-w-0">
-              <span class="font-extrabold text-slate-700 truncate text-[9px]" title="${it.name}">${it.name}</span>
-              <span class="px-1 py-0 text-[7.5px] font-extrabold border rounded-xs leading-tight shrink-0 ${it.badgeCls}">${it.group}</span>
+              <span class="font-extrabold text-slate-200 truncate text-[9px]" title="${it.name}">${it.name}</span>
+              <span class="px-1 py-0 text-[7px] font-extrabold border rounded-xs leading-tight shrink-0 ${it.badgeCls}">${it.group}</span>
               ${dirTag}
             </div>
-            <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div class="flex-1 h-2 bg-slate-800/90 rounded-full overflow-hidden">
               <div class="h-full ${it.barColor} rounded-full transition-all duration-300" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
             </div>
-            <span class="w-12 text-right font-mono font-extrabold text-slate-800 text-[9px] shrink-0">${formatBioNumber(it.val)}</span>
+            <span class="w-12 text-right font-mono font-extrabold text-white text-[9px] shrink-0">${formatBioNumber(it.val)}</span>
             <span class="w-8 text-right font-mono text-slate-400 text-[8.5px] shrink-0">${pctText}</span>
           </div>
         `;
       }).join('');
     }
 
-    // 3. GRAFIK TREN DINAMIS (DAY / WEEK / MONTH / QUARTER)
+    // 3. GRAFIK TREN DINAMIS DENGAN AREA GRADASI CAHAYA (ALA GAMBAR 2)
     const dailyBox = document.getElementById('srRepDailyChartBox');
     const trendLbl = document.getElementById('srRepTrendRangeLabel');
     const buckets = trendData.buckets;
@@ -1586,7 +2005,7 @@
     if (dailyBox) {
       if (buckets.length === 0) {
         if (trendLbl) trendLbl.textContent = '-';
-        dailyBox.innerHTML = `<span class="text-[9px] text-slate-400">Tidak ada data tren</span>`;
+        dailyBox.innerHTML = `<span class="text-[9px] text-slate-500">Tidak ada data tren</span>`;
       } else {
         const unitTag = { DAY: 'Harian', WEEK: 'Mingguan', MONTH: 'Bulanan', QUARTER: 'Kuartalan' }[trendData.mode] || '';
         if (trendLbl) trendLbl.textContent = `${buckets.length} ${unitTag}`;
@@ -1598,16 +2017,17 @@
         const yTicks = [0, Math.round(yMax / 2), yMax];
 
         const svgW = Math.max(340, n * 38);
-        const svgH = 96;
+        const svgH = 104;
         const padLeft = 28;
         const padRight = 12;
-        const padTop = 16;
+        const padTop = 18;
         const padBottom = 18;
         const chartW = svgW - padLeft - padRight;
         const chartH = svgH - padTop - padBottom;
         const slotW = chartW / n;
-        const barW = Math.min(24, Math.max(7, slotW * 0.52));
+        const barW = Math.min(22, Math.max(6, slotW * 0.48));
         const labelStep = n <= 16 ? 1 : (n <= 26 ? 2 : 3);
+        const baseY = padTop + chartH;
 
         const points = buckets.map((b, idx) => {
           const val = b.val || 0;
@@ -1621,19 +2041,20 @@
         const gridSvg = yTicks.map(tVal => {
           const gy = padTop + chartH - (tVal / yMax) * chartH;
           return `
-            <line x1="${padLeft}" y1="${gy.toFixed(1)}" x2="${svgW - padRight}" y2="${gy.toFixed(1)}" stroke="#F1F5F9" stroke-width="0.9" />
-            <text x="${padLeft - 4}" y="${(gy + 2.5).toFixed(1)}" text-anchor="end" font-size="7" font-family="monospace" fill="#94A3B8">${tVal}</text>
+            <line x1="${padLeft}" y1="${gy.toFixed(1)}" x2="${svgW - padRight}" y2="${gy.toFixed(1)}" stroke="rgba(148,163,184,0.14)" stroke-width="0.9" />
+            <text x="${padLeft - 4}" y="${(gy + 2.5).toFixed(1)}" text-anchor="end" font-size="7" font-family="monospace" fill="#64748B">${tVal}</text>
           `;
         }).join('');
 
         const barsSvg = points.map(p => `
           <rect x="${(p.cx - barW / 2).toFixed(1)}" y="${p.cy.toFixed(1)}" width="${barW.toFixed(1)}" height="${p.barH.toFixed(1)}"
-            rx="1.5" fill="#DBEAFE" stroke="#BFDBFE" stroke-width="0.6">
+            rx="1.5" fill="rgba(59, 130, 246, 0.22)" stroke="rgba(96, 165, 250, 0.35)" stroke-width="0.6">
             <title>${p.fullLabel}: ${p.shortBio} Bio</title>
           </rect>
         `).join('');
 
         let smoothPath = '';
+        let areaPath = '';
         if (points.length > 1) {
           smoothPath = `M ${points[0].cx.toFixed(1)} ${points[0].cy.toFixed(1)}`;
           for (let i = 0; i < points.length - 1; i++) {
@@ -1642,33 +2063,46 @@
             const midX = ((p0.cx + p1.cx) / 2).toFixed(1);
             smoothPath += ` C ${midX} ${p0.cy.toFixed(1)}, ${midX} ${p1.cy.toFixed(1)}, ${p1.cx.toFixed(1)} ${p1.cy.toFixed(1)}`;
           }
+          areaPath = `${smoothPath} L ${points[points.length - 1].cx.toFixed(1)} ${baseY} L ${points[0].cx.toFixed(1)} ${baseY} Z`;
         }
 
+        const areaSvg = areaPath
+          ? `<path d="${areaPath}" fill="url(#srLuxTrendAreaGrad)" />`
+          : '';
+
         const lineSvg = smoothPath
-          ? `<path d="${smoothPath}" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round" />`
+          ? `<path d="${smoothPath}" fill="none" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" />`
           : '';
 
         const dotsSvg = points.map(p => `
-          <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.4" fill="#2563EB" stroke="#FFFFFF" stroke-width="1">
+          <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.5" fill="#93C5FD" stroke="#0F172A" stroke-width="1">
             <title>${p.fullLabel}: ${p.shortBio} Bio</title>
           </circle>
         `).join('');
 
         const valueLabelsSvg = points.map(p => {
           if (n > 22 && p.idx % 2 !== 0 && p.idx !== n - 1) return '';
-          const labelY = Math.max(8, p.cy - 5);
-          return `<text x="${p.cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" font-size="7" font-family="monospace" font-weight="800" fill="#1E3A8A">${p.shortBio}</text>`;
+          const labelY = Math.max(9, p.cy - 5);
+          return `<text x="${p.cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" font-size="7" font-family="monospace" font-weight="800" fill="#E2E8F0">${p.shortBio}</text>`;
         }).join('');
 
         const periodLabelsSvg = points.map(p => {
           const showLbl = (p.idx % labelStep === 0) || (p.idx === n - 1);
           if (!showLbl) return '';
-          return `<text x="${p.cx.toFixed(1)}" y="${svgH - 4}" text-anchor="middle" font-size="7.5" font-family="monospace" font-weight="700" fill="#64748B">${p.shortLabel}</text>`;
+          return `<text x="${p.cx.toFixed(1)}" y="${svgH - 4}" text-anchor="middle" font-size="7.5" font-family="monospace" font-weight="700" fill="#94A3B8">${p.shortLabel}</text>`;
         }).join('');
 
         dailyBox.innerHTML = `
           <svg viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none" class="w-full h-full overflow-visible">
+            <defs>
+              <linearGradient id="srLuxTrendAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="rgba(245, 158, 11, 0.36)" />
+                <stop offset="55%" stop-color="rgba(59, 130, 246, 0.18)" />
+                <stop offset="100%" stop-color="rgba(15, 23, 42, 0)" />
+              </linearGradient>
+            </defs>
             ${gridSvg}
+            ${areaSvg}
             ${barsSvg}
             ${lineSvg}
             ${dotsSvg}
@@ -1678,6 +2112,8 @@
         `;
       }
     }
+
+    renderGeoHierarchyAndConstellation(metrics);
   }
 
   function setRetrieveProgress(pct, currentRow, totalRow, statusMsg = null) {
@@ -1778,7 +2214,6 @@
     return monthRows;
   }
 
-  // Deteksi tanggal transaksi terbaru (maksimal) dari bulan terakhir yang ada di manifest
   async function resolveLatestAvailableDataDate() {
     if (srState.latestDataDateIso) return srState.latestDataDateIso;
     const months = await loadManifestIfNeeded();
@@ -1883,6 +2318,7 @@
     srState.lastMetrics = null;
     showLoadingOverlay(false);
 
+    window.switchDashboardSlide(1);
     window.setBioSalesDashboardVisible(false);
 
     Object.keys(srState.multiFilters).forEach(k => {
@@ -1926,7 +2362,8 @@
       sumWin: 0, sumClimax: 0, sumOtherPartner: 0,
       dailyBioMap: {}, dateFrom: defaultDateStr, dateTo: defaultDateStr,
       ytdBio: 0, ytdLastYearBio: 0, ytdYear: curYr, ytdPrevYear: String(Number(curYr) - 1),
-      topRisingBrand: null, topDecliningBrand: null, familyGrowthMap: {}
+      topRisingBrand: null, topDecliningBrand: null, familyGrowthMap: {},
+      chList: [], regionList: [], whList: [], regWhMap: {}
     });
 
     const showingEl = document.getElementById('srRepShowingLabel');
@@ -2092,6 +2529,10 @@
       const uniqueProductSet = new Set();
       const dailyBioMap = {};
       const brandDailyMap = {};
+      const chBioMap = {};
+      const regBioMap = {};
+      const whBioMap = {};
+      const regWhMap = {};
 
       srState.filteredRecords = recordsPool.filter(r => {
         if (!matchesAttributeFilters(r, filterCtx)) return false;
@@ -2103,6 +2544,9 @@
         const rFactory = String(r['FACTORY'] || '').trim();
         const rBrand = String(r['Brand'] || '').trim();
         const rFam = String(r['FAM'] || '').trim();
+        const rCh = String(r['CH'] || '').trim();
+        const rReg = String(r['Region'] || '').trim();
+        const rWh = String(r['Ws. Name'] || '').trim();
 
         const qty = Number(r['Sales Qty.']) || 0;
         const amt = Number(r['Sales Price']) || 0;
@@ -2111,6 +2555,15 @@
         sumBio += bio;
         sumPack += qty;
         sumAmt += amt;
+
+        if (rCh && rCh !== '-') chBioMap[rCh] = (chBioMap[rCh] || 0) + bio;
+        if (rReg && rReg !== '-') {
+          regBioMap[rReg] = (regBioMap[rReg] || 0) + bio;
+          if (!regWhMap[rReg]) regWhMap[rReg] = new Set();
+          if (rWh && rWh !== '-') regWhMap[rReg].add(rWh);
+        }
+        if (rWh && rWh !== '-') whBioMap[rWh] = (whBioMap[rWh] || 0) + bio;
+
         if (rowIsoDate) {
           dailyBioMap[rowIsoDate] = (dailyBioMap[rowIsoDate] || 0) + bio;
           if (rBrand && rBrand !== '-') {
@@ -2149,6 +2602,10 @@
         if (rBrand && rBrand !== '-') uniqueProductSet.add(rBrand);
         return true;
       });
+
+      const chList = Object.keys(chBioMap).map(k => ({ name: k, bio: chBioMap[k] })).sort((a, b) => b.bio - a.bio);
+      const regionList = Object.keys(regBioMap).map(k => ({ name: k, bio: regBioMap[k] })).sort((a, b) => b.bio - a.bio);
+      const whList = Object.keys(whBioMap).map(k => ({ name: k, bio: whBioMap[k] })).sort((a, b) => b.bio - a.bio);
 
       const sortedDates = Object.keys(dailyBioMap).sort();
       const { topRisingBrand, topDecliningBrand, familyGrowthMap } = computeTop10BrandTrends(brandDailyMap, sortedDates);
@@ -2192,7 +2649,7 @@
       setRetrieveProgress(100, initialSliceCount, totalMatched, 'Data Retrieved!');
 
       document.getElementById('srRepKpiBio').textContent = formatBioNumber(sumBio);
-      document.getElementById('srRepKpiPack').textContent = String(Math.round(sumPack));
+      document.getElementById('srRepKpiPack').textContent = Math.round(sumPack).toLocaleString('id-ID');
       document.getElementById('srRepKpiTrxSub').textContent = `${totalMatched.toLocaleString('id-ID')} transactions`;
       document.getElementById('srRepKpiAmt').textContent = 'Rp ' + sumAmt.toLocaleString('id-ID');
       document.getElementById('srRepKpiProdItem').textContent = uniqueProductSet.size.toLocaleString('id-ID');
@@ -2204,7 +2661,8 @@
         sumWin, sumClimax, sumOtherPartner,
         dailyBioMap, dateFrom, dateTo, totalRows: totalMatched,
         ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
-        topRisingBrand, topDecliningBrand, familyGrowthMap
+        topRisingBrand, topDecliningBrand, familyGrowthMap,
+        chList, regionList, whList, regWhMap
       };
 
       renderUnifiedAnalyticsCharts(srState.lastMetrics);
@@ -2247,7 +2705,6 @@
     injectSalesReportSection();
     prewarmSpeechEngine();
 
-    // Tampilkan section terlebih dahulu agar respon klik terasa instan
     const mainEl = document.querySelector('#appShell main');
     if (mainEl) {
       mainEl.classList.remove('overflow-y-auto');
@@ -2273,7 +2730,6 @@
       breadcrumb.textContent = '[RMUM20107A] Report MNT. > Salesman Detail View';
     }
 
-    // Ambil tanggal transaksi terbaru yang tersedia lalu set sebagai default Start Date & End Date
     const latestDateIso = await resolveLatestAvailableDataDate();
     window.resetSalesDetailViewState();
 

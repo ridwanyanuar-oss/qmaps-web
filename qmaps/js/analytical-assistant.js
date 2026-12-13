@@ -40,7 +40,7 @@
   };
 
   // =========================================================================
-  // 1. PREDICTIVE ANALYTICS ENGINE (PUSAT RUMUS PREDIKSI)
+  // 1. PREDICTIVE ANALYTICS & EARLY WARNING ENGINE
   // =========================================================================
   const PREDICTIVE_ENGINE = {
     countWorkingDays(year, month1Based, upToDay = null) {
@@ -88,6 +88,45 @@
         projectedBio: baselineEom,
         momentumProjectedBio: momentumEom,
         momentumDeltaPct: baselineEom > 0 ? ((momentumEom - baselineEom) / baselineEom) * 100 : 0
+      };
+    },
+
+    // Deteksi Otomatis Region, WH & Brand yang Berisiko Turun Target
+    analyzeEarlyWarningRisks(metrics) {
+      const { regionList = [], whList = [], allBrandList = [], eomProj = null } = metrics || {};
+
+      const atRiskRegions = regionList
+        .filter(r => (!r.isSingleDay && r.delta < 0) || (r.hasDod && r.dodDelta < 0))
+        .map(r => {
+          const riskScore = Math.abs(r.delta || 0) + Math.abs(r.dodDelta || 0) * 1.5;
+          const dropPct = !r.isSingleDay && r.growthPct < 0 ? r.growthPct : r.dodPct;
+          return { name: r.name, bio: r.bio, delta: r.delta, dodDelta: r.dodDelta, dropPct, riskScore };
+        })
+        .sort((a, b) => b.riskScore - a.riskScore);
+
+      const atRiskWh = whList
+        .filter(w => (!w.isSingleDay && w.delta < 0) || (w.hasDod && w.dodDelta < 0))
+        .sort((a, b) => (a.dodDelta || a.delta) - (b.dodDelta || b.delta));
+
+      const atRiskTopBrands = allBrandList
+        .slice(0, 10)
+        .filter(b => !b.isSingleDay && b.delta < 0)
+        .sort((a, b) => a.delta - b.delta);
+
+      let riskLevel = 'AMAN';
+      if (eomProj && !eomProj.isFullMonth) {
+        if (eomProj.momentumDeltaPct <= -10) riskLevel = 'HIGH RISK';
+        else if (eomProj.momentumDeltaPct < -2) riskLevel = 'WATCHLIST';
+      }
+
+      return {
+        riskLevel,
+        topRiskRegion: atRiskRegions[0] || null,
+        atRiskRegions: atRiskRegions.slice(0, 3),
+        topRiskWh: atRiskWh[0] || null,
+        topRiskBrand: atRiskTopBrands[0] || null,
+        momentumEom: eomProj ? eomProj.momentumProjectedBio : 0,
+        momentumDeltaPct: eomProj ? eomProj.momentumDeltaPct : 0
       };
     }
   };
@@ -787,15 +826,12 @@
                 <span class="font-extrabold text-amber-300 uppercase tracking-wide">BRAND FAMILY PIE PER WAREHOUSE</span>
                 <span id="srRepAllWhDodBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[9px] font-bold sr-num">0 WH</span>
               </div>
-              <!-- Grid Pie Chart per Warehouse mengisi penuh kartu -->
               <div id="srRepWhBrandFamPieGrid" class="flex-1 overflow-y-auto flex flex-col justify-between gap-2 mt-1.5 pr-1 sr-num"></div>
             </div>
 
             <!-- KOLOM 3 (5 Cols): ALL REGION WS vs ALL REGION NON WS + TOP 3 & BOTTOM 3 + CH -->
             <div id="srRepSlide2Col3" class="sr-pres-item sr-holo-glass lg:col-span-5 rounded-xl p-2.5 flex flex-col justify-between overflow-hidden min-h-0">
-              <!-- Baris Atas: Dua Kolom Penuh All Region WS vs All Region NON WS (Tidak Terpotong) -->
               <div class="flex-1 grid grid-cols-2 gap-2 min-h-0 overflow-hidden">
-                <!-- Sub-Kolom Kiri: ALL REGION WS -->
                 <div class="bg-slate-950/65 border border-sky-400/35 rounded-lg p-2 flex flex-col min-h-0 overflow-hidden">
                   <div class="flex items-center justify-between pb-1 border-b border-sky-400/25 shrink-0">
                     <span class="text-[10px] font-extrabold text-sky-300 uppercase">ALL REGION WS</span>
@@ -804,7 +840,6 @@
                   <div id="srRepAllRegWsListBox" class="flex-1 overflow-y-auto space-y-1 mt-1 pr-0.5 sr-num"></div>
                 </div>
 
-                <!-- Sub-Kolom Kanan: ALL REGION NON WS -->
                 <div class="bg-slate-950/65 border border-amber-400/35 rounded-lg p-2 flex flex-col min-h-0 overflow-hidden">
                   <div class="flex items-center justify-between pb-1 border-b border-amber-400/25 shrink-0">
                     <span class="text-[10px] font-extrabold text-amber-300 uppercase">ALL REGION NON WS</span>
@@ -814,7 +849,6 @@
                 </div>
               </div>
 
-              <!-- Baris Tengah: Matrix Top 3 & Bottom 3 (WS & NON WS) -->
               <div class="mt-1.5 pt-1.5 border-t border-cyan-400/25 grid grid-cols-2 lg:grid-cols-4 gap-1.5 shrink-0 sr-num">
                 <div class="bg-slate-950/80 border border-sky-400/30 rounded-md p-1.5">
                   <div class="text-[8.5px] font-extrabold text-sky-300 uppercase mb-0.5">▲ TOP 3 WS</div>
@@ -834,7 +868,6 @@
                 </div>
               </div>
 
-              <!-- Baris Bawah: Channel (CH) DoD Ringkas -->
               <div class="mt-1.5 pt-1.5 border-t border-cyan-400/25 shrink-0">
                 <div id="srRepS2ChDetailBox" class="grid grid-cols-2 gap-1.5 text-[10px] sr-num"></div>
               </div>
@@ -904,12 +937,17 @@
     const eomTitleEl = document.getElementById('srRepKpiEomTitle');
     const eomValEl = document.getElementById('srRepKpiEomVal');
     const eomSubEl = document.getElementById('srRepKpiEomSub');
+    const riskInsight = PREDICTIVE_ENGINE.analyzeEarlyWarningRisks(m);
+
     if (eomValEl && eomSubEl && eomProj) {
-      if (eomTitleEl) eomTitleEl.textContent = `POTENSI CLOSING ${eomProj.monthName.toUpperCase()} (WD)`;
+      if (eomTitleEl) {
+        eomTitleEl.textContent = `POTENSI CLOSING ${eomProj.monthName.toUpperCase()} (${riskInsight.riskLevel})`;
+      }
       eomValEl.textContent = formatBioNumber(eomProj.projectedBio);
+      const momSign = eomProj.momentumDeltaPct >= 0 ? '+' : '';
       eomSubEl.textContent = eomProj.isFullMonth
         ? `Full (${eomProj.totalWD} WD • ${formatBioNumber(eomProj.avgPerWd)}/WD)`
-        : `${eomProj.elapsedWD}/${eomProj.totalWD} WD • Avg ${formatBioNumber(eomProj.avgPerWd)}/WD`;
+        : `${eomProj.elapsedWD}/${eomProj.totalWD} WD • Trend 3d: ${formatBioNumber(eomProj.momentumProjectedBio)} (${momSign}${eomProj.momentumDeltaPct.toFixed(0)}%)`;
     }
 
     const risingInline = document.getElementById('srRepRisingInlineBadge');
@@ -1535,6 +1573,21 @@
     }
     segments.push({ slide: 2, targetId: 'srRepSlide2Col3', text: regText });
 
+    // Segmen Prediksi & Early Warning Risk
+    const risk = PREDICTIVE_ENGINE.analyzeEarlyWarningRisks(m);
+    if (risk.topRiskRegion || risk.topRiskWh) {
+      let warnText = `Sebagai peringatan dini prediktif,`;
+      if (risk.topRiskRegion) {
+        warnText += ` region ${risk.topRiskRegion.name} perlu perhatian karena menunjukkan perlambatan tren sebesar ${Math.abs(risk.topRiskRegion.dropPct).toFixed(1).replace('.', ',')} persen,`;
+      }
+      if (risk.topRiskWh) {
+        warnText += ` sementara pada operasional gudang, ${risk.topRiskWh.name} perlu dorongan distribusi agar proyeksi closing akhir bulan tetap terjaga.`;
+      } else {
+        warnText += ` sehingga disarankan fokus kunjungan pada outlet aktif di wilayah tersebut.`;
+      }
+      segments.push({ slide: 2, targetId: 'srRepSlide2Col3', text: warnText });
+    }
+
     return segments;
   }
 
@@ -1594,9 +1647,10 @@
 
     const baseTotal = m.sumBio || 1;
     if (slideIdx === 1) {
+      const risk = PREDICTIVE_ENGINE.analyzeEarlyWarningRisks(m);
       const kpis = [
         { title: 'TOTAL VOLUME BIO', val: formatBioNumber(m.sumBio), sub: `vs LY: ${formatBioNumber(m.periodSameLyBio)}`, col: '#34D399' },
-        { title: `POTENSI CLOSING ${m.eomProj?.monthName?.toUpperCase() || 'EOM'}`, val: formatBioNumber(m.eomProj?.projectedBio || 0), sub: `${m.eomProj?.elapsedWD || 0}/${m.eomProj?.totalWD || 0} WD • *Sesuai WD manajemen`, col: '#38BDF8' },
+        { title: `POTENSI CLOSING ${m.eomProj?.monthName?.toUpperCase() || 'EOM'} (${risk.riskLevel})`, val: formatBioNumber(m.eomProj?.projectedBio || 0), sub: `${m.eomProj?.elapsedWD || 0}/${m.eomProj?.totalWD || 0} WD • Trend 3d: ${formatBioNumber(m.eomProj?.momentumProjectedBio || 0)}`, col: '#38BDF8' },
         { title: 'TOTAL VOLUME PACK', val: Math.round(m.sumPack).toLocaleString('id-ID'), sub: `${m.totalRows.toLocaleString('id-ID')} trx • ${m.uniqueCount} SKUs`, col: '#FFFFFF' },
         { title: 'TOTAL AMOUNT (IDR)', val: `Rp ${Math.round(m.sumAmt).toLocaleString('id-ID')}`, sub: 'Gross Revenue', col: '#FBBF24' }
       ];
@@ -2055,7 +2109,9 @@
       if (!aaState.currentPayload || !aaState.currentPayload.totalRows) return;
 
       const m = aaState.currentPayload;
-      const shareText = `*ANALYTICAL ASSISTANT*\n📅 Periode: ${formatIsoToSlash(m.dateFrom)} - ${formatIsoToSlash(m.dateTo)}\n🎯 ${m.filterInfo?.badgeText || 'Scope: ALL Data'}\n• Total Bio: *${formatBioNumber(m.sumBio)} Bio*\n• Total Pack: *${Math.round(m.sumPack).toLocaleString('id-ID')} Pack*\n• Total Amount: *Rp ${Math.round(m.sumAmt).toLocaleString('id-ID')}*`;
+      const risk = PREDICTIVE_ENGINE.analyzeEarlyWarningRisks(m);
+      const riskLine = risk.topRiskRegion ? `\n⚠️ Watchlist Region: *${risk.topRiskRegion.name}* (${risk.topRiskRegion.dropPct.toFixed(1)}%)` : '';
+      const shareText = `*ANALYTICAL ASSISTANT*\n📅 Periode: ${formatIsoToSlash(m.dateFrom)} - ${formatIsoToSlash(m.dateTo)}\n🎯 ${m.filterInfo?.badgeText || 'Scope: ALL Data'}\n• Total Bio: *${formatBioNumber(m.sumBio)} Bio*\n• Total Pack: *${Math.round(m.sumPack).toLocaleString('id-ID')} Pack*\n• Total Amount: *Rp ${Math.round(m.sumAmt).toLocaleString('id-ID')}*${riskLine}`;
 
       if (type === 'video') {
         if (!aaState.lastRecordedVideoBlob) {

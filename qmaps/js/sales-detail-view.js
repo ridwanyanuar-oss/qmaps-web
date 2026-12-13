@@ -2359,7 +2359,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
-          <span>Salesman Detail</span>
+          <span>Sales Detail View</span>
           <span id="srRepShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
         </div>
         <div class="flex items-center gap-2 ml-auto">

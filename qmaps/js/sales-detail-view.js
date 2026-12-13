@@ -63,7 +63,7 @@
         return;
       }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612131800${Date.now()}`;
+      s.src = `js/analytical-assistant.js?v=${Date.now()}`;
       s.dataset.module = 'analytical-assistant';
       s.onload = () => resolve(true);
       s.onerror = () => resolve(false);
@@ -147,6 +147,22 @@
       overlay.classList.add('hidden');
       overlay.style.display = 'none';
     }
+  }
+
+  // =========================================================================
+  // KONTROL AKTIF / NONAKTIF TOMBOL PLAY ANALYTICAL ASSISTANT
+  // =========================================================================
+  function setAssistantPlayButtonEnabled(enabled) {
+    const btn = document.getElementById('srRepDashToggleBtn');
+    if (!btn) return;
+    const isReady = Boolean(enabled);
+    btn.disabled = !isReady;
+    btn.className = isReady
+      ? 'px-2.5 py-0.5 bg-gradient-to-r from-[#2B547E] to-[#0284C7] hover:opacity-95 text-white border border-sky-700 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs transition-all'
+      : 'px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0';
+    btn.title = isReady
+      ? 'Buka Transparent Hologram ANALYTICAL ASSISTANT'
+      : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant';
   }
 
   // =========================================================================
@@ -481,6 +497,13 @@
   // TRIGGER KE ANALYTICAL ASSISTANT MODULE (qmaps/js/analytical-assistant.js)
   // =========================================================================
   window.toggleBioSalesDashboard = async function () {
+    if (!srState.hasQueried || !srState.lastMetrics || srState.lastMetrics.totalRows === 0) {
+      if (typeof showToast === 'function') {
+        showToast('Klik Inquiry terlebih dahulu untuk menampilkan data sebelum menjalankan Analytical Assistant.', 'warning');
+      }
+      return;
+    }
+
     const loaded = await ensureAnalyticalAssistantLoaded();
     if (!loaded || !window.QmapsAnalyticalAssistant) {
       if (typeof showToast === 'function') {
@@ -488,10 +511,9 @@
       }
       return;
     }
+
     window.QmapsAnalyticalAssistant.init();
-    if (srState.lastMetrics) {
-      window.QmapsAnalyticalAssistant.updateMetrics(srState.lastMetrics);
-    }
+    window.QmapsAnalyticalAssistant.updateMetrics(srState.lastMetrics);
     window.QmapsAnalyticalAssistant.setVisible(true, true);
   };
 
@@ -637,6 +659,7 @@
   function injectSalesReportSection() {
     if (document.getElementById('tab-salesreport')) return;
     const mainEl = document.querySelector('#appShell main') || document.body;
+    if (mainEl) mainEl.classList.add('relative');
 
     const defaultDateStr = srState.latestDataDateIso || getTodayIsoString();
     const defaultSlash = formatIsoToSlash(defaultDateStr);
@@ -697,12 +720,12 @@
         </div>
       </div>
 
-      <!-- Baris Polos Trigger ANALYTICAL ASSISTANT -->
+      <!-- Baris Polos Trigger ANALYTICAL ASSISTANT (PLAY aktif hanya jika sudah ada data hasil Inquiry) -->
       <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
         <div class="flex items-center gap-2 min-w-0">
-          <button type="button" id="srRepDashToggleBtn" onclick="toggleBioSalesDashboard()"
-            title="Buka Transparent Hologram ANALYTICAL ASSISTANT"
-            class="px-2.5 py-0.5 bg-white hover:bg-sky-50 text-[#2B547E] border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs">
+          <button type="button" id="srRepDashToggleBtn" disabled onclick="toggleBioSalesDashboard()"
+            title="Klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant"
+            class="px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0">
             <span>▼</span>
             <span>PLAY</span>
           </button>
@@ -1121,6 +1144,7 @@
     srState.lastMetrics = null;
     srState.lastVRange = { start: -1, end: -1, total: -1 };
     showLoadingOverlay(false);
+    setAssistantPlayButtonEnabled(false);
 
     Object.keys(srState.multiFilters).forEach(k => {
       srState.multiFilters[k].clear();
@@ -1475,7 +1499,6 @@
         srState.comparisonCache[compCacheKey] = { mtdTargetMonthBio, periodSameLyBio, ytdBio, ytdLastYearBio };
       }
 
-      // Gunakan Predictive Engine (jika sudah dimuat) atau kalkulasi standar
       let eomProj;
       if (window.QmapsPredictiveEngine && typeof window.QmapsPredictiveEngine.calculateEomProjection === 'function') {
         eomProj = window.QmapsPredictiveEngine.calculateEomProjection(dateTo, mtdTargetMonthBio, dailyBioMap);
@@ -1514,7 +1537,9 @@
         chList, regionList, whList, allBrandList, famList, regWsList, regNonWsList, whBrandFamList, filterInfo
       };
 
-      // Kirim metrik ke modul terpisah Analytical Assistant jika sudah dimuat
+      // Aktifkan tombol PLAY hanya jika data ditemukan (> 0 rows)
+      setAssistantPlayButtonEnabled(totalMatched > 0);
+
       if (window.QmapsAnalyticalAssistant) {
         window.QmapsAnalyticalAssistant.updateMetrics(srState.lastMetrics);
       }
@@ -1559,7 +1584,7 @@
     const mainEl = document.querySelector('#appShell main');
     if (mainEl) {
       mainEl.classList.remove('overflow-y-auto');
-      mainEl.classList.add('overflow-hidden');
+      mainEl.classList.add('overflow-hidden', 'relative');
     }
 
     ['utama', 'profile'].forEach(t => {

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> DISTRIBUTION DETAIL VIEW (COMPLETE FIXED)
+// QMAPS MODULE: REPORT MNT. -> DISTRIBUTION DETAIL VIEW (NON-KA_WH + SUMMARY TOP)
 // File: qmaps/js/distribution-detail-view.js
 // Data Source: Master Customer API (Cust Detail Inquiry) + sales_YYYY-MM.json
 // =========================================================================
@@ -22,9 +22,12 @@
     brandLaunchMeta: {},         // { 'BRAND_KEY': { brandName, firstDate, firstYm, ageDays, status: 'Existing'|'Npl' } }
     brandLaunchScanned: false,
     latestRefDate: null,
+    summaryRows: [],             // [Grand Total, Banjarmasin_WH, Batulicin_WH, Hulu Sungai_WH]
     tableRows: [],
     activeBrandCols: [],         // [{ brandKey, brandName, status, firstYm, firstDate, totalPack }]
+    intelligence: null,
     hasQueried: false,
+    isAssistantOpen: false,
     vScrollRaf: null,
     lastVRange: { start: -1, end: -1, total: -1 },
     multiFilters: {
@@ -47,7 +50,7 @@
   };
 
   // =========================================================================
-  // 1. HELPER NORMALISASI & URUTAN WAREHOUSE BAKU
+  // 1. HELPER NORMALISASI, PENGECUALIAN KA_WH & URUTAN WAREHOUSE BAKU
   // =========================================================================
   function getFieldLoose(obj, candidates, fallback = '') {
     if (!obj || typeof obj !== 'object') return fallback;
@@ -75,6 +78,12 @@
       .trim();
   }
 
+  // KA_WH / KA dikecualikan sepenuhnya dari Distribution Detail View
+  function isExcludedKaWarehouse(whRaw) {
+    const norm = normalizeWhKey(whRaw);
+    return norm === 'KA' || norm === 'KAWH';
+  }
+
   function formatWhDisplay(whRaw) {
     const k = normalizeWhKey(whRaw);
     if (k.includes('BANJARMASIN')) return 'Banjarmasin_WH';
@@ -89,7 +98,6 @@
     if (norm.includes('BANJARMASIN')) return 1;
     if (norm.includes('BATULICIN')) return 2;
     if (norm.includes('HULUSUNGAI')) return 3;
-    if (norm === 'KA' || norm.startsWith('KA')) return 4;
     return 99;
   }
 
@@ -127,7 +135,6 @@
     return Number.isFinite(num) ? num : 0;
   }
 
-  // Konversi tanggal berbagai format (YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY) ke YYYY-MM-DD yang valid
   function toIsoDateStr(raw, hintYm = '') {
     const s = String(raw || '').trim();
     if (!s) return hintYm ? `${hintYm}-01` : '';
@@ -249,7 +256,7 @@
   }
 
   // =========================================================================
-  // 3. LOADER MASTER DATA OUTLET (CUST DETAIL INQUIRY) & SALES BULANAN
+  // 3. LOADER MASTER DATA OUTLET (NON-KA_WH) & SALES BULANAN
   // =========================================================================
   async function ensureMasterCustomersLoaded() {
     if (distState.masterLoaded && distState.masterOutlets.length > 0) return distState.masterOutlets;
@@ -273,6 +280,8 @@
 
     distState.masterOutlets = rawList.map(c => {
       const whRaw = getFieldLoose(c, ['wh', 'Wh', 'ws_name', 'Ws. Name', 'warehouse', 'amo'], '-');
+      if (isExcludedKaWarehouse(whRaw)) return null;
+
       const whDisp = formatWhDisplay(whRaw);
       const chVal = normalizeChKey(getFieldLoose(c, ['ch', 'CH', 'channel', 'Channel', 'outlet_type'], 'NON WS'));
       const regVal = String(getFieldLoose(c, ['region', 'Region', 'reg', 'area'], '-')).trim().toUpperCase();
@@ -289,7 +298,7 @@
         region: regVal || '-',
         custCode: codeVal
       };
-    }).filter(x => x.custCode || x.region !== '-');
+    }).filter(x => x && (x.custCode || x.region !== '-'));
 
     distState.optionsCache.wh = Array.from(whSet).sort(compareWarehousesByPriority);
     distState.optionsCache.region = Array.from(regSet).sort();
@@ -321,7 +330,6 @@
 
     if (distState.brandLaunchScanned) return distState.brandLaunchMeta;
 
-    // Pindai seluruh file bulanan sejak 2025 untuk menentukan umur tiap brand (> 3 bulan = Existing, belum 3 bulan = Npl)
     const sortedMonths = [...distState.manifestMonths].sort();
     let globalMaxDate = '';
     const brandSet = new Set();
@@ -368,7 +376,7 @@
         diffDays = Math.max(0, Math.round((refMs - firstDateObj.getTime()) / (1000 * 60 * 60 * 24)));
       }
 
-      // Lebih dari 3 bulan (> 90 hari / >= 3 selisih bulan kalender) = Existing, belum 3 bulan = Npl
+      // Lebih dari 3 bulan = Existing, belum 3 bulan = Npl
       meta.ageDays = diffDays;
       meta.status = (diffDays > 90 || monthSpan >= 3) ? 'Existing' : 'Npl';
     });
@@ -398,6 +406,8 @@
               for (let h = 0; h < headers.length; h++) obj[headers[h]] = item[h];
             }
             const whRaw = getFieldLoose(obj, ['Ws. Name', 'Wh', 'Warehouse'], '-');
+            if (isExcludedKaWarehouse(whRaw)) return null;
+
             const whDisp = formatWhDisplay(whRaw);
             const chVal = normalizeChKey(getFieldLoose(obj, ['CH', 'Ch', 'Channel'], 'NON WS'));
             const regVal = String(getFieldLoose(obj, ['Region', 'Reg'], '-')).trim().toUpperCase();
@@ -421,7 +431,7 @@
               qty,
               bio
             };
-          });
+          }).filter(Boolean);
 
           distState.salesByMonthCache[ym] = normalized;
           return normalized;
@@ -545,7 +555,671 @@
   };
 
   // =========================================================================
-  // 5. INJECT WORKSPACE SECTION: DISTRIBUTION DETAIL VIEW
+  // 5. ANALYTICAL ASSISTANT HOLOGRAM & SHARE WA IMAGE PNG (NON-KA_WH)
+  // =========================================================================
+  function setDistAssistantPlayEnabled(enabled) {
+    const btn = document.getElementById('distAssistantPlayBtn');
+    if (!btn) return;
+    const ok = Boolean(enabled);
+    btn.disabled = !ok;
+    btn.className = ok
+      ? 'px-2.5 py-0.5 bg-gradient-to-r from-[#2B547E] to-[#0284C7] hover:opacity-95 text-white border border-sky-700 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs'
+      : 'px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0';
+  }
+
+  function computeDistributionIntelligence() {
+    const rows = distState.tableRows || [];
+    const brandCols = distState.activeBrandCols || [];
+    const grandRow = distState.summaryRows.find(s => s.isGrandTotal);
+    const whSummaryRows = distState.summaryRows.filter(s => !s.isGrandTotal);
+
+    let totMaster = grandRow ? grandRow.masterOutletsCount : 0;
+    let totActiveBuyers = grandRow ? grandRow.uniqueBuyersCount : 0;
+    let totPackAll = grandRow ? grandRow.totalPackQty : 0;
+    const overallActiveMonthlyPct = grandRow ? grandRow.pctOutletActiveMonthly : 0;
+    const overallDropsizeMonthly = grandRow ? grandRow.dropsizePack : 0;
+
+    const whChCounts = {};
+    rows.forEach(r => {
+      const w = r.whDisp;
+      if (!whChCounts[w]) whChCounts[w] = { wsOutlets: 0, nonWsOutlets: 0 };
+      if (r.ch === 'WS') whChCounts[w].wsOutlets += r.masterOutletsCount;
+      else whChCounts[w].nonWsOutlets += r.masterOutletsCount;
+    });
+
+    const whList = whSummaryRows.map(w => ({
+      name: w.whDisp,
+      masterOutlets: w.masterOutletsCount,
+      activePct: w.pctOutletActiveMonthly,
+      avgDropsize: w.dropsizePack,
+      totalPack: w.totalPackQty,
+      wsOutlets: whChCounts[w.whDisp]?.wsOutlets || 0,
+      nonWsOutlets: whChCounts[w.whDisp]?.nonWsOutlets || 0
+    })).sort((a, b) => compareWarehousesByPriority(a.name, b.name));
+
+    const brandSummary = brandCols.map(b => ({
+      ...b,
+      avgDistPct: grandRow ? (grandRow.brandDistMap[b.brandKey] || 0) : 0
+    }));
+
+    const existingBrands = brandSummary.filter(b => b.status === 'Existing');
+    const nplBrands = brandSummary.filter(b => b.status === 'Npl');
+
+    const focusOpportunities = rows
+      .filter(r => r.masterOutletsCount >= 5)
+      .sort((a, b) => a.pctOutletActiveMonthly - b.pctOutletActiveMonthly)
+      .slice(0, 12);
+
+    return {
+      totMaster,
+      totActiveBuyers,
+      totPackAll,
+      overallActiveMonthlyPct,
+      overallDropsizeMonthly,
+      whList,
+      brandSummary,
+      existingBrands,
+      nplBrands,
+      focusOpportunities
+    };
+  }
+
+  function ensureDistAssistantOverlay() {
+    if (document.getElementById('distHoloOverlay')) return;
+    const mainEl = document.querySelector('#appShell main') || document.body;
+    if (mainEl) mainEl.classList.add('relative');
+
+    mainEl.insertAdjacentHTML('beforeend', `
+      <div id="distHoloOverlay" style="display:none; background: radial-gradient(ellipse 80% 35% at 50% 100%, rgba(56, 189, 248, 0.25) 0%, rgba(6, 14, 28, 0.90) 100%); backdrop-filter: blur(3px);"
+        class="absolute inset-0 z-50 flex-col justify-between p-2.5 text-slate-100 overflow-hidden">
+        <!-- Top Bar -->
+        <div class="bg-slate-950/90 border border-cyan-400/45 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-300/60 text-cyan-200 font-extrabold text-[9.5px] tracking-widest uppercase">
+              DISTRIBUTION INTELLIGENCE
+            </span>
+            <span class="text-[12.5px] font-extrabold text-white uppercase">ANALYTICAL ASSISTANT • DISTRIBUTION DETAIL VIEW</span>
+            <span id="distHoloScopePill" class="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 font-semibold text-[9.5px]">Periode: ALL</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="startDistVoiceNarration()"
+              class="px-2.5 py-1 bg-gradient-to-r from-cyan-500 to-blue-600 text-white border border-cyan-300 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer">
+              <span>▶</span><span>Replay Voice</span>
+            </button>
+            <button type="button" onclick="stopDistVoiceNarration()"
+              class="px-2.5 py-1 bg-rose-600/90 text-white border border-rose-400 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer">
+              <span>⏹</span><span>Stop</span>
+            </button>
+            <button type="button" id="distShareWaImgBtn" onclick="shareDistDashboardImageToWa()"
+              class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-300/70 text-[10px] font-extrabold rounded-full flex items-center gap-1.5 cursor-pointer shadow-sm">
+              <span>🖼️</span><span id="distShareWaImgLabel">Share WA (Image)</span>
+            </button>
+            <button type="button" onclick="closeDistAssistantOverlay()"
+              class="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10px] font-extrabold rounded-full cursor-pointer">
+              ✕ BACK
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 KPI Distribusi -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 my-1.5 shrink-0">
+          <div class="bg-slate-950/85 border border-cyan-400/40 rounded-xl px-3 py-2">
+            <div class="text-[9.5px] font-bold text-cyan-200 uppercase">% OUTLET ACTIVE MONTHLY</div>
+            <div id="distHoloActiveVal" class="text-[19px] font-extrabold text-white mt-0.5">0,0%</div>
+            <div id="distHoloActiveSub" class="text-[9.5px] text-emerald-300 font-semibold">0 Aktif dari 0 Master Outlet</div>
+          </div>
+          <div class="bg-slate-950/85 border border-sky-400/40 rounded-xl px-3 py-2">
+            <div class="text-[9.5px] font-bold text-sky-200 uppercase">DROPSIZE MONTHLY</div>
+            <div id="distHoloDropVal" class="text-[19px] font-extrabold text-sky-300 mt-0.5">0,0 Pack</div>
+            <div id="distHoloDropSub" class="text-[9.5px] text-slate-300 font-semibold">Total Volume: 0 Pack</div>
+          </div>
+          <div class="bg-slate-950/85 border border-emerald-400/40 rounded-xl px-3 py-2">
+            <div class="text-[9.5px] font-bold text-emerald-200 uppercase">TOP EXISTING (&gt; 3 BULAN)</div>
+            <div id="distHoloExistVal" class="text-[16px] font-extrabold text-emerald-300 mt-1 truncate">-</div>
+            <div id="distHoloExistSub" class="text-[9.5px] text-slate-300 font-semibold truncate">Distribusi: 0,0%</div>
+          </div>
+          <div class="bg-slate-950/85 border border-amber-400/45 rounded-xl px-3 py-2">
+            <div class="text-[9.5px] font-bold text-amber-200 uppercase">TOP NPL (SEJAK LAUNCHING)</div>
+            <div id="distHoloNplVal" class="text-[16px] font-extrabold text-amber-300 mt-1 truncate">-</div>
+            <div id="distHoloNplSub" class="text-[9.5px] text-amber-100 font-semibold truncate">0 Brand Npl Terpantau</div>
+          </div>
+        </div>
+
+        <!-- 3 Kolom Sejajar Fit-In-Frame -->
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2 min-h-0 overflow-hidden">
+          <!-- Kolom 1 (4 Cols): Outlet Active & Dropsize per Warehouse -->
+          <div class="lg:col-span-4 bg-slate-950/85 border border-cyan-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden">
+            <div class="flex items-center justify-between pb-1 border-b border-cyan-400/25 shrink-0">
+              <span class="text-[10.5px] font-extrabold text-cyan-200 uppercase">1. ACTIVE &amp; DROPSIZE PER WH</span>
+              <span class="text-[9px] text-cyan-300 font-semibold">Urutan Baku WH</span>
+            </div>
+            <div id="distHoloWhListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 text-[10.5px]"></div>
+          </div>
+
+          <!-- Kolom 2 (4 Cols): % Distribution Brand (Fast Moving -> Slow Moving) -->
+          <div class="lg:col-span-4 bg-slate-950/85 border border-amber-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden">
+            <div class="flex items-center justify-between pb-1 border-b border-amber-400/25 shrink-0">
+              <span class="text-[10.5px] font-extrabold text-amber-300 uppercase">2. % DISTRIBUTION BRAND</span>
+              <span class="text-[9px] font-bold text-cyan-200">Fast → Slow Moving</span>
+            </div>
+            <div id="distHoloBrandListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 text-[10px]"></div>
+          </div>
+
+          <!-- Kolom 3 (4 Cols): Fokus Pemerataan Outlet (Lowest Active %) -->
+          <div class="lg:col-span-4 bg-slate-950/85 border border-rose-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden">
+            <div class="flex items-center justify-between pb-1 border-b border-rose-400/25 shrink-0">
+              <span class="text-[10.5px] font-extrabold text-rose-300 uppercase">3. FOKUS EKSPANSI OUTLET</span>
+              <span class="text-[9px] font-bold text-rose-200">Active Monthly Terendah</span>
+            </div>
+            <div id="distHoloFocusListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 text-[10px]"></div>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  function renderDistAssistantPanels() {
+    ensureDistAssistantOverlay();
+    const intel = distState.intelligence || computeDistributionIntelligence();
+
+    const selMonths = Array.from(distState.multiFilters.month);
+    const scopeText = selMonths.length > 0 ? selMonths.join(', ') : (distState.manifestMonths[distState.manifestMonths.length - 1] || 'ALL');
+    document.getElementById('distHoloScopePill').textContent = `Periode: ${scopeText}`;
+
+    document.getElementById('distHoloActiveVal').textContent = `${intel.overallActiveMonthlyPct.toFixed(1).replace('.', ',')}%`;
+    document.getElementById('distHoloActiveSub').textContent = `${intel.totActiveBuyers.toLocaleString('id-ID')} Aktif dari ${intel.totMaster.toLocaleString('id-ID')} Master Outlet`;
+
+    document.getElementById('distHoloDropVal').textContent = `${intel.overallDropsizeMonthly.toFixed(1).replace('.', ',')} Pack`;
+    document.getElementById('distHoloDropSub').textContent = `Total Volume: ${Math.round(intel.totPackAll).toLocaleString('id-ID')} Pack`;
+
+    const topEx = intel.existingBrands[0];
+    document.getElementById('distHoloExistVal').textContent = topEx ? topEx.brandName : '-';
+    document.getElementById('distHoloExistSub').textContent = topEx
+      ? `Distribusi Monthly: ${topEx.avgDistPct.toFixed(1).replace('.', ',')}%`
+      : 'Tidak ada brand Existing';
+
+    const topNpl = intel.nplBrands[0];
+    document.getElementById('distHoloNplVal').textContent = topNpl ? topNpl.brandName : 'Belum ada Npl';
+    document.getElementById('distHoloNplSub').textContent = topNpl
+      ? `Sejak ${topNpl.firstYm}: ${topNpl.avgDistPct.toFixed(1).replace('.', ',')}% (${intel.nplBrands.length} Brand Npl)`
+      : 'Seluruh brand berusia > 3 bulan';
+
+    document.getElementById('distHoloWhListBox').innerHTML = intel.whList.map((w, i) => `
+      <div class="bg-slate-900/85 border border-cyan-500/25 rounded-lg p-2">
+        <div class="flex items-center justify-between font-extrabold">
+          <span class="text-white">#${i + 1} ${w.name}</span>
+          <span class="text-emerald-300">Active: ${w.activePct.toFixed(1).replace('.', ',')}%</span>
+        </div>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden my-1">
+          <div class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400" style="width:${Math.min(100, w.activePct).toFixed(1)}%"></div>
+        </div>
+        <div class="flex items-center justify-between text-[9.5px] text-slate-300">
+          <span>Master: <b class="text-white">${w.masterOutlets.toLocaleString('id-ID')}</b> (WS: ${w.wsOutlets} | NON WS: ${w.nonWsOutlets})</span>
+          <span class="text-amber-300 font-bold">Drop: ${w.avgDropsize.toFixed(1).replace('.', ',')} Pk</span>
+        </div>
+      </div>
+    `).join('');
+
+    document.getElementById('distHoloBrandListBox').innerHTML = intel.brandSummary.slice(0, 15).map((b, i) => {
+      const badge = b.status === 'Npl'
+        ? `<span class="px-1.5 py-0.2 rounded-xs bg-amber-500/25 text-amber-200 border border-amber-400/50 text-[8.5px] font-extrabold">Npl • Sejak ${b.firstYm}</span>`
+        : `<span class="px-1.5 py-0.2 rounded-xs bg-slate-700 text-slate-200 text-[8.5px] font-bold">Existing</span>`;
+      return `
+        <div class="bg-slate-900/85 border border-slate-800 rounded-md px-2.5 py-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="font-extrabold text-white truncate">#${i + 1} ${b.brandName}</span>
+            <span class="text-amber-300 font-extrabold shrink-0">${b.avgDistPct.toFixed(1).replace('.', ',')}%</span>
+          </div>
+          <div class="flex items-center justify-between text-[9px] text-slate-400 mt-0.5">
+            <span>${badge}</span>
+            <span>Vol: ${Math.round(b.totalPack).toLocaleString('id-ID')} Pack</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    document.getElementById('distHoloFocusListBox').innerHTML = intel.focusOpportunities.length > 0
+      ? intel.focusOpportunities.map(f => `
+          <div class="bg-slate-900/85 border border-rose-500/30 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-extrabold text-white truncate">${f.whDisp} • ${f.region} (${f.ch})</div>
+              <div class="text-[9px] text-slate-400">${f.uniqueBuyersCount} aktif / ${f.masterOutletsCount} master • Drop: ${f.dropsizePack.toFixed(1).replace('.', ',')} Pk</div>
+            </div>
+            <span class="px-1.5 py-0.5 rounded-xs bg-rose-500/25 border border-rose-400/50 text-rose-200 font-extrabold text-[9.5px] shrink-0">
+              ${f.pctOutletActiveMonthly.toFixed(1).replace('.', ',')}%
+            </span>
+          </div>
+        `).join('')
+      : `<div class="text-emerald-300 text-center py-6">Seluruh region memiliki tingkat keaktifan outlet yang tinggi.</div>`;
+  }
+
+  window.startDistVoiceNarration = function () {
+    window.stopDistVoiceNarration();
+    if (!('speechSynthesis' in window) || !distState.tableRows.length) return;
+
+    const intel = distState.intelligence || computeDistributionIntelligence();
+    const topEx = intel.existingBrands[0];
+    const topNpl = intel.nplBrands[0];
+    const lowFocus = intel.focusOpportunities[0];
+
+    let text = `Analisis distribusi outlet menunjukkan rata-rata keaktifan bulanan sebesar ${intel.overallActiveMonthlyPct.toFixed(1).replace('.', ',')} persen dengan rata-rata dropsize ${intel.overallDropsizeMonthly.toFixed(1).replace('.', ',')} pack per outlet. `;
+    if (topEx) {
+      text += `Untuk kategori Existing, penetrasi tertinggi dicapai oleh ${topEx.brandName} sebesar ${topEx.avgDistPct.toFixed(1).replace('.', ',')} persen. `;
+    }
+    if (topNpl) {
+      text += `Untuk produk baru N P L, ${topNpl.brandName} mencapai penetrasi kumulatif ${topNpl.avgDistPct.toFixed(1).replace('.', ',')} persen sejak awal launching. `;
+    }
+    if (lowFocus) {
+      text += `Perhatian khusus untuk pemerataan outlet diperlukan di ${lowFocus.whDisp} region ${lowFocus.region} channel ${lowFocus.ch} karena keaktifan outlet baru mencapai ${lowFocus.pctOutletActiveMonthly.toFixed(1).replace('.', ',')} persen.`;
+    }
+
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'id-ID';
+    u.rate = 1.1;
+    const voices = window.speechSynthesis.getVoices();
+    const idVoice = voices.find(v => /id[-_]ID/i.test(v.lang));
+    if (idVoice) u.voice = idVoice;
+    window.speechSynthesis.speak(u);
+  };
+
+  window.stopDistVoiceNarration = function () {
+    try { window.speechSynthesis?.cancel(); } catch (_) {}
+  };
+
+  window.openDistAssistantOverlay = function () {
+    if (!distState.hasQueried || !distState.tableRows.length) return;
+    renderDistAssistantPanels();
+    const el = document.getElementById('distHoloOverlay');
+    if (el) {
+      el.classList.remove('hidden');
+      el.style.display = 'flex';
+    }
+    distState.isAssistantOpen = true;
+    window.startDistVoiceNarration();
+  };
+
+  window.closeDistAssistantOverlay = function () {
+    window.stopDistVoiceNarration();
+    const el = document.getElementById('distHoloOverlay');
+    if (el) {
+      el.classList.add('hidden');
+      el.style.display = 'none';
+    }
+    distState.isAssistantOpen = false;
+  };
+
+  // =========================================================================
+  // 6. GENERATOR GAMBAR PNG DASHBOARD DISTRIBUTION -> SHARE WHATSAPP
+  // =========================================================================
+  function drawDistRoundedRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  function fitDistCanvasText(ctx, text, maxWidth) {
+    const str = String(text || '');
+    if (ctx.measureText(str).width <= maxWidth) return str;
+    let trimmed = str;
+    while (trimmed.length > 3 && ctx.measureText(trimmed + '…').width > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    return trimmed + '…';
+  }
+
+  async function renderDistDashboardToPngBlob() {
+    const intel = distState.intelligence || computeDistributionIntelligence();
+    const selMonths = Array.from(distState.multiFilters.month);
+    const scopeLabel = selMonths.length > 0 ? selMonths.join(', ') : (distState.manifestMonths[distState.manifestMonths.length - 1] || 'ALL');
+
+    const W = 1600;
+    const H = 900;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#071122');
+    bgGrad.addColorStop(1, '#0b1c36');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    const radGrad = ctx.createRadialGradient(W / 2, H, 40, W / 2, H, 760);
+    radGrad.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+    radGrad.addColorStop(1, 'rgba(6, 14, 28, 0)');
+    ctx.fillStyle = radGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Header Bar
+    drawDistRoundedRect(ctx, 24, 20, W - 48, 56, 14);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+    ctx.stroke();
+
+    drawDistRoundedRect(ctx, 40, 33, 225, 30, 15);
+    ctx.fillStyle = 'rgba(6, 182, 212, 0.22)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.65)';
+    ctx.stroke();
+    ctx.fillStyle = '#a5f3fc';
+    ctx.font = '800 12px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('DISTRIBUTION INTELLIGENCE', 54, 52);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 19px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('ANALYTICAL ASSISTANT • DISTRIBUTION DETAIL VIEW', 280, 55);
+
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`Periode: ${scopeLabel} • Q-MAPS`, W - 44, 53);
+    ctx.textAlign = 'left';
+
+    // 4 KPI Cards
+    const kpiY = 92;
+    const kpiH = 104;
+    const kpiGap = 16;
+    const kpiW = (W - 48 - kpiGap * 3) / 4;
+
+    const topEx = intel.existingBrands[0];
+    const topNpl = intel.nplBrands[0];
+
+    const kpis = [
+      {
+        title: '% OUTLET ACTIVE MONTHLY',
+        val: `${intel.overallActiveMonthlyPct.toFixed(1).replace('.', ',')}%`,
+        sub: `${intel.totActiveBuyers.toLocaleString('id-ID')} Aktif / ${intel.totMaster.toLocaleString('id-ID')} Master Outlet`,
+        border: 'rgba(34, 211, 238, 0.45)',
+        titleClr: '#a5f3fc',
+        valClr: '#ffffff',
+        subClr: '#6ee7b7'
+      },
+      {
+        title: 'DROPSIZE MONTHLY',
+        val: `${intel.overallDropsizeMonthly.toFixed(1).replace('.', ',')} Pack`,
+        sub: `Total Volume: ${Math.round(intel.totPackAll).toLocaleString('id-ID')} Pack`,
+        border: 'rgba(56, 189, 248, 0.45)',
+        titleClr: '#bae6fd',
+        valClr: '#7dd3fc',
+        subClr: '#cbd5e1'
+      },
+      {
+        title: 'TOP EXISTING (> 3 BULAN)',
+        val: topEx ? fitDistCanvasText(ctx, topEx.brandName, kpiW - 36) : '-',
+        sub: topEx ? `Distribusi Monthly: ${topEx.avgDistPct.toFixed(1).replace('.', ',')}%` : 'Tidak ada data Existing',
+        border: 'rgba(16, 185, 129, 0.45)',
+        titleClr: '#a7f3d0',
+        valClr: '#6ee7b7',
+        subClr: '#cbd5e1'
+      },
+      {
+        title: 'TOP NPL (SEJAK LAUNCHING)',
+        val: topNpl ? fitDistCanvasText(ctx, topNpl.brandName, kpiW - 36) : 'Belum ada Npl',
+        sub: topNpl ? `Sejak ${topNpl.firstYm}: ${topNpl.avgDistPct.toFixed(1).replace('.', ',')}% (${intel.nplBrands.length} Npl)` : 'Semua brand > 3 bulan',
+        border: 'rgba(251, 191, 36, 0.5)',
+        titleClr: '#fde68a',
+        valClr: '#fcd34d',
+        subClr: '#fef3c7'
+      }
+    ];
+
+    kpis.forEach((k, idx) => {
+      const kx = 24 + idx * (kpiW + kpiGap);
+      drawDistRoundedRect(ctx, kx, kpiY, kpiW, kpiH, 14);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = k.border;
+      ctx.stroke();
+
+      ctx.fillStyle = k.titleClr;
+      ctx.font = '700 12px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(k.title, kx + 18, kpiY + 28);
+
+      ctx.fillStyle = k.valClr;
+      ctx.font = idx >= 2 ? '800 22px "Segoe UI", Arial, sans-serif' : '800 28px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(k.val, kx + 18, kpiY + 63);
+
+      ctx.fillStyle = k.subClr;
+      ctx.font = '600 12px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(fitDistCanvasText(ctx, k.sub, kpiW - 36), kx + 18, kpiY + 88);
+    });
+
+    // 3 Columns Main Body
+    const colY = 212;
+    const colH = H - colY - 22;
+    const colGap = 16;
+    const colW = (W - 48 - colGap * 2) / 3;
+
+    // --- KOLOM 1: ACTIVE & DROPSIZE PER WH ---
+    const c1X = 24;
+    drawDistRoundedRect(ctx, c1X, colY, colW, colH, 14);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.42)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#a5f3fc';
+    ctx.font = '800 13.5px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('1. ACTIVE & DROPSIZE PER WH', c1X + 18, colY + 28);
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
+    ctx.beginPath();
+    ctx.moveTo(c1X + 16, colY + 40);
+    ctx.lineTo(c1X + colW - 16, colY + 40);
+    ctx.stroke();
+
+    intel.whList.slice(0, 3).forEach((w, i) => {
+      const cardY = colY + 52 + i * 116;
+      drawDistRoundedRect(ctx, c1X + 16, cardY, colW - 32, 104, 10);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(6, 182, 212, 0.3)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 14px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`#${i + 1} ${w.name}`, c1X + 30, cardY + 25);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#6ee7b7';
+      ctx.fillText(`Active: ${w.activePct.toFixed(1).replace('.', ',')}%`, c1X + colW - 30, cardY + 25);
+      ctx.textAlign = 'left';
+
+      drawDistRoundedRect(ctx, c1X + 30, cardY + 36, colW - 60, 8, 4);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      const fillW = Math.max(8, ((colW - 60) * Math.min(100, w.activePct)) / 100);
+      drawDistRoundedRect(ctx, c1X + 30, cardY + 36, fillW, 8, 4);
+      const pGrad = ctx.createLinearGradient(c1X + 30, 0, c1X + 30 + fillW, 0);
+      pGrad.addColorStop(0, '#22d3ee');
+      pGrad.addColorStop(1, '#34d399');
+      ctx.fillStyle = pGrad;
+      ctx.fill();
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 12px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`Master Outlet: ${w.masterOutlets.toLocaleString('id-ID')}`, c1X + 30, cardY + 64);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#fcd34d';
+      ctx.font = '700 12px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`Dropsize: ${w.avgDropsize.toFixed(1).replace('.', ',')} Pack`, c1X + colW - 30, cardY + 64);
+      ctx.textAlign = 'left';
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 11.5px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`Channel: WS (${w.wsOutlets.toLocaleString('id-ID')}) • NON WS (${w.nonWsOutlets.toLocaleString('id-ID')})`, c1X + 30, cardY + 86);
+    });
+
+    // --- KOLOM 2: % DISTRIBUTION BRAND (FAST -> SLOW) ---
+    const c2X = c1X + colW + colGap;
+    drawDistRoundedRect(ctx, c2X, colY, colW, colH, 14);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.42)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#fcd34d';
+    ctx.font = '800 13.5px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('2. % DISTRIBUTION BRAND (FAST → SLOW)', c2X + 18, colY + 28);
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+    ctx.beginPath();
+    ctx.moveTo(c2X + 16, colY + 40);
+    ctx.lineTo(c2X + colW - 16, colY + 40);
+    ctx.stroke();
+
+    intel.brandSummary.slice(0, 8).forEach((b, i) => {
+      const cardY = colY + 50 + i * 75;
+      drawDistRoundedRect(ctx, c2X + 16, cardY, colW - 32, 66, 9);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 13px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(fitDistCanvasText(ctx, `#${i + 1} ${b.brandName}`, colW - 135), c2X + 28, cardY + 24);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#fcd34d';
+      ctx.font = '800 14px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`${b.avgDistPct.toFixed(1).replace('.', ',')}%`, c2X + colW - 28, cardY + 24);
+      ctx.textAlign = 'left';
+
+      const isNpl = b.status === 'Npl';
+      const pillTxt = isNpl ? `Npl • Sejak ${b.firstYm}` : 'Existing';
+      drawDistRoundedRect(ctx, c2X + 28, cardY + 35, isNpl ? 128 : 68, 20, 4);
+      ctx.fillStyle = isNpl ? 'rgba(245, 158, 11, 0.25)' : 'rgba(100, 116, 139, 0.35)';
+      ctx.fill();
+      ctx.fillStyle = isNpl ? '#fde68a' : '#e2e8f0';
+      ctx.font = '700 10.5px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(pillTxt, c2X + 35, cardY + 49);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`Vol: ${Math.round(b.totalPack).toLocaleString('id-ID')} Pack`, c2X + colW - 28, cardY + 49);
+      ctx.textAlign = 'left';
+    });
+
+    // --- KOLOM 3: FOKUS EKSPANSI OUTLET ---
+    const c3X = c2X + colW + colGap;
+    drawDistRoundedRect(ctx, c3X, colY, colW, colH, 14);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.42)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#fda4af';
+    ctx.font = '800 13.5px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('3. FOKUS EKSPANSI OUTLET (LOW ACTIVE)', c3X + 18, colY + 28);
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.25)';
+    ctx.beginPath();
+    ctx.moveTo(c3X + 16, colY + 40);
+    ctx.lineTo(c3X + colW - 16, colY + 40);
+    ctx.stroke();
+
+    intel.focusOpportunities.slice(0, 8).forEach((f, i) => {
+      const cardY = colY + 50 + i * 75;
+      drawDistRoundedRect(ctx, c3X + 16, cardY, colW - 32, 66, 9);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.30)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 13px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(fitDistCanvasText(ctx, `${f.whDisp} • ${f.region} (${f.ch})`, colW - 125), c3X + 28, cardY + 24);
+
+      drawDistRoundedRect(ctx, c3X + colW - 96, cardY + 10, 68, 22, 5);
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.5)';
+      ctx.stroke();
+      ctx.fillStyle = '#fecdd3';
+      ctx.font = '800 11.5px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${f.pctOutletActiveMonthly.toFixed(1).replace('.', ',')}%`, c3X + colW - 35, cardY + 25);
+      ctx.textAlign = 'left';
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 11.5px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`${f.uniqueBuyersCount} aktif / ${f.masterOutletsCount} master • Dropsize: ${f.dropsizePack.toFixed(1).replace('.', ',')} Pack`, c3X + 28, cardY + 49);
+    });
+
+    return new Promise(resolve => canvas.toBlob(blob => resolve(blob), 'image/png'));
+  }
+
+  window.shareDistDashboardImageToWa = async function () {
+    if (!distState.tableRows.length) return;
+
+    const btn = document.getElementById('distShareWaImgBtn');
+    const lbl = document.getElementById('distShareWaImgLabel');
+    if (btn) btn.disabled = true;
+    if (lbl) lbl.textContent = 'Rendering PNG...';
+
+    try {
+      const blob = await renderDistDashboardToPngBlob();
+      if (!blob) return;
+
+      const fileName = `Distribution_Detail_Intelligence_${new Date().toISOString().slice(0, 10)}.png`;
+      const file = new File([blob], fileName, { type: 'image/png' });
+      const caption = 'Analytical Assistant • Distribution Detail View';
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: 'Distribution Detail View',
+            text: caption
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      let copiedToClipboard = false;
+      try {
+        if (navigator.clipboard && window.ClipboardItem) {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          copiedToClipboard = true;
+        }
+      } catch (_) {}
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+      if (typeof showToast === 'function') {
+        showToast(
+          copiedToClipboard
+            ? 'Gambar tersalin! Tekan Ctrl+V di WhatsApp Web untuk mengirim.'
+            : 'Gambar distribusi terunduh! Silakan lampirkan di WhatsApp.',
+          'success'
+        );
+      }
+
+      window.open(`https://wa.me/?text=${encodeURIComponent(caption)}`, '_blank', 'noopener,noreferrer');
+    } finally {
+      if (btn) btn.disabled = false;
+      if (lbl) lbl.textContent = 'Share WA (Image)';
+    }
+  };
+
+  // =========================================================================
+  // 7. INJECT WORKSPACE SECTION: DISTRIBUTION DETAIL VIEW
   // =========================================================================
   function injectDistributionDetailSection() {
     if (document.getElementById('tab-distdetail')) return;
@@ -615,23 +1289,42 @@
         </div>
       </div>
 
-      <!-- Header Bar & Summary Pill -->
+      <!-- Baris Trigger ANALYTICAL ASSISTANT -->
+      <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <button type="button" id="distAssistantPlayBtn" disabled onclick="openDistAssistantOverlay()"
+            title="Klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant"
+            class="px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0">
+            <span>▼</span>
+            <span>PLAY</span>
+          </button>
+          <span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">
+            ANALYTICAL ASSISTANT (OUTLET ACTIVE, DROPSIZE &amp; BRAND DISTRIBUTION)
+          </span>
+        </div>
+
+        <div id="distSummaryPill" class="px-2.5 py-0.5 bg-slate-50 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-700 shrink-0">
+          Master Outlet: 0 • Active Monthly: 0,0% • Dropsize Monthly: 0,0 Pack • Brand: 0 (Fast → Slow Moving)
+        </div>
+      </div>
+
+      <!-- Header Bar -->
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
           <span>Distribution Detail View</span>
           <span id="distShowingLabel" class="ml-1.5 font-semibold text-slate-600">(0 rows loaded)</span>
         </div>
-        <div id="distSummaryPill" class="px-2.5 py-0.5 bg-white border border-slate-300 rounded-xs font-mono font-bold text-[10px] text-slate-700">
-          Master Outlet: 0 • Active Monthly: 0,0% • Dropsize Monthly: 0,0 Pack • Brand: 0 (Fast → Slow Moving)
-        </div>
+        <span class="text-[10px] font-semibold text-blue-700">
+          ※ Urutan: Banjarmasin_WH → Batulicin_WH → Hulu Sungai_WH • CH selain WS = NON WS • Existing (&gt;3 bln) = Monthly • Npl (&lt;3 bln) = Sejak Launching
+        </span>
       </div>
 
-      <!-- Frame Tabel Utama (Sticky Kolom Identitas + Horizontal Brand Fast -> Slow Moving) -->
+      <!-- Frame Tabel Utama (Sticky Summary Total & By WH di Atas Kolom + Detail Rows) -->
       <div class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="distLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span class="text-[11px] font-extrabold text-[#2B547E]">Calculating Outlet Active Monthly, Dropsize Monthly &amp; Brand Distribution...</span>
+          <span class="text-[11px] font-extrabold text-[#2B547E]">Calculating Summary by WH, Outlet Active Monthly &amp; Brand Distribution...</span>
         </div>
 
         <div id="distTableScrollWrap" onscroll="onDistVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto">
@@ -655,8 +1348,83 @@
   };
 
   // =========================================================================
-  // 6. KALKULASI PERTEMUAN MASTER OUTLET X SALES DETAIL VIEW (BULANAN)
+  // 8. KALKULASI MATRIX + SUMMARY BY WH + SUMMARY GRAND TOTAL (NON-KA_WH)
   // =========================================================================
+  function createAccumulatorBucket(whDisp, ch, region, isSummary = false, isGrandTotal = false) {
+    return {
+      whDisp,
+      ch,
+      region,
+      isSummary,
+      isGrandTotal,
+      masterOutletSet: new Set(),
+      monthlyActiveOutlets: {},
+      monthlyPackQty: {},
+      totalPeriodActiveOutlets: new Set(),
+      totalPackQty: 0,
+      totalBio: 0,
+      brandPeriodOutlets: {},
+      brandCumulativeNplOutlets: {},
+      brandPeriodPack: {}
+    };
+  }
+
+  function finalizeBucketMetrics(bucket, targetMonths, sortedBrandCols) {
+    const activeMonthCount = Math.max(1, targetMonths.length);
+    const masterCount = bucket.masterOutletSet.size > 0
+      ? bucket.masterOutletSet.size
+      : Math.max(bucket.totalPeriodActiveOutlets.size, 1);
+
+    let sumMonthlyActivePct = 0;
+    let sumMonthlyDropsize = 0;
+    let monthsWithSales = 0;
+
+    targetMonths.forEach(ym => {
+      const activeInMo = bucket.monthlyActiveOutlets[ym] ? bucket.monthlyActiveOutlets[ym].size : 0;
+      const packInMo = bucket.monthlyPackQty[ym] || 0;
+
+      sumMonthlyActivePct += (activeInMo / masterCount) * 100;
+      if (activeInMo > 0) {
+        sumMonthlyDropsize += (packInMo / activeInMo);
+        monthsWithSales += 1;
+      }
+    });
+
+    const pctOutletActiveMonthly = Math.min(100, sumMonthlyActivePct / activeMonthCount);
+    const dropsizeMonthly = monthsWithSales > 0 ? (sumMonthlyDropsize / monthsWithSales) : 0;
+
+    const brandDistMap = {};
+    sortedBrandCols.forEach(bCol => {
+      if (bCol.status === 'Npl') {
+        const cumSet = bucket.brandCumulativeNplOutlets[bCol.brandKey];
+        const cumCount = cumSet ? cumSet.size : 0;
+        brandDistMap[bCol.brandKey] = Math.min(100, (cumCount / masterCount) * 100);
+      } else {
+        const moObj = bucket.brandPeriodOutlets[bCol.brandKey] || {};
+        let sumBrandPct = 0;
+        targetMonths.forEach(ym => {
+          const cnt = moObj[ym] ? moObj[ym].size : 0;
+          sumBrandPct += (cnt / masterCount) * 100;
+        });
+        brandDistMap[bCol.brandKey] = Math.min(100, sumBrandPct / activeMonthCount);
+      }
+    });
+
+    return {
+      whDisp: bucket.whDisp,
+      ch: bucket.ch,
+      region: bucket.region,
+      isSummary: bucket.isSummary,
+      isGrandTotal: bucket.isGrandTotal,
+      masterOutletsCount: bucket.masterOutletSet.size,
+      uniqueBuyersCount: bucket.totalPeriodActiveOutlets.size,
+      pctOutletActiveMonthly,
+      dropsizePack: dropsizeMonthly,
+      totalPackQty: bucket.totalPackQty,
+      brandDistMap
+    };
+  }
+
   async function computeDistributionMatrix() {
     const [masterOutlets] = await Promise.all([
       ensureMasterCustomersLoaded(),
@@ -674,7 +1442,6 @@
     const startDate = (document.getElementById('distStartDateInput')?.value || '').trim();
     const endDate = (document.getElementById('distEndDateInput')?.value || '').trim();
 
-    // 1. Tentukan bulan transaksi yang perlu dimuat
     let targetMonths = [];
     if (selMonth.size > 0) {
       targetMonths = Array.from(selMonth).sort();
@@ -687,7 +1454,6 @@
       targetMonths = latestYm ? [latestYm] : [];
     }
 
-    // Pastikan bulan sejak launching brand Npl ikut dimuat agar % Distribution Npl sejak awal launching terhitung akurat
     const nplMonthsNeeded = new Set(targetMonths);
     Object.values(distState.brandLaunchMeta).forEach(meta => {
       if (meta.status === 'Npl') {
@@ -702,40 +1468,43 @@
     const allMonthsToLoad = Array.from(nplMonthsNeeded).sort();
     await Promise.all(allMonthsToLoad.map(ym => loadSingleSalesMonth(ym)));
 
-    // 2. Kelompokkan Master Outlet per (Warehouse || Ch || Region)
     const groupMap = {};
-    const ensureGroup = (whDisp, ch, region) => {
+    const whSummaryMap = {};
+    const grandBucket = createAccumulatorBucket('GRAND TOTAL', 'ALL', 'ALL WH', true, true);
+
+    const ensureDetailGroup = (whDisp, ch, region) => {
       const key = `${normalizeWhKey(whDisp)}||${ch}||${region}`;
       if (!groupMap[key]) {
-        groupMap[key] = {
-          key,
-          whDisp,
-          ch,
-          region,
-          masterOutletSet: new Set(),
-          monthlyActiveOutlets: {},      // { '2026-12': Set(custCode) }
-          monthlyPackQty: {},            // { '2026-12': Number }
-          totalPeriodActiveOutlets: new Set(),
-          totalPackQty: 0,
-          totalBio: 0,
-          brandPeriodOutlets: {},        // { brandKey: { '2026-12': Set(custCode) } }
-          brandCumulativeNplOutlets: {}, // { brandKey: Set(custCode) sejak awal launching }
-          brandPeriodPack: {}
-        };
+        groupMap[key] = createAccumulatorBucket(whDisp, ch, region, false, false);
       }
       return groupMap[key];
     };
 
+    const ensureWhSummaryGroup = (whDisp) => {
+      const wKey = normalizeWhKey(whDisp);
+      if (!whSummaryMap[wKey]) {
+        whSummaryMap[wKey] = createAccumulatorBucket(whDisp, 'ALL', 'SUMMARY WH', true, false);
+      }
+      return whSummaryMap[wKey];
+    };
+
+    // 1. Masukkan Master Outlet ke Detail Group, Summary WH, dan Grand Total (Non-KA_WH)
     masterOutlets.forEach(m => {
+      if (isExcludedKaWarehouse(m.whDisp)) return;
       if (selWh.size > 0 && !selWh.has(m.whDisp)) return;
       if (selReg.size > 0 && !selReg.has(m.region)) return;
       if (selCh.size > 0 && !selCh.has(m.ch)) return;
 
-      const grp = ensureGroup(m.whDisp, m.ch, m.region);
-      if (m.custCode) grp.masterOutletSet.add(m.custCode);
+      const grp = ensureDetailGroup(m.whDisp, m.ch, m.region);
+      const whGrp = ensureWhSummaryGroup(m.whDisp);
+      if (m.custCode) {
+        grp.masterOutletSet.add(m.custCode);
+        whGrp.masterOutletSet.add(m.custCode);
+        grandBucket.masterOutletSet.add(m.custCode);
+      }
     });
 
-    // 3. Proses transaksi bulanan
+    // 2. Proses transaksi bulanan ke Detail Group, Summary WH, dan Grand Total
     const targetMonthSet = new Set(targetMonths);
     const brandGlobalTotalPack = {};
     const brandGlobalInfo = {};
@@ -746,7 +1515,7 @@
 
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
-        if (!r.brandKey) continue;
+        if (!r.brandKey || isExcludedKaWarehouse(r.whDisp)) continue;
         if (selWh.size > 0 && !selWh.has(r.whDisp)) continue;
         if (selReg.size > 0 && !selReg.has(r.region)) continue;
         if (selCh.size > 0 && !selCh.has(r.ch)) continue;
@@ -759,36 +1528,39 @@
           status: 'Existing'
         };
 
-        const grp = ensureGroup(r.whDisp, r.ch, r.region);
+        const grp = ensureDetailGroup(r.whDisp, r.ch, r.region);
+        const whGrp = ensureWhSummaryGroup(r.whDisp);
 
-        // Akumulasi Npl sejak awal launching
+        // Akumulasi Npl sejak awal launching ke semua level bucket
         if (meta.status === 'Npl') {
           const afterLaunch = !meta.firstDate || !r.isoDate || r.isoDate >= meta.firstDate;
           const beforeEnd = !endDate || !r.isoDate || r.isoDate <= endDate;
           if (afterLaunch && beforeEnd && r.custCode) {
-            if (!grp.brandCumulativeNplOutlets[r.brandKey]) {
-              grp.brandCumulativeNplOutlets[r.brandKey] = new Set();
-            }
-            grp.brandCumulativeNplOutlets[r.brandKey].add(r.custCode);
+            [grp, whGrp, grandBucket].forEach(bkt => {
+              if (!bkt.brandCumulativeNplOutlets[r.brandKey]) {
+                bkt.brandCumulativeNplOutlets[r.brandKey] = new Set();
+              }
+              bkt.brandCumulativeNplOutlets[r.brandKey].add(r.custCode);
+            });
           }
         }
 
-        // Filter periode utama (Month, Week, Start Date, End Date)
         if (!isInTargetMonth) continue;
         if (selWeek.size > 0 && !selWeek.has(r.weekLabel)) continue;
         if (startDate && r.isoDate && r.isoDate < startDate) continue;
         if (endDate && r.isoDate && r.isoDate > endDate) continue;
 
-        if (r.custCode) {
-          if (!grp.monthlyActiveOutlets[ym]) grp.monthlyActiveOutlets[ym] = new Set();
-          grp.monthlyActiveOutlets[ym].add(r.custCode);
-          grp.totalPeriodActiveOutlets.add(r.custCode);
-        }
-        grp.monthlyPackQty[ym] = (grp.monthlyPackQty[ym] || 0) + r.qty;
-        grp.totalPackQty += r.qty;
-        grp.totalBio += r.bio;
+        [grp, whGrp, grandBucket].forEach(bkt => {
+          if (r.custCode) {
+            if (!bkt.monthlyActiveOutlets[ym]) bkt.monthlyActiveOutlets[ym] = new Set();
+            bkt.monthlyActiveOutlets[ym].add(r.custCode);
+            bkt.totalPeriodActiveOutlets.add(r.custCode);
+          }
+          bkt.monthlyPackQty[ym] = (bkt.monthlyPackQty[ym] || 0) + r.qty;
+          bkt.totalPackQty += r.qty;
+          bkt.totalBio += r.bio;
+        });
 
-        // Filter Brand & Status (Existing / Npl) untuk kolom distribusi brand
         if (selBrand.size > 0 && !selBrand.has(r.brandName)) continue;
         if (selStatus && meta.status !== selStatus) continue;
 
@@ -802,17 +1574,18 @@
           };
         }
         brandGlobalTotalPack[r.brandKey] = (brandGlobalTotalPack[r.brandKey] || 0) + r.qty;
-        grp.brandPeriodPack[r.brandKey] = (grp.brandPeriodPack[r.brandKey] || 0) + r.qty;
 
-        if (r.custCode) {
-          if (!grp.brandPeriodOutlets[r.brandKey]) grp.brandPeriodOutlets[r.brandKey] = {};
-          if (!grp.brandPeriodOutlets[r.brandKey][ym]) grp.brandPeriodOutlets[r.brandKey][ym] = new Set();
-          grp.brandPeriodOutlets[r.brandKey][ym].add(r.custCode);
-        }
+        [grp, whGrp, grandBucket].forEach(bkt => {
+          bkt.brandPeriodPack[r.brandKey] = (bkt.brandPeriodPack[r.brandKey] || 0) + r.qty;
+          if (r.custCode) {
+            if (!bkt.brandPeriodOutlets[r.brandKey]) bkt.brandPeriodOutlets[r.brandKey] = {};
+            if (!bkt.brandPeriodOutlets[r.brandKey][ym]) bkt.brandPeriodOutlets[r.brandKey][ym] = new Set();
+            bkt.brandPeriodOutlets[r.brandKey][ym].add(r.custCode);
+          }
+        });
       }
     }
 
-    // Pastikan brand Npl yang masih < 3 bulan tetap muncul jika cocok filter
     Object.values(distState.brandLaunchMeta).forEach(meta => {
       if (meta.status !== 'Npl') return;
       if (selBrand.size > 0 && !selBrand.has(meta.brandName)) return;
@@ -829,7 +1602,6 @@
       }
     });
 
-    // 4. Urutkan kolom Brand dari FAST MOVING ke SLOW MOVING ke kanan
     const sortedBrandCols = Object.values(brandGlobalInfo)
       .map(b => ({
         ...b,
@@ -840,62 +1612,22 @@
         return a.brandName.localeCompare(b.brandName);
       });
 
-    // 5. Hitung % Outlet Active Monthly & Dropsize Bulanan per baris (Wh + Ch + Region)
-    const activeMonthCount = Math.max(1, targetMonths.length);
+    // 3. Finalisasi Baris Summary (Grand Total + Summary per WH: Banjarmasin -> Batulicin -> Hulu Sungai)
+    const activeWhSummaries = Object.values(whSummaryMap)
+      .filter(w => w.masterOutletSet.size > 0 || w.totalPeriodActiveOutlets.size > 0)
+      .map(w => finalizeBucketMetrics(w, targetMonths, sortedBrandCols))
+      .sort((a, b) => compareWarehousesByPriority(a.whDisp, b.whDisp));
+
+    const summaryRows = [];
+    if (grandBucket.masterOutletSet.size > 0 || grandBucket.totalPeriodActiveOutlets.size > 0) {
+      summaryRows.push(finalizeBucketMetrics(grandBucket, targetMonths, sortedBrandCols));
+    }
+    activeWhSummaries.forEach(wRow => summaryRows.push(wRow));
+
+    // 4. Finalisasi Baris Detail (Urut: Banjarmasin_WH -> Batulicin_WH -> Hulu Sungai_WH, Ch, Region)
     const computedRows = Object.values(groupMap)
       .filter(g => g.masterOutletSet.size > 0 || g.totalPeriodActiveOutlets.size > 0)
-      .map(g => {
-        const masterCount = g.masterOutletSet.size > 0
-          ? g.masterOutletSet.size
-          : Math.max(g.totalPeriodActiveOutlets.size, 1);
-
-        let sumMonthlyActivePct = 0;
-        let sumMonthlyDropsize = 0;
-        let monthsWithSales = 0;
-
-        targetMonths.forEach(ym => {
-          const activeInMo = g.monthlyActiveOutlets[ym] ? g.monthlyActiveOutlets[ym].size : 0;
-          const packInMo = g.monthlyPackQty[ym] || 0;
-
-          sumMonthlyActivePct += (activeInMo / masterCount) * 100;
-          if (activeInMo > 0) {
-            sumMonthlyDropsize += (packInMo / activeInMo);
-            monthsWithSales += 1;
-          }
-        });
-
-        const pctOutletActiveMonthly = Math.min(100, sumMonthlyActivePct / activeMonthCount);
-        const dropsizeMonthly = monthsWithSales > 0 ? (sumMonthlyDropsize / monthsWithSales) : 0;
-
-        const brandDistMap = {};
-        sortedBrandCols.forEach(bCol => {
-          if (bCol.status === 'Npl') {
-            const cumSet = g.brandCumulativeNplOutlets[bCol.brandKey];
-            const cumCount = cumSet ? cumSet.size : 0;
-            brandDistMap[bCol.brandKey] = Math.min(100, (cumCount / masterCount) * 100);
-          } else {
-            const moObj = g.brandPeriodOutlets[bCol.brandKey] || {};
-            let sumBrandPct = 0;
-            targetMonths.forEach(ym => {
-              const cnt = moObj[ym] ? moObj[ym].size : 0;
-              sumBrandPct += (cnt / masterCount) * 100;
-            });
-            brandDistMap[bCol.brandKey] = Math.min(100, sumBrandPct / activeMonthCount);
-          }
-        });
-
-        return {
-          whDisp: g.whDisp,
-          ch: g.ch,
-          region: g.region,
-          masterOutletsCount: g.masterOutletSet.size,
-          uniqueBuyersCount: g.totalPeriodActiveOutlets.size,
-          pctOutletActiveMonthly,
-          dropsizePack: dropsizeMonthly,
-          totalPackQty: g.totalPackQty,
-          brandDistMap
-        };
-      })
+      .map(g => finalizeBucketMetrics(g, targetMonths, sortedBrandCols))
       .sort((a, b) => {
         const whDiff = compareWarehousesByPriority(a.whDisp, b.whDisp);
         if (whDiff !== 0) return whDiff;
@@ -905,18 +1637,61 @@
       });
 
     distState.activeBrandCols = sortedBrandCols;
+    distState.summaryRows = summaryRows;
     distState.tableRows = computedRows;
+    distState.intelligence = computeDistributionIntelligence();
     return computedRows;
   }
 
   // =========================================================================
-  // 7. RENDER HEADER & VIRTUAL SCROLL TABEL
+  // 9. RENDER HEADER + BARIS SUMMARY TOTAL & BY WH DI ATAS KOLOM + VIRTUAL SCROLL
   // =========================================================================
+  function formatPctCell(val, isBoldSummary = false) {
+    const n = Number(val) || 0;
+    const str = `${n.toFixed(1).replace('.', ',')}%`;
+    if (isBoldSummary) {
+      return `<span class="font-extrabold">${str}</span>`;
+    }
+    if (n >= 50) return `<span class="font-extrabold text-emerald-700">${str}</span>`;
+    if (n >= 20) return `<span class="font-bold text-sky-700">${str}</span>`;
+    if (n > 0) return `<span class="font-semibold text-slate-700">${str}</span>`;
+    return `<span class="text-slate-400">0,0%</span>`;
+  }
+
   function renderDistributionTableHeader() {
     const thead = document.getElementById('distTableHead');
     if (!thead) return;
 
     const brandCols = distState.activeBrandCols || [];
+    const summaryRows = distState.summaryRows || [];
+
+    // Baris Summary Total & Summary by WH tepat di atas header kolom
+    const summaryRowsHtml = summaryRows.map(s => {
+      const isGrand = s.isGrandTotal;
+      const rowCls = isGrand
+        ? 'bg-[#1E3A5F] text-white font-extrabold border-b border-slate-400'
+        : 'bg-[#EBF4FF] text-[#1E3A5F] font-bold border-b border-slate-300';
+      const stickyCls = isGrand ? 'bg-[#1E3A5F] text-white' : 'bg-[#EBF4FF] text-[#1E3A5F]';
+      const labelTitle = isGrand ? 'TOTAL ALL WH' : `${s.whDisp}`;
+      const subBadge = isGrand ? 'ALL' : 'SUM WH';
+
+      const brandSummaryCells = brandCols.map(b => {
+        const pct = s.brandDistMap[b.brandKey] || 0;
+        return `<td style="width:118px;min-width:118px;" class="px-2 py-1 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-right">${formatPctCell(pct, true)}</td>`;
+      }).join('');
+
+      return `
+        <tr class="${rowCls} text-[10px]">
+          <td style="width:115px;min-width:115px;" class="sticky left-0 z-30 ${stickyCls} px-2 py-1 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-left truncate">${labelTitle}</td>
+          <td style="width:72px;min-width:72px;" class="sticky left-[115px] z-30 ${stickyCls} px-2 py-1 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-center">${subBadge}</td>
+          <td style="width:110px;min-width:110px;" class="sticky left-[187px] z-30 ${stickyCls} px-2 py-1 border-r ${isGrand ? 'border-slate-500' : 'border-slate-400'} text-left text-[9px] opacity-90">${s.masterOutletsCount.toLocaleString('id-ID')} Outlet</td>
+          <td style="width:105px;min-width:105px;" class="px-2 py-1 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-right">${formatPctCell(s.pctOutletActiveMonthly, true)}</td>
+          <td style="width:94px;min-width:94px;" class="px-2 py-1 border-r ${isGrand ? 'border-slate-500' : 'border-slate-400'} text-right font-extrabold">${s.dropsizePack.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+          ${brandSummaryCells}
+        </tr>
+      `;
+    }).join('');
+
     const brandHeadersHtml = brandCols.map((b, idx) => {
       const badge = b.status === 'Npl'
         ? `<span class="inline-block mt-0.5 px-1.5 py-0.2 rounded-xs bg-amber-200 text-amber-900 border border-amber-400 text-[8.5px] font-extrabold">Npl • Sejak ${b.firstYm}</span>`
@@ -931,6 +1706,7 @@
     }).join('');
 
     thead.innerHTML = `
+      ${summaryRowsHtml}
       <tr>
         <th style="width:115px;min-width:115px;" class="sticky left-0 z-30 bg-[#D9E2EC] px-2 py-1.5 border-r border-slate-300 text-left">Warehouse</th>
         <th style="width:72px;min-width:72px;" class="sticky left-[115px] z-30 bg-[#D9E2EC] px-2 py-1.5 border-r border-slate-300 text-center">Ch</th>
@@ -940,15 +1716,6 @@
         ${brandHeadersHtml}
       </tr>
     `;
-  }
-
-  function formatPctCell(val) {
-    const n = Number(val) || 0;
-    const str = `${n.toFixed(1).replace('.', ',')}%`;
-    if (n >= 50) return `<span class="font-extrabold text-emerald-700">${str}</span>`;
-    if (n >= 20) return `<span class="font-bold text-sky-700">${str}</span>`;
-    if (n > 0) return `<span class="font-semibold text-slate-700">${str}</span>`;
-    return `<span class="text-slate-400">0,0%</span>`;
   }
 
   function buildDistRowHtml(r, idx) {
@@ -1028,29 +1795,22 @@
     const showingEl = document.getElementById('distShowingLabel');
     const summaryEl = document.getElementById('distSummaryPill');
     const rows = distState.tableRows;
+    const grand = distState.summaryRows.find(s => s.isGrandTotal);
 
     if (showingEl) showingEl.textContent = `(${rows.length.toLocaleString('id-ID')} rows loaded)`;
 
-    let totMaster = 0;
-    let sumActivePct = 0;
-    let sumDropsize = 0;
-    rows.forEach(r => {
-      totMaster += r.masterOutletsCount;
-      sumActivePct += r.pctOutletActiveMonthly;
-      sumDropsize += r.dropsizePack;
-    });
-
-    const avgActive = rows.length ? (sumActivePct / rows.length) : 0;
-    const avgDrop = rows.length ? (sumDropsize / rows.length) : 0;
+    const totMaster = grand ? grand.masterOutletsCount : 0;
+    const avgActive = grand ? grand.pctOutletActiveMonthly : 0;
+    const avgDrop = grand ? grand.dropsizePack : 0;
     const brandCount = distState.activeBrandCols.length;
 
     if (summaryEl) {
-      summaryEl.textContent = `Master Outlet: ${totMaster.toLocaleString('id-ID')} • Avg Active Monthly: ${avgActive.toFixed(1).replace('.', ',')}% • Avg Dropsize Monthly: ${avgDrop.toFixed(1).replace('.', ',')} Pack • ${brandCount} Brand (Fast → Slow)`;
+      summaryEl.textContent = `Master Outlet (Non-KA): ${totMaster.toLocaleString('id-ID')} • Active Monthly: ${avgActive.toFixed(1).replace('.', ',')}% • Dropsize Monthly: ${avgDrop.toFixed(1).replace('.', ',')} Pack • ${brandCount} Brand (Fast → Slow)`;
     }
   }
 
   // =========================================================================
-  // 8. EKSEKUSI INQUIRY, EXPORT EXCEL & OPEN/CLOSE VIEW
+  // 10. EKSEKUSI INQUIRY, EXPORT EXCEL & OPEN/CLOSE VIEW
   // =========================================================================
   window.runDistributionDetailInquiry = async function () {
     injectDistributionDetailSection();
@@ -1066,6 +1826,7 @@
       await computeDistributionMatrix();
       distState.hasQueried = true;
 
+      setDistAssistantPlayEnabled(distState.tableRows.length > 0);
       renderDistributionTableHeader();
       const scrollWrap = document.getElementById('distTableScrollWrap');
       if (scrollWrap) {
@@ -1084,11 +1845,15 @@
   };
 
   window.resetDistributionDetailState = function () {
+    window.closeDistAssistantOverlay();
+    distState.summaryRows = [];
     distState.tableRows = [];
     distState.activeBrandCols = [];
+    distState.intelligence = null;
     distState.hasQueried = false;
     distState.lastVRange = { start: -1, end: -1, total: -1 };
     distState.multiFilters.status = '';
+    setDistAssistantPlayEnabled(false);
 
     ['wh', 'region', 'ch', 'brand', 'month', 'week'].forEach(k => {
       distState.multiFilters[k].clear();
@@ -1124,9 +1889,10 @@
       ...brandCols.map(b => `${b.brandName} (${b.status}) %`)
     ];
 
+    const allExportRows = [...distState.summaryRows, ...distState.tableRows];
     const lines = [
       headers.join(','),
-      ...distState.tableRows.map(r => [
+      ...allExportRows.map(r => [
         `"${r.whDisp}"`,
         `"${r.ch}"`,
         `"${r.region}"`,
@@ -1181,9 +1947,10 @@
   };
 
   // =========================================================================
-  // 9. AUTO-CLOSE TAB SAAT PINDAH KE MENU LAIN
+  // 11. AUTO-CLOSE TAB SAAT PINDAH KE MENU LAIN
   // =========================================================================
   function closeDistributionDetailSilently() {
+    window.closeDistAssistantOverlay();
     const sec = document.getElementById('tab-distdetail');
     if (sec && !sec.classList.contains('hidden')) {
       sec.classList.add('hidden');

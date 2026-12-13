@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (FAST PARALLEL + AI VOICE)
+// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (LUXURY DASHBOARD + AI VOICE)
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
@@ -7,6 +7,7 @@
   const srState = {
     monthCache: {},          // Cache per 'YYYY-MM'
     manifestMonths: null,    // Daftar bulan dari data/sales_manifest.json
+    latestDataDateIso: null, // Tanggal transaksi terbaru dari JSON (YYYY-MM-DD)
     filteredRecords: [],
     loadedCount: 0,
     pageSize: 10000,         // Otomatis 10.000 (1 bln) atau 100.000 (>= 2 bln)
@@ -15,7 +16,7 @@
     lastMetrics: null,
     isSpeakingAnalysis: false,
     voiceSessionToken: 0,
-    segmentSafetyTimer: null,
+    voiceRafId: null,
     isDashboardShown: false, // Default HIDE sampai user klik Show
     multiFilters: {
       wh: new Set(),
@@ -61,24 +62,30 @@
     styleEl.textContent = `
       .sr-laser-target {
         position: relative;
-        transition: box-shadow 0.14s ease-out, border-color 0.14s ease-out;
+        transition: box-shadow 0.14s ease-out, border-color 0.14s ease-out, transform 0.14s ease-out;
       }
       .sr-laser-active {
         z-index: 20 !important;
         border-color: #EF4444 !important;
-        box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.85), 0 2px 8px -2px rgba(239, 68, 68, 0.18) !important;
+        box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.88), 0 4px 12px -2px rgba(239, 68, 68, 0.22) !important;
+        transform: translateY(-1px);
       }
     `;
     document.head.appendChild(styleEl);
   }
 
+  let activeHighlightId = '';
+
   function clearAllHighlights() {
+    activeHighlightId = '';
     document.querySelectorAll('.sr-laser-active').forEach(el => {
       el.classList.remove('sr-laser-active');
     });
   }
 
   function highlightDashboardTarget(targetId) {
+    if (!targetId || activeHighlightId === targetId) return;
+    activeHighlightId = targetId;
     document.querySelectorAll('.sr-laser-active').forEach(el => {
       if (el.id !== targetId) el.classList.remove('sr-laser-active');
     });
@@ -88,15 +95,15 @@
     }
   }
 
-  // Pre-warm SpeechSynthesis agar tidak ada cold-start delay saat klik Start Analysis
   function prewarmSpeechEngine() {
     if (!('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.getVoices();
-      const silentWarm = new SpeechSynthesisUtterance(' ');
-      silentWarm.volume = 0;
-      silentWarm.rate = 2;
-      window.speechSynthesis.speak(silentWarm);
+      if (!window.speechSynthesis.speaking) {
+        const silentWarm = new SpeechSynthesisUtterance('');
+        silentWarm.volume = 0;
+        window.speechSynthesis.speak(silentWarm);
+      }
     } catch (_) {}
   }
 
@@ -134,11 +141,11 @@
 
     if (toggleBtn && lblEl) {
       if (srState.isDashboardShown) {
-        toggleBtn.className = 'px-2 py-0.5 bg-slate-700 hover:bg-slate-800 text-white border border-slate-700 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0';
+        toggleBtn.className = 'px-2.5 py-0.5 bg-slate-800 hover:bg-slate-900 text-amber-300 border border-slate-700 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs';
         if (iconEl) iconEl.textContent = '▲';
         lblEl.textContent = 'Hide';
       } else {
-        toggleBtn.className = 'px-2 py-0.5 bg-white hover:bg-sky-50 text-[#2B547E] border border-slate-300 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs';
+        toggleBtn.className = 'px-2.5 py-0.5 bg-white hover:bg-sky-50 text-[#1E3A5F] border border-slate-300 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs';
         if (iconEl) iconEl.textContent = '▼';
         lblEl.textContent = 'Show';
       }
@@ -359,7 +366,6 @@
     };
   }
 
-  // Menghitung Brand Naik Tren & Brand Turun Tren khusus dari TOP 10 Contribution Brand
   function computeTop10BrandTrends(brandDailyMap, sortedDates) {
     const brands = Object.keys(brandDailyMap || {});
     if (brands.length === 0) {
@@ -371,7 +377,6 @@
     const firstDates = isSingleDay ? new Set() : new Set(sortedDates.slice(0, midIdx));
     const secondDates = isSingleDay ? new Set(sortedDates) : new Set(sortedDates.slice(midIdx));
 
-    // Hitung total kontribusi Bio per brand, lalu ambil TOP 10 Contribution Brand
     const allBrandStats = brands.map(b => {
       const dMap = brandDailyMap[b] || {};
       let firstHalf = 0;
@@ -386,7 +391,6 @@
       return { brand: b, firstHalf, secondHalf, delta, growthPct, total, isSingleDay };
     }).filter(x => x.total > 0);
 
-    // Urutkan berdasarkan kontribusi total terbesar & ambil Top 10
     const top10Brands = allBrandStats
       .sort((a, b) => b.total - a.total)
       .slice(0, 10)
@@ -411,7 +415,6 @@
       topDecliningBrand = decliningCandidates[0] || null;
     }
 
-    // Hitung arah tren per Family (ESSE, JUARA, OTHER TSPM, WIN, CLIMAX, OTHER PARTNER)
     const famBuckets = {
       ESSE: { first: 0, second: 0 },
       JUARA: { first: 0, second: 0 },
@@ -444,7 +447,7 @@
   }
 
   // =========================================================================
-  // AI VOICE ANALYSIS (ZERO-DELAY CHAINED UTTERANCES + EXACT ONSTART SYNC)
+  // AI VOICE ANALYSIS (1 UTTERANCE UTUH TANPA JEDA + REAL-TIME HIGHLIGHT SYNC)
   // =========================================================================
   function updateVoiceAnalysisButtonUi(isSpeaking) {
     srState.isSpeakingAnalysis = isSpeaking;
@@ -460,7 +463,7 @@
       if (iconEl) iconEl.textContent = '⏹';
       lblEl.textContent = 'Stop Analysis';
     } else {
-      btn.className = `${visCls} px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369A1] text-white border border-sky-600 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors`;
+      btn.className = `${visCls} px-2.5 py-1 bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] hover:from-[#1E293B] hover:to-[#1D4ED8] text-amber-200 border border-slate-700 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors`;
       if (iconEl) iconEl.textContent = '🔊';
       lblEl.textContent = 'Start Analysis';
     }
@@ -468,9 +471,9 @@
 
   window.stopSalesVoiceAnalysis = function () {
     srState.voiceSessionToken += 1;
-    if (srState.segmentSafetyTimer) {
-      clearTimeout(srState.segmentSafetyTimer);
-      srState.segmentSafetyTimer = null;
+    if (srState.voiceRafId) {
+      cancelAnimationFrame(srState.voiceRafId);
+      srState.voiceRafId = null;
     }
     window.__srActiveUtterance = null;
     try {
@@ -511,7 +514,7 @@
     return `${Number(d)} ${MONTH_NAMES_ID[Number(m) - 1] || m} ${y}`;
   }
 
-  function buildIndonesianAnalysisSegments(m) {
+  function buildIndonesianAnalysisTimeline(m) {
     const {
       sumBio, sumPack, sumAmt, uniqueCount,
       sumTspm, sumPartner,
@@ -522,7 +525,7 @@
       topRisingBrand, topDecliningBrand
     } = m;
 
-    const segments = [];
+    const rawSegments = [];
     const trendData = buildAggregatedTrendSeries(dailyBioMap, dateFrom, dateTo);
 
     const selWh = Array.from(srState.multiFilters.wh);
@@ -536,21 +539,21 @@
       : `periode ${formatIndonesianFullDate(dateFrom)} hingga ${formatIndonesianFullDate(dateTo)}`;
 
     // 1. Kartu Total Volume Bio
-    segments.push({
+    rawSegments.push({
       targetId: 'srRepCardBio',
-      text: `Performa penjualan Bio ${scopeText}, ${periodText}, mencapai ${formatSpokenIndonesianNumber(sumBio, 2)} bio.`
+      text: `Performa penjualan Bio ${scopeText}, ${periodText}, mencapai ${formatSpokenIndonesianNumber(sumBio, 2)} bio,`
     });
 
     // 2. Kartu Total Volume Pack
-    segments.push({
+    rawSegments.push({
       targetId: 'srRepCardPack',
-      text: `Setara dengan ${Math.round(sumPack).toLocaleString('id-ID')} pack dari ${totalRows.toLocaleString('id-ID')} transaksi.`
+      text: `setara ${Math.round(sumPack).toLocaleString('id-ID')} pack dari ${totalRows.toLocaleString('id-ID')} transaksi,`
     });
 
-    // 3. Kartu Total Amount
-    segments.push({
+    // 3. Kartu Total Amount & Product Item
+    rawSegments.push({
       targetId: 'srRepCardAmt',
-      text: `Total nilai pendapatan mencapai ${formatSpokenRupiah(sumAmt)} dari ${uniqueCount} item produk aktif.`
+      text: `dengan total pendapatan ${formatSpokenRupiah(sumAmt)} dari ${uniqueCount} item produk aktif.`
     });
 
     // 4. Badge YTD vs YTD Last Year
@@ -559,12 +562,12 @@
         const yoyDiffPct = ((ytdBio - ytdLastYearBio) / ytdLastYearBio) * 100;
         const pctAbs = Math.abs(yoyDiffPct).toFixed(1).replace('.', ',');
         const dirWord = yoyDiffPct >= 0 ? `naik ${pctAbs} persen` : `turun ${pctAbs} persen`;
-        segments.push({
+        rawSegments.push({
           targetId: 'srRepYtdBadge',
           text: `Secara year to date, tahun ${ytdYear} tercatat ${formatSpokenIndonesianNumber(ytdBio, 2)} bio dibanding tahun lalu ${ytdPrevYear} sebesar ${formatSpokenIndonesianNumber(ytdLastYearBio, 2)} bio, atau ${dirWord}.`
         });
       } else {
-        segments.push({
+        rawSegments.push({
           targetId: 'srRepYtdBadge',
           text: `Akumulasi year to date tahun ${ytdYear} mencapai ${formatSpokenIndonesianNumber(ytdBio, 2)} bio.`
         });
@@ -579,7 +582,7 @@
       ? `Pada kontribusi pabrik, TSPM mendominasi ${pctTspm} persen atau ${formatSpokenIndonesianNumber(sumTspm, 2)} bio, dibanding Partner ${pctPartner} persen atau ${formatSpokenIndonesianNumber(sumPartner, 2)} bio.`
       : `Pada kontribusi pabrik, Partner mendominasi ${pctPartner} persen atau ${formatSpokenIndonesianNumber(sumPartner, 2)} bio, dibanding TSPM ${pctTspm} persen atau ${formatSpokenIndonesianNumber(sumTspm, 2)} bio.`;
 
-    segments.push({
+    rawSegments.push({
       targetId: 'srRepFactoryPanel',
       text: dominanceText
     });
@@ -597,21 +600,23 @@
     if (brandRanking.length > 0) {
       const top1 = brandRanking[0];
       const top1Pct = ((top1.val / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
-      let brandText = `Kontributor merek terbesar dipimpin oleh ${top1.name} sebesar ${formatSpokenIndonesianNumber(top1.val, 2)} bio atau ${top1Pct} persen.`;
+      let brandText = `Kontributor merek terbesar dipimpin oleh ${top1.name} sebesar ${formatSpokenIndonesianNumber(top1.val, 2)} bio atau ${top1Pct} persen,`;
 
       if (topRisingBrand && !topRisingBrand.isSingleDay) {
         const pctUp = Math.min(999, topRisingBrand.growthPct).toFixed(1).replace('.', ',');
-        brandText += ` Dari sepuluh besar kontribusi brand, yang sedang naik trennya adalah ${topRisingBrand.brand}, naik ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio atau ${pctUp} persen.`;
+        brandText += ` sedangkan dari sepuluh besar kontribusi brand, yang sedang naik trennya adalah ${topRisingBrand.brand}, naik ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio atau ${pctUp} persen,`;
       } else if (topRisingBrand && topRisingBrand.isSingleDay) {
-        brandText += ` Kontributor item tertinggi hari ini adalah ${topRisingBrand.brand} sebesar ${formatSpokenIndonesianNumber(topRisingBrand.total, 2)} bio.`;
+        brandText += ` dengan item tertinggi hari ini ${topRisingBrand.brand} sebesar ${formatSpokenIndonesianNumber(topRisingBrand.total, 2)} bio,`;
       }
 
       if (topDecliningBrand && !topDecliningBrand.isSingleDay) {
         const pctDown = Math.min(100, Math.abs(topDecliningBrand.growthPct)).toFixed(1).replace('.', ',');
-        brandText += ` Sedangkan yang sedang turun trennya adalah ${topDecliningBrand.brand}, turun ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio atau ${pctDown} persen.`;
+        brandText += ` dan yang sedang turun trennya adalah ${topDecliningBrand.brand}, turun ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio atau ${pctDown} persen.`;
+      } else {
+        brandText = brandText.replace(/,$/, '.');
       }
 
-      segments.push({
+      rawSegments.push({
         targetId: 'srRepBrandPanel',
         text: brandText
       });
@@ -628,7 +633,7 @@
     const uMeta = unitLabelMap[trendData.mode] || unitLabelMap.DAY;
 
     if (buckets.length === 1) {
-      segments.push({
+      rawSegments.push({
         targetId: 'srRepTrendPanel',
         text: `Pada grafik tren ${uMeta.noun}, volume tercatat pada ${buckets[0].spokenLabel} sebesar ${formatSpokenIndonesianNumber(buckets[0].val, 2)} bio.`
       });
@@ -642,13 +647,26 @@
       const avgVal = sumBio / buckets.length;
       const direction = buckets[buckets.length - 1].val >= buckets[0].val ? 'cenderung meningkat' : 'mengalami penyesuaian';
 
-      segments.push({
+      rawSegments.push({
         targetId: 'srRepTrendPanel',
         text: `Pada tren ${uMeta.noun} selama ${buckets.length} periode, rata-rata penjualan ${formatSpokenIndonesianNumber(avgVal, 2)} bio ${uMeta.perUnit}, tertinggi pada ${peakB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(peakB.val, 2)} bio, dan terendah pada ${lowB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(lowB.val, 2)} bio, dengan arah tren ${direction}.`
       });
     }
 
-    return segments;
+    // Gabung jadi 1 teks utuh tanpa pemisah kalimat keras agar TTS mengalir lancar tanpa jeda
+    let fullText = '';
+    const timeline = rawSegments.map(seg => {
+      const startChar = fullText.length;
+      fullText += (fullText ? ' ' : '') + seg.text;
+      const endChar = fullText.length;
+      return {
+        targetId: seg.targetId,
+        startChar,
+        endChar
+      };
+    });
+
+    return { fullText, timeline };
   }
 
   window.toggleSalesVoiceAnalysis = function () {
@@ -671,8 +689,8 @@
     srState.voiceSessionToken += 1;
     const currentToken = srState.voiceSessionToken;
 
-    const segments = buildIndonesianAnalysisSegments(srState.lastMetrics);
-    if (!segments.length) return;
+    const { fullText, timeline } = buildIndonesianAnalysisTimeline(srState.lastMetrics);
+    if (!fullText || timeline.length === 0) return;
 
     const hasSpeechApi = ('speechSynthesis' in window) && (typeof SpeechSynthesisUtterance !== 'undefined');
     if (hasSpeechApi) {
@@ -689,86 +707,96 @@
       voices.find(v => /indonesian|bahasa/i.test(v.name));
 
     updateVoiceAnalysisButtonUi(true);
+    highlightDashboardTarget(timeline[0].targetId);
 
-    // Sorot topik pertama segera bersamaan dengan pemanggilan speak()
-    highlightDashboardTarget(segments[0].targetId);
-
-    const speakSegmentAt = (idx) => {
-      if (srState.voiceSessionToken !== currentToken) return;
-      if (srState.segmentSafetyTimer) {
-        clearTimeout(srState.segmentSafetyTimer);
-        srState.segmentSafetyTimer = null;
+    const findTargetByCharIndex = (charIdx) => {
+      for (let i = 0; i < timeline.length; i++) {
+        if (charIdx >= timeline[i].startChar && charIdx <= timeline[i].endChar) {
+          return timeline[i].targetId;
+        }
       }
+      return timeline[timeline.length - 1].targetId;
+    };
 
-      if (idx >= segments.length) {
-        window.__srActiveUtterance = null;
-        clearAllHighlights();
-        updateVoiceAnalysisButtonUi(false);
+    const totalChars = Math.max(1, fullText.length);
+    let speechStartedAt = 0;
+    // Kalibrasi kecepatan bicara dinamis: mulai dari ~16.5 karakter/detik dan dikalibrasi oleh onboundary
+    let charsPerMs = 16.5 / 1000;
+    let lastBoundaryChar = 0;
+    let lastBoundaryTime = 0;
+
+    if (hasSpeechApi) {
+      try {
+        const utter = new SpeechSynthesisUtterance(fullText);
+        window.__srActiveUtterance = utter;
+
+        utter.lang = 'id-ID';
+        utter.rate = 1.12; // Sedikit lebih sigap agar lancar & natural tanpa lambat
+        utter.pitch = 1.0;
+        utter.volume = 1.0;
+        if (idVoice) utter.voice = idVoice;
+
+        utter.onstart = () => {
+          if (srState.voiceSessionToken !== currentToken) return;
+          speechStartedAt = performance.now();
+          lastBoundaryTime = speechStartedAt;
+          highlightDashboardTarget(timeline[0].targetId);
+        };
+
+        // Kalibrasi posisi real-time setiap kali browser mengirim boundary kata
+        utter.onboundary = (ev) => {
+          if (srState.voiceSessionToken !== currentToken) return;
+          if (typeof ev.charIndex === 'number') {
+            const now = performance.now();
+            if (speechStartedAt === 0) speechStartedAt = now;
+            if (ev.charIndex > 5 && now > speechStartedAt + 200) {
+              charsPerMs = ev.charIndex / (now - speechStartedAt);
+            }
+            lastBoundaryChar = ev.charIndex;
+            lastBoundaryTime = now;
+            highlightDashboardTarget(findTargetByCharIndex(ev.charIndex));
+          }
+        };
+
+        utter.onend = () => {
+          if (srState.voiceSessionToken !== currentToken) return;
+          window.stopSalesVoiceAnalysis();
+        };
+
+        utter.onerror = () => {
+          if (srState.voiceSessionToken !== currentToken) return;
+          window.stopSalesVoiceAnalysis();
+        };
+
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+
+    // Loop sinkronisasi visual mulus (requestAnimationFrame)
+    const fallbackStart = performance.now();
+    const syncTick = () => {
+      if (srState.voiceSessionToken !== currentToken) return;
+
+      if (hasSpeechApi && !window.speechSynthesis.speaking && !window.speechSynthesis.pending && speechStartedAt > 0) {
+        window.stopSalesVoiceAnalysis();
         return;
       }
 
-      const seg = segments[idx];
-      let finishedThisSeg = false;
+      const now = performance.now();
+      const baseTime = lastBoundaryTime > 0 ? lastBoundaryTime : (speechStartedAt > 0 ? speechStartedAt : fallbackStart);
+      const predictedChar = Math.min(totalChars, Math.floor(lastBoundaryChar + (now - baseTime) * charsPerMs));
 
-      const finishSegmentAndProceed = () => {
-        if (finishedThisSeg || srState.voiceSessionToken !== currentToken) return;
-        finishedThisSeg = true;
-        if (srState.segmentSafetyTimer) {
-          clearTimeout(srState.segmentSafetyTimer);
-          srState.segmentSafetyTimer = null;
-        }
-        // Langsung lanjut ke topik berikutnya tanpa jeda setTimeout
-        speakSegmentAt(idx + 1);
-      };
+      highlightDashboardTarget(findTargetByCharIndex(predictedChar));
 
-      // Pengaman jika browser tanpa paket TTS tidak pernah memicu onend
-      const wordCount = seg.text.split(/\s+/).length;
-      const maxWaitMs = Math.max(6000, wordCount * 750 + 2500);
-      const watchdogCheck = () => {
-        if (finishedThisSeg || srState.voiceSessionToken !== currentToken) return;
-        if (hasSpeechApi && window.speechSynthesis.speaking) {
-          srState.segmentSafetyTimer = setTimeout(watchdogCheck, 1000);
-        } else {
-          finishSegmentAndProceed();
-        }
-      };
-      srState.segmentSafetyTimer = setTimeout(watchdogCheck, maxWaitMs);
-
-      if (hasSpeechApi) {
-        try {
-          const utter = new SpeechSynthesisUtterance(seg.text);
-          window.__srActiveUtterance = utter;
-          utter.lang = 'id-ID';
-          utter.rate = 1.08;
-          utter.pitch = 1.0;
-          utter.volume = 1.0;
-          if (idVoice) utter.voice = idVoice;
-
-          // Highlight berpindah persis di detik suara topik ini mulai berbunyi
-          utter.onstart = () => {
-            if (srState.voiceSessionToken === currentToken) {
-              highlightDashboardTarget(seg.targetId);
-            }
-          };
-
-          utter.onend = () => {
-            finishSegmentAndProceed();
-          };
-
-          utter.onerror = () => {
-            finishSegmentAndProceed();
-          };
-
-          window.speechSynthesis.speak(utter);
-        } catch (_) {
-          finishSegmentAndProceed();
-        }
-      } else {
-        highlightDashboardTarget(seg.targetId);
+      if (!hasSpeechApi && predictedChar >= totalChars) {
+        window.stopSalesVoiceAnalysis();
+        return;
       }
+
+      srState.voiceRafId = requestAnimationFrame(syncTick);
     };
 
-    speakSegmentAt(0);
+    srState.voiceRafId = requestAnimationFrame(syncTick);
   };
 
   if ('speechSynthesis' in window) {
@@ -1060,7 +1088,7 @@
   };
 
   // =========================================================================
-  // INJECT & RESET TAMPILAN (COLLAPSIBLE BIO SALES PERFORMANCE DASHBOARD)
+  // INJECT & RESET TAMPILAN (LUXURY 7-CARD BIO SALES PERFORMANCE DASHBOARD)
   // =========================================================================
   function injectSalesReportSection() {
     if (document.getElementById('tab-salesreport')) return;
@@ -1069,8 +1097,8 @@
 
     injectHighlightStyles();
 
-    const todayStr = getTodayIsoString();
-    const todaySlash = formatIsoToSlash(todayStr);
+    const defaultDateStr = srState.latestDataDateIso || getTodayIsoString();
+    const defaultSlash = formatIsoToSlash(defaultDateStr);
     const section = document.createElement('section');
     section.id = 'tab-salesreport';
     section.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-1.5 bg-[#F8FAFC]';
@@ -1112,7 +1140,7 @@
         ${buildMultiSelectHtml('factory', 'FACTORY', false)}
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
-          <input type="date" id="srRepFilterDateFrom" value="${todayStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
+          <input type="date" id="srRepFilterDateFrom" value="${defaultDateStr}" max="${defaultDateStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
         </div>
 
         <!-- Baris 2 -->
@@ -1125,29 +1153,31 @@
         ${buildMultiSelectHtml('fam', 'FAM', false)}
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label>
-          <input type="date" id="srRepFilterDateTo" value="${todayStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
+          <input type="date" id="srRepFilterDateTo" value="${defaultDateStr}" max="${defaultDateStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
         </div>
       </div>
 
-      <!-- BIO SALES PERFORMANCE DASHBOARD (COLLAPSIBLE: DEFAULT HIDE) -->
-      <div class="bg-[#F8FAFC] border border-slate-300 rounded-md px-2.5 py-1.5 flex flex-col gap-2 text-[10px] shrink-0 shadow-2xs">
+      <!-- BIO SALES PERFORMANCE DASHBOARD (LUXURY 7-CARD EXECUTIVE VIEW - COLLAPSIBLE) -->
+      <div class="bg-gradient-to-br from-[#F8FAFC] via-[#F1F5F9] to-[#EFF6FF] border border-slate-300/90 rounded-md px-2.5 py-1.5 flex flex-col gap-2 text-[10px] shrink-0 shadow-xs">
         <!-- Header Bar Dashboard -->
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0 flex-wrap">
             <button type="button" id="srRepDashToggleBtn" onclick="toggleBioSalesDashboard()"
               title="Tampilkan / Sembunyikan Bio Sales Performance Dashboard"
-              class="px-2 py-0.5 bg-white hover:bg-sky-50 text-[#2B547E] border border-slate-300 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs">
+              class="px-2.5 py-0.5 bg-white hover:bg-sky-50 text-[#1E3A5F] border border-slate-300 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs">
               <span id="srRepDashToggleIcon">▼</span>
               <span id="srRepDashToggleLabel">Show</span>
             </button>
-            <span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">BIO SALES PERFORMANCE DASHBOARD</span>
+            <span class="text-[11px] font-black tracking-wide bg-gradient-to-r from-[#0F172A] via-[#1E3A8A] to-[#0F766E] bg-clip-text text-transparent uppercase truncate">
+              BIO SALES PERFORMANCE DASHBOARD
+            </span>
 
             <!-- Badge Tren Top 10 Brand (Naik & Turun): tersembunyi sampai user klik Show -->
             <div id="srRepTrendHeaderBadges" class="hidden items-center gap-1.5 flex-wrap">
-              <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 font-bold text-[9px] truncate">
+              <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-300/90 text-emerald-900 font-bold text-[9px] truncate shadow-2xs">
                 ▲ Top 10 Naik: -
               </span>
-              <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-300 text-rose-800 font-bold text-[9px] truncate">
+              <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-rose-50 to-amber-50 border border-rose-300/90 text-rose-900 font-bold text-[9px] truncate shadow-2xs">
                 ▼ Top 10 Turun: -
               </span>
             </div>
@@ -1157,41 +1187,41 @@
             <!-- Tombol Sound Start Analysis: tersembunyi sampai user klik Show -->
             <button type="button" id="srRepVoiceAnalysisBtn" onclick="toggleSalesVoiceAnalysis()"
               title="Dengarkan analisis performa penjualan dalam Bahasa Indonesia"
-              class="hidden px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369A1] text-white border border-sky-600 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
+              class="hidden px-2.5 py-1 bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] hover:from-[#1E293B] hover:to-[#1D4ED8] text-amber-200 border border-slate-700 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
               <span id="srRepVoiceIcon">🔊</span>
               <span id="srRepVoiceLabel">Start Analysis</span>
             </button>
 
             <!-- Pill Periode Tanggal -->
-            <span id="srRepDashPeriodPill" class="px-2.5 py-1 bg-white border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-600 flex items-center gap-1.5 shadow-2xs">
+            <span id="srRepDashPeriodPill" class="px-2.5 py-1 bg-white/95 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-700 flex items-center gap-1.5 shadow-2xs">
               <span>📅</span>
-              <span>${todaySlash} - ${todaySlash} (1d)</span>
+              <span>${defaultSlash} - ${defaultSlash} (1d)</span>
             </span>
           </div>
         </div>
 
-        <!-- Isi Dashboard (Tersembunyi secara default sampai tombol Show diklik) -->
-        <div id="srRepDashboardBody" class="hidden flex-col gap-2 pt-1 border-t border-slate-200">
-          <!-- Baris 1: 4 Kartu KPI dengan Ikon -->
+        <!-- Isi 7 Kartu Luxury Dashboard (Tersembunyi secara default sampai tombol Show diklik) -->
+        <div id="srRepDashboardBody" class="hidden flex-col gap-2 pt-1.5 border-t border-slate-200/80">
+          <!-- Baris 1: 4 Kartu KPI Luxury -->
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
-            <!-- KPI 1: TOTAL VOLUME BIO -->
-            <div id="srRepCardBio" class="sr-laser-target bg-white border border-slate-200/90 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-2xs">
-              <div class="w-8 h-8 rounded-full bg-teal-50 border border-teal-100 text-teal-600 flex items-center justify-center shrink-0">
+            <!-- CARD 1: TOTAL VOLUME BIO (Emerald-Teal Luxury) -->
+            <div id="srRepCardBio" class="sr-laser-target bg-gradient-to-br from-white via-teal-50/45 to-emerald-50/75 border border-teal-200/90 border-t-2 border-t-teal-600 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-xs">
+              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
                   <path stroke-linecap="round" stroke-linejoin="round" d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
                 </svg>
               </div>
               <div class="min-w-0">
-                <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
-                <div id="srRepKpiBio" class="font-mono font-black text-slate-800 text-[15px] leading-tight">0,00</div>
-                <div class="text-[8.5px] font-semibold text-teal-600 truncate">Total Bio Volume</div>
+                <div class="text-[9px] font-extrabold text-teal-800/75 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
+                <div id="srRepKpiBio" class="font-mono font-black text-teal-950 text-[15px] leading-tight">0,00</div>
+                <div class="text-[8.5px] font-semibold text-teal-700 truncate">Total Bio Volume</div>
               </div>
             </div>
 
-            <!-- KPI 2: TOTAL VOLUME PACK -->
-            <div id="srRepCardPack" class="sr-laser-target bg-white border border-slate-200/90 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-2xs">
-              <div class="w-8 h-8 rounded-full bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+            <!-- CARD 2: TOTAL VOLUME PACK (Royal Sapphire Luxury) -->
+            <div id="srRepCardPack" class="sr-laser-target bg-gradient-to-br from-white via-sky-50/45 to-blue-50/75 border border-blue-200/90 border-t-2 border-t-blue-600 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-xs">
+              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
                   <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
@@ -1199,48 +1229,48 @@
                 </svg>
               </div>
               <div class="min-w-0">
-                <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
-                <div id="srRepKpiPack" class="font-mono font-black text-slate-800 text-[15px] leading-tight">0</div>
-                <div id="srRepKpiTrxSub" class="text-[8.5px] font-semibold text-blue-600 truncate">0 transactions</div>
+                <div class="text-[9px] font-extrabold text-blue-800/75 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
+                <div id="srRepKpiPack" class="font-mono font-black text-slate-900 text-[15px] leading-tight">0</div>
+                <div id="srRepKpiTrxSub" class="text-[8.5px] font-semibold text-blue-700 truncate">0 transactions</div>
               </div>
             </div>
 
-            <!-- KPI 3: TOTAL AMOUNT -->
-            <div id="srRepCardAmt" class="sr-laser-target bg-white border border-slate-200/90 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-2xs">
-              <div class="w-8 h-8 rounded-full bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+            <!-- CARD 3: TOTAL AMOUNT (Champagne Emerald-Gold Luxury) -->
+            <div id="srRepCardAmt" class="sr-laser-target bg-gradient-to-br from-white via-emerald-50/45 to-amber-50/65 border border-amber-200/90 border-t-2 border-t-amber-500 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-xs">
+              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-600 to-teal-700 text-amber-200 flex items-center justify-center shrink-0 shadow-xs">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                   <line x1="12" y1="1" x2="12" y2="23" />
                   <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
                 </svg>
               </div>
               <div class="min-w-0">
-                <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">TOTAL AMOUNT</div>
-                <div id="srRepKpiAmt" class="font-mono font-black text-emerald-600 text-[15px] leading-tight truncate">Rp 0</div>
-                <div class="text-[8.5px] font-semibold text-slate-400 truncate">Gross Revenue</div>
+                <div class="text-[9px] font-extrabold text-amber-800/80 uppercase tracking-wider truncate">TOTAL AMOUNT</div>
+                <div id="srRepKpiAmt" class="font-mono font-black text-emerald-800 text-[15px] leading-tight truncate">Rp 0</div>
+                <div class="text-[8.5px] font-semibold text-amber-700/80 truncate">Gross Revenue</div>
               </div>
             </div>
 
-            <!-- KPI 4: PRODUCT ITEM -->
-            <div id="srRepCardProd" class="sr-laser-target bg-white border border-slate-200/90 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-2xs">
-              <div class="w-8 h-8 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+            <!-- CARD 4: PRODUCT ITEM (Royal Amethyst-Indigo Luxury) -->
+            <div id="srRepCardProd" class="sr-laser-target bg-gradient-to-br from-white via-indigo-50/45 to-purple-50/75 border border-indigo-200/90 border-t-2 border-t-indigo-600 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-xs">
+              <div class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-600 to-purple-700 text-white flex items-center justify-center shrink-0 shadow-xs">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                   <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
                   <line x1="7" y1="7" x2="7.01" y2="7" />
                 </svg>
               </div>
               <div class="min-w-0">
-                <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">PRODUCT ITEM</div>
-                <div id="srRepKpiProdItem" class="font-mono font-black text-slate-800 text-[15px] leading-tight">0</div>
-                <div class="text-[8.5px] font-semibold text-slate-400 truncate">Active SKUs</div>
+                <div class="text-[9px] font-extrabold text-indigo-800/75 uppercase tracking-wider truncate">PRODUCT ITEM</div>
+                <div id="srRepKpiProdItem" class="font-mono font-black text-indigo-950 text-[15px] leading-tight">0</div>
+                <div class="text-[8.5px] font-semibold text-indigo-700 truncate">Active SKUs</div>
               </div>
             </div>
           </div>
 
-          <!-- Baris 2: 3 Panel Grafik Visual -->
+          <!-- Baris 2: 3 Panel Grafik Visual Luxury (Total 7 Cards) -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
-            <!-- Panel 1: FACTORY CONTRIBUTION -->
-            <div id="srRepFactoryPanel" class="sr-laser-target lg:col-span-3 bg-white border border-slate-200/90 rounded-md px-3 py-2 flex flex-col justify-between shadow-2xs">
-              <div class="text-[9.5px] font-extrabold text-slate-700 uppercase tracking-wide">FACTORY CONTRIBUTION (BIO)</div>
+            <!-- CARD 5: FACTORY CONTRIBUTION (Pearl Sapphire Card) -->
+            <div id="srRepFactoryPanel" class="sr-laser-target lg:col-span-3 bg-gradient-to-b from-white via-white to-blue-50/40 border border-slate-200/95 border-t-2 border-t-blue-600 rounded-md px-3 py-2 flex flex-col justify-between shadow-xs">
+              <div class="text-[9.5px] font-extrabold text-[#1E3A8A] uppercase tracking-wide">FACTORY CONTRIBUTION (BIO)</div>
               <div id="srRepFactoryPieBox" class="flex-1 flex items-center justify-center py-0.5">
                 <div class="flex items-center gap-2">
                   <span class="text-[9.5px] font-bold text-amber-600">PARTNER<br>0,0%</span>
@@ -1258,10 +1288,10 @@
               </div>
             </div>
 
-            <!-- Panel 2: VOLUME & SHARE BY BRAND + TOP 10 NAIK & TURUN -->
-            <div id="srRepBrandPanel" class="sr-laser-target lg:col-span-4 bg-white border border-slate-200/90 rounded-md px-3 py-2 flex flex-col justify-between shadow-2xs">
+            <!-- CARD 6: VOLUME & SHARE BY BRAND + TOP 10 NAIK & TURUN (Pearl Gold-Amber Card) -->
+            <div id="srRepBrandPanel" class="sr-laser-target lg:col-span-4 bg-gradient-to-b from-white via-white to-amber-50/35 border border-slate-200/95 border-t-2 border-t-amber-500 rounded-md px-3 py-2 flex flex-col justify-between shadow-xs">
               <div class="flex items-center justify-between mb-1">
-                <span class="text-[9.5px] font-extrabold text-slate-700 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND (BIO)</span>
+                <span class="text-[9.5px] font-extrabold text-slate-800 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND (BIO)</span>
                 <span class="text-[9px] text-slate-400 font-semibold">Bio / %</span>
               </div>
               <div id="srRepBrandChartBox" class="grid grid-cols-1 gap-y-1 text-[9.5px] my-auto">
@@ -1279,10 +1309,10 @@
               </div>
             </div>
 
-            <!-- Panel 3: VOLUME TREND + YTD VS YTD LAST YEAR -->
-            <div id="srRepTrendPanel" class="sr-laser-target lg:col-span-5 bg-white border border-slate-200/90 rounded-md px-3 py-2 flex flex-col justify-between shadow-2xs">
+            <!-- CARD 7: VOLUME TREND + YTD VS YTD LAST YEAR (Pearl Teal-Cyan Card) -->
+            <div id="srRepTrendPanel" class="sr-laser-target lg:col-span-5 bg-gradient-to-b from-white via-white to-sky-50/40 border border-slate-200/95 border-t-2 border-t-teal-600 rounded-md px-3 py-2 flex flex-col justify-between shadow-xs">
               <div class="flex flex-wrap items-center justify-between gap-1 mb-0.5">
-                <span id="srRepTrendPanelTitle" class="text-[9.5px] font-extrabold text-slate-700 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
+                <span id="srRepTrendPanelTitle" class="text-[9.5px] font-extrabold text-teal-900 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <span id="srRepYtdBadge" class="sr-laser-target px-1.5 py-0.5 rounded-xs bg-teal-50 border border-teal-200 text-teal-800 font-mono font-extrabold text-[8.5px]" title="Perbandingan Volume YTD Tahun Ini vs Tahun Lalu">
                     YTD: 0,00 vs LY: 0,00
@@ -1402,7 +1432,6 @@
       periodPill.innerHTML = `<span>📅</span><span>${dispFrom} - ${dispTo} (${dayCount}d)</span>`;
     }
 
-    // Update Badge Top 10 Brand Naik & Turun
     const risingInline = document.getElementById('srRepRisingInlineBadge');
     const decliningInline = document.getElementById('srRepDecliningInlineBadge');
     const risingFooterTxt = document.getElementById('srRepRisingBrandText');
@@ -1707,7 +1736,7 @@
               const str = typeof item === 'string' ? item : (item.month || item.file || '');
               const m = str.match(/(\d{4}-\d{2})/);
               return m ? m[1] : '';
-            }).filter(Boolean);
+            }).filter(Boolean).sort();
             return srState.manifestMonths;
           }
         }
@@ -1747,6 +1776,29 @@
 
     srState.monthCache[mk] = monthRows;
     return monthRows;
+  }
+
+  // Deteksi tanggal transaksi terbaru (maksimal) dari bulan terakhir yang ada di manifest
+  async function resolveLatestAvailableDataDate() {
+    if (srState.latestDataDateIso) return srState.latestDataDateIso;
+    const months = await loadManifestIfNeeded();
+    if (!Array.isArray(months) || months.length === 0) {
+      srState.latestDataDateIso = getTodayIsoString();
+      return srState.latestDataDateIso;
+    }
+
+    const latestMonthKey = months[months.length - 1];
+    const rows = await fetchSingleMonthJson(latestMonthKey);
+    let maxIso = '';
+    for (let i = 0; i < rows.length; i++) {
+      const dIso = toIsoDateComparable(rows[i]);
+      if (dIso && dIso > maxIso) {
+        maxIso = dIso;
+      }
+    }
+
+    srState.latestDataDateIso = maxIso || `${latestMonthKey}-01`;
+    return srState.latestDataDateIso;
   }
 
   async function fetchMonthlyRecordsForRange(dateFromIso, dateToIso, updateOverlay = false) {
@@ -1838,12 +1890,18 @@
       updateSrMultiButtonLabel(k);
     });
 
-    const todayStr = getTodayIsoString();
+    const defaultDateStr = srState.latestDataDateIso || getTodayIsoString();
     const df = document.getElementById('srRepFilterDateFrom');
     const dt = document.getElementById('srRepFilterDateTo');
-    if (df) df.value = todayStr;
-    if (dt) dt.value = todayStr;
-    syncDynamicBatchSizeByDateRange(todayStr, todayStr);
+    if (df) {
+      df.value = defaultDateStr;
+      if (srState.latestDataDateIso) df.max = srState.latestDataDateIso;
+    }
+    if (dt) {
+      dt.value = defaultDateStr;
+      if (srState.latestDataDateIso) dt.max = srState.latestDataDateIso;
+    }
+    syncDynamicBatchSizeByDateRange(defaultDateStr, defaultDateStr);
 
     const custInp = document.getElementById('srRepFilterCust');
     const compInp = document.getElementById('srRepFilterCompany');
@@ -1861,12 +1919,12 @@
     if (prodEl) prodEl.textContent = '0';
     if (amtEl) amtEl.textContent = 'Rp 0';
 
-    const curYr = todayStr.slice(0, 4);
+    const curYr = defaultDateStr.slice(0, 4);
     renderUnifiedAnalyticsCharts({
       sumBio: 0, sumTspm: 0, sumPartner: 0,
       sumEsse: 0, sumJuara: 0, sumOtherTspm: 0,
       sumWin: 0, sumClimax: 0, sumOtherPartner: 0,
-      dailyBioMap: {}, dateFrom: todayStr, dateTo: todayStr,
+      dailyBioMap: {}, dateFrom: defaultDateStr, dateTo: defaultDateStr,
       ytdBio: 0, ytdLastYearBio: 0, ytdYear: curYr, ytdPrevYear: String(Number(curYr) - 1),
       topRisingBrand: null, topDecliningBrand: null, familyGrowthMap: {}
     });
@@ -1966,7 +2024,8 @@
     prewarmSpeechEngine();
     window.stopSalesVoiceAnalysis();
 
-    const dateFrom = (document.getElementById('srRepFilterDateFrom')?.value || getTodayIsoString()).trim();
+    const fallbackDate = srState.latestDataDateIso || getTodayIsoString();
+    const dateFrom = (document.getElementById('srRepFilterDateFrom')?.value || fallbackDate).trim();
     const dateTo = (document.getElementById('srRepFilterDateTo')?.value || dateFrom).trim();
     syncDynamicBatchSizeByDateRange(dateFrom, dateTo);
 
@@ -2180,14 +2239,15 @@
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `Salesman_Detail_${getTodayIsoString()}.csv`;
+    a.download = `Salesman_Detail_${srState.latestDataDateIso || getTodayIsoString()}.csv`;
     a.click();
   };
 
   window.__mountSalesmanDetailViewImpl = async function () {
     injectSalesReportSection();
-    window.resetSalesDetailViewState();
+    prewarmSpeechEngine();
 
+    // Tampilkan section terlebih dahulu agar respon klik terasa instan
     const mainEl = document.querySelector('#appShell main');
     if (mainEl) {
       mainEl.classList.remove('overflow-y-auto');
@@ -2213,7 +2273,11 @@
       breadcrumb.textContent = '[RMUM20107A] Report MNT. > Salesman Detail View';
     }
 
-    await window.preloadMonthOptionsOnDateChange();
+    // Ambil tanggal transaksi terbaru yang tersedia lalu set sebagai default Start Date & End Date
+    const latestDateIso = await resolveLatestAvailableDataDate();
+    window.resetSalesDetailViewState();
+
+    await fetchMonthlyRecordsForRange(latestDateIso, latestDateIso, false);
   };
 
   window.openSalesmanSalesDetailView = window.__mountSalesmanDetailViewImpl;

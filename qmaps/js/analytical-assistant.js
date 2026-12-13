@@ -759,7 +759,7 @@
           </div>
 
           <!-- SLIDE 2: UNIFIED BRAND ALL, BRAND FAMILY PIE PER WH & REGION WS / NON WS -->
-          <div id="srRepSlide_2" class="hidden flex-1 grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch min-h-0">
+          <div id="srRepSlide_2" class="hidden w-full grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch min-h-0">
             <!-- KOLOM 1 (3 Cols): BY BRAND ALL & TOP 10 -->
             <div id="srRepSlide2Col1" class="sr-pres-item sr-holo-glass lg:col-span-3 rounded-xl p-2.5 flex flex-col justify-between overflow-hidden min-h-0">
               <div class="flex items-center justify-between text-[10.5px] pb-1 border-b border-cyan-400/25 shrink-0">
@@ -1842,7 +1842,11 @@
         const isMatch = num === targetSlide;
         if (panel) {
           panel.classList.toggle('hidden', !isMatch);
-          panel.classList.toggle('flex', isMatch);
+          if (num === 2) {
+            panel.classList.toggle('grid', isMatch);
+          } else {
+            panel.classList.toggle('flex', isMatch);
+          }
         }
         if (tabBtn) {
           tabBtn.className = isMatch

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (3D/4D LIGHT HOLOGRAM + AI VOICE)
+// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (3D/4D HOLOGRAM + AI VOICE)
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
@@ -60,105 +60,105 @@
   ];
 
   // =========================================================================
-  // CSS LIGHT HOLOGRAM 3D/4D FLOATING MODAL (GPU-ACCELERATED & RINGAN)
+  // CSS 3D/4D HOLOGRAM PROJECTION STAGE (RINGAN, GPU-ACCELERATED)
   // =========================================================================
   function injectHighlightStyles() {
     if (document.getElementById('srRepHighlightStyles')) return;
     const styleEl = document.createElement('style');
     styleEl.id = 'srRepHighlightStyles';
     styleEl.textContent = `
-      /* Backdrop mengambang 3D/4D Light Hologram */
+      /* Backdrop Ruang Proyeksi Hologram */
       #srRepHoloBackdrop {
         position: fixed;
         inset: 0;
         z-index: 9980;
-        background: radial-gradient(circle at 50% 42%, rgba(241, 245, 249, 0.72) 0%, rgba(203, 213, 225, 0.82) 55%, rgba(148, 163, 184, 0.88) 100%);
-        backdrop-filter: blur(6px);
-        -webkit-backdrop-filter: blur(6px);
+        background:
+          radial-gradient(ellipse at 50% 88%, rgba(34, 211, 238, 0.28) 0%, rgba(14, 116, 144, 0.18) 28%, rgba(6, 14, 28, 0.88) 70%, rgba(2, 6, 17, 0.94) 100%);
+        backdrop-filter: blur(7px);
+        -webkit-backdrop-filter: blur(7px);
         display: none;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
-        padding: 16px;
-        perspective: 1400px;
+        padding: 10px 16px 8px 16px;
+        perspective: 1500px;
       }
       #srRepHoloBackdrop.is-open {
         display: flex;
-        animation: srHoloFadeIn 0.24s ease-out forwards;
+        animation: srHoloFadeIn 0.25s ease-out forwards;
       }
       @keyframes srHoloFadeIn {
         from { opacity: 0; }
         to { opacity: 1; }
       }
 
-      /* Panel Utama Light Hologram 3D/4D Mengambang */
+      /* Kerangka Proyeksi Hologram 3D/4D Mengambang */
       #srRepHoloStage {
         width: 100%;
-        max-width: 1320px;
-        max-height: 90vh;
+        max-width: 1300px;
+        max-height: calc(100dvh - 68px);
         display: flex;
         flex-direction: column;
-        border-radius: 16px;
-        background: linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, rgba(240, 249, 255, 0.88) 48%, rgba(245, 243, 255, 0.9) 100%);
-        border: 1.5px solid rgba(255, 255, 255, 0.95);
+        border-radius: 18px;
+        background: linear-gradient(180deg, rgba(16, 42, 67, 0.72) 0%, rgba(11, 31, 52, 0.66) 52%, rgba(14, 48, 74, 0.76) 100%);
+        border: 1.5px solid rgba(103, 232, 249, 0.55);
         box-shadow:
-          0 28px 65px -12px rgba(14, 116, 144, 0.28),
-          0 0 38px rgba(56, 189, 248, 0.24),
-          0 0 0 1px rgba(56, 189, 248, 0.35),
-          inset 0 2px 12px rgba(255, 255, 255, 0.95);
+          0 0 45px rgba(34, 211, 238, 0.25),
+          0 20px 50px rgba(0, 0, 0, 0.65),
+          inset 0 0 28px rgba(56, 189, 248, 0.16);
         transform-style: preserve-3d;
-        animation: srHoloStagePop 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        animation: srHoloStagePop 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         position: relative;
         overflow: hidden;
       }
       @keyframes srHoloStagePop {
-        0% { opacity: 0; transform: translateY(18px) rotateX(4deg) scale(0.96); }
+        0% { opacity: 0; transform: translateY(22px) rotateX(5deg) scale(0.95); }
         100% { opacity: 1; transform: translateY(0) rotateX(0deg) scale(1); }
       }
 
-      /* Lapisan Cahaya Scanline Hologram 4D Halus */
+      /* Berkas Sinar Proyeksi Vertikal & Scanline Hologram */
       #srRepHoloStage::before {
         content: "";
         position: absolute;
         inset: 0;
         pointer-events: none;
         background:
-          linear-gradient(120deg, rgba(56, 189, 248, 0.08) 0%, rgba(168, 85, 247, 0.06) 50%, rgba(245, 158, 11, 0.08) 100%),
-          repeating-linear-gradient(0deg, rgba(14, 165, 233, 0.03) 0px, rgba(14, 165, 233, 0.03) 1px, transparent 1px, transparent 4px);
+          radial-gradient(ellipse at 50% 100%, rgba(103, 232, 249, 0.28) 0%, rgba(56, 189, 248, 0.06) 55%, transparent 80%),
+          repeating-linear-gradient(0deg, rgba(125, 211, 252, 0.04) 0px, rgba(125, 211, 252, 0.04) 1px, transparent 1px, transparent 4px);
         z-index: 0;
       }
 
-      /* Platform Proyeksi Hologram 3D di Bawah Panel */
-      #srRepHoloBaseGlow {
-        width: 72%;
-        height: 12px;
-        margin: -4px auto 0 auto;
-        border-radius: 9999px;
-        background: radial-gradient(ellipse at center, rgba(14, 165, 233, 0.55) 0%, rgba(139, 92, 246, 0.28) 45%, rgba(255, 255, 255, 0) 75%);
-        filter: blur(3px);
+      /* Kartu Kaca Hologram Transparan Bercahaya Cyan */
+      .sr-holo-glass {
+        position: relative;
+        z-index: 1;
+        background: linear-gradient(155deg, rgba(22, 58, 86, 0.68) 0%, rgba(12, 34, 56, 0.76) 100%);
+        border: 1px solid rgba(103, 232, 249, 0.45);
+        box-shadow:
+          0 8px 24px rgba(2, 12, 27, 0.42),
+          inset 0 1px 0 rgba(186, 230, 253, 0.35),
+          inset 0 0 14px rgba(34, 211, 238, 0.08);
+      }
+
+      /* Piringan Emitter Proyektor Hologram 3D di Bawah */
+      #srRepHoloEmitterDock {
+        position: relative;
+        width: 340px;
+        height: 46px;
+        margin-top: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         pointer-events: none;
+        flex-shrink: 0;
       }
-
-      /* Kartu Hologram Terang dengan Kedalaman 3D Ringan */
-      .sr-holo-card {
-        position: relative;
-        z-index: 1;
-        background: linear-gradient(160deg, rgba(255, 255, 255, 0.94) 0%, rgba(248, 250, 252, 0.88) 100%);
-        border: 1px solid rgba(125, 211, 252, 0.55);
-        box-shadow:
-          0 10px 24px -6px rgba(15, 23, 42, 0.08),
-          0 0 14px rgba(56, 189, 248, 0.12),
-          inset 0 1px 0 rgba(255, 255, 255, 1);
+      @keyframes srEmitterPulse {
+        0%, 100% { opacity: 0.72; transform: scale(0.98); }
+        50% { opacity: 1; transform: scale(1.03); }
       }
-
-      /* Panel Pusat Gelap Kontras Tinggi (ala layar tengah hologram referensi) */
-      .sr-holo-core-dark {
-        position: relative;
-        z-index: 1;
-        background: radial-gradient(circle at 22% 18%, #162744 0%, #0D1628 60%, #090E1A 100%);
-        border: 1px solid rgba(56, 189, 248, 0.5);
-        box-shadow:
-          0 12px 28px -6px rgba(14, 116, 144, 0.25),
-          inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      .sr-emitter-beam {
+        animation: srEmitterPulse 2.4s ease-in-out infinite;
+        transform-origin: center;
       }
 
       .sr-laser-target {
@@ -166,8 +166,8 @@
       }
       .sr-laser-active {
         z-index: 25 !important;
-        border-color: #EF4444 !important;
-        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.85), 0 8px 22px -2px rgba(239, 68, 68, 0.28) !important;
+        border-color: #FB7185 !important;
+        box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.95), 0 0 24px rgba(244, 63, 94, 0.48), inset 0 0 14px rgba(251, 113, 133, 0.2) !important;
         transform: translateY(-2px);
       }
 
@@ -176,7 +176,7 @@
         to { opacity: 1; transform: translateX(0) scale(1); }
       }
       .sr-slide-anim {
-        animation: srSlideHoloEnter 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        animation: srSlideHoloEnter 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
       }
 
       @keyframes srDashFlow {
@@ -252,7 +252,6 @@
       const now = ctx.currentTime;
       const dur = 0.24;
 
-      // Filtered white noise sweep + soft harmonic whoosh
       const sampleRate = ctx.sampleRate;
       const frameCount = Math.floor(sampleRate * dur);
       const buffer = ctx.createBuffer(1, frameCount, sampleRate);
@@ -376,8 +375,8 @@
       }
       if (tabBtn) {
         tabBtn.className = isMatch
-          ? 'px-3 py-1 rounded-full bg-gradient-to-r from-sky-600 to-indigo-600 text-white border border-sky-400 font-extrabold text-[10.5px] cursor-pointer shadow-xs'
-          : 'px-3 py-1 rounded-full bg-white/85 hover:bg-sky-50 text-slate-700 border border-sky-200 font-bold text-[10.5px] cursor-pointer transition-colors';
+          ? 'px-3 py-1 rounded-full bg-cyan-400/25 text-cyan-200 border border-cyan-300 font-extrabold text-[10.5px] cursor-pointer shadow-[0_0_12px_rgba(34,211,238,0.35)]'
+          : 'px-3 py-1 rounded-full bg-slate-900/65 hover:bg-cyan-950/70 text-slate-300 hover:text-cyan-200 border border-cyan-500/30 font-bold text-[10.5px] cursor-pointer transition-colors';
       }
     }
   };
@@ -402,7 +401,6 @@
   };
 
   window.toggleBioSalesDashboard = function () {
-    // Saat user klik tombol Show -> munculkan Light Hologram 3D/4D + Auto Play
     window.setBioSalesDashboardVisible(!srState.isDashboardShown, true);
   };
 
@@ -662,53 +660,53 @@
     if (srState.isSpeakingAnalysis && !srState.isPausedAnalysis) {
       if (startResumeBtn) {
         startResumeBtn.innerHTML = `<span>↻</span><span>Restart</span>`;
-        startResumeBtn.className = 'px-2.5 py-1 bg-white hover:bg-sky-50 text-sky-800 border border-sky-300 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer';
+        startResumeBtn.className = 'px-2.5 py-1 bg-cyan-950/80 hover:bg-cyan-900 text-cyan-200 border border-cyan-400/50 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer';
       }
       if (pauseBtn) {
         pauseBtn.disabled = false;
-        pauseBtn.className = 'px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs';
+        pauseBtn.className = 'px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 border border-amber-300 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs';
       }
       if (stopBtn) {
         stopBtn.disabled = false;
-        stopBtn.className = 'px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs';
+        stopBtn.className = 'px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs';
       }
       if (statusPill) {
         statusPill.textContent = '🔊 Analyzing Live...';
-        statusPill.className = 'px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 font-extrabold text-[9.5px] animate-pulse';
+        statusPill.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 font-extrabold text-[9.5px] animate-pulse';
       }
     } else if (srState.isSpeakingAnalysis && srState.isPausedAnalysis) {
       if (startResumeBtn) {
         startResumeBtn.innerHTML = `<span>▶</span><span>Resume</span>`;
-        startResumeBtn.className = 'px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs';
+        startResumeBtn.className = 'px-2.5 py-1 bg-emerald-500 hover:bg-emerald-600 text-slate-950 border border-emerald-300 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs';
       }
       if (pauseBtn) {
         pauseBtn.disabled = true;
-        pauseBtn.className = 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
+        pauseBtn.className = 'px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
       }
       if (stopBtn) {
         stopBtn.disabled = false;
-        stopBtn.className = 'px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs';
+        stopBtn.className = 'px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs';
       }
       if (statusPill) {
         statusPill.textContent = '⏸ Paused';
-        statusPill.className = 'px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 font-extrabold text-[9.5px]';
+        statusPill.className = 'px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-200 font-extrabold text-[9.5px]';
       }
     } else {
       if (startResumeBtn) {
         startResumeBtn.innerHTML = `<span>▶</span><span>Start Analysis</span>`;
-        startResumeBtn.className = 'px-2.5 py-1 bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white border border-sky-500 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs';
+        startResumeBtn.className = 'px-2.5 py-1 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white border border-cyan-300 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs';
       }
       if (pauseBtn) {
         pauseBtn.disabled = true;
-        pauseBtn.className = 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
+        pauseBtn.className = 'px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
       }
       if (stopBtn) {
         stopBtn.disabled = true;
-        stopBtn.className = 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
+        stopBtn.className = 'px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed';
       }
       if (statusPill) {
-        statusPill.textContent = 'Ready';
-        statusPill.className = 'px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-600 font-bold text-[9.5px]';
+        statusPill.textContent = 'Hologram Ready';
+        statusPill.className = 'px-2.5 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-500/40 text-cyan-200 font-bold text-[9.5px]';
       }
     }
   }
@@ -813,7 +811,6 @@
       ? `tanggal ${formatIndonesianFullDate(dateFrom)}`
       : `periode ${formatIndonesianFullDate(dateFrom)} hingga ${formatIndonesianFullDate(dateTo)}`;
 
-    // SLIDE 1: KPI & Overview
     rawSegments.push({
       slide: 1,
       targetId: 'srRepCardBio',
@@ -873,7 +870,6 @@
       });
     }
 
-    // SLIDE 2: Detail Analysis by Warehouse
     if (Array.isArray(whList) && whList.length > 0) {
       const topWh = whList[0];
       const whPct = ((topWh.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
@@ -890,7 +886,6 @@
       });
     }
 
-    // SLIDE 3: Detail Analysis by Region
     if (Array.isArray(regionList) && regionList.length > 0) {
       const topReg = regionList[0];
       const regPct = ((topReg.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
@@ -907,7 +902,6 @@
       });
     }
 
-    // SLIDE 4: Detail Analysis by Brand All
     if (Array.isArray(allBrandList) && allBrandList.length > 0) {
       const b1 = allBrandList[0];
       const b1Pct = ((b1.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
@@ -962,7 +956,6 @@
   }
 
   window.startOrResumeSalesVoiceAnalysis = function (forceRestart = false) {
-    // Jika sedang di-pause dan bukan forceRestart -> langsung Resume
     if (!forceRestart && srState.isSpeakingAnalysis && srState.isPausedAnalysis) {
       srState.isPausedAnalysis = false;
       try {
@@ -1070,7 +1063,6 @@
 
         utter.onend = () => {
           if (srState.voiceSessionToken !== currentToken) return;
-          // Selesai seluruh analisis -> bunyikan wakeup.mp3
           window.stopSalesVoiceAnalysis(true);
         };
 
@@ -1408,7 +1400,7 @@
   };
 
   // =========================================================================
-  // INJECT & RESET TAMPILAN (PLAIN BAR + FLOATING 3D/4D LIGHT HOLOGRAM OVERLAY)
+  // INJECT & RESET TAMPILAN (3D/4D HOLOGRAM STAGE + EMITTER PEDESTAL)
   // =========================================================================
   function injectSalesReportSection() {
     if (document.getElementById('tab-salesreport')) return;
@@ -1420,56 +1412,60 @@
     const defaultDateStr = srState.latestDataDateIso || getTodayIsoString();
     const defaultSlash = formatIsoToSlash(defaultDateStr);
 
-    // 1. Inject Floating 3D/4D Light Hologram Modal ke document.body
+    // 1. Inject Floating 3D/4D Hologram Stage + Emitter Pedestal
     if (!document.getElementById('srRepHoloBackdrop')) {
       document.body.insertAdjacentHTML('beforeend', `
         <div id="srRepHoloBackdrop" onclick="if(event.target===this) setBioSalesDashboardVisible(false)">
-          <div class="w-full max-w-[1320px] flex flex-col items-center">
-            <div id="srRepHoloStage" class="text-slate-800 p-3.5 sm:p-4 gap-3 text-[11px]">
-              <!-- Top Bar Light Hologram 3D/4D -->
-              <div class="relative z-10 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-sky-200/80">
+          <div class="w-full max-w-[1300px] flex flex-col items-center">
+            <!-- Arched Top Hologram Crown SVG -->
+            <svg viewBox="0 0 800 34" class="w-[74%] max-w-[820px] h-7 -mb-1 pointer-events-none shrink-0" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M 40 32 Q 400 -10 760 32" stroke="rgba(103, 232, 249, 0.65)" stroke-width="2" />
+              <path d="M 120 32 Q 400 2 680 32" stroke="rgba(56, 189, 248, 0.35)" stroke-width="1.2" stroke-dasharray="8 5" />
+              <circle cx="400" cy="11" r="3" fill="#67E8F9" />
+            </svg>
+
+            <div id="srRepHoloStage" class="text-slate-100 p-3.5 sm:p-4 gap-3 text-[11px]">
+              <!-- Top Bar 3D/4D Hologram -->
+              <div class="relative z-10 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-cyan-400/30">
                 <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
-                  <span class="px-2 py-0.5 rounded-full bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-black text-[9px] tracking-widest uppercase shadow-xs">
+                  <span class="px-2 py-0.5 rounded-full bg-cyan-400/20 border border-cyan-300/60 text-cyan-200 font-black text-[9px] tracking-widest uppercase shadow-[0_0_10px_rgba(34,211,238,0.3)]">
                     3D/4D HOLOGRAM
                   </span>
-                  <span class="text-[13px] font-black tracking-wide bg-gradient-to-r from-slate-900 via-sky-900 to-indigo-900 bg-clip-text text-transparent uppercase truncate">
+                  <span class="text-[13.5px] font-black tracking-wider text-white drop-shadow-[0_0_8px_rgba(103,232,249,0.55)] uppercase truncate">
                     BIO SALES PERFORMANCE DASHBOARD
                   </span>
-                  <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 font-bold text-[10px] truncate">
+                  <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 font-bold text-[10px] truncate">
                     ▲ Top 10 Naik: -
                   </span>
-                  <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-300 text-rose-800 font-bold text-[10px] truncate">
+                  <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/60 text-rose-200 font-bold text-[10px] truncate">
                     ▼ Top 10 Turun: -
                   </span>
                 </div>
 
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <!-- Kontrol Voice Analysis: Auto-Play, Pause, Resume/Start, Stop -->
-                  <span id="srRepVoiceStatusPill" class="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-600 font-bold text-[9.5px]">
-                    Ready
+                  <span id="srRepVoiceStatusPill" class="px-2.5 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-500/40 text-cyan-200 font-bold text-[9.5px]">
+                    Hologram Ready
                   </span>
                   <button type="button" id="srRepVoiceStartBtn" onclick="startOrResumeSalesVoiceAnalysis(false)"
-                    class="px-2.5 py-1 bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-700 hover:to-indigo-700 text-white border border-sky-500 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs">
+                    class="px-2.5 py-1 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white border border-cyan-300 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer shadow-2xs">
                     <span>▶</span><span>Start Analysis</span>
                   </button>
                   <button type="button" id="srRepVoicePauseBtn" disabled onclick="pauseSalesVoiceAnalysis()"
-                    class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed">
+                    class="px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed">
                     <span>⏸</span><span>Pause</span>
                   </button>
                   <button type="button" id="srRepVoiceStopBtn" disabled onclick="stopSalesVoiceAnalysis(false)"
-                    class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed">
+                    class="px-2.5 py-1 bg-slate-800/70 text-slate-500 border border-slate-700 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-not-allowed">
                     <span>⏹</span><span>Stop</span>
                   </button>
 
-                  <!-- Pill Periode Tanggal -->
-                  <span id="srRepHoloPeriodPill" class="px-2.5 py-1 bg-white/90 border border-sky-200 rounded-full font-mono font-bold text-[10px] text-slate-700 flex items-center gap-1.5 shadow-2xs">
+                  <span id="srRepHoloPeriodPill" class="px-2.5 py-1 bg-slate-900/75 border border-cyan-400/40 rounded-full font-mono font-bold text-[10px] text-cyan-100 flex items-center gap-1.5">
                     <span>📅</span>
                     <span>${defaultSlash} - ${defaultSlash} (1d)</span>
                   </span>
 
-                  <!-- Tombol Hide / Tutup Hologram -->
                   <button type="button" onclick="setBioSalesDashboardVisible(false)"
-                    class="px-3 py-1 bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer shadow-xs">
+                    class="px-3 py-1 bg-rose-600/85 hover:bg-rose-600 text-white border border-rose-400/70 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer shadow-xs">
                     <span>✕</span><span>Hide</span>
                   </button>
                 </div>
@@ -1479,23 +1475,23 @@
               <div class="relative z-10 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <button type="button" id="srRepSlideTab_1" onclick="switchDashboardSlide(1, true, true)"
-                    class="px-3 py-1 rounded-full bg-gradient-to-r from-sky-600 to-indigo-600 text-white border border-sky-400 font-extrabold text-[10.5px] cursor-pointer shadow-xs">
+                    class="px-3 py-1 rounded-full bg-cyan-400/25 text-cyan-200 border border-cyan-300 font-extrabold text-[10.5px] cursor-pointer shadow-[0_0_12px_rgba(34,211,238,0.35)]">
                     1. Overview &amp; CH
                   </button>
                   <button type="button" id="srRepSlideTab_2" onclick="switchDashboardSlide(2, true, true)"
-                    class="px-3 py-1 rounded-full bg-white/85 hover:bg-sky-50 text-slate-700 border border-sky-200 font-bold text-[10.5px] cursor-pointer transition-colors">
+                    class="px-3 py-1 rounded-full bg-slate-900/65 hover:bg-cyan-950/70 text-slate-300 hover:text-cyan-200 border border-cyan-500/30 font-bold text-[10.5px] cursor-pointer transition-colors">
                     2. By Warehouse
                   </button>
                   <button type="button" id="srRepSlideTab_3" onclick="switchDashboardSlide(3, true, true)"
-                    class="px-3 py-1 rounded-full bg-white/85 hover:bg-sky-50 text-slate-700 border border-sky-200 font-bold text-[10.5px] cursor-pointer transition-colors">
+                    class="px-3 py-1 rounded-full bg-slate-900/65 hover:bg-cyan-950/70 text-slate-300 hover:text-cyan-200 border border-cyan-500/30 font-bold text-[10.5px] cursor-pointer transition-colors">
                     3. By Region
                   </button>
                   <button type="button" id="srRepSlideTab_4" onclick="switchDashboardSlide(4, true, true)"
-                    class="px-3 py-1 rounded-full bg-white/85 hover:bg-sky-50 text-slate-700 border border-sky-200 font-bold text-[10.5px] cursor-pointer transition-colors">
+                    class="px-3 py-1 rounded-full bg-slate-900/65 hover:bg-cyan-950/70 text-slate-300 hover:text-cyan-200 border border-cyan-500/30 font-bold text-[10.5px] cursor-pointer transition-colors">
                     4. By Brand All
                   </button>
                 </div>
-                <span class="text-[10px] font-semibold text-slate-500">Klik tab slide kapan saja untuk berpindah tampilan</span>
+                <span class="text-[10px] font-semibold text-cyan-200/75">Klik tab slide kapan saja untuk berpindah tampilan</span>
               </div>
 
               <!-- BODY 4 SLIDES -->
@@ -1505,23 +1501,23 @@
                   <!-- Baris 1: 4 Kartu KPI Hologram -->
                   <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <!-- CARD 1: TOTAL VOLUME BIO -->
-                    <div id="srRepCardBio" class="sr-laser-target sr-holo-card rounded-xl px-4 py-3 flex items-center gap-3">
-                      <div class="w-10 h-10 rounded-full bg-gradient-to-br from-teal-400 to-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <div id="srRepCardBio" class="sr-laser-target sr-holo-glass rounded-xl px-4 py-3 flex items-center gap-3">
+                      <div class="w-10 h-10 rounded-full bg-emerald-400/20 border border-emerald-300/60 text-emerald-300 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(52,211,153,0.3)]">
                         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                           <path stroke-linecap="round" stroke-linejoin="round" d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
                           <path stroke-linecap="round" stroke-linejoin="round" d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
                         </svg>
                       </div>
                       <div class="min-w-0">
-                        <div class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
-                        <div id="srRepKpiBio" class="font-mono font-black text-slate-900 text-[20px] leading-tight">0,00</div>
-                        <div class="text-[10px] font-semibold text-teal-600 truncate">Total Bio Volume</div>
+                        <div class="text-[10px] font-extrabold text-cyan-200/80 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
+                        <div id="srRepKpiBio" class="font-mono font-black text-white text-[20px] leading-tight">0,00</div>
+                        <div class="text-[10px] font-semibold text-emerald-300 truncate">Total Bio Volume</div>
                       </div>
                     </div>
 
                     <!-- CARD 2: TOTAL VOLUME PACK -->
-                    <div id="srRepCardPack" class="sr-laser-target sr-holo-card rounded-xl px-4 py-3 flex items-center gap-3">
-                      <div class="w-10 h-10 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <div id="srRepCardPack" class="sr-laser-target sr-holo-glass rounded-xl px-4 py-3 flex items-center gap-3">
+                      <div class="w-10 h-10 rounded-full bg-sky-400/20 border border-sky-300/60 text-sky-300 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(56,189,248,0.3)]">
                         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                           <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
                           <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
@@ -1529,102 +1525,102 @@
                         </svg>
                       </div>
                       <div class="min-w-0">
-                        <div class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
-                        <div id="srRepKpiPack" class="font-mono font-black text-slate-900 text-[20px] leading-tight">0</div>
-                        <div id="srRepKpiTrxSub" class="text-[10px] font-semibold text-blue-600 truncate">0 transactions</div>
+                        <div class="text-[10px] font-extrabold text-cyan-200/80 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
+                        <div id="srRepKpiPack" class="font-mono font-black text-white text-[20px] leading-tight">0</div>
+                        <div id="srRepKpiTrxSub" class="text-[10px] font-semibold text-sky-300 truncate">0 transactions</div>
                       </div>
                     </div>
 
                     <!-- CARD 3: TOTAL AMOUNT (IKON IDR) -->
-                    <div id="srRepCardAmt" class="sr-laser-target sr-holo-card rounded-xl px-4 py-3 flex items-center gap-3">
-                      <div class="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shrink-0 font-mono font-black text-[11px] tracking-tighter shadow-sm">
+                    <div id="srRepCardAmt" class="sr-laser-target sr-holo-glass rounded-xl px-4 py-3 flex items-center gap-3">
+                      <div class="w-10 h-10 rounded-full bg-amber-400/20 border border-amber-300/60 text-amber-200 flex items-center justify-center shrink-0 font-mono font-black text-[11px] tracking-tighter shadow-[0_0_12px_rgba(251,191,36,0.3)]">
                         IDR
                       </div>
                       <div class="min-w-0">
-                        <div class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider truncate">TOTAL AMOUNT</div>
-                        <div id="srRepKpiAmt" class="font-mono font-black text-emerald-700 text-[18px] leading-tight truncate">Rp 0</div>
-                        <div class="text-[10px] font-semibold text-slate-500 truncate">Gross Revenue</div>
+                        <div class="text-[10px] font-extrabold text-cyan-200/80 uppercase tracking-wider truncate">TOTAL AMOUNT</div>
+                        <div id="srRepKpiAmt" class="font-mono font-black text-emerald-300 text-[18px] leading-tight truncate">Rp 0</div>
+                        <div class="text-[10px] font-semibold text-cyan-200/70 truncate">Gross Revenue</div>
                       </div>
                     </div>
 
                     <!-- CARD 4: PRODUCT ITEM -->
-                    <div id="srRepCardProd" class="sr-laser-target sr-holo-card rounded-xl px-4 py-3 flex items-center gap-3">
-                      <div class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <div id="srRepCardProd" class="sr-laser-target sr-holo-glass rounded-xl px-4 py-3 flex items-center gap-3">
+                      <div class="w-10 h-10 rounded-full bg-purple-400/20 border border-purple-300/60 text-purple-200 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(192,132,252,0.3)]">
                         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                           <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
                           <line x1="7" y1="7" x2="7.01" y2="7" />
                         </svg>
                       </div>
                       <div class="min-w-0">
-                        <div class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider truncate">PRODUCT ITEM</div>
-                        <div id="srRepKpiProdItem" class="font-mono font-black text-slate-900 text-[20px] leading-tight">0</div>
-                        <div class="text-[10px] font-semibold text-indigo-600 truncate">Active SKUs</div>
+                        <div class="text-[10px] font-extrabold text-cyan-200/80 uppercase tracking-wider truncate">PRODUCT ITEM</div>
+                        <div id="srRepKpiProdItem" class="font-mono font-black text-white text-[20px] leading-tight">0</div>
+                        <div class="text-[10px] font-semibold text-purple-200 truncate">Active SKUs</div>
                       </div>
                     </div>
                   </div>
 
-                  <!-- Baris 2: 3 Panel Grafik Hologram (Kiri Terang, Tengah Core Gelap Kontras, Kanan Terang) -->
+                  <!-- Baris 2: 3 Panel Grafik Hologram -->
                   <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
                     <!-- PANEL 1: FACTORY CONTRIBUTION + CONTRIBUTION BY CH -->
-                    <div id="srRepFactoryPanel" class="sr-laser-target sr-holo-card lg:col-span-3 rounded-xl px-3.5 py-3 flex flex-col justify-between">
-                      <div class="text-[10.5px] font-black text-slate-800 uppercase tracking-wide">FACTORY &amp; CH CONTRIBUTION</div>
+                    <div id="srRepFactoryPanel" class="sr-laser-target sr-holo-glass lg:col-span-3 rounded-xl px-3.5 py-3 flex flex-col justify-between">
+                      <div class="text-[10.5px] font-extrabold text-cyan-200 uppercase tracking-wide">FACTORY &amp; CH CONTRIBUTION</div>
                       <div id="srRepFactoryPieBox" class="flex items-center justify-center py-1">
                         <div class="flex items-center gap-2.5">
-                          <span class="text-[10.5px] font-bold text-amber-600">PARTNER<br>0,0%</span>
+                          <span class="text-[10.5px] font-bold text-amber-300">PARTNER<br>0,0%</span>
                           <svg viewBox="0 0 42 42" class="w-[86px] h-[86px]">
-                            <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#E2E8F0" stroke-width="5"></circle>
-                            <text x="21" y="20" text-anchor="middle" font-size="6.4" font-weight="800" fill="#0F172A">0,00</text>
-                            <text x="21" y="26" text-anchor="middle" font-size="3.4" font-weight="700" fill="#64748B">TOTAL BIO</text>
+                            <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="rgba(148,163,184,0.22)" stroke-width="5"></circle>
+                            <text x="21" y="20" text-anchor="middle" font-size="6.4" font-weight="800" fill="#FFFFFF">0,00</text>
+                            <text x="21" y="26" text-anchor="middle" font-size="3.4" font-weight="700" fill="#BAE6FD">TOTAL BIO</text>
                           </svg>
-                          <span class="text-[10.5px] font-bold text-blue-600">TSPM<br>0,0%</span>
+                          <span class="text-[10.5px] font-bold text-cyan-300">TSPM<br>0,0%</span>
                         </div>
                       </div>
-                      <div class="flex items-center justify-center gap-3 text-[9.5px] font-bold text-slate-700 pb-1.5 border-b border-slate-200">
-                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#2563EB] inline-block"></span><span id="srRepLegendTspm">TSPM: 0,00 (0,0%)</span></span>
-                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B] inline-block"></span><span id="srRepLegendPartner">PARTNER: 0,00 (0,0%)</span></span>
+                      <div class="flex items-center justify-center gap-3 text-[9.5px] font-bold text-slate-200 pb-1.5 border-b border-cyan-400/25">
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8] inline-block"></span><span id="srRepLegendTspm">TSPM: 0,00 (0,0%)</span></span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#FBBF24] inline-block"></span><span id="srRepLegendPartner">PARTNER: 0,00 (0,0%)</span></span>
                       </div>
                       <div class="pt-1.5 flex flex-col gap-1">
-                        <div class="text-[9.5px] font-extrabold text-slate-500 uppercase tracking-wider">CONTRIBUTION BY CH (CHANNEL)</div>
+                        <div class="text-[9.5px] font-extrabold text-cyan-200/80 uppercase tracking-wider">CONTRIBUTION BY CH (CHANNEL)</div>
                         <div id="srRepChannelBarsBox" class="space-y-1 text-[10px]">
-                          <div class="text-slate-400">-</div>
+                          <div class="text-slate-300">-</div>
                         </div>
                       </div>
                     </div>
 
-                    <!-- PANEL 2 (CORE HOLOGRAM GELAP KONTRAS): VOLUME & SHARE BY BRAND FAMILY -->
-                    <div id="srRepBrandPanel" class="sr-laser-target sr-holo-core-dark lg:col-span-4 rounded-xl px-4 py-3 flex flex-col justify-between text-slate-100">
+                    <!-- PANEL 2: VOLUME & SHARE BY BRAND FAMILY -->
+                    <div id="srRepBrandPanel" class="sr-laser-target sr-holo-glass lg:col-span-4 rounded-xl px-4 py-3 flex flex-col justify-between">
                       <div class="flex items-center justify-between mb-1.5">
-                        <span class="text-[10.5px] font-extrabold text-sky-300 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND FAMILY</span>
-                        <span class="text-[10px] text-slate-300 font-semibold">Bio / %</span>
+                        <span class="text-[10.5px] font-extrabold text-cyan-200 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND FAMILY</span>
+                        <span class="text-[10px] text-cyan-100/75 font-semibold">Bio / %</span>
                       </div>
                       <div id="srRepBrandChartBox" class="grid grid-cols-1 gap-y-1.5 text-[10.5px] my-auto">
-                        <div class="text-slate-400 text-center py-2">Klik Inquiry untuk menampilkan grafik...</div>
+                        <div class="text-slate-300 text-center py-2">Klik Inquiry untuk menampilkan grafik...</div>
                       </div>
-                      <div class="mt-2 pt-1.5 border-t border-slate-700/80 grid grid-cols-1 gap-1 text-[9.5px]">
+                      <div class="mt-2 pt-1.5 border-t border-cyan-400/25 grid grid-cols-1 gap-1 text-[9.5px]">
                         <div class="flex items-center justify-between gap-1.5">
-                          <span class="font-extrabold text-emerald-400 shrink-0">▲ TOP 10 NAIK:</span>
-                          <span id="srRepRisingBrandText" class="font-mono font-bold text-emerald-300 truncate">-</span>
+                          <span class="font-extrabold text-emerald-300 shrink-0">▲ TOP 10 NAIK:</span>
+                          <span id="srRepRisingBrandText" class="font-mono font-bold text-emerald-200 truncate">-</span>
                         </div>
                         <div class="flex items-center justify-between gap-1.5">
-                          <span class="font-extrabold text-rose-400 shrink-0">▼ TOP 10 TURUN:</span>
-                          <span id="srRepDecliningBrandText" class="font-mono font-bold text-rose-300 truncate">-</span>
+                          <span class="font-extrabold text-rose-300 shrink-0">▼ TOP 10 TURUN:</span>
+                          <span id="srRepDecliningBrandText" class="font-mono font-bold text-rose-200 truncate">-</span>
                         </div>
                       </div>
                     </div>
 
                     <!-- PANEL 3: VOLUME TREND + YTD VS YTD LAST YEAR -->
-                    <div id="srRepTrendPanel" class="sr-laser-target sr-holo-card lg:col-span-5 rounded-xl px-4 py-3 flex flex-col justify-between">
+                    <div id="srRepTrendPanel" class="sr-laser-target sr-holo-glass lg:col-span-5 rounded-xl px-4 py-3 flex flex-col justify-between">
                       <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
-                        <span id="srRepTrendPanelTitle" class="text-[10.5px] font-black text-slate-800 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
+                        <span id="srRepTrendPanelTitle" class="text-[10.5px] font-extrabold text-cyan-200 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
                         <div class="flex items-center gap-1.5 shrink-0">
-                          <span id="srRepYtdBadge" class="px-2 py-0.5 rounded-full bg-teal-50 border border-teal-300 text-teal-800 font-mono font-extrabold text-[9.5px]">
+                          <span id="srRepYtdBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-mono font-extrabold text-[9.5px]">
                             YTD: 0,00 vs LY: 0,00
                           </span>
-                          <span id="srRepTrendRangeLabel" class="text-[9.5px] font-mono font-semibold text-slate-500 hidden sm:inline">-</span>
+                          <span id="srRepTrendRangeLabel" class="text-[9.5px] font-mono font-semibold text-cyan-100/75 hidden sm:inline">-</span>
                         </div>
                       </div>
                       <div id="srRepDailyChartBox" class="w-full h-[142px] flex items-center justify-center">
-                        <span class="text-[10px] text-slate-400">Menunggu data Inquiry...</span>
+                        <span class="text-[10px] text-slate-300">Menunggu data Inquiry...</span>
                       </div>
                     </div>
                   </div>
@@ -1632,37 +1628,37 @@
 
                 <!-- SLIDE 2: DETAIL ANALYSIS BY WAREHOUSE -->
                 <div id="srRepSlide_2" class="hidden flex-col gap-3">
-                  <div id="srRepSlide2WhCard" class="sr-laser-target sr-holo-card rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[255px]">
-                    <div class="lg:col-span-8 bg-white/90 border border-sky-200 rounded-lg p-3 flex flex-col justify-between overflow-hidden">
-                      <div class="flex items-center justify-between text-[11px] mb-1.5 pb-1 border-b border-slate-200">
-                        <span class="font-black text-slate-800 uppercase tracking-wider">DETAIL PERFORMANCE BY WAREHOUSE (WS. NAME)</span>
-                        <span id="srRepWhCountLabel" class="font-mono font-bold text-sky-700">0 Active Warehouses</span>
+                  <div id="srRepSlide2WhCard" class="sr-laser-target sr-holo-glass rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[255px]">
+                    <div class="lg:col-span-8 bg-slate-950/45 border border-cyan-400/30 rounded-lg p-3 flex flex-col justify-between overflow-hidden">
+                      <div class="flex items-center justify-between text-[11px] mb-1.5 pb-1 border-b border-cyan-400/25">
+                        <span class="font-extrabold text-cyan-200 uppercase tracking-wider">DETAIL PERFORMANCE BY WAREHOUSE (WS. NAME)</span>
+                        <span id="srRepWhCountLabel" class="font-mono font-bold text-amber-300">0 Active Warehouses</span>
                       </div>
                       <div id="srRepWhDetailListBox" class="flex-1 overflow-y-auto max-h-[195px] space-y-2 pr-1">
-                        <div class="text-slate-400 text-[10.5px] text-center py-8">Klik Inquiry untuk menampilkan detail per Warehouse...</div>
+                        <div class="text-slate-300 text-[10.5px] text-center py-8">Klik Inquiry untuk menampilkan detail per Warehouse...</div>
                       </div>
                     </div>
 
-                    <div class="lg:col-span-4 sr-holo-core-dark rounded-lg p-3.5 flex flex-col justify-between text-slate-100">
+                    <div class="lg:col-span-4 bg-slate-950/55 border border-amber-400/35 rounded-lg p-3.5 flex flex-col justify-between">
                       <div>
-                        <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-700/80">
+                        <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-cyan-400/25">
                           <span class="text-[11px] font-extrabold text-amber-300 uppercase tracking-wide">WAREHOUSE INTELLIGENCE</span>
-                          <span class="px-2 py-0.5 rounded-xs bg-sky-500/20 border border-sky-400/45 text-sky-300 text-[9px] font-bold">Ws. Name</span>
+                          <span class="px-2 py-0.5 rounded-xs bg-cyan-500/20 border border-cyan-400/45 text-cyan-200 text-[9px] font-bold">Ws. Name</span>
                         </div>
                         <div class="mt-2.5 space-y-2.5">
-                          <div class="bg-slate-900/90 border border-emerald-500/40 rounded-md p-2.5">
+                          <div class="bg-slate-900/75 border border-emerald-400/45 rounded-md p-2.5">
                             <div class="text-[9.5px] text-emerald-300 uppercase font-extrabold">🏆 #1 TOP WAREHOUSE</div>
                             <div id="srRepTopWhName" class="text-[14px] font-black text-white truncate mt-0.5">-</div>
-                            <div id="srRepTopWhVal" class="font-mono text-[10.5px] text-emerald-400 font-bold">0,00 Bio (0%) • 0 Pack</div>
+                            <div id="srRepTopWhVal" class="font-mono text-[10.5px] text-emerald-300 font-bold">0,00 Bio (0%) • 0 Pack</div>
                           </div>
-                          <div class="bg-slate-900/90 border border-slate-700/90 rounded-md p-2.5">
-                            <div class="text-[9.5px] text-sky-300 uppercase font-extrabold">🥈 #2 RUNNER-UP WAREHOUSE</div>
+                          <div class="bg-slate-900/75 border border-cyan-400/35 rounded-md p-2.5">
+                            <div class="text-[9.5px] text-cyan-300 uppercase font-extrabold">🥈 #2 RUNNER-UP WAREHOUSE</div>
                             <div id="srRepSecondWhName" class="text-[13px] font-black text-white truncate mt-0.5">-</div>
-                            <div id="srRepSecondWhVal" class="font-mono text-[10px] text-sky-400 font-bold">0,00 Bio (0%) • 0 Pack</div>
+                            <div id="srRepSecondWhVal" class="font-mono text-[10px] text-cyan-200 font-bold">0,00 Bio (0%) • 0 Pack</div>
                           </div>
                         </div>
                       </div>
-                      <div id="srRepWhBottomSummary" class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10.5px] text-slate-300 font-semibold">
+                      <div id="srRepWhBottomSummary" class="mt-2 pt-1.5 border-t border-cyan-400/25 text-[10.5px] text-cyan-100 font-semibold">
                         Rata-rata kontribusi per warehouse: -
                       </div>
                     </div>
@@ -1671,24 +1667,24 @@
 
                 <!-- SLIDE 3: DETAIL ANALYSIS BY REGION -->
                 <div id="srRepSlide_3" class="hidden flex-col gap-3">
-                  <div id="srRepSlide3RegCard" class="sr-laser-target sr-holo-card rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[255px]">
-                    <div class="lg:col-span-7 sr-holo-core-dark rounded-lg p-3 flex flex-col justify-between text-slate-100">
+                  <div id="srRepSlide3RegCard" class="sr-laser-target sr-holo-glass rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[255px]">
+                    <div class="lg:col-span-7 bg-slate-950/55 border border-cyan-400/30 rounded-lg p-3 flex flex-col justify-between">
                       <div class="flex items-center justify-between text-[11px] mb-1">
-                        <span class="font-extrabold text-amber-300 uppercase tracking-wider">SPATIAL RADAR: REGION &amp; WAREHOUSE ORBIT</span>
-                        <span id="srRepRegCountLabel" class="font-mono font-bold text-sky-300">0 Regions</span>
+                        <span class="font-extrabold text-cyan-200 uppercase tracking-wider">SPATIAL RADAR: REGION &amp; WAREHOUSE ORBIT</span>
+                        <span id="srRepRegCountLabel" class="font-mono font-bold text-amber-300">0 Regions</span>
                       </div>
                       <div id="srRepConstellationSvgBox" class="w-full h-[200px] flex items-center justify-center">
-                        <span class="text-slate-400 text-[10.5px]">Klik Inquiry untuk memetakan konstelasi Region...</span>
+                        <span class="text-slate-300 text-[10.5px]">Klik Inquiry untuk memetakan konstelasi Region...</span>
                       </div>
                     </div>
 
-                    <div class="lg:col-span-5 bg-white/95 border border-sky-200 rounded-lg p-3.5 flex flex-col justify-between">
-                      <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-200">
-                        <span class="text-[11px] font-black text-slate-800 uppercase tracking-wide">DETAIL PERFORMANCE BY REGION</span>
-                        <span id="srRepTopRegBadge" class="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 text-[9.5px] font-extrabold">Top: -</span>
+                    <div class="lg:col-span-5 bg-slate-950/45 border border-cyan-400/30 rounded-lg p-3.5 flex flex-col justify-between">
+                      <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-cyan-400/25">
+                        <span class="text-[11px] font-extrabold text-cyan-200 uppercase tracking-wide">DETAIL PERFORMANCE BY REGION</span>
+                        <span id="srRepTopRegBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[9.5px] font-extrabold">Top: -</span>
                       </div>
                       <div id="srRepRegDetailListBox" class="flex-1 overflow-y-auto max-h-[188px] space-y-2 mt-2 pr-1">
-                        <div class="text-slate-400 text-[10.5px] text-center py-6">Menunggu data Region...</div>
+                        <div class="text-slate-300 text-[10.5px] text-center py-6">Menunggu data Region...</div>
                       </div>
                     </div>
                   </div>
@@ -1696,37 +1692,37 @@
 
                 <!-- SLIDE 4: DETAIL ANALYSIS BY BRAND ALL -->
                 <div id="srRepSlide_4" class="hidden flex-col gap-3">
-                  <div id="srRepSlide4BrandCard" class="sr-laser-target sr-holo-card rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[255px]">
-                    <div class="lg:col-span-8 bg-white/95 border border-sky-200 rounded-lg p-3 flex flex-col justify-between overflow-hidden">
-                      <div class="flex items-center justify-between text-[11px] mb-1.5 pb-1 border-b border-slate-200">
-                        <span class="font-black text-slate-800 uppercase tracking-wider">DETAIL PERFORMANCE BY BRAND ALL (SEMUA SKU)</span>
-                        <span id="srRepAllBrandCountLabel" class="font-mono font-bold text-emerald-700">0 Active Brands</span>
+                  <div id="srRepSlide4BrandCard" class="sr-laser-target sr-holo-glass rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[255px]">
+                    <div class="lg:col-span-8 bg-slate-950/45 border border-cyan-400/30 rounded-lg p-3 flex flex-col justify-between overflow-hidden">
+                      <div class="flex items-center justify-between text-[11px] mb-1.5 pb-1 border-b border-cyan-400/25">
+                        <span class="font-extrabold text-cyan-200 uppercase tracking-wider">DETAIL PERFORMANCE BY BRAND ALL (SEMUA SKU)</span>
+                        <span id="srRepAllBrandCountLabel" class="font-mono font-bold text-emerald-300">0 Active Brands</span>
                       </div>
                       <div id="srRepAllBrandListBox" class="flex-1 overflow-y-auto max-h-[195px] space-y-1.5 pr-1">
-                        <div class="text-slate-400 text-[10.5px] text-center py-8">Klik Inquiry untuk menampilkan seluruh Brand...</div>
+                        <div class="text-slate-300 text-[10.5px] text-center py-8">Klik Inquiry untuk menampilkan seluruh Brand...</div>
                       </div>
                     </div>
 
-                    <div class="lg:col-span-4 sr-holo-core-dark rounded-lg p-3.5 flex flex-col justify-between text-slate-100">
-                      <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-700/80">
+                    <div class="lg:col-span-4 bg-slate-950/55 border border-emerald-400/35 rounded-lg p-3.5 flex flex-col justify-between">
+                      <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-cyan-400/25">
                         <span class="text-[11px] font-extrabold text-emerald-300 uppercase tracking-wide">BRAND PORTFOLIO INSIGHT</span>
-                        <span class="px-2 py-0.5 rounded-xs bg-purple-500/20 border border-purple-400/45 text-purple-300 text-[9px] font-bold">All SKUs</span>
+                        <span class="px-2 py-0.5 rounded-xs bg-purple-500/20 border border-purple-400/45 text-purple-200 text-[9px] font-bold">All SKUs</span>
                       </div>
                       <div class="mt-2 space-y-2 my-auto">
-                        <div class="bg-slate-900/90 border border-amber-500/40 rounded-md p-2">
+                        <div class="bg-slate-900/75 border border-amber-400/45 rounded-md p-2">
                           <div class="text-[9px] text-amber-300 uppercase font-extrabold">👑 #1 TOP BRAND CONTRIBUTION</div>
                           <div id="srRepS4TopBrandName" class="text-[12.5px] font-black text-white truncate mt-0.5">-</div>
-                          <div id="srRepS4TopBrandVal" class="font-mono text-[10px] text-amber-300 font-bold">0,00 Bio (0%)</div>
+                          <div id="srRepS4TopBrandVal" class="font-mono text-[10px] text-amber-200 font-bold">0,00 Bio (0%)</div>
                         </div>
-                        <div class="bg-slate-900/90 border border-emerald-500/40 rounded-md p-2">
+                        <div class="bg-slate-900/75 border border-emerald-400/45 rounded-md p-2">
                           <div class="text-[9px] text-emerald-300 uppercase font-extrabold">▲ TOP 10 BRAND NAIK TREN</div>
                           <div id="srRepS4RiseBrandName" class="text-[11.5px] font-black text-white truncate mt-0.5">-</div>
-                          <div id="srRepS4RiseBrandVal" class="font-mono text-[10px] text-emerald-400 font-bold">-</div>
+                          <div id="srRepS4RiseBrandVal" class="font-mono text-[10px] text-emerald-300 font-bold">-</div>
                         </div>
-                        <div class="bg-slate-900/90 border border-rose-500/40 rounded-md p-2">
+                        <div class="bg-slate-900/75 border border-rose-400/45 rounded-md p-2">
                           <div class="text-[9px] text-rose-300 uppercase font-extrabold">▼ TOP 10 BRAND TURUN TREN</div>
                           <div id="srRepS4DropBrandName" class="text-[11.5px] font-black text-white truncate mt-0.5">-</div>
-                          <div id="srRepS4DropBrandVal" class="font-mono text-[10px] text-rose-400 font-bold">-</div>
+                          <div id="srRepS4DropBrandVal" class="font-mono text-[10px] text-rose-300 font-bold">-</div>
                         </div>
                       </div>
                     </div>
@@ -1734,7 +1730,25 @@
                 </div>
               </div>
             </div>
-            <div id="srRepHoloBaseGlow"></div>
+
+            <!-- Piringan Emitter Proyektor Hologram 3D di Bawah Panel -->
+            <div id="srRepHoloEmitterDock" aria-hidden="true">
+              <svg viewBox="0 0 360 54" class="w-full h-full overflow-visible">
+                <defs>
+                  <radialGradient id="srHoloBeamCone" cx="50%" cy="100%" r="75%">
+                    <stop offset="0%" stop-color="rgba(103, 232, 249, 0.72)" />
+                    <stop offset="55%" stop-color="rgba(56, 189, 248, 0.22)" />
+                    <stop offset="100%" stop-color="rgba(56, 189, 248, 0)" />
+                  </radialGradient>
+                </defs>
+                <!-- Kerucut Cahaya Naik dari Piringan -->
+                <polygon points="95,30 265,30 335,0 25,0" fill="url(#srHoloBeamCone)" class="sr-emitter-beam" />
+                <!-- Base Piringan Proyektor 3D -->
+                <ellipse cx="180" cy="36" rx="115" ry="13" fill="#0F172A" stroke="#38BDF8" stroke-width="1.6" />
+                <ellipse cx="180" cy="34" rx="88" ry="9" fill="#082F49" stroke="#67E8F9" stroke-width="1.4" />
+                <ellipse cx="180" cy="33" rx="52" ry="5" fill="#22D3EE" opacity="0.85" />
+              </svg>
+            </div>
           </div>
         </div>
       `);
@@ -2019,9 +2033,7 @@
     } = metrics;
     const baseTotal = sumBio || 1;
 
-    // -----------------------------------------------------------------------
     // SLIDE 2: DETAIL ANALYSIS BY WAREHOUSE
-    // -----------------------------------------------------------------------
     const whCountLbl = document.getElementById('srRepWhCountLabel');
     if (whCountLbl) whCountLbl.textContent = `${whList.length} Active Warehouses`;
 
@@ -2049,32 +2061,32 @@
     const whDetailBox = document.getElementById('srRepWhDetailListBox');
     if (whDetailBox) {
       if (whList.length === 0) {
-        whDetailBox.innerHTML = `<div class="text-slate-400 text-[10.5px] text-center py-8">Tidak ada data Warehouse</div>`;
+        whDetailBox.innerHTML = `<div class="text-slate-300 text-[10.5px] text-center py-8">Tidak ada data Warehouse</div>`;
       } else {
         whDetailBox.innerHTML = whList.map((w, idx) => {
           const pct = sumBio > 0 ? (w.bio / baseTotal) * 100 : 0;
           let trendBadge = '';
           if (!w.isSingleDay && w.delta !== 0) {
             trendBadge = w.delta > 0
-              ? `<span class="text-emerald-600 font-mono text-[9.5px] font-bold">▲ +${formatBioNumber(w.delta)}</span>`
-              : `<span class="text-rose-600 font-mono text-[9.5px] font-bold">▼ ${formatBioNumber(w.delta)}</span>`;
+              ? `<span class="text-emerald-300 font-mono text-[9.5px] font-bold">▲ +${formatBioNumber(w.delta)}</span>`
+              : `<span class="text-rose-300 font-mono text-[9.5px] font-bold">▼ ${formatBioNumber(w.delta)}</span>`;
           }
           return `
-            <div class="bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 flex flex-col gap-1">
+            <div class="bg-slate-900/65 border border-cyan-500/25 rounded-md px-2.5 py-1.5 flex flex-col gap-1">
               <div class="flex items-center justify-between gap-2 text-[10.5px]">
                 <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="px-1.5 py-0.2 rounded-xs bg-sky-100 text-sky-800 font-mono font-extrabold text-[9.5px]">#${idx + 1}</span>
-                  <span class="font-extrabold text-slate-900 truncate" title="${w.name}">${w.name}</span>
+                  <span class="px-1.5 py-0.2 rounded-xs bg-cyan-400/20 text-cyan-200 font-mono font-extrabold text-[9.5px]">#${idx + 1}</span>
+                  <span class="font-extrabold text-white truncate" title="${w.name}">${w.name}</span>
                   ${trendBadge}
                 </div>
                 <div class="flex items-center gap-2.5 shrink-0 font-mono">
-                  <span class="text-slate-500 text-[9.5px]">${Math.round(w.pack).toLocaleString('id-ID')} Pack</span>
-                  <span class="text-emerald-700 text-[9.5px] font-bold">Rp ${Math.round(w.amt).toLocaleString('id-ID')}</span>
-                  <span class="font-black text-sky-900">${formatBioNumber(w.bio)} Bio (${formatPercent(pct)})</span>
+                  <span class="text-slate-300 text-[9.5px]">${Math.round(w.pack).toLocaleString('id-ID')} Pack</span>
+                  <span class="text-emerald-300 text-[9.5px] font-bold">Rp ${Math.round(w.amt).toLocaleString('id-ID')}</span>
+                  <span class="font-black text-amber-300">${formatBioNumber(w.bio)} Bio (${formatPercent(pct)})</span>
                 </div>
               </div>
-              <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-                <div class="h-full bg-gradient-to-r from-sky-500 via-teal-500 to-indigo-500 rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+              <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
               </div>
             </div>
           `;
@@ -2082,9 +2094,7 @@
       }
     }
 
-    // -----------------------------------------------------------------------
-    // SLIDE 3: DETAIL ANALYSIS BY REGION (RADAR + REGIONAL RANKING)
-    // -----------------------------------------------------------------------
+    // SLIDE 3: DETAIL ANALYSIS BY REGION
     const regCountLbl = document.getElementById('srRepRegCountLabel');
     const topRegBadge = document.getElementById('srRepTopRegBadge');
     if (regCountLbl) regCountLbl.textContent = `${regionList.length} Active Regions`;
@@ -2095,23 +2105,23 @@
     const regDetailBox = document.getElementById('srRepRegDetailListBox');
     if (regDetailBox) {
       if (regionList.length === 0) {
-        regDetailBox.innerHTML = `<div class="text-slate-400 text-[10.5px] text-center py-6">Tidak ada data Region</div>`;
+        regDetailBox.innerHTML = `<div class="text-slate-300 text-[10.5px] text-center py-6">Tidak ada data Region</div>`;
       } else {
         regDetailBox.innerHTML = regionList.map((rg, idx) => {
           const pct = sumBio > 0 ? (rg.bio / baseTotal) * 100 : 0;
           const whCnt = (regWhMap[rg.name] && regWhMap[rg.name].size) || 0;
           return `
-            <div class="bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 flex flex-col gap-1">
+            <div class="bg-slate-900/65 border border-cyan-500/25 rounded-md px-2.5 py-1.5 flex flex-col gap-1">
               <div class="flex items-center justify-between gap-1 text-[10.5px]">
                 <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="font-mono font-extrabold text-sky-700">#${idx + 1}</span>
-                  <span class="font-black text-slate-900 truncate">${rg.name}</span>
-                  <span class="px-1.5 py-0 rounded-xs bg-sky-100 text-sky-800 text-[8.5px] font-bold">${whCnt} WH</span>
+                  <span class="font-mono font-extrabold text-cyan-300">#${idx + 1}</span>
+                  <span class="font-black text-white truncate">${rg.name}</span>
+                  <span class="px-1.5 py-0 rounded-xs bg-cyan-500/20 text-cyan-200 text-[8.5px] font-bold">${whCnt} WH</span>
                 </div>
-                <span class="font-mono font-extrabold text-indigo-800 shrink-0">${formatBioNumber(rg.bio)} (${formatPercent(pct)})</span>
+                <span class="font-mono font-extrabold text-amber-200 shrink-0">${formatBioNumber(rg.bio)} (${formatPercent(pct)})</span>
               </div>
-              <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                <div class="h-full bg-gradient-to-r from-sky-500 to-indigo-600 rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-cyan-400 to-purple-400 rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
               </div>
             </div>
           `;
@@ -2122,7 +2132,7 @@
     const constBox = document.getElementById('srRepConstellationSvgBox');
     if (constBox) {
       if (regionList.length === 0) {
-        constBox.innerHTML = `<span class="text-slate-400 text-[10.5px]">Tidak ada data konstelasi</span>`;
+        constBox.innerHTML = `<span class="text-slate-300 text-[10.5px]">Tidak ada data konstelasi</span>`;
       } else {
         const W = 520;
         const H = 196;
@@ -2146,10 +2156,10 @@
         });
 
         const linesSvg = [
-          ...regNodes.map(rn => `<line x1="${cx}" y1="${cy}" x2="${rn.x.toFixed(1)}" y2="${rn.y.toFixed(1)}" stroke="rgba(251, 191, 36, 0.55)" stroke-width="1.5" class="sr-flow-line" />`),
+          ...regNodes.map(rn => `<line x1="${cx}" y1="${cy}" x2="${rn.x.toFixed(1)}" y2="${rn.y.toFixed(1)}" stroke="rgba(103, 232, 249, 0.65)" stroke-width="1.5" class="sr-flow-line" />`),
           ...whNodes.map(wn => {
             const parent = regNodes.find(rn => (regWhMap[rn.name] || new Set()).has(wn.name)) || regNodes[0];
-            return `<line x1="${parent.x.toFixed(1)}" y1="${parent.y.toFixed(1)}" x2="${wn.x.toFixed(1)}" y2="${wn.y.toFixed(1)}" stroke="rgba(168, 85, 247, 0.45)" stroke-width="1.1" />`;
+            return `<line x1="${parent.x.toFixed(1)}" y1="${parent.y.toFixed(1)}" x2="${wn.x.toFixed(1)}" y2="${wn.y.toFixed(1)}" stroke="rgba(192, 132, 252, 0.5)" stroke-width="1.1" />`;
           })
         ].join('');
 
@@ -2157,10 +2167,10 @@
           const pct = sumBio > 0 ? ((rn.bio / baseTotal) * 100).toFixed(1) : '0';
           return `
             <g transform="translate(${rn.x.toFixed(1)}, ${rn.y.toFixed(1)})">
-              <circle r="13" fill="rgba(56, 189, 248, 0.24)" stroke="#38BDF8" stroke-width="1.5" />
-              <circle r="6" fill="#0284C7" />
-              <text x="15" y="-1" font-size="8.8" font-weight="800" fill="#F0F9FF">${rn.name}</text>
-              <text x="15" y="8.5" font-size="7.8" font-family="monospace" font-weight="700" fill="#7DD3FC">${formatBioNumber(rn.bio)} (${pct}%)</text>
+              <circle r="13" fill="rgba(34, 211, 238, 0.25)" stroke="#67E8F9" stroke-width="1.5" />
+              <circle r="6" fill="#06B6D4" />
+              <text x="15" y="-1" font-size="8.8" font-weight="800" fill="#FFFFFF">${rn.name}</text>
+              <text x="15" y="8.5" font-size="7.8" font-family="monospace" font-weight="700" fill="#67E8F9">${formatBioNumber(rn.bio)} (${pct}%)</text>
             </g>
           `;
         }).join('');
@@ -2171,7 +2181,7 @@
             <g transform="translate(${wn.x.toFixed(1)}, ${wn.y.toFixed(1)})">
               <circle r="7.5" fill="rgba(192, 132, 252, 0.25)" stroke="#C084FC" stroke-width="1.1" />
               <circle r="3.5" fill="#E879F9" />
-              <text x="10" y="3" font-size="7.8" font-weight="700" fill="#CBD5E1">${wn.name.slice(0, 12)} (${pct}%)</text>
+              <text x="10" y="3" font-size="7.8" font-weight="700" fill="#E2E8F0">${wn.name.slice(0, 12)} (${pct}%)</text>
             </g>
           `;
         }).join('');
@@ -2180,12 +2190,12 @@
           <svg viewBox="0 0 ${W} ${H}" class="w-full h-full">
             <defs>
               <radialGradient id="srRadarSweepGrad" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="rgba(56, 189, 248, 0.22)" />
-                <stop offset="100%" stop-color="rgba(56, 189, 248, 0)" />
+                <stop offset="0%" stop-color="rgba(34, 211, 238, 0.28)" />
+                <stop offset="100%" stop-color="rgba(34, 211, 238, 0)" />
               </radialGradient>
             </defs>
-            <ellipse cx="${cx}" cy="${cy}" rx="115" ry="52" fill="none" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4" />
-            <ellipse cx="${cx}" cy="${cy}" rx="205" ry="74" fill="none" stroke="rgba(148,163,184,0.16)" stroke-dasharray="4 4" />
+            <ellipse cx="${cx}" cy="${cy}" rx="115" ry="52" fill="none" stroke="rgba(103, 232, 249, 0.25)" stroke-dasharray="4 4" />
+            <ellipse cx="${cx}" cy="${cy}" rx="205" ry="74" fill="none" stroke="rgba(192, 132, 252, 0.2)" stroke-dasharray="4 4" />
             <g class="sr-radar-sweep" style="transform-origin:${cx}px ${cy}px;">
               <path d="M ${cx} ${cy} L ${cx + 190} ${cy - 40} A 195 62 0 0 1 ${cx + 190} ${cy + 40} Z" fill="url(#srRadarSweepGrad)" />
             </g>
@@ -2193,19 +2203,17 @@
             ${whCircles}
             ${regCircles}
             <g transform="translate(${cx}, ${cy})">
-              <circle r="25" fill="rgba(245, 158, 11, 0.25)" stroke="#FBBF24" stroke-width="1.8" />
-              <circle r="18" fill="#0F172A" stroke="#F59E0B" stroke-width="1.4" />
-              <text y="-1" text-anchor="middle" font-size="7.8" font-family="monospace" font-weight="800" fill="#FDE68A">${formatBioNumber(sumBio)}</text>
-              <text y="8.5" text-anchor="middle" font-size="5.8" font-weight="700" fill="#CBD5E1">BIO</text>
+              <circle r="25" fill="rgba(34, 211, 238, 0.25)" stroke="#67E8F9" stroke-width="1.8" />
+              <circle r="18" fill="#082F49" stroke="#22D3EE" stroke-width="1.4" />
+              <text y="-1" text-anchor="middle" font-size="7.8" font-family="monospace" font-weight="800" fill="#FFFFFF">${formatBioNumber(sumBio)}</text>
+              <text y="8.5" text-anchor="middle" font-size="5.8" font-weight="700" fill="#BAE6FD">BIO</text>
             </g>
           </svg>
         `;
       }
     }
 
-    // -----------------------------------------------------------------------
-    // SLIDE 4: DETAIL ANALYSIS BY BRAND ALL (SEMUA BRAND)
-    // -----------------------------------------------------------------------
+    // SLIDE 4: DETAIL ANALYSIS BY BRAND ALL
     const allBrdCountLbl = document.getElementById('srRepAllBrandCountLabel');
     if (allBrdCountLbl) allBrdCountLbl.textContent = `${allBrandList.length} Active Brands`;
 
@@ -2251,36 +2259,36 @@
     const allBrandBox = document.getElementById('srRepAllBrandListBox');
     if (allBrandBox) {
       if (allBrandList.length === 0) {
-        allBrandBox.innerHTML = `<div class="text-slate-400 text-[10.5px] text-center py-8">Tidak ada data Brand</div>`;
+        allBrandBox.innerHTML = `<div class="text-slate-300 text-[10.5px] text-center py-8">Tidak ada data Brand</div>`;
       } else {
         allBrandBox.innerHTML = allBrandList.map((b, idx) => {
           const pct = sumBio > 0 ? (b.bio / baseTotal) * 100 : 0;
           const isTspm = String(b.factory).toUpperCase() === 'TSPM';
           const badgeCls = isTspm
-            ? 'bg-blue-100 text-blue-800 border-blue-300'
-            : 'bg-amber-100 text-amber-800 border-amber-300';
+            ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50'
+            : 'bg-amber-500/20 text-amber-200 border-amber-400/50';
           const barCls = isTspm
-            ? 'bg-gradient-to-r from-blue-600 to-sky-400'
-            : 'bg-gradient-to-r from-amber-500 to-orange-400';
+            ? 'bg-gradient-to-r from-cyan-400 to-blue-400'
+            : 'bg-gradient-to-r from-amber-400 to-orange-400';
 
           let trendTag = '';
           if (!b.isSingleDay && b.delta !== 0) {
             trendTag = b.delta > 0
-              ? `<span class="text-emerald-600 font-mono text-[9px] font-bold">▲+${formatBioNumber(b.delta)}</span>`
-              : `<span class="text-rose-600 font-mono text-[9px] font-bold">▼${formatBioNumber(b.delta)}</span>`;
+              ? `<span class="text-emerald-300 font-mono text-[9px] font-bold">▲+${formatBioNumber(b.delta)}</span>`
+              : `<span class="text-rose-300 font-mono text-[9px] font-bold">▼${formatBioNumber(b.delta)}</span>`;
           }
 
           return `
-            <div class="bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1 flex items-center gap-2 text-[10px]">
-              <span class="w-6 font-mono font-extrabold text-slate-500 shrink-0">#${idx + 1}</span>
-              <span class="w-44 font-extrabold text-slate-900 truncate shrink-0" title="${b.name}">${b.name}</span>
+            <div class="bg-slate-900/65 border border-cyan-500/25 rounded-md px-2.5 py-1 flex items-center gap-2 text-[10px]">
+              <span class="w-6 font-mono font-extrabold text-cyan-200/80 shrink-0">#${idx + 1}</span>
+              <span class="w-44 font-extrabold text-white truncate shrink-0" title="${b.name}">${b.name}</span>
               <span class="px-1.5 py-0 text-[8px] font-extrabold border rounded-xs shrink-0 ${badgeCls}">${b.factory}</span>
-              <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
                 <div class="h-full ${barCls} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
               </div>
               ${trendTag}
-              <span class="w-16 text-right font-mono text-slate-500 text-[9.5px] shrink-0">${Math.round(b.pack).toLocaleString('id-ID')} Pk</span>
-              <span class="w-24 text-right font-mono font-black text-slate-900 shrink-0">${formatBioNumber(b.bio)} (${formatPercent(pct)})</span>
+              <span class="w-16 text-right font-mono text-slate-300 text-[9.5px] shrink-0">${Math.round(b.pack).toLocaleString('id-ID')} Pk</span>
+              <span class="w-24 text-right font-mono font-black text-amber-300 shrink-0">${formatBioNumber(b.bio)} (${formatPercent(pct)})</span>
             </div>
           `;
         }).join('');
@@ -2289,7 +2297,7 @@
   }
 
   // =========================================================================
-  // RENDER GRAFIK DASHBOARD UTAMA (LIGHT HOLOGRAM 3D/4D)
+  // RENDER GRAFIK DASHBOARD UTAMA (3D/4D LIGHT HOLOGRAM)
   // =========================================================================
   function renderUnifiedAnalyticsCharts(metrics) {
     const {
@@ -2361,11 +2369,11 @@
         const sign = diffPct >= 0 ? '+' : '';
         const pctStr = `${sign}${diffPct.toFixed(1).replace('.', ',')}%`;
         ytdBadge.className = diffPct >= 0
-          ? 'px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 font-mono font-extrabold text-[9.5px]'
-          : 'px-2 py-0.5 rounded-full bg-rose-50 border border-rose-300 text-rose-800 font-mono font-extrabold text-[9.5px]';
+          ? 'px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-mono font-extrabold text-[9.5px]'
+          : 'px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 font-mono font-extrabold text-[9.5px]';
         ytdBadge.textContent = `YTD ${curYr}: ${formatBioNumber(curVal)} vs ${prvYr}: ${formatBioNumber(prvVal)} (${pctStr})`;
       } else {
-        ytdBadge.className = 'px-2 py-0.5 rounded-full bg-teal-50 border border-teal-300 text-teal-800 font-mono font-extrabold text-[9.5px]';
+        ytdBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-mono font-extrabold text-[9.5px]';
         ytdBadge.textContent = `YTD ${curYr}: ${formatBioNumber(curVal)} vs ${prvYr}: ${formatBioNumber(prvVal)}`;
       }
     }
@@ -2390,27 +2398,27 @@
       pieBox.innerHTML = `
         <div class="flex items-center justify-center gap-2.5 w-full">
           <div class="text-right leading-tight shrink-0">
-            <div class="text-[8.5px] font-bold text-slate-500 uppercase">PARTNER</div>
-            <div class="font-mono font-extrabold text-[11px] text-amber-600">${formatPercent(pctPartner)}</div>
+            <div class="text-[8.5px] font-bold text-cyan-100/80 uppercase">PARTNER</div>
+            <div class="font-mono font-extrabold text-[11px] text-amber-300">${formatPercent(pctPartner)}</div>
           </div>
 
           <svg viewBox="0 0 42 42" class="w-[86px] h-[86px] shrink-0">
-            <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#E2E8F0" stroke-width="5.2"></circle>
+            <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="rgba(148,163,184,0.22)" stroke-width="5.2"></circle>
             ${factoryTotal > 0 ? `
-              <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#F59E0B" stroke-width="5.2"
+              <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#FBBF24" stroke-width="5.2"
                 stroke-dasharray="${partnerDash.toFixed(2)} ${(100 - partnerDash).toFixed(2)}"
                 stroke-dashoffset="${(25 - tspmDash).toFixed(2)}"></circle>
-              <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#2563EB" stroke-width="5.2"
+              <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#38BDF8" stroke-width="5.2"
                 stroke-dasharray="${tspmDash.toFixed(2)} ${(100 - tspmDash).toFixed(2)}"
                 stroke-dashoffset="25"></circle>
             ` : ''}
-            <text x="21" y="20.2" text-anchor="middle" font-size="6.2" font-family="monospace" font-weight="800" fill="#0F172A">${formatBioNumber(sumBio)}</text>
-            <text x="21" y="26" text-anchor="middle" font-size="3.3" font-weight="700" fill="#64748B">TOTAL BIO</text>
+            <text x="21" y="20.2" text-anchor="middle" font-size="6.2" font-family="monospace" font-weight="800" fill="#FFFFFF">${formatBioNumber(sumBio)}</text>
+            <text x="21" y="26" text-anchor="middle" font-size="3.3" font-weight="700" fill="#BAE6FD">TOTAL BIO</text>
           </svg>
 
           <div class="text-left leading-tight shrink-0">
-            <div class="text-[8.5px] font-bold text-slate-500 uppercase">TSPM</div>
-            <div class="font-mono font-extrabold text-[11px] text-blue-600">${formatPercent(pctTspm)}</div>
+            <div class="text-[8.5px] font-bold text-cyan-100/80 uppercase">TSPM</div>
+            <div class="font-mono font-extrabold text-[11px] text-cyan-300">${formatPercent(pctTspm)}</div>
           </div>
         </div>
       `;
@@ -2420,37 +2428,37 @@
     const chBox = document.getElementById('srRepChannelBarsBox');
     if (chBox) {
       if (!Array.isArray(chList) || chList.length === 0) {
-        chBox.innerHTML = `<div class="text-slate-400">-</div>`;
+        chBox.innerHTML = `<div class="text-slate-300">-</div>`;
       } else {
-        const chColors = ['bg-sky-500', 'bg-amber-500', 'bg-emerald-500', 'bg-indigo-500'];
+        const chColors = ['bg-cyan-400', 'bg-amber-400', 'bg-emerald-400', 'bg-purple-400'];
         chBox.innerHTML = chList.slice(0, 4).map((c, idx) => {
           const pct = sumBio > 0 ? (c.bio / sumBio) * 100 : 0;
           const barC = chColors[idx % chColors.length];
           return `
             <div class="flex items-center gap-1.5 min-w-0">
-              <span class="w-16 font-bold text-slate-700 truncate shrink-0" title="${c.name}">${c.name}</span>
-              <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+              <span class="w-16 font-bold text-slate-100 truncate shrink-0" title="${c.name}">${c.name}</span>
+              <div class="flex-1 h-2 bg-slate-900/80 rounded-full overflow-hidden">
                 <div class="h-full ${barC} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
               </div>
-              <span class="font-mono font-bold text-slate-900 shrink-0">${formatBioNumber(c.bio)}</span>
-              <span class="w-9 text-right font-mono text-slate-500 shrink-0">(${pct.toFixed(0)}%)</span>
+              <span class="font-mono font-bold text-white shrink-0">${formatBioNumber(c.bio)}</span>
+              <span class="w-9 text-right font-mono text-cyan-200/80 shrink-0">(${pct.toFixed(0)}%)</span>
             </div>
           `;
         }).join('');
       }
     }
 
-    // 2. VOLUME & SHARE BY BRAND FAMILY (CORE PANEL GELAP KONTRAS)
+    // 2. VOLUME & SHARE BY BRAND FAMILY
     const brandBox = document.getElementById('srRepBrandChartBox');
     if (brandBox) {
       const famG = familyGrowthMap || {};
       const items = [
-        { name: 'ESSE', group: 'TSPM', val: sumEsse, barColor: 'bg-gradient-to-r from-blue-500 to-cyan-300', badgeCls: 'bg-blue-950/90 text-sky-300 border-sky-500/40' },
-        { name: 'WIN', group: 'PARTNER', val: sumWin, barColor: 'bg-gradient-to-r from-amber-500 to-yellow-300', badgeCls: 'bg-amber-950/90 text-amber-300 border-amber-500/40' },
-        { name: 'CLIMAX', group: 'PARTNER', val: sumClimax, barColor: 'bg-gradient-to-r from-amber-500 to-yellow-300', badgeCls: 'bg-amber-950/90 text-amber-300 border-amber-500/40' },
-        { name: 'JUARA', group: 'TSPM', val: sumJuara, barColor: 'bg-gradient-to-r from-blue-500 to-cyan-300', badgeCls: 'bg-blue-950/90 text-sky-300 border-blue-500/40' },
-        { name: 'OTHER TSPM', group: 'TSPM', val: sumOtherTspm, barColor: 'bg-gradient-to-r from-blue-500 to-cyan-300', badgeCls: 'bg-blue-950/90 text-sky-300 border-blue-500/40' },
-        { name: 'OTHER PARTNER', group: 'PARTNER', val: sumOtherPartner, barColor: 'bg-gradient-to-r from-orange-500 to-amber-300', badgeCls: 'bg-amber-950/90 text-amber-300 border-amber-500/40' }
+        { name: 'ESSE', group: 'TSPM', val: sumEsse, barColor: 'bg-gradient-to-r from-cyan-400 to-blue-400', badgeCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' },
+        { name: 'WIN', group: 'PARTNER', val: sumWin, barColor: 'bg-gradient-to-r from-amber-400 to-yellow-300', badgeCls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' },
+        { name: 'CLIMAX', group: 'PARTNER', val: sumClimax, barColor: 'bg-gradient-to-r from-amber-400 to-yellow-300', badgeCls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' },
+        { name: 'JUARA', group: 'TSPM', val: sumJuara, barColor: 'bg-gradient-to-r from-cyan-400 to-blue-400', badgeCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' },
+        { name: 'OTHER TSPM', group: 'TSPM', val: sumOtherTspm, barColor: 'bg-gradient-to-r from-cyan-400 to-blue-400', badgeCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' },
+        { name: 'OTHER PARTNER', group: 'PARTNER', val: sumOtherPartner, barColor: 'bg-gradient-to-r from-orange-400 to-amber-300', badgeCls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' }
       ];
       const baseTotal = sumBio || 1;
       brandBox.innerHTML = items.map(it => {
@@ -2460,29 +2468,29 @@
         let dirTag = '';
         if (gInfo && sortedDates.length >= 2) {
           if (gInfo.delta > 0) {
-            dirTag = `<span class="text-[9px] font-extrabold text-emerald-400 shrink-0">▲</span>`;
+            dirTag = `<span class="text-[9px] font-extrabold text-emerald-300 shrink-0">▲</span>`;
           } else if (gInfo.delta < 0) {
-            dirTag = `<span class="text-[9px] font-extrabold text-rose-400 shrink-0">▼</span>`;
+            dirTag = `<span class="text-[9px] font-extrabold text-rose-300 shrink-0">▼</span>`;
           }
         }
         return `
           <div class="flex items-center gap-2 min-w-0">
             <div class="w-[148px] flex items-center gap-1.5 shrink-0 min-w-0">
-              <span class="font-extrabold text-slate-100 truncate text-[10.5px]" title="${it.name}">${it.name}</span>
+              <span class="font-extrabold text-white truncate text-[10.5px]" title="${it.name}">${it.name}</span>
               <span class="px-1.5 py-0 text-[8.5px] font-extrabold border rounded-xs leading-tight shrink-0 ${it.badgeCls}">${it.group}</span>
               ${dirTag}
             </div>
-            <div class="flex-1 h-2.5 bg-slate-800/90 rounded-full overflow-hidden">
+            <div class="flex-1 h-2.5 bg-slate-900/80 rounded-full overflow-hidden">
               <div class="h-full ${it.barColor} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
             </div>
             <span class="w-14 text-right font-mono font-extrabold text-white text-[10.5px] shrink-0">${formatBioNumber(it.val)}</span>
-            <span class="w-9 text-right font-mono text-slate-300 text-[9.5px] shrink-0">${pctText}</span>
+            <span class="w-9 text-right font-mono text-cyan-200/80 text-[9.5px] shrink-0">${pctText}</span>
           </div>
         `;
       }).join('');
     }
 
-    // 3. GRAFIK TREN DINAMIS LIGHT HOLOGRAM
+    // 3. GRAFIK TREN HOLOGRAM BERCAHAYA
     const dailyBox = document.getElementById('srRepDailyChartBox');
     const trendLbl = document.getElementById('srRepTrendRangeLabel');
     const buckets = trendData.buckets;
@@ -2490,7 +2498,7 @@
     if (dailyBox) {
       if (buckets.length === 0) {
         if (trendLbl) trendLbl.textContent = '-';
-        dailyBox.innerHTML = `<span class="text-[10px] text-slate-400">Tidak ada data tren</span>`;
+        dailyBox.innerHTML = `<span class="text-[10px] text-slate-300">Tidak ada data tren</span>`;
       } else {
         const unitTag = { DAY: 'Harian', WEEK: 'Mingguan', MONTH: 'Bulanan', QUARTER: 'Kuartalan' }[trendData.mode] || '';
         if (trendLbl) trendLbl.textContent = `${buckets.length} ${unitTag}`;
@@ -2526,14 +2534,14 @@
         const gridSvg = yTicks.map(tVal => {
           const gy = padTop + chartH - (tVal / yMax) * chartH;
           return `
-            <line x1="${padLeft}" y1="${gy.toFixed(1)}" x2="${svgW - padRight}" y2="${gy.toFixed(1)}" stroke="#E2E8F0" stroke-width="0.9" />
-            <text x="${padLeft - 5}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="8.2" font-family="monospace" font-weight="700" fill="#64748B">${tVal}</text>
+            <line x1="${padLeft}" y1="${gy.toFixed(1)}" x2="${svgW - padRight}" y2="${gy.toFixed(1)}" stroke="rgba(103,232,249,0.18)" stroke-width="0.9" />
+            <text x="${padLeft - 5}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="8.2" font-family="monospace" font-weight="700" fill="#BAE6FD">${tVal}</text>
           `;
         }).join('');
 
         const barsSvg = points.map(p => `
           <rect x="${(p.cx - barW / 2).toFixed(1)}" y="${p.cy.toFixed(1)}" width="${barW.toFixed(1)}" height="${p.barH.toFixed(1)}"
-            rx="2" fill="url(#srHoloBarGrad)" stroke="#7DD3FC" stroke-width="0.7">
+            rx="2" fill="url(#srHoloBarGrad)" stroke="rgba(103, 232, 249, 0.45)" stroke-width="0.7">
             <title>${p.fullLabel}: ${p.shortBio} Bio</title>
           </rect>
         `).join('');
@@ -2556,11 +2564,11 @@
           : '';
 
         const lineSvg = smoothPath
-          ? `<path d="${smoothPath}" fill="none" stroke="#2563EB" stroke-width="2.2" stroke-linecap="round" />`
+          ? `<path d="${smoothPath}" fill="none" stroke="#67E8F9" stroke-width="2.2" stroke-linecap="round" />`
           : '';
 
         const dotsSvg = points.map(p => `
-          <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.8" fill="#0284C7" stroke="#FFFFFF" stroke-width="1.2">
+          <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.8" fill="#FFFFFF" stroke="#22D3EE" stroke-width="1.3">
             <title>${p.fullLabel}: ${p.shortBio} Bio</title>
           </circle>
         `).join('');
@@ -2568,26 +2576,26 @@
         const valueLabelsSvg = points.map(p => {
           if (n > 22 && p.idx % 2 !== 0 && p.idx !== n - 1) return '';
           const labelY = Math.max(10, p.cy - 6);
-          return `<text x="${p.cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" font-size="8.2" font-family="monospace" font-weight="800" fill="#0F172A">${p.shortBio}</text>`;
+          return `<text x="${p.cx.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" font-size="8.2" font-family="monospace" font-weight="800" fill="#FFFFFF">${p.shortBio}</text>`;
         }).join('');
 
         const periodLabelsSvg = points.map(p => {
           const showLbl = (p.idx % labelStep === 0) || (p.idx === n - 1);
           if (!showLbl) return '';
-          return `<text x="${p.cx.toFixed(1)}" y="${svgH - 4}" text-anchor="middle" font-size="8.5" font-family="monospace" font-weight="700" fill="#475569">${p.shortLabel}</text>`;
+          return `<text x="${p.cx.toFixed(1)}" y="${svgH - 4}" text-anchor="middle" font-size="8.5" font-family="monospace" font-weight="700" fill="#BAE6FD">${p.shortLabel}</text>`;
         }).join('');
 
         dailyBox.innerHTML = `
           <svg viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none" class="w-full h-full overflow-visible">
             <defs>
               <linearGradient id="srHoloBarGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="rgba(56, 189, 248, 0.45)" />
-                <stop offset="100%" stop-color="rgba(129, 140, 248, 0.18)" />
+                <stop offset="0%" stop-color="rgba(103, 232, 249, 0.38)" />
+                <stop offset="100%" stop-color="rgba(56, 189, 248, 0.08)" />
               </linearGradient>
               <linearGradient id="srHoloTrendAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stop-color="rgba(37, 99, 235, 0.24)" />
-                <stop offset="65%" stop-color="rgba(168, 85, 247, 0.08)" />
-                <stop offset="100%" stop-color="rgba(255, 255, 255, 0)" />
+                <stop offset="0%" stop-color="rgba(34, 211, 238, 0.35)" />
+                <stop offset="65%" stop-color="rgba(251, 191, 36, 0.14)" />
+                <stop offset="100%" stop-color="rgba(15, 23, 42, 0)" />
               </linearGradient>
             </defs>
             ${gridSvg}

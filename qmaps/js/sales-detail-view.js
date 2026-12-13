@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (MONTHLY JSON)
+// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (MONTHLY JSON + AI VOICE)
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
@@ -12,6 +12,8 @@
     pageSize: 10000,         // Per 10.000 rows
     hasQueried: false,
     renderToken: 0,
+    lastMetrics: null,       // Menyimpan ringkasan metrik terakhir untuk Voice Analysis
+    isSpeakingAnalysis: false,
     multiFilters: {
       wh: new Set(),
       ch: new Set(),
@@ -65,10 +67,10 @@
       const now = ctx.currentTime;
 
       const notes = [
-        { freq: 523.25, start: 0.00, dur: 0.28, peak: 0.14 }, // C5
-        { freq: 659.25, start: 0.08, dur: 0.30, peak: 0.15 }, // E5
-        { freq: 783.99, start: 0.16, dur: 0.34, peak: 0.16 }, // G5
-        { freq: 1046.50, start: 0.24, dur: 0.65, peak: 0.19 } // C6
+        { freq: 523.25, start: 0.00, dur: 0.28, peak: 0.14 },
+        { freq: 659.25, start: 0.08, dur: 0.30, peak: 0.15 },
+        { freq: 783.99, start: 0.16, dur: 0.34, peak: 0.16 },
+        { freq: 1046.50, start: 0.24, dur: 0.65, peak: 0.19 }
       ];
 
       notes.forEach(n => {
@@ -76,11 +78,9 @@
         const gain = ctx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(n.freq, now + n.start);
-
         gain.gain.setValueAtTime(0.0001, now + n.start);
         gain.gain.exponentialRampToValueAtTime(n.peak, now + n.start + 0.018);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
-
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now + n.start);
@@ -104,6 +104,196 @@
       } catch (_) {}
     }
     playWakeupSynthFallback();
+  }
+
+  // =========================================================================
+  // AI VOICE ANALYSIS (BAHASA INDONESIA FASIH)
+  // =========================================================================
+  function updateVoiceAnalysisButtonUi(isSpeaking) {
+    srState.isSpeakingAnalysis = isSpeaking;
+    const btn = document.getElementById('srRepVoiceAnalysisBtn');
+    const iconEl = document.getElementById('srRepVoiceIcon');
+    const lblEl = document.getElementById('srRepVoiceLabel');
+    if (!btn || !lblEl) return;
+
+    if (isSpeaking) {
+      btn.className = 'px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors animate-pulse';
+      if (iconEl) iconEl.textContent = '⏹';
+      lblEl.textContent = 'Stop Analysis';
+    } else {
+      btn.className = 'px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369A1] text-white border border-sky-600 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors';
+      if (iconEl) iconEl.textContent = '🔊';
+      lblEl.textContent = 'Start Analysis';
+    }
+  }
+
+  window.stopSalesVoiceAnalysis = function () {
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch (_) {}
+    updateVoiceAnalysisButtonUi(false);
+  };
+
+  function formatSpokenIndonesianNumber(num, decimals = 2) {
+    const fixed = (Number(num) || 0).toFixed(decimals);
+    const [intPart, decPart] = fixed.split('.');
+    const intFormatted = Number(intPart).toLocaleString('id-ID');
+    if (decimals > 0 && decPart && Number(decPart) > 0) {
+      return `${intFormatted} koma ${decPart.replace(/0+$/, '')}`;
+    }
+    return intFormatted;
+  }
+
+  function formatSpokenRupiah(amount) {
+    const val = Math.round(Number(amount) || 0);
+    if (val >= 1_000_000_000) {
+      const miliar = (val / 1_000_000_000).toFixed(2).replace('.', ',');
+      return `${miliar} miliar rupiah`;
+    }
+    if (val >= 1_000_000) {
+      const juta = (val / 1_000_000).toFixed(1).replace('.', ',');
+      return `${juta} juta rupiah`;
+    }
+    return `${val.toLocaleString('id-ID')} rupiah`;
+  }
+
+  function formatIndonesianFullDate(isoDate) {
+    if (!isoDate || !isoDate.includes('-')) return isoDate;
+    const months = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+    const [y, m, d] = isoDate.split('-');
+    return `${Number(d)} ${months[Number(m) - 1] || m} ${y}`;
+  }
+
+  function buildIndonesianAnalysisNarrative(m) {
+    const {
+      sumBio, sumPack, sumAmt, uniqueCount,
+      sumTspm, sumPartner,
+      sumEsse, sumJuara, sumOtherTspm,
+      sumWin, sumClimax, sumOtherPartner,
+      dailyBioMap, dateFrom, dateTo, totalRows
+    } = m;
+
+    const selWh = Array.from(srState.multiFilters.wh);
+    const selReg = Array.from(srState.multiFilters.region);
+    const scopeText = selWh.length > 0
+      ? `untuk warehouse ${selWh.join(', ')}`
+      : (selReg.length > 0 ? `untuk region ${selReg.join(', ')}` : 'untuk seluruh wilayah');
+
+    const periodText = dateFrom === dateTo
+      ? `pada tanggal ${formatIndonesianFullDate(dateFrom)}`
+      : `pada periode ${formatIndonesianFullDate(dateFrom)} hingga ${formatIndonesianFullDate(dateTo)}`;
+
+    const factoryTotal = (sumTspm + sumPartner) || sumBio || 1;
+    const pctTspm = ((sumTspm / factoryTotal) * 100).toFixed(1).replace('.', ',');
+    const pctPartner = ((sumPartner / factoryTotal) * 100).toFixed(1).replace('.', ',');
+
+    const brandRanking = [
+      { name: 'Esse', val: sumEsse },
+      { name: 'Juara', val: sumJuara },
+      { name: 'Other TSPM', val: sumOtherTspm },
+      { name: 'Win', val: sumWin },
+      { name: 'Climax', val: sumClimax },
+      { name: 'Other Partner', val: sumOtherPartner }
+    ].filter(b => b.val > 0).sort((a, b) => b.val - a.val);
+
+    let brandCommentary = '';
+    if (brandRanking.length > 0) {
+      const top1 = brandRanking[0];
+      const top1Pct = ((top1.val / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+      brandCommentary = `Kontributor merek terbesar dipimpin oleh ${top1.name} sebesar ${formatSpokenIndonesianNumber(top1.val, 2)} bio atau ${top1Pct} persen dari total volume. `;
+      if (brandRanking.length > 1) {
+        const top2 = brandRanking[1];
+        const top2Pct = ((top2.val / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+        brandCommentary += `Diikuti oleh ${top2.name} sebesar ${formatSpokenIndonesianNumber(top2.val, 2)} bio atau ${top2Pct} persen. `;
+      }
+    }
+
+    const sortedDates = Object.keys(dailyBioMap || {}).sort();
+    let trendCommentary = '';
+    if (sortedDates.length === 1) {
+      trendCommentary = `Seluruh transaksi tercatat dalam satu hari operasional dengan total ${totalRows.toLocaleString('id-ID')} baris transaksi.`;
+    } else if (sortedDates.length > 1) {
+      let peakDate = sortedDates[0];
+      let lowDate = sortedDates[0];
+      sortedDates.forEach(d => {
+        if (dailyBioMap[d] > dailyBioMap[peakDate]) peakDate = d;
+        if (dailyBioMap[d] < dailyBioMap[lowDate]) lowDate = d;
+      });
+      const avgDaily = sumBio / sortedDates.length;
+      const firstVal = dailyBioMap[sortedDates[0]] || 0;
+      const lastVal = dailyBioMap[sortedDates[sortedDates.length - 1]] || 0;
+      const direction = lastVal >= firstVal ? 'cenderung meningkat' : 'mengalami penyesuaian';
+
+      trendCommentary = `Secara tren harian selama ${sortedDates.length} hari aktif, rata-rata penjualan mencapai ${formatSpokenIndonesianNumber(avgDaily, 2)} bio per hari. ` +
+        `Puncak penjualan tertinggi terjadi pada tanggal ${formatIndonesianFullDate(peakDate)} sebesar ${formatSpokenIndonesianNumber(dailyBioMap[peakDate], 2)} bio, ` +
+        `sedangkan volume terendah tercatat pada tanggal ${formatIndonesianFullDate(lowDate)} sebesar ${formatSpokenIndonesianNumber(dailyBioMap[lowDate], 2)} bio, dengan pergerakan tren akhir yang ${direction}.`;
+    }
+
+    const dominanceText = sumTspm >= sumPartner
+      ? `Produk pabrik TSPM mendominasi kontribusi sebesar ${pctTspm} persen atau ${formatSpokenIndonesianNumber(sumTspm, 2)} bio, dibandingkan produk Partner sebesar ${pctPartner} persen atau ${formatSpokenIndonesianNumber(sumPartner, 2)} bio.`
+      : `Produk Partner mendominasi kontribusi sebesar ${pctPartner} persen atau ${formatSpokenIndonesianNumber(sumPartner, 2)} bio, dibandingkan produk TSPM sebesar ${pctTspm} persen atau ${formatSpokenIndonesianNumber(sumTspm, 2)} bio.`;
+
+    return `Berikut ringkasan analisis performa penjualan Bio ${scopeText}, ${periodText}. ` +
+      `Total volume penjualan mencapai ${formatSpokenIndonesianNumber(sumBio, 2)} bio, atau setara dengan ${Math.round(sumPack).toLocaleString('id-ID')} pack, ` +
+      `dengan total nilai transaksi sebesar ${formatSpokenRupiah(sumAmt)} dari ${uniqueCount} item produk aktif. ` +
+      `${dominanceText} ` +
+      `${brandCommentary}` +
+      `${trendCommentary}`;
+  }
+
+  window.toggleSalesVoiceAnalysis = function () {
+    if (srState.isSpeakingAnalysis) {
+      window.stopSalesVoiceAnalysis();
+      return;
+    }
+
+    if (!srState.hasQueried || !srState.lastMetrics || srState.lastMetrics.totalRows === 0) {
+      if (typeof showToast === 'function') {
+        showToast('Klik tombol Inquiry terlebih dahulu sebelum memulai analisis suara.', 'warning');
+      }
+      return;
+    }
+
+    if (!('speechSynthesis' in window)) {
+      if (typeof showToast === 'function') {
+        showToast('Browser Anda tidak mendukung fitur suara (Speech Synthesis).', 'error');
+      }
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+    const scriptText = buildIndonesianAnalysisNarrative(srState.lastMetrics);
+    const utter = new SpeechSynthesisUtterance(scriptText);
+    utter.lang = 'id-ID';
+    utter.rate = 1.02;
+    utter.pitch = 1.0;
+    utter.volume = 1.0;
+
+    const voices = window.speechSynthesis.getVoices();
+    const idVoice =
+      voices.find(v => /id[-_]ID/i.test(v.lang) && /Google Bahasa Indonesia|Gadis|Damayanti|Ardi|Andika/i.test(v.name)) ||
+      voices.find(v => /id[-_]ID/i.test(v.lang)) ||
+      voices.find(v => /indonesian|bahasa/i.test(v.name));
+
+    if (idVoice) {
+      utter.voice = idVoice;
+    }
+
+    utter.onstart = () => updateVoiceAnalysisButtonUi(true);
+    utter.onend = () => updateVoiceAnalysisButtonUi(false);
+    utter.onerror = () => updateVoiceAnalysisButtonUi(false);
+
+    updateVoiceAnalysisButtonUi(true);
+    window.speechSynthesis.speak(utter);
+  };
+
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.getVoices();
   }
 
   function showLoadingOverlay(show) {
@@ -184,6 +374,12 @@
   function getTodayIsoString() {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+
+  function formatIsoToSlash(isoStr) {
+    if (!isoStr || !isoStr.includes('-')) return '-';
+    const [y, m, d] = isoStr.split('-');
+    return `${d}/${m}/${y}`;
   }
 
   function getMonthKeysInRange(dateFromIso, dateToIso) {
@@ -349,7 +545,7 @@
   };
 
   // =========================================================================
-  // INJECT & RESET TAMPILAN
+  // INJECT & RESET TAMPILAN (BIO SALES PERFORMANCE DASHBOARD + VOICE BUTTON)
   // =========================================================================
   function injectSalesReportSection() {
     if (document.getElementById('tab-salesreport')) return;
@@ -357,6 +553,7 @@
     if (!mainEl) return;
 
     const todayStr = getTodayIsoString();
+    const todaySlash = formatIsoToSlash(todayStr);
     const section = document.createElement('section');
     section.id = 'tab-salesreport';
     section.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-1.5 bg-[#F8FAFC]';
@@ -415,72 +612,132 @@
         </div>
       </div>
 
-      <!-- UNIFIED EXECUTIVE SUMMARY & VISUAL GRAPHICS PANEL -->
-      <div class="bg-white border border-slate-300 rounded-xs p-2 flex flex-col gap-1.5 text-[10px] shrink-0 shadow-2xs">
-        <!-- Strip Atas: 4 Metrik Utama -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pb-1.5 border-b border-slate-200">
-          <div class="bg-[#F8FAFC] border border-slate-200 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-            <span class="font-bold text-slate-500 truncate">TOTAL VOLUME BIO</span>
-            <span id="srRepKpiBio" class="font-mono font-extrabold text-teal-700 text-[11px] shrink-0">0,00</span>
-          </div>
-          <div class="bg-[#F8FAFC] border border-slate-200 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-            <span class="font-bold text-slate-500 truncate">TOTAL VOLUME PACK</span>
-            <span id="srRepKpiPack" class="font-mono font-extrabold text-blue-700 text-[11px] shrink-0">0</span>
-          </div>
-          <div class="bg-[#F8FAFC] border border-slate-200 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-            <span class="font-bold text-slate-500 truncate">TOTAL AMOUNT</span>
-            <span id="srRepKpiAmt" class="font-mono font-extrabold text-emerald-700 text-[11px] shrink-0">Rp 0</span>
-          </div>
-          <div class="bg-[#F8FAFC] border border-slate-200 rounded-xs px-2 py-1 flex items-center justify-between gap-1">
-            <span class="font-bold text-slate-500 truncate">PRODUCT ITEM</span>
-            <span id="srRepKpiProdItem" class="font-mono font-extrabold text-indigo-700 text-[11px] shrink-0">0</span>
+      <!-- BIO SALES PERFORMANCE DASHBOARD (EXECUTIVE SUMMARY + CHARTS + VOICE ANALYSIS) -->
+      <div class="bg-[#F8FAFC] border border-slate-300 rounded-md p-2.5 flex flex-col gap-2 text-[10px] shrink-0 shadow-2xs">
+        <!-- Header Dashboard -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-[11px] font-black tracking-wide text-slate-800 uppercase">BIO SALES PERFORMANCE DASHBOARD</span>
+          <div class="flex items-center gap-2">
+            <!-- Tombol Sound Start Analysis (Bahasa Indonesia Fasih) -->
+            <button type="button" id="srRepVoiceAnalysisBtn" onclick="toggleSalesVoiceAnalysis()"
+              title="Dengarkan analisis performa penjualan dalam Bahasa Indonesia"
+              class="px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369A1] text-white border border-sky-600 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
+              <span id="srRepVoiceIcon">🔊</span>
+              <span id="srRepVoiceLabel">Start Analysis</span>
+            </button>
+
+            <!-- Pill Periode Tanggal -->
+            <span id="srRepDashPeriodPill" class="px-2.5 py-1 bg-white border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-600 flex items-center gap-1.5 shadow-2xs">
+              <span>📅</span>
+              <span>${todaySlash} - ${todaySlash} (1d)</span>
+            </span>
           </div>
         </div>
 
-        <!-- Baris Grafik Terpadu (3 Kolom: Pie Chart Factory | Brand Breakdown | Combo Bar + Line Daily Trend) -->
+        <!-- Baris 1: 4 Kartu KPI dengan Ikon -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <!-- KPI 1: TOTAL VOLUME BIO -->
+          <div class="bg-white border border-slate-200/90 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+            <div class="w-8 h-8 rounded-full bg-teal-50 border border-teal-100 text-teal-600 flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
+              <div id="srRepKpiBio" class="font-mono font-black text-slate-800 text-[15px] leading-tight">0,00</div>
+              <div class="text-[8.5px] font-semibold text-teal-600 truncate">Total Bio Volume</div>
+            </div>
+          </div>
+
+          <!-- KPI 2: TOTAL VOLUME PACK -->
+          <div class="bg-white border border-slate-200/90 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+            <div class="w-8 h-8 rounded-full bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                <line x1="12" y1="22.08" x2="12" y2="12" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
+              <div id="srRepKpiPack" class="font-mono font-black text-slate-800 text-[15px] leading-tight">0</div>
+              <div id="srRepKpiTrxSub" class="text-[8.5px] font-semibold text-blue-600 truncate">0 transactions</div>
+            </div>
+          </div>
+
+          <!-- KPI 3: TOTAL AMOUNT -->
+          <div class="bg-white border border-slate-200/90 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+            <div class="w-8 h-8 rounded-full bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <line x1="12" y1="1" x2="12" y2="23" />
+                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">TOTAL AMOUNT</div>
+              <div id="srRepKpiAmt" class="font-mono font-black text-emerald-600 text-[15px] leading-tight truncate">Rp 0</div>
+              <div class="text-[8.5px] font-semibold text-slate-400 truncate">Gross Revenue</div>
+            </div>
+          </div>
+
+          <!-- KPI 4: PRODUCT ITEM -->
+          <div class="bg-white border border-slate-200/90 rounded-md px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+            <div class="w-8 h-8 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                <line x1="7" y1="7" x2="7.01" y2="7" />
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="text-[9px] font-bold text-slate-400 uppercase tracking-wider truncate">PRODUCT ITEM</div>
+              <div id="srRepKpiProdItem" class="font-mono font-black text-slate-800 text-[15px] leading-tight">0</div>
+              <div class="text-[8.5px] font-semibold text-slate-400 truncate">Active SKUs</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Baris 2: 3 Panel Grafik Visual -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-stretch">
-          <!-- 1. Factory Contribution (PIE CHART) -->
-          <div class="lg:col-span-3 bg-[#F8FAFC] border border-slate-200 rounded-xs px-2.5 py-1.5 flex flex-col justify-between">
-            <div class="flex items-center justify-between">
-              <span class="font-extrabold text-[#2B547E] tracking-wide uppercase text-[9.5px]">Factory Contribution (Bio)</span>
-            </div>
-            <div class="flex items-center gap-2.5 my-auto pt-1">
-              <div id="srRepFactoryPieBox" class="w-16 h-16 shrink-0 flex items-center justify-center">
-                <svg viewBox="0 0 36 36" class="w-16 h-16 -rotate-90">
-                  <circle cx="18" cy="18" r="14" fill="transparent" stroke="#E2E8F0" stroke-width="7"></circle>
+          <!-- Panel 1: FACTORY CONTRIBUTION (DONUT PIE CHART DENGAN TOTAL BIO DI TENGAH) -->
+          <div class="lg:col-span-3 bg-white border border-slate-200/90 rounded-md px-3 py-2 flex flex-col justify-between shadow-2xs">
+            <div class="text-[9.5px] font-extrabold text-slate-700 uppercase tracking-wide">FACTORY CONTRIBUTION (BIO)</div>
+            <div id="srRepFactoryPieBox" class="flex-1 flex items-center justify-center py-0.5">
+              <div class="flex items-center gap-2">
+                <span class="text-[9.5px] font-bold text-amber-600">PARTNER<br>0,0%</span>
+                <svg viewBox="0 0 42 42" class="w-20 h-20">
+                  <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#E2E8F0" stroke-width="5"></circle>
+                  <text x="21" y="20" text-anchor="middle" font-size="6.5" font-weight="800" fill="#1E293B">0,00</text>
+                  <text x="21" y="26" text-anchor="middle" font-size="3.4" font-weight="700" fill="#94A3B8">TOTAL BIO</text>
                 </svg>
+                <span class="text-[9.5px] font-bold text-blue-600">TSPM<br>0,0%</span>
               </div>
-              <div class="flex-1 min-w-0 space-y-1 text-[9.5px]">
-                <div class="flex items-center justify-between gap-1">
-                  <span class="flex items-center gap-1 font-bold text-slate-700"><span class="w-2 h-2 rounded-full bg-sky-600 inline-block"></span>TSPM</span>
-                  <span id="srRepPieTspmText" class="font-mono font-extrabold text-sky-700">0,00 (0,0%)</span>
-                </div>
-                <div class="flex items-center justify-between gap-1">
-                  <span class="flex items-center gap-1 font-bold text-slate-700"><span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>PARTNER</span>
-                  <span id="srRepPiePartnerText" class="font-mono font-extrabold text-amber-600">0,00 (0,0%)</span>
-                </div>
-              </div>
+            </div>
+            <div class="flex items-center justify-center gap-3 text-[9px] font-bold text-slate-600 pt-0.5 border-t border-slate-100">
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#2563EB] inline-block"></span><span id="srRepLegendTspm">TSPM: 0,00 (0,0%)</span></span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#F59E0B] inline-block"></span><span id="srRepLegendPartner">PARTNER: 0,00 (0,0%)</span></span>
             </div>
           </div>
 
-          <!-- 2. Brand Family Summary & Share Chart (ESSE, JUARA, OTHER TSPM, WIN, CLIMAX, OTHER PARTNER) -->
-          <div class="lg:col-span-4 bg-[#F8FAFC] border border-slate-200 rounded-xs px-2.5 py-1.5 flex flex-col justify-between">
+          <!-- Panel 2: VOLUME & SHARE BY BRAND (BIO) DENGAN BADGE TSPM / PARTNER -->
+          <div class="lg:col-span-4 bg-white border border-slate-200/90 rounded-md px-3 py-2 flex flex-col justify-between shadow-2xs">
             <div class="flex items-center justify-between mb-1">
-              <span class="font-extrabold text-[#2B547E] tracking-wide uppercase text-[9.5px]">Volume &amp; Share By Brand (Bio)</span>
-              <span class="text-[8.5px] text-slate-400 font-semibold">Bio / %</span>
+              <span class="text-[9.5px] font-extrabold text-slate-700 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND (BIO)</span>
+              <span class="text-[9px] text-slate-400 font-semibold">Bio / %</span>
             </div>
-            <div id="srRepBrandChartBox" class="grid grid-cols-1 gap-y-0.5 text-[9px]">
-              <div class="text-slate-400 text-center py-2">Klik Inquiry untuk menampilkan grafik...</div>
+            <div id="srRepBrandChartBox" class="grid grid-cols-1 gap-y-1 text-[9.5px] my-auto">
+              <div class="text-slate-400 text-center py-3">Klik Inquiry untuk menampilkan grafik...</div>
             </div>
           </div>
 
-          <!-- 3. Daily Volume Trend (Combo Bar + Line Trend + Tanggal di Bawah) -->
-          <div class="lg:col-span-5 bg-[#F8FAFC] border border-slate-200 rounded-xs px-2.5 py-1.5 flex flex-col justify-between">
+          <!-- Panel 3: DAILY VOLUME TREND (BAR + SMOOTH CURVE LINE BIO) -->
+          <div class="lg:col-span-5 bg-white border border-slate-200/90 rounded-md px-3 py-2 flex flex-col justify-between shadow-2xs">
             <div class="flex items-center justify-between mb-0.5">
-              <span class="font-extrabold text-[#2B547E] tracking-wide uppercase text-[9.5px]">Daily Volume Trend (Bar + Line Bio)</span>
-              <span id="srRepTrendRangeLabel" class="text-[8.5px] font-mono text-slate-500">-</span>
+              <span class="text-[9.5px] font-extrabold text-slate-700 uppercase tracking-wide">DAILY VOLUME TREND (BAR + LINE BIO)</span>
+              <span id="srRepTrendRangeLabel" class="text-[9px] font-mono font-semibold text-slate-400">-</span>
             </div>
-            <div id="srRepDailyChartBox" class="w-full h-[76px] flex items-center justify-center">
+            <div id="srRepDailyChartBox" class="w-full h-[92px] flex items-center justify-center">
               <span class="text-[9px] text-slate-400">Menunggu data Inquiry...</span>
             </div>
           </div>
@@ -506,7 +763,7 @@
       </div>
 
       <!-- Frame Tabel Utama + Retrieve Loading Overlay -->
-      <div class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+      <div class="relative w-full flex-1 min-h-[200px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="srRepLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 backdrop-blur-[2px] flex-col items-center justify-center gap-2.5 px-4">
           <div class="relative w-20 h-20 flex items-center justify-center">
             <div class="absolute inset-0 rounded-full border-4 border-sky-200/70 border-t-[#0284C7] border-r-[#22C55E] animate-spin shadow-[0_0_15px_rgba(14,165,233,0.35)]"></div>
@@ -569,136 +826,177 @@
   }
 
   // =========================================================================
-  // RENDER GRAFIK TERPADU: PIE CHART + BRAND BARS + COMBO BAR & LINE TREND
+  // RENDER GRAFIK DASHBOARD: DONUT PIE + BRAND BARS + SMOOTH LINE & BAR CHART
   // =========================================================================
   function renderUnifiedAnalyticsCharts(metrics) {
     const {
       sumBio, sumTspm, sumPartner,
       sumEsse, sumJuara, sumOtherTspm,
       sumWin, sumClimax, sumOtherPartner,
-      dailyBioMap
+      dailyBioMap, dateFrom, dateTo
     } = metrics;
 
-    // 1. Factory Contribution PIE CHART (SVG)
+    const sortedDates = Object.keys(dailyBioMap || {}).sort();
+    const dayCount = sortedDates.length || 1;
+    const dispFrom = sortedDates.length > 0 ? formatIsoToSlash(sortedDates[0]) : formatIsoToSlash(dateFrom);
+    const dispTo = sortedDates.length > 0 ? formatIsoToSlash(sortedDates[sortedDates.length - 1]) : formatIsoToSlash(dateTo);
+
+    const periodPill = document.getElementById('srRepDashPeriodPill');
+    if (periodPill) {
+      periodPill.innerHTML = `<span>📅</span><span>${dispFrom} - ${dispTo} (${dayCount}d)</span>`;
+    }
+
+    // 1. FACTORY CONTRIBUTION DONUT CHART (DENGAN TOTAL BIO DI TENGAH)
     const factoryTotal = (sumTspm + sumPartner) || sumBio || 0;
     const pctTspm = factoryTotal > 0 ? (sumTspm / factoryTotal) * 100 : 0;
     const pctPartner = factoryTotal > 0 ? (sumPartner / factoryTotal) * 100 : 0;
 
     const pieBox = document.getElementById('srRepFactoryPieBox');
-    const tspmTxt = document.getElementById('srRepPieTspmText');
-    const partnerTxt = document.getElementById('srRepPiePartnerText');
+    const legendTspm = document.getElementById('srRepLegendTspm');
+    const legendPartner = document.getElementById('srRepLegendPartner');
 
-    if (tspmTxt) tspmTxt.textContent = `${formatBioNumber(sumTspm)} (${formatPercent(pctTspm)})`;
-    if (partnerTxt) partnerTxt.textContent = `${formatBioNumber(sumPartner)} (${formatPercent(pctPartner)})`;
+    if (legendTspm) legendTspm.textContent = `TSPM: ${formatBioNumber(sumTspm)} (${formatPercent(pctTspm)})`;
+    if (legendPartner) legendPartner.textContent = `PARTNER: ${formatBioNumber(sumPartner)} (${formatPercent(pctPartner)})`;
 
     if (pieBox) {
-      if (factoryTotal <= 0) {
-        pieBox.innerHTML = `
-          <svg viewBox="0 0 36 36" class="w-16 h-16 -rotate-90">
-            <circle cx="18" cy="18" r="9" fill="transparent" stroke="#E2E8F0" stroke-width="18"></circle>
-          </svg>
-        `;
-      } else {
-        const radius = 9;
-        const circumference = 2 * Math.PI * radius;
-        const tspmLen = (pctTspm / 100) * circumference;
-        const partnerLen = (pctPartner / 100) * circumference;
+      const r = 15.9155; // keliling lingkaran tepat = 100
+      const tspmDash = factoryTotal > 0 ? pctTspm : 0;
+      const partnerDash = factoryTotal > 0 ? pctPartner : 0;
 
-        pieBox.innerHTML = `
-          <svg viewBox="0 0 36 36" class="w-16 h-16 -rotate-90 drop-shadow-2xs">
+      pieBox.innerHTML = `
+        <div class="flex items-center justify-center gap-2 w-full">
+          <div class="text-right leading-tight shrink-0">
+            <div class="text-[8px] font-bold text-slate-400 uppercase">PARTNER</div>
+            <div class="font-mono font-extrabold text-[10px] text-amber-600">${formatPercent(pctPartner)}</div>
+          </div>
+
+          <svg viewBox="0 0 42 42" class="w-[82px] h-[82px] shrink-0">
             <title>TSPM: ${formatBioNumber(sumTspm)} (${formatPercent(pctTspm)}) | PARTNER: ${formatBioNumber(sumPartner)} (${formatPercent(pctPartner)})</title>
-            <circle cx="18" cy="18" r="${radius}" fill="transparent" stroke="#F59E0B" stroke-width="18"
-              stroke-dasharray="${partnerLen.toFixed(2)} ${circumference.toFixed(2)}"
-              stroke-dashoffset="${(-tspmLen).toFixed(2)}"></circle>
-            <circle cx="18" cy="18" r="${radius}" fill="transparent" stroke="#0284C7" stroke-width="18"
-              stroke-dasharray="${tspmLen.toFixed(2)} ${circumference.toFixed(2)}"
-              stroke-dashoffset="0"></circle>
-            <circle cx="18" cy="18" r="17.2" fill="none" stroke="#FFFFFF" stroke-width="0.8"></circle>
+            <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#E2E8F0" stroke-width="5.2"></circle>
+            ${factoryTotal > 0 ? `
+              <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#F59E0B" stroke-width="5.2"
+                stroke-dasharray="${partnerDash.toFixed(2)} ${(100 - partnerDash).toFixed(2)}"
+                stroke-dashoffset="${(25 - tspmDash).toFixed(2)}"></circle>
+              <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#2563EB" stroke-width="5.2"
+                stroke-dasharray="${tspmDash.toFixed(2)} ${(100 - tspmDash).toFixed(2)}"
+                stroke-dashoffset="25"></circle>
+            ` : ''}
+            <text x="21" y="20.2" text-anchor="middle" font-size="5.6" font-family="monospace" font-weight="800" fill="#1E293B">${formatBioNumber(sumBio)}</text>
+            <text x="21" y="25.5" text-anchor="middle" font-size="3.1" font-weight="700" fill="#94A3B8">TOTAL BIO</text>
           </svg>
-        `;
-      }
+
+          <div class="text-left leading-tight shrink-0">
+            <div class="text-[8px] font-bold text-slate-400 uppercase">TSPM</div>
+            <div class="font-mono font-extrabold text-[10px] text-blue-600">${formatPercent(pctTspm)}</div>
+          </div>
+        </div>
+      `;
     }
 
-    // 2. Brand Family Summary & Horizontal Bars (Urutan: ESSE -> JUARA -> OTHER TSPM -> WIN -> CLIMAX -> OTHER PARTNER)
+    // 2. VOLUME & SHARE BY BRAND (BIO) DENGAN BADGE TSPM / PARTNER
     const brandBox = document.getElementById('srRepBrandChartBox');
     if (brandBox) {
       const items = [
-        { name: 'ESSE', val: sumEsse, color: 'bg-sky-600' },
-        { name: 'JUARA', val: sumJuara, color: 'bg-blue-500' },
-        { name: 'OTHER TSPM', val: sumOtherTspm, color: 'bg-cyan-600' },
-        { name: 'WIN', val: sumWin, color: 'bg-amber-500' },
-        { name: 'CLIMAX', val: sumClimax, color: 'bg-orange-500' },
-        { name: 'OTHER PARTNER', val: sumOtherPartner, color: 'bg-rose-500' }
+        { name: 'ESSE', group: 'TSPM', val: sumEsse, barColor: 'bg-[#2563EB]', badgeCls: 'bg-blue-50 text-blue-600 border-blue-200' },
+        { name: 'JUARA', group: 'TSPM', val: sumJuara, barColor: 'bg-[#2563EB]', badgeCls: 'bg-blue-50 text-blue-600 border-blue-200' },
+        { name: 'OTHER TSPM', group: 'TSPM', val: sumOtherTspm, barColor: 'bg-[#3B82F6]', badgeCls: 'bg-blue-50 text-blue-600 border-blue-200' },
+        { name: 'WIN', group: 'PARTNER', val: sumWin, barColor: 'bg-[#F59E0B]', badgeCls: 'bg-amber-50 text-amber-600 border-amber-200' },
+        { name: 'CLIMAX', group: 'PARTNER', val: sumClimax, barColor: 'bg-[#F59E0B]', badgeCls: 'bg-amber-50 text-amber-600 border-amber-200' },
+        { name: 'OTHER PARTNER', group: 'PARTNER', val: sumOtherPartner, barColor: 'bg-[#F97316]', badgeCls: 'bg-amber-50 text-amber-600 border-amber-200' }
       ];
       const baseTotal = sumBio || 1;
       brandBox.innerHTML = items.map(it => {
         const pct = sumBio > 0 ? (it.val / baseTotal) * 100 : 0;
+        const pctText = pct > 0 && pct < 1 ? '(<1%)' : `(${Math.round(pct)}%)`;
         return `
-          <div class="flex items-center gap-1.5 min-w-0 leading-tight">
-            <span class="w-[86px] font-bold text-slate-600 truncate shrink-0" title="${it.name}">${it.name}</span>
-            <div class="flex-1 h-2 bg-slate-200/80 rounded-xs overflow-hidden">
-              <div class="h-full ${it.color} transition-all duration-300" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <div class="w-[125px] flex items-center gap-1 shrink-0 min-w-0">
+              <span class="font-extrabold text-slate-700 truncate text-[9px]" title="${it.name}">${it.name}</span>
+              <span class="px-1 py-0 text-[7.5px] font-extrabold border rounded-xs leading-tight shrink-0 ${it.badgeCls}">${it.group}</span>
             </div>
-            <span class="w-12 text-right font-mono font-extrabold text-slate-800 shrink-0">${formatBioNumber(it.val)}</span>
-            <span class="w-9 text-right font-mono text-slate-500 shrink-0">(${pct.toFixed(0)}%)</span>
+            <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full ${it.barColor} rounded-full transition-all duration-300" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+            </div>
+            <span class="w-12 text-right font-mono font-extrabold text-slate-800 text-[9px] shrink-0">${formatBioNumber(it.val)}</span>
+            <span class="w-8 text-right font-mono text-slate-400 text-[8.5px] shrink-0">${pctText}</span>
           </div>
         `;
       }).join('');
     }
 
-    // 3. Daily Volume Trend: Combo Bar + Line Trend + Tanggal di Bawah
+    // 3. DAILY VOLUME TREND: Y-AXIS GRID + LIGHT BLUE BARS + SMOOTH CURVED LINE + DATES
     const dailyBox = document.getElementById('srRepDailyChartBox');
     const trendLbl = document.getElementById('srRepTrendRangeLabel');
     if (dailyBox) {
-      const sortedDates = Object.keys(dailyBioMap || {}).sort();
       if (sortedDates.length === 0) {
         if (trendLbl) trendLbl.textContent = '-';
         dailyBox.innerHTML = `<span class="text-[9px] text-slate-400">Tidak ada data harian</span>`;
       } else {
-        const firstD = sortedDates[0].split('-').reverse().join('/');
-        const lastD = sortedDates[sortedDates.length - 1].split('-').reverse().join('/');
-        if (trendLbl) trendLbl.textContent = `${firstD} - ${lastD} (${sortedDates.length}d)`;
+        if (trendLbl) trendLbl.textContent = `${dispFrom} - ${dispTo} (${dayCount}d)`;
 
         const n = sortedDates.length;
-        const maxVal = Math.max(...sortedDates.map(d => dailyBioMap[d] || 0), 0.01);
+        const rawMax = Math.max(...sortedDates.map(d => dailyBioMap[d] || 0), 1);
+        const stepUnit = rawMax <= 10 ? 2 : (rawMax <= 50 ? 10 : (rawMax <= 200 ? 50 : 100));
+        const yMax = Math.ceil(rawMax / stepUnit) * stepUnit;
+        const yTicks = [0, Math.round(yMax / 3), Math.round((yMax * 2) / 3), yMax];
 
-        const svgW = Math.max(260, n * 24);
-        const svgH = 74;
-        const padLeft = 8;
-        const padRight = 8;
+        const svgW = Math.max(320, n * 28);
+        const svgH = 92;
+        const padLeft = 24;
+        const padRight = 10;
         const padTop = 10;
-        const padBottom = 16;
+        const padBottom = 18;
         const chartW = svgW - padLeft - padRight;
         const chartH = svgH - padTop - padBottom;
         const slotW = chartW / n;
-        const barW = Math.min(16, Math.max(4, slotW * 0.56));
-        const labelStep = n <= 12 ? 1 : (n <= 20 ? 2 : 3);
+        const barW = Math.min(20, Math.max(5, slotW * 0.52));
+        const labelStep = n <= 14 ? 1 : (n <= 24 ? 2 : 3);
 
         const points = sortedDates.map((d, idx) => {
           const val = dailyBioMap[d] || 0;
           const cx = padLeft + idx * slotW + slotW / 2;
-          const barH = Math.max(2, (val / maxVal) * chartH);
+          const barH = Math.max(2, (val / yMax) * chartH);
           const cy = padTop + (chartH - barH);
           const ddmm = `${d.slice(8, 10)}/${d.slice(5, 7)}`;
           const fullDate = d.split('-').reverse().join('/');
           return { d, val, cx, cy, barH, ddmm, fullDate, idx };
         });
 
-        const polylineStr = points.map(p => `${p.cx.toFixed(1)},${p.cy.toFixed(1)}`).join(' ');
+        // Garis horizontal grid & label Y-axis
+        const gridSvg = yTicks.map(tVal => {
+          const gy = padTop + chartH - (tVal / yMax) * chartH;
+          return `
+            <line x1="${padLeft}" y1="${gy.toFixed(1)}" x2="${svgW - padRight}" y2="${gy.toFixed(1)}" stroke="#F1F5F9" stroke-width="0.9" />
+            <text x="${padLeft - 4}" y="${(gy + 2.5).toFixed(1)}" text-anchor="end" font-size="7" font-family="monospace" fill="#94A3B8">${tVal}</text>
+          `;
+        }).join('');
 
+        // Batang biru muda
         const barsSvg = points.map(p => `
           <rect x="${(p.cx - barW / 2).toFixed(1)}" y="${p.cy.toFixed(1)}" width="${barW.toFixed(1)}" height="${p.barH.toFixed(1)}"
-            rx="1" fill="#BAE6FD" stroke="#38BDF8" stroke-width="0.6">
+            rx="1.5" fill="#DBEAFE" stroke="#BFDBFE" stroke-width="0.6">
             <title>${p.fullDate}: ${formatBioNumber(p.val)} Bio</title>
           </rect>
         `).join('');
 
-        const lineSvg = points.length > 1
-          ? `<polyline fill="none" stroke="#0284C7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${polylineStr}" />`
+        // Kurva halus (Smooth Cubic Bezier Path) di atas batang
+        let smoothPath = '';
+        if (points.length > 1) {
+          smoothPath = `M ${points[0].cx.toFixed(1)} ${points[0].cy.toFixed(1)}`;
+          for (let i = 0; i < points.length - 1; i++) {
+            const p0 = points[i];
+            const p1 = points[i + 1];
+            const midX = ((p0.cx + p1.cx) / 2).toFixed(1);
+            smoothPath += ` C ${midX} ${p0.cy.toFixed(1)}, ${midX} ${p1.cy.toFixed(1)}, ${p1.cx.toFixed(1)} ${p1.cy.toFixed(1)}`;
+          }
+        }
+
+        const lineSvg = smoothPath
+          ? `<path d="${smoothPath}" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round" />`
           : '';
 
         const dotsSvg = points.map(p => `
-          <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.3" fill="#0F172A" stroke="#38BDF8" stroke-width="1">
+          <circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="1">
             <title>${p.fullDate}: ${formatBioNumber(p.val)} Bio</title>
           </circle>
         `).join('');
@@ -706,12 +1004,12 @@
         const labelsSvg = points.map(p => {
           const showLbl = (p.idx % labelStep === 0) || (p.idx === n - 1);
           if (!showLbl) return '';
-          return `<text x="${p.cx.toFixed(1)}" y="${svgH - 3}" text-anchor="middle" font-size="7.5" font-family="monospace" font-weight="700" fill="#475569">${p.ddmm}</text>`;
+          return `<text x="${p.cx.toFixed(1)}" y="${svgH - 4}" text-anchor="middle" font-size="7.5" font-family="monospace" font-weight="700" fill="#64748B">${p.ddmm}</text>`;
         }).join('');
 
         dailyBox.innerHTML = `
           <svg viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none" class="w-full h-full overflow-visible">
-            <line x1="${padLeft}" y1="${padTop + chartH}" x2="${svgW - padRight}" y2="${padTop + chartH}" stroke="#CBD5E1" stroke-width="0.8" />
+            ${gridSvg}
             ${barsSvg}
             ${lineSvg}
             ${dotsSvg}
@@ -853,10 +1151,12 @@
   };
 
   window.resetSalesDetailViewState = function () {
+    window.stopSalesVoiceAnalysis();
     srState.renderToken += 1;
     srState.filteredRecords = [];
     srState.loadedCount = 0;
     srState.hasQueried = false;
+    srState.lastMetrics = null;
     showLoadingOverlay(false);
 
     Object.keys(srState.multiFilters).forEach(k => {
@@ -877,10 +1177,12 @@
 
     const bioEl = document.getElementById('srRepKpiBio');
     const packEl = document.getElementById('srRepKpiPack');
+    const trxSubEl = document.getElementById('srRepKpiTrxSub');
     const prodEl = document.getElementById('srRepKpiProdItem');
     const amtEl = document.getElementById('srRepKpiAmt');
     if (bioEl) bioEl.textContent = '0,00';
     if (packEl) packEl.textContent = '0';
+    if (trxSubEl) trxSubEl.textContent = '0 transactions';
     if (prodEl) prodEl.textContent = '0';
     if (amtEl) amtEl.textContent = 'Rp 0';
 
@@ -888,7 +1190,7 @@
       sumBio: 0, sumTspm: 0, sumPartner: 0,
       sumEsse: 0, sumJuara: 0, sumOtherTspm: 0,
       sumWin: 0, sumClimax: 0, sumOtherPartner: 0,
-      dailyBioMap: {}
+      dailyBioMap: {}, dateFrom: todayStr, dateTo: todayStr
     });
 
     const showingEl = document.getElementById('srRepShowingLabel');
@@ -983,6 +1285,7 @@
   window.runSalesReportInquiry = async function (appendMore = false) {
     injectSalesReportSection();
     ensureWakeupAudioEl();
+    window.stopSalesVoiceAnalysis();
 
     const inqBtn = document.getElementById('srRepInquiryBtn');
     const inqLbl = document.getElementById('srRepInquiryLabel');
@@ -1121,15 +1424,19 @@
 
       document.getElementById('srRepKpiBio').textContent = formatBioNumber(sumBio);
       document.getElementById('srRepKpiPack').textContent = String(Math.round(sumPack));
+      document.getElementById('srRepKpiTrxSub').textContent = `${totalMatched.toLocaleString('id-ID')} transactions`;
       document.getElementById('srRepKpiAmt').textContent = 'Rp ' + sumAmt.toLocaleString('id-ID');
       document.getElementById('srRepKpiProdItem').textContent = uniqueProductSet.size.toLocaleString('id-ID');
 
-      renderUnifiedAnalyticsCharts({
-        sumBio, sumTspm, sumPartner,
+      srState.lastMetrics = {
+        sumBio, sumPack, sumAmt, uniqueCount: uniqueProductSet.size,
+        sumTspm, sumPartner,
         sumEsse, sumJuara, sumOtherTspm,
         sumWin, sumClimax, sumOtherPartner,
-        dailyBioMap
-      });
+        dailyBioMap, dateFrom, dateTo, totalRows: totalMatched
+      };
+
+      renderUnifiedAnalyticsCharts(srState.lastMetrics);
 
       srState.loadedCount = initialSliceCount;
 

@@ -15,7 +15,7 @@
     lastMetrics: null,
     isSpeakingAnalysis: false,
     voiceSessionToken: 0,
-    voiceSyncTimer: null,
+    segmentSafetyTimer: null,
     isDashboardShown: false, // Default HIDE sampai user klik Show
     multiFilters: {
       wh: new Set(),
@@ -52,105 +52,52 @@
   ];
 
   // =========================================================================
-  // CSS & MOUSE POINTER KEPALA PANAH TIPIS + THIN HIGHLIGHT BORDER (TANPA LABEL HITAM)
+  // CSS THIN HIGHLIGHT BORDER ONLY (TANPA MOUSE POINTER)
   // =========================================================================
-  function injectLaserPresentationStyles() {
-    if (document.getElementById('srRepLaserStyles')) return;
+  function injectHighlightStyles() {
+    if (document.getElementById('srRepHighlightStyles')) return;
     const styleEl = document.createElement('style');
-    styleEl.id = 'srRepLaserStyles';
+    styleEl.id = 'srRepHighlightStyles';
     styleEl.textContent = `
       .sr-laser-target {
         position: relative;
-        transition: box-shadow 0.16s ease-out, border-color 0.16s ease-out;
+        transition: box-shadow 0.14s ease-out, border-color 0.14s ease-out;
       }
       .sr-laser-active {
-        z-index: 30 !important;
+        z-index: 20 !important;
         border-color: #EF4444 !important;
-        box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.8), 0 3px 10px -2px rgba(239, 68, 68, 0.16) !important;
-      }
-      #srRepLaserOverlayLayer {
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        z-index: 2147483645;
-        display: none;
-        opacity: 0;
-        transition: opacity 0.15s ease;
-      }
-      #srRepLaserOverlayLayer.is-visible {
-        display: block !important;
-        opacity: 1 !important;
-      }
-      #srRepArrowPointer {
-        position: fixed;
-        width: 20px;
-        height: 20px;
-        margin-left: -2px;
-        margin-top: -2px;
-        filter: drop-shadow(0 1.5px 3px rgba(15, 23, 42, 0.35));
-        transition: left 0.14s cubic-bezier(0.2, 0.9, 0.3, 1), top 0.14s cubic-bezier(0.2, 0.9, 0.3, 1);
+        box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.85), 0 2px 8px -2px rgba(239, 68, 68, 0.18) !important;
       }
     `;
     document.head.appendChild(styleEl);
   }
 
-  function ensureLaserOverlayDom() {
-    injectLaserPresentationStyles();
-    let layer = document.getElementById('srRepLaserOverlayLayer');
-    if (!layer) {
-      const host = document.fullscreenElement || document.body;
-      host.insertAdjacentHTML('beforeend', `
-        <div id="srRepLaserOverlayLayer" aria-hidden="true">
-          <div id="srRepArrowPointer" style="left:50vw;top:30vh;">
-            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M4 3L19.5 11.2L12.3 13.4L9.2 20.3L4 3Z" fill="#EF4444" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>
-            </svg>
-          </div>
-        </div>
-      `);
-      layer = document.getElementById('srRepLaserOverlayLayer');
-    }
-    return layer;
-  }
-
-  function clearPresentationLaser() {
+  function clearAllHighlights() {
     document.querySelectorAll('.sr-laser-active').forEach(el => {
       el.classList.remove('sr-laser-active');
     });
-    const layer = document.getElementById('srRepLaserOverlayLayer');
-    if (layer) layer.classList.remove('is-visible');
   }
 
-  let currentHighlightedTargetId = '';
-
-  function pointPresentationLaserTo(targetId) {
-    const layer = ensureLaserOverlayDom();
+  function highlightDashboardTarget(targetId) {
+    document.querySelectorAll('.sr-laser-active').forEach(el => {
+      if (el.id !== targetId) el.classList.remove('sr-laser-active');
+    });
     const targetEl = document.getElementById(targetId);
-    const pointerEl = document.getElementById('srRepArrowPointer');
-
-    if (currentHighlightedTargetId !== targetId) {
-      document.querySelectorAll('.sr-laser-active').forEach(el => {
-        if (el.id !== targetId) el.classList.remove('sr-laser-active');
-      });
-      currentHighlightedTargetId = targetId;
+    if (targetEl) {
+      targetEl.classList.add('sr-laser-active');
     }
+  }
 
-    if (!targetEl || !layer) return;
-    targetEl.classList.add('sr-laser-active');
-
-    const rect = targetEl.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) return;
-
-    // Ujung kepala panah menunjuk sudut kiri-atas area target agar tidak menutupi teks/angka
-    const tx = rect.left + Math.min(14, rect.width * 0.15);
-    const ty = rect.top + Math.min(12, rect.height * 0.25);
-
-    if (pointerEl) {
-      pointerEl.style.left = `${tx}px`;
-      pointerEl.style.top = `${ty}px`;
-    }
-
-    layer.classList.add('is-visible');
+  // Pre-warm SpeechSynthesis agar tidak ada cold-start delay saat klik Start Analysis
+  function prewarmSpeechEngine() {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.getVoices();
+      const silentWarm = new SpeechSynthesisUtterance(' ');
+      silentWarm.volume = 0;
+      silentWarm.rate = 2;
+      window.speechSynthesis.speak(silentWarm);
+    } catch (_) {}
   }
 
   // =========================================================================
@@ -162,7 +109,7 @@
     const toggleBtn = document.getElementById('srRepDashToggleBtn');
     const iconEl = document.getElementById('srRepDashToggleIcon');
     const lblEl = document.getElementById('srRepDashToggleLabel');
-    const risingInline = document.getElementById('srRepRisingInlineBadge');
+    const trendHeaderBox = document.getElementById('srRepTrendHeaderBadges');
     const voiceBtn = document.getElementById('srRepVoiceAnalysisBtn');
 
     if (bodyEl) {
@@ -176,9 +123,9 @@
       }
     }
 
-    if (risingInline) {
-      risingInline.classList.toggle('hidden', !srState.isDashboardShown);
-      risingInline.classList.toggle('inline-flex', srState.isDashboardShown);
+    if (trendHeaderBox) {
+      trendHeaderBox.classList.toggle('hidden', !srState.isDashboardShown);
+      trendHeaderBox.classList.toggle('flex', srState.isDashboardShown);
     }
     if (voiceBtn) {
       voiceBtn.classList.toggle('hidden', !srState.isDashboardShown);
@@ -283,7 +230,7 @@
   }
 
   // =========================================================================
-  // HELPER PENGELOMPOKAN PERIODE (DAY / WEEK / MONTH / QUARTER + YoY) & RISING BRAND
+  // HELPER PERIODE (DAY/WEEK/MONTH/QUARTER) & TOP 10 BRAND TREND (NAIK & TURUN)
   // =========================================================================
   function getIsoWeekInfo(isoDateStr) {
     const [y, m, d] = isoDateStr.split('-').map(Number);
@@ -412,27 +359,20 @@
     };
   }
 
-  function computeRisingBrandTrends(brandDailyMap, sortedDates) {
+  // Menghitung Brand Naik Tren & Brand Turun Tren khusus dari TOP 10 Contribution Brand
+  function computeTop10BrandTrends(brandDailyMap, sortedDates) {
     const brands = Object.keys(brandDailyMap || {});
-    if (brands.length === 0) return { topRisingList: [], familyGrowthMap: {} };
-
-    if (!sortedDates || sortedDates.length < 2) {
-      const singleDaySorted = brands
-        .map(b => {
-          const dMap = brandDailyMap[b] || {};
-          const total = Object.values(dMap).reduce((a, c) => a + c, 0);
-          return { brand: b, firstHalf: 0, secondHalf: total, delta: total, growthPct: 100, total, isSingleDay: true };
-        })
-        .filter(x => x.total > 0)
-        .sort((a, b) => b.total - a.total);
-      return { topRisingList: singleDaySorted.slice(0, 3), familyGrowthMap: {} };
+    if (brands.length === 0) {
+      return { topRisingBrand: null, topDecliningBrand: null, familyGrowthMap: {}, isSingleDay: true };
     }
 
-    const midIdx = Math.floor(sortedDates.length / 2);
-    const firstDates = new Set(sortedDates.slice(0, midIdx));
-    const secondDates = new Set(sortedDates.slice(midIdx));
+    const isSingleDay = !sortedDates || sortedDates.length < 2;
+    const midIdx = isSingleDay ? 0 : Math.floor(sortedDates.length / 2);
+    const firstDates = isSingleDay ? new Set() : new Set(sortedDates.slice(0, midIdx));
+    const secondDates = isSingleDay ? new Set(sortedDates) : new Set(sortedDates.slice(midIdx));
 
-    const results = brands.map(b => {
+    // Hitung total kontribusi Bio per brand, lalu ambil TOP 10 Contribution Brand
+    const allBrandStats = brands.map(b => {
       const dMap = brandDailyMap[b] || {};
       let firstHalf = 0;
       let secondHalf = 0;
@@ -443,13 +383,35 @@
       const total = firstHalf + secondHalf;
       const delta = secondHalf - firstHalf;
       const growthPct = firstHalf > 0 ? (delta / firstHalf) * 100 : (secondHalf > 0 ? 100 : 0);
-      return { brand: b, firstHalf, secondHalf, delta, growthPct, total, isSingleDay: false };
-    });
+      return { brand: b, firstHalf, secondHalf, delta, growthPct, total, isSingleDay };
+    }).filter(x => x.total > 0);
 
-    const rising = results
-      .filter(r => r.delta > 0 && r.total > 0)
-      .sort((a, b) => b.delta - a.delta || b.growthPct - a.growthPct);
+    // Urutkan berdasarkan kontribusi total terbesar & ambil Top 10
+    const top10Brands = allBrandStats
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 10)
+      .map((item, idx) => ({ ...item, rank: idx + 1 }));
 
+    let topRisingBrand = null;
+    let topDecliningBrand = null;
+
+    if (isSingleDay) {
+      topRisingBrand = top10Brands[0] || null;
+      topDecliningBrand = top10Brands.length > 1 ? top10Brands[top10Brands.length - 1] : null;
+    } else {
+      const risingCandidates = top10Brands
+        .filter(x => x.delta > 0)
+        .sort((a, b) => b.delta - a.delta || b.growthPct - a.growthPct);
+
+      const decliningCandidates = top10Brands
+        .filter(x => x.delta < 0)
+        .sort((a, b) => a.delta - b.delta || a.growthPct - b.growthPct);
+
+      topRisingBrand = risingCandidates[0] || null;
+      topDecliningBrand = decliningCandidates[0] || null;
+    }
+
+    // Hitung arah tren per Family (ESSE, JUARA, OTHER TSPM, WIN, CLIMAX, OTHER PARTNER)
     const famBuckets = {
       ESSE: { first: 0, second: 0 },
       JUARA: { first: 0, second: 0 },
@@ -459,7 +421,7 @@
       'OTHER PARTNER': { first: 0, second: 0 }
     };
 
-    results.forEach(r => {
+    allBrandStats.forEach(r => {
       const up = r.brand.toUpperCase();
       let key = 'OTHER TSPM';
       if (up.includes('ESSE')) key = 'ESSE';
@@ -478,11 +440,11 @@
       familyGrowthMap[k] = { delta, pct };
     });
 
-    return { topRisingList: rising.slice(0, 3), familyGrowthMap };
+    return { topRisingBrand, topDecliningBrand, familyGrowthMap, isSingleDay };
   }
 
   // =========================================================================
-  // AI VOICE ANALYSIS (SINGLE CONTINUOUS STREAM + REAL-TIME BOUNDARY SYNC)
+  // AI VOICE ANALYSIS (ZERO-DELAY CHAINED UTTERANCES + EXACT ONSTART SYNC)
   // =========================================================================
   function updateVoiceAnalysisButtonUi(isSpeaking) {
     srState.isSpeakingAnalysis = isSpeaking;
@@ -506,18 +468,17 @@
 
   window.stopSalesVoiceAnalysis = function () {
     srState.voiceSessionToken += 1;
-    if (srState.voiceSyncTimer) {
-      clearInterval(srState.voiceSyncTimer);
-      srState.voiceSyncTimer = null;
+    if (srState.segmentSafetyTimer) {
+      clearTimeout(srState.segmentSafetyTimer);
+      srState.segmentSafetyTimer = null;
     }
     window.__srActiveUtterance = null;
-    currentHighlightedTargetId = '';
     try {
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
     } catch (_) {}
-    clearPresentationLaser();
+    clearAllHighlights();
     updateVoiceAnalysisButtonUi(false);
   };
 
@@ -550,60 +511,67 @@
     return `${Number(d)} ${MONTH_NAMES_ID[Number(m) - 1] || m} ${y}`;
   }
 
-  function buildIndonesianAnalysisTimeline(m) {
+  function buildIndonesianAnalysisSegments(m) {
     const {
       sumBio, sumPack, sumAmt, uniqueCount,
       sumTspm, sumPartner,
       sumEsse, sumJuara, sumOtherTspm,
       sumWin, sumClimax, sumOtherPartner,
-      dailyBioMap, dateFrom, dateTo, totalRows, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear, risingBrands
+      dailyBioMap, dateFrom, dateTo, totalRows,
+      ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
+      topRisingBrand, topDecliningBrand
     } = m;
 
-    const rawSegments = [];
+    const segments = [];
     const trendData = buildAggregatedTrendSeries(dailyBioMap, dateFrom, dateTo);
 
     const selWh = Array.from(srState.multiFilters.wh);
     const selReg = Array.from(srState.multiFilters.region);
     const scopeText = selWh.length > 0
-      ? `untuk warehouse ${selWh.join(', ')}`
-      : (selReg.length > 0 ? `untuk region ${selReg.join(', ')}` : 'untuk seluruh wilayah');
+      ? `warehouse ${selWh.join(', ')}`
+      : (selReg.length > 0 ? `region ${selReg.join(', ')}` : 'seluruh wilayah');
 
     const periodText = dateFrom === dateTo
       ? `tanggal ${formatIndonesianFullDate(dateFrom)}`
       : `periode ${formatIndonesianFullDate(dateFrom)} hingga ${formatIndonesianFullDate(dateTo)}`;
 
-    rawSegments.push({
+    // 1. Kartu Total Volume Bio
+    segments.push({
       targetId: 'srRepCardBio',
-      text: `Ringkasan performa penjualan Bio ${scopeText}, ${periodText}, mencapai ${formatSpokenIndonesianNumber(sumBio, 2)} bio.`
+      text: `Performa penjualan Bio ${scopeText}, ${periodText}, mencapai ${formatSpokenIndonesianNumber(sumBio, 2)} bio.`
     });
 
-    rawSegments.push({
+    // 2. Kartu Total Volume Pack
+    segments.push({
       targetId: 'srRepCardPack',
-      text: `Atau setara ${Math.round(sumPack).toLocaleString('id-ID')} pack dari ${totalRows.toLocaleString('id-ID')} transaksi.`
+      text: `Setara dengan ${Math.round(sumPack).toLocaleString('id-ID')} pack dari ${totalRows.toLocaleString('id-ID')} transaksi.`
     });
 
-    rawSegments.push({
+    // 3. Kartu Total Amount
+    segments.push({
       targetId: 'srRepCardAmt',
-      text: `Total pendapatan sebesar ${formatSpokenRupiah(sumAmt)} dari ${uniqueCount} item produk aktif.`
+      text: `Total nilai pendapatan mencapai ${formatSpokenRupiah(sumAmt)} dari ${uniqueCount} item produk aktif.`
     });
 
+    // 4. Badge YTD vs YTD Last Year
     if (ytdBio > 0 || ytdLastYearBio > 0) {
       if (ytdLastYearBio > 0) {
         const yoyDiffPct = ((ytdBio - ytdLastYearBio) / ytdLastYearBio) * 100;
         const pctAbs = Math.abs(yoyDiffPct).toFixed(1).replace('.', ',');
         const dirWord = yoyDiffPct >= 0 ? `naik ${pctAbs} persen` : `turun ${pctAbs} persen`;
-        rawSegments.push({
+        segments.push({
           targetId: 'srRepYtdBadge',
-          text: `Secara year to date, tahun ${ytdYear} tercatat ${formatSpokenIndonesianNumber(ytdBio, 2)} bio dibanding tahun ${ytdPrevYear} sebesar ${formatSpokenIndonesianNumber(ytdLastYearBio, 2)} bio, atau ${dirWord}.`
+          text: `Secara year to date, tahun ${ytdYear} tercatat ${formatSpokenIndonesianNumber(ytdBio, 2)} bio dibanding tahun lalu ${ytdPrevYear} sebesar ${formatSpokenIndonesianNumber(ytdLastYearBio, 2)} bio, atau ${dirWord}.`
         });
       } else {
-        rawSegments.push({
+        segments.push({
           targetId: 'srRepYtdBadge',
-          text: `Akumulasi volume year to date tahun ${ytdYear} mencapai ${formatSpokenIndonesianNumber(ytdBio, 2)} bio.`
+          text: `Akumulasi year to date tahun ${ytdYear} mencapai ${formatSpokenIndonesianNumber(ytdBio, 2)} bio.`
         });
       }
     }
 
+    // 5. Panel Factory Contribution
     const factoryTotal = (sumTspm + sumPartner) || sumBio || 1;
     const pctTspm = ((sumTspm / factoryTotal) * 100).toFixed(1).replace('.', ',');
     const pctPartner = ((sumPartner / factoryTotal) * 100).toFixed(1).replace('.', ',');
@@ -611,11 +579,12 @@
       ? `Pada kontribusi pabrik, TSPM mendominasi ${pctTspm} persen atau ${formatSpokenIndonesianNumber(sumTspm, 2)} bio, dibanding Partner ${pctPartner} persen atau ${formatSpokenIndonesianNumber(sumPartner, 2)} bio.`
       : `Pada kontribusi pabrik, Partner mendominasi ${pctPartner} persen atau ${formatSpokenIndonesianNumber(sumPartner, 2)} bio, dibanding TSPM ${pctTspm} persen atau ${formatSpokenIndonesianNumber(sumTspm, 2)} bio.`;
 
-    rawSegments.push({
+    segments.push({
       targetId: 'srRepFactoryPanel',
       text: dominanceText
     });
 
+    // 6. Panel Volume & Share By Brand + Naik & Turun dari Top 10 Brand
     const brandRanking = [
       { name: 'Esse', val: sumEsse },
       { name: 'Juara', val: sumJuara },
@@ -630,24 +599,26 @@
       const top1Pct = ((top1.val / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
       let brandText = `Kontributor merek terbesar dipimpin oleh ${top1.name} sebesar ${formatSpokenIndonesianNumber(top1.val, 2)} bio atau ${top1Pct} persen.`;
 
-      if (Array.isArray(risingBrands) && risingBrands.length > 0) {
-        const rb = risingBrands[0];
-        if (rb.isSingleDay) {
-          brandText += ` Item brand tertinggi hari ini adalah ${rb.brand} sebesar ${formatSpokenIndonesianNumber(rb.total, 2)} bio.`;
-        } else {
-          const pctRise = Math.min(999, rb.growthPct).toFixed(1).replace('.', ',');
-          brandText += ` Brand yang sedang naik trennya adalah ${rb.brand}, melonjak ${formatSpokenIndonesianNumber(rb.delta, 2)} bio atau naik ${pctRise} persen.`;
-        }
+      if (topRisingBrand && !topRisingBrand.isSingleDay) {
+        const pctUp = Math.min(999, topRisingBrand.growthPct).toFixed(1).replace('.', ',');
+        brandText += ` Dari sepuluh besar kontribusi brand, yang sedang naik trennya adalah ${topRisingBrand.brand}, naik ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio atau ${pctUp} persen.`;
+      } else if (topRisingBrand && topRisingBrand.isSingleDay) {
+        brandText += ` Kontributor item tertinggi hari ini adalah ${topRisingBrand.brand} sebesar ${formatSpokenIndonesianNumber(topRisingBrand.total, 2)} bio.`;
       }
 
-      rawSegments.push({
+      if (topDecliningBrand && !topDecliningBrand.isSingleDay) {
+        const pctDown = Math.min(100, Math.abs(topDecliningBrand.growthPct)).toFixed(1).replace('.', ',');
+        brandText += ` Sedangkan yang sedang turun trennya adalah ${topDecliningBrand.brand}, turun ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio atau ${pctDown} persen.`;
+      }
+
+      segments.push({
         targetId: 'srRepBrandPanel',
         text: brandText
       });
     }
 
+    // 7. Panel Volume Trend
     const buckets = trendData.buckets;
-    let trendText = '';
     const unitLabelMap = {
       DAY: { noun: 'harian', perUnit: 'per hari' },
       WEEK: { noun: 'mingguan', perUnit: 'per minggu' },
@@ -657,7 +628,10 @@
     const uMeta = unitLabelMap[trendData.mode] || unitLabelMap.DAY;
 
     if (buckets.length === 1) {
-      trendText = `Pada grafik tren ${uMeta.noun}, volume tercatat pada ${buckets[0].spokenLabel} sebesar ${formatSpokenIndonesianNumber(buckets[0].val, 2)} bio.`;
+      segments.push({
+        targetId: 'srRepTrendPanel',
+        text: `Pada grafik tren ${uMeta.noun}, volume tercatat pada ${buckets[0].spokenLabel} sebesar ${formatSpokenIndonesianNumber(buckets[0].val, 2)} bio.`
+      });
     } else if (buckets.length > 1) {
       let peakB = buckets[0];
       let lowB = buckets[0];
@@ -666,36 +640,15 @@
         if (b.val < lowB.val) lowB = b;
       });
       const avgVal = sumBio / buckets.length;
-      const firstVal = buckets[0].val;
-      const lastVal = buckets[buckets.length - 1].val;
-      const direction = lastVal >= firstVal ? 'cenderung meningkat' : 'mengalami penyesuaian';
+      const direction = buckets[buckets.length - 1].val >= buckets[0].val ? 'cenderung meningkat' : 'mengalami penyesuaian';
 
-      trendText = `Pada tren ${uMeta.noun} selama ${buckets.length} periode, rata-rata penjualan ${formatSpokenIndonesianNumber(avgVal, 2)} bio ${uMeta.perUnit}, ` +
-        `tertinggi pada ${peakB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(peakB.val, 2)} bio, ` +
-        `terendah pada ${lowB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(lowB.val, 2)} bio, dengan arah tren ${direction}.`;
-    }
-
-    if (trendText) {
-      rawSegments.push({
+      segments.push({
         targetId: 'srRepTrendPanel',
-        text: trendText
+        text: `Pada tren ${uMeta.noun} selama ${buckets.length} periode, rata-rata penjualan ${formatSpokenIndonesianNumber(avgVal, 2)} bio ${uMeta.perUnit}, tertinggi pada ${peakB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(peakB.val, 2)} bio, dan terendah pada ${lowB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(lowB.val, 2)} bio, dengan arah tren ${direction}.`
       });
     }
 
-    // Gabungkan semua segmen menjadi 1 teks mulus dengan peta indeks karakter (startChar - endChar)
-    let fullText = '';
-    const timeline = rawSegments.map(seg => {
-      const startChar = fullText.length;
-      fullText += (fullText ? ' ' : '') + seg.text;
-      const endChar = fullText.length;
-      return {
-        targetId: seg.targetId,
-        startChar,
-        endChar
-      };
-    });
-
-    return { fullText, timeline };
+    return segments;
   }
 
   window.toggleSalesVoiceAnalysis = function () {
@@ -718,8 +671,8 @@
     srState.voiceSessionToken += 1;
     const currentToken = srState.voiceSessionToken;
 
-    const { fullText, timeline } = buildIndonesianAnalysisTimeline(srState.lastMetrics);
-    if (!fullText || timeline.length === 0) return;
+    const segments = buildIndonesianAnalysisSegments(srState.lastMetrics);
+    if (!segments.length) return;
 
     const hasSpeechApi = ('speechSynthesis' in window) && (typeof SpeechSynthesisUtterance !== 'undefined');
     if (hasSpeechApi) {
@@ -737,92 +690,85 @@
 
     updateVoiceAnalysisButtonUi(true);
 
-    // Langsung arahkan pointer ke topik ke-1 tanpa jeda
-    pointPresentationLaserTo(timeline[0].targetId);
+    // Sorot topik pertama segera bersamaan dengan pemanggilan speak()
+    highlightDashboardTarget(segments[0].targetId);
 
-    const findTargetByCharIndex = (charIdx) => {
-      for (let i = 0; i < timeline.length; i++) {
-        if (charIdx >= timeline[i].startChar && charIdx <= timeline[i].endChar) {
-          return timeline[i].targetId;
-        }
+    const speakSegmentAt = (idx) => {
+      if (srState.voiceSessionToken !== currentToken) return;
+      if (srState.segmentSafetyTimer) {
+        clearTimeout(srState.segmentSafetyTimer);
+        srState.segmentSafetyTimer = null;
       }
-      return timeline[timeline.length - 1].targetId;
+
+      if (idx >= segments.length) {
+        window.__srActiveUtterance = null;
+        clearAllHighlights();
+        updateVoiceAnalysisButtonUi(false);
+        return;
+      }
+
+      const seg = segments[idx];
+      let finishedThisSeg = false;
+
+      const finishSegmentAndProceed = () => {
+        if (finishedThisSeg || srState.voiceSessionToken !== currentToken) return;
+        finishedThisSeg = true;
+        if (srState.segmentSafetyTimer) {
+          clearTimeout(srState.segmentSafetyTimer);
+          srState.segmentSafetyTimer = null;
+        }
+        // Langsung lanjut ke topik berikutnya tanpa jeda setTimeout
+        speakSegmentAt(idx + 1);
+      };
+
+      // Pengaman jika browser tanpa paket TTS tidak pernah memicu onend
+      const wordCount = seg.text.split(/\s+/).length;
+      const maxWaitMs = Math.max(6000, wordCount * 750 + 2500);
+      const watchdogCheck = () => {
+        if (finishedThisSeg || srState.voiceSessionToken !== currentToken) return;
+        if (hasSpeechApi && window.speechSynthesis.speaking) {
+          srState.segmentSafetyTimer = setTimeout(watchdogCheck, 1000);
+        } else {
+          finishSegmentAndProceed();
+        }
+      };
+      srState.segmentSafetyTimer = setTimeout(watchdogCheck, maxWaitMs);
+
+      if (hasSpeechApi) {
+        try {
+          const utter = new SpeechSynthesisUtterance(seg.text);
+          window.__srActiveUtterance = utter;
+          utter.lang = 'id-ID';
+          utter.rate = 1.08;
+          utter.pitch = 1.0;
+          utter.volume = 1.0;
+          if (idVoice) utter.voice = idVoice;
+
+          // Highlight berpindah persis di detik suara topik ini mulai berbunyi
+          utter.onstart = () => {
+            if (srState.voiceSessionToken === currentToken) {
+              highlightDashboardTarget(seg.targetId);
+            }
+          };
+
+          utter.onend = () => {
+            finishSegmentAndProceed();
+          };
+
+          utter.onerror = () => {
+            finishSegmentAndProceed();
+          };
+
+          window.speechSynthesis.speak(utter);
+        } catch (_) {
+          finishSegmentAndProceed();
+        }
+      } else {
+        highlightDashboardTarget(seg.targetId);
+      }
     };
 
-    let boundaryDriven = false;
-    let speechStartedAt = 0;
-    const totalChars = Math.max(1, fullText.length);
-    // Estimasi kecepatan bicara Bahasa Indonesia rate 1.08 (~15.5 karakter per detik)
-    const estimatedTotalMs = Math.max(4000, (totalChars / 15.5) * 1000);
-
-    if (hasSpeechApi) {
-      try {
-        const utter = new SpeechSynthesisUtterance(fullText);
-        window.__srActiveUtterance = utter;
-
-        utter.lang = 'id-ID';
-        utter.rate = 1.08;
-        utter.pitch = 1.0;
-        utter.volume = 1.0;
-        if (idVoice) utter.voice = idVoice;
-
-        utter.onstart = () => {
-          if (srState.voiceSessionToken !== currentToken) return;
-          speechStartedAt = performance.now();
-          pointPresentationLaserTo(timeline[0].targetId);
-        };
-
-        // Sinkronisasi presisi per kata/kalimat yang sedang diucapkan
-        utter.onboundary = (ev) => {
-          if (srState.voiceSessionToken !== currentToken) return;
-          if (typeof ev.charIndex === 'number') {
-            boundaryDriven = true;
-            const targetId = findTargetByCharIndex(ev.charIndex);
-            pointPresentationLaserTo(targetId);
-          }
-        };
-
-        utter.onend = () => {
-          if (srState.voiceSessionToken !== currentToken) return;
-          window.stopSalesVoiceAnalysis();
-        };
-
-        utter.onerror = () => {
-          if (srState.voiceSessionToken !== currentToken) return;
-          window.stopSalesVoiceAnalysis();
-        };
-
-        window.speechSynthesis.speak(utter);
-      } catch (_) {}
-    }
-
-    // Sinkronisasi cadangan berbasis waktu nyata jika browser/OS tidak mengirim event onboundary
-    const fallbackStartTime = performance.now();
-    srState.voiceSyncTimer = setInterval(() => {
-      if (srState.voiceSessionToken !== currentToken) {
-        clearInterval(srState.voiceSyncTimer);
-        srState.voiceSyncTimer = null;
-        return;
-      }
-
-      if (hasSpeechApi && !window.speechSynthesis.speaking && !window.speechSynthesis.pending && speechStartedAt > 0) {
-        window.stopSalesVoiceAnalysis();
-        return;
-      }
-
-      if (!boundaryDriven) {
-        const refStart = speechStartedAt > 0 ? speechStartedAt : fallbackStartTime;
-        const elapsed = performance.now() - refStart;
-        const ratio = Math.min(1, elapsed / estimatedTotalMs);
-        const approxChar = Math.floor(ratio * totalChars);
-        const targetId = findTargetByCharIndex(approxChar);
-        pointPresentationLaserTo(targetId);
-
-        if (!hasSpeechApi && ratio >= 1) {
-          window.stopSalesVoiceAnalysis();
-        }
-      }
-    }, 140);
+    speakSegmentAt(0);
   };
 
   if ('speechSynthesis' in window) {
@@ -1121,8 +1067,7 @@
     const mainEl = document.querySelector('#appShell main');
     if (!mainEl) return;
 
-    injectLaserPresentationStyles();
-    ensureLaserOverlayDom();
+    injectHighlightStyles();
 
     const todayStr = getTodayIsoString();
     const todaySlash = formatIsoToSlash(todayStr);
@@ -1188,7 +1133,7 @@
       <div class="bg-[#F8FAFC] border border-slate-300 rounded-md px-2.5 py-1.5 flex flex-col gap-2 text-[10px] shrink-0 shadow-2xs">
         <!-- Header Bar Dashboard -->
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
+          <div class="flex items-center gap-2 min-w-0 flex-wrap">
             <button type="button" id="srRepDashToggleBtn" onclick="toggleBioSalesDashboard()"
               title="Tampilkan / Sembunyikan Bio Sales Performance Dashboard"
               class="px-2 py-0.5 bg-white hover:bg-sky-50 text-[#2B547E] border border-slate-300 text-[9.5px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs">
@@ -1196,14 +1141,20 @@
               <span id="srRepDashToggleLabel">Show</span>
             </button>
             <span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">BIO SALES PERFORMANCE DASHBOARD</span>
-            <!-- Badge Naik Tren: tersembunyi (hidden) sampai user klik Show -->
-            <span id="srRepRisingInlineBadge" class="hidden items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-800 font-bold text-[9px] truncate">
-              🔥 Naik Tren: -
-            </span>
+
+            <!-- Badge Tren Top 10 Brand (Naik & Turun): tersembunyi sampai user klik Show -->
+            <div id="srRepTrendHeaderBadges" class="hidden items-center gap-1.5 flex-wrap">
+              <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 font-bold text-[9px] truncate">
+                ▲ Top 10 Naik: -
+              </span>
+              <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-300 text-rose-800 font-bold text-[9px] truncate">
+                ▼ Top 10 Turun: -
+              </span>
+            </div>
           </div>
 
           <div class="flex items-center gap-2">
-            <!-- Tombol Sound Start Analysis: tersembunyi (hidden) sampai user klik Show -->
+            <!-- Tombol Sound Start Analysis: tersembunyi sampai user klik Show -->
             <button type="button" id="srRepVoiceAnalysisBtn" onclick="toggleSalesVoiceAnalysis()"
               title="Dengarkan analisis performa penjualan dalam Bahasa Indonesia"
               class="hidden px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369A1] text-white border border-sky-600 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
@@ -1307,7 +1258,7 @@
               </div>
             </div>
 
-            <!-- Panel 2: VOLUME & SHARE BY BRAND + RISING BRAND -->
+            <!-- Panel 2: VOLUME & SHARE BY BRAND + TOP 10 NAIK & TURUN -->
             <div id="srRepBrandPanel" class="sr-laser-target lg:col-span-4 bg-white border border-slate-200/90 rounded-md px-3 py-2 flex flex-col justify-between shadow-2xs">
               <div class="flex items-center justify-between mb-1">
                 <span class="text-[9.5px] font-extrabold text-slate-700 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND (BIO)</span>
@@ -1316,9 +1267,15 @@
               <div id="srRepBrandChartBox" class="grid grid-cols-1 gap-y-1 text-[9.5px] my-auto">
                 <div class="text-slate-400 text-center py-2">Klik Inquiry untuk menampilkan grafik...</div>
               </div>
-              <div id="srRepRisingBrandFooter" class="mt-1.5 pt-1 border-t border-slate-100 flex items-center justify-between gap-1 text-[8.5px]">
-                <span class="font-extrabold text-amber-700">🔥 NAIK TREN:</span>
-                <span id="srRepRisingBrandText" class="font-mono font-bold text-slate-600 truncate">-</span>
+              <div class="mt-1.5 pt-1 border-t border-slate-100 grid grid-cols-1 gap-0.5 text-[8.5px]">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="font-extrabold text-emerald-700 shrink-0">▲ TOP 10 NAIK:</span>
+                  <span id="srRepRisingBrandText" class="font-mono font-bold text-emerald-800 truncate">-</span>
+                </div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="font-extrabold text-rose-700 shrink-0">▼ TOP 10 TURUN:</span>
+                  <span id="srRepDecliningBrandText" class="font-mono font-bold text-rose-800 truncate">-</span>
+                </div>
               </div>
             </div>
 
@@ -1423,14 +1380,15 @@
   }
 
   // =========================================================================
-  // RENDER GRAFIK DASHBOARD: DONUT PIE + BRAND BARS + YTD VS YTD LAST YEAR
+  // RENDER GRAFIK DASHBOARD: DONUT PIE + BRAND BARS + TOP 10 TREND + YTD VS LY
   // =========================================================================
   function renderUnifiedAnalyticsCharts(metrics) {
     const {
       sumBio, sumTspm, sumPartner,
       sumEsse, sumJuara, sumOtherTspm,
       sumWin, sumClimax, sumOtherPartner,
-      dailyBioMap, dateFrom, dateTo, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear, risingBrands, familyGrowthMap
+      dailyBioMap, dateFrom, dateTo, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
+      topRisingBrand, topDecliningBrand, familyGrowthMap
     } = metrics;
 
     const trendData = buildAggregatedTrendSeries(dailyBioMap, dateFrom, dateTo);
@@ -1444,18 +1402,30 @@
       periodPill.innerHTML = `<span>📅</span><span>${dispFrom} - ${dispTo} (${dayCount}d)</span>`;
     }
 
+    // Update Badge Top 10 Brand Naik & Turun
     const risingInline = document.getElementById('srRepRisingInlineBadge');
+    const decliningInline = document.getElementById('srRepDecliningInlineBadge');
     const risingFooterTxt = document.getElementById('srRepRisingBrandText');
-    if (Array.isArray(risingBrands) && risingBrands.length > 0) {
-      const top = risingBrands[0];
-      const summaryStr = top.isSingleDay
-        ? `${top.brand} (${formatBioNumber(top.total)} Bio)`
-        : `${top.brand} (+${formatBioNumber(top.delta)} Bio / ▲${Math.min(999, top.growthPct).toFixed(0)}%)`;
-      if (risingInline) risingInline.textContent = `🔥 Naik Tren: ${summaryStr}`;
-      if (risingFooterTxt) risingFooterTxt.textContent = summaryStr;
+    const decliningFooterTxt = document.getElementById('srRepDecliningBrandText');
+
+    if (topRisingBrand) {
+      const upStr = topRisingBrand.isSingleDay
+        ? `#${topRisingBrand.rank} ${topRisingBrand.brand} (${formatBioNumber(topRisingBrand.total)} Bio)`
+        : `#${topRisingBrand.rank} ${topRisingBrand.brand} (+${formatBioNumber(topRisingBrand.delta)} / +${Math.min(999, topRisingBrand.growthPct).toFixed(0)}%)`;
+      if (risingInline) risingInline.textContent = `▲ Top 10 Naik: ${upStr}`;
+      if (risingFooterTxt) risingFooterTxt.textContent = upStr;
     } else {
-      if (risingInline) risingInline.textContent = '🔥 Naik Tren: -';
+      if (risingInline) risingInline.textContent = '▲ Top 10 Naik: -';
       if (risingFooterTxt) risingFooterTxt.textContent = '-';
+    }
+
+    if (topDecliningBrand && !topDecliningBrand.isSingleDay) {
+      const downStr = `#${topDecliningBrand.rank} ${topDecliningBrand.brand} (${formatBioNumber(topDecliningBrand.delta)} / -${Math.min(100, Math.abs(topDecliningBrand.growthPct)).toFixed(0)}%)`;
+      if (decliningInline) decliningInline.textContent = `▼ Top 10 Turun: ${downStr}`;
+      if (decliningFooterTxt) decliningFooterTxt.textContent = downStr;
+    } else {
+      if (decliningInline) decliningInline.textContent = '▼ Top 10 Turun: -';
+      if (decliningFooterTxt) decliningFooterTxt.textContent = '-';
     }
 
     const trendTitleEl = document.getElementById('srRepTrendPanelTitle');
@@ -1537,7 +1507,7 @@
       `;
     }
 
-    // 2. VOLUME & SHARE BY BRAND + INDIKATOR NAIK TREN
+    // 2. VOLUME & SHARE BY BRAND + INDIKATOR NAIK/TURUN
     const brandBox = document.getElementById('srRepBrandChartBox');
     if (brandBox) {
       const famG = familyGrowthMap || {};
@@ -1554,15 +1524,20 @@
         const pct = sumBio > 0 ? (it.val / baseTotal) * 100 : 0;
         const pctText = pct > 0 && pct < 1 ? '(<1%)' : `(${Math.round(pct)}%)`;
         const gInfo = famG[it.name];
-        const upTag = (gInfo && gInfo.delta > 0 && sortedDates.length >= 2)
-          ? `<span class="text-[7.5px] font-extrabold text-emerald-600 shrink-0" title="Naik +${formatBioNumber(gInfo.delta)} Bio">▲</span>`
-          : '';
+        let dirTag = '';
+        if (gInfo && sortedDates.length >= 2) {
+          if (gInfo.delta > 0) {
+            dirTag = `<span class="text-[7.5px] font-extrabold text-emerald-600 shrink-0" title="Naik +${formatBioNumber(gInfo.delta)} Bio">▲</span>`;
+          } else if (gInfo.delta < 0) {
+            dirTag = `<span class="text-[7.5px] font-extrabold text-rose-600 shrink-0" title="Turun ${formatBioNumber(gInfo.delta)} Bio">▼</span>`;
+          }
+        }
         return `
           <div class="flex items-center gap-1.5 min-w-0">
             <div class="w-[132px] flex items-center gap-1 shrink-0 min-w-0">
               <span class="font-extrabold text-slate-700 truncate text-[9px]" title="${it.name}">${it.name}</span>
               <span class="px-1 py-0 text-[7.5px] font-extrabold border rounded-xs leading-tight shrink-0 ${it.badgeCls}">${it.group}</span>
-              ${upTag}
+              ${dirTag}
             </div>
             <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
               <div class="h-full ${it.barColor} rounded-full transition-all duration-300" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
@@ -1893,7 +1868,7 @@
       sumWin: 0, sumClimax: 0, sumOtherPartner: 0,
       dailyBioMap: {}, dateFrom: todayStr, dateTo: todayStr,
       ytdBio: 0, ytdLastYearBio: 0, ytdYear: curYr, ytdPrevYear: String(Number(curYr) - 1),
-      risingBrands: [], familyGrowthMap: {}
+      topRisingBrand: null, topDecliningBrand: null, familyGrowthMap: {}
     });
 
     const showingEl = document.getElementById('srRepShowingLabel');
@@ -1988,6 +1963,7 @@
   window.runSalesReportInquiry = async function (appendMore = false) {
     injectSalesReportSection();
     ensureWakeupAudioEl();
+    prewarmSpeechEngine();
     window.stopSalesVoiceAnalysis();
 
     const dateFrom = (document.getElementById('srRepFilterDateFrom')?.value || getTodayIsoString()).trim();
@@ -2116,7 +2092,7 @@
       });
 
       const sortedDates = Object.keys(dailyBioMap).sort();
-      const { topRisingList, familyGrowthMap } = computeRisingBrandTrends(brandDailyMap, sortedDates);
+      const { topRisingBrand, topDecliningBrand, familyGrowthMap } = computeTop10BrandTrends(brandDailyMap, sortedDates);
 
       const ytdYear = dateTo.slice(0, 4);
       const ytdPrevYear = String(Number(ytdYear) - 1);
@@ -2169,7 +2145,7 @@
         sumWin, sumClimax, sumOtherPartner,
         dailyBioMap, dateFrom, dateTo, totalRows: totalMatched,
         ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
-        risingBrands: topRisingList, familyGrowthMap
+        topRisingBrand, topDecliningBrand, familyGrowthMap
       };
 
       renderUnifiedAnalyticsCharts(srState.lastMetrics);

@@ -1590,7 +1590,7 @@
     ['utama', 'profile'].forEach(t => {
       document.getElementById(`tab-${t}`)?.classList.add('hidden');
     });
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-org-chart', 'tab-org-table'].forEach(id => {
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-depstock', 'tab-org-chart', 'tab-org-table'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     });

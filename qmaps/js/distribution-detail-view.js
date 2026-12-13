@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> DISTRIBUTION DETAIL VIEW
+// QMAPS MODULE: REPORT MNT. -> DISTRIBUTION DETAIL VIEW (COMPLETE FIXED)
 // File: qmaps/js/distribution-detail-view.js
 // Data Source: Master Customer API (Cust Detail Inquiry) + sales_YYYY-MM.json
 // =========================================================================
@@ -19,11 +19,11 @@
     masterLoaded: false,
     manifestMonths: [],
     salesByMonthCache: {},       // { '2026-12': [normalizedRows...] }
-    brandLaunchMeta: {},         // { 'BRAND_KEY': { brandName, firstDate, firstYm, ageDays, status: 'EXISTING'|'NPL' } }
+    brandLaunchMeta: {},         // { 'BRAND_KEY': { brandName, firstDate, firstYm, ageDays, status: 'Existing'|'Npl' } }
     brandLaunchScanned: false,
     latestRefDate: null,
     tableRows: [],
-    activeBrandCols: [],         // [{ brandKey, brandName, status, firstYm, totalPack, avgDistPct }]
+    activeBrandCols: [],         // [{ brandKey, brandName, status, firstYm, firstDate, totalPack }]
     hasQueried: false,
     vScrollRaf: null,
     lastVRange: { start: -1, end: -1, total: -1 },
@@ -34,7 +34,7 @@
       brand: new Set(),
       month: new Set(),
       week: new Set(),
-      status: '' // '', 'EXISTING', 'NPL'
+      status: '' // '', 'Existing', 'Npl'
     },
     optionsCache: {
       wh: [],
@@ -100,12 +100,20 @@
     return String(whA || '').localeCompare(String(whB || ''));
   }
 
+  // CH selain WS otomatis menjadi NON WS
+  function normalizeChKey(chRaw) {
+    const clean = String(chRaw || '').toUpperCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return clean === 'WS' ? 'WS' : 'NON WS';
+  }
+
   function normalizeBrandKey(brdRaw) {
     return String(brdRaw || '').toUpperCase().replace(/\s+/g, ' ').trim();
   }
 
   function normalizeCodeKey(codeRaw) {
-    return String(codeRaw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+    const s = String(codeRaw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').trim();
+    if (/^\d+$/.test(s)) return String(Number(s));
+    return s;
   }
 
   function parseNumericSafe(val) {
@@ -119,19 +127,53 @@
     return Number.isFinite(num) ? num : 0;
   }
 
-  // Konversi tanggal berbagai format ke YYYY-MM-DD
-  function toIsoDateStr(raw) {
+  // Konversi tanggal berbagai format (YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY) ke YYYY-MM-DD yang valid
+  function toIsoDateStr(raw, hintYm = '') {
     const s = String(raw || '').trim();
-    if (!s) return '';
+    if (!s) return hintYm ? `${hintYm}-01` : '';
+
     const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if (iso) {
-      return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+      const y = iso[1];
+      const m = Number(iso[2]);
+      const d = Number(iso[3]);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      }
     }
-    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-    if (dmy) {
-      return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+
+    const slash = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (slash) {
+      const p1 = Number(slash[1]);
+      const p2 = Number(slash[2]);
+      const y = slash[3];
+      const hintMonth = hintYm ? Number(hintYm.slice(5, 7)) : 0;
+
+      let month = p2;
+      let day = p1;
+
+      if (p1 > 12 && p2 <= 12) {
+        day = p1;
+        month = p2;
+      } else if (p2 > 12 && p1 <= 12) {
+        month = p1;
+        day = p2;
+      } else if (hintMonth >= 1 && hintMonth <= 12) {
+        if (p1 === hintMonth && p2 !== hintMonth) {
+          month = p1;
+          day = p2;
+        } else {
+          day = p1;
+          month = p2;
+        }
+      }
+
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        return `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
     }
-    return '';
+
+    return hintYm ? `${hintYm}-01` : '';
   }
 
   function getWeekLabelFromIsoDate(isoStr) {
@@ -213,12 +255,10 @@
     if (distState.masterLoaded && distState.masterOutlets.length > 0) return distState.masterOutlets;
 
     let rawList = [];
-    // 1. Gunakan state.outlets jika sudah dimuat lengkap di memori
     if (typeof state !== 'undefined' && Array.isArray(state.outlets) && state.outlets.length > 0) {
       rawList = state.outlets;
     }
 
-    // 2. Ambil dari API Master Customer (Cust Detail Inquiry) agar seluruh WH/Region lengkap
     try {
       const resp = await fetch('https://ktng.asia/api/customers?limit=25000&includeRaw=0&all=1');
       const json = await resp.json();
@@ -234,18 +274,18 @@
     distState.masterOutlets = rawList.map(c => {
       const whRaw = getFieldLoose(c, ['wh', 'Wh', 'ws_name', 'Ws. Name', 'warehouse', 'amo'], '-');
       const whDisp = formatWhDisplay(whRaw);
-      const chVal = String(getFieldLoose(c, ['ch', 'CH', 'channel', 'Channel', 'outlet_type'], 'NON WS')).trim().toUpperCase();
+      const chVal = normalizeChKey(getFieldLoose(c, ['ch', 'CH', 'channel', 'Channel', 'outlet_type'], 'NON WS'));
       const regVal = String(getFieldLoose(c, ['region', 'Region', 'reg', 'area'], '-')).trim().toUpperCase();
       const codeVal = normalizeCodeKey(getFieldLoose(c, ['cust_code', 'customer_code', 'Customer Code', 'code', 'id'], ''));
 
       if (whDisp && whDisp !== '-') whSet.add(whDisp);
       if (regVal && regVal !== '-') regSet.add(regVal);
-      if (chVal && chVal !== '-') chSet.add(chVal);
+      if (chVal) chSet.add(chVal);
 
       return {
         whKey: normalizeWhKey(whDisp),
         whDisp,
-        ch: chVal || 'NON WS',
+        ch: chVal,
         region: regVal || '-',
         custCode: codeVal
       };
@@ -281,7 +321,7 @@
 
     if (distState.brandLaunchScanned) return distState.brandLaunchMeta;
 
-    // Pindai seluruh file bulanan sejak 2025 untuk mendeteksi tanggal pertama muncul (Launching) tiap Brand
+    // Pindai seluruh file bulanan sejak 2025 untuk menentukan umur tiap brand (> 3 bulan = Existing, belum 3 bulan = Npl)
     const sortedMonths = [...distState.manifestMonths].sort();
     let globalMaxDate = '';
     const brandSet = new Set();
@@ -295,30 +335,42 @@
         if (r.isoDate && r.isoDate > globalMaxDate) globalMaxDate = r.isoDate;
 
         const existing = distState.brandLaunchMeta[r.brandKey];
+        const candidateDate = r.isoDate || `${ym}-01`;
         if (!existing) {
           distState.brandLaunchMeta[r.brandKey] = {
             brandKey: r.brandKey,
             brandName: r.brandName,
-            firstDate: r.isoDate || `${ym}-01`,
-            firstYm: ym
+            firstDate: candidateDate,
+            firstYm: candidateDate.slice(0, 7)
           };
-        } else if (r.isoDate && r.isoDate < existing.firstDate) {
-          existing.firstDate = r.isoDate;
-          existing.firstYm = ym;
+        } else if (candidateDate < existing.firstDate) {
+          existing.firstDate = candidateDate;
+          existing.firstYm = candidateDate.slice(0, 7);
         }
       }
     }
 
-    const refIso = globalMaxDate || `${sortedMonths[sortedMonths.length - 1]}-28`;
+    const latestYm = sortedMonths[sortedMonths.length - 1] || '2026-12';
+    const refIso = globalMaxDate || `${latestYm}-28`;
     distState.latestRefDate = refIso;
-    const refMs = new Date(refIso + 'T00:00:00').getTime();
+
+    const refDateObj = new Date(`${refIso}T00:00:00`);
+    const refMs = Number.isFinite(refDateObj.getTime()) ? refDateObj.getTime() : Date.now();
+    const [refY, refM] = refIso.split('-').map(Number);
 
     Object.values(distState.brandLaunchMeta).forEach(meta => {
-      const firstMs = new Date((meta.firstDate || refIso) + 'T00:00:00').getTime();
-      const diffDays = Math.max(0, Math.round((refMs - firstMs) / (1000 * 60 * 60 * 24)));
-      // > 90 hari (lebih dari 3 bulan sejak 2025) = EXISTING, <= 90 hari = NPL
+      const firstDateObj = new Date(`${meta.firstDate}T00:00:00`);
+      const [fY, fM] = (meta.firstYm || latestYm).split('-').map(Number);
+      const monthSpan = ((refY - fY) * 12) + (refM - fM);
+
+      let diffDays = monthSpan * 30;
+      if (Number.isFinite(firstDateObj.getTime())) {
+        diffDays = Math.max(0, Math.round((refMs - firstDateObj.getTime()) / (1000 * 60 * 60 * 24)));
+      }
+
+      // Lebih dari 3 bulan (> 90 hari / >= 3 selisih bulan kalender) = Existing, belum 3 bulan = Npl
       meta.ageDays = diffDays;
-      meta.status = diffDays > 90 ? 'EXISTING' : 'NPL';
+      meta.status = (diffDays > 90 || monthSpan >= 3) ? 'Existing' : 'Npl';
     });
 
     distState.optionsCache.brand = Array.from(brandSet).sort();
@@ -347,9 +399,9 @@
             }
             const whRaw = getFieldLoose(obj, ['Ws. Name', 'Wh', 'Warehouse'], '-');
             const whDisp = formatWhDisplay(whRaw);
-            const chVal = String(getFieldLoose(obj, ['CH', 'Ch', 'Channel'], 'NON WS')).trim().toUpperCase();
+            const chVal = normalizeChKey(getFieldLoose(obj, ['CH', 'Ch', 'Channel'], 'NON WS'));
             const regVal = String(getFieldLoose(obj, ['Region', 'Reg'], '-')).trim().toUpperCase();
-            const isoDate = toIsoDateStr(getFieldLoose(obj, ['Sales Date', 'Date'], ''));
+            const isoDate = toIsoDateStr(getFieldLoose(obj, ['Sales Date', 'Date'], ''), ym);
             const custCode = normalizeCodeKey(getFieldLoose(obj, ['Customer Code', 'cust_code'], ''));
             const brandName = String(getFieldLoose(obj, ['Brand', 'SKU'], '')).trim();
             const qty = parseNumericSafe(getFieldLoose(obj, ['Sales Qty.', 'Qty'], 0));
@@ -359,7 +411,7 @@
               ym,
               whKey: normalizeWhKey(whDisp),
               whDisp,
-              ch: chVal || 'NON WS',
+              ch: chVal,
               region: regVal || '-',
               isoDate,
               weekLabel: getWeekLabelFromIsoDate(isoDate),
@@ -538,9 +590,9 @@
           <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Status</label>
           <select id="distStatusSelect" onchange="distStateStatusChanged(this.value)"
             class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800 cursor-pointer focus:outline-none">
-            <option value="">ALL (Existing &amp; NPL)</option>
-            <option value="EXISTING">EXISTING (&gt; 3 Bulan)</option>
-            <option value="NPL">NPL (Launch ≤ 3 Bulan)</option>
+            <option value="">ALL (Existing &amp; Npl)</option>
+            <option value="Existing">Existing (&gt; 3 Bulan)</option>
+            <option value="Npl">Npl (Belum 3 Bulan)</option>
           </select>
         </div>
         <div class="flex items-center gap-1.5">
@@ -553,8 +605,8 @@
         ${buildDistMultiSelectHtml('region', 'Region', false)}
         ${buildDistMultiSelectHtml('brand', 'Brand', false)}
         ${buildDistMultiSelectHtml('week', 'Week', false)}
-        <div class="flex items-center justify-end text-[9.5px] font-semibold text-slate-600 pr-1 truncate" title="Brand > 3 bulan dihitung Monthly, Brand ≤ 3 bulan (NPL) dihitung sejak awal launching">
-          <span>ℹ️ NPL: Sejak Launching</span>
+        <div class="flex items-center justify-end text-[9.5px] font-semibold text-slate-600 pr-1 truncate" title="Existing (> 3 bulan): % Distribution Monthly | Npl (Belum 3 bulan): % Distribution sejak awal launching">
+          <span>ℹ️ Npl: Sejak Launching</span>
         </div>
         <div class="flex items-center gap-1.5">
           <label class="w-16 text-right font-semibold text-slate-700 shrink-0">End Date</label>
@@ -571,7 +623,7 @@
           <span id="distShowingLabel" class="ml-1.5 font-semibold text-slate-600">(0 rows loaded)</span>
         </div>
         <div id="distSummaryPill" class="px-2.5 py-0.5 bg-white border border-slate-300 rounded-xs font-mono font-bold text-[10px] text-slate-700">
-          Master Outlet: 0 • Active Monthly: 0,0% • Avg Dropsize: 0,0 Pack • Brand: 0 (Fast → Slow Moving)
+          Master Outlet: 0 • Active Monthly: 0,0% • Dropsize Monthly: 0,0 Pack • Brand: 0 (Fast → Slow Moving)
         </div>
       </div>
 
@@ -579,7 +631,7 @@
       <div class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="distLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span class="text-[11px] font-extrabold text-[#2B547E]">Calculating Outlet Active Monthly, Dropsize &amp; Brand Distribution...</span>
+          <span class="text-[11px] font-extrabold text-[#2B547E]">Calculating Outlet Active Monthly, Dropsize Monthly &amp; Brand Distribution...</span>
         </div>
 
         <div id="distTableScrollWrap" onscroll="onDistVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto">
@@ -603,7 +655,7 @@
   };
 
   // =========================================================================
-  // 6. KALKULASI PERTEMUAN MASTER OUTLET X SALES DETAIL VIEW
+  // 6. KALKULASI PERTEMUAN MASTER OUTLET X SALES DETAIL VIEW (BULANAN)
   // =========================================================================
   async function computeDistributionMatrix() {
     const [masterOutlets] = await Promise.all([
@@ -617,7 +669,7 @@
     const selBrand = distState.multiFilters.brand;
     const selMonth = distState.multiFilters.month;
     const selWeek = distState.multiFilters.week;
-    const selStatus = distState.multiFilters.status; // '', 'EXISTING', 'NPL'
+    const selStatus = distState.multiFilters.status; // '', 'Existing', 'Npl'
 
     const startDate = (document.getElementById('distStartDateInput')?.value || '').trim();
     const endDate = (document.getElementById('distEndDateInput')?.value || '').trim();
@@ -631,15 +683,14 @@
       const eYm = endDate ? endDate.slice(0, 7) : '2099-12';
       targetMonths = distState.manifestMonths.filter(m => m >= sYm && m <= eYm);
     } else {
-      // Default: bulan terbaru di manifest
       const latestYm = distState.manifestMonths[distState.manifestMonths.length - 1];
       targetMonths = latestYm ? [latestYm] : [];
     }
 
-    // Jika ada brand NPL, pastikan seluruh bulan sejak launching brand NPL ter-load agar perhitungan sejak awal launching akurat
+    // Pastikan bulan sejak launching brand Npl ikut dimuat agar % Distribution Npl sejak awal launching terhitung akurat
     const nplMonthsNeeded = new Set(targetMonths);
     Object.values(distState.brandLaunchMeta).forEach(meta => {
-      if (meta.status === 'NPL') {
+      if (meta.status === 'Npl') {
         distState.manifestMonths.forEach(m => {
           if (m >= meta.firstYm && (!endDate || m <= endDate.slice(0, 7))) {
             nplMonthsNeeded.add(m);
@@ -662,13 +713,14 @@
           ch,
           region,
           masterOutletSet: new Set(),
-          monthlyActiveOutlets: {},    // { '2026-12': Set(custCode) }
+          monthlyActiveOutlets: {},      // { '2026-12': Set(custCode) }
+          monthlyPackQty: {},            // { '2026-12': Number }
           totalPeriodActiveOutlets: new Set(),
           totalPackQty: 0,
           totalBio: 0,
-          brandPeriodOutlets: {},      // { brandKey: { '2026-12': Set(custCode) } }
+          brandPeriodOutlets: {},        // { brandKey: { '2026-12': Set(custCode) } }
           brandCumulativeNplOutlets: {}, // { brandKey: Set(custCode) sejak awal launching }
-          brandPeriodPack: {}          // { brandKey: totalPack }
+          brandPeriodPack: {}
         };
       }
       return groupMap[key];
@@ -683,7 +735,7 @@
       if (m.custCode) grp.masterOutletSet.add(m.custCode);
     });
 
-    // 3. Proses transaksi pada bulan target filter (untuk % Outlet Active Monthly, Dropsize, & Brand EXISTING)
+    // 3. Proses transaksi bulanan
     const targetMonthSet = new Set(targetMonths);
     const brandGlobalTotalPack = {};
     const brandGlobalInfo = {};
@@ -704,13 +756,13 @@
           brandName: r.brandName,
           firstDate: r.isoDate || `${ym}-01`,
           firstYm: ym,
-          status: 'EXISTING'
+          status: 'Existing'
         };
 
         const grp = ensureGroup(r.whDisp, r.ch, r.region);
 
-        // Akumulasi NPL sejak awal launching (jika tanggal >= firstDate dan <= endDate)
-        if (meta.status === 'NPL') {
+        // Akumulasi Npl sejak awal launching
+        if (meta.status === 'Npl') {
           const afterLaunch = !meta.firstDate || !r.isoDate || r.isoDate >= meta.firstDate;
           const beforeEnd = !endDate || !r.isoDate || r.isoDate <= endDate;
           if (afterLaunch && beforeEnd && r.custCode) {
@@ -732,10 +784,11 @@
           grp.monthlyActiveOutlets[ym].add(r.custCode);
           grp.totalPeriodActiveOutlets.add(r.custCode);
         }
+        grp.monthlyPackQty[ym] = (grp.monthlyPackQty[ym] || 0) + r.qty;
         grp.totalPackQty += r.qty;
         grp.totalBio += r.bio;
 
-        // Filter Brand & Status (EXISTING / NPL) untuk kolom distribusi brand
+        // Filter Brand & Status (Existing / Npl) untuk kolom distribusi brand
         if (selBrand.size > 0 && !selBrand.has(r.brandName)) continue;
         if (selStatus && meta.status !== selStatus) continue;
 
@@ -759,9 +812,9 @@
       }
     }
 
-    // Pastikan brand NPL yang belum punya transaksi di bulan terakhir tapi masih <= 3 bulan tetap muncul jika cocok filter
+    // Pastikan brand Npl yang masih < 3 bulan tetap muncul jika cocok filter
     Object.values(distState.brandLaunchMeta).forEach(meta => {
-      if (meta.status !== 'NPL') return;
+      if (meta.status !== 'Npl') return;
       if (selBrand.size > 0 && !selBrand.has(meta.brandName)) return;
       if (selStatus && meta.status !== selStatus) return;
       if (!brandGlobalInfo[meta.brandKey]) {
@@ -776,7 +829,7 @@
       }
     });
 
-    // 4. Urutkan kolom Brand dari FAST MOVING (penjualan tertinggi) ke SLOW MOVING (terendah) ke kanan
+    // 4. Urutkan kolom Brand dari FAST MOVING ke SLOW MOVING ke kanan
     const sortedBrandCols = Object.values(brandGlobalInfo)
       .map(b => ({
         ...b,
@@ -787,29 +840,36 @@
         return a.brandName.localeCompare(b.brandName);
       });
 
-    // 5. Susun baris akhir (Urut Warehouse: Banjarmasin -> Batulicin -> Hulu Sungai -> KA, lalu Ch, lalu Region)
+    // 5. Hitung % Outlet Active Monthly & Dropsize Bulanan per baris (Wh + Ch + Region)
     const activeMonthCount = Math.max(1, targetMonths.length);
     const computedRows = Object.values(groupMap)
       .filter(g => g.masterOutletSet.size > 0 || g.totalPeriodActiveOutlets.size > 0)
       .map(g => {
-        const masterCount = Math.max(g.masterOutletSet.size, g.totalPeriodActiveOutlets.size, 1);
+        const masterCount = g.masterOutletSet.size > 0
+          ? g.masterOutletSet.size
+          : Math.max(g.totalPeriodActiveOutlets.size, 1);
 
-        // % Outlet Active Monthly: rata-rata outlet aktif bulanan / total master outlet * 100%
-        let sumMonthlyPct = 0;
+        let sumMonthlyActivePct = 0;
+        let sumMonthlyDropsize = 0;
+        let monthsWithSales = 0;
+
         targetMonths.forEach(ym => {
           const activeInMo = g.monthlyActiveOutlets[ym] ? g.monthlyActiveOutlets[ym].size : 0;
-          sumMonthlyPct += (activeInMo / masterCount) * 100;
+          const packInMo = g.monthlyPackQty[ym] || 0;
+
+          sumMonthlyActivePct += (activeInMo / masterCount) * 100;
+          if (activeInMo > 0) {
+            sumMonthlyDropsize += (packInMo / activeInMo);
+            monthsWithSales += 1;
+          }
         });
-        const pctOutletActiveMonthly = Math.min(100, sumMonthlyPct / activeMonthCount);
 
-        // Dropsize: Total Pack / Jumlah Outlet Aktif Bertransaksi
-        const uniqueBuyers = g.totalPeriodActiveOutlets.size;
-        const dropsizePack = uniqueBuyers > 0 ? (g.totalPackQty / uniqueBuyers) : 0;
+        const pctOutletActiveMonthly = Math.min(100, sumMonthlyActivePct / activeMonthCount);
+        const dropsizeMonthly = monthsWithSales > 0 ? (sumMonthlyDropsize / monthsWithSales) : 0;
 
-        // Hitung % Distribution per Brand (EXISTING = Monthly pada periode filter, NPL = Kumulatif sejak awal launching)
         const brandDistMap = {};
         sortedBrandCols.forEach(bCol => {
-          if (bCol.status === 'NPL') {
+          if (bCol.status === 'Npl') {
             const cumSet = g.brandCumulativeNplOutlets[bCol.brandKey];
             const cumCount = cumSet ? cumSet.size : 0;
             brandDistMap[bCol.brandKey] = Math.min(100, (cumCount / masterCount) * 100);
@@ -829,9 +889,9 @@
           ch: g.ch,
           region: g.region,
           masterOutletsCount: g.masterOutletSet.size,
-          uniqueBuyersCount: uniqueBuyers,
+          uniqueBuyersCount: g.totalPeriodActiveOutlets.size,
           pctOutletActiveMonthly,
-          dropsizePack,
+          dropsizePack: dropsizeMonthly,
           totalPackQty: g.totalPackQty,
           brandDistMap
         };
@@ -858,9 +918,9 @@
 
     const brandCols = distState.activeBrandCols || [];
     const brandHeadersHtml = brandCols.map((b, idx) => {
-      const badge = b.status === 'NPL'
-        ? `<span class="inline-block mt-0.5 px-1 py-0.2 rounded-xs bg-amber-200 text-amber-900 border border-amber-400 text-[8px] font-extrabold">NPL • Sejak ${b.firstYm}</span>`
-        : `<span class="inline-block mt-0.5 px-1 py-0.2 rounded-xs bg-slate-200 text-slate-600 text-[8px] font-bold">EXISTING</span>`;
+      const badge = b.status === 'Npl'
+        ? `<span class="inline-block mt-0.5 px-1.5 py-0.2 rounded-xs bg-amber-200 text-amber-900 border border-amber-400 text-[8.5px] font-extrabold">Npl • Sejak ${b.firstYm}</span>`
+        : `<span class="inline-block mt-0.5 px-1.5 py-0.2 rounded-xs bg-slate-200 text-slate-700 border border-slate-300 text-[8.5px] font-bold">Existing</span>`;
       return `
         <th style="width:118px;min-width:118px;" class="px-1.5 py-1 border-r border-slate-300 text-center align-middle whitespace-normal leading-tight bg-[#E2E8F0]">
           <div class="text-[8.5px] text-sky-700 font-bold">#${idx + 1} Fast→Slow</div>
@@ -876,7 +936,7 @@
         <th style="width:72px;min-width:72px;" class="sticky left-[115px] z-30 bg-[#D9E2EC] px-2 py-1.5 border-r border-slate-300 text-center">Ch</th>
         <th style="width:110px;min-width:110px;" class="sticky left-[187px] z-30 bg-[#D9E2EC] px-2 py-1.5 border-r border-slate-300 text-left">Region</th>
         <th style="width:105px;min-width:105px;" class="px-1.5 py-1.5 border-r border-slate-300 text-right whitespace-normal leading-tight">% Outlet Active Monthly</th>
-        <th style="width:88px;min-width:88px;" class="px-1.5 py-1.5 border-r border-slate-300 text-right whitespace-normal leading-tight">Dropsize (Pack)</th>
+        <th style="width:94px;min-width:94px;" class="px-1.5 py-1.5 border-r border-slate-300 text-right whitespace-normal leading-tight">Dropsize Monthly</th>
         ${brandHeadersHtml}
       </tr>
     `;
@@ -908,8 +968,8 @@
         <td style="width:115px;min-width:115px;height:${ROW_HEIGHT_PX}px;" class="sticky left-0 z-10 ${stickyBg} px-2 py-0.5 border-r border-slate-200 font-bold text-slate-800 truncate">${r.whDisp}</td>
         <td style="width:72px;min-width:72px;height:${ROW_HEIGHT_PX}px;" class="sticky left-[115px] z-10 ${stickyBg} px-2 py-0.5 border-r border-slate-200 text-center font-semibold text-slate-700">${r.ch}</td>
         <td style="width:110px;min-width:110px;height:${ROW_HEIGHT_PX}px;" class="sticky left-[187px] z-10 ${stickyBg} px-2 py-0.5 border-r border-slate-300 font-semibold text-slate-700 truncate">${r.region}</td>
-        <td style="width:105px;min-width:105px;height:${ROW_HEIGHT_PX}px;" class="px-2 py-0.5 border-r border-slate-200 text-right" title="${r.uniqueBuyersCount} aktif dari ${r.masterOutletsCount} outlet">${formatPctCell(r.pctOutletActiveMonthly)}</td>
-        <td style="width:88px;min-width:88px;height:${ROW_HEIGHT_PX}px;" class="px-2 py-0.5 border-r border-slate-300 text-right font-extrabold text-slate-900">${r.dropsizePack.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+        <td style="width:105px;min-width:105px;height:${ROW_HEIGHT_PX}px;" class="px-2 py-0.5 border-r border-slate-200 text-right" title="${r.uniqueBuyersCount} outlet aktif dari ${r.masterOutletsCount} master outlet">${formatPctCell(r.pctOutletActiveMonthly)}</td>
+        <td style="width:94px;min-width:94px;height:${ROW_HEIGHT_PX}px;" class="px-2 py-0.5 border-r border-slate-300 text-right font-extrabold text-slate-900">${r.dropsizePack.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
         ${brandCells}
       </tr>
     `;
@@ -985,7 +1045,7 @@
     const brandCount = distState.activeBrandCols.length;
 
     if (summaryEl) {
-      summaryEl.textContent = `Master Outlet: ${totMaster.toLocaleString('id-ID')} • Avg Active Monthly: ${avgActive.toFixed(1).replace('.', ',')}% • Avg Dropsize: ${avgDrop.toFixed(1).replace('.', ',')} Pack • ${brandCount} Brand (Fast → Slow)`;
+      summaryEl.textContent = `Master Outlet: ${totMaster.toLocaleString('id-ID')} • Avg Active Monthly: ${avgActive.toFixed(1).replace('.', ',')}% • Avg Dropsize Monthly: ${avgDrop.toFixed(1).replace('.', ',')} Pack • ${brandCount} Brand (Fast → Slow)`;
     }
   }
 
@@ -1060,7 +1120,7 @@
       'Region',
       'Master Outlet',
       '% Outlet Active Monthly',
-      'Dropsize (Pack)',
+      'Dropsize Monthly (Pack)',
       ...brandCols.map(b => `${b.brandName} (${b.status}) %`)
     ];
 

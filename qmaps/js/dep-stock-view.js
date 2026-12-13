@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (TREE + ROLE + COVER + VOICE)
+// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (COMPLETE FIXED)
 // File: qmaps/js/dep-stock-view.js
 // Data Source: qmaps/data/dep_stock.json & qmaps/data/sales_YYYY-MM.json
 // =========================================================================
@@ -41,8 +41,102 @@
     'Total Bio'
   ];
 
+  const SALES_FALLBACK_HEADERS = [
+    'Ws. Name', 'CH', 'Region', 'Sales Date', 'Customer Code',
+    'Customer Name', 'Brand', 'Sales Qty.', 'Sales Price', 'Bio',
+    'FACTORY', 'FAM'
+  ];
+
   // =========================================================================
-  // 1. ROLE-BASED ACCESS CONTROL (WH LOCK) & WORKING DAY HELPER
+  // 1. HELPER PENCARIAN FIELD TAHAN SPASI/KAPITAL & NORMALISASI ANGKA
+  // =========================================================================
+  function getFieldLoose(obj, candidates, fallback = '') {
+    if (!obj || typeof obj !== 'object') return fallback;
+    for (let i = 0; i < candidates.length; i++) {
+      const k = candidates[i];
+      if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k];
+    }
+    const normTargets = candidates.map(c => c.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const keys = Object.keys(obj);
+    for (let i = 0; i < keys.length; i++) {
+      const nk = keys[i].toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (normTargets.includes(nk) && obj[keys[i]] !== undefined && obj[keys[i]] !== null && obj[keys[i]] !== '') {
+        return obj[keys[i]];
+      }
+    }
+    return fallback;
+  }
+
+  function normalizeWhKey(whRaw) {
+    return String(whRaw || '')
+      .replace(/[_\s]+/g, ' ')
+      .trim()
+      .toUpperCase();
+  }
+
+  function parseNumericSafe(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+    const str = String(val ?? '').trim();
+    if (!str) return 0;
+    const cleaned = /,\d{1,4}$/.test(str) && !str.includes('.')
+      ? str.replace(',', '.')
+      : str.replace(/,/g, '');
+    const num = Number(cleaned);
+    return Number.isFinite(num) ? num : 0;
+  }
+
+  function formatDateDisplay(raw) {
+    if (raw && typeof raw === 'object') {
+      raw = getFieldLoose(raw, ['Stock Date', 'stock_date', 'Date'], '');
+    }
+    const s = String(raw || '').trim();
+    if (!s) return '-';
+    const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (isoMatch) {
+      return `${isoMatch[3].padStart(2, '0')}/${isoMatch[2].padStart(2, '0')}/${isoMatch[1]}`;
+    }
+    return s;
+  }
+
+  function normalizeStockRow(raw, headersRef = DEFAULT_HEADERS) {
+    if (!raw) return null;
+    let src = raw;
+    if (Array.isArray(raw)) {
+      src = {};
+      for (let i = 0; i < headersRef.length; i++) {
+        src[headersRef[i]] = raw[i];
+      }
+    }
+
+    const whVal = String(getFieldLoose(src, ['Wh', 'Ws. Name', 'Warehouse', 'WH'], '-')).trim();
+    const dtVal = getFieldLoose(src, ['Stock Date', 'Date', 'Sales Date'], '-');
+    const brdVal = String(getFieldLoose(src, ['Brand', 'SKU', 'Product'], '-')).trim();
+
+    const p26 = parseNumericSafe(getFieldLoose(src, ['Stock Pack PC 2026', 'Pack PC 2026'], 0));
+    const p27 = parseNumericSafe(getFieldLoose(src, ['Stock Pack PC 2027', 'Pack PC 2027'], 0));
+    const rawTotPack = parseNumericSafe(getFieldLoose(src, ['Total Stock Pack', 'Total Pack'], 0));
+    const totPack = rawTotPack > 0 ? rawTotPack : (p26 + p27);
+
+    const b26 = parseNumericSafe(getFieldLoose(src, ['Bio PC 2026'], 0));
+    const b27 = parseNumericSafe(getFieldLoose(src, ['Bio PC 2027'], 0));
+    const rawTotBio = parseNumericSafe(getFieldLoose(src, ['Total Bio', 'Total_Bio', 'Bio'], 0));
+    const totBio = rawTotBio > 0 ? rawTotBio : (b26 + b27);
+
+    return {
+      'Wh': whVal,
+      'Stock Date': dtVal,
+      'Brand': brdVal,
+      'Stock Pack PC 2026': p26,
+      'Stock Pack PC 2027': p27,
+      'Total Stock Pack': totPack,
+      'Bio PC 2026': b26,
+      'Bio PC 2027': b27,
+      'Total Bio': totBio
+    };
+  }
+
+  // =========================================================================
+  // 2. ROLE-BASED ACCESS CONTROL (WH LOCK) & WORKING DAY HELPER
   // =========================================================================
   function getUserWarehouseAccess() {
     const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
@@ -68,7 +162,7 @@
   }
 
   // =========================================================================
-  // 2. DEFINISI KOLOM DINAMIS (PC 2026 / PC 2027 + STOCK COVER WD)
+  // 3. DEFINISI KOLOM DINAMIS (PC 2026 / PC 2027 + STOCK COVER WD)
   // =========================================================================
   const ALL_STOCK_COLUMNS = [
     { key: 'Wh', label: 'Wh', width: '135px', align: 'left', type: 'text', pcTag: 'BASE' },
@@ -98,45 +192,21 @@
     return ALL_STOCK_COLUMNS;
   }
 
-  // =========================================================================
-  // 3. FORMATTER & NORMALISASI DATA + PERHITUNGAN STOCK COVER
-  // =========================================================================
-  function formatDateDisplay(raw) {
-    const s = String(raw || '').trim();
-    if (!s) return '-';
-    const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-    if (isoMatch) {
-      return `${isoMatch[3].padStart(2, '0')}/${isoMatch[2].padStart(2, '0')}/${isoMatch[1]}`;
-    }
-    return s;
-  }
-
-  function normalizeStockRow(raw, headersRef = DEFAULT_HEADERS) {
-    if (!raw) return null;
-    if (Array.isArray(raw)) {
-      const obj = {};
-      for (let i = 0; i < headersRef.length; i++) {
-        obj[headersRef[i]] = raw[i];
-      }
-      return obj;
-    }
-    return raw;
-  }
-
   function enrichRecordsWithStockCover(records) {
     const selPc = dsState.multiFilters.pc;
     const only2026 = selPc.has('2026') && !selPc.has('2027');
     const only2027 = selPc.has('2027') && !selPc.has('2026');
 
     return records.map(r => {
-      const whKey = String(r['Wh'] || '').trim().toUpperCase();
+      const whKey = normalizeWhKey(r['Wh']);
       const brdKey = String(r['Brand'] || '').trim().toUpperCase();
       const rr = dsState.runRateMap[`${whKey}||${brdKey}`] || { avgBioPerWd: 0, avgPackPerWd: 0 };
 
-      const activeBio = only2026
-        ? (Number(r['Bio PC 2026']) || 0)
-        : (only2027 ? (Number(r['Bio PC 2027']) || 0) : (Number(r['Total Bio']) || 0));
+      const b26 = Number(r['Bio PC 2026']) || 0;
+      const b27 = Number(r['Bio PC 2027']) || 0;
+      const totBio = (Number(r['Total Bio']) || 0) > 0 ? Number(r['Total Bio']) : (b26 + b27);
 
+      const activeBio = only2026 ? b26 : (only2027 ? b27 : totBio);
       const avgBioWd = rr.avgBioPerWd || 0;
       const coverDays = avgBioWd > 0 ? (activeBio / avgBioWd) : (activeBio > 0 ? 999 : 0);
 
@@ -148,6 +218,7 @@
 
       return {
         ...r,
+        'Total Bio': totBio,
         _activeBio: activeBio,
         _avgBioWd: avgBioWd,
         _coverDays: coverDays,
@@ -191,7 +262,7 @@
   }
 
   // =========================================================================
-  // 4. INJECT MENU SIDEBAR TEPAT DI BAWAH "Cust Detail Inquiry" (IDENTIK 100%)
+  // 4. INJECT FOLDER MENU "Dep. Sales MNT." -> "Dep. Stock Status" (TREE)
   // =========================================================================
   function replaceExactTextNode(rootEl, targetRegex, replacementText) {
     const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
@@ -209,55 +280,56 @@
     if (document.getElementById('qmapsMenuDepSalesWrap')) return true;
 
     const searchRoot = document.getElementById('leftSidebarSelectPanel') || document.getElementById('appShell') || document.body;
-    const allNodes = Array.from(searchRoot.querySelectorAll('button, a, div, span, li'));
+    const allNodes = Array.from(searchRoot.querySelectorAll('*'));
 
-    // Cari teks "Cust Detail Inquiry"
-    const custLeafText = allNodes.find(el => {
+    // Cari teks "Customer Data MNT." secara langsung agar kloning jatuh tepat pada folder induk <li>
+    const custFolderTextEl = allNodes.find(el => {
       if (el.children.length > 0) return false;
-      return /^Cust\s*Detail\s*Inquiry$/i.test((el.textContent || '').trim());
+      return /^Customer\s*Data\s*MNT\.$/i.test((el.textContent || '').trim());
     });
 
-    if (!custLeafText) return false;
+    if (!custFolderTextEl) return false;
 
-    const leafRow = custLeafText.closest('[data-sidebar-leaf], button, a, li') || custLeafText.parentElement;
-    const subListContainer = leafRow ? leafRow.parentElement : null;
-    const customerDataFolderBlock = subListContainer ? subListContainer.parentElement : null;
+    const customerDataLi = custFolderTextEl.closest('li');
+    if (!customerDataLi || !customerDataLi.parentElement) return false;
 
-    if (!customerDataFolderBlock || !customerDataFolderBlock.parentElement) return false;
+    // Kloning seluruh folder <li>Customer Data MNT.</li> beserta ikon (-) dan garis pohonnya
+    const clonedFolderLi = customerDataLi.cloneNode(true);
+    clonedFolderLi.id = 'qmapsMenuDepSalesWrap';
 
-    // Duplikasi blok "Customer Data MNT." agar ikon lingkaran (-), garis tree, & font 100% sama
-    const clonedBlock = customerDataFolderBlock.cloneNode(true);
-    clonedBlock.id = 'qmapsMenuDepSalesWrap';
+    // 1. Ganti judul folder menjadi "Dep. Sales MNT." dan beri ID unik pada sub-list & ikon
+    const headerRow = clonedFolderLi.firstElementChild;
+    const subUl = clonedFolderLi.querySelector('ul');
+    if (headerRow && subUl) {
+      subUl.id = 'qmapsDepSalesSubList';
+      subUl.classList.remove('hidden');
 
-    // 1. Sesuaikan header folder ("Customer Data MNT." -> "Dep. Sales MNT.")
-    const folderHeader = clonedBlock.firstElementChild;
-    const clonedSubList = clonedBlock.children[1];
-
-    if (folderHeader && clonedSubList) {
-      clonedSubList.id = 'qmapsDepSalesSubList';
-      clonedSubList.classList.remove('hidden');
-
-      const iconEl = folderHeader.querySelector('[id]');
-      if (iconEl) {
-        iconEl.id = 'qmapsDepSalesIcon';
-        iconEl.textContent = '−';
+      const iconSpan = headerRow.querySelector('[id]');
+      if (iconSpan) {
+        iconSpan.id = 'qmapsDepSalesIcon';
+        iconSpan.textContent = '−';
       }
-      folderHeader.setAttribute('onclick', "toggleSidebarMenuGroup('qmapsDepSalesSubList', 'qmapsDepSalesIcon', this)");
-      replaceExactTextNode(folderHeader, /Customer\s*Data\s*MNT\./i, 'Dep. Sales MNT.');
+      headerRow.setAttribute('onclick', "toggleSidebarMenuGroup('qmapsDepSalesSubList', 'qmapsDepSalesIcon', this)");
+      replaceExactTextNode(headerRow, /Customer\s*Data\s*MNT\./i, 'Dep. Sales MNT.');
     }
 
-    // 2. Sesuaikan sub-menu ("Cust Detail Inquiry" -> "Dep. Stock Status")
-    const clonedLeaf = clonedBlock.querySelector('[data-sidebar-leaf], button, a') || clonedSubList?.firstElementChild;
-    if (clonedLeaf) {
-      clonedLeaf.id = 'qmapsSubMenuDepStockBtn';
-      clonedLeaf.setAttribute('data-sidebar-leaf', 'dep-stock');
-      clonedLeaf.classList.remove('is-active', 'bg-sky-100', 'text-[#0284C7]');
-      clonedLeaf.setAttribute('onclick', 'selectSidebarLeaf(this); openDepStockStatusView();');
-      replaceExactTextNode(clonedLeaf, /Cust\s*Detail\s*Inquiry/i, 'Dep. Stock Status');
+    // 2. Pastikan hanya ada 1 sub-item di dalamnya ("Dep. Stock Status")
+    if (subUl) {
+      while (subUl.children.length > 1) {
+        subUl.removeChild(subUl.lastElementChild);
+      }
+      const leafBtn = subUl.querySelector('[data-sidebar-leaf], button, a') || subUl.firstElementChild;
+      if (leafBtn) {
+        leafBtn.id = 'qmapsSubMenuDepStockBtn';
+        leafBtn.setAttribute('data-sidebar-leaf', 'dep-stock');
+        leafBtn.classList.remove('is-active', 'bg-sky-100', 'text-[#0284C7]');
+        leafBtn.setAttribute('onclick', 'selectSidebarLeaf(this); openDepStockStatusView();');
+        replaceExactTextNode(leafBtn, /Cust\s*Detail\s*Inquiry/i, 'Dep. Stock Status');
+      }
     }
 
-    // Sisipkan tepat di bawah blok "Customer Data MNT."
-    customerDataFolderBlock.insertAdjacentElement('afterend', clonedBlock);
+    // Sisipkan tepat setelah folder "Customer Data MNT." (di atas "Report MNT.")
+    customerDataLi.insertAdjacentElement('afterend', clonedFolderLi);
     return true;
   }
 
@@ -274,7 +346,7 @@
     let attempts = 0;
     const pollTimer = setInterval(() => {
       attempts += 1;
-      if (injectDepSalesSidebarMenu() || attempts >= 30) {
+      if (injectDepSalesSidebarMenu() || attempts >= 35) {
         clearInterval(pollTimer);
         observer.disconnect();
       }
@@ -473,7 +545,6 @@
     mainEl.insertAdjacentHTML('beforeend', `
       <div id="dsStockHoloOverlay" style="display:none; background: radial-gradient(ellipse 80% 35% at 50% 100%, rgba(56, 189, 248, 0.25) 0%, rgba(6, 14, 28, 0.88) 100%); backdrop-filter: blur(3px);"
         class="absolute inset-0 z-50 flex-col justify-between p-3 text-slate-100 overflow-hidden">
-        <!-- Top Bar -->
         <div class="bg-slate-950/90 border border-cyan-400/45 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2">
             <span class="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-300/60 text-cyan-200 font-extrabold text-[9.5px] tracking-widest uppercase">
@@ -510,7 +581,6 @@
           </div>
         </div>
 
-        <!-- 4 KPI Stok -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 my-2 shrink-0">
           <div class="bg-slate-950/85 border border-cyan-400/40 rounded-xl p-3">
             <div class="text-[10px] font-bold text-cyan-200 uppercase">TOTAL STOCK BIO</div>
@@ -534,7 +604,6 @@
           </div>
         </div>
 
-        <!-- 2 Panel Utama: Stok per Warehouse & SKU Kritis Stock Cover -->
         <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 min-h-0 overflow-hidden">
           <div class="lg:col-span-6 bg-slate-950/85 border border-cyan-400/40 rounded-xl p-3 flex flex-col min-h-0 overflow-hidden">
             <div class="text-[11px] font-extrabold text-cyan-200 uppercase pb-1.5 border-b border-cyan-400/25 shrink-0">
@@ -908,7 +977,7 @@
 
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
-      const dStr = formatDateDisplay(r);
+      const dStr = formatDateDisplay(r['Stock Date']);
       if (dStr !== '-' && latestDate === '-') latestDate = dStr;
 
       if (only2026) {
@@ -938,10 +1007,10 @@
     try {
       let latestMonth = '';
       for (const u of ['data/sales_manifest.json', './data/sales_manifest.json', '/qmaps/data/sales_manifest.json']) {
-        const res = await fetch(`${u}?_t=${Date.now()}`);
+        const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const json = await res.json();
-          const list = Array.isArray(json) ? json : (json.months || json.files || Object.keys(json.summary || {}));
+          const list = Array.isArray(json) ? json : (json.months || json.files || Object.keys(json.summary || json || {}));
           const sorted = list.map(x => {
             const m = String(typeof x === 'string' ? x : (x.month || x.file || '')).match(/(\d{4}-\d{2})/);
             return m ? m[1] : '';
@@ -957,34 +1026,38 @@
         const res = await fetch(u);
         if (res.ok) {
           const json = await res.json();
-          const headers = Array.isArray(json.headers) ? json.headers : [];
+          const headers = Array.isArray(json.headers) ? json.headers : SALES_FALLBACK_HEADERS;
           const rows = Array.isArray(json) ? json : (json.records || json.rows || json.data || []);
-
-          const whIdx = headers.indexOf('Ws. Name');
-          const brdIdx = headers.indexOf('Brand');
-          const bioIdx = headers.indexOf('Bio');
-          const qtyIdx = headers.indexOf('Sales Qty.');
-          const dtIdx = headers.indexOf('Sales Date');
 
           const acc = {};
           let maxDay = 1;
 
           for (let i = 0; i < rows.length; i++) {
-            const r = rows[i];
-            const wh = Array.isArray(r) ? r[whIdx] : r['Ws. Name'];
-            const brd = Array.isArray(r) ? r[brdIdx] : r['Brand'];
-            const bio = Number(Array.isArray(r) ? r[bioIdx] : r['Bio']) || 0;
-            const qty = Number(Array.isArray(r) ? r[qtyIdx] : r['Sales Qty.']) || 0;
-            const dtRaw = String(Array.isArray(r) ? r[dtIdx] : (r['Sales Date'] || '')).trim();
+            let r = rows[i];
+            if (Array.isArray(r)) {
+              const mapped = {};
+              for (let h = 0; h < headers.length; h++) mapped[headers[h]] = r[h];
+              r = mapped;
+            }
 
-            const dMatch = dtRaw.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-            if (dMatch) {
-              const dNum = Number(dMatch[3]);
+            const wh = getFieldLoose(r, ['Ws. Name', 'Wh', 'Warehouse'], '');
+            const brd = getFieldLoose(r, ['Brand', 'SKU'], '');
+            const bio = parseNumericSafe(getFieldLoose(r, ['Bio', 'Total Bio'], 0));
+            const qty = parseNumericSafe(getFieldLoose(r, ['Sales Qty.', 'Qty'], 0));
+            const dtRaw = String(getFieldLoose(r, ['Sales Date', 'Date'], '')).trim();
+
+            const dMatchIso = dtRaw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+            const dMatchSlash = dtRaw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+            if (dMatchIso) {
+              const dNum = Number(dMatchIso[3]);
+              if (dNum > maxDay) maxDay = dNum;
+            } else if (dMatchSlash) {
+              const dNum = Number(dMatchSlash[1]) > 12 ? Number(dMatchSlash[1]) : Number(dMatchSlash[2]);
               if (dNum > maxDay) maxDay = dNum;
             }
 
             if (wh && brd) {
-              const key = `${String(wh).trim().toUpperCase()}||${String(brd).trim().toUpperCase()}`;
+              const key = `${normalizeWhKey(wh)}||${String(brd).trim().toUpperCase()}`;
               if (!acc[key]) acc[key] = { bio: 0, pack: 0 };
               acc[key].bio += bio;
               acc[key].pack += qty;
@@ -1020,7 +1093,7 @@
 
     for (const u of urls) {
       try {
-        const res = await fetch(`${u}?_t=${Date.now()}`);
+        const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const json = await res.json();
           const headersRef = Array.isArray(json.headers) ? json.headers : DEFAULT_HEADERS;
@@ -1042,7 +1115,7 @@
       const w = String(r['Wh'] || '').trim();
       const b = String(r['Brand'] || '').trim();
       if (w && w !== '-') {
-        if (access.isTopMgr || !access.assignedWh || w.toUpperCase() === access.assignedWh.toUpperCase()) {
+        if (access.isTopMgr || !access.assignedWh || normalizeWhKey(w) === normalizeWhKey(access.assignedWh)) {
           whSet.add(w);
         }
       }
@@ -1068,7 +1141,7 @@
 
     try {
       const [allRows] = await Promise.all([
-        loadDepStockJson(false),
+        loadDepStockJson(true),
         loadLatestSalesRunRateMap()
       ]);
 
@@ -1079,7 +1152,7 @@
 
       const matched = allRows.filter(r => {
         const rowWh = String(r['Wh'] || '').trim();
-        if (!access.isTopMgr && access.assignedWh && rowWh.toUpperCase() !== access.assignedWh.toUpperCase()) {
+        if (!access.isTopMgr && access.assignedWh && normalizeWhKey(rowWh) !== normalizeWhKey(access.assignedWh)) {
           return false;
         }
         if (selWh.size > 0 && !selWh.has(rowWh)) return false;

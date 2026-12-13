@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (HOLOGRAM PRO ANALYTICS)
+// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (HOLOGRAM PRO ANALYTICS)
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
@@ -1771,7 +1771,7 @@
       <!-- Action Toolbar Atas -->
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-1.5">
-          <span class="text-[11px] font-extrabold text-[#2B547E]">📈 Salesman Detail View</span>
+          <span class="text-[11px] font-extrabold text-[#2B547E]">📈 Sales Detail View</span>
         </div>
         <div class="flex items-center gap-1.5">
           <button type="button" id="srRepInquiryBtn" onclick="runSalesReportInquiry(false)"
@@ -3326,7 +3326,7 @@
 
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) {
-      breadcrumb.textContent = '[RMUM20107A] Report MNT. > Salesman Detail View';
+      breadcrumb.textContent = '[RMUM20107A] Report MNT. > Sales Detail View';
     }
 
     const latestDateIso = await resolveLatestAvailableDataDate(true);

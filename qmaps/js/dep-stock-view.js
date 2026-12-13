@@ -652,4 +652,64 @@
   } else {
     startSidebarMenuWatcher();
   }
+
+
+  // =========================================================================
+  // 8. AUTO-CLOSE TAB SAAT PINDAH KE MENU LAIN
+  // =========================================================================
+  function closeDepStockTabSilently() {
+    const sec = document.getElementById('tab-depstock');
+    if (sec && !sec.classList.contains('hidden')) {
+      sec.classList.add('hidden');
+      sec.classList.remove('flex');
+    }
+    const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
+    if (subBtn) {
+      subBtn.classList.remove('bg-sky-100', 'text-[#0284C7]');
+    }
+  }
+
+  function installAutoCloseHooks() {
+    if (window.__DEP_STOCK_AUTOCLOSE_INSTALLED__) return;
+    window.__DEP_STOCK_AUTOCLOSE_INSTALLED__ = true;
+
+    // 1. Hook ke window.switchTab (saat pindah ke tab Utama / Profile)
+    if (typeof window.switchTab === 'function') {
+      const origSwitchTab = window.switchTab;
+      window.switchTab = function (tabName, ...args) {
+        if (tabName !== 'depstock') closeDepStockTabSilently();
+        return origSwitchTab.apply(this, [tabName, ...args]);
+      };
+    }
+
+    // 2. Hook ke window.hideAllWorkspaceSections (saat pindah ke sub-menu Report / System MNT.)
+    if (typeof window.hideAllWorkspaceSections === 'function') {
+      const origHideAll = window.hideAllWorkspaceSections;
+      window.hideAllWorkspaceSections = function (...args) {
+        closeDepStockTabSilently();
+        return origHideAll.apply(this, args);
+      };
+    }
+
+    // 3. Listener klik untuk semua tombol menu lain di sidebar & header
+    document.addEventListener('click', (e) => {
+      const clickedNav = e.target.closest('[data-sidebar-leaf], [onclick*="switchTab"], [onclick*="openSalesmanSalesDetailView"], [onclick*="openOrgChartModule"], [onclick*="openUserManagementModule"]');
+      if (clickedNav && !clickedNav.closest('#qmapsMenuDepSalesWrap')) {
+        closeDepStockTabSilently();
+      }
+    }, true);
+  }
+
+  // Jalankan pemasangan hook saat modul dimuat & saat menu dibuka
+  installAutoCloseHooks();
+  const _origOpenDepStock = window.openDepStockStatusView;
+  window.openDepStockStatusView = async function (...args) {
+    installAutoCloseHooks();
+    if (typeof window.hideAllWorkspaceSections === 'function') {
+      window.hideAllWorkspaceSections();
+    }
+    const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
+    if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
+    return _origOpenDepStock.apply(this, args);
+  };
 })();

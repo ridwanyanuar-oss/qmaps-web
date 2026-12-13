@@ -156,7 +156,7 @@
                       <li>
                         <button type="button" data-sidebar-leaf="salesreport" onclick="selectSidebarLeaf(this); openSalesmanSalesDetailView()" class="gnis-tree-node w-full text-left">
                           <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Salesman Detail View</span>
+                          <span class="truncate">Sales Detail View</span>
                         </button>
                       </li>
                     </ul>

@@ -15,6 +15,7 @@
     lastMetrics: null,
     isSpeakingAnalysis: false,
     voiceSessionToken: 0,
+    segmentWatchdogTimer: null,
     isDashboardShown: false, // Default HIDE sampai user klik Show
     multiFilters: {
       wh: new Set(),
@@ -63,60 +64,63 @@
         transition: box-shadow 0.35s ease, border-color 0.35s ease, transform 0.35s ease, background-color 0.35s ease;
       }
       .sr-laser-active {
-        z-index: 25 !important;
+        z-index: 35 !important;
         border-color: #EF4444 !important;
-        box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.55), 0 10px 28px -4px rgba(239, 68, 68, 0.32), inset 0 0 14px rgba(254, 202, 202, 0.35) !important;
-        transform: translateY(-1px) scale(1.006);
+        background-color: #FFFDFD !important;
+        box-shadow: 0 0 0 2.5px rgba(239, 68, 68, 0.7), 0 12px 28px -4px rgba(239, 68, 68, 0.38), inset 0 0 18px rgba(254, 202, 202, 0.45) !important;
+        transform: translateY(-1px) scale(1.008);
       }
       #srRepLaserOverlayLayer {
         position: fixed;
         inset: 0;
         pointer-events: none;
-        z-index: 9998;
+        z-index: 2147483645;
+        display: none;
         opacity: 0;
-        transition: opacity 0.28s ease;
+        transition: opacity 0.25s ease;
       }
       #srRepLaserOverlayLayer.is-visible {
-        opacity: 1;
+        display: block !important;
+        opacity: 1 !important;
       }
       #srRepLaserDot {
         position: fixed;
-        width: 16px;
-        height: 16px;
-        margin-left: -8px;
-        margin-top: -8px;
+        width: 18px;
+        height: 18px;
+        margin-left: -9px;
+        margin-top: -9px;
         border-radius: 9999px;
-        background: radial-gradient(circle, #FFFFFF 0%, #FCA5A5 35%, #EF4444 72%, rgba(239,68,68,0) 100%);
-        box-shadow: 0 0 12px 4px rgba(239, 68, 68, 0.9), 0 0 26px 8px rgba(248, 113, 113, 0.55);
-        transition: left 0.48s cubic-bezier(0.22, 1, 0.36, 1), top 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+        background: radial-gradient(circle, #FFFFFF 0%, #FCA5A5 38%, #EF4444 75%, rgba(239,68,68,0) 100%);
+        box-shadow: 0 0 14px 5px rgba(239, 68, 68, 0.95), 0 0 30px 10px rgba(248, 113, 113, 0.6);
+        transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1), top 0.45s cubic-bezier(0.22, 1, 0.36, 1);
       }
       #srRepLaserDot::after {
         content: "";
         position: absolute;
-        inset: -6px;
+        inset: -7px;
         border-radius: 9999px;
-        border: 1.5px solid rgba(239, 68, 68, 0.85);
-        animation: srLaserPulseRing 1.15s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+        border: 2px solid rgba(239, 68, 68, 0.9);
+        animation: srLaserPulseRing 1.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
       }
       #srRepLaserTag {
         position: fixed;
-        transform: translate(12px, -50%);
-        background: rgba(15, 23, 42, 0.92);
+        transform: translate(14px, -50%);
+        background: #0F172A;
         color: #FEF2F2;
-        border: 1px solid rgba(248, 113, 113, 0.75);
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-        font-size: 9.5px;
+        border: 1.5px solid #F87171;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        font-size: 10px;
         font-weight: 800;
         letter-spacing: 0.05em;
         text-transform: uppercase;
-        padding: 3px 8px;
+        padding: 3px 9px;
         border-radius: 4px;
         white-space: nowrap;
-        transition: left 0.48s cubic-bezier(0.22, 1, 0.36, 1), top 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+        transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1), top 0.45s cubic-bezier(0.22, 1, 0.36, 1);
       }
       @keyframes srLaserPulseRing {
-        0% { transform: scale(0.75); opacity: 0.95; }
-        100% { transform: scale(2.1); opacity: 0; }
+        0% { transform: scale(0.7); opacity: 1; }
+        100% { transform: scale(2.2); opacity: 0; }
       }
     `;
     document.head.appendChild(styleEl);
@@ -126,18 +130,19 @@
     injectLaserPresentationStyles();
     let layer = document.getElementById('srRepLaserOverlayLayer');
     if (!layer) {
-      document.body.insertAdjacentHTML('beforeend', `
+      const host = document.fullscreenElement || document.body;
+      host.insertAdjacentHTML('beforeend', `
         <div id="srRepLaserOverlayLayer" aria-hidden="true">
           <svg id="srRepLaserBeamSvg" style="position:fixed;inset:0;width:100vw;height:100vh;overflow:visible;">
             <defs>
               <linearGradient id="srLaserBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="rgba(56, 189, 248, 0.25)" />
-                <stop offset="60%" stop-color="rgba(239, 68, 68, 0.65)" />
-                <stop offset="100%" stop-color="rgba(239, 68, 68, 0.95)" />
+                <stop offset="0%" stop-color="rgba(56, 189, 248, 0.35)" />
+                <stop offset="55%" stop-color="rgba(239, 68, 68, 0.78)" />
+                <stop offset="100%" stop-color="rgba(239, 68, 68, 1)" />
               </linearGradient>
             </defs>
-            <line id="srRepLaserGlowLine" x1="0" y1="0" x2="0" y2="0" stroke="rgba(239,68,68,0.28)" stroke-width="6" stroke-linecap="round" />
-            <line id="srRepLaserCoreLine" x1="0" y1="0" x2="0" y2="0" stroke="url(#srLaserBeamGrad)" stroke-width="2" stroke-dasharray="6 3" stroke-linecap="round" />
+            <line id="srRepLaserGlowLine" x1="0" y1="0" x2="0" y2="0" stroke="rgba(239,68,68,0.34)" stroke-width="7" stroke-linecap="round" />
+            <line id="srRepLaserCoreLine" x1="0" y1="0" x2="0" y2="0" stroke="url(#srLaserBeamGrad)" stroke-width="2.4" stroke-dasharray="7 3" stroke-linecap="round" />
           </svg>
           <div id="srRepLaserDot" style="left:50vw;top:30vh;"></div>
           <div id="srRepLaserTag" style="left:50vw;top:30vh;">ANALYZING</div>
@@ -172,6 +177,8 @@
     if (!targetEl || !layer) return;
     targetEl.classList.add('sr-laser-active');
 
+    // Paksa reflow agar posisi kartu langsung terbaca akurat meski dashboard baru saja di-Show
+    void targetEl.offsetHeight;
     const rect = targetEl.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) return;
 
@@ -194,8 +201,8 @@
     }
     if (tag) {
       tag.textContent = captionText || 'SOROTAN DATA';
-      const nearRightEdge = tx > window.innerWidth - 180;
-      tag.style.left = nearRightEdge ? `${Math.max(12, tx - 155)}px` : `${tx}px`;
+      const nearRightEdge = tx > window.innerWidth - 190;
+      tag.style.left = nearRightEdge ? `${Math.max(12, tx - 165)}px` : `${tx}px`;
       tag.style.top = `${Math.max(24, ty - 14)}px`;
     }
     if (glowLine && coreLine) {
@@ -461,12 +468,10 @@
     };
   }
 
-  // Menghitung Brand & Brand Family yang sedang naik trennya (paruh akhir vs paruh awal periode)
   function computeRisingBrandTrends(brandDailyMap, sortedDates) {
     const brands = Object.keys(brandDailyMap || {});
     if (brands.length === 0) return { topRisingList: [], familyGrowthMap: {} };
 
-    // Jika hanya 1 hari, urutkan berdasarkan kontribusi Bio terbesar
     if (!sortedDates || sortedDates.length < 2) {
       const singleDaySorted = brands
         .map(b => {
@@ -501,7 +506,6 @@
       .filter(r => r.delta > 0 && r.total > 0)
       .sort((a, b) => b.delta - a.delta || b.growthPct - a.growthPct);
 
-    // Hitung juga pertumbuhan per kelompok Brand Family (ESSE, JUARA, WIN, CLIMAX, dll.)
     const famBuckets = {
       ESSE: { first: 0, second: 0 },
       JUARA: { first: 0, second: 0 },
@@ -556,6 +560,11 @@
 
   window.stopSalesVoiceAnalysis = function () {
     srState.voiceSessionToken += 1;
+    if (srState.segmentWatchdogTimer) {
+      clearTimeout(srState.segmentWatchdogTimer);
+      srState.segmentWatchdogTimer = null;
+    }
+    window.__srActiveUtterance = null;
     try {
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -616,28 +625,24 @@
       ? `pada tanggal ${formatIndonesianFullDate(dateFrom)}`
       : `pada periode ${formatIndonesianFullDate(dateFrom)} hingga ${formatIndonesianFullDate(dateTo)}`;
 
-    // Segmen 1: Sorot Kartu Total Volume Bio
     segments.push({
       targetId: 'srRepCardBio',
       caption: '1. TOTAL VOLUME BIO',
       text: `Berikut ringkasan analisis performa penjualan Bio ${scopeText}, ${periodText}. Total volume penjualan mencapai ${formatSpokenIndonesianNumber(sumBio, 2)} bio.`
     });
 
-    // Segmen 2: Sorot Kartu Total Volume Pack
     segments.push({
       targetId: 'srRepCardPack',
       caption: '2. TOTAL VOLUME PACK',
       text: `Atau setara dengan ${Math.round(sumPack).toLocaleString('id-ID')} pack dari total ${totalRows.toLocaleString('id-ID')} transaksi.`
     });
 
-    // Segmen 3: Sorot Kartu Total Amount & Product Item
     segments.push({
       targetId: 'srRepCardAmt',
       caption: '3. TOTAL AMOUNT & SKU',
       text: `Total nilai pendapatan tercatat sebesar ${formatSpokenRupiah(sumAmt)} dari ${uniqueCount} item produk aktif.`
     });
 
-    // Segmen 4: Sorot Badge Year-To-Date (YTD) atau Year-to-Year (YoY)
     if (trendData.mode === 'QUARTER' && trendData.yoySummary) {
       const yoy = trendData.yoySummary;
       const pctAbs = Math.abs(yoy.growthPct).toFixed(1).replace('.', ',');
@@ -655,7 +660,6 @@
       });
     }
 
-    // Segmen 5: Sorot Donut Pie Chart Factory Contribution
     const factoryTotal = (sumTspm + sumPartner) || sumBio || 1;
     const pctTspm = ((sumTspm / factoryTotal) * 100).toFixed(1).replace('.', ',');
     const pctPartner = ((sumPartner / factoryTotal) * 100).toFixed(1).replace('.', ',');
@@ -669,7 +673,6 @@
       text: dominanceText
     });
 
-    // Segmen 6: Sorot Grafik Brand Family Share + Brand yang Sedang Naik Trennya
     const brandRanking = [
       { name: 'Esse', val: sumEsse },
       { name: 'Juara', val: sumJuara },
@@ -701,7 +704,6 @@
       });
     }
 
-    // Segmen 7: Sorot Grafik Tren (DAY / WEEK / MONTH / QUARTER)
     const buckets = trendData.buckets;
     let trendText = '';
     const unitLabelMap = {
@@ -755,26 +757,26 @@
       return;
     }
 
-    if (!('speechSynthesis' in window)) {
-      if (typeof showToast === 'function') {
-        showToast('Browser Anda tidak mendukung fitur suara (Speech Synthesis).', 'error');
-      }
-      return;
-    }
-
-    // Otomatis tampilkan dashboard jika sedang tersembunyi agar laser sorot terlihat
+    // 1. Pastikan dashboard terlihat & reflow sebelum titik laser dihitung
     if (!srState.isDashboardShown) {
       window.setBioSalesDashboardVisible(true);
     }
 
-    window.speechSynthesis.cancel();
     srState.voiceSessionToken += 1;
     const currentToken = srState.voiceSessionToken;
 
     const segments = buildIndonesianAnalysisSegments(srState.lastMetrics);
     if (!segments.length) return;
 
-    const voices = window.speechSynthesis.getVoices();
+    const hasSpeechApi = ('speechSynthesis' in window) && (typeof SpeechSynthesisUtterance !== 'undefined');
+    if (hasSpeechApi) {
+      try {
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+        window.speechSynthesis.cancel();
+      } catch (_) {}
+    }
+
+    const voices = hasSpeechApi ? window.speechSynthesis.getVoices() : [];
     const idVoice =
       voices.find(v => /id[-_]ID/i.test(v.lang) && /Google Bahasa Indonesia|Gadis|Damayanti|Ardi|Andika/i.test(v.name)) ||
       voices.find(v => /id[-_]ID/i.test(v.lang)) ||
@@ -783,50 +785,79 @@
     updateVoiceAnalysisButtonUi(true);
 
     let segIndex = 0;
-    function speakNextSegment() {
+    function runSegment(idx) {
       if (srState.voiceSessionToken !== currentToken) return;
-      if (segIndex >= segments.length) {
+      if (srState.segmentWatchdogTimer) {
+        clearTimeout(srState.segmentWatchdogTimer);
+        srState.segmentWatchdogTimer = null;
+      }
+
+      if (idx >= segments.length) {
+        window.__srActiveUtterance = null;
         clearPresentationLaser();
         updateVoiceAnalysisButtonUi(false);
         return;
       }
 
-      const seg = segments[segIndex];
+      const seg = segments[idx];
       pointPresentationLaserTo(seg.targetId, seg.caption);
 
-      const utter = new SpeechSynthesisUtterance(seg.text);
-      utter.lang = 'id-ID';
-      utter.rate = 1.02;
-      utter.pitch = 1.0;
-      utter.volume = 1.0;
-      if (idVoice) utter.voice = idVoice;
-
-      utter.onstart = () => {
-        if (srState.voiceSessionToken === currentToken) {
-          pointPresentationLaserTo(seg.targetId, seg.caption);
+      // Cadangan timer otomatis agar sorotan laser tetap maju meski TTS Windows tidak punya suara ID
+      const estimatedDurationMs = Math.max(3200, seg.text.split(/\s+/).length * 460 + 1200);
+      let advanced = false;
+      const advanceNext = () => {
+        if (advanced || srState.voiceSessionToken !== currentToken) return;
+        advanced = true;
+        if (srState.segmentWatchdogTimer) {
+          clearTimeout(srState.segmentWatchdogTimer);
+          srState.segmentWatchdogTimer = null;
         }
+        segIndex = idx + 1;
+        setTimeout(() => runSegment(segIndex), 150);
       };
 
-      utter.onend = () => {
-        if (srState.voiceSessionToken !== currentToken) return;
-        segIndex += 1;
-        setTimeout(speakNextSegment, 180);
-      };
+      srState.segmentWatchdogTimer = setTimeout(advanceNext, estimatedDurationMs);
 
-      utter.onerror = () => {
-        if (srState.voiceSessionToken !== currentToken) return;
-        clearPresentationLaser();
-        updateVoiceAnalysisButtonUi(false);
-      };
+      if (hasSpeechApi) {
+        try {
+          const utter = new SpeechSynthesisUtterance(seg.text);
+          // Simpan di window agar tidak dihapus Garbage Collector Chrome di tengah kalimat
+          window.__srActiveUtterance = utter;
 
-      window.speechSynthesis.speak(utter);
+          utter.lang = 'id-ID';
+          utter.rate = 1.02;
+          utter.pitch = 1.0;
+          utter.volume = 1.0;
+          if (idVoice) utter.voice = idVoice;
+
+          utter.onstart = () => {
+            if (srState.voiceSessionToken === currentToken) {
+              pointPresentationLaserTo(seg.targetId, seg.caption);
+            }
+          };
+
+          utter.onend = () => {
+            advanceNext();
+          };
+
+          utter.onerror = () => {
+            // Jika engine suara gagal, biarkan watchdog timer menyelesaikan sorotan laser
+          };
+
+          window.speechSynthesis.speak(utter);
+        } catch (_) {}
+      }
     }
 
-    setTimeout(speakNextSegment, 80);
+    // Jalankan segmen pertama secara sinkron dalam event klik user
+    runSegment(0);
   };
 
   if ('speechSynthesis' in window) {
     window.speechSynthesis.getVoices();
+    window.speechSynthesis.onvoiceschanged = () => {
+      try { window.speechSynthesis.getVoices(); } catch (_) {}
+    };
   }
 
   function normalizeRow(raw, headersRef = RAW_HEADERS_12) {
@@ -1410,7 +1441,6 @@
       periodPill.innerHTML = `<span>📅</span><span>${dispFrom} - ${dispTo} (${dayCount}d)</span>`;
     }
 
-    // Update Badge Brand yang Sedang Naik Trennya
     const risingInline = document.getElementById('srRepRisingInlineBadge');
     const risingFooterTxt = document.getElementById('srRepRisingBrandText');
     if (Array.isArray(risingBrands) && risingBrands.length > 0) {
@@ -1810,7 +1840,6 @@
     srState.lastMetrics = null;
     showLoadingOverlay(false);
 
-    // Default dashboard tersembunyi (Hide) saat reset / pindah menu
     window.setBioSalesDashboardVisible(false);
 
     Object.keys(srState.multiFilters).forEach(k => {
@@ -2072,7 +2101,6 @@
       const sortedDates = Object.keys(dailyBioMap).sort();
       const { topRisingList, familyGrowthMap } = computeRisingBrandTrends(brandDailyMap, sortedDates);
 
-      // Hitung Volume Year-To-Date (YTD Bio) dari 01 Januari tahun End Date s.d. End Date
       const ytdYear = dateTo.slice(0, 4);
       const ytdStartIso = `${ytdYear}-01-01`;
       let ytdBio = sumBio;
@@ -2148,7 +2176,7 @@
     a.click();
   };
 
-  window.openSalesmanSalesDetailView = async function () {
+  window.__mountSalesmanDetailViewImpl = async function () {
     injectSalesReportSection();
     window.resetSalesDetailViewState();
 
@@ -2179,4 +2207,6 @@
 
     await window.preloadMonthOptionsOnDateChange();
   };
+
+  window.openSalesmanSalesDetailView = window.__mountSalesmanDetailViewImpl;
 })();

@@ -1,25 +1,29 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (DARK LUXURY + AI VOICE)
+// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (4-SLIDE LUXURY + AI VOICE)
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
 
+  const ROW_HEIGHT_PX = 24;
+
   const srState = {
     monthCache: {},          // Cache per 'YYYY-MM'
+    ytdResultCache: {},      // Cache hasil perhitungan YTD
     manifestMonths: null,    // Daftar bulan dari data/sales_manifest.json
-    latestDataDateIso: null, // Tanggal transaksi terbaru dari JSON (YYYY-MM-DD)
+    latestDataDateIso: null, // Tanggal transaksi terakhir dari data (YYYY-MM-DD)
     filteredRecords: [],
     loadedCount: 0,
     pageSize: 10000,
     hasQueried: false,
-    renderToken: 0,
     lastMetrics: null,
     isSpeakingAnalysis: false,
     voiceSessionToken: 0,
     voiceRafId: null,
     manualSlideOverride: false,
-    isDashboardShown: false, // Default HIDE (header tetap polos) sampai user klik Show
-    activeSlide: 1,          // 1: Overview & CH | 2: Region-WH Flow | 3: Spatial Radar
+    isDashboardShown: false, // Default HIDE (header polos) sampai user klik Show
+    activeSlide: 1,          // 1: Overview & CH | 2: By Warehouse | 3: By Region | 4: By Brand All
+    vScrollRaf: null,
+    lastVRange: { start: -1, end: -1, total: -1 },
     multiFilters: {
       wh: new Set(),
       ch: new Set(),
@@ -55,68 +59,50 @@
   ];
 
   // =========================================================================
-  // CSS DARK LUXURY THEME, ANIMASI & THIN HIGHLIGHT BORDER
+  // CSS DARK LUXURY THEME (RINGAN, GPU-ACCELERATED, TANPA REFLOW BERAT)
   // =========================================================================
   function injectHighlightStyles() {
     if (document.getElementById('srRepHighlightStyles')) return;
     const styleEl = document.createElement('style');
     styleEl.id = 'srRepHighlightStyles';
     styleEl.textContent = `
+      #srRepDashboardShell {
+        contain: layout style;
+      }
       .sr-plain-shell {
         background: #FFFFFF;
         border: 1px solid #CBD5E1;
-        transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
       }
       .sr-lux-shell {
         background: radial-gradient(circle at 18% 12%, #132238 0%, #0B111E 52%, #070B14 100%);
         border: 1px solid rgba(217, 179, 108, 0.42);
-        box-shadow: 0 12px 32px -8px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-        transition: background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+        box-shadow: 0 8px 24px -6px rgba(2, 6, 23, 0.55);
       }
       .sr-lux-card {
-        background: linear-gradient(165deg, rgba(24, 35, 58, 0.94) 0%, rgba(12, 19, 34, 0.98) 100%);
+        background: linear-gradient(165deg, rgba(24, 35, 58, 0.95) 0%, rgba(12, 19, 34, 0.98) 100%);
         border: 1px solid rgba(148, 163, 184, 0.22);
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       }
       .sr-laser-target {
         position: relative;
-        transition: box-shadow 0.16s ease-out, border-color 0.16s ease-out, transform 0.16s ease-out;
       }
       .sr-laser-active {
         z-index: 20 !important;
         border-color: #F43F5E !important;
-        box-shadow: 0 0 0 1.5px rgba(244, 63, 94, 0.95), 0 0 20px rgba(244, 63, 94, 0.35) !important;
-      }
-      @keyframes srSlideFadeIn {
-        from { opacity: 0; transform: translateY(6px); }
-        to { opacity: 1; transform: translateY(0); }
-      }
-      .sr-slide-anim {
-        animation: srSlideFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        box-shadow: 0 0 0 1.5px rgba(244, 63, 94, 0.95), 0 0 14px rgba(244, 63, 94, 0.3) !important;
       }
       @keyframes srDashFlow {
         to { stroke-dashoffset: -24; }
       }
       .sr-flow-line {
         stroke-dasharray: 6 6;
-        animation: srDashFlow 1.4s linear infinite;
+        animation: srDashFlow 1.6s linear infinite;
       }
       @keyframes srOrbitSpin {
         from { transform: rotate(0deg); }
         to { transform: rotate(360deg); }
       }
       .sr-radar-sweep {
-        transform-origin: center;
-        animation: srOrbitSpin 14s linear infinite;
-      }
-      @keyframes srCorePulse {
-        0%, 100% { opacity: 0.28; transform: scale(0.96); }
-        50% { opacity: 0.65; transform: scale(1.06); }
-      }
-      .sr-core-pulse {
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: srCorePulse 2.6s ease-in-out infinite;
+        animation: srOrbitSpin 16s linear infinite;
       }
     `;
     document.head.appendChild(styleEl);
@@ -156,7 +142,7 @@
   }
 
   // =========================================================================
-  // SLIDE SWITCHER & SHOW / HIDE BIO SALES PERFORMANCE DASHBOARD
+  // SLIDE SWITCHER (4 SLIDE) & INSTANT SHOW / HIDE DASHBOARD
   // =========================================================================
   window.switchDashboardSlide = function (slideNum, isUserClick = false) {
     const targetSlide = Number(slideNum) || 1;
@@ -165,30 +151,29 @@
     }
     srState.activeSlide = targetSlide;
 
-    [1, 2, 3].forEach(num => {
+    for (let num = 1; num <= 4; num++) {
       const panel = document.getElementById(`srRepSlide_${num}`);
       const tabBtn = document.getElementById(`srRepSlideTab_${num}`);
+      const isMatch = num === targetSlide;
       if (panel) {
-        if (num === targetSlide) {
-          panel.classList.remove('hidden');
-          panel.classList.add('flex', 'sr-slide-anim');
-        } else {
-          panel.classList.add('hidden');
-          panel.classList.remove('flex', 'sr-slide-anim');
-        }
+        panel.classList.toggle('hidden', !isMatch);
+        panel.classList.toggle('flex', isMatch);
       }
       if (tabBtn) {
-        if (num === targetSlide) {
-          tabBtn.className = 'px-2.5 py-0.5 rounded-xs bg-amber-400/25 text-amber-200 border border-amber-400/60 font-extrabold text-[10px] cursor-pointer transition-colors shadow-2xs';
-        } else {
-          tabBtn.className = 'px-2.5 py-0.5 rounded-xs bg-slate-900/80 text-slate-300 hover:text-white border border-slate-700 font-bold text-[10px] cursor-pointer transition-colors';
-        }
+        tabBtn.className = isMatch
+          ? 'px-2.5 py-0.5 rounded-xs bg-amber-400/25 text-amber-200 border border-amber-400/60 font-extrabold text-[10px] cursor-pointer'
+          : 'px-2.5 py-0.5 rounded-xs bg-slate-900/80 text-slate-300 hover:text-white border border-slate-700 font-bold text-[10px] cursor-pointer';
       }
-    });
+    }
   };
 
   window.setBioSalesDashboardVisible = function (show) {
-    srState.isDashboardShown = Boolean(show);
+    const nextState = Boolean(show);
+    if (srState.isDashboardShown === nextState && document.getElementById('srRepDashboardBody')) {
+      return;
+    }
+    srState.isDashboardShown = nextState;
+
     const shellEl = document.getElementById('srRepDashboardShell');
     const titleEl = document.getElementById('srRepDashTitleText');
     const periodPill = document.getElementById('srRepDashPeriodPill');
@@ -200,64 +185,59 @@
     const slideSwitcherBox = document.getElementById('srRepSlideSwitcherBox');
     const voiceBtn = document.getElementById('srRepVoiceAnalysisBtn');
 
-    // Saat belum diklik Show -> baris tetap polos seperti semula; saat Show -> luxury dark theme
     if (shellEl) {
-      if (srState.isDashboardShown) {
-        shellEl.classList.remove('sr-plain-shell', 'text-slate-800');
-        shellEl.classList.add('sr-lux-shell', 'text-slate-100');
-      } else {
-        shellEl.classList.remove('sr-lux-shell', 'text-slate-100');
-        shellEl.classList.add('sr-plain-shell', 'text-slate-800');
-      }
+      shellEl.classList.toggle('sr-lux-shell', nextState);
+      shellEl.classList.toggle('text-slate-100', nextState);
+      shellEl.classList.toggle('sr-plain-shell', !nextState);
+      shellEl.classList.toggle('text-slate-800', !nextState);
     }
 
     if (titleEl) {
-      titleEl.className = srState.isDashboardShown
-        ? 'text-[12px] font-black tracking-wider text-amber-200 uppercase truncate transition-colors'
-        : 'text-[11px] font-black tracking-wide text-slate-800 uppercase truncate transition-colors';
+      titleEl.className = nextState
+        ? 'text-[12px] font-black tracking-wider text-amber-200 uppercase truncate'
+        : 'text-[11px] font-black tracking-wide text-slate-800 uppercase truncate';
     }
 
     if (periodPill) {
-      periodPill.className = srState.isDashboardShown
-        ? 'px-2.5 py-1 bg-slate-900/90 border border-slate-700 rounded-sm font-mono font-bold text-[10.5px] text-slate-200 flex items-center gap-1.5 transition-colors'
-        : 'px-2.5 py-0.5 bg-slate-50 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-600 flex items-center gap-1.5 transition-colors';
+      periodPill.className = nextState
+        ? 'px-2.5 py-1 bg-slate-900/90 border border-slate-700 rounded-sm font-mono font-bold text-[10.5px] text-slate-200 flex items-center gap-1.5'
+        : 'px-2.5 py-0.5 bg-slate-50 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-600 flex items-center gap-1.5';
     }
 
     if (bodyEl) {
-      if (srState.isDashboardShown) {
-        bodyEl.classList.remove('hidden');
-        bodyEl.classList.add('flex', 'sr-slide-anim');
-      } else {
-        bodyEl.classList.add('hidden');
-        bodyEl.classList.remove('flex', 'sr-slide-anim');
+      bodyEl.classList.toggle('hidden', !nextState);
+      bodyEl.classList.toggle('flex', nextState);
+      if (!nextState && srState.isSpeakingAnalysis) {
         window.stopSalesVoiceAnalysis();
       }
     }
 
     if (trendHeaderBox) {
-      trendHeaderBox.classList.toggle('hidden', !srState.isDashboardShown);
-      trendHeaderBox.classList.toggle('flex', srState.isDashboardShown);
+      trendHeaderBox.classList.toggle('hidden', !nextState);
+      trendHeaderBox.classList.toggle('flex', nextState);
     }
     if (slideSwitcherBox) {
-      slideSwitcherBox.classList.toggle('hidden', !srState.isDashboardShown);
-      slideSwitcherBox.classList.toggle('flex', srState.isDashboardShown);
+      slideSwitcherBox.classList.toggle('hidden', !nextState);
+      slideSwitcherBox.classList.toggle('flex', nextState);
     }
     if (voiceBtn) {
-      voiceBtn.classList.toggle('hidden', !srState.isDashboardShown);
-      voiceBtn.classList.toggle('flex', srState.isDashboardShown);
+      voiceBtn.classList.toggle('hidden', !nextState);
+      voiceBtn.classList.toggle('flex', nextState);
     }
 
     if (toggleBtn && lblEl) {
-      if (srState.isDashboardShown) {
-        toggleBtn.className = 'px-2.5 py-0.5 bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/50 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0';
+      if (nextState) {
+        toggleBtn.className = 'px-2.5 py-0.5 bg-amber-400/20 hover:bg-amber-400/30 text-amber-300 border border-amber-400/50 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0';
         if (iconEl) iconEl.textContent = '▲';
         lblEl.textContent = 'Hide';
       } else {
-        toggleBtn.className = 'px-2.5 py-0.5 bg-white hover:bg-sky-50 text-[#2B547E] border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs';
+        toggleBtn.className = 'px-2.5 py-0.5 bg-white hover:bg-sky-50 text-[#2B547E] border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs';
         if (iconEl) iconEl.textContent = '▼';
         lblEl.textContent = 'Show';
       }
     }
+
+    scheduleVirtualTableRender(true);
   };
 
   window.toggleBioSalesDashboard = function () {
@@ -345,7 +325,7 @@
   }
 
   // =========================================================================
-  // HELPER PERIODE (DAY/WEEK/MONTH/QUARTER) & TOP 10 BRAND TREND
+  // HELPER PERIODE (DAY/WEEK/MONTH/QUARTER) & TOP 10 / ALL BRAND TREND
   // =========================================================================
   function getIsoWeekInfo(isoDateStr) {
     const [y, m, d] = isoDateStr.split('-').map(Number);
@@ -474,35 +454,57 @@
     };
   }
 
-  function computeTop10BrandTrends(brandDailyMap, sortedDates) {
-    const brands = Object.keys(brandDailyMap || {});
-    if (brands.length === 0) {
-      return { topRisingBrand: null, topDecliningBrand: null, familyGrowthMap: {}, isSingleDay: true };
-    }
+  function computeEntityTrends(entityDailyMap, entityMetaMap, sortedDates) {
+    const names = Object.keys(entityDailyMap || {});
+    if (names.length === 0) return [];
 
     const isSingleDay = !sortedDates || sortedDates.length < 2;
     const midIdx = isSingleDay ? 0 : Math.floor(sortedDates.length / 2);
     const firstDates = isSingleDay ? new Set() : new Set(sortedDates.slice(0, midIdx));
     const secondDates = isSingleDay ? new Set(sortedDates) : new Set(sortedDates.slice(midIdx));
 
-    const allBrandStats = brands.map(b => {
-      const dMap = brandDailyMap[b] || {};
+    return names.map(name => {
+      const dMap = entityDailyMap[name] || {};
+      const meta = (entityMetaMap && entityMetaMap[name]) || {};
       let firstHalf = 0;
       let secondHalf = 0;
       Object.keys(dMap).forEach(d => {
         if (firstDates.has(d)) firstHalf += dMap[d];
         else if (secondDates.has(d)) secondHalf += dMap[d];
       });
-      const total = firstHalf + secondHalf;
+      const bio = firstHalf + secondHalf;
       const delta = secondHalf - firstHalf;
       const growthPct = firstHalf > 0 ? (delta / firstHalf) * 100 : (secondHalf > 0 ? 100 : 0);
-      return { brand: b, firstHalf, secondHalf, delta, growthPct, total, isSingleDay };
-    }).filter(x => x.total > 0);
+      return {
+        name,
+        bio,
+        pack: meta.pack || 0,
+        amt: meta.amt || 0,
+        trx: meta.trx || 0,
+        factory: meta.factory || '-',
+        fam: meta.fam || '-',
+        whCount: meta.whSet ? meta.whSet.size : 0,
+        firstHalf,
+        secondHalf,
+        delta,
+        growthPct,
+        isSingleDay
+      };
+    }).filter(x => x.bio > 0 || x.pack > 0).sort((a, b) => b.bio - a.bio);
+  }
 
-    const top10Brands = allBrandStats
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 10)
-      .map((item, idx) => ({ ...item, rank: idx + 1 }));
+  function computeTop10BrandTrends(allBrandList, sortedDates) {
+    if (!Array.isArray(allBrandList) || allBrandList.length === 0) {
+      return { topRisingBrand: null, topDecliningBrand: null, familyGrowthMap: {}, isSingleDay: true };
+    }
+
+    const isSingleDay = !sortedDates || sortedDates.length < 2;
+    const top10Brands = allBrandList.slice(0, 10).map((item, idx) => ({
+      ...item,
+      brand: item.name,
+      total: item.bio,
+      rank: idx + 1
+    }));
 
     let topRisingBrand = null;
     let topDecliningBrand = null;
@@ -532,8 +534,8 @@
       'OTHER PARTNER': { first: 0, second: 0 }
     };
 
-    allBrandStats.forEach(r => {
-      const up = r.brand.toUpperCase();
+    allBrandList.forEach(r => {
+      const up = r.name.toUpperCase();
       let key = 'OTHER TSPM';
       if (up.includes('ESSE')) key = 'ESSE';
       else if (up.includes('JUARA')) key = 'JUARA';
@@ -555,7 +557,7 @@
   }
 
   // =========================================================================
-  // AI VOICE ANALYSIS (1 UTTERANCE UTUH + SINKRONISASI SAMPAI SLIDE 3 RADAR)
+  // AI VOICE ANALYSIS (1 UTTERANCE UTUH + SINKRONISASI 4 SLIDE)
   // =========================================================================
   function updateVoiceAnalysisButtonUi(isSpeaking) {
     srState.isSpeakingAnalysis = isSpeaking;
@@ -567,11 +569,11 @@
     const visCls = srState.isDashboardShown ? 'flex' : 'hidden';
 
     if (isSpeaking) {
-      btn.className = `${visCls} px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10.5px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors`;
+      btn.className = `${visCls} px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10.5px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs`;
       if (iconEl) iconEl.textContent = '⏹';
       lblEl.textContent = 'STOP ANALYSIS';
     } else {
-      btn.className = `${visCls} px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/55 text-[10.5px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors`;
+      btn.className = `${visCls} px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/55 text-[10.5px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs`;
       if (iconEl) iconEl.textContent = '🔊';
       lblEl.textContent = 'START ANALYSIS';
     }
@@ -642,12 +644,10 @@
     const {
       sumBio, sumPack, sumAmt, uniqueCount,
       sumTspm, sumPartner,
-      sumEsse, sumJuara, sumOtherTspm,
-      sumWin, sumClimax, sumOtherPartner,
       dailyBioMap, dateFrom, dateTo, totalRows,
       ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
       topRisingBrand, topDecliningBrand,
-      chList, regionList, whList
+      chList, regionList, whList, allBrandList
     } = m;
 
     const rawSegments = [];
@@ -663,39 +663,36 @@
       ? `tanggal ${formatIndonesianFullDate(dateFrom)}`
       : `periode ${formatIndonesianFullDate(dateFrom)} hingga ${formatIndonesianFullDate(dateTo)}`;
 
-    // 1. Kartu Total Volume Bio (Slide 1)
+    // SLIDE 1: KPI & Overview
     rawSegments.push({
       slide: 1,
       targetId: 'srRepCardBio',
       text: `Performa penjualan Bio ${scopeText}, ${periodText}, mencapai ${formatSpokenIndonesianNumber(sumBio, 2)} bio,`
     });
 
-    // 2. Kartu Total Volume Pack (Slide 1)
     rawSegments.push({
       slide: 1,
       targetId: 'srRepCardPack',
       text: `setara ${Math.round(sumPack).toLocaleString('id-ID')} pack dari ${totalRows.toLocaleString('id-ID')} transaksi,`
     });
 
-    // 3. Kartu Total Amount & Product Item (Slide 1)
     rawSegments.push({
       slide: 1,
       targetId: 'srRepCardAmt',
       text: `dengan total pendapatan ${formatSpokenRupiah(sumAmt)} dari ${uniqueCount} item produk aktif.`
     });
 
-    // 4. Factory Contribution & Channel Contribution (Slide 1)
     const factoryTotal = (sumTspm + sumPartner) || sumBio || 1;
     const pctTspm = ((sumTspm / factoryTotal) * 100).toFixed(1).replace('.', ',');
     const pctPartner = ((sumPartner / factoryTotal) * 100).toFixed(1).replace('.', ',');
     let factoryAndChText = sumTspm >= sumPartner
-      ? `Pada kontribusi pabrik, TSPM mendominasi ${pctTspm} persen atau ${formatSpokenIndonesianNumber(sumTspm, 2)} bio dibanding Partner ${pctPartner} persen.`
-      : `Pada kontribusi pabrik, Partner mendominasi ${pctPartner} persen atau ${formatSpokenIndonesianNumber(sumPartner, 2)} bio dibanding TSPM ${pctTspm} persen.`;
+      ? `Pada kontribusi pabrik, TSPM mendominasi ${pctTspm} persen dibanding Partner ${pctPartner} persen.`
+      : `Pada kontribusi pabrik, Partner mendominasi ${pctPartner} persen dibanding TSPM ${pctTspm} persen.`;
 
     if (Array.isArray(chList) && chList.length > 0) {
       const topCh = chList[0];
       const topChPct = ((topCh.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
-      factoryAndChText += ` Berdasarkan channel, kontribusi tertinggi berasal dari channel ${topCh.name} sebesar ${formatSpokenIndonesianNumber(topCh.bio, 2)} bio atau ${topChPct} persen.`;
+      factoryAndChText += ` Berdasarkan channel, kontribusi tertinggi dari ${topCh.name} sebesar ${formatSpokenIndonesianNumber(topCh.bio, 2)} bio atau ${topChPct} persen.`;
     }
 
     rawSegments.push({
@@ -704,71 +701,21 @@
       text: factoryAndChText
     });
 
-    // 5. Volume & Share By Brand + Top 10 Naik & Turun (Slide 1)
-    const brandRanking = [
-      { name: 'Esse', val: sumEsse },
-      { name: 'Juara', val: sumJuara },
-      { name: 'Other TSPM', val: sumOtherTspm },
-      { name: 'Win', val: sumWin },
-      { name: 'Climax', val: sumClimax },
-      { name: 'Other Partner', val: sumOtherPartner }
-    ].filter(b => b.val > 0).sort((a, b) => b.val - a.val);
-
-    if (brandRanking.length > 0) {
-      const top1 = brandRanking[0];
-      const top1Pct = ((top1.val / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
-      let brandText = `Kontributor merek terbesar dipimpin oleh ${top1.name} sebesar ${formatSpokenIndonesianNumber(top1.val, 2)} bio atau ${top1Pct} persen,`;
-
-      if (topRisingBrand && !topRisingBrand.isSingleDay) {
-        const pctUp = Math.min(999, topRisingBrand.growthPct).toFixed(1).replace('.', ',');
-        brandText += ` dari sepuluh besar kontribusi brand yang sedang naik trennya adalah ${topRisingBrand.brand} naik ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio atau ${pctUp} persen,`;
-      } else if (topRisingBrand && topRisingBrand.isSingleDay) {
-        brandText += ` dengan item tertinggi ${topRisingBrand.brand} sebesar ${formatSpokenIndonesianNumber(topRisingBrand.total, 2)} bio,`;
-      }
-
-      if (topDecliningBrand && !topDecliningBrand.isSingleDay) {
-        const pctDown = Math.min(100, Math.abs(topDecliningBrand.growthPct)).toFixed(1).replace('.', ',');
-        brandText += ` dan yang sedang turun trennya adalah ${topDecliningBrand.brand} turun ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio atau ${pctDown} persen.`;
-      } else {
-        brandText = brandText.replace(/,$/, '.');
-      }
-
-      rawSegments.push({
-        slide: 1,
-        targetId: 'srRepBrandPanel',
-        text: brandText
-      });
-    }
-
-    // 6. Volume Trend & YTD vs YTD Last Year (Slide 1)
+    // Trend & YTD vs YTD Last Year
     const buckets = trendData.buckets;
-    const unitLabelMap = {
-      DAY: { noun: 'harian', perUnit: 'per hari' },
-      WEEK: { noun: 'mingguan', perUnit: 'per minggu' },
-      MONTH: { noun: 'bulanan', perUnit: 'per bulan' },
-      QUARTER: { noun: 'kuartalan', perUnit: 'per kuartal' }
-    };
-    const uMeta = unitLabelMap[trendData.mode] || unitLabelMap.DAY;
-
     let trendAndYtdText = '';
-    if (buckets.length === 1) {
-      trendAndYtdText = `Pada grafik tren ${uMeta.noun}, volume tercatat ${formatSpokenIndonesianNumber(buckets[0].val, 2)} bio.`;
-    } else if (buckets.length > 1) {
+    if (buckets.length > 1) {
       let peakB = buckets[0];
-      buckets.forEach(b => {
-        if (b.val > peakB.val) peakB = b;
-      });
+      buckets.forEach(b => { if (b.val > peakB.val) peakB = b; });
       const avgVal = sumBio / buckets.length;
-      trendAndYtdText = `Pada tren ${uMeta.noun}, rata-rata penjualan ${formatSpokenIndonesianNumber(avgVal, 2)} bio ${uMeta.perUnit} dengan puncak tertinggi pada ${peakB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(peakB.val, 2)} bio.`;
+      trendAndYtdText = `Rata-rata penjualan mencapai ${formatSpokenIndonesianNumber(avgVal, 2)} bio dengan puncak tertinggi pada ${peakB.spokenLabel} sebesar ${formatSpokenIndonesianNumber(peakB.val, 2)} bio.`;
     }
-
     if (ytdBio > 0 && ytdLastYearBio > 0) {
       const yoyDiffPct = ((ytdBio - ytdLastYearBio) / ytdLastYearBio) * 100;
       const pctAbs = Math.abs(yoyDiffPct).toFixed(1).replace('.', ',');
       const dirWord = yoyDiffPct >= 0 ? `naik ${pctAbs} persen` : `turun ${pctAbs} persen`;
-      trendAndYtdText += ` Akumulasi year to date tahun ${ytdYear} mencapai ${formatSpokenIndonesianNumber(ytdBio, 2)} bio dibanding tahun lalu ${formatSpokenIndonesianNumber(ytdLastYearBio, 2)} bio atau ${dirWord}.`;
+      trendAndYtdText += ` Akumulasi year to date ${ytdYear} tercatat ${formatSpokenIndonesianNumber(ytdBio, 2)} bio dibanding ${ytdPrevYear} sebesar ${formatSpokenIndonesianNumber(ytdLastYearBio, 2)} bio atau ${dirWord}.`;
     }
-
     if (trendAndYtdText) {
       rawSegments.push({
         slide: 1,
@@ -777,35 +724,59 @@
       });
     }
 
-    // 7. Auto-Slide ke Slide 2: Region & Warehouse Hierarchy Flow
-    if ((Array.isArray(regionList) && regionList.length > 0) || (Array.isArray(whList) && whList.length > 0)) {
-      let geoText = 'Beralih ke aliran hierarki wilayah,';
-      if (regionList.length > 0) {
-        const topReg = regionList[0];
-        const regPct = ((topReg.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
-        geoText += ` kontributor region terbesar adalah ${topReg.name} sebesar ${formatSpokenIndonesianNumber(topReg.bio, 2)} bio atau ${regPct} persen,`;
-      }
-      if (whList.length > 0) {
-        const topWh = whList[0];
-        const whPct = ((topWh.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
-        geoText += ` sedangkan pada level warehouse dipimpin oleh ${topWh.name} sebesar ${formatSpokenIndonesianNumber(topWh.bio, 2)} bio atau ${whPct} persen.`;
+    // SLIDE 2: Detail Analysis by Warehouse
+    if (Array.isArray(whList) && whList.length > 0) {
+      const topWh = whList[0];
+      const whPct = ((topWh.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+      let whText = `Beralih ke analisis per warehouse dari total ${whList.length} warehouse aktif, kontributor terbesar dipimpin oleh ${topWh.name} sebesar ${formatSpokenIndonesianNumber(topWh.bio, 2)} bio atau ${whPct} persen.`;
+      if (whList.length > 1) {
+        const wh2 = whList[1];
+        const wh2Pct = ((wh2.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+        whText += ` Diikuti oleh ${wh2.name} sebesar ${formatSpokenIndonesianNumber(wh2.bio, 2)} bio atau ${wh2Pct} persen.`;
       }
       rawSegments.push({
         slide: 2,
-        targetId: 'srRepSlide2FlowCard',
-        text: geoText
+        targetId: 'srRepSlide2WhCard',
+        text: whText
       });
+    }
 
-      // 8. Auto-Slide ke Slide 3: Spatial Constellation Radar
-      const secondWh = whList.length > 1 ? whList[1] : null;
-      const radarText = secondWh
-        ? `Dan pada peta konstelasi radar spasial, distribusi mencakup ${regionList.length} region dan ${whList.length} warehouse aktif, dengan kontributor kedua ditempati ${secondWh.name} sebesar ${formatSpokenIndonesianNumber(secondWh.bio, 2)} bio.`
-        : `Dan pada peta konstelasi radar spasial, seluruh distribusi terpetakan di ${regionList.length} region dan ${whList.length} warehouse aktif.`;
-
+    // SLIDE 3: Detail Analysis by Region
+    if (Array.isArray(regionList) && regionList.length > 0) {
+      const topReg = regionList[0];
+      const regPct = ((topReg.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+      let regText = `Selanjutnya pada analisis per region di ${regionList.length} region aktif, kontribusi tertinggi dicapai region ${topReg.name} sebesar ${formatSpokenIndonesianNumber(topReg.bio, 2)} bio atau ${regPct} persen.`;
+      if (regionList.length > 1) {
+        const reg2 = regionList[1];
+        const reg2Pct = ((reg2.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+        regText += ` Disusul region ${reg2.name} sebesar ${formatSpokenIndonesianNumber(reg2.bio, 2)} bio atau ${reg2Pct} persen.`;
+      }
       rawSegments.push({
         slide: 3,
-        targetId: 'srRepSlide3RadarCard',
-        text: radarText
+        targetId: 'srRepSlide3RegCard',
+        text: regText
+      });
+    }
+
+    // SLIDE 4: Detail Analysis by Brand All
+    if (Array.isArray(allBrandList) && allBrandList.length > 0) {
+      const b1 = allBrandList[0];
+      const b1Pct = ((b1.bio / (sumBio || 1)) * 100).toFixed(1).replace('.', ',');
+      let brandAllText = `Terakhir pada analisis seluruh merek dari ${allBrandList.length} brand aktif, peringkat pertama ditempati ${b1.name} sebesar ${formatSpokenIndonesianNumber(b1.bio, 2)} bio atau ${b1Pct} persen.`;
+
+      if (topRisingBrand && !topRisingBrand.isSingleDay) {
+        const pctUp = Math.min(999, topRisingBrand.growthPct).toFixed(1).replace('.', ',');
+        brandAllText += ` Dari sepuluh besar brand, yang paling naik trennya adalah ${topRisingBrand.brand} naik ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio atau ${pctUp} persen,`;
+      }
+      if (topDecliningBrand && !topDecliningBrand.isSingleDay) {
+        const pctDown = Math.min(100, Math.abs(topDecliningBrand.growthPct)).toFixed(1).replace('.', ',');
+        brandAllText += ` sedangkan yang turun trennya adalah ${topDecliningBrand.brand} turun ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio atau ${pctDown} persen.`;
+      }
+
+      rawSegments.push({
+        slide: 4,
+        targetId: 'srRepSlide4BrandCard',
+        text: brandAllText
       });
     }
 
@@ -1269,7 +1240,7 @@
   };
 
   // =========================================================================
-  // INJECT & RESET TAMPILAN (PLAIN HEADER SAAT HIDE -> DARK LUXURY SAAT SHOW)
+  // INJECT & RESET TAMPILAN (4 SLIDE EXECUTIVE DASHBOARD)
   // =========================================================================
   function injectSalesReportSection() {
     if (document.getElementById('tab-salesreport')) return;
@@ -1338,14 +1309,14 @@
         </div>
       </div>
 
-      <!-- BIO SALES PERFORMANCE DASHBOARD (POLOS SAAT HIDE, LUXURY SAAT SHOW) -->
+      <!-- BIO SALES PERFORMANCE DASHBOARD (POLOS SAAT HIDE, LUXURY 4-SLIDE SAAT SHOW) -->
       <div id="srRepDashboardShell" class="sr-plain-shell text-slate-800 rounded-md px-2.5 py-1.5 flex flex-col gap-2 text-[10.5px] shrink-0">
         <!-- Header Bar Dashboard -->
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0 flex-wrap">
             <button type="button" id="srRepDashToggleBtn" onclick="toggleBioSalesDashboard()"
               title="Tampilkan / Sembunyikan Bio Sales Performance Dashboard"
-              class="px-2.5 py-0.5 bg-white hover:bg-sky-50 text-[#2B547E] border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer transition-colors shrink-0 shadow-2xs">
+              class="px-2.5 py-0.5 bg-white hover:bg-sky-50 text-[#2B547E] border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs">
               <span id="srRepDashToggleIcon">▼</span>
               <span id="srRepDashToggleLabel">Show</span>
             </button>
@@ -1355,36 +1326,40 @@
 
             <!-- Badge Tren Top 10 Brand (Naik & Turun): tersembunyi sampai user klik Show -->
             <div id="srRepTrendHeaderBadges" class="hidden items-center gap-1.5 flex-wrap">
-              <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-950/85 border border-emerald-400/50 text-emerald-300 font-bold text-[9.5px] truncate">
+              <span id="srRepRisingInlineBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-950/85 border border-emerald-400/50 text-emerald-300 font-bold text-[10px] truncate">
                 ▲ Top 10 Naik: -
               </span>
-              <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-950/85 border border-rose-400/50 text-rose-300 font-bold text-[9.5px] truncate">
+              <span id="srRepDecliningInlineBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-950/85 border border-rose-400/50 text-rose-300 font-bold text-[10px] truncate">
                 ▼ Top 10 Turun: -
               </span>
             </div>
           </div>
 
           <div class="flex items-center gap-1.5 flex-wrap">
-            <!-- Slide Switcher (Dapat diklik manual kapan saja setelah Show) -->
+            <!-- 4-Slide Switcher (Dapat diklik manual kapan saja setelah Show) -->
             <div id="srRepSlideSwitcherBox" class="hidden items-center gap-1 mr-1">
               <button type="button" id="srRepSlideTab_1" onclick="switchDashboardSlide(1, true)"
-                class="px-2.5 py-0.5 rounded-xs bg-amber-400/25 text-amber-200 border border-amber-400/60 font-extrabold text-[10px] cursor-pointer transition-colors">
+                class="px-2.5 py-0.5 rounded-xs bg-amber-400/25 text-amber-200 border border-amber-400/60 font-extrabold text-[10px] cursor-pointer">
                 1. Overview &amp; CH
               </button>
               <button type="button" id="srRepSlideTab_2" onclick="switchDashboardSlide(2, true)"
-                class="px-2.5 py-0.5 rounded-xs bg-slate-900/80 text-slate-300 hover:text-white border border-slate-700 font-bold text-[10px] cursor-pointer transition-colors">
-                2. Region &amp; WH Flow
+                class="px-2.5 py-0.5 rounded-xs bg-slate-900/80 text-slate-300 hover:text-white border border-slate-700 font-bold text-[10px] cursor-pointer">
+                2. By Warehouse
               </button>
               <button type="button" id="srRepSlideTab_3" onclick="switchDashboardSlide(3, true)"
-                class="px-2.5 py-0.5 rounded-xs bg-slate-900/80 text-slate-300 hover:text-white border border-slate-700 font-bold text-[10px] cursor-pointer transition-colors">
-                3. Spatial Radar
+                class="px-2.5 py-0.5 rounded-xs bg-slate-900/80 text-slate-300 hover:text-white border border-slate-700 font-bold text-[10px] cursor-pointer">
+                3. By Region
+              </button>
+              <button type="button" id="srRepSlideTab_4" onclick="switchDashboardSlide(4, true)"
+                class="px-2.5 py-0.5 rounded-xs bg-slate-900/80 text-slate-300 hover:text-white border border-slate-700 font-bold text-[10px] cursor-pointer">
+                4. By Brand All
               </button>
             </div>
 
             <!-- Tombol Sound Start Analysis: tersembunyi sampai user klik Show -->
             <button type="button" id="srRepVoiceAnalysisBtn" onclick="toggleSalesVoiceAnalysis()"
               title="Dengarkan analisis performa penjualan dalam Bahasa Indonesia"
-              class="hidden px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/55 text-[10.5px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
+              class="hidden px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/55 text-[10.5px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs">
               <span id="srRepVoiceIcon">🔊</span>
               <span id="srRepVoiceLabel">START ANALYSIS</span>
             </button>
@@ -1397,14 +1372,14 @@
           </div>
         </div>
 
-        <!-- BODY DASHBOARD (3 SLIDES - DEFAULT HIDDEN) -->
+        <!-- BODY DASHBOARD (4 SLIDES - DEFAULT HIDDEN) -->
         <div id="srRepDashboardBody" class="hidden flex-col gap-2.5 pt-2 border-t border-slate-700/75">
 
           <!-- =============================================================== -->
           <!-- SLIDE 1: EXECUTIVE OVERVIEW + FACTORY + BRAND + CH + TREND      -->
           <!-- =============================================================== -->
           <div id="srRepSlide_1" class="flex flex-col gap-2.5">
-            <!-- Baris 1: 4 Kartu KPI Dark Luxury (Teks Lebih Besar & Jelas) -->
+            <!-- Baris 1: 4 Kartu KPI Dark Luxury -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
               <!-- CARD 1: TOTAL VOLUME BIO -->
               <div id="srRepCardBio" class="sr-laser-target sr-lux-card rounded-md px-3.5 py-2.5 flex items-center gap-3">
@@ -1485,7 +1460,6 @@
                   <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#3B82F6] inline-block"></span><span id="srRepLegendTspm">TSPM: 0,00 (0,0%)</span></span>
                   <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B] inline-block"></span><span id="srRepLegendPartner">PARTNER: 0,00 (0,0%)</span></span>
                 </div>
-                <!-- Contribution by CH / Channel -->
                 <div class="pt-1.5 flex flex-col gap-1">
                   <div class="text-[9px] font-extrabold text-slate-300 uppercase tracking-wider">CONTRIBUTION BY CH (CHANNEL)</div>
                   <div id="srRepChannelBarsBox" class="space-y-1 text-[10px]">
@@ -1494,10 +1468,10 @@
                 </div>
               </div>
 
-              <!-- CARD 6: VOLUME & SHARE BY BRAND + TOP 10 NAIK & TURUN -->
+              <!-- CARD 6: VOLUME & SHARE BY BRAND FAMILY + TOP 10 NAIK & TURUN -->
               <div id="srRepBrandPanel" class="sr-laser-target sr-lux-card lg:col-span-4 rounded-md px-3.5 py-2.5 flex flex-col justify-between">
                 <div class="flex items-center justify-between mb-1.5">
-                  <span class="text-[10.5px] font-extrabold text-amber-200 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND (BIO)</span>
+                  <span class="text-[10.5px] font-extrabold text-amber-200 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND FAMILY</span>
                   <span class="text-[10px] text-slate-300 font-semibold">Bio / %</span>
                 </div>
                 <div id="srRepBrandChartBox" class="grid grid-cols-1 gap-y-1.5 text-[10.5px] my-auto">
@@ -1534,61 +1508,116 @@
           </div>
 
           <!-- =============================================================== -->
-          <!-- SLIDE 2: REGION & WAREHOUSE HIERARCHY FLOW (MODEL GAMBAR 3)     -->
+          <!-- SLIDE 2: DETAIL ANALYSIS BY WAREHOUSE (Ws. Name)                -->
           <!-- =============================================================== -->
           <div id="srRepSlide_2" class="hidden flex-col gap-2.5">
-            <div id="srRepSlide2FlowCard" class="sr-laser-target sr-lux-card rounded-md p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[215px]">
-              <!-- Kiri & Tengah: Node Tree Graph (Total Bio -> Region -> Warehouse) -->
-              <div class="lg:col-span-8 bg-[#070C16]/95 border border-slate-800 rounded-md p-2.5 flex flex-col justify-between overflow-hidden">
-                <div class="flex items-center justify-between text-[10.5px] mb-1">
-                  <span class="font-extrabold text-amber-300 uppercase tracking-wider">HIERARCHY FLOW: TOTAL BIO ➔ REGION ➔ WAREHOUSE</span>
-                  <span id="srRepGeoFlowSub" class="font-mono font-bold text-slate-300">0 Region • 0 Warehouse</span>
+            <div id="srRepSlide2WhCard" class="sr-laser-target sr-lux-card rounded-md p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[225px]">
+              <!-- Kiri & Tengah: Daftar & Grafik Kontribusi Seluruh Warehouse -->
+              <div class="lg:col-span-8 bg-[#070C16]/95 border border-slate-800 rounded-md p-3 flex flex-col justify-between overflow-hidden">
+                <div class="flex items-center justify-between text-[11px] mb-1.5 pb-1 border-b border-slate-800">
+                  <span class="font-extrabold text-amber-300 uppercase tracking-wider">DETAIL PERFORMANCE BY WAREHOUSE (WS. NAME)</span>
+                  <span id="srRepWhCountLabel" class="font-mono font-bold text-sky-300">0 Active Warehouses</span>
                 </div>
-                <div id="srRepHierarchySvgBox" class="w-full h-[178px] flex items-center justify-center">
-                  <span class="text-slate-400 text-[10.5px]">Klik Inquiry untuk melihat aliran Region &amp; Warehouse...</span>
+                <div id="srRepWhDetailListBox" class="flex-1 overflow-y-auto max-h-[168px] space-y-2 pr-1">
+                  <div class="text-slate-400 text-[10.5px] text-center py-8">Klik Inquiry untuk menampilkan detail per Warehouse...</div>
                 </div>
               </div>
 
-              <!-- Kanan: Executive Insight Card -->
-              <div id="srRepGeoInsightCard" class="lg:col-span-4 bg-gradient-to-b from-[#131D31] to-[#0B1220] border border-amber-400/35 rounded-md p-3 flex flex-col justify-between">
+              <!-- Kanan: Warehouse Executive Summary -->
+              <div class="lg:col-span-4 bg-gradient-to-b from-[#131D31] to-[#0B1220] border border-amber-400/35 rounded-md p-3 flex flex-col justify-between">
                 <div>
                   <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-700/80">
-                    <span class="text-[10.5px] font-extrabold text-amber-300 uppercase tracking-wide">REGIONAL &amp; WH INTELLIGENCE</span>
-                    <span class="px-2 py-0.5 rounded-xs bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 text-[9px] font-bold">Active</span>
+                    <span class="text-[11px] font-extrabold text-amber-300 uppercase tracking-wide">WAREHOUSE INTELLIGENCE</span>
+                    <span class="px-2 py-0.5 rounded-xs bg-sky-500/20 border border-sky-400/45 text-sky-300 text-[9px] font-bold">Ws. Name</span>
                   </div>
-                  <div class="mt-2 grid grid-cols-2 gap-2">
-                    <div class="bg-slate-900/90 border border-slate-700/90 rounded-xs p-2">
-                      <div class="text-[9px] text-slate-300 uppercase font-bold">TOP REGION</div>
-                      <div id="srRepTopRegName" class="text-[13px] font-black text-white truncate mt-0.5">-</div>
-                      <div id="srRepTopRegVal" class="font-mono text-[10px] text-sky-400 font-bold">0,00 Bio (0%)</div>
+                  <div class="mt-2.5 space-y-2">
+                    <div class="bg-slate-900/90 border border-emerald-500/35 rounded-xs p-2">
+                      <div class="text-[9px] text-emerald-300 uppercase font-extrabold">🏆 #1 TOP WAREHOUSE</div>
+                      <div id="srRepTopWhName" class="text-[13.5px] font-black text-white truncate mt-0.5">-</div>
+                      <div id="srRepTopWhVal" class="font-mono text-[10.5px] text-emerald-400 font-bold">0,00 Bio (0%) • 0 Pack</div>
                     </div>
                     <div class="bg-slate-900/90 border border-slate-700/90 rounded-xs p-2">
-                      <div class="text-[9px] text-slate-300 uppercase font-bold">TOP WAREHOUSE</div>
-                      <div id="srRepTopWhName" class="text-[13px] font-black text-white truncate mt-0.5">-</div>
-                      <div id="srRepTopWhVal" class="font-mono text-[10px] text-amber-300 font-bold">0,00 Bio (0%)</div>
+                      <div class="text-[9px] text-sky-300 uppercase font-extrabold">🥈 #2 RUNNER-UP WAREHOUSE</div>
+                      <div id="srRepSecondWhName" class="text-[12.5px] font-black text-white truncate mt-0.5">-</div>
+                      <div id="srRepSecondWhVal" class="font-mono text-[10px] text-sky-400 font-bold">0,00 Bio (0%) • 0 Pack</div>
                     </div>
                   </div>
                 </div>
-                <div id="srRepWhRankingMiniList" class="mt-2 space-y-1.5 text-[10px] max-h-[82px] overflow-y-auto pr-0.5"></div>
+                <div id="srRepWhBottomSummary" class="mt-2 pt-1.5 border-t border-slate-700/80 text-[10px] text-slate-300 font-semibold">
+                  Rata-rata kontribusi per warehouse: -
+                </div>
               </div>
             </div>
           </div>
 
           <!-- =============================================================== -->
-          <!-- SLIDE 3: SPATIAL CONSTELLATION RADAR (MODEL GAMBAR 4)           -->
+          <!-- SLIDE 3: DETAIL ANALYSIS BY REGION (RADAR + REGIONAL BREAKDOWN) -->
           <!-- =============================================================== -->
           <div id="srRepSlide_3" class="hidden flex-col gap-2.5">
-            <div id="srRepSlide3RadarCard" class="sr-laser-target sr-lux-card rounded-md p-3 flex flex-col justify-between min-h-[215px] bg-[radial-gradient(circle_at_center,#13233D_0%,#080D18_75%)]">
-              <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] mb-1">
-                <span class="font-extrabold text-amber-300 uppercase tracking-wider">SPATIAL CONSTELLATION: REGION &amp; WAREHOUSE NETWORK</span>
-                <div class="flex items-center gap-3.5 text-[10px] font-bold">
-                  <span class="flex items-center gap-1.5 text-amber-300"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>Total Center</span>
-                  <span class="flex items-center gap-1.5 text-sky-300"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>Region Orbit</span>
-                  <span class="flex items-center gap-1.5 text-purple-300"><span class="w-2.5 h-2.5 rounded-full bg-purple-400 inline-block"></span>Warehouse Node</span>
+            <div id="srRepSlide3RegCard" class="sr-laser-target sr-lux-card rounded-md p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[225px] bg-[radial-gradient(circle_at_35%_50%,#13233D_0%,#080D18_80%)]">
+              <!-- Kiri: Spatial Constellation Radar Region -->
+              <div class="lg:col-span-7 bg-[#070C16]/85 border border-slate-800 rounded-md p-2.5 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-[10.5px] mb-1">
+                  <span class="font-extrabold text-amber-300 uppercase tracking-wider">SPATIAL RADAR: REGION &amp; WAREHOUSE ORBIT</span>
+                  <span id="srRepRegCountLabel" class="font-mono font-bold text-sky-300">0 Regions</span>
+                </div>
+                <div id="srRepConstellationSvgBox" class="w-full h-[176px] flex items-center justify-center">
+                  <span class="text-slate-400 text-[10.5px]">Klik Inquiry untuk memetakan konstelasi Region...</span>
                 </div>
               </div>
-              <div id="srRepConstellationSvgBox" class="w-full h-[180px] flex items-center justify-center">
-                <span class="text-slate-400 text-[10.5px]">Klik Inquiry untuk memetakan konstelasi wilayah...</span>
+
+              <!-- Kanan: Ranking Detail Seluruh Region -->
+              <div class="lg:col-span-5 bg-gradient-to-b from-[#131D31] to-[#0B1220] border border-sky-400/35 rounded-md p-3 flex flex-col justify-between">
+                <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-700/80">
+                  <span class="text-[11px] font-extrabold text-sky-300 uppercase tracking-wide">DETAIL PERFORMANCE BY REGION</span>
+                  <span id="srRepTopRegBadge" class="px-2 py-0.5 rounded-xs bg-amber-500/20 border border-amber-400/45 text-amber-300 text-[9px] font-extrabold">Top: -</span>
+                </div>
+                <div id="srRepRegDetailListBox" class="flex-1 overflow-y-auto max-h-[162px] space-y-2 mt-2 pr-1">
+                  <div class="text-slate-400 text-[10.5px] text-center py-6">Menunggu data Region...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- =============================================================== -->
+          <!-- SLIDE 4: DETAIL ANALYSIS BY BRAND ALL (SEMUA BRAND)             -->
+          <!-- =============================================================== -->
+          <div id="srRepSlide_4" class="hidden flex-col gap-2.5">
+            <div id="srRepSlide4BrandCard" class="sr-laser-target sr-lux-card rounded-md p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch min-h-[225px]">
+              <!-- Kiri: Tabel & Bar Seluruh Brand Aktif -->
+              <div class="lg:col-span-8 bg-[#070C16]/95 border border-slate-800 rounded-md p-3 flex flex-col justify-between overflow-hidden">
+                <div class="flex items-center justify-between text-[11px] mb-1.5 pb-1 border-b border-slate-800">
+                  <span class="font-extrabold text-amber-300 uppercase tracking-wider">DETAIL PERFORMANCE BY BRAND ALL (SEMUA SKU)</span>
+                  <span id="srRepAllBrandCountLabel" class="font-mono font-bold text-emerald-300">0 Active Brands</span>
+                </div>
+                <div id="srRepAllBrandListBox" class="flex-1 overflow-y-auto max-h-[168px] space-y-1.5 pr-1">
+                  <div class="text-slate-400 text-[10.5px] text-center py-8">Klik Inquiry untuk menampilkan seluruh Brand...</div>
+                </div>
+              </div>
+
+              <!-- Kanan: Ringkasan Brand All (Top #1, Top Naik, Top Turun) -->
+              <div class="lg:col-span-4 bg-gradient-to-b from-[#131D31] to-[#0B1220] border border-emerald-400/35 rounded-md p-3 flex flex-col justify-between">
+                <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-700/80">
+                  <span class="text-[11px] font-extrabold text-emerald-300 uppercase tracking-wide">BRAND PORTFOLIO INSIGHT</span>
+                  <span class="px-2 py-0.5 rounded-xs bg-purple-500/20 border border-purple-400/45 text-purple-300 text-[9px] font-bold">All SKUs</span>
+                </div>
+                <div class="mt-2 space-y-2 my-auto">
+                  <div class="bg-slate-900/90 border border-amber-500/35 rounded-xs p-2">
+                    <div class="text-[9px] text-amber-300 uppercase font-extrabold">👑 #1 TOP BRAND CONTRIBUTION</div>
+                    <div id="srRepS4TopBrandName" class="text-[12.5px] font-black text-white truncate mt-0.5">-</div>
+                    <div id="srRepS4TopBrandVal" class="font-mono text-[10px] text-amber-300 font-bold">0,00 Bio (0%)</div>
+                  </div>
+                  <div class="bg-slate-900/90 border border-emerald-500/35 rounded-xs p-2">
+                    <div class="text-[9px] text-emerald-300 uppercase font-extrabold">▲ TOP 10 BRAND NAIK TREN</div>
+                    <div id="srRepS4RiseBrandName" class="text-[11.5px] font-black text-white truncate mt-0.5">-</div>
+                    <div id="srRepS4RiseBrandVal" class="font-mono text-[10px] text-emerald-400 font-bold">-</div>
+                  </div>
+                  <div class="bg-slate-900/90 border border-rose-500/35 rounded-xs p-2">
+                    <div class="text-[9px] text-rose-300 uppercase font-extrabold">▼ TOP 10 BRAND TURUN TREN</div>
+                    <div id="srRepS4DropBrandName" class="text-[11.5px] font-black text-white truncate mt-0.5">-</div>
+                    <div id="srRepS4DropBrandVal" class="font-mono text-[10px] text-rose-400 font-bold">-</div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1608,15 +1637,15 @@
             ※ Data is retrieved upto 10,000 rows. Click "Add Inquiry" if total count is more than 10,000 rows.
           </span>
           <button type="button" id="srRepAddInquiryBtn" disabled onclick="runSalesReportInquiry(true)"
-            class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed transition-colors shrink-0">
+            class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0">
             Additional Inquiry (+10,000)
           </button>
         </div>
       </div>
 
-      <!-- Frame Tabel Utama + Retrieve Loading Overlay -->
+      <!-- Frame Tabel Utama (VIRTUAL SCROLLING ULTRA-CEPAT) + Retrieve Loading Overlay -->
       <div class="relative w-full flex-1 min-h-[200px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-        <div id="srRepLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 backdrop-blur-[2px] flex-col items-center justify-center gap-2.5 px-4">
+        <div id="srRepLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2.5 px-4">
           <div class="relative w-20 h-20 flex items-center justify-center">
             <div class="absolute inset-0 rounded-full border-4 border-sky-200/70 border-t-[#0284C7] border-r-[#22C55E] animate-spin shadow-[0_0_15px_rgba(14,165,233,0.35)]"></div>
             <svg viewBox="0 0 100 100" class="w-14 h-14 drop-shadow-[0_0_8px_rgba(34,211,238,0.65)] animate-pulse" xmlns="http://www.w3.org/2000/svg">
@@ -1647,12 +1676,12 @@
               <span id="srRepLoadingPercentText" class="text-[#0284C7]">0%</span>
             </div>
             <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden border border-slate-300/70">
-              <div id="srRepLoadingProgressBar" class="h-full bg-gradient-to-r from-[#0284C7] to-[#22C55E] transition-all duration-100" style="width: 0%;"></div>
+              <div id="srRepLoadingProgressBar" class="h-full bg-gradient-to-r from-[#0284C7] to-[#22C55E]" style="width: 0%;"></div>
             </div>
           </div>
         </div>
 
-        <div class="w-full h-full overflow-x-scroll overflow-y-scroll">
+        <div id="srRepTableScrollWrap" onscroll="onSrVirtualTableScroll()" class="w-full h-full overflow-x-scroll overflow-y-scroll">
           <table class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
             <thead id="srRepTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
             <tbody id="srRepTableBody" class="divide-y divide-slate-200 text-slate-700">
@@ -1678,152 +1707,247 @@
   }
 
   // =========================================================================
-  // RENDER SLIDE 2 (HIERARCHY FLOW) & SLIDE 3 (SPATIAL CONSTELLATION RADAR)
+  // VIRTUAL SCROLL TABLE ENGINE
   // =========================================================================
-  function renderGeoHierarchyAndConstellation(metrics) {
-    const { sumBio, regionList, whList, regWhMap } = metrics;
-    const baseTotal = sumBio || 1;
+  function buildRowHtml(r, idx) {
+    const rowBg = idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white';
+    let cells = '';
+    for (let c = 0; c < TABLE_COLUMNS.length; c++) {
+      const col = TABLE_COLUMNS[c];
+      let val = col.getVal(r);
+      if (col.isCurrency) val = 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
+      else if (col.isNum) val = (Number(val) || 0).toLocaleString('id-ID');
+      cells += `<td style="width:${col.width};min-width:${col.width};text-align:${col.align};height:${ROW_HEIGHT_PX}px;" class="px-2 py-0.5 border-r border-slate-200 truncate" title="${val}">${val}</td>`;
+    }
+    return `<tr style="height:${ROW_HEIGHT_PX}px;" class="${rowBg} hover:bg-blue-50/70">${cells}</tr>`;
+  }
 
-    const subLbl = document.getElementById('srRepGeoFlowSub');
-    if (subLbl) {
-      subLbl.textContent = `${regionList.length} Region • ${whList.length} Warehouse`;
+  function renderVirtualTableWindow(forceReset = false) {
+    const tbody = document.getElementById('srRepTableBody');
+    const scrollWrap = document.getElementById('srRepTableScrollWrap');
+    if (!tbody || !scrollWrap) return;
+
+    const totalLoaded = srState.loadedCount;
+    if (totalLoaded <= 0) {
+      srState.lastVRange = { start: -1, end: -1, total: 0 };
+      if (!srState.hasQueried) {
+        tbody.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data...</td></tr>`;
+      } else {
+        tbody.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data pada rentang tanggal/filter yang dipilih. Ubah Start Date / End Date lalu klik Inquiry.</td></tr>`;
+      }
+      return;
     }
 
-    const topReg = regionList[0] || { name: '-', bio: 0 };
-    const topWh = whList[0] || { name: '-', bio: 0 };
-    const regPct = sumBio > 0 ? (topReg.bio / baseTotal) * 100 : 0;
-    const whPct = sumBio > 0 ? (topWh.bio / baseTotal) * 100 : 0;
+    const scrollTop = scrollWrap.scrollTop || 0;
+    const viewportH = scrollWrap.clientHeight || 420;
+    const bufferRows = 12;
 
-    const topRegNameEl = document.getElementById('srRepTopRegName');
-    const topRegValEl = document.getElementById('srRepTopRegVal');
+    const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT_PX) - bufferRows);
+    const endIdx = Math.min(totalLoaded, Math.ceil((scrollTop + viewportH) / ROW_HEIGHT_PX) + bufferRows);
+
+    if (!forceReset &&
+        srState.lastVRange.start === startIdx &&
+        srState.lastVRange.end === endIdx &&
+        srState.lastVRange.total === totalLoaded) {
+      return;
+    }
+
+    srState.lastVRange = { start: startIdx, end: endIdx, total: totalLoaded };
+
+    const topPadPx = startIdx * ROW_HEIGHT_PX;
+    const bottomPadPx = (totalLoaded - endIdx) * ROW_HEIGHT_PX;
+
+    let html = '';
+    if (topPadPx > 0) {
+      html += `<tr style="height:${topPadPx}px;"><td colspan="${TABLE_COLUMNS.length}" style="padding:0;border:none;"></td></tr>`;
+    }
+    for (let i = startIdx; i < endIdx; i++) {
+      html += buildRowHtml(srState.filteredRecords[i], i);
+    }
+    if (bottomPadPx > 0) {
+      html += `<tr style="height:${bottomPadPx}px;"><td colspan="${TABLE_COLUMNS.length}" style="padding:0;border:none;"></td></tr>`;
+    }
+
+    tbody.innerHTML = html;
+  }
+
+  function scheduleVirtualTableRender(forceReset = false) {
+    if (forceReset) {
+      renderVirtualTableWindow(true);
+      return;
+    }
+    if (srState.vScrollRaf) return;
+    srState.vScrollRaf = requestAnimationFrame(() => {
+      srState.vScrollRaf = null;
+      renderVirtualTableWindow(false);
+    });
+  }
+
+  window.onSrVirtualTableScroll = function () {
+    scheduleVirtualTableRender(false);
+  };
+
+  function updateTableHeaderStatusAndRender(resetScrollTop = true, onDone = null) {
+    const showingEl = document.getElementById('srRepShowingLabel');
+    const addBtn = document.getElementById('srRepAddInquiryBtn');
+    const scrollWrap = document.getElementById('srRepTableScrollWrap');
+
+    const total = srState.filteredRecords.length;
+    const loaded = srState.loadedCount;
+
+    if (showingEl) {
+      showingEl.textContent = `(${loaded.toLocaleString('id-ID')} / ${total.toLocaleString('id-ID')} rows loaded)`;
+    }
+
+    if (addBtn) {
+      const hasMore = loaded < total;
+      addBtn.disabled = !hasMore;
+      addBtn.className = hasMore
+        ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0'
+        : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
+    }
+
+    if (resetScrollTop && scrollWrap) {
+      scrollWrap.scrollTop = 0;
+    }
+
+    renderVirtualTableWindow(true);
+    if (onDone) onDone();
+  }
+
+  // =========================================================================
+  // RENDER SLIDE 2 (BY WAREHOUSE), SLIDE 3 (BY REGION), SLIDE 4 (BY BRAND ALL)
+  // =========================================================================
+  function renderSlidesDetailPanels(metrics) {
+    const {
+      sumBio, regionList, whList, regWhMap, allBrandList,
+      topRisingBrand, topDecliningBrand
+    } = metrics;
+    const baseTotal = sumBio || 1;
+
+    // -----------------------------------------------------------------------
+    // SLIDE 2: DETAIL ANALYSIS BY WAREHOUSE
+    // -----------------------------------------------------------------------
+    const whCountLbl = document.getElementById('srRepWhCountLabel');
+    if (whCountLbl) whCountLbl.textContent = `${whList.length} Active Warehouses`;
+
+    const topWh1 = whList[0] || { name: '-', bio: 0, pack: 0 };
+    const topWh2 = whList[1] || { name: '-', bio: 0, pack: 0 };
+    const wh1Pct = sumBio > 0 ? (topWh1.bio / baseTotal) * 100 : 0;
+    const wh2Pct = sumBio > 0 ? (topWh2.bio / baseTotal) * 100 : 0;
+
     const topWhNameEl = document.getElementById('srRepTopWhName');
     const topWhValEl = document.getElementById('srRepTopWhVal');
-    if (topRegNameEl) topRegNameEl.textContent = topReg.name;
-    if (topRegValEl) topRegValEl.textContent = `${formatBioNumber(topReg.bio)} Bio (${formatPercent(regPct)})`;
-    if (topWhNameEl) topWhNameEl.textContent = topWh.name;
-    if (topWhValEl) topWhValEl.textContent = `${formatBioNumber(topWh.bio)} Bio (${formatPercent(whPct)})`;
+    const secWhNameEl = document.getElementById('srRepSecondWhName');
+    const secWhValEl = document.getElementById('srRepSecondWhVal');
+    const whBottomEl = document.getElementById('srRepWhBottomSummary');
 
-    const miniList = document.getElementById('srRepWhRankingMiniList');
-    if (miniList) {
+    if (topWhNameEl) topWhNameEl.textContent = topWh1.name;
+    if (topWhValEl) topWhValEl.textContent = `${formatBioNumber(topWh1.bio)} Bio (${formatPercent(wh1Pct)}) • ${Math.round(topWh1.pack).toLocaleString('id-ID')} Pack`;
+    if (secWhNameEl) secWhNameEl.textContent = topWh2.name;
+    if (secWhValEl) secWhValEl.textContent = `${formatBioNumber(topWh2.bio)} Bio (${formatPercent(wh2Pct)}) • ${Math.round(topWh2.pack).toLocaleString('id-ID')} Pack`;
+
+    if (whBottomEl) {
+      const avgWhBio = whList.length > 0 ? sumBio / whList.length : 0;
+      whBottomEl.textContent = `Rata-rata per warehouse: ${formatBioNumber(avgWhBio)} Bio`;
+    }
+
+    const whDetailBox = document.getElementById('srRepWhDetailListBox');
+    if (whDetailBox) {
       if (whList.length === 0) {
-        miniList.innerHTML = `<div class="text-slate-400">Belum ada data warehouse</div>`;
+        whDetailBox.innerHTML = `<div class="text-slate-400 text-[10.5px] text-center py-8">Tidak ada data Warehouse</div>`;
       } else {
-        miniList.innerHTML = whList.slice(0, 5).map((w, idx) => {
+        whDetailBox.innerHTML = whList.map((w, idx) => {
           const pct = sumBio > 0 ? (w.bio / baseTotal) * 100 : 0;
+          let trendBadge = '';
+          if (!w.isSingleDay && w.delta !== 0) {
+            trendBadge = w.delta > 0
+              ? `<span class="text-emerald-400 font-mono text-[9.5px] font-bold">▲ +${formatBioNumber(w.delta)}</span>`
+              : `<span class="text-rose-400 font-mono text-[9.5px] font-bold">▼ ${formatBioNumber(w.delta)}</span>`;
+          }
           return `
-            <div class="flex items-center gap-2">
-              <span class="w-5 font-mono text-amber-400 font-extrabold">#${idx + 1}</span>
-              <span class="w-28 text-slate-100 font-bold truncate" title="${w.name}">${w.name}</span>
-              <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
-                <div class="h-full bg-gradient-to-r from-sky-400 to-amber-400" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+            <div class="bg-slate-900/75 border border-slate-800 rounded-xs px-2.5 py-1.5 flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-2 text-[10.5px]">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="px-1.5 py-0.2 rounded-xs bg-amber-400/20 text-amber-300 font-mono font-extrabold text-[9.5px]">#${idx + 1}</span>
+                  <span class="font-extrabold text-white truncate" title="${w.name}">${w.name}</span>
+                  ${trendBadge}
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0 font-mono">
+                  <span class="text-slate-400 text-[9.5px]">${Math.round(w.pack).toLocaleString('id-ID')} Pack</span>
+                  <span class="text-emerald-400 text-[9.5px]">Rp ${Math.round(w.amt).toLocaleString('id-ID')}</span>
+                  <span class="font-black text-amber-300">${formatBioNumber(w.bio)} Bio (${formatPercent(pct)})</span>
+                </div>
               </div>
-              <span class="font-mono text-slate-200 font-bold">${formatBioNumber(w.bio)}</span>
+              <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-sky-500 via-teal-400 to-amber-400 rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+              </div>
             </div>
           `;
         }).join('');
       }
     }
 
-    // SLIDE 2 SVG: Bezier Hierarchy Flow dengan Teks Besar & Garis Beranimasi
-    const flowBox = document.getElementById('srRepHierarchySvgBox');
-    if (flowBox) {
+    // -----------------------------------------------------------------------
+    // SLIDE 3: DETAIL ANALYSIS BY REGION (RADAR + REGIONAL RANKING)
+    // -----------------------------------------------------------------------
+    const regCountLbl = document.getElementById('srRepRegCountLabel');
+    const topRegBadge = document.getElementById('srRepTopRegBadge');
+    if (regCountLbl) regCountLbl.textContent = `${regionList.length} Active Regions`;
+    if (topRegBadge) {
+      topRegBadge.textContent = regionList.length > 0 ? `Top: ${regionList[0].name}` : 'Top: -';
+    }
+
+    const regDetailBox = document.getElementById('srRepRegDetailListBox');
+    if (regDetailBox) {
       if (regionList.length === 0) {
-        flowBox.innerHTML = `<span class="text-slate-400 text-[10.5px]">Tidak ada data wilayah</span>`;
+        regDetailBox.innerHTML = `<div class="text-slate-400 text-[10.5px] text-center py-6">Tidak ada data Region</div>`;
       } else {
-        const topRegs = regionList.slice(0, 5);
-        const topWhs = whList.slice(0, 6);
-        const W = 600;
-        const H = 178;
-        const rootX = 64;
-        const rootY = H / 2;
-        const regX = 250;
-        const whX = 468;
-
-        const regCoords = topRegs.map((rg, i) => {
-          const stepY = H / (topRegs.length + 1);
-          return { ...rg, x: regX, y: stepY * (i + 1) };
-        });
-
-        const whCoords = topWhs.map((wh, i) => {
-          const stepY = H / (topWhs.length + 1);
-          return { ...wh, x: whX, y: stepY * (i + 1) };
-        });
-
-        const rootToRegCurves = regCoords.map(rc => {
-          const c1x = rootX + 75;
-          const c2x = rc.x - 75;
-          return `<path d="M ${rootX + 40} ${rootY} C ${c1x} ${rootY}, ${c2x} ${rc.y}, ${rc.x - 54} ${rc.y}" fill="none" stroke="rgba(251, 191, 36, 0.55)" stroke-width="1.6" class="sr-flow-line" />`;
-        }).join('');
-
-        const regToWhCurves = whCoords.map(wc => {
-          const parentReg = regCoords.find(rc => (regWhMap[rc.name] || new Set()).has(wc.name)) || regCoords[0];
-          const c1x = parentReg.x + 65;
-          const c2x = wc.x - 65;
-          return `<path d="M ${parentReg.x + 54} ${parentReg.y} C ${c1x} ${parentReg.y}, ${c2x} ${wc.y}, ${wc.x - 68} ${wc.y}" fill="none" stroke="rgba(56, 189, 248, 0.5)" stroke-width="1.4" class="sr-flow-line" />`;
-        }).join('');
-
-        const regNodesSvg = regCoords.map(rc => {
-          const pct = sumBio > 0 ? ((rc.bio / baseTotal) * 100).toFixed(0) : '0';
+        regDetailBox.innerHTML = regionList.map((rg, idx) => {
+          const pct = sumBio > 0 ? (rg.bio / baseTotal) * 100 : 0;
+          const whCnt = (regWhMap[rg.name] && regWhMap[rg.name].size) || 0;
           return `
-            <g transform="translate(${rc.x - 54}, ${rc.y - 13})">
-              <rect width="108" height="26" rx="5" fill="#132238" stroke="#F59E0B" stroke-width="1.2" />
-              <text x="9" y="11.5" font-size="9" font-weight="800" fill="#FDE68A">${rc.name.slice(0, 11)}</text>
-              <text x="9" y="21.5" font-size="8.2" font-family="monospace" font-weight="700" fill="#93C5FD">${formatBioNumber(rc.bio)} (${pct}%)</text>
-            </g>
+            <div class="bg-slate-900/85 border border-slate-800 rounded-xs px-2.5 py-1.5 flex flex-col gap-1">
+              <div class="flex items-center justify-between gap-1 text-[10.5px]">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-mono font-extrabold text-sky-400">#${idx + 1}</span>
+                  <span class="font-black text-white truncate">${rg.name}</span>
+                  <span class="px-1.5 py-0 rounded-xs bg-slate-800 text-slate-300 text-[8.5px] font-bold">${whCnt} WH</span>
+                </div>
+                <span class="font-mono font-extrabold text-sky-300 shrink-0">${formatBioNumber(rg.bio)} (${formatPercent(pct)})</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-sky-500 to-indigo-400 rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+              </div>
+            </div>
           `;
         }).join('');
-
-        const whNodesSvg = whCoords.map(wc => {
-          const pct = sumBio > 0 ? ((wc.bio / baseTotal) * 100).toFixed(0) : '0';
-          return `
-            <g transform="translate(${wc.x - 68}, ${wc.y - 11})">
-              <rect width="138" height="22" rx="4" fill="#0F172A" stroke="#38BDF8" stroke-width="1" />
-              <text x="8" y="14" font-size="8.5" font-weight="700" fill="#F1F5F9">${wc.name.slice(0, 14)} • ${pct}%</text>
-            </g>
-          `;
-        }).join('');
-
-        flowBox.innerHTML = `
-          <svg viewBox="0 0 ${W} ${H}" class="w-full h-full">
-            ${rootToRegCurves}
-            ${regToWhCurves}
-            <g transform="translate(${rootX}, ${rootY})">
-              <circle r="40" fill="rgba(245, 158, 11, 0.16)" stroke="#F59E0B" stroke-width="1.6" stroke-dasharray="5 3" class="sr-core-pulse" />
-              <circle r="31" fill="#0F172A" stroke="#FBBF24" stroke-width="1.4" />
-              <text y="-2" text-anchor="middle" font-size="8.8" font-family="monospace" font-weight="800" fill="#FDE68A">${formatBioNumber(sumBio)}</text>
-              <text y="10" text-anchor="middle" font-size="6.8" font-weight="700" fill="#CBD5E1">TOTAL BIO</text>
-            </g>
-            ${regNodesSvg}
-            ${whNodesSvg}
-          </svg>
-        `;
       }
     }
 
-    // SLIDE 3 SVG: Spatial Constellation Radar dengan Teks Besar & Radar Sweep
     const constBox = document.getElementById('srRepConstellationSvgBox');
     if (constBox) {
       if (regionList.length === 0) {
         constBox.innerHTML = `<span class="text-slate-400 text-[10.5px]">Tidak ada data konstelasi</span>`;
       } else {
-        const W = 820;
-        const H = 180;
+        const W = 520;
+        const H = 176;
         const cx = W / 2;
         const cy = H / 2;
         const regs = regionList.slice(0, 6);
-        const whs = whList.slice(0, 10);
+        const whs = whList.slice(0, 8);
 
         const regNodes = regs.map((rg, i) => {
           const angle = (i / regs.length) * Math.PI * 2 - Math.PI / 2;
-          const rx = cx + Math.cos(angle) * 165;
-          const ry = cy + Math.sin(angle) * 52;
+          const rx = cx + Math.cos(angle) * 115;
+          const ry = cy + Math.sin(angle) * 48;
           return { ...rg, x: rx, y: ry };
         });
 
         const whNodes = whs.map((wh, i) => {
           const angle = (i / whs.length) * Math.PI * 2 - Math.PI / 3;
-          const wx = cx + Math.cos(angle) * 320;
-          const wy = cy + Math.sin(angle) * 68;
+          const wx = cx + Math.cos(angle) * 205;
+          const wy = cy + Math.sin(angle) * 66;
           return { ...wh, x: wx, y: wy };
         });
 
@@ -1839,21 +1963,21 @@
           const pct = sumBio > 0 ? ((rn.bio / baseTotal) * 100).toFixed(1) : '0';
           return `
             <g transform="translate(${rn.x.toFixed(1)}, ${rn.y.toFixed(1)})">
-              <circle r="15" fill="rgba(56, 189, 248, 0.24)" stroke="#38BDF8" stroke-width="1.5" />
-              <circle r="7" fill="#0284C7" />
-              <text x="18" y="-1" font-size="9" font-weight="800" fill="#F0F9FF">${rn.name}</text>
-              <text x="18" y="9" font-size="8.2" font-family="monospace" font-weight="700" fill="#7DD3FC">${formatBioNumber(rn.bio)} (${pct}%)</text>
+              <circle r="13" fill="rgba(56, 189, 248, 0.24)" stroke="#38BDF8" stroke-width="1.5" />
+              <circle r="6" fill="#0284C7" />
+              <text x="15" y="-1" font-size="8.8" font-weight="800" fill="#F0F9FF">${rn.name}</text>
+              <text x="15" y="8.5" font-size="7.8" font-family="monospace" font-weight="700" fill="#7DD3FC">${formatBioNumber(rn.bio)} (${pct}%)</text>
             </g>
           `;
         }).join('');
 
         const whCircles = whNodes.map(wn => {
-          const pct = sumBio > 0 ? ((wn.bio / baseTotal) * 100).toFixed(1) : '0';
+          const pct = sumBio > 0 ? ((wn.bio / baseTotal) * 100).toFixed(0) : '0';
           return `
             <g transform="translate(${wn.x.toFixed(1)}, ${wn.y.toFixed(1)})">
-              <circle r="9" fill="rgba(192, 132, 252, 0.25)" stroke="#C084FC" stroke-width="1.2" />
-              <circle r="4" fill="#E879F9" />
-              <text x="12" y="3.5" font-size="8.5" font-weight="700" fill="#E2E8F0">${wn.name.slice(0, 14)} (${pct}%)</text>
+              <circle r="7.5" fill="rgba(192, 132, 252, 0.25)" stroke="#C084FC" stroke-width="1.1" />
+              <circle r="3.5" fill="#E879F9" />
+              <text x="10" y="3" font-size="7.8" font-weight="700" fill="#CBD5E1">${wn.name.slice(0, 12)} (${pct}%)</text>
             </g>
           `;
         }).join('');
@@ -1866,22 +1990,106 @@
                 <stop offset="100%" stop-color="rgba(56, 189, 248, 0)" />
               </radialGradient>
             </defs>
-            <ellipse cx="${cx}" cy="${cy}" rx="165" ry="52" fill="none" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4" />
-            <ellipse cx="${cx}" cy="${cy}" rx="320" ry="68" fill="none" stroke="rgba(148,163,184,0.16)" stroke-dasharray="4 4" />
+            <ellipse cx="${cx}" cy="${cy}" rx="115" ry="48" fill="none" stroke="rgba(148,163,184,0.22)" stroke-dasharray="4 4" />
+            <ellipse cx="${cx}" cy="${cy}" rx="205" ry="66" fill="none" stroke="rgba(148,163,184,0.16)" stroke-dasharray="4 4" />
             <g class="sr-radar-sweep" style="transform-origin:${cx}px ${cy}px;">
-              <path d="M ${cx} ${cy} L ${cx + 280} ${cy - 45} A 285 65 0 0 1 ${cx + 280} ${cy + 45} Z" fill="url(#srRadarSweepGrad)" />
+              <path d="M ${cx} ${cy} L ${cx + 190} ${cy - 40} A 195 62 0 0 1 ${cx + 190} ${cy + 40} Z" fill="url(#srRadarSweepGrad)" />
             </g>
             ${linesSvg}
             ${whCircles}
             ${regCircles}
             <g transform="translate(${cx}, ${cy})">
-              <circle r="28" fill="rgba(245, 158, 11, 0.25)" stroke="#FBBF24" stroke-width="1.8" class="sr-core-pulse" />
-              <circle r="20" fill="#0F172A" stroke="#F59E0B" stroke-width="1.4" />
-              <text y="-1" text-anchor="middle" font-size="8.2" font-family="monospace" font-weight="800" fill="#FDE68A">${formatBioNumber(sumBio)}</text>
-              <text y="9" text-anchor="middle" font-size="6.2" font-weight="700" fill="#CBD5E1">BIO</text>
+              <circle r="25" fill="rgba(245, 158, 11, 0.25)" stroke="#FBBF24" stroke-width="1.8" />
+              <circle r="18" fill="#0F172A" stroke="#F59E0B" stroke-width="1.4" />
+              <text y="-1" text-anchor="middle" font-size="7.8" font-family="monospace" font-weight="800" fill="#FDE68A">${formatBioNumber(sumBio)}</text>
+              <text y="8.5" text-anchor="middle" font-size="5.8" font-weight="700" fill="#CBD5E1">BIO</text>
             </g>
           </svg>
         `;
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // SLIDE 4: DETAIL ANALYSIS BY BRAND ALL (SEMUA BRAND)
+    // -----------------------------------------------------------------------
+    const allBrdCountLbl = document.getElementById('srRepAllBrandCountLabel');
+    if (allBrdCountLbl) allBrdCountLbl.textContent = `${allBrandList.length} Active Brands`;
+
+    const s4TopName = document.getElementById('srRepS4TopBrandName');
+    const s4TopVal = document.getElementById('srRepS4TopBrandVal');
+    const s4RiseName = document.getElementById('srRepS4RiseBrandName');
+    const s4RiseVal = document.getElementById('srRepS4RiseBrandVal');
+    const s4DropName = document.getElementById('srRepS4DropBrandName');
+    const s4DropVal = document.getElementById('srRepS4DropBrandVal');
+
+    if (allBrandList.length > 0) {
+      const b1 = allBrandList[0];
+      const b1Pct = sumBio > 0 ? (b1.bio / baseTotal) * 100 : 0;
+      if (s4TopName) s4TopName.textContent = b1.name;
+      if (s4TopVal) s4TopVal.textContent = `${formatBioNumber(b1.bio)} Bio (${formatPercent(b1Pct)}) • ${Math.round(b1.pack).toLocaleString('id-ID')} Pack`;
+    } else {
+      if (s4TopName) s4TopName.textContent = '-';
+      if (s4TopVal) s4TopVal.textContent = '0,00 Bio (0%)';
+    }
+
+    if (topRisingBrand) {
+      if (s4RiseName) s4RiseName.textContent = `#${topRisingBrand.rank} ${topRisingBrand.brand}`;
+      if (s4RiseVal) {
+        s4RiseVal.textContent = topRisingBrand.isSingleDay
+          ? `${formatBioNumber(topRisingBrand.total)} Bio`
+          : `+${formatBioNumber(topRisingBrand.delta)} Bio (+${Math.min(999, topRisingBrand.growthPct).toFixed(1)}%)`;
+      }
+    } else {
+      if (s4RiseName) s4RiseName.textContent = '-';
+      if (s4RiseVal) s4RiseVal.textContent = '-';
+    }
+
+    if (topDecliningBrand && !topDecliningBrand.isSingleDay) {
+      if (s4DropName) s4DropName.textContent = `#${topDecliningBrand.rank} ${topDecliningBrand.brand}`;
+      if (s4DropVal) {
+        s4DropVal.textContent = `${formatBioNumber(topDecliningBrand.delta)} Bio (-${Math.min(100, Math.abs(topDecliningBrand.growthPct)).toFixed(1)}%)`;
+      }
+    } else {
+      if (s4DropName) s4DropName.textContent = '-';
+      if (s4DropVal) s4DropVal.textContent = '-';
+    }
+
+    const allBrandBox = document.getElementById('srRepAllBrandListBox');
+    if (allBrandBox) {
+      if (allBrandList.length === 0) {
+        allBrandBox.innerHTML = `<div class="text-slate-400 text-[10.5px] text-center py-8">Tidak ada data Brand</div>`;
+      } else {
+        allBrandBox.innerHTML = allBrandList.map((b, idx) => {
+          const pct = sumBio > 0 ? (b.bio / baseTotal) * 100 : 0;
+          const isTspm = String(b.factory).toUpperCase() === 'TSPM';
+          const badgeCls = isTspm
+            ? 'bg-blue-950/90 text-sky-300 border-sky-500/40'
+            : 'bg-amber-950/90 text-amber-300 border-amber-500/40';
+          const barCls = isTspm
+            ? 'bg-gradient-to-r from-blue-600 to-sky-400'
+            : 'bg-gradient-to-r from-amber-600 to-amber-400';
+
+          let trendTag = '';
+          if (!b.isSingleDay && b.delta !== 0) {
+            trendTag = b.delta > 0
+              ? `<span class="text-emerald-400 font-mono text-[9px] font-bold">▲+${formatBioNumber(b.delta)}</span>`
+              : `<span class="text-rose-400 font-mono text-[9px] font-bold">▼${formatBioNumber(b.delta)}</span>`;
+          }
+
+          return `
+            <div class="bg-slate-900/75 border border-slate-800 rounded-xs px-2.5 py-1 flex items-center gap-2 text-[10px]">
+              <span class="w-6 font-mono font-extrabold text-slate-400 shrink-0">#${idx + 1}</span>
+              <span class="w-44 font-extrabold text-white truncate shrink-0" title="${b.name}">${b.name}</span>
+              <span class="px-1.5 py-0 text-[8px] font-extrabold border rounded-xs shrink-0 ${badgeCls}">${b.factory}</span>
+              <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full ${barCls} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+              </div>
+              ${trendTag}
+              <span class="w-16 text-right font-mono text-slate-300 text-[9.5px] shrink-0">${Math.round(b.pack).toLocaleString('id-ID')} Pk</span>
+              <span class="w-24 text-right font-mono font-black text-amber-300 shrink-0">${formatBioNumber(b.bio)} (${formatPercent(pct)})</span>
+            </div>
+          `;
+        }).join('');
       }
     }
   }
@@ -2027,7 +2235,7 @@
             <div class="flex items-center gap-1.5 min-w-0">
               <span class="w-16 font-bold text-slate-200 truncate shrink-0" title="${c.name}">${c.name}</span>
               <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
-                <div class="h-full ${barC} rounded-full transition-all duration-300" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+                <div class="h-full ${barC} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
               </div>
               <span class="font-mono font-bold text-white shrink-0">${formatBioNumber(c.bio)}</span>
               <span class="w-9 text-right font-mono text-slate-300 shrink-0">(${pct.toFixed(0)}%)</span>
@@ -2037,7 +2245,7 @@
       }
     }
 
-    // 2. VOLUME & SHARE BY BRAND (TEKS LEBIH BESAR & JELAS)
+    // 2. VOLUME & SHARE BY BRAND FAMILY
     const brandBox = document.getElementById('srRepBrandChartBox');
     if (brandBox) {
       const famG = familyGrowthMap || {};
@@ -2070,7 +2278,7 @@
               ${dirTag}
             </div>
             <div class="flex-1 h-2.5 bg-slate-800/90 rounded-full overflow-hidden">
-              <div class="h-full ${it.barColor} rounded-full transition-all duration-300" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+              <div class="h-full ${it.barColor} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
             </div>
             <span class="w-14 text-right font-mono font-extrabold text-white text-[10.5px] shrink-0">${formatBioNumber(it.val)}</span>
             <span class="w-9 text-right font-mono text-slate-300 text-[9.5px] shrink-0">${pctText}</span>
@@ -2079,7 +2287,7 @@
       }).join('');
     }
 
-    // 3. GRAFIK TREN DINAMIS DENGAN AREA GRADASI CAHAYA & TEKS LEBIH BESAR
+    // 3. GRAFIK TREN DINAMIS DENGAN AREA GRADASI CAHAYA
     const dailyBox = document.getElementById('srRepDailyChartBox');
     const trendLbl = document.getElementById('srRepTrendRangeLabel');
     const buckets = trendData.buckets;
@@ -2195,7 +2403,7 @@
       }
     }
 
-    renderGeoHierarchyAndConstellation(metrics);
+    renderSlidesDetailPanels(metrics);
   }
 
   function setRetrieveProgress(pct, currentRow, totalRow, statusMsg = null) {
@@ -2240,12 +2448,12 @@
     });
   }
 
-  async function loadManifestIfNeeded() {
-    if (srState.manifestMonths !== null) return srState.manifestMonths;
+  async function loadManifestIfNeeded(forceRefresh = false) {
+    if (!forceRefresh && srState.manifestMonths !== null) return srState.manifestMonths;
     const urls = ['data/sales_manifest.json', './data/sales_manifest.json', '/qmaps/data/sales_manifest.json'];
     for (const u of urls) {
       try {
-        const res = await fetch(u);
+        const res = await fetch(`${u}?_t=${Date.now()}`);
         if (res.ok) {
           const json = await res.json();
           const list = Array.isArray(json) ? json : (json.months || json.files || Object.keys(json.summary || {}));
@@ -2296,30 +2504,38 @@
     return monthRows;
   }
 
-  async function resolveLatestAvailableDataDate() {
-    if (srState.latestDataDateIso) return srState.latestDataDateIso;
-    const months = await loadManifestIfNeeded();
+  // Deteksi tanggal, bulan, dan tahun terakhir transaksi dari data penjualan terbaru
+  async function resolveLatestAvailableDataDate(forceRefresh = false) {
+    if (!forceRefresh && srState.latestDataDateIso) return srState.latestDataDateIso;
+    const months = await loadManifestIfNeeded(forceRefresh);
     if (!Array.isArray(months) || months.length === 0) {
       srState.latestDataDateIso = getTodayIsoString();
       return srState.latestDataDateIso;
     }
 
-    const latestMonthKey = months[months.length - 1];
-    const rows = await fetchSingleMonthJson(latestMonthKey);
-    let maxIso = '';
-    for (let i = 0; i < rows.length; i++) {
-      const dIso = toIsoDateComparable(rows[i]);
-      if (dIso && dIso > maxIso) {
-        maxIso = dIso;
+    // Periksa dari bulan paling akhir ke belakang hingga ditemukan tanggal transaksi yang valid
+    for (let mIdx = months.length - 1; mIdx >= 0; mIdx--) {
+      const candidateMonthKey = months[mIdx];
+      const rows = await fetchSingleMonthJson(candidateMonthKey);
+      let maxIso = '';
+      for (let i = 0; i < rows.length; i++) {
+        const dIso = toIsoDateComparable(rows[i]);
+        if (dIso && /^\d{4}-\d{2}-\d{2}$/.test(dIso) && dIso > maxIso) {
+          maxIso = dIso;
+        }
+      }
+      if (maxIso) {
+        srState.latestDataDateIso = maxIso;
+        return srState.latestDataDateIso;
       }
     }
 
-    srState.latestDataDateIso = maxIso || `${latestMonthKey}-01`;
+    srState.latestDataDateIso = `${months[months.length - 1]}-01`;
     return srState.latestDataDateIso;
   }
 
-  async function fetchMonthlyRecordsForRange(dateFromIso, dateToIso, updateOverlay = false) {
-    await loadManifestIfNeeded();
+  async function fetchMonthlyRecordsForRange(dateFromIso, dateToIso, updateOverlay = false, skipOptionsRebuild = false) {
+    await loadManifestIfNeeded(false);
     let monthKeys = getMonthKeysInRange(dateFromIso, dateToIso);
 
     if (Array.isArray(srState.manifestMonths) && srState.manifestMonths.length > 0) {
@@ -2354,7 +2570,9 @@
       }
     }
 
-    rebuildChecklistOptionsFromRecords(combined);
+    if (!skipOptionsRebuild) {
+      rebuildChecklistOptionsFromRecords(combined);
+    }
     return combined;
   }
 
@@ -2387,17 +2605,17 @@
     if (!dateFrom || !dateTo) return;
     syncDynamicBatchSizeByDateRange(dateFrom, dateTo);
     try {
-      await fetchMonthlyRecordsForRange(dateFrom, dateTo, false);
+      await fetchMonthlyRecordsForRange(dateFrom, dateTo, false, false);
     } catch (_) {}
   };
 
   window.resetSalesDetailViewState = function () {
     window.stopSalesVoiceAnalysis();
-    srState.renderToken += 1;
     srState.filteredRecords = [];
     srState.loadedCount = 0;
     srState.hasQueried = false;
     srState.lastMetrics = null;
+    srState.lastVRange = { start: -1, end: -1, total: -1 };
     showLoadingOverlay(false);
 
     window.switchDashboardSlide(1, false);
@@ -2445,97 +2663,11 @@
       dailyBioMap: {}, dateFrom: defaultDateStr, dateTo: defaultDateStr,
       ytdBio: 0, ytdLastYearBio: 0, ytdYear: curYr, ytdPrevYear: String(Number(curYr) - 1),
       topRisingBrand: null, topDecliningBrand: null, familyGrowthMap: {},
-      chList: [], regionList: [], whList: [], regWhMap: {}
+      chList: [], regionList: [], whList: [], regWhMap: {}, allBrandList: []
     });
 
-    const showingEl = document.getElementById('srRepShowingLabel');
-    if (showingEl) showingEl.textContent = '(0 / 0 rows loaded)';
-
-    const addBtn = document.getElementById('srRepAddInquiryBtn');
-    if (addBtn) {
-      addBtn.disabled = true;
-      addBtn.className = 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed transition-colors shrink-0';
-    }
-
-    const tbody = document.getElementById('srRepTableBody');
-    if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data...</td></tr>`;
-    }
+    updateTableHeaderStatusAndRender(true);
   };
-
-  function buildRowHtml(r, idx) {
-    const rowBg = idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white';
-    const cells = TABLE_COLUMNS.map(col => {
-      let val = col.getVal(r);
-      if (col.isCurrency) val = 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
-      else if (col.isNum) val = (Number(val) || 0).toLocaleString('id-ID');
-      return `<td style="width:${col.width};min-width:${col.width};text-align:${col.align};" class="px-2 py-1 border-r border-slate-200 truncate" title="${val}">${val}</td>`;
-    }).join('');
-    return `<tr class="${rowBg} hover:bg-blue-50/70">${cells}</tr>`;
-  }
-
-  function renderTableRowsProgressive(onFirstPaintDone = null) {
-    const tbody = document.getElementById('srRepTableBody');
-    const showingEl = document.getElementById('srRepShowingLabel');
-    const addBtn = document.getElementById('srRepAddInquiryBtn');
-    if (!tbody) {
-      if (onFirstPaintDone) onFirstPaintDone();
-      return;
-    }
-
-    srState.renderToken += 1;
-    const myToken = srState.renderToken;
-
-    const total = srState.filteredRecords.length;
-    const slice = srState.filteredRecords.slice(0, srState.loadedCount);
-
-    if (showingEl) showingEl.textContent = `(${slice.length.toLocaleString('id-ID')} / ${total.toLocaleString('id-ID')} rows loaded)`;
-
-    if (addBtn) {
-      const hasMore = slice.length < total;
-      addBtn.disabled = !hasMore;
-      addBtn.className = hasMore
-        ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer transition-colors shrink-0'
-        : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed transition-colors shrink-0';
-    }
-
-    if (slice.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data pada rentang tanggal/filter yang dipilih. Ubah Start Date / End Date lalu klik Inquiry.</td></tr>`;
-      if (onFirstPaintDone) onFirstPaintDone();
-      return;
-    }
-
-    const INITIAL_BATCH = 250;
-    const CHUNK_SIZE = 2500;
-    const firstEnd = Math.min(slice.length, INITIAL_BATCH);
-
-    let firstHtml = '';
-    for (let i = 0; i < firstEnd; i++) {
-      firstHtml += buildRowHtml(slice[i], i);
-    }
-    tbody.innerHTML = firstHtml;
-
-    if (onFirstPaintDone) onFirstPaintDone();
-
-    let cursor = firstEnd;
-    function appendNextChunk() {
-      if (srState.renderToken !== myToken || cursor >= slice.length) return;
-      const end = Math.min(slice.length, cursor + CHUNK_SIZE);
-      let chunkHtml = '';
-      for (let i = cursor; i < end; i++) {
-        chunkHtml += buildRowHtml(slice[i], i);
-      }
-      tbody.insertAdjacentHTML('beforeend', chunkHtml);
-      cursor = end;
-      if (cursor < slice.length) {
-        requestAnimationFrame(appendNextChunk);
-      }
-    }
-
-    if (cursor < slice.length) {
-      requestAnimationFrame(appendNextChunk);
-    }
-  }
 
   window.runSalesReportInquiry = async function (appendMore = false) {
     injectSalesReportSection();
@@ -2563,19 +2695,17 @@
         const prevLoaded = srState.loadedCount;
         const nextLoaded = Math.min(srState.filteredRecords.length, srState.loadedCount + srState.pageSize);
         setRetrieveProgress(85, prevLoaded, srState.filteredRecords.length, 'Loading Additional Rows...');
-        await new Promise(r => requestAnimationFrame(r));
-
         srState.loadedCount = nextLoaded;
         setRetrieveProgress(100, nextLoaded, srState.filteredRecords.length, 'Data Retrieved!');
 
-        renderTableRowsProgressive(() => {
+        updateTableHeaderStatusAndRender(false, () => {
           showLoadingOverlay(false);
           requestAnimationFrame(() => playRetrieveDoneWakeup());
         });
         return;
       }
 
-      const recordsPool = await fetchMonthlyRecordsForRange(dateFrom, dateTo, true);
+      const recordsPool = await fetchMonthlyRecordsForRange(dateFrom, dateTo, true, false);
 
       srState.hasQueried = true;
 
@@ -2610,11 +2740,14 @@
       let sumOtherPartner = 0;
       const uniqueProductSet = new Set();
       const dailyBioMap = {};
+
       const brandDailyMap = {};
+      const brandMetaMap = {};
+      const whDailyMap = {};
+      const whMetaMap = {};
+      const regDailyMap = {};
+      const regMetaMap = {};
       const chBioMap = {};
-      const regBioMap = {};
-      const whBioMap = {};
-      const regWhMap = {};
 
       srState.filteredRecords = recordsPool.filter(r => {
         if (!matchesAttributeFilters(r, filterCtx)) return false;
@@ -2639,18 +2772,35 @@
         sumAmt += amt;
 
         if (rCh && rCh !== '-') chBioMap[rCh] = (chBioMap[rCh] || 0) + bio;
+
         if (rReg && rReg !== '-') {
-          regBioMap[rReg] = (regBioMap[rReg] || 0) + bio;
-          if (!regWhMap[rReg]) regWhMap[rReg] = new Set();
-          if (rWh && rWh !== '-') regWhMap[rReg].add(rWh);
+          if (!regDailyMap[rReg]) regDailyMap[rReg] = {};
+          if (!regMetaMap[rReg]) regMetaMap[rReg] = { pack: 0, amt: 0, trx: 0, whSet: new Set() };
+          if (rowIsoDate) regDailyMap[rReg][rowIsoDate] = (regDailyMap[rReg][rowIsoDate] || 0) + bio;
+          regMetaMap[rReg].pack += qty;
+          regMetaMap[rReg].amt += amt;
+          regMetaMap[rReg].trx += 1;
+          if (rWh && rWh !== '-') regMetaMap[rReg].whSet.add(rWh);
         }
-        if (rWh && rWh !== '-') whBioMap[rWh] = (whBioMap[rWh] || 0) + bio;
+
+        if (rWh && rWh !== '-') {
+          if (!whDailyMap[rWh]) whDailyMap[rWh] = {};
+          if (!whMetaMap[rWh]) whMetaMap[rWh] = { pack: 0, amt: 0, trx: 0 };
+          if (rowIsoDate) whDailyMap[rWh][rowIsoDate] = (whDailyMap[rWh][rowIsoDate] || 0) + bio;
+          whMetaMap[rWh].pack += qty;
+          whMetaMap[rWh].amt += amt;
+          whMetaMap[rWh].trx += 1;
+        }
 
         if (rowIsoDate) {
           dailyBioMap[rowIsoDate] = (dailyBioMap[rowIsoDate] || 0) + bio;
           if (rBrand && rBrand !== '-') {
             if (!brandDailyMap[rBrand]) brandDailyMap[rBrand] = {};
+            if (!brandMetaMap[rBrand]) brandMetaMap[rBrand] = { pack: 0, amt: 0, trx: 0, factory: rFactory || '-', fam: rFam || '-' };
             brandDailyMap[rBrand][rowIsoDate] = (brandDailyMap[rBrand][rowIsoDate] || 0) + bio;
+            brandMetaMap[rBrand].pack += qty;
+            brandMetaMap[rBrand].amt += amt;
+            brandMetaMap[rBrand].trx += 1;
           }
         }
 
@@ -2685,44 +2835,71 @@
         return true;
       });
 
-      const chList = Object.keys(chBioMap).map(k => ({ name: k, bio: chBioMap[k] })).sort((a, b) => b.bio - a.bio);
-      const regionList = Object.keys(regBioMap).map(k => ({ name: k, bio: regBioMap[k] })).sort((a, b) => b.bio - a.bio);
-      const whList = Object.keys(whBioMap).map(k => ({ name: k, bio: whBioMap[k] })).sort((a, b) => b.bio - a.bio);
-
       const sortedDates = Object.keys(dailyBioMap).sort();
-      const { topRisingBrand, topDecliningBrand, familyGrowthMap } = computeTop10BrandTrends(brandDailyMap, sortedDates);
+      const chList = Object.keys(chBioMap).map(k => ({ name: k, bio: chBioMap[k] })).sort((a, b) => b.bio - a.bio);
+      const allBrandList = computeEntityTrends(brandDailyMap, brandMetaMap, sortedDates);
+      const whList = computeEntityTrends(whDailyMap, whMetaMap, sortedDates);
+      const regionList = computeEntityTrends(regDailyMap, regMetaMap, sortedDates);
 
+      const regWhMap = {};
+      Object.keys(regMetaMap).forEach(rg => {
+        regWhMap[rg] = regMetaMap[rg].whSet || new Set();
+      });
+
+      const { topRisingBrand, topDecliningBrand, familyGrowthMap } = computeTop10BrandTrends(allBrandList, sortedDates);
+
+      // Hitung YTD Tahun Ini & YTD Tahun Lalu (dengan cache cepat)
       const ytdYear = dateTo.slice(0, 4);
       const ytdPrevYear = String(Number(ytdYear) - 1);
       const ytdStartIso = `${ytdYear}-01-01`;
       const lyStartIso = `${ytdPrevYear}-01-01`;
       const lyEndIso = `${ytdPrevYear}${dateTo.slice(4)}`;
 
-      setRetrieveProgress(82, srState.filteredRecords.length, srState.filteredRecords.length, `Menghitung YTD ${ytdYear} vs ${ytdPrevYear}...`);
-
-      const [ytdCurrPool, ytdPrevPool] = await Promise.all([
-        dateFrom === ytdStartIso ? Promise.resolve(recordsPool) : fetchMonthlyRecordsForRange(ytdStartIso, dateTo, false),
-        fetchMonthlyRecordsForRange(lyStartIso, lyEndIso, false)
-      ]);
+      const ytdCacheKey = JSON.stringify({
+        dateTo,
+        wh: Array.from(filterCtx.selWh).sort(),
+        ch: Array.from(filterCtx.selCh).sort(),
+        reg: Array.from(filterCtx.selReg).sort(),
+        fac: Array.from(filterCtx.selFactory).sort(),
+        brd: Array.from(filterCtx.selBrand).sort(),
+        fam: Array.from(filterCtx.selFam).sort(),
+        custQ: filterCtx.custQ,
+        compQ: filterCtx.compQ
+      });
 
       let ytdBio = 0;
-      for (let i = 0; i < ytdCurrPool.length; i++) {
-        const row = ytdCurrPool[i];
-        if (!matchesAttributeFilters(row, filterCtx)) continue;
-        const rIso = toIsoDateComparable(row);
-        if (rIso && rIso >= ytdStartIso && rIso <= dateTo) {
-          ytdBio += Number(row['Bio']) || 0;
-        }
-      }
-
       let ytdLastYearBio = 0;
-      for (let i = 0; i < ytdPrevPool.length; i++) {
-        const row = ytdPrevPool[i];
-        if (!matchesAttributeFilters(row, filterCtx)) continue;
-        const rIso = toIsoDateComparable(row);
-        if (rIso && rIso >= lyStartIso && rIso <= lyEndIso) {
-          ytdLastYearBio += Number(row['Bio']) || 0;
+
+      if (srState.ytdResultCache[ytdCacheKey]) {
+        ytdBio = srState.ytdResultCache[ytdCacheKey].ytdBio;
+        ytdLastYearBio = srState.ytdResultCache[ytdCacheKey].ytdLastYearBio;
+      } else {
+        setRetrieveProgress(82, srState.filteredRecords.length, srState.filteredRecords.length, `Menghitung YTD ${ytdYear} vs ${ytdPrevYear}...`);
+
+        const [ytdCurrPool, ytdPrevPool] = await Promise.all([
+          dateFrom === ytdStartIso ? Promise.resolve(recordsPool) : fetchMonthlyRecordsForRange(ytdStartIso, dateTo, false, true),
+          fetchMonthlyRecordsForRange(lyStartIso, lyEndIso, false, true)
+        ]);
+
+        for (let i = 0; i < ytdCurrPool.length; i++) {
+          const row = ytdCurrPool[i];
+          if (!matchesAttributeFilters(row, filterCtx)) continue;
+          const rIso = toIsoDateComparable(row);
+          if (rIso && rIso >= ytdStartIso && rIso <= dateTo) {
+            ytdBio += Number(row['Bio']) || 0;
+          }
         }
+
+        for (let i = 0; i < ytdPrevPool.length; i++) {
+          const row = ytdPrevPool[i];
+          if (!matchesAttributeFilters(row, filterCtx)) continue;
+          const rIso = toIsoDateComparable(row);
+          if (rIso && rIso >= lyStartIso && rIso <= lyEndIso) {
+            ytdLastYearBio += Number(row['Bio']) || 0;
+          }
+        }
+
+        srState.ytdResultCache[ytdCacheKey] = { ytdBio, ytdLastYearBio };
       }
 
       const totalMatched = srState.filteredRecords.length;
@@ -2744,14 +2921,14 @@
         dailyBioMap, dateFrom, dateTo, totalRows: totalMatched,
         ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
         topRisingBrand, topDecliningBrand, familyGrowthMap,
-        chList, regionList, whList, regWhMap
+        chList, regionList, whList, regWhMap, allBrandList
       };
 
       renderUnifiedAnalyticsCharts(srState.lastMetrics);
 
       srState.loadedCount = initialSliceCount;
 
-      renderTableRowsProgressive(() => {
+      updateTableHeaderStatusAndRender(true, () => {
         showLoadingOverlay(false);
         requestAnimationFrame(() => playRetrieveDoneWakeup());
       });
@@ -2812,10 +2989,11 @@
       breadcrumb.textContent = '[RMUM20107A] Report MNT. > Salesman Detail View';
     }
 
-    const latestDateIso = await resolveLatestAvailableDataDate();
+    // Pastikan mengambil tanggal, bulan, dan tahun terakhir penjualan dari data
+    const latestDateIso = await resolveLatestAvailableDataDate(true);
     window.resetSalesDetailViewState();
 
-    await fetchMonthlyRecordsForRange(latestDateIso, latestDateIso, false);
+    await fetchMonthlyRecordsForRange(latestDateIso, latestDateIso, false, false);
   };
 
   window.openSalesmanSalesDetailView = window.__mountSalesmanDetailViewImpl;

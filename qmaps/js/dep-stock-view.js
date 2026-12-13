@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (SORTED + MUTATION + FIFO)
+// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (SORTED + MUTATION + FIFO + WA IMAGE)
 // File: qmaps/js/dep-stock-view.js
 // Data Source: qmaps/data/dep_stock.json & qmaps/data/sales_YYYY-MM.json
 // =========================================================================
@@ -607,9 +607,6 @@
         p.classList.remove('flex');
       });
     }
-    if (!e.target.closest('#dsAssistantWaWrap')) {
-      document.getElementById('dsAssistantWaMenu')?.classList.add('hidden');
-    }
   });
 
   function updateDsMultiButtonLabel(filterKey) {
@@ -694,7 +691,7 @@
   };
 
   // =========================================================================
-  // 7. ANALYTICAL ASSISTANT HOLOGRAM (WH ORDER + MUTASI ANTAR-WH + FIFO, NON-KA_WH)
+  // 7. ANALYTICAL ASSISTANT HOLOGRAM & EXPORT DASHBOARD PNG UNTUK SHARE WA
   // =========================================================================
   function setStockAssistantPlayEnabled(enabled) {
     const btn = document.getElementById('dsAssistantPlayBtn');
@@ -732,18 +729,10 @@
               class="px-2.5 py-1 bg-rose-600/90 text-white border border-rose-400 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer">
               <span>⏹</span><span>Stop</span>
             </button>
-            <div id="dsAssistantWaWrap" class="relative">
-              <button type="button" onclick="document.getElementById('dsAssistantWaMenu').classList.toggle('hidden')"
-                class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-300/70 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer">
-                <span>📲</span><span>Share WA</span>
-              </button>
-              <div id="dsAssistantWaMenu" class="hidden absolute right-0 mt-1 w-48 bg-slate-900 border border-emerald-400/60 rounded-lg shadow-xl z-50 overflow-hidden text-[10.5px]">
-                <button type="button" onclick="shareStockSummaryToWhatsApp()"
-                  class="w-full px-3 py-2 text-left text-white hover:bg-emerald-600/30 flex items-center gap-2 cursor-pointer">
-                  <span>📲</span><span>Kirim Rekomendasi &amp; Stok</span>
-                </button>
-              </div>
-            </div>
+            <button type="button" id="dsShareWaImgBtn" onclick="shareStockDashboardImageToWa()"
+              class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-300/70 text-[10px] font-extrabold rounded-full flex items-center gap-1.5 cursor-pointer shadow-sm">
+              <span>🖼️</span><span id="dsShareWaImgLabel">Share WA (Image)</span>
+            </button>
             <button type="button" onclick="closeDepStockAssistantOverlay()"
               class="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10px] font-extrabold rounded-full cursor-pointer">
               ✕ BACK
@@ -987,26 +976,479 @@
     dsState.isAssistantOpen = false;
   };
 
-  window.shareStockSummaryToWhatsApp = function () {
-    document.getElementById('dsAssistantWaMenu')?.classList.add('hidden');
+  // =========================================================================
+  // GENERATOR GAMBAR PNG DASHBOARD ANALYTICAL ASSISTANT -> SHARE WHATSAPP
+  // =========================================================================
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  function fitCanvasText(ctx, text, maxWidth) {
+    const str = String(text || '');
+    if (ctx.measureText(str).width <= maxWidth) return str;
+    let trimmed = str;
+    while (trimmed.length > 3 && ctx.measureText(trimmed + '…').width > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    return trimmed + '…';
+  }
+
+  async function renderStockDashboardToPngBlob() {
     const rows = dsState.filteredRecords.filter(r => !isExcludedKaWarehouse(r['Wh']));
     const intel = dsState.intelligence || computeStockIntelligence(dsState.allAccessibleEnriched, rows);
-    const totBio = rows.reduce((a, b) => a + b._activeBio, 0);
+    const selPc = dsState.multiFilters.pc;
+    const only2026 = selPc.has('2026') && !selPc.has('2027');
+    const only2027 = selPc.has('2027') && !selPc.has('2026');
 
-    const mutLines = intel.mutations.slice(0, 3).map(m =>
-      `• *${m.brand}*: Mutasi *${m.transferBio.toFixed(2)} Bio* (${m.fromWh} → ${m.toWh})`
-    ).join('\n');
+    let totBio = 0;
+    let totPack = 0;
+    let latestDate = '-';
+    const whMap = {};
 
-    const fifoLines = intel.slowFifoAlerts.slice(0, 3).map(s =>
-      `• *${s.brand}* (${s.wh}): ${s.activeBio.toFixed(2)} Bio - ${s.isZeroSell ? 'Zero Sell-Out' : s.coverDays.toFixed(0) + ' WD'}`
-    ).join('\n');
+    rows.forEach(r => {
+      const dStr = formatDateDisplay(r['Stock Date']);
+      if (dStr !== '-' && latestDate === '-') latestDate = dStr;
 
-    const msg = `*DEP. STOCK STATUS & ACTION PLAN (NON-KA_WH)*\n` +
-      `• Total Bio Tersedia: *${totBio.toFixed(2)} Bio*\n\n` +
-      `*🔄 REKOMENDASI MUTASI ANTAR WH:*\n${mutLines || '• Tidak ada mutasi mendesak'}\n\n` +
-      `*⚠️ FOKUS SALESMAN & FIFO (SLOW MOVING):*\n${fifoLines || '• Semua SKU bergerak sehat'}`;
+      const b26 = Number(r['Bio PC 2026']) || 0;
+      const b27 = Number(r['Bio PC 2027']) || 0;
+      const p26 = Number(r['Stock Pack PC 2026']) || 0;
+      const p27 = Number(r['Stock Pack PC 2027']) || 0;
 
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+      const rowBio = only2026 ? b26 : (only2027 ? b27 : (Number(r['Total Bio']) || (b26 + b27)));
+      const rowPack = only2026 ? p26 : (only2027 ? p27 : (Number(r['Total Stock Pack']) || (p26 + p27)));
+
+      totBio += rowBio;
+      totPack += rowPack;
+
+      const w = String(r['Wh'] || '-').trim();
+      if (!whMap[w]) {
+        whMap[w] = { name: w, bio: 0, pack: 0, bio26: 0, bio27: 0, topFastBrand: r['Brand'], topFastRate: r._avgBioWd };
+      }
+      whMap[w].bio += rowBio;
+      whMap[w].pack += rowPack;
+      whMap[w].bio26 += b26;
+      whMap[w].bio27 += b27;
+      if (r._avgBioWd > whMap[w].topFastRate) {
+        whMap[w].topFastRate = r._avgBioWd;
+        whMap[w].topFastBrand = r['Brand'];
+      }
+    });
+
+    const whList = Object.values(whMap).sort((a, b) => compareWarehousesByPriority(a.name, b.name));
+    const safeTotBio = totBio || 1;
+    const pcScopeLabel = only2026 ? 'PC 2026 Only (Non-KA_WH)' : (only2027 ? 'PC 2027 Only (Non-KA_WH)' : 'PC 2026 & 2027 (Non-KA_WH)');
+
+    const W = 1600;
+    const H = 900;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // Background Gradient Dark Slate + Cyan Glow
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#071122');
+    bgGrad.addColorStop(1, '#0b1c36');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    const radGrad = ctx.createRadialGradient(W / 2, H, 40, W / 2, H, 760);
+    radGrad.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
+    radGrad.addColorStop(1, 'rgba(6, 14, 28, 0)');
+    ctx.fillStyle = radGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Top Header Bar
+    drawRoundedRect(ctx, 24, 20, W - 48, 56, 14);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+    ctx.stroke();
+
+    // Badge STOCK INTELLIGENCE
+    drawRoundedRect(ctx, 40, 33, 185, 30, 15);
+    ctx.fillStyle = 'rgba(6, 182, 212, 0.22)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.65)';
+    ctx.stroke();
+    ctx.fillStyle = '#a5f3fc';
+    ctx.font = '800 12px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('STOCK INTELLIGENCE', 56, 52);
+
+    // Main Title
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 19px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('ANALYTICAL ASSISTANT • DEP. STOCK STATUS', 240, 55);
+
+    // Scope Pill
+    drawRoundedRect(ctx, 705, 34, 235, 28, 14);
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.20)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+    ctx.stroke();
+    ctx.fillStyle = '#bae6fd';
+    ctx.font = '600 12px "Segoe UI", Arial, sans-serif';
+    ctx.fillText(`Scope: ${pcScopeLabel}`, 720, 52);
+
+    // Right Date Stamp
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`Stock Date: ${latestDate} • Q-MAPS`, W - 44, 53);
+    ctx.textAlign = 'left';
+
+    // 4 KPI Cards
+    const kpiY = 92;
+    const kpiH = 104;
+    const kpiGap = 16;
+    const kpiW = (W - 48 - kpiGap * 3) / 4;
+
+    const kpis = [
+      {
+        title: 'TOTAL STOCK BIO',
+        val: `${totBio.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bio`,
+        sub: pcScopeLabel,
+        border: 'rgba(34, 211, 238, 0.45)',
+        titleClr: '#a5f3fc',
+        valClr: '#ffffff',
+        subClr: '#6ee7b7'
+      },
+      {
+        title: 'TOTAL STOCK PACK',
+        val: `${Math.round(totPack).toLocaleString('id-ID')} Pack`,
+        sub: `${rows.length} Baris SKU • ${whList.length} Gudang Aktif`,
+        border: 'rgba(56, 189, 248, 0.45)',
+        titleClr: '#bae6fd',
+        valClr: '#7dd3fc',
+        subClr: '#cbd5e1'
+      },
+      {
+        title: 'REKOMENDASI MUTASI WH',
+        val: `${intel.mutations.length} Rute Mutasi`,
+        sub: intel.mutations.length > 0
+          ? `Prioritas: ${intel.mutations[0].brand} (${intel.mutations[0].fromWh} → ${intel.mutations[0].toWh})`
+          : 'Distribusi stok antar gudang seimbang',
+        border: 'rgba(251, 191, 36, 0.45)',
+        titleClr: '#fde68a',
+        valClr: '#fcd34d',
+        subClr: '#cbd5e1'
+      },
+      {
+        title: 'FOKUS SALESMAN & FIFO',
+        val: `${intel.slowFifoAlerts.length} Item`,
+        sub: intel.slowFifoAlerts.length > 0
+          ? `Terbesar: ${intel.slowFifoAlerts[0].brand} (${intel.slowFifoAlerts[0].wh})`
+          : 'Semua SKU bergerak aktif',
+        border: 'rgba(251, 113, 133, 0.5)',
+        titleClr: '#fda4af',
+        valClr: '#fb7185',
+        subClr: '#fecdd3'
+      }
+    ];
+
+    kpis.forEach((k, idx) => {
+      const kx = 24 + idx * (kpiW + kpiGap);
+      drawRoundedRect(ctx, kx, kpiY, kpiW, kpiH, 14);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = k.border;
+      ctx.stroke();
+
+      ctx.fillStyle = k.titleClr;
+      ctx.font = '700 12px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(k.title, kx + 18, kpiY + 28);
+
+      ctx.fillStyle = k.valClr;
+      ctx.font = '800 28px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(k.val, kx + 18, kpiY + 64);
+
+      ctx.fillStyle = k.subClr;
+      ctx.font = '600 12px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(fitCanvasText(ctx, k.sub, kpiW - 36), kx + 18, kpiY + 88);
+    });
+
+    // 3 Columns Main Body
+    const colY = 212;
+    const colH = H - colY - 22;
+    const colGap = 16;
+    const colW = (W - 48 - colGap * 2) / 3;
+
+    // --- KOLOM 1: STOCK PER WAREHOUSE ---
+    const c1X = 24;
+    drawRoundedRect(ctx, c1X, colY, colW, colH, 14);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.42)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#a5f3fc';
+    ctx.font = '800 13.5px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('1. STOCK PER WAREHOUSE', c1X + 18, colY + 28);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#67e8f9';
+    ctx.font = '600 11.5px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('Non-KA_WH', c1X + colW - 18, colY + 28);
+    ctx.textAlign = 'left';
+
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
+    ctx.beginPath();
+    ctx.moveTo(c1X + 16, colY + 40);
+    ctx.lineTo(c1X + colW - 16, colY + 40);
+    ctx.stroke();
+
+    whList.forEach((w, i) => {
+      const cardY = colY + 52 + i * 116;
+      const share = (w.bio / safeTotBio) * 100;
+      drawRoundedRect(ctx, c1X + 16, cardY, colW - 32, 104, 10);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(6, 182, 212, 0.3)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 14px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`#${i + 1} ${w.name}`, c1X + 30, cardY + 25);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#fcd34d';
+      ctx.fillText(`${w.bio.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bio (${share.toFixed(1)}%)`, c1X + colW - 30, cardY + 25);
+      ctx.textAlign = 'left';
+
+      // Progress Bar
+      drawRoundedRect(ctx, c1X + 30, cardY + 36, colW - 60, 8, 4);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      const fillW = Math.max(8, ((colW - 60) * Math.min(100, share)) / 100);
+      drawRoundedRect(ctx, c1X + 30, cardY + 36, fillW, 8, 4);
+      const pGrad = ctx.createLinearGradient(c1X + 30, 0, c1X + 30 + fillW, 0);
+      pGrad.addColorStop(0, '#22d3ee');
+      pGrad.addColorStop(1, '#fcd34d');
+      ctx.fillStyle = pGrad;
+      ctx.fill();
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 12px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`Pack: ${Math.round(w.pack).toLocaleString('id-ID')}`, c1X + 30, cardY + 64);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillText(`PC26: ${w.bio26.toFixed(2)} • PC27: ${w.bio27.toFixed(2)}`, c1X + colW - 30, cardY + 64);
+      ctx.textAlign = 'left';
+
+      ctx.fillStyle = '#6ee7b7';
+      ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(fitCanvasText(ctx, `⚡ Fast Moving: ${w.topFastBrand} (${w.topFastRate.toFixed(2)} Bio/WD)`, colW - 60), c1X + 30, cardY + 86);
+    });
+
+    // --- KOLOM 2: REKOMENDASI MUTASI ANTAR WH ---
+    const c2X = c1X + colW + colGap;
+    drawRoundedRect(ctx, c2X, colY, colW, colH, 14);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.42)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#fcd34d';
+    ctx.font = '800 13.5px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('2. REKOMENDASI MUTASI ANTAR WH', c2X + 18, colY + 28);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#a5f3fc';
+    ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+    ctx.fillText(dsState.runRatePeriodLabel, c2X + colW - 18, colY + 28);
+    ctx.textAlign = 'left';
+
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+    ctx.beginPath();
+    ctx.moveTo(c2X + 16, colY + 40);
+    ctx.lineTo(c2X + colW - 16, colY + 40);
+    ctx.stroke();
+
+    const maxMutItems = Math.min(7, intel.mutations.length);
+    if (maxMutItems === 0) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 13px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('Tidak ada kebutuhan mutasi mendesak antar WH.', c2X + 24, colY + 80);
+    } else {
+      for (let i = 0; i < maxMutItems; i++) {
+        const m = intel.mutations[i];
+        const cardY = colY + 50 + i * 86;
+        drawRoundedRect(ctx, c2X + 16, cardY, colW - 32, 76, 10);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 13.5px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(fitCanvasText(ctx, m.brand, colW - 235), c2X + 28, cardY + 26);
+
+        // Amber Badge
+        const badgeTxt = `Mutasi ${m.transferBio.toFixed(2)} Bio (~${m.transferPack.toLocaleString('id-ID')} Pk)`;
+        const badgeW = 195;
+        drawRoundedRect(ctx, c2X + colW - 28 - badgeW, cardY + 10, badgeW, 24, 5);
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+        ctx.stroke();
+        ctx.fillStyle = '#fde68a';
+        ctx.font = '800 11px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(badgeTxt, c2X + colW - 36, cardY + 26);
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = '#67e8f9';
+        ctx.font = '700 12px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(`Dari: ${m.fromWh} (${m.fromCover})`, c2X + 28, cardY + 56);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#fda4af';
+        ctx.fillText(`Ke: ${m.toWh} (${m.toCover})`, c2X + colW - 28, cardY + 56);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    // --- KOLOM 3: FOKUS SALESMAN & FIFO (SLOW) ---
+    const c3X = c2X + colW + colGap;
+    drawRoundedRect(ctx, c3X, colY, colW, colH, 14);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.42)';
+    ctx.stroke();
+
+    ctx.fillStyle = '#fda4af';
+    ctx.font = '800 13.5px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('3. FOKUS SALESMAN & FIFO (SLOW)', c3X + 18, colY + 28);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fecdd3';
+    ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('Aging / Weak Sell-Out', c3X + colW - 18, colY + 28);
+    ctx.textAlign = 'left';
+
+    ctx.strokeStyle = 'rgba(251, 113, 133, 0.25)';
+    ctx.beginPath();
+    ctx.moveTo(c3X + 16, colY + 40);
+    ctx.lineTo(c3X + colW - 16, colY + 40);
+    ctx.stroke();
+
+    const maxFifoItems = Math.min(6, intel.slowFifoAlerts.length);
+    if (maxFifoItems === 0) {
+      ctx.fillStyle = '#6ee7b7';
+      ctx.font = '600 13px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('Seluruh produk memiliki perputaran sell-out sehat.', c3X + 24, colY + 80);
+    } else {
+      for (let i = 0; i < maxFifoItems; i++) {
+        const s = intel.slowFifoAlerts[i];
+        const cardY = colY + 50 + i * 101;
+        drawRoundedRect(ctx, c3X + 16, cardY, colW - 32, 90, 10);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.32)';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 13.5px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(fitCanvasText(ctx, s.brand, colW - 140), c3X + 28, cardY + 24);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#fcd34d';
+        ctx.fillText(`${s.activeBio.toFixed(2)} Bio`, c3X + colW - 28, cardY + 24);
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = '#a5f3fc';
+        ctx.font = '700 12px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(s.wh, c3X + 28, cardY + 46);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '600 11.5px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(`Avg: ${s.avgBioWd.toFixed(2)} Bio/WD`, c3X + colW - 28, cardY + 46);
+        ctx.textAlign = 'left';
+
+        // Pill Action Tag
+        drawRoundedRect(ctx, c3X + 28, cardY + 56, colW - 56, 23, 5);
+        ctx.fillStyle = s.isZeroSell ? 'rgba(244, 63, 94, 0.24)' : 'rgba(99, 102, 241, 0.24)';
+        ctx.fill();
+        ctx.strokeStyle = s.isZeroSell ? 'rgba(251, 113, 133, 0.45)' : 'rgba(129, 140, 248, 0.45)';
+        ctx.stroke();
+        ctx.fillStyle = s.isZeroSell ? '#fecdd3' : '#c7d2fe';
+        ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(fitCanvasText(ctx, s.actionTag, colW - 72), c3X + 36, cardY + 71);
+      }
+    }
+
+    return new Promise(resolve => canvas.toBlob(blob => resolve(blob), 'image/png'));
+  }
+
+  window.shareStockDashboardImageToWa = async function () {
+    const rows = dsState.filteredRecords.filter(r => !isExcludedKaWarehouse(r['Wh']));
+    if (!rows.length) return;
+
+    const btn = document.getElementById('dsShareWaImgBtn');
+    const lbl = document.getElementById('dsShareWaImgLabel');
+    if (btn) btn.disabled = true;
+    if (lbl) lbl.textContent = 'Rendering PNG...';
+
+    try {
+      const blob = await renderStockDashboardToPngBlob();
+      if (!blob) return;
+
+      const fileName = `Dep_Stock_Intelligence_${new Date().toISOString().slice(0, 10)}.png`;
+      const file = new File([blob], fileName, { type: 'image/png' });
+      const caption = 'Analytical Assistant • Dep. Stock Status (Non-KA_WH)';
+
+      // 1. Mobile / Perangkat yang mendukung Web Share API dengan File Gambar
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: 'Dep. Stock Status',
+            text: caption
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      // 2. Desktop / WhatsApp Web: Salin gambar ke Clipboard + Unduh PNG + Buka WhatsApp
+      let copiedToClipboard = false;
+      try {
+        if (navigator.clipboard && window.ClipboardItem) {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          copiedToClipboard = true;
+        }
+      } catch (_) {}
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+      if (typeof showToast === 'function') {
+        showToast(
+          copiedToClipboard
+            ? 'Gambar tersalin! Tekan Ctrl+V di WhatsApp Web untuk mengirim.'
+            : 'Gambar dashboard terunduh! Silakan lampirkan di WhatsApp.',
+          'success'
+        );
+      }
+
+      window.open(`https://wa.me/?text=${encodeURIComponent(caption)}`, '_blank', 'noopener,noreferrer');
+    } finally {
+      if (btn) btn.disabled = false;
+      if (lbl) lbl.textContent = 'Share WA (Image)';
+    }
   };
 
   // =========================================================================

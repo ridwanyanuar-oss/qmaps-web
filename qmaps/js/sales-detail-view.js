@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (MONTHLY JSON + AI VOICE LASER)
+// QMAPS MODULE: REPORT MNT. -> SALESMAN DETAIL VIEW (FAST PARALLEL + AI VOICE)
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
@@ -52,7 +52,7 @@
   ];
 
   // =========================================================================
-  // CSS & ENGINE LASER PRESENTASI SOROT SAAT VOICE ANALYSIS AKTIF
+  // CSS & MOUSE POINTER KEPALA PANAH TIPIS + THIN HIGHLIGHT BORDER
   // =========================================================================
   function injectLaserPresentationStyles() {
     if (document.getElementById('srRepLaserStyles')) return;
@@ -61,14 +61,12 @@
     styleEl.textContent = `
       .sr-laser-target {
         position: relative;
-        transition: box-shadow 0.35s ease, border-color 0.35s ease, transform 0.35s ease, background-color 0.35s ease;
+        transition: box-shadow 0.25s ease, border-color 0.25s ease;
       }
       .sr-laser-active {
-        z-index: 35 !important;
+        z-index: 30 !important;
         border-color: #EF4444 !important;
-        background-color: #FFFDFD !important;
-        box-shadow: 0 0 0 2.5px rgba(239, 68, 68, 0.7), 0 12px 28px -4px rgba(239, 68, 68, 0.38), inset 0 0 18px rgba(254, 202, 202, 0.45) !important;
-        transform: translateY(-1px) scale(1.008);
+        box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.75), 0 4px 12px -2px rgba(239, 68, 68, 0.18) !important;
       }
       #srRepLaserOverlayLayer {
         position: fixed;
@@ -77,50 +75,36 @@
         z-index: 2147483645;
         display: none;
         opacity: 0;
-        transition: opacity 0.25s ease;
+        transition: opacity 0.2s ease;
       }
       #srRepLaserOverlayLayer.is-visible {
         display: block !important;
         opacity: 1 !important;
       }
-      #srRepLaserDot {
+      #srRepArrowPointer {
         position: fixed;
-        width: 18px;
-        height: 18px;
-        margin-left: -9px;
-        margin-top: -9px;
-        border-radius: 9999px;
-        background: radial-gradient(circle, #FFFFFF 0%, #FCA5A5 38%, #EF4444 75%, rgba(239,68,68,0) 100%);
-        box-shadow: 0 0 14px 5px rgba(239, 68, 68, 0.95), 0 0 30px 10px rgba(248, 113, 113, 0.6);
-        transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1), top 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      #srRepLaserDot::after {
-        content: "";
-        position: absolute;
-        inset: -7px;
-        border-radius: 9999px;
-        border: 2px solid rgba(239, 68, 68, 0.9);
-        animation: srLaserPulseRing 1.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+        width: 22px;
+        height: 22px;
+        margin-left: -2px;
+        margin-top: -2px;
+        filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.35));
+        transition: left 0.32s cubic-bezier(0.22, 1, 0.36, 1), top 0.32s cubic-bezier(0.22, 1, 0.36, 1);
       }
       #srRepLaserTag {
         position: fixed;
-        transform: translate(14px, -50%);
-        background: #0F172A;
-        color: #FEF2F2;
-        border: 1.5px solid #F87171;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 0.05em;
+        transform: translate(18px, 14px);
+        background: rgba(15, 23, 42, 0.92);
+        color: #FFFFFF;
+        border: 1px solid #EF4444;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
         text-transform: uppercase;
-        padding: 3px 9px;
-        border-radius: 4px;
+        padding: 2px 7px;
+        border-radius: 3px;
         white-space: nowrap;
-        transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1), top 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      @keyframes srLaserPulseRing {
-        0% { transform: scale(0.7); opacity: 1; }
-        100% { transform: scale(2.2); opacity: 0; }
+        transition: left 0.32s cubic-bezier(0.22, 1, 0.36, 1), top 0.32s cubic-bezier(0.22, 1, 0.36, 1);
       }
     `;
     document.head.appendChild(styleEl);
@@ -133,18 +117,11 @@
       const host = document.fullscreenElement || document.body;
       host.insertAdjacentHTML('beforeend', `
         <div id="srRepLaserOverlayLayer" aria-hidden="true">
-          <svg id="srRepLaserBeamSvg" style="position:fixed;inset:0;width:100vw;height:100vh;overflow:visible;">
-            <defs>
-              <linearGradient id="srLaserBeamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="rgba(56, 189, 248, 0.35)" />
-                <stop offset="55%" stop-color="rgba(239, 68, 68, 0.78)" />
-                <stop offset="100%" stop-color="rgba(239, 68, 68, 1)" />
-              </linearGradient>
-            </defs>
-            <line id="srRepLaserGlowLine" x1="0" y1="0" x2="0" y2="0" stroke="rgba(239,68,68,0.34)" stroke-width="7" stroke-linecap="round" />
-            <line id="srRepLaserCoreLine" x1="0" y1="0" x2="0" y2="0" stroke="url(#srLaserBeamGrad)" stroke-width="2.4" stroke-dasharray="7 3" stroke-linecap="round" />
-          </svg>
-          <div id="srRepLaserDot" style="left:50vw;top:30vh;"></div>
+          <div id="srRepArrowPointer" style="left:50vw;top:30vh;">
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M4 3L19.5 11.2L12.3 13.4L9.2 20.3L4 3Z" fill="#EF4444" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+          </div>
           <div id="srRepLaserTag" style="left:50vw;top:30vh;">ANALYZING</div>
         </div>
       `);
@@ -164,11 +141,8 @@
   function pointPresentationLaserTo(targetId, captionText = '') {
     const layer = ensureLaserOverlayDom();
     const targetEl = document.getElementById(targetId);
-    const originBtn = document.getElementById('srRepVoiceAnalysisBtn');
-    const dot = document.getElementById('srRepLaserDot');
+    const pointerEl = document.getElementById('srRepArrowPointer');
     const tag = document.getElementById('srRepLaserTag');
-    const glowLine = document.getElementById('srRepLaserGlowLine');
-    const coreLine = document.getElementById('srRepLaserCoreLine');
 
     document.querySelectorAll('.sr-laser-active').forEach(el => {
       if (el.id !== targetId) el.classList.remove('sr-laser-active');
@@ -177,44 +151,23 @@
     if (!targetEl || !layer) return;
     targetEl.classList.add('sr-laser-active');
 
-    // Paksa reflow agar posisi kartu langsung terbaca akurat meski dashboard baru saja di-Show
     void targetEl.offsetHeight;
     const rect = targetEl.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) return;
 
-    const tx = rect.left + Math.min(rect.width * 0.5, rect.width - 24);
-    const ty = rect.top + Math.min(22, rect.height * 0.35);
+    // Arahkan ujung kepala panah tepat ke bagian atas-tengah elemen yang sedang dibahas
+    const tx = rect.left + Math.min(rect.width * 0.45, rect.width - 28);
+    const ty = rect.top + Math.min(18, rect.height * 0.3);
 
-    let ox = tx - 90;
-    let oy = Math.max(24, ty - 55);
-    if (originBtn) {
-      const bRect = originBtn.getBoundingClientRect();
-      if (bRect.width > 0) {
-        ox = bRect.left + bRect.width / 2;
-        oy = bRect.top + bRect.height / 2;
-      }
-    }
-
-    if (dot) {
-      dot.style.left = `${tx}px`;
-      dot.style.top = `${ty}px`;
+    if (pointerEl) {
+      pointerEl.style.left = `${tx}px`;
+      pointerEl.style.top = `${ty}px`;
     }
     if (tag) {
-      tag.textContent = captionText || 'SOROTAN DATA';
+      tag.textContent = captionText || 'SOROTAN';
       const nearRightEdge = tx > window.innerWidth - 190;
-      tag.style.left = nearRightEdge ? `${Math.max(12, tx - 165)}px` : `${tx}px`;
-      tag.style.top = `${Math.max(24, ty - 14)}px`;
-    }
-    if (glowLine && coreLine) {
-      glowLine.setAttribute('x1', ox);
-      glowLine.setAttribute('y1', oy);
-      glowLine.setAttribute('x2', tx);
-      glowLine.setAttribute('y2', ty);
-
-      coreLine.setAttribute('x1', ox);
-      coreLine.setAttribute('y1', oy);
-      coreLine.setAttribute('x2', tx);
-      coreLine.setAttribute('y2', ty);
+      tag.style.left = nearRightEdge ? `${Math.max(12, tx - 155)}px` : `${tx}px`;
+      tag.style.top = `${ty}px`;
     }
 
     layer.classList.add('is-visible');
@@ -222,6 +175,7 @@
 
   // =========================================================================
   // SHOW / HIDE BIO SALES PERFORMANCE DASHBOARD
+  // (Badge Naik Tren & Tombol Start Analysis ikut tersembunyi saat Hide)
   // =========================================================================
   window.setBioSalesDashboardVisible = function (show) {
     srState.isDashboardShown = Boolean(show);
@@ -229,6 +183,8 @@
     const toggleBtn = document.getElementById('srRepDashToggleBtn');
     const iconEl = document.getElementById('srRepDashToggleIcon');
     const lblEl = document.getElementById('srRepDashToggleLabel');
+    const risingInline = document.getElementById('srRepRisingInlineBadge');
+    const voiceBtn = document.getElementById('srRepVoiceAnalysisBtn');
 
     if (bodyEl) {
       if (srState.isDashboardShown) {
@@ -237,8 +193,18 @@
       } else {
         bodyEl.classList.add('hidden');
         bodyEl.classList.remove('flex');
-        clearPresentationLaser();
+        window.stopSalesVoiceAnalysis();
       }
+    }
+
+    // Tampilkan badge Naik Tren & tombol Start Analysis HANYA saat dashboard Show
+    if (risingInline) {
+      risingInline.classList.toggle('hidden', !srState.isDashboardShown);
+      risingInline.classList.toggle('inline-flex', srState.isDashboardShown);
+    }
+    if (voiceBtn) {
+      voiceBtn.classList.toggle('hidden', !srState.isDashboardShown);
+      voiceBtn.classList.toggle('flex', srState.isDashboardShown);
     }
 
     if (toggleBtn && lblEl) {
@@ -538,7 +504,7 @@
   }
 
   // =========================================================================
-  // AI VOICE ANALYSIS (BAHASA INDONESIA FASIH + SINKRONISASI LASER SOROT)
+  // AI VOICE ANALYSIS (SINKRON 100% ANTARA SUARA & ARROW POINTER)
   // =========================================================================
   function updateVoiceAnalysisButtonUi(isSpeaking) {
     srState.isSpeakingAnalysis = isSpeaking;
@@ -547,12 +513,14 @@
     const lblEl = document.getElementById('srRepVoiceLabel');
     if (!btn || !lblEl) return;
 
+    const visCls = srState.isDashboardShown ? 'flex' : 'hidden';
+
     if (isSpeaking) {
-      btn.className = 'px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors animate-pulse';
+      btn.className = `${visCls} px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors`;
       if (iconEl) iconEl.textContent = '⏹';
       lblEl.textContent = 'Stop Analysis';
     } else {
-      btn.className = 'px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369A1] text-white border border-sky-600 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors';
+      btn.className = `${visCls} px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369A1] text-white border border-sky-600 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors`;
       if (iconEl) iconEl.textContent = '🔊';
       lblEl.textContent = 'Start Analysis';
     }
@@ -609,7 +577,7 @@
       sumTspm, sumPartner,
       sumEsse, sumJuara, sumOtherTspm,
       sumWin, sumClimax, sumOtherPartner,
-      dailyBioMap, dateFrom, dateTo, totalRows, ytdBio, ytdYear, risingBrands
+      dailyBioMap, dateFrom, dateTo, totalRows, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear, risingBrands
     } = m;
 
     const segments = [];
@@ -643,21 +611,24 @@
       text: `Total nilai pendapatan tercatat sebesar ${formatSpokenRupiah(sumAmt)} dari ${uniqueCount} item produk aktif.`
     });
 
-    if (trendData.mode === 'QUARTER' && trendData.yoySummary) {
-      const yoy = trendData.yoySummary;
-      const pctAbs = Math.abs(yoy.growthPct).toFixed(1).replace('.', ',');
-      const yoyDir = yoy.growthPct >= 0 ? `tumbuh positif sebesar ${pctAbs} persen` : `terkoreksi sebesar ${pctAbs} persen`;
-      segments.push({
-        targetId: 'srRepYtdBadge',
-        caption: `4. YEAR-TO-YEAR (${yoy.prevYr} vs ${yoy.currYr})`,
-        text: `Secara perbandingan year to year antara tahun ${yoy.prevYr} dan tahun ${yoy.currYr}, volume tahun ${yoy.prevYr} tercatat sebesar ${formatSpokenIndonesianNumber(yoy.prevVal, 2)} bio, sedangkan tahun ${yoy.currYr} mencapai ${formatSpokenIndonesianNumber(yoy.currVal, 2)} bio atau ${yoyDir}.`
-      });
-    } else if (ytdBio > 0) {
-      segments.push({
-        targetId: 'srRepYtdBadge',
-        caption: `4. AKUMULASI YTD ${ytdYear}`,
-        text: `Sementara itu, akumulasi volume year to date tahun ${ytdYear} mencapai ${formatSpokenIndonesianNumber(ytdBio, 2)} bio.`
-      });
+    // Segmen 4: YTD vs YTD Last Year
+    if (ytdBio > 0 || ytdLastYearBio > 0) {
+      if (ytdLastYearBio > 0) {
+        const yoyDiffPct = ((ytdBio - ytdLastYearBio) / ytdLastYearBio) * 100;
+        const pctAbs = Math.abs(yoyDiffPct).toFixed(1).replace('.', ',');
+        const dirWord = yoyDiffPct >= 0 ? `naik ${pctAbs} persen` : `turun ${pctAbs} persen`;
+        segments.push({
+          targetId: 'srRepYtdBadge',
+          caption: `4. YTD ${ytdYear} VS YTD ${ytdPrevYear}`,
+          text: `Perbandingan year to date tahun ${ytdYear} tercatat sebesar ${formatSpokenIndonesianNumber(ytdBio, 2)} bio, dibandingkan year to date tahun lalu ${ytdPrevYear} sebesar ${formatSpokenIndonesianNumber(ytdLastYearBio, 2)} bio, atau ${dirWord}.`
+        });
+      } else {
+        segments.push({
+          targetId: 'srRepYtdBadge',
+          caption: `4. YTD ${ytdYear}`,
+          text: `Akumulasi volume year to date tahun ${ytdYear} mencapai ${formatSpokenIndonesianNumber(ytdBio, 2)} bio.`
+        });
+      }
     }
 
     const factoryTotal = (sumTspm + sumPartner) || sumBio || 1;
@@ -757,7 +728,6 @@
       return;
     }
 
-    // 1. Pastikan dashboard terlihat & reflow sebelum titik laser dihitung
     if (!srState.isDashboardShown) {
       window.setBioSalesDashboardVisible(true);
     }
@@ -784,7 +754,6 @@
 
     updateVoiceAnalysisButtonUi(true);
 
-    let segIndex = 0;
     function runSegment(idx) {
       if (srState.voiceSessionToken !== currentToken) return;
       if (srState.segmentWatchdogTimer) {
@@ -802,8 +771,6 @@
       const seg = segments[idx];
       pointPresentationLaserTo(seg.targetId, seg.caption);
 
-      // Cadangan timer otomatis agar sorotan laser tetap maju meski TTS Windows tidak punya suara ID
-      const estimatedDurationMs = Math.max(3200, seg.text.split(/\s+/).length * 460 + 1200);
       let advanced = false;
       const advanceNext = () => {
         if (advanced || srState.voiceSessionToken !== currentToken) return;
@@ -812,20 +779,29 @@
           clearTimeout(srState.segmentWatchdogTimer);
           srState.segmentWatchdogTimer = null;
         }
-        segIndex = idx + 1;
-        setTimeout(() => runSegment(segIndex), 150);
+        setTimeout(() => runSegment(idx + 1), 160);
       };
 
-      srState.segmentWatchdogTimer = setTimeout(advanceNext, estimatedDurationMs);
+      // Watchdog panjang (hanya sebagai pengaman jika browser tidak punya suara TTS sama sekali)
+      const safetyTimeoutMs = Math.max(7000, seg.text.split(/\s+/).length * 850 + 4000);
+      const checkAndWatchdog = () => {
+        if (advanced || srState.voiceSessionToken !== currentToken) return;
+        if (hasSpeechApi && window.speechSynthesis.speaking) {
+          // Masih sedang berbicara -> tunda 1.5 detik lagi agar pointer TIDAK mendahului suara
+          srState.segmentWatchdogTimer = setTimeout(checkAndWatchdog, 1500);
+        } else {
+          advanceNext();
+        }
+      };
+      srState.segmentWatchdogTimer = setTimeout(checkAndWatchdog, safetyTimeoutMs);
 
       if (hasSpeechApi) {
         try {
           const utter = new SpeechSynthesisUtterance(seg.text);
-          // Simpan di window agar tidak dihapus Garbage Collector Chrome di tengah kalimat
           window.__srActiveUtterance = utter;
 
           utter.lang = 'id-ID';
-          utter.rate = 1.02;
+          utter.rate = 1.05;
           utter.pitch = 1.0;
           utter.volume = 1.0;
           if (idVoice) utter.voice = idVoice;
@@ -841,7 +817,7 @@
           };
 
           utter.onerror = () => {
-            // Jika engine suara gagal, biarkan watchdog timer menyelesaikan sorotan laser
+            // Biarkan safety watchdog menangani perpindahan
           };
 
           window.speechSynthesis.speak(utter);
@@ -849,7 +825,6 @@
       }
     }
 
-    // Jalankan segmen pertama secara sinkron dalam event klik user
     runSegment(0);
   };
 
@@ -860,33 +835,25 @@
     };
   }
 
-  function normalizeRow(raw, headersRef = RAW_HEADERS_12) {
-    if (!raw) return null;
-    if (Array.isArray(raw)) {
-      const obj = {};
-      headersRef.forEach((h, idx) => { obj[h] = raw[idx]; });
-      return obj;
-    }
-    return raw;
-  }
-
-  function pickField(row, candidates, fallback = '-') {
-    if (!row || typeof row !== 'object') return fallback;
-    for (const key of candidates) {
-      if (row[key] !== undefined && row[key] !== null && String(row[key]).trim() !== '') {
-        return row[key];
-      }
-    }
-    return fallback;
-  }
-
-  function formatSalesDateDisplay(row) {
+  // =========================================================================
+  // NORMALISASI & PARSING TANGGAL CEPAT (DI-CACHE DI OBJEK ROW)
+  // =========================================================================
+  function computeRowDatesFast(row, expectedMonthNum) {
     const raw = String(pickField(row, ['Sales Date', 'sales_date', 'Date'], '')).trim();
-    if (!raw) return '-';
+    if (!raw) {
+      row._dispDate = '-';
+      row._isoDate = '';
+      return;
+    }
 
     const isoMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if (isoMatch) {
-      return `${isoMatch[3].padStart(2, '0')}/${isoMatch[2].padStart(2, '0')}/${isoMatch[1]}`;
+      const yyyy = isoMatch[1];
+      const mm = isoMatch[2].padStart(2, '0');
+      const dd = isoMatch[3].padStart(2, '0');
+      row._dispDate = `${dd}/${mm}/${yyyy}`;
+      row._isoDate = `${yyyy}-${mm}-${dd}`;
+      return;
     }
 
     const slashMatch = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
@@ -894,7 +861,6 @@
       const p1 = Number(slashMatch[1]);
       const p2 = Number(slashMatch[2]);
       const yyyy = slashMatch[3];
-      const fileMonth = Number(row._fileMonth || 0);
 
       let day = p1;
       let month = p2;
@@ -903,24 +869,61 @@
         day = p1; month = p2;
       } else if (p2 > 12) {
         month = p1; day = p2;
-      } else if (fileMonth && p1 === fileMonth && p2 !== fileMonth) {
+      } else if (expectedMonthNum && p1 === expectedMonthNum && p2 !== expectedMonthNum) {
         month = p1; day = p2;
-      } else if (fileMonth && p2 === fileMonth && p1 !== fileMonth) {
+      } else if (expectedMonthNum && p2 === expectedMonthNum && p1 !== expectedMonthNum) {
         day = p1; month = p2;
       } else {
         month = p1; day = p2;
       }
 
-      return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${yyyy}`;
+      const dd = String(day).padStart(2, '0');
+      const mm = String(month).padStart(2, '0');
+      row._dispDate = `${dd}/${mm}/${yyyy}`;
+      row._isoDate = `${yyyy}-${mm}-${dd}`;
+      return;
     }
 
-    return raw;
+    row._dispDate = raw;
+    row._isoDate = '';
+  }
+
+  function normalizeRow(raw, headersRef = RAW_HEADERS_12, expectedMonthNum = 0) {
+    if (!raw) return null;
+    let obj = raw;
+    if (Array.isArray(raw)) {
+      obj = {};
+      for (let i = 0; i < headersRef.length; i++) {
+        obj[headersRef[i]] = raw[i];
+      }
+    }
+    obj._fileMonth = expectedMonthNum;
+    computeRowDatesFast(obj, expectedMonthNum);
+    return obj;
+  }
+
+  function pickField(row, candidates, fallback = '-') {
+    if (!row || typeof row !== 'object') return fallback;
+    for (let i = 0; i < candidates.length; i++) {
+      const key = candidates[i];
+      const val = row[key];
+      if (val !== undefined && val !== null && val !== '') {
+        return val;
+      }
+    }
+    return fallback;
+  }
+
+  function formatSalesDateDisplay(row) {
+    if (row && row._dispDate !== undefined) return row._dispDate;
+    computeRowDatesFast(row, Number(row?._fileMonth || 0));
+    return row?._dispDate || '-';
   }
 
   function toIsoDateComparable(row) {
-    const disp = formatSalesDateDisplay(row);
-    const m = disp.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-    return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+    if (row && row._isoDate !== undefined) return row._isoDate;
+    computeRowDatesFast(row, Number(row?._fileMonth || 0));
+    return row?._isoDate || '';
   }
 
   function getTodayIsoString() {
@@ -1186,7 +1189,7 @@
 
       <!-- BIO SALES PERFORMANCE DASHBOARD (COLLAPSIBLE: DEFAULT HIDE) -->
       <div class="bg-[#F8FAFC] border border-slate-300 rounded-md px-2.5 py-1.5 flex flex-col gap-2 text-[10px] shrink-0 shadow-2xs">
-        <!-- Header Bar Dashboard dengan Tombol Hide/Show di Samping Kiri Judul -->
+        <!-- Header Bar Dashboard -->
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <button type="button" id="srRepDashToggleBtn" onclick="toggleBioSalesDashboard()"
@@ -1196,16 +1199,17 @@
               <span id="srRepDashToggleLabel">Show</span>
             </button>
             <span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">BIO SALES PERFORMANCE DASHBOARD</span>
-            <span id="srRepRisingInlineBadge" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-800 font-bold text-[9px] truncate">
-              🔥 Trending: -
+            <!-- Badge Naik Tren: tersembunyi (hidden) sampai user klik Show -->
+            <span id="srRepRisingInlineBadge" class="hidden items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-800 font-bold text-[9px] truncate">
+              🔥 Naik Tren: -
             </span>
           </div>
 
           <div class="flex items-center gap-2">
-            <!-- Tombol Sound Start Analysis -->
+            <!-- Tombol Sound Start Analysis: tersembunyi (hidden) sampai user klik Show -->
             <button type="button" id="srRepVoiceAnalysisBtn" onclick="toggleSalesVoiceAnalysis()"
-              title="Dengarkan analisis performa penjualan dalam Bahasa Indonesia dengan sorotan laser"
-              class="px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369A1] text-white border border-sky-600 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
+              title="Dengarkan analisis performa penjualan dalam Bahasa Indonesia"
+              class="hidden px-2.5 py-1 bg-[#0284C7] hover:bg-[#0369A1] text-white border border-sky-600 text-[10px] font-bold rounded-xs items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
               <span id="srRepVoiceIcon">🔊</span>
               <span id="srRepVoiceLabel">Start Analysis</span>
             </button>
@@ -1321,12 +1325,14 @@
               </div>
             </div>
 
-            <!-- Panel 3: VOLUME TREND DINAMIS (DAY / WEEK / MONTH / QUARTER + YoY / YTD) -->
+            <!-- Panel 3: VOLUME TREND + YTD VS YTD LAST YEAR -->
             <div id="srRepTrendPanel" class="sr-laser-target lg:col-span-5 bg-white border border-slate-200/90 rounded-md px-3 py-2 flex flex-col justify-between shadow-2xs">
-              <div class="flex items-center justify-between gap-1.5 mb-0.5">
-                <span id="srRepTrendPanelTitle" class="text-[9.5px] font-extrabold text-slate-700 uppercase tracking-wide truncate">DAILY VOLUME TREND (BAR + LINE BIO)</span>
+              <div class="flex flex-wrap items-center justify-between gap-1 mb-0.5">
+                <span id="srRepTrendPanelTitle" class="text-[9.5px] font-extrabold text-slate-700 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <span id="srRepYtdBadge" class="sr-laser-target px-1.5 py-0.5 rounded-xs bg-teal-50 border border-teal-200 text-teal-700 font-mono font-extrabold text-[8.5px]">YTD: 0,00 Bio</span>
+                  <span id="srRepYtdBadge" class="sr-laser-target px-1.5 py-0.5 rounded-xs bg-teal-50 border border-teal-200 text-teal-800 font-mono font-extrabold text-[8.5px]" title="Perbandingan Volume YTD Tahun Ini vs Tahun Lalu">
+                    YTD: 0,00 vs LY: 0,00
+                  </span>
                   <span id="srRepTrendRangeLabel" class="text-[8.5px] font-mono font-semibold text-slate-400 hidden sm:inline">-</span>
                 </div>
               </div>
@@ -1420,14 +1426,14 @@
   }
 
   // =========================================================================
-  // RENDER GRAFIK DASHBOARD: DONUT PIE + BRAND BARS + RISING TREND + DINAMIS
+  // RENDER GRAFIK DASHBOARD: DONUT PIE + BRAND BARS + YTD VS YTD LAST YEAR
   // =========================================================================
   function renderUnifiedAnalyticsCharts(metrics) {
     const {
       sumBio, sumTspm, sumPartner,
       sumEsse, sumJuara, sumOtherTspm,
       sumWin, sumClimax, sumOtherPartner,
-      dailyBioMap, dateFrom, dateTo, ytdBio, ytdYear, risingBrands, familyGrowthMap
+      dailyBioMap, dateFrom, dateTo, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear, risingBrands, familyGrowthMap
     } = metrics;
 
     const trendData = buildAggregatedTrendSeries(dailyBioMap, dateFrom, dateTo);
@@ -1459,28 +1465,33 @@
     const ytdBadge = document.getElementById('srRepYtdBadge');
 
     const titleByMode = {
-      DAY: 'DAILY VOLUME TREND (BAR + LINE BIO)',
-      WEEK: 'WEEKLY VOLUME TREND (2-MONTH BIO)',
-      MONTH: 'MONTHLY VOLUME TREND (BAR + LINE BIO)',
-      QUARTER: 'QUARTERLY & YoY VOLUME TREND (BIO)'
+      DAY: 'DAILY VOLUME TREND (BIO)',
+      WEEK: 'WEEKLY VOLUME TREND (BIO)',
+      MONTH: 'MONTHLY VOLUME TREND (BIO)',
+      QUARTER: 'QUARTERLY VOLUME TREND (BIO)'
     };
     if (trendTitleEl) {
       trendTitleEl.textContent = titleByMode[trendData.mode] || titleByMode.DAY;
     }
 
+    // Badge YTD vs YTD Last Year
     if (ytdBadge) {
-      if (trendData.mode === 'QUARTER' && trendData.yoySummary) {
-        const yoy = trendData.yoySummary;
-        const sign = yoy.growthPct >= 0 ? '+' : '';
-        const pctFmt = `${sign}${yoy.growthPct.toFixed(1).replace('.', ',')}%`;
-        ytdBadge.className = yoy.growthPct >= 0
-          ? 'sr-laser-target px-1.5 py-0.5 rounded-xs bg-emerald-50 border border-emerald-300 text-emerald-700 font-mono font-extrabold text-[8.5px]'
-          : 'sr-laser-target px-1.5 py-0.5 rounded-xs bg-rose-50 border border-rose-300 text-rose-700 font-mono font-extrabold text-[8.5px]';
-        ytdBadge.textContent = `YoY ${yoy.prevYr}→${yoy.currYr}: ${formatBioNumber(yoy.currVal)} (${pctFmt})`;
+      const curYr = ytdYear || (dateTo || getTodayIsoString()).slice(0, 4);
+      const prvYr = ytdPrevYear || String(Number(curYr) - 1);
+      const curVal = Number(ytdBio) || 0;
+      const prvVal = Number(ytdLastYearBio) || 0;
+
+      if (prvVal > 0) {
+        const diffPct = ((curVal - prvVal) / prvVal) * 100;
+        const sign = diffPct >= 0 ? '+' : '';
+        const pctStr = `${sign}${diffPct.toFixed(1).replace('.', ',')}%`;
+        ytdBadge.className = diffPct >= 0
+          ? 'sr-laser-target px-1.5 py-0.5 rounded-xs bg-emerald-50 border border-emerald-300 text-emerald-800 font-mono font-extrabold text-[8.5px]'
+          : 'sr-laser-target px-1.5 py-0.5 rounded-xs bg-rose-50 border border-rose-300 text-rose-800 font-mono font-extrabold text-[8.5px]';
+        ytdBadge.textContent = `YTD ${curYr}: ${formatBioNumber(curVal)} vs ${prvYr}: ${formatBioNumber(prvVal)} (${pctStr})`;
       } else {
-        const yrLabel = ytdYear || (dateTo || getTodayIsoString()).slice(0, 4);
-        ytdBadge.className = 'sr-laser-target px-1.5 py-0.5 rounded-xs bg-teal-50 border border-teal-200 text-teal-700 font-mono font-extrabold text-[8.5px]';
-        ytdBadge.textContent = `YTD ${yrLabel}: ${formatBioNumber(ytdBio || 0)} Bio`;
+        ytdBadge.className = 'sr-laser-target px-1.5 py-0.5 rounded-xs bg-teal-50 border border-teal-200 text-teal-800 font-mono font-extrabold text-[8.5px]';
+        ytdBadge.textContent = `YTD ${curYr}: ${formatBioNumber(curVal)} vs ${prvYr}: ${formatBioNumber(prvVal)}`;
       }
     }
 
@@ -1690,18 +1701,21 @@
       fam: new Set()
     };
 
-    records.forEach(r => {
-      const addVal = (setObj, val) => {
-        const s = String(val || '').trim();
-        if (s && s !== '-') setObj.add(s);
-      };
-      addVal(sets.wh, pickField(r, ['Ws. Name'], ''));
-      addVal(sets.ch, pickField(r, ['CH'], ''));
-      addVal(sets.region, pickField(r, ['Region'], ''));
-      addVal(sets.factory, pickField(r, ['FACTORY'], ''));
-      addVal(sets.brand, pickField(r, ['Brand'], ''));
-      addVal(sets.fam, pickField(r, ['FAM'], ''));
-    });
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
+      const wh = r['Ws. Name'];
+      const ch = r['CH'];
+      const reg = r['Region'];
+      const fac = r['FACTORY'];
+      const brd = r['Brand'];
+      const fam = r['FAM'];
+      if (wh && wh !== '-') sets.wh.add(String(wh).trim());
+      if (ch && ch !== '-') sets.ch.add(String(ch).trim());
+      if (reg && reg !== '-') sets.region.add(String(reg).trim());
+      if (fac && fac !== '-') sets.factory.add(String(fac).trim());
+      if (brd && brd !== '-') sets.brand.add(String(brd).trim());
+      if (fam && fam !== '-') sets.fam.add(String(fam).trim());
+    }
 
     Object.keys(sets).forEach(k => {
       srState.optionsCache[k] = Array.from(sets[k]).sort();
@@ -1713,7 +1727,7 @@
     const urls = ['data/sales_manifest.json', './data/sales_manifest.json', '/qmaps/data/sales_manifest.json'];
     for (const u of urls) {
       try {
-        const res = await fetch(`${u}?_t=${Date.now()}`);
+        const res = await fetch(u);
         if (res.ok) {
           const json = await res.json();
           const list = Array.isArray(json) ? json : (json.months || json.files || Object.keys(json.summary || {}));
@@ -1732,6 +1746,39 @@
     return srState.manifestMonths;
   }
 
+  async function fetchSingleMonthJson(mk) {
+    if (srState.monthCache[mk]) return srState.monthCache[mk];
+
+    const expectedMonthNum = Number(mk.split('-')[1] || 0);
+    const urls = [`data/sales_${mk}.json`, `./data/sales_${mk}.json`, `/qmaps/data/sales_${mk}.json`];
+    let monthRows = [];
+
+    for (const u of urls) {
+      try {
+        const res = await fetch(u);
+        if (res.ok) {
+          const json = await res.json();
+          const headersRef = Array.isArray(json.headers) ? json.headers : RAW_HEADERS_12;
+          const rawArr = Array.isArray(json)
+            ? json
+            : (Array.isArray(json.records) ? json.records : (Array.isArray(json.rows) ? json.rows : (Array.isArray(json.data) ? json.data : [])));
+          monthRows = new Array(rawArr.length);
+          let wIdx = 0;
+          for (let j = 0; j < rawArr.length; j++) {
+            const norm = normalizeRow(rawArr[j], headersRef, expectedMonthNum);
+            if (norm) monthRows[wIdx++] = norm;
+          }
+          monthRows.length = wIdx;
+          break;
+        }
+      } catch (_) {}
+    }
+
+    srState.monthCache[mk] = monthRows;
+    return monthRows;
+  }
+
+  // Pengambilan data bulanan secara PARALEL (Promise.all) agar jauh lebih cepat
   async function fetchMonthlyRecordsForRange(dateFromIso, dateToIso, updateOverlay = false) {
     await loadManifestIfNeeded();
     let monthKeys = getMonthKeysInRange(dateFromIso, dateToIso);
@@ -1741,49 +1788,31 @@
       monthKeys = monthKeys.filter(mk => validSet.has(mk));
     }
 
-    const combined = [];
-    const totalFiles = Math.max(1, monthKeys.length);
+    if (monthKeys.length === 0) return [];
 
-    for (let i = 0; i < monthKeys.length; i++) {
-      const mk = monthKeys[i];
-      if (srState.monthCache[mk]) {
-        combined.push(...srState.monthCache[mk]);
+    if (updateOverlay) {
+      setRetrieveProgress(25, 0, 0, `Memuat ${monthKeys.length} file bulanan secara paralel...`);
+    }
+
+    let completed = 0;
+    const chunks = await Promise.all(
+      monthKeys.map(async (mk) => {
+        const rows = await fetchSingleMonthJson(mk);
+        completed += 1;
         if (updateOverlay) {
-          const pct = Math.round(((i + 1) / totalFiles) * 65);
-          setRetrieveProgress(pct, combined.length, combined.length, `Membaca cache bulan ${mk}...`);
+          const pct = Math.round(25 + (completed / monthKeys.length) * 45);
+          setRetrieveProgress(pct, 0, 0, `Loaded ${completed}/${monthKeys.length} bulan (${mk})...`);
         }
-        continue;
-      }
+        return rows;
+      })
+    );
 
-      if (updateOverlay) {
-        const pct = Math.round(((i + 0.3) / totalFiles) * 65);
-        setRetrieveProgress(pct, combined.length, combined.length, `Retrieving sales_${mk}.json...`);
+    const combined = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const arr = chunks[i];
+      for (let j = 0; j < arr.length; j++) {
+        combined.push(arr[j]);
       }
-
-      const expectedMonthNum = Number(mk.split('-')[1] || 0);
-      const urls = [`data/sales_${mk}.json`, `./data/sales_${mk}.json`, `/qmaps/data/sales_${mk}.json`];
-      let monthRows = [];
-      for (const u of urls) {
-        try {
-          const res = await fetch(`${u}?_t=${Date.now()}`);
-          if (res.ok) {
-            const json = await res.json();
-            const headersRef = Array.isArray(json.headers) ? json.headers : RAW_HEADERS_12;
-            const rawArr = Array.isArray(json)
-              ? json
-              : (Array.isArray(json.records) ? json.records : (Array.isArray(json.rows) ? json.rows : (Array.isArray(json.data) ? json.data : [])));
-            monthRows = rawArr.map(item => {
-              const norm = normalizeRow(item, headersRef);
-              if (norm) norm._fileMonth = expectedMonthNum;
-              return norm;
-            }).filter(Boolean);
-            break;
-          }
-        } catch (_) {}
-      }
-
-      srState.monthCache[mk] = monthRows;
-      combined.push(...monthRows);
     }
 
     rebuildChecklistOptionsFromRecords(combined);
@@ -1797,26 +1826,18 @@
       custQ, compQ
     } = filterCtx;
 
-    const rReg = String(pickField(r, ['Region'], '')).toUpperCase().trim();
+    const rReg = String(r['Region'] || '').toUpperCase().trim();
     if (!isTopMgr && allowedRegs.length > 0 && !allowedRegs.includes(rReg)) return false;
 
-    const rWh = String(pickField(r, ['Ws. Name'], '')).trim();
-    const rCh = String(pickField(r, ['CH'], '')).trim();
-    const rFactory = String(pickField(r, ['FACTORY'], '')).trim();
-    const rBrand = String(pickField(r, ['Brand'], '')).trim();
-    const rFam = String(pickField(r, ['FAM'], '')).trim();
-
-    if (selWh.size > 0 && !selWh.has(rWh)) return false;
-    if (selCh.size > 0 && !selCh.has(rCh)) return false;
+    if (selWh.size > 0 && !selWh.has(String(r['Ws. Name'] || '').trim())) return false;
+    if (selCh.size > 0 && !selCh.has(String(r['CH'] || '').trim())) return false;
     if (selReg.size > 0 && !selReg.has(rReg)) return false;
-    if (selFactory.size > 0 && !selFactory.has(rFactory)) return false;
-    if (selBrand.size > 0 && !selBrand.has(rBrand)) return false;
-    if (selFam.size > 0 && !selFam.has(rFam)) return false;
+    if (selFactory.size > 0 && !selFactory.has(String(r['FACTORY'] || '').trim())) return false;
+    if (selBrand.size > 0 && !selBrand.has(String(r['Brand'] || '').trim())) return false;
+    if (selFam.size > 0 && !selFam.has(String(r['FAM'] || '').trim())) return false;
 
-    const custCodeVal = String(pickField(r, ['Customer Code'], '')).toLowerCase();
-    const compNameVal = String(pickField(r, ['Customer Name'], '')).toLowerCase();
-    if (custQ && !custCodeVal.includes(custQ)) return false;
-    if (compQ && !compNameVal.includes(compQ)) return false;
+    if (custQ && !String(r['Customer Code'] || '').toLowerCase().includes(custQ)) return false;
+    if (compQ && !String(r['Customer Name'] || '').toLowerCase().includes(compQ)) return false;
 
     return true;
   }
@@ -1870,12 +1891,13 @@
     if (prodEl) prodEl.textContent = '0';
     if (amtEl) amtEl.textContent = 'Rp 0';
 
+    const curYr = todayStr.slice(0, 4);
     renderUnifiedAnalyticsCharts({
       sumBio: 0, sumTspm: 0, sumPartner: 0,
       sumEsse: 0, sumJuara: 0, sumOtherTspm: 0,
       sumWin: 0, sumClimax: 0, sumOtherPartner: 0,
       dailyBioMap: {}, dateFrom: todayStr, dateTo: todayStr,
-      ytdBio: 0, ytdYear: todayStr.slice(0, 4),
+      ytdBio: 0, ytdLastYearBio: 0, ytdYear: curYr, ytdPrevYear: String(Number(curYr) - 1),
       risingBrands: [], familyGrowthMap: {}
     });
 
@@ -1937,7 +1959,7 @@
     }
 
     const INITIAL_BATCH = 250;
-    const CHUNK_SIZE = 1500;
+    const CHUNK_SIZE = 2500;
     const firstEnd = Math.min(slice.length, INITIAL_BATCH);
 
     let firstHtml = '';
@@ -1985,14 +2007,14 @@
     if (inqLbl) inqLbl.textContent = 'Retrieving...';
     setRetrieveProgress(10, 0, 0, 'Retrieving Sales Detail...');
 
-    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 35)));
+    await new Promise(r => requestAnimationFrame(r));
 
     try {
       if (appendMore) {
         const prevLoaded = srState.loadedCount;
         const nextLoaded = Math.min(srState.filteredRecords.length, srState.loadedCount + srState.pageSize);
-        setRetrieveProgress(70, prevLoaded, srState.filteredRecords.length, 'Loading Additional Rows...');
-        await new Promise(r => setTimeout(r, 120));
+        setRetrieveProgress(85, prevLoaded, srState.filteredRecords.length, 'Loading Additional Rows...');
+        await new Promise(r => requestAnimationFrame(r));
 
         srState.loadedCount = nextLoaded;
         setRetrieveProgress(100, nextLoaded, srState.filteredRecords.length, 'Data Retrieved!');
@@ -2048,13 +2070,13 @@
         if (dateFrom && rowIsoDate && rowIsoDate < dateFrom) return false;
         if (dateTo && rowIsoDate && rowIsoDate > dateTo) return false;
 
-        const rFactory = String(pickField(r, ['FACTORY'], '')).trim();
-        const rBrand = String(pickField(r, ['Brand'], '')).trim();
-        const rFam = String(pickField(r, ['FAM'], '')).trim();
+        const rFactory = String(r['FACTORY'] || '').trim();
+        const rBrand = String(r['Brand'] || '').trim();
+        const rFam = String(r['FAM'] || '').trim();
 
-        const qty = Number(pickField(r, ['Sales Qty.'], 0)) || 0;
-        const amt = Number(pickField(r, ['Sales Price'], 0)) || 0;
-        const bio = Number(pickField(r, ['Bio'], 0)) || 0;
+        const qty = Number(r['Sales Qty.']) || 0;
+        const amt = Number(r['Sales Price']) || 0;
+        const bio = Number(r['Bio']) || 0;
 
         sumBio += bio;
         sumPack += qty;
@@ -2101,23 +2123,38 @@
       const sortedDates = Object.keys(dailyBioMap).sort();
       const { topRisingList, familyGrowthMap } = computeRisingBrandTrends(brandDailyMap, sortedDates);
 
+      // Hitung YTD Tahun Ini & YTD Tahun Lalu (YTD vs YTD Last Year) secara paralel
       const ytdYear = dateTo.slice(0, 4);
+      const ytdPrevYear = String(Number(ytdYear) - 1);
       const ytdStartIso = `${ytdYear}-01-01`;
-      let ytdBio = sumBio;
+      const lyStartIso = `${ytdPrevYear}-01-01`;
+      const lyEndIso = `${ytdPrevYear}${dateTo.slice(4)}`; // Misal 2026-12-13 -> 2025-12-13
 
-      if (dateFrom > ytdStartIso) {
-        setRetrieveProgress(82, srState.filteredRecords.length, srState.filteredRecords.length, `Menghitung YTD ${ytdYear}...`);
-        const ytdPool = await fetchMonthlyRecordsForRange(ytdStartIso, dateTo, false);
-        let accYtd = 0;
-        for (let i = 0; i < ytdPool.length; i++) {
-          const row = ytdPool[i];
-          if (!matchesAttributeFilters(row, filterCtx)) continue;
-          const rIso = toIsoDateComparable(row);
-          if (rIso && rIso >= ytdStartIso && rIso <= dateTo) {
-            accYtd += Number(pickField(row, ['Bio'], 0)) || 0;
-          }
+      setRetrieveProgress(82, srState.filteredRecords.length, srState.filteredRecords.length, `Menghitung YTD ${ytdYear} vs ${ytdPrevYear}...`);
+
+      const [ytdCurrPool, ytdPrevPool] = await Promise.all([
+        dateFrom === ytdStartIso ? Promise.resolve(recordsPool) : fetchMonthlyRecordsForRange(ytdStartIso, dateTo, false),
+        fetchMonthlyRecordsForRange(lyStartIso, lyEndIso, false)
+      ]);
+
+      let ytdBio = 0;
+      for (let i = 0; i < ytdCurrPool.length; i++) {
+        const row = ytdCurrPool[i];
+        if (!matchesAttributeFilters(row, filterCtx)) continue;
+        const rIso = toIsoDateComparable(row);
+        if (rIso && rIso >= ytdStartIso && rIso <= dateTo) {
+          ytdBio += Number(row['Bio']) || 0;
         }
-        ytdBio = accYtd;
+      }
+
+      let ytdLastYearBio = 0;
+      for (let i = 0; i < ytdPrevPool.length; i++) {
+        const row = ytdPrevPool[i];
+        if (!matchesAttributeFilters(row, filterCtx)) continue;
+        const rIso = toIsoDateComparable(row);
+        if (rIso && rIso >= lyStartIso && rIso <= lyEndIso) {
+          ytdLastYearBio += Number(row['Bio']) || 0;
+        }
       }
 
       const totalMatched = srState.filteredRecords.length;
@@ -2137,7 +2174,8 @@
         sumEsse, sumJuara, sumOtherTspm,
         sumWin, sumClimax, sumOtherPartner,
         dailyBioMap, dateFrom, dateTo, totalRows: totalMatched,
-        ytdBio, ytdYear, risingBrands: topRisingList, familyGrowthMap
+        ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
+        risingBrands: topRisingList, familyGrowthMap
       };
 
       renderUnifiedAnalyticsCharts(srState.lastMetrics);

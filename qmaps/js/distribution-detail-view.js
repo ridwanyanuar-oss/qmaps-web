@@ -244,36 +244,52 @@
   }
 
   // =========================================================================
-  // 3. LOADER MASTER DATA OUTLET (NON-KA_WH) & SALES BULANAN
+  // 3. LOADER MASTER DATA OUTLET (NON-KA_WH, INCLUDE RAW) & SALES BULANAN
   // =========================================================================
   async function ensureMasterCustomersLoaded() {
     if (distState.masterLoaded && distState.masterOutlets.length > 0) return distState.masterOutlets;
 
     let rawList = [];
-    if (typeof state !== 'undefined' && Array.isArray(state.outlets) && state.outlets.length > 0) {
-      rawList = state.outlets;
+
+    // Ambil data lengkap (includeRaw=1) dari Master Customer (Cust Detail Inquiry)
+    for (const url of [
+      'https://ktng.asia/api/customers?limit=15000&includeRaw=1&all=1',
+      'https://ktng.asia/api/customers?limit=10000&includeRaw=1&all=1'
+    ]) {
+      try {
+        const resp = await fetch(url);
+        const json = await resp.json();
+        if (json && json.success && Array.isArray(json.customers) && json.customers.length > 0) {
+          rawList = json.customers;
+          break;
+        }
+      } catch (_) {}
     }
 
-    try {
-      const resp = await fetch('https://ktng.asia/api/customers?limit=25000&includeRaw=0&all=1');
-      const json = await resp.json();
-      if (json && json.success && Array.isArray(json.customers) && json.customers.length >= rawList.length) {
-        rawList = json.customers;
-      }
-    } catch (_) {}
+    if (rawList.length === 0 && typeof state !== 'undefined' && Array.isArray(state.outlets)) {
+      rawList = state.outlets;
+    }
 
     const whSet = new Set();
     const regSet = new Set();
     const chSet = new Set();
 
     distState.masterOutlets = rawList.map((c, idx) => {
-      const whRaw = getFieldLoose(c, ['wh', 'Wh', 'ws_name', 'Ws. Name', 'warehouse', 'amo'], '-');
+      let rawObj = {};
+      if (c && typeof c.raw === 'string') {
+        try { rawObj = JSON.parse(c.raw); } catch (_) {}
+      } else if (c && typeof c.raw === 'object' && c.raw !== null) {
+        rawObj = c.raw;
+      }
+      const merged = { ...rawObj, ...c };
+
+      const whRaw = getFieldLoose(merged, ['wh', 'Wh', 'WH', 'ws_name', 'Ws. Name', 'warehouse', 'amo', 'AMO'], '-');
       if (isExcludedKaWarehouse(whRaw)) return null;
 
-      const whDisp = formatWhDisplay(whRaw);
-      const chVal = normalizeChKey(getFieldLoose(c, ['ch', 'CH', 'channel', 'Channel', 'outlet_type'], 'NON WS'));
-      const regVal = String(getFieldLoose(c, ['region', 'Region', 'reg', 'area'], '-')).trim().toUpperCase();
-      const rawCode = getFieldLoose(c, ['cust_code', 'customer_code', 'Customer Code', 'code', 'id', 'outlet_id'], '');
+      const whDisp = whRaw && whRaw !== '-' ? formatWhDisplay(whRaw) : '-';
+      const chVal = normalizeChKey(getFieldLoose(merged, ['ch', 'CH', 'channel', 'Channel', 'outlet_type', 'type'], 'NON WS'));
+      const regVal = String(getFieldLoose(merged, ['region', 'Region', 'REGION', 'reg', 'area'], '-')).trim().toUpperCase();
+      const rawCode = getFieldLoose(merged, ['cust_code', 'customer_code', 'Customer Code', 'CUST_CODE', 'code', 'id', 'outlet_id'], '');
       const codeVal = normalizeCodeKey(rawCode) || `ROW_${idx}`;
 
       if (whDisp && whDisp !== '-') whSet.add(whDisp);
@@ -1530,6 +1546,18 @@
     const allMonthsToLoad = Array.from(nplMonthsNeeded).sort();
     await Promise.all(allMonthsToLoad.map(ym => loadSingleSalesMonth(ym)));
 
+    // Buat peta cadangan Region -> Warehouse dari transaksi sales jika ada master outlet yang kolom Wh-nya kosong
+    const regionToWhMap = {};
+    for (const ym of allMonthsToLoad) {
+      const sRows = distState.salesByMonthCache[ym] || [];
+      for (let i = 0; i < sRows.length; i++) {
+        const sr = sRows[i];
+        if (sr.region && sr.region !== '-' && sr.whDisp && sr.whDisp !== '-' && !isExcludedKaWarehouse(sr.whDisp)) {
+          regionToWhMap[sr.region] = sr.whDisp;
+        }
+      }
+    }
+
     const groupMap = {};
     const whSummaryMap = {};
     const grandBucket = createAccumulatorBucket('TOTAL ALL WH', 'ALL', 'GRAND TOTAL', true, true);
@@ -1552,13 +1580,14 @@
 
     // 1. Masukkan Master Outlet ke Detail Group, Summary WH, dan Grand Total (Non-KA_WH)
     masterOutlets.forEach(m => {
-      if (isExcludedKaWarehouse(m.whDisp)) return;
-      if (selWh.size > 0 && !selWh.has(m.whDisp)) return;
+      const resolvedWh = (m.whDisp && m.whDisp !== '-') ? m.whDisp : (regionToWhMap[m.region] || '-');
+      if (!resolvedWh || resolvedWh === '-' || isExcludedKaWarehouse(resolvedWh)) return;
+      if (selWh.size > 0 && !selWh.has(resolvedWh)) return;
       if (selReg.size > 0 && !selReg.has(m.region)) return;
       if (selCh.size > 0 && !selCh.has(m.ch)) return;
 
-      const grp = ensureDetailGroup(m.whDisp, m.ch, m.region);
-      const whGrp = ensureWhSummaryGroup(m.whDisp);
+      const grp = ensureDetailGroup(resolvedWh, m.ch, m.region);
+      const whGrp = ensureWhSummaryGroup(resolvedWh);
       if (m.custCode) {
         grp.masterOutletSet.add(m.custCode);
         whGrp.masterOutletSet.add(m.custCode);

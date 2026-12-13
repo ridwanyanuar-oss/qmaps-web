@@ -1,23 +1,26 @@
 // =========================================================================
-// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS
+// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (TREE + ROLE + COVER + VOICE)
 // File: qmaps/js/dep-stock-view.js
-// Data Source: qmaps/data/dep_stock.json
+// Data Source: qmaps/data/dep_stock.json & qmaps/data/sales_YYYY-MM.json
 // =========================================================================
 (function () {
   window.__QMAPS_DEP_STOCK_VIEW_LOADED__ = true;
 
-  const ROW_HEIGHT_PX = 24;
+  const ROW_HEIGHT_PX = 26;
 
   const dsState = {
     rawRecords: [],
     filteredRecords: [],
+    runRateMap: {},          // Key: "WH||BRAND" -> { avgBioPerWd, avgPackPerWd, mtdBio, elapsedWd }
+    runRatePeriodLabel: '-',
     hasQueried: false,
+    isAssistantOpen: false,
     vScrollRaf: null,
     lastVRange: { start: -1, end: -1, total: -1 },
     multiFilters: {
       wh: new Set(),
       brand: new Set(),
-      pc: new Set() // Opsi: '2026', '2027'
+      pc: new Set() // '2026', '2027'
     },
     optionsCache: {
       wh: [],
@@ -39,18 +42,46 @@
   ];
 
   // =========================================================================
-  // 1. DEFINISI KOLOM DINAMIS BERDASARKAN PILIHAN PITA CUKAI / PC
+  // 1. ROLE-BASED ACCESS CONTROL (WH LOCK) & WORKING DAY HELPER
+  // =========================================================================
+  function getUserWarehouseAccess() {
+    const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
+    const pos = String(u.position || '').toUpperCase().trim();
+    const isTopMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
+    const assignedWh = String(u.wh || '').trim();
+    return {
+      isTopMgr,
+      assignedWh: assignedWh && assignedWh !== '-' ? assignedWh : '',
+      position: pos
+    };
+  }
+
+  function countWorkingDaysMonToSat(year, month1Based, upToDay = null) {
+    const daysInMonth = new Date(year, month1Based, 0).getDate();
+    const limitDay = upToDay !== null ? Math.min(daysInMonth, Math.max(1, upToDay)) : daysInMonth;
+    let wdCount = 0;
+    for (let d = 1; d <= limitDay; d++) {
+      const dow = new Date(year, month1Based - 1, d).getDay();
+      if (dow !== 0) wdCount++;
+    }
+    return { wdCount, daysInMonth };
+  }
+
+  // =========================================================================
+  // 2. DEFINISI KOLOM DINAMIS (PC 2026 / PC 2027 + STOCK COVER WD)
   // =========================================================================
   const ALL_STOCK_COLUMNS = [
-    { key: 'Wh', label: 'Wh', width: '145px', align: 'left', type: 'text', pcTag: 'BASE' },
-    { key: 'Stock Date', label: 'Stock Date', width: '105px', align: 'center', type: 'date', pcTag: 'BASE' },
-    { key: 'Brand', label: 'Brand', width: '210px', align: 'left', type: 'text', pcTag: 'BASE' },
-    { key: 'Stock Pack PC 2026', label: 'Stock Pack PC 2026', width: '145px', align: 'right', type: 'int', pcTag: '2026' },
-    { key: 'Stock Pack PC 2027', label: 'Stock Pack PC 2027', width: '145px', align: 'right', type: 'int', pcTag: '2027' },
-    { key: 'Total Stock Pack', label: 'Total Stock Pack', width: '135px', align: 'right', type: 'int', pcTag: 'TOTAL' },
-    { key: 'Bio PC 2026', label: 'Bio PC 2026', width: '125px', align: 'right', type: 'bio', pcTag: '2026' },
-    { key: 'Bio PC 2027', label: 'Bio PC 2027', width: '125px', align: 'right', type: 'bio', pcTag: '2027' },
-    { key: 'Total Bio', label: 'Total Bio', width: '120px', align: 'right', type: 'bio', pcTag: 'TOTAL' }
+    { key: 'Wh', label: 'Wh', width: '135px', align: 'left', type: 'text', pcTag: 'BASE' },
+    { key: 'Stock Date', label: 'Stock Date', width: '95px', align: 'center', type: 'date', pcTag: 'BASE' },
+    { key: 'Brand', label: 'Brand', width: '195px', align: 'left', type: 'text', pcTag: 'BASE' },
+    { key: 'Stock Pack PC 2026', label: 'Stock Pack PC 2026', width: '135px', align: 'right', type: 'int', pcTag: '2026' },
+    { key: 'Stock Pack PC 2027', label: 'Stock Pack PC 2027', width: '135px', align: 'right', type: 'int', pcTag: '2027' },
+    { key: 'Total Stock Pack', label: 'Total Stock Pack', width: '125px', align: 'right', type: 'int', pcTag: 'TOTAL' },
+    { key: 'Bio PC 2026', label: 'Bio PC 2026', width: '110px', align: 'right', type: 'bio', pcTag: '2026' },
+    { key: 'Bio PC 2027', label: 'Bio PC 2027', width: '110px', align: 'right', type: 'bio', pcTag: '2027' },
+    { key: 'Total Bio', label: 'Total Bio', width: '105px', align: 'right', type: 'bio', pcTag: 'TOTAL' },
+    { key: '_avgBioWd', label: 'Avg Bio/WD', width: '100px', align: 'right', type: 'bio', pcTag: 'BASE' },
+    { key: '_coverWd', label: 'Stock Cover (WD)', width: '135px', align: 'center', type: 'cover', pcTag: 'BASE' }
   ];
 
   function getActiveColumns() {
@@ -58,20 +89,17 @@
     const has2026 = selPc.has('2026');
     const has2027 = selPc.has('2027');
 
-    // Jika hanya 2026 dipilih -> tampilkan kolom base + kolom yang mengandung PC 2026
     if (has2026 && !has2027) {
       return ALL_STOCK_COLUMNS.filter(c => c.pcTag === 'BASE' || c.pcTag === '2026');
     }
-    // Jika hanya 2027 dipilih -> tampilkan kolom base + kolom yang mengandung PC 2027
     if (has2027 && !has2026) {
       return ALL_STOCK_COLUMNS.filter(c => c.pcTag === 'BASE' || c.pcTag === '2027');
     }
-    // Jika ALL (kosong atau keduanya dipilih) -> tampilkan semua kolom
     return ALL_STOCK_COLUMNS;
   }
 
   // =========================================================================
-  // 2. FORMATTER & NORMALISASI DATA
+  // 3. FORMATTER & NORMALISASI DATA + PERHITUNGAN STOCK COVER
   // =========================================================================
   function formatDateDisplay(raw) {
     const s = String(raw || '').trim();
@@ -81,20 +109,6 @@
       return `${isoMatch[3].padStart(2, '0')}/${isoMatch[2].padStart(2, '0')}/${isoMatch[1]}`;
     }
     return s;
-  }
-
-  function formatCellDisplay(col, row) {
-    const raw = row[col.key];
-    if (col.type === 'date') return formatDateDisplay(raw);
-    if (col.type === 'int') {
-      const n = Number(raw) || 0;
-      return Math.round(n).toLocaleString('id-ID');
-    }
-    if (col.type === 'bio') {
-      const n = Number(raw) || 0;
-      return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-    return raw !== undefined && raw !== null && raw !== '' ? String(raw) : '-';
   }
 
   function normalizeStockRow(raw, headersRef = DEFAULT_HEADERS) {
@@ -109,71 +123,146 @@
     return raw;
   }
 
+  function enrichRecordsWithStockCover(records) {
+    const selPc = dsState.multiFilters.pc;
+    const only2026 = selPc.has('2026') && !selPc.has('2027');
+    const only2027 = selPc.has('2027') && !selPc.has('2026');
+
+    return records.map(r => {
+      const whKey = String(r['Wh'] || '').trim().toUpperCase();
+      const brdKey = String(r['Brand'] || '').trim().toUpperCase();
+      const rr = dsState.runRateMap[`${whKey}||${brdKey}`] || { avgBioPerWd: 0, avgPackPerWd: 0 };
+
+      const activeBio = only2026
+        ? (Number(r['Bio PC 2026']) || 0)
+        : (only2027 ? (Number(r['Bio PC 2027']) || 0) : (Number(r['Total Bio']) || 0));
+
+      const avgBioWd = rr.avgBioPerWd || 0;
+      const coverDays = avgBioWd > 0 ? (activeBio / avgBioWd) : (activeBio > 0 ? 999 : 0);
+
+      let riskStatus = 'SAFE';
+      if (activeBio <= 0) riskStatus = 'EMPTY';
+      else if (avgBioWd <= 0) riskStatus = 'NO SALES';
+      else if (coverDays <= 3) riskStatus = 'CRITICAL';
+      else if (coverDays <= 7) riskStatus = 'LOW';
+
+      return {
+        ...r,
+        _activeBio: activeBio,
+        _avgBioWd: avgBioWd,
+        _coverDays: coverDays,
+        _riskStatus: riskStatus
+      };
+    });
+  }
+
+  function formatCoverBadgeHtml(row) {
+    const st = row._riskStatus;
+    const d = row._coverDays;
+    if (st === 'EMPTY') {
+      return `<span class="px-1.5 py-0.5 rounded-xs bg-rose-100 text-rose-700 border border-rose-300 font-extrabold text-[9.5px]">0,0 WD (HABIS)</span>`;
+    }
+    if (st === 'CRITICAL') {
+      return `<span class="px-1.5 py-0.5 rounded-xs bg-rose-600 text-white font-extrabold text-[9.5px]">${d.toFixed(1).replace('.', ',')} WD (CRITICAL)</span>`;
+    }
+    if (st === 'LOW') {
+      return `<span class="px-1.5 py-0.5 rounded-xs bg-amber-100 text-amber-800 border border-amber-400 font-extrabold text-[9.5px]">${d.toFixed(1).replace('.', ',')} WD (LOW)</span>`;
+    }
+    if (st === 'NO SALES') {
+      return `<span class="px-1.5 py-0.5 rounded-xs bg-slate-100 text-slate-600 border border-slate-300 font-semibold text-[9.5px]">No Sales Run-Rate</span>`;
+    }
+    const disp = d > 99 ? '>99 WD' : `${d.toFixed(1).replace('.', ',')} WD`;
+    return `<span class="px-1.5 py-0.5 rounded-xs bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold text-[9.5px]">${disp} (SAFE)</span>`;
+  }
+
+  function formatCellDisplay(col, row) {
+    if (col.type === 'cover') return formatCoverBadgeHtml(row);
+    const raw = row[col.key];
+    if (col.type === 'date') return formatDateDisplay(raw);
+    if (col.type === 'int') {
+      const n = Number(raw) || 0;
+      return Math.round(n).toLocaleString('id-ID');
+    }
+    if (col.type === 'bio') {
+      const n = Number(raw) || 0;
+      return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    return raw !== undefined && raw !== null && raw !== '' ? String(raw) : '-';
+  }
+
   // =========================================================================
-  // 3. INJECT MENU SIDEBAR TEPAT DI BAWAH "Cust Detail Inquiry"
+  // 4. INJECT MENU SIDEBAR TEPAT DI BAWAH "Cust Detail Inquiry" (TREE STYLE)
   // =========================================================================
   function injectDepSalesSidebarMenu() {
     if (document.getElementById('qmapsMenuDepSalesWrap')) return true;
 
-    const candidates = Array.from(document.querySelectorAll('aside button, aside a, aside li, aside div, nav button, nav a, nav div'));
-    const custEl = candidates.find(el => {
-      const txt = (el.textContent || '').trim();
-      return el.children.length <= 3 && /^Cust\s*Detail\s*Inquiry$/i.test(txt);
+    const searchRoot = document.getElementById('leftSidebarSelectPanel') || document.getElementById('appShell') || document.body;
+    const allNodes = Array.from(searchRoot.querySelectorAll('button, a, div, span, li'));
+
+    // Cari elemen teks tepat "Cust Detail Inquiry"
+    const custLeafText = allNodes.find(el => {
+      if (el.children.length > 0) return false;
+      return /^Cust\s*Detail\s*Inquiry$/i.test((el.textContent || '').trim());
     });
 
-    if (!custEl) return false;
+    if (!custLeafText) return false;
 
-    // Cari elemen pembungkus baris item menu Cust Detail Inquiry
-    const itemContainer = custEl.closest('li') || custEl.closest('button') || custEl.closest('a') || custEl;
-    const parentList = itemContainer.parentElement;
-    if (!parentList) return false;
+    // Naik ke baris leaf item ("Cust Detail Inquiry") lalu ke blok folder induknya ("Customer Data MNT.")
+    const leafRow = custLeafText.closest('[data-sidebar-leaf], button, a, li') || custLeafText.parentElement;
+    const subListContainer = leafRow ? leafRow.parentElement : null;
+    const customerDataFolderBlock = subListContainer ? subListContainer.parentElement : null;
+
+    if (!customerDataFolderBlock || !customerDataFolderBlock.parentElement) return false;
 
     const menuWrapper = document.createElement('div');
     menuWrapper.id = 'qmapsMenuDepSalesWrap';
-    menuWrapper.className = 'mt-1 select-none';
+    menuWrapper.className = 'select-none';
     menuWrapper.innerHTML = `
-      <button type="button" id="qmapsDepSalesParentBtn"
-        onclick="const sub=document.getElementById('qmapsDepSalesSubList'); const arr=document.getElementById('qmapsDepSalesArrow'); const open=sub.classList.toggle('hidden'); arr.textContent=open?'▸':'▾';"
-        class="w-full px-2.5 py-1.5 text-left text-[11px] font-extrabold text-[#1E3A5F] hover:bg-sky-100/80 rounded-xs flex items-center justify-between gap-1.5 cursor-pointer transition-colors">
-        <span class="flex items-center gap-1.5 truncate">
-          <span>📦</span>
-          <span class="truncate">Dep. Sales MNT.</span>
-        </span>
-        <span id="qmapsDepSalesArrow" class="text-[10px] text-slate-500">▾</span>
-      </button>
-      <div id="qmapsDepSalesSubList" class="pl-4 pr-1 py-0.5 space-y-0.5">
-        <button type="button" id="qmapsSubMenuDepStockBtn" onclick="openDepStockStatusView()"
-          class="w-full px-2.5 py-1 text-left text-[10.5px] font-bold text-slate-700 hover:text-[#0284C7] hover:bg-sky-50 rounded-xs flex items-center gap-1.5 cursor-pointer transition-colors">
-          <span class="text-[9px] text-sky-600">•</span>
+      <!-- Folder Header: Dep. Sales MNT. -->
+      <div onclick="toggleSidebarMenuGroup('qmapsDepSalesSubList', 'qmapsDepSalesIcon', this)"
+        class="flex items-center gap-1.5 px-2 py-1 text-[11.5px] font-bold text-slate-800 hover:bg-sky-50 rounded-xs cursor-pointer">
+        <span id="qmapsDepSalesIcon" class="w-3.5 h-3.5 inline-flex items-center justify-center border border-slate-400 bg-white text-[9px] font-extrabold text-rose-600 leading-none shrink-0">−</span>
+        <span class="truncate">Dep. Sales MNT.</span>
+      </div>
+
+      <!-- Sub-Menu Tree: Dep. Stock Status -->
+      <div id="qmapsDepSalesSubList" class="pl-5 space-y-0.5">
+        <button type="button" id="qmapsSubMenuDepStockBtn" data-sidebar-leaf="dep-stock"
+          onclick="selectSidebarLeaf(this); openDepStockStatusView();"
+          class="w-full flex items-center gap-1.5 px-2 py-1 text-left text-[11px] font-semibold text-slate-700 hover:bg-sky-100/80 hover:text-[#0284C7] rounded-xs cursor-pointer transition-colors">
+          <span class="w-3.5 h-3.5 inline-flex items-center justify-center border border-slate-300 bg-white text-[8.5px] text-slate-600 shrink-0">≡</span>
           <span class="truncate">Dep. Stock Status</span>
         </button>
       </div>
     `;
 
-    // Sisipkan tepat setelah elemen pembungkus menu induk Cust Detail Inquiry (jika berada dalam sub-list)
-    const outerSubContainer = itemContainer.parentElement;
-    if (outerSubContainer && outerSubContainer.parentElement && /report\s*mnt/i.test(outerSubContainer.parentElement.textContent || '')) {
-      outerSubContainer.parentElement.insertAdjacentElement('afterend', menuWrapper);
-    } else {
-      itemContainer.insertAdjacentElement('afterend', menuWrapper);
-    }
-
+    // Sisipkan tepat setelah blok "Customer Data MNT. -> Cust Detail Inquiry" (sebelum "Report MNT.")
+    customerDataFolderBlock.insertAdjacentElement('afterend', menuWrapper);
     return true;
   }
 
   function startSidebarMenuWatcher() {
     if (injectDepSalesSidebarMenu()) return;
+
     const observer = new MutationObserver(() => {
       if (injectDepSalesSidebarMenu()) {
         observer.disconnect();
       }
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    setTimeout(() => observer.disconnect(), 15000);
+
+    let attempts = 0;
+    const pollTimer = setInterval(() => {
+      attempts += 1;
+      if (injectDepSalesSidebarMenu() || attempts >= 30) {
+        clearInterval(pollTimer);
+        observer.disconnect();
+      }
+    }, 300);
   }
 
   // =========================================================================
-  // 4. KOMPONEN MULTI-SELECT CHECKLIST DROPDOWN (WH, BRAND, PITA CUKAI / PC)
+  // 5. KOMPONEN MULTI-SELECT CHECKLIST DROPDOWN (WH, BRAND, PITA CUKAI / PC)
   // =========================================================================
   function buildMultiSelectHtml(filterKey, label, isHighlight = false) {
     const bgCls = isHighlight ? 'bg-[#FFF9DB] border-amber-400 font-bold' : 'bg-white border-slate-300';
@@ -184,7 +273,7 @@
           <button type="button" id="dsMsBtn_${filterKey}" onclick="toggleDsMultiDropdown('${filterKey}', event)"
             class="w-full px-2 py-1 ${bgCls} border rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate">
             <span id="dsMsLabel_${filterKey}" class="truncate">ALL</span>
-            <span class="text-[8px] text-slate-500 shrink-0">▾</span>
+            <span id="dsMsArrow_${filterKey}" class="text-[8px] text-slate-500 shrink-0">▾</span>
           </button>
 
           <div id="dsMsPanel_${filterKey}" onclick="event.stopPropagation()"
@@ -204,8 +293,40 @@
     `;
   }
 
+  function applyRoleWarehouseLockUi() {
+    const access = getUserWarehouseAccess();
+    const whBtn = document.getElementById('dsMsBtn_wh');
+    const whLbl = document.getElementById('dsMsLabel_wh');
+    const whArrow = document.getElementById('dsMsArrow_wh');
+
+    if (!access.isTopMgr && access.assignedWh) {
+      dsState.multiFilters.wh.clear();
+      dsState.multiFilters.wh.add(access.assignedWh);
+      if (whBtn) {
+        whBtn.disabled = true;
+        whBtn.className = 'w-full px-2 py-1 bg-slate-200 border border-slate-300 rounded-xs text-left text-slate-700 font-extrabold flex items-center justify-between gap-1 cursor-not-allowed truncate';
+        whBtn.title = `Terkunci otomatis sesuai gudang penugasan (${access.position}: ${access.assignedWh})`;
+      }
+      if (whLbl) whLbl.textContent = `🔒 ${access.assignedWh}`;
+      if (whArrow) whArrow.textContent = '';
+    } else {
+      if (whBtn) {
+        whBtn.disabled = false;
+        whBtn.className = 'w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 font-bold rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate';
+        whBtn.title = '';
+      }
+      if (whArrow) whArrow.textContent = '▾';
+      updateDsMultiButtonLabel('wh');
+    }
+  }
+
   window.toggleDsMultiDropdown = function (filterKey, e) {
     if (e) e.stopPropagation();
+    if (filterKey === 'wh') {
+      const access = getUserWarehouseAccess();
+      if (!access.isTopMgr && access.assignedWh) return;
+    }
+
     const targetPanel = document.getElementById(`dsMsPanel_${filterKey}`);
     const willOpen = targetPanel && targetPanel.classList.contains('hidden');
 
@@ -228,6 +349,9 @@
         p.classList.add('hidden');
         p.classList.remove('flex');
       });
+    }
+    if (!e.target.closest('#dsAssistantWaWrap')) {
+      document.getElementById('dsAssistantWaMenu')?.classList.add('hidden');
     }
   });
 
@@ -253,8 +377,8 @@
     else set.delete(val);
     updateDsMultiButtonLabel(filterKey);
 
-    // Jika filter Pita Cukai / PC diubah dan data sudah tampil, langsung perbarui kolom tabel
     if (filterKey === 'pc' && dsState.hasQueried) {
+      dsState.filteredRecords = enrichRecordsWithStockCover(dsState.filteredRecords);
       renderDepStockTableHeader();
       renderVirtualTableWindow(true);
       updateSummaryBadge();
@@ -262,6 +386,10 @@
   };
 
   window.selectAllDsMulti = function (filterKey, selectAll) {
+    if (filterKey === 'wh') {
+      const access = getUserWarehouseAccess();
+      if (!access.isTopMgr && access.assignedWh) return;
+    }
     const set = dsState.multiFilters[filterKey];
     if (!set) return;
     set.clear();
@@ -272,6 +400,7 @@
     window.renderDsMultiOptions(filterKey);
 
     if (filterKey === 'pc' && dsState.hasQueried) {
+      dsState.filteredRecords = enrichRecordsWithStockCover(dsState.filteredRecords);
       renderDepStockTableHeader();
       renderVirtualTableWindow(true);
       updateSummaryBadge();
@@ -304,7 +433,264 @@
   };
 
   // =========================================================================
-  // 5. INJECT TAMPILAN WORKSPACE: DEP. STOCK STATUS
+  // 6. ANALYTICAL ASSISTANT HOLOGRAM UNTUK DEP. STOCK STATUS
+  // =========================================================================
+  function setStockAssistantPlayEnabled(enabled) {
+    const btn = document.getElementById('dsAssistantPlayBtn');
+    if (!btn) return;
+    const ok = Boolean(enabled);
+    btn.disabled = !ok;
+    btn.className = ok
+      ? 'px-2.5 py-0.5 bg-gradient-to-r from-[#2B547E] to-[#0284C7] hover:opacity-95 text-white border border-sky-700 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs'
+      : 'px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0';
+  }
+
+  function ensureStockAssistantOverlay() {
+    if (document.getElementById('dsStockHoloOverlay')) return;
+    const mainEl = document.querySelector('#appShell main') || document.body;
+    if (mainEl) mainEl.classList.add('relative');
+
+    mainEl.insertAdjacentHTML('beforeend', `
+      <div id="dsStockHoloOverlay" style="display:none; background: radial-gradient(ellipse 80% 35% at 50% 100%, rgba(56, 189, 248, 0.25) 0%, rgba(6, 14, 28, 0.88) 100%); backdrop-filter: blur(3px);"
+        class="absolute inset-0 z-50 flex-col justify-between p-3 text-slate-100 overflow-hidden">
+        <!-- Top Bar -->
+        <div class="bg-slate-950/90 border border-cyan-400/45 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-300/60 text-cyan-200 font-extrabold text-[9.5px] tracking-widest uppercase">
+              STOCK INTELLIGENCE
+            </span>
+            <span class="text-[13px] font-extrabold text-white uppercase">ANALYTICAL ASSISTANT • DEP. STOCK STATUS</span>
+            <span id="dsHoloScopePill" class="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 font-semibold text-[9.5px]">Scope: ALL</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="startStockVoiceNarration()"
+              class="px-2.5 py-1 bg-gradient-to-r from-cyan-500 to-blue-600 text-white border border-cyan-300 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer">
+              <span>▶</span><span>Replay Voice</span>
+            </button>
+            <button type="button" onclick="stopStockVoiceNarration()"
+              class="px-2.5 py-1 bg-rose-600/90 text-white border border-rose-400 text-[10px] font-bold rounded-full flex items-center gap-1 cursor-pointer">
+              <span>⏹</span><span>Stop</span>
+            </button>
+            <div id="dsAssistantWaWrap" class="relative">
+              <button type="button" onclick="document.getElementById('dsAssistantWaMenu').classList.toggle('hidden')"
+                class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-300/70 text-[10px] font-extrabold rounded-full flex items-center gap-1 cursor-pointer">
+                <span>📲</span><span>Share WA</span>
+              </button>
+              <div id="dsAssistantWaMenu" class="hidden absolute right-0 mt-1 w-44 bg-slate-900 border border-emerald-400/60 rounded-lg shadow-xl z-50 overflow-hidden text-[10.5px]">
+                <button type="button" onclick="shareStockSummaryToWhatsApp()"
+                  class="w-full px-3 py-2 text-left text-white hover:bg-emerald-600/30 flex items-center gap-2 cursor-pointer">
+                  <span>📲</span><span>Kirim Ringkasan Stok</span>
+                </button>
+              </div>
+            </div>
+            <button type="button" onclick="closeDepStockAssistantOverlay()"
+              class="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10px] font-extrabold rounded-full cursor-pointer">
+              ✕ BACK
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 KPI Stok -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 my-2 shrink-0">
+          <div class="bg-slate-950/85 border border-cyan-400/40 rounded-xl p-3">
+            <div class="text-[10px] font-bold text-cyan-200 uppercase">TOTAL STOCK BIO</div>
+            <div id="dsHoloBioVal" class="text-[21px] font-extrabold text-white mt-0.5">0,00</div>
+            <div id="dsHoloBioSub" class="text-[10px] text-emerald-300 font-semibold">PC 2026 &amp; PC 2027</div>
+          </div>
+          <div class="bg-slate-950/85 border border-sky-400/40 rounded-xl p-3">
+            <div class="text-[10px] font-bold text-sky-200 uppercase">TOTAL STOCK PACK</div>
+            <div id="dsHoloPackVal" class="text-[21px] font-extrabold text-sky-300 mt-0.5">0</div>
+            <div id="dsHoloSkuSub" class="text-[10px] text-slate-300 font-semibold">0 SKU Aktif</div>
+          </div>
+          <div class="bg-slate-950/85 border border-amber-400/40 rounded-xl p-3">
+            <div class="text-[10px] font-bold text-amber-200 uppercase">KOMPOSISI PC 2026 VS 2027</div>
+            <div id="dsHoloPcSplitVal" class="text-[15px] font-extrabold text-amber-300 mt-1">2026: 0% • 2027: 0%</div>
+            <div id="dsHoloPcSplitSub" class="text-[10px] text-slate-300 font-semibold">-</div>
+          </div>
+          <div class="bg-slate-950/85 border border-rose-400/45 rounded-xl p-3">
+            <div class="text-[10px] font-bold text-rose-300 uppercase">EARLY WARNING (≤ 7 WD)</div>
+            <div id="dsHoloRiskVal" class="text-[21px] font-extrabold text-rose-400 mt-0.5">0 SKU</div>
+            <div id="dsHoloRiskSub" class="text-[10px] text-rose-200 font-semibold">Berisiko Out-of-Stock</div>
+          </div>
+        </div>
+
+        <!-- 2 Panel Utama: Stok per Warehouse & SKU Kritis Stock Cover -->
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 min-h-0 overflow-hidden">
+          <div class="lg:col-span-6 bg-slate-950/85 border border-cyan-400/40 rounded-xl p-3 flex flex-col min-h-0 overflow-hidden">
+            <div class="text-[11px] font-extrabold text-cyan-200 uppercase pb-1.5 border-b border-cyan-400/25 shrink-0">
+              STOCK SUMMARY PER WAREHOUSE (PC 2026 &amp; PC 2027)
+            </div>
+            <div id="dsHoloWhListBox" class="flex-1 overflow-y-auto space-y-2 mt-2 pr-1 text-[11px]"></div>
+          </div>
+
+          <div class="lg:col-span-6 bg-slate-950/85 border border-rose-400/40 rounded-xl p-3 flex flex-col min-h-0 overflow-hidden">
+            <div class="flex items-center justify-between pb-1.5 border-b border-rose-400/25 shrink-0">
+              <span class="text-[11px] font-extrabold text-rose-300 uppercase">PRIORITAS REPLENISHMENT (STOCK COVER TERENDAH)</span>
+              <span id="dsHoloRunRateTag" class="text-[9.5px] font-bold text-cyan-200">Basis: Avg/WD</span>
+            </div>
+            <div id="dsHoloCriticalListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-2 pr-1 text-[10.5px]"></div>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  function renderStockAssistantPanels() {
+    ensureStockAssistantOverlay();
+    const rows = dsState.filteredRecords;
+    const selPc = dsState.multiFilters.pc;
+    const only2026 = selPc.has('2026') && !selPc.has('2027');
+    const only2027 = selPc.has('2027') && !selPc.has('2026');
+
+    let totBio = 0;
+    let totPack = 0;
+    let bio2026 = 0;
+    let bio2027 = 0;
+    const whMap = {};
+
+    rows.forEach(r => {
+      const b26 = Number(r['Bio PC 2026']) || 0;
+      const b27 = Number(r['Bio PC 2027']) || 0;
+      const p26 = Number(r['Stock Pack PC 2026']) || 0;
+      const p27 = Number(r['Stock Pack PC 2027']) || 0;
+
+      const rowBio = only2026 ? b26 : (only2027 ? b27 : (Number(r['Total Bio']) || (b26 + b27)));
+      const rowPack = only2026 ? p26 : (only2027 ? p27 : (Number(r['Total Stock Pack']) || (p26 + p27)));
+
+      totBio += rowBio;
+      totPack += rowPack;
+      bio2026 += b26;
+      bio2027 += b27;
+
+      const w = String(r['Wh'] || '-').trim();
+      if (!whMap[w]) whMap[w] = { name: w, bio: 0, pack: 0, bio26: 0, bio27: 0 };
+      whMap[w].bio += rowBio;
+      whMap[w].pack += rowPack;
+      whMap[w].bio26 += b26;
+      whMap[w].bio27 += b27;
+    });
+
+    const criticalRows = rows
+      .filter(r => ['EMPTY', 'CRITICAL', 'LOW'].includes(r._riskStatus))
+      .sort((a, b) => a._coverDays - b._coverDays);
+
+    const pcScopeLabel = only2026 ? 'PC 2026 Only' : (only2027 ? 'PC 2027 Only' : 'PC 2026 & 2027');
+    document.getElementById('dsHoloScopePill').textContent = `Scope: ${pcScopeLabel}`;
+    document.getElementById('dsHoloBioVal').textContent = `${totBio.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bio`;
+    document.getElementById('dsHoloBioSub').textContent = pcScopeLabel;
+    document.getElementById('dsHoloPackVal').textContent = `${Math.round(totPack).toLocaleString('id-ID')} Pack`;
+    document.getElementById('dsHoloSkuSub').textContent = `${rows.length} Baris SKU • ${Object.keys(whMap).length} Gudang`;
+
+    const totAllPc = (bio2026 + bio2027) || 1;
+    const pct26 = (bio2026 / totAllPc) * 100;
+    const pct27 = (bio2027 / totAllPc) * 100;
+    document.getElementById('dsHoloPcSplitVal').textContent = `2026: ${pct26.toFixed(1)}% • 2027: ${pct27.toFixed(1)}%`;
+    document.getElementById('dsHoloPcSplitSub').textContent = `2026: ${bio2026.toFixed(2)} Bio | 2027: ${bio2027.toFixed(2)} Bio`;
+
+    document.getElementById('dsHoloRiskVal').textContent = `${criticalRows.length} SKU`;
+    document.getElementById('dsHoloRiskSub').textContent = criticalRows.length > 0
+      ? `Terendah: ${criticalRows[0].Brand} (${criticalRows[0].Wh})`
+      : 'Semua SKU dalam batas aman';
+    document.getElementById('dsHoloRunRateTag').textContent = `Basis Sales: ${dsState.runRatePeriodLabel}`;
+
+    const whList = Object.values(whMap).sort((a, b) => b.bio - a.bio);
+    const safeTotBio = totBio || 1;
+    document.getElementById('dsHoloWhListBox').innerHTML = whList.map((w, i) => {
+      const share = (w.bio / safeTotBio) * 100;
+      return `
+        <div class="bg-slate-900/80 border border-cyan-500/25 rounded-lg p-2.5">
+          <div class="flex items-center justify-between font-extrabold">
+            <span class="text-white">#${i + 1} ${w.name}</span>
+            <span class="text-amber-300">${w.bio.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bio (${share.toFixed(1)}%)</span>
+          </div>
+          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden my-1.5">
+            <div class="h-full bg-gradient-to-r from-cyan-400 to-amber-300" style="width:${Math.min(100, share).toFixed(1)}%"></div>
+          </div>
+          <div class="flex items-center justify-between text-[10px] text-slate-300">
+            <span>Pack: <b class="text-white">${Math.round(w.pack).toLocaleString('id-ID')}</b></span>
+            <span>PC 2026: <b class="text-cyan-300">${w.bio26.toFixed(2)}</b> • PC 2027: <b class="text-amber-300">${w.bio27.toFixed(2)}</b></span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    document.getElementById('dsHoloCriticalListBox').innerHTML = (criticalRows.length > 0 ? criticalRows : rows.slice(0, 12)).map(r => `
+      <div class="bg-slate-900/80 border border-slate-800 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="font-extrabold text-white truncate">${r.Brand}</div>
+          <div class="text-[9.5px] text-slate-400">${r.Wh} • Stok: ${r._activeBio.toFixed(2)} Bio • Avg: ${r._avgBioWd.toFixed(2)} Bio/WD</div>
+        </div>
+        <div class="shrink-0">${formatCoverBadgeHtml(r)}</div>
+      </div>
+    `).join('');
+  }
+
+  window.startStockVoiceNarration = function () {
+    window.stopStockVoiceNarration();
+    if (!('speechSynthesis' in window) || !dsState.filteredRecords.length) return;
+
+    const rows = dsState.filteredRecords;
+    const totBio = rows.reduce((a, b) => a + b._activeBio, 0);
+    const crit = rows.filter(r => ['EMPTY', 'CRITICAL', 'LOW'].includes(r._riskStatus)).sort((a, b) => a._coverDays - b._coverDays);
+
+    let text = `Analisis status stok gudang menunjukkan total ketersediaan sebesar ${totBio.toFixed(2).replace('.', ',')} bio dari ${rows.length} item produk. `;
+    if (crit.length > 0) {
+      const topCrit = crit[0];
+      text += `Terdapat ${crit.length} item dengan ketahanan stok di bawah tujuh hari kerja. Prioritas pengiriman segera diperlukan untuk ${topCrit.Brand} di gudang ${topCrit.Wh} dengan sisa ketahanan ${topCrit._coverDays.toFixed(1).replace('.', ',')} hari kerja.`;
+    } else {
+      text += `Seluruh item memiliki ketahanan stok yang aman berdasarkan rata-rata penjualan harian.`;
+    }
+
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'id-ID';
+    u.rate = 1.1;
+    const voices = window.speechSynthesis.getVoices();
+    const idVoice = voices.find(v => /id[-_]ID/i.test(v.lang));
+    if (idVoice) u.voice = idVoice;
+    window.speechSynthesis.speak(u);
+  };
+
+  window.stopStockVoiceNarration = function () {
+    try { window.speechSynthesis?.cancel(); } catch (_) {}
+  };
+
+  window.openDepStockAssistantOverlay = function () {
+    if (!dsState.hasQueried || !dsState.filteredRecords.length) return;
+    renderStockAssistantPanels();
+    const el = document.getElementById('dsStockHoloOverlay');
+    if (el) {
+      el.classList.remove('hidden');
+      el.style.display = 'flex';
+    }
+    dsState.isAssistantOpen = true;
+    window.startStockVoiceNarration();
+  };
+
+  window.closeDepStockAssistantOverlay = function () {
+    window.stopStockVoiceNarration();
+    const el = document.getElementById('dsStockHoloOverlay');
+    if (el) {
+      el.classList.add('hidden');
+      el.style.display = 'none';
+    }
+    dsState.isAssistantOpen = false;
+  };
+
+  window.shareStockSummaryToWhatsApp = function () {
+    document.getElementById('dsAssistantWaMenu')?.classList.add('hidden');
+    const rows = dsState.filteredRecords;
+    const totBio = rows.reduce((a, b) => a + b._activeBio, 0);
+    const crit = rows.filter(r => ['EMPTY', 'CRITICAL', 'LOW'].includes(r._riskStatus));
+    const msg = `*DEP. STOCK STATUS SUMMARY*\n` +
+      `• Total Bio Tersedia: *${totBio.toFixed(2)} Bio*\n` +
+      `• Jumlah SKU Aktif: *${rows.length} SKU*\n` +
+      `• SKU Critical/Low (≤7 WD): *${crit.length} SKU*\n` +
+      (crit[0] ? `⚠️ Prioritas Kirim: *${crit[0].Brand}* (${crit[0].Wh} - ${crit[0]._coverDays.toFixed(1)} WD)` : '');
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  // =========================================================================
+  // 7. INJECT TAMPILAN WORKSPACE: DEP. STOCK STATUS
   // =========================================================================
   function injectDepStockSection() {
     if (document.getElementById('tab-depstock')) return;
@@ -346,23 +732,42 @@
         ${buildMultiSelectHtml('pc', 'Pita Cukai / PC', true)}
       </div>
 
-      <!-- Header Bar & Summary Ringkas -->
+      <!-- Baris Polos Trigger ANALYTICAL ASSISTANT -->
+      <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <button type="button" id="dsAssistantPlayBtn" disabled onclick="openDepStockAssistantOverlay()"
+            title="Klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant"
+            class="px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0">
+            <span>▼</span>
+            <span>PLAY</span>
+          </button>
+          <span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">
+            ANALYTICAL ASSISTANT (STOCK COVER &amp; EARLY WARNING)
+          </span>
+        </div>
+
+        <div id="dsSummaryPill" class="px-2.5 py-0.5 bg-slate-50 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-700 shrink-0">
+          Stock Date: - • Total Pack: 0 • Total Bio: 0,00
+        </div>
+      </div>
+
+      <!-- Header Bar -->
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
           <span>Dep. Stock Status</span>
           <span id="dsShowingLabel" class="ml-2 font-semibold text-slate-600">(0 rows loaded)</span>
         </div>
-        <div id="dsSummaryPill" class="px-2.5 py-0.5 bg-white border border-slate-300 rounded-xs font-mono font-bold text-[10px] text-slate-700">
-          Stock Date: - • Total Pack: 0 • Total Bio: 0,00
-        </div>
+        <span id="dsRunRateBasisInfo" class="text-[10px] font-semibold text-blue-700">
+          ※ Stock Cover (WD) dihitung otomatis dari rata-rata penjualan harian bulan aktif.
+        </span>
       </div>
 
       <!-- Frame Tabel Utama (Virtual Scrolling) -->
       <div class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="dsLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span class="text-[11px] font-extrabold text-[#2B547E]">Loading Dep. Stock Status...</span>
+          <span class="text-[11px] font-extrabold text-[#2B547E]">Loading Dep. Stock Status &amp; Calculating Stock Cover...</span>
         </div>
 
         <div id="dsTableScrollWrap" onscroll="onDsVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto">
@@ -391,16 +796,18 @@
   }
 
   // =========================================================================
-  // 6. VIRTUAL SCROLL TABLE ENGINE
+  // 8. VIRTUAL SCROLL TABLE ENGINE
   // =========================================================================
   function buildStockRowHtml(r, idx, cols) {
-    const rowBg = idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white';
+    const rowBg = r._riskStatus === 'CRITICAL' || r._riskStatus === 'EMPTY'
+      ? 'bg-rose-50/55'
+      : (idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white');
     let cells = '';
     for (let c = 0; c < cols.length; c++) {
       const col = cols[c];
       const val = formatCellDisplay(col, r);
       const boldCls = col.key.startsWith('Total') ? 'font-bold text-slate-900' : '';
-      cells += `<td style="width:${col.width};min-width:${col.width};text-align:${col.align};height:${ROW_HEIGHT_PX}px;" class="px-2.5 py-0.5 border-r border-slate-200 truncate ${boldCls}" title="${val}">${val}</td>`;
+      cells += `<td style="width:${col.width};min-width:${col.width};text-align:${col.align};height:${ROW_HEIGHT_PX}px;" class="px-2.5 py-0.5 border-r border-slate-200 truncate ${boldCls}">${val}</td>`;
     }
     return `<tr style="height:${ROW_HEIGHT_PX}px;" class="${rowBg} hover:bg-blue-50/70">${cells}</tr>`;
   }
@@ -503,8 +910,88 @@
   }
 
   // =========================================================================
-  // 7. FETCH DATA dep_stock.json & EKSEKUSI INQUIRY
+  // 9. FETCH dep_stock.json & HITUNG RUN-RATE PENJUALAN BULAN TERBARU
   // =========================================================================
+  async function loadLatestSalesRunRateMap() {
+    if (Object.keys(dsState.runRateMap).length > 0) return dsState.runRateMap;
+
+    try {
+      let latestMonth = '';
+      for (const u of ['data/sales_manifest.json', './data/sales_manifest.json', '/qmaps/data/sales_manifest.json']) {
+        const res = await fetch(`${u}?_t=${Date.now()}`);
+        if (res.ok) {
+          const json = await res.json();
+          const list = Array.isArray(json) ? json : (json.months || json.files || Object.keys(json.summary || {}));
+          const sorted = list.map(x => {
+            const m = String(typeof x === 'string' ? x : (x.month || x.file || '')).match(/(\d{4}-\d{2})/);
+            return m ? m[1] : '';
+          }).filter(Boolean).sort();
+          if (sorted.length > 0) latestMonth = sorted[sorted.length - 1];
+          break;
+        }
+      }
+
+      if (!latestMonth) return dsState.runRateMap;
+
+      for (const u of [`data/sales_${latestMonth}.json`, `./data/sales_${latestMonth}.json`, `/qmaps/data/sales_${latestMonth}.json`]) {
+        const res = await fetch(u);
+        if (res.ok) {
+          const json = await res.json();
+          const headers = Array.isArray(json.headers) ? json.headers : [];
+          const rows = Array.isArray(json) ? json : (json.records || json.rows || json.data || []);
+
+          const whIdx = headers.indexOf('Ws. Name');
+          const brdIdx = headers.indexOf('Brand');
+          const bioIdx = headers.indexOf('Bio');
+          const qtyIdx = headers.indexOf('Sales Qty.');
+          const dtIdx = headers.indexOf('Sales Date');
+
+          const acc = {};
+          let maxDay = 1;
+
+          for (let i = 0; i < rows.length; i++) {
+            const r = rows[i];
+            const wh = Array.isArray(r) ? r[whIdx] : r['Ws. Name'];
+            const brd = Array.isArray(r) ? r[brdIdx] : r['Brand'];
+            const bio = Number(Array.isArray(r) ? r[bioIdx] : r['Bio']) || 0;
+            const qty = Number(Array.isArray(r) ? r[qtyIdx] : r['Sales Qty.']) || 0;
+            const dtRaw = String(Array.isArray(r) ? r[dtIdx] : (r['Sales Date'] || '')).trim();
+
+            const dMatch = dtRaw.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+            if (dMatch) {
+              const dNum = Number(dMatch[3]);
+              if (dNum > maxDay) maxDay = dNum;
+            }
+
+            if (wh && brd) {
+              const key = `${String(wh).trim().toUpperCase()}||${String(brd).trim().toUpperCase()}`;
+              if (!acc[key]) acc[key] = { bio: 0, pack: 0 };
+              acc[key].bio += bio;
+              acc[key].pack += qty;
+            }
+          }
+
+          const [yrNum, moNum] = latestMonth.split('-').map(Number);
+          const { wdCount } = countWorkingDaysMonToSat(yrNum, moNum, maxDay);
+          const safeWd = Math.max(1, wdCount);
+
+          Object.keys(acc).forEach(k => {
+            dsState.runRateMap[k] = {
+              avgBioPerWd: acc[k].bio / safeWd,
+              avgPackPerWd: acc[k].pack / safeWd,
+              mtdBio: acc[k].bio,
+              elapsedWd: safeWd
+            };
+          });
+          dsState.runRatePeriodLabel = `${latestMonth} (${safeWd} WD)`;
+          break;
+        }
+      }
+    } catch (_) {}
+
+    return dsState.runRateMap;
+  }
+
   async function loadDepStockJson(forceRefresh = false) {
     if (!forceRefresh && dsState.rawRecords.length > 0) return dsState.rawRecords;
 
@@ -528,12 +1015,17 @@
 
     dsState.rawRecords = parsedRows;
 
+    const access = getUserWarehouseAccess();
     const whSet = new Set();
     const brandSet = new Set();
     parsedRows.forEach(r => {
       const w = String(r['Wh'] || '').trim();
       const b = String(r['Brand'] || '').trim();
-      if (w && w !== '-') whSet.add(w);
+      if (w && w !== '-') {
+        if (access.isTopMgr || !access.assignedWh || w.toUpperCase() === access.assignedWh.toUpperCase()) {
+          whSet.add(w);
+        }
+      }
       if (b && b !== '-') brandSet.add(b);
     });
 
@@ -544,6 +1036,8 @@
 
   window.runDepStockInquiry = async function () {
     injectDepStockSection();
+    applyRoleWarehouseLockUi();
+
     const overlay = document.getElementById('dsLoadingOverlay');
     const inqBtn = document.getElementById('dsInquiryBtn');
     const inqLbl = document.getElementById('dsInquiryLabel');
@@ -553,18 +1047,34 @@
     if (inqLbl) inqLbl.textContent = 'Retrieving...';
 
     try {
-      const allRows = await loadDepStockJson(false);
-      dsState.hasQueried = true;
+      const [allRows] = await Promise.all([
+        loadDepStockJson(false),
+        loadLatestSalesRunRateMap()
+      ]);
 
+      dsState.hasQueried = true;
+      const access = getUserWarehouseAccess();
       const selWh = dsState.multiFilters.wh;
       const selBrand = dsState.multiFilters.brand;
 
-      dsState.filteredRecords = allRows.filter(r => {
-        if (selWh.size > 0 && !selWh.has(String(r['Wh'] || '').trim())) return false;
+      const matched = allRows.filter(r => {
+        const rowWh = String(r['Wh'] || '').trim();
+        if (!access.isTopMgr && access.assignedWh && rowWh.toUpperCase() !== access.assignedWh.toUpperCase()) {
+          return false;
+        }
+        if (selWh.size > 0 && !selWh.has(rowWh)) return false;
         if (selBrand.size > 0 && !selBrand.has(String(r['Brand'] || '').trim())) return false;
         return true;
       });
 
+      dsState.filteredRecords = enrichRecordsWithStockCover(matched);
+
+      const basisEl = document.getElementById('dsRunRateBasisInfo');
+      if (basisEl && dsState.runRatePeriodLabel !== '-') {
+        basisEl.textContent = `※ Stock Cover (WD) dihitung dari rata-rata penjualan harian periode ${dsState.runRatePeriodLabel}.`;
+      }
+
+      setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0);
       renderDepStockTableHeader();
       const scrollWrap = document.getElementById('dsTableScrollWrap');
       if (scrollWrap) scrollWrap.scrollTop = 0;
@@ -580,15 +1090,18 @@
   };
 
   window.resetDepStockViewState = function () {
+    window.closeDepStockAssistantOverlay();
     dsState.filteredRecords = [];
     dsState.hasQueried = false;
     dsState.lastVRange = { start: -1, end: -1, total: -1 };
+    setStockAssistantPlayEnabled(false);
 
     Object.keys(dsState.multiFilters).forEach(k => {
       dsState.multiFilters[k].clear();
       updateDsMultiButtonLabel(k);
     });
 
+    applyRoleWarehouseLockUi();
     renderDepStockTableHeader();
     renderVirtualTableWindow(true);
     updateSummaryBadge();
@@ -604,7 +1117,12 @@
     const lines = [
       headers.join(','),
       ...dsState.filteredRecords.map(row =>
-        cols.map(col => `"${String(formatCellDisplay(col, row)).replace(/"/g, '""')}"`).join(',')
+        cols.map(col => {
+          if (col.type === 'cover') {
+            return `"${row._riskStatus === 'NO SALES' ? 'No Sales' : row._coverDays.toFixed(1) + ' WD (' + row._riskStatus + ')'}"`;
+          }
+          return `"${String(formatCellDisplay(col, row)).replace(/"/g, '""')}"`;
+        }).join(',')
       )
     ];
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -647,17 +1165,11 @@
     await loadDepStockJson(true);
   };
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startSidebarMenuWatcher);
-  } else {
-    startSidebarMenuWatcher();
-  }
-
-
   // =========================================================================
-  // 8. AUTO-CLOSE TAB SAAT PINDAH KE MENU LAIN
+  // 10. AUTO-CLOSE TAB SAAT PINDAH KE MENU LAIN
   // =========================================================================
   function closeDepStockTabSilently() {
+    window.closeDepStockAssistantOverlay();
     const sec = document.getElementById('tab-depstock');
     if (sec && !sec.classList.contains('hidden')) {
       sec.classList.add('hidden');
@@ -673,7 +1185,6 @@
     if (window.__DEP_STOCK_AUTOCLOSE_INSTALLED__) return;
     window.__DEP_STOCK_AUTOCLOSE_INSTALLED__ = true;
 
-    // 1. Hook ke window.switchTab (saat pindah ke tab Utama / Profile)
     if (typeof window.switchTab === 'function') {
       const origSwitchTab = window.switchTab;
       window.switchTab = function (tabName, ...args) {
@@ -682,7 +1193,6 @@
       };
     }
 
-    // 2. Hook ke window.hideAllWorkspaceSections (saat pindah ke sub-menu Report / System MNT.)
     if (typeof window.hideAllWorkspaceSections === 'function') {
       const origHideAll = window.hideAllWorkspaceSections;
       window.hideAllWorkspaceSections = function (...args) {
@@ -691,7 +1201,6 @@
       };
     }
 
-    // 3. Listener klik untuk semua tombol menu lain di sidebar & header
     document.addEventListener('click', (e) => {
       const clickedNav = e.target.closest('[data-sidebar-leaf], [onclick*="switchTab"], [onclick*="openSalesmanSalesDetailView"], [onclick*="openOrgChartModule"], [onclick*="openUserManagementModule"]');
       if (clickedNav && !clickedNav.closest('#qmapsMenuDepSalesWrap')) {
@@ -700,7 +1209,6 @@
     }, true);
   }
 
-  // Jalankan pemasangan hook saat modul dimuat & saat menu dibuka
   installAutoCloseHooks();
   const _origOpenDepStock = window.openDepStockStatusView;
   window.openDepStockStatusView = async function (...args) {
@@ -712,4 +1220,10 @@
     if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
     return _origOpenDepStock.apply(this, args);
   };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startSidebarMenuWatcher);
+  } else {
+    startSidebarMenuWatcher();
+  }
 })();

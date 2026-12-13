@@ -191,15 +191,27 @@
   }
 
   // =========================================================================
-  // 4. INJECT MENU SIDEBAR TEPAT DI BAWAH "Cust Detail Inquiry" (TREE STYLE)
+  // 4. INJECT MENU SIDEBAR TEPAT DI BAWAH "Cust Detail Inquiry" (IDENTIK 100%)
   // =========================================================================
+  function replaceExactTextNode(rootEl, targetRegex, replacementText) {
+    const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (targetRegex.test(node.nodeValue.trim())) {
+        node.nodeValue = node.nodeValue.replace(targetRegex, replacementText);
+        return true;
+      }
+    }
+    return false;
+  }
+
   function injectDepSalesSidebarMenu() {
     if (document.getElementById('qmapsMenuDepSalesWrap')) return true;
 
     const searchRoot = document.getElementById('leftSidebarSelectPanel') || document.getElementById('appShell') || document.body;
     const allNodes = Array.from(searchRoot.querySelectorAll('button, a, div, span, li'));
 
-    // Cari elemen teks tepat "Cust Detail Inquiry"
+    // Cari teks "Cust Detail Inquiry"
     const custLeafText = allNodes.find(el => {
       if (el.children.length > 0) return false;
       return /^Cust\s*Detail\s*Inquiry$/i.test((el.textContent || '').trim());
@@ -207,37 +219,45 @@
 
     if (!custLeafText) return false;
 
-    // Naik ke baris leaf item ("Cust Detail Inquiry") lalu ke blok folder induknya ("Customer Data MNT.")
     const leafRow = custLeafText.closest('[data-sidebar-leaf], button, a, li') || custLeafText.parentElement;
     const subListContainer = leafRow ? leafRow.parentElement : null;
     const customerDataFolderBlock = subListContainer ? subListContainer.parentElement : null;
 
     if (!customerDataFolderBlock || !customerDataFolderBlock.parentElement) return false;
 
-    const menuWrapper = document.createElement('div');
-    menuWrapper.id = 'qmapsMenuDepSalesWrap';
-    menuWrapper.className = 'select-none';
-    menuWrapper.innerHTML = `
-      <!-- Folder Header: Dep. Sales MNT. -->
-      <div onclick="toggleSidebarMenuGroup('qmapsDepSalesSubList', 'qmapsDepSalesIcon', this)"
-        class="flex items-center gap-1.5 px-2 py-1 text-[11.5px] font-bold text-slate-800 hover:bg-sky-50 rounded-xs cursor-pointer">
-        <span id="qmapsDepSalesIcon" class="w-3.5 h-3.5 inline-flex items-center justify-center border border-slate-400 bg-white text-[9px] font-extrabold text-rose-600 leading-none shrink-0">−</span>
-        <span class="truncate">Dep. Sales MNT.</span>
-      </div>
+    // Duplikasi blok "Customer Data MNT." agar ikon lingkaran (-), garis tree, & font 100% sama
+    const clonedBlock = customerDataFolderBlock.cloneNode(true);
+    clonedBlock.id = 'qmapsMenuDepSalesWrap';
 
-      <!-- Sub-Menu Tree: Dep. Stock Status -->
-      <div id="qmapsDepSalesSubList" class="pl-5 space-y-0.5">
-        <button type="button" id="qmapsSubMenuDepStockBtn" data-sidebar-leaf="dep-stock"
-          onclick="selectSidebarLeaf(this); openDepStockStatusView();"
-          class="w-full flex items-center gap-1.5 px-2 py-1 text-left text-[11px] font-semibold text-slate-700 hover:bg-sky-100/80 hover:text-[#0284C7] rounded-xs cursor-pointer transition-colors">
-          <span class="w-3.5 h-3.5 inline-flex items-center justify-center border border-slate-300 bg-white text-[8.5px] text-slate-600 shrink-0">≡</span>
-          <span class="truncate">Dep. Stock Status</span>
-        </button>
-      </div>
-    `;
+    // 1. Sesuaikan header folder ("Customer Data MNT." -> "Dep. Sales MNT.")
+    const folderHeader = clonedBlock.firstElementChild;
+    const clonedSubList = clonedBlock.children[1];
 
-    // Sisipkan tepat setelah blok "Customer Data MNT. -> Cust Detail Inquiry" (sebelum "Report MNT.")
-    customerDataFolderBlock.insertAdjacentElement('afterend', menuWrapper);
+    if (folderHeader && clonedSubList) {
+      clonedSubList.id = 'qmapsDepSalesSubList';
+      clonedSubList.classList.remove('hidden');
+
+      const iconEl = folderHeader.querySelector('[id]');
+      if (iconEl) {
+        iconEl.id = 'qmapsDepSalesIcon';
+        iconEl.textContent = '−';
+      }
+      folderHeader.setAttribute('onclick', "toggleSidebarMenuGroup('qmapsDepSalesSubList', 'qmapsDepSalesIcon', this)");
+      replaceExactTextNode(folderHeader, /Customer\s*Data\s*MNT\./i, 'Dep. Sales MNT.');
+    }
+
+    // 2. Sesuaikan sub-menu ("Cust Detail Inquiry" -> "Dep. Stock Status")
+    const clonedLeaf = clonedBlock.querySelector('[data-sidebar-leaf], button, a') || clonedSubList?.firstElementChild;
+    if (clonedLeaf) {
+      clonedLeaf.id = 'qmapsSubMenuDepStockBtn';
+      clonedLeaf.setAttribute('data-sidebar-leaf', 'dep-stock');
+      clonedLeaf.classList.remove('is-active', 'bg-sky-100', 'text-[#0284C7]');
+      clonedLeaf.setAttribute('onclick', 'selectSidebarLeaf(this); openDepStockStatusView();');
+      replaceExactTextNode(clonedLeaf, /Cust\s*Detail\s*Inquiry/i, 'Dep. Stock Status');
+    }
+
+    // Sisipkan tepat di bawah blok "Customer Data MNT."
+    customerDataFolderBlock.insertAdjacentElement('afterend', clonedBlock);
     return true;
   }
 

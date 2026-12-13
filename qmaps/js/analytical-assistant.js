@@ -30,8 +30,17 @@
     'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
   ];
 
+  const FAM_PALETTE = {
+    'ESSE': { hex: '#38BDF8', badge: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' },
+    'WIN': { hex: '#FBBF24', badge: 'bg-amber-500/20 text-amber-200 border-amber-400/50' },
+    'CLIMAX': { hex: '#FB923C', badge: 'bg-orange-500/20 text-orange-200 border-orange-400/50' },
+    'JUARA': { hex: '#60A5FA', badge: 'bg-blue-500/20 text-blue-200 border-blue-400/50' },
+    'OTHER TSPM': { hex: '#2DD4BF', badge: 'bg-teal-500/20 text-teal-200 border-teal-400/50' },
+    'OTHER PARTNER': { hex: '#FACC15', badge: 'bg-yellow-500/20 text-yellow-200 border-yellow-400/50' }
+  };
+
   // =========================================================================
-  // 1. PREDICTIVE ANALYTICS ENGINE (PUSAT RUMUS PREDIKSI - MUDAH DIUBAH)
+  // 1. PREDICTIVE ANALYTICS ENGINE (PUSAT RUMUS PREDIKSI)
   // =========================================================================
   const PREDICTIVE_ENGINE = {
     countWorkingDays(year, month1Based, upToDay = null) {
@@ -134,11 +143,35 @@
   }
 
   function formatDodBadgeHtml(item) {
-    if (!item || !item.hasDod) return `<span class="text-slate-400 text-[9.5px]">-</span>`;
+    if (!item || !item.hasDod) return `<span class="text-slate-400 text-[9px]">-</span>`;
     const sign = item.dodDelta >= 0 ? '+' : '';
     const cls = item.dodDelta >= 0 ? 'text-emerald-300' : 'text-rose-300';
     const arrow = item.dodDelta >= 0 ? '▲' : '▼';
-    return `<span class="${cls} font-bold text-[9.5px]">${arrow}${sign}${formatBioNumber(item.dodDelta)} (${sign}${item.dodPct.toFixed(0)}%)</span>`;
+    return `<span class="${cls} font-bold text-[9px]">${arrow}${sign}${formatBioNumber(item.dodDelta)} (${sign}${item.dodPct.toFixed(0)}%)</span>`;
+  }
+
+  function buildMultiSliceDonutSvg(slices, centerTopText, centerSubText, sizePx = 76) {
+    const r = 15.9155;
+    let cumulativePct = 0;
+    const activeSlices = (slices || []).filter(s => s.pct > 0.05);
+
+    const circlesSvg = activeSlices.map(s => {
+      const dash = s.pct;
+      const offset = 25 - cumulativePct;
+      cumulativePct += dash;
+      return `<circle cx="21" cy="21" r="${r}" fill="transparent" stroke="${s.color}" stroke-width="5.5"
+        stroke-dasharray="${dash.toFixed(2)} ${(100 - dash).toFixed(2)}"
+        stroke-dashoffset="${offset.toFixed(2)}"></circle>`;
+    }).join('');
+
+    return `
+      <svg viewBox="0 0 42 42" style="width:${sizePx}px;height:${sizePx}px;" class="shrink-0">
+        <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="rgba(148,163,184,0.18)" stroke-width="5.5"></circle>
+        ${circlesSvg}
+        <text x="21" y="20.2" text-anchor="middle" font-size="6.1" font-weight="800" fill="#FFFFFF">${centerTopText}</text>
+        <text x="21" y="25.8" text-anchor="middle" font-size="3.1" font-weight="700" fill="#BAE6FD">${centerSubText}</text>
+      </svg>
+    `;
   }
 
   function getIsoWeekInfo(isoDateStr) {
@@ -378,7 +411,7 @@
   }
 
   // =========================================================================
-  // 4. CSS & DOM INJECTION (TRANSPARENT HOLOGRAM + VOICE WAVE)
+  // 4. CSS & DOM INJECTION (PROPER VIEW-IN-FRAME 2-SLIDE HOLOGRAM)
   // =========================================================================
   function injectAssistantStyles() {
     if (document.getElementById('srRepHighlightStyles')) return;
@@ -390,17 +423,17 @@
         inset: 0;
         width: 100%;
         height: 100%;
-        z-index: 90;
+        z-index: 45;
         display: none;
         flex-direction: column;
         justify-content: flex-start;
         gap: 6px;
-        padding: 8px 14px 0 14px;
+        padding: 8px 12px 0 12px;
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
         text-rendering: optimizeLegibility;
-        background: radial-gradient(ellipse 80% 35% at 50% 100%, rgba(56, 189, 248, 0.24) 0%, rgba(14, 116, 144, 0.08) 45%, rgba(6, 14, 28, 0.28) 100%);
+        background: radial-gradient(ellipse 80% 35% at 50% 100%, rgba(56, 189, 248, 0.24) 0%, rgba(14, 116, 144, 0.08) 45%, rgba(6, 14, 28, 0.26) 100%);
         backdrop-filter: blur(2.5px);
         -webkit-backdrop-filter: blur(2.5px);
         overflow: hidden;
@@ -413,13 +446,13 @@
         background: linear-gradient(180deg, rgba(7, 17, 32, 0.90) 0%, rgba(10, 24, 44, 0.86) 100%);
         border: 1px solid rgba(56, 189, 248, 0.45);
         border-radius: 10px;
-        padding: 6px 10px;
+        padding: 5px 10px;
         box-shadow: 0 4px 18px rgba(2, 8, 20, 0.38);
       }
       .sr-holo-glass {
         position: relative;
         z-index: 2;
-        background: linear-gradient(165deg, rgba(11, 26, 46, 0.86) 0%, rgba(7, 17, 32, 0.91) 100%);
+        background: linear-gradient(165deg, rgba(11, 26, 46, 0.87) 0%, rgba(7, 17, 32, 0.92) 100%);
         border: 1px solid rgba(56, 189, 248, 0.44);
         box-shadow: 0 6px 20px rgba(2, 8, 20, 0.34), inset 0 1px 0 rgba(186, 230, 253, 0.22);
       }
@@ -482,7 +515,7 @@
         position: relative;
         z-index: 3;
         width: 100%;
-        height: 16px;
+        height: 15px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -492,7 +525,7 @@
       }
       .sr-projector-cone {
         width: 68%;
-        height: 11px;
+        height: 10px;
         background: conic-gradient(from 180deg at 50% 100%, transparent 125deg, rgba(125, 211, 252, 0.22) 162deg, rgba(224, 242, 254, 0.48) 180deg, rgba(125, 211, 252, 0.22) 198deg, transparent 235deg);
         filter: blur(2px);
       }
@@ -519,7 +552,10 @@
   function ensureAssistantOverlayDom() {
     if (document.getElementById('srRepHoloOverlay')) return;
     injectAssistantStyles();
-    const host = document.getElementById('appShell') || document.body;
+    const mainEl = document.querySelector('#appShell main');
+    if (mainEl) mainEl.classList.add('relative');
+    const host = mainEl || document.getElementById('appShell') || document.body;
+
     const waveBarsHtml = Array.from({ length: 18 }, (_, i) =>
       `<span class="sr-wave-bar" style="animation-delay:${(i * 0.08).toFixed(2)}s;"></span>`
     ).join('');
@@ -615,7 +651,7 @@
             </button>
             <button type="button" id="srRepSlideTab_2" onclick="QmapsAnalyticalAssistant.switchSlide(2, true, true)"
               class="px-3.5 py-1 rounded-full bg-slate-950/75 hover:bg-cyan-950/80 text-slate-200 hover:text-cyan-200 border border-cyan-500/35 font-semibold text-[11px] cursor-pointer transition-colors">
-              2. Brand, WH, CH &amp; Region Matrix
+              2. Brand, WH Pie &amp; Region WS / Non-WS
             </button>
           </div>
           <span id="srRepBaselineLegendPill" class="px-2.5 py-0.5 rounded-full bg-slate-950/85 border border-cyan-400/40 text-cyan-200 font-semibold text-[10px] sr-num">
@@ -722,71 +758,85 @@
             </div>
           </div>
 
-          <!-- SLIDE 2 -->
+          <!-- SLIDE 2: UNIFIED BRAND ALL, BRAND FAMILY PIE PER WH & REGION WS / NON WS -->
           <div id="srRepSlide_2" class="hidden flex-1 grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch min-h-0">
-            <div id="srRepSlide2Col1" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl p-3 flex flex-col justify-between overflow-hidden min-h-0">
-              <div class="flex items-center justify-between text-[11px] pb-1.5 border-b border-cyan-400/25 shrink-0">
-                <span class="font-extrabold text-cyan-200 uppercase tracking-wider">BY BRAND ALL (SEMUA SKU)</span>
-                <span id="srRepTop10ShareBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[9.5px] font-bold sr-num">Top 10: 0%</span>
+            <!-- KOLOM 1 (3 Cols): BY BRAND ALL & TOP 10 -->
+            <div id="srRepSlide2Col1" class="sr-pres-item sr-holo-glass lg:col-span-3 rounded-xl p-2.5 flex flex-col justify-between overflow-hidden min-h-0">
+              <div class="flex items-center justify-between text-[10.5px] pb-1 border-b border-cyan-400/25 shrink-0">
+                <span class="font-extrabold text-cyan-200 uppercase tracking-wider">BY BRAND ALL (SKU)</span>
+                <span id="srRepTop10ShareBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[9px] font-bold sr-num">Top 10: 0%</span>
               </div>
-              <div class="mt-1.5 grid grid-cols-3 gap-1.5 shrink-0 sr-num">
-                <div class="bg-slate-950/80 border border-amber-400/40 rounded-md p-1.5">
-                  <div class="text-[8.5px] text-amber-300 uppercase font-bold">👑 #1 LEADER</div>
-                  <div id="srRepS2TopBrandName" class="text-[10.5px] font-extrabold text-white truncate">-</div>
-                  <div id="srRepS2TopBrandVal" class="text-[9px] text-amber-200 font-semibold truncate">-</div>
-                </div>
+              <div class="mt-1.5 grid grid-cols-2 gap-1.5 shrink-0 sr-num">
                 <div class="bg-slate-950/80 border border-emerald-400/40 rounded-md p-1.5">
                   <div class="text-[8.5px] text-emerald-300 uppercase font-bold">▲ TOP 10 NAIK</div>
-                  <div id="srRepS2RiseBrandName" class="text-[10.5px] font-extrabold text-white truncate">-</div>
+                  <div id="srRepS2RiseBrandName" class="text-[10px] font-extrabold text-white truncate">-</div>
                   <div id="srRepS2RiseBrandVal" class="text-[9px] text-emerald-300 font-semibold truncate">-</div>
                 </div>
                 <div class="bg-slate-950/80 border border-rose-400/40 rounded-md p-1.5">
                   <div class="text-[8.5px] text-rose-300 uppercase font-bold">▼ TOP 10 TURUN</div>
-                  <div id="srRepS2DropBrandName" class="text-[10.5px] font-extrabold text-white truncate">-</div>
+                  <div id="srRepS2DropBrandName" class="text-[10px] font-extrabold text-white truncate">-</div>
                   <div id="srRepS2DropBrandVal" class="text-[9px] text-rose-300 font-semibold truncate">-</div>
                 </div>
               </div>
-              <div id="srRepAllBrandListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-2 pr-1 sr-num"></div>
+              <div id="srRepAllBrandListBox" class="flex-1 overflow-y-auto space-y-1 mt-1.5 pr-1 sr-num"></div>
             </div>
 
-            <div id="srRepSlide2Col2" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl p-3 flex flex-col justify-between overflow-hidden min-h-0">
-              <div class="flex-1 flex flex-col min-h-0 overflow-hidden">
-                <div class="flex items-center justify-between text-[10.5px] pb-1 border-b border-cyan-400/25 shrink-0">
-                  <span class="font-extrabold text-amber-300 uppercase tracking-wide">BRAND FAMILY PER WAREHOUSE</span>
-                  <span class="text-[9.5px] text-cyan-200 font-bold">ESSE • WIN • CLIMAX • JUARA</span>
-                </div>
-                <div id="srRepWhBrandFamMatrixBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 sr-num"></div>
+            <!-- KOLOM 2 (4 Cols): BRAND FAMILY PIE CHART PER WAREHOUSE + WH DoD -->
+            <div id="srRepSlide2Col2" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl p-2.5 flex flex-col justify-between overflow-hidden min-h-0">
+              <div class="flex items-center justify-between text-[10.5px] pb-1 border-b border-cyan-400/25 shrink-0">
+                <span class="font-extrabold text-amber-300 uppercase tracking-wide">BRAND FAMILY PIE PER WAREHOUSE</span>
+                <span id="srRepAllWhDodBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[9px] font-bold sr-num">0 WH</span>
               </div>
-              <div class="mt-2 pt-2 border-t border-cyan-400/25 flex-1 flex flex-col min-h-0 overflow-hidden">
-                <div class="flex items-center justify-between text-[10.5px] mb-1 shrink-0">
-                  <span class="font-extrabold text-cyan-200 uppercase tracking-wide">BY WAREHOUSE (DoD INSIGHT)</span>
-                  <span id="srRepAllWhDodBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[9px] font-bold sr-num">All WH: -</span>
-                </div>
-                <div id="srRepWhDetailListBox" class="flex-1 overflow-y-auto space-y-1.5 pr-1 sr-num"></div>
-              </div>
+              <!-- Grid Pie Chart per Warehouse mengisi penuh kartu -->
+              <div id="srRepWhBrandFamPieGrid" class="flex-1 overflow-y-auto flex flex-col justify-between gap-2 mt-1.5 pr-1 sr-num"></div>
             </div>
 
-            <div id="srRepSlide2Col3" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl p-3 flex flex-col justify-between overflow-hidden min-h-0">
-              <div class="flex-1 flex flex-col min-h-0 overflow-hidden">
-                <div class="flex items-center justify-between gap-1 pb-1 border-b border-cyan-400/25 shrink-0">
-                  <span class="text-[10.5px] font-extrabold text-cyan-200 uppercase tracking-wide">BY REGION (DoD INSIGHT)</span>
-                  <span id="srRepAllRegDodBadge" class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-300/50 text-cyan-100 text-[9px] font-bold sr-num">All Reg: -</span>
+            <!-- KOLOM 3 (5 Cols): ALL REGION WS vs ALL REGION NON WS + TOP 3 & BOTTOM 3 + CH -->
+            <div id="srRepSlide2Col3" class="sr-pres-item sr-holo-glass lg:col-span-5 rounded-xl p-2.5 flex flex-col justify-between overflow-hidden min-h-0">
+              <!-- Baris Atas: Dua Kolom Penuh All Region WS vs All Region NON WS (Tidak Terpotong) -->
+              <div class="flex-1 grid grid-cols-2 gap-2 min-h-0 overflow-hidden">
+                <!-- Sub-Kolom Kiri: ALL REGION WS -->
+                <div class="bg-slate-950/65 border border-sky-400/35 rounded-lg p-2 flex flex-col min-h-0 overflow-hidden">
+                  <div class="flex items-center justify-between pb-1 border-b border-sky-400/25 shrink-0">
+                    <span class="text-[10px] font-extrabold text-sky-300 uppercase">ALL REGION WS</span>
+                    <span id="srRepRegWsTotalBadge" class="text-[9.5px] font-bold text-white sr-num">0,00</span>
+                  </div>
+                  <div id="srRepAllRegWsListBox" class="flex-1 overflow-y-auto space-y-1 mt-1 pr-0.5 sr-num"></div>
                 </div>
-                <div id="srRepRegDetailListBox" class="flex-1 overflow-y-auto space-y-1 mt-1.5 pr-1 sr-num"></div>
+
+                <!-- Sub-Kolom Kanan: ALL REGION NON WS -->
+                <div class="bg-slate-950/65 border border-amber-400/35 rounded-lg p-2 flex flex-col min-h-0 overflow-hidden">
+                  <div class="flex items-center justify-between pb-1 border-b border-amber-400/25 shrink-0">
+                    <span class="text-[10px] font-extrabold text-amber-300 uppercase">ALL REGION NON WS</span>
+                    <span id="srRepRegNonWsTotalBadge" class="text-[9.5px] font-bold text-white sr-num">0,00</span>
+                  </div>
+                  <div id="srRepAllRegNonWsListBox" class="flex-1 overflow-y-auto space-y-1 mt-1 pr-0.5 sr-num"></div>
+                </div>
               </div>
-              <div class="mt-1.5 pt-1.5 border-t border-cyan-400/25 grid grid-cols-2 gap-2 shrink-0 sr-num">
-                <div class="bg-slate-950/80 border border-sky-400/35 rounded-md p-2">
-                  <div class="text-[9.5px] font-extrabold text-sky-300 uppercase mb-1">TOP 5 REG WS</div>
-                  <div id="srRepTop5RegWsBox" class="space-y-0.5 text-[9.5px]"></div>
+
+              <!-- Baris Tengah: Matrix Top 3 & Bottom 3 (WS & NON WS) -->
+              <div class="mt-1.5 pt-1.5 border-t border-cyan-400/25 grid grid-cols-2 lg:grid-cols-4 gap-1.5 shrink-0 sr-num">
+                <div class="bg-slate-950/80 border border-sky-400/30 rounded-md p-1.5">
+                  <div class="text-[8.5px] font-extrabold text-sky-300 uppercase mb-0.5">▲ TOP 3 WS</div>
+                  <div id="srRepTop3WsBox" class="space-y-0.5 text-[9px]"></div>
                 </div>
-                <div class="bg-slate-950/80 border border-amber-400/35 rounded-md p-2">
-                  <div class="text-[9.5px] font-extrabold text-amber-300 uppercase mb-1">TOP 5 REG NON WS</div>
-                  <div id="srRepTop5RegNonWsBox" class="space-y-0.5 text-[9.5px]"></div>
+                <div class="bg-slate-950/80 border border-rose-400/30 rounded-md p-1.5">
+                  <div class="text-[8.5px] font-extrabold text-rose-300 uppercase mb-0.5">▼ BOTTOM 3 WS</div>
+                  <div id="srRepBot3WsBox" class="space-y-0.5 text-[9px]"></div>
+                </div>
+                <div class="bg-slate-950/80 border border-amber-400/30 rounded-md p-1.5">
+                  <div class="text-[8.5px] font-extrabold text-amber-300 uppercase mb-0.5">▲ TOP 3 NON WS</div>
+                  <div id="srRepTop3NonWsBox" class="space-y-0.5 text-[9px]"></div>
+                </div>
+                <div class="bg-slate-950/80 border border-rose-400/30 rounded-md p-1.5">
+                  <div class="text-[8.5px] font-extrabold text-rose-300 uppercase mb-0.5">▼ BOTTOM 3 NON WS</div>
+                  <div id="srRepBot3NonWsBox" class="space-y-0.5 text-[9px]"></div>
                 </div>
               </div>
+
+              <!-- Baris Bawah: Channel (CH) DoD Ringkas -->
               <div class="mt-1.5 pt-1.5 border-t border-cyan-400/25 shrink-0">
-                <div class="text-[9.5px] font-extrabold text-emerald-300 uppercase mb-1">BY CHANNEL (CH) &amp; FACTORY DoD</div>
-                <div id="srRepS2ChDetailBox" class="space-y-1 text-[10px] sr-num"></div>
+                <div id="srRepS2ChDetailBox" class="grid grid-cols-2 gap-1.5 text-[10px] sr-num"></div>
               </div>
             </div>
           </div>
@@ -813,7 +863,7 @@
       sumWin, sumClimax, sumOtherPartner,
       dailyBioMap, dateFrom, dateTo, periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
       eomProj, topRisingBrand, topDecliningBrand, top10SharePct, familyGrowthMap,
-      chList, regionList, whList, allBrandList, whBrandFamList, regWsList, regNonWsList, filterInfo
+      chList, whList, allBrandList, whBrandFamList, regWsList, regNonWsList, filterInfo
     } = m;
 
     const baseTotal = sumBio || 1;
@@ -862,7 +912,6 @@
         : `${eomProj.elapsedWD}/${eomProj.totalWD} WD • Avg ${formatBioNumber(eomProj.avgPerWd)}/WD`;
     }
 
-    // Header Rising & Declining Badges
     const risingInline = document.getElementById('srRepRisingInlineBadge');
     const decliningInline = document.getElementById('srRepDecliningInlineBadge');
     const risingFooterTxt = document.getElementById('srRepRisingBrandText');
@@ -881,7 +930,7 @@
       if (decliningFooterTxt) decliningFooterTxt.textContent = downStr;
     }
 
-    // Enlarged Donut Pie Chart (112px) & Larger Fonts
+    // Enlarged Donut Pie Chart Slide 1
     const factoryTotal = (sumTspm + sumPartner) || sumBio || 0;
     const pctTspm = factoryTotal > 0 ? (sumTspm / factoryTotal) * 100 : 0;
     const pctPartner = factoryTotal > 0 ? (sumPartner / factoryTotal) * 100 : 0;
@@ -893,26 +942,22 @@
     if (legendPartner) legendPartner.textContent = `PARTNER: ${formatBioNumber(sumPartner)} (${formatPercent(pctPartner)})`;
 
     if (pieBox) {
-      const r = 15.9155;
+      const donutSvg = buildMultiSliceDonutSvg(
+        [
+          { color: '#38BDF8', pct: pctTspm },
+          { color: '#FBBF24', pct: pctPartner }
+        ],
+        formatBioNumber(sumBio),
+        'TOTAL BIO',
+        112
+      );
       pieBox.innerHTML = `
         <div class="flex items-center justify-center gap-4 w-full sr-num">
           <div class="text-right leading-tight shrink-0">
             <div class="text-[10.5px] font-extrabold text-cyan-100 uppercase">PARTNER</div>
             <div class="font-black text-[14.5px] text-amber-300">${formatPercent(pctPartner)}</div>
           </div>
-          <svg viewBox="0 0 42 42" class="w-[112px] h-[112px] shrink-0">
-            <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="rgba(148,163,184,0.22)" stroke-width="5.2"></circle>
-            ${factoryTotal > 0 ? `
-              <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#FBBF24" stroke-width="5.2"
-                stroke-dasharray="${pctPartner.toFixed(2)} ${(100 - pctPartner).toFixed(2)}"
-                stroke-dashoffset="${(25 - pctTspm).toFixed(2)}"></circle>
-              <circle cx="21" cy="21" r="${r}" fill="transparent" stroke="#38BDF8" stroke-width="5.2"
-                stroke-dasharray="${pctTspm.toFixed(2)} ${(100 - pctTspm).toFixed(2)}"
-                stroke-dashoffset="25"></circle>
-            ` : ''}
-            <text x="21" y="20.2" text-anchor="middle" font-size="6.5" font-weight="800" fill="#FFFFFF">${formatBioNumber(sumBio)}</text>
-            <text x="21" y="26" text-anchor="middle" font-size="3.5" font-weight="700" fill="#BAE6FD">TOTAL BIO</text>
-          </svg>
+          ${donutSvg}
           <div class="text-left leading-tight shrink-0">
             <div class="text-[10.5px] font-extrabold text-cyan-100 uppercase">TSPM</div>
             <div class="font-black text-[14.5px] text-cyan-300">${formatPercent(pctTspm)}</div>
@@ -1112,15 +1157,12 @@
       `;
     }
 
-    // SLIDE 2 RENDERING
+    // =========================================================================
+    // SLIDE 2 RENDERING (PROPER & PENUH TANPA RUANG KOSONG)
+    // =========================================================================
     const top10ShareBadge = document.getElementById('srRepTop10ShareBadge');
     if (top10ShareBadge) top10ShareBadge.textContent = `Top 10: ${formatPercent(top10SharePct || 0)}`;
 
-    if (allBrandList && allBrandList.length > 0) {
-      const b1 = allBrandList[0];
-      document.getElementById('srRepS2TopBrandName').textContent = b1.name;
-      document.getElementById('srRepS2TopBrandVal').textContent = `${formatBioNumber(b1.bio)} (${formatPercent((b1.bio / baseTotal) * 100)})`;
-    }
     if (topRisingBrand) {
       document.getElementById('srRepS2RiseBrandName').textContent = `#${topRisingBrand.rank} ${topRisingBrand.brand}`;
       document.getElementById('srRepS2RiseBrandVal').textContent = topRisingBrand.isSingleDay
@@ -1140,117 +1182,145 @@
         const badgeCls = isTspm ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' : 'bg-amber-500/20 text-amber-200 border-amber-400/50';
         const barCls = isTspm ? 'bg-gradient-to-r from-cyan-400 to-blue-400' : 'bg-gradient-to-r from-amber-400 to-orange-400';
         return `
-          <div class="bg-slate-950/70 border border-cyan-500/25 rounded-md px-2.5 py-1.5 flex items-center gap-2 text-[10.5px]">
-            <span class="w-6 font-extrabold text-cyan-200/80 shrink-0">#${idx + 1}</span>
-            <span class="w-36 font-bold text-white truncate shrink-0" title="${b.name}">${b.name}</span>
-            <span class="px-1.5 py-0 text-[8.5px] font-extrabold border rounded-xs shrink-0 ${badgeCls}">${b.factory}</span>
+          <div class="bg-slate-950/70 border border-cyan-500/25 rounded-md px-2 py-1.5 flex items-center gap-1.5 text-[10px]">
+            <span class="w-5 font-extrabold text-cyan-200/80 shrink-0">#${idx + 1}</span>
+            <span class="w-28 font-bold text-white truncate shrink-0" title="${b.name}">${b.name}</span>
+            <span class="px-1 py-0 text-[8px] font-extrabold border rounded-xs shrink-0 ${badgeCls}">${b.factory}</span>
             <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
               <div class="h-full ${barCls} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
             </div>
-            ${formatDodBadgeHtml(b)}
-            <span class="w-24 text-right font-extrabold text-amber-300 shrink-0">${formatBioNumber(b.bio)} (${formatPercent(pct)})</span>
+            <span class="w-20 text-right font-extrabold text-amber-300 shrink-0">${formatBioNumber(b.bio)} (${pct.toFixed(0)}%)</span>
           </div>
         `;
       }).join('');
     }
 
-    const whBrandFamBox = document.getElementById('srRepWhBrandFamMatrixBox');
-    if (whBrandFamBox) {
-      const famColors = { ESSE: 'bg-cyan-400', WIN: 'bg-amber-400', CLIMAX: 'bg-orange-400', JUARA: 'bg-blue-400', 'OTHER TSPM': 'bg-sky-300', 'OTHER PARTNER': 'bg-yellow-300' };
-      whBrandFamBox.innerHTML = (whBrandFamList || []).map((w, idx) => {
-        const whSharePct = (w.bio / baseTotal) * 100;
-        const segBars = w.famShares.map(fs => `<div class="${famColors[fs.fam] || 'bg-slate-400'} h-full" style="width:${fs.pct.toFixed(1)}%"></div>`).join('');
-        const chips = w.famShares.filter(fs => fs.bio > 0).map(fs =>
-          `<span class="px-1.5 py-0.2 rounded-xs bg-slate-900 border border-slate-700 text-slate-200 text-[9.5px] font-semibold">${fs.fam}: <b class="text-white">${formatBioNumber(fs.bio)}</b> (${fs.pct.toFixed(0)}%)</span>`
-        ).join('');
-        return `
-          <div class="bg-slate-950/75 border border-amber-400/25 rounded-md p-2 flex flex-col gap-1.5">
-            <div class="flex items-center justify-between text-[11px]">
-              <span class="font-extrabold text-white truncate">#${idx + 1} ${w.name}</span>
-              <span class="font-extrabold text-amber-300 shrink-0">${formatBioNumber(w.bio)} Bio (${formatPercent(whSharePct)})</span>
-            </div>
-            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden flex">${segBars}</div>
-            <div class="flex flex-wrap gap-1">${chips}</div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    const whDetailBox = document.getElementById('srRepWhDetailListBox');
+    // KOLOM 2 SLIDE 2: PIE CHART BRAND FAMILY PER MASING-MASING WAREHOUSE (PENUH PROPORSIONAL)
+    const whPieGrid = document.getElementById('srRepWhBrandFamPieGrid');
     const allWhDodEl = document.getElementById('srRepAllWhDodBadge');
-    if (allWhDodEl) allWhDodEl.textContent = `${(whList || []).length} Active WH`;
-    if (whDetailBox) {
-      whDetailBox.innerHTML = (whList || []).map((w, idx) => {
-        const pct = (w.bio / baseTotal) * 100;
-        return `
-          <div class="bg-slate-950/70 border border-cyan-500/25 rounded-md px-2.5 py-1.5 flex flex-col gap-1">
-            <div class="flex items-center justify-between gap-1 text-[10.5px]">
-              <span class="font-bold text-white truncate">#${idx + 1} ${w.name}</span>
-              <div class="flex items-center gap-2 shrink-0">
-                ${formatDodBadgeHtml(w)}
-                <span class="font-extrabold text-emerald-300">${formatBioNumber(w.bio)} (${formatPercent(pct)})</span>
-              </div>
-            </div>
-            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-              <div class="h-full bg-gradient-to-r from-emerald-400 to-amber-300 rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
+    if (allWhDodEl) allWhDodEl.textContent = `${(whBrandFamList || []).length} Active WH`;
 
-    const regDetailBox = document.getElementById('srRepRegDetailListBox');
-    const allRegDodEl = document.getElementById('srRepAllRegDodBadge');
-    if (allRegDodEl) allRegDodEl.textContent = `${(regionList || []).length} Regions`;
-    if (regDetailBox) {
-      regDetailBox.innerHTML = (regionList || []).map((rg, idx) => {
-        const pct = (rg.bio / baseTotal) * 100;
+    if (whPieGrid) {
+      const whMapByName = {};
+      (whList || []).forEach(w => { whMapByName[w.name] = w; });
+
+      whPieGrid.innerHTML = (whBrandFamList || []).map((w, idx) => {
+        const whSharePct = (w.bio / baseTotal) * 100;
+        const whStat = whMapByName[w.name];
+        const slices = w.famShares.map(fs => ({
+          color: (FAM_PALETTE[fs.fam] && FAM_PALETTE[fs.fam].hex) || '#94A3B8',
+          pct: fs.pct
+        }));
+        const pieSvg = buildMultiSliceDonutSvg(slices, formatBioNumber(w.bio), `${whSharePct.toFixed(1)}% WH`, 84);
+
+        const legendItems = w.famShares.filter(fs => fs.bio > 0).map(fs => {
+          const hex = (FAM_PALETTE[fs.fam] && FAM_PALETTE[fs.fam].hex) || '#94A3B8';
+          return `
+            <div class="flex items-center justify-between gap-1 text-[10px]">
+              <span class="flex items-center gap-1 font-bold text-slate-200 truncate">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${hex};"></span>
+                <span class="truncate">${fs.fam}</span>
+              </span>
+              <span class="font-extrabold text-white shrink-0">${formatBioNumber(fs.bio)} <span class="text-cyan-200">(${fs.pct.toFixed(0)}%)</span></span>
+            </div>
+          `;
+        }).join('');
+
         return `
-          <div class="bg-slate-950/70 border border-cyan-500/25 rounded-md px-2 py-1 flex flex-col gap-0.5">
-            <div class="flex items-center justify-between gap-1 text-[10.5px]">
-              <span class="font-bold text-white truncate">#${idx + 1} ${rg.name} (${rg.whCount || 0} WH)</span>
+          <div class="flex-1 bg-slate-950/75 border border-amber-400/30 rounded-lg px-3 py-2 flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-1 pb-1 border-b border-slate-800">
+              <span class="text-[11.5px] font-extrabold text-amber-300 truncate">#${idx + 1} ${w.name}</span>
               <div class="flex items-center gap-1.5 shrink-0">
-                ${formatDodBadgeHtml(rg)}
-                <span class="font-extrabold text-amber-200">${formatBioNumber(rg.bio)} (${formatPercent(pct)})</span>
+                ${whStat ? formatDodBadgeHtml(whStat) : ''}
+                <span class="text-[10.5px] font-black text-white">${formatBioNumber(w.bio)} Bio</span>
               </div>
             </div>
-            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-              <div class="h-full bg-gradient-to-r from-cyan-400 to-blue-400 rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+            <div class="flex items-center gap-3 my-auto pt-1.5">
+              ${pieSvg}
+              <div class="flex-1 space-y-1 min-w-0">
+                ${legendItems}
+              </div>
             </div>
           </div>
         `;
-      }).join('');
+      }).join('') || `<div class="text-slate-300 text-[11px] text-center py-8">Tidak ada data Warehouse</div>`;
     }
 
-    const top5WsBox = document.getElementById('srRepTop5RegWsBox');
-    const top5NonWsBox = document.getElementById('srRepTop5RegNonWsBox');
-    if (top5WsBox) {
-      const wsTot = (regWsList || []).reduce((a, b) => a + b.bio, 0) || 1;
-      top5WsBox.innerHTML = (regWsList || []).slice(0, 5).map((r, i) => `
-        <div class="flex items-center justify-between gap-1">
-          <span class="text-slate-200 font-bold truncate">#${i + 1} ${r.name}</span>
-          <span class="text-sky-300 font-extrabold shrink-0">${formatBioNumber(r.bio)} (${((r.bio / wsTot) * 100).toFixed(0)}%)</span>
-        </div>
-      `).join('') || `<div class="text-slate-400">-</div>`;
+    // KOLOM 3 SLIDE 2: ALL REGION WS vs ALL REGION NON WS + TOP 3 & BOTTOM 3 + CH
+    const wsTot = (regWsList || []).reduce((a, b) => a + b.bio, 0);
+    const nonWsTot = (regNonWsList || []).reduce((a, b) => a + b.bio, 0);
+    const wsTotBadge = document.getElementById('srRepRegWsTotalBadge');
+    const nonWsTotBadge = document.getElementById('srRepRegNonWsTotalBadge');
+    if (wsTotBadge) wsTotBadge.textContent = `${formatBioNumber(wsTot)} (${((wsTot / baseTotal) * 100).toFixed(0)}%)`;
+    if (nonWsTotBadge) nonWsTotBadge.textContent = `${formatBioNumber(nonWsTot)} (${((nonWsTot / baseTotal) * 100).toFixed(0)}%)`;
+
+    const allRegWsBox = document.getElementById('srRepAllRegWsListBox');
+    if (allRegWsBox) {
+      const safeWsTot = wsTot || 1;
+      allRegWsBox.innerHTML = (regWsList || []).map((rg, idx) => {
+        const pct = (rg.bio / safeWsTot) * 100;
+        return `
+          <div class="bg-slate-900/80 border border-sky-500/20 rounded-xs px-2 py-1 flex items-center justify-between gap-1 text-[10px]">
+            <span class="font-bold text-white truncate">#${idx + 1} ${rg.name}</span>
+            <div class="flex items-center gap-1 shrink-0">
+              ${formatDodBadgeHtml(rg)}
+              <span class="font-extrabold text-sky-300">${formatBioNumber(rg.bio)} (${pct.toFixed(0)}%)</span>
+            </div>
+          </div>
+        `;
+      }).join('') || `<div class="text-slate-400 text-[10px] text-center py-4">-</div>`;
     }
-    if (top5NonWsBox) {
-      const nonWsTot = (regNonWsList || []).reduce((a, b) => a + b.bio, 0) || 1;
-      top5NonWsBox.innerHTML = (regNonWsList || []).slice(0, 5).map((r, i) => `
-        <div class="flex items-center justify-between gap-1">
-          <span class="text-slate-200 font-bold truncate">#${i + 1} ${r.name}</span>
-          <span class="text-amber-300 font-extrabold shrink-0">${formatBioNumber(r.bio)} (${((r.bio / nonWsTot) * 100).toFixed(0)}%)</span>
-        </div>
-      `).join('') || `<div class="text-slate-400">-</div>`;
+
+    const allRegNonWsBox = document.getElementById('srRepAllRegNonWsListBox');
+    if (allRegNonWsBox) {
+      const safeNonWsTot = nonWsTot || 1;
+      allRegNonWsBox.innerHTML = (regNonWsList || []).map((rg, idx) => {
+        const pct = (rg.bio / safeNonWsTot) * 100;
+        return `
+          <div class="bg-slate-900/80 border border-amber-500/20 rounded-xs px-2 py-1 flex items-center justify-between gap-1 text-[10px]">
+            <span class="font-bold text-white truncate">#${idx + 1} ${rg.name}</span>
+            <div class="flex items-center gap-1 shrink-0">
+              ${formatDodBadgeHtml(rg)}
+              <span class="font-extrabold text-amber-300">${formatBioNumber(rg.bio)} (${pct.toFixed(0)}%)</span>
+            </div>
+          </div>
+        `;
+      }).join('') || `<div class="text-slate-400 text-[10px] text-center py-4">-</div>`;
     }
+
+    // TOP 3 & BOTTOM 3 (WS & NON WS)
+    const renderMiniRankRows = (arr, colorCls) => {
+      if (!arr || arr.length === 0) return `<div class="text-slate-400">-</div>`;
+      return arr.map(r => `
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-slate-200 font-bold truncate">${r.name}</span>
+          <span class="${colorCls} font-extrabold shrink-0">${formatBioNumber(r.bio)}</span>
+        </div>
+      `).join('');
+    };
+
+    const top3Ws = (regWsList || []).slice(0, 3);
+    const bot3Ws = (regWsList || []).length > 3 ? (regWsList || []).slice(-3).reverse() : (regWsList || []).slice().reverse();
+    const top3NonWs = (regNonWsList || []).slice(0, 3);
+    const bot3NonWs = (regNonWsList || []).length > 3 ? (regNonWsList || []).slice(-3).reverse() : (regNonWsList || []).slice().reverse();
+
+    const elTop3Ws = document.getElementById('srRepTop3WsBox');
+    const elBot3Ws = document.getElementById('srRepBot3WsBox');
+    const elTop3NonWs = document.getElementById('srRepTop3NonWsBox');
+    const elBot3NonWs = document.getElementById('srRepBot3NonWsBox');
+    if (elTop3Ws) elTop3Ws.innerHTML = renderMiniRankRows(top3Ws, 'text-sky-300');
+    if (elBot3Ws) elBot3Ws.innerHTML = renderMiniRankRows(bot3Ws, 'text-rose-300');
+    if (elTop3NonWs) elTop3NonWs.innerHTML = renderMiniRankRows(top3NonWs, 'text-amber-300');
+    if (elBot3NonWs) elBot3NonWs.innerHTML = renderMiniRankRows(bot3NonWs, 'text-rose-300');
 
     const s2ChBox = document.getElementById('srRepS2ChDetailBox');
     if (s2ChBox) {
       s2ChBox.innerHTML = (chList || []).map(c => {
         const pct = (c.bio / baseTotal) * 100;
         return `
-          <div class="bg-slate-950/75 border border-emerald-500/25 rounded-md px-2.5 py-1 flex items-center justify-between gap-1 text-[10.5px]">
+          <div class="bg-slate-950/80 border border-emerald-500/30 rounded-md px-2.5 py-1 flex items-center justify-between gap-1 text-[10px]">
             <span class="font-extrabold text-white truncate">${c.name} (${pct.toFixed(0)}%)</span>
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1.5 shrink-0">
               ${formatDodBadgeHtml(c)}
               <span class="font-extrabold text-emerald-300">${formatBioNumber(c.bio)}</span>
             </div>
@@ -1345,7 +1415,7 @@
       sumTspm, sumPartner,
       dailyBioMap, dateFrom, dateTo, periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
       eomProj, topRisingBrand, topDecliningBrand, top10SharePct,
-      chList, regionList, whList, allBrandList, regWsList, regNonWsList, filterInfo
+      chList, whList, allBrandList, regWsList, regNonWsList, filterInfo
     } = m;
 
     const segments = [];
@@ -1425,31 +1495,45 @@
     if (trendText) segments.push({ slide: 1, targetId: 'srRepTrendPanel', text: trendText });
 
     if (allBrandList && allBrandList.length > 0) {
-      const b1 = allBrandList[0];
-      let p1Text = `Beralih ke slide kedua, dari ${allBrandList.length} merek aktif, sepuluh besar menyumbang ${top10SharePct.toFixed(1).replace('.', ',')} persen dan dipimpin ${b1.name} sebesar ${formatSpokenIndonesianNumber(b1.bio, 2)} bio.`;
+      let p1Text = `Beralih ke slide kedua, dari ${allBrandList.length} merek aktif, sepuluh besar menyumbang ${top10SharePct.toFixed(1).replace('.', ',')} persen total volume.`;
       if (topRisingBrand && !topRisingBrand.isSingleDay) {
-        p1Text += ` Merek paling naik adalah ${topRisingBrand.brand} sebesar ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio,`;
+        p1Text += ` Merek yang mengalami kenaikan tertinggi adalah ${topRisingBrand.brand} sebesar ${formatSpokenIndonesianNumber(topRisingBrand.delta, 2)} bio,`;
       }
       if (topDecliningBrand && !topDecliningBrand.isSingleDay) {
-        p1Text += ` sedangkan yang turun adalah ${topDecliningBrand.brand} sebesar ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio.`;
+        p1Text += ` sedangkan yang mengalami penurunan adalah ${topDecliningBrand.brand} sebesar ${formatSpokenIndonesianNumber(Math.abs(topDecliningBrand.delta), 2)} bio.`;
       }
       segments.push({ slide: 2, targetId: 'srRepSlide2Col1', text: p1Text });
     }
 
+    // Analisis Warehouse: Fokus hanya pada dinamika naik & turun (tanpa kata "dipimpin oleh")
     if (whList && whList.length > 0) {
-      segments.push({
-        slide: 2,
-        targetId: 'srRepSlide2Col2',
-        text: `Pada rincian brand family per warehouse, kontribusi terbesar dipimpin oleh ${whList[0].name} sebesar ${formatSpokenIndonesianNumber(whList[0].bio, 2)} bio.`
-      });
+      const risingWh = whList.filter(w => w.hasDod && w.dodDelta > 0).sort((a, b) => b.dodDelta - a.dodDelta);
+      const droppingWh = whList.filter(w => w.hasDod && w.dodDelta < 0).sort((a, b) => a.dodDelta - b.dodDelta);
+      let whText = `Pada komposisi brand family dan pergerakan day over day warehouse,`;
+      if (risingWh.length > 0) {
+        whText += ` ${risingWh[0].name} mencatat kenaikan harian sebesar ${formatSpokenIndonesianNumber(risingWh[0].dodDelta, 2)} bio atau ${Math.abs(risingWh[0].dodPct).toFixed(1).replace('.', ',')} persen`;
+        if (droppingWh.length > 0) {
+          whText += `, sementara ${droppingWh[0].name} mengalami penyesuaian turun sebesar ${formatSpokenIndonesianNumber(Math.abs(droppingWh[0].dodDelta), 2)} bio.`;
+        } else {
+          whText += `.`;
+        }
+      } else if (droppingWh.length > 0) {
+        whText += ` ${droppingWh[0].name} mengalami penurunan harian sebesar ${formatSpokenIndonesianNumber(Math.abs(droppingWh[0].dodDelta), 2)} bio atau ${Math.abs(droppingWh[0].dodPct).toFixed(1).replace('.', ',')} persen.`;
+      } else {
+        whText += ` volume ${whList[0].name} tercatat sebesar ${formatSpokenIndonesianNumber(whList[0].bio, 2)} bio dengan dominasi keluarga Esse.`;
+      }
+      segments.push({ slide: 2, targetId: 'srRepSlide2Col2', text: whText });
     }
 
-    if (regionList && regionList.length > 0) {
-      let regText = `Dan pada analisis wilayah dan channel, kontributor region tertinggi adalah ${regionList[0].name} sebesar ${formatSpokenIndonesianNumber(regionList[0].bio, 2)} bio.`;
-      if (regWsList && regWsList.length > 0) regText += ` Segmen region WS dipimpin ${regWsList[0].name},`;
-      if (regNonWsList && regNonWsList.length > 0) regText += ` sedangkan region non WS dipimpin ${regNonWsList[0].name}.`;
-      segments.push({ slide: 2, targetId: 'srRepSlide2Col3', text: regText });
+    // Analisis Region WS & NON WS (Top 3 & Bottom 3)
+    let regText = `Dan pada pemisahan wilayah WS serta non WS,`;
+    if (regWsList && regWsList.length > 0) {
+      regText += ` tiga besar region WS ditempati ${regWsList.slice(0, 3).map(r => r.name).join(', ')},`;
     }
+    if (regNonWsList && regNonWsList.length > 0) {
+      regText += ` sedangkan tiga besar region non WS ditempati ${regNonWsList.slice(0, 3).map(r => r.name).join(', ')}.`;
+    }
+    segments.push({ slide: 2, targetId: 'srRepSlide2Col3', text: regText });
 
     return segments;
   }
@@ -1477,7 +1561,7 @@
 
     ctx.fillStyle = '#FFFFFF';
     ctx.font = 'bold 17px Inter, sans-serif';
-    ctx.fillText(slideIdx === 1 ? '1. OVERVIEW, WORKING DAY EOM & TREND' : '2. BRAND, WAREHOUSE, CHANNEL & REGION MATRIX', 40, 58);
+    ctx.fillText(slideIdx === 1 ? '1. OVERVIEW, WORKING DAY EOM & TREND' : '2. BRAND, WH PIE & REGION WS / NON WS', 40, 58);
 
     if (wavePhase > 0) {
       for (let b = 0; b < 7; b++) {
@@ -1595,7 +1679,7 @@
         ctx.textAlign = 'left';
       });
 
-      drawBox(24 + cW + 12, py, cW, ph, 'BRAND FAMILY PER WH & ALL WH DoD');
+      drawBox(24 + cW + 12, py, cW, ph, 'BRAND FAMILY PER WAREHOUSE');
       (m.whBrandFamList || []).slice(0, 6).forEach((w, idx) => {
         const ry = py + 50 + idx * 72;
         ctx.fillStyle = '#FDE68A';
@@ -1607,11 +1691,11 @@
         ctx.fillText(topFamsStr || '-', 36 + cW + 12, ry + 18);
       });
 
-      drawBox(24 + (cW + 12) * 2, py, cW, ph, 'REGION (WS/NON WS) & CHANNEL (CH) DoD');
+      drawBox(24 + (cW + 12) * 2, py, cW, ph, 'REGION WS & NON WS (TOP 3 & BOTTOM 3)');
       ctx.fillStyle = '#38BDF8';
       ctx.font = 'bold 11.5px Inter, sans-serif';
-      ctx.fillText('TOP 5 REGION WS:', 36 + (cW + 12) * 2, py + 48);
-      (m.regWsList || []).slice(0, 5).forEach((r, idx) => {
+      ctx.fillText('TOP 3 REGION WS:', 36 + (cW + 12) * 2, py + 48);
+      (m.regWsList || []).slice(0, 3).forEach((r, idx) => {
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '11.5px monospace';
         ctx.fillText(`#${idx + 1} ${r.name}: ${formatBioNumber(r.bio)} Bio`, 36 + (cW + 12) * 2, py + 68 + idx * 22);
@@ -1619,20 +1703,20 @@
 
       ctx.fillStyle = '#FBBF24';
       ctx.font = 'bold 11.5px Inter, sans-serif';
-      ctx.fillText('TOP 5 REGION NON WS:', 36 + (cW + 12) * 2, py + 196);
-      (m.regNonWsList || []).slice(0, 5).forEach((r, idx) => {
+      ctx.fillText('TOP 3 REGION NON WS:', 36 + (cW + 12) * 2, py + 158);
+      (m.regNonWsList || []).slice(0, 3).forEach((r, idx) => {
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '11.5px monospace';
-        ctx.fillText(`#${idx + 1} ${r.name}: ${formatBioNumber(r.bio)} Bio`, 36 + (cW + 12) * 2, py + 216 + idx * 22);
+        ctx.fillText(`#${idx + 1} ${r.name}: ${formatBioNumber(r.bio)} Bio`, 36 + (cW + 12) * 2, py + 178 + idx * 22);
       });
 
       ctx.fillStyle = '#34D399';
       ctx.font = 'bold 11.5px Inter, sans-serif';
-      ctx.fillText('CHANNEL (CH) CONTRIBUTION:', 36 + (cW + 12) * 2, py + 344);
+      ctx.fillText('CHANNEL (CH) CONTRIBUTION:', 36 + (cW + 12) * 2, py + 276);
       (m.chList || []).slice(0, 4).forEach((c, idx) => {
         ctx.fillStyle = '#E2E8F0';
         ctx.font = '11.5px monospace';
-        ctx.fillText(`• ${c.name}: ${formatBioNumber(c.bio)} (${((c.bio / baseTotal) * 100).toFixed(1)}%)`, 36 + (cW + 12) * 2, py + 366 + idx * 22);
+        ctx.fillText(`• ${c.name}: ${formatBioNumber(c.bio)} (${((c.bio / baseTotal) * 100).toFixed(1)}%)`, 36 + (cW + 12) * 2, py + 298 + idx * 22);
       });
     }
   }
@@ -1712,7 +1796,6 @@
     };
     requestAnimationFrame(loop);
 
-    // Jalankan presentasi suara penuh dan tunggu selesai sampai Slide 2 + wakeup
     await new Promise(resolve => {
       window.QmapsAnalyticalAssistant.startOrResumeVoice(true, resolve);
     });
@@ -1809,7 +1892,6 @@
       aaState.manualSlideOverride = false;
       this.switchSlide(1, false, false);
 
-      // Mulai layar kosong dulu dengan gelombang suara bergelombang
       setPresentationProgressiveMode(true);
       setVoiceWaveVisible(true, 'Analytical Assistant sedang membacakan ringkasan...');
 

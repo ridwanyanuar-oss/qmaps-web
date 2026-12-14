@@ -555,7 +555,8 @@
       await Promise.all([
         window.loadExternalScriptOnce('js/gps-tracker.js?v=202612141813'),
         window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612141813'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612141813')
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612141813'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612150225')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
@@ -585,11 +586,21 @@
       updateProfileUiState(user);
       updateScopeLabels();
 
-      if (typeof window.switchTab === 'function') window.switchTab('utama');
       if (typeof initGojekMap === 'function') initGojekMap();
       if (typeof startLiveGpsTracking === 'function') startLiveGpsTracking();
       if (typeof syncLiveActiveUsersFromServer === 'function') syncLiveActiveUsersFromServer();
       if (shouldFetchCallsheet) loadCallsheetCustomers(user.region, false);
+
+      // Tampilkan Organization Structure sebagai halaman utama pertama setelah boot/login
+      if (typeof window.openOrgChartModule === 'function') {
+        window.openOrgChartModule();
+        document.querySelectorAll('[data-sidebar-leaf]').forEach(el => {
+          const isOrgLeaf = (el.getAttribute('onclick') || '').includes('openOrgChartModule');
+          el.classList.toggle('is-active', isOrgLeaf);
+        });
+      } else if (typeof window.switchTab === 'function') {
+        window.switchTab('utama');
+      }
     }
 
     // Sidebar & Theme Helpers
@@ -673,8 +684,8 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612141813'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612141813'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612150225'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612150225'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612141813'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {

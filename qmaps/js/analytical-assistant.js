@@ -95,8 +95,31 @@
   window.QmapsPredictiveEngine = PREDICTIVE_ENGINE;
 
   // =========================================================================
-  // 2. FORMATTER & TREND SERIES HELPER
+  // 2. FORMATTER, URUTAN WAREHOUSE & TREND SERIES HELPER
   // =========================================================================
+  function getWarehouseSortRank(whRaw) {
+    const norm = String(whRaw || '')
+      .toUpperCase()
+      .replace(/^AMO[\s_-]+/i, '')
+      .replace(/[_\s-]+WH$/i, '')
+      .replace(/[^A-Z0-9]/g, '')
+      .trim();
+    if (norm.includes('BANJARMASIN')) return 1;
+    if (norm.includes('BATULICIN')) return 2;
+    if (norm.includes('HULUSUNGAI')) return 3;
+    if (norm === 'KA' || norm.startsWith('KA')) return 4;
+    return 99;
+  }
+
+  function sortWarehousesByPriority(list) {
+    return [...(list || [])].sort((a, b) => {
+      const rA = getWarehouseSortRank(a.name);
+      const rB = getWarehouseSortRank(b.name);
+      if (rA !== rB) return rA - rB;
+      return (b.bio || 0) - (a.bio || 0);
+    });
+  }
+
   function formatBioNumber(val) {
     const num = Number(val) || 0;
     return num.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -744,17 +767,23 @@
                 </div>
               </div>
 
-              <div id="srRepTrendPanel" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl px-4 py-2.5 flex flex-col justify-between min-h-0">
-                <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1 shrink-0">
-                  <span id="srRepTrendPanelTitle" class="text-[11.5px] font-extrabold text-cyan-200 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
-                  <div class="flex items-center gap-1.5 flex-wrap shrink-0 sr-num">
-                    <span id="srRepTrendTotalBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/55 text-amber-200 font-bold text-[10px]">Total: 0,00 Bio</span>
-                    <span id="srRepSeqCompBadge" class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 font-bold text-[10px]">PoP: -</span>
-                    <span id="srRepYtdBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-[10px]">YTD: 0,00 vs LY: 0,00</span>
+              <div id="srRepTrendPanel" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl px-4 py-2 flex flex-col justify-between min-h-0">
+                <div class="flex flex-wrap items-center justify-between gap-1 mb-0.5 shrink-0">
+                  <span id="srRepTrendPanelTitle" class="text-[11px] font-extrabold text-cyan-200 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
+                  <div class="flex items-center gap-1 flex-wrap shrink-0 sr-num">
+                    <span id="srRepSeqCompBadge" class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 font-bold text-[9.5px]">PoP: -</span>
+                    <span id="srRepYtdBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-[9.5px]">YTD: 0,00 vs LY: 0,00</span>
                   </div>
                 </div>
-                <div id="srRepDailyChartBox" class="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden"></div>
-                <div id="srRepS1TrendMatrix" class="mt-2 pt-1.5 border-t border-cyan-400/25 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] sr-num shrink-0"></div>
+
+                <!-- Grafik Tren -->
+                <div id="srRepDailyChartBox" class="w-full flex-1 min-h-[115px] flex items-center justify-center overflow-hidden"></div>
+
+                <!-- Rincian Volume By Warehouse & Summary Total -->
+                <div id="srRepTrendWhSummaryBox" class="mt-1 pt-1.5 border-t border-cyan-400/25 shrink-0 sr-num"></div>
+
+                <!-- Peak / Lowest / Avg -->
+                <div id="srRepS1TrendMatrix" class="mt-1.5 pt-1 border-t border-cyan-400/20 grid grid-cols-3 gap-1.5 text-[10px] sr-num shrink-0"></div>
               </div>
             </div>
           </div>
@@ -862,6 +891,7 @@
     } = m;
 
     const baseTotal = sumBio || 1;
+    const orderedWhList = sortWarehousesByPriority(whList);
     const trendData = buildAggregatedTrendSeries(dailyBioMap, dateFrom, dateTo, eomProj);
     const sortedDates = trendData.sortedDates;
     const dayCount = sortedDates.length || 1;
@@ -983,9 +1013,9 @@
     // All WH Slide 1
     const s1WhBox = document.getElementById('srRepS1WhAllBox');
     const s1WhCount = document.getElementById('srRepS1WhCountTag');
-    if (s1WhCount) s1WhCount.textContent = `${(whList || []).length} WH`;
+    if (s1WhCount) s1WhCount.textContent = `${orderedWhList.length} WH`;
     if (s1WhBox) {
-      s1WhBox.innerHTML = (whList || []).map((w, idx) => {
+      s1WhBox.innerHTML = orderedWhList.map((w, idx) => {
         const pct = sumBio > 0 ? (w.bio / sumBio) * 100 : 0;
         return `
           <div class="flex items-center gap-2 min-w-0">
@@ -1035,14 +1065,12 @@
       }).join('');
     }
 
-    // Trend Chart & Badges Slide 1
+    // Trend Chart, Badges, By Warehouse & Summary Total Slide 1
     const trendTitleEl = document.getElementById('srRepTrendPanelTitle');
-    const trendTotalBadgeEl = document.getElementById('srRepTrendTotalBadge');
     const seqBadgeEl = document.getElementById('srRepSeqCompBadge');
     const ytdBadge = document.getElementById('srRepYtdBadge');
     const titleByMode = { DAY: 'DAILY VOLUME TREND (BIO)', WEEK: 'WEEKLY VOLUME TREND (BIO)', MONTH: 'MONTHLY VOLUME TREND (BIO)', QUARTER: 'QUARTERLY VOLUME TREND (BIO)', YEAR: 'YEARLY VOLUME TREND (BIO)' };
     if (trendTitleEl) trendTitleEl.textContent = titleByMode[trendData.mode] || titleByMode.DAY;
-    if (trendTotalBadgeEl) trendTotalBadgeEl.textContent = `Total: ${formatBioNumber(sumBio)} Bio`;
 
     if (seqBadgeEl) {
       const seq = trendData.sequentialComp;
@@ -1063,6 +1091,31 @@
         : `YTD ${ytdYear}: ${formatBioNumber(ytdBio)}`;
     }
 
+    // Render By Warehouse + Summary Total di dalam kotak DAILY VOLUME TREND (BIO)
+    const trendWhSummaryBox = document.getElementById('srRepTrendWhSummaryBox');
+    if (trendWhSummaryBox) {
+      const whCardsHtml = orderedWhList.map(w => {
+        const pct = (w.bio / baseTotal) * 100;
+        const shortWh = w.name.replace(/_WH$/i, '');
+        return `
+          <div class="bg-slate-950/80 border border-cyan-500/30 rounded-xs px-2 py-1 flex items-center justify-between gap-1 text-[9.5px]">
+            <span class="font-bold text-slate-200 truncate" title="${w.name}">${shortWh}</span>
+            <span class="font-extrabold text-cyan-200 shrink-0">${formatBioNumber(w.bio)} <span class="text-slate-400 font-semibold">(${pct.toFixed(0)}%)</span></span>
+          </div>
+        `;
+      }).join('');
+
+      trendWhSummaryBox.innerHTML = `
+        <div class="grid grid-cols-2 gap-1">
+          ${whCardsHtml}
+          <div class="bg-amber-500/20 border border-amber-400/60 rounded-xs px-2 py-1 flex items-center justify-between gap-1 text-[9.5px] ${orderedWhList.length % 2 === 0 ? 'col-span-2' : ''}">
+            <span class="font-extrabold text-amber-300 uppercase">★ SUMMARY TOTAL</span>
+            <span class="font-black text-white shrink-0">${formatBioNumber(sumBio)} Bio <span class="text-amber-200">(100%)</span></span>
+          </div>
+        </div>
+      `;
+    }
+
     const dailyBox = document.getElementById('srRepDailyChartBox');
     const trendMatrixEl = document.getElementById('srRepS1TrendMatrix');
     const buckets = trendData.buckets;
@@ -1073,10 +1126,6 @@
       buckets.forEach(b => { if (b.val > peakB.val) peakB = b; if (b.val < lowB.val) lowB = b; });
       const avgVal = sumBio / buckets.length;
       trendMatrixEl.innerHTML = `
-        <div class="bg-slate-950/75 border border-amber-400/35 rounded-xs px-2 py-1">
-          <div class="text-[8.5px] text-amber-200 uppercase font-bold truncate">TOTAL VOLUME</div>
-          <div class="text-amber-300 font-extrabold text-[10.5px]">${formatBioNumber(sumBio)} Bio</div>
-        </div>
         <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
           <div class="text-[8.5px] text-slate-400 uppercase font-bold truncate">PEAK (${peakB.shortLabel})</div>
           <div class="text-emerald-300 font-extrabold text-[10.5px]">${formatBioNumber(peakB.val)} Bio</div>
@@ -1100,11 +1149,11 @@
       const yTicks = [0, Math.round(yMax / 2), yMax];
 
       const svgW = 440;
-      const svgH = 185;
+      const svgH = 155;
       const padLeft = 36;
       const padRight = 14;
-      const padTop = 20;
-      const padBottom = 20;
+      const padTop = 18;
+      const padBottom = 18;
       const chartW = svgW - padLeft - padRight;
       const chartH = svgH - padTop - padBottom;
       const slotW = chartW / n;
@@ -1196,16 +1245,17 @@
       }).join('');
     }
 
-    // KOLOM 2 SLIDE 2: PIE CHART BRAND FAMILY PER MASING-MASING WAREHOUSE (PENUH PROPORSIONAL)
+    // KOLOM 2 SLIDE 2: PIE CHART BRAND FAMILY PER MASING-MASING WAREHOUSE
     const whPieGrid = document.getElementById('srRepWhBrandFamPieGrid');
     const allWhDodEl = document.getElementById('srRepAllWhDodBadge');
-    if (allWhDodEl) allWhDodEl.textContent = `${(whBrandFamList || []).length} Active WH`;
+    const orderedWhBrandFam = sortWarehousesByPriority(whBrandFamList);
+    if (allWhDodEl) allWhDodEl.textContent = `${orderedWhBrandFam.length} Active WH`;
 
     if (whPieGrid) {
       const whMapByName = {};
-      (whList || []).forEach(w => { whMapByName[w.name] = w; });
+      orderedWhList.forEach(w => { whMapByName[w.name] = w; });
 
-      whPieGrid.innerHTML = (whBrandFamList || []).map((w, idx) => {
+      whPieGrid.innerHTML = orderedWhBrandFam.map((w, idx) => {
         const whSharePct = (w.bio / baseTotal) * 100;
         const whStat = whMapByName[w.name];
         const slices = w.famShares.map(fs => ({
@@ -1289,7 +1339,6 @@
       }).join('') || `<div class="text-slate-400 text-[10px] text-center py-4">-</div>`;
     }
 
-    // TOP 3 & BOTTOM 3 (WS & NON WS)
     const renderMiniRankRows = (arr, colorCls) => {
       if (!arr || arr.length === 0) return `<div class="text-slate-400">-</div>`;
       return arr.map(r => `
@@ -1481,7 +1530,7 @@
     });
 
     const seq = trendData.sequentialComp;
-    let trendText = `Pada grafik tren volume dengan total ${formatSpokenIndonesianNumber(sumBio, 2)} bio,`;
+    let trendText = `Pada grafik tren volume dengan summary total ${formatSpokenIndonesianNumber(sumBio, 2)} bio,`;
     if (seq) {
       const dirWord = seq.delta >= 0 ? `naik ${Math.abs(seq.pct).toFixed(1).replace('.', ',')} persen` : `turun ${Math.abs(seq.pct).toFixed(1).replace('.', ',')} persen`;
       trendText += seq.isUnclosedRunRate
@@ -1594,6 +1643,8 @@
     };
 
     const baseTotal = m.sumBio || 1;
+    const orderedWh = sortWarehousesByPriority(m.whList);
+
     if (slideIdx === 1) {
       const kpis = [
         { title: 'TOTAL VOLUME BIO', val: formatBioNumber(m.sumBio), sub: `vs LY: ${formatBioNumber(m.periodSameLyBio)}`, col: '#34D399' },
@@ -1628,7 +1679,7 @@
         ctx.fillText(`CH ${c.name}: ${formatBioNumber(c.bio)} (${((c.bio / baseTotal) * 100).toFixed(1)}%)`, 38, py + 114 + idx * 22);
       });
 
-      (m.whList || []).slice(0, 6).forEach((w, idx) => {
+      orderedWh.slice(0, 6).forEach((w, idx) => {
         ctx.fillStyle = '#FDE68A';
         ctx.font = 'bold 12px monospace';
         ctx.fillText(`#${idx + 1} ${w.name.slice(0, 16)}: ${formatBioNumber(w.bio)} (${((w.bio / baseTotal) * 100).toFixed(1)}%)`, 38, py + 194 + idx * 22);
@@ -1658,14 +1709,24 @@
         ctx.fillRect(392, fy + 8, Math.max(2, (Math.min(100, fp) / 100) * 380), 12);
       });
 
-      drawBox(802, py, W - 826, ph, `VOLUME TREND & YTD ${m.ytdYear} VS ${m.ytdPrevYear}`);
+      drawBox(802, py, W - 826, ph, `VOLUME TREND, BY WAREHOUSE & SUMMARY TOTAL`);
+      ctx.fillStyle = '#34D399';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(`YTD ${m.ytdYear}: ${formatBioNumber(m.ytdBio)} Bio`, 816, py + 50);
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText(`YTD ${m.ytdPrevYear}: ${formatBioNumber(m.ytdLastYearBio)} Bio`, 816, py + 70);
+
+      // By Warehouse + Summary Total di Canvas Export
+      orderedWh.forEach((w, idx) => {
+        const wy = py + 106 + idx * 24;
+        ctx.fillStyle = '#E0F2FE';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(`• ${w.name.padEnd(16, ' ')}: ${formatBioNumber(w.bio)} Bio (${((w.bio / baseTotal) * 100).toFixed(1)}%)`, 816, wy);
+      });
+      const sumY = py + 114 + orderedWh.length * 24;
       ctx.fillStyle = '#FBBF24';
       ctx.font = 'bold 13px monospace';
-      ctx.fillText(`TOTAL VOLUME: ${formatBioNumber(m.sumBio)} Bio`, 816, py + 52);
-      ctx.fillStyle = '#34D399';
-      ctx.fillText(`YTD ${m.ytdYear}: ${formatBioNumber(m.ytdBio)} Bio`, 816, py + 74);
-      ctx.fillStyle = '#94A3B8';
-      ctx.fillText(`YTD ${m.ytdPrevYear}: ${formatBioNumber(m.ytdLastYearBio)} Bio`, 816, py + 96);
+      ctx.fillText(`★ SUMMARY TOTAL   : ${formatBioNumber(m.sumBio)} Bio (100,0%)`, 816, sumY);
     } else {
       const py = 82;
       const ph = H - py - 20;
@@ -1683,7 +1744,7 @@
       });
 
       drawBox(24 + cW + 12, py, cW, ph, 'BRAND FAMILY PER WAREHOUSE');
-      (m.whBrandFamList || []).slice(0, 6).forEach((w, idx) => {
+      sortWarehousesByPriority(m.whBrandFamList).slice(0, 6).forEach((w, idx) => {
         const ry = py + 50 + idx * 72;
         ctx.fillStyle = '#FDE68A';
         ctx.font = 'bold 12px Inter, sans-serif';

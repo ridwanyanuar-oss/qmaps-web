@@ -63,7 +63,7 @@
         return;
       }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612141423${Date.now()}`;
+      s.src = `js/analytical-assistant.js?v=202612141439${Date.now()}`;
       s.dataset.module = 'analytical-assistant';
       s.onload = () => resolve(true);
       s.onerror = () => resolve(false);

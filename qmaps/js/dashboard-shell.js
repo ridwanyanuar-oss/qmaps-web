@@ -699,7 +699,7 @@
   // =========================================================================
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142147');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142216');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -707,7 +707,7 @@
 
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142147');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142216');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -715,7 +715,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142147');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142216');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -723,7 +723,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142216');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -731,7 +731,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142216');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }

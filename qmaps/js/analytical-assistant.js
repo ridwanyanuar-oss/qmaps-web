@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: ANALYTICAL ASSISTANT & PREDICTIVE ENGINE (LANDSCAPE CARDS)
+// QMAPS MODULE: ANALYTICAL ASSISTANT & PREDICTIVE ENGINE (PROPORTIONAL LANDSCAPE)
 // File: qmaps/js/analytical-assistant.js
 // =========================================================================
 (function () {
@@ -326,7 +326,7 @@
     const yMax = rawMax * 1.28;
 
     const svgW = 240;
-    const svgH = 115;
+    const svgH = 112;
     const padLeft = 8;
     const padRight = 8;
     const padTop = 18;
@@ -380,7 +380,7 @@
     const valCls = isTotalAmo ? 'text-amber-200' : 'text-white';
 
     return `
-      <div class="border ${borderCls} rounded-lg px-2 py-1.5 flex flex-col justify-between min-h-0 overflow-hidden">
+      <div class="border ${borderCls} rounded-lg px-2 py-1.5 flex flex-col justify-between min-w-0 min-h-0 overflow-hidden">
         <div class="flex items-center justify-between gap-1 text-[9.5px] shrink-0">
           <span class="font-extrabold ${titleCls} truncate uppercase" title="${title}">${title}</span>
           <span class="font-black ${valCls} shrink-0">${formatBioNumber(totalBio)}</span>
@@ -521,7 +521,7 @@
   }
 
   // =========================================================================
-  // 4. CSS & DOM INJECTION (LANDSCAPE CARDS ON SLIDE 1)
+  // 4. CSS & DOM INJECTION (EXPLICIT INLINE CSS GRID UNTUK LANDSCAPE CARDS)
   // =========================================================================
   function injectAssistantStyles() {
     if (document.getElementById('srRepHighlightStyles')) return;
@@ -773,8 +773,8 @@
           <!-- SLIDE 1 -->
           <div id="srRepSlide_1" class="flex-1 flex flex-col gap-2 min-h-0">
             <!-- 4 KPI Cards Atas -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 shrink-0">
-              <div id="srRepCardBio" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3">
+            <div style="display:grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;" class="shrink-0">
+              <div id="srRepCardBio" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3 min-w-0">
                 <div class="w-10 h-10 rounded-full bg-emerald-400/20 border border-emerald-300/60 text-emerald-300 flex items-center justify-center shrink-0 font-black text-sm">BIO</div>
                 <div class="min-w-0">
                   <div class="text-[10.5px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
@@ -783,7 +783,7 @@
                 </div>
               </div>
 
-              <div id="srRepCardEom" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3">
+              <div id="srRepCardEom" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3 min-w-0">
                 <div class="w-10 h-10 rounded-full bg-cyan-400/20 border border-cyan-300/60 text-cyan-200 flex items-center justify-center shrink-0 font-black text-xs">EOM</div>
                 <div class="min-w-0 flex-1">
                   <div id="srRepKpiEomTitle" class="text-[10px] font-extrabold text-cyan-200 uppercase tracking-wider truncate">POTENSI CLOSING EOM (WD)</div>
@@ -797,7 +797,7 @@
                 </div>
               </div>
 
-              <div id="srRepCardPack" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3">
+              <div id="srRepCardPack" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3 min-w-0">
                 <div class="w-10 h-10 rounded-full bg-sky-400/20 border border-sky-300/60 text-sky-300 flex items-center justify-center shrink-0 font-black text-xs">PK</div>
                 <div class="min-w-0">
                   <div class="text-[10.5px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
@@ -806,7 +806,7 @@
                 </div>
               </div>
 
-              <div id="srRepCardAmt" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3">
+              <div id="srRepCardAmt" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3 min-w-0">
                 <div class="w-10 h-10 rounded-full bg-amber-400/20 border border-amber-300/60 text-amber-200 flex items-center justify-center shrink-0 font-extrabold text-[11.5px]">IDR</div>
                 <div class="min-w-0">
                   <div class="text-[10.5px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL AMOUNT (IDR)</div>
@@ -816,10 +816,10 @@
               </div>
             </div>
 
-            <!-- Area Utama Slide 1: Kiri (4 Cols) + Kanan (8 Cols berisi 2 Card Landscape) -->
-            <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch min-h-0">
-              <!-- KIRI (4 Cols): FACTORY, CH & ALL WH -->
-              <div id="srRepFactoryPanel" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl px-4 py-2.5 flex flex-col justify-between overflow-hidden min-h-0">
+            <!-- Area Utama Slide 1: Kiri 32% (Factory/CH/WH) | Kanan 68% (2 Card Landscape Atas & Bawah) -->
+            <div style="display:grid; grid-template-columns: 32% minmax(0, 1fr); gap: 10px;" class="flex-1 min-h-0 overflow-hidden">
+              <!-- KOLOM KIRI: FACTORY, CH & ALL WH -->
+              <div id="srRepFactoryPanel" class="sr-pres-item sr-holo-glass rounded-xl px-4 py-2.5 flex flex-col justify-between overflow-hidden min-w-0 min-h-0">
                 <div class="text-[11.5px] font-extrabold text-cyan-200 uppercase tracking-wide shrink-0">FACTORY, CH &amp; ALL WH</div>
                 <div id="srRepFactoryPieBox" class="flex items-center justify-center my-auto py-0.5 shrink-0"></div>
                 <div class="flex items-center justify-center gap-3 text-[11px] font-bold text-slate-100 pb-1.5 border-b border-cyan-400/25 sr-num shrink-0">
@@ -839,35 +839,35 @@
                 </div>
               </div>
 
-              <!-- KANAN (8 Cols): 2 CARD LANDSCAPE (ATAS & BAWAH) -->
-              <div class="lg:col-span-8 flex flex-col gap-2 min-h-0 overflow-hidden">
-                <!-- LANDSCAPE CARD 1 (ATAS): VOLUME & SHARE BY BRAND FAMILY (2x3 GRID) -->
-                <div id="srRepBrandPanel" class="sr-pres-item sr-holo-glass rounded-xl px-4 py-2 flex flex-col justify-between shrink-0">
-                  <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 shrink-0">
-                    <span class="text-[11px] font-extrabold text-cyan-200 uppercase tracking-wide">VOLUME &amp; SHARE BY BRAND FAMILY (BIO / %)</span>
-                    <div class="flex items-center gap-3 text-[10px] sr-num">
-                      <span class="font-extrabold text-emerald-300">▲ TOP 10 NAIK: <span id="srRepRisingBrandText" class="font-bold text-emerald-200">-</span></span>
-                      <span class="font-extrabold text-rose-300">▼ TOP 10 TURUN: <span id="srRepDecliningBrandText" class="font-bold text-rose-200">-</span></span>
+              <!-- KOLOM KANAN: 2 CARD LANDSCAPE PROPORSIONAL (ATAS & BAWAH) -->
+              <div style="display:flex; flex-direction:column; gap:8px; min-width:0; min-height:0; overflow:hidden;">
+                <!-- LANDSCAPE CARD 1 (ATAS): VOLUME & SHARE BY BRAND FAMILY (GRID 2x3) -->
+                <div id="srRepBrandPanel" class="sr-pres-item sr-holo-glass rounded-xl px-4 py-2 flex flex-col justify-between shrink-0 min-w-0">
+                  <div class="flex items-center justify-between gap-2 mb-1.5 shrink-0">
+                    <span class="text-[11px] font-extrabold text-cyan-200 uppercase tracking-wide shrink-0">VOLUME &amp; SHARE BY BRAND FAMILY (BIO / %)</span>
+                    <div class="flex items-center gap-3 text-[10px] sr-num min-w-0">
+                      <span class="font-extrabold text-emerald-300 truncate">▲ TOP 10 NAIK: <span id="srRepRisingBrandText" class="font-bold text-emerald-200">-</span></span>
+                      <span class="font-extrabold text-rose-300 truncate">▼ TOP 10 TURUN: <span id="srRepDecliningBrandText" class="font-bold text-rose-200">-</span></span>
                     </div>
                   </div>
-                  <div id="srRepBrandChartBox" class="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-1.5 text-[11.5px] sr-num"></div>
+                  <div id="srRepBrandChartBox" style="display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; row-gap: 6px;" class="text-[11.5px] sr-num"></div>
                 </div>
 
-                <!-- LANDSCAPE CARD 2 (BAWAH): 4 GRAFIK TREN HORIZONTAL (3 WH + TOTAL AMO) -->
-                <div id="srRepTrendPanel" class="sr-pres-item sr-holo-glass flex-1 rounded-xl px-4 py-2 flex flex-col justify-between min-h-0">
-                  <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1 shrink-0">
+                <!-- LANDSCAPE CARD 2 (BAWAH): 4 GRAFIK TREN HORIZONTAL (1x4 GRID) -->
+                <div id="srRepTrendPanel" class="sr-pres-item sr-holo-glass flex-1 rounded-xl px-4 py-2 flex flex-col justify-between min-w-0 min-h-0">
+                  <div class="flex items-center justify-between gap-2 mb-1 shrink-0">
                     <span id="srRepTrendPanelTitle" class="text-[11px] font-extrabold text-cyan-200 uppercase tracking-wide truncate">DAILY VOLUME TREND (3 WH + TOTAL AMO)</span>
-                    <div class="flex items-center gap-1.5 flex-wrap shrink-0 sr-num">
+                    <div class="flex items-center gap-1.5 shrink-0 sr-num">
                       <span id="srRepSeqCompBadge" class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 font-bold text-[9.5px]">PoP: -</span>
                       <span id="srRepYtdBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-[9.5px]">YTD: 0,00 vs LY: 0,00</span>
                     </div>
                   </div>
 
-                  <!-- Grid 1x4 Horizontal: Banjarmasin | Batulicin | Hulu Sungai | Total AMO -->
-                  <div id="srRepDailyChartBox" class="w-full flex-1 min-h-0 grid grid-cols-2 lg:grid-cols-4 gap-2 overflow-hidden"></div>
+                  <!-- Grid 1x4 Horizontal Sejajar: Banjarmasin | Batulicin | Hulu Sungai | Total AMO -->
+                  <div id="srRepDailyChartBox" style="display:grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;" class="w-full flex-1 min-h-0 overflow-hidden"></div>
 
                   <!-- Peak / Lowest / Avg -->
-                  <div id="srRepS1TrendMatrix" class="mt-1.5 pt-1 border-t border-cyan-400/20 grid grid-cols-3 gap-2 text-[10px] sr-num shrink-0"></div>
+                  <div id="srRepS1TrendMatrix" style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;" class="mt-1.5 pt-1 border-t border-cyan-400/20 text-[10px] sr-num shrink-0"></div>
                 </div>
               </div>
             </div>
@@ -1135,7 +1135,7 @@
         }
         return `
           <div class="flex items-center gap-2 min-w-0">
-            <div class="w-[152px] flex items-center gap-1.5 shrink-0 min-w-0">
+            <div style="width:146px;" class="flex items-center gap-1.5 shrink-0 min-w-0">
               <span class="font-extrabold text-white truncate text-[11.5px]">${it.name}</span>
               <span class="px-1.5 py-0.2 text-[8.5px] font-extrabold border rounded-xs leading-tight shrink-0 ${it.badgeCls}">${it.group}</span>
               ${dirTag}
@@ -1143,7 +1143,7 @@
             <div class="flex-1 h-3 bg-slate-900/85 rounded-full overflow-hidden">
               <div class="h-full ${it.barColor} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
             </div>
-            <span class="w-15 text-right font-black text-white text-[11.5px] shrink-0">${formatBioNumber(it.val)}</span>
+            <span class="w-14 text-right font-black text-white text-[11.5px] shrink-0">${formatBioNumber(it.val)}</span>
             <span class="w-9 text-right font-bold text-cyan-200 text-[10.5px] shrink-0">${pctText}</span>
           </div>
         `;
@@ -1193,15 +1193,15 @@
       buckets.forEach(b => { if (b.val > peakB.val) peakB = b; if (b.val < lowB.val) lowB = b; });
       const avgVal = sumBio / buckets.length;
       trendMatrixEl.innerHTML = `
-        <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2.5 py-1 flex items-center justify-between gap-1">
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2.5 py-1 flex items-center justify-between gap-1 min-w-0">
           <span class="text-[9px] text-slate-400 uppercase font-bold truncate">PEAK AMO (${peakB.shortLabel})</span>
           <span class="text-emerald-300 font-extrabold text-[10.5px] shrink-0">${formatBioNumber(peakB.val)} Bio</span>
         </div>
-        <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2.5 py-1 flex items-center justify-between gap-1">
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2.5 py-1 flex items-center justify-between gap-1 min-w-0">
           <span class="text-[9px] text-slate-400 uppercase font-bold truncate">LOWEST AMO (${lowB.shortLabel})</span>
           <span class="text-rose-300 font-extrabold text-[10.5px] shrink-0">${formatBioNumber(lowB.val)} Bio</span>
         </div>
-        <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2.5 py-1 flex items-center justify-between gap-1">
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2.5 py-1 flex items-center justify-between gap-1 min-w-0">
           <span class="text-[9px] text-slate-400 uppercase font-bold truncate">AVG AMO / PERIOD</span>
           <span class="text-cyan-300 font-extrabold text-[10.5px] shrink-0">${formatBioNumber(avgVal)} Bio</span>
         </div>

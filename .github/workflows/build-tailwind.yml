@@ -1,4 +1,4 @@
-name: Build, Obfuscate & Publish to Production
+name: Fast Build & Direct Deploy to Cloudflare
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 jobs:
-  build-and-publish:
+  fast-deploy:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -22,51 +22,37 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Compile & Minify Tailwind CSS
+      - name: Compile Tailwind & Bump Cache Version
         working-directory: qmaps
         run: |
           npx --yes tailwindcss@3 -c tailwind.config.js -i css/tailwind-input.css -o css/tailwind.min.css --minify
-
-      - name: Auto-Bump Cache Version
-        working-directory: qmaps
-        run: |
           VER=$(date +'%Y%m%d%H%M')
           sed -i "s/qmaps-portal-v[0-9a-zA-Z_-]*/qmaps-portal-v${VER}/g" sw.js
           sed -i "s/?v=[0-9a-zA-Z_-]*/?v=${VER}/g" sw.js index.html js/*.js
 
-      - name: Commit Compiled CSS to Main
+      - name: Sync Compiled CSS to Main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add qmaps/css/tailwind.min.css qmaps/sw.js qmaps/index.html qmaps/js/
-          git diff --staged --quiet || git commit -m "chore: auto-compile css & bump cache version"
+          git diff --staged --quiet || git commit -m "chore: auto-compile css [skip ci]"
           git push
 
-      - name: Obfuscate JS & Minify HTML into _dist
+      - name: Obfuscate JS & Minify HTML
         run: |
-          rm -rf _dist
-          mkdir -p _dist
-          cp -r qmaps/* _dist/
+          rm -rf _dist && mkdir -p _dist/qmaps
+          cp -r qmaps/* _dist/qmaps/
+          [ -f wrangler.toml ] && cp wrangler.toml _dist/
+          [ -f wrangler.jsonc ] && cp wrangler.jsonc _dist/
+          [ -f wrangler.json ] && cp wrangler.json _dist/
+          [ -d src ] && cp -r src _dist/
 
-          npx --yes javascript-obfuscator _dist/js \
-            --output _dist/js \
-            --compact true \
-            --string-array true \
-            --string-array-encoding 'base64' \
-            --self-defending true \
-            --disable-console-output true
+          npx --yes javascript-obfuscator _dist/qmaps/js --output _dist/qmaps/js --compact true --string-array true --string-array-encoding 'base64' --disable-console-output true
+          npx --yes html-minifier-terser _dist/qmaps/index.html -o _dist/qmaps/index.html --collapse-whitespace --remove-comments --minify-css true --minify-js false
 
-          npx --yes html-minifier-terser _dist/index.html \
-            -o _dist/index.html \
-            --collapse-whitespace \
-            --remove-comments \
-            --minify-css true \
-            --minify-js true
-
-      - name: Push Protected Build to Production Branch
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: production
-          publish_dir: ./_dist
-          force_orphan: true
+      - name: Deploy to Cloudflare Worker
+        working-directory: _dist
+        run: npx --yes wrangler@latest deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

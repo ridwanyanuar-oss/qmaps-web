@@ -6,7 +6,7 @@
 (function () {
   window.__QMAPS_DEP_STOCK_VIEW_LOADED__ = true;
 
-  const ROW_HEIGHT_PX = 25;
+  const ROW_HEIGHT_PX = 30;
 
   const dsState = {
     rawRecords: [],
@@ -195,20 +195,21 @@
   }
 
   // =========================================================================
-  // 3. DEFINISI KOLOM RAPAT (FIT-IN-FRAME AGAR STOCK COVER WD LANGSUNG TERLIHAT)
+  // 3. DEFINISI KOLOM SUPER-RAPAT (FIT-IN-FRAME + RECOMMENDATION MUTATION WRAP)
   // =========================================================================
   const ALL_STOCK_COLUMNS = [
-    { key: 'Wh', label: 'Wh', width: '108px', align: 'left', type: 'text', pcTag: 'BASE' },
-    { key: 'Stock Date', label: 'Stock Date', width: '76px', align: 'center', type: 'date', pcTag: 'BASE' },
-    { key: 'Brand', label: 'Brand', width: '185px', align: 'left', type: 'text', pcTag: 'BASE' },
-    { key: 'Stock Pack PC 2026', label: 'Pack PC 2026', width: '82px', align: 'right', type: 'int', pcTag: '2026' },
-    { key: 'Stock Pack PC 2027', label: 'Pack PC 2027', width: '82px', align: 'right', type: 'int', pcTag: '2027' },
-    { key: 'Total Stock Pack', label: 'Total Pack', width: '82px', align: 'right', type: 'int', pcTag: 'TOTAL' },
-    { key: 'Bio PC 2026', label: 'Bio PC 2026', width: '72px', align: 'right', type: 'bio', pcTag: '2026' },
-    { key: 'Bio PC 2027', label: 'Bio PC 2027', width: '72px', align: 'right', type: 'bio', pcTag: '2027' },
-    { key: 'Total Bio', label: 'Total Bio', width: '72px', align: 'right', type: 'bio', pcTag: 'TOTAL' },
-    { key: '_avgBioWd', label: 'Avg Bio/WD', width: '74px', align: 'right', type: 'bio', pcTag: 'BASE' },
-    { key: '_coverWd', label: 'Stock Cover (WD)', width: '115px', align: 'center', type: 'cover', pcTag: 'BASE' }
+    { key: 'Wh', label: 'Wh', width: '94px', align: 'left', type: 'text', pcTag: 'BASE' },
+    { key: 'Stock Date', label: 'Stock Date', width: '66px', align: 'center', type: 'date', pcTag: 'BASE' },
+    { key: 'Brand', label: 'Brand', width: '142px', align: 'left', type: 'text', pcTag: 'BASE' },
+    { key: 'Stock Pack PC 2026', label: 'Pack PC 2026', width: '66px', align: 'right', type: 'int', pcTag: '2026' },
+    { key: 'Stock Pack PC 2027', label: 'Pack PC 2027', width: '66px', align: 'right', type: 'int', pcTag: '2027' },
+    { key: 'Total Stock Pack', label: 'Total Pack', width: '66px', align: 'right', type: 'int', pcTag: 'TOTAL' },
+    { key: 'Bio PC 2026', label: 'Bio PC 2026', width: '58px', align: 'right', type: 'bio', pcTag: '2026' },
+    { key: 'Bio PC 2027', label: 'Bio PC 2027', width: '58px', align: 'right', type: 'bio', pcTag: '2027' },
+    { key: 'Total Bio', label: 'Total Bio', width: '58px', align: 'right', type: 'bio', pcTag: 'TOTAL' },
+    { key: '_avgBioWd', label: 'Avg Bio/WD', width: '60px', align: 'right', type: 'bio', pcTag: 'BASE' },
+    { key: '_coverWd', label: 'Stock Cover (WD)', width: '94px', align: 'center', type: 'cover', pcTag: 'BASE' },
+    { key: '_mutationPlan', label: 'Recommendation Mutation', width: '152px', align: 'left', type: 'mutation', wrap: true, pcTag: 'BASE' }
   ];
 
   function getActiveColumns() {
@@ -271,7 +272,8 @@
         _avgBioWd: avgBioWd,
         _avgPackWd: avgPackWd,
         _coverDays: coverDays,
-        _riskStatus: riskStatus
+        _riskStatus: riskStatus,
+        _mutationEntries: []
       };
     });
 
@@ -295,27 +297,55 @@
     const st = row._riskStatus;
     const d = row._coverDays;
     if (st === 'EMPTY') {
-      return `<span class="px-1 py-0.5 rounded-xs bg-rose-100 text-rose-700 border border-rose-300 font-extrabold text-[9px]">0,0 WD (HABIS)</span>`;
+      return `<span class="px-1 py-0.5 rounded-xs bg-rose-100 text-rose-700 border border-rose-300 font-extrabold text-[8.5px]">0,0 WD (HABIS)</span>`;
     }
     if (st === 'CRITICAL') {
-      return `<span class="px-1.5 py-0.5 rounded-xs bg-rose-600 text-white font-extrabold text-[9px]">${d.toFixed(1).replace('.', ',')} WD (CRIT)</span>`;
+      return `<span class="px-1 py-0.5 rounded-xs bg-rose-600 text-white font-extrabold text-[8.5px]">${d.toFixed(1).replace('.', ',')} WD (CRIT)</span>`;
     }
     if (st === 'LOW') {
-      return `<span class="px-1.5 py-0.5 rounded-xs bg-amber-100 text-amber-800 border border-amber-400 font-extrabold text-[9px]">${d.toFixed(1).replace('.', ',')} WD (LOW)</span>`;
+      return `<span class="px-1 py-0.5 rounded-xs bg-amber-100 text-amber-800 border border-amber-400 font-extrabold text-[8.5px]">${d.toFixed(1).replace('.', ',')} WD (LOW)</span>`;
     }
     if (st === 'NO SALES') {
-      return `<span class="px-1 py-0.5 rounded-xs bg-slate-100 text-slate-600 border border-slate-300 font-semibold text-[9px]">No Sales</span>`;
+      return `<span class="px-1 py-0.5 rounded-xs bg-slate-100 text-slate-600 border border-slate-300 font-semibold text-[8.5px]">No Sales</span>`;
     }
     if (st === 'OVERSTOCK') {
       const disp = d > 99 ? '>99 WD' : `${d.toFixed(1).replace('.', ',')} WD`;
-      return `<span class="px-1 py-0.5 rounded-xs bg-indigo-50 text-indigo-700 border border-indigo-300 font-bold text-[9px]">${disp} (OVER)</span>`;
+      return `<span class="px-1 py-0.5 rounded-xs bg-indigo-50 text-indigo-700 border border-indigo-300 font-bold text-[8.5px]">${disp} (OVER)</span>`;
     }
     const disp = d > 99 ? '>99 WD' : `${d.toFixed(1).replace('.', ',')} WD`;
-    return `<span class="px-1.5 py-0.5 rounded-xs bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold text-[9px]">${disp} (SAFE)</span>`;
+    return `<span class="px-1 py-0.5 rounded-xs bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold text-[8.5px]">${disp} (SAFE)</span>`;
+  }
+
+  function formatMutationPlainText(row) {
+    if (isExcludedKaWarehouse(row['Wh'])) return '-';
+    const entries = row._mutationEntries || [];
+    if (entries.length === 0) return '-';
+    return entries.map(e => {
+      const sign = e.dir === 'OUT' ? '-' : '+';
+      const prep = e.dir === 'OUT' ? 'to' : 'from';
+      return `${sign}${e.bio.toFixed(2).replace('.', ',')} Bio ${prep} ${e.targetWh}`;
+    }).join(' | ');
+  }
+
+  function formatMutationBadgeHtml(row) {
+    if (isExcludedKaWarehouse(row['Wh'])) {
+      return `<span class="text-slate-400 text-[9px]">-</span>`;
+    }
+    const entries = row._mutationEntries || [];
+    if (entries.length === 0) {
+      return `<span class="text-slate-400 text-[9px]">-</span>`;
+    }
+    return entries.map(e => {
+      if (e.dir === 'OUT') {
+        return `<div class="text-[8.5px] leading-tight font-extrabold text-amber-800">-${e.bio.toFixed(2).replace('.', ',')} Bio to <span class="underline">${e.targetWh}</span></div>`;
+      }
+      return `<div class="text-[8.5px] leading-tight font-extrabold text-emerald-700">+${e.bio.toFixed(2).replace('.', ',')} Bio from <span class="underline">${e.targetWh}</span></div>`;
+    }).join('');
   }
 
   function formatCellDisplay(col, row) {
     if (col.type === 'cover') return formatCoverBadgeHtml(row);
+    if (col.type === 'mutation') return formatMutationBadgeHtml(row);
     const raw = row[col.key];
     if (col.type === 'date') return formatDateDisplay(raw);
     if (col.type === 'int') {
@@ -348,6 +378,13 @@
     });
 
     const mutations = [];
+    const rowMutationMap = {};
+    const pushRowMut = (whRaw, brandRaw, entry) => {
+      const k = `${normalizeWhKey(whRaw)}||${normalizeBrandKey(brandRaw)}`;
+      if (!rowMutationMap[k]) rowMutationMap[k] = [];
+      rowMutationMap[k].push(entry);
+    };
+
     Object.keys(byBrand).forEach(bKey => {
       const items = byBrand[bKey];
       const deficits = items
@@ -392,6 +429,20 @@
             urgencyScore: (10 - Math.min(10, def.row._coverDays)) * (def.row._avgBioWd || 0.1)
           });
 
+          // Catat sisi pengirim (- Bio to WH Tujuan) dan sisi penerima (+ Bio from WH Asal)
+          pushRowMut(don.row['Wh'], def.row['Brand'], {
+            dir: 'OUT',
+            bio: transferBio,
+            pack: estPack,
+            targetWh: def.row['Wh']
+          });
+          pushRowMut(def.row['Wh'], def.row['Brand'], {
+            dir: 'IN',
+            bio: transferBio,
+            pack: estPack,
+            targetWh: don.row['Wh']
+          });
+
           don.excessBio -= transferBio;
           def.neededBio -= transferBio;
           if (def.neededBio <= 0.05) break;
@@ -400,6 +451,19 @@
     });
 
     mutations.sort((a, b) => b.urgencyScore - a.urgencyScore);
+
+    // Tempelkan ke baris tabel (KA_WH selalu kosong / diabaikan)
+    [allRows, filteredRows].forEach(arr => {
+      if (!Array.isArray(arr)) return;
+      arr.forEach(r => {
+        if (isExcludedKaWarehouse(r['Wh'])) {
+          r._mutationEntries = [];
+        } else {
+          const k = `${normalizeWhKey(r['Wh'])}||${normalizeBrandKey(r['Brand'])}`;
+          r._mutationEntries = rowMutationMap[k] || [];
+        }
+      });
+    });
 
     // 2. Analisis Produk Slow Moving / Aging Stock -> Fokus Penjualan Salesman & Ketat FIFO (Tanpa KA_WH)
     const slowFifoAlerts = validFilteredRows
@@ -764,9 +828,8 @@
           </div>
         </div>
 
-        <!-- 3 Kolom Sejajar Fit-In-Frame: 1. Stock WH (Urutan Baku) | 2. Rekomendasi Mutasi Antar WH | 3. Fokus Salesman & FIFO -->
+        <!-- 3 Kolom Sejajar Fit-In-Frame -->
         <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2 min-h-0 overflow-hidden">
-          <!-- Kolom 1 (4 Cols): Stock Summary per WH (Urutan Banjarmasin -> Batulicin -> Hulu Sungai, Non-KA_WH) -->
           <div class="lg:col-span-4 bg-slate-950/85 border border-cyan-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden">
             <div class="flex items-center justify-between pb-1 border-b border-cyan-400/25 shrink-0">
               <span class="text-[10.5px] font-extrabold text-cyan-200 uppercase">1. STOCK PER WAREHOUSE</span>
@@ -775,7 +838,6 @@
             <div id="dsHoloWhListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 text-[10.5px]"></div>
           </div>
 
-          <!-- Kolom 2 (4 Cols): Rekomendasi Mutasi Stok Antar WH -->
           <div class="lg:col-span-4 bg-slate-950/85 border border-amber-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden">
             <div class="flex items-center justify-between pb-1 border-b border-amber-400/25 shrink-0">
               <span class="text-[10.5px] font-extrabold text-amber-300 uppercase">2. REKOMENDASI MUTASI ANTAR WH</span>
@@ -784,7 +846,6 @@
             <div id="dsHoloMutationListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 text-[10px]"></div>
           </div>
 
-          <!-- Kolom 3 (4 Cols): Fokus Penjualan Salesman & Pengawasan FIFO -->
           <div class="lg:col-span-4 bg-slate-950/85 border border-rose-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden">
             <div class="flex items-center justify-between pb-1 border-b border-rose-400/25 shrink-0">
               <span class="text-[10.5px] font-extrabold text-rose-300 uppercase">3. FOKUS SALESMAN &amp; FIFO (SLOW)</span>
@@ -799,7 +860,6 @@
 
   function renderStockAssistantPanels() {
     ensureStockAssistantOverlay();
-    // Hanya analisa gudang operasional (kecualikan KA_WH / KA-WH)
     const rows = dsState.filteredRecords.filter(r => !isExcludedKaWarehouse(r['Wh']));
     const intel = dsState.intelligence || computeStockIntelligence(dsState.allAccessibleEnriched, rows);
     const selPc = dsState.multiFilters.pc;
@@ -1052,7 +1112,6 @@
     canvas.height = H;
     const ctx = canvas.getContext('2d');
 
-    // Background Gradient Dark Slate + Cyan Glow
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
     bgGrad.addColorStop(0, '#071122');
     bgGrad.addColorStop(1, '#0b1c36');
@@ -1065,7 +1124,6 @@
     ctx.fillStyle = radGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Top Header Bar
     drawRoundedRect(ctx, 24, 20, W - 48, 56, 14);
     ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
     ctx.fill();
@@ -1073,7 +1131,6 @@
     ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
     ctx.stroke();
 
-    // Badge STOCK INTELLIGENCE
     drawRoundedRect(ctx, 40, 33, 185, 30, 15);
     ctx.fillStyle = 'rgba(6, 182, 212, 0.22)';
     ctx.fill();
@@ -1083,12 +1140,10 @@
     ctx.font = '800 12px "Segoe UI", Arial, sans-serif';
     ctx.fillText('STOCK INTELLIGENCE', 56, 52);
 
-    // Main Title
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 19px "Segoe UI", Arial, sans-serif';
     ctx.fillText('ANALYTICAL ASSISTANT • DEP. STOCK STATUS', 240, 55);
 
-    // Scope Pill
     drawRoundedRect(ctx, 705, 34, 235, 28, 14);
     ctx.fillStyle = 'rgba(14, 165, 233, 0.20)';
     ctx.fill();
@@ -1098,14 +1153,12 @@
     ctx.font = '600 12px "Segoe UI", Arial, sans-serif';
     ctx.fillText(`Scope: ${pcScopeLabel}`, 720, 52);
 
-    // Right Date Stamp
     ctx.fillStyle = '#7dd3fc';
     ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(`Stock Date: ${latestDate} • Q-MAPS`, W - 44, 53);
     ctx.textAlign = 'left';
 
-    // 4 KPI Cards
     const kpiY = 92;
     const kpiH = 104;
     const kpiGap = 16;
@@ -1176,13 +1229,11 @@
       ctx.fillText(fitCanvasText(ctx, k.sub, kpiW - 36), kx + 18, kpiY + 88);
     });
 
-    // 3 Columns Main Body
     const colY = 212;
     const colH = H - colY - 22;
     const colGap = 16;
     const colW = (W - 48 - colGap * 2) / 3;
 
-    // --- KOLOM 1: STOCK PER WAREHOUSE ---
     const c1X = 24;
     drawRoundedRect(ctx, c1X, colY, colW, colH, 14);
     ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
@@ -1223,7 +1274,6 @@
       ctx.fillText(`${w.bio.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bio (${share.toFixed(1)}%)`, c1X + colW - 30, cardY + 25);
       ctx.textAlign = 'left';
 
-      // Progress Bar
       drawRoundedRect(ctx, c1X + 30, cardY + 36, colW - 60, 8, 4);
       ctx.fillStyle = '#1e293b';
       ctx.fill();
@@ -1249,7 +1299,6 @@
       ctx.fillText(fitCanvasText(ctx, `⚡ Fast Moving: ${w.topFastBrand} (${w.topFastRate.toFixed(2)} Bio/WD)`, colW - 60), c1X + 30, cardY + 86);
     });
 
-    // --- KOLOM 2: REKOMENDASI MUTASI ANTAR WH ---
     const c2X = c1X + colW + colGap;
     drawRoundedRect(ctx, c2X, colY, colW, colH, 14);
     ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
@@ -1291,7 +1340,6 @@
         ctx.font = '800 13.5px "Segoe UI", Arial, sans-serif';
         ctx.fillText(fitCanvasText(ctx, m.brand, colW - 235), c2X + 28, cardY + 26);
 
-        // Amber Badge
         const badgeTxt = `Mutasi ${m.transferBio.toFixed(2)} Bio (~${m.transferPack.toLocaleString('id-ID')} Pk)`;
         const badgeW = 195;
         drawRoundedRect(ctx, c2X + colW - 28 - badgeW, cardY + 10, badgeW, 24, 5);
@@ -1316,7 +1364,6 @@
       }
     }
 
-    // --- KOLOM 3: FOKUS SALESMAN & FIFO (SLOW) ---
     const c3X = c2X + colW + colGap;
     drawRoundedRect(ctx, c3X, colY, colW, colH, 14);
     ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
@@ -1373,7 +1420,6 @@
         ctx.fillText(`Avg: ${s.avgBioWd.toFixed(2)} Bio/WD`, c3X + colW - 28, cardY + 46);
         ctx.textAlign = 'left';
 
-        // Pill Action Tag
         drawRoundedRect(ctx, c3X + 28, cardY + 56, colW - 56, 23, 5);
         ctx.fillStyle = s.isZeroSell ? 'rgba(244, 63, 94, 0.24)' : 'rgba(99, 102, 241, 0.24)';
         ctx.fill();
@@ -1405,7 +1451,6 @@
       const file = new File([blob], fileName, { type: 'image/png' });
       const caption = 'Analytical Assistant • Dep. Stock Status (Non-KA_WH)';
 
-      // 1. Mobile / Perangkat yang mendukung Web Share API dengan File Gambar
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({
@@ -1419,7 +1464,6 @@
         }
       }
 
-      // 2. Desktop / WhatsApp Web: Salin gambar ke Clipboard + Unduh PNG + Buka WhatsApp
       let copiedToClipboard = false;
       try {
         if (navigator.clipboard && window.ClipboardItem) {
@@ -1525,7 +1569,7 @@
         </span>
       </div>
 
-      <!-- Frame Tabel Utama (Kolom Rapat agar Stock Cover WD Terlihat di Frame) -->
+      <!-- Frame Tabel Utama (Kolom Super-Rapat agar Seluruh Kolom + Recommendation Mutation Terlihat di Frame) -->
       <div class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="dsLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
@@ -1553,7 +1597,7 @@
     if (!thead) return;
     const cols = getActiveColumns();
     thead.innerHTML = `<tr>${cols.map(col =>
-      `<th style="width:${col.width};min-width:${col.width};text-align:${col.align};" class="px-1.5 py-1.5 border-r border-slate-300 whitespace-normal leading-tight">${col.label}</th>`
+      `<th style="width:${col.width};min-width:${col.width};text-align:${col.align};" class="px-1 py-1.5 border-r border-slate-300 whitespace-normal leading-tight">${col.label}</th>`
     ).join('')}</tr>`;
   }
 
@@ -1569,7 +1613,8 @@
       const col = cols[c];
       const val = formatCellDisplay(col, r);
       const boldCls = col.key.startsWith('Total') ? 'font-bold text-slate-900' : '';
-      cells += `<td style="width:${col.width};min-width:${col.width};text-align:${col.align};height:${ROW_HEIGHT_PX}px;" class="px-1.5 py-0.5 border-r border-slate-200 truncate whitespace-nowrap ${boldCls}">${val}</td>`;
+      const wrapCls = col.wrap ? 'whitespace-normal break-words leading-tight' : 'truncate whitespace-nowrap';
+      cells += `<td style="width:${col.width};min-width:${col.width};text-align:${col.align};height:${ROW_HEIGHT_PX}px;" class="px-1 py-0.5 border-r border-slate-200 ${wrapCls} ${boldCls}">${val}</td>`;
     }
     return `<tr style="height:${ROW_HEIGHT_PX}px;" class="${rowBg} hover:bg-blue-50/70">${cells}</tr>`;
   }
@@ -1918,6 +1963,9 @@
         cols.map(col => {
           if (col.type === 'cover') {
             return `"${row._riskStatus === 'NO SALES' ? 'No Sales' : row._coverDays.toFixed(1) + ' WD (' + row._riskStatus + ')'}"`;
+          }
+          if (col.type === 'mutation') {
+            return `"${formatMutationPlainText(row).replace(/"/g, '""')}"`;
           }
           return `"${String(formatCellDisplay(col, row)).replace(/"/g, '""')}"`;
         }).join(',')

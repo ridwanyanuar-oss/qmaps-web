@@ -245,7 +245,7 @@
               <div><label class="block font-bold text-slate-600 mb-0.5">Name Sr</label><input type="text" id="editOrgNameSr" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Amo</label><input type="text" id="editOrgAmo" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Wh</label><input type="text" id="editOrgWh" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Channel (CH)</label><select id="editOrgChanel" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="WS">WS</option><option value="RT">RT</option><option value="MO">MO</option></select></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Channel (CH)</label><select id="editOrgChanel" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="WS">WS</option><option value="RT">RT</option><option value="MO">MO</option><option value="ADMIN">ADMIN</option><option value="MARKETING">MARKETING</option></select></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Position</label><input type="text" id="editOrgPosition" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Region</label><input type="text" id="editOrgRegion" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Unit</label><select id="editOrgUnit" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="VAN">VAN</option><option value="MOTOR">MOTOR</option></select></div>
@@ -293,9 +293,9 @@
     return '';
   }
 
-  function isSrRow(row) {
+  function isFieldStaffRow(row) {
     const pos = readColVal(row, ['position', 'Position']).toUpperCase();
-    return pos === 'SR' || pos.startsWith('SR-') || pos.startsWith('SR ');
+    return pos === 'SR' || pos.startsWith('SR-') || pos.startsWith('SR ') || pos === 'MD';
   }
 
   function fillOrgFilterSelect(selectId, values) {
@@ -332,7 +332,7 @@
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const text = await res.text();
     const jsonMatch = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
-    if (!jsonMatch) throw new Error('Format GViz tidak valid');
+    if (!jsonMatch) throw new Error('Sheet Lvl belum dibuka akses Anyone with the link (Viewer)');
 
     const payload = JSON.parse(jsonMatch[1]);
     const table = payload.table || {};
@@ -451,6 +451,15 @@
         pillText: '#5EEAD4'
       };
     }
+    if (p.startsWith('ADMIN')) {
+      return {
+        headerGrad: 'linear-gradient(135deg, #7C3AED 0%, #4C1D95 100%)',
+        border: 'rgba(167, 139, 250, 0.75)',
+        glow: 'rgba(167, 139, 250, 0.28)',
+        pillBg: 'rgba(167, 139, 250, 0.18)',
+        pillText: '#DDD6FE'
+      };
+    }
     if (p === 'HOD') {
       return {
         headerGrad: 'linear-gradient(135deg, #D97706 0%, #92400E 100%)',
@@ -467,6 +476,15 @@
         glow: 'rgba(96, 165, 250, 0.28)',
         pillBg: 'rgba(96, 165, 250, 0.18)',
         pillText: '#93C5FD'
+      };
+    }
+    if (p === 'MD') {
+      return {
+        headerGrad: 'linear-gradient(135deg, #EA580C 0%, #9A3412 100%)',
+        border: 'rgba(251, 146, 60, 0.75)',
+        glow: 'rgba(251, 146, 60, 0.28)',
+        pillBg: 'rgba(251, 146, 60, 0.18)',
+        pillText: '#FED7AA'
       };
     }
     return {
@@ -799,7 +817,7 @@
     orgTblRaw.forEach(u => {
       const pos = readColVal(u, ['position', 'Position']).toUpperCase();
       const nik = readColVal(u, ['nik', 'Nik']);
-      if (nik && (pos === 'HOD' || pos.startsWith('SPV'))) {
+      if (nik && (pos === 'HOD' || pos.startsWith('SPV') || pos === 'FMS' || pos === 'CHIEF ADMIN')) {
         collapsedNodes.add(nik);
       }
     });
@@ -838,7 +856,7 @@
 
     const scaleX = availW / treeW;
     const scaleY = availH / treeH;
-    orgChartScale = Math.min(1.05, Math.max(0.35, Number(Math.min(scaleX, scaleY).toFixed(3))));
+    orgChartScale = Math.min(1.05, Math.max(0.32, Number(Math.min(scaleX, scaleY).toFixed(3))));
 
     const scaledW = treeW * orgChartScale;
     const scaledH = treeH * orgChartScale;
@@ -1000,20 +1018,22 @@
       const chSelect = document.getElementById('orgTblFilterChanel');
       if (chSelect) {
         const prevCh = chSelect.value || 'ALL';
-        chSelect.innerHTML = `<option value="ALL">ALL</option><option value="WS">WS</option><option value="RT">RT</option><option value="MO">MO</option>`;
-        if (['ALL', 'WS', 'RT', 'MO'].includes(prevCh)) chSelect.value = prevCh;
+        const chValues = [...new Set(['WS', 'RT', 'MO', ...orgTblRaw.map(u => readColVal(u, ['chanel', 'channel', 'ch', 'CH']).toUpperCase()).filter(Boolean)])];
+        chSelect.innerHTML = `<option value="ALL">ALL</option>` + chValues.map(v => `<option value="${v}">${v}</option>`).join('');
+        if (['ALL', ...chValues].includes(prevCh)) chSelect.value = prevCh;
       }
 
-      const srRows = orgTblRaw.filter(isSrRow);
-      fillOrgFilterSelect('orgTblFilterRegion', srRows.map(u => readColVal(u, ['region', 'Region'])));
+      const fieldRows = orgTblRaw.filter(isFieldStaffRow);
+      fillOrgFilterSelect('orgTblFilterRegion', fieldRows.map(u => readColVal(u, ['region', 'Region'])));
       fillOrgFilterSelect('orgTblFilterLeader', orgTblRaw.map(u => readColVal(u, ['leader', 'Leader'])));
-      fillOrgFilterSelect('orgTblFilterName', srRows.map(u => readColVal(u, ['name_sr', 'name', 'Name'])));
+      fillOrgFilterSelect('orgTblFilterName', fieldRows.map(u => readColVal(u, ['name_sr', 'name', 'Name'])));
       fillOrgFilterSelect('orgTblFilterInOut', orgTblRaw.map(u => readColVal(u, ['in_out', 'IN-OUT', 'inOut'])));
       fillOrgFilterSelect('orgTblFilterUnit', ['VAN', 'MOTOR']);
 
       window.filterOrgTableRows();
       if (notify && typeof showToast === 'function') {
-        showToast(`Data Sheet Lvl diperbarui (${orgTblFiltered.length} baris).`, 'success');
+        const src = orgTblRaw[0]?._sourceLabel || 'Sheet Lvl';
+        showToast(`Data ${src} diperbarui (${orgTblFiltered.length} baris).`, 'success');
       }
     } catch (err) {
       if (tbody) {
@@ -1043,17 +1063,19 @@
       return (whRank * 10) + posRank;
     }
 
+    if (pos === 'MD') return 50;
     if (pos === 'SPV-WS' && wh.includes('BANJARMASIN')) return 101;
     if (pos === 'SPV-RT' && wh.includes('BANJARMASIN')) return 102;
     if (pos === 'HOD' && wh.includes('BATULICIN')) return 103;
     if (pos === 'HOD' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 104;
     if (pos === 'SPV-RT' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 105;
-    if (pos === 'AREA MANAGER' && amo.includes('BANJARMASIN')) return 106;
-    if (pos === 'CHIEF ADMIN') return 107;
-    if (pos === 'FMS') return 108;
-    if (pos.startsWith('SPV')) return 109;
-    if (pos === 'HOD') return 110;
-    if (pos === 'AREA MANAGER') return 111;
+    if (pos.startsWith('SPV')) return 106;
+    if (pos === 'HOD') return 107;
+    if (pos === 'AREA MANAGER' && amo.includes('BANJARMASIN')) return 108;
+    if (pos === 'AREA MANAGER') return 109;
+    if (pos === 'FMS') return 110;
+    if (pos === 'CHIEF ADMIN') return 111;
+    if (pos.startsWith('ADMIN')) return 112;
     return 199;
   }
 
@@ -1072,9 +1094,9 @@
         if (fAmo !== 'ALL' && readColVal(u, ['amo', 'Amo']).toUpperCase() !== fAmo) return false;
         if (fWh !== 'ALL' && readColVal(u, ['wh', 'Wh']).toUpperCase() !== fWh) return false;
         if (fCh !== 'ALL' && readColVal(u, ['chanel', 'channel', 'ch', 'CH']).toUpperCase() !== fCh) return false;
-        if (fReg !== 'ALL' && (!isSrRow(u) || readColVal(u, ['region', 'Region']).toUpperCase() !== fReg)) return false;
+        if (fReg !== 'ALL' && (!isFieldStaffRow(u) || readColVal(u, ['region', 'Region']).toUpperCase() !== fReg)) return false;
         if (fLeader !== 'ALL' && readColVal(u, ['leader', 'Leader']).toUpperCase() !== fLeader) return false;
-        if (fName !== 'ALL' && (!isSrRow(u) || readColVal(u, ['name_sr', 'name', 'Name']).toUpperCase() !== fName)) return false;
+        if (fName !== 'ALL' && (!isFieldStaffRow(u) || readColVal(u, ['name_sr', 'name', 'Name']).toUpperCase() !== fName)) return false;
         if (fInOut !== 'ALL' && readColVal(u, ['in_out', 'IN-OUT', 'inOut']).toUpperCase() !== fInOut) return false;
         if (fUnit !== 'ALL' && readColVal(u, ['unit', 'UNIT']).toUpperCase() !== fUnit) return false;
         return true;

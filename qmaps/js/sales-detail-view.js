@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (LIGHTWEIGHT + ASSISTANT BRIDGE)
+// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (WITH BIO SUMMARY BY WH)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
@@ -166,8 +166,33 @@
   }
 
   // =========================================================================
-  // HELPER TANGGAL, FORMATTER & AGREGASI ENTITAS
+  // HELPER URUTAN WAREHOUSE, TANGGAL, FORMATTER & AGREGASI ENTITAS
   // =========================================================================
+  function normalizeWhKey(whRaw) {
+    return String(whRaw || '')
+      .toUpperCase()
+      .replace(/^AMO[\s_-]+/i, '')
+      .replace(/[_\s-]+WH$/i, '')
+      .replace(/[^A-Z0-9]/g, '')
+      .trim();
+  }
+
+  function getWarehouseSortRank(whRaw) {
+    const norm = normalizeWhKey(whRaw);
+    if (norm.includes('BANJARMASIN')) return 1;
+    if (norm.includes('BATULICIN')) return 2;
+    if (norm.includes('HULUSUNGAI')) return 3;
+    if (norm === 'KA' || norm.startsWith('KA')) return 4;
+    return 99;
+  }
+
+  function compareWarehousesByPriority(whA, whB) {
+    const rA = getWarehouseSortRank(whA);
+    const rB = getWarehouseSortRank(whB);
+    if (rA !== rB) return rA - rB;
+    return String(whA || '').localeCompare(String(whB || ''));
+  }
+
   function computeRowDatesFast(row, expectedMonthNum) {
     const raw = String(pickField(row, ['Sales Date', 'sales_date', 'Date'], '')).trim();
     if (!raw) {
@@ -494,6 +519,91 @@
   }
 
   // =========================================================================
+  // RENDER TABEL SUMMARY VOLUME BIO BY WH & SUMMARY TOTAL (DI BAWAH ANALYTICAL ASSISTANT)
+  // =========================================================================
+  function renderSalesBioSummaryTable(whSummaryAcc, grandBioAcc, factoryTotals, famTotals) {
+    const wrap = document.getElementById('srBioSummarySectionWrap');
+    const thead = document.getElementById('srBioSummaryHead');
+    const tbody = document.getElementById('srBioSummaryBody');
+    if (!wrap || !thead || !tbody) return;
+
+    const whList = Object.values(whSummaryAcc || {})
+      .filter(w => w.totalBio > 0)
+      .sort((a, b) => compareWarehousesByPriority(a.whDisp, b.whDisp));
+
+    if (whList.length === 0 || !grandBioAcc || grandBioAcc.totalBio <= 0) {
+      wrap.classList.add('hidden');
+      thead.innerHTML = '';
+      tbody.innerHTML = '';
+      return;
+    }
+
+    const sortedFactories = Object.keys(factoryTotals || {})
+      .filter(f => factoryTotals[f] > 0)
+      .sort((a, b) => factoryTotals[b] - factoryTotals[a]);
+
+    const sortedFams = Object.keys(famTotals || {})
+      .filter(fm => famTotals[fm] > 0)
+      .sort((a, b) => famTotals[b] - famTotals[a]);
+
+    wrap.classList.remove('hidden');
+
+    // Header 2 tingkat: Warehouse | Volume Bio by Factory | Volume Bio by Brand FAM | Total Volume (Bio) | % Contribution by Factory
+    thead.innerHTML = `
+      <tr class="bg-[#1E3A5F] text-[9.5px] uppercase tracking-wider border-b border-slate-500">
+        <th rowspan="2" style="width:125px;min-width:125px;" class="sticky left-0 z-30 bg-[#1E3A5F] px-2 py-1 border-r border-slate-400 text-left">Warehouse</th>
+        <th colspan="${Math.max(1, sortedFactories.length)}" class="px-2 py-0.5 border-r border-slate-400 text-center bg-[#264B77] text-amber-200">Volume Bio by Factory</th>
+        <th colspan="${Math.max(1, sortedFams.length)}" class="px-2 py-0.5 border-r border-slate-400 text-center bg-[#2B547E] text-sky-200">Volume Bio by Brand FAM</th>
+        <th rowspan="2" style="width:95px;min-width:95px;" class="px-2 py-1 border-r border-slate-400 text-right bg-[#1E3A5F] text-white">Total Volume<br/>(Bio)</th>
+        <th colspan="${Math.max(1, sortedFactories.length)}" class="px-2 py-0.5 text-center bg-[#193354] text-emerald-200">% Contribution by Factory</th>
+      </tr>
+      <tr class="bg-[#2B547E] text-[9.5px]">
+        ${sortedFactories.map(f => `<th style="width:82px;min-width:82px;" class="px-1.5 py-1 border-r border-slate-500 text-right">${f}</th>`).join('')}
+        ${sortedFams.map(fm => `<th style="width:88px;min-width:88px;" class="px-1.5 py-1 border-r border-slate-500 text-right">${fm}</th>`).join('')}
+        ${sortedFactories.map(f => `<th style="width:76px;min-width:76px;" class="px-1.5 py-1 border-r border-slate-600 text-right">% ${f}</th>`).join('')}
+      </tr>
+    `;
+
+    const allRows = [...whList, grandBioAcc];
+    tbody.innerHTML = allRows.map(row => {
+      const isGrand = Boolean(row.isGrandTotal);
+      const rowCls = isGrand
+        ? 'bg-[#0F294A] text-white font-extrabold border-t-2 border-amber-400'
+        : 'bg-[#F0F7FF] hover:bg-sky-100/70 text-[#1E3A5F] font-bold';
+      const stickyCls = isGrand ? 'bg-[#0F294A] text-amber-300' : 'bg-[#F0F7FF] text-[#1E3A5F]';
+      const borderCls = isGrand ? 'border-slate-600' : 'border-slate-300';
+      const safeTot = row.totalBio || 1;
+
+      const factoryCells = sortedFactories.map(f => {
+        const val = row.byFactory[f] || 0;
+        return `<td class="px-1.5 py-1 border-r ${borderCls} text-right font-mono">${val.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`;
+      }).join('');
+
+      const famCells = sortedFams.map(fm => {
+        const val = row.byFam[fm] || 0;
+        return `<td class="px-1.5 py-1 border-r ${borderCls} text-right font-mono">${val.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`;
+      }).join('');
+
+      const pctCells = sortedFactories.map(f => {
+        const val = row.byFactory[f] || 0;
+        const pct = row.totalBio > 0 ? (val / safeTot) * 100 : 0;
+        const pctCls = isGrand ? 'text-emerald-300' : 'text-emerald-700';
+        return `<td class="px-1.5 py-1 border-r ${borderCls} text-right font-extrabold ${pctCls}">${pct.toFixed(1).replace('.', ',')}%</td>`;
+      }).join('');
+
+      return `
+        <tr class="${rowCls}">
+          <td style="width:125px;min-width:125px;" class="sticky left-0 z-20 ${stickyCls} px-2 py-1 border-r border-slate-400 text-left truncate">${row.whDisp}</td>
+          ${factoryCells}
+          ${famCells}
+          <td class="px-2 py-1 border-r border-slate-400 text-right font-mono font-extrabold ${isGrand ? 'text-amber-300' : 'text-slate-900'}">${row.totalBio.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          ${pctCells}
+        </tr>
+      `;
+    }).join('');
+  }
+
+  // =========================================================================
   // TRIGGER KE ANALYTICAL ASSISTANT MODULE (qmaps/js/analytical-assistant.js)
   // =========================================================================
   window.toggleBioSalesDashboard = async function () {
@@ -720,7 +830,7 @@
         </div>
       </div>
 
-      <!-- Baris Polos Trigger ANALYTICAL ASSISTANT (PLAY aktif hanya jika sudah ada data hasil Inquiry) -->
+      <!-- Baris Polos Trigger ANALYTICAL ASSISTANT -->
       <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
         <div class="flex items-center gap-2 min-w-0">
           <button type="button" id="srRepDashToggleBtn" disabled onclick="toggleBioSalesDashboard()"
@@ -738,6 +848,16 @@
           <span>📅</span>
           <span>${defaultSlash} - ${defaultSlash} (1d)</span>
         </span>
+      </div>
+
+      <!-- SUMMARY VOLUME BIO BY WH & SUMMARY TOTAL (BY FACTORY | BY BRAND FAM | TOTAL | % CONTRIBUTION BY FACTORY) -->
+      <div id="srBioSummarySectionWrap" class="hidden w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs shrink-0">
+        <div class="w-full overflow-x-auto overflow-y-hidden">
+          <table class="w-full border-collapse text-[10px] whitespace-nowrap">
+            <thead id="srBioSummaryHead" class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none"></thead>
+            <tbody id="srBioSummaryBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
+          </table>
+        </div>
       </div>
 
       <!-- Header Bar & Additional Inquiry -->
@@ -759,7 +879,7 @@
       </div>
 
       <!-- Frame Tabel Utama (VIRTUAL SCROLLING ULTRA-CEPAT) + Retrieve Loading Overlay -->
-      <div class="relative w-full flex-1 min-h-[200px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+      <div class="relative w-full flex-1 min-h-[180px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="srRepLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2.5 px-4">
           <div class="relative w-20 h-20 flex items-center justify-center">
             <div class="absolute inset-0 rounded-full border-4 border-sky-200/70 border-t-[#0284C7] border-r-[#22C55E] animate-spin shadow-[0_0_15px_rgba(14,165,233,0.35)]"></div>
@@ -1146,6 +1266,14 @@
     showLoadingOverlay(false);
     setAssistantPlayButtonEnabled(false);
 
+    // Sembunyikan & bersihkan Summary Volume Bio by WH
+    const sumWrap = document.getElementById('srBioSummarySectionWrap');
+    if (sumWrap) sumWrap.classList.add('hidden');
+    const sumHead = document.getElementById('srBioSummaryHead');
+    if (sumHead) sumHead.innerHTML = '';
+    const sumBody = document.getElementById('srBioSummaryBody');
+    if (sumBody) sumBody.innerHTML = '';
+
     Object.keys(srState.multiFilters).forEach(k => {
       srState.multiFilters[k].clear();
       updateSrMultiButtonLabel(k);
@@ -1179,7 +1307,7 @@
   };
 
   // =========================================================================
-  // EKSEKUSI INQUIRY & KIRIM METRIK KE ANALYTICAL ASSISTANT
+  // EKSEKUSI INQUIRY & KIRIM METRIK KE ANALYTICAL ASSISTANT + SUMMARY TABLE
   // =========================================================================
   window.runSalesReportInquiry = async function (appendMore = false) {
     injectSalesReportSection();
@@ -1269,6 +1397,18 @@
       const famDailyMap = {};
       const famMetaMap = {};
 
+      // Akumulator khusus Tabel Summary Volume Bio by WH & Summary Total
+      const whBioSummaryAcc = {};
+      const grandBioSummaryAcc = {
+        whDisp: '★ TOTAL ALL WH',
+        isGrandTotal: true,
+        totalBio: 0,
+        byFactory: {},
+        byFam: {}
+      };
+      const factorySummaryTotals = {};
+      const famSummaryTotals = {};
+
       srState.filteredRecords = recordsPool.filter(r => {
         if (!matchesAttributeFilters(r, filterCtx)) return false;
 
@@ -1294,6 +1434,31 @@
         const facUp = rFactory.toUpperCase();
         const famUp = rFam.toUpperCase();
         const brandUp = rBrand.toUpperCase();
+
+        // Akumulasi Summary Volume Bio by WH, Factory, dan Brand FAM
+        const whDispKey = rWh && rWh !== '-' ? rWh : 'OTHER WH';
+        const facKey = facUp && facUp !== '-' ? facUp : 'OTHER';
+        const famKey = famUp && famUp !== '-' ? famUp : 'OTHER';
+
+        if (!whBioSummaryAcc[whDispKey]) {
+          whBioSummaryAcc[whDispKey] = {
+            whDisp: whDispKey,
+            isGrandTotal: false,
+            totalBio: 0,
+            byFactory: {},
+            byFam: {}
+          };
+        }
+        whBioSummaryAcc[whDispKey].totalBio += bio;
+        whBioSummaryAcc[whDispKey].byFactory[facKey] = (whBioSummaryAcc[whDispKey].byFactory[facKey] || 0) + bio;
+        whBioSummaryAcc[whDispKey].byFam[famKey] = (whBioSummaryAcc[whDispKey].byFam[famKey] || 0) + bio;
+
+        grandBioSummaryAcc.totalBio += bio;
+        grandBioSummaryAcc.byFactory[facKey] = (grandBioSummaryAcc.byFactory[facKey] || 0) + bio;
+        grandBioSummaryAcc.byFam[famKey] = (grandBioSummaryAcc.byFam[famKey] || 0) + bio;
+
+        factorySummaryTotals[facKey] = (factorySummaryTotals[facKey] || 0) + bio;
+        famSummaryTotals[famKey] = (famSummaryTotals[famKey] || 0) + bio;
 
         const isEsse = famUp.includes('ESSE') || brandUp.includes('ESSE');
         const isJuara = famUp.includes('JUARA') || brandUp.includes('JUARA');
@@ -1394,14 +1559,17 @@
           else sumOtherPartner += bio;
         } else {
           if (isEsse) sumEsse += bio;
-          if (isJuara) sumJuara += bio;
-          if (isWin) sumWin += bio;
-          if (isClimax) sumClimax += bio;
+          else if (isJuara) sumJuara += bio;
+          else if (isWin) sumWin += bio;
+          else if (isClimax) sumClimax += bio;
         }
 
         if (rBrand && rBrand !== '-') uniqueProductSet.add(rBrand);
         return true;
       });
+
+      // Render tabel Summary Volume Bio by WH & Summary Total di bawah baris ANALYTICAL ASSISTANT
+      renderSalesBioSummaryTable(whBioSummaryAcc, grandBioSummaryAcc, factorySummaryTotals, famSummaryTotals);
 
       const sortedDates = Object.keys(dailyBioMap).sort();
       const dayCount = sortedDates.length || 1;
@@ -1590,7 +1758,7 @@
     ['utama', 'profile'].forEach(t => {
       document.getElementById(`tab-${t}`)?.classList.add('hidden');
     });
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-depstock', 'tab-org-chart', 'tab-org-table'].forEach(id => {
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-depstock', 'tab-distdetail', 'tab-org-chart', 'tab-org-table'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     });

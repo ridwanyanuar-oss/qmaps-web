@@ -63,7 +63,7 @@
         return;
       }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612141439${Date.now()}`;
+      s.src = `js/analytical-assistant.js?v=${Date.now()}`;
       s.dataset.module = 'analytical-assistant';
       s.onload = () => resolve(true);
       s.onerror = () => resolve(false);
@@ -548,7 +548,6 @@
 
     wrap.classList.remove('hidden');
 
-    // Header 2 tingkat: Warehouse | Volume Bio by Factory | Volume Bio by Brand FAM | Total Volume (Bio) | % Contribution by Factory
     thead.innerHTML = `
       <tr class="bg-[#1E3A5F] text-[9.5px] uppercase tracking-wider border-b border-slate-500">
         <th rowspan="2" style="width:125px;min-width:125px;" class="sticky left-0 z-30 bg-[#1E3A5F] px-2 py-1 border-r border-slate-400 text-left">Warehouse</th>
@@ -850,7 +849,7 @@
         </span>
       </div>
 
-      <!-- SUMMARY VOLUME BIO BY WH & SUMMARY TOTAL (BY FACTORY | BY BRAND FAM | TOTAL | % CONTRIBUTION BY FACTORY) -->
+      <!-- SUMMARY VOLUME BIO BY WH & SUMMARY TOTAL -->
       <div id="srBioSummarySectionWrap" class="hidden w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs shrink-0">
         <div class="w-full overflow-x-auto overflow-y-hidden">
           <table class="w-full border-collapse text-[10px] whitespace-nowrap">
@@ -1051,7 +1050,7 @@
   }
 
   // =========================================================================
-  // FETCH JSON BULANAN & FILTER
+  // FETCH JSON BULANAN (ANTI-CACHE) & FILTER CASE-INSENSITIVE
   // =========================================================================
   function setRetrieveProgress(pct, currentRow, totalRow, statusMsg = null) {
     const bar = document.getElementById('srRepLoadingProgressBar');
@@ -1100,13 +1099,13 @@
     const urls = ['data/sales_manifest.json', './data/sales_manifest.json', '/qmaps/data/sales_manifest.json'];
     for (const u of urls) {
       try {
-        const res = await fetch(`${u}?_t=${Date.now()}`);
+        const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const json = await res.json();
-          const list = Array.isArray(json) ? json : (json.months || json.files || Object.keys(json.summary || {}));
+          const list = Array.isArray(json) ? json : (json.months || json.files || json.periods || Object.keys(json.summary || {}));
           if (Array.isArray(list) && list.length > 0) {
             srState.manifestMonths = list.map(item => {
-              const str = typeof item === 'string' ? item : (item.month || item.file || '');
+              const str = typeof item === 'string' ? item : (item.period || item.month || item.file || '');
               const m = str.match(/(\d{4}-\d{2})/);
               return m ? m[1] : '';
             }).filter(Boolean).sort();
@@ -1128,7 +1127,7 @@
 
     for (const u of urls) {
       try {
-        const res = await fetch(u);
+        const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const json = await res.json();
           const headersRef = Array.isArray(json.headers) ? json.headers : RAW_HEADERS_12;
@@ -1231,12 +1230,21 @@
     const rReg = String(r['Region'] || '').toUpperCase().trim();
     if (!isTopMgr && allowedRegs.length > 0 && !allowedRegs.includes(rReg)) return false;
 
-    if (selWh.size > 0 && !selWh.has(String(r['Ws. Name'] || '').trim())) return false;
-    if (selCh.size > 0 && !selCh.has(String(r['CH'] || '').trim())) return false;
-    if (selReg.size > 0 && !selReg.has(rReg)) return false;
-    if (selFactory.size > 0 && !selFactory.has(String(r['FACTORY'] || '').trim())) return false;
-    if (selBrand.size > 0 && !selBrand.has(String(r['Brand'] || '').trim())) return false;
-    if (selFam.size > 0 && !selFam.has(String(r['FAM'] || '').trim())) return false;
+    const hasUpperMatch = (setObj, rawVal) => {
+      if (!setObj || setObj.size === 0) return true;
+      const target = String(rawVal || '').toUpperCase().trim();
+      for (const item of setObj) {
+        if (String(item).toUpperCase().trim() === target) return true;
+      }
+      return false;
+    };
+
+    if (!hasUpperMatch(selWh, r['Ws. Name'])) return false;
+    if (!hasUpperMatch(selCh, r['CH'])) return false;
+    if (!hasUpperMatch(selReg, rReg)) return false;
+    if (!hasUpperMatch(selFactory, r['FACTORY'])) return false;
+    if (!hasUpperMatch(selBrand, r['Brand'])) return false;
+    if (!hasUpperMatch(selFam, r['FAM'])) return false;
 
     if (custQ && !String(r['Customer Code'] || '').toLowerCase().includes(custQ)) return false;
     if (compQ && !String(r['Customer Name'] || '').toLowerCase().includes(compQ)) return false;
@@ -1266,7 +1274,6 @@
     showLoadingOverlay(false);
     setAssistantPlayButtonEnabled(false);
 
-    // Sembunyikan & bersihkan Summary Volume Bio by WH
     const sumWrap = document.getElementById('srBioSummarySectionWrap');
     if (sumWrap) sumWrap.classList.add('hidden');
     const sumHead = document.getElementById('srBioSummaryHead');
@@ -1397,7 +1404,6 @@
       const famDailyMap = {};
       const famMetaMap = {};
 
-      // Akumulator khusus Tabel Summary Volume Bio by WH & Summary Total
       const whBioSummaryAcc = {};
       const grandBioSummaryAcc = {
         whDisp: '★ TOTAL ALL WH',
@@ -1435,7 +1441,6 @@
         const famUp = rFam.toUpperCase();
         const brandUp = rBrand.toUpperCase();
 
-        // Akumulasi Summary Volume Bio by WH, Factory, dan Brand FAM
         const whDispKey = rWh && rWh !== '-' ? rWh : 'OTHER WH';
         const facKey = facUp && facUp !== '-' ? facUp : 'OTHER';
         const famKey = famUp && famUp !== '-' ? famUp : 'OTHER';
@@ -1568,7 +1573,6 @@
         return true;
       });
 
-      // Render tabel Summary Volume Bio by WH & Summary Total di bawah baris ANALYTICAL ASSISTANT
       renderSalesBioSummaryTable(whBioSummaryAcc, grandBioSummaryAcc, factorySummaryTotals, famSummaryTotals);
 
       const sortedDates = Object.keys(dailyBioMap).sort();
@@ -1699,13 +1703,12 @@
         sumTspm, sumPartner,
         sumEsse, sumJuara, sumOtherTspm,
         sumWin, sumClimax, sumOtherPartner,
-        dailyBioMap, dateFrom, dateTo, totalRows: totalMatched,
+        dailyBioMap, whDailyBioMap: whDailyMap, dateFrom, dateTo, totalRows: totalMatched,
         periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
         eomProj, topRisingBrand, topDecliningBrand, top10SharePct, familyGrowthMap,
         chList, regionList, whList, allBrandList, famList, regWsList, regNonWsList, whBrandFamList, filterInfo
       };
 
-      // Aktifkan tombol PLAY hanya jika data ditemukan (> 0 rows)
       setAssistantPlayButtonEnabled(totalMatched > 0);
 
       if (window.QmapsAnalyticalAssistant) {

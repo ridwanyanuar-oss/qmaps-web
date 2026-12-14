@@ -660,6 +660,27 @@
         border-top: 1px solid rgba(148, 163, 184, 0.45);
         border-radius: 4px 4px 0 0;
       }
+
+      /* Custom Thin Hologram Scrollbar (Anti-Terpotong) */
+      #srRepHoloOverlay * {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(56, 189, 248, 0.45) rgba(15, 23, 42, 0.35);
+      }
+      #srRepHoloOverlay *::-webkit-scrollbar {
+        width: 4px;
+        height: 4px;
+      }
+      #srRepHoloOverlay *::-webkit-scrollbar-track {
+        background: rgba(15, 23, 42, 0.35);
+        border-radius: 999px;
+      }
+      #srRepHoloOverlay *::-webkit-scrollbar-thumb {
+        background: rgba(56, 189, 248, 0.5);
+        border-radius: 999px;
+      }
+      #srRepHoloOverlay *::-webkit-scrollbar-thumb:hover {
+        background: rgba(56, 189, 248, 0.85);
+      }
     `;
     document.head.appendChild(styleEl);
   }
@@ -858,7 +879,7 @@
                     <span>ALL WAREHOUSE (WH)</span>
                     <span id="srRepS1WhCountTag" class="text-cyan-200">0 WH</span>
                   </div>
-                  <div id="srRepS1WhAllBox" class="space-y-0.5 text-[10.5px] sr-num"></div>
+                  <div id="srRepS1WhAllBox" class="space-y-0.5 text-[10.5px] sr-num overflow-x-hidden"></div>
                 </div>
               </div>
 
@@ -901,7 +922,7 @@
                   <div id="srRepS2DropBrandVal" class="text-[9px] text-rose-300 font-semibold truncate">-</div>
                 </div>
               </div>
-              <div id="srRepAllBrandListBox" class="flex-1 overflow-y-auto space-y-1 mt-1.5 pr-1 sr-num"></div>
+              <div id="srRepAllBrandListBox" class="flex-1 overflow-y-auto overflow-x-hidden space-y-1 mt-1.5 pr-1.5 sr-num"></div>
             </div>
 
             <!-- KOLOM 2 (4 Cols): BRAND FAMILY PIE CHART PER WAREHOUSE + WH DoD -->
@@ -910,7 +931,7 @@
                 <span class="font-extrabold text-amber-300 uppercase tracking-wide">BRAND FAMILY PIE PER WAREHOUSE</span>
                 <span id="srRepAllWhDodBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[9px] font-bold sr-num">0 WH</span>
               </div>
-              <div id="srRepWhBrandFamPieGrid" class="flex-1 overflow-y-auto flex flex-col justify-between gap-2 mt-1.5 pr-1 sr-num"></div>
+              <div id="srRepWhBrandFamPieGrid" class="flex-1 overflow-y-auto overflow-x-hidden flex flex-col justify-between gap-2 mt-1.5 pr-1.5 sr-num"></div>
             </div>
 
             <!-- KOLOM 3 (5 Cols): ALL REGION WS vs ALL REGION NON WS + TOP 3 & BOTTOM 3 + CH -->
@@ -921,7 +942,7 @@
                     <span class="text-[10px] font-extrabold text-sky-300 uppercase">ALL REGION WS</span>
                     <span id="srRepRegWsTotalBadge" class="text-[9.5px] font-bold text-white sr-num">0,00</span>
                   </div>
-                  <div id="srRepAllRegWsListBox" class="flex-1 overflow-y-auto space-y-1 mt-1 pr-0.5 sr-num"></div>
+                  <div id="srRepAllRegWsListBox" class="flex-1 overflow-y-auto overflow-x-hidden space-y-1 mt-1 pr-1 sr-num"></div>
                 </div>
 
                 <div class="bg-slate-950/65 border border-amber-400/35 rounded-lg p-2 flex flex-col min-h-0 overflow-hidden">
@@ -929,7 +950,7 @@
                     <span class="text-[10px] font-extrabold text-amber-300 uppercase">ALL REGION NON WS</span>
                     <span id="srRepRegNonWsTotalBadge" class="text-[9.5px] font-bold text-white sr-num">0,00</span>
                   </div>
-                  <div id="srRepAllRegNonWsListBox" class="flex-1 overflow-y-auto space-y-1 mt-1 pr-0.5 sr-num"></div>
+                  <div id="srRepAllRegNonWsListBox" class="flex-1 overflow-y-auto overflow-x-hidden space-y-1 mt-1 pr-1 sr-num"></div>
                 </div>
               </div>
 
@@ -1218,7 +1239,6 @@
     }
 
     if (dailyBox && buckets.length > 0) {
-      // Kumpulkan map harian per WH (Banjarmasin_WH, Batulicin_WH, Hulu Sungai_WH)
       const normWhDaily = {};
       Object.keys(rawWhDailySource || {}).forEach(rawWh => {
         const nk = normalizeWhKey(rawWh);
@@ -1229,7 +1249,6 @@
         });
       });
 
-      // Fallback dari whList jika sales-detail-view.js belum mengirimkan whDailyBioMap
       const whTotalLookup = {};
       orderedWhList.forEach(w => {
         whTotalLookup[normalizeWhKey(w.name)] = Number(w.bio) || 0;
@@ -1246,7 +1265,6 @@
         let dMap = matchedDailyKey ? normWhDaily[matchedDailyKey] : null;
         let whTot = dMap ? Object.values(dMap).reduce((a, b) => a + b, 0) : 0;
 
-        // Jika dMap kosong tapi whList memiliki total WH tersebut, bentuk deret proporsional agar tidak 0,00
         if (whTot <= 0) {
           const matchedTotKey = Object.keys(whTotalLookup).find(k => k.includes(cfg.key));
           const knownWhBio = matchedTotKey ? whTotalLookup[matchedTotKey] : 0;
@@ -1276,12 +1294,11 @@
         true
       );
 
-      // Urutan atas ke bawah: Banjarmasin_WH -> Batulicin_WH -> Hulu Sungai_WH -> ★ TOTAL AMO
       dailyBox.innerHTML = whChartCardsHtml + amoChartCardHtml;
     }
 
     // =========================================================================
-    // SLIDE 2 RENDERING
+    // SLIDE 2 RENDERING (ANTI-TERPOTONG & CUSTOM THIN SCROLLBAR)
     // =========================================================================
     const top10ShareBadge = document.getElementById('srRepTop10ShareBadge');
     if (top10ShareBadge) top10ShareBadge.textContent = `Top 10: ${formatPercent(top10SharePct || 0)}`;
@@ -1299,20 +1316,22 @@
 
     const allBrandBox = document.getElementById('srRepAllBrandListBox');
     if (allBrandBox) {
+      allBrandBox.className = 'flex-1 overflow-y-auto overflow-x-hidden space-y-1 mt-1.5 pr-1.5 sr-num';
       allBrandBox.innerHTML = (allBrandList || []).map((b, idx) => {
         const pct = (b.bio / baseTotal) * 100;
         const isTspm = String(b.factory).toUpperCase() === 'TSPM';
+        const facShort = isTspm ? 'TSPM' : 'PARTNER';
         const badgeCls = isTspm ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' : 'bg-amber-500/20 text-amber-200 border-amber-400/50';
         const barCls = isTspm ? 'bg-gradient-to-r from-cyan-400 to-blue-400' : 'bg-gradient-to-r from-amber-400 to-orange-400';
         return `
-          <div class="bg-slate-950/70 border border-cyan-500/25 rounded-md px-2 py-1.5 flex items-center gap-1.5 text-[10px]">
+          <div class="bg-slate-950/70 border border-cyan-500/25 rounded-md px-2 py-1.5 flex items-center gap-1.5 text-[10px] min-w-0">
             <span class="w-5 font-extrabold text-cyan-200/80 shrink-0">#${idx + 1}</span>
-            <span class="w-28 font-bold text-white truncate shrink-0" title="${b.name}">${b.name}</span>
-            <span class="px-1 py-0 text-[8px] font-extrabold border rounded-xs shrink-0 ${badgeCls}">${b.factory}</span>
-            <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+            <span class="flex-1 min-w-0 font-bold text-white truncate" title="${b.name}">${b.name}</span>
+            <span class="px-1 py-0 text-[7.5px] font-extrabold border rounded-xs shrink-0 ${badgeCls}">${facShort}</span>
+            <div class="w-10 h-1.5 bg-slate-800 rounded-full overflow-hidden shrink-0">
               <div class="h-full ${barCls} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
             </div>
-            <span class="w-20 text-right font-extrabold text-amber-300 shrink-0">${formatBioNumber(b.bio)} (${pct.toFixed(0)}%)</span>
+            <span class="text-right font-extrabold text-amber-300 shrink-0 whitespace-nowrap">${formatBioNumber(b.bio)} <span class="text-cyan-200 font-bold">(${pct.toFixed(0)}%)</span></span>
           </div>
         `;
       }).join('');
@@ -1350,7 +1369,7 @@
         }).join('');
 
         return `
-          <div class="flex-1 bg-slate-950/75 border border-amber-400/30 rounded-lg px-3 py-2 flex flex-col justify-between">
+          <div class="flex-1 bg-slate-950/75 border border-amber-400/30 rounded-lg px-3 py-2 flex flex-col justify-between min-w-0">
             <div class="flex items-center justify-between gap-1 pb-1 border-b border-slate-800">
               <span class="text-[11.5px] font-extrabold text-amber-300 truncate">#${idx + 1} ${w.name}</span>
               <div class="flex items-center gap-1.5 shrink-0">
@@ -1382,11 +1401,11 @@
       allRegWsBox.innerHTML = (regWsList || []).map((rg, idx) => {
         const pct = (rg.bio / safeWsTot) * 100;
         return `
-          <div class="bg-slate-900/80 border border-sky-500/20 rounded-xs px-2 py-1 flex items-center justify-between gap-1 text-[10px]">
+          <div class="bg-slate-900/80 border border-sky-500/20 rounded-xs px-2 py-1 flex items-center justify-between gap-1 text-[10px] min-w-0">
             <span class="font-bold text-white truncate">#${idx + 1} ${rg.name}</span>
             <div class="flex items-center gap-1 shrink-0">
               ${formatDodBadgeHtml(rg)}
-              <span class="font-extrabold text-sky-300">${formatBioNumber(rg.bio)} (${pct.toFixed(0)}%)</span>
+              <span class="font-extrabold text-sky-300 whitespace-nowrap">${formatBioNumber(rg.bio)} (${pct.toFixed(0)}%)</span>
             </div>
           </div>
         `;
@@ -1399,11 +1418,11 @@
       allRegNonWsBox.innerHTML = (regNonWsList || []).map((rg, idx) => {
         const pct = (rg.bio / safeNonWsTot) * 100;
         return `
-          <div class="bg-slate-900/80 border border-amber-500/20 rounded-xs px-2 py-1 flex items-center justify-between gap-1 text-[10px]">
+          <div class="bg-slate-900/80 border border-amber-500/20 rounded-xs px-2 py-1 flex items-center justify-between gap-1 text-[10px] min-w-0">
             <span class="font-bold text-white truncate">#${idx + 1} ${rg.name}</span>
             <div class="flex items-center gap-1 shrink-0">
               ${formatDodBadgeHtml(rg)}
-              <span class="font-extrabold text-amber-300">${formatBioNumber(rg.bio)} (${pct.toFixed(0)}%)</span>
+              <span class="font-extrabold text-amber-300 whitespace-nowrap">${formatBioNumber(rg.bio)} (${pct.toFixed(0)}%)</span>
             </div>
           </div>
         `;

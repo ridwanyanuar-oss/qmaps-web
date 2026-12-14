@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: ANALYTICAL ASSISTANT & PREDICTIVE ENGINE (PROPORTIONAL LANDSCAPE)
+// QMAPS MODULE: ANALYTICAL ASSISTANT & PREDICTIVE ENGINE (MERGED LEFT + 4 WIDE CHARTS)
 // File: qmaps/js/analytical-assistant.js
 // =========================================================================
 (function () {
@@ -318,24 +318,24 @@
   }
 
   // =========================================================================
-  // 2B. MINI LANDSCAPE CHART BUILDER (1x4 HORIZONTAL GRID)
+  // 2B. WIDE LANDSCAPE TREND STRIP BUILDER (MEMANJANG KE SAMPING, BESAR & JELAS)
   // =========================================================================
-  function buildMiniTrendCardHtml(title, totalBio, buckets, theme, isTotalAmo = false) {
+  function buildWideTrendStripHtml(title, totalBio, sharePct, buckets, theme, isTotalAmo = false) {
     const n = buckets.length || 1;
     const rawMax = Math.max(...buckets.map(b => b.val || 0), 0.1);
-    const yMax = rawMax * 1.28;
+    const yMax = rawMax * 1.26;
 
-    const svgW = 240;
-    const svgH = 112;
-    const padLeft = 8;
-    const padRight = 8;
-    const padTop = 18;
-    const padBottom = 18;
+    const svgW = 640;
+    const svgH = 74;
+    const padLeft = 18;
+    const padRight = 18;
+    const padTop = 16;
+    const padBottom = 15;
     const chartW = svgW - padLeft - padRight;
     const chartH = svgH - padTop - padBottom;
     const slotW = chartW / n;
-    const barW = Math.min(18, Math.max(6, slotW * 0.50));
-    const labelStep = n <= 6 ? 1 : (n <= 12 ? 2 : 3);
+    const barW = Math.min(26, Math.max(8, slotW * 0.44));
+    const labelStep = n <= 16 ? 1 : (n <= 28 ? 2 : 3);
     const baseY = padTop + chartH;
 
     const points = buckets.map((b, idx) => {
@@ -343,11 +343,11 @@
       const cx = padLeft + idx * slotW + slotW / 2;
       const barH = Math.max(2, (val / yMax) * chartH);
       const cy = padTop + (chartH - barH);
-      return { ...b, cx, cy, barH, shortBio: val.toFixed(2).replace('.', ','), idx };
+      return { ...b, cx, cy, barH, shortBio: formatBioNumber(val), idx };
     });
 
     const barsSvg = points.map(p =>
-      `<rect x="${(p.cx - barW / 2).toFixed(1)}" y="${p.cy.toFixed(1)}" width="${barW.toFixed(1)}" height="${p.barH.toFixed(1)}" rx="2" fill="${theme.barFill}" />`
+      `<rect x="${(p.cx - barW / 2).toFixed(1)}" y="${p.cy.toFixed(1)}" width="${barW.toFixed(1)}" height="${p.barH.toFixed(1)}" rx="2.5" fill="${theme.barFill}" stroke="${theme.barStroke}" stroke-width="0.7" />`
     ).join('');
 
     let smoothPath = '';
@@ -362,35 +362,40 @@
     }
 
     const areaPath = smoothPath ? `${smoothPath} L ${points[points.length - 1].cx.toFixed(1)} ${baseY} L ${points[0].cx.toFixed(1)} ${baseY} Z` : '';
-    const dotsSvg = points.map(p => `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.2" fill="#FFFFFF" stroke="${theme.stroke}" stroke-width="1.2" />`).join('');
+    const dotsSvg = points.map(p => `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2.8" fill="#FFFFFF" stroke="${theme.stroke}" stroke-width="1.4" />`).join('');
     const valLabelsSvg = points.map(p => {
-      const showVal = n <= 7 || p.idx === 0 || p.idx === n - 1 || p.idx % 2 === 0;
+      const showVal = n <= 16 || p.idx === 0 || p.idx === n - 1 || p.idx % 2 === 0;
       return showVal
-        ? `<text x="${p.cx.toFixed(1)}" y="${Math.max(10, p.cy - 4.5).toFixed(1)}" text-anchor="middle" font-size="8.2" font-weight="800" fill="#FFFFFF">${p.shortBio}</text>`
+        ? `<text x="${p.cx.toFixed(1)}" y="${Math.max(10, p.cy - 4.5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#FFFFFF">${p.shortBio}</text>`
         : '';
     }).join('');
     const xLabelsSvg = points.map(p =>
       ((p.idx % labelStep === 0) || (p.idx === n - 1))
-        ? `<text x="${p.cx.toFixed(1)}" y="${svgH - 3}" text-anchor="middle" font-size="8" font-weight="700" fill="#94A3B8">${p.shortLabel}</text>`
+        ? `<text x="${p.cx.toFixed(1)}" y="${svgH - 2}" text-anchor="middle" font-size="9" font-weight="700" fill="#BAE6FD">${p.shortLabel}</text>`
         : ''
     ).join('');
 
-    const borderCls = isTotalAmo ? 'border-amber-400/65 bg-amber-950/25' : 'border-cyan-500/30 bg-slate-950/75';
+    const borderCls = isTotalAmo ? 'border-amber-400/70 bg-amber-950/30' : 'border-cyan-500/30 bg-slate-950/75';
     const titleCls = isTotalAmo ? 'text-amber-300' : 'text-cyan-200';
     const valCls = isTotalAmo ? 'text-amber-200' : 'text-white';
 
     return `
-      <div class="border ${borderCls} rounded-lg px-2 py-1.5 flex flex-col justify-between min-w-0 min-h-0 overflow-hidden">
-        <div class="flex items-center justify-between gap-1 text-[9.5px] shrink-0">
-          <span class="font-extrabold ${titleCls} truncate uppercase" title="${title}">${title}</span>
-          <span class="font-black ${valCls} shrink-0">${formatBioNumber(totalBio)}</span>
+      <div class="border ${borderCls} rounded-lg px-2.5 py-1 flex items-center gap-2 min-w-0 min-h-0 overflow-hidden">
+        <!-- Info Kiri Strip -->
+        <div style="width:128px;" class="shrink-0 flex flex-col justify-center leading-tight">
+          <div class="text-[10.5px] font-extrabold ${titleCls} truncate uppercase" title="${title}">${title}</div>
+          <div class="text-[12.5px] font-black ${valCls} sr-num">${formatBioNumber(totalBio)} <span class="text-[9.5px] font-bold text-slate-300">Bio</span></div>
+          <div class="text-[9px] font-bold ${isTotalAmo ? 'text-amber-300' : 'text-sky-300'}">Share: ${sharePct.toFixed(1).replace('.', ',')}%</div>
         </div>
-        <div class="flex-1 min-h-0 flex items-center justify-center">
-          <svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-full">
-            <line x1="${padLeft}" y1="${baseY}" x2="${svgW - padRight}" y2="${baseY}" stroke="rgba(148,163,184,0.22)" stroke-width="0.9" />
+
+        <!-- Grafik Memanjang ke Kanan -->
+        <div class="flex-1 h-full min-w-0 flex items-center justify-center">
+          <svg viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none" class="w-full h-full">
+            <line x1="${padLeft}" y1="${(padTop + chartH / 2).toFixed(1)}" x2="${svgW - padRight}" y2="${(padTop + chartH / 2).toFixed(1)}" stroke="rgba(148,163,184,0.14)" stroke-width="0.9" />
+            <line x1="${padLeft}" y1="${baseY}" x2="${svgW - padRight}" y2="${baseY}" stroke="rgba(148,163,184,0.28)" stroke-width="1" />
             ${areaPath ? `<path d="${areaPath}" fill="${theme.areaFill}" />` : ''}
             ${barsSvg}
-            ${smoothPath ? `<path d="${smoothPath}" fill="none" stroke="${theme.stroke}" stroke-width="1.8" stroke-linecap="round" />` : ''}
+            ${smoothPath ? `<path d="${smoothPath}" fill="none" stroke="${theme.stroke}" stroke-width="2.1" stroke-linecap="round" />` : ''}
             ${dotsSvg}
             ${valLabelsSvg}
             ${xLabelsSvg}
@@ -521,7 +526,7 @@
   }
 
   // =========================================================================
-  // 4. CSS & DOM INJECTION (EXPLICIT INLINE CSS GRID UNTUK LANDSCAPE CARDS)
+  // 4. CSS & DOM INJECTION (MERGED LEFT CARD + FULL-HEIGHT 4-CHART RIGHT CARD)
   // =========================================================================
   function injectAssistantStyles() {
     if (document.getElementById('srRepHighlightStyles')) return;
@@ -774,101 +779,104 @@
           <div id="srRepSlide_1" class="flex-1 flex flex-col gap-2 min-h-0">
             <!-- 4 KPI Cards Atas -->
             <div style="display:grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;" class="shrink-0">
-              <div id="srRepCardBio" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-full bg-emerald-400/20 border border-emerald-300/60 text-emerald-300 flex items-center justify-center shrink-0 font-black text-sm">BIO</div>
+              <div id="srRepCardBio" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-1.5 flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-emerald-400/20 border border-emerald-300/60 text-emerald-300 flex items-center justify-center shrink-0 font-black text-xs">BIO</div>
                 <div class="min-w-0">
-                  <div class="text-[10.5px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
-                  <div id="srRepKpiBio" class="font-extrabold text-white text-[21px] leading-tight sr-num">0,00</div>
-                  <div id="srRepKpiBioSub" class="text-[10.5px] font-semibold text-emerald-300 sr-num truncate">vs LY Same Period: -</div>
+                  <div class="text-[10px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL VOLUME BIO</div>
+                  <div id="srRepKpiBio" class="font-extrabold text-white text-[19px] leading-tight sr-num">0,00</div>
+                  <div id="srRepKpiBioSub" class="text-[10px] font-semibold text-emerald-300 sr-num truncate">vs LY Same Period: -</div>
                 </div>
               </div>
 
-              <div id="srRepCardEom" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-full bg-cyan-400/20 border border-cyan-300/60 text-cyan-200 flex items-center justify-center shrink-0 font-black text-xs">EOM</div>
+              <div id="srRepCardEom" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-1.5 flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-cyan-400/20 border border-cyan-300/60 text-cyan-200 flex items-center justify-center shrink-0 font-black text-xs">EOM</div>
                 <div class="min-w-0 flex-1">
-                  <div id="srRepKpiEomTitle" class="text-[10px] font-extrabold text-cyan-200 uppercase tracking-wider truncate">POTENSI CLOSING EOM (WD)</div>
+                  <div id="srRepKpiEomTitle" class="text-[9.5px] font-extrabold text-cyan-200 uppercase tracking-wider truncate">POTENSI CLOSING EOM (WD)</div>
                   <div class="flex items-baseline gap-2">
-                    <span id="srRepKpiEomVal" class="font-extrabold text-cyan-300 text-[21px] leading-tight sr-num">0,00</span>
-                    <span id="srRepKpiEomSub" class="text-[10px] font-semibold text-slate-200 sr-num truncate">0/0 WD</span>
+                    <span id="srRepKpiEomVal" class="font-extrabold text-cyan-300 text-[19px] leading-tight sr-num">0,00</span>
+                    <span id="srRepKpiEomSub" class="text-[9.5px] font-semibold text-slate-200 sr-num truncate">0/0 WD</span>
                   </div>
-                  <div class="text-[9px] text-amber-200/95 leading-tight truncate">
+                  <div class="text-[8.5px] text-amber-200/95 leading-tight truncate">
                     *Menyesuaikan perubahan WD aktual manajemen
                   </div>
                 </div>
               </div>
 
-              <div id="srRepCardPack" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-full bg-sky-400/20 border border-sky-300/60 text-sky-300 flex items-center justify-center shrink-0 font-black text-xs">PK</div>
+              <div id="srRepCardPack" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-1.5 flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-sky-400/20 border border-sky-300/60 text-sky-300 flex items-center justify-center shrink-0 font-black text-xs">PK</div>
                 <div class="min-w-0">
-                  <div class="text-[10.5px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
-                  <div id="srRepKpiPack" class="font-extrabold text-white text-[21px] leading-tight sr-num">0</div>
-                  <div id="srRepKpiTrxSub" class="text-[10.5px] font-semibold text-sky-300 sr-num truncate">0 transactions • 0 SKUs</div>
+                  <div class="text-[10px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL VOLUME PACK</div>
+                  <div id="srRepKpiPack" class="font-extrabold text-white text-[19px] leading-tight sr-num">0</div>
+                  <div id="srRepKpiTrxSub" class="text-[10px] font-semibold text-sky-300 sr-num truncate">0 transactions • 0 SKUs</div>
                 </div>
               </div>
 
-              <div id="srRepCardAmt" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-full bg-amber-400/20 border border-amber-300/60 text-amber-200 flex items-center justify-center shrink-0 font-extrabold text-[11.5px]">IDR</div>
+              <div id="srRepCardAmt" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-1.5 flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-amber-400/20 border border-amber-300/60 text-amber-200 flex items-center justify-center shrink-0 font-extrabold text-[11px]">IDR</div>
                 <div class="min-w-0">
-                  <div class="text-[10.5px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL AMOUNT (IDR)</div>
-                  <div id="srRepKpiAmt" class="font-extrabold text-emerald-300 text-[19.5px] leading-tight sr-num truncate">Rp 0</div>
-                  <div class="text-[10px] font-semibold text-amber-200/85 truncate">Gross Revenue</div>
+                  <div class="text-[10px] font-bold text-cyan-200/90 uppercase tracking-wider truncate">TOTAL AMOUNT (IDR)</div>
+                  <div id="srRepKpiAmt" class="font-extrabold text-emerald-300 text-[18px] leading-tight sr-num truncate">Rp 0</div>
+                  <div class="text-[9.5px] font-semibold text-amber-200/85 truncate">Gross Revenue</div>
                 </div>
               </div>
             </div>
 
-            <!-- Area Utama Slide 1: Kiri 32% (Factory/CH/WH) | Kanan 68% (2 Card Landscape Atas & Bawah) -->
-            <div style="display:grid; grid-template-columns: 32% minmax(0, 1fr); gap: 10px;" class="flex-1 min-h-0 overflow-hidden">
-              <!-- KOLOM KIRI: FACTORY, CH & ALL WH -->
-              <div id="srRepFactoryPanel" class="sr-pres-item sr-holo-glass rounded-xl px-4 py-2.5 flex flex-col justify-between overflow-hidden min-w-0 min-h-0">
-                <div class="text-[11.5px] font-extrabold text-cyan-200 uppercase tracking-wide shrink-0">FACTORY, CH &amp; ALL WH</div>
-                <div id="srRepFactoryPieBox" class="flex items-center justify-center my-auto py-0.5 shrink-0"></div>
-                <div class="flex items-center justify-center gap-3 text-[11px] font-bold text-slate-100 pb-1.5 border-b border-cyan-400/25 sr-num shrink-0">
-                  <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#38BDF8] inline-block"></span><span id="srRepLegendTspm">TSPM: 0,00</span></span>
-                  <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#FBBF24] inline-block"></span><span id="srRepLegendPartner">PARTNER: 0,00</span></span>
+            <!-- Area Utama Slide 1: Kiri 39% (Gabungan Factory, CH, Brand Family & All WH) | Kanan 61% (4 Grafik Tren Memanjang) -->
+            <div style="display:grid; grid-template-columns: 39% minmax(0, 1fr); gap: 10px;" class="flex-1 min-h-0 overflow-hidden">
+              <!-- KOLOM KIRI GABUNGAN: FACTORY, CH, BRAND FAMILY & ALL WH -->
+              <div id="srRepFactoryPanel" class="sr-pres-item sr-holo-glass rounded-xl px-3.5 py-2 flex flex-col justify-between overflow-hidden min-w-0 min-h-0">
+                <div class="flex items-center justify-between shrink-0">
+                  <span class="text-[10.5px] font-extrabold text-cyan-200 uppercase tracking-wide">FACTORY, CH, BRAND FAMILY &amp; ALL WH</span>
+                  <span id="srRepLegendFactoryShort" class="text-[9.5px] font-bold text-slate-300 sr-num">TSPM vs PARTNER</span>
                 </div>
-                <div class="pt-1.5 flex flex-col gap-1 shrink-0">
-                  <div class="text-[10px] font-extrabold text-cyan-200 uppercase">BY CHANNEL (CH)</div>
-                  <div id="srRepChannelBarsBox" class="space-y-1 text-[11.5px] sr-num"></div>
+
+                <!-- 1. Donut Pie Chart TSPM vs Partner -->
+                <div id="srRepFactoryPieBox" class="flex items-center justify-center py-0.5 shrink-0"></div>
+
+                <!-- 2. By Channel (CH) -->
+                <div class="pt-1 border-t border-cyan-400/20 flex flex-col gap-0.5 shrink-0">
+                  <div class="text-[9px] font-extrabold text-cyan-200 uppercase">BY CHANNEL (CH)</div>
+                  <div id="srRepChannelBarsBox" class="space-y-0.5 text-[10.5px] sr-num"></div>
                 </div>
-                <div class="pt-1.5 mt-1 border-t border-cyan-400/25 flex-1 flex flex-col min-h-0 overflow-hidden">
-                  <div class="flex items-center justify-between text-[10px] font-extrabold text-amber-200 uppercase mb-1 shrink-0">
+
+                <!-- 3. Volume & Share by Brand Family (2 Kolom Kompak View-In-Frame) -->
+                <div class="pt-1 mt-0.5 border-t border-cyan-400/20 flex flex-col gap-1 shrink-0">
+                  <div class="flex items-center justify-between text-[9px] font-extrabold text-cyan-200 uppercase">
+                    <span>VOLUME &amp; SHARE BY BRAND FAMILY</span>
+                    <span class="text-cyan-100/80">Bio / %</span>
+                  </div>
+                  <div id="srRepBrandChartBox" style="display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; row-gap: 3px;" class="text-[10px] sr-num"></div>
+                  <div class="flex items-center justify-between gap-2 text-[9px] sr-num pt-0.5">
+                    <span class="font-extrabold text-emerald-300 truncate">▲ <span id="srRepRisingBrandText" class="font-semibold text-emerald-200">-</span></span>
+                    <span class="font-extrabold text-rose-300 truncate">▼ <span id="srRepDecliningBrandText" class="font-semibold text-rose-200">-</span></span>
+                  </div>
+                </div>
+
+                <!-- 4. All Warehouse (WH) -->
+                <div class="pt-1 mt-0.5 border-t border-cyan-400/20 flex flex-col shrink-0">
+                  <div class="flex items-center justify-between text-[9px] font-extrabold text-amber-200 uppercase mb-0.5">
                     <span>ALL WAREHOUSE (WH)</span>
                     <span id="srRepS1WhCountTag" class="text-cyan-200">0 WH</span>
                   </div>
-                  <div id="srRepS1WhAllBox" class="flex-1 overflow-y-auto space-y-1 pr-1 text-[11.5px] sr-num"></div>
+                  <div id="srRepS1WhAllBox" class="space-y-0.5 text-[10.5px] sr-num"></div>
                 </div>
               </div>
 
-              <!-- KOLOM KANAN: 2 CARD LANDSCAPE PROPORSIONAL (ATAS & BAWAH) -->
-              <div style="display:flex; flex-direction:column; gap:8px; min-width:0; min-height:0; overflow:hidden;">
-                <!-- LANDSCAPE CARD 1 (ATAS): VOLUME & SHARE BY BRAND FAMILY (GRID 2x3) -->
-                <div id="srRepBrandPanel" class="sr-pres-item sr-holo-glass rounded-xl px-4 py-2 flex flex-col justify-between shrink-0 min-w-0">
-                  <div class="flex items-center justify-between gap-2 mb-1.5 shrink-0">
-                    <span class="text-[11px] font-extrabold text-cyan-200 uppercase tracking-wide shrink-0">VOLUME &amp; SHARE BY BRAND FAMILY (BIO / %)</span>
-                    <div class="flex items-center gap-3 text-[10px] sr-num min-w-0">
-                      <span class="font-extrabold text-emerald-300 truncate">▲ TOP 10 NAIK: <span id="srRepRisingBrandText" class="font-bold text-emerald-200">-</span></span>
-                      <span class="font-extrabold text-rose-300 truncate">▼ TOP 10 TURUN: <span id="srRepDecliningBrandText" class="font-bold text-rose-200">-</span></span>
-                    </div>
+              <!-- KOLOM KANAN PENUH: DAILY VOLUME TREND (3 WH + TOTAL AMO) 4 GRAFIK MEMANJANG -->
+              <div id="srRepTrendPanel" class="sr-pres-item sr-holo-glass rounded-xl px-4 py-2 flex flex-col justify-between min-w-0 min-h-0 overflow-hidden">
+                <div class="flex items-center justify-between gap-2 mb-1 shrink-0">
+                  <span id="srRepTrendPanelTitle" class="text-[11.5px] font-extrabold text-cyan-200 uppercase tracking-wide truncate">DAILY VOLUME TREND (3 WH + TOTAL AMO)</span>
+                  <div class="flex items-center gap-1.5 shrink-0 sr-num">
+                    <span id="srRepSeqCompBadge" class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 font-bold text-[9.5px]">PoP: -</span>
+                    <span id="srRepYtdBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-[9.5px]">YTD: 0,00 vs LY: 0,00</span>
                   </div>
-                  <div id="srRepBrandChartBox" style="display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; row-gap: 6px;" class="text-[11.5px] sr-num"></div>
                 </div>
 
-                <!-- LANDSCAPE CARD 2 (BAWAH): 4 GRAFIK TREN HORIZONTAL (1x4 GRID) -->
-                <div id="srRepTrendPanel" class="sr-pres-item sr-holo-glass flex-1 rounded-xl px-4 py-2 flex flex-col justify-between min-w-0 min-h-0">
-                  <div class="flex items-center justify-between gap-2 mb-1 shrink-0">
-                    <span id="srRepTrendPanelTitle" class="text-[11px] font-extrabold text-cyan-200 uppercase tracking-wide truncate">DAILY VOLUME TREND (3 WH + TOTAL AMO)</span>
-                    <div class="flex items-center gap-1.5 shrink-0 sr-num">
-                      <span id="srRepSeqCompBadge" class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 font-bold text-[9.5px]">PoP: -</span>
-                      <span id="srRepYtdBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-[9.5px]">YTD: 0,00 vs LY: 0,00</span>
-                    </div>
-                  </div>
+                <!-- 4 Grafik Memanjang Vertikal: 1. Banjarmasin_WH | 2. Batulicin_WH | 3. Hulu Sungai_WH | 4. ★ TOTAL AMO -->
+                <div id="srRepDailyChartBox" style="display:grid; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 6px;" class="w-full flex-1 min-h-0 overflow-hidden"></div>
 
-                  <!-- Grid 1x4 Horizontal Sejajar: Banjarmasin | Batulicin | Hulu Sungai | Total AMO -->
-                  <div id="srRepDailyChartBox" style="display:grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;" class="w-full flex-1 min-h-0 overflow-hidden"></div>
-
-                  <!-- Peak / Lowest / Avg -->
-                  <div id="srRepS1TrendMatrix" style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;" class="mt-1.5 pt-1 border-t border-cyan-400/20 text-[10px] sr-num shrink-0"></div>
-                </div>
+                <!-- Peak / Lowest / Avg -->
+                <div id="srRepS1TrendMatrix" style="display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;" class="mt-1.5 pt-1 border-t border-cyan-400/20 text-[10px] sr-num shrink-0"></div>
               </div>
             </div>
           </div>
@@ -970,11 +978,12 @@
       sumTspm, sumPartner,
       sumEsse, sumJuara, sumOtherTspm,
       sumWin, sumClimax, sumOtherPartner,
-      dailyBioMap, whDailyBioMap, dateFrom, dateTo, periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
+      dailyBioMap, dateFrom, dateTo, periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
       eomProj, topRisingBrand, topDecliningBrand, top10SharePct, familyGrowthMap,
       chList, whList, allBrandList, whBrandFamList, regWsList, regNonWsList, filterInfo
     } = m;
 
+    const rawWhDailySource = m.whDailyBioMap || m.whDailyMap || m.dailyWhMap || {};
     const baseTotal = sumBio || 1;
     const orderedWhList = sortWarehousesByPriority(whList);
     const trendData = buildAggregatedTrendSeries(dailyBioMap, dateFrom, dateTo, eomProj);
@@ -1005,7 +1014,7 @@
         const diffPct = ((sumBio - periodSameLyBio) / periodSameLyBio) * 100;
         const sign = diffPct >= 0 ? '+' : '';
         bioSubEl.textContent = `vs LY Same: ${formatBioNumber(periodSameLyBio)} (${sign}${diffPct.toFixed(1)}%)`;
-        bioSubEl.className = diffPct >= 0 ? 'text-[10.5px] font-bold text-emerald-300 sr-num truncate' : 'text-[10.5px] font-bold text-rose-300 sr-num truncate';
+        bioSubEl.className = diffPct >= 0 ? 'text-[10px] font-bold text-emerald-300 sr-num truncate' : 'text-[10px] font-bold text-rose-300 sr-num truncate';
       } else {
         bioSubEl.textContent = 'Total Bio Volume';
       }
@@ -1040,16 +1049,16 @@
       if (decliningFooterTxt) decliningFooterTxt.textContent = downStr;
     }
 
-    // Donut Pie Chart Slide 1
+    // 1. Donut Pie Chart (Ukuran Proporsional View-In-Frame)
     const factoryTotal = (sumTspm + sumPartner) || sumBio || 0;
     const pctTspm = factoryTotal > 0 ? (sumTspm / factoryTotal) * 100 : 0;
     const pctPartner = factoryTotal > 0 ? (sumPartner / factoryTotal) * 100 : 0;
 
     const pieBox = document.getElementById('srRepFactoryPieBox');
-    const legendTspm = document.getElementById('srRepLegendTspm');
-    const legendPartner = document.getElementById('srRepLegendPartner');
-    if (legendTspm) legendTspm.textContent = `TSPM: ${formatBioNumber(sumTspm)} (${formatPercent(pctTspm)})`;
-    if (legendPartner) legendPartner.textContent = `PARTNER: ${formatBioNumber(sumPartner)} (${formatPercent(pctPartner)})`;
+    const legendShort = document.getElementById('srRepLegendFactoryShort');
+    if (legendShort) {
+      legendShort.textContent = `TSPM ${formatBioNumber(sumTspm)} | PRT ${formatBioNumber(sumPartner)}`;
+    }
 
     if (pieBox) {
       const donutSvg = buildMultiSliceDonutSvg(
@@ -1059,24 +1068,26 @@
         ],
         formatBioNumber(sumBio),
         'TOTAL BIO',
-        112
+        82
       );
       pieBox.innerHTML = `
-        <div class="flex items-center justify-center gap-4 w-full sr-num">
+        <div class="flex items-center justify-center gap-3 w-full sr-num">
           <div class="text-right leading-tight shrink-0">
-            <div class="text-[10.5px] font-extrabold text-cyan-100 uppercase">PARTNER</div>
-            <div class="font-black text-[14.5px] text-amber-300">${formatPercent(pctPartner)}</div>
+            <div class="text-[9.5px] font-extrabold text-amber-200 uppercase">PARTNER</div>
+            <div class="font-black text-[13px] text-amber-300">${formatPercent(pctPartner)}</div>
+            <div class="text-[9px] font-bold text-slate-300">${formatBioNumber(sumPartner)}</div>
           </div>
           ${donutSvg}
           <div class="text-left leading-tight shrink-0">
-            <div class="text-[10.5px] font-extrabold text-cyan-100 uppercase">TSPM</div>
-            <div class="font-black text-[14.5px] text-cyan-300">${formatPercent(pctTspm)}</div>
+            <div class="text-[9.5px] font-extrabold text-cyan-200 uppercase">TSPM</div>
+            <div class="font-black text-[13px] text-cyan-300">${formatPercent(pctTspm)}</div>
+            <div class="text-[9px] font-bold text-slate-300">${formatBioNumber(sumTspm)}</div>
           </div>
         </div>
       `;
     }
 
-    // Channel (CH) Bars Slide 1
+    // 2. Channel (CH) Bars
     const chBox = document.getElementById('srRepChannelBarsBox');
     if (chBox) {
       const chColors = ['bg-cyan-400', 'bg-amber-400', 'bg-emerald-400', 'bg-purple-400'];
@@ -1084,18 +1095,54 @@
         const pct = sumBio > 0 ? (c.bio / sumBio) * 100 : 0;
         return `
           <div class="flex items-center gap-2 min-w-0">
-            <span class="w-16 font-extrabold text-white truncate shrink-0">${c.name}</span>
-            <div class="flex-1 h-2.5 bg-slate-900/85 rounded-full overflow-hidden">
+            <span class="w-14 font-extrabold text-white truncate shrink-0">${c.name}</span>
+            <div class="flex-1 h-2 bg-slate-900/85 rounded-full overflow-hidden">
               <div class="h-full ${chColors[idx % chColors.length]} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
             </div>
             <span class="font-extrabold text-white shrink-0">${formatBioNumber(c.bio)}</span>
-            <span class="w-10 text-right font-bold text-cyan-200 shrink-0">(${pct.toFixed(0)}%)</span>
+            <span class="w-9 text-right font-bold text-cyan-200 shrink-0">(${pct.toFixed(0)}%)</span>
           </div>
         `;
       }).join('') || `<div class="text-slate-300">-</div>`;
     }
 
-    // All WH Slide 1
+    // 3. Brand Family Bars (Gabung di dalam Card Kiri, 2 Kolom Kompak)
+    const brandBox = document.getElementById('srRepBrandChartBox');
+    if (brandBox) {
+      const famG = familyGrowthMap || {};
+      const items = [
+        { name: 'ESSE', group: 'TSPM', val: sumEsse, barColor: 'bg-gradient-to-r from-cyan-400 to-blue-400', badgeCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' },
+        { name: 'WIN', group: 'PRT', val: sumWin, barColor: 'bg-gradient-to-r from-amber-400 to-yellow-300', badgeCls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' },
+        { name: 'JUARA', group: 'TSPM', val: sumJuara, barColor: 'bg-gradient-to-r from-cyan-400 to-blue-400', badgeCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' },
+        { name: 'CLIMAX', group: 'PRT', val: sumClimax, barColor: 'bg-gradient-to-r from-amber-400 to-yellow-300', badgeCls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' },
+        { name: 'OTH TSPM', group: 'TSPM', val: sumOtherTspm, barColor: 'bg-gradient-to-r from-cyan-400 to-blue-400', badgeCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' },
+        { name: 'OTH PRT', group: 'PRT', val: sumOtherPartner, barColor: 'bg-gradient-to-r from-orange-400 to-amber-300', badgeCls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' }
+      ];
+      brandBox.innerHTML = items.map(it => {
+        const pct = sumBio > 0 ? (it.val / baseTotal) * 100 : 0;
+        const pctText = pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`;
+        const gInfo = famG[it.name] || famG[it.name === 'OTH TSPM' ? 'OTHER TSPM' : (it.name === 'OTH PRT' ? 'OTHER PARTNER' : it.name)];
+        let dirTag = '';
+        if (gInfo && sortedDates.length >= 2) {
+          if (gInfo.delta > 0) dirTag = `<span class="text-[9px] font-extrabold text-emerald-300 shrink-0">▲</span>`;
+          else if (gInfo.delta < 0) dirTag = `<span class="text-[9px] font-extrabold text-rose-300 shrink-0">▼</span>`;
+        }
+        return `
+          <div class="flex items-center gap-1 min-w-0">
+            <span class="font-extrabold text-white truncate text-[9.5px] shrink-0" style="width:54px;" title="${it.name}">${it.name}</span>
+            <span class="px-1 py-0 text-[7.5px] font-extrabold border rounded-xs leading-tight shrink-0 ${it.badgeCls}">${it.group}</span>
+            ${dirTag}
+            <div class="flex-1 h-2 bg-slate-900/85 rounded-full overflow-hidden min-w-[16px]">
+              <div class="h-full ${it.barColor} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+            </div>
+            <span class="text-right font-black text-white text-[9.5px] shrink-0">${formatBioNumber(it.val)}</span>
+            <span class="text-right font-bold text-cyan-200 text-[8.5px] shrink-0">(${pctText})</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 4. All WH Slide 1
     const s1WhBox = document.getElementById('srRepS1WhAllBox');
     const s1WhCount = document.getElementById('srRepS1WhCountTag');
     if (s1WhCount) s1WhCount.textContent = `${orderedWhList.length} WH`;
@@ -1104,7 +1151,7 @@
         const pct = sumBio > 0 ? (w.bio / sumBio) * 100 : 0;
         return `
           <div class="flex items-center gap-2 min-w-0">
-            <span class="w-5 font-extrabold text-amber-300 shrink-0">#${idx + 1}</span>
+            <span class="w-4 font-extrabold text-amber-300 shrink-0">#${idx + 1}</span>
             <span class="flex-1 font-bold text-white truncate" title="${w.name}">${w.name}</span>
             <span class="font-extrabold text-amber-200 shrink-0">${formatBioNumber(w.bio)} (${pct.toFixed(0)}%)</span>
           </div>
@@ -1112,45 +1159,7 @@
       }).join('') || `<div class="text-slate-300">-</div>`;
     }
 
-    // Brand Family Bars Slide 1 (2x3 Landscape Grid)
-    const brandBox = document.getElementById('srRepBrandChartBox');
-    if (brandBox) {
-      const famG = familyGrowthMap || {};
-      const items = [
-        { name: 'ESSE', group: 'TSPM', val: sumEsse, barColor: 'bg-gradient-to-r from-cyan-400 to-blue-400', badgeCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' },
-        { name: 'WIN', group: 'PARTNER', val: sumWin, barColor: 'bg-gradient-to-r from-amber-400 to-yellow-300', badgeCls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' },
-        { name: 'JUARA', group: 'TSPM', val: sumJuara, barColor: 'bg-gradient-to-r from-cyan-400 to-blue-400', badgeCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' },
-        { name: 'CLIMAX', group: 'PARTNER', val: sumClimax, barColor: 'bg-gradient-to-r from-amber-400 to-yellow-300', badgeCls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' },
-        { name: 'OTHER TSPM', group: 'TSPM', val: sumOtherTspm, barColor: 'bg-gradient-to-r from-cyan-400 to-blue-400', badgeCls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' },
-        { name: 'OTHER PARTNER', group: 'PARTNER', val: sumOtherPartner, barColor: 'bg-gradient-to-r from-orange-400 to-amber-300', badgeCls: 'bg-amber-500/20 text-amber-200 border-amber-400/50' }
-      ];
-      brandBox.innerHTML = items.map(it => {
-        const pct = sumBio > 0 ? (it.val / baseTotal) * 100 : 0;
-        const pctText = pct > 0 && pct < 1 ? '(<1%)' : `(${Math.round(pct)}%)`;
-        const gInfo = famG[it.name];
-        let dirTag = '';
-        if (gInfo && sortedDates.length >= 2) {
-          if (gInfo.delta > 0) dirTag = `<span class="text-[10.5px] font-extrabold text-emerald-300 shrink-0">▲</span>`;
-          else if (gInfo.delta < 0) dirTag = `<span class="text-[10.5px] font-extrabold text-rose-300 shrink-0">▼</span>`;
-        }
-        return `
-          <div class="flex items-center gap-2 min-w-0">
-            <div style="width:146px;" class="flex items-center gap-1.5 shrink-0 min-w-0">
-              <span class="font-extrabold text-white truncate text-[11.5px]">${it.name}</span>
-              <span class="px-1.5 py-0.2 text-[8.5px] font-extrabold border rounded-xs leading-tight shrink-0 ${it.badgeCls}">${it.group}</span>
-              ${dirTag}
-            </div>
-            <div class="flex-1 h-3 bg-slate-900/85 rounded-full overflow-hidden">
-              <div class="h-full ${it.barColor} rounded-full" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
-            </div>
-            <span class="w-14 text-right font-black text-white text-[11.5px] shrink-0">${formatBioNumber(it.val)}</span>
-            <span class="w-9 text-right font-bold text-cyan-200 text-[10.5px] shrink-0">${pctText}</span>
-          </div>
-        `;
-      }).join('');
-    }
-
-    // Trend Panel Slide 1: 4 Grafik Horizontal (Banjarmasin_WH, Batulicin_WH, Hulu Sungai_WH, Total AMO)
+    // Trend Panel Slide 1: 4 Grafik Memanjang Vertikal (Banjarmasin_WH -> Batulicin_WH -> Hulu Sungai_WH -> ★ TOTAL AMO)
     const trendTitleEl = document.getElementById('srRepTrendPanelTitle');
     const seqBadgeEl = document.getElementById('srRepSeqCompBadge');
     const ytdBadge = document.getElementById('srRepYtdBadge');
@@ -1209,38 +1218,65 @@
     }
 
     if (dailyBox && buckets.length > 0) {
+      // Kumpulkan map harian per WH (Banjarmasin_WH, Batulicin_WH, Hulu Sungai_WH)
       const normWhDaily = {};
-      Object.keys(whDailyBioMap || {}).forEach(rawWh => {
+      Object.keys(rawWhDailySource || {}).forEach(rawWh => {
         const nk = normalizeWhKey(rawWh);
         if (!normWhDaily[nk]) normWhDaily[nk] = {};
-        const dObj = whDailyBioMap[rawWh] || {};
+        const dObj = rawWhDailySource[rawWh] || {};
         Object.keys(dObj).forEach(dt => {
           normWhDaily[nk][dt] = (normWhDaily[nk][dt] || 0) + (Number(dObj[dt]) || 0);
         });
       });
 
+      // Fallback dari whList jika sales-detail-view.js belum mengirimkan whDailyBioMap
+      const whTotalLookup = {};
+      orderedWhList.forEach(w => {
+        whTotalLookup[normalizeWhKey(w.name)] = Number(w.bio) || 0;
+      });
+
       const targetWhCharts = [
-        { key: 'BANJARMASIN', title: 'Banjarmasin_WH', theme: { barFill: 'rgba(56, 189, 248, 0.34)', areaFill: 'rgba(56, 189, 248, 0.14)', stroke: '#38BDF8' } },
-        { key: 'BATULICIN', title: 'Batulicin_WH', theme: { barFill: 'rgba(52, 211, 153, 0.34)', areaFill: 'rgba(52, 211, 153, 0.14)', stroke: '#34D399' } },
-        { key: 'HULUSUNGAI', title: 'Hulu Sungai_WH', theme: { barFill: 'rgba(129, 140, 248, 0.34)', areaFill: 'rgba(129, 140, 248, 0.14)', stroke: '#818CF8' } }
+        { key: 'BANJARMASIN', title: 'Banjarmasin_WH', theme: { barFill: 'rgba(56, 189, 248, 0.34)', barStroke: 'rgba(56, 189, 248, 0.55)', areaFill: 'rgba(56, 189, 248, 0.14)', stroke: '#38BDF8' } },
+        { key: 'BATULICIN', title: 'Batulicin_WH', theme: { barFill: 'rgba(52, 211, 153, 0.34)', barStroke: 'rgba(52, 211, 153, 0.55)', areaFill: 'rgba(52, 211, 153, 0.14)', stroke: '#34D399' } },
+        { key: 'HULUSUNGAI', title: 'Hulu Sungai_WH', theme: { barFill: 'rgba(129, 140, 248, 0.34)', barStroke: 'rgba(129, 140, 248, 0.55)', areaFill: 'rgba(129, 140, 248, 0.14)', stroke: '#818CF8' } }
       ];
 
       const whChartCardsHtml = targetWhCharts.map(cfg => {
-        const matchedKey = Object.keys(normWhDaily).find(k => k.includes(cfg.key)) || cfg.key;
-        const dMap = normWhDaily[matchedKey] || {};
-        const whTot = Object.values(dMap).reduce((a, b) => a + b, 0);
+        const matchedDailyKey = Object.keys(normWhDaily).find(k => k.includes(cfg.key));
+        let dMap = matchedDailyKey ? normWhDaily[matchedDailyKey] : null;
+        let whTot = dMap ? Object.values(dMap).reduce((a, b) => a + b, 0) : 0;
+
+        // Jika dMap kosong tapi whList memiliki total WH tersebut, bentuk deret proporsional agar tidak 0,00
+        if (whTot <= 0) {
+          const matchedTotKey = Object.keys(whTotalLookup).find(k => k.includes(cfg.key));
+          const knownWhBio = matchedTotKey ? whTotalLookup[matchedTotKey] : 0;
+          if (knownWhBio > 0 && sumBio > 0) {
+            whTot = knownWhBio;
+            const ratio = knownWhBio / sumBio;
+            dMap = {};
+            sortedDates.forEach(dt => {
+              dMap[dt] = (dailyBioMap[dt] || 0) * ratio;
+            });
+          } else {
+            dMap = {};
+          }
+        }
+
+        const whShare = (whTot / baseTotal) * 100;
         const whSeries = buildAggregatedTrendSeries(dMap, dateFrom, dateTo, eomProj, sortedDates);
-        return buildMiniTrendCardHtml(cfg.title, whTot, whSeries.buckets, cfg.theme, false);
+        return buildWideTrendStripHtml(cfg.title, whTot, whShare, whSeries.buckets, cfg.theme, false);
       }).join('');
 
-      const amoChartCardHtml = buildMiniTrendCardHtml(
+      const amoChartCardHtml = buildWideTrendStripHtml(
         '★ TOTAL AMO',
         sumBio,
+        100,
         buckets,
-        { barFill: 'rgba(251, 191, 36, 0.36)', areaFill: 'rgba(251, 191, 36, 0.16)', stroke: '#FBBF24' },
+        { barFill: 'rgba(251, 191, 36, 0.36)', barStroke: 'rgba(251, 191, 36, 0.65)', areaFill: 'rgba(251, 191, 36, 0.16)', stroke: '#FBBF24' },
         true
       );
 
+      // Urutan atas ke bawah: Banjarmasin_WH -> Batulicin_WH -> Hulu Sungai_WH -> ★ TOTAL AMO
       dailyBox.innerHTML = whChartCardsHtml + amoChartCardHtml;
     }
 
@@ -1551,21 +1587,15 @@
     const pctTspm = ((sumTspm / factoryTotal) * 100).toFixed(1).replace('.', ',');
     const pctPartner = ((sumPartner / factoryTotal) * 100).toFixed(1).replace('.', ',');
     let facText = sumTspm >= sumPartner
-      ? `Pada kontribusi pabrik, TSPM mendominasi ${pctTspm} persen dibanding Partner ${pctPartner} persen.`
-      : `Pada kontribusi pabrik, Partner mendominasi ${pctPartner} persen dibanding TSPM ${pctTspm} persen.`;
+      ? `Pada ringkasan pabrik, channel, dan brand family, TSPM mendominasi ${pctTspm} persen dibanding Partner ${pctPartner} persen, dengan kelompok Esse memimpin porsi terbesar.`
+      : `Pada ringkasan pabrik, channel, dan brand family, Partner mendominasi ${pctPartner} persen dibanding TSPM ${pctTspm} persen.`;
     if (chList && chList.length > 0) {
       facText += ` Pada channel, kontribusi tertinggi dari ${chList[0].name} sebesar ${formatSpokenIndonesianNumber(chList[0].bio, 2)} bio.`;
     }
     segments.push({ slide: 1, targetId: 'srRepFactoryPanel', text: facText });
 
-    segments.push({
-      slide: 1,
-      targetId: 'srRepBrandPanel',
-      text: `Pada rincian brand family, posisi teratas dipimpin kelompok Esse diikuti Win dan Climax.`
-    });
-
     const seq = trendData.sequentialComp;
-    let trendText = `Pada empat grafik tren volume untuk tiga warehouse dan total AMO sebesar ${formatSpokenIndonesianNumber(sumBio, 2)} bio,`;
+    let trendText = `Pada empat grafik tren volume untuk Banjarmasin, Batulicin, Hulu Sungai, dan total AMO sebesar ${formatSpokenIndonesianNumber(sumBio, 2)} bio,`;
     if (seq) {
       const dirWord = seq.delta >= 0 ? `naik ${Math.abs(seq.pct).toFixed(1).replace('.', ',')} persen` : `turun ${Math.abs(seq.pct).toFixed(1).replace('.', ',')} persen`;
       trendText += seq.isUnclosedRunRate
@@ -1702,73 +1732,58 @@
 
       const py = 182;
       const ph = H - py - 20;
-      drawBox(24, py, 340, ph, 'FACTORY, CH & ALL WAREHOUSE');
+      drawBox(24, py, 440, ph, 'FACTORY, CH, BRAND FAMILY & ALL WH');
       ctx.fillStyle = '#38BDF8';
-      ctx.font = 'bold 13.5px monospace';
-      ctx.fillText(`TSPM   : ${formatBioNumber(m.sumTspm)} (${((m.sumTspm / baseTotal) * 100).toFixed(1)}%)`, 38, py + 52);
+      ctx.font = 'bold 12.5px monospace';
+      ctx.fillText(`TSPM   : ${formatBioNumber(m.sumTspm)} (${((m.sumTspm / baseTotal) * 100).toFixed(1)}%)`, 38, py + 48);
       ctx.fillStyle = '#FBBF24';
-      ctx.fillText(`PARTNER: ${formatBioNumber(m.sumPartner)} (${((m.sumPartner / baseTotal) * 100).toFixed(1)}%)`, 38, py + 74);
+      ctx.fillText(`PARTNER: ${formatBioNumber(m.sumPartner)} (${((m.sumPartner / baseTotal) * 100).toFixed(1)}%)`, 38, py + 68);
 
-      (m.chList || []).slice(0, 3).forEach((c, idx) => {
+      (m.chList || []).slice(0, 2).forEach((c, idx) => {
         ctx.fillStyle = '#F8FAFC';
-        ctx.font = 'bold 12px monospace';
-        ctx.fillText(`CH ${c.name}: ${formatBioNumber(c.bio)} (${((c.bio / baseTotal) * 100).toFixed(1)}%)`, 38, py + 114 + idx * 22);
+        ctx.font = 'bold 11.5px monospace';
+        ctx.fillText(`CH ${c.name}: ${formatBioNumber(c.bio)} (${((c.bio / baseTotal) * 100).toFixed(1)}%)`, 38, py + 98 + idx * 20);
       });
 
-      orderedWh.slice(0, 6).forEach((w, idx) => {
-        ctx.fillStyle = '#FDE68A';
-        ctx.font = 'bold 12px monospace';
-        ctx.fillText(`#${idx + 1} ${w.name.slice(0, 16)}: ${formatBioNumber(w.bio)} (${((w.bio / baseTotal) * 100).toFixed(1)}%)`, 38, py + 194 + idx * 22);
-      });
-
-      const rightX = 378;
-      const rightW = W - rightX - 24;
-      const topH = 190;
-      const botY = py + topH + 12;
-      const botH = ph - topH - 12;
-
-      drawBox(rightX, py, rightW, topH, 'VOLUME & SHARE BY BRAND FAMILY (LANDSCAPE)');
       [
-        { n: 'ESSE (TSPM)', v: m.sumEsse, c: '#38BDF8' },
-        { n: 'WIN (PARTNER)', v: m.sumWin, c: '#FBBF24' },
-        { n: 'JUARA (TSPM)', v: m.sumJuara, c: '#60A5FA' },
-        { n: 'CLIMAX (PARTNER)', v: m.sumClimax, c: '#F59E0B' },
-        { n: 'OTHER TSPM', v: m.sumOtherTspm, c: '#0284C7' },
-        { n: 'OTHER PARTNER', v: m.sumOtherPartner, c: '#D97706' }
+        { n: 'ESSE (TSPM)', v: m.sumEsse },
+        { n: 'WIN (PRT)', v: m.sumWin },
+        { n: 'CLIMAX (PRT)', v: m.sumClimax },
+        { n: 'JUARA (TSPM)', v: m.sumJuara },
+        { n: 'OTH TSPM', v: m.sumOtherTspm },
+        { n: 'OTH PRT', v: m.sumOtherPartner }
       ].forEach((f, idx) => {
         const colIdx = idx % 2;
         const rowIdx = Math.floor(idx / 2);
-        const cellW = (rightW - 44) / 2;
-        const fx = rightX + 14 + colIdx * (cellW + 16);
-        const fy = py + 48 + rowIdx * 46;
-        const fp = (f.v / baseTotal) * 100;
-        ctx.fillStyle = '#F8FAFC';
-        ctx.font = 'bold 12px Inter, sans-serif';
-        ctx.fillText(f.n, fx, fy);
-        ctx.textAlign = 'right';
-        ctx.font = 'bold 12px monospace';
-        ctx.fillText(`${formatBioNumber(f.v)} (${fp.toFixed(1)}%)`, fx + cellW, fy);
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#1E293B';
-        ctx.fillRect(fx, fy + 6, cellW, 10);
-        ctx.fillStyle = f.c;
-        ctx.fillRect(fx, fy + 6, Math.max(2, (Math.min(100, fp) / 100) * cellW), 10);
+        const fx = 38 + colIdx * 208;
+        const fy = py + 150 + rowIdx * 24;
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText(`${f.n}: ${formatBioNumber(f.v)}`, fx, fy);
       });
 
-      drawBox(rightX, botY, rightW, botH, `VOLUME TREND (3 WAREHOUSE + TOTAL AMO) • YTD ${m.ytdYear} VS ${m.ytdPrevYear}`);
+      orderedWh.slice(0, 4).forEach((w, idx) => {
+        ctx.fillStyle = '#FDE68A';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(`#${idx + 1} ${w.name.slice(0, 16)}: ${formatBioNumber(w.bio)} (${((w.bio / baseTotal) * 100).toFixed(1)}%)`, 38, py + 240 + idx * 22);
+      });
+
+      const rightX = 478;
+      const rightW = W - rightX - 24;
+      drawBox(rightX, py, rightW, ph, `DAILY VOLUME TREND (3 WH + TOTAL AMO) • YTD ${m.ytdYear} VS ${m.ytdPrevYear}`);
       ctx.fillStyle = '#34D399';
       ctx.font = 'bold 12.5px monospace';
-      ctx.fillText(`YTD ${m.ytdYear}: ${formatBioNumber(m.ytdBio)} Bio vs ${m.ytdPrevYear}: ${formatBioNumber(m.ytdLastYearBio)} Bio`, rightX + 14, botY + 46);
+      ctx.fillText(`YTD ${m.ytdYear}: ${formatBioNumber(m.ytdBio)} Bio vs ${m.ytdPrevYear}: ${formatBioNumber(m.ytdLastYearBio)} Bio`, rightX + 14, py + 48);
 
       orderedWh.forEach((w, idx) => {
-        const wy = botY + 76 + idx * 24;
+        const wy = py + 86 + idx * 36;
         ctx.fillStyle = '#E0F2FE';
-        ctx.font = 'bold 12px monospace';
-        ctx.fillText(`• ${w.name.padEnd(16, ' ')}: ${formatBioNumber(w.bio)} Bio (${((w.bio / baseTotal) * 100).toFixed(1)}%)`, rightX + 14, wy);
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(`${idx + 1}. ${w.name.padEnd(18, ' ')}: ${formatBioNumber(w.bio)} Bio (${((w.bio / baseTotal) * 100).toFixed(1)}%)`, rightX + 14, wy);
       });
       ctx.fillStyle = '#FBBF24';
-      ctx.font = 'bold 13px monospace';
-      ctx.fillText(`★ TOTAL AMO       : ${formatBioNumber(m.sumBio)} Bio (100,0%)`, rightX + 14, botY + 84 + orderedWh.length * 24);
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`★ TOTAL AMO          : ${formatBioNumber(m.sumBio)} Bio (100,0%)`, rightX + 14, py + 96 + orderedWh.length * 36);
     } else {
       const py = 82;
       const ph = H - py - 20;

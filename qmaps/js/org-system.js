@@ -1594,4 +1594,41 @@
       if (btn) { btn.disabled = false; btn.textContent = '💾 Simpan'; }
     }
   };
+
+  // =========================================================================
+  // 7. AUTO-DEFAULT KE ORGANIZATION STRUCTURE SETELAH BOOT / LOGIN SELESAI
+  // =========================================================================
+  let hasOpenedDefaultOrg = false;
+
+  function triggerDefaultOrgOnAppReady() {
+    if (hasOpenedDefaultOrg) return;
+    const appShell = document.getElementById('appShell');
+    const orgTab = document.getElementById('tab-org-chart');
+    if (!appShell || !orgTab) return;
+
+    const isAppVisible = !appShell.classList.contains('hidden') && appShell.offsetParent !== null;
+    if (isAppVisible) {
+      hasOpenedDefaultOrg = true;
+      setTimeout(() => {
+        if (typeof window.openOrgChartModule === 'function') {
+          window.openOrgChartModule();
+        }
+      }, 150);
+    }
+  }
+
+  // Pantau perubahan visibilitas #appShell saat transisi dari Login / Boot Cinematic
+  const bootObserver = new MutationObserver(() => {
+    triggerDefaultOrgOnAppReady();
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      bootObserver.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+      triggerDefaultOrgOnAppReady();
+    });
+  } else {
+    bootObserver.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+    triggerDefaultOrgOnAppReady();
+  }
 })();

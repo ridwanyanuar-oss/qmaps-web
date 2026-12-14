@@ -15,24 +15,24 @@
   const collapsedNodes = new Set();
 
   const ORG_TBL_COLS = [
-    { label: 'Amo', keys: ['amo', 'Amo'] },
-    { label: 'Wh', keys: ['wh', 'Wh'] },
-    { label: 'Chanel', keys: ['ch', 'CH', 'chanel', 'channel'] },
-    { label: 'Nik Leader', keys: ['nik_leader', 'Nik Leader', 'nikLeader'] },
-    { label: 'Leader', keys: ['leader', 'Leader'] },
-    { label: 'Region', keys: ['region', 'Region'] },
-    { label: 'Nik Sr', keys: ['nik', 'Nik'] },
-    { label: 'Name Sr', keys: ['name', 'Name', 'name_sr'] },
-    { label: 'Position', keys: ['position', 'Position'] },
-    { label: 'Nik Driver', keys: ['nik_driver', 'Nik Driver', 'nikDriver'] },
-    { label: 'Driver', keys: ['driver', 'Driver'] },
-    { label: 'In-Out', keys: ['in_out', 'IN-OUT', 'inOut'] },
-    { label: 'Unit', keys: ['unit', 'UNIT'] },
-    { label: 'Sr Whatsapp', keys: ['whatsapp', 'Whatsapp', 'sr_whatsapp'] },
-    { label: 'Login Date', keys: ['login_date', 'Login Date', 'loginDate'] },
-    { label: 'Device Registration', keys: ['device_registration', 'Device Registration', 'deviceRegistration'] },
-    { label: 'Login Location', keys: ['login_location', 'Login Location', 'loginLocation'] },
-    { label: 'Profile', keys: ['profile_url', 'Profile', 'profileUrl'] }
+    { label: 'Amo', keys: ['amo', 'Amo', 'A'] },
+    { label: 'Wh', keys: ['wh', 'Wh', 'B'] },
+    { label: 'Chanel', keys: ['ch', 'CH', 'chanel', 'channel', 'M'] },
+    { label: 'Nik Leader', keys: ['nik_leader', 'Nik Leader', 'nikLeader', 'G'] },
+    { label: 'Leader', keys: ['leader', 'Leader', 'H'] },
+    { label: 'Region', keys: ['region', 'Region', 'D'] },
+    { label: 'Nik Sr', keys: ['nik', 'Nik', 'E'] },
+    { label: 'Name Sr', keys: ['name', 'Name', 'name_sr', 'F'] },
+    { label: 'Position', keys: ['position', 'Position', 'C'] },
+    { label: 'Nik Driver', keys: ['nik_driver', 'Nik Driver', 'nikDriver', 'I'] },
+    { label: 'Driver', keys: ['driver', 'Driver', 'J'] },
+    { label: 'In-Out', keys: ['in_out', 'IN-OUT', 'inOut', 'K'] },
+    { label: 'Unit', keys: ['unit', 'UNIT', 'L'] },
+    { label: 'Sr Whatsapp', keys: ['whatsapp', 'Whatsapp', 'sr_whatsapp', 'O'] },
+    { label: 'Login Date', keys: ['login_date', 'Login Date', 'loginDate', 'W'] },
+    { label: 'Device Registration', keys: ['device_registration', 'Device Registration', 'deviceRegistration', 'X'] },
+    { label: 'Login Location', keys: ['login_location', 'Login Location', 'loginLocation', 'Y'] },
+    { label: 'Profile', keys: ['profile_url', 'Profile', 'profileUrl', 'N'] }
   ];
 
   const ACCESS_COLS = [
@@ -46,7 +46,27 @@
   ];
 
   // =========================================================================
-  // 1. CSS 4D ANIMATE, FLOATING CARDS & ENERGY REPORTING LINE
+  // 1. HELPER SVG BINGKAI ROSETTE BERKELOPAK (SCALLOPED SEAL BADGE)
+  // =========================================================================
+  function buildScallopedPolygonPoints(cx, cy, rOuter, rInner, lobes = 12) {
+    const pts = [];
+    const totalSteps = lobes * 8;
+    for (let i = 0; i < totalSteps; i++) {
+      const angle = (i / totalSteps) * Math.PI * 2;
+      const wave = (Math.cos(angle * lobes) + 1) / 2;
+      const r = rInner + (rOuter - rInner) * Math.pow(wave, 0.72);
+      const x = cx + r * Math.cos(angle);
+      const y = cy + r * Math.sin(angle);
+      pts.push(`${x.toFixed(2)},${y.toFixed(2)}`);
+    }
+    return pts.join(' ');
+  }
+
+  const ROSETTE_OUTER_PTS = buildScallopedPolygonPoints(60, 60, 56, 48.5, 12);
+  const ROSETTE_MID_PTS = buildScallopedPolygonPoints(60, 60, 48.5, 42.5, 12);
+
+  // =========================================================================
+  // 2. CSS ROSETTE TREE & 4D FLOATING VIEWPORT
   // =========================================================================
   function ensureOrgChartStyles() {
     if (document.getElementById('qmapsOrgTreeStyles')) return;
@@ -55,26 +75,16 @@
     st.textContent = `
       @keyframes qorgFloat4D {
         0%, 100% { transform: translateY(0px) translateZ(0px); }
-        50% { transform: translateY(-4px) translateZ(14px); }
-      }
-      @keyframes qorgPulseFlow {
-        0% { background-position: 0% 0%; opacity: 0.55; }
-        50% { opacity: 1; }
-        100% { background-position: 0% 200%; opacity: 0.55; }
-      }
-      @keyframes qorgGridDrift {
-        0% { background-position: 0 0; }
-        100% { background-position: 40px 40px; }
+        50% { transform: translateY(-4px) translateZ(12px); }
       }
 
       .qorg-4d-viewport {
         position: relative;
         width: 100%;
         height: 100%;
-        min-height: 420px;
+        min-height: 440px;
         overflow: hidden;
-        background:
-          radial-gradient(ellipse 85% 60% at 50% 15%, rgba(14, 116, 144, 0.34) 0%, rgba(15, 23, 42, 0.92) 60%, #050B16 100%);
+        background: radial-gradient(circle at 50% 22%, #F1F5F9 0%, #DCE4EE 55%, #C8D4E3 100%);
         perspective: 1400px;
         cursor: grab;
         user-select: none;
@@ -83,15 +93,17 @@
       .qorg-4d-viewport:active {
         cursor: grabbing;
       }
-      .qorg-4d-grid-bg {
+      .qorg-corner-curve {
         position: absolute;
-        inset: 0;
-        background-image:
-          linear-gradient(to right, rgba(56, 189, 248, 0.07) 1px, transparent 1px),
-          linear-gradient(to bottom, rgba(56, 189, 248, 0.07) 1px, transparent 1px);
-        background-size: 40px 40px;
-        animation: qorgGridDrift 18s linear infinite;
+        top: 0;
+        left: 0;
+        width: 240px;
+        height: 125px;
+        background: linear-gradient(135deg, #27486B 0%, #37618D 100%);
+        border-bottom-right-radius: 220px 115px;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18), inset -3px -3px 0 rgba(255, 255, 255, 0.55);
         pointer-events: none;
+        z-index: 5;
       }
 
       .qorg-tree {
@@ -99,18 +111,18 @@
         top: 0;
         left: 0;
         display: inline-block;
-        padding: 16px 24px 32px 24px;
+        padding: 18px 28px 36px 28px;
         transform-origin: 0 0;
         transform-style: preserve-3d;
         will-change: transform;
       }
       .qorg-tree ul {
-        padding-top: 22px;
+        padding-top: 26px;
         position: relative;
         display: flex;
         justify-content: center;
         align-items: flex-start;
-        gap: 14px;
+        gap: 16px;
         margin: 0;
         padding-left: 0;
       }
@@ -118,7 +130,7 @@
         text-align: center;
         list-style-type: none;
         position: relative;
-        padding: 22px 4px 0 4px;
+        padding: 26px 4px 0 4px;
       }
       .qorg-tree > ul > li {
         padding-top: 0;
@@ -127,20 +139,21 @@
       .qorg-tree > ul > li::after {
         display: none;
       }
+      /* Garis penghubung putih bersih seperti diagram Ruang Kerja */
       .qorg-tree li::before, .qorg-tree li::after {
         content: '';
         position: absolute;
         top: 0;
         right: 50%;
-        border-top: 2px solid rgba(56, 189, 248, 0.65);
+        border-top: 2.5px solid #FFFFFF;
         width: 50%;
-        height: 22px;
-        box-shadow: 0 -2px 8px rgba(56, 189, 248, 0.22);
+        height: 26px;
+        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.14));
       }
       .qorg-tree li::after {
         right: auto;
         left: 50%;
-        border-left: 2px solid rgba(56, 189, 248, 0.65);
+        border-left: 2.5px solid #FFFFFF;
       }
       .qorg-tree li:only-child::after, .qorg-tree li:only-child::before {
         display: none;
@@ -152,54 +165,74 @@
         border: 0 none;
       }
       .qorg-tree li:last-child::before {
-        border-right: 2px solid rgba(56, 189, 248, 0.65);
-        border-radius: 0 8px 0 0;
+        border-right: 2.5px solid #FFFFFF;
+        border-radius: 0 6px 0 0;
       }
       .qorg-tree li:first-child::after {
-        border-radius: 8px 0 0 0;
+        border-radius: 6px 0 0 0;
       }
       .qorg-tree ul ul::before {
         content: '';
         position: absolute;
         top: 0;
         left: 50%;
-        width: 2px;
-        height: 22px;
-        background: linear-gradient(180deg, #38BDF8, #34D399, #38BDF8);
-        background-size: 100% 200%;
-        animation: qorgPulseFlow 2.2s linear infinite;
-        box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+        border-left: 2.5px solid #FFFFFF;
+        width: 0;
+        height: 26px;
+        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.14));
       }
 
-      .qorg-card-4d {
-        display: inline-block;
-        width: 206px;
-        background: linear-gradient(165deg, rgba(15, 31, 56, 0.94) 0%, rgba(9, 20, 38, 0.97) 100%);
-        border-radius: 10px;
-        box-shadow:
-          0 10px 24px rgba(2, 6, 23, 0.55),
-          0 0 0 1px rgba(125, 211, 252, 0.18),
-          inset 0 1px 0 rgba(255, 255, 255, 0.18);
-        text-align: left;
-        overflow: hidden;
+      /* Simpul lingkaran putih kecil di titik cabang */
+      .qorg-rosette-node {
+        position: relative;
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        width: 162px;
         cursor: pointer;
         user-select: none;
-        animation: qorgFloat4D 4.6s ease-in-out infinite;
-        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease;
+        animation: qorgFloat4D 4.8s ease-in-out infinite;
+        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
       }
-      .qorg-card-4d:hover {
+      .qorg-rosette-node:hover {
         animation-play-state: paused;
-        transform: translateY(-6px) scale(1.035) rotateX(3deg);
-        box-shadow:
-          0 18px 34px rgba(2, 6, 23, 0.75),
-          0 0 20px rgba(56, 189, 248, 0.48),
-          inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        transform: translateY(-6px) scale(1.06);
         z-index: 30;
+      }
+      .qorg-joint-dot {
+        position: absolute;
+        top: -6px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 9px;
+        height: 9px;
+        border-radius: 9999px;
+        background: #DCE4EE;
+        border: 2.5px solid #FFFFFF;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+        z-index: 4;
+      }
+      .qorg-tree > ul > li > .qorg-rosette-node > .qorg-joint-dot {
+        display: none;
+      }
+
+      .qorg-pill-badge {
+        margin-top: 4px;
+        padding: 3.5px 14px;
+        border-radius: 9999px;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.18);
+        max-width: 158px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .qorg-leaf-grid-wrap {
         position: relative;
-        padding-top: 22px;
+        padding-top: 26px;
         display: flex;
         justify-content: center;
       }
@@ -208,22 +241,20 @@
         position: absolute;
         top: 0;
         left: 50%;
-        width: 2px;
-        height: 22px;
-        background: linear-gradient(180deg, #38BDF8, #34D399, #38BDF8);
-        background-size: 100% 200%;
-        animation: qorgPulseFlow 2.2s linear infinite;
-        box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+        border-left: 2.5px solid #FFFFFF;
+        height: 26px;
+        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.14));
       }
       .qorg-leaf-grid {
         display: grid;
-        grid-template-columns: repeat(2, 206px);
-        gap: 10px;
-        padding: 10px;
-        background: rgba(15, 31, 56, 0.52);
-        border: 1px solid rgba(56, 189, 248, 0.32);
-        border-radius: 12px;
-        box-shadow: inset 0 0 20px rgba(14, 116, 144, 0.22);
+        grid-template-columns: repeat(2, 158px);
+        gap: 12px 10px;
+        padding: 12px 10px;
+        background: rgba(255, 255, 255, 0.45);
+        backdrop-filter: blur(4px);
+        border: 2px solid rgba(255, 255, 255, 0.85);
+        border-radius: 16px;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
       }
     `;
     document.head.appendChild(st);
@@ -315,7 +346,7 @@
   }
 
   // =========================================================================
-  // 2. FETCH DATA LANGSUNG DARI GOOGLE SHEET TAB "Lvl" (gid=517037410)
+  // 3. FETCH DATA LANGSUNG DARI GOOGLE SHEET TAB "Lvl" (gid=517037410)
   // =========================================================================
   function normalizeGvizCell(cell) {
     if (!cell) return '';
@@ -326,53 +357,72 @@
     return String(cell.v).trim();
   }
 
+  function colIndexToLetter(idx) {
+    let n = idx + 1;
+    let s = '';
+    while (n > 0) {
+      const mod = (n - 1) % 26;
+      s = String.fromCharCode(65 + mod) + s;
+      n = Math.floor((n - mod) / 26);
+    }
+    return s;
+  }
+
   async function fetchFromGoogleSheetLvl() {
-    const gvizUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${LVL_GID}&_t=${Date.now()}`;
-    const res = await fetch(gvizUrl);
+    const gvizUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${LVL_GID}&headers=1&_t=${Date.now()}`;
+    const res = await fetch(gvizUrl, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const text = await res.text();
     const jsonMatch = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
     if (!jsonMatch) throw new Error('Sheet Lvl belum dibuka akses Anyone with the link (Viewer)');
 
     const payload = JSON.parse(jsonMatch[1]);
+    if (payload.status === 'error') {
+      throw new Error((payload.errors && payload.errors[0]?.detailed_message) || 'GViz query error');
+    }
+
     const table = payload.table || {};
-    const cols = (table.cols || []).map(c => String(c.label || c.id || '').trim());
+    const cols = table.cols || [];
     const rows = table.rows || [];
 
     const mapped = [];
     for (let i = 0; i < rows.length; i++) {
       const cells = rows[i].c || [];
       const rowObj = {};
-      for (let cIdx = 0; cIdx < cols.length; cIdx++) {
-        const colName = cols[cIdx];
-        if (!colName) continue;
-        rowObj[colName] = normalizeGvizCell(cells[cIdx]);
+      for (let cIdx = 0; cIdx < Math.max(cols.length, cells.length); cIdx++) {
+        const val = normalizeGvizCell(cells[cIdx]);
+        const letter = (cols[cIdx] && cols[cIdx].id) ? String(cols[cIdx].id).trim() : colIndexToLetter(cIdx);
+        const label = (cols[cIdx] && cols[cIdx].label) ? String(cols[cIdx].label).trim() : '';
+        if (letter) rowObj[letter] = val;
+        if (label) rowObj[label] = val;
       }
 
-      const nik = readColVal(rowObj, ['Nik', 'nik']);
-      const name = readColVal(rowObj, ['Name', 'name', 'name_sr']);
-      if (!nik && !name) continue;
+      const nik = readColVal(rowObj, ['Nik', 'nik', 'E']);
+      const name = readColVal(rowObj, ['Name', 'name', 'name_sr', 'F']);
+      const pos = readColVal(rowObj, ['Position', 'position', 'C']);
+
+      if ((!nik && !name) || nik.toUpperCase() === 'NIK' || name.toUpperCase() === 'NAME') continue;
 
       mapped.push({
-        amo: readColVal(rowObj, ['Amo', 'amo']),
-        wh: readColVal(rowObj, ['Wh', 'wh']),
-        position: readColVal(rowObj, ['Position', 'position']),
-        region: readColVal(rowObj, ['Region', 'region']),
+        amo: readColVal(rowObj, ['Amo', 'amo', 'A']),
+        wh: readColVal(rowObj, ['Wh', 'wh', 'B']),
+        position: pos,
+        region: readColVal(rowObj, ['Region', 'region', 'D']),
         nik,
         name_sr: name,
         name,
-        nik_leader: readColVal(rowObj, ['Nik Leader', 'nik_leader', 'nikLeader']),
-        leader: readColVal(rowObj, ['Leader', 'leader']),
-        nik_driver: readColVal(rowObj, ['Nik Driver', 'nik_driver', 'nikDriver']),
-        driver: readColVal(rowObj, ['Driver', 'driver']),
-        in_out: readColVal(rowObj, ['IN-OUT', 'in_out', 'inOut']),
-        unit: readColVal(rowObj, ['UNIT', 'unit']),
-        chanel: readColVal(rowObj, ['CH', 'ch', 'chanel', 'channel']),
-        profile_url: readColVal(rowObj, ['Profile', 'profile_url', 'profileUrl']),
-        sr_whatsapp: readColVal(rowObj, ['Whatsapp', 'whatsapp', 'sr_whatsapp']),
-        login_date: readColVal(rowObj, ['Login Date', 'login_date']),
-        device_registration: readColVal(rowObj, ['Device Registration', 'device_registration']),
-        login_location: readColVal(rowObj, ['Login Location', 'login_location'])
+        nik_leader: readColVal(rowObj, ['Nik Leader', 'nik_leader', 'nikLeader', 'G']),
+        leader: readColVal(rowObj, ['Leader', 'leader', 'H']),
+        nik_driver: readColVal(rowObj, ['Nik Driver', 'nik_driver', 'nikDriver', 'I']),
+        driver: readColVal(rowObj, ['Driver', 'driver', 'J']),
+        in_out: readColVal(rowObj, ['IN-OUT', 'in_out', 'inOut', 'K']),
+        unit: readColVal(rowObj, ['UNIT', 'unit', 'L']),
+        chanel: readColVal(rowObj, ['CH', 'ch', 'chanel', 'channel', 'M']),
+        profile_url: readColVal(rowObj, ['Profile', 'profile_url', 'profileUrl', 'N']),
+        sr_whatsapp: readColVal(rowObj, ['Whatsapp', 'whatsapp', 'sr_whatsapp', 'O']),
+        login_date: readColVal(rowObj, ['Login Date', 'login_date', 'W']),
+        device_registration: readColVal(rowObj, ['Device Registration', 'device_registration', 'X']),
+        login_location: readColVal(rowObj, ['Login Location', 'login_location', 'Y'])
       });
     }
     return mapped;
@@ -383,15 +433,15 @@
 
     let rawRows = [];
     let sourceLabel = 'Google Sheet (Lvl)';
+    let sheetErrMsg = '';
 
-    // Prioritas 1: Ambil langsung dari Google Sheets tab "Lvl" (gid=517037410)
     try {
       rawRows = await fetchFromGoogleSheetLvl();
-    } catch (_) {
+    } catch (err) {
+      sheetErrMsg = err?.message || 'Gagal akses Sheet Lvl';
       rawRows = [];
     }
 
-    // Prioritas 2: Fallback ke Apps Script jika sheet private
     if (rawRows.length === 0 && typeof callAppsScript === 'function') {
       try {
         const gsRes = await callAppsScript({ action: 'getOrgStructure' });
@@ -402,13 +452,12 @@
       } catch (_) {}
     }
 
-    // Prioritas 3: Fallback ke Cloudflare D1 API
     if (rawRows.length === 0) {
       const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const json = await resp.json();
       rawRows = Array.isArray(json.users) ? json.users : [];
-      sourceLabel = 'Cloudflare D1';
+      sourceLabel = sheetErrMsg ? `Cloudflare D1 (Sheet: ${sheetErrMsg})` : 'Cloudflare D1';
     }
 
     const savedPerms = loadSavedPerms();
@@ -429,70 +478,55 @@
   }
 
   // =========================================================================
-  // 3. POHON STRUKTUR ORGANISASI 4D ANIMATE & DRAGGABLE ([SYSMA001M1])
+  // 4. POHON ROSETTE BERKELOPAK (RUANG KERJA STYLE) + 4D ANIMATE
   // =========================================================================
-  function getPosition4DTheme(posRaw) {
+  function getRosetteTheme(posRaw) {
     const p = String(posRaw || '').toUpperCase().trim();
+    // Top Leader (Area Manager): Rosette Oranye-Emas dengan 3 bintang seperti Komisaris
     if (p.includes('AREA MANAGER')) {
       return {
-        headerGrad: 'linear-gradient(135deg, #0284C7 0%, #1E3A8A 100%)',
-        border: 'rgba(56, 189, 248, 0.85)',
-        glow: 'rgba(56, 189, 248, 0.35)',
-        pillBg: 'rgba(56, 189, 248, 0.18)',
-        pillText: '#7DD3FC'
+        outerGradStart: '#FBBF24',
+        outerGradEnd: '#F97316',
+        midColor: '#FDBA74',
+        pillBg: 'linear-gradient(90deg, #FACC15 0%, #FB923C 100%)',
+        pillText: '#1E293B',
+        showStars: true,
+        badgeSize: 96
       };
     }
-    if (p.includes('CHIEF ADMIN') || p === 'FMS') {
+    // Leader / Manajemen (HOD, SPV, Chief Admin, FMS): Rosette Biru Navy seperti CEO/CTO
+    if (p === 'HOD' || p.startsWith('SPV') || p.includes('CHIEF ADMIN') || p === 'FMS') {
       return {
-        headerGrad: 'linear-gradient(135deg, #0D9488 0%, #115E59 100%)',
-        border: 'rgba(45, 212, 191, 0.78)',
-        glow: 'rgba(45, 212, 191, 0.30)',
-        pillBg: 'rgba(45, 212, 191, 0.18)',
-        pillText: '#5EEAD4'
+        outerGradStart: '#27486B',
+        outerGradEnd: '#3B6591',
+        midColor: '#6488AE',
+        pillBg: '#27486B',
+        pillText: '#FFFFFF',
+        showStars: false,
+        badgeSize: 86
       };
     }
-    if (p.startsWith('ADMIN')) {
+    // MD & Admin
+    if (p === 'MD' || p.startsWith('ADMIN')) {
       return {
-        headerGrad: 'linear-gradient(135deg, #7C3AED 0%, #4C1D95 100%)',
-        border: 'rgba(167, 139, 250, 0.75)',
-        glow: 'rgba(167, 139, 250, 0.28)',
-        pillBg: 'rgba(167, 139, 250, 0.18)',
-        pillText: '#DDD6FE'
+        outerGradStart: '#0F766E',
+        outerGradEnd: '#115E59',
+        midColor: '#5EEAD4',
+        pillBg: '#0F766E',
+        pillText: '#FFFFFF',
+        showStars: false,
+        badgeSize: 78
       };
     }
-    if (p === 'HOD') {
-      return {
-        headerGrad: 'linear-gradient(135deg, #D97706 0%, #92400E 100%)',
-        border: 'rgba(251, 191, 36, 0.82)',
-        glow: 'rgba(251, 191, 36, 0.32)',
-        pillBg: 'rgba(251, 191, 36, 0.18)',
-        pillText: '#FDE68A'
-      };
-    }
-    if (p.startsWith('SPV')) {
-      return {
-        headerGrad: 'linear-gradient(135deg, #2563EB 0%, #1E40AF 100%)',
-        border: 'rgba(96, 165, 250, 0.78)',
-        glow: 'rgba(96, 165, 250, 0.28)',
-        pillBg: 'rgba(96, 165, 250, 0.18)',
-        pillText: '#93C5FD'
-      };
-    }
-    if (p === 'MD') {
-      return {
-        headerGrad: 'linear-gradient(135deg, #EA580C 0%, #9A3412 100%)',
-        border: 'rgba(251, 146, 60, 0.75)',
-        glow: 'rgba(251, 146, 60, 0.28)',
-        pillBg: 'rgba(251, 146, 60, 0.18)',
-        pillText: '#FED7AA'
-      };
-    }
+    // Salesman (SR)
     return {
-      headerGrad: 'linear-gradient(135deg, #334155 0%, #1E293B 100%)',
-      border: 'rgba(148, 163, 184, 0.55)',
-      glow: 'rgba(148, 163, 184, 0.20)',
-      pillBg: 'rgba(148, 163, 184, 0.16)',
-      pillText: '#CBD5E1'
+      outerGradStart: '#334155',
+      outerGradEnd: '#475569',
+      midColor: '#94A3B8',
+      pillBg: '#334155',
+      pillText: '#FFFFFF',
+      showStars: false,
+      badgeSize: 76
     };
   }
 
@@ -552,36 +586,82 @@
     return roots;
   }
 
-  function buildCardMarkup(node, toggleBtnHtml = '', animDelaySec = 0) {
-    const theme = getPosition4DTheme(node.position);
+  function buildRosetteNodeMarkup(node, toggleBtnHtml = '', animDelaySec = 0) {
+    const theme = getRosetteTheme(node.position);
     const escNik = node.nik.replace(/'/g, "\\'");
-    const avatarHtml = /^https?:\/\//i.test(node.profileUrl)
-      ? `<img src="${node.profileUrl}" alt="${node.name}" referrerpolicy="no-referrer" style="width:32px;height:32px;border-radius:9999px;object-fit:cover;border:1.5px solid rgba(255,255,255,0.85);flex-shrink:0;" />`
-      : `<div style="width:32px;height:32px;border-radius:9999px;background:rgba(255,255,255,0.20);border:1px solid rgba(255,255,255,0.45);color:#FFF;font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${(node.name || 'U').slice(0, 2).toUpperCase()}</div>`;
+    const uid = `ros_${node.nik.replace(/[^a-zA-Z0-9]/g, '')}_${Math.floor(Math.random() * 10000)}`;
+    const hasPhoto = /^https?:\/\//i.test(node.profileUrl);
 
-    const metaTags = [node.wh, node.region, node.chanel, node.unit].filter(Boolean);
+    const avatarSvgContent = hasPhoto
+      ? `<image href="${node.profileUrl}" x="24" y="24" width="72" height="72" preserveAspectRatio="xMidYMid slice" clip-path="url(#clip_${uid})" />`
+      : `
+        <g clip-path="url(#clip_${uid})">
+          <circle cx="60" cy="60" r="36" fill="#E2E8F0" />
+          <circle cx="60" cy="49" r="14" fill="url(#sil_${uid})" />
+          <path d="M33,94 C33,74 45,67 60,67 C75,67 87,74 87,94 Z" fill="url(#sil_${uid})" />
+        </g>
+      `;
+
+    const starsSvg = theme.showStars
+      ? `
+        <g transform="translate(60, 88)">
+          <polygon points="-15,0 -13.5,3.5 -9.8,3.8 -12.6,6.2 -11.8,9.8 -15,7.9 -18.2,9.8 -17.4,6.2 -20.2,3.8 -16.5,3.5" fill="#FDE047" stroke="#EA580C" stroke-width="0.6"/>
+          <polygon points="0,-2 1.8,2.2 6.2,2.5 2.8,5.4 3.8,9.8 0,7.5 -3.8,9.8 -2.8,5.4 -6.2,2.5 -1.8,2.2" fill="#FDE047" stroke="#EA580C" stroke-width="0.6"/>
+          <polygon points="15,0 16.5,3.5 20.2,3.8 17.4,6.2 18.2,9.8 15,7.9 11.8,9.8 12.6,6.2 9.8,3.8 13.5,3.5" fill="#FDE047" stroke="#EA580C" stroke-width="0.6"/>
+        </g>
+      `
+      : '';
+
+    const subMeta = [node.region, node.wh ? node.wh.replace(/_WH$/i, '') : ''].filter(Boolean).join(' • ');
 
     return `
       <div ondblclick="if(!window.__qorgWasDragged) openOrgEditModal('${escNik}')"
-        title="Tarik untuk menggeser • Klik 2x untuk edit ${node.name}"
-        class="qorg-card-4d"
-        style="border: 1.5px solid ${theme.border}; box-shadow: 0 10px 22px rgba(2,6,23,0.55), 0 0 14px ${theme.glow}; animation-delay: ${animDelaySec.toFixed(2)}s;">
-        <div style="background:${theme.headerGrad};color:#FFFFFF;padding:6px 9px;display:flex;align-items:center;gap:8px;border-bottom:1px solid rgba(255,255,255,0.16);">
-          ${avatarHtml}
-          <div style="min-width:0;flex:1;">
-            <div style="font-size:8.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:#E0F2FE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${node.position}</div>
-            <div style="font-size:11px;font-weight:800;line-height:1.25;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${node.name}</div>
-          </div>
+        title="${node.name} (${node.position}) • NIK: ${node.nik}${node.driver ? ' • Driver: ' + node.driver : ''} • Klik 2x untuk Edit"
+        class="qorg-rosette-node"
+        style="animation-delay: ${animDelaySec.toFixed(2)}s;">
+        <span class="qorg-joint-dot"></span>
+
+        <!-- SVG Scalloped Rosette Seal -->
+        <svg viewBox="0 0 120 120" style="width:${theme.badgeSize}px;height:${theme.badgeSize}px;filter:drop-shadow(0 6px 12px rgba(15,23,42,0.22));overflow:visible;">
+          <defs>
+            <linearGradient id="grad_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="${theme.outerGradStart}" />
+              <stop offset="100%" stop-color="${theme.outerGradEnd}" />
+            </linearGradient>
+            <linearGradient id="sil_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#94A3B8" />
+              <stop offset="100%" stop-color="#CBD5E1" />
+            </linearGradient>
+            <clipPath id="clip_${uid}">
+              <circle cx="60" cy="60" r="35" />
+            </clipPath>
+          </defs>
+
+          <!-- Kelopak Luar -->
+          <polygon points="${ROSETTE_OUTER_PTS}" fill="url(#grad_${uid})" stroke="#FFFFFF" stroke-width="1.5" />
+          <!-- Cincin Kelopak Tengah -->
+          <polygon points="${ROSETTE_MID_PTS}" fill="${theme.midColor}" opacity="0.55" />
+          <!-- Lingkaran Putih Bingkai Foto -->
+          <circle cx="60" cy="60" r="38" fill="#FFFFFF" />
+          <!-- Foto Profil atau Siluet Avatar -->
+          ${avatarSvgContent}
+          <!-- 3 Bintang Pimpinan -->
+          ${starsSvg}
+        </svg>
+
+        <!-- Pill Kapsul Jabatan (Seperti Komisaris / CEO / CTO) -->
+        <div class="qorg-pill-badge" style="background:${theme.pillBg};color:${theme.pillText};">
+          ${node.position}
         </div>
-        <div style="padding:6px 9px;font-size:9.5px;color:#E2E8F0;">
-          <div style="display:flex;align-items:center;justify-content:space-between;font-family:monospace;color:#94A3B8;margin-bottom:4px;">
-            <span>NIK: <b style="color:#FFFFFF;">${node.nik}</b></span>
-            ${node.amo ? `<span style="font-weight:700;color:#38BDF8;max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${node.amo}</span>` : ''}
-          </div>
-          ${metaTags.length > 0 ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:4px;">${metaTags.map(t => `<span style="padding:1px 5px;border-radius:4px;font-weight:700;font-size:8.5px;background:${theme.pillBg};color:${theme.pillText};border:1px solid rgba(255,255,255,0.08);">${t}</span>`).join('')}</div>` : ''}
-          ${node.driver ? `<div style="font-size:9px;color:#CBD5E1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🚚 Driver: <b style="color:#FDE68A;">${node.driver}</b></div>` : ''}
-          ${toggleBtnHtml ? `<div style="text-align:center;padding-top:5px;">${toggleBtnHtml}</div>` : ''}
+
+        <!-- Nama Lengkap Personil & Region/WH -->
+        <div style="margin-top:3px;font-size:10.5px;font-weight:800;color:#0F172A;max-width:158px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 0 rgba(255,255,255,0.8);">
+          ${node.name}
         </div>
+        <div style="font-size:9px;font-weight:700;color:#475569;max-width:158px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+          ${subMeta || node.nik}
+        </div>
+        ${toggleBtnHtml ? `<div style="margin-top:4px;">${toggleBtnHtml}</div>` : ''}
       </div>
     `;
   }
@@ -593,8 +673,8 @@
 
     const toggleBtnHtml = hasChildren
       ? `<button type="button" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); toggleOrgChartNode('${escNik}')"
-           style="padding:2px 9px;border-radius:9999px;background:rgba(56,189,248,0.18);border:1px solid rgba(56,189,248,0.55);font-size:9px;font-weight:800;color:#7DD3FC;cursor:pointer;">
-           ${isCollapsed ? `+ Expand (${node.children.length})` : `− Collapse (${node.children.length})`}
+           style="padding:1px 9px;border-radius:9999px;background:#FFFFFF;border:1.5px solid #94A3B8;font-size:8.5px;font-weight:800;color:#1E3A5F;box-shadow:0 2px 4px rgba(0,0,0,0.08);cursor:pointer;">
+           ${isCollapsed ? `+ Expand (${node.children.length})` : `− Hide (${node.children.length})`}
          </button>`
       : '';
 
@@ -605,7 +685,7 @@
         childrenHtml = `
           <div class="qorg-leaf-grid-wrap">
             <div class="qorg-leaf-grid">
-              ${node.children.map((ch, idx) => buildCardMarkup(ch, '', (idx % 6) * 0.35)).join('')}
+              ${node.children.map((ch, idx) => buildRosetteNodeMarkup(ch, '', (idx % 6) * 0.35)).join('')}
             </div>
           </div>
         `;
@@ -616,7 +696,7 @@
 
     return `
       <li>
-        ${buildCardMarkup(node, toggleBtnHtml, (depthIdx % 5) * 0.4)}
+        ${buildRosetteNodeMarkup(node, toggleBtnHtml, (depthIdx % 5) * 0.4)}
         ${childrenHtml}
       </li>
     `;
@@ -739,10 +819,10 @@
 
     if (forceRefresh || orgTblRaw.length === 0) {
       host.innerHTML = `
-        <div class="qorg-4d-viewport" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#7DD3FC;">
-          <div class="qorg-4d-grid-bg"></div>
-          <div class="w-10 h-10 rounded-full border-4 border-sky-400/30 border-t-cyan-300 animate-spin"></div>
-          <div style="font-size:11.5px;font-weight:800;letter-spacing:0.04em;">MEMUAT DATA SHEET Lvl (4D ORG TREE)...</div>
+        <div class="qorg-4d-viewport" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#27486B;">
+          <div class="qorg-corner-curve"></div>
+          <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#27486B] animate-spin"></div>
+          <div style="font-size:11.5px;font-weight:800;letter-spacing:0.04em;">MEMUAT STRUKTUR ORGANISASI...</div>
         </div>
       `;
     }
@@ -753,7 +833,7 @@
       const srcTag = users[0]?._sourceLabel || 'Sheet Lvl';
 
       if (roots.length === 0) {
-        host.innerHTML = `<div class="qorg-4d-viewport" style="display:flex;align-items:center;justify-content:center;color:#94A3B8;font-size:11px;font-weight:700;">Data struktur organisasi di tab Lvl kosong.</div>`;
+        host.innerHTML = `<div class="qorg-4d-viewport" style="display:flex;align-items:center;justify-content:center;color:#64748B;font-size:11px;font-weight:700;">Data struktur organisasi di tab Lvl kosong.</div>`;
         return;
       }
 
@@ -761,29 +841,34 @@
 
       host.innerHTML = `
         <div id="qorgViewportWrap" class="qorg-4d-viewport">
-          <div class="qorg-4d-grid-bg"></div>
+          <!-- Aksen lengkung biru sudut kiri atas seperti referensi -->
+          <div class="qorg-corner-curve"></div>
+          <div style="position:absolute;top:16px;left:22px;z-index:10;color:#FFFFFF;pointer-events:none;line-height:1.05;">
+            <div style="font-size:18px;font-weight:900;letter-spacing:-0.02em;">Q-MAPS</div>
+            <div style="font-size:11px;font-weight:700;opacity:0.9;">organization</div>
+            <div style="font-size:8px;opacity:0.75;margin-top:2px;">by KTNG AMO</div>
+          </div>
 
           <!-- Floating HUD Controls -->
-          <div onmousedown="event.stopPropagation()" style="position:absolute;top:10px;left:12px;z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:rgba(7,17,32,0.88);backdrop-filter:blur(6px);border:1px solid rgba(56,189,248,0.45);border-radius:9999px;padding:4px 12px;box-shadow:0 4px 16px rgba(0,0,0,0.45);font-size:10px;color:#E0F2FE;">
-            <span style="font-weight:800;color:#38BDF8;letter-spacing:0.04em;">🌐 4D ORG TREE</span>
-            <span style="padding:1px 6px;border-radius:9999px;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.45);color:#6EE7B7;font-weight:700;font-size:9px;">${srcTag}</span>
-            <span>Personil: <b style="color:#FFFFFF;">${users.length}</b></span>
-            <span style="color:rgba(148,163,184,0.4);">|</span>
-            <button type="button" onclick="zoomOrgChart(-0.12)" style="padding:1px 7px;background:rgba(30,41,59,0.9);border:1px solid rgba(56,189,248,0.4);border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">−</button>
-            <span id="qorgZoomBadge" style="font-family:monospace;font-weight:800;color:#7DD3FC;width:38px;text-align:center;">100%</span>
-            <button type="button" onclick="zoomOrgChart(0.12)" style="padding:1px 7px;background:rgba(30,41,59,0.9);border:1px solid rgba(56,189,248,0.4);border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">+</button>
-            <button type="button" onclick="fitOrgChartToFrame(true)" style="padding:2px 9px;background:linear-gradient(90deg,#0284C7,#2563EB);border:1px solid #7DD3FC;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Pas di Layar</button>
-            <button type="button" onclick="expandAllOrgNodes()" style="padding:2px 9px;background:rgba(16,185,129,0.22);border:1px solid rgba(52,211,153,0.55);border-radius:9999px;color:#6EE7B7;font-weight:800;cursor:pointer;">Expand All</button>
-            <button type="button" onclick="collapseAllOrgNodes()" style="padding:2px 9px;background:rgba(245,158,11,0.22);border:1px solid rgba(251,191,36,0.55);border-radius:9999px;color:#FDE68A;font-weight:800;cursor:pointer;">Collapse</button>
-            <button type="button" onclick="loadAndRenderOrgChart(true, true)" style="padding:2px 9px;background:rgba(14,165,233,0.22);border:1px solid rgba(56,189,248,0.55);border-radius:9999px;color:#7DD3FC;font-weight:800;cursor:pointer;">↻ Sync Sheet</button>
-            <button type="button" onclick="toggleOrgFullScreen()" style="padding:2px 9px;background:rgba(99,102,241,0.28);border:1px solid rgba(129,140,248,0.6);border-radius:9999px;color:#C7D2FE;font-weight:800;cursor:pointer;">${isFs ? 'Exit Fullscreen' : 'Fullscreen'}</button>
+          <div onmousedown="event.stopPropagation()" style="position:absolute;top:12px;right:14px;z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:rgba(255,255,255,0.92);backdrop-filter:blur(6px);border:1px solid #CBD5E1;border-radius:9999px;padding:4px 12px;box-shadow:0 4px 14px rgba(15,23,42,0.12);font-size:10px;color:#1E293B;">
+            <span style="padding:1px 7px;border-radius:9999px;background:#DCFCE7;border:1px solid #86EFAC;color:#166534;font-weight:800;font-size:9px;">${srcTag}</span>
+            <span>Personil: <b style="color:#27486B;">${users.length}</b></span>
+            <span style="color:#CBD5E1;">|</span>
+            <button type="button" onclick="zoomOrgChart(-0.12)" style="padding:1px 7px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">−</button>
+            <span id="qorgZoomBadge" style="font-family:monospace;font-weight:800;color:#27486B;width:38px;text-align:center;">100%</span>
+            <button type="button" onclick="zoomOrgChart(0.12)" style="padding:1px 7px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">+</button>
+            <button type="button" onclick="fitOrgChartToFrame(true)" style="padding:2px 9px;background:#27486B;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Pas di Layar</button>
+            <button type="button" onclick="expandAllOrgNodes()" style="padding:2px 9px;background:#0D9488;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Expand All</button>
+            <button type="button" onclick="collapseAllOrgNodes()" style="padding:2px 9px;background:#D97706;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Collapse</button>
+            <button type="button" onclick="loadAndRenderOrgChart(true, true)" style="padding:2px 9px;background:#0284C7;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">↻ Sync Sheet</button>
+            <button type="button" onclick="toggleOrgFullScreen()" style="padding:2px 9px;background:#334155;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">${isFs ? 'Exit Fullscreen' : 'Fullscreen'}</button>
           </div>
 
-          <div style="position:absolute;bottom:8px;right:12px;z-index:30;padding:3px 10px;border-radius:9999px;background:rgba(7,17,32,0.75);border:1px solid rgba(56,189,248,0.25);font-size:9.5px;color:#94A3B8;pointer-events:none;">
-            🖱️ Tarik kanvas untuk geser • Scroll untuk Zoom • Klik 2x kartu untuk Edit
+          <div style="position:absolute;bottom:8px;right:12px;z-index:30;padding:3px 10px;border-radius:9999px;background:rgba(255,255,255,0.85);border:1px solid #CBD5E1;font-size:9.5px;color:#475569;pointer-events:none;">
+            🖱️ Tarik kanvas untuk geser • Scroll untuk Zoom • Klik 2x lencana untuk Edit
           </div>
 
-          <!-- Draggable 4D Stage -->
+          <!-- Draggable 4D Rosette Stage -->
           <div id="qorgTreeStage" class="qorg-tree">
             <ul>${roots.map((r, i) => renderOrgNodeHtml(r, i)).join('')}</ul>
           </div>
@@ -798,7 +883,7 @@
         applyOrgChartTransform(false);
       }
     } catch (err) {
-      host.innerHTML = `<div class="qorg-4d-viewport" style="display:flex;align-items:center;justify-content:center;color:#FDA4AF;font-size:11px;font-weight:700;">Gagal memuat bagan organisasi: ${err.message}</div>`;
+      host.innerHTML = `<div class="qorg-4d-viewport" style="display:flex;align-items:center;justify-content:center;color:#E11D48;font-size:11px;font-weight:700;">Gagal memuat bagan organisasi: ${err.message}</div>`;
     }
   };
 
@@ -849,7 +934,7 @@
     const vpH = vp.clientHeight || 560;
 
     const padX = 32;
-    const padTop = 48;
+    const padTop = 52;
     const padBottom = 28;
     const availW = Math.max(200, vpW - padX);
     const availH = Math.max(200, vpH - padTop - padBottom);
@@ -889,7 +974,7 @@
   });
 
   // =========================================================================
-  // 4. PERMISSIONS & MODULE NAVIGATION
+  // 5. PERMISSIONS & MODULE NAVIGATION
   // =========================================================================
   window.toggleOrgAccessPerm = function(nik, field, val) {
     const item = orgTblRaw.find(u => readColVal(u, ['nik', 'Nik']) === String(nik));
@@ -952,7 +1037,7 @@
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SYSMA001M1] System Manager > Organization Structure & Reporting Line.';
 
-    window.loadAndRenderOrgChart(false, true);
+    window.loadAndRenderOrgChart(true, true);
   };
 
   window.closeOrgTableModule = function() {
@@ -982,7 +1067,7 @@
   };
 
   // =========================================================================
-  // 5. USER MANAGEMENT TABLE ([SYSMA002M1])
+  // 6. USER MANAGEMENT TABLE ([SYSMA002M1])
   // =========================================================================
   window.runOrgTableInquiry = async function(notify = true) {
     const tbody = document.getElementById('orgTblBody');
@@ -1110,7 +1195,10 @@
       });
 
     const lbl = document.getElementById('orgTblShowingLabel');
-    if (lbl) lbl.textContent = `(${orgTblFiltered.length} / ${orgTblRaw.length} rows loaded)`;
+    const src = orgTblRaw[0]?._sourceLabel || '';
+    if (lbl) {
+      lbl.textContent = `(${orgTblFiltered.length} / ${orgTblRaw.length} rows loaded${src ? ' • ' + src : ''})`;
+    }
 
     const tbody = document.getElementById('orgTblBody');
     if (!tbody) return;

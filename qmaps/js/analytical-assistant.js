@@ -647,11 +647,11 @@
           <div class="flex items-center gap-2 flex-wrap">
             <button type="button" id="srRepSlideTab_1" onclick="QmapsAnalyticalAssistant.switchSlide(1, true, true)"
               class="px-3.5 py-1 rounded-full bg-cyan-500/30 text-cyan-100 border border-cyan-300 font-bold text-[11px] cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.3)]">
-              1. Overview &amp; Trend
+1. Overview &amp; Trend
             </button>
             <button type="button" id="srRepSlideTab_2" onclick="QmapsAnalyticalAssistant.switchSlide(2, true, true)"
               class="px-3.5 py-1 rounded-full bg-slate-950/75 hover:bg-cyan-950/80 text-slate-200 hover:text-cyan-200 border border-cyan-500/35 font-semibold text-[11px] cursor-pointer transition-colors">
-              2. Brand, WH Pie &amp; Region WS / Non-WS
+2. Brand, WH Pie &amp; Region WS / Non-WS
             </button>
           </div>
           <span id="srRepBaselineLegendPill" class="px-2.5 py-0.5 rounded-full bg-slate-950/85 border border-cyan-400/40 text-cyan-200 font-semibold text-[10px] sr-num">
@@ -748,12 +748,13 @@
                 <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1 shrink-0">
                   <span id="srRepTrendPanelTitle" class="text-[11.5px] font-extrabold text-cyan-200 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
                   <div class="flex items-center gap-1.5 flex-wrap shrink-0 sr-num">
+                    <span id="srRepTrendTotalBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/55 text-amber-200 font-bold text-[10px]">Total: 0,00 Bio</span>
                     <span id="srRepSeqCompBadge" class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 font-bold text-[10px]">PoP: -</span>
                     <span id="srRepYtdBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-[10px]">YTD: 0,00 vs LY: 0,00</span>
                   </div>
                 </div>
                 <div id="srRepDailyChartBox" class="w-full flex-1 min-h-0 flex items-center justify-center overflow-hidden"></div>
-                <div id="srRepS1TrendMatrix" class="mt-2 pt-1.5 border-t border-cyan-400/25 grid grid-cols-3 gap-2 text-[10.5px] sr-num shrink-0"></div>
+                <div id="srRepS1TrendMatrix" class="mt-2 pt-1.5 border-t border-cyan-400/25 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] sr-num shrink-0"></div>
               </div>
             </div>
           </div>
@@ -787,15 +788,12 @@
                 <span class="font-extrabold text-amber-300 uppercase tracking-wide">BRAND FAMILY PIE PER WAREHOUSE</span>
                 <span id="srRepAllWhDodBadge" class="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[9px] font-bold sr-num">0 WH</span>
               </div>
-              <!-- Grid Pie Chart per Warehouse mengisi penuh kartu -->
               <div id="srRepWhBrandFamPieGrid" class="flex-1 overflow-y-auto flex flex-col justify-between gap-2 mt-1.5 pr-1 sr-num"></div>
             </div>
 
             <!-- KOLOM 3 (5 Cols): ALL REGION WS vs ALL REGION NON WS + TOP 3 & BOTTOM 3 + CH -->
             <div id="srRepSlide2Col3" class="sr-pres-item sr-holo-glass lg:col-span-5 rounded-xl p-2.5 flex flex-col justify-between overflow-hidden min-h-0">
-              <!-- Baris Atas: Dua Kolom Penuh All Region WS vs All Region NON WS (Tidak Terpotong) -->
               <div class="flex-1 grid grid-cols-2 gap-2 min-h-0 overflow-hidden">
-                <!-- Sub-Kolom Kiri: ALL REGION WS -->
                 <div class="bg-slate-950/65 border border-sky-400/35 rounded-lg p-2 flex flex-col min-h-0 overflow-hidden">
                   <div class="flex items-center justify-between pb-1 border-b border-sky-400/25 shrink-0">
                     <span class="text-[10px] font-extrabold text-sky-300 uppercase">ALL REGION WS</span>
@@ -804,7 +802,6 @@
                   <div id="srRepAllRegWsListBox" class="flex-1 overflow-y-auto space-y-1 mt-1 pr-0.5 sr-num"></div>
                 </div>
 
-                <!-- Sub-Kolom Kanan: ALL REGION NON WS -->
                 <div class="bg-slate-950/65 border border-amber-400/35 rounded-lg p-2 flex flex-col min-h-0 overflow-hidden">
                   <div class="flex items-center justify-between pb-1 border-b border-amber-400/25 shrink-0">
                     <span class="text-[10px] font-extrabold text-amber-300 uppercase">ALL REGION NON WS</span>
@@ -814,7 +811,6 @@
                 </div>
               </div>
 
-              <!-- Baris Tengah: Matrix Top 3 & Bottom 3 (WS & NON WS) -->
               <div class="mt-1.5 pt-1.5 border-t border-cyan-400/25 grid grid-cols-2 lg:grid-cols-4 gap-1.5 shrink-0 sr-num">
                 <div class="bg-slate-950/80 border border-sky-400/30 rounded-md p-1.5">
                   <div class="text-[8.5px] font-extrabold text-sky-300 uppercase mb-0.5">▲ TOP 3 WS</div>
@@ -834,7 +830,6 @@
                 </div>
               </div>
 
-              <!-- Baris Bawah: Channel (CH) DoD Ringkas -->
               <div class="mt-1.5 pt-1.5 border-t border-cyan-400/25 shrink-0">
                 <div id="srRepS2ChDetailBox" class="grid grid-cols-2 gap-1.5 text-[10px] sr-num"></div>
               </div>
@@ -1042,10 +1037,12 @@
 
     // Trend Chart & Badges Slide 1
     const trendTitleEl = document.getElementById('srRepTrendPanelTitle');
+    const trendTotalBadgeEl = document.getElementById('srRepTrendTotalBadge');
     const seqBadgeEl = document.getElementById('srRepSeqCompBadge');
     const ytdBadge = document.getElementById('srRepYtdBadge');
     const titleByMode = { DAY: 'DAILY VOLUME TREND (BIO)', WEEK: 'WEEKLY VOLUME TREND (BIO)', MONTH: 'MONTHLY VOLUME TREND (BIO)', QUARTER: 'QUARTERLY VOLUME TREND (BIO)', YEAR: 'YEARLY VOLUME TREND (BIO)' };
     if (trendTitleEl) trendTitleEl.textContent = titleByMode[trendData.mode] || titleByMode.DAY;
+    if (trendTotalBadgeEl) trendTotalBadgeEl.textContent = `Total: ${formatBioNumber(sumBio)} Bio`;
 
     if (seqBadgeEl) {
       const seq = trendData.sequentialComp;
@@ -1076,17 +1073,21 @@
       buckets.forEach(b => { if (b.val > peakB.val) peakB = b; if (b.val < lowB.val) lowB = b; });
       const avgVal = sumBio / buckets.length;
       trendMatrixEl.innerHTML = `
-        <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
-          <div class="text-[9px] text-slate-400 uppercase font-bold">PEAK (${peakB.shortLabel})</div>
-          <div class="text-emerald-300 font-extrabold text-[11px]">${formatBioNumber(peakB.val)} Bio</div>
+        <div class="bg-slate-950/75 border border-amber-400/35 rounded-xs px-2 py-1">
+          <div class="text-[8.5px] text-amber-200 uppercase font-bold truncate">TOTAL VOLUME</div>
+          <div class="text-amber-300 font-extrabold text-[10.5px]">${formatBioNumber(sumBio)} Bio</div>
         </div>
         <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
-          <div class="text-[9px] text-slate-400 uppercase font-bold">LOWEST (${lowB.shortLabel})</div>
-          <div class="text-rose-300 font-extrabold text-[11px]">${formatBioNumber(lowB.val)} Bio</div>
+          <div class="text-[8.5px] text-slate-400 uppercase font-bold truncate">PEAK (${peakB.shortLabel})</div>
+          <div class="text-emerald-300 font-extrabold text-[10.5px]">${formatBioNumber(peakB.val)} Bio</div>
         </div>
         <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
-          <div class="text-[9px] text-slate-400 uppercase font-bold">AVG / PERIOD</div>
-          <div class="text-cyan-300 font-extrabold text-[11px]">${formatBioNumber(avgVal)} Bio</div>
+          <div class="text-[8.5px] text-slate-400 uppercase font-bold truncate">LOWEST (${lowB.shortLabel})</div>
+          <div class="text-rose-300 font-extrabold text-[10.5px]">${formatBioNumber(lowB.val)} Bio</div>
+        </div>
+        <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
+          <div class="text-[8.5px] text-slate-400 uppercase font-bold truncate">AVG / PERIOD</div>
+          <div class="text-cyan-300 font-extrabold text-[10.5px]">${formatBioNumber(avgVal)} Bio</div>
         </div>
       `;
     }
@@ -1480,19 +1481,21 @@
     });
 
     const seq = trendData.sequentialComp;
-    let trendText = '';
+    let trendText = `Pada grafik tren volume dengan total ${formatSpokenIndonesianNumber(sumBio, 2)} bio,`;
     if (seq) {
       const dirWord = seq.delta >= 0 ? `naik ${Math.abs(seq.pct).toFixed(1).replace('.', ',')} persen` : `turun ${Math.abs(seq.pct).toFixed(1).replace('.', ',')} persen`;
-      trendText = seq.isUnclosedRunRate
-        ? `Karena ${seq.currSpoken}, perbandingan dilakukan berbasis run rate harian sebesar ${formatSpokenIndonesianNumber(seq.currVal, 2)} bio per hari, ${dirWord} dibanding ${seq.prevSpoken}.`
-        : `Secara tren, ${seq.currSpoken} mencatat ${formatSpokenIndonesianNumber(seq.currVal, 2)} bio, ${dirWord} dibanding ${seq.prevSpoken}.`;
+      trendText += seq.isUnclosedRunRate
+        ? ` karena ${seq.currSpoken}, perbandingan dilakukan berbasis run rate harian sebesar ${formatSpokenIndonesianNumber(seq.currVal, 2)} bio per hari, ${dirWord} dibanding ${seq.prevSpoken}.`
+        : ` ${seq.currSpoken} mencatat ${formatSpokenIndonesianNumber(seq.currVal, 2)} bio, ${dirWord} dibanding ${seq.prevSpoken}.`;
+    } else {
+      trendText += ` rata-rata per periode tercatat ${formatSpokenIndonesianNumber(sumBio / Math.max(1, trendData.buckets.length), 2)} bio.`;
     }
     if (ytdBio > 0 && ytdLastYearBio > 0) {
       const yoyDiffPct = ((ytdBio - ytdLastYearBio) / ytdLastYearBio) * 100;
       const dirWord = yoyDiffPct >= 0 ? `tumbuh ${Math.abs(yoyDiffPct).toFixed(1).replace('.', ',')} persen` : `terkoreksi ${Math.abs(yoyDiffPct).toFixed(1).replace('.', ',')} persen`;
       trendText += ` Akumulasi year to date ${ytdYear} mencapai ${formatSpokenIndonesianNumber(ytdBio, 2)} bio dibanding ${ytdPrevYear} sebesar ${formatSpokenIndonesianNumber(ytdLastYearBio, 2)} bio, atau ${dirWord}.`;
     }
-    if (trendText) segments.push({ slide: 1, targetId: 'srRepTrendPanel', text: trendText });
+    segments.push({ slide: 1, targetId: 'srRepTrendPanel', text: trendText });
 
     if (allBrandList && allBrandList.length > 0) {
       let p1Text = `Beralih ke slide kedua, dari ${allBrandList.length} merek aktif, sepuluh besar menyumbang ${top10SharePct.toFixed(1).replace('.', ',')} persen total volume.`;
@@ -1505,7 +1508,6 @@
       segments.push({ slide: 2, targetId: 'srRepSlide2Col1', text: p1Text });
     }
 
-    // Analisis Warehouse: Fokus hanya pada dinamika naik & turun (tanpa kata "dipimpin oleh")
     if (whList && whList.length > 0) {
       const risingWh = whList.filter(w => w.hasDod && w.dodDelta > 0).sort((a, b) => b.dodDelta - a.dodDelta);
       const droppingWh = whList.filter(w => w.hasDod && w.dodDelta < 0).sort((a, b) => a.dodDelta - b.dodDelta);
@@ -1525,7 +1527,6 @@
       segments.push({ slide: 2, targetId: 'srRepSlide2Col2', text: whText });
     }
 
-    // Analisis Region WS & NON WS (Top 3 & Bottom 3)
     let regText = `Dan pada pemisahan wilayah WS serta non WS,`;
     if (regWsList && regWsList.length > 0) {
       regText += ` tiga besar region WS ditempati ${regWsList.slice(0, 3).map(r => r.name).join(', ')},`;
@@ -1658,11 +1659,13 @@
       });
 
       drawBox(802, py, W - 826, ph, `VOLUME TREND & YTD ${m.ytdYear} VS ${m.ytdPrevYear}`);
-      ctx.fillStyle = '#34D399';
+      ctx.fillStyle = '#FBBF24';
       ctx.font = 'bold 13px monospace';
-      ctx.fillText(`YTD ${m.ytdYear}: ${formatBioNumber(m.ytdBio)} Bio`, 816, py + 52);
+      ctx.fillText(`TOTAL VOLUME: ${formatBioNumber(m.sumBio)} Bio`, 816, py + 52);
+      ctx.fillStyle = '#34D399';
+      ctx.fillText(`YTD ${m.ytdYear}: ${formatBioNumber(m.ytdBio)} Bio`, 816, py + 74);
       ctx.fillStyle = '#94A3B8';
-      ctx.fillText(`YTD ${m.ytdPrevYear}: ${formatBioNumber(m.ytdLastYearBio)} Bio`, 816, py + 74);
+      ctx.fillText(`YTD ${m.ytdPrevYear}: ${formatBioNumber(m.ytdLastYearBio)} Bio`, 816, py + 96);
     } else {
       const py = 82;
       const ph = H - py - 20;

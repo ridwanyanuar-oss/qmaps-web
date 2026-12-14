@@ -642,13 +642,6 @@
     const panel = document.getElementById('leftSidebarSelectPanel');
     if (!panel) return;
 
-    // Pastikan induk utama Sales-Portal MNT. tetap terbuka
-    const rootSub = document.getElementById('rootPortalSubtree');
-    const rootIcon = document.getElementById('rootPortalToggleIcon');
-    if (rootSub) rootSub.classList.remove('hidden');
-    if (rootIcon) rootIcon.textContent = '−';
-
-    // Periksa setiap group header di dalam rootPortalSubtree maupun level atas (System Manager)
     const allGroupItems = panel.querySelectorAll('#rootPortalSubtree > li, .gnis-tree-root > li');
     allGroupItems.forEach(li => {
       if (li.querySelector('#rootPortalSubtree')) return;
@@ -669,11 +662,11 @@
       if (isSystemManager) {
         headerBar.classList.add('is-expanded');
         subList.classList.remove('hidden');
-        if (pmIcon) pmIcon.textContent = '−';
+        if (pmIcon && pmIcon.textContent !== '−') pmIcon.textContent = '−';
       } else {
         headerBar.classList.remove('is-expanded');
         subList.classList.add('hidden');
-        if (pmIcon) pmIcon.textContent = '+';
+        if (pmIcon && pmIcon.textContent !== '+') pmIcon.textContent = '+';
       }
     });
   }
@@ -699,7 +692,7 @@
   // =========================================================================
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142216');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142147');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -707,7 +700,7 @@
 
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142216');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142147');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -715,7 +708,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142216');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142147');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -723,7 +716,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142216');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -731,7 +724,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142216');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -826,7 +819,14 @@
     enforceDynamicSidebarHeadersAutoHide();
     const selectPanelEl = document.getElementById('leftSidebarSelectPanel');
     if (selectPanelEl) {
-      const treeObserver = new MutationObserver(() => enforceDynamicSidebarHeadersAutoHide());
+      const treeObserver = new MutationObserver((mutations) => {
+        const hasNewElement = mutations.some(m =>
+          Array.from(m.addedNodes).some(node => node.nodeType === 1)
+        );
+        if (hasNewElement) {
+          enforceDynamicSidebarHeadersAutoHide();
+        }
+      });
       treeObserver.observe(selectPanelEl, { childList: true, subtree: true });
     }
 

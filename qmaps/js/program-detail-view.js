@@ -92,7 +92,7 @@
   window.mountProgramDetailView = async function () {
     injectProgramDetailSection();
     if (!window.__QMAPS_ERP_REPORTS_LOADED__ && typeof window.loadExternalScriptOnce === 'function') {
-      await window.loadExternalScriptOnce('js/erp-reports.js?v=202612132258');
+      await window.loadExternalScriptOnce('js/erp-reports.js?v=202612140127');
     }
     if (typeof window.openSalesDetailView === 'function') {
       window.openSalesDetailView();

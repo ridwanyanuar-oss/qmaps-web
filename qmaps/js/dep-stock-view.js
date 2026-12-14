@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (COMPLETE)
+// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (COMPLETE + MUTATION FILTER)
 // File: qmaps/js/dep-stock-view.js
 // Data Source: qmaps/data/dep_stock.json & qmaps/data/sales_YYYY-MM.json
 // =========================================================================
@@ -22,7 +22,8 @@
     multiFilters: {
       wh: new Set(),
       brand: new Set(),
-      pc: new Set() // '2026', '2027'
+      pc: new Set(), // '2026', '2027'
+      mutation: ''   // '', 'HAS_MUTATION', 'IN', 'OUT', 'NONE'
     },
     optionsCache: {
       wh: [],
@@ -526,6 +527,47 @@
     return { mutations, slowFifoAlerts };
   }
 
+  // Helper Filter Recommendation Mutation
+  function matchesMutationFilter(row) {
+    const mode = dsState.multiFilters.mutation || '';
+    if (!mode) return true;
+    const entries = isExcludedKaWarehouse(row['Wh']) ? [] : (row._mutationEntries || []);
+    if (mode === 'HAS_MUTATION') return entries.length > 0;
+    if (mode === 'IN') return entries.some(e => e.dir === 'IN');
+    if (mode === 'OUT') return entries.some(e => e.dir === 'OUT');
+    if (mode === 'NONE') return entries.length === 0;
+    return true;
+  }
+
+  function applyAllFiltersAndRefreshView() {
+    const access = getUserWarehouseAccess();
+    const selWh = dsState.multiFilters.wh;
+    const selBrand = dsState.multiFilters.brand;
+
+    const baseEnriched = enrichAndSortStockRecords(dsState.rawRecords.filter(r => {
+      const rowWh = String(r['Wh'] || '').trim();
+      if (!access.isTopMgr && access.assignedWh && normalizeWhKey(rowWh) !== normalizeWhKey(access.assignedWh)) {
+        return false;
+      }
+      return true;
+    }));
+
+    // Hitung intelligence lintas WH dulu agar status +/- mutasi terpasang pada setiap baris
+    computeStockIntelligence(baseEnriched, baseEnriched);
+
+    const matched = baseEnriched.filter(r => {
+      const rowWh = String(r['Wh'] || '').trim();
+      if (selWh.size > 0 && !selWh.has(rowWh)) return false;
+      if (selBrand.size > 0 && !selBrand.has(String(r['Brand'] || '').trim())) return false;
+      if (!matchesMutationFilter(r)) return false;
+      return true;
+    });
+
+    dsState.allAccessibleEnriched = baseEnriched;
+    dsState.filteredRecords = matched;
+    dsState.intelligence = computeStockIntelligence(baseEnriched, matched);
+  }
+
   // =========================================================================
   // 5. INJECT FOLDER MENU "Dep. Sales MNT." -> "Dep. Stock Status" (TREE)
   // =========================================================================
@@ -619,9 +661,9 @@
   function buildMultiSelectHtml(filterKey, label, isHighlight = false) {
     const bgCls = isHighlight ? 'bg-[#FFF9DB] border-amber-400 font-bold' : 'bg-white border-slate-300';
     return `
-      <div class="flex items-center gap-2 relative" data-ds-ms-wrap="${filterKey}">
-        <label class="w-24 text-right font-semibold text-slate-700 shrink-0 truncate" title="${label}">${label}</label>
-        <div class="relative w-full">
+      <div class="flex items-center gap-1.5 relative" data-ds-ms-wrap="${filterKey}">
+        <label class="w-20 text-right font-semibold text-slate-700 shrink-0 truncate" title="${label}">${label}</label>
+        <div class="relative w-full min-w-0">
           <button type="button" id="dsMsBtn_${filterKey}" onclick="toggleDsMultiDropdown('${filterKey}', event)"
             class="w-full px-2 py-1 ${bgCls} border rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate">
             <span id="dsMsLabel_${filterKey}" class="truncate">ALL</span>
@@ -727,9 +769,7 @@
     updateDsMultiButtonLabel(filterKey);
 
     if (filterKey === 'pc' && dsState.hasQueried) {
-      dsState.allAccessibleEnriched = enrichAndSortStockRecords(dsState.allAccessibleEnriched);
-      dsState.filteredRecords = enrichAndSortStockRecords(dsState.filteredRecords);
-      dsState.intelligence = computeStockIntelligence(dsState.allAccessibleEnriched, dsState.filteredRecords);
+      applyAllFiltersAndRefreshView();
       renderDepStockTableHeader();
       renderVirtualTableWindow(true);
       updateSummaryBadge();
@@ -751,10 +791,20 @@
     window.renderDsMultiOptions(filterKey);
 
     if (filterKey === 'pc' && dsState.hasQueried) {
-      dsState.allAccessibleEnriched = enrichAndSortStockRecords(dsState.allAccessibleEnriched);
-      dsState.filteredRecords = enrichAndSortStockRecords(dsState.filteredRecords);
-      dsState.intelligence = computeStockIntelligence(dsState.allAccessibleEnriched, dsState.filteredRecords);
+      applyAllFiltersAndRefreshView();
       renderDepStockTableHeader();
+      renderVirtualTableWindow(true);
+      updateSummaryBadge();
+    }
+  };
+
+  window.onDsMutationFilterChanged = function (val) {
+    dsState.multiFilters.mutation = String(val || '').trim();
+    if (dsState.hasQueried) {
+      applyAllFiltersAndRefreshView();
+      setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0);
+      const scrollWrap = document.getElementById('dsTableScrollWrap');
+      if (scrollWrap) scrollWrap.scrollTop = 0;
       renderVirtualTableWindow(true);
       updateSummaryBadge();
     }
@@ -765,7 +815,6 @@
     if (!listEl) return;
     const q = (document.getElementById(`dsMsSearch_${filterKey}`)?.value || '').trim().toLowerCase();
 
-    // Urutkan Brand berdasarkan WH yang sedang dipilih (Fast Moving -> Slow Moving)
     let sourceOpts = dsState.optionsCache[filterKey] || [];
     if (filterKey === 'brand' && dsState.multiFilters.wh.size > 0) {
       const selectedWhKeys = new Set(Array.from(dsState.multiFilters.wh).map(normalizeWhKey));
@@ -1545,7 +1594,7 @@
   };
 
   // =========================================================================
-  // 8. INJECT TAMPILAN WORKSPACE: DEP. STOCK STATUS
+  // 8. INJECT TAMPILAN WORKSPACE: DEP. STOCK STATUS (4 FILTER SEJAJAR)
   // =========================================================================
   function injectDepStockSection() {
     if (document.getElementById('tab-depstock')) return;
@@ -1580,11 +1629,22 @@
         </div>
       </div>
 
-      <!-- Filter Box: Hanya Wh, Brand, dan Pita Cukai / PC -->
-      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-3 gap-x-3 gap-y-1.5 text-[10.5px] shrink-0">
+      <!-- Filter Box: Wh | Brand | Pita Cukai / PC | Recommendation Mutation (Paling Akhir) -->
+      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5 text-[10.5px] shrink-0">
         ${buildMultiSelectHtml('wh', 'Wh', true)}
         ${buildMultiSelectHtml('brand', 'Brand', false)}
         ${buildMultiSelectHtml('pc', 'Pita Cukai / PC', true)}
+        <div class="flex items-center gap-1.5">
+          <label class="w-24 text-right font-semibold text-slate-700 shrink-0 truncate" title="Recommendation Mutation">Rec. Mutation</label>
+          <select id="dsMutationFilterSelect" onchange="onDsMutationFilterChanged(this.value)"
+            class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800 cursor-pointer focus:outline-none">
+            <option value="">ALL</option>
+            <option value="HAS_MUTATION">Ada Mutasi (+ / -)</option>
+            <option value="IN">Mutasi Masuk (+ In)</option>
+            <option value="OUT">Mutasi Keluar (- Out)</option>
+            <option value="NONE">Tanpa Mutasi (-)</option>
+          </select>
+        </div>
       </div>
 
       <!-- Baris Polos Trigger ANALYTICAL ASSISTANT -->
@@ -1618,7 +1678,7 @@
         </span>
       </div>
 
-      <!-- Frame Tabel Utama (Kolom Super-Rapat agar Seluruh Kolom + Recommendation Mutation Terlihat di Frame) -->
+      <!-- Frame Tabel Utama -->
       <div class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="dsLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
@@ -1680,7 +1740,7 @@
       dsState.lastVRange = { start: -1, end: -1, total: 0 };
       tbody.innerHTML = !dsState.hasQueried
         ? `<tr><td colspan="${cols.length}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data stok...</td></tr>`
-        : `<tr><td colspan="${cols.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data stok sesuai filter Wh / Brand yang dipilih.</td></tr>`;
+        : `<tr><td colspan="${cols.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data stok sesuai filter yang dipilih.</td></tr>`;
       return;
     }
 
@@ -1877,7 +1937,6 @@
   async function loadDepStockJson(forceRefresh = false) {
     if (!forceRefresh && dsState.rawRecords.length > 0) return dsState.rawRecords;
 
-    // Muat runRateMap lebih dulu agar opsi dropdown Brand langsung terurut Fast -> Slow Moving
     await loadLatestSalesRunRateMap();
 
     const urls = ['data/dep_stock.json', './data/dep_stock.json', '/qmaps/data/dep_stock.json'];
@@ -1932,34 +1991,13 @@
     if (inqLbl) inqLbl.textContent = 'Retrieving...';
 
     try {
-      const [allRows] = await Promise.all([
+      await Promise.all([
         loadDepStockJson(true),
         loadLatestSalesRunRateMap()
       ]);
 
       dsState.hasQueried = true;
-      const access = getUserWarehouseAccess();
-      const selWh = dsState.multiFilters.wh;
-      const selBrand = dsState.multiFilters.brand;
-
-      const accessibleRows = allRows.filter(r => {
-        const rowWh = String(r['Wh'] || '').trim();
-        if (!access.isTopMgr && access.assignedWh && normalizeWhKey(rowWh) !== normalizeWhKey(access.assignedWh)) {
-          return false;
-        }
-        return true;
-      });
-
-      const matched = accessibleRows.filter(r => {
-        const rowWh = String(r['Wh'] || '').trim();
-        if (selWh.size > 0 && !selWh.has(rowWh)) return false;
-        if (selBrand.size > 0 && !selBrand.has(String(r['Brand'] || '').trim())) return false;
-        return true;
-      });
-
-      dsState.allAccessibleEnriched = enrichAndSortStockRecords(accessibleRows);
-      dsState.filteredRecords = enrichAndSortStockRecords(matched);
-      dsState.intelligence = computeStockIntelligence(dsState.allAccessibleEnriched, dsState.filteredRecords);
+      applyAllFiltersAndRefreshView();
 
       const basisEl = document.getElementById('dsRunRateBasisInfo');
       if (basisEl && dsState.runRatePeriodLabel !== '-') {
@@ -1988,12 +2026,16 @@
     dsState.intelligence = null;
     dsState.hasQueried = false;
     dsState.lastVRange = { start: -1, end: -1, total: -1 };
+    dsState.multiFilters.mutation = '';
     setStockAssistantPlayEnabled(false);
 
-    Object.keys(dsState.multiFilters).forEach(k => {
+    ['wh', 'brand', 'pc'].forEach(k => {
       dsState.multiFilters[k].clear();
       updateDsMultiButtonLabel(k);
     });
+
+    const mutSel = document.getElementById('dsMutationFilterSelect');
+    if (mutSel) mutSel.value = '';
 
     applyRoleWarehouseLockUi();
     renderDepStockTableHeader();
@@ -2042,7 +2084,7 @@
       const el = document.getElementById(`tab-${t}`);
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     });
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-org-chart', 'tab-org-table'].forEach(id => {
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-distdetail', 'tab-org-chart', 'tab-org-table'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     });
@@ -2099,7 +2141,7 @@
     }
 
     document.addEventListener('click', (e) => {
-      const clickedNav = e.target.closest('[data-sidebar-leaf], [onclick*="switchTab"], [onclick*="openSalesmanSalesDetailView"], [onclick*="openOrgChartModule"], [onclick*="openUserManagementModule"]');
+      const clickedNav = e.target.closest('[data-sidebar-leaf], [onclick*="switchTab"], [onclick*="openSalesmanSalesDetailView"], [onclick*="openDistributionDetailView"], [onclick*="openOrgChartModule"], [onclick*="openUserManagementModule"]');
       if (clickedNav && !clickedNav.closest('#qmapsMenuDepSalesWrap')) {
         closeDepStockTabSilently();
       }

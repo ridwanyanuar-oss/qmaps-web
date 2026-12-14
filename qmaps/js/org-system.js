@@ -13,10 +13,12 @@
   let orgTblRaw = [];
   let orgTblFiltered = [];
   let orgChartScale = 1;
-  let isHudCollapsed = true; // Default: Hide Swap Menu
-  let autoReviewTimer = null;
-  let autoReviewIndex = 0;
-  let autoReviewStoppedByUser = false;
+  let isSwapMenuOpen = false; // Default awal: HIDE
+  let currentSlideIdx = 0;    // 0 = Full Overview, 1..N = Per Team
+  let slideListCache = [];    // [{ title, subtitle, targetEl, isOverview }]
+  let autoplayStartDelayTimer = null;
+  let autoplayIntervalTimer = null;
+  let autoplayStoppedByUser = false;
   const collapsedNodes = new Set();
 
   const ORG_TBL_COLS = [
@@ -137,28 +139,20 @@
   const ROSETTE_MID_PTS = buildScallopedPolygonPoints(60, 60, 48.5, 42.5, 12);
 
   // =========================================================================
-  // 2. CSS LUXURY EXECUTIVE LANDING, SCROLLABLE VIEWPORT & SLIDE SPOTLIGHT
+  // 2. CSS LUXURY LANDING, LIVE-MAP STYLE SWAP DRAWER & TEAM SLIDE DECK
   // =========================================================================
   function ensureOrgChartStyles() {
     if (document.getElementById('qmapsOrgTreeStyles')) return;
     const st = document.createElement('style');
     st.id = 'qmapsOrgTreeStyles';
     st.textContent = `
-      @keyframes qorgCardEntrance {
-        from { opacity: 0; transform: translateY(14px) scale(0.97); }
+      @keyframes qorgFadeSlideIn {
+        from { opacity: 0; transform: translateY(10px) scale(0.98); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
-      @keyframes qorgSpotlightGlow {
-        0%, 100% {
-          box-shadow: 0 24px 48px rgba(15, 23, 42, 0.35), 0 0 0 4px #FACC15, 0 0 32px rgba(56, 189, 248, 0.85);
-        }
-        50% {
-          box-shadow: 0 28px 56px rgba(15, 23, 42, 0.45), 0 0 0 5px #38BDF8, 0 0 42px rgba(250, 204, 21, 0.95);
-        }
-      }
-      @keyframes qorgLineShimmer {
-        0% { background-position: 0% 0%; }
-        100% { background-position: 200% 0%; }
+      @keyframes qorgTeamFocusRing {
+        0%, 100% { box-shadow: 0 18px 42px rgba(2, 132, 199, 0.32), 0 0 0 3px #38BDF8; }
+        50% { box-shadow: 0 22px 48px rgba(250, 204, 21, 0.36), 0 0 0 4px #FACC15; }
       }
 
       .qorg-landing-shell {
@@ -169,14 +163,14 @@
         flex-direction: column;
         overflow: hidden;
         background:
-          radial-gradient(ellipse 80% 50% at 50% 0%, rgba(56, 189, 248, 0.16) 0%, transparent 65%),
-          linear-gradient(180deg, #E2E8F0 0%, #CBD5E1 48%, #B8C7D9 100%);
+          radial-gradient(ellipse 85% 55% at 50% 0%, rgba(56, 189, 248, 0.16) 0%, transparent 68%),
+          linear-gradient(180deg, #E2E8F0 0%, #CBD5E1 52%, #B8C7D9 100%);
       }
 
-      /* Banner Header Enterprise Sesuai Referensi Kedua */
+      /* Banner Header Enterprise */
       .qorg-enterprise-banner {
         flex-shrink: 0;
-        height: 54px;
+        height: 52px;
         background: linear-gradient(180deg, #4B749F 0%, #365B82 55%, #27486B 100%);
         border-bottom: 1.5px solid rgba(255, 255, 255, 0.65);
         box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
@@ -187,15 +181,15 @@
         z-index: 25;
       }
 
-      /* Executive KPI & Division Ribbon */
+      /* Executive KPI Ribbon */
       .qorg-exec-ribbon {
         flex-shrink: 0;
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        padding: 7px 18px;
+        gap: 8px;
+        padding: 6px 18px;
         background: linear-gradient(90deg, #0F172A 0%, #1E293B 50%, #0F172A 100%);
         border-bottom: 1.5px solid rgba(56, 189, 248, 0.35);
         color: #F8FAFC;
@@ -204,17 +198,137 @@
       .qorg-kpi-chip {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        padding: 3px 11px;
+        gap: 5px;
+        padding: 2.5px 10px;
         border-radius: 9999px;
         background: rgba(255, 255, 255, 0.08);
         border: 1px solid rgba(148, 163, 184, 0.25);
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 700;
         color: #E2E8F0;
       }
 
-      /* Viewport dengan Native Scrollbar Aktif (Horizontal & Vertikal) */
+      /* Swap Menu Vertikal di Sebelah Kanan Seperti Live Map Tracking (Default: Hide) */
+      .qorg-mapstyle-drawer {
+        position: fixed;
+        top: 50%;
+        right: 0;
+        transform: translateY(-50%) translateX(100%);
+        z-index: 960;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 6px;
+        background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%);
+        border-left: 1.5px solid rgba(148, 163, 184, 0.35);
+        border-top: 1.5px solid rgba(148, 163, 184, 0.35);
+        border-bottom: 1.5px solid rgba(148, 163, 184, 0.35);
+        border-top-left-radius: 14px;
+        border-bottom-left-radius: 14px;
+        box-shadow: -8px 0 26px rgba(2, 6, 23, 0.45);
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .qorg-mapstyle-drawer.is-open {
+        transform: translateY(-50%) translateX(0);
+      }
+      .qorg-mapstyle-handle {
+        position: absolute;
+        left: -26px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 26px;
+        height: 56px;
+        background: #1E293B;
+        border: 1.5px solid rgba(148, 163, 184, 0.38);
+        border-right: none;
+        border-top-left-radius: 12px;
+        border-bottom-left-radius: 12px;
+        color: #FACC15;
+        font-size: 12px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: -4px 0 12px rgba(2, 6, 23, 0.32);
+      }
+      .qorg-mapstyle-handle:hover {
+        background: #0F172A;
+        color: #38BDF8;
+      }
+      .qorg-map-btn {
+        width: 44px;
+        height: 42px;
+        border-radius: 10px;
+        background: rgba(30, 41, 59, 0.92);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        color: #F8FAFC;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        cursor: pointer;
+        transition: all 0.16s ease;
+      }
+      .qorg-map-btn:hover {
+        background: #0284C7;
+        border-color: #7DD3FC;
+        transform: scale(1.05);
+      }
+      .qorg-map-btn span.ico {
+        font-size: 13px;
+        line-height: 1;
+      }
+      .qorg-map-btn span.lbl {
+        font-size: 8.5px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      /* Floating Slide Controls Kiri/Kanan di Bagian Bawah */
+      .qorg-slide-nav-bar {
+        position: fixed;
+        bottom: 34px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 950;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 9999px;
+        background: rgba(15, 23, 42, 0.92);
+        backdrop-filter: blur(10px);
+        border: 1.5px solid rgba(56, 189, 248, 0.55);
+        box-shadow: 0 12px 30px rgba(2, 6, 23, 0.45);
+        color: #FFFFFF;
+      }
+      .qorg-slide-arrow {
+        width: 32px;
+        height: 32px;
+        border-radius: 9999px;
+        background: linear-gradient(135deg, #0284C7 0%, #1D4ED8 100%);
+        border: 1px solid #7DD3FC;
+        color: #FFFFFF;
+        font-size: 13px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: transform 0.15s ease, background 0.15s ease;
+      }
+      .qorg-slide-arrow:hover {
+        transform: scale(1.1);
+        background: #FACC15;
+        color: #0F172A;
+        border-color: #FEF08A;
+      }
+
+      /* Viewport dengan Native Scrollbar Aktif */
       .qorg-scroll-viewport {
         position: relative;
         flex: 1;
@@ -231,38 +345,34 @@
       }
       .qorg-scroll-viewport::-webkit-scrollbar-track {
         background: #CBD5E1;
-        border-radius: 6px;
       }
       .qorg-scroll-viewport::-webkit-scrollbar-thumb {
         background: linear-gradient(180deg, #3B6591, #1E3A5F);
         border-radius: 6px;
         border: 2px solid #CBD5E1;
       }
-      .qorg-scroll-viewport::-webkit-scrollbar-thumb:hover {
-        background: #0284C7;
-      }
 
       .qorg-zoom-wrapper {
         display: inline-flex;
         justify-content: center;
         min-width: 100%;
-        padding: 20px 28px 64px 28px;
+        padding: 16px 24px 68px 24px;
         box-sizing: border-box;
       }
       .qorg-tree {
         display: inline-block;
         transform-origin: top center;
-        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
       }
 
-      /* Garis Konektor Hierarki Putih Mewah */
+      /* Garis Konektor Hierarki */
       .qorg-tree ul {
-        padding-top: 26px;
+        padding-top: 22px;
         position: relative;
         display: flex;
         justify-content: center;
         align-items: flex-start;
-        gap: 14px;
+        gap: 12px;
         margin: 0;
         padding-left: 0;
       }
@@ -270,7 +380,7 @@
         text-align: center;
         list-style-type: none;
         position: relative;
-        padding: 26px 3px 0 3px;
+        padding: 22px 2px 0 2px;
       }
       .qorg-tree > ul > li {
         padding-top: 0;
@@ -286,7 +396,7 @@
         right: 50%;
         border-top: 3px solid #FFFFFF;
         width: 50%;
-        height: 26px;
+        height: 22px;
         filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.22));
       }
       .qorg-tree li::after {
@@ -317,69 +427,60 @@
         left: 50%;
         border-left: 3px solid #FFFFFF;
         width: 0;
-        height: 26px;
+        height: 22px;
         filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.22));
       }
 
-      /* Kartu Executive Horizontal dengan Rosette Seal (Besar, Tajam & Hemat Tinggi) */
+      /* Cabang Tim yang Sedang Aktif di Slide */
+      li.is-active-team-slide > .qorg-exec-card,
+      li.is-active-team-slide > .qorg-team-wrap > .qorg-team-stack {
+        animation: qorgTeamFocusRing 1.8s ease-in-out infinite;
+      }
+
+      /* Kartu Executive Horizontal dengan Rosette Seal */
       .qorg-exec-card {
         position: relative;
         display: inline-flex;
         align-items: center;
-        gap: 10px;
-        padding: 9px 13px;
-        border-radius: 16px;
-        background: rgba(255, 255, 255, 0.94);
-        backdrop-filter: blur(8px);
-        border: 1.5px solid rgba(255, 255, 255, 0.98);
-        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14), inset 0 1px 0 #FFFFFF;
+        gap: 9px;
+        padding: 8px 12px;
+        border-radius: 15px;
+        background: rgba(255, 255, 255, 0.95);
+        border: 1.5px solid #FFFFFF;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.13);
         text-align: left;
         cursor: pointer;
         user-select: none;
-        animation: qorgCardEntrance 0.45s ease both;
-        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease, background 0.28s ease;
+        animation: qorgFadeSlideIn 0.4s ease both;
+        transition: transform 0.22s ease, box-shadow 0.22s ease;
       }
       .qorg-exec-card:hover {
-        transform: translateY(-4px) scale(1.03);
-        box-shadow: 0 16px 32px rgba(15, 23, 42, 0.22), 0 0 0 2px #38BDF8;
+        transform: translateY(-3px) scale(1.03);
+        box-shadow: 0 14px 28px rgba(15, 23, 42, 0.22), 0 0 0 2px #38BDF8;
         z-index: 30;
       }
       .qorg-exec-card.is-top-exec {
         background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
         border: 2px solid #FBBF24;
-        box-shadow: 0 14px 34px rgba(15, 23, 42, 0.32), 0 0 24px rgba(251, 191, 36, 0.35);
-        padding: 12px 20px;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.30), 0 0 22px rgba(251, 191, 36, 0.32);
+        padding: 10px 18px;
       }
       .qorg-exec-card.is-leader-exec {
         background: linear-gradient(160deg, #FFFFFF 0%, #F1F5F9 100%);
         border: 2px solid #3B6591;
       }
 
-      /* Sorotan Auto-Review 100% di Tempat */
-      .qorg-exec-card.is-auto-spotlight {
-        animation: qorgSpotlightGlow 1.3s ease-in-out infinite !important;
-        background: linear-gradient(145deg, #0F172A 0%, #1E3A8A 100%) !important;
-        border-color: #FACC15 !important;
-        z-index: 900 !important;
-      }
-      .qorg-exec-card.is-auto-spotlight .qorg-card-name {
-        color: #FEF08A !important;
-      }
-      .qorg-exec-card.is-auto-spotlight .qorg-card-wh {
-        color: #BAE6FD !important;
-      }
-
       .qorg-joint-dot {
         position: absolute;
-        top: -7px;
+        top: -6px;
         left: 50%;
         transform: translateX(-50%);
-        width: 10px;
-        height: 10px;
+        width: 9px;
+        height: 9px;
         border-radius: 9999px;
         background: #DCE4EE;
         border: 2.5px solid #FFFFFF;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
         z-index: 4;
       }
       .qorg-tree > ul > li > .qorg-exec-card > .qorg-joint-dot,
@@ -389,32 +490,32 @@
 
       .qorg-pill-tag {
         display: inline-block;
-        padding: 2.5px 11px;
+        padding: 2px 10px;
         border-radius: 9999px;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 800;
         letter-spacing: 0.03em;
-        line-height: 1.25;
+        line-height: 1.2;
       }
       .qorg-card-name {
-        font-size: 15.5px;
+        font-size: 14.5px;
         font-weight: 900;
-        line-height: 1.22;
+        line-height: 1.2;
         color: #0F172A;
-        margin-top: 3px;
-      }
-      .qorg-card-wh {
-        font-size: 12.5px;
-        font-weight: 700;
-        line-height: 1.25;
-        color: #475569;
         margin-top: 2px;
       }
+      .qorg-card-wh {
+        font-size: 11.5px;
+        font-weight: 700;
+        line-height: 1.2;
+        color: #475569;
+        margin-top: 1.5px;
+      }
 
-      /* Container Tim Vertikal di Bawah Masing-Masing Leader */
+      /* Container Tim Vertikal di Bawah Leader */
       .qorg-team-wrap {
         position: relative;
-        padding-top: 26px;
+        padding-top: 22px;
         display: flex;
         justify-content: center;
       }
@@ -424,27 +525,27 @@
         top: 0;
         left: 50%;
         border-left: 3px solid #FFFFFF;
-        height: 26px;
+        height: 22px;
         filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.22));
       }
       .qorg-team-stack {
         display: flex;
         flex-direction: column;
-        gap: 9px;
-        padding: 10px;
-        background: rgba(255, 255, 255, 0.52);
+        gap: 7px;
+        padding: 8px;
+        background: rgba(255, 255, 255, 0.56);
         backdrop-filter: blur(6px);
-        border: 2px solid rgba(255, 255, 255, 0.9);
-        border-radius: 18px;
-        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.10);
+        border: 2px solid rgba(255, 255, 255, 0.92);
+        border-radius: 16px;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.10);
       }
       .qorg-sr-driver-row {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
       }
       .qorg-driver-connector {
-        width: 18px;
+        width: 14px;
         height: 3px;
         background: #FFFFFF;
         border-radius: 999px;
@@ -455,79 +556,14 @@
       .qorg-driver-connector::after {
         content: '';
         position: absolute;
-        top: -3px;
+        top: -2.5px;
         left: 50%;
         transform: translateX(-50%);
-        width: 9px;
-        height: 9px;
+        width: 8px;
+        height: 8px;
         border-radius: 9999px;
         background: #0284C7;
-        border: 2px solid #FFFFFF;
-      }
-
-      /* Floating Executive Presentation Slide Card (Saat Auto-Review Berjalan) */
-      .qorg-slide-stage {
-        position: fixed;
-        bottom: 42px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 950;
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        padding: 10px 20px;
-        border-radius: 20px;
-        background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 58, 138, 0.95) 100%);
-        border: 2px solid #FACC15;
-        box-shadow: 0 18px 42px rgba(2, 6, 23, 0.55), 0 0 25px rgba(56, 189, 248, 0.45);
-        color: #FFFFFF;
-        pointer-events: none;
-        animation: qorgCardEntrance 0.3s ease;
-      }
-
-      /* Swap Menu Drawer di Sisi Kanan Seperti Peta Live Map Tracking */
-      .qorg-swap-dock {
-        position: fixed;
-        top: 118px;
-        right: 0;
-        z-index: 960;
-        display: flex;
-        align-items: center;
-        filter: drop-shadow(0 6px 16px rgba(15, 23, 42, 0.25));
-      }
-      .qorg-swap-tab-btn {
-        width: 30px;
-        height: 46px;
-        border-top-left-radius: 12px;
-        border-bottom-left-radius: 12px;
-        background: linear-gradient(180deg, #27486B 0%, #0F172A 100%);
-        border: 1.5px solid rgba(255, 255, 255, 0.85);
-        border-right: none;
-        color: #FFFFFF;
-        font-size: 13px;
-        font-weight: 900;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: background 0.18s ease, width 0.18s ease;
-      }
-      .qorg-swap-tab-btn:hover {
-        background: #0284C7;
-        width: 34px;
-      }
-      .qorg-swap-panel {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px;
-        background: rgba(255, 255, 255, 0.97);
-        backdrop-filter: blur(8px);
-        border: 1.5px solid #94A3B8;
-        border-right: none;
-        padding: 7px 14px;
-        font-size: 11px;
-        color: #1E293B;
+        border: 1.5px solid #FFFFFF;
       }
     `;
     document.head.appendChild(st);
@@ -779,7 +815,7 @@
   }
 
   // =========================================================================
-  // 4. POHON EXECUTIVE ROSETTE + SCROLLBAR + AUTO-SLIDE SPOTLIGHT 100%
+  // 4. POHON EXECUTIVE ROSETTE + TEAM PRESENTATION SLIDE DECK
   // =========================================================================
   function getRosetteTheme(posRaw) {
     const p = String(posRaw || '').toUpperCase().trim();
@@ -791,7 +827,7 @@
         pillBg: 'linear-gradient(90deg, #FACC15 0%, #FB923C 100%)',
         pillText: '#0F172A',
         showStars: true,
-        badgeSize: 82,
+        badgeSize: 78,
         tierClass: 'is-top-exec',
         nameColor: '#FFFFFF',
         whColor: '#BAE6FD'
@@ -805,7 +841,7 @@
         pillBg: '#27486B',
         pillText: '#FFFFFF',
         showStars: false,
-        badgeSize: 70,
+        badgeSize: 66,
         tierClass: 'is-leader-exec',
         nameColor: '#0F172A',
         whColor: '#334155'
@@ -819,7 +855,7 @@
         pillBg: '#0284C7',
         pillText: '#FFFFFF',
         showStars: false,
-        badgeSize: 56,
+        badgeSize: 52,
         tierClass: '',
         nameColor: '#0F172A',
         whColor: '#475569'
@@ -833,7 +869,7 @@
         pillBg: '#0F766E',
         pillText: '#FFFFFF',
         showStars: false,
-        badgeSize: 60,
+        badgeSize: 56,
         tierClass: '',
         nameColor: '#0F172A',
         whColor: '#475569'
@@ -846,7 +882,7 @@
       pillBg: '#334155',
       pillText: '#FFFFFF',
       showStars: false,
-      badgeSize: 60,
+      badgeSize: 56,
       tierClass: '',
       nameColor: '#0F172A',
       whColor: '#475569'
@@ -956,16 +992,10 @@
       ? `${whClean} • ${node.unit || 'VAN'}`
       : [node.region, whClean].filter(Boolean).join(' • ');
 
-    const minCardW = isDriverCard ? 195 : (theme.tierClass === 'is-top-exec' ? 320 : 240);
+    const minCardW = isDriverCard ? 185 : (theme.tierClass === 'is-top-exec' ? 300 : 225);
 
     return `
-      <div data-qorg-review-node="1"
-        data-node-name="${node.name.replace(/"/g, '&quot;')}"
-        data-node-pos="${roleText.replace(/"/g, '&quot;')}"
-        data-node-wh="${whClean.replace(/"/g, '&quot;')}"
-        data-node-nik="${node.nik.replace(/"/g, '&quot;')}"
-        data-node-photo="${hasPhoto ? node.profileUrl.replace(/"/g, '&quot;') : ''}"
-        ondblclick="openOrgEditModal('${escNik}')"
+      <div ondblclick="openOrgEditModal('${escNik}')"
         title="${node.name} (${roleText}) • WH: ${whClean} • NIK: ${node.nik}"
         class="qorg-exec-card ${theme.tierClass}"
         style="min-width:${minCardW}px;animation-delay:${animDelaySec.toFixed(2)}s;">
@@ -1002,7 +1032,7 @@
           <div class="qorg-card-wh" style="color:${theme.whColor};">
             ${subLine || node.nik}
           </div>
-          ${toggleBtnHtml ? `<div style="margin-top:5px;">${toggleBtnHtml}</div>` : ''}
+          ${toggleBtnHtml ? `<div style="margin-top:4px;">${toggleBtnHtml}</div>` : ''}
         </div>
       </div>
     `;
@@ -1023,7 +1053,7 @@
       wh: node.wh,
       unit: node.unit || 'VAN'
     };
-    const driverMarkup = buildExecutiveCardMarkup(driverNode, '', animDelaySec + 0.12, true);
+    const driverMarkup = buildExecutiveCardMarkup(driverNode, '', animDelaySec + 0.1, true);
 
     return `
       <div class="qorg-sr-driver-row">
@@ -1034,14 +1064,14 @@
     `;
   }
 
-  function renderOrgNodeHtml(node, depthIdx = 0) {
+  function renderOrgNodeHtml(node, depthIdx = 0, isTeamBranch = false) {
     const hasChildren = node.children && node.children.length > 0;
     const isCollapsed = collapsedNodes.has(node.nik);
     const escNik = node.nik.replace(/'/g, "\\'");
 
     const toggleBtnHtml = hasChildren
       ? `<button type="button" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); toggleOrgChartNode('${escNik}')"
-           style="padding:2px 10px;border-radius:9999px;background:#E0F2FE;border:1.5px solid #0284C7;font-size:11px;font-weight:800;color:#0369A1;cursor:pointer;">
+           style="padding:1.5px 9px;border-radius:9999px;background:#E0F2FE;border:1.5px solid #0284C7;font-size:10px;font-weight:800;color:#0369A1;cursor:pointer;">
            ${isCollapsed ? `+ Expand (${node.children.length})` : `− Hide (${node.children.length})`}
          </button>`
       : '';
@@ -1053,193 +1083,250 @@
         childrenHtml = `
           <div class="qorg-team-wrap">
             <div class="qorg-team-stack">
-              ${node.children.map((ch, idx) => buildSalesmanWithOptionalDriverHtml(ch, (idx % 8) * 0.05)).join('')}
+              ${node.children.map((ch, idx) => buildSalesmanWithOptionalDriverHtml(ch, (idx % 8) * 0.04)).join('')}
             </div>
           </div>
         `;
       } else {
-        childrenHtml = `<ul>${node.children.map((ch, idx) => renderOrgNodeHtml(ch, depthIdx + idx + 1)).join('')}</ul>`;
+        // Cabang level 2 (para Leader/HOD/SPV/FMS/Chief Admin) ditandai sebagai slide per team
+        childrenHtml = `<ul>${node.children.map((ch, idx) => renderOrgNodeHtml(ch, depthIdx + idx + 1, true)).join('')}</ul>`;
       }
     }
 
+    const teamAttrs = isTeamBranch
+      ? `data-qorg-team-branch="1" data-team-leader="${node.name.replace(/"/g, '&quot;')}" data-team-pos="${node.position.replace(/"/g, '&quot;')}" data-team-wh="${(node.wh ? node.wh.replace(/_WH$/i, '') : (node.amo || '-')).replace(/"/g, '&quot;')}" data-team-count="${node.children ? node.children.length : 0}"`
+      : '';
+
     return `
-      <li>
-        ${buildExecutiveCardMarkup(node, toggleBtnHtml, (depthIdx % 8) * 0.06, false)}
+      <li ${teamAttrs}>
+        ${buildExecutiveCardMarkup(node, toggleBtnHtml, (depthIdx % 8) * 0.05, false)}
         ${childrenHtml}
       </li>
     `;
   }
 
-  function applyOrgChartZoom() {
+  function applyOrgChartZoom(scrollTargetEl = null) {
     const tree = document.getElementById('qorgTreeStage');
     const wrap = document.getElementById('qorgZoomWrapper');
+    const vp = document.getElementById('qorgScrollViewport');
     if (tree) {
       tree.style.transform = `scale(${orgChartScale})`;
       if (wrap) {
         const scaledH = Math.ceil(tree.offsetHeight * orgChartScale) + 84;
-        const scaledW = Math.ceil(tree.offsetWidth * orgChartScale) + 56;
+        const scaledW = Math.ceil(tree.offsetWidth * orgChartScale) + 64;
         wrap.style.minHeight = `${scaledH}px`;
         wrap.style.minWidth = `${scaledW}px`;
       }
     }
     const zoomLbl = document.getElementById('qorgZoomBadge');
     if (zoomLbl) zoomLbl.textContent = `${Math.round(orgChartScale * 100)}%`;
+
+    if (vp) {
+      if (scrollTargetEl) {
+        requestAnimationFrame(() => {
+          const vpRect = vp.getBoundingClientRect();
+          const elRect = scrollTargetEl.getBoundingClientRect();
+          const targetLeft = vp.scrollLeft + (elRect.left - vpRect.left) - Math.max(0, (vp.clientWidth - elRect.width) / 2);
+          const targetTop = vp.scrollTop + (elRect.top - vpRect.top) - 18;
+          vp.scrollTo({
+            left: Math.max(0, targetLeft),
+            top: Math.max(0, targetTop),
+            behavior: 'smooth'
+          });
+        });
+      } else if (vp.scrollWidth > vp.clientWidth) {
+        vp.scrollLeft = Math.round((vp.scrollWidth - vp.clientWidth) / 2);
+      }
+    }
   }
 
   // =========================================================================
-  // 4B. EXECUTIVE AUTO-SLIDE SPOTLIGHT 100% (DIAM / OPENING LANDING)
+  // 4B. PRESENTATION SLIDE DECK PER TEAM & AUTOPLAY (BIG VIEW FIT TO FRAME)
   // =========================================================================
-  function clearAutoReviewHighlights() {
-    document.querySelectorAll('.qorg-exec-card.is-auto-spotlight').forEach(el => {
-      el.classList.remove('is-auto-spotlight');
-      el.style.transform = '';
-      el.style.transformOrigin = '';
+  function buildTeamSlidesDeck() {
+    const slides = [
+      {
+        title: 'ALL ORGANIZATION OVERVIEW',
+        subtitle: 'Full Structure • All Warehouses & Teams',
+        targetEl: null,
+        isOverview: true
+      }
+    ];
+
+    document.querySelectorAll('#qorgTreeStage li[data-qorg-team-branch="1"]').forEach(liEl => {
+      const leader = liEl.getAttribute('data-team-leader') || '-';
+      const pos = liEl.getAttribute('data-team-pos') || '-';
+      const wh = liEl.getAttribute('data-team-wh') || '-';
+      const cnt = liEl.getAttribute('data-team-count') || '0';
+      slides.push({
+        title: `${pos} — ${leader}`,
+        subtitle: `${wh} • ${cnt} Anggota Tim`,
+        targetEl: liEl,
+        isOverview: false
+      });
     });
-    const slideStage = document.getElementById('qorgSlideStageBox');
-    if (slideStage) slideStage.remove();
+
+    slideListCache = slides;
+    return slides;
   }
 
-  window.stopOrgAutoReview = function(byUserInteraction = true) {
-    if (autoReviewTimer) {
-      clearInterval(autoReviewTimer);
-      autoReviewTimer = null;
-    }
-    if (byUserInteraction) {
-      autoReviewStoppedByUser = true;
-    }
-    clearAutoReviewHighlights();
-  };
+  function updateSlideIndicatorUi() {
+    const titleEl = document.getElementById('qorgSlideTitle');
+    const subEl = document.getElementById('qorgSlideSub');
+    const badgeEl = document.getElementById('qorgSlideCounter');
+    const slide = slideListCache[currentSlideIdx];
+    if (!slide) return;
 
-  function showSlideStageCard(nodeEl, idx, total) {
-    const name = nodeEl.getAttribute('data-node-name') || '-';
-    const pos = nodeEl.getAttribute('data-node-pos') || '-';
-    const wh = nodeEl.getAttribute('data-node-wh') || '-';
-    const nik = nodeEl.getAttribute('data-node-nik') || '-';
-    const photo = nodeEl.getAttribute('data-node-photo') || '';
-
-    let stage = document.getElementById('qorgSlideStageBox');
-    if (!stage) {
-      stage = document.createElement('div');
-      stage.id = 'qorgSlideStageBox';
-      stage.className = 'qorg-slide-stage';
-      document.body.appendChild(stage);
-    }
-
-    const avatarHtml = photo
-      ? `<img src="${photo}" referrerpolicy="no-referrer" style="width:54px;height:54px;border-radius:9999px;object-fit:cover;border:2.5px solid #FACC15;flex-shrink:0;" />`
-      : `<div style="width:54px;height:54px;border-radius:9999px;background:linear-gradient(135deg,#0284C7,#1E40AF);border:2.5px solid #FACC15;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;color:#FFF;flex-shrink:0;">${name.slice(0, 2).toUpperCase()}</div>`;
-
-    stage.innerHTML = `
-      ${avatarHtml}
-      <div style="min-width:220px;">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
-          <span style="padding:2px 10px;border-radius:9999px;background:#FACC15;color:#0F172A;font-size:11px;font-weight:900;letter-spacing:0.04em;">${pos}</span>
-          <span style="font-size:11px;font-weight:800;color:#7DD3FC;">SLIDE ${idx + 1} / ${total}</span>
-        </div>
-        <div style="font-size:19px;font-weight:900;line-height:1.15;color:#FFFFFF;letter-spacing:0.01em;">${name}</div>
-        <div style="font-size:13px;font-weight:800;color:#BAE6FD;margin-top:2px;">📍 ${wh} &nbsp;•&nbsp; NIK: ${nik}</div>
-      </div>
-    `;
+    if (badgeEl) badgeEl.textContent = `${currentSlideIdx + 1} / ${slideListCache.length}`;
+    if (titleEl) titleEl.textContent = slide.title;
+    if (subEl) subEl.textContent = slide.subtitle;
   }
 
-  function focusSingleNodeInPlace(nodeEl, idx, total) {
-    document.querySelectorAll('.qorg-exec-card.is-auto-spotlight').forEach(el => {
-      el.classList.remove('is-auto-spotlight');
-      el.style.transform = '';
-      el.style.transformOrigin = '';
-    });
+  window.goToOrgTeamSlide = function(idx, isManual = true) {
+    if (isManual) {
+      window.stopOrgTeamAutoplay(true);
+      playOrgWakeupSound();
+    }
+    if (!slideListCache.length) buildTeamSlidesDeck();
+    if (!slideListCache.length) return;
+
+    const total = slideListCache.length;
+    currentSlideIdx = ((idx % total) + total) % total;
+    const slide = slideListCache[currentSlideIdx];
+
+    document.querySelectorAll('li.is-active-team-slide').forEach(el => el.classList.remove('is-active-team-slide'));
 
     const vp = document.getElementById('qorgScrollViewport');
-    if (!vp || !nodeEl) return;
+    const tree = document.getElementById('qorgTreeStage');
+    if (!vp || !tree) return;
 
-    const vpRect = vp.getBoundingClientRect();
-    const nodeRect = nodeEl.getBoundingClientRect();
+    if (slide.isOverview || !slide.targetEl) {
+      // Slide 0: Tampilkan seluruh pohon secara proporsional penuh di layar
+      const treeW = tree.offsetWidth || 1;
+      const treeH = tree.offsetHeight || 1;
+      const vpW = Math.max(300, vp.clientWidth - 36);
+      const vpH = Math.max(260, vp.clientHeight - 72);
+      const fitScale = Math.min(1.0, Math.max(0.28, Number(Math.min(vpW / treeW, vpH / treeH).toFixed(3))));
+      orgChartScale = fitScale;
+      applyOrgChartZoom(null);
+      vp.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      // Slide 1..N: Perbesar 1 Team secara Big View Fit To Frame!
+      slide.targetEl.classList.add('is-active-team-slide');
+      const branchW = slide.targetEl.offsetWidth || 420;
+      const branchH = slide.targetEl.offsetHeight || 520;
+      const vpW = Math.max(320, vp.clientWidth - 64);
+      const vpH = Math.max(280, vp.clientHeight - 86);
 
-    let originX = 'center';
-    let originY = 'center';
-    if (nodeRect.left - vpRect.left < 120) originX = 'left';
-    else if (vpRect.right - nodeRect.right < 120) originX = 'right';
+      const bigFitScale = Math.min(1.22, Math.max(0.68, Number(Math.min(vpW / branchW, vpH / branchH).toFixed(3))));
+      orgChartScale = bigFitScale;
+      applyOrgChartZoom(slide.targetEl);
+    }
 
-    if (nodeRect.top - vpRect.top < 120) originY = 'top';
-    else if (vpRect.bottom - nodeRect.bottom < 120) originY = 'bottom';
+    updateSlideIndicatorUi();
+  };
 
-    const boostScale = Math.min(2.2, Math.max(1.38, Number((1.0 / Math.max(0.45, orgChartScale)).toFixed(2))));
-    nodeEl.style.transformOrigin = `${originX} ${originY}`;
-    nodeEl.classList.add('is-auto-spotlight');
-    nodeEl.style.transform = `scale(${boostScale})`;
+  window.nextOrgTeamSlide = function() {
+    window.goToOrgTeamSlide(currentSlideIdx + 1, true);
+  };
 
-    showSlideStageCard(nodeEl, idx, total);
-  }
+  window.prevOrgTeamSlide = function() {
+    window.goToOrgTeamSlide(currentSlideIdx - 1, true);
+  };
 
-  window.startOrgAutoReview = function(resetFlag = false) {
-    if (resetFlag) autoReviewStoppedByUser = false;
-    if (autoReviewStoppedByUser) return;
+  window.stopOrgTeamAutoplay = function(byUserInteraction = true) {
+    if (autoplayStartDelayTimer) {
+      clearTimeout(autoplayStartDelayTimer);
+      autoplayStartDelayTimer = null;
+    }
+    if (autoplayIntervalTimer) {
+      clearInterval(autoplayIntervalTimer);
+      autoplayIntervalTimer = null;
+    }
+    if (byUserInteraction) {
+      autoplayStoppedByUser = true;
+    }
+    const autoBadge = document.getElementById('qorgAutoStatusPill');
+    if (autoBadge) {
+      autoBadge.textContent = 'MANUAL';
+      autoBadge.style.background = 'rgba(148, 163, 184, 0.25)';
+      autoBadge.style.color = '#CBD5E1';
+    }
+  };
 
-    window.stopOrgAutoReview(false);
+  window.startOrgTeamAutoplay = function(resetStopFlag = false) {
+    if (resetStopFlag) autoplayStoppedByUser = false;
+    if (autoplayStoppedByUser) return;
+
+    window.stopOrgTeamAutoplay(false);
     const sec = document.getElementById('tab-org-chart');
     if (!sec || sec.classList.contains('hidden')) return;
 
-    const nodes = Array.from(document.querySelectorAll('#qorgTreeStage [data-qorg-review-node="1"]'));
-    if (nodes.length === 0) return;
+    buildTeamSlidesDeck();
+    if (slideListCache.length <= 1) return;
 
-    autoReviewIndex = 0;
+    const autoBadge = document.getElementById('qorgAutoStatusPill');
+    if (autoBadge) {
+      autoBadge.textContent = 'AUTOPLAY';
+      autoBadge.style.background = 'rgba(16, 185, 129, 0.25)';
+      autoBadge.style.color = '#6EE7B7';
+    }
 
-    setTimeout(() => {
-      if (autoReviewStoppedByUser) return;
-      const currentSec = document.getElementById('tab-org-chart');
-      if (!currentSec || currentSec.classList.contains('hidden')) return;
+    // Tahan tampilan awal Full Overview selama 2.8 detik, lalu mulai autoplay presentasi per team
+    autoplayStartDelayTimer = setTimeout(() => {
+      if (autoplayStoppedByUser) return;
+      const curSec = document.getElementById('tab-org-chart');
+      if (!curSec || curSec.classList.contains('hidden')) return;
 
-      focusSingleNodeInPlace(nodes[0], 0, nodes.length);
-      autoReviewIndex = 1;
+      window.goToOrgTeamSlide(1, false);
 
-      autoReviewTimer = setInterval(() => {
+      autoplayIntervalTimer = setInterval(() => {
         const activeSec = document.getElementById('tab-org-chart');
-        if (autoReviewStoppedByUser || !activeSec || activeSec.classList.contains('hidden')) {
-          window.stopOrgAutoReview(false);
+        if (autoplayStoppedByUser || !activeSec || activeSec.classList.contains('hidden')) {
+          window.stopOrgTeamAutoplay(false);
           return;
         }
-        if (autoReviewIndex >= nodes.length) {
-          window.stopOrgAutoReview(false);
-          return;
-        }
-        focusSingleNodeInPlace(nodes[autoReviewIndex], autoReviewIndex, nodes.length);
-        autoReviewIndex += 1;
-      }, 1600);
-    }, 850);
+        window.goToOrgTeamSlide(currentSlideIdx + 1, false);
+      }, 3400);
+    }, 2800);
   };
 
   // =========================================================================
-  // 4C. SWAP MENU DRAWER & NATIVE SCROLLBAR INTERACTION
+  // 4C. SWAP MENU DRAWER (LIVE MAP STYLE) & IDLE DETECTION
   // =========================================================================
-  window.toggleOrgHudControls = function() {
-    window.stopOrgAutoReview(true);
-    isHudCollapsed = !isHudCollapsed;
+  window.toggleOrgSwapDrawer = function() {
+    window.stopOrgTeamAutoplay(true);
+    isSwapMenuOpen = !isSwapMenuOpen;
     playOrgWakeupSound();
-    const bodyEl = document.getElementById('qorgHudBody');
-    const arrowBtn = document.getElementById('qorgHudToggleBtn');
-    if (bodyEl) bodyEl.style.display = isHudCollapsed ? 'none' : 'flex';
-    if (arrowBtn) {
-      arrowBtn.innerHTML = isHudCollapsed ? '◀' : '▶';
-      arrowBtn.title = isHudCollapsed ? 'Buka Menu Pengaturan' : 'Sembunyikan Menu Pengaturan';
+    const drawer = document.getElementById('qorgMapStyleDrawer');
+    const handle = document.getElementById('qorgMapStyleHandle');
+    if (drawer) drawer.classList.toggle('is-open', isSwapMenuOpen);
+    if (handle) {
+      handle.innerHTML = isSwapMenuOpen ? '▶' : '◀';
+      handle.title = isSwapMenuOpen ? 'Sembunyikan Menu' : 'Tampilkan Menu';
     }
   };
 
-  function bindScrollViewportStopHandlers() {
+  function bindIdleStopListeners() {
     const vp = document.getElementById('qorgScrollViewport');
-    if (!vp || vp.dataset.bound === '1') return;
-    vp.dataset.bound = '1';
+    if (!vp || vp.dataset.idleBound === '1') return;
+    vp.dataset.idleBound = '1';
 
-    const cancelOnUserMove = () => {
-      if (autoReviewTimer || document.querySelector('.qorg-exec-card.is-auto-spotlight')) {
-        window.stopOrgAutoReview(true);
+    let ignoreInitialPointerNoise = true;
+    setTimeout(() => { ignoreInitialPointerNoise = false; }, 600);
+
+    const handleUserActivity = (e) => {
+      if (ignoreInitialPointerNoise && e.type === 'mousemove') return;
+      if (autoplayStartDelayTimer || autoplayIntervalTimer) {
+        window.stopOrgTeamAutoplay(true);
       }
     };
 
-    vp.addEventListener('scroll', cancelOnUserMove, { passive: true });
-    vp.addEventListener('pointerdown', cancelOnUserMove, { passive: true });
-    vp.addEventListener('wheel', cancelOnUserMove, { passive: true });
-    vp.addEventListener('touchstart', cancelOnUserMove, { passive: true });
-    window.addEventListener('keydown', cancelOnUserMove, { passive: true });
+    vp.addEventListener('mousemove', handleUserActivity, { passive: true });
+    vp.addEventListener('pointerdown', handleUserActivity, { passive: true });
+    vp.addEventListener('wheel', handleUserActivity, { passive: true });
+    vp.addEventListener('touchstart', handleUserActivity, { passive: true });
+    window.addEventListener('keydown', handleUserActivity, { passive: true });
   }
 
   function bindOrgHeaderButtons() {
@@ -1256,7 +1343,7 @@
       } else if (txt === 'close') {
         btn.onclick = (e) => {
           e.preventDefault();
-          window.stopOrgAutoReview(true);
+          window.stopOrgTeamAutoplay(true);
           playOrgWakeupSound();
           window.closeOrgChartModule();
           if (typeof switchTab === 'function') switchTab('utama');
@@ -1289,7 +1376,7 @@
       <div class="qorg-enterprise-banner">
         <div style="display:flex;align-items:center;min-width:0;">
           <img src="qmapsportal.png" onerror="this.onerror=null;this.src='./qmapsportal.png';" alt="Q-MAPS PORTAL 2027"
-            style="height:44px;width:auto;object-fit:contain;object-position:left;filter:drop-shadow(0 2px 5px rgba(0,0,0,0.32));" />
+            style="height:42px;width:auto;object-fit:contain;object-position:left;filter:drop-shadow(0 2px 5px rgba(0,0,0,0.32));" />
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
           <div style="display:flex;flex-direction:column;align-items:flex-end;line-height:1.15;">
@@ -1297,7 +1384,7 @@
             <span style="font-size:9px;font-weight:700;letter-spacing:0.14em;color:rgba(255,255,255,0.75);text-transform:uppercase;">ENTERPRISE ERP</span>
           </div>
           <img src="logo-ktng.png" onerror="this.onerror=null;this.src='./logo-ktng.png';" alt="KT&G TSPM"
-            style="height:36px;width:auto;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.28));" />
+            style="height:34px;width:auto;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.28));" />
         </div>
       </div>
     `;
@@ -1317,7 +1404,6 @@
     try {
       const users = await fetchOrgStructureUsers(forceRefresh);
       const roots = buildOrgHierarchyTree(users);
-      const srcTag = users[0]?._sourceLabel || 'Structure';
 
       if (roots.length === 0) {
         host.innerHTML = `<div class="qorg-landing-shell">${bannerHtml}<div style="flex:1;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:12px;font-weight:700;">Data Structure kosong.</div></div>`;
@@ -1330,7 +1416,6 @@
         return ['AREA MANAGER', 'CHIEF ADMIN', 'FMS', 'HOD'].includes(p) || p.startsWith('SPV');
       }).length;
       const fieldCount = users.length - leaderCount;
-      const isFs = Boolean(document.fullscreenElement);
 
       host.innerHTML = `
         <div class="qorg-landing-shell">
@@ -1339,64 +1424,90 @@
           <!-- Executive KPI Ribbon -->
           <div class="qorg-exec-ribbon">
             <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-size:12px;font-weight:900;letter-spacing:0.06em;color:#38BDF8;text-transform:uppercase;">🏛️ EXECUTIVE ORGANIZATION STRUCTURE</span>
+              <span style="font-size:11.5px;font-weight:900;letter-spacing:0.06em;color:#38BDF8;text-transform:uppercase;">🏛️ EXECUTIVE ORGANIZATION STRUCTURE</span>
             </div>
-            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;">
               <span class="qorg-kpi-chip">🏢 Warehouse: <b style="color:#FACC15;">${whCount} WH</b></span>
-              <span class="qorg-kpi-chip">👔 Management &amp; Leader: <b style="color:#7DD3FC;">${leaderCount}</b></span>
-              <span class="qorg-kpi-chip">🚀 Field Team &amp; Admin: <b style="color:#34D399;">${fieldCount}</b></span>
-              <span class="qorg-kpi-chip">👥 Total Personil: <b style="color:#FFFFFF;">${users.length}</b></span>
+              <span class="qorg-kpi-chip">👔 Leader: <b style="color:#7DD3FC;">${leaderCount}</b></span>
+              <span class="qorg-kpi-chip">🚀 Team &amp; Admin: <b style="color:#34D399;">${fieldCount}</b></span>
+              <span class="qorg-kpi-chip">👥 Total: <b style="color:#FFFFFF;">${users.length}</b></span>
             </div>
           </div>
 
-          <!-- Swap Menu Drawer di Kanan (Default: Hide Menu) -->
-          <div class="qorg-swap-dock">
-            <button type="button" id="qorgHudToggleBtn" onclick="toggleOrgHudControls()"
-              title="${isHudCollapsed ? 'Buka Menu Pengaturan' : 'Sembunyikan Menu Pengaturan'}"
-              class="qorg-swap-tab-btn">
-              ${isHudCollapsed ? '◀' : '▶'}
+          <!-- Swap Menu Vertikal Sebelah Kanan Seperti Live Map Tracking (Default: Hide) -->
+          <div id="qorgMapStyleDrawer" class="qorg-mapstyle-drawer ${isSwapMenuOpen ? 'is-open' : ''}">
+            <button type="button" id="qorgMapStyleHandle" onclick="toggleOrgSwapDrawer()"
+              title="${isSwapMenuOpen ? 'Sembunyikan Menu' : 'Tampilkan Menu'}"
+              class="qorg-mapstyle-handle">
+              ${isSwapMenuOpen ? '▶' : '◀'}
             </button>
-            <div id="qorgHudBody" class="qorg-swap-panel" style="display:${isHudCollapsed ? 'none' : 'flex'};">
-              <span style="padding:2px 9px;border-radius:9999px;background:#DCFCE7;border:1px solid #86EFAC;color:#166534;font-weight:800;font-size:10px;">${srcTag}</span>
-              <button type="button" onclick="zoomOrgChart(-0.1)" style="padding:2px 9px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">−</button>
-              <span id="qorgZoomBadge" style="font-family:monospace;font-weight:800;color:#27486B;width:42px;text-align:center;">100%</span>
-              <button type="button" onclick="zoomOrgChart(0.1)" style="padding:2px 9px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">+</button>
-              <button type="button" onclick="fitOrgChartToFrame(true)" style="padding:3px 11px;background:#27486B;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Fit To Frame</button>
-              <button type="button" onclick="setOrgChartExact100()" style="padding:3px 11px;background:#0F172A;border:none;border-radius:9999px;color:#FACC15;font-weight:800;cursor:pointer;">100% Full</button>
-              <button type="button" onclick="replayOrgAutoSlide()" style="padding:3px 11px;background:#7C3AED;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">▶ Auto-Slide</button>
-              <button type="button" onclick="expandAllOrgNodes()" style="padding:3px 11px;background:#0D9488;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Expand All</button>
-              <button type="button" onclick="collapseAllOrgNodes()" style="padding:3px 11px;background:#D97706;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Collapse</button>
-              <button type="button" onclick="syncOrgChartSheet()" style="padding:3px 11px;background:#0284C7;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">↻ Sync</button>
-              <button type="button" onclick="toggleOrgFullScreen()" style="padding:3px 11px;background:#334155;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">${isFs ? 'Exit Fullscreen' : 'Fullscreen'}</button>
-            </div>
+            <button type="button" onclick="goToOrgTeamSlide(0, true)" title="Fit To Frame (Semua Tim)" class="qorg-map-btn">
+              <span class="ico">⛶</span><span class="lbl">FIT</span>
+            </button>
+            <button type="button" onclick="setOrgChartExact100()" title="Zoom 100% Penuh" class="qorg-map-btn">
+              <span class="ico" id="qorgZoomBadge" style="font-size:10px;font-weight:900;color:#FACC15;">100%</span><span class="lbl">ZOOM</span>
+            </button>
+            <button type="button" onclick="replayOrgAutoSlide()" title="Mulai Autoplay Slide Per Team" class="qorg-map-btn">
+              <span class="ico" style="color:#34D399;">▶</span><span class="lbl">SLIDE</span>
+            </button>
+            <button type="button" onclick="expandAllOrgNodes()" title="Expand Semua Cabang" class="qorg-map-btn">
+              <span class="ico">⊞</span><span class="lbl">EXP</span>
+            </button>
+            <button type="button" onclick="collapseAllOrgNodes()" title="Collapse Semua Cabang" class="qorg-map-btn">
+              <span class="ico">⊟</span><span class="lbl">COL</span>
+            </button>
+            <button type="button" onclick="syncOrgChartSheet()" title="Sync Data Structure" class="qorg-map-btn">
+              <span class="ico" style="color:#38BDF8;">↻</span><span class="lbl">SYNC</span>
+            </button>
+            <button type="button" onclick="toggleOrgFullScreen()" title="Fullscreen Layar" class="qorg-map-btn">
+              <span class="ico">⛶</span><span class="lbl">FULL</span>
+            </button>
+            <div style="width:28px;height:1px;background:rgba(148,163,184,0.3);margin:1px 0;"></div>
+            <button type="button" onclick="zoomOrgChart(0.12)" title="Perbesar (+)" class="qorg-map-btn" style="height:34px;">
+              <span class="ico" style="color:#FACC15;font-size:16px;font-weight:900;">+</span>
+            </button>
+            <button type="button" onclick="zoomOrgChart(-0.12)" title="Perkecil (−)" class="qorg-map-btn" style="height:34px;">
+              <span class="ico" style="color:#FACC15;font-size:16px;font-weight:900;">−</span>
+            </button>
           </div>
 
-          <!-- Native Scrollable Stage (Horizontal & Vertikal Scrollbar Aktif) -->
+          <!-- Navigasi Slide Kiri / Kanan Per Team (Big View Fit To Frame) -->
+          <div class="qorg-slide-nav-bar">
+            <button type="button" onclick="prevOrgTeamSlide()" title="Slide Tim Sebelumnya" class="qorg-slide-arrow">◀</button>
+            <div style="min-width:210px;max-width:340px;text-align:center;padding:0 6px;">
+              <div style="display:flex;align-items:center;justify-content:center;gap:6px;">
+                <span id="qorgSlideCounter" style="font-size:10px;font-weight:900;color:#FACC15;">1 / 1</span>
+                <span id="qorgAutoStatusPill" style="padding:1px 7px;border-radius:9999px;background:rgba(16,185,129,0.25);color:#6EE7B7;font-size:8.5px;font-weight:900;letter-spacing:0.06em;">AUTOPLAY</span>
+              </div>
+              <div id="qorgSlideTitle" style="font-size:12px;font-weight:900;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">ALL ORGANIZATION OVERVIEW</div>
+              <div id="qorgSlideSub" style="font-size:10px;font-weight:700;color:#7DD3FC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Full Structure • All Warehouses</div>
+            </div>
+            <button type="button" onclick="nextOrgTeamSlide()" title="Slide Tim Berikutnya" class="qorg-slide-arrow">▶</button>
+          </div>
+
+          <!-- Native Scrollable Viewport -->
           <div id="qorgScrollViewport" class="qorg-scroll-viewport">
             <div id="qorgZoomWrapper" class="qorg-zoom-wrapper">
               <div id="qorgTreeStage" class="qorg-tree">
-                <ul>${roots.map((r, i) => renderOrgNodeHtml(r, i)).join('')}</ul>
+                <ul>${roots.map((r, i) => renderOrgNodeHtml(r, i, false)).join('')}</ul>
               </div>
             </div>
           </div>
         </div>
       `;
 
-      bindScrollViewportStopHandlers();
+      bindIdleStopListeners();
 
       requestAnimationFrame(() => {
+        buildTeamSlidesDeck();
         if (autoFit) {
-          window.fitOrgChartToFrame(false);
+          // Tampilan awal proporsional terlihat semua dulu
+          window.goToOrgTeamSlide(0, false);
         } else {
-          applyOrgChartZoom();
-        }
-        // Pusatkan posisi scroll awal di tengah horizontal
-        const vp = document.getElementById('qorgScrollViewport');
-        if (vp && vp.scrollWidth > vp.clientWidth) {
-          vp.scrollLeft = Math.round((vp.scrollWidth - vp.clientWidth) / 2);
+          applyOrgChartZoom(null);
         }
         playOrgWakeupSound();
-        window.startOrgAutoReview(true);
+        window.startOrgTeamAutoplay(true);
       });
     } catch (err) {
       host.innerHTML = `<div class="qorg-landing-shell">${bannerHtml}<div style="flex:1;display:flex;align-items:center;justify-content:center;color:#E11D48;font-size:12px;font-weight:700;">Gagal memuat Structure: ${err.message}</div></div>`;
@@ -1405,28 +1516,24 @@
 
   window.replayOrgAutoSlide = function() {
     playOrgWakeupSound();
-    window.startOrgAutoReview(true);
+    window.startOrgTeamAutoplay(true);
   };
 
   window.setOrgChartExact100 = function() {
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     playOrgWakeupSound();
     orgChartScale = 1;
-    applyOrgChartZoom();
-    const vp = document.getElementById('qorgScrollViewport');
-    if (vp && vp.scrollWidth > vp.clientWidth) {
-      vp.scrollLeft = Math.round((vp.scrollWidth - vp.clientWidth) / 2);
-    }
+    applyOrgChartZoom(null);
   };
 
   window.syncOrgChartSheet = function() {
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     playOrgWakeupSound();
     window.loadAndRenderOrgChart(true, true);
   };
 
   window.toggleOrgChartNode = function(nik) {
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     playOrgWakeupSound();
     if (collapsedNodes.has(nik)) collapsedNodes.delete(nik);
     else collapsedNodes.add(nik);
@@ -1434,14 +1541,14 @@
   };
 
   window.expandAllOrgNodes = function() {
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     playOrgWakeupSound();
     collapsedNodes.clear();
     window.loadAndRenderOrgChart(false, true);
   };
 
   window.collapseAllOrgNodes = function() {
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     playOrgWakeupSound();
     orgTblRaw.forEach(u => {
       const pos = readColVal(u, ['position', 'Position']).toUpperCase();
@@ -1454,32 +1561,18 @@
   };
 
   window.zoomOrgChart = function(delta) {
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     playOrgWakeupSound();
-    orgChartScale = Math.min(1.6, Math.max(0.45, Number((orgChartScale + delta).toFixed(2))));
-    applyOrgChartZoom();
+    orgChartScale = Math.min(1.6, Math.max(0.28, Number((orgChartScale + delta).toFixed(2))));
+    applyOrgChartZoom(null);
   };
 
   window.fitOrgChartToFrame = function(withSound = false) {
-    if (withSound) {
-      window.stopOrgAutoReview(true);
-      playOrgWakeupSound();
-    }
-    const vp = document.getElementById('qorgScrollViewport');
-    const tree = document.getElementById('qorgTreeStage');
-    if (!vp || !tree) return;
-
-    const treeW = tree.offsetWidth || 1;
-    const vpW = vp.clientWidth || 1200;
-
-    // Skala proporsional berbasis lebar layar agar seluruh 8 cabang & kartu tetap tajam terbaca, sementara scrollbar vertikal & horizontal bekerja normal
-    const fitW = (vpW - 48) / treeW;
-    orgChartScale = Math.min(1.0, Math.max(0.58, Number(fitW.toFixed(2))));
-    applyOrgChartZoom();
+    window.goToOrgTeamSlide(0, withSound);
   };
 
   window.toggleOrgFullScreen = function() {
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     playOrgWakeupSound();
     const sec = document.getElementById('tab-org-chart');
     if (!sec) return;
@@ -1492,13 +1585,13 @@
 
   document.addEventListener('fullscreenchange', () => {
     if (document.getElementById('qorgScrollViewport')) {
-      setTimeout(() => window.fitOrgChartToFrame(false), 120);
+      setTimeout(() => window.goToOrgTeamSlide(currentSlideIdx, false), 140);
     }
   });
 
   window.addEventListener('resize', () => {
     if (document.getElementById('tab-org-chart')?.classList.contains('flex')) {
-      window.fitOrgChartToFrame(false);
+      window.goToOrgTeamSlide(currentSlideIdx, false);
     }
   });
 
@@ -1546,7 +1639,7 @@
   };
 
   window.closeOrgChartModule = function() {
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     const sec = document.getElementById('tab-org-chart');
     if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
   };
@@ -1570,8 +1663,9 @@
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SYSMA001M1] System Manager > Organization Structure & Reporting Line.';
 
-    isHudCollapsed = true;
-    autoReviewStoppedByUser = false;
+    isSwapMenuOpen = false; // Default awal selalu HIDE
+    currentSlideIdx = 0;
+    autoplayStoppedByUser = false;
     playOrgWakeupSound();
     window.loadAndRenderOrgChart(true, true);
   };
@@ -1582,7 +1676,7 @@
   };
 
   window.openUserManagementModule = function() {
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     ensureOrgEditModalInjected();
     ensureWakeupAudioEl();
     window.closeOrgChartModule();
@@ -1821,7 +1915,7 @@
 
   window.openOrgAddModal = function() {
     if (!canCurrentUserEditOrg()) return;
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     playOrgWakeupSound();
     ensureOrgEditModalInjected();
     document.getElementById('orgEditForm')?.reset();
@@ -1833,7 +1927,7 @@
 
   window.openOrgEditModal = function(nik) {
     if (!canCurrentUserEditOrg()) return;
-    window.stopOrgAutoReview(true);
+    window.stopOrgTeamAutoplay(true);
     playOrgWakeupSound();
     ensureOrgEditModalInjected();
     const row = orgTblRaw.find(u => readColVal(u, ['nik', 'Nik']) === String(nik));

@@ -40,12 +40,11 @@ jobs:
 
       - name: Obfuscate JS & Minify HTML
         run: |
-          rm -rf _dist && mkdir -p _dist/qmaps
-          cp -r qmaps/* _dist/qmaps/
-          [ -f wrangler.toml ] && cp wrangler.toml _dist/
-          [ -f wrangler.jsonc ] && cp wrangler.jsonc _dist/
-          [ -f wrangler.json ] && cp wrangler.json _dist/
-          [ -d src ] && cp -r src _dist/
+          rm -rf _dist && mkdir -p _dist
+          cp -r qmaps _dist/
+          for f in worker.js wrangler.toml wrangler.jsonc wrangler.json src package.json; do
+            [ -e "$f" ] && cp -r "$f" _dist/
+          done
 
           npx --yes javascript-obfuscator _dist/qmaps/js --output _dist/qmaps/js --compact true --string-array true --string-array-encoding 'base64' --disable-console-output true
           npx --yes html-minifier-terser _dist/qmaps/index.html -o _dist/qmaps/index.html --collapse-whitespace --remove-comments --minify-css true --minify-js false

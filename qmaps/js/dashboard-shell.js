@@ -645,8 +645,8 @@
     const allGroupItems = panel.querySelectorAll('#rootPortalSubtree > li, .gnis-tree-root > li');
     allGroupItems.forEach(li => {
       if (li.querySelector('#rootPortalSubtree')) return;
-      if (li.dataset.autoHideChecked === '1') return;
-      li.dataset.autoHideChecked = '1';
+      // Jangan paksa tutup jika user sudah mengklik header ini atau tombol + / - di atas
+      if (li.dataset.userToggled === '1') return;
 
       const headerBar = li.querySelector(':scope > div');
       const subList = li.querySelector(':scope > ul');
@@ -657,15 +657,17 @@
       const pmIcon = headerBar.querySelector('.gnis-pm-icon');
 
       headerBar.classList.remove('gnis-tree-node', 'font-semibold');
-      headerBar.classList.add('gnis-tree-group-bar');
+      if (!headerBar.classList.contains('gnis-tree-group-bar')) {
+        headerBar.classList.add('gnis-tree-group-bar');
+      }
 
       if (isSystemManager) {
-        headerBar.classList.add('is-expanded');
-        subList.classList.remove('hidden');
+        if (!headerBar.classList.contains('is-expanded')) headerBar.classList.add('is-expanded');
+        if (subList.classList.contains('hidden')) subList.classList.remove('hidden');
         if (pmIcon && pmIcon.textContent !== '−') pmIcon.textContent = '−';
       } else {
-        headerBar.classList.remove('is-expanded');
-        subList.classList.add('hidden');
+        if (headerBar.classList.contains('is-expanded')) headerBar.classList.remove('is-expanded');
+        if (!subList.classList.contains('hidden')) subList.classList.add('hidden');
         if (pmIcon && pmIcon.textContent !== '+') pmIcon.textContent = '+';
       }
     });
@@ -692,7 +694,7 @@
   // =========================================================================
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142220');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142147');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -700,7 +702,7 @@
 
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142220');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142147');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -708,7 +710,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142220');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142147');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -716,7 +718,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142220');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -724,7 +726,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142220');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -747,6 +749,7 @@
 
     panel.querySelectorAll('#rootPortalSubtree > li, .gnis-tree-root > li').forEach(li => {
       if (li.querySelector('#rootPortalSubtree')) return;
+      li.dataset.userToggled = '1';
       const headerBar = li.querySelector(':scope > div');
       const subList = li.querySelector(':scope > ul');
       const iconEl = headerBar ? headerBar.querySelector('.gnis-pm-icon') : null;
@@ -819,15 +822,29 @@
     enforceDynamicSidebarHeadersAutoHide();
     const selectPanelEl = document.getElementById('leftSidebarSelectPanel');
     if (selectPanelEl) {
+      // Tandai jika pengguna sendiri yang mengklik header grup menu
+      selectPanelEl.addEventListener('click', (e) => {
+        const bar = e.target.closest('.gnis-tree-group-bar, .gnis-tree-node');
+        const li = bar ? bar.closest('li') : null;
+        if (li) li.dataset.userToggled = '1';
+      }, true);
+
+      // Pantau penambahan elemen menu maupun perubahan class (seperti Dep. Sales MNT.) tanpa loop
       const treeObserver = new MutationObserver((mutations) => {
-        const hasNewElement = mutations.some(m =>
-          Array.from(m.addedNodes).some(node => node.nodeType === 1)
+        const relevant = mutations.some(m =>
+          (m.type === 'childList' && Array.from(m.addedNodes).some(n => n.nodeType === 1)) ||
+          (m.type === 'attributes' && m.attributeName === 'class')
         );
-        if (hasNewElement) {
+        if (relevant) {
           enforceDynamicSidebarHeadersAutoHide();
         }
       });
-      treeObserver.observe(selectPanelEl, { childList: true, subtree: true });
+      treeObserver.observe(selectPanelEl, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class']
+      });
     }
 
     document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(btn => {

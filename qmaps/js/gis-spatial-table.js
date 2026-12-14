@@ -92,7 +92,7 @@
       await ensureErpReportsLoaded();
     } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612141347');
+        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612141352');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);

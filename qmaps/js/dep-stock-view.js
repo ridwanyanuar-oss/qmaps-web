@@ -227,7 +227,6 @@
     return ALL_STOCK_COLUMNS;
   }
 
-  // Urutan Brand dari Fast Moving -> Slow Moving untuk Filter Dropdown
   function sortBrandsByFastMoving(brandList) {
     const brandBioRate = {};
     const brandPackRate = {};
@@ -263,9 +262,6 @@
     });
   }
 
-  // Enrich & Urutkan Tabel:
-  // 1. Warehouse: Banjarmasin_WH -> Batulicin_WH -> Hulu Sungai_WH -> KA_WH
-  // 2. Product: Fast Moving (Avg Bio/WD tertinggi) -> Slow Moving (terendah)
   function enrichAndSortStockRecords(records) {
     const selPc = dsState.multiFilters.pc;
     const only2026 = selPc.has('2026') && !selPc.has('2027');
@@ -527,7 +523,6 @@
     return { mutations, slowFifoAlerts };
   }
 
-  // Helper Filter Recommendation Mutation
   function matchesMutationFilter(row) {
     const mode = dsState.multiFilters.mutation || '';
     if (!mode) return true;
@@ -552,7 +547,6 @@
       return true;
     }));
 
-    // Hitung intelligence lintas WH dulu agar status +/- mutasi terpasang pada setiap baris
     computeStockIntelligence(baseEnriched, baseEnriched);
 
     const matched = baseEnriched.filter(r => {
@@ -569,94 +563,7 @@
   }
 
   // =========================================================================
-  // 5. INJECT FOLDER MENU "Dep. Sales MNT." -> "Dep. Stock Status" (TREE)
-  // =========================================================================
-  function replaceExactTextNode(rootEl, targetRegex, replacementText) {
-    const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
-    let node;
-    while ((node = walker.nextNode())) {
-      if (targetRegex.test(node.nodeValue.trim())) {
-        node.nodeValue = node.nodeValue.replace(targetRegex, replacementText);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function injectDepSalesSidebarMenu() {
-    if (document.getElementById('qmapsMenuDepSalesWrap')) return true;
-
-    const searchRoot = document.getElementById('leftSidebarSelectPanel') || document.getElementById('appShell') || document.body;
-    const allNodes = Array.from(searchRoot.querySelectorAll('*'));
-
-    const custFolderTextEl = allNodes.find(el => {
-      if (el.children.length > 0) return false;
-      return /^Customer\s*Data\s*MNT\.$/i.test((el.textContent || '').trim());
-    });
-
-    if (!custFolderTextEl) return false;
-
-    const customerDataLi = custFolderTextEl.closest('li');
-    if (!customerDataLi || !customerDataLi.parentElement) return false;
-
-    const clonedFolderLi = customerDataLi.cloneNode(true);
-    clonedFolderLi.id = 'qmapsMenuDepSalesWrap';
-
-    const headerRow = clonedFolderLi.firstElementChild;
-    const subUl = clonedFolderLi.querySelector('ul');
-    if (headerRow && subUl) {
-      subUl.id = 'qmapsDepSalesSubList';
-      subUl.classList.remove('hidden');
-
-      const iconSpan = headerRow.querySelector('[id]');
-      if (iconSpan) {
-        iconSpan.id = 'qmapsDepSalesIcon';
-        iconSpan.textContent = '−';
-      }
-      headerRow.setAttribute('onclick', "toggleSidebarMenuGroup('qmapsDepSalesSubList', 'qmapsDepSalesIcon', this)");
-      replaceExactTextNode(headerRow, /Customer\s*Data\s*MNT\./i, 'Dep. Sales MNT.');
-    }
-
-    if (subUl) {
-      while (subUl.children.length > 1) {
-        subUl.removeChild(subUl.lastElementChild);
-      }
-      const leafBtn = subUl.querySelector('[data-sidebar-leaf], button, a') || subUl.firstElementChild;
-      if (leafBtn) {
-        leafBtn.id = 'qmapsSubMenuDepStockBtn';
-        leafBtn.setAttribute('data-sidebar-leaf', 'dep-stock');
-        leafBtn.classList.remove('is-active', 'bg-sky-100', 'text-[#0284C7]');
-        leafBtn.setAttribute('onclick', 'selectSidebarLeaf(this); openDepStockStatusView();');
-        replaceExactTextNode(leafBtn, /Cust\s*Detail\s*Inquiry/i, 'Dep. Stock Status');
-      }
-    }
-
-    customerDataLi.insertAdjacentElement('afterend', clonedFolderLi);
-    return true;
-  }
-
-  function startSidebarMenuWatcher() {
-    if (injectDepSalesSidebarMenu()) return;
-
-    const observer = new MutationObserver(() => {
-      if (injectDepSalesSidebarMenu()) {
-        observer.disconnect();
-      }
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    let attempts = 0;
-    const pollTimer = setInterval(() => {
-      attempts += 1;
-      if (injectDepSalesSidebarMenu() || attempts >= 35) {
-        clearInterval(pollTimer);
-        observer.disconnect();
-      }
-    }, 300);
-  }
-
-  // =========================================================================
-  // 6. KOMPONEN MULTI-SELECT CHECKLIST DROPDOWN (WH, BRAND, PITA CUKAI / PC)
+  // 5. KOMPONEN MULTI-SELECT CHECKLIST DROPDOWN (WH, BRAND, PITA CUKAI / PC)
   // =========================================================================
   function buildMultiSelectHtml(filterKey, label, isHighlight = false) {
     const bgCls = isHighlight ? 'bg-[#FFF9DB] border-amber-400 font-bold' : 'bg-white border-slate-300';
@@ -853,7 +760,7 @@
   };
 
   // =========================================================================
-  // 7. ANALYTICAL ASSISTANT HOLOGRAM & EXPORT DASHBOARD PNG UNTUK SHARE WA
+  // 6. ANALYTICAL ASSISTANT HOLOGRAM & EXPORT DASHBOARD PNG UNTUK SHARE WA
   // =========================================================================
   function setStockAssistantPlayEnabled(enabled) {
     const btn = document.getElementById('dsAssistantPlayBtn');
@@ -1594,7 +1501,7 @@
   };
 
   // =========================================================================
-  // 8. INJECT TAMPILAN WORKSPACE: DEP. STOCK STATUS (4 FILTER SEJAJAR)
+  // 7. INJECT TAMPILAN WORKSPACE: DEP. STOCK STATUS (4 FILTER SEJAJAR)
   // =========================================================================
   function injectDepStockSection() {
     if (document.getElementById('tab-depstock')) return;
@@ -1711,7 +1618,7 @@
   }
 
   // =========================================================================
-  // 9. VIRTUAL SCROLL TABLE ENGINE
+  // 8. VIRTUAL SCROLL TABLE ENGINE
   // =========================================================================
   function buildStockRowHtml(r, idx, cols) {
     const rowBg = (r._riskStatus === 'CRITICAL' || r._riskStatus === 'EMPTY')
@@ -1826,7 +1733,7 @@
   }
 
   // =========================================================================
-  // 10. FETCH dep_stock.json & HITUNG RUN-RATE PENJUALAN BULAN TERBARU
+  // 9. FETCH dep_stock.json & HITUNG RUN-RATE PENJUALAN BULAN TERBARU
   // =========================================================================
   async function loadLatestSalesRunRateMap() {
     if (Object.keys(dsState.runRateMap).length > 0) return dsState.runRateMap;
@@ -2071,7 +1978,7 @@
     a.click();
   };
 
-  window.openDepStockStatusView = async function () {
+  window.__mountDepStockStatusImpl = async function () {
     injectDepStockSection();
 
     const mainEl = document.querySelector('#appShell main');
@@ -2103,66 +2010,4 @@
     window.resetDepStockViewState();
     await loadDepStockJson(true);
   };
-
-  // =========================================================================
-  // 11. AUTO-CLOSE TAB SAAT PINDAH KE MENU LAIN
-  // =========================================================================
-  function closeDepStockTabSilently() {
-    window.closeDepStockAssistantOverlay();
-    const sec = document.getElementById('tab-depstock');
-    if (sec && !sec.classList.contains('hidden')) {
-      sec.classList.add('hidden');
-      sec.classList.remove('flex');
-    }
-    const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
-    if (subBtn) {
-      subBtn.classList.remove('bg-sky-100', 'text-[#0284C7]');
-    }
-  }
-
-  function installAutoCloseHooks() {
-    if (window.__DEP_STOCK_AUTOCLOSE_INSTALLED__) return;
-    window.__DEP_STOCK_AUTOCLOSE_INSTALLED__ = true;
-
-    if (typeof window.switchTab === 'function') {
-      const origSwitchTab = window.switchTab;
-      window.switchTab = function (tabName, ...args) {
-        if (tabName !== 'depstock') closeDepStockTabSilently();
-        return origSwitchTab.apply(this, [tabName, ...args]);
-      };
-    }
-
-    if (typeof window.hideAllWorkspaceSections === 'function') {
-      const origHideAll = window.hideAllWorkspaceSections;
-      window.hideAllWorkspaceSections = function (...args) {
-        closeDepStockTabSilently();
-        return origHideAll.apply(this, args);
-      };
-    }
-
-    document.addEventListener('click', (e) => {
-      const clickedNav = e.target.closest('[data-sidebar-leaf], [onclick*="switchTab"], [onclick*="openSalesmanSalesDetailView"], [onclick*="openDistributionDetailView"], [onclick*="openOrgChartModule"], [onclick*="openUserManagementModule"]');
-      if (clickedNav && !clickedNav.closest('#qmapsMenuDepSalesWrap')) {
-        closeDepStockTabSilently();
-      }
-    }, true);
-  }
-
-  installAutoCloseHooks();
-  const _origOpenDepStock = window.openDepStockStatusView;
-  window.openDepStockStatusView = async function (...args) {
-    installAutoCloseHooks();
-    if (typeof window.hideAllWorkspaceSections === 'function') {
-      window.hideAllWorkspaceSections();
-    }
-    const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
-    if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
-    return _origOpenDepStock.apply(this, args);
-  };
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startSidebarMenuWatcher);
-  } else {
-    startSidebarMenuWatcher();
-  }
 })();

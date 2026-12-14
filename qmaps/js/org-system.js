@@ -12,7 +12,7 @@
 
   let orgTblRaw = [];
   let orgTblFiltered = [];
-  let manualZoomMultiplier = 1; // Pengali zoom manual (1 = 100% Fit To Frame)
+  let manualZoomMultiplier = 1; // 1 = 100% Fit To Frame
   let isSwapMenuOpen = false;   // Default awal: HIDE
   let currentSlideIdx = 0;      // 0 = Full Tree Ridwan Yanuar s/d Bawah, 1..N = Per Leader + Team
   let slideDirection = 'next';
@@ -119,7 +119,7 @@
   }
 
   // =========================================================================
-  // 1. CSS TEMA SOFT GLASS BENING, WATERMARK LOGO & FIT-TO-FRAME SLIDES
+  // 1. CSS TEMA SOFT GLASS BENING, WATERMARK LOGO & ZERO-CLIPPING FIT FRAME
   // =========================================================================
   function ensureOrgChartStyles() {
     if (document.getElementById('qmapsOrgTreeStyles')) return;
@@ -127,12 +127,12 @@
     st.id = 'qmapsOrgTreeStyles';
     st.textContent = `
       @keyframes qorgSlideFromRight {
-        from { opacity: 0; transform: translateX(44px); }
-        to { opacity: 1; transform: translateX(0); }
+        from { opacity: 0; filter: blur(4px); }
+        to { opacity: 1; filter: blur(0); }
       }
       @keyframes qorgSlideFromLeft {
-        from { opacity: 0; transform: translateX(-44px); }
-        to { opacity: 1; transform: translateX(0); }
+        from { opacity: 0; filter: blur(4px); }
+        to { opacity: 1; filter: blur(0); }
       }
       @keyframes qorgCrystalAura {
         0%, 100% { background-position: 0% 50%; }
@@ -148,9 +148,9 @@
         flex-direction: column;
         overflow: hidden;
         background:
-          radial-gradient(circle at 16% 18%, rgba(186, 230, 253, 0.62) 0%, transparent 45%),
-          radial-gradient(circle at 84% 22%, rgba(224, 242, 254, 0.72) 0%, transparent 48%),
-          radial-gradient(circle at 50% 85%, rgba(191, 219, 254, 0.55) 0%, transparent 55%),
+          radial-gradient(circle at 16% 18%, rgba(186, 230, 253, 0.65) 0%, transparent 45%),
+          radial-gradient(circle at 84% 22%, rgba(224, 242, 254, 0.75) 0%, transparent 48%),
+          radial-gradient(circle at 50% 85%, rgba(191, 219, 254, 0.58) 0%, transparent 55%),
           linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 48%, #E0F2FE 100%);
         background-size: 140% 140%;
         animation: qorgCrystalAura 18s ease infinite;
@@ -166,12 +166,12 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 18px;
+        gap: 16px;
         opacity: 0.085;
         user-select: none;
       }
       .qorg-bg-watermark img.wm-main {
-        width: min(58vw, 680px);
+        width: min(56vw, 660px);
         height: auto;
         object-fit: contain;
         filter: drop-shadow(0 6px 18px rgba(15, 23, 42, 0.25));
@@ -182,7 +182,7 @@
         gap: 12px;
       }
       .qorg-bg-watermark img.wm-ktng {
-        height: 54px;
+        height: 52px;
         width: auto;
         object-fit: contain;
       }
@@ -195,25 +195,25 @@
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 6px;
-        padding: 6px 14px;
-        background: rgba(255, 255, 255, 0.68);
+        gap: 5px;
+        padding: 5px 14px;
+        background: rgba(255, 255, 255, 0.72);
         backdrop-filter: blur(18px) saturate(175%);
         -webkit-backdrop-filter: blur(18px) saturate(175%);
-        border-bottom: 1.5px solid rgba(255, 255, 255, 0.94);
-        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+        border-bottom: 1.5px solid rgba(255, 255, 255, 0.95);
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
         z-index: 25;
       }
       .qorg-glass-stat-pill {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 2.5px 9px;
+        padding: 2px 8.5px;
         border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.80);
+        background: rgba(255, 255, 255, 0.85);
         border: 1px solid rgba(255, 255, 255, 0.98);
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05), inset 0 1px 0 #FFFFFF;
-        font-size: 10px;
+        box-shadow: 0 1.5px 5px rgba(15, 23, 42, 0.05), inset 0 1px 0 #FFFFFF;
+        font-size: 9.8px;
         font-weight: 800;
         color: #1E293B;
       }
@@ -222,12 +222,12 @@
       .qorg-inline-slide-pill {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
-        padding: 3px 12px;
+        gap: 7px;
+        padding: 2.5px 11px;
         border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.88);
-        border: 1.5px solid rgba(56, 189, 248, 0.55);
-        box-shadow: 0 3px 10px rgba(2, 132, 199, 0.12), inset 0 1px 0 #FFFFFF;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1.5px solid rgba(56, 189, 248, 0.6);
+        box-shadow: 0 2px 8px rgba(2, 132, 199, 0.12), inset 0 1px 0 #FFFFFF;
       }
       .qorg-dot-pill {
         width: 7px;
@@ -238,7 +238,7 @@
         transition: all 0.2s ease;
       }
       .qorg-dot-pill.is-active {
-        width: 20px;
+        width: 18px;
         background: #0284C7;
       }
 
@@ -247,38 +247,38 @@
         position: fixed;
         top: 52%;
         transform: translateY(-50%);
-        width: 46px;
-        height: 82px;
+        width: 44px;
+        height: 80px;
         border-radius: 22px;
-        background: rgba(255, 255, 255, 0.30);
+        background: rgba(255, 255, 255, 0.32);
         backdrop-filter: blur(16px) saturate(180%);
         -webkit-backdrop-filter: blur(16px) saturate(180%);
-        border: 1.5px solid rgba(255, 255, 255, 0.88);
+        border: 1.5px solid rgba(255, 255, 255, 0.90);
         box-shadow:
           0 10px 28px rgba(15, 23, 42, 0.12),
-          inset 0 1px 1px rgba(255, 255, 255, 0.96);
+          inset 0 1px 1px rgba(255, 255, 255, 0.98);
         color: #1E3A5F;
-        font-size: 19px;
+        font-size: 18px;
         font-weight: 900;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
         z-index: 940;
-        transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       }
       .qorg-glass-side-arrow:hover {
-        background: rgba(255, 255, 255, 0.74);
+        background: rgba(255, 255, 255, 0.78);
         border-color: #38BDF8;
         color: #0284C7;
         transform: translateY(-50%) scale(1.08);
-        box-shadow: 0 14px 34px rgba(2, 132, 199, 0.22), inset 0 1px 0 #FFFFFF;
+        box-shadow: 0 14px 34px rgba(2, 132, 199, 0.24), inset 0 1px 0 #FFFFFF;
       }
       .qorg-glass-side-arrow:active {
         transform: translateY(-50%) scale(0.95);
       }
-      .qorg-glass-side-arrow.is-left { left: 12px; }
-      .qorg-glass-side-arrow.is-right { right: 12px; }
+      .qorg-glass-side-arrow.is-left { left: 10px; }
+      .qorg-glass-side-arrow.is-right { right: 10px; }
 
       /* Swap Menu Vertikal di Sisi Kanan (Default: Hide) */
       .qorg-mapstyle-drawer {
@@ -292,7 +292,7 @@
         align-items: center;
         gap: 5px;
         padding: 8px 6px;
-        background: rgba(255, 255, 255, 0.82);
+        background: rgba(255, 255, 255, 0.84);
         backdrop-filter: blur(18px) saturate(180%);
         -webkit-backdrop-filter: blur(18px) saturate(180%);
         border: 1.5px solid rgba(255, 255, 255, 0.96);
@@ -310,9 +310,9 @@
         transform: translateY(-50%);
         width: 22px;
         height: 46px;
-        background: rgba(255, 255, 255, 0.75);
+        background: rgba(255, 255, 255, 0.78);
         backdrop-filter: blur(14px);
-        border: 1.5px solid rgba(255, 255, 255, 0.95);
+        border: 1.5px solid rgba(255, 255, 255, 0.96);
         border-right: none;
         border-top-left-radius: 12px;
         border-bottom-left-radius: 12px;
@@ -333,7 +333,7 @@
         width: 42px;
         height: 36px;
         border-radius: 10px;
-        background: rgba(255, 255, 255, 0.8);
+        background: rgba(255, 255, 255, 0.85);
         border: 1px solid rgba(203, 213, 225, 0.85);
         color: #1E3A5F;
         display: flex;
@@ -352,7 +352,7 @@
       .qorg-map-btn span.ico { font-size: 12px; line-height: 1; }
       .qorg-map-btn span.lbl { font-size: 8px; font-weight: 800; letter-spacing: 0.03em; }
 
-      /* Viewport dengan Native Scrollbar Aktif & Auto-Fit Centering */
+      /* Viewport Scrollable dengan Safe Grid Centering (Tidak Pernah Memotong Top/Left) */
       .qorg-scroll-viewport {
         position: relative;
         z-index: 10;
@@ -360,9 +360,10 @@
         width: 100%;
         height: 100%;
         overflow: auto !important;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        display: grid;
+        place-items: center;
+        padding: 10px 64px 14px 64px;
+        box-sizing: border-box;
         scrollbar-width: thin;
         scrollbar-color: rgba(39, 72, 107, 0.42) transparent;
       }
@@ -373,24 +374,27 @@
         border-radius: 9999px;
       }
 
+      /* Kotak Pembungkus Skala Eksak (Top-Left Origin) */
       .qorg-fit-box {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
+        position: relative;
+        overflow: visible;
+        margin: auto;
       }
       .qorg-slide-scaler {
+        position: absolute;
+        top: 0;
+        left: 0;
         display: inline-flex;
         flex-direction: column;
         align-items: center;
-        transform-origin: center center;
-        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        transform-origin: top left;
+        transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
       }
       .qorg-slide-scaler.anim-next {
-        animation: qorgSlideFromRight 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+        animation: qorgSlideFromRight 0.38s ease both;
       }
       .qorg-slide-scaler.anim-prev {
-        animation: qorgSlideFromLeft 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+        animation: qorgSlideFromLeft 0.38s ease both;
       }
 
       /* Kartu Soft Glass Bening */
@@ -401,39 +405,40 @@
         gap: 10px;
         padding: 9px 13px;
         border-radius: 18px;
-        background: rgba(255, 255, 255, 0.62);
+        background: rgba(255, 255, 255, 0.68);
         backdrop-filter: blur(18px) saturate(180%);
         -webkit-backdrop-filter: blur(18px) saturate(180%);
-        border: 1.5px solid rgba(255, 255, 255, 0.95);
+        border: 1.5px solid rgba(255, 255, 255, 0.96);
         box-shadow:
-          0 10px 26px rgba(15, 23, 42, 0.08),
+          0 8px 22px rgba(15, 23, 42, 0.08),
           inset 0 1px 1px rgba(255, 255, 255, 0.98);
         cursor: pointer;
         user-select: none;
+        box-sizing: border-box;
         transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
       }
       .qorg-crystal-card:hover {
-        transform: translateY(-3px) scale(1.02);
-        background: rgba(255, 255, 255, 0.88);
-        box-shadow: 0 14px 32px rgba(2, 132, 199, 0.20), 0 0 0 2px rgba(56, 189, 248, 0.7);
+        transform: translateY(-2px);
+        background: rgba(255, 255, 255, 0.92);
+        box-shadow: 0 12px 28px rgba(2, 132, 199, 0.22), 0 0 0 2px rgba(56, 189, 248, 0.75);
       }
       .qorg-crystal-card.is-hero-manager {
-        padding: 12px 24px;
-        border-radius: 24px;
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(224, 242, 254, 0.78) 100%);
+        padding: 11px 24px;
+        border-radius: 22px;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(224, 242, 254, 0.82) 100%);
         border: 2px solid #FFFFFF;
         box-shadow:
-          0 16px 38px rgba(14, 116, 144, 0.16),
-          0 0 0 3px rgba(250, 204, 21, 0.5),
+          0 14px 34px rgba(14, 116, 144, 0.16),
+          0 0 0 3px rgba(250, 204, 21, 0.52),
           inset 0 2px 2px #FFFFFF;
       }
       .qorg-crystal-card.is-hero-leader {
-        padding: 13px 22px;
+        padding: 12px 22px;
         border-radius: 22px;
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(240, 249, 255, 0.78) 100%);
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(240, 249, 255, 0.82) 100%);
         border: 2px solid #FFFFFF;
         box-shadow:
-          0 16px 36px rgba(2, 132, 199, 0.16),
+          0 14px 32px rgba(2, 132, 199, 0.16),
           0 0 0 2px rgba(56, 189, 248, 0.45),
           inset 0 2px 2px #FFFFFF;
       }
@@ -441,18 +446,18 @@
       /* Konektor & Panel Glass */
       .qorg-glass-stem-v {
         width: 3px;
-        height: 20px;
-        background: linear-gradient(180deg, rgba(2, 132, 199, 0.75), rgba(255, 255, 255, 0.95));
+        height: 16px;
+        background: linear-gradient(180deg, rgba(2, 132, 199, 0.80), rgba(255, 255, 255, 0.98));
         border-radius: 9999px;
       }
       .qorg-glass-grid-box {
         padding: 14px;
         border-radius: 24px;
-        background: rgba(255, 255, 255, 0.44);
+        background: rgba(255, 255, 255, 0.48);
         backdrop-filter: blur(18px) saturate(165%);
         -webkit-backdrop-filter: blur(18px) saturate(165%);
-        border: 1.5px solid rgba(255, 255, 255, 0.90);
-        box-shadow: 0 14px 36px rgba(15, 23, 42, 0.08), inset 0 1px 0 #FFFFFF;
+        border: 1.5px solid rgba(255, 255, 255, 0.92);
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), inset 0 1px 0 #FFFFFF;
       }
 
       /* Kolom Tim pada Slide 1 (Semua dari Ridwan Yanuar s/d Bawah) */
@@ -460,10 +465,10 @@
         display: flex;
         align-items: flex-start;
         justify-content: center;
-        gap: 12px;
+        gap: 10px;
       }
       .qorg-full-branch-col {
-        width: 248px;
+        width: 224px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -472,13 +477,14 @@
         width: 100%;
         display: flex;
         flex-direction: column;
-        gap: 5px;
-        padding: 8px;
-        border-radius: 16px;
-        background: rgba(255, 255, 255, 0.50);
+        gap: 4.5px;
+        padding: 7px;
+        border-radius: 15px;
+        background: rgba(255, 255, 255, 0.56);
         backdrop-filter: blur(14px);
-        border: 1.5px solid rgba(255, 255, 255, 0.92);
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
+        border: 1.5px solid rgba(255, 255, 255, 0.94);
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
+        box-sizing: border-box;
       }
     `;
     document.head.appendChild(st);
@@ -786,25 +792,25 @@
     }).join('');
 
     return `
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;">
-        <span class="qorg-glass-stat-pill" style="background:rgba(224,242,254,0.9);border-color:#7DD3FC;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4.5px;">
+        <span class="qorg-glass-stat-pill" style="background:rgba(224,242,254,0.92);border-color:#7DD3FC;">
           <span>🏢 WAREHOUSE:</span>
           <b style="color:#0369A1;">${whCount} WH</b>
         </span>
         ${posPillsHtml}
-        <span class="qorg-glass-stat-pill" style="background:rgba(15,23,42,0.88);border-color:rgba(255,255,255,0.45);color:#FFFFFF;">
+        <span class="qorg-glass-stat-pill" style="background:rgba(15,23,42,0.90);border-color:rgba(255,255,255,0.45);color:#FFFFFF;">
           <span>👥 TOTAL:</span>
           <b style="color:#FACC15;">${users.length}</b>
         </span>
 
-        <!-- Indikator Halaman Slide Dipindahkan ke Samping TOTAL agar Hemat Ruang -->
+        <!-- Indikator Halaman Slide di Samping TOTAL agar Hemat Ruang -->
         <div class="qorg-inline-slide-pill">
           <span id="qorgSlideCounter" style="font-size:10px;font-weight:900;color:#0284C7;">SLIDE 1 / ${presentationDeck.length}</span>
           <span id="qorgAutoStatusPill" onclick="toggleOrgAutoplayState()" title="Klik untuk Play/Pause Autoplay"
             style="padding:1.5px 7px;border-radius:9999px;background:rgba(16,185,129,0.18);color:#047857;font-size:8.5px;font-weight:900;letter-spacing:0.05em;cursor:pointer;">
             AUTOPLAY
           </span>
-          <span id="qorgSlideTitle" style="font-size:10.5px;font-weight:800;color:#0F172A;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+          <span id="qorgSlideTitle" style="font-size:10.5px;font-weight:800;color:#0F172A;"></span>
           <div id="qorgSlideDots" style="display:flex;align-items:center;gap:3.5px;"></div>
         </div>
       </div>
@@ -816,6 +822,32 @@
   //    SLIDE 1 = FULL STRUCTURE RIDWAN YANUAR S/D PALING BAWAH
   //    SLIDE 2..N = MASING-MASING LEADER + TIMNYA (FIT TO FRAME)
   // =========================================================================
+  function resolveCleanDisplayNameAndMeta(member) {
+    // Jika kolom Name Sr berisi singkatan (misal "MUHAMMAD A.") dan kolom Region menyimpan nama panjang (misal "MUHAMMAD ARISKIYANOOR")
+    const rawName = String(member.name || '').trim();
+    const rawRegion = String(member.region || '').trim();
+    const whClean = member.wh ? member.wh.replace(/_WH$/i, '').trim() : '';
+
+    let displayName = rawName;
+    let displaySub = '';
+
+    const isRegionPersonName = rawRegion && rawRegion.length > 4 && rawRegion.includes(' ');
+    if (isRegionPersonName) {
+      // Gunakan nama lengkap dari Region jika Name Sr disingkat dengan titik
+      if (rawName.endsWith('.') && rawRegion.toUpperCase().startsWith(rawName.replace(/\.+$/, '').toUpperCase())) {
+        displayName = rawRegion;
+      }
+      displaySub = [whClean, member.unit].filter(Boolean).join(' • ');
+    } else {
+      displaySub = [rawRegion, whClean, member.unit].filter(Boolean).join(' • ');
+    }
+
+    return {
+      displayName: displayName || member.nik,
+      displaySub: displaySub || member.nik
+    };
+  }
+
   function buildOrgHierarchyTree(users) {
     const nodeMap = new Map();
     const nameToNikMap = new Map();
@@ -891,15 +923,15 @@
     const hasPhoto = /^https?:\/\//i.test(photoUrl || '');
     if (hasPhoto) {
       return `
-        <div style="width:${sizePx}px;height:${sizePx}px;border-radius:9999px;padding:2.5px;background:linear-gradient(135deg,#FFFFFF 0%,${ringColor} 100%);box-shadow:0 4px 12px rgba(15,23,42,0.14);flex-shrink:0;">
+        <div style="width:${sizePx}px;height:${sizePx}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFFFFF 0%,${ringColor} 100%);box-shadow:0 3px 10px rgba(15,23,42,0.14);flex-shrink:0;">
           <img src="${photoUrl}" referrerpolicy="no-referrer" alt="${name}" style="width:100%;height:100%;border-radius:9999px;object-fit:cover;background:#F1F5F9;" />
         </div>
       `;
     }
     const initials = String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
     return `
-      <div style="width:${sizePx}px;height:${sizePx}px;border-radius:9999px;padding:2.5px;background:linear-gradient(135deg,#FFFFFF 0%,${ringColor} 100%);box-shadow:0 4px 12px rgba(15,23,42,0.14);flex-shrink:0;">
-        <div style="width:100%;height:100%;border-radius:9999px;background:linear-gradient(135deg,#F8FAFC 0%,#E0F2FE 100%);color:#1E3A5F;font-size:${Math.max(10, Math.round(sizePx * 0.35))}px;font-weight:900;display:flex;align-items:center;justify-content:center;">
+      <div style="width:${sizePx}px;height:${sizePx}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFFFFF 0%,${ringColor} 100%);box-shadow:0 3px 10px rgba(15,23,42,0.14);flex-shrink:0;">
+        <div style="width:100%;height:100%;border-radius:9999px;background:linear-gradient(135deg,#F8FAFC 0%,#E0F2FE 100%);color:#1E3A5F;font-size:${Math.max(9, Math.round(sizePx * 0.35))}px;font-weight:900;display:flex;align-items:center;justify-content:center;">
           ${initials}
         </div>
       </div>
@@ -963,19 +995,19 @@
         const memberRowsHtml = members.map(m => {
           const escMemNik = m.nik.replace(/'/g, "\\'");
           const hasDriver = m.driver && m.driver !== '-' && m.driver !== '0';
-          const regCode = m.region || m.unit || '';
+          const info = resolveCleanDisplayNameAndMeta(m);
 
           return `
             <div ondblclick="event.stopPropagation(); openOrgEditModal('${escMemNik}')"
-              title="${m.name} (${m.position})${hasDriver ? ' • Driver: ' + m.driver : ''}"
-              style="display:flex;align-items:center;gap:6px;padding:4px 7px;border-radius:10px;background:rgba(255,255,255,0.82);border:1px solid #FFFFFF;box-shadow:0 1px 4px rgba(15,23,42,0.05);cursor:pointer;">
-              ${renderGlassAvatarHtml(m.profileUrl, m.name, 26, '#0284C7')}
+              title="${info.displayName} (${m.position})${hasDriver ? ' • Driver: ' + m.driver : ''}"
+              style="display:flex;align-items:center;gap:6px;padding:4px 7px;border-radius:10px;background:rgba(255,255,255,0.88);border:1px solid #FFFFFF;box-shadow:0 1px 4px rgba(15,23,42,0.05);cursor:pointer;">
+              ${renderGlassAvatarHtml(m.profileUrl, info.displayName, 25, '#0284C7')}
               <div style="min-width:0;flex:1;text-align:left;">
-                <div style="font-size:10.5px;font-weight:900;color:#0F172A;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.name}</div>
-                <div style="font-size:9px;font-weight:800;color:#0369A1;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                  ${m.position}${regCode ? ' • ' + regCode : ''}
+                <div style="font-size:10px;font-weight:900;color:#0F172A;line-height:1.15;word-break:break-word;">${info.displayName}</div>
+                <div style="font-size:8.8px;font-weight:800;color:#0369A1;line-height:1.12;margin-top:0.5px;">
+                  ${m.position}${m.region && !m.region.includes(' ') ? ' • ' + m.region : ''}
                 </div>
-                ${hasDriver ? `<div style="font-size:8.5px;font-weight:700;color:#0D9488;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🚚 ${m.driver}</div>` : ''}
+                ${hasDriver ? `<div style="font-size:8.3px;font-weight:700;color:#0D9488;line-height:1.12;">🚚 ${m.driver}</div>` : ''}
               </div>
             </div>
           `;
@@ -983,27 +1015,26 @@
 
         return `
           <div class="qorg-full-branch-col">
-            <!-- Kartu Leader Cabang -->
             <div onclick="goToOrgPresentationSlide(${targetSlide}, true)"
               ondblclick="event.stopPropagation(); openOrgEditModal('${escLdrNik}')"
-              title="Klik untuk zoom Slide ${ldr.name} • Klik 2x untuk Edit"
-              class="qorg-crystal-card" style="width:100%;padding:8px 10px;">
-              ${renderGlassAvatarHtml(ldr.profileUrl, ldr.name, 42, '#1E3A8A')}
+              title="Klik untuk buka Slide ${ldr.name} • Klik 2x untuk Edit"
+              class="qorg-crystal-card" style="width:100%;padding:7px 9px;">
+              ${renderGlassAvatarHtml(ldr.profileUrl, ldr.name, 38, '#1E3A8A')}
               <div style="min-width:0;flex:1;text-align:left;">
-                <span style="display:inline-block;padding:1px 8px;border-radius:9999px;background:#1E3A8A;color:#FFFFFF;font-size:9px;font-weight:800;">
+                <span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFFFFF;font-size:8.8px;font-weight:800;">
                   ${ldr.position}
                 </span>
-                <div style="font-size:12.5px;font-weight:900;color:#0F172A;line-height:1.15;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <div style="font-size:12px;font-weight:900;color:#0F172A;line-height:1.15;margin-top:2px;word-break:break-word;">
                   ${ldr.name}
                 </div>
-                <div style="font-size:9.5px;font-weight:700;color:#475569;">
+                <div style="font-size:9px;font-weight:700;color:#475569;">
                   📍 ${whClean} (${members.length})
                 </div>
               </div>
             </div>
 
             ${members.length > 0 ? `
-              <div class="qorg-glass-stem-v" style="height:12px;"></div>
+              <div class="qorg-glass-stem-v" style="height:10px;"></div>
               <div class="qorg-full-members-box">
                 ${memberRowsHtml}
               </div>
@@ -1018,26 +1049,23 @@
           <div ondblclick="openOrgEditModal('${escMgrNik}')"
             title="${mgr.name} (${mgr.position}) • Klik 2x untuk Edit"
             class="qorg-crystal-card is-hero-manager">
-            ${renderGlassAvatarHtml(mgr.profileUrl, mgr.name, 66, '#F59E0B')}
+            ${renderGlassAvatarHtml(mgr.profileUrl, mgr.name, 60, '#F59E0B')}
             <div>
-              <div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:11px;font-weight:900;">
+              <div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:10.5px;font-weight:900;">
                 <span>👑</span><span>${mgr.position}</span>
               </div>
-              <div style="font-size:19px;font-weight:900;color:#0F172A;line-height:1.15;margin-top:2px;">
+              <div style="font-size:18px;font-weight:900;color:#0F172A;line-height:1.15;margin-top:2px;">
                 ${mgr.name}
               </div>
-              <div style="font-size:11.5px;font-weight:800;color:#0369A1;">
+              <div style="font-size:11px;font-weight:800;color:#0369A1;">
                 📍 ${mgrWh} &nbsp;•&nbsp; ${slide.leaders.length} Leader &amp; Seluruh Tim
               </div>
             </div>
           </div>
 
-          <div class="qorg-glass-stem-v" style="height:16px;"></div>
+          <div class="qorg-glass-stem-v" style="height:12px;"></div>
+          <div style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(2,132,199,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div>
 
-          <!-- Garis Penghubung Horizontal Antar 8 Cabang -->
-          <div style="width:calc(100% - 248px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(2,132,199,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:10px;"></div>
-
-          <!-- Seluruh Cabang Leader hingga Personil Paling Bawah -->
           <div class="qorg-full-tree-cols">
             ${branchColumnsHtml}
           </div>
@@ -1046,7 +1074,7 @@
     }
 
     // =====================================================================
-    // SLIDE 2..N: MASING-MASING LEADER + TIMNYA (FIT TO FRAME BESAR)
+    // SLIDE 2..N: MASING-MASING LEADER + TIMNYA (FIT TO FRAME & ZERO OVERLAP)
     // =====================================================================
     const ldr = slide.leader;
     const escLdrNik = ldr.nik.replace(/'/g, "\\'");
@@ -1058,22 +1086,22 @@
       : members.map(m => {
           const escMemNik = m.nik.replace(/'/g, "\\'");
           const hasDriver = m.driver && m.driver !== '-' && m.driver !== '0';
-          const regWh = [m.region, m.wh ? m.wh.replace(/_WH$/i, '') : '', m.unit].filter(Boolean).join(' • ');
+          const info = resolveCleanDisplayNameAndMeta(m);
 
           const srBox = `
             <div ondblclick="openOrgEditModal('${escMemNik}')"
-              title="${m.name} (${m.position}) • Klik 2x untuk Edit"
-              class="qorg-crystal-card" style="flex:1;min-width:230px;padding:11px 14px;">
-              ${renderGlassAvatarHtml(m.profileUrl, m.name, 54, '#0284C7')}
-              <div style="min-width:0;flex:1;">
-                <span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFFFFF;font-size:10.5px;font-weight:800;">
+              title="${info.displayName} (${m.position}) • Klik 2x untuk Edit"
+              class="qorg-crystal-card" style="flex:1;min-width:0;padding:11px 14px;">
+              ${renderGlassAvatarHtml(m.profileUrl, info.displayName, 52, '#0284C7')}
+              <div style="min-width:0;flex:1;text-align:left;">
+                <span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFFFFF;font-size:10px;font-weight:800;">
                   ${m.position}
                 </span>
-                <div style="font-size:15px;font-weight:900;color:#0F172A;line-height:1.2;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                  ${m.name}
+                <div style="font-size:14.5px;font-weight:900;color:#0F172A;line-height:1.2;margin-top:3px;word-break:break-word;">
+                  ${info.displayName}
                 </div>
-                <div style="font-size:11.5px;font-weight:700;color:#475569;margin-top:1px;">
-                  ${regWh || m.nik}
+                <div style="font-size:11.5px;font-weight:700;color:#475569;margin-top:1.5px;word-break:break-word;">
+                  ${info.displaySub}
                 </div>
               </div>
             </div>
@@ -1084,13 +1112,13 @@
           const drvBox = `
             <div ondblclick="openOrgEditModal('${escMemNik}')"
               title="Driver: ${m.driver} • Klik 2x untuk Edit"
-              class="qorg-crystal-card" style="width:225px;flex-shrink:0;padding:11px 13px;background:rgba(240,249,255,0.72);">
-              ${renderGlassAvatarHtml('', m.driver, 46, '#0D9488')}
-              <div style="min-width:0;flex:1;">
-                <span style="display:inline-block;padding:2px 9px;border-radius:9999px;background:#0D9488;color:#FFFFFF;font-size:10px;font-weight:800;">
+              class="qorg-crystal-card" style="width:228px;flex-shrink:0;padding:11px 13px;background:rgba(240,249,255,0.78);">
+              ${renderGlassAvatarHtml('', m.driver, 44, '#0D9488')}
+              <div style="min-width:0;flex:1;text-align:left;">
+                <span style="display:inline-block;padding:2px 9px;border-radius:9999px;background:#0D9488;color:#FFFFFF;font-size:9.8px;font-weight:800;">
                   DRIVER
                 </span>
-                <div style="font-size:14px;font-weight:900;color:#0F172A;line-height:1.2;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <div style="font-size:13.5px;font-weight:900;color:#0F172A;line-height:1.2;margin-top:3px;word-break:break-word;">
                   ${m.driver}
                 </div>
                 <div style="font-size:11px;font-weight:700;color:#0F766E;margin-top:1px;">
@@ -1101,7 +1129,7 @@
           `;
 
           return `
-            <div style="display:flex;align-items:center;gap:8px;padding:6px;border-radius:22px;background:rgba(255,255,255,0.36);border:1px solid rgba(255,255,255,0.80);">
+            <div style="display:flex;align-items:center;gap:8px;padding:7px;border-radius:22px;background:rgba(255,255,255,0.40);border:1px solid rgba(255,255,255,0.85);box-sizing:border-box;">
               ${srBox}
               <div style="font-size:14px;font-weight:900;color:#0284C7;flex-shrink:0;">↔</div>
               ${drvBox}
@@ -1111,6 +1139,9 @@
 
     const hasAnyDriver = members.some(m => m.driver && m.driver !== '-' && m.driver !== '0');
     const colCount = hasAnyDriver ? (members.length >= 4 ? 2 : 1) : Math.min(4, Math.max(2, Math.ceil(members.length / 2)));
+    const gridTemplate = hasAnyDriver
+      ? `repeat(${colCount}, minmax(510px, 1fr))`
+      : `repeat(${colCount}, minmax(275px, 1fr))`;
 
     return `
       <div id="qorgSlideScaler" class="qorg-slide-scaler ${animClass}">
@@ -1118,17 +1149,17 @@
         <div ondblclick="openOrgEditModal('${escLdrNik}')"
           title="${ldr.name} (${ldr.position}) • Klik 2x untuk Edit"
           class="qorg-crystal-card is-hero-leader">
-          ${renderGlassAvatarHtml(ldr.profileUrl, ldr.name, 78, '#0284C7')}
-          <div>
+          ${renderGlassAvatarHtml(ldr.profileUrl, ldr.name, 74, '#0284C7')}
+          <div style="text-align:left;">
             <div style="display:flex;align-items:center;gap:8px;">
-              <span style="padding:3px 13px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFFFFF;font-size:11.5px;font-weight:900;">
+              <span style="padding:2.5px 12px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFFFFF;font-size:11px;font-weight:900;">
                 ${ldr.position}
               </span>
-              <span style="font-size:11.5px;font-weight:800;color:#0369A1;">
+              <span style="font-size:11px;font-weight:800;color:#0369A1;">
                 Direct Report to ${slide.manager.name}
               </span>
             </div>
-            <div style="font-size:21px;font-weight:900;color:#0F172A;line-height:1.18;margin-top:3px;">
+            <div style="font-size:20px;font-weight:900;color:#0F172A;line-height:1.18;margin-top:3px;">
               ${ldr.name}
             </div>
             <div style="font-size:12.5px;font-weight:800;color:#334155;margin-top:2px;">
@@ -1141,7 +1172,7 @@
 
         <!-- Grid Anggota Tim -->
         <div class="qorg-glass-grid-box">
-          <div style="display:grid;grid-template-columns:repeat(${colCount},minmax(0,1fr));gap:11px;">
+          <div style="display:grid;grid-template-columns:${gridTemplate};gap:12px;">
             ${membersGridHtml}
           </div>
         </div>
@@ -1149,7 +1180,7 @@
     `;
   }
 
-  // Hitung skala otomatis agar setiap slide 100% muat di dalam layar tanpa terpotong
+  // Hitung skala eksak (transform-origin: top left) agar 100% pas di layar tanpa terpotong atas/bawah/kiri/kanan
   window.fitCurrentSlideToFrame = function() {
     const vp = document.getElementById('qorgScrollViewport');
     const fitBox = document.getElementById('qorgFitBox');
@@ -1160,16 +1191,16 @@
     const rawW = scaler.offsetWidth || 1;
     const rawH = scaler.offsetHeight || 1;
 
-    // Sisakan ruang kiri-kanan untuk tombol kaca transparant (124px) dan atas-bawah (24px)
-    const availW = Math.max(300, vp.clientWidth - 128);
-    const availH = Math.max(240, vp.clientHeight - 24);
+    // Ruang bersih di dalam viewport setelah dikurangi padding kiri-kanan (128px) dan atas-bawah (24px)
+    const availW = Math.max(300, vp.clientWidth - 132);
+    const availH = Math.max(220, vp.clientHeight - 26);
 
-    const baseFitScale = Math.min(1.12, Math.min(availW / rawW, availH / rawH));
-    const finalScale = Math.max(0.28, Number((baseFitScale * manualZoomMultiplier).toFixed(3)));
+    const baseFitScale = Math.min(1.08, Math.min(availW / rawW, availH / rawH));
+    const finalScale = Math.max(0.25, Number((baseFitScale * manualZoomMultiplier).toFixed(4)));
 
-    scaler.style.transform = `scale(${finalScale})`;
     fitBox.style.width = `${Math.ceil(rawW * finalScale)}px`;
     fitBox.style.height = `${Math.ceil(rawH * finalScale)}px`;
+    scaler.style.transform = `scale(${finalScale})`;
   };
 
   function updateDeckStageAndIndicators() {

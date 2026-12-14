@@ -1,42 +1,86 @@
-name: Build Static Tailwind CSS
+name: Build, Obfuscate & Deploy Q-MAPS
 
 on:
   push:
     branches: [ main ]
     paths:
-      - 'qmaps/index.html'
-      - 'qmaps/js/**'
-      - 'qmaps/css/qmaps-theme.css'
-      - 'qmaps/tailwind.config.js'
-      - 'qmaps/css/tailwind-input.css'
+      - 'qmaps/**'
   workflow_dispatch:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
-  build-css:
+  build-and-deploy:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
 
       - name: Compile & Minify Tailwind CSS
         working-directory: qmaps
         run: |
           npx --yes tailwindcss@3 -c tailwind.config.js -i css/tailwind-input.css -o css/tailwind.min.css --minify
 
-      - name: Auto-Bump Cache Version Across All Files
+      - name: Auto-Bump Cache Version in Source
         working-directory: qmaps
         run: |
           VER=$(date +'%Y%m%d%H%M')
           sed -i "s/qmaps-portal-v[0-9a-zA-Z_-]*/qmaps-portal-v${VER}/g" sw.js
           sed -i "s/?v=[0-9a-zA-Z_-]*/?v=${VER}/g" sw.js index.html js/*.js
 
-      - name: Commit compiled CSS & Cache Version
+      - name: Commit Compiled CSS & Cache Version to Main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add qmaps/css/tailwind.min.css qmaps/sw.js qmaps/index.html qmaps/js/
           git diff --staged --quiet || git commit -m "chore: auto-compile css & bump cache version"
           git push
+
+      - name: Prepare Protected Production Build (_dist)
+        run: |
+          rm -rf _dist
+          cp -r qmaps _dist
+
+          # 1. Acak seluruh JavaScript (nama variabel, fungsi, dan string disembunyikan)
+          npx --yes javascript-obfuscator _dist/js \
+            --output _dist/js \
+            --compact true \
+            --control-flow-flattening false \
+            --string-array true \
+            --string-array-encoding 'base64' \
+            --string-array-threshold 0.75 \
+            --self-defending true \
+            --disable-console-output true
+
+          # 2. Hapus seluruh komentar & kompresi HTML + inline JS
+          npx --yes html-minifier-terser _dist/index.html \
+            -o _dist/index.html \
+            --collapse-whitespace \
+            --remove-comments \
+            --remove-redundant-attributes \
+            --minify-css true \
+            --minify-js true
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload Production Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '_dist'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

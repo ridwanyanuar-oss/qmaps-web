@@ -16,6 +16,7 @@
   let orgChartPan = { x: 0, y: 0 };
   let isPanning = false;
   let panStart = { x: 0, y: 0 };
+  let isHudCollapsed = false;
   const collapsedNodes = new Set();
 
   const ORG_TBL_COLS = [
@@ -50,6 +51,72 @@
   ];
 
   // =========================================================================
+  // 0. AUDIO ENGINE: WAKEUP.MP3 PADA SETIAP TINDAKAN
+  // =========================================================================
+  function ensureWakeupAudioEl() {
+    let el = document.getElementById('srWakeupSfx');
+    if (!el) {
+      document.body.insertAdjacentHTML('beforeend', `
+        <audio id="srWakeupSfx" preload="auto">
+          <source src="wakeup.mp3" type="audio/mpeg">
+          <source src="/wakeup.mp3" type="audio/mpeg">
+          <source src="qmaps/wakeup.mp3" type="audio/mpeg">
+          <source src="wakeup.wav" type="audio/wav">
+          <source src="wakeup.ogg" type="audio/ogg">
+        </audio>
+      `);
+      el = document.getElementById('srWakeupSfx');
+    }
+    return el;
+  }
+
+  function playWakeupSynthFallback() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      const notes = [
+        { freq: 523.25, start: 0.00, dur: 0.24, peak: 0.13 },
+        { freq: 659.25, start: 0.07, dur: 0.26, peak: 0.14 },
+        { freq: 783.99, start: 0.14, dur: 0.30, peak: 0.15 },
+        { freq: 1046.50, start: 0.21, dur: 0.52, peak: 0.18 }
+      ];
+      notes.forEach(n => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(n.freq, now + n.start);
+        gain.gain.setValueAtTime(0.0001, now + n.start);
+        gain.gain.exponentialRampToValueAtTime(n.peak, now + n.start + 0.016);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n.start);
+        osc.stop(now + n.start + n.dur + 0.02);
+      });
+    } catch (_) {}
+  }
+
+  function playOrgWakeupSound() {
+    const audioEl = ensureWakeupAudioEl();
+    if (audioEl) {
+      try {
+        audioEl.pause();
+        audioEl.currentTime = 0;
+        audioEl.volume = 0.85;
+        const p = audioEl.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => playWakeupSynthFallback());
+        }
+        return;
+      } catch (_) {}
+    }
+    playWakeupSynthFallback();
+  }
+
+  // =========================================================================
   // 1. HELPER SVG BINGKAI ROSETTE BERKELOPAK (SCALLOPED SEAL BADGE)
   // =========================================================================
   function buildScallopedPolygonPoints(cx, cy, rOuter, rInner, lobes = 12) {
@@ -70,7 +137,7 @@
   const ROSETTE_MID_PTS = buildScallopedPolygonPoints(60, 60, 48.5, 42.5, 12);
 
   // =========================================================================
-  // 2. CSS ROSETTE TREE, PAIRED SALESMAN + DRIVER & 4D FLOATING VIEWPORT
+  // 2. CSS ROSETTE TREE (+60% PROPORTIONAL SCALE, NO TEXT CLIPPING)
   // =========================================================================
   function ensureOrgChartStyles() {
     if (document.getElementById('qmapsOrgTreeStyles')) return;
@@ -97,15 +164,16 @@
       .qorg-4d-viewport:active {
         cursor: grabbing;
       }
+      /* Sudut Logo Kompak Hemat Ruang */
       .qorg-corner-curve {
         position: absolute;
         top: 0;
         left: 0;
-        width: 230px;
-        height: 118px;
+        width: 168px;
+        height: 76px;
         background: linear-gradient(135deg, #27486B 0%, #37618D 100%);
-        border-bottom-right-radius: 210px 110px;
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18), inset -3px -3px 0 rgba(255, 255, 255, 0.65);
+        border-bottom-right-radius: 155px 72px;
+        box-shadow: 0 5px 14px rgba(15, 23, 42, 0.16), inset -2px -2px 0 rgba(255, 255, 255, 0.65);
         pointer-events: none;
         z-index: 5;
       }
@@ -115,18 +183,18 @@
         top: 0;
         left: 0;
         display: inline-block;
-        padding: 14px 24px 28px 24px;
+        padding: 12px 20px 24px 20px;
         transform-origin: 0 0;
         transform-style: preserve-3d;
         will-change: transform;
       }
       .qorg-tree ul {
-        padding-top: 28px;
+        padding-top: 30px;
         position: relative;
         display: flex;
         justify-content: center;
         align-items: flex-start;
-        gap: 14px;
+        gap: 16px;
         margin: 0;
         padding-left: 0;
       }
@@ -134,7 +202,7 @@
         text-align: center;
         list-style-type: none;
         position: relative;
-        padding: 28px 3px 0 3px;
+        padding: 30px 4px 0 4px;
       }
       .qorg-tree > ul > li {
         padding-top: 0;
@@ -148,15 +216,15 @@
         position: absolute;
         top: 0;
         right: 50%;
-        border-top: 3px solid #FFFFFF;
+        border-top: 3.5px solid #FFFFFF;
         width: 50%;
-        height: 28px;
-        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.18));
+        height: 30px;
+        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.20));
       }
       .qorg-tree li::after {
         right: auto;
         left: 50%;
-        border-left: 3px solid #FFFFFF;
+        border-left: 3.5px solid #FFFFFF;
       }
       .qorg-tree li:only-child::after, .qorg-tree li:only-child::before {
         display: none;
@@ -168,7 +236,7 @@
         border: 0 none;
       }
       .qorg-tree li:last-child::before {
-        border-right: 3px solid #FFFFFF;
+        border-right: 3.5px solid #FFFFFF;
         border-radius: 0 8px 0 0;
       }
       .qorg-tree li:first-child::after {
@@ -179,18 +247,19 @@
         position: absolute;
         top: 0;
         left: 50%;
-        border-left: 3px solid #FFFFFF;
+        border-left: 3.5px solid #FFFFFF;
         width: 0;
-        height: 28px;
-        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.18));
+        height: 30px;
+        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.20));
       }
 
+      /* Node Rosette Besar (+60%) & Tanpa Pemotongan Teks */
       .qorg-rosette-node {
         position: relative;
         display: inline-flex;
         flex-direction: column;
         align-items: center;
-        width: 172px;
+        width: 236px;
         cursor: pointer;
         user-select: none;
         animation: qorgFloat4D 4.8s ease-in-out infinite;
@@ -198,98 +267,96 @@
       }
       .qorg-rosette-node:hover {
         animation-play-state: paused;
-        transform: translateY(-5px) scale(1.06);
+        transform: translateY(-6px) scale(1.05);
         z-index: 30;
       }
       .qorg-joint-dot {
         position: absolute;
-        top: -7px;
+        top: -8px;
         left: 50%;
         transform: translateX(-50%);
-        width: 10px;
-        height: 10px;
+        width: 11px;
+        height: 11px;
         border-radius: 9999px;
         background: #DCE4EE;
-        border: 2.5px solid #FFFFFF;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+        border: 3px solid #FFFFFF;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
         z-index: 4;
       }
       .qorg-tree > ul > li > .qorg-rosette-node > .qorg-joint-dot,
-      .qorg-leaf-stack .qorg-joint-dot {
+      .qorg-leaf-grid .qorg-joint-dot {
         display: none;
       }
 
       .qorg-pill-badge {
-        margin-top: 5px;
-        padding: 4px 16px;
+        margin-top: 6px;
+        padding: 5px 18px;
         border-radius: 9999px;
-        font-size: 11.5px;
+        font-size: 15px;
         font-weight: 800;
+        line-height: 1.2;
         letter-spacing: 0.02em;
-        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.20);
-        max-width: 168px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+        text-align: center;
+        word-break: break-word;
       }
 
-      /* Container Tim Vertikal di Bawah Leader (Salesman + Driver Berdampingan) */
-      .qorg-leaf-stack-wrap {
+      /* Container Grid Kompak untuk Bawahan Langsung agar Fit To Frame Besar */
+      .qorg-leaf-grid-wrap {
         position: relative;
-        padding-top: 28px;
+        padding-top: 30px;
         display: flex;
         justify-content: center;
       }
-      .qorg-leaf-stack-wrap::before {
+      .qorg-leaf-grid-wrap::before {
         content: '';
         position: absolute;
         top: 0;
         left: 50%;
-        border-left: 3px solid #FFFFFF;
-        height: 28px;
-        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.18));
+        border-left: 3.5px solid #FFFFFF;
+        height: 30px;
+        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.20));
       }
-      .qorg-leaf-stack {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        padding: 10px;
-        background: rgba(255, 255, 255, 0.55);
+      .qorg-leaf-grid {
+        display: grid;
+        gap: 12px 12px;
+        padding: 12px;
+        background: rgba(255, 255, 255, 0.58);
         backdrop-filter: blur(4px);
-        border: 2px solid rgba(255, 255, 255, 0.92);
-        border-radius: 16px;
-        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10);
+        border: 2.5px solid rgba(255, 255, 255, 0.92);
+        border-radius: 18px;
+        box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
       }
       .qorg-sr-driver-pair {
         display: flex;
         align-items: flex-start;
         justify-content: center;
-        gap: 4px;
-        padding: 6px;
-        border-radius: 12px;
-        background: rgba(241, 245, 249, 0.72);
-        border: 1px solid rgba(203, 213, 225, 0.8);
+        gap: 6px;
+        padding: 8px;
+        border-radius: 14px;
+        background: rgba(241, 245, 249, 0.82);
+        border: 1.5px solid rgba(203, 213, 225, 0.9);
       }
       .qorg-pair-link {
-        width: 24px;
-        height: 3px;
+        width: 28px;
+        height: 3.5px;
         background: #FFFFFF;
-        margin-top: 42px;
+        margin-top: 62px;
         border-radius: 999px;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
         position: relative;
         flex-shrink: 0;
       }
       .qorg-pair-link::after {
         content: '';
         position: absolute;
-        top: -3px;
+        top: -3.5px;
         left: 50%;
         transform: translateX(-50%);
-        width: 9px;
-        height: 9px;
+        width: 10px;
+        height: 10px;
         border-radius: 9999px;
-        background: #38BDF8;
+        background: #0284C7;
         border: 2px solid #FFFFFF;
       }
     `;
@@ -302,7 +369,7 @@
       <div id="orgEditModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4">
         <div class="bg-white border border-slate-400 rounded-xs shadow-xl w-full max-w-2xl overflow-hidden text-[11px]">
           <div class="bg-[#2B547E] text-white px-3.5 py-2 font-bold flex items-center justify-between">
-            <span id="orgEditModalTitle">✏️ Edit Data Organization Structure (Sheet Lvl &amp; D1)</span>
+            <span id="orgEditModalTitle">✏️ Edit Data Organization Structure</span>
             <button type="button" onclick="closeOrgEditModal()" class="text-white/80 hover:text-white font-bold cursor-pointer">✕</button>
           </div>
           <form id="orgEditForm" onsubmit="saveOrgRowEdit(event)" class="p-3.5 space-y-2.5 max-h-[78vh] overflow-y-auto bg-[#F8FAFC]">
@@ -382,7 +449,7 @@
   }
 
   // =========================================================================
-  // 3. FETCH DATA LANGSUNG DARI GOOGLE SHEET TAB "Lvl" (gid=517037410)
+  // 3. FETCH DATA LANGSUNG DARI GOOGLE SHEET TAB "Lvl" (SOURCE: Structure)
   // =========================================================================
   function normalizeGvizCell(cell) {
     if (!cell) return '';
@@ -479,20 +546,20 @@
         }
       }
     }
-    throw lastErr || new Error('Sheet Lvl tidak dapat dibaca');
+    throw lastErr || new Error('Structure tidak dapat dibaca');
   }
 
   async function fetchOrgStructureUsers(forceRefresh = false) {
     if (!forceRefresh && orgTblRaw.length > 0) return orgTblRaw;
 
     let rawRows = [];
-    let sourceLabel = 'Google Sheet (Lvl)';
+    let sourceLabel = 'Structure';
     let sheetErrMsg = '';
 
     try {
       rawRows = await fetchFromGoogleSheetLvl();
     } catch (err) {
-      sheetErrMsg = err?.message || 'Gagal akses Sheet Lvl';
+      sheetErrMsg = err?.message || 'Gagal akses Structure';
       rawRows = [];
     }
 
@@ -501,7 +568,7 @@
         const gsRes = await callAppsScript({ action: 'getOrgStructure' });
         if (gsRes && Array.isArray(gsRes.users)) {
           rawRows = gsRes.users;
-          sourceLabel = 'Apps Script (Lvl)';
+          sourceLabel = 'Structure';
         }
       } catch (_) {}
     }
@@ -511,7 +578,7 @@
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const json = await resp.json();
       rawRows = Array.isArray(json.users) ? json.users : [];
-      sourceLabel = sheetErrMsg ? `Cloudflare D1 (Sheet: ${sheetErrMsg})` : 'Cloudflare D1';
+      sourceLabel = sheetErrMsg ? `Structure (${sheetErrMsg})` : 'Structure';
     }
 
     const savedPerms = loadSavedPerms();
@@ -532,7 +599,7 @@
   }
 
   // =========================================================================
-  // 4. POHON ROSETTE BERKELOPAK + DRIVER DISAMPING SALESMAN + FIT TO FRAME
+  // 4. POHON ROSETTE BERKELOPAK (+60% ZOOM & TEXT) + DRIVER + HUD TOGGLE
   // =========================================================================
   function getRosetteTheme(posRaw) {
     const p = String(posRaw || '').toUpperCase().trim();
@@ -544,7 +611,7 @@
         pillBg: 'linear-gradient(90deg, #FACC15 0%, #FB923C 100%)',
         pillText: '#1E293B',
         showStars: true,
-        badgeSize: 112
+        badgeSize: 162
       };
     }
     if (p === 'HOD' || p.startsWith('SPV') || p.includes('CHIEF ADMIN') || p === 'FMS') {
@@ -555,7 +622,7 @@
         pillBg: '#27486B',
         pillText: '#FFFFFF',
         showStars: false,
-        badgeSize: 98
+        badgeSize: 142
       };
     }
     if (p === 'DRIVER') {
@@ -566,7 +633,7 @@
         pillBg: '#0284C7',
         pillText: '#FFFFFF',
         showStars: false,
-        badgeSize: 80
+        badgeSize: 118
       };
     }
     if (p === 'MD' || p.startsWith('ADMIN')) {
@@ -577,7 +644,7 @@
         pillBg: '#0F766E',
         pillText: '#FFFFFF',
         showStars: false,
-        badgeSize: 88
+        badgeSize: 128
       };
     }
     return {
@@ -587,7 +654,7 @@
       pillBg: '#334155',
       pillText: '#FFFFFF',
       showStars: false,
-      badgeSize: 88
+      badgeSize: 128
     };
   }
 
@@ -630,11 +697,10 @@
       const posUp = node.position.toUpperCase();
       let parentNik = '';
 
-      // 1. Jika FMS memiliki Nik Leader ke dirinya sendiri, tempatkan di bawah Area Manager (sejajar Chief Admin)
+      // FMS ditempatkan tepat di bawah Area Manager sejajar Chief Admin
       if (posUp === 'FMS' && (!node.nikLeader || node.nikLeader === node.nik) && areaManagerNik) {
         parentNik = areaManagerNik;
       } else {
-        // 2. Cocokkan nama Leader terlebih dahulu agar kasus seperti KHUSUYUDI USMAN (NIK 20210768) tidak salah masuk ke 20180694
         const byNameNik = node.leaderName ? (nameToNikMap.get(node.leaderName.toUpperCase()) || '') : '';
         if (byNameNik && byNameNik !== node.nik) {
           parentNik = byNameNik;
@@ -694,7 +760,7 @@
       ? [node.unit || 'DRIVER', node.nik && node.nik !== '-' ? node.nik : ''].filter(Boolean).join(' • ')
       : [node.region, node.wh ? node.wh.replace(/_WH$/i, '') : '', node.unit].filter(Boolean).join(' • ');
 
-    const cardWidth = isDriverCard ? 148 : 172;
+    const cardWidth = isDriverCard ? 205 : 238;
 
     return `
       <div ondblclick="if(!window.__qorgWasDragged) openOrgEditModal('${escNik}')"
@@ -703,7 +769,7 @@
         style="width:${cardWidth}px;animation-delay:${animDelaySec.toFixed(2)}s;">
         <span class="qorg-joint-dot"></span>
 
-        <svg viewBox="0 0 120 120" style="width:${theme.badgeSize}px;height:${theme.badgeSize}px;filter:drop-shadow(0 6px 12px rgba(15,23,42,0.22));overflow:visible;">
+        <svg viewBox="0 0 120 120" style="width:${theme.badgeSize}px;height:${theme.badgeSize}px;filter:drop-shadow(0 8px 16px rgba(15,23,42,0.24));overflow:visible;">
           <defs>
             <linearGradient id="grad_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stop-color="${theme.outerGradStart}" />
@@ -729,13 +795,13 @@
           ${isDriverCard ? 'DRIVER' : node.position}
         </div>
 
-        <div style="margin-top:4px;font-size:12px;font-weight:800;color:#0F172A;max-width:${cardWidth - 4}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 0 rgba(255,255,255,0.85);">
+        <div style="margin-top:5px;font-size:16px;font-weight:800;line-height:1.2;color:#0F172A;max-width:${cardWidth - 4}px;text-align:center;word-break:break-word;text-shadow:0 1px 0 rgba(255,255,255,0.9);">
           ${node.name}
         </div>
-        <div style="font-size:10px;font-weight:700;color:#334155;max-width:${cardWidth - 4}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+        <div style="margin-top:2px;font-size:13px;font-weight:700;line-height:1.2;color:#334155;max-width:${cardWidth - 4}px;text-align:center;word-break:break-word;">
           ${subMeta || node.nik}
         </div>
-        ${toggleBtnHtml ? `<div style="margin-top:5px;">${toggleBtnHtml}</div>` : ''}
+        ${toggleBtnHtml ? `<div style="margin-top:6px;">${toggleBtnHtml}</div>` : ''}
       </div>
     `;
   }
@@ -772,7 +838,7 @@
 
     const toggleBtnHtml = hasChildren
       ? `<button type="button" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); toggleOrgChartNode('${escNik}')"
-           style="padding:2px 10px;border-radius:9999px;background:#FFFFFF;border:1.5px solid #64748B;font-size:9.5px;font-weight:800;color:#1E3A5F;box-shadow:0 2px 5px rgba(0,0,0,0.12);cursor:pointer;">
+           style="padding:3px 12px;border-radius:9999px;background:#FFFFFF;border:2px solid #64748B;font-size:12px;font-weight:800;color:#1E3A5F;box-shadow:0 2px 6px rgba(0,0,0,0.14);cursor:pointer;">
            ${isCollapsed ? `+ Expand (${node.children.length})` : `− Hide (${node.children.length})`}
          </button>`
       : '';
@@ -781,9 +847,15 @@
     if (hasChildren && !isCollapsed) {
       const allChildrenAreLeaves = node.children.every(ch => !ch.children || ch.children.length === 0);
       if (allChildrenAreLeaves) {
+        const hasAnyDriver = node.children.some(ch => {
+          const d = String(ch.driver || '').trim();
+          return d && d !== '-' && d !== '0';
+        });
+        // Jika tidak ada driver (misal tim Admin/MD), susun 2 kolom agar ringkas & pas di layar; jika ada driver, 1 kolom berpasangan
+        const colCount = (!hasAnyDriver && node.children.length >= 4) ? 2 : 1;
         childrenHtml = `
-          <div class="qorg-leaf-stack-wrap">
-            <div class="qorg-leaf-stack">
+          <div class="qorg-leaf-grid-wrap">
+            <div class="qorg-leaf-grid" style="grid-template-columns: repeat(${colCount}, auto);">
               ${node.children.map((ch, idx) => buildSalesmanWithOptionalDriverHtml(ch, (idx % 6) * 0.3)).join('')}
             </div>
           </div>
@@ -811,6 +883,20 @@
     const zoomLbl = document.getElementById('qorgZoomBadge');
     if (zoomLbl) zoomLbl.textContent = `${Math.round(orgChartScale * 100)}%`;
   }
+
+  window.toggleOrgHudControls = function() {
+    isHudCollapsed = !isHudCollapsed;
+    playOrgWakeupSound();
+    const bodyEl = document.getElementById('qorgHudBody');
+    const arrowBtn = document.getElementById('qorgHudToggleBtn');
+    if (bodyEl) {
+      bodyEl.style.display = isHudCollapsed ? 'none' : 'flex';
+    }
+    if (arrowBtn) {
+      arrowBtn.innerHTML = isHudCollapsed ? '◀' : '▶';
+      arrowBtn.title = isHudCollapsed ? 'Tampilkan Menu Pengaturan' : 'Sembunyikan Menu Pengaturan';
+    }
+  };
 
   function attachViewportDragAndZoomHandlers() {
     const vp = document.getElementById('qorgViewportWrap');
@@ -869,7 +955,7 @@
       const mouseY = e.clientY - rect.top;
 
       const delta = e.deltaY < 0 ? 0.08 : -0.08;
-      const nextScale = Math.min(1.8, Math.max(0.32, Number((orgChartScale + delta).toFixed(2))));
+      const nextScale = Math.min(2.0, Math.max(0.25, Number((orgChartScale + delta).toFixed(2))));
       if (nextScale === orgChartScale) return;
 
       const ratio = nextScale / orgChartScale;
@@ -892,7 +978,7 @@
       } else if (txt.includes('full')) {
         btn.onclick = (e) => { e.preventDefault(); window.toggleOrgFullScreen(); };
       } else if (txt === 'close') {
-        btn.onclick = (e) => { e.preventDefault(); window.closeOrgChartModule(); if (typeof switchTab === 'function') switchTab('utama'); };
+        btn.onclick = (e) => { e.preventDefault(); playOrgWakeupSound(); window.closeOrgChartModule(); if (typeof switchTab === 'function') switchTab('utama'); };
       }
     });
   }
@@ -912,6 +998,7 @@
 
   window.loadAndRenderOrgChart = async function(forceRefresh = false, autoFit = true) {
     ensureOrgChartStyles();
+    ensureWakeupAudioEl();
     bindOrgHeaderButtons();
     const host = getOrgChartHostContainer();
     if (!host) return;
@@ -921,7 +1008,7 @@
         <div class="qorg-4d-viewport" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#27486B;">
           <div class="qorg-corner-curve"></div>
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#27486B] animate-spin"></div>
-          <div style="font-size:12px;font-weight:800;letter-spacing:0.04em;">MEMUAT STRUKTUR ORGANISASI...</div>
+          <div style="font-size:12px;font-weight:800;letter-spacing:0.04em;">MEMUAT STRUCTURE...</div>
         </div>
       `;
     }
@@ -929,10 +1016,10 @@
     try {
       const users = await fetchOrgStructureUsers(forceRefresh);
       const roots = buildOrgHierarchyTree(users);
-      const srcTag = users[0]?._sourceLabel || 'Sheet Lvl';
+      const srcTag = users[0]?._sourceLabel || 'Structure';
 
       if (roots.length === 0) {
-        host.innerHTML = `<div class="qorg-4d-viewport" style="display:flex;align-items:center;justify-content:center;color:#64748B;font-size:11px;font-weight:700;">Data struktur organisasi di tab Lvl kosong.</div>`;
+        host.innerHTML = `<div class="qorg-4d-viewport" style="display:flex;align-items:center;justify-content:center;color:#64748B;font-size:11px;font-weight:700;">Data Structure kosong.</div>`;
         return;
       }
 
@@ -940,25 +1027,39 @@
 
       host.innerHTML = `
         <div id="qorgViewportWrap" class="qorg-4d-viewport">
+          <!-- Sudut Logo Kompak Hemat Ruang -->
           <div class="qorg-corner-curve"></div>
-          <div style="position:absolute;top:15px;left:20px;z-index:10;color:#FFFFFF;pointer-events:none;line-height:1.05;">
-            <div style="font-size:18px;font-weight:900;letter-spacing:-0.02em;">Q-MAPS</div>
-            <div style="font-size:11px;font-weight:700;opacity:0.9;">organization</div>
-            <div style="font-size:8px;opacity:0.75;margin-top:2px;">by KTNG AMO</div>
+          <div style="position:absolute;top:10px;left:12px;z-index:10;pointer-events:none;display:flex;flex-direction:column;gap:2px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <img src="qmapsportal.png" onerror="this.onerror=null;this.src='./qmapsportal.png';" alt="Q-MAPS" style="height:24px;width:auto;object-fit:contain;filter:drop-shadow(0 1px 3px rgba(0,0,0,0.35));" />
+              <div style="height:16px;width:1px;background:rgba(255,255,255,0.4);"></div>
+              <img src="logo-ktng.png" onerror="this.onerror=null;this.src='./logo-ktng.png';" alt="KTNG" style="height:19px;width:auto;object-fit:contain;background:rgba(255,255,255,0.92);padding:2px 5px;border-radius:4px;" />
+            </div>
+            <div style="font-size:8.5px;font-weight:800;color:#E0F2FE;letter-spacing:0.05em;text-transform:uppercase;">
+              Structure
+            </div>
           </div>
 
-          <div onmousedown="event.stopPropagation()" style="position:absolute;top:12px;right:14px;z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:rgba(255,255,255,0.94);backdrop-filter:blur(6px);border:1px solid #CBD5E1;border-radius:9999px;padding:4px 12px;box-shadow:0 4px 14px rgba(15,23,42,0.12);font-size:10.5px;color:#1E293B;">
-            <span style="padding:1px 8px;border-radius:9999px;background:#DCFCE7;border:1px solid #86EFAC;color:#166534;font-weight:800;font-size:9.5px;">${srcTag}</span>
-            <span>Personil: <b style="color:#27486B;">${users.length}</b></span>
-            <span style="color:#CBD5E1;">|</span>
-            <button type="button" onclick="zoomOrgChart(-0.12)" style="padding:1px 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">−</button>
-            <span id="qorgZoomBadge" style="font-family:monospace;font-weight:800;color:#27486B;width:40px;text-align:center;">100%</span>
-            <button type="button" onclick="zoomOrgChart(0.12)" style="padding:1px 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">+</button>
-            <button type="button" onclick="fitOrgChartToFrame(true)" style="padding:2px 10px;background:#27486B;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Fit To Frame</button>
-            <button type="button" onclick="expandAllOrgNodes()" style="padding:2px 10px;background:#0D9488;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Expand All</button>
-            <button type="button" onclick="collapseAllOrgNodes()" style="padding:2px 10px;background:#D97706;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Collapse</button>
-            <button type="button" onclick="loadAndRenderOrgChart(true, true)" style="padding:2px 10px;background:#0284C7;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">↻ Sync Sheet</button>
-            <button type="button" onclick="toggleOrgFullScreen()" style="padding:2px 10px;background:#334155;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">${isFs ? 'Exit Fullscreen' : 'Fullscreen'}</button>
+          <!-- Floating HUD Controls dengan Panah Hide/Show di Sebelah Kanan -->
+          <div onmousedown="event.stopPropagation()" style="position:absolute;top:10px;right:12px;z-index:40;display:flex;align-items:center;gap:5px;background:rgba(255,255,255,0.95);backdrop-filter:blur(6px);border:1px solid #CBD5E1;border-radius:9999px;padding:4px 8px 4px 12px;box-shadow:0 4px 14px rgba(15,23,42,0.14);font-size:10.5px;color:#1E293B;">
+            <div id="qorgHudBody" style="display:${isHudCollapsed ? 'none' : 'flex'};flex-wrap:wrap;align-items:center;gap:6px;">
+              <span style="padding:1px 8px;border-radius:9999px;background:#DCFCE7;border:1px solid #86EFAC;color:#166534;font-weight:800;font-size:9.5px;">${srcTag}</span>
+              <span>Personil: <b style="color:#27486B;">${users.length}</b></span>
+              <span style="color:#CBD5E1;">|</span>
+              <button type="button" onclick="zoomOrgChart(-0.12)" style="padding:1px 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">−</button>
+              <span id="qorgZoomBadge" style="font-family:monospace;font-weight:800;color:#27486B;width:40px;text-align:center;">100%</span>
+              <button type="button" onclick="zoomOrgChart(0.12)" style="padding:1px 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">+</button>
+              <button type="button" onclick="fitOrgChartToFrame(true, true)" style="padding:2px 10px;background:#27486B;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Fit To Frame</button>
+              <button type="button" onclick="expandAllOrgNodes()" style="padding:2px 10px;background:#0D9488;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Expand All</button>
+              <button type="button" onclick="collapseAllOrgNodes()" style="padding:2px 10px;background:#D97706;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Collapse</button>
+              <button type="button" onclick="syncOrgChartSheet()" style="padding:2px 10px;background:#0284C7;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">↻ Sync</button>
+              <button type="button" onclick="toggleOrgFullScreen()" style="padding:2px 10px;background:#334155;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">${isFs ? 'Exit Fullscreen' : 'Fullscreen'}</button>
+            </div>
+            <button type="button" id="qorgHudToggleBtn" onclick="toggleOrgHudControls()"
+              title="${isHudCollapsed ? 'Tampilkan Menu Pengaturan' : 'Sembunyikan Menu Pengaturan'}"
+              style="width:24px;height:24px;border-radius:9999px;background:#27486B;color:#FFFFFF;border:none;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;cursor:pointer;shrink-0;">
+              ${isHudCollapsed ? '◀' : '▶'}
+            </button>
           </div>
 
           <div style="position:absolute;bottom:8px;right:12px;z-index:30;padding:3px 10px;border-radius:9999px;background:rgba(255,255,255,0.88);border:1px solid #CBD5E1;font-size:9.5px;color:#475569;pointer-events:none;">
@@ -974,27 +1075,39 @@
       attachViewportDragAndZoomHandlers();
 
       if (autoFit) {
-        requestAnimationFrame(() => window.fitOrgChartToFrame(false));
+        requestAnimationFrame(() => {
+          window.fitOrgChartToFrame(false, false);
+          playOrgWakeupSound();
+        });
       } else {
         applyOrgChartTransform(false);
+        playOrgWakeupSound();
       }
     } catch (err) {
-      host.innerHTML = `<div class="qorg-4d-viewport" style="display:flex;align-items:center;justify-content:center;color:#E11D48;font-size:11px;font-weight:700;">Gagal memuat bagan organisasi: ${err.message}</div>`;
+      host.innerHTML = `<div class="qorg-4d-viewport" style="display:flex;align-items:center;justify-content:center;color:#E11D48;font-size:11px;font-weight:700;">Gagal memuat Structure: ${err.message}</div>`;
     }
   };
 
+  window.syncOrgChartSheet = function() {
+    playOrgWakeupSound();
+    window.loadAndRenderOrgChart(true, true);
+  };
+
   window.toggleOrgChartNode = function(nik) {
+    playOrgWakeupSound();
     if (collapsedNodes.has(nik)) collapsedNodes.delete(nik);
     else collapsedNodes.add(nik);
     window.loadAndRenderOrgChart(false, false);
   };
 
   window.expandAllOrgNodes = function() {
+    playOrgWakeupSound();
     collapsedNodes.clear();
     window.loadAndRenderOrgChart(false, true);
   };
 
   window.collapseAllOrgNodes = function() {
+    playOrgWakeupSound();
     orgTblRaw.forEach(u => {
       const pos = readColVal(u, ['position', 'Position']).toUpperCase();
       const nik = readColVal(u, ['nik', 'Nik']);
@@ -1006,8 +1119,9 @@
   };
 
   window.zoomOrgChart = function(delta) {
+    playOrgWakeupSound();
     const vp = document.getElementById('qorgViewportWrap');
-    const nextScale = Math.min(1.8, Math.max(0.32, Number((orgChartScale + delta).toFixed(2))));
+    const nextScale = Math.min(2.0, Math.max(0.25, Number((orgChartScale + delta).toFixed(2))));
     if (vp) {
       const cx = vp.clientWidth / 2;
       const cy = vp.clientHeight / 2;
@@ -1019,7 +1133,8 @@
     applyOrgChartTransform(true);
   };
 
-  window.fitOrgChartToFrame = function(smooth = true) {
+  window.fitOrgChartToFrame = function(smooth = true, withSound = false) {
+    if (withSound) playOrgWakeupSound();
     const vp = document.getElementById('qorgViewportWrap');
     const stage = document.getElementById('qorgTreeStage');
     if (!vp || !stage) return;
@@ -1029,15 +1144,15 @@
     const vpW = vp.clientWidth || 1000;
     const vpH = vp.clientHeight || 560;
 
-    const padX = 24;
-    const padTop = 52;
-    const padBottom = 22;
+    const padX = 16;
+    const padTop = 44;
+    const padBottom = 16;
     const availW = Math.max(200, vpW - padX);
     const availH = Math.max(200, vpH - padTop - padBottom);
 
     const scaleX = availW / treeW;
     const scaleY = availH / treeH;
-    orgChartScale = Math.min(1.15, Math.max(0.38, Number(Math.min(scaleX, scaleY).toFixed(3))));
+    orgChartScale = Math.min(1.25, Math.max(0.28, Number(Math.min(scaleX, scaleY).toFixed(3))));
 
     const scaledW = treeW * orgChartScale;
     const scaledH = treeH * orgChartScale;
@@ -1048,6 +1163,7 @@
   };
 
   window.toggleOrgFullScreen = function() {
+    playOrgWakeupSound();
     const sec = document.getElementById('tab-org-chart') || document.getElementById('qorgViewportWrap');
     if (!sec) return;
     if (!document.fullscreenElement) {
@@ -1059,13 +1175,13 @@
 
   document.addEventListener('fullscreenchange', () => {
     if (document.getElementById('qorgViewportWrap')) {
-      setTimeout(() => window.fitOrgChartToFrame(true), 120);
+      setTimeout(() => window.fitOrgChartToFrame(true, false), 120);
     }
   });
 
   window.addEventListener('resize', () => {
     if (document.getElementById('tab-org-chart')?.classList.contains('flex')) {
-      window.fitOrgChartToFrame(false);
+      window.fitOrgChartToFrame(false, false);
     }
   });
 
@@ -1073,6 +1189,7 @@
   // 5. PERMISSIONS & MODULE NAVIGATION
   // =========================================================================
   window.toggleOrgAccessPerm = function(nik, field, val) {
+    playOrgWakeupSound();
     const item = orgTblRaw.find(u => readColVal(u, ['nik', 'Nik']) === String(nik));
     if (!item || !item._perms) return;
     item._perms[field] = val;
@@ -1081,6 +1198,7 @@
   };
 
   window.saveOrgAccessPermissions = async function() {
+    playOrgWakeupSound();
     const map = {};
     orgTblRaw.forEach(u => {
       const nik = readColVal(u, ['nik', 'Nik']);
@@ -1117,6 +1235,7 @@
 
   window.openOrgChartModule = function() {
     ensureOrgEditModalInjected();
+    ensureWakeupAudioEl();
     window.closeOrgTableModule();
     ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
       const el = document.getElementById(id);
@@ -1133,6 +1252,7 @@
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SYSMA001M1] System Manager > Organization Structure & Reporting Line.';
 
+    playOrgWakeupSound();
     window.loadAndRenderOrgChart(true, true);
   };
 
@@ -1143,6 +1263,7 @@
 
   window.openUserManagementModule = function() {
     ensureOrgEditModalInjected();
+    ensureWakeupAudioEl();
     window.closeOrgChartModule();
     ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
       const el = document.getElementById(id);
@@ -1159,6 +1280,7 @@
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SYSMA002M1] System Manager > User Management & Access Control.';
 
+    playOrgWakeupSound();
     window.runOrgTableInquiry(false);
   };
 
@@ -1166,13 +1288,14 @@
   // 6. USER MANAGEMENT TABLE ([SYSMA002M1])
   // =========================================================================
   window.runOrgTableInquiry = async function(notify = true) {
+    if (notify) playOrgWakeupSound();
     const tbody = document.getElementById('orgTblBody');
     const btn = document.getElementById('orgTblInquiryBtn');
     const totalColsCount = ORG_TBL_COLS.length + ACCESS_COLS.length + 1;
     if (btn) btn.disabled = true;
 
     if (tbody && orgTblRaw.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-10 text-center text-blue-600 font-bold">Memuat data dari Google Sheet Lvl...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-10 text-center text-blue-600 font-bold">Memuat data Structure...</td></tr>`;
     }
 
     try {
@@ -1213,7 +1336,7 @@
 
       window.filterOrgTableRows();
       if (notify && typeof showToast === 'function') {
-        const src = orgTblRaw[0]?._sourceLabel || 'Sheet Lvl';
+        const src = orgTblRaw[0]?._sourceLabel || 'Structure';
         showToast(`Data ${src} diperbarui (${orgTblFiltered.length} baris).`, 'success');
       }
     } catch (err) {
@@ -1350,6 +1473,7 @@
   };
 
   window.exportOrgTableExcel = async function() {
+    playOrgWakeupSound();
     if (!orgTblFiltered.length) {
       if (typeof showToast === 'function') showToast('Tidak ada data untuk di-download.', 'warning');
       return;
@@ -1375,21 +1499,23 @@
   };
 
   window.openOrgAddModal = function() {
+    playOrgWakeupSound();
     ensureOrgEditModalInjected();
     document.getElementById('orgEditForm')?.reset();
     document.getElementById('editOrgOriginalNik').value = '';
     const titleEl = document.getElementById('orgEditModalTitle');
-    if (titleEl) titleEl.textContent = '➕ Tambah User Baru Organization Structure (Sheet Lvl & D1)';
+    if (titleEl) titleEl.textContent = '➕ Tambah User Baru Organization Structure';
     document.getElementById('orgEditModal').classList.remove('hidden');
   };
 
   window.openOrgEditModal = function(nik) {
+    playOrgWakeupSound();
     ensureOrgEditModalInjected();
     const row = orgTblRaw.find(u => readColVal(u, ['nik', 'Nik']) === String(nik));
     if (!row) return;
 
     const titleEl = document.getElementById('orgEditModalTitle');
-    if (titleEl) titleEl.textContent = '✏️ Edit Data Organization Structure (Sheet Lvl & D1)';
+    if (titleEl) titleEl.textContent = '✏️ Edit Data Organization Structure';
 
     document.getElementById('editOrgOriginalNik').value = readColVal(row, ['nik', 'Nik']);
     document.getElementById('editOrgNik').value = readColVal(row, ['nik', 'Nik']);
@@ -1411,11 +1537,13 @@
   };
 
   window.closeOrgEditModal = function() {
+    playOrgWakeupSound();
     document.getElementById('orgEditModal')?.classList.add('hidden');
   };
 
   window.saveOrgRowEdit = async function(e) {
     e.preventDefault();
+    playOrgWakeupSound();
     const btn = document.getElementById('saveOrgEditBtn');
     if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
 

@@ -157,7 +157,23 @@
                     </ul>
                   </li>
 
-                  <!-- 3. Report MNT. (Auto Hide) -->
+                  <!-- 3. Dep. Sales MNT. (Auto Hide - Dipindahkan dari dep-stock-view.js) -->
+                  <li id="qmapsMenuDepSalesWrap">
+                    <div onclick="toggleSidebarMenuGroup('qmapsDepSalesSubList', 'qmapsDepSalesIcon', this)" class="gnis-tree-group-bar">
+                      <span id="qmapsDepSalesIcon" class="gnis-pm-icon">+</span>
+                      <span class="truncate">Dep. Sales MNT.</span>
+                    </div>
+                    <ul id="qmapsDepSalesSubList" class="gnis-tree-leaf-list hidden">
+                      <li>
+                        <button type="button" id="qmapsSubMenuDepStockBtn" data-sidebar-leaf="dep-stock" onclick="selectSidebarLeaf(this); openDepStockStatusView();" class="gnis-tree-node w-full text-left">
+                          <span class="gnis-doc-icon">≡</span>
+                          <span class="truncate">Dep. Stock Status</span>
+                        </button>
+                      </li>
+                    </ul>
+                  </li>
+
+                  <!-- 4. Report MNT. (Auto Hide) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('reportMntSubmenu', 'reportMntToggleIcon', this)" class="gnis-tree-group-bar">
                       <span id="reportMntToggleIcon" class="gnis-pm-icon">+</span>
@@ -173,7 +189,7 @@
                     </ul>
                   </li>
 
-                  <!-- 4. Master Program MNT. (Auto Hide) -->
+                  <!-- 5. Master Program MNT. (Auto Hide) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('masterDataProgramSubmenu', 'masterDataProgramToggleIcon', this)" class="gnis-tree-group-bar">
                       <span id="masterDataProgramToggleIcon" class="gnis-pm-icon">+</span>
@@ -189,7 +205,7 @@
                     </ul>
                   </li>
 
-                  <!-- 5. Control Monitoring. (Auto Hide) -->
+                  <!-- 6. Control Monitoring. (Auto Hide) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('controlMonitoringSubmenu', 'controlMonitoringToggleIcon', this)" class="gnis-tree-group-bar">
                       <span id="controlMonitoringToggleIcon" class="gnis-pm-icon">+</span>
@@ -636,44 +652,6 @@
   };
 
   // =========================================================================
-  // AUTO-HIDE SEMUA HEADER SUB-MENU (TERMASUK DEP. SALES MNT.) KECUALI SYSTEM MANAGER
-  // =========================================================================
-  function enforceDynamicSidebarHeadersAutoHide() {
-    const panel = document.getElementById('leftSidebarSelectPanel');
-    if (!panel) return;
-
-    const allGroupItems = panel.querySelectorAll('#rootPortalSubtree > li, .gnis-tree-root > li');
-    allGroupItems.forEach(li => {
-      if (li.querySelector('#rootPortalSubtree')) return;
-      // Jangan paksa tutup jika user sudah mengklik header ini atau tombol + / - di atas
-      if (li.dataset.userToggled === '1') return;
-
-      const headerBar = li.querySelector(':scope > div');
-      const subList = li.querySelector(':scope > ul');
-      if (!headerBar || !subList) return;
-
-      const labelText = (headerBar.textContent || '').toLowerCase();
-      const isSystemManager = labelText.includes('system manager');
-      const pmIcon = headerBar.querySelector('.gnis-pm-icon');
-
-      headerBar.classList.remove('gnis-tree-node', 'font-semibold');
-      if (!headerBar.classList.contains('gnis-tree-group-bar')) {
-        headerBar.classList.add('gnis-tree-group-bar');
-      }
-
-      if (isSystemManager) {
-        if (!headerBar.classList.contains('is-expanded')) headerBar.classList.add('is-expanded');
-        if (subList.classList.contains('hidden')) subList.classList.remove('hidden');
-        if (pmIcon && pmIcon.textContent !== '−') pmIcon.textContent = '−';
-      } else {
-        if (headerBar.classList.contains('is-expanded')) headerBar.classList.remove('is-expanded');
-        if (!subList.classList.contains('hidden')) subList.classList.add('hidden');
-        if (pmIcon && pmIcon.textContent !== '+') pmIcon.textContent = '+';
-      }
-    });
-  }
-
-  // =========================================================================
   // PENUTUP SEMUA WORKSPACE SECTION (ANTI-TUMPANG TINDIH ANTAR MENU)
   // =========================================================================
   window.hideAllWorkspaceSections = function () {
@@ -683,6 +661,9 @@
     if (typeof window.resetSalesDetailViewState === 'function') {
       window.resetSalesDetailViewState();
     }
+    if (typeof window.closeDepStockAssistantOverlay === 'function') {
+      window.closeDepStockAssistantOverlay();
+    }
     document.querySelectorAll('#appShell main > section').forEach(sec => {
       sec.classList.add('hidden');
       sec.classList.remove('flex');
@@ -690,19 +671,29 @@
   };
 
   // =========================================================================
-  // LAZY-LOADERS UNTUK MODUL TERPISAH (LAPORAN & LIVE MESS CCTV)
+  // LAZY-LOADERS UNTUK MODUL TERPISAH (LAPORAN, STOK & LIVE MESS CCTV)
   // =========================================================================
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142224');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142147');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
   };
 
+  window.openDepStockStatusView = async function () {
+    window.hideAllWorkspaceSections();
+    const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
+    if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
+    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612142147');
+    if (typeof window.__mountDepStockStatusImpl === 'function') {
+      await window.__mountDepStockStatusImpl();
+    }
+  };
+
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142224');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142147');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -710,7 +701,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142224');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142147');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -718,7 +709,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142224');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -726,7 +717,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142224');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -749,7 +740,6 @@
 
     panel.querySelectorAll('#rootPortalSubtree > li, .gnis-tree-root > li').forEach(li => {
       if (li.querySelector('#rootPortalSubtree')) return;
-      li.dataset.userToggled = '1';
       const headerBar = li.querySelector(':scope > div');
       const subList = li.querySelector(':scope > ul');
       const iconEl = headerBar ? headerBar.querySelector('.gnis-pm-icon') : null;
@@ -818,34 +808,6 @@
 
     const mountRoot = document.getElementById('dashboardMountRoot') || document.body;
     mountRoot.insertAdjacentHTML('beforeend', DASHBOARD_HTML);
-
-    enforceDynamicSidebarHeadersAutoHide();
-    const selectPanelEl = document.getElementById('leftSidebarSelectPanel');
-    if (selectPanelEl) {
-      // Tandai jika pengguna sendiri yang mengklik header grup menu
-      selectPanelEl.addEventListener('click', (e) => {
-        const bar = e.target.closest('.gnis-tree-group-bar, .gnis-tree-node');
-        const li = bar ? bar.closest('li') : null;
-        if (li) li.dataset.userToggled = '1';
-      }, true);
-
-      // Pantau penambahan elemen menu maupun perubahan class (seperti Dep. Sales MNT.) tanpa loop
-      const treeObserver = new MutationObserver((mutations) => {
-        const relevant = mutations.some(m =>
-          (m.type === 'childList' && Array.from(m.addedNodes).some(n => n.nodeType === 1)) ||
-          (m.type === 'attributes' && m.attributeName === 'class')
-        );
-        if (relevant) {
-          enforceDynamicSidebarHeadersAutoHide();
-        }
-      });
-      treeObserver.observe(selectPanelEl, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['class']
-      });
-    }
 
     document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));

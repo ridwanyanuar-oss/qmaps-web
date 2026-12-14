@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (SORTED + MUTATION + FIFO + WA IMAGE)
+// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (COMPLETE)
 // File: qmaps/js/dep-stock-view.js
 // Data Source: qmaps/data/dep_stock.json & qmaps/data/sales_YYYY-MM.json
 // =========================================================================
@@ -226,7 +226,43 @@
     return ALL_STOCK_COLUMNS;
   }
 
-  // Enrich & Urutkan:
+  // Urutan Brand dari Fast Moving -> Slow Moving untuk Filter Dropdown
+  function sortBrandsByFastMoving(brandList) {
+    const brandBioRate = {};
+    const brandPackRate = {};
+    const brandStockBio = {};
+
+    Object.keys(dsState.runRateMap || {}).forEach(k => {
+      const [whKey, brdKey] = k.split('||');
+      if (!brdKey || isExcludedKaWarehouse(whKey)) return;
+      const rr = dsState.runRateMap[k] || {};
+      brandBioRate[brdKey] = (brandBioRate[brdKey] || 0) + (Number(rr.avgBioPerWd) || 0);
+      brandPackRate[brdKey] = (brandPackRate[brdKey] || 0) + (Number(rr.avgPackPerWd) || 0);
+    });
+
+    (dsState.rawRecords || []).forEach(r => {
+      if (isExcludedKaWarehouse(r['Wh'])) return;
+      const brdKey = normalizeBrandKey(r['Brand']);
+      brandStockBio[brdKey] = (brandStockBio[brdKey] || 0) + (Number(r['Total Bio']) || 0);
+    });
+
+    return [...brandList].sort((a, b) => {
+      const kA = normalizeBrandKey(a);
+      const kB = normalizeBrandKey(b);
+      const bioDiff = (brandBioRate[kB] || 0) - (brandBioRate[kA] || 0);
+      if (Math.abs(bioDiff) > 0.0001) return bioDiff;
+
+      const packDiff = (brandPackRate[kB] || 0) - (brandPackRate[kA] || 0);
+      if (Math.abs(packDiff) > 0.01) return packDiff;
+
+      const stkDiff = (brandStockBio[kB] || 0) - (brandStockBio[kA] || 0);
+      if (Math.abs(stkDiff) > 0.01) return stkDiff;
+
+      return String(a).localeCompare(String(b));
+    });
+  }
+
+  // Enrich & Urutkan Tabel:
   // 1. Warehouse: Banjarmasin_WH -> Batulicin_WH -> Hulu Sungai_WH -> KA_WH
   // 2. Product: Fast Moving (Avg Bio/WD tertinggi) -> Slow Moving (terendah)
   function enrichAndSortStockRecords(records) {
@@ -363,13 +399,11 @@
   // 4. ENGINE ANALISIS MUTASI STOK ANTAR-WH & FOKUS SALESMAN / FIFO (NON-KA_WH)
   // =========================================================================
   function computeStockIntelligence(allRows, filteredRows) {
-    // Kecualikan KA_WH / KA-WH dari seluruh perhitungan mutasi & analisa stok
     const validAllRows = (allRows && allRows.length > 0 ? allRows : filteredRows)
       .filter(r => !isExcludedKaWarehouse(r['Wh']));
     const validFilteredRows = (filteredRows || [])
       .filter(r => !isExcludedKaWarehouse(r['Wh']));
 
-    // 1. Rekomendasi Mutasi Antar-WH per Brand (Hanya Banjarmasin_WH, Batulicin_WH, Hulu Sungai_WH)
     const byBrand = {};
     validAllRows.forEach(r => {
       const bKey = normalizeBrandKey(r['Brand']);
@@ -429,7 +463,6 @@
             urgencyScore: (10 - Math.min(10, def.row._coverDays)) * (def.row._avgBioWd || 0.1)
           });
 
-          // Catat sisi pengirim (- Bio to WH Tujuan) dan sisi penerima (+ Bio from WH Asal)
           pushRowMut(don.row['Wh'], def.row['Brand'], {
             dir: 'OUT',
             bio: transferBio,
@@ -452,7 +485,6 @@
 
     mutations.sort((a, b) => b.urgencyScore - a.urgencyScore);
 
-    // Tempelkan ke baris tabel (KA_WH selalu kosong / diabaikan)
     [allRows, filteredRows].forEach(arr => {
       if (!Array.isArray(arr)) return;
       arr.forEach(r => {
@@ -465,7 +497,6 @@
       });
     });
 
-    // 2. Analisis Produk Slow Moving / Aging Stock -> Fokus Penjualan Salesman & Ketat FIFO (Tanpa KA_WH)
     const slowFifoAlerts = validFilteredRows
       .filter(r => r._activeBio > 0 && (r._avgBioWd <= 0 || r._coverDays >= 18))
       .map(r => {
@@ -733,7 +764,25 @@
     const listEl = document.getElementById(`dsMsList_${filterKey}`);
     if (!listEl) return;
     const q = (document.getElementById(`dsMsSearch_${filterKey}`)?.value || '').trim().toLowerCase();
-    const opts = (dsState.optionsCache[filterKey] || []).filter(v => !q || v.toLowerCase().includes(q));
+
+    // Urutkan Brand berdasarkan WH yang sedang dipilih (Fast Moving -> Slow Moving)
+    let sourceOpts = dsState.optionsCache[filterKey] || [];
+    if (filterKey === 'brand' && dsState.multiFilters.wh.size > 0) {
+      const selectedWhKeys = new Set(Array.from(dsState.multiFilters.wh).map(normalizeWhKey));
+      const whBrandRate = {};
+      Object.keys(dsState.runRateMap || {}).forEach(k => {
+        const [wKey, bKey] = k.split('||');
+        if (selectedWhKeys.has(wKey)) {
+          whBrandRate[bKey] = (whBrandRate[bKey] || 0) + (Number(dsState.runRateMap[k]?.avgBioPerWd) || 0);
+        }
+      });
+      sourceOpts = [...sourceOpts].sort((a, b) => {
+        const diff = (whBrandRate[normalizeBrandKey(b)] || 0) - (whBrandRate[normalizeBrandKey(a)] || 0);
+        return Math.abs(diff) > 0.0001 ? diff : 0;
+      });
+    }
+
+    const opts = sourceOpts.filter(v => !q || v.toLowerCase().includes(q));
     const selectedSet = dsState.multiFilters[filterKey] || new Set();
 
     if (opts.length === 0) {
@@ -1828,6 +1877,9 @@
   async function loadDepStockJson(forceRefresh = false) {
     if (!forceRefresh && dsState.rawRecords.length > 0) return dsState.rawRecords;
 
+    // Muat runRateMap lebih dulu agar opsi dropdown Brand langsung terurut Fast -> Slow Moving
+    await loadLatestSalesRunRateMap();
+
     const urls = ['data/dep_stock.json', './data/dep_stock.json', '/qmaps/data/dep_stock.json'];
     let parsedRows = [];
 
@@ -1862,9 +1914,8 @@
       if (b && b !== '-') brandSet.add(b);
     });
 
-    // Dropdown WH juga diurutkan baku: Banjarmasin_WH -> Batulicin_WH -> Hulu Sungai_WH -> KA_WH
     dsState.optionsCache.wh = Array.from(whSet).sort(compareWarehousesByPriority);
-    dsState.optionsCache.brand = Array.from(brandSet).sort();
+    dsState.optionsCache.brand = sortBrandsByFastMoving(Array.from(brandSet));
     return parsedRows;
   }
 

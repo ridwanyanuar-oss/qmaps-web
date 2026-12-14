@@ -2,7 +2,11 @@
   if (window.__QMAPS_ORG_SYSTEM_LOADED__) return;
   window.__QMAPS_ORG_SYSTEM_LOADED__ = true;
 
-  const SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
+  const SHEET_IDS = [
+    '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqISI',
+    '1UMqNSufnXIdksa_9_Gk47iaF7MSQNBdtg_UUCDUqISI',
+    '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI'
+  ];
   const LVL_GID = '517037410';
   const PERM_STORAGE_KEY = 'qmaps_user_permissions_v1';
 
@@ -66,7 +70,7 @@
   const ROSETTE_MID_PTS = buildScallopedPolygonPoints(60, 60, 48.5, 42.5, 12);
 
   // =========================================================================
-  // 2. CSS ROSETTE TREE & 4D FLOATING VIEWPORT
+  // 2. CSS ROSETTE TREE, PAIRED SALESMAN + DRIVER & 4D FLOATING VIEWPORT
   // =========================================================================
   function ensureOrgChartStyles() {
     if (document.getElementById('qmapsOrgTreeStyles')) return;
@@ -75,16 +79,16 @@
     st.textContent = `
       @keyframes qorgFloat4D {
         0%, 100% { transform: translateY(0px) translateZ(0px); }
-        50% { transform: translateY(-4px) translateZ(12px); }
+        50% { transform: translateY(-4px) translateZ(14px); }
       }
 
       .qorg-4d-viewport {
         position: relative;
         width: 100%;
         height: 100%;
-        min-height: 440px;
+        min-height: 460px;
         overflow: hidden;
-        background: radial-gradient(circle at 50% 22%, #F1F5F9 0%, #DCE4EE 55%, #C8D4E3 100%);
+        background: radial-gradient(circle at 50% 20%, #F8FAFC 0%, #E2E8F0 55%, #CBD5E1 100%);
         perspective: 1400px;
         cursor: grab;
         user-select: none;
@@ -97,11 +101,11 @@
         position: absolute;
         top: 0;
         left: 0;
-        width: 240px;
-        height: 125px;
+        width: 230px;
+        height: 118px;
         background: linear-gradient(135deg, #27486B 0%, #37618D 100%);
-        border-bottom-right-radius: 220px 115px;
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18), inset -3px -3px 0 rgba(255, 255, 255, 0.55);
+        border-bottom-right-radius: 210px 110px;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18), inset -3px -3px 0 rgba(255, 255, 255, 0.65);
         pointer-events: none;
         z-index: 5;
       }
@@ -111,18 +115,18 @@
         top: 0;
         left: 0;
         display: inline-block;
-        padding: 18px 28px 36px 28px;
+        padding: 14px 24px 28px 24px;
         transform-origin: 0 0;
         transform-style: preserve-3d;
         will-change: transform;
       }
       .qorg-tree ul {
-        padding-top: 26px;
+        padding-top: 28px;
         position: relative;
         display: flex;
         justify-content: center;
         align-items: flex-start;
-        gap: 16px;
+        gap: 14px;
         margin: 0;
         padding-left: 0;
       }
@@ -130,7 +134,7 @@
         text-align: center;
         list-style-type: none;
         position: relative;
-        padding: 26px 4px 0 4px;
+        padding: 28px 3px 0 3px;
       }
       .qorg-tree > ul > li {
         padding-top: 0;
@@ -139,21 +143,20 @@
       .qorg-tree > ul > li::after {
         display: none;
       }
-      /* Garis penghubung putih bersih seperti diagram Ruang Kerja */
       .qorg-tree li::before, .qorg-tree li::after {
         content: '';
         position: absolute;
         top: 0;
         right: 50%;
-        border-top: 2.5px solid #FFFFFF;
+        border-top: 3px solid #FFFFFF;
         width: 50%;
-        height: 26px;
-        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.14));
+        height: 28px;
+        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.18));
       }
       .qorg-tree li::after {
         right: auto;
         left: 50%;
-        border-left: 2.5px solid #FFFFFF;
+        border-left: 3px solid #FFFFFF;
       }
       .qorg-tree li:only-child::after, .qorg-tree li:only-child::before {
         display: none;
@@ -165,30 +168,29 @@
         border: 0 none;
       }
       .qorg-tree li:last-child::before {
-        border-right: 2.5px solid #FFFFFF;
-        border-radius: 0 6px 0 0;
+        border-right: 3px solid #FFFFFF;
+        border-radius: 0 8px 0 0;
       }
       .qorg-tree li:first-child::after {
-        border-radius: 6px 0 0 0;
+        border-radius: 8px 0 0 0;
       }
       .qorg-tree ul ul::before {
         content: '';
         position: absolute;
         top: 0;
         left: 50%;
-        border-left: 2.5px solid #FFFFFF;
+        border-left: 3px solid #FFFFFF;
         width: 0;
-        height: 26px;
-        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.14));
+        height: 28px;
+        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.18));
       }
 
-      /* Simpul lingkaran putih kecil di titik cabang */
       .qorg-rosette-node {
         position: relative;
         display: inline-flex;
         flex-direction: column;
         align-items: center;
-        width: 162px;
+        width: 172px;
         cursor: pointer;
         user-select: none;
         animation: qorgFloat4D 4.8s ease-in-out infinite;
@@ -196,65 +198,99 @@
       }
       .qorg-rosette-node:hover {
         animation-play-state: paused;
-        transform: translateY(-6px) scale(1.06);
+        transform: translateY(-5px) scale(1.06);
         z-index: 30;
       }
       .qorg-joint-dot {
         position: absolute;
-        top: -6px;
+        top: -7px;
         left: 50%;
         transform: translateX(-50%);
-        width: 9px;
-        height: 9px;
+        width: 10px;
+        height: 10px;
         border-radius: 9999px;
         background: #DCE4EE;
         border: 2.5px solid #FFFFFF;
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
         z-index: 4;
       }
-      .qorg-tree > ul > li > .qorg-rosette-node > .qorg-joint-dot {
+      .qorg-tree > ul > li > .qorg-rosette-node > .qorg-joint-dot,
+      .qorg-leaf-stack .qorg-joint-dot {
         display: none;
       }
 
       .qorg-pill-badge {
-        margin-top: 4px;
-        padding: 3.5px 14px;
+        margin-top: 5px;
+        padding: 4px 16px;
         border-radius: 9999px;
-        font-size: 10px;
+        font-size: 11.5px;
         font-weight: 800;
         letter-spacing: 0.02em;
-        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.18);
-        max-width: 158px;
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.20);
+        max-width: 168px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
 
-      .qorg-leaf-grid-wrap {
+      /* Container Tim Vertikal di Bawah Leader (Salesman + Driver Berdampingan) */
+      .qorg-leaf-stack-wrap {
         position: relative;
-        padding-top: 26px;
+        padding-top: 28px;
         display: flex;
         justify-content: center;
       }
-      .qorg-leaf-grid-wrap::before {
+      .qorg-leaf-stack-wrap::before {
         content: '';
         position: absolute;
         top: 0;
         left: 50%;
-        border-left: 2.5px solid #FFFFFF;
-        height: 26px;
-        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.14));
+        border-left: 3px solid #FFFFFF;
+        height: 28px;
+        filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.18));
       }
-      .qorg-leaf-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 158px);
-        gap: 12px 10px;
-        padding: 12px 10px;
-        background: rgba(255, 255, 255, 0.45);
+      .qorg-leaf-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 10px;
+        background: rgba(255, 255, 255, 0.55);
         backdrop-filter: blur(4px);
-        border: 2px solid rgba(255, 255, 255, 0.85);
+        border: 2px solid rgba(255, 255, 255, 0.92);
         border-radius: 16px;
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10);
+      }
+      .qorg-sr-driver-pair {
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 4px;
+        padding: 6px;
+        border-radius: 12px;
+        background: rgba(241, 245, 249, 0.72);
+        border: 1px solid rgba(203, 213, 225, 0.8);
+      }
+      .qorg-pair-link {
+        width: 24px;
+        height: 3px;
+        background: #FFFFFF;
+        margin-top: 42px;
+        border-radius: 999px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+        position: relative;
+        flex-shrink: 0;
+      }
+      .qorg-pair-link::after {
+        content: '';
+        position: absolute;
+        top: -3px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 9px;
+        height: 9px;
+        border-radius: 9999px;
+        background: #38BDF8;
+        border: 2px solid #FFFFFF;
       }
     `;
     document.head.appendChild(st);
@@ -368,17 +404,16 @@
     return s;
   }
 
-  async function fetchFromGoogleSheetLvl() {
-    const gvizUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&gid=${LVL_GID}&headers=1&_t=${Date.now()}`;
+  async function tryFetchGvizUrl(gvizUrl) {
     const res = await fetch(gvizUrl, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const text = await res.text();
     const jsonMatch = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
-    if (!jsonMatch) throw new Error('Sheet Lvl belum dibuka akses Anyone with the link (Viewer)');
+    if (!jsonMatch) throw new Error('Akses Sheet belum Anyone with the link (Viewer)');
 
     const payload = JSON.parse(jsonMatch[1]);
     if (payload.status === 'error') {
-      throw new Error((payload.errors && payload.errors[0]?.detailed_message) || 'GViz query error');
+      throw new Error((payload.errors && payload.errors[0]?.detailed_message) || 'GViz error');
     }
 
     const table = payload.table || {};
@@ -426,6 +461,25 @@
       });
     }
     return mapped;
+  }
+
+  async function fetchFromGoogleSheetLvl() {
+    let lastErr = null;
+    for (const sid of SHEET_IDS) {
+      const candidates = [
+        `https://docs.google.com/spreadsheets/d/${sid}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`,
+        `https://docs.google.com/spreadsheets/d/${sid}/gviz/tq?tqx=out:json&gid=${LVL_GID}&headers=1&_t=${Date.now()}`
+      ];
+      for (const url of candidates) {
+        try {
+          const rows = await tryFetchGvizUrl(url);
+          if (rows && rows.length > 0) return rows;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+    }
+    throw lastErr || new Error('Sheet Lvl tidak dapat dibaca');
   }
 
   async function fetchOrgStructureUsers(forceRefresh = false) {
@@ -478,11 +532,10 @@
   }
 
   // =========================================================================
-  // 4. POHON ROSETTE BERKELOPAK (RUANG KERJA STYLE) + 4D ANIMATE
+  // 4. POHON ROSETTE BERKELOPAK + DRIVER DISAMPING SALESMAN + FIT TO FRAME
   // =========================================================================
   function getRosetteTheme(posRaw) {
     const p = String(posRaw || '').toUpperCase().trim();
-    // Top Leader (Area Manager): Rosette Oranye-Emas dengan 3 bintang seperti Komisaris
     if (p.includes('AREA MANAGER')) {
       return {
         outerGradStart: '#FBBF24',
@@ -491,10 +544,9 @@
         pillBg: 'linear-gradient(90deg, #FACC15 0%, #FB923C 100%)',
         pillText: '#1E293B',
         showStars: true,
-        badgeSize: 96
+        badgeSize: 112
       };
     }
-    // Leader / Manajemen (HOD, SPV, Chief Admin, FMS): Rosette Biru Navy seperti CEO/CTO
     if (p === 'HOD' || p.startsWith('SPV') || p.includes('CHIEF ADMIN') || p === 'FMS') {
       return {
         outerGradStart: '#27486B',
@@ -503,10 +555,20 @@
         pillBg: '#27486B',
         pillText: '#FFFFFF',
         showStars: false,
-        badgeSize: 86
+        badgeSize: 98
       };
     }
-    // MD & Admin
+    if (p === 'DRIVER') {
+      return {
+        outerGradStart: '#0284C7',
+        outerGradEnd: '#0369A1',
+        midColor: '#7DD3FC',
+        pillBg: '#0284C7',
+        pillText: '#FFFFFF',
+        showStars: false,
+        badgeSize: 80
+      };
+    }
     if (p === 'MD' || p.startsWith('ADMIN')) {
       return {
         outerGradStart: '#0F766E',
@@ -515,10 +577,9 @@
         pillBg: '#0F766E',
         pillText: '#FFFFFF',
         showStars: false,
-        badgeSize: 78
+        badgeSize: 88
       };
     }
-    // Salesman (SR)
     return {
       outerGradStart: '#334155',
       outerGradEnd: '#475569',
@@ -526,29 +587,35 @@
       pillBg: '#334155',
       pillText: '#FFFFFF',
       showStars: false,
-      badgeSize: 76
+      badgeSize: 88
     };
   }
 
   function buildOrgHierarchyTree(users) {
     const nodeMap = new Map();
     const nameToNikMap = new Map();
+    let areaManagerNik = '';
 
     users.forEach(u => {
       const nik = readColVal(u, ['nik', 'Nik']);
       if (!nik) return;
       const name = readColVal(u, ['name_sr', 'name', 'Name']) || nik;
+      const position = readColVal(u, ['position', 'Position']) || '-';
+      if (position.toUpperCase().includes('AREA MANAGER')) {
+        areaManagerNik = nik;
+      }
       const node = {
         nik,
         nikLeader: readColVal(u, ['nik_leader', 'Nik Leader', 'nikLeader']),
         leaderName: readColVal(u, ['leader', 'Leader']),
         name,
-        position: readColVal(u, ['position', 'Position']) || '-',
+        position,
         amo: readColVal(u, ['amo', 'Amo']),
         wh: readColVal(u, ['wh', 'Wh']),
         chanel: readColVal(u, ['chanel', 'channel', 'ch', 'CH']),
         region: readColVal(u, ['region', 'Region']),
         unit: readColVal(u, ['unit', 'UNIT']),
+        nikDriver: readColVal(u, ['nik_driver', 'Nik Driver', 'nikDriver']),
         driver: readColVal(u, ['driver', 'Driver']),
         profileUrl: readColVal(u, ['profile_url', 'Profile', 'profileUrl']),
         raw: u,
@@ -560,9 +627,20 @@
 
     const roots = [];
     nodeMap.forEach(node => {
-      let parentNik = node.nikLeader;
-      if ((!parentNik || !nodeMap.has(parentNik)) && node.leaderName) {
-        parentNik = nameToNikMap.get(node.leaderName.toUpperCase()) || '';
+      const posUp = node.position.toUpperCase();
+      let parentNik = '';
+
+      // 1. Jika FMS memiliki Nik Leader ke dirinya sendiri, tempatkan di bawah Area Manager (sejajar Chief Admin)
+      if (posUp === 'FMS' && (!node.nikLeader || node.nikLeader === node.nik) && areaManagerNik) {
+        parentNik = areaManagerNik;
+      } else {
+        // 2. Cocokkan nama Leader terlebih dahulu agar kasus seperti KHUSUYUDI USMAN (NIK 20210768) tidak salah masuk ke 20180694
+        const byNameNik = node.leaderName ? (nameToNikMap.get(node.leaderName.toUpperCase()) || '') : '';
+        if (byNameNik && byNameNik !== node.nik) {
+          parentNik = byNameNik;
+        } else if (node.nikLeader && node.nikLeader !== node.nik && nodeMap.has(node.nikLeader)) {
+          parentNik = node.nikLeader;
+        }
       }
 
       if (parentNik && parentNik !== node.nik && nodeMap.has(parentNik)) {
@@ -586,11 +664,11 @@
     return roots;
   }
 
-  function buildRosetteNodeMarkup(node, toggleBtnHtml = '', animDelaySec = 0) {
-    const theme = getRosetteTheme(node.position);
-    const escNik = node.nik.replace(/'/g, "\\'");
-    const uid = `ros_${node.nik.replace(/[^a-zA-Z0-9]/g, '')}_${Math.floor(Math.random() * 10000)}`;
-    const hasPhoto = /^https?:\/\//i.test(node.profileUrl);
+  function buildRosetteNodeMarkup(node, toggleBtnHtml = '', animDelaySec = 0, isDriverCard = false) {
+    const theme = getRosetteTheme(isDriverCard ? 'DRIVER' : node.position);
+    const escNik = (node.parentNikForEdit || node.nik).replace(/'/g, "\\'");
+    const uid = `ros_${String(node.nik).replace(/[^a-zA-Z0-9]/g, '')}_${Math.floor(Math.random() * 100000)}`;
+    const hasPhoto = !isDriverCard && /^https?:\/\//i.test(node.profileUrl);
 
     const avatarSvgContent = hasPhoto
       ? `<image href="${node.profileUrl}" x="24" y="24" width="72" height="72" preserveAspectRatio="xMidYMid slice" clip-path="url(#clip_${uid})" />`
@@ -612,16 +690,19 @@
       `
       : '';
 
-    const subMeta = [node.region, node.wh ? node.wh.replace(/_WH$/i, '') : ''].filter(Boolean).join(' • ');
+    const subMeta = isDriverCard
+      ? [node.unit || 'DRIVER', node.nik && node.nik !== '-' ? node.nik : ''].filter(Boolean).join(' • ')
+      : [node.region, node.wh ? node.wh.replace(/_WH$/i, '') : '', node.unit].filter(Boolean).join(' • ');
+
+    const cardWidth = isDriverCard ? 148 : 172;
 
     return `
       <div ondblclick="if(!window.__qorgWasDragged) openOrgEditModal('${escNik}')"
-        title="${node.name} (${node.position}) • NIK: ${node.nik}${node.driver ? ' • Driver: ' + node.driver : ''} • Klik 2x untuk Edit"
+        title="${node.name} (${isDriverCard ? 'DRIVER' : node.position}) • NIK: ${node.nik} • Klik 2x untuk Edit"
         class="qorg-rosette-node"
-        style="animation-delay: ${animDelaySec.toFixed(2)}s;">
+        style="width:${cardWidth}px;animation-delay:${animDelaySec.toFixed(2)}s;">
         <span class="qorg-joint-dot"></span>
 
-        <!-- SVG Scalloped Rosette Seal -->
         <svg viewBox="0 0 120 120" style="width:${theme.badgeSize}px;height:${theme.badgeSize}px;filter:drop-shadow(0 6px 12px rgba(15,23,42,0.22));overflow:visible;">
           <defs>
             <linearGradient id="grad_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -637,31 +718,49 @@
             </clipPath>
           </defs>
 
-          <!-- Kelopak Luar -->
           <polygon points="${ROSETTE_OUTER_PTS}" fill="url(#grad_${uid})" stroke="#FFFFFF" stroke-width="1.5" />
-          <!-- Cincin Kelopak Tengah -->
           <polygon points="${ROSETTE_MID_PTS}" fill="${theme.midColor}" opacity="0.55" />
-          <!-- Lingkaran Putih Bingkai Foto -->
           <circle cx="60" cy="60" r="38" fill="#FFFFFF" />
-          <!-- Foto Profil atau Siluet Avatar -->
           ${avatarSvgContent}
-          <!-- 3 Bintang Pimpinan -->
           ${starsSvg}
         </svg>
 
-        <!-- Pill Kapsul Jabatan (Seperti Komisaris / CEO / CTO) -->
-        <div class="qorg-pill-badge" style="background:${theme.pillBg};color:${theme.pillText};">
-          ${node.position}
+        <div class="qorg-pill-badge" style="background:${theme.pillBg};color:${theme.pillText};max-width:${cardWidth - 4}px;">
+          ${isDriverCard ? 'DRIVER' : node.position}
         </div>
 
-        <!-- Nama Lengkap Personil & Region/WH -->
-        <div style="margin-top:3px;font-size:10.5px;font-weight:800;color:#0F172A;max-width:158px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 0 rgba(255,255,255,0.8);">
+        <div style="margin-top:4px;font-size:12px;font-weight:800;color:#0F172A;max-width:${cardWidth - 4}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 0 rgba(255,255,255,0.85);">
           ${node.name}
         </div>
-        <div style="font-size:9px;font-weight:700;color:#475569;max-width:158px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+        <div style="font-size:10px;font-weight:700;color:#334155;max-width:${cardWidth - 4}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
           ${subMeta || node.nik}
         </div>
-        ${toggleBtnHtml ? `<div style="margin-top:4px;">${toggleBtnHtml}</div>` : ''}
+        ${toggleBtnHtml ? `<div style="margin-top:5px;">${toggleBtnHtml}</div>` : ''}
+      </div>
+    `;
+  }
+
+  function buildSalesmanWithOptionalDriverHtml(node, animDelaySec = 0) {
+    const srMarkup = buildRosetteNodeMarkup(node, '', animDelaySec, false);
+    const driverName = String(node.driver || '').trim();
+    if (!driverName || driverName === '-' || driverName === '0') {
+      return srMarkup;
+    }
+
+    const driverNode = {
+      nik: node.nikDriver || '-',
+      parentNikForEdit: node.nik,
+      name: driverName,
+      position: 'DRIVER',
+      unit: node.unit || 'VAN'
+    };
+    const driverMarkup = buildRosetteNodeMarkup(driverNode, '', animDelaySec + 0.25, true);
+
+    return `
+      <div class="qorg-sr-driver-pair">
+        ${srMarkup}
+        <div class="qorg-pair-link" title="Driver untuk ${node.name}"></div>
+        ${driverMarkup}
       </div>
     `;
   }
@@ -673,7 +772,7 @@
 
     const toggleBtnHtml = hasChildren
       ? `<button type="button" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); toggleOrgChartNode('${escNik}')"
-           style="padding:1px 9px;border-radius:9999px;background:#FFFFFF;border:1.5px solid #94A3B8;font-size:8.5px;font-weight:800;color:#1E3A5F;box-shadow:0 2px 4px rgba(0,0,0,0.08);cursor:pointer;">
+           style="padding:2px 10px;border-radius:9999px;background:#FFFFFF;border:1.5px solid #64748B;font-size:9.5px;font-weight:800;color:#1E3A5F;box-shadow:0 2px 5px rgba(0,0,0,0.12);cursor:pointer;">
            ${isCollapsed ? `+ Expand (${node.children.length})` : `− Hide (${node.children.length})`}
          </button>`
       : '';
@@ -681,11 +780,11 @@
     let childrenHtml = '';
     if (hasChildren && !isCollapsed) {
       const allChildrenAreLeaves = node.children.every(ch => !ch.children || ch.children.length === 0);
-      if (allChildrenAreLeaves && node.children.length >= 2) {
+      if (allChildrenAreLeaves) {
         childrenHtml = `
-          <div class="qorg-leaf-grid-wrap">
-            <div class="qorg-leaf-grid">
-              ${node.children.map((ch, idx) => buildRosetteNodeMarkup(ch, '', (idx % 6) * 0.35)).join('')}
+          <div class="qorg-leaf-stack-wrap">
+            <div class="qorg-leaf-stack">
+              ${node.children.map((ch, idx) => buildSalesmanWithOptionalDriverHtml(ch, (idx % 6) * 0.3)).join('')}
             </div>
           </div>
         `;
@@ -696,7 +795,7 @@
 
     return `
       <li>
-        ${buildRosetteNodeMarkup(node, toggleBtnHtml, (depthIdx % 5) * 0.4)}
+        ${buildRosetteNodeMarkup(node, toggleBtnHtml, (depthIdx % 5) * 0.35, false)}
         ${childrenHtml}
       </li>
     `;
@@ -770,7 +869,7 @@
       const mouseY = e.clientY - rect.top;
 
       const delta = e.deltaY < 0 ? 0.08 : -0.08;
-      const nextScale = Math.min(1.6, Math.max(0.32, Number((orgChartScale + delta).toFixed(2))));
+      const nextScale = Math.min(1.8, Math.max(0.32, Number((orgChartScale + delta).toFixed(2))));
       if (nextScale === orgChartScale) return;
 
       const ratio = nextScale / orgChartScale;
@@ -822,7 +921,7 @@
         <div class="qorg-4d-viewport" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#27486B;">
           <div class="qorg-corner-curve"></div>
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#27486B] animate-spin"></div>
-          <div style="font-size:11.5px;font-weight:800;letter-spacing:0.04em;">MEMUAT STRUKTUR ORGANISASI...</div>
+          <div style="font-size:12px;font-weight:800;letter-spacing:0.04em;">MEMUAT STRUKTUR ORGANISASI...</div>
         </div>
       `;
     }
@@ -841,34 +940,31 @@
 
       host.innerHTML = `
         <div id="qorgViewportWrap" class="qorg-4d-viewport">
-          <!-- Aksen lengkung biru sudut kiri atas seperti referensi -->
           <div class="qorg-corner-curve"></div>
-          <div style="position:absolute;top:16px;left:22px;z-index:10;color:#FFFFFF;pointer-events:none;line-height:1.05;">
+          <div style="position:absolute;top:15px;left:20px;z-index:10;color:#FFFFFF;pointer-events:none;line-height:1.05;">
             <div style="font-size:18px;font-weight:900;letter-spacing:-0.02em;">Q-MAPS</div>
             <div style="font-size:11px;font-weight:700;opacity:0.9;">organization</div>
             <div style="font-size:8px;opacity:0.75;margin-top:2px;">by KTNG AMO</div>
           </div>
 
-          <!-- Floating HUD Controls -->
-          <div onmousedown="event.stopPropagation()" style="position:absolute;top:12px;right:14px;z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:rgba(255,255,255,0.92);backdrop-filter:blur(6px);border:1px solid #CBD5E1;border-radius:9999px;padding:4px 12px;box-shadow:0 4px 14px rgba(15,23,42,0.12);font-size:10px;color:#1E293B;">
-            <span style="padding:1px 7px;border-radius:9999px;background:#DCFCE7;border:1px solid #86EFAC;color:#166534;font-weight:800;font-size:9px;">${srcTag}</span>
+          <div onmousedown="event.stopPropagation()" style="position:absolute;top:12px;right:14px;z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:rgba(255,255,255,0.94);backdrop-filter:blur(6px);border:1px solid #CBD5E1;border-radius:9999px;padding:4px 12px;box-shadow:0 4px 14px rgba(15,23,42,0.12);font-size:10.5px;color:#1E293B;">
+            <span style="padding:1px 8px;border-radius:9999px;background:#DCFCE7;border:1px solid #86EFAC;color:#166534;font-weight:800;font-size:9.5px;">${srcTag}</span>
             <span>Personil: <b style="color:#27486B;">${users.length}</b></span>
             <span style="color:#CBD5E1;">|</span>
-            <button type="button" onclick="zoomOrgChart(-0.12)" style="padding:1px 7px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">−</button>
-            <span id="qorgZoomBadge" style="font-family:monospace;font-weight:800;color:#27486B;width:38px;text-align:center;">100%</span>
-            <button type="button" onclick="zoomOrgChart(0.12)" style="padding:1px 7px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">+</button>
-            <button type="button" onclick="fitOrgChartToFrame(true)" style="padding:2px 9px;background:#27486B;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Pas di Layar</button>
-            <button type="button" onclick="expandAllOrgNodes()" style="padding:2px 9px;background:#0D9488;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Expand All</button>
-            <button type="button" onclick="collapseAllOrgNodes()" style="padding:2px 9px;background:#D97706;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Collapse</button>
-            <button type="button" onclick="loadAndRenderOrgChart(true, true)" style="padding:2px 9px;background:#0284C7;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">↻ Sync Sheet</button>
-            <button type="button" onclick="toggleOrgFullScreen()" style="padding:2px 9px;background:#334155;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">${isFs ? 'Exit Fullscreen' : 'Fullscreen'}</button>
+            <button type="button" onclick="zoomOrgChart(-0.12)" style="padding:1px 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">−</button>
+            <span id="qorgZoomBadge" style="font-family:monospace;font-weight:800;color:#27486B;width:40px;text-align:center;">100%</span>
+            <button type="button" onclick="zoomOrgChart(0.12)" style="padding:1px 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:9999px;color:#1E293B;font-weight:800;cursor:pointer;">+</button>
+            <button type="button" onclick="fitOrgChartToFrame(true)" style="padding:2px 10px;background:#27486B;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Fit To Frame</button>
+            <button type="button" onclick="expandAllOrgNodes()" style="padding:2px 10px;background:#0D9488;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Expand All</button>
+            <button type="button" onclick="collapseAllOrgNodes()" style="padding:2px 10px;background:#D97706;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">Collapse</button>
+            <button type="button" onclick="loadAndRenderOrgChart(true, true)" style="padding:2px 10px;background:#0284C7;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">↻ Sync Sheet</button>
+            <button type="button" onclick="toggleOrgFullScreen()" style="padding:2px 10px;background:#334155;border:none;border-radius:9999px;color:#FFF;font-weight:800;cursor:pointer;">${isFs ? 'Exit Fullscreen' : 'Fullscreen'}</button>
           </div>
 
-          <div style="position:absolute;bottom:8px;right:12px;z-index:30;padding:3px 10px;border-radius:9999px;background:rgba(255,255,255,0.85);border:1px solid #CBD5E1;font-size:9.5px;color:#475569;pointer-events:none;">
+          <div style="position:absolute;bottom:8px;right:12px;z-index:30;padding:3px 10px;border-radius:9999px;background:rgba(255,255,255,0.88);border:1px solid #CBD5E1;font-size:9.5px;color:#475569;pointer-events:none;">
             🖱️ Tarik kanvas untuk geser • Scroll untuk Zoom • Klik 2x lencana untuk Edit
           </div>
 
-          <!-- Draggable 4D Rosette Stage -->
           <div id="qorgTreeStage" class="qorg-tree">
             <ul>${roots.map((r, i) => renderOrgNodeHtml(r, i)).join('')}</ul>
           </div>
@@ -911,7 +1007,7 @@
 
   window.zoomOrgChart = function(delta) {
     const vp = document.getElementById('qorgViewportWrap');
-    const nextScale = Math.min(1.6, Math.max(0.32, Number((orgChartScale + delta).toFixed(2))));
+    const nextScale = Math.min(1.8, Math.max(0.32, Number((orgChartScale + delta).toFixed(2))));
     if (vp) {
       const cx = vp.clientWidth / 2;
       const cy = vp.clientHeight / 2;
@@ -933,15 +1029,15 @@
     const vpW = vp.clientWidth || 1000;
     const vpH = vp.clientHeight || 560;
 
-    const padX = 32;
+    const padX = 24;
     const padTop = 52;
-    const padBottom = 28;
+    const padBottom = 22;
     const availW = Math.max(200, vpW - padX);
     const availH = Math.max(200, vpH - padTop - padBottom);
 
     const scaleX = availW / treeW;
     const scaleY = availH / treeH;
-    orgChartScale = Math.min(1.05, Math.max(0.32, Number(Math.min(scaleX, scaleY).toFixed(3))));
+    orgChartScale = Math.min(1.15, Math.max(0.38, Number(Math.min(scaleX, scaleY).toFixed(3))));
 
     const scaledW = treeW * orgChartScale;
     const scaledH = treeH * orgChartScale;

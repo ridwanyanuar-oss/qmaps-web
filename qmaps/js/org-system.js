@@ -4,6 +4,9 @@
 
   let orgTblRaw = [];
   let orgTblFiltered = [];
+  let orgChartScale = 1;
+  let orgChartPan = { x: 0, y: 0 };
+  const collapsedNodes = new Set();
   const PERM_STORAGE_KEY = 'qmaps_user_permissions_v1';
 
   const ORG_TBL_COLS = [
@@ -36,7 +39,70 @@
     { label: 'Account Status', width: 108 }
   ];
 
-  // Suntikkan HTML Modal Edit/Tambah User secara otomatis saat modul dimuat
+  // =========================================================================
+  // CSS & MODAL INJECTION
+  // =========================================================================
+  function ensureOrgChartStyles() {
+    if (document.getElementById('qmapsOrgTreeStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'qmapsOrgTreeStyles';
+    st.textContent = `
+      .qorg-tree ul {
+        padding-top: 18px;
+        position: relative;
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+      }
+      .qorg-tree li {
+        text-align: center;
+        list-style-type: none;
+        position: relative;
+        padding: 18px 4px 0 4px;
+      }
+      .qorg-tree li::before, .qorg-tree li::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 50%;
+        border-top: 2px solid #94A3B8;
+        width: 50%;
+        height: 18px;
+      }
+      .qorg-tree li::after {
+        right: auto;
+        left: 50%;
+        border-left: 2px solid #94A3B8;
+      }
+      .qorg-tree li:only-child::after, .qorg-tree li:only-child::before {
+        display: none;
+      }
+      .qorg-tree li:only-child {
+        padding-top: 0;
+      }
+      .qorg-tree li:first-child::before, .qorg-tree li:last-child::after {
+        border: 0 none;
+      }
+      .qorg-tree li:last-child::before {
+        border-right: 2px solid #94A3B8;
+        border-radius: 0 5px 0 0;
+      }
+      .qorg-tree li:first-child::after {
+        border-radius: 5px 0 0 0;
+      }
+      .qorg-tree ul ul::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 50%;
+        border-left: 2px solid #94A3B8;
+        width: 0;
+        height: 18px;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
   function ensureOrgEditModalInjected() {
     if (document.getElementById('orgEditModal')) return;
     const modalHtml = `
@@ -122,6 +188,266 @@
     if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
   }
 
+  // =========================================================================
+  // FETCH SHARED DATA DARI CLOUDFLARE D1
+  // =========================================================================
+  async function fetchOrgStructureUsers(forceRefresh = false) {
+    if (!forceRefresh && orgTblRaw.length > 0) return orgTblRaw;
+    const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const json = await resp.json();
+    const d1Rows = Array.isArray(json.users) ? json.users : [];
+    const savedPerms = loadSavedPerms();
+
+    orgTblRaw = d1Rows.map(row => {
+      const item = { ...row };
+      if (!readColVal(item, ['chanel', 'channel'])) {
+        const pos = readColVal(item, ['position']).toUpperCase();
+        if (pos.includes('-')) item.chanel = pos.split('-')[1] || '';
+      }
+      const nik = readColVal(item, ['nik']);
+      const def = getDefaultPermsForPos(readColVal(item, ['position']));
+      item._perms = savedPerms[nik] ? { ...def, ...savedPerms[nik] } : def;
+      return item;
+    });
+    return orgTblRaw;
+  }
+
+  // =========================================================================
+  // ORG CHART & REPORTING LINE ENGINE ([SYSMA001M1])
+  // =========================================================================
+  function getPositionBadgeStyle(posRaw) {
+    const p = String(posRaw || '').toUpperCase().trim();
+    if (p.includes('AREA MANAGER')) return { header: 'bg-[#1E3A8A] text-white', border: 'border-blue-700', pill: 'bg-blue-100 text-blue-800' };
+    if (p.includes('CHIEF ADMIN') || p === 'FMS') return { header: 'bg-[#0F766E] text-white', border: 'border-teal-700', pill: 'bg-teal-100 text-teal-800' };
+    if (p === 'HOD') return { header: 'bg-[#B45309] text-white', border: 'border-amber-700', pill: 'bg-amber-100 text-amber-800' };
+    if (p.startsWith('SPV')) return { header: 'bg-[#0369A1] text-white', border: 'border-sky-700', pill: 'bg-sky-100 text-sky-800' };
+    return { header: 'bg-[#334155] text-white', border: 'border-slate-400', pill: 'bg-slate-100 text-slate-700' };
+  }
+
+  function buildOrgHierarchyTree(users) {
+    const nodeMap = new Map();
+    users.forEach(u => {
+      const nik = readColVal(u, ['nik']);
+      if (!nik) return;
+      nodeMap.set(nik, {
+        nik,
+        nikLeader: readColVal(u, ['nik_leader', 'nikLeader']),
+        name: readColVal(u, ['name_sr', 'name']) || nik,
+        position: readColVal(u, ['position']) || '-',
+        amo: readColVal(u, ['amo']),
+        wh: readColVal(u, ['wh']),
+        chanel: readColVal(u, ['chanel', 'channel']),
+        region: readColVal(u, ['region']),
+        unit: readColVal(u, ['unit']),
+        driver: readColVal(u, ['driver']),
+        profileUrl: readColVal(u, ['profile_url', 'profileUrl']),
+        raw: u,
+        children: []
+      });
+    });
+
+    const roots = [];
+    nodeMap.forEach(node => {
+      if (node.nikLeader && node.nikLeader !== node.nik && nodeMap.has(node.nikLeader)) {
+        nodeMap.get(node.nikLeader).children.push(node);
+      } else {
+        roots.push(node);
+      }
+    });
+
+    const sortNodes = (arr) => {
+      arr.sort((a, b) => {
+        const rDiff = getOrgTableSortRank(a.raw) - getOrgTableSortRank(b.raw);
+        if (rDiff !== 0) return rDiff;
+        return a.name.localeCompare(b.name);
+      });
+      arr.forEach(n => sortNodes(n.children));
+    };
+    sortNodes(roots);
+    return roots;
+  }
+
+  function renderOrgNodeHtml(node) {
+    const style = getPositionBadgeStyle(node.position);
+    const hasChildren = node.children && node.children.length > 0;
+    const isCollapsed = collapsedNodes.has(node.nik);
+    const escNik = node.nik.replace(/'/g, "\\'");
+
+    const avatarHtml = /^https?:\/\//i.test(node.profileUrl)
+      ? `<img src="${node.profileUrl}" alt="${node.name}" class="w-8 h-8 rounded-full object-cover border border-white/80 shrink-0" />`
+      : `<div class="w-8 h-8 rounded-full bg-white/20 text-white font-extrabold text-[11px] flex items-center justify-center shrink-0">${(node.name || 'U').slice(0, 2).toUpperCase()}</div>`;
+
+    const metaTags = [node.wh, node.region, node.chanel, node.unit].filter(Boolean);
+
+    const childrenHtml = (hasChildren && !isCollapsed)
+      ? `<ul>${node.children.map(ch => renderOrgNodeHtml(ch)).join('')}</ul>`
+      : '';
+
+    const toggleBtnHtml = hasChildren
+      ? `<button type="button" onclick="event.stopPropagation(); toggleOrgChartNode('${escNik}')"
+           class="mt-1 px-2 py-0.5 rounded-full bg-slate-100 hover:bg-sky-100 border border-slate-300 text-[9px] font-extrabold text-slate-700 cursor-pointer">
+           ${isCollapsed ? `+ Expand (${node.children.length})` : `− Hide (${node.children.length})`}
+         </button>`
+      : '';
+
+    return `
+      <li>
+        <div ondblclick="openOrgEditModal('${escNik}')" title="Klik 2x untuk edit data ${node.name}"
+          class="inline-block w-48 bg-white border-2 ${style.border} rounded-md shadow-sm hover:shadow-md transition-shadow text-left overflow-hidden cursor-pointer select-none">
+          <div class="${style.header} px-2.5 py-1.5 flex items-center gap-2">
+            ${avatarHtml}
+            <div class="min-w-0 flex-1">
+              <div class="text-[9px] font-extrabold uppercase tracking-wider opacity-90 truncate">${node.position}</div>
+              <div class="text-[11px] font-extrabold leading-tight truncate">${node.name}</div>
+            </div>
+          </div>
+          <div class="px-2.5 py-1.5 bg-white text-[9.5px] space-y-1">
+            <div class="flex items-center justify-between text-slate-500 font-mono">
+              <span>NIK: <b class="text-slate-800">${node.nik}</b></span>
+              ${node.amo ? `<span class="font-bold text-[#2B547E] truncate max-w-[85px]">${node.amo}</span>` : ''}
+            </div>
+            ${metaTags.length > 0 ? `<div class="flex flex-wrap gap-1">${metaTags.map(t => `<span class="px-1.5 py-0.2 rounded-xs font-bold text-[8.5px] ${style.pill}">${t}</span>`).join('')}</div>` : ''}
+            ${node.driver ? `<div class="text-[9px] text-slate-600 truncate">🚚 Driver: <b>${node.driver}</b></div>` : ''}
+            ${toggleBtnHtml ? `<div class="text-center pt-0.5">${toggleBtnHtml}</div>` : ''}
+          </div>
+        </div>
+        ${childrenHtml}
+      </li>
+    `;
+  }
+
+  function applyOrgChartTransform() {
+    const stage = document.getElementById('qorgTreeStage');
+    if (stage) {
+      stage.style.transform = `translate(${orgChartPan.x}px, ${orgChartPan.y}px) scale(${orgChartScale})`;
+      stage.style.transformOrigin = 'top center';
+    }
+    const zoomLbl = document.getElementById('qorgZoomBadge');
+    if (zoomLbl) zoomLbl.textContent = `${Math.round(orgChartScale * 100)}%`;
+  }
+
+  function getOrgChartHostContainer() {
+    const sec = document.getElementById('tab-org-chart');
+    if (!sec) return null;
+    // Cari elemen kanvas yang ada di index.html atau gunakan child kedua di bawah toolbar
+    let host = document.getElementById('orgChartCanvas') ||
+               document.getElementById('orgChartContainer') ||
+               document.getElementById('orgChartViewport') ||
+               sec.querySelector('.overflow-auto, .overflow-hidden.bg-white, .flex-1.bg-white');
+    if (!host && sec.children.length >= 2) {
+      host = sec.children[1];
+    }
+    return host;
+  }
+
+  window.loadAndRenderOrgChart = async function(forceRefresh = false) {
+    ensureOrgChartStyles();
+    const host = getOrgChartHostContainer();
+    if (!host) return;
+
+    host.innerHTML = `
+      <div class="w-full h-full min-h-[360px] flex flex-col items-center justify-center gap-2 text-[#2B547E]">
+        <div class="w-8 h-8 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
+        <div class="text-[11px] font-bold">Memuat Struktur Organisasi & Reporting Line...</div>
+      </div>
+    `;
+
+    try {
+      const users = await fetchOrgStructureUsers(forceRefresh);
+      const roots = buildOrgHierarchyTree(users);
+
+      if (roots.length === 0) {
+        host.innerHTML = `<div class="w-full h-full min-h-[320px] flex items-center justify-center text-slate-400 text-[11px] font-semibold">Data struktur organisasi kosong.</div>`;
+        return;
+      }
+
+      host.innerHTML = `
+        <div id="qorgViewportWrap" class="relative w-full h-full min-h-[380px] overflow-auto bg-[#F8FAFC] p-4 select-none cursor-grab">
+          <div class="sticky top-0 left-0 z-20 inline-flex items-center gap-1.5 bg-white/95 border border-slate-300 rounded-xs px-2 py-1 shadow-xs text-[10px] mb-2">
+            <span class="font-bold text-slate-600">Total Personil: <b class="text-[#2B547E]">${users.length}</b></span>
+            <span class="text-slate-300">|</span>
+            <button type="button" onclick="zoomOrgChart(-0.1)" class="px-1.5 py-0.2 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xs font-extrabold cursor-pointer">−</button>
+            <span id="qorgZoomBadge" class="font-mono font-bold text-slate-700 w-10 text-center">100%</span>
+            <button type="button" onclick="zoomOrgChart(0.1)" class="px-1.5 py-0.2 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xs font-extrabold cursor-pointer">+</button>
+            <button type="button" onclick="fitOrgChartToFrame()" class="px-2 py-0.2 bg-[#2B547E] text-white rounded-xs font-bold cursor-pointer">Reset View</button>
+          </div>
+          <div id="qorgTreeStage" class="qorg-tree inline-block min-w-full transition-transform duration-150">
+            <ul>${roots.map(r => renderOrgNodeHtml(r)).join('')}</ul>
+          </div>
+        </div>
+      `;
+
+      // Hubungkan tombol header di index.html jika belum memiliki handler
+      const sec = document.getElementById('tab-org-chart');
+      if (sec) {
+        sec.querySelectorAll('button').forEach(btn => {
+          const txt = btn.textContent.trim().toLowerCase();
+          if (txt === 'expand all' && !btn.onclick) btn.onclick = window.expandAllOrgNodes;
+          else if (txt === 'collapse' && !btn.onclick) btn.onclick = window.collapseAllOrgNodes;
+          else if (txt.includes('full screen') && !btn.onclick) btn.onclick = window.toggleOrgFullScreen;
+        });
+      }
+
+      applyOrgChartTransform();
+    } catch (err) {
+      host.innerHTML = `<div class="w-full h-full min-h-[320px] flex items-center justify-center text-rose-600 text-[11px] font-bold">Gagal memuat bagan organisasi: ${err.message}</div>`;
+    }
+  };
+
+  window.toggleOrgChartNode = function(nik) {
+    if (collapsedNodes.has(nik)) collapsedNodes.delete(nik);
+    else collapsedNodes.add(nik);
+    window.loadAndRenderOrgChart(false);
+  };
+
+  window.expandAllOrgNodes = function() {
+    collapsedNodes.clear();
+    window.loadAndRenderOrgChart(false);
+  };
+
+  window.collapseAllOrgNodes = function() {
+    orgTblRaw.forEach(u => {
+      const pos = readColVal(u, ['position']).toUpperCase();
+      const nik = readColVal(u, ['nik']);
+      if (nik && (pos === 'HOD' || pos.startsWith('SPV'))) {
+        collapsedNodes.add(nik);
+      }
+    });
+    window.loadAndRenderOrgChart(false);
+  };
+
+  window.zoomOrgChart = function(delta) {
+    orgChartScale = Math.min(1.6, Math.max(0.35, Number((orgChartScale + delta).toFixed(2))));
+    applyOrgChartTransform();
+  };
+
+  window.fitOrgChartToFrame = function() {
+    orgChartPan = { x: 0, y: 0 };
+    const vp = document.getElementById('qorgViewportWrap');
+    const stage = document.getElementById('qorgTreeStage');
+    if (vp && stage && stage.scrollWidth > 0 && vp.clientWidth > 0) {
+      const ratio = vp.clientWidth / stage.scrollWidth;
+      orgChartScale = ratio < 1 ? Math.max(0.45, Number(ratio.toFixed(2))) : 1;
+    } else {
+      orgChartScale = 1;
+    }
+    applyOrgChartTransform();
+  };
+
+  window.toggleOrgFullScreen = function() {
+    const sec = document.getElementById('tab-org-chart');
+    if (!sec) return;
+    if (!document.fullscreenElement) {
+      sec.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+
+  // =========================================================================
+  // PERMISSIONS & MODULE NAVIGATION
+  // =========================================================================
   window.toggleOrgAccessPerm = function(nik, field, val) {
     const item = orgTblRaw.find(u => readColVal(u, ['nik']) === String(nik));
     if (!item || !item._perms) return;
@@ -166,8 +492,9 @@
   };
 
   window.openOrgChartModule = function() {
+    ensureOrgEditModalInjected();
     window.closeOrgTableModule();
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail'].forEach(id => {
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     });
@@ -182,8 +509,8 @@
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SYSMA001M1] System Manager > Organization Structure & Reporting Line.';
 
-    if (typeof loadAndRenderOrgChart === 'function') loadAndRenderOrgChart();
-    if (typeof fitOrgChartToFrame === 'function') setTimeout(fitOrgChartToFrame, 80);
+    window.loadAndRenderOrgChart(false);
+    setTimeout(window.fitOrgChartToFrame, 120);
   };
 
   window.closeOrgTableModule = function() {
@@ -194,7 +521,7 @@
   window.openUserManagementModule = function() {
     ensureOrgEditModalInjected();
     window.closeOrgChartModule();
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail'].forEach(id => {
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     });
@@ -212,6 +539,9 @@
     window.runOrgTableInquiry(false);
   };
 
+  // =========================================================================
+  // USER MANAGEMENT TABLE ([SYSMA002M1])
+  // =========================================================================
   window.runOrgTableInquiry = async function(notify = true) {
     const tbody = document.getElementById('orgTblBody');
     const btn = document.getElementById('orgTblInquiryBtn');
@@ -223,24 +553,7 @@
     }
 
     try {
-      const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-
-      const json = await resp.json();
-      const d1Rows = Array.isArray(json.users) ? json.users : [];
-      const savedPerms = loadSavedPerms();
-
-      orgTblRaw = d1Rows.map(row => {
-        const item = { ...row };
-        if (!readColVal(item, ['chanel', 'channel'])) {
-          const pos = readColVal(item, ['position']).toUpperCase();
-          if (pos.includes('-')) item.chanel = pos.split('-')[1] || '';
-        }
-        const nik = readColVal(item, ['nik']);
-        const def = getDefaultPermsForPos(readColVal(item, ['position']));
-        item._perms = savedPerms[nik] ? { ...def, ...savedPerms[nik] } : def;
-        return item;
-      });
+      await fetchOrgStructureUsers(true);
 
       const accessWidth = ACCESS_COLS.reduce((sum, c) => sum + c.width, 0);
       const tbl = document.getElementById('orgTblGrid');
@@ -513,6 +826,9 @@
 
       window.closeOrgEditModal();
       await window.runOrgTableInquiry(false);
+      if (document.getElementById('tab-org-chart')?.classList.contains('flex')) {
+        await window.loadAndRenderOrgChart(false);
+      }
       if (typeof showToast === 'function') {
         showToast(isNewUser ? 'User baru ditambahkan ke D1!' : 'Data diperbarui di D1!', 'success');
       }

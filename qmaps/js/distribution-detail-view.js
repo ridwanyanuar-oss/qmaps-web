@@ -1,12 +1,23 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> DISTRIBUTION DETAIL VIEW (COMPACT + TSPM ACTIVE + NPL)
+// QMAPS MODULE: REPORT MNT. -> DISTRIBUTION DETAIL VIEW (ULTRA-COMPACT + NPL FIRST + TSPM->PARTNER)
 // File: qmaps/js/distribution-detail-view.js
 // Data Source: Master Customer API (Cust Detail Inquiry) + sales_YYYY-MM.json
 // =========================================================================
 (function () {
   window.__QMAPS_DISTRIBUTION_DETAIL_LOADED__ = true;
 
-  const ROW_HEIGHT_PX = 26;
+  const ROW_HEIGHT_PX = 28;
+
+  // Lebar kolom super-rapat (~40% lebih hemat ruang) dengan text wrap sejajar Summary & Detail
+  const COL_W = {
+    wh: 64,
+    ch: 38,
+    region: 50,      // Total kiri: 64 + 38 + 50 = 152px
+    sumWh: 102,      // 64 + 38 = 102px
+    sumMaster: 50,   // Total kiri summary: 102 + 50 = 152px
+    metric: 48,      // % Outlet Active, % TSPM Active, Dropsize (Pack)
+    brand: 54        // Kolom Brand wrap
+  };
 
   const SALES_FALLBACK_HEADERS = [
     'Ws. Name', 'CH', 'Region', 'Sales Date', 'Customer Code',
@@ -19,12 +30,12 @@
     masterLoaded: false,
     manifestMonths: [],
     salesByMonthCache: {},       // { '2026-12': [normalizedRows...] }
-    brandLaunchMeta: {},         // { 'BRAND_KEY': { brandName, firstDate, firstYm, ageDays, status: 'Existing'|'Npl' } }
+    brandLaunchMeta: {},         // { 'BRAND_KEY': { brandName, factory, firstDate, firstYm, ageDays, status: 'Existing'|'Npl' } }
     brandLaunchScanned: false,
     latestRefDate: null,
     summaryRows: [],             // [Banjarmasin_WH, Batulicin_WH, Hulu Sungai_WH, TOTAL ALL WH]
     tableRows: [],
-    activeBrandCols: [],         // [{ brandKey, brandName, status, firstYm, firstDate, totalPack }]
+    activeBrandCols: [],         // [{ brandKey, brandName, factory, status, firstYm, firstDate, totalPack }]
     intelligence: null,
     hasQueried: false,
     isAssistantOpen: false,
@@ -48,7 +59,7 @@
   };
 
   // =========================================================================
-  // 1. HELPER NORMALISASI, PENGECUALIAN KA_WH & URUTAN WAREHOUSE BAKU
+  // 1. HELPER NORMALISASI, PENGECUALIAN KA_WH & URUTAN WAREHOUSE/FACTORY BAKU
   // =========================================================================
   function getFieldLoose(obj, candidates, fallback = '') {
     if (!obj || typeof obj !== 'object') return fallback;
@@ -103,6 +114,13 @@
     const rB = getWarehouseSortRank(whB);
     if (rA !== rB) return rA - rB;
     return String(whA || '').localeCompare(String(whB || ''));
+  }
+
+  function getFactorySortRank(factoryRaw) {
+    const f = String(factoryRaw || '').toUpperCase().trim();
+    if (f.includes('TSPM')) return 1;
+    if (f.includes('PARTNER')) return 2;
+    return 3;
   }
 
   function normalizeChKey(chRaw) {
@@ -251,7 +269,6 @@
 
     let rawList = [];
 
-    // Ambil data lengkap (includeRaw=1) dari Master Customer (Cust Detail Inquiry)
     for (const url of [
       'https://ktng.asia/api/customers?limit=15000&includeRaw=1&all=1',
       'https://ktng.asia/api/customers?limit=10000&includeRaw=1&all=1'
@@ -353,12 +370,18 @@
           distState.brandLaunchMeta[r.brandKey] = {
             brandKey: r.brandKey,
             brandName: r.brandName,
+            factory: r.factory || 'TSPM',
             firstDate: candidateDate,
             firstYm: candidateDate.slice(0, 7)
           };
-        } else if (candidateDate < existing.firstDate) {
-          existing.firstDate = candidateDate;
-          existing.firstYm = candidateDate.slice(0, 7);
+        } else {
+          if (candidateDate < existing.firstDate) {
+            existing.firstDate = candidateDate;
+            existing.firstYm = candidateDate.slice(0, 7);
+          }
+          if ((!existing.factory || existing.factory === '-') && r.factory) {
+            existing.factory = r.factory;
+          }
         }
       }
     }
@@ -616,7 +639,6 @@
 
     const existingBrands = brandSummary.filter(b => b.status === 'Existing');
 
-    // Pastikan SELURUH NPL selalu masuk dalam highlight Analytical Assistant
     const allNplKeys = new Set();
     const nplBrands = [];
 
@@ -633,6 +655,7 @@
         nplBrands.push({
           brandKey: meta.brandKey,
           brandName: meta.brandName,
+          factory: meta.factory || 'TSPM',
           status: 'Npl',
           firstYm: meta.firstYm,
           firstDate: meta.firstDate,
@@ -805,7 +828,6 @@
       </div>
     `).join('');
 
-    // Panel 2: Tampilkan SELURUH NPL di urutan teratas sebagai Highlight, diikuti Top Existing
     const highlightedList = [
       ...intel.nplBrands,
       ...intel.existingBrands.slice(0, 12)
@@ -816,7 +838,7 @@
       const cardBorder = isNpl ? 'border-amber-400/60 bg-amber-950/35' : 'border-slate-800 bg-slate-900/85';
       const badge = isNpl
         ? `<span class="px-1.5 py-0.2 rounded-xs bg-amber-400 text-slate-950 text-[8.5px] font-extrabold">HIGHLIGHT NPL • Sejak ${b.firstYm}</span>`
-        : `<span class="px-1.5 py-0.2 rounded-xs bg-slate-700 text-slate-200 text-[8.5px] font-bold">Existing</span>`;
+        : `<span class="px-1.5 py-0.2 rounded-xs bg-slate-700 text-slate-200 text-[8.5px] font-bold">Existing (${b.factory || '-'})</span>`;
       return `
         <div class="border ${cardBorder} rounded-md px-2.5 py-1.5">
           <div class="flex items-center justify-between gap-1">
@@ -1050,7 +1072,6 @@
     const colGap = 16;
     const colW = (W - 48 - colGap * 2) / 3;
 
-    // Kolom 1: Warehouse
     const c1X = 24;
     drawDistRoundedRect(ctx, c1X, colY, colW, colH, 14);
     ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
@@ -1109,7 +1130,6 @@
       ctx.fillText(`Master: ${w.masterOutlets.toLocaleString('id-ID')} (WS: ${w.wsOutlets} | NON WS: ${w.nonWsOutlets})`, c1X + 30, cardY + 86);
     });
 
-    // Kolom 2: Highlight Semua NPL & Brand Distribution
     const c2X = c1X + colW + colGap;
     drawDistRoundedRect(ctx, c2X, colY, colW, colH, 14);
     ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
@@ -1146,8 +1166,8 @@
       ctx.fillText(`${b.avgDistPct.toFixed(1).replace('.', ',')}%`, c2X + colW - 28, cardY + 24);
       ctx.textAlign = 'left';
 
-      const pillTxt = isNpl ? `HIGHLIGHT NPL • Sejak ${b.firstYm}` : 'Existing';
-      drawDistRoundedRect(ctx, c2X + 28, cardY + 35, isNpl ? 175 : 68, 20, 4);
+      const pillTxt = isNpl ? `HIGHLIGHT NPL • Sejak ${b.firstYm}` : `Existing (${b.factory || '-'})`;
+      drawDistRoundedRect(ctx, c2X + 28, cardY + 35, isNpl ? 175 : 108, 20, 4);
       ctx.fillStyle = isNpl ? '#fbbf24' : 'rgba(100, 116, 139, 0.35)';
       ctx.fill();
       ctx.fillStyle = isNpl ? '#0f172a' : '#e2e8f0';
@@ -1161,7 +1181,6 @@
       ctx.textAlign = 'left';
     });
 
-    // Kolom 3: Fokus Ekspansi Outlet
     const c3X = c2X + colW + colGap;
     drawDistRoundedRect(ctx, c3X, colY, colW, colH, 14);
     ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
@@ -1270,7 +1289,7 @@
   };
 
   // =========================================================================
-  // 7. INJECT WORKSPACE SECTION: DISTRIBUTION DETAIL VIEW (TANPA FILTER WEEK)
+  // 7. INJECT WORKSPACE SECTION: DISTRIBUTION DETAIL VIEW
   // =========================================================================
   function injectDistributionDetailSection() {
     if (document.getElementById('tab-distdetail')) return;
@@ -1305,11 +1324,8 @@
         </div>
       </div>
 
-      <!-- Filter Box 4x2:
-           Baris 1: Wh | Ch | Month | Start Date
-           Baris 2: Region (di bawah Wh) | Brand (di bawah Ch) | Status (di bawah Month) | End Date (di bawah Start Date) -->
+      <!-- Filter Box 4x2 -->
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-1.5 text-[10.5px] shrink-0">
-        <!-- BARIS 1 -->
         ${buildDistMultiSelectHtml('wh', 'Wh', true)}
         ${buildDistMultiSelectHtml('ch', 'Ch', false)}
         ${buildDistMultiSelectHtml('month', 'Month', true)}
@@ -1319,7 +1335,6 @@
             class="w-full px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 focus:outline-none focus:border-blue-500" />
         </div>
 
-        <!-- BARIS 2 -->
         ${buildDistMultiSelectHtml('region', 'Region', false)}
         ${buildDistMultiSelectHtml('brand', 'Brand', false)}
         <div class="flex items-center gap-1.5">
@@ -1357,10 +1372,10 @@
         </div>
       </div>
 
-      <!-- TABEL KHUSUS SUMMARY BY WH & SUMMARY TOTAL (TERSEMBUNYI SEBELUM FILTER PERIODE DI-INQUIRY) -->
+      <!-- TABEL KHUSUS SUMMARY BY WH & SUMMARY TOTAL -->
       <div id="distSummarySectionWrap" class="hidden w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs shrink-0">
         <div id="distSummaryScrollWrap" onscroll="syncDistHorizontalScroll('summary')" class="w-full overflow-x-auto overflow-y-hidden">
-          <table class="border-collapse text-[10px] whitespace-nowrap">
+          <table class="table-fixed border-collapse text-[9.5px]">
             <thead id="distSummaryHead" class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none"></thead>
             <tbody id="distSummaryBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
           </table>
@@ -1375,16 +1390,16 @@
           <span id="distShowingLabel" class="ml-1.5 font-semibold text-slate-600">(0 rows loaded)</span>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-[9.5px] font-bold">
-          <span class="text-slate-500">Dist. Rules:</span>
-          <span class="text-emerald-700">■ ≥75% (Excellent)</span>
-          <span class="text-sky-700">■ 50-74% (Good)</span>
-          <span class="text-amber-600">■ 25-49% (Moderate)</span>
-          <span class="text-rose-600">■ &gt;0-24% (Low)</span>
-          <span class="text-slate-400">■ 0% (None)</span>
+          <span class="text-slate-500">Order: NPL First → TSPM → PARTNER | Rules:</span>
+          <span class="text-emerald-700">■ ≥75%</span>
+          <span class="text-sky-700">■ 50-74%</span>
+          <span class="text-amber-600">■ 25-49%</span>
+          <span class="text-rose-600">■ &gt;0-24%</span>
+          <span class="text-slate-400">■ 0%</span>
         </div>
       </div>
 
-      <!-- Frame Tabel Detail Utama (Tersembunyi sebelum filter periode dipilih & di-Inquiry) -->
+      <!-- Frame Tabel Detail Utama -->
       <div id="distDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[180px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="distLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
@@ -1392,7 +1407,7 @@
         </div>
 
         <div id="distTableScrollWrap" onscroll="syncDistHorizontalScroll('detail'); onDistVirtualTableScroll();" class="w-full h-full overflow-x-auto overflow-y-auto">
-          <table class="border-collapse text-[10px] whitespace-nowrap">
+          <table class="table-fixed border-collapse text-[9.5px]">
             <thead id="distTableHead" class="sticky top-0 z-20 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
             <tbody id="distTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
           </table>
@@ -1438,12 +1453,12 @@
       isSummary,
       isGrandTotal,
       masterOutletSet: new Set(),
-      periodActiveOutlets: new Set(),     // Transaksi brand apapun dalam periode terpilih
-      periodTspmOutlets: new Set(),       // Transaksi produk factory TSPM dalam periode terpilih
+      periodActiveOutlets: new Set(),
+      periodTspmOutlets: new Set(),
       totalPackQty: 0,
       totalBio: 0,
-      brandPeriodOutlets: {},             // { brandKey: Set(custCode) dalam periode terpilih }
-      brandCumulativeNplOutlets: {},      // { brandKey: Set(custCode) sejak awal launching s/d akhir periode }
+      brandPeriodOutlets: {},
+      brandCumulativeNplOutlets: {},
       brandPeriodPack: {}
     };
   }
@@ -1454,20 +1469,14 @@
       ? rawMasterSize
       : Math.max(bucket.periodActiveOutlets.size, 1);
 
-    // 1. % Outlet Active: 1x transaksi brand apapun dalam periode = Active
     const activeCount = bucket.periodActiveOutlets.size;
     const pctOutletActive = Math.min(100, (activeCount / effectiveMasterCount) * 100);
 
-    // 2. % TSPM Active: 1x beli produk factory TSPM dalam periode = Active
     const tspmCount = bucket.periodTspmOutlets.size;
     const pctTspmActive = Math.min(100, (tspmCount / effectiveMasterCount) * 100);
 
-    // 3. Dropsize dalam periode terpilih (Total Pack / Outlet Active)
     const dropsizePack = activeCount > 0 ? (bucket.totalPackQty / activeCount) : 0;
 
-    // 4. % Distribution per Brand:
-    //    - Existing (> 3 bln): unique outlet pembeli brand pada periode terpilih / master outlet
-    //    - Npl (<= 3 bln): unique outlet pembeli brand sejak awal launching s/d akhir periode / master outlet
     const brandDistMap = {};
     sortedBrandCols.forEach(bCol => {
       if (bCol.status === 'Npl') {
@@ -1514,7 +1523,6 @@
     const startDate = (document.getElementById('distStartDateInput')?.value || '').trim();
     const endDate = (document.getElementById('distEndDateInput')?.value || '').trim();
 
-    // Tentukan bulan target berdasarkan filter periode
     let targetMonths = [];
     if (selMonth.size > 0) {
       targetMonths = Array.from(selMonth).sort();
@@ -1531,7 +1539,6 @@
 
     const maxPeriodEndIso = endDate || (targetMonths.length > 0 ? `${targetMonths[targetMonths.length - 1]}-31` : '2099-12-31');
 
-    // Untuk Npl, muat semua bulan sejak awal launching brand Npl hingga akhir periode terpilih
     const nplMonthsNeeded = new Set(targetMonths);
     Object.values(distState.brandLaunchMeta).forEach(meta => {
       if (meta.status === 'Npl') {
@@ -1546,7 +1553,6 @@
     const allMonthsToLoad = Array.from(nplMonthsNeeded).sort();
     await Promise.all(allMonthsToLoad.map(ym => loadSingleSalesMonth(ym)));
 
-    // Buat peta cadangan Region -> Warehouse dari transaksi sales jika ada master outlet yang kolom Wh-nya kosong
     const regionToWhMap = {};
     for (const ym of allMonthsToLoad) {
       const sRows = distState.salesByMonthCache[ym] || [];
@@ -1614,6 +1620,7 @@
         const meta = distState.brandLaunchMeta[r.brandKey] || {
           brandKey: r.brandKey,
           brandName: r.brandName,
+          factory: r.factory || 'TSPM',
           firstDate: r.isoDate || `${ym}-01`,
           firstYm: ym,
           status: 'Existing'
@@ -1622,7 +1629,6 @@
         const grp = ensureDetailGroup(r.whDisp, r.ch, r.region);
         const whGrp = ensureWhSummaryGroup(r.whDisp);
 
-        // Akumulasi Npl sejak awal launching s/d akhir periode terpilih
         if (meta.status === 'Npl') {
           const afterLaunch = !meta.firstDate || !r.isoDate || r.isoDate >= meta.firstDate;
           const beforePeriodEnd = !r.isoDate || r.isoDate <= maxPeriodEndIso;
@@ -1636,7 +1642,6 @@
           }
         }
 
-        // Filter periode utama (Month & Start/End Date)
         if (!isInTargetMonth) continue;
         if (startDate && r.isoDate && r.isoDate < startDate) continue;
         if (endDate && r.isoDate && r.isoDate > endDate) continue;
@@ -1654,7 +1659,6 @@
           bkt.totalBio += r.bio;
         });
 
-        // Filter Brand & Status (Existing / Npl) untuk kolom distribusi brand
         if (selBrand.size > 0 && !selBrand.has(r.brandName)) continue;
         if (selStatus && meta.status !== selStatus) continue;
 
@@ -1662,6 +1666,7 @@
           brandGlobalInfo[r.brandKey] = {
             brandKey: r.brandKey,
             brandName: r.brandName,
+            factory: r.factory || meta.factory || 'TSPM',
             status: meta.status,
             firstYm: meta.firstYm,
             firstDate: meta.firstDate
@@ -1688,6 +1693,7 @@
         brandGlobalInfo[meta.brandKey] = {
           brandKey: meta.brandKey,
           brandName: meta.brandName,
+          factory: meta.factory || 'TSPM',
           status: meta.status,
           firstYm: meta.firstYm,
           firstDate: meta.firstDate
@@ -1696,13 +1702,25 @@
       }
     });
 
-    // Urutkan kolom Brand dari penjualan terbanyak ke terendah ke kanan (tanpa teks FAST TO SLOW)
+    // Urutan Wajib Kolom Brand setelah Dropsize:
+    // 1. Brand NPL selalu diletakkan duluan (TSPM -> PARTNER, Fast -> Slow Moving)
+    // 2. Setelahnya Brand Existing dengan urutan:
+    //    - FACTORY TSPM (Fast Moving -> Slow Moving)
+    //    - FACTORY PARTNER (Fast Moving -> Slow Moving)
     const sortedBrandCols = Object.values(brandGlobalInfo)
       .map(b => ({
         ...b,
         totalPack: brandGlobalTotalPack[b.brandKey] || 0
       }))
       .sort((a, b) => {
+        const nplRankA = a.status === 'Npl' ? 1 : 2;
+        const nplRankB = b.status === 'Npl' ? 1 : 2;
+        if (nplRankA !== nplRankB) return nplRankA - nplRankB;
+
+        const facRankA = getFactorySortRank(a.factory);
+        const facRankB = getFactorySortRank(b.factory);
+        if (facRankA !== facRankB) return facRankA - facRankB;
+
         if (Math.abs(b.totalPack - a.totalPack) > 0.01) return b.totalPack - a.totalPack;
         return a.brandName.localeCompare(b.brandName);
       });
@@ -1740,12 +1758,6 @@
   // =========================================================================
   // 9. FORMAT WARNA TEXT PER-BRAND (TERBAIK KE TERJELEK) & RENDER TABEL RAPAT
   // =========================================================================
-  // Rules warna text dari paling bagus sampai terjelek:
-  // >= 75% : Hijau Emerald Gelap (Terbaik / Excellent)
-  // >= 50% : Biru Sky (Bagus / Good)
-  // >= 25% : Kuning/Amber (Cukup / Moderate)
-  // >  0%  : Merah Rose (Rendah / Poor)
-  // == 0%  : Abu-abu Muted (Terjelek / Kosong)
   function formatBrandDistColorCell(val, isDarkSummaryRow = false) {
     const n = Number(val) || 0;
     const str = `${n.toFixed(1).replace('.', ',')}%`;
@@ -1781,14 +1793,14 @@
 
     wrap.classList.remove('hidden');
 
-    // Lebar kolom kiri Summary: 154px + 78px = 232px (sama persis dengan 96 + 58 + 78 = 232px di tabel detail)
     const brandHeaderCells = brandCols.map(b => {
+      const facShort = String(b.factory || '').includes('PARTNER') ? 'PRT' : 'TSPM';
       const tag = b.status === 'Npl'
-        ? `<span class="inline-block mt-0.5 px-1 rounded-xs bg-amber-300 text-slate-950 text-[7.5px] font-extrabold">Npl • ${b.firstYm}</span>`
-        : `<span class="inline-block mt-0.5 px-1 rounded-xs bg-white/15 text-sky-100 text-[7.5px] font-semibold">Existing</span>`;
+        ? `<span class="inline-block mt-0.5 px-1 rounded-xs bg-amber-300 text-slate-950 text-[7px] font-extrabold leading-none py-0.5">Npl•${b.firstYm.slice(2)}</span>`
+        : `<span class="inline-block mt-0.5 px-1 rounded-xs bg-white/15 text-sky-100 text-[7px] font-semibold leading-none py-0.5">${facShort}</span>`;
       return `
-        <th style="width:84px;min-width:84px;" class="px-1 py-1 border-r border-slate-500 text-center align-middle whitespace-normal leading-tight">
-          <div class="font-extrabold text-[9.5px] break-words">${b.brandName}</div>
+        <th style="width:${COL_W.brand}px;min-width:${COL_W.brand}px;" class="px-0.5 py-1 border-r border-slate-500 text-center align-middle whitespace-normal break-words leading-tight">
+          <div class="font-extrabold text-[8px] leading-tight">${b.brandName}</div>
           <div>${tag}</div>
         </th>
       `;
@@ -1796,11 +1808,11 @@
 
     thead.innerHTML = `
       <tr>
-        <th style="width:154px;min-width:154px;" class="sticky left-0 z-30 bg-[#1E3A5F] px-1.5 py-1 border-r border-slate-500 text-left whitespace-normal leading-tight">Summary Warehouse</th>
-        <th style="width:78px;min-width:78px;" class="sticky left-[154px] z-30 bg-[#1E3A5F] px-1.5 py-1 border-r border-slate-400 text-right whitespace-normal leading-tight">Master Outlet</th>
-        <th style="width:74px;min-width:74px;" class="px-1 py-1 border-r border-slate-500 text-right whitespace-normal leading-tight">% Outlet Active</th>
-        <th style="width:74px;min-width:74px;" class="px-1 py-1 border-r border-slate-500 text-right whitespace-normal leading-tight">% TSPM Active</th>
-        <th style="width:74px;min-width:74px;" class="px-1 py-1 border-r border-slate-400 text-right whitespace-normal leading-tight">Dropsize (Pack)</th>
+        <th style="width:${COL_W.sumWh}px;min-width:${COL_W.sumWh}px;" class="sticky left-0 z-30 bg-[#1E3A5F] px-1 py-1 border-r border-slate-500 text-left whitespace-normal break-words leading-tight text-[8.5px]">Summary WH</th>
+        <th style="width:${COL_W.sumMaster}px;min-width:${COL_W.sumMaster}px;" class="sticky left-[${COL_W.sumWh}px] z-30 bg-[#1E3A5F] px-1 py-1 border-r border-slate-400 text-right whitespace-normal break-words leading-tight text-[8.5px]">Master Outlet</th>
+        <th style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;" class="px-0.5 py-1 border-r border-slate-500 text-right whitespace-normal break-words leading-tight text-[8px]">% Outlet Active</th>
+        <th style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;" class="px-0.5 py-1 border-r border-slate-500 text-right whitespace-normal break-words leading-tight text-[8px]">% TSPM Active</th>
+        <th style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;" class="px-0.5 py-1 border-r border-slate-400 text-right whitespace-normal break-words leading-tight text-[8px]">Dropsize (Pack)</th>
         ${brandHeaderCells}
       </tr>
     `;
@@ -1815,24 +1827,24 @@
 
       const brandCells = brandCols.map(b => {
         const pct = s.brandDistMap[b.brandKey] || 0;
-        return `<td style="width:84px;min-width:84px;" class="px-1.5 py-1 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-right">${formatBrandDistColorCell(pct, isGrand)}</td>`;
+        return `<td style="width:${COL_W.brand}px;min-width:${COL_W.brand}px;" class="px-1 py-0.5 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-right text-[9px]">${formatBrandDistColorCell(pct, isGrand)}</td>`;
       }).join('');
 
       return `
         <tr class="${rowCls}">
-          <td style="width:154px;min-width:154px;" class="sticky left-0 z-20 ${stickyCls} px-1.5 py-1 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-left truncate">
-            ${isGrand ? '★ TOTAL ALL WH' : s.whDisp}
+          <td style="width:${COL_W.sumWh}px;min-width:${COL_W.sumWh}px;" class="sticky left-0 z-20 ${stickyCls} px-1 py-0.5 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-left whitespace-normal break-words leading-tight text-[9px]">
+            ${isGrand ? '★ TOTAL ALL' : s.whDisp}
           </td>
-          <td style="width:78px;min-width:78px;" class="sticky left-[154px] z-20 ${stickySubCls} px-1.5 py-1 border-r ${isGrand ? 'border-slate-500' : 'border-slate-400'} text-right font-mono">
+          <td style="width:${COL_W.sumMaster}px;min-width:${COL_W.sumMaster}px;" class="sticky left-[${COL_W.sumWh}px] z-20 ${stickySubCls} px-1 py-0.5 border-r ${isGrand ? 'border-slate-500' : 'border-slate-400'} text-right font-mono text-[9px]">
             ${s.masterOutletsCount.toLocaleString('id-ID')}
           </td>
-          <td style="width:74px;min-width:74px;" class="px-1.5 py-1 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-right">
+          <td style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;" class="px-1 py-0.5 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-right text-[9px]">
             ${formatBrandDistColorCell(s.pctOutletActive, isGrand)}
           </td>
-          <td style="width:74px;min-width:74px;" class="px-1.5 py-1 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-right">
+          <td style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;" class="px-1 py-0.5 border-r ${isGrand ? 'border-slate-600' : 'border-slate-300'} text-right text-[9px]">
             ${formatBrandDistColorCell(s.pctTspmActive, isGrand)}
           </td>
-          <td style="width:74px;min-width:74px;" class="px-1.5 py-1 border-r ${isGrand ? 'border-slate-500' : 'border-slate-400'} text-right font-extrabold">
+          <td style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;" class="px-1 py-0.5 border-r ${isGrand ? 'border-slate-500' : 'border-slate-400'} text-right font-extrabold text-[9px]">
             ${s.dropsizePack.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
           </td>
           ${brandCells}
@@ -1849,25 +1861,29 @@
 
     const brandCols = distState.activeBrandCols || [];
     const brandHeadersHtml = brandCols.map(b => {
+      const facShort = String(b.factory || '').includes('PARTNER') ? 'PRT' : 'TSPM';
       const badge = b.status === 'Npl'
-        ? `<span class="inline-block mt-0.5 px-1 rounded-xs bg-amber-200 text-amber-900 border border-amber-400 text-[7.5px] font-extrabold">Npl • ${b.firstYm}</span>`
-        : `<span class="inline-block mt-0.5 px-1 rounded-xs bg-slate-200 text-slate-700 border border-slate-300 text-[7.5px] font-bold">Existing</span>`;
+        ? `<span class="inline-block mt-0.5 px-1 rounded-xs bg-amber-200 text-amber-900 border border-amber-400 text-[7px] font-extrabold leading-none py-0.5">Npl•${b.firstYm.slice(2)}</span>`
+        : `<span class="inline-block mt-0.5 px-1 rounded-xs bg-slate-200 text-slate-700 border border-slate-300 text-[7px] font-bold leading-none py-0.5">${facShort}</span>`;
       return `
-        <th style="width:84px;min-width:84px;" class="px-1 py-1 border-r border-slate-300 text-center align-middle whitespace-normal leading-tight bg-[#E2E8F0]">
-          <div class="font-extrabold text-[#1E3A5F] text-[9.5px] break-words">${b.brandName}</div>
+        <th style="width:${COL_W.brand}px;min-width:${COL_W.brand}px;" class="px-0.5 py-1 border-r border-slate-300 text-center align-middle whitespace-normal break-words leading-tight bg-[#E2E8F0]">
+          <div class="font-extrabold text-[#1E3A5F] text-[8px] leading-tight">${b.brandName}</div>
           <div>${badge}</div>
         </th>
       `;
     }).join('');
 
+    const leftCh = COL_W.wh;
+    const leftReg = COL_W.wh + COL_W.ch;
+
     thead.innerHTML = `
       <tr>
-        <th style="width:96px;min-width:96px;" class="sticky left-0 z-30 bg-[#D9E2EC] px-1.5 py-1 border-r border-slate-300 text-left whitespace-normal leading-tight">Warehouse</th>
-        <th style="width:58px;min-width:58px;" class="sticky left-[96px] z-30 bg-[#D9E2EC] px-1 py-1 border-r border-slate-300 text-center whitespace-normal leading-tight">Ch</th>
-        <th style="width:78px;min-width:78px;" class="sticky left-[154px] z-30 bg-[#D9E2EC] px-1.5 py-1 border-r border-slate-300 text-left whitespace-normal leading-tight">Region</th>
-        <th style="width:74px;min-width:74px;" class="px-1 py-1 border-r border-slate-300 text-right whitespace-normal leading-tight">% Outlet Active</th>
-        <th style="width:74px;min-width:74px;" class="px-1 py-1 border-r border-slate-300 text-right whitespace-normal leading-tight">% TSPM Active</th>
-        <th style="width:74px;min-width:74px;" class="px-1 py-1 border-r border-slate-300 text-right whitespace-normal leading-tight">Dropsize (Pack)</th>
+        <th style="width:${COL_W.wh}px;min-width:${COL_W.wh}px;" class="sticky left-0 z-30 bg-[#D9E2EC] px-1 py-1 border-r border-slate-300 text-left whitespace-normal break-words leading-tight text-[8.5px]">Warehouse</th>
+        <th style="width:${COL_W.ch}px;min-width:${COL_W.ch}px;" class="sticky left-[${leftCh}px] z-30 bg-[#D9E2EC] px-0.5 py-1 border-r border-slate-300 text-center whitespace-normal break-words leading-tight text-[8.5px]">Ch</th>
+        <th style="width:${COL_W.region}px;min-width:${COL_W.region}px;" class="sticky left-[${leftReg}px] z-30 bg-[#D9E2EC] px-1 py-1 border-r border-slate-300 text-left whitespace-normal break-words leading-tight text-[8.5px]">Region</th>
+        <th style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;" class="px-0.5 py-1 border-r border-slate-300 text-right whitespace-normal break-words leading-tight text-[8px]">% Outlet Active</th>
+        <th style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;" class="px-0.5 py-1 border-r border-slate-300 text-right whitespace-normal break-words leading-tight text-[8px]">% TSPM Active</th>
+        <th style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;" class="px-0.5 py-1 border-r border-slate-300 text-right whitespace-normal break-words leading-tight text-[8px]">Dropsize (Pack)</th>
         ${brandHeadersHtml}
       </tr>
     `;
@@ -1878,21 +1894,24 @@
     const stickyBg = idx % 2 === 1 ? 'bg-[#F8FAFC]' : 'bg-white';
     const brandCols = distState.activeBrandCols || [];
 
+    const leftCh = COL_W.wh;
+    const leftReg = COL_W.wh + COL_W.ch;
+
     let brandCells = '';
     for (let i = 0; i < brandCols.length; i++) {
       const bKey = brandCols[i].brandKey;
       const pct = r.brandDistMap[bKey] || 0;
-      brandCells += `<td style="width:84px;min-width:84px;height:${ROW_HEIGHT_PX}px;" class="px-1.5 py-0.5 border-r border-slate-200 text-right">${formatBrandDistColorCell(pct, false)}</td>`;
+      brandCells += `<td style="width:${COL_W.brand}px;min-width:${COL_W.brand}px;height:${ROW_HEIGHT_PX}px;" class="px-1 py-0.5 border-r border-slate-200 text-right text-[9px]">${formatBrandDistColorCell(pct, false)}</td>`;
     }
 
     return `
       <tr style="height:${ROW_HEIGHT_PX}px;" class="${rowBg} hover:bg-blue-50/70">
-        <td style="width:96px;min-width:96px;height:${ROW_HEIGHT_PX}px;" class="sticky left-0 z-10 ${stickyBg} px-1.5 py-0.5 border-r border-slate-200 font-bold text-slate-800 truncate">${r.whDisp}</td>
-        <td style="width:58px;min-width:58px;height:${ROW_HEIGHT_PX}px;" class="sticky left-[96px] z-10 ${stickyBg} px-1 py-0.5 border-r border-slate-200 text-center font-semibold text-slate-700">${r.ch}</td>
-        <td style="width:78px;min-width:78px;height:${ROW_HEIGHT_PX}px;" class="sticky left-[154px] z-10 ${stickyBg} px-1.5 py-0.5 border-r border-slate-300 font-semibold text-slate-700 truncate">${r.region}</td>
-        <td style="width:74px;min-width:74px;height:${ROW_HEIGHT_PX}px;" class="px-1.5 py-0.5 border-r border-slate-200 text-right" title="${r.uniqueBuyersCount} outlet aktif dari ${r.masterOutletsCount} master outlet">${formatBrandDistColorCell(r.pctOutletActive, false)}</td>
-        <td style="width:74px;min-width:74px;height:${ROW_HEIGHT_PX}px;" class="px-1.5 py-0.5 border-r border-slate-200 text-right" title="${r.tspmBuyersCount} outlet TSPM dari ${r.masterOutletsCount} master outlet">${formatBrandDistColorCell(r.pctTspmActive, false)}</td>
-        <td style="width:74px;min-width:74px;height:${ROW_HEIGHT_PX}px;" class="px-1.5 py-0.5 border-r border-slate-300 text-right font-extrabold text-slate-900">${r.dropsizePack.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+        <td style="width:${COL_W.wh}px;min-width:${COL_W.wh}px;height:${ROW_HEIGHT_PX}px;" class="sticky left-0 z-10 ${stickyBg} px-1 py-0.5 border-r border-slate-200 font-bold text-slate-800 whitespace-normal break-words leading-tight text-[8.5px]">${r.whDisp}</td>
+        <td style="width:${COL_W.ch}px;min-width:${COL_W.ch}px;height:${ROW_HEIGHT_PX}px;" class="sticky left-[${leftCh}px] z-10 ${stickyBg} px-0.5 py-0.5 border-r border-slate-200 text-center font-semibold text-slate-700 whitespace-normal break-words leading-tight text-[8.5px]">${r.ch}</td>
+        <td style="width:${COL_W.region}px;min-width:${COL_W.region}px;height:${ROW_HEIGHT_PX}px;" class="sticky left-[${leftReg}px] z-10 ${stickyBg} px-1 py-0.5 border-r border-slate-300 font-semibold text-slate-700 whitespace-normal break-words leading-tight text-[8.5px]">${r.region}</td>
+        <td style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;height:${ROW_HEIGHT_PX}px;" class="px-1 py-0.5 border-r border-slate-200 text-right text-[9px]" title="${r.uniqueBuyersCount} outlet aktif dari ${r.masterOutletsCount} master outlet">${formatBrandDistColorCell(r.pctOutletActive, false)}</td>
+        <td style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;height:${ROW_HEIGHT_PX}px;" class="px-1 py-0.5 border-r border-slate-200 text-right text-[9px]" title="${r.tspmBuyersCount} outlet TSPM dari ${r.masterOutletsCount} master outlet">${formatBrandDistColorCell(r.pctTspmActive, false)}</td>
+        <td style="width:${COL_W.metric}px;min-width:${COL_W.metric}px;height:${ROW_HEIGHT_PX}px;" class="px-1 py-0.5 border-r border-slate-300 text-right font-extrabold text-slate-900 text-[9px]">${r.dropsizePack.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
         ${brandCells}
       </tr>
     `;
@@ -1978,7 +1997,6 @@
     const startDate = (document.getElementById('distStartDateInput')?.value || '').trim();
     const endDate = (document.getElementById('distEndDateInput')?.value || '').trim();
 
-    // Wajib ada filter periode (Month atau Start Date / End Date) sebelum menampilkan tabel
     if (selMonth.size === 0 && !startDate && !endDate) {
       if (typeof showToast === 'function') {
         showToast('Pilih filter periode (Month atau Start/End Date) terlebih dahulu!', 'warning');
@@ -2049,7 +2067,6 @@
     const edInp = document.getElementById('distEndDateInput');
     if (edInp) edInp.value = '';
 
-    // Sembunyikan tabel Summary & Detail sebelum filter periode dipilih
     document.getElementById('distSummarySectionWrap')?.classList.add('hidden');
     const detailWrap = document.getElementById('distDetailSectionWrap');
     if (detailWrap) {
@@ -2076,7 +2093,7 @@
       '% Outlet Active',
       '% TSPM Active',
       'Dropsize (Pack)',
-      ...brandCols.map(b => `${b.brandName} (${b.status}) %`)
+      ...brandCols.map(b => `${b.brandName} (${b.status} - ${b.factory}) %`)
     ];
 
     const allExportRows = [...distState.summaryRows, ...distState.tableRows];

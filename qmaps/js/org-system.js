@@ -92,11 +92,33 @@
       );
       if (!clickable || clickable.disabled) return;
 
-      // Pastikan berada di dalam dashboard / menu portal
       if (clickable.closest('#appShell, #orgEditModal')) {
         window.playPortalWakeupSound();
       }
     }, true);
+  }
+
+  // Pengaman anti-stag: pastikan layar boot loader otomatis menutup setelah dashboard siap
+  function releaseStuckBootOverlay() {
+    const knownBootIds = ['qmapsBootOverlay', 'qmapsInitialBootLoader', 'bootLoaderOverlay', 'cinematicBootOverlay'];
+    knownBootIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.style.opacity = '0';
+        el.style.pointerEvents = 'none';
+        setTimeout(() => el.remove(), 450);
+      }
+    });
+
+    document.querySelectorAll('body > div').forEach(div => {
+      if (div.id === 'qmapsPermGate' || div.id === 'appShell' || div.id === 'loginScreen' || div.id === 'dashboardMountRoot') return;
+      const txt = (div.textContent || '').toUpperCase();
+      if (txt.includes('WELCOME TO THE Q-MAPS SYSTEM')) {
+        div.style.opacity = '0';
+        div.style.pointerEvents = 'none';
+        setTimeout(() => div.remove(), 450);
+      }
+    });
   }
 
   const DASHBOARD_HTML = `
@@ -762,7 +784,7 @@
   // =========================================================================
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142257');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142147');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -772,7 +794,7 @@
     window.hideAllWorkspaceSections();
     const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
     if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
-    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612142257');
+    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612142147');
     if (typeof window.__mountDepStockStatusImpl === 'function') {
       await window.__mountDepStockStatusImpl();
     }
@@ -780,7 +802,7 @@
 
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142257');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142147');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -788,7 +810,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142257');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142147');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -796,7 +818,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142257');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -804,7 +826,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142257');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -896,6 +918,10 @@
 
     const mountRoot = document.getElementById('dashboardMountRoot') || document.body;
     mountRoot.insertAdjacentHTML('beforeend', DASHBOARD_HTML);
+
+    // Lepaskan lapisan boot loader setelah dashboard selesai dipasang
+    setTimeout(releaseStuckBootOverlay, 350);
+    setTimeout(releaseStuckBootOverlay, 2400);
 
     document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));

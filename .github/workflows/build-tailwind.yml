@@ -1,4 +1,4 @@
-name: Build, Obfuscate & Deploy Q-MAPS
+name: Build, Obfuscate & Publish to Production
 
 on:
   push:
@@ -9,15 +9,9 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build-and-publish:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -33,14 +27,14 @@ jobs:
         run: |
           npx --yes tailwindcss@3 -c tailwind.config.js -i css/tailwind-input.css -o css/tailwind.min.css --minify
 
-      - name: Auto-Bump Cache Version in Source
+      - name: Auto-Bump Cache Version
         working-directory: qmaps
         run: |
           VER=$(date +'%Y%m%d%H%M')
           sed -i "s/qmaps-portal-v[0-9a-zA-Z_-]*/qmaps-portal-v${VER}/g" sw.js
           sed -i "s/?v=[0-9a-zA-Z_-]*/?v=${VER}/g" sw.js index.html js/*.js
 
-      - name: Commit Compiled CSS & Cache Version to Main
+      - name: Commit Compiled CSS to Main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -48,39 +42,31 @@ jobs:
           git diff --staged --quiet || git commit -m "chore: auto-compile css & bump cache version"
           git push
 
-      - name: Prepare Protected Production Build (_dist)
+      - name: Obfuscate JS & Minify HTML into _dist
         run: |
           rm -rf _dist
-          cp -r qmaps _dist
+          mkdir -p _dist
+          cp -r qmaps/* _dist/
 
-          # 1. Acak seluruh JavaScript (nama variabel, fungsi, dan string disembunyikan)
           npx --yes javascript-obfuscator _dist/js \
             --output _dist/js \
             --compact true \
-            --control-flow-flattening false \
             --string-array true \
             --string-array-encoding 'base64' \
-            --string-array-threshold 0.75 \
             --self-defending true \
             --disable-console-output true
 
-          # 2. Hapus seluruh komentar & kompresi HTML + inline JS
           npx --yes html-minifier-terser _dist/index.html \
             -o _dist/index.html \
             --collapse-whitespace \
             --remove-comments \
-            --remove-redundant-attributes \
             --minify-css true \
             --minify-js true
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v4
-
-      - name: Upload Production Artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Push Protected Build to Production Branch
+        uses: peaceiris/actions-gh-pages@v4
         with:
-          path: '_dist'
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: production
+          publish_dir: ./_dist
+          force_orphan: true

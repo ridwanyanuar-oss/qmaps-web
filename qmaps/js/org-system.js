@@ -232,7 +232,7 @@
   window.setSaveAccessDirty = setSaveAccessDirty;
 
   // =========================================================================
-  // 1. CSS TEMA SOFT GLASS BENING, PETA INDONESIA WATERMARK & ZERO-CLIPPING
+  // 1. CSS TEMA SOFT GLASS & CORPORATE WHITE CURVED MOTION BACKGROUND
   // =========================================================================
   function ensureOrgChartStyles() {
     if (document.getElementById('qmapsOrgTreeStyles')) return;
@@ -247,12 +247,24 @@
         from { opacity: 0; filter: blur(4px); }
         to { opacity: 1; filter: blur(0); }
       }
-      @keyframes qorgCrystalAura {
-        0%, 100% { background-position: 0% 50%; }
-        50% { background-position: 100% 50%; }
+      @keyframes qorgPanelGlideRight {
+        0%, 100% { transform: translate3d(-4%, 0, 0); }
+        50% { transform: translate3d(4%, 0, 0); }
+      }
+      @keyframes qorgPanelGlideLeft {
+        0%, 100% { transform: translate3d(4.5%, 0, 0); }
+        50% { transform: translate3d(-4.5%, 0, 0); }
+      }
+      @keyframes qorgPanelGlideSlow {
+        0%, 100% { transform: translate3d(-2.5%, 0, 0); }
+        50% { transform: translate3d(3%, 0, 0); }
+      }
+      @keyframes qorgAmbientGlow {
+        0%, 100% { opacity: 0.65; transform: scale(1); }
+        50% { opacity: 0.95; transform: scale(1.06); }
       }
 
-      /* Latar Soft Glass Bening */
+      /* Latar Corporate White + Soft Glass Bening */
       .qorg-glass-shell {
         position: relative;
         width: 100%;
@@ -261,34 +273,53 @@
         flex-direction: column;
         overflow: hidden;
         background:
-          radial-gradient(circle at 16% 18%, rgba(186, 230, 253, 0.65) 0%, transparent 45%),
-          radial-gradient(circle at 84% 22%, rgba(224, 242, 254, 0.75) 0%, transparent 48%),
-          radial-gradient(circle at 50% 85%, rgba(191, 219, 254, 0.58) 0%, transparent 55%),
-          linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 48%, #E0F2FE 100%);
-        background-size: 140% 140%;
-        animation: qorgCrystalAura 18s ease infinite;
+          radial-gradient(circle at 50% 12%, rgba(255, 255, 255, 0.96) 0%, rgba(241, 245, 249, 0.85) 45%, rgba(226, 232, 240, 0.92) 100%);
       }
 
-      /* Watermark Background Peta Indonesia Transparan di Semua Page */
-      .qorg-bg-watermark {
+      /* Animated Corporate White Curved Architectural Motion Background */
+      .qorg-corporate-motion-bg {
         position: absolute;
         inset: 0;
         pointer-events: none;
         z-index: 1;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 24px 42px;
-        opacity: 0.13;
+        overflow: hidden;
         user-select: none;
+        background: linear-gradient(180deg, #E2E8F0 0%, #F8FAFC 32%, #F1F5F9 68%, #CBD5E1 100%);
       }
-      .qorg-bg-watermark img.wm-indo-map,
-      .qorg-bg-watermark svg.wm-indo-map {
-        width: min(86vw, 1140px);
-        max-height: 82%;
-        height: auto;
-        object-fit: contain;
-        filter: drop-shadow(0 8px 22px rgba(15, 23, 42, 0.18));
+      .qorg-corporate-motion-bg::before {
+        content: '';
+        position: absolute;
+        inset: -15%;
+        background:
+          radial-gradient(ellipse at 22% 28%, rgba(255, 255, 255, 0.92) 0%, transparent 52%),
+          radial-gradient(ellipse at 78% 68%, rgba(224, 242, 254, 0.72) 0%, transparent 55%);
+        animation: qorgAmbientGlow 14s ease-in-out infinite;
+      }
+      .qorg-corp-svg-stage {
+        position: absolute;
+        inset: -2% -8%;
+        width: 116%;
+        height: 104%;
+      }
+      .qorg-ribbon-track-1 {
+        animation: qorgPanelGlideRight 16s ease-in-out infinite;
+        will-change: transform;
+      }
+      .qorg-ribbon-track-2 {
+        animation: qorgPanelGlideLeft 20s ease-in-out infinite;
+        will-change: transform;
+      }
+      .qorg-ribbon-track-3 {
+        animation: qorgPanelGlideRight 24s ease-in-out infinite;
+        will-change: transform;
+      }
+      .qorg-ribbon-track-4 {
+        animation: qorgPanelGlideLeft 18s ease-in-out infinite;
+        will-change: transform;
+      }
+      .qorg-ribbon-track-5 {
+        animation: qorgPanelGlideSlow 22s ease-in-out infinite;
+        will-change: transform;
       }
 
       /* Top Summary Bar + Indikator Slide di Samping TOTAL */
@@ -301,7 +332,7 @@
         justify-content: space-between;
         gap: 5px;
         padding: 5px 14px;
-        background: rgba(255, 255, 255, 0.72);
+        background: rgba(255, 255, 255, 0.78);
         backdrop-filter: blur(18px) saturate(175%);
         -webkit-backdrop-filter: blur(18px) saturate(175%);
         border-bottom: 1.5px solid rgba(255, 255, 255, 0.95);
@@ -314,7 +345,7 @@
         gap: 4px;
         padding: 2px 8.5px;
         border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.85);
+        background: rgba(255, 255, 255, 0.88);
         border: 1px solid rgba(255, 255, 255, 0.98);
         box-shadow: 0 1.5px 5px rgba(15, 23, 42, 0.05), inset 0 1px 0 #FFFFFF;
         font-size: 9.8px;
@@ -329,7 +360,7 @@
         gap: 7px;
         padding: 2.5px 11px;
         border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.92);
+        background: rgba(255, 255, 255, 0.94);
         border: 1.5px solid rgba(56, 189, 248, 0.6);
         box-shadow: 0 2px 8px rgba(2, 132, 199, 0.12), inset 0 1px 0 #FFFFFF;
       }
@@ -354,12 +385,12 @@
         width: 24px;
         height: 68px;
         border-radius: 12px;
-        background: rgba(255, 255, 255, 0.42);
+        background: rgba(255, 255, 255, 0.52);
         backdrop-filter: blur(14px) saturate(180%);
         -webkit-backdrop-filter: blur(14px) saturate(180%);
-        border: 1px solid rgba(255, 255, 255, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.94);
         box-shadow:
-          0 6px 18px rgba(15, 23, 42, 0.10),
+          0 6px 18px rgba(15, 23, 42, 0.12),
           inset 0 1px 1px rgba(255, 255, 255, 0.98);
         color: #1E3A5F;
         font-size: 13px;
@@ -374,7 +405,7 @@
       }
       .qorg-glass-side-arrow:hover {
         width: 28px;
-        background: rgba(255, 255, 255, 0.88);
+        background: rgba(255, 255, 255, 0.92);
         border-color: #38BDF8;
         color: #0284C7;
         transform: translateY(-50%) scale(1.04);
@@ -398,10 +429,10 @@
         align-items: center;
         gap: 6px;
         padding: 6px 10px;
-        background: rgba(255, 255, 255, 0.88);
+        background: rgba(255, 255, 255, 0.90);
         backdrop-filter: blur(18px) saturate(180%);
         -webkit-backdrop-filter: blur(18px) saturate(180%);
-        border: 1.5px solid rgba(255, 255, 255, 0.96);
+        border: 1.5px solid rgba(255, 255, 255, 0.98);
         border-top: none;
         border-bottom-left-radius: 14px;
         border-bottom-right-radius: 14px;
@@ -416,9 +447,9 @@
         transform: translateX(-50%);
         width: 52px;
         height: 18px;
-        background: rgba(255, 255, 255, 0.84);
+        background: rgba(255, 255, 255, 0.88);
         backdrop-filter: blur(14px);
-        border: 1px solid rgba(255, 255, 255, 0.96);
+        border: 1px solid rgba(255, 255, 255, 0.98);
         border-top: none;
         border-bottom-left-radius: 10px;
         border-bottom-right-radius: 10px;
@@ -440,7 +471,7 @@
         height: 32px;
         padding: 0 8px;
         border-radius: 9px;
-        background: rgba(255, 255, 255, 0.88);
+        background: rgba(255, 255, 255, 0.92);
         border: 1px solid rgba(203, 213, 225, 0.85);
         color: #1E3A5F;
         display: flex;
@@ -513,12 +544,12 @@
         gap: 10px;
         padding: 9px 13px;
         border-radius: 18px;
-        background: rgba(255, 255, 255, 0.68);
+        background: rgba(255, 255, 255, 0.74);
         backdrop-filter: blur(18px) saturate(180%);
         -webkit-backdrop-filter: blur(18px) saturate(180%);
-        border: 1.5px solid rgba(255, 255, 255, 0.96);
+        border: 1.5px solid rgba(255, 255, 255, 0.98);
         box-shadow:
-          0 8px 22px rgba(15, 23, 42, 0.08),
+          0 8px 22px rgba(15, 23, 42, 0.09),
           inset 0 1px 1px rgba(255, 255, 255, 0.98);
         cursor: pointer;
         user-select: none;
@@ -527,13 +558,13 @@
       }
       .qorg-crystal-card:hover {
         transform: translateY(-2px);
-        background: rgba(255, 255, 255, 0.92);
+        background: rgba(255, 255, 255, 0.95);
         box-shadow: 0 12px 28px rgba(2, 132, 199, 0.22), 0 0 0 2px rgba(56, 189, 248, 0.75);
       }
       .qorg-crystal-card.is-hero-manager {
         padding: 11px 24px;
         border-radius: 22px;
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(224, 242, 254, 0.82) 100%);
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(224, 242, 254, 0.86) 100%);
         border: 2px solid #FFFFFF;
         box-shadow:
           0 14px 34px rgba(14, 116, 144, 0.16),
@@ -543,7 +574,7 @@
       .qorg-crystal-card.is-hero-leader {
         padding: 12px 22px;
         border-radius: 22px;
-        background: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(240, 249, 255, 0.82) 100%);
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(240, 249, 255, 0.86) 100%);
         border: 2px solid #FFFFFF;
         box-shadow:
           0 14px 32px rgba(2, 132, 199, 0.16),
@@ -561,10 +592,10 @@
       .qorg-glass-grid-box {
         padding: 14px;
         border-radius: 24px;
-        background: rgba(255, 255, 255, 0.48);
+        background: rgba(255, 255, 255, 0.54);
         backdrop-filter: blur(18px) saturate(165%);
         -webkit-backdrop-filter: blur(18px) saturate(165%);
-        border: 1.5px solid rgba(255, 255, 255, 0.92);
+        border: 1.5px solid rgba(255, 255, 255, 0.94);
         box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), inset 0 1px 0 #FFFFFF;
       }
 
@@ -588,9 +619,9 @@
         gap: 4.5px;
         padding: 7px;
         border-radius: 15px;
-        background: rgba(255, 255, 255, 0.56);
+        background: rgba(255, 255, 255, 0.62);
         backdrop-filter: blur(14px);
-        border: 1.5px solid rgba(255, 255, 255, 0.94);
+        border: 1.5px solid rgba(255, 255, 255, 0.96);
         box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
         box-sizing: border-box;
       }
@@ -598,40 +629,57 @@
     document.head.appendChild(st);
   }
 
-  function buildIndonesiaMapWatermarkHtml() {
-    // Mendukung file PNG transparan (peta-indonesia.png) dengan fallback otomatis SVG siluet Peta Indonesia transparan
+  function buildCorporateAnimatedBackgroundHtml() {
+    // Panel lengkung 3D Corporate White / Soft-Glass bergerak halus (sesuai referensi motion graphics)
     return `
-      <div class="qorg-bg-watermark" aria-hidden="true">
-        <img src="peta-indonesia.png"
-          onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';"
-          alt="" class="wm-indo-map" />
-        <svg viewBox="0 0 1000 380" fill="#3B4859" xmlns="http://www.w3.org/2000/svg" class="wm-indo-map" style="display:none;">
-          <!-- Sumatra & Kepulauan Riau/Bangka Belitung -->
-          <path d="M18,52 L42,60 L78,72 L106,96 L138,128 L168,162 L198,195 L226,222 L236,238 L224,248 L202,238 L172,216 L142,188 L112,158 L84,126 L56,96 L28,74 L14,60 Z"/>
-          <path d="M168,118 L184,116 L188,128 L172,130 Z"/>
-          <path d="M232,186 L252,184 L256,198 L236,200 Z"/>
-          <path d="M262,196 L276,195 L278,207 L264,208 Z"/>
-          <!-- Jawa & Madura -->
-          <path d="M242,256 L276,254 L318,260 L362,265 L402,266 L432,272 L442,282 L424,288 L392,284 L352,282 L310,278 L270,272 L240,266 Z"/>
-          <path d="M398,255 L424,255 L426,262 L400,262 Z"/>
-          <!-- Kalimantan -->
-          <path d="M316,126 L342,132 L374,124 L408,116 L438,94 L462,74 L484,82 L494,104 L514,118 L522,132 L500,140 L488,158 L480,182 L462,202 L434,208 L406,202 L378,194 L350,188 L328,176 L316,154 Z"/>
-          <!-- Sulawesi -->
-          <path d="M536,144 L558,132 L592,126 L628,118 L652,106 L658,116 L636,130 L602,138 L572,144 L564,162 L588,158 L612,152 L616,162 L588,172 L578,184 L598,198 L612,216 L598,224 L580,206 L564,196 L558,224 L544,230 L536,206 L538,178 L532,160 Z"/>
-          <!-- Bali & Nusa Tenggara -->
-          <path d="M448,278 L464,277 L466,286 L450,287 Z"/>
-          <path d="M472,279 L492,278 L494,288 L474,289 Z"/>
-          <path d="M500,281 L534,280 L536,290 L502,291 Z"/>
-          <path d="M544,284 L574,283 L576,292 L546,293 Z"/>
-          <path d="M524,298 L554,300 L552,312 L522,308 Z"/>
-          <path d="M586,286 L618,285 L620,294 L588,295 Z"/>
-          <path d="M604,312 L644,296 L652,306 L614,322 Z"/>
-          <!-- Maluku & Halmahera -->
-          <path d="M694,116 L712,110 L718,128 L732,124 L736,136 L716,144 L718,162 L704,164 L698,142 Z"/>
-          <path d="M716,184 L758,182 L762,194 L718,196 Z"/>
-          <path d="M684,186 L706,186 L708,196 L686,196 Z"/>
-          <!-- Papua -->
-          <path d="M786,174 L818,168 L838,182 L866,176 L902,166 L938,174 L976,192 L988,208 L988,266 L962,262 L942,272 L922,264 L938,248 L912,232 L878,224 L844,216 L814,206 L792,194 Z"/>
+      <div class="qorg-corporate-motion-bg" aria-hidden="true">
+        <svg viewBox="0 0 1600 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" class="qorg-corp-svg-stage">
+          <defs>
+            <linearGradient id="corpRibbonLight" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#E2E8F0" stop-opacity="0.92"/>
+              <stop offset="28%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+              <stop offset="72%" stop-color="#F8FAFC" stop-opacity="0.96"/>
+              <stop offset="100%" stop-color="#CBD5E1" stop-opacity="0.88"/>
+            </linearGradient>
+            <linearGradient id="corpRibbonSoft" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#CBD5E1" stop-opacity="0.85"/>
+              <stop offset="45%" stop-color="#F1F5F9" stop-opacity="0.95"/>
+              <stop offset="85%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+              <stop offset="100%" stop-color="#E2E8F0" stop-opacity="0.88"/>
+            </linearGradient>
+            <filter id="corpPanelShadow" x="-10%" y="-20%" width="120%" height="150%">
+              <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#0F172A" flood-opacity="0.14"/>
+            </filter>
+          </defs>
+
+          <!-- Baris Panel Lengkung Atas -->
+          <g class="qorg-ribbon-track-1" filter="url(#corpPanelShadow)">
+            <path d="M -120,0 Q 720,95 1240,68 L 1240,210 Q 720,235 -120,145 Z" fill="url(#corpRibbonLight)" />
+            <path d="M 1180,82 Q 1460,65 1740,25 L 1740,175 Q 1460,215 1180,228 Z" fill="url(#corpRibbonSoft)" />
+          </g>
+
+          <!-- Baris Panel Lengkung Tengah Atas -->
+          <g class="qorg-ribbon-track-2" filter="url(#corpPanelShadow)">
+            <path d="M -140,135 Q 680,225 1360,185 L 1360,395 Q 680,435 -140,345 Z" fill="url(#corpRibbonSoft)" />
+            <path d="M 1310,192 Q 1540,175 1760,145 L 1760,335 Q 1540,365 1310,382 Z" fill="url(#corpRibbonLight)" />
+          </g>
+
+          <!-- Blok Panel Sisi Kiri & Kanan Mengambang -->
+          <g class="qorg-ribbon-track-4" filter="url(#corpPanelShadow)">
+            <path d="M -100,295 Q 150,318 390,322 L 390,545 Q 150,540 -100,515 Z" fill="url(#corpRibbonLight)" />
+            <path d="M 1505,310 Q 1630,300 1740,285 L 1740,515 Q 1630,528 1505,535 Z" fill="url(#corpRibbonLight)" />
+          </g>
+
+          <!-- Baris Panel Lengkung Bawah Utama -->
+          <g class="qorg-ribbon-track-3" filter="url(#corpPanelShadow)">
+            <path d="M -140,475 Q 760,445 1740,515 L 1740,745 Q 760,675 -140,715 Z" fill="url(#corpRibbonLight)" />
+          </g>
+
+          <!-- Baris Panel Lengkung Dasar -->
+          <g class="qorg-ribbon-track-5" filter="url(#corpPanelShadow)">
+            <path d="M -140,705 Q 760,665 1740,735 L 1740,865 Q 760,795 -140,845 Z" fill="url(#corpRibbonSoft)" />
+            <path d="M 860,745 Q 1300,765 1740,805 L 1740,910 Q 1300,870 860,845 Z" fill="url(#corpRibbonLight)" />
+          </g>
         </svg>
       </div>
     `;
@@ -1536,12 +1584,12 @@
     const host = getOrgChartHostContainer();
     if (!host) return;
 
-    const watermarkHtml = buildIndonesiaMapWatermarkHtml();
+    const motionBgHtml = buildCorporateAnimatedBackgroundHtml();
 
     if (forceRefresh || orgTblRaw.length === 0) {
       host.innerHTML = `
         <div class="qorg-glass-shell">
-          ${watermarkHtml}
+          ${motionBgHtml}
           <div style="position:relative;z-index:10;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#1E3A5F;">
             <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#1E3A5F] animate-spin"></div>
             <div style="font-size:12px;font-weight:800;letter-spacing:0.04em;">MEMUAT ORGANIZATION PRESENTATION...</div>
@@ -1556,7 +1604,7 @@
       presentationDeck = buildPresentationDeckFromRoots(roots);
 
       if (presentationDeck.length === 0) {
-        host.innerHTML = `<div class="qorg-glass-shell">${watermarkHtml}<div style="position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:12px;font-weight:700;">Data Structure kosong.</div></div>`;
+        host.innerHTML = `<div class="qorg-glass-shell">${motionBgHtml}<div style="position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:12px;font-weight:700;">Data Structure kosong.</div></div>`;
         return;
       }
 
@@ -1565,7 +1613,7 @@
 
       host.innerHTML = `
         <div id="qorgGlassShellRoot" class="qorg-glass-shell">
-          ${watermarkHtml}
+          ${motionBgHtml}
 
           <!-- Summary Bar Soft Glass Bening + Indikator Slide di Samping TOTAL -->
           <div class="qorg-glass-summary-bar">
@@ -1621,7 +1669,7 @@
       playOrgWakeupSound();
       window.startOrgTeamAutoplay(true);
     } catch (err) {
-      host.innerHTML = `<div class="qorg-glass-shell">${watermarkHtml}<div style="position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;color:#E11D48;font-size:12px;font-weight:700;">Gagal memuat Structure: ${err.message}</div></div>`;
+      host.innerHTML = `<div class="qorg-glass-shell">${motionBgHtml}<div style="position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;color:#E11D48;font-size:12px;font-weight:700;">Gagal memuat Structure: ${err.message}</div></div>`;
     }
   };
 

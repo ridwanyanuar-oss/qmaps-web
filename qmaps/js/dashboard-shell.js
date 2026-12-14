@@ -87,6 +87,16 @@
         </button>
       </div>
 
+      <!-- Tombol Tipis Hide / Show Swap Menu (Pas Kiri Dekat Dinding Kiri Tengah) -->
+      <div class="hidden md:block relative w-0 h-full z-[45] select-none">
+        <button id="toggleLeftTreeSidebarHandle" type="button" onclick="toggleLeftTreeSidebar()" title="Hide & Show Menu Submenu"
+          class="absolute left-0 top-1/2 -translate-y-1/2 w-3.5 h-16 bg-slate-800/80 hover:bg-[#2B547E] backdrop-blur-md border border-l-0 border-white/35 rounded-r-xl shadow-md flex items-center justify-center text-amber-300 cursor-pointer transition-colors">
+          <svg id="leftTreeSidebarChevronIcon" class="w-3 h-3 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+      </div>
+
       <!-- Left Tree Menu Sidebar -->
       <aside id="leftTreeMenuSidebar" class="hidden md:flex md:w-56 shrink-0 bg-[#F4F6F9] border-r border-slate-300 flex-col justify-between select-none transition-all duration-300 ease-out overflow-hidden">
         <div class="w-56 shrink-0">
@@ -103,100 +113,90 @@
             </div>
           </div>
 
-          <!-- PANEL 1: SELECT MENU -->
-          <div id="leftSidebarSelectPanel" class="py-1.5 px-1 text-[11px] text-slate-800 bg-white min-h-[340px] select-none overflow-y-auto max-h-[calc(100vh-195px)]">
-            <ul class="gnis-tree-root">
+          <!-- PANEL 1: SELECT MENU (Semua Header Auto-Hide saat Awal Masuk kecuali System Manager) -->
+          <div id="leftSidebarSelectPanel" class="py-1.5 pl-2.5 pr-1 text-[11px] text-slate-800 bg-white min-h-[340px] select-none overflow-y-auto max-h-[calc(100vh-195px)]">
+            <ul class="gnis-tree-root space-y-1">
+              <!-- 1. Field Operation MNT. (Auto Hide) -->
               <li>
-                <div onclick="toggleSidebarMenuGroup('rootPortalSubtree', 'rootPortalToggleIcon')" class="gnis-tree-node font-bold text-slate-800 -ml-[14px] pl-0">
-                  <span id="rootPortalToggleIcon" class="gnis-pm-icon">−</span>
-                  <span class="text-xs leading-none">🖥️</span>
-                  <span class="truncate">Sales-Portal MNT.</span>
+                <div onclick="toggleSidebarMenuGroup('fieldOperationSubmenu', 'fieldOperationToggleIcon', this)" class="gnis-tree-group-bar">
+                  <span id="fieldOperationToggleIcon" class="gnis-pm-icon">+</span>
+                  <span class="truncate">Field Operation MNT.</span>
                 </div>
-
-                <ul id="rootPortalSubtree" class="gnis-tree-sub">
-                  <!-- 1. Field Operation MNT. -->
+                <ul id="fieldOperationSubmenu" class="gnis-tree-leaf-list hidden">
                   <li>
-                    <div onclick="toggleSidebarMenuGroup('fieldOperationSubmenu', 'fieldOperationToggleIcon')" class="gnis-tree-node font-semibold">
-                      <span id="fieldOperationToggleIcon" class="gnis-pm-icon">−</span>
-                      <span class="truncate">Field Operation MNT.</span>
-                    </div>
-                    <ul id="fieldOperationSubmenu" class="gnis-tree-leaf-list">
-                      <li>
-                        <button type="button" data-sidebar-leaf="utama" onclick="selectSidebarLeaf(this); switchTab('utama'); if(window.playEarthToUserZoomIntro) window.playEarthToUserZoomIntro(true);" class="gnis-tree-node is-active w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Live Map Tracking</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-
-                  <!-- 2. Customer Data MNT. -->
-                  <li>
-                    <div onclick="toggleSidebarMenuGroup('masterDataSubmenu', 'masterDataToggleIcon')" class="gnis-tree-node font-semibold">
-                      <span id="masterDataToggleIcon" class="gnis-pm-icon">−</span>
-                      <span class="truncate">Customer Data MNT.</span>
-                    </div>
-                    <ul id="masterDataSubmenu" class="gnis-tree-leaf-list">
-                      <li>
-                        <button type="button" data-sidebar-leaf="database" onclick="selectSidebarLeaf(this); openCustomerDatabase()" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Cust Detail Inquiry</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-
-                  <!-- 3. Report MNT. -->
-                  <li>
-                    <div onclick="toggleSidebarMenuGroup('reportMntSubmenu', 'reportMntToggleIcon')" class="gnis-tree-node font-semibold">
-                      <span id="reportMntToggleIcon" class="gnis-pm-icon">−</span>
-                      <span class="truncate">Report MNT.</span>
-                    </div>
-                    <ul id="reportMntSubmenu" class="gnis-tree-leaf-list">
-                      <li>
-                        <button type="button" data-sidebar-leaf="salesreport" onclick="selectSidebarLeaf(this); openSalesmanSalesDetailView()" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Sales Detail View</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-
-                  <!-- 4. Master Program MNT. -->
-                  <li>
-                    <div onclick="toggleSidebarMenuGroup('masterDataProgramSubmenu', 'masterDataProgramToggleIcon')" class="gnis-tree-node font-semibold">
-                      <span id="masterDataProgramToggleIcon" class="gnis-pm-icon">−</span>
-                      <span class="truncate">Master Program MNT.</span>
-                    </div>
-                    <ul id="masterDataProgramSubmenu" class="gnis-tree-leaf-list">
-                      <li>
-                        <button type="button" data-sidebar-leaf="salesdetail" onclick="selectSidebarLeaf(this); openSalesDetailView()" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Program Detail View</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-
-                  <!-- 5. Control Monitoring. -->
-                  <li>
-                    <div onclick="toggleSidebarMenuGroup('controlMonitoringSubmenu', 'controlMonitoringToggleIcon')" class="gnis-tree-node font-semibold">
-                      <span id="controlMonitoringToggleIcon" class="gnis-pm-icon">−</span>
-                      <span class="truncate">Control Monitoring.</span>
-                    </div>
-                    <ul id="controlMonitoringSubmenu" class="gnis-tree-leaf-list">
-                      <li id="sidebarCctvBardiItem">
-                        <button type="button" data-sidebar-leaf="cctv-bardi" onclick="selectSidebarLeaf(this); openWarehouseCctvSession();" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">📹</span>
-                          <span class="truncate">Live Mess CCTV</span>
-                        </button>
-                      </li>
-                    </ul>
+                    <button type="button" data-sidebar-leaf="utama" onclick="selectSidebarLeaf(this); switchTab('utama'); if(window.playEarthToUserZoomIntro) window.playEarthToUserZoomIntro(true);" class="gnis-tree-node is-active w-full text-left">
+                      <span class="gnis-doc-icon">≡</span>
+                      <span class="truncate">Live Map Tracking</span>
+                    </button>
                   </li>
                 </ul>
               </li>
 
-              <!-- System Manager -->
+              <!-- 2. Customer Data MNT. (Auto Hide) -->
+              <li>
+                <div onclick="toggleSidebarMenuGroup('masterDataSubmenu', 'masterDataToggleIcon', this)" class="gnis-tree-group-bar">
+                  <span id="masterDataToggleIcon" class="gnis-pm-icon">+</span>
+                  <span class="truncate">Customer Data MNT.</span>
+                </div>
+                <ul id="masterDataSubmenu" class="gnis-tree-leaf-list hidden">
+                  <li>
+                    <button type="button" data-sidebar-leaf="database" onclick="selectSidebarLeaf(this); openCustomerDatabase()" class="gnis-tree-node w-full text-left">
+                      <span class="gnis-doc-icon">≡</span>
+                      <span class="truncate">Cust Detail Inquiry</span>
+                    </button>
+                  </li>
+                </ul>
+              </li>
+
+              <!-- 3. Report MNT. (Auto Hide) -->
+              <li>
+                <div onclick="toggleSidebarMenuGroup('reportMntSubmenu', 'reportMntToggleIcon', this)" class="gnis-tree-group-bar">
+                  <span id="reportMntToggleIcon" class="gnis-pm-icon">+</span>
+                  <span class="truncate">Report MNT.</span>
+                </div>
+                <ul id="reportMntSubmenu" class="gnis-tree-leaf-list hidden">
+                  <li>
+                    <button type="button" data-sidebar-leaf="salesreport" onclick="selectSidebarLeaf(this); openSalesmanSalesDetailView()" class="gnis-tree-node w-full text-left">
+                      <span class="gnis-doc-icon">≡</span>
+                      <span class="truncate">Sales Detail View</span>
+                    </button>
+                  </li>
+                </ul>
+              </li>
+
+              <!-- 4. Master Program MNT. (Auto Hide) -->
+              <li>
+                <div onclick="toggleSidebarMenuGroup('masterDataProgramSubmenu', 'masterDataProgramToggleIcon', this)" class="gnis-tree-group-bar">
+                  <span id="masterDataProgramToggleIcon" class="gnis-pm-icon">+</span>
+                  <span class="truncate">Master Program MNT.</span>
+                </div>
+                <ul id="masterDataProgramSubmenu" class="gnis-tree-leaf-list hidden">
+                  <li>
+                    <button type="button" data-sidebar-leaf="salesdetail" onclick="selectSidebarLeaf(this); openSalesDetailView()" class="gnis-tree-node w-full text-left">
+                      <span class="gnis-doc-icon">≡</span>
+                      <span class="truncate">Program Detail View</span>
+                    </button>
+                  </li>
+                </ul>
+              </li>
+
+              <!-- 5. Control Monitoring. (Auto Hide) -->
+              <li>
+                <div onclick="toggleSidebarMenuGroup('controlMonitoringSubmenu', 'controlMonitoringToggleIcon', this)" class="gnis-tree-group-bar">
+                  <span id="controlMonitoringToggleIcon" class="gnis-pm-icon">+</span>
+                  <span class="truncate">Control Monitoring.</span>
+                </div>
+                <ul id="controlMonitoringSubmenu" class="gnis-tree-leaf-list hidden">
+                  <li id="sidebarCctvBardiItem">
+                    <button type="button" data-sidebar-leaf="cctv-bardi" onclick="selectSidebarLeaf(this); openWarehouseCctvSession();" class="gnis-tree-node w-full text-left">
+                      <span class="gnis-doc-icon">📹</span>
+                      <span class="truncate">Live Mess CCTV</span>
+                    </button>
+                  </li>
+                </ul>
+              </li>
+
+              <!-- 6. System Manager (Tetap Terbuka saat Awal Masuk) -->
               <li>
                 <div onclick="toggleSidebarMenuGroup('systemManagerSubmenu', 'systemManagerToggleIcon', this)" class="gnis-tree-group-bar is-expanded">
                   <span id="systemManagerToggleIcon" class="gnis-pm-icon">−</span>
@@ -227,12 +227,11 @@
           </div>
 
           <!-- PANEL 2: MY MENU -->
-          <div id="leftSidebarMyMenuPanel" class="hidden py-1.5 px-1 text-[11px] text-slate-800 bg-white min-h-[340px] select-none">
+          <div id="leftSidebarMyMenuPanel" class="hidden py-1.5 pl-2.5 pr-1 text-[11px] text-slate-800 bg-white min-h-[340px] select-none">
             <ul class="gnis-tree-root">
               <li>
-                <div onclick="toggleSidebarMenuGroup('myMenuLinksList', 'myMenuToggleIcon')" class="gnis-tree-node font-bold text-slate-800 -ml-[14px] pl-0">
+                <div onclick="toggleSidebarMenuGroup('myMenuLinksList', 'myMenuToggleIcon', this)" class="gnis-tree-group-bar is-expanded">
                   <span id="myMenuToggleIcon" class="gnis-pm-icon">−</span>
-                  <span class="text-xs leading-none">📁</span>
                   <span class="truncate">Monitoring Links</span>
                 </div>
                 <div id="myMenuLinksList" class="gnis-tree-leaf-list pt-0.5">
@@ -243,12 +242,11 @@
           </div>
 
           <!-- PANEL 3: DATABASE -->
-          <div id="leftSidebarDatabasePanel" class="hidden py-1.5 px-1 text-[11px] text-slate-800 bg-white min-h-[340px] select-none">
+          <div id="leftSidebarDatabasePanel" class="hidden py-1.5 pl-2.5 pr-1 text-[11px] text-slate-800 bg-white min-h-[340px] select-none">
             <ul class="gnis-tree-root">
               <li>
-                <div onclick="toggleSidebarMenuGroup('databaseMenuLinksList', 'dbMenuToggleIcon')" class="gnis-tree-node font-bold text-slate-800 -ml-[14px] pl-0">
+                <div onclick="toggleSidebarMenuGroup('databaseMenuLinksList', 'dbMenuToggleIcon', this)" class="gnis-tree-group-bar is-expanded">
                   <span id="dbMenuToggleIcon" class="gnis-pm-icon">−</span>
-                  <span class="text-xs leading-none">🗄️</span>
                   <span class="truncate">Database MNT.</span>
                 </div>
                 <div id="databaseMenuLinksList" class="gnis-tree-leaf-list pt-0.5">
@@ -264,16 +262,6 @@
           <p id="dashboardRegionPill" class="text-sky-100 truncate">TSPM Enterprise</p>
         </div>
       </aside>
-
-      <!-- Tombol Tipis Hide / Show Swap Menu Submenu (Sama seperti di Live Map Tracking) -->
-      <div class="hidden md:flex items-center relative w-0 z-[45] select-none">
-        <button id="toggleLeftTreeSidebarHandle" type="button" onclick="toggleLeftTreeSidebar()" title="Hide & Show Menu Submenu"
-          class="absolute left-0 w-4 h-16 bg-slate-800/75 hover:bg-[#2B547E] backdrop-blur-md border border-l-0 border-white/30 rounded-r-xl shadow-md flex items-center justify-center text-amber-300 cursor-pointer transition-colors">
-          <svg id="leftTreeSidebarChevronIcon" class="w-3.5 h-3.5 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-      </div>
 
       <!-- Right Main Workspace -->
       <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
@@ -655,7 +643,7 @@
   // =========================================================================
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142201');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142147');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -663,7 +651,7 @@
 
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142201');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142147');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -671,7 +659,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142201');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142147');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -679,7 +667,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142201');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -687,7 +675,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142201');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142147');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -697,8 +685,10 @@
   // HELPER SIDEBAR & TAB NAVIGATION
   // =========================================================================
   window.toggleAllSidebarTrees = function (expand) {
+    if (typeof window.playOrgWakeupSound === 'function') {
+      window.playOrgWakeupSound();
+    }
     [
-      { list: 'rootPortalSubtree', icon: 'rootPortalToggleIcon' },
       { list: 'fieldOperationSubmenu', icon: 'fieldOperationToggleIcon' },
       { list: 'masterDataSubmenu', icon: 'masterDataToggleIcon' },
       { list: 'reportMntSubmenu', icon: 'reportMntToggleIcon' },
@@ -708,7 +698,13 @@
     ].forEach(p => {
       const listEl = document.getElementById(p.list);
       const iconEl = document.getElementById(p.icon);
-      if (listEl) listEl.classList.toggle('hidden', !expand);
+      if (listEl) {
+        listEl.classList.toggle('hidden', !expand);
+        const headerBar = listEl.previousElementSibling;
+        if (headerBar && headerBar.classList.contains('gnis-tree-group-bar')) {
+          headerBar.classList.toggle('is-expanded', expand);
+        }
+      }
       if (iconEl) iconEl.textContent = expand ? '−' : '+';
     });
   };

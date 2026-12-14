@@ -88,7 +88,7 @@
   window.mountCustDetailInquiryView = async function () {
     injectCustDetailSection();
     if (!window.__QMAPS_ERP_REPORTS_LOADED__ && typeof window.loadExternalScriptOnce === 'function') {
-      await window.loadExternalScriptOnce('js/erp-reports.js?v=202612142220');
+      await window.loadExternalScriptOnce('js/erp-reports.js?v=202612142224');
     }
     if (typeof window.openCustomerDatabase === 'function') {
       window.openCustomerDatabase();

@@ -73,23 +73,23 @@
     </header>
 
     <!-- 3. Main ERP Workspace -->
-    <div class="flex-1 flex w-full overflow-hidden">
+    <div class="flex-1 flex w-full overflow-hidden relative">
       <!-- Strip Vertikal Kiri -->
-      <div class="hidden lg:flex w-6 shrink-0 bg-[#4A5568] text-white flex-col items-center pt-2 gap-2 text-[9.5px] font-bold select-none border-r border-slate-500">
-        <button id="sideStripSelectBtn" type="button" onclick="switchLeftSidebarMode('select')" class="gnis-vertical-strip py-2.5 px-0.5 bg-[#527CA3] text-white rounded-xs cursor-pointer transition">
+      <div class="hidden lg:flex w-6 shrink-0 bg-[#4A5568] text-white flex-col items-center pt-2 gap-2 text-[9.5px] font-bold select-none border-r border-slate-500 z-30">
+        <button id="sideStripSelectBtn" type="button" onclick="switchLeftSidebarMode('select'); if(window.toggleLeftTreeSidebar) window.toggleLeftTreeSidebar(true);" class="gnis-vertical-strip py-2.5 px-0.5 bg-[#527CA3] text-white rounded-xs cursor-pointer transition">
           Select menu
         </button>
-        <button id="sideStripMyMenuBtn" type="button" onclick="switchLeftSidebarMode('mymenu')" class="gnis-vertical-strip py-2.5 px-0.5 text-slate-300 hover:text-white rounded-xs cursor-pointer transition">
+        <button id="sideStripMyMenuBtn" type="button" onclick="switchLeftSidebarMode('mymenu'); if(window.toggleLeftTreeSidebar) window.toggleLeftTreeSidebar(true);" class="gnis-vertical-strip py-2.5 px-0.5 text-slate-300 hover:text-white rounded-xs cursor-pointer transition">
           My menu
         </button>
-        <button id="sideStripDatabaseBtn" type="button" onclick="switchLeftSidebarMode('database')" class="gnis-vertical-strip py-2.5 px-0.5 text-slate-300 hover:text-white rounded-xs cursor-pointer transition">
+        <button id="sideStripDatabaseBtn" type="button" onclick="switchLeftSidebarMode('database'); if(window.toggleLeftTreeSidebar) window.toggleLeftTreeSidebar(true);" class="gnis-vertical-strip py-2.5 px-0.5 text-slate-300 hover:text-white rounded-xs cursor-pointer transition">
           Database
         </button>
       </div>
 
       <!-- Left Tree Menu Sidebar -->
-      <aside class="hidden md:flex md:w-56 shrink-0 bg-[#F4F6F9] border-r border-slate-300 flex-col justify-between select-none">
-        <div>
+      <aside id="leftTreeMenuSidebar" class="hidden md:flex md:w-56 shrink-0 bg-[#F4F6F9] border-r border-slate-300 flex-col justify-between select-none transition-all duration-300 ease-out overflow-hidden">
+        <div class="w-56 shrink-0">
           <div class="p-2 bg-[#E3E9F0] border-b border-slate-300 flex items-center gap-1">
             <input type="text" placeholder="Cari menu / outlet..." onfocus="openCustomerDatabase()" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded-xs focus:outline-none" />
             <button type="button" onclick="openCustomerDatabase()" class="px-2 py-1 bg-[#4A729A] text-white text-[10px] font-bold rounded-xs shrink-0 cursor-pointer">Search</button>
@@ -259,11 +259,21 @@
           </div>
         </div>
 
-        <div class="gnis-menubar mt-auto p-2.5 border-t border-white/20 text-[10px] text-white space-y-0.5 shrink-0 shadow-inner">
+        <div class="gnis-menubar w-56 shrink-0 mt-auto p-2.5 border-t border-white/20 text-[10px] text-white space-y-0.5 shadow-inner">
           <p class="font-extrabold text-amber-200 truncate" id="dashboardWelcomeName">User Session</p>
           <p id="dashboardRegionPill" class="text-sky-100 truncate">TSPM Enterprise</p>
         </div>
       </aside>
+
+      <!-- Tombol Tipis Hide / Show Swap Menu Submenu (Sama seperti di Live Map Tracking) -->
+      <div class="hidden md:flex items-center relative w-0 z-[45] select-none">
+        <button id="toggleLeftTreeSidebarHandle" type="button" onclick="toggleLeftTreeSidebar()" title="Hide & Show Menu Submenu"
+          class="absolute left-0 w-4 h-16 bg-slate-800/75 hover:bg-[#2B547E] backdrop-blur-md border border-l-0 border-white/30 rounded-r-xl shadow-md flex items-center justify-center text-amber-300 cursor-pointer transition-colors">
+          <svg id="leftTreeSidebarChevronIcon" class="w-3.5 h-3.5 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+      </div>
 
       <!-- Right Main Workspace -->
       <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
@@ -576,6 +586,53 @@
     </nav>
   </div>
   `;
+
+  // =========================================================================
+  // HIDE / SHOW SWAP MENU SUBMENU SIDEBAR KIRI
+  // =========================================================================
+  let isLeftTreeSidebarOpen = true;
+
+  window.toggleLeftTreeSidebar = function (forceShow) {
+    if (typeof window.playOrgWakeupSound === 'function') {
+      window.playOrgWakeupSound();
+    } else {
+      try {
+        const sfx = document.getElementById('srWakeupSfx') || new Audio('wakeup.mp3');
+        sfx.currentTime = 0;
+        sfx.play().catch(() => {});
+      } catch (_) {}
+    }
+
+    const sidebar = document.getElementById('leftTreeMenuSidebar');
+    const chevron = document.getElementById('leftTreeSidebarChevronIcon');
+    const handle = document.getElementById('toggleLeftTreeSidebarHandle');
+    if (!sidebar) return;
+
+    isLeftTreeSidebarOpen = typeof forceShow === 'boolean' ? forceShow : !isLeftTreeSidebarOpen;
+
+    if (isLeftTreeSidebarOpen) {
+      sidebar.classList.remove('md:w-0', 'border-r-0', 'opacity-0', 'pointer-events-none');
+      sidebar.classList.add('md:w-56', 'border-r');
+      if (chevron) chevron.style.transform = 'rotate(0deg)';
+      if (handle) handle.title = 'Sembunyikan Menu Submenu';
+    } else {
+      sidebar.classList.remove('md:w-56', 'border-r');
+      sidebar.classList.add('md:w-0', 'border-r-0', 'opacity-0', 'pointer-events-none');
+      if (chevron) chevron.style.transform = 'rotate(180deg)';
+      if (handle) handle.title = 'Tampilkan Menu Submenu';
+    }
+
+    setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+      if (typeof window.fitCurrentSlideToFrame === 'function') {
+        window.fitCurrentSlideToFrame();
+      }
+      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
+      if (mapRef && typeof mapRef.invalidateSize === 'function') {
+        mapRef.invalidateSize();
+      }
+    }, 310);
+  };
 
   // =========================================================================
   // PENUTUP SEMUA WORKSPACE SECTION (ANTI-TUMPANG TINDIH ANTAR MENU)

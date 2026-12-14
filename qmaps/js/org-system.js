@@ -355,88 +355,90 @@
         background: #0284C7;
       }
 
-      /* Tombol Slide Transparent Soft Glass Bening di Kiri & Kanan Tengah Frame */
+      /* Tombol Slide Tipis Transparent Soft Glass Bening di Dalam Frame Struktur */
       .qorg-glass-side-arrow {
-        position: fixed;
-        top: 52%;
+        position: absolute;
+        top: 54%;
         transform: translateY(-50%);
-        width: 44px;
-        height: 80px;
-        border-radius: 22px;
-        background: rgba(255, 255, 255, 0.32);
-        backdrop-filter: blur(16px) saturate(180%);
-        -webkit-backdrop-filter: blur(16px) saturate(180%);
-        border: 1.5px solid rgba(255, 255, 255, 0.90);
+        width: 24px;
+        height: 68px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.42);
+        backdrop-filter: blur(14px) saturate(180%);
+        -webkit-backdrop-filter: blur(14px) saturate(180%);
+        border: 1px solid rgba(255, 255, 255, 0.92);
         box-shadow:
-          0 10px 28px rgba(15, 23, 42, 0.12),
+          0 6px 18px rgba(15, 23, 42, 0.10),
           inset 0 1px 1px rgba(255, 255, 255, 0.98);
         color: #1E3A5F;
-        font-size: 18px;
+        font-size: 13px;
         font-weight: 900;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        z-index: 940;
+        z-index: 35;
+        padding: 0;
         transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       }
       .qorg-glass-side-arrow:hover {
-        background: rgba(255, 255, 255, 0.78);
+        width: 28px;
+        background: rgba(255, 255, 255, 0.88);
         border-color: #38BDF8;
         color: #0284C7;
-        transform: translateY(-50%) scale(1.08);
-        box-shadow: 0 14px 34px rgba(2, 132, 199, 0.24), inset 0 1px 0 #FFFFFF;
+        transform: translateY(-50%) scale(1.04);
+        box-shadow: 0 10px 24px rgba(2, 132, 199, 0.22), inset 0 1px 0 #FFFFFF;
       }
       .qorg-glass-side-arrow:active {
         transform: translateY(-50%) scale(0.95);
       }
-      .qorg-glass-side-arrow.is-left { left: 10px; }
-      .qorg-glass-side-arrow.is-right { right: 10px; }
+      .qorg-glass-side-arrow.is-left { left: 6px; }
+      .qorg-glass-side-arrow.is-right { right: 6px; }
 
-      /* Swap Menu Vertikal di Sisi Kanan (Default: Hide) */
+      /* Swap Menu Vertikal di Sisi Kanan Dalam Frame Struktur (Default: Hide) */
       .qorg-mapstyle-drawer {
-        position: fixed;
-        top: 20%;
+        position: absolute;
+        top: 18%;
         right: 0;
         transform: translateX(100%);
-        z-index: 960;
+        z-index: 40;
         display: flex;
         flex-direction: column;
         align-items: center;
         gap: 5px;
         padding: 8px 6px;
-        background: rgba(255, 255, 255, 0.84);
+        background: rgba(255, 255, 255, 0.86);
         backdrop-filter: blur(18px) saturate(180%);
         -webkit-backdrop-filter: blur(18px) saturate(180%);
         border: 1.5px solid rgba(255, 255, 255, 0.96);
         border-right: none;
-        border-top-left-radius: 16px;
-        border-bottom-left-radius: 16px;
-        box-shadow: -8px 8px 28px rgba(15, 23, 42, 0.14);
+        border-top-left-radius: 14px;
+        border-bottom-left-radius: 14px;
+        box-shadow: -6px 6px 22px rgba(15, 23, 42, 0.12);
         transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
       }
       .qorg-mapstyle-drawer.is-open { transform: translateX(0); }
       .qorg-mapstyle-handle {
         position: absolute;
-        left: -22px;
+        left: -20px;
         top: 50%;
         transform: translateY(-50%);
-        width: 22px;
-        height: 46px;
-        background: rgba(255, 255, 255, 0.78);
+        width: 20px;
+        height: 44px;
+        background: rgba(255, 255, 255, 0.80);
         backdrop-filter: blur(14px);
-        border: 1.5px solid rgba(255, 255, 255, 0.96);
+        border: 1px solid rgba(255, 255, 255, 0.96);
         border-right: none;
-        border-top-left-radius: 12px;
-        border-bottom-left-radius: 12px;
+        border-top-left-radius: 10px;
+        border-bottom-left-radius: 10px;
         color: #1E3A5F;
-        font-size: 11px;
+        font-size: 10px;
         font-weight: 900;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        box-shadow: -4px 4px 12px rgba(15, 23, 42, 0.10);
+        box-shadow: -3px 3px 10px rgba(15, 23, 42, 0.10);
       }
       .qorg-mapstyle-handle:hover {
         background: rgba(255, 255, 255, 0.98);
@@ -475,7 +477,7 @@
         overflow: auto !important;
         display: grid;
         place-items: center;
-        padding: 10px 64px 14px 64px;
+        padding: 10px 38px 14px 38px;
         box-sizing: border-box;
         scrollbar-width: thin;
         scrollbar-color: rgba(39, 72, 107, 0.42) transparent;
@@ -1295,7 +1297,7 @@
     const rawW = scaler.offsetWidth || 1;
     const rawH = scaler.offsetHeight || 1;
 
-    const availW = Math.max(300, vp.clientWidth - 132);
+    const availW = Math.max(300, vp.clientWidth - 82);
     const availH = Math.max(220, vp.clientHeight - 26);
 
     const baseFitScale = Math.min(1.08, Math.min(availW / rawW, availH / rawH));
@@ -1546,7 +1548,7 @@
             ${summaryBarHtml}
           </div>
 
-          <!-- Tombol Slide Transparent Soft Glass Bening di Kiri & Kanan Tengah Frame -->
+          <!-- Tombol Slide Tipis Transparent Soft Glass Bening di Dalam Frame Struktur -->
           <button type="button" onclick="prevOrgPresentationSlide()" title="Slide Sebelumnya" class="qorg-glass-side-arrow is-left">
             ◀
           </button>
@@ -1554,7 +1556,7 @@
             ▶
           </button>
 
-          <!-- Swap Menu Vertikal di Sisi Kanan (Default: Hide) -->
+          <!-- Swap Menu Vertikal di Sisi Kanan Dalam Frame Struktur (Default: Hide) -->
           <div id="qorgMapStyleDrawer" class="qorg-mapstyle-drawer ${isSwapMenuOpen ? 'is-open' : ''}">
             <button type="button" id="qorgMapStyleHandle" onclick="toggleOrgSwapDrawer()"
               title="${isSwapMenuOpen ? 'Sembunyikan Menu' : 'Tampilkan Menu'}"

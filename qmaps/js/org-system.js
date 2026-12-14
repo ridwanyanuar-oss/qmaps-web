@@ -21,6 +21,10 @@
   let autoplaySlideTimer = null;
   let autoplayStoppedByUser = false;
 
+  // Status perubahan data/akses untuk mengatur warna tombol Save Access
+  let hasUnsavedAccessChanges = false;
+  let lastWakeupPlayTs = 0;
+
   const ORG_TBL_COLS = [
     { label: 'Amo', keys: ['amo', 'Amo', 'A'] },
     { label: 'Wh', keys: ['wh', 'Wh', 'B'] },
@@ -101,7 +105,11 @@
     } catch (_) {}
   }
 
-  function playOrgWakeupSound() {
+  function playOrgWakeupSound(force = false) {
+    const now = Date.now();
+    if (!force && now - lastWakeupPlayTs < 90) return;
+    lastWakeupPlayTs = now;
+
     const audioEl = ensureWakeupAudioEl();
     if (audioEl) {
       try {
@@ -117,6 +125,111 @@
     }
     playWakeupSynthFallback();
   }
+
+  window.playOrgWakeupSound = playOrgWakeupSound;
+
+  // Delegasi suara wakeup.mp3 pada setiap interaksi di modul Org Chart & User Management
+  function bindGlobalModuleActionAudio() {
+    if (window.__QMAPS_ORG_AUDIO_BOUND__) return;
+    window.__QMAPS_ORG_AUDIO_BOUND__ = true;
+
+    const handleActionEvent = (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const inOrgModule = target.closest('#tab-org-table, #tab-org-chart, #orgEditModal');
+      if (!inOrgModule) return;
+
+      if (e.type === 'click') {
+        const interactive = target.closest('button, a, select, input[type="checkbox"], [onclick], [ondblclick]');
+        if (interactive && !interactive.disabled) {
+          playOrgWakeupSound();
+        }
+      } else if (e.type === 'change') {
+        const inputEl = target.closest('select, input');
+        if (inputEl && !inputEl.disabled) {
+          playOrgWakeupSound();
+        }
+      }
+    };
+
+    document.addEventListener('click', handleActionEvent, true);
+    document.addEventListener('change', handleActionEvent, true);
+  }
+
+  // =========================================================================
+  // 0B. PENGATUR WARNA TOMBOL SAVE ACCESS (ABU-ABU JIKA BELUM ADA PERUBAHAN)
+  // =========================================================================
+  function getSaveAccessButtons() {
+    const found = new Set();
+    ['orgTblSaveAccessBtn', 'saveOrgAccessBtn', 'btnSaveAccess', 'btn-save-access'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) found.add(el);
+    });
+
+    document.querySelectorAll('button').forEach(btn => {
+      const onclickAttr = (btn.getAttribute('onclick') || '').toLowerCase();
+      const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (onclickAttr.includes('saveorgaccesspermissions') || txt.includes('save access')) {
+        found.add(btn);
+      }
+    });
+
+    return [...found];
+  }
+
+  function setSaveAccessDirty(isDirty, isSaving = false) {
+    hasUnsavedAccessChanges = Boolean(isDirty);
+    const buttons = getSaveAccessButtons();
+
+    buttons.forEach(btn => {
+      const activeClasses = [
+        'bg-[#2B547E]', 'hover:bg-[#1E3A5F]',
+        'bg-emerald-600', 'hover:bg-emerald-700',
+        'bg-blue-600', 'hover:bg-blue-700',
+        'bg-sky-600', 'hover:bg-sky-700',
+        'border-[#2B547E]', 'border-emerald-700', 'border-blue-700',
+        'text-white', 'cursor-pointer', 'shadow-xs'
+      ];
+      const grayClasses = [
+        'bg-slate-300', 'hover:bg-slate-300',
+        'border-slate-300', 'text-slate-500',
+        'cursor-not-allowed', 'opacity-80'
+      ];
+
+      if (isSaving) {
+        btn.disabled = true;
+        btn.classList.remove(...activeClasses);
+        btn.classList.add(...grayClasses);
+        btn.style.backgroundColor = '#CBD5E1';
+        btn.style.borderColor = '#CBD5E1';
+        btn.style.color = '#64748B';
+        btn.style.cursor = 'not-allowed';
+        return;
+      }
+
+      if (hasUnsavedAccessChanges) {
+        btn.disabled = false;
+        btn.classList.remove(...grayClasses);
+        btn.classList.add('bg-[#2B547E]', 'hover:bg-[#1E3A5F]', 'border-[#2B547E]', 'text-white', 'cursor-pointer', 'shadow-xs');
+        btn.style.backgroundColor = '';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+        btn.style.cursor = 'pointer';
+        btn.title = 'Simpan perubahan hak akses';
+      } else {
+        btn.disabled = true;
+        btn.classList.remove(...activeClasses);
+        btn.classList.add(...grayClasses);
+        btn.style.backgroundColor = '#CBD5E1';
+        btn.style.borderColor = '#CBD5E1';
+        btn.style.color = '#64748B';
+        btn.style.cursor = 'not-allowed';
+        btn.title = 'Belum ada penambahan atau perubahan data';
+      }
+    });
+  }
+
+  window.setSaveAccessDirty = setSaveAccessDirty;
 
   // =========================================================================
   // 1. CSS TEMA SOFT GLASS BENING, WATERMARK LOGO & ZERO-CLIPPING FIT FRAME
@@ -823,7 +936,6 @@
   //    SLIDE 2..N = MASING-MASING LEADER + TIMNYA (FIT TO FRAME)
   // =========================================================================
   function resolveCleanDisplayNameAndMeta(member) {
-    // Jika kolom Name Sr berisi singkatan (misal "MUHAMMAD A.") dan kolom Region menyimpan nama panjang (misal "MUHAMMAD ARISKIYANOOR")
     const rawName = String(member.name || '').trim();
     const rawRegion = String(member.region || '').trim();
     const whClean = member.wh ? member.wh.replace(/_WH$/i, '').trim() : '';
@@ -833,7 +945,6 @@
 
     const isRegionPersonName = rawRegion && rawRegion.length > 4 && rawRegion.includes(' ');
     if (isRegionPersonName) {
-      // Gunakan nama lengkap dari Region jika Name Sr disingkat dengan titik
       if (rawName.endsWith('.') && rawRegion.toUpperCase().startsWith(rawName.replace(/\.+$/, '').toUpperCase())) {
         displayName = rawRegion;
       }
@@ -978,9 +1089,6 @@
 
     const animClass = slideDirection === 'prev' ? 'anim-prev' : 'anim-next';
 
-    // =====================================================================
-    // SLIDE 1: SEMUA DARI RIDWAN YANUAR SAMPAI KE YANG PALING BAWAH
-    // =====================================================================
     if (slide.type === 'full_hierarchy') {
       const mgr = slide.manager;
       const escMgrNik = mgr.nik.replace(/'/g, "\\'");
@@ -1073,9 +1181,6 @@
       `;
     }
 
-    // =====================================================================
-    // SLIDE 2..N: MASING-MASING LEADER + TIMNYA (FIT TO FRAME & ZERO OVERLAP)
-    // =====================================================================
     const ldr = slide.leader;
     const escLdrNik = ldr.nik.replace(/'/g, "\\'");
     const ldrWh = ldr.wh ? ldr.wh.replace(/_WH$/i, '') : (ldr.amo || 'BANJARMASIN');
@@ -1180,7 +1285,6 @@
     `;
   }
 
-  // Hitung skala eksak (transform-origin: top left) agar 100% pas di layar tanpa terpotong atas/bawah/kiri/kanan
   window.fitCurrentSlideToFrame = function() {
     const vp = document.getElementById('qorgScrollViewport');
     const fitBox = document.getElementById('qorgFitBox');
@@ -1191,7 +1295,6 @@
     const rawW = scaler.offsetWidth || 1;
     const rawH = scaler.offsetHeight || 1;
 
-    // Ruang bersih di dalam viewport setelah dikurangi padding kiri-kanan (128px) dan atas-bawah (24px)
     const availW = Math.max(300, vp.clientWidth - 132);
     const availH = Math.max(220, vp.clientHeight - 26);
 
@@ -1363,7 +1466,7 @@
     sec.querySelectorAll('button').forEach(btn => {
       const txt = btn.textContent.trim().toLowerCase();
       if (txt.includes('expand') || txt.includes('collapse')) {
-        btn.onclick = (e) => { e.preventDefault(); window.goToOrgPresentationSlide(0, true); };
+        btn.onclick = (e) => { e.preventDefault(); playOrgWakeupSound(); window.goToOrgPresentationSlide(0, true); };
       } else if (txt.includes('full')) {
         btn.onclick = (e) => { e.preventDefault(); window.toggleOrgFullScreen(); };
       } else if (txt === 'close') {
@@ -1394,6 +1497,7 @@
   window.loadAndRenderOrgChart = async function(forceRefresh = false) {
     ensureOrgChartStyles();
     ensureWakeupAudioEl();
+    bindGlobalModuleActionAudio();
     bindOrgHeaderButtons();
     const host = getOrgChartHostContainer();
     if (!host) return;
@@ -1549,13 +1653,26 @@
     playOrgWakeupSound();
     const item = orgTblRaw.find(u => readColVal(u, ['nik', 'Nik']) === String(nik));
     if (!item || !item._perms) return;
-    item._perms[field] = val;
-    if (field === 'status') window.filterOrgTableRows();
+
+    if (item._perms[field] !== val) {
+      item._perms[field] = val;
+      // Tandai ada perubahan data akses -> tombol Save Access menyala aktif
+      setSaveAccessDirty(true);
+    }
+
+    if (field === 'status') window.filterOrgTableRows(false);
     if (field === 'scope' && typeof renderSrPointsOnMap === 'function') renderSrPointsOnMap();
   };
 
   window.saveOrgAccessPermissions = async function() {
     playOrgWakeupSound();
+    if (!hasUnsavedAccessChanges) {
+      setSaveAccessDirty(false);
+      return;
+    }
+
+    setSaveAccessDirty(true, true);
+
     const map = {};
     orgTblRaw.forEach(u => {
       const nik = readColVal(u, ['nik', 'Nik']);
@@ -1575,17 +1692,22 @@
       });
       const json = await resp.json();
       if (json && json.success) {
+        // Setelah sukses save -> kembalikan warna tombol Save Access menjadi abu-abu
+        setSaveAccessDirty(false);
         if (typeof showToast === 'function') showToast('Hak akses & status akun tersimpan!', 'success');
         return;
       }
     } catch (_) {}
 
+    // Tersimpan ke lokal -> kembalikan warna tombol Save Access menjadi abu-abu
+    setSaveAccessDirty(false);
     if (typeof showToast === 'function') {
       showToast('Hak akses disimpan ke penyimpanan lokal.', 'warning');
     }
   };
 
   window.closeOrgChartModule = function() {
+    playOrgWakeupSound();
     window.stopOrgTeamAutoplay(true);
     const sec = document.getElementById('tab-org-chart');
     if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
@@ -1594,7 +1716,8 @@
   window.openOrgChartModule = function() {
     ensureOrgEditModalInjected();
     ensureWakeupAudioEl();
-    window.closeOrgTableModule();
+    bindGlobalModuleActionAudio();
+    window.closeOrgTableModule(false);
     ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
@@ -1618,7 +1741,8 @@
     window.loadAndRenderOrgChart(true);
   };
 
-  window.closeOrgTableModule = function() {
+  window.closeOrgTableModule = function(withSound = true) {
+    if (withSound) playOrgWakeupSound();
     const sec = document.getElementById('tab-org-table');
     if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
   };
@@ -1627,6 +1751,7 @@
     window.stopOrgTeamAutoplay(true);
     ensureOrgEditModalInjected();
     ensureWakeupAudioEl();
+    bindGlobalModuleActionAudio();
     window.closeOrgChartModule();
     ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
       const el = document.getElementById(id);
@@ -1643,6 +1768,8 @@
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SYSMA002M1] System Manager > User Management & Access Control.';
 
+    // Default awal: belum ada perubahan data -> tombol Save Access berwarna abu-abu
+    setSaveAccessDirty(false);
     playOrgWakeupSound();
     window.runOrgTableInquiry(false);
   };
@@ -1650,8 +1777,10 @@
   // =========================================================================
   // 7. USER MANAGEMENT TABLE ([SYSMA002M1])
   // =========================================================================
-  window.runOrgTableInquiry = async function(notify = true) {
+  window.runOrgTableInquiry = async function(notify = true, resetDirty = true) {
     if (notify) playOrgWakeupSound();
+    if (resetDirty) setSaveAccessDirty(false);
+
     const tbody = document.getElementById('orgTblBody');
     const btn = document.getElementById('orgTblInquiryBtn');
     const totalColsCount = ORG_TBL_COLS.length + ACCESS_COLS.length + 1;
@@ -1697,7 +1826,9 @@
       fillOrgFilterSelect('orgTblFilterInOut', orgTblRaw.map(u => readColVal(u, ['in_out', 'IN-OUT', 'inOut'])));
       fillOrgFilterSelect('orgTblFilterUnit', ['VAN', 'MOTOR']);
 
-      window.filterOrgTableRows();
+      window.filterOrgTableRows(false);
+      if (resetDirty) setSaveAccessDirty(false);
+
       if (notify && typeof showToast === 'function') {
         const src = orgTblRaw[0]?._sourceLabel || 'Structure';
         showToast(`Data ${src} diperbarui (${orgTblFiltered.length} baris).`, 'success');
@@ -1746,7 +1877,9 @@
     return 199;
   }
 
-  window.filterOrgTableRows = function() {
+  window.filterOrgTableRows = function(withSound = true) {
+    if (withSound) playOrgWakeupSound();
+
     const fAmo = (document.getElementById('orgTblFilterAmo')?.value || 'ALL').toUpperCase();
     const fWh = (document.getElementById('orgTblFilterWh')?.value || 'ALL').toUpperCase();
     const fCh = (document.getElementById('orgTblFilterChanel')?.value || 'ALL').toUpperCase();
@@ -1796,7 +1929,7 @@
         const val = readColVal(row, col.keys);
         const bgClass = cIdx < 3 ? 'bg-[#E6F4EA] font-semibold text-slate-800' : '';
         const isLink = col.label === 'Profile' && /^https?:\/\//i.test(val);
-        const content = isLink ? `<a href="${val}" target="_blank" class="text-blue-600 underline font-semibold">Lihat Foto</a>` : (val || '-');
+        const content = isLink ? `<a href="${val}" target="_blank" onclick="event.stopPropagation(); playOrgWakeupSound();" class="text-blue-600 underline font-semibold">Lihat Foto</a>` : (val || '-');
         return `<td style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-200 px-2.5 py-1 truncate ${bgClass}" title="${val || '-'}">${content}</td>`;
       }).join('');
 
@@ -1949,7 +2082,15 @@
       }).catch(() => {});
 
       window.closeOrgEditModal();
-      await window.runOrgTableInquiry(false);
+      await window.runOrgTableInquiry(false, false);
+
+      // Jika ada penambahan user baru, aktifkan tombol Save Access agar hak akses user baru dapat disimpan
+      if (isNewUser) {
+        setSaveAccessDirty(true);
+      } else {
+        setSaveAccessDirty(hasUnsavedAccessChanges);
+      }
+
       if (document.getElementById('tab-org-chart')?.classList.contains('flex')) {
         await window.loadAndRenderOrgChart(true);
       }
@@ -1962,4 +2103,15 @@
       if (btn) { btn.disabled = false; btn.textContent = '💾 Simpan'; }
     }
   };
+
+  // Inisialisasi awal saat DOM siap agar tombol Save Access langsung abu-abu
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      bindGlobalModuleActionAudio();
+      setSaveAccessDirty(false);
+    });
+  } else {
+    bindGlobalModuleActionAudio();
+    setSaveAccessDirty(false);
+  }
 })();

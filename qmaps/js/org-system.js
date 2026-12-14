@@ -1,65 +1,130 @@
-// =========================================================================
-// QMAPS MODULE: DASHBOARD SHELL & CORE WORKSPACE (LAZY-LOADED AFTER LOGIN)
-// =========================================================================
-(function () {
-  window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
+(function() {
+  if (window.__QMAPS_ORG_SYSTEM_LOADED__) return;
+  window.__QMAPS_ORG_SYSTEM_LOADED__ = true;
+
+  const SHEET_IDS = [
+    '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqISI',
+    '1UMqNSufnXIdksa_9_Gk47iaF7MSQNBdtg_UUCDUqISI',
+    '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI'
+  ];
+  const LVL_GID = '517037410';
+  const PERM_STORAGE_KEY = 'qmaps_user_permissions_v1';
+
+  let orgTblRaw = [];
+  let orgTblFiltered = [];
+  let manualZoomMultiplier = 1; // 1 = 100% Fit To Frame
+  let isSwapMenuOpen = false;   // Default awal: HIDE (dapat dibuka via handle ▲/▼ di atas)
+  let currentSlideIdx = 0;      // 0 = Full Tree Ridwan Yanuar s/d Bawah, 1..N = Per Leader + Team
+  let slideDirection = 'next';
+  let presentationDeck = [];
+  let autoplayDelayTimer = null;
+  let autoplaySlideTimer = null;
+  let autoplayStoppedByUser = false;
+
+  // Status perubahan data/akses untuk mengatur warna tombol Save Access
+  let hasUnsavedAccessChanges = false;
+  let lastWakeupPlayTs = 0;
+  let orgAudioCtx = null;
+  let orgWakeupMissing = false;
+
+  const ORG_TBL_COLS = [
+    { label: 'Amo', keys: ['amo', 'Amo', 'A'] },
+    { label: 'Wh', keys: ['wh', 'Wh', 'B'] },
+    { label: 'Chanel', keys: ['ch', 'CH', 'chanel', 'channel', 'M'] },
+    { label: 'Nik Leader', keys: ['nik_leader', 'Nik Leader', 'nikLeader', 'G'] },
+    { label: 'Leader', keys: ['leader', 'Leader', 'H'] },
+    { label: 'Region', keys: ['region', 'Region', 'D'] },
+    { label: 'Nik Sr', keys: ['nik', 'Nik', 'E'] },
+    { label: 'Name Sr', keys: ['name', 'Name', 'name_sr', 'F'] },
+    { label: 'Position', keys: ['position', 'Position', 'C'] },
+    { label: 'Nik Driver', keys: ['nik_driver', 'Nik Driver', 'nikDriver', 'I'] },
+    { label: 'Driver', keys: ['driver', 'Driver', 'J'] },
+    { label: 'In-Out', keys: ['in_out', 'IN-OUT', 'inOut', 'K'] },
+    { label: 'Unit', keys: ['unit', 'UNIT', 'L'] },
+    { label: 'Sr Whatsapp', keys: ['whatsapp', 'Whatsapp', 'sr_whatsapp', 'O'] },
+    { label: 'Login Date', keys: ['login_date', 'Login Date', 'loginDate', 'W'] },
+    { label: 'Device Registration', keys: ['device_registration', 'Device Registration', 'deviceRegistration', 'X'] },
+    { label: 'Login Location', keys: ['login_location', 'Login Location', 'loginLocation', 'Y'] },
+    { label: 'Profile', keys: ['profile_url', 'Profile', 'profileUrl', 'N'] }
+  ];
+
+  const ACCESS_COLS = [
+    { label: 'Scope Data', width: 105 },
+    { label: 'Live Map', width: 72 },
+    { label: 'Cust Inquiry', width: 82 },
+    { label: 'Program View', width: 88 },
+    { label: 'Live CCTV', width: 75 },
+    { label: 'System Mgr', width: 80 },
+    { label: 'Account Status', width: 108 }
+  ];
 
   // =========================================================================
-  // 0. GLOBAL AUDIO ENGINE: WAKEUP.MP3 PADA SETIAP MENU & TOMBOL YANG DIKLIK
+  // 0. AUDIO ENGINE: WAKEUP.MP3 PADA SETIAP TINDAKAN
   // =========================================================================
-  function ensurePortalWakeupAudioEl() {
+  function ensureWakeupAudioEl() {
     let el = document.getElementById('srWakeupSfx');
     if (!el) {
-      document.body.insertAdjacentHTML('beforeend', `
-        <audio id="srWakeupSfx" preload="auto">
-          <source src="wakeup.mp3" type="audio/mpeg">
-          <source src="/wakeup.mp3" type="audio/mpeg">
-          <source src="qmaps/wakeup.mp3" type="audio/mpeg">
-          <source src="wakeup.wav" type="audio/wav">
-          <source src="wakeup.ogg" type="audio/ogg">
-        </audio>
-      `);
-      el = document.getElementById('srWakeupSfx');
+      el = document.createElement('audio');
+      el.id = 'srWakeupSfx';
+      el.preload = 'none';
+      el.src = 'wakeup.mp3';
+      el.addEventListener('error', () => {
+        orgWakeupMissing = true;
+      }, { once: true });
+      document.body.appendChild(el);
     }
     return el;
   }
 
-  function playPortalWakeupSynthFallback() {
+  function playWakeupSynthFallback() {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      if (ctx.state === 'suspended') ctx.resume();
-      const now = ctx.currentTime;
+      if (!orgAudioCtx || orgAudioCtx.state === 'closed') {
+        orgAudioCtx = new AudioCtx();
+      }
+      if (orgAudioCtx.state === 'suspended') {
+        orgAudioCtx.resume().catch(() => {});
+      }
+      const now = orgAudioCtx.currentTime;
       const notes = [
-        { freq: 523.25, start: 0.00, dur: 0.24, peak: 0.13 },
-        { freq: 659.25, start: 0.07, dur: 0.26, peak: 0.14 },
-        { freq: 783.99, start: 0.14, dur: 0.30, peak: 0.15 },
-        { freq: 1046.50, start: 0.21, dur: 0.52, peak: 0.18 }
+        { freq: 523.25, start: 0.00, dur: 0.18, peak: 0.11 },
+        { freq: 659.25, start: 0.05, dur: 0.20, peak: 0.12 },
+        { freq: 783.99, start: 0.10, dur: 0.22, peak: 0.13 },
+        { freq: 1046.50, start: 0.15, dur: 0.32, peak: 0.15 }
       ];
       notes.forEach(n => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        const osc = orgAudioCtx.createOscillator();
+        const gain = orgAudioCtx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(n.freq, now + n.start);
         gain.gain.setValueAtTime(0.0001, now + n.start);
-        gain.gain.exponentialRampToValueAtTime(n.peak, now + n.start + 0.016);
+        gain.gain.exponentialRampToValueAtTime(n.peak, now + n.start + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(orgAudioCtx.destination);
         osc.start(now + n.start);
         osc.stop(now + n.start + n.dur + 0.02);
       });
     } catch (_) {}
   }
 
-  window.playPortalWakeupSound = function (force = false) {
-    const now = Date.now();
-    const lastTs = window.__QMAPS_LAST_WAKEUP_TS__ || 0;
-    if (!force && now - lastTs < 110) return;
-    window.__QMAPS_LAST_WAKEUP_TS__ = now;
+  function playOrgWakeupSound(force = false) {
+    if (typeof window.playPortalWakeupSound === 'function') {
+      window.playPortalWakeupSound(force);
+      return;
+    }
 
-    const audioEl = ensurePortalWakeupAudioEl();
+    const now = Date.now();
+    if (!force && now - lastWakeupPlayTs < 110) return;
+    lastWakeupPlayTs = now;
+
+    if (orgWakeupMissing) {
+      playWakeupSynthFallback();
+      return;
+    }
+
+    const audioEl = ensureWakeupAudioEl();
     if (audioEl) {
       try {
         audioEl.pause();
@@ -67,927 +132,2070 @@
         audioEl.volume = 0.85;
         const p = audioEl.play();
         if (p && typeof p.catch === 'function') {
-          p.catch(() => playPortalWakeupSynthFallback());
+          p.catch(() => playWakeupSynthFallback());
         }
         return;
       } catch (_) {}
     }
-    playPortalWakeupSynthFallback();
-  };
-
-  if (typeof window.playOrgWakeupSound !== 'function') {
-    window.playOrgWakeupSound = window.playPortalWakeupSound;
+    playWakeupSynthFallback();
   }
 
-  function bindGlobalMenuClickSound() {
-    if (window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__) return;
-    window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__ = true;
+  window.playOrgWakeupSound = playOrgWakeupSound;
 
-    document.addEventListener('click', (e) => {
+  // Delegasi suara wakeup.mp3 pada setiap interaksi di modul Org Chart & User Management
+  function bindGlobalModuleActionAudio() {
+    if (window.__QMAPS_ORG_AUDIO_BOUND__) return;
+    window.__QMAPS_ORG_AUDIO_BOUND__ = true;
+
+    const handleActionEvent = (e) => {
       const target = e.target;
       if (!target || typeof target.closest !== 'function') return;
+      const inOrgModule = target.closest('#tab-org-table, #tab-org-chart, #orgEditModal');
+      if (!inOrgModule) return;
 
-      const clickable = target.closest(
-        'button, a, [role="button"], .gnis-tree-node, .gnis-tree-group-bar, .gnis-vertical-strip, [data-sidebar-leaf], [data-tab], [onclick]'
-      );
-      if (!clickable || clickable.disabled) return;
-
-      if (clickable.closest('#appShell, #orgEditModal')) {
-        window.playPortalWakeupSound();
+      if (e.type === 'click') {
+        const interactive = target.closest('button, a, select, input[type="checkbox"], [onclick], [ondblclick]');
+        if (interactive && !interactive.disabled) {
+          playOrgWakeupSound();
+        }
+      } else if (e.type === 'change') {
+        const inputEl = target.closest('select, input');
+        if (inputEl && !inputEl.disabled) {
+          playOrgWakeupSound();
+        }
       }
-    }, true);
-  }
-
-  // Pengaman anti-stag: pastikan layar boot loader otomatis menutup setelah dashboard siap
-  function releaseStuckBootOverlay() {
-    const knownBootIds = ['qmapsBootOverlay', 'qmapsInitialBootLoader', 'bootLoaderOverlay', 'cinematicBootOverlay'];
-    knownBootIds.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.style.opacity = '0';
-        el.style.pointerEvents = 'none';
-        setTimeout(() => el.remove(), 450);
-      }
-    });
-
-    document.querySelectorAll('body > div').forEach(div => {
-      if (div.id === 'qmapsPermGate' || div.id === 'appShell' || div.id === 'loginScreen' || div.id === 'dashboardMountRoot') return;
-      const txt = (div.textContent || '').toUpperCase();
-      if (txt.includes('WELCOME TO THE Q-MAPS SYSTEM')) {
-        div.style.opacity = '0';
-        div.style.pointerEvents = 'none';
-        setTimeout(() => div.remove(), 450);
-      }
-    });
-  }
-
-  const DASHBOARD_HTML = `
-  <div id="appShell" class="hidden w-full min-h-screen md:h-screen md:max-h-screen bg-[#DCE3EB] text-slate-800 flex flex-col overflow-x-hidden md:overflow-hidden relative font-sans">
-    <!-- 1. Top Dark System Header -->
-    <div class="gnis-topbar relative text-white px-3 py-1.5 flex items-center justify-between text-[11px] border-b border-slate-700 z-[1300]">
-      <div class="flex items-center gap-1.5 min-w-0">
-        <span class="relative flex h-2 w-2 shrink-0" title="Status Online User">
-          <span id="appOnlinePing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-          <span id="appOnlineCircle" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 shadow-[0_0_6px_#10b981] animate-pulse transition-colors"></span>
-        </span>
-        <span class="text-[9px] leading-none text-slate-200 truncate">Welcome!! <strong id="headerUserName" class="text-amber-300 uppercase">-</strong></span>
-        <span id="headerUserBadge" class="inline-block px-1 py-0.5 rounded bg-slate-700 text-sky-300 font-bold text-[9px] leading-none shrink-0">-</span>
-      </div>
-
-      <div class="flex items-center gap-2.5 shrink-0">
-        <div class="relative" id="refreshDropdownWrap">
-          <button id="syncBtn" type="button" title="Pilih Mode Sync" class="px-2 py-0.5 rounded bg-white/15 hover:bg-white/25 border border-white/25 font-bold text-[10px] flex items-center gap-1 transition cursor-pointer">
-            <svg id="syncIcon" class="w-3 h-3 text-white transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-            <span class="hidden xs:inline sm:inline">Sync</span>
-            <span class="text-[8px] opacity-80">▾</span>
-          </button>
-          <div id="refreshOptionMenu" class="hidden absolute right-0 mt-1 w-44 rounded-xs bg-white text-slate-800 shadow-xl border border-slate-300 z-[1200] overflow-hidden text-[10.5px]">
-            <button type="button" id="optRefreshOnlyBtn" class="w-full px-3 py-2 text-left hover:bg-blue-50 flex items-center gap-2 font-bold text-[#2B547E] border-b border-slate-200 cursor-pointer">
-              <span>🔄</span>
-              <div>
-                <div>Refresh Only</div>
-                <div class="text-[8.5px] font-normal text-slate-500">Sync GPS &amp; data terbaru</div>
-              </div>
-            </button>
-            <button type="button" id="optHardResetBtn" class="w-full px-3 py-2 text-left hover:bg-rose-50 flex items-center gap-2 font-bold text-rose-600 cursor-pointer">
-              <span>⚡</span>
-              <div>
-                <div>Hard Reset</div>
-                <div class="text-[8.5px] font-normal text-slate-500">Hapus cache &amp; muat ulang</div>
-              </div>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 2. Blue Module Navigation Bar -->
-    <header class="gnis-menubar text-white px-2.5 py-1.5 shadow z-40">
-      <div class="flex items-center justify-between gap-2 overflow-x-auto">
-        <div class="flex items-center gap-1.5 shrink-0">
-          <span class="px-3 py-0.5 rounded-full bg-[#24415E] border border-sky-300/40 text-[11px] font-extrabold tracking-wide shadow-inner">
-            Sales-Portal
-          </span>
-          <button type="button" data-tab="utama" class="nav-tab-top hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-amber-200 hover:bg-white/10 transition items-center gap-1 cursor-pointer">
-            <span>›</span><span>Live Map MNT.</span>
-          </button>
-          <button type="button" onclick="openCustomerDatabase()" class="hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-white/90 hover:bg-white/10 transition items-center gap-1 cursor-pointer">
-            <span>›</span><span>Customer Data MNT.</span>
-          </button>
-          <button type="button" onclick="openSalesmanSalesDetailView()" class="hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-white/90 hover:bg-white/10 transition items-center gap-1 cursor-pointer">
-            <span>›</span><span>Report MNT.</span>
-          </button>
-          <button type="button" data-tab="profile" class="nav-tab-top hidden md:flex px-2.5 py-0.5 rounded text-[11px] font-bold text-white/90 hover:bg-white/10 transition items-center gap-1 cursor-pointer">
-            <span>›</span><span>Setting My Environment</span>
-          </button>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0 text-[9px] text-sky-100">
-          <span id="headerLastOnline">online: -</span>
-        </div>
-      </div>
-    </header>
-
-    <!-- 3. Main ERP Workspace -->
-    <div class="flex-1 flex w-full overflow-hidden relative">
-      <!-- Strip Vertikal Kiri -->
-      <div class="hidden lg:flex w-6 shrink-0 bg-[#4A5568] text-white flex-col items-center pt-2 gap-2 text-[9.5px] font-bold select-none border-r border-slate-500 z-30">
-        <button id="sideStripSelectBtn" type="button" onclick="switchLeftSidebarMode('select'); if(window.toggleLeftTreeSidebar) window.toggleLeftTreeSidebar(true);" class="gnis-vertical-strip py-2.5 px-0.5 bg-[#527CA3] text-white rounded-xs cursor-pointer transition">
-          Select menu
-        </button>
-        <button id="sideStripMyMenuBtn" type="button" onclick="switchLeftSidebarMode('mymenu'); if(window.toggleLeftTreeSidebar) window.toggleLeftTreeSidebar(true);" class="gnis-vertical-strip py-2.5 px-0.5 text-slate-300 hover:text-white rounded-xs cursor-pointer transition">
-          My menu
-        </button>
-        <button id="sideStripDatabaseBtn" type="button" onclick="switchLeftSidebarMode('database'); if(window.toggleLeftTreeSidebar) window.toggleLeftTreeSidebar(true);" class="gnis-vertical-strip py-2.5 px-0.5 text-slate-300 hover:text-white rounded-xs cursor-pointer transition">
-          Database
-        </button>
-      </div>
-
-      <!-- Tombol Tipis Hide / Show Swap Menu (Pas Kiri Dekat Dinding Kiri Tengah) -->
-      <div class="hidden md:block relative w-0 h-full z-[45] select-none">
-        <button id="toggleLeftTreeSidebarHandle" type="button" onclick="toggleLeftTreeSidebar()" title="Hide & Show Menu Submenu"
-          class="absolute left-0 top-1/2 -translate-y-1/2 w-3.5 h-16 bg-slate-800/80 hover:bg-[#2B547E] backdrop-blur-md border border-l-0 border-white/35 rounded-r-xl shadow-md flex items-center justify-center text-amber-300 cursor-pointer transition-colors">
-          <svg id="leftTreeSidebarChevronIcon" class="w-3 h-3 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
-      </div>
-
-      <!-- Left Tree Menu Sidebar -->
-      <aside id="leftTreeMenuSidebar" class="hidden md:flex md:w-56 shrink-0 bg-[#F4F6F9] border-r border-slate-300 flex-col justify-between select-none transition-all duration-300 ease-out overflow-hidden">
-        <div class="w-56 shrink-0">
-          <div class="p-2 bg-[#E3E9F0] border-b border-slate-300 flex items-center gap-1">
-            <input type="text" placeholder="Cari menu / outlet..." onfocus="openCustomerDatabase()" class="w-full px-2 py-1 text-[11px] bg-white border border-slate-300 rounded-xs focus:outline-none" />
-            <button type="button" onclick="openCustomerDatabase()" class="px-2 py-1 bg-[#4A729A] text-white text-[10px] font-bold rounded-xs shrink-0 cursor-pointer">Search</button>
-          </div>
-
-          <div class="px-2.5 py-1.5 bg-[#D5DFEA] border-b border-slate-300 flex items-center justify-between gap-1">
-            <span id="leftSidebarHeaderTitle" class="text-[11px] font-extrabold text-slate-800 truncate">Sales(TSM)</span>
-            <div id="selectMenuTreeToolbar" class="flex items-center gap-1 shrink-0">
-              <button type="button" onclick="toggleAllSidebarTrees(true)" title="Expand All Menu" class="w-5 h-5 bg-white hover:bg-slate-100 border border-slate-400 rounded-xs text-[10px] font-extrabold text-slate-700 flex items-center justify-center cursor-pointer">+</button>
-              <button type="button" onclick="toggleAllSidebarTrees(false)" title="Collapse All Menu" class="w-5 h-5 bg-white hover:bg-slate-100 border border-slate-400 rounded-xs text-[10px] font-extrabold text-slate-700 flex items-center justify-center cursor-pointer">−</button>
-            </div>
-          </div>
-
-          <!-- PANEL 1: SELECT MENU -->
-          <div id="leftSidebarSelectPanel" class="py-1.5 pl-2.5 pr-1 text-[11px] text-slate-800 bg-white min-h-[340px] select-none overflow-y-auto max-h-[calc(100vh-195px)]">
-            <ul class="gnis-tree-root">
-              <!-- Induk Utama: Sales-Portal MNT. -->
-              <li>
-                <div onclick="toggleSidebarMenuGroup('rootPortalSubtree', 'rootPortalToggleIcon')" class="gnis-tree-node font-bold text-slate-800 -ml-[14px] pl-0">
-                  <span id="rootPortalToggleIcon" class="gnis-pm-icon">−</span>
-                  <span class="text-xs leading-none">🖥️</span>
-                  <span class="truncate">Sales-Portal MNT.</span>
-                </div>
-
-                <ul id="rootPortalSubtree" class="gnis-tree-sub space-y-1">
-                  <!-- 1. Field Operation MNT. (Auto Hide) -->
-                  <li>
-                    <div onclick="toggleSidebarMenuGroup('fieldOperationSubmenu', 'fieldOperationToggleIcon', this)" class="gnis-tree-group-bar">
-                      <span id="fieldOperationToggleIcon" class="gnis-pm-icon">+</span>
-                      <span class="truncate">Field Operation MNT.</span>
-                    </div>
-                    <ul id="fieldOperationSubmenu" class="gnis-tree-leaf-list hidden">
-                      <li>
-                        <button type="button" data-sidebar-leaf="utama" onclick="selectSidebarLeaf(this); switchTab('utama'); if(window.playEarthToUserZoomIntro) window.playEarthToUserZoomIntro(true);" class="gnis-tree-node is-active w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Live Map Tracking</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-
-                  <!-- 2. Customer Data MNT. (Auto Hide) -->
-                  <li>
-                    <div onclick="toggleSidebarMenuGroup('masterDataSubmenu', 'masterDataToggleIcon', this)" class="gnis-tree-group-bar">
-                      <span id="masterDataToggleIcon" class="gnis-pm-icon">+</span>
-                      <span class="truncate">Customer Data MNT.</span>
-                    </div>
-                    <ul id="masterDataSubmenu" class="gnis-tree-leaf-list hidden">
-                      <li>
-                        <button type="button" data-sidebar-leaf="database" onclick="selectSidebarLeaf(this); openCustomerDatabase()" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Cust Detail Inquiry</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-
-                  <!-- 3. Dep. Sales MNT. (Auto Hide) -->
-                  <li id="qmapsMenuDepSalesWrap">
-                    <div onclick="toggleSidebarMenuGroup('qmapsDepSalesSubList', 'qmapsDepSalesIcon', this)" class="gnis-tree-group-bar">
-                      <span id="qmapsDepSalesIcon" class="gnis-pm-icon">+</span>
-                      <span class="truncate">Dep. Sales MNT.</span>
-                    </div>
-                    <ul id="qmapsDepSalesSubList" class="gnis-tree-leaf-list hidden">
-                      <li>
-                        <button type="button" id="qmapsSubMenuDepStockBtn" data-sidebar-leaf="dep-stock" onclick="selectSidebarLeaf(this); openDepStockStatusView();" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Dep. Stock Status</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-
-                  <!-- 4. Report MNT. (Auto Hide) -->
-                  <li>
-                    <div onclick="toggleSidebarMenuGroup('reportMntSubmenu', 'reportMntToggleIcon', this)" class="gnis-tree-group-bar">
-                      <span id="reportMntToggleIcon" class="gnis-pm-icon">+</span>
-                      <span class="truncate">Report MNT.</span>
-                    </div>
-                    <ul id="reportMntSubmenu" class="gnis-tree-leaf-list hidden">
-                      <li>
-                        <button type="button" data-sidebar-leaf="salesreport" onclick="selectSidebarLeaf(this); openSalesmanSalesDetailView()" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Sales Detail View</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-
-                  <!-- 5. Master Program MNT. (Auto Hide) -->
-                  <li>
-                    <div onclick="toggleSidebarMenuGroup('masterDataProgramSubmenu', 'masterDataProgramToggleIcon', this)" class="gnis-tree-group-bar">
-                      <span id="masterDataProgramToggleIcon" class="gnis-pm-icon">+</span>
-                      <span class="truncate">Master Program MNT.</span>
-                    </div>
-                    <ul id="masterDataProgramSubmenu" class="gnis-tree-leaf-list hidden">
-                      <li>
-                        <button type="button" data-sidebar-leaf="salesdetail" onclick="selectSidebarLeaf(this); openSalesDetailView()" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Program Detail View</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-
-                  <!-- 6. Control Monitoring. (Auto Hide) -->
-                  <li>
-                    <div onclick="toggleSidebarMenuGroup('controlMonitoringSubmenu', 'controlMonitoringToggleIcon', this)" class="gnis-tree-group-bar">
-                      <span id="controlMonitoringToggleIcon" class="gnis-pm-icon">+</span>
-                      <span class="truncate">Control Monitoring.</span>
-                    </div>
-                    <ul id="controlMonitoringSubmenu" class="gnis-tree-leaf-list hidden">
-                      <li id="sidebarCctvBardiItem">
-                        <button type="button" data-sidebar-leaf="cctv-bardi" onclick="selectSidebarLeaf(this); openWarehouseCctvSession();" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">📹</span>
-                          <span class="truncate">Live Mess CCTV</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </li>
-                </ul>
-              </li>
-
-              <!-- System Manager (Tetap Terbuka saat Awal Masuk) -->
-              <li class="mt-1">
-                <div onclick="toggleSidebarMenuGroup('systemManagerSubmenu', 'systemManagerToggleIcon', this)" class="gnis-tree-group-bar is-expanded">
-                  <span id="systemManagerToggleIcon" class="gnis-pm-icon">−</span>
-                  <span class="truncate">System Manager</span>
-                </div>
-                <ul id="systemManagerSubmenu" class="gnis-tree-leaf-list">
-                  <li>
-                    <button type="button" data-sidebar-leaf="org-table" onclick="selectSidebarLeaf(this); openOrgChartModule()" class="gnis-tree-node w-full text-left">
-                      <span class="gnis-doc-icon">≡</span>
-                      <span class="truncate">Organization Structure</span>
-                    </button>
-                  </li>
-                  <li>
-                    <button type="button" data-sidebar-leaf="user-mgmt" onclick="selectSidebarLeaf(this); openUserManagementModule()" class="gnis-tree-node w-full text-left">
-                      <span class="gnis-doc-icon">≡</span>
-                      <span class="truncate">User Management</span>
-                    </button>
-                  </li>
-                  <li>
-                    <button type="button" data-sidebar-leaf="profile" onclick="selectSidebarLeaf(this); switchTab('profile')" class="gnis-tree-node w-full text-left">
-                      <span class="gnis-doc-icon">≡</span>
-                      <span class="truncate">Setting My Environment</span>
-                    </button>
-                  </li>
-                </ul>
-              </li>
-            </ul>
-          </div>
-
-          <!-- PANEL 2: MY MENU -->
-          <div id="leftSidebarMyMenuPanel" class="hidden py-1.5 pl-2.5 pr-1 text-[11px] text-slate-800 bg-white min-h-[340px] select-none">
-            <ul class="gnis-tree-root">
-              <li>
-                <div onclick="toggleSidebarMenuGroup('myMenuLinksList', 'myMenuToggleIcon')" class="gnis-tree-node font-bold text-slate-800 -ml-[14px] pl-0">
-                  <span id="myMenuToggleIcon" class="gnis-pm-icon">−</span>
-                  <span class="text-xs leading-none">📁</span>
-                  <span class="truncate">Monitoring Links</span>
-                </div>
-                <div id="myMenuLinksList" class="gnis-tree-leaf-list pt-0.5">
-                  <p class="text-[10px] text-slate-400 py-1 px-2">Memuat daftar link...</p>
-                </div>
-              </li>
-            </ul>
-          </div>
-
-          <!-- PANEL 3: DATABASE -->
-          <div id="leftSidebarDatabasePanel" class="hidden py-1.5 pl-2.5 pr-1 text-[11px] text-slate-800 bg-white min-h-[340px] select-none">
-            <ul class="gnis-tree-root">
-              <li>
-                <div onclick="toggleSidebarMenuGroup('databaseMenuLinksList', 'dbMenuToggleIcon')" class="gnis-tree-node font-bold text-slate-800 -ml-[14px] pl-0">
-                  <span id="dbMenuToggleIcon" class="gnis-pm-icon">−</span>
-                  <span class="text-xs leading-none">🗄️</span>
-                  <span class="truncate">Database MNT.</span>
-                </div>
-                <div id="databaseMenuLinksList" class="gnis-tree-leaf-list pt-0.5">
-                  <p class="text-[10px] text-slate-400 py-1 px-2">Siap ditambahkan menu...</p>
-                </div>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="gnis-menubar w-56 shrink-0 mt-auto p-2.5 border-t border-white/20 text-[10px] text-white space-y-0.5 shadow-inner">
-          <p class="font-extrabold text-amber-200 truncate" id="dashboardWelcomeName">User Session</p>
-          <p id="dashboardRegionPill" class="text-sky-100 truncate">TSPM Enterprise</p>
-        </div>
-      </aside>
-
-      <!-- Right Main Workspace -->
-      <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-        <main class="flex-1 flex flex-col min-w-0 min-h-0 bg-white overflow-y-auto pb-20 md:pb-0">
-          <!-- Sub-Tab Bar -->
-          <div class="gnis-tab-bar px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="text-amber-500 font-bold">★</span>
-              <span id="gnisBreadcrumbTitle" class="font-bold text-slate-700 truncate">[RMUM20101A] Sales-Portal &gt; Live Map &amp; Field Operation</span>
-            </div>
-            <div class="hidden items-center gap-1.5 shrink-0">
-              <span id="workStatusBadge" class="px-2 py-0.5 rounded-xs bg-emerald-600 text-white text-[9.5px] font-extrabold">SEDANG BEKERJA</span>
-              <button id="endWorkBtn" type="button" class="px-2.5 py-0.5 rounded-xs bg-[#E06666] hover:bg-rose-600 text-white font-bold text-[10px] shadow-xs transition">End Shift</button>
-            </div>
-          </div>
-
-          <!-- TAB 1: LIVE MAP -->
-          <section id="tab-utama" class="flex-1 flex flex-col w-full min-w-0 min-h-0 p-2.5 sm:p-3 gap-2">
-            <div class="w-full border border-slate-300 rounded-xs bg-[#F8FAFC] px-2.5 py-1.5 shrink-0 flex items-center justify-between gap-2">
-              <div class="gnis-section-title min-w-0">
-                <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px] shrink-0">▸</span>
-                <span class="truncate">ST.Info &amp; Field Telemetry (<span id="cardRegCode" class="text-blue-700 font-extrabold">-</span>)</span>
-              </div>
-              <div class="flex items-center gap-2 text-[10px] shrink-0">
-                <span class="font-mono font-extrabold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-xs" id="liveStopwatch">00 : 00 : 00</span>
-                <button id="startResumeBtn" type="button" disabled class="hidden">TELAH DIMULAI</button>
-              </div>
-            </div>
-
-            <div id="mapContainerBox" class="relative w-full flex-1 min-h-[420px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden">
-              <div id="real3dEarthContainer" class="hidden absolute inset-0 z-20 bg-[#020617] pointer-events-none transition-opacity duration-700"></div>
-              <div id="gojekLiveMap" class="w-full h-full z-10"></div>
-
-              <!-- SWIPE MENU DRAWER KIRI -->
-              <div id="mapLeftControlDrawer" class="absolute left-0 top-0 bottom-0 h-full z-40 flex items-center transition-transform duration-300 ease-out" style="transform: translateX(0px);">
-                <div class="relative z-30 h-full w-11 bg-slate-950/35 backdrop-blur-lg border-r border-white/25 shadow-[4px_0_24px_rgba(0,0,0,0.22)] py-3 px-1.5 flex flex-col items-center justify-between shrink-0">
-                  <div class="flex flex-col items-center gap-2">
-                    <button id="toggleFullscreenMapBtn" type="button" title="Layar Penuh Peta" class="w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-amber-400/70 text-white shadow-sm flex items-center justify-center transition cursor-pointer">
-                      <svg id="expandMapIcon" class="w-4 h-4 drop-shadow" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" /></svg>
-                      <svg id="compressMapIcon" class="w-4 h-4 hidden text-amber-300 drop-shadow" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
-                    </button>
-                    <button id="simDriveBtn" type="button" title="Kompas / Tes Gerak GPS" class="w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-amber-400/70 shadow-sm flex items-center justify-center transition cursor-pointer">
-                      <svg id="simDriveCompass" class="w-5 h-5 transition-transform duration-500 drop-shadow" viewBox="0 0 24 24" fill="none">
-                        <circle cx="12" cy="12" r="9.5" stroke="#E2E8F0" stroke-width="1.8" stroke-opacity="0.85" />
-                        <polygon points="12,3.5 15,12 12,10.2 9,12" fill="#EF4444" />
-                        <polygon points="12,20.5 15,12 12,13.8 9,12" fill="#38BDF8" />
-                        <circle cx="12" cy="12" r="1.4" fill="#FFFFFF" />
-                      </svg>
-                    </button>
-                    <div class="w-5 h-px bg-white/25 my-0.5"></div>
-                    <div class="relative flex items-center" id="radarRadiusPickerWrap">
-                      <button id="toggleRadarRadiusBtn" type="button" onclick="toggleRadarRadiusMenu(event)" title="Atur Radius Deteksi Radar (KM)" class="w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-rose-400/80 text-rose-300 font-extrabold text-[8.5px] leading-tight shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none">
-                        <svg class="w-3 h-3 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9" stroke-dasharray="4 2" /><circle cx="12" cy="12" r="3" fill="currentColor" /></svg>
-                        <span id="radarRadiusBtnLabel">1KM</span>
-                      </button>
-                      <div id="radarRadiusMenu" class="hidden absolute left-11 top-1/2 -translate-y-1/2 z-50 rounded-xl bg-slate-950/65 backdrop-blur-xl p-1.5 shadow-2xl border border-white/25 flex flex-wrap sm:flex-nowrap items-center gap-1 max-w-[230px] sm:max-w-none select-none">
-                        <button type="button" data-radius-m="500" onclick="setRadarDetectionRadius(500)" class="radar-rad-opt px-2 py-1 rounded-lg text-[9.5px] font-extrabold text-slate-200 hover:bg-rose-500/30 transition cursor-pointer whitespace-nowrap">0.5 KM</button>
-                        <button type="button" data-radius-m="1000" onclick="setRadarDetectionRadius(1000)" class="radar-rad-opt px-2 py-1 rounded-lg text-[9.5px] font-extrabold bg-rose-600 text-white transition cursor-pointer whitespace-nowrap">1 KM</button>
-                        <button type="button" data-radius-m="3000" onclick="setRadarDetectionRadius(3000)" class="radar-rad-opt px-2 py-1 rounded-lg text-[9.5px] font-extrabold text-slate-200 hover:bg-rose-500/30 transition cursor-pointer whitespace-nowrap">3 KM</button>
-                        <button type="button" data-radius-m="5000" onclick="setRadarDetectionRadius(5000)" class="radar-rad-opt px-2 py-1 rounded-lg text-[9.5px] font-extrabold text-slate-200 hover:bg-rose-500/30 transition cursor-pointer whitespace-nowrap">5 KM</button>
-                        <button type="button" data-radius-m="10000" onclick="setRadarDetectionRadius(10000)" class="radar-rad-opt px-2 py-1 rounded-lg text-[9.5px] font-extrabold text-slate-200 hover:bg-rose-500/30 transition cursor-pointer whitespace-nowrap">10 KM</button>
-                        <button type="button" data-radius-m="50000" onclick="setRadarDetectionRadius(50000)" class="radar-rad-opt px-2 py-1 rounded-lg text-[9.5px] font-extrabold text-slate-200 hover:bg-rose-500/30 transition cursor-pointer whitespace-nowrap">50 KM</button>
-                        <button type="button" data-radius-m="9999999" onclick="setRadarDetectionRadius(9999999)" class="radar-rad-opt px-2 py-1 rounded-lg text-[9.5px] font-extrabold text-slate-200 hover:bg-rose-500/30 transition cursor-pointer whitespace-nowrap">ALL</button>
-                      </div>
-                    </div>
-                    <button id="toggleRadarMuteBtn" type="button" onclick="toggleRadarDetectorMute()" title="Mute / Unmute Suara Radar Detector" class="w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 text-emerald-300 shadow-sm flex items-center justify-center transition cursor-pointer">
-                      <svg id="radarUnmuteIcon" class="w-4 h-4 drop-shadow" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" fill-opacity="0.25" /><path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" /></svg>
-                      <svg id="radarMuteIcon" class="w-4 h-4 hidden text-rose-400 drop-shadow" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><line x1="23" y1="9" x2="17" y2="15" stroke-linecap="round" /><line x1="17" y1="9" x2="23" y2="15" stroke-linecap="round" /></svg>
-                    </button>
-                    <button id="toggleUserRosterDrawerBtn" type="button" onclick="toggleUserRosterSubDrawer(event)" title="Daftar User Active & Non-Active" class="relative w-8 h-9 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-sky-400/80 shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none px-0.5 py-0.5">
-                      <div class="flex items-center justify-center gap-0.5 leading-none">
-                        <svg class="w-3 h-3 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="7" r="4" /><path d="M5.5 21v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2" /></svg>
-                        <svg class="w-3 h-3 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="7" r="4" /><path d="M5.5 21v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2" /></svg>
-                      </div>
-                      <div class="grid grid-cols-2 gap-0.5 w-full mt-0.5">
-                        <span id="drawerUserActiveBadge" class="h-3.5 rounded-[3px] bg-emerald-950/85 border border-emerald-400/60 text-emerald-300 text-[7.5px] font-black leading-none flex items-center justify-center tabular-nums">0</span>
-                        <span id="drawerUserNonActiveBadge" class="h-3.5 rounded-[3px] bg-rose-950/85 border border-rose-400/60 text-rose-300 text-[7.5px] font-black leading-none flex items-center justify-center tabular-nums">0</span>
-                      </div>
-                    </button>
-                    <button id="toggleOutletRosterDrawerBtn" type="button" onclick="toggleOutletRosterSubDrawer(event)" title="Daftar Outlet Callsheet" class="relative w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-amber-400/80 text-amber-300 shadow-sm flex flex-col items-center justify-center transition cursor-pointer select-none">
-                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
-                      <span id="drawerOutletCountBadge" class="text-[7px] font-black text-amber-200 leading-none mt-0.5">0</span>
-                    </button>
-                    <div id="gisMenuWrap" class="relative flex items-center">
-                      <button type="button" id="gisToggleBtn" onclick="if(typeof closeAllMapSubDrawers==='function')closeAllMapSubDrawers();openQgisLayerStylingPanel();" title="Buka GIS Layer Styling & Spatial Selection" style="background: linear-gradient(160deg, rgba(15, 23, 42, 0.72), rgba(2, 6, 23, 0.85)); backdrop-filter: blur(12px);" class="group relative w-8 h-9 rounded-lg border border-amber-400/45 hover:border-amber-300 shadow-[0_4px_12px_rgba(0,0,0,0.35)] text-amber-300 flex flex-col items-center justify-center transition-all duration-200 cursor-pointer select-none">
-                        <span class="absolute top-0.5 right-1 text-[6px] leading-none text-amber-200/80">▸</span>
-                        <svg class="w-3.5 h-3.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5,5 17,4 20,14 11,19 4,13" stroke-linejoin="round" fill="rgba(251,191,36,0.12)" /><circle cx="5" cy="5" r="1.5" fill="#FDE047" /><circle cx="17" cy="4" r="1.5" fill="#FDE047" /><circle cx="20" cy="14" r="1.5" fill="#FDE047" /><circle cx="4" cy="13" r="1.5" fill="#FDE047" /><path d="M12 12l6 2.5-2.6 1.1-1.1 2.6L12 12z" fill="#38BDF8" stroke="#E0F2FE" stroke-width="1" stroke-linejoin="round" /></svg>
-                        <span id="qgisActiveToolLabel" class="text-[6.5px] font-black tracking-wider uppercase leading-none mt-0.5 text-amber-200">GIS</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="flex flex-col items-center gap-2">
-                    <div class="flex flex-col rounded-lg overflow-hidden border border-white/20 bg-slate-900/45 backdrop-blur-md shadow-sm w-8">
-                      <button id="customZoomInBtn" type="button" title="Perbesar Peta (+)" class="w-8 h-7 flex items-center justify-center text-amber-300 hover:bg-slate-900/75 font-extrabold text-base border-b border-white/15 transition cursor-pointer">+</button>
-                      <button id="customZoomOutBtn" type="button" title="Perkecil Peta (-)" class="w-8 h-7 flex items-center justify-center text-amber-300 hover:bg-slate-900/75 font-extrabold text-base transition cursor-pointer">−</button>
-                    </div>
-                    <div class="relative flex items-center">
-                      <button id="toggleMapLayerBtn" type="button" onclick="toggleMapLayerPicker()" title="Pilih Jenis & Layer Peta" class="w-8 h-8 rounded-lg bg-slate-900/45 hover:bg-slate-900/75 backdrop-blur-md border border-white/20 hover:border-amber-400/70 text-white shadow-sm flex items-center justify-center transition cursor-pointer">
-                        <svg class="w-4 h-4 drop-shadow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 2 7 12 12 22 7 12 2" /><polyline points="2 12 12 17 22 12" /><polyline points="2 17 12 22 22 17" /></svg>
-                      </button>
-                      <div id="mapLayerPickerBar" class="hidden absolute left-11 bottom-0 z-50 flex items-center gap-1 select-none max-w-[calc(100vw-88px)] overflow-x-auto pb-0.5">
-                        <button type="button" data-map-layer="satellite" onclick="selectMapBaseLayer('satellite')" class="map-layer-card shrink-0 w-[36px] h-[38px] rounded-lg bg-white p-0.5 shadow-md border border-transparent hover:border-blue-400 transition cursor-pointer flex flex-col">
-                          <div class="relative w-full h-full rounded-[5px] overflow-hidden bg-[#1e2e24] flex items-end justify-center"><span class="text-[6px] font-bold text-white pb-0.5">Satellite</span></div>
-                        </button>
-                        <div class="shrink-0 h-[38px] rounded-xl bg-white px-1.5 py-1 shadow-md border border-slate-200 flex items-center gap-1.5">
-                          <button type="button" data-map-layer="terrain" onclick="selectMapBaseLayer('terrain')" class="map-layer-card px-1 text-[6.5px] font-semibold text-slate-600 cursor-pointer">Terrain</button>
-                          <button type="button" data-map-overlay="traffic" onclick="toggleMapOverlayLayer('traffic')" class="map-overlay-card px-1 text-[6.5px] font-semibold text-slate-600 cursor-pointer">Traffic</button>
-                          <button type="button" data-map-layer="transit" onclick="selectMapBaseLayer('transit')" class="map-layer-card px-1 text-[6.5px] font-semibold text-slate-600 cursor-pointer">Transit</button>
-                          <button type="button" data-map-layer="biking" onclick="selectMapBaseLayer('biking')" class="map-layer-card px-1 text-[6.5px] font-semibold text-slate-600 cursor-pointer">Biking</button>
-                          <button type="button" data-map-layer="default" onclick="selectMapBaseLayer('default')" class="map-layer-card px-1 text-[6.5px] font-bold text-blue-700 cursor-pointer">Maps</button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- SUB-SWIPE PANEL 1: USER ROSTER -->
-                <div id="userRosterSubDrawer" class="hidden h-full w-[154px] sm:w-[172px] bg-slate-950/35 backdrop-blur-md border-r border-amber-400/35 shadow-[8px_0_32px_rgba(0,0,0,0.45)] flex-col overflow-hidden select-none">
-                  <div class="px-1.5 py-1.5 border-b border-white/15 bg-gradient-to-r from-sky-950/60 via-slate-900/50 to-amber-950/40 flex items-center justify-between gap-1 shrink-0">
-                    <div class="min-w-0">
-                      <div class="text-[8.5px] font-normal tracking-wide text-amber-300 truncate">Field Unit Roster</div>
-                      <div id="subDrawerUserSummary" class="text-[7.5px] font-normal text-slate-300 mt-0.5 truncate"><span class="text-emerald-400">● 0 Active</span> • <span class="text-rose-400">● 0 Non</span></div>
-                    </div>
-                    <button type="button" onclick="closeAllMapSubDrawers()" class="w-4 h-4 rounded bg-white/15 hover:bg-rose-500/80 text-white text-[9px] flex items-center justify-center cursor-pointer transition shrink-0">✕</button>
-                  </div>
-                  <div class="relative h-32 w-full shrink-0 border-b border-white/15 bg-[radial-gradient(ellipse_at_center,_rgba(56,189,248,0.24)_0%,_rgba(15,23,42,0.5)_65%,_rgba(2,6,23,0.85)_100%)] flex flex-col justify-between p-1.5 overflow-hidden">
-                    <div class="relative z-10 flex-1 flex items-center justify-around gap-1">
-                      <div class="flex flex-col items-center justify-center shrink-0">
-                        <div id="mlShowcaseAvatarBox" class="relative w-11 h-11 rounded-xl p-0.5 bg-gradient-to-tr from-amber-400 via-sky-400 to-emerald-400">
-                          <div class="w-full h-full rounded-[10px] bg-slate-900 overflow-hidden flex items-center justify-center text-xs text-amber-300">?</div>
-                        </div>
-                        <span id="mlShowcaseStatusPill" class="mt-1 px-1.5 py-0.5 rounded-full text-[6.5px] uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">ACTIVE</span>
-                      </div>
-                      <div class="relative w-24 h-20 flex items-center justify-center">
-                        <div id="mlShowcaseVehicleStage" class="relative z-10 w-full h-full flex items-center justify-center"></div>
-                      </div>
-                    </div>
-                    <div class="relative z-10 text-center pt-1 border-t border-white/10">
-                      <div id="mlShowcaseUnitName" class="text-[8.5px] text-white truncate">Pilih Unit Field</div>
-                      <div id="mlShowcaseUnitSub" class="text-[7.5px] text-sky-300 truncate">3D Holographic Preview</div>
-                    </div>
-                  </div>
-                  <div class="px-1.5 py-1 border-b border-white/15 grid grid-cols-3 gap-0.5 text-[7px] font-semibold shrink-0 bg-slate-950/25">
-                    <button type="button" data-roster-filter="ALL" onclick="setUserRosterFilter('ALL')" class="roster-filter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer truncate">ALL (<span id="rosterCountAll">0</span>)</button>
-                    <button type="button" data-roster-filter="ACTIVE" onclick="setUserRosterFilter('ACTIVE')" class="roster-filter-btn py-1 rounded bg-slate-950/35 text-emerald-300 cursor-pointer truncate">ON (<span id="rosterCountAct">0</span>)</button>
-                    <button type="button" data-roster-filter="NON" onclick="setUserRosterFilter('NON')" class="roster-filter-btn py-1 rounded bg-slate-950/35 text-rose-300 cursor-pointer truncate">OFF (<span id="rosterCountNon">0</span>)</button>
-                  </div>
-                  <div id="userRosterCardsContainer" class="flex-1 overflow-y-auto p-2 space-y-1.5"></div>
-                </div>
-
-                <!-- SUB-SWIPE PANEL 2: OUTLET ROSTER -->
-                <div id="outletRosterSubDrawer" class="hidden h-full w-[154px] sm:w-[172px] bg-slate-950/30 backdrop-blur-md border-r border-amber-400/35 shadow-[8px_0_32px_rgba(0,0,0,0.45)] flex-col overflow-hidden select-none">
-                  <div class="p-1.5 border-b border-white/15 bg-slate-950/45 shrink-0 space-y-1">
-                    <div class="flex items-center justify-between gap-1">
-                      <span class="text-[8.5px] text-amber-300 truncate">Register :</span>
-                      <div class="flex items-center gap-1 shrink-0">
-                        <span id="subDrawerOutletTotalLabel" class="text-[8.5px] text-sky-300">0 Outlet</span>
-                        <button type="button" onclick="closeAllMapSubDrawers()" class="w-4 h-4 rounded bg-white/15 hover:bg-rose-500/80 text-white text-[9px] flex items-center justify-center cursor-pointer">✕</button>
-                      </div>
-                    </div>
-                    <div class="relative">
-                      <input id="subDrawerOutletSearchInput" type="text" oninput="renderOutletSubDrawerList()" placeholder="Cari ID, nama outlet, atau REG..." class="w-full pl-2 pr-5 py-1 rounded-lg bg-slate-950/35 border border-white/25 text-[9px] font-semibold text-white placeholder:text-slate-300 focus:outline-none focus:border-amber-400" />
-                    </div>
-                  </div>
-                  <div class="px-1.5 py-1 border-b border-white/15 grid grid-cols-3 gap-1 text-[7.5px] font-semibold shrink-0 bg-slate-950/25">
-                    <button type="button" data-outlet-subfilter="ALL" onclick="setOutletSubDrawerFilter('ALL')" class="outlet-subfilter-btn py-1 rounded bg-amber-500 text-slate-950 cursor-pointer">ALL</button>
-                    <button type="button" data-outlet-subfilter="KPP" onclick="setOutletSubDrawerFilter('KPP')" class="outlet-subfilter-btn py-1 rounded bg-slate-950/35 text-emerald-300 cursor-pointer">KPP</button>
-                    <button type="button" data-outlet-subfilter="NON_KPP" onclick="setOutletSubDrawerFilter('NON_KPP')" class="outlet-subfilter-btn py-1 rounded bg-slate-950/35 text-slate-200 cursor-pointer">NON KPP</button>
-                  </div>
-                  <div id="outletSubDrawerCardsContainer" class="flex-1 overflow-y-auto p-2 space-y-1.5"></div>
-                </div>
-
-                <button id="toggleMapDrawerHandle" type="button" onclick="toggleMapLeftDrawer()" title="Hide & Show Menu Kontrol" class="w-5 h-16 bg-slate-950/35 hover:bg-slate-950/65 backdrop-blur-lg border border-l-0 border-white/25 rounded-r-xl shadow-md flex items-center justify-center text-amber-300 cursor-pointer select-none shrink-0">
-                  <svg id="mapDrawerChevronIcon" class="w-3.5 h-3.5 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
-                </button>
-              </div>
-
-              <button id="locateGpsBtn" type="button" title="Fokus ke Lokasi Saya" style="top: auto; bottom: 18px; right: 12px; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(10px);" class="absolute right-3 bottom-4 z-40 w-9 h-9 rounded-lg bg-slate-950/55 hover:bg-slate-900/75 shadow-lg border border-white/30 text-sky-300 flex items-center justify-center transition cursor-pointer">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" fill="currentColor" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3M2 12h3m14 0h3" /><circle cx="12" cy="12" r="8" stroke-opacity="0.65" /></svg>
-              </button>
-            </div>
-          </section>
-
-          <!-- TAB: SETTING MY ENVIRONMENT -->
-          <section id="tab-profile" class="hidden p-2.5 sm:p-3 space-y-4">
-            <div>
-              <div class="gnis-section-title mb-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span><span>ST.Info</span></div>
-              <div class="border border-slate-300 bg-[#F8FAFC] p-3 flex flex-col sm:flex-row gap-3 items-start">
-                <div class="flex flex-col items-center gap-1.5 shrink-0 mx-auto sm:mx-0">
-                  <div id="profileAvatarWrapper" class="w-24 h-28 border border-slate-300 bg-[#E2E8F0] flex items-center justify-center text-blue-600 overflow-hidden"></div>
-                  <button id="openProfileCameraTabBtn" type="button" class="w-full py-1 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-[10px] font-bold text-slate-700 rounded-xs cursor-pointer">📷 Ganti Foto</button>
-                </div>
-                <div class="flex-1 w-full grid grid-cols-2 lg:grid-cols-6">
-                  <div class="gnis-label-cell">Employee No.</div><div class="gnis-value-cell bg-sky-100/80 text-blue-900" id="profNik">-</div>
-                  <div class="gnis-label-cell">Name</div><div class="gnis-value-cell" id="profFullName">-</div>
-                  <div class="gnis-label-cell">Position</div><div class="gnis-value-cell" id="profPosition">-</div>
-                  <div class="gnis-label-cell">User/Region</div><div class="gnis-value-cell text-blue-700" id="profRegion">-</div>
-                  <div class="gnis-label-cell">Unit</div><div class="gnis-value-cell" id="profUnit">-</div>
-                  <div class="gnis-label-cell">Amo</div><div class="gnis-value-cell" id="profAmo">-</div>
-                  <div class="gnis-label-cell">Warehouse</div><div class="gnis-value-cell" id="profWh">-</div>
-                  <div class="gnis-label-cell">Phone Number</div><div class="gnis-value-cell text-slate-800" id="profPhone">-</div>
-                  <div class="gnis-label-cell">Login Date</div><div class="gnis-value-cell text-emerald-700" id="profLoginDate">-</div>
-                  <div class="gnis-label-cell">Gps.</div><div class="gnis-value-cell font-mono text-[9.5px] lg:col-span-5" id="profLoginLocation">-</div>
-                </div>
-              </div>
-            </div>
-            <div>
-              <div class="gnis-section-title mb-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span><span>Personal Information &amp; Verification</span></div>
-              <div class="grid grid-cols-1 md:grid-cols-4 border border-slate-300">
-                <div class="gnis-label-cell">Status Foto Profil</div><div class="gnis-value-cell"><span id="profileStatusPill" class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700">Foto Profil Belum Dilengkapi</span></div>
-                <div class="gnis-label-cell">Url Profile</div><div class="gnis-value-cell font-mono text-[9.5px] break-all" id="profProfileUrlText">Belum terisi</div>
-              </div>
-            </div>
-            <div class="pt-2">
-              <button id="logoutBtn" type="button" class="w-full sm:w-auto px-6 py-2.5 rounded-xs bg-[#E06666] hover:bg-rose-600 text-white font-extrabold text-xs tracking-wider flex items-center justify-center gap-2 shadow transition cursor-pointer">
-                <span>SIGN-OUT SYSTEM</span>
-              </button>
-            </div>
-          </section>
-
-          <!-- TAB ORG CHART & USER MGMT -->
-          <section id="tab-org-chart" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-white">
-            <div id="orgChartSection" class="flex-1 flex flex-col bg-white min-h-0">
-              <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex items-center justify-between gap-2 mb-1.5 shrink-0">
-                <span class="text-[11px] font-extrabold text-[#2B547E]">▶ Organization Structure &amp; Reporting Line</span>
-                <div class="flex items-center gap-1.5">
-                  <button id="btnOrgExpandAll" type="button" onclick="toggleAllOrgNodes(true)" class="px-2.5 py-0.5 bg-[#3A5F85] text-white text-[10px] font-bold rounded-xs cursor-pointer">Expand All</button>
-                  <button id="btnOrgCollapseAll" type="button" onclick="toggleAllOrgNodes(false)" class="px-2.5 py-0.5 bg-white text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Collapse</button>
-                  <button id="btnOrgFullscreen" type="button" onclick="toggleOrgFullscreen()" class="px-2.5 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-xs cursor-pointer">⛶ Full Screen</button>
-                  <button type="button" onclick="closeOrgChartModule(); switchTab('utama')" class="px-2.5 py-0.5 bg-[#D96B6B] text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
-                </div>
-              </div>
-              <div id="orgTreeScrollBox" class="org-tree-scroll flex-1 h-full"><div id="orgScaleWrapper" class="org-scale-wrapper"><div id="orgChartRootContainer" class="org-tree"></div></div></div>
-            </div>
-          </section>
-
-          <section id="tab-org-table" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]">
-            <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0">
-              <span class="text-[11px] font-extrabold text-[#2B547E]">🔐 User Management &amp; Access Control.</span>
-              <div class="flex items-center gap-1.5">
-                <button type="button" id="orgTblInquiryBtn" onclick="runOrgTableInquiry(true)" class="px-2.5 py-1 bg-[#4A5568] text-white text-[10px] font-bold rounded-xs cursor-pointer">Inquiry</button>
-                <button type="button" onclick="exportOrgTableExcel()" class="px-2.5 py-1 bg-white border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
-                <button type="button" onclick="saveOrgAccessPermissions()" class="px-2.5 py-1 bg-[#2B547E] text-white text-[10px] font-bold rounded-xs cursor-pointer">💾 Save Access</button>
-                <button type="button" onclick="closeOrgTableModule(); switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
-              </div>
-            </div>
-            <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-4 gap-2 text-[10.5px] shrink-0">
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold">AMO</label><select id="orgTblFilterAmo" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold">REGION</label><select id="orgTblFilterRegion" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold">LEADER</label><select id="orgTblFilterLeader" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold">IN-OUT</label><select id="orgTblFilterInOut" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold">WH</label><select id="orgTblFilterWh" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold">CHANNEL</label><select id="orgTblFilterChanel" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold">SR-NAME</label><select id="orgTblFilterName" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-              <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold">UNIT</label><select id="orgTblFilterUnit" onchange="filterOrgTableRows()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-            </div>
-            <div class="flex items-center justify-between px-1 text-[10.5px] shrink-0">
-              <span id="orgTblShowingLabel" class="font-semibold text-slate-600">(0 / 0 rows loaded)</span>
-              <button type="button" onclick="openOrgAddModal()" class="px-2.5 py-1 bg-[#4A5568] text-white text-[10px] font-bold rounded-xs cursor-pointer">+ Add User</button>
-            </div>
-            <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden">
-              <div class="w-full h-full overflow-x-scroll overflow-y-scroll">
-                <table id="orgTblGrid" class="w-full table-fixed border-collapse text-[10.5px] whitespace-nowrap">
-                  <thead id="orgTblHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300"></thead>
-                  <tbody id="orgTblBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
-                </table>
-              </div>
-            </div>
-          </section>
-        </main>
-
-        <!-- Bottom Status Bar -->
-        <div id="bottomStatusBar" class="gnis-menubar shrink-0 z-30 border-t border-white/20 px-3 py-1 text-[10px] text-white flex flex-wrap items-center justify-between gap-2 select-none shadow-inner">
-          <span class="text-white/95">💬 <strong id="unitTypePill" class="text-amber-200">TSPM</strong> • Status Retrieved</span>
-          <div class="flex items-center gap-2.5">
-            <button type="button" id="quickThemeSwitchBtn" onclick="toggleQuickDarkLight()" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/15 border border-white/30 text-white font-bold text-[9.5px] cursor-pointer">
-              <span id="quickThemeIcon">☀️</span><span id="quickThemeLabel">Light</span>
-              <span class="relative inline-flex items-center w-6 h-3 rounded-full bg-black/30" id="quickThemeTrack"><span id="quickThemeThumb" class="inline-block w-2.5 h-2.5 rounded-full bg-white transform translate-x-0.5"></span></span>
-            </button>
-            <div class="flex items-center gap-1 border-l border-white/25 pl-2.5">
-              <button type="button" data-color-dot="blue" onclick="setAppThemeColor('blue')" class="w-3.5 h-3.5 rounded-full bg-[#3A5F85] ring-1 ring-white cursor-pointer"></button>
-              <button type="button" data-color-dot="emerald" onclick="setAppThemeColor('emerald')" class="w-3.5 h-3.5 rounded-full bg-[#047857] border border-white/50 cursor-pointer"></button>
-              <button type="button" data-color-dot="indigo" onclick="setAppThemeColor('indigo')" class="w-3.5 h-3.5 rounded-full bg-[#4338CA] border border-white/50 cursor-pointer"></button>
-              <button type="button" data-color-dot="amber" onclick="setAppThemeColor('amber')" class="w-3.5 h-3.5 rounded-full bg-[#B45309] border border-white/50 cursor-pointer"></button>
-              <button type="button" data-color-dot="rose" onclick="setAppThemeColor('rose')" class="w-3.5 h-3.5 rounded-full bg-[#BE123C] border border-white/50 cursor-pointer"></button>
-            </div>
-            <div class="hidden sm:flex items-center gap-1 border-l border-white/25 pl-2.5">
-              <button type="button" onclick="stepAppScreenScale(-5)" class="w-4 h-4 rounded-xs bg-white/15 border border-white/30 text-white font-extrabold text-[9.5px] flex items-center justify-center cursor-pointer">-</button>
-              <span id="screenScaleLabel" onclick="setAppScreenScale(100)" class="font-mono font-bold text-[9.5px] px-1 cursor-pointer">100%</span>
-              <button type="button" onclick="stepAppScreenScale(5)" class="w-4 h-4 rounded-xs bg-white/15 border border-white/30 text-white font-extrabold text-[9.5px] flex items-center justify-center cursor-pointer">+</button>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <span id="liveDateTime" class="font-mono text-sky-100"></span>
-            <button type="button" id="appFullscreenBtn" onclick="toggleAppFullScreen()" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold text-[9.5px] cursor-pointer">
-              <span id="appFsLabel">Full Screen</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Bottom Mobile 4-Tab Navigation Bar -->
-    <nav class="md:hidden fixed bottom-0 left-0 right-0 w-full bg-[#3A5F85] text-white border-t border-slate-400 px-1 py-1.5 grid grid-cols-4 z-40 shadow-lg">
-      <button type="button" data-tab="utama" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-0.5 text-amber-300"><span class="text-[9px] font-extrabold">MAP</span></button>
-      <button type="button" onclick="openCustomerDatabase()" class="flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/75"><span class="text-[9px] font-bold">CUSTOMER</span></button>
-      <button type="button" onclick="openSalesmanSalesDetailView()" class="flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/75"><span class="text-[9px] font-bold">REPORT</span></button>
-      <button type="button" data-tab="profile" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/75"><span class="text-[9px] font-bold">ENV / USER</span></button>
-    </nav>
-  </div>
-  `;
-
-  // =========================================================================
-  // HIDE / SHOW SWAP MENU SUBMENU SIDEBAR KIRI
-  // =========================================================================
-  let isLeftTreeSidebarOpen = true;
-
-  window.toggleLeftTreeSidebar = function (forceShow) {
-    window.playPortalWakeupSound();
-
-    const sidebar = document.getElementById('leftTreeMenuSidebar');
-    const chevron = document.getElementById('leftTreeSidebarChevronIcon');
-    const handle = document.getElementById('toggleLeftTreeSidebarHandle');
-    if (!sidebar) return;
-
-    isLeftTreeSidebarOpen = typeof forceShow === 'boolean' ? forceShow : !isLeftTreeSidebarOpen;
-
-    if (isLeftTreeSidebarOpen) {
-      sidebar.classList.remove('md:w-0', 'border-r-0', 'opacity-0', 'pointer-events-none');
-      sidebar.classList.add('md:w-56', 'border-r');
-      if (chevron) chevron.style.transform = 'rotate(0deg)';
-      if (handle) handle.title = 'Sembunyikan Menu Submenu';
-    } else {
-      sidebar.classList.remove('md:w-56', 'border-r');
-      sidebar.classList.add('md:w-0', 'border-r-0', 'opacity-0', 'pointer-events-none');
-      if (chevron) chevron.style.transform = 'rotate(180deg)';
-      if (handle) handle.title = 'Tampilkan Menu Submenu';
-    }
-
-    setTimeout(() => {
-      window.dispatchEvent(new Event('resize'));
-      if (typeof window.fitCurrentSlideToFrame === 'function') {
-        window.fitCurrentSlideToFrame();
-      }
-      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
-      if (mapRef && typeof mapRef.invalidateSize === 'function') {
-        mapRef.invalidateSize();
-      }
-    }, 310);
-  };
-
-  // =========================================================================
-  // PENUTUP SEMUA WORKSPACE SECTION (ANTI-TUMPANG TINDIH ANTAR MENU)
-  // =========================================================================
-  window.hideAllWorkspaceSections = function () {
-    if (typeof window.closeCctvViewerModule === 'function') {
-      window.closeCctvViewerModule();
-    }
-    if (typeof window.resetSalesDetailViewState === 'function') {
-      window.resetSalesDetailViewState();
-    }
-    if (typeof window.closeDepStockAssistantOverlay === 'function') {
-      window.closeDepStockAssistantOverlay();
-    }
-    document.querySelectorAll('#appShell main > section').forEach(sec => {
-      sec.classList.add('hidden');
-      sec.classList.remove('flex');
-    });
-  };
-
-  // =========================================================================
-  // LAZY-LOADERS UNTUK MODUL TERPISAH (LAPORAN, STOK & LIVE MESS CCTV)
-  // =========================================================================
-  window.openCustomerDatabase = async function () {
-    window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612142308');
-    if (typeof window.mountCustDetailInquiryView === 'function') {
-      await window.mountCustDetailInquiryView();
-    }
-  };
-
-  window.openDepStockStatusView = async function () {
-    window.hideAllWorkspaceSections();
-    const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
-    if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
-    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612142308');
-    if (typeof window.__mountDepStockStatusImpl === 'function') {
-      await window.__mountDepStockStatusImpl();
-    }
-  };
-
-  window.openSalesDetailView = async function () {
-    window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612142308');
-    if (typeof window.mountProgramDetailView === 'function') {
-      await window.mountProgramDetailView();
-    }
-  };
-
-  window.openSalesmanSalesDetailView = async function () {
-    window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612142308');
-    if (typeof window.openSalesmanSalesDetailView === 'function') {
-      await window.openSalesmanSalesDetailView();
-    }
-  };
-
-  window.openWarehouseCctvSession = async function (forcedWh = '') {
-    window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142308');
-    if (typeof window.openWarehouseCctvSession === 'function') {
-      window.openWarehouseCctvSession(forcedWh);
-    }
-  };
-
-  window.openMyMenuItem = async function (name, rawUrl) {
-    window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612142308');
-    if (typeof window.openMyMenuItem === 'function') {
-      window.openMyMenuItem(name, rawUrl);
-    }
-  };
-
-  // =========================================================================
-  // HELPER SIDEBAR & TAB NAVIGATION
-  // =========================================================================
-  window.toggleAllSidebarTrees = function (expand) {
-    window.playPortalWakeupSound();
-    const panel = document.getElementById('leftSidebarSelectPanel');
-    if (!panel) return;
-
-    const rootSub = document.getElementById('rootPortalSubtree');
-    const rootIcon = document.getElementById('rootPortalToggleIcon');
-    if (rootSub) rootSub.classList.toggle('hidden', !expand);
-    if (rootIcon) rootIcon.textContent = expand ? '−' : '+';
-
-    panel.querySelectorAll('#rootPortalSubtree > li, .gnis-tree-root > li').forEach(li => {
-      if (li.querySelector('#rootPortalSubtree')) return;
-      const headerBar = li.querySelector(':scope > div');
-      const subList = li.querySelector(':scope > ul');
-      const iconEl = headerBar ? headerBar.querySelector('.gnis-pm-icon') : null;
-      if (subList) subList.classList.toggle('hidden', !expand);
-      if (headerBar && headerBar.classList.contains('gnis-tree-group-bar')) {
-        headerBar.classList.toggle('is-expanded', expand);
-      }
-      if (iconEl) iconEl.textContent = expand ? '−' : '+';
-    });
-  };
-
-  window.switchTab = function (tabName) {
-    const mainEl = document.querySelector('#appShell main');
-    if (mainEl) {
-      mainEl.classList.remove('overflow-hidden');
-      mainEl.classList.add('overflow-y-auto');
-    }
-
-    window.hideAllWorkspaceSections();
-
-    ['utama', 'profile'].forEach(t => {
-      const el = document.getElementById(`tab-${t}`);
-      if (!el) return;
-      const isActive = t === tabName;
-      el.classList.toggle('hidden', !isActive);
-      if (t === 'utama') {
-        el.classList.toggle('flex', isActive);
-      }
-    });
-
-    document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(b => {
-      const active = b.dataset.tab === tabName;
-      b.classList.toggle('text-amber-300', active);
-      b.classList.toggle('text-white/75', !active);
-    });
-
-    const titles = {
-      utama: '[RMUM20101A] Sales-Portal > Live Map & Field Operation',
-      profile: '[RMUM20104A] My Environment Information > Setting My Environment'
     };
-    if (typeof setSafeText === 'function') {
-      setSafeText('gnisBreadcrumbTitle', titles[tabName] || titles.utama);
+
+    document.addEventListener('click', handleActionEvent, true);
+    document.addEventListener('change', handleActionEvent, true);
+  }
+
+  // =========================================================================
+  // 0B. PENGATUR WARNA TOMBOL SAVE ACCESS (ABU-ABU JIKA BELUM ADA PERUBAHAN)
+  // =========================================================================
+  function getSaveAccessButtons() {
+    const found = new Set();
+    ['orgTblSaveAccessBtn', 'saveOrgAccessBtn', 'btnSaveAccess', 'btn-save-access'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) found.add(el);
+    });
+
+    document.querySelectorAll('button').forEach(btn => {
+      const onclickAttr = (btn.getAttribute('onclick') || '').toLowerCase();
+      const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (onclickAttr.includes('saveorgaccesspermissions') || txt.includes('save access')) {
+        found.add(btn);
+      }
+    });
+
+    return [...found];
+  }
+
+  function setSaveAccessDirty(isDirty, isSaving = false) {
+    hasUnsavedAccessChanges = Boolean(isDirty);
+    const buttons = getSaveAccessButtons();
+
+    buttons.forEach(btn => {
+      const activeClasses = [
+        'bg-[#2B547E]', 'hover:bg-[#1E3A5F]',
+        'bg-emerald-600', 'hover:bg-emerald-700',
+        'bg-blue-600', 'hover:bg-blue-700',
+        'bg-sky-600', 'hover:bg-sky-700',
+        'border-[#2B547E]', 'border-emerald-700', 'border-blue-700',
+        'text-white', 'cursor-pointer', 'shadow-xs'
+      ];
+      const grayClasses = [
+        'bg-slate-300', 'hover:bg-slate-300',
+        'border-slate-300', 'text-slate-500',
+        'cursor-not-allowed', 'opacity-80'
+      ];
+
+      if (isSaving) {
+        btn.disabled = true;
+        btn.classList.remove(...activeClasses);
+        btn.classList.add(...grayClasses);
+        btn.style.backgroundColor = '#CBD5E1';
+        btn.style.borderColor = '#CBD5E1';
+        btn.style.color = '#64748B';
+        btn.style.cursor = 'not-allowed';
+        return;
+      }
+
+      if (hasUnsavedAccessChanges) {
+        btn.disabled = false;
+        btn.classList.remove(...grayClasses);
+        btn.classList.add('bg-[#2B547E]', 'hover:bg-[#1E3A5F]', 'border-[#2B547E]', 'text-white', 'cursor-pointer', 'shadow-xs');
+        btn.style.backgroundColor = '';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+        btn.style.cursor = 'pointer';
+        btn.title = 'Simpan perubahan hak akses';
+      } else {
+        btn.disabled = true;
+        btn.classList.remove(...activeClasses);
+        btn.classList.add(...grayClasses);
+        btn.style.backgroundColor = '#CBD5E1';
+        btn.style.borderColor = '#CBD5E1';
+        btn.style.color = '#64748B';
+        btn.style.cursor = 'not-allowed';
+        btn.title = 'Belum ada penambahan atau perubahan data';
+      }
+    });
+  }
+
+  window.setSaveAccessDirty = setSaveAccessDirty;
+
+  // =========================================================================
+  // 1. CSS TEMA SOFT GLASS & CORPORATE WHITE CURVED MOTION BACKGROUND
+  // =========================================================================
+  function ensureOrgChartStyles() {
+    if (document.getElementById('qmapsOrgTreeStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'qmapsOrgTreeStyles';
+    st.textContent = `
+      @keyframes qorgSlideFromRight {
+        from { opacity: 0; filter: blur(4px); }
+        to { opacity: 1; filter: blur(0); }
+      }
+      @keyframes qorgSlideFromLeft {
+        from { opacity: 0; filter: blur(4px); }
+        to { opacity: 1; filter: blur(0); }
+      }
+      @keyframes qorgPanelGlideRight {
+        0%, 100% { transform: translate3d(-4%, 0, 0); }
+        50% { transform: translate3d(4%, 0, 0); }
+      }
+      @keyframes qorgPanelGlideLeft {
+        0%, 100% { transform: translate3d(4.5%, 0, 0); }
+        50% { transform: translate3d(-4.5%, 0, 0); }
+      }
+      @keyframes qorgPanelGlideSlow {
+        0%, 100% { transform: translate3d(-2.5%, 0, 0); }
+        50% { transform: translate3d(3%, 0, 0); }
+      }
+      @keyframes qorgAmbientGlow {
+        0%, 100% { opacity: 0.65; transform: scale(1); }
+        50% { opacity: 0.95; transform: scale(1.06); }
+      }
+
+      /* Latar Corporate White + Soft Glass Bening */
+      .qorg-glass-shell {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 50% 12%, rgba(255, 255, 255, 0.96) 0%, rgba(241, 245, 249, 0.85) 45%, rgba(226, 232, 240, 0.92) 100%);
+      }
+
+      /* Animated Corporate White Curved Architectural Motion Background */
+      .qorg-corporate-motion-bg {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 1;
+        overflow: hidden;
+        user-select: none;
+        background: linear-gradient(180deg, #E2E8F0 0%, #F8FAFC 32%, #F1F5F9 68%, #CBD5E1 100%);
+      }
+      .qorg-corporate-motion-bg::before {
+        content: '';
+        position: absolute;
+        inset: -15%;
+        background:
+          radial-gradient(ellipse at 22% 28%, rgba(255, 255, 255, 0.92) 0%, transparent 52%),
+          radial-gradient(ellipse at 78% 68%, rgba(224, 242, 254, 0.72) 0%, transparent 55%);
+        animation: qorgAmbientGlow 14s ease-in-out infinite;
+      }
+      .qorg-corp-svg-stage {
+        position: absolute;
+        inset: -2% -8%;
+        width: 116%;
+        height: 104%;
+      }
+      .qorg-ribbon-track-1 {
+        animation: qorgPanelGlideRight 16s ease-in-out infinite;
+        will-change: transform;
+      }
+      .qorg-ribbon-track-2 {
+        animation: qorgPanelGlideLeft 20s ease-in-out infinite;
+        will-change: transform;
+      }
+      .qorg-ribbon-track-3 {
+        animation: qorgPanelGlideRight 24s ease-in-out infinite;
+        will-change: transform;
+      }
+      .qorg-ribbon-track-4 {
+        animation: qorgPanelGlideLeft 18s ease-in-out infinite;
+        will-change: transform;
+      }
+      .qorg-ribbon-track-5 {
+        animation: qorgPanelGlideSlow 22s ease-in-out infinite;
+        will-change: transform;
+      }
+
+      /* Top Summary Bar + Indikator Slide di Samping TOTAL */
+      .qorg-glass-summary-bar {
+        position: relative;
+        flex-shrink: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 5px;
+        padding: 5px 14px;
+        background: rgba(255, 255, 255, 0.78);
+        backdrop-filter: blur(18px) saturate(175%);
+        -webkit-backdrop-filter: blur(18px) saturate(175%);
+        border-bottom: 1.5px solid rgba(255, 255, 255, 0.95);
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+        z-index: 25;
+      }
+      .qorg-glass-stat-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8.5px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.98);
+        box-shadow: 0 1.5px 5px rgba(15, 23, 42, 0.05), inset 0 1px 0 #FFFFFF;
+        font-size: 9.8px;
+        font-weight: 800;
+        color: #1E293B;
+      }
+
+      /* Indikator Slide Menyatu di Samping TOTAL */
+      .qorg-inline-slide-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 2.5px 11px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.94);
+        border: 1.5px solid rgba(56, 189, 248, 0.6);
+        box-shadow: 0 2px 8px rgba(2, 132, 199, 0.12), inset 0 1px 0 #FFFFFF;
+      }
+      .qorg-dot-pill {
+        width: 7px;
+        height: 7px;
+        border-radius: 9999px;
+        background: rgba(100, 116, 139, 0.35);
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+      .qorg-dot-pill.is-active {
+        width: 18px;
+        background: #0284C7;
+      }
+
+      /* Tombol Slide Tipis Transparent Soft Glass Bening di Dalam Frame Struktur */
+      .qorg-glass-side-arrow {
+        position: absolute;
+        top: 54%;
+        transform: translateY(-50%);
+        width: 24px;
+        height: 68px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.52);
+        backdrop-filter: blur(14px) saturate(180%);
+        -webkit-backdrop-filter: blur(14px) saturate(180%);
+        border: 1px solid rgba(255, 255, 255, 0.94);
+        box-shadow:
+          0 6px 18px rgba(15, 23, 42, 0.12),
+          inset 0 1px 1px rgba(255, 255, 255, 0.98);
+        color: #1E3A5F;
+        font-size: 13px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        z-index: 35;
+        padding: 0;
+        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .qorg-glass-side-arrow:hover {
+        width: 28px;
+        background: rgba(255, 255, 255, 0.92);
+        border-color: #38BDF8;
+        color: #0284C7;
+        transform: translateY(-50%) scale(1.04);
+        box-shadow: 0 10px 24px rgba(2, 132, 199, 0.22), inset 0 1px 0 #FFFFFF;
+      }
+      .qorg-glass-side-arrow:active {
+        transform: translateY(-50%) scale(0.95);
+      }
+      .qorg-glass-side-arrow.is-left { left: 6px; }
+      .qorg-glass-side-arrow.is-right { right: 6px; }
+
+      /* Swap Menu Horizontal di Bagian Atas Dalam Frame Struktur (Default: Hide) */
+      .qorg-top-control-drawer {
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translate(-50%, -100%);
+        z-index: 40;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        background: rgba(255, 255, 255, 0.90);
+        backdrop-filter: blur(18px) saturate(180%);
+        -webkit-backdrop-filter: blur(18px) saturate(180%);
+        border: 1.5px solid rgba(255, 255, 255, 0.98);
+        border-top: none;
+        border-bottom-left-radius: 14px;
+        border-bottom-right-radius: 14px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .qorg-top-control-drawer.is-open { transform: translate(-50%, 0); }
+      .qorg-top-control-handle {
+        position: absolute;
+        bottom: -18px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 52px;
+        height: 18px;
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: blur(14px);
+        border: 1px solid rgba(255, 255, 255, 0.98);
+        border-top: none;
+        border-bottom-left-radius: 10px;
+        border-bottom-right-radius: 10px;
+        color: #1E3A5F;
+        font-size: 9px;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.10);
+      }
+      .qorg-top-control-handle:hover {
+        background: rgba(255, 255, 255, 0.98);
+        color: #0284C7;
+      }
+      .qorg-map-btn {
+        min-width: 44px;
+        height: 32px;
+        padding: 0 8px;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid rgba(203, 213, 225, 0.85);
+        color: #1E3A5F;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        white-space: nowrap;
+      }
+      .qorg-map-btn:hover {
+        background: #0284C7;
+        border-color: #0284C7;
+        color: #FFFFFF;
+      }
+      .qorg-map-btn span.ico { font-size: 12px; line-height: 1; }
+      .qorg-map-btn span.lbl { font-size: 8.5px; font-weight: 800; letter-spacing: 0.03em; }
+
+      /* Viewport Scrollable dengan Safe Grid Centering (Tidak Pernah Memotong Top/Left) */
+      .qorg-scroll-viewport {
+        position: relative;
+        z-index: 10;
+        flex: 1;
+        width: 100%;
+        height: 100%;
+        overflow: auto !important;
+        display: grid;
+        place-items: center;
+        padding: 22px 38px 14px 38px;
+        box-sizing: border-box;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(39, 72, 107, 0.42) transparent;
+      }
+      .qorg-scroll-viewport::-webkit-scrollbar { width: 8px; height: 8px; }
+      .qorg-scroll-viewport::-webkit-scrollbar-track { background: transparent; }
+      .qorg-scroll-viewport::-webkit-scrollbar-thumb {
+        background: rgba(39, 72, 107, 0.36);
+        border-radius: 9999px;
+      }
+
+      /* Kotak Pembungkus Skala Eksak (Top-Left Origin) */
+      .qorg-fit-box {
+        position: relative;
+        overflow: visible;
+        margin: auto;
+      }
+      .qorg-slide-scaler {
+        position: absolute;
+        top: 0;
+        left: 0;
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        transform-origin: top left;
+        transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .qorg-slide-scaler.anim-next {
+        animation: qorgSlideFromRight 0.38s ease both;
+      }
+      .qorg-slide-scaler.anim-prev {
+        animation: qorgSlideFromLeft 0.38s ease both;
+      }
+
+      /* Kartu Soft Glass Bening */
+      .qorg-crystal-card {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 13px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.74);
+        backdrop-filter: blur(18px) saturate(180%);
+        -webkit-backdrop-filter: blur(18px) saturate(180%);
+        border: 1.5px solid rgba(255, 255, 255, 0.98);
+        box-shadow:
+          0 8px 22px rgba(15, 23, 42, 0.09),
+          inset 0 1px 1px rgba(255, 255, 255, 0.98);
+        cursor: pointer;
+        user-select: none;
+        box-sizing: border-box;
+        transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+      }
+      .qorg-crystal-card:hover {
+        transform: translateY(-2px);
+        background: rgba(255, 255, 255, 0.95);
+        box-shadow: 0 12px 28px rgba(2, 132, 199, 0.22), 0 0 0 2px rgba(56, 189, 248, 0.75);
+      }
+      .qorg-crystal-card.is-hero-manager {
+        padding: 11px 24px;
+        border-radius: 22px;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(224, 242, 254, 0.86) 100%);
+        border: 2px solid #FFFFFF;
+        box-shadow:
+          0 14px 34px rgba(14, 116, 144, 0.16),
+          0 0 0 3px rgba(250, 204, 21, 0.52),
+          inset 0 2px 2px #FFFFFF;
+      }
+      .qorg-crystal-card.is-hero-leader {
+        padding: 12px 22px;
+        border-radius: 22px;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(240, 249, 255, 0.86) 100%);
+        border: 2px solid #FFFFFF;
+        box-shadow:
+          0 14px 32px rgba(2, 132, 199, 0.16),
+          0 0 0 2px rgba(56, 189, 248, 0.45),
+          inset 0 2px 2px #FFFFFF;
+      }
+
+      /* Konektor & Panel Glass */
+      .qorg-glass-stem-v {
+        width: 3px;
+        height: 16px;
+        background: linear-gradient(180deg, rgba(2, 132, 199, 0.80), rgba(255, 255, 255, 0.98));
+        border-radius: 9999px;
+      }
+      .qorg-glass-grid-box {
+        padding: 14px;
+        border-radius: 24px;
+        background: rgba(255, 255, 255, 0.54);
+        backdrop-filter: blur(18px) saturate(165%);
+        -webkit-backdrop-filter: blur(18px) saturate(165%);
+        border: 1.5px solid rgba(255, 255, 255, 0.94);
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), inset 0 1px 0 #FFFFFF;
+      }
+
+      /* Kolom Tim pada Slide 1 (Semua dari Ridwan Yanuar s/d Bawah) */
+      .qorg-full-tree-cols {
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 10px;
+      }
+      .qorg-full-branch-col {
+        width: 224px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .qorg-full-members-box {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 4.5px;
+        padding: 7px;
+        border-radius: 15px;
+        background: rgba(255, 255, 255, 0.62);
+        backdrop-filter: blur(14px);
+        border: 1.5px solid rgba(255, 255, 255, 0.96);
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
+        box-sizing: border-box;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function buildCorporateAnimatedBackgroundHtml() {
+    // Panel lengkung 3D Corporate White / Soft-Glass bergerak halus
+    return `
+      <div class="qorg-corporate-motion-bg" aria-hidden="true">
+        <svg viewBox="0 0 1600 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" class="qorg-corp-svg-stage">
+          <defs>
+            <linearGradient id="corpRibbonLight" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#E2E8F0" stop-opacity="0.92"/>
+              <stop offset="28%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+              <stop offset="72%" stop-color="#F8FAFC" stop-opacity="0.96"/>
+              <stop offset="100%" stop-color="#CBD5E1" stop-opacity="0.88"/>
+            </linearGradient>
+            <linearGradient id="corpRibbonSoft" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#CBD5E1" stop-opacity="0.85"/>
+              <stop offset="45%" stop-color="#F1F5F9" stop-opacity="0.95"/>
+              <stop offset="85%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+              <stop offset="100%" stop-color="#E2E8F0" stop-opacity="0.88"/>
+            </linearGradient>
+            <filter id="corpPanelShadow" x="-10%" y="-20%" width="120%" height="150%">
+              <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#0F172A" flood-opacity="0.14"/>
+            </filter>
+          </defs>
+
+          <!-- Baris Panel Lengkung Atas -->
+          <g class="qorg-ribbon-track-1" filter="url(#corpPanelShadow)">
+            <path d="M -120,0 Q 720,95 1240,68 L 1240,210 Q 720,235 -120,145 Z" fill="url(#corpRibbonLight)" />
+            <path d="M 1180,82 Q 1460,65 1740,25 L 1740,175 Q 1460,215 1180,228 Z" fill="url(#corpRibbonSoft)" />
+          </g>
+
+          <!-- Baris Panel Lengkung Tengah Atas -->
+          <g class="qorg-ribbon-track-2" filter="url(#corpPanelShadow)">
+            <path d="M -140,135 Q 680,225 1360,185 L 1360,395 Q 680,435 -140,345 Z" fill="url(#corpRibbonSoft)" />
+            <path d="M 1310,192 Q 1540,175 1760,145 L 1760,335 Q 1540,365 1310,382 Z" fill="url(#corpRibbonLight)" />
+          </g>
+
+          <!-- Blok Panel Sisi Kiri & Kanan Mengambang -->
+          <g class="qorg-ribbon-track-4" filter="url(#corpPanelShadow)">
+            <path d="M -100,295 Q 150,318 390,322 L 390,545 Q 150,540 -100,515 Z" fill="url(#corpRibbonLight)" />
+            <path d="M 1505,310 Q 1630,300 1740,285 L 1740,515 Q 1630,528 1505,535 Z" fill="url(#corpRibbonLight)" />
+          </g>
+
+          <!-- Baris Panel Lengkung Bawah Utama -->
+          <g class="qorg-ribbon-track-3" filter="url(#corpPanelShadow)">
+            <path d="M -140,475 Q 760,445 1740,515 L 1740,745 Q 760,675 -140,715 Z" fill="url(#corpRibbonLight)" />
+          </g>
+
+          <!-- Baris Panel Lengkung Dasar -->
+          <g class="qorg-ribbon-track-5" filter="url(#corpPanelShadow)">
+            <path d="M -140,705 Q 760,665 1740,735 L 1740,865 Q 760,795 -140,845 Z" fill="url(#corpRibbonSoft)" />
+            <path d="M 860,745 Q 1300,765 1740,805 L 1740,910 Q 1300,870 860,845 Z" fill="url(#corpRibbonLight)" />
+          </g>
+        </svg>
+      </div>
+    `;
+  }
+
+  function canCurrentUserEditOrg() {
+    let userObj = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : null;
+    if (!userObj) {
+      try { userObj = JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) {}
+    }
+    const pos = String(userObj?.position || '').toUpperCase().trim();
+    return ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
+  }
+
+  function ensureOrgEditModalInjected() {
+    if (!canCurrentUserEditOrg()) return;
+    if (document.getElementById('orgEditModal')) return;
+    const modalHtml = `
+      <div id="orgEditModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-400 rounded-xs shadow-xl w-full max-w-2xl overflow-hidden text-[11px]">
+          <div class="bg-[#2B547E] text-white px-3.5 py-2 font-bold flex items-center justify-between">
+            <span id="orgEditModalTitle">✏️ Edit Data Organization Structure</span>
+            <button type="button" onclick="closeOrgEditModal()" class="text-white/80 hover:text-white font-bold cursor-pointer">✕</button>
+          </div>
+          <form id="orgEditForm" onsubmit="saveOrgRowEdit(event)" class="p-3.5 space-y-2.5 max-h-[78vh] overflow-y-auto bg-[#F8FAFC]">
+            <input type="hidden" id="editOrgOriginalNik" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div><label class="block font-bold text-slate-600 mb-0.5">NIK SR (Key)</label><input type="text" id="editOrgNik" required class="w-full px-2 py-1 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Name Sr</label><input type="text" id="editOrgNameSr" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Amo</label><input type="text" id="editOrgAmo" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Wh</label><input type="text" id="editOrgWh" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Channel (CH)</label><select id="editOrgChanel" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="WS">WS</option><option value="RT">RT</option><option value="MO">MO</option><option value="ADMIN">ADMIN</option><option value="MARKETING">MARKETING</option></select></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Position</label><input type="text" id="editOrgPosition" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Region</label><input type="text" id="editOrgRegion" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Unit</label><select id="editOrgUnit" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="VAN">VAN</option><option value="MOTOR">MOTOR</option></select></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Nik Leader</label><input type="text" id="editOrgNikLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Leader</label><input type="text" id="editOrgLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Nik Driver</label><input type="text" id="editOrgNikDriver" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Driver</label><input type="text" id="editOrgDriver" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">In-Out</label><select id="editOrgInOut" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="INNER">INNER</option><option value="OUTER">OUTER</option></select></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Sr Whatsapp</label><input type="text" id="editOrgWhatsapp" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+            </div>
+            <div class="pt-2 border-t border-slate-300 flex justify-end gap-2">
+              <button type="button" onclick="closeOrgEditModal()" class="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xs cursor-pointer">Batal</button>
+              <button type="submit" id="saveOrgEditBtn" class="px-4 py-1.5 bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-bold rounded-xs cursor-pointer shadow-xs">💾 Simpan</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+  }
+
+  function loadSavedPerms() {
+    try { return JSON.parse(localStorage.getItem(PERM_STORAGE_KEY) || '{}'); } catch (_) { return {}; }
+  }
+
+  function getDefaultPermsForPos(pos) {
+    const p = String(pos || '').toUpperCase().trim();
+    const isTop = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(p);
+    const isLeader = isTop || p === 'HOD' || p.startsWith('SPV');
+    return {
+      scope: isTop ? 'ALL REGION' : (p === 'HOD' ? 'WH SCOPE' : (isLeader ? 'TEAM REG' : 'OWN REG')),
+      map: true, cust: true, prog: true,
+      cctv: isLeader, sysMgr: isTop, status: 'ACTIVE'
+    };
+  }
+
+  function readColVal(row, keys) {
+    if (!row || typeof row !== 'object') return '';
+    for (const k of keys) {
+      const val = row[k];
+      if (val !== undefined && val !== null && String(val).trim() !== '' && String(val).trim() !== '-') {
+        return String(val).trim();
+      }
+    }
+    return '';
+  }
+
+  function isFieldStaffRow(row) {
+    const pos = readColVal(row, ['position', 'Position']).toUpperCase();
+    return pos === 'SR' || pos.startsWith('SR-') || pos.startsWith('SR ') || pos === 'MD';
+  }
+
+  function fillOrgFilterSelect(selectId, values) {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const prev = sel.value || 'ALL';
+    sel.innerHTML = '<option value="ALL">ALL</option>';
+    [...new Set(values.map(v => String(v || '').trim()).filter(v => v && v !== '-' && v !== '0'))]
+      .sort((a, b) => a.localeCompare(b))
+      .forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = v;
+        opt.textContent = v;
+        sel.appendChild(opt);
+      });
+    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  }
+
+  // =========================================================================
+  // 2. FETCH DATA LANGSUNG DARI GOOGLE SHEET TAB "Lvl" (SOURCE: Structure)
+  // =========================================================================
+  function normalizeGvizCell(cell) {
+    if (!cell) return '';
+    if (cell.f !== undefined && cell.f !== null && String(cell.f).trim() !== '') {
+      return String(cell.f).trim();
+    }
+    if (cell.v === undefined || cell.v === null) return '';
+    return String(cell.v).trim();
+  }
+
+  function colIndexToLetter(idx) {
+    let n = idx + 1;
+    let s = '';
+    while (n > 0) {
+      const mod = (n - 1) % 26;
+      s = String.fromCharCode(65 + mod) + s;
+      n = Math.floor((n - mod) / 26);
+    }
+    return s;
+  }
+
+  async function tryFetchGvizUrl(gvizUrl) {
+    const res = await fetch(gvizUrl, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const text = await res.text();
+    const jsonMatch = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
+    if (!jsonMatch) throw new Error('Akses Sheet belum Anyone with the link (Viewer)');
+
+    const payload = JSON.parse(jsonMatch[1]);
+    if (payload.status === 'error') {
+      throw new Error((payload.errors && payload.errors[0]?.detailed_message) || 'GViz error');
     }
 
-    if (tabName === 'utama') {
-      if (typeof updateCustomerCounters === 'function') updateCustomerCounters();
-      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
-      if (mapRef) {
-        setTimeout(() => {
-          mapRef.invalidateSize();
-          if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
-          if (typeof renderSrPointsOnMap === 'function') renderSrPointsOnMap();
-        }, 120);
+    const table = payload.table || {};
+    const cols = table.cols || [];
+    const rows = table.rows || [];
+
+    const mapped = [];
+    for (let i = 0; i < rows.length; i++) {
+      const cells = rows[i].c || [];
+      const rowObj = {};
+      for (let cIdx = 0; cIdx < Math.max(cols.length, cells.length); cIdx++) {
+        const val = normalizeGvizCell(cells[cIdx]);
+        const letter = (cols[cIdx] && cols[cIdx].id) ? String(cols[cIdx].id).trim() : colIndexToLetter(cIdx);
+        const label = (cols[cIdx] && cols[cIdx].label) ? String(cols[cIdx].label).trim() : '';
+        if (letter) rowObj[letter] = val;
+        if (label) rowObj[label] = val;
       }
-    } else if (tabName === 'profile') {
-      if (typeof loadAndRenderOrgChart === 'function') loadAndRenderOrgChart();
+
+      const nik = readColVal(rowObj, ['Nik', 'nik', 'E']);
+      const name = readColVal(rowObj, ['Name', 'name', 'name_sr', 'F']);
+      const pos = readColVal(rowObj, ['Position', 'position', 'C']);
+
+      if ((!nik && !name) || nik.toUpperCase() === 'NIK' || name.toUpperCase() === 'NAME') continue;
+
+      mapped.push({
+        amo: readColVal(rowObj, ['Amo', 'amo', 'A']),
+        wh: readColVal(rowObj, ['Wh', 'wh', 'B']),
+        position: pos,
+        region: readColVal(rowObj, ['Region', 'region', 'D']),
+        nik,
+        name_sr: name,
+        name,
+        nik_leader: readColVal(rowObj, ['Nik Leader', 'nik_leader', 'nikLeader', 'G']),
+        leader: readColVal(rowObj, ['Leader', 'leader', 'H']),
+        nik_driver: readColVal(rowObj, ['Nik Driver', 'nik_driver', 'nikDriver', 'I']),
+        driver: readColVal(rowObj, ['Driver', 'driver', 'J']),
+        in_out: readColVal(rowObj, ['IN-OUT', 'in_out', 'inOut', 'K']),
+        unit: readColVal(rowObj, ['UNIT', 'unit', 'L']),
+        chanel: readColVal(rowObj, ['CH', 'ch', 'chanel', 'channel', 'M']),
+        profile_url: readColVal(rowObj, ['Profile', 'profile_url', 'profileUrl', 'N']),
+        sr_whatsapp: readColVal(rowObj, ['Whatsapp', 'whatsapp', 'sr_whatsapp', 'O']),
+        login_date: readColVal(rowObj, ['Login Date', 'login_date', 'W']),
+        device_registration: readColVal(rowObj, ['Device Registration', 'device_registration', 'X']),
+        login_location: readColVal(rowObj, ['Login Location', 'login_location', 'Y'])
+      });
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+    return mapped;
+  }
 
-  let isMounted = false;
-
-  window.mountQmapsDashboardShell = function () {
-    if (isMounted) return;
-    isMounted = true;
-
-    ensurePortalWakeupAudioEl();
-    bindGlobalMenuClickSound();
-
-    const mountRoot = document.getElementById('dashboardMountRoot') || document.body;
-    mountRoot.insertAdjacentHTML('beforeend', DASHBOARD_HTML);
-
-    // Lepaskan lapisan boot loader setelah dashboard selesai dipasang
-    setTimeout(releaseStuckBootOverlay, 350);
-    setTimeout(releaseStuckBootOverlay, 2400);
-
-    document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(btn => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-    });
-
-    document.getElementById('openProfileCameraTabBtn')?.addEventListener('click', () => {
-      if (typeof openProfileCameraModal === 'function') openProfileCameraModal();
-    });
-
-    const syncBtnEl = document.getElementById('syncBtn');
-    const refreshMenuEl = document.getElementById('refreshOptionMenu');
-    syncBtnEl?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      refreshMenuEl?.classList.toggle('hidden');
-    });
-    document.getElementById('optRefreshOnlyBtn')?.addEventListener('click', () => {
-      refreshMenuEl?.classList.add('hidden');
-      if (typeof manualSyncAll === 'function') manualSyncAll();
-    });
-    document.getElementById('optHardResetBtn')?.addEventListener('click', () => {
-      refreshMenuEl?.classList.add('hidden');
-      if (typeof hardReloadApp === 'function') hardReloadApp();
-    });
-
-    document.getElementById('locateGpsBtn')?.addEventListener('click', () => {
-      state.selectedTargetOutletId = null;
-      state.hasAutoZoomedToNearest = false;
-      if (typeof startLiveGpsTracking === 'function') startLiveGpsTracking(true);
-      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
-      if (state.lat !== null && state.lng !== null && mapRef) {
-        mapRef.flyTo([state.lat, state.lng], 19, { animate: true, duration: 0.8 });
+  async function fetchFromGoogleSheetLvl() {
+    let lastErr = null;
+    for (const sid of SHEET_IDS) {
+      const candidates = [
+        `https://docs.google.com/spreadsheets/d/${sid}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`,
+        `https://docs.google.com/spreadsheets/d/${sid}/gviz/tq?tqx=out:json&gid=${LVL_GID}&headers=1&_t=${Date.now()}`
+      ];
+      for (const url of candidates) {
+        try {
+          const rows = await tryFetchGvizUrl(url);
+          if (rows && rows.length > 0) return rows;
+        } catch (err) {
+          lastErr = err;
+        }
       }
-      if (typeof showToast === 'function') showToast('Memperbarui titik GPS real-time Anda...', 'info');
+    }
+    throw lastErr || new Error('Structure tidak dapat dibaca');
+  }
+
+  async function fetchOrgStructureUsers(forceRefresh = false) {
+    if (!forceRefresh && orgTblRaw.length > 0) return orgTblRaw;
+
+    let rawRows = [];
+    let sourceLabel = 'Structure';
+    let sheetErrMsg = '';
+
+    try {
+      rawRows = await fetchFromGoogleSheetLvl();
+    } catch (err) {
+      sheetErrMsg = err?.message || 'Gagal akses Structure';
+      rawRows = [];
+    }
+
+    if (rawRows.length === 0 && typeof callAppsScript === 'function') {
+      try {
+        const gsRes = await callAppsScript({ action: 'getOrgStructure' });
+        if (gsRes && Array.isArray(gsRes.users)) {
+          rawRows = gsRes.users;
+          sourceLabel = 'Structure';
+        }
+      } catch (_) {}
+    }
+
+    if (rawRows.length === 0) {
+      const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const json = await resp.json();
+      rawRows = Array.isArray(json.users) ? json.users : [];
+      sourceLabel = sheetErrMsg ? `Structure (${sheetErrMsg})` : 'Structure';
+    }
+
+    const savedPerms = loadSavedPerms();
+    orgTblRaw = rawRows.map(row => {
+      const item = { ...row };
+      if (!readColVal(item, ['chanel', 'channel', 'ch', 'CH'])) {
+        const pos = readColVal(item, ['position', 'Position']).toUpperCase();
+        if (pos.includes('-')) item.chanel = pos.split('-')[1] || '';
+      }
+      const nik = readColVal(item, ['nik', 'Nik']);
+      const def = getDefaultPermsForPos(readColVal(item, ['position', 'Position']));
+      item._perms = savedPerms[nik] ? { ...def, ...savedPerms[nik] } : def;
+      item._sourceLabel = sourceLabel;
+      return item;
     });
 
-    document.getElementById('customZoomInBtn')?.addEventListener('click', () => {
-      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
-      if (mapRef) mapRef.zoomIn();
+    return orgTblRaw;
+  }
+
+  // =========================================================================
+  // 3. NORMALISASI WAREHOUSE (3 WH) & SUMMARY BAR + SLIDE INDICATOR DI SAMPING TOTAL
+  // =========================================================================
+  function normalizeWarehouseName(whRaw) {
+    const s = String(whRaw || '').toUpperCase().replace(/_WH$/i, '').replace(/\s+/g, ' ').trim();
+    if (!s || s === '-' || s === 'ALL' || s === 'ALL REGION' || s.startsWith('AMO')) return '';
+    if (s.includes('BANJARMASIN')) return 'BANJARMASIN';
+    if (s.includes('BATULICIN')) return 'BATULICIN';
+    if (s.includes('HULU SUNGAI') || s.includes('HULUSUNGAI')) return 'HULU SUNGAI';
+    return s;
+  }
+
+  function buildExecutiveSummaryBarHtml(users) {
+    const whSet = new Set();
+    users.forEach(u => {
+      const w = normalizeWarehouseName(readColVal(u, ['wh', 'Wh']));
+      if (w) whSet.add(w);
     });
-    document.getElementById('customZoomOutBtn')?.addEventListener('click', () => {
-      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
-      if (mapRef) mapRef.zoomOut();
+    const whCount = whSet.size || 3;
+
+    const posCounts = new Map();
+    users.forEach(u => {
+      const p = readColVal(u, ['position', 'Position']).toUpperCase().replace(/\s+/g, ' ').trim();
+      if (!p || p === '-') return;
+      posCounts.set(p, (posCounts.get(p) || 0) + 1);
     });
 
-    document.getElementById('toggleFullscreenMapBtn')?.addEventListener('click', () => {
-      const mapBox = document.getElementById('mapContainerBox');
-      if (!mapBox) return;
-      const isFs = mapBox.classList.toggle('fixed');
-      mapBox.classList.toggle('inset-0', isFs);
-      mapBox.classList.toggle('z-[9990]', isFs);
-      mapBox.classList.toggle('w-screen', isFs);
-      mapBox.classList.toggle('h-screen', isFs);
-      const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
-      if (mapRef) setTimeout(() => mapRef.invalidateSize(), 120);
+    const posPriority = [
+      'AREA MANAGER', 'FMS', 'CHIEF ADMIN', 'HOD', 'SPV-WS', 'SPV-RT', 'SPV-MO',
+      'SR-WS', 'SR-RT', 'SR-MO', 'MD', 'DRIVER', 'ADMIN SALES & MARKETING', 'ADMIN FINANCE', 'ADMIN WAREHOUSE'
+    ];
+
+    const sortedPositions = [...posCounts.keys()].sort((a, b) => {
+      const ia = posPriority.indexOf(a);
+      const ib = posPriority.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
     });
 
-    document.getElementById('logoutBtn')?.addEventListener('click', () => {
-      localStorage.removeItem('qmaps_logged_user');
-      state.currentUser = null;
-      document.getElementById('appShell')?.classList.add('hidden');
-      document.getElementById('loginScreen')?.classList.remove('hidden');
-      if (typeof showToast === 'function') showToast('Anda telah keluar dari sesi.', 'info');
+    const posPillsHtml = sortedPositions.map(pos => {
+      const cnt = posCounts.get(pos) || 0;
+      let badgeColor = '#0284C7';
+      if (pos === 'AREA MANAGER') badgeColor = '#D97706';
+      else if (pos === 'HOD' || pos.startsWith('SPV') || pos === 'FMS' || pos === 'CHIEF ADMIN') badgeColor = '#1E3A8A';
+      else if (pos === 'DRIVER') badgeColor = '#0D9488';
+
+      return `
+        <span class="qorg-glass-stat-pill">
+          <span style="color:#475569;">${pos}:</span>
+          <b style="color:${badgeColor};">${cnt}</b>
+        </span>
+      `;
+    }).join('');
+
+    return `
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4.5px;">
+        <span class="qorg-glass-stat-pill" style="background:rgba(224,242,254,0.92);border-color:#7DD3FC;">
+          <span>🏢 WAREHOUSE:</span>
+          <b style="color:#0369A1;">${whCount} WH</b>
+        </span>
+        ${posPillsHtml}
+        <span class="qorg-glass-stat-pill" style="background:rgba(15,23,42,0.90);border-color:rgba(255,255,255,0.45);color:#FFFFFF;">
+          <span>👥 TOTAL:</span>
+          <b style="color:#FACC15;">${users.length}</b>
+        </span>
+
+        <!-- Indikator Halaman Slide di Samping TOTAL agar Hemat Ruang -->
+        <div class="qorg-inline-slide-pill">
+          <span id="qorgSlideCounter" style="font-size:10px;font-weight:900;color:#0284C7;">SLIDE 1 / ${presentationDeck.length}</span>
+          <span id="qorgAutoStatusPill" onclick="toggleOrgAutoplayState()" title="Klik untuk Play/Pause Autoplay"
+            style="padding:1.5px 7px;border-radius:9999px;background:rgba(16,185,129,0.18);color:#047857;font-size:8.5px;font-weight:900;letter-spacing:0.05em;cursor:pointer;">
+            AUTOPLAY
+          </span>
+          <span id="qorgSlideTitle" style="font-size:10.5px;font-weight:800;color:#0F172A;"></span>
+          <div id="qorgSlideDots" style="display:flex;align-items:center;gap:3.5px;"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // 4. BUILD PRESENTATION DECK:
+  //    SLIDE 1 = FULL STRUCTURE RIDWAN YANUAR S/D PALING BAWAH
+  //    SLIDE 2..N = MASING-MASING LEADER + TIMNYA (FIT TO FRAME)
+  // =========================================================================
+  function resolveCleanDisplayNameAndMeta(member) {
+    const rawName = String(member.name || '').trim();
+    const rawRegion = String(member.region || '').trim();
+    const whClean = member.wh ? member.wh.replace(/_WH$/i, '').trim() : '';
+
+    let displayName = rawName;
+    let displaySub = '';
+
+    const isRegionPersonName = rawRegion && rawRegion.length > 4 && rawRegion.includes(' ');
+    if (isRegionPersonName) {
+      if (rawName.endsWith('.') && rawRegion.toUpperCase().startsWith(rawName.replace(/\.+$/, '').toUpperCase())) {
+        displayName = rawRegion;
+      }
+      displaySub = [whClean, member.unit].filter(Boolean).join(' • ');
+    } else {
+      displaySub = [rawRegion, whClean, member.unit].filter(Boolean).join(' • ');
+    }
+
+    return {
+      displayName: displayName || member.nik,
+      displaySub: displaySub || member.nik
+    };
+  }
+
+  function buildOrgHierarchyTree(users) {
+    const nodeMap = new Map();
+    const nameToNikMap = new Map();
+    let areaManagerNik = '';
+
+    users.forEach(u => {
+      const nik = readColVal(u, ['nik', 'Nik']);
+      if (!nik) return;
+      const name = readColVal(u, ['name_sr', 'name', 'Name']) || nik;
+      const position = readColVal(u, ['position', 'Position']) || '-';
+      if (position.toUpperCase().includes('AREA MANAGER')) {
+        areaManagerNik = nik;
+      }
+      const node = {
+        nik,
+        nikLeader: readColVal(u, ['nik_leader', 'Nik Leader', 'nikLeader']),
+        leaderName: readColVal(u, ['leader', 'Leader']),
+        name,
+        position,
+        amo: readColVal(u, ['amo', 'Amo']),
+        wh: readColVal(u, ['wh', 'Wh']),
+        chanel: readColVal(u, ['chanel', 'channel', 'ch', 'CH']),
+        region: readColVal(u, ['region', 'Region']),
+        unit: readColVal(u, ['unit', 'UNIT']),
+        nikDriver: readColVal(u, ['nik_driver', 'Nik Driver', 'nikDriver']),
+        driver: readColVal(u, ['driver', 'Driver']),
+        profileUrl: readColVal(u, ['profile_url', 'Profile', 'profileUrl']),
+        raw: u,
+        children: []
+      };
+      nodeMap.set(nik, node);
+      nameToNikMap.set(name.toUpperCase(), nik);
     });
 
-    if (typeof setAppThemeMode === 'function') setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
-    if (typeof setAppThemeColor === 'function') setAppThemeColor(localStorage.getItem('qmaps_theme_color') || 'blue');
-    if (typeof setAppScreenScale === 'function') setAppScreenScale(localStorage.getItem('qmaps_screen_scale') || '100');
+    const roots = [];
+    nodeMap.forEach(node => {
+      const posUp = node.position.toUpperCase();
+      let parentNik = '';
+
+      if (posUp === 'FMS' && (!node.nikLeader || node.nikLeader === node.nik) && areaManagerNik) {
+        parentNik = areaManagerNik;
+      } else {
+        const byNameNik = node.leaderName ? (nameToNikMap.get(node.leaderName.toUpperCase()) || '') : '';
+        if (byNameNik && byNameNik !== node.nik) {
+          parentNik = byNameNik;
+        } else if (node.nikLeader && node.nikLeader !== node.nik && nodeMap.has(node.nikLeader)) {
+          parentNik = node.nikLeader;
+        }
+      }
+
+      if (parentNik && parentNik !== node.nik && nodeMap.has(parentNik)) {
+        nodeMap.get(parentNik).children.push(node);
+      } else {
+        roots.push(node);
+      }
+    });
+
+    const sortNodes = (arr) => {
+      arr.sort((a, b) => {
+        const rDiff = getOrgTableSortRank(a.raw) - getOrgTableSortRank(b.raw);
+        if (rDiff !== 0) return rDiff;
+        const regDiff = (a.region || '').localeCompare(b.region || '');
+        if (regDiff !== 0) return regDiff;
+        return a.name.localeCompare(b.name);
+      });
+      arr.forEach(n => sortNodes(n.children));
+    };
+    sortNodes(roots);
+    return roots;
+  }
+
+  function renderGlassAvatarHtml(photoUrl, name, sizePx, ringColor = '#0284C7') {
+    const hasPhoto = /^https?:\/\//i.test(photoUrl || '');
+    if (hasPhoto) {
+      return `
+        <div style="width:${sizePx}px;height:${sizePx}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFFFFF 0%,${ringColor} 100%);box-shadow:0 3px 10px rgba(15,23,42,0.14);flex-shrink:0;">
+          <img src="${photoUrl}" referrerpolicy="no-referrer" alt="${name}" style="width:100%;height:100%;border-radius:9999px;object-fit:cover;background:#F1F5F9;" />
+        </div>
+      `;
+    }
+    const initials = String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+    return `
+      <div style="width:${sizePx}px;height:${sizePx}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFFFFF 0%,${ringColor} 100%);box-shadow:0 3px 10px rgba(15,23,42,0.14);flex-shrink:0;">
+        <div style="width:100%;height:100%;border-radius:9999px;background:linear-gradient(135deg,#F8FAFC 0%,#E0F2FE 100%);color:#1E3A5F;font-size:${Math.max(9, Math.round(sizePx * 0.35))}px;font-weight:900;display:flex;align-items:center;justify-content:center;">
+          ${initials}
+        </div>
+      </div>
+    `;
+  }
+
+  function buildPresentationDeckFromRoots(roots) {
+    const topExec = roots[0];
+    if (!topExec) return [];
+
+    const leaders = topExec.children || [];
+    const deck = [];
+
+    // SLIDE 1: FULL STRUCTURE DARI RIDWAN YANUAR SAMPAI KE YANG PALING BAWAH
+    deck.push({
+      slideNumber: 1,
+      title: `ALL STRUCTURE — ${topExec.name}`,
+      subtitle: `Full Hierarchy (${leaders.length} Leaders & All Teams)`,
+      type: 'full_hierarchy',
+      manager: topExec,
+      leaders
+    });
+
+    // SLIDE 2..N: MASING-MASING LEADER DI BAWAH MANAGER BESERTA TIMNYA
+    leaders.forEach((ldr, idx) => {
+      const whClean = ldr.wh ? ldr.wh.replace(/_WH$/i, '') : (ldr.amo || 'BANJARMASIN');
+      deck.push({
+        slideNumber: idx + 2,
+        title: `${ldr.position} — ${ldr.name}`,
+        subtitle: `WH ${whClean} • ${ldr.children ? ldr.children.length : 0} Anggota`,
+        type: 'leader_team',
+        manager: topExec,
+        leader: ldr,
+        members: ldr.children || []
+      });
+    });
+
+    return deck;
+  }
+
+  function renderCurrentSlidePageHtml() {
+    const slide = presentationDeck[currentSlideIdx];
+    if (!slide) return '';
+
+    const animClass = slideDirection === 'prev' ? 'anim-prev' : 'anim-next';
+
+    if (slide.type === 'full_hierarchy') {
+      const mgr = slide.manager;
+      const escMgrNik = mgr.nik.replace(/'/g, "\\'");
+      const mgrWh = mgr.wh ? mgr.wh.replace(/_WH$/i, '') : (mgr.amo || 'AMO BANJARMASIN');
+
+      const branchColumnsHtml = slide.leaders.map((ldr, idx) => {
+        const escLdrNik = ldr.nik.replace(/'/g, "\\'");
+        const whClean = ldr.wh ? ldr.wh.replace(/_WH$/i, '') : (ldr.amo || '-');
+        const members = ldr.children || [];
+        const targetSlide = idx + 1;
+
+        const memberRowsHtml = members.map(m => {
+          const escMemNik = m.nik.replace(/'/g, "\\'");
+          const hasDriver = m.driver && m.driver !== '-' && m.driver !== '0';
+          const info = resolveCleanDisplayNameAndMeta(m);
+
+          return `
+            <div ondblclick="event.stopPropagation(); openOrgEditModal('${escMemNik}')"
+              title="${info.displayName} (${m.position})${hasDriver ? ' • Driver: ' + m.driver : ''}"
+              style="display:flex;align-items:center;gap:6px;padding:4px 7px;border-radius:10px;background:rgba(255,255,255,0.88);border:1px solid #FFFFFF;box-shadow:0 1px 4px rgba(15,23,42,0.05);cursor:pointer;">
+              ${renderGlassAvatarHtml(m.profileUrl, info.displayName, 25, '#0284C7')}
+              <div style="min-width:0;flex:1;text-align:left;">
+                <div style="font-size:10px;font-weight:900;color:#0F172A;line-height:1.15;word-break:break-word;">${info.displayName}</div>
+                <div style="font-size:8.8px;font-weight:800;color:#0369A1;line-height:1.12;margin-top:0.5px;">
+                  ${m.position}${m.region && !m.region.includes(' ') ? ' • ' + m.region : ''}
+                </div>
+                ${hasDriver ? `<div style="font-size:8.3px;font-weight:700;color:#0D9488;line-height:1.12;">🚚 ${m.driver}</div>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="qorg-full-branch-col">
+            <div onclick="goToOrgPresentationSlide(${targetSlide}, true)"
+              ondblclick="event.stopPropagation(); openOrgEditModal('${escLdrNik}')"
+              title="Klik untuk buka Slide ${ldr.name} • Klik 2x untuk Edit"
+              class="qorg-crystal-card" style="width:100%;padding:7px 9px;">
+              ${renderGlassAvatarHtml(ldr.profileUrl, ldr.name, 38, '#1E3A8A')}
+              <div style="min-width:0;flex:1;text-align:left;">
+                <span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFFFFF;font-size:8.8px;font-weight:800;">
+                  ${ldr.position}
+                </span>
+                <div style="font-size:12px;font-weight:900;color:#0F172A;line-height:1.15;margin-top:2px;word-break:break-word;">
+                  ${ldr.name}
+                </div>
+                <div style="font-size:9px;font-weight:700;color:#475569;">
+                  📍 ${whClean} (${members.length})
+                </div>
+              </div>
+            </div>
+
+            ${members.length > 0 ? `
+              <div class="qorg-glass-stem-v" style="height:10px;"></div>
+              <div class="qorg-full-members-box">
+                ${memberRowsHtml}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div id="qorgSlideScaler" class="qorg-slide-scaler ${animClass}">
+          <!-- Puncak: Ridwan Yanuar (Area Manager) -->
+          <div ondblclick="openOrgEditModal('${escMgrNik}')"
+            title="${mgr.name} (${mgr.position}) • Klik 2x untuk Edit"
+            class="qorg-crystal-card is-hero-manager">
+            ${renderGlassAvatarHtml(mgr.profileUrl, mgr.name, 60, '#F59E0B')}
+            <div>
+              <div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:10.5px;font-weight:900;">
+                <span>👑</span><span>${mgr.position}</span>
+              </div>
+              <div style="font-size:18px;font-weight:900;color:#0F172A;line-height:1.15;margin-top:2px;">
+                ${mgr.name}
+              </div>
+              <div style="font-size:11px;font-weight:800;color:#0369A1;">
+                📍 ${mgrWh} &nbsp;•&nbsp; ${slide.leaders.length} Leader &amp; Seluruh Tim
+              </div>
+            </div>
+          </div>
+
+          <div class="qorg-glass-stem-v" style="height:12px;"></div>
+          <div style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(2,132,199,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div>
+
+          <div class="qorg-full-tree-cols">
+            ${branchColumnsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    const ldr = slide.leader;
+    const escLdrNik = ldr.nik.replace(/'/g, "\\'");
+    const ldrWh = ldr.wh ? ldr.wh.replace(/_WH$/i, '') : (ldr.amo || 'BANJARMASIN');
+    const members = slide.members || [];
+
+    const membersGridHtml = members.length === 0
+      ? `<div style="text-align:center;padding:28px 60px;font-size:15px;font-weight:800;color:#64748B;">Belum ada anggota tim terdaftar di bawah ${ldr.name}.</div>`
+      : members.map(m => {
+          const escMemNik = m.nik.replace(/'/g, "\\'");
+          const hasDriver = m.driver && m.driver !== '-' && m.driver !== '0';
+          const info = resolveCleanDisplayNameAndMeta(m);
+
+          const srBox = `
+            <div ondblclick="openOrgEditModal('${escMemNik}')"
+              title="${info.displayName} (${m.position}) • Klik 2x untuk Edit"
+              class="qorg-crystal-card" style="flex:1;min-width:0;padding:11px 14px;">
+              ${renderGlassAvatarHtml(m.profileUrl, info.displayName, 52, '#0284C7')}
+              <div style="min-width:0;flex:1;text-align:left;">
+                <span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFFFFF;font-size:10px;font-weight:800;">
+                  ${m.position}
+                </span>
+                <div style="font-size:14.5px;font-weight:900;color:#0F172A;line-height:1.2;margin-top:3px;word-break:break-word;">
+                  ${info.displayName}
+                </div>
+                <div style="font-size:11.5px;font-weight:700;color:#475569;margin-top:1.5px;word-break:break-word;">
+                  ${info.displaySub}
+                </div>
+              </div>
+            </div>
+          `;
+
+          if (!hasDriver) return srBox;
+
+          const drvBox = `
+            <div ondblclick="openOrgEditModal('${escMemNik}')"
+              title="Driver: ${m.driver} • Klik 2x untuk Edit"
+              class="qorg-crystal-card" style="width:228px;flex-shrink:0;padding:11px 13px;background:rgba(240,249,255,0.78);">
+              ${renderGlassAvatarHtml('', m.driver, 44, '#0D9488')}
+              <div style="min-width:0;flex:1;text-align:left;">
+                <span style="display:inline-block;padding:2px 9px;border-radius:9999px;background:#0D9488;color:#FFFFFF;font-size:9.8px;font-weight:800;">
+                  DRIVER
+                </span>
+                <div style="font-size:13.5px;font-weight:900;color:#0F172A;line-height:1.2;margin-top:3px;word-break:break-word;">
+                  ${m.driver}
+                </div>
+                <div style="font-size:11px;font-weight:700;color:#0F766E;margin-top:1px;">
+                  Unit: ${m.unit || 'VAN'}
+                </div>
+              </div>
+            </div>
+          `;
+
+          return `
+            <div style="display:flex;align-items:center;gap:8px;padding:7px;border-radius:22px;background:rgba(255,255,255,0.40);border:1px solid rgba(255,255,255,0.85);box-sizing:border-box;">
+              ${srBox}
+              <div style="font-size:14px;font-weight:900;color:#0284C7;flex-shrink:0;">↔</div>
+              ${drvBox}
+            </div>
+          `;
+        }).join('');
+
+    const hasAnyDriver = members.some(m => m.driver && m.driver !== '-' && m.driver !== '0');
+    const colCount = hasAnyDriver ? (members.length >= 4 ? 2 : 1) : Math.min(4, Math.max(2, Math.ceil(members.length / 2)));
+    const gridTemplate = hasAnyDriver
+      ? `repeat(${colCount}, minmax(510px, 1fr))`
+      : `repeat(${colCount}, minmax(275px, 1fr))`;
+
+    return `
+      <div id="qorgSlideScaler" class="qorg-slide-scaler ${animClass}">
+        <!-- Leader Header Card -->
+        <div ondblclick="openOrgEditModal('${escLdrNik}')"
+          title="${ldr.name} (${ldr.position}) • Klik 2x untuk Edit"
+          class="qorg-crystal-card is-hero-leader">
+          ${renderGlassAvatarHtml(ldr.profileUrl, ldr.name, 74, '#0284C7')}
+          <div style="text-align:left;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="padding:2.5px 12px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFFFFF;font-size:11px;font-weight:900;">
+                ${ldr.position}
+              </span>
+              <span style="font-size:11px;font-weight:800;color:#0369A1;">
+                Direct Report to ${slide.manager.name}
+              </span>
+            </div>
+            <div style="font-size:20px;font-weight:900;color:#0F172A;line-height:1.18;margin-top:3px;">
+              ${ldr.name}
+            </div>
+            <div style="font-size:12.5px;font-weight:800;color:#334155;margin-top:2px;">
+              📍 Warehouse ${ldrWh} &nbsp;•&nbsp; 👥 ${members.length} Anggota Tim
+            </div>
+          </div>
+        </div>
+
+        <div class="qorg-glass-stem-v"></div>
+
+        <!-- Grid Anggota Tim -->
+        <div class="qorg-glass-grid-box">
+          <div style="display:grid;grid-template-columns:${gridTemplate};gap:12px;">
+            ${membersGridHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  window.fitCurrentSlideToFrame = function() {
+    const vp = document.getElementById('qorgScrollViewport');
+    const fitBox = document.getElementById('qorgFitBox');
+    const scaler = document.getElementById('qorgSlideScaler');
+    if (!vp || !fitBox || !scaler) return;
+
+    scaler.style.transform = 'scale(1)';
+    const rawW = scaler.offsetWidth || 1;
+    const rawH = scaler.offsetHeight || 1;
+
+    const availW = Math.max(300, vp.clientWidth - 82);
+    const availH = Math.max(220, vp.clientHeight - 36);
+
+    const baseFitScale = Math.min(1.08, Math.min(availW / rawW, availH / rawH));
+    const finalScale = Math.max(0.25, Number((baseFitScale * manualZoomMultiplier).toFixed(4)));
+
+    fitBox.style.width = `${Math.ceil(rawW * finalScale)}px`;
+    fitBox.style.height = `${Math.ceil(rawH * finalScale)}px`;
+    scaler.style.transform = `scale(${finalScale})`;
   };
+
+  function updateDeckStageAndIndicators() {
+    const fitBox = document.getElementById('qorgFitBox');
+    if (fitBox) {
+      fitBox.innerHTML = renderCurrentSlidePageHtml();
+    }
+
+    const slide = presentationDeck[currentSlideIdx];
+    const counterEl = document.getElementById('qorgSlideCounter');
+    const titleEl = document.getElementById('qorgSlideTitle');
+    const dotsEl = document.getElementById('qorgSlideDots');
+
+    if (counterEl && slide) {
+      counterEl.textContent = `SLIDE ${currentSlideIdx + 1} / ${presentationDeck.length}`;
+    }
+    if (titleEl && slide) {
+      titleEl.textContent = `${slide.title}`;
+    }
+    if (dotsEl) {
+      dotsEl.innerHTML = presentationDeck.map((_, i) => `
+        <span onclick="goToOrgPresentationSlide(${i}, true)"
+          title="Slide ${i + 1}"
+          class="qorg-dot-pill ${i === currentSlideIdx ? 'is-active' : ''}"></span>
+      `).join('');
+    }
+
+    requestAnimationFrame(() => {
+      window.fitCurrentSlideToFrame();
+    });
+  }
+
+  window.goToOrgPresentationSlide = function(targetIdx, isManual = true) {
+    if (isManual) {
+      window.stopOrgTeamAutoplay(true);
+      playOrgWakeupSound();
+    }
+    if (!presentationDeck.length) return;
+    const total = presentationDeck.length;
+    const nextIdx = ((targetIdx % total) + total) % total;
+    slideDirection = nextIdx >= currentSlideIdx ? 'next' : 'prev';
+    if (currentSlideIdx === total - 1 && nextIdx === 0) slideDirection = 'next';
+    if (currentSlideIdx === 0 && nextIdx === total - 1) slideDirection = 'prev';
+
+    currentSlideIdx = nextIdx;
+    manualZoomMultiplier = 1;
+    updateDeckStageAndIndicators();
+  };
+
+  window.nextOrgPresentationSlide = function() {
+    window.goToOrgPresentationSlide(currentSlideIdx + 1, true);
+  };
+
+  window.prevOrgPresentationSlide = function() {
+    window.goToOrgPresentationSlide(currentSlideIdx - 1, true);
+  };
+
+  window.toggleOrgAutoplayState = function() {
+    playOrgWakeupSound();
+    if (autoplayDelayTimer || autoplaySlideTimer) {
+      window.stopOrgTeamAutoplay(true);
+    } else {
+      window.startOrgTeamAutoplay(true);
+    }
+  };
+
+  window.stopOrgTeamAutoplay = function(byUserInteraction = true) {
+    if (autoplayDelayTimer) {
+      clearTimeout(autoplayDelayTimer);
+      autoplayDelayTimer = null;
+    }
+    if (autoplaySlideTimer) {
+      clearInterval(autoplaySlideTimer);
+      autoplaySlideTimer = null;
+    }
+    if (byUserInteraction) {
+      autoplayStoppedByUser = true;
+    }
+    const badge = document.getElementById('qorgAutoStatusPill');
+    if (badge) {
+      badge.textContent = 'PAUSED';
+      badge.style.background = 'rgba(100, 116, 139, 0.16)';
+      badge.style.color = '#475569';
+    }
+  };
+
+  window.startOrgTeamAutoplay = function(resetStopFlag = false) {
+    if (resetStopFlag) autoplayStoppedByUser = false;
+    if (autoplayStoppedByUser) return;
+
+    window.stopOrgTeamAutoplay(false);
+    const sec = document.getElementById('tab-org-chart');
+    if (!sec || sec.classList.contains('hidden')) return;
+    if (presentationDeck.length <= 1) return;
+
+    const badge = document.getElementById('qorgAutoStatusPill');
+    if (badge) {
+      badge.textContent = 'AUTOPLAY';
+      badge.style.background = 'rgba(16, 185, 129, 0.18)';
+      badge.style.color = '#047857';
+    }
+
+    autoplayDelayTimer = setTimeout(() => {
+      if (autoplayStoppedByUser) return;
+      const curSec = document.getElementById('tab-org-chart');
+      if (!curSec || curSec.classList.contains('hidden')) return;
+
+      autoplaySlideTimer = setInterval(() => {
+        const activeSec = document.getElementById('tab-org-chart');
+        if (autoplayStoppedByUser || !activeSec || activeSec.classList.contains('hidden')) {
+          window.stopOrgTeamAutoplay(false);
+          return;
+        }
+        window.goToOrgPresentationSlide(currentSlideIdx + 1, false);
+      }, 3600);
+    }, 3000);
+  };
+
+  // =========================================================================
+  // 5. SWAP MENU DRAWER ATAS & IDLE DETECTION
+  // =========================================================================
+  window.toggleOrgSwapDrawer = function() {
+    window.stopOrgTeamAutoplay(true);
+    isSwapMenuOpen = !isSwapMenuOpen;
+    playOrgWakeupSound();
+    const drawer = document.getElementById('qorgTopControlDrawer');
+    const handle = document.getElementById('qorgTopControlHandle');
+    if (drawer) drawer.classList.toggle('is-open', isSwapMenuOpen);
+    if (handle) {
+      handle.innerHTML = isSwapMenuOpen ? '▲' : '▼';
+      handle.title = isSwapMenuOpen ? 'Sembunyikan Menu' : 'Tampilkan Menu';
+    }
+  };
+
+  function bindIdleStopListeners() {
+    const shell = document.getElementById('qorgGlassShellRoot');
+    if (!shell || shell.dataset.idleBound === '1') return;
+    shell.dataset.idleBound = '1';
+
+    let ignoreInitialNoise = true;
+    setTimeout(() => { ignoreInitialNoise = false; }, 650);
+
+    const stopOnUserAction = (e) => {
+      if (ignoreInitialNoise && e.type === 'mousemove') return;
+      if (autoplayDelayTimer || autoplaySlideTimer) {
+        window.stopOrgTeamAutoplay(true);
+      }
+    };
+
+    shell.addEventListener('mousemove', stopOnUserAction, { passive: true });
+    shell.addEventListener('pointerdown', stopOnUserAction, { passive: true });
+    shell.addEventListener('wheel', stopOnUserAction, { passive: true });
+    shell.addEventListener('touchstart', stopOnUserAction, { passive: true });
+    window.addEventListener('keydown', stopOnUserAction, { passive: true });
+  }
+
+  function bindOrgHeaderButtons() {
+    const sec = document.getElementById('tab-org-chart');
+    if (!sec) return;
+    sec.querySelectorAll('button').forEach(btn => {
+      const txt = btn.textContent.trim().toLowerCase();
+      if (txt.includes('expand') || txt.includes('collapse')) {
+        btn.onclick = (e) => { e.preventDefault(); playOrgWakeupSound(); window.goToOrgPresentationSlide(0, true); };
+      } else if (txt.includes('full')) {
+        btn.onclick = (e) => { e.preventDefault(); window.toggleOrgFullScreen(); };
+      } else if (txt === 'close') {
+        btn.onclick = (e) => {
+          e.preventDefault();
+          window.stopOrgTeamAutoplay(true);
+          playOrgWakeupSound();
+          window.closeOrgChartModule();
+          if (typeof switchTab === 'function') switchTab('utama');
+        };
+      }
+    });
+  }
+
+  function getOrgChartHostContainer() {
+    const sec = document.getElementById('tab-org-chart');
+    if (!sec) return null;
+    let host = document.getElementById('orgChartCanvas') ||
+               document.getElementById('orgChartContainer') ||
+               document.getElementById('orgChartViewport') ||
+               sec.querySelector('.overflow-auto, .overflow-hidden.bg-white, .flex-1.bg-white');
+    if (!host && sec.children.length >= 2) {
+      host = sec.children[1];
+    }
+    return host;
+  }
+
+  window.loadAndRenderOrgChart = async function(forceRefresh = false) {
+    ensureOrgChartStyles();
+    ensureWakeupAudioEl();
+    bindGlobalModuleActionAudio();
+    bindOrgHeaderButtons();
+    const host = getOrgChartHostContainer();
+    if (!host) return;
+
+    const motionBgHtml = buildCorporateAnimatedBackgroundHtml();
+
+    if (forceRefresh || orgTblRaw.length === 0) {
+      host.innerHTML = `
+        <div class="qorg-glass-shell">
+          ${motionBgHtml}
+          <div style="position:relative;z-index:10;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#1E3A5F;">
+            <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#1E3A5F] animate-spin"></div>
+            <div style="font-size:12px;font-weight:800;letter-spacing:0.04em;">MEMUAT ORGANIZATION PRESENTATION...</div>
+          </div>
+        </div>
+      `;
+    }
+
+    try {
+      const users = await fetchOrgStructureUsers(forceRefresh);
+      const roots = buildOrgHierarchyTree(users);
+      presentationDeck = buildPresentationDeckFromRoots(roots);
+
+      if (presentationDeck.length === 0) {
+        host.innerHTML = `<div class="qorg-glass-shell">${motionBgHtml}<div style="position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:12px;font-weight:700;">Data Structure kosong.</div></div>`;
+        return;
+      }
+
+      if (currentSlideIdx >= presentationDeck.length) currentSlideIdx = 0;
+      const summaryBarHtml = buildExecutiveSummaryBarHtml(users);
+
+      host.innerHTML = `
+        <div id="qorgGlassShellRoot" class="qorg-glass-shell">
+          ${motionBgHtml}
+
+          <!-- Summary Bar Soft Glass Bening + Indikator Slide di Samping TOTAL -->
+          <div class="qorg-glass-summary-bar">
+            ${summaryBarHtml}
+          </div>
+
+          <!-- Tombol Slide Tipis Transparent Soft Glass Bening di Dalam Frame Struktur -->
+          <button type="button" onclick="prevOrgPresentationSlide()" title="Slide Sebelumnya" class="qorg-glass-side-arrow is-left">
+            ◀
+          </button>
+          <button type="button" onclick="nextOrgPresentationSlide()" title="Slide Berikutnya" class="qorg-glass-side-arrow is-right">
+            ▶
+          </button>
+
+          <!-- Area Viewport Utama dengan Menu Kontrol Horizontal di Bagian Atas -->
+          <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
+            <div id="qorgTopControlDrawer" class="qorg-top-control-drawer ${isSwapMenuOpen ? 'is-open' : ''}">
+              <button type="button" id="qorgTopControlHandle" onclick="toggleOrgSwapDrawer()"
+                title="${isSwapMenuOpen ? 'Sembunyikan Menu' : 'Tampilkan Menu'}"
+                class="qorg-top-control-handle">
+                ${isSwapMenuOpen ? '▲' : '▼'}
+              </button>
+              <button type="button" onclick="goToOrgPresentationSlide(0, true)" title="Kembali ke Slide 1 (Full Structure)" class="qorg-map-btn">
+                <span class="ico">👑</span><span class="lbl">SLIDE 1</span>
+              </button>
+              <button type="button" onclick="replayOrgAutoSlide()" title="Jalankan Autoplay Presentasi" class="qorg-map-btn">
+                <span class="ico" style="color:#059669;">▶</span><span class="lbl">PLAY</span>
+              </button>
+              <button type="button" onclick="syncOrgChartSheet()" title="Sync Data Structure" class="qorg-map-btn">
+                <span class="ico" style="color:#0284C7;">↻</span><span class="lbl">SYNC</span>
+              </button>
+              <button type="button" onclick="toggleOrgFullScreen()" title="Fullscreen Layar" class="qorg-map-btn">
+                <span class="ico">⛶</span><span class="lbl">FULL</span>
+              </button>
+              <button type="button" onclick="zoomOrgChart(0.1)" title="Perbesar (+)" class="qorg-map-btn">
+                <span class="ico" style="font-size:15px;font-weight:900;">+</span>
+              </button>
+              <button type="button" onclick="zoomOrgChart(-0.1)" title="Perkecil (−)" class="qorg-map-btn">
+                <span class="ico" style="font-size:15px;font-weight:900;">−</span>
+              </button>
+            </div>
+
+            <!-- Viewport Scrollable dengan Auto Fit-To-Frame -->
+            <div id="qorgScrollViewport" class="qorg-scroll-viewport">
+              <div id="qorgFitBox" class="qorg-fit-box"></div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      updateDeckStageAndIndicators();
+      bindIdleStopListeners();
+      playOrgWakeupSound();
+      window.startOrgTeamAutoplay(true);
+    } catch (err) {
+      host.innerHTML = `<div class="qorg-glass-shell">${motionBgHtml}<div style="position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;color:#E11D48;font-size:12px;font-weight:700;">Gagal memuat Structure: ${err.message}</div></div>`;
+    }
+  };
+
+  window.replayOrgAutoSlide = function() {
+    playOrgWakeupSound();
+    window.startOrgTeamAutoplay(true);
+  };
+
+  window.syncOrgChartSheet = function() {
+    window.stopOrgTeamAutoplay(true);
+    playOrgWakeupSound();
+    window.loadAndRenderOrgChart(true);
+  };
+
+  window.zoomOrgChart = function(delta) {
+    window.stopOrgTeamAutoplay(true);
+    playOrgWakeupSound();
+    manualZoomMultiplier = Math.min(1.6, Math.max(0.7, Number((manualZoomMultiplier + delta).toFixed(2))));
+    window.fitCurrentSlideToFrame();
+  };
+
+  window.fitOrgChartToFrame = function() {
+    window.stopOrgTeamAutoplay(true);
+    playOrgWakeupSound();
+    manualZoomMultiplier = 1;
+    window.fitCurrentSlideToFrame();
+  };
+
+  window.toggleOrgFullScreen = function() {
+    window.stopOrgTeamAutoplay(true);
+    playOrgWakeupSound();
+    const sec = document.getElementById('tab-org-chart');
+    if (!sec) return;
+    if (!document.fullscreenElement) {
+      sec.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+
+  document.addEventListener('fullscreenchange', () => {
+    if (document.getElementById('qorgScrollViewport')) {
+      setTimeout(() => window.fitCurrentSlideToFrame(), 140);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (document.getElementById('tab-org-chart')?.classList.contains('flex')) {
+      window.fitCurrentSlideToFrame();
+    }
+  });
+
+  // =========================================================================
+  // 6. PERMISSIONS & MODULE NAVIGATION
+  // =========================================================================
+  window.toggleOrgAccessPerm = function(nik, field, val) {
+    playOrgWakeupSound();
+    const item = orgTblRaw.find(u => readColVal(u, ['nik', 'Nik']) === String(nik));
+    if (!item || !item._perms) return;
+
+    if (item._perms[field] !== val) {
+      item._perms[field] = val;
+      setSaveAccessDirty(true);
+    }
+
+    if (field === 'status') window.filterOrgTableRows(false);
+    if (field === 'scope' && typeof renderSrPointsOnMap === 'function') renderSrPointsOnMap();
+  };
+
+  window.saveOrgAccessPermissions = async function() {
+    playOrgWakeupSound();
+    if (!hasUnsavedAccessChanges) {
+      setSaveAccessDirty(false);
+      return;
+    }
+
+    setSaveAccessDirty(true, true);
+
+    const map = {};
+    orgTblRaw.forEach(u => {
+      const nik = readColVal(u, ['nik', 'Nik']);
+      if (nik && u._perms) map[nik] = u._perms;
+    });
+    try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(map)); } catch (_) {}
+
+    if (typeof window.applyCurrentUserAccessControls === 'function') {
+      window.applyCurrentUserAccessControls();
+    }
+
+    try {
+      const resp = await fetch('https://ktng.asia/api/org-structure/permissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permissions: map })
+      });
+      const json = await resp.json();
+      if (json && json.success) {
+        setSaveAccessDirty(false);
+        if (typeof showToast === 'function') showToast('Hak akses & status akun tersimpan!', 'success');
+        return;
+      }
+    } catch (_) {}
+
+    setSaveAccessDirty(false);
+    if (typeof showToast === 'function') {
+      showToast('Hak akses disimpan ke penyimpanan lokal.', 'warning');
+    }
+  };
+
+  window.closeOrgChartModule = function() {
+    playOrgWakeupSound();
+    window.stopOrgTeamAutoplay(true);
+    const sec = document.getElementById('tab-org-chart');
+    if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
+  };
+
+  window.openOrgChartModule = function() {
+    ensureOrgEditModalInjected();
+    ensureWakeupAudioEl();
+    bindGlobalModuleActionAudio();
+    window.closeOrgTableModule(false);
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
+    });
+    ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
+      const el = document.getElementById(`tab-${t}`);
+      if (el) el.classList.add('hidden');
+    });
+
+    const sec = document.getElementById('tab-org-chart');
+    if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
+
+    const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
+    if (breadcrumb) breadcrumb.textContent = '[SYSMA001M1] System Manager > Organization Structure & Reporting Line.';
+
+    isSwapMenuOpen = false;
+    currentSlideIdx = 0;
+    manualZoomMultiplier = 1;
+    autoplayStoppedByUser = false;
+    playOrgWakeupSound();
+    window.loadAndRenderOrgChart(true);
+  };
+
+  window.closeOrgTableModule = function(withSound = true) {
+    if (withSound) playOrgWakeupSound();
+    const sec = document.getElementById('tab-org-table');
+    if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
+  };
+
+  window.openUserManagementModule = function() {
+    window.stopOrgTeamAutoplay(true);
+    ensureOrgEditModalInjected();
+    ensureWakeupAudioEl();
+    bindGlobalModuleActionAudio();
+    window.closeOrgChartModule();
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
+    });
+    ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
+      const el = document.getElementById(`tab-${t}`);
+      if (el) el.classList.add('hidden');
+    });
+
+    const sec = document.getElementById('tab-org-table');
+    if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
+
+    const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
+    if (breadcrumb) breadcrumb.textContent = '[SYSMA002M1] System Manager > User Management & Access Control.';
+
+    setSaveAccessDirty(false);
+    playOrgWakeupSound();
+    window.runOrgTableInquiry(false);
+  };
+
+  // =========================================================================
+  // 7. USER MANAGEMENT TABLE ([SYSMA002M1])
+  // =========================================================================
+  window.runOrgTableInquiry = async function(notify = true, resetDirty = true) {
+    if (notify) playOrgWakeupSound();
+    if (resetDirty) setSaveAccessDirty(false);
+
+    const tbody = document.getElementById('orgTblBody');
+    const btn = document.getElementById('orgTblInquiryBtn');
+    const totalColsCount = ORG_TBL_COLS.length + ACCESS_COLS.length + 1;
+    if (btn) btn.disabled = true;
+
+    if (tbody && orgTblRaw.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-10 text-center text-blue-600 font-bold">Memuat data Structure...</td></tr>`;
+    }
+
+    try {
+      await fetchOrgStructureUsers(true);
+
+      const accessWidth = ACCESS_COLS.reduce((sum, c) => sum + c.width, 0);
+      const tbl = document.getElementById('orgTblGrid');
+      if (tbl) tbl.style.width = `${40 + (ORG_TBL_COLS.length * 125) + accessWidth}px`;
+
+      const thead = document.getElementById('orgTblHead');
+      if (thead) {
+        thead.innerHTML = `
+          <tr>
+            <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
+            ${ORG_TBL_COLS.map(c => `<th style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${c.label}">${c.label}</th>`).join('')}
+            ${ACCESS_COLS.map(c => `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;" class="border-r border-slate-300 px-2 py-1.5 text-center bg-[#C7D8EA] truncate" title="${c.label}">${c.label}</th>`).join('')}
+          </tr>
+        `;
+      }
+
+      fillOrgFilterSelect('orgTblFilterAmo', orgTblRaw.map(u => readColVal(u, ['amo', 'Amo'])));
+      fillOrgFilterSelect('orgTblFilterWh', orgTblRaw.map(u => readColVal(u, ['wh', 'Wh'])));
+
+      const chSelect = document.getElementById('orgTblFilterChanel');
+      if (chSelect) {
+        const prevCh = chSelect.value || 'ALL';
+        const chValues = [...new Set(['WS', 'RT', 'MO', ...orgTblRaw.map(u => readColVal(u, ['chanel', 'channel', 'ch', 'CH']).toUpperCase()).filter(Boolean)])];
+        chSelect.innerHTML = `<option value="ALL">ALL</option>` + chValues.map(v => `<option value="${v}">${v}</option>`).join('');
+        if (['ALL', ...chValues].includes(prevCh)) chSelect.value = prevCh;
+      }
+
+      const fieldRows = orgTblRaw.filter(isFieldStaffRow);
+      fillOrgFilterSelect('orgTblFilterRegion', fieldRows.map(u => readColVal(u, ['region', 'Region'])));
+      fillOrgFilterSelect('orgTblFilterLeader', orgTblRaw.map(u => readColVal(u, ['leader', 'Leader'])));
+      fillOrgFilterSelect('orgTblFilterName', fieldRows.map(u => readColVal(u, ['name_sr', 'name', 'Name'])));
+      fillOrgFilterSelect('orgTblFilterInOut', orgTblRaw.map(u => readColVal(u, ['in_out', 'IN-OUT', 'inOut'])));
+      fillOrgFilterSelect('orgTblFilterUnit', ['VAN', 'MOTOR']);
+
+      window.filterOrgTableRows(false);
+      if (resetDirty) setSaveAccessDirty(false);
+
+      if (notify && typeof showToast === 'function') {
+        const src = orgTblRaw[0]?._sourceLabel || 'Structure';
+        showToast(`Data ${src} diperbarui (${orgTblFiltered.length} baris).`, 'success');
+      }
+    } catch (err) {
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-8 text-center text-rose-600 font-semibold">Gagal mengambil data: ${err.message}</td></tr>`;
+      }
+      if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  function getOrgTableSortRank(row) {
+    const pos = readColVal(row, ['position', 'Position']).toUpperCase().replace(/\s+/g, ' ').trim();
+    const wh  = readColVal(row, ['wh', 'Wh']).toUpperCase().replace(/\s+/g, ' ').trim();
+    const amo = readColVal(row, ['amo', 'Amo']).toUpperCase().replace(/\s+/g, ' ').trim();
+
+    if (pos === 'SR' || pos.startsWith('SR-') || pos.startsWith('SR ')) {
+      let whRank = 9;
+      if (wh.includes('BANJARMASIN')) whRank = 1;
+      else if (wh.includes('BATULICIN')) whRank = 2;
+      else if (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI')) whRank = 3;
+
+      let posRank = 9;
+      if (pos === 'SR-WS') posRank = 1;
+      else if (pos === 'SR-RT') posRank = 2;
+      else if (pos === 'SR-MO') posRank = 3;
+      return (whRank * 10) + posRank;
+    }
+
+    if (pos === 'MD') return 50;
+    if (pos === 'SPV-WS' && wh.includes('BANJARMASIN')) return 101;
+    if (pos === 'SPV-RT' && wh.includes('BANJARMASIN')) return 102;
+    if (pos === 'HOD' && wh.includes('BATULICIN')) return 103;
+    if (pos === 'HOD' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 104;
+    if (pos === 'SPV-RT' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 105;
+    if (pos.startsWith('SPV')) return 106;
+    if (pos === 'HOD') return 107;
+    if (pos === 'AREA MANAGER' && amo.includes('BANJARMASIN')) return 108;
+    if (pos === 'AREA MANAGER') return 109;
+    if (pos === 'FMS') return 110;
+    if (pos === 'CHIEF ADMIN') return 111;
+    if (pos.startsWith('ADMIN')) return 112;
+    return 199;
+  }
+
+  window.filterOrgTableRows = function(withSound = true) {
+    if (withSound) playOrgWakeupSound();
+
+    const fAmo = (document.getElementById('orgTblFilterAmo')?.value || 'ALL').toUpperCase();
+    const fWh = (document.getElementById('orgTblFilterWh')?.value || 'ALL').toUpperCase();
+    const fCh = (document.getElementById('orgTblFilterChanel')?.value || 'ALL').toUpperCase();
+    const fReg = (document.getElementById('orgTblFilterRegion')?.value || 'ALL').toUpperCase();
+    const fLeader = (document.getElementById('orgTblFilterLeader')?.value || 'ALL').toUpperCase();
+    const fName = (document.getElementById('orgTblFilterName')?.value || 'ALL').toUpperCase();
+    const fInOut = (document.getElementById('orgTblFilterInOut')?.value || 'ALL').toUpperCase();
+    const fUnit = (document.getElementById('orgTblFilterUnit')?.value || 'ALL').toUpperCase();
+
+    orgTblFiltered = orgTblRaw
+      .filter(u => {
+        if (fAmo !== 'ALL' && readColVal(u, ['amo', 'Amo']).toUpperCase() !== fAmo) return false;
+        if (fWh !== 'ALL' && readColVal(u, ['wh', 'Wh']).toUpperCase() !== fWh) return false;
+        if (fCh !== 'ALL' && readColVal(u, ['chanel', 'channel', 'ch', 'CH']).toUpperCase() !== fCh) return false;
+        if (fReg !== 'ALL' && (!isFieldStaffRow(u) || readColVal(u, ['region', 'Region']).toUpperCase() !== fReg)) return false;
+        if (fLeader !== 'ALL' && readColVal(u, ['leader', 'Leader']).toUpperCase() !== fLeader) return false;
+        if (fName !== 'ALL' && (!isFieldStaffRow(u) || readColVal(u, ['name_sr', 'name', 'Name']).toUpperCase() !== fName)) return false;
+        if (fInOut !== 'ALL' && readColVal(u, ['in_out', 'IN-OUT', 'inOut']).toUpperCase() !== fInOut) return false;
+        if (fUnit !== 'ALL' && readColVal(u, ['unit', 'UNIT']).toUpperCase() !== fUnit) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const rankDiff = getOrgTableSortRank(a) - getOrgTableSortRank(b);
+        if (rankDiff !== 0) return rankDiff;
+        const regDiff = readColVal(a, ['region', 'Region']).toUpperCase().localeCompare(readColVal(b, ['region', 'Region']).toUpperCase());
+        if (regDiff !== 0) return regDiff;
+        return readColVal(a, ['name_sr', 'name', 'Name']).toUpperCase().localeCompare(readColVal(b, ['name_sr', 'name', 'Name']).toUpperCase());
+      });
+
+    const lbl = document.getElementById('orgTblShowingLabel');
+    const src = orgTblRaw[0]?._sourceLabel || '';
+    if (lbl) {
+      lbl.textContent = `(${orgTblFiltered.length} / ${orgTblRaw.length} rows loaded${src ? ' • ' + src : ''})`;
+    }
+
+    const tbody = document.getElementById('orgTblBody');
+    if (!tbody) return;
+    const totalColsCount = ORG_TBL_COLS.length + ACCESS_COLS.length + 1;
+
+    if (orgTblFiltered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-8 text-center text-slate-400">Tidak ada data struktur organisasi yang cocok dengan filter.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = orgTblFiltered.map((row, idx) => {
+      const cells = ORG_TBL_COLS.map((col, cIdx) => {
+        const val = readColVal(row, col.keys);
+        const bgClass = cIdx < 3 ? 'bg-[#E6F4EA] font-semibold text-slate-800' : '';
+        const isLink = col.label === 'Profile' && /^https?:\/\//i.test(val);
+        const content = isLink ? `<a href="${val}" target="_blank" onclick="event.stopPropagation(); playOrgWakeupSound();" class="text-blue-600 underline font-semibold">Lihat Foto</a>` : (val || '-');
+        return `<td style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-200 px-2.5 py-1 truncate ${bgClass}" title="${val || '-'}">${content}</td>`;
+      }).join('');
+
+      const nikKey = readColVal(row, ['nik', 'Nik']).replace(/'/g, "\\'");
+      const p = row._perms || getDefaultPermsForPos(readColVal(row, ['position', 'Position']));
+      const isAct = p.status === 'ACTIVE';
+      const curScope = String(p.scope || getDefaultPermsForPos(readColVal(row, ['position', 'Position'])).scope).toUpperCase();
+      const scopeDataOptions = ['ALL REGION', 'AMO SCOPE', 'WH SCOPE', 'TEAM REG', 'OWN REG'];
+
+      const accessCells = `
+        <td style="width:105px;min-width:105px;max-width:105px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
+          <select onchange="toggleOrgAccessPerm('${nikKey}','scope',this.value)" class="w-full px-1 py-0.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-800 text-[9.5px] font-bold cursor-pointer">
+            ${scopeDataOptions.map(opt => `<option value="${opt}" ${curScope === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+          </select>
+        </td>
+        <td style="width:72px;min-width:72px;max-width:72px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.map ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','map',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
+        <td style="width:82px;min-width:82px;max-width:82px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.cust ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','cust',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
+        <td style="width:88px;min-width:88px;max-width:88px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.prog ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','prog',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
+        <td style="width:75px;min-width:75px;max-width:75px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.cctv ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','cctv',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
+        <td style="width:80px;min-width:80px;max-width:80px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.sysMgr ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','sysMgr',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
+        <td style="width:108px;min-width:108px;max-width:108px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
+          <select onchange="toggleOrgAccessPerm('${nikKey}','status',this.value)" class="px-1.5 py-0.5 rounded-xs border text-[9.5px] font-extrabold cursor-pointer ${isAct ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-rose-50 border-rose-300 text-rose-700'}">
+            <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
+            <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
+          </select>
+        </td>
+      `;
+
+      return `
+        <tr ondblclick="openOrgEditModal('${nikKey}')" title="Klik dua kali untuk mengedit data user" class="hover:bg-[#EBF4FF] cursor-pointer select-none">
+          <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${idx + 1}</td>
+          ${cells}
+          ${accessCells}
+        </tr>
+      `;
+    }).join('');
+  };
+
+  window.exportOrgTableExcel = async function() {
+    playOrgWakeupSound();
+    if (!orgTblFiltered.length) {
+      if (typeof showToast === 'function') showToast('Tidak ada data untuk di-download.', 'warning');
+      return;
+    }
+    if (typeof XLSX === 'undefined' && typeof window.loadExternalScriptOnce === 'function') {
+      await window.loadExternalScriptOnce('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js');
+    }
+    const sheetData = [
+      ['No', ...ORG_TBL_COLS.map(c => c.label), 'Scope Data', 'Live Map', 'Cust Inquiry', 'Program View', 'Live CCTV', 'System Mgr', 'Account Status'],
+      ...orgTblFiltered.map((row, i) => {
+        const p = row._perms || getDefaultPermsForPos(readColVal(row, ['position', 'Position']));
+        return [
+          i + 1, ...ORG_TBL_COLS.map(c => readColVal(row, c.keys)),
+          p.scope, p.map ? 'YES' : 'NO', p.cust ? 'YES' : 'NO', p.prog ? 'YES' : 'NO', p.cctv ? 'YES' : 'NO', p.sysMgr ? 'YES' : 'NO', p.status
+        ];
+      })
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(sheetData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Organization_Structure');
+    XLSX.writeFile(wb, `Organization_Structure_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    if (typeof showToast === 'function') showToast(`File Excel (${orgTblFiltered.length} rows) berhasil di-download!`, 'success');
+  };
+
+  window.openOrgAddModal = function() {
+    if (!canCurrentUserEditOrg()) return;
+    window.stopOrgTeamAutoplay(true);
+    playOrgWakeupSound();
+    ensureOrgEditModalInjected();
+    document.getElementById('orgEditForm')?.reset();
+    document.getElementById('editOrgOriginalNik').value = '';
+    const titleEl = document.getElementById('orgEditModalTitle');
+    if (titleEl) titleEl.textContent = '➕ Tambah User Baru Organization Structure';
+    document.getElementById('orgEditModal').classList.remove('hidden');
+  };
+
+  window.openOrgEditModal = function(nik) {
+    if (!canCurrentUserEditOrg()) return;
+    window.stopOrgTeamAutoplay(true);
+    playOrgWakeupSound();
+    ensureOrgEditModalInjected();
+    const row = orgTblRaw.find(u => readColVal(u, ['nik', 'Nik']) === String(nik));
+    if (!row) return;
+
+    const titleEl = document.getElementById('orgEditModalTitle');
+    if (titleEl) titleEl.textContent = '✏️ Edit Data Organization Structure';
+
+    document.getElementById('editOrgOriginalNik').value = readColVal(row, ['nik', 'Nik']);
+    document.getElementById('editOrgNik').value = readColVal(row, ['nik', 'Nik']);
+    document.getElementById('editOrgNameSr').value = readColVal(row, ['name_sr', 'name', 'Name']);
+    document.getElementById('editOrgAmo').value = readColVal(row, ['amo', 'Amo']);
+    document.getElementById('editOrgWh').value = readColVal(row, ['wh', 'Wh']);
+    document.getElementById('editOrgChanel').value = readColVal(row, ['chanel', 'channel', 'ch', 'CH']).toUpperCase();
+    document.getElementById('editOrgPosition').value = readColVal(row, ['position', 'Position']);
+    document.getElementById('editOrgRegion').value = readColVal(row, ['region', 'Region']);
+    document.getElementById('editOrgUnit').value = readColVal(row, ['unit', 'UNIT']).toUpperCase();
+    document.getElementById('editOrgNikLeader').value = readColVal(row, ['nik_leader', 'Nik Leader', 'nikLeader']);
+    document.getElementById('editOrgLeader').value = readColVal(row, ['leader', 'Leader']);
+    document.getElementById('editOrgNikDriver').value = readColVal(row, ['nik_driver', 'Nik Driver', 'nikDriver']);
+    document.getElementById('editOrgDriver').value = readColVal(row, ['driver', 'Driver']);
+    document.getElementById('editOrgInOut').value = readColVal(row, ['in_out', 'IN-OUT', 'inOut']).toUpperCase() || '';
+    document.getElementById('editOrgWhatsapp').value = readColVal(row, ['sr_whatsapp', 'whatsapp', 'Whatsapp']);
+
+    document.getElementById('orgEditModal').classList.remove('hidden');
+  };
+
+  window.closeOrgEditModal = function() {
+    playOrgWakeupSound();
+    document.getElementById('orgEditModal')?.classList.add('hidden');
+  };
+
+  window.saveOrgRowEdit = async function(e) {
+    e.preventDefault();
+    if (!canCurrentUserEditOrg()) return;
+    playOrgWakeupSound();
+    const btn = document.getElementById('saveOrgEditBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+
+    const payload = {
+      originalNik: document.getElementById('editOrgOriginalNik').value.trim(),
+      nik: document.getElementById('editOrgNik').value.trim(),
+      name_sr: document.getElementById('editOrgNameSr').value.trim(),
+      amo: document.getElementById('editOrgAmo').value.trim(),
+      wh: document.getElementById('editOrgWh').value.trim(),
+      chanel: document.getElementById('editOrgChanel').value.trim(),
+      position: document.getElementById('editOrgPosition').value.trim(),
+      region: document.getElementById('editOrgRegion').value.trim(),
+      unit: document.getElementById('editOrgUnit').value.trim(),
+      nik_leader: document.getElementById('editOrgNikLeader').value.trim(),
+      leader: document.getElementById('editOrgLeader').value.trim(),
+      nik_driver: document.getElementById('editOrgNikDriver').value.trim(),
+      driver: document.getElementById('editOrgDriver').value.trim(),
+      in_out: document.getElementById('editOrgInOut').value.trim(),
+      sr_whatsapp: document.getElementById('editOrgWhatsapp').value.trim()
+    };
+
+    const isNewUser = !payload.originalNik;
+    const d1Endpoint = isNewUser ? 'https://ktng.asia/api/org-structure/add' : 'https://ktng.asia/api/org-structure/update';
+    const gsAction = isNewUser ? 'addOrgRow' : 'updateOrgRow';
+
+    try {
+      if (typeof callAppsScript === 'function') {
+        await callAppsScript({ action: gsAction, data: JSON.stringify(payload) }).catch(() => {});
+      }
+
+      await fetch(d1Endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+
+      window.closeOrgEditModal();
+      await window.runOrgTableInquiry(false, false);
+
+      if (isNewUser) {
+        setSaveAccessDirty(true);
+      } else {
+        setSaveAccessDirty(hasUnsavedAccessChanges);
+      }
+
+      if (document.getElementById('tab-org-chart')?.classList.contains('flex')) {
+        await window.loadAndRenderOrgChart(true);
+      }
+      if (typeof showToast === 'function') {
+        showToast(isNewUser ? 'User baru ditambahkan!' : 'Data diperbarui!', 'success');
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '💾 Simpan'; }
+    }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      bindGlobalModuleActionAudio();
+      setSaveAccessDirty(false);
+    });
+  } else {
+    bindGlobalModuleActionAudio();
+    setSaveAccessDirty(false);
+  }
 })();

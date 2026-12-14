@@ -4,6 +4,123 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
+  // =========================================================================
+  // 0. GLOBAL AUDIO ENGINE: WAKEUP.MP3 PADA SETIAP MENU & TOMBOL YANG DIKLIK
+  // =========================================================================
+  function ensurePortalWakeupAudioEl() {
+    let el = document.getElementById('srWakeupSfx');
+    if (!el) {
+      document.body.insertAdjacentHTML('beforeend', `
+        <audio id="srWakeupSfx" preload="auto">
+          <source src="wakeup.mp3" type="audio/mpeg">
+          <source src="/wakeup.mp3" type="audio/mpeg">
+          <source src="qmaps/wakeup.mp3" type="audio/mpeg">
+          <source src="wakeup.wav" type="audio/wav">
+          <source src="wakeup.ogg" type="audio/ogg">
+        </audio>
+      `);
+      el = document.getElementById('srWakeupSfx');
+    }
+    return el;
+  }
+
+  function playPortalWakeupSynthFallback() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      const notes = [
+        { freq: 523.25, start: 0.00, dur: 0.24, peak: 0.13 },
+        { freq: 659.25, start: 0.07, dur: 0.26, peak: 0.14 },
+        { freq: 783.99, start: 0.14, dur: 0.30, peak: 0.15 },
+        { freq: 1046.50, start: 0.21, dur: 0.52, peak: 0.18 }
+      ];
+      notes.forEach(n => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(n.freq, now + n.start);
+        gain.gain.setValueAtTime(0.0001, now + n.start);
+        gain.gain.exponentialRampToValueAtTime(n.peak, now + n.start + 0.016);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n.start);
+        osc.stop(now + n.start + n.dur + 0.02);
+      });
+    } catch (_) {}
+  }
+
+  window.playPortalWakeupSound = function (force = false) {
+    const now = Date.now();
+    const lastTs = window.__QMAPS_LAST_WAKEUP_TS__ || 0;
+    if (!force && now - lastTs < 110) return;
+    window.__QMAPS_LAST_WAKEUP_TS__ = now;
+
+    const audioEl = ensurePortalWakeupAudioEl();
+    if (audioEl) {
+      try {
+        audioEl.pause();
+        audioEl.currentTime = 0;
+        audioEl.volume = 0.85;
+        const p = audioEl.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => playPortalWakeupSynthFallback());
+        }
+        return;
+      } catch (_) {}
+    }
+    playPortalWakeupSynthFallback();
+  };
+
+  if (typeof window.playOrgWakeupSound !== 'function') {
+    window.playOrgWakeupSound = window.playPortalWakeupSound;
+  }
+
+  function bindGlobalMenuClickSound() {
+    if (window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__) return;
+    window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__ = true;
+
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+
+      const clickable = target.closest(
+        'button, a, [role="button"], .gnis-tree-node, .gnis-tree-group-bar, .gnis-vertical-strip, [data-sidebar-leaf], [data-tab], [onclick]'
+      );
+      if (!clickable || clickable.disabled) return;
+
+      if (clickable.closest('#appShell, #orgEditModal')) {
+        window.playPortalWakeupSound();
+      }
+    }, true);
+  }
+
+  // Pengaman anti-stag: pastikan layar boot loader otomatis menutup setelah dashboard siap
+  function releaseStuckBootOverlay() {
+    const knownBootIds = ['qmapsBootOverlay', 'qmapsInitialBootLoader', 'bootLoaderOverlay', 'cinematicBootOverlay'];
+    knownBootIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.style.opacity = '0';
+        el.style.pointerEvents = 'none';
+        setTimeout(() => el.remove(), 450);
+      }
+    });
+
+    document.querySelectorAll('body > div').forEach(div => {
+      if (div.id === 'qmapsPermGate' || div.id === 'appShell' || div.id === 'loginScreen' || div.id === 'dashboardMountRoot') return;
+      const txt = (div.textContent || '').toUpperCase();
+      if (txt.includes('WELCOME TO THE Q-MAPS SYSTEM')) {
+        div.style.opacity = '0';
+        div.style.pointerEvents = 'none';
+        setTimeout(() => div.remove(), 450);
+      }
+    });
+  }
+
   const DASHBOARD_HTML = `
   <div id="appShell" class="hidden w-full min-h-screen md:h-screen md:max-h-screen bg-[#DCE3EB] text-slate-800 flex flex-col overflow-x-hidden md:overflow-hidden relative font-sans">
     <!-- 1. Top Dark System Header -->
@@ -157,7 +274,7 @@
                     </ul>
                   </li>
 
-                  <!-- 3. Dep. Sales MNT. (Auto Hide - Dipindahkan dari dep-stock-view.js) -->
+                  <!-- 3. Dep. Sales MNT. (Auto Hide) -->
                   <li id="qmapsMenuDepSalesWrap">
                     <div onclick="toggleSidebarMenuGroup('qmapsDepSalesSubList', 'qmapsDepSalesIcon', this)" class="gnis-tree-group-bar">
                       <span id="qmapsDepSalesIcon" class="gnis-pm-icon">+</span>
@@ -610,15 +727,7 @@
   let isLeftTreeSidebarOpen = true;
 
   window.toggleLeftTreeSidebar = function (forceShow) {
-    if (typeof window.playOrgWakeupSound === 'function') {
-      window.playOrgWakeupSound();
-    } else {
-      try {
-        const sfx = document.getElementById('srWakeupSfx') || new Audio('wakeup.mp3');
-        sfx.currentTime = 0;
-        sfx.play().catch(() => {});
-      } catch (_) {}
-    }
+    window.playPortalWakeupSound();
 
     const sidebar = document.getElementById('leftTreeMenuSidebar');
     const chevron = document.getElementById('leftTreeSidebarChevronIcon');
@@ -727,9 +836,7 @@
   // HELPER SIDEBAR & TAB NAVIGATION
   // =========================================================================
   window.toggleAllSidebarTrees = function (expand) {
-    if (typeof window.playOrgWakeupSound === 'function') {
-      window.playOrgWakeupSound();
-    }
+    window.playPortalWakeupSound();
     const panel = document.getElementById('leftSidebarSelectPanel');
     if (!panel) return;
 
@@ -806,8 +913,15 @@
     if (isMounted) return;
     isMounted = true;
 
+    ensurePortalWakeupAudioEl();
+    bindGlobalMenuClickSound();
+
     const mountRoot = document.getElementById('dashboardMountRoot') || document.body;
     mountRoot.insertAdjacentHTML('beforeend', DASHBOARD_HTML);
+
+    // Lepaskan lapisan boot loader setelah dashboard selesai dipasang
+    setTimeout(releaseStuckBootOverlay, 350);
+    setTimeout(releaseStuckBootOverlay, 2400);
 
     document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));

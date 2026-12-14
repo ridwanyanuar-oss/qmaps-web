@@ -13,7 +13,7 @@
   let orgTblRaw = [];
   let orgTblFiltered = [];
   let manualZoomMultiplier = 1; // 1 = 100% Fit To Frame
-  let isSwapMenuOpen = false;   // Default awal: HIDE
+  let isSwapMenuOpen = false;   // Default awal: HIDE (dapat dibuka via handle ▲/▼ di atas)
   let currentSlideIdx = 0;      // 0 = Full Tree Ridwan Yanuar s/d Bawah, 1..N = Per Leader + Team
   let slideDirection = 'next';
   let presentationDeck = [];
@@ -232,7 +232,7 @@
   window.setSaveAccessDirty = setSaveAccessDirty;
 
   // =========================================================================
-  // 1. CSS TEMA SOFT GLASS BENING, WATERMARK LOGO & ZERO-CLIPPING FIT FRAME
+  // 1. CSS TEMA SOFT GLASS BENING, PETA INDONESIA WATERMARK & ZERO-CLIPPING
   // =========================================================================
   function ensureOrgChartStyles() {
     if (document.getElementById('qmapsOrgTreeStyles')) return;
@@ -269,35 +269,26 @@
         animation: qorgCrystalAura 18s ease infinite;
       }
 
-      /* Watermark Background 2 Logo Transparan di Semua Page */
+      /* Watermark Background Peta Indonesia Transparan di Semua Page */
       .qorg-bg-watermark {
         position: absolute;
         inset: 0;
         pointer-events: none;
         z-index: 1;
         display: flex;
-        flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 16px;
-        opacity: 0.085;
+        padding: 24px 42px;
+        opacity: 0.13;
         user-select: none;
       }
-      .qorg-bg-watermark img.wm-main {
-        width: min(56vw, 660px);
+      .qorg-bg-watermark img.wm-indo-map,
+      .qorg-bg-watermark svg.wm-indo-map {
+        width: min(86vw, 1140px);
+        max-height: 82%;
         height: auto;
         object-fit: contain;
-        filter: drop-shadow(0 6px 18px rgba(15, 23, 42, 0.25));
-      }
-      .qorg-bg-watermark .wm-sub-row {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      .qorg-bg-watermark img.wm-ktng {
-        height: 52px;
-        width: auto;
-        object-fit: contain;
+        filter: drop-shadow(0 8px 22px rgba(15, 23, 42, 0.18));
       }
 
       /* Top Summary Bar + Indikator Slide di Samping TOTAL */
@@ -395,69 +386,71 @@
       .qorg-glass-side-arrow.is-left { left: 6px; }
       .qorg-glass-side-arrow.is-right { right: 6px; }
 
-      /* Swap Menu Vertikal di Sisi Kanan Dalam Frame Struktur (Default: Hide) */
-      .qorg-mapstyle-drawer {
+      /* Swap Menu Horizontal di Bagian Atas Dalam Frame Struktur (Default: Hide) */
+      .qorg-top-control-drawer {
         position: absolute;
-        top: 18%;
-        right: 0;
-        transform: translateX(100%);
+        top: 0;
+        left: 50%;
+        transform: translate(-50%, -100%);
         z-index: 40;
         display: flex;
-        flex-direction: column;
+        flex-direction: row;
         align-items: center;
-        gap: 5px;
-        padding: 8px 6px;
-        background: rgba(255, 255, 255, 0.86);
+        gap: 6px;
+        padding: 6px 10px;
+        background: rgba(255, 255, 255, 0.88);
         backdrop-filter: blur(18px) saturate(180%);
         -webkit-backdrop-filter: blur(18px) saturate(180%);
         border: 1.5px solid rgba(255, 255, 255, 0.96);
-        border-right: none;
-        border-top-left-radius: 14px;
+        border-top: none;
         border-bottom-left-radius: 14px;
-        box-shadow: -6px 6px 22px rgba(15, 23, 42, 0.12);
+        border-bottom-right-radius: 14px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
         transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
       }
-      .qorg-mapstyle-drawer.is-open { transform: translateX(0); }
-      .qorg-mapstyle-handle {
+      .qorg-top-control-drawer.is-open { transform: translate(-50%, 0); }
+      .qorg-top-control-handle {
         position: absolute;
-        left: -20px;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 20px;
-        height: 44px;
-        background: rgba(255, 255, 255, 0.80);
+        bottom: -18px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 52px;
+        height: 18px;
+        background: rgba(255, 255, 255, 0.84);
         backdrop-filter: blur(14px);
         border: 1px solid rgba(255, 255, 255, 0.96);
-        border-right: none;
-        border-top-left-radius: 10px;
+        border-top: none;
         border-bottom-left-radius: 10px;
+        border-bottom-right-radius: 10px;
         color: #1E3A5F;
-        font-size: 10px;
+        font-size: 9px;
         font-weight: 900;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        box-shadow: -3px 3px 10px rgba(15, 23, 42, 0.10);
+        box-shadow: 0 4px 10px rgba(15, 23, 42, 0.10);
       }
-      .qorg-mapstyle-handle:hover {
+      .qorg-top-control-handle:hover {
         background: rgba(255, 255, 255, 0.98);
         color: #0284C7;
       }
       .qorg-map-btn {
-        width: 42px;
-        height: 36px;
-        border-radius: 10px;
-        background: rgba(255, 255, 255, 0.85);
+        min-width: 44px;
+        height: 32px;
+        padding: 0 8px;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.88);
         border: 1px solid rgba(203, 213, 225, 0.85);
         color: #1E3A5F;
         display: flex;
-        flex-direction: column;
+        flex-direction: row;
         align-items: center;
         justify-content: center;
-        gap: 1px;
+        gap: 4px;
         cursor: pointer;
         transition: all 0.15s ease;
+        white-space: nowrap;
       }
       .qorg-map-btn:hover {
         background: #0284C7;
@@ -465,7 +458,7 @@
         color: #FFFFFF;
       }
       .qorg-map-btn span.ico { font-size: 12px; line-height: 1; }
-      .qorg-map-btn span.lbl { font-size: 8px; font-weight: 800; letter-spacing: 0.03em; }
+      .qorg-map-btn span.lbl { font-size: 8.5px; font-weight: 800; letter-spacing: 0.03em; }
 
       /* Viewport Scrollable dengan Safe Grid Centering (Tidak Pernah Memotong Top/Left) */
       .qorg-scroll-viewport {
@@ -477,7 +470,7 @@
         overflow: auto !important;
         display: grid;
         place-items: center;
-        padding: 10px 38px 14px 38px;
+        padding: 22px 38px 14px 38px;
         box-sizing: border-box;
         scrollbar-width: thin;
         scrollbar-color: rgba(39, 72, 107, 0.42) transparent;
@@ -603,6 +596,45 @@
       }
     `;
     document.head.appendChild(st);
+  }
+
+  function buildIndonesiaMapWatermarkHtml() {
+    // Mendukung file PNG transparan (peta-indonesia.png) dengan fallback otomatis SVG siluet Peta Indonesia transparan
+    return `
+      <div class="qorg-bg-watermark" aria-hidden="true">
+        <img src="peta-indonesia.png"
+          onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';"
+          alt="" class="wm-indo-map" />
+        <svg viewBox="0 0 1000 380" fill="#3B4859" xmlns="http://www.w3.org/2000/svg" class="wm-indo-map" style="display:none;">
+          <!-- Sumatra & Kepulauan Riau/Bangka Belitung -->
+          <path d="M18,52 L42,60 L78,72 L106,96 L138,128 L168,162 L198,195 L226,222 L236,238 L224,248 L202,238 L172,216 L142,188 L112,158 L84,126 L56,96 L28,74 L14,60 Z"/>
+          <path d="M168,118 L184,116 L188,128 L172,130 Z"/>
+          <path d="M232,186 L252,184 L256,198 L236,200 Z"/>
+          <path d="M262,196 L276,195 L278,207 L264,208 Z"/>
+          <!-- Jawa & Madura -->
+          <path d="M242,256 L276,254 L318,260 L362,265 L402,266 L432,272 L442,282 L424,288 L392,284 L352,282 L310,278 L270,272 L240,266 Z"/>
+          <path d="M398,255 L424,255 L426,262 L400,262 Z"/>
+          <!-- Kalimantan -->
+          <path d="M316,126 L342,132 L374,124 L408,116 L438,94 L462,74 L484,82 L494,104 L514,118 L522,132 L500,140 L488,158 L480,182 L462,202 L434,208 L406,202 L378,194 L350,188 L328,176 L316,154 Z"/>
+          <!-- Sulawesi -->
+          <path d="M536,144 L558,132 L592,126 L628,118 L652,106 L658,116 L636,130 L602,138 L572,144 L564,162 L588,158 L612,152 L616,162 L588,172 L578,184 L598,198 L612,216 L598,224 L580,206 L564,196 L558,224 L544,230 L536,206 L538,178 L532,160 Z"/>
+          <!-- Bali & Nusa Tenggara -->
+          <path d="M448,278 L464,277 L466,286 L450,287 Z"/>
+          <path d="M472,279 L492,278 L494,288 L474,289 Z"/>
+          <path d="M500,281 L534,280 L536,290 L502,291 Z"/>
+          <path d="M544,284 L574,283 L576,292 L546,293 Z"/>
+          <path d="M524,298 L554,300 L552,312 L522,308 Z"/>
+          <path d="M586,286 L618,285 L620,294 L588,295 Z"/>
+          <path d="M604,312 L644,296 L652,306 L614,322 Z"/>
+          <!-- Maluku & Halmahera -->
+          <path d="M694,116 L712,110 L718,128 L732,124 L736,136 L716,144 L718,162 L704,164 L698,142 Z"/>
+          <path d="M716,184 L758,182 L762,194 L718,196 Z"/>
+          <path d="M684,186 L706,186 L708,196 L686,196 Z"/>
+          <!-- Papua -->
+          <path d="M786,174 L818,168 L838,182 L866,176 L902,166 L938,174 L976,192 L988,208 L988,266 L962,262 L942,272 L922,264 L938,248 L912,232 L878,224 L844,216 L814,206 L792,194 Z"/>
+        </svg>
+      </div>
+    `;
   }
 
   function canCurrentUserEditOrg() {
@@ -1298,7 +1330,7 @@
     const rawH = scaler.offsetHeight || 1;
 
     const availW = Math.max(300, vp.clientWidth - 82);
-    const availH = Math.max(220, vp.clientHeight - 26);
+    const availH = Math.max(220, vp.clientHeight - 36);
 
     const baseFitScale = Math.min(1.08, Math.min(availW / rawW, availH / rawH));
     const finalScale = Math.max(0.25, Number((baseFitScale * manualZoomMultiplier).toFixed(4)));
@@ -1425,17 +1457,17 @@
   };
 
   // =========================================================================
-  // 5. SWAP MENU DRAWER & IDLE DETECTION
+  // 5. SWAP MENU DRAWER ATAS & IDLE DETECTION
   // =========================================================================
   window.toggleOrgSwapDrawer = function() {
     window.stopOrgTeamAutoplay(true);
     isSwapMenuOpen = !isSwapMenuOpen;
     playOrgWakeupSound();
-    const drawer = document.getElementById('qorgMapStyleDrawer');
-    const handle = document.getElementById('qorgMapStyleHandle');
+    const drawer = document.getElementById('qorgTopControlDrawer');
+    const handle = document.getElementById('qorgTopControlHandle');
     if (drawer) drawer.classList.toggle('is-open', isSwapMenuOpen);
     if (handle) {
-      handle.innerHTML = isSwapMenuOpen ? '▶' : '◀';
+      handle.innerHTML = isSwapMenuOpen ? '▲' : '▼';
       handle.title = isSwapMenuOpen ? 'Sembunyikan Menu' : 'Tampilkan Menu';
     }
   };
@@ -1504,15 +1536,7 @@
     const host = getOrgChartHostContainer();
     if (!host) return;
 
-    const watermarkHtml = `
-      <div class="qorg-bg-watermark" aria-hidden="true">
-        <img src="qmapsportal.png" onerror="this.onerror=null;this.src='./qmapsportal.png';" alt="" class="wm-main" />
-        <div class="wm-sub-row">
-          <span style="font-size:14px;font-weight:900;letter-spacing:0.24em;color:#1E3A5F;">POWERED BY ENTERPRISE ERP</span>
-          <img src="logo-ktng.png" onerror="this.onerror=null;this.src='./logo-ktng.png';" alt="" class="wm-ktng" />
-        </div>
-      </div>
-    `;
+    const watermarkHtml = buildIndonesiaMapWatermarkHtml();
 
     if (forceRefresh || orgTblRaw.length === 0) {
       host.innerHTML = `
@@ -1556,36 +1580,38 @@
             ▶
           </button>
 
-          <!-- Swap Menu Vertikal di Sisi Kanan Dalam Frame Struktur (Default: Hide) -->
-          <div id="qorgMapStyleDrawer" class="qorg-mapstyle-drawer ${isSwapMenuOpen ? 'is-open' : ''}">
-            <button type="button" id="qorgMapStyleHandle" onclick="toggleOrgSwapDrawer()"
-              title="${isSwapMenuOpen ? 'Sembunyikan Menu' : 'Tampilkan Menu'}"
-              class="qorg-mapstyle-handle">
-              ${isSwapMenuOpen ? '▶' : '◀'}
-            </button>
-            <button type="button" onclick="goToOrgPresentationSlide(0, true)" title="Kembali ke Slide 1 (Full Structure)" class="qorg-map-btn">
-              <span class="ico">👑</span><span class="lbl">SLIDE 1</span>
-            </button>
-            <button type="button" onclick="replayOrgAutoSlide()" title="Jalankan Autoplay Presentasi" class="qorg-map-btn">
-              <span class="ico" style="color:#059669;">▶</span><span class="lbl">PLAY</span>
-            </button>
-            <button type="button" onclick="syncOrgChartSheet()" title="Sync Data Structure" class="qorg-map-btn">
-              <span class="ico" style="color:#0284C7;">↻</span><span class="lbl">SYNC</span>
-            </button>
-            <button type="button" onclick="toggleOrgFullScreen()" title="Fullscreen Layar" class="qorg-map-btn">
-              <span class="ico">⛶</span><span class="lbl">FULL</span>
-            </button>
-            <button type="button" onclick="zoomOrgChart(0.1)" title="Perbesar (+)" class="qorg-map-btn" style="height:32px;">
-              <span class="ico" style="font-size:15px;font-weight:900;">+</span>
-            </button>
-            <button type="button" onclick="zoomOrgChart(-0.1)" title="Perkecil (−)" class="qorg-map-btn" style="height:32px;">
-              <span class="ico" style="font-size:15px;font-weight:900;">−</span>
-            </button>
-          </div>
+          <!-- Area Viewport Utama dengan Menu Kontrol Horizontal di Bagian Atas -->
+          <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
+            <div id="qorgTopControlDrawer" class="qorg-top-control-drawer ${isSwapMenuOpen ? 'is-open' : ''}">
+              <button type="button" id="qorgTopControlHandle" onclick="toggleOrgSwapDrawer()"
+                title="${isSwapMenuOpen ? 'Sembunyikan Menu' : 'Tampilkan Menu'}"
+                class="qorg-top-control-handle">
+                ${isSwapMenuOpen ? '▲' : '▼'}
+              </button>
+              <button type="button" onclick="goToOrgPresentationSlide(0, true)" title="Kembali ke Slide 1 (Full Structure)" class="qorg-map-btn">
+                <span class="ico">👑</span><span class="lbl">SLIDE 1</span>
+              </button>
+              <button type="button" onclick="replayOrgAutoSlide()" title="Jalankan Autoplay Presentasi" class="qorg-map-btn">
+                <span class="ico" style="color:#059669;">▶</span><span class="lbl">PLAY</span>
+              </button>
+              <button type="button" onclick="syncOrgChartSheet()" title="Sync Data Structure" class="qorg-map-btn">
+                <span class="ico" style="color:#0284C7;">↻</span><span class="lbl">SYNC</span>
+              </button>
+              <button type="button" onclick="toggleOrgFullScreen()" title="Fullscreen Layar" class="qorg-map-btn">
+                <span class="ico">⛶</span><span class="lbl">FULL</span>
+              </button>
+              <button type="button" onclick="zoomOrgChart(0.1)" title="Perbesar (+)" class="qorg-map-btn">
+                <span class="ico" style="font-size:15px;font-weight:900;">+</span>
+              </button>
+              <button type="button" onclick="zoomOrgChart(-0.1)" title="Perkecil (−)" class="qorg-map-btn">
+                <span class="ico" style="font-size:15px;font-weight:900;">−</span>
+              </button>
+            </div>
 
-          <!-- Viewport Scrollable dengan Auto Fit-To-Frame -->
-          <div id="qorgScrollViewport" class="qorg-scroll-viewport">
-            <div id="qorgFitBox" class="qorg-fit-box"></div>
+            <!-- Viewport Scrollable dengan Auto Fit-To-Frame -->
+            <div id="qorgScrollViewport" class="qorg-scroll-viewport">
+              <div id="qorgFitBox" class="qorg-fit-box"></div>
+            </div>
           </div>
         </div>
       `;
@@ -1658,7 +1684,6 @@
 
     if (item._perms[field] !== val) {
       item._perms[field] = val;
-      // Tandai ada perubahan data akses -> tombol Save Access menyala aktif
       setSaveAccessDirty(true);
     }
 
@@ -1694,14 +1719,12 @@
       });
       const json = await resp.json();
       if (json && json.success) {
-        // Setelah sukses save -> kembalikan warna tombol Save Access menjadi abu-abu
         setSaveAccessDirty(false);
         if (typeof showToast === 'function') showToast('Hak akses & status akun tersimpan!', 'success');
         return;
       }
     } catch (_) {}
 
-    // Tersimpan ke lokal -> kembalikan warna tombol Save Access menjadi abu-abu
     setSaveAccessDirty(false);
     if (typeof showToast === 'function') {
       showToast('Hak akses disimpan ke penyimpanan lokal.', 'warning');
@@ -1770,7 +1793,6 @@
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SYSMA002M1] System Manager > User Management & Access Control.';
 
-    // Default awal: belum ada perubahan data -> tombol Save Access berwarna abu-abu
     setSaveAccessDirty(false);
     playOrgWakeupSound();
     window.runOrgTableInquiry(false);
@@ -2086,7 +2108,6 @@
       window.closeOrgEditModal();
       await window.runOrgTableInquiry(false, false);
 
-      // Jika ada penambahan user baru, aktifkan tombol Save Access agar hak akses user baru dapat disimpan
       if (isNewUser) {
         setSaveAccessDirty(true);
       } else {
@@ -2106,7 +2127,6 @@
     }
   };
 
-  // Inisialisasi awal saat DOM siap agar tombol Save Access langsung abu-abu
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       bindGlobalModuleActionAudio();

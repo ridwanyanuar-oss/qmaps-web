@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: ANALYTICAL ASSISTANT & PREDICTIVE ENGINE (COMPLETE STANDALONE)
+// QMAPS MODULE: ANALYTICAL ASSISTANT & PREDICTIVE ENGINE (4 TREND CHARTS)
 // File: qmaps/js/analytical-assistant.js
 // =========================================================================
 (function () {
@@ -97,13 +97,17 @@
   // =========================================================================
   // 2. FORMATTER, URUTAN WAREHOUSE & TREND SERIES HELPER
   // =========================================================================
-  function getWarehouseSortRank(whRaw) {
-    const norm = String(whRaw || '')
+  function normalizeWhKey(whRaw) {
+    return String(whRaw || '')
       .toUpperCase()
       .replace(/^AMO[\s_-]+/i, '')
       .replace(/[_\s-]+WH$/i, '')
       .replace(/[^A-Z0-9]/g, '')
       .trim();
+  }
+
+  function getWarehouseSortRank(whRaw) {
+    const norm = normalizeWhKey(whRaw);
     if (norm.includes('BANJARMASIN')) return 1;
     if (norm.includes('BATULICIN')) return 2;
     if (norm.includes('HULUSUNGAI')) return 3;
@@ -214,7 +218,7 @@
     };
   }
 
-  function buildAggregatedTrendSeries(dailyBioMap, dateFromIso, dateToIso, eomProj = null) {
+  function buildAggregatedTrendSeries(dailyBioMap, dateFromIso, dateToIso, eomProj = null, fixedDateKeys = null) {
     const startIso = dateFromIso || '';
     const endIso = dateToIso || startIso;
     const [sY, sM] = startIso.split('-').map(Number);
@@ -227,11 +231,11 @@
     else if (monthSpan >= 3) mode = 'MONTH';
     else if (monthSpan === 2) mode = 'WEEK';
 
-    const sortedDates = Object.keys(dailyBioMap || {}).sort();
+    const sortedDates = fixedDateKeys || Object.keys(dailyBioMap || {}).sort();
     const bucketMap = {};
 
     sortedDates.forEach(d => {
-      const val = dailyBioMap[d] || 0;
+      const val = (dailyBioMap && dailyBioMap[d]) || 0;
       const [y, m] = d.split('-');
       const mIdx = Number(m) - 1;
 
@@ -311,6 +315,86 @@
     }
 
     return { mode, buckets, sequentialComp, sortedDates };
+  }
+
+  function buildMiniTrendCardHtml(title, totalBio, buckets, theme, isTotalAmo = false) {
+    const n = buckets.length || 1;
+    const rawMax = Math.max(...buckets.map(b => b.val || 0), 0.1);
+    const yMax = rawMax * 1.25;
+
+    const svgW = 220;
+    const svgH = 74;
+    const padLeft = 6;
+    const padRight = 6;
+    const padTop = 14;
+    const padBottom = 14;
+    const chartW = svgW - padLeft - padRight;
+    const chartH = svgH - padTop - padBottom;
+    const slotW = chartW / n;
+    const barW = Math.min(16, Math.max(5, slotW * 0.48));
+    const labelStep = n <= 7 ? 1 : (n <= 14 ? 2 : 3);
+    const baseY = padTop + chartH;
+
+    const points = buckets.map((b, idx) => {
+      const val = b.val || 0;
+      const cx = padLeft + idx * slotW + slotW / 2;
+      const barH = Math.max(1.5, (val / yMax) * chartH);
+      const cy = padTop + (chartH - barH);
+      return { ...b, cx, cy, barH, shortBio: val.toFixed(2).replace('.', ','), idx };
+    });
+
+    const barsSvg = points.map(p =>
+      `<rect x="${(p.cx - barW / 2).toFixed(1)}" y="${p.cy.toFixed(1)}" width="${barW.toFixed(1)}" height="${p.barH.toFixed(1)}" rx="2" fill="${theme.barFill}" />`
+    ).join('');
+
+    let smoothPath = '';
+    if (points.length > 1) {
+      smoothPath = `M ${points[0].cx.toFixed(1)} ${points[0].cy.toFixed(1)}`;
+      for (let i = 0; i < points.length - 1; i++) {
+        const p0 = points[i];
+        const p1 = points[i + 1];
+        const midX = ((p0.cx + p1.cx) / 2).toFixed(1);
+        smoothPath += ` C ${midX} ${p0.cy.toFixed(1)}, ${midX} ${p1.cy.toFixed(1)}, ${p1.cx.toFixed(1)} ${p1.cy.toFixed(1)}`;
+      }
+    }
+
+    const areaPath = smoothPath ? `${smoothPath} L ${points[points.length - 1].cx.toFixed(1)} ${baseY} L ${points[0].cx.toFixed(1)} ${baseY} Z` : '';
+    const dotsSvg = points.map(p => `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="2" fill="#FFFFFF" stroke="${theme.stroke}" stroke-width="1.1" />`).join('');
+    const valLabelsSvg = points.map(p => {
+      const showVal = n <= 8 || p.idx === 0 || p.idx === n - 1 || p.idx % 2 === 0;
+      return showVal
+        ? `<text x="${p.cx.toFixed(1)}" y="${Math.max(8, p.cy - 3.5).toFixed(1)}" text-anchor="middle" font-size="7.2" font-weight="800" fill="#FFFFFF">${p.shortBio}</text>`
+        : '';
+    }).join('');
+    const xLabelsSvg = points.map(p =>
+      ((p.idx % labelStep === 0) || (p.idx === n - 1))
+        ? `<text x="${p.cx.toFixed(1)}" y="${svgH - 2}" text-anchor="middle" font-size="7.2" font-weight="700" fill="#94A3B8">${p.shortLabel}</text>`
+        : ''
+    ).join('');
+
+    const borderCls = isTotalAmo ? 'border-amber-400/65 bg-amber-950/25' : 'border-cyan-500/30 bg-slate-950/75';
+    const titleCls = isTotalAmo ? 'text-amber-300' : 'text-cyan-200';
+    const valCls = isTotalAmo ? 'text-amber-200' : 'text-white';
+
+    return `
+      <div class="border ${borderCls} rounded-lg px-2 py-1.5 flex flex-col justify-between min-h-0 overflow-hidden">
+        <div class="flex items-center justify-between gap-1 text-[9.5px] shrink-0">
+          <span class="font-extrabold ${titleCls} truncate uppercase">${title}</span>
+          <span class="font-black ${valCls} shrink-0">${formatBioNumber(totalBio)} Bio</span>
+        </div>
+        <div class="flex-1 min-h-0 flex items-center justify-center">
+          <svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-full">
+            <line x1="${padLeft}" y1="${baseY}" x2="${svgW - padRight}" y2="${baseY}" stroke="rgba(148,163,184,0.22)" stroke-width="0.8" />
+            ${areaPath ? `<path d="${areaPath}" fill="${theme.areaFill}" />` : ''}
+            ${barsSvg}
+            ${smoothPath ? `<path d="${smoothPath}" fill="none" stroke="${theme.stroke}" stroke-width="1.6" stroke-linecap="round" />` : ''}
+            ${dotsSvg}
+            ${valLabelsSvg}
+            ${xLabelsSvg}
+          </svg>
+        </div>
+      </div>
+    `;
   }
 
   // =========================================================================
@@ -434,7 +518,7 @@
   }
 
   // =========================================================================
-  // 4. CSS & DOM INJECTION (PROPER VIEW-IN-FRAME 2-SLIDE HOLOGRAM)
+  // 4. CSS & DOM INJECTION
   // =========================================================================
   function injectAssistantStyles() {
     if (document.getElementById('srRepHighlightStyles')) return;
@@ -767,20 +851,18 @@
                 </div>
               </div>
 
-              <div id="srRepTrendPanel" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl px-4 py-2 flex flex-col justify-between min-h-0">
-                <div class="flex flex-wrap items-center justify-between gap-1 mb-0.5 shrink-0">
-                  <span id="srRepTrendPanelTitle" class="text-[11px] font-extrabold text-cyan-200 uppercase tracking-wide truncate">DAILY VOLUME TREND (BIO)</span>
+              <!-- PANEL 3 SLIDE 1: 4 GRAFIK TREN (3 WAREHOUSE + 1 TOTAL AMO) -->
+              <div id="srRepTrendPanel" class="sr-pres-item sr-holo-glass lg:col-span-4 rounded-xl px-3.5 py-2 flex flex-col justify-between min-h-0">
+                <div class="flex flex-wrap items-center justify-between gap-1 mb-1 shrink-0">
+                  <span id="srRepTrendPanelTitle" class="text-[11px] font-extrabold text-cyan-200 uppercase tracking-wide truncate">VOLUME TREND (3 WH + TOTAL AMO)</span>
                   <div class="flex items-center gap-1 flex-wrap shrink-0 sr-num">
-                    <span id="srRepSeqCompBadge" class="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 font-bold text-[9.5px]">PoP: -</span>
-                    <span id="srRepYtdBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-[9.5px]">YTD: 0,00 vs LY: 0,00</span>
+                    <span id="srRepSeqCompBadge" class="px-1.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 font-bold text-[9px]">PoP: -</span>
+                    <span id="srRepYtdBadge" class="px-1.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-[9px]">YTD: 0,00 vs LY: 0,00</span>
                   </div>
                 </div>
 
-                <!-- Grafik Tren -->
-                <div id="srRepDailyChartBox" class="w-full flex-1 min-h-[115px] flex items-center justify-center overflow-hidden"></div>
-
-                <!-- Rincian Volume By Warehouse & Summary Total -->
-                <div id="srRepTrendWhSummaryBox" class="mt-1 pt-1.5 border-t border-cyan-400/25 shrink-0 sr-num"></div>
+                <!-- Grid 2x2: Banjarmasin | Batulicin | Hulu Sungai | Total AMO -->
+                <div id="srRepDailyChartBox" class="w-full flex-1 min-h-0 grid grid-cols-2 grid-rows-2 gap-1.5 overflow-hidden"></div>
 
                 <!-- Peak / Lowest / Avg -->
                 <div id="srRepS1TrendMatrix" class="mt-1.5 pt-1 border-t border-cyan-400/20 grid grid-cols-3 gap-1.5 text-[10px] sr-num shrink-0"></div>
@@ -885,7 +967,7 @@
       sumTspm, sumPartner,
       sumEsse, sumJuara, sumOtherTspm,
       sumWin, sumClimax, sumOtherPartner,
-      dailyBioMap, dateFrom, dateTo, periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
+      dailyBioMap, whDailyBioMap, dateFrom, dateTo, periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear,
       eomProj, topRisingBrand, topDecliningBrand, top10SharePct, familyGrowthMap,
       chList, whList, allBrandList, whBrandFamList, regWsList, regNonWsList, filterInfo
     } = m;
@@ -1065,11 +1147,17 @@
       }).join('');
     }
 
-    // Trend Chart, Badges, By Warehouse & Summary Total Slide 1
+    // Trend Panel Slide 1: 4 Grafik (Banjarmasin_WH, Batulicin_WH, Hulu Sungai_WH, Total AMO)
     const trendTitleEl = document.getElementById('srRepTrendPanelTitle');
     const seqBadgeEl = document.getElementById('srRepSeqCompBadge');
     const ytdBadge = document.getElementById('srRepYtdBadge');
-    const titleByMode = { DAY: 'DAILY VOLUME TREND (BIO)', WEEK: 'WEEKLY VOLUME TREND (BIO)', MONTH: 'MONTHLY VOLUME TREND (BIO)', QUARTER: 'QUARTERLY VOLUME TREND (BIO)', YEAR: 'YEARLY VOLUME TREND (BIO)' };
+    const titleByMode = {
+      DAY: 'DAILY VOLUME TREND (3 WH + TOTAL AMO)',
+      WEEK: 'WEEKLY VOLUME TREND (3 WH + TOTAL AMO)',
+      MONTH: 'MONTHLY VOLUME TREND (3 WH + TOTAL AMO)',
+      QUARTER: 'QUARTERLY VOLUME TREND (3 WH + TOTAL AMO)',
+      YEAR: 'YEARLY VOLUME TREND (3 WH + TOTAL AMO)'
+    };
     if (trendTitleEl) trendTitleEl.textContent = titleByMode[trendData.mode] || titleByMode.DAY;
 
     if (seqBadgeEl) {
@@ -1091,31 +1179,6 @@
         : `YTD ${ytdYear}: ${formatBioNumber(ytdBio)}`;
     }
 
-    // Render By Warehouse + Summary Total di dalam kotak DAILY VOLUME TREND (BIO)
-    const trendWhSummaryBox = document.getElementById('srRepTrendWhSummaryBox');
-    if (trendWhSummaryBox) {
-      const whCardsHtml = orderedWhList.map(w => {
-        const pct = (w.bio / baseTotal) * 100;
-        const shortWh = w.name.replace(/_WH$/i, '');
-        return `
-          <div class="bg-slate-950/80 border border-cyan-500/30 rounded-xs px-2 py-1 flex items-center justify-between gap-1 text-[9.5px]">
-            <span class="font-bold text-slate-200 truncate" title="${w.name}">${shortWh}</span>
-            <span class="font-extrabold text-cyan-200 shrink-0">${formatBioNumber(w.bio)} <span class="text-slate-400 font-semibold">(${pct.toFixed(0)}%)</span></span>
-          </div>
-        `;
-      }).join('');
-
-      trendWhSummaryBox.innerHTML = `
-        <div class="grid grid-cols-2 gap-1">
-          ${whCardsHtml}
-          <div class="bg-amber-500/20 border border-amber-400/60 rounded-xs px-2 py-1 flex items-center justify-between gap-1 text-[9.5px] ${orderedWhList.length % 2 === 0 ? 'col-span-2' : ''}">
-            <span class="font-extrabold text-amber-300 uppercase">★ SUMMARY TOTAL</span>
-            <span class="font-black text-white shrink-0">${formatBioNumber(sumBio)} Bio <span class="text-amber-200">(100%)</span></span>
-          </div>
-        </div>
-      `;
-    }
-
     const dailyBox = document.getElementById('srRepDailyChartBox');
     const trendMatrixEl = document.getElementById('srRepS1TrendMatrix');
     const buckets = trendData.buckets;
@@ -1127,88 +1190,59 @@
       const avgVal = sumBio / buckets.length;
       trendMatrixEl.innerHTML = `
         <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
-          <div class="text-[8.5px] text-slate-400 uppercase font-bold truncate">PEAK (${peakB.shortLabel})</div>
+          <div class="text-[8.5px] text-slate-400 uppercase font-bold truncate">PEAK AMO (${peakB.shortLabel})</div>
           <div class="text-emerald-300 font-extrabold text-[10.5px]">${formatBioNumber(peakB.val)} Bio</div>
         </div>
         <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
-          <div class="text-[8.5px] text-slate-400 uppercase font-bold truncate">LOWEST (${lowB.shortLabel})</div>
+          <div class="text-[8.5px] text-slate-400 uppercase font-bold truncate">LOWEST AMO (${lowB.shortLabel})</div>
           <div class="text-rose-300 font-extrabold text-[10.5px]">${formatBioNumber(lowB.val)} Bio</div>
         </div>
         <div class="bg-slate-950/75 border border-slate-800 rounded-xs px-2 py-1">
-          <div class="text-[8.5px] text-slate-400 uppercase font-bold truncate">AVG / PERIOD</div>
+          <div class="text-[8.5px] text-slate-400 uppercase font-bold truncate">AVG AMO / PERIOD</div>
           <div class="text-cyan-300 font-extrabold text-[10.5px]">${formatBioNumber(avgVal)} Bio</div>
         </div>
       `;
     }
 
     if (dailyBox && buckets.length > 0) {
-      const n = buckets.length;
-      const rawMax = Math.max(...buckets.map(b => b.val || 0), 1);
-      const stepUnit = rawMax <= 10 ? 2 : (rawMax <= 50 ? 10 : (rawMax <= 200 ? 50 : (rawMax <= 1000 ? 250 : 1000)));
-      const yMax = Math.ceil(rawMax / stepUnit) * stepUnit;
-      const yTicks = [0, Math.round(yMax / 2), yMax];
-
-      const svgW = 440;
-      const svgH = 155;
-      const padLeft = 36;
-      const padRight = 14;
-      const padTop = 18;
-      const padBottom = 18;
-      const chartW = svgW - padLeft - padRight;
-      const chartH = svgH - padTop - padBottom;
-      const slotW = chartW / n;
-      const barW = Math.min(28, Math.max(8, slotW * 0.46));
-      const labelStep = n <= 14 ? 1 : (n <= 24 ? 2 : 3);
-      const baseY = padTop + chartH;
-
-      const points = buckets.map((b, idx) => {
-        const val = b.val || 0;
-        const cx = padLeft + idx * slotW + slotW / 2;
-        const barH = Math.max(2, (val / yMax) * chartH);
-        const cy = padTop + (chartH - barH);
-        return { ...b, cx, cy, barH, shortBio: formatBioNumber(val), idx };
+      // Kumpulkan map harian per WH (Banjarmasin_WH, Batulicin_WH, Hulu Sungai_WH)
+      const normWhDaily = {};
+      Object.keys(whDailyBioMap || {}).forEach(rawWh => {
+        const nk = normalizeWhKey(rawWh);
+        if (!normWhDaily[nk]) normWhDaily[nk] = {};
+        const dObj = whDailyBioMap[rawWh] || {};
+        Object.keys(dObj).forEach(dt => {
+          normWhDaily[nk][dt] = (normWhDaily[nk][dt] || 0) + (Number(dObj[dt]) || 0);
+        });
       });
 
-      const gridSvg = yTicks.map(tVal => {
-        const gy = padTop + chartH - (tVal / yMax) * chartH;
-        return `<line x1="${padLeft}" y1="${gy.toFixed(1)}" x2="${svgW - padRight}" y2="${gy.toFixed(1)}" stroke="rgba(103,232,249,0.18)" stroke-width="1" />
-                <text x="${padLeft - 6}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="#BAE6FD">${tVal}</text>`;
+      const targetWhCharts = [
+        { key: 'BANJARMASIN', title: 'Banjarmasin_WH', theme: { barFill: 'rgba(56, 189, 248, 0.34)', areaFill: 'rgba(56, 189, 248, 0.14)', stroke: '#38BDF8' } },
+        { key: 'BATULICIN', title: 'Batulicin_WH', theme: { barFill: 'rgba(52, 211, 153, 0.34)', areaFill: 'rgba(52, 211, 153, 0.14)', stroke: '#34D399' } },
+        { key: 'HULUSUNGAI', title: 'Hulu Sungai_WH', theme: { barFill: 'rgba(129, 140, 248, 0.34)', areaFill: 'rgba(129, 140, 248, 0.14)', stroke: '#818CF8' } }
+      ];
+
+      const whChartCardsHtml = targetWhCharts.map(cfg => {
+        const matchedKey = Object.keys(normWhDaily).find(k => k.includes(cfg.key)) || cfg.key;
+        const dMap = normWhDaily[matchedKey] || {};
+        const whTot = Object.values(dMap).reduce((a, b) => a + b, 0);
+        const whSeries = buildAggregatedTrendSeries(dMap, dateFrom, dateTo, eomProj, sortedDates);
+        return buildMiniTrendCardHtml(cfg.title, whTot, whSeries.buckets, cfg.theme, false);
       }).join('');
 
-      const barsSvg = points.map(p =>
-        `<rect x="${(p.cx - barW / 2).toFixed(1)}" y="${p.cy.toFixed(1)}" width="${barW.toFixed(1)}" height="${p.barH.toFixed(1)}" rx="3" fill="rgba(103, 232, 249, 0.30)" stroke="rgba(103, 232, 249, 0.5)" stroke-width="0.8" />`
-      ).join('');
+      const amoChartCardHtml = buildMiniTrendCardHtml(
+        '★ TOTAL AMO',
+        sumBio,
+        buckets,
+        { barFill: 'rgba(251, 191, 36, 0.36)', areaFill: 'rgba(251, 191, 36, 0.16)', stroke: '#FBBF24' },
+        true
+      );
 
-      let smoothPath = '';
-      if (points.length > 1) {
-        smoothPath = `M ${points[0].cx.toFixed(1)} ${points[0].cy.toFixed(1)}`;
-        for (let i = 0; i < points.length - 1; i++) {
-          const p0 = points[i];
-          const p1 = points[i + 1];
-          const midX = ((p0.cx + p1.cx) / 2).toFixed(1);
-          smoothPath += ` C ${midX} ${p0.cy.toFixed(1)}, ${midX} ${p1.cy.toFixed(1)}, ${p1.cx.toFixed(1)} ${p1.cy.toFixed(1)}`;
-        }
-      }
-      const areaPath = smoothPath ? `${smoothPath} L ${points[points.length - 1].cx.toFixed(1)} ${baseY} L ${points[0].cx.toFixed(1)} ${baseY} Z` : '';
-      const dotsSvg = points.map(p => `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="3.2" fill="#FFFFFF" stroke="#22D3EE" stroke-width="1.4" />`).join('');
-      const valueLabelsSvg = points.map(p => (n > 18 && p.idx % 2 !== 0 && p.idx !== n - 1) ? '' : `<text x="${p.cx.toFixed(1)}" y="${Math.max(11, p.cy - 6).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#FFFFFF">${p.shortBio}</text>`).join('');
-      const periodLabelsSvg = points.map(p => ((p.idx % labelStep === 0) || (p.idx === n - 1)) ? `<text x="${p.cx.toFixed(1)}" y="${svgH - 4}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#BAE6FD">${p.shortLabel}</text>` : '').join('');
-
-      dailyBox.innerHTML = `
-        <svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-full">
-          ${gridSvg}
-          ${areaPath ? `<path d="${areaPath}" fill="rgba(34, 211, 238, 0.16)" />` : ''}
-          ${barsSvg}
-          ${smoothPath ? `<path d="${smoothPath}" fill="none" stroke="#67E8F9" stroke-width="2.3" stroke-linecap="round" />` : ''}
-          ${dotsSvg}
-          ${valueLabelsSvg}
-          ${periodLabelsSvg}
-        </svg>
-      `;
+      dailyBox.innerHTML = whChartCardsHtml + amoChartCardHtml;
     }
 
     // =========================================================================
-    // SLIDE 2 RENDERING (PROPER & PENUH TANPA RUANG KOSONG)
+    // SLIDE 2 RENDERING
     // =========================================================================
     const top10ShareBadge = document.getElementById('srRepTop10ShareBadge');
     if (top10ShareBadge) top10ShareBadge.textContent = `Top 10: ${formatPercent(top10SharePct || 0)}`;
@@ -1245,7 +1279,6 @@
       }).join('');
     }
 
-    // KOLOM 2 SLIDE 2: PIE CHART BRAND FAMILY PER MASING-MASING WAREHOUSE
     const whPieGrid = document.getElementById('srRepWhBrandFamPieGrid');
     const allWhDodEl = document.getElementById('srRepAllWhDodBadge');
     const orderedWhBrandFam = sortWarehousesByPriority(whBrandFamList);
@@ -1297,7 +1330,6 @@
       }).join('') || `<div class="text-slate-300 text-[11px] text-center py-8">Tidak ada data Warehouse</div>`;
     }
 
-    // KOLOM 3 SLIDE 2: ALL REGION WS vs ALL REGION NON WS + TOP 3 & BOTTOM 3 + CH
     const wsTot = (regWsList || []).reduce((a, b) => a + b.bio, 0);
     const nonWsTot = (regNonWsList || []).reduce((a, b) => a + b.bio, 0);
     const wsTotBadge = document.getElementById('srRepRegWsTotalBadge');
@@ -1530,7 +1562,7 @@
     });
 
     const seq = trendData.sequentialComp;
-    let trendText = `Pada grafik tren volume dengan summary total ${formatSpokenIndonesianNumber(sumBio, 2)} bio,`;
+    let trendText = `Pada empat grafik tren volume untuk tiga warehouse dan total AMO sebesar ${formatSpokenIndonesianNumber(sumBio, 2)} bio,`;
     if (seq) {
       const dirWord = seq.delta >= 0 ? `naik ${Math.abs(seq.pct).toFixed(1).replace('.', ',')} persen` : `turun ${Math.abs(seq.pct).toFixed(1).replace('.', ',')} persen`;
       trendText += seq.isUnclosedRunRate
@@ -1709,14 +1741,13 @@
         ctx.fillRect(392, fy + 8, Math.max(2, (Math.min(100, fp) / 100) * 380), 12);
       });
 
-      drawBox(802, py, W - 826, ph, `VOLUME TREND, BY WAREHOUSE & SUMMARY TOTAL`);
+      drawBox(802, py, W - 826, ph, `VOLUME TREND (3 WAREHOUSE + TOTAL AMO)`);
       ctx.fillStyle = '#34D399';
       ctx.font = 'bold 13px monospace';
       ctx.fillText(`YTD ${m.ytdYear}: ${formatBioNumber(m.ytdBio)} Bio`, 816, py + 50);
       ctx.fillStyle = '#94A3B8';
       ctx.fillText(`YTD ${m.ytdPrevYear}: ${formatBioNumber(m.ytdLastYearBio)} Bio`, 816, py + 70);
 
-      // By Warehouse + Summary Total di Canvas Export
       orderedWh.forEach((w, idx) => {
         const wy = py + 106 + idx * 24;
         ctx.fillStyle = '#E0F2FE';
@@ -1726,7 +1757,7 @@
       const sumY = py + 114 + orderedWh.length * 24;
       ctx.fillStyle = '#FBBF24';
       ctx.font = 'bold 13px monospace';
-      ctx.fillText(`★ SUMMARY TOTAL   : ${formatBioNumber(m.sumBio)} Bio (100,0%)`, 816, sumY);
+      ctx.fillText(`★ TOTAL AMO       : ${formatBioNumber(m.sumBio)} Bio (100,0%)`, 816, sumY);
     } else {
       const py = 82;
       const ph = H - py - 20;

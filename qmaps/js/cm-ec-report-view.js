@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (FIT-IN-FRAME + CH & OUTLET TETAP)
+// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (WH + CH SUMMARY BREAKDOWN)
 // File: qmaps/js/cm-ec-report-view.js
 // Data Source: Spreadsheet CM EC Report (Tab: Sheet1) + Org System + Sales JSON
 // =========================================================================
@@ -424,13 +424,13 @@
         </div>
       </div>
 
-      <!-- TABEL SUMMARY PER WH & TOTAL AMO (MUNCUL SETELAH INQUIRY DILAKUKAN) -->
+      <!-- TABEL SUMMARY PER WH -> CH (WS / NON WS) & TOTAL AMO -->
       <div id="cmEcSummarySectionWrap" class="hidden w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs shrink-0">
-        <div class="w-full overflow-x-auto lg:overflow-x-hidden">
-          <table class="w-full table-fixed border-collapse text-[9.5px]">
-            <thead class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none">
+        <div class="w-full max-h-48 overflow-y-auto overflow-x-auto lg:overflow-x-hidden">
+          <table class="w-full table-fixed border-collapse text-[9px]">
+            <thead class="sticky top-0 z-10 bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none">
               <tr>
-                <th style="width:22%;" class="px-1.5 py-1 border-r border-slate-500 text-left">Summary Wh / Total Amo</th>
+                <th style="width:22%;" class="px-1.5 py-1 border-r border-slate-500 text-left">Summary Wh / Ch / Total Amo</th>
                 <th style="width:11%;" class="px-1.5 py-1 border-r border-slate-500 text-right">Outlet Tetap</th>
                 <th style="width:11%;" class="px-1.5 py-1 border-r border-slate-500 text-right">CM</th>
                 <th style="width:10%;" class="px-1.5 py-1 border-r border-slate-500 text-right">%CM</th>
@@ -462,7 +462,7 @@
       </div>
 
       <!-- Frame Tabel Rincian (Fit-In-Frame Tanpa Scrollbar Ke Samping di Layar Desktop) -->
-      <div id="cmEcDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[200px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+      <div id="cmEcDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[180px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="cmEcLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
           <span class="text-[11px] font-extrabold text-[#2B547E]">Loading CM EC Report &amp; Syncing Org / Sales Detail...</span>
@@ -719,8 +719,15 @@
   }
 
   // =========================================================================
-  // 5. TABEL SUMMARY PER WH (3 WH) & TOTAL AMO
+  // 5. TABEL SUMMARY PER WH -> CH (WS / NON WS) & TOTAL AMO -> CH
   // =========================================================================
+  function finalizeSummaryMetricObj(item) {
+    const pctCm = item.tetap > 0 ? (item.cm / item.tetap) * 100 : 0;
+    const pctEc = item.cm > 0 ? (item.ec / item.cm) * 100 : 0;
+    const dropsize = item.ec > 0 ? (item.volPack / item.ec) : 0;
+    return { ...item, pctCm, pctEc, dropsize };
+  }
+
   function buildAndRenderSummaryTable(rows) {
     const wrap = document.getElementById('cmEcSummarySectionWrap');
     const tbody = document.getElementById('cmEcSummaryTableBody');
@@ -732,15 +739,42 @@
       return;
     }
 
+    const activeChFilter = document.getElementById('cmEcFilterCh')?.value || 'ALL';
+    const channelsToDisplay = activeChFilter === 'ALL' ? ALLOWED_CH_LIST : [activeChFilter];
+
     const whMap = {};
-    const grand = { label: '★ TOTAL AMO', tetap: 0, cm: 0, ec: 0, volPack: 0, isGrand: true };
+    const grand = {
+      label: '★ TOTAL AMO',
+      rowType: 'GRAND',
+      tetap: 0,
+      cm: 0,
+      ec: 0,
+      volPack: 0,
+      byCh: {
+        'WS': { tetap: 0, cm: 0, ec: 0, volPack: 0 },
+        'NON WS': { tetap: 0, cm: 0, ec: 0, volPack: 0 }
+      }
+    };
 
     rows.forEach(r => {
       const whName = ALLOWED_WH_LIST.includes(r['Wh']) ? r['Wh'] : 'Unregistered';
+      const chName = r._chGroup === 'WS' ? 'WS' : 'NON WS';
 
       if (!whMap[whName]) {
-        whMap[whName] = { label: whName, tetap: 0, cm: 0, ec: 0, volPack: 0, isGrand: false };
+        whMap[whName] = {
+          label: whName,
+          rowType: 'WH',
+          tetap: 0,
+          cm: 0,
+          ec: 0,
+          volPack: 0,
+          byCh: {
+            'WS': { tetap: 0, cm: 0, ec: 0, volPack: 0 },
+            'NON WS': { tetap: 0, cm: 0, ec: 0, volPack: 0 }
+          }
+        };
       }
+
       const tetap = Number(r['Tetap outlet']) || 0;
       const cm = Number(r['CM Total (1+3)']) || 0;
       const ec = Number(r['EC Total (2+4)']) || 0;
@@ -751,41 +785,131 @@
       whMap[whName].ec += ec;
       whMap[whName].volPack += pack;
 
+      whMap[whName].byCh[chName].tetap += tetap;
+      whMap[whName].byCh[chName].cm += cm;
+      whMap[whName].byCh[chName].ec += ec;
+      whMap[whName].byCh[chName].volPack += pack;
+
       grand.tetap += tetap;
       grand.cm += cm;
       grand.ec += ec;
       grand.volPack += pack;
+
+      grand.byCh[chName].tetap += tetap;
+      grand.byCh[chName].cm += cm;
+      grand.byCh[chName].ec += ec;
+      grand.byCh[chName].volPack += pack;
     });
 
-    const whRows = Object.values(whMap).sort((a, b) => compareWhOrder(a.label, b.label));
-    const allSummary = [...whRows, grand].map(item => {
-      const pctCm = item.tetap > 0 ? (item.cm / item.tetap) * 100 : 0;
-      const pctEc = item.cm > 0 ? (item.ec / item.cm) * 100 : 0;
-      const dropsize = item.ec > 0 ? (item.volPack / item.ec) : 0;
-      return { ...item, pctCm, pctEc, dropsize };
+    const whGroups = Object.values(whMap).sort((a, b) => compareWhOrder(a.label, b.label));
+    const flattenedSummary = [];
+
+    // 1. Masing-masing WH diikuti sub-baris WS & NON WS
+    whGroups.forEach(w => {
+      flattenedSummary.push(finalizeSummaryMetricObj(w));
+      channelsToDisplay.forEach(ch => {
+        const sub = w.byCh[ch];
+        flattenedSummary.push(finalizeSummaryMetricObj({
+          label: `↳ ${ch}`,
+          csvLabel: `${w.label} - ${ch}`,
+          rowType: 'WH_CH',
+          chName: ch,
+          tetap: sub.tetap,
+          cm: sub.cm,
+          ec: sub.ec,
+          volPack: sub.volPack
+        }));
+      });
     });
 
-    cmState.summaryRows = allSummary;
+    // 2. Baris TOTAL AMO diikuti sub-baris Total WS & Total NON WS
+    flattenedSummary.push(finalizeSummaryMetricObj(grand));
+    channelsToDisplay.forEach(ch => {
+      const sub = grand.byCh[ch];
+      flattenedSummary.push(finalizeSummaryMetricObj({
+        label: `↳ Total ${ch}`,
+        csvLabel: `TOTAL AMO - ${ch}`,
+        rowType: 'GRAND_CH',
+        chName: ch,
+        tetap: sub.tetap,
+        cm: sub.cm,
+        ec: sub.ec,
+        volPack: sub.volPack
+      }));
+    });
+
+    cmState.summaryRows = flattenedSummary;
     wrap.classList.remove('hidden');
 
-    tbody.innerHTML = allSummary.map(s => {
-      const rowCls = s.isGrand
-        ? 'bg-[#0F294A] text-white font-extrabold border-t-2 border-amber-400'
-        : 'bg-[#F0F7FF] hover:bg-sky-100/70 text-[#1E3A5F] font-bold';
-      const labelCls = s.isGrand ? 'text-amber-300' : (s.label === 'Unregistered' ? 'text-rose-600' : 'text-[#1E3A5F]');
-      const ecPctCls = s.isGrand
-        ? 'text-emerald-300'
-        : (s.pctEc >= 85 ? 'text-emerald-700' : (s.pctEc >= 65 ? 'text-amber-700' : 'text-rose-600'));
+    tbody.innerHTML = flattenedSummary.map(s => {
+      if (s.rowType === 'GRAND') {
+        return `
+          <tr class="bg-[#0F294A] text-white font-extrabold border-t-2 border-amber-400">
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-left text-amber-300">${s.label}</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right text-emerald-300">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+          </tr>
+        `;
+      }
 
+      if (s.rowType === 'GRAND_CH') {
+        const chBadge = s.chName === 'WS'
+          ? 'bg-sky-400/20 text-sky-200 border-sky-400/40'
+          : 'bg-amber-400/20 text-amber-200 border-amber-400/40';
+        return `
+          <tr class="bg-[#163660] text-slate-100 font-semibold">
+            <td class="pl-5 pr-1.5 py-0.5 border-r border-slate-600 text-left">
+              <span class="px-1.5 py-0.2 rounded-xs border text-[8px] font-bold ${chBadge}">${s.label}</span>
+            </td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right text-emerald-300">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+          </tr>
+        `;
+      }
+
+      if (s.rowType === 'WH_CH') {
+        const ecPctCls = s.pctEc >= 85 ? 'text-emerald-700' : (s.pctEc >= 65 ? 'text-amber-700' : 'text-rose-600');
+        const chTagCls = s.chName === 'WS'
+          ? 'bg-sky-50 text-sky-800 border-sky-300'
+          : 'bg-slate-100 text-slate-700 border-slate-300';
+        return `
+          <tr class="bg-white hover:bg-blue-50/50 text-slate-700 font-semibold">
+            <td class="pl-5 pr-1.5 py-0.5 border-r border-slate-300 text-left">
+              <span class="px-1.5 py-0.2 rounded-xs border text-[8px] font-bold ${chTagCls}">${s.label}</span>
+            </td>
+            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right ${ecPctCls}">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
+            <td class="px-1.5 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+          </tr>
+        `;
+      }
+
+      // Baris Induk WH
+      const labelCls = s.label === 'Unregistered' ? 'text-rose-600' : 'text-[#1E3A5F]';
+      const ecPctCls = s.pctEc >= 85 ? 'text-emerald-700' : (s.pctEc >= 65 ? 'text-amber-700' : 'text-rose-600');
       return `
-        <tr class="${rowCls}">
-          <td class="px-1.5 py-0.5 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-left ${labelCls}">${s.label}</td>
-          <td class="px-1.5 py-0.5 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
-          <td class="px-1.5 py-0.5 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
-          <td class="px-1.5 py-0.5 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
-          <td class="px-1.5 py-0.5 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
-          <td class="px-1.5 py-0.5 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right ${ecPctCls}">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
-          <td class="px-1.5 py-0.5 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
+        <tr class="bg-[#E6F0FA] hover:bg-sky-100/80 text-[#1E3A5F] font-extrabold border-t border-slate-300">
+          <td class="px-1.5 py-0.5 border-r border-slate-300 text-left ${labelCls}">${s.label}</td>
+          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
+          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
+          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
+          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
+          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right ${ecPctCls}">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
+          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
           <td class="px-1.5 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
         </tr>
       `;
@@ -997,11 +1121,11 @@
       return;
     }
 
-    const summaryHeader = ['Summary Wh / Total Amo', 'Outlet Tetap', 'CM', '%CM', 'EC', '%EC', 'Vol Pack', 'Dropsize'];
+    const summaryHeader = ['Summary Wh / Ch / Total Amo', 'Outlet Tetap', 'CM', '%CM', 'EC', '%EC', 'Vol Pack', 'Dropsize'];
     const summaryLines = [
       summaryHeader.join(','),
       ...cmState.summaryRows.map(s => [
-        `"${s.label}"`,
+        `"${s.csvLabel || s.label}"`,
         Math.round(s.tetap),
         Math.round(s.cm),
         `"${s.pctCm.toFixed(1)}%"`,

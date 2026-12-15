@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: WORKFORCE LIVE SIM (4D GENERATIVE SIMS • 3 WAREHOUSE SLIDES)
+// QMAPS MODULE: WORKFORCE LIVE SIM (4D SMALLVILLE + REAL GPS SYNC + 3 SLIDES)
 // File: qmaps/js/workforce-sim-view.js
 // Slide 1: Banjarmasin_Wh | Slide 2: Batulicin_Wh | Slide 3: Hulu Sungai_Wh
 // =========================================================================
@@ -9,19 +9,21 @@
   const DEP_STOCK_SHEET_ID = '10AK6UVfbOCtUwTrOtx81B29RytGv0T06OQAlJ2VSStw';
   const CM_EC_SHEET_ID = '1wMgdwW63cDbhqZV17sx8HM4UiHIYX2hKFhJQl_FwxlY';
   const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
-  const MEMORY_STORAGE_KEY = 'qmaps_smallville_memories_v2';
+  const MEMORY_STORAGE_KEY = 'qmaps_smallville_memories_v4';
 
   const SLIDE_WAREHOUSES = [
-    { id: 'Banjarmasin_Wh', label: 'Slide 1 • Banjarmasin_Wh', short: 'Banjarmasin_Wh' },
-    { id: 'Batulicin_Wh', label: 'Slide 2 • Batulicin_Wh', short: 'Batulicin_Wh' },
-    { id: 'Hulu Sungai_Wh', label: 'Slide 3 • Hulu Sungai_Wh', short: 'Hulu Sungai_Wh' }
+    { id: 'Banjarmasin_Wh', label: 'Slide 1 • Banjarmasin_Wh', short: 'Banjarmasin_Wh', lat: -3.3285, lng: 114.5925 },
+    { id: 'Batulicin_Wh', label: 'Slide 2 • Batulicin_Wh', short: 'Batulicin_Wh', lat: -3.4530, lng: 115.9980 },
+    { id: 'Hulu Sungai_Wh', label: 'Slide 3 • Hulu Sungai_Wh', short: 'Hulu Sungai_Wh', lat: -2.5830, lng: 115.3830 }
   ];
+
+  const DISCUSSION_TOPICS = ['PENCAPAIAN', 'KENDALA', 'HIGHLIGHT', 'ISSUE', 'PLAN'];
 
   const simState = {
     isRunning: false,
     rafId: null,
     lastTick: 0,
-    simClockMinutes: 8 * 60 + 30, // Dimulai pukul 08:30 WITA (4th Dimension: Time)
+    simClockMinutes: 9 * 60 + 15, // Default 09:15 WITA (Jam Kerja Aktif)
     simSpeed: 1,
     activeSlideIdx: 0,
     agentsByWh: {
@@ -29,8 +31,10 @@
       'Batulicin_Wh': [],
       'Hulu Sungai_Wh': []
     },
+    activeSpeakerId: null, // Hanya 1 balon obrolan aktif bergantian agar tidak bertumpuk
+    speakerTimer: 0,
+    topicCursor: 0,
     selectedAgentId: null,
-    inspectorTab: 'chat',
     chatHistories: {},
     memories: {},
     globalLogs: [],
@@ -39,221 +43,216 @@
   };
 
   // =========================================================================
-  // 1. DEFINISI DENAH ARSITEKTURAL 3 SLIDE WAREHOUSE (KOORDINAT RELATIF 0-1)
+  // 1. DEFINISI DENAH ARSITEKTURAL 3 SLIDE WAREHOUSE + ZONA FIELD GPS
   // =========================================================================
   const WH_LAYOUTS = {
-    // -----------------------------------------------------------------------
-    // SLIDE 1: BANJARMASIN_WH
-    // -----------------------------------------------------------------------
     'Banjarmasin_Wh': {
       hasStairs: true,
-      stairsRect: { x: 0.45, y: 0.56, w: 0.10, h: 0.06, label: '⬇ TURUN TANGGA KE GUDANG & AREA PARKIR' },
+      stairsRect: { x: 0.44, y: 0.515, w: 0.12, h: 0.045, label: '⬇ TURUN TANGGA' },
       rooms: [
         {
           id: 'AM_ROOM', title: 'AREA MANAGER ROOM', sub: 'Ridwan Yanuar',
-          x: 0.015, y: 0.02, w: 0.24, h: 0.22, floor: '#1E293B', wall: '#38BDF8',
+          x: 0.015, y: 0.015, w: 0.24, h: 0.185, floor: '#1E293B', wall: '#38BDF8',
           furniture: 'AM_DESK',
-          slots: [{ x: 0.135, y: 0.14 }, { x: 0.08, y: 0.18 }, { x: 0.19, y: 0.18 }]
+          slots: [{ x: 0.135, y: 0.12 }, { x: 0.08, y: 0.15 }, { x: 0.19, y: 0.15 }]
         },
         {
           id: 'MEETING_ROOM', title: 'MEETING ROOM', sub: 'Briefing & 4C Review',
-          x: 0.265, y: 0.02, w: 0.38, h: 0.22, floor: '#172554', wall: '#60A5FA',
+          x: 0.265, y: 0.015, w: 0.38, h: 0.185, floor: '#172554', wall: '#60A5FA',
           furniture: 'MEETING_OVAL',
           slots: [
-            { x: 0.34, y: 0.11 }, { x: 0.455, y: 0.10 }, { x: 0.57, y: 0.11 },
-            { x: 0.34, y: 0.19 }, { x: 0.455, y: 0.20 }, { x: 0.57, y: 0.19 }
+            { x: 0.34, y: 0.09 }, { x: 0.455, y: 0.08 }, { x: 0.57, y: 0.09 },
+            { x: 0.34, y: 0.15 }, { x: 0.455, y: 0.16 }, { x: 0.57, y: 0.15 }
           ]
         },
         {
-          id: 'ADMIN_ROOM', title: 'ADMIN ROOM', sub: 'Muslimah • Noor Aida • Wiwit S.',
-          x: 0.655, y: 0.02, w: 0.33, h: 0.22, floor: '#1E1B4B', wall: '#A78BFA',
+          id: 'ADMIN_ROOM', title: 'ADMIN ROOM', sub: 'Muslimah • Noor Aida • Wiwit Setiawan',
+          x: 0.655, y: 0.015, w: 0.33, h: 0.185, floor: '#1E1B4B', wall: '#A78BFA',
           furniture: 'ADMIN_DESKS_3',
           slots: [
-            { x: 0.72, y: 0.13 }, { x: 0.82, y: 0.13 }, { x: 0.92, y: 0.13 },
-            { x: 0.76, y: 0.19 }, { x: 0.88, y: 0.19 }
+            { x: 0.72, y: 0.11 }, { x: 0.82, y: 0.11 }, { x: 0.92, y: 0.11 },
+            { x: 0.76, y: 0.16 }, { x: 0.88, y: 0.16 }
           ]
         },
         {
-          id: 'SALES_ROOM', title: 'SALESMAN ROOM (4 TIM • SPV-WS, SPV-RT, FMS, SR-WS, SR-RT, SR-MO, DRIVER, MD)',
-          sub: 'Tim 1: Khusuyudi Usman | Tim 2: Muhammad Fauzan | Tim 3: Aditiya | Tim 4 Marketing: Irvan Saputra',
-          x: 0.015, y: 0.255, w: 0.97, h: 0.30, floor: '#0F2922', wall: '#34D399',
+          id: 'SALES_ROOM', title: 'SALESMAN ROOM (4 TIM • OFFICE / OFFLINE / LUAR JAM KERJA)',
+          sub: 'Tim 1: Khusuyudi | Tim 2: M. Fauzan | Tim 3: Aditiya | Tim 4 Mkt: Irvan Saputra',
+          x: 0.015, y: 0.21, w: 0.77, h: 0.295, floor: '#0F2922', wall: '#34D399',
           furniture: 'TEAM_TABLES_4',
           teamSlots: {
-            TIM1: [
-              { x: 0.12, y: 0.36 }, { x: 0.07, y: 0.43 }, { x: 0.13, y: 0.43 }, { x: 0.19, y: 0.43 },
-              { x: 0.07, y: 0.50 }, { x: 0.13, y: 0.50 }, { x: 0.19, y: 0.50 }
-            ],
-            TIM2: [
-              { x: 0.36, y: 0.36 }, { x: 0.31, y: 0.43 }, { x: 0.37, y: 0.43 }, { x: 0.43, y: 0.43 },
-              { x: 0.31, y: 0.50 }, { x: 0.37, y: 0.50 }, { x: 0.43, y: 0.50 }
-            ],
-            TIM3: [
-              { x: 0.61, y: 0.36 }, { x: 0.56, y: 0.43 }, { x: 0.62, y: 0.43 }, { x: 0.68, y: 0.43 },
-              { x: 0.56, y: 0.50 }, { x: 0.62, y: 0.50 }, { x: 0.68, y: 0.50 }
-            ],
-            TIM4: [
-              { x: 0.86, y: 0.36 }, { x: 0.80, y: 0.43 }, { x: 0.86, y: 0.43 }, { x: 0.92, y: 0.43 },
-              { x: 0.80, y: 0.50 }, { x: 0.86, y: 0.50 }, { x: 0.92, y: 0.50 }
-            ]
+            TIM1: [{ x: 0.10, y: 0.31 }, { x: 0.06, y: 0.38 }, { x: 0.11, y: 0.38 }, { x: 0.16, y: 0.38 }, { x: 0.06, y: 0.45 }, { x: 0.14, y: 0.45 }],
+            TIM2: [{ x: 0.29, y: 0.31 }, { x: 0.24, y: 0.38 }, { x: 0.29, y: 0.38 }, { x: 0.34, y: 0.38 }, { x: 0.24, y: 0.45 }, { x: 0.32, y: 0.45 }],
+            TIM3: [{ x: 0.49, y: 0.31 }, { x: 0.44, y: 0.38 }, { x: 0.49, y: 0.38 }, { x: 0.54, y: 0.38 }, { x: 0.44, y: 0.45 }, { x: 0.52, y: 0.45 }],
+            TIM4: [{ x: 0.68, y: 0.31 }, { x: 0.63, y: 0.38 }, { x: 0.68, y: 0.38 }, { x: 0.73, y: 0.38 }, { x: 0.63, y: 0.45 }, { x: 0.71, y: 0.45 }]
           },
+          slots: [{ x: 0.11, y: 0.40 }, { x: 0.29, y: 0.40 }, { x: 0.49, y: 0.40 }, { x: 0.68, y: 0.40 }]
+        },
+        {
+          id: 'RUANG_TAMU', title: 'RUANG TAMU KECIL', sub: 'Sebelum Tangga • Driver & Tamu',
+          x: 0.795, y: 0.21, w: 0.19, h: 0.295, floor: '#1E293B', wall: '#38BDF8',
+          furniture: 'SOFA_LOUNGE',
+          slots: [{ x: 0.85, y: 0.34 }, { x: 0.93, y: 0.34 }, { x: 0.89, y: 0.43 }]
+        },
+        {
+          id: 'PARKING_MOTOR', title: 'PARKIR MOTOR SR (BAWAH TANGGA)', sub: 'Area Parkir Motor Salesman',
+          x: 0.015, y: 0.57, w: 0.35, h: 0.18, floor: '#18202C', wall: '#64748B',
+          furniture: 'MOTOR_BAYS',
+          slots: [{ x: 0.10, y: 0.68 }, { x: 0.20, y: 0.68 }, { x: 0.30, y: 0.68 }]
+        },
+        {
+          id: 'POSM_ROOM', title: 'POSM ROOM', sub: 'Sebelah Parkir Motor',
+          x: 0.375, y: 0.57, w: 0.24, h: 0.18, floor: '#291D12', wall: '#FBBF24',
+          furniture: 'POSM_SHELVES',
+          slots: [{ x: 0.45, y: 0.68 }, { x: 0.54, y: 0.68 }]
+        },
+        {
+          id: 'FIELD_LIVE_ZONE', title: '🛰️ ON FIELD: LIVE MAP TRACKING', sub: 'SR Active di Luar WH (Kunjungan Outlet)',
+          x: 0.625, y: 0.57, w: 0.36, h: 0.18, floor: '#063729', wall: '#10B981',
+          furniture: 'FIELD_RADAR',
           slots: [
-            { x: 0.13, y: 0.44 }, { x: 0.37, y: 0.44 }, { x: 0.62, y: 0.44 }, { x: 0.86, y: 0.44 }
+            { x: 0.69, y: 0.67 }, { x: 0.78, y: 0.67 }, { x: 0.87, y: 0.67 }, { x: 0.94, y: 0.67 },
+            { x: 0.69, y: 0.72 }, { x: 0.78, y: 0.72 }, { x: 0.87, y: 0.72 }, { x: 0.94, y: 0.72 }
           ]
         },
         {
-          id: 'WAREHOUSE_ROOM', title: 'WAREHOUSE ROOM (LANTAI BAWAH)', sub: 'Sarmansyah & Helper Supandi',
-          x: 0.015, y: 0.625, w: 0.58, h: 0.17, floor: '#1E1B38', wall: '#818CF8',
-          furniture: 'PALLET_RACKS',
-          slots: [{ x: 0.14, y: 0.72 }, { x: 0.28, y: 0.72 }, { x: 0.42, y: 0.72 }, { x: 0.52, y: 0.74 }]
+          id: 'WAREHOUSE_ROOM', title: 'WAREHOUSE ROOM (SEKAT KA_WH & GT_WH)', sub: 'Sarmansyah & Helper Supandi',
+          x: 0.015, y: 0.765, w: 0.43, h: 0.22, floor: '#1E1B38', wall: '#818CF8',
+          furniture: 'WAREHOUSE_SPLIT_KA_GT',
+          slots: [{ x: 0.12, y: 0.89 }, { x: 0.31, y: 0.89 }, { x: 0.22, y: 0.93 }]
         },
         {
-          id: 'POSM_ROOM', title: 'POSM ROOM', sub: 'Material Promo & Display',
-          x: 0.605, y: 0.625, w: 0.38, h: 0.17, floor: '#291D12', wall: '#FBBF24',
-          furniture: 'POSM_SHELVES',
-          slots: [{ x: 0.70, y: 0.72 }, { x: 0.85, y: 0.72 }]
-        },
-        {
-          id: 'PARKING_MOTOR', title: 'PARKIR MOTOR SR', sub: 'Armada Motor Salesman',
-          x: 0.015, y: 0.805, w: 0.36, h: 0.175, floor: '#18202C', wall: '#64748B',
-          furniture: 'MOTOR_BAYS',
-          slots: [{ x: 0.10, y: 0.90 }, { x: 0.20, y: 0.90 }, { x: 0.30, y: 0.90 }]
-        },
-        {
-          id: 'PARKING_VAN', title: 'PARKIR VAN SR', sub: 'Armada Van Distribusi',
-          x: 0.385, y: 0.805, w: 0.39, h: 0.175, floor: '#18202C', wall: '#64748B',
+          id: 'PARKING_VAN', title: 'PARKIR VAN SR (KANAN KELUAR)', sub: 'Armada Van Distribusi',
+          x: 0.455, y: 0.765, w: 0.32, h: 0.22, floor: '#18202C', wall: '#64748B',
           furniture: 'VAN_BAYS',
-          slots: [{ x: 0.48, y: 0.90 }, { x: 0.62, y: 0.90 }, { x: 0.72, y: 0.90 }]
+          slots: [{ x: 0.53, y: 0.89 }, { x: 0.64, y: 0.89 }, { x: 0.72, y: 0.89 }]
         },
         {
-          id: 'SECURITY_GATE', title: 'SECURITY GERBANG OFFICE', sub: 'Pos Penjagaan & Cek DO',
-          x: 0.785, y: 0.805, w: 0.20, h: 0.175, floor: '#2D1418', wall: '#F43F5E',
+          id: 'SECURITY_GATE', title: 'GERBANG & 2 SECURITY', sub: 'Pos Jaga Utama Banjarmasin_Wh',
+          x: 0.785, y: 0.765, w: 0.20, h: 0.22, floor: '#2D1418', wall: '#F43F5E',
           furniture: 'GATE_POST',
-          slots: [{ x: 0.885, y: 0.90 }, { x: 0.84, y: 0.93 }]
+          slots: [{ x: 0.84, y: 0.89 }, { x: 0.93, y: 0.89 }]
         }
       ]
     },
 
-    // -----------------------------------------------------------------------
-    // SLIDE 2: BATULICIN_WH
-    // -----------------------------------------------------------------------
     'Batulicin_Wh': {
       hasStairs: false,
       rooms: [
         {
-          id: 'SALES_ROOM', title: 'SALESMAN ROOM (1 MEJA PANJANG)',
-          sub: 'HOD • SR-WS • SR-RT • DRIVER • MD',
+          id: 'SALES_ROOM', title: 'SALESMAN ROOM (1 MEJA PANJANG)', sub: 'HOD Edy Kusuma • SR • Driver • MD',
           x: 0.015, y: 0.025, w: 0.63, h: 0.46, floor: '#0F2922', wall: '#34D399',
           furniture: 'LONG_TABLE_1',
           slots: [
             { x: 0.12, y: 0.17 }, { x: 0.23, y: 0.17 }, { x: 0.34, y: 0.17 }, { x: 0.45, y: 0.17 }, { x: 0.56, y: 0.17 },
-            { x: 0.12, y: 0.34 }, { x: 0.23, y: 0.34 }, { x: 0.34, y: 0.34 }, { x: 0.45, y: 0.34 }, { x: 0.56, y: 0.34 },
-            { x: 0.18, y: 0.42 }, { x: 0.40, y: 0.42 }
+            { x: 0.12, y: 0.35 }, { x: 0.23, y: 0.35 }, { x: 0.34, y: 0.35 }, { x: 0.45, y: 0.35 }, { x: 0.56, y: 0.35 }
           ]
         },
         {
-          id: 'ADMIN_ROOM', title: 'ADMIN SALES & MKT (50%)',
-          sub: '1 Meja Komputer & Lemari Arsip',
+          id: 'ADMIN_ROOM', title: 'ADMIN SALES & MARKETING (50%)', sub: '1 Admin Sales & Mkt • Komputer & Arsip',
           x: 0.655, y: 0.025, w: 0.33, h: 0.23, floor: '#1E1B4B', wall: '#A78BFA',
           furniture: 'ADMIN_COMP_CABINET',
-          slots: [{ x: 0.76, y: 0.16 }, { x: 0.88, y: 0.18 }]
+          slots: [{ x: 0.76, y: 0.17 }]
         },
         {
-          id: 'RUANG_TAMU', title: 'RUANG TAMU (LOUNGE DRIVER)',
-          sub: 'Area Kumpul & Koordinasi Driver',
+          id: 'RUANG_TAMU', title: 'RUANG TAMU (TEMPAT DRIVER BERKUMPUL)', sub: 'Area Koordinasi Driver',
           x: 0.655, y: 0.265, w: 0.33, h: 0.22, floor: '#1E293B', wall: '#38BDF8',
           furniture: 'SOFA_LOUNGE',
           slots: [{ x: 0.73, y: 0.39 }, { x: 0.82, y: 0.41 }, { x: 0.91, y: 0.39 }]
         },
         {
-          id: 'WAREHOUSE_ROOM', title: 'WAREHOUSE ROOM BATULICIN',
-          sub: 'Admin Warehouse • Stok PC 2026 & 2027',
-          x: 0.015, y: 0.505, w: 0.58, h: 0.24, floor: '#1E1B38', wall: '#818CF8',
+          id: 'WAREHOUSE_ROOM', title: 'WAREHOUSE ROOM BATULICIN', sub: 'Admin Warehouse • Stok PC 2026 & 2027',
+          x: 0.015, y: 0.505, w: 0.38, h: 0.24, floor: '#1E1B38', wall: '#818CF8',
           furniture: 'PALLET_RACKS',
-          slots: [{ x: 0.16, y: 0.64 }, { x: 0.32, y: 0.64 }, { x: 0.48, y: 0.64 }]
+          slots: [{ x: 0.15, y: 0.64 }, { x: 0.28, y: 0.64 }]
         },
         {
-          id: 'POSM_ROOM', title: 'POSM ROOM',
-          sub: 'Materi Branding & Display Outlet',
-          x: 0.605, y: 0.505, w: 0.38, h: 0.24, floor: '#291D12', wall: '#FBBF24',
+          id: 'POSM_ROOM', title: 'POSM ROOM', sub: 'Materi Branding & Display',
+          x: 0.405, y: 0.505, w: 0.24, h: 0.24, floor: '#291D12', wall: '#FBBF24',
           furniture: 'POSM_SHELVES',
-          slots: [{ x: 0.72, y: 0.64 }, { x: 0.86, y: 0.64 }]
+          slots: [{ x: 0.48, y: 0.64 }, { x: 0.57, y: 0.64 }]
         },
         {
-          id: 'PARKING_ALL', title: 'PARKIR VAN & MOTOR SR',
-          sub: 'Area Parkir Armada Batulicin_Wh',
+          id: 'FIELD_LIVE_ZONE', title: '🛰️ ON FIELD: LIVE MAP TRACKING', sub: 'SR Active di Luar WH (Kunjungan Outlet)',
+          x: 0.655, y: 0.505, w: 0.33, h: 0.24, floor: '#063729', wall: '#10B981',
+          furniture: 'FIELD_RADAR',
+          slots: [{ x: 0.73, y: 0.63 }, { x: 0.82, y: 0.63 }, { x: 0.91, y: 0.63 }, { x: 0.78, y: 0.70 }, { x: 0.88, y: 0.70 }]
+        },
+        {
+          id: 'PARKING_ALL', title: 'PARKIR VAN & MOTOR SR', sub: 'Area Parkir Armada Batulicin_Wh',
           x: 0.015, y: 0.765, w: 0.74, h: 0.21, floor: '#18202C', wall: '#64748B',
           furniture: 'VAN_AND_MOTOR_BAYS',
           slots: [{ x: 0.16, y: 0.88 }, { x: 0.36, y: 0.88 }, { x: 0.58, y: 0.88 }]
         },
         {
-          id: 'SECURITY_GATE', title: 'SECURITY GERBANG OFFICE',
-          sub: 'Pos Penjagaan Gerbang Utama',
+          id: 'SECURITY_GATE', title: 'GERBANG & 2 SECURITY', sub: 'Pos Penjagaan Gerbang Batulicin_Wh',
           x: 0.765, y: 0.765, w: 0.22, h: 0.21, floor: '#2D1418', wall: '#F43F5E',
           furniture: 'GATE_POST',
-          slots: [{ x: 0.875, y: 0.88 }]
+          slots: [{ x: 0.82, y: 0.88 }, { x: 0.92, y: 0.88 }]
         }
       ]
     },
 
-    // -----------------------------------------------------------------------
-    // SLIDE 3: HULU SUNGAI_WH
-    // -----------------------------------------------------------------------
     'Hulu Sungai_Wh': {
       hasStairs: true,
-      stairsRect: { x: 0.45, y: 0.495, w: 0.10, h: 0.055, label: '⬇ TURUN TANGGA KE WAREHOUSE' },
+      stairsRect: { x: 0.44, y: 0.495, w: 0.12, h: 0.05, label: '⬇ TURUN TANGGA KE WAREHOUSE' },
       rooms: [
         {
-          id: 'SALES_ROOM', title: 'SALESMAN ROOM (2 MEJA PANJANG)',
-          sub: 'HOD • SPV-RT • SR-WS • SR-RT • DRIVER • MD',
+          id: 'SALES_ROOM', title: 'SALESMAN ROOM (2 MEJA PANJANG)', sub: 'HOD Haris Afriani • SPV-RT M Sandi • SR • Driver • MD',
           x: 0.015, y: 0.025, w: 0.54, h: 0.455, floor: '#0F2922', wall: '#34D399',
           furniture: 'LONG_TABLES_2',
           slots: [
             { x: 0.14, y: 0.16 }, { x: 0.14, y: 0.26 }, { x: 0.14, y: 0.36 }, { x: 0.22, y: 0.21 }, { x: 0.22, y: 0.31 },
-            { x: 0.38, y: 0.16 }, { x: 0.38, y: 0.26 }, { x: 0.38, y: 0.36 }, { x: 0.46, y: 0.21 }, { x: 0.46, y: 0.31 },
-            { x: 0.28, y: 0.42 }
+            { x: 0.38, y: 0.16 }, { x: 0.38, y: 0.26 }, { x: 0.38, y: 0.36 }, { x: 0.46, y: 0.21 }, { x: 0.46, y: 0.31 }
           ]
         },
         {
-          id: 'ADMIN_ROOM', title: 'ADMIN SALES & MARKETING (80%)',
-          sub: '1 Meja Komputer & Lemari Arsip',
-          x: 0.565, y: 0.06, w: 0.42, h: 0.38, floor: '#1E1B4B', wall: '#A78BFA',
+          id: 'ADMIN_ROOM', title: 'ADMIN SALES & MARKETING (80%)', sub: '1 Admin Sales & Mkt • Komputer & Arsip',
+          x: 0.565, y: 0.04, w: 0.42, h: 0.26, floor: '#1E1B4B', wall: '#A78BFA',
           furniture: 'ADMIN_COMP_CABINET',
-          slots: [{ x: 0.68, y: 0.24 }, { x: 0.84, y: 0.24 }, { x: 0.76, y: 0.34 }]
+          slots: [{ x: 0.72, y: 0.20 }]
         },
         {
-          id: 'WAREHOUSE_ROOM', title: 'WAREHOUSE ROOM HULU SUNGAI (LANTAI BAWAH)',
-          sub: 'Admin Warehouse • Stok PC 2026 & 2027',
-          x: 0.015, y: 0.56, w: 0.58, h: 0.20, floor: '#1E1B38', wall: '#818CF8',
+          id: 'RUANG_TAMU', title: 'RUANG TAMU DRIVER', sub: 'Area Kumpul Driver Hulu Sungai_Wh',
+          x: 0.565, y: 0.31, w: 0.42, h: 0.17, floor: '#1E293B', wall: '#38BDF8',
+          furniture: 'SOFA_LOUNGE',
+          slots: [{ x: 0.68, y: 0.41 }, { x: 0.85, y: 0.41 }]
+        },
+        {
+          id: 'WAREHOUSE_ROOM', title: 'WAREHOUSE ROOM HULU SUNGAI', sub: 'Admin Warehouse • Stok PC 2026 & 2027',
+          x: 0.015, y: 0.56, w: 0.38, h: 0.20, floor: '#1E1B38', wall: '#818CF8',
           furniture: 'PALLET_RACKS',
-          slots: [{ x: 0.16, y: 0.68 }, { x: 0.32, y: 0.68 }, { x: 0.48, y: 0.68 }]
+          slots: [{ x: 0.15, y: 0.68 }, { x: 0.28, y: 0.68 }]
         },
         {
-          id: 'POSM_ROOM', title: 'POSM ROOM',
-          sub: 'Materi Promo & Display',
-          x: 0.605, y: 0.56, w: 0.38, h: 0.20, floor: '#291D12', wall: '#FBBF24',
+          id: 'POSM_ROOM', title: 'POSM ROOM', sub: 'Materi Promo & Display',
+          x: 0.405, y: 0.56, w: 0.24, h: 0.20, floor: '#291D12', wall: '#FBBF24',
           furniture: 'POSM_SHELVES',
-          slots: [{ x: 0.72, y: 0.68 }, { x: 0.86, y: 0.68 }]
+          slots: [{ x: 0.48, y: 0.68 }, { x: 0.57, y: 0.68 }]
         },
         {
-          id: 'PARKING_ALL', title: 'PARKIR VAN & MOTOR SR',
-          sub: 'Area Parkir Armada Hulu Sungai_Wh',
+          id: 'FIELD_LIVE_ZONE', title: '🛰️ ON FIELD: LIVE MAP TRACKING', sub: 'SR Active di Luar WH (Kunjungan Outlet)',
+          x: 0.655, y: 0.56, w: 0.33, h: 0.20, floor: '#063729', wall: '#10B981',
+          furniture: 'FIELD_RADAR',
+          slots: [{ x: 0.73, y: 0.66 }, { x: 0.82, y: 0.66 }, { x: 0.91, y: 0.66 }, { x: 0.78, y: 0.72 }, { x: 0.88, y: 0.72 }]
+        },
+        {
+          id: 'PARKING_ALL', title: 'PARKIR VAN & MOTOR SR', sub: 'Area Parkir Armada Hulu Sungai_Wh',
           x: 0.015, y: 0.775, w: 0.74, h: 0.20, floor: '#18202C', wall: '#64748B',
           furniture: 'VAN_AND_MOTOR_BAYS',
           slots: [{ x: 0.16, y: 0.89 }, { x: 0.36, y: 0.89 }, { x: 0.58, y: 0.89 }]
         },
         {
-          id: 'SECURITY_GATE', title: 'SECURITY GERBANG OFFICE',
-          sub: 'Pos Penjagaan Gerbang Utama',
+          id: 'SECURITY_GATE', title: 'GERBANG & 2 SECURITY', sub: 'Pos Penjagaan Gerbang Hulu Sungai_Wh',
           x: 0.765, y: 0.775, w: 0.22, h: 0.20, floor: '#2D1418', wall: '#F43F5E',
           furniture: 'GATE_POST',
-          slots: [{ x: 0.875, y: 0.89 }]
+          slots: [{ x: 0.82, y: 0.89 }, { x: 0.92, y: 0.89 }]
         }
       ]
     }
   };
 
   // =========================================================================
-  // 2. HELPER DATA, MEMORY STREAM & OPTIONAL FREE GEMINI LLM
+  // 2. HELPER KOORDINAT GPS ASLI, JAM KERJA, MEMORY STREAM & GEMINI LLM
   // =========================================================================
   function toTitleCase(str) {
     return String(str || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).trim();
@@ -276,6 +275,41 @@
     return Number.isFinite(n) ? n : 0;
   }
 
+  function calcDistanceMeters(lat1, lon1, lat2, lon2) {
+    if (!lat1 || !lon1 || !lat2 || !lon2) return 0;
+    const R = 6371000;
+    const toRad = d => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function findNearestOutletForCoords(lat, lng, regionCode = '') {
+    if (!lat || !lng || typeof state === 'undefined' || !Array.isArray(state.outlets) || state.outlets.length === 0) {
+      return null;
+    }
+    let best = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < state.outlets.length; i++) {
+      const o = state.outlets[i];
+      const oLat = Number(o.lat || o.latitude || 0);
+      const oLng = Number(o.lng || o.longitude || 0);
+      if (!oLat || !oLng) continue;
+      const d = calcDistanceMeters(lat, lng, oLat, oLng);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { name: toTitleCase(o.cust_name || o.name || o.Customer_Name || 'Outlet'), code: o.cust_code || o.code || '-', distM: Math.round(d) };
+      }
+    }
+    return best && bestDist <= 1500 ? best : null;
+  }
+
+  function isWithinWorkingHours() {
+    const mins = Math.floor(simState.simClockMinutes) % (24 * 60);
+    return mins >= 8 * 60 && mins <= 17 * 60; // 08:00 - 17:00 WITA
+  }
+
   function loadMemoriesFromStorage() {
     try {
       const raw = localStorage.getItem(MEMORY_STORAGE_KEY);
@@ -287,7 +321,7 @@
     if (!simState.memories[agentId]) simState.memories[agentId] = [];
     const time = formatSimClock();
     simState.memories[agentId].unshift({ time, type, text });
-    if (simState.memories[agentId].length > 25) simState.memories[agentId].pop();
+    if (simState.memories[agentId].length > 30) simState.memories[agentId].pop();
     try { localStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(simState.memories)); } catch (_) {}
   }
 
@@ -300,13 +334,16 @@
 
   function getShiftPhaseInfo() {
     const mins = Math.floor(simState.simClockMinutes) % (24 * 60);
+    if (mins < 8 * 60 || mins > 17 * 60) {
+      return { tint: 'rgba(15, 23, 42, 0.22)', badge: '🌙 Di Luar Jam Kerja (Semua Tim di Kantor/WH)', isWorkTime: false };
+    }
     if (mins < 10 * 60) {
-      return { label: 'MORNING BRIEFING & LOADING', tint: 'rgba(56, 189, 248, 0.06)', badge: '🌅 08:00–10:00 Morning Briefing' };
+      return { tint: 'rgba(56, 189, 248, 0.04)', badge: '🌅 Jam Kerja • Morning Briefing & Field Start', isWorkTime: true };
     }
     if (mins < 15 * 60) {
-      return { label: 'PEAK MARKET EXECUTION', tint: 'rgba(251, 191, 36, 0.05)', badge: '☀️ 10:00–15:00 Field Execution' };
+      return { tint: 'rgba(251, 191, 36, 0.03)', badge: '☀️ Jam Kerja • Field Outlet Visit & Execution', isWorkTime: true };
     }
-    return { label: 'AFTERNOON CLOSING & STOCK AUDIT', tint: 'rgba(168, 85, 247, 0.08)', badge: '🌆 15:00–17:30 Closing & Audit' };
+    return { tint: 'rgba(168, 85, 247, 0.06)', badge: '🌆 Jam Kerja • Afternoon Closing & Evaluation', isWorkTime: true };
   }
 
   function getFreeGeminiApiKey() {
@@ -316,7 +353,7 @@
   window.promptFreeGeminiKey = function () {
     const cur = getFreeGeminiApiKey();
     const input = window.prompt(
-      'Opsional: Masukkan Gemini API Key gratis dari Google AI Studio (disimpan sementara di sessionStorage browser Anda saja):',
+      'Masukkan Gemini API Key gratis dari Google AI Studio (disimpan sementara di sessionStorage browser Anda saja, kosongkan untuk mode Smallville Built-in):',
       cur
     );
     if (input === null) return;
@@ -331,7 +368,7 @@
     const el = document.getElementById('wfBrainModeBadge');
     if (!el) return;
     const hasKey = Boolean(getFreeGeminiApiKey());
-    el.textContent = hasKey ? '🧠 Gemini LLM Active' : '⚡ Smallville Engine (Free)';
+    el.textContent = hasKey ? '🧠 Gemini LLM Active (Real-Time)' : '⚡ Smallville Engine (Free)';
   }
 
   async function callFreeGeminiForAgent(agent, userMessage) {
@@ -339,17 +376,22 @@
     if (!apiKey) return null;
 
     const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
-    const recentMem = (simState.memories[agent.id] || []).slice(0, 4).map(m => `- [${m.time}] ${m.text}`).join('\n');
+    const recentMem = (simState.memories[agent.id] || []).slice(0, 5).map(m => `- [${m.time} | ${m.type}] ${m.text}`).join('\n');
 
-    const prompt = `Kamu adalah ${agent.name}, jabatan ${agent.position} (${agent.teamLabel || agent.wh}) di ${agent.wh}, Region ${agent.region}.
-Ruanganmu saat ini: ${agent.currentRoom}. Kepribadian: ${agent.trait}.
-KPI Riil: CM=${Math.round(agent.cm)}, EC=${Math.round(agent.ec)}, %EC=${agent.pctEc}%, Volume=${Math.round(agent.volPack)} Pack, Dropsize=${agent.dropsize.toFixed(1)} Pack/EC.
-Stok Gudang ${agent.wh}: ${Math.round(stk.pack)} Pack (${stk.bio.toFixed(2)} Bio), SKU utama ${stk.topBrand}.
-Ingatan terakhir:
+    const prompt = `Kamu adalah ${agent.name}, jabatan ${agent.position} di ${agent.wh} (Region ${agent.region}${agent.teamLabel ? ', ' + agent.teamLabel : ''}).
+Status GPS & Kehadiran saat ini: ${agent.isOutInField ? `SEDANG DI LAPANGAN (Live Map Tracking, koordinat ${agent.gpsLat.toFixed(5)}, ${agent.gpsLng.toFixed(5)}, ${agent.nearestOutlet ? 'dekat outlet ' + agent.nearestOutlet.name : 'area rute ' + agent.region})` : `BERADA DI KANTOR (${agent.currentRoom})`}.
+Kepribadian: ${agent.trait}.
+Data KPI Riil: CM=${Math.round(agent.cm)}, EC=${Math.round(agent.ec)}, Strike Rate %EC=${agent.pctEc}%, Volume=${Math.round(agent.volPack)} Pack, Dropsize=${agent.dropsize.toFixed(1)} Pack/EC.
+Kondisi Gudang ${agent.wh}: Stok ${Math.round(stk.pack)} Pack (${stk.bio.toFixed(2)} Bio), SKU utama ${stk.topBrand}.
+Riwayat Ingatan (Memory Stream):
 ${recentMem || '- Baru memulai aktivitas'}
 
-User bertanya: "${userMessage}"
-Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan data riil di atas (maksimal 2-3 kalimat).`;
+Pertanyaan langsung dari atasan/user: "${userMessage}"
+
+Instruksi Penting:
+- Jawablah LANGSUNG dan SPESIFIK sesuai apa yang ditanyakan user (jangan menjawab pakai kalimat template umum).
+- Analisis penyebab, kendala, highlight, atau rencana tindakan berdasarkan angka data riil di atas.
+- Gunakan Bahasa Indonesia yang natural, cerdas, dan profesional (maksimal 3 kalimat).`;
 
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
@@ -357,7 +399,7 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 180 }
+          generationConfig: { temperature: 0.75, maxOutputTokens: 240 }
         })
       });
       if (!res.ok) return null;
@@ -367,7 +409,7 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
   }
 
   // =========================================================================
-  // 3. MUAT SELURUH KARAKTER DARI ORGANIZATION STRUCTURE & DATA RIIL Q-MAPS
+  // 3. MUAT PERSONEL & KOORDINAT GPS ASLI DARI LVL / USER MANAGEMENT
   // =========================================================================
   function classifyBanjarmasinTeam(leaderRaw, posRaw, nameRaw) {
     const up = `${leaderRaw} ${posRaw} ${nameRaw}`.toUpperCase();
@@ -385,8 +427,24 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
     if (simState.dataLoaded) return;
 
     const rawPeople = [];
+    const liveGpsByNik = {};
 
-    // 1. Baca dari Google Sheet Organization Structure (Tab: Lvl)
+    // 1. Ambil status Online & Koordinat GPS asli dari /api/org-structure (User Management)
+    try {
+      const apiRes = await fetch('https://ktng.asia/api/org-structure');
+      const apiJson = await apiRes.json();
+      const apiUsers = Array.isArray(apiJson) ? apiJson : (apiJson?.users || apiJson?.rows || []);
+      apiUsers.forEach(u => {
+        const nik = String(u.nik || '').trim();
+        const lat = parseNum(u.lat || u.latitude);
+        const lng = parseNum(u.lng || u.longitude);
+        const statusStr = String(u.status || u.in_out || '').toUpperCase();
+        const isOnline = statusStr === 'IN' || statusStr === 'ONLINE' || statusStr === 'ACTIVE' || Boolean(u.is_online);
+        if (nik) liveGpsByNik[nik] = { lat, lng, isOnline };
+      });
+    } catch (_) {}
+
+    // 2. Baca struktur lengkap dari Google Sheet Lvl
     try {
       const gvizUrl = `https://docs.google.com/spreadsheets/d/${ROUTING_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
       const res = await fetch(gvizUrl, { cache: 'no-store' });
@@ -403,6 +461,9 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
         const idxNik = cols.findIndex(h => h === 'NIK' || h === 'NIK SR');
         const idxName = cols.findIndex(h => h === 'NAME SR' || h === 'NAME' || h === 'NAMA SR');
         const idxLeader = cols.findIndex(h => h === 'LEADER' || h === 'SPV' || h === 'ATASAN');
+        const idxLat = cols.findIndex(h => h === 'LAT' || h === 'LATITUDE');
+        const idxLng = cols.findIndex(h => h === 'LNG' || h === 'LON' || h === 'LONGITUDE');
+        const idxStatus = cols.findIndex(h => h === 'STATUS' || h === 'IN-OUT' || h === 'IN_OUT');
 
         rows.forEach(r => {
           const c = r.c || [];
@@ -419,12 +480,27 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
           const leader = val(idxLeader, 6);
 
           if (!name || name === '-' || name.toUpperCase().includes('BACKUP') || name.toUpperCase().includes('VACANT')) return;
-          rawPeople.push({ id: nik || `${wh}_${name}`, nik, name, wh, region: reg, position: pos, leader });
+
+          const sheetLat = idxLat !== -1 ? parseNum(val(idxLat, -1)) : 0;
+          const sheetLng = idxLng !== -1 ? parseNum(val(idxLng, -1)) : 0;
+          const sheetStatus = idxStatus !== -1 ? val(idxStatus, -1).toUpperCase() : '';
+          const liveGps = liveGpsByNik[nik] || {};
+
+          const gpsLat = liveGps.lat || sheetLat || 0;
+          const gpsLng = liveGps.lng || sheetLng || 0;
+          const isOnline = liveGps.isOnline !== undefined
+            ? liveGps.isOnline
+            : (sheetStatus === 'IN' || sheetStatus === 'ACTIVE' || sheetStatus === 'ONLINE');
+
+          rawPeople.push({
+            id: nik || `${wh}_${name}`,
+            nik, name, wh, region: reg, position: pos, leader,
+            gpsLat, gpsLng, isOnline
+          });
         });
       }
     } catch (_) {}
 
-    // 2. Pastikan seluruh personel wajib yang disebutkan user selalu terpasang rapi di masing-masing WH
     const ensurePerson = (wh, name, position, region = '-', leader = '') => {
       const exists = rawPeople.some(p => p.wh === wh && p.name.toUpperCase().includes(name.toUpperCase()));
       if (!exists) {
@@ -435,12 +511,15 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
           wh,
           region,
           position: position.toUpperCase(),
-          leader
+          leader,
+          gpsLat: 0,
+          gpsLng: 0,
+          isOnline: false
         });
       }
     };
 
-    // Wajib Banjarmasin_Wh
+    // Personel Wajib per Warehouse
     ensurePerson('Banjarmasin_Wh', 'Ridwan Yanuar', 'AREA MANAGER', 'AMO');
     ensurePerson('Banjarmasin_Wh', 'Muslimah', 'ADMIN SALES', 'ADM');
     ensurePerson('Banjarmasin_Wh', 'Noor Aida', 'ADMIN SALES', 'ADM');
@@ -449,25 +528,25 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
     ensurePerson('Banjarmasin_Wh', 'Muhammad Fauzan', 'SPV-RT', 'TIM-2', 'Muhammad Fauzan');
     ensurePerson('Banjarmasin_Wh', 'Aditiya', 'SPV-RT', 'TIM-3', 'Aditiya');
     ensurePerson('Banjarmasin_Wh', 'Irvan Saputra', 'FMS', 'TIM-4', 'Irvan Saputra');
-    ensurePerson('Banjarmasin_Wh', 'Sarmansyah', 'ADMIN WAREHOUSE', 'WH-BJM');
-    ensurePerson('Banjarmasin_Wh', 'Supandi', 'HELPER GUDANG', 'WH-BJM');
-    ensurePerson('Banjarmasin_Wh', 'Security Gerbang Bjm', 'SECURITY', 'GATE');
+    ensurePerson('Banjarmasin_Wh', 'Sarmansyah', 'ADMIN WAREHOUSE', 'KA_WH / GT_WH');
+    ensurePerson('Banjarmasin_Wh', 'Supandi', 'HELPER GUDANG', 'KA_WH / GT_WH');
+    ensurePerson('Banjarmasin_Wh', 'Security 1 Bjm', 'SECURITY', 'GATE-1');
+    ensurePerson('Banjarmasin_Wh', 'Security 2 Bjm', 'SECURITY', 'GATE-2');
 
-    // Wajib Batulicin_Wh
-    ensurePerson('Batulicin_Wh', 'HOD Batulicin', 'HOD', 'BTL');
-    ensurePerson('Batulicin_Wh', 'Admin Sales Batulicin', 'ADMIN SALES', 'ADM-BTL');
-    ensurePerson('Batulicin_Wh', 'Admin Gudang Batulicin', 'ADMIN WAREHOUSE', 'WH-BTL');
-    ensurePerson('Batulicin_Wh', 'Driver Batulicin', 'DRIVER', 'DRV-BTL');
-    ensurePerson('Batulicin_Wh', 'Security Gerbang Btl', 'SECURITY', 'GATE');
+    ensurePerson('Batulicin_Wh', 'Edy Kusuma', 'HOD', 'BTL');
+    ensurePerson('Batulicin_Wh', 'Admin Sales & Mkt Btl', 'ADMIN SALES & MARKETING', 'ADM-BTL');
+    ensurePerson('Batulicin_Wh', 'Admin Gudang Btl', 'ADMIN WAREHOUSE', 'WH-BTL');
+    ensurePerson('Batulicin_Wh', 'Security 1 Btl', 'SECURITY', 'GATE-1');
+    ensurePerson('Batulicin_Wh', 'Security 2 Btl', 'SECURITY', 'GATE-2');
 
-    // Wajib Hulu Sungai_Wh
-    ensurePerson('Hulu Sungai_Wh', 'HOD Hulu Sungai', 'HOD', 'HSS');
-    ensurePerson('Hulu Sungai_Wh', 'SPV-RT Hulu Sungai', 'SPV-RT', 'HSS');
-    ensurePerson('Hulu Sungai_Wh', 'Admin Sales Hulu Sungai', 'ADMIN SALES', 'ADM-HSS');
-    ensurePerson('Hulu Sungai_Wh', 'Admin Gudang Hulu Sungai', 'ADMIN WAREHOUSE', 'WH-HSS');
-    ensurePerson('Hulu Sungai_Wh', 'Security Gerbang Hss', 'SECURITY', 'GATE');
+    ensurePerson('Hulu Sungai_Wh', 'Haris Afriani', 'HOD', 'HSS');
+    ensurePerson('Hulu Sungai_Wh', 'M Sandi', 'SPV-RT', 'HSS');
+    ensurePerson('Hulu Sungai_Wh', 'Admin Sales & Mkt Hss', 'ADMIN SALES & MARKETING', 'ADM-HSS');
+    ensurePerson('Hulu Sungai_Wh', 'Admin Gudang Hss', 'ADMIN WAREHOUSE', 'WH-HSS');
+    ensurePerson('Hulu Sungai_Wh', 'Security 1 Hss', 'SECURITY', 'GATE-1');
+    ensurePerson('Hulu Sungai_Wh', 'Security 2 Hss', 'SECURITY', 'GATE-2');
 
-    // 3. Muat KPI CM EC & Dep. Stock
+    // KPI CM EC & Dep. Stock
     const srMetrics = {};
     try {
       const gvizCm = `https://docs.google.com/spreadsheets/d/${CM_EC_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Sheet1&headers=1&_t=${Date.now()}`;
@@ -518,61 +597,106 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
     } catch (_) {}
     simState.whMetrics = whStock;
 
-    // 4. Penempatan Karakter ke Ruangan Masing-Masing per Warehouse
     const traits = ['Analitis & Teliti', 'Agresif Kejar Target', 'Komunikatif & Persuasif', 'Taktis & Cekatan', 'Disiplin Prosedur'];
     const hairPalette = ['#0F172A', '#3E2723', '#1E293B', '#4A2C2A', '#111827'];
     const skinPalette = ['#FDE68A', '#FCD34D', '#FDBA74', '#E5B887'];
 
-    ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'].forEach(whName => {
+    SLIDE_WAREHOUSES.forEach(whInfo => {
+      const whName = whInfo.id;
       const layout = WH_LAYOUTS[whName];
-      const members = rawPeople.filter(p => p.wh === whName);
+      const rawWhMembers = rawPeople.filter(p => p.wh === whName);
+
+      let driverCounter = 0;
+      let securityCount = 0;
+      let adminCount = 0;
+
+      const validMembers = rawWhMembers.filter(u => {
+        const posUp = u.position.toUpperCase();
+        const nameUp = u.name.toUpperCase();
+
+        if (whName !== 'Banjarmasin_Wh' && posUp.includes('HELPER')) return false;
+
+        if (whName === 'Batulicin_Wh' && (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS') || posUp.includes('LEADER'))) {
+          return nameUp.includes('EDY KUSUMA');
+        }
+
+        if (whName === 'Hulu Sungai_Wh' && (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS') || posUp.includes('LEADER'))) {
+          return nameUp.includes('HARIS AFRIANI') || nameUp.includes('SANDI');
+        }
+
+        if ((whName === 'Batulicin_Wh' || whName === 'Hulu Sungai_Wh') && posUp.includes('ADMIN') && !posUp.includes('WAREHOUSE') && !posUp.includes('GUDANG')) {
+          if (adminCount >= 1) return false;
+          adminCount++;
+          u.position = 'ADMIN SALES & MARKETING';
+          return true;
+        }
+
+        if (posUp.includes('SECURITY')) {
+          if (securityCount >= 2) return false;
+          securityCount++;
+          return true;
+        }
+
+        return true;
+      });
+
       const roomSlotIdx = {};
       const teamSlotIdx = { TIM1: 0, TIM2: 0, TIM3: 0, TIM4: 0 };
       let fallbackTeamCycle = 0;
 
-      simState.agentsByWh[whName] = members.map((u, idx) => {
+      simState.agentsByWh[whName] = validMembers.map((u, idx) => {
         const posUp = u.position.toUpperCase();
         const nameUp = u.name.toUpperCase();
         const kpi = srMetrics[u.nik] || srMetrics[u.region] || { cm: 95, ec: 84, pack: 1450 };
         const pctEc = kpi.cm > 0 ? Math.round((kpi.ec / kpi.cm) * 100) : 86;
         const dropsize = kpi.ec > 0 ? (kpi.pack / kpi.ec) : 16;
 
-        let targetRoomId = 'SALES_ROOM';
+        // Cek jarak GPS asli terhadap titik Warehouse
+        const distFromWh = (u.gpsLat && u.gpsLng)
+          ? calcDistanceMeters(u.gpsLat, u.gpsLng, whInfo.lat, whInfo.lng)
+          : 0;
+        const nearestOutlet = findNearestOutletForCoords(u.gpsLat, u.gpsLng, u.region);
+
+        // Hanya SR / Driver / MD yang bisa bertugas di luar kantor (On Field) jika GPS di luar radius WH (>300m) & Active & Jam Kerja
+        const isFieldRole = posUp.includes('SR') || posUp.includes('MD') || posUp.includes('MO') || posUp.includes('DRIVER');
+        const isOutsideWhCoords = distFromWh > 300;
+        const isOutInField = isFieldRole && u.isOnline && isOutsideWhCoords && isWithinWorkingHours();
+
+        let officeRoomId = 'SALES_ROOM';
         let shirtColor = '#10B981';
         let teamInfo = null;
 
         if (posUp.includes('AREA MANAGER') || nameUp.includes('RIDWAN')) {
-          targetRoomId = 'AM_ROOM';
+          officeRoomId = 'AM_ROOM';
           shirtColor = '#0284C7';
         } else if (posUp.includes('SECURITY')) {
-          targetRoomId = 'SECURITY_GATE';
+          officeRoomId = 'SECURITY_GATE';
           shirtColor = '#E11D48';
-        } else if (posUp.includes('WAREHOUSE') || posUp.includes('HELPER') || nameUp.includes('SARMANSYAH') || nameUp.includes('SUPANDI')) {
-          targetRoomId = 'WAREHOUSE_ROOM';
-          shirtColor = '#7C3AED';
+        } else if (posUp.includes('WAREHOUSE') || posUp.includes('GUDANG') || posUp.includes('HELPER') || nameUp.includes('SARMANSYAH') || nameUp.includes('SUPANDI')) {
+          officeRoomId = 'WAREHOUSE_ROOM';
+          shirtColor = posUp.includes('HELPER') ? '#A855F7' : '#7C3AED';
         } else if (posUp.includes('ADMIN') || nameUp.includes('MUSLIMAH') || nameUp.includes('NOOR AIDA') || nameUp.includes('WIWIT')) {
-          targetRoomId = 'ADMIN_ROOM';
+          officeRoomId = 'ADMIN_ROOM';
           shirtColor = '#EC4899';
-        } else if (posUp.includes('DRIVER') && whName === 'Batulicin_Wh') {
-          targetRoomId = 'RUANG_TAMU';
-          shirtColor = '#38BDF8';
+        } else if (posUp.includes('DRIVER')) {
+          const mod = driverCounter % 3;
+          driverCounter++;
+          if (mod === 0) officeRoomId = 'RUANG_TAMU';
+          else if (mod === 1) officeRoomId = whName === 'Banjarmasin_Wh' ? 'PARKING_VAN' : 'PARKING_ALL';
+          else officeRoomId = 'SALES_ROOM';
+          shirtColor = '#0EA5E9';
         } else {
-          targetRoomId = 'SALES_ROOM';
-          if (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS')) {
-            shirtColor = '#2563EB';
-          } else if (posUp.includes('DRIVER')) {
-            shirtColor = '#0EA5E9';
-          } else if (posUp.includes('MD') || posUp.includes('MO')) {
-            shirtColor = '#D97706';
-          } else {
-            shirtColor = '#059669';
-          }
+          officeRoomId = 'SALES_ROOM';
+          if (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS')) shirtColor = '#2563EB';
+          else if (posUp.includes('MD') || posUp.includes('MO')) shirtColor = '#D97706';
+          else shirtColor = '#059669';
         }
 
-        const room = layout.rooms.find(r => r.id === targetRoomId) || layout.rooms[0];
+        const activeRoomId = isOutInField ? 'FIELD_LIVE_ZONE' : officeRoomId;
+        const room = layout.rooms.find(r => r.id === activeRoomId) || layout.rooms[0];
         let slot = room.slots[0];
 
-        if (whName === 'Banjarmasin_Wh' && targetRoomId === 'SALES_ROOM' && room.teamSlots) {
+        if (!isOutInField && whName === 'Banjarmasin_Wh' && activeRoomId === 'SALES_ROOM' && room.teamSlots) {
           teamInfo = classifyBanjarmasinTeam(u.leader, u.position, u.name);
           if (!teamInfo) {
             const keys = ['TIM1', 'TIM2', 'TIM3', 'TIM4'];
@@ -589,29 +713,35 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
           const tSlots = room.teamSlots[teamInfo.key];
           slot = tSlots[teamSlotIdx[teamInfo.key] % tSlots.length];
           teamSlotIdx[teamInfo.key]++;
+        } else if (!isOutInField && whName === 'Banjarmasin_Wh' && activeRoomId === 'WAREHOUSE_ROOM') {
+          slot = nameUp.includes('SUPANDI') ? room.slots[1] : room.slots[0];
         } else {
-          const curIdx = roomSlotIdx[targetRoomId] || 0;
+          const curIdx = roomSlotIdx[activeRoomId] || 0;
           slot = room.slots[curIdx % room.slots.length];
-          roomSlotIdx[targetRoomId] = curIdx + 1;
+          roomSlotIdx[activeRoomId] = curIdx + 1;
         }
 
         let mood = 'HAPPY';
-        if (targetRoomId === 'WAREHOUSE_ROOM' && (whStock[whName]?.pack || 0) < 4000) mood = 'STRESSED';
-        else if (targetRoomId === 'SALES_ROOM' && pctEc < 72) mood = 'STRESSED';
-        else if (targetRoomId === 'SALES_ROOM' && pctEc < 85) mood = 'FOCUSED';
+        if (officeRoomId === 'WAREHOUSE_ROOM' && (whStock[whName]?.pack || 0) < 4000) mood = 'STRESSED';
+        else if (pctEc < 72) mood = 'STRESSED';
+        else if (pctEc < 85) mood = 'FOCUSED';
 
         return {
           ...u,
-          teamLabel: teamInfo ? teamInfo.label : '',
-          homeRoomId: targetRoomId,
+          teamLabel: teamInfo ? teamInfo.label : (posUp.includes('MD') ? 'Koordinasi Marketing (Irvan Saputra)' : ''),
+          officeRoomId,
+          homeRoomId: activeRoomId,
           currentRoom: room.title,
+          distFromWh: Math.round(distFromWh),
+          nearestOutlet,
+          isOutInField,
           x: slot.x,
           y: slot.y,
           homeX: slot.x,
           homeY: slot.y,
           targetX: slot.x,
           targetY: slot.y,
-          speed: 0.025,
+          speed: 0.022,
           walkPhase: idx * 0.9,
           shirtColor,
           hairColor: hairPalette[idx % hairPalette.length],
@@ -623,16 +753,13 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
           volPack: kpi.pack,
           dropsize,
           mood,
-          speechText: '',
-          speechTimer: 0,
-          isPausedForChat: false,
-          nextThinkIn: 1.5 + (idx % 6) * 0.9
+          speechText: ''
         };
       });
     });
 
     simState.dataLoaded = true;
-    pushSimLog('SYSTEM', `Seluruh personel Organization Structure dimuat ke 3 Slide Warehouse (${SLIDE_WAREHOUSES.map(s => `${s.short}: ${simState.agentsByWh[s.id].length}`).join(' • ')}).`);
+    pushSimLog('SYSTEM', `Sinkronisasi GPS & Org Structure selesai. Karakter dengan GPS di luar WH otomatis tampil di Zona Live Map Tracking.`);
   }
 
   function pushSimLog(actor, msg) {
@@ -643,256 +770,307 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
   }
 
   // =========================================================================
-  // 4. GENERATIVE DIALOGUE & PERGERAKAN REALISTIS SESUAI FUNGSI TUGAS
+  // 4. DISKUSI KANTOR REALISTIS (PENCAPAIAN, KENDALA, HIGHLIGHT, ISSUE, PLAN)
   // =========================================================================
-  function generateRealisticSpeech(agent, neighbor = null) {
+  function generateStructuredOfficeSpeech(agent, topicType) {
     if (agent.customDirective) {
-      return `Siap laksanakan: ${agent.customDirective}!`;
+      return `Fokus instruksi: ${agent.customDirective}`;
     }
 
     const pos = agent.position.toUpperCase();
-    const nameUp = agent.name.toUpperCase();
     const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
 
-    if (pos.includes('AREA MANAGER') || nameUp.includes('RIDWAN')) {
-      return neighbor
-        ? `${neighbor.name.split(' ')[0]}, pastikan 4C & target EOM ${agent.wh} tercapai hari ini!`
-        : `Review dashboard 4C: Kawal %EC tiap tim & kesiapan stok PC 2026/2027.`;
+    if (agent.isOutInField) {
+      const outletStr = agent.nearestOutlet
+        ? `di outlet ${agent.nearestOutlet.name} (${agent.nearestOutlet.distM}m)`
+        : `di area rute ${agent.region} (${(agent.distFromWh / 1000).toFixed(1)} km dari WH)`;
+      return `[LIVE MAP] ${agent.name} sedang kunjungan lapangan ${outletStr} • %EC ${agent.pctEc}%`;
     }
-    if (pos.includes('SECURITY')) {
-      return neighbor
-        ? `Selamat bertugas ${neighbor.name.split(' ')[0]}, surat jalan & armada terpantau aman!`
-        : `Pos Gerbang ${agent.wh}: Cek keluar-masuk Van SR, Motor SR & dokumen DO.`;
-    }
-    if (pos.includes('WAREHOUSE') || pos.includes('HELPER') || nameUp.includes('SARMANSYAH') || nameUp.includes('SUPANDI')) {
-      return neighbor
-        ? `${neighbor.name.split(' ')[0]}, tolong bantu cek tumpukan palet ${stk.topBrand} PC 2026 dulu!`
-        : `Gudang ${agent.wh}: Stok fisik ${Math.round(stk.pack).toLocaleString('id-ID')} Pack (${stk.bio.toFixed(1)} Bio) siap muat.`;
-    }
-    if (pos.includes('ADMIN') || nameUp.includes('MUSLIMAH') || nameUp.includes('NOOR AIDA') || nameUp.includes('WIWIT')) {
-      return neighbor
-        ? `${neighbor.name.split(' ')[0]}, rekap SO & faktur penjualan sudah sinkron dengan gudang.`
-        : `Verifikasi SO, input arsip penjualan & cek limit kredit outlet ${agent.wh}.`;
-    }
-    if (pos.includes('DRIVER')) {
-      return neighbor
-        ? `Armada Van siap berangkat kirim orderan ke rute ${neighbor.region}!`
-        : `Cek muatan Van distribusi & kesiapan pengiriman ke outlet WS/NON WS.`;
-    }
-    if (pos.includes('MD') || pos.includes('MO') || nameUp.includes('IRVAN')) {
-      return neighbor
-        ? `Materi POSM & display SKU baru NPL siap dipasang di rute ${neighbor.region}!`
-        : `Fokus branding outlet & pemerataan distribusi SKU baru NPL di lapangan.`;
-    }
-    if (pos.includes('HOD') || pos.includes('SPV') || pos.includes('FMS')) {
-      return neighbor
-        ? `${neighbor.name.split(' ')[0]}, kejar konversi EC (${neighbor.pctEc}%) & dropsize di ${neighbor.region}!`
-        : `Briefing ${agent.teamLabel || agent.wh}: Fokus closing order WS & outlet aktif.`;
-    }
-
-    // Salesman (SR-WS / SR-RT)
-    return neighbor
-      ? `Rute ${agent.region} %EC ${agent.pctEc}% (Dropsize ${agent.dropsize.toFixed(1)} Pk), lanjut tawar NPL!`
-      : `Kunjungan rute ${agent.region}: Target ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack (%EC ${agent.pctEc}%).`;
-  }
-
-  function generateOfflineReplyToUser(agent, qRaw) {
-    const q = String(qRaw || '').toLowerCase();
-    const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
-    const pos = agent.position.toUpperCase();
 
     if (pos.includes('SECURITY')) {
-      return `Lapor Pak/Bu! Saya ${agent.name} berjaga di Gerbang Office ${agent.wh}. Seluruh armada Van & Motor SR keluar-masuk sesuai jadwal dan surat jalan sudah diperiksa.`;
+      return `[SECURITY] Pos Gerbang ${agent.wh}: Armada Van & Motor SR terkendali, surat jalan terverifikasi.`;
     }
-    if (pos.includes('WAREHOUSE') || pos.includes('HELPER')) {
-      return `Siap Pak/Bu! Saya ${agent.name} di Warehouse Room ${agent.wh}. Total stok saat ini ${Math.round(stk.pack).toLocaleString('id-ID')} Pack (${stk.bio.toFixed(2)} Bio), prioritas pengeluaran tetap FIFO PC 2026.`;
+
+    if (pos.includes('WAREHOUSE') || pos.includes('GUDANG') || pos.includes('HELPER')) {
+      if (topicType === 'PENCAPAIAN') return `[PENCAPAIAN] Bongkar muat ${agent.wh} lancar, stok siap ${Math.round(stk.pack).toLocaleString('id-ID')} Pk (${stk.bio.toFixed(1)} Bio).`;
+      if (topicType === 'KENDALA') return `[KENDALA] Perlu sinkronisasi jadwal muat pagi agar Van SR tidak antre lama di loading dock.`;
+      if (topicType === 'ISSUE') return `[ISSUE] Cek ketat pemisahan stok sekat KA_WH & GT_WH serta prioritas keluar PC 2026.`;
+      return `[PLAN] Siapkan palet ${stk.topBrand} lebih awal sebelum jam keberangkatan rute pagi.`;
     }
+
     if (pos.includes('ADMIN')) {
-      return `Halo Pak/Bu, saya ${agent.name} di Admin Room ${agent.wh}. Seluruh administrasi SO, faktur, dan arsip penjualan hari ini sudah terproses rapi.`;
+      if (topicType === 'PENCAPAIAN') return `[PENCAPAIAN] Faktur & SO ${agent.wh} terinput 100%, selisih administrasi nol.`;
+      if (topicType === 'KENDALA') return `[KENDALA] Beberapa order sore masuk mendekati cut-off closing SO gudang.`;
+      return `[PLAN] Percepat validasi limit kredit outlet WS agar DO pagi langsung terbit.`;
     }
-    if (q.includes('stok') || q.includes('gudang')) {
-      return `Untuk ${agent.wh}, stok gudang tercatat ${Math.round(stk.pack).toLocaleString('id-ID')} Pack (${stk.topBrand}). Koordinasi dengan tim gudang berjalan lancar.`;
+
+    // Salesman, SPV, HOD, Area Manager di dalam Kantor
+    if (topicType === 'PENCAPAIAN') {
+      return `[PENCAPAIAN] ${agent.region}: Realisasi ${Math.round(agent.volPack).toLocaleString('id-ID')} Pk dengan %EC ${agent.pctEc}% & Dropsize ${agent.dropsize.toFixed(1)} Pk.`;
     }
-    return `Siap Pak/Bu! Saya ${agent.name} (${agent.position}${agent.teamLabel ? ' • ' + agent.teamLabel : ''} • Reg ${agent.region}). Strike rate saya %EC ${agent.pctEc}% dengan volume ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack (Dropsize ${agent.dropsize.toFixed(1)} Pk).`;
+    if (topicType === 'KENDALA') {
+      return agent.pctEc < 85
+        ? `[KENDALA] ${agent.region}: Konversi order baru ${agent.pctEc}%, beberapa outlet menahan stok karena perputaran melambat.`
+        : `[KENDALA] ${agent.region}: Persaingan harga di outlet ritel NON WS perlu dukungan program display.`;
+    }
+    if (topicType === 'HIGHLIGHT') {
+      return `[HIGHLIGHT] SKU ${stk.topBrand} & saluran WS menjadi penopang utama volume ${agent.wh} minggu ini.`;
+    }
+    if (topicType === 'ISSUE') {
+      return `[ISSUE] Outlet dormant di ${agent.region} (${Math.max(0, Math.round(agent.cm - agent.ec))} kunjungan tanpa EC) harus segera di-follow up.`;
+    }
+    return `[ACTION PLAN] Fokus kunjungan ulang outlet potensial di ${agent.region} & wajib tawar SKU NPL di setiap EC!`;
   }
 
+  // =========================================================================
+  // 5. MESIN PEMIKIR REAL-TIME (MENJAWAB SPESIFIK SESUAI PERTANYAAN USER)
+  // =========================================================================
+  function synthesizeRealTimeAnalyticalReply(agent, userQuery) {
+    const q = String(userQuery || '').trim();
+    const ql = q.toLowerCase();
+    const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
+    const noEcCount = Math.max(0, Math.round(agent.cm - agent.ec));
+    const mems = simState.memories[agent.id] || [];
+
+    // 1. Jika user menanyakan LOKASI / POSISI / GPS / LIVE MAP
+    if (ql.includes('dimana') || ql.includes('di mana') || ql.includes('posisi') || ql.includes('lokasi') || ql.includes('gps') || ql.includes('map')) {
+      if (agent.isOutInField) {
+        const locDetail = agent.nearestOutlet
+          ? `tepat di sekitar outlet ${agent.nearestOutlet.name} (jarak ${agent.nearestOutlet.distM}m)`
+          : `berjarak ${(agent.distFromWh / 1000).toFixed(2)} km dari ${agent.wh}`;
+        return `Posisi GPS saya saat ini aktif di lapangan (${agent.gpsLat.toFixed(5)}, ${agent.gpsLng.toFixed(5)}), ${locDetail} di wilayah ${agent.region}. Saya sedang melakukan kunjungan rutin untuk mengejar target %EC.`;
+      }
+      const reason = !isWithinWorkingHours()
+        ? 'karena saat ini berada di luar jam kerja operasional (08:00–17:00)'
+        : (!agent.isOnline ? 'karena status shift saya sedang Non-Active/Offline' : 'karena titik GPS saya berada di area kantor');
+      return `Saat ini saya berada di dalam ${agent.currentRoom} (${agent.wh}) ${reason}. Saya memanfaatkannya untuk evaluasi rute ${agent.region} (%EC ${agent.pctEc}%).`;
+    }
+
+    // 2. Jika user menanyakan PENYEBAB / KENAPA / KENDALA / ISSUE
+    if (ql.includes('kenapa') || ql.includes('mengapa') || ql.includes('kendala') || ql.includes('issue') || ql.includes('masalah') || ql.includes('turun') || ql.includes('rendah')) {
+      if (agent.position.toUpperCase().includes('WAREHOUSE') || agent.position.toUpperCase().includes('HELPER')) {
+        return `Kendala utama di gudang ${agent.wh} saat ini adalah menjaga keseimbangan pengeluaran FIFO antara pita cukai PC 2026 dan PC 2027 pada ${Math.round(stk.pack).toLocaleString('id-ID')} Pack stok yang ada, terutama saat jam muat Van bersamaan.`;
+      }
+      const gapNote = noEcCount > 0
+        ? `dari ${Math.round(agent.cm)} kunjungan (CM) di ${agent.region}, terdapat ${noEcCount} outlet yang belum closing (EC saat ini ${Math.round(agent.ec)} / ${agent.pctEc}%) karena menunggu jatuh tempo faktur sebelumnya.`
+        : `seluruh kunjungan CM di ${agent.region} sudah terkonversi baik (%EC ${agent.pctEc}%), tantangan berikutnya adalah menaikkan dropsize dari ${agent.dropsize.toFixed(1)} Pack.`;
+      return `Analisis kendala di ${agent.region}: ${gapNote} Solusi yang saya jalankan adalah memprioritaskan penawaran paket bundling pada outlet ber-omzet cepat.`;
+    }
+
+    // 3. Jika user menanyakan RENCANA / PLAN / SOLUSI / STRATEGI / APA YANG DILAKUKAN
+    if (ql.includes('plan') || ql.includes('rencana') || ql.includes('solusi') || ql.includes('strategi') || ql.includes('tindakan') || ql.includes('gimana') || ql.includes('bagaimana')) {
+      const targetEc = Math.min(95, agent.pctEc + 8);
+      return `Action Plan konkret saya di ${agent.region} (${agent.wh}): (1) Mengonversi minimal 50% dari ${noEcCount} outlet CM yang tertunda untuk mendongkrak %EC dari ${agent.pctEc}% ke ${targetEc}%; (2) Menjaga dropsize minimal ${(agent.dropsize + 2).toFixed(1)} Pack melalui cross-selling ${stk.topBrand} & SKU NPL.`;
+    }
+
+    // 4. Jika user menanyakan STOK / GUDANG / PC 2026 / PC 2027
+    if (ql.includes('stok') || ql.includes('stock') || ql.includes('gudang') || ql.includes('pc') || ql.includes('barang')) {
+      return `Untuk ${agent.wh}, total stok depo tersedia ${Math.round(stk.pack).toLocaleString('id-ID')} Pack (${stk.bio.toFixed(2)} Bio) dengan SKU dominan ${stk.topBrand}. Dengan rata-rata serapan tim ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack, alokasi stok untuk rute ${agent.region} aman dan prioritas keluar tetap PC 2026.`;
+    }
+
+    // 5. Jika user menanyakan PENCAPAIAN / KPI / HASIL / HIGHLIGHT
+    if (ql.includes('capai') || ql.includes('kpi') || ql.includes('hasil') || ql.includes('highlight') || ql.includes('performa') || ql.includes('angka')) {
+      return `Highlight pencapaian saya di ${agent.region} (${agent.wh}): Volume terkumpul ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack dari ${Math.round(agent.ec)} EC (${Math.round(agent.cm)} CM, Strike Rate ${agent.pctEc}%) dengan rata-rata Dropsize ${agent.dropsize.toFixed(1)} Pack/EC.`;
+    }
+
+    // 6. Jika user menanyakan INGATAN / MEMORI / SEBELUMNYA
+    if (ql.includes('ingat') || ql.includes('memori') || ql.includes('tadi') || ql.includes('riwayat')) {
+      const prevDialog = mems.find(m => m.type === 'DIALOG' || m.type === 'DIRECTIVE');
+      return prevDialog
+        ? `Saya masih ingat catatan sebelumnya (${prevDialog.time}): "${prevDialog.text}". Saat ini saya menindaklanjutinya dengan fokus pada rute ${agent.region} (%EC ${agent.pctEc}%).`
+        : `Catatan awal shift saya hari ini: memantau produktivitas ${agent.region} (${Math.round(agent.volPack).toLocaleString('id-ID')} Pack) dan kesiapan stok ${agent.wh}.`;
+    }
+
+    // 7. Jawaban Kontekstual Dinamis Merujuk Langsung ke Topik Pertanyaan User
+    const cleanQuestion = q.replace(/[?]+$/, '');
+    return `Menanggapi pertanyaan Anda soal "${cleanQuestion}": Berdasarkan data aktual ${agent.region} (${agent.wh}), posisi saya berada di ${agent.isOutInField ? 'lapangan (Live Map)' : agent.currentRoom} dengan capaian ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack (%EC ${agent.pctEc}%). Fokus utama saya sekarang adalah mengamankan closing order harian dan menjaga ketersediaan ${stk.topBrand}.`;
+  }
+
+  // =========================================================================
+  // 6. SIMULATION LOOP (BALON OBROLAN BERGANTIAN + SYNC JAM KERJA)
+  // =========================================================================
   function stepSimulation(dt) {
-    // 4th Dimension: Jalankan waktu shift simulasi (1 detik nyata = 1 menit simulasi)
     simState.simClockMinutes += dt * simState.simSpeed;
+    const phase = getShiftPhaseInfo();
     const clockEl = document.getElementById('wfSimClockBadge');
     if (clockEl) {
-      const phase = getShiftPhaseInfo();
       clockEl.textContent = `🕒 ${formatSimClock()} WITA • ${phase.badge}`;
     }
 
     const currentWh = SLIDE_WAREHOUSES[simState.activeSlideIdx].id;
+    const layout = WH_LAYOUTS[currentWh];
     const agents = simState.agentsByWh[currentWh] || [];
 
-    for (let i = 0; i < agents.length; i++) {
-      const a = agents[i];
+    // Update posisi ruangan berdasarkan Jam Kerja & GPS Asli secara dinamis
+    const workTimeNow = isWithinWorkingHours();
+    agents.forEach((a, idx) => {
+      const posUp = a.position.toUpperCase();
+      const isFieldRole = posUp.includes('SR') || posUp.includes('MD') || posUp.includes('MO') || posUp.includes('DRIVER');
+      const shouldBeOutInField = isFieldRole && a.isOnline && (a.distFromWh > 300) && workTimeNow;
 
-      if (a.speechTimer > 0) {
-        a.speechTimer = Math.max(0, a.speechTimer - dt);
-        if (a.speechTimer === 0) a.speechText = '';
+      if (shouldBeOutInField !== a.isOutInField) {
+        a.isOutInField = shouldBeOutInField;
+        const targetRmId = shouldBeOutInField ? 'FIELD_LIVE_ZONE' : a.officeRoomId;
+        const rm = layout.rooms.find(r => r.id === targetRmId) || layout.rooms[0];
+        const slot = rm.slots[idx % rm.slots.length];
+        a.homeRoomId = rm.id;
+        a.currentRoom = rm.title;
+        a.homeX = slot.x;
+        a.homeY = slot.y;
+        a.targetX = slot.x;
+        a.targetY = slot.y;
       }
 
-      if (a.isPausedForChat) continue;
-
+      // Gerakan mikro halus di meja/area kerja masing-masing
       const dx = a.targetX - a.x;
       const dy = a.targetY - a.y;
       const dist = Math.hypot(dx, dy);
-
       if (dist > 0.004) {
         const move = Math.min(dist, a.speed * dt * simState.simSpeed);
         a.x += (dx / dist) * move;
         a.y += (dy / dist) * move;
-        a.walkPhase += dt * 9 * simState.simSpeed;
-      } else {
-        a.nextThinkIn -= dt * simState.simSpeed;
-        if (a.nextThinkIn <= 0) {
-          a.nextThinkIn = 3.0 + Math.random() * 4.5;
-
-          // Gerakan mikro realistis di sekitar meja kerja / area tugasnya agar tidak bertabrakan
-          const layout = WH_LAYOUTS[currentWh];
-          const room = layout.rooms.find(r => r.id === a.homeRoomId);
-          if (room && !a.customDirective) {
-            const offsetX = (Math.random() - 0.5) * 0.035;
-            const offsetY = (Math.random() - 0.5) * 0.025;
-            a.targetX = Math.max(room.x + 0.03, Math.min(room.x + room.w - 0.03, a.homeX + offsetX));
-            a.targetY = Math.max(room.y + 0.08, Math.min(room.y + room.h - 0.03, a.homeY + offsetY));
-          }
-
-          // Munculkan balon percakapan realistis antar-pekerja
-          if (!a.speechText && Math.random() < 0.35) {
-            const activeBubbles = agents.filter(x => x.speechText).length;
-            if (activeBubbles < 4) {
-              const neighbor = agents.find(o => o.id !== a.id && Math.hypot(o.x - a.x, o.y - a.y) < 0.14);
-              const line = generateRealisticSpeech(a, neighbor || null);
-              a.speechText = line;
-              a.speechTimer = 4.6;
-              if (neighbor) {
-                pushSimLog(`${a.name} → ${neighbor.name}`, line);
-              }
-            }
-          }
+        a.walkPhase += dt * 8 * simState.simSpeed;
+      } else if (Math.random() < 0.008 * simState.simSpeed) {
+        const rm = layout.rooms.find(r => r.id === a.homeRoomId);
+        if (rm) {
+          a.targetX = Math.max(rm.x + 0.03, Math.min(rm.x + rm.w - 0.03, a.homeX + (Math.random() - 0.5) * 0.025));
+          a.targetY = Math.max(rm.y + 0.075, Math.min(rm.y + rm.h - 0.025, a.homeY + (Math.random() - 0.5) * 0.02));
         }
       }
+    });
+
+    // SISTEM ANTREAN BALON OBROLAN BERGANTIAN (1 PEMBICARA AKTIF -> ZERO OVERLAP)
+    if (simState.speakerTimer > 0) {
+      simState.speakerTimer = Math.max(0, simState.speakerTimer - dt);
+      if (simState.speakerTimer === 0) {
+        agents.forEach(ag => { ag.speechText = ''; });
+        simState.activeSpeakerId = null;
+      }
+    } else if (agents.length > 0) {
+      // Pilih pembicara berikutnya secara bergantian
+      const prevIdx = agents.findIndex(ag => ag.id === simState.activeSpeakerId);
+      const nextIdx = (prevIdx + 1) % agents.length;
+      const speaker = agents[nextIdx];
+      const topic = DISCUSSION_TOPICS[simState.topicCursor % DISCUSSION_TOPICS.length];
+      simState.topicCursor += 1;
+
+      agents.forEach(ag => { ag.speechText = ''; });
+      const line = generateStructuredOfficeSpeech(speaker, topic);
+      speaker.speechText = line;
+      simState.activeSpeakerId = speaker.id;
+      simState.speakerTimer = 4.2; // Tampil 4.2 detik lalu berganti ke pekerja berikutnya
+
+      pushSimLog(`${speaker.name} (${speaker.position})`, line);
     }
   }
 
   // =========================================================================
-  // 5. RENDERER VISUAL 4D ARSITEKTURAL (3D DEPTH + TIME LIGHTING + SPEECH BUBBLES)
+  // 7. RENDERER VISUAL 4D ARSITEKTURAL & MULTI-LINE WRAPPED SPEECH BUBBLE
   // =========================================================================
+  function wrapCanvasTextLines(ctx, text, maxWidth) {
+    const words = String(text || '').split(/\s+/);
+    const lines = [];
+    let current = '';
+    words.forEach(w => {
+      const test = current ? `${current} ${w}` : w;
+      if (ctx.measureText(test).width <= maxWidth) {
+        current = test;
+      } else {
+        if (current) lines.push(current);
+        current = w;
+      }
+    });
+    if (current) lines.push(current);
+    return lines.slice(0, 3);
+  }
+
   function drawRoomFurniture(ctx, rm, rx, ry, rw, rh) {
     ctx.save();
     if (rm.furniture === 'AM_DESK') {
-      // Meja Eksekutif Area Manager + Kursi Kulit
-      ctx.fillStyle = '#0F172A';
-      ctx.fillRect(rx + rw * 0.28 + 3, ry + rh * 0.44 + 4, rw * 0.44, rh * 0.24);
       ctx.fillStyle = '#78350F';
       ctx.beginPath(); ctx.roundRect(rx + rw * 0.28, ry + rh * 0.44, rw * 0.44, rh * 0.24, 5); ctx.fill();
       ctx.strokeStyle = '#F59E0B'; ctx.lineWidth = 1; ctx.stroke();
     } else if (rm.furniture === 'MEETING_OVAL') {
-      // Meja Rapat Oval 3D
-      ctx.fillStyle = 'rgba(0,0,0,0.4)';
-      ctx.beginPath(); ctx.ellipse(rx + rw * 0.5 + 3, ry + rh * 0.56 + 4, rw * 0.32, rh * 0.22, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#334155';
       ctx.beginPath(); ctx.ellipse(rx + rw * 0.5, ry + rh * 0.56, rw * 0.32, rh * 0.22, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 1.2; ctx.stroke();
     } else if (rm.furniture === 'ADMIN_DESKS_3') {
-      // 3 Meja Komputer Admin (Muslimah, Noor Aida, Wiwit)
       for (let i = 0; i < 3; i++) {
         const dx = rx + rw * (0.10 + i * 0.29);
         const dy = ry + rh * 0.45;
-        ctx.fillStyle = '#312E81';
-        ctx.fillRect(dx, dy, rw * 0.22, rh * 0.22);
-        ctx.fillStyle = '#38BDF8';
-        ctx.fillRect(dx + rw * 0.06, dy + 3, rw * 0.10, rh * 0.08);
+        ctx.fillStyle = '#312E81'; ctx.fillRect(dx, dy, rw * 0.22, rh * 0.22);
+        ctx.fillStyle = '#38BDF8'; ctx.fillRect(dx + rw * 0.06, dy + 3, rw * 0.10, rh * 0.08);
       }
     } else if (rm.furniture === 'TEAM_TABLES_4') {
-      // 4 Meja Tim Banjarmasin_Wh
       const teamNames = ['TIM 1: KHUSUYUDI', 'TIM 2: M. FAUZAN', 'TIM 3: ADITIYA', 'TIM 4 MKT: IRVAN'];
       for (let t = 0; t < 4; t++) {
         const tx = rx + rw * (0.03 + t * 0.242);
         const ty = ry + rh * 0.44;
         const tw = rw * 0.215;
         const th = rh * 0.28;
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.fillRect(tx + 3, ty + 4, tw, th);
         ctx.fillStyle = t === 3 ? '#78350F' : '#065F46';
         ctx.beginPath(); ctx.roundRect(tx, ty, tw, th, 6); ctx.fill();
-        ctx.strokeStyle = t === 3 ? '#FBBF24' : '#34D399';
-        ctx.lineWidth = 1.2; ctx.stroke();
-
-        ctx.fillStyle = '#ECFDF5';
-        ctx.font = '800 8.5px "Segoe UI", Arial, sans-serif';
-        ctx.fillText(teamNames[t], tx + 6, ty + 14);
+        ctx.strokeStyle = t === 3 ? '#FBBF24' : '#34D399'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = '#ECFDF5'; ctx.font = '800 8px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(teamNames[t], tx + 5, ty + 13);
       }
     } else if (rm.furniture === 'LONG_TABLE_1') {
-      // 1 Meja Panjang Batulicin_Wh
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(rx + rw * 0.12 + 3, ry + rh * 0.44 + 4, rw * 0.76, rh * 0.22);
       ctx.fillStyle = '#065F46';
       ctx.beginPath(); ctx.roundRect(rx + rw * 0.12, ry + rh * 0.44, rw * 0.76, rh * 0.22, 6); ctx.fill();
       ctx.strokeStyle = '#34D399'; ctx.stroke();
     } else if (rm.furniture === 'LONG_TABLES_2') {
-      // 2 Meja Panjang Hulu Sungai_Wh
       for (let m = 0; m < 2; m++) {
         const mx = rx + rw * (0.16 + m * 0.44);
-        const my = ry + rh * 0.34;
         ctx.fillStyle = '#065F46';
-        ctx.beginPath(); ctx.roundRect(mx, my, rw * 0.24, rh * 0.46, 6); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(mx, ry + rh * 0.34, rw * 0.24, rh * 0.46, 6); ctx.fill();
         ctx.strokeStyle = '#34D399'; ctx.stroke();
       }
     } else if (rm.furniture === 'ADMIN_COMP_CABINET') {
-      // 1 Meja Komputer + Lemari Arsip
-      ctx.fillStyle = '#312E81';
-      ctx.fillRect(rx + rw * 0.14, ry + rh * 0.48, rw * 0.36, rh * 0.26);
-      ctx.fillStyle = '#38BDF8';
-      ctx.fillRect(rx + rw * 0.24, ry + rh * 0.52, rw * 0.16, rh * 0.10);
-      // Lemari Arsip
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(rx + rw * 0.62, ry + rh * 0.42, rw * 0.24, rh * 0.34);
-      ctx.strokeStyle = '#94A3B8'; ctx.strokeRect(rx + rw * 0.62, ry + rh * 0.42, rw * 0.24, rh * 0.34);
+      ctx.fillStyle = '#312E81'; ctx.fillRect(rx + rw * 0.14, ry + rh * 0.48, rw * 0.36, rh * 0.26);
+      ctx.fillStyle = '#38BDF8'; ctx.fillRect(rx + rw * 0.24, ry + rh * 0.52, rw * 0.16, rh * 0.10);
+      ctx.fillStyle = '#475569'; ctx.fillRect(rx + rw * 0.62, ry + rh * 0.42, rw * 0.24, rh * 0.34);
     } else if (rm.furniture === 'SOFA_LOUNGE') {
-      // Sofa Ruang Tamu Driver
       ctx.fillStyle = '#0284C7';
-      ctx.beginPath(); ctx.roundRect(rx + rw * 0.18, ry + rh * 0.46, rw * 0.64, rh * 0.28, 8); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(rx + rw * 0.16, ry + rh * 0.46, rw * 0.68, rh * 0.28, 8); ctx.fill();
+    } else if (rm.furniture === 'FIELD_RADAR') {
+      const cx = rx + rw * 0.5;
+      const cy = ry + rh * 0.60;
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+      ctx.beginPath(); ctx.arc(cx, cy, Math.min(rw, rh) * 0.28, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, Math.min(rw, rh) * 0.15, 0, Math.PI * 2); ctx.stroke();
+    } else if (rm.furniture === 'WAREHOUSE_SPLIT_KA_GT') {
+      const midX = rx + rw * 0.5;
+      ctx.strokeStyle = '#FBBF24'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(midX, ry + 26); ctx.lineTo(midX, ry + rh - 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#38BDF8'; ctx.font = '800 8.5px "Segoe UI", Arial, sans-serif';
+      ctx.fillText('SEKAT KA_WH', rx + 10, ry + 36);
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillText('SEKAT GT_WH', midX + 10, ry + 36);
+      ctx.fillStyle = '#312E81';
+      ctx.fillRect(rx + 10, ry + 42, rw * 0.38, rh * 0.36);
+      ctx.fillRect(midX + 10, ry + 42, rw * 0.38, rh * 0.36);
     } else if (rm.furniture === 'PALLET_RACKS') {
-      // Rak Palet Stok PC 2026 & PC 2027
-      for (let p = 0; p < 4; p++) {
-        const px = rx + rw * (0.08 + p * 0.22);
-        const py = ry + rh * 0.46;
-        ctx.fillStyle = '#312E81';
-        ctx.fillRect(px, py, rw * 0.17, rh * 0.34);
-        ctx.fillStyle = '#38BDF8';
-        ctx.fillRect(px + 3, py + 3, rw * 0.06, rh * 0.14);
-        ctx.fillStyle = '#FBBF24';
-        ctx.fillRect(px + rw * 0.08, py + 3, rw * 0.06, rh * 0.14);
+      for (let p = 0; p < 3; p++) {
+        const px = rx + rw * (0.10 + p * 0.28);
+        ctx.fillStyle = '#312E81'; ctx.fillRect(px, ry + rh * 0.46, rw * 0.22, rh * 0.34);
       }
     } else if (rm.furniture === 'POSM_SHELVES') {
-      for (let s = 0; s < 3; s++) {
-        ctx.fillStyle = '#78350F';
-        ctx.fillRect(rx + rw * (0.12 + s * 0.28), ry + rh * 0.46, rw * 0.20, rh * 0.32);
+      for (let s = 0; s < 2; s++) {
+        ctx.fillStyle = '#78350F'; ctx.fillRect(rx + rw * (0.14 + s * 0.42), ry + rh * 0.46, rw * 0.28, rh * 0.32);
       }
     } else if (rm.furniture === 'MOTOR_BAYS') {
       for (let b = 0; b < 4; b++) {
         const bx = rx + rw * (0.08 + b * 0.22);
-        ctx.strokeStyle = '#94A3B8';
-        ctx.strokeRect(bx, ry + rh * 0.46, rw * 0.16, rh * 0.38);
-        ctx.fillStyle = '#38BDF8';
-        ctx.fillRect(bx + 4, ry + rh * 0.56, rw * 0.09, rh * 0.18);
+        ctx.strokeStyle = '#94A3B8'; ctx.strokeRect(bx, ry + rh * 0.44, rw * 0.16, rh * 0.40);
       }
     } else if (rm.furniture === 'VAN_BAYS') {
       for (let v = 0; v < 2; v++) {
-        const vx = rx + rw * (0.12 + v * 0.42);
+        const vx = rx + rw * (0.10 + v * 0.44);
         ctx.fillStyle = '#E2E8F0';
-        ctx.beginPath(); ctx.roundRect(vx, ry + rh * 0.44, rw * 0.32, rh * 0.40, 5); ctx.fill();
-        ctx.fillStyle = '#0284C7';
-        ctx.fillRect(vx + 4, ry + rh * 0.48, rw * 0.24, rh * 0.12);
+        ctx.beginPath(); ctx.roundRect(vx, ry + rh * 0.42, rw * 0.34, rh * 0.42, 5); ctx.fill();
       }
     } else if (rm.furniture === 'VAN_AND_MOTOR_BAYS') {
-      // Van + Motor dalam 1 area parkir
       for (let v = 0; v < 2; v++) {
         const vx = rx + rw * (0.08 + v * 0.24);
         ctx.fillStyle = '#E2E8F0';
@@ -900,19 +1078,12 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
       }
       for (let b = 0; b < 3; b++) {
         const bx = rx + rw * (0.58 + b * 0.12);
-        ctx.strokeStyle = '#94A3B8';
-        ctx.strokeRect(bx, ry + rh * 0.48, rw * 0.09, rh * 0.34);
+        ctx.strokeStyle = '#94A3B8'; ctx.strokeRect(bx, ry + rh * 0.48, rw * 0.09, rh * 0.34);
       }
     } else if (rm.furniture === 'GATE_POST') {
-      // Pos Security & Palang Gerbang
-      ctx.fillStyle = '#9F1239';
-      ctx.fillRect(rx + rw * 0.25, ry + rh * 0.44, rw * 0.50, rh * 0.34);
-      ctx.strokeStyle = '#FBBF24';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(rx + 6, ry + rh - 4);
-      ctx.lineTo(rx + rw - 6, ry + rh - 4);
-      ctx.stroke();
+      ctx.fillStyle = '#9F1239'; ctx.fillRect(rx + rw * 0.22, ry + rh * 0.42, rw * 0.56, rh * 0.34);
+      ctx.strokeStyle = '#FBBF24'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(rx + 6, ry + rh - 4); ctx.lineTo(rx + rw - 6, ry + rh - 4); ctx.stroke();
     }
     ctx.restore();
   }
@@ -934,52 +1105,37 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
     const currentWh = SLIDE_WAREHOUSES[simState.activeSlideIdx].id;
     const layout = WH_LAYOUTS[currentWh];
 
-    // Latar Dasar
     ctx.fillStyle = '#090E1A';
     ctx.fillRect(0, 0, W, H);
 
-    // Render Semua Ruangan dengan Efek Ketebalan Dinding 2.5D
     layout.rooms.forEach(rm => {
       const rx = rm.x * W;
       const ry = rm.y * H;
       const rw = rm.w * W;
       const rh = rm.h * H;
 
-      // Bayangan 3D Ruangan
       ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
       ctx.fillRect(rx + 4, ry + 5, rw, rh);
 
-      // Lantai Ruangan
       ctx.fillStyle = rm.floor;
       ctx.fillRect(rx, ry, rw, rh);
 
-      // Ubin Lantai Perspektif
-      ctx.strokeStyle = 'rgba(255,255,255,0.035)';
-      ctx.lineWidth = 1;
-      for (let gx = rx + 24; gx < rx + rw; gx += 24) {
-        ctx.beginPath(); ctx.moveTo(gx, ry + 26); ctx.lineTo(gx, ry + rh); ctx.stroke();
-      }
-
-      // Furnitur Spesifik
       drawRoomFurniture(ctx, rm, rx, ry, rw, rh);
 
-      // Dinding Ber-bevel
       ctx.strokeStyle = rm.wall;
       ctx.lineWidth = 2;
       ctx.strokeRect(rx, ry, rw, rh);
 
-      // Header Ruangan
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
-      ctx.fillRect(rx + 1, ry + 1, rw - 2, 24);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
+      ctx.fillRect(rx + 1, ry + 1, rw - 2, 23);
       ctx.fillStyle = '#F8FAFC';
-      ctx.font = '800 9.5px "Segoe UI", Arial, sans-serif';
-      ctx.fillText(rm.title, rx + 7, ry + 12);
+      ctx.font = '800 9px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(rm.title, rx + 6, ry + 11);
       ctx.fillStyle = '#94A3B8';
-      ctx.font = '600 8px "Segoe UI", Arial, sans-serif';
-      ctx.fillText(rm.sub, rx + 7, ry + 21);
+      ctx.font = '600 7.8px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(rm.sub, rx + 6, ry + 20);
     });
 
-    // Render Tangga Turun (Untuk Banjarmasin_Wh & Hulu Sungai_Wh)
     if (layout.hasStairs && layout.stairsRect) {
       const st = layout.stairsRect;
       const sx = st.x * W;
@@ -989,62 +1145,42 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
 
       ctx.fillStyle = '#334155';
       ctx.fillRect(sx, sy, sw, sh);
-      ctx.strokeStyle = '#FBBF24';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#FBBF24'; ctx.lineWidth = 1.5;
       ctx.strokeRect(sx, sy, sw, sh);
-
-      // Anak Tangga
-      for (let step = 1; step <= 4; step++) {
-        const ly = sy + (sh / 5) * step;
-        ctx.beginPath(); ctx.moveTo(sx, ly); ctx.lineTo(sx + sw, ly); ctx.stroke();
-      }
-      ctx.fillStyle = '#FDE047';
-      ctx.font = '800 8.5px "Segoe UI", Arial, sans-serif';
+      ctx.fillStyle = '#FDE047'; ctx.font = '800 8px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(st.label, sx + sw / 2, sy + sh / 2 + 3);
       ctx.textAlign = 'left';
     }
 
-    // Render Karakter Pekerja (Diurutkan Y untuk kedalaman 3D)
     const agents = [...(simState.agentsByWh[currentWh] || [])].sort((a, b) => a.y - b.y);
 
     agents.forEach(a => {
       const px = a.x * W;
       const py = a.y * H;
       const isSelected = a.id === simState.selectedAgentId;
-      const isMoving = Math.hypot(a.targetX - a.x, a.targetY - a.y) > 0.005;
+      const isMoving = Math.hypot(a.targetX - a.x, a.targetY - a.y) > 0.004;
       const bob = isMoving ? Math.abs(Math.sin(a.walkPhase)) * 2 : 0;
 
       if (isSelected) {
         ctx.strokeStyle = '#38BDF8';
         ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.ellipse(px, py + 11, 15, 6, 0, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(px, py + 11, 15, 6, 0, 0, Math.PI * 2); ctx.stroke();
       }
 
-      // Bayangan 3D Karakter
       ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-      ctx.beginPath();
-      ctx.ellipse(px, py + 11, 9, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.ellipse(px, py + 11, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
 
-      // Kaki
       const swing = isMoving ? Math.sin(a.walkPhase) * 2.8 : 0;
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(px - 2.5, py + 3); ctx.lineTo(px - 2.5 - swing, py + 10);
       ctx.moveTo(px + 2.5, py + 3); ctx.lineTo(px + 2.5 + swing, py + 10);
       ctx.stroke();
 
-      // Seragam
       ctx.fillStyle = a.shirtColor;
-      ctx.beginPath();
-      ctx.roundRect(px - 6.5, py - 8 - bob, 13, 12, 3.5);
-      ctx.fill();
+      ctx.beginPath(); ctx.roundRect(px - 6.5, py - 8 - bob, 13, 12, 3.5); ctx.fill();
 
-      // Kepala & Rambut
       ctx.fillStyle = a.skinColor;
       ctx.beginPath(); ctx.arc(px, py - 13.5 - bob, 5.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = a.hairColor;
@@ -1052,52 +1188,54 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
 
       // Plumbob Status
       const pY = py - 26 - bob;
-      ctx.fillStyle = a.mood === 'HAPPY' ? '#22C55E' : (a.mood === 'FOCUSED' ? '#FBBF24' : '#EF4444');
+      ctx.fillStyle = a.isOutInField ? '#38BDF8' : (a.mood === 'HAPPY' ? '#22C55E' : (a.mood === 'FOCUSED' ? '#FBBF24' : '#EF4444'));
       ctx.beginPath();
       ctx.moveTo(px, pY - 5); ctx.lineTo(px + 3.8, pY); ctx.lineTo(px, pY + 5); ctx.lineTo(px - 3.8, pY);
       ctx.closePath(); ctx.fill();
 
-      // Nama & Jabatan Singkat
-      ctx.font = '700 8.5px "Segoe UI", Arial, sans-serif';
+      ctx.font = '700 8px "Segoe UI", Arial, sans-serif';
       const firstName = a.name.split(' ')[0];
-      const tag = `${firstName} (${a.position})`;
+      const tag = a.isOutInField ? `📍${firstName} [MAP]` : `${firstName} (${a.position})`;
       const tw = ctx.measureText(tag).width + 6;
-      ctx.fillStyle = isSelected ? '#0284C7' : 'rgba(15, 23, 42, 0.88)';
-      ctx.beginPath(); ctx.roundRect(px - tw / 2, py + 13, tw, 11.5, 2.5); ctx.fill();
+      ctx.fillStyle = isSelected ? '#0284C7' : (a.isOutInField ? 'rgba(6, 78, 59, 0.92)' : 'rgba(15, 23, 42, 0.88)');
+      ctx.beginPath(); ctx.roundRect(px - tw / 2, py + 13, tw, 11, 2.5); ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'center';
-      ctx.fillText(tag, px, py + 21);
+      ctx.fillText(tag, px, py + 20.5);
       ctx.textAlign = 'left';
     });
 
-    // Render Balon Percakapan (Speech Bubbles)
-    agents.forEach(a => {
-      if (!a.speechText) return;
-      const px = a.x * W;
-      const py = a.y * H - 38;
-      ctx.font = '600 9px "Segoe UI", Arial, sans-serif';
-      const text = a.speechText.length > 52 ? a.speechText.slice(0, 49) + '...' : a.speechText;
-      const bw = Math.min(235, ctx.measureText(text).width + 14);
-      const bx = Math.max(8, Math.min(W - bw - 8, px - bw / 2));
-      const by = Math.max(8, py - 18);
+    // GAMBAR HANYA 1 BALON OBROLAN AKTIF (BERGANTIAN -> ANTI-TUMPUK)
+    const activeSpeaker = agents.find(a => a.speechText);
+    if (activeSpeaker) {
+      const px = activeSpeaker.x * W;
+      const py = activeSpeaker.y * H - 36;
+      ctx.font = '700 9.5px "Segoe UI", Arial, sans-serif';
+      const lines = wrapCanvasTextLines(ctx, activeSpeaker.speechText, 240);
+      const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width), 90);
+      const bw = maxLineW + 18;
+      const bh = lines.length * 13 + 10;
+      const bx = Math.max(10, Math.min(W - bw - 10, px - bw / 2));
+      const by = Math.max(8, py - bh - 6);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.97)';
+      ctx.strokeStyle = '#0284C7';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 7); ctx.fill(); ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#0284C7';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.roundRect(bx, by, bw, 19, 6); ctx.fill(); ctx.stroke();
-
-      // Ekor balon obrolan
       ctx.beginPath();
-      ctx.moveTo(px - 4, by + 19);
-      ctx.lineTo(px, by + 24);
-      ctx.lineTo(px + 4, by + 19);
+      ctx.moveTo(px - 5, by + bh);
+      ctx.lineTo(px, by + bh + 6);
+      ctx.lineTo(px + 5, by + bh);
       ctx.fill();
 
       ctx.fillStyle = '#0F172A';
-      ctx.fillText(text, bx + 7, by + 12.5);
-    });
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, bx + 9, by + 13 + idx * 13);
+      });
+    }
 
-    // 4th Dimension Overlay: Pencahayaan Atmosfer Shift Waktu Kerja
     const phase = getShiftPhaseInfo();
     ctx.fillStyle = phase.tint;
     ctx.fillRect(0, 0, W, H);
@@ -1115,8 +1253,28 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
   }
 
   // =========================================================================
-  // 6. KONTROL SLIDE WAREHOUSE & PANEL INTERAKSI USER
+  // 8. KONTROL SLIDE, LOMPAT KE LIVE MAP GPS & PANEL INTERAKSI REAL-TIME
   // =========================================================================
+  window.jumpToAgentOnLiveMap = function (agentId) {
+    const currentWh = SLIDE_WAREHOUSES[simState.activeSlideIdx].id;
+    const agent = (simState.agentsByWh[currentWh] || []).find(a => a.id === agentId);
+    if (!agent) return;
+
+    window.stopWorkforceSim();
+    if (typeof window.switchTab === 'function') {
+      window.switchTab('utama');
+    }
+    const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) ? gojekMap : window.gojekMap;
+    if (mapRef && agent.gpsLat && agent.gpsLng) {
+      setTimeout(() => {
+        mapRef.flyTo([agent.gpsLat, agent.gpsLng], 18, { animate: true, duration: 1.0 });
+        if (typeof showToast === 'function') {
+          showToast(`Menampilkan titik GPS ${agent.name} (${agent.region}) di Live Map Tracking`, 'info');
+        }
+      }, 200);
+    }
+  };
+
   window.switchWfWarehouseSlide = function (idx) {
     simState.activeSlideIdx = (idx + SLIDE_WAREHOUSES.length) % SLIDE_WAREHOUSES.length;
     const whObj = SLIDE_WAREHOUSES[simState.activeSlideIdx];
@@ -1128,8 +1286,12 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
     });
 
     const list = simState.agentsByWh[whObj.id] || [];
+    const onFieldCnt = list.filter(a => a.isOutInField).length;
+    const inOfficeCnt = list.length - onFieldCnt;
     const cntEl = document.getElementById('wfSlideRosterCount');
-    if (cntEl) cntEl.textContent = `${whObj.short}: ${list.length} Personel Aktif`;
+    if (cntEl) {
+      cntEl.textContent = `${whObj.short}: ${list.length} Personel (${inOfficeCnt} di Kantor • ${onFieldCnt} di Live Map)`;
+    }
 
     if (list.length > 0) {
       selectAgentById(list[0].id);
@@ -1139,58 +1301,64 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
   function selectAgentById(agentId) {
     const currentWh = SLIDE_WAREHOUSES[simState.activeSlideIdx].id;
     const list = simState.agentsByWh[currentWh] || [];
-    list.forEach(ag => { ag.isPausedForChat = false; });
 
     simState.selectedAgentId = agentId;
     const agent = list.find(a => a.id === agentId);
     const panel = document.getElementById('wfAgentInspectorBox');
     if (!panel || !agent) return;
 
-    agent.isPausedForChat = true;
-
     if (!simState.chatHistories[agent.id]) {
+      const statusIntro = agent.isOutInField
+        ? `Saya sedang di lapangan (${agent.nearestOutlet ? 'dekat ' + agent.nearestOutlet.name : 'rute ' + agent.region}) memantau orderan.`
+        : `Saya sedang di ${agent.currentRoom} membahas evaluasi & rencana rute ${agent.region}.`;
       simState.chatHistories[agent.id] = [
         {
           sender: 'agent',
           time: formatSimClock(),
-          text: `Halo! Saya ${agent.name} (${agent.position} • ${agent.wh}${agent.teamLabel ? ' • ' + agent.teamLabel : ''}). Silakan tanya kondisi ruangan atau beri instruksi tugas!`
+          text: `Halo! Saya ${agent.name} (${agent.position} • ${agent.wh}). ${statusIntro} Silakan tanyakan detail apa pun!`
         }
       ];
     }
 
+    const locBadge = agent.isOutInField
+      ? `<span class="px-1.5 py-0.5 bg-sky-500/20 text-sky-300 border border-sky-400/40 rounded-xs text-[8.5px] font-extrabold">📍 ON FIELD (MAP)</span>`
+      : `<span class="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 rounded-xs text-[8.5px] font-extrabold">🏢 IN OFFICE</span>`;
+
+    const gpsButtonHtml = (agent.gpsLat && agent.gpsLng)
+      ? `<button type="button" onclick="jumpToAgentOnLiveMap('${agent.id}')" class="w-full py-1 bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-[9.5px] rounded-xs cursor-pointer">📍 Lacak Koordinat Asli di Live Map (${agent.gpsLat.toFixed(4)}, ${agent.gpsLng.toFixed(4)})</button>`
+      : '';
+
     panel.innerHTML = `
       <div class="bg-slate-900 border border-sky-500/40 rounded-xs p-2 space-y-1.5 shrink-0">
-        <div class="flex items-center justify-between">
-          <div>
-            <div class="text-[11.5px] font-black text-white">${agent.name}</div>
-            <div class="text-[9.5px] text-sky-300 font-semibold">${agent.position} • ${agent.wh} • Reg ${agent.region}</div>
+        <div class="flex items-center justify-between gap-1">
+          <div class="min-w-0">
+            <div class="text-[11.5px] font-black text-white truncate">${agent.name}</div>
+            <div class="text-[9px] text-sky-300 font-semibold truncate">${agent.position} • ${agent.wh} • Reg ${agent.region}</div>
           </div>
-          <span class="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 rounded-xs text-[8.5px] font-extrabold">INTERAKTIF</span>
+          ${locBadge}
         </div>
 
-        ${agent.teamLabel ? `<div class="text-[9px] text-amber-300 font-bold">${agent.teamLabel} • ${agent.currentRoom}</div>` : `<div class="text-[9px] text-amber-300 font-bold">Lokasi: ${agent.currentRoom} • ${agent.trait}</div>`}
-
-        <div class="grid grid-cols-2 gap-1.5 text-[9px] bg-slate-950 p-1.5 rounded-xs border border-slate-800 font-mono">
-          <span>%EC: <b class="text-emerald-400">${agent.pctEc}%</b></span>
-          <span>Vol: <b class="text-amber-300">${Math.round(agent.volPack).toLocaleString('id-ID')} Pk</b></span>
+        <div class="text-[9px] text-amber-300 font-bold truncate">
+          ${agent.isOutInField ? (agent.nearestOutlet ? `Outlet Terdekat: ${agent.nearestOutlet.name} (${agent.nearestOutlet.distM}m)` : `Jarak dari WH: ${(agent.distFromWh / 1000).toFixed(2)} km`) : `${agent.teamLabel || agent.currentRoom}`}
         </div>
 
-        <div class="grid grid-cols-2 gap-1 text-[9px] font-bold">
-          <button type="button" onclick="sendSimDirective('${agent.id}', 'SALES_ROOM', 'Fokus Closing Order')"
-            class="px-1.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xs cursor-pointer truncate">Ke Sales Room</button>
-          <button type="button" onclick="sendSimDirective('${agent.id}', 'WAREHOUSE_ROOM', 'Cek Fisik Stok Gudang')"
-            class="px-1.5 py-1 bg-indigo-700 hover:bg-indigo-600 text-white rounded-xs cursor-pointer truncate">Cek Warehouse</button>
+        <div class="grid grid-cols-3 gap-1 text-[9px] bg-slate-950 p-1.5 rounded-xs border border-slate-800 font-mono text-center">
+          <div>%EC: <b class="text-emerald-400">${agent.pctEc}%</b></div>
+          <div>Vol: <b class="text-amber-300">${Math.round(agent.volPack).toLocaleString('id-ID')}</b></div>
+          <div>Drop: <b class="text-cyan-300">${agent.dropsize.toFixed(1)}</b></div>
         </div>
+
+        ${gpsButtonHtml}
       </div>
 
-      <div class="flex-1 bg-slate-900 border border-slate-700 rounded-xs p-2 flex flex-col min-h-[140px] overflow-hidden">
+      <div class="flex-1 bg-slate-900 border border-slate-700 rounded-xs p-2 flex flex-col min-h-[150px] overflow-hidden">
         <div class="text-[9.5px] font-extrabold text-cyan-300 uppercase pb-1 border-b border-slate-800 shrink-0">
-          💬 Obrolan Langsung dengan ${agent.name.split(' ')[0]}
+          💬 Tanya Jawab Real-Time dengan ${agent.name.split(' ')[0]}
         </div>
         <div id="wfAgentChatMessages" class="flex-1 overflow-y-auto space-y-1.5 py-1.5 pr-1 text-[10px]"></div>
         <div class="flex items-center gap-1 pt-1 border-t border-slate-800 shrink-0">
           <input type="text" id="wfAgentChatInput" onkeyup="if(event.key==='Enter') submitAgentChat()"
-            placeholder="Tanya stok, EC, atau tugas..." class="w-full px-2 py-1 bg-slate-950 border border-slate-700 rounded-xs text-white text-[10px] focus:outline-none focus:border-sky-400" />
+            placeholder="Tanya pencapaian, kendala, issue, atau plan..." class="w-full px-2 py-1 bg-slate-950 border border-slate-700 rounded-xs text-white text-[10px] focus:outline-none focus:border-sky-400" />
           <button type="button" id="wfChatSendBtn" onclick="submitAgentChat()"
             class="px-2.5 py-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[10px] rounded-xs cursor-pointer shrink-0">Kirim</button>
         </div>
@@ -1206,7 +1374,7 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
     const msgs = simState.chatHistories[agentId] || [];
     box.innerHTML = msgs.map(m => m.sender === 'user'
       ? `<div class="text-right"><span class="inline-block bg-sky-600 text-white px-2 py-1 rounded-xs text-left">${m.text}</span></div>`
-      : `<div class="text-left"><span class="inline-block bg-slate-800 border border-slate-700 text-slate-100 px-2 py-1 rounded-xs">${m.text}</span></div>`
+      : `<div class="text-left"><span class="inline-block bg-slate-800 border border-slate-700 text-slate-100 px-2 py-1 rounded-xs leading-relaxed">${m.text}</span></div>`
     ).join('');
     box.scrollTop = box.scrollHeight;
   }
@@ -1228,42 +1396,22 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
 
     if (sendBtn) sendBtn.disabled = true;
     let reply = await callFreeGeminiForAgent(agent, q);
-    if (!reply) reply = generateOfflineReplyToUser(agent, q);
+    if (!reply) {
+      reply = synthesizeRealTimeAnalyticalReply(agent, q);
+    }
     if (sendBtn) sendBtn.disabled = false;
 
     simState.chatHistories[agent.id].push({ sender: 'agent', time: now, text: reply });
     appendAgentMemory(agent.id, 'RESPONSE', `Menjawab: "${reply}"`);
+
+    // Tampilkan balasan sebagai balon obrolan aktif di kanvas
+    (simState.agentsByWh[currentWh] || []).forEach(ag => { ag.speechText = ''; });
     agent.speechText = reply;
-    agent.speechTimer = 5.5;
+    simState.activeSpeakerId = agent.id;
+    simState.speakerTimer = 6.0;
 
     renderAgentChatMessages(agent.id);
     pushSimLog(`User ↔ ${agent.name}`, reply);
-  };
-
-  window.sendSimDirective = function (agentId, targetRoomId, directiveText) {
-    const currentWh = SLIDE_WAREHOUSES[simState.activeSlideIdx].id;
-    const agent = (simState.agentsByWh[currentWh] || []).find(a => a.id === agentId);
-    if (!agent) return;
-
-    const layout = WH_LAYOUTS[currentWh];
-    const room = layout.rooms.find(r => r.id === targetRoomId) || layout.rooms[0];
-    const slot = room.slots[0];
-
-    agent.customDirective = directiveText;
-    agent.isPausedForChat = false;
-    agent.homeRoomId = room.id;
-    agent.currentRoom = room.title;
-    agent.homeX = slot.x;
-    agent.homeY = slot.y;
-    agent.targetX = slot.x;
-    agent.targetY = slot.y;
-    agent.speechText = `Siap Pak/Bu! ${directiveText}!`;
-    agent.speechTimer = 5;
-
-    const ack = `Instruksi diterima: "${directiveText}". Saya bergerak menuju ${room.title}!`;
-    simState.chatHistories[agent.id].push({ sender: 'agent', time: formatSimClock(), text: ack });
-    renderAgentChatMessages(agent.id);
-    pushSimLog(`COMMAND → ${agent.name}`, directiveText);
   };
 
   function renderSimFeedList() {
@@ -1281,7 +1429,7 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
   }
 
   // =========================================================================
-  // 7. INJECT WORKSPACE UI (3 SLIDE NAVIGATION + 4D CLOCK)
+  // 9. INJECT WORKSPACE UI & MOUNT VIEW
   // =========================================================================
   function injectWorkforceSimSection() {
     if (document.getElementById('tab-workforcesim')) return;
@@ -1291,7 +1439,6 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
     section.id = 'tab-workforcesim';
     section.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#090D16] text-slate-100';
     section.innerHTML = `
-      <!-- Top Slide & 4D Control Bar -->
       <div class="bg-slate-900 border border-slate-700 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" onclick="switchWfWarehouseSlide(simState.activeSlideIdx - 1)"
@@ -1307,39 +1454,36 @@ Jawablah dalam Bahasa Indonesia secara realistis sesuai jabatan, ruangan, dan da
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
-          <span id="wfSimClockBadge" class="px-2 py-1 bg-slate-950 border border-sky-500/40 rounded-xs font-mono font-bold text-sky-300">🕒 08:30 WITA</span>
+          <span id="wfSimClockBadge" class="px-2 py-1 bg-slate-950 border border-sky-500/40 rounded-xs font-mono font-bold text-sky-300">🕒 09:15 WITA</span>
           <button type="button" id="wfBrainModeBadge" onclick="promptFreeGeminiKey()"
             class="px-2 py-1 rounded-xs bg-sky-600/30 border border-sky-400 text-sky-200 font-bold cursor-pointer">
             ⚡ Smallville Engine (Free)
           </button>
-          <button type="button" onclick="simState.simSpeed = 1" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xs font-bold cursor-pointer">1x</button>
-          <button type="button" onclick="simState.simSpeed = 3" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xs font-bold cursor-pointer">3x</button>
+          <button type="button" onclick="simState.simClockMinutes = 9 * 60 + 15" title="Simulasi Jam Kerja (09:15)" class="px-2 py-1 bg-emerald-900/60 hover:bg-emerald-800 border border-emerald-500/40 rounded-xs font-bold cursor-pointer">Jam Kerja</button>
+          <button type="button" onclick="simState.simClockMinutes = 18 * 60" title="Simulasi Luar Jam Kerja (18:00)" class="px-2 py-1 bg-indigo-900/60 hover:bg-indigo-800 border border-indigo-500/40 rounded-xs font-bold cursor-pointer">Luar Jam</button>
           <button type="button" onclick="stopWorkforceSim(); switchTab('utama')"
             class="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xs cursor-pointer">Close</button>
         </div>
       </div>
 
-      <!-- Main 4D Simulation Workspace -->
       <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2 min-h-0 overflow-hidden">
-        <!-- Left 9 Cols: Architectural Floorplan Canvas -->
         <div class="lg:col-span-9 bg-slate-950 border border-slate-700 rounded-xs relative min-h-[340px] overflow-hidden">
           <canvas id="wfSimCanvas" class="w-full h-full block cursor-pointer"></canvas>
           <div class="absolute bottom-1.5 left-2 bg-slate-950/90 border border-slate-700 px-2.5 py-0.5 rounded-xs text-[9px] text-slate-300 flex flex-wrap items-center gap-3">
             <span id="wfSlideRosterCount" class="font-extrabold text-amber-300">Banjarmasin_Wh</span>
-            <span>• Klik karakter untuk obrolan &amp; perintah langsung</span>
+            <span class="text-sky-400 font-bold">◆ On Field (Live Map)</span>
             <span class="text-emerald-400 font-bold">◆ Optimal</span>
             <span class="text-amber-400 font-bold">◆ Fokus</span>
             <span class="text-rose-400 font-bold">◆ Alert</span>
           </div>
         </div>
 
-        <!-- Right 3 Cols: Character Inspector & Live Team Chat Feed -->
         <div class="lg:col-span-3 flex flex-col gap-1.5 min-h-0 overflow-hidden">
           <div id="wfAgentInspectorBox" class="flex-1 flex flex-col gap-1.5 min-h-0 overflow-y-auto"></div>
 
-          <div class="h-32 bg-slate-900 border border-slate-700 rounded-xs p-2 flex flex-col shrink-0 overflow-hidden">
+          <div class="h-36 bg-slate-900 border border-slate-700 rounded-xs p-2 flex flex-col shrink-0 overflow-hidden">
             <div class="text-[9.5px] font-extrabold text-amber-300 uppercase pb-1 border-b border-slate-800 shrink-0">
-              📡 Live Percakapan Antar-Pekerja
+              📡 Log Diskusi (Pencapaian • Kendala • Plan)
             </div>
             <div id="wfSimGlobalLogBox" class="flex-1 overflow-y-auto space-y-1 pt-1 pr-1"></div>
           </div>

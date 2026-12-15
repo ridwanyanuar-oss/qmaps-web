@@ -1,7 +1,7 @@
-// =========================================================================
+// ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
 // (FULL ORIGINAL AUDIO: MP3 + OPTIMUS CYBERNETIC RESONANCE + 2-PART VOICE)
-// =========================================================================
+// ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
 

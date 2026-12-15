@@ -842,6 +842,14 @@
     }
   };
 
+  window.openSummaryReportDbView = async function () {
+    window.hideAllWorkspaceSections();
+    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612160200');
+    if (typeof window.mountSummaryReportDbView === 'function') {
+      await window.mountSummaryReportDbView();
+    }
+  };
+
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
     await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612151806');

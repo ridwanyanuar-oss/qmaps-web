@@ -27,6 +27,13 @@
   let orgAudioCtx = null;
   let orgWakeupMissing = false;
 
+  // State Backsound Luxury Corporate
+  let corpBgmCtx = null;
+  let corpBgmMasterGain = null;
+  let corpBgmStepTimer = null;
+  let corpBgmStepIdx = 0;
+  let isCorpBgmPlaying = false;
+
   const ORG_TBL_COLS = [
     { label: 'Amo', keys: ['amo', 'Amo', 'A'] },
     { label: 'Wh', keys: ['wh', 'Wh', 'B'] },
@@ -59,7 +66,116 @@
   ];
 
   // =========================================================================
-  // 0. AUDIO ENGINE: WAKEUP.MP3 PADA SETIAP TINDAKAN
+  // 0A. LUXURY CORPORATE AMBIENT BACKSOUND ENGINE (SAAT AUTOPLAY JALAN)
+  // =========================================================================
+  function startLuxuryCorporateBacksound() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+
+      if (!corpBgmCtx || corpBgmCtx.state === 'closed') {
+        corpBgmCtx = new AudioCtx();
+      }
+      if (corpBgmCtx.state === 'suspended') {
+        corpBgmCtx.resume().catch(() => {});
+      }
+
+      if (isCorpBgmPlaying) return;
+      isCorpBgmPlaying = true;
+
+      corpBgmMasterGain = corpBgmCtx.createGain();
+      corpBgmMasterGain.gain.setValueAtTime(0.0001, corpBgmCtx.currentTime);
+      corpBgmMasterGain.gain.exponentialRampToValueAtTime(0.085, corpBgmCtx.currentTime + 1.4);
+      corpBgmMasterGain.connect(corpBgmCtx.destination);
+
+      // Progresi akor Luxury Corporate (Cmaj9 -> Am9 -> Fmaj9 -> G6sus4)
+      const chords = [
+        { pad: [130.81, 196.00, 246.94, 293.66, 329.63], arp: [523.25, 659.25, 783.99, 987.77] },
+        { pad: [110.00, 164.81, 220.00, 261.63, 329.63], arp: [493.88, 659.25, 783.99, 987.77] },
+        { pad: [174.61, 220.00, 261.63, 329.63, 392.00], arp: [523.25, 659.25, 783.99, 1046.50] },
+        { pad: [196.00, 246.94, 293.66, 329.63, 440.00], arp: [587.33, 659.25, 880.00, 1174.66] }
+      ];
+
+      const playLuxuryBar = () => {
+        if (!isCorpBgmPlaying || !corpBgmCtx || !corpBgmMasterGain) return;
+        if (corpBgmCtx.state === 'suspended') {
+          corpBgmCtx.resume().catch(() => {});
+        }
+
+        const now = corpBgmCtx.currentTime;
+        const barDur = 3.6;
+        const entry = chords[corpBgmStepIdx % chords.length];
+        corpBgmStepIdx++;
+
+        // Warm lowpass filter untuk nuansa mewah & lembut
+        const filter = corpBgmCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(920, now);
+        filter.Q.setValueAtTime(0.7, now);
+        filter.connect(corpBgmMasterGain);
+
+        // 1. Lush Pad Layer
+        entry.pad.forEach((freq, i) => {
+          const osc = corpBgmCtx.createOscillator();
+          const g = corpBgmCtx.createGain();
+          osc.type = i === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.detune.setValueAtTime((i % 2 === 0 ? 1 : -1) * 3.5, now);
+
+          const peak = i === 0 ? 0.24 : 0.11;
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(peak, now + 0.85);
+          g.gain.setValueAtTime(peak * 0.9, now + barDur - 0.9);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + barDur + 0.25);
+
+          osc.connect(g);
+          g.connect(filter);
+          osc.start(now);
+          osc.stop(now + barDur + 0.3);
+        });
+
+        // 2. Soft Crystal Corporate Chime Arpeggio
+        entry.arp.forEach((freq, idx) => {
+          const t0 = now + 0.25 + idx * 0.78;
+          const osc = corpBgmCtx.createOscillator();
+          const g = corpBgmCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t0);
+
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(0.075, t0 + 0.04);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.35);
+
+          osc.connect(g);
+          g.connect(corpBgmMasterGain);
+          osc.start(t0);
+          osc.stop(t0 + 1.4);
+        });
+      };
+
+      playLuxuryBar();
+      corpBgmStepTimer = setInterval(playLuxuryBar, 3600);
+    } catch (_) {}
+  }
+
+  function stopLuxuryCorporateBacksound() {
+    isCorpBgmPlaying = false;
+    if (corpBgmStepTimer) {
+      clearInterval(corpBgmStepTimer);
+      corpBgmStepTimer = null;
+    }
+    if (corpBgmCtx && corpBgmMasterGain) {
+      try {
+        const now = corpBgmCtx.currentTime;
+        corpBgmMasterGain.gain.cancelScheduledValues(now);
+        corpBgmMasterGain.gain.setValueAtTime(Math.max(0.0001, corpBgmMasterGain.gain.value), now);
+        corpBgmMasterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
+      } catch (_) {}
+    }
+  }
+
+  // =========================================================================
+  // 0B. AUDIO ENGINE: WAKEUP.MP3 PADA SETIAP TINDAKAN
   // =========================================================================
   function ensureWakeupAudioEl() {
     let el = document.getElementById('srWakeupSfx');
@@ -171,7 +287,7 @@
   }
 
   // =========================================================================
-  // 0B. PENGATUR WARNA TOMBOL SAVE ACCESS (ABU-ABU JIKA BELUM ADA PERUBAHAN)
+  // 0C. PENGATUR WARNA TOMBOL SAVE ACCESS (ABU-ABU JIKA BELUM ADA PERUBAHAN)
   // =========================================================================
   function getSaveAccessButtons() {
     const found = new Set();
@@ -336,58 +452,68 @@
         will-change: transform;
       }
 
-      /* Top Summary Bar + Indikator Slide di Samping TOTAL */
+      /* Top Summary Bar + Monitor Slide Autoplay: PAS 1 BARIS SAJA */
       .qorg-glass-summary-bar {
         position: relative;
         flex-shrink: 0;
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
         justify-content: space-between;
-        gap: 5px;
-        padding: 5px 14px;
-        background: rgba(255, 255, 255, 0.78);
+        gap: 3px;
+        padding: 4px 8px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        white-space: nowrap;
+        scrollbar-width: none;
+        background: rgba(255, 255, 255, 0.80);
         backdrop-filter: blur(18px) saturate(175%);
         -webkit-backdrop-filter: blur(18px) saturate(175%);
         border-bottom: 1.5px solid rgba(255, 255, 255, 0.95);
         box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
         z-index: 25;
       }
+      .qorg-glass-summary-bar::-webkit-scrollbar { display: none; }
       .qorg-glass-stat-pill {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        padding: 2px 8.5px;
+        flex-shrink: 0;
+        gap: 2.5px;
+        padding: 1.5px 6px;
         border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.88);
+        background: rgba(255, 255, 255, 0.90);
         border: 1px solid rgba(255, 255, 255, 0.98);
-        box-shadow: 0 1.5px 5px rgba(15, 23, 42, 0.05), inset 0 1px 0 #FFFFFF;
-        font-size: 9.8px;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05), inset 0 1px 0 #FFFFFF;
+        font-size: 8.8px;
         font-weight: 800;
         color: #1E293B;
+        white-space: nowrap;
       }
 
-      /* Indikator Slide Menyatu di Samping TOTAL */
+      /* Monitor Slide Autoplay Menyatu di Baris Summary 1 Baris */
       .qorg-inline-slide-pill {
         display: inline-flex;
         align-items: center;
-        gap: 7px;
-        padding: 2.5px 11px;
+        flex-shrink: 0;
+        gap: 5px;
+        padding: 1.5px 8px;
         border-radius: 9999px;
-        background: rgba(255, 255, 255, 0.94);
-        border: 1.5px solid rgba(56, 189, 248, 0.6);
-        box-shadow: 0 2px 8px rgba(2, 132, 199, 0.12), inset 0 1px 0 #FFFFFF;
+        background: rgba(255, 255, 255, 0.95);
+        border: 1.5px solid rgba(56, 189, 248, 0.65);
+        box-shadow: 0 2px 6px rgba(2, 132, 199, 0.12), inset 0 1px 0 #FFFFFF;
+        white-space: nowrap;
       }
       .qorg-dot-pill {
-        width: 7px;
-        height: 7px;
+        width: 5.5px;
+        height: 5.5px;
         border-radius: 9999px;
         background: rgba(100, 116, 139, 0.35);
         cursor: pointer;
+        flex-shrink: 0;
         transition: all 0.2s ease;
       }
       .qorg-dot-pill.is-active {
-        width: 18px;
+        width: 14px;
         background: #0284C7;
       }
 
@@ -644,7 +770,6 @@
   }
 
   function buildCorporateAnimatedBackgroundHtml() {
-    // Panel lengkung 3D Corporate White / Soft-Glass bergerak halus
     return `
       <div class="qorg-corporate-motion-bg" aria-hidden="true">
         <svg viewBox="0 0 1600 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" class="qorg-corp-svg-stage">
@@ -945,7 +1070,7 @@
   }
 
   // =========================================================================
-  // 3. NORMALISASI WAREHOUSE (3 WH) & SUMMARY BAR + SLIDE INDICATOR DI SAMPING TOTAL
+  // 3. NORMALISASI WAREHOUSE (3 WH) & POSITION SUMMARY 1 BARIS (ADMIN -> ADM)
   // =========================================================================
   function normalizeWarehouseName(whRaw) {
     const s = String(whRaw || '').toUpperCase().replace(/_WH$/i, '').replace(/\s+/g, ' ').trim();
@@ -954,6 +1079,14 @@
     if (s.includes('BATULICIN')) return 'BATULICIN';
     if (s.includes('HULU SUNGAI') || s.includes('HULUSUNGAI')) return 'HULU SUNGAI';
     return s;
+  }
+
+  function formatShortPositionLabel(posRaw) {
+    return String(posRaw || '')
+      .toUpperCase()
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\bADMIN\b/g, 'ADM');
   }
 
   function buildExecutiveSummaryBarHtml(users) {
@@ -987,6 +1120,7 @@
 
     const posPillsHtml = sortedPositions.map(pos => {
       const cnt = posCounts.get(pos) || 0;
+      const shortPos = formatShortPositionLabel(pos);
       let badgeColor = '#0284C7';
       if (pos === 'AREA MANAGER') badgeColor = '#D97706';
       else if (pos === 'HOD' || pos.startsWith('SPV') || pos === 'FMS' || pos === 'CHIEF ADMIN') badgeColor = '#1E3A8A';
@@ -994,16 +1128,16 @@
 
       return `
         <span class="qorg-glass-stat-pill">
-          <span style="color:#475569;">${pos}:</span>
+          <span style="color:#475569;">${shortPos}:</span>
           <b style="color:${badgeColor};">${cnt}</b>
         </span>
       `;
     }).join('');
 
     return `
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4.5px;">
+      <div style="display:flex;flex-wrap:nowrap;align-items:center;gap:3.5px;width:100%;">
         <span class="qorg-glass-stat-pill" style="background:rgba(224,242,254,0.92);border-color:#7DD3FC;">
-          <span>🏢 WAREHOUSE:</span>
+          <span>🏢 WH:</span>
           <b style="color:#0369A1;">${whCount} WH</b>
         </span>
         ${posPillsHtml}
@@ -1012,15 +1146,15 @@
           <b style="color:#FACC15;">${users.length}</b>
         </span>
 
-        <!-- Indikator Halaman Slide di Samping TOTAL agar Hemat Ruang -->
+        <!-- Monitor Slide Autoplay di Dalam Position Summary 1 Baris -->
         <div class="qorg-inline-slide-pill">
-          <span id="qorgSlideCounter" style="font-size:10px;font-weight:900;color:#0284C7;">SLIDE 1 / ${presentationDeck.length}</span>
-          <span id="qorgAutoStatusPill" onclick="toggleOrgAutoplayState()" title="Klik untuk Play/Pause Autoplay"
-            style="padding:1.5px 7px;border-radius:9999px;background:rgba(16,185,129,0.18);color:#047857;font-size:8.5px;font-weight:900;letter-spacing:0.05em;cursor:pointer;">
+          <span id="qorgSlideCounter" style="font-size:9px;font-weight:900;color:#0284C7;">SLIDE 1 / ${presentationDeck.length}</span>
+          <span id="qorgAutoStatusPill" onclick="toggleOrgAutoplayState()" title="Klik untuk Play/Pause Autoplay & Backsound"
+            style="padding:1px 6px;border-radius:9999px;background:rgba(16,185,129,0.18);color:#047857;font-size:8px;font-weight:900;letter-spacing:0.04em;cursor:pointer;">
             AUTOPLAY
           </span>
-          <span id="qorgSlideTitle" style="font-size:10.5px;font-weight:800;color:#0F172A;"></span>
-          <div id="qorgSlideDots" style="display:flex;align-items:center;gap:3.5px;"></div>
+          <span id="qorgSlideTitle" style="font-size:9.2px;font-weight:800;color:#0F172A;"></span>
+          <div id="qorgSlideDots" style="display:flex;align-items:center;gap:3px;"></div>
         </div>
       </div>
     `;
@@ -1167,7 +1301,7 @@
       const whClean = ldr.wh ? ldr.wh.replace(/_WH$/i, '') : (ldr.amo || 'BANJARMASIN');
       deck.push({
         slideNumber: idx + 2,
-        title: `${ldr.position} — ${ldr.name}`,
+        title: `${formatShortPositionLabel(ldr.position)} — ${ldr.name}`,
         subtitle: `WH ${whClean} • ${ldr.children ? ldr.children.length : 0} Anggota`,
         type: 'leader_team',
         manager: topExec,
@@ -1209,7 +1343,7 @@
               <div style="min-width:0;flex:1;text-align:left;">
                 <div style="font-size:10px;font-weight:900;color:#0F172A;line-height:1.15;word-break:break-word;">${info.displayName}</div>
                 <div style="font-size:8.8px;font-weight:800;color:#0369A1;line-height:1.12;margin-top:0.5px;">
-                  ${m.position}${m.region && !m.region.includes(' ') ? ' • ' + m.region : ''}
+                  ${formatShortPositionLabel(m.position)}${m.region && !m.region.includes(' ') ? ' • ' + m.region : ''}
                 </div>
                 ${hasDriver ? `<div style="font-size:8.3px;font-weight:700;color:#0D9488;line-height:1.12;">🚚 ${m.driver}</div>` : ''}
               </div>
@@ -1226,7 +1360,7 @@
               ${renderGlassAvatarHtml(ldr.profileUrl, ldr.name, 38, '#1E3A8A')}
               <div style="min-width:0;flex:1;text-align:left;">
                 <span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFFFFF;font-size:8.8px;font-weight:800;">
-                  ${ldr.position}
+                  ${formatShortPositionLabel(ldr.position)}
                 </span>
                 <div style="font-size:12px;font-weight:900;color:#0F172A;line-height:1.15;margin-top:2px;word-break:break-word;">
                   ${ldr.name}
@@ -1296,7 +1430,7 @@
               ${renderGlassAvatarHtml(m.profileUrl, info.displayName, 52, '#0284C7')}
               <div style="min-width:0;flex:1;text-align:left;">
                 <span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFFFFF;font-size:10px;font-weight:800;">
-                  ${m.position}
+                  ${formatShortPositionLabel(m.position)}
                 </span>
                 <div style="font-size:14.5px;font-weight:900;color:#0F172A;line-height:1.2;margin-top:3px;word-break:break-word;">
                   ${info.displayName}
@@ -1354,7 +1488,7 @@
           <div style="text-align:left;">
             <div style="display:flex;align-items:center;gap:8px;">
               <span style="padding:2.5px 12px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFFFFF;font-size:11px;font-weight:900;">
-                ${ldr.position}
+                ${formatShortPositionLabel(ldr.position)}
               </span>
               <span style="font-size:11px;font-weight:800;color:#0369A1;">
                 Direct Report to ${slide.manager.name}
@@ -1478,6 +1612,7 @@
     if (byUserInteraction) {
       autoplayStoppedByUser = true;
     }
+    stopLuxuryCorporateBacksound();
     const badge = document.getElementById('qorgAutoStatusPill');
     if (badge) {
       badge.textContent = 'PAUSED';
@@ -1501,6 +1636,9 @@
       badge.style.background = 'rgba(16, 185, 129, 0.18)';
       badge.style.color = '#047857';
     }
+
+    // Nyalakan backsound Luxury Corporate saat Autoplay jalan
+    startLuxuryCorporateBacksound();
 
     autoplayDelayTimer = setTimeout(() => {
       if (autoplayStoppedByUser) return;
@@ -1629,7 +1767,7 @@
         <div id="qorgGlassShellRoot" class="qorg-glass-shell">
           ${motionBgHtml}
 
-          <!-- Summary Bar Soft Glass Bening + Indikator Slide di Samping TOTAL -->
+          <!-- Position Summary + Monitor Slide Autoplay Pas 1 Baris -->
           <div class="qorg-glass-summary-bar">
             ${summaryBarHtml}
           </div>
@@ -1653,7 +1791,7 @@
               <button type="button" onclick="goToOrgPresentationSlide(0, true)" title="Kembali ke Slide 1 (Full Structure)" class="qorg-map-btn">
                 <span class="ico">👑</span><span class="lbl">SLIDE 1</span>
               </button>
-              <button type="button" onclick="replayOrgAutoSlide()" title="Jalankan Autoplay Presentasi" class="qorg-map-btn">
+              <button type="button" onclick="replayOrgAutoSlide()" title="Jalankan Autoplay Presentasi & Backsound" class="qorg-map-btn">
                 <span class="ico" style="color:#059669;">▶</span><span class="lbl">PLAY</span>
               </button>
               <button type="button" onclick="syncOrgChartSheet()" title="Sync Data Structure" class="qorg-map-btn">

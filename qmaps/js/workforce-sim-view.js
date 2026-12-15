@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: WORKFORCE LIVE SIM (4D SMALLVILLE + AUTO GEMINI LLM + 3 SLIDES)
+// QMAPS MODULE: WORKFORCE LIVE SIM (4D SMALLVILLE + VOICE TTS + GEMINI LLM)
 // File: qmaps/js/workforce-sim-view.js
 // Slide 1: Banjarmasin_Wh | Slide 2: Batulicin_Wh | Slide 3: Hulu Sungai_Wh
 // =========================================================================
@@ -9,15 +9,13 @@
   const DEP_STOCK_SHEET_ID = '10AK6UVfbOCtUwTrOtx81B29RytGv0T06OQAlJ2VSStw';
   const CM_EC_SHEET_ID = '1wMgdwW63cDbhqZV17sx8HM4UiHIYX2hKFhJQl_FwxlY';
   const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
-  const MEMORY_STORAGE_KEY = 'qmaps_smallville_memories_v4';
+  const MEMORY_STORAGE_KEY = 'qmaps_smallville_memories_v5';
 
   const SLIDE_WAREHOUSES = [
     { id: 'Banjarmasin_Wh', label: 'Slide 1 • Banjarmasin_Wh', short: 'Banjarmasin_Wh', lat: -3.3285, lng: 114.5925 },
     { id: 'Batulicin_Wh', label: 'Slide 2 • Batulicin_Wh', short: 'Batulicin_Wh', lat: -3.4530, lng: 115.9980 },
     { id: 'Hulu Sungai_Wh', label: 'Slide 3 • Hulu Sungai_Wh', short: 'Hulu Sungai_Wh', lat: -2.5830, lng: 115.3830 }
   ];
-
-  const DISCUSSION_TOPICS = ['PENCAPAIAN', 'KENDALA', 'HIGHLIGHT', 'ISSUE', 'PLAN'];
 
   const simState = {
     isRunning: false,
@@ -31,15 +29,145 @@
       'Batulicin_Wh': [],
       'Hulu Sungai_Wh': []
     },
-    activeSpeakerId: null, // Hanya 1 balon obrolan aktif bergantian agar tidak bertumpuk
+    activeSpeakerId: null,
     speakerTimer: 0,
-    topicCursor: 0,
+    voiceEnabled: true,
+    isSpeakingNow: false,
     selectedAgentId: null,
     chatHistories: {},
     memories: {},
     globalLogs: [],
     whMetrics: {},
     dataLoaded: false
+  };
+
+  // =========================================================================
+  // 0. VOICE ENGINE (INDONESIAN TEXT-TO-SPEECH & SPEECH RECOGNITION)
+  // =========================================================================
+  function stopAgentVoice() {
+    simState.isSpeakingNow = false;
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch (_) {}
+  }
+
+  function isLikelyFemaleName(nameStr) {
+    const up = String(nameStr || '').toUpperCase();
+    return ['MUSLIMAH', 'NOOR AIDA', 'AIDA', 'SITI', 'DEWI', 'RINA', 'AYU', 'PUTRI', 'SRI', 'YUNI', 'LINA', 'NINA', 'FITRI'].some(k => up.includes(k));
+  }
+
+  function speakAgentVoiceReply(agent, rawText) {
+    if (!simState.voiceEnabled || !('speechSynthesis' in window) || !rawText) return;
+    stopAgentVoice();
+
+    const cleanSpeech = String(rawText)
+      .replace(/[*#_`~]/g, '')
+      .replace(/%EC/gi, 'persen E C')
+      .replace(/%CM/gi, 'persen C M')
+      .replace(/KA_WH/gi, 'K A warehouse')
+      .replace(/GT_WH/gi, 'G T warehouse')
+      .replace(/_Wh/gi, ' warehouse')
+      .replace(/\bPk\b/g, 'pack')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const utter = new SpeechSynthesisUtterance(cleanSpeech);
+    utter.lang = 'id-ID';
+    utter.rate = 1.04;
+
+    const female = isLikelyFemaleName(agent?.name);
+    const nameHash = String(agent?.name || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    utter.pitch = female ? (1.16 + (nameHash % 3) * 0.04) : (0.94 + (nameHash % 4) * 0.03);
+
+    const voices = window.speechSynthesis.getVoices();
+    const idVoices = voices.filter(v => /id[-_]ID/i.test(v.lang));
+    if (idVoices.length > 0) {
+      utter.voice = idVoices[nameHash % idVoices.length];
+    }
+
+    utter.onstart = () => {
+      simState.isSpeakingNow = true;
+    };
+    utter.onend = () => {
+      simState.isSpeakingNow = false;
+      simState.speakerTimer = Math.min(simState.speakerTimer, 1.5);
+    };
+    utter.onerror = () => {
+      simState.isSpeakingNow = false;
+    };
+
+    window.speechSynthesis.speak(utter);
+  }
+
+  window.toggleWfVoiceMute = function () {
+    simState.voiceEnabled = !simState.voiceEnabled;
+    if (!simState.voiceEnabled) stopAgentVoice();
+    const btn = document.getElementById('wfVoiceToggleBtn');
+    if (btn) {
+      btn.textContent = simState.voiceEnabled ? '🔊 Suara: ON' : '🔇 Suara: MUTE';
+      btn.className = simState.voiceEnabled
+        ? 'px-2 py-1 rounded-xs bg-sky-600/30 border border-sky-400 text-sky-200 font-bold cursor-pointer'
+        : 'px-2 py-1 rounded-xs bg-rose-900/50 border border-rose-500/50 text-rose-200 font-bold cursor-pointer';
+    }
+  };
+
+  window.replayLastAgentVoice = function (agentId) {
+    const currentWh = SLIDE_WAREHOUSES[simState.activeSlideIdx].id;
+    const agent = (simState.agentsByWh[currentWh] || []).find(a => a.id === agentId);
+    const msgs = simState.chatHistories[agentId] || [];
+    const lastAgentMsg = [...msgs].reverse().find(m => m.sender === 'agent');
+    if (agent && lastAgentMsg) {
+      agent.speechText = lastAgentMsg.text;
+      simState.activeSpeakerId = agent.id;
+      simState.speakerTimer = 7.0;
+      speakAgentVoiceReply(agent, lastAgentMsg.text);
+    }
+  };
+
+  window.startVoiceMicQuestion = function () {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      if (typeof showToast === 'function') {
+        showToast('Browser Anda belum mendukung input mikrofon. Silakan ketik pertanyaan lalu tekan Enter, pekerja tetap akan menjawab dengan suara.', 'warning');
+      }
+      return;
+    }
+
+    stopAgentVoice();
+    const micBtn = document.getElementById('wfMicVoiceBtn');
+    const inp = document.getElementById('wfAgentChatInput');
+    const recognition = new SpeechRec();
+    recognition.lang = 'id-ID';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    if (micBtn) {
+      micBtn.textContent = '🛑';
+      micBtn.classList.add('bg-rose-600', 'text-white');
+    }
+
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || '';
+      if (transcript && inp) {
+        inp.value = transcript;
+        window.submitAgentChat();
+      }
+    };
+
+    recognition.onerror = () => {
+      if (typeof showToast === 'function') showToast('Suara tidak tertangkap, silakan ulangi atau ketik langsung.', 'warning');
+    };
+
+    recognition.onend = () => {
+      if (micBtn) {
+        micBtn.textContent = '🎤';
+        micBtn.classList.remove('bg-rose-600', 'text-white');
+      }
+    };
+
+    recognition.start();
   };
 
   // =========================================================================
@@ -75,7 +203,7 @@
           ]
         },
         {
-          id: 'SALES_ROOM', title: 'SALESMAN ROOM (4 TIM • OFFICE / OFFLINE / LUAR JAM KERJA)',
+          id: 'SALES_ROOM', title: 'SALESMAN ROOM (4 TIM • SPV-WS, SPV-RT, FMS, SR, DRIVER, MD)',
           sub: 'Tim 1: Khusuyudi | Tim 2: M. Fauzan | Tim 3: Aditiya | Tim 4 Mkt: Irvan Saputra',
           x: 0.015, y: 0.21, w: 0.77, h: 0.295, floor: '#0F2922', wall: '#34D399',
           furniture: 'TEAM_TABLES_4',
@@ -85,13 +213,20 @@
             TIM3: [{ x: 0.49, y: 0.31 }, { x: 0.44, y: 0.38 }, { x: 0.49, y: 0.38 }, { x: 0.54, y: 0.38 }, { x: 0.44, y: 0.45 }, { x: 0.52, y: 0.45 }],
             TIM4: [{ x: 0.68, y: 0.31 }, { x: 0.63, y: 0.38 }, { x: 0.68, y: 0.38 }, { x: 0.73, y: 0.38 }, { x: 0.63, y: 0.45 }, { x: 0.71, y: 0.45 }]
           },
-          slots: [{ x: 0.11, y: 0.40 }, { x: 0.29, y: 0.40 }, { x: 0.49, y: 0.40 }, { x: 0.68, y: 0.40 }]
+          slots: [
+            { x: 0.08, y: 0.42 }, { x: 0.18, y: 0.42 }, { x: 0.28, y: 0.42 }, { x: 0.38, y: 0.42 },
+            { x: 0.48, y: 0.42 }, { x: 0.58, y: 0.42 }, { x: 0.68, y: 0.42 }
+          ]
         },
         {
           id: 'RUANG_TAMU', title: 'RUANG TAMU KECIL', sub: 'Sebelum Tangga • Driver & Tamu',
           x: 0.795, y: 0.21, w: 0.19, h: 0.295, floor: '#1E293B', wall: '#38BDF8',
           furniture: 'SOFA_LOUNGE',
-          slots: [{ x: 0.85, y: 0.34 }, { x: 0.93, y: 0.34 }, { x: 0.89, y: 0.43 }]
+          slots: [
+            { x: 0.84, y: 0.32 }, { x: 0.93, y: 0.32 },
+            { x: 0.84, y: 0.41 }, { x: 0.93, y: 0.41 },
+            { x: 0.885, y: 0.46 }
+          ]
         },
         {
           id: 'PARKING_MOTOR', title: 'PARKIR MOTOR SR (BAWAH TANGGA)', sub: 'Area Parkir Motor Salesman',
@@ -106,12 +241,12 @@
           slots: [{ x: 0.45, y: 0.68 }, { x: 0.54, y: 0.68 }]
         },
         {
-          id: 'FIELD_LIVE_ZONE', title: '🛰️ ON FIELD: LIVE MAP TRACKING', sub: 'SR Active di Luar WH (Kunjungan Outlet)',
+          id: 'FIELD_LIVE_ZONE', title: '🛰️ ON FIELD: LIVE MAP TRACKING', sub: 'SR / Driver Active di Luar WH',
           x: 0.625, y: 0.57, w: 0.36, h: 0.18, floor: '#063729', wall: '#10B981',
           furniture: 'FIELD_RADAR',
           slots: [
-            { x: 0.69, y: 0.67 }, { x: 0.78, y: 0.67 }, { x: 0.87, y: 0.67 }, { x: 0.94, y: 0.67 },
-            { x: 0.69, y: 0.72 }, { x: 0.78, y: 0.72 }, { x: 0.87, y: 0.72 }, { x: 0.94, y: 0.72 }
+            { x: 0.68, y: 0.66 }, { x: 0.76, y: 0.66 }, { x: 0.84, y: 0.66 }, { x: 0.93, y: 0.66 },
+            { x: 0.68, y: 0.72 }, { x: 0.76, y: 0.72 }, { x: 0.84, y: 0.72 }, { x: 0.93, y: 0.72 }
           ]
         },
         {
@@ -121,10 +256,13 @@
           slots: [{ x: 0.12, y: 0.89 }, { x: 0.31, y: 0.89 }, { x: 0.22, y: 0.93 }]
         },
         {
-          id: 'PARKING_VAN', title: 'PARKIR VAN SR (KANAN KELUAR)', sub: 'Armada Van Distribusi',
+          id: 'PARKING_VAN', title: 'PARKIR VAN SR (KANAN KELUAR)', sub: 'Armada Van & Driver Distribusi',
           x: 0.455, y: 0.765, w: 0.32, h: 0.22, floor: '#18202C', wall: '#64748B',
           furniture: 'VAN_BAYS',
-          slots: [{ x: 0.53, y: 0.89 }, { x: 0.64, y: 0.89 }, { x: 0.72, y: 0.89 }]
+          slots: [
+            { x: 0.51, y: 0.87 }, { x: 0.61, y: 0.87 }, { x: 0.71, y: 0.87 },
+            { x: 0.56, y: 0.93 }, { x: 0.67, y: 0.93 }
+          ]
         },
         {
           id: 'SECURITY_GATE', title: 'GERBANG & 2 SECURITY', sub: 'Pos Jaga Utama Banjarmasin_Wh',
@@ -157,13 +295,13 @@
           id: 'RUANG_TAMU', title: 'RUANG TAMU (TEMPAT DRIVER BERKUMPUL)', sub: 'Area Koordinasi Driver',
           x: 0.655, y: 0.265, w: 0.33, h: 0.22, floor: '#1E293B', wall: '#38BDF8',
           furniture: 'SOFA_LOUNGE',
-          slots: [{ x: 0.73, y: 0.39 }, { x: 0.82, y: 0.41 }, { x: 0.91, y: 0.39 }]
+          slots: [{ x: 0.72, y: 0.38 }, { x: 0.82, y: 0.40 }, { x: 0.92, y: 0.38 }, { x: 0.77, y: 0.44 }]
         },
         {
-          id: 'WAREHOUSE_ROOM', title: 'WAREHOUSE ROOM BATULICIN', sub: 'Admin Warehouse • Stok PC 2026 & 2027',
+          id: 'WAREHOUSE_ROOM', title: 'WAREHOUSE ROOM BATULICIN', sub: '1 Admin Warehouse • Stok PC 2026 & 2027',
           x: 0.015, y: 0.505, w: 0.38, h: 0.24, floor: '#1E1B38', wall: '#818CF8',
           furniture: 'PALLET_RACKS',
-          slots: [{ x: 0.15, y: 0.64 }, { x: 0.28, y: 0.64 }]
+          slots: [{ x: 0.20, y: 0.64 }]
         },
         {
           id: 'POSM_ROOM', title: 'POSM ROOM', sub: 'Materi Branding & Display',
@@ -172,16 +310,16 @@
           slots: [{ x: 0.48, y: 0.64 }, { x: 0.57, y: 0.64 }]
         },
         {
-          id: 'FIELD_LIVE_ZONE', title: '🛰️ ON FIELD: LIVE MAP TRACKING', sub: 'SR Active di Luar WH (Kunjungan Outlet)',
+          id: 'FIELD_LIVE_ZONE', title: '🛰️ ON FIELD: LIVE MAP TRACKING', sub: 'SR / Driver Active di Luar WH',
           x: 0.655, y: 0.505, w: 0.33, h: 0.24, floor: '#063729', wall: '#10B981',
           furniture: 'FIELD_RADAR',
           slots: [{ x: 0.73, y: 0.63 }, { x: 0.82, y: 0.63 }, { x: 0.91, y: 0.63 }, { x: 0.78, y: 0.70 }, { x: 0.88, y: 0.70 }]
         },
         {
-          id: 'PARKING_ALL', title: 'PARKIR VAN & MOTOR SR', sub: 'Area Parkir Armada Batulicin_Wh',
+          id: 'PARKING_ALL', title: 'PARKIR VAN & MOTOR SR', sub: 'Area Parkir Armada & Driver Batulicin_Wh',
           x: 0.015, y: 0.765, w: 0.74, h: 0.21, floor: '#18202C', wall: '#64748B',
           furniture: 'VAN_AND_MOTOR_BAYS',
-          slots: [{ x: 0.16, y: 0.88 }, { x: 0.36, y: 0.88 }, { x: 0.58, y: 0.88 }]
+          slots: [{ x: 0.14, y: 0.88 }, { x: 0.28, y: 0.88 }, { x: 0.44, y: 0.88 }, { x: 0.60, y: 0.88 }]
         },
         {
           id: 'SECURITY_GATE', title: 'GERBANG & 2 SECURITY', sub: 'Pos Penjagaan Gerbang Batulicin_Wh',
@@ -215,13 +353,13 @@
           id: 'RUANG_TAMU', title: 'RUANG TAMU DRIVER', sub: 'Area Kumpul Driver Hulu Sungai_Wh',
           x: 0.565, y: 0.31, w: 0.42, h: 0.17, floor: '#1E293B', wall: '#38BDF8',
           furniture: 'SOFA_LOUNGE',
-          slots: [{ x: 0.68, y: 0.41 }, { x: 0.85, y: 0.41 }]
+          slots: [{ x: 0.65, y: 0.40 }, { x: 0.77, y: 0.41 }, { x: 0.89, y: 0.40 }]
         },
         {
-          id: 'WAREHOUSE_ROOM', title: 'WAREHOUSE ROOM HULU SUNGAI', sub: 'Admin Warehouse • Stok PC 2026 & 2027',
+          id: 'WAREHOUSE_ROOM', title: 'WAREHOUSE ROOM HULU SUNGAI', sub: '1 Admin Warehouse • Stok PC 2026 & 2027',
           x: 0.015, y: 0.56, w: 0.38, h: 0.20, floor: '#1E1B38', wall: '#818CF8',
           furniture: 'PALLET_RACKS',
-          slots: [{ x: 0.15, y: 0.68 }, { x: 0.28, y: 0.68 }]
+          slots: [{ x: 0.20, y: 0.68 }]
         },
         {
           id: 'POSM_ROOM', title: 'POSM ROOM', sub: 'Materi Promo & Display',
@@ -230,16 +368,16 @@
           slots: [{ x: 0.48, y: 0.68 }, { x: 0.57, y: 0.68 }]
         },
         {
-          id: 'FIELD_LIVE_ZONE', title: '🛰️ ON FIELD: LIVE MAP TRACKING', sub: 'SR Active di Luar WH (Kunjungan Outlet)',
+          id: 'FIELD_LIVE_ZONE', title: '🛰️ ON FIELD: LIVE MAP TRACKING', sub: 'SR / Driver Active di Luar WH',
           x: 0.655, y: 0.56, w: 0.33, h: 0.20, floor: '#063729', wall: '#10B981',
           furniture: 'FIELD_RADAR',
           slots: [{ x: 0.73, y: 0.66 }, { x: 0.82, y: 0.66 }, { x: 0.91, y: 0.66 }, { x: 0.78, y: 0.72 }, { x: 0.88, y: 0.72 }]
         },
         {
-          id: 'PARKING_ALL', title: 'PARKIR VAN & MOTOR SR', sub: 'Area Parkir Armada Hulu Sungai_Wh',
+          id: 'PARKING_ALL', title: 'PARKIR VAN & MOTOR SR', sub: 'Area Parkir Armada & Driver Hulu Sungai_Wh',
           x: 0.015, y: 0.775, w: 0.74, h: 0.20, floor: '#18202C', wall: '#64748B',
           furniture: 'VAN_AND_MOTOR_BAYS',
-          slots: [{ x: 0.16, y: 0.89 }, { x: 0.36, y: 0.89 }, { x: 0.58, y: 0.89 }]
+          slots: [{ x: 0.14, y: 0.89 }, { x: 0.28, y: 0.89 }, { x: 0.44, y: 0.89 }, { x: 0.60, y: 0.89 }]
         },
         {
           id: 'SECURITY_GATE', title: 'GERBANG & 2 SECURITY', sub: 'Pos Penjagaan Gerbang Hulu Sungai_Wh',
@@ -353,11 +491,9 @@
   function updateBrainModeBadge() {
     const el = document.getElementById('wfBrainModeBadge');
     if (!el) return;
-    el.textContent = '🧠 Gemini 2.5 Flash • Auto-Active';
-    el.className = 'px-2 py-1 rounded-xs bg-emerald-600/30 border border-emerald-400 text-emerald-200 font-bold';
+    el.classList.add('hidden');
   }
 
-  // Panggil endpoint Cloudflare Worker (/api/smallville-chat) yang memakai Secret GEMINI_API_KEY
   async function callFreeGeminiForAgent(agent, userMessage) {
     const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
     const recentMem = (simState.memories[agent.id] || []).slice(0, 5).map(m => `- [${m.time} | ${m.type}] ${m.text}`).join('\n');
@@ -373,9 +509,9 @@ ${recentMem || '- Baru memulai aktivitas'}
 Pertanyaan langsung dari atasan/user: "${userMessage}"
 
 Instruksi Penting:
+- Jawabanmu akan langsung dibacakan dengan suara (Text-to-Speech) ke atasanmu.
 - Jawablah LANGSUNG dan SPESIFIK sesuai apa yang ditanyakan user (jangan menjawab pakai kalimat template umum).
-- Analisis penyebab, kendala, highlight, atau rencana tindakan berdasarkan angka data riil di atas.
-- Gunakan Bahasa Indonesia yang natural, cerdas, dan profesional (maksimal 3 kalimat).`;
+- Gunakan Bahasa Indonesia lisan yang natural, jelas, cerdas, dan profesional (maksimal 2-3 kalimat).`;
 
     try {
       const res = await fetch('/api/smallville-chat', {
@@ -393,7 +529,7 @@ Instruksi Penting:
   }
 
   // =========================================================================
-  // 3. MUAT PERSONEL & KOORDINAT GPS ASLI DARI LVL / USER MANAGEMENT
+  // 3. MUAT PERSONEL, ALL DRIVER (DARI KOLOM DRIVER & POSITION) & GPS ASLI
   // =========================================================================
   function classifyBanjarmasinTeam(leaderRaw, posRaw, nameRaw) {
     const up = `${leaderRaw} ${posRaw} ${nameRaw}`.toUpperCase();
@@ -406,12 +542,40 @@ Instruksi Penting:
     return null;
   }
 
+  function isWarehouseAdminRole(posUp, nameUp) {
+    return posUp.includes('WAREHOUSE') || posUp.includes('GUDANG') || nameUp.includes('SARMANSYAH');
+  }
+
   async function loadAllOrganizationCharacters() {
     loadMemoriesFromStorage();
     if (simState.dataLoaded) return;
 
     const rawPeople = [];
+    const seenDriverKeys = new Set();
     const liveGpsByNik = {};
+
+    const registerDriverFromRow = (wh, drvNameRaw, drvNikRaw, regRaw, leaderRaw, gpsLat, gpsLng, isOnline) => {
+      const drvName = toTitleCase(drvNameRaw || '');
+      if (!drvName || drvName === '-' || drvName.toUpperCase().includes('VACANT') || drvName.toUpperCase().includes('BACKUP') || drvName.toUpperCase() === 'NO DRIVER') {
+        return;
+      }
+      const drvKey = `${wh}||${drvName.toUpperCase()}`;
+      if (seenDriverKeys.has(drvKey)) return;
+      seenDriverKeys.add(drvKey);
+
+      rawPeople.push({
+        id: drvNikRaw && drvNikRaw !== '-' ? `DRV_${drvNikRaw}` : `DRV_${wh}_${drvName.replace(/\s+/g, '_')}`,
+        nik: drvNikRaw || '-',
+        name: drvName,
+        wh,
+        region: regRaw || 'DRV',
+        position: 'DRIVER',
+        leader: leaderRaw || '',
+        gpsLat: gpsLat || 0,
+        gpsLng: gpsLng || 0,
+        isOnline: Boolean(isOnline)
+      });
+    };
 
     try {
       const apiRes = await fetch('/api/org-structure');
@@ -419,6 +583,7 @@ Instruksi Penting:
       const apiUsers = Array.isArray(apiJson) ? apiJson : (apiJson?.users || apiJson?.rows || []);
       apiUsers.forEach(u => {
         const nik = String(u.nik || '').trim();
+        const wh = formatProperWh(u.wh || u.WH);
         let lat = parseNum(u.lat || u.latitude);
         let lng = parseNum(u.lng || u.longitude);
         if ((!lat || !lng) && u.login_location && String(u.login_location).includes(',')) {
@@ -429,6 +594,19 @@ Instruksi Penting:
         const statusStr = String(u.status || u.in_out || '').toUpperCase();
         const isOnline = statusStr === 'IN' || statusStr === 'ONLINE' || statusStr === 'ACTIVE' || Boolean(u.is_online);
         if (nik) liveGpsByNik[nik] = { lat, lng, isOnline };
+
+        if (wh && (u.driver || u.nik_driver)) {
+          registerDriverFromRow(
+            wh,
+            u.driver,
+            String(u.nik_driver || '').trim(),
+            String(u.region || 'DRV').trim().toUpperCase(),
+            String(u.leader || '').trim(),
+            lat,
+            lng,
+            isOnline
+          );
+        }
       });
     } catch (_) {}
 
@@ -448,6 +626,8 @@ Instruksi Penting:
         const idxNik = cols.findIndex(h => h === 'NIK' || h === 'NIK SR');
         const idxName = cols.findIndex(h => h === 'NAME SR' || h === 'NAME' || h === 'NAMA SR');
         const idxLeader = cols.findIndex(h => h === 'LEADER' || h === 'SPV' || h === 'ATASAN');
+        const idxNikDrv = cols.findIndex(h => h === 'NIK DRIVER' || h === 'NIK_DRIVER');
+        const idxDriver = cols.findIndex(h => h === 'DRIVER' || h === 'NAMA DRIVER');
         const idxLat = cols.findIndex(h => h === 'LAT' || h === 'LATITUDE');
         const idxLng = cols.findIndex(h => h === 'LNG' || h === 'LON' || h === 'LONGITUDE');
         const idxStatus = cols.findIndex(h => h === 'STATUS' || h === 'IN-OUT' || h === 'IN_OUT');
@@ -466,8 +646,6 @@ Instruksi Penting:
           const name = toTitleCase(val(idxName, 5));
           const leader = val(idxLeader, 6);
 
-          if (!name || name === '-' || name.toUpperCase().includes('BACKUP') || name.toUpperCase().includes('VACANT')) return;
-
           const sheetLat = idxLat !== -1 ? parseNum(val(idxLat, -1)) : 0;
           const sheetLng = idxLng !== -1 ? parseNum(val(idxLng, -1)) : 0;
           const sheetStatus = idxStatus !== -1 ? val(idxStatus, -1).toUpperCase() : '';
@@ -478,6 +656,19 @@ Instruksi Penting:
           const isOnline = liveGps.isOnline !== undefined
             ? liveGps.isOnline
             : (sheetStatus === 'IN' || sheetStatus === 'ACTIVE' || sheetStatus === 'ONLINE');
+
+          const rawDrvName = idxDriver !== -1 ? val(idxDriver, -1) : '';
+          const rawDrvNik = idxNikDrv !== -1 ? val(idxNikDrv, -1) : '';
+          if (rawDrvName) {
+            registerDriverFromRow(wh, rawDrvName, rawDrvNik, reg, leader, gpsLat, gpsLng, isOnline);
+          }
+
+          if (!name || name === '-' || name.toUpperCase().includes('BACKUP') || name.toUpperCase().includes('VACANT')) return;
+
+          if (pos.includes('DRIVER')) {
+            registerDriverFromRow(wh, name, nik, reg, leader, gpsLat, gpsLng, isOnline);
+            return;
+          }
 
           rawPeople.push({
             id: nik || `${wh}_${name}`,
@@ -506,6 +697,7 @@ Instruksi Penting:
       }
     };
 
+    // Banjarmasin_Wh
     ensurePerson('Banjarmasin_Wh', 'Ridwan Yanuar', 'AREA MANAGER', 'AMO');
     ensurePerson('Banjarmasin_Wh', 'Muslimah', 'ADMIN SALES', 'ADM');
     ensurePerson('Banjarmasin_Wh', 'Noor Aida', 'ADMIN SALES', 'ADM');
@@ -519,16 +711,22 @@ Instruksi Penting:
     ensurePerson('Banjarmasin_Wh', 'Security 1 Bjm', 'SECURITY', 'GATE-1');
     ensurePerson('Banjarmasin_Wh', 'Security 2 Bjm', 'SECURITY', 'GATE-2');
 
+    // Batulicin_Wh
     ensurePerson('Batulicin_Wh', 'Edy Kusuma', 'HOD', 'BTL');
     ensurePerson('Batulicin_Wh', 'Admin Sales & Mkt Btl', 'ADMIN SALES & MARKETING', 'ADM-BTL');
-    ensurePerson('Batulicin_Wh', 'Admin Gudang Btl', 'ADMIN WAREHOUSE', 'WH-BTL');
+    if (!rawPeople.some(p => p.wh === 'Batulicin_Wh' && isWarehouseAdminRole(p.position.toUpperCase(), p.name.toUpperCase()))) {
+      ensurePerson('Batulicin_Wh', 'Admin Gudang Btl', 'ADMIN WAREHOUSE', 'WH-BTL');
+    }
     ensurePerson('Batulicin_Wh', 'Security 1 Btl', 'SECURITY', 'GATE-1');
     ensurePerson('Batulicin_Wh', 'Security 2 Btl', 'SECURITY', 'GATE-2');
 
+    // Hulu Sungai_Wh
     ensurePerson('Hulu Sungai_Wh', 'Haris Afriani', 'HOD', 'HSS');
     ensurePerson('Hulu Sungai_Wh', 'M Sandi', 'SPV-RT', 'HSS');
     ensurePerson('Hulu Sungai_Wh', 'Admin Sales & Mkt Hss', 'ADMIN SALES & MARKETING', 'ADM-HSS');
-    ensurePerson('Hulu Sungai_Wh', 'Admin Gudang Hss', 'ADMIN WAREHOUSE', 'WH-HSS');
+    if (!rawPeople.some(p => p.wh === 'Hulu Sungai_Wh' && isWarehouseAdminRole(p.position.toUpperCase(), p.name.toUpperCase()))) {
+      ensurePerson('Hulu Sungai_Wh', 'Admin Gudang Hss', 'ADMIN WAREHOUSE', 'WH-HSS');
+    }
     ensurePerson('Hulu Sungai_Wh', 'Security 1 Hss', 'SECURITY', 'GATE-1');
     ensurePerson('Hulu Sungai_Wh', 'Security 2 Hss', 'SECURITY', 'GATE-2');
 
@@ -593,29 +791,51 @@ Instruksi Penting:
 
       let driverCounter = 0;
       let securityCount = 0;
-      let adminCount = 0;
+      let salesAdminCount = 0;
+      let whAdminCount = 0;
 
       const validMembers = rawWhMembers.filter(u => {
         const posUp = u.position.toUpperCase();
         const nameUp = u.name.toUpperCase();
 
+        // Helper Gudang HANYA ada di Banjarmasin_Wh
         if (whName !== 'Banjarmasin_Wh' && posUp.includes('HELPER')) return false;
 
-        if (whName === 'Batulicin_Wh' && (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS') || posUp.includes('LEADER'))) {
-          return nameUp.includes('EDY KUSUMA');
+        // Batulicin_Wh: HANYA 1 Leader (HOD Edy Kusuma) & HANYA 1 Admin Warehouse
+        if (whName === 'Batulicin_Wh') {
+          if (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS') || posUp.includes('LEADER')) {
+            return nameUp.includes('EDY KUSUMA');
+          }
+          if (isWarehouseAdminRole(posUp, nameUp)) {
+            if (whAdminCount >= 1) return false;
+            whAdminCount++;
+            u.position = 'ADMIN WAREHOUSE';
+            return true;
+          }
         }
 
-        if (whName === 'Hulu Sungai_Wh' && (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS') || posUp.includes('LEADER'))) {
-          return nameUp.includes('HARIS AFRIANI') || nameUp.includes('SANDI');
+        // Hulu Sungai_Wh: HANYA 2 Leader (HOD Haris Afriani & SPV-RT M Sandi) & HANYA 1 Admin Warehouse
+        if (whName === 'Hulu Sungai_Wh') {
+          if (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS') || posUp.includes('LEADER')) {
+            return nameUp.includes('HARIS AFRIANI') || nameUp.includes('SANDI');
+          }
+          if (isWarehouseAdminRole(posUp, nameUp)) {
+            if (whAdminCount >= 1) return false;
+            whAdminCount++;
+            u.position = 'ADMIN WAREHOUSE';
+            return true;
+          }
         }
 
-        if ((whName === 'Batulicin_Wh' || whName === 'Hulu Sungai_Wh') && posUp.includes('ADMIN') && !posUp.includes('WAREHOUSE') && !posUp.includes('GUDANG')) {
-          if (adminCount >= 1) return false;
-          adminCount++;
+        // Batulicin_Wh & Hulu Sungai_Wh: HANYA 1 Admin Sales & Marketing
+        if ((whName === 'Batulicin_Wh' || whName === 'Hulu Sungai_Wh') && posUp.includes('ADMIN') && !isWarehouseAdminRole(posUp, nameUp)) {
+          if (salesAdminCount >= 1) return false;
+          salesAdminCount++;
           u.position = 'ADMIN SALES & MARKETING';
           return true;
         }
 
+        // Semua WH wajib tepat 2 Security
         if (posUp.includes('SECURITY')) {
           if (securityCount >= 2) return false;
           securityCount++;
@@ -647,39 +867,49 @@ Instruksi Penting:
 
         let officeRoomId = 'SALES_ROOM';
         let shirtColor = '#10B981';
+        let pantsColor = '#1E293B';
         let teamInfo = null;
 
         if (posUp.includes('AREA MANAGER') || nameUp.includes('RIDWAN')) {
           officeRoomId = 'AM_ROOM';
           shirtColor = '#0284C7';
+          pantsColor = '#0F172A';
         } else if (posUp.includes('SECURITY')) {
           officeRoomId = 'SECURITY_GATE';
-          shirtColor = '#E11D48';
-        } else if (posUp.includes('WAREHOUSE') || posUp.includes('GUDANG') || posUp.includes('HELPER') || nameUp.includes('SARMANSYAH') || nameUp.includes('SUPANDI')) {
+          shirtColor = '#1E3A8A';
+          pantsColor = '#0F172A';
+        } else if (isWarehouseAdminRole(posUp, nameUp) || posUp.includes('HELPER') || nameUp.includes('SUPANDI')) {
           officeRoomId = 'WAREHOUSE_ROOM';
-          shirtColor = posUp.includes('HELPER') ? '#A855F7' : '#7C3AED';
+          shirtColor = posUp.includes('HELPER') ? '#9333EA' : '#6D28D9';
+          pantsColor = '#1E293B';
         } else if (posUp.includes('ADMIN') || nameUp.includes('MUSLIMAH') || nameUp.includes('NOOR AIDA') || nameUp.includes('WIWIT')) {
           officeRoomId = 'ADMIN_ROOM';
-          shirtColor = '#EC4899';
+          shirtColor = '#DB2777';
+          pantsColor = '#1E293B';
         } else if (posUp.includes('DRIVER')) {
           const mod = driverCounter % 3;
           driverCounter++;
           if (mod === 0) officeRoomId = 'RUANG_TAMU';
           else if (mod === 1) officeRoomId = whName === 'Banjarmasin_Wh' ? 'PARKING_VAN' : 'PARKING_ALL';
           else officeRoomId = 'SALES_ROOM';
-          shirtColor = '#0EA5E9';
+          shirtColor = '#0284C7';
+          pantsColor = '#1E3A5F';
         } else {
           officeRoomId = 'SALES_ROOM';
-          if (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS')) shirtColor = '#2563EB';
-          else if (posUp.includes('MD') || posUp.includes('MO')) shirtColor = '#D97706';
-          else shirtColor = '#059669';
+          if (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS')) {
+            shirtColor = '#2563EB';
+          } else if (posUp.includes('MD') || posUp.includes('MO')) {
+            shirtColor = '#D97706';
+          } else {
+            shirtColor = '#059669';
+          }
         }
 
         const activeRoomId = isOutInField ? 'FIELD_LIVE_ZONE' : officeRoomId;
         const room = layout.rooms.find(r => r.id === activeRoomId) || layout.rooms[0];
         let slot = room.slots[0];
 
-        if (!isOutInField && whName === 'Banjarmasin_Wh' && activeRoomId === 'SALES_ROOM' && room.teamSlots) {
+        if (!isOutInField && whName === 'Banjarmasin_Wh' && activeRoomId === 'SALES_ROOM' && room.teamSlots && !posUp.includes('DRIVER')) {
           teamInfo = classifyBanjarmasinTeam(u.leader, u.position, u.name);
           if (!teamInfo) {
             const keys = ['TIM1', 'TIM2', 'TIM3', 'TIM4'];
@@ -727,6 +957,7 @@ Instruksi Penting:
           speed: 0.022,
           walkPhase: idx * 0.9,
           shirtColor,
+          pantsColor,
           hairColor: hairPalette[idx % hairPalette.length],
           skinColor: skinPalette[idx % skinPalette.length],
           trait: traits[idx % traits.length],
@@ -742,7 +973,7 @@ Instruksi Penting:
     });
 
     simState.dataLoaded = true;
-    pushSimLog('SYSTEM', `Sinkronisasi GPS & Gemini 2.5 Flash selesai. Karakter dengan GPS di luar WH otomatis tampil di Zona Live Map Tracking.`);
+    pushSimLog('SYSTEM', `Siap. Klik pekerja mana saja untuk bertanya dan mendengarkan jawaban suara langsung.`);
   }
 
   function pushSimLog(actor, msg) {
@@ -753,59 +984,7 @@ Instruksi Penting:
   }
 
   // =========================================================================
-  // 4. DISKUSI KANTOR REALISTIS (PENCAPAIAN, KENDALA, HIGHLIGHT, ISSUE, PLAN)
-  // =========================================================================
-  function generateStructuredOfficeSpeech(agent, topicType) {
-    if (agent.customDirective) {
-      return `Fokus instruksi: ${agent.customDirective}`;
-    }
-
-    const pos = agent.position.toUpperCase();
-    const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
-
-    if (agent.isOutInField) {
-      const outletStr = agent.nearestOutlet
-        ? `di outlet ${agent.nearestOutlet.name} (${agent.nearestOutlet.distM}m)`
-        : `di area rute ${agent.region} (${(agent.distFromWh / 1000).toFixed(1)} km dari WH)`;
-      return `[LIVE MAP] ${agent.name} sedang kunjungan lapangan ${outletStr} • %EC ${agent.pctEc}%`;
-    }
-
-    if (pos.includes('SECURITY')) {
-      return `[SECURITY] Pos Gerbang ${agent.wh}: Armada Van & Motor SR terkendali, surat jalan terverifikasi.`;
-    }
-
-    if (pos.includes('WAREHOUSE') || pos.includes('GUDANG') || pos.includes('HELPER')) {
-      if (topicType === 'PENCAPAIAN') return `[PENCAPAIAN] Bongkar muat ${agent.wh} lancar, stok siap ${Math.round(stk.pack).toLocaleString('id-ID')} Pk (${stk.bio.toFixed(1)} Bio).`;
-      if (topicType === 'KENDALA') return `[KENDALA] Perlu sinkronisasi jadwal muat pagi agar Van SR tidak antre lama di loading dock.`;
-      if (topicType === 'ISSUE') return `[ISSUE] Cek ketat pemisahan stok sekat KA_WH & GT_WH serta prioritas keluar PC 2026.`;
-      return `[PLAN] Siapkan palet ${stk.topBrand} lebih awal sebelum jam keberangkatan rute pagi.`;
-    }
-
-    if (pos.includes('ADMIN')) {
-      if (topicType === 'PENCAPAIAN') return `[PENCAPAIAN] Faktur & SO ${agent.wh} terinput 100%, selisih administrasi nol.`;
-      if (topicType === 'KENDALA') return `[KENDALA] Beberapa order sore masuk mendekati cut-off closing SO gudang.`;
-      return `[PLAN] Percepat validasi limit kredit outlet WS agar DO pagi langsung terbit.`;
-    }
-
-    if (topicType === 'PENCAPAIAN') {
-      return `[PENCAPAIAN] ${agent.region}: Realisasi ${Math.round(agent.volPack).toLocaleString('id-ID')} Pk dengan %EC ${agent.pctEc}% & Dropsize ${agent.dropsize.toFixed(1)} Pk.`;
-    }
-    if (topicType === 'KENDALA') {
-      return agent.pctEc < 85
-        ? `[KENDALA] ${agent.region}: Konversi order baru ${agent.pctEc}%, beberapa outlet menahan stok karena perputaran melambat.`
-        : `[KENDALA] ${agent.region}: Persaingan harga di outlet ritel NON WS perlu dukungan program display.`;
-    }
-    if (topicType === 'HIGHLIGHT') {
-      return `[HIGHLIGHT] SKU ${stk.topBrand} & saluran WS menjadi penopang utama volume ${agent.wh} minggu ini.`;
-    }
-    if (topicType === 'ISSUE') {
-      return `[ISSUE] Outlet dormant di ${agent.region} (${Math.max(0, Math.round(agent.cm - agent.ec))} kunjungan tanpa EC) harus segera di-follow up.`;
-    }
-    return `[ACTION PLAN] Fokus kunjungan ulang outlet potensial di ${agent.region} & wajib tawar SKU NPL di setiap EC!`;
-  }
-
-  // =========================================================================
-  // 5. CADANGAN ANALISIS REAL-TIME JIKA OFFLINE / TIMEOUT
+  // 4. CADANGAN ANALISIS REAL-TIME JIKA OFFLINE / TIMEOUT
   // =========================================================================
   function synthesizeRealTimeAnalyticalReply(agent, userQuery) {
     const q = String(userQuery || '').trim();
@@ -817,48 +996,48 @@ Instruksi Penting:
     if (ql.includes('dimana') || ql.includes('di mana') || ql.includes('posisi') || ql.includes('lokasi') || ql.includes('gps') || ql.includes('map')) {
       if (agent.isOutInField) {
         const locDetail = agent.nearestOutlet
-          ? `tepat di sekitar outlet ${agent.nearestOutlet.name} (jarak ${agent.nearestOutlet.distM}m)`
-          : `berjarak ${(agent.distFromWh / 1000).toFixed(2)} km dari ${agent.wh}`;
-        return `Posisi GPS saya saat ini aktif di lapangan (${agent.gpsLat.toFixed(5)}, ${agent.gpsLng.toFixed(5)}), ${locDetail} di wilayah ${agent.region}. Saya sedang melakukan kunjungan rutin untuk mengejar target %EC.`;
+          ? `tepat di sekitar outlet ${agent.nearestOutlet.name} (jarak ${agent.nearestOutlet.distM} meter)`
+          : `berjarak ${(agent.distFromWh / 1000).toFixed(2)} kilometer dari ${agent.wh}`;
+        return `Posisi GPS saya saat ini aktif di lapangan, ${locDetail} di wilayah ${agent.region}. Saya sedang melakukan tugas rute lapangan.`;
       }
       const reason = !isWithinWorkingHours()
-        ? 'karena saat ini berada di luar jam kerja operasional (08:00–17:00)'
-        : (!agent.isOnline ? 'karena status shift saya sedang Non-Active/Offline' : 'karena titik GPS saya berada di area kantor');
-      return `Saat ini saya berada di dalam ${agent.currentRoom} (${agent.wh}) ${reason}. Saya memanfaatkannya untuk evaluasi rute ${agent.region} (%EC ${agent.pctEc}%).`;
+        ? 'karena saat ini berada di luar jam kerja operasional'
+        : (!agent.isOnline ? 'karena status shift saya sedang Non-Active atau Offline' : 'karena titik GPS saya berada di area kantor');
+      return `Saat ini saya berada di dalam ${agent.currentRoom} ${reason}. Saya memanfaatkannya untuk evaluasi rute ${agent.region}.`;
     }
 
     if (ql.includes('kenapa') || ql.includes('mengapa') || ql.includes('kendala') || ql.includes('issue') || ql.includes('masalah') || ql.includes('turun') || ql.includes('rendah')) {
-      if (agent.position.toUpperCase().includes('WAREHOUSE') || agent.position.toUpperCase().includes('HELPER')) {
-        return `Kendala utama di gudang ${agent.wh} saat ini adalah menjaga keseimbangan pengeluaran FIFO antara pita cukai PC 2026 dan PC 2027 pada ${Math.round(stk.pack).toLocaleString('id-ID')} Pack stok yang ada, terutama saat jam muat Van bersamaan.`;
+      if (isWarehouseAdminRole(agent.position.toUpperCase(), agent.name.toUpperCase()) || agent.position.toUpperCase().includes('HELPER')) {
+        return `Kendala utama di gudang saat ini adalah menjaga keseimbangan pengeluaran FIFO antara pita cukai PC 2026 dan PC 2027 pada ${Math.round(stk.pack).toLocaleString('id-ID')} pack stok yang ada, terutama saat jam muat Van bersamaan.`;
       }
       const gapNote = noEcCount > 0
-        ? `dari ${Math.round(agent.cm)} kunjungan (CM) di ${agent.region}, terdapat ${noEcCount} outlet yang belum closing (EC saat ini ${Math.round(agent.ec)} / ${agent.pctEc}%) karena menunggu jatuh tempo faktur sebelumnya.`
-        : `seluruh kunjungan CM di ${agent.region} sudah terkonversi baik (%EC ${agent.pctEc}%), tantangan berikutnya adalah menaikkan dropsize dari ${agent.dropsize.toFixed(1)} Pack.`;
+        ? `dari ${Math.round(agent.cm)} kunjungan di ${agent.region}, terdapat ${noEcCount} outlet yang belum closing karena menunggu jatuh tempo faktur sebelumnya.`
+        : `seluruh kunjungan di ${agent.region} sudah terkonversi baik, tantangan berikutnya adalah menaikkan dropsize dari ${agent.dropsize.toFixed(1)} pack.`;
       return `Analisis kendala di ${agent.region}: ${gapNote} Solusi yang saya jalankan adalah memprioritaskan penawaran paket bundling pada outlet ber-omzet cepat.`;
     }
 
     if (ql.includes('plan') || ql.includes('rencana') || ql.includes('solusi') || ql.includes('strategi') || ql.includes('tindakan') || ql.includes('gimana') || ql.includes('bagaimana')) {
       const targetEc = Math.min(95, agent.pctEc + 8);
-      return `Action Plan konkret saya di ${agent.region} (${agent.wh}): (1) Mengonversi minimal 50% dari ${noEcCount} outlet CM yang tertunda untuk mendongkrak %EC dari ${agent.pctEc}% ke ${targetEc}%; (2) Menjaga dropsize minimal ${(agent.dropsize + 2).toFixed(1)} Pack melalui cross-selling ${stk.topBrand} & SKU NPL.`;
+      return `Action Plan konkret saya di ${agent.region}: Pertama, mengonversi minimal 50 persen dari ${noEcCount} outlet yang tertunda untuk mendongkrak strike rate ke ${targetEc} persen. Kedua, menjaga dropsize minimal ${(agent.dropsize + 2).toFixed(1)} pack melalui cross-selling ${stk.topBrand}.`;
     }
 
     if (ql.includes('stok') || ql.includes('stock') || ql.includes('gudang') || ql.includes('pc') || ql.includes('barang')) {
-      return `Untuk ${agent.wh}, total stok depo tersedia ${Math.round(stk.pack).toLocaleString('id-ID')} Pack (${stk.bio.toFixed(2)} Bio) dengan SKU dominan ${stk.topBrand}. Dengan rata-rata serapan tim ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack, alokasi stok untuk rute ${agent.region} aman dan prioritas keluar tetap PC 2026.`;
+      return `Total stok depo tersedia ${Math.round(stk.pack).toLocaleString('id-ID')} pack atau ${stk.bio.toFixed(2)} bio dengan SKU dominan ${stk.topBrand}. Alokasi stok untuk rute ${agent.region} aman dan prioritas keluar tetap PC 2026.`;
     }
 
     if (ql.includes('ingat') || ql.includes('memori') || ql.includes('tadi') || ql.includes('riwayat')) {
       const prevDialog = mems.find(m => m.type === 'DIALOG' || m.type === 'DIRECTIVE');
       return prevDialog
-        ? `Saya masih ingat catatan sebelumnya (${prevDialog.time}): "${prevDialog.text}". Saat ini saya menindaklanjutinya dengan fokus pada rute ${agent.region} (%EC ${agent.pctEc}%).`
-        : `Catatan awal shift saya hari ini: memantau produktivitas ${agent.region} (${Math.round(agent.volPack).toLocaleString('id-ID')} Pack) dan kesiapan stok ${agent.wh}.`;
+        ? `Saya masih ingat catatan sebelumnya pukul ${prevDialog.time}: "${prevDialog.text}". Saat ini saya menindaklanjutinya dengan fokus pada rute ${agent.region}.`
+        : `Catatan awal shift saya hari ini: memantau produktivitas ${agent.region} sebesar ${Math.round(agent.volPack).toLocaleString('id-ID')} pack dan kesiapan stok gudang.`;
     }
 
     const cleanQuestion = q.replace(/[?]+$/, '');
-    return `Menanggapi pertanyaan Anda soal "${cleanQuestion}": Berdasarkan data aktual ${agent.region} (${agent.wh}), posisi saya berada di ${agent.isOutInField ? 'lapangan (Live Map)' : agent.currentRoom} dengan capaian ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack (%EC ${agent.pctEc}%). Fokus utama saya sekarang adalah mengamankan closing order harian dan menjaga ketersediaan ${stk.topBrand}.`;
+    return `Menanggapi pertanyaan Anda soal "${cleanQuestion}": Berdasarkan data aktual ${agent.region}, posisi saya berada di ${agent.isOutInField ? 'lapangan' : agent.currentRoom} dengan capaian ${Math.round(agent.volPack).toLocaleString('id-ID')} pack dan strike rate ${agent.pctEc} persen. Fokus utama saya sekarang mengamankan closing order harian.`;
   }
 
   // =========================================================================
-  // 6. SIMULATION LOOP (BALON OBROLAN BERGANTIAN + SYNC JAM KERJA)
+  // 5. SIMULATION LOOP (HENING SAAT BEKERJA, BERGERAK HALUS, TIMER BALON USER)
   // =========================================================================
   function stepSimulation(dt) {
     simState.simClockMinutes += dt * simState.simSpeed;
@@ -908,31 +1087,18 @@ Instruksi Penting:
       }
     });
 
-    if (simState.speakerTimer > 0) {
+    // Balon obrolan hanya menghitung mundur saat menjawab pertanyaan user
+    if (simState.speakerTimer > 0 && !simState.isSpeakingNow) {
       simState.speakerTimer = Math.max(0, simState.speakerTimer - dt);
       if (simState.speakerTimer === 0) {
         agents.forEach(ag => { ag.speechText = ''; });
         simState.activeSpeakerId = null;
       }
-    } else if (agents.length > 0) {
-      const prevIdx = agents.findIndex(ag => ag.id === simState.activeSpeakerId);
-      const nextIdx = (prevIdx + 1) % agents.length;
-      const speaker = agents[nextIdx];
-      const topic = DISCUSSION_TOPICS[simState.topicCursor % DISCUSSION_TOPICS.length];
-      simState.topicCursor += 1;
-
-      agents.forEach(ag => { ag.speechText = ''; });
-      const line = generateStructuredOfficeSpeech(speaker, topic);
-      speaker.speechText = line;
-      simState.activeSpeakerId = speaker.id;
-      simState.speakerTimer = 4.2;
-
-      pushSimLog(`${speaker.name} (${speaker.position})`, line);
     }
   }
 
   // =========================================================================
-  // 7. RENDERER VISUAL 4D ARSITEKTURAL & MULTI-LINE WRAPPED SPEECH BUBBLE
+  // 6. RENDERER VISUAL 4D ARSITEKTURAL & KARAKTER 4D PROPORSIONAL
   // =========================================================================
   function wrapCanvasTextLines(ctx, text, maxWidth) {
     const words = String(text || '').split(/\s+/);
@@ -1055,6 +1221,172 @@ Instruksi Penting:
     ctx.restore();
   }
 
+  function draw4DProportionalCharacter(ctx, a, px, py, isSelected, isMoving) {
+    ctx.save();
+    const bob = isMoving ? Math.abs(Math.sin(a.walkPhase)) * 2.2 : Math.sin(simState.simClockMinutes * 0.3 + a.walkPhase) * 0.6;
+    const armSwing = isMoving ? Math.sin(a.walkPhase) * 3.8 : Math.sin(simState.simClockMinutes * 0.25 + a.walkPhase) * 0.8;
+    const legSwing = isMoving ? Math.sin(a.walkPhase) * 3.2 : 0;
+
+    // 1. 4D Time & Status Ground Aura
+    const auraColor = a.isOutInField
+      ? 'rgba(56, 189, 248, 0.28)'
+      : (a.mood === 'HAPPY' ? 'rgba(34, 197, 94, 0.22)' : (a.mood === 'FOCUSED' ? 'rgba(251, 191, 36, 0.24)' : 'rgba(239, 68, 68, 0.28)'));
+    const gradAura = ctx.createRadialGradient(px, py + 13, 2, px, py + 13, isSelected ? 22 : 16);
+    gradAura.addColorStop(0, auraColor);
+    gradAura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gradAura;
+    ctx.beginPath();
+    ctx.ellipse(px, py + 13, isSelected ? 22 : 16, isSelected ? 10 : 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isSelected) {
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(px, py + 13, 17, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 2. Ambient Occlusion Shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+    ctx.beginPath();
+    ctx.ellipse(px + 1.5, py + 13.5, 9.5, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. Celana & Sepatu
+    ctx.strokeStyle = a.pantsColor || '#1E293B';
+    ctx.lineWidth = 3.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(px - 2.6, py + 2);
+    ctx.lineTo(px - 3.0 - legSwing, py + 11.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(px + 2.6, py + 2);
+    ctx.lineTo(px + 3.0 + legSwing, py + 11.5);
+    ctx.stroke();
+
+    ctx.fillStyle = '#090D16';
+    ctx.beginPath();
+    ctx.ellipse(px - 3.0 - legSwing, py + 12.5, 2.8, 1.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(px + 3.0 + legSwing, py + 12.5, 2.8, 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 4. Lengan Kiri
+    ctx.strokeStyle = a.shirtColor;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(px - 6.2, py - 8.5 - bob);
+    ctx.lineTo(px - 8.2, py - 1.5 - bob + armSwing);
+    ctx.stroke();
+    ctx.fillStyle = a.skinColor;
+    ctx.beginPath();
+    ctx.arc(px - 8.2, py - 1.0 - bob + armSwing, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5. Torso / Seragam 3D
+    const torsoGrad = ctx.createLinearGradient(px - 7, py - 11 - bob, px + 7, py + 3 - bob);
+    torsoGrad.addColorStop(0, a.shirtColor);
+    torsoGrad.addColorStop(1, '#0F172A');
+    ctx.fillStyle = torsoGrad;
+    ctx.beginPath();
+    ctx.roundRect(px - 6.2, py - 10.5 - bob, 12.4, 13.5, [4, 4, 2, 2]);
+    ctx.fill();
+
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.moveTo(px - 2.6, py - 10.5 - bob);
+    ctx.lineTo(px, py - 7.5 - bob);
+    ctx.lineTo(px + 2.6, py - 10.5 - bob);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#E0F2FE';
+    ctx.fillRect(px + 1.8, py - 6.5 - bob, 2.6, 3.2);
+
+    // 6. Lengan Kanan
+    ctx.strokeStyle = a.shirtColor;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(px + 6.2, py - 8.5 - bob);
+    ctx.lineTo(px + 8.2, py - 1.5 - bob - armSwing);
+    ctx.stroke();
+    ctx.fillStyle = a.skinColor;
+    ctx.beginPath();
+    ctx.arc(px + 8.2, py - 1.0 - bob - armSwing, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 7. Leher & Kepala 3D
+    ctx.fillStyle = a.skinColor;
+    ctx.fillRect(px - 1.8, py - 12.5 - bob, 3.6, 2.5);
+
+    const headGrad = ctx.createRadialGradient(px - 1.5, py - 18.5 - bob, 1, px, py - 17 - bob, 6.2);
+    headGrad.addColorStop(0, '#FEF3C7');
+    headGrad.addColorStop(0.55, a.skinColor);
+    headGrad.addColorStop(1, '#B45309');
+    ctx.fillStyle = headGrad;
+    ctx.beginPath();
+    ctx.arc(px, py - 17 - bob, 5.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(px - 1.8, py - 16.8 - bob, 0.85, 0, Math.PI * 2);
+    ctx.arc(px + 1.8, py - 16.8 - bob, 0.85, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = a.hairColor;
+    ctx.beginPath();
+    ctx.arc(px, py - 18.3 - bob, 5.6, Math.PI * 0.92, Math.PI * 2.08);
+    ctx.fill();
+
+    const posUp = a.position.toUpperCase();
+    if (posUp.includes('SECURITY')) {
+      ctx.fillStyle = '#1E3A8A';
+      ctx.fillRect(px - 5.5, py - 22.5 - bob, 11, 2.6);
+      ctx.fillStyle = '#FBBF24';
+      ctx.fillRect(px - 1.5, py - 22 - bob, 3, 1.5);
+    }
+
+    // 8. 4D Faceted Sims Plumbob Crystal
+    const pFloat = Math.sin(simState.simClockMinutes * 0.4 + a.walkPhase) * 1.5;
+    const pY = py - 30.5 - bob + pFloat;
+    const mainGemColor = a.isOutInField ? '#0EA5E9' : (a.mood === 'HAPPY' ? '#22C55E' : (a.mood === 'FOCUSED' ? '#F59E0B' : '#EF4444'));
+    const lightGemColor = a.isOutInField ? '#BAE6FD' : (a.mood === 'HAPPY' ? '#BBF7D0' : (a.mood === 'FOCUSED' ? '#FDE68A' : '#FECACA'));
+
+    ctx.fillStyle = lightGemColor;
+    ctx.beginPath();
+    ctx.moveTo(px, pY - 5.5);
+    ctx.lineTo(px, pY + 5.5);
+    ctx.lineTo(px - 3.8, pY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = mainGemColor;
+    ctx.beginPath();
+    ctx.moveTo(px, pY - 5.5);
+    ctx.lineTo(px + 3.8, pY);
+    ctx.lineTo(px, pY + 5.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // 9. Label Nama & Role
+    ctx.font = '700 8px "Segoe UI", Arial, sans-serif';
+    const firstName = a.name.split(' ')[0];
+    const tag = a.isOutInField ? `📍${firstName} [MAP]` : `${firstName} (${a.position})`;
+    const tw = ctx.measureText(tag).width + 6;
+    ctx.fillStyle = isSelected ? '#0284C7' : (a.isOutInField ? 'rgba(6, 78, 59, 0.92)' : 'rgba(15, 23, 42, 0.88)');
+    ctx.beginPath();
+    ctx.roundRect(px - tw / 2, py + 15, tw, 11, 2.5);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.fillText(tag, px, py + 22.5);
+    ctx.textAlign = 'left';
+
+    ctx.restore();
+  }
+
   function renderSimCanvas() {
     const canvas = document.getElementById('wfSimCanvas');
     if (!canvas) return;
@@ -1127,54 +1459,14 @@ Instruksi Penting:
       const py = a.y * H;
       const isSelected = a.id === simState.selectedAgentId;
       const isMoving = Math.hypot(a.targetX - a.x, a.targetY - a.y) > 0.004;
-      const bob = isMoving ? Math.abs(Math.sin(a.walkPhase)) * 2 : 0;
-
-      if (isSelected) {
-        ctx.strokeStyle = '#38BDF8';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.ellipse(px, py + 11, 15, 6, 0, 0, Math.PI * 2); ctx.stroke();
-      }
-
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-      ctx.beginPath(); ctx.ellipse(px, py + 11, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
-
-      const swing = isMoving ? Math.sin(a.walkPhase) * 2.8 : 0;
-      ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(px - 2.5, py + 3); ctx.lineTo(px - 2.5 - swing, py + 10);
-      ctx.moveTo(px + 2.5, py + 3); ctx.lineTo(px + 2.5 + swing, py + 10);
-      ctx.stroke();
-
-      ctx.fillStyle = a.shirtColor;
-      ctx.beginPath(); ctx.roundRect(px - 6.5, py - 8 - bob, 13, 12, 3.5); ctx.fill();
-
-      ctx.fillStyle = a.skinColor;
-      ctx.beginPath(); ctx.arc(px, py - 13.5 - bob, 5.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = a.hairColor;
-      ctx.beginPath(); ctx.arc(px, py - 15 - bob, 5.5, Math.PI, Math.PI * 2); ctx.fill();
-
-      const pY = py - 26 - bob;
-      ctx.fillStyle = a.isOutInField ? '#38BDF8' : (a.mood === 'HAPPY' ? '#22C55E' : (a.mood === 'FOCUSED' ? '#FBBF24' : '#EF4444'));
-      ctx.beginPath();
-      ctx.moveTo(px, pY - 5); ctx.lineTo(px + 3.8, pY); ctx.lineTo(px, pY + 5); ctx.lineTo(px - 3.8, pY);
-      ctx.closePath(); ctx.fill();
-
-      ctx.font = '700 8px "Segoe UI", Arial, sans-serif';
-      const firstName = a.name.split(' ')[0];
-      const tag = a.isOutInField ? `📍${firstName} [MAP]` : `${firstName} (${a.position})`;
-      const tw = ctx.measureText(tag).width + 6;
-      ctx.fillStyle = isSelected ? '#0284C7' : (a.isOutInField ? 'rgba(6, 78, 59, 0.92)' : 'rgba(15, 23, 42, 0.88)');
-      ctx.beginPath(); ctx.roundRect(px - tw / 2, py + 13, tw, 11, 2.5); ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.textAlign = 'center';
-      ctx.fillText(tag, px, py + 20.5);
-      ctx.textAlign = 'left';
+      draw4DProportionalCharacter(ctx, a, px, py, isSelected, isMoving);
     });
 
+    // Balon dialog hanya muncul saat karakter menjawab pertanyaan Anda
     const activeSpeaker = agents.find(a => a.speechText);
     if (activeSpeaker) {
       const px = activeSpeaker.x * W;
-      const py = activeSpeaker.y * H - 36;
+      const py = activeSpeaker.y * H - 40;
       ctx.font = '700 9.5px "Segoe UI", Arial, sans-serif';
       const lines = wrapCanvasTextLines(ctx, activeSpeaker.speechText, 240);
       const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width), 90);
@@ -1218,7 +1510,7 @@ Instruksi Penting:
   }
 
   // =========================================================================
-  // 8. KONTROL SLIDE, LOMPAT KE LIVE MAP GPS & PANEL INTERAKSI REAL-TIME
+  // 7. KONTROL SLIDE, LOMPAT KE LIVE MAP GPS & PANEL INTERAKSI SUARA
   // =========================================================================
   window.jumpToAgentOnLiveMap = function (agentId) {
     const currentWh = SLIDE_WAREHOUSES[simState.activeSlideIdx].id;
@@ -1241,6 +1533,7 @@ Instruksi Penting:
   };
 
   window.switchWfWarehouseSlide = function (idx) {
+    stopAgentVoice();
     simState.activeSlideIdx = (idx + SLIDE_WAREHOUSES.length) % SLIDE_WAREHOUSES.length;
     const whObj = SLIDE_WAREHOUSES[simState.activeSlideIdx];
 
@@ -1251,11 +1544,16 @@ Instruksi Penting:
     });
 
     const list = simState.agentsByWh[whObj.id] || [];
+    list.forEach(ag => { ag.speechText = ''; });
+    simState.activeSpeakerId = null;
+    simState.speakerTimer = 0;
+
     const onFieldCnt = list.filter(a => a.isOutInField).length;
+    const driverCnt = list.filter(a => a.position.toUpperCase().includes('DRIVER')).length;
     const inOfficeCnt = list.length - onFieldCnt;
     const cntEl = document.getElementById('wfSlideRosterCount');
     if (cntEl) {
-      cntEl.textContent = `${whObj.short}: ${list.length} Personel (${inOfficeCnt} di Kantor • ${onFieldCnt} di Live Map)`;
+      cntEl.textContent = `${whObj.short}: ${list.length} Personel (${inOfficeCnt} Kantor • ${driverCnt} Driver • ${onFieldCnt} Live Map)`;
     }
 
     if (list.length > 0) {
@@ -1264,6 +1562,7 @@ Instruksi Penting:
   };
 
   function selectAgentById(agentId) {
+    stopAgentVoice();
     const currentWh = SLIDE_WAREHOUSES[simState.activeSlideIdx].id;
     const list = simState.agentsByWh[currentWh] || [];
 
@@ -1273,16 +1572,7 @@ Instruksi Penting:
     if (!panel || !agent) return;
 
     if (!simState.chatHistories[agent.id]) {
-      const statusIntro = agent.isOutInField
-        ? `Saya sedang di lapangan (${agent.nearestOutlet ? 'dekat ' + agent.nearestOutlet.name : 'rute ' + agent.region}) memantau orderan.`
-        : `Saya sedang di ${agent.currentRoom} membahas evaluasi & rencana rute ${agent.region}.`;
-      simState.chatHistories[agent.id] = [
-        {
-          sender: 'agent',
-          time: formatSimClock(),
-          text: `Halo! Saya ${agent.name} (${agent.position} • ${agent.wh}). ${statusIntro} Silakan tanyakan detail apa pun!`
-        }
-      ];
+      simState.chatHistories[agent.id] = [];
     }
 
     const locBadge = agent.isOutInField
@@ -1317,15 +1607,23 @@ Instruksi Penting:
       </div>
 
       <div class="flex-1 bg-slate-900 border border-slate-700 rounded-xs p-2 flex flex-col min-h-[150px] overflow-hidden">
-        <div class="text-[9.5px] font-extrabold text-cyan-300 uppercase pb-1 border-b border-slate-800 shrink-0">
-          💬 Tanya Jawab Real-Time dengan ${agent.name.split(' ')[0]}
+        <div class="flex items-center justify-between pb-1 border-b border-slate-800 shrink-0">
+          <span class="text-[9.5px] font-extrabold text-cyan-300 uppercase">🔊 Interaksi Suara • ${agent.name.split(' ')[0]}</span>
+          <button type="button" onclick="replayLastAgentVoice('${agent.id}')" title="Putar ulang suara jawaban terakhir"
+            class="px-1.5 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xs text-[8.5px] font-bold text-amber-300 cursor-pointer">
+            🔊 Ulangi Suara
+          </button>
         </div>
+
         <div id="wfAgentChatMessages" class="flex-1 overflow-y-auto space-y-1.5 py-1.5 pr-1 text-[10px]"></div>
+
         <div class="flex items-center gap-1 pt-1 border-t border-slate-800 shrink-0">
+          <button type="button" id="wfMicVoiceBtn" onclick="startVoiceMicQuestion()" title="Bicara langsung via Mikrofon"
+            class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 font-bold text-[10px] rounded-xs cursor-pointer shrink-0">🎤</button>
           <input type="text" id="wfAgentChatInput" onkeyup="if(event.key==='Enter') submitAgentChat()"
-            placeholder="Tanya pencapaian, kendala, issue, atau plan..." class="w-full px-2 py-1 bg-slate-950 border border-slate-700 rounded-xs text-white text-[10px] focus:outline-none focus:border-sky-400" />
+            placeholder="Tanya ${agent.name.split(' ')[0]} (dijawab suara)..." class="w-full px-2 py-1 bg-slate-950 border border-slate-700 rounded-xs text-white text-[10px] focus:outline-none focus:border-sky-400" />
           <button type="button" id="wfChatSendBtn" onclick="submitAgentChat()"
-            class="px-2.5 py-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[10px] rounded-xs cursor-pointer shrink-0">Kirim</button>
+            class="px-2.5 py-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[10px] rounded-xs cursor-pointer shrink-0">Tanya</button>
         </div>
       </div>
     `;
@@ -1337,9 +1635,13 @@ Instruksi Penting:
     const box = document.getElementById('wfAgentChatMessages');
     if (!box) return;
     const msgs = simState.chatHistories[agentId] || [];
+    if (msgs.length === 0) {
+      box.innerHTML = `<div class="text-slate-400 text-center py-6 text-[9.5px]">Pekerja sedang fokus bekerja.<br/>Ketik pertanyaan atau tekan <b>🎤</b> untuk mendengar jawaban suaranya.</div>`;
+      return;
+    }
     box.innerHTML = msgs.map(m => m.sender === 'user'
       ? `<div class="text-right"><span class="inline-block bg-sky-600 text-white px-2 py-1 rounded-xs text-left">${m.text}</span></div>`
-      : `<div class="text-left"><span class="inline-block bg-slate-800 border border-slate-700 text-slate-100 px-2 py-1 rounded-xs leading-relaxed">${m.text}</span></div>`
+      : `<div class="text-left"><span class="inline-block bg-slate-800 border border-slate-700 text-slate-100 px-2 py-1 rounded-xs leading-relaxed">🔊 ${m.text}</span></div>`
     ).join('');
     box.scrollTop = box.scrollHeight;
   }
@@ -1354,7 +1656,10 @@ Instruksi Penting:
     if (!q) return;
     inp.value = '';
 
+    stopAgentVoice();
+
     const now = formatSimClock();
+    if (!simState.chatHistories[agent.id]) simState.chatHistories[agent.id] = [];
     simState.chatHistories[agent.id].push({ sender: 'user', time: now, text: q });
     appendAgentMemory(agent.id, 'DIALOG', `User bertanya: "${q}"`);
     renderAgentChatMessages(agent.id);
@@ -1369,11 +1674,13 @@ Instruksi Penting:
     simState.chatHistories[agent.id].push({ sender: 'agent', time: now, text: reply });
     appendAgentMemory(agent.id, 'RESPONSE', `Menjawab: "${reply}"`);
 
+    // Tampilkan balon dialog di atas kepala pekerja dan bacakan langsung dengan suara
     (simState.agentsByWh[currentWh] || []).forEach(ag => { ag.speechText = ''; });
     agent.speechText = reply;
     simState.activeSpeakerId = agent.id;
-    simState.speakerTimer = 6.0;
+    simState.speakerTimer = 7.5;
 
+    speakAgentVoiceReply(agent, reply);
     renderAgentChatMessages(agent.id);
     pushSimLog(`User ↔ ${agent.name}`, reply);
   };
@@ -1393,7 +1700,7 @@ Instruksi Penting:
   }
 
   // =========================================================================
-  // 9. INJECT WORKSPACE UI & MOUNT VIEW
+  // 8. INJECT WORKSPACE UI & MOUNT VIEW
   // =========================================================================
   function injectWorkforceSimSection() {
     if (document.getElementById('tab-workforcesim')) return;
@@ -1419,7 +1726,11 @@ Instruksi Penting:
 
         <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
           <span id="wfSimClockBadge" class="px-2 py-1 bg-slate-950 border border-sky-500/40 rounded-xs font-mono font-bold text-sky-300">🕒 09:15 WITA</span>
-          <span id="wfBrainModeBadge" class="px-2 py-1 rounded-xs bg-emerald-600/30 border border-emerald-400 text-emerald-200 font-bold">
+          <button type="button" id="wfVoiceToggleBtn" onclick="toggleWfVoiceMute()"
+            class="px-2 py-1 rounded-xs bg-sky-600/30 border border-sky-400 text-sky-200 font-bold cursor-pointer">
+            🔊 Suara: ON
+          </button>
+          <span id="wfBrainModeBadge" class="hidden px-2 py-1 rounded-xs bg-emerald-600/30 border border-emerald-400 text-emerald-200 font-bold">
             🧠 Gemini 2.5 Flash • Auto-Active
           </span>
           <button type="button" onclick="simState.simClockMinutes = 9 * 60 + 15" title="Simulasi Jam Kerja (09:15)" class="px-2 py-1 bg-emerald-900/60 hover:bg-emerald-800 border border-emerald-500/40 rounded-xs font-bold cursor-pointer">Jam Kerja</button>
@@ -1446,7 +1757,7 @@ Instruksi Penting:
 
           <div class="h-36 bg-slate-900 border border-slate-700 rounded-xs p-2 flex flex-col shrink-0 overflow-hidden">
             <div class="text-[9.5px] font-extrabold text-amber-300 uppercase pb-1 border-b border-slate-800 shrink-0">
-              📡 Log Diskusi (Pencapaian • Kendala • Plan)
+              📡 Riwayat Tanya Jawab Suara
             </div>
             <div id="wfSimGlobalLogBox" class="flex-1 overflow-y-auto space-y-1 pt-1 pr-1"></div>
           </div>
@@ -1479,6 +1790,7 @@ Instruksi Penting:
   }
 
   window.stopWorkforceSim = function () {
+    stopAgentVoice();
     simState.isRunning = false;
     if (simState.rafId) cancelAnimationFrame(simState.rafId);
   };

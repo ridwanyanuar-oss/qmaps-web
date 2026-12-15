@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612151010" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612151835" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612151010" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612151835" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -135,7 +135,7 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- HALAMAN 1: USER VERIFICATION & BIOMETRIC FACE LOGIN                   -->
+  <!-- HALAMAN 1: USER VERIFICATION & AUTO FACE BIOMETRIC CAMERA             -->
   <!-- ===================================================================== -->
   <div id="loginScreen" class="min-h-screen w-full flex flex-col justify-between bg-[#DCE3EB] text-slate-800 font-sans">
     <div class="w-full">
@@ -192,9 +192,20 @@
                   <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#3A5F85]">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" /><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0v4" /></svg>
                   </div>
-                  <input id="loginPassInput" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" placeholder="Input NIK (atau langsung klik Login Wajah)"
+                  <input id="loginPassInput" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" placeholder="Input your Nik Number"
                     class="w-full pl-10 pr-11 py-3 rounded bg-white border border-slate-300 text-sm font-bold text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#3A5F85] focus:ring-2 focus:ring-[#3A5F85]/20 transition" />
-                  <button id="togglePassVisibilityBtn" type="button" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer">👁️</button>
+                  <button id="togglePassVisibilityBtn" type="button" title="Tampilkan / Sembunyikan NIK" aria-label="Tampilkan atau sembunyikan NIK"
+                    class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-[#2B547E] transition-colors cursor-pointer">
+                    <!-- Ikon Mata Tertutup (Default saat NIK tersembunyi seperti saldo m-Banking) -->
+                    <svg id="nikEyeOffIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
+                    </svg>
+                    <!-- Ikon Mata Terbuka (Saat NIK ditampilkan) -->
+                    <svg id="nikEyeOnIcon" class="w-5 h-5 hidden text-[#2B547E]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  </button>
                 </div>
               </div>
 
@@ -212,19 +223,11 @@
 
             <div id="loginErrorBox" class="hidden rounded bg-rose-50 border border-rose-300 px-3 py-2 text-[11px] font-bold text-rose-700">Your credential is not valid.</div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button id="loginSubmitBtn" type="button" onclick="window.runQmapsLoginVerification && window.runQmapsLoginVerification(event)"
-                class="w-full py-3.5 px-4 rounded bg-slate-300 text-slate-600 font-extrabold text-xs tracking-wider uppercase transition flex items-center justify-center gap-2 cursor-pointer">
-                <span id="loginBtnSpinner" class="hidden w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
-                <span id="loginBtnLabel">USER VERIFICATION</span>
-              </button>
-
-              <button id="faceLoginBtn" type="button" onclick="window.runQmapsFaceLogin && window.runQmapsFaceLogin(event)"
-                class="w-full py-3.5 px-4 rounded bg-gradient-to-b from-sky-600 to-sky-700 hover:from-sky-500 hover:to-sky-600 text-white font-extrabold text-xs tracking-wider uppercase shadow transition flex items-center justify-center gap-2 cursor-pointer">
-                <span>🤳</span>
-                <span>LOGIN DENGAN WAJAH</span>
-              </button>
-            </div>
+            <button id="loginSubmitBtn" type="button" onclick="window.runQmapsLoginVerification && window.runQmapsLoginVerification(event)"
+              class="w-full py-3.5 px-4 rounded bg-slate-300 text-slate-600 font-extrabold text-xs tracking-wider uppercase transition flex items-center justify-center gap-2 cursor-pointer">
+              <span id="loginBtnSpinner" class="hidden w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+              <span id="loginBtnLabel">USER VERIFICATION</span>
+            </button>
           </form>
         </div>
       </div>
@@ -303,7 +306,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612151010');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612151835');
       window.openProfileCameraModal();
     };
 
@@ -374,7 +377,7 @@
     // =========================================================================
     async function runInitialBootThenCheckPermissions() {
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612151010');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612151835');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         }
@@ -500,7 +503,7 @@
       if (typeof updateUserStatusListSummary === 'function') updateUserStatusListSummary();
     }
 
-    // Login & Biometric Verification Flow
+    // Login & Auto Biometric Verification Flow
     const loginUserInput = document.getElementById('loginUserInput');
     const loginPassInput = document.getElementById('loginPassInput');
     const loginSubmitBtn = document.getElementById('loginSubmitBtn');
@@ -508,23 +511,55 @@
     const loginBtnSpinner = document.getElementById('loginBtnSpinner');
     const loginErrorBox = document.getElementById('loginErrorBox');
 
+    let autoCheckNikTimer = null;
+    let lastAutoTriggeredNik = '';
+
     loginPassInput?.addEventListener('input', () => {
       loginPassInput.value = loginPassInput.value.replace(/\D+/g, '');
+      const cleanNik = loginPassInput.value.trim();
       loginUserInput.value = '';
       loginErrorBox?.classList.add('hidden');
-      const hasPass = loginPassInput.value.trim().length > 0;
+      clearTimeout(autoCheckNikTimer);
+
+      const hasPass = cleanNik.length > 0;
       loginSubmitBtn.className = hasPass
         ? 'w-full py-3.5 px-4 rounded bg-gradient-to-b from-[#527CA3] to-[#3A5F85] text-white font-extrabold text-xs tracking-wider uppercase shadow flex items-center justify-center gap-2 cursor-pointer'
         : 'w-full py-3.5 px-4 rounded bg-slate-300 text-slate-600 font-extrabold text-xs tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer';
-      if (typeof fallbackToIpNetworkLocation === 'function') fallbackToIpNetworkLocation(document.getElementById('loginGpsStatusText'));
+
+      if (typeof fallbackToIpNetworkLocation === 'function') {
+        fallbackToIpNetworkLocation(document.getElementById('loginGpsStatusText'));
+      }
+
+      // Otomatis deteksi NIK valid & langsung buka kamera saat selesai mengetik (minimal 6 digit)
+      if (cleanNik.length >= 6 && cleanNik !== lastAutoTriggeredNik) {
+        autoCheckNikTimer = setTimeout(async () => {
+          try {
+            await window.loadExternalScriptOnce('js/face-auth.js?v=202612151835');
+            const foundUser = await window.fetchUserFaceRecordByNik(cleanNik);
+            if (foundUser && loginPassInput.value.trim() === cleanNik) {
+              lastAutoTriggeredNik = cleanNik;
+              loginUserInput.value = `${foundUser.region || '-'} • ${foundUser.name || ''}`;
+              await launchFaceCameraForValidUser(foundUser);
+            }
+          } catch (_) {}
+        }, 450);
+      }
     });
 
     loginPassInput?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); window.runQmapsLoginVerification(e); }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(autoCheckNikTimer);
+        window.runQmapsLoginVerification(e);
+      }
     });
 
+    // Toggle Hide & Show NIK dengan Ikon Mata Mobile Banking
     document.getElementById('togglePassVisibilityBtn')?.addEventListener('click', () => {
-      loginPassInput.type = loginPassInput.type === 'password' ? 'text' : 'password';
+      const isHidden = loginPassInput.type === 'password';
+      loginPassInput.type = isHidden ? 'text' : 'password';
+      document.getElementById('nikEyeOffIcon')?.classList.toggle('hidden', isHidden);
+      document.getElementById('nikEyeOnIcon')?.classList.toggle('hidden', !isHidden);
     });
 
     let cachedOrgUsers = [];
@@ -550,27 +585,32 @@
       }
     };
 
-    // 1. Tombol "LOGIN DENGAN WAJAH" (Bisa langsung diklik TANPA ketik NIK jika wajah sudah terdaftar!)
-    window.runQmapsFaceLogin = async function(e) {
-      if (e && typeof e.preventDefault === 'function') e.preventDefault();
-      const nikVal = loginPassInput.value.trim(); // Kosong = scan otomatis 1:N seluruh wajah terdaftar
-      loginErrorBox.classList.add('hidden');
+    // Buka kamera otomatis sesuai status wajah user (Registrasi Awal vs Verifikasi Wajah)
+    async function launchFaceCameraForValidUser(userRecord) {
+      if (document.getElementById('qmapsFaceAuthModal')) return;
+      const hasRegisteredFace = Boolean(userRecord.face_descriptor && userRecord.face_descriptor.length > 50);
 
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612151010');
-      window.openQmapsFaceLoginModal(nikVal, async (matchedUser) => {
-        loginPassInput.value = matchedUser.nik;
-        loginUserInput.value = `${matchedUser.region || '-'} • ${matchedUser.name || ''}`;
-        await completeAuthenticatedSession(matchedUser);
-      });
-    };
+      if (!hasRegisteredFace) {
+        window.openFirstTimeFaceEnrollmentModal(userRecord, async (enrolledUser) => {
+          await completeAuthenticatedSession(enrolledUser);
+        });
+      } else {
+        window.openQmapsFaceLoginModal(userRecord.nik, async (verifiedUser) => {
+          await completeAuthenticatedSession(verifiedUser);
+        });
+      }
+    }
 
-    // 2. Tombol "USER VERIFICATION" (Wajib melewati gerbang wajah: daftar jika baru, scan jika sudah ada)
+    // Handler Tombol USER VERIFICATION
     window.runQmapsLoginVerification = async function(e) {
       if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      clearTimeout(autoCheckNikTimer);
       const nikVal = loginPassInput.value.trim();
+
       if (!nikVal) {
-        loginErrorBox.textContent = 'Masukkan NIK untuk registrasi wajah awal, atau langsung klik "LOGIN DENGAN WAJAH" jika wajah sudah terdaftar.';
+        loginErrorBox.textContent = 'Silakan masukkan Employee No. / NIK Anda terlebih dahulu.';
         loginErrorBox.classList.remove('hidden');
+        loginPassInput?.focus();
         return;
       }
 
@@ -580,7 +620,7 @@
       loginErrorBox.classList.add('hidden');
 
       try {
-        await window.loadExternalScriptOnce('js/face-auth.js?v=202612151010');
+        await window.loadExternalScriptOnce('js/face-auth.js?v=202612151835');
         const userRecord = await window.fetchUserFaceRecordByNik(nikVal);
 
         if (!userRecord) {
@@ -589,20 +629,9 @@
           return;
         }
 
+        lastAutoTriggeredNik = nikVal;
         loginUserInput.value = `${userRecord.region || '-'} • ${userRecord.name || ''}`;
-        const hasRegisteredFace = Boolean(userRecord.face_descriptor && userRecord.face_descriptor.length > 50);
-
-        if (!hasRegisteredFace) {
-          // Belum pernah ada wajah -> Wajib Registrasi Wajah dulu!
-          window.openFirstTimeFaceEnrollmentModal(userRecord, async (enrolledUser) => {
-            await completeAuthenticatedSession(enrolledUser);
-          });
-        } else {
-          // Sudah punya wajah -> Wajib Verifikasi Wajah (tidak bisa masuk hanya dengan NIK)
-          window.openQmapsFaceLoginModal(nikVal, async (verifiedUser) => {
-            await completeAuthenticatedSession(verifiedUser);
-          });
-        }
+        await launchFaceCameraForValidUser(userRecord);
       } catch (err) {
         loginErrorBox.textContent = 'Gagal memeriksa data wajah: ' + (err?.message || err);
         loginErrorBox.classList.remove('hidden');
@@ -613,11 +642,11 @@
       }
     };
 
-    // 3. Penyelesaian Sesi Resmi Setelah Wajah Lolos Verifikasi / Registrasi
+    // Penyelesaian Sesi Resmi Setelah Wajah Lolos Verifikasi / Registrasi
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612151010'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612151010')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612151835'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612151835')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -648,7 +677,6 @@
         }
       } catch (_) {}
 
-      // Fallback masuk memakai record terverifikasi dari Google Sheet
       const now = new Date();
       const todaySlash = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
       verifiedUser.loginDate = todaySlash;
@@ -658,15 +686,15 @@
 
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612151010'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612151010'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612151010'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612151010')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612151835'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612151835'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612151835'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612151835')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612151010');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612151010');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612151835');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612151835');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -754,7 +782,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612151010');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612151835');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -787,12 +815,12 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612151010'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612151010'); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612151010'); window.__spatialOpenStyleImpl?.(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612151835'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612151835'); window.openUserManagementModule(); };
+    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612151835'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612151010').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612151835').catch(() => {}));
     }
   </script>
 </body>

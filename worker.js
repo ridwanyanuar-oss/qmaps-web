@@ -745,7 +745,7 @@ export default {
       }
     }
 
-    // 4G. Endpoint AI Generatif (Auto-Hybrid: Gemini API -> Free Cloudflare Workers AI)
+    // 4G. Endpoint AI Generatif (Multi-Model Cloudflare Workers AI + Gemini Fallback)
     if (url.pathname === "/api/smallville-chat" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -754,51 +754,72 @@ export default {
           return Response.json({ error: "Prompt kosong" }, { status: 400 });
         }
 
-        // 1. Coba Google Gemini API jika key tersedia & memiliki kuota aktif
-        if (env && env.GEMINI_API_KEY) {
-          const cleanKey = String(env.GEMINI_API_KEY).trim();
-          const geminiRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: { temperature: 0.7, maxOutputTokens: 350 }
-              })
-            }
-          );
+        const errors = [];
 
-          if (geminiRes.ok) {
-            const data = await geminiRes.json();
-            const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-            if (reply) return Response.json({ reply, provider: "gemini" }, { status: 200 });
+        // 1. Coba Google Gemini API jika key aktif & memiliki kuota
+        if (env && env.GEMINI_API_KEY) {
+          try {
+            const cleanKey = String(env.GEMINI_API_KEY).trim();
+            const geminiRes = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  contents: [{ parts: [{ text: prompt }] }],
+                  generationConfig: { temperature: 0.7, maxOutputTokens: 500 }
+                })
+              }
+            );
+            if (geminiRes.ok) {
+              const data = await geminiRes.json();
+              const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+              if (reply) return Response.json({ reply, provider: "gemini" }, { status: 200 });
+            } else {
+              errors.push(`Gemini HTTP ${geminiRes.status}`);
+            }
+          } catch (e) {
+            errors.push(`Gemini: ${e.message}`);
           }
         }
 
-        // 2. Fallback Otomatis ke Cloudflare Workers AI (100% Gratis tanpa Billing/API Key)
+        // 2. Cloudflare Workers AI (Gratis • Multi-Model Fallback agar anti-500)
         if (env && env.AI) {
-          const cfResult = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
-            messages: [
-              {
-                role: "system",
-                content: "Kamu adalah asisten AI cerdas berbahasa Indonesia. Ikuti format output yang diminta user dengan tepat."
-              },
-              { role: "user", content: prompt }
-            ],
-            temperature: 0.6,
-            max_tokens: 400
-          });
+          const cfModels = [
+            "@cf/meta/llama-3.1-8b-instruct-fast",
+            "@cf/meta/llama-3.1-8b-instruct",
+            "@cf/meta/llama-3-8b-instruct"
+          ];
 
-          const cfReply = String(cfResult?.response || "").trim();
-          if (cfReply) {
-            return Response.json({ reply: cfReply, provider: "cloudflare-ai" }, { status: 200 });
+          for (const modelId of cfModels) {
+            try {
+              const cfResult = await env.AI.run(modelId, {
+                messages: [
+                  {
+                    role: "system",
+                    content: "Kamu adalah asisten AI cerdas berbahasa Indonesia. Jawab langsung sesuai instruksi dan format yang diminta tanpa teks pembuka atau penutup tambahan."
+                  },
+                  { role: "user", content: prompt }
+                ],
+                temperature: 0.5,
+                max_tokens: 600
+              });
+
+              const cfReply = String(cfResult?.response || cfResult?.result?.response || "").trim();
+              if (cfReply) {
+                return Response.json({ reply: cfReply, provider: modelId }, { status: 200 });
+              }
+            } catch (e) {
+              errors.push(`${modelId}: ${e.message}`);
+            }
           }
+        } else {
+          errors.push("Binding env.AI belum terhubung");
         }
 
         return Response.json(
-          { error: "Binding Workers AI (AI) belum ditambahkan di Cloudflare Settings -> Bindings." },
-          { status: 503 }
+          { error: errors.join(" | ") || "Layanan AI tidak merespons" },
+          { status: 502 }
         );
       } catch (err) {
         return Response.json({ error: err.message }, { status: 500 });

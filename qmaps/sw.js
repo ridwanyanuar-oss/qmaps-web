@@ -1,14 +1,14 @@
-const CACHE_NAME = 'qmaps-portal-v202612151644';
+const CACHE_NAME = 'qmaps-portal-v202612151654';
 
 const CORE_ASSETS = [
   './',
   'index.html',
-  'css/tailwind.min.css?v=202612151644',
-  'css/qmaps-theme.css?v=202612151644',
-  'js/spatial-gis.js?v=202612151644',
-  'js/org-system.js?v=202612151644',
-  'js/erp-reports.js?v=202612151644',
-  'js/earth-intro.js?v=202612151644',
+  'css/tailwind.min.css?v=202612151654',
+  'css/qmaps-theme.css?v=202612151654',
+  'js/spatial-gis.js?v=202612151654',
+  'js/org-system.js?v=202612151654',
+  'js/erp-reports.js?v=202612151654',
+  'js/earth-intro.js?v=202612151654',
   'qmapsportal.png',
   'logo-ktng.png',
   'transform.mp3',

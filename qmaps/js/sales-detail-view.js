@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (FIT-IN-FRAME + CH SUMMARY + 40-ROW SCROLL)
+// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (PERIOD GATE + CH SUMMARY + 40-ROW SCROLL)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
@@ -65,7 +65,7 @@
         return;
       }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612151747${Date.now()}`;
+      s.src = `js/analytical-assistant.js?v=202612151739${Date.now()}`;
       s.dataset.module = 'analytical-assistant';
       s.onload = () => resolve(true);
       s.onerror = () => resolve(false);
@@ -164,7 +164,7 @@
       : 'px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0';
     btn.title = isReady
       ? 'Buka Transparent Hologram ANALYTICAL ASSISTANT'
-      : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant';
+      : 'Pilih periode dan klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant';
   }
 
   // =========================================================================
@@ -566,7 +566,7 @@
       .filter(w => w.totalBio > 0)
       .sort((a, b) => compareWarehousesByPriority(a.whDisp, b.whDisp));
 
-    if (whList.length === 0 || !grandBioAcc || grandBioAcc.totalBio <= 0) {
+    if (!srState.hasQueried || whList.length === 0 || !grandBioAcc || grandBioAcc.totalBio <= 0) {
       wrap.classList.add('hidden');
       thead.innerHTML = '';
       tbody.innerHTML = '';
@@ -594,7 +594,7 @@
 
     wrap.classList.remove('hidden');
 
-    // TOTAL VOLUME (BIO) ditempatkan tepat di sebelah PARTNER (setelah Volume Bio by Factory)
+    // TOTAL VOLUME (BIO) ditempatkan tepat di sebelah PARTNER
     thead.innerHTML = `
       <tr class="bg-[#1E3A5F] text-[10px] uppercase tracking-wider border-b border-slate-500">
         <th rowspan="2" style="width:16%;" class="px-2 py-1 border-r border-slate-400 text-left align-middle">Warehouse / CH</th>
@@ -610,7 +610,6 @@
       </tr>
     `;
 
-    // Susun baris: per WH -> CH (WS & NON WS tanpa panah) -> TOTAL ALL WH -> Total WS & Total NON WS
     const flatRows = [];
     whList.forEach(w => {
       flatRows.push({ ...w, rowType: 'WH', csvLabel: w.whDisp });
@@ -736,7 +735,7 @@
   window.toggleBioSalesDashboard = async function () {
     if (!srState.hasQueried || !srState.lastMetrics || srState.lastMetrics.totalRows === 0) {
       if (typeof showToast === 'function') {
-        showToast('Klik Inquiry terlebih dahulu untuk menampilkan data sebelum menjalankan Analytical Assistant.', 'warning');
+        showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk menampilkan data sebelum menjalankan Analytical Assistant.', 'warning');
       }
       return;
     }
@@ -874,7 +873,7 @@
     const selectedSet = srState.multiFilters[filterKey] || new Set();
 
     if (opts.length === 0) {
-      listEl.innerHTML = `<div class="py-2 text-center text-slate-400">Klik Inquiry dulu / tidak ada opsi</div>`;
+      listEl.innerHTML = `<div class="py-2 text-center text-slate-400">Tidak ada opsi tersedia</div>`;
       return;
     }
 
@@ -891,15 +890,14 @@
   };
 
   // =========================================================================
-  // INJECT & RESET TAMPILAN WORKSPACE UTAMA
+  // INJECT & RESET TAMPILAN WORKSPACE UTAMA (PERIOD GATEKEEPER)
   // =========================================================================
   function injectSalesReportSection() {
     if (document.getElementById('tab-salesreport')) return;
     const mainEl = document.querySelector('#appShell main') || document.body;
     if (mainEl) mainEl.classList.add('relative');
 
-    const defaultDateStr = srState.latestDataDateIso || getTodayIsoString();
-    const defaultSlash = formatIsoToSlash(defaultDateStr);
+    const maxDateStr = srState.latestDataDateIso || getTodayIsoString();
 
     const section = document.createElement('section');
     section.id = 'tab-salesreport';
@@ -941,7 +939,7 @@
         ${buildMultiSelectHtml('factory', 'FACTORY', false)}
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
-          <input type="date" id="srRepFilterDateFrom" value="${defaultDateStr}" max="${defaultDateStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
+          <input type="date" id="srRepFilterDateFrom" value="" max="${maxDateStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
         </div>
 
         ${buildMultiSelectHtml('ch', 'CH', true)}
@@ -953,7 +951,7 @@
         ${buildMultiSelectHtml('fam', 'FAM', false)}
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label>
-          <input type="date" id="srRepFilterDateTo" value="${defaultDateStr}" max="${defaultDateStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
+          <input type="date" id="srRepFilterDateTo" value="" max="${maxDateStr}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
         </div>
       </div>
 
@@ -961,7 +959,7 @@
       <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
         <div class="flex items-center gap-2 min-w-0">
           <button type="button" id="srRepDashToggleBtn" disabled onclick="toggleBioSalesDashboard()"
-            title="Klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant"
+            title="Pilih periode dan klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant"
             class="px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0">
             <span>▼</span>
             <span>PLAY</span>
@@ -973,11 +971,11 @@
 
         <span id="srRepDashPeriodPill" class="px-2.5 py-0.5 bg-slate-50 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-600 flex items-center gap-1.5 shrink-0">
           <span>📅</span>
-          <span>${defaultSlash} - ${defaultSlash} (1d)</span>
+          <span>Pilih Start Date / End Date lalu klik Inquiry</span>
         </span>
       </div>
 
-      <!-- SUMMARY VOLUME BIO BY WH & CH (TAMPIL UTUH TANPA SCROLL, TEKS BESAR & JELAS) -->
+      <!-- SUMMARY VOLUME BIO BY WH & CH (TAMPIL SETELAH INQUIRY DILAKUKAN) -->
       <div id="srBioSummarySectionWrap" class="hidden w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs shrink-0">
         <div class="w-full overflow-x-auto lg:overflow-x-hidden">
           <table class="w-full table-fixed border-collapse text-[10.5px]">
@@ -1006,8 +1004,14 @@
         </div>
       </div>
 
-      <!-- Frame Tabel Utama (FIT-IN-FRAME TANPA SCROLLBAR KE SAMPING + 40 BARIS PROGRESSIVE SCROLL) -->
-      <div class="relative w-full flex-1 min-h-[150px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+      <!-- Empty Prompt Placeholder Sebelum Filter Periode Dipilih -->
+      <div id="srPeriodPromptBox" class="flex-1 min-h-[200px] bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 text-center">
+        <span class="text-[12.5px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</span>
+        <span class="text-[11px] max-w-md">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian penjualan.</span>
+      </div>
+
+      <!-- Frame Tabel Utama (Tersembunyi sampai Inquiry dilakukan + 40 Baris Progressive Scroll) -->
+      <div id="srDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[150px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="srRepLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2.5 px-4">
           <div class="relative w-20 h-20 flex items-center justify-center">
             <div class="absolute inset-0 rounded-full border-4 border-sky-200/70 border-t-[#0284C7] border-r-[#22C55E] animate-spin shadow-[0_0_15px_rgba(14,165,233,0.35)]"></div>
@@ -1047,11 +1051,7 @@
         <div id="srRepTableScrollWrap" onscroll="onSrVirtualTableScroll()" class="w-full h-full overflow-x-auto lg:overflow-x-hidden overflow-y-auto">
           <table class="w-full table-fixed border-collapse text-[10px]">
             <thead id="srRepTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
-            <tbody id="srRepTableBody" class="divide-y divide-slate-200 text-slate-700">
-              <tr>
-                <td colspan="${TABLE_COLUMNS.length}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data...</td>
-              </tr>
-            </tbody>
+            <tbody id="srRepTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
           </table>
         </div>
       </div>
@@ -1112,9 +1112,7 @@
     }
 
     if (totalLoaded <= 0) {
-      if (!srState.hasQueried) {
-        tbody.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data...</td></tr>`;
-      } else {
+      if (srState.hasQueried) {
         tbody.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data pada rentang tanggal/filter yang dipilih. Ubah Start Date / End Date lalu klik Inquiry.</td></tr>`;
       }
       updateProgressiveRenderLabel();
@@ -1384,8 +1382,10 @@
   }
 
   window.preloadMonthOptionsOnDateChange = async function () {
-    const dateFrom = (document.getElementById('srRepFilterDateFrom')?.value || '').trim();
-    const dateTo = (document.getElementById('srRepFilterDateTo')?.value || '').trim();
+    const rawFrom = (document.getElementById('srRepFilterDateFrom')?.value || '').trim();
+    const rawTo = (document.getElementById('srRepFilterDateTo')?.value || '').trim();
+    const dateFrom = rawFrom || rawTo;
+    const dateTo = rawTo || rawFrom;
     if (!dateFrom || !dateTo) return;
     syncDynamicBatchSizeByDateRange(dateFrom, dateTo);
     try {
@@ -1406,35 +1406,36 @@
     showLoadingOverlay(false);
     setAssistantPlayButtonEnabled(false);
 
-    const sumWrap = document.getElementById('srBioSummarySectionWrap');
-    if (sumWrap) sumWrap.classList.add('hidden');
-    const sumHead = document.getElementById('srBioSummaryHead');
-    if (sumHead) sumHead.innerHTML = '';
-    const sumBody = document.getElementById('srBioSummaryBody');
-    if (sumBody) sumBody.innerHTML = '';
+    // Sembunyikan Summary & Detail Table, tampilkan Prompt Wajib Pilih Periode
+    document.getElementById('srBioSummarySectionWrap')?.classList.add('hidden');
+    const detailWrap = document.getElementById('srDetailSectionWrap');
+    if (detailWrap) {
+      detailWrap.classList.add('hidden');
+      detailWrap.classList.remove('flex');
+    }
+    document.getElementById('srPeriodPromptBox')?.classList.remove('hidden');
 
     Object.keys(srState.multiFilters).forEach(k => {
       srState.multiFilters[k].clear();
       updateSrMultiButtonLabel(k);
     });
 
-    const defaultDateStr = srState.latestDataDateIso || getTodayIsoString();
-    const defaultSlash = formatIsoToSlash(defaultDateStr);
+    const maxDateStr = srState.latestDataDateIso || getTodayIsoString();
     const df = document.getElementById('srRepFilterDateFrom');
     const dt = document.getElementById('srRepFilterDateTo');
     if (df) {
-      df.value = defaultDateStr;
-      if (srState.latestDataDateIso) df.max = srState.latestDataDateIso;
+      df.value = '';
+      df.max = maxDateStr;
     }
     if (dt) {
-      dt.value = defaultDateStr;
-      if (srState.latestDataDateIso) dt.max = srState.latestDataDateIso;
+      dt.value = '';
+      dt.max = maxDateStr;
     }
-    syncDynamicBatchSizeByDateRange(defaultDateStr, defaultDateStr);
+    syncDynamicBatchSizeByDateRange(maxDateStr, maxDateStr);
 
     const pillEl = document.getElementById('srRepDashPeriodPill');
     if (pillEl) {
-      pillEl.innerHTML = `<span>📅</span><span>${defaultSlash} - ${defaultSlash} (1d)</span>`;
+      pillEl.innerHTML = `<span>📅</span><span>Pilih Start Date / End Date lalu klik Inquiry</span>`;
     }
 
     const custInp = document.getElementById('srRepFilterCust');
@@ -1446,7 +1447,7 @@
   };
 
   // =========================================================================
-  // EKSEKUSI INQUIRY & KIRIM METRIK KE ANALYTICAL ASSISTANT + SUMMARY TABLE
+  // EKSEKUSI INQUIRY (WAJIB PILIH PERIODE) & KIRIM METRIK KE ANALYTICAL ASSISTANT
   // =========================================================================
   window.runSalesReportInquiry = async function (appendMore = false) {
     injectSalesReportSection();
@@ -1455,10 +1456,27 @@
       window.QmapsAnalyticalAssistant.stopVoice(false);
     }
 
-    const fallbackDate = srState.latestDataDateIso || getTodayIsoString();
-    const dateFrom = (document.getElementById('srRepFilterDateFrom')?.value || fallbackDate).trim();
-    const dateTo = (document.getElementById('srRepFilterDateTo')?.value || dateFrom).trim();
+    const rawFrom = (document.getElementById('srRepFilterDateFrom')?.value || '').trim();
+    const rawTo = (document.getElementById('srRepFilterDateTo')?.value || '').trim();
+
+    if (!rawFrom && !rawTo) {
+      if (typeof showToast === 'function') {
+        showToast('Pilih filter periode (Start Date / End Date) terlebih dahulu!', 'warning');
+      }
+      return;
+    }
+
+    const dateFrom = rawFrom || rawTo;
+    const dateTo = rawTo || rawFrom;
     syncDynamicBatchSizeByDateRange(dateFrom, dateTo);
+
+    // Sembunyikan Prompt Periode dan tampilkan area tabel utama
+    document.getElementById('srPeriodPromptBox')?.classList.add('hidden');
+    const detailWrap = document.getElementById('srDetailSectionWrap');
+    if (detailWrap) {
+      detailWrap.classList.remove('hidden');
+      detailWrap.classList.add('flex');
+    }
 
     const inqBtn = document.getElementById('srRepInquiryBtn');
     const inqLbl = document.getElementById('srRepInquiryLabel');
@@ -1878,7 +1896,7 @@
 
   window.exportSalesReportCsv = function () {
     if (!srState.hasQueried || !srState.filteredRecords.length) {
-      if (typeof showToast === 'function') showToast('Klik Inquiry terlebih dahulu sebelum export Excel.', 'warning');
+      if (typeof showToast === 'function') showToast('Pilih periode dan klik Inquiry terlebih dahulu sebelum export Excel.', 'warning');
       return;
     }
 
@@ -1949,6 +1967,7 @@
     const latestDateIso = await resolveLatestAvailableDataDate(true);
     window.resetSalesDetailViewState();
 
+    // Muat pilihan dropdown filter di latar belakang tanpa menampilkan data tabel
     await fetchMonthlyRecordsForRange(latestDateIso, latestDateIso, false, false);
   };
 

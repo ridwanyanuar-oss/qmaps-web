@@ -1,27 +1,34 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (LIVE GOOGLE SHEET)
+// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (PERIOD GATE + SUMMARY WH + 40-ROW PROGRESSIVE SCROLL)
 // File: qmaps/js/cm-ec-report-view.js
-// Data Source: Spreadsheet CM EC Report (Tab: Sheet1)
+// Data Source: Spreadsheet CM EC Report (Tab: Sheet1) + Master Org WH Mapping
 // =========================================================================
 (function () {
   window.__QMAPS_CM_EC_REPORT_LOADED__ = true;
 
   const CM_EC_SHEET_ID = '1wMgdwW63cDbhqZV17sx8HM4UiHIYX2hKFhJQl_FwxlY';
   const CM_EC_TAB_NAME = 'Sheet1';
-  const ROW_HEIGHT_PX = 28;
+  const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
+  const BATCH_RENDER_SIZE = 40;
 
   const cmState = {
     rawRecords: [],
     filteredRecords: [],
+    summaryRows: [],
+    renderedCount: 0,
+    whByNikMap: {},
+    whByRegionMap: {},
+    orgLoaded: false,
     hasQueried: false,
-    vScrollRaf: null,
-    lastVRange: { start: -1, end: -1, total: -1 }
+    selectedMonths: new Set(),
+    monthOptions: []
   };
 
+  // Urutan Kolom: Sales Date | Amo | Wh | Reg | Emp. ID | Employee Name | ...
   const CM_EC_COLUMNS = [
     { key: 'Sales Date', label: 'Sales Date', width: '78px', align: 'center', type: 'date' },
-    { key: 'Org. Code', label: 'Org. Code', width: '68px', align: 'center', type: 'text' },
-    { key: 'Org. Name', label: 'Org. Name', width: '92px', align: 'left', type: 'text' },
+    { key: 'Amo', label: 'Amo', width: '92px', align: 'left', type: 'text', bold: true },
+    { key: 'Wh', label: 'Wh', width: '98px', align: 'left', type: 'text', bold: true },
     { key: 'Region Code', label: 'Reg', width: '48px', align: 'center', type: 'text' },
     { key: 'Employee ID', label: 'Emp. ID', width: '74px', align: 'center', type: 'text' },
     { key: 'Employee Name', label: 'Employee Name', width: '148px', align: 'left', type: 'text' },
@@ -36,7 +43,7 @@
     { key: 'Channel(High)', label: 'Ch. High', width: '62px', align: 'center', type: 'text' },
     { key: 'Channel(Mid)', label: 'Ch. Mid', width: '78px', align: 'left', type: 'text' },
     { key: 'Channel(Low)', label: 'Ch. Low', width: '78px', align: 'left', type: 'text' },
-    { key: 'Sales Qty.', label: 'Sales Qty', width: '72px', align: 'right', type: 'int', bold: true },
+    { key: 'Sales Qty.', label: 'Vol Pack', width: '72px', align: 'right', type: 'int', bold: true },
     { key: 'Sales Price', label: 'Sales Price', width: '96px', align: 'right', type: 'int', bold: true }
   ];
 
@@ -51,14 +58,14 @@
 
   function normalizeDateParts(raw) {
     const s = String(raw || '').trim();
-    if (!s) return { display: '-', iso: '' };
+    if (!s) return { display: '-', iso: '', ym: '' };
 
     const gvizMatch = s.match(/^Date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})\)/i);
     if (gvizMatch) {
       const y = gvizMatch[1];
       const m = String(Number(gvizMatch[2]) + 1).padStart(2, '0');
       const d = String(Number(gvizMatch[3])).padStart(2, '0');
-      return { display: `${d}/${m}/${y}`, iso: `${y}-${m}-${d}` };
+      return { display: `${d}/${m}/${y}`, iso: `${y}-${m}-${d}`, ym: `${y}-${m}` };
     }
 
     const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -66,21 +73,85 @@
       const y = isoMatch[1];
       const m = isoMatch[2].padStart(2, '0');
       const d = isoMatch[3].padStart(2, '0');
-      return { display: `${d}/${m}/${y}`, iso: `${y}-${m}-${d}` };
+      return { display: `${d}/${m}/${y}`, iso: `${y}-${m}-${d}`, ym: `${y}-${m}` };
     }
 
-    // Format Google Sheets US M/D/YYYY (misal 1/2/2026 = 2 Jan 2026)
+    // Format Google Sheets US M/D/YYYY (misal 1/2/2026 -> 02/01/2026)
     const slashMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
     if (slashMatch) {
       const m = slashMatch[1].padStart(2, '0');
       const d = slashMatch[2].padStart(2, '0');
       const y = slashMatch[3];
-      return { display: `${d}/${m}/${y}`, iso: `${y}-${m}-${d}` };
+      return { display: `${d}/${m}/${y}`, iso: `${y}-${m}-${d}`, ym: `${y}-${m}` };
     }
 
-    return { display: s, iso: '' };
+    return { display: s, iso: '', ym: '' };
   }
 
+  function getWarehouseSortRank(whRaw) {
+    const norm = String(whRaw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (norm.includes('BANJARMASIN')) return 1;
+    if (norm.includes('BATULICIN')) return 2;
+    if (norm.includes('HULUSUNGAI')) return 3;
+    if (norm.startsWith('KA')) return 4;
+    return 99;
+  }
+
+  function compareWhOrder(a, b) {
+    const rA = getWarehouseSortRank(a);
+    const rB = getWarehouseSortRank(b);
+    if (rA !== rB) return rA - rB;
+    return String(a || '').localeCompare(String(b || ''));
+  }
+
+  // =========================================================================
+  // 1. MUAT MAPPING WH DARI STRUKTUR ORGANISASI (NIK / REGION -> WH)
+  // =========================================================================
+  async function ensureOrgWhMappingLoaded() {
+    if (cmState.orgLoaded) return;
+
+    const registerUser = (nikRaw, regRaw, whRaw) => {
+      const nik = String(nikRaw || '').trim();
+      const reg = String(regRaw || '').trim().toUpperCase();
+      const wh = String(whRaw || '').trim();
+      if (!wh || wh === '-') return;
+      if (nik) cmState.whByNikMap[nik] = wh;
+      if (reg && reg !== '-') cmState.whByRegionMap[reg] = wh;
+    };
+
+    try {
+      const d1Res = await fetch('https://ktng.asia/api/org-structure');
+      const d1Json = await d1Res.json();
+      const list = d1Json?.users || d1Json?.rows || [];
+      if (Array.isArray(list) && list.length > 0) {
+        list.forEach(u => registerUser(u.nik, u.region, u.wh));
+        cmState.orgLoaded = true;
+        return;
+      }
+    } catch (_) {}
+
+    try {
+      const gvizUrl = `https://docs.google.com/spreadsheets/d/${ROUTING_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
+      const res = await fetch(gvizUrl, { cache: 'no-store' });
+      const txt = await res.text();
+      const match = txt.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
+      if (match) {
+        const rows = JSON.parse(match[1])?.table?.rows || [];
+        rows.forEach(r => {
+          const c = r.c || [];
+          const wh = String(c[1]?.f ?? c[1]?.v ?? '').trim();
+          const reg = String(c[3]?.f ?? c[3]?.v ?? '').trim();
+          const nik = String(c[4]?.f ?? c[4]?.v ?? '').trim();
+          registerUser(nik, reg, wh);
+        });
+        cmState.orgLoaded = true;
+      }
+    } catch (_) {}
+  }
+
+  // =========================================================================
+  // 2. INJECT WORKSPACE SECTION (PERIOD PROMPT + SUMMARY WH + DETAIL TABLE)
+  // =========================================================================
   function injectCmEcSection() {
     if (document.getElementById('tab-cmecreport')) return;
     const mainEl = document.querySelector('#appShell main') || document.body;
@@ -114,67 +185,114 @@
         </div>
       </div>
 
-      <!-- Filter Box -->
-      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-[10.5px] shrink-0">
+      <!-- Filter Box 4x2: Amo | Wh | Region | Channel / Month | Start Date | End Date | Salesman -->
+      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-1.5 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Org.</label>
-          <select id="cmEcFilterOrg" onchange="filterCmEcReportRows()" class="w-full px-1.5 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
+          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Amo</label>
+          <select id="cmEcFilterAmo" class="w-full px-1.5 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
+            <option value="ALL">ALL</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Wh</label>
+          <select id="cmEcFilterWh" class="w-full px-1.5 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
             <option value="ALL">ALL</option>
           </select>
         </div>
         <div class="flex items-center gap-1.5">
           <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Region</label>
-          <select id="cmEcFilterReg" onchange="filterCmEcReportRows()" class="w-full px-1.5 py-1 bg-white border border-slate-300 rounded-xs text-slate-800">
+          <select id="cmEcFilterReg" class="w-full px-1.5 py-1 bg-white border border-slate-300 rounded-xs text-slate-800">
             <option value="ALL">ALL</option>
           </select>
         </div>
         <div class="flex items-center gap-1.5">
           <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Channel</label>
-          <select id="cmEcFilterCh" onchange="filterCmEcReportRows()" class="w-full px-1.5 py-1 bg-white border border-slate-300 rounded-xs text-slate-800">
+          <select id="cmEcFilterCh" class="w-full px-1.5 py-1 bg-white border border-slate-300 rounded-xs text-slate-800">
             <option value="ALL">ALL</option>
           </select>
         </div>
-        <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Date From</label>
-          <input type="date" id="cmEcFilterDateFrom" onchange="filterCmEcReportRows()" class="w-full px-1.5 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+
+        <!-- Baris 2 Filter Periode & Salesman -->
+        <div class="flex items-center gap-1.5 relative" data-cmec-month-wrap>
+          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Month</label>
+          <div class="relative w-full min-w-0">
+            <button type="button" id="cmEcMonthBtn" onclick="toggleCmEcMonthDropdown(event)"
+              class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs text-left font-bold text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate">
+              <span id="cmEcMonthLabel" class="truncate">Pilih Month...</span>
+              <span class="text-[8px] text-slate-500 shrink-0">▾</span>
+            </button>
+            <div id="cmEcMonthPanel" onclick="event.stopPropagation()"
+              class="hidden absolute left-0 mt-0.5 w-52 max-h-60 bg-white border border-slate-400 rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10px]">
+              <div class="p-1.5 bg-[#E9EEF4] border-b border-slate-300 flex items-center justify-between gap-1 font-bold">
+                <button type="button" onclick="selectAllCmEcMonths(true)" class="px-1.5 py-0.5 bg-[#3A5F85] text-white rounded-xs cursor-pointer">Select All</button>
+                <button type="button" onclick="selectAllCmEcMonths(false)" class="px-1.5 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-xs cursor-pointer">Clear</button>
+              </div>
+              <div id="cmEcMonthList" class="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-44"></div>
+            </div>
+          </div>
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Date To</label>
-          <input type="date" id="cmEcFilterDateTo" onchange="filterCmEcReportRows()" class="w-full px-1.5 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
+          <input type="date" id="cmEcFilterDateFrom" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800" />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">End Date</label>
+          <input type="date" id="cmEcFilterDateTo" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800" />
         </div>
         <div class="flex items-center gap-1.5">
           <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Salesman</label>
-          <input type="text" id="cmEcFilterEmp" oninput="filterCmEcReportRows()" placeholder="NIK / Nama..." class="w-full px-1.5 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
+          <input type="text" id="cmEcFilterEmp" placeholder="NIK / Nama..." class="w-full px-1.5 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" />
         </div>
       </div>
 
-      <!-- Baris Summary KPI -->
-      <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] shrink-0">
+      <!-- TABEL SUMMARY PER WH & TOTAL AMO (MUNCUL SETELAH INQUIRY DILAKUKAN) -->
+      <div id="cmEcSummarySectionWrap" class="hidden w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs shrink-0">
+        <div class="w-full overflow-x-auto">
+          <table class="w-full table-fixed border-collapse text-[10px]">
+            <thead class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none">
+              <tr>
+                <th style="width:140px;" class="px-2 py-1 border-r border-slate-500 text-left">Summary Wh / Total Amo</th>
+                <th style="width:85px;" class="px-2 py-1 border-r border-slate-500 text-right">Tetap</th>
+                <th style="width:85px;" class="px-2 py-1 border-r border-slate-500 text-right">CM</th>
+                <th style="width:72px;" class="px-2 py-1 border-r border-slate-500 text-right">%CM</th>
+                <th style="width:85px;" class="px-2 py-1 border-r border-slate-500 text-right">EC</th>
+                <th style="width:72px;" class="px-2 py-1 border-r border-slate-500 text-right">%EC</th>
+                <th style="width:95px;" class="px-2 py-1 border-r border-slate-500 text-right">Vol Pack</th>
+                <th style="width:85px;" class="px-2 py-1 text-right">Dropsize</th>
+              </tr>
+            </thead>
+            <tbody id="cmEcSummaryTableBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Header Bar CM EC Report -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
           <span>CM EC Report</span>
           <span id="cmEcShowingLabel" class="ml-1 font-semibold text-slate-600">(0 rows loaded)</span>
         </div>
-        <div id="cmEcSummaryPill" class="px-2.5 py-0.5 bg-slate-50 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-700">
-          Tetap: 0 • CM Total: 0 • EC Total: 0 • Qty: 0 • Sales Price: 0
-        </div>
+        <span id="cmEcRenderProgressLabel" class="text-[9.5px] font-semibold text-slate-500"></span>
       </div>
 
-      <!-- Frame Tabel Utama -->
-      <div class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+      <!-- Empty Prompt Placeholder Sebelum Periode Dipilih & Inquiry Diklik -->
+      <div id="cmEcPeriodPromptBox" class="flex-1 min-h-[200px] bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 text-center">
+        <span class="text-[12px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</span>
+        <span class="text-[10.5px] max-w-md">Silakan pilih minimal satu <b>Month</b> atau tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian distribusi.</span>
+      </div>
+
+      <!-- Frame Tabel Rincian (Tersembunyi sampai Inquiry berhasil) -->
+      <div id="cmEcDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[200px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="cmEcLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
           <span class="text-[11px] font-extrabold text-[#2B547E]">Loading CM EC Report from Google Sheet...</span>
         </div>
 
-        <div id="cmEcTableScrollWrap" onscroll="onCmEcVirtualScroll()" class="w-full h-full overflow-x-auto overflow-y-auto">
+        <div id="cmEcTableScrollWrap" onscroll="onCmEcProgressiveScroll()" class="w-full h-full overflow-x-auto overflow-y-auto">
           <table class="w-full table-fixed border-collapse text-[10px]">
             <thead id="cmEcTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
-            <tbody id="cmEcTableBody" class="divide-y divide-slate-200 text-slate-700">
-              <tr>
-                <td colspan="${CM_EC_COLUMNS.length}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data CM EC Report...</td>
-              </tr>
-            </tbody>
+            <tbody id="cmEcTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
           </table>
         </div>
       </div>
@@ -189,7 +307,79 @@
     }
   }
 
-  async function fetchCmEcFromGoogleSheet() {
+  // =========================================================================
+  // 3. MULTI-SELECT MONTH DROPDOWN
+  // =========================================================================
+  window.toggleCmEcMonthDropdown = function (e) {
+    if (e) e.stopPropagation();
+    const panel = document.getElementById('cmEcMonthPanel');
+    if (!panel) return;
+    const willOpen = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !willOpen);
+    panel.classList.toggle('flex', willOpen);
+    if (willOpen) renderCmEcMonthOptions();
+  };
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-cmec-month-wrap]')) {
+      const panel = document.getElementById('cmEcMonthPanel');
+      if (panel) {
+        panel.classList.add('hidden');
+        panel.classList.remove('flex');
+      }
+    }
+  });
+
+  function updateCmEcMonthButtonLabel() {
+    const lbl = document.getElementById('cmEcMonthLabel');
+    if (!lbl) return;
+    const arr = Array.from(cmState.selectedMonths).sort();
+    if (arr.length === 0) lbl.textContent = 'Pilih Month...';
+    else if (arr.length === 1) lbl.textContent = arr[0];
+    else lbl.textContent = `${arr.length} dipilih (${arr[0]}...)`;
+  }
+
+  window.toggleCmEcMonthOption = function (ym, checked) {
+    if (checked) cmState.selectedMonths.add(ym);
+    else cmState.selectedMonths.delete(ym);
+    updateCmEcMonthButtonLabel();
+  };
+
+  window.selectAllCmEcMonths = function (selectAll) {
+    cmState.selectedMonths.clear();
+    if (selectAll) {
+      cmState.monthOptions.forEach(m => cmState.selectedMonths.add(m));
+    }
+    updateCmEcMonthButtonLabel();
+    renderCmEcMonthOptions();
+  };
+
+  function renderCmEcMonthOptions() {
+    const listEl = document.getElementById('cmEcMonthList');
+    if (!listEl) return;
+    if (cmState.monthOptions.length === 0) {
+      listEl.innerHTML = `<div class="py-2 text-center text-slate-400">Memuat bulan...</div>`;
+      return;
+    }
+    listEl.innerHTML = cmState.monthOptions.map(ym => {
+      const checked = cmState.selectedMonths.has(ym) ? 'checked' : '';
+      return `
+        <label class="flex items-center gap-1.5 px-1.5 py-1 rounded-xs hover:bg-blue-50 cursor-pointer select-none">
+          <input type="checkbox" ${checked} onchange="toggleCmEcMonthOption('${ym}', this.checked)" class="rounded-xs accent-[#3A5F85]" />
+          <span class="font-semibold text-slate-700">${ym}</span>
+        </label>
+      `;
+    }).join('');
+  }
+
+  // =========================================================================
+  // 4. FETCH DATA GOOGLE SHEET & POPULATE DROPDOWN FILTER
+  // =========================================================================
+  async function fetchCmEcFromGoogleSheet(forceRefresh = false) {
+    if (!forceRefresh && cmState.rawRecords.length > 0) return cmState.rawRecords;
+
+    await ensureOrgWhMappingLoaded();
+
     const gvizUrl = `https://docs.google.com/spreadsheets/d/${CM_EC_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(CM_EC_TAB_NAME)}&headers=1&_t=${Date.now()}`;
     const res = await fetch(gvizUrl, { cache: 'no-store' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -212,10 +402,15 @@
       const c = rows[i].c || [];
       const val = (idx) => (c[idx] ? (c[idx].f ?? c[idx].v ?? '') : '');
       const rawDate = val(0);
-      const orgName = String(val(2) || '').trim();
-      if (!rawDate && !orgName) continue;
+      const amoName = String(val(2) || '').trim(); // Kolom C (Org. Name -> Amo)
+      if (!rawDate && !amoName) continue;
 
       const dt = normalizeDateParts(rawDate);
+      const orgCode = String(val(1) || '').trim();
+      const regCode = String(val(3) || '').trim().toUpperCase();
+      const empId = String(val(4) || '').trim();
+      const resolvedWh = cmState.whByNikMap[empId] || cmState.whByRegionMap[regCode] || (amoName ? `${amoName}_Wh` : orgCode);
+
       const cmTot = parseNum(val(11));
       const ecTot = parseNum(val(12));
       const strikePct = cmTot > 0 ? Math.round((ecTot / cmTot) * 100) : 0;
@@ -223,10 +418,11 @@
       results.push({
         'Sales Date': dt.display,
         '_isoDate': dt.iso,
-        'Org. Code': String(val(1) || '').trim(),
-        'Org. Name': orgName,
-        'Region Code': String(val(3) || '').trim(),
-        'Employee ID': String(val(4) || '').trim(),
+        '_ym': dt.ym,
+        'Amo': amoName || '-',
+        'Wh': resolvedWh || '-',
+        'Region Code': regCode,
+        'Employee ID': empId,
         'Employee Name': String(val(5) || '').trim(),
         'Tetap outlet': parseNum(val(6)),
         'CM(Tetap)(1)': parseNum(val(7)),
@@ -250,58 +446,114 @@
   }
 
   function populateCmEcFilters(rows) {
-    const orgSet = new Set();
+    const amoSet = new Set();
+    const whSet = new Set();
     const regSet = new Set();
     const chSet = new Set();
+    const ymSet = new Set();
 
     rows.forEach(r => {
-      if (r['Org. Name']) orgSet.add(r['Org. Name']);
+      if (r['Amo'] && r['Amo'] !== '-') amoSet.add(r['Amo']);
+      if (r['Wh'] && r['Wh'] !== '-') whSet.add(r['Wh']);
       if (r['Region Code']) regSet.add(r['Region Code']);
       if (r['Channel(Mid)']) chSet.add(r['Channel(Mid)']);
+      if (r._ym) ymSet.add(r._ym);
     });
 
-    const fillSelect = (id, set) => {
+    const fillSelect = (id, items) => {
       const el = document.getElementById(id);
       if (!el) return;
       const cur = el.value;
       el.innerHTML = `<option value="ALL">ALL</option>` +
-        Array.from(set).sort().map(v => `<option value="${v}">${v}</option>`).join('');
-      if (Array.from(set).includes(cur)) el.value = cur;
+        items.map(v => `<option value="${v}">${v}</option>`).join('');
+      if (items.includes(cur)) el.value = cur;
     };
 
-    fillSelect('cmEcFilterOrg', orgSet);
-    fillSelect('cmEcFilterReg', regSet);
-    fillSelect('cmEcFilterCh', chSet);
+    fillSelect('cmEcFilterAmo', Array.from(amoSet).sort());
+    fillSelect('cmEcFilterWh', Array.from(whSet).sort(compareWhOrder));
+    fillSelect('cmEcFilterReg', Array.from(regSet).sort());
+    fillSelect('cmEcFilterCh', Array.from(chSet).sort());
+
+    cmState.monthOptions = Array.from(ymSet).sort().reverse();
+    renderCmEcMonthOptions();
   }
 
-  window.filterCmEcReportRows = function () {
-    const fOrg = document.getElementById('cmEcFilterOrg')?.value || 'ALL';
-    const fReg = document.getElementById('cmEcFilterReg')?.value || 'ALL';
-    const fCh = document.getElementById('cmEcFilterCh')?.value || 'ALL';
-    const fFrom = document.getElementById('cmEcFilterDateFrom')?.value || '';
-    const fTo = document.getElementById('cmEcFilterDateTo')?.value || '';
-    const fEmp = (document.getElementById('cmEcFilterEmp')?.value || '').trim().toUpperCase();
+  // =========================================================================
+  // 5. TABEL SUMMARY PER WH & TOTAL AMO (CM, %CM, EC, %EC, VOL PACK, DROPSIZE)
+  // =========================================================================
+  function buildAndRenderSummaryTable(rows) {
+    const wrap = document.getElementById('cmEcSummarySectionWrap');
+    const tbody = document.getElementById('cmEcSummaryTableBody');
+    if (!wrap || !tbody) return;
 
-    cmState.filteredRecords = cmState.rawRecords.filter(r => {
-      if (fOrg !== 'ALL' && r['Org. Name'] !== fOrg) return false;
-      if (fReg !== 'ALL' && r['Region Code'] !== fReg) return false;
-      if (fCh !== 'ALL' && r['Channel(Mid)'] !== fCh) return false;
-      if (fFrom && r._isoDate && r._isoDate < fFrom) return false;
-      if (fTo && r._isoDate && r._isoDate > fTo) return false;
-      if (fEmp) {
-        const blob = `${r['Employee ID']} ${r['Employee Name']}`.toUpperCase();
-        if (!blob.includes(fEmp)) return false;
+    if (!cmState.hasQueried || rows.length === 0) {
+      wrap.classList.add('hidden');
+      cmState.summaryRows = [];
+      return;
+    }
+
+    const whMap = {};
+    const grand = { label: '★ TOTAL AMO', tetap: 0, cm: 0, ec: 0, volPack: 0, isGrand: true };
+
+    rows.forEach(r => {
+      const whName = String(r['Wh'] || '-').trim();
+      if (!whMap[whName]) {
+        whMap[whName] = { label: whName, tetap: 0, cm: 0, ec: 0, volPack: 0, isGrand: false };
       }
-      return true;
+      const tetap = Number(r['Tetap outlet']) || 0;
+      const cm = Number(r['CM Total (1+3)']) || 0;
+      const ec = Number(r['EC Total (2+4)']) || 0;
+      const pack = Number(r['Sales Qty.']) || 0;
+
+      whMap[whName].tetap += tetap;
+      whMap[whName].cm += cm;
+      whMap[whName].ec += ec;
+      whMap[whName].volPack += pack;
+
+      grand.tetap += tetap;
+      grand.cm += cm;
+      grand.ec += ec;
+      grand.volPack += pack;
     });
 
-    cmState.lastVRange = { start: -1, end: -1, total: -1 };
-    const wrap = document.getElementById('cmEcTableScrollWrap');
-    if (wrap) wrap.scrollTop = 0;
-    renderCmEcVirtualTable(true);
-    updateCmEcSummary();
-  };
+    const whRows = Object.values(whMap).sort((a, b) => compareWhOrder(a.label, b.label));
+    const allSummary = [...whRows, grand].map(item => {
+      const pctCm = item.tetap > 0 ? (item.cm / item.tetap) * 100 : 0;
+      const pctEc = item.cm > 0 ? (item.ec / item.cm) * 100 : 0;
+      const dropsize = item.ec > 0 ? (item.volPack / item.ec) : 0;
+      return { ...item, pctCm, pctEc, dropsize };
+    });
 
+    cmState.summaryRows = allSummary;
+    wrap.classList.remove('hidden');
+
+    tbody.innerHTML = allSummary.map(s => {
+      const rowCls = s.isGrand
+        ? 'bg-[#0F294A] text-white font-extrabold border-t-2 border-amber-400'
+        : 'bg-[#F0F7FF] hover:bg-sky-100/70 text-[#1E3A5F] font-bold';
+      const labelCls = s.isGrand ? 'text-amber-300' : 'text-[#1E3A5F]';
+      const ecPctCls = s.isGrand
+        ? 'text-emerald-300'
+        : (s.pctEc >= 85 ? 'text-emerald-700' : (s.pctEc >= 65 ? 'text-amber-700' : 'text-rose-600'));
+
+      return `
+        <tr class="${rowCls}">
+          <td class="px-2 py-1 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-left ${labelCls}">${s.label}</td>
+          <td class="px-2 py-1 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
+          <td class="px-2 py-1 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
+          <td class="px-2 py-1 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
+          <td class="px-2 py-1 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
+          <td class="px-2 py-1 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right ${ecPctCls}">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
+          <td class="px-2 py-1 border-r ${s.isGrand ? 'border-slate-600' : 'border-slate-300'} text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
+          <td class="px-2 py-1 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  // =========================================================================
+  // 6. PROGRESSIVE LAZY-RENDER: 40 BARIS AWAL -> BERTAHAP SAAT SCROLL KE BAWAH
+  // =========================================================================
   function formatCmCell(col, row) {
     const val = row[col.key];
     if (col.type === 'pct') {
@@ -317,94 +569,142 @@
     return val !== undefined && val !== null && val !== '' ? String(val) : '-';
   }
 
-  function renderCmEcVirtualTable(forceReset = false) {
+  function buildSingleCmRowHtml(r, idx) {
+    const bg = idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white';
+    const cells = CM_EC_COLUMNS.map(col => {
+      const boldCls = col.bold ? 'font-bold text-slate-900' : '';
+      return `<td style="width:${col.width};min-width:${col.width};text-align:${col.align};" class="px-1 py-1 border-r border-slate-200 truncate whitespace-nowrap ${boldCls}">${formatCmCell(col, r)}</td>`;
+    }).join('');
+    return `<tr class="${bg} hover:bg-blue-50/70">${cells}</tr>`;
+  }
+
+  function updateRenderProgressBadge() {
+    const total = cmState.filteredRecords.length;
+    const shown = cmState.renderedCount;
+    const showEl = document.getElementById('cmEcShowingLabel');
+    const progEl = document.getElementById('cmEcRenderProgressLabel');
+
+    if (showEl) {
+      showEl.textContent = `(${total.toLocaleString('id-ID')} rows loaded)`;
+    }
+    if (progEl) {
+      if (!cmState.hasQueried || total === 0) {
+        progEl.textContent = '';
+      } else if (shown < total) {
+        progEl.textContent = `Menampilkan ${shown.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} baris (scroll ke bawah untuk memuat lanjutan)`;
+      } else {
+        progEl.textContent = `Seluruh ${total.toLocaleString('id-ID')} baris telah tergambar`;
+      }
+    }
+  }
+
+  function appendNextCmEcBatch(reset = false) {
     const tbody = document.getElementById('cmEcTableBody');
-    const scrollWrap = document.getElementById('cmEcTableScrollWrap');
-    if (!tbody || !scrollWrap) return;
+    if (!tbody) return;
 
     const total = cmState.filteredRecords.length;
-    if (total <= 0) {
-      cmState.lastVRange = { start: -1, end: -1, total: 0 };
-      tbody.innerHTML = !cmState.hasQueried
-        ? `<tr><td colspan="${CM_EC_COLUMNS.length}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data CM EC Report...</td></tr>`
-        : `<tr><td colspan="${CM_EC_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data sesuai filter yang dipilih.</td></tr>`;
+    if (reset) {
+      tbody.innerHTML = '';
+      cmState.renderedCount = 0;
+    }
+
+    if (total === 0) {
+      tbody.innerHTML = `<tr><td colspan="${CM_EC_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data sesuai filter periode yang dipilih.</td></tr>`;
+      updateRenderProgressBadge();
       return;
     }
 
-    const scrollTop = scrollWrap.scrollTop || 0;
-    const viewportH = scrollWrap.clientHeight || 420;
-    const buffer = 12;
-    const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT_PX) - buffer);
-    const endIdx = Math.min(total, Math.ceil((scrollTop + viewportH) / ROW_HEIGHT_PX) + buffer);
-
-    if (!forceReset && cmState.lastVRange.start === startIdx && cmState.lastVRange.end === endIdx && cmState.lastVRange.total === total) {
+    if (cmState.renderedCount >= total) {
+      updateRenderProgressBadge();
       return;
     }
-    cmState.lastVRange = { start: startIdx, end: endIdx, total };
 
-    let html = '';
-    if (startIdx > 0) {
-      html += `<tr style="height:${startIdx * ROW_HEIGHT_PX}px;"><td colspan="${CM_EC_COLUMNS.length}" style="padding:0;border:none;"></td></tr>`;
+    const nextEnd = Math.min(total, cmState.renderedCount + BATCH_RENDER_SIZE);
+    let htmlChunk = '';
+    for (let i = cmState.renderedCount; i < nextEnd; i++) {
+      htmlChunk += buildSingleCmRowHtml(cmState.filteredRecords[i], i);
     }
-    for (let i = startIdx; i < endIdx; i++) {
-      const r = cmState.filteredRecords[i];
-      const bg = i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white';
-      const cells = CM_EC_COLUMNS.map(col => {
-        const boldCls = col.bold ? 'font-bold text-slate-900' : '';
-        return `<td style="width:${col.width};min-width:${col.width};text-align:${col.align};height:${ROW_HEIGHT_PX}px;" class="px-1 py-0.5 border-r border-slate-200 truncate whitespace-nowrap ${boldCls}">${formatCmCell(col, r)}</td>`;
-      }).join('');
-      html += `<tr style="height:${ROW_HEIGHT_PX}px;" class="${bg} hover:bg-blue-50/70">${cells}</tr>`;
-    }
-    if (endIdx < total) {
-      html += `<tr style="height:${(total - endIdx) * ROW_HEIGHT_PX}px;"><td colspan="${CM_EC_COLUMNS.length}" style="padding:0;border:none;"></td></tr>`;
-    }
-    tbody.innerHTML = html;
+
+    tbody.insertAdjacentHTML('beforeend', htmlChunk);
+    cmState.renderedCount = nextEnd;
+    updateRenderProgressBadge();
   }
 
-  window.onCmEcVirtualScroll = function () {
-    if (cmState.vScrollRaf) return;
-    cmState.vScrollRaf = requestAnimationFrame(() => {
-      cmState.vScrollRaf = null;
-      renderCmEcVirtualTable(false);
-    });
+  window.onCmEcProgressiveScroll = function () {
+    const wrap = document.getElementById('cmEcTableScrollWrap');
+    if (!wrap || !cmState.hasQueried) return;
+    if (cmState.renderedCount >= cmState.filteredRecords.length) return;
+
+    const nearBottom = wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 120;
+    if (nearBottom) {
+      appendNextCmEcBatch(false);
+    }
   };
 
-  function updateCmEcSummary() {
-    const rows = cmState.filteredRecords;
-    const showEl = document.getElementById('cmEcShowingLabel');
-    const pillEl = document.getElementById('cmEcSummaryPill');
-
-    if (showEl) showEl.textContent = `(${rows.length.toLocaleString('id-ID')} rows loaded)`;
-
-    let sumTetap = 0, sumCm = 0, sumEc = 0, sumQty = 0, sumPrice = 0;
-    for (let i = 0; i < rows.length; i++) {
-      sumTetap += rows[i]['Tetap outlet'] || 0;
-      sumCm += rows[i]['CM Total (1+3)'] || 0;
-      sumEc += rows[i]['EC Total (2+4)'] || 0;
-      sumQty += rows[i]['Sales Qty.'] || 0;
-      sumPrice += rows[i]['Sales Price'] || 0;
-    }
-
-    const ratio = sumCm > 0 ? Math.round((sumEc / sumCm) * 100) : 0;
-    if (pillEl) {
-      pillEl.textContent = `Tetap: ${sumTetap.toLocaleString('id-ID')} • CM: ${sumCm.toLocaleString('id-ID')} • EC: ${sumEc.toLocaleString('id-ID')} (${ratio}%) • Qty: ${sumQty.toLocaleString('id-ID')} • Price: Rp ${sumPrice.toLocaleString('id-ID')}`;
-    }
-  }
-
+  // =========================================================================
+  // 7. EKSEKUSI INQUIRY (WAJIB PILIH PERIODE), EXPORT CSV & RESET
+  // =========================================================================
   window.runCmEcReportInquiry = async function () {
     injectCmEcSection();
+
+    const fFrom = (document.getElementById('cmEcFilterDateFrom')?.value || '').trim();
+    const fTo = (document.getElementById('cmEcFilterDateTo')?.value || '').trim();
+
+    if (cmState.selectedMonths.size === 0 && !fFrom && !fTo) {
+      if (typeof showToast === 'function') {
+        showToast('Pilih filter periode (Month atau Start/End Date) terlebih dahulu!', 'warning');
+      }
+      return;
+    }
+
     const overlay = document.getElementById('cmEcLoadingOverlay');
     const btn = document.getElementById('cmEcInquiryBtn');
     const lbl = document.getElementById('cmEcInquiryLabel');
+
+    document.getElementById('cmEcPeriodPromptBox')?.classList.add('hidden');
+    const detailWrap = document.getElementById('cmEcDetailSectionWrap');
+    if (detailWrap) {
+      detailWrap.classList.remove('hidden');
+      detailWrap.classList.add('flex');
+    }
 
     if (overlay) { overlay.classList.remove('hidden'); overlay.style.display = 'flex'; }
     if (btn) btn.disabled = true;
     if (lbl) lbl.textContent = 'Retrieving...';
 
     try {
-      await fetchCmEcFromGoogleSheet();
+      await fetchCmEcFromGoogleSheet(false);
+
+      const fAmo = document.getElementById('cmEcFilterAmo')?.value || 'ALL';
+      const fWh = document.getElementById('cmEcFilterWh')?.value || 'ALL';
+      const fReg = document.getElementById('cmEcFilterReg')?.value || 'ALL';
+      const fCh = document.getElementById('cmEcFilterCh')?.value || 'ALL';
+      const fEmp = (document.getElementById('cmEcFilterEmp')?.value || '').trim().toUpperCase();
+
+      cmState.filteredRecords = cmState.rawRecords.filter(r => {
+        if (fAmo !== 'ALL' && r['Amo'] !== fAmo) return false;
+        if (fWh !== 'ALL' && r['Wh'] !== fWh) return false;
+        if (fReg !== 'ALL' && r['Region Code'] !== fReg) return false;
+        if (fCh !== 'ALL' && r['Channel(Mid)'] !== fCh) return false;
+        if (cmState.selectedMonths.size > 0 && !cmState.selectedMonths.has(r._ym)) return false;
+        if (fFrom && r._isoDate && r._isoDate < fFrom) return false;
+        if (fTo && r._isoDate && r._isoDate > fTo) return false;
+        if (fEmp) {
+          const blob = `${r['Employee ID']} ${r['Employee Name']}`.toUpperCase();
+          if (!blob.includes(fEmp)) return false;
+        }
+        return true;
+      });
+
       cmState.hasQueried = true;
-      window.filterCmEcReportRows();
+
+      // 1. Render Tabel Summary per Wh & Total Amo
+      buildAndRenderSummaryTable(cmState.filteredRecords);
+
+      // 2. Render 40 Baris Awal pada Tabel Rincian
+      const wrap = document.getElementById('cmEcTableScrollWrap');
+      if (wrap) wrap.scrollTop = 0;
+      appendNextCmEcBatch(true);
     } catch (err) {
       if (typeof showToast === 'function') {
         showToast('Gagal memuat CM EC Report: ' + err.message, 'error');
@@ -418,9 +718,13 @@
 
   window.resetCmEcReportState = function () {
     cmState.filteredRecords = [];
+    cmState.summaryRows = [];
+    cmState.renderedCount = 0;
     cmState.hasQueried = false;
-    cmState.lastVRange = { start: -1, end: -1, total: -1 };
-    ['cmEcFilterOrg', 'cmEcFilterReg', 'cmEcFilterCh'].forEach(id => {
+    cmState.selectedMonths.clear();
+    updateCmEcMonthButtonLabel();
+
+    ['cmEcFilterAmo', 'cmEcFilterWh', 'cmEcFilterReg', 'cmEcFilterCh'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = 'ALL';
     });
@@ -428,23 +732,49 @@
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
-    renderCmEcVirtualTable(true);
-    updateCmEcSummary();
+
+    document.getElementById('cmEcSummarySectionWrap')?.classList.add('hidden');
+    const detailWrap = document.getElementById('cmEcDetailSectionWrap');
+    if (detailWrap) {
+      detailWrap.classList.add('hidden');
+      detailWrap.classList.remove('flex');
+    }
+    document.getElementById('cmEcPeriodPromptBox')?.classList.remove('hidden');
+
+    updateRenderProgressBadge();
   };
 
   window.exportCmEcReportCsv = function () {
     if (!cmState.hasQueried || !cmState.filteredRecords.length) {
-      if (typeof showToast === 'function') showToast('Klik Inquiry terlebih dahulu sebelum export Excel.', 'warning');
+      if (typeof showToast === 'function') showToast('Pilih periode dan klik Inquiry terlebih dahulu sebelum export Excel.', 'warning');
       return;
     }
-    const headers = CM_EC_COLUMNS.map(c => c.label);
-    const lines = [
-      headers.join(','),
+
+    const summaryHeader = ['Summary Wh / Total Amo', 'Tetap', 'CM', '%CM', 'EC', '%EC', 'Vol Pack', 'Dropsize'];
+    const summaryLines = [
+      summaryHeader.join(','),
+      ...cmState.summaryRows.map(s => [
+        `"${s.label}"`,
+        Math.round(s.tetap),
+        Math.round(s.cm),
+        `"${s.pctCm.toFixed(1)}%"`,
+        Math.round(s.ec),
+        `"${s.pctEc.toFixed(1)}%"`,
+        Math.round(s.volPack),
+        s.dropsize.toFixed(1)
+      ].join(',')),
+      ''
+    ];
+
+    const detailHeaders = CM_EC_COLUMNS.map(c => c.label);
+    const detailLines = [
+      detailHeaders.join(','),
       ...cmState.filteredRecords.map(r =>
         CM_EC_COLUMNS.map(c => `"${String(c.type === 'pct' ? r._strikeRate + '%' : (r[c.key] ?? '')).replace(/"/g, '""')}"`).join(',')
       )
     ];
-    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+
+    const blob = new Blob(['\uFEFF' + [...summaryLines, ...detailLines].join('\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `CM_EC_Report_${new Date().toISOString().slice(0, 10)}.csv`;
@@ -476,7 +806,10 @@
       breadcrumb.textContent = 'Report MNT. > CM EC Report';
     }
 
+    // Reset tampilan ke state awal (menampilkan prompt wajib pilih periode tanpa merender tabel)
     window.resetCmEcReportState();
-    await window.runCmEcReportInquiry();
+
+    // Muat pilihan dropdown filter di latar belakang tanpa menampilkan data tabel
+    fetchCmEcFromGoogleSheet(false).catch(() => {});
   };
 })();

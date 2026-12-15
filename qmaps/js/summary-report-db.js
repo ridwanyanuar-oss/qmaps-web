@@ -1,8 +1,8 @@
 // =========================================================================
 // QMAPS MODULE: REPORT MNT. -> SUMMARY REPORT (DB) [SUPER DATA ANALYSIS]
 // File: qmaps/js/summary-report-db.js
-// Filter: WH | CH | Factory | Brand FAM | Brand | Start Date | End Date
-// Integrasi 5 Modul: Cust Detail + Dep Stock + CM EC + Sales Detail + Distribution
+// Framework: 4C Sequential (Coverage, Compliance, Contribution, Channel)
+//            + Visual 2x2 SWOT Matrix + 2x2 Eisenhower Matrix + Adaptive PDCA
 // =========================================================================
 (function () {
   window.__QMAPS_SUMMARY_REPORT_DB_LOADED__ = true;
@@ -23,7 +23,7 @@
     orgByNik: {},
     orgByName: {},
     salesRegionWhFallback: {},
-    brandMetaLookup: {}, // { brandKey: { brand, factory, fam } }
+    brandMetaLookup: {},
     salesCache: {},
     masterOutlets: [],
     cmEcRows: [],
@@ -34,7 +34,7 @@
   };
 
   // =========================================================================
-  // 1. HELPER NORMALISASI PROPER CASE (ORG SYSTEM), FIELD LOOSE & TANGGAL
+  // 1. HELPER NORMALISASI PROPER CASE, FORMATTER ANGKA & TANGGAL
   // =========================================================================
   function toTitleCase(str) {
     return String(str || '')
@@ -100,6 +100,35 @@
     const iA = ALLOWED_WH_LIST.indexOf(a);
     const iB = ALLOWED_WH_LIST.indexOf(b);
     return (iA === -1 ? 99 : iA) - (iB === -1 ? 99 : iB);
+  }
+
+  function fmtBio(val) {
+    const n = Number(val) || 0;
+    return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function fmtInt(val) {
+    return Math.round(Number(val) || 0).toLocaleString('id-ID');
+  }
+
+  function fmtPct(val) {
+    const n = Number(val) || 0;
+    return `${n.toFixed(1).replace('.', ',')}%`;
+  }
+
+  function fmtSignedPct(val) {
+    const n = Number(val) || 0;
+    return `${n >= 0 ? '+' : ''}${n.toFixed(1).replace('.', ',')}%`;
+  }
+
+  function fmtShortDate(iso) {
+    if (!iso || iso.length < 10) return iso || '-';
+    return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  }
+
+  function fmtFullDate(iso) {
+    if (!iso || iso.length < 10) return iso || '-';
+    return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
   }
 
   function getFieldLoose(obj, candidates, fallback = '') {
@@ -223,7 +252,7 @@
   }
 
   // =========================================================================
-  // 2. LOADER MASTER ORG SYSTEM (PROPER CASE: AMO -> WH -> REGION -> SALESMAN)
+  // 2. LOADER MASTER ORG SYSTEM & 5 SUMBER DATA
   // =========================================================================
   async function loadMasterOrgSystem() {
     if (dbState.orgUsers.length > 0 && Object.keys(dbState.orgByRegion).length > 0) return;
@@ -300,9 +329,6 @@
     }
   }
 
-  // =========================================================================
-  // 3. LOADER 5 PILAR DATA & POPULATE FILTER (FACTORY, BRAND FAM, BRAND)
-  // =========================================================================
   async function loadCustDetailMaster() {
     if (dbState.masterOutlets.length > 0) return dbState.masterOutlets;
 
@@ -653,7 +679,7 @@
   };
 
   // =========================================================================
-  // 4. SUPER DATA ANALYSIS ENGINE (START/END DATE + WH + CH + FACTORY + FAM + BRAND)
+  // 3. SUPER DATA ANALYSIS ENGINE: 4C + SWOT + EISENHOWER + ADAPTIVE PDCA
   // =========================================================================
   function createWhChannelBucket(label, wh, ch, rowType) {
     return {
@@ -663,11 +689,11 @@
       rowType,
       masterOutlets: new Set(),
       activeOutlets: new Set(),
-      tspmOutlets: new Set(),
       histBio: 0,
       currBio: 0,
       currPack: 0,
       currAmt: 0,
+      trxCount: 0,
       tspmBio: 0,
       partnerBio: 0,
       tetap: 0,
@@ -748,6 +774,13 @@
       }
     };
 
+    const dailyTotalMap = {};
+    const dailyByWhMap = {
+      'Banjarmasin_Wh': {},
+      'Batulicin_Wh': {},
+      'Hulu Sungai_Wh': {}
+    };
+    const famBioMap = {};
     const regionAcc = {};
     const salesmanAcc = {};
     const brandAcc = {};
@@ -759,19 +792,12 @@
       if (!regionAcc[k]) {
         const org = dbState.orgByRegion[reg];
         regionAcc[k] = {
-          wh,
-          region: reg,
-          ch,
+          wh, region: reg, ch,
           srName: org ? org.name : '-',
           masterOutlets: new Set(),
           activeOutlets: new Set(),
-          histBio: 0,
-          currBio: 0,
-          currPack: 0,
-          tetap: 0,
-          cm: 0,
-          ec: 0,
-          cmVolPack: 0
+          histBio: 0, currBio: 0, currPack: 0,
+          tetap: 0, cm: 0, ec: 0, cmVolPack: 0
         };
       }
       return regionAcc[k];
@@ -781,16 +807,8 @@
       const k = `${wh}||${reg}||${nik}`;
       if (!salesmanAcc[k]) {
         salesmanAcc[k] = {
-          wh,
-          region: reg,
-          nik,
-          empName,
-          tetap: 0,
-          cm: 0,
-          ec: 0,
-          volPack: 0,
-          salesPrice: 0,
-          days: 0
+          wh, region: reg, nik, empName,
+          tetap: 0, cm: 0, ec: 0, volPack: 0, salesPrice: 0, days: 0
         };
       }
       return salesmanAcc[k];
@@ -799,24 +817,17 @@
     const ensureBrand = (bKey, bLabel, factory = 'TSPM', fam = 'OTHER') => {
       if (!brandAcc[bKey]) {
         brandAcc[bKey] = {
-          brandKey: bKey,
-          brand: bLabel,
-          factory,
-          fam,
+          brandKey: bKey, brand: bLabel, factory, fam,
           isNpl: !prevBrandBio[bKey],
-          currBio: 0,
-          currPack: 0,
+          histBio: 0, currBio: 0, currPack: 0,
           outlets: new Set(),
-          stockPack26: 0,
-          stockPack27: 0,
-          stockPack: 0,
-          stockBio: 0
+          stockPack26: 0, stockPack27: 0, stockPack: 0, stockBio: 0
         };
       }
       return brandAcc[bKey];
     };
 
-    // 1. Master Customer Inquiry
+    // 1. Master Customer
     mOut.forEach(o => {
       if (whTree[o.wh]) {
         whTree[o.wh].main.masterOutlets.add(o.custCode);
@@ -845,19 +856,17 @@
       }
     });
 
-    // 3. Current Sales & Distribution
+    // 3. Current Sales & Daily Trend
     curS.forEach(s => {
       const isPartner = s.factory.includes('PARTNER');
       const applySale = (bkt) => {
         bkt.currBio += s.bio;
         bkt.currPack += s.qty;
         bkt.currAmt += s.price;
+        bkt.trxCount += 1;
         if (isPartner) bkt.partnerBio += s.bio;
         else bkt.tspmBio += s.bio;
-        if (s.custCode) {
-          bkt.activeOutlets.add(s.custCode);
-          if (!isPartner) bkt.tspmOutlets.add(s.custCode);
-        }
+        if (s.custCode) bkt.activeOutlets.add(s.custCode);
       };
 
       if (whTree[s.wh]) {
@@ -866,6 +875,18 @@
       }
       applySale(grandTree.main);
       applySale(grandTree.byCh[s.ch]);
+
+      if (s.iso) {
+        dailyTotalMap[s.iso] = (dailyTotalMap[s.iso] || 0) + s.bio;
+        if (dailyByWhMap[s.wh]) {
+          dailyByWhMap[s.wh][s.iso] = (dailyByWhMap[s.wh][s.iso] || 0) + s.bio;
+        }
+      }
+
+      const fmKey = s.fam || 'OTHER';
+      if (!famBioMap[fmKey]) famBioMap[fmKey] = { fam: fmKey, factory: s.factory, bio: 0, pack: 0 };
+      famBioMap[fmKey].bio += s.bio;
+      famBioMap[fmKey].pack += s.qty;
 
       if (s.region && s.region !== '-') {
         const rg = ensureRegion(s.wh, s.region, s.ch);
@@ -921,7 +942,7 @@
       sm.days += 1;
     });
 
-    // 5. Dep. Stock Status (PC 2026, PC 2027, Total Pack & Bio)
+    // 5. Dep. Stock Status
     dStk.forEach(st => {
       if (whTree[st.wh]) {
         whTree[st.wh].main.stockPack26 += st.pack26;
@@ -971,20 +992,26 @@
 
       const avgDailyBio = b.currBio / elapsedWd;
       const predEomBio = remainingWdInMonth === 0 ? b.currBio : (b.currBio + avgDailyBio * remainingWdInMonth);
-      const momGrowthPct = b.histBio > 0 ? ((b.currBio - b.histBio) / b.histBio) * 100 : 0;
+      const hasHist = b.histBio > 0;
+      const momGrowthPct = hasHist ? ((b.currBio - b.histBio) / b.histBio) * 100 : null;
       const avgDailyPack = b.currPack / elapsedWd;
-      const doiDays = avgDailyPack > 0 ? (b.stockPack / avgDailyPack) : 0;
+      const hasStock = b.stockPack > 0;
+      const doiDays = (hasStock && avgDailyPack > 0) ? (b.stockPack / avgDailyPack) : null;
 
       return {
         ...b,
         masterCnt: mCnt,
         activeCnt: aCnt,
         activePct,
+        hasCmEc: b.cm > 0 || b.tetap > 0,
         pctCm,
         pctEc,
         dropsize,
+        avgDailyBio,
         predEomBio,
+        hasHist,
         momGrowthPct,
+        hasStock,
         doiDays
       };
     };
@@ -1010,17 +1037,46 @@
       flatTrajectoryRows.push(subFinal);
     });
 
+    const sortedDates = Object.keys(dailyTotalMap).sort();
+    const dailySeries = sortedDates.map(d => ({
+      iso: d,
+      label: fmtShortDate(d),
+      total: dailyTotalMap[d] || 0,
+      'Banjarmasin_Wh': dailyByWhMap['Banjarmasin_Wh'][d] || 0,
+      'Batulicin_Wh': dailyByWhMap['Batulicin_Wh'][d] || 0,
+      'Hulu Sungai_Wh': dailyByWhMap['Hulu Sungai_Wh'][d] || 0
+    }));
+
+    let peakDay = null;
+    let lowestDay = null;
+    let dodPct = null;
+    if (dailySeries.length > 0) {
+      peakDay = [...dailySeries].sort((a, b) => b.total - a.total)[0];
+      const nonZeroDays = dailySeries.filter(x => x.total > 0);
+      lowestDay = (nonZeroDays.length > 0 ? nonZeroDays : dailySeries).sort((a, b) => a.total - b.total)[0];
+      if (dailySeries.length >= 2) {
+        const last = dailySeries[dailySeries.length - 1].total;
+        const prev = dailySeries[dailySeries.length - 2].total;
+        if (prev > 0) dodPct = ((last - prev) / prev) * 100;
+      }
+    }
+
+    const famBreakdown = Object.values(famBioMap)
+      .filter(f => f.bio > 0)
+      .sort((a, b) => b.bio - a.bio);
+
     const regionRows = Object.values(regionAcc)
       .map(r => {
         const mCnt = r.masterOutlets.size;
         const aCnt = r.activeOutlets.size;
         const denom = Math.max(mCnt, aCnt, 1);
         const activePct = (aCnt / denom) * 100;
-        const pctEc = r.cm > 0 ? (r.ec / r.cm) * 100 : 0;
-        const dropsize = r.ec > 0 ? (r.cmVolPack / r.ec) : 0;
+        const pctEc = r.cm > 0 ? (r.ec / r.cm) * 100 : null;
+        const dropsize = r.ec > 0 ? (r.cmVolPack / r.ec) : (aCnt > 0 ? r.currPack / aCnt : 0);
         const predBio = r.currBio + ((r.currBio / elapsedWd) * remainingWdInMonth);
         return { ...r, masterCnt: mCnt, activeCnt: aCnt, activePct, pctEc, dropsize, predBio };
       })
+      .filter(r => r.currBio > 0 || r.histBio > 0 || r.masterCnt > 0)
       .sort((a, b) => compareWhOrder(a.wh, b.wh) || b.currBio - a.currBio);
 
     const salesmanRows = Object.values(salesmanAcc)
@@ -1030,6 +1086,7 @@
         const dropsize = s.ec > 0 ? (s.volPack / s.ec) : 0;
         return { ...s, pctCm, pctEc, dropsize };
       })
+      .filter(s => s.cm > 0 || s.volPack > 0)
       .sort((a, b) => b.volPack - a.volPack);
 
     const totalMasterAll = Math.max(grandFinal.masterCnt, grandFinal.activeCnt, 1);
@@ -1039,7 +1096,7 @@
         const predBio = b.currBio + ((b.currBio / elapsedWd) * remainingWdInMonth);
         const distPct = (b.outlets.size / totalMasterAll) * 100;
         const avgDailyPack = b.currPack / elapsedWd;
-        const doiDays = avgDailyPack > 0 ? (b.stockPack / avgDailyPack) : 0;
+        const doiDays = (b.stockPack > 0 && avgDailyPack > 0) ? (b.stockPack / avgDailyPack) : null;
         return {
           ...b,
           outletCnt: b.outlets.size,
@@ -1049,153 +1106,547 @@
           doiDays
         };
       })
+      .filter(b => b.currBio > 0 || b.histBio > 0 || b.stockPack > 0)
       .sort((a, b) => (a.isNpl === b.isNpl ? b.currBio - a.currBio : (a.isNpl ? -1 : 1)));
 
-    const brandGroups = {};
-    Object.values(whBrandStockMatrix).forEach(item => {
-      if (!brandGroups[item.brandKey]) brandGroups[item.brandKey] = [];
-      const avgDailyPack = item.currPack / elapsedWd;
-      const coverWd = avgDailyPack > 0 ? (item.stockPack / avgDailyPack) : (item.stockPack > 0 ? 99 : 0);
-      brandGroups[item.brandKey].push({ ...item, avgDailyPack, coverWd });
-    });
+    // =========================================================================
+    // A. PRINSIP BERURUT 4C (1. COVERAGE -> 2. COMPLIANCE -> 3. CONTRIBUTION -> 4. CHANNEL)
+    // =========================================================================
+    const scopeLabels = [];
+    if (whFilter !== 'ALL') scopeLabels.push(`WH ${whFilter}`);
+    if (chFilter !== 'ALL') scopeLabels.push(`Channel ${chFilter}`);
+    if (factoryFilter !== 'ALL') scopeLabels.push(`Factory ${factoryFilter}`);
+    if (famFilter !== 'ALL') scopeLabels.push(`Brand FAM ${famFilter}`);
+    if (brandFilterKey !== 'ALL') scopeLabels.push(`SKU ${brandFilterLabel}`);
+    const activeScopeText = scopeLabels.length > 0 ? scopeLabels.join(' • ') : 'Seluruh AMO Banjarmasin (3 WH • WS & NON WS)';
 
-    const mutationRecommendations = [];
-    Object.values(brandGroups).forEach(items => {
-      const deficits = items.filter(x => x.avgDailyPack > 0 && x.coverWd <= 7).sort((a, b) => a.coverWd - b.coverWd);
-      const donors = items.filter(x => x.coverWd >= 14 && x.stockPack > 0).sort((a, b) => b.coverWd - a.coverWd);
-      deficits.forEach(def => {
-        const don = donors.find(d => d.wh !== def.wh);
-        if (don) {
-          const neededPack = Math.round(Math.max(50, (def.avgDailyPack * 10) - def.stockPack));
-          const movablePack = Math.min(neededPack, Math.round(don.stockPack * 0.4));
-          if (movablePack >= 50) {
-            mutationRecommendations.push({
-              brand: def.brand,
-              fromWh: don.wh,
-              fromCover: don.coverWd >= 99 ? 'Slow/Idle' : `${don.coverWd.toFixed(1)} WD`,
-              toWh: def.wh,
-              toCover: `${def.coverWd.toFixed(1)} WD`,
-              pack: movablePack
-            });
+    const topBrandObj = [...brandRows].sort((a, b) => b.currBio - a.currBio)[0] || null;
+    const nplList = brandRows.filter(b => b.isNpl && b.currBio > 0);
+    const dormantCnt = Math.max(0, grandFinal.masterCnt - grandFinal.activeCnt);
+
+    // C1: COVERAGE
+    const c1Headline = grandFinal.masterCnt > 0
+      ? `${fmtPct(grandFinal.activePct)} Outlet Active (${fmtInt(grandFinal.activeCnt)} / ${fmtInt(grandFinal.masterCnt)})`
+      : `${fmtInt(grandFinal.activeCnt)} Outlet Bertransaksi`;
+    const c1Detail = grandFinal.masterCnt > 0
+      ? `Tersisa <b>${fmtInt(dormantCnt)} outlet pasif</b> yang belum order.${topBrandObj ? ` Penetrasi tertinggi dipegang <b>${topBrandObj.brand}</b> (${fmtPct(topBrandObj.distPct)}).` : ''}${nplList.length > 0 ? ` SKU baru NPL (<b>${nplList[0].brand}</b>) baru menjangkau <b>${fmtPct(nplList[0].distPct)}</b> outlet.` : ''}`
+      : `Seluruh transaksi tercatat dari <b>${fmtInt(grandFinal.activeCnt)} outlet aktif</b> pada cakupan ${activeScopeText}.`;
+
+    // C2: COMPLIANCE
+    const c2Headline = grandFinal.hasCmEc
+      ? `CM ${fmtPct(grandFinal.pctCm)} • EC/CM ${fmtPct(grandFinal.pctEc)}`
+      : (grandFinal.hasStock ? `Stock ${fmtInt(grandFinal.stockPack)} Pack` : `${fmtInt(grandFinal.trxCount)} Transaksi`);
+    const c2Parts = [];
+    if (grandFinal.hasCmEc) {
+      c2Parts.push(`Kepatuhan kunjungan <b>${fmtPct(grandFinal.pctCm)}</b> (${fmtInt(grandFinal.cm)} CM) menghasilkan konversi order <b>${fmtPct(grandFinal.pctEc)}</b> (${fmtInt(grandFinal.ec)} EC)`);
+    }
+    if (grandFinal.hasStock) {
+      c2Parts.push(`stok depo siap jual <b>${fmtInt(grandFinal.stockPack)} Pack</b> (PC26: ${fmtInt(grandFinal.stockPack26)} | PC27: ${fmtInt(grandFinal.stockPack27)})${grandFinal.doiDays !== null ? ` dengan ketahanan <b>DOI ${grandFinal.doiDays.toFixed(1).replace('.', ',')} hari</b>` : ''}`);
+    }
+    const c2Detail = c2Parts.length > 0 ? `${c2Parts.join(', serta ')}.` : `Eksekusi order berjalan stabil pada ${fmtInt(grandFinal.trxCount)} faktur.`;
+
+    // C3: CONTRIBUTION
+    const c3Headline = `${fmtBio(grandFinal.currBio)} Bio → EOM ${fmtBio(grandFinal.predEomBio)} Bio`;
+    const histCompareText = grandFinal.hasHist
+      ? ` dibanding periode lalu <b>${fmtBio(grandFinal.histBio)} Bio</b> (<b>${fmtSignedPct(grandFinal.momGrowthPct)}</b>)`
+      : ` sebagai basis ekspansi baru`;
+    const c3Detail = `Realisasi <b>${fmtBio(grandFinal.currBio)} Bio</b> (<b>${fmtInt(grandFinal.currPack)} Pack</b> | Dropsize <b>${grandFinal.dropsize.toFixed(1).replace('.', ',')} Pk</b>)${histCompareText}. Laju <b>${fmtBio(grandFinal.avgDailyBio)} Bio/WD</b> (${elapsedWd} WD) memproyeksikan tutup bulan <b>${fmtBio(grandFinal.predEomBio)} Bio</b>.`;
+
+    // C4: CHANNEL
+    let c4Headline = '';
+    let c4Detail = '';
+    if (chFilter === 'ALL' && grandFinal.currBio > 0) {
+      const wsBio = grandTree.byCh['WS'].currBio;
+      const nonWsBio = grandTree.byCh['NON WS'].currBio;
+      const wsPct = (wsBio / grandFinal.currBio) * 100;
+      c4Headline = `WS ${fmtPct(wsPct)} • NON WS ${fmtPct(100 - wsPct)}`;
+      c4Detail = `Saluran grosir <b>WS</b> menyumbang <b>${fmtBio(wsBio)} Bio</b> (${fmtPct(wsPct)}) dan ritel <b>NON WS</b> sebesar <b>${fmtBio(nonWsBio)} Bio</b> (${fmtPct(100 - wsPct)}).`;
+    } else {
+      c4Headline = chFilter !== 'ALL' ? `Fokus Channel ${chFilter}` : 'Portofolio Produk';
+      const topFam = famBreakdown[0];
+      c4Detail = topFam
+        ? `Pada segmen <b>${chFilter !== 'ALL' ? chFilter : activeScopeText}</b>, kontributor utama berasal dari <b>${topFam.fam}</b> sebesar <b>${fmtBio(topFam.bio)} Bio</b> (${fmtPct((topFam.bio / (grandFinal.currBio || 1)) * 100)}).`
+        : `Distribusi terfokus pada cakupan ${activeScopeText}.`;
+    }
+
+    const fourCCards = [
+      { code: '1. COVERAGE', subtitle: 'Jangkauan Outlet & SKU', headline: c1Headline, detail: c1Detail, badgeBg: 'bg-sky-700', border: 'border-sky-400' },
+      { code: '2. COMPLIANCE', subtitle: 'Kepatuhan Rute & Stok', headline: c2Headline, detail: c2Detail, badgeBg: 'bg-amber-600', border: 'border-amber-400' },
+      { code: '3. CONTRIBUTION', subtitle: 'Volume, Margin & EOM', headline: c3Headline, detail: c3Detail, badgeBg: 'bg-emerald-700', border: 'border-emerald-400' },
+      { code: '4. CHANNEL', subtitle: 'Struktur WS vs NON WS', headline: c4Headline, detail: c4Detail, badgeBg: 'bg-indigo-700', border: 'border-indigo-400' }
+    ];
+
+    // =========================================================================
+    // B. MUTASI STOK ANTAR WH (UNTUK RISIKO & EISENHOWER)
+    // =========================================================================
+    const mutationList = [];
+    if (whFilter === 'ALL' && grandFinal.hasStock) {
+      const brandGroups = {};
+      Object.values(whBrandStockMatrix).forEach(item => {
+        if (!brandGroups[item.brandKey]) brandGroups[item.brandKey] = [];
+        const avgDailyPack = item.currPack / elapsedWd;
+        const coverWd = avgDailyPack > 0 ? (item.stockPack / avgDailyPack) : (item.stockPack > 0 ? 99 : 0);
+        brandGroups[item.brandKey].push({ ...item, avgDailyPack, coverWd });
+      });
+
+      Object.values(brandGroups).forEach(items => {
+        const deficits = items.filter(x => x.avgDailyPack > 0 && x.coverWd <= 7).sort((a, b) => a.coverWd - b.coverWd);
+        const donors = items.filter(x => x.coverWd >= 14 && x.stockPack > 0).sort((a, b) => b.coverWd - a.coverWd);
+        deficits.forEach(def => {
+          const don = donors.find(d => d.wh !== def.wh);
+          if (don) {
+            const movablePack = Math.min(Math.round(Math.max(50, (def.avgDailyPack * 10) - def.stockPack)), Math.round(don.stockPack * 0.4));
+            if (movablePack >= 50) {
+              mutationList.push({
+                brand: def.brand,
+                fromWh: don.wh,
+                fromCover: don.coverWd >= 99 ? 'Slow/Idle' : `${don.coverWd.toFixed(1)} WD`,
+                toWh: def.wh,
+                toCover: `${def.coverWd.toFixed(1)} WD`,
+                pack: movablePack
+              });
+            }
           }
-        }
-      });
-    });
-
-    const risks = [];
-    const opportunities = [];
-
-    whOnlySummaries.forEach(w => {
-      if (w.stockPack > 0 && w.doiDays < 7) {
-        risks.push({
-          level: 'CRITICAL',
-          area: w.wh,
-          pillar: 'Dep. Stock Status',
-          issue: `Ketahanan stok (DOI) ${w.wh} hanya ${w.doiDays.toFixed(1)} hari (${Math.round(w.stockPack).toLocaleString('id-ID')} Pack | ${w.stockBio.toFixed(2)} Bio).`,
-          mitigation: `Segera terbitkan DO / mutasi stok masuk ke ${w.wh} sebelum terjadi Out-of-Stock.`
         });
-      }
-      if (w.pctEc > 0 && w.pctEc < 82) {
-        risks.push({
-          level: 'HIGH',
-          area: w.wh,
-          pillar: 'CM EC Report',
-          issue: `Strike Rate (%EC) ${w.wh} berada di ${w.pctEc.toFixed(1)}% (CM ${w.cm.toLocaleString('id-ID')} vs EC ${w.ec.toLocaleString('id-ID')}).`,
-          mitigation: `Lakukan coaching rute pada SR dengan %EC < 75% untuk mengonversi kunjungan CM menjadi order.`
-        });
-      }
-      if (w.masterCnt > 0 && w.activePct < 65) {
-        risks.push({
-          level: 'MEDIUM',
-          area: w.wh,
-          pillar: 'Cust & Distribution',
-          issue: `Outlet Active ${w.wh} baru ${w.activePct.toFixed(1)}% (${(w.masterCnt - w.activeCnt).toLocaleString('id-ID')} outlet dormant).`,
-          mitigation: `Distribusikan daftar outlet pasif per Region untuk kunjungan reaktivasi minggu ini.`
-        });
-      }
-      if (w.histBio > 0 && w.momGrowthPct < -5) {
-        risks.push({
-          level: 'HIGH',
-          area: w.wh,
-          pillar: 'Sales Trajectory',
-          issue: `Volume ${w.wh} periode ini (${w.currBio.toFixed(1)} Bio) turun ${Math.abs(w.momGrowthPct).toFixed(1)}% dibanding periode sama bulan lalu (${w.histBio.toFixed(1)} Bio).`,
-          mitigation: `Kejar selisih ${(w.histBio - w.currBio).toFixed(1)} Bio melalui akselerasi order outlet WS & fokus kunjungan.`
-        });
-      }
-    });
-
-    if (mutationRecommendations.length > 0) {
-      const topM = mutationRecommendations[0];
-      risks.push({
-        level: 'HIGH',
-        area: `${topM.fromWh} → ${topM.toWh}`,
-        pillar: 'Stock Imbalance',
-        issue: `Ketimpangan stok SKU ${topM.brand}: ${topM.toWh} kritis (${topM.toCover}), sedangkan ${topM.fromWh} berlebih (${topM.fromCover}).`,
-        mitigation: `Eksekusi mutasi antar-gudang ${topM.brand} sebanyak ~${topM.pack.toLocaleString('id-ID')} Pack dari ${topM.fromWh} ke ${topM.toWh}.`
       });
     }
 
-    const nplBrands = brandRows.filter(b => b.isNpl);
-    if (nplBrands.length > 0) {
-      opportunities.push({
-        area: 'All Warehouse',
-        pillar: 'Distribution (NPL)',
-        potential: `Terdapat ${nplBrands.length} brand baru NPL (${nplBrands.map(b => `${b.brand}: dist ${b.distPct.toFixed(1)}%`).join(', ')}) dengan ruang ekspansi outlet luas.`,
-        actionPlan: `Wajibkan penawaran SKU NPL pada setiap EC di ${whListToUse.join(', ')} untuk mengejar distribusi > 50%.`
-      });
+    // =========================================================================
+    // C. VISUAL 2x2 SWOT MATRIX (SIMPLE & EASY TO DIGEST: SALESMAN TO GM)
+    // =========================================================================
+    const swot = {
+      S: [], // Strengths
+      W: [], // Weaknesses
+      O: [], // Opportunities
+      T: []  // Threats
+    };
+
+    // Strengths
+    if (whFilter === 'ALL' && whOnlySummaries.length > 0) {
+      const topW = [...whOnlySummaries].sort((a, b) => b.currBio - a.currBio)[0];
+      if (topW && topW.currBio > 0) {
+        swot.S.push(`<b>${topW.wh}</b> menjadi motor utama dengan <b>${fmtBio(topW.currBio)} Bio</b> (${fmtPct((topW.currBio / (grandFinal.currBio || 1)) * 100)} share).`);
+      }
+    } else if (regionRows.length > 0) {
+      swot.S.push(`<b>Region ${regionRows[0].region} (${regionRows[0].srName})</b> memimpin performa dengan <b>${fmtBio(regionRows[0].currBio)} Bio</b>.`);
+    }
+    if (grandFinal.hasCmEc && grandFinal.pctEc >= 80) {
+      swot.S.push(`Konversi order lapangan kuat (<b>%EC ${fmtPct(grandFinal.pctEc)}</b> & <b>%CM ${fmtPct(grandFinal.pctCm)}</b>).`);
+    }
+    if (topBrandObj) {
+      swot.S.push(`Produk unggulan <b>${topBrandObj.brand}</b> mendominasi <b>${fmtBio(topBrandObj.currBio)} Bio</b> (${fmtInt(topBrandObj.outletCnt)} outlet).`);
     }
 
-    const sortedDrop = [...whOnlySummaries].sort((a, b) => b.dropsize - a.dropsize);
-    if (sortedDrop.length >= 2 && sortedDrop[0].dropsize > sortedDrop[sortedDrop.length - 1].dropsize) {
-      const topW = sortedDrop[0];
-      const botW = sortedDrop[sortedDrop.length - 1];
-      opportunities.push({
-        area: botW.wh,
-        pillar: 'Dropsize & Volume',
-        potential: `Dropsize ${botW.wh} (${botW.dropsize.toFixed(1)} Pack) masih di bawah ${topW.wh} (${topW.dropsize.toFixed(1)} Pack).`,
-        actionPlan: `Terapkan paket bundling SKU fast-moving di ${botW.wh} untuk menaikkan rata-rata volume per transaksi.`
-      });
+    // Weaknesses
+    const lowEcWhs = whOnlySummaries.filter(w => w.hasCmEc && w.pctEc < 82);
+    if (lowEcWhs.length > 0) {
+      swot.W.push(`Strike rate rendah di <b>${lowEcWhs.map(w => `${w.wh} (${fmtPct(w.pctEc)})`).join(', ')}</b>.`);
+    }
+    if (whFilter === 'ALL' && whOnlySummaries.length >= 2) {
+      const sortedDrop = [...whOnlySummaries].filter(w => w.dropsize > 0).sort((a, b) => a.dropsize - b.dropsize);
+      if (sortedDrop.length >= 2 && sortedDrop[0].dropsize < sortedDrop[sortedDrop.length - 1].dropsize) {
+        swot.W.push(`Dropsize <b>${sortedDrop[0].wh}</b> (${sortedDrop[0].dropsize.toFixed(1)} Pk) tertinggal jauh dari <b>${sortedDrop[sortedDrop.length - 1].wh}</b> (${sortedDrop[sortedDrop.length - 1].dropsize.toFixed(1)} Pk).`);
+      }
+    }
+    if (grandFinal.masterCnt > 0 && dormantCnt > 0) {
+      swot.W.push(`Masih ada <b>${fmtInt(dormantCnt)} outlet dormant</b> (${fmtPct(100 - grandFinal.activePct)}) belum transaksi.`);
+    }
+    if (swot.W.length === 0) {
+      swot.W.push(`Pemerataan SKU pendamping masih terpusat pada 1–2 brand utama.`);
     }
 
-    const scopeParts = [];
-    if (factoryFilter !== 'ALL') scopeParts.push(`Factory: ${factoryFilter}`);
-    if (famFilter !== 'ALL') scopeParts.push(`FAM: ${famFilter}`);
-    if (brandFilterKey !== 'ALL') scopeParts.push(`Brand: ${brandFilterLabel}`);
-    const scopeTitle = scopeParts.length > 0 ? scopeParts.join(' • ') : 'Amo Banjarmasin';
+    // Opportunities
+    if (nplList.length > 0) {
+      swot.O.push(`Ruang ekspansi <b>${nplList.length} SKU baru NPL</b> (${nplList[0].brand}: baru <b>${fmtPct(nplList[0].distPct)}</b> outlet).`);
+    }
+    if (chFilter === 'ALL' && grandFinal.currBio > 0) {
+      const nonWsPct = ((grandTree.byCh['NON WS'].currBio) / grandFinal.currBio) * 100;
+      swot.O.push(`Peningkatan penetrasi ritel <b>NON WS</b> (saat ini <b>${fmtPct(nonWsPct)}</b>) melalui paket bundling.`);
+    }
+    if (remainingWdInMonth > 0) {
+      swot.O.push(`Masih tersedia <b>${remainingWdInMonth} hari kerja efektif</b> untuk mengejar akselerasi closing EOM <b>${fmtBio(grandFinal.predEomBio)} Bio</b>.`);
+    }
 
-    const tspmShare = grandFinal.currBio > 0 ? (grandFinal.tspmBio / grandFinal.currBio) * 100 : 0;
-    opportunities.push({
-      area: scopeTitle,
-      pillar: 'Portfolio & Channel Mix',
-      potential: `Kontribusi TSPM mencapai ${tspmShare.toFixed(1)}% (${grandFinal.tspmBio.toFixed(2)} Bio) vs Partner ${(100 - tspmShare).toFixed(1)}% (${grandFinal.partnerBio.toFixed(2)} Bio).`,
-      actionPlan: `Kunci stok PC 2026/2027 & limit kredit outlet WS utama sembari menjaga pemerataan distribusi ritel NON WS.`
-    });
+    // Threats
+    const lowDoiWhs = whOnlySummaries.filter(w => w.hasStock && w.doiDays !== null && w.doiDays < 7);
+    if (lowDoiWhs.length > 0) {
+      swot.T.push(`Risiko Out-of-Stock (DOI &lt; 7 hari) di <b>${lowDoiWhs.map(w => `${w.wh} (${w.doiDays.toFixed(1)}d)`).join(', ')}</b>.`);
+    }
+    const minusWhs = whOnlySummaries.filter(w => w.hasHist && w.momGrowthPct !== null && w.momGrowthPct < -5);
+    if (minusWhs.length > 0) {
+      swot.T.push(`Penurunan volume vs bulan lalu di <b>${minusWhs.map(w => `${w.wh} (${fmtSignedPct(w.momGrowthPct)})`).join(', ')}</b>.`);
+    }
+    if (mutationList.length > 0) {
+      swot.T.push(`Ketimpangan stok <b>${mutationList[0].brand}</b> (${mutationList[0].toWh} tipis vs ${mutationList[0].fromWh} berlebih).`);
+    }
+    if (swot.T.length === 0) {
+      swot.T.push(`Potensi perlambatan order menjelang akhir pekan jika frekuensi kunjungan WS tidak dikawal.`);
+    }
+
+    // =========================================================================
+    // D. VISUAL 2x2 EISENHOWER MATRIX (PRIORITAS KEPUTUSAN)
+    // =========================================================================
+    const eisenhower = {
+      q1_do: [],       // Urgent & Important
+      q2_schedule: [], // Important, Not Urgent
+      q3_delegate: [], // Urgent, Not Important (Rutin Lapangan)
+      q4_monitor: []   // Not Urgent, Not Important
+    };
+
+    if (lowDoiWhs.length > 0) {
+      eisenhower.q1_do.push(`Terbitkan DO / suplai stok darurat ke <b>${lowDoiWhs.map(w => w.wh).join(', ')}</b> (DOI &lt; 7 hari).`);
+    }
+    if (mutationList.length > 0) {
+      const m0 = mutationList[0];
+      eisenhower.q1_do.push(`Mutasikan <b>${m0.brand}</b> (~${fmtInt(m0.pack)} Pk) dari <b>${m0.fromWh}</b> ke <b>${m0.toWh}</b>.`);
+    }
+    if (minusWhs.length > 0) {
+      eisenhower.q1_do.push(`Kejar gap volume <b>${minusWhs[0].wh}</b> (${fmtBio(Math.max(0, minusWhs[0].histBio - minusWhs[0].currBio))} Bio) via order WS hari ini.`);
+    }
+    if (eisenhower.q1_do.length === 0) {
+      eisenhower.q1_do.push(`Kawal pencapaian harian minimal <b>${fmtBio(grandFinal.avgDailyBio)} Bio/WD</b> selama sisa <b>${remainingWdInMonth} WD</b>.`);
+    }
+
+    if (nplList.length > 0) {
+      eisenhower.q2_schedule.push(`Jadwalkan wajib tawar SKU NPL (<b>${nplList[0].brand}</b>) di seluruh rute minggu depan (target dist &gt; 50%).`);
+    }
+    if (dormantCnt > 0) {
+      eisenhower.q2_schedule.push(`Susun jadwal reaktivasi <b>${fmtInt(dormantCnt)} outlet dormant</b> pada rute kunjungan reguler.`);
+    }
+    eisenhower.q2_schedule.push(`Terapkan paket bundling SKU fast-moving untuk menaikkan Dropsize dari <b>${grandFinal.dropsize.toFixed(1)} Pk</b>.`);
+
+    const lowEcSrs = salesmanRows.filter(s => s.cm >= 30 && s.pctEc < 75).slice(0, 2);
+    if (lowEcSrs.length > 0) {
+      eisenhower.q3_delegate.push(`Supervisor/TL wajib dampingi (joint-visit) SR dengan %EC rendah: <b>${lowEcSrs.map(s => `${s.empName} [${s.region}]`).join(', ')}</b>.`);
+    } else {
+      eisenhower.q3_delegate.push(`Delegasikan pengecekan harian rasio CM-to-EC kepada Team Leader setiap sore sebelum closing.`);
+    }
+    eisenhower.q3_delegate.push(`Admin Gudang cek rotasi FIFO pita cukai <b>PC 2026</b> sebelum pengeluaran <b>PC 2027</b>.`);
+
+    const zeroSellBrands = brandRows.filter(b => b.currPack === 0 && b.stockPack > 0).slice(0, 2);
+    if (zeroSellBrands.length > 0) {
+      eisenhower.q4_monitor.push(`Evaluasi stok mengendap tanpa transaksi: <b>${zeroSellBrands.map(b => b.brand).join(', ')}</b>.`);
+    }
+    eisenhower.q4_monitor.push(`Kurangi kunjungan dummy berulang pada outlet tanpa potensi order agar waktu SR efektif.`);
+
+    // =========================================================================
+    // E. ADAPTIVE SITUATION LEARNING (SIMPLE PDCA LOOP)
+    // =========================================================================
+    const targetEomRef = grandFinal.hasHist ? Math.max(grandFinal.histBio, grandFinal.predEomBio) : grandFinal.predEomBio;
+    const gapToTarget = Math.max(0, targetEomRef - grandFinal.currBio);
+    const reqDailyBio = remainingWdInMonth > 0 ? (gapToTarget / remainingWdInMonth) : 0;
+
+    const pdca = [
+      {
+        letter: 'P',
+        title: 'PLAN (Target & Fokus)',
+        color: 'bg-sky-700',
+        border: 'border-sky-300',
+        text: remainingWdInMonth > 0
+          ? `Kunci target closing <b>${fmtBio(targetEomRef)} Bio</b>. Kebutuhan laju harian sisa <b>${remainingWdInMonth} WD</b> adalah <b>${fmtBio(reqDailyBio)} Bio/WD</b>.`
+          : `Periode bulan penuh selesai dengan realisasi <b>${fmtBio(grandFinal.currBio)} Bio</b>; tetapkan baseline bulan depan +10%.`
+      },
+      {
+        letter: 'D',
+        title: 'DO (Eksekusi Tim)',
+        color: 'bg-amber-600',
+        border: 'border-amber-300',
+        text: `Fokuskan order besar pada saluran <b>WS</b> (${whFilter === 'ALL' ? 'terutama Banjarmasin_Wh & Hulu Sungai_Wh' : whFilter}) dan wajib tawar <b>${topBrandObj ? topBrandObj.brand : 'SKU unggulan'}</b> di setiap kunjungan.`
+      },
+      {
+        letter: 'C',
+        title: 'CHECK (Kontrol Harian)',
+        color: 'bg-emerald-700',
+        border: 'border-emerald-300',
+        text: `Pantau 3 angka kunci setiap hari: <b>%EC &ge; 85%</b>, <b>DOI Stok &ge; 7 hari</b>, dan pencapaian harian minimal <b>${fmtBio(grandFinal.avgDailyBio)} Bio/WD</b>.`
+      },
+      {
+        letter: 'A',
+        title: 'ACT (Adaptasi Cepat)',
+        color: 'bg-indigo-700',
+        border: 'border-indigo-300',
+        text: lowDoiWhs.length > 0
+          ? `Segera geser stok dari gudang surplus ke <b>${lowDoiWhs[0].wh}</b> dan alihkan fokus SR ke outlet aktif ber-dropsize tinggi.`
+          : `Jika run-rate harian di bawah target, segera aktifkan program bundling WS & reaktivasi outlet dormant pada rute terdekat.`
+      }
+    ];
 
     return {
       startIso,
       endIso,
       prevStartIso,
       prevEndIso,
+      whFilter,
+      chFilter,
       factoryFilter,
       famFilter,
+      brandFilterKey,
       brandFilterLabel,
+      activeScopeText,
       elapsedWd,
       remainingWdInMonth,
       totalWd,
+      dailySeries,
+      peakDay,
+      lowestDay,
+      dodPct,
+      famBreakdown,
+      fourCCards,
+      swot,
+      eisenhower,
+      pdca,
       flatTrajectoryRows,
       whOnlySummaries,
       grandFinal,
       regionRows,
       salesmanRows,
-      brandRows,
-      mutationRecommendations,
-      risks,
-      opportunities
+      brandRows
     };
   }
 
   // =========================================================================
-  // 5. INJECT WORKSPACE UI (FILTER: WH | CH | FACTORY | BRAND FAM | BRAND | START & END DATE)
+  // 4. SVG VISUAL CHART RENDERERS (DONUT, HORIZONTAL BAR & DAILY TREND LINE)
+  // =========================================================================
+  function buildDonutChartSvg(res) {
+    const { whFilter, factoryFilter, grandFinal, whOnlySummaries, famBreakdown } = res;
+    const total = grandFinal.currBio || 0;
+    if (total <= 0) {
+      return `<div class="h-32 flex items-center justify-center text-slate-400 text-[10px]">Tidak ada volume pada filter ini</div>`;
+    }
+
+    let slices = [];
+    let chartTitle = 'KOMPOSISI FACTORY';
+    if (factoryFilter === 'ALL' && grandFinal.tspmBio > 0 && grandFinal.partnerBio > 0) {
+      chartTitle = 'FACTORY SHARE (TSPM vs PARTNER)';
+      slices = [
+        { label: 'TSPM', val: grandFinal.tspmBio, color: '#0284C7' },
+        { label: 'PARTNER', val: grandFinal.partnerBio, color: '#F59E0B' }
+      ];
+    } else if (whFilter === 'ALL' && whOnlySummaries.filter(w => w.currBio > 0).length > 1) {
+      chartTitle = 'WAREHOUSE SHARE (BIO)';
+      const palette = ['#0284C7', '#10B981', '#F59E0B'];
+      slices = whOnlySummaries
+        .filter(w => w.currBio > 0)
+        .map((w, i) => ({ label: w.wh.replace('_Wh', ''), val: w.currBio, color: palette[i % palette.length] }));
+    } else {
+      chartTitle = 'BRAND FAMILY SHARE (BIO)';
+      const palette = ['#0284C7', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899'];
+      slices = famBreakdown.slice(0, 5).map((f, i) => ({ label: f.fam, val: f.bio, color: palette[i % palette.length] }));
+    }
+
+    const r = 34;
+    const circ = 2 * Math.PI * r;
+    let offset = 0;
+    const circlesHtml = slices.map(s => {
+      const pct = s.val / total;
+      const dash = pct * circ;
+      const html = `<circle cx="46" cy="46" r="${r}" fill="transparent" stroke="${s.color}" stroke-width="13" stroke-dasharray="${dash.toFixed(2)} ${(circ - dash).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" />`;
+      offset += dash;
+      return html;
+    }).join('');
+
+    const legendHtml = slices.map(s => {
+      const pct = (s.val / total) * 100;
+      return `
+        <div class="flex items-center justify-between gap-2 text-[9.5px]">
+          <span class="flex items-center gap-1.5 font-bold text-slate-700 truncate">
+            <span class="w-2.5 h-2.5 rounded-xs shrink-0" style="background:${s.color};"></span>
+            <span class="truncate">${s.label}</span>
+          </span>
+          <span class="font-mono font-extrabold text-slate-900 shrink-0">${fmtBio(s.val)} (${fmtPct(pct)})</span>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="text-[9.5px] font-extrabold text-[#1E3A5F] uppercase mb-1.5">${chartTitle}</div>
+      <div class="flex items-center gap-3">
+        <svg viewBox="0 0 92 92" class="w-24 h-24 shrink-0 -rotate-90">
+          <circle cx="46" cy="46" r="${r}" fill="transparent" stroke="#E2E8F0" stroke-width="13" />
+          ${circlesHtml}
+        </svg>
+        <div class="flex-1 space-y-1.5 min-w-0">
+          <div class="text-[11px] font-black text-slate-900 border-b border-slate-200 pb-0.5">Total: ${fmtBio(total)} Bio</div>
+          ${legendHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  function buildHorizontalBarsHtml(res) {
+    const { chFilter, grandFinal, famBreakdown, whOnlySummaries, whFilter } = res;
+    const total = grandFinal.currBio || 1;
+    const sections = [];
+
+    if (chFilter === 'ALL' && grandFinal.currBio > 0) {
+      const chItems = ALLOWED_CH_LIST.map(ch => ({
+        label: ch,
+        bio: grandFinal.byCh[ch]?.currBio || 0,
+        color: ch === 'WS' ? 'bg-sky-500' : 'bg-amber-500'
+      })).filter(x => x.bio > 0);
+
+      if (chItems.length > 0) {
+        sections.push(`
+          <div>
+            <div class="text-[9.5px] font-extrabold text-[#1E3A5F] uppercase mb-1">CHANNEL CONTRIBUTION (WS vs NON WS)</div>
+            <div class="space-y-1">
+              ${chItems.map(c => {
+                const pct = (c.bio / total) * 100;
+                return `
+                  <div class="space-y-0.5">
+                    <div class="flex justify-between text-[9.5px] font-bold">
+                      <span>${c.label}</span>
+                      <span class="font-mono">${fmtBio(c.bio)} Bio (${fmtPct(pct)})</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-200 rounded-xs overflow-hidden">
+                      <div class="h-full ${c.color}" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `);
+      }
+    }
+
+    if (famBreakdown.length > 0) {
+      sections.push(`
+        <div>
+          <div class="text-[9.5px] font-extrabold text-[#1E3A5F] uppercase mb-1">VOLUME &amp; SHARE BY BRAND FAMILY</div>
+          <div class="space-y-1">
+            ${famBreakdown.slice(0, 5).map(f => {
+              const pct = (f.bio / total) * 100;
+              const barColor = f.factory === 'PARTNER' ? 'bg-amber-500' : 'bg-emerald-600';
+              return `
+                <div class="space-y-0.5">
+                  <div class="flex justify-between text-[9.5px] font-bold">
+                    <span class="truncate">${f.fam} <span class="text-[8.5px] text-slate-500">(${f.factory})</span></span>
+                    <span class="font-mono shrink-0">${fmtBio(f.bio)} Bio (${fmtPct(pct)})</span>
+                  </div>
+                  <div class="w-full h-2 bg-slate-200 rounded-xs overflow-hidden">
+                    <div class="h-full ${barColor}" style="width:${Math.min(100, pct).toFixed(1)}%"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    if (whFilter === 'ALL' && whOnlySummaries.length > 0) {
+      sections.push(`
+        <div>
+          <div class="text-[9.5px] font-extrabold text-[#1E3A5F] uppercase mb-1">RANKING WAREHOUSE (PROPER CASE)</div>
+          <div class="space-y-1">
+            ${[...whOnlySummaries].sort((a, b) => b.currBio - a.currBio).map((w, idx) => {
+              const pct = (w.currBio / total) * 100;
+              return `
+                <div class="flex items-center justify-between text-[9.5px] font-bold bg-slate-50 px-1.5 py-0.5 rounded-xs border border-slate-200">
+                  <span>#${idx + 1} ${w.wh}</span>
+                  <span class="font-mono text-[#1E3A5F]">${fmtBio(w.currBio)} Bio (${fmtPct(pct)})</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    return sections.join('<div class="my-2 border-t border-slate-200"></div>');
+  }
+
+  function buildDailyTrendChartHtml(res) {
+    const { dailySeries, peakDay, lowestDay, dodPct, grandFinal, whFilter, whOnlySummaries } = res;
+    if (!dailySeries || dailySeries.length === 0) {
+      return `<div class="h-44 flex items-center justify-center text-slate-400 text-[10.5px]">Tidak ada transaksi harian pada rentang tanggal yang dipilih.</div>`;
+    }
+
+    const renderSingleSparkline = (title, seriesKey, accentHex, fillRgba, subShareText) => {
+      const vals = dailySeries.map(d => d[seriesKey] || 0);
+      const maxVal = Math.max(...vals, 0.01);
+      const W = 620;
+      const H = 68;
+      const padX = 18;
+      const padTop = 14;
+      const padBot = 16;
+      const plotW = W - padX * 2;
+      const plotH = H - padTop - padBot;
+
+      const pts = dailySeries.map((d, idx) => {
+        const x = dailySeries.length === 1 ? W / 2 : padX + (idx / (dailySeries.length - 1)) * plotW;
+        const y = padTop + plotH - ((d[seriesKey] || 0) / maxVal) * plotH;
+        return { x, y, val: d[seriesKey] || 0, label: d.label };
+      });
+
+      const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const areaPath = pts.length > 1
+        ? `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`
+        : '';
+
+      const stepLabel = dailySeries.length > 16 ? Math.ceil(dailySeries.length / 12) : 1;
+      const dotsAndLabels = pts.map((p, idx) => {
+        const showText = idx % stepLabel === 0 || idx === pts.length - 1;
+        return `
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.8" fill="${accentHex}" stroke="#0F172A" stroke-width="1" />
+          ${showText ? `<text x="${p.x.toFixed(1)}" y="${Math.max(9, p.y - 4).toFixed(1)}" text-anchor="middle" fill="#F8FAFC" font-size="7.5" font-weight="700">${p.val.toFixed(1)}</text>` : ''}
+          ${showText ? `<text x="${p.x.toFixed(1)}" y="${H - 3}" text-anchor="middle" fill="#94A3B8" font-size="7">${p.label}</text>` : ''}
+        `;
+      }).join('');
+
+      const seriesSum = vals.reduce((a, b) => a + b, 0);
+
+      return `
+        <div class="bg-[#0F1E36] border border-slate-700 rounded-xs p-2 flex flex-col sm:flex-row items-center gap-2">
+          <div class="w-full sm:w-32 shrink-0">
+            <div class="text-[10px] font-extrabold text-white truncate">${title}</div>
+            <div class="text-[13px] font-black text-amber-300 font-mono">${fmtBio(seriesSum)} Bio</div>
+            <div class="text-[9px] text-sky-300 font-semibold">${subShareText}</div>
+          </div>
+          <div class="flex-1 w-full min-w-0">
+            <svg viewBox="0 0 ${W} ${H}" class="w-full h-16 overflow-visible">
+              ${areaPath ? `<path d="${areaPath}" fill="${fillRgba}" />` : ''}
+              ${pts.length > 1 ? `<path d="${linePath}" fill="none" stroke="${accentHex}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+              ${dotsAndLabels}
+            </svg>
+          </div>
+        </div>
+      `;
+    };
+
+    const tracks = [];
+    if (whFilter === 'ALL') {
+      const safeTot = grandFinal.currBio || 1;
+      whOnlySummaries.forEach(w => {
+        const share = (w.currBio / safeTot) * 100;
+        tracks.push(renderSingleSparkline(w.wh, w.wh, '#38BDF8', 'rgba(56,189,248,0.16)', `Share: ${fmtPct(share)}`));
+      });
+    }
+    tracks.push(renderSingleSparkline(
+      whFilter === 'ALL' ? '★ TOTAL AMO' : `★ ${whFilter}`,
+      'total',
+      '#FBBF24',
+      'rgba(251,191,36,0.20)',
+      'Share: 100,0%'
+    ));
+
+    return `
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+        <span class="text-[10px] font-extrabold text-[#1E3A5F] uppercase">DAILY VOLUME TREND (${dailySeries.length} HARI AKTIF)</span>
+        <div class="flex flex-wrap items-center gap-1.5 text-[9.5px] font-mono font-bold">
+          ${dodPct !== null ? `<span class="px-1.5 py-0.5 rounded-xs ${dodPct >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">DoD: ${fmtSignedPct(dodPct)}</span>` : ''}
+          ${peakDay ? `<span class="px-1.5 py-0.5 rounded-xs bg-sky-100 text-sky-900">Peak (${peakDay.label}): ${fmtBio(peakDay.total)} Bio</span>` : ''}
+          ${lowestDay ? `<span class="px-1.5 py-0.5 rounded-xs bg-amber-100 text-amber-900">Lowest (${lowestDay.label}): ${fmtBio(lowestDay.total)} Bio</span>` : ''}
+          <span class="px-1.5 py-0.5 rounded-xs bg-slate-200 text-slate-800">Avg/WD: ${fmtBio(grandFinal.avgDailyBio)} Bio</span>
+        </div>
+      </div>
+      <div class="space-y-1.5">${tracks.join('')}</div>
+    `;
+  }
+
+  // =========================================================================
+  // 5. INJECT WORKSPACE UI & RENDER DASHBOARD (4C + SWOT + EISENHOWER + PDCA)
   // =========================================================================
   function injectSummaryReportDbSection() {
     if (document.getElementById('tab-summarydb')) return;
@@ -1209,7 +1660,7 @@
       <div class="bg-[#0F294A] text-white border border-slate-700 rounded-xs px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-xs">
         <div class="flex items-center gap-2">
           <span class="px-2 py-0.5 bg-amber-400 text-slate-950 font-black text-[10px] rounded-xs uppercase">SUPER DATA ANALYSIS</span>
-          <span class="text-[12px] font-extrabold tracking-wide">Summary Report (DB) • 5-Module Integrated Intelligence</span>
+          <span class="text-[12px] font-extrabold tracking-wide">Summary Report (DB) • 4C + SWOT + Eisenhower + Adaptive PDCA</span>
         </div>
         <div class="flex items-center gap-1.5">
           <button type="button" id="sumDbInquiryBtn" onclick="runSummaryReportDbAnalysis()"
@@ -1231,7 +1682,6 @@
            Baris 1: WH | CH | Start Date | End Date
            Baris 2: Factory | Brand FAM | Brand | Org Level -->
       <div class="bg-white border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5 text-[10.5px] shrink-0">
-        <!-- BARIS 1 -->
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-bold text-slate-700 shrink-0">WH</label>
           <select id="sumDbFilterWh" class="w-full px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
@@ -1260,7 +1710,6 @@
             class="w-full px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800" />
         </div>
 
-        <!-- BARIS 2 -->
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-bold text-slate-700 shrink-0">Factory</label>
           <select id="sumDbFilterFactory" onchange="onSumDbProductFilterChanged()"
@@ -1293,7 +1742,7 @@
       <!-- Prompt Awal Sebelum Run Analysis -->
       <div id="sumDbPromptBox" class="flex-1 bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-2 p-6 text-center text-slate-600">
         <span class="text-[13px] font-extrabold text-[#0F294A]">📅 Filter Periode Wajib Dipilih</span>
-        <span class="text-[11px] max-w-xl">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu (opsional pilih <b>WH</b>, <b>CH</b>, <b>Factory</b>, <b>Brand FAM</b>, atau <b>Brand</b>), lalu klik <b>Run Super Analysis</b> untuk menampilkan analisis lengkap 5 modul.</span>
+        <span class="text-[11px] max-w-xl">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu (opsional pilih <b>WH</b>, <b>CH</b>, <b>Factory</b>, <b>Brand FAM</b>, atau <b>Brand</b>), lalu klik <b>Run Super Analysis</b> untuk menampilkan Visual Chart, Analisis Berurutan <b>4C</b>, <b>SWOT Matrix</b>, <b>Eisenhower Matrix</b>, dan <b>Adaptive PDCA</b>.</span>
       </div>
 
       <!-- Kontainer Hasil Super Analysis -->
@@ -1306,7 +1755,7 @@
           <div class="flex flex-wrap items-center gap-1">
             <button type="button" data-sumdb-tab="exec" onclick="switchSumDbSubTab('exec')"
               class="sumdb-tab-btn px-2.5 py-1 rounded-xs font-extrabold bg-[#1E3A5F] text-white cursor-pointer">
-              1. Executive WH &amp; Ch + Decision
+              1. Visual Chart, 4C, SWOT &amp; Eisenhower PDCA
             </button>
             <button type="button" data-sumdb-tab="region" onclick="switchSumDbSubTab('region')"
               class="sumdb-tab-btn px-2.5 py-1 rounded-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">
@@ -1324,11 +1773,60 @@
           <span id="sumDbWdBadge" class="text-[10px] font-mono font-extrabold text-[#1E3A5F]">Periode: -</span>
         </div>
 
-        <!-- PANEL 1: EXECUTIVE WH + CH + RISK & DECISION -->
-        <div id="sumDbPanel_exec" class="sumdb-panel flex-1 overflow-y-auto space-y-2 pr-0.5">
+        <!-- PANEL 1: VISUAL CHARTS + 4C SEQUENTIAL + SWOT 2x2 + EISENHOWER 2x2 + PDCA + TRAJECTORY -->
+        <div id="sumDbPanel_exec" class="sumdb-panel flex-1 overflow-y-auto space-y-2.5 pr-0.5">
+          <!-- BAGIAN A: VISUAL CHART ANALYSIS -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-2">
+            <div class="lg:col-span-4 bg-white border border-slate-300 rounded-xs p-2.5 shadow-2xs flex flex-col justify-between space-y-2">
+              <div id="sumDbDonutBox"></div>
+              <div class="border-t border-slate-200 pt-2" id="sumDbBarsBox"></div>
+            </div>
+            <div class="lg:col-span-8 bg-white border border-slate-300 rounded-xs p-2.5 shadow-2xs flex flex-col justify-between" id="sumDbDailyTrendBox"></div>
+          </div>
+
+          <!-- BAGIAN B: ANALISIS BERURUT 4C (COVERAGE -> COMPLIANCE -> CONTRIBUTION -> CHANNEL) -->
+          <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs">
+            <div class="bg-[#0F294A] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
+              <span>SEQUENTIAL 4C ANALYSIS (1. COVERAGE → 2. COMPLIANCE → 3. CONTRIBUTION → 4. CHANNEL)</span>
+              <span id="sumDbScopeBadge" class="text-amber-300 text-[10px]">Scope: ALL</span>
+            </div>
+            <div id="sumDbFourCGrid" class="p-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 text-[10.5px]"></div>
+          </div>
+
+          <!-- BAGIAN C: VISUAL 2x2 SWOT MATRIX & VISUAL 2x2 EISENHOWER MATRIX -->
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
+            <!-- VISUAL 2x2 SWOT MATRIX -->
+            <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs flex flex-col">
+              <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
+                <span>VISUAL SWOT MATRIX (SIMPLE DIAGNOSTIC)</span>
+                <span class="text-sky-200 text-[9.5px]">Salesman → GM View</span>
+              </div>
+              <div id="sumDbSwotMatrix" class="p-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] flex-1"></div>
+            </div>
+
+            <!-- VISUAL 2x2 EISENHOWER MATRIX -->
+            <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs flex flex-col">
+              <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
+                <span>VISUAL EISENHOWER DECISION MATRIX (ACTION PRIORITY)</span>
+                <span class="text-amber-300 text-[9.5px]">Urgent vs Important</span>
+              </div>
+              <div id="sumDbEisenhowerMatrix" class="p-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] flex-1"></div>
+            </div>
+          </div>
+
+          <!-- BAGIAN D: ADAPTIVE SITUATION LEARNING (SIMPLE PDCA LOOP) -->
+          <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs">
+            <div class="bg-[#0F294A] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
+              <span>ADAPTIVE SITUATION LEARNING • SIMPLE PDCA EXECUTION LOOP (PLAN → DO → CHECK → ACT)</span>
+              <span class="text-emerald-300 text-[9.5px]">Field &amp; Management Alignment</span>
+            </div>
+            <div id="sumDbPdcaGrid" class="p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[10.5px]"></div>
+          </div>
+
+          <!-- BAGIAN E: TABEL TRAJECTORY PER WH & CHANNEL -->
           <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs">
             <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
-              <span id="sumDbTableTitleTag">INTEGRATED TRAJECTORY PER WH &amp; CHANNEL (WS / NON WS): HISTORICAL • CURRENT • PREDICTIVE EOM</span>
+              <span>INTEGRATED TRAJECTORY PER WH &amp; CHANNEL (WS / NON WS): HISTORICAL • CURRENT • PREDICTIVE EOM</span>
               <span id="sumDbStockDateTag" class="text-amber-300 font-mono text-[10px]">Stock Date: -</span>
             </div>
             <div class="w-full overflow-x-auto lg:overflow-x-hidden">
@@ -1351,24 +1849,6 @@
                 </thead>
                 <tbody id="sumDbTrajectoryBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
               </table>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
-            <div class="bg-white border border-rose-300 rounded-xs overflow-hidden shadow-2xs flex flex-col">
-              <div class="bg-rose-800 text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
-                <span>EARLY WARNING &amp; RISK MITIGATION MATRIX</span>
-                <span id="sumDbRiskCount" class="px-1.5 py-0.2 bg-rose-950 rounded-xs text-[9.5px]">0 Temuan</span>
-              </div>
-              <div id="sumDbRiskList" class="p-2 space-y-1.5 text-[10.5px] flex-1"></div>
-            </div>
-
-            <div class="bg-white border border-emerald-300 rounded-xs overflow-hidden shadow-2xs flex flex-col">
-              <div class="bg-emerald-800 text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
-                <span>OPPORTUNITY ANALYSIS, EVALUATION &amp; TAKE DECISION PLAN</span>
-                <span class="px-1.5 py-0.2 bg-emerald-950 rounded-xs text-[9.5px]">Action Plan</span>
-              </div>
-              <div id="sumDbOppList" class="p-2 space-y-1.5 text-[10.5px] flex-1"></div>
             </div>
           </div>
         </div>
@@ -1427,7 +1907,7 @@
           </div>
         </div>
 
-        <!-- PANEL 4: BRAND, DISTRIBUTION & DEP. STOCK (PC 2026 & PC 2027) -->
+        <!-- PANEL 4: BRAND, DISTRIBUTION & DEP. STOCK -->
         <div id="sumDbPanel_brand" class="sumdb-panel hidden flex-1 bg-white border border-slate-300 rounded-xs overflow-hidden flex-col">
           <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold shrink-0">
             BRAND PERFORMANCE, DISTRIBUTION COVERAGE &amp; DEP. STOCK (PC 2026 • PC 2027 • DOI)
@@ -1492,56 +1972,59 @@
 
   function renderSuperAnalysisDashboard(res) {
     const {
-      startIso, endIso, prevStartIso, prevEndIso, factoryFilter, famFilter, brandFilterLabel,
-      elapsedWd,
-      flatTrajectoryRows, grandFinal, regionRows, salesmanRows, brandRows,
-      risks, opportunities
+      startIso, endIso, prevStartIso, prevEndIso, activeScopeText,
+      elapsedWd, fourCCards, swot, eisenhower, pdca,
+      flatTrajectoryRows, grandFinal, regionRows, salesmanRows, brandRows
     } = res;
 
-    const tags = [];
-    if (factoryFilter !== 'ALL') tags.push(`Factory: ${factoryFilter}`);
-    if (famFilter !== 'ALL') tags.push(`FAM: ${famFilter}`);
-    if (brandFilterLabel !== 'ALL') tags.push(`Brand: ${brandFilterLabel}`);
-    const tagSuffix = tags.length > 0 ? ` • ${tags.join(' | ')}` : '';
-
-    document.getElementById('sumDbWdBadge').textContent = `${startIso} s/d ${endIso} (${elapsedWd} WD) vs ${prevStartIso} s/d ${prevEndIso}${tagSuffix}`;
+    document.getElementById('sumDbWdBadge').textContent = `${fmtFullDate(startIso)} - ${fmtFullDate(endIso)} (${elapsedWd} WD) vs ${fmtFullDate(prevStartIso)} - ${fmtFullDate(prevEndIso)}`;
+    document.getElementById('sumDbScopeBadge').textContent = `Filter: ${activeScopeText}`;
     document.getElementById('sumDbStockDateTag').textContent = `Stock Date: ${dbState.latestStockDate} (PC 2026 & PC 2027)`;
 
+    // 1. 5 Pilar Scorecard
     const cards = [
       {
         title: '1. CUST DETAIL INQUIRY',
-        main: `${grandFinal.masterCnt.toLocaleString('id-ID')} Master`,
-        sub: `Active: ${grandFinal.activeCnt.toLocaleString('id-ID')} (${grandFinal.activePct.toFixed(1)}%)`,
+        main: grandFinal.masterCnt > 0 ? `${fmtInt(grandFinal.masterCnt)} Master` : `${fmtInt(grandFinal.activeCnt)} Active`,
+        sub: grandFinal.masterCnt > 0
+          ? `Active: ${fmtInt(grandFinal.activeCnt)} (${fmtPct(grandFinal.activePct)})`
+          : `Outlet bertransaksi pada periode ini`,
         border: 'border-sky-500',
         accent: 'text-sky-700'
       },
       {
         title: '2. DEP. STOCK STATUS',
-        main: `${Math.round(grandFinal.stockPack).toLocaleString('id-ID')} Pack`,
-        sub: `${grandFinal.stockBio.toFixed(2)} Bio (PC26: ${Math.round(grandFinal.stockPack26).toLocaleString('id-ID')} | PC27: ${Math.round(grandFinal.stockPack27).toLocaleString('id-ID')}) • DOI ${grandFinal.doiDays.toFixed(1)}d`,
-        border: grandFinal.stockPack > 0 && grandFinal.doiDays < 7 ? 'border-rose-500' : 'border-indigo-500',
-        accent: grandFinal.stockPack > 0 && grandFinal.doiDays < 7 ? 'text-rose-700' : 'text-indigo-700'
+        main: grandFinal.hasStock ? `${fmtInt(grandFinal.stockPack)} Pack` : 'Tidak Ada Stok',
+        sub: grandFinal.hasStock
+          ? `${fmtBio(grandFinal.stockBio)} Bio (PC26: ${fmtInt(grandFinal.stockPack26)} | PC27: ${fmtInt(grandFinal.stockPack27)})${grandFinal.doiDays !== null ? ' • DOI ' + grandFinal.doiDays.toFixed(1) + 'd' : ''}`
+          : 'Tidak tercatat saldo stok pada filter ini',
+        border: grandFinal.hasStock && grandFinal.doiDays !== null && grandFinal.doiDays < 7 ? 'border-rose-500' : 'border-indigo-500',
+        accent: grandFinal.hasStock && grandFinal.doiDays !== null && grandFinal.doiDays < 7 ? 'text-rose-700' : 'text-indigo-700'
       },
       {
         title: '3. CM EC REPORT',
-        main: `EC/CM: ${grandFinal.pctEc.toFixed(1)}%`,
-        sub: `CM: ${grandFinal.pctCm.toFixed(1)}% • Dropsize: ${grandFinal.dropsize.toFixed(1)} Pk`,
+        main: grandFinal.hasCmEc ? `EC/CM: ${fmtPct(grandFinal.pctEc)}` : `${fmtInt(grandFinal.trxCount)} Trx`,
+        sub: grandFinal.hasCmEc
+          ? `CM: ${fmtPct(grandFinal.pctCm)} • Dropsize: ${grandFinal.dropsize.toFixed(1)} Pk`
+          : `Dropsize: ${grandFinal.dropsize.toFixed(1)} Pk/Outlet`,
         border: 'border-amber-500',
         accent: 'text-amber-700'
       },
       {
         title: '4. SALES DETAIL (CURRENT)',
-        main: `${grandFinal.currBio.toFixed(2)} Bio`,
-        sub: `TSPM: ${grandFinal.tspmBio.toFixed(2)} | Partner: ${grandFinal.partnerBio.toFixed(2)}`,
+        main: `${fmtBio(grandFinal.currBio)} Bio`,
+        sub: `${fmtInt(grandFinal.currPack)} Pack • Rp ${fmtInt(grandFinal.currAmt)}`,
         border: 'border-emerald-500',
         accent: 'text-emerald-700'
       },
       {
         title: '5. PREDICTIVE EOM',
-        main: `${grandFinal.predEomBio.toFixed(2)} Bio`,
-        sub: `vs Prev (${grandFinal.histBio.toFixed(2)} Bio): ${grandFinal.momGrowthPct >= 0 ? '+' : ''}${grandFinal.momGrowthPct.toFixed(1)}%`,
+        main: `${fmtBio(grandFinal.predEomBio)} Bio`,
+        sub: grandFinal.hasHist
+          ? `vs Prev (${fmtBio(grandFinal.histBio)} Bio): ${fmtSignedPct(grandFinal.momGrowthPct)}`
+          : `Run-rate: ${fmtBio(grandFinal.avgDailyBio)} Bio/WD`,
         border: 'border-slate-800',
-        accent: grandFinal.momGrowthPct >= 0 ? 'text-emerald-700' : 'text-rose-700'
+        accent: (grandFinal.momGrowthPct === null || grandFinal.momGrowthPct >= 0) ? 'text-emerald-700' : 'text-rose-700'
       }
     ];
 
@@ -1553,6 +2036,65 @@
       </div>
     `).join('');
 
+    // 2. Render Visual Charts
+    document.getElementById('sumDbDonutBox').innerHTML = buildDonutChartSvg(res);
+    document.getElementById('sumDbBarsBox').innerHTML = buildHorizontalBarsHtml(res);
+    document.getElementById('sumDbDailyTrendBox').innerHTML = buildDailyTrendChartHtml(res);
+
+    // 3. Render 4C Sequential Analysis
+    document.getElementById('sumDbFourCGrid').innerHTML = fourCCards.map(c => `
+      <div class="border-t-4 ${c.border} bg-slate-50 border border-slate-200 rounded-xs p-2.5 flex flex-col justify-between space-y-1.5">
+        <div>
+          <div class="flex items-center justify-between gap-1">
+            <span class="px-1.5 py-0.5 ${c.badgeBg} text-white font-black text-[9.5px] rounded-xs">${c.code}</span>
+            <span class="text-[9px] font-bold text-slate-500">${c.subtitle}</span>
+          </div>
+          <div class="text-[12.5px] font-black text-slate-900 mt-1.5">${c.headline}</div>
+        </div>
+        <div class="text-[10px] text-slate-700 leading-relaxed">${c.detail}</div>
+      </div>
+    `).join('');
+
+    // 4. Render Visual 2x2 SWOT Matrix
+    const renderQuadrant = (badge, title, headerBg, cardBg, borderCls, items) => `
+      <div class="${cardBg} border ${borderCls} rounded-xs p-2 flex flex-col space-y-1">
+        <div class="flex items-center gap-1.5">
+          <span class="w-5 h-5 rounded-xs ${headerBg} text-white font-black text-[10px] flex items-center justify-center shrink-0">${badge}</span>
+          <span class="font-extrabold text-[10px] text-slate-900 uppercase">${title}</span>
+        </div>
+        <ul class="space-y-1 pl-1 text-[9.5px] text-slate-800 leading-snug">
+          ${items.map(it => `<li class="flex items-start gap-1"><span class="font-bold text-slate-500">•</span><span>${it}</span></li>`).join('')}
+        </ul>
+      </div>
+    `;
+
+    document.getElementById('sumDbSwotMatrix').innerHTML = [
+      renderQuadrant('S', 'STRENGTHS (KEKUATAN)', 'bg-emerald-700', 'bg-emerald-50/70', 'border-emerald-300', swot.S),
+      renderQuadrant('W', 'WEAKNESSES (KELEMAHAN)', 'bg-amber-600', 'bg-amber-50/70', 'border-amber-300', swot.W),
+      renderQuadrant('O', 'OPPORTUNITIES (PELUANG)', 'bg-sky-700', 'bg-sky-50/70', 'border-sky-300', swot.O),
+      renderQuadrant('T', 'THREATS (ANCAMAN)', 'bg-rose-700', 'bg-rose-50/70', 'border-rose-300', swot.T)
+    ].join('');
+
+    // 5. Render Visual 2x2 Eisenhower Matrix
+    document.getElementById('sumDbEisenhowerMatrix').innerHTML = [
+      renderQuadrant('Q1', 'DO FIRST (MENDESAK & PENTING)', 'bg-rose-700', 'bg-rose-50/70', 'border-rose-300', eisenhower.q1_do),
+      renderQuadrant('Q2', 'SCHEDULE (PENTING • RENCANAKAN)', 'bg-sky-700', 'bg-sky-50/70', 'border-sky-300', eisenhower.q2_schedule),
+      renderQuadrant('Q3', 'DELEGATE (KAWAL RUTIN SUPERVISOR)', 'bg-amber-600', 'bg-amber-50/70', 'border-amber-300', eisenhower.q3_delegate),
+      renderQuadrant('Q4', 'MONITOR / ELIMINATE (EFISIENSI)', 'bg-slate-600', 'bg-slate-100', 'border-slate-300', eisenhower.q4_monitor)
+    ].join('');
+
+    // 6. Render Adaptive Situation Learning (PDCA Loop)
+    document.getElementById('sumDbPdcaGrid').innerHTML = pdca.map(p => `
+      <div class="bg-white border ${p.border} rounded-xs p-2.5 flex flex-col space-y-1 shadow-2xs">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full ${p.color} text-white font-black text-[11px] flex items-center justify-center shrink-0">${p.letter}</span>
+          <span class="font-extrabold text-[10.5px] text-slate-900">${p.title}</span>
+        </div>
+        <div class="text-[10px] text-slate-700 leading-relaxed pt-0.5">${p.text}</div>
+      </div>
+    `).join('');
+
+    // 7. Render Tabel Trajectory WH + CH
     document.getElementById('sumDbTrajectoryBody').innerHTML = flatTrajectoryRows.map(r => {
       const isGrand = r.rowType === 'GRAND';
       const isGrandCh = r.rowType === 'GRAND_CH';
@@ -1577,67 +2119,46 @@
         labelHtml = `<span class="px-1.5 py-0.2 rounded-xs border text-[9px] font-bold ${bCls}">${r.label}</span>`;
       }
 
-      const stockPackDisplay = (isWhCh || isGrandCh) ? '-' : Math.round(r.stockPack).toLocaleString('id-ID');
-      const stockBioDisplay = (isWhCh || isGrandCh) ? '-' : r.stockBio.toFixed(2);
-      const doiDisplay = (!isWhCh && !isGrandCh && r.stockPack > 0) ? `${r.doiDays.toFixed(1)}d` : '-';
+      const stockPackDisplay = (isWhCh || isGrandCh || !r.hasStock) ? '-' : fmtInt(r.stockPack);
+      const stockBioDisplay = (isWhCh || isGrandCh || !r.hasStock) ? '-' : fmtBio(r.stockBio);
+      const doiDisplay = (!isWhCh && !isGrandCh && r.doiDays !== null) ? `${r.doiDays.toFixed(1)}d` : '-';
+      const histDisplay = r.hasHist ? fmtBio(r.histBio) : '-';
+      const cmDisplay = r.hasCmEc ? fmtPct(r.pctCm) : '-';
+      const ecDisplay = r.hasCmEc ? fmtPct(r.pctEc) : '-';
       const predCls = isGrand ? 'text-amber-300 bg-[#173863]' : (isGrandCh ? 'text-amber-200' : 'bg-sky-50/80 font-extrabold');
 
       return `
         <tr class="${rowCls}">
           <td class="${labelCls}">${labelHtml}</td>
-          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${r.masterCnt.toLocaleString('id-ID')}</td>
-          <td class="px-1 py-1 border-r ${borderCls} text-right">${r.activePct.toFixed(1)}%</td>
-          <td class="px-1 py-1 border-r ${borderCls} text-right">${r.pctCm.toFixed(1)}%</td>
-          <td class="px-1 py-1 border-r ${borderCls} text-right">${r.pctEc.toFixed(1)}%</td>
-          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${r.dropsize.toFixed(1)}</td>
+          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${r.masterCnt > 0 ? fmtInt(r.masterCnt) : '-'}</td>
+          <td class="px-1 py-1 border-r ${borderCls} text-right">${r.masterCnt > 0 ? fmtPct(r.activePct) : '-'}</td>
+          <td class="px-1 py-1 border-r ${borderCls} text-right">${cmDisplay}</td>
+          <td class="px-1 py-1 border-r ${borderCls} text-right">${ecDisplay}</td>
+          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${r.dropsize > 0 ? r.dropsize.toFixed(1) : '-'}</td>
           <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${stockPackDisplay}</td>
           <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${stockBioDisplay}</td>
           <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${doiDisplay}</td>
-          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${r.histBio.toFixed(2)}</td>
-          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${r.currBio.toFixed(2)}</td>
-          <td class="px-1.5 py-1 text-right font-mono ${predCls}">${r.predEomBio.toFixed(2)}</td>
+          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${histDisplay}</td>
+          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${fmtBio(r.currBio)}</td>
+          <td class="px-1.5 py-1 text-right font-mono ${predCls}">${fmtBio(r.predEomBio)}</td>
         </tr>
       `;
     }).join('');
 
-    document.getElementById('sumDbRiskCount').textContent = `${risks.length} Temuan`;
-    document.getElementById('sumDbRiskList').innerHTML = risks.length > 0
-      ? risks.map(rk => `
-          <div class="border border-rose-200 bg-rose-50/60 rounded-xs p-2 space-y-0.5">
-            <div class="flex items-center justify-between">
-              <span class="font-extrabold text-rose-900">${rk.area} • ${rk.pillar}</span>
-              <span class="px-1.5 py-0.2 bg-rose-600 text-white font-extrabold text-[9px] rounded-xs">${rk.level}</span>
-            </div>
-            <div class="text-slate-800 font-semibold">${rk.issue}</div>
-            <div class="text-rose-900 font-bold">🛡️ Mitigasi: ${rk.mitigation}</div>
-          </div>
-        `).join('')
-      : `<div class="p-4 text-center text-emerald-700 font-bold">Seluruh indikator berada pada batas aman.</div>`;
-
-    document.getElementById('sumDbOppList').innerHTML = opportunities.map((op, i) => `
-      <div class="border border-emerald-200 bg-emerald-50/50 rounded-xs p-2 space-y-0.5">
-        <div class="flex items-center justify-between">
-          <span class="font-extrabold text-emerald-900">#${i + 1} ${op.area} • ${op.pillar}</span>
-          <span class="px-1.5 py-0.2 bg-emerald-700 text-white font-extrabold text-[9px] rounded-xs">DECISION PLAN</span>
-        </div>
-        <div class="text-slate-800 font-semibold">${op.potential}</div>
-        <div class="text-emerald-950 font-bold">🎯 Take Decision: ${op.actionPlan}</div>
-      </div>
-    `).join('');
-
+    // 8. Sub-Tabs (Region, Salesman, Brand)
     document.getElementById('sumDbRegionBody').innerHTML = regionRows.map((r, i) => `
       <tr class="${i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/60">
         <td class="px-1.5 py-1 border-r border-slate-200 font-bold text-slate-900">${r.wh}</td>
         <td class="px-1 py-1 border-r border-slate-200 text-center font-bold">${r.region}</td>
         <td class="px-1 py-1 border-r border-slate-200 text-center font-semibold">${r.ch}</td>
         <td class="px-1.5 py-1 border-r border-slate-200 truncate">${r.srName}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${r.masterCnt.toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${r.activeCnt.toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-bold">${r.activePct.toFixed(1)}%</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-bold">${r.pctEc.toFixed(1)}%</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${r.dropsize.toFixed(1)}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${r.histBio.toFixed(2)}</td>
-        <td class="px-1.5 py-1 text-right font-mono font-bold text-[#1E3A5F]">${r.currBio.toFixed(2)} / ${r.predBio.toFixed(2)}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${r.masterCnt > 0 ? fmtInt(r.masterCnt) : '-'}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${fmtInt(r.activeCnt)}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-bold">${r.masterCnt > 0 ? fmtPct(r.activePct) : '-'}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-bold">${r.pctEc !== null ? fmtPct(r.pctEc) : '-'}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${r.dropsize > 0 ? r.dropsize.toFixed(1) : '-'}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${r.histBio > 0 ? fmtBio(r.histBio) : '-'}</td>
+        <td class="px-1.5 py-1 text-right font-mono font-bold text-[#1E3A5F]">${fmtBio(r.currBio)} / ${fmtBio(r.predBio)}</td>
       </tr>
     `).join('');
 
@@ -1647,12 +2168,12 @@
         <td class="px-1 py-1 border-r border-slate-200 text-center font-bold">${s.region}</td>
         <td class="px-1 py-1 border-r border-slate-200 text-center font-mono">${s.nik}</td>
         <td class="px-1.5 py-1 border-r border-slate-200 font-semibold truncate">${s.empName}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-bold">${s.pctCm.toFixed(1)}%</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-bold ${s.pctEc >= 85 ? 'text-emerald-700' : (s.pctEc >= 70 ? 'text-amber-700' : 'text-rose-600')}">${s.pctEc.toFixed(1)}%</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono font-bold">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${fmtInt(s.tetap)}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${fmtInt(s.cm)}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-bold">${fmtPct(s.pctCm)}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${fmtInt(s.ec)}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-bold ${s.pctEc >= 85 ? 'text-emerald-700' : (s.pctEc >= 70 ? 'text-amber-700' : 'text-rose-600')}">${fmtPct(s.pctEc)}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono font-bold">${fmtInt(s.volPack)}</td>
         <td class="px-1.5 py-1 text-right font-mono">${s.dropsize.toFixed(1)}</td>
       </tr>
     `).join('');
@@ -1665,20 +2186,20 @@
         </td>
         <td class="px-1 py-1 border-r border-slate-200 text-center font-semibold">${b.factory}</td>
         <td class="px-1 py-1 border-r border-slate-200 text-center font-semibold text-slate-600 truncate">${b.fam}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-bold text-sky-700">${b.distPct.toFixed(1)}%</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(b.currPack).toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(b.stockPack26).toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(b.stockPack27).toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono font-bold">${Math.round(b.stockPack).toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono ${b.stockPack > 0 && b.doiDays < 7 ? 'text-rose-600 font-extrabold' : ''}">${b.stockPack > 0 ? b.doiDays.toFixed(1) + 'd' : '-'}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${b.histBio.toFixed(2)}</td>
-        <td class="px-1.5 py-1 text-right font-mono font-bold text-[#1E3A5F]">${b.currBio.toFixed(2)} / ${b.predBio.toFixed(2)}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-bold text-sky-700">${fmtPct(b.distPct)}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${fmtInt(b.currPack)}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${b.stockPack26 > 0 ? fmtInt(b.stockPack26) : '-'}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${b.stockPack27 > 0 ? fmtInt(b.stockPack27) : '-'}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono font-bold">${b.stockPack > 0 ? fmtInt(b.stockPack) : '-'}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono ${b.doiDays !== null && b.doiDays < 7 ? 'text-rose-600 font-extrabold' : ''}">${b.doiDays !== null ? b.doiDays.toFixed(1) + 'd' : '-'}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${b.histBio > 0 ? fmtBio(b.histBio) : '-'}</td>
+        <td class="px-1.5 py-1 text-right font-mono font-bold text-[#1E3A5F]">${fmtBio(b.currBio)} / ${fmtBio(b.predBio)}</td>
       </tr>
     `).join('');
   }
 
   // =========================================================================
-  // 6. EKSEKUSI ANALISIS (START & END DATE), EXPORT EXCEL & MOUNT VIEW
+  // 6. EKSEKUSI ANALISIS, EXPORT EXCEL & MOUNT VIEW
   // =========================================================================
   window.runSummaryReportDbAnalysis = async function () {
     injectSummaryReportDbSection();
@@ -1804,10 +2325,33 @@
       if (typeof showToast === 'function') showToast('Klik Run Super Analysis terlebih dahulu.', 'warning');
       return;
     }
-    const { startIso, endIso, flatTrajectoryRows, regionRows, salesmanRows, brandRows, risks, opportunities } = dbState.analysisResult;
+    const {
+      startIso, endIso, fourCCards, swot, eisenhower, pdca,
+      flatTrajectoryRows, regionRows, salesmanRows, brandRows
+    } = dbState.analysisResult;
+
+    const stripHtml = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/&ge;/g, '>=').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
     const lines = [
-      `=== 1. EXECUTIVE SUMMARY (${startIso} s/d ${endIso}) ===`,
+      `=== 1. SEQUENTIAL 4C ANALYSIS (${startIso} s/d ${endIso}) ===`,
+      ...fourCCards.map(c => `"${c.code}","${c.headline}","${stripHtml(c.detail)}"`),
+      '',
+      '=== 2. SWOT MATRIX ===',
+      ...swot.S.map(x => `"STRENGTHS","${stripHtml(x)}"`),
+      ...swot.W.map(x => `"WEAKNESSES","${stripHtml(x)}"`),
+      ...swot.O.map(x => `"OPPORTUNITIES","${stripHtml(x)}"`),
+      ...swot.T.map(x => `"THREATS","${stripHtml(x)}"`),
+      '',
+      '=== 3. EISENHOWER DECISION MATRIX ===',
+      ...eisenhower.q1_do.map(x => `"Q1 - DO FIRST","${stripHtml(x)}"`),
+      ...eisenhower.q2_schedule.map(x => `"Q2 - SCHEDULE","${stripHtml(x)}"`),
+      ...eisenhower.q3_delegate.map(x => `"Q3 - DELEGATE","${stripHtml(x)}"`),
+      ...eisenhower.q4_monitor.map(x => `"Q4 - MONITOR","${stripHtml(x)}"`),
+      '',
+      '=== 4. ADAPTIVE PDCA LOOP ===',
+      ...pdca.map(p => `"${p.title}","${stripHtml(p.text)}"`),
+      '',
+      '=== 5. EXECUTIVE SUMMARY BY WH & CHANNEL ===',
       ['WH / Channel', 'Master Cust', '% Active', '% CM', '% EC', 'Dropsize', 'Stock Pack', 'Stock Bio', 'DOI Days', 'Historical Bio', 'Current Bio', 'Predictive EOM Bio'].join(','),
       ...flatTrajectoryRows.map(r => [
         `"${r.csvLabel || r.label}"`,
@@ -1818,35 +2362,29 @@
         r.dropsize.toFixed(1),
         Math.round(r.stockPack),
         r.stockBio.toFixed(2),
-        r.doiDays.toFixed(1),
+        r.doiDays !== null ? r.doiDays.toFixed(1) : '-',
         r.histBio.toFixed(2),
         r.currBio.toFixed(2),
         r.predEomBio.toFixed(2)
       ].join(',')),
       '',
-      '=== 2. RISK & MITIGATION ===',
-      ...risks.map(rk => `"${rk.area} - ${rk.pillar}","${rk.issue}","${rk.mitigation}"`),
-      '',
-      '=== 3. OPPORTUNITY & TAKE DECISION ===',
-      ...opportunities.map(op => `"${op.area} - ${op.pillar}","${op.potential}","${op.actionPlan}"`),
-      '',
-      '=== 4. REGION DETAIL ===',
+      '=== 6. REGION DETAIL ===',
       ['Warehouse', 'Region', 'Channel', 'Salesman', 'Master Cust', 'Active Cust', '% Active', '% EC', 'Dropsize', 'Hist Bio', 'Curr Bio', 'Pred Bio'].join(','),
-      ...regionRows.map(r => [`"${r.wh}"`, `"${r.region}"`, `"${r.ch}"`, `"${r.srName}"`, r.masterCnt, r.activeCnt, `"${r.activePct.toFixed(1)}%"`, `"${r.pctEc.toFixed(1)}%"`, r.dropsize.toFixed(1), r.histBio.toFixed(2), r.currBio.toFixed(2), r.predBio.toFixed(2)].join(',')),
+      ...regionRows.map(r => [`"${r.wh}"`, `"${r.region}"`, `"${r.ch}"`, `"${r.srName}"`, r.masterCnt, r.activeCnt, `"${r.activePct.toFixed(1)}%"`, r.pctEc !== null ? `"${r.pctEc.toFixed(1)}%"` : '-', r.dropsize.toFixed(1), r.histBio.toFixed(2), r.currBio.toFixed(2), r.predBio.toFixed(2)].join(',')),
       '',
-      '=== 5. SALESMAN PRODUCTIVITY ===',
+      '=== 7. SALESMAN PRODUCTIVITY ===',
       ['Warehouse', 'Region', 'NIK', 'Employee Name', 'Outlet Tetap', 'CM', '% CM', 'EC', '% EC', 'Vol Pack', 'Dropsize'].join(','),
       ...salesmanRows.map(s => [`"${s.wh}"`, `"${s.region}"`, `"${s.nik}"`, `"${s.empName}"`, Math.round(s.tetap), Math.round(s.cm), `"${s.pctCm.toFixed(1)}%"`, Math.round(s.ec), `"${s.pctEc.toFixed(1)}%"`, Math.round(s.volPack), s.dropsize.toFixed(1)].join(',')),
       '',
-      '=== 6. BRAND & DEP STOCK (PC 2026 & PC 2027) ===',
+      '=== 8. BRAND & DEP STOCK (PC 2026 & PC 2027) ===',
       ['Brand', 'Status', 'Factory', 'Brand FAM', '% Dist', 'Sales Pack', 'Stock PC 2026', 'Stock PC 2027', 'Total Stock Pack', 'DOI', 'Hist Bio', 'Curr Bio', 'Pred Bio'].join(','),
-      ...brandRows.map(b => [`"${b.brand}"`, b.isNpl ? 'NPL' : 'Existing', `"${b.factory}"`, `"${b.fam}"`, `"${b.distPct.toFixed(1)}%"`, Math.round(b.currPack), Math.round(b.stockPack26), Math.round(b.stockPack27), Math.round(b.stockPack), b.doiDays.toFixed(1), b.histBio.toFixed(2), b.currBio.toFixed(2), b.predBio.toFixed(2)].join(','))
+      ...brandRows.map(b => [`"${b.brand}"`, b.isNpl ? 'NPL' : 'Existing', `"${b.factory}"`, `"${b.fam}"`, `"${b.distPct.toFixed(1)}%"`, Math.round(b.currPack), Math.round(b.stockPack26), Math.round(b.stockPack27), Math.round(b.stockPack), b.doiDays !== null ? b.doiDays.toFixed(1) : '-', b.histBio.toFixed(2), b.currBio.toFixed(2), b.predBio.toFixed(2)].join(','))
     ];
 
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `Super_Data_Analysis_${startIso}_to_${endIso}.csv`;
+    a.download = `Super_Data_Analysis_4C_SWOT_PDCA_${startIso}_to_${endIso}.csv`;
     a.click();
   };
 
@@ -1877,7 +2415,6 @@
 
     window.resetSummaryReportDbState();
 
-    // Muat daftar Factory, Brand FAM & Brand dari bulan terbaru & stok depo di latar belakang
     await loadSalesManifestAndMonth('');
     const latestYm = dbState.manifestMonths[dbState.manifestMonths.length - 1] || '2026-12';
     const [latestSales, depStock] = await Promise.all([

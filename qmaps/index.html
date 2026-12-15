@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612150937" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612151735" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612150937" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612151735" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -56,7 +56,7 @@
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
 
-  <!-- Hardware & Audio Permission Gate (Muncul setelah Boot Loader jika masih ada izin yang belum aktif) -->
+  <!-- Hardware & Audio Permission Gate -->
   <div id="qmapsPermGate" aria-modal="true" role="dialog">
     <div class="perm-card">
       <div class="perm-brand-bar">
@@ -73,7 +73,7 @@
           <span id="permStatusLocation" class="perm-status-pill">REQUIRED</span>
         </div>
         <div id="permRowCamera" class="perm-item">
-          <div class="perm-item-left"><div class="perm-icon-box">📷</div><div class="perm-item-info"><span class="perm-item-name">Camera Access</span><span class="perm-item-sub">Verifikasi foto aktivitas lapangan</span></div></div>
+          <div class="perm-item-left"><div class="perm-icon-box">📷</div><div class="perm-item-info"><span class="perm-item-name">Camera Access</span><span class="perm-item-sub">Verifikasi foto &amp; biometrik wajah</span></div></div>
           <span id="permStatusCamera" class="perm-status-pill">REQUIRED</span>
         </div>
         <div id="permRowSound" class="perm-item">
@@ -181,7 +181,7 @@
         <div class="w-full border border-slate-300 rounded-md bg-[#F8FAFC] shadow-lg overflow-hidden">
           <div class="gnis-tab-bar px-4 py-2 flex items-center justify-between text-[11px]">
             <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span>★</span><span>Sales-Portal &gt; User Verification</span></div>
-            <span class="px-2 py-0.5 rounded-xs bg-[#3A5F85] text-white text-[9px] font-bold">SSO</span>
+            <span class="px-2 py-0.5 rounded-xs bg-[#3A5F85] text-white text-[9px] font-bold">SSO + FACE ID</span>
           </div>
 
           <form id="loginForm" class="p-5 sm:p-6 space-y-4">
@@ -212,11 +212,19 @@
 
             <div id="loginErrorBox" class="hidden rounded bg-rose-50 border border-rose-300 px-3 py-2 text-[11px] font-bold text-rose-700">Your credential is not valid.</div>
 
-            <button id="loginSubmitBtn" type="button" onclick="window.runQmapsLoginVerification && window.runQmapsLoginVerification(event)"
-              class="w-full py-3.5 px-4 rounded bg-slate-300 text-slate-600 font-extrabold text-xs tracking-wider uppercase transition flex items-center justify-center gap-2 cursor-pointer">
-              <span id="loginBtnSpinner" class="hidden w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
-              <span id="loginBtnLabel">USER VERIFICATION</span>
-            </button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button id="loginSubmitBtn" type="button" onclick="window.runQmapsLoginVerification && window.runQmapsLoginVerification(event)"
+                class="w-full py-3.5 px-4 rounded bg-slate-300 text-slate-600 font-extrabold text-xs tracking-wider uppercase transition flex items-center justify-center gap-2 cursor-pointer">
+                <span id="loginBtnSpinner" class="hidden w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+                <span id="loginBtnLabel">USER VERIFICATION</span>
+              </button>
+
+              <button id="faceLoginBtn" type="button" onclick="window.runQmapsFaceLogin && window.runQmapsFaceLogin(event)"
+                class="w-full py-3.5 px-4 rounded bg-gradient-to-b from-sky-600 to-sky-700 hover:from-sky-500 hover:to-sky-600 text-white font-extrabold text-xs tracking-wider uppercase shadow transition flex items-center justify-center gap-2 cursor-pointer">
+                <span>🤳</span>
+                <span>LOGIN DENGAN WAJAH</span>
+              </button>
+            </div>
           </form>
         </div>
       </div>
@@ -295,34 +303,78 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612150937');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612151735');
       window.openProfileCameraModal();
     };
 
-    function updateProfileUiState(user) {
+    // Sinkronisasi Kolom Z (Face_Descriptor) dari Google Sheet tab "Lvl"
+    async function syncFaceDescriptorFromSheetIfNeeded(user) {
+      if (!user || !user.nik) return '';
+      if (user.face_descriptor && String(user.face_descriptor).length > 50) return user.face_descriptor;
+      try {
+        const sid = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqISI';
+        const url = `https://docs.google.com/spreadsheets/d/${sid}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        const txt = await res.text();
+        const match = txt.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
+        if (!match) return '';
+        const rows = JSON.parse(match[1])?.table?.rows || [];
+        for (const r of rows) {
+          const c = r.c || [];
+          const rowNik = String(c[4]?.f || c[4]?.v || '').trim();
+          if (rowNik === String(user.nik).trim()) {
+            const desc = String(c[25]?.f || c[25]?.v || '').trim(); // Kolom Z
+            if (desc.length > 50) {
+              user.face_descriptor = desc;
+              localStorage.setItem('qmaps_logged_user', JSON.stringify(user));
+              return desc;
+            }
+          }
+        }
+      } catch (_) {}
+      return '';
+    }
+
+    // Status "Verified Profile" hanya aktif jika ada foto + wajah manusia terdeteksi
+    async function updateProfileUiState(user) {
       const hasProfile = user && user.profileUrl && String(user.profileUrl).trim().startsWith('http');
       const avatarWrapper = document.getElementById('profileAvatarWrapper');
       const statusPill = document.getElementById('profileStatusPill');
       const urlText = document.getElementById('profProfileUrlText');
+
       if (hasProfile) {
         const cleanUrl = String(user.profileUrl).trim();
         if (avatarWrapper) avatarWrapper.innerHTML = `<img src="${cleanUrl}" alt="${user.name}" class="w-full h-full object-cover" />`;
-        if (statusPill) statusPill.textContent = '✓ Verified Profile';
         if (urlText) urlText.textContent = cleanUrl;
+
+        const faceDesc = await syncFaceDescriptorFromSheetIfNeeded(user);
+        if (faceDesc && faceDesc.length > 50) {
+          if (statusPill) {
+            statusPill.textContent = '✓ Verified Profile';
+            statusPill.className = 'inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600';
+          }
+        } else {
+          if (statusPill) {
+            statusPill.textContent = '⚠ Foto Terpasang (Belum Verifikasi Wajah)';
+            statusPill.className = 'inline-flex items-center gap-1 text-[10px] font-bold text-amber-600';
+          }
+        }
       } else {
         if (avatarWrapper) avatarWrapper.innerHTML = `<svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>`;
-        if (statusPill) statusPill.textContent = 'Foto Profil Belum Dilengkapi';
+        if (statusPill) {
+          statusPill.textContent = 'Foto Profil Belum Dilengkapi';
+          statusPill.className = 'inline-flex items-center gap-1 text-[10px] font-bold text-rose-600';
+        }
         if (urlText) urlText.textContent = 'Belum terisi';
       }
     }
 
     // =========================================================================
-    // BOOT AWAL SEBAGAI PEMBUKA UTAMA + PENGECEKAN IZIN SETELAH BOOT
+    // BOOT AWAL & PENGECEKAN IZIN
     // =========================================================================
     async function runInitialBootThenCheckPermissions() {
-      // 1. Jalankan animasi Boot Loader terlebih dahulu sebagai pembuka utama
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612150937');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612151735');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         }
@@ -351,7 +403,6 @@
             )
           );
 
-          // Di Web/PC, jika GPS diblokir browser tetap izinkan masuk via WH Default
           const locOk = l.state === 'granted' || !isApk;
           setRowState('Location', locOk ? 'granted' : l.state);
           setRowState('Camera', c.state);
@@ -392,7 +443,6 @@
         }
       });
 
-      // 2. Cek izin setelah animasi boot awal selesai
       setTimeout(checkPermsAfterBoot, 2600);
     }
 
@@ -500,7 +550,27 @@
       }
     };
 
-    window.runQmapsLoginVerification = async function(e) {
+    // Handler Login dengan Wajah (Face ID)
+    window.runQmapsFaceLogin = async function(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const nikVal = loginPassInput.value.trim();
+      if (!nikVal) {
+        loginErrorBox.textContent = 'Masukkan Employee No. / NIK terlebih dahulu untuk Login Wajah.';
+        loginErrorBox.classList.remove('hidden');
+        loginPassInput?.focus();
+        return;
+      }
+
+      loginErrorBox.classList.add('hidden');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612151735');
+
+      window.openQmapsFaceLoginModal(nikVal, async (verifiedUserRecord) => {
+        // Setelah wajah cocok, jalankan login session resmi
+        await window.runQmapsLoginVerification(null, verifiedUserRecord);
+      });
+    };
+
+    window.runQmapsLoginVerification = async function(e, verifiedFaceRecord = null) {
       if (e && typeof e.preventDefault === 'function') e.preventDefault();
       const nikVal = loginPassInput.value.trim();
       if (!nikVal) {
@@ -510,8 +580,8 @@
       }
 
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612150937'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612150937')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612151735'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612151735')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -537,13 +607,31 @@
         });
         const d1Session = await resp.json();
         if (d1Session && d1Session.success && d1Session.user) {
+          if (verifiedFaceRecord && verifiedFaceRecord.face_descriptor) {
+            d1Session.user.face_descriptor = verifiedFaceRecord.face_descriptor;
+          }
           window._pendingValidSession = { sessionData: d1Session, nikVal };
+          window.finishQmapsVerification(true);
+        } else if (verifiedFaceRecord) {
+          // Fallback masuk menggunakan data Google Sheet jika API D1 sedang limit
+          const now = new Date();
+          const todaySlash = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+          verifiedFaceRecord.loginDate = todaySlash;
+          window._pendingValidSession = { sessionData: { user: verifiedFaceRecord }, nikVal };
           window.finishQmapsVerification(true);
         } else {
           window.finishQmapsVerification(false);
         }
       } catch (_) {
-        window.finishQmapsVerification(false);
+        if (verifiedFaceRecord) {
+          const now = new Date();
+          const todaySlash = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+          verifiedFaceRecord.loginDate = todaySlash;
+          window._pendingValidSession = { sessionData: { user: verifiedFaceRecord }, nikVal };
+          window.finishQmapsVerification(true);
+        } else {
+          window.finishQmapsVerification(false);
+        }
       } finally {
         loginSubmitBtn.disabled = false;
         loginBtnSpinner.classList.add('hidden');
@@ -553,15 +641,15 @@
 
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612150937'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612150937'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612150937'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612150937')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612151735'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612151735'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612151735'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612151735')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612150937');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612150937');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612151735');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612151735');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -591,7 +679,6 @@
       if (typeof syncLiveActiveUsersFromServer === 'function') syncLiveActiveUsersFromServer();
       if (shouldFetchCallsheet) loadCallsheetCustomers(user.region, false);
 
-      // Tampilkan Organization Structure sebagai halaman utama pertama setelah boot/login
       if (typeof window.openOrgChartModule === 'function') {
         window.openOrgChartModule();
         document.querySelectorAll('[data-sidebar-leaf]').forEach(el => {
@@ -650,10 +737,9 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612150937');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612151735');
       startLiveGpsTracking();
 
-      // Jalankan Boot Loader sebagai pembuka utama saat website dibuka
       runInitialBootThenCheckPermissions();
 
       document.getElementById('loginGpsBox')?.addEventListener('click', () => { startLiveGpsTracking(); showToast('Updating location...', 'info'); });
@@ -684,12 +770,12 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612150937'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612150937'); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612150937'); window.__spatialOpenStyleImpl?.(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612151735'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612151735'); window.openUserManagementModule(); };
+    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612151735'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612150937').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612151735').catch(() => {}));
     }
   </script>
 </body>

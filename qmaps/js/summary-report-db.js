@@ -1,15 +1,21 @@
 // =========================================================================
 // QMAPS MODULE: REPORT MNT. -> SUMMARY REPORT (DB) [SUPER DATA ANALYSIS]
 // File: qmaps/js/summary-report-db.js
-// Integrasi Penuh 5 Modul: Cust Detail + Dep Stock + CM EC + Sales Detail + Distribution
+// Integrasi Penuh 5 Modul:
+//   1. Cust Detail Inquiry (API Customers + state.outlets)
+//   2. Dep. Stock Status (Live Google Sheet: depstokstatus - PC 2026 & PC 2027)
+//   3. CM EC Report (Live Google Sheet: Sheet1)
+//   4. Sales Detail View (sales_manifest.json + sales_YYYY-MM.json)
+//   5. Distribution Detail View (Penetration, NPL vs Existing, Active Outlet)
 // Master Leveling: Org System Proper Case (Amo -> WH -> Channel -> Region -> Salesman)
 // =========================================================================
 (function () {
   window.__QMAPS_SUMMARY_REPORT_DB_LOADED__ = true;
 
+  const DEP_STOCK_SHEET_ID = '10AK6UVfbOCtUwTrOtx81B29RytGv0T06OQAlJ2VSStw';
+  const DEP_STOCK_TAB_NAME = 'depstokstatus';
   const CM_EC_SHEET_ID = '1wMgdwW63cDbhqZV17sx8HM4UiHIYX2hKFhJQl_FwxlY';
   const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
-  const FALLBACK_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
 
   const ALLOWED_WH_LIST = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'];
   const ALLOWED_CH_LIST = ['WS', 'NON WS'];
@@ -26,6 +32,7 @@
     masterOutlets: [],
     cmEcRows: [],
     depStockRows: [],
+    latestStockDate: '-',
     analysisResult: null
   };
 
@@ -65,6 +72,10 @@
   function normalizeChGroup(chRaw) {
     const clean = String(chRaw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     return (clean === 'WS' || clean.includes('WHOLESALER')) ? 'WS' : 'NON WS';
+  }
+
+  function normalizeBrandKey(brdRaw) {
+    return String(brdRaw || '').toUpperCase().replace(/\s+/g, ' ').trim();
   }
 
   function compareWhOrder(a, b) {
@@ -107,14 +118,14 @@
 
   function parseAnyDate(raw, hintYm = '') {
     const s = String(raw || '').trim();
-    if (!s) return { iso: hintYm ? `${hintYm}-01` : '', ym: hintYm };
+    if (!s) return { disp: '-', iso: hintYm ? `${hintYm}-01` : '', ym: hintYm };
 
     const gviz = s.match(/^Date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})\)/i);
     if (gviz) {
       const y = gviz[1];
       const m = String(Number(gviz[2]) + 1).padStart(2, '0');
       const d = String(Number(gviz[3])).padStart(2, '0');
-      return { iso: `${y}-${m}-${d}`, ym: `${y}-${m}` };
+      return { disp: `${d}/${m}/${y}`, iso: `${y}-${m}-${d}`, ym: `${y}-${m}` };
     }
 
     const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -122,7 +133,7 @@
       const y = iso[1];
       const m = iso[2].padStart(2, '0');
       const d = iso[3].padStart(2, '0');
-      return { iso: `${y}-${m}-${d}`, ym: `${y}-${m}` };
+      return { disp: `${d}/${m}/${y}`, iso: `${y}-${m}-${d}`, ym: `${y}-${m}` };
     }
 
     const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
@@ -135,10 +146,12 @@
       let d = p2;
       if (p1 > 12) { d = p1; m = p2; }
       else if (hintM && p2 === hintM && p1 !== hintM) { d = p1; m = p2; }
-      return { iso: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, ym: `${y}-${String(m).padStart(2, '0')}` };
+      const dd = String(d).padStart(2, '0');
+      const mm = String(m).padStart(2, '0');
+      return { disp: `${dd}/${mm}/${y}`, iso: `${y}-${mm}-${dd}`, ym: `${y}-${mm}` };
     }
 
-    return { iso: '', ym: hintYm };
+    return { disp: s, iso: '', ym: hintYm };
   }
 
   function countWorkingDaysMonToSat(year, month1Based, upToDay = null) {
@@ -189,7 +202,6 @@
       }
     };
 
-    // Sumber 1: Google Sheet Org System (Tab: Lvl)
     try {
       const gvizUrl = `https://docs.google.com/spreadsheets/d/${ROUTING_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
       const res = await fetch(gvizUrl, { cache: 'no-store' });
@@ -220,7 +232,6 @@
       }
     } catch (_) {}
 
-    // Sumber 2: D1 /api/org-structure
     if (Object.keys(dbState.orgByRegion).length === 0) {
       try {
         const res = await fetch('https://ktng.asia/api/org-structure');
@@ -232,7 +243,7 @@
   }
 
   // =========================================================================
-  // 3. LOADER 5 PILAR DATA (CUST DETAIL, DEP STOCK, CM EC, SALES, DISTRIBUTION)
+  // 3. LOADER 5 PILAR DATA (CUST DETAIL, DEP STOCK SHEET, CM EC, SALES, DIST)
   // =========================================================================
   async function loadCustDetailMaster() {
     if (dbState.masterOutlets.length > 0) return dbState.masterOutlets;
@@ -277,7 +288,6 @@
       const code = normalizeCodeKey(getFieldLoose(m, ['cust_code', 'customer_code', 'Customer Code', 'CUST_CODE', 'code', 'id'], '')) || `CUST_${idx}`;
       const name = toTitleCase(getFieldLoose(m, ['cust_name', 'customer_name', 'Customer Name', 'name', 'outlet_name'], '-'));
       const ch = normalizeChGroup(getFieldLoose(m, ['ch', 'CH', 'channel', 'Channel', 'outlet_type'], 'NON WS'));
-      const statusRaw = String(getFieldLoose(m, ['status', 'Status', 'active_status'], 'ACTIVE')).toUpperCase();
 
       return {
         wh,
@@ -285,69 +295,89 @@
         region: reg || '-',
         ch,
         custCode: code,
-        custName: name,
-        isInactiveMaster: statusRaw.includes('NON') || statusRaw.includes('INACTIVE') || statusRaw.includes('CLOSE')
+        custName: name
       };
     }).filter(Boolean);
 
     return dbState.masterOutlets;
   }
 
-  async function loadDepStockData() {
-    if (dbState.depStockRows.length > 0) return dbState.depStockRows;
+  // Ambil langsung dari Google Sheet Dep. Stock Status (Tab: depstokstatus)
+  async function loadDepStockData(forceRefresh = false) {
+    if (!forceRefresh && dbState.depStockRows.length > 0) return dbState.depStockRows;
 
-    let rawStock = [];
-    // 1. Cek jika modul Dep. Stock Status sudah memiliki data di memori
-    if (typeof window.__DEP_STOCK_CACHE__ === 'object' && Array.isArray(window.__DEP_STOCK_CACHE__.rows) && window.__DEP_STOCK_CACHE__.rows.length > 0) {
-      rawStock = window.__DEP_STOCK_CACHE__.rows;
-    }
+    const defaultHeaders = [
+      'Wh', 'Stock Date', 'Brand',
+      'Stock Pack PC 2026', 'Stock Pack PC 2027', 'Total Stock Pack',
+      'Bio PC 2026', 'Bio PC 2027', 'Total Stock Bio'
+    ];
 
-    // 2. Cek endpoint D1 / JSON lokal
-    if (rawStock.length === 0) {
-      for (const url of [
-        'https://ktng.asia/api/dep-stock',
-        'https://ktng.asia/api/stock',
-        'data/dep_stock.json',
-        './data/dep_stock.json',
-        '/qmaps/data/dep_stock.json'
-      ]) {
-        try {
-          const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}_t=${Date.now()}`);
-          if (!res.ok) continue;
-          const json = await res.json();
-          const list = Array.isArray(json) ? json : (json.records || json.rows || json.stock || json.data || []);
-          if (list.length > 0) {
-            rawStock = list;
-            break;
+    try {
+      const gvizUrl = `https://docs.google.com/spreadsheets/d/${DEP_STOCK_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(DEP_STOCK_TAB_NAME)}&headers=1&_t=${Date.now()}`;
+      const res = await fetch(gvizUrl, { cache: 'no-store' });
+      if (res.ok) {
+        const txt = await res.text();
+        const match = txt.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
+        if (match) {
+          const parsed = JSON.parse(match[1]);
+          const table = parsed.table || {};
+          const cols = table.cols || [];
+          const rows = table.rows || [];
+          const headersRef = cols.map((c, idx) => String(c.label || '').trim() || defaultHeaders[idx] || `Col_${idx}`);
+
+          const list = [];
+          let latestDt = '-';
+
+          for (let i = 0; i < rows.length; i++) {
+            const cells = rows[i].c || [];
+            const obj = {};
+            for (let j = 0; j < headersRef.length; j++) {
+              const cell = cells[j];
+              if (!cell) { obj[headersRef[j]] = ''; continue; }
+              if (j === 1) obj[headersRef[j]] = cell.f || cell.v || '';
+              else if (typeof cell.v === 'number') obj[headersRef[j]] = cell.v;
+              else obj[headersRef[j]] = cell.f ?? cell.v ?? '';
+            }
+
+            const rawWh = String(getFieldLoose(obj, ['Wh', 'Ws. Name', 'Warehouse', 'WH'], '')).trim();
+            if (!rawWh || rawWh.toUpperCase() === 'WH' || isExcludedKa(rawWh)) continue;
+
+            const wh = formatProperWh(rawWh);
+            if (!wh) continue;
+
+            const dtParsed = parseAnyDate(getFieldLoose(obj, ['Stock Date', 'Date'], ''));
+            if (dtParsed.disp !== '-' && latestDt === '-') latestDt = dtParsed.disp;
+
+            const brand = String(getFieldLoose(obj, ['Brand', 'SKU', 'Product'], '-')).trim();
+            const pack26 = parseNum(getFieldLoose(obj, ['Stock Pack PC 2026', 'Pack PC 2026'], 0));
+            const pack27 = parseNum(getFieldLoose(obj, ['Stock Pack PC 2027', 'Pack PC 2027'], 0));
+            const rawTotPack = parseNum(getFieldLoose(obj, ['Total Stock Pack', 'Total Pack'], 0));
+            const totPack = rawTotPack > 0 ? rawTotPack : (pack26 + pack27);
+
+            const bio26 = parseNum(getFieldLoose(obj, ['Bio PC 2026'], 0));
+            const bio27 = parseNum(getFieldLoose(obj, ['Bio PC 2027'], 0));
+            const rawTotBio = parseNum(getFieldLoose(obj, ['Total Stock Bio', 'Total Bio', 'Bio'], 0));
+            const totBio = rawTotBio > 0 ? rawTotBio : (bio26 + bio27);
+
+            list.push({
+              wh,
+              stockDate: dtParsed.disp,
+              brand,
+              brandKey: normalizeBrandKey(brand),
+              pack26,
+              pack27,
+              pack: totPack,
+              bio26,
+              bio27,
+              bio: totBio
+            });
           }
-        } catch (_) {}
+
+          dbState.depStockRows = list;
+          dbState.latestStockDate = latestDt;
+        }
       }
-    }
-
-    // 3. Cek Google Apps Script (?action=getDepStock)
-    if (rawStock.length === 0) {
-      try {
-        const apiUrl = (typeof state !== 'undefined' && state.customApiUrl) ? state.customApiUrl : FALLBACK_APPS_SCRIPT_URL;
-        const res = await fetch(`${apiUrl}?action=getDepStock&_t=${Date.now()}`);
-        const json = await res.json();
-        const list = Array.isArray(json) ? json : (json.records || json.rows || json.stock || json.data || []);
-        if (list.length > 0) rawStock = list;
-      } catch (_) {}
-    }
-
-    dbState.depStockRows = rawStock.map(item => {
-      const rawWh = getFieldLoose(item, ['wh', 'Wh', 'WH', 'warehouse', 'Ws. Name', 'depo', 'Depo', 'location'], '');
-      if (isExcludedKa(rawWh)) return null;
-      const wh = formatProperWh(rawWh);
-      if (!wh) return null;
-
-      const brand = String(getFieldLoose(item, ['brand', 'Brand', 'sku', 'SKU', 'item_name', 'product'], '-')).trim();
-      const factory = String(getFieldLoose(item, ['factory', 'FACTORY', 'principal'], 'TSPM')).trim().toUpperCase();
-      const pack = parseNum(getFieldLoose(item, ['qty_pack', 'stock_pack', 'pack', 'Pack', 'qty', 'Qty', 'closing_stock', 'ending_stock', 'saldo_akhir'], 0));
-      const bio = parseNum(getFieldLoose(item, ['bio', 'stock_bio', 'Bio'], 0)) || (pack * 0.0016);
-
-      return { wh, brand, factory, pack, bio };
-    }).filter(x => x && (x.pack > 0 || x.bio > 0));
+    } catch (_) {}
 
     return dbState.depStockRows;
   }
@@ -444,6 +474,7 @@
           }
 
           const dt = parseAnyDate(obj['Sales Date'], ym);
+          const brandName = String(obj['Brand'] || '-').trim();
           return {
             wh,
             ch: normalizeChGroup(obj['CH']),
@@ -452,7 +483,8 @@
             ym: dt.ym || ym,
             custCode: normalizeCodeKey(obj['Customer Code']),
             custName: toTitleCase(obj['Customer Name'] || '-'),
-            brand: String(obj['Brand'] || '-').trim(),
+            brand: brandName,
+            brandKey: normalizeBrandKey(brandName),
             factory: String(obj['FACTORY'] || 'TSPM').trim().toUpperCase(),
             fam: String(obj['FAM'] || '-').trim().toUpperCase(),
             qty: parseNum(obj['Sales Qty.']),
@@ -469,7 +501,7 @@
   }
 
   // =========================================================================
-  // 4. SUPER DATA ANALYSIS ENGINE (5 PILAR + CHANNEL + REGION + SALESMAN + SKU)
+  // 4. SUPER DATA ANALYSIS ENGINE (5 PILAR + PC 2026/2027 + MUTASI WH + ACTION PLAN)
   // =========================================================================
   function createWhChannelBucket(label, wh, ch, rowType) {
     return {
@@ -490,7 +522,11 @@
       cm: 0,
       ec: 0,
       cmVolPack: 0,
+      stockPack26: 0,
+      stockPack27: 0,
       stockPack: 0,
+      stockBio26: 0,
+      stockBio27: 0,
       stockBio: 0
     };
   }
@@ -536,6 +572,7 @@
     const salesmanAcc = {};
     const brandAcc = {};
     const prevBrandBio = {};
+    const whBrandStockMatrix = {}; // Untuk deteksi mutasi stok antar WH
 
     const ensureRegion = (wh, reg, ch) => {
       const k = `${wh}||${reg}||${ch}`;
@@ -579,6 +616,26 @@
       return salesmanAcc[k];
     };
 
+    const ensureBrand = (bKey, bLabel, factory = 'TSPM', fam = '-') => {
+      if (!brandAcc[bKey]) {
+        brandAcc[bKey] = {
+          brandKey: bKey,
+          brand: bLabel,
+          factory,
+          fam,
+          isNpl: !prevBrandBio[bKey],
+          currBio: 0,
+          currPack: 0,
+          outlets: new Set(),
+          stockPack26: 0,
+          stockPack27: 0,
+          stockPack: 0,
+          stockBio: 0
+        };
+      }
+      return brandAcc[bKey];
+    };
+
     // 1. Master Customer Inquiry
     mOut.forEach(o => {
       if (whTree[o.wh]) {
@@ -603,8 +660,8 @@
       if (s.region && s.region !== '-') {
         ensureRegion(s.wh, s.region, s.ch).histBio += s.bio;
       }
-      if (s.brand && s.brand !== '-') {
-        prevBrandBio[s.brand] = (prevBrandBio[s.brand] || 0) + s.bio;
+      if (s.brandKey) {
+        prevBrandBio[s.brandKey] = (prevBrandBio[s.brandKey] || 0) + s.bio;
       }
     });
 
@@ -637,22 +694,18 @@
         if (s.custCode) rg.activeOutlets.add(s.custCode);
       }
 
-      if (s.brand && s.brand !== '-') {
-        if (!brandAcc[s.brand]) {
-          brandAcc[s.brand] = {
-            brand: s.brand,
-            factory: s.factory,
-            fam: s.fam,
-            isNpl: !prevBrandBio[s.brand],
-            currBio: 0,
-            currPack: 0,
-            outlets: new Set(),
-            stockPack: 0
-          };
+      if (s.brandKey) {
+        const br = ensureBrand(s.brandKey, s.brand, s.factory, s.fam);
+        br.currBio += s.bio;
+        br.currPack += s.qty;
+        if (s.custCode) br.outlets.add(s.custCode);
+
+        const wbKey = `${s.wh}||${s.brandKey}`;
+        if (!whBrandStockMatrix[wbKey]) {
+          whBrandStockMatrix[wbKey] = { wh: s.wh, brand: s.brand, brandKey: s.brandKey, currBio: 0, currPack: 0, stockBio: 0, stockPack: 0 };
         }
-        brandAcc[s.brand].currBio += s.bio;
-        brandAcc[s.brand].currPack += s.qty;
-        if (s.custCode) brandAcc[s.brand].outlets.add(s.custCode);
+        whBrandStockMatrix[wbKey].currBio += s.bio;
+        whBrandStockMatrix[wbKey].currPack += s.qty;
       }
     });
 
@@ -688,33 +741,40 @@
       sm.days += 1;
     });
 
-    // 5. Dep. Stock Status
+    // 5. Dep. Stock Status (PC 2026, PC 2027, Total Pack & Bio)
     dStk.forEach(st => {
       if (whTree[st.wh]) {
+        whTree[st.wh].main.stockPack26 += st.pack26;
+        whTree[st.wh].main.stockPack27 += st.pack27;
         whTree[st.wh].main.stockPack += st.pack;
+        whTree[st.wh].main.stockBio26 += st.bio26;
+        whTree[st.wh].main.stockBio27 += st.bio27;
         whTree[st.wh].main.stockBio += st.bio;
       }
+      grandTree.main.stockPack26 += st.pack26;
+      grandTree.main.stockPack27 += st.pack27;
       grandTree.main.stockPack += st.pack;
+      grandTree.main.stockBio26 += st.bio26;
+      grandTree.main.stockBio27 += st.bio27;
       grandTree.main.stockBio += st.bio;
 
-      if (st.brand && st.brand !== '-') {
-        if (!brandAcc[st.brand]) {
-          brandAcc[st.brand] = {
-            brand: st.brand,
-            factory: st.factory,
-            fam: '-',
-            isNpl: false,
-            currBio: 0,
-            currPack: 0,
-            outlets: new Set(),
-            stockPack: 0
-          };
+      if (st.brandKey) {
+        const br = ensureBrand(st.brandKey, st.brand, st.factory, '-');
+        br.stockPack26 += st.pack26;
+        br.stockPack27 += st.pack27;
+        br.stockPack += st.pack;
+        br.stockBio += st.bio;
+
+        const wbKey = `${st.wh}||${st.brandKey}`;
+        if (!whBrandStockMatrix[wbKey]) {
+          whBrandStockMatrix[wbKey] = { wh: st.wh, brand: st.brand, brandKey: st.brandKey, currBio: 0, currPack: 0, stockBio: 0, stockPack: 0 };
         }
-        brandAcc[st.brand].stockPack += st.pack;
+        whBrandStockMatrix[wbKey].stockBio += st.bio;
+        whBrandStockMatrix[wbKey].stockPack += st.pack;
       }
     });
 
-    // Hitung Hari Kerja Senin-Sabtu untuk Predictive EOM
+    // Hitung Hari Kerja Senin-Sabtu untuk Predictive EOM & DOI
     const [yr, mo] = targetYm.split('-').map(Number);
     const maxIso = curS.reduce((mx, r) => (r.iso > mx ? r.iso : mx), `${targetYm}-01`);
     const curDay = Number(maxIso.slice(8, 10)) || 15;
@@ -798,7 +858,7 @@
     const totalMasterAll = Math.max(grandFinal.masterCnt, grandFinal.activeCnt, 1);
     const brandRows = Object.values(brandAcc)
       .map(b => {
-        const histBio = prevBrandBio[b.brand] || 0;
+        const histBio = prevBrandBio[b.brandKey] || 0;
         const predBio = elapsedWd >= totalWd ? b.currBio : ((b.currBio / safeElapsedWd) * totalWd);
         const distPct = (b.outlets.size / totalMasterAll) * 100;
         const avgDailyPack = b.currPack / safeElapsedWd;
@@ -814,6 +874,38 @@
       })
       .sort((a, b) => (a.isNpl === b.isNpl ? b.currBio - a.currBio : (a.isNpl ? -1 : 1)));
 
+    // Deteksi Rekomendasi Mutasi Stok Antar WH
+    const brandGroups = {};
+    Object.values(whBrandStockMatrix).forEach(item => {
+      if (!brandGroups[item.brandKey]) brandGroups[item.brandKey] = [];
+      const avgDailyPack = item.currPack / safeElapsedWd;
+      const coverWd = avgDailyPack > 0 ? (item.stockPack / avgDailyPack) : (item.stockPack > 0 ? 99 : 0);
+      brandGroups[item.brandKey].push({ ...item, avgDailyPack, coverWd });
+    });
+
+    const mutationRecommendations = [];
+    Object.values(brandGroups).forEach(items => {
+      const deficits = items.filter(x => x.avgDailyPack > 0 && x.coverWd <= 7).sort((a, b) => a.coverWd - b.coverWd);
+      const donors = items.filter(x => x.coverWd >= 14 && x.stockPack > 0).sort((a, b) => b.coverWd - a.coverWd);
+      deficits.forEach(def => {
+        const don = donors.find(d => d.wh !== def.wh);
+        if (don) {
+          const neededPack = Math.round(Math.max(50, (def.avgDailyPack * 10) - def.stockPack));
+          const movablePack = Math.min(neededPack, Math.round(don.stockPack * 0.4));
+          if (movablePack >= 50) {
+            mutationRecommendations.push({
+              brand: def.brand,
+              fromWh: don.wh,
+              fromCover: don.coverWd >= 99 ? 'Slow/Idle' : `${don.coverWd.toFixed(1)} WD`,
+              toWh: def.wh,
+              toCover: `${def.coverWd.toFixed(1)} WD`,
+              pack: movablePack
+            });
+          }
+        }
+      });
+    });
+
     // Risk Mitigation & Opportunity Analysis
     const risks = [];
     const opportunities = [];
@@ -823,9 +915,9 @@
         risks.push({
           level: 'CRITICAL',
           area: w.wh,
-          pillar: 'Dep. Stock',
-          issue: `Ketahanan stok (DOI) ${w.wh} hanya ${w.doiDays.toFixed(1)} hari (${Math.round(w.stockPack).toLocaleString('id-ID')} Pack).`,
-          mitigation: `Segera terbitkan DO / mutasi stok ke ${w.wh} sebelum terjadi Out-of-Stock.`
+          pillar: 'Dep. Stock Status',
+          issue: `Ketahanan stok (DOI) ${w.wh} hanya ${w.doiDays.toFixed(1)} hari (${Math.round(w.stockPack).toLocaleString('id-ID')} Pack | ${w.stockBio.toFixed(2)} Bio).`,
+          mitigation: `Segera terbitkan DO / mutasi stok masuk ke ${w.wh} sebelum terjadi Out-of-Stock.`
         });
       }
       if (w.pctEc > 0 && w.pctEc < 82) {
@@ -834,7 +926,7 @@
           area: w.wh,
           pillar: 'CM EC Report',
           issue: `Strike Rate (%EC) ${w.wh} berada di ${w.pctEc.toFixed(1)}% (CM ${w.cm.toLocaleString('id-ID')} vs EC ${w.ec.toLocaleString('id-ID')}).`,
-          mitigation: `Lakukan coaching rute pada SR dengan %EC < 75% dan fokus konversi kunjungan CM menjadi order.`
+          mitigation: `Lakukan coaching rute pada SR dengan %EC < 75% untuk mengonversi kunjungan CM menjadi order.`
         });
       }
       if (w.masterCnt > 0 && w.activePct < 65) {
@@ -842,7 +934,7 @@
           level: 'MEDIUM',
           area: w.wh,
           pillar: 'Cust & Distribution',
-          issue: `Outlet Active ${w.wh} baru ${w.activePct.toFixed(1)}% (${w.masterCnt - w.activeCnt} outlet belum order).`,
+          issue: `Outlet Active ${w.wh} baru ${w.activePct.toFixed(1)}% (${(w.masterCnt - w.activeCnt).toLocaleString('id-ID')} outlet dormant).`,
           mitigation: `Distribusikan daftar outlet pasif per Region untuk kunjungan reaktivasi minggu ini.`
         });
       }
@@ -857,14 +949,14 @@
       }
     });
 
-    const lowEcSalesmen = salesmanRows.filter(s => s.cm >= 50 && s.pctEc < 70).slice(0, 3);
-    if (lowEcSalesmen.length > 0) {
+    if (mutationRecommendations.length > 0) {
+      const topM = mutationRecommendations[0];
       risks.push({
-        level: 'MEDIUM',
-        area: 'Field Force (SR)',
-        pillar: 'CM EC Productivity',
-        issue: `${lowEcSalesmen.length} SR memiliki konversi EC rendah: ${lowEcSalesmen.map(s => `${s.empName} [${s.region}] (${s.pctEc.toFixed(1)}%)`).join(', ')}.`,
-        mitigation: `Lakukan joint-visit supervisor pada rute SR tersebut untuk mengecek ketersediaan stok & harga jual outlet.`
+        level: 'HIGH',
+        area: `${topM.fromWh} → ${topM.toWh}`,
+        pillar: 'Stock Imbalance',
+        issue: `Ketimpangan stok SKU ${topM.brand}: ${topM.toWh} kritis (${topM.toCover}), sedangkan ${topM.fromWh} berlebih (${topM.fromCover}).`,
+        mitigation: `Eksekusi mutasi antar-gudang ${topM.brand} sebanyak ~${topM.pack.toLocaleString('id-ID')} Pack dari ${topM.fromWh} ke ${topM.toWh}.`
       });
     }
 
@@ -895,7 +987,7 @@
       area: 'Amo Banjarmasin',
       pillar: 'Portfolio & Channel Mix',
       potential: `Kontribusi TSPM mencapai ${tspmShare.toFixed(1)}% (${grandFinal.tspmBio.toFixed(2)} Bio) vs Partner ${(100 - tspmShare).toFixed(1)}% (${grandFinal.partnerBio.toFixed(2)} Bio).`,
-      actionPlan: `Kunci stok & kredit limit outlet WS utama sembari menjaga pemerataan distribusi ritel NON WS.`
+      actionPlan: `Kunci stok PC 2026/2027 & limit kredit outlet WS utama sembari menjaga pemerataan distribusi ritel NON WS.`
     });
 
     return {
@@ -909,6 +1001,7 @@
       regionRows,
       salesmanRows,
       brandRows,
+      mutationRecommendations,
       risks,
       opportunities
     };
@@ -979,7 +1072,7 @@
       <!-- Prompt Awal Sebelum Run Analysis -->
       <div id="sumDbPromptBox" class="flex-1 bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-2 p-6 text-center text-slate-600">
         <span class="text-[13px] font-extrabold text-[#0F294A]">🧠 Master Data Science Engine Siap Dijalankan</span>
-        <span class="text-[11px] max-w-xl">Pilih <b>Periode</b>, <b>WH</b>, dan <b>Channel</b> di atas lalu klik <b>Run Super Analysis</b> untuk menampilkan analisis lengkap <b>Historical → Current → Predictive</b>, rincian per <b>WH / Channel / Region / Salesman / Brand &amp; Stock</b>, serta <b>Mitigasi Risiko &amp; Take Decision Plan</b>.</span>
+        <span class="text-[11px] max-w-xl">Pilih <b>Periode</b>, <b>WH</b>, dan <b>Channel</b> di atas lalu klik <b>Run Super Analysis</b> untuk menampilkan analisis lengkap <b>Historical → Current → Predictive</b>, rincian per <b>WH / Channel / Region / Salesman / Brand &amp; Dep. Stock (PC 2026 &amp; PC 2027)</b>, serta <b>Mitigasi Risiko &amp; Take Decision Plan</b>.</span>
       </div>
 
       <!-- Kontainer Hasil Super Analysis -->
@@ -1013,24 +1106,26 @@
         <!-- PANEL 1: EXECUTIVE WH + CH + RISK & DECISION -->
         <div id="sumDbPanel_exec" class="sumdb-panel flex-1 overflow-y-auto space-y-2 pr-0.5">
           <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs">
-            <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold">
-              INTEGRATED TRAJECTORY PER WH &amp; CHANNEL (WS / NON WS): HISTORICAL • CURRENT • PREDICTIVE EOM
+            <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
+              <span>INTEGRATED TRAJECTORY PER WH &amp; CHANNEL (WS / NON WS): HISTORICAL • CURRENT • PREDICTIVE EOM</span>
+              <span id="sumDbStockDateTag" class="text-amber-300 font-mono text-[10px]">Stock Date: -</span>
             </div>
             <div class="w-full overflow-x-auto lg:overflow-x-hidden">
               <table class="w-full table-fixed border-collapse text-[10px]">
                 <thead class="bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">
                   <tr>
-                    <th style="width:14%;" class="px-1.5 py-1 border-r border-slate-300 text-left">WH / Channel</th>
-                    <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-right">Master Cust</th>
-                    <th style="width:7.5%;" class="px-1 py-1 border-r border-slate-300 text-right">% Active</th>
-                    <th style="width:7.5%;" class="px-1 py-1 border-r border-slate-300 text-right">% CM</th>
-                    <th style="width:7.5%;" class="px-1 py-1 border-r border-slate-300 text-right">% EC</th>
-                    <th style="width:7.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Dropsize</th>
-                    <th style="width:8.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Stock (Pack)</th>
-                    <th style="width:6.5%;" class="px-1 py-1 border-r border-slate-300 text-right">DOI</th>
-                    <th style="width:10%;" class="px-1 py-1 border-r border-slate-300 text-right">Historical Bio</th>
-                    <th style="width:10%;" class="px-1 py-1 border-r border-slate-300 text-right">Current Bio</th>
-                    <th style="width:13%;" class="px-1.5 py-1 text-right bg-[#1E3A5F] text-amber-300">Predictive EOM</th>
+                    <th style="width:13%;" class="px-1.5 py-1 border-r border-slate-300 text-left">WH / Channel</th>
+                    <th style="width:7.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Master Cust</th>
+                    <th style="width:7%;" class="px-1 py-1 border-r border-slate-300 text-right">% Active</th>
+                    <th style="width:7%;" class="px-1 py-1 border-r border-slate-300 text-right">% CM</th>
+                    <th style="width:7%;" class="px-1 py-1 border-r border-slate-300 text-right">% EC</th>
+                    <th style="width:7%;" class="px-1 py-1 border-r border-slate-300 text-right">Dropsize</th>
+                    <th style="width:9.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Stock (Pack)</th>
+                    <th style="width:7%;" class="px-1 py-1 border-r border-slate-300 text-right">Stock Bio</th>
+                    <th style="width:6%;" class="px-1 py-1 border-r border-slate-300 text-right">DOI</th>
+                    <th style="width:9.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Historical Bio</th>
+                    <th style="width:9.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Current Bio</th>
+                    <th style="width:10%;" class="px-1.5 py-1 text-right bg-[#1E3A5F] text-amber-300">Predictive EOM</th>
                   </tr>
                 </thead>
                 <tbody id="sumDbTrajectoryBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
@@ -1111,25 +1206,26 @@
           </div>
         </div>
 
-        <!-- PANEL 4: BRAND, DISTRIBUTION & DEP. STOCK -->
+        <!-- PANEL 4: BRAND, DISTRIBUTION & DEP. STOCK (PC 2026 & PC 2027) -->
         <div id="sumDbPanel_brand" class="sumdb-panel hidden flex-1 bg-white border border-slate-300 rounded-xs overflow-hidden flex-col">
           <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold shrink-0">
-            BRAND PERFORMANCE, DISTRIBUTION COVERAGE &amp; DEP. STOCK DOI
+            BRAND PERFORMANCE, DISTRIBUTION COVERAGE &amp; DEP. STOCK (PC 2026 • PC 2027 • DOI)
           </div>
           <div class="flex-1 overflow-y-auto overflow-x-auto lg:overflow-x-hidden">
             <table class="w-full table-fixed border-collapse text-[10px]">
               <thead class="sticky top-0 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">
                 <tr>
-                  <th style="width:22%;" class="px-1.5 py-1 border-r border-slate-300 text-left">Brand / SKU</th>
-                  <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-center">Status</th>
-                  <th style="width:9%;" class="px-1 py-1 border-r border-slate-300 text-center">Factory</th>
-                  <th style="width:9%;" class="px-1 py-1 border-r border-slate-300 text-right">Active Outlet</th>
-                  <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-right">% Dist</th>
-                  <th style="width:9%;" class="px-1 py-1 border-r border-slate-300 text-right">Sales (Pack)</th>
-                  <th style="width:9%;" class="px-1 py-1 border-r border-slate-300 text-right">Stock (Pack)</th>
-                  <th style="width:7%;" class="px-1 py-1 border-r border-slate-300 text-right">DOI</th>
-                  <th style="width:9%;" class="px-1 py-1 border-r border-slate-300 text-right">Hist. Bio</th>
-                  <th style="width:10%;" class="px-1.5 py-1 text-right">Curr / Pred Bio</th>
+                  <th style="width:19%;" class="px-1.5 py-1 border-r border-slate-300 text-left">Brand / SKU</th>
+                  <th style="width:6.5%;" class="px-1 py-1 border-r border-slate-300 text-center">Status</th>
+                  <th style="width:7.5%;" class="px-1 py-1 border-r border-slate-300 text-center">Factory</th>
+                  <th style="width:7%;" class="px-1 py-1 border-r border-slate-300 text-right">% Dist</th>
+                  <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-right">Sales (Pk)</th>
+                  <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-right">Stock PC26</th>
+                  <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-right">Stock PC27</th>
+                  <th style="width:8.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Total Stock</th>
+                  <th style="width:6.5%;" class="px-1 py-1 border-r border-slate-300 text-right">DOI</th>
+                  <th style="width:9.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Hist. Bio</th>
+                  <th style="width:11.5%;" class="px-1.5 py-1 text-right">Curr / Pred Bio</th>
                 </tr>
               </thead>
               <tbody id="sumDbBrandBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
@@ -1168,6 +1264,7 @@
     } = res;
 
     document.getElementById('sumDbWdBadge').textContent = `Periode: ${targetYm} vs ${prevYm} • Hari Kerja: ${elapsedWd}/${totalWd}`;
+    document.getElementById('sumDbStockDateTag').textContent = `Stock Date: ${dbState.latestStockDate} (PC 2026 & PC 2027)`;
 
     // 1. 5 Pilar Scorecard
     const cards = [
@@ -1181,7 +1278,7 @@
       {
         title: '2. DEP. STOCK STATUS',
         main: `${Math.round(grandFinal.stockPack).toLocaleString('id-ID')} Pack`,
-        sub: grandFinal.stockPack > 0 ? `Ketahanan Stok (DOI): ${grandFinal.doiDays.toFixed(1)} Hari` : 'Data stok depo belum terisi di API',
+        sub: `${grandFinal.stockBio.toFixed(2)} Bio (PC26: ${Math.round(grandFinal.stockPack26).toLocaleString('id-ID')} | PC27: ${Math.round(grandFinal.stockPack27).toLocaleString('id-ID')}) • DOI ${grandFinal.doiDays.toFixed(1)}d`,
         border: grandFinal.stockPack > 0 && grandFinal.doiDays < 7 ? 'border-rose-500' : 'border-indigo-500',
         accent: grandFinal.stockPack > 0 && grandFinal.doiDays < 7 ? 'text-rose-700' : 'text-indigo-700'
       },
@@ -1212,7 +1309,7 @@
       <div class="bg-white border-l-4 ${c.border} border border-slate-300 rounded-xs p-2 shadow-2xs">
         <div class="text-[9.5px] font-extrabold text-slate-500 uppercase">${c.title}</div>
         <div class="text-[15.5px] font-black ${c.accent} mt-0.5">${c.main}</div>
-        <div class="text-[10px] font-semibold text-slate-600 mt-0.5 truncate" title="${c.sub}">${c.sub}</div>
+        <div class="text-[9.5px] font-semibold text-slate-600 mt-0.5 truncate" title="${c.sub}">${c.sub}</div>
       </div>
     `).join('');
 
@@ -1241,7 +1338,8 @@
         labelHtml = `<span class="px-1.5 py-0.2 rounded-xs border text-[9px] font-bold ${bCls}">${r.label}</span>`;
       }
 
-      const stockDisplay = (isWhCh || isGrandCh) ? '-' : Math.round(r.stockPack).toLocaleString('id-ID');
+      const stockPackDisplay = (isWhCh || isGrandCh) ? '-' : Math.round(r.stockPack).toLocaleString('id-ID');
+      const stockBioDisplay = (isWhCh || isGrandCh) ? '-' : r.stockBio.toFixed(2);
       const doiDisplay = (!isWhCh && !isGrandCh && r.stockPack > 0) ? `${r.doiDays.toFixed(1)}d` : '-';
       const predCls = isGrand ? 'text-amber-300 bg-[#173863]' : (isGrandCh ? 'text-amber-200' : 'bg-sky-50/80 font-extrabold');
 
@@ -1253,7 +1351,8 @@
           <td class="px-1 py-1 border-r ${borderCls} text-right">${r.pctCm.toFixed(1)}%</td>
           <td class="px-1 py-1 border-r ${borderCls} text-right">${r.pctEc.toFixed(1)}%</td>
           <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${r.dropsize.toFixed(1)}</td>
-          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${stockDisplay}</td>
+          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${stockPackDisplay}</td>
+          <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${stockBioDisplay}</td>
           <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${doiDisplay}</td>
           <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${r.histBio.toFixed(2)}</td>
           <td class="px-1 py-1 border-r ${borderCls} text-right font-mono">${r.currBio.toFixed(2)}</td>
@@ -1322,7 +1421,7 @@
       </tr>
     `).join('');
 
-    // 6. Panel 4: Brand, Distribution & Dep. Stock
+    // 6. Panel 4: Brand, Distribution & Dep. Stock (PC 2026 & PC 2027)
     document.getElementById('sumDbBrandBody').innerHTML = brandRows.map((b, i) => `
       <tr class="${i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/60">
         <td class="px-1.5 py-1 border-r border-slate-200 font-bold text-slate-900 truncate">${b.brand}</td>
@@ -1330,11 +1429,12 @@
           <span class="px-1.5 py-0.2 rounded-xs text-[8.5px] font-extrabold ${b.isNpl ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-700'}">${b.isNpl ? 'NPL' : 'Existing'}</span>
         </td>
         <td class="px-1 py-1 border-r border-slate-200 text-center font-semibold">${b.factory}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${b.outletCnt.toLocaleString('id-ID')}</td>
         <td class="px-1 py-1 border-r border-slate-200 text-right font-bold text-sky-700">${b.distPct.toFixed(1)}%</td>
         <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(b.currPack).toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(b.stockPack).toLocaleString('id-ID')}</td>
-        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${b.stockPack > 0 ? b.doiDays.toFixed(1) + 'd' : '-'}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(b.stockPack26).toLocaleString('id-ID')}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(b.stockPack27).toLocaleString('id-ID')}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono font-bold">${Math.round(b.stockPack).toLocaleString('id-ID')}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-right font-mono ${b.stockPack > 0 && b.doiDays < 7 ? 'text-rose-600 font-extrabold' : ''}">${b.stockPack > 0 ? b.doiDays.toFixed(1) + 'd' : '-'}</td>
         <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${b.histBio.toFixed(2)}</td>
         <td class="px-1.5 py-1 text-right font-mono font-bold text-[#1E3A5F]">${b.currBio.toFixed(2)} / ${b.predBio.toFixed(2)}</td>
       </tr>
@@ -1361,7 +1461,6 @@
       const [y, m] = targetYm.split('-').map(Number);
       const prevYm = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 
-      // Muat Sales terlebih dahulu agar fallback Region -> WH terisi sebelum CM EC & Cust Detail diproses
       const [currentSales, prevSales] = await Promise.all([
         loadSalesManifestAndMonth(targetYm),
         loadSalesManifestAndMonth(prevYm)
@@ -1370,7 +1469,7 @@
       const [cmEcRows, masterOutlets, depStockRows] = await Promise.all([
         loadCmEcData(),
         loadCustDetailMaster(),
-        loadDepStockData()
+        loadDepStockData(true)
       ]);
 
       const whFilter = document.getElementById('sumDbFilterWh')?.value || 'ALL';
@@ -1419,7 +1518,7 @@
 
     const lines = [
       '=== 1. EXECUTIVE SUMMARY BY WH & CHANNEL ===',
-      ['WH / Channel', 'Master Cust', '% Active', '% CM', '% EC', 'Dropsize', 'Stock Pack', 'DOI Days', 'Historical Bio', 'Current Bio', 'Predictive EOM Bio'].join(','),
+      ['WH / Channel', 'Master Cust', '% Active', '% CM', '% EC', 'Dropsize', 'Stock Pack', 'Stock Bio', 'DOI Days', 'Historical Bio', 'Current Bio', 'Predictive EOM Bio'].join(','),
       ...flatTrajectoryRows.map(r => [
         `"${r.csvLabel || r.label}"`,
         r.masterCnt,
@@ -1428,6 +1527,7 @@
         `"${r.pctEc.toFixed(1)}%"`,
         r.dropsize.toFixed(1),
         Math.round(r.stockPack),
+        r.stockBio.toFixed(2),
         r.doiDays.toFixed(1),
         r.histBio.toFixed(2),
         r.currBio.toFixed(2),
@@ -1448,9 +1548,9 @@
       ['Warehouse', 'Region', 'NIK', 'Employee Name', 'Outlet Tetap', 'CM', '% CM', 'EC', '% EC', 'Vol Pack', 'Dropsize'].join(','),
       ...salesmanRows.map(s => [`"${s.wh}"`, `"${s.region}"`, `"${s.nik}"`, `"${s.empName}"`, Math.round(s.tetap), Math.round(s.cm), `"${s.pctCm.toFixed(1)}%"`, Math.round(s.ec), `"${s.pctEc.toFixed(1)}%"`, Math.round(s.volPack), s.dropsize.toFixed(1)].join(',')),
       '',
-      '=== 6. BRAND & DEP STOCK ===',
-      ['Brand', 'Status', 'Factory', 'Active Outlet', '% Dist', 'Sales Pack', 'Stock Pack', 'DOI', 'Hist Bio', 'Curr Bio', 'Pred Bio'].join(','),
-      ...brandRows.map(b => [`"${b.brand}"`, b.isNpl ? 'NPL' : 'Existing', `"${b.factory}"`, b.outletCnt, `"${b.distPct.toFixed(1)}%"`, Math.round(b.currPack), Math.round(b.stockPack), b.doiDays.toFixed(1), b.histBio.toFixed(2), b.currBio.toFixed(2), b.predBio.toFixed(2)].join(','))
+      '=== 6. BRAND & DEP STOCK (PC 2026 & PC 2027) ===',
+      ['Brand', 'Status', 'Factory', '% Dist', 'Sales Pack', 'Stock PC 2026', 'Stock PC 2027', 'Total Stock Pack', 'DOI', 'Hist Bio', 'Curr Bio', 'Pred Bio'].join(','),
+      ...brandRows.map(b => [`"${b.brand}"`, b.isNpl ? 'NPL' : 'Existing', `"${b.factory}"`, `"${b.distPct.toFixed(1)}%"`, Math.round(b.currPack), Math.round(b.stockPack26), Math.round(b.stockPack27), Math.round(b.stockPack), b.doiDays.toFixed(1), b.histBio.toFixed(2), b.currBio.toFixed(2), b.predBio.toFixed(2)].join(','))
     ];
 
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });

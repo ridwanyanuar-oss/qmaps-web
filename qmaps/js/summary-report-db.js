@@ -1,13 +1,8 @@
 // =========================================================================
 // QMAPS MODULE: REPORT MNT. -> SUMMARY REPORT (DB) [SUPER DATA ANALYSIS]
 // File: qmaps/js/summary-report-db.js
-// Integrasi Penuh 5 Modul:
-//   1. Cust Detail Inquiry (API Customers + state.outlets)
-//   2. Dep. Stock Status (Live Google Sheet: depstokstatus - PC 2026 & PC 2027)
-//   3. CM EC Report (Live Google Sheet: Sheet1)
-//   4. Sales Detail View (sales_manifest.json + sales_YYYY-MM.json)
-//   5. Distribution Detail View (Penetration, NPL vs Existing, Active Outlet)
-// Master Leveling: Org System Proper Case (Amo -> WH -> Channel -> Region -> Salesman)
+// Filter: WH | CH | Brand | Start Date | End Date
+// Integrasi 5 Modul: Cust Detail + Dep Stock + CM EC + Sales Detail + Distribution
 // =========================================================================
 (function () {
   window.__QMAPS_SUMMARY_REPORT_DB_LOADED__ = true;
@@ -33,6 +28,7 @@
     cmEcRows: [],
     depStockRows: [],
     latestStockDate: '-',
+    brandOptions: [],
     analysisResult: null
   };
 
@@ -154,6 +150,33 @@
     return { disp: s, iso: '', ym: hintYm };
   }
 
+  function shiftDateIsoPrevMonth(isoStr) {
+    if (!isoStr || isoStr.length < 10) return isoStr;
+    const [y, m, d] = isoStr.split('-').map(Number);
+    const prevY = m === 1 ? y - 1 : y;
+    const prevM = m === 1 ? 12 : m - 1;
+    const maxDay = new Date(prevY, prevM, 0).getDate();
+    const safeD = Math.min(d, maxDay);
+    return `${prevY}-${String(prevM).padStart(2, '0')}-${String(safeD).padStart(2, '0')}`;
+  }
+
+  function getMonthKeysInRange(startIso, endIso) {
+    const sYm = startIso.slice(0, 7);
+    const eYm = endIso.slice(0, 7);
+    const [sY, sM] = sYm.split('-').map(Number);
+    const [eY, eM] = eYm.split('-').map(Number);
+    const list = [];
+    let y = sY;
+    let m = sM;
+    while (y < eY || (y === eY && m <= eM)) {
+      list.push(`${y}-${String(m).padStart(2, '0')}`);
+      m++;
+      if (m > 12) { m = 1; y++; }
+      if (list.length > 36) break;
+    }
+    return list;
+  }
+
   function countWorkingDaysMonToSat(year, month1Based, upToDay = null) {
     const daysInMonth = new Date(year, month1Based, 0).getDate();
     const limit = upToDay !== null ? Math.min(daysInMonth, Math.max(1, upToDay)) : daysInMonth;
@@ -162,6 +185,19 @@
       if (new Date(year, month1Based - 1, d).getDay() !== 0) wd++;
     }
     return { wd, daysInMonth };
+  }
+
+  function countWorkingDaysBetweenIso(startIso, endIso) {
+    const s = new Date(`${startIso}T00:00:00`);
+    const e = new Date(`${endIso}T00:00:00`);
+    if (!Number.isFinite(s.getTime()) || !Number.isFinite(e.getTime()) || e < s) return 1;
+    let wd = 0;
+    const cur = new Date(s);
+    while (cur <= e) {
+      if (cur.getDay() !== 0) wd++;
+      cur.setDate(cur.getDate() + 1);
+    }
+    return Math.max(1, wd);
   }
 
   // =========================================================================
@@ -243,7 +279,7 @@
   }
 
   // =========================================================================
-  // 3. LOADER 5 PILAR DATA (CUST DETAIL, DEP STOCK SHEET, CM EC, SALES, DIST)
+  // 3. LOADER 5 PILAR DATA & POPULATE FILTER BRAND
   // =========================================================================
   async function loadCustDetailMaster() {
     if (dbState.masterOutlets.length > 0) return dbState.masterOutlets;
@@ -302,7 +338,6 @@
     return dbState.masterOutlets;
   }
 
-  // Ambil langsung dari Google Sheet Dep. Stock Status (Tab: depstokstatus)
   async function loadDepStockData(forceRefresh = false) {
     if (!forceRefresh && dbState.depStockRows.length > 0) return dbState.depStockRows;
 
@@ -500,8 +535,34 @@
     return [];
   }
 
+  function populateSumDbBrandDropdown(salesRows, stockRows) {
+    const brandMap = {};
+    (salesRows || []).forEach(r => {
+      if (r.brand && r.brand !== '-' && !brandMap[r.brandKey]) {
+        brandMap[r.brandKey] = r.brand;
+      }
+    });
+    (stockRows || []).forEach(s => {
+      if (s.brand && s.brand !== '-' && !brandMap[s.brandKey]) {
+        brandMap[s.brandKey] = s.brand;
+      }
+    });
+
+    const sortedBrands = Object.entries(brandMap)
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([k, label]) => ({ key: k, label }));
+
+    dbState.brandOptions = sortedBrands;
+    const sel = document.getElementById('sumDbFilterBrand');
+    if (!sel) return;
+    const curVal = sel.value;
+    sel.innerHTML = `<option value="ALL">ALL (Semua Brand)</option>` +
+      sortedBrands.map(b => `<option value="${b.key}">${b.label}</option>`).join('');
+    if (sortedBrands.some(b => b.key === curVal)) sel.value = curVal;
+  }
+
   // =========================================================================
-  // 4. SUPER DATA ANALYSIS ENGINE (5 PILAR + PC 2026/2027 + MUTASI WH + ACTION PLAN)
+  // 4. SUPER DATA ANALYSIS ENGINE (START/END DATE + WH + CH + BRAND)
   // =========================================================================
   function createWhChannelBucket(label, wh, ch, rowType) {
     return {
@@ -532,19 +593,40 @@
   }
 
   function runSuperSynthesisEngine(params) {
-    const { targetYm, prevYm, whFilter, chFilter, currentSales, prevSales, cmEcRows, masterOutlets, depStockRows } = params;
+    const {
+      startIso, endIso, prevStartIso, prevEndIso,
+      whFilter, chFilter, brandFilterKey, brandFilterLabel,
+      currentSalesPool, prevSalesPool, cmEcRows, masterOutlets, depStockRows
+    } = params;
 
-    const filterRow = (r) => {
+    const filterBase = (r) => {
       if (whFilter !== 'ALL' && r.wh !== whFilter) return false;
       if (chFilter !== 'ALL' && r.ch !== chFilter) return false;
       return true;
     };
 
-    const curS = currentSales.filter(filterRow);
-    const prvS = prevSales.filter(filterRow);
-    const curCm = cmEcRows.filter(r => r.ym === targetYm && filterRow(r));
-    const mOut = masterOutlets.filter(filterRow);
-    const dStk = depStockRows.filter(r => (whFilter === 'ALL' || r.wh === whFilter));
+    const filterSales = (r, fromIso, toIso) => {
+      if (!filterBase(r)) return false;
+      if (brandFilterKey !== 'ALL' && r.brandKey !== brandFilterKey) return false;
+      if (fromIso && r.iso && r.iso < fromIso) return false;
+      if (toIso && r.iso && r.iso > toIso) return false;
+      return true;
+    };
+
+    const curS = currentSalesPool.filter(r => filterSales(r, startIso, endIso));
+    const prvS = prevSalesPool.filter(r => filterSales(r, prevStartIso, prevEndIso));
+    const curCm = cmEcRows.filter(r => {
+      if (!filterBase(r)) return false;
+      if (startIso && r.iso && r.iso < startIso) return false;
+      if (endIso && r.iso && r.iso > endIso) return false;
+      return true;
+    });
+    const mOut = masterOutlets.filter(filterBase);
+    const dStk = depStockRows.filter(r => {
+      if (whFilter !== 'ALL' && r.wh !== whFilter) return false;
+      if (brandFilterKey !== 'ALL' && r.brandKey !== brandFilterKey) return false;
+      return true;
+    });
 
     const whListToUse = whFilter === 'ALL' ? ALLOWED_WH_LIST : [whFilter];
     const chListToUse = chFilter === 'ALL' ? ALLOWED_CH_LIST : [chFilter];
@@ -572,7 +654,7 @@
     const salesmanAcc = {};
     const brandAcc = {};
     const prevBrandBio = {};
-    const whBrandStockMatrix = {}; // Untuk deteksi mutasi stok antar WH
+    const whBrandStockMatrix = {};
 
     const ensureRegion = (wh, reg, ch) => {
       const k = `${wh}||${reg}||${ch}`;
@@ -649,7 +731,7 @@
       }
     });
 
-    // 2. Historical Sales (Bulan Sebelumnya)
+    // 2. Historical Sales (Rentang Tanggal Sama Bulan Sebelumnya)
     prvS.forEach(s => {
       if (whTree[s.wh]) {
         whTree[s.wh].main.histBio += s.bio;
@@ -774,13 +856,12 @@
       }
     });
 
-    // Hitung Hari Kerja Senin-Sabtu untuk Predictive EOM & DOI
-    const [yr, mo] = targetYm.split('-').map(Number);
-    const maxIso = curS.reduce((mx, r) => (r.iso > mx ? r.iso : mx), `${targetYm}-01`);
-    const curDay = Number(maxIso.slice(8, 10)) || 15;
-    const { wd: totalWd } = countWorkingDaysMonToSat(yr, mo, null);
-    const { wd: elapsedWd } = countWorkingDaysMonToSat(yr, mo, curDay);
-    const safeElapsedWd = Math.max(1, elapsedWd);
+    // Kalkulasi Hari Kerja & EOM Projection
+    const elapsedWd = countWorkingDaysBetweenIso(startIso, endIso);
+    const [endY, endM, endD] = endIso.split('-').map(Number);
+    const { wd: totalWd } = countWorkingDaysMonToSat(endY, endM, null);
+    const { wd: endMtdWd } = countWorkingDaysMonToSat(endY, endM, endD);
+    const remainingWdInMonth = Math.max(0, totalWd - endMtdWd);
 
     const finalizeBucket = (b) => {
       const mCnt = b.masterOutlets.size;
@@ -790,9 +871,11 @@
       const pctCm = b.tetap > 0 ? (b.cm / b.tetap) * 100 : 0;
       const pctEc = b.cm > 0 ? (b.ec / b.cm) * 100 : 0;
       const dropsize = b.ec > 0 ? (b.cmVolPack / b.ec) : (aCnt > 0 ? b.currPack / aCnt : 0);
-      const predEomBio = elapsedWd >= totalWd ? b.currBio : ((b.currBio / safeElapsedWd) * totalWd);
-      const momGrowthPct = b.histBio > 0 ? ((predEomBio - b.histBio) / b.histBio) * 100 : 0;
-      const avgDailyPack = b.currPack / safeElapsedWd;
+
+      const avgDailyBio = b.currBio / elapsedWd;
+      const predEomBio = remainingWdInMonth === 0 ? b.currBio : (b.currBio + avgDailyBio * remainingWdInMonth);
+      const momGrowthPct = b.histBio > 0 ? ((b.currBio - b.histBio) / b.histBio) * 100 : 0;
+      const avgDailyPack = b.currPack / elapsedWd;
       const doiDays = avgDailyPack > 0 ? (b.stockPack / avgDailyPack) : 0;
 
       return {
@@ -839,7 +922,7 @@
         const activePct = (aCnt / denom) * 100;
         const pctEc = r.cm > 0 ? (r.ec / r.cm) * 100 : 0;
         const dropsize = r.ec > 0 ? (r.cmVolPack / r.ec) : 0;
-        const predBio = elapsedWd >= totalWd ? r.currBio : ((r.currBio / safeElapsedWd) * totalWd);
+        const predBio = r.currBio + ((r.currBio / elapsedWd) * remainingWdInMonth);
         return { ...r, masterCnt: mCnt, activeCnt: aCnt, activePct, pctEc, dropsize, predBio };
       })
       .sort((a, b) => compareWhOrder(a.wh, b.wh) || b.currBio - a.currBio);
@@ -859,9 +942,9 @@
     const brandRows = Object.values(brandAcc)
       .map(b => {
         const histBio = prevBrandBio[b.brandKey] || 0;
-        const predBio = elapsedWd >= totalWd ? b.currBio : ((b.currBio / safeElapsedWd) * totalWd);
+        const predBio = b.currBio + ((b.currBio / elapsedWd) * remainingWdInMonth);
         const distPct = (b.outlets.size / totalMasterAll) * 100;
-        const avgDailyPack = b.currPack / safeElapsedWd;
+        const avgDailyPack = b.currPack / elapsedWd;
         const doiDays = avgDailyPack > 0 ? (b.stockPack / avgDailyPack) : 0;
         return {
           ...b,
@@ -878,7 +961,7 @@
     const brandGroups = {};
     Object.values(whBrandStockMatrix).forEach(item => {
       if (!brandGroups[item.brandKey]) brandGroups[item.brandKey] = [];
-      const avgDailyPack = item.currPack / safeElapsedWd;
+      const avgDailyPack = item.currPack / elapsedWd;
       const coverWd = avgDailyPack > 0 ? (item.stockPack / avgDailyPack) : (item.stockPack > 0 ? 99 : 0);
       brandGroups[item.brandKey].push({ ...item, avgDailyPack, coverWd });
     });
@@ -943,8 +1026,8 @@
           level: 'HIGH',
           area: w.wh,
           pillar: 'Sales Trajectory',
-          issue: `Proyeksi EOM ${w.wh} (${w.predEomBio.toFixed(1)} Bio) berpotensi turun ${Math.abs(w.momGrowthPct).toFixed(1)}% vs ${prevYm} (${w.histBio.toFixed(1)} Bio).`,
-          mitigation: `Kejar gap ${(w.histBio - w.predEomBio).toFixed(1)} Bio pada sisa ${Math.max(0, totalWd - elapsedWd)} hari kerja melalui dorongan order WS.`
+          issue: `Volume ${w.wh} periode ini (${w.currBio.toFixed(1)} Bio) turun ${Math.abs(w.momGrowthPct).toFixed(1)}% dibanding periode sama bulan lalu (${w.histBio.toFixed(1)} Bio).`,
+          mitigation: `Kejar selisih ${(w.histBio - w.currBio).toFixed(1)} Bio melalui akselerasi order outlet WS & fokus kunjungan.`
         });
       }
     });
@@ -984,16 +1067,20 @@
 
     const tspmShare = grandFinal.currBio > 0 ? (grandFinal.tspmBio / grandFinal.currBio) * 100 : 0;
     opportunities.push({
-      area: 'Amo Banjarmasin',
+      area: brandFilterKey === 'ALL' ? 'Amo Banjarmasin' : `Brand: ${brandFilterLabel}`,
       pillar: 'Portfolio & Channel Mix',
       potential: `Kontribusi TSPM mencapai ${tspmShare.toFixed(1)}% (${grandFinal.tspmBio.toFixed(2)} Bio) vs Partner ${(100 - tspmShare).toFixed(1)}% (${grandFinal.partnerBio.toFixed(2)} Bio).`,
       actionPlan: `Kunci stok PC 2026/2027 & limit kredit outlet WS utama sembari menjaga pemerataan distribusi ritel NON WS.`
     });
 
     return {
-      targetYm,
-      prevYm,
+      startIso,
+      endIso,
+      prevStartIso,
+      prevEndIso,
+      brandFilterLabel,
       elapsedWd,
+      remainingWdInMonth,
       totalWd,
       flatTrajectoryRows,
       whOnlySummaries,
@@ -1008,7 +1095,7 @@
   }
 
   // =========================================================================
-  // 5. INJECT WORKSPACE UI (SUPER DETAIL MULTI-TABEL + SUB-TAB NAVIGASI)
+  // 5. INJECT WORKSPACE UI (FILTER: WH | CH | BRAND | START DATE | END DATE)
   // =========================================================================
   function injectSummaryReportDbSection() {
     if (document.getElementById('tab-summarydb')) return;
@@ -1033,46 +1120,54 @@
             class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 text-[10.5px] font-bold rounded-xs cursor-pointer">
             Excel
           </button>
-          <button type="button" onclick="switchTab('utama')"
+          <button type="button" onclick="resetSummaryReportDbState(); switchTab('utama')"
             class="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white text-[10.5px] font-bold rounded-xs cursor-pointer">
             Close
           </button>
         </div>
       </div>
 
-      <!-- Filter Bar Master Leveling (Org System Proper Case) -->
-      <div class="bg-white border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[10.5px] shrink-0">
+      <!-- Filter Bar 5 Kolom: WH | CH | Brand | Start Date | End Date -->
+      <div class="bg-white border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-bold text-slate-700 shrink-0">Periode</label>
-          <select id="sumDbFilterMonth" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-extrabold text-slate-800"></select>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-bold text-slate-700 shrink-0">WH (Org)</label>
+          <label class="w-14 text-right font-bold text-slate-700 shrink-0">WH</label>
           <select id="sumDbFilterWh" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
-            <option value="ALL">ALL (3 Warehouse)</option>
+            <option value="ALL">ALL (3 WH)</option>
             <option value="Banjarmasin_Wh">Banjarmasin_Wh</option>
             <option value="Batulicin_Wh">Batulicin_Wh</option>
             <option value="Hulu Sungai_Wh">Hulu Sungai_Wh</option>
           </select>
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-bold text-slate-700 shrink-0">Channel</label>
-          <select id="sumDbFilterCh" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800">
+          <label class="w-14 text-right font-bold text-slate-700 shrink-0">CH</label>
+          <select id="sumDbFilterCh" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
             <option value="ALL">ALL (WS &amp; NON WS)</option>
             <option value="WS">WS</option>
             <option value="NON WS">NON WS</option>
           </select>
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-bold text-slate-700 shrink-0">Org Level</label>
-          <input type="text" readonly value="Amo Banjarmasin • Proper Case" class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs font-semibold text-slate-600" />
+          <label class="w-14 text-right font-bold text-slate-700 shrink-0">Brand</label>
+          <select id="sumDbFilterBrand" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800">
+            <option value="ALL">ALL (Semua Brand)</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-16 text-right font-bold text-slate-700 shrink-0">Start Date</label>
+          <input type="date" id="sumDbFilterStartDate" onchange="onSumDbDateChanged()"
+            class="w-full px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800" />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-16 text-right font-bold text-slate-700 shrink-0">End Date</label>
+          <input type="date" id="sumDbFilterEndDate" onchange="onSumDbDateChanged()"
+            class="w-full px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800" />
         </div>
       </div>
 
       <!-- Prompt Awal Sebelum Run Analysis -->
       <div id="sumDbPromptBox" class="flex-1 bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-2 p-6 text-center text-slate-600">
-        <span class="text-[13px] font-extrabold text-[#0F294A]">🧠 Master Data Science Engine Siap Dijalankan</span>
-        <span class="text-[11px] max-w-xl">Pilih <b>Periode</b>, <b>WH</b>, dan <b>Channel</b> di atas lalu klik <b>Run Super Analysis</b> untuk menampilkan analisis lengkap <b>Historical → Current → Predictive</b>, rincian per <b>WH / Channel / Region / Salesman / Brand &amp; Dep. Stock (PC 2026 &amp; PC 2027)</b>, serta <b>Mitigasi Risiko &amp; Take Decision Plan</b>.</span>
+        <span class="text-[13px] font-extrabold text-[#0F294A]">📅 Filter Periode Wajib Dipilih</span>
+        <span class="text-[11px] max-w-xl">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu (opsional pilih <b>WH</b>, <b>CH</b>, atau <b>Brand</b>), lalu klik <b>Run Super Analysis</b> untuk menampilkan analisis lengkap 5 modul.</span>
       </div>
 
       <!-- Kontainer Hasil Super Analysis -->
@@ -1100,14 +1195,14 @@
               4. Brand, Distribution &amp; Dep. Stock
             </button>
           </div>
-          <span id="sumDbWdBadge" class="text-[10px] font-mono font-extrabold text-[#1E3A5F]">Working Days: -</span>
+          <span id="sumDbWdBadge" class="text-[10px] font-mono font-extrabold text-[#1E3A5F]">Periode: -</span>
         </div>
 
         <!-- PANEL 1: EXECUTIVE WH + CH + RISK & DECISION -->
         <div id="sumDbPanel_exec" class="sumdb-panel flex-1 overflow-y-auto space-y-2 pr-0.5">
           <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs">
             <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
-              <span>INTEGRATED TRAJECTORY PER WH &amp; CHANNEL (WS / NON WS): HISTORICAL • CURRENT • PREDICTIVE EOM</span>
+              <span id="sumDbTableTitleTag">INTEGRATED TRAJECTORY PER WH &amp; CHANNEL (WS / NON WS): HISTORICAL • CURRENT • PREDICTIVE EOM</span>
               <span id="sumDbStockDateTag" class="text-amber-300 font-mono text-[10px]">Stock Date: -</span>
             </div>
             <div class="w-full overflow-x-auto lg:overflow-x-hidden">
@@ -1256,14 +1351,28 @@
     });
   };
 
+  window.onSumDbDateChanged = async function () {
+    const rawS = (document.getElementById('sumDbFilterStartDate')?.value || '').trim();
+    const rawE = (document.getElementById('sumDbFilterEndDate')?.value || '').trim();
+    const sIso = rawS || rawE;
+    const eIso = rawE || rawS;
+    if (!sIso || !eIso) return;
+
+    const mKeys = getMonthKeysInRange(sIso, eIso);
+    const chunks = await Promise.all(mKeys.map(ym => loadSalesManifestAndMonth(ym)));
+    populateSumDbBrandDropdown(chunks.flat(), dbState.depStockRows);
+  };
+
   function renderSuperAnalysisDashboard(res) {
     const {
-      targetYm, prevYm, elapsedWd, totalWd,
+      startIso, endIso, prevStartIso, prevEndIso, brandFilterLabel,
+      elapsedWd, totalWd,
       flatTrajectoryRows, grandFinal, regionRows, salesmanRows, brandRows,
       risks, opportunities
     } = res;
 
-    document.getElementById('sumDbWdBadge').textContent = `Periode: ${targetYm} vs ${prevYm} • Hari Kerja: ${elapsedWd}/${totalWd}`;
+    const brandTag = brandFilterLabel === 'ALL' ? '' : ` • Brand: ${brandFilterLabel}`;
+    document.getElementById('sumDbWdBadge').textContent = `${startIso} s/d ${endIso} (${elapsedWd} WD) vs ${prevStartIso} s/d ${prevEndIso}${brandTag}`;
     document.getElementById('sumDbStockDateTag').textContent = `Stock Date: ${dbState.latestStockDate} (PC 2026 & PC 2027)`;
 
     // 1. 5 Pilar Scorecard
@@ -1299,7 +1408,7 @@
       {
         title: '5. PREDICTIVE EOM',
         main: `${grandFinal.predEomBio.toFixed(2)} Bio`,
-        sub: `vs ${prevYm} (${grandFinal.histBio.toFixed(2)} Bio): ${grandFinal.momGrowthPct >= 0 ? '+' : ''}${grandFinal.momGrowthPct.toFixed(1)}%`,
+        sub: `vs Prev (${grandFinal.histBio.toFixed(2)} Bio): ${grandFinal.momGrowthPct >= 0 ? '+' : ''}${grandFinal.momGrowthPct.toFixed(1)}%`,
         border: 'border-slate-800',
         accent: grandFinal.momGrowthPct >= 0 ? 'text-emerald-700' : 'text-rose-700'
       }
@@ -1442,10 +1551,25 @@
   }
 
   // =========================================================================
-  // 6. EKSEKUSI ANALISIS, EXPORT EXCEL & MOUNT VIEW
+  // 6. EKSEKUSI ANALISIS (START & END DATE), EXPORT EXCEL & MOUNT VIEW
   // =========================================================================
   window.runSummaryReportDbAnalysis = async function () {
     injectSummaryReportDbSection();
+
+    const rawStart = (document.getElementById('sumDbFilterStartDate')?.value || '').trim();
+    const rawEnd = (document.getElementById('sumDbFilterEndDate')?.value || '').trim();
+
+    if (!rawStart && !rawEnd) {
+      if (typeof showToast === 'function') {
+        showToast('Pilih Start Date dan End Date terlebih dahulu!', 'warning');
+      }
+      return;
+    }
+
+    const startIso = rawStart || rawEnd;
+    const endIso = rawEnd || rawStart;
+    const prevStartIso = shiftDateIsoPrevMonth(startIso);
+    const prevEndIso = shiftDateIsoPrevMonth(endIso);
 
     const btn = document.getElementById('sumDbInquiryBtn');
     const lbl = document.getElementById('sumDbInquiryLabel');
@@ -1456,15 +1580,16 @@
       await loadMasterOrgSystem();
       await loadSalesManifestAndMonth('');
 
-      const monthSel = document.getElementById('sumDbFilterMonth');
-      const targetYm = monthSel?.value || dbState.manifestMonths[dbState.manifestMonths.length - 1] || '2026-12';
-      const [y, m] = targetYm.split('-').map(Number);
-      const prevYm = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+      const currMonthKeys = getMonthKeysInRange(startIso, endIso);
+      const prevMonthKeys = getMonthKeysInRange(prevStartIso, prevEndIso);
 
-      const [currentSales, prevSales] = await Promise.all([
-        loadSalesManifestAndMonth(targetYm),
-        loadSalesManifestAndMonth(prevYm)
+      const [currChunks, prevChunks] = await Promise.all([
+        Promise.all(currMonthKeys.map(ym => loadSalesManifestAndMonth(ym))),
+        Promise.all(prevMonthKeys.map(ym => loadSalesManifestAndMonth(ym)))
       ]);
+
+      const currentSalesPool = currChunks.flat();
+      const prevSalesPool = prevChunks.flat();
 
       const [cmEcRows, masterOutlets, depStockRows] = await Promise.all([
         loadCmEcData(),
@@ -1472,16 +1597,27 @@
         loadDepStockData(true)
       ]);
 
+      populateSumDbBrandDropdown([...currentSalesPool, ...prevSalesPool], depStockRows);
+
       const whFilter = document.getElementById('sumDbFilterWh')?.value || 'ALL';
       const chFilter = document.getElementById('sumDbFilterCh')?.value || 'ALL';
+      const brandSel = document.getElementById('sumDbFilterBrand');
+      const brandFilterKey = brandSel?.value || 'ALL';
+      const brandFilterLabel = brandFilterKey === 'ALL'
+        ? 'ALL'
+        : (brandSel?.options[brandSel.selectedIndex]?.text || brandFilterKey);
 
       const result = runSuperSynthesisEngine({
-        targetYm,
-        prevYm,
+        startIso,
+        endIso,
+        prevStartIso,
+        prevEndIso,
         whFilter,
         chFilter,
-        currentSales,
-        prevSales,
+        brandFilterKey,
+        brandFilterLabel,
+        currentSalesPool,
+        prevSalesPool,
         cmEcRows,
         masterOutlets,
         depStockRows
@@ -1509,15 +1645,36 @@
     }
   };
 
+  window.resetSummaryReportDbState = function () {
+    dbState.hasQueried = false;
+    dbState.analysisResult = null;
+
+    ['sumDbFilterWh', 'sumDbFilterCh', 'sumDbFilterBrand'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = 'ALL';
+    });
+    ['sumDbFilterStartDate', 'sumDbFilterEndDate'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+
+    const contentWrap = document.getElementById('sumDbContentWrap');
+    if (contentWrap) {
+      contentWrap.classList.add('hidden');
+      contentWrap.classList.remove('flex');
+    }
+    document.getElementById('sumDbPromptBox')?.classList.remove('hidden');
+  };
+
   window.exportSummaryDbReportCsv = function () {
     if (!dbState.hasQueried || !dbState.analysisResult) {
       if (typeof showToast === 'function') showToast('Klik Run Super Analysis terlebih dahulu.', 'warning');
       return;
     }
-    const { flatTrajectoryRows, regionRows, salesmanRows, brandRows, risks, opportunities } = dbState.analysisResult;
+    const { startIso, endIso, flatTrajectoryRows, regionRows, salesmanRows, brandRows, risks, opportunities } = dbState.analysisResult;
 
     const lines = [
-      '=== 1. EXECUTIVE SUMMARY BY WH & CHANNEL ===',
+      `=== 1. EXECUTIVE SUMMARY (${startIso} s/d ${endIso}) ===`,
       ['WH / Channel', 'Master Cust', '% Active', '% CM', '% EC', 'Dropsize', 'Stock Pack', 'Stock Bio', 'DOI Days', 'Historical Bio', 'Current Bio', 'Predictive EOM Bio'].join(','),
       ...flatTrajectoryRows.map(r => [
         `"${r.csvLabel || r.label}"`,
@@ -1556,7 +1713,7 @@
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `Super_Data_Analysis_${dbState.analysisResult.targetYm}.csv`;
+    a.download = `Super_Data_Analysis_${startIso}_to_${endIso}.csv`;
     a.click();
   };
 
@@ -1585,12 +1742,16 @@
       breadcrumb.textContent = 'Report MNT. > Summary Report (DB) • Super Data Analysis';
     }
 
+    window.resetSummaryReportDbState();
+
+    // Muat daftar brand dari bulan terbaru & stok depo di latar belakang
     await loadSalesManifestAndMonth('');
-    const monthSel = document.getElementById('sumDbFilterMonth');
-    if (monthSel && dbState.manifestMonths.length > 0) {
-      const reversed = [...dbState.manifestMonths].reverse();
-      monthSel.innerHTML = reversed.map(ym => `<option value="${ym}">${ym}</option>`).join('');
-    }
+    const latestYm = dbState.manifestMonths[dbState.manifestMonths.length - 1] || '2026-12';
+    const [latestSales, depStock] = await Promise.all([
+      loadSalesManifestAndMonth(latestYm),
+      loadDepStockData(false)
+    ]);
+    populateSumDbBrandDropdown(latestSales, depStock);
   };
 
   document.addEventListener('click', (e) => {

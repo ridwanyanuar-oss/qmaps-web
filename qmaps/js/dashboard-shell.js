@@ -316,11 +316,11 @@
                         </button>
                       </li>
                       <li>
-                        <button type="button" data-sidebar-leaf="distdetail" onclick="selectSidebarLeaf(this); if(window.openDistributionDetailView) openDistributionDetailView()" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">Summary Report (DB)</span>
-                        </button>
-                      </li>
+  <button type="button" data-sidebar-leaf="summarydb" onclick="selectSidebarLeaf(this); openSummaryReportDbView()" class="gnis-tree-node w-full text-left">
+    <span class="gnis-doc-icon">≡</span>
+    <span class="truncate">Summary Report (DB)</span>
+  </button>
+</li>
                     </ul>
                   </li>
 

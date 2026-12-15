@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (WH + CH SUMMARY BREAKDOWN)
+// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (FULL SUMMARY + READABLE FONT)
 // File: qmaps/js/cm-ec-report-view.js
 // Data Source: Spreadsheet CM EC Report (Tab: Sheet1) + Org System + Sales JSON
 // =========================================================================
@@ -31,26 +31,26 @@
     monthOptions: []
   };
 
-  // Proporsi 18 kolom tepat 100% (Ch. High & Ch. Mid diganti 1 kolom Ch, Tetap -> Outlet Tetap)
+  // Proporsi 18 kolom tepat 100% agar seluruh kolom muat utuh di layar dengan teks besar & jelas
   const CM_EC_COLUMNS = [
-    { key: 'Sales Date', label: 'Sales Date', width: '5.3%', align: 'center', type: 'date', wrap: true },
-    { key: 'Amo', label: 'Amo', width: '6.2%', align: 'left', type: 'text', bold: true, wrap: true },
-    { key: 'Wh', label: 'Wh', width: '7.4%', align: 'left', type: 'text', bold: true, wrap: true },
+    { key: 'Sales Date', label: 'Sales Date', width: '5.5%', align: 'center', type: 'date', wrap: true },
+    { key: 'Amo', label: 'Amo', width: '6.3%', align: 'left', type: 'text', bold: true, wrap: true },
+    { key: 'Wh', label: 'Wh', width: '7.5%', align: 'left', type: 'text', bold: true, wrap: true },
     { key: 'Region Code', label: 'Reg', width: '3.2%', align: 'center', type: 'reg' },
-    { key: 'Employee ID', label: 'Emp. ID', width: '5.2%', align: 'center', type: 'text' },
-    { key: 'Employee Name', label: 'Employee Name', width: '11.5%', align: 'left', type: 'text', wrap: true },
+    { key: 'Employee ID', label: 'Emp. ID', width: '5.3%', align: 'center', type: 'text' },
+    { key: 'Employee Name', label: 'Employee Name', width: '11.4%', align: 'left', type: 'text', wrap: true },
     { key: 'Tetap outlet', label: 'Outlet Tetap', width: '4.4%', align: 'right', type: 'int' },
-    { key: 'CM(Tetap)(1)', label: 'CM Tetap(1)', width: '4.6%', align: 'right', type: 'int' },
-    { key: 'EC(Tetap)(2)', label: 'EC Tetap(2)', width: '4.6%', align: 'right', type: 'int' },
-    { key: 'CM(Dummy)(3)', label: 'CM Dum(3)', width: '4.5%', align: 'right', type: 'int' },
-    { key: 'EC(Dummy)(4)', label: 'EC Dum(4)', width: '4.5%', align: 'right', type: 'int' },
-    { key: 'CM Total (1+3)', label: 'CM Total', width: '4.8%', align: 'right', type: 'int', bold: true },
-    { key: 'EC Total (2+4)', label: 'EC Total', width: '4.8%', align: 'right', type: 'int', bold: true },
-    { key: '_strikeRate', label: 'EC/CM %', width: '5.0%', align: 'center', type: 'pct' },
-    { key: '_chGroup', label: 'Ch', width: '5.2%', align: 'center', type: 'text', bold: true, wrap: true },
+    { key: 'CM(Tetap)(1)', label: 'CM Tetap(1)', width: '4.5%', align: 'right', type: 'int' },
+    { key: 'EC(Tetap)(2)', label: 'EC Tetap(2)', width: '4.5%', align: 'right', type: 'int' },
+    { key: 'CM(Dummy)(3)', label: 'CM Dum(3)', width: '4.4%', align: 'right', type: 'int' },
+    { key: 'EC(Dummy)(4)', label: 'EC Dum(4)', width: '4.4%', align: 'right', type: 'int' },
+    { key: 'CM Total (1+3)', label: 'CM Total', width: '4.7%', align: 'right', type: 'int', bold: true },
+    { key: 'EC Total (2+4)', label: 'EC Total', width: '4.7%', align: 'right', type: 'int', bold: true },
+    { key: '_strikeRate', label: 'EC/CM %', width: '4.9%', align: 'center', type: 'pct' },
+    { key: '_chGroup', label: 'Ch', width: '5.3%', align: 'center', type: 'text', bold: true, wrap: true },
     { key: 'Channel(Low)', label: 'Ch. Low', width: '6.2%', align: 'left', type: 'text', wrap: true },
-    { key: 'Sales Qty.', label: 'Vol Pack', width: '5.2%', align: 'right', type: 'int', bold: true },
-    { key: 'Sales Price', label: 'Sales Price', width: '7.4%', align: 'right', type: 'int', bold: true }
+    { key: 'Sales Qty.', label: 'Vol Pack', width: '5.3%', align: 'right', type: 'int', bold: true },
+    { key: 'Sales Price', label: 'Sales Price', width: '7.5%', align: 'right', type: 'int', bold: true }
   ];
 
   // =========================================================================
@@ -321,7 +321,7 @@
   }
 
   // =========================================================================
-  // 2. INJECT WORKSPACE SECTION (FIT-IN-FRAME TANPA SCROLLBAR KE SAMPING)
+  // 2. INJECT WORKSPACE SECTION (FULL SUMMARY TANPA SCROLL + FONT BESAR)
   // =========================================================================
   function injectCmEcSection() {
     if (document.getElementById('tab-cmecreport')) return;
@@ -334,11 +334,11 @@
       <!-- Action Toolbar Atas -->
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-1.5">
-          <span class="text-[11px] font-extrabold text-[#2B547E]">📊 CM EC Report</span>
+          <span class="text-[11.5px] font-extrabold text-[#2B547E]">📊 CM EC Report</span>
         </div>
         <div class="flex items-center gap-1.5">
           <button type="button" id="cmEcInquiryBtn" onclick="runCmEcReportInquiry()"
-            class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
+            class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10.5px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="10.5" cy="10.5" r="6.5"></circle>
               <line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line>
@@ -346,11 +346,11 @@
             <span id="cmEcInquiryLabel">Inquiry</span>
           </button>
           <button type="button" onclick="exportCmEcReportCsv()"
-            class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
+            class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">
             Excel
           </button>
           <button type="button" onclick="resetCmEcReportState(); switchTab('utama')"
-            class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
+            class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">
             Close
           </button>
         </div>
@@ -359,16 +359,16 @@
       <!-- Filter Box:
            Baris 1: AMO | Channel (WS / NON WS) | Start Date | Month
            Baris 2: WH (3 WH) | Region | End Date | Salesman -->
-      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5 text-[10px] shrink-0">
+      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5 text-[10.5px] shrink-0">
         <!-- BARIS 1 -->
         <div class="flex items-center gap-1.5">
-          <label class="w-14 text-right font-semibold text-slate-700 shrink-0">AMO</label>
+          <label class="w-15 text-right font-semibold text-slate-700 shrink-0">AMO</label>
           <select id="cmEcFilterAmo" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
             <option value="ALL">ALL</option>
           </select>
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-14 text-right font-semibold text-slate-700 shrink-0">Channel</label>
+          <label class="w-15 text-right font-semibold text-slate-700 shrink-0">Channel</label>
           <select id="cmEcFilterCh" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800">
             <option value="ALL">ALL</option>
             <option value="WS">WS</option>
@@ -376,11 +376,11 @@
           </select>
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-14 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
+          <label class="w-15 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
           <input type="date" id="cmEcFilterDateFrom" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800" />
         </div>
         <div class="flex items-center gap-1.5 relative" data-cmec-month-wrap>
-          <label class="w-14 text-right font-semibold text-slate-700 shrink-0">Month</label>
+          <label class="w-15 text-right font-semibold text-slate-700 shrink-0">Month</label>
           <div class="relative w-full min-w-0">
             <button type="button" id="cmEcMonthBtn" onclick="toggleCmEcMonthDropdown(event)"
               class="w-full px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs text-left font-bold text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate">
@@ -388,7 +388,7 @@
               <span class="text-[8px] text-slate-500 shrink-0">▾</span>
             </button>
             <div id="cmEcMonthPanel" onclick="event.stopPropagation()"
-              class="hidden absolute left-0 mt-0.5 w-52 max-h-60 bg-white border border-slate-400 rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10px]">
+              class="hidden absolute left-0 mt-0.5 w-52 max-h-60 bg-white border border-slate-400 rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10.5px]">
               <div class="p-1.5 bg-[#E9EEF4] border-b border-slate-300 flex items-center justify-between gap-1 font-bold">
                 <button type="button" onclick="selectAllCmEcMonths(true)" class="px-1.5 py-0.5 bg-[#3A5F85] text-white rounded-xs cursor-pointer">Select All</button>
                 <button type="button" onclick="selectAllCmEcMonths(false)" class="px-1.5 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-xs cursor-pointer">Clear</button>
@@ -400,7 +400,7 @@
 
         <!-- BARIS 2 -->
         <div class="flex items-center gap-1.5">
-          <label class="w-14 text-right font-semibold text-slate-700 shrink-0">WH</label>
+          <label class="w-15 text-right font-semibold text-slate-700 shrink-0">WH</label>
           <select id="cmEcFilterWh" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
             <option value="ALL">ALL</option>
             <option value="Banjarmasin_Wh">Banjarmasin_Wh</option>
@@ -409,35 +409,35 @@
           </select>
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-14 text-right font-semibold text-slate-700 shrink-0">Region</label>
+          <label class="w-15 text-right font-semibold text-slate-700 shrink-0">Region</label>
           <select id="cmEcFilterReg" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800">
             <option value="ALL">ALL</option>
           </select>
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-14 text-right font-semibold text-slate-700 shrink-0">End Date</label>
+          <label class="w-15 text-right font-semibold text-slate-700 shrink-0">End Date</label>
           <input type="date" id="cmEcFilterDateTo" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800" />
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-14 text-right font-semibold text-slate-700 shrink-0">Salesman</label>
+          <label class="w-15 text-right font-semibold text-slate-700 shrink-0">Salesman</label>
           <input type="text" id="cmEcFilterEmp" placeholder="NIK / Nama..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
         </div>
       </div>
 
-      <!-- TABEL SUMMARY PER WH -> CH (WS / NON WS) & TOTAL AMO -->
+      <!-- TABEL SUMMARY PER WH -> CH (WS / NON WS) & TOTAL AMO (TAMPIL UTUH TANPA SCROLL) -->
       <div id="cmEcSummarySectionWrap" class="hidden w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs shrink-0">
-        <div class="w-full max-h-48 overflow-y-auto overflow-x-auto lg:overflow-x-hidden">
-          <table class="w-full table-fixed border-collapse text-[9px]">
-            <thead class="sticky top-0 z-10 bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none">
+        <div class="w-full overflow-x-auto lg:overflow-x-hidden">
+          <table class="w-full table-fixed border-collapse text-[10.5px]">
+            <thead class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none">
               <tr>
-                <th style="width:22%;" class="px-1.5 py-1 border-r border-slate-500 text-left">Summary Wh / Ch / Total Amo</th>
-                <th style="width:11%;" class="px-1.5 py-1 border-r border-slate-500 text-right">Outlet Tetap</th>
-                <th style="width:11%;" class="px-1.5 py-1 border-r border-slate-500 text-right">CM</th>
-                <th style="width:10%;" class="px-1.5 py-1 border-r border-slate-500 text-right">%CM</th>
-                <th style="width:11%;" class="px-1.5 py-1 border-r border-slate-500 text-right">EC</th>
-                <th style="width:10%;" class="px-1.5 py-1 border-r border-slate-500 text-right">%EC</th>
-                <th style="width:13%;" class="px-1.5 py-1 border-r border-slate-500 text-right">Vol Pack</th>
-                <th style="width:12%;" class="px-1.5 py-1 text-right">Dropsize</th>
+                <th style="width:22%;" class="px-2 py-1 border-r border-slate-500 text-left">Summary Wh / Ch / Total Amo</th>
+                <th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">Outlet Tetap</th>
+                <th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">CM</th>
+                <th style="width:10%;" class="px-2 py-1 border-r border-slate-500 text-right">%CM</th>
+                <th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">EC</th>
+                <th style="width:10%;" class="px-2 py-1 border-r border-slate-500 text-right">%EC</th>
+                <th style="width:13%;" class="px-2 py-1 border-r border-slate-500 text-right">Vol Pack</th>
+                <th style="width:12%;" class="px-2 py-1 text-right">Dropsize</th>
               </tr>
             </thead>
             <tbody id="cmEcSummaryTableBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
@@ -446,30 +446,30 @@
       </div>
 
       <!-- Header Bar CM EC Report -->
-      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
-          <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
+          <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9.5px]">▶</span>
           <span>CM EC Report</span>
           <span id="cmEcShowingLabel" class="ml-1 font-semibold text-slate-600">(0 rows loaded)</span>
         </div>
-        <span id="cmEcRenderProgressLabel" class="text-[9.5px] font-semibold text-slate-500"></span>
+        <span id="cmEcRenderProgressLabel" class="text-[10px] font-semibold text-slate-500"></span>
       </div>
 
       <!-- Empty Prompt Placeholder Sebelum Periode Dipilih & Inquiry Diklik -->
       <div id="cmEcPeriodPromptBox" class="flex-1 min-h-[200px] bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 text-center">
-        <span class="text-[12px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</span>
-        <span class="text-[10.5px] max-w-md">Silakan pilih minimal satu <b>Month</b> atau tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian distribusi.</span>
+        <span class="text-[12.5px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</span>
+        <span class="text-[11px] max-w-md">Silakan pilih minimal satu <b>Month</b> atau tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian distribusi.</span>
       </div>
 
-      <!-- Frame Tabel Rincian (Fit-In-Frame Tanpa Scrollbar Ke Samping di Layar Desktop) -->
-      <div id="cmEcDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[180px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+      <!-- Frame Tabel Rincian (Teks Besar & Jelas, Muat Utuh di Layar) -->
+      <div id="cmEcDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[150px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="cmEcLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span class="text-[11px] font-extrabold text-[#2B547E]">Loading CM EC Report &amp; Syncing Org / Sales Detail...</span>
+          <span class="text-[11.5px] font-extrabold text-[#2B547E]">Loading CM EC Report &amp; Syncing Org / Sales Detail...</span>
         </div>
 
         <div id="cmEcTableScrollWrap" onscroll="onCmEcProgressiveScroll()" class="w-full h-full overflow-x-auto lg:overflow-x-hidden overflow-y-auto">
-          <table class="w-full table-fixed border-collapse text-[9px]">
+          <table class="w-full table-fixed border-collapse text-[10px]">
             <thead id="cmEcTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
             <tbody id="cmEcTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
           </table>
@@ -481,7 +481,7 @@
     const thead = document.getElementById('cmEcTableHead');
     if (thead) {
       thead.innerHTML = `<tr>${CM_EC_COLUMNS.map(col =>
-        `<th style="width:${col.width};text-align:${col.align};" class="px-0.5 py-1 border-r border-slate-300 whitespace-normal break-words leading-tight text-[8.5px]">${col.label}</th>`
+        `<th style="width:${col.width};text-align:${col.align};" class="px-1 py-1 border-r border-slate-300 whitespace-normal break-words leading-tight text-[9.5px]">${col.label}</th>`
       ).join('')}</tr>`;
     }
   }
@@ -719,7 +719,7 @@
   }
 
   // =========================================================================
-  // 5. TABEL SUMMARY PER WH -> CH (WS / NON WS) & TOTAL AMO -> CH
+  // 5. TABEL SUMMARY PER WH -> CH (WS / NON WS) & TOTAL AMO -> CH (TANPA PANAH)
   // =========================================================================
   function finalizeSummaryMetricObj(item) {
     const pctCm = item.tetap > 0 ? (item.cm / item.tetap) * 100 : 0;
@@ -804,13 +804,13 @@
     const whGroups = Object.values(whMap).sort((a, b) => compareWhOrder(a.label, b.label));
     const flattenedSummary = [];
 
-    // 1. Masing-masing WH diikuti sub-baris WS & NON WS
+    // 1. Masing-masing WH diikuti sub-baris WS & NON WS (tanpa panah)
     whGroups.forEach(w => {
       flattenedSummary.push(finalizeSummaryMetricObj(w));
       channelsToDisplay.forEach(ch => {
         const sub = w.byCh[ch];
         flattenedSummary.push(finalizeSummaryMetricObj({
-          label: `↳ ${ch}`,
+          label: ch,
           csvLabel: `${w.label} - ${ch}`,
           rowType: 'WH_CH',
           chName: ch,
@@ -822,12 +822,12 @@
       });
     });
 
-    // 2. Baris TOTAL AMO diikuti sub-baris Total WS & Total NON WS
+    // 2. Baris TOTAL AMO diikuti sub-baris Total WS & Total NON WS (tanpa panah)
     flattenedSummary.push(finalizeSummaryMetricObj(grand));
     channelsToDisplay.forEach(ch => {
       const sub = grand.byCh[ch];
       flattenedSummary.push(finalizeSummaryMetricObj({
-        label: `↳ Total ${ch}`,
+        label: `Total ${ch}`,
         csvLabel: `TOTAL AMO - ${ch}`,
         rowType: 'GRAND_CH',
         chName: ch,
@@ -845,14 +845,14 @@
       if (s.rowType === 'GRAND') {
         return `
           <tr class="bg-[#0F294A] text-white font-extrabold border-t-2 border-amber-400">
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-left text-amber-300">${s.label}</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right text-emerald-300">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-left text-amber-300">${s.label}</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right text-emerald-300">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
           </tr>
         `;
       }
@@ -863,16 +863,16 @@
           : 'bg-amber-400/20 text-amber-200 border-amber-400/40';
         return `
           <tr class="bg-[#163660] text-slate-100 font-semibold">
-            <td class="pl-5 pr-1.5 py-0.5 border-r border-slate-600 text-left">
-              <span class="px-1.5 py-0.2 rounded-xs border text-[8px] font-bold ${chBadge}">${s.label}</span>
+            <td class="pl-5 pr-2 py-0.5 border-r border-slate-600 text-left">
+              <span class="px-1.5 py-0.2 rounded-xs border text-[9.5px] font-bold ${chBadge}">${s.label}</span>
             </td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right text-emerald-300">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right text-emerald-300">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-2 py-0.5 border-r border-slate-600 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
           </tr>
         `;
       }
@@ -884,16 +884,16 @@
           : 'bg-slate-100 text-slate-700 border-slate-300';
         return `
           <tr class="bg-white hover:bg-blue-50/50 text-slate-700 font-semibold">
-            <td class="pl-5 pr-1.5 py-0.5 border-r border-slate-300 text-left">
-              <span class="px-1.5 py-0.2 rounded-xs border text-[8px] font-bold ${chTagCls}">${s.label}</span>
+            <td class="pl-5 pr-2 py-0.5 border-r border-slate-300 text-left">
+              <span class="px-1.5 py-0.2 rounded-xs border text-[9.5px] font-bold ${chTagCls}">${s.label}</span>
             </td>
-            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right ${ecPctCls}">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
-            <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
-            <td class="px-1.5 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+            <td class="px-2 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 border-r border-slate-300 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-2 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 border-r border-slate-300 text-right ${ecPctCls}">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
+            <td class="px-2 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
+            <td class="px-2 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
           </tr>
         `;
       }
@@ -903,14 +903,14 @@
       const ecPctCls = s.pctEc >= 85 ? 'text-emerald-700' : (s.pctEc >= 65 ? 'text-amber-700' : 'text-rose-600');
       return `
         <tr class="bg-[#E6F0FA] hover:bg-sky-100/80 text-[#1E3A5F] font-extrabold border-t border-slate-300">
-          <td class="px-1.5 py-0.5 border-r border-slate-300 text-left ${labelCls}">${s.label}</td>
-          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
-          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
-          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
-          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
-          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right ${ecPctCls}">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
-          <td class="px-1.5 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
-          <td class="px-1.5 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+          <td class="px-2 py-0.5 border-r border-slate-300 text-left ${labelCls}">${s.label}</td>
+          <td class="px-2 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.tetap).toLocaleString('id-ID')}</td>
+          <td class="px-2 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.cm).toLocaleString('id-ID')}</td>
+          <td class="px-2 py-0.5 border-r border-slate-300 text-right">${s.pctCm.toFixed(1).replace('.', ',')}%</td>
+          <td class="px-2 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.ec).toLocaleString('id-ID')}</td>
+          <td class="px-2 py-0.5 border-r border-slate-300 text-right ${ecPctCls}">${s.pctEc.toFixed(1).replace('.', ',')}%</td>
+          <td class="px-2 py-0.5 border-r border-slate-300 text-right font-mono">${Math.round(s.volPack).toLocaleString('id-ID')}</td>
+          <td class="px-2 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
         </tr>
       `;
     }).join('');
@@ -924,7 +924,7 @@
     if (col.type === 'reg') {
       const regText = String(val || '-');
       if (row._isUnregEntity) {
-        return `<span title="Region / NIK belum terdaftar di Org System" class="inline-flex items-center gap-0.5 font-bold text-amber-700">${regText}<span class="px-0.5 rounded-xs bg-amber-100 border border-amber-300 text-[7px] leading-none">!</span></span>`;
+        return `<span title="Region / NIK belum terdaftar di Org System" class="inline-flex items-center gap-0.5 font-bold text-amber-700">${regText}<span class="px-0.5 rounded-xs bg-amber-100 border border-amber-300 text-[8px] leading-none">!</span></span>`;
       }
       return regText;
     }
@@ -933,7 +933,7 @@
       const cls = pct >= 85
         ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
         : (pct >= 65 ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-rose-50 text-rose-700 border-rose-300');
-      return `<span class="px-1 py-0.2 rounded-xs border font-bold text-[8px] ${cls}">${pct}%</span>`;
+      return `<span class="px-1 py-0.2 rounded-xs border font-bold text-[9px] ${cls}">${pct}%</span>`;
     }
     if (col.type === 'int') {
       return Math.round(Number(val) || 0).toLocaleString('id-ID');
@@ -946,7 +946,7 @@
     const cells = CM_EC_COLUMNS.map(col => {
       const boldCls = col.bold ? 'font-bold text-slate-900' : '';
       const wrapCls = col.wrap ? 'whitespace-normal break-words leading-tight' : 'whitespace-nowrap';
-      return `<td style="width:${col.width};text-align:${col.align};" class="px-0.5 py-0.5 border-r border-slate-200 ${wrapCls} ${boldCls}">${formatCmCell(col, r)}</td>`;
+      return `<td style="width:${col.width};text-align:${col.align};" class="px-1 py-0.5 border-r border-slate-200 ${wrapCls} ${boldCls}">${formatCmCell(col, r)}</td>`;
     }).join('');
     return `<tr class="${bg} hover:bg-blue-50/70">${cells}</tr>`;
   }

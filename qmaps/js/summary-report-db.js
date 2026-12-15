@@ -321,7 +321,7 @@
 
     if (Object.keys(dbState.orgByRegion).length === 0) {
       try {
-        const res = await fetch('https://ktng.asia/api/org-structure');
+        const res = await fetch('/api/org-structure');
         const json = await res.json();
         const list = Array.isArray(json) ? json : (json?.users || json?.rows || json?.data || []);
         list.forEach(u => register(u.nik, u.region, u.wh, u.amo, u.name_sr || u.name, u.position || u.jabatan));
@@ -334,8 +334,8 @@
 
     let rawList = [];
     for (const url of [
-      'https://ktng.asia/api/customers?limit=15000&includeRaw=1&all=1',
-      'https://ktng.asia/api/customers?limit=10000&includeRaw=1&all=1'
+      '/api/customers?limit=15000&includeRaw=1&all=1',
+      '/api/customers?limit=10000&includeRaw=1&all=1'
     ]) {
       try {
         const res = await fetch(url);
@@ -1030,9 +1030,13 @@
     });
 
     const grandFinal = finalizeBucket(grandTree.main);
+    grandFinal.byCh = {
+      'WS': finalizeBucket(grandTree.byCh['WS']),
+      'NON WS': finalizeBucket(grandTree.byCh['NON WS'])
+    };
     flatTrajectoryRows.push(grandFinal);
     chListToUse.forEach(ch => {
-      const subFinal = finalizeBucket(grandTree.byCh[ch]);
+      const subFinal = grandFinal.byCh[ch];
       subFinal.csvLabel = `TOTAL AMO - ${ch}`;
       flatTrajectoryRows.push(subFinal);
     });
@@ -1156,8 +1160,8 @@
     let c4Headline = '';
     let c4Detail = '';
     if (chFilter === 'ALL' && grandFinal.currBio > 0) {
-      const wsBio = grandTree.byCh['WS'].currBio;
-      const nonWsBio = grandTree.byCh['NON WS'].currBio;
+      const wsBio = grandTree.byCh['WS']?.currBio || 0;
+      const nonWsBio = grandTree.byCh['NON WS']?.currBio || 0;
       const wsPct = (wsBio / grandFinal.currBio) * 100;
       c4Headline = `WS ${fmtPct(wsPct)} • NON WS ${fmtPct(100 - wsPct)}`;
       c4Detail = `Saluran grosir <b>WS</b> menyumbang <b>${fmtBio(wsBio)} Bio</b> (${fmtPct(wsPct)}) dan ritel <b>NON WS</b> sebesar <b>${fmtBio(nonWsBio)} Bio</b> (${fmtPct(100 - wsPct)}).`;
@@ -1177,7 +1181,7 @@
     ];
 
     // =========================================================================
-    // B. MUTASI STOK ANTAR WH (UNTUK RISIKO & EISENHOWER)
+    // B. MUTASI STOK ANTAR WH
     // =========================================================================
     const mutationList = [];
     if (whFilter === 'ALL' && grandFinal.hasStock) {
@@ -1212,16 +1216,10 @@
     }
 
     // =========================================================================
-    // C. VISUAL 2x2 SWOT MATRIX (SIMPLE & EASY TO DIGEST: SALESMAN TO GM)
+    // C. VISUAL 2x2 SWOT MATRIX
     // =========================================================================
-    const swot = {
-      S: [], // Strengths
-      W: [], // Weaknesses
-      O: [], // Opportunities
-      T: []  // Threats
-    };
+    const swot = { S: [], W: [], O: [], T: [] };
 
-    // Strengths
     if (whFilter === 'ALL' && whOnlySummaries.length > 0) {
       const topW = [...whOnlySummaries].sort((a, b) => b.currBio - a.currBio)[0];
       if (topW && topW.currBio > 0) {
@@ -1237,7 +1235,6 @@
       swot.S.push(`Produk unggulan <b>${topBrandObj.brand}</b> mendominasi <b>${fmtBio(topBrandObj.currBio)} Bio</b> (${fmtInt(topBrandObj.outletCnt)} outlet).`);
     }
 
-    // Weaknesses
     const lowEcWhs = whOnlySummaries.filter(w => w.hasCmEc && w.pctEc < 82);
     if (lowEcWhs.length > 0) {
       swot.W.push(`Strike rate rendah di <b>${lowEcWhs.map(w => `${w.wh} (${fmtPct(w.pctEc)})`).join(', ')}</b>.`);
@@ -1255,19 +1252,17 @@
       swot.W.push(`Pemerataan SKU pendamping masih terpusat pada 1–2 brand utama.`);
     }
 
-    // Opportunities
     if (nplList.length > 0) {
       swot.O.push(`Ruang ekspansi <b>${nplList.length} SKU baru NPL</b> (${nplList[0].brand}: baru <b>${fmtPct(nplList[0].distPct)}</b> outlet).`);
     }
     if (chFilter === 'ALL' && grandFinal.currBio > 0) {
-      const nonWsPct = ((grandTree.byCh['NON WS'].currBio) / grandFinal.currBio) * 100;
+      const nonWsPct = ((grandTree.byCh['NON WS']?.currBio || 0) / grandFinal.currBio) * 100;
       swot.O.push(`Peningkatan penetrasi ritel <b>NON WS</b> (saat ini <b>${fmtPct(nonWsPct)}</b>) melalui paket bundling.`);
     }
     if (remainingWdInMonth > 0) {
       swot.O.push(`Masih tersedia <b>${remainingWdInMonth} hari kerja efektif</b> untuk mengejar akselerasi closing EOM <b>${fmtBio(grandFinal.predEomBio)} Bio</b>.`);
     }
 
-    // Threats
     const lowDoiWhs = whOnlySummaries.filter(w => w.hasStock && w.doiDays !== null && w.doiDays < 7);
     if (lowDoiWhs.length > 0) {
       swot.T.push(`Risiko Out-of-Stock (DOI &lt; 7 hari) di <b>${lowDoiWhs.map(w => `${w.wh} (${w.doiDays.toFixed(1)}d)`).join(', ')}</b>.`);
@@ -1284,14 +1279,9 @@
     }
 
     // =========================================================================
-    // D. VISUAL 2x2 EISENHOWER MATRIX (PRIORITAS KEPUTUSAN)
+    // D. VISUAL 2x2 EISENHOWER MATRIX
     // =========================================================================
-    const eisenhower = {
-      q1_do: [],       // Urgent & Important
-      q2_schedule: [], // Important, Not Urgent
-      q3_delegate: [], // Urgent, Not Important (Rutin Lapangan)
-      q4_monitor: []   // Not Urgent, Not Important
-    };
+    const eisenhower = { q1_do: [], q2_schedule: [], q3_delegate: [], q4_monitor: [] };
 
     if (lowDoiWhs.length > 0) {
       eisenhower.q1_do.push(`Terbitkan DO / suplai stok darurat ke <b>${lowDoiWhs.map(w => w.wh).join(', ')}</b> (DOI &lt; 7 hari).`);
@@ -1478,10 +1468,10 @@
     const total = grandFinal.currBio || 1;
     const sections = [];
 
-    if (chFilter === 'ALL' && grandFinal.currBio > 0) {
+    if (chFilter === 'ALL' && grandFinal.currBio > 0 && grandFinal.byCh) {
       const chItems = ALLOWED_CH_LIST.map(ch => ({
         label: ch,
-        bio: grandFinal.byCh[ch]?.currBio || 0,
+        bio: grandFinal.byCh?.[ch]?.currBio || 0,
         color: ch === 'WS' ? 'bg-sky-500' : 'bg-amber-500'
       })).filter(x => x.bio > 0);
 
@@ -1678,9 +1668,7 @@
         </div>
       </div>
 
-      <!-- Filter Bar 2 Baris:
-           Baris 1: WH | CH | Start Date | End Date
-           Baris 2: Factory | Brand FAM | Brand | Org Level -->
+      <!-- Filter Bar 2 Baris -->
       <div class="bg-white border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-bold text-slate-700 shrink-0">WH</label>
@@ -1775,7 +1763,6 @@
 
         <!-- PANEL 1: VISUAL CHARTS + 4C SEQUENTIAL + SWOT 2x2 + EISENHOWER 2x2 + PDCA + TRAJECTORY -->
         <div id="sumDbPanel_exec" class="sumdb-panel flex-1 overflow-y-auto space-y-2.5 pr-0.5">
-          <!-- BAGIAN A: VISUAL CHART ANALYSIS -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-2">
             <div class="lg:col-span-4 bg-white border border-slate-300 rounded-xs p-2.5 shadow-2xs flex flex-col justify-between space-y-2">
               <div id="sumDbDonutBox"></div>
@@ -1784,7 +1771,6 @@
             <div class="lg:col-span-8 bg-white border border-slate-300 rounded-xs p-2.5 shadow-2xs flex flex-col justify-between" id="sumDbDailyTrendBox"></div>
           </div>
 
-          <!-- BAGIAN B: ANALISIS BERURUT 4C (COVERAGE -> COMPLIANCE -> CONTRIBUTION -> CHANNEL) -->
           <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs">
             <div class="bg-[#0F294A] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
               <span>SEQUENTIAL 4C ANALYSIS (1. COVERAGE → 2. COMPLIANCE → 3. CONTRIBUTION → 4. CHANNEL)</span>
@@ -1793,9 +1779,7 @@
             <div id="sumDbFourCGrid" class="p-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 text-[10.5px]"></div>
           </div>
 
-          <!-- BAGIAN C: VISUAL 2x2 SWOT MATRIX & VISUAL 2x2 EISENHOWER MATRIX -->
           <div class="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
-            <!-- VISUAL 2x2 SWOT MATRIX -->
             <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs flex flex-col">
               <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
                 <span>VISUAL SWOT MATRIX (SIMPLE DIAGNOSTIC)</span>
@@ -1804,7 +1788,6 @@
               <div id="sumDbSwotMatrix" class="p-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] flex-1"></div>
             </div>
 
-            <!-- VISUAL 2x2 EISENHOWER MATRIX -->
             <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs flex flex-col">
               <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
                 <span>VISUAL EISENHOWER DECISION MATRIX (ACTION PRIORITY)</span>
@@ -1814,7 +1797,6 @@
             </div>
           </div>
 
-          <!-- BAGIAN D: ADAPTIVE SITUATION LEARNING (SIMPLE PDCA LOOP) -->
           <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs">
             <div class="bg-[#0F294A] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
               <span>ADAPTIVE SITUATION LEARNING • SIMPLE PDCA EXECUTION LOOP (PLAN → DO → CHECK → ACT)</span>
@@ -1823,7 +1805,6 @@
             <div id="sumDbPdcaGrid" class="p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[10.5px]"></div>
           </div>
 
-          <!-- BAGIAN E: TABEL TRAJECTORY PER WH & CHANNEL -->
           <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs">
             <div class="bg-[#1E3A5F] text-white px-2.5 py-1 text-[10.5px] font-extrabold flex items-center justify-between">
               <span>INTEGRATED TRAJECTORY PER WH &amp; CHANNEL (WS / NON WS): HISTORICAL • CURRENT • PREDICTIVE EOM</span>
@@ -1981,7 +1962,6 @@
     document.getElementById('sumDbScopeBadge').textContent = `Filter: ${activeScopeText}`;
     document.getElementById('sumDbStockDateTag').textContent = `Stock Date: ${dbState.latestStockDate} (PC 2026 & PC 2027)`;
 
-    // 1. 5 Pilar Scorecard
     const cards = [
       {
         title: '1. CUST DETAIL INQUIRY',
@@ -2036,12 +2016,10 @@
       </div>
     `).join('');
 
-    // 2. Render Visual Charts
     document.getElementById('sumDbDonutBox').innerHTML = buildDonutChartSvg(res);
     document.getElementById('sumDbBarsBox').innerHTML = buildHorizontalBarsHtml(res);
     document.getElementById('sumDbDailyTrendBox').innerHTML = buildDailyTrendChartHtml(res);
 
-    // 3. Render 4C Sequential Analysis
     document.getElementById('sumDbFourCGrid').innerHTML = fourCCards.map(c => `
       <div class="border-t-4 ${c.border} bg-slate-50 border border-slate-200 rounded-xs p-2.5 flex flex-col justify-between space-y-1.5">
         <div>
@@ -2055,7 +2033,6 @@
       </div>
     `).join('');
 
-    // 4. Render Visual 2x2 SWOT Matrix
     const renderQuadrant = (badge, title, headerBg, cardBg, borderCls, items) => `
       <div class="${cardBg} border ${borderCls} rounded-xs p-2 flex flex-col space-y-1">
         <div class="flex items-center gap-1.5">
@@ -2075,7 +2052,6 @@
       renderQuadrant('T', 'THREATS (ANCAMAN)', 'bg-rose-700', 'bg-rose-50/70', 'border-rose-300', swot.T)
     ].join('');
 
-    // 5. Render Visual 2x2 Eisenhower Matrix
     document.getElementById('sumDbEisenhowerMatrix').innerHTML = [
       renderQuadrant('Q1', 'DO FIRST (MENDESAK & PENTING)', 'bg-rose-700', 'bg-rose-50/70', 'border-rose-300', eisenhower.q1_do),
       renderQuadrant('Q2', 'SCHEDULE (PENTING • RENCANAKAN)', 'bg-sky-700', 'bg-sky-50/70', 'border-sky-300', eisenhower.q2_schedule),
@@ -2083,7 +2059,6 @@
       renderQuadrant('Q4', 'MONITOR / ELIMINATE (EFISIENSI)', 'bg-slate-600', 'bg-slate-100', 'border-slate-300', eisenhower.q4_monitor)
     ].join('');
 
-    // 6. Render Adaptive Situation Learning (PDCA Loop)
     document.getElementById('sumDbPdcaGrid').innerHTML = pdca.map(p => `
       <div class="bg-white border ${p.border} rounded-xs p-2.5 flex flex-col space-y-1 shadow-2xs">
         <div class="flex items-center gap-2">
@@ -2094,7 +2069,6 @@
       </div>
     `).join('');
 
-    // 7. Render Tabel Trajectory WH + CH
     document.getElementById('sumDbTrajectoryBody').innerHTML = flatTrajectoryRows.map(r => {
       const isGrand = r.rowType === 'GRAND';
       const isGrandCh = r.rowType === 'GRAND_CH';
@@ -2145,7 +2119,6 @@
       `;
     }).join('');
 
-    // 8. Sub-Tabs (Region, Salesman, Brand)
     document.getElementById('sumDbRegionBody').innerHTML = regionRows.map((r, i) => `
       <tr class="${i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/60">
         <td class="px-1.5 py-1 border-r border-slate-200 font-bold text-slate-900">${r.wh}</td>

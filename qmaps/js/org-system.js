@@ -74,7 +74,7 @@
   ];
 
   // =========================================================================
-  // 0. SINKRONISASI TEMA DARK / LIGHT OTOMATIS
+  // 0. SINKRONISASI TEMA DARK / LIGHT OTOMATIS (ORG CHART & USER MGMT TABLE)
   // =========================================================================
   function isAppDarkThemeActive() {
     try {
@@ -106,8 +106,13 @@
     const modeStr = isAppDarkThemeActive() ? 'dark' : 'light';
     const rootShell = document.getElementById('qorgGlassShellRoot');
     const orgTab = document.getElementById('tab-org-chart');
+    const orgTblTab = document.getElementById('tab-org-table');
+    const orgModal = document.getElementById('orgEditModal');
     if (rootShell) rootShell.setAttribute('data-qorg-theme', modeStr);
     if (orgTab) orgTab.setAttribute('data-qorg-theme', modeStr);
+    if (orgTblTab) orgTblTab.setAttribute('data-qorg-theme', modeStr);
+    if (orgModal) orgModal.setAttribute('data-qorg-theme', modeStr);
+    setSaveAccessDirty(hasUnsavedAccessChanges);
   }
 
   function bindOrgThemeSyncWatcher() {
@@ -348,7 +353,7 @@
   }
 
   // =========================================================================
-  // 0C. PENGATUR WARNA TOMBOL SAVE ACCESS
+  // 0C. PENGATUR WARNA TOMBOL SAVE ACCESS (LIGHT & DARK ADAPTIVE)
   // =========================================================================
   function getSaveAccessButtons() {
     const found = new Set();
@@ -371,6 +376,7 @@
   function setSaveAccessDirty(isDirty, isSaving = false) {
     hasUnsavedAccessChanges = Boolean(isDirty);
     const buttons = getSaveAccessButtons();
+    const isDark = isAppDarkThemeActive();
 
     buttons.forEach(btn => {
       const activeClasses = [
@@ -387,43 +393,39 @@
         'cursor-not-allowed', 'opacity-80'
       ];
 
-      if (isSaving) {
+      if (isSaving || !hasUnsavedAccessChanges) {
         btn.disabled = true;
         btn.classList.remove(...activeClasses);
         btn.classList.add(...grayClasses);
-        btn.style.backgroundColor = '#CBD5E1';
-        btn.style.borderColor = '#CBD5E1';
-        btn.style.color = '#64748B';
+        if (isDark) {
+          btn.style.backgroundColor = '#1E293B';
+          btn.style.borderColor = '#334155';
+          btn.style.color = '#64748B';
+        } else {
+          btn.style.backgroundColor = '#CBD5E1';
+          btn.style.borderColor = '#CBD5E1';
+          btn.style.color = '#64748B';
+        }
         btn.style.cursor = 'not-allowed';
+        btn.title = isSaving ? 'Menyimpan...' : 'Belum ada penambahan atau perubahan data';
         return;
       }
 
-      if (hasUnsavedAccessChanges) {
-        btn.disabled = false;
-        btn.classList.remove(...grayClasses);
-        btn.classList.add('bg-[#2B547E]', 'hover:bg-[#1E3A5F]', 'border-[#2B547E]', 'text-white', 'cursor-pointer', 'shadow-xs');
-        btn.style.backgroundColor = '';
-        btn.style.borderColor = '';
-        btn.style.color = '';
-        btn.style.cursor = 'pointer';
-        btn.title = 'Simpan perubahan hak akses';
-      } else {
-        btn.disabled = true;
-        btn.classList.remove(...activeClasses);
-        btn.classList.add(...grayClasses);
-        btn.style.backgroundColor = '#CBD5E1';
-        btn.style.borderColor = '#CBD5E1';
-        btn.style.color = '#64748B';
-        btn.style.cursor = 'not-allowed';
-        btn.title = 'Belum ada penambahan atau perubahan data';
-      }
+      btn.disabled = false;
+      btn.classList.remove(...grayClasses);
+      btn.classList.add('bg-[#2B547E]', 'hover:bg-[#1E3A5F]', 'border-[#2B547E]', 'text-white', 'cursor-pointer', 'shadow-xs');
+      btn.style.backgroundColor = '';
+      btn.style.borderColor = '';
+      btn.style.color = '';
+      btn.style.cursor = 'pointer';
+      btn.title = 'Simpan perubahan hak akses';
     });
   }
 
   window.setSaveAccessDirty = setSaveAccessDirty;
 
   // =========================================================================
-  // 1. CSS GPU-ACCELERATED + DARK/LIGHT ADAPTIVE + MINI FULLSCREEN TOP-RIGHT
+  // 1. CSS GPU-ACCELERATED + DARK/LIGHT ADAPTIVE (ORG CHART & USER MGMT TABLE)
   // =========================================================================
   function ensureOrgChartStyles() {
     if (document.getElementById('qmapsOrgTreeStyles')) return;
@@ -532,6 +534,7 @@
         --qorg-arrow-text: #7DD3FC;
       }
 
+      /* Dark Mode untuk Header Tab Org Chart */
       #tab-org-chart[data-qorg-theme="dark"],
       html.dark #tab-org-chart,
       body.dark #tab-org-chart {
@@ -546,6 +549,149 @@
       #tab-org-chart[data-qorg-theme="dark"] > div > div:first-child span,
       html.dark #tab-org-chart > div > div:first-child span {
         color: #7DD3FC !important;
+      }
+
+      /* =====================================================================
+         DARK MODE ADAPTIVE UNTUK USER MANAGEMENT TABLE (#tab-org-table)
+         ===================================================================== */
+      #tab-org-table[data-qorg-theme="dark"],
+      html.dark #tab-org-table,
+      body.dark #tab-org-table {
+        background-color: #020617 !important;
+        color: #E2E8F0 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] > div:first-child,
+      html.dark #tab-org-table > div:first-child {
+        background-color: #0F172A !important;
+        border-color: #1E293B !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] > div:nth-child(2),
+      html.dark #tab-org-table > div:nth-child(2) {
+        background-color: #0B1324 !important;
+        border-color: #1E293B !important;
+        color: #CBD5E1 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] > div:nth-child(2) label,
+      html.dark #tab-org-table > div:nth-child(2) label {
+        color: #CBD5E1 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] > div:nth-child(2) select,
+      html.dark #tab-org-table > div:nth-child(2) select {
+        background-color: #0F172A !important;
+        border-color: #334155 !important;
+        color: #F8FAFC !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblShowingLabel,
+      html.dark #tab-org-table #orgTblShowingLabel {
+        color: #94A3B8 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] > div:last-child,
+      html.dark #tab-org-table > div:last-child {
+        background-color: #09111F !important;
+        border-color: #1E293B !important;
+      }
+      /* Header Tabel Dark Mode */
+      #tab-org-table[data-qorg-theme="dark"] #orgTblHead,
+      html.dark #tab-org-table #orgTblHead {
+        background-color: #0F172A !important;
+        color: #7DD3FC !important;
+        border-bottom-color: #334155 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblHead th,
+      html.dark #tab-org-table #orgTblHead th {
+        background-color: #0F172A !important;
+        color: #7DD3FC !important;
+        border-color: #1E293B !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblHead th:first-child,
+      html.dark #tab-org-table #orgTblHead th:first-child {
+        background-color: #1E293B !important;
+        color: #F8FAFC !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblHead th.qorg-access-th,
+      html.dark #tab-org-table #orgTblHead th.qorg-access-th {
+        background-color: #112240 !important;
+        color: #38BDF8 !important;
+      }
+      /* Body Tabel Dark Mode */
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody,
+      html.dark #tab-org-table #orgTblBody {
+        background-color: #09111F !important;
+        color: #E2E8F0 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody tr,
+      html.dark #tab-org-table #orgTblBody tr {
+        background-color: #09111F !important;
+        border-color: #1E293B !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody tr:nth-child(even),
+      html.dark #tab-org-table #orgTblBody tr:nth-child(even) {
+        background-color: #0D172A !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody tr:hover,
+      html.dark #tab-org-table #orgTblBody tr:hover {
+        background-color: #172A46 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody td,
+      html.dark #tab-org-table #orgTblBody td {
+        border-color: #1E293B !important;
+        color: #E2E8F0 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody td:first-child,
+      html.dark #tab-org-table #orgTblBody td:first-child {
+        background-color: #0F172A !important;
+        color: #94A3B8 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody td.qorg-col-highlight,
+      html.dark #tab-org-table #orgTblBody td.qorg-col-highlight {
+        background-color: rgba(16, 185, 129, 0.12) !important;
+        color: #6EE7B7 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody select.qorg-scope-select,
+      html.dark #tab-org-table #orgTblBody select.qorg-scope-select {
+        background-color: #0C4A6E !important;
+        border-color: #0284C7 !important;
+        color: #E0F2FE !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody select.qorg-status-active,
+      html.dark #tab-org-table #orgTblBody select.qorg-status-active {
+        background-color: rgba(16, 185, 129, 0.18) !important;
+        border-color: rgba(52, 211, 153, 0.45) !important;
+        color: #6EE7B7 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody select.qorg-status-suspended,
+      html.dark #tab-org-table #orgTblBody select.qorg-status-suspended {
+        background-color: rgba(244, 63, 94, 0.20) !important;
+        border-color: rgba(251, 113, 133, 0.45) !important;
+        color: #FDA4AF !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody a,
+      html.dark #tab-org-table #orgTblBody a {
+        color: #38BDF8 !important;
+      }
+
+      /* Dark Mode Modal Edit / Add User (#orgEditModal) */
+      #orgEditModal[data-qorg-theme="dark"] > div,
+      html.dark #orgEditModal > div {
+        background-color: #0F172A !important;
+        border-color: #334155 !important;
+      }
+      #orgEditModal[data-qorg-theme="dark"] form,
+      html.dark #orgEditModal form {
+        background-color: #0B1324 !important;
+        color: #E2E8F0 !important;
+      }
+      #orgEditModal[data-qorg-theme="dark"] label,
+      html.dark #orgEditModal label {
+        color: #CBD5E1 !important;
+      }
+      #orgEditModal[data-qorg-theme="dark"] input,
+      #orgEditModal[data-qorg-theme="dark"] select,
+      html.dark #orgEditModal input,
+      html.dark #orgEditModal select {
+        background-color: #1E293B !important;
+        border-color: #334155 !important;
+        color: #F8FAFC !important;
       }
 
       /* Interactive Moving Background */
@@ -1018,8 +1164,9 @@
   function ensureOrgEditModalInjected() {
     if (!canCurrentUserEditOrg()) return;
     if (document.getElementById('orgEditModal')) return;
+    const themeAttr = isAppDarkThemeActive() ? 'dark' : 'light';
     const modalHtml = `
-      <div id="orgEditModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+      <div id="orgEditModal" data-qorg-theme="${themeAttr}" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
         <div class="bg-white border border-slate-400 rounded-xs shadow-xl w-full max-w-2xl overflow-hidden text-[11px]">
           <div class="bg-[#2B547E] text-white px-3.5 py-2 font-bold flex items-center justify-between">
             <span id="orgEditModalTitle">✏️ Edit Data Organization Structure</span>
@@ -2157,6 +2304,7 @@
   };
 
   window.openOrgChartModule = function() {
+    ensureOrgChartStyles();
     ensureOrgEditModalInjected();
     ensureWakeupAudioEl();
     bindGlobalModuleActionAudio();
@@ -2195,9 +2343,11 @@
   window.openUserManagementModule = function() {
     autoplayManuallyPaused = true;
     window.stopOrgTeamAutoplay(true, false);
+    ensureOrgChartStyles();
     ensureOrgEditModalInjected();
     ensureWakeupAudioEl();
     bindGlobalModuleActionAudio();
+    bindOrgThemeSyncWatcher();
     window.closeOrgChartModule();
     ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
       const el = document.getElementById(id);
@@ -2210,6 +2360,7 @@
 
     const sec = document.getElementById('tab-org-table');
     if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
+    syncOrgChartThemeMode();
 
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SYSMA002M1] System Manager > User Management & Access Control.';
@@ -2225,6 +2376,9 @@
   window.runOrgTableInquiry = async function(notify = true, resetDirty = true) {
     if (notify) playOrgWakeupSound();
     if (resetDirty) setSaveAccessDirty(false);
+
+    ensureOrgChartStyles();
+    bindOrgThemeSyncWatcher();
 
     const tbody = document.getElementById('orgTblBody');
     const btn = document.getElementById('orgTblInquiryBtn');
@@ -2248,7 +2402,7 @@
           <tr>
             <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
             ${ORG_TBL_COLS.map(c => `<th style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${c.label}">${c.label}</th>`).join('')}
-            ${ACCESS_COLS.map(c => `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;" class="border-r border-slate-300 px-2 py-1.5 text-center bg-[#C7D8EA] truncate" title="${c.label}">${c.label}</th>`).join('')}
+            ${ACCESS_COLS.map(c => `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;" class="qorg-access-th border-r border-slate-300 px-2 py-1.5 text-center bg-[#C7D8EA] truncate" title="${c.label}">${c.label}</th>`).join('')}
           </tr>
         `;
       }
@@ -2272,6 +2426,7 @@
       fillOrgFilterSelect('orgTblFilterUnit', ['VAN', 'MOTOR']);
 
       window.filterOrgTableRows(false);
+      syncOrgChartThemeMode();
       if (resetDirty) setSaveAccessDirty(false);
 
       if (notify && typeof showToast === 'function') {
@@ -2372,7 +2527,7 @@
     tbody.innerHTML = orgTblFiltered.map((row, idx) => {
       const cells = ORG_TBL_COLS.map((col, cIdx) => {
         const val = readColVal(row, col.keys);
-        const bgClass = cIdx < 3 ? 'bg-[#E6F4EA] font-semibold text-slate-800' : '';
+        const bgClass = cIdx < 3 ? 'qorg-col-highlight bg-[#E6F4EA] font-semibold text-slate-800' : '';
         const isLink = col.label === 'Profile' && /^https?:\/\//i.test(val);
         const content = isLink ? `<a href="${val}" target="_blank" onclick="event.stopPropagation(); playOrgWakeupSound();" class="text-blue-600 underline font-semibold">Lihat Foto</a>` : (val || '-');
         return `<td style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-200 px-2.5 py-1 truncate ${bgClass}" title="${val || '-'}">${content}</td>`;
@@ -2386,7 +2541,7 @@
 
       const accessCells = `
         <td style="width:105px;min-width:105px;max-width:105px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
-          <select onchange="toggleOrgAccessPerm('${nikKey}','scope',this.value)" class="w-full px-1 py-0.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-800 text-[9.5px] font-bold cursor-pointer">
+          <select onchange="toggleOrgAccessPerm('${nikKey}','scope',this.value)" class="qorg-scope-select w-full px-1 py-0.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-800 text-[9.5px] font-bold cursor-pointer">
             ${scopeDataOptions.map(opt => `<option value="${opt}" ${curScope === opt ? 'selected' : ''}>${opt}</option>`).join('')}
           </select>
         </td>
@@ -2396,7 +2551,7 @@
         <td style="width:75px;min-width:75px;max-width:75px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.cctv ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','cctv',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
         <td style="width:80px;min-width:80px;max-width:80px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.sysMgr ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','sysMgr',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
         <td style="width:108px;min-width:108px;max-width:108px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
-          <select onchange="toggleOrgAccessPerm('${nikKey}','status',this.value)" class="px-1.5 py-0.5 rounded-xs border text-[9.5px] font-extrabold cursor-pointer ${isAct ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-rose-50 border-rose-300 text-rose-700'}">
+          <select onchange="toggleOrgAccessPerm('${nikKey}','status',this.value)" class="${isAct ? 'qorg-status-active bg-emerald-50 border-emerald-300 text-emerald-700' : 'qorg-status-suspended bg-rose-50 border-rose-300 text-rose-700'} px-1.5 py-0.5 rounded-xs border text-[9.5px] font-extrabold cursor-pointer">
             <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
             <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
           </select>
@@ -2444,6 +2599,7 @@
     window.stopOrgTeamAutoplay(true, true);
     playOrgWakeupSound();
     ensureOrgEditModalInjected();
+    syncOrgChartThemeMode();
     document.getElementById('orgEditForm')?.reset();
     document.getElementById('editOrgOriginalNik').value = '';
     const titleEl = document.getElementById('orgEditModalTitle');
@@ -2456,6 +2612,7 @@
     window.stopOrgTeamAutoplay(true, true);
     playOrgWakeupSound();
     ensureOrgEditModalInjected();
+    syncOrgChartThemeMode();
     const row = orgTblRaw.find(u => readColVal(u, ['nik', 'Nik']) === String(nik));
     if (!row) return;
 
@@ -2553,11 +2710,13 @@
     document.addEventListener('DOMContentLoaded', () => {
       bindGlobalModuleActionAudio();
       bindOrgThemeSyncWatcher();
+      syncOrgChartThemeMode();
       setSaveAccessDirty(false);
     });
   } else {
     bindGlobalModuleActionAudio();
     bindOrgThemeSyncWatcher();
+    syncOrgChartThemeMode();
     setSaveAccessDirty(false);
   }
 })();

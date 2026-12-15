@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: WORKFORCE LIVE SIM (4D SMALLVILLE + VOICE TTS + GEMINI LLM)
+// QMAPS MODULE: WORKFORCE LIVE SIM (4D SMALLVILLE + VOICE TTS + REAL SALES/BRANDS)
 // File: qmaps/js/workforce-sim-view.js
 // Slide 1: Banjarmasin_Wh | Slide 2: Batulicin_Wh | Slide 3: Hulu Sungai_Wh
 // =========================================================================
@@ -9,7 +9,7 @@
   const DEP_STOCK_SHEET_ID = '10AK6UVfbOCtUwTrOtx81B29RytGv0T06OQAlJ2VSStw';
   const CM_EC_SHEET_ID = '1wMgdwW63cDbhqZV17sx8HM4UiHIYX2hKFhJQl_FwxlY';
   const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
-  const MEMORY_STORAGE_KEY = 'qmaps_smallville_memories_v5';
+  const MEMORY_STORAGE_KEY = 'qmaps_smallville_memories_v6';
 
   const SLIDE_WAREHOUSES = [
     { id: 'Banjarmasin_Wh', label: 'Slide 1 • Banjarmasin_Wh', short: 'Banjarmasin_Wh', lat: -3.3285, lng: 114.5925 },
@@ -38,6 +38,7 @@
     memories: {},
     globalLogs: [],
     whMetrics: {},
+    whSalesTelemetry: {},
     dataLoaded: false
   };
 
@@ -390,7 +391,7 @@
   };
 
   // =========================================================================
-  // 2. HELPER KOORDINAT GPS ASLI, JAM KERJA, MEMORY STREAM & GEMINI PROXY
+  // 2. HELPER KOORDINAT GPS ASLI, JAM KERJA, MEMORY STREAM & AI PROXY
   // =========================================================================
   function toTitleCase(str) {
     return String(str || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).trim();
@@ -449,7 +450,7 @@
 
   function isWithinWorkingHours() {
     const mins = Math.floor(simState.simClockMinutes) % (24 * 60);
-    return mins >= 8 * 60 && mins <= 17 * 60; // 08:00 - 17:00 WITA
+    return mins >= 8 * 60 && mins <= 17 * 60;
   }
 
   function loadMemoriesFromStorage() {
@@ -495,14 +496,31 @@
   }
 
   async function callFreeGeminiForAgent(agent, userMessage) {
-    const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
+    const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse', allBrands: [] };
+    const sls = simState.whSalesTelemetry[agent.wh] || { mtdBio: 0, mtdPack: 0, mtdRp: 0, yestDate: '-', yestBio: 0, yestPack: 0, yestRp: 0, brandSales: [] };
     const recentMem = (simState.memories[agent.id] || []).slice(0, 5).map(m => `- [${m.time} | ${m.type}] ${m.text}`).join('\n');
+
+    const brandStockListStr = stk.allBrands.length > 0
+      ? stk.allBrands.map(b => `${b.brand} (${Math.round(b.pack).toLocaleString('id-ID')} Pk)`).join(', ')
+      : 'Esse Change, Esse Double Pop, Esse Berry Pop, Juara Klik, Win Click, Climax';
+
+    const brandSalesListStr = sls.brandSales.length > 0
+      ? sls.brandSales.slice(0, 10).map(b => `${b.brand}: ${b.bio.toFixed(2)} Bio (${Math.round(b.pack).toLocaleString('id-ID')} Pk, Rp ${Math.round(b.rp).toLocaleString('id-ID')})`).join('; ')
+      : 'Data penjualan brand sedang disinkronkan';
 
     const prompt = `Kamu adalah ${agent.name}, jabatan ${agent.position} di ${agent.wh} (Region ${agent.region}${agent.teamLabel ? ', ' + agent.teamLabel : ''}).
 Status GPS & Kehadiran saat ini: ${agent.isOutInField ? `SEDANG DI LAPANGAN (Live Map Tracking, koordinat ${agent.gpsLat.toFixed(5)}, ${agent.gpsLng.toFixed(5)}, ${agent.nearestOutlet ? 'dekat outlet ' + agent.nearestOutlet.name : 'area rute ' + agent.region})` : `BERADA DI KANTOR (${agent.currentRoom})`}.
-Kepribadian: ${agent.trait}.
-Data KPI Riil: CM=${Math.round(agent.cm)}, EC=${Math.round(agent.ec)}, Strike Rate %EC=${agent.pctEc}%, Volume=${Math.round(agent.volPack)} Pack, Dropsize=${agent.dropsize.toFixed(1)} Pack/EC.
-Kondisi Gudang ${agent.wh}: Stok ${Math.round(stk.pack)} Pack (${stk.bio.toFixed(2)} Bio), SKU utama ${stk.topBrand}.
+Data KPI Personal: CM=${Math.round(agent.cm)}, EC=${Math.round(agent.ec)}, Strike Rate %EC=${agent.pctEc}%, Volume=${Math.round(agent.volPack)} Pack, Dropsize=${agent.dropsize.toFixed(1)} Pack/EC.
+
+DATA STOK & SELURUH BRAND DI ${agent.wh} (Dep. Stock Status):
+- Total Stok Gudang: ${Math.round(stk.pack).toLocaleString('id-ID')} Pack (${stk.bio.toFixed(2)} Bio).
+- Daftar Lengkap Semua Brand/SKU yang tersedia di ${agent.wh}: ${brandStockListStr}.
+
+DATA PENJUALAN & REVENUE AKTUAL ${agent.wh}:
+- Penjualan Kemarin (${sls.yestDate}): Omzet Revenue Rp ${Math.round(sls.yestRp).toLocaleString('id-ID')} | Volume ${Math.round(sls.yestPack).toLocaleString('id-ID')} Pack (${sls.yestBio.toFixed(2)} Bio).
+- Total Penjualan Bulan Ini (MTD): Omzet Revenue Rp ${Math.round(sls.mtdRp).toLocaleString('id-ID')} | Volume ${Math.round(sls.mtdPack).toLocaleString('id-ID')} Pack (${sls.mtdBio.toFixed(2)} Bio).
+- Rincian Penjualan per Brand Bulan Ini: ${brandSalesListStr}.
+
 Riwayat Ingatan (Memory Stream):
 ${recentMem || '- Baru memulai aktivitas'}
 
@@ -510,8 +528,10 @@ Pertanyaan langsung dari atasan/user: "${userMessage}"
 
 Instruksi Penting:
 - Jawabanmu akan langsung dibacakan dengan suara (Text-to-Speech) ke atasanmu.
-- Jawablah LANGSUNG dan SPESIFIK sesuai apa yang ditanyakan user (jangan menjawab pakai kalimat template umum).
-- Gunakan Bahasa Indonesia lisan yang natural, jelas, cerdas, dan profesional (maksimal 2-3 kalimat).`;
+- Gunakan HANYA data riil di atas (jangan pernah mengarang angka atau hanya menyebut 1 brand jika brand kita banyak).
+- Jika ditanya daftar brand, sebutkan seluruh family/brand kita (ESSE, JUARA, WIN, CLIMAX beserta variannya).
+- Jika ditanya revenue/penjualan kemarin, sebutkan angka Rp ${Math.round(sls.yestRp).toLocaleString('id-ID')} (${Math.round(sls.yestPack).toLocaleString('id-ID')} Pack) secara akurat.
+- Gunakan Bahasa Indonesia lisan yang natural, jelas, dan profesional (maksimal 2-3 kalimat).`;
 
     try {
       const res = await fetch('/api/smallville-chat', {
@@ -529,7 +549,7 @@ Instruksi Penting:
   }
 
   // =========================================================================
-  // 3. MUAT PERSONEL, ALL DRIVER (DARI KOLOM DRIVER & POSITION) & GPS ASLI
+  // 3. MUAT PERSONEL, ALL DRIVER, SELURUH BRAND STOK & SALES REVENUE AKTUAL
   // =========================================================================
   function classifyBanjarmasinTeam(leaderRaw, posRaw, nameRaw) {
     const up = `${leaderRaw} ${posRaw} ${nameRaw}`.toUpperCase();
@@ -544,6 +564,89 @@ Instruksi Penting:
 
   function isWarehouseAdminRole(posUp, nameUp) {
     return posUp.includes('WAREHOUSE') || posUp.includes('GUDANG') || nameUp.includes('SARMANSYAH');
+  }
+
+  async function loadActualSalesTelemetryForSim() {
+    const nowWita = new Date(Date.now() + 8 * 3600000);
+    const todayIso = nowWita.toISOString().slice(0, 10);
+    const yestIso = new Date(nowWita.getTime() - 86400000).toISOString().slice(0, 10);
+    const ym = todayIso.slice(0, 7);
+
+    const emptyTel = () => ({
+      mtdBio: 0, mtdPack: 0, mtdRp: 0,
+      yestDate: yestIso, yestBio: 0, yestPack: 0, yestRp: 0,
+      brandMap: {}, brandSales: []
+    });
+
+    const tel = {
+      'Banjarmasin_Wh': emptyTel(),
+      'Batulicin_Wh': emptyTel(),
+      'Hulu Sungai_Wh': emptyTel()
+    };
+
+    const headersFallback = ['Ws. Name', 'CH', 'Region', 'Sales Date', 'Customer Code', 'Customer Name', 'Brand', 'Sales Qty.', 'Sales Price', 'Bio', 'FACTORY', 'FAM'];
+    for (const u of [`data/sales_${ym}.json`, `./data/sales_${ym}.json`, `/qmaps/data/sales_${ym}.json`]) {
+      try {
+        const res = await fetch(u);
+        if (!res.ok) continue;
+        const json = await res.json();
+        const headers = Array.isArray(json.headers) ? json.headers : headersFallback;
+        const rawArr = Array.isArray(json) ? json : (json.records || json.rows || json.data || []);
+
+        rawArr.forEach(item => {
+          let obj = item;
+          if (Array.isArray(item)) {
+            obj = {};
+            for (let h = 0; h < headers.length; h++) obj[headers[h]] = item[h];
+          }
+          const wh = formatProperWh(obj['Ws. Name'] || obj['Wh']);
+          if (!wh || !tel[wh]) return;
+
+          const rawDate = String(obj['Sales Date'] || '').trim();
+          let iso = '';
+          const mIso = rawDate.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+          const mSlash = rawDate.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+          if (mIso) {
+            iso = `${mIso[1]}-${mIso[2].padStart(2, '0')}-${mIso[3].padStart(2, '0')}`;
+          } else if (mSlash) {
+            const p1 = Number(mSlash[1]);
+            const p2 = Number(mSlash[2]);
+            const d = p1 > 12 ? p1 : p2;
+            const m = p1 > 12 ? p2 : p1;
+            iso = `${mSlash[3]}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          }
+
+          const brand = String(obj['Brand'] || '-').trim();
+          const qty = parseNum(obj['Sales Qty.']);
+          const price = parseNum(obj['Sales Price']);
+          const bio = parseNum(obj['Bio']);
+
+          tel[wh].mtdBio += bio;
+          tel[wh].mtdPack += qty;
+          tel[wh].mtdRp += price;
+
+          if (iso === yestIso) {
+            tel[wh].yestBio += bio;
+            tel[wh].yestPack += qty;
+            tel[wh].yestRp += price;
+          }
+
+          if (brand && brand !== '-') {
+            if (!tel[wh].brandMap[brand]) tel[wh].brandMap[brand] = { brand, bio: 0, pack: 0, rp: 0 };
+            tel[wh].brandMap[brand].bio += bio;
+            tel[wh].brandMap[brand].pack += qty;
+            tel[wh].brandMap[brand].rp += price;
+          }
+        });
+
+        Object.keys(tel).forEach(w => {
+          tel[w].brandSales = Object.values(tel[w].brandMap).sort((a, b) => b.bio - a.bio);
+        });
+        break;
+      } catch (_) {}
+    }
+
+    simState.whSalesTelemetry = tel;
   }
 
   async function loadAllOrganizationCharacters() {
@@ -697,7 +800,6 @@ Instruksi Penting:
       }
     };
 
-    // Banjarmasin_Wh
     ensurePerson('Banjarmasin_Wh', 'Ridwan Yanuar', 'AREA MANAGER', 'AMO');
     ensurePerson('Banjarmasin_Wh', 'Muslimah', 'ADMIN SALES', 'ADM');
     ensurePerson('Banjarmasin_Wh', 'Noor Aida', 'ADMIN SALES', 'ADM');
@@ -711,7 +813,6 @@ Instruksi Penting:
     ensurePerson('Banjarmasin_Wh', 'Security 1 Bjm', 'SECURITY', 'GATE-1');
     ensurePerson('Banjarmasin_Wh', 'Security 2 Bjm', 'SECURITY', 'GATE-2');
 
-    // Batulicin_Wh
     ensurePerson('Batulicin_Wh', 'Edy Kusuma', 'HOD', 'BTL');
     ensurePerson('Batulicin_Wh', 'Admin Sales & Mkt Btl', 'ADMIN SALES & MARKETING', 'ADM-BTL');
     if (!rawPeople.some(p => p.wh === 'Batulicin_Wh' && isWarehouseAdminRole(p.position.toUpperCase(), p.name.toUpperCase()))) {
@@ -720,7 +821,6 @@ Instruksi Penting:
     ensurePerson('Batulicin_Wh', 'Security 1 Btl', 'SECURITY', 'GATE-1');
     ensurePerson('Batulicin_Wh', 'Security 2 Btl', 'SECURITY', 'GATE-2');
 
-    // Hulu Sungai_Wh
     ensurePerson('Hulu Sungai_Wh', 'Haris Afriani', 'HOD', 'HSS');
     ensurePerson('Hulu Sungai_Wh', 'M Sandi', 'SPV-RT', 'HSS');
     ensurePerson('Hulu Sungai_Wh', 'Admin Sales & Mkt Hss', 'ADMIN SALES & MARKETING', 'ADM-HSS');
@@ -753,10 +853,11 @@ Instruksi Penting:
       }
     } catch (_) {}
 
+    // Kumpulkan SELURUH BRAND dari Dep. Stock Status (tidak ditimpa oleh baris terakhir)
     const whStock = {
-      'Banjarmasin_Wh': { pack: 0, bio: 0, topBrand: 'Esse Change' },
-      'Batulicin_Wh': { pack: 0, bio: 0, topBrand: 'Esse Double Pop' },
-      'Hulu Sungai_Wh': { pack: 0, bio: 0, topBrand: 'Win Click' }
+      'Banjarmasin_Wh': { pack: 0, bio: 0, topBrand: 'Esse Change', brandMap: {}, allBrands: [] },
+      'Batulicin_Wh': { pack: 0, bio: 0, topBrand: 'Esse Double Pop', brandMap: {}, allBrands: [] },
+      'Hulu Sungai_Wh': { pack: 0, bio: 0, topBrand: 'Win Click', brandMap: {}, allBrands: [] }
     };
     try {
       const gvizStk = `https://docs.google.com/spreadsheets/d/${DEP_STOCK_SHEET_ID}/gviz/tq?tqx=out:json&sheet=depstokstatus&headers=1&_t=${Date.now()}`;
@@ -774,11 +875,26 @@ Instruksi Penting:
           const bio = parseNum(c[8]?.v ?? (parseNum(c[6]?.v) + parseNum(c[7]?.v)));
           whStock[wh].pack += pk;
           whStock[wh].bio += bio;
-          if (pk > 0) whStock[wh].topBrand = brd;
+
+          if (brd && brd !== '-') {
+            if (!whStock[wh].brandMap[brd]) whStock[wh].brandMap[brd] = { brand: brd, pack: 0, bio: 0 };
+            whStock[wh].brandMap[brd].pack += pk;
+            whStock[wh].brandMap[brd].bio += bio;
+          }
+        });
+
+        Object.keys(whStock).forEach(w => {
+          const sortedBrands = Object.values(whStock[w].brandMap).sort((a, b) => b.pack - a.pack);
+          whStock[w].allBrands = sortedBrands;
+          if (sortedBrands.length > 0 && sortedBrands[0].pack > 0) {
+            whStock[w].topBrand = sortedBrands[0].brand;
+          }
         });
       }
     } catch (_) {}
     simState.whMetrics = whStock;
+
+    await loadActualSalesTelemetryForSim();
 
     const traits = ['Analitis & Teliti', 'Agresif Kejar Target', 'Komunikatif & Persuasif', 'Taktis & Cekatan', 'Disiplin Prosedur'];
     const hairPalette = ['#0F172A', '#3E2723', '#1E293B', '#4A2C2A', '#111827'];
@@ -798,10 +914,8 @@ Instruksi Penting:
         const posUp = u.position.toUpperCase();
         const nameUp = u.name.toUpperCase();
 
-        // Helper Gudang HANYA ada di Banjarmasin_Wh
         if (whName !== 'Banjarmasin_Wh' && posUp.includes('HELPER')) return false;
 
-        // Batulicin_Wh: HANYA 1 Leader (HOD Edy Kusuma) & HANYA 1 Admin Warehouse
         if (whName === 'Batulicin_Wh') {
           if (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS') || posUp.includes('LEADER')) {
             return nameUp.includes('EDY KUSUMA');
@@ -814,7 +928,6 @@ Instruksi Penting:
           }
         }
 
-        // Hulu Sungai_Wh: HANYA 2 Leader (HOD Haris Afriani & SPV-RT M Sandi) & HANYA 1 Admin Warehouse
         if (whName === 'Hulu Sungai_Wh') {
           if (posUp.includes('HOD') || posUp.includes('SPV') || posUp.includes('FMS') || posUp.includes('LEADER')) {
             return nameUp.includes('HARIS AFRIANI') || nameUp.includes('SANDI');
@@ -827,7 +940,6 @@ Instruksi Penting:
           }
         }
 
-        // Batulicin_Wh & Hulu Sungai_Wh: HANYA 1 Admin Sales & Marketing
         if ((whName === 'Batulicin_Wh' || whName === 'Hulu Sungai_Wh') && posUp.includes('ADMIN') && !isWarehouseAdminRole(posUp, nameUp)) {
           if (salesAdminCount >= 1) return false;
           salesAdminCount++;
@@ -835,7 +947,6 @@ Instruksi Penting:
           return true;
         }
 
-        // Semua WH wajib tepat 2 Security
         if (posUp.includes('SECURITY')) {
           if (securityCount >= 2) return false;
           securityCount++;
@@ -973,7 +1084,7 @@ Instruksi Penting:
     });
 
     simState.dataLoaded = true;
-    pushSimLog('SYSTEM', `Siap. Klik pekerja mana saja untuk bertanya dan mendengarkan jawaban suara langsung.`);
+    pushSimLog('SYSTEM', `Siap. Seluruh data brand & penjualan riil sudah tersinkron. Klik pekerja mana saja untuk bertanya.`);
   }
 
   function pushSimLog(actor, msg) {
@@ -989,9 +1100,19 @@ Instruksi Penting:
   function synthesizeRealTimeAnalyticalReply(agent, userQuery) {
     const q = String(userQuery || '').trim();
     const ql = q.toLowerCase();
-    const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
+    const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse', allBrands: [] };
+    const sls = simState.whSalesTelemetry[agent.wh] || { mtdBio: 0, mtdPack: 0, mtdRp: 0, yestDate: '-', yestBio: 0, yestPack: 0, yestRp: 0, brandSales: [] };
     const noEcCount = Math.max(0, Math.round(agent.cm - agent.ec));
     const mems = simState.memories[agent.id] || [];
+
+    if (ql.includes('brand') || ql.includes('sku') || ql.includes('produk') || ql.includes('rokok')) {
+      const names = stk.allBrands.map(b => b.brand).join(', ') || 'Esse Change, Esse Double Pop, Juara Klik, Win Click, dan Climax';
+      return `Portofolio brand kita di ${agent.wh} mencakup keluarga TSPM dan Partner, yaitu: ${names}, dengan stok terbanyak saat ini pada ${stk.topBrand}.`;
+    }
+
+    if (ql.includes('revenue') || ql.includes('omzet') || ql.includes('penjualan') || ql.includes('sales') || ql.includes('kemarin')) {
+      return `Untuk ${agent.wh}, penjualan kemarin (${sls.yestDate}) tercatat sebesar Rp ${Math.round(sls.yestRp).toLocaleString('id-ID')} atau ${Math.round(sls.yestPack).toLocaleString('id-ID')} pack, sedangkan total bulan ini mencapai Rp ${Math.round(sls.mtdRp).toLocaleString('id-ID')} (${sls.mtdBio.toFixed(2)} bio).`;
+    }
 
     if (ql.includes('dimana') || ql.includes('di mana') || ql.includes('posisi') || ql.includes('lokasi') || ql.includes('gps') || ql.includes('map')) {
       if (agent.isOutInField) {
@@ -1022,7 +1143,7 @@ Instruksi Penting:
     }
 
     if (ql.includes('stok') || ql.includes('stock') || ql.includes('gudang') || ql.includes('pc') || ql.includes('barang')) {
-      return `Total stok depo tersedia ${Math.round(stk.pack).toLocaleString('id-ID')} pack atau ${stk.bio.toFixed(2)} bio dengan SKU dominan ${stk.topBrand}. Alokasi stok untuk rute ${agent.region} aman dan prioritas keluar tetap PC 2026.`;
+      return `Total stok depo tersedia ${Math.round(stk.pack).toLocaleString('id-ID')} pack atau ${stk.bio.toFixed(2)} bio dengan SKU terbanyak ${stk.topBrand}. Alokasi stok untuk rute ${agent.region} aman dan prioritas keluar tetap PC 2026.`;
     }
 
     if (ql.includes('ingat') || ql.includes('memori') || ql.includes('tadi') || ql.includes('riwayat')) {
@@ -1087,7 +1208,6 @@ Instruksi Penting:
       }
     });
 
-    // Balon obrolan hanya menghitung mundur saat menjawab pertanyaan user
     if (simState.speakerTimer > 0 && !simState.isSpeakingNow) {
       simState.speakerTimer = Math.max(0, simState.speakerTimer - dt);
       if (simState.speakerTimer === 0) {
@@ -1227,7 +1347,6 @@ Instruksi Penting:
     const armSwing = isMoving ? Math.sin(a.walkPhase) * 3.8 : Math.sin(simState.simClockMinutes * 0.25 + a.walkPhase) * 0.8;
     const legSwing = isMoving ? Math.sin(a.walkPhase) * 3.2 : 0;
 
-    // 1. 4D Time & Status Ground Aura
     const auraColor = a.isOutInField
       ? 'rgba(56, 189, 248, 0.28)'
       : (a.mood === 'HAPPY' ? 'rgba(34, 197, 94, 0.22)' : (a.mood === 'FOCUSED' ? 'rgba(251, 191, 36, 0.24)' : 'rgba(239, 68, 68, 0.28)'));
@@ -1247,13 +1366,11 @@ Instruksi Penting:
       ctx.stroke();
     }
 
-    // 2. Ambient Occlusion Shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
     ctx.beginPath();
     ctx.ellipse(px + 1.5, py + 13.5, 9.5, 4, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 3. Celana & Sepatu
     ctx.strokeStyle = a.pantsColor || '#1E293B';
     ctx.lineWidth = 3.4;
     ctx.lineCap = 'round';
@@ -1272,7 +1389,6 @@ Instruksi Penting:
     ctx.ellipse(px + 3.0 + legSwing, py + 12.5, 2.8, 1.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 4. Lengan Kiri
     ctx.strokeStyle = a.shirtColor;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
@@ -1284,7 +1400,6 @@ Instruksi Penting:
     ctx.arc(px - 8.2, py - 1.0 - bob + armSwing, 1.7, 0, Math.PI * 2);
     ctx.fill();
 
-    // 5. Torso / Seragam 3D
     const torsoGrad = ctx.createLinearGradient(px - 7, py - 11 - bob, px + 7, py + 3 - bob);
     torsoGrad.addColorStop(0, a.shirtColor);
     torsoGrad.addColorStop(1, '#0F172A');
@@ -1304,7 +1419,6 @@ Instruksi Penting:
     ctx.fillStyle = '#E0F2FE';
     ctx.fillRect(px + 1.8, py - 6.5 - bob, 2.6, 3.2);
 
-    // 6. Lengan Kanan
     ctx.strokeStyle = a.shirtColor;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
@@ -1316,7 +1430,6 @@ Instruksi Penting:
     ctx.arc(px + 8.2, py - 1.0 - bob - armSwing, 1.7, 0, Math.PI * 2);
     ctx.fill();
 
-    // 7. Leher & Kepala 3D
     ctx.fillStyle = a.skinColor;
     ctx.fillRect(px - 1.8, py - 12.5 - bob, 3.6, 2.5);
 
@@ -1348,7 +1461,6 @@ Instruksi Penting:
       ctx.fillRect(px - 1.5, py - 22 - bob, 3, 1.5);
     }
 
-    // 8. 4D Faceted Sims Plumbob Crystal
     const pFloat = Math.sin(simState.simClockMinutes * 0.4 + a.walkPhase) * 1.5;
     const pY = py - 30.5 - bob + pFloat;
     const mainGemColor = a.isOutInField ? '#0EA5E9' : (a.mood === 'HAPPY' ? '#22C55E' : (a.mood === 'FOCUSED' ? '#F59E0B' : '#EF4444'));
@@ -1370,7 +1482,6 @@ Instruksi Penting:
     ctx.closePath();
     ctx.fill();
 
-    // 9. Label Nama & Role
     ctx.font = '700 8px "Segoe UI", Arial, sans-serif';
     const firstName = a.name.split(' ')[0];
     const tag = a.isOutInField ? `📍${firstName} [MAP]` : `${firstName} (${a.position})`;
@@ -1462,7 +1573,6 @@ Instruksi Penting:
       draw4DProportionalCharacter(ctx, a, px, py, isSelected, isMoving);
     });
 
-    // Balon dialog hanya muncul saat karakter menjawab pertanyaan Anda
     const activeSpeaker = agents.find(a => a.speechText);
     if (activeSpeaker) {
       const px = activeSpeaker.x * W;
@@ -1674,7 +1784,6 @@ Instruksi Penting:
     simState.chatHistories[agent.id].push({ sender: 'agent', time: now, text: reply });
     appendAgentMemory(agent.id, 'RESPONSE', `Menjawab: "${reply}"`);
 
-    // Tampilkan balon dialog di atas kepala pekerja dan bacakan langsung dengan suara
     (simState.agentsByWh[currentWh] || []).forEach(ag => { ag.speechText = ''; });
     agent.speechText = reply;
     simState.activeSpeakerId = agent.id;

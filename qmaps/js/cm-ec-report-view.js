@@ -458,7 +458,7 @@
       <!-- Empty Prompt Placeholder Sebelum Periode Dipilih & Inquiry Diklik -->
       <div id="cmEcPeriodPromptBox" class="flex-1 min-h-[200px] bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 text-center">
         <span class="text-[12.5px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</span>
-        <span class="text-[11px] max-w-md">Silakan pilih minimal satu <b>Month</b> atau tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian distribusi.</span>
+        <span class="text-[11px] max-w-md">Silakan pilih minimal satu <b>Month</b> atau tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian call made.</span>
       </div>
 
       <!-- Frame Tabel Rincian (Teks Besar & Jelas, Muat Utuh di Layar) -->

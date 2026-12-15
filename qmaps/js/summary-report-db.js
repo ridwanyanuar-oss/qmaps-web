@@ -1,7 +1,7 @@
 // =========================================================================
 // QMAPS MODULE: REPORT MNT. -> SUMMARY REPORT (DB) [SUPER DATA ANALYSIS]
 // File: qmaps/js/summary-report-db.js
-// Filter: WH | CH | Brand | Start Date | End Date
+// Filter: WH | CH | Factory | Brand FAM | Brand | Start Date | End Date
 // Integrasi 5 Modul: Cust Detail + Dep Stock + CM EC + Sales Detail + Distribution
 // =========================================================================
 (function () {
@@ -23,12 +23,13 @@
     orgByNik: {},
     orgByName: {},
     salesRegionWhFallback: {},
+    brandMetaLookup: {}, // { brandKey: { brand, factory, fam } }
     salesCache: {},
     masterOutlets: [],
     cmEcRows: [],
     depStockRows: [],
     latestStockDate: '-',
-    brandOptions: [],
+    allKnownBrands: [],
     analysisResult: null
   };
 
@@ -72,6 +73,27 @@
 
   function normalizeBrandKey(brdRaw) {
     return String(brdRaw || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  }
+
+  function inferFactoryFromBrand(brandRaw, factoryRaw = '') {
+    const f = String(factoryRaw || '').trim().toUpperCase();
+    if (f && f !== '-' && f !== 'OTHER') {
+      return f.includes('PARTNER') ? 'PARTNER' : 'TSPM';
+    }
+    const b = String(brandRaw || '').toUpperCase();
+    if (b.includes('WIN') || b.includes('CLIMAX')) return 'PARTNER';
+    return 'TSPM';
+  }
+
+  function inferFamFromBrand(brandRaw, famRaw = '') {
+    const fm = String(famRaw || '').trim().toUpperCase();
+    if (fm && fm !== '-' && fm !== 'OTHER') return fm;
+    const b = String(brandRaw || '').toUpperCase();
+    if (b.includes('ESSE')) return 'ESSE FAM';
+    if (b.includes('WIN')) return 'WIN FAM';
+    if (b.includes('CLIMAX')) return 'CLIMAX FAM';
+    if (b.includes('JUARA')) return 'JUARA';
+    return 'OTHER';
   }
 
   function compareWhOrder(a, b) {
@@ -279,7 +301,7 @@
   }
 
   // =========================================================================
-  // 3. LOADER 5 PILAR DATA & POPULATE FILTER BRAND
+  // 3. LOADER 5 PILAR DATA & POPULATE FILTER (FACTORY, BRAND FAM, BRAND)
   // =========================================================================
   async function loadCustDetailMaster() {
     if (dbState.masterOutlets.length > 0) return dbState.masterOutlets;
@@ -384,6 +406,11 @@
             if (dtParsed.disp !== '-' && latestDt === '-') latestDt = dtParsed.disp;
 
             const brand = String(getFieldLoose(obj, ['Brand', 'SKU', 'Product'], '-')).trim();
+            const brandKey = normalizeBrandKey(brand);
+            const meta = dbState.brandMetaLookup[brandKey] || {};
+            const factory = meta.factory || inferFactoryFromBrand(brand);
+            const fam = meta.fam || inferFamFromBrand(brand);
+
             const pack26 = parseNum(getFieldLoose(obj, ['Stock Pack PC 2026', 'Pack PC 2026'], 0));
             const pack27 = parseNum(getFieldLoose(obj, ['Stock Pack PC 2027', 'Pack PC 2027'], 0));
             const rawTotPack = parseNum(getFieldLoose(obj, ['Total Stock Pack', 'Total Pack'], 0));
@@ -398,7 +425,9 @@
               wh,
               stockDate: dtParsed.disp,
               brand,
-              brandKey: normalizeBrandKey(brand),
+              brandKey,
+              factory,
+              fam,
               pack26,
               pack27,
               pack: totPack,
@@ -510,6 +539,14 @@
 
           const dt = parseAnyDate(obj['Sales Date'], ym);
           const brandName = String(obj['Brand'] || '-').trim();
+          const brandKey = normalizeBrandKey(brandName);
+          const factory = inferFactoryFromBrand(brandName, obj['FACTORY']);
+          const fam = inferFamFromBrand(brandName, obj['FAM']);
+
+          if (brandKey && brandName !== '-') {
+            dbState.brandMetaLookup[brandKey] = { brand: brandName, factory, fam };
+          }
+
           return {
             wh,
             ch: normalizeChGroup(obj['CH']),
@@ -519,9 +556,9 @@
             custCode: normalizeCodeKey(obj['Customer Code']),
             custName: toTitleCase(obj['Customer Name'] || '-'),
             brand: brandName,
-            brandKey: normalizeBrandKey(brandName),
-            factory: String(obj['FACTORY'] || 'TSPM').trim().toUpperCase(),
-            fam: String(obj['FAM'] || '-').trim().toUpperCase(),
+            brandKey,
+            factory,
+            fam,
             qty: parseNum(obj['Sales Qty.']),
             price: parseNum(obj['Sales Price']),
             bio: parseNum(obj['Bio'])
@@ -535,34 +572,88 @@
     return [];
   }
 
-  function populateSumDbBrandDropdown(salesRows, stockRows) {
+  function populateSumDbProductDropdowns(salesRows, stockRows) {
     const brandMap = {};
+    const factorySet = new Set(['TSPM', 'PARTNER']);
+    const famSet = new Set();
+
     (salesRows || []).forEach(r => {
+      if (r.factory && r.factory !== '-') factorySet.add(r.factory);
+      if (r.fam && r.fam !== '-') famSet.add(r.fam);
       if (r.brand && r.brand !== '-' && !brandMap[r.brandKey]) {
-        brandMap[r.brandKey] = r.brand;
+        brandMap[r.brandKey] = { key: r.brandKey, label: r.brand, factory: r.factory, fam: r.fam };
       }
     });
+
     (stockRows || []).forEach(s => {
+      const meta = dbState.brandMetaLookup[s.brandKey] || {};
+      const fac = meta.factory || s.factory || inferFactoryFromBrand(s.brand);
+      const fm = meta.fam || s.fam || inferFamFromBrand(s.brand);
+      s.factory = fac;
+      s.fam = fm;
+      if (fac && fac !== '-') factorySet.add(fac);
+      if (fm && fm !== '-') famSet.add(fm);
       if (s.brand && s.brand !== '-' && !brandMap[s.brandKey]) {
-        brandMap[s.brandKey] = s.brand;
+        brandMap[s.brandKey] = { key: s.brandKey, label: s.brand, factory: fac, fam: fm };
       }
     });
 
-    const sortedBrands = Object.entries(brandMap)
-      .sort((a, b) => a[1].localeCompare(b[1]))
-      .map(([k, label]) => ({ key: k, label }));
+    dbState.allKnownBrands = Object.values(brandMap).sort((a, b) => a.label.localeCompare(b.label));
 
-    dbState.brandOptions = sortedBrands;
-    const sel = document.getElementById('sumDbFilterBrand');
-    if (!sel) return;
-    const curVal = sel.value;
-    sel.innerHTML = `<option value="ALL">ALL (Semua Brand)</option>` +
-      sortedBrands.map(b => `<option value="${b.key}">${b.label}</option>`).join('');
-    if (sortedBrands.some(b => b.key === curVal)) sel.value = curVal;
+    const facSel = document.getElementById('sumDbFilterFactory');
+    if (facSel) {
+      const curFac = facSel.value;
+      const facList = Array.from(factorySet).sort((a, b) => (a === 'TSPM' ? -1 : (b === 'TSPM' ? 1 : a.localeCompare(b))));
+      facSel.innerHTML = `<option value="ALL">ALL (TSPM &amp; PARTNER)</option>` +
+        facList.map(f => `<option value="${f}">${f}</option>`).join('');
+      if (facList.includes(curFac)) facSel.value = curFac;
+    }
+
+    const famSel = document.getElementById('sumDbFilterFam');
+    if (famSel) {
+      const curFam = famSel.value;
+      const famOrder = ['ESSE FAM', 'WIN FAM', 'CLIMAX FAM', 'JUARA'];
+      const famList = Array.from(famSet).sort((a, b) => {
+        const ia = famOrder.indexOf(a);
+        const ib = famOrder.indexOf(b);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
+      });
+      famSel.innerHTML = `<option value="ALL">ALL (Semua FAM)</option>` +
+        famList.map(fm => `<option value="${fm}">${fm}</option>`).join('');
+      if (famList.includes(curFam)) famSel.value = curFam;
+    }
+
+    refreshCascadingBrandDropdown();
   }
 
+  function refreshCascadingBrandDropdown() {
+    const facVal = document.getElementById('sumDbFilterFactory')?.value || 'ALL';
+    const famVal = document.getElementById('sumDbFilterFam')?.value || 'ALL';
+    const brdSel = document.getElementById('sumDbFilterBrand');
+    if (!brdSel) return;
+
+    const curBrd = brdSel.value;
+    const filteredBrands = dbState.allKnownBrands.filter(b => {
+      if (facVal !== 'ALL' && b.factory !== facVal) return false;
+      if (famVal !== 'ALL' && b.fam !== famVal) return false;
+      return true;
+    });
+
+    brdSel.innerHTML = `<option value="ALL">ALL (Semua Brand)</option>` +
+      filteredBrands.map(b => `<option value="${b.key}">${b.label}</option>`).join('');
+    if (filteredBrands.some(b => b.key === curBrd)) {
+      brdSel.value = curBrd;
+    } else {
+      brdSel.value = 'ALL';
+    }
+  }
+
+  window.onSumDbProductFilterChanged = function () {
+    refreshCascadingBrandDropdown();
+  };
+
   // =========================================================================
-  // 4. SUPER DATA ANALYSIS ENGINE (START/END DATE + WH + CH + BRAND)
+  // 4. SUPER DATA ANALYSIS ENGINE (START/END DATE + WH + CH + FACTORY + FAM + BRAND)
   // =========================================================================
   function createWhChannelBucket(label, wh, ch, rowType) {
     return {
@@ -595,7 +686,7 @@
   function runSuperSynthesisEngine(params) {
     const {
       startIso, endIso, prevStartIso, prevEndIso,
-      whFilter, chFilter, brandFilterKey, brandFilterLabel,
+      whFilter, chFilter, factoryFilter, famFilter, brandFilterKey, brandFilterLabel,
       currentSalesPool, prevSalesPool, cmEcRows, masterOutlets, depStockRows
     } = params;
 
@@ -605,9 +696,16 @@
       return true;
     };
 
+    const filterProduct = (r) => {
+      if (factoryFilter !== 'ALL' && r.factory !== factoryFilter) return false;
+      if (famFilter !== 'ALL' && r.fam !== famFilter) return false;
+      if (brandFilterKey !== 'ALL' && r.brandKey !== brandFilterKey) return false;
+      return true;
+    };
+
     const filterSales = (r, fromIso, toIso) => {
       if (!filterBase(r)) return false;
-      if (brandFilterKey !== 'ALL' && r.brandKey !== brandFilterKey) return false;
+      if (!filterProduct(r)) return false;
       if (fromIso && r.iso && r.iso < fromIso) return false;
       if (toIso && r.iso && r.iso > toIso) return false;
       return true;
@@ -624,7 +722,7 @@
     const mOut = masterOutlets.filter(filterBase);
     const dStk = depStockRows.filter(r => {
       if (whFilter !== 'ALL' && r.wh !== whFilter) return false;
-      if (brandFilterKey !== 'ALL' && r.brandKey !== brandFilterKey) return false;
+      if (!filterProduct(r)) return false;
       return true;
     });
 
@@ -698,7 +796,7 @@
       return salesmanAcc[k];
     };
 
-    const ensureBrand = (bKey, bLabel, factory = 'TSPM', fam = '-') => {
+    const ensureBrand = (bKey, bLabel, factory = 'TSPM', fam = 'OTHER') => {
       if (!brandAcc[bKey]) {
         brandAcc[bKey] = {
           brandKey: bKey,
@@ -731,7 +829,7 @@
       }
     });
 
-    // 2. Historical Sales (Rentang Tanggal Sama Bulan Sebelumnya)
+    // 2. Historical Sales
     prvS.forEach(s => {
       if (whTree[s.wh]) {
         whTree[s.wh].main.histBio += s.bio;
@@ -841,7 +939,7 @@
       grandTree.main.stockBio += st.bio;
 
       if (st.brandKey) {
-        const br = ensureBrand(st.brandKey, st.brand, st.factory, '-');
+        const br = ensureBrand(st.brandKey, st.brand, st.factory, st.fam);
         br.stockPack26 += st.pack26;
         br.stockPack27 += st.pack27;
         br.stockPack += st.pack;
@@ -856,7 +954,6 @@
       }
     });
 
-    // Kalkulasi Hari Kerja & EOM Projection
     const elapsedWd = countWorkingDaysBetweenIso(startIso, endIso);
     const [endY, endM, endD] = endIso.split('-').map(Number);
     const { wd: totalWd } = countWorkingDaysMonToSat(endY, endM, null);
@@ -913,7 +1010,6 @@
       flatTrajectoryRows.push(subFinal);
     });
 
-    // Rincian Level Region
     const regionRows = Object.values(regionAcc)
       .map(r => {
         const mCnt = r.masterOutlets.size;
@@ -927,7 +1023,6 @@
       })
       .sort((a, b) => compareWhOrder(a.wh, b.wh) || b.currBio - a.currBio);
 
-    // Rincian Level Salesman
     const salesmanRows = Object.values(salesmanAcc)
       .map(s => {
         const pctCm = s.tetap > 0 ? (s.cm / s.tetap) * 100 : 0;
@@ -937,7 +1032,6 @@
       })
       .sort((a, b) => b.volPack - a.volPack);
 
-    // Rincian Brand & Dep. Stock
     const totalMasterAll = Math.max(grandFinal.masterCnt, grandFinal.activeCnt, 1);
     const brandRows = Object.values(brandAcc)
       .map(b => {
@@ -957,7 +1051,6 @@
       })
       .sort((a, b) => (a.isNpl === b.isNpl ? b.currBio - a.currBio : (a.isNpl ? -1 : 1)));
 
-    // Deteksi Rekomendasi Mutasi Stok Antar WH
     const brandGroups = {};
     Object.values(whBrandStockMatrix).forEach(item => {
       if (!brandGroups[item.brandKey]) brandGroups[item.brandKey] = [];
@@ -989,7 +1082,6 @@
       });
     });
 
-    // Risk Mitigation & Opportunity Analysis
     const risks = [];
     const opportunities = [];
 
@@ -1065,9 +1157,15 @@
       });
     }
 
+    const scopeParts = [];
+    if (factoryFilter !== 'ALL') scopeParts.push(`Factory: ${factoryFilter}`);
+    if (famFilter !== 'ALL') scopeParts.push(`FAM: ${famFilter}`);
+    if (brandFilterKey !== 'ALL') scopeParts.push(`Brand: ${brandFilterLabel}`);
+    const scopeTitle = scopeParts.length > 0 ? scopeParts.join(' • ') : 'Amo Banjarmasin';
+
     const tspmShare = grandFinal.currBio > 0 ? (grandFinal.tspmBio / grandFinal.currBio) * 100 : 0;
     opportunities.push({
-      area: brandFilterKey === 'ALL' ? 'Amo Banjarmasin' : `Brand: ${brandFilterLabel}`,
+      area: scopeTitle,
       pillar: 'Portfolio & Channel Mix',
       potential: `Kontribusi TSPM mencapai ${tspmShare.toFixed(1)}% (${grandFinal.tspmBio.toFixed(2)} Bio) vs Partner ${(100 - tspmShare).toFixed(1)}% (${grandFinal.partnerBio.toFixed(2)} Bio).`,
       actionPlan: `Kunci stok PC 2026/2027 & limit kredit outlet WS utama sembari menjaga pemerataan distribusi ritel NON WS.`
@@ -1078,6 +1176,8 @@
       endIso,
       prevStartIso,
       prevEndIso,
+      factoryFilter,
+      famFilter,
       brandFilterLabel,
       elapsedWd,
       remainingWdInMonth,
@@ -1095,7 +1195,7 @@
   }
 
   // =========================================================================
-  // 5. INJECT WORKSPACE UI (FILTER: WH | CH | BRAND | START DATE | END DATE)
+  // 5. INJECT WORKSPACE UI (FILTER: WH | CH | FACTORY | BRAND FAM | BRAND | START & END DATE)
   // =========================================================================
   function injectSummaryReportDbSection() {
     if (document.getElementById('tab-summarydb')) return;
@@ -1127,11 +1227,14 @@
         </div>
       </div>
 
-      <!-- Filter Bar 5 Kolom: WH | CH | Brand | Start Date | End Date -->
-      <div class="bg-white border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-[10.5px] shrink-0">
+      <!-- Filter Bar 2 Baris:
+           Baris 1: WH | CH | Start Date | End Date
+           Baris 2: Factory | Brand FAM | Brand | Org Level -->
+      <div class="bg-white border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5 text-[10.5px] shrink-0">
+        <!-- BARIS 1 -->
         <div class="flex items-center gap-1.5">
-          <label class="w-14 text-right font-bold text-slate-700 shrink-0">WH</label>
-          <select id="sumDbFilterWh" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
+          <label class="w-20 text-right font-bold text-slate-700 shrink-0">WH</label>
+          <select id="sumDbFilterWh" class="w-full px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
             <option value="ALL">ALL (3 WH)</option>
             <option value="Banjarmasin_Wh">Banjarmasin_Wh</option>
             <option value="Batulicin_Wh">Batulicin_Wh</option>
@@ -1139,35 +1242,58 @@
           </select>
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-14 text-right font-bold text-slate-700 shrink-0">CH</label>
-          <select id="sumDbFilterCh" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
+          <label class="w-20 text-right font-bold text-slate-700 shrink-0">CH</label>
+          <select id="sumDbFilterCh" class="w-full px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
             <option value="ALL">ALL (WS &amp; NON WS)</option>
             <option value="WS">WS</option>
             <option value="NON WS">NON WS</option>
           </select>
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-14 text-right font-bold text-slate-700 shrink-0">Brand</label>
-          <select id="sumDbFilterBrand" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800">
-            <option value="ALL">ALL (Semua Brand)</option>
-          </select>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-bold text-slate-700 shrink-0">Start Date</label>
+          <label class="w-20 text-right font-bold text-slate-700 shrink-0">Start Date</label>
           <input type="date" id="sumDbFilterStartDate" onchange="onSumDbDateChanged()"
             class="w-full px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800" />
         </div>
         <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-bold text-slate-700 shrink-0">End Date</label>
+          <label class="w-20 text-right font-bold text-slate-700 shrink-0">End Date</label>
           <input type="date" id="sumDbFilterEndDate" onchange="onSumDbDateChanged()"
             class="w-full px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800" />
+        </div>
+
+        <!-- BARIS 2 -->
+        <div class="flex items-center gap-1.5">
+          <label class="w-20 text-right font-bold text-slate-700 shrink-0">Factory</label>
+          <select id="sumDbFilterFactory" onchange="onSumDbProductFilterChanged()"
+            class="w-full px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800">
+            <option value="ALL">ALL (TSPM &amp; PARTNER)</option>
+            <option value="TSPM">TSPM</option>
+            <option value="PARTNER">PARTNER</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-20 text-right font-bold text-slate-700 shrink-0">Brand FAM</label>
+          <select id="sumDbFilterFam" onchange="onSumDbProductFilterChanged()"
+            class="w-full px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800">
+            <option value="ALL">ALL (Semua FAM)</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-20 text-right font-bold text-slate-700 shrink-0">Brand</label>
+          <select id="sumDbFilterBrand" class="w-full px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800">
+            <option value="ALL">ALL (Semua Brand)</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-20 text-right font-bold text-slate-700 shrink-0">Org Level</label>
+          <input type="text" readonly value="Amo Banjarmasin • Proper Case"
+            class="w-full px-2 py-0.5 bg-slate-100 border border-slate-300 rounded-xs font-semibold text-slate-600" />
         </div>
       </div>
 
       <!-- Prompt Awal Sebelum Run Analysis -->
       <div id="sumDbPromptBox" class="flex-1 bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-2 p-6 text-center text-slate-600">
         <span class="text-[13px] font-extrabold text-[#0F294A]">📅 Filter Periode Wajib Dipilih</span>
-        <span class="text-[11px] max-w-xl">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu (opsional pilih <b>WH</b>, <b>CH</b>, atau <b>Brand</b>), lalu klik <b>Run Super Analysis</b> untuk menampilkan analisis lengkap 5 modul.</span>
+        <span class="text-[11px] max-w-xl">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu (opsional pilih <b>WH</b>, <b>CH</b>, <b>Factory</b>, <b>Brand FAM</b>, atau <b>Brand</b>), lalu klik <b>Run Super Analysis</b> untuk menampilkan analisis lengkap 5 modul.</span>
       </div>
 
       <!-- Kontainer Hasil Super Analysis -->
@@ -1310,17 +1436,18 @@
             <table class="w-full table-fixed border-collapse text-[10px]">
               <thead class="sticky top-0 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">
                 <tr>
-                  <th style="width:19%;" class="px-1.5 py-1 border-r border-slate-300 text-left">Brand / SKU</th>
-                  <th style="width:6.5%;" class="px-1 py-1 border-r border-slate-300 text-center">Status</th>
-                  <th style="width:7.5%;" class="px-1 py-1 border-r border-slate-300 text-center">Factory</th>
-                  <th style="width:7%;" class="px-1 py-1 border-r border-slate-300 text-right">% Dist</th>
-                  <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-right">Sales (Pk)</th>
-                  <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-right">Stock PC26</th>
-                  <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-right">Stock PC27</th>
-                  <th style="width:8.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Total Stock</th>
-                  <th style="width:6.5%;" class="px-1 py-1 border-r border-slate-300 text-right">DOI</th>
-                  <th style="width:9.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Hist. Bio</th>
-                  <th style="width:11.5%;" class="px-1.5 py-1 text-right">Curr / Pred Bio</th>
+                  <th style="width:18%;" class="px-1.5 py-1 border-r border-slate-300 text-left">Brand / SKU</th>
+                  <th style="width:6%;" class="px-1 py-1 border-r border-slate-300 text-center">Status</th>
+                  <th style="width:7%;" class="px-1 py-1 border-r border-slate-300 text-center">Factory</th>
+                  <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-center">Brand FAM</th>
+                  <th style="width:6.5%;" class="px-1 py-1 border-r border-slate-300 text-right">% Dist</th>
+                  <th style="width:7.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Sales (Pk)</th>
+                  <th style="width:7.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Stock PC26</th>
+                  <th style="width:7.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Stock PC27</th>
+                  <th style="width:8%;" class="px-1 py-1 border-r border-slate-300 text-right">Total Stock</th>
+                  <th style="width:6%;" class="px-1 py-1 border-r border-slate-300 text-right">DOI</th>
+                  <th style="width:8.5%;" class="px-1 py-1 border-r border-slate-300 text-right">Hist. Bio</th>
+                  <th style="width:9.5%;" class="px-1.5 py-1 text-right">Curr / Pred Bio</th>
                 </tr>
               </thead>
               <tbody id="sumDbBrandBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
@@ -1360,22 +1487,26 @@
 
     const mKeys = getMonthKeysInRange(sIso, eIso);
     const chunks = await Promise.all(mKeys.map(ym => loadSalesManifestAndMonth(ym)));
-    populateSumDbBrandDropdown(chunks.flat(), dbState.depStockRows);
+    populateSumDbProductDropdowns(chunks.flat(), dbState.depStockRows);
   };
 
   function renderSuperAnalysisDashboard(res) {
     const {
-      startIso, endIso, prevStartIso, prevEndIso, brandFilterLabel,
-      elapsedWd, totalWd,
+      startIso, endIso, prevStartIso, prevEndIso, factoryFilter, famFilter, brandFilterLabel,
+      elapsedWd,
       flatTrajectoryRows, grandFinal, regionRows, salesmanRows, brandRows,
       risks, opportunities
     } = res;
 
-    const brandTag = brandFilterLabel === 'ALL' ? '' : ` • Brand: ${brandFilterLabel}`;
-    document.getElementById('sumDbWdBadge').textContent = `${startIso} s/d ${endIso} (${elapsedWd} WD) vs ${prevStartIso} s/d ${prevEndIso}${brandTag}`;
+    const tags = [];
+    if (factoryFilter !== 'ALL') tags.push(`Factory: ${factoryFilter}`);
+    if (famFilter !== 'ALL') tags.push(`FAM: ${famFilter}`);
+    if (brandFilterLabel !== 'ALL') tags.push(`Brand: ${brandFilterLabel}`);
+    const tagSuffix = tags.length > 0 ? ` • ${tags.join(' | ')}` : '';
+
+    document.getElementById('sumDbWdBadge').textContent = `${startIso} s/d ${endIso} (${elapsedWd} WD) vs ${prevStartIso} s/d ${prevEndIso}${tagSuffix}`;
     document.getElementById('sumDbStockDateTag').textContent = `Stock Date: ${dbState.latestStockDate} (PC 2026 & PC 2027)`;
 
-    // 1. 5 Pilar Scorecard
     const cards = [
       {
         title: '1. CUST DETAIL INQUIRY',
@@ -1422,7 +1553,6 @@
       </div>
     `).join('');
 
-    // 2. Tabel Trajectory WH + CH (WS / NON WS) + TOTAL AMO
     document.getElementById('sumDbTrajectoryBody').innerHTML = flatTrajectoryRows.map(r => {
       const isGrand = r.rowType === 'GRAND';
       const isGrandCh = r.rowType === 'GRAND_CH';
@@ -1470,7 +1600,6 @@
       `;
     }).join('');
 
-    // 3. Risk & Opportunity
     document.getElementById('sumDbRiskCount').textContent = `${risks.length} Temuan`;
     document.getElementById('sumDbRiskList').innerHTML = risks.length > 0
       ? risks.map(rk => `
@@ -1496,7 +1625,6 @@
       </div>
     `).join('');
 
-    // 4. Panel 2: Region & Outlet Detail
     document.getElementById('sumDbRegionBody').innerHTML = regionRows.map((r, i) => `
       <tr class="${i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/60">
         <td class="px-1.5 py-1 border-r border-slate-200 font-bold text-slate-900">${r.wh}</td>
@@ -1513,7 +1641,6 @@
       </tr>
     `).join('');
 
-    // 5. Panel 3: Salesman CM EC Productivity
     document.getElementById('sumDbSalesmanBody').innerHTML = salesmanRows.map((s, i) => `
       <tr class="${i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/60">
         <td class="px-1.5 py-1 border-r border-slate-200 font-bold text-slate-900">${s.wh}</td>
@@ -1530,7 +1657,6 @@
       </tr>
     `).join('');
 
-    // 6. Panel 4: Brand, Distribution & Dep. Stock (PC 2026 & PC 2027)
     document.getElementById('sumDbBrandBody').innerHTML = brandRows.map((b, i) => `
       <tr class="${i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/60">
         <td class="px-1.5 py-1 border-r border-slate-200 font-bold text-slate-900 truncate">${b.brand}</td>
@@ -1538,6 +1664,7 @@
           <span class="px-1.5 py-0.2 rounded-xs text-[8.5px] font-extrabold ${b.isNpl ? 'bg-amber-200 text-amber-950' : 'bg-slate-200 text-slate-700'}">${b.isNpl ? 'NPL' : 'Existing'}</span>
         </td>
         <td class="px-1 py-1 border-r border-slate-200 text-center font-semibold">${b.factory}</td>
+        <td class="px-1 py-1 border-r border-slate-200 text-center font-semibold text-slate-600 truncate">${b.fam}</td>
         <td class="px-1 py-1 border-r border-slate-200 text-right font-bold text-sky-700">${b.distPct.toFixed(1)}%</td>
         <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(b.currPack).toLocaleString('id-ID')}</td>
         <td class="px-1 py-1 border-r border-slate-200 text-right font-mono">${Math.round(b.stockPack26).toLocaleString('id-ID')}</td>
@@ -1597,10 +1724,12 @@
         loadDepStockData(true)
       ]);
 
-      populateSumDbBrandDropdown([...currentSalesPool, ...prevSalesPool], depStockRows);
+      populateSumDbProductDropdowns([...currentSalesPool, ...prevSalesPool], depStockRows);
 
       const whFilter = document.getElementById('sumDbFilterWh')?.value || 'ALL';
       const chFilter = document.getElementById('sumDbFilterCh')?.value || 'ALL';
+      const factoryFilter = document.getElementById('sumDbFilterFactory')?.value || 'ALL';
+      const famFilter = document.getElementById('sumDbFilterFam')?.value || 'ALL';
       const brandSel = document.getElementById('sumDbFilterBrand');
       const brandFilterKey = brandSel?.value || 'ALL';
       const brandFilterLabel = brandFilterKey === 'ALL'
@@ -1614,6 +1743,8 @@
         prevEndIso,
         whFilter,
         chFilter,
+        factoryFilter,
+        famFilter,
         brandFilterKey,
         brandFilterLabel,
         currentSalesPool,
@@ -1649,7 +1780,7 @@
     dbState.hasQueried = false;
     dbState.analysisResult = null;
 
-    ['sumDbFilterWh', 'sumDbFilterCh', 'sumDbFilterBrand'].forEach(id => {
+    ['sumDbFilterWh', 'sumDbFilterCh', 'sumDbFilterFactory', 'sumDbFilterFam', 'sumDbFilterBrand'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = 'ALL';
     });
@@ -1657,6 +1788,8 @@
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
+
+    refreshCascadingBrandDropdown();
 
     const contentWrap = document.getElementById('sumDbContentWrap');
     if (contentWrap) {
@@ -1706,8 +1839,8 @@
       ...salesmanRows.map(s => [`"${s.wh}"`, `"${s.region}"`, `"${s.nik}"`, `"${s.empName}"`, Math.round(s.tetap), Math.round(s.cm), `"${s.pctCm.toFixed(1)}%"`, Math.round(s.ec), `"${s.pctEc.toFixed(1)}%"`, Math.round(s.volPack), s.dropsize.toFixed(1)].join(',')),
       '',
       '=== 6. BRAND & DEP STOCK (PC 2026 & PC 2027) ===',
-      ['Brand', 'Status', 'Factory', '% Dist', 'Sales Pack', 'Stock PC 2026', 'Stock PC 2027', 'Total Stock Pack', 'DOI', 'Hist Bio', 'Curr Bio', 'Pred Bio'].join(','),
-      ...brandRows.map(b => [`"${b.brand}"`, b.isNpl ? 'NPL' : 'Existing', `"${b.factory}"`, `"${b.distPct.toFixed(1)}%"`, Math.round(b.currPack), Math.round(b.stockPack26), Math.round(b.stockPack27), Math.round(b.stockPack), b.doiDays.toFixed(1), b.histBio.toFixed(2), b.currBio.toFixed(2), b.predBio.toFixed(2)].join(','))
+      ['Brand', 'Status', 'Factory', 'Brand FAM', '% Dist', 'Sales Pack', 'Stock PC 2026', 'Stock PC 2027', 'Total Stock Pack', 'DOI', 'Hist Bio', 'Curr Bio', 'Pred Bio'].join(','),
+      ...brandRows.map(b => [`"${b.brand}"`, b.isNpl ? 'NPL' : 'Existing', `"${b.factory}"`, `"${b.fam}"`, `"${b.distPct.toFixed(1)}%"`, Math.round(b.currPack), Math.round(b.stockPack26), Math.round(b.stockPack27), Math.round(b.stockPack), b.doiDays.toFixed(1), b.histBio.toFixed(2), b.currBio.toFixed(2), b.predBio.toFixed(2)].join(','))
     ];
 
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -1744,14 +1877,14 @@
 
     window.resetSummaryReportDbState();
 
-    // Muat daftar brand dari bulan terbaru & stok depo di latar belakang
+    // Muat daftar Factory, Brand FAM & Brand dari bulan terbaru & stok depo di latar belakang
     await loadSalesManifestAndMonth('');
     const latestYm = dbState.manifestMonths[dbState.manifestMonths.length - 1] || '2026-12';
     const [latestSales, depStock] = await Promise.all([
       loadSalesManifestAndMonth(latestYm),
       loadDepStockData(false)
     ]);
-    populateSumDbBrandDropdown(latestSales, depStock);
+    populateSumDbProductDropdowns(latestSales, depStock);
   };
 
   document.addEventListener('click', (e) => {

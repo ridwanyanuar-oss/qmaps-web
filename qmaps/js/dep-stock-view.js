@@ -1,8 +1,8 @@
-// =========================================================================
+// ==========================================================================
 // QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (LIVE GOOGLE SHEET)
 // File: qmaps/js/dep-stock-view.js
 // Data Source: Spreadsheet Dep. Stock Status (Tab: depstokstatus)
-// =========================================================================
+// ==========================================================================
 (function () {
   window.__QMAPS_DEP_STOCK_VIEW_LOADED__ = true;
 

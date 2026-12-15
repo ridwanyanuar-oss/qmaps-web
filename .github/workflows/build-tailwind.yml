@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'qmaps/**'
+      - 'worker.js'
   workflow_dispatch:
 
 concurrency:

@@ -745,6 +745,40 @@ export default {
       }
     }
 
+    // 4G. Endpoint Proxy Gemini 2.5 Flash untuk Workforce Live Sim (POST /api/smallville-chat)
+    if (url.pathname === "/api/smallville-chat" && request.method === "POST") {
+      try {
+        if (!env || !env.GEMINI_API_KEY) {
+          return Response.json({ error: "GEMINI_API_KEY belum diset di Cloudflare Secrets" }, { status: 503 });
+        }
+
+        const body = await request.json();
+        const prompt = String(body?.prompt || "").trim();
+        if (!prompt) {
+          return Response.json({ error: "Prompt kosong" }, { status: 400 });
+        }
+
+        const geminiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.75, maxOutputTokens: 250 }
+            })
+          }
+        );
+
+        const data = await geminiRes.json();
+        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+
+        return Response.json({ reply }, { status: geminiRes.ok ? 200 : geminiRes.status });
+      } catch (err) {
+        return Response.json({ error: err.message }, { status: 500 });
+      }
+    }
+
     // 5. Sajikan Halaman Web Portal dari Folder ./qmaps
     if (env && env.ASSETS) {
       return env.ASSETS.fetch(request);

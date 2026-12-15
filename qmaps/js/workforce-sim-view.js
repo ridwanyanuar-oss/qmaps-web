@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: WORKFORCE LIVE SIM (4D SMALLVILLE + REAL GPS SYNC + 3 SLIDES)
+// QMAPS MODULE: WORKFORCE LIVE SIM (4D SMALLVILLE + AUTO GEMINI LLM + 3 SLIDES)
 // File: qmaps/js/workforce-sim-view.js
 // Slide 1: Banjarmasin_Wh | Slide 2: Batulicin_Wh | Slide 3: Hulu Sungai_Wh
 // =========================================================================
@@ -252,7 +252,7 @@
   };
 
   // =========================================================================
-  // 2. HELPER KOORDINAT GPS ASLI, JAM KERJA, MEMORY STREAM & GEMINI LLM
+  // 2. HELPER KOORDINAT GPS ASLI, JAM KERJA, MEMORY STREAM & GEMINI PROXY
   // =========================================================================
   function toTitleCase(str) {
     return String(str || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).trim();
@@ -285,7 +285,7 @@
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  function findNearestOutletForCoords(lat, lng, regionCode = '') {
+  function findNearestOutletForCoords(lat, lng) {
     if (!lat || !lng || typeof state === 'undefined' || !Array.isArray(state.outlets) || state.outlets.length === 0) {
       return null;
     }
@@ -299,7 +299,11 @@
       const d = calcDistanceMeters(lat, lng, oLat, oLng);
       if (d < bestDist) {
         bestDist = d;
-        best = { name: toTitleCase(o.cust_name || o.name || o.Customer_Name || 'Outlet'), code: o.cust_code || o.code || '-', distM: Math.round(d) };
+        best = {
+          name: toTitleCase(o.cust_name || o.name || o.Customer_Name || 'Outlet'),
+          code: o.cust_code || o.code || '-',
+          distM: Math.round(d)
+        };
       }
     }
     return best && bestDist <= 1500 ? best : null;
@@ -346,35 +350,15 @@
     return { tint: 'rgba(168, 85, 247, 0.06)', badge: '🌆 Jam Kerja • Afternoon Closing & Evaluation', isWorkTime: true };
   }
 
-  function getFreeGeminiApiKey() {
-    try { return (sessionStorage.getItem('qmaps_free_gemini_key') || '').trim(); } catch (_) { return ''; }
-  }
-
-  window.promptFreeGeminiKey = function () {
-    const cur = getFreeGeminiApiKey();
-    const input = window.prompt(
-      'Masukkan Gemini API Key gratis dari Google AI Studio (disimpan sementara di sessionStorage browser Anda saja, kosongkan untuk mode Smallville Built-in):',
-      cur
-    );
-    if (input === null) return;
-    try {
-      if (input.trim()) sessionStorage.setItem('qmaps_free_gemini_key', input.trim());
-      else sessionStorage.removeItem('qmaps_free_gemini_key');
-    } catch (_) {}
-    updateBrainModeBadge();
-  };
-
   function updateBrainModeBadge() {
     const el = document.getElementById('wfBrainModeBadge');
     if (!el) return;
-    const hasKey = Boolean(getFreeGeminiApiKey());
-    el.textContent = hasKey ? '🧠 Gemini LLM Active (Real-Time)' : '⚡ Smallville Engine (Free)';
+    el.textContent = '🧠 Gemini 2.5 Flash • Auto-Active';
+    el.className = 'px-2 py-1 rounded-xs bg-emerald-600/30 border border-emerald-400 text-emerald-200 font-bold';
   }
 
+  // Panggil endpoint Cloudflare Worker (/api/smallville-chat) yang memakai Secret GEMINI_API_KEY
   async function callFreeGeminiForAgent(agent, userMessage) {
-    const apiKey = getFreeGeminiApiKey();
-    if (!apiKey) return null;
-
     const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
     const recentMem = (simState.memories[agent.id] || []).slice(0, 5).map(m => `- [${m.time} | ${m.type}] ${m.text}`).join('\n');
 
@@ -394,18 +378,18 @@ Instruksi Penting:
 - Gunakan Bahasa Indonesia yang natural, cerdas, dan profesional (maksimal 3 kalimat).`;
 
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      const res = await fetch('/api/smallville-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.75, maxOutputTokens: 240 }
-        })
+        body: JSON.stringify({ prompt })
       });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
-    } catch (_) { return null; }
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.reply) return data.reply;
+      }
+    } catch (_) {}
+
+    return null;
   }
 
   // =========================================================================
@@ -429,22 +413,25 @@ Instruksi Penting:
     const rawPeople = [];
     const liveGpsByNik = {};
 
-    // 1. Ambil status Online & Koordinat GPS asli dari /api/org-structure (User Management)
     try {
-      const apiRes = await fetch('https://ktng.asia/api/org-structure');
+      const apiRes = await fetch('/api/org-structure');
       const apiJson = await apiRes.json();
       const apiUsers = Array.isArray(apiJson) ? apiJson : (apiJson?.users || apiJson?.rows || []);
       apiUsers.forEach(u => {
         const nik = String(u.nik || '').trim();
-        const lat = parseNum(u.lat || u.latitude);
-        const lng = parseNum(u.lng || u.longitude);
+        let lat = parseNum(u.lat || u.latitude);
+        let lng = parseNum(u.lng || u.longitude);
+        if ((!lat || !lng) && u.login_location && String(u.login_location).includes(',')) {
+          const parts = String(u.login_location).split(',');
+          lat = parseNum(parts[0]);
+          lng = parseNum(parts[1]);
+        }
         const statusStr = String(u.status || u.in_out || '').toUpperCase();
         const isOnline = statusStr === 'IN' || statusStr === 'ONLINE' || statusStr === 'ACTIVE' || Boolean(u.is_online);
         if (nik) liveGpsByNik[nik] = { lat, lng, isOnline };
       });
     } catch (_) {}
 
-    // 2. Baca struktur lengkap dari Google Sheet Lvl
     try {
       const gvizUrl = `https://docs.google.com/spreadsheets/d/${ROUTING_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
       const res = await fetch(gvizUrl, { cache: 'no-store' });
@@ -519,7 +506,6 @@ Instruksi Penting:
       }
     };
 
-    // Personel Wajib per Warehouse
     ensurePerson('Banjarmasin_Wh', 'Ridwan Yanuar', 'AREA MANAGER', 'AMO');
     ensurePerson('Banjarmasin_Wh', 'Muslimah', 'ADMIN SALES', 'ADM');
     ensurePerson('Banjarmasin_Wh', 'Noor Aida', 'ADMIN SALES', 'ADM');
@@ -546,7 +532,6 @@ Instruksi Penting:
     ensurePerson('Hulu Sungai_Wh', 'Security 1 Hss', 'SECURITY', 'GATE-1');
     ensurePerson('Hulu Sungai_Wh', 'Security 2 Hss', 'SECURITY', 'GATE-2');
 
-    // KPI CM EC & Dep. Stock
     const srMetrics = {};
     try {
       const gvizCm = `https://docs.google.com/spreadsheets/d/${CM_EC_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Sheet1&headers=1&_t=${Date.now()}`;
@@ -651,13 +636,11 @@ Instruksi Penting:
         const pctEc = kpi.cm > 0 ? Math.round((kpi.ec / kpi.cm) * 100) : 86;
         const dropsize = kpi.ec > 0 ? (kpi.pack / kpi.ec) : 16;
 
-        // Cek jarak GPS asli terhadap titik Warehouse
         const distFromWh = (u.gpsLat && u.gpsLng)
           ? calcDistanceMeters(u.gpsLat, u.gpsLng, whInfo.lat, whInfo.lng)
           : 0;
-        const nearestOutlet = findNearestOutletForCoords(u.gpsLat, u.gpsLng, u.region);
+        const nearestOutlet = findNearestOutletForCoords(u.gpsLat, u.gpsLng);
 
-        // Hanya SR / Driver / MD yang bisa bertugas di luar kantor (On Field) jika GPS di luar radius WH (>300m) & Active & Jam Kerja
         const isFieldRole = posUp.includes('SR') || posUp.includes('MD') || posUp.includes('MO') || posUp.includes('DRIVER');
         const isOutsideWhCoords = distFromWh > 300;
         const isOutInField = isFieldRole && u.isOnline && isOutsideWhCoords && isWithinWorkingHours();
@@ -759,7 +742,7 @@ Instruksi Penting:
     });
 
     simState.dataLoaded = true;
-    pushSimLog('SYSTEM', `Sinkronisasi GPS & Org Structure selesai. Karakter dengan GPS di luar WH otomatis tampil di Zona Live Map Tracking.`);
+    pushSimLog('SYSTEM', `Sinkronisasi GPS & Gemini 2.5 Flash selesai. Karakter dengan GPS di luar WH otomatis tampil di Zona Live Map Tracking.`);
   }
 
   function pushSimLog(actor, msg) {
@@ -804,7 +787,6 @@ Instruksi Penting:
       return `[PLAN] Percepat validasi limit kredit outlet WS agar DO pagi langsung terbit.`;
     }
 
-    // Salesman, SPV, HOD, Area Manager di dalam Kantor
     if (topicType === 'PENCAPAIAN') {
       return `[PENCAPAIAN] ${agent.region}: Realisasi ${Math.round(agent.volPack).toLocaleString('id-ID')} Pk dengan %EC ${agent.pctEc}% & Dropsize ${agent.dropsize.toFixed(1)} Pk.`;
     }
@@ -823,7 +805,7 @@ Instruksi Penting:
   }
 
   // =========================================================================
-  // 5. MESIN PEMIKIR REAL-TIME (MENJAWAB SPESIFIK SESUAI PERTANYAAN USER)
+  // 5. CADANGAN ANALISIS REAL-TIME JIKA OFFLINE / TIMEOUT
   // =========================================================================
   function synthesizeRealTimeAnalyticalReply(agent, userQuery) {
     const q = String(userQuery || '').trim();
@@ -832,7 +814,6 @@ Instruksi Penting:
     const noEcCount = Math.max(0, Math.round(agent.cm - agent.ec));
     const mems = simState.memories[agent.id] || [];
 
-    // 1. Jika user menanyakan LOKASI / POSISI / GPS / LIVE MAP
     if (ql.includes('dimana') || ql.includes('di mana') || ql.includes('posisi') || ql.includes('lokasi') || ql.includes('gps') || ql.includes('map')) {
       if (agent.isOutInField) {
         const locDetail = agent.nearestOutlet
@@ -846,7 +827,6 @@ Instruksi Penting:
       return `Saat ini saya berada di dalam ${agent.currentRoom} (${agent.wh}) ${reason}. Saya memanfaatkannya untuk evaluasi rute ${agent.region} (%EC ${agent.pctEc}%).`;
     }
 
-    // 2. Jika user menanyakan PENYEBAB / KENAPA / KENDALA / ISSUE
     if (ql.includes('kenapa') || ql.includes('mengapa') || ql.includes('kendala') || ql.includes('issue') || ql.includes('masalah') || ql.includes('turun') || ql.includes('rendah')) {
       if (agent.position.toUpperCase().includes('WAREHOUSE') || agent.position.toUpperCase().includes('HELPER')) {
         return `Kendala utama di gudang ${agent.wh} saat ini adalah menjaga keseimbangan pengeluaran FIFO antara pita cukai PC 2026 dan PC 2027 pada ${Math.round(stk.pack).toLocaleString('id-ID')} Pack stok yang ada, terutama saat jam muat Van bersamaan.`;
@@ -857,23 +837,15 @@ Instruksi Penting:
       return `Analisis kendala di ${agent.region}: ${gapNote} Solusi yang saya jalankan adalah memprioritaskan penawaran paket bundling pada outlet ber-omzet cepat.`;
     }
 
-    // 3. Jika user menanyakan RENCANA / PLAN / SOLUSI / STRATEGI / APA YANG DILAKUKAN
     if (ql.includes('plan') || ql.includes('rencana') || ql.includes('solusi') || ql.includes('strategi') || ql.includes('tindakan') || ql.includes('gimana') || ql.includes('bagaimana')) {
       const targetEc = Math.min(95, agent.pctEc + 8);
       return `Action Plan konkret saya di ${agent.region} (${agent.wh}): (1) Mengonversi minimal 50% dari ${noEcCount} outlet CM yang tertunda untuk mendongkrak %EC dari ${agent.pctEc}% ke ${targetEc}%; (2) Menjaga dropsize minimal ${(agent.dropsize + 2).toFixed(1)} Pack melalui cross-selling ${stk.topBrand} & SKU NPL.`;
     }
 
-    // 4. Jika user menanyakan STOK / GUDANG / PC 2026 / PC 2027
     if (ql.includes('stok') || ql.includes('stock') || ql.includes('gudang') || ql.includes('pc') || ql.includes('barang')) {
       return `Untuk ${agent.wh}, total stok depo tersedia ${Math.round(stk.pack).toLocaleString('id-ID')} Pack (${stk.bio.toFixed(2)} Bio) dengan SKU dominan ${stk.topBrand}. Dengan rata-rata serapan tim ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack, alokasi stok untuk rute ${agent.region} aman dan prioritas keluar tetap PC 2026.`;
     }
 
-    // 5. Jika user menanyakan PENCAPAIAN / KPI / HASIL / HIGHLIGHT
-    if (ql.includes('capai') || ql.includes('kpi') || ql.includes('hasil') || ql.includes('highlight') || ql.includes('performa') || ql.includes('angka')) {
-      return `Highlight pencapaian saya di ${agent.region} (${agent.wh}): Volume terkumpul ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack dari ${Math.round(agent.ec)} EC (${Math.round(agent.cm)} CM, Strike Rate ${agent.pctEc}%) dengan rata-rata Dropsize ${agent.dropsize.toFixed(1)} Pack/EC.`;
-    }
-
-    // 6. Jika user menanyakan INGATAN / MEMORI / SEBELUMNYA
     if (ql.includes('ingat') || ql.includes('memori') || ql.includes('tadi') || ql.includes('riwayat')) {
       const prevDialog = mems.find(m => m.type === 'DIALOG' || m.type === 'DIRECTIVE');
       return prevDialog
@@ -881,7 +853,6 @@ Instruksi Penting:
         : `Catatan awal shift saya hari ini: memantau produktivitas ${agent.region} (${Math.round(agent.volPack).toLocaleString('id-ID')} Pack) dan kesiapan stok ${agent.wh}.`;
     }
 
-    // 7. Jawaban Kontekstual Dinamis Merujuk Langsung ke Topik Pertanyaan User
     const cleanQuestion = q.replace(/[?]+$/, '');
     return `Menanggapi pertanyaan Anda soal "${cleanQuestion}": Berdasarkan data aktual ${agent.region} (${agent.wh}), posisi saya berada di ${agent.isOutInField ? 'lapangan (Live Map)' : agent.currentRoom} dengan capaian ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack (%EC ${agent.pctEc}%). Fokus utama saya sekarang adalah mengamankan closing order harian dan menjaga ketersediaan ${stk.topBrand}.`;
   }
@@ -901,7 +872,6 @@ Instruksi Penting:
     const layout = WH_LAYOUTS[currentWh];
     const agents = simState.agentsByWh[currentWh] || [];
 
-    // Update posisi ruangan berdasarkan Jam Kerja & GPS Asli secara dinamis
     const workTimeNow = isWithinWorkingHours();
     agents.forEach((a, idx) => {
       const posUp = a.position.toUpperCase();
@@ -921,7 +891,6 @@ Instruksi Penting:
         a.targetY = slot.y;
       }
 
-      // Gerakan mikro halus di meja/area kerja masing-masing
       const dx = a.targetX - a.x;
       const dy = a.targetY - a.y;
       const dist = Math.hypot(dx, dy);
@@ -939,7 +908,6 @@ Instruksi Penting:
       }
     });
 
-    // SISTEM ANTREAN BALON OBROLAN BERGANTIAN (1 PEMBICARA AKTIF -> ZERO OVERLAP)
     if (simState.speakerTimer > 0) {
       simState.speakerTimer = Math.max(0, simState.speakerTimer - dt);
       if (simState.speakerTimer === 0) {
@@ -947,7 +915,6 @@ Instruksi Penting:
         simState.activeSpeakerId = null;
       }
     } else if (agents.length > 0) {
-      // Pilih pembicara berikutnya secara bergantian
       const prevIdx = agents.findIndex(ag => ag.id === simState.activeSpeakerId);
       const nextIdx = (prevIdx + 1) % agents.length;
       const speaker = agents[nextIdx];
@@ -958,7 +925,7 @@ Instruksi Penting:
       const line = generateStructuredOfficeSpeech(speaker, topic);
       speaker.speechText = line;
       simState.activeSpeakerId = speaker.id;
-      simState.speakerTimer = 4.2; // Tampil 4.2 detik lalu berganti ke pekerja berikutnya
+      simState.speakerTimer = 4.2;
 
       pushSimLog(`${speaker.name} (${speaker.position})`, line);
     }
@@ -1186,7 +1153,6 @@ Instruksi Penting:
       ctx.fillStyle = a.hairColor;
       ctx.beginPath(); ctx.arc(px, py - 15 - bob, 5.5, Math.PI, Math.PI * 2); ctx.fill();
 
-      // Plumbob Status
       const pY = py - 26 - bob;
       ctx.fillStyle = a.isOutInField ? '#38BDF8' : (a.mood === 'HAPPY' ? '#22C55E' : (a.mood === 'FOCUSED' ? '#FBBF24' : '#EF4444'));
       ctx.beginPath();
@@ -1205,7 +1171,6 @@ Instruksi Penting:
       ctx.textAlign = 'left';
     });
 
-    // GAMBAR HANYA 1 BALON OBROLAN AKTIF (BERGANTIAN -> ANTI-TUMPUK)
     const activeSpeaker = agents.find(a => a.speechText);
     if (activeSpeaker) {
       const px = activeSpeaker.x * W;
@@ -1404,7 +1369,6 @@ Instruksi Penting:
     simState.chatHistories[agent.id].push({ sender: 'agent', time: now, text: reply });
     appendAgentMemory(agent.id, 'RESPONSE', `Menjawab: "${reply}"`);
 
-    // Tampilkan balasan sebagai balon obrolan aktif di kanvas
     (simState.agentsByWh[currentWh] || []).forEach(ag => { ag.speechText = ''; });
     agent.speechText = reply;
     simState.activeSpeakerId = agent.id;
@@ -1455,10 +1419,9 @@ Instruksi Penting:
 
         <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
           <span id="wfSimClockBadge" class="px-2 py-1 bg-slate-950 border border-sky-500/40 rounded-xs font-mono font-bold text-sky-300">🕒 09:15 WITA</span>
-          <button type="button" id="wfBrainModeBadge" onclick="promptFreeGeminiKey()"
-            class="px-2 py-1 rounded-xs bg-sky-600/30 border border-sky-400 text-sky-200 font-bold cursor-pointer">
-            ⚡ Smallville Engine (Free)
-          </button>
+          <span id="wfBrainModeBadge" class="px-2 py-1 rounded-xs bg-emerald-600/30 border border-emerald-400 text-emerald-200 font-bold">
+            🧠 Gemini 2.5 Flash • Auto-Active
+          </span>
           <button type="button" onclick="simState.simClockMinutes = 9 * 60 + 15" title="Simulasi Jam Kerja (09:15)" class="px-2 py-1 bg-emerald-900/60 hover:bg-emerald-800 border border-emerald-500/40 rounded-xs font-bold cursor-pointer">Jam Kerja</button>
           <button type="button" onclick="simState.simClockMinutes = 18 * 60" title="Simulasi Luar Jam Kerja (18:00)" class="px-2 py-1 bg-indigo-900/60 hover:bg-indigo-800 border border-indigo-500/40 rounded-xs font-bold cursor-pointer">Luar Jam</button>
           <button type="button" onclick="stopWorkforceSim(); switchTab('utama')"

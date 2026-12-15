@@ -1,7 +1,7 @@
 // =========================================================================
-// QMAPS MODULE: WORKFORCE LIVE SIM (GENERATIVE THE SIMS-STYLE AGENT ENGINE)
+// QMAPS MODULE: WORKFORCE LIVE SIM (STANFORD SMALLVILLE + THE SIMS 2.5D)
 // File: qmaps/js/workforce-sim-view.js
-// Data-Driven: Org System + CM EC + Sales Detail + Dep. Stock + Situation Analysis
+// 100% Client-Side Serverless • Persistent Memory Stream • Anti-Overlap Physics
 // =========================================================================
 (function () {
   window.__QMAPS_WORKFORCE_SIM_LOADED__ = true;
@@ -10,6 +10,7 @@
   const CM_EC_SHEET_ID = '1wMgdwW63cDbhqZV17sx8HM4UiHIYX2hKFhJQl_FwxlY';
   const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
   const ALLOWED_WH_LIST = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'];
+  const MEMORY_STORAGE_KEY = 'qmaps_smallville_memories_v1';
 
   const simState = {
     isRunning: false,
@@ -19,46 +20,73 @@
     whFilter: 'ALL',
     agents: [],
     selectedAgentId: null,
-    chatHistories: {}, // { agentId: [ { sender: 'user'|'agent', text, time } ] }
+    inspectorTab: 'chat', // 'chat' | 'memory'
+    chatHistories: {},
+    memories: {},
     globalLogs: [],
     whMetrics: {},
     dataLoaded: false
   };
 
-  // Tata Ruang 4 Zona Operasional (Koordinat Relatif 0.0 - 1.0)
-  const ZONES = [
+  // =========================================================================
+  // 1. TATA RUANG ARSITEKTURAL 2.5D & TITIK WORKSTATION (ANTI-TUMPUK)
+  // =========================================================================
+  const ROOMS = [
     {
       id: 'BRIEFING',
-      name: '1. COMMAND & BRIEFING ROOM',
-      sub: 'Area Manager • Evaluasi 4C & PDCA',
-      x: 0.02, y: 0.04, w: 0.46, h: 0.42,
-      bg: '#1E293B', border: '#38BDF8', accent: '#38BDF8'
+      title: '1. COMMAND & BRIEFING ROOM',
+      subtitle: 'Area Manager • Evaluasi 4C & PDCA',
+      x: 0.018, y: 0.028, w: 0.468, h: 0.445,
+      floor: '#1E293B', wall: '#38BDF8', headerBg: '#0F172A', accent: '#7DD3FC',
+      slots: [
+        { x: 0.14, y: 0.21 }, { x: 0.25, y: 0.18 }, { x: 0.36, y: 0.21 },
+        { x: 0.14, y: 0.34 }, { x: 0.25, y: 0.37 }, { x: 0.36, y: 0.34 },
+        { x: 0.08, y: 0.28 }, { x: 0.42, y: 0.28 }
+      ]
     },
     {
       id: 'WAREHOUSE',
-      name: '2. DEP. STOCK WAREHOUSE',
-      sub: 'Admin Gudang • PC 2026/2027 & DOI',
-      x: 0.52, y: 0.04, w: 0.46, h: 0.42,
-      bg: '#1E1B4B', border: '#A78BFA', accent: '#C4B5FD'
+      title: '2. DEP. STOCK WAREHOUSE',
+      subtitle: 'Admin Gudang • PC 2026/2027 & DOI',
+      x: 0.514, y: 0.028, w: 0.468, h: 0.445,
+      floor: '#1C1936', wall: '#A78BFA', headerBg: '#110E24', accent: '#DDD6FE',
+      slots: [
+        { x: 0.59, y: 0.22 }, { x: 0.74, y: 0.22 }, { x: 0.89, y: 0.22 },
+        { x: 0.59, y: 0.36 }, { x: 0.74, y: 0.36 }, { x: 0.89, y: 0.36 },
+        { x: 0.66, y: 0.29 }, { x: 0.82, y: 0.29 }
+      ]
     },
     {
       id: 'MARKET_WS',
-      name: '3. ZONA PASAR WS (WHOLESALER)',
-      sub: 'Salesman • High Dropsize & Volume',
-      x: 0.02, y: 0.52, w: 0.46, h: 0.44,
-      bg: '#064E3B', border: '#34D399', accent: '#6EE7B7'
+      title: '3. ZONA PASAR WS (WHOLESALER)',
+      subtitle: 'Salesman • High Dropsize & Volume Grosir',
+      x: 0.018, y: 0.522, w: 0.468, h: 0.450,
+      floor: '#0B2E26', wall: '#34D399', headerBg: '#051F19', accent: '#A7F3D0',
+      slots: [
+        { x: 0.10, y: 0.68 }, { x: 0.24, y: 0.68 }, { x: 0.38, y: 0.68 },
+        { x: 0.10, y: 0.83 }, { x: 0.24, y: 0.83 }, { x: 0.38, y: 0.83 },
+        { x: 0.17, y: 0.75 }, { x: 0.31, y: 0.75 }
+      ]
     },
     {
       id: 'MARKET_NONWS',
-      name: '4. ZONA PASAR NON WS & NPL',
-      sub: 'Salesman • Outlet Coverage & Distribusi',
-      x: 0.52, y: 0.52, w: 0.46, h: 0.44,
-      bg: '#451A03', border: '#FBBF24', accent: '#FDE68A'
+      title: '4. ZONA PASAR NON WS & NPL',
+      subtitle: 'Salesman • Outlet Coverage & Distribusi Ritel',
+      x: 0.514, y: 0.522, w: 0.468, h: 0.450,
+      floor: '#2E1D0B', wall: '#FBBF24', headerBg: '#1F1306', accent: '#FDE68A',
+      slots: [
+        { x: 0.59, y: 0.68 }, { x: 0.74, y: 0.68 }, { x: 0.89, y: 0.68 },
+        { x: 0.59, y: 0.83 }, { x: 0.74, y: 0.83 }, { x: 0.89, y: 0.83 },
+        { x: 0.66, y: 0.75 }, { x: 0.82, y: 0.75 }
+      ]
     }
   ];
 
+  // Titik koridor tengah (hallway) agar perpindahan antar-ruangan melewati pintu dengan rapi
+  const CENTRAL_HUB = { x: 0.50, y: 0.498 };
+
   // =========================================================================
-  // 1. HELPER NORMALISASI & PARSING DATA RIIL Q-MAPS
+  // 2. HELPER DATA, MEMORY STREAM (LOCALSTORAGE) & OPTIONAL FREE GEMINI API
   // =========================================================================
   function toTitleCase(str) {
     return String(str || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).trim();
@@ -81,14 +109,106 @@
     return Number.isFinite(n) ? n : 0;
   }
 
+  function loadMemoriesFromStorage() {
+    try {
+      const raw = localStorage.getItem(MEMORY_STORAGE_KEY);
+      if (raw) simState.memories = JSON.parse(raw) || {};
+    } catch (_) {
+      simState.memories = {};
+    }
+  }
+
+  function appendAgentMemory(agentId, type, text) {
+    if (!simState.memories[agentId]) simState.memories[agentId] = [];
+    const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    simState.memories[agentId].unshift({ time, type, text });
+    if (simState.memories[agentId].length > 20) simState.memories[agentId].pop();
+    try {
+      localStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(simState.memories));
+    } catch (_) {}
+  }
+
+  function getFreeGeminiApiKey() {
+    try {
+      return (sessionStorage.getItem('qmaps_free_gemini_key') || '').trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  window.promptFreeGeminiKey = function () {
+    const cur = getFreeGeminiApiKey();
+    const input = window.prompt(
+      'Masukkan Gemini API Key gratis dari Google AI Studio (disimpan sementara di sessionStorage browser Anda saja, kosongkan untuk mode offline gratis):',
+      cur
+    );
+    if (input === null) return;
+    try {
+      if (input.trim()) {
+        sessionStorage.setItem('qmaps_free_gemini_key', input.trim());
+        if (typeof showToast === 'function') showToast('Gemini LLM Brain aktif!', 'success');
+      } else {
+        sessionStorage.removeItem('qmaps_free_gemini_key');
+        if (typeof showToast === 'function') showToast('Menggunakan mode Built-in Smallville Engine (Gratis).', 'info');
+      }
+    } catch (_) {}
+    updateBrainModeBadge();
+  };
+
+  function updateBrainModeBadge() {
+    const el = document.getElementById('wfBrainModeBadge');
+    if (!el) return;
+    const hasKey = Boolean(getFreeGeminiApiKey());
+    el.textContent = hasKey ? '🧠 Gemini LLM Active' : '⚡ Smallville Engine (Free)';
+    el.className = hasKey
+      ? 'px-2 py-0.5 rounded-xs bg-purple-600/30 border border-purple-400 text-purple-200 font-bold text-[9.5px] cursor-pointer'
+      : 'px-2 py-0.5 rounded-xs bg-sky-600/30 border border-sky-400 text-sky-200 font-bold text-[9.5px] cursor-pointer';
+  }
+
+  async function callFreeGeminiForAgent(agent, userMessage) {
+    const apiKey = getFreeGeminiApiKey();
+    if (!apiKey) return null;
+
+    const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
+    const recentMem = (simState.memories[agent.id] || []).slice(0, 4).map(m => `- [${m.time}] ${m.text}`).join('\n');
+
+    const prompt = `Kamu adalah ${agent.name}, jabatan ${agent.position} di ${agent.wh} (Region ${agent.region}, Channel ${agent.ch}).
+Sifat kepribadianmu: ${agent.trait}.
+Data KPI riil kamu saat ini: CM=${Math.round(agent.cm)}, EC=${Math.round(agent.ec)}, Strike Rate %EC=${agent.pctEc}%, Volume=${Math.round(agent.volPack)} Pack, Dropsize=${agent.dropsize.toFixed(1)} Pack/EC.
+Kondisi Stok Gudang ${agent.wh}: ${Math.round(stk.pack)} Pack (${stk.bio.toFixed(2)} Bio), SKU utama ${stk.topBrand}.
+Ingatan terakhir kamu:
+${recentMem || '- Belum ada catatan khusus'}
+
+Pesan dari atasan/user: "${userMessage}"
+Jawablah secara natural, realistis, ringkas (maksimal 2-3 kalimat), sesuai sifat kepribadian dan angka data riil di atas dalam Bahasa Indonesia.`;
+
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.7, maxOutputTokens: 180 }
+        })
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      return reply ? reply.trim() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // =========================================================================
+  // 3. MUAT DATA RIIL Q-MAPS & ASSIGN SLOT POSISI RAPI PER ZONA
+  // =========================================================================
   async function loadLiveSimulationData() {
+    loadMemoriesFromStorage();
     if (simState.dataLoaded && simState.agents.length > 0) return;
 
     const orgList = [];
-    const orgByNik = {};
-    const orgByReg = {};
 
-    // 1. Muat Org System
     try {
       const gvizUrl = `https://docs.google.com/spreadsheets/d/${ROUTING_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
       const res = await fetch(gvizUrl, { cache: 'no-store' });
@@ -107,25 +227,11 @@
           const name = toTitleCase(v(5) || '');
           if (!name || name === '-' || name.toUpperCase().includes('BACKUP') || name.toUpperCase().includes('VACANT')) return;
 
-          const item = { id: nik || `${reg}_${name}`, nik, name, wh, region: reg || '-', position: pos };
-          orgList.push(item);
-          if (nik) orgByNik[nik] = item;
-          if (reg) orgByReg[reg] = item;
+          orgList.push({ id: nik || `${reg}_${name}`, nik, name, wh, region: reg || '-', position: pos });
         });
       }
     } catch (_) {}
 
-    // Fallback jika Org System kosong
-    if (orgList.length === 0) {
-      orgList.push(
-        { id: 'AM01', nik: '2018001', name: 'Ridwan Yanuar', wh: 'Banjarmasin_Wh', region: 'ALL', position: 'Area Manager' },
-        { id: 'WH01', nik: '2020011', name: 'Admin Gudang Bjm', wh: 'Banjarmasin_Wh', region: 'BJM', position: 'Warehouse Admin' },
-        { id: 'WH02', nik: '2020012', name: 'Admin Gudang Btl', wh: 'Batulicin_Wh', region: 'BTL', position: 'Warehouse Admin' },
-        { id: 'WH03', nik: '2020013', name: 'Admin Gudang Hss', wh: 'Hulu Sungai_Wh', region: 'HSS', position: 'Warehouse Admin' }
-      );
-    }
-
-    // 2. Muat CM EC Report untuk produktivitas masing-masing pekerja
     const srMetrics = {};
     try {
       const gvizCm = `https://docs.google.com/spreadsheets/d/${CM_EC_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Sheet1&headers=1&_t=${Date.now()}`;
@@ -151,11 +257,10 @@
       }
     } catch (_) {}
 
-    // 3. Muat Dep. Stock Status untuk kondisi gudang
     const whStock = {
-      'Banjarmasin_Wh': { pack: 0, bio: 0, topBrand: '-' },
-      'Batulicin_Wh': { pack: 0, bio: 0, topBrand: '-' },
-      'Hulu Sungai_Wh': { pack: 0, bio: 0, topBrand: '-' }
+      'Banjarmasin_Wh': { pack: 0, bio: 0, topBrand: 'Esse Change' },
+      'Batulicin_Wh': { pack: 0, bio: 0, topBrand: 'Esse Double Pop' },
+      'Hulu Sungai_Wh': { pack: 0, bio: 0, topBrand: 'Win Click' }
     };
     try {
       const gvizStk = `https://docs.google.com/spreadsheets/d/${DEP_STOCK_SHEET_ID}/gviz/tq?tqx=out:json&sheet=depstokstatus&headers=1&_t=${Date.now()}`;
@@ -173,31 +278,29 @@
           const bio = parseNum(c[8]?.v ?? (parseNum(c[6]?.v) + parseNum(c[7]?.v)));
           whStock[wh].pack += pk;
           whStock[wh].bio += bio;
-          if (pk > 0 && whStock[wh].topBrand === '-') whStock[wh].topBrand = brd;
+          if (pk > 0) whStock[wh].topBrand = brd;
         });
       }
     } catch (_) {}
 
     simState.whMetrics = whStock;
 
-    // Pastikan ada perwakilan Admin Gudang & Area Manager jika belum ada di sheet Lvl
-    const hasAm = orgList.some(u => u.position.toUpperCase().includes('MANAGER'));
-    if (!hasAm) {
+    if (!orgList.some(u => u.position.toUpperCase().includes('MANAGER'))) {
       orgList.unshift({ id: 'AM_BJM', nik: 'AM-01', name: 'Ridwan Yanuar', wh: 'Banjarmasin_Wh', region: 'AMO', position: 'Area Manager' });
     }
     ALLOWED_WH_LIST.forEach((w, idx) => {
-      const hasWhAdmin = orgList.some(u => u.wh === w && u.position.toUpperCase().includes('ADMIN'));
-      if (!hasWhAdmin) {
+      if (!orgList.some(u => u.wh === w && u.position.toUpperCase().includes('ADMIN'))) {
         orgList.push({ id: `ADM_${idx}`, nik: `WH-0${idx + 1}`, name: `Admin ${w.replace('_Wh', '')}`, wh: w, region: w.slice(0, 3).toUpperCase(), position: 'Warehouse Admin' });
       }
     });
 
-    // Bangun Agen dengan Karakteristik & Kepribadian Unik
     const traits = ['Analitis & Teliti', 'Agresif Kejar Target', 'Komunikatif & Persuasif', 'Taktis & Cepat', 'Disiplin Rute'];
     const hairColors = ['#0F172A', '#451A03', '#78350F', '#1E293B', '#312E81'];
+    const skinColors = ['#FDE68A', '#FCD34D', '#FDBA74', '#E5B887'];
+    const slotCounters = { BRIEFING: 0, WAREHOUSE: 0, MARKET_WS: 0, MARKET_NONWS: 0 };
 
-    simState.agents = orgList.slice(0, 28).map((u, idx) => {
-      const m = srMetrics[u.nik] || srMetrics[u.region] || { cm: 120, ec: 102, pack: 1800, ch: idx % 3 === 0 ? 'WS' : 'NON WS' };
+    simState.agents = orgList.map((u, idx) => {
+      const m = srMetrics[u.nik] || srMetrics[u.region] || { cm: 110, ec: 95, pack: 1650, ch: idx % 3 === 0 ? 'WS' : 'NON WS' };
       const pctEc = m.cm > 0 ? Math.round((m.ec / m.cm) * 100) : 85;
       const dropsize = m.ec > 0 ? (m.pack / m.ec) : 15;
       const posUp = u.position.toUpperCase();
@@ -209,40 +312,43 @@
       if (posUp.includes('MANAGER') || posUp.includes('SUPERVISOR') || posUp.includes('LEADER')) {
         homeZone = 'BRIEFING';
         roleType = 'LEADER';
-        shirtColor = '#38BDF8';
+        shirtColor = '#0284C7';
       } else if (posUp.includes('ADMIN') || posUp.includes('WAREHOUSE')) {
         homeZone = 'WAREHOUSE';
         roleType = 'WAREHOUSE';
-        shirtColor = '#A78BFA';
+        shirtColor = '#7C3AED';
       } else if (m.ch === 'WS') {
         homeZone = 'MARKET_WS';
         roleType = 'SALES_WS';
-        shirtColor = '#10B981';
+        shirtColor = '#059669';
       }
 
-      const z = ZONES.find(zn => zn.id === homeZone) || ZONES[0];
-      const startX = z.x + 0.06 + Math.random() * (z.w - 0.12);
-      const startY = z.y + 0.10 + Math.random() * (z.h - 0.16);
+      const room = ROOMS.find(rm => rm.id === homeZone) || ROOMS[0];
+      const slotIdx = slotCounters[homeZone] % room.slots.length;
+      slotCounters[homeZone] += 1;
+      const slot = room.slots[slotIdx];
 
-      // Mood berdasarkan performa nyata
       let mood = 'HAPPY';
       if (roleType === 'WAREHOUSE' && (whStock[u.wh]?.pack || 0) < 5000) mood = 'STRESSED';
       else if (pctEc < 72) mood = 'STRESSED';
       else if (pctEc < 85) mood = 'FOCUSED';
 
-      return {
+      const agentObj = {
         ...u,
         roleType,
         homeZone,
         currentZone: homeZone,
-        x: startX,
-        y: startY,
-        targetX: startX,
-        targetY: startY,
-        speed: 0.035 + Math.random() * 0.02,
-        walkPhase: Math.random() * Math.PI * 2,
+        x: slot.x,
+        y: slot.y,
+        waypoints: [],
+        targetX: slot.x,
+        targetY: slot.y,
+        facing: 1,
+        speed: 0.042,
+        walkPhase: idx * 0.7,
         shirtColor,
         hairColor: hairColors[idx % hairColors.length],
+        skinColor: skinColors[idx % skinColors.length],
         trait: traits[idx % traits.length],
         ch: m.ch,
         cm: m.cm,
@@ -251,16 +357,27 @@
         volPack: m.pack,
         dropsize,
         mood,
-        energy: Math.min(100, Math.max(45, 65 + (idx % 30))),
+        energy: Math.min(100, Math.max(55, 70 + (idx % 28))),
         speechText: '',
         speechTimer: 0,
         customDirective: '',
-        nextThinkIn: 1 + Math.random() * 3
+        isPausedForChat: false,
+        nextThinkIn: 2 + (idx % 5) * 1.1
       };
+
+      if (!simState.memories[agentObj.id] || simState.memories[agentObj.id].length === 0) {
+        appendAgentMemory(
+          agentObj.id,
+          'OBSERVATION',
+          `Memulai shift di ${room.title.slice(3)} (${agentObj.wh} • Reg ${agentObj.region}) dengan %EC ${agentObj.pctEc}% dan volume ${Math.round(agentObj.volPack).toLocaleString('id-ID')} Pack.`
+        );
+      }
+
+      return agentObj;
     });
 
     simState.dataLoaded = true;
-    pushSimLog('SYSTEM', `Simulasi hidup aktif: ${simState.agents.length} personel dimuat dari Org System & Live Database.`);
+    pushSimLog('SYSTEM', `Dunia simulasi aktif (${simState.agents.length} personel). Klik karakter untuk mengobrol atau memberi perintah.`);
   }
 
   function pushSimLog(actor, msg) {
@@ -271,106 +388,158 @@
   }
 
   // =========================================================================
-  // 2. GENERATIVE AI DIALOGUE & SITUATION BEHAVIOR ENGINE
+  // 4. PATHFINDING KORIDOR PINTU + SEPARATION STEERING (ANTI-OVERLAP)
   // =========================================================================
-  function pickNewTargetInZone(agent, zoneId) {
-    const z = ZONES.find(zn => zn.id === zoneId) || ZONES[0];
-    agent.currentZone = z.id;
-    agent.targetX = z.x + 0.05 + Math.random() * (z.w - 0.10);
-    agent.targetY = z.y + 0.11 + Math.random() * (z.h - 0.16);
+  function assignRoomDestination(agent, targetZoneId) {
+    const room = ROOMS.find(r => r.id === targetZoneId) || ROOMS[0];
+    const occupied = getFilteredAgents().filter(o => o.id !== agent.id);
+
+    // Pilih slot yang paling jauh dari posisi rekan lain agar tidak menumpuk
+    let bestSlot = room.slots[0];
+    let bestMinDist = -1;
+    room.slots.forEach(sl => {
+      let minD = 999;
+      occupied.forEach(o => {
+        const d = Math.hypot(o.targetX - sl.x, o.targetY - sl.y);
+        if (d < minD) minD = d;
+      });
+      if (minD > bestMinDist) {
+        bestMinDist = minD;
+        bestSlot = sl;
+      }
+    });
+
+    const jitterX = (Math.random() - 0.5) * 0.02;
+    const jitterY = (Math.random() - 0.5) * 0.02;
+    const destX = Math.max(room.x + 0.04, Math.min(room.x + room.w - 0.04, bestSlot.x + jitterX));
+    const destY = Math.max(room.y + 0.12, Math.min(room.y + room.h - 0.05, bestSlot.y + jitterY));
+
+    agent.waypoints = [];
+    if (agent.currentZone !== targetZoneId) {
+      // Lewati pintu/koridor tengah terlebih dahulu agar tidak menembus dinding
+      agent.waypoints.push({ x: CENTRAL_HUB.x + (Math.random() - 0.5) * 0.03, y: CENTRAL_HUB.y + (Math.random() - 0.5) * 0.03 });
+    }
+    agent.waypoints.push({ x: destX, y: destY });
+    agent.currentZone = targetZoneId;
+    agent.targetX = agent.waypoints[0].x;
+    agent.targetY = agent.waypoints[0].y;
   }
 
-  function generateAgentThoughtOrSpeech(agent, nearbyAgent = null) {
+  function generateContextualSpeech(agent, neighbor = null) {
     if (agent.customDirective) {
-      return `Siap laksanakan: ${agent.customDirective}!`;
+      return `Fokus tugas: ${agent.customDirective}`;
     }
-
     const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
 
-    if (nearbyAgent) {
+    if (neighbor) {
       if (agent.roleType === 'LEADER') {
-        return `Halo ${nearbyAgent.name.split(' ')[0]}, kawal %EC (${nearbyAgent.pctEc}%) & penetrasi NPL di ${nearbyAgent.region} ya!`;
+        return `${neighbor.name.split(' ')[0]}, pastikan %EC ${neighbor.region} naik & tawar NPL!`;
       }
       if (agent.roleType === 'WAREHOUSE') {
-        return `Info ${agent.wh}: Stok ready ${Math.round(stk.pack).toLocaleString('id-ID')} Pack, pastikan FIFO PC 2026 jalan!`;
+        return `Stok ${agent.wh}: ${Math.round(stk.pack).toLocaleString('id-ID')} Pk siap kirim, FIFO PC 2026 aman.`;
       }
-      if (nearbyAgent.roleType === 'WAREHOUSE') {
-        return `Siap! Orderan di ${agent.region} lagi kencang (${Math.round(agent.volPack).toLocaleString('id-ID')} Pk), mohon stok aman.`;
+      if (neighbor.roleType === 'WAREHOUSE') {
+        return `Siap! Order ${agent.region} (${Math.round(agent.volPack).toLocaleString('id-ID')} Pk) butuh pasokan lancar.`;
       }
-      return `Gimana rute ${nearbyAgent.region}? Dropsize saya tembus ${agent.dropsize.toFixed(1)} Pack/EC nih!`;
+      return `Rute ${agent.region} tembus ${agent.dropsize.toFixed(1)} Pk/EC, lanjut kejar target!`;
     }
 
     if (agent.roleType === 'LEADER') {
-      return `Evaluasi 4C: Memantau keseimbangan WS vs NON WS & proyeksi EOM ${agent.wh}...`;
+      return `Review 4C: Menjaga keseimbangan WS & NON WS di ${agent.wh}.`;
     }
     if (agent.roleType === 'WAREHOUSE') {
-      return `Cek fisik gudang ${agent.wh}: Total ${stk.bio.toFixed(1)} Bio (${stk.topBrand}).`;
+      return `Cek palet ${stk.topBrand} (${stk.bio.toFixed(1)} Bio) di ${agent.wh}.`;
     }
-    if (agent.pctEc >= 85) {
-      return `Mantap! Strike rate ${agent.pctEc}% di ${agent.region}, lanjut tawar SKU NPL!`;
-    }
-    return `Kejar konversi EC di ${agent.region} (saat ini ${agent.pctEc}%), fokus outlet potensial!`;
+    return agent.pctEc >= 85
+      ? `Strike rate ${agent.pctEc}% di ${agent.region}, lanjut penetrasi outlet!`
+      : `Fokus konversi kunjungan CM menjadi EC di ${agent.region} (${agent.pctEc}%).`;
   }
 
-  function generateDirectReplyToUser(agent, userQuestion) {
-    const q = String(userQuestion || '').toLowerCase();
+  function generateOfflineSmallvilleReply(agent, qRaw) {
+    const q = String(qRaw || '').toLowerCase();
     const stk = simState.whMetrics[agent.wh] || { pack: 0, bio: 0, topBrand: 'Esse' };
+    const lastMem = (simState.memories[agent.id] || [])[0]?.text || '';
 
-    if (q.includes('stok') || q.includes('stock') || q.includes('gudang') || q.includes('doi')) {
-      return `Laporan dari ${agent.wh}: Saat ini posisi stok gudang tercatat ${Math.round(stk.pack).toLocaleString('id-ID')} Pack (${stk.bio.toFixed(2)} Bio) dengan SKU utama ${stk.topBrand}. Saya pastikan rotasi FIFO PC 2026 tetap prioritas.`;
+    if (q.includes('stok') || q.includes('stock') || q.includes('gudang') || q.includes('pc')) {
+      return `Laporan ${agent.wh}: Stok gudang tercatat ${Math.round(stk.pack).toLocaleString('id-ID')} Pack (${stk.bio.toFixed(2)} Bio), SKU utama ${stk.topBrand}. Rotasi FIFO PC 2026 saya kawal ketat.`;
     }
-    if (q.includes('ec') || q.includes('kunjungan') || q.includes('cm') || q.includes('rute')) {
-      const advice = agent.pctEc >= 85
-        ? 'Konversi saya sangat sehat, sekarang saya sedang melakukan cross-selling brand NPL.'
-        : 'Memang ada beberapa outlet CM yang menunda order, saya sedang jadwalkan kunjungan ulang sore ini.';
-      return `Untuk wilayah ${agent.region} (${agent.wh}), catatan saya adalah ${Math.round(agent.ec)} EC dari ${Math.round(agent.cm)} CM (%EC: ${agent.pctEc}%). ${advice}`;
+    if (q.includes('ec') || q.includes('cm') || q.includes('kunjungan') || q.includes('rute')) {
+      return `Di Region ${agent.region} (${agent.wh}), realisasi saya ${Math.round(agent.ec)} EC dari ${Math.round(agent.cm)} CM (%EC ${agent.pctEc}%). ${agent.pctEc >= 85 ? 'Saya sedang fokus cross-selling NPL.' : 'Saya sedang kejar outlet tunda order.'}`;
     }
-    if (q.includes('target') || q.includes('rencana') || q.includes('pdca') || q.includes('apa')) {
-      return `Dengan karakter kerja saya yang ${agent.trait}, fokus saya saat ini di zona ${agent.currentZone.replace('_', ' ')} adalah menjaga dropsize ${agent.dropsize.toFixed(1)} Pack/EC dan mengamankan volume ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack.`;
+    if (q.includes('ingat') || q.includes('memori') || q.includes('tadi') || q.includes('apa')) {
+      return `Catatan terakhir saya: "${lastMem}". Saat ini saya berada di zona ${agent.currentZone.replace('_', ' ')} dengan performa ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack.`;
     }
-    return `Halo Pak/Bu! Saya ${agent.name} (${agent.position} - ${agent.wh} / Reg ${agent.region}). Saat ini produktivitas saya di %EC ${agent.pctEc}% dengan total ${Math.round(agent.volPack).toLocaleString('id-ID')} Pack. Ada arahan khusus untuk rute saya?`;
+    return `Siap Pak/Bu! Saya ${agent.name} (${agent.position} • ${agent.wh} / Reg ${agent.region}). Sifat kerja saya ${agent.trait}, %EC saat ini ${agent.pctEc}% dengan Dropsize ${agent.dropsize.toFixed(1)} Pack.`;
   }
 
   function stepSimulation(dt) {
-    const visibleAgents = getFilteredAgents();
-    for (let i = 0; i < visibleAgents.length; i++) {
-      const a = visibleAgents[i];
+    const agents = getFilteredAgents();
+
+    for (let i = 0; i < agents.length; i++) {
+      const a = agents[i];
+
       if (a.speechTimer > 0) {
         a.speechTimer = Math.max(0, a.speechTimer - dt);
         if (a.speechTimer === 0) a.speechText = '';
       }
 
-      const dx = a.targetX - a.x;
-      const dy = a.targetY - a.y;
-      const dist = Math.hypot(dx, dy);
+      if (a.isPausedForChat) continue;
 
-      if (dist > 0.006) {
-        const move = Math.min(dist, a.speed * dt * simState.simSpeed);
-        a.x += (dx / dist) * move;
-        a.y += (dy / dist) * move;
-        a.walkPhase += dt * 9 * simState.simSpeed;
+      // Gerak menuju waypoint
+      if (a.waypoints && a.waypoints.length > 0) {
+        const wp = a.waypoints[0];
+        const dx = wp.x - a.x;
+        const dy = wp.y - a.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist > 0.008) {
+          const step = Math.min(dist, a.speed * dt * simState.simSpeed);
+          a.x += (dx / dist) * step;
+          a.y += (dy / dist) * step;
+          if (Math.abs(dx) > 0.001) a.facing = dx >= 0 ? 1 : -1;
+          a.walkPhase += dt * 10 * simState.simSpeed;
+        } else {
+          a.waypoints.shift();
+          if (a.waypoints.length > 0) {
+            a.targetX = a.waypoints[0].x;
+            a.targetY = a.waypoints[0].y;
+          }
+        }
       } else {
+        // Separation Steering: jaga jarak minimum antar pekerja agar tidak tumpang tindih
+        for (let j = 0; j < agents.length; j++) {
+          if (i === j) continue;
+          const b = agents[j];
+          const sdx = a.x - b.x;
+          const sdy = a.y - b.y;
+          const sdist = Math.hypot(sdx, sdy);
+          if (sdist > 0.0001 && sdist < 0.045) {
+            const push = (0.045 - sdist) * 0.8 * dt;
+            a.x += (sdx / sdist) * push;
+            a.y += (sdy / sdist) * push;
+          }
+        }
+
         a.nextThinkIn -= dt * simState.simSpeed;
         if (a.nextThinkIn <= 0) {
-          a.nextThinkIn = 2.5 + Math.random() * 4;
-          // Kadang-kadang berpindah ke Briefing Room atau Warehouse untuk koordinasi lintas fungsi
-          if (!a.customDirective && Math.random() < 0.22) {
-            const crossZone = a.roleType === 'LEADER'
+          a.nextThinkIn = 3.5 + Math.random() * 4.5;
+
+          if (!a.customDirective && Math.random() < 0.25) {
+            const dest = a.roleType === 'LEADER'
               ? (Math.random() < 0.5 ? 'WAREHOUSE' : 'MARKET_WS')
               : 'BRIEFING';
-            pickNewTargetInZone(a, crossZone);
+            assignRoomDestination(a, dest);
           } else {
-            pickNewTargetInZone(a, a.homeZone);
+            assignRoomDestination(a, a.homeZone);
           }
 
-          // Cek rekan terdekat untuk memicu obrolan generatif
-          if (!a.speechText && Math.random() < 0.45) {
-            const neighbor = visibleAgents.find(other => other.id !== a.id && Math.hypot(other.x - a.x, other.y - a.y) < 0.11);
-            const line = generateAgentThoughtOrSpeech(a, neighbor || null);
+          if (!a.speechText && Math.random() < 0.4) {
+            const neighbor = agents.find(o => o.id !== a.id && Math.hypot(o.x - a.x, o.y - a.y) < 0.12);
+            const line = generateContextualSpeech(a, neighbor || null);
             a.speechText = line;
-            a.speechTimer = 4.5;
+            a.speechTimer = 4.2;
             if (neighbor) {
-              pushSimLog(`${a.name} → ${neighbor.name}`, line);
+              pushSimLog(`${a.name} ↔ ${neighbor.name}`, line);
             }
           }
         }
@@ -379,7 +548,7 @@
   }
 
   // =========================================================================
-  // 3. CANVAS 2D SIMS RENDERER (TATA RUANG + KARAKTER + PLUMBOB + BUBBLE)
+  // 5. CANVAS 2.5D ARCHITECTURAL RENDERER (TATA RUANG REALISTIS & BERSIH)
   // =========================================================================
   function getFilteredAgents() {
     if (simState.whFilter === 'ALL') return simState.agents;
@@ -401,146 +570,194 @@
     const W = canvas.width;
     const H = canvas.height;
 
-    // Latar Lantai Grid
-    ctx.fillStyle = '#0B1120';
+    // Koridor Utama (Hallway)
+    ctx.fillStyle = '#0F172A';
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-    ctx.lineWidth = 1;
-    const step = 28;
-    for (let gx = 0; gx < W; gx += step) {
-      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
-    }
-    for (let gy = 0; gy < H; gy += step) {
-      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
-    }
+    // Garis Koridor Tengah
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(W * 0.5, 0); ctx.lineTo(W * 0.5, H);
+    ctx.moveTo(0, H * 0.498); ctx.lineTo(W, H * 0.498);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
-    // Gambar 4 Ruangan / Zona Tata Ruang
-    ZONES.forEach(z => {
-      const zx = z.x * W;
-      const zy = z.y * H;
-      const zw = z.w * W;
-      const zh = z.h * H;
+    // Render 4 Ruangan Arsitektural
+    ROOMS.forEach(rm => {
+      const rx = rm.x * W;
+      const ry = rm.y * H;
+      const rw = rm.w * W;
+      const rh = rm.h * H;
 
-      ctx.fillStyle = z.bg;
-      ctx.globalAlpha = 0.72;
-      ctx.fillRect(zx, zy, zw, zh);
-      ctx.globalAlpha = 1;
+      // Lantai Ruangan
+      ctx.fillStyle = rm.floor;
+      ctx.fillRect(rx, ry, rw, rh);
 
-      ctx.strokeStyle = z.border;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(zx, zy, zw, zh);
+      // Grid Ubin Lantai Halus
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.lineWidth = 1;
+      const tile = 26;
+      for (let tx = rx + tile; tx < rx + rw; tx += tile) {
+        ctx.beginPath(); ctx.moveTo(tx, ry + 34); ctx.lineTo(tx, ry + rh); ctx.stroke();
+      }
+      for (let ty = ry + 34 + tile; ty < ry + rh; ty += tile) {
+        ctx.beginPath(); ctx.moveTo(rx, ty); ctx.lineTo(rx + rw, ty); ctx.stroke();
+      }
 
-      // Header Zona
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(zx + 4, zy + 4, zw - 8, 32);
-      ctx.fillStyle = z.accent;
-      ctx.font = '800 11px "Segoe UI", Arial, sans-serif';
-      ctx.fillText(z.name, zx + 12, zy + 18);
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = '600 9.5px "Segoe UI", Arial, sans-serif';
-      ctx.fillText(z.sub, zx + 12, zy + 31);
-
-      // Properti Furnitur Simbolik per Ruangan
-      ctx.fillStyle = 'rgba(255,255,255,0.07)';
-      if (z.id === 'BRIEFING') {
-        ctx.fillRect(zx + zw * 0.3, zy + zh * 0.45, zw * 0.4, zh * 0.25); // Meja Rapat
-      } else if (z.id === 'WAREHOUSE') {
+      // Furnitur Realistis per Ruangan
+      if (rm.id === 'BRIEFING') {
+        // Meja Konferensi & Layar Dashboard
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.roundRect(rx + rw * 0.28, ry + rh * 0.44, rw * 0.44, rh * 0.28, 12);
+        ctx.fill();
+        ctx.strokeStyle = '#64748B';
+        ctx.stroke();
+      } else if (rm.id === 'WAREHOUSE') {
+        // Rak Palet Stok PC 2026 (Biru) & PC 2027 (Emas)
         for (let p = 0; p < 3; p++) {
-          ctx.fillRect(zx + 18 + p * (zw * 0.3), zy + zh * 0.48, zw * 0.22, zh * 0.22); // Palet Stok
+          const px = rx + rw * (0.12 + p * 0.28);
+          const py = ry + rh * 0.44;
+          ctx.fillStyle = '#312E81';
+          ctx.fillRect(px, py, rw * 0.20, rh * 0.26);
+          ctx.fillStyle = '#38BDF8';
+          ctx.fillRect(px + 4, py + 4, rw * 0.08, rh * 0.10);
+          ctx.fillStyle = '#FBBF24';
+          ctx.fillRect(px + rw * 0.10, py + 4, rw * 0.08, rh * 0.10);
+        }
+      } else if (rm.id === 'MARKET_WS') {
+        // Bay Loading Truk & Konter Grosir WS
+        for (let t = 0; t < 2; t++) {
+          const tx = rx + rw * (0.14 + t * 0.42);
+          const ty = ry + rh * 0.46;
+          ctx.fillStyle = '#065F46';
+          ctx.beginPath();
+          ctx.roundRect(tx, ty, rw * 0.30, rh * 0.22, 6);
+          ctx.fill();
+          ctx.fillStyle = '#34D399';
+          ctx.fillRect(tx + rw * 0.22, ty + 4, rw * 0.06, rh * 0.15);
         }
       } else {
-        for (let s = 0; s < 2; s++) {
-          ctx.fillRect(zx + 20 + s * (zw * 0.45), zy + zh * 0.5, zw * 0.32, zh * 0.18); // Rak Outlet
+        // Gerai Ritel & Display NPL
+        for (let s = 0; s < 3; s++) {
+          const sx = rx + rw * (0.10 + s * 0.29);
+          const sy = ry + rh * 0.46;
+          ctx.fillStyle = '#78350F';
+          ctx.beginPath();
+          ctx.roundRect(sx, sy, rw * 0.22, rh * 0.22, 5);
+          ctx.fill();
+          ctx.fillStyle = '#F59E0B';
+          ctx.fillRect(sx, sy, rw * 0.22, 6);
         }
       }
+
+      // Dinding Ruangan + Celah Pintu (Doorway)
+      ctx.strokeStyle = rm.wall;
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(rx, ry, rw, rh);
+
+      // Header Label Ruangan
+      ctx.fillStyle = rm.headerBg;
+      ctx.fillRect(rx + 2, ry + 2, rw - 4, 30);
+      ctx.fillStyle = rm.accent;
+      ctx.font = '800 10.5px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(rm.title, rx + 10, ry + 15);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '600 9px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(rm.subtitle, rx + 10, ry + 27);
     });
 
-    // Urutkan agen berdasarkan Y (painter's algorithm)
+    // Gambar Karakter Pekerja (Diurutkan berdasarkan koordinat Y)
     const agents = [...getFilteredAgents()].sort((a, b) => a.y - b.y);
 
     agents.forEach(a => {
       const px = a.x * W;
       const py = a.y * H;
       const isSelected = a.id === simState.selectedAgentId;
-      const bob = Math.abs(Math.sin(a.walkPhase)) * 2.5;
+      const isMoving = a.waypoints && a.waypoints.length > 0;
+      const bob = isMoving ? Math.abs(Math.sin(a.walkPhase)) * 2.2 : 0;
 
-      // Ring seleksi jika diklik user
+      // Ring seleksi bawah kaki
       if (isSelected) {
         ctx.strokeStyle = '#38BDF8';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.ellipse(px, py + 12, 16, 7, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py + 13, 17, 7, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Bayangan kaki
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      // Bayangan
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
       ctx.beginPath();
-      ctx.ellipse(px, py + 12, 10, 4.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(px, py + 13, 10, 4.2, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Kaki berjalan
-      const legSwing = Math.sin(a.walkPhase) * 3;
-      ctx.strokeStyle = '#1E293B';
+      // Kaki
+      const swing = isMoving ? Math.sin(a.walkPhase) * 3.2 : 0;
+      ctx.strokeStyle = '#0F172A';
       ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.moveTo(px - 3, py + 4);
-      ctx.lineTo(px - 3 - legSwing, py + 12);
-      ctx.moveTo(px + 3, py + 4);
-      ctx.lineTo(px + 3 + legSwing, py + 12);
+      ctx.moveTo(px - 3, py + 4); ctx.lineTo(px - 3 - swing, py + 12);
+      ctx.moveTo(px + 3, py + 4); ctx.lineTo(px + 3 + swing, py + 12);
       ctx.stroke();
 
-      // Badan / Seragam
+      // Baju Seragam
       ctx.fillStyle = a.shirtColor;
       ctx.beginPath();
-      ctx.roundRect(px - 7, py - 9 - bob, 14, 14, 4);
+      ctx.roundRect(px - 7.5, py - 9 - bob, 15, 14, 4);
       ctx.fill();
 
+      // Kerah putih
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(px - 3, py - 9 - bob, 6, 2.5);
+
       // Kepala
-      ctx.fillStyle = '#FDE68A';
+      ctx.fillStyle = a.skinColor;
       ctx.beginPath();
-      ctx.arc(px, py - 15 - bob, 6.5, 0, Math.PI * 2);
+      ctx.arc(px, py - 15.5 - bob, 6.5, 0, Math.PI * 2);
       ctx.fill();
 
       // Rambut
       ctx.fillStyle = a.hairColor;
       ctx.beginPath();
-      ctx.arc(px, py - 17 - bob, 6.5, Math.PI, Math.PI * 2);
+      ctx.arc(px, py - 17.5 - bob, 6.5, Math.PI, Math.PI * 2);
       ctx.fill();
 
-      // Sims Plumbob (Kristal Mood di atas kepala)
-      const plumbobY = py - 31 - bob;
+      // Sims Plumbob Crystal
+      const pY = py - 31 - bob;
       ctx.fillStyle = a.mood === 'HAPPY' ? '#22C55E' : (a.mood === 'FOCUSED' ? '#FBBF24' : '#EF4444');
       ctx.beginPath();
-      ctx.moveTo(px, plumbobY - 6);
-      ctx.lineTo(px + 4.5, plumbobY);
-      ctx.lineTo(px, plumbobY + 6);
-      ctx.lineTo(px - 4.5, plumbobY);
+      ctx.moveTo(px, pY - 6.5);
+      ctx.lineTo(px + 4.5, pY);
+      ctx.lineTo(px, pY + 6.5);
+      ctx.lineTo(px - 4.5, pY);
       ctx.closePath();
       ctx.fill();
 
-      // Label Nama & Region
-      ctx.font = '700 9.5px "Segoe UI", Arial, sans-serif';
-      const shortName = a.name.split(' ').slice(0, 2).join(' ');
-      const tag = `${shortName} [${a.region}]`;
+      // Label Nama & Region (Kompak & Rapi)
+      ctx.font = '700 9px "Segoe UI", Arial, sans-serif';
+      const firstName = a.name.split(' ')[0];
+      const tag = `${firstName} [${a.region}]`;
       const tw = ctx.measureText(tag).width + 8;
-      ctx.fillStyle = isSelected ? '#0284C7' : 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(px - tw / 2, py + 15, tw, 13);
+      ctx.fillStyle = isSelected ? '#0284C7' : 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(px - tw / 2, py + 15.5, tw, 13, 3);
+      ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'center';
       ctx.fillText(tag, px, py + 24.5);
       ctx.textAlign = 'left';
     });
 
-    // Gambar Balon Percakapan (Speech Bubble) di lapisan paling atas
+    // Balon Percakapan (Speech Bubble) di lapisan teratas
     agents.forEach(a => {
       if (!a.speechText) return;
       const px = a.x * W;
-      const py = a.y * H - 44;
+      const py = a.y * H - 45;
       ctx.font = '600 9.5px "Segoe UI", Arial, sans-serif';
-      const text = a.speechText.length > 56 ? a.speechText.slice(0, 53) + '...' : a.speechText;
-      const bw = Math.min(250, ctx.measureText(text).width + 14);
+      const text = a.speechText.length > 54 ? a.speechText.slice(0, 51) + '...' : a.speechText;
+      const bw = Math.min(245, ctx.measureText(text).width + 14);
       const bx = Math.max(8, Math.min(W - bw - 8, px - bw / 2));
       const by = Math.max(8, py - 20);
 
@@ -553,7 +770,7 @@
       ctx.stroke();
 
       ctx.fillStyle = '#0F172A';
-      ctx.fillText(text, bx + 7, by + 13);
+      ctx.fillText(text, bx + 7, by + 13.5);
     });
   }
 
@@ -569,20 +786,25 @@
   }
 
   // =========================================================================
-  // 4. INTERAKSI USER DENGAN KARAKTER (INSPECTOR, CHAT & PERINTAH PDCA)
+  // 6. PANEL INTERAKSI USER: PROFIL, CHAT LLM/SMALLVILLE & MEMORY STREAM
   // =========================================================================
   function selectAgentById(agentId) {
+    // Lepaskan jeda karakter sebelumnya
+    simState.agents.forEach(ag => { ag.isPausedForChat = false; });
+
     simState.selectedAgentId = agentId;
     const agent = simState.agents.find(a => a.id === agentId);
     const panel = document.getElementById('wfAgentInspectorBox');
     if (!panel || !agent) return;
+
+    agent.isPausedForChat = true; // Pause gerak karakter saat diajak bicara
 
     if (!simState.chatHistories[agent.id]) {
       simState.chatHistories[agent.id] = [
         {
           sender: 'agent',
           time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-          text: `Halo! Saya ${agent.name} (${agent.position} • ${agent.wh} / Reg ${agent.region}). Sifat kerja saya ${agent.trait}. Silakan tanya kondisi lapangan atau beri instruksi!`
+          text: `Halo! Saya ${agent.name} (${agent.position} • ${agent.wh} / Reg ${agent.region}). Sifat kerja saya ${agent.trait}. Silakan tanya kondisi lapangan atau beri perintah tugas!`
         }
       ];
     }
@@ -594,7 +816,7 @@
         : '<span class="px-1.5 py-0.5 bg-rose-500/20 text-rose-300 border border-rose-400/40 rounded-xs text-[9px] font-extrabold">ALERT KPI</span>');
 
     panel.innerHTML = `
-      <div class="bg-slate-900 border border-sky-500/40 rounded-xs p-2 space-y-1.5">
+      <div class="bg-slate-900 border border-sky-500/40 rounded-xs p-2 space-y-1.5 shrink-0">
         <div class="flex items-center justify-between">
           <div>
             <div class="text-[11.5px] font-black text-white">${agent.name}</div>
@@ -603,58 +825,84 @@
           ${moodBadge}
         </div>
 
-        <div class="text-[9px] text-amber-300 font-bold">Karakter: ${agent.trait} • Channel: ${agent.ch}</div>
+        <div class="text-[9px] text-amber-300 font-bold">Persona: ${agent.trait} • Channel: ${agent.ch}</div>
 
-        <!-- Sims Needs & KPI Bars -->
         <div class="grid grid-cols-2 gap-1.5 text-[9px]">
           <div class="bg-slate-950 p-1.5 rounded-xs border border-slate-800">
             <div class="flex justify-between text-slate-300"><span>%EC Strike</span><b class="text-emerald-400">${agent.pctEc}%</b></div>
             <div class="w-full h-1.5 bg-slate-800 rounded-xs mt-1 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${Math.min(100, agent.pctEc)}%"></div></div>
           </div>
           <div class="bg-slate-950 p-1.5 rounded-xs border border-slate-800">
-            <div class="flex justify-between text-slate-300"><span>Energi Kerja</span><b class="text-sky-400">${agent.energy}%</b></div>
-            <div class="w-full h-1.5 bg-slate-800 rounded-xs mt-1 overflow-hidden"><div class="h-full bg-sky-500" style="width:${agent.energy}%"></div></div>
+            <div class="flex justify-between text-slate-300"><span>Volume</span><b class="text-amber-300">${Math.round(agent.volPack).toLocaleString('id-ID')} Pk</b></div>
+            <div class="text-[8.5px] text-cyan-300 mt-0.5">Dropsize: <b>${agent.dropsize.toFixed(1)} Pk</b></div>
           </div>
         </div>
 
-        <div class="flex justify-between text-[9.5px] bg-slate-950 px-2 py-1 rounded-xs border border-slate-800 font-mono">
-          <span>Vol: <b class="text-amber-300">${Math.round(agent.volPack).toLocaleString('id-ID')} Pk</b></span>
-          <span>Drop: <b class="text-cyan-300">${agent.dropsize.toFixed(1)} Pk</b></span>
-        </div>
-
-        <!-- Perintah Langsung (Direct PDCA Command) -->
         <div class="space-y-1">
-          <div class="text-[9px] font-extrabold text-slate-400 uppercase">Beri Perintah Langsung (Ubah Aksi Agen):</div>
+          <div class="text-[9px] font-extrabold text-slate-400 uppercase">Instruksi Tugas Langsung:</div>
           <div class="grid grid-cols-2 gap-1 text-[9px] font-bold">
-            <button type="button" onclick="sendSimDirective('${agent.id}', 'MARKET_WS', 'Fokus Order Besar WS')"
+            <button type="button" onclick="sendSimDirective('${agent.id}', 'MARKET_WS', 'Kejar Order Besar WS')"
               class="px-1.5 py-1 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xs cursor-pointer truncate">Kejar WS</button>
             <button type="button" onclick="sendSimDirective('${agent.id}', 'MARKET_NONWS', 'Penetrasi NPL & Ritel')"
               class="px-1.5 py-1 bg-amber-600 hover:bg-amber-500 text-white rounded-xs cursor-pointer truncate">Ekspansi NPL</button>
             <button type="button" onclick="sendSimDirective('${agent.id}', 'WAREHOUSE', 'Cek Stok & FIFO PC 2026')"
               class="px-1.5 py-1 bg-indigo-700 hover:bg-indigo-600 text-white rounded-xs cursor-pointer truncate">Cek Gudang</button>
             <button type="button" onclick="sendSimDirective('${agent.id}', 'BRIEFING', 'Evaluasi Briefing PDCA')"
-              class="px-1.5 py-1 bg-sky-700 hover:bg-sky-600 text-white rounded-xs cursor-pointer truncate">Panggil Briefing</button>
+              class="px-1.5 py-1 bg-sky-700 hover:bg-sky-600 text-white rounded-xs cursor-pointer truncate">Briefing PDCA</button>
           </div>
         </div>
       </div>
 
-      <!-- Kotak Obrolan Langsung User <-> Pekerja -->
+      <!-- Tab Switch: Chat Langsung vs Memory Stream -->
       <div class="flex-1 bg-slate-900 border border-slate-700 rounded-xs p-2 flex flex-col min-h-[150px] overflow-hidden">
-        <div class="text-[9.5px] font-extrabold text-cyan-300 uppercase pb-1 border-b border-slate-800 shrink-0">
-          💬 Interaksi Langsung dengan ${agent.name.split(' ')[0]}
+        <div class="flex items-center justify-between pb-1 border-b border-slate-800 shrink-0 text-[9.5px]">
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="switchWfInspectorTab('chat')" id="wfTabBtn_chat"
+              class="px-2 py-0.5 rounded-xs bg-sky-600 text-white font-extrabold cursor-pointer">💬 Chat Langsung</button>
+            <button type="button" onclick="switchWfInspectorTab('memory')" id="wfTabBtn_memory"
+              class="px-2 py-0.5 rounded-xs bg-slate-800 text-slate-300 font-bold cursor-pointer">🧠 Memory Stream</button>
+          </div>
+          <span class="text-[8.5px] text-emerald-400 font-semibold">Paused for Chat</span>
         </div>
-        <div id="wfAgentChatMessages" class="flex-1 overflow-y-auto space-y-1.5 py-1.5 pr-1 text-[10px]"></div>
-        <div class="flex items-center gap-1 pt-1 border-t border-slate-800 shrink-0">
-          <input type="text" id="wfAgentChatInput" onkeyup="if(event.key==='Enter') submitAgentChat()"
-            placeholder="Tanya stok, EC, atau rute..." class="w-full px-2 py-1 bg-slate-950 border border-slate-700 rounded-xs text-white text-[10px] focus:outline-none focus:border-sky-400" />
-          <button type="button" onclick="submitAgentChat()"
-            class="px-2.5 py-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[10px] rounded-xs cursor-pointer shrink-0">Kirim</button>
+
+        <div id="wfChatPanelWrap" class="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div id="wfAgentChatMessages" class="flex-1 overflow-y-auto space-y-1.5 py-1.5 pr-1 text-[10px]"></div>
+          <div class="flex items-center gap-1 pt-1 border-t border-slate-800 shrink-0">
+            <input type="text" id="wfAgentChatInput" onkeyup="if(event.key==='Enter') submitAgentChat()"
+              placeholder="Tanya stok, EC, atau ingatan..." class="w-full px-2 py-1 bg-slate-950 border border-slate-700 rounded-xs text-white text-[10px] focus:outline-none focus:border-sky-400" />
+            <button type="button" id="wfChatSendBtn" onclick="submitAgentChat()"
+              class="px-2.5 py-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[10px] rounded-xs cursor-pointer shrink-0">Kirim</button>
+          </div>
         </div>
+
+        <div id="wfMemoryPanelWrap" class="hidden flex-1 overflow-y-auto space-y-1.5 py-1.5 pr-1 text-[9.5px]"></div>
       </div>
     `;
 
     renderAgentChatMessages(agent.id);
+    renderAgentMemoryList(agent.id);
   }
+
+  window.switchWfInspectorTab = function (tab) {
+    simState.inspectorTab = tab;
+    const chatWrap = document.getElementById('wfChatPanelWrap');
+    const memWrap = document.getElementById('wfMemoryPanelWrap');
+    const btnChat = document.getElementById('wfTabBtn_chat');
+    const btnMem = document.getElementById('wfTabBtn_memory');
+
+    if (tab === 'memory') {
+      chatWrap?.classList.add('hidden');
+      memWrap?.classList.remove('hidden');
+      if (btnMem) btnMem.className = 'px-2 py-0.5 rounded-xs bg-purple-600 text-white font-extrabold cursor-pointer';
+      if (btnChat) btnChat.className = 'px-2 py-0.5 rounded-xs bg-slate-800 text-slate-300 font-bold cursor-pointer';
+      if (simState.selectedAgentId) renderAgentMemoryList(simState.selectedAgentId);
+    } else {
+      memWrap?.classList.add('hidden');
+      chatWrap?.classList.remove('hidden');
+      if (btnChat) btnChat.className = 'px-2 py-0.5 rounded-xs bg-sky-600 text-white font-extrabold cursor-pointer';
+      if (btnMem) btnMem.className = 'px-2 py-0.5 rounded-xs bg-slate-800 text-slate-300 font-bold cursor-pointer';
+    }
+  };
 
   function renderAgentChatMessages(agentId) {
     const box = document.getElementById('wfAgentChatMessages');
@@ -669,8 +917,24 @@
     box.scrollTop = box.scrollHeight;
   }
 
-  window.submitAgentChat = function () {
+  function renderAgentMemoryList(agentId) {
+    const box = document.getElementById('wfMemoryPanelWrap');
+    if (!box) return;
+    const mems = simState.memories[agentId] || [];
+    box.innerHTML = mems.map(m => `
+      <div class="bg-slate-950 border border-slate-800 rounded-xs p-1.5">
+        <div class="flex justify-between text-[8.5px] text-purple-300 font-bold">
+          <span>${m.type}</span>
+          <span class="text-slate-500 font-mono">${m.time}</span>
+        </div>
+        <div class="text-slate-200 mt-0.5 leading-snug">${m.text}</div>
+      </div>
+    `).join('');
+  }
+
+  window.submitAgentChat = async function () {
     const inp = document.getElementById('wfAgentChatInput');
+    const sendBtn = document.getElementById('wfChatSendBtn');
     const agent = simState.agents.find(a => a.id === simState.selectedAgentId);
     if (!inp || !agent) return;
     const q = inp.value.trim();
@@ -679,13 +943,23 @@
 
     const now = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     simState.chatHistories[agent.id].push({ sender: 'user', time: now, text: q });
+    appendAgentMemory(agent.id, 'DIALOG', `User bertanya: "${q}"`);
+    renderAgentChatMessages(agent.id);
 
-    const reply = generateDirectReplyToUser(agent, q);
+    if (sendBtn) sendBtn.disabled = true;
+    let reply = await callFreeGeminiForAgent(agent, q);
+    if (!reply) {
+      reply = generateOfflineSmallvilleReply(agent, q);
+    }
+    if (sendBtn) sendBtn.disabled = false;
+
     simState.chatHistories[agent.id].push({ sender: 'agent', time: now, text: reply });
+    appendAgentMemory(agent.id, 'RESPONSE', `Saya menjawab: "${reply}"`);
     agent.speechText = reply;
-    agent.speechTimer = 5;
+    agent.speechTimer = 5.5;
 
     renderAgentChatMessages(agent.id);
+    renderAgentMemoryList(agent.id);
     pushSimLog(`User ↔ ${agent.name}`, reply);
   };
 
@@ -693,18 +967,19 @@
     const agent = simState.agents.find(a => a.id === agentId);
     if (!agent) return;
     agent.customDirective = directiveText;
-    pickNewTargetInZone(agent, targetZone);
-    agent.speechText = `Siap Pak/Bu! OTW ${directiveText}!`;
+    agent.isPausedForChat = false; // Lanjutkan berjalan menuju lokasi tugas baru
+    assignRoomDestination(agent, targetZone);
+    agent.speechText = `Siap laksanakan: ${directiveText}!`;
     agent.speechTimer = 5;
 
     const now = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     if (!simState.chatHistories[agent.id]) simState.chatHistories[agent.id] = [];
-    simState.chatHistories[agent.id].push({
-      sender: 'agent',
-      time: now,
-      text: `Instruksi diterima: "${directiveText}". Saya langsung bergerak menuju area ${targetZone.replace('_', ' ')}!`
-    });
+    const ack = `Instruksi diterima: "${directiveText}". Saya langsung menuju ${targetZone.replace('_', ' ')} sekarang!`;
+    simState.chatHistories[agent.id].push({ sender: 'agent', time: now, text: ack });
+    appendAgentMemory(agent.id, 'DIRECTIVE', `Menerima perintah: "${directiveText}" → bergerak ke ${targetZone}`);
+
     renderAgentChatMessages(agent.id);
+    renderAgentMemoryList(agent.id);
     pushSimLog(`COMMAND → ${agent.name}`, directiveText);
   };
 
@@ -723,7 +998,7 @@
   }
 
   // =========================================================================
-  // 5. INJECT WORKSPACE UI & MOUNT VIEW
+  // 7. INJECT WORKSPACE UI & MOUNT VIEW
   // =========================================================================
   function injectWorkforceSimSection() {
     if (document.getElementById('tab-workforcesim')) return;
@@ -736,10 +1011,13 @@
       <!-- Top Control Bar -->
       <div class="bg-slate-900 border border-slate-700 rounded-xs px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 bg-emerald-400 text-slate-950 font-black text-[10px] rounded-xs">SIMULATION ENGINE</span>
-          <span class="text-[12px] font-extrabold text-white">Workforce Live Sim • Generative Org &amp; Situation World</span>
+          <span class="px-2 py-0.5 bg-emerald-400 text-slate-950 font-black text-[10px] rounded-xs">GENERATIVE AGENTS</span>
+          <span class="text-[12px] font-extrabold text-white">Workforce Live Sim • Smallville &amp; The Sims 2.5D</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+          <button type="button" id="wfBrainModeBadge" onclick="promptFreeGeminiKey()" title="Klik untuk opsional masukkan Gemini API Key gratis">
+            ⚡ Smallville Engine (Free)
+          </button>
           <select id="wfSimWhFilter" onchange="onWfSimWhFilterChange(this.value)"
             class="px-2 py-1 bg-slate-800 border border-slate-600 rounded-xs font-bold text-amber-300">
             <option value="ALL">ALL Warehouse (3 WH)</option>
@@ -758,26 +1036,26 @@
 
       <!-- Main Simulation Split Screen -->
       <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2 min-h-0 overflow-hidden">
-        <!-- Left 8 Cols: Interactive Spatial World Canvas -->
+        <!-- Left 8 Cols: Interactive 2.5D Floorplan Canvas -->
         <div class="lg:col-span-8 bg-slate-950 border border-slate-700 rounded-xs relative min-h-[300px] overflow-hidden">
           <canvas id="wfSimCanvas" class="w-full h-full block cursor-pointer"></canvas>
-          <div class="absolute bottom-2 left-2 bg-slate-950/85 border border-slate-700 px-2.5 py-1 rounded-xs text-[9.5px] text-slate-300 flex items-center gap-3">
-            <span>Klik karakter mana saja untuk mengobrol &amp; memberi perintah</span>
-            <span class="text-emerald-400 font-bold">◆ Optimal</span>
-            <span class="text-amber-400 font-bold">◆ Fokus</span>
-            <span class="text-rose-400 font-bold">◆ Alert KPI</span>
+          <div class="absolute bottom-2 left-2 bg-slate-950/90 border border-slate-700 px-2.5 py-1 rounded-xs text-[9.5px] text-slate-300 flex flex-wrap items-center gap-3">
+            <span>Klik pekerja untuk pause &amp; bicara langsung</span>
+            <span class="text-emerald-400 font-bold">◆ Optimal (%EC &ge; 85%)</span>
+            <span class="text-amber-400 font-bold">◆ Fokus (72–84%)</span>
+            <span class="text-rose-400 font-bold">◆ Alert KPI (&lt; 72%)</span>
           </div>
         </div>
 
-        <!-- Right 4 Cols: Character Inspector, Direct Chat & Live Conversation Log -->
+        <!-- Right 4 Cols: Character Inspector, Direct Chat, Memory Stream & Live Log -->
         <div class="lg:col-span-4 flex flex-col gap-1.5 min-h-0 overflow-hidden">
           <div id="wfAgentInspectorBox" class="flex-1 flex flex-col gap-1.5 min-h-0 overflow-y-auto">
             <div class="bg-slate-900 border border-slate-700 rounded-xs p-3 text-center text-[10.5px] text-slate-400">
-              Klik salah satu pekerja di layar simulasi untuk melihat profil, KPI, dan berinteraksi langsung.
+              Klik salah satu pekerja di layar simulasi untuk membuka profil, Memory Stream, dan obrolan langsung.
             </div>
           </div>
 
-          <div class="h-36 bg-slate-900 border border-slate-700 rounded-xs p-2 flex flex-col shrink-0 overflow-hidden">
+          <div class="h-32 bg-slate-900 border border-slate-700 rounded-xs p-2 flex flex-col shrink-0 overflow-hidden">
             <div class="text-[9.5px] font-extrabold text-amber-300 uppercase pb-1 border-b border-slate-800 shrink-0">
               📡 Live Obrolan &amp; Aktivitas Tim
             </div>
@@ -788,7 +1066,6 @@
     `;
     mainEl.appendChild(section);
 
-    // Event klik pada Canvas untuk memilih karakter
     const canvas = document.getElementById('wfSimCanvas');
     if (canvas) {
       canvas.addEventListener('click', (e) => {
@@ -830,6 +1107,7 @@
 
   window.mountWorkforceSimView = async function () {
     injectWorkforceSimSection();
+    updateBrainModeBadge();
 
     const mainEl = document.querySelector('#appShell main');
     if (mainEl) {

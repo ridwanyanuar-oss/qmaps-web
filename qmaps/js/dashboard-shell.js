@@ -205,7 +205,7 @@
         </button>
       </div>
 
-      <!-- Tombol Tipis Hide / Show Swap Menu (Pas Kiri Dekat Dinding Kiri Tengah) -->
+      <!-- Tombol Tipis Hide / Show Swap Menu -->
       <div class="hidden md:block relative w-0 h-full z-[45] select-none">
         <button id="toggleLeftTreeSidebarHandle" type="button" onclick="toggleLeftTreeSidebar()" title="Hide & Show Menu Submenu"
           class="absolute left-0 top-1/2 -translate-y-1/2 w-3.5 h-16 bg-slate-800/80 hover:bg-[#2B547E] backdrop-blur-md border border-l-0 border-white/35 rounded-r-xl shadow-md flex items-center justify-center text-amber-300 cursor-pointer transition-colors">
@@ -234,7 +234,6 @@
           <!-- PANEL 1: SELECT MENU -->
           <div id="leftSidebarSelectPanel" class="py-1.5 pl-2.5 pr-1 text-[11px] text-slate-800 bg-white min-h-[340px] select-none overflow-y-auto max-h-[calc(100vh-195px)]">
             <ul class="gnis-tree-root">
-              <!-- Induk Utama: Sales-Portal MNT. -->
               <li>
                 <div onclick="toggleSidebarMenuGroup('rootPortalSubtree', 'rootPortalToggleIcon')" class="gnis-tree-node font-bold text-slate-800 -ml-[14px] pl-0">
                   <span id="rootPortalToggleIcon" class="gnis-pm-icon">−</span>
@@ -243,7 +242,6 @@
                 </div>
 
                 <ul id="rootPortalSubtree" class="gnis-tree-sub space-y-1">
-                  <!-- 1. Field Operation MNT. (Auto Hide) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('fieldOperationSubmenu', 'fieldOperationToggleIcon', this)" class="gnis-tree-group-bar">
                       <span id="fieldOperationToggleIcon" class="gnis-pm-icon">+</span>
@@ -259,7 +257,6 @@
                     </ul>
                   </li>
 
-                  <!-- 2. Customer Data MNT. (Auto Hide) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('masterDataSubmenu', 'masterDataToggleIcon', this)" class="gnis-tree-group-bar">
                       <span id="masterDataToggleIcon" class="gnis-pm-icon">+</span>
@@ -275,7 +272,6 @@
                     </ul>
                   </li>
 
-                  <!-- 3. Dep. Sales MNT. (Auto Hide) -->
                   <li id="qmapsMenuDepSalesWrap">
                     <div onclick="toggleSidebarMenuGroup('qmapsDepSalesSubList', 'qmapsDepSalesIcon', this)" class="gnis-tree-group-bar">
                       <span id="qmapsDepSalesIcon" class="gnis-pm-icon">+</span>
@@ -291,7 +287,6 @@
                     </ul>
                   </li>
 
-                  <!-- 4. Report MNT. (Auto Hide) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('reportMntSubmenu', 'reportMntToggleIcon', this)" class="gnis-tree-group-bar">
                       <span id="reportMntToggleIcon" class="gnis-pm-icon">+</span>
@@ -325,7 +320,6 @@
                     </ul>
                   </li>
 
-                  <!-- 5. Master Program MNT. (Auto Hide) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('masterDataProgramSubmenu', 'masterDataProgramToggleIcon', this)" class="gnis-tree-group-bar">
                       <span id="masterDataProgramToggleIcon" class="gnis-pm-icon">+</span>
@@ -341,7 +335,6 @@
                     </ul>
                   </li>
 
-                  <!-- 6. Control Monitoring. (Auto Hide) -->
                   <li>
                     <div onclick="toggleSidebarMenuGroup('controlMonitoringSubmenu', 'controlMonitoringToggleIcon', this)" class="gnis-tree-group-bar">
                       <span id="controlMonitoringToggleIcon" class="gnis-pm-icon">+</span>
@@ -365,7 +358,6 @@
                 </ul>
               </li>
 
-              <!-- System Manager (Tetap Terbuka saat Awal Masuk) -->
               <li class="mt-1">
                 <div onclick="toggleSidebarMenuGroup('systemManagerSubmenu', 'systemManagerToggleIcon', this)" class="gnis-tree-group-bar is-expanded">
                   <span id="systemManagerToggleIcon" class="gnis-pm-icon">−</span>
@@ -1041,5 +1033,10 @@
     if (typeof setAppThemeMode === 'function') setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light');
     if (typeof setAppThemeColor === 'function') setAppThemeColor(localStorage.getItem('qmaps_theme_color') || 'blue');
     if (typeof setAppScreenScale === 'function') setAppScreenScale(localStorage.getItem('qmaps_screen_scale') || '100');
+
+    // Aktifkan Generative AI Command Assistant di Portal Q-MAPS
+    if (typeof window.loadExternalScriptOnce === 'function') {
+      window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612160520');
+    }
   };
 })();

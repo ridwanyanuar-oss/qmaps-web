@@ -1,6 +1,7 @@
 // =========================================================================
-// QMAPS MODULE: PORTAL AI COMMAND ASSISTANT (VOICE + GEMINI 2.5 FLASH)
+// QMAPS MODULE: GENERATIVE AI CO-PILOT & DASHBOARD COMMANDER
 // File: qmaps/js/qmaps-portal-assistant.js
+// Powered by Gemini 2.5 Flash (/api/smallville-chat) • Context-Aware & Multi-Turn
 // =========================================================================
 (function () {
   if (window.__QMAPS_PORTAL_ASSISTANT_LOADED__) return;
@@ -13,7 +14,7 @@
     messages: [
       {
         sender: 'bot',
-        text: 'Halo! Saya Q-MAPS Command Assistant. Beri perintah seperti: "Buka Summary Report DB", "Analisa Banjarmasin WS 2026-12-01 sampai 2026-12-15", "Buka Simulasi Hulu Sungai", atau "Ubah radar 5 km".'
+        text: 'Halo! Saya Q-MAPS AI Co-Pilot. Silakan ajak saya berdiskusi soal data lapangan, minta evaluasi strategi, atau beri perintah bebas untuk mengendalikan dashboard ini.'
       }
     ]
   };
@@ -25,7 +26,12 @@
     if (!astState.voiceReply || !('speechSynthesis' in window) || !text) return;
     try {
       window.speechSynthesis.cancel();
-      const clean = String(text).replace(/[*#_`~]/g, '').replace(/_Wh/gi, ' warehouse').trim();
+      const clean = String(text)
+        .replace(/[*#_`~]/g, '')
+        .replace(/_Wh/gi, ' warehouse')
+        .replace(/%EC/gi, 'persen E C')
+        .replace(/%CM/gi, 'persen C M')
+        .trim();
       const utter = new SpeechSynthesisUtterance(clean);
       utter.lang = 'id-ID';
       utter.rate = 1.06;
@@ -36,7 +42,7 @@
   window.startQmapsAssistantMic = function () {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      if (typeof showToast === 'function') showToast('Browser belum mendukung input suara mikrofon.', 'warning');
+      if (typeof showToast === 'function') showToast('Browser belum mendukung mikrofon. Silakan ketik perintah Anda.', 'warning');
       return;
     }
     const micBtn = document.getElementById('qmapsAstMicBtn');
@@ -69,18 +75,48 @@
   };
 
   // =========================================================================
-  // 2. EXECUTOR PERINTAH DASHBOARD (ACTION DISPATCHER)
+  // 2. LIVE WORKSPACE CONTEXT HARVESTER (MEMBACA KONDISI PORTAL SAAT INI)
+  // =========================================================================
+  function collectLivePortalContext() {
+    const userObj = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
+    const userName = userObj.name || document.getElementById('headerUserName')?.textContent || 'User';
+    const userPos = userObj.position || document.getElementById('headerUserBadge')?.textContent || '-';
+    const userWh = userObj.wh || '-';
+    const userReg = userObj.region || '-';
+    const activeView = document.getElementById('gnisBreadcrumbTitle')?.textContent || 'Live Map';
+
+    const outletCount = (typeof state !== 'undefined' && Array.isArray(state.outlets)) ? state.outlets.length : 0;
+    const srList = (typeof state !== 'undefined' && Array.isArray(state.srPoints)) ? state.srPoints : [];
+    const srOnline = srList.filter(s => s.isLoggedIn).length;
+
+    // Jika Summary Report DB sedang terbuka dan sudah ada hasil, baca ringkasannya
+    let summaryDbSnapshot = '';
+    const sumWrap = document.getElementById('sumDbContentWrap');
+    if (sumWrap && !sumWrap.classList.contains('hidden')) {
+      const cardsTxt = document.getElementById('sumDbFivePillarsGrid')?.innerText?.replace(/\n+/g, ' | ') || '';
+      const periodTxt = document.getElementById('sumDbWdBadge')?.textContent || '';
+      const scopeTxt = document.getElementById('sumDbScopeBadge')?.textContent || '';
+      summaryDbSnapshot = `\nData Summary Report (DB) yang sedang tampil di layar:\n- Periode: ${periodTxt}\n- ${scopeTxt}\n- KPI 5 Pilar: ${cardsTxt}`;
+    }
+
+    return `Identitas User Aktif: ${userName} (Jabatan: ${userPos}, WH: ${userWh}, Region: ${userReg}).
+Modul Aktif Saat Ini: ${activeView}.
+Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srList.length} Salesman sedang online GPS.${summaryDbSnapshot}`;
+  }
+
+  // =========================================================================
+  // 3. EXECUTOR TINDAKAN DASHBOARD (ACTION DISPATCHER)
   // =========================================================================
   async function executePortalAction(action, params = {}) {
     switch (action) {
       case 'OPEN_MAP':
         if (typeof window.switchTab === 'function') window.switchTab('utama');
-        return 'Membuka Live Map Tracking.';
+        break;
 
       case 'LOCATE_GPS':
         if (typeof window.switchTab === 'function') window.switchTab('utama');
         setTimeout(() => document.getElementById('locateGpsBtn')?.click(), 150);
-        return 'Memfokuskan peta ke titik GPS Anda saat ini.';
+        break;
 
       case 'SET_RADAR': {
         const meters = Number(params.meters || 1000);
@@ -88,7 +124,7 @@
         if (typeof window.setRadarDetectionRadius === 'function') {
           window.setRadarDetectionRadius(meters);
         }
-        return `Radius deteksi radar diatur ke ${meters >= 9999999 ? 'ALL' : (meters / 1000) + ' KM'}.`;
+        break;
       }
 
       case 'SET_MAP_LAYER': {
@@ -97,32 +133,32 @@
         if (typeof window.selectMapBaseLayer === 'function') {
           window.selectMapBaseLayer(layer);
         }
-        return `Tampilan peta diubah ke layer ${layer}.`;
+        break;
       }
 
       case 'OPEN_CUST_DB':
         if (typeof window.openCustomerDatabase === 'function') await window.openCustomerDatabase();
-        return 'Membuka modul Cust Detail Inquiry.';
+        break;
 
       case 'OPEN_DEP_STOCK':
         if (typeof window.openDepStockStatusView === 'function') await window.openDepStockStatusView();
-        return 'Membuka modul Dep. Stock Status.';
+        break;
 
       case 'OPEN_CM_EC':
         if (typeof window.openCmEcReportView === 'function') await window.openCmEcReportView();
-        return 'Membuka modul CM EC Report.';
+        break;
 
       case 'OPEN_SALES_DETAIL':
         if (typeof window.openSalesmanSalesDetailView === 'function') await window.openSalesmanSalesDetailView();
-        return 'Membuka modul Sales Detail View.';
+        break;
 
       case 'OPEN_DIST_DETAIL':
         if (typeof window.openDistributionDetailView === 'function') await window.openDistributionDetailView();
-        return 'Membuka modul Distribution Detail View.';
+        break;
 
       case 'OPEN_PROGRAM_DETAIL':
         if (typeof window.openSalesDetailView === 'function') await window.openSalesDetailView();
-        return 'Membuka modul Program Detail View.';
+        break;
 
       case 'OPEN_SUMMARY_DB': {
         if (typeof window.openSummaryReportDbView === 'function') {
@@ -140,6 +176,10 @@
           const facEl = document.getElementById('sumDbFilterFactory');
           if (facEl) facEl.value = params.factory;
         }
+        if (params.fam) {
+          const famEl = document.getElementById('sumDbFilterFam');
+          if (famEl) famEl.value = params.fam;
+        }
         if (params.startDate) {
           const sEl = document.getElementById('sumDbFilterStartDate');
           if (sEl) sEl.value = params.startDate;
@@ -150,16 +190,15 @@
         }
         if (params.autoRun && typeof window.runSummaryReportDbAnalysis === 'function') {
           await window.runSummaryReportDbAnalysis();
-          return `Menjalankan Super Data Analysis untuk ${params.wh || 'ALL WH'} (${params.startDate || ''} s/d ${params.endDate || ''}).`;
         }
-        return 'Membuka modul Summary Report (DB) • Super Data Analysis.';
+        break;
       }
 
       case 'OPEN_CCTV':
         if (typeof window.openWarehouseCctvSession === 'function') {
           await window.openWarehouseCctvSession(params.wh || '');
         }
-        return `Membuka Live Mess CCTV ${params.wh || ''}.`.trim();
+        break;
 
       case 'OPEN_WORKFORCE_SIM': {
         if (typeof window.openWorkforceSimView === 'function') {
@@ -168,174 +207,117 @@
         if (typeof params.slideIdx === 'number' && typeof window.switchWfWarehouseSlide === 'function') {
           window.switchWfWarehouseSlide(params.slideIdx);
         }
-        return 'Membuka Workforce Live Sim 4D.';
+        break;
       }
 
       case 'OPEN_ORG_CHART':
         if (typeof window.openOrgChartModule === 'function') window.openOrgChartModule();
-        return 'Membuka Organization Structure.';
+        break;
 
       case 'OPEN_USER_MGMT':
         if (typeof window.openUserManagementModule === 'function') window.openUserManagementModule();
-        return 'Membuka User Management & Access Control.';
+        break;
 
       case 'OPEN_PROFILE':
         if (typeof window.switchTab === 'function') window.switchTab('profile');
-        return 'Membuka Setting My Environment.';
+        break;
 
       case 'SET_THEME_MODE': {
         const mode = params.mode === 'dark' ? 'dark' : 'light';
         if (typeof window.setAppThemeMode === 'function') window.setAppThemeMode(mode);
-        return `Tema tampilan diubah ke ${mode.toUpperCase()} mode.`;
+        break;
       }
 
       case 'SET_THEME_COLOR': {
         const color = params.color || 'blue';
         if (typeof window.setAppThemeColor === 'function') window.setAppThemeColor(color);
-        return `Warna aksen portal diubah ke ${color}.`;
+        break;
       }
 
       case 'SYNC_DATA':
         if (typeof window.manualSyncAll === 'function') window.manualSyncAll();
-        return 'Menjalankan sinkronisasi data & GPS terbaru.';
+        break;
 
       case 'FULLSCREEN':
         if (typeof window.toggleAppFullScreen === 'function') window.toggleAppFullScreen();
-        return 'Mengubah mode layar penuh (Full Screen).';
+        break;
 
       default:
-        return null;
+        break;
     }
   }
 
   // =========================================================================
-  // 3. PARSER PERINTAH CEPAT + GEMINI 2.5 FLASH INTENT INTERPRETER
+  // 4. GENERATIVE GEMINI 2.5 FLASH CO-PILOT ENGINE (FULL REASONING + MEMORY)
   // =========================================================================
-  function parseLocalFastCommand(text) {
-    const q = text.toLowerCase();
+  async function askGenerativeCoPilot(userText) {
+    const liveContext = collectLivePortalContext();
+    const recentHistory = astState.messages
+      .slice(-8)
+      .map(m => `${m.sender === 'user' ? 'User' : 'Assistant'}: ${m.text}`)
+      .join('\n');
 
-    // Ekstraksi filter WH, CH, Factory & Tanggal jika ada
-    let wh = null;
-    if (q.includes('banjarmasin')) wh = 'Banjarmasin_Wh';
-    else if (q.includes('batulicin')) wh = 'Batulicin_Wh';
-    else if (q.includes('hulu sungai') || q.includes('hss')) wh = 'Hulu Sungai_Wh';
+    const prompt = `Kamu adalah Q-MAPS AI Co-Pilot, asisten eksekutif yang cerdas, analitis, dan berpikir secara mandiri di dalam portal operasional Q-MAPS (distribusi rokok TSPM & Partner di Kalimantan Selatan & Tengah: Banjarmasin_Wh, Batulicin_Wh, Hulu Sungai_Wh).
 
-    let ch = null;
-    if (/\bnon\s*ws\b/.test(q)) ch = 'NON WS';
-    else if (/\bws\b/.test(q)) ch = 'WS';
+KONTEKS PORTAL SAAT INI (REAL-TIME):
+${liveContext}
 
-    let factory = null;
-    if (q.includes('tspm')) factory = 'TSPM';
-    else if (q.includes('partner')) factory = 'PARTNER';
+RIWAYAT PERCAKAPAN SEBELUMNYA:
+${recentHistory}
 
-    const dates = text.match(/20\d{2}-\d{2}-\d{2}/g) || [];
-    const startDate = dates[0] || null;
-    const endDate = dates[1] || dates[0] || null;
+PERINTAH / PERTANYAAN TERBARU USER:
+"${userText}"
 
-    if (q.includes('summary') || q.includes('analisa') || q.includes('analisis') || q.includes('4c') || q.includes('swot')) {
-      return {
-        action: 'OPEN_SUMMARY_DB',
-        params: { wh, ch, factory, startDate, endDate, autoRun: Boolean(startDate) }
-      };
-    }
-    if (q.includes('simulasi') || q.includes('workforce') || q.includes('sims') || q.includes('smallville')) {
-      let slideIdx = 0;
-      if (wh === 'Batulicin_Wh') slideIdx = 1;
-      else if (wh === 'Hulu Sungai_Wh') slideIdx = 2;
-      return { action: 'OPEN_WORKFORCE_SIM', params: { slideIdx } };
-    }
-    if (q.includes('cctv') || q.includes('mess')) {
-      return { action: 'OPEN_CCTV', params: { wh: wh || '' } };
-    }
-    if (q.includes('stok') || q.includes('stock') || q.includes('depo')) {
-      return { action: 'OPEN_DEP_STOCK', params: {} };
-    }
-    if (q.includes('cm ec') || q.includes('cmec') || q.includes('kunjungan')) {
-      return { action: 'OPEN_CM_EC', params: {} };
-    }
-    if (q.includes('distribusi') || q.includes('distribution')) {
-      return { action: 'OPEN_DIST_DETAIL', params: {} };
-    }
-    if (q.includes('sales detail') || q.includes('penjualan')) {
-      return { action: 'OPEN_SALES_DETAIL', params: {} };
-    }
-    if (q.includes('program')) {
-      return { action: 'OPEN_PROGRAM_DETAIL', params: {} };
-    }
-    if (q.includes('customer') || q.includes('outlet') || q.includes('cust')) {
-      return { action: 'OPEN_CUST_DB', params: {} };
-    }
-    if (q.includes('struktur') || q.includes('org chart') || q.includes('organisasi')) {
-      return { action: 'OPEN_ORG_CHART', params: {} };
-    }
-    if (q.includes('user management') || q.includes('akses user')) {
-      return { action: 'OPEN_USER_MGMT', params: {} };
-    }
-    if (q.includes('profile') || q.includes('profil') || q.includes('environment')) {
-      return { action: 'OPEN_PROFILE', params: {} };
-    }
-    if (q.includes('gps') || q.includes('lokasi saya')) {
-      return { action: 'LOCATE_GPS', params: {} };
-    }
-    if (q.includes('satelit') || q.includes('satellite')) {
-      return { action: 'SET_MAP_LAYER', params: { layer: 'satellite' } };
-    }
-    if (q.includes('radar')) {
-      const kmMatch = q.match(/(\d+(?:\.\d+)?)\s*km/);
-      const meters = kmMatch ? Math.round(parseFloat(kmMatch[1]) * 1000) : (q.includes('all') ? 9999999 : 3000);
-      return { action: 'SET_RADAR', params: { meters } };
-    }
-    if (q.includes('peta') || q.includes('live map') || q.includes('beranda') || q.includes('home')) {
-      return { action: 'OPEN_MAP', params: {} };
-    }
-    if (q.includes('dark') || q.includes('gelap')) {
-      return { action: 'SET_THEME_MODE', params: { mode: 'dark' } };
-    }
-    if (q.includes('light') || q.includes('terang')) {
-      return { action: 'SET_THEME_MODE', params: { mode: 'light' } };
-    }
-    if (q.includes('sync') || q.includes('sinkron')) {
-      return { action: 'SYNC_DATA', params: {} };
-    }
-    if (q.includes('full screen') || q.includes('fullscreen') || q.includes('layar penuh')) {
-      return { action: 'FULLSCREEN', params: {} };
+TUGAS & ATURAN BERPIKIR:
+1. Pahami maksud user secara mendalam (baik berupa perintah mengendalikan dashboard, pertanyaan analisis bisnis/4C/SWOT/PDCA, maupun diskusi strategi lapangan).
+2. Jangan pernah menjawab dengan kalimat template kaku. Berikan analisis cerdas, tajam, dan relevan dengan konteks layar saat ini.
+3. Jika user meminta membuka modul, mengatur filter, mengubah peta/radar/tema, atau menjalankan analisis, pilih action yang sesuai dari daftar berikut:
+   - OPEN_MAP (kembali ke Live Map utama)
+   - LOCATE_GPS (fokus ke titik GPS user)
+   - SET_RADAR (params: {"meters": 500|1000|3000|5000|10000|50000|9999999})
+   - SET_MAP_LAYER (params: {"layer": "satellite"|"default"|"terrain"|"transit"|"biking"})
+   - OPEN_CUST_DB (buka Cust Detail Inquiry)
+   - OPEN_DEP_STOCK (buka Dep. Stock Status)
+   - OPEN_CM_EC (buka CM EC Report)
+   - OPEN_SALES_DETAIL (buka Sales Detail View)
+   - OPEN_DIST_DETAIL (buka Distribution Detail View)
+   - OPEN_PROGRAM_DETAIL (buka Program Detail View)
+   - OPEN_SUMMARY_DB (params: {"wh": "Banjarmasin_Wh"|"Batulicin_Wh"|"Hulu Sungai_Wh"|null, "ch": "WS"|"NON WS"|null, "factory": "TSPM"|"PARTNER"|null, "fam": "ESSE FAM"|"WIN FAM"|"CLIMAX FAM"|"JUARA"|null, "startDate": "YYYY-MM-DD"|null, "endDate": "YYYY-MM-DD"|null, "autoRun": true|false})
+   - OPEN_CCTV (params: {"wh": "Banjarmasin_Wh"|"Batulicin_Wh"|"Hulu Sungai_Wh"|""})
+   - OPEN_WORKFORCE_SIM (params: {"slideIdx": 0|1|2}) -> 0=Banjarmasin_Wh, 1=Batulicin_Wh, 2=Hulu Sungai_Wh
+   - OPEN_ORG_CHART (buka Organization Structure)
+   - OPEN_USER_MGMT (buka User Management)
+   - OPEN_PROFILE (buka Setting My Environment)
+   - SET_THEME_MODE (params: {"mode": "dark"|"light"})
+   - SET_THEME_COLOR (params: {"color": "blue"|"emerald"|"indigo"|"amber"|"rose"})
+   - SYNC_DATA (sinkronisasi GPS & data terbaru)
+   - FULLSCREEN (toggle layar penuh)
+   - NONE (jika user hanya bertanya, berdiskusi, atau meminta saran strategis tanpa perlu pindah menu)
+
+4. Keluarkan HANYA JSON valid tanpa blok markdown \`\`\` dengan struktur:
+{"action":"NAMA_ACTION","params":{},"reply":"Jawaban cerdas dan natural dalam Bahasa Indonesia"}`;
+
+    const res = await fetch('/api/smallville-chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt })
+    });
+
+    if (!res.ok) {
+      throw new Error(`Server merespons ${res.status}`);
     }
 
-    return null;
-  }
-
-  async function interpretWithGeminiProxy(userText) {
-    const userName = document.getElementById('headerUserName')?.textContent || 'User';
-    const prompt = `Kamu adalah Q-MAPS Portal Command Assistant untuk ${userName}.
-Tugasmu menerjemahkan perintah user menjadi JSON eksekusi dashboard atau menjawab singkat.
-Daftar action valid:
-- OPEN_MAP, LOCATE_GPS, SET_RADAR (params: {meters}), SET_MAP_LAYER (params: {layer: "satellite"|"default"|"terrain"})
-- OPEN_CUST_DB, OPEN_DEP_STOCK, OPEN_CM_EC, OPEN_SALES_DETAIL, OPEN_DIST_DETAIL, OPEN_PROGRAM_DETAIL
-- OPEN_SUMMARY_DB (params: {wh: "Banjarmasin_Wh"|"Batulicin_Wh"|"Hulu Sungai_Wh"|null, ch: "WS"|"NON WS"|null, factory: "TSPM"|"PARTNER"|null, startDate: "YYYY-MM-DD"|null, endDate: "YYYY-MM-DD"|null, autoRun: boolean})
-- OPEN_CCTV (params: {wh}), OPEN_WORKFORCE_SIM (params: {slideIdx: 0|1|2}), OPEN_ORG_CHART, OPEN_USER_MGMT, OPEN_PROFILE
-- SET_THEME_MODE (params: {mode: "dark"|"light"}), SET_THEME_COLOR (params: {color: "blue"|"emerald"|"indigo"|"amber"|"rose"}), SYNC_DATA, FULLSCREEN, NONE
-
-Perintah user: "${userText}"
-Balas HANYA format JSON valid tanpa markdown:
-{"action":"NAMA_ACTION","params":{},"reply":"Konfirmasi singkat Bahasa Indonesia"}`;
-
-    try {
-      const res = await fetch('/api/smallville-chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt })
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      const rawReply = String(data?.reply || '').replace(/```json|```/g, '').trim();
-      return JSON.parse(rawReply);
-    } catch (_) {
-      return null;
+    const data = await res.json();
+    const raw = String(data?.reply || '').trim();
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      return JSON.parse(jsonMatch[0]);
     }
+    return { action: 'NONE', params: {}, reply: raw };
   }
 
   // =========================================================================
-  // 4. UI FLOATING ASSISTANT WIDGET DI PORTAL Q-MAPS
+  // 5. UI FLOATING ASSISTANT WIDGET
   // =========================================================================
   function injectQmapsAssistantWidget() {
     if (document.getElementById('qmapsPortalAssistantRoot')) return;
@@ -344,52 +326,40 @@ Balas HANYA format JSON valid tanpa markdown:
     wrapper.id = 'qmapsPortalAssistantRoot';
     wrapper.className = 'fixed bottom-12 md:bottom-8 right-3 z-[9500] flex flex-col items-end gap-2 font-sans';
     wrapper.innerHTML = `
-      <!-- Panel Chat & Perintah Assistant -->
       <div id="qmapsAstPanel" class="hidden w-80 sm:w-96 bg-slate-950/95 backdrop-blur-xl border border-sky-400/50 rounded-md shadow-2xl overflow-hidden flex-col text-slate-100">
         <div class="bg-gradient-to-r from-[#0F294A] via-[#1E3A5F] to-[#0F294A] px-3 py-2 border-b border-sky-500/30 flex items-center justify-between">
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
             <div>
-              <div class="text-[11px] font-black text-white tracking-wide">Q-MAPS AI COMMANDER</div>
-              <div class="text-[8.5px] text-sky-300">Kontrol Dashboard &amp; Analisis Otomatis</div>
+              <div class="text-[11px] font-black text-white tracking-wide">Q-MAPS AI CO-PILOT</div>
+              <div class="text-[8.5px] text-sky-300">Generative Reasoning &amp; Portal Control</div>
             </div>
           </div>
           <div class="flex items-center gap-1">
-            <button type="button" id="qmapsAstVoiceToggle" onclick="toggleQmapsAssistantVoice()" title="Aktifkan/Matikan Suara Asisten"
+            <button type="button" id="qmapsAstVoiceToggle" onclick="toggleQmapsAssistantVoice()" title="Suara Jawaban Asisten"
               class="px-1.5 py-0.5 rounded-xs bg-white/15 hover:bg-white/25 text-[9px] font-bold text-amber-300 cursor-pointer">🔊 ON</button>
             <button type="button" onclick="toggleQmapsAssistantPanel(false)"
               class="w-5 h-5 rounded-xs bg-rose-600/80 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer">✕</button>
           </div>
         </div>
 
-        <!-- Quick Command Chips -->
-        <div class="px-2 py-1.5 bg-slate-900/90 border-b border-slate-800 flex items-center gap-1 overflow-x-auto text-[9px] shrink-0">
-          <button type="button" onclick="runQuickAstPrompt('Buka Summary Report DB')" class="px-2 py-0.5 rounded-full bg-sky-900/60 hover:bg-sky-800 border border-sky-500/40 text-sky-200 whitespace-nowrap cursor-pointer">📊 Summary DB</button>
-          <button type="button" onclick="runQuickAstPrompt('Buka Workforce Live Sim')" class="px-2 py-0.5 rounded-full bg-emerald-900/60 hover:bg-emerald-800 border border-emerald-500/40 text-emerald-200 whitespace-nowrap cursor-pointer">🎮 Live Sim</button>
-          <button type="button" onclick="runQuickAstPrompt('Buka Dep Stock Status')" class="px-2 py-0.5 rounded-full bg-indigo-900/60 hover:bg-indigo-800 border border-indigo-500/40 text-indigo-200 whitespace-nowrap cursor-pointer">📦 Dep Stock</button>
-          <button type="button" onclick="runQuickAstPrompt('Fokus lokasi GPS saya')" class="px-2 py-0.5 rounded-full bg-amber-900/60 hover:bg-amber-800 border border-amber-500/40 text-amber-200 whitespace-nowrap cursor-pointer">📍 GPS Saya</button>
-        </div>
+        <div id="qmapsAstMessages" class="h-72 overflow-y-auto p-2.5 space-y-2 text-[10.5px]"></div>
 
-        <!-- Riwayat Percakapan & Eksekusi -->
-        <div id="qmapsAstMessages" class="h-64 overflow-y-auto p-2.5 space-y-2 text-[10.5px]"></div>
-
-        <!-- Input Perintah -->
         <div class="p-2 bg-slate-900 border-t border-slate-800 flex items-center gap-1.5">
           <button type="button" id="qmapsAstMicBtn" onclick="startQmapsAssistantMic()" title="Bicara Perintah via Mikrofon"
             class="w-7 h-7 rounded-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 flex items-center justify-center text-xs cursor-pointer shrink-0">🎤</button>
           <input type="text" id="qmapsAstInput" onkeyup="if(event.key==='Enter') sendQmapsAssistantCommand()"
-            placeholder="Suruh saya buka menu, filter data, atau cek GPS..."
+            placeholder="Diskusi data atau beri perintah bebas..."
             class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xs text-white text-[10.5px] focus:outline-none focus:border-sky-400" />
           <button type="button" id="qmapsAstSendBtn" onclick="sendQmapsAssistantCommand()"
-            class="px-3 py-1.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[10.5px] rounded-xs cursor-pointer shrink-0">Jalankan</button>
+            class="px-3 py-1.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[10.5px] rounded-xs cursor-pointer shrink-0">Kirim</button>
         </div>
       </div>
 
-      <!-- Tombol Floating Pemicu Assistant -->
-      <button type="button" onclick="toggleQmapsAssistantPanel()" title="Buka Q-MAPS AI Assistant"
+      <button type="button" onclick="toggleQmapsAssistantPanel()" title="Buka Q-MAPS AI Co-Pilot"
         class="px-3 py-2 rounded-full bg-gradient-to-r from-[#0F294A] to-[#0284C7] hover:from-[#1E3A5F] hover:to-[#0369A1] text-white border border-sky-300/60 shadow-[0_6px_20px_rgba(2,132,199,0.45)] flex items-center gap-2 cursor-pointer transition">
         <span class="text-sm">🤖</span>
-        <span class="text-[10.5px] font-extrabold tracking-wide">AI Assistant</span>
+        <span class="text-[10.5px] font-extrabold tracking-wide">AI Co-Pilot</span>
       </button>
     `;
 
@@ -404,7 +374,10 @@ Balas HANYA format JSON valid tanpa markdown:
       if (m.sender === 'user') {
         return `<div class="text-right"><span class="inline-block bg-sky-600 text-white px-2.5 py-1.5 rounded-md text-left max-w-[85%]">${m.text}</span></div>`;
       }
-      return `<div class="text-left"><span class="inline-block bg-slate-800/95 border border-slate-700 text-slate-100 px-2.5 py-1.5 rounded-md max-w-[90%] leading-relaxed">${m.text}</span></div>`;
+      if (m.sender === 'thinking') {
+        return `<div class="text-left"><span class="inline-block bg-slate-900 border border-sky-500/30 text-sky-300 px-2.5 py-1.5 rounded-md italic animate-pulse">🧠 Sedang berpikir &amp; menganalisis...</span></div>`;
+      }
+      return `<div class="text-left"><span class="inline-block bg-slate-800/95 border border-slate-700 text-slate-100 px-2.5 py-1.5 rounded-md max-w-[92%] leading-relaxed">${m.text}</span></div>`;
     }).join('');
     box.scrollTop = box.scrollHeight;
   }
@@ -428,12 +401,6 @@ Balas HANYA format JSON valid tanpa markdown:
     if (btn) btn.textContent = astState.voiceReply ? '🔊 ON' : '🔇 OFF';
   };
 
-  window.runQuickAstPrompt = function (txt) {
-    const inp = document.getElementById('qmapsAstInput');
-    if (inp) inp.value = txt;
-    window.sendQmapsAssistantCommand();
-  };
-
   window.sendQmapsAssistantCommand = async function () {
     const inp = document.getElementById('qmapsAstInput');
     const sendBtn = document.getElementById('qmapsAstSendBtn');
@@ -443,35 +410,30 @@ Balas HANYA format JSON valid tanpa markdown:
     inp.value = '';
 
     astState.messages.push({ sender: 'user', text });
+    astState.messages.push({ sender: 'thinking', text: '' });
     renderAssistantMessages();
 
     astState.isBusy = true;
     if (sendBtn) sendBtn.disabled = true;
 
     try {
-      // 1. Cek perintah cepat langsung (instan 0ms)
-      let parsed = parseLocalFastCommand(text);
+      const result = await askGenerativeCoPilot(text);
+      astState.messages = astState.messages.filter(m => m.sender !== 'thinking');
 
-      // 2. Jika kalimat kompleks / tanya jawab umum, gunakan Gemini 2.5 Flash
-      if (!parsed) {
-        parsed = await interpretWithGeminiProxy(text);
+      if (result && result.action && result.action !== 'NONE') {
+        await executePortalAction(result.action, result.params || {});
       }
 
-      let replyText = '';
-      if (parsed && parsed.action && parsed.action !== 'NONE') {
-        const execMsg = await executePortalAction(parsed.action, parsed.params || {});
-        replyText = parsed.reply || execMsg || 'Perintah berhasil dijalankan.';
-      } else if (parsed && parsed.reply) {
-        replyText = parsed.reply;
-      } else {
-        replyText = 'Perintah diterima. Silakan sebutkan modul tujuan (misal: Summary Report DB, Live Map, Dep Stock, CCTV, atau Workforce Live Sim).';
-      }
-
-      astState.messages.push({ sender: 'bot', text: `✅ ${replyText}` });
+      const replyText = result?.reply || 'Permintaan telah diproses.';
+      astState.messages.push({ sender: 'bot', text: replyText });
       renderAssistantMessages();
       speakAssistantText(replyText);
     } catch (err) {
-      astState.messages.push({ sender: 'bot', text: `⚠️ Gagal mengeksekusi perintah: ${err.message}` });
+      astState.messages = astState.messages.filter(m => m.sender !== 'thinking');
+      astState.messages.push({
+        sender: 'bot',
+        text: `Koneksi ke otak AI terganggu (${err.message}). Pastikan jaringan internet Anda aktif.`
+      });
       renderAssistantMessages();
     } finally {
       astState.isBusy = false;
@@ -479,7 +441,6 @@ Balas HANYA format JSON valid tanpa markdown:
     }
   };
 
-  // Otomatis pasang widget saat dashboard sudah tampil
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', injectQmapsAssistantWidget);
   } else {

@@ -156,7 +156,9 @@ Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srLis
         break;
 
       case 'OPEN_SALES_DETAIL':
-        if (typeof window.openSalesmanSalesDetailView === 'function') await window.openSalesmanSalesDetailView();
+        if (typeof window.openSalesmanSalesDetailView === 'function') {
+          await window.openSalesmanSalesDetailView();
+        }
         break;
 
       case 'OPEN_DIST_DETAIL':
@@ -285,7 +287,7 @@ PERINTAH / PERTANYAAN TERBARU USER:
 TUGAS & ATURAN BERPIKIR:
 1. Pahami maksud user secara mendalam (baik berupa perintah mengendalikan dashboard, pertanyaan analisis bisnis/4C/SWOT/PDCA, maupun diskusi strategi lapangan).
 2. Jangan pernah menjawab dengan kalimat template kaku. Berikan analisis cerdas, tajam, dan relevan dengan konteks layar saat ini.
-3. Jika user meminta melihat chart, penjualan, laporan, atau analisis data (termasuk menyebut nama brand/FAM seperti ESSE, JUARA, WIN, CLIMAX, nama WH, atau waktu seperti "kemarin", "hari ini", "bulan ini"), gunakan action OPEN_SUMMARY_DB dengan parameter tanggal ISO (YYYY-MM-DD) yang sesuai dan set "autoRun": true.
+3. Jika user meminta melihat chart, penjualan, laporan, atau analisis data (termasuk menyebut nama brand/FAM seperti ESSE, JUARA, WIN, CLIMAX, nama WH, atau waktu seperti "kemarin", "hari ini", "bulan ini"), gunakan action OPEN_SUMMARY_DB dengan parameter tanggal ISO (YYYY-MM-DD) yang sesuai dan set "autoRun": true (kecuali user secara spesifik meminta membuka "Sales Detail View", gunakan OPEN_SALES_DETAIL).
 4. Daftar action valid:
    - OPEN_MAP (kembali ke Live Map utama)
    - LOCATE_GPS (fokus ke titik GPS user)
@@ -324,14 +326,31 @@ TUGAS & ATURAN BERPIKIR:
     }
 
     const data = await res.json();
-    const raw = String(data?.reply || '').trim();
-    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    const rawPayload = data?.reply;
+
+    // Jika server mengembalikan objek JSON langsung
+    if (rawPayload && typeof rawPayload === 'object') {
+      return {
+        action: rawPayload.action || 'NONE',
+        params: rawPayload.params || {},
+        reply: String(rawPayload.reply || 'Perintah dijalankan.')
+      };
+    }
+
+    const rawStr = String(rawPayload || '').trim();
+    const jsonMatch = rawStr.match(/\{[\s\S]*\}/);
     if (jsonMatch) {
       try {
-        return JSON.parse(jsonMatch[0]);
+        const parsed = JSON.parse(jsonMatch[0]);
+        return {
+          action: parsed.action || 'NONE',
+          params: parsed.params || {},
+          reply: String(parsed.reply || rawStr)
+        };
       } catch (_) {}
     }
-    return { action: 'NONE', params: {}, reply: raw };
+
+    return { action: 'NONE', params: {}, reply: rawStr || 'Permintaan diproses.' };
   }
 
   // =========================================================================
@@ -442,7 +461,9 @@ TUGAS & ATURAN BERPIKIR:
         await executePortalAction(result.action, result.params || {});
       }
 
-      const replyText = result?.reply || 'Permintaan telah diproses.';
+      const replyText = typeof result?.reply === 'string'
+        ? result.reply
+        : JSON.stringify(result?.reply || 'Permintaan telah diproses.');
       astState.messages.push({ sender: 'bot', text: replyText });
       renderAssistantMessages();
       speakAssistantText(replyText);

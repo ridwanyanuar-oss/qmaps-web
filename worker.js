@@ -783,7 +783,7 @@ export default {
           }
         }
 
-        // 2. Cloudflare Workers AI (Gratis • Multi-Model Fallback agar anti-500)
+        // 2. Cloudflare Workers AI (Gratis • Multi-Model Fallback + Anti [object Object])
         if (env && env.AI) {
           const cfModels = [
             "@cf/meta/llama-3.1-8b-instruct-fast",
@@ -805,8 +805,12 @@ export default {
                 max_tokens: 600
               });
 
-              const cfReply = String(cfResult?.response || cfResult?.result?.response || "").trim();
-              if (cfReply) {
+              const rawCf = cfResult?.response ?? cfResult?.result?.response ?? "";
+              const cfReply = (typeof rawCf === "object" && rawCf !== null)
+                ? JSON.stringify(rawCf)
+                : String(rawCf).trim();
+
+              if (cfReply && cfReply !== "{}") {
                 return Response.json({ reply: cfReply, provider: modelId }, { status: 200 });
               }
             } catch (e) {

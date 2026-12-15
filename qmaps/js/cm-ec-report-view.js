@@ -1,7 +1,7 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (PERIOD GATE + SUMMARY WH + 40-ROW PROGRESSIVE SCROLL)
+// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (ORG SYSTEM WH MAPPING + SUMMARY WH)
 // File: qmaps/js/cm-ec-report-view.js
-// Data Source: Spreadsheet CM EC Report (Tab: Sheet1) + Master Org WH Mapping
+// Data Source: Spreadsheet CM EC Report (Tab: Sheet1) + Org System (Lvl / D1)
 // =========================================================================
 (function () {
   window.__QMAPS_CM_EC_REPORT_LOADED__ = true;
@@ -9,6 +9,7 @@
   const CM_EC_SHEET_ID = '1wMgdwW63cDbhqZV17sx8HM4UiHIYX2hKFhJQl_FwxlY';
   const CM_EC_TAB_NAME = 'Sheet1';
   const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
+  const FALLBACK_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
   const BATCH_RENDER_SIZE = 40;
 
   const cmState = {
@@ -16,8 +17,8 @@
     filteredRecords: [],
     summaryRows: [],
     renderedCount: 0,
-    whByNikMap: {},
-    whByRegionMap: {},
+    orgByRegionMap: {},   // { 'AC': { wh: 'Banjarmasin_WH', amo: 'Banjarmasin' }, ... }
+    orgByNikMap: {},      // { '20170386': { wh: '...', amo: '...' }, ... }
     orgLoaded: false,
     hasQueried: false,
     selectedMonths: new Set(),
@@ -28,7 +29,7 @@
   const CM_EC_COLUMNS = [
     { key: 'Sales Date', label: 'Sales Date', width: '78px', align: 'center', type: 'date' },
     { key: 'Amo', label: 'Amo', width: '92px', align: 'left', type: 'text', bold: true },
-    { key: 'Wh', label: 'Wh', width: '98px', align: 'left', type: 'text', bold: true },
+    { key: 'Wh', label: 'Wh', width: '104px', align: 'left', type: 'text', bold: true },
     { key: 'Region Code', label: 'Reg', width: '48px', align: 'center', type: 'text' },
     { key: 'Employee ID', label: 'Emp. ID', width: '74px', align: 'center', type: 'text' },
     { key: 'Employee Name', label: 'Employee Name', width: '148px', align: 'left', type: 'text' },
@@ -105,52 +106,101 @@
   }
 
   // =========================================================================
-  // 1. MUAT MAPPING WH DARI STRUKTUR ORGANISASI (NIK / REGION -> WH)
+  // 1. MUAT MAPPING WH & AMO LANGSUNG DARI ORG SYSTEM (REGION & NIK)
   // =========================================================================
   async function ensureOrgWhMappingLoaded() {
-    if (cmState.orgLoaded) return;
+    if (cmState.orgLoaded && Object.keys(cmState.orgByRegionMap).length > 0) return;
 
-    const registerUser = (nikRaw, regRaw, whRaw) => {
-      const nik = String(nikRaw || '').trim();
-      const reg = String(regRaw || '').trim().toUpperCase();
+    const registerOrgEntry = (nikRaw, regRaw, whRaw, amoRaw) => {
+      let nik = String(nikRaw || '').trim();
+      let reg = String(regRaw || '').trim().toUpperCase();
       const wh = String(whRaw || '').trim();
-      if (!wh || wh === '-') return;
-      if (nik) cmState.whByNikMap[nik] = wh;
-      if (reg && reg !== '-') cmState.whByRegionMap[reg] = wh;
+      const amo = String(amoRaw || '').trim();
+
+      // Tangani jika posisi kolom NIK & Region tertukar
+      if (nik && reg && !/^\d+$/.test(nik) && /^\d+$/.test(reg)) {
+        const tmp = nik;
+        nik = reg;
+        reg = tmp.toUpperCase();
+      }
+
+      if (!wh || wh === '-' || wh.toUpperCase() === 'WH') return;
+
+      const info = { wh, amo };
+      if (reg && reg !== '-' && reg !== 'REGION') {
+        cmState.orgByRegionMap[reg] = info;
+      }
+      if (nik && nik !== '-' && nik !== 'NIK') {
+        cmState.orgByNikMap[nik] = info;
+        if (/^\d+$/.test(nik)) {
+          cmState.orgByNikMap[String(Number(nik))] = info;
+        }
+      }
     };
 
-    try {
-      const d1Res = await fetch('https://ktng.asia/api/org-structure');
-      const d1Json = await d1Res.json();
-      const list = d1Json?.users || d1Json?.rows || [];
-      if (Array.isArray(list) && list.length > 0) {
-        list.forEach(u => registerUser(u.nik, u.region, u.wh));
-        cmState.orgLoaded = true;
-        return;
-      }
-    } catch (_) {}
-
+    // Sumber 1: Google Sheet Org System (Tab: Lvl) dengan pembacaan header dinamis
     try {
       const gvizUrl = `https://docs.google.com/spreadsheets/d/${ROUTING_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
       const res = await fetch(gvizUrl, { cache: 'no-store' });
-      const txt = await res.text();
-      const match = txt.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
-      if (match) {
-        const rows = JSON.parse(match[1])?.table?.rows || [];
-        rows.forEach(r => {
-          const c = r.c || [];
-          const wh = String(c[1]?.f ?? c[1]?.v ?? '').trim();
-          const reg = String(c[3]?.f ?? c[3]?.v ?? '').trim();
-          const nik = String(c[4]?.f ?? c[4]?.v ?? '').trim();
-          registerUser(nik, reg, wh);
-        });
-        cmState.orgLoaded = true;
+      if (res.ok) {
+        const txt = await res.text();
+        const match = txt.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
+        if (match) {
+          const table = JSON.parse(match[1])?.table || {};
+          const cols = (table.cols || []).map(c => String(c.label || '').trim().toUpperCase());
+          const rows = table.rows || [];
+
+          const idxAmo = cols.findIndex(h => h === 'AMO');
+          const idxWh = cols.findIndex(h => h === 'WH' || h === 'WAREHOUSE');
+          const idxReg = cols.findIndex(h => h === 'REGION' || h === 'REG');
+          const idxNik = cols.findIndex(h => h === 'NIK' || h === 'NIK SR' || h === 'NIK_SR');
+
+          const cAmo = idxAmo !== -1 ? idxAmo : 0;
+          const cWh = idxWh !== -1 ? idxWh : 1;
+          const cReg = idxReg !== -1 ? idxReg : 3;
+          const cNik = idxNik !== -1 ? idxNik : 4;
+
+          rows.forEach(r => {
+            const c = r.c || [];
+            const val = (idx) => (idx >= 0 && c[idx]) ? String(c[idx].f ?? c[idx].v ?? '').trim() : '';
+            registerOrgEntry(val(cNik), val(cReg), val(cWh), val(cAmo));
+          });
+        }
       }
     } catch (_) {}
+
+    // Sumber 2: Cloudflare D1 (/api/org-structure)
+    if (Object.keys(cmState.orgByRegionMap).length === 0) {
+      try {
+        const d1Res = await fetch('https://ktng.asia/api/org-structure');
+        const d1Json = await d1Res.json();
+        const list = Array.isArray(d1Json)
+          ? d1Json
+          : (d1Json?.users || d1Json?.rows || d1Json?.data || []);
+        list.forEach(u => registerOrgEntry(u.nik, u.region, u.wh, u.amo));
+      } catch (_) {}
+    }
+
+    // Sumber 3: Google Apps Script (?action=getOrgChart)
+    if (Object.keys(cmState.orgByRegionMap).length === 0) {
+      try {
+        const apiUrl = (typeof state !== 'undefined' && state.customApiUrl)
+          ? state.customApiUrl
+          : FALLBACK_APPS_SCRIPT_URL;
+        const gsRes = await fetch(`${apiUrl}?action=getOrgChart&_t=${Date.now()}`);
+        const gsJson = await gsRes.json();
+        const list = gsJson?.users || [];
+        list.forEach(u => registerOrgEntry(u.nik, u.region, u.wh, u.amo));
+      } catch (_) {}
+    }
+
+    if (Object.keys(cmState.orgByRegionMap).length > 0 || Object.keys(cmState.orgByNikMap).length > 0) {
+      cmState.orgLoaded = true;
+    }
   }
 
   // =========================================================================
-  // 2. INJECT WORKSPACE SECTION (PERIOD PROMPT + SUMMARY WH + DETAIL TABLE)
+  // 2. INJECT WORKSPACE SECTION (FILTER BARIS 1: AMO|CHANNEL|START DATE, BARIS 2: WH|REGION|END DATE)
   // =========================================================================
   function injectCmEcSection() {
     if (document.getElementById('tab-cmecreport')) return;
@@ -185,23 +235,14 @@
         </div>
       </div>
 
-      <!-- Filter Box 4x2: Amo | Wh | Region | Channel / Month | Start Date | End Date | Salesman -->
+      <!-- Filter Box:
+           Baris 1: AMO | Channel | Start Date | Month
+           Baris 2: WH  | Region  | End Date   | Salesman -->
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-1.5 text-[10.5px] shrink-0">
+        <!-- BARIS 1 -->
         <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Amo</label>
+          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">AMO</label>
           <select id="cmEcFilterAmo" class="w-full px-1.5 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
-            <option value="ALL">ALL</option>
-          </select>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Wh</label>
-          <select id="cmEcFilterWh" class="w-full px-1.5 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
-            <option value="ALL">ALL</option>
-          </select>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Region</label>
-          <select id="cmEcFilterReg" class="w-full px-1.5 py-1 bg-white border border-slate-300 rounded-xs text-slate-800">
             <option value="ALL">ALL</option>
           </select>
         </div>
@@ -211,8 +252,10 @@
             <option value="ALL">ALL</option>
           </select>
         </div>
-
-        <!-- Baris 2 Filter Periode & Salesman -->
+        <div class="flex items-center gap-1.5">
+          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
+          <input type="date" id="cmEcFilterDateFrom" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800" />
+        </div>
         <div class="flex items-center gap-1.5 relative" data-cmec-month-wrap>
           <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Month</label>
           <div class="relative w-full min-w-0">
@@ -231,9 +274,19 @@
             </div>
           </div>
         </div>
+
+        <!-- BARIS 2 -->
         <div class="flex items-center gap-1.5">
-          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Start Date</label>
-          <input type="date" id="cmEcFilterDateFrom" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800" />
+          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">WH</label>
+          <select id="cmEcFilterWh" class="w-full px-1.5 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800">
+            <option value="ALL">ALL</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-16 text-right font-semibold text-slate-700 shrink-0">Region</label>
+          <select id="cmEcFilterReg" class="w-full px-1.5 py-1 bg-white border border-slate-300 rounded-xs text-slate-800">
+            <option value="ALL">ALL</option>
+          </select>
         </div>
         <div class="flex items-center gap-1.5">
           <label class="w-16 text-right font-semibold text-slate-700 shrink-0">End Date</label>
@@ -251,7 +304,7 @@
           <table class="w-full table-fixed border-collapse text-[10px]">
             <thead class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none">
               <tr>
-                <th style="width:140px;" class="px-2 py-1 border-r border-slate-500 text-left">Summary Wh / Total Amo</th>
+                <th style="width:145px;" class="px-2 py-1 border-r border-slate-500 text-left">Summary Wh / Total Amo</th>
                 <th style="width:85px;" class="px-2 py-1 border-r border-slate-500 text-right">Tetap</th>
                 <th style="width:85px;" class="px-2 py-1 border-r border-slate-500 text-right">CM</th>
                 <th style="width:72px;" class="px-2 py-1 border-r border-slate-500 text-right">%CM</th>
@@ -286,7 +339,7 @@
       <div id="cmEcDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[200px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="cmEcLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span class="text-[11px] font-extrabold text-[#2B547E]">Loading CM EC Report from Google Sheet...</span>
+          <span class="text-[11px] font-extrabold text-[#2B547E]">Loading CM EC Report &amp; Mapping Org System...</span>
         </div>
 
         <div id="cmEcTableScrollWrap" onscroll="onCmEcProgressiveScroll()" class="w-full h-full overflow-x-auto overflow-y-auto">
@@ -373,12 +426,23 @@
   }
 
   // =========================================================================
-  // 4. FETCH DATA GOOGLE SHEET & POPULATE DROPDOWN FILTER
+  // 4. FETCH DATA GOOGLE SHEET & COCOKKAN WH DARI ORG SYSTEM
   // =========================================================================
   async function fetchCmEcFromGoogleSheet(forceRefresh = false) {
-    if (!forceRefresh && cmState.rawRecords.length > 0) return cmState.rawRecords;
-
     await ensureOrgWhMappingLoaded();
+
+    if (!forceRefresh && cmState.rawRecords.length > 0) {
+      // Pastikan mapping WH tetap diperbarui jika Org System baru saja selesai dimuat
+      cmState.rawRecords.forEach(r => {
+        const orgInfo = cmState.orgByRegionMap[r['Region Code']] || cmState.orgByNikMap[r['Employee ID']];
+        if (orgInfo) {
+          r['Wh'] = orgInfo.wh;
+          if (orgInfo.amo) r['Amo'] = orgInfo.amo;
+        }
+      });
+      populateCmEcFilters(cmState.rawRecords);
+      return cmState.rawRecords;
+    }
 
     const gvizUrl = `https://docs.google.com/spreadsheets/d/${CM_EC_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(CM_EC_TAB_NAME)}&headers=1&_t=${Date.now()}`;
     const res = await fetch(gvizUrl, { cache: 'no-store' });
@@ -402,14 +466,17 @@
       const c = rows[i].c || [];
       const val = (idx) => (c[idx] ? (c[idx].f ?? c[idx].v ?? '') : '');
       const rawDate = val(0);
-      const amoName = String(val(2) || '').trim(); // Kolom C (Org. Name -> Amo)
-      if (!rawDate && !amoName) continue;
+      const sheetAmoName = String(val(2) || '').trim();
+      if (!rawDate && !sheetAmoName) continue;
 
       const dt = normalizeDateParts(rawDate);
-      const orgCode = String(val(1) || '').trim();
       const regCode = String(val(3) || '').trim().toUpperCase();
       const empId = String(val(4) || '').trim();
-      const resolvedWh = cmState.whByNikMap[empId] || cmState.whByRegionMap[regCode] || (amoName ? `${amoName}_Wh` : orgCode);
+
+      // Cocokkan langsung dengan data Region & NIK dari Org System
+      const orgInfo = cmState.orgByRegionMap[regCode] || cmState.orgByNikMap[empId] || null;
+      const resolvedAmo = (orgInfo && orgInfo.amo) ? orgInfo.amo : (sheetAmoName || '-');
+      const resolvedWh = (orgInfo && orgInfo.wh) ? orgInfo.wh : '-';
 
       const cmTot = parseNum(val(11));
       const ecTot = parseNum(val(12));
@@ -419,8 +486,8 @@
         'Sales Date': dt.display,
         '_isoDate': dt.iso,
         '_ym': dt.ym,
-        'Amo': amoName || '-',
-        'Wh': resolvedWh || '-',
+        'Amo': resolvedAmo,
+        'Wh': resolvedWh,
         'Region Code': regCode,
         'Employee ID': empId,
         'Employee Name': String(val(5) || '').trim(),
@@ -806,10 +873,7 @@
       breadcrumb.textContent = 'Report MNT. > CM EC Report';
     }
 
-    // Reset tampilan ke state awal (menampilkan prompt wajib pilih periode tanpa merender tabel)
     window.resetCmEcReportState();
-
-    // Muat pilihan dropdown filter di latar belakang tanpa menampilkan data tabel
     fetchCmEcFromGoogleSheet(false).catch(() => {});
   };
 })();

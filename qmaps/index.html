@@ -534,7 +534,7 @@
       if (cleanNik.length >= 6 && cleanNik !== lastAutoTriggeredNik) {
         autoCheckNikTimer = setTimeout(async () => {
           try {
-            await window.loadExternalScriptOnce('js/face-auth.js?v=202612151037');
+            await window.loadExternalScriptOnce('js/face-auth.js?v=202612151850');
             const foundUser = await window.fetchUserFaceRecordByNik(cleanNik);
             if (foundUser && loginPassInput.value.trim() === cleanNik) {
               lastAutoTriggeredNik = cleanNik;
@@ -620,7 +620,7 @@
       loginErrorBox.classList.add('hidden');
 
       try {
-        await window.loadExternalScriptOnce('js/face-auth.js?v=202612151037');
+        await window.loadExternalScriptOnce('js/face-auth.js?v=202612151850');
         const userRecord = await window.fetchUserFaceRecordByNik(nikVal);
 
         if (!userRecord) {
@@ -820,7 +820,7 @@
     window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612151037'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612151037').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612151850').catch(() => {}));
     }
   </script>
 </body>

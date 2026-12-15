@@ -1,11 +1,13 @@
 // =========================================================================
-// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (COMPLETE + MUTATION FILTER)
+// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (LIVE GOOGLE SHEET)
 // File: qmaps/js/dep-stock-view.js
-// Data Source: qmaps/data/dep_stock.json & qmaps/data/sales_YYYY-MM.json
+// Data Source: Spreadsheet Dep. Stock Status (Tab: depstokstatus)
 // =========================================================================
 (function () {
   window.__QMAPS_DEP_STOCK_VIEW_LOADED__ = true;
 
+  const DEP_STOCK_SHEET_ID = '10AK6UVfbOCtUwTrOtx81B29RytGv0T06OQAlJ2VSStw';
+  const DEP_STOCK_TAB_NAME = 'depstokstatus';
   const ROW_HEIGHT_PX = 30;
 
   const dsState = {
@@ -41,7 +43,7 @@
     'Total Stock Pack',
     'Bio PC 2026',
     'Bio PC 2027',
-    'Total Bio'
+    'Total Stock Bio'
   ];
 
   const SALES_FALLBACK_HEADERS = [
@@ -125,10 +127,34 @@
     }
     const s = String(raw || '').trim();
     if (!s) return '-';
+
+    // Format Google Visualization Date(YYYY,M_0BASED,D)
+    const gvizDateMatch = s.match(/^Date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})\)/i);
+    if (gvizDateMatch) {
+      const yyyy = gvizDateMatch[1];
+      const mm = String(Number(gvizDateMatch[2]) + 1).padStart(2, '0');
+      const dd = String(Number(gvizDateMatch[3])).padStart(2, '0');
+      return `${dd}/${mm}/${yyyy}`;
+    }
+
+    // Format ISO YYYY-MM-DD
     const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
     if (isoMatch) {
       return `${isoMatch[3].padStart(2, '0')}/${isoMatch[2].padStart(2, '0')}/${isoMatch[1]}`;
     }
+
+    // Format US MM/DD/YYYY dari Google Sheets (misal 12/15/2026 -> 15/12/2026)
+    const slashMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (slashMatch) {
+      const p1 = Number(slashMatch[1]);
+      const p2 = Number(slashMatch[2]);
+      const yyyy = slashMatch[3];
+      if (p1 <= 12 && p2 > 12) {
+        return `${String(p2).padStart(2, '0')}/${String(p1).padStart(2, '0')}/${yyyy}`;
+      }
+      return `${String(p1).padStart(2, '0')}/${String(p2).padStart(2, '0')}/${yyyy}`;
+    }
+
     return s;
   }
 
@@ -146,6 +172,8 @@
     const dtVal = getFieldLoose(src, ['Stock Date', 'Date', 'Sales Date'], '-');
     const brdVal = String(getFieldLoose(src, ['Brand', 'SKU', 'Product'], '-')).trim();
 
+    if (!whVal || whVal === '-' || whVal.toUpperCase() === 'WH') return null;
+
     const p26 = parseNumericSafe(getFieldLoose(src, ['Stock Pack PC 2026', 'Pack PC 2026'], 0));
     const p27 = parseNumericSafe(getFieldLoose(src, ['Stock Pack PC 2027', 'Pack PC 2027'], 0));
     const rawTotPack = parseNumericSafe(getFieldLoose(src, ['Total Stock Pack', 'Total Pack'], 0));
@@ -153,7 +181,7 @@
 
     const b26 = parseNumericSafe(getFieldLoose(src, ['Bio PC 2026'], 0));
     const b27 = parseNumericSafe(getFieldLoose(src, ['Bio PC 2027'], 0));
-    const rawTotBio = parseNumericSafe(getFieldLoose(src, ['Total Bio', 'Total_Bio', 'Bio'], 0));
+    const rawTotBio = parseNumericSafe(getFieldLoose(src, ['Total Stock Bio', 'Total Bio', 'Total_Bio', 'Bio'], 0));
     const totBio = rawTotBio > 0 ? rawTotBio : (b26 + b27);
 
     return {
@@ -1589,7 +1617,7 @@
       <div class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="dsLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span class="text-[11px] font-extrabold text-[#2B547E]">Loading Dep. Stock Status &amp; Analyzing Stock Movement...</span>
+          <span class="text-[11px] font-extrabold text-[#2B547E]">Loading Dep. Stock Status from Google Sheet...</span>
         </div>
 
         <div id="dsTableScrollWrap" onscroll="onDsVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto">
@@ -1733,7 +1761,7 @@
   }
 
   // =========================================================================
-  // 9. FETCH dep_stock.json & HITUNG RUN-RATE PENJUALAN BULAN TERBARU
+  // 9. FETCH LANGSUNG DARI GOOGLE SPREADSHEET (TAB: depstokstatus) & RUN-RATE
   // =========================================================================
   async function loadLatestSalesRunRateMap() {
     if (Object.keys(dsState.runRateMap).length > 0) return dsState.runRateMap;
@@ -1841,27 +1869,93 @@
     return dsState.runRateMap;
   }
 
-  async function loadDepStockJson(forceRefresh = false) {
+  async function fetchDepStockFromGoogleSheet() {
+    const gvizUrl = `https://docs.google.com/spreadsheets/d/${DEP_STOCK_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(DEP_STOCK_TAB_NAME)}&headers=1&_t=${Date.now()}`;
+    const res = await fetch(gvizUrl, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+
+    const txt = await res.text();
+    const match = txt.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
+    if (!match) {
+      throw new Error('Spreadsheet belum dibuka akses Viewer (Anyone with the link).');
+    }
+
+    const parsed = JSON.parse(match[1]);
+    if (parsed.status === 'error') {
+      const errMsg = (parsed.errors && parsed.errors[0] && parsed.errors[0].detailed_message) || 'Gagal membaca tab depstokstatus';
+      throw new Error(errMsg);
+    }
+
+    const table = parsed.table || {};
+    const cols = table.cols || [];
+    const rows = table.rows || [];
+
+    const headersRef = cols.map((c, idx) => String(c.label || '').trim() || DEFAULT_HEADERS[idx] || `Col_${idx}`);
+    const results = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const cells = rows[i].c || [];
+      const rowObj = {};
+
+      for (let j = 0; j < headersRef.length; j++) {
+        const cell = cells[j];
+        if (!cell) {
+          rowObj[headersRef[j]] = '';
+          continue;
+        }
+        // Kolom Stock Date (index 1) -> ambil format tampilan (.f) atau string Date(...)
+        if (j === 1) {
+          rowObj[headersRef[j]] = cell.f || cell.v || '';
+        } else if (typeof cell.v === 'number') {
+          rowObj[headersRef[j]] = cell.v;
+        } else {
+          rowObj[headersRef[j]] = cell.f ?? cell.v ?? '';
+        }
+      }
+
+      const normalized = normalizeStockRow(rowObj, headersRef);
+      if (normalized) results.push(normalized);
+    }
+
+    return results;
+  }
+
+  async function loadDepStockData(forceRefresh = false) {
     if (!forceRefresh && dsState.rawRecords.length > 0) return dsState.rawRecords;
 
     await loadLatestSalesRunRateMap();
 
-    const urls = ['data/dep_stock.json', './data/dep_stock.json', '/qmaps/data/dep_stock.json'];
     let parsedRows = [];
+    let sheetErr = null;
 
-    for (const u of urls) {
-      try {
-        const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
-        if (res.ok) {
-          const json = await res.json();
-          const headersRef = Array.isArray(json.headers) ? json.headers : DEFAULT_HEADERS;
-          const rawArr = Array.isArray(json)
-            ? json
-            : (Array.isArray(json.records) ? json.records : (Array.isArray(json.rows) ? json.rows : (Array.isArray(json.data) ? json.data : [])));
-          parsedRows = rawArr.map(item => normalizeStockRow(item, headersRef)).filter(Boolean);
-          break;
-        }
-      } catch (_) {}
+    // 1. Prioritas Utama: Baca langsung dari Google Spreadsheet (Tab: depstokstatus)
+    try {
+      parsedRows = await fetchDepStockFromGoogleSheet();
+    } catch (err) {
+      sheetErr = err;
+    }
+
+    // 2. Cadangan jika Google Sheet gagal diakses
+    if (parsedRows.length === 0) {
+      const urls = ['data/dep_stock.json', './data/dep_stock.json', '/qmaps/data/dep_stock.json'];
+      for (const u of urls) {
+        try {
+          const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) {
+            const json = await res.json();
+            const headersRef = Array.isArray(json.headers) ? json.headers : DEFAULT_HEADERS;
+            const rawArr = Array.isArray(json)
+              ? json
+              : (Array.isArray(json.records) ? json.records : (Array.isArray(json.rows) ? json.rows : (Array.isArray(json.data) ? json.data : [])));
+            parsedRows = rawArr.map(item => normalizeStockRow(item, headersRef)).filter(Boolean);
+            if (parsedRows.length > 0) break;
+          }
+        } catch (_) {}
+      }
+    }
+
+    if (parsedRows.length === 0 && sheetErr) {
+      throw sheetErr;
     }
 
     dsState.rawRecords = parsedRows;
@@ -1899,7 +1993,7 @@
 
     try {
       await Promise.all([
-        loadDepStockJson(true),
+        loadDepStockData(true),
         loadLatestSalesRunRateMap()
       ]);
 
@@ -1907,8 +2001,9 @@
       applyAllFiltersAndRefreshView();
 
       const basisEl = document.getElementById('dsRunRateBasisInfo');
-      if (basisEl && dsState.runRatePeriodLabel !== '-') {
-        basisEl.textContent = `※ Basis: ${dsState.runRatePeriodLabel} • Urutan: Banjarmasin_WH → Batulicin_WH → Hulu Sungai_WH → KA_WH (Fast → Slow Moving)`;
+      if (basisEl) {
+        const periodInfo = dsState.runRatePeriodLabel !== '-' ? `Basis: ${dsState.runRatePeriodLabel} • ` : '';
+        basisEl.textContent = `※ ${periodInfo}Sumber: Google Sheet (depstokstatus) • Urutan: Banjarmasin_WH → Batulicin_WH → Hulu Sungai_WH → KA_WH`;
       }
 
       setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0);
@@ -1918,7 +2013,9 @@
       renderVirtualTableWindow(true);
       updateSummaryBadge();
     } catch (err) {
-      if (typeof showToast === 'function') showToast('Gagal memuat dep_stock.json: ' + err.message, 'error');
+      if (typeof showToast === 'function') {
+        showToast('Gagal memuat Google Sheet Dep. Stock Status: ' + err.message, 'error');
+      }
     } finally {
       if (overlay) { overlay.classList.add('hidden'); overlay.style.display = 'none'; }
       if (inqBtn) inqBtn.disabled = false;
@@ -2008,6 +2105,6 @@
     }
 
     window.resetDepStockViewState();
-    await loadDepStockJson(true);
+    await loadDepStockData(true);
   };
 })();

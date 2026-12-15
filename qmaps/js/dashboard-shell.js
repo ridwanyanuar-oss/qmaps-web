@@ -1,5 +1,6 @@
 // =========================================================================
 // QMAPS MODULE: DASHBOARD SHELL & CORE WORKSPACE (LAZY-LOADED AFTER LOGIN)
+// File: qmaps/js/dashboard-shell.js
 // =========================================================================
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
@@ -297,7 +298,7 @@
                       <span class="truncate">Report MNT.</span>
                     </div>
                     <ul id="reportMntSubmenu" class="gnis-tree-leaf-list hidden">
-                     <li>
+                      <li>
                         <button type="button" data-sidebar-leaf="cmecreport" onclick="selectSidebarLeaf(this); openCmEcReportView()" class="gnis-tree-node w-full text-left">
                           <span class="gnis-doc-icon">≡</span>
                           <span class="truncate">CM EC Report</span>
@@ -316,11 +317,11 @@
                         </button>
                       </li>
                       <li>
-  <button type="button" data-sidebar-leaf="summarydb" onclick="selectSidebarLeaf(this); openSummaryReportDbView()" class="gnis-tree-node w-full text-left">
-    <span class="gnis-doc-icon">≡</span>
-    <span class="truncate">Summary Report (DB)</span>
-  </button>
-</li>
+                        <button type="button" data-sidebar-leaf="summarydb" onclick="selectSidebarLeaf(this); openSummaryReportDbView()" class="gnis-tree-node w-full text-left">
+                          <span class="gnis-doc-icon">≡</span>
+                          <span class="truncate">Summary Report (DB)</span>
+                        </button>
+                      </li>
                     </ul>
                   </li>
 
@@ -351,6 +352,12 @@
                         <button type="button" data-sidebar-leaf="cctv-bardi" onclick="selectSidebarLeaf(this); openWarehouseCctvSession();" class="gnis-tree-node w-full text-left">
                           <span class="gnis-doc-icon">📹</span>
                           <span class="truncate">Live Mess CCTV</span>
+                        </button>
+                      </li>
+                      <li>
+                        <button type="button" data-sidebar-leaf="workforcesim" onclick="selectSidebarLeaf(this); openWorkforceSimView()" class="gnis-tree-node w-full text-left">
+                          <span class="gnis-doc-icon">🎮</span>
+                          <span class="truncate">Workforce Live Sim</span>
                         </button>
                       </li>
                     </ul>
@@ -785,6 +792,9 @@
     if (typeof window.closeCctvViewerModule === 'function') {
       window.closeCctvViewerModule();
     }
+    if (typeof window.stopWorkforceSim === 'function') {
+      window.stopWorkforceSim();
+    }
     if (typeof window.resetSalesDetailViewState === 'function') {
       window.resetSalesDetailViewState();
     }
@@ -798,11 +808,11 @@
   };
 
   // =========================================================================
-  // LAZY-LOADERS UNTUK MODUL TERPISAH (LAPORAN, STOK & LIVE MESS CCTV)
+  // LAZY-LOADERS UNTUK MODUL TERPISAH (LAPORAN, STOK, CCTV & WORKFORCE SIM)
   // =========================================================================
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612151915');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612151911');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -812,7 +822,7 @@
     window.hideAllWorkspaceSections();
     const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
     if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
-    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612151915');
+    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612151911');
     if (typeof window.__mountDepStockStatusImpl === 'function') {
       await window.__mountDepStockStatusImpl();
     }
@@ -820,7 +830,7 @@
 
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612151915');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612151911');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -828,7 +838,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612151915');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612151911');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -836,7 +846,7 @@
 
   window.openCmEcReportView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612151915');
+    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612151911');
     if (typeof window.mountCmEcReportView === 'function') {
       await window.mountCmEcReportView();
     }
@@ -844,7 +854,7 @@
 
   window.openSummaryReportDbView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612151915');
+    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612151911');
     if (typeof window.mountSummaryReportDbView === 'function') {
       await window.mountSummaryReportDbView();
     }
@@ -852,15 +862,23 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612151915');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612151911');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
   };
 
+  window.openWorkforceSimView = async function () {
+    window.hideAllWorkspaceSections();
+    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612160315');
+    if (typeof window.mountWorkforceSimView === 'function') {
+      await window.mountWorkforceSimView();
+    }
+  };
+
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612151915');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612151911');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }

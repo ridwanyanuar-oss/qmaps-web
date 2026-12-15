@@ -297,6 +297,12 @@
                       <span class="truncate">Report MNT.</span>
                     </div>
                     <ul id="reportMntSubmenu" class="gnis-tree-leaf-list hidden">
+                     <li>
+                        <button type="button" data-sidebar-leaf="cmecreport" onclick="selectSidebarLeaf(this); openCmEcReportView()" class="gnis-tree-node w-full text-left">
+                          <span class="gnis-doc-icon">≡</span>
+                          <span class="truncate">CM EC Report</span>
+                        </button>
+                      </li>
                       <li>
                         <button type="button" data-sidebar-leaf="salesreport" onclick="selectSidebarLeaf(this); openSalesmanSalesDetailView()" class="gnis-tree-node w-full text-left">
                           <span class="gnis-doc-icon">≡</span>
@@ -307,12 +313,6 @@
                         <button type="button" data-sidebar-leaf="distdetail" onclick="selectSidebarLeaf(this); if(window.openDistributionDetailView) openDistributionDetailView()" class="gnis-tree-node w-full text-left">
                           <span class="gnis-doc-icon">≡</span>
                           <span class="truncate">Distribution Detail View</span>
-                        </button>
-                      </li>
-                      <li>
-                        <button type="button" data-sidebar-leaf="cmecreport" onclick="selectSidebarLeaf(this); openCmEcReportView()" class="gnis-tree-node w-full text-left">
-                          <span class="gnis-doc-icon">≡</span>
-                          <span class="truncate">CM EC Report</span>
                         </button>
                       </li>
                     </ul>

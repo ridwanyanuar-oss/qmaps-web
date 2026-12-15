@@ -199,70 +199,7 @@
   }
 
   // =========================================================================
-  // 2. INJECT SUB-MENU "Distribution Detail View" DI BAWAH "Sales Detail View"
-  // =========================================================================
-  function replaceExactTextNode(rootEl, targetRegex, replacementText) {
-    const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
-    let node;
-    while ((node = walker.nextNode())) {
-      if (targetRegex.test(node.nodeValue.trim())) {
-        node.nodeValue = node.nodeValue.replace(targetRegex, replacementText);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function injectDistributionSidebarMenu() {
-    if (document.getElementById('qmapsSubMenuDistDetailBtn')) return true;
-
-    const searchRoot = document.getElementById('leftSidebarSelectPanel') || document.getElementById('appShell') || document.body;
-    const allNodes = Array.from(searchRoot.querySelectorAll('*'));
-
-    const salesLeafText = allNodes.find(el => {
-      if (el.children.length > 0) return false;
-      return /^Sales\s*Detail\s*View$/i.test((el.textContent || '').trim());
-    });
-
-    if (!salesLeafText) return false;
-
-    const salesLeafItem = salesLeafText.closest('li') || salesLeafText.closest('[data-sidebar-leaf], button, a') || salesLeafText.parentElement;
-    if (!salesLeafItem || !salesLeafItem.parentElement) return false;
-
-    const clonedItem = salesLeafItem.cloneNode(true);
-    const btnEl = clonedItem.matches('[data-sidebar-leaf], button, a')
-      ? clonedItem
-      : (clonedItem.querySelector('[data-sidebar-leaf], button, a') || clonedItem);
-
-    btnEl.id = 'qmapsSubMenuDistDetailBtn';
-    btnEl.setAttribute('data-sidebar-leaf', 'distribution-detail');
-    btnEl.classList.remove('is-active', 'bg-sky-100', 'text-[#0284C7]');
-    btnEl.setAttribute('onclick', 'selectSidebarLeaf(this); openDistributionDetailView();');
-    replaceExactTextNode(clonedItem, /Sales\s*Detail\s*View/i, 'Distribution Detail View');
-
-    salesLeafItem.insertAdjacentElement('afterend', clonedItem);
-    return true;
-  }
-
-  function startSidebarWatcher() {
-    if (injectDistributionSidebarMenu()) return;
-    const observer = new MutationObserver(() => {
-      if (injectDistributionSidebarMenu()) observer.disconnect();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    let tries = 0;
-    const timer = setInterval(() => {
-      tries++;
-      if (injectDistributionSidebarMenu() || tries >= 40) {
-        clearInterval(timer);
-        observer.disconnect();
-      }
-    }, 300);
-  }
-
-  // =========================================================================
-  // 3. LOADER MASTER DATA OUTLET (NON-KA_WH, INCLUDE RAW) & SALES BULANAN
+  // 2. LOADER MASTER DATA OUTLET (NON-KA_WH, INCLUDE RAW) & SALES BULANAN
   // =========================================================================
   async function ensureMasterCustomersLoaded() {
     if (distState.masterLoaded && distState.masterOutlets.length > 0) return distState.masterOutlets;
@@ -472,7 +409,7 @@
   }
 
   // =========================================================================
-  // 4. KOMPONEN FILTER MULTI-SELECT CHECKLIST DROPDOWN
+  // 3. KOMPONEN FILTER MULTI-SELECT CHECKLIST DROPDOWN
   // =========================================================================
   function buildDistMultiSelectHtml(filterKey, label, isHighlight = false) {
     const bgCls = isHighlight ? 'bg-[#FFF9DB] border-amber-400 font-bold' : 'bg-white border-slate-300';
@@ -587,7 +524,7 @@
   };
 
   // =========================================================================
-  // 5. ANALYTICAL ASSISTANT HOLOGRAM & SHARE WA IMAGE PNG (SELURUH NPL MASUK)
+  // 4. ANALYTICAL ASSISTANT HOLOGRAM & SHARE WA IMAGE PNG (SELURUH NPL MASUK)
   // =========================================================================
   function setDistAssistantPlayEnabled(enabled) {
     const btn = document.getElementById('distAssistantPlayBtn');
@@ -924,7 +861,7 @@
   };
 
   // =========================================================================
-  // 6. GENERATOR GAMBAR PNG DASHBOARD DISTRIBUTION -> SHARE WHATSAPP
+  // 5. GENERATOR GAMBAR PNG DASHBOARD DISTRIBUTION -> SHARE WHATSAPP
   // =========================================================================
   function drawDistRoundedRect(ctx, x, y, w, h, r) {
     const radius = Math.min(r, w / 2, h / 2);
@@ -1289,7 +1226,7 @@
   };
 
   // =========================================================================
-  // 7. INJECT WORKSPACE SECTION: DISTRIBUTION DETAIL VIEW
+  // 6. INJECT WORKSPACE SECTION: DISTRIBUTION DETAIL VIEW
   // =========================================================================
   function injectDistributionDetailSection() {
     if (document.getElementById('tab-distdetail')) return;
@@ -1443,7 +1380,7 @@
   };
 
   // =========================================================================
-  // 8. KALKULASI MATRIX BERDASARKAN PERIODE + TSPM ACTIVE + SUMMARY BY WH
+  // 7. KALKULASI MATRIX BERDASARKAN PERIODE + TSPM ACTIVE + SUMMARY BY WH
   // =========================================================================
   function createAccumulatorBucket(whDisp, ch, region, isSummary = false, isGrandTotal = false) {
     return {
@@ -1702,11 +1639,6 @@
       }
     });
 
-    // Urutan Wajib Kolom Brand setelah Dropsize:
-    // 1. Brand NPL selalu diletakkan duluan (TSPM -> PARTNER, Fast -> Slow Moving)
-    // 2. Setelahnya Brand Existing dengan urutan:
-    //    - FACTORY TSPM (Fast Moving -> Slow Moving)
-    //    - FACTORY PARTNER (Fast Moving -> Slow Moving)
     const sortedBrandCols = Object.values(brandGlobalInfo)
       .map(b => ({
         ...b,
@@ -1756,7 +1688,7 @@
   }
 
   // =========================================================================
-  // 9. FORMAT WARNA TEXT PER-BRAND (TERBAIK KE TERJELEK) & RENDER TABEL RAPAT
+  // 8. FORMAT WARNA TEXT PER-BRAND (TERBAIK KE TERJELEK) & RENDER TABEL RAPAT
   // =========================================================================
   function formatBrandDistColorCell(val, isDarkSummaryRow = false) {
     const n = Number(val) || 0;
@@ -1988,7 +1920,7 @@
   }
 
   // =========================================================================
-  // 10. EKSEKUSI INQUIRY (WAJIB PILIH PERIODE), EXPORT EXCEL & OPEN/CLOSE VIEW
+  // 9. EKSEKUSI INQUIRY (WAJIB PILIH PERIODE), EXPORT EXCEL & OPEN/CLOSE VIEW
   // =========================================================================
   window.runDistributionDetailInquiry = async function () {
     injectDistributionDetailSection();
@@ -2131,7 +2063,7 @@
       const el = document.getElementById(`tab-${t}`);
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     });
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-depstock', 'tab-org-chart', 'tab-org-table'].forEach(id => {
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-depstock', 'tab-cmecreport', 'tab-org-chart', 'tab-org-table'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     });
@@ -2155,7 +2087,7 @@
   };
 
   // =========================================================================
-  // 11. AUTO-CLOSE TAB SAAT PINDAH KE MENU LAIN
+  // 10. AUTO-CLOSE TAB SAAT PINDAH KE MENU LAIN
   // =========================================================================
   function closeDistributionDetailSilently() {
     window.closeDistAssistantOverlay();
@@ -2164,7 +2096,7 @@
       sec.classList.add('hidden');
       sec.classList.remove('flex');
     }
-    const btn = document.getElementById('qmapsSubMenuDistDetailBtn');
+    const btn = document.querySelector('[data-sidebar-leaf="distdetail"]');
     if (btn) btn.classList.remove('bg-sky-100', 'text-[#0284C7]');
   }
 
@@ -2189,8 +2121,8 @@
     }
 
     document.addEventListener('click', (e) => {
-      const nav = e.target.closest('[data-sidebar-leaf], [onclick*="switchTab"], [onclick*="openSalesmanSalesDetailView"], [onclick*="openDepStockStatusView"], [onclick*="openOrgChartModule"], [onclick*="openUserManagementModule"]');
-      if (nav && nav.id !== 'qmapsSubMenuDistDetailBtn') {
+      const nav = e.target.closest('[data-sidebar-leaf], [onclick*="switchTab"], [onclick*="openSalesmanSalesDetailView"], [onclick*="openCmEcReportView"], [onclick*="openDepStockStatusView"], [onclick*="openOrgChartModule"], [onclick*="openUserManagementModule"]');
+      if (nav && nav.getAttribute('data-sidebar-leaf') !== 'distdetail') {
         closeDistributionDetailSilently();
       }
     }, true);
@@ -2203,14 +2135,8 @@
     if (typeof window.hideAllWorkspaceSections === 'function') {
       window.hideAllWorkspaceSections();
     }
-    const btn = document.getElementById('qmapsSubMenuDistDetailBtn');
+    const btn = document.querySelector('[data-sidebar-leaf="distdetail"]');
     if (btn) btn.classList.add('bg-sky-100', 'text-[#0284C7]');
     return _origOpenDist.apply(this, args);
   };
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startSidebarWatcher);
-  } else {
-    startSidebarWatcher();
-  }
 })();

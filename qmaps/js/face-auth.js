@@ -7,10 +7,8 @@
 
   const FACE_API_JS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js';
   const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
-  const SHEET_IDS = [
-    '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqISI',
-    '1UMqNSufnXIdksa_9_Gk47iaF7MSQNBdtg_UUCDUqISI'
-  ];
+  const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
+  const FALLBACK_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
   const MATCH_THRESHOLD = 0.45;
 
   let modelsReady = false;
@@ -94,44 +92,116 @@
     };
   };
 
-  // 3. Ambil Seluruh Data User + Kolom Z (Face_Descriptor) dari Google Sheet "Lvl"
+  // 3. Ambil Seluruh Data User + Kolom Z (Face_Descriptor) dari Sheet / Apps Script / D1
   window.fetchAllUsersWithFaceFromSheet = async function () {
-    for (const sid of SHEET_IDS) {
-      try {
-        const url = `https://docs.google.com/spreadsheets/d/${sid}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
-        const res = await fetch(url, { cache: 'no-store' });
-        if (!res.ok) continue;
+    const apiUrl = (typeof state !== 'undefined' && state.customApiUrl)
+      ? state.customApiUrl
+      : FALLBACK_APPS_SCRIPT_URL;
+
+    // Sumber A: Langsung via Google Sheet GViz (ID Asli: ...UqlSI)
+    try {
+      const gvizUrl = `https://docs.google.com/spreadsheets/d/${ROUTING_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
+      const res = await fetch(gvizUrl, { cache: 'no-store' });
+      if (res.ok) {
         const txt = await res.text();
         const match = txt.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
-        if (!match) continue;
+        if (match) {
+          const table = JSON.parse(match[1])?.table || {};
+          const cols = (table.cols || []).map(c => String(c.label || '').trim().toUpperCase());
+          const rows = table.rows || [];
 
-        const rows = JSON.parse(match[1])?.table?.rows || [];
-        const users = [];
-        for (const r of rows) {
-          const c = r.c || [];
-          const val = (idx) => String(c[idx]?.f || c[idx]?.v || '').trim();
-          const nik = val(4);
-          const name = val(5);
-          if ((!nik && !name) || nik.toUpperCase() === 'NIK') continue;
+          const idxNik = cols.findIndex(h => h === 'NIK' || h === 'NIK SR' || h === 'NIK_SR');
+          const idxReg = cols.findIndex(h => h === 'REGION' || h === 'REG');
+          const idxName = cols.findIndex(h => h === 'NAME SR' || h === 'NAME' || h === 'NAMA SR');
+          const idxPos = cols.findIndex(h => h === 'POSITION' || h === 'JABATAN');
+          const idxWh = cols.findIndex(h => h === 'WH' || h === 'WAREHOUSE');
+          const idxAmo = cols.findIndex(h => h === 'AMO');
+          const idxUnit = cols.findIndex(h => h === 'UNIT');
+          const idxProf = cols.findIndex(h => h === 'PROFILE' || h === 'URLPROFILE');
+          const idxWa = cols.findIndex(h => h.includes('WHATSAPP') || h.includes('PHONE'));
+          const idxFace = cols.findIndex(h => h.includes('FACE'));
 
-          users.push({
-            amo: val(0),
-            wh: val(1),
-            position: val(2),
-            region: val(3),
-            nik: nik,
-            name: name || val(3),
-            nik_leader: val(6),
-            leader: val(7),
-            unit: val(11) || 'MOTOR',
-            profileUrl: val(13),
-            whatsapp: val(14) || '-',
-            face_descriptor: val(25) // Kolom Z
-          });
+          const cNik = idxNik !== -1 ? idxNik : 4;
+          const cReg = idxReg !== -1 ? idxReg : 3;
+          const cName = idxName !== -1 ? idxName : 5;
+          const cPos = idxPos !== -1 ? idxPos : 2;
+          const cWh = idxWh !== -1 ? idxWh : 1;
+          const cAmo = idxAmo !== -1 ? idxAmo : 0;
+          const cUnit = idxUnit !== -1 ? idxUnit : 11;
+          const cProf = idxProf !== -1 ? idxProf : 13;
+          const cWa = idxWa !== -1 ? idxWa : 14;
+          const cFace = idxFace !== -1 ? idxFace : 25;
+
+          const users = [];
+          for (const r of rows) {
+            const c = r.c || [];
+            const val = (idx) => (idx >= 0 && c[idx]) ? String(c[idx].f ?? c[idx].v ?? '').trim() : '';
+            let nik = val(cNik);
+            let reg = val(cReg);
+            if (nik && reg && !/^\d+$/.test(nik) && /^\d+$/.test(reg)) {
+              const tmp = nik; nik = reg; reg = tmp;
+            }
+            if (!nik || nik.toUpperCase() === 'NIK') continue;
+
+            users.push({
+              amo: val(cAmo),
+              wh: val(cWh),
+              position: val(cPos),
+              region: reg,
+              nik: nik,
+              name: val(cName) || reg,
+              unit: val(cUnit) || 'MOTOR',
+              profileUrl: val(cProf),
+              whatsapp: val(cWa) || '-',
+              face_descriptor: val(cFace)
+            });
+          }
+          if (users.length > 0) return users;
         }
-        if (users.length > 0) return users;
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
+
+    // Sumber B: Google Apps Script (?action=getOrgChart)
+    try {
+      const gsRes = await fetch(`${apiUrl}?action=getOrgChart&_t=${Date.now()}`);
+      const gsJson = await gsRes.json();
+      if (gsJson && gsJson.success && Array.isArray(gsJson.users) && gsJson.users.length > 0) {
+        return gsJson.users.map(u => ({
+          amo: u.amo || '',
+          wh: u.wh || '',
+          position: u.position || '',
+          region: u.region || '',
+          nik: String(u.nik || '').trim(),
+          name: u.name || u.region || '',
+          unit: u.unit || 'MOTOR',
+          profileUrl: u.profileUrl || u.photoUrl || '',
+          whatsapp: u.whatsapp || '-',
+          face_descriptor: u.face_descriptor || ''
+        }));
+      }
+    } catch (_) {}
+
+    // Sumber C: Cloudflare D1 (/api/org-structure)
+    try {
+      const d1Res = await fetch('https://ktng.asia/api/org-structure');
+      const d1Json = await d1Res.json();
+      const list = d1Json?.users || d1Json?.rows || [];
+      if (Array.isArray(list) && list.length > 0) {
+        return list.map(u => ({
+          amo: u.amo || '',
+          wh: u.wh || '',
+          position: u.position || '',
+          region: u.region || '',
+          nik: String(u.nik || '').trim(),
+          name: u.name_sr || u.name || u.region || '',
+          unit: u.unit || 'MOTOR',
+          profileUrl: u.profile_url || u.profileUrl || '',
+          whatsapp: u.sr_whatsapp || u.whatsapp || '-',
+          face_descriptor: u.face_descriptor || ''
+        }));
+      }
+    } catch (_) {}
+
     return [];
   };
 
@@ -139,7 +209,7 @@
     const cleanNik = String(nikInput || '').trim();
     if (!cleanNik) return null;
     const all = await window.fetchAllUsersWithFaceFromSheet();
-    return all.find(u => u.nik === cleanNik) || null;
+    return all.find(u => String(u.nik || '').trim() === cleanNik) || null;
   };
 
   // =========================================================================
@@ -166,7 +236,7 @@
             </div>
 
             <div id="faStatusEl" class="text-center text-xs font-bold text-amber-200 min-h-[36px] flex items-center justify-center px-2">
-              NIK valid, tetapi wajah belum terdaftar. Arahkan wajah ke kamera lalu tekan tombol di bawah.
+              NIK valid (${userRecord.name}), tetapi wajah belum terdaftar. Arahkan wajah ke kamera lalu tekan tombol di bawah.
             </div>
 
             <button type="button" id="faEnrollCaptureBtn" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold text-xs uppercase tracking-wider shadow cursor-pointer">
@@ -228,7 +298,7 @@
 
         const apiUrl = (typeof state !== 'undefined' && state.customApiUrl)
           ? state.customApiUrl
-          : 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
+          : FALLBACK_APPS_SCRIPT_URL;
 
         const res = await fetch(apiUrl, {
           method: 'POST',
@@ -301,7 +371,7 @@
     try {
       const allUsers = await window.fetchAllUsersWithFaceFromSheet();
       const candidates = targetNik
-        ? allUsers.filter(u => u.nik === targetNik)
+        ? allUsers.filter(u => String(u.nik || '').trim() === targetNik)
         : allUsers.filter(u => u.face_descriptor && u.face_descriptor.length > 50);
 
       if (targetNik && candidates.length === 0) {
@@ -311,7 +381,6 @@
       }
 
       if (targetNik && (!candidates[0].face_descriptor || candidates[0].face_descriptor.length < 50)) {
-        // NIK valid tapi belum punya database wajah -> alihkan ke Registrasi Wajah!
         stopFaceAuthCamera();
         window.openFirstTimeFaceEnrollmentModal(candidates[0], onMatchedSuccess);
         return;
@@ -323,7 +392,6 @@
         return;
       }
 
-      // Parse seluruh vektor wajah kandidat
       const parsedCandidates = [];
       for (const u of candidates) {
         try {

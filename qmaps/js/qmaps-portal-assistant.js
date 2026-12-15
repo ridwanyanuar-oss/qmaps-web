@@ -27,7 +27,7 @@
     try {
       window.speechSynthesis.cancel();
       const clean = String(text)
-        .replace(/[*#_`~]/g, '')
+        .replace(/[*#_`~{}[\]"]/g, '')
         .replace(/_Wh/gi, ' warehouse')
         .replace(/%EC/gi, 'persen E C')
         .replace(/%CM/gi, 'persen C M')
@@ -114,6 +114,26 @@ Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srLis
   // =========================================================================
   // 3. EXECUTOR TINDAKAN DASHBOARD (ACTION DISPATCHER)
   // =========================================================================
+  function normalizeWhOption(whRaw) {
+    if (!whRaw || Array.isArray(whRaw)) return 'ALL';
+    const up = String(whRaw).toUpperCase();
+    if (up.includes('ALL') || (up.includes('BANJARMASIN') && up.includes('BATULICIN'))) return 'ALL';
+    if (up.includes('BANJARMASIN')) return 'Banjarmasin_Wh';
+    if (up.includes('BATULICIN')) return 'Batulicin_Wh';
+    if (up.includes('HULU')) return 'Hulu Sungai_Wh';
+    return 'ALL';
+  }
+
+  function normalizeFamOption(famRaw) {
+    if (!famRaw) return 'ALL';
+    const up = String(famRaw).toUpperCase();
+    if (up.includes('JUARA')) return 'JUARA';
+    if (up.includes('ESSE')) return 'ESSE FAM';
+    if (up.includes('WIN')) return 'WIN FAM';
+    if (up.includes('CLIMAX')) return 'CLIMAX FAM';
+    return 'ALL';
+  }
+
   async function executePortalAction(action, params = {}) {
     switch (action) {
       case 'OPEN_MAP':
@@ -173,29 +193,37 @@ Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srLis
         if (typeof window.openSummaryReportDbView === 'function') {
           await window.openSummaryReportDbView();
         }
-        if (params.wh) {
-          const whEl = document.getElementById('sumDbFilterWh');
-          if (whEl) whEl.value = params.wh;
-        }
+
+        const whEl = document.getElementById('sumDbFilterWh');
+        if (whEl) whEl.value = normalizeWhOption(params.wh);
+
         if (params.ch) {
           const chEl = document.getElementById('sumDbFilterCh');
-          if (chEl) chEl.value = params.ch;
+          const chUp = String(params.ch).toUpperCase();
+          if (chEl) chEl.value = chUp.includes('NON') ? 'NON WS' : (chUp === 'WS' ? 'WS' : 'ALL');
         }
         if (params.factory) {
           const facEl = document.getElementById('sumDbFilterFactory');
-          if (facEl) facEl.value = params.factory;
+          const facUp = String(params.factory).toUpperCase();
+          if (facEl) facEl.value = facUp.includes('PARTNER') ? 'PARTNER' : (facUp.includes('TSPM') ? 'TSPM' : 'ALL');
         }
+
+        const nowWita = new Date(Date.now() + 8 * 3600000);
+        const todayIso = nowWita.toISOString().slice(0, 10);
+        const monthStartIso = `${todayIso.slice(0, 7)}-01`;
+
+        const sEl = document.getElementById('sumDbFilterStartDate');
+        const eEl = document.getElementById('sumDbFilterEndDate');
+        if (sEl) sEl.value = params.startDate || monthStartIso;
+        if (eEl) eEl.value = params.endDate || todayIso;
+
+        if (typeof window.onSumDbDateChanged === 'function') {
+          await window.onSumDbDateChanged();
+        }
+
         if (params.fam) {
           const famEl = document.getElementById('sumDbFilterFam');
-          if (famEl) famEl.value = params.fam;
-        }
-        if (params.startDate) {
-          const sEl = document.getElementById('sumDbFilterStartDate');
-          if (sEl) sEl.value = params.startDate;
-        }
-        if (params.endDate) {
-          const eEl = document.getElementById('sumDbFilterEndDate');
-          if (eEl) eEl.value = params.endDate;
+          if (famEl) famEl.value = normalizeFamOption(params.fam);
         }
         if (typeof window.onSumDbProductFilterChanged === 'function') {
           window.onSumDbProductFilterChanged();
@@ -204,7 +232,9 @@ Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srLis
           const brdEl = document.getElementById('sumDbFilterBrand');
           if (brdEl) brdEl.value = String(params.brand).toUpperCase();
         }
-        if (params.autoRun && typeof window.runSummaryReportDbAnalysis === 'function') {
+
+        const shouldRun = params.autoRun !== false;
+        if (shouldRun && typeof window.runSummaryReportDbAnalysis === 'function') {
           await window.runSummaryReportDbAnalysis();
         }
         break;
@@ -212,7 +242,8 @@ Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srLis
 
       case 'OPEN_CCTV':
         if (typeof window.openWarehouseCctvSession === 'function') {
-          await window.openWarehouseCctvSession(params.wh || '');
+          const whClean = normalizeWhOption(params.wh);
+          await window.openWarehouseCctvSession(whClean === 'ALL' ? '' : whClean);
         }
         break;
 
@@ -264,7 +295,72 @@ Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srLis
   }
 
   // =========================================================================
-  // 4. GENERATIVE AI CO-PILOT ENGINE (FULL REASONING + CONTEXT MEMORY)
+  // 4. SELF-HEALING JSON PARSER (ANTI RAW JSON LEAK)
+  // =========================================================================
+  function parseCoPilotPayload(rawPayload) {
+    if (rawPayload && typeof rawPayload === 'object') {
+      return {
+        action: rawPayload.action || 'NONE',
+        params: rawPayload.params || {},
+        reply: String(rawPayload.reply || 'Perintah dijalankan.')
+      };
+    }
+
+    const rawStr = String(rawPayload || '').trim();
+    const jsonMatch = rawStr.match(/\{[\s\S]*\}/);
+
+    if (jsonMatch) {
+      let candidate = jsonMatch[0];
+      // Perbaiki bug umum LLM saat menulis multiple string tanpa array: "wh":"A","B","C" -> "wh":"ALL"
+      candidate = candidate.replace(/"wh"\s*:\s*"[^"]*"(?:\s*,\s*"[^"]*")+/, '"wh":"ALL"');
+
+      try {
+        const parsed = JSON.parse(candidate);
+        return {
+          action: parsed.action || 'NONE',
+          params: parsed.params || {},
+          reply: String(parsed.reply || 'Perintah berhasil dijalankan.')
+        };
+      } catch (_) {
+        // Ekstraksi field via Regex jika JSON tetap terpotong/rusak
+        const actM = candidate.match(/"action"\s*:\s*"([A-Z0-9_]+)"/);
+        const repM = candidate.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+        const whM = candidate.match(/"wh"\s*:\s*"([^"]+)"/);
+        const chM = candidate.match(/"ch"\s*:\s*"([^"]+)"/);
+        const facM = candidate.match(/"factory"\s*:\s*"([^"]+)"/);
+        const famM = candidate.match(/"fam"\s*:\s*"([^"]+)"/);
+        const sDateM = candidate.match(/"startDate"\s*:\s*"(20\d{2}-\d{2}-\d{2})"/);
+        const eDateM = candidate.match(/"endDate"\s*:\s*"(20\d{2}-\d{2}-\d{2})"/);
+        const slideM = candidate.match(/"slideIdx"\s*:\s*(\d)/);
+        const metersM = candidate.match(/"meters"\s*:\s*(\d+)/);
+
+        if (actM || repM) {
+          return {
+            action: actM ? actM[1] : 'NONE',
+            params: {
+              wh: whM ? whM[1] : 'ALL',
+              ch: chM ? chM[1] : null,
+              factory: facM ? facM[1] : null,
+              fam: famM ? famM[1] : null,
+              startDate: sDateM ? sDateM[1] : null,
+              endDate: eDateM ? eDateM[1] : null,
+              slideIdx: slideM ? Number(slideM[1]) : undefined,
+              meters: metersM ? Number(metersM[1]) : undefined,
+              autoRun: true
+            },
+            reply: repM ? repM[1].replace(/\\"/g, '"') : 'Menampilkan data sesuai permintaan Anda.'
+          };
+        }
+      }
+    }
+
+    // Bersihkan jika masih ada sisa kurung JSON
+    const cleanFallback = rawStr.replace(/^\s*\{[\s\S]*?"reply"\s*:\s*"?/, '').replace(/"?\s*\}\s*$/, '').trim();
+    return { action: 'NONE', params: {}, reply: cleanFallback || 'Permintaan telah diproses.' };
+  }
+
+  // =========================================================================
+  // 5. GENERATIVE AI CO-PILOT ENGINE (FULL REASONING + CONTEXT MEMORY)
   // =========================================================================
   async function askGenerativeCoPilot(userText) {
     const liveContext = collectLivePortalContext();
@@ -273,7 +369,7 @@ Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srLis
       .map(m => `${m.sender === 'user' ? 'User' : 'Assistant'}: ${m.text}`)
       .join('\n');
 
-    const prompt = `Kamu adalah Q-MAPS AI Co-Pilot, asisten eksekutif yang cerdas, analitis, dan berpikir secara mandiri di dalam portal operasional Q-MAPS (distribusi rokok TSPM & Partner di Kalimantan Selatan & Tengah: Banjarmasin_Wh, Batulicin_Wh, Hulu Sungai_Wh).
+    const prompt = `Kamu adalah Q-MAPS AI Co-Pilot, asisten eksekutif cerdas di dalam portal distribusi Q-MAPS (Kalimantan Selatan & Tengah: Banjarmasin_Wh, Batulicin_Wh, Hulu Sungai_Wh).
 
 KONTEKS PORTAL SAAT INI (REAL-TIME):
 ${liveContext}
@@ -284,35 +380,20 @@ ${recentHistory}
 PERINTAH / PERTANYAAN TERBARU USER:
 "${userText}"
 
-TUGAS & ATURAN BERPIKIR:
-1. Pahami maksud user secara mendalam (baik berupa perintah mengendalikan dashboard, pertanyaan analisis bisnis/4C/SWOT/PDCA, maupun diskusi strategi lapangan).
-2. Jangan pernah menjawab dengan kalimat template kaku. Berikan analisis cerdas, tajam, dan relevan dengan konteks layar saat ini.
-3. Jika user meminta melihat chart, penjualan, laporan, atau analisis data (termasuk menyebut nama brand/FAM seperti ESSE, JUARA, WIN, CLIMAX, nama WH, atau waktu seperti "kemarin", "hari ini", "bulan ini"), gunakan action OPEN_SUMMARY_DB dengan parameter tanggal ISO (YYYY-MM-DD) yang sesuai dan set "autoRun": true (kecuali user secara spesifik meminta membuka "Sales Detail View", gunakan OPEN_SALES_DETAIL).
+ATURAN PENTING FORMAT OUTPUT:
+1. Jika user meminta melihat chart, penjualan, running rate, atau analisis data, gunakan action "OPEN_SUMMARY_DB" dengan "autoRun": true.
+2. Untuk nilai "wh": gunakan HANYA SATU string dari pilihan berikut: "ALL" (jika semua warehouse / all WH), "Banjarmasin_Wh", "Batulicin_Wh", atau "Hulu Sungai_Wh". DILARANG menulis beberapa nama WH dipisah koma!
+3. Untuk nilai "fam": gunakan HANYA SATU string dari pilihan berikut: "ALL", "ESSE FAM", "WIN FAM", "CLIMAX FAM", atau "JUARA".
 4. Daftar action valid:
-   - OPEN_MAP (kembali ke Live Map utama)
-   - LOCATE_GPS (fokus ke titik GPS user)
-   - SET_RADAR (params: {"meters": 500|1000|3000|5000|10000|50000|9999999})
-   - SET_MAP_LAYER (params: {"layer": "satellite"|"default"|"terrain"|"transit"|"biking"})
-   - OPEN_CUST_DB (buka Cust Detail Inquiry)
-   - OPEN_DEP_STOCK (buka Dep. Stock Status)
-   - OPEN_CM_EC (buka CM EC Report)
-   - OPEN_SALES_DETAIL (buka Sales Detail View)
-   - OPEN_DIST_DETAIL (buka Distribution Detail View)
-   - OPEN_PROGRAM_DETAIL (buka Program Detail View)
-   - OPEN_SUMMARY_DB (params: {"wh": "Banjarmasin_Wh"|"Batulicin_Wh"|"Hulu Sungai_Wh"|null, "ch": "WS"|"NON WS"|null, "factory": "TSPM"|"PARTNER"|null, "fam": "ESSE FAM"|"WIN FAM"|"CLIMAX FAM"|"JUARA"|null, "brand": null, "startDate": "YYYY-MM-DD"|null, "endDate": "YYYY-MM-DD"|null, "autoRun": true|false})
-   - OPEN_CCTV (params: {"wh": "Banjarmasin_Wh"|"Batulicin_Wh"|"Hulu Sungai_Wh"|""})
-   - OPEN_WORKFORCE_SIM (params: {"slideIdx": 0|1|2}) -> 0=Banjarmasin_Wh, 1=Batulicin_Wh, 2=Hulu Sungai_Wh
-   - OPEN_ORG_CHART (buka Organization Structure)
-   - OPEN_USER_MGMT (buka User Management)
-   - OPEN_PROFILE (buka Setting My Environment)
-   - SET_THEME_MODE (params: {"mode": "dark"|"light"})
-   - SET_THEME_COLOR (params: {"color": "blue"|"emerald"|"indigo"|"amber"|"rose"})
-   - SYNC_DATA (sinkronisasi GPS & data terbaru)
-   - FULLSCREEN (toggle layar penuh)
-   - NONE (jika user hanya bertanya, berdiskusi, atau meminta saran strategis tanpa perlu pindah menu)
+   - OPEN_MAP, LOCATE_GPS, SET_RADAR (params: {"meters": 500|1000|3000|5000|10000|50000|9999999}), SET_MAP_LAYER (params: {"layer": "satellite"|"default"|"terrain"|"transit"|"biking"})
+   - OPEN_CUST_DB, OPEN_DEP_STOCK, OPEN_CM_EC, OPEN_SALES_DETAIL, OPEN_DIST_DETAIL, OPEN_PROGRAM_DETAIL
+   - OPEN_SUMMARY_DB (params: {"wh": "ALL"|"Banjarmasin_Wh"|"Batulicin_Wh"|"Hulu Sungai_Wh", "ch": "ALL"|"WS"|"NON WS", "factory": "ALL"|"TSPM"|"PARTNER", "fam": "ALL"|"ESSE FAM"|"WIN FAM"|"CLIMAX FAM"|"JUARA", "startDate": "YYYY-MM-DD", "endDate": "YYYY-MM-DD", "autoRun": true})
+   - OPEN_CCTV (params: {"wh": ""|"Banjarmasin_Wh"|"Batulicin_Wh"|"Hulu Sungai_Wh"})
+   - OPEN_WORKFORCE_SIM (params: {"slideIdx": 0|1|2})
+   - OPEN_ORG_CHART, OPEN_USER_MGMT, OPEN_PROFILE, SET_THEME_MODE (params: {"mode": "dark"|"light"}), SYNC_DATA, FULLSCREEN, NONE
 
-5. Keluarkan HANYA JSON valid tanpa blok markdown \`\`\` dengan struktur:
-{"action":"NAMA_ACTION","params":{},"reply":"Jawaban cerdas dan natural dalam Bahasa Indonesia"}`;
+5. Keluarkan HANYA 1 baris JSON valid tanpa markdown:
+{"action":"NAMA_ACTION","params":{},"reply":"Jawaban singkat, luwes, dan natural dalam Bahasa Indonesia"}`;
 
     const res = await fetch('/api/smallville-chat', {
       method: 'POST',
@@ -326,35 +407,11 @@ TUGAS & ATURAN BERPIKIR:
     }
 
     const data = await res.json();
-    const rawPayload = data?.reply;
-
-    // Jika server mengembalikan objek JSON langsung
-    if (rawPayload && typeof rawPayload === 'object') {
-      return {
-        action: rawPayload.action || 'NONE',
-        params: rawPayload.params || {},
-        reply: String(rawPayload.reply || 'Perintah dijalankan.')
-      };
-    }
-
-    const rawStr = String(rawPayload || '').trim();
-    const jsonMatch = rawStr.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      try {
-        const parsed = JSON.parse(jsonMatch[0]);
-        return {
-          action: parsed.action || 'NONE',
-          params: parsed.params || {},
-          reply: String(parsed.reply || rawStr)
-        };
-      } catch (_) {}
-    }
-
-    return { action: 'NONE', params: {}, reply: rawStr || 'Permintaan diproses.' };
+    return parseCoPilotPayload(data?.reply);
   }
 
   // =========================================================================
-  // 5. UI FLOATING ASSISTANT WIDGET
+  // 6. UI FLOATING ASSISTANT WIDGET
   // =========================================================================
   function injectQmapsAssistantWidget() {
     if (document.getElementById('qmapsPortalAssistantRoot')) return;
@@ -461,9 +518,7 @@ TUGAS & ATURAN BERPIKIR:
         await executePortalAction(result.action, result.params || {});
       }
 
-      const replyText = typeof result?.reply === 'string'
-        ? result.reply
-        : JSON.stringify(result?.reply || 'Permintaan telah diproses.');
+      const replyText = result?.reply || 'Permintaan telah diproses.';
       astState.messages.push({ sender: 'bot', text: replyText });
       renderAssistantMessages();
       speakAssistantText(replyText);

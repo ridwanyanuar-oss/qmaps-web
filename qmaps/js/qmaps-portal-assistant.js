@@ -311,7 +311,6 @@ Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srLis
 
     if (jsonMatch) {
       let candidate = jsonMatch[0];
-      // Perbaiki bug umum LLM saat menulis multiple string tanpa array: "wh":"A","B","C" -> "wh":"ALL"
       candidate = candidate.replace(/"wh"\s*:\s*"[^"]*"(?:\s*,\s*"[^"]*")+/, '"wh":"ALL"');
 
       try {
@@ -322,7 +321,6 @@ Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srLis
           reply: String(parsed.reply || 'Perintah berhasil dijalankan.')
         };
       } catch (_) {
-        // Ekstraksi field via Regex jika JSON tetap terpotong/rusak
         const actM = candidate.match(/"action"\s*:\s*"([A-Z0-9_]+)"/);
         const repM = candidate.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
         const whM = candidate.match(/"wh"\s*:\s*"([^"]+)"/);
@@ -354,7 +352,6 @@ Status Live Map: Total ${outletCount} outlet terdaftar, ${srOnline} dari ${srLis
       }
     }
 
-    // Bersihkan jika masih ada sisa kurung JSON
     const cleanFallback = rawStr.replace(/^\s*\{[\s\S]*?"reply"\s*:\s*"?/, '').replace(/"?\s*\}\s*$/, '').trim();
     return { action: 'NONE', params: {}, reply: cleanFallback || 'Permintaan telah diproses.' };
   }
@@ -411,54 +408,62 @@ ATURAN PENTING FORMAT OUTPUT:
   }
 
   // =========================================================================
-  // 6. UI FLOATING ASSISTANT WIDGET
+  // 6. UI ASSISTANT WIDGET (TOMBOL MENEMPEL DI SAMPING LIGHT/DARK BAR BAWAH)
   // =========================================================================
   function injectQmapsAssistantWidget() {
-    if (document.getElementById('qmapsPortalAssistantRoot')) return;
+    // 1. Pasang tombol AI Co-Pilot tepat di samping tombol Light/Dark (#quickThemeSwitchBtn)
+    const themeBtn = document.getElementById('quickThemeSwitchBtn');
+    if (themeBtn && !document.getElementById('qmapsAstToolbarBtn')) {
+      const barBtn = document.createElement('button');
+      barBtn.id = 'qmapsAstToolbarBtn';
+      barBtn.type = 'button';
+      barBtn.title = 'Buka Q-MAPS AI Co-Pilot';
+      barBtn.onclick = () => window.toggleQmapsAssistantPanel();
+      barBtn.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#0F294A] to-[#0284C7] hover:from-[#1E3A5F] hover:to-[#0369A1] border border-sky-300/70 text-white font-extrabold text-[9.5px] shadow-xs cursor-pointer transition';
+      barBtn.innerHTML = `<span class="text-[11px] leading-none">🤖</span><span>AI Co-Pilot</span>`;
+      themeBtn.insertAdjacentElement('afterend', barBtn);
+    }
 
-    const wrapper = document.createElement('div');
-    wrapper.id = 'qmapsPortalAssistantRoot';
-    wrapper.className = 'fixed bottom-12 md:bottom-8 right-3 z-[9500] flex flex-col items-end gap-2 font-sans';
-    wrapper.innerHTML = `
-      <div id="qmapsAstPanel" class="hidden w-80 sm:w-96 bg-slate-950/95 backdrop-blur-xl border border-sky-400/50 rounded-md shadow-2xl overflow-hidden flex-col text-slate-100">
-        <div class="bg-gradient-to-r from-[#0F294A] via-[#1E3A5F] to-[#0F294A] px-3 py-2 border-b border-sky-500/30 flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-            <div>
-              <div class="text-[11px] font-black text-white tracking-wide">Q-MAPS AI CO-PILOT</div>
-              <div class="text-[8.5px] text-sky-300">Generative Reasoning &amp; Portal Control</div>
+    // 2. Pasang panel popup chat di atas bottom status bar (tidak menutupi grafik/bar bawah)
+    if (!document.getElementById('qmapsPortalAssistantRoot')) {
+      const wrapper = document.createElement('div');
+      wrapper.id = 'qmapsPortalAssistantRoot';
+      wrapper.className = 'fixed bottom-12 md:bottom-9 right-3 z-[9500] flex flex-col items-end gap-2 font-sans';
+      wrapper.innerHTML = `
+        <div id="qmapsAstPanel" class="hidden w-80 sm:w-96 bg-slate-950/95 backdrop-blur-xl border border-sky-400/50 rounded-md shadow-2xl overflow-hidden flex-col text-slate-100">
+          <div class="bg-gradient-to-r from-[#0F294A] via-[#1E3A5F] to-[#0F294A] px-3 py-2 border-b border-sky-500/30 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <div>
+                <div class="text-[11px] font-black text-white tracking-wide">Q-MAPS AI CO-PILOT</div>
+                <div class="text-[8.5px] text-sky-300">Generative Reasoning &amp; Portal Control</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" id="qmapsAstVoiceToggle" onclick="toggleQmapsAssistantVoice()" title="Suara Jawaban Asisten"
+                class="px-1.5 py-0.5 rounded-xs bg-white/15 hover:bg-white/25 text-[9px] font-bold text-amber-300 cursor-pointer">🔊 ON</button>
+              <button type="button" onclick="toggleQmapsAssistantPanel(false)"
+                class="w-5 h-5 rounded-xs bg-rose-600/80 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer">✕</button>
             </div>
           </div>
-          <div class="flex items-center gap-1">
-            <button type="button" id="qmapsAstVoiceToggle" onclick="toggleQmapsAssistantVoice()" title="Suara Jawaban Asisten"
-              class="px-1.5 py-0.5 rounded-xs bg-white/15 hover:bg-white/25 text-[9px] font-bold text-amber-300 cursor-pointer">🔊 ON</button>
-            <button type="button" onclick="toggleQmapsAssistantPanel(false)"
-              class="w-5 h-5 rounded-xs bg-rose-600/80 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer">✕</button>
+
+          <div id="qmapsAstMessages" class="h-72 overflow-y-auto p-2.5 space-y-2 text-[10.5px]"></div>
+
+          <div class="p-2 bg-slate-900 border-t border-slate-800 flex items-center gap-1.5">
+            <button type="button" id="qmapsAstMicBtn" onclick="startQmapsAssistantMic()" title="Bicara Perintah via Mikrofon"
+              class="w-7 h-7 rounded-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 flex items-center justify-center text-xs cursor-pointer shrink-0">🎤</button>
+            <input type="text" id="qmapsAstInput" onkeyup="if(event.key==='Enter') sendQmapsAssistantCommand()"
+              placeholder="Diskusi data atau beri perintah bebas..."
+              class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xs text-white text-[10.5px] focus:outline-none focus:border-sky-400" />
+            <button type="button" id="qmapsAstSendBtn" onclick="sendQmapsAssistantCommand()"
+              class="px-3 py-1.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[10.5px] rounded-xs cursor-pointer shrink-0">Kirim</button>
           </div>
         </div>
+      `;
 
-        <div id="qmapsAstMessages" class="h-72 overflow-y-auto p-2.5 space-y-2 text-[10.5px]"></div>
-
-        <div class="p-2 bg-slate-900 border-t border-slate-800 flex items-center gap-1.5">
-          <button type="button" id="qmapsAstMicBtn" onclick="startQmapsAssistantMic()" title="Bicara Perintah via Mikrofon"
-            class="w-7 h-7 rounded-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 text-amber-300 flex items-center justify-center text-xs cursor-pointer shrink-0">🎤</button>
-          <input type="text" id="qmapsAstInput" onkeyup="if(event.key==='Enter') sendQmapsAssistantCommand()"
-            placeholder="Diskusi data atau beri perintah bebas..."
-            class="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-xs text-white text-[10.5px] focus:outline-none focus:border-sky-400" />
-          <button type="button" id="qmapsAstSendBtn" onclick="sendQmapsAssistantCommand()"
-            class="px-3 py-1.5 bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[10.5px] rounded-xs cursor-pointer shrink-0">Kirim</button>
-        </div>
-      </div>
-
-      <button type="button" onclick="toggleQmapsAssistantPanel()" title="Buka Q-MAPS AI Co-Pilot"
-        class="px-3 py-2 rounded-full bg-gradient-to-r from-[#0F294A] to-[#0284C7] hover:from-[#1E3A5F] hover:to-[#0369A1] text-white border border-sky-300/60 shadow-[0_6px_20px_rgba(2,132,199,0.45)] flex items-center gap-2 cursor-pointer transition">
-        <span class="text-sm">🤖</span>
-        <span class="text-[10.5px] font-extrabold tracking-wide">AI Co-Pilot</span>
-      </button>
-    `;
-
-    document.body.appendChild(wrapper);
-    renderAssistantMessages();
+      document.body.appendChild(wrapper);
+      renderAssistantMessages();
+    }
   }
 
   function renderAssistantMessages() {

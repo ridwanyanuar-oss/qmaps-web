@@ -18,7 +18,7 @@
   let sharedAudioCtx = null;
 
   // =========================================================================
-  // 0. CSS ANIMASI LASER SCANNER & HUD BIOMETRIK
+  // 0. CSS ANIMASI LASER SCANNER, HUD BIOMETRIK & UKURAN HAMPIR FULLSCREEN
   // =========================================================================
   function injectBiometricScannerStyles() {
     if (document.getElementById('qmapsBiometricHudStyles')) return;
@@ -33,8 +33,39 @@
         100% { top: 6%; opacity: 0.2; }
       }
       @keyframes qmapsHudPulse {
-        0%, 100% { box-shadow: 0 0 22px rgba(56, 189, 248, 0.35), inset 0 0 18px rgba(56, 189, 248, 0.25); }
-        50%      { box-shadow: 0 0 38px rgba(56, 189, 248, 0.75), inset 0 0 28px rgba(56, 189, 248, 0.45); }
+        0%, 100% { box-shadow: 0 0 28px rgba(56, 189, 248, 0.4), inset 0 0 22px rgba(56, 189, 248, 0.25); }
+        50%      { box-shadow: 0 0 52px rgba(56, 189, 248, 0.85), inset 0 0 34px rgba(56, 189, 248, 0.5); }
+      }
+      .qmaps-face-modal-card {
+        width: 96vw;
+        max-width: 96vw;
+        height: 94vh;
+        max-height: 94vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .qmaps-face-modal-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding: 16px;
+      }
+      .qmaps-hud-circle {
+        position: relative;
+        width: min(82vw, 66vh);
+        height: min(82vw, 66vh);
+        border-radius: 9999px;
+        overflow: hidden;
+        background: #000000;
+        flex-shrink: 0;
+      }
+      .qmaps-hud-circle-enroll {
+        width: min(76vw, 56vh);
+        height: min(76vw, 56vh);
       }
       .qmaps-laser-beam {
         position: absolute;
@@ -51,7 +82,7 @@
         background-image:
           linear-gradient(rgba(56, 189, 248, 0.12) 1px, transparent 1px),
           linear-gradient(90deg, rgba(56, 189, 248, 0.12) 1px, transparent 1px);
-        background-size: 18px 18px;
+        background-size: 24px 24px;
       }
       .qmaps-hud-ring-active {
         animation: qmapsHudPulse 1.8s ease-in-out infinite;
@@ -103,16 +134,13 @@
       playTone(440, 0.00, 0.14, 0.08, 'triangle', 880);
       playTone(660, 0.12, 0.18, 0.09, 'sine', 1120);
     } else if (type === 'tick') {
-      // Efek sonar lembut setiap siklus scan kamera
       playTone(920, 0.00, 0.08, 0.045, 'sine', 1240);
     } else if (type === 'granted') {
-      // Efek suara akses diterima
       playTone(523.25, 0.00, 0.16, 0.11, 'triangle');
       playTone(659.25, 0.09, 0.18, 0.12, 'triangle');
       playTone(783.99, 0.18, 0.22, 0.13, 'triangle');
       playTone(1046.50, 0.28, 0.42, 0.15, 'sine');
     } else if (type === 'denied') {
-      // Efek suara akses ditolak / scan gagal
       playTone(260, 0.00, 0.22, 0.12, 'sawtooth', 170);
       playTone(210, 0.24, 0.32, 0.13, 'sawtooth', 130);
     }
@@ -131,7 +159,7 @@
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = 'en-US';
         utter.rate = options.rate || 0.98;
-        utter.pitch = options.pitch || 0.92; // Sedikit rendah agar terdengar seperti sistem AI
+        utter.pitch = options.pitch || 0.92;
         utter.volume = 1.0;
 
         const voices = window.speechSynthesis.getVoices();
@@ -149,7 +177,6 @@
 
         utter.onend = done;
         utter.onerror = done;
-        // Pengaman timeout jika browser memblokir event onend
         setTimeout(done, Math.max(1800, text.length * 75));
         window.speechSynthesis.speak(utter);
       } catch (_) {
@@ -355,7 +382,7 @@
   };
 
   // =========================================================================
-  // 4A. MODAL REGISTRASI WAJAH PERTAMA KALI (NIK VALID BELUM PUNYA WAJAH)
+  // 4A. MODAL REGISTRASI WAJAH PERTAMA KALI (HAMPIR FULLSCREEN)
   // =========================================================================
   window.openFirstTimeFaceEnrollmentModal = async function (userRecord, onEnrolledSuccess) {
     injectBiometricScannerStyles();
@@ -364,29 +391,29 @@
     speakBotVoice('Verifying your credential. Scanning face. Please look directly at the camera.');
 
     const modalHtml = `
-      <div id="qmapsFaceAuthModal" class="fixed inset-0 z-[2147483645] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 font-sans">
-        <div class="w-full max-w-sm rounded-2xl bg-slate-900 border border-amber-400/50 shadow-2xl overflow-hidden text-white">
-          <div class="px-4 py-3 bg-gradient-to-r from-slate-900 via-[#1E3A5F] to-slate-900 border-b border-white/10 flex items-center justify-between">
+      <div id="qmapsFaceAuthModal" class="fixed inset-0 z-[2147483645] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2 font-sans">
+        <div class="qmaps-face-modal-card rounded-2xl bg-slate-900 border border-amber-400/50 shadow-2xl overflow-hidden text-white">
+          <div class="px-5 py-3 bg-gradient-to-r from-slate-900 via-[#1E3A5F] to-slate-900 border-b border-white/10 flex items-center justify-between shrink-0">
             <div>
-              <div class="text-xs font-extrabold tracking-wider uppercase text-amber-300">Registrasi Wajah Wajib</div>
-              <div class="text-[10px] text-slate-300">${userRecord.name} • NIK: <strong>${userRecord.nik}</strong></div>
+              <div class="text-sm font-extrabold tracking-wider uppercase text-amber-300">Registrasi Wajah Wajib</div>
+              <div class="text-xs text-slate-300">${userRecord.name} • NIK: <strong>${userRecord.nik}</strong></div>
             </div>
-            <button type="button" onclick="closeQmapsFaceAuthModal()" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button>
+            <button type="button" onclick="closeQmapsFaceAuthModal()" class="w-9 h-9 rounded-lg bg-white/10 hover:bg-rose-500 text-white text-sm font-bold cursor-pointer">✕</button>
           </div>
 
-          <div class="p-4 flex flex-col items-center space-y-3">
-            <div id="faHudCircle" class="relative w-56 h-56 rounded-full overflow-hidden border-4 border-amber-400/85 qmaps-hud-ring-active bg-black">
+          <div class="qmaps-face-modal-body">
+            <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-amber-400/85 qmaps-hud-ring-active">
               <video id="faVideoEl" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
               <canvas id="faCanvasEl" class="hidden w-full h-full object-cover"></canvas>
               <div class="qmaps-scan-grid pointer-events-none absolute inset-0"></div>
               <div id="faLaserBeam" class="qmaps-laser-beam"></div>
             </div>
 
-            <div id="faStatusEl" class="text-center text-xs font-bold text-amber-200 min-h-[38px] flex items-center justify-center px-2">
+            <div id="faStatusEl" class="text-center text-sm font-bold text-amber-200 min-h-[40px] flex items-center justify-center px-3 max-w-xl">
               Verifying Your Credential... Scanning face. Please look directly at the camera.
             </div>
 
-            <button type="button" id="faEnrollCaptureBtn" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold text-xs uppercase tracking-wider shadow cursor-pointer">
+            <button type="button" id="faEnrollCaptureBtn" class="w-full max-w-md py-3.5 px-6 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold text-sm uppercase tracking-wider shadow cursor-pointer shrink-0">
               📸 DAFTARKAN WAJAH &amp; MASUK
             </button>
           </div>
@@ -403,7 +430,7 @@
 
     try {
       const [stream] = await Promise.all([
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 480, height: 480 }, audio: false }),
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }),
         window.initQmapsFaceModels()
       ]);
       activeCamStream = stream;
@@ -412,7 +439,7 @@
     } catch (err) {
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');
-      statusEl.className = 'text-center text-xs font-bold text-rose-400 min-h-[38px] flex items-center justify-center';
+      statusEl.className = 'text-center text-sm font-bold text-rose-400 min-h-[40px] flex items-center justify-center px-3 max-w-xl';
       statusEl.textContent = 'Kamera gagal diakses: ' + (err?.message || 'Izinkan akses kamera');
       captureBtn.disabled = true;
       return;
@@ -424,7 +451,7 @@
       playBiometricSfx('tick');
       statusEl.textContent = 'Scanning face. Please look directly at the camera...';
 
-      const w = videoEl.videoWidth || 480;
+      const w = videoEl.videoWidth || 640;
       const h = videoEl.videoHeight || 480;
       canvasEl.width = w;
       canvasEl.height = h;
@@ -438,8 +465,8 @@
         if (!scan.valid) {
           playBiometricSfx('denied');
           speakBotVoice('Scan failed. Please adjust your position and try again.');
-          if (hudCircle) hudCircle.className = 'relative w-56 h-56 rounded-full overflow-hidden border-4 border-rose-500 bg-black';
-          statusEl.className = 'text-center text-xs font-bold text-rose-400 min-h-[38px] flex items-center justify-center';
+          if (hudCircle) hudCircle.className = 'qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-rose-500';
+          statusEl.className = 'text-center text-sm font-bold text-rose-400 min-h-[40px] flex items-center justify-center px-3 max-w-xl';
           statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
           captureBtn.disabled = false;
           captureBtn.textContent = '📸 COBA DAFTARKAN ULANG';
@@ -448,8 +475,8 @@
 
         const photoBase64 = canvasEl.toDataURL('image/jpeg', 0.85);
         playBiometricSfx('granted');
-        if (hudCircle) hudCircle.className = 'relative w-56 h-56 rounded-full overflow-hidden border-4 border-emerald-400 shadow-[0_0_32px_rgba(16,185,129,0.65)] bg-black';
-        statusEl.className = 'text-center text-xs font-extrabold text-emerald-300 min-h-[38px] flex items-center justify-center';
+        if (hudCircle) hudCircle.className = 'qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-emerald-400 shadow-[0_0_45px_rgba(16,185,129,0.75)]';
+        statusEl.className = 'text-center text-sm font-extrabold text-emerald-300 min-h-[40px] flex items-center justify-center px-3 max-w-xl';
         statusEl.textContent = 'Face recognized. Identity verified. Access granted. Welcome back, To The Q-maps System';
 
         const voicePromise = speakBotVoice(
@@ -484,7 +511,7 @@
       } catch (err) {
         playBiometricSfx('denied');
         speakBotVoice('Scan failed. Please adjust your position and try again.');
-        statusEl.className = 'text-center text-xs font-bold text-rose-400 min-h-[38px] flex items-center justify-center';
+        statusEl.className = 'text-center text-sm font-bold text-rose-400 min-h-[40px] flex items-center justify-center px-3 max-w-xl';
         statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
         captureBtn.disabled = false;
         captureBtn.textContent = '📸 COBA LAGI';
@@ -493,7 +520,7 @@
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH DENGAN EFEK LASER + SUARA BOT
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (HAMPIR FULLSCREEN + LASER + SUARA BOT)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();
@@ -504,28 +531,28 @@
     speakBotVoice('Verifying your credential. Scanning face. Please look directly at the camera.');
 
     const modalHtml = `
-      <div id="qmapsFaceAuthModal" class="fixed inset-0 z-[2147483645] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 font-sans">
-        <div class="w-full max-w-sm rounded-2xl bg-slate-900 border border-sky-400/50 shadow-2xl overflow-hidden text-white">
-          <div class="px-4 py-3 bg-gradient-to-r from-slate-900 via-[#1E3A5F] to-slate-900 border-b border-white/10 flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="text-base">🤳</span>
+      <div id="qmapsFaceAuthModal" class="fixed inset-0 z-[2147483645] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2 font-sans">
+        <div class="qmaps-face-modal-card rounded-2xl bg-slate-900 border border-sky-400/50 shadow-2xl overflow-hidden text-white">
+          <div class="px-5 py-3 bg-gradient-to-r from-slate-900 via-[#1E3A5F] to-slate-900 border-b border-white/10 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2.5">
+              <span class="text-lg">🤳</span>
               <div>
-                <div class="text-xs font-extrabold tracking-wider uppercase text-sky-300">FACE BIOMETRIC LOGIN</div>
-                <div class="text-[10px] text-slate-300">${targetNik ? 'Verifikasi NIK: ' + targetNik : 'Biometric Face Scanner'}</div>
+                <div class="text-sm font-extrabold tracking-wider uppercase text-sky-300">FACE BIOMETRIC LOGIN</div>
+                <div class="text-xs text-slate-300">${targetNik ? 'Verifikasi NIK: ' + targetNik : 'Biometric Face Scanner'}</div>
               </div>
             </div>
-            <button type="button" onclick="closeQmapsFaceAuthModal()" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button>
+            <button type="button" onclick="closeQmapsFaceAuthModal()" class="w-9 h-9 rounded-lg bg-white/10 hover:bg-rose-500 text-white text-sm font-bold cursor-pointer">✕</button>
           </div>
 
-          <div class="p-4 flex flex-col items-center space-y-3">
-            <div id="faHudCircle" class="relative w-56 h-56 rounded-full overflow-hidden border-4 border-sky-400/90 qmaps-hud-ring-active bg-black">
+          <div class="qmaps-face-modal-body">
+            <div id="faHudCircle" class="qmaps-hud-circle border-4 border-sky-400/90 qmaps-hud-ring-active">
               <video id="faVideoEl" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
               <div class="qmaps-scan-grid pointer-events-none absolute inset-0"></div>
               <div id="faLaserBeam" class="qmaps-laser-beam"></div>
-              <div class="pointer-events-none absolute inset-2 rounded-full border-2 border-dashed border-amber-300/80 animate-spin" style="animation-duration:8s;"></div>
+              <div class="pointer-events-none absolute inset-3 rounded-full border-2 border-dashed border-amber-300/80 animate-spin" style="animation-duration:8s;"></div>
             </div>
 
-            <div id="faStatusEl" class="text-center text-xs font-bold text-sky-200 min-h-[38px] flex items-center justify-center px-2">
+            <div id="faStatusEl" class="text-center text-sm font-bold text-sky-200 min-h-[40px] flex items-center justify-center px-3 max-w-xl">
               Verifying Your Credential...
             </div>
           </div>
@@ -548,7 +575,7 @@
       if (targetNik && candidates.length === 0) {
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
-        statusEl.className = 'text-center text-xs font-bold text-rose-400 min-h-[38px] flex items-center justify-center';
+        statusEl.className = 'text-center text-sm font-bold text-rose-400 min-h-[40px] flex items-center justify-center px-3 max-w-xl';
         statusEl.textContent = 'Face not recognized. Access denied.';
         return;
       }
@@ -562,7 +589,7 @@
       if (candidates.length === 0) {
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
-        statusEl.className = 'text-center text-xs font-bold text-amber-300 min-h-[38px] flex items-center justify-center';
+        statusEl.className = 'text-center text-sm font-bold text-amber-300 min-h-[40px] flex items-center justify-center px-3 max-w-xl';
         statusEl.textContent = 'Belum ada akun yang mendaftarkan wajah. Masukkan NIK untuk registrasi awal.';
         return;
       }
@@ -579,7 +606,7 @@
 
       statusEl.textContent = 'Scanning face. Please look directly at the camera.';
       const [stream] = await Promise.all([
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 480, height: 480 }, audio: false }),
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }),
         window.initQmapsFaceModels()
       ]);
       activeCamStream = stream;
@@ -614,9 +641,9 @@
             playBiometricSfx('granted');
             if (laserBeam) laserBeam.style.display = 'none';
             if (hudCircle) {
-              hudCircle.className = 'relative w-56 h-56 rounded-full overflow-hidden border-4 border-emerald-400 shadow-[0_0_35px_rgba(16,185,129,0.75)] bg-black';
+              hudCircle.className = 'qmaps-hud-circle border-4 border-emerald-400 shadow-[0_0_45px_rgba(16,185,129,0.75)]';
             }
-            statusEl.className = 'text-center text-xs font-extrabold text-emerald-400 min-h-[38px] flex items-center justify-center px-2';
+            statusEl.className = 'text-center text-sm font-extrabold text-emerald-400 min-h-[40px] flex items-center justify-center px-3 max-w-xl';
             statusEl.textContent = 'Face recognized. Identity verified. Access granted. Welcome back, To The Q-maps System';
 
             await speakBotVoice(
@@ -634,9 +661,9 @@
           playBiometricSfx('denied');
           if (laserBeam) laserBeam.style.display = 'none';
           if (hudCircle) {
-            hudCircle.className = 'relative w-56 h-56 rounded-full overflow-hidden border-4 border-rose-500 shadow-[0_0_32px_rgba(239,68,68,0.65)] bg-black';
+            hudCircle.className = 'qmaps-hud-circle border-4 border-rose-500 shadow-[0_0_45px_rgba(239,68,68,0.65)]';
           }
-          statusEl.className = 'text-center text-xs font-extrabold text-rose-400 min-h-[38px] flex items-center justify-center px-2';
+          statusEl.className = 'text-center text-sm font-extrabold text-rose-400 min-h-[40px] flex items-center justify-center px-3 max-w-xl';
 
           if (detectedAnyHumanFace) {
             statusEl.textContent = 'Face not recognized. Access denied.';
@@ -656,7 +683,7 @@
     } catch (err) {
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');
-      statusEl.className = 'text-center text-xs font-bold text-rose-400 min-h-[38px] flex items-center justify-center';
+      statusEl.className = 'text-center text-sm font-bold text-rose-400 min-h-[40px] flex items-center justify-center px-3 max-w-xl';
       statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
     }
   };

@@ -252,7 +252,6 @@
         top: 76%;
         animation: qmapsCueVertical 0.95s ease-in-out infinite;
       }
-      .qmaps-direction-cue.cue-blink,
       .qmaps-direction-cue.cue-center {
         top: 42%;
         animation: qmapsCueVertical 0.95s ease-in-out infinite;
@@ -564,16 +563,8 @@
   }
 
   // =========================================================================
-  // 0D. HELPER ANTI-SPOOFING: 1 TANTANGAN ACAK & PANAH ARAH KAMERA
+  // 0D. HELPER ANTI-SPOOFING: 1 TANTANGAN ACAK (TANPA KEDIP) & PANAH ARAH
   // =========================================================================
-  function getEyeAspectRatio(pts, eyeIdx) {
-    const dist = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
-    const v1 = dist(eyeIdx[1], eyeIdx[5]);
-    const v2 = dist(eyeIdx[2], eyeIdx[4]);
-    const h = dist(eyeIdx[0], eyeIdx[3]) || 1;
-    return (v1 + v2) / (2 * h);
-  }
-
   function getMouthOpenRatio(pts) {
     const dist = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
     const innerH = dist(62, 66);
@@ -590,7 +581,6 @@
 
   function createRandomLivenessChallenges() {
     const pool = [
-      { id: 'BLINK',      label: 'KEDIPKAN MATA',          voice: 'Blink your eyes.' },
       { id: 'MOUTH',      label: 'BUKA MULUT SEBENTAR',    voice: 'Open your mouth.' },
       { id: 'TURN_LEFT',  label: 'TOLEH SEDIKIT KE KIRI',  voice: 'Turn slightly left.' },
       { id: 'TURN_RIGHT', label: 'TOLEH SEDIKIT KE KANAN', voice: 'Turn slightly right.' }
@@ -613,7 +603,6 @@
       TURN_LEFT:  { cls: 'cue-left',   icon: '⬅', text: 'KIRI' },
       TURN_RIGHT: { cls: 'cue-right',  icon: '➡', text: 'KANAN' },
       MOUTH:      { cls: 'cue-mouth',  icon: '↕', text: 'BUKA MULUT' },
-      BLINK:      { cls: 'cue-blink',  icon: '◎', text: 'KEDIP' },
       STRAIGHT:   { cls: 'cue-center', icon: '◉', text: 'HADAP LURUS' }
     };
     const cfg = map[mode] || map.STRAIGHT;
@@ -1313,11 +1302,10 @@
       videoEl.srcObject = stream;
       await videoEl.play();
 
-      // State Anti-Spoofing 1 Langkah Acak (Tanpa Batas Waktu)
+      // State Anti-Spoofing 1 Langkah Acak (Tanpa Kedip & Tanpa Batas Waktu)
       const challenges = createRandomLivenessChallenges();
       let challengeIdx = 0;
       let baselineYaw = null;
-      let eyeWasClosed = false;
       let livenessPassed = false;
       let lastSpokenStep = -1;
 
@@ -1395,7 +1383,6 @@
             const activeChallenge = challenges[challengeIdx];
             if (baselineYaw === null) {
               baselineYaw = getMirroredYawOffset(scan.landmarks);
-              eyeWasClosed = false;
             }
 
             if (lastSpokenStep !== challengeIdx) {
@@ -1412,19 +1399,12 @@
             statusEl.textContent = 'ANTI-SPOOFING ACTIVE // IKUTI ARAH PANAH & INSTRUKSI';
 
             // Evaluasi aksi sesuai tantangan acak aktif
-            const avgEar = (
-              getEyeAspectRatio(scan.landmarks, [36,37,38,39,40,41]) +
-              getEyeAspectRatio(scan.landmarks, [42,43,44,45,46,47])
-            ) / 2;
             const mouthRatio = getMouthOpenRatio(scan.landmarks);
             const yaw = getMirroredYawOffset(scan.landmarks);
             const yawDelta = yaw - baselineYaw;
 
             let stepCompleted = false;
-            if (activeChallenge.id === 'BLINK') {
-              if (avgEar < 0.21) eyeWasClosed = true;
-              if (eyeWasClosed && avgEar > 0.24) stepCompleted = true;
-            } else if (activeChallenge.id === 'MOUTH') {
+            if (activeChallenge.id === 'MOUTH') {
               if (mouthRatio > 0.28) stepCompleted = true;
             } else if (activeChallenge.id === 'TURN_LEFT') {
               if (yawDelta < -0.075) stepCompleted = true;
@@ -1435,7 +1415,6 @@
             if (stepCompleted) {
               playBiometricSfx('lock');
               challengeIdx++;
-              eyeWasClosed = false;
               baselineYaw = null;
               setTelemetryChip('faChipLive', 'is-ok', 'LIVENESS: OK');
 

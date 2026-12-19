@@ -10,7 +10,7 @@
   const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
   const FALLBACK_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
   const MATCH_THRESHOLD = 0.45;
-  const LIVENESS_STEP_TIMEOUT_MS = 6000;
+  const LIVENESS_STEP_TIMEOUT_MS = 12000;
 
   // Path langsung ke qmaps/xray-skull.png (sejajar dengan index.html)
   const XRAY_SKULL_IMG_URL = 'xray-skull.png';
@@ -36,7 +36,7 @@
   let resizeHandlerRef = null;
 
   // =========================================================================
-  // 0. CSS MICRO SCANNING SYSTEM, CHROMIUM REACTOR & X-RAY BONE HUD
+  // 0. CSS MICRO SCANNING SYSTEM, CHROMIUM REACTOR, X-RAY & DIRECTION CUE
   // =========================================================================
   function injectBiometricScannerStyles() {
     if (document.getElementById('qmapsBiometricHudStyles')) return;
@@ -73,6 +73,18 @@
       @keyframes qmapsSpinCCW {
         0%   { transform: rotate(360deg); }
         100% { transform: rotate(0deg); }
+      }
+      @keyframes qmapsCueLeft {
+        0%, 100% { transform: translate(-50%, -50%) translateX(8px); opacity: 0.75; }
+        50%      { transform: translate(-50%, -50%) translateX(-14px); opacity: 1; }
+      }
+      @keyframes qmapsCueRight {
+        0%, 100% { transform: translate(-50%, -50%) translateX(-8px); opacity: 0.75; }
+        50%      { transform: translate(-50%, -50%) translateX(14px); opacity: 1; }
+      }
+      @keyframes qmapsCueVertical {
+        0%, 100% { transform: translate(-50%, -50%) scale(0.92); opacity: 0.78; }
+        50%      { transform: translate(-50%, -50%) scale(1.16); opacity: 1; }
       }
       #faFullScreenDataCanvas {
         position: fixed;
@@ -116,8 +128,8 @@
       }
       .qmaps-hud-circle {
         position: relative;
-        width: min(82vw, 58vh);
-        height: min(82vw, 58vh);
+        width: min(82vw, 56vh);
+        height: min(82vw, 56vh);
         border-radius: 9999px;
         overflow: hidden;
         background: #010409;
@@ -196,17 +208,68 @@
         animation: qmapsSpinCW 8s linear infinite;
         z-index: 22;
       }
+      .qmaps-direction-cue {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 30;
+        pointer-events: none;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        text-shadow: 0 0 18px rgba(56, 189, 248, 0.95), 0 0 36px rgba(14, 165, 233, 0.8);
+      }
+      .qmaps-direction-cue.is-visible { display: flex; }
+      .qmaps-direction-cue .cue-arrow {
+        font-size: clamp(48px, 8vw, 76px);
+        line-height: 1;
+        font-weight: 900;
+        color: #f0f9ff;
+        filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.95));
+      }
+      .qmaps-direction-cue .cue-text {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 13px;
+        font-weight: 900;
+        letter-spacing: 0.16em;
+        color: #e0f2fe;
+        background: rgba(2, 6, 23, 0.72);
+        border: 1px solid rgba(56, 189, 248, 0.75);
+        padding: 3px 10px;
+        border-radius: 9999px;
+      }
+      .qmaps-direction-cue.cue-left {
+        left: 20%;
+        animation: qmapsCueLeft 0.9s ease-in-out infinite;
+      }
+      .qmaps-direction-cue.cue-right {
+        left: 80%;
+        animation: qmapsCueRight 0.9s ease-in-out infinite;
+      }
+      .qmaps-direction-cue.cue-mouth {
+        top: 76%;
+        animation: qmapsCueVertical 0.95s ease-in-out infinite;
+      }
+      .qmaps-direction-cue.cue-blink,
+      .qmaps-direction-cue.cue-center {
+        top: 42%;
+        animation: qmapsCueVertical 0.95s ease-in-out infinite;
+      }
       .qmaps-liveness-banner {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 12px;
-        font-weight: 800;
-        letter-spacing: 0.1em;
-        padding: 6px 16px;
+        font-size: clamp(16px, 2.4vw, 24px);
+        font-weight: 900;
+        letter-spacing: 0.12em;
+        padding: 10px 26px;
         border-radius: 9999px;
-        background: rgba(14, 165, 233, 0.18);
-        border: 1px solid rgba(56, 189, 248, 0.75);
-        color: #e0f2fe;
-        box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
+        background: rgba(14, 165, 233, 0.24);
+        border: 2px solid rgba(56, 189, 248, 0.9);
+        color: #f0f9ff;
+        box-shadow: 0 0 26px rgba(56, 189, 248, 0.45);
+        text-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
         text-align: center;
       }
       .qmaps-liveness-banner.is-ok {
@@ -502,7 +565,7 @@
   }
 
   // =========================================================================
-  // 0D. HELPER ANTI-SPOOFING: TANTANGAN ACAK 2 LANGKAH (EAR / MOUTH / YAW)
+  // 0D. HELPER ANTI-SPOOFING: TANTANGAN ACAK 2 LANGKAH & PANAH ARAH KAMERA
   // =========================================================================
   function getEyeAspectRatio(pts, eyeIdx) {
     const dist = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
@@ -519,19 +582,17 @@
     return innerH / width;
   }
 
-  // Nilai negatif/positif mengikuti arah layar setelah di-mirror (scale-x-[-1])
   function getMirroredYawOffset(pts) {
     const noseX = pts[30].x;
     const midCheekX = (pts[0].x + pts[16].x) / 2;
     const faceW = Math.abs(pts[16].x - pts[0].x) || 1;
-    // Dibalik tanda (-) agar sesuai perspektif cermin pengguna
     return -((noseX - midCheekX) / faceW);
   }
 
   function createRandomLivenessChallenges() {
     const pool = [
-      { id: 'BLINK',      label: 'KEDIPKAN MATA',       voice: 'Blink your eyes.' },
-      { id: 'MOUTH',      label: 'BUKA MULUT SEBENTAR', voice: 'Open your mouth.' },
+      { id: 'BLINK',      label: 'KEDIPKAN MATA',          voice: 'Blink your eyes.' },
+      { id: 'MOUTH',      label: 'BUKA MULUT SEBENTAR',    voice: 'Open your mouth.' },
       { id: 'TURN_LEFT',  label: 'TOLEH SEDIKIT KE KIRI',  voice: 'Turn slightly left.' },
       { id: 'TURN_RIGHT', label: 'TOLEH SEDIKIT KE KANAN', voice: 'Turn slightly right.' }
     ];
@@ -540,6 +601,30 @@
       [pool[i], pool[j]] = [pool[j], pool[i]];
     }
     return [pool[0], pool[1]];
+  }
+
+  function setCameraDirectionCue(mode) {
+    const box = document.getElementById('faDirectionCue');
+    const arrow = document.getElementById('faDirectionArrow');
+    const label = document.getElementById('faDirectionLabel');
+    if (!box || !arrow || !label) return;
+
+    if (!mode || mode === 'HIDE') {
+      box.className = 'qmaps-direction-cue';
+      return;
+    }
+
+    const map = {
+      TURN_LEFT:  { cls: 'cue-left',   icon: '⬅', text: 'KIRI' },
+      TURN_RIGHT: { cls: 'cue-right',  icon: '➡', text: 'KANAN' },
+      MOUTH:      { cls: 'cue-mouth',  icon: '↕', text: 'BUKA MULUT' },
+      BLINK:      { cls: 'cue-blink',  icon: '◎', text: 'KEDIP' },
+      STRAIGHT:   { cls: 'cue-center', icon: '▲', text: 'LURUS' }
+    };
+    const cfg = map[mode] || map.STRAIGHT;
+    box.className = `qmaps-direction-cue is-visible ${cfg.cls}`;
+    arrow.textContent = cfg.icon;
+    label.textContent = cfg.text;
   }
 
   // =========================================================================
@@ -928,6 +1013,10 @@
               <div class="qmaps-reactor-ring-2"></div>
               <div class="qmaps-reactor-ring-3"></div>
               <div id="faLaserBeam" class="qmaps-laser-beam"></div>
+              <div id="faDirectionCue" class="qmaps-direction-cue">
+                <span id="faDirectionArrow" class="cue-arrow">▲</span>
+                <span id="faDirectionLabel" class="cue-text">LURUS</span>
+              </div>
             </div>
 
             <div class="qmaps-telemetry-strip">
@@ -939,7 +1028,7 @@
               <span id="faChipXray" class="qmaps-tele-chip">X-RAY BONE: STANDBY</span>
             </div>
 
-            <div id="faStatusEl" class="text-center text-sm font-bold font-mono text-amber-200 min-h-[30px] flex items-center justify-center px-3 max-w-2xl">
+            <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-amber-200 min-h-[32px] flex items-center justify-center px-3 max-w-2xl">
               WAITING FOR FACE DETECTION...
             </div>
 
@@ -971,7 +1060,7 @@
     } catch (err) {
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');
-      statusEl.className = 'text-center text-sm font-bold font-mono text-rose-400 min-h-[30px] flex items-center justify-center px-3 max-w-2xl';
+      statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
       statusEl.textContent = 'Kamera gagal diakses: ' + (err?.message || 'Izinkan akses kamera');
       captureBtn.disabled = true;
       return;
@@ -987,6 +1076,7 @@
           latestFaceScan = previewScan;
           videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
           drawBiometricLabOverlay(overlayCanvas, videoEl, previewScan, 3, null);
+          setCameraDirectionCue('HIDE');
           setTelemetryChip('faChipBrow', 'is-locked', 'BROW: LOCKED');
           setTelemetryChip('faChipEyes', 'is-locked', 'EYES: LOCKED');
           setTelemetryChip('faChipNose', 'is-locked', 'NOSE: LOCKED');
@@ -1001,6 +1091,7 @@
           latestFaceScan = null;
           videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
           drawBiometricLabOverlay(overlayCanvas, videoEl, null, 0, null);
+          setCameraDirectionCue('STRAIGHT');
           resetTelemetryChips();
         }
       } catch (_) {}
@@ -1035,8 +1126,9 @@
           speakBotVoice('Scan failed. Please adjust your position and try again.');
           resetTelemetryChips();
           setTelemetryChip('faChipXray', 'is-fail', 'X-RAY BONE: FAILED');
+          setCameraDirectionCue('STRAIGHT');
           if (hudCircle) hudCircle.className = 'qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-rose-500';
-          statusEl.className = 'text-center text-sm font-bold font-mono text-rose-400 min-h-[30px] flex items-center justify-center px-3 max-w-2xl';
+          statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
           statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
           captureBtn.disabled = false;
           captureBtn.textContent = '📸 COBA DAFTARKAN ULANG';
@@ -1047,6 +1139,7 @@
 
         isFaceCurrentlyVisible = true;
         latestFaceScan = scan;
+        setCameraDirectionCue('HIDE');
         drawBiometricLabOverlay(overlayCanvas, videoEl, scan, 3, '#34d399');
         setTelemetryChip('faChipBrow', 'is-ok', 'BROW: OK');
         setTelemetryChip('faChipEyes', 'is-ok', 'EYES: OK');
@@ -1058,7 +1151,7 @@
         const photoBase64 = canvasEl.toDataURL('image/jpeg', 0.85);
         playBiometricSfx('granted');
         if (hudCircle) hudCircle.className = 'qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-emerald-400 shadow-[0_0_52px_rgba(16,185,129,0.85)]';
-        statusEl.className = 'text-center text-sm font-extrabold font-mono text-emerald-300 min-h-[30px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-300 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = 'ACCESS GRANTED // CRANIAL BONE & LANDMARKS ENROLLED';
 
         const voicePromise = speakBotVoice(
@@ -1096,7 +1189,7 @@
         videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
         playBiometricSfx('denied');
         speakBotVoice('Scan failed. Please adjust your position and try again.');
-        statusEl.className = 'text-center text-sm font-bold font-mono text-rose-400 min-h-[30px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
         captureBtn.disabled = false;
         captureBtn.textContent = '📸 COBA LAGI';
@@ -1141,6 +1234,10 @@
               <div class="qmaps-reactor-ring-2"></div>
               <div class="qmaps-reactor-ring-3"></div>
               <div id="faLaserBeam" class="qmaps-laser-beam"></div>
+              <div id="faDirectionCue" class="qmaps-direction-cue">
+                <span id="faDirectionArrow" class="cue-arrow">▲</span>
+                <span id="faDirectionLabel" class="cue-text">LURUS</span>
+              </div>
             </div>
 
             <div id="faLivenessBanner" class="qmaps-liveness-banner" style="display:none;">
@@ -1157,7 +1254,7 @@
               <span id="faChipLive" class="qmaps-tele-chip">LIVENESS: 0/2</span>
             </div>
 
-            <div id="faStatusEl" class="text-center text-sm font-bold font-mono text-sky-200 min-h-[28px] flex items-center justify-center px-3 max-w-2xl">
+            <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-sky-200 min-h-[32px] flex items-center justify-center px-3 max-w-2xl">
               WAITING FOR FACE DETECTION...
             </div>
           </div>
@@ -1183,7 +1280,7 @@
       if (targetNik && candidates.length === 0) {
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
-        statusEl.className = 'text-center text-sm font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = 'Face not recognized. Access denied.';
         return;
       }
@@ -1197,7 +1294,7 @@
       if (candidates.length === 0) {
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
-        statusEl.className = 'text-center text-sm font-bold font-mono text-amber-300 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-amber-300 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = 'Belum ada akun yang mendaftarkan wajah. Masukkan NIK untuk registrasi awal.';
         return;
       }
@@ -1238,6 +1335,7 @@
 
       const failScan = (msg, voiceMsg) => {
         scanLoopRunning = false;
+        setCameraDirectionCue('HIDE');
         playBiometricSfx('denied');
         if (laserBeam) laserBeam.style.display = 'none';
         if (hudCircle) {
@@ -1250,7 +1348,7 @@
         }
         setTelemetryChip('faChipLive', 'is-fail', `LIVENESS: ${challengeIdx}/2`);
         setTelemetryChip('faChipXray', 'is-fail', 'X-RAY BONE: DENIED');
-        statusEl.className = 'text-center text-sm font-extrabold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = msg;
         speakBotVoice(voiceMsg);
       };
@@ -1319,7 +1417,8 @@
               livenessBanner.className = 'qmaps-liveness-banner';
               livenessBanner.textContent = `STEP ${challengeIdx + 1}/2: ${activeChallenge.label} (${remainingSec}s)`;
             }
-            statusEl.textContent = `ANTI-SPOOFING ACTIVE // IKUTI INSTRUKSI DI ATAS`;
+            setCameraDirectionCue(activeChallenge.id);
+            statusEl.textContent = 'ANTI-SPOOFING ACTIVE // IKUTI ARAH PANAH & INSTRUKSI';
 
             // Evaluasi aksi sesuai tantangan acak aktif
             const avgEar = (
@@ -1352,6 +1451,7 @@
 
               if (challengeIdx >= 2) {
                 livenessPassed = true;
+                setCameraDirectionCue('HIDE');
                 if (livenessBanner) {
                   livenessBanner.className = 'qmaps-liveness-banner is-ok';
                   livenessBanner.textContent = 'ANTI-SPOOF PASSED // 2/2 VERIFIED';
@@ -1362,6 +1462,7 @@
               return;
             }
           } else if (!matchedUser && scanStage >= 3) {
+            setCameraDirectionCue('STRAIGHT');
             if (livenessBanner) {
               livenessBanner.style.display = 'inline-block';
               livenessBanner.className = 'qmaps-liveness-banner is-fail';
@@ -1378,6 +1479,7 @@
           // 3. Akses Diberikan HANYA jika Wajah Cocok DAN Lolos 2/2 Liveness Acak
           if (matchedUser && livenessPassed && scanStage >= 3) {
             scanLoopRunning = false;
+            setCameraDirectionCue('HIDE');
             videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
             drawBiometricLabOverlay(overlayCanvas, videoEl, scan, 3, '#34d399');
 
@@ -1394,7 +1496,7 @@
             if (hudCircle) {
               hudCircle.className = 'qmaps-hud-circle border-4 border-emerald-400 shadow-[0_0_58px_rgba(16,185,129,0.85)]';
             }
-            statusEl.className = 'text-center text-sm font-extrabold font-mono text-emerald-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+            statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
             statusEl.textContent = 'ACCESS GRANTED // CRANIAL BONE & LIVENESS VERIFIED';
 
             await speakBotVoice('Your credentials have been verified. Access granted.');
@@ -1411,6 +1513,7 @@
           videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
           scanStage = 0;
           emptyFrames++;
+          setCameraDirectionCue('STRAIGHT');
 
           if (emptyFrames >= 25 && !detectedAnyHumanFace) {
             failScan('SCAN FAILED // PLEASE ADJUST POSITION & RETRY', 'Scan failed. Please adjust your position and try again.');
@@ -1425,9 +1528,10 @@
       setTimeout(runScan, 450);
     } catch (err) {
       isFaceCurrentlyVisible = false;
+      setCameraDirectionCue('HIDE');
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');
-      statusEl.className = 'text-center text-sm font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+      statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
       statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
     }
   };

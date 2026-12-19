@@ -624,7 +624,7 @@
         const userRecord = await window.fetchUserFaceRecordByNik(nikVal);
 
         if (!userRecord) {
-          loginErrorBox.textContent = 'NIK tidak ditemukan atau tidak valid.';
+          loginErrorBox.textContent = 'your credential is not valid.';
           loginErrorBox.classList.remove('hidden');
           return;
         }

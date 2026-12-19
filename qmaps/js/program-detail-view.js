@@ -133,7 +133,7 @@
     }
 
     if (!window.__QMAPS_ERP_REPORTS_LOADED__) {
-      await loadScriptFallback('js/erp-reports.js?v=202612191846');
+      await loadScriptFallback('js/erp-reports.js?v=202612191854');
     }
 
     if (typeof window.openSalesDetailView === 'function') {

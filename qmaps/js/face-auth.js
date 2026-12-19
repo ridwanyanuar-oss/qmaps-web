@@ -478,7 +478,7 @@
   }
 
   // =========================================================================
-  // 0D. PROYEKSI FOTO X-RAY TULANG NYATA (qmaps/xray-skull.png) + LANDMARKS
+  // 0D. PROYEKSI FOTO X-RAY TULANG ASLI (qmaps/xray-skull.png) + LANDMARKS
   // =========================================================================
   function setTelemetryChip(id, stateClass, labelText) {
     const el = document.getElementById(id);
@@ -581,26 +581,25 @@
       const faceW = Math.hypot(pts[16].x - pts[0].x, pts[16].y - pts[0].y);
       const midX = (eyeL.x + eyeR.x) / 2;
       const midY = (eyeL.y + eyeR.y) / 2;
+      const eyeToChin = Math.hypot(chin.x - midX, chin.y - midY);
 
-      // Perbaikan sudut: karena X sudah di-mirror, eyeL ada di kanan layar & eyeR di kiri layar
+      // Sudut rotasi lurus mengikuti kemiringan kepala (koordinat X sudah di-mirror)
       const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
 
-      // Perbaikan proporsi: kunci rasio asli gambar agar tidak gepeng / memanjang
-      const imgRatio = (xraySkullImg.naturalHeight && xraySkullImg.naturalWidth)
-        ? (xraySkullImg.naturalHeight / xraySkullImg.naturalWidth)
-        : 1.25;
-      const drawW = faceW * 1.28;
-      const drawH = drawW * imgRatio;
+      // Lebar mengikuti rahang/pipi wajah, tinggi mengikuti jarak mata ke dagu
+      const drawW = faceW * 1.46;
+      const drawH = eyeToChin * 2.18;
 
       ctx.save();
       ctx.translate(midX, midY);
       ctx.rotate(angle);
-      ctx.globalAlpha = stage >= 3 ? 0.9 : 0.68;
+      // Lebih transparan agar wajah asli tetap terlihat di balik X-Ray tulang
+      ctx.globalAlpha = stage >= 3 ? 0.52 : 0.38;
       ctx.filter = resultColor
-        ? 'brightness(1.18) contrast(1.25) hue-rotate(95deg) saturate(1.6)'
-        : 'brightness(1.15) contrast(1.35)';
-      // Posisikan rongga mata foto X-Ray pas di titik mata (midY)
-      ctx.drawImage(xraySkullImg, -drawW / 2, -drawH * 0.44, drawW, drawH);
+        ? 'brightness(1.08) contrast(1.22) hue-rotate(95deg) saturate(1.5)'
+        : 'brightness(1.05) contrast(1.28)';
+      // Kunci posisi rongga mata foto X-Ray sejajar dengan garis mata user
+      ctx.drawImage(xraySkullImg, -drawW / 2, -drawH * 0.43, drawW, drawH);
       ctx.restore();
     }
 

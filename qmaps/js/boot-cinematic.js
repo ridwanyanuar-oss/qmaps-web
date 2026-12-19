@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + NUCLEAR REACTOR POWER-UP)
+// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + TRANSFORMER MECH SHIFT)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -227,7 +227,7 @@
   }
 
   // =========================================================================
-  // EFEK SUARA KLIK OK: NUCLEAR REACTOR POWER-UP (TURBINE + LONG HIGH WHINE)
+  // EFEK SUARA KLIK OK: TRANSFORMER MECHANICAL SHIFT (HEAVY METAL + FM SERVO)
   // =========================================================================
   function playExplosiveClickSfx() {
     try {
@@ -236,82 +236,111 @@
       const ctx = new AudioCtx();
       if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
-      const totalDur = 2.8;
 
-      // 1. Sentakan Saklar / Breaker Reaktor di Awal (Heavy Clunk)
-      const clunk = ctx.createOscillator();
-      const clunkGain = ctx.createGain();
-      clunk.type = 'sawtooth';
-      clunk.frequency.setValueAtTime(190, now);
-      clunk.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-      clunkGain.gain.setValueAtTime(0.001, now);
-      clunkGain.gain.exponentialRampToValueAtTime(0.65, now + 0.008);
-      clunkGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
-      clunk.connect(clunkGain);
-      clunkGain.connect(ctx.destination);
-      clunk.start(now);
-      clunk.stop(now + 0.18);
-
-      // 2. Getaran Turbin Sub-Bass Reaktor (Naik Berat & Dalam)
-      const subOsc = ctx.createOscillator();
+      // 1. Sub-Bass Impact Awal (Hentakan Berat saat Tombol OK Ditekan)
+      const sub = ctx.createOscillator();
       const subGain = ctx.createGain();
-      subOsc.type = 'sine';
-      subOsc.frequency.setValueAtTime(36, now + 0.04);
-      subOsc.frequency.exponentialRampToValueAtTime(118, now + 1.8);
-      subOsc.frequency.linearRampToValueAtTime(92, now + totalDur);
-
-      subGain.gain.setValueAtTime(0.001, now + 0.04);
-      subGain.gain.exponentialRampToValueAtTime(0.45, now + 0.35);
-      subGain.gain.setValueAtTime(0.42, now + 1.85);
-      subGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
-
-      subOsc.connect(subGain);
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(140, now);
+      sub.frequency.exponentialRampToValueAtTime(30, now + 0.45);
+      subGain.gain.setValueAtTime(0.001, now);
+      subGain.gain.exponentialRampToValueAtTime(0.85, now + 0.01);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+      sub.connect(subGain);
       subGain.connect(ctx.destination);
-      subOsc.start(now + 0.04);
-      subOsc.stop(now + totalDur + 0.05);
+      sub.start(now);
+      sub.stop(now + 0.55);
 
-      // 3. Lengkingan Panjang Turbin Utama (Sawtooth Spool-Up + Bandpass Sweep)
-      const whineOsc = ctx.createOscillator();
-      const whineFilter = ctx.createBiquadFilter();
-      const whineGain = ctx.createGain();
-      whineOsc.type = 'sawtooth';
-      whineOsc.frequency.setValueAtTime(140, now + 0.05);
-      whineOsc.frequency.exponentialRampToValueAtTime(2200, now + 2.05);
-      whineOsc.frequency.linearRampToValueAtTime(2050, now + totalDur);
+      // 2. Rangkaian Kunci Mekanik / Gear Transformer (5 Tahap Cepat)
+      const mechSteps = [
+        { t: 0.00, f1: 880,  f2: 240,  modF: 48, d: 0.14, q: 7.5, g: 0.42 },
+        { t: 0.12, f1: 280,  f2: 1120, modF: 62, d: 0.15, q: 8.0, g: 0.44 },
+        { t: 0.25, f1: 1240, f2: 310,  modF: 55, d: 0.14, q: 9.0, g: 0.46 },
+        { t: 0.37, f1: 350,  f2: 1480, modF: 74, d: 0.16, q: 8.5, g: 0.48 },
+        { t: 0.52, f1: 1320, f2: 115,  modF: 36, d: 0.34, q: 6.5, g: 0.58 }
+      ];
 
-      whineFilter.type = 'bandpass';
-      whineFilter.frequency.setValueAtTime(260, now + 0.05);
-      whineFilter.frequency.exponentialRampToValueAtTime(3100, now + 2.05);
-      whineFilter.Q.value = 5.5;
+      mechSteps.forEach(s => {
+        const carrier = ctx.createOscillator();
+        const mod = ctx.createOscillator();
+        const modGain = ctx.createGain();
+        const bp = ctx.createBiquadFilter();
+        const g = ctx.createGain();
 
-      whineGain.gain.setValueAtTime(0.001, now + 0.05);
-      whineGain.gain.exponentialRampToValueAtTime(0.26, now + 0.65);
-      whineGain.gain.setValueAtTime(0.28, now + 2.05);
-      whineGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
+        carrier.type = 'sawtooth';
+        carrier.frequency.setValueAtTime(s.f1, now + s.t);
+        carrier.frequency.exponentialRampToValueAtTime(s.f2, now + s.t + s.d);
 
-      whineOsc.connect(whineFilter);
-      whineFilter.connect(whineGain);
-      whineGain.connect(ctx.destination);
-      whineOsc.start(now + 0.05);
-      whineOsc.stop(now + totalDur + 0.05);
+        mod.type = 'square';
+        mod.frequency.setValueAtTime(s.modF, now + s.t);
+        modGain.gain.setValueAtTime(160, now + s.t);
+        mod.connect(modGain);
+        modGain.connect(carrier.frequency);
 
-      // 4. Harmonik Melengking Tinggi (Capacitor / Reactor Ring)
-      const highOsc = ctx.createOscillator();
-      const highGain = ctx.createGain();
-      highOsc.type = 'sine';
-      highOsc.frequency.setValueAtTime(520, now + 0.12);
-      highOsc.frequency.exponentialRampToValueAtTime(3250, now + 2.1);
-      highOsc.frequency.linearRampToValueAtTime(2950, now + totalDur);
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime((s.f1 + s.f2) * 0.65, now + s.t);
+        bp.frequency.exponentialRampToValueAtTime(Math.max(120, s.f2 * 0.9), now + s.t + s.d);
+        bp.Q.value = s.q;
 
-      highGain.gain.setValueAtTime(0.001, now + 0.12);
-      highGain.gain.exponentialRampToValueAtTime(0.16, now + 0.9);
-      highGain.gain.setValueAtTime(0.17, now + 2.1);
-      highGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
+        g.gain.setValueAtTime(0.001, now + s.t);
+        g.gain.exponentialRampToValueAtTime(s.g, now + s.t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + s.t + s.d);
 
-      highOsc.connect(highGain);
-      highGain.connect(ctx.destination);
-      highOsc.start(now + 0.12);
-      highOsc.stop(now + totalDur + 0.05);
+        carrier.connect(bp);
+        bp.connect(g);
+        g.connect(ctx.destination);
+
+        carrier.start(now + s.t);
+        mod.start(now + s.t);
+        carrier.stop(now + s.t + s.d + 0.03);
+        mod.stop(now + s.t + s.d + 0.03);
+      });
+
+      // 3. Desis Hidrolik & Metal Lock di Akhir
+      const hissDur = 0.38;
+      const hissBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * hissDur), ctx.sampleRate);
+      const hissData = hissBuf.getChannelData(0);
+      for (let i = 0; i < hissData.length; i++) {
+        hissData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / hissData.length, 2.2);
+      }
+      const hissSrc = ctx.createBufferSource();
+      hissSrc.buffer = hissBuf;
+
+      const hissFilter = ctx.createBiquadFilter();
+      hissFilter.type = 'highpass';
+      hissFilter.frequency.setValueAtTime(2400, now + 0.5);
+
+      const hissGain = ctx.createGain();
+      hissGain.gain.setValueAtTime(0.001, now + 0.5);
+      hissGain.gain.exponentialRampToValueAtTime(0.32, now + 0.52);
+      hissGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5 + hissDur);
+
+      hissSrc.connect(hissFilter);
+      hissFilter.connect(hissGain);
+      hissGain.connect(ctx.destination);
+      hissSrc.start(now + 0.5);
+
+      // 4. Power-Lock Bass Chord (Pengunci Terakhir)
+      const lockOsc = ctx.createOscillator();
+      const lockGain = ctx.createGain();
+      lockOsc.type = 'sawtooth';
+      lockOsc.frequency.setValueAtTime(92, now + 0.52);
+      lockOsc.frequency.exponentialRampToValueAtTime(48, now + 1.05);
+
+      const lockLp = ctx.createBiquadFilter();
+      lockLp.type = 'lowpass';
+      lockLp.frequency.setValueAtTime(620, now + 0.52);
+      lockLp.frequency.exponentialRampToValueAtTime(110, now + 1.05);
+
+      lockGain.gain.setValueAtTime(0.001, now + 0.52);
+      lockGain.gain.exponentialRampToValueAtTime(0.45, now + 0.55);
+      lockGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.08);
+
+      lockOsc.connect(lockLp);
+      lockLp.connect(lockGain);
+      lockGain.connect(ctx.destination);
+      lockOsc.start(now + 0.52);
+      lockOsc.stop(now + 1.12);
     } catch (_) {}
   }
 
@@ -771,14 +800,14 @@
         void flash.offsetWidth;
         flash.classList.add('is-flashing');
       }
-      // Efek suara pembangkit nuklir saat tombol OK ditekan
+      // Efek suara Transformer mechanical shift saat tombol OK ditekan
       playExplosiveClickSfx();
       overlay?.classList.remove('is-visible', 'is-granted', 'is-denied');
 
-      // Jeda 1200ms agar suara sambutan masuk tepat saat lengkingan reaktor mencapai puncak
+      // Jeda 950ms agar suara sambutan masuk tepat setelah penguncian hidrolik selesai
       setTimeout(() => {
         speakOptimusLine(isValid ? 'Welcome to the Q-MAPS System.' : 'Your credential is not valid.');
-      }, 1200);
+      }, 950);
 
       if (typeof window.onQmapsOverlayOkConfirmed === 'function') {
         window.onQmapsOverlayOkConfirmed(isValid);

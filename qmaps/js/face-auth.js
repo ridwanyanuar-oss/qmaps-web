@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: MICRO SCANNING SYSTEM (FULL-SCREEN DATA + X-RAY SKULL)
+// QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + FULL-SCREEN DATA)
 // =========================================================================
 (function () {
   if (window.__QMAPS_FACE_AUTH_LOADED__) return;
@@ -10,6 +10,14 @@
   const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
   const FALLBACK_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
   const MATCH_THRESHOLD = 0.45;
+
+  // Path langsung ke qmaps/xray-skull.png (sejajar dengan index.html)
+  const XRAY_SKULL_IMG_URL = 'xray-skull.png';
+  const xraySkullImg = new Image();
+  let xraySkullReady = false;
+  xraySkullImg.onload = () => { xraySkullReady = true; };
+  xraySkullImg.onerror = () => { xraySkullReady = false; };
+  xraySkullImg.src = XRAY_SKULL_IMG_URL;
 
   let modelsReady = false;
   let loadingPromise = null;
@@ -123,7 +131,7 @@
         animation: qmapsReactorPulse 1.7s ease-in-out infinite;
       }
       .qmaps-video-xray {
-        filter: grayscale(100%) contrast(2.05) brightness(0.76) sepia(26%) hue-rotate(162deg) saturate(2.35);
+        filter: grayscale(100%) contrast(1.85) brightness(0.62) sepia(24%) hue-rotate(165deg) saturate(2.1);
         transition: filter 0.35s ease;
       }
       .qmaps-video-normal {
@@ -299,15 +307,11 @@
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      // Angka hanya muncul saat wajah terlihat di kamera (fade in / fade out halus)
       const targetOpacity = isFaceCurrentlyVisible ? 1 : 0;
       dataRainOpacity += (targetOpacity - dataRainOpacity) * (isFaceCurrentlyVisible ? 0.14 : 0.1);
 
       if (dataRainOpacity > 0.02) {
         ctx.save();
-        ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-
-        // Garis penghubung mikro halus antar node data di seluruh layar
         for (let i = 0; i < dataRainNodes.length; i++) {
           const n = dataRainNodes[i];
           n.x += n.vx;
@@ -323,7 +327,6 @@
             n.text = randomTelemetryToken(latestTargetNik);
           }
 
-          // Hindari terlalu padat tepat di tengah lingkaran kamera agar wajah & X-Ray tetap jelas
           const dxCenter = n.x - w / 2;
           const dyCenter = n.y - h / 2;
           const distCenter = Math.hypot(dxCenter, dyCenter);
@@ -340,23 +343,18 @@
           ctx.fillText(n.text, n.x, n.y);
         }
 
-        // Tampilkan pancaran nilai descriptor real-time dari wajah di sudut-sudut halaman
         if (latestFaceScan && latestFaceScan.valid && Array.isArray(latestFaceScan.descriptorArr)) {
           const desc = latestFaceScan.descriptorArr;
           ctx.shadowBlur = 8;
           ctx.font = '800 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
           ctx.fillStyle = `rgba(186, 230, 253, ${dataRainOpacity * 0.88})`;
 
-          const topLeftRow = desc.slice(0, 6).map(v => v.toFixed(3)).join('  ');
-          const bottomLeftRow = desc.slice(6, 12).map(v => v.toFixed(3)).join('  ');
-          ctx.fillText(`VEC_A // ${topLeftRow}`, 22, 88);
-          ctx.fillText(`VEC_B // ${bottomLeftRow}`, 22, h - 26);
+          ctx.fillText(`VEC_A // ${desc.slice(0, 6).map(v => v.toFixed(3)).join('  ')}`, 22, 88);
+          ctx.fillText(`VEC_B // ${desc.slice(6, 12).map(v => v.toFixed(3)).join('  ')}`, 22, h - 26);
 
           ctx.textAlign = 'right';
-          const topRightRow = desc.slice(12, 18).map(v => v.toFixed(3)).join('  ');
-          const bottomRightRow = desc.slice(18, 24).map(v => v.toFixed(3)).join('  ');
-          ctx.fillText(`${topRightRow} // VEC_C`, w - 22, 88);
-          ctx.fillText(`${bottomRightRow} // VEC_D`, w - 22, h - 26);
+          ctx.fillText(`${desc.slice(12, 18).map(v => v.toFixed(3)).join('  ')} // VEC_C`, w - 22, 88);
+          ctx.fillText(`${desc.slice(18, 24).map(v => v.toFixed(3)).join('  ')} // VEC_D`, w - 22, h - 26);
           ctx.textAlign = 'left';
         }
 
@@ -480,7 +478,7 @@
   }
 
   // =========================================================================
-  // 0D. X-RAY / RONTGEN TULANG TENGKORAK REALISTIS (68 LANDMARKS ANATOMY)
+  // 0D. PROYEKSI FOTO X-RAY TULANG NYATA (qmaps/xray-skull.png) + LANDMARKS
   // =========================================================================
   function setTelemetryChip(id, stateClass, labelText) {
     const el = document.getElementById(id);
@@ -564,6 +562,7 @@
       return;
     }
 
+    // Mirror X agar sesuai dengan video scale-x-[-1]
     const pts = scan.landmarks.map(p => ({ x: vw - p.x, y: p.y }));
     const accent = resultColor || '#38bdf8';
     const boneBright = resultColor ? '#d1fae5' : '#e0f2fe';
@@ -573,171 +572,41 @@
     const browC = avgPoint(pts, [20,21,22,23]);
     const chin = pts[8];
     const noseTip = pts[30];
-    const noseTop = pts[27];
     const cheekL = avgPoint(pts, [1,2,3,31]);
     const cheekR = avgPoint(pts, [13,14,15,35]);
     const lipC = avgPoint(pts, [51,57,62,66]);
 
-    // 1. RADIOGRAPHIC X-RAY SKULL ANATOMY (tampak seperti foto rontgen tulang wajah)
-    if (stage >= 2 && browC && chin) {
-      const faceH = Math.hypot(chin.x - browC.x, chin.y - browC.y);
+    // 1. PROYEKSI FOTO X-RAY TULANG ASLI (qmaps/xray-skull.png)
+    if (stage >= 2 && eyeL && eyeR && chin && browC && xraySkullReady) {
       const faceW = Math.hypot(pts[16].x - pts[0].x, pts[16].y - pts[0].y);
-      const midX = (pts[0].x + pts[16].x) / 2;
-      const skullTopY = browC.y - faceH * 0.52;
+      const faceH = Math.hypot(chin.x - browC.x, chin.y - browC.y);
+      const midX = (eyeL.x + eyeR.x) / 2;
+      const midY = (eyeL.y + eyeR.y) / 2;
 
-      // Kubah tengkorak (Cranium) + Sutura
+      // Hitung kemiringan kepala (roll) agar tulang ikut berputar sesuai posisi wajah
+      const angle = Math.atan2(eyeR.y - eyeL.y, eyeR.x - eyeL.x);
+
+      const drawW = faceW * 1.48;
+      const drawH = faceH * 2.15;
+
       ctx.save();
-      const cranGrad = ctx.createRadialGradient(
-        midX, browC.y - faceH * 0.08, faceW * 0.08,
-        midX, browC.y + faceH * 0.16, faceH * 0.85
-      );
-      cranGrad.addColorStop(0, resultColor ? `${resultColor}52` : 'rgba(224, 242, 254, 0.44)');
-      cranGrad.addColorStop(0.5, resultColor ? `${resultColor}2a` : 'rgba(96, 165, 250, 0.28)');
-      cranGrad.addColorStop(0.88, resultColor ? `${resultColor}18` : 'rgba(14, 165, 233, 0.16)');
-      cranGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-      ctx.fillStyle = cranGrad;
-      ctx.strokeStyle = boneBright;
-      ctx.lineWidth = 2.6;
-      ctx.shadowColor = accent;
-      ctx.shadowBlur = 16;
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
-      ctx.bezierCurveTo(
-        pts[0].x - faceW * 0.08, skullTopY + faceH * 0.2,
-        midX - faceW * 0.35, skullTopY,
-        midX, skullTopY
-      );
-      ctx.bezierCurveTo(
-        midX + faceW * 0.35, skullTopY,
-        pts[16].x + faceW * 0.08, skullTopY + faceH * 0.2,
-        pts[16].x, pts[16].y
-      );
-      for (let i = 15; i >= 0; i--) ctx.lineTo(pts[i].x, pts[i].y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Garis sutura tengkorak (retakan alami tulang kepala di rontgen)
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(midX, skullTopY + 6);
-      ctx.lineTo(midX + (Math.random() - 0.5) * 4, browC.y - 10);
-      ctx.stroke();
+      ctx.translate(midX, midY + faceH * 0.14);
+      ctx.rotate(angle);
+      ctx.globalAlpha = stage >= 3 ? 0.92 : 0.68;
+      ctx.filter = resultColor
+        ? 'brightness(1.18) contrast(1.25) hue-rotate(95deg) saturate(1.6)'
+        : 'brightness(1.15) contrast(1.35)';
+      ctx.drawImage(xraySkullImg, -drawW / 2, -drawH * 0.48, drawW, drawH);
       ctx.restore();
-
-      // Rongga Mata (Orbital Sockets) ala Rontgen
-      [eyeL, eyeR].forEach(eye => {
-        if (!eye) return;
-        const rW = faceW * 0.145;
-        const rH = faceH * 0.115;
-        ctx.save();
-        ctx.fillStyle = 'rgba(0, 6, 18, 0.85)';
-        ctx.strokeStyle = boneBright;
-        ctx.lineWidth = 3.2;
-        ctx.shadowColor = accent;
-        ctx.shadowBlur = 14;
-        ctx.beginPath();
-        ctx.ellipse(eye.x, eye.y, rW, rH, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      });
-
-      // Tulang Pipi (Zygomatic Arch Highlight)
-      [cheekL, cheekR].forEach(ch => {
-        if (!ch) return;
-        ctx.save();
-        const chGrad = ctx.createRadialGradient(ch.x, ch.y, 2, ch.x, ch.y, faceW * 0.16);
-        chGrad.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
-        chGrad.addColorStop(0.6, 'rgba(125, 211, 252, 0.22)');
-        chGrad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = chGrad;
-        ctx.beginPath();
-        ctx.arc(ch.x, ch.y, faceW * 0.16, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      });
     }
 
-    // 2. Rongga Hidung (Piriform Aperture), Baris Gigi & Tulang Leher (stage >= 3)
-    if (stage >= 3 && browC && chin && noseTop && noseTip) {
-      const faceH = Math.hypot(chin.x - browC.x, chin.y - browC.y);
-      const faceW = Math.hypot(pts[16].x - pts[0].x, pts[16].y - pts[0].y);
-      const midX = (pts[0].x + pts[16].x) / 2;
-
-      // Rongga hidung gelap berbentuk segitiga terbalik
-      ctx.save();
-      ctx.fillStyle = 'rgba(0, 6, 18, 0.88)';
-      ctx.strokeStyle = boneBright;
-      ctx.lineWidth = 2.0;
-      ctx.shadowColor = accent;
-      ctx.shadowBlur = 10;
-      ctx.beginPath();
-      ctx.moveTo(noseTop.x, noseTop.y + 4);
-      ctx.lineTo(pts[31].x + 2, pts[31].y + 2);
-      ctx.quadraticCurveTo(noseTip.x, noseTip.y + 8, pts[35].x - 2, pts[35].y + 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Septum tulang hidung tengah
-      ctx.beginPath();
-      ctx.moveTo(noseTop.x, noseTop.y + 4);
-      ctx.lineTo(noseTip.x, noseTip.y + 5);
-      ctx.stroke();
-      ctx.restore();
-
-      // Siluet Gigi / Maxilla & Mandibula Rontgen
-      if (lipC) {
-        const teethW = Math.hypot(pts[54].x - pts[48].x, pts[54].y - pts[48].y) * 0.92;
-        const teethCount = 8;
-        const toothW = teethW / teethCount;
-        const startX = lipC.x - teethW / 2;
-
-        ctx.save();
-        ctx.fillStyle = 'rgba(240, 249, 255, 0.72)';
-        ctx.strokeStyle = 'rgba(14, 165, 233, 0.65)';
-        ctx.lineWidth = 1.1;
-        ctx.shadowColor = boneBright;
-        ctx.shadowBlur = 8;
-        for (let t = 0; t < teethCount; t++) {
-          const tx = startX + t * toothW;
-          ctx.beginPath();
-          ctx.roundRect(tx + 1, lipC.y - 6, toothW - 2, 12, 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // Garis Tulang Leher / Vertebrae di bawah dagu
-      ctx.save();
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.36)';
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.16)';
-      ctx.lineWidth = 1.6;
-      for (let v = 1; v <= 3; v++) {
-        const vy = chin.y + v * (faceH * 0.085);
-        const vwBone = faceW * 0.24;
-        ctx.beginPath();
-        ctx.roundRect(midX - vwBone / 2, vy, vwBone, faceH * 0.052, 4);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // Jaring wire tulang rahang bawah
-      drawPolyline(ctx, pts, [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16], boneBright, 2.5, false);
-    }
-
-    // 3. Target Reticles (Alis, Mata, Hidung, Pipi, Bibir)
+    // 2. Target Reticles (Alis, Mata, Hidung, Pipi, Bibir)
     if (stage >= 1) {
-      drawPolyline(ctx, pts, [17,18,19,20,21], accent, 1.8);
-      drawPolyline(ctx, pts, [22,23,24,25,26], accent, 1.8);
+      drawPolyline(ctx, pts, [17,18,19,20,21], accent, 1.5);
+      drawPolyline(ctx, pts, [22,23,24,25,26], accent, 1.5);
       if (eyeL) drawTargetReticle(ctx, eyeL.x, eyeL.y, 12, accent, 'EYE-L');
       if (eyeR) drawTargetReticle(ctx, eyeR.x, eyeR.y, 12, accent, 'EYE-R');
-      if (browC) drawTargetReticle(ctx, browC.x, browC.y - 5, 9, boneBright, 'BROW');
+      if (browC) drawTargetReticle(ctx, browC.x, browC.y - 5, 8, boneBright, 'BROW');
     }
     if (stage >= 2) {
       if (noseTip) drawTargetReticle(ctx, noseTip.x, noseTip.y, 10, accent, 'NOSE');
@@ -748,14 +617,14 @@
       drawTargetReticle(ctx, lipC.x, lipC.y, 12, accent, 'LIPS');
     }
 
-    // 4. Titik mikro chromium pada seluruh 68 landmark
+    // 3. Titik mikro chromium pada seluruh 68 landmark
     ctx.save();
     ctx.fillStyle = boneBright;
     ctx.shadowColor = accent;
     ctx.shadowBlur = 7;
     pts.forEach(p => {
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 1.5, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 1.4, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.restore();
@@ -1045,7 +914,6 @@
       return;
     }
 
-    // Pratinjau otomatis: angka seluruh layar & X-Ray muncul begitu wajah terlihat di kamera
     scanLoopRunning = true;
     const previewLoop = async () => {
       if (!scanLoopRunning || !document.getElementById('qmapsFaceAuthModal')) return;
@@ -1174,7 +1042,7 @@
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL-SCREEN DATA + X-RAY TULANG)
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (REAL X-RAY + FULL-SCREEN DATA)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();
@@ -1361,7 +1229,6 @@
             return;
           }
         } else {
-          // Tidak ada wajah terlihat -> sembunyikan seluruh angka di layar & kembali ke mode standby
           isFaceCurrentlyVisible = false;
           latestFaceScan = null;
           drawBiometricLabOverlay(overlayCanvas, videoEl, null, 0, null);

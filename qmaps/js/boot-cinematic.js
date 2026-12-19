@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS CYBERNETIC RESONANCE + SAWTOOTH CLICK)
+// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + NUCLEAR REACTOR POWER-UP)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -227,7 +227,7 @@
   }
 
   // =========================================================================
-  // EFEK SUARA KLIK SAWTOOTH (SHARP CYBERNETIC SAWTOOTH CLICK)
+  // EFEK SUARA KLIK OK: NUCLEAR REACTOR POWER-UP (TURBINE + LONG HIGH WHINE)
   // =========================================================================
   function playExplosiveClickSfx() {
     try {
@@ -236,45 +236,82 @@
       const ctx = new AudioCtx();
       if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
+      const totalDur = 2.8;
 
-      // 1. Klik Sawtooth Utama (tajam & menggigit)
-      const osc1 = ctx.createOscillator();
-      const filter1 = ctx.createBiquadFilter();
-      const gain1 = ctx.createGain();
-      osc1.type = 'sawtooth';
-      osc1.frequency.setValueAtTime(1400, now);
-      osc1.frequency.exponentialRampToValueAtTime(180, now + 0.09);
+      // 1. Sentakan Saklar / Breaker Reaktor di Awal (Heavy Clunk)
+      const clunk = ctx.createOscillator();
+      const clunkGain = ctx.createGain();
+      clunk.type = 'sawtooth';
+      clunk.frequency.setValueAtTime(190, now);
+      clunk.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+      clunkGain.gain.setValueAtTime(0.001, now);
+      clunkGain.gain.exponentialRampToValueAtTime(0.65, now + 0.008);
+      clunkGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      clunk.connect(clunkGain);
+      clunkGain.connect(ctx.destination);
+      clunk.start(now);
+      clunk.stop(now + 0.18);
 
-      filter1.type = 'lowpass';
-      filter1.frequency.setValueAtTime(4200, now);
-      filter1.frequency.exponentialRampToValueAtTime(320, now + 0.11);
-      filter1.Q.value = 3.5;
+      // 2. Getaran Turbin Sub-Bass Reaktor (Naik Berat & Dalam)
+      const subOsc = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      subOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime(36, now + 0.04);
+      subOsc.frequency.exponentialRampToValueAtTime(118, now + 1.8);
+      subOsc.frequency.linearRampToValueAtTime(92, now + totalDur);
 
-      gain1.gain.setValueAtTime(0.001, now);
-      gain1.gain.exponentialRampToValueAtTime(0.75, now + 0.006);
-      gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+      subGain.gain.setValueAtTime(0.001, now + 0.04);
+      subGain.gain.exponentialRampToValueAtTime(0.45, now + 0.35);
+      subGain.gain.setValueAtTime(0.42, now + 1.85);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
 
-      osc1.connect(filter1);
-      filter1.connect(gain1);
-      gain1.connect(ctx.destination);
-      osc1.start(now);
-      osc1.stop(now + 0.13);
+      subOsc.connect(subGain);
+      subGain.connect(ctx.destination);
+      subOsc.start(now + 0.04);
+      subOsc.stop(now + totalDur + 0.05);
 
-      // 2. Harmonik Sawtooth Rendah (ekor meledak pendek)
-      const osc2 = ctx.createOscillator();
-      const gain2 = ctx.createGain();
-      osc2.type = 'sawtooth';
-      osc2.frequency.setValueAtTime(220, now);
-      osc2.frequency.exponentialRampToValueAtTime(55, now + 0.22);
+      // 3. Lengkingan Panjang Turbin Utama (Sawtooth Spool-Up + Bandpass Sweep)
+      const whineOsc = ctx.createOscillator();
+      const whineFilter = ctx.createBiquadFilter();
+      const whineGain = ctx.createGain();
+      whineOsc.type = 'sawtooth';
+      whineOsc.frequency.setValueAtTime(140, now + 0.05);
+      whineOsc.frequency.exponentialRampToValueAtTime(2200, now + 2.05);
+      whineOsc.frequency.linearRampToValueAtTime(2050, now + totalDur);
 
-      gain2.gain.setValueAtTime(0.001, now);
-      gain2.gain.exponentialRampToValueAtTime(0.42, now + 0.01);
-      gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      whineFilter.type = 'bandpass';
+      whineFilter.frequency.setValueAtTime(260, now + 0.05);
+      whineFilter.frequency.exponentialRampToValueAtTime(3100, now + 2.05);
+      whineFilter.Q.value = 5.5;
 
-      osc2.connect(gain2);
-      gain2.connect(ctx.destination);
-      osc2.start(now);
-      osc2.stop(now + 0.25);
+      whineGain.gain.setValueAtTime(0.001, now + 0.05);
+      whineGain.gain.exponentialRampToValueAtTime(0.26, now + 0.65);
+      whineGain.gain.setValueAtTime(0.28, now + 2.05);
+      whineGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
+
+      whineOsc.connect(whineFilter);
+      whineFilter.connect(whineGain);
+      whineGain.connect(ctx.destination);
+      whineOsc.start(now + 0.05);
+      whineOsc.stop(now + totalDur + 0.05);
+
+      // 4. Harmonik Melengking Tinggi (Capacitor / Reactor Ring)
+      const highOsc = ctx.createOscillator();
+      const highGain = ctx.createGain();
+      highOsc.type = 'sine';
+      highOsc.frequency.setValueAtTime(520, now + 0.12);
+      highOsc.frequency.exponentialRampToValueAtTime(3250, now + 2.1);
+      highOsc.frequency.linearRampToValueAtTime(2950, now + totalDur);
+
+      highGain.gain.setValueAtTime(0.001, now + 0.12);
+      highGain.gain.exponentialRampToValueAtTime(0.16, now + 0.9);
+      highGain.gain.setValueAtTime(0.17, now + 2.1);
+      highGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDur);
+
+      highOsc.connect(highGain);
+      highGain.connect(ctx.destination);
+      highOsc.start(now + 0.12);
+      highOsc.stop(now + totalDur + 0.05);
     } catch (_) {}
   }
 
@@ -734,13 +771,14 @@
         void flash.offsetWidth;
         flash.classList.add('is-flashing');
       }
-      // Suara klik sawtooth saat tombol OK ditekan
+      // Efek suara pembangkit nuklir saat tombol OK ditekan
       playExplosiveClickSfx();
       overlay?.classList.remove('is-visible', 'is-granted', 'is-denied');
 
+      // Jeda 1200ms agar suara sambutan masuk tepat saat lengkingan reaktor mencapai puncak
       setTimeout(() => {
         speakOptimusLine(isValid ? 'Welcome to the Q-MAPS System.' : 'Your credential is not valid.');
-      }, 180);
+      }, 1200);
 
       if (typeof window.onQmapsOverlayOkConfirmed === 'function') {
         window.onQmapsOverlayOkConfirmed(isValid);

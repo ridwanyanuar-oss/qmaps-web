@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612191807" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612191810" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612191807" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612191810" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -306,7 +306,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612191807');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612191810');
       window.openProfileCameraModal();
     };
 
@@ -377,7 +377,7 @@
     // =========================================================================
     async function runInitialBootThenCheckPermissions() {
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612191807');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612191810');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         }
@@ -534,7 +534,7 @@
       if (cleanNik.length >= 6 && cleanNik !== lastAutoTriggeredNik) {
         autoCheckNikTimer = setTimeout(async () => {
           try {
-            await window.loadExternalScriptOnce('js/face-auth.js?v=202612191807');
+            await window.loadExternalScriptOnce('js/face-auth.js?v=202612191810');
             const foundUser = await window.fetchUserFaceRecordByNik(cleanNik);
             if (foundUser && loginPassInput.value.trim() === cleanNik) {
               lastAutoTriggeredNik = cleanNik;
@@ -620,7 +620,7 @@
       loginErrorBox.classList.add('hidden');
 
       try {
-        await window.loadExternalScriptOnce('js/face-auth.js?v=202612191807');
+        await window.loadExternalScriptOnce('js/face-auth.js?v=202612191810');
         const userRecord = await window.fetchUserFaceRecordByNik(nikVal);
 
         if (!userRecord) {
@@ -645,8 +645,8 @@
     // Penyelesaian Sesi Resmi Setelah Wajah Lolos Verifikasi / Registrasi
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191807'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612191807')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191810'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612191810')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -686,15 +686,15 @@
 
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191807'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612191807'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612191807'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612191807')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191810'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612191810'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612191810'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612191810')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612191807');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612191807');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612191810');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612191810');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -782,7 +782,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191807');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191810');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -815,12 +815,12 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612191807'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612191807'); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612191807'); window.__spatialOpenStyleImpl?.(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612191810'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612191810'); window.openUserManagementModule(); };
+    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612191810'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612191807').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612191810').catch(() => {}));
     }
   </script>
 </body>

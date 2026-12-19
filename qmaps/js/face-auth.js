@@ -579,24 +579,28 @@
     // 1. PROYEKSI FOTO X-RAY TULANG ASLI (qmaps/xray-skull.png)
     if (stage >= 2 && eyeL && eyeR && chin && browC && xraySkullReady) {
       const faceW = Math.hypot(pts[16].x - pts[0].x, pts[16].y - pts[0].y);
-      const faceH = Math.hypot(chin.x - browC.x, chin.y - browC.y);
       const midX = (eyeL.x + eyeR.x) / 2;
       const midY = (eyeL.y + eyeR.y) / 2;
 
-      // Hitung kemiringan kepala (roll) agar tulang ikut berputar sesuai posisi wajah
-      const angle = Math.atan2(eyeR.y - eyeL.y, eyeR.x - eyeL.x);
+      // Perbaikan sudut: karena X sudah di-mirror, eyeL ada di kanan layar & eyeR di kiri layar
+      const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
 
-      const drawW = faceW * 1.48;
-      const drawH = faceH * 2.15;
+      // Perbaikan proporsi: kunci rasio asli gambar agar tidak gepeng / memanjang
+      const imgRatio = (xraySkullImg.naturalHeight && xraySkullImg.naturalWidth)
+        ? (xraySkullImg.naturalHeight / xraySkullImg.naturalWidth)
+        : 1.25;
+      const drawW = faceW * 1.28;
+      const drawH = drawW * imgRatio;
 
       ctx.save();
-      ctx.translate(midX, midY + faceH * 0.14);
+      ctx.translate(midX, midY);
       ctx.rotate(angle);
-      ctx.globalAlpha = stage >= 3 ? 0.92 : 0.68;
+      ctx.globalAlpha = stage >= 3 ? 0.9 : 0.68;
       ctx.filter = resultColor
         ? 'brightness(1.18) contrast(1.25) hue-rotate(95deg) saturate(1.6)'
         : 'brightness(1.15) contrast(1.35)';
-      ctx.drawImage(xraySkullImg, -drawW / 2, -drawH * 0.48, drawW, drawH);
+      // Posisikan rongga mata foto X-Ray pas di titik mata (midY)
+      ctx.drawImage(xraySkullImg, -drawW / 2, -drawH * 0.44, drawW, drawH);
       ctx.restore();
     }
 

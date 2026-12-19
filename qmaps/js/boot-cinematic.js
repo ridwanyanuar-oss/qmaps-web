@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + TRANSFORMER MECH SHIFT)
+// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + AUTO-CLICK LOADING BAR)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -167,6 +167,42 @@
     .boot-swipe-bar, .vboot-swipe-bar { margin-top: 12px; position: relative; z-index: 6; width: 190px; height: 1.5px; background: rgba(56,189,248,0.15); border-radius: 9999px; overflow: hidden; }
     .boot-swipe-bar::after, .vboot-swipe-bar::after { content: ""; position: absolute; top: 0; left: -50%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(56,189,248,0.85), #ffffff, rgba(56,189,248,0.85), transparent); animation: qSwipeScan 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 
+    /* Loading Bar Tipis 0% -> 100% Auto-Enter */
+    .vboot-auto-progress-wrap {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      margin-top: 14px;
+      position: relative;
+      z-index: 15;
+      width: 240px;
+    }
+    .vboot-auto-progress-track {
+      width: 100%;
+      height: 3px;
+      border-radius: 9999px;
+      background: rgba(148, 163, 184, 0.22);
+      overflow: hidden;
+      box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.6);
+    }
+    .vboot-auto-progress-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #10b981 0%, #34d399 55%, #a7f3d0 100%);
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.9);
+      transition: width 0.08s linear;
+    }
+    .vboot-auto-progress-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      color: #6ee7b7;
+      text-transform: uppercase;
+    }
+
     @keyframes luxurySlideLeft { 0% { opacity: 0; transform: translateX(-150px) scale(0.9); filter: blur(6px); } 100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); } }
     @keyframes luxurySlideRight { 0% { opacity: 0; transform: translateX(150px) scale(0.9); filter: blur(6px); } 100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); } }
     @keyframes elegantLogoPulse { 0% { transform: scale(1); filter: drop-shadow(0 6px 20px rgba(56,189,248,0.25)); } 35% { transform: scale(1.045); filter: drop-shadow(0 0 26px rgba(186,230,253,0.9)) brightness(1.22); } 100% { transform: scale(1); filter: drop-shadow(0 6px 20px rgba(56,189,248,0.3)); } }
@@ -224,124 +260,6 @@
       audioEl.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * ratio));
       if (currentStep >= steps) clearInterval(timer);
     }, stepTime);
-  }
-
-  // =========================================================================
-  // EFEK SUARA KLIK OK: TRANSFORMER MECHANICAL SHIFT (HEAVY METAL + FM SERVO)
-  // =========================================================================
-  function playExplosiveClickSfx() {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      if (ctx.state === 'suspended') ctx.resume();
-      const now = ctx.currentTime;
-
-      // 1. Sub-Bass Impact Awal (Hentakan Berat saat Tombol OK Ditekan)
-      const sub = ctx.createOscillator();
-      const subGain = ctx.createGain();
-      sub.type = 'sine';
-      sub.frequency.setValueAtTime(140, now);
-      sub.frequency.exponentialRampToValueAtTime(30, now + 0.45);
-      subGain.gain.setValueAtTime(0.001, now);
-      subGain.gain.exponentialRampToValueAtTime(0.85, now + 0.01);
-      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
-      sub.connect(subGain);
-      subGain.connect(ctx.destination);
-      sub.start(now);
-      sub.stop(now + 0.55);
-
-      // 2. Rangkaian Kunci Mekanik / Gear Transformer (5 Tahap Cepat)
-      const mechSteps = [
-        { t: 0.00, f1: 880,  f2: 240,  modF: 48, d: 0.14, q: 7.5, g: 0.42 },
-        { t: 0.12, f1: 280,  f2: 1120, modF: 62, d: 0.15, q: 8.0, g: 0.44 },
-        { t: 0.25, f1: 1240, f2: 310,  modF: 55, d: 0.14, q: 9.0, g: 0.46 },
-        { t: 0.37, f1: 350,  f2: 1480, modF: 74, d: 0.16, q: 8.5, g: 0.48 },
-        { t: 0.52, f1: 1320, f2: 115,  modF: 36, d: 0.34, q: 6.5, g: 0.58 }
-      ];
-
-      mechSteps.forEach(s => {
-        const carrier = ctx.createOscillator();
-        const mod = ctx.createOscillator();
-        const modGain = ctx.createGain();
-        const bp = ctx.createBiquadFilter();
-        const g = ctx.createGain();
-
-        carrier.type = 'sawtooth';
-        carrier.frequency.setValueAtTime(s.f1, now + s.t);
-        carrier.frequency.exponentialRampToValueAtTime(s.f2, now + s.t + s.d);
-
-        mod.type = 'square';
-        mod.frequency.setValueAtTime(s.modF, now + s.t);
-        modGain.gain.setValueAtTime(160, now + s.t);
-        mod.connect(modGain);
-        modGain.connect(carrier.frequency);
-
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime((s.f1 + s.f2) * 0.65, now + s.t);
-        bp.frequency.exponentialRampToValueAtTime(Math.max(120, s.f2 * 0.9), now + s.t + s.d);
-        bp.Q.value = s.q;
-
-        g.gain.setValueAtTime(0.001, now + s.t);
-        g.gain.exponentialRampToValueAtTime(s.g, now + s.t + 0.012);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + s.t + s.d);
-
-        carrier.connect(bp);
-        bp.connect(g);
-        g.connect(ctx.destination);
-
-        carrier.start(now + s.t);
-        mod.start(now + s.t);
-        carrier.stop(now + s.t + s.d + 0.03);
-        mod.stop(now + s.t + s.d + 0.03);
-      });
-
-      // 3. Desis Hidrolik & Metal Lock di Akhir
-      const hissDur = 0.38;
-      const hissBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * hissDur), ctx.sampleRate);
-      const hissData = hissBuf.getChannelData(0);
-      for (let i = 0; i < hissData.length; i++) {
-        hissData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / hissData.length, 2.2);
-      }
-      const hissSrc = ctx.createBufferSource();
-      hissSrc.buffer = hissBuf;
-
-      const hissFilter = ctx.createBiquadFilter();
-      hissFilter.type = 'highpass';
-      hissFilter.frequency.setValueAtTime(2400, now + 0.5);
-
-      const hissGain = ctx.createGain();
-      hissGain.gain.setValueAtTime(0.001, now + 0.5);
-      hissGain.gain.exponentialRampToValueAtTime(0.32, now + 0.52);
-      hissGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.5 + hissDur);
-
-      hissSrc.connect(hissFilter);
-      hissFilter.connect(hissGain);
-      hissGain.connect(ctx.destination);
-      hissSrc.start(now + 0.5);
-
-      // 4. Power-Lock Bass Chord (Pengunci Terakhir)
-      const lockOsc = ctx.createOscillator();
-      const lockGain = ctx.createGain();
-      lockOsc.type = 'sawtooth';
-      lockOsc.frequency.setValueAtTime(92, now + 0.52);
-      lockOsc.frequency.exponentialRampToValueAtTime(48, now + 1.05);
-
-      const lockLp = ctx.createBiquadFilter();
-      lockLp.type = 'lowpass';
-      lockLp.frequency.setValueAtTime(620, now + 0.52);
-      lockLp.frequency.exponentialRampToValueAtTime(110, now + 1.05);
-
-      lockGain.gain.setValueAtTime(0.001, now + 0.52);
-      lockGain.gain.exponentialRampToValueAtTime(0.45, now + 0.55);
-      lockGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.08);
-
-      lockOsc.connect(lockLp);
-      lockLp.connect(lockGain);
-      lockGain.connect(ctx.destination);
-      lockOsc.start(now + 0.52);
-      lockOsc.stop(now + 1.12);
-    } catch (_) {}
   }
 
   function playSynthFallback(mode) {
@@ -418,10 +336,10 @@
       try {
         aWhoosh.pause();
         aWhoosh.currentTime = 0;
-        aWhoosh.volume = 0.56;
-        aWhoosh.playbackRate = 1.22;
+        aWhoosh.volume = 0.65;
+        aWhoosh.playbackRate = 1.18;
         aWhoosh.play().catch(() => playSynthFallback('whoosh'));
-        setTimeout(() => fadeAudioVolume(aWhoosh, 0, 620), 200);
+        setTimeout(() => fadeAudioVolume(aWhoosh, 0, 620), 260);
         return;
       } catch (_) {}
     }
@@ -725,9 +643,17 @@
   };
 
   // =======================================================================
-  // VERIFICATION OVERLAY
+  // VERIFICATION OVERLAY (AUTO-CLICK SETELAH LOADING BAR TIPIS 100%)
   // =======================================================================
   let verifyResult = null;
+  let autoProgressTimer = null;
+
+  function clearAutoProgressTimer() {
+    if (autoProgressTimer) {
+      clearInterval(autoProgressTimer);
+      autoProgressTimer = null;
+    }
+  }
 
   function playVerifySfx(type) {
     ensureAudioElements();
@@ -736,7 +662,7 @@
       try {
         el.pause();
         el.currentTime = 0;
-        el.volume = type === 'whoosh' ? 0.50 : 0.70;
+        el.volume = type === 'whoosh' ? 0.55 : 0.70;
         el.play().catch(() => playSynthFallback(type));
         return;
       } catch (_) {}
@@ -765,6 +691,36 @@
     } catch (_) {}
   }
 
+  function startAutoEnterProgressBar(durationMs = 2400) {
+    clearAutoProgressTimer();
+    const wrap = document.getElementById('vbootAutoProgressWrap');
+    const fill = document.getElementById('vbootAutoProgressFill');
+    const label = document.getElementById('vbootAutoProgressLabel');
+    const okBtn = document.getElementById('vbootOkBtn');
+    if (!wrap || !fill || !label) return;
+
+    wrap.style.display = 'flex';
+    fill.style.width = '0%';
+    label.textContent = 'INITIALIZING PORTAL... 0%';
+
+    const startTime = Date.now();
+    autoProgressTimer = setInterval(() => {
+      if (!verifyResult || verifyResult !== 'granted') {
+        clearAutoProgressTimer();
+        return;
+      }
+      const elapsed = Date.now() - startTime;
+      const pct = Math.min(100, Math.round((elapsed / durationMs) * 100));
+      fill.style.width = `${pct}%`;
+      label.textContent = pct >= 100 ? 'READY • 100%' : `INITIALIZING PORTAL... ${pct}%`;
+
+      if (pct >= 100) {
+        clearAutoProgressTimer();
+        if (okBtn) okBtn.click();
+      }
+    }, 45);
+  }
+
   function ensureVerifyOverlayDom() {
     injectCinematicStyles();
     ensureAudioElements();
@@ -785,29 +741,37 @@
         <div id="vbootStatusText" class="vboot-status-text">VERIFYING YOUR CREDENTIAL...</div>
         <div id="vbootSubDetail" style="margin-top:6px;font-size:11px;letter-spacing:0.14em;color:#94a3b8;text-align:center;">PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID</div>
         <div class="vboot-swipe-bar"></div>
-        <button type="button" id="vbootOkBtn" style="display:none;position:relative;z-index:20;margin-top:24px;min-width:168px;padding:12px 40px;border-radius:9999px;border:1.5px solid rgba(125,211,252,0.85);background:linear-gradient(135deg,rgba(14,165,233,0.4),rgba(2,132,199,0.65));color:#ffffff;font-size:13px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;cursor:pointer;">OK</button>
+        <div id="vbootAutoProgressWrap" class="vboot-auto-progress-wrap">
+          <div class="vboot-auto-progress-track">
+            <div id="vbootAutoProgressFill" class="vboot-auto-progress-fill"></div>
+          </div>
+          <div id="vbootAutoProgressLabel" class="vboot-auto-progress-label">INITIALIZING PORTAL... 0%</div>
+        </div>
+        <button type="button" id="vbootOkBtn" style="display:none;position:relative;z-index:20;margin-top:20px;min-width:168px;padding:12px 40px;border-radius:9999px;border:1.5px solid rgba(125,211,252,0.85);background:linear-gradient(135deg,rgba(14,165,233,0.4),rgba(2,132,199,0.65));color:#ffffff;font-size:13px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;cursor:pointer;">OK</button>
       </div>
     `);
 
     document.getElementById('vbootOkBtn')?.addEventListener('click', () => {
       if (!verifyResult) return;
+      clearAutoProgressTimer();
       const isValid = verifyResult === 'granted';
       verifyResult = null;
       const overlay = document.getElementById('qmapsVerifyOverlay');
+      const wrap = document.getElementById('vbootAutoProgressWrap');
       const flash = document.getElementById('vbootImpactFlash');
+      if (wrap) wrap.style.display = 'none';
       if (flash) {
         flash.classList.remove('is-flashing');
         void flash.offsetWidth;
         flash.classList.add('is-flashing');
       }
-      // Efek suara Transformer mechanical shift saat tombol OK ditekan
-      playExplosiveClickSfx();
+      // Suara klik diganti menjadi boot-whoosh
+      playPortalExitWhoosh();
       overlay?.classList.remove('is-visible', 'is-granted', 'is-denied');
 
-      // Jeda 950ms agar suara sambutan masuk tepat setelah penguncian hidrolik selesai
       setTimeout(() => {
         speakOptimusLine(isValid ? 'Welcome to the Q-MAPS System.' : 'Your credential is not valid.');
-      }, 950);
+      }, 280);
 
       if (typeof window.onQmapsOverlayOkConfirmed === 'function') {
         window.onQmapsOverlayOkConfirmed(isValid);
@@ -818,12 +782,15 @@
   window.startQmapsVerificationOverlay = function () {
     document.getElementById('qmapsBootOverlay')?.remove();
     ensureVerifyOverlayDom();
+    clearAutoProgressTimer();
     verifyResult = null;
     const overlay = document.getElementById('qmapsVerifyOverlay');
     const statusEl = document.getElementById('vbootStatusText');
     const subEl = document.getElementById('vbootSubDetail');
     const okBtn = document.getElementById('vbootOkBtn');
+    const wrap = document.getElementById('vbootAutoProgressWrap');
     if (okBtn) okBtn.style.display = 'none';
+    if (wrap) wrap.style.display = 'none';
     if (statusEl) { statusEl.textContent = 'VERIFYING YOUR CREDENTIAL...'; statusEl.style.color = '#e0f2fe'; }
     if (subEl) subEl.textContent = 'PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID';
     overlay?.classList.remove('is-granted', 'is-denied');
@@ -833,11 +800,13 @@
 
   window.finishQmapsVerification = function (isValid) {
     ensureVerifyOverlayDom();
+    clearAutoProgressTimer();
     verifyResult = isValid ? 'granted' : 'denied';
     const overlay = document.getElementById('qmapsVerifyOverlay');
     const statusEl = document.getElementById('vbootStatusText');
     const subEl = document.getElementById('vbootSubDetail');
     const okBtn = document.getElementById('vbootOkBtn');
+    const wrap = document.getElementById('vbootAutoProgressWrap');
     if (overlay) {
       overlay.classList.toggle('is-granted', isValid);
       overlay.classList.toggle('is-denied', !isValid);
@@ -846,7 +815,7 @@
       statusEl.textContent = isValid ? 'YOUR CREDENTIALS HAVE BEEN VERIFIED.' : 'YOUR CREDENTIAL IS NOT VALID.';
       statusEl.style.color = isValid ? '#a7f3d0' : '#fecaca';
     }
-    if (subEl) subEl.textContent = isValid ? 'ACCESS GRANTED — CLICK OK TO ENTER PORTAL' : 'CLICK OK TO RETURN TO LOGIN SCREEN';
+    if (subEl) subEl.textContent = isValid ? 'ACCESS GRANTED — AUTO ENTERING PORTAL' : 'CLICK OK TO RETURN TO LOGIN SCREEN';
     if (okBtn) {
       okBtn.style.display = 'inline-block';
       setTimeout(() => okBtn.focus(), 60);
@@ -854,7 +823,10 @@
     if (isValid) {
       playVerifySfx('transform');
       speakOptimusLine('Your credentials have been verified. Access granted.');
+      // Jalankan loading bar tipis 0% -> 100%, lalu otomatis klik OK
+      startAutoEnterProgressBar(2400);
     } else {
+      if (wrap) wrap.style.display = 'none';
       speakOptimusLine('Your credential is not valid.');
     }
   };

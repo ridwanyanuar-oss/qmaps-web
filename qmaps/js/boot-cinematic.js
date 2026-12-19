@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS CYBERNETIC RESONANCE + 2-PART VOICE)
+// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS CYBERNETIC RESONANCE + EXPLOSIVE CLICK)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -224,6 +224,93 @@
       audioEl.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * ratio));
       if (currentStep >= steps) clearInterval(timer);
     }, stepTime);
+  }
+
+  // =========================================================================
+  // EFEK SUARA KLIK PECAH MELEDAK (SHATTER + SUB-BASS BOOM + METALLIC SNAP)
+  // =========================================================================
+  function playExplosiveClickSfx() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+
+      // 1. Klik Metalik Tajam (Instant Snap)
+      const clickOsc = ctx.createOscillator();
+      const clickGain = ctx.createGain();
+      clickOsc.type = 'sawtooth';
+      clickOsc.frequency.setValueAtTime(2200, now);
+      clickOsc.frequency.exponentialRampToValueAtTime(140, now + 0.065);
+      clickGain.gain.setValueAtTime(0.65, now);
+      clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+      clickOsc.connect(clickGain);
+      clickGain.connect(ctx.destination);
+      clickOsc.start(now);
+      clickOsc.stop(now + 0.08);
+
+      // 2. Ledakan Sub-Bass (Punchy Boom)
+      const subOsc = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      subOsc.type = 'sine';
+      subOsc.frequency.setValueAtTime(165, now);
+      subOsc.frequency.exponentialRampToValueAtTime(28, now + 0.52);
+      subGain.gain.setValueAtTime(0.85, now);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
+      subOsc.connect(subGain);
+      subGain.connect(ctx.destination);
+      subOsc.start(now);
+      subOsc.stop(now + 0.62);
+
+      // 3. Noise Ledakan Utama (Blast Wave)
+      const blastDur = 0.65;
+      const blastBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * blastDur), ctx.sampleRate);
+      const blastData = blastBuf.getChannelData(0);
+      for (let i = 0; i < blastData.length; i++) {
+        blastData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / blastData.length, 1.8);
+      }
+      const blastSrc = ctx.createBufferSource();
+      blastSrc.buffer = blastBuf;
+
+      const blastFilter = ctx.createBiquadFilter();
+      blastFilter.type = 'lowpass';
+      blastFilter.frequency.setValueAtTime(3400, now);
+      blastFilter.frequency.exponentialRampToValueAtTime(160, now + blastDur);
+
+      const blastGain = ctx.createGain();
+      blastGain.gain.setValueAtTime(0.72, now);
+      blastGain.gain.exponentialRampToValueAtTime(0.0001, now + blastDur);
+
+      blastSrc.connect(blastFilter);
+      blastFilter.connect(blastGain);
+      blastGain.connect(ctx.destination);
+      blastSrc.start(now);
+
+      // 4. Serpihan Kaca / Pecahan Kristal (High-Frequency Shatter Particles)
+      const shards = [
+        { t: 0.015, f: 3900, d: 0.14, g: 0.24 },
+        { t: 0.032, f: 5200, d: 0.18, g: 0.19 },
+        { t: 0.055, f: 4400, d: 0.15, g: 0.21 },
+        { t: 0.078, f: 6100, d: 0.22, g: 0.16 },
+        { t: 0.110, f: 3300, d: 0.19, g: 0.15 },
+        { t: 0.145, f: 5700, d: 0.16, g: 0.12 }
+      ];
+      shards.forEach(s => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(s.f, now + s.t);
+        osc.frequency.exponentialRampToValueAtTime(s.f * 0.45, now + s.t + s.d);
+        g.gain.setValueAtTime(0.001, now + s.t);
+        g.gain.exponentialRampToValueAtTime(s.g, now + s.t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + s.t + s.d);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + s.t);
+        osc.stop(now + s.t + s.d + 0.02);
+      });
+    } catch (_) {}
   }
 
   function playSynthFallback(mode) {
@@ -676,9 +763,20 @@
       const isValid = verifyResult === 'granted';
       verifyResult = null;
       const overlay = document.getElementById('qmapsVerifyOverlay');
+      const flash = document.getElementById('vbootImpactFlash');
+      if (flash) {
+        flash.classList.remove('is-flashing');
+        void flash.offsetWidth;
+        flash.classList.add('is-flashing');
+      }
+      // Suara klik pecah meledak saat tombol OK ditekan
+      playExplosiveClickSfx();
       overlay?.classList.remove('is-visible', 'is-granted', 'is-denied');
-      playVerifySfx('whoosh');
-      speakOptimusLine(isValid ? 'Welcome back... to the Q-MAPS System.' : 'Your credential is not valid.');
+
+      setTimeout(() => {
+        speakOptimusLine(isValid ? 'Welcome to the Q-MAPS System.' : 'Your credential is not valid.');
+      }, 180);
+
       if (typeof window.onQmapsOverlayOkConfirmed === 'function') {
         window.onQmapsOverlayOkConfirmed(isValid);
       }
@@ -699,7 +797,6 @@
     overlay?.classList.remove('is-granted', 'is-denied');
     overlay?.classList.add('is-visible');
     playVerifySfx('whoosh');
-    speakOptimusLine('Verifying your credential...');
   };
 
   window.finishQmapsVerification = function (isValid) {
@@ -722,6 +819,11 @@
       okBtn.style.display = 'inline-block';
       setTimeout(() => okBtn.focus(), 60);
     }
-    if (isValid) playVerifySfx('transform');
+    if (isValid) {
+      playVerifySfx('transform');
+      speakOptimusLine('Credential verified valid, access granted and click OK.');
+    } else {
+      speakOptimusLine('Your credential is not valid.');
+    }
   };
 })();

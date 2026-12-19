@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: FINGERPRINT / PASSKEY AUTH (WEBAUTHN + GOOGLE SHEETS SYNC)
+// QMAPS MODULE: FINGERPRINT / PASSKEY AUTH (WEBAUTHN + 2FA MOBILE ROUTER)
 // =========================================================================
 (function () {
   if (window.__QMAPS_FINGER_AUTH_LOADED__) return;
@@ -60,7 +60,7 @@
     } catch (_) {}
   }
 
-  // Ambil data user + kolom AA (Sidik Jari) langsung dari Sheet Lvl
+  // Ambil data user + kolom Z (Face_Descriptor) & AA (Sidik Jari) langsung dari Sheet Lvl
   async function fetchFingerprintRecordByNik(nikInput) {
     const cleanNik = String(nikInput || '').trim();
     if (!cleanNik) return null;
@@ -97,8 +97,8 @@
           const cUnit = idxUnit !== -1 ? idxUnit : 11;
           const cProf = idxProf !== -1 ? idxProf : 13;
           const cWa = idxWa !== -1 ? idxWa : 14;
-          const cFace = idxFace !== -1 ? idxFace : 25;
-          const cFp = idxFp !== -1 ? idxFp : 26; // Kolom AA: Sidik Jari
+          const cFace = idxFace !== -1 ? idxFace : 25; // Kolom Z: Face_Descriptor
+          const cFp = idxFp !== -1 ? idxFp : 26;       // Kolom AA: Sidik Jari
 
           for (const r of rows) {
             const c = r.c || [];
@@ -220,11 +220,23 @@
     return { ok: Boolean(assertion), reason: assertion ? 'VERIFIED' : 'FAILED' };
   };
 
-  // Router Utama: HP -> Fingerprint (Sheet Kolom AA) | PC/Laptop -> Face X-Ray Scan
+  // Router Utama: HP -> 2FA (Sidik Jari + Scan Wajah) | PC/Laptop -> Scan Wajah
   window.startQmapsBiometricLogin = async function (optionalNik, onMatchedSuccess) {
     const cleanNik = String(optionalNik || '').trim();
     const useMobileFinger = isMobileDevice() && (await isFingerprintSupported());
 
+    // Helper menjalankan tahap Scan Wajah (Registrasi Awal atau Verifikasi)
+    const runFaceStep = (userRecord) => {
+      const hasFace = Boolean(userRecord && userRecord.face_descriptor && userRecord.face_descriptor.length > 50);
+      if (!hasFace && typeof window.openFirstTimeFaceEnrollmentModal === 'function') {
+        return window.openFirstTimeFaceEnrollmentModal(userRecord, onMatchedSuccess);
+      }
+      if (typeof window.openQmapsFaceLoginModal === 'function') {
+        return window.openQmapsFaceLoginModal(cleanNik, onMatchedSuccess);
+      }
+    };
+
+    // Jika di PC/Laptop atau perangkat tidak mendukung sidik jari -> langsung Scan Wajah
     if (!useMobileFinger || !cleanNik) {
       if (typeof window.openQmapsFaceLoginModal === 'function') {
         return window.openQmapsFaceLoginModal(cleanNik, onMatchedSuccess);
@@ -241,24 +253,21 @@
 
       const existingCredId = userRecord.sidik_jari || getSavedCredId(cleanNik);
 
-      // Jika kolom Sidik Jari masih kosong -> daftar sidik jari & simpan ke kolom AA
+      // TAHAP 1: Sidik Jari HP (Daftar ke kolom AA jika kosong, atau Verifikasi jika sudah ada)
       if (!existingCredId) {
         await window.registerQmapsFingerprint(userRecord);
-        if (typeof onMatchedSuccess === 'function') onMatchedSuccess(userRecord);
-        return;
+      } else {
+        const result = await window.verifyQmapsFingerprint(cleanNik, existingCredId);
+        if (!result.ok) {
+          alert('Verifikasi sidik jari gagal. Akses ditolak.');
+          return;
+        }
       }
 
-      // Jika sudah terdaftar di Sheet -> langsung munculkan verifikasi sidik jari HP
-      const result = await window.verifyQmapsFingerprint(cleanNik, existingCredId);
-      if (result.ok) {
-        if (typeof onMatchedSuccess === 'function') onMatchedSuccess(userRecord);
-        return;
-      }
+      // TAHAP 2: Lanjut Scan Wajah X-Ray setelah sidik jari lolos
+      return runFaceStep(userRecord);
     } catch (err) {
-      const retryFace = confirm('Verifikasi sidik jari gagal atau dibatalkan. Gunakan Scan Wajah sebagai cadangan?');
-      if (retryFace && typeof window.openQmapsFaceLoginModal === 'function') {
-        return window.openQmapsFaceLoginModal(cleanNik, onMatchedSuccess);
-      }
+      alert('Verifikasi sidik jari dibatalkan atau gagal. Login tidak dapat dilanjutkan.');
     }
   };
 })();

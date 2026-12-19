@@ -1,10 +1,12 @@
 // =========================================================================
-// QMAPS MODULE: FINGERPRINT / PASSKEY AUTH (WEBAUTHN) + AUTO MOBILE ROUTER
+// QMAPS MODULE: FINGERPRINT / PASSKEY AUTH (WEBAUTHN + GOOGLE SHEETS SYNC)
 // =========================================================================
 (function () {
   if (window.__QMAPS_FINGER_AUTH_LOADED__) return;
   window.__QMAPS_FINGER_AUTH_LOADED__ = true;
 
+  const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
+  const FALLBACK_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
   const STORAGE_PREFIX = 'qmaps_fp_cred_';
 
   function isMobileDevice() {
@@ -46,19 +48,117 @@
 
   function getSavedCredId(nik) {
     try {
-      return localStorage.getItem(STORAGE_PREFIX + String(nik).trim()) || null;
+      return localStorage.getItem(STORAGE_PREFIX + String(nik).trim()) || '';
     } catch (_) {
-      return null;
+      return '';
     }
   }
 
-  function saveCredId(nik, credIdBase64) {
+  function saveCredIdLocal(nik, credIdBase64) {
     try {
       localStorage.setItem(STORAGE_PREFIX + String(nik).trim(), credIdBase64);
     } catch (_) {}
   }
 
-  // Registrasi Sidik Jari Pertama Kali di HP
+  // Ambil data user + kolom AA (Sidik Jari) langsung dari Sheet Lvl
+  async function fetchFingerprintRecordByNik(nikInput) {
+    const cleanNik = String(nikInput || '').trim();
+    if (!cleanNik) return null;
+
+    try {
+      const gvizUrl = `https://docs.google.com/spreadsheets/d/${ROUTING_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
+      const res = await fetch(gvizUrl, { cache: 'no-store' });
+      if (res.ok) {
+        const txt = await res.text();
+        const match = txt.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
+        if (match) {
+          const table = JSON.parse(match[1])?.table || {};
+          const cols = (table.cols || []).map(c => String(c.label || '').trim().toUpperCase());
+          const rows = table.rows || [];
+
+          const idxNik = cols.findIndex(h => h === 'NIK' || h === 'NIK SR' || h === 'NIK_SR');
+          const idxReg = cols.findIndex(h => h === 'REGION' || h === 'REG');
+          const idxName = cols.findIndex(h => h === 'NAME SR' || h === 'NAME' || h === 'NAMA SR');
+          const idxPos = cols.findIndex(h => h === 'POSITION' || h === 'JABATAN');
+          const idxWh = cols.findIndex(h => h === 'WH' || h === 'WAREHOUSE');
+          const idxAmo = cols.findIndex(h => h === 'AMO');
+          const idxUnit = cols.findIndex(h => h === 'UNIT');
+          const idxProf = cols.findIndex(h => h === 'PROFILE' || h === 'URLPROFILE');
+          const idxWa = cols.findIndex(h => h.includes('WHATSAPP') || h.includes('PHONE'));
+          const idxFace = cols.findIndex(h => h.includes('FACE'));
+          const idxFp = cols.findIndex(h => h.includes('SIDIK') || h.includes('FINGER'));
+
+          const cNik = idxNik !== -1 ? idxNik : 4;
+          const cReg = idxReg !== -1 ? idxReg : 3;
+          const cName = idxName !== -1 ? idxName : 5;
+          const cPos = idxPos !== -1 ? idxPos : 2;
+          const cWh = idxWh !== -1 ? idxWh : 1;
+          const cAmo = idxAmo !== -1 ? idxAmo : 0;
+          const cUnit = idxUnit !== -1 ? idxUnit : 11;
+          const cProf = idxProf !== -1 ? idxProf : 13;
+          const cWa = idxWa !== -1 ? idxWa : 14;
+          const cFace = idxFace !== -1 ? idxFace : 25;
+          const cFp = idxFp !== -1 ? idxFp : 26; // Kolom AA: Sidik Jari
+
+          for (const r of rows) {
+            const c = r.c || [];
+            const val = (idx) => (idx >= 0 && c[idx]) ? String(c[idx].f ?? c[idx].v ?? '').trim() : '';
+            let nik = val(cNik);
+            let reg = val(cReg);
+            if (nik && reg && !/^\d+$/.test(nik) && /^\d+$/.test(reg)) {
+              const tmp = nik; nik = reg; reg = tmp;
+            }
+            if (nik === cleanNik) {
+              return {
+                amo: val(cAmo),
+                wh: val(cWh),
+                position: val(cPos),
+                region: reg,
+                nik: nik,
+                name: val(cName) || reg,
+                unit: val(cUnit) || 'MOTOR',
+                profileUrl: val(cProf),
+                whatsapp: val(cWa) || '-',
+                face_descriptor: val(cFace),
+                sidik_jari: val(cFp)
+              };
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    // Fallback ke fungsi existing di face-auth.js jika gviz gagal
+    if (typeof window.fetchUserFaceRecordByNik === 'function') {
+      const u = await window.fetchUserFaceRecordByNik(cleanNik);
+      if (u) return { ...u, sidik_jari: u.sidik_jari || '' };
+    }
+    return null;
+  }
+
+  // Simpan credentialId sidik jari ke kolom AA (Sidik Jari) di Google Sheet
+  async function saveFingerprintToSheet(nik, region, credId) {
+    const apiUrl = (typeof state !== 'undefined' && state.customApiUrl)
+      ? state.customApiUrl
+      : FALLBACK_APPS_SCRIPT_URL;
+
+    try {
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'updateFingerprint',
+          nik: String(nik || '').trim(),
+          region: String(region || '').trim(),
+          sidik_jari: credId
+        })
+      });
+      return await res.json();
+    } catch (_) {
+      return { success: false };
+    }
+  }
+
+  // Registrasi Sidik Jari Pertama Kali di HP & simpan ke Sheet
   window.registerQmapsFingerprint = async function (userRecord) {
     const nik = String(userRecord.nik || '').trim();
     const userIdBytes = new TextEncoder().encode(nik);
@@ -80,8 +180,8 @@
           { type: 'public-key', alg: -257 }  // RS256
         ],
         authenticatorSelection: {
-          authenticatorAttachment: 'platform', // Wajib sensor bawaan HP
-          userVerification: 'required'       // Wajib sidik jari / kunci biometrik
+          authenticatorAttachment: 'platform',
+          userVerification: 'required'
         },
         timeout: 60000,
         attestation: 'none'
@@ -90,13 +190,16 @@
 
     if (!credential) throw new Error('Registrasi sidik jari dibatalkan.');
     const credId = bufferToBase64Url(credential.rawId);
-    saveCredId(nik, credId);
+
+    saveCredIdLocal(nik, credId);
+    await saveFingerprintToSheet(nik, userRecord.region, credId);
+    userRecord.sidik_jari = credId;
     return credId;
   };
 
   // Verifikasi Sidik Jari Saat Login di HP
-  window.verifyQmapsFingerprint = async function (nik) {
-    const credId = getSavedCredId(nik);
+  window.verifyQmapsFingerprint = async function (nik, sheetCredId) {
+    const credId = String(sheetCredId || '').trim() || getSavedCredId(nik);
     if (!credId) return { ok: false, reason: 'NOT_REGISTERED' };
 
     const assertion = await navigator.credentials.get({
@@ -113,24 +216,16 @@
       }
     });
 
+    if (assertion) saveCredIdLocal(nik, credId);
     return { ok: Boolean(assertion), reason: assertion ? 'VERIFIED' : 'FAILED' };
   };
 
-  // Router Utama: HP -> Fingerprint | PC/Laptop -> Face X-Ray Scan
+  // Router Utama: HP -> Fingerprint (Sheet Kolom AA) | PC/Laptop -> Face X-Ray Scan
   window.startQmapsBiometricLogin = async function (optionalNik, onMatchedSuccess) {
     const cleanNik = String(optionalNik || '').trim();
     const useMobileFinger = isMobileDevice() && (await isFingerprintSupported());
 
-    // Jika bukan HP atau perangkat tidak mendukung sidik jari -> pakai Face Scan
-    if (!useMobileFinger) {
-      if (typeof window.openQmapsFaceLoginModal === 'function') {
-        return window.openQmapsFaceLoginModal(cleanNik, onMatchedSuccess);
-      }
-      return;
-    }
-
-    // Jika dibuka di HP tanpa NIK, coba fallback ke Face Scan
-    if (!cleanNik) {
+    if (!useMobileFinger || !cleanNik) {
       if (typeof window.openQmapsFaceLoginModal === 'function') {
         return window.openQmapsFaceLoginModal(cleanNik, onMatchedSuccess);
       }
@@ -138,32 +233,28 @@
     }
 
     try {
-      const userRecord = typeof window.fetchUserFaceRecordByNik === 'function'
-        ? await window.fetchUserFaceRecordByNik(cleanNik)
-        : null;
-
+      const userRecord = await fetchFingerprintRecordByNik(cleanNik);
       if (!userRecord) {
         alert('NIK tidak ditemukan di database.');
         return;
       }
 
-      const existingCredId = getSavedCredId(cleanNik);
+      const existingCredId = userRecord.sidik_jari || getSavedCredId(cleanNik);
 
-      // Jika belum pernah daftar sidik jari di HP ini -> minta daftar dulu
+      // Jika kolom Sidik Jari masih kosong -> daftar sidik jari & simpan ke kolom AA
       if (!existingCredId) {
         await window.registerQmapsFingerprint(userRecord);
         if (typeof onMatchedSuccess === 'function') onMatchedSuccess(userRecord);
         return;
       }
 
-      // Jika sudah terdaftar -> langsung munculkan prompt sidik jari HP
-      const result = await window.verifyQmapsFingerprint(cleanNik);
+      // Jika sudah terdaftar di Sheet -> langsung munculkan verifikasi sidik jari HP
+      const result = await window.verifyQmapsFingerprint(cleanNik, existingCredId);
       if (result.ok) {
         if (typeof onMatchedSuccess === 'function') onMatchedSuccess(userRecord);
         return;
       }
     } catch (err) {
-      // Jika user membatalkan atau sensor bermasalah, tawarkan fallback ke Face Scan
       const retryFace = confirm('Verifikasi sidik jari gagal atau dibatalkan. Gunakan Scan Wajah sebagai cadangan?');
       if (retryFace && typeof window.openQmapsFaceLoginModal === 'function') {
         return window.openQmapsFaceLoginModal(cleanNik, onMatchedSuccess);

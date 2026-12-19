@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS CYBERNETIC RESONANCE + EXPLOSIVE CLICK)
+// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS CYBERNETIC RESONANCE + SAWTOOTH CLICK)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -227,7 +227,7 @@
   }
 
   // =========================================================================
-  // EFEK SUARA KLIK PECAH MELEDAK (SHATTER + SUB-BASS BOOM + METALLIC SNAP)
+  // EFEK SUARA KLIK SAWTOOTH (SHARP CYBERNETIC SAWTOOTH CLICK)
   // =========================================================================
   function playExplosiveClickSfx() {
     try {
@@ -237,79 +237,44 @@
       if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
 
-      // 1. Klik Metalik Tajam (Instant Snap)
-      const clickOsc = ctx.createOscillator();
-      const clickGain = ctx.createGain();
-      clickOsc.type = 'sawtooth';
-      clickOsc.frequency.setValueAtTime(2200, now);
-      clickOsc.frequency.exponentialRampToValueAtTime(140, now + 0.065);
-      clickGain.gain.setValueAtTime(0.65, now);
-      clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
-      clickOsc.connect(clickGain);
-      clickGain.connect(ctx.destination);
-      clickOsc.start(now);
-      clickOsc.stop(now + 0.08);
+      // 1. Klik Sawtooth Utama (tajam & menggigit)
+      const osc1 = ctx.createOscillator();
+      const filter1 = ctx.createBiquadFilter();
+      const gain1 = ctx.createGain();
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(1400, now);
+      osc1.frequency.exponentialRampToValueAtTime(180, now + 0.09);
 
-      // 2. Ledakan Sub-Bass (Punchy Boom)
-      const subOsc = ctx.createOscillator();
-      const subGain = ctx.createGain();
-      subOsc.type = 'sine';
-      subOsc.frequency.setValueAtTime(165, now);
-      subOsc.frequency.exponentialRampToValueAtTime(28, now + 0.52);
-      subGain.gain.setValueAtTime(0.85, now);
-      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
-      subOsc.connect(subGain);
-      subGain.connect(ctx.destination);
-      subOsc.start(now);
-      subOsc.stop(now + 0.62);
+      filter1.type = 'lowpass';
+      filter1.frequency.setValueAtTime(4200, now);
+      filter1.frequency.exponentialRampToValueAtTime(320, now + 0.11);
+      filter1.Q.value = 3.5;
 
-      // 3. Noise Ledakan Utama (Blast Wave)
-      const blastDur = 0.65;
-      const blastBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * blastDur), ctx.sampleRate);
-      const blastData = blastBuf.getChannelData(0);
-      for (let i = 0; i < blastData.length; i++) {
-        blastData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / blastData.length, 1.8);
-      }
-      const blastSrc = ctx.createBufferSource();
-      blastSrc.buffer = blastBuf;
+      gain1.gain.setValueAtTime(0.001, now);
+      gain1.gain.exponentialRampToValueAtTime(0.75, now + 0.006);
+      gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
 
-      const blastFilter = ctx.createBiquadFilter();
-      blastFilter.type = 'lowpass';
-      blastFilter.frequency.setValueAtTime(3400, now);
-      blastFilter.frequency.exponentialRampToValueAtTime(160, now + blastDur);
+      osc1.connect(filter1);
+      filter1.connect(gain1);
+      gain1.connect(ctx.destination);
+      osc1.start(now);
+      osc1.stop(now + 0.13);
 
-      const blastGain = ctx.createGain();
-      blastGain.gain.setValueAtTime(0.72, now);
-      blastGain.gain.exponentialRampToValueAtTime(0.0001, now + blastDur);
+      // 2. Harmonik Sawtooth Rendah (ekor meledak pendek)
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc2.type = 'sawtooth';
+      osc2.frequency.setValueAtTime(220, now);
+      osc2.frequency.exponentialRampToValueAtTime(55, now + 0.22);
 
-      blastSrc.connect(blastFilter);
-      blastFilter.connect(blastGain);
-      blastGain.connect(ctx.destination);
-      blastSrc.start(now);
+      gain2.gain.setValueAtTime(0.001, now);
+      gain2.gain.exponentialRampToValueAtTime(0.42, now + 0.01);
+      gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
 
-      // 4. Serpihan Kaca / Pecahan Kristal (High-Frequency Shatter Particles)
-      const shards = [
-        { t: 0.015, f: 3900, d: 0.14, g: 0.24 },
-        { t: 0.032, f: 5200, d: 0.18, g: 0.19 },
-        { t: 0.055, f: 4400, d: 0.15, g: 0.21 },
-        { t: 0.078, f: 6100, d: 0.22, g: 0.16 },
-        { t: 0.110, f: 3300, d: 0.19, g: 0.15 },
-        { t: 0.145, f: 5700, d: 0.16, g: 0.12 }
-      ];
-      shards.forEach(s => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(s.f, now + s.t);
-        osc.frequency.exponentialRampToValueAtTime(s.f * 0.45, now + s.t + s.d);
-        g.gain.setValueAtTime(0.001, now + s.t);
-        g.gain.exponentialRampToValueAtTime(s.g, now + s.t + 0.008);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + s.t + s.d);
-        osc.connect(g);
-        g.connect(ctx.destination);
-        osc.start(now + s.t);
-        osc.stop(now + s.t + s.d + 0.02);
-      });
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.start(now);
+      osc2.stop(now + 0.25);
     } catch (_) {}
   }
 
@@ -769,7 +734,7 @@
         void flash.offsetWidth;
         flash.classList.add('is-flashing');
       }
-      // Suara klik pecah meledak saat tombol OK ditekan
+      // Suara klik sawtooth saat tombol OK ditekan
       playExplosiveClickSfx();
       overlay?.classList.remove('is-visible', 'is-granted', 'is-denied');
 
@@ -811,7 +776,7 @@
       overlay.classList.toggle('is-denied', !isValid);
     }
     if (statusEl) {
-      statusEl.textContent = isValid ? 'CREDENTIAL VERIFIED • VALID' : 'YOUR CREDENTIAL IS NOT VALID.';
+      statusEl.textContent = isValid ? 'YOUR CREDENTIALS HAVE BEEN VERIFIED.' : 'YOUR CREDENTIAL IS NOT VALID.';
       statusEl.style.color = isValid ? '#a7f3d0' : '#fecaca';
     }
     if (subEl) subEl.textContent = isValid ? 'ACCESS GRANTED — CLICK OK TO ENTER PORTAL' : 'CLICK OK TO RETURN TO LOGIN SCREEN';
@@ -821,7 +786,7 @@
     }
     if (isValid) {
       playVerifySfx('transform');
-      speakOptimusLine('Credential verified valid, access granted and click OK.');
+      speakOptimusLine('Your credentials have been verified. Access granted.');
     } else {
       speakOptimusLine('Your credential is not valid.');
     }

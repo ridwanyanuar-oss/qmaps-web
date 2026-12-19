@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + 2-STEP LIVENESS)
+// QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + UNLIMITED LIVENESS)
 // =========================================================================
 (function () {
   if (window.__QMAPS_FACE_AUTH_LOADED__) return;
@@ -10,7 +10,6 @@
   const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
   const FALLBACK_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
   const MATCH_THRESHOLD = 0.45;
-  const LIVENESS_STEP_TIMEOUT_MS = 12000;
 
   // Path langsung ke qmaps/xray-skull.png (sejajar dengan index.html)
   const XRAY_SKULL_IMG_URL = 'xray-skull.png';
@@ -565,7 +564,7 @@
   }
 
   // =========================================================================
-  // 0D. HELPER ANTI-SPOOFING: TANTANGAN ACAK 2 LANGKAH & PANAH ARAH KAMERA
+  // 0D. HELPER ANTI-SPOOFING: 1 TANTANGAN ACAK & PANAH ARAH KAMERA
   // =========================================================================
   function getEyeAspectRatio(pts, eyeIdx) {
     const dist = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
@@ -596,11 +595,7 @@
       { id: 'TURN_LEFT',  label: 'TOLEH SEDIKIT KE KIRI',  voice: 'Turn slightly left.' },
       { id: 'TURN_RIGHT', label: 'TOLEH SEDIKIT KE KANAN', voice: 'Turn slightly right.' }
     ];
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
-    return [pool[0], pool[1]];
+    return [pool[Math.floor(Math.random() * pool.length)]];
   }
 
   function setCameraDirectionCue(mode) {
@@ -619,7 +614,7 @@
       TURN_RIGHT: { cls: 'cue-right',  icon: '➡', text: 'KANAN' },
       MOUTH:      { cls: 'cue-mouth',  icon: '↕', text: 'BUKA MULUT' },
       BLINK:      { cls: 'cue-blink',  icon: '◎', text: 'KEDIP' },
-      STRAIGHT:   { cls: 'cue-center', icon: '▲', text: 'LURUS' }
+      STRAIGHT:   { cls: 'cue-center', icon: '◉', text: 'HADAP LURUS' }
     };
     const cfg = map[mode] || map.STRAIGHT;
     box.className = `qmaps-direction-cue is-visible ${cfg.cls}`;
@@ -1014,8 +1009,8 @@
               <div class="qmaps-reactor-ring-3"></div>
               <div id="faLaserBeam" class="qmaps-laser-beam"></div>
               <div id="faDirectionCue" class="qmaps-direction-cue">
-                <span id="faDirectionArrow" class="cue-arrow">▲</span>
-                <span id="faDirectionLabel" class="cue-text">LURUS</span>
+                <span id="faDirectionArrow" class="cue-arrow">◉</span>
+                <span id="faDirectionLabel" class="cue-text">HADAP LURUS</span>
               </div>
             </div>
 
@@ -1198,7 +1193,7 @@
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (REAL X-RAY + 2-STEP RANDOM LIVENESS)
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (REAL X-RAY + 1-STEP UNLIMITED LIVENESS)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();
@@ -1235,8 +1230,8 @@
               <div class="qmaps-reactor-ring-3"></div>
               <div id="faLaserBeam" class="qmaps-laser-beam"></div>
               <div id="faDirectionCue" class="qmaps-direction-cue">
-                <span id="faDirectionArrow" class="cue-arrow">▲</span>
-                <span id="faDirectionLabel" class="cue-text">LURUS</span>
+                <span id="faDirectionArrow" class="cue-arrow">◉</span>
+                <span id="faDirectionLabel" class="cue-text">HADAP LURUS</span>
               </div>
             </div>
 
@@ -1251,7 +1246,7 @@
               <span id="faChipCheek" class="qmaps-tele-chip">CHEEKBONE: WAIT</span>
               <span id="faChipLips" class="qmaps-tele-chip">LIPS: WAIT</span>
               <span id="faChipXray" class="qmaps-tele-chip">X-RAY BONE: STANDBY</span>
-              <span id="faChipLive" class="qmaps-tele-chip">LIVENESS: 0/2</span>
+              <span id="faChipLive" class="qmaps-tele-chip">LIVENESS: 0/1</span>
             </div>
 
             <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-sky-200 min-h-[32px] flex items-center justify-center px-3 max-w-2xl">
@@ -1318,10 +1313,9 @@
       videoEl.srcObject = stream;
       await videoEl.play();
 
-      // State Anti-Spoofing 2 Langkah Acak
+      // State Anti-Spoofing 1 Langkah Acak (Tanpa Batas Waktu)
       const challenges = createRandomLivenessChallenges();
       let challengeIdx = 0;
-      let challengeStartedAt = null;
       let baselineYaw = null;
       let eyeWasClosed = false;
       let livenessPassed = false;
@@ -1346,7 +1340,7 @@
           livenessBanner.className = 'qmaps-liveness-banner is-fail';
           livenessBanner.textContent = msg;
         }
-        setTelemetryChip('faChipLive', 'is-fail', `LIVENESS: ${challengeIdx}/2`);
+        setTelemetryChip('faChipLive', 'is-fail', 'LIVENESS: FAIL');
         setTelemetryChip('faChipXray', 'is-fail', 'X-RAY BONE: DENIED');
         statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = msg;
@@ -1396,26 +1390,23 @@
             matchedUser = bestMatch;
           }
 
-          // 2. Jalankan Tantangan Acak 2 Langkah jika wajah sudah cocok
+          // 2. Jalankan 1 Tantangan Acak jika wajah sudah cocok (Tanpa Batas Waktu)
           if (matchedUser && scanStage >= 2 && !livenessPassed) {
             const activeChallenge = challenges[challengeIdx];
-            const nowMs = Date.now();
-            if (!challengeStartedAt) {
-              challengeStartedAt = nowMs;
+            if (baselineYaw === null) {
               baselineYaw = getMirroredYawOffset(scan.landmarks);
               eyeWasClosed = false;
             }
 
             if (lastSpokenStep !== challengeIdx) {
               lastSpokenStep = challengeIdx;
-              speakBotVoice(`Step ${challengeIdx + 1}. ${activeChallenge.voice}`, { interrupt: true });
+              speakBotVoice(activeChallenge.voice, { interrupt: true });
             }
 
-            const remainingSec = Math.max(0, Math.ceil((LIVENESS_STEP_TIMEOUT_MS - (nowMs - challengeStartedAt)) / 1000));
             if (livenessBanner) {
               livenessBanner.style.display = 'inline-block';
               livenessBanner.className = 'qmaps-liveness-banner';
-              livenessBanner.textContent = `STEP ${challengeIdx + 1}/2: ${activeChallenge.label} (${remainingSec}s)`;
+              livenessBanner.textContent = activeChallenge.label;
             }
             setCameraDirectionCue(activeChallenge.id);
             statusEl.textContent = 'ANTI-SPOOFING ACTIVE // IKUTI ARAH PANAH & INSTRUKSI';
@@ -1427,7 +1418,7 @@
             ) / 2;
             const mouthRatio = getMouthOpenRatio(scan.landmarks);
             const yaw = getMirroredYawOffset(scan.landmarks);
-            const yawDelta = yaw - (baselineYaw || 0);
+            const yawDelta = yaw - baselineYaw;
 
             let stepCompleted = false;
             if (activeChallenge.id === 'BLINK') {
@@ -1444,22 +1435,18 @@
             if (stepCompleted) {
               playBiometricSfx('lock');
               challengeIdx++;
-              challengeStartedAt = null;
               eyeWasClosed = false;
               baselineYaw = null;
-              setTelemetryChip('faChipLive', challengeIdx >= 2 ? 'is-ok' : 'is-locked', `LIVENESS: ${challengeIdx}/2`);
+              setTelemetryChip('faChipLive', 'is-ok', 'LIVENESS: OK');
 
-              if (challengeIdx >= 2) {
+              if (challengeIdx >= 1) {
                 livenessPassed = true;
                 setCameraDirectionCue('HIDE');
                 if (livenessBanner) {
                   livenessBanner.className = 'qmaps-liveness-banner is-ok';
-                  livenessBanner.textContent = 'ANTI-SPOOF PASSED // 2/2 VERIFIED';
+                  livenessBanner.textContent = 'ANTI-SPOOF PASSED // VERIFIED';
                 }
               }
-            } else if (nowMs - challengeStartedAt > LIVENESS_STEP_TIMEOUT_MS) {
-              failScan('LIVENESS TIMEOUT // ANTI-SPOOF CHECK FAILED', 'Liveness check failed. Access denied.');
-              return;
             }
           } else if (!matchedUser && scanStage >= 3) {
             setCameraDirectionCue('STRAIGHT');
@@ -1476,7 +1463,7 @@
             }
           }
 
-          // 3. Akses Diberikan HANYA jika Wajah Cocok DAN Lolos 2/2 Liveness Acak
+          // 3. Akses Diberikan HANYA jika Wajah Cocok DAN Lolos Liveness Acak
           if (matchedUser && livenessPassed && scanStage >= 3) {
             scanLoopRunning = false;
             setCameraDirectionCue('HIDE');

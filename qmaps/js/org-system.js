@@ -1682,6 +1682,16 @@
       arr.forEach(n => sortNodes(n.children));
     };
     sortNodes(roots);
+
+    // Prioritaskan AREA MANAGER & node dengan bawahan terbanyak sebagai root utama
+    roots.sort((a, b) => {
+      const aIsAM = a.position.toUpperCase().includes('AREA MANAGER') ? 1 : 0;
+      const bIsAM = b.position.toUpperCase().includes('AREA MANAGER') ? 1 : 0;
+      if (aIsAM !== bIsAM) return bIsAM - aIsAM;
+      if (b.children.length !== a.children.length) return b.children.length - a.children.length;
+      return a.name.localeCompare(b.name);
+    });
+
     return roots;
   }
 
@@ -1705,7 +1715,7 @@
   }
 
   function buildPresentationDeckFromRoots(roots) {
-    const topExec = roots[0];
+    const topExec = roots.find(r => r.position.toUpperCase().includes('AREA MANAGER')) || roots[0];
     if (!topExec) return [];
 
     const leaders = topExec.children || [];

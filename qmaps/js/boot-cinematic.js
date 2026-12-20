@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + AUTO-CLICK LOADING BAR)
+// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + AUTO-ENTER LOADING BAR)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -643,15 +643,20 @@
   };
 
   // =======================================================================
-  // VERIFICATION OVERLAY (AUTO-CLICK SETELAH LOADING BAR TIPIS 100%)
+  // VERIFICATION OVERLAY (AUTO-ENTER TANPA TOMBOL OK)
   // =======================================================================
   let verifyResult = null;
   let autoProgressTimer = null;
+  let autoReturnTimer = null;
 
   function clearAutoProgressTimer() {
     if (autoProgressTimer) {
       clearInterval(autoProgressTimer);
       autoProgressTimer = null;
+    }
+    if (autoReturnTimer) {
+      clearTimeout(autoReturnTimer);
+      autoReturnTimer = null;
     }
   }
 
@@ -691,12 +696,37 @@
     } catch (_) {}
   }
 
+  function confirmAndCloseVerifyOverlay() {
+    if (!verifyResult) return;
+    clearAutoProgressTimer();
+    const isValid = verifyResult === 'granted';
+    verifyResult = null;
+    const overlay = document.getElementById('qmapsVerifyOverlay');
+    const wrap = document.getElementById('vbootAutoProgressWrap');
+    const flash = document.getElementById('vbootImpactFlash');
+    if (wrap) wrap.style.display = 'none';
+    if (flash) {
+      flash.classList.remove('is-flashing');
+      void flash.offsetWidth;
+      flash.classList.add('is-flashing');
+    }
+    playPortalExitWhoosh();
+    overlay?.classList.remove('is-visible', 'is-granted', 'is-denied');
+
+    setTimeout(() => {
+      speakOptimusLine(isValid ? 'Welcome to the Q-MAPS System.' : 'Your credential is not valid.');
+    }, 280);
+
+    if (typeof window.onQmapsOverlayOkConfirmed === 'function') {
+      window.onQmapsOverlayOkConfirmed(isValid);
+    }
+  }
+
   function startAutoEnterProgressBar(durationMs = 2400) {
     clearAutoProgressTimer();
     const wrap = document.getElementById('vbootAutoProgressWrap');
     const fill = document.getElementById('vbootAutoProgressFill');
     const label = document.getElementById('vbootAutoProgressLabel');
-    const okBtn = document.getElementById('vbootOkBtn');
     if (!wrap || !fill || !label) return;
 
     wrap.style.display = 'flex';
@@ -716,7 +746,7 @@
 
       if (pct >= 100) {
         clearAutoProgressTimer();
-        if (okBtn) okBtn.click();
+        confirmAndCloseVerifyOverlay();
       }
     }, 45);
   }
@@ -747,36 +777,8 @@
           </div>
           <div id="vbootAutoProgressLabel" class="vboot-auto-progress-label">INITIALIZING PORTAL... 0%</div>
         </div>
-        <button type="button" id="vbootOkBtn" style="display:none;position:relative;z-index:20;margin-top:20px;min-width:168px;padding:12px 40px;border-radius:9999px;border:1.5px solid rgba(125,211,252,0.85);background:linear-gradient(135deg,rgba(14,165,233,0.4),rgba(2,132,199,0.65));color:#ffffff;font-size:13px;font-weight:800;letter-spacing:0.28em;text-transform:uppercase;cursor:pointer;">OK</button>
       </div>
     `);
-
-    document.getElementById('vbootOkBtn')?.addEventListener('click', () => {
-      if (!verifyResult) return;
-      clearAutoProgressTimer();
-      const isValid = verifyResult === 'granted';
-      verifyResult = null;
-      const overlay = document.getElementById('qmapsVerifyOverlay');
-      const wrap = document.getElementById('vbootAutoProgressWrap');
-      const flash = document.getElementById('vbootImpactFlash');
-      if (wrap) wrap.style.display = 'none';
-      if (flash) {
-        flash.classList.remove('is-flashing');
-        void flash.offsetWidth;
-        flash.classList.add('is-flashing');
-      }
-      // Suara klik diganti menjadi boot-whoosh
-      playPortalExitWhoosh();
-      overlay?.classList.remove('is-visible', 'is-granted', 'is-denied');
-
-      setTimeout(() => {
-        speakOptimusLine(isValid ? 'Welcome to the Q-MAPS System.' : 'Your credential is not valid.');
-      }, 280);
-
-      if (typeof window.onQmapsOverlayOkConfirmed === 'function') {
-        window.onQmapsOverlayOkConfirmed(isValid);
-      }
-    });
   }
 
   window.startQmapsVerificationOverlay = function () {
@@ -787,9 +789,7 @@
     const overlay = document.getElementById('qmapsVerifyOverlay');
     const statusEl = document.getElementById('vbootStatusText');
     const subEl = document.getElementById('vbootSubDetail');
-    const okBtn = document.getElementById('vbootOkBtn');
     const wrap = document.getElementById('vbootAutoProgressWrap');
-    if (okBtn) okBtn.style.display = 'none';
     if (wrap) wrap.style.display = 'none';
     if (statusEl) { statusEl.textContent = 'VERIFYING YOUR CREDENTIAL...'; statusEl.style.color = '#e0f2fe'; }
     if (subEl) subEl.textContent = 'PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID';
@@ -805,7 +805,6 @@
     const overlay = document.getElementById('qmapsVerifyOverlay');
     const statusEl = document.getElementById('vbootStatusText');
     const subEl = document.getElementById('vbootSubDetail');
-    const okBtn = document.getElementById('vbootOkBtn');
     const wrap = document.getElementById('vbootAutoProgressWrap');
     if (overlay) {
       overlay.classList.toggle('is-granted', isValid);
@@ -815,19 +814,15 @@
       statusEl.textContent = isValid ? 'YOUR CREDENTIALS HAVE BEEN VERIFIED.' : 'YOUR CREDENTIAL IS NOT VALID.';
       statusEl.style.color = isValid ? '#a7f3d0' : '#fecaca';
     }
-    if (subEl) subEl.textContent = isValid ? 'ACCESS GRANTED — AUTO ENTERING PORTAL' : 'CLICK OK TO RETURN TO LOGIN SCREEN';
-    if (okBtn) {
-      okBtn.style.display = 'inline-block';
-      setTimeout(() => okBtn.focus(), 60);
-    }
+    if (subEl) subEl.textContent = isValid ? 'ACCESS GRANTED — AUTO ENTERING PORTAL' : 'RETURNING TO LOGIN SCREEN...';
     if (isValid) {
       playVerifySfx('transform');
       speakOptimusLine('Your credentials have been verified. Access granted.');
-      // Jalankan loading bar tipis 0% -> 100%, lalu otomatis klik OK
       startAutoEnterProgressBar(2400);
     } else {
       if (wrap) wrap.style.display = 'none';
       speakOptimusLine('Your credential is not valid.');
+      autoReturnTimer = setTimeout(confirmAndCloseVerifyOverlay, 2400);
     }
   };
 })();

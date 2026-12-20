@@ -3,6 +3,7 @@
   window.__QMAPS_ORG_SYSTEM_LOADED__ = true;
 
   const PERM_STORAGE_KEY = 'qmaps_user_permissions_v1';
+  const ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027';
   const IDLE_RESUME_MS = 30000;
 
   let orgTblRaw = [];
@@ -2391,7 +2392,10 @@
     try {
       const resp = await fetch('https://ktng.asia/api/org-structure/permissions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
+        },
         body: JSON.stringify({ permissions: map })
       });
       const json = await resp.json();
@@ -2848,7 +2852,10 @@
 
       const d1Resp = await fetch(d1Endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
+        },
         body: JSON.stringify(payload)
       });
       if (!d1Resp.ok) {
@@ -2859,7 +2866,10 @@
       if (payload.face_descriptor) {
         await fetch('https://ktng.asia/api/users/face', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
+          },
           body: JSON.stringify({
             nik: payload.nik,
             face_descriptor: payload.face_descriptor,
@@ -2870,7 +2880,10 @@
 
       await fetch('https://ktng.asia/api/org-structure/permissions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
+        },
         body: JSON.stringify({ permissions: savedPerms })
       }).catch(() => {});
 

@@ -4,6 +4,10 @@
 
   const ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027';
 
+  function getAuthToken() {
+    return localStorage.getItem('qmaps_session_token') || ADMIN_AUTH_TOKEN;
+  }
+
   window.spatialSelectedIds = window.spatialSelectedIds || new Set();
   window.spatialDirtyOutletIds = window.spatialDirtyOutletIds || new Set();
 
@@ -101,11 +105,9 @@
   }
 
   async function ensureFull81ColumnsReady() {
-    if (typeof ensureErpReportsLoaded === 'function') {
-      await ensureErpReportsLoaded();
-    } else if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
+    if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/erp-reports.js?v=202612202109');
+        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612202100');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -940,7 +942,7 @@
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
+          'Authorization': `Bearer ${getAuthToken()}`
         },
         body: JSON.stringify({ updates: deltaRecords })
       });

@@ -43,25 +43,34 @@
   let bgSpotY = 35;
 
   const ORG_TBL_COLS = [
-    { label: 'Amo', keys: ['amo', 'Amo', 'A'] },
-    { label: 'Wh', keys: ['wh', 'Wh', 'B'] },
-    { label: 'Chanel', keys: ['ch', 'CH', 'chanel', 'channel', 'M'] },
-    { label: 'Nik Leader', keys: ['nik_leader', 'Nik Leader', 'nikLeader', 'G'] },
-    { label: 'Leader', keys: ['leader', 'Leader', 'H'] },
-    { label: 'Region', keys: ['region', 'Region', 'D'] },
-    { label: 'Nik Sr', keys: ['nik', 'Nik', 'E'] },
-    { label: 'Name Sr', keys: ['name', 'Name', 'name_sr', 'F'] },
-    { label: 'Position', keys: ['position', 'Position', 'C'] },
-    { label: 'Nik Driver', keys: ['nik_driver', 'Nik Driver', 'nikDriver', 'I'] },
-    { label: 'Driver', keys: ['driver', 'Driver', 'J'] },
-    { label: 'In-Out', keys: ['in_out', 'IN-OUT', 'inOut', 'K'] },
-    { label: 'Unit', keys: ['unit', 'UNIT', 'L'] },
-    { label: 'Sr Whatsapp', keys: ['whatsapp', 'Whatsapp', 'sr_whatsapp', 'O'] },
-    { label: 'Login Date', keys: ['login_date', 'Login Date', 'loginDate', 'W'] },
-    { label: 'Device Registration', keys: ['device_registration', 'Device Registration', 'deviceRegistration', 'X'] },
-    { label: 'Login Location', keys: ['login_location', 'Login Location', 'loginLocation', 'Y'] },
-    { label: 'Profile', keys: ['profile_url', 'Profile', 'profileUrl', 'N'] }
+    { label: 'Amo', keys: ['amo', 'Amo', 'A'], width: 78, freeze: true },
+    { label: 'Wh', keys: ['wh', 'Wh', 'B'], width: 98, freeze: true },
+    { label: 'Chanel', keys: ['ch', 'CH', 'chanel', 'channel', 'M'], width: 48, freeze: true },
+    { label: 'Nik Leader', keys: ['nik_leader', 'Nik Leader', 'nikLeader', 'G'], width: 72, freeze: true },
+    { label: 'Leader', keys: ['leader', 'Leader', 'H'], width: 112, freeze: true },
+    { label: 'Region', keys: ['region', 'Region', 'D'], width: 54, freeze: true, freezeEnd: true },
+    { label: 'Nik Sr', keys: ['nik', 'Nik', 'E'], width: 72 },
+    { label: 'Name Sr', keys: ['name', 'Name', 'name_sr', 'F'], width: 132 },
+    { label: 'Position', keys: ['position', 'Position', 'C'], width: 92 },
+    { label: 'Nik Driver', keys: ['nik_driver', 'Nik Driver', 'nikDriver', 'I'], width: 72 },
+    { label: 'Driver', keys: ['driver', 'Driver', 'J'], width: 110 },
+    { label: 'In-Out', keys: ['in_out', 'IN-OUT', 'inOut', 'K'], width: 56 },
+    { label: 'Unit', keys: ['unit', 'UNIT', 'L'], width: 56 },
+    { label: 'Sr Whatsapp', keys: ['whatsapp', 'Whatsapp', 'sr_whatsapp', 'O'], width: 98 },
+    { label: 'Login Date', keys: ['login_date', 'Login Date', 'loginDate', 'W'], width: 88 },
+    { label: 'Device Registration', keys: ['device_registration', 'Device Registration', 'deviceRegistration', 'X'], width: 118 },
+    { label: 'Login Location', keys: ['login_location', 'Login Location', 'loginLocation', 'Y'], width: 118 },
+    { label: 'Profile', keys: ['profile_url', 'Profile', 'profileUrl', 'N'], width: 72 }
   ];
+
+  // Hitung offset `left` tiap kolom yang di-freeze (No = 32px)
+  let __freezeLeftCursor = 32;
+  ORG_TBL_COLS.forEach(col => {
+    if (col.freeze) {
+      col.left = __freezeLeftCursor;
+      __freezeLeftCursor += col.width;
+    }
+  });
 
   // =========================================================================
   // AUTO-DISCOVERY KOLOM HAK AKSES DARI SIDEBAR MENU (TANPA HARDCODE)
@@ -795,6 +804,64 @@
         background-color: #1E293B !important;
         border-color: #334155 !important;
         color: #F8FAFC !important;
+      }
+
+      /* === TABEL USER MGMT RAPAT & FREEZE PANEL (NO s/d REGION) === */
+      #orgTblGrid {
+        font-size: 9.5px !important;
+        line-height: 1.15 !important;
+      }
+      #orgTblGrid th,
+      #orgTblGrid td {
+        padding: 3px 5px !important;
+        height: 22px;
+        box-sizing: border-box;
+      }
+      #orgTblHead th.qorg-freeze-th {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background-color: #D9E2EC;
+      }
+      #orgTblBody td.qorg-freeze-td {
+        position: sticky;
+        z-index: 12;
+        background-color: #FFFFFF;
+      }
+      #orgTblBody tr:nth-child(even) td.qorg-freeze-td {
+        background-color: #F8FAFC;
+      }
+      #orgTblBody td.qorg-freeze-td.qorg-col-highlight {
+        background-color: #E6F4EA;
+      }
+      #orgTblBody tr:hover td.qorg-freeze-td {
+        background-color: #EBF4FF;
+      }
+      #orgTblGrid .qorg-freeze-end {
+        border-right: 2px solid #64748B !important;
+        box-shadow: 2px 0 5px -2px rgba(15, 23, 42, 0.22);
+      }
+
+      /* Dark Mode Freeze Background (Solid agar teks di belakang tidak tembus) */
+      #tab-org-table[data-qorg-theme="dark"] #orgTblHead th.qorg-freeze-th,
+      html.dark #tab-org-table #orgTblHead th.qorg-freeze-th {
+        background-color: #0F172A !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody td.qorg-freeze-td,
+      html.dark #tab-org-table #orgTblBody td.qorg-freeze-td {
+        background-color: #09111F !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody tr:nth-child(even) td.qorg-freeze-td,
+      html.dark #tab-org-table #orgTblBody tr:nth-child(even) td.qorg-freeze-td {
+        background-color: #0D172A !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody td.qorg-freeze-td.qorg-col-highlight,
+      html.dark #tab-org-table #orgTblBody td.qorg-freeze-td.qorg-col-highlight {
+        background-color: #0D2620 !important;
+      }
+      #tab-org-table[data-qorg-theme="dark"] #orgTblBody tr:hover td.qorg-freeze-td,
+      html.dark #tab-org-table #orgTblBody tr:hover td.qorg-freeze-td {
+        background-color: #172A46 !important;
       }
 
       /* Interactive Moving Background */
@@ -2451,7 +2518,7 @@
   };
 
   // =========================================================================
-  // 8. USER MANAGEMENT TABLE ([SYSMA002M1]) — KOLOM HAK AKSES DINAMIS
+  // 8. USER MANAGEMENT TABLE ([SYSMA002M1]) — COMPACT, FREEZE & DINAMIS
   // =========================================================================
   window.runOrgTableInquiry = async function(notify = true, resetDirty = true) {
     if (notify) playOrgWakeupSound();
@@ -2473,17 +2540,22 @@
     try {
       await fetchOrgStructureUsers(true);
 
+      const orgColsWidth = ORG_TBL_COLS.reduce((sum, c) => sum + c.width, 0);
       const accessWidth = accessCols.reduce((sum, c) => sum + c.width, 0);
       const tbl = document.getElementById('orgTblGrid');
-      if (tbl) tbl.style.width = `${40 + (ORG_TBL_COLS.length * 125) + accessWidth}px`;
+      if (tbl) tbl.style.width = `${32 + orgColsWidth + accessWidth}px`;
 
       const thead = document.getElementById('orgTblHead');
       if (thead) {
         thead.innerHTML = `
           <tr>
-            <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
-            ${ORG_TBL_COLS.map(c => `<th style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${c.label}">${c.label}</th>`).join('')}
-            ${accessCols.map(c => `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;" class="qorg-access-th border-r border-slate-300 px-2 py-1.5 text-center bg-[#C7D8EA] truncate" title="${c.label}">${c.label}</th>`).join('')}
+            <th style="width:32px;min-width:32px;max-width:32px;left:0;" class="qorg-freeze-th border-r border-slate-300 text-center bg-[#CBD5E1]">No</th>
+            ${ORG_TBL_COLS.map(c => {
+              const freezeCls = c.freeze ? `qorg-freeze-th${c.freezeEnd ? ' qorg-freeze-end' : ''}` : '';
+              const freezeStyle = c.freeze ? `left:${c.left}px;` : '';
+              return `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;${freezeStyle}" class="${freezeCls} border-r border-slate-300 text-center truncate" title="${c.label}">${c.label}</th>`;
+            }).join('')}
+            ${accessCols.map(c => `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;" class="qorg-access-th border-r border-slate-300 text-center bg-[#C7D8EA] truncate" title="${c.label}">${c.label}</th>`).join('')}
           </tr>
         `;
       }
@@ -2612,9 +2684,11 @@
       const cells = ORG_TBL_COLS.map((col, cIdx) => {
         const val = readColVal(row, col.keys);
         const bgClass = cIdx < 3 ? 'qorg-col-highlight bg-[#E6F4EA] font-semibold text-slate-800' : '';
+        const freezeCls = col.freeze ? `qorg-freeze-td${col.freezeEnd ? ' qorg-freeze-end' : ''}` : '';
+        const freezeStyle = col.freeze ? `left:${col.left}px;` : '';
         const isLink = col.label === 'Profile' && /^https?:\/\//i.test(val);
         const content = isLink ? `<a href="${val}" target="_blank" onclick="event.stopPropagation(); playOrgWakeupSound();" class="text-blue-600 underline font-semibold">Lihat Foto</a>` : (val || '-');
-        return `<td style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-200 px-2.5 py-1 truncate ${bgClass}" title="${val || '-'}">${content}</td>`;
+        return `<td style="width:${col.width}px;min-width:${col.width}px;max-width:${col.width}px;${freezeStyle}" class="${freezeCls} border-r border-slate-200 truncate ${bgClass}" title="${val || '-'}">${content}</td>`;
       }).join('');
 
       const nikKey = readColVal(row, ['nik', 'Nik']).replace(/'/g, "\\'");
@@ -2627,8 +2701,8 @@
         const wStyle = `width:${col.width}px;min-width:${col.width}px;max-width:${col.width}px;`;
         if (col.type === 'scope') {
           return `
-            <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
-              <select onchange="toggleOrgAccessPerm('${nikKey}','scope',this.value)" class="qorg-scope-select w-full px-1 py-0.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-800 text-[9.5px] font-bold cursor-pointer">
+            <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 text-center">
+              <select onchange="toggleOrgAccessPerm('${nikKey}','scope',this.value)" class="qorg-scope-select w-full px-1 py-0.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-800 text-[9px] font-bold cursor-pointer">
                 ${scopeDataOptions.map(opt => `<option value="${opt}" ${curScope === opt ? 'selected' : ''}>${opt}</option>`).join('')}
               </select>
             </td>
@@ -2636,8 +2710,8 @@
         }
         if (col.type === 'status') {
           return `
-            <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
-              <select onchange="toggleOrgAccessPerm('${nikKey}','status',this.value)" class="${isAct ? 'qorg-status-active bg-emerald-50 border-emerald-300 text-emerald-700' : 'qorg-status-suspended bg-rose-50 border-rose-300 text-rose-700'} px-1.5 py-0.5 rounded-xs border text-[9.5px] font-extrabold cursor-pointer">
+            <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 text-center">
+              <select onchange="toggleOrgAccessPerm('${nikKey}','status',this.value)" class="${isAct ? 'qorg-status-active bg-emerald-50 border-emerald-300 text-emerald-700' : 'qorg-status-suspended bg-rose-50 border-rose-300 text-rose-700'} px-1.5 py-0.5 rounded-xs border text-[9px] font-extrabold cursor-pointer">
                 <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
                 <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
               </select>
@@ -2646,7 +2720,7 @@
         }
         const checked = p[col.key] !== undefined ? Boolean(p[col.key]) : getDefaultPermValueForKey(col.key, posVal);
         return `
-          <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center">
+          <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 text-center">
             <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','${col.key}',this.checked)" class="cursor-pointer accent-[#2B547E]" />
           </td>
         `;
@@ -2654,7 +2728,7 @@
 
       return `
         <tr ondblclick="openOrgEditModal('${nikKey}')" title="Klik dua kali untuk mengedit data user" class="hover:bg-[#EBF4FF] cursor-pointer select-none">
-          <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${idx + 1}</td>
+          <td style="width:32px;min-width:32px;max-width:32px;left:0;" class="qorg-freeze-td border-r border-slate-200 text-center font-bold text-slate-600">${idx + 1}</td>
           ${cells}
           ${accessCells}
         </tr>

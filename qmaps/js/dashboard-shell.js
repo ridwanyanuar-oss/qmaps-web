@@ -382,6 +382,12 @@
                       <span class="truncate">Setting My Environment</span>
                     </button>
                   </li>
+                  <li id="sidebarSystemArchItem" class="hidden">
+                    <button type="button" data-sidebar-leaf="system-arch" onclick="selectSidebarLeaf(this); openSystemArchitectureModule()" class="gnis-tree-node w-full text-left">
+                      <span class="gnis-doc-icon">◈</span>
+                      <span class="truncate">System Architecture</span>
+                    </button>
+                  </li>
                 </ul>
               </li>
             </ul>
@@ -644,69 +650,75 @@
                 <span>SIGN-OUT SYSTEM</span>
               </button>
             </div>
+          </section>
 
-            <!-- AUTO-DISCOVERY SYSTEM ARCHITECTURE / GRAPH VIEW (DI BAWAH SIGN-OUT SYSTEM) -->
-            <div id="qmapsSpecGraphCard" class="mt-4 border border-slate-300 bg-white rounded-xs overflow-hidden">
-              <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#F8FAFC] border-b border-slate-300">
-                <div class="flex items-center gap-2 text-[11.5px] font-extrabold text-[#1E3A5F]">
-                  <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span>
+          <!-- TAB: SYSTEM ARCHITECTURE (KHUSUS NIK 20210005) -->
+          <section id="tab-system-arch" class="hidden flex-1 flex-col min-w-0 min-h-0 p-2.5 sm:p-3 gap-2 bg-[#F1F5F9]">
+            <div class="border border-slate-300 bg-white rounded-xs overflow-hidden flex-1 flex flex-col min-h-[600px]">
+              <!-- Header + Kontrol Zoom -->
+              <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#F8FAFC] border-b border-slate-300 shrink-0">
+                <div class="flex items-center gap-2 text-[12px] font-extrabold text-[#1E3A5F]">
+                  <span class="w-4 h-4 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[10px]">◈</span>
                   <span>System Architecture &amp; Live Flow Graph</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9.5px] font-bold">NIK 20210005 ONLY</span>
                 </div>
-                <div class="flex items-center gap-1.5">
-                  <div class="inline-flex border border-slate-300 rounded-xs overflow-hidden">
-                    <button type="button" id="specBtnList" onclick="window.toggleQmapsSpecMode('list')" class="px-2.5 py-1 text-[10px] font-bold bg-white text-slate-600 hover:bg-slate-50 cursor-pointer">☰ List</button>
-                    <button type="button" id="specBtnGraph" onclick="window.toggleQmapsSpecMode('graph')" class="px-2.5 py-1 text-[10px] font-bold bg-sky-100 text-sky-800 border-l border-slate-300 cursor-pointer">◈ Graph view</button>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <div class="inline-flex items-center border border-slate-300 rounded-xs overflow-hidden bg-white">
+                    <button type="button" onclick="window.stepQmapsSpecZoom(-0.15)" class="px-2 py-1 text-[11px] font-extrabold text-slate-700 hover:bg-slate-100 cursor-pointer">−</button>
+                    <span id="specZoomLabel" class="px-2 py-1 text-[10px] font-mono font-bold text-slate-700 border-x border-slate-200">100%</span>
+                    <button type="button" onclick="window.stepQmapsSpecZoom(0.15)" class="px-2 py-1 text-[11px] font-extrabold text-slate-700 hover:bg-slate-100 cursor-pointer">+</button>
                   </div>
-                  <button type="button" onclick="window.resetQmapsSpecGraph()" class="px-2.5 py-1 text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">↺ Reset</button>
+                  <div class="inline-flex border border-slate-300 rounded-xs overflow-hidden">
+                    <button type="button" id="specBtnList" onclick="window.toggleQmapsSpecMode('list')" class="px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 hover:bg-slate-50 cursor-pointer">☰ Audit List</button>
+                    <button type="button" id="specBtnGraph" onclick="window.toggleQmapsSpecMode('graph')" class="px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 border-l border-slate-300 cursor-pointer">◈ Graph view</button>
+                  </div>
+                  <button type="button" onclick="window.resetQmapsSpecGraph()" class="px-2.5 py-1 text-[10.5px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">↺ Reset &amp; Rescan</button>
                 </div>
               </div>
 
-              <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-white border-b border-slate-200 text-[10.5px] text-slate-600">
-                <div class="flex flex-wrap items-center gap-3.5">
-                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#0ea5e9] inline-block rounded-[2px]"></span> Entry / Boot</span>
-                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#f59e0b] inline-block rounded-[2px]"></span> Auth &amp; Security</span>
-                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#10b981] inline-block rounded-full"></span> Backend / Data</span>
-                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#6366f1] inline-block rounded-[2px]"></span> Core Shell</span>
-                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#475569] inline-block rounded-[2px]"></span> Menu / Module</span>
+              <!-- Legend Status Beban & Kebutuhan -->
+              <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-white border-b border-slate-200 text-[10.5px] text-slate-600 shrink-0">
+                <div class="flex flex-wrap items-center gap-3">
+                  <span class="font-bold text-slate-700">Beban:</span>
+                  <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-300 font-bold text-[9.5px]">BERAT</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[9.5px]">SEDANG</span>
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 border border-emerald-300 font-bold text-[9.5px]">RINGAN</span>
+                  <span class="text-slate-300">|</span>
+                  <span class="font-bold text-slate-700">Status:</span>
+                  <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300 font-bold text-[9.5px]">PERLU</span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 font-bold text-[9.5px]">OPSIONAL</span>
+                  <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold text-[9.5px]">CEK / HAPUS</span>
                 </div>
-                <span class="text-[10px] text-slate-400">Auto-captured • Geser node • Hover untuk sorot alur</span>
+                <span id="specSummaryStats" class="text-[10px] font-mono font-bold text-slate-600">0 node</span>
               </div>
 
-              <div id="qmapsSpecGraphWrap" class="relative w-full h-[540px] bg-[#f8fafc] overflow-auto">
-                <svg id="qmapsSpecSvg" viewBox="0 0 1280 620" class="w-full min-w-[980px] h-full block select-none">
+              <!-- Canvas Graph View (Scrollable 1:1 Skala Besar) -->
+              <div id="qmapsSpecGraphWrap" class="relative flex-1 w-full bg-[#f8fafc] overflow-auto">
+                <svg id="qmapsSpecSvg" width="1680" height="900" class="block select-none">
                   <defs>
-                    <marker id="specArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <marker id="specArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                       <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
                     </marker>
-                    <marker id="specArrowActive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <marker id="specArrowActive" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
                       <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7" />
                     </marker>
                   </defs>
-                  <g font-size="10" font-weight="800" fill="#64748b" letter-spacing="1.2">
-                    <text x="110" y="28" text-anchor="middle">1. ENTRY &amp; BOOT</text>
-                    <text x="355" y="28" text-anchor="middle">2. AUTH &amp; BIOMETRIC</text>
-                    <text x="625" y="28" text-anchor="middle">3. BACKEND &amp; DATA</text>
-                    <text x="885" y="28" text-anchor="middle">4. CORE SHELL</text>
-                    <text x="1150" y="28" text-anchor="middle">5. MENU &amp; MODULES</text>
-                  </g>
-                  <g stroke="#e2e8f0" stroke-dasharray="4 4">
-                    <line x1="232" y1="38" x2="232" y2="100%" />
-                    <line x1="490" y1="38" x2="490" y2="100%" />
-                    <line x1="755" y1="38" x2="755" y2="100%" />
-                    <line x1="1015" y1="38" x2="1015" y2="100%" />
-                  </g>
+                  <g id="qmapsSpecStageHeaders"></g>
                   <g id="qmapsSpecEdges"></g>
                   <g id="qmapsSpecNodes"></g>
                 </svg>
               </div>
 
-              <div id="qmapsSpecListWrap" class="hidden p-3 bg-white overflow-x-auto">
+              <!-- Audit List View -->
+              <div id="qmapsSpecListWrap" class="hidden flex-1 p-3 bg-white overflow-auto">
                 <table class="w-full border-collapse text-[11.5px]">
                   <thead>
                     <tr class="bg-slate-100 text-[#1E3A5F] text-left">
-                      <th class="px-2.5 py-1.5 border border-slate-300">Node</th>
-                      <th class="px-2.5 py-1.5 border border-slate-300">Type</th>
-                      <th class="px-2.5 py-1.5 border border-slate-300">Relasi Keluar</th>
+                      <th class="px-2.5 py-2 border border-slate-300">Komponen / File</th>
+                      <th class="px-2.5 py-2 border border-slate-300">Kategori</th>
+                      <th class="px-2.5 py-2 border border-slate-300">Beban</th>
+                      <th class="px-2.5 py-2 border border-slate-300">Rekomendasi</th>
+                      <th class="px-2.5 py-2 border border-slate-300">Relasi Keluar</th>
                     </tr>
                   </thead>
                   <tbody id="qmapsSpecListBody"></tbody>
@@ -808,25 +820,76 @@
   `;
 
   // =========================================================================
-  // AUTO-DISCOVERY Q-MAPS SYSTEM FLOW & ARCHITECTURE GRAPH (REAL-TIME)
-  // Otomatis menangkap: Menu Sidebar, Lazy JS Modules, Endpoint Fetch, & Storage
+  // SYSTEM ARCHITECTURE & AUDIT GRAPH (KHUSUS NIK 20210005)
   // =========================================================================
-  const SPEC_STORAGE_KEY = 'qmaps_auto_flow_graph_v1';
+  const SPEC_ALLOWED_NIK = '20210005';
+  const SPEC_STORAGE_KEY = 'qmaps_auto_flow_graph_v2';
 
   const SPEC_TYPE_META = {
-    entry:   { color: '#0ea5e9', label: 'Entry / Boot',    col: 0 },
-    auth:    { color: '#f59e0b', label: 'Auth & Security', col: 1 },
-    backend: { color: '#10b981', label: 'Backend / Data',  col: 2 },
-    core:    { color: '#6366f1', label: 'Core Shell',      col: 3 },
-    module:  { color: '#475569', label: 'Menu / Module',   col: 4 }
+    entry:   { color: '#0ea5e9', label: 'Entry / Boot',    col: 0, header: '1. ENTRY & BOOT' },
+    auth:    { color: '#f59e0b', label: 'Auth & Security', col: 1, header: '2. AUTH & BIOMETRIC' },
+    backend: { color: '#10b981', label: 'Backend / Data',  col: 2, header: '3. BACKEND & DATA' },
+    core:    { color: '#6366f1', label: 'Core Shell',      col: 3, header: '4. CORE SHELL' },
+    module:  { color: '#475569', label: 'Menu / Module',   col: 4, header: '5. MENU & MODULES' }
   };
 
   let specNodes = [];
   let specEdges = [];
   let specDragging = null;
   let specActiveNodeId = null;
+  let specZoom = 1;
   let specListenersBound = false;
   let specHooksInstalled = false;
+
+  function isCurrentUserAllowedForArch() {
+    const nik = String((window.state && window.state.currentUser && window.state.currentUser.nik) || '').trim();
+    if (nik) return nik === SPEC_ALLOWED_NIK;
+    try {
+      const saved = JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null');
+      return String((saved && saved.nik) || '').trim() === SPEC_ALLOWED_NIK;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  window.syncSystemArchMenuVisibility = function () {
+    const li = document.getElementById('sidebarSystemArchItem');
+    if (li) li.classList.toggle('hidden', !isCurrentUserAllowedForArch());
+  };
+
+  window.openSystemArchitectureModule = function () {
+    if (!isCurrentUserAllowedForArch()) {
+      if (typeof showToast === 'function') showToast('Akses System Architecture khusus NIK 20210005.', 'warning');
+      return;
+    }
+    window.hideAllWorkspaceSections();
+    const sec = document.getElementById('tab-system-arch');
+    if (sec) {
+      sec.classList.remove('hidden');
+      sec.classList.add('flex');
+    }
+    if (typeof setSafeText === 'function') {
+      setSafeText('gnisBreadcrumbTitle', '[SYS-ARCH] System Manager > System Architecture & Audit Graph');
+    }
+    bindQmapsSpecGraphListeners();
+    scanLiveQmapsSystemFlow();
+    rebuildAndRenderSpecGraph();
+  };
+
+  window.stepQmapsSpecZoom = function (delta) {
+    specZoom = Math.min(1.8, Math.max(0.55, Number((specZoom + delta).toFixed(2))));
+    const lbl = document.getElementById('specZoomLabel');
+    if (lbl) lbl.textContent = `${Math.round(specZoom * 100)}%`;
+    applySpecSvgScale();
+  };
+
+  function applySpecSvgScale() {
+    const svg = document.getElementById('qmapsSpecSvg');
+    if (!svg) return;
+    const vb = (svg.getAttribute('viewBox') || '0 0 1680 900').split(/\s+/).map(Number);
+    svg.setAttribute('width', Math.round((vb[2] || 1680) * specZoom));
+    svg.setAttribute('height', Math.round((vb[3] || 900) * specZoom));
+  }
 
   function loadCapturedFlowStore() {
     try {
@@ -840,9 +903,7 @@
   }
 
   function saveCapturedFlowStore(store) {
-    try {
-      localStorage.setItem(SPEC_STORAGE_KEY, JSON.stringify(store));
-    } catch (_) {}
+    try { localStorage.setItem(SPEC_STORAGE_KEY, JSON.stringify(store)); } catch (_) {}
   }
 
   function registerFlowNode(id, title, sub, type) {
@@ -867,9 +928,11 @@
     saveCapturedFlowStore(store);
   }
 
-  function normalizeScriptId(src) {
-    const clean = String(src || '').split('?')[0].split('/').pop() || 'script.js';
-    return 'js_' + clean.replace(/[^a-zA-Z0-9_]/g, '_');
+  function canonicalScriptNodeId(fileName) {
+    const f = String(fileName || '').toLowerCase();
+    if (f === 'boot-cinematic.js') return 'boot_cine';
+    if (f === 'dashboard-shell.js') return 'dash_shell';
+    return 'js_' + f.replace(/[^a-zA-Z0-9_]/g, '_');
   }
 
   function classifyScriptType(fileName) {
@@ -880,11 +943,41 @@
     return 'module';
   }
 
+  function evaluateNodeAudit(node) {
+    const key = `${node.id} ${node.title}`.toLowerCase();
+
+    let sizeKb = null;
+    try {
+      const entries = performance.getEntriesByType('resource') || [];
+      const match = entries.find(e => e.name && node.title && e.name.toLowerCase().includes(node.title.toLowerCase()));
+      if (match && match.transferSize > 0) sizeKb = Math.round(match.transferSize / 1024);
+    } catch (_) {}
+
+    const isUnknownHash = /^js_v[a-f0-9]{16,}/i.test(node.id) || /^[a-f0-9]{16,}$/i.test(node.title);
+    if (isUnknownHash) {
+      return { weight: 'RINGAN', wColor: '#059669', wBg: '#d1fae5', status: 'CEK / HAPUS', sColor: '#ffffff', sBg: '#e11d48', note: 'Script eksternal/acak' };
+    }
+    if (key.includes('sheet') && node.title === 'GSheet: Sheet') {
+      return { weight: 'RINGAN', wColor: '#059669', wBg: '#d1fae5', status: 'CEK / HAPUS', sColor: '#ffffff', sBg: '#e11d48', note: 'Parameter sheet generic' };
+    }
+    if (key.includes('face-auth') || key.includes('live-map') || key.includes('workforce') || key.includes('cctv') || key.includes('spatial-gis')) {
+      return { weight: sizeKb ? `BERAT (${sizeKb}KB)` : 'BERAT', wColor: '#be123c', wBg: '#ffe4e6', status: key.includes('workforce') || key.includes('cctv') ? 'OPSIONAL' : 'PERLU', sColor: key.includes('workforce') || key.includes('cctv') ? '#334155' : '#0369a1', sBg: key.includes('workforce') || key.includes('cctv') ? '#e2e8f0' : '#e0f2fe', note: 'Kamera/Peta/Video' };
+    }
+    if (key.includes('boot-cinematic') || key.includes('org-system') || key.includes('assistant') || key.includes('customers') || key.includes('distribution')) {
+      return { weight: sizeKb ? `SEDANG (${sizeKb}KB)` : 'SEDANG', wColor: '#92400e', wBg: '#fef3c7', status: key.includes('assistant') ? 'OPSIONAL' : 'PERLU', sColor: key.includes('assistant') ? '#334155' : '#0369a1', sBg: key.includes('assistant') ? '#e2e8f0' : '#e0f2fe', note: 'Animasi/Data besar' };
+    }
+    if (node.type === 'module' && key.includes('menu_')) {
+      return { weight: 'RINGAN', wColor: '#059669', wBg: '#d1fae5', status: 'PERLU', sColor: '#0369a1', sBg: '#e0f2fe', note: 'Menu aktif' };
+    }
+    return { weight: sizeKb ? `RINGAN (${sizeKb}KB)` : 'RINGAN', wColor: '#059669', wBg: '#d1fae5', status: 'PERLU', sColor: '#0369a1', sBg: '#e0f2fe', note: 'Inti sistem' };
+  }
+
   function normalizeApiEndpoint(urlStr) {
     try {
       const u = new URL(urlStr, window.location.href);
       if (u.hostname.includes('docs.google.com') && u.pathname.includes('/spreadsheets/')) {
-        const sheet = u.searchParams.get('sheet') || 'Sheet';
+        const sheet = u.searchParams.get('sheet');
+        if (!sheet) return null;
         return { id: `api_sheet_${sheet}`, title: `GSheet: ${sheet}`, sub: 'Google Visualization JSON', type: 'backend' };
       }
       if (u.hostname.includes('script.google.com')) {
@@ -909,13 +1002,14 @@
       const wrappedLoad = function (src) {
         try {
           const clean = String(src || '').split('?')[0].split('/').pop();
-          const nid = normalizeScriptId(src);
-          const ntype = classifyScriptType(clean);
-          registerFlowNode(nid, clean, 'Lazy-loaded JS module', ntype);
-          if (ntype === 'module') registerFlowEdge('dash_shell', nid, 'load');
-          else if (ntype === 'auth') registerFlowEdge('nik_check', nid, 'load');
-          else if (ntype === 'core' && nid !== 'js_dashboard_shell_js') registerFlowEdge('index_html', nid, 'init');
-          if (document.getElementById('qmapsSpecSvg')) rebuildAndRenderSpecGraph();
+          if (clean && clean.endsWith('.js')) {
+            const nid = canonicalScriptNodeId(clean);
+            const ntype = classifyScriptType(clean);
+            registerFlowNode(nid, clean, 'Lazy-loaded JS module', ntype);
+            if (ntype === 'module') registerFlowEdge('dash_shell', nid, 'load');
+            else if (ntype === 'auth') registerFlowEdge('nik_check', nid, 'load');
+            else if (ntype === 'core' && nid !== 'dash_shell') registerFlowEdge('index_html', nid, 'init');
+          }
         } catch (_) {}
         return origLoad.apply(this, arguments);
       };
@@ -934,7 +1028,6 @@
             registerFlowNode(meta.id, meta.title, `${method} • ${meta.sub}`, 'backend');
             const caller = document.getElementById('appShell')?.classList.contains('hidden') ? 'auth_flow' : 'dash_shell';
             registerFlowEdge(caller, meta.id, method);
-            if (document.getElementById('qmapsSpecSvg')) rebuildAndRenderSpecGraph();
           }
         } catch (_) {}
         return origFetch.apply(this, arguments);
@@ -965,7 +1058,7 @@
     const qKeys = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith('qmaps_') && k !== SPEC_STORAGE_KEY) qKeys.push(k);
+      if (k && k.startsWith('qmaps_') && !k.startsWith('qmaps_auto_flow_graph')) qKeys.push(k);
     }
     if (qKeys.length > 0) {
       registerFlowNode('local_store', 'localStorage', `${qKeys.length} keys aktif`, 'backend');
@@ -976,7 +1069,7 @@
       const src = s.getAttribute('src') || '';
       if (!src.includes('js/')) return;
       const clean = src.split('?')[0].split('/').pop();
-      const nid = normalizeScriptId(src);
+      const nid = canonicalScriptNodeId(clean);
       const ntype = classifyScriptType(clean);
       registerFlowNode(nid, clean, 'Active DOM script', ntype);
       if (ntype === 'module') registerFlowEdge('dash_shell', nid, 'script');
@@ -984,11 +1077,11 @@
 
     document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
       const leafKey = btn.getAttribute('data-sidebar-leaf') || '';
-      const label = (btn.innerText || btn.textContent || leafKey).replace(/[≡📹🎮]/g, '').trim();
+      if (!leafKey || leafKey === 'system-arch') return;
+      const label = (btn.innerText || btn.textContent || leafKey).replace(/[≡📹🎮◈]/g, '').trim();
       const onclick = btn.getAttribute('onclick') || '';
       const fnMatch = onclick.match(/([a-zA-Z0-9_]+)\s*\(/);
       const fnName = fnMatch ? fnMatch[1] : 'menuAction';
-      if (!leafKey) return;
       const nid = `menu_${leafKey.replace(/[^a-zA-Z0-9_]/g, '_')}`;
       registerFlowNode(nid, label, `${fnName}()`, 'module');
       registerFlowEdge('dash_shell', nid, 'menu');
@@ -1005,23 +1098,23 @@
       cols[meta.col].push(n);
     });
 
-    const colX = [110, 355, 625, 885, 1150];
+    const colX = [170, 500, 830, 1160, 1490];
+    const rowGap = 112;
     const maxItems = Math.max(1, ...cols.map(c => c.length));
-    const totalHeight = Math.max(620, 90 + maxItems * 72);
+    const totalHeight = Math.max(760, 130 + maxItems * rowGap);
+    const totalWidth = 1680;
 
     const layoutNodes = [];
     cols.forEach((group, ci) => {
       const count = group.length;
-      const usableH = totalHeight - 100;
-      const gap = count > 1 ? Math.min(78, usableH / count) : 0;
-      const startY = count > 1 ? 75 + ((usableH - gap * (count - 1)) / 2) : totalHeight / 2;
-
+      const usableH = totalHeight - 130;
+      const startY = count > 1 ? 105 + ((usableH - rowGap * (count - 1)) / 2) : totalHeight / 2;
       group.forEach((n, idx) => {
         layoutNodes.push({
           ...n,
           x: colX[ci],
-          y: Math.round(startY + idx * gap),
-          hits: store.hits[n.id] || 0
+          y: Math.round(startY + idx * rowGap),
+          audit: evaluateNodeAudit(n)
         });
       });
     });
@@ -1029,7 +1122,7 @@
     const validIds = new Set(layoutNodes.map(n => n.id));
     const layoutEdges = Object.values(store.edges).filter(e => validIds.has(e.from) && validIds.has(e.to));
 
-    return { nodes: layoutNodes, edges: layoutEdges, totalHeight };
+    return { nodes: layoutNodes, edges: layoutEdges, totalWidth, totalHeight };
   }
 
   function rebuildAndRenderSpecGraph() {
@@ -1037,22 +1130,41 @@
     specNodes = built.nodes;
     specEdges = built.edges;
     const svg = document.getElementById('qmapsSpecSvg');
-    if (svg) svg.setAttribute('viewBox', `0 0 1280 ${built.totalHeight}`);
-    renderQmapsSpecGraph();
+    if (svg) {
+      svg.setAttribute('viewBox', `0 0 ${built.totalWidth} ${built.totalHeight}`);
+      applySpecSvgScale();
+    }
+    renderQmapsSpecGraph(built.totalWidth, built.totalHeight);
   }
 
   function getSpecNode(id) {
     return specNodes.find(n => n.id === id);
   }
 
-  function renderQmapsSpecGraph() {
+  function renderQmapsSpecGraph(totalWidth = 1680, totalHeight = 900) {
+    const headersG = document.getElementById('qmapsSpecStageHeaders');
     const edgesG = document.getElementById('qmapsSpecEdges');
     const nodesG = document.getElementById('qmapsSpecNodes');
     const svg = document.getElementById('qmapsSpecSvg');
     if (!edgesG || !nodesG || !svg) return;
 
+    if (headersG) {
+      const colX = [170, 500, 830, 1160, 1490];
+      const divX = [335, 665, 995, 1325];
+      headersG.innerHTML =
+        Object.values(SPEC_TYPE_META).map((m, i) =>
+          `<text x="${colX[i]}" y="38" text-anchor="middle" font-size="13" font-weight="800" fill="${m.color}" letter-spacing="1.2">${m.header}</text>`
+        ).join('') +
+        divX.map(x =>
+          `<line x1="${x}" y1="52" x2="${x}" y2="${totalHeight - 20}" stroke="#cbd5e1" stroke-dasharray="5 5" />`
+        ).join('');
+    }
+
     edgesG.innerHTML = '';
     nodesG.innerHTML = '';
+
+    const hw = 134;
+    const hh = 43;
 
     specEdges.forEach(e => {
       const a = getSpecNode(e.from);
@@ -1060,16 +1172,14 @@
       if (!a || !b) return;
 
       const isActive = specActiveNodeId && (e.from === specActiveNodeId || e.to === specActiveNodeId);
-      const hw = 82;
-      const hh = 24;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const useHorizontal = Math.abs(dx) >= Math.abs(dy);
 
       const x1 = useHorizontal ? a.x + Math.sign(dx) * hw : a.x;
       const y1 = useHorizontal ? a.y : a.y + Math.sign(dy) * hh;
-      const x2 = useHorizontal ? b.x - Math.sign(dx) * (hw + 4) : b.x;
-      const y2 = useHorizontal ? b.y : b.y - Math.sign(dy) * (hh + 4);
+      const x2 = useHorizontal ? b.x - Math.sign(dx) * (hw + 6) : b.x;
+      const y2 = useHorizontal ? b.y : b.y - Math.sign(dy) * (hh + 6);
 
       const cx1 = useHorizontal ? x1 + (x2 - x1) * 0.45 : x1;
       const cy1 = useHorizontal ? y1 : y1 + (y2 - y1) * 0.45;
@@ -1080,29 +1190,21 @@
       path.setAttribute('d', `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`);
       path.setAttribute('fill', 'none');
       path.setAttribute('stroke', isActive ? '#0284c7' : '#94a3b8');
-      path.setAttribute('stroke-width', isActive ? '2.2' : '1.15');
-      path.setAttribute('opacity', specActiveNodeId && !isActive ? '0.14' : '0.85');
+      path.setAttribute('stroke-width', isActive ? '2.8' : '1.4');
+      path.setAttribute('opacity', specActiveNodeId && !isActive ? '0.14' : '0.88');
       path.setAttribute('marker-end', isActive ? 'url(#specArrowActive)' : 'url(#specArrow)');
       edgesG.appendChild(path);
-
-      if (e.label) {
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2 - 4;
-        const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        txt.setAttribute('x', mx);
-        txt.setAttribute('y', my);
-        txt.setAttribute('text-anchor', 'middle');
-        txt.setAttribute('font-size', '8');
-        txt.setAttribute('font-weight', isActive ? '700' : '500');
-        txt.setAttribute('fill', isActive ? '#0369a1' : '#64748b');
-        txt.setAttribute('opacity', specActiveNodeId && !isActive ? '0.12' : '0.9');
-        txt.textContent = e.label;
-        edgesG.appendChild(txt);
-      }
     });
+
+    let heavyCount = 0;
+    let checkCount = 0;
 
     specNodes.forEach(n => {
       const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
+      const a = n.audit || evaluateNodeAudit(n);
+      if (a.weight.startsWith('BERAT')) heavyCount++;
+      if (a.status === 'CEK / HAPUS') checkCount++;
+
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       g.setAttribute('transform', `translate(${n.x},${n.y})`);
       g.style.cursor = 'grab';
@@ -1113,44 +1215,64 @@
       g.setAttribute('opacity', connected ? '1' : '0.26');
 
       const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      rect.setAttribute('x', -82);
-      rect.setAttribute('y', -24);
-      rect.setAttribute('width', 164);
-      rect.setAttribute('height', 48);
-      rect.setAttribute('rx', n.type === 'backend' ? 12 : 6);
+      rect.setAttribute('x', -hw); rect.setAttribute('y', -hh);
+      rect.setAttribute('width', hw * 2); rect.setAttribute('height', hh * 2);
+      rect.setAttribute('rx', 8);
       rect.setAttribute('fill', '#ffffff');
       rect.setAttribute('stroke', specActiveNodeId === n.id ? '#0f172a' : meta.color);
-      rect.setAttribute('stroke-width', specActiveNodeId === n.id ? '2.4' : '1.5');
+      rect.setAttribute('stroke-width', specActiveNodeId === n.id ? '2.8' : '1.8');
       g.appendChild(rect);
 
       const bar = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      bar.setAttribute('x', -82);
-      bar.setAttribute('y', -24);
-      bar.setAttribute('width', 6);
-      bar.setAttribute('height', 48);
-      bar.setAttribute('rx', 3);
+      bar.setAttribute('x', -hw); bar.setAttribute('y', -hh);
+      bar.setAttribute('width', 8); bar.setAttribute('height', hh * 2);
+      bar.setAttribute('rx', 4);
       bar.setAttribute('fill', meta.color);
       g.appendChild(bar);
 
       const t1 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      t1.setAttribute('x', -69);
-      t1.setAttribute('y', -4);
-      t1.setAttribute('font-size', '10');
-      t1.setAttribute('font-weight', '800');
+      t1.setAttribute('x', -hw + 18); t1.setAttribute('y', -16);
+      t1.setAttribute('font-size', '13.5'); t1.setAttribute('font-weight', '800');
       t1.setAttribute('fill', '#0f172a');
-      t1.textContent = (n.title || '').length > 22 ? n.title.slice(0, 21) + '…' : n.title;
+      t1.textContent = (n.title || '').length > 26 ? n.title.slice(0, 25) + '…' : n.title;
       g.appendChild(t1);
 
       const t2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      t2.setAttribute('x', -69);
-      t2.setAttribute('y', 12);
-      t2.setAttribute('font-size', '8.2');
-      t2.setAttribute('fill', '#64748b');
-      t2.textContent = (n.sub || '').length > 26 ? n.sub.slice(0, 25) + '…' : n.sub;
+      t2.setAttribute('x', -hw + 18); t2.setAttribute('y', 3);
+      t2.setAttribute('font-size', '10.5'); t2.setAttribute('fill', '#475569');
+      t2.textContent = (n.sub || '').length > 32 ? n.sub.slice(0, 31) + '…' : n.sub;
       g.appendChild(t2);
 
-      g.addEventListener('pointerenter', () => { if (!specDragging) { specActiveNodeId = n.id; renderQmapsSpecGraph(); } });
-      g.addEventListener('pointerleave', () => { if (!specDragging) { specActiveNodeId = null; renderQmapsSpecGraph(); } });
+      const wb = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      wb.setAttribute('x', -hw + 18); wb.setAttribute('y', 14);
+      wb.setAttribute('width', 96); wb.setAttribute('height', 19);
+      wb.setAttribute('rx', 4); wb.setAttribute('fill', a.wBg);
+      g.appendChild(wb);
+
+      const wt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      wt.setAttribute('x', -hw + 66); wt.setAttribute('y', 27);
+      wt.setAttribute('text-anchor', 'middle');
+      wt.setAttribute('font-size', '9.5'); wt.setAttribute('font-weight', '800');
+      wt.setAttribute('fill', a.wColor);
+      wt.textContent = a.weight;
+      g.appendChild(wt);
+
+      const sb = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      sb.setAttribute('x', -hw + 122); sb.setAttribute('y', 14);
+      sb.setAttribute('width', 102); sb.setAttribute('height', 19);
+      sb.setAttribute('rx', 4); sb.setAttribute('fill', a.sBg);
+      g.appendChild(sb);
+
+      const st = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      st.setAttribute('x', -hw + 173); st.setAttribute('y', 27);
+      st.setAttribute('text-anchor', 'middle');
+      st.setAttribute('font-size', '9.5'); st.setAttribute('font-weight', '800');
+      st.setAttribute('fill', a.sColor);
+      st.textContent = a.status;
+      g.appendChild(st);
+
+      g.addEventListener('pointerenter', () => { if (!specDragging) { specActiveNodeId = n.id; renderQmapsSpecGraph(totalWidth, totalHeight); } });
+      g.addEventListener('pointerleave', () => { if (!specDragging) { specActiveNodeId = null; renderQmapsSpecGraph(totalWidth, totalHeight); } });
       g.addEventListener('pointerdown', (ev) => {
         ev.stopPropagation();
         const ctm = svg.getScreenCTM();
@@ -1166,20 +1288,26 @@
       nodesG.appendChild(g);
     });
 
+    const statsEl = document.getElementById('specSummaryStats');
+    if (statsEl) {
+      statsEl.textContent = `${specNodes.length} komponen • ${heavyCount} berat • ${checkCount} cek/hapus`;
+    }
+
     const tbody = document.getElementById('qmapsSpecListBody');
     if (tbody) {
       tbody.innerHTML = specNodes.map(n => {
         const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
+        const a = n.audit || evaluateNodeAudit(n);
         const out = specEdges
           .filter(e => e.from === n.id)
           .map(e => (getSpecNode(e.to) || { title: e.to }).title)
           .join(', ') || '—';
         return `<tr>
-          <td class="px-2.5 py-1.5 border border-slate-200 font-bold text-slate-800">${n.title} <div class="text-[9.5px] font-normal text-slate-500">${n.sub}</div></td>
-          <td class="px-2.5 py-1.5 border border-slate-200">
-            <span style="background:${meta.color};" class="inline-block px-2 py-0.5 rounded-[3px] text-white text-[10px] font-bold uppercase">${meta.label}</span>
-          </td>
-          <td class="px-2.5 py-1.5 border border-slate-200 text-slate-600">${out}</td>
+          <td class="px-2.5 py-2 border border-slate-200 font-bold text-slate-800">${n.title}<div class="text-[10px] font-normal text-slate-500">${n.sub}</div></td>
+          <td class="px-2.5 py-2 border border-slate-200"><span style="background:${meta.color};" class="inline-block px-2 py-0.5 rounded text-white text-[10px] font-bold uppercase">${meta.label}</span></td>
+          <td class="px-2.5 py-2 border border-slate-200"><span style="background:${a.wBg};color:${a.wColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${a.weight}</span></td>
+          <td class="px-2.5 py-2 border border-slate-200"><span style="background:${a.sBg};color:${a.sColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${a.status}</span></td>
+          <td class="px-2.5 py-2 border border-slate-200 text-slate-600">${out}</td>
         </tr>`;
       }).join('');
     }
@@ -1202,21 +1330,25 @@
       const pt = svg.createSVGPoint();
       pt.x = ev.clientX; pt.y = ev.clientY;
       const loc = pt.matrixTransform(ctm.inverse());
-      specDragging.node.x = Math.max(90, Math.min(1190, loc.x - specDragging.ox));
-      specDragging.node.y = Math.max(55, Math.min(1200, loc.y - specDragging.oy));
-      renderQmapsSpecGraph();
+      specDragging.node.x = Math.max(145, Math.min(1535, loc.x - specDragging.ox));
+      specDragging.node.y = Math.max(85, loc.y - specDragging.oy);
+      const vb = (svg.getAttribute('viewBox') || '0 0 1680 900').split(/\s+/).map(Number);
+      renderQmapsSpecGraph(vb[2] || 1680, vb[3] || 900);
     });
 
     window.addEventListener('pointerup', () => {
       if (specDragging) {
         specDragging = null;
         specActiveNodeId = null;
-        renderQmapsSpecGraph();
+        const svg = document.getElementById('qmapsSpecSvg');
+        const vb = (svg?.getAttribute('viewBox') || '0 0 1680 900').split(/\s+/).map(Number);
+        renderQmapsSpecGraph(vb[2] || 1680, vb[3] || 900);
       }
     });
   }
 
   window.resetQmapsSpecGraph = function () {
+    localStorage.removeItem('qmaps_auto_flow_graph_v1');
     localStorage.removeItem(SPEC_STORAGE_KEY);
     scanLiveQmapsSystemFlow();
     rebuildAndRenderSpecGraph();
@@ -1233,13 +1365,13 @@
     lw.classList.toggle('hidden', isGraph);
     if (bg) {
       bg.className = isGraph
-        ? 'px-2.5 py-1 text-[10px] font-bold bg-sky-100 text-sky-800 border-l border-slate-300 cursor-pointer'
-        : 'px-2.5 py-1 text-[10px] font-bold bg-white text-slate-600 hover:bg-slate-50 border-l border-slate-300 cursor-pointer';
+        ? 'px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 border-l border-slate-300 cursor-pointer'
+        : 'px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 hover:bg-slate-50 border-l border-slate-300 cursor-pointer';
     }
     if (bl) {
       bl.className = isGraph
-        ? 'px-2.5 py-1 text-[10px] font-bold bg-white text-slate-600 hover:bg-slate-50 cursor-pointer'
-        : 'px-2.5 py-1 text-[10px] font-bold bg-sky-100 text-sky-800 cursor-pointer';
+        ? 'px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 hover:bg-slate-50 cursor-pointer'
+        : 'px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 cursor-pointer';
     }
   };
 
@@ -1452,8 +1584,6 @@
       }
     } else if (tabName === 'profile') {
       if (typeof loadAndRenderOrgChart === 'function') loadAndRenderOrgChart();
-      scanLiveQmapsSystemFlow();
-      rebuildAndRenderSpecGraph();
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1470,8 +1600,9 @@
     const mountRoot = document.getElementById('dashboardMountRoot') || document.body;
     mountRoot.insertAdjacentHTML('beforeend', DASHBOARD_HTML);
 
-    // Pasang auto-discovery hooks & render graph flow aktual Q-MAPS
+    // Pasang auto-discovery hooks & sinkronkan visibilitas menu khusus NIK 20210005
     bindQmapsSpecGraphListeners();
+    window.syncSystemArchMenuVisibility();
 
     // Lepaskan lapisan boot loader setelah dashboard selesai dipasang
     setTimeout(releaseStuckBootOverlay, 350);

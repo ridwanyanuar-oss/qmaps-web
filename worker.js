@@ -26,7 +26,7 @@ function jsonWithCors(data, status = 200) {
   });
 }
 
-// Helper: Ambil daftar user dari D1, otomatis fallback ke /users-lvl.json jika D1 belum terisi/terhubung
+// Helper: Ambil daftar user dari D1 (org_structure, otomatis fallback ke org_users jika < 50 baris, lalu ke /users-lvl.json)
 async function getAllOrgUsers(request, env) {
   let dbUsers = [];
   try {
@@ -34,8 +34,38 @@ async function getAllOrgUsers(request, env) {
       const { results } = await env.DB.prepare(
         "SELECT * FROM org_structure ORDER BY amo ASC, wh ASC, position ASC, region ASC"
       ).all();
-      if (Array.isArray(results) && results.length > 0) {
+
+      if (Array.isArray(results) && results.length >= 50) {
         dbUsers = results;
+      } else {
+        // Fallback otomatis ke org_users yang berisi 59 data lengkap beserta face_descriptor
+        const { results: orgUsersRows } = await env.DB.prepare(`
+          SELECT nik, amo, wh,
+                 '' AS chanel,
+                 '' AS nik_leader,
+                 '' AS leader,
+                 region,
+                 name AS name_sr,
+                 position,
+                 '' AS nik_driver,
+                 '' AS driver,
+                 '' AS in_out,
+                 unit,
+                 whatsapp AS sr_whatsapp,
+                 '' AS login_date,
+                 '' AS device_registration,
+                 '' AS login_location,
+                 profile_url,
+                 face_descriptor
+          FROM org_users
+          ORDER BY amo ASC, wh ASC, position ASC, region ASC
+        `).all();
+
+        if (Array.isArray(orgUsersRows) && orgUsersRows.length > 0) {
+          dbUsers = orgUsersRows;
+        } else if (Array.isArray(results) && results.length > 0) {
+          dbUsers = results;
+        }
       }
     }
   } catch (_) {}
@@ -558,16 +588,16 @@ export default {
       }
     }
 
-    // 4B. Endpoint Baca Data Organization Structure dari D1 / Fallback JSON
+    // 4B. Endpoint Baca Data Organization Structure dari D1 / Fallback org_users / JSON
     if (url.pathname === "/api/org-structure") {
       const { users } = await getAllOrgUsers(request, env);
-      return Response.json({
+      return jsonWithCors({
         success: true,
         users
-      });
+      }, 200);
     }
 
-    // 4C. Endpoint Login & Verifikasi User (D1 dengan Fallback ke users-lvl.json)
+    // 4C. Endpoint Login & Verifikasi User (D1 dengan Fallback ke org_users / users-lvl.json)
     if (url.pathname === "/api/login" && request.method === "POST") {
       try {
         const { userId, password, lat, lng, deviceId } = await request.json();
@@ -617,8 +647,8 @@ export default {
         matched.login_location = locStr;
 
         // Ambil face_descriptor dari tabel org_users bila tersedia
-        let faceDescriptor = "";
-        if (env && env.DB) {
+        let faceDescriptor = matched.face_descriptor ? String(matched.face_descriptor) : "";
+        if (!faceDescriptor && env && env.DB) {
           try {
             const faceRow = await env.DB.prepare(
               "SELECT face_descriptor FROM org_users WHERE nik = ?"
@@ -797,6 +827,26 @@ export default {
           originalNik
         ).run();
 
+        // Sinkronkan perubahan dasar ke org_users juga
+        try {
+          await env.DB.prepare(`
+            UPDATE org_users
+            SET nik = ?, name = ?, position = ?, region = ?, wh = ?, amo = ?, unit = ?, whatsapp = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE nik = ?
+          `).bind(
+            newNik,
+            String(body.name_sr || "").trim(),
+            String(body.position || "").trim(),
+            String(body.region || "").trim(),
+            String(body.wh || "").trim(),
+            String(body.amo || "").trim(),
+            String(body.unit || "").trim(),
+            String(body.sr_whatsapp || "").trim(),
+            originalNik
+          ).run();
+        } catch (_) {}
+
         return Response.json({ success: true, message: "Berhasil diperbarui di Cloudflare D1!" });
       } catch (err) {
         return Response.json({ success: false, message: err.message }, { status: 500 });
@@ -837,6 +887,28 @@ export default {
           String(body.unit || "").trim(),
           String(body.sr_whatsapp || "").trim()
         ).run();
+
+        // Sinkronkan user baru ke org_users juga
+        try {
+          const posUpper = String(body.position || "").trim().toUpperCase();
+          const isSup = ["HOD", "SPV-WS", "SPV-RT", "AREA MANAGER", "CHIEF ADMIN", "FMS"].includes(posUpper) ? 1 : 0;
+          await env.DB.prepare(`
+            INSERT OR REPLACE INTO org_users
+            (nik, name, position, region, wh, amo, unit, whatsapp, profile_url, face_descriptor, allowed_regions, is_supervisor_or_above)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+          `).bind(
+            nik,
+            String(body.name_sr || "").trim(),
+            String(body.position || "").trim(),
+            String(body.region || "").trim(),
+            String(body.wh || "").trim(),
+            String(body.amo || "").trim(),
+            String(body.unit || "").trim(),
+            String(body.sr_whatsapp || "").trim(),
+            String(body.region || "").trim(),
+            isSup
+          ).run();
+        } catch (_) {}
 
         return Response.json({ success: true, message: "User baru berhasil ditambahkan ke Cloudflare D1!" });
       } catch (err) {

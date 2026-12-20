@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612201534" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612201143" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612201534" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612201143" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -147,7 +147,7 @@
     </div>
   </div>
 
-  <!-- AUDIO INTRO KHUSUS LOGIN (OPSIONAL: taruh file di assets/rise-up.mp3; jika tidak ada otomatis pakai Speech API) -->
+  <!-- AUDIO INTRO KHUSUS LOGIN (taruh file di assets/rise-up.mp3; jika tidak ada otomatis pakai Speech API) -->
   <audio id="loginIntroAudio" preload="auto">
     <source src="assets/rise-up.mp3" type="audio/mpeg">
     <source src="qmaps/assets/rise-up.mp3" type="audio/mpeg">
@@ -160,7 +160,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612201534');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612201143');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -320,19 +320,18 @@
     }
 
     // =========================================================================
-    // LOGIN INTRO AUDIO & LEDAKAN PECAHAN BIRU-MERAH BESAR (AUTOPLAY, TANPA TOMBOL/TEKS)
-    // MUNCUL SETELAH "WELCOME TO THE Q-MAPS SYSTEM" SELESAI
-    // DAN USER SUDAH BERADA DI HALAMAN #loginScreen
+    // LOGIN INTRO AUDIO & LEDAKAN FULLSCREEN BIRU-MERAH (SMOOTH + RONTOK PERLAHAN)
     // =========================================================================
     (function setupLoginCelebration() {
       const SLOGAN = 'Rise up, game on! One month, one billion!';
       let rafId = null;
       let fadeTimer = null;
-      let wave2Timer = null;
       let pollTimer = null;
+      let burstTimers = [];
       let introAlreadyTriggered = false;
       let bootFinished = false;
       let mp3Failed = false;
+      let soundActive = false;
       let audioUnlockedListenerAdded = false;
 
       const getLoginScreen = () => document.getElementById('loginScreen');
@@ -376,8 +375,17 @@
         }
       };
 
+      const isIntroAudioStillPlaying = () => {
+        const audio = document.getElementById('loginIntroAudio');
+        const mp3Playing = audio && !audio.paused && !audio.ended;
+        return Boolean(soundActive || mp3Playing || isSystemSpeaking());
+      };
+
       function speakIntroFallback() {
-        if (!('speechSynthesis' in window) || !isLoginVisible()) return;
+        if (!('speechSynthesis' in window) || !isLoginVisible()) {
+          soundActive = false;
+          return;
+        }
         try {
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(SLOGAN);
@@ -392,8 +400,13 @@
           ) || voices.find(v => /en/i.test(v.lang));
           if (preferred) utter.voice = preferred;
 
+          soundActive = true;
+          utter.onend = () => { soundActive = false; };
+          utter.onerror = () => { soundActive = false; };
           window.speechSynthesis.speak(utter);
-        } catch (_) {}
+        } catch (_) {
+          soundActive = false;
+        }
       }
 
       function playIntroSound() {
@@ -405,13 +418,23 @@
         }
         try {
           audio.currentTime = 0;
+          audio.onended = () => { soundActive = false; };
+          audio.onpause = () => {
+            if (audio.ended) soundActive = false;
+          };
           const p = audio.play();
+          soundActive = true;
           if (p && typeof p.catch === 'function') {
             p.catch(() => speakIntroFallback());
           }
         } catch (_) {
           speakIntroFallback();
         }
+      }
+
+      function clearBurstTimers() {
+        burstTimers.forEach(t => clearTimeout(t));
+        burstTimers = [];
       }
 
       function launchBlueRedShatter() {
@@ -422,83 +445,172 @@
         if (!overlay || !canvas || !glow) return;
 
         const ctx = canvas.getContext('2d');
-        const w = (canvas.width = window.innerWidth);
-        const h = (canvas.height = window.innerHeight);
-        const cx = w / 2;
-        const cy = h / 2;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        let w = window.innerWidth;
+        let h = window.innerHeight;
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
         if (rafId) cancelAnimationFrame(rafId);
         if (fadeTimer) clearTimeout(fadeTimer);
-        if (wave2Timer) clearTimeout(wave2Timer);
+        clearBurstTimers();
 
         overlay.style.opacity = '1';
         glow.style.opacity = '1';
         glow.style.transform = 'scale(1.18)';
 
-        const palette = ['#2563eb', '#3b82f6', '#0ea5e9', '#ef4444', '#dc2626', '#f43f5e', '#ffffff'];
-        const shards = [];
+        const palette = [
+          '#2563eb', '#3b82f6', '#0ea5e9', '#38bdf8',
+          '#ef4444', '#dc2626', '#f43f5e', '#fb7185',
+          '#e0f2fe', '#ffffff'
+        ];
+        const particles = [];
+        let lastSpawnAt = 0;
+        const effectStartAt = performance.now();
+        const minDurationMs = 5500; // jaminan minimal durasi meriah meski audio singkat
 
-        function spawnWave(count, speedMin, speedMax, sizeMin, sizeMax, decayMin, decayMax) {
+        function createBurst(cx, cy, count, speedMin, speedMax) {
           for (let i = 0; i < count; i++) {
             const angle = Math.random() * Math.PI * 2;
             const speed = speedMin + Math.random() * (speedMax - speedMin);
-            shards.push({
+            const isShard = Math.random() > 0.35;
+            particles.push({
               x: cx,
               y: cy,
               vx: Math.cos(angle) * speed,
-              vy: Math.sin(angle) * speed - Math.random() * 4,
-              size: sizeMin + Math.random() * (sizeMax - sizeMin),
+              vy: Math.sin(angle) * speed - (1.5 + Math.random() * 2.5),
+              size: isShard ? (7 + Math.random() * 14) : (4 + Math.random() * 7),
               rot: Math.random() * Math.PI * 2,
-              vRot: (Math.random() - 0.5) * 0.22,
+              vRot: (Math.random() - 0.5) * 0.08,
+              swayPhase: Math.random() * Math.PI * 2,
+              swaySpeed: 0.015 + Math.random() * 0.025,
+              swayAmp: 0.4 + Math.random() * 0.85,
+              gravity: 0.032 + Math.random() * 0.035,
+              drag: 0.962 + Math.random() * 0.014,
               color: palette[Math.floor(Math.random() * palette.length)],
+              alpha: 0.92 + Math.random() * 0.08,
               life: 1,
-              decay: decayMin + Math.random() * (decayMax - decayMin)
+              decay: 0.0018 + Math.random() * 0.0022,
+              isShard
             });
           }
         }
 
-        // Gelombang 1: Ledakan utama besar
-        spawnWave(160, 5, 22, 10, 28, 0.0045, 0.0075);
+        function spawnFallingMist(count) {
+          for (let i = 0; i < count; i++) {
+            particles.push({
+              x: Math.random() * w,
+              y: -20 - Math.random() * (h * 0.25),
+              vx: (Math.random() - 0.5) * 1.4,
+              vy: 0.8 + Math.random() * 1.6,
+              size: 6 + Math.random() * 13,
+              rot: Math.random() * Math.PI * 2,
+              vRot: (Math.random() - 0.5) * 0.07,
+              swayPhase: Math.random() * Math.PI * 2,
+              swaySpeed: 0.018 + Math.random() * 0.025,
+              swayAmp: 0.55 + Math.random() * 1.0,
+              gravity: 0.018 + Math.random() * 0.02,
+              drag: 0.992,
+              color: palette[Math.floor(Math.random() * palette.length)],
+              alpha: 0.85,
+              life: 1,
+              decay: 0.0016 + Math.random() * 0.0016,
+              isShard: Math.random() > 0.3
+            });
+          }
+        }
 
-        // Gelombang 2: Susulan pecahan setelah 0.7 detik agar menyala lebih lama
-        wave2Timer = setTimeout(() => {
+        // Gelombang ledakan merata fullscreen (5 titik)
+        createBurst(w * 0.50, h * 0.48, 85, 5, 19);
+        burstTimers.push(setTimeout(() => {
           if (!isLoginVisible()) return;
-          spawnWave(100, 4, 18, 8, 22, 0.005, 0.0085);
-        }, 700);
+          createBurst(w * 0.18, h * 0.28, 55, 4, 15);
+          createBurst(w * 0.82, h * 0.28, 55, 4, 15);
+        }, 180));
+        burstTimers.push(setTimeout(() => {
+          if (!isLoginVisible()) return;
+          createBurst(w * 0.22, h * 0.72, 48, 4, 14);
+          createBurst(w * 0.78, h * 0.72, 48, 4, 14);
+        }, 420));
 
-        function renderFrame() {
+        function renderFrame(now) {
           if (!isLoginVisible()) {
             ctx.clearRect(0, 0, w, h);
             return;
           }
+
+          if (w !== window.innerWidth || h !== window.innerHeight) {
+            w = window.innerWidth;
+            h = window.innerHeight;
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(h * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+
+          const elapsed = now - effectStartAt;
+          const keepAlive = isIntroAudioStillPlaying() || elapsed < minDurationMs;
+
+          if (keepAlive && now - lastSpawnAt > 260 && particles.length < 340) {
+            lastSpawnAt = now;
+            spawnFallingMist(10);
+          }
+
           ctx.clearRect(0, 0, w, h);
           let alive = 0;
 
-          for (const p of shards) {
-            if (p.life <= 0) continue;
-            alive++;
-            p.x += p.vx;
-            p.y += p.vy;
-            p.vy += 0.11;   // jatuh lebih lambat agar melayang lebih lama
-            p.vx *= 0.99;   // hambatan udara ringan agar menyebar luas
-            p.rot += p.vRot;
-            p.life -= p.decay;
+          for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.swayPhase += p.swaySpeed;
 
+            p.vx *= p.drag;
+            p.vy *= p.drag;
+            p.vy += p.gravity;
+            if (p.vy > 2.35) p.vy = 2.35;
+
+            p.x += p.vx + Math.sin(p.swayPhase) * p.swayAmp;
+            p.y += p.vy;
+            p.rot += p.vRot;
+
+            if (!keepAlive || p.y > h * 0.85) {
+              p.life -= keepAlive ? p.decay * 0.6 : p.decay * 2.2;
+            } else {
+              p.life -= p.decay * 0.15;
+            }
+
+            if (p.life <= 0 || p.y > h + 50) {
+              particles.splice(i, 1);
+              continue;
+            }
+
+            alive++;
             ctx.save();
             ctx.translate(p.x, p.y);
             ctx.rotate(p.rot);
-            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.globalAlpha = Math.max(0, Math.min(1, p.life * p.alpha));
             ctx.fillStyle = p.color;
-            ctx.beginPath();
-            ctx.moveTo(0, -p.size);
-            ctx.lineTo(p.size * 0.7, p.size * 0.6);
-            ctx.lineTo(-p.size * 0.75, p.size * 0.28);
-            ctx.closePath();
-            ctx.fill();
+
+            if (p.isShard) {
+              ctx.beginPath();
+              ctx.moveTo(0, -p.size);
+              ctx.lineTo(p.size * 0.65, p.size * 0.45);
+              ctx.lineTo(-p.size * 0.65, p.size * 0.25);
+              ctx.closePath();
+              ctx.fill();
+            } else {
+              ctx.beginPath();
+              ctx.arc(0, 0, p.size * 0.55, 0, Math.PI * 2);
+              ctx.fill();
+            }
             ctx.restore();
           }
 
-          if (alive > 0) {
+          if (!keepAlive) {
+            glow.style.opacity = '0';
+            glow.style.transform = 'scale(1.32)';
+          }
+
+          if (alive > 0 || keepAlive) {
             rafId = requestAnimationFrame(renderFrame);
           } else {
             overlay.style.opacity = '0';
@@ -506,21 +618,16 @@
           }
         }
 
-        renderFrame();
-
-        // Glow biru-merah bertahan lebih lama (~4.5 detik) sebelum memudar
-        fadeTimer = setTimeout(() => {
-          glow.style.opacity = '0';
-          glow.style.transform = 'scale(1.35)';
-        }, 4500);
+        rafId = requestAnimationFrame(renderFrame);
       }
 
       window.stopLoginIntroCelebration = function() {
         const audio = document.getElementById('loginIntroAudio');
         const overlay = document.getElementById('loginCelebrationOverlay');
         const glow = document.getElementById('loginSilhouetteGlow');
+        soundActive = false;
+        clearBurstTimers();
         if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-        if (wave2Timer) { clearTimeout(wave2Timer); wave2Timer = null; }
         if (audio) { audio.pause(); audio.currentTime = 0; }
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         if (rafId) cancelAnimationFrame(rafId);
@@ -582,7 +689,6 @@
             launchBlueRedShatter();
             playIntroSound();
 
-            // Fallback diam-diam jika browser sempat menahan autoplay audio sampai sentuhan/klik pertama
             if (!audioUnlockedListenerAdded) {
               audioUnlockedListenerAdded = true;
               const unlockOnce = () => {
@@ -623,7 +729,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612201534');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612201143');
       window.openProfileCameraModal();
     };
 
@@ -691,7 +797,7 @@
     // BOOT AWAL & PENGECEKAN IZIN
     async function runInitialBootThenCheckPermissions() {
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612201534');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612201143');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         }
@@ -834,7 +940,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612201534');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612201143');
     }
 
     function speakCredentialInvalid() {
@@ -1017,8 +1123,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201534'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612201534')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201143'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612201143')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1059,15 +1165,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201534'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612201534'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612201534'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612201534')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201143'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612201143'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612201143'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612201143')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612201534');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612201534');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612201143');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612201143');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1174,7 +1280,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201534');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201143');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -1207,12 +1313,12 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612201534'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612201534'); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612201534'); window.__spatialOpenStyleImpl?.(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612201143'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612201143'); window.openUserManagementModule(); };
+    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612201143'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612201534').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612201143').catch(() => {}));
     }
   </script>
 </body>

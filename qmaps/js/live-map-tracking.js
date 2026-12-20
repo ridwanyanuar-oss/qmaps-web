@@ -308,6 +308,10 @@
     if (typeof showToast === 'function') showToast(`Rute diarahkan ke ${target.id} – ${target.name} (REG: ${target.reg})`, 'success');
   };
 
+  window.focusOutletOnMap = function (outletId) {
+    window.goToSelectedOutlet(outletId);
+  };
+
   window.drawRouteToTargetOutlet = async function (userLat, userLng) {
     if (!window.gojekMap) return;
     const targetInfo = getActiveTargetOutletInfo(userLat, userLng);
@@ -441,7 +445,12 @@
 
     map.on('zoomend', () => {
       const el = document.getElementById('gojekLiveMap');
-      if (el) el.classList.toggle('show-outlet-labels', map.getZoom() >= 16);
+      if (el) {
+        const lblMode = window.qgisLayerStyle?.labelMode || 'default';
+        if (lblMode === 'single') el.classList.add('show-outlet-labels');
+        else if (lblMode === 'none') el.classList.remove('show-outlet-labels');
+        else el.classList.toggle('show-outlet-labels', map.getZoom() >= 16);
+      }
       if (state.lat !== null && state.lng !== null) updateVehicleOnMap(state.lat, state.lng, state.heading, false);
       renderOutletsOnMap(false);
       renderSrPointsOnMap();
@@ -579,35 +588,82 @@
     const mapBounds = window.gojekMap.getBounds().pad(0.2);
     const useLightweightDots = currentZoom <= 13;
     const MAX_MAP_MARKERS = currentZoom <= 11 ? 300 : 180;
+    const qgisCfg = window.qgisLayerStyle || null;
+    const hasCustomPointSize = Boolean(qgisCfg && Number(qgisCfg.pointSize) !== 5);
     let renderedCount = 0;
 
     state.outlets.forEach(outlet => {
       if (outlet.lat === null || outlet.lng === null || isNaN(outlet.lat) || isNaN(outlet.lng)) return;
-      if (renderedCount >= MAX_MAP_MARKERS) return;
-      if (state.outlets.length > 100 && !mapBounds.contains([outlet.lat, outlet.lng])) return;
-      renderedCount++;
+
+      // Filter visibilitas kategori & filter aktif dari panel GIS / Spatial / AI Cluster
+      if (typeof window.isQgisCategoryVisible === 'function' && !window.isQgisCategoryVisible(outlet)) return;
 
       const isKpp = String(outlet.kppStatus || '').trim().toUpperCase() === 'KPP';
       if (currentOutletSubFilter === 'KPP' && !isKpp) return;
       if (currentOutletSubFilter === 'NON_KPP' && isKpp) return;
 
+      if (renderedCount >= MAX_MAP_MARKERS) return;
+      if (state.outlets.length > 100 && !mapBounds.contains([outlet.lat, outlet.lng])) return;
+      renderedCount++;
+
+      const idStr = String(outlet.id);
+      const isTarget = Boolean(state.selectedTargetOutletId && String(state.selectedTargetOutletId) === idStr);
+      const isSpatialSelected = Boolean(window.spatialSelectedIds && window.spatialSelectedIds.has(idStr));
+
+      // Resolusi warna dari panel GIS (Spatial Selection / AI Cluster / Categorized Symbology)
+      const qgisColor = typeof window.resolveQgisOutletColor === 'function'
+        ? window.resolveQgisOutletColor(outlet, isSpatialSelected)
+        : null;
+      const fillColor = qgisColor || (isKpp && !isSpatialSelected && !isTarget
+        ? '#059669'
+        : getOutletStatusColor(outlet.status, isTarget, isSpatialSelected));
+
+      // Resolusi label dari panel GIS
+      const qgisLabel = typeof window.resolveQgisOutletLabel === 'function'
+        ? window.resolveQgisOutletLabel(outlet)
+        : null;
+      const displayLabel = qgisLabel === null ? idStr : qgisLabel;
+
+      const opacityVal = (qgisCfg && qgisCfg.opacity !== undefined) ? Number(qgisCfg.opacity) : 0.9;
+      const dotRadius = hasCustomPointSize
+        ? Math.max(2.5, Math.min(14, Number(qgisCfg.pointSize) * 0.85))
+        : (isSpatialSelected ? 5.0 : 3.5);
+
+      const popupHtml = `<b>${outlet.id} • ${outlet.name}</b><br>REG: ${outlet.reg} • Status: ${outlet.status || '-'}${isSpatialSelected ? '<br><span style="color:#B45309;font-weight:700;">★ Selected (GIS)</span>' : ''}`;
+
       if (useLightweightDots) {
         L.circleMarker([outlet.lat, outlet.lng], {
-          radius: 3.5,
-          fillColor: isKpp ? '#059669' : getOutletStatusColor(outlet.status, false),
-          color: '#FFFFFF',
-          weight: 0.8,
-          fillOpacity: 0.9
-        }).bindPopup(`<b>${outlet.id} • ${outlet.name}</b><br>REG: ${outlet.reg}`).addTo(outletMarkersLayer);
+          radius: dotRadius,
+          fillColor,
+          color: isSpatialSelected ? '#0F172A' : '#FFFFFF',
+          weight: isSpatialSelected ? 1.8 : 0.8,
+          fillOpacity: opacityVal,
+          opacity: opacityVal
+        }).bindPopup(popupHtml).addTo(outletMarkersLayer);
       } else {
+        // Resolusi bentuk ikon kustom SVG dari panel GIS
+        const customIconSvg = typeof window.resolveQgisOutletIconSvg === 'function'
+          ? window.resolveQgisOutletIconSvg(outlet, qgisColor || (isSpatialSelected ? '#FACC15' : null), isTarget)
+          : null;
+        const iconHtml = customIconSvg || getOutletStoreSvg(outlet.status, isTarget);
+
+        const lblSize = (qgisCfg && Number(qgisCfg.labelSize)) || 8.5;
+        const lblColor = (qgisCfg && qgisCfg.labelColor) || '#0F172A';
+        const lblShadow = (qgisCfg && qgisCfg.labelBuffer)
+          ? 'text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;'
+          : '';
+        const labelHtml = displayLabel
+          ? `<span style="font-size:${lblSize}px;font-weight:800;color:${lblColor};background:${isSpatialSelected ? 'rgba(250,204,21,0.92)' : 'rgba(255,255,255,0.85)'};padding:0 4px;border-radius:4px;white-space:nowrap;${lblShadow}">${displayLabel}</span>`
+          : '';
+
         const pinIcon = L.divIcon({
-          html: `<div style="display:flex;flex-direction:column;align-items:center;"><span style="font-size:8.5px;font-weight:800;color:#0F172A;background:rgba(255,255,255,0.85);padding:0 4px;border-radius:4px;">${outlet.id}</span>${getOutletStoreSvg(outlet.status, false)}</div>`,
+          html: `<div style="display:flex;flex-direction:column;align-items:center;opacity:${opacityVal};">${labelHtml}${iconHtml}</div>`,
           className: 'gojek-vehicle-wrapper',
-          iconSize: [70, 38],
-          iconAnchor: [35, 36]
+          iconSize: [76, 42],
+          iconAnchor: [38, 38]
         });
-        L.marker([outlet.lat, outlet.lng], { icon: pinIcon })
-          .bindPopup(`<b>${outlet.id} • ${outlet.name}</b><br>REG: ${outlet.reg} • Status: ${outlet.status}`)
+        L.marker([outlet.lat, outlet.lng], { icon: pinIcon, zIndexOffset: isSpatialSelected ? 800 : 0 })
+          .bindPopup(popupHtml)
           .addTo(outletMarkersLayer);
       }
     });

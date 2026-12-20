@@ -152,19 +152,18 @@
     return perms;
   }
 
-  window.applyCurrentUserAccessControls = function () {
-    let userObj = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : null;
+  window.applyCurrentUserAccessControls = function (userArg) {
+    let userObj = userArg || ((typeof state !== 'undefined' && state.currentUser) ? state.currentUser : null);
     if (!userObj) {
       try { userObj = JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) {}
     }
     const nik = String(userObj?.nik || '').trim();
-    if (!nik) return;
+    if (!nik) return true;
 
     const saved = loadSavedPerms();
     const userPerms = saved[nik];
-    if (!userPerms) return;
+    if (!userPerms) return true;
 
-    // Jika bukan mode live config OFF dari System Architecture, terapkan hak akses
     document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
       const leafKey = String(btn.getAttribute('data-sidebar-leaf') || '').trim();
       if (!leafKey || leafKey === 'system-arch' || leafKey === 'profile') return;
@@ -175,6 +174,8 @@
         li.classList.add('hidden');
       }
     });
+
+    return true;
   };
 
   // =========================================================================

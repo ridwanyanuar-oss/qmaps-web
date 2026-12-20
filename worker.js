@@ -10,6 +10,22 @@ const DEFAULT_CALLSHEET_81_HEADERS = [
   "OTP_Balasan"
 ];
 
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization"
+};
+
+function jsonWithCors(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": "application/json"
+    }
+  });
+}
+
 // Helper: Ambil daftar user dari D1, otomatis fallback ke /users-lvl.json jika D1 belum terisi/terhubung
 async function getAllOrgUsers(request, env) {
   let dbUsers = [];
@@ -71,6 +87,75 @@ async function getAllOrgUsers(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Handle preflight CORS untuk semua endpoint /api/*
+    if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    // 0A. [BARU] GET /api/users/:nik -> Ambil data user & face_descriptor dari org_users (Pengganti Sheet "Lvl")
+    if (url.pathname.startsWith("/api/users/") && url.pathname !== "/api/users/face" && request.method === "GET") {
+      try {
+        const nik = decodeURIComponent(url.pathname.replace("/api/users/", "").trim());
+        if (!nik) {
+          return jsonWithCors({ success: false, message: "NIK wajib diisi." }, 400);
+        }
+
+        const user = await env.DB.prepare(`
+          SELECT nik, name, position, region, wh, amo, unit, whatsapp,
+                 profile_url AS profileUrl, face_descriptor,
+                 allowed_regions, is_supervisor_or_above, updated_at
+          FROM org_users
+          WHERE nik = ?
+        `).bind(nik).first();
+
+        if (!user) {
+          return jsonWithCors({ success: false, message: "User tidak ditemukan." }, 404);
+        }
+
+        return jsonWithCors({ success: true, user }, 200);
+      } catch (err) {
+        return jsonWithCors({ success: false, message: err.message }, 500);
+      }
+    }
+
+    // 0B. [BARU] POST /api/users/face -> Simpan/update face_descriptor & profile_url ke org_users
+    if (url.pathname === "/api/users/face" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const nik = String(body.nik || "").trim();
+        const faceDescriptor = String(body.face_descriptor || "").trim();
+        const profileUrl = body.profileUrl ? String(body.profileUrl).trim() : null;
+
+        if (!nik || !faceDescriptor) {
+          return jsonWithCors({ success: false, message: "nik dan face_descriptor wajib diisi." }, 400);
+        }
+
+        const result = await env.DB.prepare(`
+          UPDATE org_users
+          SET face_descriptor = ?,
+              profile_url = COALESCE(?, profile_url),
+              updated_at = CURRENT_TIMESTAMP
+          WHERE nik = ?
+        `).bind(faceDescriptor, profileUrl, nik).run();
+
+        // Sinkronkan juga profile_url ke org_structure jika ada
+        if (profileUrl) {
+          try {
+            await env.DB.prepare(
+              "UPDATE org_structure SET profile_url = ? WHERE nik = ?"
+            ).bind(profileUrl, nik).run();
+          } catch (_) {}
+        }
+
+        return jsonWithCors({
+          success: true,
+          updated: result.meta?.changes || 0
+        }, 200);
+      } catch (err) {
+        return jsonWithCors({ success: false, message: err.message }, 500);
+      }
+    }
 
     // 1. Endpoint Sync Massal dari Google Sheets ke D1 (Callsheet / Customers)
     if (url.pathname === "/api/sync/customers" && request.method === "POST") {
@@ -531,6 +616,19 @@ export default {
         matched.device_registration = devStr;
         matched.login_location = locStr;
 
+        // Ambil face_descriptor dari tabel org_users bila tersedia
+        let faceDescriptor = "";
+        if (env && env.DB) {
+          try {
+            const faceRow = await env.DB.prepare(
+              "SELECT face_descriptor FROM org_users WHERE nik = ?"
+            ).bind(matched.nik).first();
+            if (faceRow && faceRow.face_descriptor) {
+              faceDescriptor = String(faceRow.face_descriptor);
+            }
+          } catch (_) {}
+        }
+
         const pos = String(matched.position || "").trim().toUpperCase();
         const allSr = allUsers.filter(u => {
           const p = String(u.position || "").trim().toUpperCase();
@@ -618,6 +716,7 @@ export default {
             name: matched.name_sr || matched.region,
             unit: matched.unit || "MOTOR",
             profileUrl: matched.profile_url || "",
+            face_descriptor: faceDescriptor,
             whatsapp: matched.sr_whatsapp || "-",
             loginDate: todayStr,
             deviceId: devStr,

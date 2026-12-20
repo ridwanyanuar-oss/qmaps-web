@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612200750" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612191859" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612200750" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612191859" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -141,7 +141,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612200750');"
+      style="background-image: url('rise-up-banner.jpeg?v=20261220');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -168,9 +168,9 @@
             <img src="qmapsportal.png" alt="Q-MAPS PORTAL 2027" class="h-11 sm:h-16 md:h-20 max-w-full w-auto object-contain object-left -ml-1 select-none drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]" />
           </div>
           <div class="flex items-center gap-1.5 sm:gap-2 md:gap-3 shrink-0 select-none">
-            <div class="hidden sm:flex flex-col items-end leading-tight drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
+            <div class="hidden sm:flex flex-col items-end leading-tight text-right drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
               <span class="text-[8px] md:text-[11px] font-bold tracking-[0.18em] text-sky-200 uppercase">POWERED BY</span>
-              <span class="text-[7px] md:text-[10px] font-semibold tracking-widest text-white/80 uppercase">RIDWAN YANUAR</span>
+              <span class="text-[6.5px] md:text-[8.5px] font-semibold tracking-[0.1em] text-white/80 uppercase">RIDWAN YANUAR</span>
             </div>
             <img src="logo-ktng.png" alt="KT&G TSPM" class="h-8 sm:h-11 md:h-14 w-auto object-contain shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]" />
           </div>
@@ -178,13 +178,13 @@
       </div>
     </div>
 
-    <!-- FORM LOGIN TEPAT DI TENGAH (DIPERBESAR, AUTO-VERIFICATION HIDDEN, STATUS LANGSUNG) -->
+    <!-- FORM LOGIN TEPAT DI TENGAH (DIPERBESAR, AUTO-VERIFICATION & LABEL HIDDEN, STATUS LANGSUNG) -->
     <div class="relative z-10 flex-1 flex items-center justify-center px-4 py-6 w-full">
       <form id="loginForm" class="w-full max-w-[480px] flex flex-col gap-4">
         <!-- Input NIK (Diperbesar + Highlight Amber saat idle) -->
         <div>
-          <label class="block text-xs sm:text-sm font-extrabold text-amber-300 uppercase tracking-wider mb-2 drop-shadow-[0_1px_6px_rgba(0,0,0,0.95)]">
-            Employee No. / NIK <span class="text-slate-100/90 font-semibold normal-case text-[11px] sm:text-xs">(Wajib diisi)</span>
+          <label class="hidden">
+            Employee No. / NIK (Wajib diisi)
           </label>
           <div class="relative">
             <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-amber-300">
@@ -302,7 +302,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612200750');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612191859');
       window.openProfileCameraModal();
     };
 
@@ -373,7 +373,7 @@
     // =========================================================================
     async function runInitialBootThenCheckPermissions() {
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612200750');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612191859');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         }
@@ -513,7 +513,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612200750');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612191859');
     }
 
     function speakCredentialInvalid() {
@@ -700,8 +700,8 @@
     // Penyelesaian Sesi Resmi Setelah Wajah Lolos Verifikasi / Registrasi
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612200750'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612200750')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191859'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612191859')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -741,15 +741,15 @@
 
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612200750'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612200750'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612200750'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612200750')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191859'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612191859'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612191859'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612191859')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612200750');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612200750');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612191859');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612191859');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -858,7 +858,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612200750');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191859');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -891,12 +891,12 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612200750'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612200750'); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612200750'); window.__spatialOpenStyleImpl?.(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612191859'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612191859'); window.openUserManagementModule(); };
+    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612191859'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612200750').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612191859').catch(() => {}));
     }
   </script>
 </body>

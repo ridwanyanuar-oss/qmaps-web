@@ -1226,6 +1226,7 @@
 
     document.getElementById('logoutBtn')?.addEventListener('click', () => {
       localStorage.removeItem('qmaps_logged_user');
+      localStorage.removeItem('qmaps_session_token');
       state.currentUser = null;
       document.getElementById('appShell')?.classList.add('hidden');
       document.getElementById('loginScreen')?.classList.remove('hidden');

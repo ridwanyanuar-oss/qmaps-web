@@ -1483,7 +1483,12 @@
     const rawRows = Array.isArray(json.users) ? json.users : [];
     const sourceLabel = 'Cloudflare D1';
 
-    const savedPerms = loadSavedPerms();
+    let savedPerms = loadSavedPerms();
+    if (json.permissions && typeof json.permissions === 'object' && Object.keys(json.permissions).length > 0) {
+      savedPerms = { ...savedPerms, ...json.permissions };
+      try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(savedPerms)); } catch (_) {}
+    }
+
     orgTblRaw = rawRows.map(row => {
       const item = { ...row };
       if (!readColVal(item, ['chanel', 'channel', 'ch', 'CH'])) {

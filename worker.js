@@ -6,7 +6,7 @@ const DEFAULT_CALLSHEET_81_HEADERS = [
   "Outlet Status", "Temporary Program", "Alocattion Program", "MDM NUMBER", "MDM", "CM TGT", "CM ACT", "EC TGT", "EC ACT", "TSPM PACK",
   "PARTNER PACK", "TOTAL PACK", "TSPM", "PARTNER", "COUNT JUARA 3 SKU L2M", "TGT VOL JUARA", "ACT VOL JUARA", "ECD 20", "ESSE CHANGE 20", "ESSE CHANGE JUICY 20",
   "ESSE DOUBLE POP 16", "ECD PINEAPPLE 20", "EDP LOLLY 16", "JUARA 3SKU L2M STATUS", "TSPM ACTIVE OUTLET", "TGT SKU ACTIVE", "ACT SKU ACTIVE", "JUARA HISTORY L2M", "BRAND AVAILABILITY", "JUARA KLIK GREEN GRAPE 12",
-  "JUARA KLIK BERRY 12", "Reward Sakti Total", "Reward Retail Sakti 1", "Reward Retail Sakti 2", "Qty Reward Retail Sakti 1", "Qty Reward Retail Sakti 2", "tabledata", "chartcontribute", "Trigger_WA", "OTP_Kirim",
+  "JUARA KLIK BERRY 12", "Reward Sakti Total", "Reward Retail Sakti 1", "Reward Retail Sakti 2", "Qty Reward Retail Sakti 1", "Qty Reward Sakti 2", "tabledata", "chartcontribute", "Trigger_WA", "OTP_Kirim",
   "OTP_Balasan"
 ];
 
@@ -245,24 +245,27 @@ export default {
       }
     }
 
-    // 2. Endpoint Baca Data Cepat (< 50ms) untuk Peta & Customer Inquiry (Identik 81 Kolom)
+    // 2. Endpoint Baca Data Cepat (< 50ms) untuk Peta & Customer Inquiry (Identik 81 Kolom, Aman Pagination)
     if (url.pathname === "/api/customers") {
       try {
         const regionsParam = url.searchParams.get("regions") || "";
         const isAll = url.searchParams.get("all") === "1";
         const includeRaw = url.searchParams.get("includeRaw") === "1";
-        const limit = Math.min(20000, parseInt(url.searchParams.get("limit") || "5000", 10));
-        const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
+        const maxPerPage = includeRaw ? 1000 : 5000;
+        const requestedLimit = parseInt(url.searchParams.get("limit") || (includeRaw ? "500" : "2000"), 10);
+        const limit = Math.min(maxPerPage, Math.max(1, isNaN(requestedLimit) ? maxPerPage : requestedLimit));
+        const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10) || 0);
 
         const metaRow = includeRaw
           ? await env.DB.prepare("SELECT raw_json FROM customers WHERE id = '__META_HEADERS__'").first()
           : null;
-        const activeHeaders = metaRow && metaRow.raw_json
-          ? JSON.parse(metaRow.raw_json)
-          : DEFAULT_CALLSHEET_81_HEADERS;
+        let activeHeaders = DEFAULT_CALLSHEET_81_HEADERS;
+        if (metaRow && metaRow.raw_json) {
+          try { activeHeaders = JSON.parse(metaRow.raw_json); } catch (_) {}
+        }
 
         const cols = includeRaw
-          ? "*"
+          ? "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status, raw_json"
           : "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status";
 
         const conds = ["id != '__META_HEADERS__'"];
@@ -277,17 +280,23 @@ export default {
           }
         }
 
-        const query = `SELECT ${cols} FROM customers WHERE ${conds.join(" AND ")} LIMIT ? OFFSET ?`;
-        params.push(limit, offset);
+        const whereSql = conds.join(" AND ");
+        const query = `SELECT ${cols} FROM customers WHERE ${whereSql} ORDER BY id ASC LIMIT ? OFFSET ?`;
 
-        const { results } = await env.DB.prepare(query).bind(...params).all();
-        const mapped = (results || []).map(r => {
+        const { results } = await env.DB.prepare(query).bind(...params, limit, offset).all();
+        const rows = results || [];
+
+        const mapped = rows.map(r => {
           let fullRow = undefined;
           if (includeRaw && r.raw_json) {
-            const parsed = JSON.parse(r.raw_json);
-            fullRow = Array.isArray(parsed) && parsed.length === 80
-              ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...parsed]
-              : parsed;
+            try {
+              const parsed = JSON.parse(r.raw_json);
+              fullRow = Array.isArray(parsed) && parsed.length === 80
+                ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...parsed]
+                : parsed;
+            } catch (_) {
+              fullRow = [];
+            }
           }
           return {
             id: r.id,
@@ -310,13 +319,24 @@ export default {
           };
         });
 
+        const hasMore = rows.length === limit;
+
         return jsonWithCors({
           success: true,
           headers: activeHeaders,
-          customers: mapped
+          customers: mapped,
+          offset,
+          nextOffset: offset + rows.length,
+          hasMore
         });
       } catch (err) {
-        return jsonWithCors({ success: true, headers: DEFAULT_CALLSHEET_81_HEADERS, customers: [], warning: err.message });
+        return jsonWithCors({
+          success: false,
+          headers: DEFAULT_CALLSHEET_81_HEADERS,
+          customers: [],
+          hasMore: false,
+          warning: err.message
+        }, 500);
       }
     }
 

@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612202109" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612202112" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612202109" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612202112" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -160,7 +160,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612202109');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612202112');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -728,7 +728,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612202109');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612202112');
       window.openProfileCameraModal();
     };
 
@@ -789,7 +789,7 @@
     // BOOT AWAL & PENGECEKAN IZIN
     async function runInitialBootThenCheckPermissions() {
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612202109');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612202112');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         }
@@ -932,7 +932,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612202109');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612202112');
     }
 
     function speakCredentialInvalid() {
@@ -1115,8 +1115,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612202109'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612202109')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612202112'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612202112')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1157,15 +1157,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612202109'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612202109'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612202109'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612202109')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612202112'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612202112'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612202112'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612202112')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612202109');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612202109');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612202112');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612202112');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1270,7 +1270,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612202109');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612202112');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -1303,12 +1303,12 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612202109'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612202109'); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612202109'); window.__spatialOpenStyleImpl?.(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612202112'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612202112'); window.openUserManagementModule(); };
+    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612202112'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612202109').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612202112').catch(() => {}));
     }
   </script>
 </body>

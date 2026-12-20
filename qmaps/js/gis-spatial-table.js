@@ -40,6 +40,11 @@
     'Batch', 'Remark', 'Flag', 'Extra'
   ];
 
+  function isRegionColumnName(colName) {
+    const u = String(colName || '').trim().toUpperCase();
+    return u === 'REG' || u === 'REGION';
+  }
+
   function getInquiryHeaders() {
     if (typeof window.getActiveDbHeaders === 'function') {
       const h = window.getActiveDbHeaders();
@@ -65,7 +70,9 @@
   function getInquiryCellValue(o, colName, cIdx) {
     if (typeof window.getDbCellValue === 'function') {
       const v = window.getDbCellValue(o, colName, cIdx);
-      if (v !== undefined && v !== null && v !== '-') return v;
+      if (v !== undefined && v !== null && v !== '-') {
+        return isRegionColumnName(colName) ? String(v).trim().toUpperCase() : v;
+      }
     }
     const upper = String(colName || '').trim().toUpperCase();
     if (upper === 'ID') return o.id ?? '-';
@@ -74,7 +81,7 @@
     if (upper === 'AMO') return o.amo || '-';
     if (upper === 'WH') return o.wh || '-';
     if (upper === 'CH' || upper === 'CHANNEL' || upper === 'CAT CH') return o.channel || o.category || '-';
-    if (upper === 'REG' || upper === 'REGION') return o.reg || '-';
+    if (upper === 'REG' || upper === 'REGION') return o.reg ? String(o.reg).trim().toUpperCase() : '-';
     if (upper === 'NAMA SR') return o.srName || '-';
     if (upper === 'NIK') return o.srNik || '-';
     if (upper === 'KPP STATUS') return o.kppStatus || '-';
@@ -83,8 +90,12 @@
     if (upper === 'LATITUDE') return o.lat ?? '-';
     if (upper === 'LONGITUDE') return o.lng ?? '-';
     if (Array.isArray(o.rawRow) && cIdx >= 0) {
-      if (o.rawRow.length >= 81 && o.rawRow[cIdx] !== undefined) return o.rawRow[cIdx];
-      if (cIdx - 1 >= 0 && o.rawRow[cIdx - 1] !== undefined) return o.rawRow[cIdx - 1];
+      let rawVal = undefined;
+      if (o.rawRow.length >= 81 && o.rawRow[cIdx] !== undefined) rawVal = o.rawRow[cIdx];
+      else if (cIdx - 1 >= 0 && o.rawRow[cIdx - 1] !== undefined) rawVal = o.rawRow[cIdx - 1];
+      if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
+        return isRegionColumnName(colName) ? String(rawVal).trim().toUpperCase() : rawVal;
+      }
     }
     return '-';
   }
@@ -678,13 +689,18 @@
     const cIdx = getInquiryColIdx(headers, colName);
     if (cIdx < 0) return;
 
-    const uniqueVals = new Set();
+    const uniqueMap = new Map();
+    const forceUpper = isRegionColumnName(colName);
     (state.outlets || []).forEach(o => {
       const v = String(getInquiryCellValue(o, colName, cIdx) || '').trim();
-      if (v && v !== '-' && uniqueVals.size < 80) uniqueVals.add(v);
+      if (!v || v === '-' || uniqueMap.size >= 80) return;
+      const key = v.toUpperCase();
+      if (!uniqueMap.has(key)) {
+        uniqueMap.set(key, forceUpper ? key : v);
+      }
     });
 
-    [...uniqueVals].sort().forEach(v => {
+    [...uniqueMap.values()].sort((a, b) => a.localeCompare(b)).forEach(v => {
       const opt = document.createElement('option');
       opt.value = v;
       dl.appendChild(opt);
@@ -825,7 +841,7 @@
     const colName = isQuick
       ? (document.getElementById('quickBulkColSelect')?.value || '')
       : (document.getElementById('bulkEditColumnSelect')?.value || '');
-    const newValue = isQuick
+    const rawNewValue = isQuick
       ? (document.getElementById('quickBulkValInput')?.value ?? '')
       : (document.getElementById('bulkEditValueInput')?.value ?? '');
 
@@ -838,9 +854,10 @@
       return;
     }
 
+    const colUpper = colName.trim().toUpperCase();
+    const newValue = isRegionColumnName(colName) ? String(rawNewValue).trim().toUpperCase() : rawNewValue;
     const headers = getInquiryHeaders();
     const cIdx = getInquiryColIdx(headers, colName);
-    const colUpper = colName.trim().toUpperCase();
     let updatedCount = 0;
 
     (state.outlets || []).forEach(o => {
@@ -914,14 +931,6 @@
       return rec;
     });
 
-    const fullRecords = dirtyOutlets.map(o => {
-      const rec = { id: o.id };
-      headers.forEach((h, idx) => {
-        rec[h] = getInquiryCellValue(o, h, idx);
-      });
-      return rec;
-    });
-
     let d1Success = false;
     let d1LimitHit = false;
     let d1ErrorMsg = '';
@@ -935,9 +944,9 @@
         },
         body: JSON.stringify({ updates: deltaRecords })
       });
-      const d1Json = await d1Resp.json();
-      d1Success = Boolean(d1Json && d1Json.success);
-      d1ErrorMsg = (d1Json && d1Json.message) || '';
+      const d1Json = await d1Resp.json().catch(() => ({}));
+      d1Success = Boolean(d1Resp.ok && d1Json && d1Json.success);
+      d1ErrorMsg = (d1Json && d1Json.message) || (!d1Resp.ok ? `HTTP ${d1Resp.status}` : '');
       if (/D1_ERROR|exceeded D1|daily row write limit/i.test(d1ErrorMsg)) {
         d1LimitHit = true;
       }
@@ -945,20 +954,8 @@
       d1ErrorMsg = err.message;
     }
 
-    // Sinkronkan juga ke Google Sheets (Apps Script)
-    let gasSuccess = false;
-    if (typeof callAppsScript === 'function') {
-      try {
-        const gasRes = await callAppsScript({
-          action: 'bulkUpdateCustomers',
-          updates: JSON.stringify(fullRecords)
-        });
-        gasSuccess = Boolean(gasRes && (gasRes.success || gasRes.status === 'ok'));
-      } catch (_) {}
-    }
-
     try {
-      if (d1Success || d1LimitHit || gasSuccess) {
+      if (d1Success || d1LimitHit) {
         dirtyOutlets.forEach(o => { delete o.__dirtyCols; });
         window.spatialDirtyOutletIds.clear();
 
@@ -980,12 +977,12 @@
             loadCallsheetCustomers(state.currentUser.region, false, false);
           }
           if (typeof showToast === 'function') {
-            showToast(`Berhasil menyimpan ${deltaRecords.length} outlet ke Database D1!`, 'success');
+            showToast(`Berhasil menyimpan ${deltaRecords.length} outlet ke Cloudflare D1!`, 'success');
           }
         } else {
           if (typeof showToast === 'function') {
             showToast(
-              `Kuota D1 harian penuh (reset 08:00 WITA). ${deltaRecords.length} outlet dialihkan tersimpan ke Google Sheets & Cache Lokal!`,
+              `Kuota tulis D1 harian penuh (reset 08:00 WITA). ${deltaRecords.length} outlet disimpan sementara di Cache Lokal.`,
               'warning'
             );
           }
@@ -994,7 +991,7 @@
         window.__spatialClearImpl();
         window.closeSpatialAttributeTable();
       } else if (typeof showToast === 'function') {
-        showToast(d1ErrorMsg || 'Gagal menyimpan ke server.', 'error');
+        showToast(d1ErrorMsg || 'Gagal menyimpan ke Cloudflare D1.', 'error');
       }
     } finally {
       if (btn) btn.disabled = false;
@@ -1031,6 +1028,20 @@
     XLSX.writeFile(wb, `QMAPS_Selected_Outlets_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
+  function getUniqueFilterValues(outlets, headers, colName, colIdx) {
+    const map = new Map();
+    const forceUpper = isRegionColumnName(colName);
+    outlets.forEach(o => {
+      const raw = String(getInquiryCellValue(o, colName, colIdx) || '').trim();
+      if (!raw || raw === '-') return;
+      const key = raw.toUpperCase();
+      if (!map.has(key)) {
+        map.set(key, forceUpper ? key : raw);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }
+
   // Builder UI tab Spatial Selection + Optional Filter + Quick View
   window.renderSpatialTabContent = function(body, headers) {
     const selCount = window.spatialSelectedIds.size;
@@ -1043,30 +1054,26 @@
 
     const hasCol1 = Boolean(fSt.filterCol);
     const colIdx = hasCol1 ? getInquiryColIdx(headers, fSt.filterCol) : -1;
-    const uniqueVals = hasCol1
-      ? Array.from(new Set(allOutlets.map(o => String(getInquiryCellValue(o, fSt.filterCol, colIdx) || '-').trim()).filter(v => v && v !== '-'))).sort()
-      : [];
+    const uniqueVals = hasCol1 ? getUniqueFilterValues(allOutlets, headers, fSt.filterCol, colIdx) : [];
 
     const step1Outlets = allOutlets.filter(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return false;
       if (!hasCol1 || !fSt.filterVal || fSt.filterVal === '__ALL__') return true;
-      return String(getInquiryCellValue(o, fSt.filterCol, colIdx) || '').trim() === fSt.filterVal;
+      return String(getInquiryCellValue(o, fSt.filterCol, colIdx) || '').trim().toUpperCase() === String(fSt.filterVal).trim().toUpperCase();
     });
 
     const hasCol2 = Boolean(fSt.categoryCol);
     const catColIdx = hasCol2 ? getInquiryColIdx(headers, fSt.categoryCol) : -1;
-    const uniqueCatVals = hasCol2
-      ? Array.from(new Set(step1Outlets.map(o => String(getInquiryCellValue(o, fSt.categoryCol, catColIdx) || '-').trim()).filter(v => v && v !== '-'))).sort()
-      : [];
+    const uniqueCatVals = hasCol2 ? getUniqueFilterValues(step1Outlets, headers, fSt.categoryCol, catColIdx) : [];
 
-    if (fSt.categoryVal && fSt.categoryVal !== '__ALL__' && !uniqueCatVals.includes(fSt.categoryVal)) {
+    if (fSt.categoryVal && fSt.categoryVal !== '__ALL__' && !uniqueCatVals.some(v => v.toUpperCase() === String(fSt.categoryVal).toUpperCase())) {
       fSt.categoryVal = '';
     }
 
     const hasActiveFilter = Boolean((fSt.filterCol && fSt.filterVal && fSt.filterVal !== '__ALL__') || (fSt.categoryCol && fSt.categoryVal && fSt.categoryVal !== '__ALL__'));
     const filteredOutletsCount = step1Outlets.filter(o => {
       if (!hasCol2 || !fSt.categoryVal || fSt.categoryVal === '__ALL__') return true;
-      return String(getInquiryCellValue(o, fSt.categoryCol, catColIdx) || '').trim() === fSt.categoryVal;
+      return String(getInquiryCellValue(o, fSt.categoryCol, catColIdx) || '').trim().toUpperCase() === String(fSt.categoryVal).trim().toUpperCase();
     }).length;
 
     const baseSelectedOutlets = allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)));
@@ -1150,7 +1157,7 @@
               class="col-span-8 px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
               <option value="" ${!fSt.filterVal ? 'selected' : ''}></option>
               ${hasCol1 ? `<option value="__ALL__" ${fSt.filterVal === '__ALL__' ? 'selected' : ''}>ALL (${allOutlets.length})</option>` : ''}
-              ${uniqueVals.map(v => `<option value="${v}" ${fSt.filterVal === v ? 'selected' : ''}>${v}</option>`).join('')}
+              ${uniqueVals.map(v => `<option value="${v}" ${String(fSt.filterVal).toUpperCase() === v.toUpperCase() ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
           <div class="grid grid-cols-12 items-center gap-1">
@@ -1166,7 +1173,7 @@
               class="col-span-4 px-1 py-0.5 bg-white border border-slate-300 rounded-xs font-bold text-[8px] text-slate-900 cursor-pointer">
               <option value="" ${!fSt.categoryVal ? 'selected' : ''}></option>
               ${hasCol2 ? `<option value="__ALL__" ${fSt.categoryVal === '__ALL__' ? 'selected' : ''}>ALL (${step1Outlets.length})</option>` : ''}
-              ${uniqueCatVals.map(v => `<option value="${v}" ${fSt.categoryVal === v ? 'selected' : ''}>${v}</option>`).join('')}
+              ${uniqueCatVals.map(v => `<option value="${v}" ${String(fSt.categoryVal).toUpperCase() === v.toUpperCase() ? 'selected' : ''}>${v}</option>`).join('')}
             </select>
           </div>
         </div>

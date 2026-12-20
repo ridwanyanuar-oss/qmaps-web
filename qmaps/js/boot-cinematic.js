@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + FBI/CIA SECURITY TERMINAL)
+// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + FULL-WIDTH FBI/CIA BAR)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -167,67 +167,54 @@
     .boot-swipe-bar, .vboot-swipe-bar { margin-top: 12px; position: relative; z-index: 6; width: 190px; height: 1.5px; background: rgba(56,189,248,0.15); border-radius: 9999px; overflow: hidden; }
     .boot-swipe-bar::after, .vboot-swipe-bar::after { content: ""; position: absolute; top: 0; left: -50%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(56,189,248,0.85), #ffffff, rgba(56,189,248,0.85), transparent); animation: qSwipeScan 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 
-    /* Loading Bar 3x Lebih Besar — Gaya FBI / CIA Security Terminal */
+    /* Loading Bar Full-Width Tanpa Kotak — Gaya FBI / CIA Security Terminal */
     .vboot-auto-progress-wrap {
       display: none;
       flex-direction: column;
       align-items: center;
-      gap: 14px;
-      margin-top: 28px;
+      gap: 12px;
+      margin-top: 32px;
       position: relative;
       z-index: 15;
-      width: min(720px, 92vw);
-      padding: 20px 26px 22px;
-      background: linear-gradient(180deg, rgba(6, 18, 28, 0.88) 0%, rgba(2, 8, 16, 0.94) 100%);
-      border: 1.5px solid rgba(52, 211, 153, 0.55);
-      border-radius: 8px;
-      box-shadow:
-        0 0 38px rgba(16, 185, 129, 0.22),
-        inset 0 0 24px rgba(16, 185, 129, 0.08);
+      width: calc(100% - clamp(40px, 8vw, 140px));
+      max-width: none;
+      padding: 8px 0;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      overflow: hidden;
-    }
-    .vboot-auto-progress-wrap::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background: repeating-linear-gradient(
-        0deg,
-        rgba(52, 211, 153, 0.04) 0px,
-        rgba(52, 211, 153, 0.04) 1px,
-        transparent 1px,
-        transparent 4px
-      );
+      overflow: visible;
     }
     .vboot-sec-header {
       width: 100%;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: clamp(9px, 1.15vw, 12px);
+      font-size: clamp(10px, 1.1vw, 12.5px);
       font-weight: 700;
-      letter-spacing: 0.22em;
+      letter-spacing: 0.24em;
       color: #6ee7b7;
       text-transform: uppercase;
-      opacity: 0.9;
+      opacity: 0.92;
     }
     .vboot-sec-badge {
       padding: 2px 8px;
-      border: 1px solid rgba(251, 191, 36, 0.6);
-      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      background: transparent;
       color: #fde68a;
-      border-radius: 3px;
+      border-radius: 2px;
     }
     .vboot-auto-progress-track {
       position: relative;
       width: 100%;
-      height: 12px;
-      border-radius: 3px;
-      background: rgba(2, 6, 23, 0.95);
-      border: 1px solid rgba(52, 211, 153, 0.45);
+      height: 14px;
+      border-radius: 2px;
+      background: rgba(2, 6, 23, 0.72);
+      border-top: 1px solid rgba(52, 211, 153, 0.55);
+      border-bottom: 1px solid rgba(52, 211, 153, 0.55);
       overflow: hidden;
-      box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.9);
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.18), inset 0 0 12px rgba(0, 0, 0, 0.85);
     }
     .vboot-auto-progress-fill {
       width: 0%;
@@ -239,7 +226,7 @@
         #34d399 10px,
         #34d399 18px
       );
-      box-shadow: 0 0 22px rgba(52, 211, 153, 0.95), 0 0 8px rgba(167, 243, 208, 0.8);
+      box-shadow: 0 0 24px rgba(52, 211, 153, 0.95), 0 0 10px rgba(167, 243, 208, 0.85);
       transition: width 0.08s linear;
     }
     .vboot-auto-progress-label {
@@ -248,9 +235,9 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      font-size: clamp(16px, 2.5vw, 28px);
+      font-size: clamp(18px, 2.6vw, 32px);
       font-weight: 900;
-      letter-spacing: 0.14em;
+      letter-spacing: 0.16em;
       color: #a7f3d0;
       text-shadow: 0 0 18px rgba(16, 185, 129, 0.75);
       text-transform: uppercase;
@@ -263,10 +250,10 @@
     .vboot-sec-sublog {
       width: 100%;
       text-align: left;
-      font-size: clamp(9.5px, 1.15vw, 12.5px);
-      letter-spacing: 0.18em;
+      font-size: clamp(10px, 1.15vw, 13px);
+      letter-spacing: 0.2em;
       color: #7dd3fc;
-      opacity: 0.85;
+      opacity: 0.88;
       text-transform: uppercase;
     }
 
@@ -710,7 +697,7 @@
   };
 
   // =======================================================================
-  // VERIFICATION OVERLAY (AUTO-ENTER TANPA TOMBOL OK — FBI / CIA TERMINAL)
+  // VERIFICATION OVERLAY (AUTO-ENTER TANPA TOMBOL OK — FULL-WIDTH BAR)
   // =======================================================================
   let verifyResult = null;
   let autoProgressTimer = null;

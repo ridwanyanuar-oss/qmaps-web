@@ -1319,7 +1319,13 @@
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
     window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612202137'); window.openOrgChartModule(); };
     window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612202137'); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612202137'); window.__spatialOpenStyleImpl?.(); };
+    window.openQgisLayerStylingPanel = async () => {
+      await Promise.all([
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612202137'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612202137')
+      ]);
+      window.__spatialOpenStyleImpl?.();
+    };
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612202137').catch(() => {}));

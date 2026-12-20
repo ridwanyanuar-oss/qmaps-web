@@ -5,6 +5,8 @@
   if (window.__QMAPS_PROFILE_CAM_LOADED__) return;
   window.__QMAPS_PROFILE_CAM_LOADED__ = true;
 
+  const ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027';
+
   let profCamStream = null;
   let capturedDataUrl = '';
   let capturedFaceDescriptor = '';
@@ -99,7 +101,7 @@
       ctx.drawImage(videoEl, 0, 0, w, h);
 
       try {
-        await window.loadExternalScriptOnce('js/face-auth.js?v=202612201945');
+        await window.loadExternalScriptOnce('js/face-auth.js?v=202612201935');
         const check = await window.verifyHumanFaceAndExtractDescriptor(canvasEl);
 
         if (!check.valid) {
@@ -171,15 +173,17 @@
         const json = await res.json().catch(() => ({}));
         const newProfileUrl = json.profileUrl || user.profileUrl || capturedDataUrl;
 
-        // 2. Sinkronkan ke D1 jika kuota tersedia
-        fetch('https://ktng.asia/api/org-structure/update', {
+        // 2. Sinkronkan ke D1 lewat /api/users/face agar tidak menimpa kolom org_structure lainnya
+        fetch('https://ktng.asia/api/users/face', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
+          },
           body: JSON.stringify({
-            originalNik: user.nik,
             nik: user.nik,
-            profile_url: newProfileUrl,
-            face_descriptor: capturedFaceDescriptor
+            face_descriptor: capturedFaceDescriptor,
+            profileUrl: newProfileUrl
           })
         }).catch(() => {});
 

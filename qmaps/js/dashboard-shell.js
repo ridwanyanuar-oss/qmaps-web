@@ -93,7 +93,7 @@
       );
       if (!clickable || clickable.disabled) return;
 
-      if (clickable.closest('#appShell, #orgEditModal')) {
+      if (clickable.closest('#appShell, #orgEditModal, #specNodeConfigModal')) {
         window.playPortalWakeupSound();
       }
     }, true);
@@ -688,8 +688,9 @@
                   <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300 font-bold text-[9.5px]">PERLU</span>
                   <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 font-bold text-[9.5px]">OPSIONAL</span>
                   <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white font-bold text-[9.5px]">CEK / HAPUS</span>
+                  <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-400 font-bold text-[9.5px]">OFF</span>
                 </div>
-                <span id="specSummaryStats" class="text-[10px] font-mono font-bold text-slate-600">0 node</span>
+                <span id="specSummaryStats" class="text-[10px] font-mono font-bold text-slate-600">Klik node menu untuk ON/OFF • Geser untuk atur posisi</span>
               </div>
 
               <!-- Canvas Graph View (Scrollable 1:1 Skala Besar) -->
@@ -723,6 +724,58 @@
                   </thead>
                   <tbody id="qmapsSpecListBody"></tbody>
                 </table>
+              </div>
+
+              <!-- LIVE CONFIG MODAL (MUNCUL SAAT NODE DIKLIK) -->
+              <div id="specNodeConfigModal" class="hidden fixed inset-0 z-[1500] bg-slate-950/45 flex items-center justify-center p-4">
+                <div class="w-full max-w-[360px] bg-white border border-slate-300 rounded-md shadow-2xl overflow-hidden text-slate-800 font-sans">
+                  <div class="px-3.5 py-2.5 bg-[#1E3A5F] text-white flex items-center justify-between">
+                    <div class="min-w-0">
+                      <div id="cfgNodeTitle" class="text-[12px] font-extrabold truncate">Node Config</div>
+                      <div id="cfgNodeSub" class="text-[9.5px] text-sky-200 truncate">-</div>
+                    </div>
+                    <button type="button" onclick="window.closeSpecNodeConfig()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-xs font-bold cursor-pointer">✕</button>
+                  </div>
+
+                  <div class="p-3.5 space-y-3 text-[11px]">
+                    <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded p-2">
+                      <span class="font-bold text-slate-600">Status Beban / Audit</span>
+                      <div class="flex items-center gap-1.5">
+                        <span id="cfgNodeWeight" class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold">-</span>
+                        <span id="cfgNodeAuditStatus" class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold">-</span>
+                      </div>
+                    </div>
+
+                    <div id="cfgMenuControlArea" class="space-y-3">
+                      <div class="flex items-center justify-between border border-slate-200 rounded p-2.5">
+                        <div>
+                          <div class="font-extrabold text-slate-800">Tampilkan Menu di Sidebar</div>
+                          <div class="text-[9.5px] text-slate-500">Matikan (OFF) untuk menyembunyikan menu</div>
+                        </div>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                          <input id="cfgMenuEnabledToggle" type="checkbox" class="sr-only peer" />
+                          <div class="w-10 h-5 bg-rose-400 peer-checked:bg-emerald-500 rounded-full relative transition">
+                            <span class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition peer-checked:translate-x-5"></span>
+                          </div>
+                        </label>
+                      </div>
+
+                      <div>
+                        <label class="block font-bold text-slate-700 mb-1">Custom Label Menu (Opsional)</label>
+                        <input id="cfgMenuCustomLabel" type="text" placeholder="Biarkan kosong untuk nama asli" class="w-full px-2.5 py-1.5 border border-slate-300 rounded text-[11px] focus:outline-none focus:border-sky-500" />
+                      </div>
+                    </div>
+
+                    <div id="cfgNonMenuNotice" class="hidden p-2.5 rounded bg-amber-50 border border-amber-200 text-[10.5px] text-amber-800">
+                      Node ini adalah komponen sistem/API (bukan leaf menu sidebar). Gunakan tombol ON/OFF pada node bertipe <strong>Menu / Module</strong>.
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200">
+                      <button type="button" onclick="window.closeSpecNodeConfig()" class="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10.5px] cursor-pointer">Batal</button>
+                      <button type="button" id="cfgSaveBtn" onclick="window.saveSpecNodeConfig()" class="px-4 py-1.5 rounded bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-extrabold text-[10.5px] cursor-pointer">💾 Simpan Config</button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
@@ -820,10 +873,12 @@
   `;
 
   // =========================================================================
-  // SYSTEM ARCHITECTURE & AUDIT GRAPH (KHUSUS NIK 20210005)
+  // SYSTEM ARCHITECTURE & AUDIT GRAPH + LIVE MENU CONFIG (KHUSUS NIK 20210005)
   // =========================================================================
   const SPEC_ALLOWED_NIK = '20210005';
   const SPEC_STORAGE_KEY = 'qmaps_auto_flow_graph_v2';
+  const SPEC_MENU_CONFIG_KEY = 'qmaps_live_menu_config_v1';
+  const SPEC_MENU_CONFIG_API_URL = window.QMAPS_MENU_CONFIG_API_URL || '';
 
   const SPEC_TYPE_META = {
     entry:   { color: '#0ea5e9', label: 'Entry / Boot',    col: 0, header: '1. ENTRY & BOOT' },
@@ -836,10 +891,151 @@
   let specNodes = [];
   let specEdges = [];
   let specDragging = null;
+  let specDragMoved = false;
   let specActiveNodeId = null;
+  let specEditingNode = null;
   let specZoom = 1;
   let specListenersBound = false;
   let specHooksInstalled = false;
+
+  function loadLiveMenuConfig() {
+    try {
+      const raw = localStorage.getItem(SPEC_MENU_CONFIG_KEY);
+      if (raw) return JSON.parse(raw) || {};
+    } catch (_) {}
+    return {};
+  }
+
+  function saveLiveMenuConfigLocal(cfg) {
+    try {
+      localStorage.setItem(SPEC_MENU_CONFIG_KEY, JSON.stringify(cfg));
+    } catch (_) {}
+  }
+
+  async function syncLiveMenuConfigToApi(cfg) {
+    if (!SPEC_MENU_CONFIG_API_URL) return { synced: false };
+    try {
+      const resp = await fetch(SPEC_MENU_CONFIG_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_menu_config',
+          updatedBy: (window.state && window.state.currentUser && window.state.currentUser.nik) || '',
+          updatedAt: new Date().toISOString(),
+          config: cfg
+        })
+      });
+      return { synced: resp.ok };
+    } catch (_) {
+      return { synced: false };
+    }
+  }
+
+  window.applyQmapsLiveMenuConfig = function () {
+    const cfg = loadLiveMenuConfig();
+    document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
+      const leafKey = btn.getAttribute('data-sidebar-leaf') || '';
+      if (!leafKey || leafKey === 'system-arch') return;
+
+      const li = btn.closest('li') || btn;
+      const itemCfg = cfg[`menu_${leafKey.replace(/[^a-zA-Z0-9_]/g, '_')}`];
+      const textSpan = btn.querySelector('span:last-child');
+
+      if (textSpan && !textSpan.dataset.origLabel) {
+        textSpan.dataset.origLabel = textSpan.textContent.trim();
+      }
+
+      if (itemCfg) {
+        li.classList.toggle('hidden', itemCfg.enabled === false);
+        if (textSpan) {
+          textSpan.textContent = (itemCfg.customLabel && itemCfg.customLabel.trim())
+            ? itemCfg.customLabel.trim()
+            : (textSpan.dataset.origLabel || textSpan.textContent);
+        }
+      } else {
+        li.classList.remove('hidden');
+        if (textSpan && textSpan.dataset.origLabel) {
+          textSpan.textContent = textSpan.dataset.origLabel;
+        }
+      }
+    });
+  };
+
+  window.openSpecNodeConfig = function (node) {
+    if (!node) return;
+    specEditingNode = node;
+
+    const modal = document.getElementById('specNodeConfigModal');
+    const titleEl = document.getElementById('cfgNodeTitle');
+    const subEl = document.getElementById('cfgNodeSub');
+    const weightEl = document.getElementById('cfgNodeWeight');
+    const statusEl = document.getElementById('cfgNodeAuditStatus');
+    const menuArea = document.getElementById('cfgMenuControlArea');
+    const nonMenu = document.getElementById('cfgNonMenuNotice');
+    const saveBtn = document.getElementById('cfgSaveBtn');
+    const toggle = document.getElementById('cfgMenuEnabledToggle');
+    const labelInput = document.getElementById('cfgMenuCustomLabel');
+
+    const a = node.audit || evaluateNodeAudit(node);
+    const isMenuNode = String(node.id || '').startsWith('menu_');
+    const cfg = loadLiveMenuConfig();
+    const cur = cfg[node.id] || { enabled: true, customLabel: '' };
+
+    if (titleEl) titleEl.textContent = node.title || node.id;
+    if (subEl) subEl.textContent = node.sub || node.type;
+    if (weightEl) { weightEl.textContent = a.weight; weightEl.style.background = a.wBg; weightEl.style.color = a.wColor; }
+    if (statusEl) {
+      const isOff = isMenuNode && cur.enabled === false;
+      statusEl.textContent = isOff ? 'OFF' : a.status;
+      statusEl.style.background = isOff ? '#ffe4e6' : a.sBg;
+      statusEl.style.color = isOff ? '#be123c' : a.sColor;
+    }
+
+    if (menuArea) menuArea.classList.toggle('hidden', !isMenuNode);
+    if (nonMenu) nonMenu.classList.toggle('hidden', isMenuNode);
+    if (saveBtn) saveBtn.classList.toggle('hidden', !isMenuNode);
+
+    if (isMenuNode) {
+      if (toggle) toggle.checked = cur.enabled !== false;
+      if (labelInput) labelInput.value = cur.customLabel || '';
+    }
+
+    modal?.classList.remove('hidden');
+  };
+
+  window.closeSpecNodeConfig = function () {
+    specEditingNode = null;
+    document.getElementById('specNodeConfigModal')?.classList.add('hidden');
+  };
+
+  window.saveSpecNodeConfig = async function () {
+    if (!specEditingNode) return;
+    const toggle = document.getElementById('cfgMenuEnabledToggle');
+    const labelInput = document.getElementById('cfgMenuCustomLabel');
+    const cfg = loadLiveMenuConfig();
+
+    cfg[specEditingNode.id] = {
+      enabled: Boolean(toggle?.checked),
+      customLabel: (labelInput?.value || '').trim(),
+      updatedAt: Date.now()
+    };
+
+    saveLiveMenuConfigLocal(cfg);
+    window.applyQmapsLiveMenuConfig();
+
+    const apiRes = await syncLiveMenuConfigToApi(cfg);
+    if (typeof showToast === 'function') {
+      showToast(
+        apiRes.synced
+          ? `Menu "${specEditingNode.title}" disimpan ke Local & API.`
+          : `Menu "${specEditingNode.title}" disimpan ke localStorage.`,
+        'success'
+      );
+    }
+
+    window.closeSpecNodeConfig();
+    rebuildAndRenderSpecGraph();
+  };
 
   function isCurrentUserAllowedForArch() {
     const nik = String((window.state && window.state.currentUser && window.state.currentUser.nik) || '').trim();
@@ -1078,7 +1274,8 @@
     document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
       const leafKey = btn.getAttribute('data-sidebar-leaf') || '';
       if (!leafKey || leafKey === 'system-arch') return;
-      const label = (btn.innerText || btn.textContent || leafKey).replace(/[≡📹🎮◈]/g, '').trim();
+      const textSpan = btn.querySelector('span:last-child');
+      const label = ((textSpan && textSpan.dataset.origLabel) || btn.innerText || btn.textContent || leafKey).replace(/[≡📹🎮◈]/g, '').trim();
       const onclick = btn.getAttribute('onclick') || '';
       const fnMatch = onclick.match(/([a-zA-Z0-9_]+)\s*\(/);
       const fnName = fnMatch ? fnMatch[1] : 'menuAction';
@@ -1165,6 +1362,7 @@
 
     const hw = 134;
     const hh = 43;
+    const menuCfg = loadLiveMenuConfig();
 
     specEdges.forEach(e => {
       const a = getSpecNode(e.from);
@@ -1198,12 +1396,18 @@
 
     let heavyCount = 0;
     let checkCount = 0;
+    let offCount = 0;
 
     specNodes.forEach(n => {
       const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
       const a = n.audit || evaluateNodeAudit(n);
+      const itemCfg = menuCfg[n.id];
+      const isMenuOff = itemCfg && itemCfg.enabled === false;
+      const displayTitle = (itemCfg && itemCfg.customLabel && itemCfg.customLabel.trim()) ? itemCfg.customLabel.trim() : (n.title || '');
+
       if (a.weight.startsWith('BERAT')) heavyCount++;
       if (a.status === 'CEK / HAPUS') checkCount++;
+      if (isMenuOff) offCount++;
 
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       g.setAttribute('transform', `translate(${n.x},${n.y})`);
@@ -1212,29 +1416,30 @@
       const connected = !specActiveNodeId || n.id === specActiveNodeId || specEdges.some(e =>
         (e.from === specActiveNodeId && e.to === n.id) || (e.to === specActiveNodeId && e.from === n.id)
       );
-      g.setAttribute('opacity', connected ? '1' : '0.26');
+      g.setAttribute('opacity', isMenuOff ? (connected ? '0.6' : '0.22') : (connected ? '1' : '0.26'));
 
       const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
       rect.setAttribute('x', -hw); rect.setAttribute('y', -hh);
       rect.setAttribute('width', hw * 2); rect.setAttribute('height', hh * 2);
       rect.setAttribute('rx', 8);
-      rect.setAttribute('fill', '#ffffff');
-      rect.setAttribute('stroke', specActiveNodeId === n.id ? '#0f172a' : meta.color);
+      rect.setAttribute('fill', isMenuOff ? '#fff1f2' : '#ffffff');
+      rect.setAttribute('stroke', specActiveNodeId === n.id ? '#0f172a' : (isMenuOff ? '#e11d48' : meta.color));
       rect.setAttribute('stroke-width', specActiveNodeId === n.id ? '2.8' : '1.8');
+      if (isMenuOff) rect.setAttribute('stroke-dasharray', '6 4');
       g.appendChild(rect);
 
       const bar = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
       bar.setAttribute('x', -hw); bar.setAttribute('y', -hh);
       bar.setAttribute('width', 8); bar.setAttribute('height', hh * 2);
       bar.setAttribute('rx', 4);
-      bar.setAttribute('fill', meta.color);
+      bar.setAttribute('fill', isMenuOff ? '#e11d48' : meta.color);
       g.appendChild(bar);
 
       const t1 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
       t1.setAttribute('x', -hw + 18); t1.setAttribute('y', -16);
       t1.setAttribute('font-size', '13.5'); t1.setAttribute('font-weight', '800');
-      t1.setAttribute('fill', '#0f172a');
-      t1.textContent = (n.title || '').length > 26 ? n.title.slice(0, 25) + '…' : n.title;
+      t1.setAttribute('fill', isMenuOff ? '#9f1239' : '#0f172a');
+      t1.textContent = displayTitle.length > 26 ? displayTitle.slice(0, 25) + '…' : displayTitle;
       g.appendChild(t1);
 
       const t2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -1260,15 +1465,15 @@
       const sb = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
       sb.setAttribute('x', -hw + 122); sb.setAttribute('y', 14);
       sb.setAttribute('width', 102); sb.setAttribute('height', 19);
-      sb.setAttribute('rx', 4); sb.setAttribute('fill', a.sBg);
+      sb.setAttribute('rx', 4); sb.setAttribute('fill', isMenuOff ? '#e11d48' : a.sBg);
       g.appendChild(sb);
 
       const st = document.createElementNS('http://www.w3.org/2000/svg', 'text');
       st.setAttribute('x', -hw + 173); st.setAttribute('y', 27);
       st.setAttribute('text-anchor', 'middle');
       st.setAttribute('font-size', '9.5'); st.setAttribute('font-weight', '800');
-      st.setAttribute('fill', a.sColor);
-      st.textContent = a.status;
+      st.setAttribute('fill', isMenuOff ? '#ffffff' : a.sColor);
+      st.textContent = isMenuOff ? 'OFF' : a.status;
       g.appendChild(st);
 
       g.addEventListener('pointerenter', () => { if (!specDragging) { specActiveNodeId = n.id; renderQmapsSpecGraph(totalWidth, totalHeight); } });
@@ -1280,7 +1485,8 @@
         const pt = svg.createSVGPoint();
         pt.x = ev.clientX; pt.y = ev.clientY;
         const loc = pt.matrixTransform(ctm.inverse());
-        specDragging = { node: n, ox: loc.x - n.x, oy: loc.y - n.y };
+        specDragMoved = false;
+        specDragging = { node: n, ox: loc.x - n.x, oy: loc.y - n.y, startX: ev.clientX, startY: ev.clientY };
         specActiveNodeId = n.id;
         g.style.cursor = 'grabbing';
       });
@@ -1290,7 +1496,7 @@
 
     const statsEl = document.getElementById('specSummaryStats');
     if (statsEl) {
-      statsEl.textContent = `${specNodes.length} komponen • ${heavyCount} berat • ${checkCount} cek/hapus`;
+      statsEl.textContent = `${specNodes.length} komponen • ${heavyCount} berat • ${checkCount} cek/hapus • ${offCount} off`;
     }
 
     const tbody = document.getElementById('qmapsSpecListBody');
@@ -1298,20 +1504,28 @@
       tbody.innerHTML = specNodes.map(n => {
         const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
         const a = n.audit || evaluateNodeAudit(n);
+        const itemCfg = menuCfg[n.id];
+        const isMenuOff = itemCfg && itemCfg.enabled === false;
+        const displayTitle = (itemCfg && itemCfg.customLabel && itemCfg.customLabel.trim()) ? itemCfg.customLabel.trim() : n.title;
         const out = specEdges
           .filter(e => e.from === n.id)
           .map(e => (getSpecNode(e.to) || { title: e.to }).title)
           .join(', ') || '—';
-        return `<tr>
-          <td class="px-2.5 py-2 border border-slate-200 font-bold text-slate-800">${n.title}<div class="text-[10px] font-normal text-slate-500">${n.sub}</div></td>
+        const statusBg = isMenuOff ? '#e11d48' : a.sBg;
+        const statusColor = isMenuOff ? '#ffffff' : a.sColor;
+        const statusText = isMenuOff ? 'OFF' : a.status;
+        return `<tr class="hover:bg-sky-50 cursor-pointer" onclick="window.openSpecNodeConfig(window.__qmapsGetSpecNode && window.__qmapsGetSpecNode('${n.id}'))">
+          <td class="px-2.5 py-2 border border-slate-200 font-bold text-slate-800">${displayTitle}<div class="text-[10px] font-normal text-slate-500">${n.sub}</div></td>
           <td class="px-2.5 py-2 border border-slate-200"><span style="background:${meta.color};" class="inline-block px-2 py-0.5 rounded text-white text-[10px] font-bold uppercase">${meta.label}</span></td>
           <td class="px-2.5 py-2 border border-slate-200"><span style="background:${a.wBg};color:${a.wColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${a.weight}</span></td>
-          <td class="px-2.5 py-2 border border-slate-200"><span style="background:${a.sBg};color:${a.sColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${a.status}</span></td>
+          <td class="px-2.5 py-2 border border-slate-200"><span style="background:${statusBg};color:${statusColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${statusText}</span></td>
           <td class="px-2.5 py-2 border border-slate-200 text-slate-600">${out}</td>
         </tr>`;
       }).join('');
     }
   }
+
+  window.__qmapsGetSpecNode = getSpecNode;
 
   function bindQmapsSpecGraphListeners() {
     if (specListenersBound) return;
@@ -1323,6 +1537,9 @@
 
     window.addEventListener('pointermove', (ev) => {
       if (!specDragging) return;
+      if (Math.hypot(ev.clientX - specDragging.startX, ev.clientY - specDragging.startY) > 5) {
+        specDragMoved = true;
+      }
       const svg = document.getElementById('qmapsSpecSvg');
       if (!svg) return;
       const ctm = svg.getScreenCTM();
@@ -1338,11 +1555,13 @@
 
     window.addEventListener('pointerup', () => {
       if (specDragging) {
+        const clickedNode = !specDragMoved ? specDragging.node : null;
         specDragging = null;
         specActiveNodeId = null;
         const svg = document.getElementById('qmapsSpecSvg');
         const vb = (svg?.getAttribute('viewBox') || '0 0 1680 900').split(/\s+/).map(Number);
         renderQmapsSpecGraph(vb[2] || 1680, vb[3] || 900);
+        if (clickedNode) window.openSpecNodeConfig(clickedNode);
       }
     });
   }
@@ -1441,7 +1660,7 @@
   // =========================================================================
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612201001');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612200953');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -1451,7 +1670,7 @@
     window.hideAllWorkspaceSections();
     const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
     if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
-    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612201001');
+    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612200953');
     if (typeof window.__mountDepStockStatusImpl === 'function') {
       await window.__mountDepStockStatusImpl();
     }
@@ -1459,7 +1678,7 @@
 
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612201001');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612200953');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -1467,7 +1686,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612201001');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612200953');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -1475,7 +1694,7 @@
 
   window.openCmEcReportView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612201001');
+    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612200953');
     if (typeof window.mountCmEcReportView === 'function') {
       await window.mountCmEcReportView();
     }
@@ -1483,7 +1702,7 @@
 
   window.openSummaryReportDbView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612201001');
+    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612200953');
     if (typeof window.mountSummaryReportDbView === 'function') {
       await window.mountSummaryReportDbView();
     }
@@ -1491,7 +1710,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612201001');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612200953');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -1499,7 +1718,7 @@
 
   window.openWorkforceSimView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612201001');
+    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612200953');
     if (typeof window.mountWorkforceSimView === 'function') {
       await window.mountWorkforceSimView();
     }
@@ -1507,7 +1726,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612201001');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612200953');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -1600,9 +1819,10 @@
     const mountRoot = document.getElementById('dashboardMountRoot') || document.body;
     mountRoot.insertAdjacentHTML('beforeend', DASHBOARD_HTML);
 
-    // Pasang auto-discovery hooks & sinkronkan visibilitas menu khusus NIK 20210005
+    // Pasang auto-discovery hooks, sinkronisasi akses NIK 20210005 & terapkan config menu
     bindQmapsSpecGraphListeners();
     window.syncSystemArchMenuVisibility();
+    window.applyQmapsLiveMenuConfig();
 
     // Lepaskan lapisan boot loader setelah dashboard selesai dipasang
     setTimeout(releaseStuckBootOverlay, 350);
@@ -1677,7 +1897,7 @@
 
     // Aktifkan Generative AI Command Assistant di Portal Q-MAPS
     if (typeof window.loadExternalScriptOnce === 'function') {
-      window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612201001');
+      window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612200953');
     }
   };
 })();

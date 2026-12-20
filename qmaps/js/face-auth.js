@@ -48,6 +48,7 @@
         88%  { opacity: 1; }
         100% { top: 4%; opacity: 0.25; }
       }
+      
       @keyframes qmapsReactorPulse {
         0%, 100% {
           box-shadow:

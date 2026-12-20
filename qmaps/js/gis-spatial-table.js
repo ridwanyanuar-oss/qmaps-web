@@ -2,6 +2,8 @@
   if (window.__QMAPS_GIS_SPATIAL_TABLE_LOADED__) return;
   window.__QMAPS_GIS_SPATIAL_TABLE_LOADED__ = true;
 
+  const ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027';
+
   window.spatialSelectedIds = window.spatialSelectedIds || new Set();
   window.spatialDirtyOutletIds = window.spatialDirtyOutletIds || new Set();
 
@@ -927,7 +929,10 @@
     try {
       const d1Resp = await fetch('https://ktng.asia/api/customers/bulk-update', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
+        },
         body: JSON.stringify({ updates: deltaRecords })
       });
       const d1Json = await d1Resp.json();

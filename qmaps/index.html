@@ -468,7 +468,7 @@
         const particles = [];
         let lastSpawnAt = 0;
         const effectStartAt = performance.now();
-        const minDurationMs = 5500; // jaminan minimal durasi meriah meski audio singkat
+        const minDurationMs = 5500;
 
         function createBurst(cx, cy, count, speedMin, speedMax) {
           for (let i = 0; i < count; i++) {
@@ -521,7 +521,6 @@
           }
         }
 
-        // Gelombang ledakan merata fullscreen (5 titik)
         createBurst(w * 0.50, h * 0.48, 85, 5, 19);
         burstTimers.push(setTimeout(() => {
           if (!isLoginVisible()) return;
@@ -733,29 +732,22 @@
       window.openProfileCameraModal();
     };
 
-    // Sinkronisasi Kolom Z (Face_Descriptor) dari Google Sheet tab "Lvl"
+    // Sinkronisasi Face_Descriptor langsung dari Cloudflare D1 (pengganti Google Sheet tab "Lvl")
     async function syncFaceDescriptorFromSheetIfNeeded(user) {
       if (!user || !user.nik) return '';
       if (user.face_descriptor && String(user.face_descriptor).length > 50) return user.face_descriptor;
       try {
-        const sid = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
-        const url = `https://docs.google.com/spreadsheets/d/${sid}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
-        const res = await fetch(url, { cache: 'no-store' });
-        const txt = await res.text();
-        const match = txt.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
-        if (!match) return '';
-        const rows = JSON.parse(match[1])?.table?.rows || [];
-        for (const r of rows) {
-          const c = r.c || [];
-          const rowNik = String(c[4]?.f || c[4]?.v || '').trim();
-          if (rowNik === String(user.nik).trim()) {
-            const desc = String(c[25]?.f || c[25]?.v || '').trim();
-            if (desc.length > 50) {
-              user.face_descriptor = desc;
-              localStorage.setItem('qmaps_logged_user', JSON.stringify(user));
-              return desc;
-            }
-          }
+        const res = await fetch(`https://ktng.asia/api/users/${encodeURIComponent(String(user.nik).trim())}`, {
+          cache: 'no-store'
+        });
+        if (!res.ok) return '';
+        const json = await res.json();
+        const desc = String(json?.user?.face_descriptor || '').trim();
+        if (desc.length > 50) {
+          user.face_descriptor = desc;
+          if (json?.user?.profileUrl) user.profileUrl = json.user.profileUrl;
+          localStorage.setItem('qmaps_logged_user', JSON.stringify(user));
+          return desc;
         }
       } catch (_) {}
       return '';

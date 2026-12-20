@@ -1449,6 +1449,20 @@
     return '';
   }
 
+  const NO_PROPER_COLS = new Set([
+    'Profile', 'Face_Descriptor', 'Login Date',
+    'Device Registration', 'Login Location',
+    'Sr Whatsapp', 'Nik Leader', 'Nik Sr', 'Nik Driver'
+  ]);
+
+  function formatProperText(val) {
+    const s = String(val || '').trim();
+    if (!s || s === '-' || s === '0') return s;
+    return s
+      .toLowerCase()
+      .replace(/(^|[\s_\-\/(])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
+  }
+
   function isFieldStaffRow(row) {
     const pos = readColVal(row, ['position', 'Position']).toUpperCase();
     return pos === 'SR' || pos.startsWith('SR-') || pos.startsWith('SR ') || pos === 'MD';
@@ -1464,7 +1478,7 @@
       .forEach(v => {
         const opt = document.createElement('option');
         opt.value = v;
-        opt.textContent = v;
+        opt.textContent = formatProperText(v);
         sel.appendChild(opt);
       });
     if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
@@ -2538,7 +2552,7 @@
       if (chSelect) {
         const prevCh = chSelect.value || 'ALL';
         const chValues = [...new Set(['WS', 'RT', 'MO', ...orgTblRaw.map(u => readColVal(u, ['chanel', 'channel', 'ch', 'CH']).toUpperCase()).filter(Boolean)])];
-        chSelect.innerHTML = `<option value="ALL">ALL</option>` + chValues.map(v => `<option value="${v}">${v}</option>`).join('');
+        chSelect.innerHTML = `<option value="ALL">ALL</option>` + chValues.map(v => `<option value="${v}">${formatProperText(v)}</option>`).join('');
         if (['ALL', ...chValues].includes(prevCh)) chSelect.value = prevCh;
       }
 
@@ -2653,12 +2667,17 @@
 
     tbody.innerHTML = orgTblFiltered.map((row, idx) => {
       const cells = ORG_TBL_COLS.map((col, cIdx) => {
-        const val = readColVal(row, col.keys);
+        const rawVal = readColVal(row, col.keys);
+        const isLink = col.label === 'Profile' && /^https?:\/\//i.test(rawVal);
+        const val = (!rawVal || isLink || NO_PROPER_COLS.has(col.label))
+          ? rawVal
+          : formatProperText(rawVal);
         const bgClass = cIdx < 3 ? 'qorg-col-highlight bg-[#E6F4EA] font-semibold text-slate-800' : '';
         const freezeCls = col.freeze ? `qorg-freeze-td${col.freezeEnd ? ' qorg-freeze-end' : ''}` : '';
         const freezeStyle = col.freeze ? `left:${col.left}px;` : '';
-        const isLink = col.label === 'Profile' && /^https?:\/\//i.test(val);
-        const content = isLink ? `<a href="${val}" target="_blank" onclick="event.stopPropagation(); playOrgWakeupSound();" class="text-blue-600 underline font-semibold">Lihat Foto</a>` : (val || '-');
+        const content = isLink
+          ? `<a href="${rawVal}" target="_blank" onclick="event.stopPropagation(); playOrgWakeupSound();" class="text-blue-600 underline font-semibold">Lihat Foto</a>`
+          : (val || '-');
         const extraCls = col.label === 'Face_Descriptor' ? ' font-mono text-[9px]' : '';
         return `<td style="width:${col.width}px;min-width:${col.width}px;max-width:${col.width}px;${freezeStyle}" class="${freezeCls} border-r border-slate-200 truncate ${bgClass}${extraCls}" title="${val || '-'}">${content}</td>`;
       }).join('');
@@ -2725,7 +2744,10 @@
         const p = row._perms || getDefaultPermsForPos(posVal);
         return [
           i + 1,
-          ...ORG_TBL_COLS.map(c => readColVal(row, c.keys)),
+          ...ORG_TBL_COLS.map(c => {
+            const rawVal = readColVal(row, c.keys);
+            return (!rawVal || NO_PROPER_COLS.has(c.label)) ? rawVal : formatProperText(rawVal);
+          }),
           ...accessCols.map(col => {
             if (col.type === 'scope') return p.scope || '';
             if (col.type === 'status') return p.status || 'ACTIVE';

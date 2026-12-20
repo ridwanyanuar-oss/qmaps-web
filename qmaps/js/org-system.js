@@ -805,6 +805,12 @@
         border-color: #334155 !important;
         color: #F8FAFC !important;
       }
+      #orgEditModal[data-qorg-theme="dark"] #editOrgAccessContainer label.qorg-perm-chip,
+      html.dark #orgEditModal #editOrgAccessContainer label.qorg-perm-chip {
+        background-color: #1E293B !important;
+        border-color: #334155 !important;
+        color: #E2E8F0 !important;
+      }
 
       /* === TABEL USER MGMT RAPAT & FREEZE PANEL (NO s/d REGION) === */
       #orgTblGrid {
@@ -1323,35 +1329,90 @@
     return ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
   }
 
+  function renderEditModalAccessFields(perms, posVal) {
+    const container = document.getElementById('editOrgAccessContainer');
+    if (!container) return;
+
+    const accessCols = getDynamicMenuAccessCols();
+    const p = perms || getDefaultPermsForPos(posVal || '');
+    const scopeOptions = ['ALL REGION', 'AMO SCOPE', 'WH SCOPE', 'TEAM REG', 'OWN REG'];
+    const curScope = String(p.scope || getDefaultPermsForPos(posVal || '').scope).toUpperCase();
+    const isAct = (p.status || 'ACTIVE') === 'ACTIVE';
+
+    const menuCheckboxesHtml = accessCols
+      .filter(c => c.type === 'perm')
+      .map(col => {
+        const checked = p[col.key] !== undefined ? Boolean(p[col.key]) : getDefaultPermValueForKey(col.key, posVal);
+        return `
+          <label class="qorg-perm-chip flex items-center gap-1.5 px-2 py-1 rounded-xs bg-white border border-slate-300 cursor-pointer select-none">
+            <input type="checkbox" data-edit-perm-key="${col.key}" ${checked ? 'checked' : ''} class="cursor-pointer accent-[#2B547E]" />
+            <span class="truncate text-[10px] font-semibold" title="${col.label}">${col.label}</span>
+          </label>
+        `;
+      }).join('');
+
+    container.innerHTML = `
+      <div class="pt-2 border-t border-slate-300 space-y-2">
+        <div class="text-[10.5px] font-extrabold text-[#2B547E]">🔐 Scope &amp; Hak Akses Menu</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-600 mb-0.5">Scope Data</label>
+            <select id="editOrgScope" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-semibold">
+              ${scopeOptions.map(opt => `<option value="${opt}" ${curScope === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 mb-0.5">Account Status</label>
+            <select id="editOrgStatus" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-extrabold">
+              <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
+              <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">
+          ${menuCheckboxesHtml}
+        </div>
+      </div>
+    `;
+  }
+
   function ensureOrgEditModalInjected() {
     if (!canCurrentUserEditOrg()) return;
     if (document.getElementById('orgEditModal')) return;
     const themeAttr = isAppDarkThemeActive() ? 'dark' : 'light';
     const modalHtml = `
       <div id="orgEditModal" data-qorg-theme="${themeAttr}" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-        <div class="bg-white border border-slate-400 rounded-xs shadow-xl w-full max-w-2xl overflow-hidden text-[11px]">
+        <div class="bg-white border border-slate-400 rounded-xs shadow-xl w-full max-w-3xl overflow-hidden text-[11px]">
           <div class="bg-[#2B547E] text-white px-3.5 py-2 font-bold flex items-center justify-between">
             <span id="orgEditModalTitle">✏️ Edit Data Organization Structure</span>
             <button type="button" onclick="closeOrgEditModal()" class="text-white/80 hover:text-white font-bold cursor-pointer">✕</button>
           </div>
-          <form id="orgEditForm" onsubmit="saveOrgRowEdit(event)" class="p-3.5 space-y-2.5 max-h-[78vh] overflow-y-auto bg-[#F8FAFC]">
+          <form id="orgEditForm" onsubmit="saveOrgRowEdit(event)" class="p-3.5 space-y-2.5 max-h-[82vh] overflow-y-auto bg-[#F8FAFC]">
             <input type="hidden" id="editOrgOriginalNik" />
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
               <div><label class="block font-bold text-slate-600 mb-0.5">NIK SR (Key)</label><input type="text" id="editOrgNik" required class="w-full px-2 py-1 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Name Sr</label><input type="text" id="editOrgNameSr" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Position</label><input type="text" id="editOrgPosition" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Amo</label><input type="text" id="editOrgAmo" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Wh</label><input type="text" id="editOrgWh" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Channel (CH)</label><select id="editOrgChanel" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="WS">WS</option><option value="RT">RT</option><option value="MO">MO</option><option value="ADMIN">ADMIN</option><option value="MARKETING">MARKETING</option></select></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Position</label><input type="text" id="editOrgPosition" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Region</label><input type="text" id="editOrgRegion" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Unit</label><select id="editOrgUnit" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="VAN">VAN</option><option value="MOTOR">MOTOR</option></select></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">In-Out</label><select id="editOrgInOut" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="INNER">INNER</option><option value="OUTER">OUTER</option></select></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Nik Leader</label><input type="text" id="editOrgNikLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Leader</label><input type="text" id="editOrgLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Sr Whatsapp</label><input type="text" id="editOrgWhatsapp" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Nik Driver</label><input type="text" id="editOrgNikDriver" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Driver</label><input type="text" id="editOrgDriver" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">In-Out</label><select id="editOrgInOut" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="INNER">INNER</option><option value="OUTER">OUTER</option></select></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Sr Whatsapp</label><input type="text" id="editOrgWhatsapp" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Login Date</label><input type="text" id="editOrgLoginDate" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Device Registration</label><input type="text" id="editOrgDeviceReg" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Login Location</label><input type="text" id="editOrgLoginLocation" placeholder="lat, lng" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Profile (URL Foto)</label><input type="text" id="editOrgProfileUrl" placeholder="https://..." class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
             </div>
+
+            <!-- Container Dinamis: Scope Data, Account Status & Checklist Hak Akses Menu -->
+            <div id="editOrgAccessContainer"></div>
+
             <div class="pt-2 border-t border-slate-300 flex justify-end gap-2">
               <button type="button" onclick="closeOrgEditModal()" class="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xs cursor-pointer">Batal</button>
               <button type="submit" id="saveOrgEditBtn" class="px-4 py-1.5 bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-bold rounded-xs cursor-pointer shadow-xs">💾 Simpan</button>
@@ -2780,6 +2841,7 @@
     document.getElementById('editOrgOriginalNik').value = '';
     const titleEl = document.getElementById('orgEditModalTitle');
     if (titleEl) titleEl.textContent = '➕ Tambah User Baru Organization Structure';
+    renderEditModalAccessFields(null, '');
     document.getElementById('orgEditModal').classList.remove('hidden');
   };
 
@@ -2795,13 +2857,15 @@
     const titleEl = document.getElementById('orgEditModalTitle');
     if (titleEl) titleEl.textContent = '✏️ Edit Data Organization Structure';
 
+    const posVal = readColVal(row, ['position', 'Position']);
+
     document.getElementById('editOrgOriginalNik').value = readColVal(row, ['nik', 'Nik']);
     document.getElementById('editOrgNik').value = readColVal(row, ['nik', 'Nik']);
     document.getElementById('editOrgNameSr').value = readColVal(row, ['name_sr', 'name', 'Name']);
     document.getElementById('editOrgAmo').value = readColVal(row, ['amo', 'Amo']);
     document.getElementById('editOrgWh').value = readColVal(row, ['wh', 'Wh']);
     document.getElementById('editOrgChanel').value = readColVal(row, ['chanel', 'channel', 'ch', 'CH']).toUpperCase();
-    document.getElementById('editOrgPosition').value = readColVal(row, ['position', 'Position']);
+    document.getElementById('editOrgPosition').value = posVal;
     document.getElementById('editOrgRegion').value = readColVal(row, ['region', 'Region']);
     document.getElementById('editOrgUnit').value = readColVal(row, ['unit', 'UNIT']).toUpperCase();
     document.getElementById('editOrgNikLeader').value = readColVal(row, ['nik_leader', 'Nik Leader', 'nikLeader']);
@@ -2810,7 +2874,12 @@
     document.getElementById('editOrgDriver').value = readColVal(row, ['driver', 'Driver']);
     document.getElementById('editOrgInOut').value = readColVal(row, ['in_out', 'IN-OUT', 'inOut']).toUpperCase() || '';
     document.getElementById('editOrgWhatsapp').value = readColVal(row, ['sr_whatsapp', 'whatsapp', 'Whatsapp']);
+    document.getElementById('editOrgLoginDate').value = readColVal(row, ['login_date', 'Login Date', 'loginDate']);
+    document.getElementById('editOrgDeviceReg').value = readColVal(row, ['device_registration', 'Device Registration', 'deviceRegistration']);
+    document.getElementById('editOrgLoginLocation').value = readColVal(row, ['login_location', 'Login Location', 'loginLocation']);
+    document.getElementById('editOrgProfileUrl').value = readColVal(row, ['profile_url', 'Profile', 'profileUrl']);
 
+    renderEditModalAccessFields(row._perms, posVal);
     document.getElementById('orgEditModal').classList.remove('hidden');
   };
 
@@ -2842,14 +2911,33 @@
       nik_driver: document.getElementById('editOrgNikDriver').value.trim(),
       driver: document.getElementById('editOrgDriver').value.trim(),
       in_out: document.getElementById('editOrgInOut').value.trim(),
-      sr_whatsapp: document.getElementById('editOrgWhatsapp').value.trim()
+      sr_whatsapp: document.getElementById('editOrgWhatsapp').value.trim(),
+      login_date: document.getElementById('editOrgLoginDate').value.trim(),
+      device_registration: document.getElementById('editOrgDeviceReg').value.trim(),
+      login_location: document.getElementById('editOrgLoginLocation').value.trim(),
+      profile_url: document.getElementById('editOrgProfileUrl').value.trim()
     };
+
+    const updatedPerms = {
+      scope: document.getElementById('editOrgScope')?.value || 'OWN REG',
+      status: document.getElementById('editOrgStatus')?.value || 'ACTIVE'
+    };
+    document.querySelectorAll('#editOrgAccessContainer [data-edit-perm-key]').forEach(cb => {
+      const k = cb.getAttribute('data-edit-perm-key');
+      if (k) updatedPerms[k] = Boolean(cb.checked);
+    });
 
     const isNewUser = !payload.originalNik;
     const d1Endpoint = isNewUser ? 'https://ktng.asia/api/org-structure/add' : 'https://ktng.asia/api/org-structure/update';
     const gsAction = isNewUser ? 'addOrgRow' : 'updateOrgRow';
 
     try {
+      const savedPerms = loadSavedPerms();
+      if (payload.nik) {
+        savedPerms[payload.nik] = { ...(savedPerms[payload.nik] || {}), ...updatedPerms };
+        try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(savedPerms)); } catch (_) {}
+      }
+
       if (typeof callAppsScript === 'function') {
         await callAppsScript({ action: gsAction, data: JSON.stringify(payload) }).catch(() => {});
       }
@@ -2860,20 +2948,26 @@
         body: JSON.stringify(payload)
       }).catch(() => {});
 
+      await fetch('https://ktng.asia/api/org-structure/permissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permissions: savedPerms })
+      }).catch(() => {});
+
+      if (typeof window.applyCurrentUserAccessControls === 'function') {
+        window.applyCurrentUserAccessControls();
+      }
+
       window.closeOrgEditModal();
       await window.runOrgTableInquiry(false, false);
 
-      if (isNewUser) {
-        setSaveAccessDirty(true);
-      } else {
-        setSaveAccessDirty(hasUnsavedAccessChanges);
-      }
+      setSaveAccessDirty(false);
 
       if (document.getElementById('tab-org-chart')?.classList.contains('flex')) {
         await window.loadAndRenderOrgChart(true);
       }
       if (typeof showToast === 'function') {
-        showToast(isNewUser ? 'User baru ditambahkan!' : 'Data diperbarui!', 'success');
+        showToast(isNewUser ? 'User baru & hak akses ditambahkan!' : 'Semua data & hak akses diperbarui!', 'success');
       }
     } catch (err) {
       if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error');

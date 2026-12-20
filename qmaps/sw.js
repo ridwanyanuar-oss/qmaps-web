@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qmaps-portal-v202612202129';
+const CACHE_NAME = 'qmaps-portal-v202612210431';
 
 const CORE_ASSETS = [
   './',
@@ -7,7 +7,6 @@ const CORE_ASSETS = [
   'css/qmaps-theme.css?v=202612202129',
   'js/spatial-gis.js?v=202612202129',
   'js/org-system.js?v=202612202129',
-  'js/erp-reports.js?v=202612202129',
   'js/earth-intro.js?v=202612202129',
   'qmapsportal.png',
   'logo-ktng.png',

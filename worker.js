@@ -213,12 +213,60 @@ export default {
           for (const r of rows) {
             const rawArr = Array.isArray(r.rawRow) ? r.rawRow : [];
             const full81Row = rawArr.length === 80
-              ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id \vert{}\vert{} ""), ...rawArr] : rawArr;  batch.push(stmt.bind( r.id \vert{}\vert{} "", r.customer \vert{}\vert{} "", r.company \vert{}\vert{} "", r.amo \vert{}\vert{} "", r.wh \vert{}\vert{} "", r.ch \vert{}\vert{} "", r.reg \vert{}\vert{} "", r.nama_sr \vert{}\vert{} "", r.nik \vert{}\vert{} "", r.channel \vert{}\vert{} "", r.leader \vert{}\vert{} "", r.latitude !== null && r.latitude !== "" ? Number(r.latitude) : null, r.longitude !== null && r.longitude !== "" ? Number(r.longitude) : null, r.kpp_status \vert{}\vert{} "", r.phone \vert{}\vert{} "", r.outlet_status \vert{}\vert{} "Belum", JSON.stringify(full81Row), now )); } }  if (batch.length > 0) await env.DB.batch(batch); return Response.json({ success: true, inserted: Array.isArray(rows) ? rows.length : 0 }); } catch (err) { return Response.json({ success: false, message: err.message }, { status: 500 }); } }  // 2. Endpoint Baca Data Cepat (< 50ms) untuk Peta & Customer Inquiry (Identik 81 Kolom) if (url.pathname === "/api/customers") { try { const regionsParam = url.searchParams.get("regions") \vert{}\vert{} ""; const isAll = url.searchParams.get("all") === "1"; const includeRaw = url.searchParams.get("includeRaw") === "1"; const limit = Math.min(20000, parseInt(url.searchParams.get("limit") \vert{}\vert{} "5000", 10)); const offset = Math.max(0, parseInt(url.searchParams.get("offset") \vert{}\vert{} "0", 10));  const metaRow = includeRaw ? await env.DB.prepare("SELECT raw_json FROM customers WHERE id = '__META_HEADERS__'").first() : null; const activeHeaders = metaRow && metaRow.raw_json ? JSON.parse(metaRow.raw_json) : DEFAULT_CALLSHEET_81_HEADERS;  const cols = includeRaw ? "*" : "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status";  const conds = ["id != '__META_HEADERS__'"]; const params = [];  if (!isAll && regionsParam) { const regList = regionsParam.split(",").map(s => s.trim().toUpperCase()).filter(Boolean); if (regList.length > 0) { const placeholders = regList.map(() => "?").join(","); conds.push(`UPPER(reg) IN (${placeholders})`);
+              ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...rawArr]
+              : rawArr;
+
+            batch.push(stmt.bind(
+              r.id || "", r.customer || "", r.company || "", r.amo || "", r.wh || "", r.ch || "", r.reg || "",
+              r.nama_sr || "", r.nik || "", r.channel || "", r.leader || "",
+              r.latitude !== null && r.latitude !== "" ? Number(r.latitude) : null,
+              r.longitude !== null && r.longitude !== "" ? Number(r.longitude) : null,
+              r.kpp_status || "", r.phone || "", r.outlet_status || "Belum",
+              JSON.stringify(full81Row), now
+            ));
+          }
+        }
+
+        if (batch.length > 0) await env.DB.batch(batch);
+        return Response.json({ success: true, inserted: Array.isArray(rows) ? rows.length : 0 });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
+    }
+
+    // 2. Endpoint Baca Data Cepat (< 50ms) untuk Peta & Customer Inquiry (Identik 81 Kolom)
+    if (url.pathname === "/api/customers") {
+      try {
+        const regionsParam = url.searchParams.get("regions") || "";
+        const isAll = url.searchParams.get("all") === "1";
+        const includeRaw = url.searchParams.get("includeRaw") === "1";
+        const limit = Math.min(20000, parseInt(url.searchParams.get("limit") || "5000", 10));
+        const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
+
+        const metaRow = includeRaw
+          ? await env.DB.prepare("SELECT raw_json FROM customers WHERE id = '__META_HEADERS__'").first()
+          : null;
+        const activeHeaders = metaRow && metaRow.raw_json
+          ? JSON.parse(metaRow.raw_json)
+          : DEFAULT_CALLSHEET_81_HEADERS;
+
+        const cols = includeRaw
+          ? "*"
+          : "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status";
+
+        const conds = ["id != '__META_HEADERS__'"];
+        const params = [];
+
+        if (!isAll && regionsParam) {
+          const regList = regionsParam.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+          if (regList.length > 0) {
+            const placeholders = regList.map(() => "?").join(",");
+            conds.push(`UPPER(reg) IN (${placeholders})`);
             params.push(...regList);
           }
         }
 
-        const query = `SELECT ${cols} FROM customers WHERE${conds.join(" AND ")} LIMIT ? OFFSET ?`;
+        const query = `SELECT ${cols} FROM customers WHERE ${conds.join(" AND ")} LIMIT ? OFFSET ?`;
         params.push(limit, offset);
 
         const { results } = await env.DB.prepare(query).bind(...params).all();
@@ -227,7 +275,7 @@ export default {
           if (includeRaw && r.raw_json) {
             const parsed = JSON.parse(r.raw_json);
             fullRow = Array.isArray(parsed) && parsed.length === 80
-              ? [r.customer || (r.id && r.company ? `[${r.id}]${r.company}` : r.id || ""), ...parsed]
+              ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...parsed]
               : parsed;
           }
           return {
@@ -440,7 +488,8 @@ export default {
         if (dateFrom) { conds.push("tanggal >= ?"); params.push(dateFrom); }
         if (dateTo) { conds.push("tanggal <= ?"); params.push(dateTo); }
         if (salesMan) { conds.push("salesman LIKE ?"); params.push(`%${salesMan}%`); }
-        if (custId) { conds.push("cust_id LIKE ?"); params.push(`%${custId}\%`); } if (custName) { conds.push("cust_name LIKE ?"); params.push(`\%${custName}%`); }
+        if (custId) { conds.push("cust_id LIKE ?"); params.push(`%${custId}%`); }
+        if (custName) { conds.push("cust_name LIKE ?"); params.push(`%${custName}%`); }
 
         const whereSql = "WHERE " + conds.join(" AND ");
 
@@ -637,7 +686,7 @@ export default {
         const todayStr = `${dd}/${mm}/${yyyy}`;
 
         const hasGps = lat !== null && lng !== null && lat !== "" && lng !== "" && !isNaN(Number(lat));
-        const locStr = hasGps ? `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}` : (matched.login_location || "GPS Belum Terkunci");
+        const locStr = hasGps ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : (matched.login_location || "GPS Belum Terkunci");
         const devStr = String(deviceId || matched.device_registration || "WEB-APP").substring(0, 7);
 
         if (source === "D1" && env && env.DB) {
@@ -744,8 +793,44 @@ export default {
 
         return Response.json({
           success: true,
-          message: `Verifikasi berhasil via ${source}!`, user: { amo: matched.amo \vert{}\vert{} "-", wh: matched.wh \vert{}\vert{} "-", position: matched.position \vert{}\vert{} "-", region: String(matched.region \vert{}\vert{} "").toUpperCase(), nik: matched.nik, name: matched.name_sr \vert{}\vert{} matched.region, unit: matched.unit \vert{}\vert{} "MOTOR", profileUrl: matched.profile_url \vert{}\vert{} "", face_descriptor: faceDescriptor, whatsapp: matched.sr_whatsapp \vert{}\vert{} "-", loginDate: todayStr, deviceId: devStr, loginLocation: locStr, isSupervisorOrAbove, allowedRegions }, srPoints, orgUsers }); } catch (err) { return Response.json({ success: false, message: err.message }, { status: 500 }); } }  // 4D. Endpoint Update GPS Location ke D1 (POST /api/update-location) if (url.pathname === "/api/update-location" && request.method === "POST") { try { const { region, lat, lng, deviceId } = await request.json(); const cleanReg = String(region \vert{}\vert{} "").trim().toUpperCase(); if (!cleanReg \vert{}\vert{} lat === null \vert{}\vert{} lng === null \vert{}\vert{} isNaN(Number(lat))) { return Response.json({ success: false }); }  const nowWita = new Date(Date.now() + 8 * 3600000); const todayStr = `${String(nowWita.getUTCDate()).padStart(2, "0")}/${String(nowWita.getUTCMonth() + 1).padStart(2, "0")}/${nowWita.getUTCFullYear()}`;
-        const locStr = `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
+          message: `Verifikasi berhasil via ${source}!`,
+          user: {
+            amo: matched.amo || "-",
+            wh: matched.wh || "-",
+            position: matched.position || "-",
+            region: String(matched.region || "").toUpperCase(),
+            nik: matched.nik,
+            name: matched.name_sr || matched.region,
+            unit: matched.unit || "MOTOR",
+            profileUrl: matched.profile_url || "",
+            face_descriptor: faceDescriptor,
+            whatsapp: matched.sr_whatsapp || "-",
+            loginDate: todayStr,
+            deviceId: devStr,
+            loginLocation: locStr,
+            isSupervisorOrAbove,
+            allowedRegions
+          },
+          srPoints,
+          orgUsers
+        });
+      } catch (err) {
+        return Response.json({ success: false, message: err.message }, { status: 500 });
+      }
+    }
+
+    // 4D. Endpoint Update GPS Location ke D1 (POST /api/update-location)
+    if (url.pathname === "/api/update-location" && request.method === "POST") {
+      try {
+        const { region, lat, lng, deviceId } = await request.json();
+        const cleanReg = String(region || "").trim().toUpperCase();
+        if (!cleanReg || lat === null || lng === null || isNaN(Number(lat))) {
+          return Response.json({ success: false });
+        }
+
+        const nowWita = new Date(Date.now() + 8 * 3600000);
+        const todayStr = `${String(nowWita.getUTCDate()).padStart(2, "0")}/${String(nowWita.getUTCMonth() + 1).padStart(2, "0")}/${nowWita.getUTCFullYear()}`;
+        const locStr = `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`;
         const devStr = String(deviceId || "WEB-APP").substring(0, 7);
 
         if (env && env.DB) {
@@ -919,7 +1004,10 @@ export default {
               const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
               if (reply) return Response.json({ reply, provider: "gemini" }, { status: 200 });
             } else {
-              errors.push(`Gemini HTTP ${geminiRes.status}`); } } catch (e) { errors.push(`Gemini: ${e.message}`);
+              errors.push(`Gemini HTTP ${geminiRes.status}`);
+            }
+          } catch (e) {
+            errors.push(`Gemini: ${e.message}`);
           }
         }
 
@@ -954,7 +1042,7 @@ export default {
                 return Response.json({ reply: cfReply, provider: modelId }, { status: 200 });
               }
             } catch (e) {
-              errors.push(`${modelId}:${e.message}`);
+              errors.push(`${modelId}: ${e.message}`);
             }
           }
         } else {

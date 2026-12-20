@@ -99,7 +99,7 @@
       ctx.drawImage(videoEl, 0, 0, w, h);
 
       try {
-        await window.loadExternalScriptOnce('js/face-auth.js?v=202612200946');
+        await window.loadExternalScriptOnce('js/face-auth.js?v=202612200953');
         const check = await window.verifyHumanFaceAndExtractDescriptor(canvasEl);
 
         if (!check.valid) {

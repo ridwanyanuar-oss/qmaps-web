@@ -618,7 +618,15 @@
           <!-- TAB: SETTING MY ENVIRONMENT -->
           <section id="tab-profile" class="hidden p-2.5 sm:p-3 space-y-4">
             <div>
-              <div class="gnis-section-title mb-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span><span>ST.Info</span></div>
+              <div class="flex items-center justify-between mb-1.5">
+                <div class="gnis-section-title">
+                  <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span>
+                  <span>ST.Info</span>
+                </div>
+                <button id="logoutBtn" type="button" class="inline-flex items-center justify-center h-5 px-2.5 rounded-xs bg-[#E06666] hover:bg-rose-600 text-white font-extrabold text-[10px] tracking-wide shadow-xs transition cursor-pointer">
+                  <span>SIGN-OUT SYSTEM</span>
+                </button>
+              </div>
               <div class="border border-slate-300 bg-[#F8FAFC] p-3 flex flex-col sm:flex-row gap-3 items-start">
                 <div class="flex flex-col items-center gap-1.5 shrink-0 mx-auto sm:mx-0">
                   <div id="profileAvatarWrapper" class="w-24 h-28 border border-slate-300 bg-[#E2E8F0] flex items-center justify-center text-blue-600 overflow-hidden"></div>
@@ -645,10 +653,24 @@
                 <div class="gnis-label-cell">Url Profile</div><div class="gnis-value-cell font-mono text-[9.5px] break-all" id="profProfileUrlText">Belum terisi</div>
               </div>
             </div>
-            <div class="pt-2">
-              <button id="logoutBtn" type="button" class="w-full sm:w-auto px-6 py-2.5 rounded-xs bg-[#E06666] hover:bg-rose-600 text-white font-extrabold text-xs tracking-wider flex items-center justify-center gap-2 shadow transition cursor-pointer">
-                <span>SIGN-OUT SYSTEM</span>
-              </button>
+            <div class="pt-1">
+              <div class="flex items-center justify-between mb-1.5">
+                <div class="gnis-section-title">
+                  <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span>
+                  <span>My Location</span>
+                </div>
+                <span id="profLocationCoordBadge" class="font-mono text-[10px] font-bold text-slate-600">-</span>
+              </div>
+              <div class="border border-slate-300 bg-white overflow-hidden shadow-xs">
+                <iframe
+                  id="profLocationMapFrame"
+                  title="Lokasi Saya"
+                  class="w-full h-[320px] border-0"
+                  loading="lazy"
+                  referrerpolicy="no-referrer-when-downgrade"
+                  src="https://maps.google.com/maps?q=-3.410452,114.672451&z=16&output=embed">
+                </iframe>
+              </div>
             </div>
           </section>
 
@@ -1022,7 +1044,7 @@
   };
 
   // =========================================================================
-  // HELPER SIDEBAR & TAB NAVIGATION
+  // HELPER SIDEBAR, PROFILE MAP & TAB NAVIGATION
   // =========================================================================
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound();
@@ -1045,6 +1067,33 @@
       }
       if (iconEl) iconEl.textContent = expand ? '−' : '+';
     });
+  };
+
+  window.updateProfileLocationMap = function (latLngStr) {
+    const fallbackCoord = (typeof state !== 'undefined' && state.lat != null && state.lng != null)
+      ? `${state.lat}, ${state.lng}`
+      : (localStorage.getItem('qmaps_last_gps') || '-3.410452, 114.672451');
+
+    const raw = String(
+      latLngStr ||
+      document.getElementById('profLoginLocation')?.textContent ||
+      fallbackCoord
+    ).trim();
+
+    const match = raw.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+    if (!match) return;
+
+    const coordText = `${match[1]}, ${match[2]}`;
+    const badge = document.getElementById('profLocationCoordBadge');
+    if (badge) badge.textContent = coordText;
+
+    const frame = document.getElementById('profLocationMapFrame');
+    if (frame) {
+      const targetSrc = `https://maps.google.com/maps?q=${encodeURIComponent(match[1] + ',' + match[2])}&z=16&output=embed`;
+      if (frame.getAttribute('src') !== targetSrc) {
+        frame.setAttribute('src', targetSrc);
+      }
+    }
   };
 
   window.switchTab = function (tabName) {
@@ -1092,6 +1141,9 @@
       }
     } else if (tabName === 'profile') {
       if (typeof loadAndRenderOrgChart === 'function') loadAndRenderOrgChart();
+      setTimeout(() => {
+        if (typeof window.updateProfileLocationMap === 'function') window.updateProfileLocationMap();
+      }, 150);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

@@ -1,13 +1,13 @@
-const CACHE_NAME = 'qmaps-portal-v202612202159';
+const CACHE_NAME = 'qmaps-portal-v202612210500';
 
 const CORE_ASSETS = [
   './',
   'index.html',
-  'css/tailwind.min.css?v=202612202159',
-  'css/qmaps-theme.css?v=202612202159',
-  'js/spatial-gis.js?v=202612202159',
-  'js/org-system.js?v=202612202159',
-  'js/earth-intro.js?v=202612202159',
+  'css/tailwind.min.css?v=202612210500',
+  'css/qmaps-theme.css?v=202612210500',
+  'js/spatial-gis.js?v=202612210500',
+  'js/org-system.js?v=202612210500',
+  'js/earth-intro.js?v=202612210500',
   'qmapsportal.png',
   'logo-ktng.png',
   'transform.mp3',
@@ -58,7 +58,7 @@ self.addEventListener('fetch', (event) => {
         cache.match(req).then((cachedResponse) => {
           const networkFetch = fetch(req)
             .then((networkResponse) => {
-              if (networkResponse && networkResponse.ok) {
+              if (networkResponse && networkResponse.ok && networkResponse.status === 200) {
                 cache.put(req, networkResponse.clone());
               }
               return networkResponse;

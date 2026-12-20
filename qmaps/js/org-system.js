@@ -2,12 +2,6 @@
   if (window.__QMAPS_ORG_SYSTEM_LOADED__) return;
   window.__QMAPS_ORG_SYSTEM_LOADED__ = true;
 
-  const SHEET_IDS = [
-    '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqISI',
-    '1UMqNSufnXIdksa_9_Gk47iaF7MSQNBdtg_UUCDUqISI',
-    '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI'
-  ];
-  const LVL_GID = '517037410';
   const PERM_STORAGE_KEY = 'qmaps_user_permissions_v1';
   const IDLE_RESUME_MS = 30000;
 
@@ -82,11 +76,10 @@
         const val = readColVal(r, regionCol.keys);
         if (val && val.length > maxLen) maxLen = val.length;
       });
-      // ~6.2px per karakter + 14px padding (min 58px, max 220px)
       regionCol.width = Math.min(220, Math.max(58, Math.ceil(maxLen * 6.2) + 14));
     }
 
-    let cursor = 32; // Lebar kolom "No" = 32px
+    let cursor = 32;
     ORG_TBL_COLS.forEach(col => {
       if (col.freeze) {
         col.left = cursor;
@@ -113,7 +106,6 @@
 
     document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
       const leafKey = String(btn.getAttribute('data-sidebar-leaf') || '').trim();
-      // system-arch dikunci khusus NIK 20210005, profile tetap terbuka untuk logout
       if (!leafKey || leafKey === 'system-arch' || leafKey === 'profile') return;
 
       const legacy = LEGACY_LEAF_TO_PERM[leafKey];
@@ -138,7 +130,6 @@
       });
     });
 
-    // Fallback jika sidebar belum sempat ter-mount
     if (dynamicCols.length === 0) {
       return [
         { type: 'scope', key: 'scope', label: 'Scope Data', width: 105 },
@@ -586,7 +577,6 @@
         50% { box-shadow: 0 3px 12px rgba(14, 165, 233, 0.48), 0 0 0 1.8px rgba(250, 204, 21, 0.95); }
       }
 
-      /* Variabel Tema Default (LIGHT) */
       .qorg-glass-shell {
         --qorg-bg-grad: linear-gradient(180deg, #E2E8F0 0%, #F8FAFC 35%, #F1F5F9 70%, #CBD5E1 100%);
         --qorg-rib-1a: #E2E8F0;
@@ -631,7 +621,6 @@
         background: var(--qorg-bg-grad);
       }
 
-      /* Variabel Tema DARK */
       .qorg-glass-shell[data-qorg-theme="dark"],
       html.dark .qorg-glass-shell,
       body.dark .qorg-glass-shell,
@@ -671,7 +660,6 @@
         --qorg-arrow-text: #7DD3FC;
       }
 
-      /* Dark Mode untuk Header Tab Org Chart */
       #tab-org-chart[data-qorg-theme="dark"],
       html.dark #tab-org-chart,
       body.dark #tab-org-chart {
@@ -688,9 +676,6 @@
         color: #7DD3FC !important;
       }
 
-      /* =====================================================================
-         DARK MODE ADAPTIVE UNTUK USER MANAGEMENT TABLE (#tab-org-table)
-         ===================================================================== */
       #tab-org-table[data-qorg-theme="dark"],
       html.dark #tab-org-table,
       body.dark #tab-org-table {
@@ -805,7 +790,6 @@
         color: #38BDF8 !important;
       }
 
-      /* Dark Mode Modal Edit / Add User (#orgEditModal) */
       #orgEditModal[data-qorg-theme="dark"] > div,
       html.dark #orgEditModal > div {
         background-color: #0F172A !important;
@@ -835,7 +819,6 @@
         color: #E2E8F0 !important;
       }
 
-      /* === TABEL USER MGMT RAPAT & FIX STACKING CONTEXT HEADER FREEZE === */
       #orgTblGrid {
         font-size: 9.5px !important;
         line-height: 1.15 !important;
@@ -876,7 +859,6 @@
         box-shadow: 2px 0 5px -2px rgba(15, 23, 42, 0.22);
       }
 
-      /* Dark Mode Freeze Background (Solid agar teks di belakang tidak tembus) */
       #tab-org-table[data-qorg-theme="dark"] #orgTblHead th.qorg-freeze-th,
       html.dark #tab-org-table #orgTblHead th.qorg-freeze-th {
         background-color: #0F172A !important;
@@ -898,7 +880,6 @@
         background-color: #172A46 !important;
       }
 
-      /* Interactive Moving Background */
       .qorg-corporate-motion-bg {
         --mx: 0px;
         --my: 0px;
@@ -1439,7 +1420,6 @@
               <div class="sm:col-span-2 md:col-span-3"><label class="block font-bold text-slate-600 mb-0.5">Face_Descriptor</label><input type="text" id="editOrgFaceDescriptor" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
             </div>
 
-            <!-- Container Dinamis: Scope Data, Account Status & Checklist Hak Akses Menu -->
             <div id="editOrgAccessContainer"></div>
 
             <div class="pt-2 border-t border-slate-300 flex justify-end gap-2">
@@ -1490,138 +1470,18 @@
   }
 
   // =========================================================================
-  // 2. FETCH DATA LANGSUNG DARI GOOGLE SHEET TAB "Lvl" (SOURCE: Structure)
+  // 2. FETCH DATA LANGSUNG DARI CLOUDFLARE D1 (TANPA GOOGLE SHEETS)
   // =========================================================================
-  function normalizeGvizCell(cell) {
-    if (!cell) return '';
-    if (cell.f !== undefined && cell.f !== null && String(cell.f).trim() !== '') {
-      return String(cell.f).trim();
-    }
-    if (cell.v === undefined || cell.v === null) return '';
-    return String(cell.v).trim();
-  }
-
-  function colIndexToLetter(idx) {
-    let n = idx + 1;
-    let s = '';
-    while (n > 0) {
-      const mod = (n - 1) % 26;
-      s = String.fromCharCode(65 + mod) + s;
-      n = Math.floor((n - mod) / 26);
-    }
-    return s;
-  }
-
-  async function tryFetchGvizUrl(gvizUrl) {
-    const res = await fetch(gvizUrl, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const text = await res.text();
-    const jsonMatch = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
-    if (!jsonMatch) throw new Error('Akses Sheet belum Anyone with the link (Viewer)');
-
-    const payload = JSON.parse(jsonMatch[1]);
-    if (payload.status === 'error') {
-      throw new Error((payload.errors && payload.errors[0]?.detailed_message) || 'GViz error');
-    }
-
-    const table = payload.table || {};
-    const cols = table.cols || [];
-    const rows = table.rows || [];
-
-    const mapped = [];
-    for (let i = 0; i < rows.length; i++) {
-      const cells = rows[i].c || [];
-      const rowObj = {};
-      for (let cIdx = 0; cIdx < Math.max(cols.length, cells.length); cIdx++) {
-        const val = normalizeGvizCell(cells[cIdx]);
-        const letter = (cols[cIdx] && cols[cIdx].id) ? String(cols[cIdx].id).trim() : colIndexToLetter(cIdx);
-        const label = (cols[cIdx] && cols[cIdx].label) ? String(cols[cIdx].label).trim() : '';
-        if (letter) rowObj[letter] = val;
-        if (label) rowObj[label] = val;
-      }
-
-      const nik = readColVal(rowObj, ['Nik', 'nik', 'E']);
-      const name = readColVal(rowObj, ['Name', 'name', 'name_sr', 'F']);
-      const pos = readColVal(rowObj, ['Position', 'position', 'C']);
-
-      if ((!nik && !name) || nik.toUpperCase() === 'NIK' || name.toUpperCase() === 'NAME') continue;
-
-      mapped.push({
-        amo: readColVal(rowObj, ['Amo', 'amo', 'A']),
-        wh: readColVal(rowObj, ['Wh', 'wh', 'B']),
-        position: pos,
-        region: readColVal(rowObj, ['Region', 'region', 'D']),
-        nik,
-        name_sr: name,
-        name,
-        nik_leader: readColVal(rowObj, ['Nik Leader', 'nik_leader', 'nikLeader', 'G']),
-        leader: readColVal(rowObj, ['Leader', 'leader', 'H']),
-        nik_driver: readColVal(rowObj, ['Nik Driver', 'nik_driver', 'nikDriver', 'I']),
-        driver: readColVal(rowObj, ['Driver', 'driver', 'J']),
-        in_out: readColVal(rowObj, ['IN-OUT', 'in_out', 'inOut', 'K']),
-        unit: readColVal(rowObj, ['UNIT', 'unit', 'L']),
-        chanel: readColVal(rowObj, ['CH', 'ch', 'chanel', 'channel', 'M']),
-        profile_url: readColVal(rowObj, ['Profile', 'profile_url', 'profileUrl', 'N']),
-        sr_whatsapp: readColVal(rowObj, ['Whatsapp', 'whatsapp', 'sr_whatsapp', 'O']),
-        login_date: readColVal(rowObj, ['Login Date', 'login_date', 'W']),
-        device_registration: readColVal(rowObj, ['Device Registration', 'device_registration', 'X']),
-        login_location: readColVal(rowObj, ['Login Location', 'login_location', 'Y']),
-        face_descriptor: readColVal(rowObj, ['Face_Descriptor', 'Face Descriptor', 'face_descriptor', 'faceDescriptor'])
-      });
-    }
-    return mapped;
-  }
-
-  async function fetchFromGoogleSheetLvl() {
-    let lastErr = null;
-    for (const sid of SHEET_IDS) {
-      const candidates = [
-        `https://docs.google.com/spreadsheets/d/${sid}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`,
-        `https://docs.google.com/spreadsheets/d/${sid}/gviz/tq?tqx=out:json&gid=${LVL_GID}&headers=1&_t=${Date.now()}`
-      ];
-      for (const url of candidates) {
-        try {
-          const rows = await tryFetchGvizUrl(url);
-          if (rows && rows.length > 0) return rows;
-        } catch (err) {
-          lastErr = err;
-        }
-      }
-    }
-    throw lastErr || new Error('Structure tidak dapat dibaca');
-  }
-
   async function fetchOrgStructureUsers(forceRefresh = false) {
     if (!forceRefresh && orgTblRaw.length > 0) return orgTblRaw;
 
-    let rawRows = [];
-    let sourceLabel = 'Structure';
-    let sheetErrMsg = '';
-
-    try {
-      rawRows = await fetchFromGoogleSheetLvl();
-    } catch (err) {
-      sheetErrMsg = err?.message || 'Gagal akses Structure';
-      rawRows = [];
-    }
-
-    if (rawRows.length === 0 && typeof callAppsScript === 'function') {
-      try {
-        const gsRes = await callAppsScript({ action: 'getOrgStructure' });
-        if (gsRes && Array.isArray(gsRes.users)) {
-          rawRows = gsRes.users;
-          sourceLabel = 'Structure';
-        }
-      } catch (_) {}
-    }
-
-    if (rawRows.length === 0) {
-      const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const json = await resp.json();
-      rawRows = Array.isArray(json.users) ? json.users : [];
-      sourceLabel = sheetErrMsg ? `Structure (${sheetErrMsg})` : 'Structure';
-    }
+    const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`, {
+      cache: 'no-store'
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const json = await resp.json();
+    const rawRows = Array.isArray(json.users) ? json.users : [];
+    const sourceLabel = 'Cloudflare D1';
 
     const savedPerms = loadSavedPerms();
     orgTblRaw = rawRows.map(row => {
@@ -2432,7 +2292,7 @@
     try {
       const users = await fetchOrgStructureUsers(true);
       if (host) renderDeckIntoHost(host, users, isAppDarkThemeActive() ? 'dark' : 'light');
-      if (typeof showToast === 'function') showToast('Data Organization Structure diperbarui.', 'success');
+      if (typeof showToast === 'function') showToast('Data Organization Structure diperbarui dari D1.', 'success');
     } catch (err) {
       if (typeof showToast === 'function') showToast('Gagal sync: ' + err.message, 'error');
     }
@@ -2625,7 +2485,7 @@
     if (btn) btn.disabled = true;
 
     if (tbody && orgTblRaw.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-10 text-center text-blue-600 font-bold">Memuat data Structure...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-10 text-center text-blue-600 font-bold">Memuat data dari Cloudflare D1...</td></tr>`;
     }
 
     try {
@@ -2675,7 +2535,7 @@
       if (resetDirty) setSaveAccessDirty(false);
 
       if (notify && typeof showToast === 'function') {
-        const src = orgTblRaw[0]?._sourceLabel || 'Structure';
+        const src = orgTblRaw[0]?._sourceLabel || 'Cloudflare D1';
         showToast(`Data ${src} diperbarui (${orgTblFiltered.length} baris).`, 'success');
       }
     } catch (err) {
@@ -2963,7 +2823,6 @@
 
     const isNewUser = !payload.originalNik;
     const d1Endpoint = isNewUser ? 'https://ktng.asia/api/org-structure/add' : 'https://ktng.asia/api/org-structure/update';
-    const gsAction = isNewUser ? 'addOrgRow' : 'updateOrgRow';
 
     try {
       const savedPerms = loadSavedPerms();
@@ -2972,15 +2831,27 @@
         try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(savedPerms)); } catch (_) {}
       }
 
-      if (typeof callAppsScript === 'function') {
-        await callAppsScript({ action: gsAction, data: JSON.stringify(payload) }).catch(() => {});
-      }
-
-      await fetch(d1Endpoint, {
+      const d1Resp = await fetch(d1Endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
-      }).catch(() => {});
+      });
+      if (!d1Resp.ok) {
+        const errJson = await d1Resp.json().catch(() => ({}));
+        throw new Error(errJson.message || `HTTP ${d1Resp.status}`);
+      }
+
+      if (payload.face_descriptor) {
+        await fetch('https://ktng.asia/api/users/face', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nik: payload.nik,
+            face_descriptor: payload.face_descriptor,
+            profileUrl: payload.profile_url || null
+          })
+        }).catch(() => {});
+      }
 
       await fetch('https://ktng.asia/api/org-structure/permissions', {
         method: 'POST',
@@ -3001,7 +2872,7 @@
         await window.loadAndRenderOrgChart(true);
       }
       if (typeof showToast === 'function') {
-        showToast(isNewUser ? 'User baru & hak akses ditambahkan!' : 'Semua data & hak akses diperbarui!', 'success');
+        showToast(isNewUser ? 'User baru berhasil ditambahkan ke Cloudflare D1!' : 'Semua data & hak akses diperbarui di Cloudflare D1!', 'success');
       }
     } catch (err) {
       if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error');

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + UNLIMITED LIVENESS)
+// QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
 // =========================================================================
 (function () {
   if (window.__QMAPS_FACE_AUTH_LOADED__) return;
@@ -7,8 +7,7 @@
 
   const FACE_API_JS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js';
   const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
-  const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
-  const FALLBACK_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
+  const D1_API_BASE = 'https://ktng.asia/api';
   const MATCH_THRESHOLD = 0.45;
 
   // Path langsung ke qmaps/xray-skull.png (sejajar dengan index.html)
@@ -844,95 +843,10 @@
     };
   };
 
-  // 3. Ambil Seluruh Data User + Kolom Z (Face_Descriptor)
+  // 3. Ambil Seluruh Data User dari Cloudflare D1 (tanpa Google Sheets)
   window.fetchAllUsersWithFaceFromSheet = async function () {
-    const apiUrl = (typeof state !== 'undefined' && state.customApiUrl)
-      ? state.customApiUrl
-      : FALLBACK_APPS_SCRIPT_URL;
-
     try {
-      const gvizUrl = `https://docs.google.com/spreadsheets/d/${ROUTING_SHEET_ID}/gviz/tq?tqx=out:json&sheet=Lvl&headers=1&_t=${Date.now()}`;
-      const res = await fetch(gvizUrl, { cache: 'no-store' });
-      if (res.ok) {
-        const txt = await res.text();
-        const match = txt.match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/);
-        if (match) {
-          const table = JSON.parse(match[1])?.table || {};
-          const cols = (table.cols || []).map(c => String(c.label || '').trim().toUpperCase());
-          const rows = table.rows || [];
-
-          const idxNik = cols.findIndex(h => h === 'NIK' || h === 'NIK SR' || h === 'NIK_SR');
-          const idxReg = cols.findIndex(h => h === 'REGION' || h === 'REG');
-          const idxName = cols.findIndex(h => h === 'NAME SR' || h === 'NAME' || h === 'NAMA SR');
-          const idxPos = cols.findIndex(h => h === 'POSITION' || h === 'JABATAN');
-          const idxWh = cols.findIndex(h => h === 'WH' || h === 'WAREHOUSE');
-          const idxAmo = cols.findIndex(h => h === 'AMO');
-          const idxUnit = cols.findIndex(h => h === 'UNIT');
-          const idxProf = cols.findIndex(h => h === 'PROFILE' || h === 'URLPROFILE');
-          const idxWa = cols.findIndex(h => h.includes('WHATSAPP') || h.includes('PHONE'));
-          const idxFace = cols.findIndex(h => h.includes('FACE'));
-
-          const cNik = idxNik !== -1 ? idxNik : 4;
-          const cReg = idxReg !== -1 ? idxReg : 3;
-          const cName = idxName !== -1 ? idxName : 5;
-          const cPos = idxPos !== -1 ? idxPos : 2;
-          const cWh = idxWh !== -1 ? idxWh : 1;
-          const cAmo = idxAmo !== -1 ? idxAmo : 0;
-          const cUnit = idxUnit !== -1 ? idxUnit : 11;
-          const cProf = idxProf !== -1 ? idxProf : 13;
-          const cWa = idxWa !== -1 ? idxWa : 14;
-          const cFace = idxFace !== -1 ? idxFace : 25;
-
-          const users = [];
-          for (const r of rows) {
-            const c = r.c || [];
-            const val = (idx) => (idx >= 0 && c[idx]) ? String(c[idx].f ?? c[idx].v ?? '').trim() : '';
-            let nik = val(cNik);
-            let reg = val(cReg);
-            if (nik && reg && !/^\d+$/.test(nik) && /^\d+$/.test(reg)) {
-              const tmp = nik; nik = reg; reg = tmp;
-            }
-            if (!nik || nik.toUpperCase() === 'NIK') continue;
-
-            users.push({
-              amo: val(cAmo),
-              wh: val(cWh),
-              position: val(cPos),
-              region: reg,
-              nik: nik,
-              name: val(cName) || reg,
-              unit: val(cUnit) || 'MOTOR',
-              profileUrl: val(cProf),
-              whatsapp: val(cWa) || '-',
-              face_descriptor: val(cFace)
-            });
-          }
-          if (users.length > 0) return users;
-        }
-      }
-    } catch (_) {}
-
-    try {
-      const gsRes = await fetch(`${apiUrl}?action=getOrgChart&_t=${Date.now()}`);
-      const gsJson = await gsRes.json();
-      if (gsJson && gsJson.success && Array.isArray(gsJson.users) && gsJson.users.length > 0) {
-        return gsJson.users.map(u => ({
-          amo: u.amo || '',
-          wh: u.wh || '',
-          position: u.position || '',
-          region: u.region || '',
-          nik: String(u.nik || '').trim(),
-          name: u.name || u.region || '',
-          unit: u.unit || 'MOTOR',
-          profileUrl: u.profileUrl || u.photoUrl || '',
-          whatsapp: u.whatsapp || '-',
-          face_descriptor: u.face_descriptor || ''
-        }));
-      }
-    } catch (_) {}
-
-    try {
-      const d1Res = await fetch('https://ktng.asia/api/org-structure');
+      const d1Res = await fetch(`${D1_API_BASE}/org-structure`, { cache: 'no-store' });
       const d1Json = await d1Res.json();
       const list = d1Json?.users || d1Json?.rows || [];
       if (Array.isArray(list) && list.length > 0) {
@@ -954,15 +868,37 @@
     return [];
   };
 
+  // Ambil 1 User + face_descriptor langsung dari Cloudflare D1 (GET /api/users/:nik)
   window.fetchUserFaceRecordByNik = async function (nikInput) {
     const cleanNik = String(nikInput || '').trim();
     if (!cleanNik) return null;
-    const all = await window.fetchAllUsersWithFaceFromSheet();
-    return all.find(u => String(u.nik || '').trim() === cleanNik) || null;
+    try {
+      const res = await fetch(`${D1_API_BASE}/users/${encodeURIComponent(cleanNik)}`, {
+        cache: 'no-store'
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      if (json && json.success && json.user) {
+        const u = json.user;
+        return {
+          amo: u.amo || '',
+          wh: u.wh || '',
+          position: u.position || '',
+          region: u.region || '',
+          nik: String(u.nik || '').trim(),
+          name: u.name || u.region || '',
+          unit: u.unit || 'MOTOR',
+          profileUrl: u.profileUrl || '',
+          whatsapp: u.whatsapp || '-',
+          face_descriptor: u.face_descriptor || ''
+        };
+      }
+    } catch (_) {}
+    return null;
   };
 
   // =========================================================================
-  // 4A. MODAL REGISTRASI WAJAH PERTAMA KALI (MICRO SCANNING SYSTEM)
+  // 4A. MODAL REGISTRASI WAJAH PERTAMA KALI (MICRO SCANNING SYSTEM -> D1)
   // =========================================================================
   window.openFirstTimeFaceEnrollmentModal = async function (userRecord, onEnrolledSuccess) {
     injectBiometricScannerStyles();
@@ -1142,19 +1078,14 @@
           'Your credentials have been verified. Access granted.'
         );
 
-        const apiUrl = (typeof state !== 'undefined' && state.customApiUrl)
-          ? state.customApiUrl
-          : FALLBACK_APPS_SCRIPT_URL;
-
-        const savePromise = fetch(apiUrl, {
+        // Simpan face_descriptor langsung ke Cloudflare D1 (POST /api/users/face)
+        const savePromise = fetch(`${D1_API_BASE}/users/face`, {
           method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            action: 'updateProfilePhoto',
-            region: userRecord.region,
             nik: userRecord.nik,
-            name: userRecord.name,
-            imageBase64: photoBase64,
-            face_descriptor: scan.descriptorJson
+            face_descriptor: scan.descriptorJson,
+            profileUrl: userRecord.profileUrl || null
           })
         }).then(r => r.json()).catch(() => ({}));
 
@@ -1256,10 +1187,14 @@
     const laserBeam = document.getElementById('faLaserBeam');
 
     try {
-      const allUsers = await window.fetchAllUsersWithFaceFromSheet();
-      const candidates = targetNik
-        ? allUsers.filter(u => String(u.nik || '').trim() === targetNik)
-        : allUsers.filter(u => u.face_descriptor && u.face_descriptor.length > 50);
+      let candidates = [];
+      if (targetNik) {
+        const single = await window.fetchUserFaceRecordByNik(targetNik);
+        candidates = single ? [single] : [];
+      } else {
+        const allUsers = await window.fetchAllUsersWithFaceFromSheet();
+        candidates = allUsers.filter(u => u.face_descriptor && u.face_descriptor.length > 50);
+      }
 
       if (targetNik && candidates.length === 0) {
         playBiometricSfx('denied');
@@ -1302,7 +1237,6 @@
       videoEl.srcObject = stream;
       await videoEl.play();
 
-      // State Anti-Spoofing 1 Langkah Acak (Tanpa Kedip & Tanpa Batas Waktu)
       const challenges = createRandomLivenessChallenges();
       let challengeIdx = 0;
       let baselineYaw = null;
@@ -1363,7 +1297,6 @@
 
           drawBiometricLabOverlay(overlayCanvas, videoEl, scan, scanStage, null);
 
-          // 1. Cek kecocokan identitas wajah
           let bestMatch = null;
           let bestDist = 999;
           for (const item of parsedCandidates) {
@@ -1378,7 +1311,6 @@
             matchedUser = bestMatch;
           }
 
-          // 2. Jalankan 1 Tantangan Acak jika wajah sudah cocok (Tanpa Batas Waktu)
           if (matchedUser && scanStage >= 2 && !livenessPassed) {
             const activeChallenge = challenges[challengeIdx];
             if (baselineYaw === null) {
@@ -1398,7 +1330,6 @@
             setCameraDirectionCue(activeChallenge.id);
             statusEl.textContent = 'ANTI-SPOOFING ACTIVE // IKUTI ARAH PANAH & INSTRUKSI';
 
-            // Evaluasi aksi sesuai tantangan acak aktif
             const mouthRatio = getMouthOpenRatio(scan.landmarks);
             const yaw = getMirroredYawOffset(scan.landmarks);
             const yawDelta = yaw - baselineYaw;
@@ -1442,7 +1373,6 @@
             }
           }
 
-          // 3. Akses Diberikan HANYA jika Wajah Cocok DAN Lolos Liveness Acak
           if (matchedUser && livenessPassed && scanStage >= 3) {
             scanLoopRunning = false;
             setCameraDirectionCue('HIDE');

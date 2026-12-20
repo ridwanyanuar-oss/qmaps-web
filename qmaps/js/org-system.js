@@ -835,7 +835,7 @@
         color: #E2E8F0 !important;
       }
 
-      /* === TABEL USER MGMT RAPAT & FREEZE PANEL (NO s/d REGION) === */
+      /* === TABEL USER MGMT RAPAT & FIX STACKING CONTEXT HEADER FREEZE === */
       #orgTblGrid {
         font-size: 9.5px !important;
         line-height: 1.15 !important;
@@ -846,15 +846,20 @@
         height: 22px;
         box-sizing: border-box;
       }
+      #orgTblHead {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 40 !important;
+      }
       #orgTblHead th.qorg-freeze-th {
         position: sticky;
         top: 0;
-        z-index: 30;
+        z-index: 50 !important;
         background-color: #D9E2EC;
       }
       #orgTblBody td.qorg-freeze-td {
         position: sticky;
-        z-index: 12;
+        z-index: 10 !important;
         background-color: #FFFFFF;
       }
       #orgTblBody tr:nth-child(even) td.qorg-freeze-td {

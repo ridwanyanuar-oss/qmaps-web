@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612200659" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612191859" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612200659" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612191859" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -138,7 +138,7 @@
   <!-- HALAMAN 1: USER VERIFICATION & AUTO FACE BIOMETRIC CAMERA             -->
   <!-- ===================================================================== -->
   <div id="loginScreen" class="min-h-screen w-full flex flex-col justify-between bg-[#DCE3EB] text-slate-800 font-sans">
-    <div class="w-full">
+    <div class="w-full flex-1 flex flex-col min-h-0">
       <div class="gnis-topbar text-white px-4 sm:px-6 py-2 flex items-center justify-between text-[11px] border-b border-slate-700 w-full">
         <div class="flex items-center gap-2">
           <span class="relative flex h-2.5 w-2.5 shrink-0">
@@ -198,7 +198,7 @@
                     class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-[#2B547E] transition-colors cursor-pointer">
                     <!-- Ikon Mata Tertutup (Default saat NIK tersembunyi seperti saldo m-Banking) -->
                     <svg id="nikEyeOffIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242L9.88 9.88" />
                     </svg>
                     <!-- Ikon Mata Terbuka (Saat NIK ditampilkan) -->
                     <svg id="nikEyeOnIcon" class="w-5 h-5 hidden text-[#2B547E]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -232,14 +232,22 @@
         </div>
       </div>
 
-      <!-- CAMPAIGN BANNER (RISE UP GAME ON!) -->
-      <div class="px-4 sm:px-8 mt-5 mb-6 relative z-10 w-full">
-        <div class="w-full rounded-md overflow-hidden border border-slate-300 shadow-lg bg-[#020817]">
+      <!-- CAMPAIGN BANNER (RISE UP GAME ON!) - FIT SCREEN & SOFT EDGES -->
+      <div class="px-4 sm:px-8 mt-4 mb-4 relative z-10 w-full flex-1 flex items-center justify-center min-h-0">
+        <div class="relative w-full max-w-[920px] rounded-2xl overflow-hidden bg-gradient-to-br from-[#020617] via-[#07152e] to-[#020617] shadow-[0_22px_50px_-14px_rgba(2,12,27,0.62)] ring-1 ring-white/15">
+          <!-- Glow Ambient Halus di Belakang Banner -->
+          <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(56,189,248,0.18)_0%,transparent_70%)]"></div>
+
+          <!-- Gambar Utuh (Tidak Terpotong) dengan Soft Vignette Edges -->
           <img
-            src="rise-up-banner.jpeg?v=202612200659"
+            src="rise-up-banner.jpeg?v=20261220"
             alt="KT&G TSPM - Rise Up Game On! One Month. One Billion."
-            class="w-full h-auto max-h-[420px] object-cover object-center block select-none"
+            class="relative z-10 w-full h-auto max-h-[clamp(180px,42vh,360px)] object-contain object-center mx-auto block select-none"
+            style="-webkit-mask-image: radial-gradient(ellipse 96% 94% at 50% 50%, #000 78%, transparent 100%); mask-image: radial-gradient(ellipse 96% 94% at 50% 50%, #000 78%, transparent 100%);"
           />
+
+          <!-- Soft Inner Edge Shading (Efek Bingkai Realistis & Menyatu) -->
+          <div class="pointer-events-none absolute inset-0 z-20 rounded-2xl shadow-[inset_0_0_38px_rgba(2,6,23,0.75)]"></div>
         </div>
       </div>
     </div>
@@ -317,7 +325,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612200659');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612191859');
       window.openProfileCameraModal();
     };
 
@@ -388,7 +396,7 @@
     // =========================================================================
     async function runInitialBootThenCheckPermissions() {
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612200659');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612191859');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         }
@@ -526,7 +534,7 @@
     let lastAutoTriggeredNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612200659');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612191859');
     }
 
     loginPassInput?.addEventListener('input', () => {
@@ -660,8 +668,8 @@
     // Penyelesaian Sesi Resmi Setelah Wajah Lolos Verifikasi / Registrasi
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612200659'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612200659')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191859'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612191859')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -701,15 +709,15 @@
 
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612200659'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612200659'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612200659'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612200659')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191859'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612191859'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612191859'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612191859')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612200659');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612200659');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612191859');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612191859');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -797,7 +805,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612200659');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191859');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -830,12 +838,12 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612200659'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612200659'); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612200659'); window.__spatialOpenStyleImpl?.(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612191859'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612191859'); window.openUserManagementModule(); };
+    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612191859'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612200659').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612191859').catch(() => {}));
     }
   </script>
 </body>

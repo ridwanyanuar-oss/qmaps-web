@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612201510" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612201143" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612201510" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612201143" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -66,17 +66,6 @@
       opacity: 0; transform: scale(0.84);
       transition: opacity 0.45s ease, transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
     }
-    #loginReplayIntroBtn {
-      position: fixed; bottom: 52px; right: 16px; z-index: 50;
-      padding: 7px 13px; border-radius: 9999px;
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      background: rgba(2, 8, 23, 0.72); color: #fff;
-      font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
-      backdrop-filter: blur(8px); cursor: pointer;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
-      transition: background 0.2s ease, transform 0.2s ease;
-    }
-    #loginReplayIntroBtn:hover { background: rgba(15, 23, 42, 0.92); transform: scale(1.04); }
   </style>
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
@@ -172,7 +161,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612201510');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612201143');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -191,11 +180,6 @@
         </span>
       </div>
     </div>
-
-    <!-- Tombol Replay Intro & Suara (Khusus Halaman Login) -->
-    <button id="loginReplayIntroBtn" type="button" title="Putar ulang suara & efek celebration">
-      🔊 Play Intro
-    </button>
 
     <!-- TOPBAR + LOGO -->
     <div class="relative z-10 w-full flex flex-col">
@@ -227,10 +211,9 @@
       </div>
     </div>
 
-    <!-- FORM LOGIN TEPAT DI TENGAH (DIPERBESAR, AUTO-VERIFICATION & LABEL HIDDEN, STATUS LANGSUNG) -->
+    <!-- FORM LOGIN TEPAT DI TENGAH -->
     <div class="relative z-10 flex-1 flex items-center justify-center px-4 py-6 w-full">
       <form id="loginForm" class="w-full max-w-[480px] flex flex-col gap-4">
-        <!-- Input NIK (Diperbesar + Highlight Amber saat idle) -->
         <div>
           <label class="hidden">
             Employee No. / NIK (Wajib diisi)
@@ -266,7 +249,7 @@
       </form>
     </div>
 
-    <!-- FOOTER: TANGGAL & GPS (TANPA RECTANGLE) -->
+    <!-- FOOTER: TANGGAL & GPS -->
     <footer id="loginGpsBox" role="button" tabindex="0" class="relative z-10 w-full px-4 sm:px-8 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 cursor-pointer bg-transparent border-t border-white/10">
       <div class="flex items-center gap-2 text-[11px] font-semibold text-sky-100 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
         <svg class="w-4 h-4 text-amber-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2" /></svg>
@@ -345,21 +328,59 @@
     }
 
     // =========================================================================
-    // LOGIN INTRO AUDIO & SILHOUETTE CELEBRATION BIRU-MERAH
+    // LOGIN INTRO AUDIO & SILHOUETTE CELEBRATION BIRU-MERAH (AUTOPLAY, TANPA TOMBOL)
+    // MUNCUL SETELAH "WELCOME TO THE Q-MAPS SYSTEM" SELESAI
+    // DAN USER SUDAH BERADA DI HALAMAN #loginScreen
     // =========================================================================
     (function setupLoginCelebration() {
       const SLOGAN = 'Rise up, game on! One month, one billion!';
       let rafId = null;
       let fadeTimer = null;
+      let pollTimer = null;
       let introAlreadyTriggered = false;
+      let bootFinished = false;
       let mp3Failed = false;
+      let audioUnlockedListenerAdded = false;
 
       const getLoginScreen = () => document.getElementById('loginScreen');
+
       const isLoginVisible = () => {
         const el = getLoginScreen();
         if (!el) return false;
         const s = window.getComputedStyle(el);
         return !el.classList.contains('hidden') && s.display !== 'none' && s.visibility !== 'hidden';
+      };
+
+      const isPermGateBlocking = () => {
+        const gate = document.getElementById('qmapsPermGate');
+        if (!gate) return false;
+        if (gate.classList.contains('is-hidden')) return false;
+        const s = window.getComputedStyle(gate);
+        return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
+      };
+
+      const isBootOverlayActive = () => {
+        const selectors = [
+          '#qmapsBootLoader', '#bootLoader', '#bootCinematic',
+          '#qmapsBootOverlay', '#cinematicBoot', '[data-qmaps-boot]'
+        ];
+        for (const sel of selectors) {
+          const el = document.querySelector(sel);
+          if (!el) continue;
+          const s = window.getComputedStyle(el);
+          if (s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0.05) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const isSystemSpeaking = () => {
+        try {
+          return ('speechSynthesis' in window) && (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+        } catch (_) {
+          return false;
+        }
       };
 
       function speakIntroFallback() {
@@ -383,7 +404,7 @@
       }
 
       function playIntroSound() {
-        if (!isLoginVisible()) return;
+        if (!isLoginVisible() || isPermGateBlocking()) return;
         const audio = document.getElementById('loginIntroAudio');
         if (!audio || mp3Failed) {
           speakIntroFallback();
@@ -426,8 +447,7 @@
           const angle = Math.random() * Math.PI * 2;
           const speed = 4 + Math.random() * 14;
           shards.push({
-            x: cx,
-            y: cy,
+            x: cx, y: cy,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed - Math.random() * 3,
             size: 6 + Math.random() * 16,
@@ -491,14 +511,13 @@
         const audio = document.getElementById('loginIntroAudio');
         const overlay = document.getElementById('loginCelebrationOverlay');
         const glow = document.getElementById('loginSilhouetteGlow');
-        const btn = document.getElementById('loginReplayIntroBtn');
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
         if (audio) { audio.pause(); audio.currentTime = 0; }
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         if (rafId) cancelAnimationFrame(rafId);
         if (fadeTimer) clearTimeout(fadeTimer);
         if (glow) glow.style.opacity = '0';
         if (overlay) overlay.style.opacity = '0';
-        if (btn) btn.style.display = 'none';
       };
 
       window.triggerLoginIntroCelebration = function() {
@@ -507,54 +526,95 @@
         launchBlueRedShatter();
       };
 
+      window.scheduleLoginIntroAfterWelcome = function(extraDelayMs = 450) {
+        if (introAlreadyTriggered) return;
+        if (pollTimer) clearInterval(pollTimer);
+
+        const startedAt = Date.now();
+        let quietSince = 0;
+
+        pollTimer = setInterval(() => {
+          if (introAlreadyTriggered) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            return;
+          }
+
+          if (!isLoginVisible()) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            return;
+          }
+
+          const ready =
+            !isBootOverlayActive() &&
+            !isPermGateBlocking() &&
+            !isSystemSpeaking();
+
+          if (!ready) {
+            quietSince = 0;
+            return;
+          }
+
+          if (!bootFinished && Date.now() - startedAt < 2800) {
+            return;
+          }
+
+          if (!quietSince) {
+            quietSince = Date.now();
+            return;
+          }
+
+          if (Date.now() - quietSince >= extraDelayMs) {
+            introAlreadyTriggered = true;
+            clearInterval(pollTimer);
+            pollTimer = null;
+
+            launchBlueRedShatter();
+            playIntroSound();
+
+            // Fallback diam-diam jika browser sempat menahan autoplay audio sampai sentuhan/klik pertama
+            if (!audioUnlockedListenerAdded) {
+              audioUnlockedListenerAdded = true;
+              const unlockOnce = () => {
+                if (!isLoginVisible() || isPermGateBlocking()) return;
+                playIntroSound();
+              };
+              document.addEventListener('pointerdown', unlockOnce, { once: true });
+            }
+          }
+        }, 250);
+      };
+
+      window.onQmapsBootComplete = function() {
+        bootFinished = true;
+        window.scheduleLoginIntroAfterWelcome(400);
+      };
+
       document.addEventListener('DOMContentLoaded', () => {
         const audio = document.getElementById('loginIntroAudio');
-        const btn = document.getElementById('loginReplayIntroBtn');
         const screen = getLoginScreen();
 
         if (audio) {
           audio.addEventListener('error', () => { mp3Failed = true; }, { once: true });
         }
 
-        if (btn) {
-          btn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            window.triggerLoginIntroCelebration();
-          });
-        }
-
         if (screen) {
           const observer = new MutationObserver(() => {
             if (!isLoginVisible()) {
               window.stopLoginIntroCelebration();
-            } else if (btn) {
-              btn.style.display = 'block';
             }
           });
           observer.observe(screen, { attributes: true, attributeFilter: ['class', 'style'] });
         }
 
-        // Jalankan otomatis setelah masuk halaman login (delay singkat agar tidak menabrak boot loader)
-        setTimeout(() => {
-          if (!isLoginVisible() || introAlreadyTriggered) return;
-          introAlreadyTriggered = true;
-          launchBlueRedShatter();
-          playIntroSound();
-
-          // Fallback jika browser memblokir suara sebelum interaksi pertama user
-          const unlockAudioOnce = (ev) => {
-            if (!isLoginVisible()) return;
-            if (ev.target && ev.target.id === 'loginReplayIntroBtn') return;
-            playIntroSound();
-          };
-          document.addEventListener('pointerdown', unlockAudioOnce, { once: true });
-        }, 650);
+        window.scheduleLoginIntroAfterWelcome(500);
       });
     })();
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612201510');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612201143');
       window.openProfileCameraModal();
     };
 
@@ -622,7 +682,7 @@
     // BOOT AWAL & PENGECEKAN IZIN
     async function runInitialBootThenCheckPermissions() {
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612201510');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612201143');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         }
@@ -681,8 +741,7 @@
           gateEl?.classList.add('is-hidden');
           setTimeout(() => {
             gateEl?.remove();
-            // Putar efek & suara celebration begitu user selesai memberikan izin
-            window.triggerLoginIntroCelebration?.();
+            window.scheduleLoginIntroAfterWelcome?.(450);
           }, 550);
           if (typeof startLiveGpsTracking === 'function') startLiveGpsTracking();
         } catch (e) {
@@ -766,7 +825,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612201510');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612201143');
     }
 
     function speakCredentialInvalid() {
@@ -949,8 +1008,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201510'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612201510')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201143'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612201143')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -991,15 +1050,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201510'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612201510'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612201510'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612201510')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201143'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612201143'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612201143'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612201143')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612201510');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612201510');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612201143');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612201143');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1106,7 +1165,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201510');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201143');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -1139,12 +1198,12 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612201510'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612201510'); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612201510'); window.__spatialOpenStyleImpl?.(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612201143'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612201143'); window.openUserManagementModule(); };
+    window.openQgisLayerStylingPanel = async () => { await window.loadExternalScriptOnce('js/spatial-gis.js?v=202612201143'); window.__spatialOpenStyleImpl?.(); };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612201510').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612201143').catch(() => {}));
     }
   </script>
 </body>

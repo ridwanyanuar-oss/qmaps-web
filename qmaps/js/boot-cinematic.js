@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + AUTO-ENTER LOADING BAR)
+// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + FBI/CIA SECURITY TERMINAL)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -167,39 +167,106 @@
     .boot-swipe-bar, .vboot-swipe-bar { margin-top: 12px; position: relative; z-index: 6; width: 190px; height: 1.5px; background: rgba(56,189,248,0.15); border-radius: 9999px; overflow: hidden; }
     .boot-swipe-bar::after, .vboot-swipe-bar::after { content: ""; position: absolute; top: 0; left: -50%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(56,189,248,0.85), #ffffff, rgba(56,189,248,0.85), transparent); animation: qSwipeScan 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 
-    /* Loading Bar Tipis 0% -> 100% Auto-Enter */
+    /* Loading Bar 3x Lebih Besar — Gaya FBI / CIA Security Terminal */
     .vboot-auto-progress-wrap {
       display: none;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
-      margin-top: 14px;
+      gap: 14px;
+      margin-top: 28px;
       position: relative;
       z-index: 15;
-      width: 240px;
+      width: min(720px, 92vw);
+      padding: 20px 26px 22px;
+      background: linear-gradient(180deg, rgba(6, 18, 28, 0.88) 0%, rgba(2, 8, 16, 0.94) 100%);
+      border: 1.5px solid rgba(52, 211, 153, 0.55);
+      border-radius: 8px;
+      box-shadow:
+        0 0 38px rgba(16, 185, 129, 0.22),
+        inset 0 0 24px rgba(16, 185, 129, 0.08);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      overflow: hidden;
+    }
+    .vboot-auto-progress-wrap::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(52, 211, 153, 0.04) 0px,
+        rgba(52, 211, 153, 0.04) 1px,
+        transparent 1px,
+        transparent 4px
+      );
+    }
+    .vboot-sec-header {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: clamp(9px, 1.15vw, 12px);
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      color: #6ee7b7;
+      text-transform: uppercase;
+      opacity: 0.9;
+    }
+    .vboot-sec-badge {
+      padding: 2px 8px;
+      border: 1px solid rgba(251, 191, 36, 0.6);
+      background: rgba(251, 191, 36, 0.12);
+      color: #fde68a;
+      border-radius: 3px;
     }
     .vboot-auto-progress-track {
+      position: relative;
       width: 100%;
-      height: 3px;
-      border-radius: 9999px;
-      background: rgba(148, 163, 184, 0.22);
+      height: 12px;
+      border-radius: 3px;
+      background: rgba(2, 6, 23, 0.95);
+      border: 1px solid rgba(52, 211, 153, 0.45);
       overflow: hidden;
-      box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.6);
+      box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.9);
     }
     .vboot-auto-progress-fill {
       width: 0%;
       height: 100%;
-      border-radius: 9999px;
-      background: linear-gradient(90deg, #10b981 0%, #34d399 55%, #a7f3d0 100%);
-      box-shadow: 0 0 12px rgba(52, 211, 153, 0.9);
+      background: repeating-linear-gradient(
+        -55deg,
+        #10b981 0px,
+        #10b981 10px,
+        #34d399 10px,
+        #34d399 18px
+      );
+      box-shadow: 0 0 22px rgba(52, 211, 153, 0.95), 0 0 8px rgba(167, 243, 208, 0.8);
       transition: width 0.08s linear;
     }
     .vboot-auto-progress-label {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.16em;
-      color: #6ee7b7;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: clamp(16px, 2.5vw, 28px);
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: #a7f3d0;
+      text-shadow: 0 0 18px rgba(16, 185, 129, 0.75);
+      text-transform: uppercase;
+    }
+    .vboot-auto-progress-pct {
+      color: #fde68a;
+      text-shadow: 0 0 14px rgba(251, 191, 36, 0.65);
+      flex-shrink: 0;
+    }
+    .vboot-sec-sublog {
+      width: 100%;
+      text-align: left;
+      font-size: clamp(9.5px, 1.15vw, 12.5px);
+      letter-spacing: 0.18em;
+      color: #7dd3fc;
+      opacity: 0.85;
       text-transform: uppercase;
     }
 
@@ -643,7 +710,7 @@
   };
 
   // =======================================================================
-  // VERIFICATION OVERLAY (AUTO-ENTER TANPA TOMBOL OK)
+  // VERIFICATION OVERLAY (AUTO-ENTER TANPA TOMBOL OK — FBI / CIA TERMINAL)
   // =======================================================================
   let verifyResult = null;
   let autoProgressTimer = null;
@@ -726,12 +793,16 @@
     clearAutoProgressTimer();
     const wrap = document.getElementById('vbootAutoProgressWrap');
     const fill = document.getElementById('vbootAutoProgressFill');
-    const label = document.getElementById('vbootAutoProgressLabel');
-    if (!wrap || !fill || !label) return;
+    const textEl = document.getElementById('vbootAutoProgressText');
+    const pctEl = document.getElementById('vbootAutoProgressPct');
+    const logEl = document.getElementById('vbootSecSublog');
+    if (!wrap || !fill) return;
 
     wrap.style.display = 'flex';
     fill.style.width = '0%';
-    label.textContent = 'INITIALIZING PORTAL... 0%';
+    if (textEl) textEl.textContent = 'INITIALIZING PORTAL...';
+    if (pctEl) pctEl.textContent = '0%';
+    if (logEl) logEl.textContent = '> DECRYPTING BIOMETRIC TOKEN...';
 
     const startTime = Date.now();
     autoProgressTimer = setInterval(() => {
@@ -742,7 +813,18 @@
       const elapsed = Date.now() - startTime;
       const pct = Math.min(100, Math.round((elapsed / durationMs) * 100));
       fill.style.width = `${pct}%`;
-      label.textContent = pct >= 100 ? 'READY • 100%' : `INITIALIZING PORTAL... ${pct}%`;
+      if (pctEl) pctEl.textContent = `${pct}%`;
+
+      if (textEl) {
+        textEl.textContent = pct >= 100 ? 'ACCESS GRANTED • READY' : 'INITIALIZING PORTAL...';
+      }
+      if (logEl) {
+        if (pct < 28) logEl.textContent = '> DECRYPTING BIOMETRIC TOKEN...';
+        else if (pct < 55) logEl.textContent = '> VERIFYING SECURITY CLEARANCE [OK]';
+        else if (pct < 82) logEl.textContent = '> ESTABLISHING ENCRYPTED UPLINK...';
+        else if (pct < 100) logEl.textContent = '> SYNCING TACTICAL MAP & TELEMETRY...';
+        else logEl.textContent = '> AUTHORIZATION COMPLETE. ENTERING PORTAL.';
+      }
 
       if (pct >= 100) {
         clearAutoProgressTimer();
@@ -772,10 +854,18 @@
         <div id="vbootSubDetail" style="margin-top:6px;font-size:11px;letter-spacing:0.14em;color:#94a3b8;text-align:center;">PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID</div>
         <div class="vboot-swipe-bar"></div>
         <div id="vbootAutoProgressWrap" class="vboot-auto-progress-wrap">
+          <div class="vboot-sec-header">
+            <span>● SECURE UPLINK // AES-256</span>
+            <span class="vboot-sec-badge">CLEARANCE LVL-5</span>
+          </div>
           <div class="vboot-auto-progress-track">
             <div id="vbootAutoProgressFill" class="vboot-auto-progress-fill"></div>
           </div>
-          <div id="vbootAutoProgressLabel" class="vboot-auto-progress-label">INITIALIZING PORTAL... 0%</div>
+          <div id="vbootAutoProgressLabel" class="vboot-auto-progress-label">
+            <span id="vbootAutoProgressText">INITIALIZING PORTAL...</span>
+            <span id="vbootAutoProgressPct" class="vboot-auto-progress-pct">0%</span>
+          </div>
+          <div id="vbootSecSublog" class="vboot-sec-sublog">&gt; AWAITING HANDSHAKE...</div>
         </div>
       </div>
     `);

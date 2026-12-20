@@ -52,6 +52,31 @@
     .perm-error-box.is-shown { display: block; }
     .perm-action-btn { width: 100%; padding: 14px 22px; border-radius: 14px; border: 1px solid rgba(125, 211, 252, 0.65); background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 50%, #0369a1 100%); color: #ffffff; font-size: 12.5px; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase; cursor: pointer; }
     .perm-footer-note { margin-top: 14px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #64748b; }
+
+    /* Silhouette Celebration Biru-Merah Khusus Login */
+    #loginCelebrationOverlay {
+      position: fixed; inset: 0; z-index: 45;
+      pointer-events: none; opacity: 0;
+      transition: opacity 0.4s ease; overflow: hidden;
+    }
+    #loginSilhouetteGlow {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, rgba(239, 68, 68, 0.30) 0%, rgba(37, 99, 235, 0.24) 45%, transparent 72%);
+      opacity: 0; transform: scale(0.84);
+      transition: opacity 0.45s ease, transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #loginReplayIntroBtn {
+      position: fixed; bottom: 52px; right: 16px; z-index: 50;
+      padding: 7px 13px; border-radius: 9999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(2, 8, 23, 0.72); color: #fff;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+      backdrop-filter: blur(8px); cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+    #loginReplayIntroBtn:hover { background: rgba(15, 23, 42, 0.92); transform: scale(1.04); }
   </style>
 </head>
 <body class="bg-[#F8FAFC] text-slate-800 antialiased selection:bg-blue-600 selection:text-white min-h-screen w-full overflow-x-hidden">
@@ -134,6 +159,12 @@
     </div>
   </div>
 
+  <!-- AUDIO INTRO KHUSUS LOGIN (OPSIONAL: taruh file di assets/rise-up.mp3; jika tidak ada otomatis pakai Speech API) -->
+  <audio id="loginIntroAudio" preload="auto">
+    <source src="assets/rise-up.mp3" type="audio/mpeg">
+    <source src="qmaps/assets/rise-up.mp3" type="audio/mpeg">
+  </audio>
+
   <!-- ===================================================================== -->
   <!-- HALAMAN 1: USER VERIFICATION & FULL TRANSPARENT BACKGROUND            -->
   <!-- ===================================================================== -->
@@ -147,6 +178,24 @@
       class="pointer-events-none fixed inset-0 z-0"
       style="background: linear-gradient(180deg, rgba(2, 8, 23, 0.55) 0%, rgba(2, 8, 23, 0.18) 50%, rgba(2, 8, 23, 0.45) 100%);"
     ></div>
+
+    <!-- OVERLAY SILHOUETTE CELEBRATION BIRU-MERAH -->
+    <div id="loginCelebrationOverlay" aria-hidden="true">
+      <canvas id="loginCelebrationCanvas" style="width:100%;height:100%;display:block;"></canvas>
+      <div id="loginSilhouetteGlow">
+        <span style="font-family:system-ui,-apple-system,sans-serif;font-weight:900;font-style:italic;letter-spacing:.06em;
+                     font-size:clamp(1.65rem,4.5vw,3.5rem);text-align:center;line-height:1.15;color:#fff;padding:0 16px;
+                     text-shadow:0 0 24px rgba(59,130,246,.95), 0 0 46px rgba(239,68,68,.9);">
+          RISE UP! GAME ON!<br>
+          <span style="font-size:.5em;color:#facc15;letter-spacing:.14em;">ONE MONTH • ONE BILLION</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Tombol Replay Intro & Suara (Khusus Halaman Login) -->
+    <button id="loginReplayIntroBtn" type="button" title="Putar ulang suara & efek celebration">
+      🔊 Play Intro
+    </button>
 
     <!-- TOPBAR + LOGO -->
     <div class="relative z-10 w-full flex flex-col">
@@ -194,11 +243,9 @@
               class="w-full pl-12 pr-12 py-4 rounded-lg bg-transparent border-2 border-amber-300/90 shadow-[0_0_18px_rgba(251,191,36,0.5)] text-lg sm:text-xl font-extrabold tracking-widest text-white placeholder:text-amber-100/80 placeholder:text-base placeholder:tracking-normal focus:outline-none focus:border-sky-400 focus:shadow-[0_0_22px_rgba(56,189,248,0.7)] transition" />
             <button id="togglePassVisibilityBtn" type="button" title="Tampilkan / Sembunyikan NIK" aria-label="Tampilkan atau sembunyikan NIK"
               class="absolute inset-y-0 right-0 pr-4 flex items-center text-amber-200 hover:text-white transition-colors cursor-pointer">
-              <!-- Ikon Mata Tertutup (Default saat NIK tersembunyi seperti saldo m-Banking) -->
               <svg id="nikEyeOffIcon" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242L9.88 9.88" />
               </svg>
-              <!-- Ikon Mata Terbuka (Saat NIK ditampilkan) -->
               <svg id="nikEyeOnIcon" class="w-6 h-6 hidden text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -207,13 +254,10 @@
           </div>
         </div>
 
-        <!-- Hidden Auto-Verification Input (tetap disimpan agar JS tidak error) -->
         <input id="loginUserInput" type="hidden" value="" />
 
-        <!-- Status Langsung di Bawah Input NIK: CREDENTIAL VALID / NOT VALID -->
         <div id="loginErrorBox" class="hidden text-center font-black text-sm sm:text-base tracking-wider uppercase py-2 px-3 rounded-lg drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"></div>
 
-        <!-- Tombol USER VERIFICATION (Tersembunyi sampai NIK Valid) -->
         <button id="loginSubmitBtn" type="button" onclick="window.runQmapsLoginVerification && window.runQmapsLoginVerification(event)"
           class="hidden w-full py-4 px-5 rounded-lg bg-sky-500/35 hover:bg-sky-500/55 border-2 border-sky-300 shadow-[0_0_24px_rgba(56,189,248,0.7)] text-white font-extrabold text-sm tracking-widest uppercase transition items-center justify-center gap-2 cursor-pointer drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
           <span id="loginBtnSpinner" class="hidden w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
@@ -300,6 +344,214 @@
       if (el) el.textContent = val;
     }
 
+    // =========================================================================
+    // LOGIN INTRO AUDIO & SILHOUETTE CELEBRATION BIRU-MERAH
+    // =========================================================================
+    (function setupLoginCelebration() {
+      const SLOGAN = 'Rise up, game on! One month, one billion!';
+      let rafId = null;
+      let fadeTimer = null;
+      let introAlreadyTriggered = false;
+      let mp3Failed = false;
+
+      const getLoginScreen = () => document.getElementById('loginScreen');
+      const isLoginVisible = () => {
+        const el = getLoginScreen();
+        if (!el) return false;
+        const s = window.getComputedStyle(el);
+        return !el.classList.contains('hidden') && s.display !== 'none' && s.visibility !== 'hidden';
+      };
+
+      function speakIntroFallback() {
+        if (!('speechSynthesis' in window) || !isLoginVisible()) return;
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(SLOGAN);
+          utter.lang = 'en-US';
+          utter.rate = 0.96;
+          utter.pitch = 0.95;
+          utter.volume = 1.0;
+
+          const voices = window.speechSynthesis.getVoices();
+          const preferred = voices.find(v =>
+            /en[-_](US|GB)/i.test(v.lang) && /(Google|Microsoft|Samantha|Daniel|Zira|David|Natural)/i.test(v.name)
+          ) || voices.find(v => /en/i.test(v.lang));
+          if (preferred) utter.voice = preferred;
+
+          window.speechSynthesis.speak(utter);
+        } catch (_) {}
+      }
+
+      function playIntroSound() {
+        if (!isLoginVisible()) return;
+        const audio = document.getElementById('loginIntroAudio');
+        if (!audio || mp3Failed) {
+          speakIntroFallback();
+          return;
+        }
+        try {
+          audio.currentTime = 0;
+          const p = audio.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => speakIntroFallback());
+          }
+        } catch (_) {
+          speakIntroFallback();
+        }
+      }
+
+      function launchBlueRedShatter() {
+        if (!isLoginVisible()) return;
+        const overlay = document.getElementById('loginCelebrationOverlay');
+        const canvas = document.getElementById('loginCelebrationCanvas');
+        const glow = document.getElementById('loginSilhouetteGlow');
+        if (!overlay || !canvas || !glow) return;
+
+        const ctx = canvas.getContext('2d');
+        const w = (canvas.width = window.innerWidth);
+        const h = (canvas.height = window.innerHeight);
+        const cx = w / 2;
+        const cy = h / 2;
+
+        if (rafId) cancelAnimationFrame(rafId);
+        if (fadeTimer) clearTimeout(fadeTimer);
+
+        overlay.style.opacity = '1';
+        glow.style.opacity = '1';
+        glow.style.transform = 'scale(1)';
+
+        const palette = ['#2563eb', '#3b82f6', '#0ea5e9', '#ef4444', '#dc2626', '#f43f5e', '#ffffff'];
+        const shards = [];
+        for (let i = 0; i < 115; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 4 + Math.random() * 14;
+          shards.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - Math.random() * 3,
+            size: 6 + Math.random() * 16,
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 0.25,
+            color: palette[Math.floor(Math.random() * palette.length)],
+            life: 1,
+            decay: 0.011 + Math.random() * 0.012
+          });
+        }
+
+        function renderFrame() {
+          if (!isLoginVisible()) {
+            ctx.clearRect(0, 0, w, h);
+            return;
+          }
+          ctx.clearRect(0, 0, w, h);
+          let alive = 0;
+
+          for (const p of shards) {
+            if (p.life <= 0) continue;
+            alive++;
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.16;
+            p.vx *= 0.985;
+            p.rot += p.vRot;
+            p.life -= p.decay;
+
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.moveTo(0, -p.size);
+            ctx.lineTo(p.size * 0.65, p.size * 0.55);
+            ctx.lineTo(-p.size * 0.7, p.size * 0.25);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+
+          if (alive > 0) {
+            rafId = requestAnimationFrame(renderFrame);
+          } else {
+            overlay.style.opacity = '0';
+            ctx.clearRect(0, 0, w, h);
+          }
+        }
+
+        renderFrame();
+
+        fadeTimer = setTimeout(() => {
+          glow.style.opacity = '0';
+          glow.style.transform = 'scale(1.08)';
+        }, 2200);
+      }
+
+      window.stopLoginIntroCelebration = function() {
+        const audio = document.getElementById('loginIntroAudio');
+        const overlay = document.getElementById('loginCelebrationOverlay');
+        const glow = document.getElementById('loginSilhouetteGlow');
+        const btn = document.getElementById('loginReplayIntroBtn');
+        if (audio) { audio.pause(); audio.currentTime = 0; }
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        if (rafId) cancelAnimationFrame(rafId);
+        if (fadeTimer) clearTimeout(fadeTimer);
+        if (glow) glow.style.opacity = '0';
+        if (overlay) overlay.style.opacity = '0';
+        if (btn) btn.style.display = 'none';
+      };
+
+      window.triggerLoginIntroCelebration = function() {
+        if (!isLoginVisible()) return;
+        playIntroSound();
+        launchBlueRedShatter();
+      };
+
+      document.addEventListener('DOMContentLoaded', () => {
+        const audio = document.getElementById('loginIntroAudio');
+        const btn = document.getElementById('loginReplayIntroBtn');
+        const screen = getLoginScreen();
+
+        if (audio) {
+          audio.addEventListener('error', () => { mp3Failed = true; }, { once: true });
+        }
+
+        if (btn) {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            window.triggerLoginIntroCelebration();
+          });
+        }
+
+        if (screen) {
+          const observer = new MutationObserver(() => {
+            if (!isLoginVisible()) {
+              window.stopLoginIntroCelebration();
+            } else if (btn) {
+              btn.style.display = 'block';
+            }
+          });
+          observer.observe(screen, { attributes: true, attributeFilter: ['class', 'style'] });
+        }
+
+        // Jalankan otomatis setelah masuk halaman login (delay singkat agar tidak menabrak boot loader)
+        setTimeout(() => {
+          if (!isLoginVisible() || introAlreadyTriggered) return;
+          introAlreadyTriggered = true;
+          launchBlueRedShatter();
+          playIntroSound();
+
+          // Fallback jika browser memblokir suara sebelum interaksi pertama user
+          const unlockAudioOnce = (ev) => {
+            if (!isLoginVisible()) return;
+            if (ev.target && ev.target.id === 'loginReplayIntroBtn') return;
+            playIntroSound();
+          };
+          document.addEventListener('pointerdown', unlockAudioOnce, { once: true });
+        }, 650);
+      });
+    })();
+
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
       await window.loadExternalScriptOnce('js/profile-camera.js?v=202612201143');
@@ -322,7 +574,7 @@
           const c = r.c || [];
           const rowNik = String(c[4]?.f || c[4]?.v || '').trim();
           if (rowNik === String(user.nik).trim()) {
-            const desc = String(c[25]?.f || c[25]?.v || '').trim(); // Kolom Z
+            const desc = String(c[25]?.f || c[25]?.v || '').trim();
             if (desc.length > 50) {
               user.face_descriptor = desc;
               localStorage.setItem('qmaps_logged_user', JSON.stringify(user));
@@ -334,7 +586,6 @@
       return '';
     }
 
-    // Status "Verified Profile" hanya aktif jika ada foto + wajah manusia terdeteksi
     async function updateProfileUiState(user) {
       const hasProfile = user && user.profileUrl && String(user.profileUrl).trim().startsWith('http');
       const avatarWrapper = document.getElementById('profileAvatarWrapper');
@@ -368,9 +619,7 @@
       }
     }
 
-    // =========================================================================
     // BOOT AWAL & PENGECEKAN IZIN
-    // =========================================================================
     async function runInitialBootThenCheckPermissions() {
       try {
         await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612201143');
@@ -430,7 +679,11 @@
           setRowState('Camera', 'granted');
           setRowState('Sound', 'granted');
           gateEl?.classList.add('is-hidden');
-          setTimeout(() => gateEl?.remove(), 550);
+          setTimeout(() => {
+            gateEl?.remove();
+            // Putar efek & suara celebration begitu user selesai memberikan izin
+            window.triggerLoginIntroCelebration?.();
+          }, 550);
           if (typeof startLiveGpsTracking === 'function') startLiveGpsTracking();
         } catch (e) {
           grantBtn.disabled = false;
@@ -519,6 +772,7 @@
     function speakCredentialInvalid() {
       if (!('speechSynthesis' in window)) return;
       try {
+        window.stopLoginIntroCelebration?.();
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance('Your credential is not valid.');
         utter.lang = 'en-US';
@@ -537,7 +791,6 @@
     }
 
     function updateFieldHighlights(status) {
-      // status: 'idle' | 'valid' | 'invalid'
       if (status === 'valid') {
         lastSpokenInvalidNik = '';
         loginPassInput.className = 'w-full pl-12 pr-12 py-4 rounded-lg bg-transparent border-2 border-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.6)] text-lg sm:text-xl font-extrabold tracking-widest text-white placeholder:text-slate-200/80 focus:outline-none transition';
@@ -609,7 +862,6 @@
       }
     });
 
-    // Toggle Hide & Show NIK dengan Ikon Mata Mobile Banking
     document.getElementById('togglePassVisibilityBtn')?.addEventListener('click', () => {
       const isHidden = loginPassInput.type === 'password';
       loginPassInput.type = isHidden ? 'text' : 'password';
@@ -639,7 +891,6 @@
       }
     };
 
-    // Buka kamera otomatis sesuai status wajah user (Registrasi Awal vs Verifikasi Wajah)
     async function launchFaceCameraForValidUser(userRecord) {
       if (document.getElementById('qmapsFaceAuthModal')) return;
 
@@ -655,7 +906,6 @@
       }
     }
 
-    // Handler Tombol USER VERIFICATION
     window.runQmapsLoginVerification = async function(e) {
       if (e && typeof e.preventDefault === 'function') e.preventDefault();
       clearTimeout(autoCheckNikTimer);
@@ -697,7 +947,6 @@
       }
     };
 
-    // Penyelesaian Sesi Resmi Setelah Wajah Lolos Verifikasi / Registrasi
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
         window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201143'),
@@ -740,6 +989,7 @@
     }
 
     async function enterDashboard(user, shouldFetchCallsheet = true) {
+      window.stopLoginIntroCelebration?.();
       await Promise.all([
         window.loadExternalScriptOnce('js/gps-tracker.js?v=202612201143'),
         window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612201143'),
@@ -839,10 +1089,8 @@
       }
     }
 
-    // Coba langsung saat halaman dimuat (jalan otomatis di APK/WebView yang mengizinkan)
     window.addEventListener('DOMContentLoaded', tryAutoFullscreen);
 
-    // Fallback browser modern: otomatis fullscreen pada interaksi pertama
     ['pointerdown', 'touchstart', 'keydown'].forEach(evt => {
       window.addEventListener(evt, function onceFs() {
         tryAutoFullscreen();

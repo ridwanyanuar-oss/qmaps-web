@@ -1471,16 +1471,29 @@
   function fillOrgFilterSelect(selectId, values) {
     const sel = document.getElementById(selectId);
     if (!sel) return;
-    const prev = sel.value || 'ALL';
+    const prev = (sel.value || 'ALL').toUpperCase();
+    const isUpper = selectId === 'orgTblFilterRegion';
     sel.innerHTML = '<option value="ALL">ALL</option>';
-    [...new Set(values.map(v => String(v || '').trim()).filter(v => v && v !== '-' && v !== '0'))]
-      .sort((a, b) => a.localeCompare(b))
-      .forEach(v => {
+
+    const uniqueMap = new Map();
+    values.forEach(v => {
+      const clean = String(v || '').trim();
+      if (!clean || clean === '-' || clean === '0') return;
+      const key = clean.toUpperCase();
+      if (!uniqueMap.has(key)) {
+        uniqueMap.set(key, isUpper ? key : formatProperText(clean));
+      }
+    });
+
+    [...uniqueMap.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .forEach(([key, label]) => {
         const opt = document.createElement('option');
-        opt.value = v;
-        opt.textContent = formatProperText(v);
+        opt.value = key;
+        opt.textContent = label;
         sel.appendChild(opt);
       });
+
     if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
   }
 
@@ -2669,9 +2682,10 @@
       const cells = ORG_TBL_COLS.map((col, cIdx) => {
         const rawVal = readColVal(row, col.keys);
         const isLink = col.label === 'Profile' && /^https?:\/\//i.test(rawVal);
-        const val = (!rawVal || isLink || NO_PROPER_COLS.has(col.label))
-          ? rawVal
-          : formatProperText(rawVal);
+        let val = rawVal;
+        if (rawVal && !isLink && !NO_PROPER_COLS.has(col.label)) {
+          val = col.label === 'Region' ? rawVal.toUpperCase() : formatProperText(rawVal);
+        }
         const bgClass = cIdx < 3 ? 'qorg-col-highlight bg-[#E6F4EA] font-semibold text-slate-800' : '';
         const freezeCls = col.freeze ? `qorg-freeze-td${col.freezeEnd ? ' qorg-freeze-end' : ''}` : '';
         const freezeStyle = col.freeze ? `left:${col.left}px;` : '';
@@ -2746,7 +2760,8 @@
           i + 1,
           ...ORG_TBL_COLS.map(c => {
             const rawVal = readColVal(row, c.keys);
-            return (!rawVal || NO_PROPER_COLS.has(c.label)) ? rawVal : formatProperText(rawVal);
+            if (!rawVal || NO_PROPER_COLS.has(c.label)) return rawVal;
+            return c.label === 'Region' ? rawVal.toUpperCase() : formatProperText(rawVal);
           }),
           ...accessCols.map(col => {
             if (col.type === 'scope') return p.scope || '';

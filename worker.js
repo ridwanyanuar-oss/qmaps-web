@@ -26,6 +26,14 @@ function jsonWithCors(data, status = 200) {
   });
 }
 
+function isAuthorizedAdmin(request, env) {
+  const auth = request.headers.get("Authorization") || "";
+  const expected = (env && env.ADMIN_API_TOKEN)
+    ? String(env.ADMIN_API_TOKEN).trim()
+    : "QMAPS_SYNC_2027";
+  return auth === `Bearer ${expected}`;
+}
+
 // Helper: Ambil daftar user dari D1 (org_structure, otomatis fallback ke org_users jika < 50 baris, lalu ke /users-lvl.json)
 async function getAllOrgUsers(request, env) {
   let dbUsers = [];
@@ -152,6 +160,10 @@ export default {
     // 0B. POST /api/users/face -> Simpan/update face_descriptor & profile_url ke org_users
     if (url.pathname === "/api/users/face" && request.method === "POST") {
       try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
+        }
+
         const body = await request.json();
         const nik = String(body.nik || "").trim();
         const faceDescriptor = String(body.face_descriptor || "").trim();
@@ -190,9 +202,8 @@ export default {
     // 1. Endpoint Sync Massal dari Google Sheets ke D1 (Callsheet / Customers)
     if (url.pathname === "/api/sync/customers" && request.method === "POST") {
       try {
-        const auth = request.headers.get("Authorization") || "";
-        if (auth !== "Bearer QMAPS_SYNC_2027") {
-          return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
         }
         const { headers, rows } = await request.json();
 
@@ -228,9 +239,9 @@ export default {
         }
 
         if (batch.length > 0) await env.DB.batch(batch);
-        return Response.json({ success: true, inserted: Array.isArray(rows) ? rows.length : 0 });
+        return jsonWithCors({ success: true, inserted: Array.isArray(rows) ? rows.length : 0 });
       } catch (err) {
-        return Response.json({ success: false, message: err.message }, { status: 500 });
+        return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
 
@@ -299,13 +310,13 @@ export default {
           };
         });
 
-        return Response.json({
+        return jsonWithCors({
           success: true,
           headers: activeHeaders,
           customers: mapped
         });
       } catch (err) {
-        return Response.json({ success: true, headers: DEFAULT_CALLSHEET_81_HEADERS, customers: [], warning: err.message });
+        return jsonWithCors({ success: true, headers: DEFAULT_CALLSHEET_81_HEADERS, customers: [], warning: err.message });
       }
     }
 
@@ -318,19 +329,23 @@ export default {
             "UPDATE customers SET outlet_status = 'Sukses', updated_at = ? WHERE id = ?"
           ).bind(new Date().toISOString(), body.customerId).run();
         }
-        return Response.json({ success: true });
+        return jsonWithCors({ success: true });
       } catch (err) {
-        return Response.json({ success: false, message: err.message }, { status: 500 });
+        return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
 
     // 3-BULK. Endpoint Bulk Edit Atribut Outlet dari Spatial Attribute Table (POST /api/customers/bulk-update)
     if (url.pathname === "/api/customers/bulk-update" && request.method === "POST") {
       try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
+        }
+
         const body = await request.json();
         const updates = Array.isArray(body.updates) ? body.updates : [];
         if (updates.length === 0) {
-          return Response.json({ success: false, message: "Tidak ada data yang diperbarui." }, { status: 400 });
+          return jsonWithCors({ success: false, message: "Tidak ada data yang diperbarui." }, 400);
         }
 
         const metaRow = await env.DB.prepare("SELECT raw_json FROM customers WHERE id = '__META_HEADERS__'").first();
@@ -419,18 +434,17 @@ export default {
           await env.DB.batch(stmts);
         }
 
-        return Response.json({ success: true, updated: stmts.length });
+        return jsonWithCors({ success: true, updated: stmts.length });
       } catch (err) {
-        return Response.json({ success: false, message: err.message }, { status: 500 });
+        return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
 
     // 3A. Endpoint Sync Massal Program Detail -> D1 (sales_detail)
     if (url.pathname === "/api/sync/sales-detail" && request.method === "POST") {
       try {
-        const auth = request.headers.get("Authorization") || "";
-        if (auth !== "Bearer QMAPS_SYNC_2027") {
-          return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
         }
         const { headers, rows } = await request.json();
         const stmt = env.DB.prepare(`
@@ -455,9 +469,9 @@ export default {
         }
 
         if (batch.length > 0) await env.DB.batch(batch);
-        return Response.json({ success: true, inserted: rows ? rows.length : 0 });
+        return jsonWithCors({ success: true, inserted: rows ? rows.length : 0 });
       } catch (err) {
-        return Response.json({ success: false, message: err.message }, { status: 500 });
+        return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
 
@@ -523,7 +537,7 @@ export default {
           };
         }
 
-        return Response.json({
+        return jsonWithCors({
           success: true,
           headers,
           rows,
@@ -534,20 +548,19 @@ export default {
           filterOptions
         });
       } catch (err) {
-        return Response.json({ success: true, headers: [], rows: [], totalMatched: 0, hasMore: false, warning: err.message });
+        return jsonWithCors({ success: true, headers: [], rows: [], totalMatched: 0, hasMore: false, warning: err.message });
       }
     }
 
     // 4A. Endpoint Sync Sheet 'Lvl' -> D1 (org_structure) [Bersihkan data lama dulu]
     if (url.pathname === "/api/sync/org-structure" && request.method === "POST") {
       try {
-        const auth = request.headers.get("Authorization") || "";
-        if (auth !== "Bearer QMAPS_SYNC_2027") {
-          return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
         }
         const { rows } = await request.json();
         if (!Array.isArray(rows) || rows.length === 0) {
-          return Response.json({ success: true, synced: 0 });
+          return jsonWithCors({ success: true, synced: 0 });
         }
 
         const delStmt = env.DB.prepare("DELETE FROM org_structure");
@@ -582,9 +595,9 @@ export default {
           ))
         ];
         await env.DB.batch(batch);
-        return Response.json({ success: true, synced: rows.length });
+        return jsonWithCors({ success: true, synced: rows.length });
       } catch (err) {
-        return Response.json({ success: false, message: err.message }, { status: 500 });
+        return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
 
@@ -617,14 +630,6 @@ export default {
           return jsonWithCors({ success: false, message: "Database D1 tidak tersedia." }, 500);
         }
 
-        await env.DB.prepare(`
-          CREATE TABLE IF NOT EXISTS org_settings (
-            key TEXT PRIMARY KEY,
-            value TEXT,
-            updated_at TEXT
-          )
-        `).run();
-
         if (request.method === "GET") {
           const row = await env.DB.prepare(
             "SELECT value FROM org_settings WHERE key = 'permissions_map'"
@@ -634,6 +639,18 @@ export default {
         }
 
         if (request.method === "POST") {
+          if (!isAuthorizedAdmin(request, env)) {
+            return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
+          }
+
+          await env.DB.prepare(`
+            CREATE TABLE IF NOT EXISTS org_settings (
+              key TEXT PRIMARY KEY,
+              value TEXT,
+              updated_at TEXT
+            )
+          `).run();
+
           const body = await request.json();
           const permissions = body && typeof body.permissions === "object" && body.permissions !== null
             ? body.permissions
@@ -663,7 +680,7 @@ export default {
         const cleanNoZero = cleanPass.replace(/^0+/, "");
 
         if (!cleanPass) {
-          return Response.json({ success: false, message: "NIK wajib diisi untuk verifikasi." });
+          return jsonWithCors({ success: false, message: "NIK wajib diisi untuk verifikasi." });
         }
 
         const { users: allUsers, source } = await getAllOrgUsers(request, env);
@@ -676,7 +693,7 @@ export default {
         });
 
         if (!matched) {
-          return Response.json({ success: false, message: "Your credential is not valid." });
+          return jsonWithCors({ success: false, message: "Your credential is not valid." });
         }
 
         const nowWita = new Date(Date.now() + 8 * 3600000);
@@ -791,7 +808,7 @@ export default {
           isLoggedIn: String(u.login_date || "").startsWith(todayStr)
         }));
 
-        return Response.json({
+        return jsonWithCors({
           success: true,
           message: `Verifikasi berhasil via ${source}!`,
           user: {
@@ -815,7 +832,7 @@ export default {
           orgUsers
         });
       } catch (err) {
-        return Response.json({ success: false, message: err.message }, { status: 500 });
+        return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
 
@@ -825,7 +842,7 @@ export default {
         const { region, lat, lng, deviceId } = await request.json();
         const cleanReg = String(region || "").trim().toUpperCase();
         if (!cleanReg || lat === null || lng === null || isNaN(Number(lat))) {
-          return Response.json({ success: false });
+          return jsonWithCors({ success: false });
         }
 
         const nowWita = new Date(Date.now() + 8 * 3600000);
@@ -843,21 +860,25 @@ export default {
           } catch (_) {}
         }
 
-        return Response.json({ success: true, loginLocation: locStr, loginDate: todayStr });
+        return jsonWithCors({ success: true, loginLocation: locStr, loginDate: todayStr });
       } catch (err) {
-        return Response.json({ success: false, message: err.message }, { status: 500 });
+        return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
 
     // 4E. Endpoint Edit 1 Baris Organization Structure -> D1 (POST /api/org-structure/update)
     if (url.pathname === "/api/org-structure/update" && request.method === "POST") {
       try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
+        }
+
         const body = await request.json();
         const originalNik = String(body.originalNik || body.nik || "").trim();
         const newNik = String(body.nik || originalNik).trim();
 
         if (!originalNik) {
-          return Response.json({ success: false, message: "NIK tidak boleh kosong." }, { status: 400 });
+          return jsonWithCors({ success: false, message: "NIK tidak boleh kosong." }, 400);
         }
 
         await env.DB.prepare(`
@@ -904,24 +925,28 @@ export default {
           ).run();
         } catch (_) {}
 
-        return Response.json({ success: true, message: "Berhasil diperbarui di Cloudflare D1!" });
+        return jsonWithCors({ success: true, message: "Berhasil diperbarui di Cloudflare D1!" });
       } catch (err) {
-        return Response.json({ success: false, message: err.message }, { status: 500 });
+        return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
 
     // 4F. Endpoint Tambah User Baru Organization Structure -> D1 (POST /api/org-structure/add)
     if (url.pathname === "/api/org-structure/add" && request.method === "POST") {
       try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
+        }
+
         const body = await request.json();
         const nik = String(body.nik || "").trim();
         if (!nik) {
-          return Response.json({ success: false, message: "NIK wajib diisi." }, { status: 400 });
+          return jsonWithCors({ success: false, message: "NIK wajib diisi." }, 400);
         }
 
         const existing = await env.DB.prepare("SELECT nik FROM org_structure WHERE nik = ?").bind(nik).first();
         if (existing) {
-          return Response.json({ success: false, message: `NIK ${nik} sudah terdaftar di database!` }, { status: 409 });
+          return jsonWithCors({ success: false, message: `NIK ${nik} sudah terdaftar di database!` }, 409);
         }
 
         await env.DB.prepare(`
@@ -967,9 +992,9 @@ export default {
           ).run();
         } catch (_) {}
 
-        return Response.json({ success: true, message: "User baru berhasil ditambahkan ke Cloudflare D1!" });
+        return jsonWithCors({ success: true, message: "User baru berhasil ditambahkan ke Cloudflare D1!" });
       } catch (err) {
-        return Response.json({ success: false, message: err.message }, { status: 500 });
+        return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
 
@@ -979,7 +1004,7 @@ export default {
         const body = await request.json();
         const prompt = String(body?.prompt || "").trim();
         if (!prompt) {
-          return Response.json({ error: "Prompt kosong" }, { status: 400 });
+          return jsonWithCors({ error: "Prompt kosong" }, 400);
         }
 
         const errors = [];
@@ -1002,7 +1027,7 @@ export default {
             if (geminiRes.ok) {
               const data = await geminiRes.json();
               const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-              if (reply) return Response.json({ reply, provider: "gemini" }, { status: 200 });
+              if (reply) return jsonWithCors({ reply, provider: "gemini" }, 200);
             } else {
               errors.push(`Gemini HTTP ${geminiRes.status}`);
             }
@@ -1039,7 +1064,7 @@ export default {
                 : String(rawCf).trim();
 
               if (cfReply && cfReply !== "{}") {
-                return Response.json({ reply: cfReply, provider: modelId }, { status: 200 });
+                return jsonWithCors({ reply: cfReply, provider: modelId }, 200);
               }
             } catch (e) {
               errors.push(`${modelId}: ${e.message}`);
@@ -1049,12 +1074,12 @@ export default {
           errors.push("Binding env.AI belum terhubung");
         }
 
-        return Response.json(
+        return jsonWithCors(
           { error: errors.join(" | ") || "Layanan AI tidak merespons" },
-          { status: 502 }
+          502
         );
       } catch (err) {
-        return Response.json({ error: err.message }, { status: 500 });
+        return jsonWithCors({ error: err.message }, 500);
       }
     }
 

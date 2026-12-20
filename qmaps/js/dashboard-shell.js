@@ -645,12 +645,12 @@
               </button>
             </div>
 
-            <!-- SYSTEM ARCHITECTURE / GRAPH VIEW (DI BAWAH SIGN-OUT SYSTEM) -->
+            <!-- AUTO-DISCOVERY SYSTEM ARCHITECTURE / GRAPH VIEW (DI BAWAH SIGN-OUT SYSTEM) -->
             <div id="qmapsSpecGraphCard" class="mt-4 border border-slate-300 bg-white rounded-xs overflow-hidden">
               <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#F8FAFC] border-b border-slate-300">
                 <div class="flex items-center gap-2 text-[11.5px] font-extrabold text-[#1E3A5F]">
                   <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px]">▸</span>
-                  <span>System Architecture &amp; Graph View</span>
+                  <span>System Architecture &amp; Live Flow Graph</span>
                 </div>
                 <div class="flex items-center gap-1.5">
                   <div class="inline-flex border border-slate-300 rounded-xs overflow-hidden">
@@ -662,16 +662,18 @@
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-white border-b border-slate-200 text-[10.5px] text-slate-600">
-                <div class="flex items-center gap-4">
-                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#4f8df5] inline-block rounded-[1px]"></span> Table</span>
-                  <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 bg-[#3bc7e8] inline-block rotate-45 rounded-[1px]"></span> Slice</span>
-                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#f97316] inline-block rounded-full"></span> View</span>
+                <div class="flex flex-wrap items-center gap-3.5">
+                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#0ea5e9] inline-block rounded-[2px]"></span> Entry / Boot</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#f59e0b] inline-block rounded-[2px]"></span> Auth &amp; Security</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#10b981] inline-block rounded-full"></span> Backend / Data</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#6366f1] inline-block rounded-[2px]"></span> Core Shell</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 bg-[#475569] inline-block rounded-[2px]"></span> Menu / Module</span>
                 </div>
-                <span class="text-[10px] text-slate-400">Geser node untuk mengatur posisi • Arahkan kursor untuk sorot relasi</span>
+                <span class="text-[10px] text-slate-400">Auto-captured • Geser node • Hover untuk sorot alur</span>
               </div>
 
-              <div id="qmapsSpecGraphWrap" class="relative w-full h-[500px] bg-white overflow-auto">
-                <svg id="qmapsSpecSvg" viewBox="0 0 1100 580" class="w-full min-w-[860px] h-full block select-none">
+              <div id="qmapsSpecGraphWrap" class="relative w-full h-[540px] bg-[#f8fafc] overflow-auto">
+                <svg id="qmapsSpecSvg" viewBox="0 0 1280 620" class="w-full min-w-[980px] h-full block select-none">
                   <defs>
                     <marker id="specArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                       <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
@@ -680,6 +682,19 @@
                       <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7" />
                     </marker>
                   </defs>
+                  <g font-size="10" font-weight="800" fill="#64748b" letter-spacing="1.2">
+                    <text x="110" y="28" text-anchor="middle">1. ENTRY &amp; BOOT</text>
+                    <text x="355" y="28" text-anchor="middle">2. AUTH &amp; BIOMETRIC</text>
+                    <text x="625" y="28" text-anchor="middle">3. BACKEND &amp; DATA</text>
+                    <text x="885" y="28" text-anchor="middle">4. CORE SHELL</text>
+                    <text x="1150" y="28" text-anchor="middle">5. MENU &amp; MODULES</text>
+                  </g>
+                  <g stroke="#e2e8f0" stroke-dasharray="4 4">
+                    <line x1="232" y1="38" x2="232" y2="100%" />
+                    <line x1="490" y1="38" x2="490" y2="100%" />
+                    <line x1="755" y1="38" x2="755" y2="100%" />
+                    <line x1="1015" y1="38" x2="1015" y2="100%" />
+                  </g>
                   <g id="qmapsSpecEdges"></g>
                   <g id="qmapsSpecNodes"></g>
                 </svg>
@@ -793,66 +808,241 @@
   `;
 
   // =========================================================================
-  // SYSTEM ARCHITECTURE GRAPH VIEW (INTERACTIVE SVG)
+  // AUTO-DISCOVERY Q-MAPS SYSTEM FLOW & ARCHITECTURE GRAPH (REAL-TIME)
+  // Otomatis menangkap: Menu Sidebar, Lazy JS Modules, Endpoint Fetch, & Storage
   // =========================================================================
-  const SPEC_INITIAL_NODES = [
-    // Tables (blue square)
-    { id: 'Lvl',              type: 'table', x: 520, y: 72 },
-    { id: 'Form Responses 1', type: 'table', x: 645, y: 215 },
-    { id: 'Interface',        type: 'table', x: 115, y: 270 },
-    { id: 'Callsheet',        type: 'table', x: 355, y: 318 },
-    { id: 'Search',           type: 'table', x: 430, y: 292 },
-    { id: 'Dropdown',         type: 'table', x: 785, y: 318 },
-    { id: 'Redemption',       type: 'table', x: 155, y: 378 },
-    { id: 'Cust',             type: 'table', x: 245, y: 412 },
-    { id: 'Spin',             type: 'table', x: 510, y: 405 },
-    { id: 'Stockprogram',     type: 'table', x: 225, y: 525 },
+  const SPEC_STORAGE_KEY = 'qmaps_auto_flow_graph_v1';
 
-    // Slices (cyan diamond)
-    { id: 'Programslicefilter',   type: 'slice', x: 655, y: 118 },
-    { id: 'Callsheetslice',       type: 'slice', x: 345, y: 162 },
-    { id: 'Progressbarcallsheet', type: 'slice', x: 315, y: 215 },
-    { id: 'Menuinterface',        type: 'slice', x: 235, y: 300 },
-    { id: 'Dropdownslice',        type: 'slice', x: 660, y: 332 },
-    { id: 'Search Callsheet',     type: 'slice', x: 530, y: 345 },
-    { id: 'Search Datum',         type: 'slice', x: 380, y: 405 },
-    { id: 'Kppinspection',        type: 'slice', x: 425, y: 408 },
-    { id: 'Spinslice',            type: 'slice', x: 615, y: 465 },
-    { id: 'Customer Datum',       type: 'slice', x: 315, y: 492 },
+  const SPEC_TYPE_META = {
+    entry:   { color: '#0ea5e9', label: 'Entry / Boot',    col: 0 },
+    auth:    { color: '#f59e0b', label: 'Auth & Security', col: 1 },
+    backend: { color: '#10b981', label: 'Backend / Data',  col: 2 },
+    core:    { color: '#6366f1', label: 'Core Shell',      col: 3 },
+    module:  { color: '#475569', label: 'Menu / Module',   col: 4 }
+  };
 
-    // View (orange circle)
-    { id: 'View', type: 'view', x: 415, y: 132 }
-  ];
-
-  const SPEC_EDGES = [
-    { from: 'Lvl',                  to: 'View' },
-    { from: 'Programslicefilter',   to: 'Form Responses 1' },
-    { from: 'Interface',            to: 'Menuinterface', label: 'can be made of' },
-    { from: 'Menuinterface',        to: 'Redemption',    label: 'can be made of' },
-    { from: 'Menuinterface',        to: 'Callsheet',     label: 'can have many' },
-    { from: 'Callsheetslice',       to: 'Callsheet' },
-    { from: 'Progressbarcallsheet', to: 'Callsheet' },
-    { from: 'Callsheetslice',       to: 'Search' },
-    { from: 'Search',               to: 'Search Callsheet' },
-    { from: 'Search',               to: 'Search Datum' },
-    { from: 'Callsheet',            to: 'Kppinspection' },
-    { from: 'Cust',                 to: 'Customer Datum' },
-    { from: 'Customer Datum',       to: 'Stockprogram' },
-    { from: 'Dropdown',             to: 'Dropdownslice' },
-    { from: 'Spin',                 to: 'Spinslice' }
-  ];
-
-  let specNodes = SPEC_INITIAL_NODES.map(n => ({ ...n }));
+  let specNodes = [];
+  let specEdges = [];
   let specDragging = null;
   let specActiveNodeId = null;
   let specListenersBound = false;
+  let specHooksInstalled = false;
+
+  function loadCapturedFlowStore() {
+    try {
+      const raw = localStorage.getItem(SPEC_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+    return { nodes: {}, edges: {}, hits: {} };
+  }
+
+  function saveCapturedFlowStore(store) {
+    try {
+      localStorage.setItem(SPEC_STORAGE_KEY, JSON.stringify(store));
+    } catch (_) {}
+  }
+
+  function registerFlowNode(id, title, sub, type) {
+    const store = loadCapturedFlowStore();
+    const prev = store.nodes[id];
+    store.nodes[id] = {
+      id,
+      title: title || (prev && prev.title) || id,
+      sub: sub || (prev && prev.sub) || '',
+      type: type || (prev && prev.type) || 'module',
+      updatedAt: Date.now()
+    };
+    store.hits[id] = (store.hits[id] || 0) + 1;
+    saveCapturedFlowStore(store);
+  }
+
+  function registerFlowEdge(from, to, label = '') {
+    if (!from || !to || from === to) return;
+    const store = loadCapturedFlowStore();
+    const key = `${from}__${to}`;
+    store.edges[key] = { from, to, label: label || (store.edges[key] && store.edges[key].label) || '' };
+    saveCapturedFlowStore(store);
+  }
+
+  function normalizeScriptId(src) {
+    const clean = String(src || '').split('?')[0].split('/').pop() || 'script.js';
+    return 'js_' + clean.replace(/[^a-zA-Z0-9_]/g, '_');
+  }
+
+  function classifyScriptType(fileName) {
+    const f = fileName.toLowerCase();
+    if (f.includes('boot') || f.includes('index')) return 'entry';
+    if (f.includes('face') || f.includes('auth') || f.includes('perm')) return 'auth';
+    if (f.includes('dashboard-shell') || f.includes('gps-tracker') || f.includes('assistant')) return 'core';
+    return 'module';
+  }
+
+  function normalizeApiEndpoint(urlStr) {
+    try {
+      const u = new URL(urlStr, window.location.href);
+      if (u.hostname.includes('docs.google.com') && u.pathname.includes('/spreadsheets/')) {
+        const sheet = u.searchParams.get('sheet') || 'Sheet';
+        return { id: `api_sheet_${sheet}`, title: `GSheet: ${sheet}`, sub: 'Google Visualization JSON', type: 'backend' };
+      }
+      if (u.hostname.includes('script.google.com')) {
+        return { id: 'api_gas', title: 'Apps Script API', sub: u.hostname, type: 'backend' };
+      }
+      if (u.pathname.startsWith('/api/')) {
+        const cleanPath = u.pathname.replace(/\/+$/, '');
+        return { id: `api_${cleanPath.replace(/[^a-zA-Z0-9]/g, '_')}`, title: cleanPath, sub: u.hostname, type: 'backend' };
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function installQmapsFlowHooks() {
+    if (specHooksInstalled) return;
+    specHooksInstalled = true;
+
+    if (typeof window.loadExternalScriptOnce === 'function' && !window.loadExternalScriptOnce.__qmapsHooked) {
+      const origLoad = window.loadExternalScriptOnce;
+      const wrappedLoad = function (src) {
+        try {
+          const clean = String(src || '').split('?')[0].split('/').pop();
+          const nid = normalizeScriptId(src);
+          const ntype = classifyScriptType(clean);
+          registerFlowNode(nid, clean, 'Lazy-loaded JS module', ntype);
+          if (ntype === 'module') registerFlowEdge('dash_shell', nid, 'load');
+          else if (ntype === 'auth') registerFlowEdge('nik_check', nid, 'load');
+          else if (ntype === 'core' && nid !== 'js_dashboard_shell_js') registerFlowEdge('index_html', nid, 'init');
+          if (document.getElementById('qmapsSpecSvg')) rebuildAndRenderSpecGraph();
+        } catch (_) {}
+        return origLoad.apply(this, arguments);
+      };
+      wrappedLoad.__qmapsHooked = true;
+      window.loadExternalScriptOnce = wrappedLoad;
+    }
+
+    if (typeof window.fetch === 'function' && !window.fetch.__qmapsHooked) {
+      const origFetch = window.fetch;
+      const wrappedFetch = function (input, init) {
+        try {
+          const url = typeof input === 'string' ? input : (input && input.url) || '';
+          const method = (init && init.method ? init.method : 'GET').toUpperCase();
+          const meta = normalizeApiEndpoint(url);
+          if (meta) {
+            registerFlowNode(meta.id, meta.title, `${method} • ${meta.sub}`, 'backend');
+            const caller = document.getElementById('appShell')?.classList.contains('hidden') ? 'auth_flow' : 'dash_shell';
+            registerFlowEdge(caller, meta.id, method);
+            if (document.getElementById('qmapsSpecSvg')) rebuildAndRenderSpecGraph();
+          }
+        } catch (_) {}
+        return origFetch.apply(this, arguments);
+      };
+      wrappedFetch.__qmapsHooked = true;
+      window.fetch = wrappedFetch;
+    }
+  }
+
+  function scanLiveQmapsSystemFlow() {
+    registerFlowNode('index_html', 'index.html', 'Entry & Auto-Fullscreen', 'entry');
+    if (document.getElementById('qmapsPermGate') || typeof window.startQmapsInitialBootLoader === 'function') {
+      registerFlowNode('boot_cine', 'boot-cinematic.js', 'Intro • Audio • Verify Bar', 'entry');
+      registerFlowEdge('index_html', 'boot_cine', 'boot');
+    }
+    if (document.getElementById('loginForm')) {
+      registerFlowNode('nik_check', 'NIK Validation', 'Input • Status • Voice Error', 'auth');
+      registerFlowNode('auth_flow', 'Biometric Auth', 'Face Match / Enrollment', 'auth');
+      registerFlowEdge('index_html', 'nik_check', 'login');
+      registerFlowEdge('nik_check', 'auth_flow', 'valid');
+      registerFlowEdge('auth_flow', 'dash_shell', 'granted');
+    }
+    if (document.getElementById('appShell')) {
+      registerFlowNode('dash_shell', 'dashboard-shell.js', 'Sidebar • Tabs • Audio UI', 'core');
+      registerFlowEdge('index_html', 'dash_shell', 'mount');
+    }
+
+    const qKeys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('qmaps_') && k !== SPEC_STORAGE_KEY) qKeys.push(k);
+    }
+    if (qKeys.length > 0) {
+      registerFlowNode('local_store', 'localStorage', `${qKeys.length} keys aktif`, 'backend');
+      registerFlowEdge('local_store', 'dash_shell', 'restore');
+    }
+
+    document.querySelectorAll('script[src]').forEach(s => {
+      const src = s.getAttribute('src') || '';
+      if (!src.includes('js/')) return;
+      const clean = src.split('?')[0].split('/').pop();
+      const nid = normalizeScriptId(src);
+      const ntype = classifyScriptType(clean);
+      registerFlowNode(nid, clean, 'Active DOM script', ntype);
+      if (ntype === 'module') registerFlowEdge('dash_shell', nid, 'script');
+    });
+
+    document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
+      const leafKey = btn.getAttribute('data-sidebar-leaf') || '';
+      const label = (btn.innerText || btn.textContent || leafKey).replace(/[≡📹🎮]/g, '').trim();
+      const onclick = btn.getAttribute('onclick') || '';
+      const fnMatch = onclick.match(/([a-zA-Z0-9_]+)\s*\(/);
+      const fnName = fnMatch ? fnMatch[1] : 'menuAction';
+      if (!leafKey) return;
+      const nid = `menu_${leafKey.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+      registerFlowNode(nid, label, `${fnName}()`, 'module');
+      registerFlowEdge('dash_shell', nid, 'menu');
+    });
+  }
+
+  function buildAutoLayoutGraph() {
+    const store = loadCapturedFlowStore();
+    const allNodes = Object.values(store.nodes);
+    const cols = [[], [], [], [], []];
+
+    allNodes.forEach(n => {
+      const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
+      cols[meta.col].push(n);
+    });
+
+    const colX = [110, 355, 625, 885, 1150];
+    const maxItems = Math.max(1, ...cols.map(c => c.length));
+    const totalHeight = Math.max(620, 90 + maxItems * 72);
+
+    const layoutNodes = [];
+    cols.forEach((group, ci) => {
+      const count = group.length;
+      const usableH = totalHeight - 100;
+      const gap = count > 1 ? Math.min(78, usableH / count) : 0;
+      const startY = count > 1 ? 75 + ((usableH - gap * (count - 1)) / 2) : totalHeight / 2;
+
+      group.forEach((n, idx) => {
+        layoutNodes.push({
+          ...n,
+          x: colX[ci],
+          y: Math.round(startY + idx * gap),
+          hits: store.hits[n.id] || 0
+        });
+      });
+    });
+
+    const validIds = new Set(layoutNodes.map(n => n.id));
+    const layoutEdges = Object.values(store.edges).filter(e => validIds.has(e.from) && validIds.has(e.to));
+
+    return { nodes: layoutNodes, edges: layoutEdges, totalHeight };
+  }
+
+  function rebuildAndRenderSpecGraph() {
+    const built = buildAutoLayoutGraph();
+    specNodes = built.nodes;
+    specEdges = built.edges;
+    const svg = document.getElementById('qmapsSpecSvg');
+    if (svg) svg.setAttribute('viewBox', `0 0 1280 ${built.totalHeight}`);
+    renderQmapsSpecGraph();
+  }
 
   function getSpecNode(id) {
     return specNodes.find(n => n.id === id);
-  }
-
-  function getSpecRadius(type) {
-    return type === 'table' ? 24 : type === 'slice' ? 23 : 22;
   }
 
   function renderQmapsSpecGraph() {
@@ -864,29 +1054,36 @@
     edgesG.innerHTML = '';
     nodesG.innerHTML = '';
 
-    SPEC_EDGES.forEach(e => {
+    specEdges.forEach(e => {
       const a = getSpecNode(e.from);
       const b = getSpecNode(e.to);
       if (!a || !b) return;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const padA = getSpecRadius(a.type) + 4;
-      const padB = getSpecRadius(b.type) + 6;
-      const x1 = a.x + (dx / dist) * padA;
-      const y1 = a.y + (dy / dist) * padA;
-      const x2 = b.x - (dx / dist) * padB;
-      const y2 = b.y - (dy / dist) * padB;
 
       const isActive = specActiveNodeId && (e.from === specActiveNodeId || e.to === specActiveNodeId);
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('x1', x1); line.setAttribute('y1', y1);
-      line.setAttribute('x2', x2); line.setAttribute('y2', y2);
-      line.setAttribute('stroke', isActive ? '#0284c7' : '#94a3b8');
-      line.setAttribute('stroke-width', isActive ? '2.1' : '1.15');
-      line.setAttribute('opacity', specActiveNodeId && !isActive ? '0.22' : '1');
-      line.setAttribute('marker-end', isActive ? 'url(#specArrowActive)' : 'url(#specArrow)');
-      edgesG.appendChild(line);
+      const hw = 82;
+      const hh = 24;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const useHorizontal = Math.abs(dx) >= Math.abs(dy);
+
+      const x1 = useHorizontal ? a.x + Math.sign(dx) * hw : a.x;
+      const y1 = useHorizontal ? a.y : a.y + Math.sign(dy) * hh;
+      const x2 = useHorizontal ? b.x - Math.sign(dx) * (hw + 4) : b.x;
+      const y2 = useHorizontal ? b.y : b.y - Math.sign(dy) * (hh + 4);
+
+      const cx1 = useHorizontal ? x1 + (x2 - x1) * 0.45 : x1;
+      const cy1 = useHorizontal ? y1 : y1 + (y2 - y1) * 0.45;
+      const cx2 = useHorizontal ? x2 - (x2 - x1) * 0.45 : x2;
+      const cy2 = useHorizontal ? y2 : y2 - (y2 - y1) * 0.45;
+
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', isActive ? '#0284c7' : '#94a3b8');
+      path.setAttribute('stroke-width', isActive ? '2.2' : '1.15');
+      path.setAttribute('opacity', specActiveNodeId && !isActive ? '0.14' : '0.85');
+      path.setAttribute('marker-end', isActive ? 'url(#specArrowActive)' : 'url(#specArrow)');
+      edgesG.appendChild(path);
 
       if (e.label) {
         const mx = (x1 + x2) / 2;
@@ -895,51 +1092,62 @@
         txt.setAttribute('x', mx);
         txt.setAttribute('y', my);
         txt.setAttribute('text-anchor', 'middle');
-        txt.setAttribute('font-size', '9');
+        txt.setAttribute('font-size', '8');
+        txt.setAttribute('font-weight', isActive ? '700' : '500');
         txt.setAttribute('fill', isActive ? '#0369a1' : '#64748b');
-        txt.setAttribute('opacity', specActiveNodeId && !isActive ? '0.2' : '1');
+        txt.setAttribute('opacity', specActiveNodeId && !isActive ? '0.12' : '0.9');
         txt.textContent = e.label;
         edgesG.appendChild(txt);
       }
     });
 
     specNodes.forEach(n => {
+      const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       g.setAttribute('transform', `translate(${n.x},${n.y})`);
       g.style.cursor = 'grab';
 
-      const connected = !specActiveNodeId || n.id === specActiveNodeId || SPEC_EDGES.some(e =>
+      const connected = !specActiveNodeId || n.id === specActiveNodeId || specEdges.some(e =>
         (e.from === specActiveNodeId && e.to === n.id) || (e.to === specActiveNodeId && e.from === n.id)
       );
-      g.setAttribute('opacity', connected ? '1' : '0.28');
+      g.setAttribute('opacity', connected ? '1' : '0.26');
 
-      let shape;
-      if (n.type === 'table') {
-        shape = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        shape.setAttribute('x', -21); shape.setAttribute('y', -21);
-        shape.setAttribute('width', 42); shape.setAttribute('height', 42);
-        shape.setAttribute('fill', '#4f8df5');
-      } else if (n.type === 'slice') {
-        shape = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-        shape.setAttribute('points', '0,-24 24,0 0,24 -24,0');
-        shape.setAttribute('fill', '#3bc7e8');
-      } else {
-        shape = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        shape.setAttribute('r', 22);
-        shape.setAttribute('fill', '#f97316');
-      }
-      shape.setAttribute('stroke', specActiveNodeId === n.id ? '#0f172a' : 'transparent');
-      shape.setAttribute('stroke-width', '2');
-      g.appendChild(shape);
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', -82);
+      rect.setAttribute('y', -24);
+      rect.setAttribute('width', 164);
+      rect.setAttribute('height', 48);
+      rect.setAttribute('rx', n.type === 'backend' ? 12 : 6);
+      rect.setAttribute('fill', '#ffffff');
+      rect.setAttribute('stroke', specActiveNodeId === n.id ? '#0f172a' : meta.color);
+      rect.setAttribute('stroke-width', specActiveNodeId === n.id ? '2.4' : '1.5');
+      g.appendChild(rect);
 
-      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      label.setAttribute('y', n.type === 'slice' ? 35 : 33);
-      label.setAttribute('text-anchor', 'middle');
-      label.setAttribute('font-size', '9.5');
-      label.setAttribute('font-weight', specActiveNodeId === n.id ? '700' : '500');
-      label.setAttribute('fill', '#334155');
-      label.textContent = n.id;
-      g.appendChild(label);
+      const bar = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      bar.setAttribute('x', -82);
+      bar.setAttribute('y', -24);
+      bar.setAttribute('width', 6);
+      bar.setAttribute('height', 48);
+      bar.setAttribute('rx', 3);
+      bar.setAttribute('fill', meta.color);
+      g.appendChild(bar);
+
+      const t1 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t1.setAttribute('x', -69);
+      t1.setAttribute('y', -4);
+      t1.setAttribute('font-size', '10');
+      t1.setAttribute('font-weight', '800');
+      t1.setAttribute('fill', '#0f172a');
+      t1.textContent = (n.title || '').length > 22 ? n.title.slice(0, 21) + '…' : n.title;
+      g.appendChild(t1);
+
+      const t2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t2.setAttribute('x', -69);
+      t2.setAttribute('y', 12);
+      t2.setAttribute('font-size', '8.2');
+      t2.setAttribute('fill', '#64748b');
+      t2.textContent = (n.sub || '').length > 26 ? n.sub.slice(0, 25) + '…' : n.sub;
+      g.appendChild(t2);
 
       g.addEventListener('pointerenter', () => { if (!specDragging) { specActiveNodeId = n.id; renderQmapsSpecGraph(); } });
       g.addEventListener('pointerleave', () => { if (!specDragging) { specActiveNodeId = null; renderQmapsSpecGraph(); } });
@@ -959,14 +1167,17 @@
     });
 
     const tbody = document.getElementById('qmapsSpecListBody');
-    if (tbody && !tbody.children.length) {
+    if (tbody) {
       tbody.innerHTML = specNodes.map(n => {
-        const out = SPEC_EDGES.filter(e => e.from === n.id).map(e => e.to).join(', ') || '—';
-        const badgeColor = n.type === 'table' ? '#4f8df5' : n.type === 'slice' ? '#3bc7e8' : '#f97316';
+        const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
+        const out = specEdges
+          .filter(e => e.from === n.id)
+          .map(e => (getSpecNode(e.to) || { title: e.to }).title)
+          .join(', ') || '—';
         return `<tr>
-          <td class="px-2.5 py-1.5 border border-slate-200 font-bold text-slate-800">${n.id}</td>
+          <td class="px-2.5 py-1.5 border border-slate-200 font-bold text-slate-800">${n.title} <div class="text-[9.5px] font-normal text-slate-500">${n.sub}</div></td>
           <td class="px-2.5 py-1.5 border border-slate-200">
-            <span style="background:${badgeColor};" class="inline-block px-2 py-0.5 rounded-[3px] text-white text-[10px] font-bold uppercase">${n.type}</span>
+            <span style="background:${meta.color};" class="inline-block px-2 py-0.5 rounded-[3px] text-white text-[10px] font-bold uppercase">${meta.label}</span>
           </td>
           <td class="px-2.5 py-1.5 border border-slate-200 text-slate-600">${out}</td>
         </tr>`;
@@ -978,6 +1189,10 @@
     if (specListenersBound) return;
     specListenersBound = true;
 
+    installQmapsFlowHooks();
+    scanLiveQmapsSystemFlow();
+    rebuildAndRenderSpecGraph();
+
     window.addEventListener('pointermove', (ev) => {
       if (!specDragging) return;
       const svg = document.getElementById('qmapsSpecSvg');
@@ -987,8 +1202,8 @@
       const pt = svg.createSVGPoint();
       pt.x = ev.clientX; pt.y = ev.clientY;
       const loc = pt.matrixTransform(ctm.inverse());
-      specDragging.node.x = Math.max(40, Math.min(1060, loc.x - specDragging.ox));
-      specDragging.node.y = Math.max(35, Math.min(540, loc.y - specDragging.oy));
+      specDragging.node.x = Math.max(90, Math.min(1190, loc.x - specDragging.ox));
+      specDragging.node.y = Math.max(55, Math.min(1200, loc.y - specDragging.oy));
       renderQmapsSpecGraph();
     });
 
@@ -1002,9 +1217,9 @@
   }
 
   window.resetQmapsSpecGraph = function () {
-    specNodes = SPEC_INITIAL_NODES.map(n => ({ ...n }));
-    specActiveNodeId = null;
-    renderQmapsSpecGraph();
+    localStorage.removeItem(SPEC_STORAGE_KEY);
+    scanLiveQmapsSystemFlow();
+    rebuildAndRenderSpecGraph();
   };
 
   window.toggleQmapsSpecMode = function (mode) {
@@ -1094,7 +1309,7 @@
   // =========================================================================
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612200946');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612200807');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -1104,7 +1319,7 @@
     window.hideAllWorkspaceSections();
     const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
     if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
-    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612200946');
+    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612200807');
     if (typeof window.__mountDepStockStatusImpl === 'function') {
       await window.__mountDepStockStatusImpl();
     }
@@ -1112,7 +1327,7 @@
 
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612200946');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612200807');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -1120,7 +1335,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612200946');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612200807');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -1128,7 +1343,7 @@
 
   window.openCmEcReportView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612200946');
+    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612200807');
     if (typeof window.mountCmEcReportView === 'function') {
       await window.mountCmEcReportView();
     }
@@ -1136,7 +1351,7 @@
 
   window.openSummaryReportDbView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612200946');
+    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612200807');
     if (typeof window.mountSummaryReportDbView === 'function') {
       await window.mountSummaryReportDbView();
     }
@@ -1144,7 +1359,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612200946');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612200807');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -1152,7 +1367,7 @@
 
   window.openWorkforceSimView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612200946');
+    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612200807');
     if (typeof window.mountWorkforceSimView === 'function') {
       await window.mountWorkforceSimView();
     }
@@ -1160,7 +1375,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612200946');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612200807');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -1237,7 +1452,8 @@
       }
     } else if (tabName === 'profile') {
       if (typeof loadAndRenderOrgChart === 'function') loadAndRenderOrgChart();
-      renderQmapsSpecGraph();
+      scanLiveQmapsSystemFlow();
+      rebuildAndRenderSpecGraph();
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1254,9 +1470,8 @@
     const mountRoot = document.getElementById('dashboardMountRoot') || document.body;
     mountRoot.insertAdjacentHTML('beforeend', DASHBOARD_HTML);
 
-    // Inisialisasi Graph View di bawah tombol SIGN-OUT SYSTEM
+    // Pasang auto-discovery hooks & render graph flow aktual Q-MAPS
     bindQmapsSpecGraphListeners();
-    renderQmapsSpecGraph();
 
     // Lepaskan lapisan boot loader setelah dashboard selesai dipasang
     setTimeout(releaseStuckBootOverlay, 350);
@@ -1331,7 +1546,7 @@
 
     // Aktifkan Generative AI Command Assistant di Portal Q-MAPS
     if (typeof window.loadExternalScriptOnce === 'function') {
-      window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612200946');
+      window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612200807');
     }
   };
 })();

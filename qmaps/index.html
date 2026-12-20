@@ -320,19 +320,21 @@
     }
 
     // =========================================================================
-    // LOGIN INTRO AUDIO & LEDAKAN FULLSCREEN BIRU-MERAH (SMOOTH + RONTOK PERLAHAN)
+    // LOGIN INTRO AUDIO & LEDAKAN FULLSCREEN BIRU-MERAH (EXPLOSION -> RISE-UP)
     // =========================================================================
     (function setupLoginCelebration() {
       const SLOGAN = 'Rise up, game on! One month, one billion!';
       let rafId = null;
       let fadeTimer = null;
       let pollTimer = null;
+      let riseUpDelayTimer = null;
       let burstTimers = [];
       let introAlreadyTriggered = false;
       let bootFinished = false;
       let mp3Failed = false;
       let soundActive = false;
       let audioUnlockedListenerAdded = false;
+      let sfxCtx = null;
 
       const getLoginScreen = () => document.getElementById('loginScreen');
 
@@ -380,6 +382,93 @@
         const mp3Playing = audio && !audio.paused && !audio.ended;
         return Boolean(soundActive || mp3Playing || isSystemSpeaking());
       };
+
+      // Efek Suara Ledakan Gebyar Semarak Selebrasi (Web Audio API)
+      function playCelebrationExplosion() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return false;
+          if (!sfxCtx) sfxCtx = new AudioCtx();
+          if (sfxCtx.state === 'suspended') {
+            sfxCtx.resume().catch(() => {});
+          }
+
+          const now = sfxCtx.currentTime;
+          const master = sfxCtx.createGain();
+          master.gain.setValueAtTime(0.95, now);
+          master.connect(sfxCtx.destination);
+
+          // 1. Sub-bass Boom (dentuman pembuka "DUARRR!")
+          const boom = sfxCtx.createOscillator();
+          const boomGain = sfxCtx.createGain();
+          boom.type = 'sine';
+          boom.frequency.setValueAtTime(150, now);
+          boom.frequency.exponentialRampToValueAtTime(34, now + 0.55);
+          boomGain.gain.setValueAtTime(0.001, now);
+          boomGain.gain.linearRampToValueAtTime(0.95, now + 0.015);
+          boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+          boom.connect(boomGain).connect(master);
+          boom.start(now);
+          boom.stop(now + 0.75);
+
+          // 2. Noise Blast (suara letusan kembang api & confetti)
+          const bufferSize = Math.floor(sfxCtx.sampleRate * 1.1);
+          const noiseBuffer = sfxCtx.createBuffer(1, bufferSize, sfxCtx.sampleRate);
+          const output = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            output[i] = Math.random() * 2 - 1;
+          }
+          const noise = sfxCtx.createBufferSource();
+          noise.buffer = noiseBuffer;
+          const filter = sfxCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(4200, now);
+          filter.frequency.exponentialRampToValueAtTime(280, now + 0.95);
+          const noiseGain = sfxCtx.createGain();
+          noiseGain.gain.setValueAtTime(0.001, now);
+          noiseGain.gain.linearRampToValueAtTime(0.75, now + 0.02);
+          noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+          noise.connect(filter).connect(noiseGain).connect(master);
+          noise.start(now);
+          noise.stop(now + 1.1);
+
+          // 3. Percikan Crackle (kembang api meletup susulan)
+          for (let i = 0; i < 8; i++) {
+            const t = now + 0.16 + i * 0.085 + Math.random() * 0.05;
+            const spark = sfxCtx.createBufferSource();
+            spark.buffer = noiseBuffer;
+            const hp = sfxCtx.createBiquadFilter();
+            hp.type = 'highpass';
+            hp.frequency.setValueAtTime(1900 + Math.random() * 1400, t);
+            const sg = sfxCtx.createGain();
+            sg.gain.setValueAtTime(0.28, t);
+            sg.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+            spark.connect(hp).connect(sg).connect(master);
+            spark.start(t);
+            spark.stop(t + 0.1);
+          }
+
+          // 4. Fanfare Shimmer Chord (nuansa gebyar perayaan C-E-G-C)
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const start = now + 0.08 + idx * 0.055;
+            const osc = sfxCtx.createOscillator();
+            const og = sfxCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, start);
+            og.gain.setValueAtTime(0.001, start);
+            og.gain.linearRampToValueAtTime(0.16, start + 0.03);
+            og.gain.exponentialRampToValueAtTime(0.001, start + 0.95);
+            osc.connect(og).connect(master);
+            osc.start(start);
+            osc.stop(start + 1.0);
+          });
+
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
 
       function speakIntroFallback() {
         if (!('speechSynthesis' in window) || !isLoginVisible()) {
@@ -432,6 +521,24 @@
         }
       }
 
+      function startExplosionThenRiseUp() {
+        if (!isLoginVisible() || isPermGateBlocking()) return;
+        if (riseUpDelayTimer) clearTimeout(riseUpDelayTimer);
+
+        soundActive = true;
+        playCelebrationExplosion();
+
+        // Jeda 950ms agar dentuman ledakan & fanfare selesai dulu sebelum rise-up.mp3 masuk
+        riseUpDelayTimer = setTimeout(() => {
+          riseUpDelayTimer = null;
+          if (isLoginVisible() && !isPermGateBlocking()) {
+            playIntroSound();
+          } else {
+            soundActive = false;
+          }
+        }, 950);
+      }
+
       function clearBurstTimers() {
         burstTimers.forEach(t => clearTimeout(t));
         burstTimers = [];
@@ -468,7 +575,7 @@
         const particles = [];
         let lastSpawnAt = 0;
         const effectStartAt = performance.now();
-        const minDurationMs = 5500;
+        const minDurationMs = 6000;
 
         function createBurst(cx, cy, count, speedMin, speedMax) {
           for (let i = 0; i < count; i++) {
@@ -627,6 +734,7 @@
         soundActive = false;
         clearBurstTimers();
         if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        if (riseUpDelayTimer) { clearTimeout(riseUpDelayTimer); riseUpDelayTimer = null; }
         if (audio) { audio.pause(); audio.currentTime = 0; }
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         if (rafId) cancelAnimationFrame(rafId);
@@ -637,8 +745,8 @@
 
       window.triggerLoginIntroCelebration = function() {
         if (!isLoginVisible()) return;
-        playIntroSound();
         launchBlueRedShatter();
+        startExplosionThenRiseUp();
       };
 
       window.scheduleLoginIntroAfterWelcome = function(extraDelayMs = 450) {
@@ -686,13 +794,16 @@
             pollTimer = null;
 
             launchBlueRedShatter();
-            playIntroSound();
+            startExplosionThenRiseUp();
 
             if (!audioUnlockedListenerAdded) {
               audioUnlockedListenerAdded = true;
               const unlockOnce = () => {
                 if (!isLoginVisible() || isPermGateBlocking()) return;
-                playIntroSound();
+                if (sfxCtx && sfxCtx.state === 'suspended') {
+                  sfxCtx.resume().catch(() => {});
+                }
+                startExplosionThenRiseUp();
               };
               document.addEventListener('pointerdown', unlockOnce, { once: true });
             }
@@ -881,32 +992,50 @@
       }
     }, 1000);
 
-    // Load Data Customers dari Cloudflare D1 (mendukung includeRaw 81 kolom & progress callback)
+    // Load Data Customers dari Cloudflare D1 secara bertahap (mencegah ERR_HTTP2_PROTOCOL_ERROR)
     async function loadCallsheetCustomers(region, notify = false, includeRaw = false, onProgress = null) {
       try {
         const pos = String((state.currentUser && state.currentUser.position) || '').toUpperCase().trim();
         const isAreaMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
         const regionsList = (Array.isArray(state.allowedRegions) && state.allowedRegions.length > 0) ? state.allowedRegions : [region];
-        const d1Params = new URLSearchParams({
-          limit: '10000',
-          includeRaw: includeRaw ? '1' : '0'
-        });
-        if (isAreaMgr) d1Params.set('all', '1');
-        else d1Params.set('regions', regionsList.join(','));
 
-        if (typeof onProgress === 'function') onProgress({ ratio: 0.35 });
-        const d1Response = await fetch(`https://ktng.asia/api/customers?${d1Params.toString()}`);
-        const d1Json = await d1Response.json();
-        if (typeof onProgress === 'function') onProgress({ ratio: 0.9 });
+        const PAGE_SIZE = includeRaw ? 500 : 1500;
+        const MAX_TOTAL = 10000;
+        let offset = 0;
+        let allCustomers = [];
 
-        if (d1Json && d1Json.success && Array.isArray(d1Json.customers)) {
-          state.outlets = d1Json.customers;
+        while (offset < MAX_TOTAL) {
+          const d1Params = new URLSearchParams({
+            limit: String(PAGE_SIZE),
+            offset: String(offset),
+            includeRaw: includeRaw ? '1' : '0'
+          });
+          if (isAreaMgr) d1Params.set('all', '1');
+          else d1Params.set('regions', regionsList.join(','));
+
+          const d1Response = await fetch(`https://ktng.asia/api/customers?${d1Params.toString()}`);
+          if (!d1Response.ok) break;
+          const d1Json = await d1Response.json();
+
+          const batch = (d1Json && d1Json.success && Array.isArray(d1Json.customers)) ? d1Json.customers : [];
+          if (batch.length === 0) break;
+
+          allCustomers = allCustomers.concat(batch);
+          offset += batch.length;
+
+          state.outlets = allCustomers;
           updateCustomerCounters();
-          if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap();
-          if (notify) showToast(`Data D1 diperbarui (${state.outlets.length} outlet)`, 'success');
+          if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+          if (typeof onProgress === 'function') onProgress({ ratio: Math.min(0.95, allCustomers.length / 5000) });
+
+          if (d1Json.hasMore === false || batch.length < PAGE_SIZE) break;
         }
+
+        if (notify) showToast(`Data D1 diperbarui (${state.outlets.length} outlet)`, 'success');
         if (typeof onProgress === 'function') onProgress({ ratio: 1 });
-      } catch (_) {}
+      } catch (err) {
+        console.error('Gagal load customers:', err);
+      }
     }
 
     function updateCustomerCounters() {

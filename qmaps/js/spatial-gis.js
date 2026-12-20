@@ -14,7 +14,7 @@
   }
 
   (async function() {
-    await loadModule('js/gis-spatial-table.js?v=202612201127');
-    await loadModule('js/gis-layer-styling.js?v=202612201127');
+    await loadModule('js/gis-spatial-table.js?v=202612201143');
+    await loadModule('js/gis-layer-styling.js?v=202612201143');
   })();
 })();

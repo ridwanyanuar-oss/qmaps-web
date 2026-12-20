@@ -48,7 +48,7 @@
     { label: 'Chanel', keys: ['ch', 'CH', 'chanel', 'channel', 'M'], width: 48, freeze: true },
     { label: 'Nik Leader', keys: ['nik_leader', 'Nik Leader', 'nikLeader', 'G'], width: 72, freeze: true },
     { label: 'Leader', keys: ['leader', 'Leader', 'H'], width: 112, freeze: true },
-    { label: 'Region', keys: ['region', 'Region', 'D'], width: 54, freeze: true, freezeEnd: true },
+    { label: 'Region', keys: ['region', 'Region', 'D'], width: 58, freeze: true, freezeEnd: true },
     { label: 'Nik Sr', keys: ['nik', 'Nik', 'E'], width: 72 },
     { label: 'Name Sr', keys: ['name', 'Name', 'name_sr', 'F'], width: 132 },
     { label: 'Position', keys: ['position', 'Position', 'C'], width: 92 },
@@ -60,7 +60,8 @@
     { label: 'Login Date', keys: ['login_date', 'Login Date', 'loginDate', 'W'], width: 88 },
     { label: 'Device Registration', keys: ['device_registration', 'Device Registration', 'deviceRegistration', 'X'], width: 118 },
     { label: 'Login Location', keys: ['login_location', 'Login Location', 'loginLocation', 'Y'], width: 118 },
-    { label: 'Profile', keys: ['profile_url', 'Profile', 'profileUrl', 'N'], width: 72 }
+    { label: 'Profile', keys: ['profile_url', 'Profile', 'profileUrl', 'N'], width: 72 },
+    { label: 'Face_Descriptor', keys: ['face_descriptor', 'Face_Descriptor', 'Face Descriptor', 'faceDescriptor'], width: 145 }
   ];
 
   // Hitung offset `left` tiap kolom yang di-freeze (No = 32px)
@@ -71,6 +72,28 @@
       __freezeLeftCursor += col.width;
     }
   });
+
+  // Auto-width kolom Region sesuai teks terpanjang + hitung ulang offset freeze
+  function recalcRegionWidthAndFreezeOffsets(rows) {
+    const regionCol = ORG_TBL_COLS.find(c => c.label === 'Region');
+    if (regionCol && Array.isArray(rows) && rows.length > 0) {
+      let maxLen = 'Region'.length;
+      rows.forEach(r => {
+        const val = readColVal(r, regionCol.keys);
+        if (val && val.length > maxLen) maxLen = val.length;
+      });
+      // ~6.2px per karakter + 14px padding (min 58px, max 220px)
+      regionCol.width = Math.min(220, Math.max(58, Math.ceil(maxLen * 6.2) + 14));
+    }
+
+    let cursor = 32; // Lebar kolom "No" = 32px
+    ORG_TBL_COLS.forEach(col => {
+      if (col.freeze) {
+        col.left = cursor;
+        cursor += col.width;
+      }
+    });
+  }
 
   // =========================================================================
   // AUTO-DISCOVERY KOLOM HAK AKSES DARI SIDEBAR MENU (TANPA HARDCODE)
@@ -1408,6 +1431,7 @@
               <div><label class="block font-bold text-slate-600 mb-0.5">Device Registration</label><input type="text" id="editOrgDeviceReg" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Login Location</label><input type="text" id="editOrgLoginLocation" placeholder="lat, lng" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Profile (URL Foto)</label><input type="text" id="editOrgProfileUrl" placeholder="https://..." class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div class="sm:col-span-2 md:col-span-3"><label class="block font-bold text-slate-600 mb-0.5">Face_Descriptor</label><input type="text" id="editOrgFaceDescriptor" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
             </div>
 
             <!-- Container Dinamis: Scope Data, Account Status & Checklist Hak Akses Menu -->
@@ -1536,7 +1560,8 @@
         sr_whatsapp: readColVal(rowObj, ['Whatsapp', 'whatsapp', 'sr_whatsapp', 'O']),
         login_date: readColVal(rowObj, ['Login Date', 'login_date', 'W']),
         device_registration: readColVal(rowObj, ['Device Registration', 'device_registration', 'X']),
-        login_location: readColVal(rowObj, ['Login Location', 'login_location', 'Y'])
+        login_location: readColVal(rowObj, ['Login Location', 'login_location', 'Y']),
+        face_descriptor: readColVal(rowObj, ['Face_Descriptor', 'Face Descriptor', 'face_descriptor', 'faceDescriptor'])
       });
     }
     return mapped;
@@ -2600,6 +2625,7 @@
 
     try {
       await fetchOrgStructureUsers(true);
+      recalcRegionWidthAndFreezeOffsets(orgTblRaw);
 
       const orgColsWidth = ORG_TBL_COLS.reduce((sum, c) => sum + c.width, 0);
       const accessWidth = accessCols.reduce((sum, c) => sum + c.width, 0);
@@ -2749,7 +2775,8 @@
         const freezeStyle = col.freeze ? `left:${col.left}px;` : '';
         const isLink = col.label === 'Profile' && /^https?:\/\//i.test(val);
         const content = isLink ? `<a href="${val}" target="_blank" onclick="event.stopPropagation(); playOrgWakeupSound();" class="text-blue-600 underline font-semibold">Lihat Foto</a>` : (val || '-');
-        return `<td style="width:${col.width}px;min-width:${col.width}px;max-width:${col.width}px;${freezeStyle}" class="${freezeCls} border-r border-slate-200 truncate ${bgClass}" title="${val || '-'}">${content}</td>`;
+        const extraCls = col.label === 'Face_Descriptor' ? ' font-mono text-[9px]' : '';
+        return `<td style="width:${col.width}px;min-width:${col.width}px;max-width:${col.width}px;${freezeStyle}" class="${freezeCls} border-r border-slate-200 truncate ${bgClass}${extraCls}" title="${val || '-'}">${content}</td>`;
       }).join('');
 
       const nikKey = readColVal(row, ['nik', 'Nik']).replace(/'/g, "\\'");
@@ -2878,6 +2905,7 @@
     document.getElementById('editOrgDeviceReg').value = readColVal(row, ['device_registration', 'Device Registration', 'deviceRegistration']);
     document.getElementById('editOrgLoginLocation').value = readColVal(row, ['login_location', 'Login Location', 'loginLocation']);
     document.getElementById('editOrgProfileUrl').value = readColVal(row, ['profile_url', 'Profile', 'profileUrl']);
+    document.getElementById('editOrgFaceDescriptor').value = readColVal(row, ['face_descriptor', 'Face_Descriptor', 'Face Descriptor', 'faceDescriptor']);
 
     renderEditModalAccessFields(row._perms, posVal);
     document.getElementById('orgEditModal').classList.remove('hidden');
@@ -2915,7 +2943,8 @@
       login_date: document.getElementById('editOrgLoginDate').value.trim(),
       device_registration: document.getElementById('editOrgDeviceReg').value.trim(),
       login_location: document.getElementById('editOrgLoginLocation').value.trim(),
-      profile_url: document.getElementById('editOrgProfileUrl').value.trim()
+      profile_url: document.getElementById('editOrgProfileUrl').value.trim(),
+      face_descriptor: (document.getElementById('editOrgFaceDescriptor')?.value || '').trim()
     };
 
     const updatedPerms = {

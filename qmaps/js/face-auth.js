@@ -8,6 +8,7 @@
   const FACE_API_JS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js';
   const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
   const D1_API_BASE = 'https://ktng.asia/api';
+  const ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027';
   const MATCH_THRESHOLD = 0.45;
 
   // Path langsung ke qmaps/xray-skull.png (sejajar dengan index.html)
@@ -1082,7 +1083,10 @@
         // Simpan face_descriptor langsung ke Cloudflare D1 (POST /api/users/face)
         const savePromise = fetch(`${D1_API_BASE}/users/face`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
+          },
           body: JSON.stringify({
             nik: userRecord.nik,
             face_descriptor: scan.descriptorJson,

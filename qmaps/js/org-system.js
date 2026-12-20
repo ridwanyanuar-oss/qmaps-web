@@ -63,15 +63,119 @@
     { label: 'Profile', keys: ['profile_url', 'Profile', 'profileUrl', 'N'] }
   ];
 
-  const ACCESS_COLS = [
-    { label: 'Scope Data', width: 105 },
-    { label: 'Live Map', width: 72 },
-    { label: 'Cust Inquiry', width: 82 },
-    { label: 'Program View', width: 88 },
-    { label: 'Live CCTV', width: 75 },
-    { label: 'System Mgr', width: 80 },
-    { label: 'Account Status', width: 108 }
-  ];
+  // =========================================================================
+  // AUTO-DISCOVERY KOLOM HAK AKSES DARI SIDEBAR MENU (TANPA HARDCODE)
+  // =========================================================================
+  const LEGACY_LEAF_TO_PERM = {
+    'utama':       { key: 'map',    label: 'Live Map',     width: 78 },
+    'database':    { key: 'cust',   label: 'Cust Inquiry', width: 88 },
+    'salesdetail': { key: 'prog',   label: 'Program View', width: 92 },
+    'cctv-bardi':  { key: 'cctv',   label: 'Live CCTV',    width: 78 },
+    'org-table':   { key: 'sysMgr', label: 'System Mgr',   width: 84 },
+    'user-mgmt':   { key: 'sysMgr', label: 'System Mgr',   width: 84 }
+  };
+
+  function getDynamicMenuAccessCols() {
+    const dynamicCols = [];
+    const seenKeys = new Set();
+
+    document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
+      const leafKey = String(btn.getAttribute('data-sidebar-leaf') || '').trim();
+      // system-arch dikunci khusus NIK 20210005, profile tetap terbuka untuk logout
+      if (!leafKey || leafKey === 'system-arch' || leafKey === 'profile') return;
+
+      const legacy = LEGACY_LEAF_TO_PERM[leafKey];
+      const permKey = legacy ? legacy.key : `menu_${leafKey.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+      if (seenKeys.has(permKey)) return;
+      seenKeys.add(permKey);
+
+      const textSpan = btn.querySelector('span:last-child');
+      const rawLabel = ((textSpan && textSpan.dataset.origLabel) || btn.textContent || leafKey)
+        .replace(/[≡📹🎮◈]/g, '')
+        .trim();
+
+      const label = legacy ? legacy.label : rawLabel;
+      const width = legacy ? legacy.width : Math.min(132, Math.max(82, (label.length * 7) + 22));
+
+      dynamicCols.push({
+        type: 'perm',
+        key: permKey,
+        leafKey,
+        label,
+        width
+      });
+    });
+
+    // Fallback jika sidebar belum sempat ter-mount
+    if (dynamicCols.length === 0) {
+      return [
+        { type: 'scope', key: 'scope', label: 'Scope Data', width: 105 },
+        { type: 'perm', key: 'map', leafKey: 'utama', label: 'Live Map', width: 78 },
+        { type: 'perm', key: 'cust', leafKey: 'database', label: 'Cust Inquiry', width: 88 },
+        { type: 'perm', key: 'prog', leafKey: 'salesdetail', label: 'Program View', width: 92 },
+        { type: 'perm', key: 'cctv', leafKey: 'cctv-bardi', label: 'Live CCTV', width: 78 },
+        { type: 'perm', key: 'sysMgr', leafKey: 'org-table', label: 'System Mgr', width: 84 },
+        { type: 'status', key: 'status', label: 'Account Status', width: 108 }
+      ];
+    }
+
+    return [
+      { type: 'scope', key: 'scope', label: 'Scope Data', width: 105 },
+      ...dynamicCols,
+      { type: 'status', key: 'status', label: 'Account Status', width: 108 }
+    ];
+  }
+
+  function getDefaultPermValueForKey(permKey, pos) {
+    const p = String(pos || '').toUpperCase().trim();
+    const isTop = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(p);
+    const isLeader = isTop || p === 'HOD' || p.startsWith('SPV');
+    if (permKey === 'sysMgr') return isTop;
+    if (permKey === 'cctv' || permKey === 'menu_workforcesim') return isLeader;
+    return true;
+  }
+
+  function getDefaultPermsForPos(pos) {
+    const p = String(pos || '').toUpperCase().trim();
+    const isTop = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(p);
+    const isLeader = isTop || p === 'HOD' || p.startsWith('SPV');
+    const perms = {
+      scope: isTop ? 'ALL REGION' : (p === 'HOD' ? 'WH SCOPE' : (isLeader ? 'TEAM REG' : 'OWN REG')),
+      map: true, cust: true, prog: true,
+      cctv: isLeader, sysMgr: isTop, status: 'ACTIVE'
+    };
+    getDynamicMenuAccessCols().forEach(col => {
+      if (col.type === 'perm' && perms[col.key] === undefined) {
+        perms[col.key] = getDefaultPermValueForKey(col.key, p);
+      }
+    });
+    return perms;
+  }
+
+  window.applyCurrentUserAccessControls = function () {
+    let userObj = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : null;
+    if (!userObj) {
+      try { userObj = JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) {}
+    }
+    const nik = String(userObj?.nik || '').trim();
+    if (!nik) return;
+
+    const saved = loadSavedPerms();
+    const userPerms = saved[nik];
+    if (!userPerms) return;
+
+    // Jika bukan mode live config OFF dari System Architecture, terapkan hak akses
+    document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
+      const leafKey = String(btn.getAttribute('data-sidebar-leaf') || '').trim();
+      if (!leafKey || leafKey === 'system-arch' || leafKey === 'profile') return;
+      const legacy = LEGACY_LEAF_TO_PERM[leafKey];
+      const permKey = legacy ? legacy.key : `menu_${leafKey.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+      if (userPerms[permKey] === false) {
+        const li = btn.closest('li') || btn;
+        li.classList.add('hidden');
+      }
+    });
+  };
 
   // =========================================================================
   // 0. SINKRONISASI TEMA DARK / LIGHT OTOMATIS (ORG CHART & USER MGMT TABLE)
@@ -590,7 +694,6 @@
         background-color: #09111F !important;
         border-color: #1E293B !important;
       }
-      /* Header Tabel Dark Mode */
       #tab-org-table[data-qorg-theme="dark"] #orgTblHead,
       html.dark #tab-org-table #orgTblHead {
         background-color: #0F172A !important;
@@ -613,7 +716,6 @@
         background-color: #112240 !important;
         color: #38BDF8 !important;
       }
-      /* Body Tabel Dark Mode */
       #tab-org-table[data-qorg-theme="dark"] #orgTblBody,
       html.dark #tab-org-table #orgTblBody {
         background-color: #09111F !important;
@@ -745,7 +847,6 @@
       .qorg-ribbon-track-3 { animation: qorgPanelGlideRight 26s ease-in-out infinite; will-change: transform; }
       .qorg-ribbon-track-4 { animation: qorgPanelGlideLeft 20s ease-in-out infinite; will-change: transform; }
 
-      /* Top Summary Bar + Direct Leader Highlight: PAS 1 BARIS & TIDAK TERPOTONG */
       .qorg-glass-summary-bar {
         position: relative;
         flex-shrink: 0;
@@ -781,7 +882,6 @@
       }
       .qorg-glass-stat-pill .pos-lbl { color: var(--qorg-pill-label); }
 
-      /* Direct Color Highlight Nama Leader */
       .qorg-leader-highlight-pill {
         display: inline-flex;
         align-items: center;
@@ -810,7 +910,6 @@
         border-color: #38BDF8;
       }
 
-      /* Tombol Fullscreen Ukuran Kecil di Pojok Kanan Atas di Bawah Highlight Slide */
       .qorg-mini-fs-btn {
         position: absolute;
         top: 6px;
@@ -840,7 +939,6 @@
         transform: scale(0.95);
       }
 
-      /* Tombol Penggeser Slide Mini di Bagian Paling Bawah di Dalam Layer */
       .qorg-bottom-slide-dock {
         position: absolute;
         bottom: 7px;
@@ -886,7 +984,6 @@
         background: var(--qorg-pill-border);
       }
 
-      /* Viewport Scrollable */
       .qorg-scroll-viewport {
         position: relative;
         z-index: 10;
@@ -908,7 +1005,6 @@
         border-radius: 9999px;
       }
 
-      /* Kotak Pembungkus Skala Eksak */
       .qorg-fit-box {
         position: relative;
         overflow: visible;
@@ -929,7 +1025,6 @@
         animation: qorgFadeIn 0.28s ease both;
       }
 
-      /* Kartu Ringan & Tajam */
       .qorg-crystal-card {
         position: relative;
         display: flex;
@@ -968,7 +1063,6 @@
         background: var(--qorg-drv-card-bg);
       }
 
-      /* Member Row & Container */
       .qorg-member-row-item {
         display: flex;
         align-items: center;
@@ -1203,17 +1297,6 @@
 
   function loadSavedPerms() {
     try { return JSON.parse(localStorage.getItem(PERM_STORAGE_KEY) || '{}'); } catch (_) { return {}; }
-  }
-
-  function getDefaultPermsForPos(pos) {
-    const p = String(pos || '').toUpperCase().trim();
-    const isTop = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(p);
-    const isLeader = isTop || p === 'HOD' || p.startsWith('SPV');
-    return {
-      scope: isTop ? 'ALL REGION' : (p === 'HOD' ? 'WH SCOPE' : (isLeader ? 'TEAM REG' : 'OWN REG')),
-      map: true, cust: true, prog: true,
-      cctv: isLeader, sysMgr: isTop, status: 'ACTIVE'
-    };
   }
 
   function readColVal(row, keys) {
@@ -1475,7 +1558,6 @@
           <b style="color:#FACC15;">${users.length}</b>
         </span>
 
-        <!-- Highlight Nama Leader Compact & Sticky Kanan Agar Tidak Pernah Terpotong -->
         <div id="qorgLeaderHighlightPill" onclick="toggleOrgAutoplayState()"
           title="Klik untuk Play / Pause Autoplay & Backsound (Otomatis jalan lagi setelah 30 detik diam)"
           class="qorg-leader-highlight-pill is-playing">
@@ -2105,12 +2187,10 @@
       <div id="qorgGlassShellRoot" class="qorg-glass-shell" data-qorg-theme="${themeAttr}">
         ${motionBgHtml}
 
-        <!-- Position Summary + Highlight Nama Leader Compact (Tidak Terpotong) -->
         <div class="qorg-glass-summary-bar">
           ${summaryBarHtml}
         </div>
 
-        <!-- Area Viewport Utama dengan Tombol Fullscreen Mini di Kanan Atas & Navigasi Mini di Bawah -->
         <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
           <button type="button" onclick="toggleOrgFullScreen()" title="Full Screen" class="qorg-mini-fs-btn">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -2122,7 +2202,6 @@
             <div id="qorgFitBox" class="qorg-fit-box"></div>
           </div>
 
-          <!-- Tombol Penggeser Slide Mini di Bagian Paling Bawah di Dalam Layer -->
           <div class="qorg-bottom-slide-dock">
             <button type="button" onclick="prevOrgPresentationSlide()" title="Slide Sebelumnya" class="qorg-bottom-slide-btn">◀</button>
             <span class="qorg-bottom-slide-sep"></span>
@@ -2371,7 +2450,7 @@
   };
 
   // =========================================================================
-  // 8. USER MANAGEMENT TABLE ([SYSMA002M1])
+  // 8. USER MANAGEMENT TABLE ([SYSMA002M1]) — KOLOM HAK AKSES DINAMIS
   // =========================================================================
   window.runOrgTableInquiry = async function(notify = true, resetDirty = true) {
     if (notify) playOrgWakeupSound();
@@ -2380,9 +2459,10 @@
     ensureOrgChartStyles();
     bindOrgThemeSyncWatcher();
 
+    const accessCols = getDynamicMenuAccessCols();
     const tbody = document.getElementById('orgTblBody');
     const btn = document.getElementById('orgTblInquiryBtn');
-    const totalColsCount = ORG_TBL_COLS.length + ACCESS_COLS.length + 1;
+    const totalColsCount = ORG_TBL_COLS.length + accessCols.length + 1;
     if (btn) btn.disabled = true;
 
     if (tbody && orgTblRaw.length === 0) {
@@ -2392,7 +2472,7 @@
     try {
       await fetchOrgStructureUsers(true);
 
-      const accessWidth = ACCESS_COLS.reduce((sum, c) => sum + c.width, 0);
+      const accessWidth = accessCols.reduce((sum, c) => sum + c.width, 0);
       const tbl = document.getElementById('orgTblGrid');
       if (tbl) tbl.style.width = `${40 + (ORG_TBL_COLS.length * 125) + accessWidth}px`;
 
@@ -2402,7 +2482,7 @@
           <tr>
             <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
             ${ORG_TBL_COLS.map(c => `<th style="width:125px;min-width:125px;max-width:125px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${c.label}">${c.label}</th>`).join('')}
-            ${ACCESS_COLS.map(c => `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;" class="qorg-access-th border-r border-slate-300 px-2 py-1.5 text-center bg-[#C7D8EA] truncate" title="${c.label}">${c.label}</th>`).join('')}
+            ${accessCols.map(c => `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;" class="qorg-access-th border-r border-slate-300 px-2 py-1.5 text-center bg-[#C7D8EA] truncate" title="${c.label}">${c.label}</th>`).join('')}
           </tr>
         `;
       }
@@ -2480,6 +2560,7 @@
   window.filterOrgTableRows = function(withSound = true) {
     if (withSound) playOrgWakeupSound();
 
+    const accessCols = getDynamicMenuAccessCols();
     const fAmo = (document.getElementById('orgTblFilterAmo')?.value || 'ALL').toUpperCase();
     const fWh = (document.getElementById('orgTblFilterWh')?.value || 'ALL').toUpperCase();
     const fCh = (document.getElementById('orgTblFilterChanel')?.value || 'ALL').toUpperCase();
@@ -2517,12 +2598,14 @@
 
     const tbody = document.getElementById('orgTblBody');
     if (!tbody) return;
-    const totalColsCount = ORG_TBL_COLS.length + ACCESS_COLS.length + 1;
+    const totalColsCount = ORG_TBL_COLS.length + accessCols.length + 1;
 
     if (orgTblFiltered.length === 0) {
       tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-8 text-center text-slate-400">Tidak ada data struktur organisasi yang cocok dengan filter.</td></tr>`;
       return;
     }
+
+    const scopeDataOptions = ['ALL REGION', 'AMO SCOPE', 'WH SCOPE', 'TEAM REG', 'OWN REG'];
 
     tbody.innerHTML = orgTblFiltered.map((row, idx) => {
       const cells = ORG_TBL_COLS.map((col, cIdx) => {
@@ -2534,29 +2617,39 @@
       }).join('');
 
       const nikKey = readColVal(row, ['nik', 'Nik']).replace(/'/g, "\\'");
-      const p = row._perms || getDefaultPermsForPos(readColVal(row, ['position', 'Position']));
+      const posVal = readColVal(row, ['position', 'Position']);
+      const p = row._perms || getDefaultPermsForPos(posVal);
       const isAct = p.status === 'ACTIVE';
-      const curScope = String(p.scope || getDefaultPermsForPos(readColVal(row, ['position', 'Position'])).scope).toUpperCase();
-      const scopeDataOptions = ['ALL REGION', 'AMO SCOPE', 'WH SCOPE', 'TEAM REG', 'OWN REG'];
+      const curScope = String(p.scope || getDefaultPermsForPos(posVal).scope).toUpperCase();
 
-      const accessCells = `
-        <td style="width:105px;min-width:105px;max-width:105px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
-          <select onchange="toggleOrgAccessPerm('${nikKey}','scope',this.value)" class="qorg-scope-select w-full px-1 py-0.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-800 text-[9.5px] font-bold cursor-pointer">
-            ${scopeDataOptions.map(opt => `<option value="${opt}" ${curScope === opt ? 'selected' : ''}>${opt}</option>`).join('')}
-          </select>
-        </td>
-        <td style="width:72px;min-width:72px;max-width:72px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.map ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','map',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
-        <td style="width:82px;min-width:82px;max-width:82px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.cust ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','cust',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
-        <td style="width:88px;min-width:88px;max-width:88px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.prog ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','prog',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
-        <td style="width:75px;min-width:75px;max-width:75px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.cctv ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','cctv',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
-        <td style="width:80px;min-width:80px;max-width:80px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center"><input type="checkbox" ${p.sysMgr ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','sysMgr',this.checked)" class="cursor-pointer accent-[#2B547E]" /></td>
-        <td style="width:108px;min-width:108px;max-width:108px;" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
-          <select onchange="toggleOrgAccessPerm('${nikKey}','status',this.value)" class="${isAct ? 'qorg-status-active bg-emerald-50 border-emerald-300 text-emerald-700' : 'qorg-status-suspended bg-rose-50 border-rose-300 text-rose-700'} px-1.5 py-0.5 rounded-xs border text-[9.5px] font-extrabold cursor-pointer">
-            <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
-            <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
-          </select>
-        </td>
-      `;
+      const accessCells = accessCols.map(col => {
+        const wStyle = `width:${col.width}px;min-width:${col.width}px;max-width:${col.width}px;`;
+        if (col.type === 'scope') {
+          return `
+            <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
+              <select onchange="toggleOrgAccessPerm('${nikKey}','scope',this.value)" class="qorg-scope-select w-full px-1 py-0.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-800 text-[9.5px] font-bold cursor-pointer">
+                ${scopeDataOptions.map(opt => `<option value="${opt}" ${curScope === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+              </select>
+            </td>
+          `;
+        }
+        if (col.type === 'status') {
+          return `
+            <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-1.5 py-1 text-center">
+              <select onchange="toggleOrgAccessPerm('${nikKey}','status',this.value)" class="${isAct ? 'qorg-status-active bg-emerald-50 border-emerald-300 text-emerald-700' : 'qorg-status-suspended bg-rose-50 border-rose-300 text-rose-700'} px-1.5 py-0.5 rounded-xs border text-[9.5px] font-extrabold cursor-pointer">
+                <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
+                <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
+              </select>
+            </td>
+          `;
+        }
+        const checked = p[col.key] !== undefined ? Boolean(p[col.key]) : getDefaultPermValueForKey(col.key, posVal);
+        return `
+          <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 px-2 py-1 text-center">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','${col.key}',this.checked)" class="cursor-pointer accent-[#2B547E]" />
+          </td>
+        `;
+      }).join('');
 
       return `
         <tr ondblclick="openOrgEditModal('${nikKey}')" title="Klik dua kali untuk mengedit data user" class="hover:bg-[#EBF4FF] cursor-pointer select-none">
@@ -2577,13 +2670,21 @@
     if (typeof XLSX === 'undefined' && typeof window.loadExternalScriptOnce === 'function') {
       await window.loadExternalScriptOnce('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js');
     }
+    const accessCols = getDynamicMenuAccessCols();
     const sheetData = [
-      ['No', ...ORG_TBL_COLS.map(c => c.label), 'Scope Data', 'Live Map', 'Cust Inquiry', 'Program View', 'Live CCTV', 'System Mgr', 'Account Status'],
+      ['No', ...ORG_TBL_COLS.map(c => c.label), ...accessCols.map(c => c.label)],
       ...orgTblFiltered.map((row, i) => {
-        const p = row._perms || getDefaultPermsForPos(readColVal(row, ['position', 'Position']));
+        const posVal = readColVal(row, ['position', 'Position']);
+        const p = row._perms || getDefaultPermsForPos(posVal);
         return [
-          i + 1, ...ORG_TBL_COLS.map(c => readColVal(row, c.keys)),
-          p.scope, p.map ? 'YES' : 'NO', p.cust ? 'YES' : 'NO', p.prog ? 'YES' : 'NO', p.cctv ? 'YES' : 'NO', p.sysMgr ? 'YES' : 'NO', p.status
+          i + 1,
+          ...ORG_TBL_COLS.map(c => readColVal(row, c.keys)),
+          ...accessCols.map(col => {
+            if (col.type === 'scope') return p.scope || '';
+            if (col.type === 'status') return p.status || 'ACTIVE';
+            const allowed = p[col.key] !== undefined ? Boolean(p[col.key]) : getDefaultPermValueForKey(col.key, posVal);
+            return allowed ? 'YES' : 'NO';
+          })
         ];
       })
     ];

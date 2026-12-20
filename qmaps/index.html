@@ -135,7 +135,7 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- HALAMAN 1: USER VERIFICATION & AUTO BIOMETRIC (HP: 2FA | PC: FACE)    -->
+  <!-- HALAMAN 1: USER VERIFICATION & AUTO FACE BIOMETRIC CAMERA             -->
   <!-- ===================================================================== -->
   <div id="loginScreen" class="min-h-screen w-full flex flex-col justify-between bg-[#DCE3EB] text-slate-800 font-sans">
     <div class="w-full">
@@ -180,14 +180,14 @@
       <div class="px-4 sm:px-8 -mt-6 relative z-10 w-full">
         <div class="w-full border border-slate-300 rounded-md bg-[#F8FAFC] shadow-lg overflow-hidden">
           <div class="gnis-tab-bar px-4 py-2 flex items-center justify-between text-[11px]">
-            <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span>★</span><span>Sales-Portal &gt; User &amp; Biometric Verification</span></div>
-            <span class="px-2 py-0.5 rounded-xs bg-[#3A5F85] text-white text-[9px] font-bold">BIOMETRIC REQUIRED</span>
+            <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span>★</span><span>Sales-Portal &gt; User &amp; Face Biometric Verification</span></div>
+            <span class="px-2 py-0.5 rounded-xs bg-[#3A5F85] text-white text-[9px] font-bold">FACE ID REQUIRED</span>
           </div>
 
           <form id="loginForm" class="p-5 sm:p-6 space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label class="block text-[10.5px] font-extrabold text-[#2B547E] uppercase mb-1.5">Employee No. / NIK <span class="text-slate-400 font-semibold normal-case">(Wajib untuk registrasi biometrik awal)</span></label>
+                <label class="block text-[10.5px] font-extrabold text-[#2B547E] uppercase mb-1.5">Employee No. / NIK <span class="text-slate-400 font-semibold normal-case">(Wajib untuk registrasi wajah awal)</span></label>
                 <div class="relative">
                   <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#3A5F85]">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" /><path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 118 0v4" /></svg>
@@ -503,7 +503,7 @@
       if (typeof updateUserStatusListSummary === 'function') updateUserStatusListSummary();
     }
 
-    // Login & Auto Biometric Verification Flow (HP: Sidik Jari + Wajah | PC: Wajah X-Ray)
+    // Login & Auto Face Biometric Verification Flow
     const loginUserInput = document.getElementById('loginUserInput');
     const loginPassInput = document.getElementById('loginPassInput');
     const loginSubmitBtn = document.getElementById('loginSubmitBtn');
@@ -515,10 +515,7 @@
     let lastAutoTriggeredNik = '';
 
     async function loadBiometricModules() {
-      await Promise.all([
-        window.loadExternalScriptOnce('js/face-auth.js?v=202612191859'),
-        window.loadExternalScriptOnce('js/fingerprint-auth.js?v=202612191859')
-      ]);
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612191859');
     }
 
     loginPassInput?.addEventListener('input', () => {
@@ -537,7 +534,7 @@
         fallbackToIpNetworkLocation(document.getElementById('loginGpsStatusText'));
       }
 
-      // Otomatis deteksi NIK valid & langsung jalankan biometrik (HP: 2FA | PC: Scan Wajah)
+      // Otomatis deteksi NIK valid & langsung buka kamera wajah saat selesai mengetik (minimal 6 digit)
       if (cleanNik.length >= 6 && cleanNik !== lastAutoTriggeredNik) {
         autoCheckNikTimer = setTimeout(async () => {
           try {
@@ -592,16 +589,9 @@
       }
     };
 
-    // Router Biometrik: HP -> 2FA (Sidik Jari + Wajah) | PC -> Face X-Ray Scan
+    // Buka kamera otomatis sesuai status wajah user (Registrasi Awal vs Verifikasi Wajah)
     async function launchFaceCameraForValidUser(userRecord) {
       if (document.getElementById('qmapsFaceAuthModal')) return;
-
-      if (typeof window.startQmapsBiometricLogin === 'function') {
-        await window.startQmapsBiometricLogin(userRecord.nik, async (verifiedUser) => {
-          await completeAuthenticatedSession(verifiedUser);
-        });
-        return;
-      }
 
       const hasRegisteredFace = Boolean(userRecord.face_descriptor && userRecord.face_descriptor.length > 50);
       if (!hasRegisteredFace) {
@@ -647,7 +637,7 @@
         loginUserInput.value = `${userRecord.region || '-'} • ${userRecord.name || ''}`;
         await launchFaceCameraForValidUser(userRecord);
       } catch (err) {
-        loginErrorBox.textContent = 'Gagal memeriksa data biometrik: ' + (err?.message || err);
+        loginErrorBox.textContent = 'Gagal memeriksa data wajah: ' + (err?.message || err);
         loginErrorBox.classList.remove('hidden');
       } finally {
         loginSubmitBtn.disabled = false;
@@ -656,7 +646,7 @@
       }
     };
 
-    // Penyelesaian Sesi Resmi Setelah Biometrik Lolos Verifikasi / Registrasi
+    // Penyelesaian Sesi Resmi Setelah Wajah Lolos Verifikasi / Registrasi
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
         window.loadExternalScriptOnce('js/gps-tracker.js?v=202612191859'),
@@ -684,7 +674,6 @@
         const d1Session = await resp.json();
         if (d1Session && d1Session.success && d1Session.user) {
           d1Session.user.face_descriptor = verifiedUser.face_descriptor;
-          if (verifiedUser.sidik_jari) d1Session.user.sidik_jari = verifiedUser.sidik_jari;
           if (verifiedUser.profileUrl) d1Session.user.profileUrl = verifiedUser.profileUrl;
           window._pendingValidSession = { sessionData: d1Session, nikVal: verifiedUser.nik };
           window.finishQmapsVerification(true);

@@ -1,6 +1,6 @@
 // =========================================================================
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
-// + FULL-FACE AUTO-ZOOM + DUAL GEO-LOCK (SATELITE GLOBE & STREET ZOOM)
+// + FULL-FACE AUTO-ZOOM + 3D SATELITE GLOBE & OSM STREET ZOOM
 // =========================================================================
 (function () {
   if (window.__QMAPS_FACE_AUTH_LOADED__) return;
@@ -40,7 +40,7 @@
   let targetTx = 0;
   let targetTy = 0;
 
-  // State Dual Geo-Lock Maps (Globe Satelit Kiri & Street Zoom Kanan)
+  // State Dual Geo-Lock Maps (3D Globe Kiri & OSM Street Zoom Kanan)
   let globeMapInstance = null;
   let streetMapInstance = null;
   let geoUpdateTimer = null;
@@ -195,24 +195,31 @@
       }
       .qmaps-geo-globe-wrap {
         position: relative;
-        width: min(190px, 19vw);
-        height: min(190px, 19vw);
-        min-width: 155px;
-        min-height: 155px;
-        border-radius: 9999px;
+        width: min(200px, 20vw);
+        height: min(200px, 20vw);
+        min-width: 160px;
+        min-height: 160px;
+        border-radius: 14px;
         overflow: hidden;
-        border: 2px solid rgba(56, 189, 248, 0.8);
-        box-shadow:
-          0 0 22px rgba(14, 165, 233, 0.45),
-          inset -14px -14px 28px rgba(0, 0, 0, 0.72),
-          inset 10px 10px 24px rgba(125, 211, 252, 0.2);
-        background: #020817;
+        border: 1.5px solid rgba(56, 189, 248, 0.55);
+        background:
+          radial-gradient(circle at 20% 25%, rgba(255,255,255,0.65) 0 1px, transparent 1.5px),
+          radial-gradient(circle at 75% 18%, rgba(255,255,255,0.5) 0 1px, transparent 1.5px),
+          radial-gradient(circle at 82% 72%, rgba(255,255,255,0.6) 0 1px, transparent 1.5px),
+          radial-gradient(circle at 18% 80%, rgba(255,255,255,0.45) 0 1px, transparent 1.5px),
+          radial-gradient(circle at 50% 50%, #0b2447 0%, #020817 65%, #00030a 100%);
+        box-shadow: 0 0 24px rgba(14, 165, 233, 0.28);
+      }
+      .qmaps-geo-globe-wrap canvas {
+        width: 100% !important;
+        height: 100% !important;
+        display: block;
       }
       .qmaps-geo-street-wrap {
         position: relative;
         width: 100%;
-        height: min(190px, 19vw);
-        min-height: 155px;
+        height: min(200px, 20vw);
+        min-height: 160px;
         border-radius: 12px;
         overflow: hidden;
         border: 2px solid rgba(56, 189, 248, 0.75);
@@ -222,17 +229,10 @@
       .qmaps-geo-map-el {
         width: 100%;
         height: 100%;
-        background: #020817;
-      }
-      .qmaps-geo-globe-shade {
-        position: absolute;
-        inset: 0;
-        border-radius: 9999px;
-        pointer-events: none;
-        z-index: 420;
-        background:
-          radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.14) 0%, transparent 45%),
-          radial-gradient(circle at 50% 50%, transparent 56%, rgba(1, 6, 18, 0.88) 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
       }
       .qmaps-geo-crosshair {
         position: absolute;
@@ -494,14 +494,14 @@
           min-width: 145px;
         }
         .qmaps-geo-globe-wrap {
-          width: 112px;
-          height: 112px;
-          min-width: 112px;
-          min-height: 112px;
+          width: 120px;
+          height: 120px;
+          min-width: 120px;
+          min-height: 120px;
         }
         .qmaps-geo-street-wrap {
-          height: 112px;
-          min-height: 112px;
+          height: 120px;
+          min-height: 120px;
         }
       }
     `;
@@ -537,13 +537,11 @@
     const vw = videoEl.videoWidth || 640;
     const vh = videoEl.videoHeight || 480;
 
-    // Skala object-cover pada lingkaran persegi
     const coverScale = Math.max(cw / vw, ch / vh);
     const rw = vw * coverScale;
     const rh = vh * coverScale;
 
     const box = scan.box;
-    // Hitung ukuran penuh wajah + area tengkorak X-Ray
     const skullSpanHeight = box.height * coverScale * 1.18;
     const skullSpanWidth = box.width * coverScale * 1.25;
     const dominantSpan = Math.max(skullSpanHeight, skullSpanWidth);
@@ -551,7 +549,6 @@
     const rawZoom = (Math.min(cw, ch) * TARGET_FULLFACE_RATIO) / Math.max(1, dominantSpan);
     targetZoom = Math.max(AUTO_ZOOM_MIN, Math.min(AUTO_ZOOM_MAX, rawZoom));
 
-    // Titik tengah wajah (X di-mirror, Y naik sedikit agar atas tengkorak tetap utuh)
     const faceCenterX = vw - (box.x + box.width / 2);
     const faceCenterY = box.y + box.height * 0.44;
 
@@ -561,7 +558,6 @@
     const pctX = (offsetX / cw) * 100;
     const pctY = (offsetY / ch) * 100;
 
-    // Batasi pergeseran agar tidak muncul ruang hitam di pinggir lingkaran
     const maxTx = Math.max(0, ((rw * targetZoom - cw) / (2 * cw * targetZoom)) * 100);
     const maxTy = Math.max(0, ((rh * targetZoom - ch) / (2 * ch * targetZoom)) * 100);
 
@@ -594,7 +590,7 @@
   }
 
   // =========================================================================
-  // 0B. DUAL GEO-LOCK PANELS (KIRI: GLOBE SATELIT, KANAN: STREET ZOOM)
+  // 0B. DUAL GEO-LOCK PANELS (KIRI: 3D GLOBE, KANAN: OSM STREET ZOOM)
   // =========================================================================
   function getGeoLockPanelsHtml() {
     return `
@@ -605,9 +601,6 @@
         </div>
         <div class="qmaps-geo-globe-wrap">
           <div id="faGlobeSatMap" class="qmaps-geo-map-el"></div>
-          <div class="qmaps-geo-globe-shade"></div>
-          <div class="qmaps-geo-ping"></div>
-          <div class="qmaps-geo-crosshair"></div>
         </div>
         <div id="faGlobeCoordsText" class="qmaps-geo-coords">Mendeteksi koordinat...</div>
       </div>
@@ -663,7 +656,10 @@
       geoUpdateTimer = null;
     }
     if (globeMapInstance) {
-      try { globeMapInstance.remove(); } catch (_) {}
+      try {
+        if (typeof globeMapInstance._destructor === 'function') globeMapInstance._destructor();
+        else if (typeof globeMapInstance.remove === 'function') globeMapInstance.remove();
+      } catch (_) {}
       globeMapInstance = null;
     }
     if (streetMapInstance) {
@@ -672,9 +668,8 @@
     }
   }
 
-  function initGeoLockMaps() {
+  async function initGeoLockMaps() {
     destroyGeoLockMaps();
-    if (typeof window.L === 'undefined') return;
 
     const globeEl = document.getElementById('faGlobeSatMap');
     const streetEl = document.getElementById('faStreetZoomMap');
@@ -683,47 +678,64 @@
     const coords = resolveCurrentCoords();
     updateGeoLockReadout(coords);
 
+    // 1. KIRI: 3D Globe ala Google Earth (dengan atmosfer biru langit)
     try {
-      globeMapInstance = L.map(globeEl, {
-        center: [coords.lat, coords.lng],
-        zoom: 3,
-        zoomControl: false,
-        attributionControl: false,
-        dragging: false,
-        scrollWheelZoom: false,
-        doubleClickZoom: false,
-        boxZoom: false,
-        keyboard: false,
-        tap: false
-      });
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 18
-      }).addTo(globeMapInstance);
+      if (typeof window.Globe === 'undefined' && typeof window.loadExternalScriptOnce === 'function') {
+        await window.loadExternalScriptOnce('https://unpkg.com/globe.gl@2.35.1/dist/globe.gl.min.js');
+      }
+      if (typeof window.Globe !== 'undefined' && document.getElementById('faGlobeSatMap')) {
+        globeEl.innerHTML = '';
+        const size = Math.min(globeEl.clientWidth || 190, globeEl.clientHeight || 190) || 190;
+        const globe = window.Globe()(globeEl)
+          .width(size)
+          .height(size)
+          .backgroundColor('rgba(0,0,0,0)')
+          .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+          .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+          .showAtmosphere(true)
+          .atmosphereColor('#38bdf8')
+          .atmosphereAltitude(0.24)
+          .ringsData([{ lat: coords.lat, lng: coords.lng, maxR: 8, propagationSpeed: 2.5, repeatPeriod: 1100 }])
+          .ringColor(() => '#34d399')
+          .pointsData([{ lat: coords.lat, lng: coords.lng, size: 0.55, color: '#38bdf8' }])
+          .pointAltitude(0.03)
+          .pointRadius('size')
+          .pointColor('color');
+
+        globe.controls().enableZoom = false;
+        globe.controls().enablePan = false;
+        globe.controls().autoRotate = false;
+        globe.pointOfView({ lat: coords.lat, lng: coords.lng, altitude: 1.9 }, 0);
+        globeMapInstance = globe;
+      }
     } catch (_) {}
 
-    try {
-      streetMapInstance = L.map(streetEl, {
-        center: [coords.lat, coords.lng],
-        zoom: 16,
-        zoomControl: false,
-        attributionControl: false,
-        dragging: false,
-        scrollWheelZoom: false,
-        doubleClickZoom: false,
-        boxZoom: false,
-        keyboard: false,
-        tap: false
-      });
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 19
-      }).addTo(streetMapInstance);
-    } catch (_) {}
+    // 2. KANAN: Street Zoom dengan nama jalan lengkap (OpenStreetMap)
+    if (typeof window.L !== 'undefined') {
+      try {
+        streetMapInstance = L.map(streetEl, {
+          center: [coords.lat, coords.lng],
+          zoom: 16,
+          zoomControl: false,
+          attributionControl: false,
+          dragging: false,
+          scrollWheelZoom: false,
+          doubleClickZoom: false,
+          boxZoom: false,
+          keyboard: false,
+          tap: false
+        });
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19
+        }).addTo(streetMapInstance);
+      } catch (_) {}
 
-    setTimeout(() => {
-      try { globeMapInstance?.invalidateSize(); } catch (_) {}
-      try { streetMapInstance?.invalidateSize(); } catch (_) {}
-    }, 220);
+      setTimeout(() => {
+        try { streetMapInstance?.invalidateSize(); } catch (_) {}
+      }, 220);
+    }
 
+    // Update posisi berkala saat GPS berubah
     geoUpdateTimer = setInterval(() => {
       if (!document.getElementById('qmapsFaceAuthModal')) {
         destroyGeoLockMaps();
@@ -731,9 +743,16 @@
       }
       const nextCoords = resolveCurrentCoords();
       updateGeoLockReadout(nextCoords);
-      try { globeMapInstance?.setView([nextCoords.lat, nextCoords.lng], 3, { animate: false }); } catch (_) {}
+      try {
+        if (globeMapInstance && typeof globeMapInstance.pointOfView === 'function') {
+          globeMapInstance
+            .ringsData([{ lat: nextCoords.lat, lng: nextCoords.lng, maxR: 8, propagationSpeed: 2.5, repeatPeriod: 1100 }])
+            .pointsData([{ lat: nextCoords.lat, lng: nextCoords.lng, size: 0.55, color: '#38bdf8' }])
+            .pointOfView({ lat: nextCoords.lat, lng: nextCoords.lng, altitude: 1.9 }, 600);
+        }
+      } catch (_) {}
       try { streetMapInstance?.setView([nextCoords.lat, nextCoords.lng], 16, { animate: false }); } catch (_) {}
-    }, 2500);
+    }, 3000);
   }
 
   // =========================================================================
@@ -803,7 +822,6 @@
         return;
       }
 
-      // Jalankan animasi auto-zoom & auto-center setiap frame (60fps)
       stepAutoZoomFrame();
 
       const w = canvas.width;
@@ -1115,7 +1133,6 @@
       return;
     }
 
-    // Mirror X agar sesuai dengan video scale-x-[-1]
     const pts = scan.landmarks.map(p => ({ x: vw - p.x, y: p.y }));
     const accent = resultColor || '#38bdf8';
     const boneBright = resultColor ? '#d1fae5' : '#e0f2fe';
@@ -1513,7 +1530,6 @@
           'Your credentials have been verified. Access granted.'
         );
 
-        // Simpan face_descriptor langsung ke Cloudflare D1 (POST /api/users/face)
         const savePromise = fetch(`${D1_API_BASE}/users/face`, {
           method: 'POST',
           headers: {
@@ -1552,7 +1568,7 @@
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL-FACE AUTO-ZOOM + DUAL GEO-LOCK)
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL-FACE AUTO-ZOOM + 3D GLOBE + OSM)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();

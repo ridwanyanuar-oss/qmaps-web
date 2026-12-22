@@ -118,8 +118,6 @@ async function getAllOrgUsers(request, env) {
                region,
                name AS name_sr,
                position,
-               COALESCE(nik_driver, '') AS nik_driver,
-               COALESCE(driver, '') AS driver,
                COALESCE(in_out, '') AS in_out,
                unit,
                whatsapp AS sr_whatsapp,
@@ -181,8 +179,6 @@ async function getAllOrgUsers(request, env) {
           region: String(u.region ?? u.REG ?? u.reg ?? "").trim(),
           name_sr: String(u.name_sr ?? u.name ?? u.nama_sr ?? u["Nama SR"] ?? "").trim(),
           position: String(u.position ?? u.POSITION ?? u.Position ?? "").trim(),
-          nik_driver: String(u.nik_driver ?? u.nikDriver ?? "").trim(),
-          driver: String(u.driver ?? u.DRIVER ?? "").trim(),
           in_out: String(u.in_out ?? u.inOut ?? "").trim(),
           unit: String(u.unit ?? u.UNIT ?? "MOTOR").trim(),
           sr_whatsapp: String(u.sr_whatsapp ?? u.whatsapp ?? u.phone ?? "").trim(),
@@ -633,8 +629,8 @@ var worker_default = {
         }
         const stmt = env.DB.prepare(`
           INSERT INTO org_users
-          (nik, amo, wh, chanel, nik_leader, leader, region, name, position, nik_driver, driver, in_out, unit, whatsapp, login_date, device_registration, login_location, profile_url, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (nik, amo, wh, chanel, nik_leader, leader, region, name, position, in_out, unit, whatsapp, login_date, device_registration, login_location, profile_url, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(nik) DO UPDATE SET
             amo = excluded.amo,
             wh = excluded.wh,
@@ -644,8 +640,6 @@ var worker_default = {
             region = excluded.region,
             name = excluded.name,
             position = excluded.position,
-            nik_driver = excluded.nik_driver,
-            driver = excluded.driver,
             in_out = excluded.in_out,
             unit = excluded.unit,
             whatsapp = excluded.whatsapp,
@@ -666,8 +660,6 @@ var worker_default = {
           String(r.region || ""),
           String(r.name_sr || r.name || ""),
           String(r.position || ""),
-          String(r.nik_driver || ""),
-          String(r.driver || ""),
           String(r.in_out || ""),
           String(r.unit || ""),
           String(r.sr_whatsapp || r.whatsapp || ""),
@@ -843,8 +835,6 @@ var worker_default = {
           wh: u.wh,
           nikLeader: u.nik_leader,
           leader: u.leader,
-          nikDriver: u.nik_driver || "",
-          driver: u.driver || "",
           photoUrl: u.profile_url || "",
           loginDate: u.login_date || "",
           isLoggedIn: String(u.login_date || "").startsWith(todayStr)
@@ -916,8 +906,8 @@ var worker_default = {
         await env.DB.prepare(`
           UPDATE org_users
           SET nik = ?, amo = ?, wh = ?, chanel = ?, nik_leader = ?, leader = ?,
-              region = ?, name = ?, position = ?, nik_driver = ?, driver = ?,
-              in_out = ?, unit = ?, whatsapp = ?, updated_at = CURRENT_TIMESTAMP
+              region = ?, name = ?, position = ?, in_out = ?, unit = ?, whatsapp = ?,
+              updated_at = CURRENT_TIMESTAMP
           WHERE nik = ?
         `).bind(
           newNik,
@@ -929,8 +919,6 @@ var worker_default = {
           String(body.region || "").trim(),
           String(body.name_sr || body.name || "").trim(),
           String(body.position || "").trim(),
-          String(body.nik_driver || "").trim(),
-          String(body.driver || "").trim(),
           String(body.in_out || "").trim(),
           String(body.unit || "").trim(),
           String(body.sr_whatsapp || body.whatsapp || "").trim(),
@@ -959,8 +947,8 @@ var worker_default = {
         const isSup = ["HOD", "SPV-WS", "SPV-RT", "AREA MANAGER", "CHIEF ADMIN", "FMS"].includes(posUpper) ? 1 : 0;
         await env.DB.prepare(`
           INSERT INTO org_users
-          (nik, amo, wh, chanel, nik_leader, leader, region, name, position, nik_driver, driver, in_out, unit, whatsapp, login_date, device_registration, login_location, profile_url, face_descriptor, allowed_regions, is_supervisor_or_above)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', NULL, NULL, ?, ?)
+          (nik, amo, wh, chanel, nik_leader, leader, region, name, position, in_out, unit, whatsapp, login_date, device_registration, login_location, profile_url, face_descriptor, allowed_regions, is_supervisor_or_above)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', NULL, NULL, ?, ?)
         `).bind(
           nik,
           String(body.amo || "").trim(),
@@ -971,8 +959,6 @@ var worker_default = {
           String(body.region || "").trim(),
           String(body.name_sr || body.name || "").trim(),
           String(body.position || "").trim(),
-          String(body.nik_driver || "").trim(),
-          String(body.driver || "").trim(),
           String(body.in_out || "").trim(),
           String(body.unit || "").trim(),
           String(body.sr_whatsapp || body.whatsapp || "").trim(),

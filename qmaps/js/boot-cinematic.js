@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + FULL-WIDTH FBI/CIA BAR)
+// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + HOLO-LOAD SYNC + FBI/CIA BAR)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -298,6 +298,11 @@
           <source src="/boot-whoosh.mp3" type="audio/mpeg">
           <source src="qmaps/boot-whoosh.mp3" type="audio/mpeg">
         </audio>
+        <audio id="bootHoloLoadSfx" preload="auto">
+          <source src="assets/holo-load.mp3" type="audio/mpeg">
+          <source src="/assets/holo-load.mp3" type="audio/mpeg">
+          <source src="qmaps/assets/holo-load.mp3" type="audio/mpeg">
+        </audio>
       `);
     }
   }
@@ -314,6 +319,15 @@
       audioEl.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * ratio));
       if (currentStep >= steps) clearInterval(timer);
     }, stepTime);
+  }
+
+  function stopHoloLoadAudio() {
+    const el = document.getElementById('bootHoloLoadSfx');
+    if (!el) return;
+    try {
+      el.pause();
+      el.currentTime = 0;
+    } catch (_) {}
   }
 
   function playSynthFallback(mode) {
@@ -586,7 +600,6 @@
       triggerVisualFlash('exit');
       setTimeout(() => {
         el.classList.add('boot-fade-out');
-        // Langsung picu Rise Up & ledakan gebyar tepat saat layar boot mulai membuka
         if (typeof window.onQmapsBootComplete === 'function') window.onQmapsBootComplete(true);
         setTimeout(() => {
           if (el.parentNode) el.parentNode.removeChild(el);
@@ -704,7 +717,7 @@
   };
 
   // =======================================================================
-  // VERIFICATION OVERLAY (AUTO-ENTER TANPA TOMBOL OK — FULL-WIDTH BAR)
+  // VERIFICATION OVERLAY (AUTO-ENTER + HOLO-LOAD.MP3 SYNC — FULL-WIDTH BAR)
   // =======================================================================
   let verifyResult = null;
   let autoProgressTimer = null;
@@ -719,6 +732,7 @@
       clearTimeout(autoReturnTimer);
       autoReturnTimer = null;
     }
+    stopHoloLoadAudio();
   }
 
   function playVerifySfx(type) {
@@ -783,48 +797,83 @@
     }
   }
 
-  function startAutoEnterProgressBar(durationMs = 2400) {
+  function updateProgressBarVisual(pct, fill, textEl, pctEl, logEl) {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    fill.style.width = `${clamped}%`;
+    if (pctEl) pctEl.textContent = `${clamped}%`;
+
+    if (textEl) {
+      textEl.textContent = clamped >= 100 ? 'ACCESS GRANTED • READY' : 'INITIALIZING PORTAL...';
+    }
+    if (logEl) {
+      if (clamped < 28) logEl.textContent = '> DECRYPTING BIOMETRIC TOKEN...';
+      else if (clamped < 55) logEl.textContent = '> VERIFYING SECURITY CLEARANCE [OK]';
+      else if (clamped < 82) logEl.textContent = '> ESTABLISHING ENCRYPTED UPLINK...';
+      else if (clamped < 100) logEl.textContent = '> SYNCING TACTICAL MAP & TELEMETRY...';
+      else logEl.textContent = '> AUTHORIZATION COMPLETE. ENTERING PORTAL.';
+    }
+  }
+
+  function startAutoEnterProgressBar(fallbackDurationMs = 2400) {
     clearAutoProgressTimer();
+    ensureAudioElements();
+
     const wrap = document.getElementById('vbootAutoProgressWrap');
     const fill = document.getElementById('vbootAutoProgressFill');
     const textEl = document.getElementById('vbootAutoProgressText');
     const pctEl = document.getElementById('vbootAutoProgressPct');
     const logEl = document.getElementById('vbootSecSublog');
+    const holoAudio = document.getElementById('bootHoloLoadSfx');
     if (!wrap || !fill) return;
 
     wrap.style.display = 'flex';
-    fill.style.width = '0%';
-    if (textEl) textEl.textContent = 'INITIALIZING PORTAL...';
-    if (pctEl) pctEl.textContent = '0%';
-    if (logEl) logEl.textContent = '> DECRYPTING BIOMETRIC TOKEN...';
+    updateProgressBarVisual(0, fill, textEl, pctEl, logEl);
 
+    let finished = false;
+    let usingAudioClock = false;
     const startTime = Date.now();
+
+    const finishNow = () => {
+      if (finished) return;
+      finished = true;
+      updateProgressBarVisual(100, fill, textEl, pctEl, logEl);
+      clearAutoProgressTimer();
+      confirmAndCloseVerifyOverlay();
+    };
+
+    if (holoAudio) {
+      try {
+        holoAudio.currentTime = 0;
+        holoAudio.volume = 0.9;
+        holoAudio.onended = finishNow;
+        const p = holoAudio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => { usingAudioClock = true; }).catch(() => { usingAudioClock = false; });
+        } else {
+          usingAudioClock = true;
+        }
+      } catch (_) {
+        usingAudioClock = false;
+      }
+    }
+
     autoProgressTimer = setInterval(() => {
       if (!verifyResult || verifyResult !== 'granted') {
         clearAutoProgressTimer();
         return;
       }
-      const elapsed = Date.now() - startTime;
-      const pct = Math.min(100, Math.round((elapsed / durationMs) * 100));
-      fill.style.width = `${pct}%`;
-      if (pctEl) pctEl.textContent = `${pct}%`;
 
-      if (textEl) {
-        textEl.textContent = pct >= 100 ? 'ACCESS GRANTED • READY' : 'INITIALIZING PORTAL...';
+      if (usingAudioClock && holoAudio && isFinite(holoAudio.duration) && holoAudio.duration > 0.1) {
+        const pct = (holoAudio.currentTime / holoAudio.duration) * 100;
+        updateProgressBarVisual(pct, fill, textEl, pctEl, logEl);
+        if (holoAudio.ended || pct >= 99.5) finishNow();
+      } else {
+        const elapsed = Date.now() - startTime;
+        const pct = (elapsed / fallbackDurationMs) * 100;
+        updateProgressBarVisual(pct, fill, textEl, pctEl, logEl);
+        if (pct >= 100) finishNow();
       }
-      if (logEl) {
-        if (pct < 28) logEl.textContent = '> DECRYPTING BIOMETRIC TOKEN...';
-        else if (pct < 55) logEl.textContent = '> VERIFYING SECURITY CLEARANCE [OK]';
-        else if (pct < 82) logEl.textContent = '> ESTABLISHING ENCRYPTED UPLINK...';
-        else if (pct < 100) logEl.textContent = '> SYNCING TACTICAL MAP & TELEMETRY...';
-        else logEl.textContent = '> AUTHORIZATION COMPLETE. ENTERING PORTAL.';
-      }
-
-      if (pct >= 100) {
-        clearAutoProgressTimer();
-        confirmAndCloseVerifyOverlay();
-      }
-    }, 45);
+    }, 30);
   }
 
   function ensureVerifyOverlayDom() {
@@ -900,7 +949,6 @@
     }
     if (subEl) subEl.textContent = isValid ? 'ACCESS GRANTED — AUTO ENTERING PORTAL' : 'RETURNING TO LOGIN SCREEN...';
     if (isValid) {
-      playVerifySfx('transform');
       speakOptimusLine('Your credentials have been verified. Access granted.');
       startAutoEnterProgressBar(2400);
     } else {

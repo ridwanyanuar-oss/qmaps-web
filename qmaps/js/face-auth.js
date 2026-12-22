@@ -11,6 +11,12 @@
   const ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027';
   const MATCH_THRESHOLD = 0.45;
 
+  // Konfigurasi Auto-Zoom Wajah
+  const AUTO_ZOOM_MIN = 1.0;
+  const AUTO_ZOOM_MAX = 2.3;
+  const TARGET_FACE_HEIGHT_RATIO = 0.44; // Proporsi ideal tinggi wajah di dalam lingkaran
+  const ZOOM_LERP = 0.12;                // Kehalusan animasi zoom (makin kecil makin halus)
+
   // Path langsung ke qmaps/xray-skull.png (sejajar dengan index.html)
   const XRAY_SKULL_IMG_URL = 'xray-skull.png';
   const xraySkullImg = new Image();
@@ -25,6 +31,14 @@
   let scanLoopRunning = false;
   let sharedAudioCtx = null;
 
+  // State Auto-Zoom & Auto-Center
+  let currentZoom = 1.0;
+  let targetZoom = 1.0;
+  let currentTx = 0;
+  let currentTy = 0;
+  let targetTx = 0;
+  let targetTy = 0;
+
   // Full-Screen Floating Data State (aktif hanya saat wajah terlihat)
   let dataRainRafId = null;
   let dataRainNodes = [];
@@ -33,6 +47,86 @@
   let latestFaceScan = null;
   let latestTargetNik = '';
   let resizeHandlerRef = null;
+
+  function resetAutoZoom() {
+    currentZoom = 1.0;
+    targetZoom = 1.0;
+    currentTx = 0;
+    currentTy = 0;
+    targetTx = 0;
+    targetTy = 0;
+    const stage = document.getElementById('faZoomStage');
+    if (stage) stage.style.transform = 'scale(1) translate(0%, 0%)';
+    setTelemetryChip('faChipZoom', '', 'ZOOM: 1.0x');
+  }
+
+  function updateAutoZoomTarget(scan, videoEl) {
+    if (!scan || !scan.valid || !scan.box || !videoEl) {
+      targetZoom = AUTO_ZOOM_MIN;
+      targetTx = 0;
+      targetTy = 0;
+      return;
+    }
+
+    const hudCircle = document.getElementById('faHudCircle');
+    const cw = hudCircle?.clientWidth || 360;
+    const ch = hudCircle?.clientHeight || 360;
+    const vw = videoEl.videoWidth || 640;
+    const vh = videoEl.videoHeight || 480;
+
+    // Skala object-cover pada lingkaran persegi
+    const coverScale = Math.max(cw / vw, ch / vh);
+    const rw = vw * coverScale;
+    const rh = vh * coverScale;
+
+    const box = scan.box;
+    const faceHeightOnCircle = box.height * coverScale;
+
+    // Hitung zoom yang dibutuhkan agar tinggi wajah mencapai proporsi ideal
+    const rawZoom = (ch * TARGET_FACE_HEIGHT_RATIO) / Math.max(1, faceHeightOnCircle);
+    targetZoom = Math.max(AUTO_ZOOM_MIN, Math.min(AUTO_ZOOM_MAX, rawZoom));
+
+    // Titik tengah wajah (X di-mirror sesuai video scale-x-[-1])
+    const faceCenterX = vw - (box.x + box.width / 2);
+    const faceCenterY = box.y + box.height / 2;
+
+    const offsetX = (faceCenterX - vw / 2) * coverScale;
+    const offsetY = (faceCenterY - vh / 2) * coverScale;
+
+    let pctX = (offsetX / cw) * 100;
+    let pctY = (offsetY / ch) * 100;
+
+    // Batasi pergeseran agar tidak muncul ruang hitam di pinggir lingkaran
+    const maxTx = Math.max(0, ((rw * targetZoom - cw) / (2 * cw * targetZoom)) * 100);
+    const maxTy = Math.max(0, ((rh * targetZoom - ch) / (2 * ch * targetZoom)) * 100);
+
+    targetTx = Math.max(-maxTx, Math.min(maxTx, pctX));
+    targetTy = Math.max(-maxTy, Math.min(maxTy, pctY));
+  }
+
+  function stepAutoZoomFrame() {
+    const stage = document.getElementById('faZoomStage');
+    if (!stage) return;
+
+    currentZoom += (targetZoom - currentZoom) * ZOOM_LERP;
+    currentTx += (targetTx - currentTx) * ZOOM_LERP;
+    currentTy += (targetTy - currentTy) * ZOOM_LERP;
+
+    if (Math.abs(targetZoom - currentZoom) < 0.002) currentZoom = targetZoom;
+    if (Math.abs(targetTx - currentTx) < 0.02) currentTx = targetTx;
+    if (Math.abs(targetTy - currentTy) < 0.02) currentTy = targetTy;
+
+    stage.style.transform = `scale(${currentZoom.toFixed(4)}) translate(${(-currentTx).toFixed(3)}%, ${(-currentTy).toFixed(3)}%)`;
+
+    const zoomChip = document.getElementById('faChipZoom');
+    if (zoomChip) {
+      const label = `ZOOM: ${currentZoom.toFixed(1)}x`;
+      if (zoomChip.textContent !== label) {
+        zoomChip.textContent = label;
+        zoomChip.className = `qmaps-tele-chip${currentZoom > 1.08 ? ' is-locked' : ''}`;
+      }
+    }
+  }
 
   // =========================================================================
   // 0. CSS MICRO SCANNING SYSTEM, CHROMIUM REACTOR, X-RAY & DIRECTION CUE
@@ -49,7 +143,6 @@
         88%  { opacity: 1; }
         100% { top: 4%; opacity: 0.25; }
       }
-      
       @keyframes qmapsReactorPulse {
         0%, 100% {
           box-shadow:
@@ -139,6 +232,14 @@
       .qmaps-hud-circle-enroll {
         width: min(74vw, 52vh);
         height: min(74vw, 52vh);
+      }
+      .qmaps-zoom-stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        transform-origin: center center;
+        will-change: transform;
       }
       .qmaps-hud-ring-active {
         animation: qmapsReactorPulse 1.7s ease-in-out infinite;
@@ -287,7 +388,7 @@
         align-items: center;
         justify-content: center;
         gap: 6px;
-        max-width: 880px;
+        max-width: 960px;
       }
       .qmaps-tele-chip {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -323,7 +424,7 @@
   }
 
   // =========================================================================
-  // 0B. FULL-SCREEN DATA & NUMBER STREAM (MENYEBAR KE SELURUH PENJURU PAGE)
+  // 0B. FULL-SCREEN DATA & NUMBER STREAM + 60FPS AUTO-ZOOM LOOP
   // =========================================================================
   function randomTelemetryToken(nik) {
     const hex = () => Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0').toUpperCase();
@@ -388,6 +489,9 @@
         stopFullScreenDataEngine();
         return;
       }
+
+      // Jalankan animasi auto-zoom & auto-center setiap frame (60fps)
+      stepAutoZoomFrame();
 
       const w = canvas.width;
       const h = canvas.height;
@@ -457,6 +561,7 @@
     isFaceCurrentlyVisible = false;
     dataRainOpacity = 0;
     latestFaceScan = null;
+    resetAutoZoom();
     if (dataRainRafId) {
       cancelAnimationFrame(dataRainRafId);
       dataRainRafId = null;
@@ -926,8 +1031,10 @@
 
           <div class="qmaps-face-modal-body">
             <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-circle-enroll qmaps-hud-ring-active">
-              <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
-              <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full object-cover z-20"></canvas>
+              <div id="faZoomStage" class="qmaps-zoom-stage">
+                <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
+                <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full object-cover z-20"></canvas>
+              </div>
               <canvas id="faCanvasEl" class="hidden w-full h-full object-cover"></canvas>
               <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
               <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>
@@ -948,6 +1055,7 @@
               <span id="faChipCheek" class="qmaps-tele-chip">CHEEKBONE: WAIT</span>
               <span id="faChipLips" class="qmaps-tele-chip">LIPS: WAIT</span>
               <span id="faChipXray" class="qmaps-tele-chip">X-RAY BONE: STANDBY</span>
+              <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
             </div>
 
             <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-amber-200 min-h-[32px] flex items-center justify-center px-3 max-w-2xl">
@@ -996,6 +1104,7 @@
         if (previewScan.valid) {
           isFaceCurrentlyVisible = true;
           latestFaceScan = previewScan;
+          updateAutoZoomTarget(previewScan, videoEl);
           videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
           drawBiometricLabOverlay(overlayCanvas, videoEl, previewScan, 3, null);
           setCameraDirectionCue('HIDE');
@@ -1011,15 +1120,16 @@
         } else {
           isFaceCurrentlyVisible = false;
           latestFaceScan = null;
+          updateAutoZoomTarget(null, videoEl);
           videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
           drawBiometricLabOverlay(overlayCanvas, videoEl, null, 0, null);
           setCameraDirectionCue('STRAIGHT');
           resetTelemetryChips();
         }
       } catch (_) {}
-      if (scanLoopRunning) setTimeout(previewLoop, 420);
+      if (scanLoopRunning) setTimeout(previewLoop, 320);
     };
-    setTimeout(previewLoop, 600);
+    setTimeout(previewLoop, 500);
 
     captureBtn.addEventListener('click', async () => {
       scanLoopRunning = false;
@@ -1043,6 +1153,7 @@
         if (!scan.valid) {
           isFaceCurrentlyVisible = false;
           latestFaceScan = null;
+          updateAutoZoomTarget(null, videoEl);
           videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
           playBiometricSfx('denied');
           speakBotVoice('Scan failed. Please adjust your position and try again.');
@@ -1061,6 +1172,7 @@
 
         isFaceCurrentlyVisible = true;
         latestFaceScan = scan;
+        updateAutoZoomTarget(scan, videoEl);
         setCameraDirectionCue('HIDE');
         drawBiometricLabOverlay(overlayCanvas, videoEl, scan, 3, '#34d399');
         setTelemetryChip('faChipBrow', 'is-ok', 'BROW: OK');
@@ -1106,6 +1218,7 @@
       } catch (err) {
         isFaceCurrentlyVisible = false;
         latestFaceScan = null;
+        updateAutoZoomTarget(null, videoEl);
         videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
         playBiometricSfx('denied');
         speakBotVoice('Scan failed. Please adjust your position and try again.');
@@ -1118,7 +1231,7 @@
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (REAL X-RAY + 1-STEP UNLIMITED LIVENESS)
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (REAL X-RAY + AUTO-ZOOM + 1-STEP LIVENESS)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();
@@ -1146,8 +1259,10 @@
 
           <div class="qmaps-face-modal-body">
             <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-ring-active">
-              <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
-              <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full object-cover z-20"></canvas>
+              <div id="faZoomStage" class="qmaps-zoom-stage">
+                <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
+                <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full object-cover z-20"></canvas>
+              </div>
               <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
               <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>
               <div class="qmaps-reactor-ring-1"></div>
@@ -1172,6 +1287,7 @@
               <span id="faChipLips" class="qmaps-tele-chip">LIPS: WAIT</span>
               <span id="faChipXray" class="qmaps-tele-chip">X-RAY BONE: STANDBY</span>
               <span id="faChipLive" class="qmaps-tele-chip">LIVENESS: 0/1</span>
+              <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
             </div>
 
             <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-sky-200 min-h-[32px] flex items-center justify-center px-3 max-w-2xl">
@@ -1283,6 +1399,7 @@
           detectedAnyHumanFace = true;
           isFaceCurrentlyVisible = true;
           latestFaceScan = scan;
+          updateAutoZoomTarget(scan, videoEl);
           scanStage = Math.min(3, scanStage + 1);
 
           if (scanStage === 1) {
@@ -1409,6 +1526,7 @@
         } else {
           isFaceCurrentlyVisible = false;
           latestFaceScan = null;
+          updateAutoZoomTarget(null, videoEl);
           drawBiometricLabOverlay(overlayCanvas, videoEl, null, 0, null);
           resetTelemetryChips();
           videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
@@ -1429,6 +1547,7 @@
       setTimeout(runScan, 450);
     } catch (err) {
       isFaceCurrentlyVisible = false;
+      updateAutoZoomTarget(null, videoEl);
       setCameraDirectionCue('HIDE');
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');

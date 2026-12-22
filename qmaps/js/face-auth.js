@@ -1,6 +1,6 @@
 // =========================================================================
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
-// + FULL-FACE AUTO-ZOOM + 3D SATELITE GLOBE & OSM STREET ZOOM
+// + FAST START OPTIMIZATION + FULL-FACE AUTO-ZOOM + 3D GLOBE & OSM STREET
 // + VASCULAR / BLOOD FLOW / EYEBALL & CORNEA X-RAY + 80% MIN MATCH
 // + AUDIO FACE-SCAN.MP3
 // =========================================================================
@@ -56,6 +56,7 @@
   let globeMapInstance = null;
   let streetMapInstance = null;
   let geoUpdateTimer = null;
+  let geoInitDelayTimer = null;
 
   // Full-Screen Floating Data State (aktif hanya saat wajah terlihat)
   let dataRainRafId = null;
@@ -67,7 +68,6 @@
   let resizeHandlerRef = null;
 
   // Konversi Euclidean Distance face-api.js -> Persentase Kemiripan (0% - 100%)
-  // Kalibrasi: distance <= 0.45 menghasilkan >= 80% (valid), distance = 0.00 -> 100%
   function computeSimilarityPercent(dist) {
     if (typeof dist !== 'number' || !isFinite(dist)) return 0;
     if (dist <= MATCH_THRESHOLD) {
@@ -675,6 +675,10 @@
   }
 
   function destroyGeoLockMaps() {
+    if (geoInitDelayTimer) {
+      clearTimeout(geoInitDelayTimer);
+      geoInitDelayTimer = null;
+    }
     if (geoUpdateTimer) {
       clearInterval(geoUpdateTimer);
       geoUpdateTimer = null;
@@ -693,7 +697,10 @@
   }
 
   async function initGeoLockMaps() {
-    destroyGeoLockMaps();
+    if (geoUpdateTimer) {
+      clearInterval(geoUpdateTimer);
+      geoUpdateTimer = null;
+    }
 
     const globeEl = document.getElementById('faGlobeSatMap');
     const streetEl = document.getElementById('faStreetZoomMap');
@@ -735,7 +742,7 @@
     } catch (_) {}
 
     // 2. KANAN: Street Zoom dengan nama jalan lengkap (OpenStreetMap)
-    if (typeof window.L !== 'undefined') {
+    if (typeof window.L !== 'undefined' && document.getElementById('faStreetZoomMap')) {
       try {
         streetMapInstance = L.map(streetEl, {
           center: [coords.lat, coords.lng],
@@ -776,6 +783,14 @@
       } catch (_) {}
       try { streetMapInstance?.setView([nextCoords.lat, nextCoords.lng], 16, { animate: false }); } catch (_) {}
     }, 3000);
+  }
+
+  function scheduleGeoLockMaps(delayMs = 900) {
+    if (geoInitDelayTimer) clearTimeout(geoInitDelayTimer);
+    geoInitDelayTimer = setTimeout(() => {
+      if (!document.getElementById('qmapsFaceAuthModal')) return;
+      initGeoLockMaps();
+    }, delayMs);
   }
 
   // =========================================================================
@@ -848,7 +863,6 @@
 
       stepAutoZoomFrame();
 
-      // Render animasi aliran darah, pembuluh darah, bola mata & kornea 60fps
       if (isFaceCurrentlyVisible && latestFaceScan && latestFaceScan.valid && currentScanStage >= 1) {
         const overlayCanvas = document.getElementById('faOverlayCanvas');
         const videoEl = document.getElementById('faVideoEl');
@@ -1201,7 +1215,6 @@
     const pupilR = irisR * (0.38 + Math.sin(timeSec * 2.8) * 0.05);
 
     ctx.save();
-    // 1. Bola mata (sclera orb) dengan glow kedalaman
     const scleraGrad = ctx.createRadialGradient(
       center.x - ballR * 0.25, center.y - ballR * 0.25, ballR * 0.1,
       center.x, center.y, ballR
@@ -1214,12 +1227,10 @@
     ctx.arc(center.x, center.y, ballR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Outline bola mata
     ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
     ctx.lineWidth = 0.9;
     ctx.stroke();
 
-    // 2. Pembuluh darah halus pada sklera
     ctx.strokeStyle = 'rgba(244, 63, 94, 0.52)';
     ctx.lineWidth = 0.65;
     for (let i = 0; i < 6; i++) {
@@ -1238,7 +1249,6 @@
       ctx.stroke();
     }
 
-    // 3. Cincin Kornea & Iris radial berputar sangat pelan
     ctx.strokeStyle = accent;
     ctx.shadowColor = accent;
     ctx.shadowBlur = 7;
@@ -1259,7 +1269,6 @@
       ctx.stroke();
     }
 
-    // 4. Pupil & pantulan kornea
     ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
     ctx.beginPath();
     ctx.arc(center.x, center.y, pupilR, 0, Math.PI * 2);
@@ -1299,23 +1308,17 @@
     const foreheadL = { x: browLIn.x - faceW * 0.10, y: browLIn.y - faceW * 0.30 };
     const foreheadR = { x: browRIn.x + faceW * 0.10, y: browRIn.y - faceW * 0.30 };
 
-    // Daftar jalur arteri & vena otot wajah (quad bezier)
     const vessels = [
-      // Arteri fasialis kiri (rahang -> sudut mulut -> sisi hidung -> pangkal mata)
       { p0: jawLowL, cp: lerpPt(jawL, mouthL, 0.55), p2: mouthL, speed: 0.72, phase: 0.0, width: 1.8, color: 'rgba(244, 63, 94, 0.62)' },
       { p0: mouthL, cp: lerpPt(pts[1], noseL, 0.72), p2: noseL, speed: 0.72, phase: 0.35, width: 1.5, color: 'rgba(244, 63, 94, 0.58)' },
       { p0: noseL, cp: lerpPt(pts[39], noseBridge, 0.4), p2: noseBridge, speed: 0.68, phase: 0.65, width: 1.25, color: 'rgba(251, 113, 133, 0.54)' },
-      // Arteri fasialis kanan
       { p0: jawLowR, cp: lerpPt(jawR, mouthR, 0.55), p2: mouthR, speed: 0.72, phase: 0.1, width: 1.8, color: 'rgba(244, 63, 94, 0.62)' },
       { p0: mouthR, cp: lerpPt(pts[15], noseR, 0.72), p2: noseR, speed: 0.72, phase: 0.45, width: 1.5, color: 'rgba(244, 63, 94, 0.58)' },
       { p0: noseR, cp: lerpPt(pts[42], noseBridge, 0.4), p2: noseBridge, speed: 0.68, phase: 0.75, width: 1.25, color: 'rgba(251, 113, 133, 0.54)' },
-      // Arteri temporal & dahi kiri-kanan
       { p0: pts[0], cp: lerpPt(browLOut, templeL, 0.5), p2: foreheadL, speed: 0.62, phase: 0.2, width: 1.35, color: 'rgba(239, 68, 68, 0.50)' },
       { p0: pts[16], cp: lerpPt(browROut, templeR, 0.5), p2: foreheadR, speed: 0.62, phase: 0.55, width: 1.35, color: 'rgba(239, 68, 68, 0.50)' },
-      // Cabang otot pipi (zygomaticus)
       { p0: pts[1], cp: lerpPt(pts[2], noseTip, 0.45), p2: lerpPt(pts[36], mouthL, 0.45), speed: 0.58, phase: 0.15, width: 1.15, color: 'rgba(251, 113, 133, 0.48)' },
       { p0: pts[15], cp: lerpPt(pts[14], noseTip, 0.45), p2: lerpPt(pts[45], mouthR, 0.45), speed: 0.58, phase: 0.4, width: 1.15, color: 'rgba(251, 113, 133, 0.48)' },
-      // Vena mentalis (dagu & bibir bawah)
       { p0: chin, cp: lerpPt(jawLowL, lipBot, 0.5), p2: mouthL, speed: 0.52, phase: 0.8, width: 1.1, color: 'rgba(225, 29, 72, 0.48)' },
       { p0: chin, cp: lerpPt(jawLowR, lipBot, 0.5), p2: mouthR, speed: 0.52, phase: 0.3, width: 1.1, color: 'rgba(225, 29, 72, 0.48)' }
     ];
@@ -1325,7 +1328,6 @@
     ctx.save();
     ctx.lineCap = 'round';
     vessels.forEach(v => {
-      // Garis pembuluh darah utama
       ctx.strokeStyle = v.color;
       ctx.lineWidth = v.width;
       ctx.shadowColor = '#f43f5e';
@@ -1335,7 +1337,6 @@
       ctx.quadraticCurveTo(v.cp.x, v.cp.y, v.p2.x, v.p2.y);
       ctx.stroke();
 
-      // Partikel darah mengalir sepanjang pembuluh darah
       for (let k = 0; k < 2; k++) {
         const t = (timeSec * v.speed + v.phase + k * 0.5) % 1;
         const pt = sampleQuadBezier(v.p0, v.cp, v.p2, t);
@@ -1391,13 +1392,13 @@
       const eyeToChin = Math.hypot(chin.x - midX, chin.y - midY);
 
       const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
-      const drawW = faceW * 1.72; // Diperlebar agar pas telinga ke telinga
+      const drawW = faceW * 1.72;
       const drawH = eyeToChin * 2.22;
 
       ctx.save();
       ctx.translate(midX, midY);
       ctx.rotate(angle);
-      ctx.globalAlpha = stage >= 3 ? 0.34 : 0.24; // Lebih transparan
+      ctx.globalAlpha = stage >= 3 ? 0.34 : 0.24;
       ctx.filter = resultColor
         ? 'brightness(1.06) contrast(1.18) hue-rotate(95deg) saturate(1.4)'
         : 'brightness(1.04) contrast(1.22)';
@@ -1494,12 +1495,12 @@
     return loadingPromise;
   };
 
-  // 2. Deteksi Wajah Manusia & Ekstrak 128 Angka Descriptor + 68 Landmarks
+  // 2. Deteksi Wajah Manusia (DIOPTIMASI: inputSize 224 & scoreThreshold 0.45)
   window.verifyHumanFaceAndExtractDescriptor = async function (mediaEl) {
     await window.initQmapsFaceModels();
 
     const detections = await faceapi
-      .detectAllFaces(mediaEl, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 }))
+      .detectAllFaces(mediaEl, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
       .withFaceLandmarks()
       .withFaceDescriptors();
 
@@ -1528,7 +1529,7 @@
     };
   };
 
-  // 3. Ambil Seluruh Data User dari Cloudflare D1 (tanpa Google Sheets)
+  // 3. Ambil Seluruh Data User dari Cloudflare D1
   window.fetchAllUsersWithFaceFromSheet = async function () {
     try {
       const d1Res = await fetch(`${D1_API_BASE}/org-structure`, { cache: 'no-store' });
@@ -1583,7 +1584,7 @@
   };
 
   // =========================================================================
-  // 4A. MODAL REGISTRASI WAJAH PERTAMA KALI (MICRO SCANNING SYSTEM -> D1)
+  // 4A. MODAL REGISTRASI WAJAH PERTAMA KALI (FAST START + D1)
   // =========================================================================
   window.openFirstTimeFaceEnrollmentModal = async function (userRecord, onEnrolledSuccess) {
     injectBiometricScannerStyles();
@@ -1656,7 +1657,7 @@
     `;
     document.body.insertAdjacentHTML('beforeend', modalHtml);
     startFullScreenDataEngine(userRecord.nik);
-    initGeoLockMaps();
+    scheduleGeoLockMaps(900); // Tunda Globe 3D agar GPU fokus ke wajah dulu
 
     const videoEl = document.getElementById('faVideoEl');
     const overlayCanvas = document.getElementById('faOverlayCanvas');
@@ -1667,7 +1668,7 @@
 
     try {
       const [stream] = await Promise.all([
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }),
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }),
         window.initQmapsFaceModels()
       ]);
       activeCamStream = stream;
@@ -1718,9 +1719,9 @@
           resetTelemetryChips();
         }
       } catch (_) {}
-      if (scanLoopRunning) setTimeout(previewLoop, 320);
+      if (scanLoopRunning) setTimeout(previewLoop, 150);
     };
-    setTimeout(previewLoop, 500);
+    setTimeout(previewLoop, 120);
 
     captureBtn.addEventListener('click', async () => {
       scanLoopRunning = false;
@@ -1759,7 +1760,7 @@
           captureBtn.disabled = false;
           captureBtn.textContent = '📸 COBA DAFTARKAN ULANG';
           scanLoopRunning = true;
-          setTimeout(previewLoop, 500);
+          setTimeout(previewLoop, 150);
           return;
         }
 
@@ -1828,7 +1829,7 @@
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL-FACE AUTO-ZOOM + 80% MIN MATCH)
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FAST START + 80% MIN MATCH)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();
@@ -1904,7 +1905,7 @@
     `;
     document.body.insertAdjacentHTML('beforeend', modalHtml);
     startFullScreenDataEngine(targetNik);
-    initGeoLockMaps();
+    scheduleGeoLockMaps(900); // Tunda Globe 3D agar GPU fokus ke wajah dulu
 
     const statusEl = document.getElementById('faStatusEl');
     const livenessBanner = document.getElementById('faLivenessBanner');
@@ -1959,7 +1960,7 @@
 
       statusEl.textContent = 'ALIGN FACE INSIDE CHROMIUM REACTOR RING...';
       const [stream] = await Promise.all([
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }),
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }),
         window.initQmapsFaceModels()
       ]);
       activeCamStream = stream;
@@ -2167,10 +2168,10 @@
           statusEl.textContent = 'Posisikan wajah menghadap lurus ke kamera...';
         }
 
-        setTimeout(runScan, 220);
+        setTimeout(runScan, 120);
       };
 
-      setTimeout(runScan, 450);
+      setTimeout(runScan, 100);
     } catch (err) {
       stopFaceScanAudio();
       isFaceCurrentlyVisible = false;

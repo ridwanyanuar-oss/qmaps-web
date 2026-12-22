@@ -1138,7 +1138,9 @@
           <div class="qmaps-stat-line"><span class="stat-lbl">FATIGUE:</span><span id="faVitalFatigueVal" class="qmaps-vital-val is-ok">ALERT</span></div>
           <div class="qmaps-stat-line"><span class="stat-lbl">PERCLOS:</span><span id="faVitalPerclosVal">0% / 0</span></div>
           <div class="qmaps-stat-line"><span class="stat-lbl">LEMAK (EST):</span><span id="faBodyFatVal" class="qmaps-vital-val is-ok">--%</span></div>
+          <div class="qmaps-heart-status-badges"><span id="faBodyFatStatusBadge" class="qmaps-status-pill">NORMAL</span></div>
           <div class="qmaps-stat-line"><span class="stat-lbl">AIR TUBUH:</span><span id="faBodyWaterVal" class="qmaps-vital-val is-ok">--%</span></div>
+          <div class="qmaps-heart-status-badges"><span id="faBodyWaterStatusBadge" class="qmaps-status-pill">NORMAL</span></div>
         </div>
 
         <div class="qmaps-heart-center-col">
@@ -1320,13 +1322,35 @@
           currentHeartHealthStatus === 'SEHAT' ? '' : (currentHeartHealthStatus === 'KURANG SEHAT' ? ' is-warn' : ' is-err')
         }`;
       }
+      // Status Lemak Tubuh: NORMAL / KURANG NORMAL / TIDAK NORMAL
+      const fatStatus = currentBodyFatPct <= 22
+        ? 'NORMAL'
+        : (currentBodyFatPct <= 26 ? 'KURANG NORMAL' : 'TIDAK NORMAL');
+
+      // Status Air Tubuh: NORMAL / KURANG NORMAL / TIDAK NORMAL
+      const waterStatus = currentBodyWaterPct >= 55
+        ? 'NORMAL'
+        : (currentBodyWaterPct >= 50 ? 'KURANG NORMAL' : 'TIDAK NORMAL');
+
+      const fatStatusBadge = document.getElementById('faBodyFatStatusBadge');
+      const waterStatusBadge = document.getElementById('faBodyWaterStatusBadge');
+
       if (fatValEl) {
         fatValEl.textContent = `${currentBodyFatPct}%`;
-        fatValEl.className = `qmaps-vital-val ${currentBodyFatPct <= 22 ? 'is-ok' : (currentBodyFatPct <= 26 ? 'is-warn' : 'is-err')}`;
+        fatValEl.className = `qmaps-vital-val ${fatStatus === 'NORMAL' ? 'is-ok' : (fatStatus === 'KURANG NORMAL' ? 'is-warn' : 'is-err')}`;
       }
+      if (fatStatusBadge) {
+        fatStatusBadge.textContent = fatStatus;
+        fatStatusBadge.className = `qmaps-status-pill${fatStatus === 'NORMAL' ? '' : (fatStatus === 'KURANG NORMAL' ? ' is-warn' : ' is-err')}`;
+      }
+
       if (waterValEl) {
         waterValEl.textContent = `${currentBodyWaterPct}%`;
-        waterValEl.className = `qmaps-vital-val ${currentBodyWaterPct >= 55 ? 'is-ok' : (currentBodyWaterPct >= 50 ? 'is-warn' : 'is-err')}`;
+        waterValEl.className = `qmaps-vital-val ${waterStatus === 'NORMAL' ? 'is-ok' : (waterStatus === 'KURANG NORMAL' ? 'is-warn' : 'is-err')}`;
+      }
+      if (waterStatusBadge) {
+        waterStatusBadge.textContent = waterStatus;
+        waterStatusBadge.className = `qmaps-status-pill${waterStatus === 'NORMAL' ? '' : (waterStatus === 'KURANG NORMAL' ? ' is-warn' : ' is-err')}`;
       }
     } catch (_) {}
   }

@@ -1,6 +1,7 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
 // (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + HOLO-LOAD CLEAN SYNC)
+// + LARGE STATIC RY-CUBE WITH CENTER ELECTRIC SPARKS
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -166,6 +167,47 @@
     .vboot-status-text { font-size: 13px; font-weight: 800; letter-spacing: 0.25em; }
     .boot-swipe-bar, .vboot-swipe-bar { margin-top: 12px; position: relative; z-index: 6; width: 190px; height: 1.5px; background: rgba(56,189,248,0.15); border-radius: 9999px; overflow: hidden; }
     .boot-swipe-bar::after, .vboot-swipe-bar::after { content: ""; position: absolute; top: 0; left: -50%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(56,189,248,0.85), #ffffff, rgba(56,189,248,0.85), transparent); animation: qSwipeScan 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+
+    /* RY-CUBE Besar di Bawah "WELCOME TO THE Q-MAPS SYSTEM" + Listrik Tengah */
+    .boot-ry-cube-wrap {
+      position: relative;
+      z-index: 6;
+      margin-top: 22px;
+      width: clamp(110px, 16vw, 155px);
+      height: clamp(110px, 16vw, 155px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: scale(0.9);
+      animation: bootCubeFadeIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards;
+    }
+    .boot-ry-cube-img {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.65));
+      animation: bootCubeGlow 2.4s ease-in-out infinite alternate;
+    }
+    #bootRyCubeElectricCanvas {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 240px;
+      height: 240px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 2;
+    }
+    @keyframes bootCubeFadeIn {
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes bootCubeGlow {
+      from { filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.55)); }
+      to   { filter: drop-shadow(0 0 26px rgba(125, 211, 252, 0.95)); }
+    }
 
     /* Loading Bar Full-Width Tanpa Kotak — Gaya FBI / CIA Security Terminal */
     .vboot-auto-progress-wrap {
@@ -517,6 +559,10 @@
           </div>
           <div class="boot-subtitle">WELCOME TO THE Q-MAPS SYSTEM</div>
           <div class="boot-swipe-bar"></div>
+          <div class="boot-ry-cube-wrap">
+            <canvas id="bootRyCubeElectricCanvas" aria-hidden="true"></canvas>
+            <img src="assets/ry-cube.png" alt="RY-CUBE" class="boot-ry-cube-img" />
+          </div>
         </div>
       `);
     }
@@ -599,6 +645,99 @@
         triggerElegantLogoEnergize();
         schedule8BeatsThenMorphToClaw();
       }
+    }
+
+    function startBootRyCubeElectric() {
+      const canvas = document.getElementById('bootRyCubeElectricCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const SIZE = 240;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(SIZE * dpr);
+      canvas.height = Math.floor(SIZE * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const cx = SIZE / 2;
+      const cy = SIZE / 2;
+      let sparks = [];
+      let nextBurstAt = 0;
+
+      function spawnSparks() {
+        const branches = 4 + Math.floor(Math.random() * 3);
+        for (let b = 0; b < branches; b++) {
+          const angle = Math.random() * Math.PI * 2;
+          const totalLen = 28 + Math.random() * 44;
+          const segments = 5;
+          const pts = [{ x: cx, y: cy }];
+
+          for (let s = 1; s <= segments; s++) {
+            const t = s / segments;
+            const jitter = (Math.random() - 0.5) * 14;
+            const perp = angle + Math.PI / 2;
+            pts.push({
+              x: cx + Math.cos(angle) * totalLen * t + Math.cos(perp) * jitter,
+              y: cy + Math.sin(angle) * totalLen * t + Math.sin(perp) * jitter
+            });
+          }
+
+          sparks.push({
+            pts,
+            life: 1.0,
+            decay: 0.055 + Math.random() * 0.025,
+            width: 1.0 + Math.random() * 1.1,
+            color: Math.random() > 0.35 ? '#7dd3fc' : '#ffffff'
+          });
+        }
+      }
+
+      function render(now) {
+        if (bootDismissed || !document.getElementById('qmapsBootOverlay')) {
+          ctx.clearRect(0, 0, SIZE, SIZE);
+          return;
+        }
+
+        if (now >= nextBurstAt) {
+          spawnSparks();
+          nextBurstAt = now + 900 + Math.random() * 600;
+        }
+
+        ctx.clearRect(0, 0, SIZE, SIZE);
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const sp = sparks[i];
+          sp.life -= sp.decay;
+          if (sp.life <= 0) {
+            sparks.splice(i, 1);
+            continue;
+          }
+
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, sp.life);
+          ctx.strokeStyle = sp.color;
+          ctx.lineWidth = sp.width;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 12;
+
+          ctx.beginPath();
+          sp.pts.forEach((pt, idx) => {
+            if (idx === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          });
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 3.2 * sp.life, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        requestAnimationFrame(render);
+      }
+
+      requestAnimationFrame(render);
     }
 
     const dismissBoot = () => {
@@ -714,6 +853,7 @@
     }
 
     setTimeout(startLogoSlideWhoosh, 50);
+    startBootRyCubeElectric();
     setTimeout(startLogoCollisionTransform, 950);
     setTimeout(speakOptimusPrime, 2120);
 

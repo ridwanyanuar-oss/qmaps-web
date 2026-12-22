@@ -243,34 +243,35 @@
         44%      { opacity: 0.75; transform: scale(1.08); }
       }
 
-      /* ===== KEMUNCULAN TRANSPARAN BLUR -> TERANG + LOOP BLUR-FADE ANTI-JUMP ===== */
-      @keyframes qmapsHoloBlurLoop {
+
+/* ===== 1. KEMUNCULAN SEKALI: TRANSPARAN BLUR -> TERANG TAJAM ===== */
+      @keyframes qmapsHoloRevealOnce {
         0% {
           opacity: 0;
           filter: blur(18px) drop-shadow(0 0 28px rgba(56, 189, 248, 0.95)) contrast(1.12) brightness(0.45);
           transform: scale(0.94) translateZ(0);
         }
-        14% {
-          opacity: 0.94;
+        100% {
+          opacity: 0.96;
           filter: blur(0px) drop-shadow(0 0 18px rgba(56, 189, 248, 0.78)) contrast(1.18) brightness(1.12);
           transform: scale(1.0) translateZ(0);
         }
-        50% {
-          opacity: 0.98;
-          filter: blur(0px) drop-shadow(0 0 22px rgba(56, 189, 248, 0.88)) contrast(1.22) brightness(1.16);
-          transform: scale(1.015) translateZ(0);
-        }
-        84% {
-          opacity: 0.92;
+      }
+
+      /* ===== 2. SETELAH MUNCUL: TETAP TAJAM TANPA BLUR SAAT LOOPING ===== */
+      @keyframes qmapsHoloSteadyGlow {
+        0%, 100% {
+          opacity: 0.94;
           filter: blur(0px) drop-shadow(0 0 16px rgba(56, 189, 248, 0.70)) contrast(1.18) brightness(1.08);
           transform: scale(1.0) translateZ(0);
         }
-        100% {
-          opacity: 0;
-          filter: blur(18px) drop-shadow(0 0 28px rgba(56, 189, 248, 0.95)) contrast(1.12) brightness(0.45);
-          transform: scale(0.96) translateZ(0);
+        50% {
+          opacity: 0.99;
+          filter: blur(0px) drop-shadow(0 0 24px rgba(56, 189, 248, 0.90)) contrast(1.22) brightness(1.15);
+          transform: scale(1.015) translateZ(0);
         }
       }
+
       @keyframes qmapsHoloBaseGlow {
         0%, 100% { opacity: 0.35; transform: translateX(-50%) scaleX(0.86); }
         50%      { opacity: 0.92; transform: translateX(-50%) scaleX(1.04); }
@@ -463,7 +464,9 @@
         will-change: opacity, filter, transform;
       }
       .qmaps-body-holo-col.is-active .qmaps-body-holo-img {
-        animation: qmapsHoloBlurLoop ${BODY_HOLO_LOOP_MS}ms ease-in-out infinite;
+        animation:
+          qmapsHoloRevealOnce 0.85s ease-out forwards,
+          qmapsHoloSteadyGlow 4.5s ease-in-out 0.85s infinite;
       }
       .qmaps-holo-base-ring {
         position: absolute;

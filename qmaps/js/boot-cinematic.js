@@ -949,7 +949,6 @@
     }
     if (subEl) subEl.textContent = isValid ? 'ACCESS GRANTED — AUTO ENTERING PORTAL' : 'RETURNING TO LOGIN SCREEN...';
     if (isValid) {
-      speakOptimusLine('Your credentials have been verified. Access granted.');
       startAutoEnterProgressBar(2400);
     } else {
       if (wrap) wrap.style.display = 'none';

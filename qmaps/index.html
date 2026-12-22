@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612221004" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612221708" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612221004" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612221708" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -73,6 +73,7 @@
       display: inline-flex;
       align-items: center;
       max-width: 100%;
+      overflow: visible;
     }
     #qmapsPortalLogoImg {
       position: relative;
@@ -80,8 +81,9 @@
     }
     #qmapsLogoSparkCanvas {
       position: absolute;
-      inset: 0;
-      width: 100%;
+      top: 0;
+      left: 0;
+      width: calc(100% + 60px);
       height: 100%;
       pointer-events: none;
       z-index: 1;
@@ -236,7 +238,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612221004');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612221708');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -265,7 +267,7 @@
 
       <div class="text-white px-2 sm:px-4 pt-2 md:pt-2.5 pb-4 relative overflow-visible w-full">
         <div class="w-full flex items-center justify-between gap-2">
-          <!-- LOGO Q-MAPS DENGAN LISTRIK ORBIT Q -> SAMBAR KE 2027 (DI BELAKANG TEKS) -->
+          <!-- LOGO Q-MAPS DENGAN LISTRIK ORBIT Q (NO CIRCLE LINE) -> KELUAR ANGKA 7 -->
           <div class="min-w-0 flex-1 flex items-center justify-start">
             <div class="qmaps-logo-spark-wrap -ml-1">
               <canvas id="qmapsLogoSparkCanvas" aria-hidden="true"></canvas>
@@ -862,7 +864,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612221004');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612221708');
       window.openProfileCameraModal();
     };
 
@@ -989,7 +991,7 @@
       });
 
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221004');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221708');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         } else {
@@ -1093,7 +1095,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612221004');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612221708');
     }
 
     function speakCredentialInvalid() {
@@ -1279,8 +1281,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221004'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221004')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221708'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221708')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1321,15 +1323,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221004'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612221004'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612221004'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612221004')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221708'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612221708'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612221708'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612221708')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612221004');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612221004');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612221708');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612221708');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1434,14 +1436,14 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221004');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221708');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
 
       // Preload model AI wajah di background agar scanning awal instan
       setTimeout(() => {
-        window.loadExternalScriptOnce('js/face-auth.js?v=202612221004')
+        window.loadExternalScriptOnce('js/face-auth.js?v=202612221708')
           .then(() => window.initQmapsFaceModels?.())
           .catch(() => {});
       }, 2500);
@@ -1478,23 +1480,23 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221004'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221004'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221708'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221708'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612221004'),
-        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612221004')
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612221708'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612221708')
       ]);
       window.__spatialOpenStyleImpl?.();
     };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612221004').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612221708').catch(() => {}));
     }
   </script>
 
   <!-- ===================================================================== -->
-  <!-- LISTRIK SMOOTH LOOPING: ORBIT Q -> SAMBAR KE 2027 (FLASH OPACITY RENDAH)-->
+  <!-- LISTRIK SMOOTH LOOPING: ORBIT Q (NO CIRCLE LINE) -> KELUAR ANGKA 7    -->
   <!-- ===================================================================== -->
   <script>
     (function setupQmapsLogoOrbitAndStrike() {
@@ -1502,17 +1504,18 @@
       const canvas = document.getElementById('qmapsLogoSparkCanvas');
       if (!img || !canvas) return;
 
-      // Koordinat relatif terhadap ukuran gambar qmapsportal.png
-      const Q_CENTER_X_PCT = 0.088; // pusat lingkaran huruf Q
-      const Q_CENTER_Y_PCT = 0.50;
-      const GAP_START_PCT  = 0.165; // tepi kanan huruf Q
-      const GAP_END_PCT    = 0.975; // ujung angka 7 di 2027
-      const GAP_MID_Y_PCT  = 0.50;
+      // Koordinat presisi terhadap ukuran gambar qmapsportal.png
+      const Q_CENTER_X_PCT = 0.112; // tepat di tengah lingkaran ikon Q
+      const Q_CENTER_Y_PCT = 0.505;
+      const GAP_START_PCT  = 0.168; // tepi kanan huruf Q
+      const OVERFLOW_RIGHT = 60;    // ruang ekstra canvas di sebelah kanan angka 7
+      const END_EXTRA_PX   = 46;    // jarak ujung sambaran keluar setelah angka 7
+      const GAP_MID_Y_PCT  = 0.505;
 
-      // Durasi setiap fase (ms) agar sangat smooth & tidak membosankan
-      const ORBIT_MS  = 2200; // listrik berputar mengelilingi logo Q
-      const STRIKE_MS = 1450; // menyambar dari Q ke seluruh MAPS PORTAL 2027 + flash halus
-      const REST_MS   = 650;  // jeda lembut sebelum kembali mengorbit Q
+      // Durasi tiap fase (ms)
+      const ORBIT_MS  = 2200; // berputar halus mengelilingi Q
+      const STRIKE_MS = 1450; // menyambar sampai keluar setelah angka 7
+      const REST_MS   = 650;  // jeda lembut sebelum mengulang
       const CYCLE_MS  = ORBIT_MS + STRIKE_MS + REST_MS;
 
       const ctx = canvas.getContext('2d');
@@ -1530,15 +1533,17 @@
       function syncSize() {
         const rect = img.getBoundingClientRect();
         if (rect.width < 10 || rect.height < 10) return null;
+        const totalW = rect.width + OVERFLOW_RIGHT;
+        const totalH = rect.height;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const tw = Math.floor(rect.width * dpr);
-        const th = Math.floor(rect.height * dpr);
+        const tw = Math.floor(totalW * dpr);
+        const th = Math.floor(totalH * dpr);
         if (canvas.width !== tw || canvas.height !== th) {
           canvas.width = tw;
           canvas.height = th;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
-        return rect;
+        return { imgW: rect.width, imgH: rect.height, totalW, totalH };
       }
 
       function createBranch(startX, startY, angle, length, segments, spreadY) {
@@ -1554,36 +1559,36 @@
         return pts;
       }
 
-      function generateStrikeBolt(w, h) {
-        const x1 = w * GAP_START_PCT;
-        const x2 = w * GAP_END_PCT;
-        const midY = h * GAP_MID_Y_PCT;
-        const mainSegs = 22;
+      function generateStrikeBolt(imgW, imgH) {
+        const x1 = imgW * GAP_START_PCT;
+        const x2 = imgW + END_EXTRA_PX; // keluar melewati angka 7 di 2027
+        const midY = imgH * GAP_MID_Y_PCT;
+        const mainSegs = 24;
         const mainPts = [];
 
         for (let i = 0; i <= mainSegs; i++) {
           const t = i / mainSegs;
           const x = x1 + (x2 - x1) * t;
-          const jitter = (i === 0 || i === mainSegs) ? 0 : (Math.random() - 0.5) * (h * 0.16);
+          const jitter = (i === 0 || i === mainSegs) ? 0 : (Math.random() - 0.5) * (imgH * 0.16);
           mainPts.push({ x, y: midY + jitter });
         }
 
         const branches = [];
-        const branchCount = 4 + Math.floor(Math.random() * 2);
+        const branchCount = 5 + Math.floor(Math.random() * 2);
         for (let b = 0; b < branchCount; b++) {
-          const idx = 2 + Math.floor(Math.random() * (mainSegs - 4));
+          const idx = 2 + Math.floor(Math.random() * (mainSegs - 3));
           const origin = mainPts[idx];
           const upOrDown = Math.random() > 0.5 ? 1 : -1;
           const angle = upOrDown * (0.28 + Math.random() * 0.48);
-          const len = h * (0.14 + Math.random() * 0.18);
-          const bPts = createBranch(origin.x, origin.y, angle, len, 4, h * 0.06);
+          const len = imgH * (0.14 + Math.random() * 0.18);
+          const bPts = createBranch(origin.x, origin.y, angle, len, 4, imgH * 0.06);
           branches.push({ pts: bPts, triggerAt: idx / mainSegs, width: 0.45 + Math.random() * 0.25 });
 
           if (Math.random() > 0.5 && bPts.length > 2) {
             const subOrigin = bPts[1 + Math.floor(Math.random() * (bPts.length - 2))];
             const subAngle = angle + (Math.random() > 0.5 ? 0.35 : -0.35);
             branches.push({
-              pts: createBranch(subOrigin.x, subOrigin.y, subAngle, len * 0.45, 3, h * 0.035),
+              pts: createBranch(subOrigin.x, subOrigin.y, subAngle, len * 0.45, 3, imgH * 0.035),
               triggerAt: idx / mainSegs + 0.03,
               width: 0.3
             });
@@ -1633,14 +1638,13 @@
         ctx.restore();
       }
 
-      function renderOrbitOnQ(w, h, u) {
-        const cx = w * Q_CENTER_X_PCT;
-        const cy = h * Q_CENTER_Y_PCT;
-        const r = h * 0.42;
+      function renderOrbitOnQ(imgW, imgH, u) {
+        const cx = imgW * Q_CENTER_X_PCT;
+        const cy = imgH * Q_CENTER_Y_PCT;
+        const r = imgH * 0.365; // pas mengikuti cincin logo Q
 
-        // Fade-in lembut di awal orbit dan menyatu halus saat akan menyambar
         const envelope = Math.min(1, u / 0.14) * Math.min(1, (1 - u) / 0.12 + 0.35);
-        const angle = u * Math.PI * 2 * 1.35 - Math.PI / 2; // 1.35 putaran halus
+        const angle = u * Math.PI * 2 * 1.35 - Math.PI / 2;
         const tailArc = 1.45;
         const steps = 18;
         const pts = [];
@@ -1648,30 +1652,17 @@
         for (let i = 0; i <= steps; i++) {
           const frac = i / steps;
           const a = angle - tailArc * (1 - frac);
-          const jitter = (Math.sin(u * 40 + i * 2.7) * 0.6 + (Math.random() - 0.5) * 0.9) * (h * 0.032);
+          const jitter = (Math.sin(u * 40 + i * 2.7) * 0.5 + (Math.random() - 0.5) * 0.7) * (imgH * 0.025);
           pts.push({
             x: cx + Math.cos(a) * (r + jitter),
             y: cy + Math.sin(a) * (r + jitter)
           });
         }
 
-        // Lingkaran energi tipis ber-opacity rendah di belakang Q
-        ctx.save();
-        ctx.globalAlpha = 0.14 * envelope;
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 1.2;
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+        // Tanpa line circle statis — langsung ekor petir tipis & lancip
+        strokeMainPath(pts, '#38bdf8', 1.4, 8, 0.8 * envelope);
+        strokeMainPath(pts, '#ffffff', 0.55, 3, 0.96 * envelope);
 
-        // Ekor orbit tipis & lancip
-        strokeMainPath(pts, '#38bdf8', 1.45, 8, 0.78 * envelope);
-        strokeMainPath(pts, '#ffffff', 0.55, 3, 0.95 * envelope);
-
-        // Titik kepala energi
         const head = pts[pts.length - 1];
         ctx.save();
         ctx.globalAlpha = 0.95 * envelope;
@@ -1679,39 +1670,39 @@
         ctx.shadowColor = '#38bdf8';
         ctx.shadowBlur = 9;
         ctx.beginPath();
-        ctx.arc(head.x, head.y, 1.8, 0, Math.PI * 2);
+        ctx.arc(head.x, head.y, 1.7, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
-      function renderStrikeAndFlash(w, h, s, cycleIdx) {
+      function renderStrikeAndFlash(imgW, imgH, s, cycleIdx) {
         if (!currentBolt || lastCycleIdx !== cycleIdx) {
-          currentBolt = generateStrikeBolt(w, h);
+          currentBolt = generateStrikeBolt(imgW, imgH);
           lastCycleIdx = cycleIdx;
         }
 
-        // Kecepatan rambat cepat di awal lalu meredup mulus dengan kurva sinus
         const extendT = Math.min(1, s / 0.24);
         const easedExtend = 1 - Math.pow(1 - extendT, 2.6);
         const fadeOut = s < 0.24 ? 1 : Math.pow(1 - (s - 0.24) / 0.76, 1.6);
         const alpha = Math.max(0, Math.min(1, fadeOut));
 
-        // 1. Low-opacity soft flash di belakang seluruh MAPS PORTAL 2027
-        const flashAlpha = Math.sin(Math.min(1, s / 0.55) * Math.PI) * 0.16;
+        // Soft low-opacity flash dari Q sampai melewati angka 7
+        const flashAlpha = Math.sin(Math.min(1, s / 0.55) * Math.PI) * 0.14;
         if (flashAlpha > 0.004) {
-          const xStart = w * GAP_START_PCT;
-          const grad = ctx.createLinearGradient(xStart, h * 0.5, w * GAP_END_PCT, h * 0.5);
+          const xStart = imgW * GAP_START_PCT;
+          const spanW = (imgW + END_EXTRA_PX) - xStart;
+          const grad = ctx.createLinearGradient(xStart, imgH * 0.5, imgW + END_EXTRA_PX, imgH * 0.5);
           grad.addColorStop(0, `rgba(56, 189, 248, ${(flashAlpha * 1.1).toFixed(3)})`);
           grad.addColorStop(0.55, `rgba(224, 242, 254, ${(flashAlpha * 0.75).toFixed(3)})`);
-          grad.addColorStop(1, `rgba(56, 189, 248, ${(flashAlpha * 0.95).toFixed(3)})`);
+          grad.addColorStop(0.88, `rgba(56, 189, 248, ${(flashAlpha * 0.95).toFixed(3)})`);
+          grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
           ctx.save();
           ctx.fillStyle = grad;
           ctx.filter = 'blur(8px)';
-          ctx.fillRect(xStart, h * 0.2, w * (GAP_END_PCT - GAP_START_PCT), h * 0.6);
+          ctx.fillRect(xStart, imgH * 0.22, spanW, imgH * 0.56);
           ctx.restore();
         }
 
-        // 2. Jalur petir utama tipis & sudut lancip
         const visibleCount = Math.max(2, Math.round(easedExtend * currentBolt.mainPts.length));
         const visiblePts = currentBolt.mainPts.slice(0, visibleCount);
 
@@ -1725,7 +1716,6 @@
         strokeMainPath(visiblePts, '#38bdf8', 1.45, 8, alpha * 0.84);
         strokeMainPath(visiblePts, '#ffffff', 0.55, 3, alpha * 0.96);
 
-        // Titik kilat kecil di pangkal Q dan ujung sambaran (sampai angka 7)
         const start = visiblePts[0];
         const tip = visiblePts[visiblePts.length - 1];
         ctx.save();
@@ -1735,7 +1725,7 @@
         ctx.shadowBlur = 8;
         ctx.beginPath();
         ctx.arc(start.x, start.y, 1.2, 0, Math.PI * 2);
-        ctx.arc(tip.x, tip.y, 1.7, 0, Math.PI * 2);
+        ctx.arc(tip.x, tip.y, 1.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -1748,19 +1738,19 @@
         }
 
         if (!startedAt) startedAt = now;
-        const rect = syncSize();
+        const size = syncSize();
 
-        if (rect) {
+        if (size) {
           const elapsed = now - startedAt;
           const cycleIdx = Math.floor(elapsed / CYCLE_MS);
           const t = elapsed % CYCLE_MS;
 
-          ctx.clearRect(0, 0, rect.width, rect.height);
+          ctx.clearRect(0, 0, size.totalW, size.totalH);
 
           if (t < ORBIT_MS) {
-            renderOrbitOnQ(rect.width, rect.height, t / ORBIT_MS);
+            renderOrbitOnQ(size.imgW, size.imgH, t / ORBIT_MS);
           } else if (t < ORBIT_MS + STRIKE_MS) {
-            renderStrikeAndFlash(rect.width, rect.height, (t - ORBIT_MS) / STRIKE_MS, cycleIdx);
+            renderStrikeAndFlash(size.imgW, size.imgH, (t - ORBIT_MS) / STRIKE_MS, cycleIdx);
           }
         }
 

@@ -2,8 +2,9 @@
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
 // + DUAL X-RAY PROJECTION: FRONT (FIXED TOP-HEAD ALIGN) <-> SIDE (ADAPTIVE)
 // + PREDICTIVE SCANNING: rPPG VITALS (BPM, HRV/STRESS, RESP) & FATIGUE (PERCLOS)
+// + AI AGE & GENDER ESTIMATION (face-api ageGenderNet)
 // + 3-COL VITALS: VERTICAL STATS (LEFT) | HEART+ECG (CENTER) | BODY-STAY (RIGHT)
-// + BODY-STAY.GIF: BLUR-TRANSPARENT REVEAL + SEAMLESS BLUR-FADE LOOP MASK
+// + BODY-STAY.GIF: BLUR-TRANSPARENT REVEAL ONCE + STEADY GLOW
 // + DYNAMIC HOLOGRAM SCALING (scaleX) BY ESTIMATED BODY FAT %
 // + LOUD LUB-DUB AUDIO (BOOST 2X + COMPRESSOR) + AUTO-DUCKING FACE-SCAN.MP3
 // =========================================================================
@@ -126,7 +127,7 @@
   let loggedMilestones = new Set();
   let sessionUserRegion = 'ID-CENTER';
 
-  // State rPPG Vitals, Komposisi Tubuh (Estimasi), Fatigue & Audio
+  // State rPPG Vitals, Komposisi Tubuh (Estimasi), Age/Gender, Fatigue & Audio
   let rppgSamples = [];
   let ecgWaveHistory = [];
   let currentBpm = 72;
@@ -141,6 +142,9 @@
   let currentBodyWaterPct = 58.6;
   let currentHeartNormStatus = 'NORMAL';
   let currentHeartHealthStatus = 'SEHAT';
+  let currentEstAge = null;
+  let currentEstGender = 'WAIT';
+  let currentEstGenderProb = 0;
   let rppgCanvas = null;
   let rppgCtx = null;
   let heartbeatTimer = null;
@@ -175,7 +179,7 @@
   }
 
   // =========================================================================
-  // 0. CSS MICRO SCANNING SYSTEM + BLUR-FADE HOLOGRAM LOOP
+  // 0. CSS MICRO SCANNING SYSTEM + HOLOGRAM REVEAL ONCE & STEADY GLOW
   // =========================================================================
   function injectBiometricScannerStyles() {
     if (document.getElementById('qmapsBiometricHudStyles')) return;
@@ -243,8 +247,7 @@
         44%      { opacity: 0.75; transform: scale(1.08); }
       }
 
-
-/* ===== 1. KEMUNCULAN SEKALI: TRANSPARAN BLUR -> TERANG TAJAM ===== */
+      /* ===== 1. KEMUNCULAN SEKALI: TRANSPARAN BLUR -> TERANG TAJAM ===== */
       @keyframes qmapsHoloRevealOnce {
         0% {
           opacity: 0;
@@ -320,8 +323,8 @@
         flex-direction: column;
         align-items: flex-end;
         justify-content: center;
-        gap: 4px;
-        min-width: 132px;
+        gap: 3.5px;
+        min-width: 138px;
         text-align: right;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       }
@@ -431,8 +434,9 @@
       .qmaps-vital-val.is-warn { color: #fde68a; }
       .qmaps-vital-val.is-err  { color: #fda4af; }
       .qmaps-vital-val.is-ok   { color: #6ee7b7; }
+      .qmaps-vital-val.is-info { color: #bae6fd; }
 
-      /* Kolom Kanan: Hologram Tunggal body-stay.gif dengan Blur-Fade Loop */
+      /* Kolom Kanan: Hologram Tunggal body-stay.gif */
       .qmaps-body-holo-col {
         position: relative;
         display: flex;
@@ -923,7 +927,7 @@
           height: min(74vw, 40vh);
         }
         .qmaps-vitals-heart-panel { gap: 8px; }
-        .qmaps-stats-left-col { min-width: 98px; gap: 2px; }
+        .qmaps-stats-left-col { min-width: 102px; gap: 2px; }
         .qmaps-stat-line { font-size: 8px; }
         .qmaps-bpm-readout { font-size: 20px; }
         .qmaps-heart-stage { width: 96px; height: 96px; }
@@ -948,7 +952,7 @@
   }
 
   // =========================================================================
-  // 0A. TERMINAL LOG, ANALISIS BIOMETRIK, rPPG, FATIGUE & AUTO-DUCKING AUDIO
+  // 0A. TERMINAL LOG, ANALISIS BIOMETRIK, rPPG, AGE/GENDER, FATIGUE & AUDIO
   // =========================================================================
   function pushTerminalLog(key, text, level = 'ok') {
     if (key && loggedMilestones.has(key)) return;
@@ -981,7 +985,38 @@
     currentBodyWaterPct = 58.6;
     currentHeartNormStatus = 'NORMAL';
     currentHeartHealthStatus = 'SEHAT';
+    currentEstAge = null;
+    currentEstGender = 'WAIT';
+    currentEstGenderProb = 0;
     setHeartPanelVisibility(false);
+  }
+
+  // Update estimasi Usia & Gender AI (face-api ageGenderNet)
+  function updateAgeGenderUI(scan) {
+    if (!scan || !scan.valid) return;
+
+    if (typeof scan.age === 'number' && isFinite(scan.age) && scan.age > 0) {
+      currentEstAge = currentEstAge === null
+        ? Math.round(scan.age)
+        : Math.round(currentEstAge * 0.72 + scan.age * 0.28);
+    }
+
+    if (scan.gender === 'male' || scan.gender === 'female') {
+      currentEstGender = scan.gender === 'male' ? 'PRIA' : 'WANITA';
+      currentEstGenderProb = typeof scan.genderProbability === 'number' ? scan.genderProbability : 0;
+    }
+
+    const ageEl = document.getElementById('faEstAgeVal');
+    const genderEl = document.getElementById('faEstGenderVal');
+
+    if (ageEl) {
+      ageEl.textContent = currentEstAge !== null ? `~${currentEstAge} THN` : '-- THN';
+    }
+    if (genderEl) {
+      genderEl.textContent = currentEstGender !== 'WAIT'
+        ? `${currentEstGender}${currentEstGenderProb > 0 ? ' (' + currentEstGenderProb + '%)' : ''}`
+        : 'WAIT';
+    }
   }
 
   function applyBodyHoloFatScale(bodyFatPct) {
@@ -1009,7 +1044,6 @@
         stayImg.src = BODY_HOLO_STAY_URL;
       }
       applyBodyHoloFatScale(currentBodyFatPct);
-      // Mulai ulang animasi blur-transparan -> terang secara bersih
       holoCol.classList.remove('is-active');
       void holoCol.offsetWidth;
       holoCol.classList.add('is-active');
@@ -1123,7 +1157,7 @@
     }
   }
 
-  // Layout 3 Kolom: Angka Vertikal (KIRI) | Jantung+ECG (TENGAH) | body-stay.gif Blur-Fade (KANAN)
+  // Layout 3 Kolom: Angka Vertikal + Age/Gender (KIRI) | Jantung+ECG (TENGAH) | body-stay.gif (KANAN)
   function getHeartVitalsPanelHtml() {
     return `
       <div id="faVitalsHeartPanel" class="qmaps-vitals-heart-panel" aria-live="polite">
@@ -1133,6 +1167,8 @@
             <span id="faHeartNormBadge" class="qmaps-status-pill">NORMAL</span>
             <span id="faHeartHealthBadge" class="qmaps-status-pill">SEHAT</span>
           </div>
+          <div class="qmaps-stat-line"><span class="stat-lbl">USIA (EST):</span><span id="faEstAgeVal" class="qmaps-vital-val is-info">-- THN</span></div>
+          <div class="qmaps-stat-line"><span class="stat-lbl">GENDER (EST):</span><span id="faEstGenderVal" class="qmaps-vital-val is-info">WAIT</span></div>
           <div class="qmaps-stat-line"><span class="stat-lbl">HRV:</span><span id="faVitalStressVal" class="qmaps-vital-val is-ok">WAIT</span></div>
           <div class="qmaps-stat-line"><span class="stat-lbl">RESP:</span><span id="faVitalRespVal" class="qmaps-vital-val">-- RPM</span></div>
           <div class="qmaps-stat-line"><span class="stat-lbl">FATIGUE:</span><span id="faVitalFatigueVal" class="qmaps-vital-val is-ok">ALERT</span></div>
@@ -2837,6 +2873,7 @@
       await Promise.all([
         faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
         faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+        faceapi.nets.ageGenderNet.loadFromUri(MODEL_URL),
         faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
       ]);
 
@@ -2853,6 +2890,7 @@
     const detections = await faceapi
       .detectAllFaces(mediaEl, new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 }))
       .withFaceLandmarks()
+      .withAgeAndGender()
       .withFaceDescriptors();
 
     if (!detections || detections.length === 0) {
@@ -2875,6 +2913,11 @@
       score: detections[0].detection.score,
       landmarks: detections[0].landmarks.positions,
       box: detections[0].detection.box,
+      age: typeof detections[0].age === 'number' ? Math.round(detections[0].age) : null,
+      gender: detections[0].gender || null,
+      genderProbability: typeof detections[0].genderProbability === 'number'
+        ? Math.round(detections[0].genderProbability * 100)
+        : 0,
       descriptorArr: descriptorArray,
       descriptorJson: JSON.stringify(descriptorArray)
     };
@@ -3042,6 +3085,7 @@
           const distHint = updateGeometricBiometrics(previewScan, videoEl);
           analyzeFrameOptics(videoEl, previewScan);
           sampleRppgGreenSignal(videoEl, previewScan);
+          updateAgeGenderUI(previewScan);
           updateFatigueDetection(previewScan);
           pushTerminalLog('topo', '68-POINT TOPOLOGY LOCKED', 'ok');
 
@@ -3127,6 +3171,7 @@
         setHeartPanelVisibility(true);
         updateAutoZoomTarget(scan, videoEl);
         updateGeometricBiometrics(scan, videoEl);
+        updateAgeGenderUI(scan);
         pushTerminalLog('d1', 'ENCRYPTED D1 HANDSHAKE', 'ok');
         setCameraDirectionCue('HIDE');
         setTelemetryChip('faChipBrow', 'is-ok', 'BROW: OK');
@@ -3372,6 +3417,7 @@
           const distHint = updateGeometricBiometrics(scan, videoEl);
           analyzeFrameOptics(videoEl, scan);
           sampleRppgGreenSignal(videoEl, scan);
+          updateAgeGenderUI(scan);
           updateFatigueDetection(scan);
 
           scanStage = Math.min(3, scanStage + 1);

@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612220314" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612221015" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612220314" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612221015" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -124,10 +124,10 @@
       <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 text-[11px] flex items-center justify-between">
         <div>
           <p class="font-extrabold text-slate-700">Main Server Connection</p>
-          <p class="text-[10px] text-slate-500">Q-MAPS Enterprise Cloud API</p>
+          <p class="text-[10px] text-slate-500">Cloudflare D1 Enterprise API</p>
         </div>
         <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[9.5px] font-extrabold">✓ CONNECTED</span>
-        <input id="customApiUrlInput" type="hidden" />
+        <input id="customApiUrlInput" type="hidden" value="" />
       </div>
       <div class="grid grid-cols-2 gap-2 pt-1">
         <button id="retryGpsModalBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">Refresh GPS</button>
@@ -161,7 +161,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612220314');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612221015');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -259,7 +259,8 @@
   <div id="dashboardMountRoot"></div>
 
   <script>
-    const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
+    // 100% Cloudflare D1 — tidak ada lagi ketergantungan Google Apps Script
+    try { localStorage.removeItem('qmaps_apps_script_url'); } catch (_) {}
 
     window.loadExternalScriptOnce = function(src) {
       window.__extScripts = window.__extScripts || {};
@@ -283,21 +284,18 @@
       return devId;
     }
 
-    const storedUrl = localStorage.getItem('qmaps_apps_script_url');
-    const activeUrl = (storedUrl && storedUrl.startsWith('https://script.google.com/')) ? storedUrl : DEFAULT_API_URL;
-
     const state = {
       lat: null, lng: null, prevLat: null, prevLng: null, heading: 0,
       gpsLocked: false, deviceId: getOrCreateDeviceId(), currentUser: null,
       isWorking: true, elapsedSeconds: 0, nearRadiusMode: false, activeFilter: 'ALL',
       searchQuery: '', todayVisits: [], outlets: [], srPoints: [], allowedRegions: [],
-      isSupervisorOrAbove: false, callsheetInfoMessage: '', customApiUrl: activeUrl,
+      isSupervisorOrAbove: false, callsheetInfoMessage: '', customApiUrl: '',
       simDriveTimer: null, cameraStream: null, cameraFacingMode: 'user',
       capturedBase64: '', hasAutoZoomedToNearest: false, selectedTargetOutletId: null
     };
 
     document.getElementById('modalDeviceId').textContent = state.deviceId;
-    document.getElementById('customApiUrlInput').value = state.customApiUrl;
+    document.getElementById('customApiUrlInput').value = '';
 
     let toastTimer = null;
     function showToast(msg, type = 'success') {
@@ -382,7 +380,6 @@
         return Boolean(soundActive || mp3Playing || isSystemSpeaking());
       };
 
-      // Fade-in volume halus (easeOutCubic) agar transisi dari "Welcome..." ke rise-up.mp3 tidak mengagetkan
       function smoothFadeInAudio(audio, targetVol = 1.0, durationMs = 950) {
         if (volFadeRafId) cancelAnimationFrame(volFadeRafId);
         audio.volume = 0.04;
@@ -401,7 +398,6 @@
         volFadeRafId = requestAnimationFrame(step);
       }
 
-      // Fade-out volume halus saat menutup halaman login
       function smoothFadeOutAudio(audio, durationMs = 380) {
         if (!audio) return;
         if (volFadeRafId) cancelAnimationFrame(volFadeRafId);
@@ -519,7 +515,6 @@
         if (rafId) cancelAnimationFrame(rafId);
         clearBurstTimers();
 
-        // Transisi masuk overlay dan glow lembut
         requestAnimationFrame(() => {
           overlay.style.opacity = '1';
           glow.style.opacity = '1';
@@ -591,7 +586,6 @@
           }
         }
 
-        // Gelombang percikan bertahap agar terasa mengalir & sinematik
         createBurst(w * 0.50, h * 0.48, 72, 4.2, 15.5);
         burstTimers.push(setTimeout(() => {
           if (!isLoginVisible()) return;
@@ -642,7 +636,6 @@
             p.y += p.vy;
             p.rot += p.vRot;
 
-            // Smooth fade-in tiap partikel lalu fade-out lembut
             if (!p.fadeInDone) {
               p.life += 0.08;
               if (p.life >= p.targetLife) {
@@ -726,7 +719,6 @@
 
         const startedAt = Date.now();
 
-        // Polling cepat 50ms agar tepat di akhir "Welcome to the Q-MAPS System" langsung menyambung halus
         pollTimer = setInterval(() => {
           if (introAlreadyTriggered || !isLoginVisible()) {
             clearInterval(pollTimer);
@@ -779,11 +771,11 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612220314');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612221015');
       window.openProfileCameraModal();
     };
 
-    // Sinkronisasi Face_Descriptor langsung dari Cloudflare D1 (pengganti Google Sheet tab "Lvl")
+    // Sinkronisasi Face_Descriptor langsung dari Cloudflare D1
     async function syncFaceDescriptorFromSheetIfNeeded(user) {
       if (!user || !user.nik) return '';
       if (user.face_descriptor && String(user.face_descriptor).length > 50) return user.face_descriptor;
@@ -840,7 +832,7 @@
     // BOOT AWAL & PENGECEKAN IZIN
     async function runInitialBootThenCheckPermissions() {
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612220314');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221015');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         }
@@ -1008,7 +1000,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612220314');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612221015');
     }
 
     function speakCredentialInvalid() {
@@ -1194,8 +1186,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220314'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612220314')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221015'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221015')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1236,15 +1228,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220314'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612220314'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612220314'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612220314')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221015'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612221015'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612221015'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612221015')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612220314');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612220314');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612221015');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612221015');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1349,7 +1341,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220314');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221015');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -1386,18 +1378,18 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612220314'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612220314'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221015'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221015'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612220314'),
-        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612220314')
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612221015'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612221015')
       ]);
       window.__spatialOpenStyleImpl?.();
     };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612220314').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612221015').catch(() => {}));
     }
   </script>
 </body>

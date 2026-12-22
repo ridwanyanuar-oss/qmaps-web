@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + HOLO-LOAD SYNC + FBI/CIA BAR)
+// (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + HOLO-LOAD CLEAN SYNC)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -327,6 +327,20 @@
     try {
       el.pause();
       el.currentTime = 0;
+    } catch (_) {}
+  }
+
+  function stopOtherVerifyAudio() {
+    ['bootWhooshSfx', 'bootTransformSfx'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      try {
+        el.pause();
+        el.currentTime = 0;
+      } catch (_) {}
+    });
+    try {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     } catch (_) {}
   }
 
@@ -717,7 +731,7 @@
   };
 
   // =======================================================================
-  // VERIFICATION OVERLAY (AUTO-ENTER + HOLO-LOAD.MP3 SYNC — FULL-WIDTH BAR)
+  // VERIFICATION OVERLAY (AUTO-ENTER + HOLO-LOAD.MP3 BERSIH — FULL-WIDTH BAR)
   // =======================================================================
   let verifyResult = null;
   let autoProgressTimer = null;
@@ -733,21 +747,6 @@
       autoReturnTimer = null;
     }
     stopHoloLoadAudio();
-  }
-
-  function playVerifySfx(type) {
-    ensureAudioElements();
-    const el = document.getElementById(type === 'whoosh' ? 'bootWhooshSfx' : 'bootTransformSfx');
-    if (el) {
-      try {
-        el.pause();
-        el.currentTime = 0;
-        el.volume = type === 'whoosh' ? 0.55 : 0.70;
-        el.play().catch(() => playSynthFallback(type));
-        return;
-      } catch (_) {}
-    }
-    playSynthFallback(type);
   }
 
   function speakOptimusLine(text) {
@@ -774,6 +773,7 @@
   function confirmAndCloseVerifyOverlay() {
     if (!verifyResult) return;
     clearAutoProgressTimer();
+    stopOtherVerifyAudio();
     const isValid = verifyResult === 'granted';
     verifyResult = null;
     const overlay = document.getElementById('qmapsVerifyOverlay');
@@ -785,7 +785,6 @@
       void flash.offsetWidth;
       flash.classList.add('is-flashing');
     }
-    playPortalExitWhoosh();
     overlay?.classList.remove('is-visible', 'is-granted', 'is-denied');
 
     setTimeout(() => {
@@ -816,6 +815,7 @@
 
   function startAutoEnterProgressBar(fallbackDurationMs = 2400) {
     clearAutoProgressTimer();
+    stopOtherVerifyAudio();
     ensureAudioElements();
 
     const wrap = document.getElementById('vbootAutoProgressWrap');
@@ -928,7 +928,7 @@
     if (subEl) subEl.textContent = 'PLEASE WAIT WHILE SYSTEM CHECKS YOUR EMPLOYEE ID';
     overlay?.classList.remove('is-granted', 'is-denied');
     overlay?.classList.add('is-visible');
-    playVerifySfx('whoosh');
+    stopOtherVerifyAudio();
   };
 
   window.finishQmapsVerification = function (isValid) {

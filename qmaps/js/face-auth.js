@@ -1,5 +1,6 @@
 // =========================================================================
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
+// + FULL-FACE AUTO-ZOOM + DUAL GEO-LOCK (SATELITE GLOBE & STREET ZOOM)
 // =========================================================================
 (function () {
   if (window.__QMAPS_FACE_AUTH_LOADED__) return;
@@ -11,11 +12,11 @@
   const ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027';
   const MATCH_THRESHOLD = 0.45;
 
-  // Konfigurasi Auto-Zoom Wajah
+  // Konfigurasi Auto-Zoom Full-Face (Wajah + Tengkorak Penuh di Lingkaran)
   const AUTO_ZOOM_MIN = 1.0;
-  const AUTO_ZOOM_MAX = 2.3;
-  const TARGET_FACE_HEIGHT_RATIO = 0.44; // Proporsi ideal tinggi wajah di dalam lingkaran
-  const ZOOM_LERP = 0.12;                // Kehalusan animasi zoom (makin kecil makin halus)
+  const AUTO_ZOOM_MAX = 3.5;
+  const TARGET_FULLFACE_RATIO = 0.82;
+  const ZOOM_LERP = 0.16;
 
   // Path langsung ke qmaps/xray-skull.png (sejajar dengan index.html)
   const XRAY_SKULL_IMG_URL = 'xray-skull.png';
@@ -39,6 +40,11 @@
   let targetTx = 0;
   let targetTy = 0;
 
+  // State Dual Geo-Lock Maps (Globe Satelit Kiri & Street Zoom Kanan)
+  let globeMapInstance = null;
+  let streetMapInstance = null;
+  let geoUpdateTimer = null;
+
   // Full-Screen Floating Data State (aktif hanya saat wajah terlihat)
   let dataRainRafId = null;
   let dataRainNodes = [];
@@ -48,88 +54,8 @@
   let latestTargetNik = '';
   let resizeHandlerRef = null;
 
-  function resetAutoZoom() {
-    currentZoom = 1.0;
-    targetZoom = 1.0;
-    currentTx = 0;
-    currentTy = 0;
-    targetTx = 0;
-    targetTy = 0;
-    const stage = document.getElementById('faZoomStage');
-    if (stage) stage.style.transform = 'scale(1) translate(0%, 0%)';
-    setTelemetryChip('faChipZoom', '', 'ZOOM: 1.0x');
-  }
-
-  function updateAutoZoomTarget(scan, videoEl) {
-    if (!scan || !scan.valid || !scan.box || !videoEl) {
-      targetZoom = AUTO_ZOOM_MIN;
-      targetTx = 0;
-      targetTy = 0;
-      return;
-    }
-
-    const hudCircle = document.getElementById('faHudCircle');
-    const cw = hudCircle?.clientWidth || 360;
-    const ch = hudCircle?.clientHeight || 360;
-    const vw = videoEl.videoWidth || 640;
-    const vh = videoEl.videoHeight || 480;
-
-    // Skala object-cover pada lingkaran persegi
-    const coverScale = Math.max(cw / vw, ch / vh);
-    const rw = vw * coverScale;
-    const rh = vh * coverScale;
-
-    const box = scan.box;
-    const faceHeightOnCircle = box.height * coverScale;
-
-    // Hitung zoom yang dibutuhkan agar tinggi wajah mencapai proporsi ideal
-    const rawZoom = (ch * TARGET_FACE_HEIGHT_RATIO) / Math.max(1, faceHeightOnCircle);
-    targetZoom = Math.max(AUTO_ZOOM_MIN, Math.min(AUTO_ZOOM_MAX, rawZoom));
-
-    // Titik tengah wajah (X di-mirror sesuai video scale-x-[-1])
-    const faceCenterX = vw - (box.x + box.width / 2);
-    const faceCenterY = box.y + box.height / 2;
-
-    const offsetX = (faceCenterX - vw / 2) * coverScale;
-    const offsetY = (faceCenterY - vh / 2) * coverScale;
-
-    let pctX = (offsetX / cw) * 100;
-    let pctY = (offsetY / ch) * 100;
-
-    // Batasi pergeseran agar tidak muncul ruang hitam di pinggir lingkaran
-    const maxTx = Math.max(0, ((rw * targetZoom - cw) / (2 * cw * targetZoom)) * 100);
-    const maxTy = Math.max(0, ((rh * targetZoom - ch) / (2 * ch * targetZoom)) * 100);
-
-    targetTx = Math.max(-maxTx, Math.min(maxTx, pctX));
-    targetTy = Math.max(-maxTy, Math.min(maxTy, pctY));
-  }
-
-  function stepAutoZoomFrame() {
-    const stage = document.getElementById('faZoomStage');
-    if (!stage) return;
-
-    currentZoom += (targetZoom - currentZoom) * ZOOM_LERP;
-    currentTx += (targetTx - currentTx) * ZOOM_LERP;
-    currentTy += (targetTy - currentTy) * ZOOM_LERP;
-
-    if (Math.abs(targetZoom - currentZoom) < 0.002) currentZoom = targetZoom;
-    if (Math.abs(targetTx - currentTx) < 0.02) currentTx = targetTx;
-    if (Math.abs(targetTy - currentTy) < 0.02) currentTy = targetTy;
-
-    stage.style.transform = `scale(${currentZoom.toFixed(4)}) translate(${(-currentTx).toFixed(3)}%, ${(-currentTy).toFixed(3)}%)`;
-
-    const zoomChip = document.getElementById('faChipZoom');
-    if (zoomChip) {
-      const label = `ZOOM: ${currentZoom.toFixed(1)}x`;
-      if (zoomChip.textContent !== label) {
-        zoomChip.textContent = label;
-        zoomChip.className = `qmaps-tele-chip${currentZoom > 1.08 ? ' is-locked' : ''}`;
-      }
-    }
-  }
-
   // =========================================================================
-  // 0. CSS MICRO SCANNING SYSTEM, CHROMIUM REACTOR, X-RAY & DIRECTION CUE
+  // 0. CSS MICRO SCANNING SYSTEM, AUTO-ZOOM & DUAL GEO-LOCK PANELS
   // =========================================================================
   function injectBiometricScannerStyles() {
     if (document.getElementById('qmapsBiometricHudStyles')) return;
@@ -179,6 +105,10 @@
         0%, 100% { transform: translate(-50%, -50%) scale(0.92); opacity: 0.78; }
         50%      { transform: translate(-50%, -50%) scale(1.16); opacity: 1; }
       }
+      @keyframes qmapsGeoPing {
+        0%   { transform: translate(-50%, -50%) scale(0.6); opacity: 0.95; }
+        100% { transform: translate(-50%, -50%) scale(2.4); opacity: 0; }
+      }
       #faFullScreenDataCanvas {
         position: fixed;
         inset: 0;
@@ -213,16 +143,140 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 12px;
-        padding: 14px;
+        gap: 10px;
+        padding: 10px 16px 14px;
         position: relative;
         z-index: 8;
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+      .qmaps-face-stage-row {
+        width: 100%;
+        max-width: 1280px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(14px, 3vw, 42px);
+        flex-wrap: wrap;
+      }
+      .qmaps-geo-panel {
+        width: min(260px, 24vw);
+        min-width: 210px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 7px;
+        padding: 10px 12px 11px;
+        border-radius: 16px;
+        background: linear-gradient(180deg, rgba(15, 23, 42, 0.86) 0%, rgba(2, 6, 23, 0.92) 100%);
+        border: 1.5px solid rgba(56, 189, 248, 0.42);
+        box-shadow: 0 0 26px rgba(14, 165, 233, 0.18), inset 0 0 18px rgba(56, 189, 248, 0.08);
+        backdrop-filter: blur(8px);
+      }
+      .qmaps-geo-panel-title {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        color: #7dd3fc;
+        text-transform: uppercase;
+      }
+      .qmaps-geo-badge {
+        font-size: 8.5px;
+        padding: 1px 6px;
+        border-radius: 9999px;
+        background: rgba(16, 185, 129, 0.2);
+        border: 1px solid rgba(52, 211, 153, 0.7);
+        color: #6ee7b7;
+      }
+      .qmaps-geo-globe-wrap {
+        position: relative;
+        width: min(190px, 19vw);
+        height: min(190px, 19vw);
+        min-width: 155px;
+        min-height: 155px;
+        border-radius: 9999px;
         overflow: hidden;
+        border: 2px solid rgba(56, 189, 248, 0.8);
+        box-shadow:
+          0 0 22px rgba(14, 165, 233, 0.45),
+          inset -14px -14px 28px rgba(0, 0, 0, 0.72),
+          inset 10px 10px 24px rgba(125, 211, 252, 0.2);
+        background: #020817;
+      }
+      .qmaps-geo-street-wrap {
+        position: relative;
+        width: 100%;
+        height: min(190px, 19vw);
+        min-height: 155px;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 2px solid rgba(56, 189, 248, 0.75);
+        box-shadow: 0 0 20px rgba(14, 165, 233, 0.35);
+        background: #020817;
+      }
+      .qmaps-geo-map-el {
+        width: 100%;
+        height: 100%;
+        background: #020817;
+      }
+      .qmaps-geo-globe-shade {
+        position: absolute;
+        inset: 0;
+        border-radius: 9999px;
+        pointer-events: none;
+        z-index: 420;
+        background:
+          radial-gradient(circle at 30% 28%, rgba(255, 255, 255, 0.14) 0%, transparent 45%),
+          radial-gradient(circle at 50% 50%, transparent 56%, rgba(1, 6, 18, 0.88) 100%);
+      }
+      .qmaps-geo-crosshair {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 10px;
+        height: 10px;
+        border-radius: 9999px;
+        transform: translate(-50%, -50%);
+        background: #38bdf8;
+        border: 2px solid #ffffff;
+        box-shadow: 0 0 12px #38bdf8;
+        pointer-events: none;
+        z-index: 430;
+      }
+      .qmaps-geo-ping {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 18px;
+        height: 18px;
+        border-radius: 9999px;
+        border: 2px solid #34d399;
+        pointer-events: none;
+        z-index: 425;
+        animation: qmapsGeoPing 1.6s ease-out infinite;
+      }
+      .qmaps-geo-coords {
+        width: 100%;
+        text-align: center;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: #e0f2fe;
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(56, 189, 248, 0.28);
+        border-radius: 6px;
+        padding: 3px 6px;
       }
       .qmaps-hud-circle {
         position: relative;
-        width: min(82vw, 56vh);
-        height: min(82vw, 56vh);
+        width: min(76vw, 52vh);
+        height: min(76vw, 52vh);
         border-radius: 9999px;
         overflow: hidden;
         background: #010409;
@@ -230,8 +284,8 @@
         border: 3px solid rgba(226, 232, 240, 0.85);
       }
       .qmaps-hud-circle-enroll {
-        width: min(74vw, 52vh);
-        height: min(74vw, 52vh);
+        width: min(72vw, 48vh);
+        height: min(72vw, 48vh);
       }
       .qmaps-zoom-stage {
         position: absolute;
@@ -325,7 +379,7 @@
       }
       .qmaps-direction-cue.is-visible { display: flex; }
       .qmaps-direction-cue .cue-arrow {
-        font-size: clamp(48px, 8vw, 76px);
+        font-size: clamp(44px, 7vw, 68px);
         line-height: 1;
         font-weight: 900;
         color: #f0f9ff;
@@ -333,7 +387,7 @@
       }
       .qmaps-direction-cue .cue-text {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 900;
         letter-spacing: 0.16em;
         color: #e0f2fe;
@@ -360,10 +414,10 @@
       }
       .qmaps-liveness-banner {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: clamp(16px, 2.4vw, 24px);
+        font-size: clamp(14px, 2vw, 21px);
         font-weight: 900;
         letter-spacing: 0.12em;
-        padding: 10px 26px;
+        padding: 8px 22px;
         border-radius: 9999px;
         background: rgba(14, 165, 233, 0.24);
         border: 2px solid rgba(56, 189, 248, 0.9);
@@ -388,14 +442,14 @@
         align-items: center;
         justify-content: center;
         gap: 6px;
-        max-width: 960px;
+        max-width: 980px;
       }
       .qmaps-tele-chip {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 10px;
+        font-size: 9.5px;
         font-weight: 800;
-        letter-spacing: 0.09em;
-        padding: 4px 10px;
+        letter-spacing: 0.08em;
+        padding: 3px 9px;
         border-radius: 4px;
         background: linear-gradient(180deg, rgba(30, 41, 59, 0.88), rgba(15, 23, 42, 0.92));
         border: 1px solid rgba(148, 163, 184, 0.45);
@@ -419,12 +473,271 @@
         background: rgba(225, 29, 72, 0.38);
         border-color: rgba(251, 113, 133, 0.95);
       }
+
+      @media (max-width: 900px) {
+        .qmaps-face-stage-row {
+          gap: 10px;
+        }
+        .qmaps-hud-circle {
+          order: 1;
+          width: min(76vw, 44vh);
+          height: min(76vw, 44vh);
+        }
+        .qmaps-geo-panel-left {
+          order: 2;
+          width: calc(50% - 8px);
+          min-width: 145px;
+        }
+        .qmaps-geo-panel-right {
+          order: 3;
+          width: calc(50% - 8px);
+          min-width: 145px;
+        }
+        .qmaps-geo-globe-wrap {
+          width: 112px;
+          height: 112px;
+          min-width: 112px;
+          min-height: 112px;
+        }
+        .qmaps-geo-street-wrap {
+          height: 112px;
+          min-height: 112px;
+        }
+      }
     `;
     document.head.appendChild(style);
   }
 
   // =========================================================================
-  // 0B. FULL-SCREEN DATA & NUMBER STREAM + 60FPS AUTO-ZOOM LOOP
+  // 0A. AUTO-ZOOM FULL-FACE (WAJAH + TENGKORAK PENUH DI DALAM LINGKARAN)
+  // =========================================================================
+  function resetAutoZoom() {
+    currentZoom = 1.0;
+    targetZoom = 1.0;
+    currentTx = 0;
+    currentTy = 0;
+    targetTx = 0;
+    targetTy = 0;
+    const stage = document.getElementById('faZoomStage');
+    if (stage) stage.style.transform = 'scale(1) translate(0%, 0%)';
+    setTelemetryChip('faChipZoom', '', 'ZOOM: 1.0x');
+  }
+
+  function updateAutoZoomTarget(scan, videoEl) {
+    if (!scan || !scan.valid || !scan.box || !videoEl) {
+      targetZoom = AUTO_ZOOM_MIN;
+      targetTx = 0;
+      targetTy = 0;
+      return;
+    }
+
+    const hudCircle = document.getElementById('faHudCircle');
+    const cw = hudCircle?.clientWidth || 360;
+    const ch = hudCircle?.clientHeight || 360;
+    const vw = videoEl.videoWidth || 640;
+    const vh = videoEl.videoHeight || 480;
+
+    // Skala object-cover pada lingkaran persegi
+    const coverScale = Math.max(cw / vw, ch / vh);
+    const rw = vw * coverScale;
+    const rh = vh * coverScale;
+
+    const box = scan.box;
+    // Hitung ukuran penuh wajah + area tengkorak X-Ray
+    const skullSpanHeight = box.height * coverScale * 1.18;
+    const skullSpanWidth = box.width * coverScale * 1.25;
+    const dominantSpan = Math.max(skullSpanHeight, skullSpanWidth);
+
+    const rawZoom = (Math.min(cw, ch) * TARGET_FULLFACE_RATIO) / Math.max(1, dominantSpan);
+    targetZoom = Math.max(AUTO_ZOOM_MIN, Math.min(AUTO_ZOOM_MAX, rawZoom));
+
+    // Titik tengah wajah (X di-mirror, Y naik sedikit agar atas tengkorak tetap utuh)
+    const faceCenterX = vw - (box.x + box.width / 2);
+    const faceCenterY = box.y + box.height * 0.44;
+
+    const offsetX = (faceCenterX - vw / 2) * coverScale;
+    const offsetY = (faceCenterY - vh / 2) * coverScale;
+
+    const pctX = (offsetX / cw) * 100;
+    const pctY = (offsetY / ch) * 100;
+
+    // Batasi pergeseran agar tidak muncul ruang hitam di pinggir lingkaran
+    const maxTx = Math.max(0, ((rw * targetZoom - cw) / (2 * cw * targetZoom)) * 100);
+    const maxTy = Math.max(0, ((rh * targetZoom - ch) / (2 * ch * targetZoom)) * 100);
+
+    targetTx = Math.max(-maxTx, Math.min(maxTx, pctX));
+    targetTy = Math.max(-maxTy, Math.min(maxTy, pctY));
+  }
+
+  function stepAutoZoomFrame() {
+    const stage = document.getElementById('faZoomStage');
+    if (!stage) return;
+
+    currentZoom += (targetZoom - currentZoom) * ZOOM_LERP;
+    currentTx += (targetTx - currentTx) * ZOOM_LERP;
+    currentTy += (targetTy - currentTy) * ZOOM_LERP;
+
+    if (Math.abs(targetZoom - currentZoom) < 0.002) currentZoom = targetZoom;
+    if (Math.abs(targetTx - currentTx) < 0.02) currentTx = targetTx;
+    if (Math.abs(targetTy - currentTy) < 0.02) currentTy = targetTy;
+
+    stage.style.transform = `scale(${currentZoom.toFixed(4)}) translate(${(-currentTx).toFixed(3)}%, ${(-currentTy).toFixed(3)}%)`;
+
+    const zoomChip = document.getElementById('faChipZoom');
+    if (zoomChip) {
+      const label = `ZOOM: ${currentZoom.toFixed(1)}x`;
+      if (zoomChip.textContent !== label) {
+        zoomChip.textContent = label;
+        zoomChip.className = `qmaps-tele-chip${currentZoom > 1.08 ? ' is-locked' : ''}`;
+      }
+    }
+  }
+
+  // =========================================================================
+  // 0B. DUAL GEO-LOCK PANELS (KIRI: GLOBE SATELIT, KANAN: STREET ZOOM)
+  // =========================================================================
+  function getGeoLockPanelsHtml() {
+    return `
+      <div class="qmaps-geo-panel qmaps-geo-panel-left">
+        <div class="qmaps-geo-panel-title">
+          <span>🌐 SATELITE GLOBE</span>
+          <span id="faGlobeStatusBadge" class="qmaps-geo-badge">LOCKING</span>
+        </div>
+        <div class="qmaps-geo-globe-wrap">
+          <div id="faGlobeSatMap" class="qmaps-geo-map-el"></div>
+          <div class="qmaps-geo-globe-shade"></div>
+          <div class="qmaps-geo-ping"></div>
+          <div class="qmaps-geo-crosshair"></div>
+        </div>
+        <div id="faGlobeCoordsText" class="qmaps-geo-coords">Mendeteksi koordinat...</div>
+      </div>
+    `;
+  }
+
+  function getGeoStreetPanelHtml() {
+    return `
+      <div class="qmaps-geo-panel qmaps-geo-panel-right">
+        <div class="qmaps-geo-panel-title">
+          <span>🗺️ STREET ZOOM</span>
+          <span id="faStreetStatusBadge" class="qmaps-geo-badge">LOCKING</span>
+        </div>
+        <div class="qmaps-geo-street-wrap">
+          <div id="faStreetZoomMap" class="qmaps-geo-map-el"></div>
+          <div class="qmaps-geo-ping"></div>
+          <div class="qmaps-geo-crosshair"></div>
+        </div>
+        <div id="faStreetCoordsText" class="qmaps-geo-coords">Mendeteksi jalan...</div>
+      </div>
+    `;
+  }
+
+  function resolveCurrentCoords() {
+    const hasStateGps = typeof state !== 'undefined' && state.lat !== null && state.lng !== null && !isNaN(Number(state.lat)) && !isNaN(Number(state.lng));
+    if (hasStateGps) {
+      return {
+        lat: Number(state.lat),
+        lng: Number(state.lng),
+        locked: Boolean(state.gpsLocked)
+      };
+    }
+    return { lat: -3.319437, lng: 114.590755, locked: false };
+  }
+
+  function updateGeoLockReadout(coords) {
+    const latStr = coords.lat.toFixed(5);
+    const lngStr = coords.lng.toFixed(5);
+    const badgeTxt = coords.locked ? 'LOCKED' : 'LIVE';
+    const gBadge = document.getElementById('faGlobeStatusBadge');
+    const sBadge = document.getElementById('faStreetStatusBadge');
+    const gText = document.getElementById('faGlobeCoordsText');
+    const sText = document.getElementById('faStreetCoordsText');
+    if (gBadge) gBadge.textContent = badgeTxt;
+    if (sBadge) sBadge.textContent = badgeTxt;
+    if (gText) gText.textContent = `${latStr}, ${lngStr}`;
+    if (sText) sText.textContent = `${latStr}, ${lngStr} • Z16`;
+  }
+
+  function destroyGeoLockMaps() {
+    if (geoUpdateTimer) {
+      clearInterval(geoUpdateTimer);
+      geoUpdateTimer = null;
+    }
+    if (globeMapInstance) {
+      try { globeMapInstance.remove(); } catch (_) {}
+      globeMapInstance = null;
+    }
+    if (streetMapInstance) {
+      try { streetMapInstance.remove(); } catch (_) {}
+      streetMapInstance = null;
+    }
+  }
+
+  function initGeoLockMaps() {
+    destroyGeoLockMaps();
+    if (typeof window.L === 'undefined') return;
+
+    const globeEl = document.getElementById('faGlobeSatMap');
+    const streetEl = document.getElementById('faStreetZoomMap');
+    if (!globeEl || !streetEl) return;
+
+    const coords = resolveCurrentCoords();
+    updateGeoLockReadout(coords);
+
+    try {
+      globeMapInstance = L.map(globeEl, {
+        center: [coords.lat, coords.lng],
+        zoom: 3,
+        zoomControl: false,
+        attributionControl: false,
+        dragging: false,
+        scrollWheelZoom: false,
+        doubleClickZoom: false,
+        boxZoom: false,
+        keyboard: false,
+        tap: false
+      });
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 18
+      }).addTo(globeMapInstance);
+    } catch (_) {}
+
+    try {
+      streetMapInstance = L.map(streetEl, {
+        center: [coords.lat, coords.lng],
+        zoom: 16,
+        zoomControl: false,
+        attributionControl: false,
+        dragging: false,
+        scrollWheelZoom: false,
+        doubleClickZoom: false,
+        boxZoom: false,
+        keyboard: false,
+        tap: false
+      });
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19
+      }).addTo(streetMapInstance);
+    } catch (_) {}
+
+    setTimeout(() => {
+      try { globeMapInstance?.invalidateSize(); } catch (_) {}
+      try { streetMapInstance?.invalidateSize(); } catch (_) {}
+    }, 220);
+
+    geoUpdateTimer = setInterval(() => {
+      if (!document.getElementById('qmapsFaceAuthModal')) {
+        destroyGeoLockMaps();
+        return;
+      }
+      const nextCoords = resolveCurrentCoords();
+      updateGeoLockReadout(nextCoords);
+      try { globeMapInstance?.setView([nextCoords.lat, nextCoords.lng], 3, { animate: false }); } catch (_) {}
+      try { streetMapInstance?.setView([nextCoords.lat, nextCoords.lng], 16, { animate: false }); } catch (_) {}
+    }, 2500);
+  }
+
+  // =========================================================================
+  // 0C. FULL-SCREEN DATA & NUMBER STREAM + 60FPS AUTO-ZOOM LOOP
   // =========================================================================
   function randomTelemetryToken(nik) {
     const hex = () => Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0').toUpperCase();
@@ -573,7 +886,7 @@
   }
 
   // =========================================================================
-  // 0C. AUDIO EFEK SCI-FI & VOICE
+  // 0D. AUDIO EFEK SCI-FI & VOICE
   // =========================================================================
   function getAudioCtx() {
     try {
@@ -669,7 +982,7 @@
   }
 
   // =========================================================================
-  // 0D. HELPER ANTI-SPOOFING: 1 TANTANGAN ACAK (TANPA KEDIP) & PANAH ARAH
+  // 0E. HELPER ANTI-SPOOFING: 1 TANTANGAN ACAK (TANPA KEDIP) & PANAH ARAH
   // =========================================================================
   function getMouthOpenRatio(pts) {
     const dist = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
@@ -718,7 +1031,7 @@
   }
 
   // =========================================================================
-  // 0E. PROYEKSI FOTO X-RAY TULANG ASLI (qmaps/xray-skull.png) + LANDMARKS
+  // 0F. PROYEKSI FOTO X-RAY TULANG ASLI (qmaps/xray-skull.png) + LANDMARKS
   // =========================================================================
   function setTelemetryChip(id, stateClass, labelText) {
     const el = document.getElementById(id);
@@ -870,6 +1183,7 @@
 
   function stopFaceAuthCamera() {
     scanLoopRunning = false;
+    destroyGeoLockMaps();
     stopFullScreenDataEngine();
     if (activeCamStream) {
       activeCamStream.getTracks().forEach(t => t.stop());
@@ -1030,22 +1344,28 @@
           </div>
 
           <div class="qmaps-face-modal-body">
-            <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-circle-enroll qmaps-hud-ring-active">
-              <div id="faZoomStage" class="qmaps-zoom-stage">
-                <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
-                <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full object-cover z-20"></canvas>
+            <div class="qmaps-face-stage-row">
+              ${getGeoLockPanelsHtml()}
+
+              <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-circle-enroll qmaps-hud-ring-active">
+                <div id="faZoomStage" class="qmaps-zoom-stage">
+                  <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
+                  <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full object-cover z-20"></canvas>
+                </div>
+                <canvas id="faCanvasEl" class="hidden w-full h-full object-cover"></canvas>
+                <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
+                <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>
+                <div class="qmaps-reactor-ring-1"></div>
+                <div class="qmaps-reactor-ring-2"></div>
+                <div class="qmaps-reactor-ring-3"></div>
+                <div id="faLaserBeam" class="qmaps-laser-beam"></div>
+                <div id="faDirectionCue" class="qmaps-direction-cue">
+                  <span id="faDirectionArrow" class="cue-arrow">◉</span>
+                  <span id="faDirectionLabel" class="cue-text">HADAP LURUS</span>
+                </div>
               </div>
-              <canvas id="faCanvasEl" class="hidden w-full h-full object-cover"></canvas>
-              <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
-              <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>
-              <div class="qmaps-reactor-ring-1"></div>
-              <div class="qmaps-reactor-ring-2"></div>
-              <div class="qmaps-reactor-ring-3"></div>
-              <div id="faLaserBeam" class="qmaps-laser-beam"></div>
-              <div id="faDirectionCue" class="qmaps-direction-cue">
-                <span id="faDirectionArrow" class="cue-arrow">◉</span>
-                <span id="faDirectionLabel" class="cue-text">HADAP LURUS</span>
-              </div>
+
+              ${getGeoStreetPanelHtml()}
             </div>
 
             <div class="qmaps-telemetry-strip">
@@ -1058,11 +1378,11 @@
               <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
             </div>
 
-            <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-amber-200 min-h-[32px] flex items-center justify-center px-3 max-w-2xl">
+            <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-amber-200 min-h-[28px] flex items-center justify-center px-3 max-w-2xl">
               WAITING FOR FACE DETECTION...
             </div>
 
-            <button type="button" id="faEnrollCaptureBtn" class="w-full max-w-md py-3.5 px-6 rounded-xl bg-gradient-to-r from-sky-500 via-cyan-400 to-sky-500 hover:brightness-110 text-slate-950 font-black text-sm uppercase tracking-widest shadow-[0_0_24px_rgba(56,189,248,0.5)] cursor-pointer shrink-0">
+            <button type="button" id="faEnrollCaptureBtn" class="w-full max-w-md py-3 px-6 rounded-xl bg-gradient-to-r from-sky-500 via-cyan-400 to-sky-500 hover:brightness-110 text-slate-950 font-black text-sm uppercase tracking-widest shadow-[0_0_24px_rgba(56,189,248,0.5)] cursor-pointer shrink-0">
               📸 SCAN &amp; DAFTARKAN WAJAH
             </button>
           </div>
@@ -1071,6 +1391,7 @@
     `;
     document.body.insertAdjacentHTML('beforeend', modalHtml);
     startFullScreenDataEngine(userRecord.nik);
+    initGeoLockMaps();
 
     const videoEl = document.getElementById('faVideoEl');
     const overlayCanvas = document.getElementById('faOverlayCanvas');
@@ -1090,7 +1411,7 @@
     } catch (err) {
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');
-      statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
+      statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
       statusEl.textContent = 'Kamera gagal diakses: ' + (err?.message || 'Izinkan akses kamera');
       captureBtn.disabled = true;
       return;
@@ -1161,7 +1482,7 @@
           setTelemetryChip('faChipXray', 'is-fail', 'X-RAY BONE: FAILED');
           setCameraDirectionCue('STRAIGHT');
           if (hudCircle) hudCircle.className = 'qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-rose-500';
-          statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
+          statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
           statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
           captureBtn.disabled = false;
           captureBtn.textContent = '📸 COBA DAFTARKAN ULANG';
@@ -1185,7 +1506,7 @@
         const photoBase64 = canvasEl.toDataURL('image/jpeg', 0.85);
         playBiometricSfx('granted');
         if (hudCircle) hudCircle.className = 'qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-emerald-400 shadow-[0_0_52px_rgba(16,185,129,0.85)]';
-        statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-300 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-300 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = 'ACCESS GRANTED // CRANIAL BONE & LANDMARKS ENROLLED';
 
         const voicePromise = speakBotVoice(
@@ -1222,7 +1543,7 @@
         videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
         playBiometricSfx('denied');
         speakBotVoice('Scan failed. Please adjust your position and try again.');
-        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
         captureBtn.disabled = false;
         captureBtn.textContent = '📸 COBA LAGI';
@@ -1231,7 +1552,7 @@
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (REAL X-RAY + AUTO-ZOOM + 1-STEP LIVENESS)
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL-FACE AUTO-ZOOM + DUAL GEO-LOCK)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();
@@ -1258,21 +1579,27 @@
           </div>
 
           <div class="qmaps-face-modal-body">
-            <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-ring-active">
-              <div id="faZoomStage" class="qmaps-zoom-stage">
-                <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
-                <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full object-cover z-20"></canvas>
+            <div class="qmaps-face-stage-row">
+              ${getGeoLockPanelsHtml()}
+
+              <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-ring-active">
+                <div id="faZoomStage" class="qmaps-zoom-stage">
+                  <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
+                  <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full object-cover z-20"></canvas>
+                </div>
+                <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
+                <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>
+                <div class="qmaps-reactor-ring-1"></div>
+                <div class="qmaps-reactor-ring-2"></div>
+                <div class="qmaps-reactor-ring-3"></div>
+                <div id="faLaserBeam" class="qmaps-laser-beam"></div>
+                <div id="faDirectionCue" class="qmaps-direction-cue">
+                  <span id="faDirectionArrow" class="cue-arrow">◉</span>
+                  <span id="faDirectionLabel" class="cue-text">HADAP LURUS</span>
+                </div>
               </div>
-              <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
-              <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>
-              <div class="qmaps-reactor-ring-1"></div>
-              <div class="qmaps-reactor-ring-2"></div>
-              <div class="qmaps-reactor-ring-3"></div>
-              <div id="faLaserBeam" class="qmaps-laser-beam"></div>
-              <div id="faDirectionCue" class="qmaps-direction-cue">
-                <span id="faDirectionArrow" class="cue-arrow">◉</span>
-                <span id="faDirectionLabel" class="cue-text">HADAP LURUS</span>
-              </div>
+
+              ${getGeoStreetPanelHtml()}
             </div>
 
             <div id="faLivenessBanner" class="qmaps-liveness-banner" style="display:none;">
@@ -1290,7 +1617,7 @@
               <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
             </div>
 
-            <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-sky-200 min-h-[32px] flex items-center justify-center px-3 max-w-2xl">
+            <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-sky-200 min-h-[28px] flex items-center justify-center px-3 max-w-2xl">
               WAITING FOR FACE DETECTION...
             </div>
           </div>
@@ -1299,6 +1626,7 @@
     `;
     document.body.insertAdjacentHTML('beforeend', modalHtml);
     startFullScreenDataEngine(targetNik);
+    initGeoLockMaps();
 
     const statusEl = document.getElementById('faStatusEl');
     const livenessBanner = document.getElementById('faLivenessBanner');
@@ -1320,7 +1648,7 @@
       if (targetNik && candidates.length === 0) {
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
-        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = 'Face not recognized. Access denied.';
         return;
       }
@@ -1334,7 +1662,7 @@
       if (candidates.length === 0) {
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
-        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-amber-300 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-amber-300 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = 'Belum ada akun yang mendaftarkan wajah. Masukkan NIK untuk registrasi awal.';
         return;
       }
@@ -1385,7 +1713,7 @@
         }
         setTelemetryChip('faChipLive', 'is-fail', 'LIVENESS: FAIL');
         setTelemetryChip('faChipXray', 'is-fail', 'X-RAY BONE: DENIED');
-        statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = msg;
         speakBotVoice(voiceMsg);
       };
@@ -1514,7 +1842,7 @@
             if (hudCircle) {
               hudCircle.className = 'qmaps-hud-circle border-4 border-emerald-400 shadow-[0_0_58px_rgba(16,185,129,0.85)]';
             }
-            statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
+            statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
             statusEl.textContent = 'ACCESS GRANTED // CRANIAL BONE & LIVENESS VERIFIED';
 
             await speakBotVoice('Your credentials have been verified. Access granted.');
@@ -1551,7 +1879,7 @@
       setCameraDirectionCue('HIDE');
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');
-      statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[32px] flex items-center justify-center px-3 max-w-2xl';
+      statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
       statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
     }
   };

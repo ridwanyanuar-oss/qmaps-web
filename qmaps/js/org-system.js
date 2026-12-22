@@ -44,11 +44,9 @@
     { label: 'Nik Leader', keys: ['nik_leader', 'Nik Leader', 'nikLeader', 'G'], width: 72, freeze: true },
     { label: 'Leader', keys: ['leader', 'Leader', 'H'], width: 112, freeze: true },
     { label: 'Region', keys: ['region', 'Region', 'D'], width: 58, freeze: true, freezeEnd: true },
-    { label: 'Nik Sr', keys: ['nik', 'Nik', 'E'], width: 72 },
+    { label: 'Nik User', keys: ['nik', 'Nik', 'E'], width: 72 },
     { label: 'Name Sr', keys: ['name', 'Name', 'name_sr', 'F'], width: 132 },
     { label: 'Position', keys: ['position', 'Position', 'C'], width: 92 },
-    { label: 'Nik Driver', keys: ['nik_driver', 'Nik Driver', 'nikDriver', 'I'], width: 72 },
-    { label: 'Driver', keys: ['driver', 'Driver', 'J'], width: 110 },
     { label: 'In-Out', keys: ['in_out', 'IN-OUT', 'inOut', 'K'], width: 56 },
     { label: 'Unit', keys: ['unit', 'UNIT', 'L'], width: 56 },
     { label: 'Sr Whatsapp', keys: ['whatsapp', 'Whatsapp', 'sr_whatsapp', 'O'], width: 98 },
@@ -1400,7 +1398,7 @@
           <form id="orgEditForm" onsubmit="saveOrgRowEdit(event)" class="p-3.5 space-y-2.5 max-h-[82vh] overflow-y-auto bg-[#F8FAFC]">
             <input type="hidden" id="editOrgOriginalNik" />
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-              <div><label class="block font-bold text-slate-600 mb-0.5">NIK SR (Key)</label><input type="text" id="editOrgNik" required class="w-full px-2 py-1 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">NIK User (Key)</label><input type="text" id="editOrgNik" required class="w-full px-2 py-1 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Name Sr</label><input type="text" id="editOrgNameSr" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Position</label><input type="text" id="editOrgPosition" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Amo</label><input type="text" id="editOrgAmo" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
@@ -1412,13 +1410,11 @@
               <div><label class="block font-bold text-slate-600 mb-0.5">Nik Leader</label><input type="text" id="editOrgNikLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Leader</label><input type="text" id="editOrgLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Sr Whatsapp</label><input type="text" id="editOrgWhatsapp" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Nik Driver</label><input type="text" id="editOrgNikDriver" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Driver</label><input type="text" id="editOrgDriver" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Login Date</label><input type="text" id="editOrgLoginDate" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Device Registration</label><input type="text" id="editOrgDeviceReg" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Login Location</label><input type="text" id="editOrgLoginLocation" placeholder="lat, lng" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Profile (URL Foto)</label><input type="text" id="editOrgProfileUrl" placeholder="https://..." class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div class="sm:col-span-2 md:col-span-3"><label class="block font-bold text-slate-600 mb-0.5">Face_Descriptor</label><input type="text" id="editOrgFaceDescriptor" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
+              <div class="sm:col-span-2 md:col-span-2"><label class="block font-bold text-slate-600 mb-0.5">Face_Descriptor</label><input type="text" id="editOrgFaceDescriptor" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
             </div>
 
             <div id="editOrgAccessContainer"></div>
@@ -1452,7 +1448,7 @@
   const NO_PROPER_COLS = new Set([
     'Profile', 'Face_Descriptor', 'Login Date',
     'Device Registration', 'Login Location',
-    'Sr Whatsapp', 'Nik Leader', 'Nik Sr', 'Nik Driver'
+    'Sr Whatsapp', 'Nik Leader', 'Nik User'
   ]);
 
   function formatProperText(val) {
@@ -1671,8 +1667,6 @@
         chanel: readColVal(u, ['chanel', 'channel', 'ch', 'CH']),
         region: readColVal(u, ['region', 'Region']),
         unit: readColVal(u, ['unit', 'UNIT']),
-        nikDriver: readColVal(u, ['nik_driver', 'Nik Driver', 'nikDriver']),
-        driver: readColVal(u, ['driver', 'Driver']),
         profileUrl: readColVal(u, ['profile_url', 'Profile', 'profileUrl']),
         raw: u,
         children: []
@@ -1802,12 +1796,11 @@
 
         const memberRowsHtml = members.map(m => {
           const escMemNik = m.nik.replace(/'/g, "\\'");
-          const hasDriver = m.driver && m.driver !== '-' && m.driver !== '0';
           const info = resolveCleanDisplayNameAndMeta(m);
 
           return `
             <div ondblclick="event.stopPropagation(); openOrgEditModal('${escMemNik}')"
-              title="${info.displayName} (${m.position})${hasDriver ? ' • Driver: ' + m.driver : ''}"
+              title="${info.displayName} (${m.position})"
               class="qorg-member-row-item">
               ${renderGlassAvatarHtml(m.profileUrl, info.displayName, 25, '#0284C7')}
               <div style="min-width:0;flex:1;text-align:left;">
@@ -1815,7 +1808,6 @@
                 <div class="qorg-txt-accent" style="font-size:8.8px;font-weight:800;line-height:1.12;margin-top:0.5px;">
                   ${formatShortPositionLabel(m.position)}${m.region && !m.region.includes(' ') ? ' • ' + m.region : ''}
                 </div>
-                ${hasDriver ? `<div class="qorg-txt-drv" style="font-size:8.3px;font-weight:700;line-height:1.12;">🚚 ${m.driver}</div>` : ''}
               </div>
             </div>
           `;
@@ -1889,10 +1881,9 @@
       ? `<div class="qorg-txt-secondary" style="text-align:center;padding:28px 60px;font-size:15px;font-weight:800;">Belum ada anggota tim terdaftar di bawah ${ldr.name}.</div>`
       : members.map(m => {
           const escMemNik = m.nik.replace(/'/g, "\\'");
-          const hasDriver = m.driver && m.driver !== '-' && m.driver !== '0';
           const info = resolveCleanDisplayNameAndMeta(m);
 
-          const srBox = `
+          return `
             <div ondblclick="openOrgEditModal('${escMemNik}')"
               title="${info.displayName} (${m.position}) • Klik 2x untuk Edit"
               class="qorg-crystal-card" style="flex:1;min-width:0;padding:11px 14px;">
@@ -1910,42 +1901,10 @@
               </div>
             </div>
           `;
-
-          if (!hasDriver) return srBox;
-
-          const drvBox = `
-            <div ondblclick="openOrgEditModal('${escMemNik}')"
-              title="Driver: ${m.driver} • Klik 2x untuk Edit"
-              class="qorg-crystal-card is-driver-card" style="width:228px;flex-shrink:0;padding:11px 13px;">
-              ${renderGlassAvatarHtml('', m.driver, 44, '#0D9488')}
-              <div style="min-width:0;flex:1;text-align:left;">
-                <span style="display:inline-block;padding:2px 9px;border-radius:9999px;background:#0D9488;color:#FFFFFF;font-size:9.8px;font-weight:800;">
-                  DRIVER
-                </span>
-                <div class="qorg-txt-primary" style="font-size:13.5px;font-weight:900;line-height:1.2;margin-top:3px;word-break:break-word;">
-                  ${m.driver}
-                </div>
-                <div class="qorg-txt-drv" style="font-size:11px;font-weight:700;margin-top:1px;">
-                  Unit: ${m.unit || 'VAN'}
-                </div>
-              </div>
-            </div>
-          `;
-
-          return `
-            <div class="qorg-pair-wrap-box">
-              ${srBox}
-              <div class="qorg-txt-accent" style="font-size:14px;font-weight:900;flex-shrink:0;">↔</div>
-              ${drvBox}
-            </div>
-          `;
         }).join('');
 
-    const hasAnyDriver = members.some(m => m.driver && m.driver !== '-' && m.driver !== '0');
-    const colCount = hasAnyDriver ? (members.length >= 4 ? 2 : 1) : Math.min(4, Math.max(2, Math.ceil(members.length / 2)));
-    const gridTemplate = hasAnyDriver
-      ? `repeat(${colCount}, minmax(510px, 1fr))`
-      : `repeat(${colCount}, minmax(275px, 1fr))`;
+    const colCount = Math.min(4, Math.max(2, Math.ceil(members.length / 2)));
+    const gridTemplate = `repeat(${colCount}, minmax(275px, 1fr))`;
 
     return `
       <div id="qorgSlideScaler" class="qorg-slide-scaler ${animClass}">
@@ -2818,8 +2777,6 @@
     document.getElementById('editOrgUnit').value = readColVal(row, ['unit', 'UNIT']).toUpperCase();
     document.getElementById('editOrgNikLeader').value = readColVal(row, ['nik_leader', 'Nik Leader', 'nikLeader']);
     document.getElementById('editOrgLeader').value = readColVal(row, ['leader', 'Leader']);
-    document.getElementById('editOrgNikDriver').value = readColVal(row, ['nik_driver', 'Nik Driver', 'nikDriver']);
-    document.getElementById('editOrgDriver').value = readColVal(row, ['driver', 'Driver']);
     document.getElementById('editOrgInOut').value = readColVal(row, ['in_out', 'IN-OUT', 'inOut']).toUpperCase() || '';
     document.getElementById('editOrgWhatsapp').value = readColVal(row, ['sr_whatsapp', 'whatsapp', 'Whatsapp']);
     document.getElementById('editOrgLoginDate').value = readColVal(row, ['login_date', 'Login Date', 'loginDate']);
@@ -2857,8 +2814,6 @@
       unit: document.getElementById('editOrgUnit').value.trim(),
       nik_leader: document.getElementById('editOrgNikLeader').value.trim(),
       leader: document.getElementById('editOrgLeader').value.trim(),
-      nik_driver: document.getElementById('editOrgNikDriver').value.trim(),
-      driver: document.getElementById('editOrgDriver').value.trim(),
       in_out: document.getElementById('editOrgInOut').value.trim(),
       sr_whatsapp: document.getElementById('editOrgWhatsapp').value.trim(),
       login_date: document.getElementById('editOrgLoginDate').value.trim(),

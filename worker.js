@@ -107,92 +107,53 @@ function isAuthorizedAdmin(request, env) {
 }
 __name(isAuthorizedAdmin, "isAuthorizedAdmin");
 async function getAllOrgUsers(request, env) {
-  let dbUsers = [];
-  try {
-    if (env && env.DB) {
-      const { results } = await env.DB.prepare(`
-        SELECT nik, amo, wh,
-               COALESCE(chanel, '') AS chanel,
-               COALESCE(nik_leader, '') AS nik_leader,
-               COALESCE(leader, '') AS leader,
-               region,
-               name AS name_sr,
-               position,
-               COALESCE(in_out, '') AS in_out,
-               unit,
-               whatsapp AS sr_whatsapp,
-               COALESCE(login_date, '') AS login_date,
-               COALESCE(device_registration, '') AS device_registration,
-               COALESCE(login_location, '') AS login_location,
-               profile_url,
-               face_descriptor
-        FROM org_users
-        ORDER BY
-          CASE
-            WHEN UPPER(position) IN ('SR-WS', 'SR-MO', 'SR-RT') THEN 1
-            WHEN UPPER(position) IN ('HOD', 'SPV-WS', 'SPV-RT') THEN 2
-            WHEN UPPER(position) = 'AREA MANAGER' THEN 3
-            WHEN UPPER(position) = 'FMS' THEN 4
-            WHEN UPPER(position) = 'MD' THEN 5
-            WHEN UPPER(position) = 'CHIEF ADMIN' THEN 6
-            WHEN UPPER(position) LIKE 'ADMIN%' THEN 7
-            WHEN UPPER(position) = 'DRIVER' THEN 8
-            ELSE 9
-          END,
-          CASE
-            WHEN UPPER(wh) LIKE '%BANJARMASIN%' THEN 1
-            WHEN UPPER(wh) LIKE '%BATULICIN%' THEN 2
-            WHEN UPPER(wh) LIKE '%HULU SUNGAI%' THEN 3
-            ELSE 4
-          END,
-          CASE
-            WHEN UPPER(position) = 'SR-WS' THEN 1
-            WHEN UPPER(position) = 'SR-MO' THEN 2
-            WHEN UPPER(position) = 'SR-RT' THEN 3
-            ELSE 4
-          END,
-          nik ASC
-      `).all();
-      if (Array.isArray(results) && results.length > 0) {
-        dbUsers = results;
-      }
-    }
-  } catch (_) {
+  if (!env || !env.DB) {
+    throw new Error("Binding D1 (env.DB) tidak tersedia.");
   }
-  if (dbUsers.length > 0) {
-    return { users: dbUsers, source: "D1" };
-  }
-  try {
-    if (env && env.ASSETS) {
-      const assetUrl = new URL("/users-lvl.json", request.url);
-      const assetRes = await env.ASSETS.fetch(new Request(assetUrl));
-      if (assetRes.ok) {
-        const rawJson = await assetRes.json();
-        const arr = Array.isArray(rawJson) ? rawJson : rawJson.users || rawJson.records || [];
-        const normalized = arr.map((u) => ({
-          nik: String(u.nik ?? u.NIK ?? u.Nik ?? "").trim(),
-          amo: String(u.amo ?? u.AMO ?? u.Amo ?? "").trim(),
-          wh: String(u.wh ?? u.WH ?? u.Wh ?? "").trim(),
-          chanel: String(u.chanel ?? u.channel ?? u.CH ?? "").trim(),
-          nik_leader: String(u.nik_leader ?? u.nikLeader ?? u["NIK LEADER"] ?? "").trim(),
-          leader: String(u.leader ?? u.LEADER ?? u.Leader ?? "").trim(),
-          region: String(u.region ?? u.REG ?? u.reg ?? "").trim(),
-          name_sr: String(u.name_sr ?? u.name ?? u.nama_sr ?? u["Nama SR"] ?? "").trim(),
-          position: String(u.position ?? u.POSITION ?? u.Position ?? "").trim(),
-          in_out: String(u.in_out ?? u.inOut ?? "").trim(),
-          unit: String(u.unit ?? u.UNIT ?? "MOTOR").trim(),
-          sr_whatsapp: String(u.sr_whatsapp ?? u.whatsapp ?? u.phone ?? "").trim(),
-          login_date: String(u.login_date ?? u.loginDate ?? "").trim(),
-          device_registration: String(u.device_registration ?? u.deviceId ?? "").trim(),
-          login_location: String(u.login_location ?? u.loginLocation ?? "").trim(),
-          profile_url: String(u.profile_url ?? u.photoUrl ?? u.urlprofile ?? "").trim()
-        }));
-        return { users: normalized, source: "ASSETS" };
-      }
-    }
-  } catch (_) {
-  }
-  return { users: [], source: "NONE" };
+  const { results } = await env.DB.prepare(`
+    SELECT nik, amo, wh,
+           COALESCE(chanel, '') AS chanel,
+           COALESCE(nik_leader, '') AS nik_leader,
+           COALESCE(leader, '') AS leader,
+           region,
+           name AS name_sr,
+           position,
+           COALESCE(in_out, '') AS in_out,
+           unit,
+           whatsapp AS sr_whatsapp,
+           COALESCE(login_date, '') AS login_date,
+           COALESCE(device_registration, '') AS device_registration,
+           COALESCE(login_location, '') AS login_location,
+           profile_url,
+           face_descriptor
+    FROM org_users
+    ORDER BY
+      CASE
+        WHEN UPPER(position) IN ('SR-WS', 'SR-MO', 'SR-RT') THEN 1
+        WHEN UPPER(position) IN ('HOD', 'SPV-WS', 'SPV-RT') THEN 2
+        WHEN UPPER(position) = 'AREA MANAGER' THEN 3
+        WHEN UPPER(position) = 'FMS' THEN 4
+        WHEN UPPER(position) = 'MD' THEN 5
+        WHEN UPPER(position) = 'CHIEF ADMIN' THEN 6
+        WHEN UPPER(position) LIKE 'ADMIN%' THEN 7
+        WHEN UPPER(position) = 'DRIVER' THEN 8
+        ELSE 9
+      END,
+      CASE
+        WHEN UPPER(wh) LIKE '%BANJARMASIN%' THEN 1
+        WHEN UPPER(wh) LIKE '%BATULICIN%' THEN 2
+        WHEN UPPER(wh) LIKE '%HULU SUNGAI%' THEN 3
+        ELSE 4
+      END,
+      CASE
+        WHEN UPPER(position) = 'SR-WS' THEN 1
+        WHEN UPPER(position) = 'SR-MO' THEN 2
+        WHEN UPPER(position) = 'SR-RT' THEN 3
+        ELSE 4
+      END,
+      nik ASC
+  `).all();
+  return { users: Array.isArray(results) ? results : [], source: "D1" };
 }
 __name(getAllOrgUsers, "getAllOrgUsers");
 var worker_default = {
@@ -676,24 +637,34 @@ var worker_default = {
       }
     }
     if (url.pathname === "/api/org-structure") {
-      const { users } = await getAllOrgUsers(request, env);
-      let permissions = {};
       try {
-        if (env && env.DB) {
-          const permRow = await env.DB.prepare(
-            "SELECT value FROM org_settings WHERE key = 'permissions_map'"
-          ).first();
-          if (permRow && permRow.value) {
-            permissions = JSON.parse(permRow.value);
+        const { users, source } = await getAllOrgUsers(request, env);
+        let permissions = {};
+        try {
+          if (env && env.DB) {
+            const permRow = await env.DB.prepare(
+              "SELECT value FROM org_settings WHERE key = 'permissions_map'"
+            ).first();
+            if (permRow && permRow.value) {
+              permissions = JSON.parse(permRow.value);
+            }
           }
+        } catch (_) {
         }
-      } catch (_) {
+        return jsonWithCors({
+          success: true,
+          source,
+          users,
+          permissions
+        }, 200);
+      } catch (err) {
+        return jsonWithCors({
+          success: false,
+          source: "D1",
+          users: [],
+          error: err.message
+        }, 500);
       }
-      return jsonWithCors({
-        success: true,
-        users,
-        permissions
-      }, 200);
     }
     if (url.pathname === "/api/org-structure/permissions") {
       try {
@@ -760,15 +731,13 @@ var worker_default = {
         const hasGps = lat !== null && lng !== null && lat !== "" && lng !== "" && !isNaN(Number(lat));
         const locStr = hasGps ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : matched.login_location || "GPS Belum Terkunci";
         const devStr = String(deviceId || matched.device_registration || "WEB-APP").substring(0, 7);
-        if (source === "D1" && env && env.DB) {
-          try {
-            await env.DB.prepare(`
-              UPDATE org_users
-              SET login_date = ?, device_registration = ?, login_location = ?, updated_at = CURRENT_TIMESTAMP
-              WHERE nik = ?
-            `).bind(todayStr, devStr, locStr, matched.nik).run();
-          } catch (_) {
-          }
+        try {
+          await env.DB.prepare(`
+            UPDATE org_users
+            SET login_date = ?, device_registration = ?, login_location = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE nik = ?
+          `).bind(todayStr, devStr, locStr, matched.nik).run();
+        } catch (_) {
         }
         matched.login_date = todayStr;
         matched.device_registration = devStr;

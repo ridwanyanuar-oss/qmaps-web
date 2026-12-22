@@ -577,13 +577,19 @@
       if (bootDismissed) return;
       bootDismissed = true;
       const el = document.getElementById('qmapsBootOverlay');
-      if (!el) return;
+      if (!el) {
+        if (typeof window.onQmapsBootComplete === 'function') window.onQmapsBootComplete();
+        return;
+      }
       triggerElegantLogoEnergize();
       playPortalExitWhoosh();
       triggerVisualFlash('exit');
       setTimeout(() => {
         el.classList.add('boot-fade-out');
-        setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 850);
+        setTimeout(() => {
+          if (el.parentNode) el.parentNode.removeChild(el);
+          if (typeof window.onQmapsBootComplete === 'function') window.onQmapsBootComplete();
+        }, 850);
       }, 160);
     };
 

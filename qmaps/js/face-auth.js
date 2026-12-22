@@ -1,6 +1,6 @@
 // =========================================================================
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
-// + DUAL X-RAY PROJECTION: FRONT <-> SIDE (FIXED FLIP & ADAPTIVE PROPORTION)
+// + DUAL X-RAY PROJECTION: FRONT <-> SIDE (NO NECK CROP & ADAPTIVE ANGLE)
 // + CALIBRATED 1:1 OVERLAY MAPPING (OBJECT-COVER + MIRROR SYNC)
 // + HALF-FULLSCREEN 3D GLOBE (SPIN-TO-LOCK) & DARK OSM STREET ZOOM (FLY-IN)
 // + BIOMETRICS: DISTANCE, SYMMETRY, BLINK RATE, EYEWEAR, SHARPNESS, GLARE
@@ -22,28 +22,30 @@
   const FACE_SCAN_AUDIO_URL = 'assets/face-scan.mp3';
   let faceScanAudioEl = null;
 
-  // Konfigurasi Auto-Zoom Full-Face (Wajah + Tengkorak Penuh di Lingkaran)
-  const AUTO_ZOOM_MIN = 1.0;
-  const AUTO_ZOOM_MAX = 3.5;
-  const TARGET_FULLFACE_RATIO = 0.80;
+  // Konfigurasi Auto-Zoom Full-Face (lebih fokus ke wajah tanpa tulang leher)
+  const AUTO_ZOOM_MIN = 1.15;
+  const AUTO_ZOOM_MAX = 3.8;
+  const TARGET_FULLFACE_RATIO = 0.88;
   const ZOOM_LERP = 0.16;
 
-  // Konstanta kalibrasi adaptif X-Ray (sesuai aset front & side transparan)
+  // Konstanta kalibrasi adaptif X-Ray (leher dipotong via cropY)
   const XRAY_CAL = {
-    frontWScale: 1.98,  // pengali lebar wajah agar pas kuping kiri ke kuping kanan
-    frontHScale: 2.18,  // pengali jarak mata->dagu agar pas atas kepala ke dagu
-    frontEyeY: 0.475,   // posisi vertikal rongga mata di xray-skull-front.png (0..1)
-    frontMinAspect: 0.78,
-    frontMaxAspect: 1.02,
+    frontCropY: 0.78,      // pakai 78% atas gambar xray-skull-front.png (buang leher)
+    frontWScale: 2.12,     // lebar adaptif telinga kiri -> telinga kanan / pipi
+    frontHScale: 2.15,     // tinggi adaptif dahi -> dagu (setelah leher dipotong)
+    frontEyeY: 0.565,      // posisi vertikal mata di area hasil crop (0..1)
+    frontMinAspect: 0.82,
+    frontMaxAspect: 1.06,
 
-    sideWScale: 1.95,   // lebar tengkorak samping (berbasis ukuran kepala adaptif)
-    sideHScale: 2.24,   // tinggi tengkorak samping
-    sideEyeX: 0.62,     // posisi horizontal mata di xray-skull-side.png (hadap kanan)
-    sideEyeY: 0.47,     // posisi vertikal mata di xray-skull-side.png
+    sideCropY: 0.74,       // pakai 74% atas gambar xray-skull-side.png (buang leher)
+    sideWScale: 1.88,      // lebar adaptif samping
+    sideHScale: 2.18,      // tinggi adaptif dahi -> dagu samping
+    sideEyeX: 0.65,        // posisi horizontal mata (gambar asli menghadap kanan)
+    sideEyeY: 0.57,        // posisi vertikal mata di area hasil crop
 
-    eyeOffsetY: 0,      // geser bola mata (+ ke bawah, - ke atas)
-    noseOffsetY: 0,     // geser reticle hidung
-    lipOffsetY: 0       // geser reticle bibir
+    eyeOffsetY: 0,
+    noseOffsetY: 0,
+    lipOffsetY: 0
   };
 
   // Dua aset X-Ray di folder assets/: Depan & Samping (kanan = asli, kiri = flip)
@@ -818,7 +820,7 @@
   }
 
   // =========================================================================
-  // 0B. AUTO-ZOOM FULL-FACE
+  // 0B. AUTO-ZOOM FULL-FACE (FOKUS DAHI–DAGU TANPA TULANG LEHER)
   // =========================================================================
   function resetAutoZoom() {
     currentZoom = 1.0;
@@ -851,15 +853,15 @@
     const rh = vh * coverScale;
 
     const box = scan.box;
-    const skullSpanHeight = box.height * coverScale * 1.24;
-    const skullSpanWidth = box.width * coverScale * 1.44;
+    const skullSpanHeight = box.height * coverScale * 1.12;
+    const skullSpanWidth = box.width * coverScale * 1.28;
     const dominantSpan = Math.max(skullSpanHeight, skullSpanWidth);
 
     const rawZoom = (Math.min(cw, ch) * TARGET_FULLFACE_RATIO) / Math.max(1, dominantSpan);
     targetZoom = Math.max(AUTO_ZOOM_MIN, Math.min(AUTO_ZOOM_MAX, rawZoom));
 
     const faceCenterX = vw - (box.x + box.width / 2);
-    const faceCenterY = box.y + box.height * 0.44;
+    const faceCenterY = box.y + box.height * 0.42;
 
     const offsetX = (faceCenterX - vw / 2) * coverScale;
     const offsetY = (faceCenterY - vh / 2) * coverScale;
@@ -1559,7 +1561,7 @@
   }
 
   // =========================================================================
-  // 0G. PROYEKSI X-RAY DEPAN/SAMPING ADAPTIF + 3D MESH + BOLA MATA + VASKULAR
+  // 0G. PROYEKSI X-RAY TANPA LEHER & ADAPTIF + 3D MESH + BOLA MATA + VASKULAR
   // =========================================================================
   function setTelemetryChip(id, stateClass, labelText) {
     const el = document.getElementById(id);
@@ -1861,63 +1863,84 @@
       drawFaceMeshWireframe(ctx, pts, accent);
     }
 
-    // 2. X-Ray Tengkorak & Otak (Adaptif Proporsi + Auto Crossfade + Fixed Flip)
+    // 2. X-Ray Tengkorak & Otak (Tanpa Leher + Proporsi & Sudut Side Adaptif)
     if (stage >= 2 && eyeL && eyeR && chin && browC) {
       const midX = (eyeL.x + eyeR.x) / 2;
       const midY = (eyeL.y + eyeR.y) / 2;
       const eyeToChin = Math.hypot(chin.x - midX, chin.y - midY);
       const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
 
-      // Hitung yaw (- = menoleh kiri, + = menoleh kanan)
+      // Sudut yaw wajah (- = menoleh kiri, + = menoleh kanan)
       const rawYaw = getMirroredYawOffset(scan.landmarks);
-      const YAW_START = 0.065;
-      const YAW_FULL  = 0.145;
+      const YAW_START = 0.075;
+      const YAW_FULL  = 0.205;
       const absYaw = Math.abs(rawYaw);
       const targetBlend = absYaw <= YAW_START
         ? 0
         : Math.min(1, (absYaw - YAW_START) / (YAW_FULL - YAW_START));
 
-      xraySideBlend += (targetBlend - xraySideBlend) * 0.18;
-      if (absYaw > 0.04) xraySideDir = rawYaw >= 0 ? 1 : -1;
+      xraySideBlend += (targetBlend - xraySideBlend) * 0.16;
+      if (absYaw > 0.045) xraySideDir = rawYaw >= 0 ? 1 : -1;
 
-      const baseFilter = resultColor
-        ? 'brightness(1.08) contrast(1.22) hue-rotate(95deg) saturate(1.4)'
-        : 'brightness(1.08) contrast(1.28)';
-      const maxAlpha = stage >= 3 ? 0.56 : 0.36;
+      // Filter warna bersih (tanpa efek magenta/ungu saat status granted)
+      const baseFilter = resultColor === '#34d399'
+        ? 'brightness(1.12) contrast(1.22) saturate(1.15)'
+        : (resultColor === '#fb7185'
+          ? 'brightness(1.02) contrast(1.2) saturate(0.7)'
+          : 'brightness(1.08) contrast(1.26)');
+      const maxAlpha = stage >= 3 ? 0.58 : 0.36;
 
-      // A. Layer X-Ray DEPAN (adaptif kuping kiri-kanan & atas kepala-dagu)
+      // A. Layer X-Ray DEPAN (tulang leher dipotong, lebar & tinggi adaptif wajah)
       if (xrayFrontReady && xraySideBlend < 0.98) {
+        const srcW = xrayFrontImg.naturalWidth || 1024;
+        const srcH = (xrayFrontImg.naturalHeight || 1024) * XRAY_CAL.frontCropY;
+
         const rawH = eyeToChin * XRAY_CAL.frontHScale;
         const rawW = faceW * XRAY_CAL.frontWScale;
-        // Clamp rasio lebar/tinggi agar tidak gepeng atau terlalu sempit di segala wajah
         const clampedW = Math.max(
           rawH * XRAY_CAL.frontMinAspect,
           Math.min(rawH * XRAY_CAL.frontMaxAspect, rawW)
         );
+
         ctx.save();
         ctx.translate(midX, midY);
         ctx.rotate(angle);
         ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = maxAlpha * (1 - xraySideBlend);
         ctx.filter = baseFilter;
-        ctx.drawImage(xrayFrontImg, -clampedW / 2, -rawH * XRAY_CAL.frontEyeY, clampedW, rawH);
+        ctx.drawImage(
+          xrayFrontImg,
+          0, 0, srcW, srcH,
+          -clampedW / 2, -rawH * XRAY_CAL.frontEyeY, clampedW, rawH
+        );
         ctx.restore();
       }
 
-      // B. Layer X-Ray SAMPING (aslinya menghadap KANAN; flip saat menoleh KIRI)
+      // B. Layer X-Ray SAMPING (leher dipotong, perspektif & posisi mata adaptif)
       if (xraySideReady && xraySideBlend > 0.02) {
-        // Gunakan patokan tinggi wajah agar saat menoleh ukuran kepala tidak menyusut
-        const stableRef = Math.max(faceW, eyeToChin * 0.94);
-        const sw = stableRef * XRAY_CAL.sideWScale;
+        const srcW = xraySideImg.naturalWidth || 1024;
+        const srcH = (xraySideImg.naturalHeight || 1024) * XRAY_CAL.sideCropY;
+
+        const stableRef = Math.max(faceW, eyeToChin * 0.95);
+        // Perspektif adaptif: lebih ramping saat posisi 3/4, melebar penuh saat 90°
+        const perspX = 0.78 + 0.22 * xraySideBlend;
+        const sw = stableRef * XRAY_CAL.sideWScale * perspX;
         const sh = eyeToChin * XRAY_CAL.sideHScale;
+        // Geser horizontal sedikit agar rongga mata menempel tepat di mata user
+        const dynamicEyeX = XRAY_CAL.sideEyeX - (1 - xraySideBlend) * 0.08;
+
         ctx.save();
         ctx.translate(midX, midY);
-        ctx.rotate(angle * 0.45);
+        ctx.rotate(angle * 0.85);
         if (xraySideDir < 0) ctx.scale(-1, 1);
         ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = maxAlpha * xraySideBlend;
         ctx.filter = baseFilter;
-        ctx.drawImage(xraySideImg, -sw * XRAY_CAL.sideEyeX, -sh * XRAY_CAL.sideEyeY, sw, sh);
+        ctx.drawImage(
+          xraySideImg,
+          0, 0, srcW, srcH,
+          -sw * dynamicEyeX, -sh * XRAY_CAL.sideEyeY, sw, sh
+        );
         ctx.restore();
       }
     }

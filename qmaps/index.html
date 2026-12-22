@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612220721" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612221425" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612220721" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612221425" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -161,7 +161,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612220721');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612221425');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -777,7 +777,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612220721');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612221425');
       window.openProfileCameraModal();
     };
 
@@ -904,7 +904,7 @@
       });
 
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612220721');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221425');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         } else {
@@ -1008,7 +1008,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612220721');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612221425');
     }
 
     function speakCredentialInvalid() {
@@ -1194,8 +1194,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220721'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612220721')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221425'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221425')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1236,15 +1236,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220721'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612220721'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612220721'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612220721')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221425'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612221425'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612221425'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612221425')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612220721');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612220721');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612221425');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612221425');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1349,7 +1349,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220721');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221425');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -1386,19 +1386,101 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612220721'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612220721'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221425'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221425'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612220721'),
-        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612220721')
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612221425'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612221425')
       ]);
       window.__spatialOpenStyleImpl?.();
     };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612220721').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612221425').catch(() => {}));
     }
+  </script>
+
+  <!-- ===================================================================== -->
+  <!-- AUDIO HOLO-CLICK UNTUK SEMUA KLIK & PERGERAKAN MOUSE DI HALAMAN LOGIN -->
+  <!-- ===================================================================== -->
+  <script>
+    (function setupLoginHoloSound() {
+      const HOLO_SOUND_URL = 'assets/holo-click.mp3';
+      const MOVE_THROTTLE_MS = 180;
+      const MOVE_MIN_DISTANCE_PX = 18;
+
+      let baseAudio = null;
+      let lastMoveSoundAt = 0;
+      let lastClickSoundAt = 0;
+      let lastX = null;
+      let lastY = null;
+
+      function isLoginScreenActive() {
+        const el = document.getElementById('loginScreen');
+        if (!el) return false;
+        const style = window.getComputedStyle(el);
+        return !el.classList.contains('hidden') && style.display !== 'none' && style.visibility !== 'hidden';
+      }
+
+      function initHoloAudio() {
+        if (!baseAudio) {
+          baseAudio = new Audio(HOLO_SOUND_URL);
+          baseAudio.preload = 'auto';
+          baseAudio.volume = 0.65;
+        }
+        return baseAudio;
+      }
+
+      function playHoloSound(volume = 0.65) {
+        if (!isLoginScreenActive()) return;
+        try {
+          const src = initHoloAudio();
+          const sfx = src.cloneNode();
+          sfx.volume = volume;
+          const p = sfx.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_) {}
+      }
+
+      document.addEventListener('pointerdown', () => {
+        if (!isLoginScreenActive()) return;
+        const now = Date.now();
+        if (now - lastClickSoundAt < 70) return;
+        lastClickSoundAt = now;
+        playHoloSound(0.75);
+      }, { passive: true, capture: true });
+
+      document.addEventListener('mousemove', (e) => {
+        if (!isLoginScreenActive()) return;
+        const now = Date.now();
+
+        if (lastX === null || lastY === null) {
+          lastX = e.clientX;
+          lastY = e.clientY;
+          return;
+        }
+
+        const dist = Math.hypot(e.clientX - lastX, e.clientY - lastY);
+        if (dist < MOVE_MIN_DISTANCE_PX) return;
+        if (now - lastMoveSoundAt < MOVE_THROTTLE_MS) return;
+
+        lastX = e.clientX;
+        lastY = e.clientY;
+        lastMoveSoundAt = now;
+        playHoloSound(0.32);
+      }, { passive: true });
+
+      document.addEventListener('keydown', () => {
+        if (!isLoginScreenActive()) return;
+        const now = Date.now();
+        if (now - lastClickSoundAt < 80) return;
+        lastClickSoundAt = now;
+        playHoloSound(0.45);
+      }, { passive: true });
+
+      document.addEventListener('DOMContentLoaded', initHoloAudio);
+    })();
   </script>
 </body>
 </html>

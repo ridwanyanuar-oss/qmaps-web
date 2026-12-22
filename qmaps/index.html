@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612220926" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612221629" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612220926" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612221629" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -67,7 +67,7 @@
       transition: opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1), transform 1.8s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    /* Overlay Listrik "-" di Antara Logo Q & M */
+    /* Overlay Listrik dari Logo Q sampai angka 7 di 2027 */
     .qmaps-logo-spark-wrap {
       position: relative;
       display: inline-flex;
@@ -83,22 +83,28 @@
       z-index: 2;
     }
 
-    /* RY-CUBE Diam & Aura Listrik dari Tengah */
+    /* RY-CUBE Tajam & Jelas (Diam + Listrik Tipis dari Tengah) */
     .ry-cube-wrap {
       position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 34px;
-      height: 34px;
+      width: 46px;
+      height: 46px;
       overflow: visible;
+    }
+    @media (min-width: 768px) {
+      .ry-cube-wrap {
+        width: 54px;
+        height: 54px;
+      }
     }
     .ry-cube-electric-canvas {
       position: absolute;
       left: 50%;
       top: 50%;
-      width: 84px;
-      height: 84px;
+      width: 96px;
+      height: 96px;
       transform: translate(-50%, -50%);
       pointer-events: none;
       z-index: 2;
@@ -109,12 +115,24 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-      filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.7));
-      animation: ryCubeGlowPulse 2.8s ease-in-out infinite alternate;
+      image-rendering: -webkit-optimize-contrast;
+      transform: translateZ(0);
+      backface-visibility: hidden;
+      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
     }
-    @keyframes ryCubeGlowPulse {
-      from { filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.55)); }
-      to   { filter: drop-shadow(0 0 12px rgba(125, 211, 252, 0.9)); }
+    .ry-cube-label {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 7.5px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: #e2e8f0;
+      text-transform: uppercase;
+      line-height: 1;
+    }
+    @media (min-width: 768px) {
+      .ry-cube-label {
+        font-size: 8.5px;
+      }
     }
   </style>
 </head>
@@ -211,7 +229,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612220926');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612221629');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -240,7 +258,7 @@
 
       <div class="text-white px-2 sm:px-4 pt-2 md:pt-2.5 pb-4 relative overflow-visible w-full">
         <div class="w-full flex items-center justify-between gap-2">
-          <!-- LOGO Q-MAPS DENGAN LISTRIK "-" DI ANTARA Q & M -->
+          <!-- LOGO Q-MAPS DENGAN LISTRIK MENYAMBAR SAMPAI ANGKA 7 DI 2027 -->
           <div class="min-w-0 flex-1 flex items-center justify-start">
             <div class="qmaps-logo-spark-wrap -ml-1">
               <img id="qmapsPortalLogoImg" src="qmapsportal.png" alt="Q-MAPS PORTAL 2027" class="h-11 sm:h-16 md:h-20 max-w-full w-auto object-contain object-left select-none drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]" />
@@ -248,16 +266,16 @@
             </div>
           </div>
 
-          <!-- POWERED BY PAS DI ATAS RY-CUBE (DIAM + LISTRIK DARI TENGAH) -->
+          <!-- POWERED BY PAS DI ATAS RY-CUBE (TAJAM + COURIER NEW KECIL + LISTRIK DARI TENGAH) -->
           <div class="flex items-center gap-2 sm:gap-2.5 md:gap-3.5 shrink-0 select-none">
             <div class="hidden sm:flex flex-col items-center leading-none text-center drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
-              <span class="text-[8px] md:text-[9.5px] font-bold tracking-[0.16em] text-sky-200 uppercase mb-0">POWERED BY</span>
-              <div class="flex items-center gap-1 -mt-0.5">
+              <span class="text-[7.5px] md:text-[9px] font-bold tracking-[0.16em] text-sky-200 uppercase mb-0">POWERED BY</span>
+              <div class="flex items-center gap-1.5 -mt-0.5">
                 <span class="ry-cube-wrap">
                   <canvas id="ryCubeElectricCanvas" class="ry-cube-electric-canvas" aria-hidden="true"></canvas>
                   <img id="ryCubeSpinner" src="assets/ry-cube.png" alt="RY-CUBE" class="ry-cube-spinner" />
                 </span>
-                <span class="text-[9px] md:text-[11px] font-extrabold tracking-[0.1em] text-slate-200 uppercase">RY-CUBE</span>
+                <span class="ry-cube-label">RY-CUBE</span>
               </div>
             </div>
             <img src="logo-ktng.png" alt="KT&G TSPM" class="h-8 sm:h-11 md:h-14 w-auto object-contain shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]" />
@@ -837,7 +855,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612220926');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612221629');
       window.openProfileCameraModal();
     };
 
@@ -964,7 +982,7 @@
       });
 
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612220926');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221629');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         } else {
@@ -1068,7 +1086,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612220926');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612221629');
     }
 
     function speakCredentialInvalid() {
@@ -1254,8 +1272,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220926'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612220926')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221629'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221629')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1296,15 +1314,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220926'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612220926'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612220926'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612220926')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221629'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612221629'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612221629'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612221629')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612220926');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612220926');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612221629');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612221629');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1409,14 +1427,14 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220926');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221629');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
 
       // Preload model AI wajah di background agar scanning awal instan
       setTimeout(() => {
-        window.loadExternalScriptOnce('js/face-auth.js?v=202612220926')
+        window.loadExternalScriptOnce('js/face-auth.js?v=202612221629')
           .then(() => window.initQmapsFaceModels?.())
           .catch(() => {});
       }, 2500);
@@ -1453,23 +1471,23 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612220926'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612220926'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221629'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221629'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612220926'),
-        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612220926')
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612221629'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612221629')
       ]);
       window.__spatialOpenStyleImpl?.();
     };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612220926').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612221629').catch(() => {}));
     }
   </script>
 
   <!-- ===================================================================== -->
-  <!-- LISTRIK "-" DI ANTARA LOGO Q & M (qmapsportal.png)                    -->
+  <!-- LISTRIK MENYAMBAR DARI LOGO Q SAMPAI ANGKA 7 DI 2027                  -->
   <!-- ===================================================================== -->
   <script>
     (function setupQmapsLogoElectricDash() {
@@ -1477,9 +1495,9 @@
       const canvas = document.getElementById('qmapsLogoSparkCanvas');
       if (!img || !canvas) return;
 
-      // Sesuaikan posisi horizontal celah antara huruf Q dan M (persentase lebar gambar)
+      // Dari tepi kanan huruf Q sampai tepat di angka 7 pada 2027
       const GAP_START_PCT = 0.165;
-      const GAP_END_PCT   = 0.255;
+      const GAP_END_PCT   = 0.975;
       const GAP_MID_Y_PCT = 0.50;
 
       const ctx = canvas.getContext('2d');
@@ -1511,21 +1529,21 @@
         const x1 = w * GAP_START_PCT;
         const x2 = w * GAP_END_PCT;
         const midY = h * GAP_MID_Y_PCT;
-        const segments = 5;
+        const segments = 16;
         const pts = [];
 
         for (let i = 0; i <= segments; i++) {
           const t = i / segments;
           const x = x1 + (x2 - x1) * t;
-          const jitter = (i === 0 || i === segments) ? 0 : (Math.random() - 0.5) * (h * 0.16);
+          const jitter = (i === 0 || i === segments) ? 0 : (Math.random() - 0.5) * (h * 0.22);
           pts.push({ x, y: midY + jitter });
         }
 
         arcs.push({
           pts,
           life: 1.0,
-          decay: 0.08 + Math.random() * 0.04,
-          width: 1.2 + Math.random() * 0.8,
+          decay: 0.065 + Math.random() * 0.035,
+          width: 1.15 + Math.random() * 0.75,
           color: Math.random() > 0.3 ? '#7dd3fc' : '#ffffff'
         });
       }
@@ -1541,7 +1559,7 @@
         if (rect) {
           if (now >= nextBoltAt) {
             spawnDashBolt(rect.width, rect.height);
-            nextBoltAt = now + 260 + Math.random() * 420;
+            nextBoltAt = now + 320 + Math.random() * 480;
           }
 
           ctx.clearRect(0, 0, rect.width, rect.height);
@@ -1570,13 +1588,13 @@
             });
             ctx.stroke();
 
-            // Titik inti listrik di kedua ujung celah
+            // Titik kilat di pangkal Q dan ujung angka 7 pada 2027
             const start = a.pts[0];
             const end = a.pts[a.pts.length - 1];
             ctx.fillStyle = '#ffffff';
             ctx.beginPath();
-            ctx.arc(start.x, start.y, 1.4 * a.life, 0, Math.PI * 2);
-            ctx.arc(end.x, end.y, 1.4 * a.life, 0, Math.PI * 2);
+            ctx.arc(start.x, start.y, 1.5 * a.life, 0, Math.PI * 2);
+            ctx.arc(end.x, end.y, 2.0 * a.life, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }
@@ -1591,7 +1609,7 @@
   </script>
 
   <!-- ===================================================================== -->
-  <!-- RY-CUBE DIAM + PERCIKAN LISTRIK DARI TENGAH CUBE (JEDA 1.8 - 3.2s)    -->
+  <!-- RY-CUBE DIAM + PERCIKAN LISTRIK TIPIS DARI TENGAH (JEDA 1.8 - 3.2s)   -->
   <!-- ===================================================================== -->
   <script>
     (function setupRyCubeCenterElectric() {
@@ -1606,7 +1624,7 @@
       }
 
       const ctx = canvas.getContext('2d');
-      const SIZE = 84;
+      const SIZE = 96;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(SIZE * dpr);
       canvas.height = Math.floor(SIZE * dpr);
@@ -1618,10 +1636,10 @@
       let nextBurstAt = 0;
 
       function spawnCenterSparks() {
-        const branchCount = 3 + Math.floor(Math.random() * 3);
+        const branchCount = 3 + Math.floor(Math.random() * 2);
         for (let b = 0; b < branchCount; b++) {
           const angle = Math.random() * Math.PI * 2;
-          const totalLen = 14 + Math.random() * 18;
+          const totalLen = 18 + Math.random() * 20;
           const segments = 4;
           const pts = [{ x: cx, y: cy }];
 
@@ -1639,7 +1657,7 @@
             pts,
             life: 1.0,
             decay: 0.065 + Math.random() * 0.03,
-            width: 0.75 + Math.random() * 0.6,
+            width: 0.7 + Math.random() * 0.55,
             color: Math.random() > 0.35 ? '#7dd3fc' : '#ffffff'
           });
         }
@@ -1674,7 +1692,7 @@
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
           ctx.shadowColor = '#38bdf8';
-          ctx.shadowBlur = 8;
+          ctx.shadowBlur = 5;
 
           ctx.beginPath();
           sp.pts.forEach((pt, idx) => {
@@ -1685,7 +1703,7 @@
 
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.arc(cx, cy, 2.1 * sp.life, 0, Math.PI * 2);
+          ctx.arc(cx, cy, 1.3 * sp.life, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }

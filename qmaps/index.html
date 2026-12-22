@@ -1095,7 +1095,8 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612221644');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612230046');
+      await window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612230046');
     }
 
     function speakCredentialInvalid() {
@@ -1441,9 +1442,10 @@
 
       runInitialBootThenCheckPermissions();
 
-      // Preload model AI wajah di background agar scanning awal instan
+      // Preload model AI wajah + Intel/Aura HUD di background agar scanning awal instan
       setTimeout(() => {
-        window.loadExternalScriptOnce('js/face-auth.js?v=202612221644')
+        window.loadExternalScriptOnce('js/face-auth.js?v=202612230046')
+          .then(() => window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612230046'))
           .then(() => window.initQmapsFaceModels?.())
           .catch(() => {});
       }, 2500);

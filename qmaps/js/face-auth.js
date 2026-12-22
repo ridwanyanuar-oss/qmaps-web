@@ -2,7 +2,7 @@
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
 // + DUAL X-RAY PROJECTION: FRONT (FIXED TOP-HEAD ALIGN) <-> SIDE (ADAPTIVE)
 // + PREDICTIVE SCANNING: rPPG VITALS (BPM, HRV/STRESS, RESP) & FATIGUE (PERCLOS)
-// + VERTICAL HEART GIF (ONLY WHEN FACE VISIBLE) + ECG + LOUD LUB-DUB AUDIO
+// + ENLARGED VERTICAL HEART GIF (ONLY WHEN FACE VISIBLE) + ECG + 2X LOUDER LUB-DUB
 // + ENLARGED CAMERA + STATUS BELOW CAMERA + COLORED DNA HELIX BESIDE CAMERA
 // =========================================================================
 (function () {
@@ -248,11 +248,12 @@
         gap: 6px;
       }
 
-      /* ===== PANEL JANTUNG (ATAS) -> GRAFIK ECG -> BPM & DETAIL (BAWAH) ===== */
+      /* ===== PANEL JANTUNG (DIPERBESAR) -> ECG -> BPM & DETAIL (DIGESER BAWAH) ===== */
       .qmaps-vitals-heart-panel {
         position: relative;
         z-index: 9;
-        padding: 2px 6px;
+        padding: 4px 6px 8px;
+        margin-top: 6px;
         background: transparent;
         border: none;
         box-shadow: none;
@@ -261,7 +262,7 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 3px;
+        gap: 6px;
         pointer-events: none;
         flex-shrink: 0;
         opacity: 0;
@@ -276,8 +277,9 @@
       }
       .qmaps-heart-stage {
         position: relative;
-        width: 108px;
-        height: 108px;
+        width: 152px;
+        height: 152px;
+        margin-bottom: 10px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -286,9 +288,9 @@
       }
       .qmaps-heart-glow {
         position: absolute;
-        inset: 8px;
+        inset: 10px;
         border-radius: 9999px;
-        background: radial-gradient(circle, rgba(244, 63, 94, 0.50) 0%, rgba(244, 63, 94, 0) 72%);
+        background: radial-gradient(circle, rgba(244, 63, 94, 0.52) 0%, rgba(244, 63, 94, 0) 72%);
         pointer-events: none;
         animation: qmapsHeartGlow var(--beat-dur, 0.83s) ease-in-out infinite;
       }
@@ -299,13 +301,14 @@
         height: 100%;
         object-fit: contain;
         background: transparent;
-        filter: drop-shadow(0 0 16px rgba(244, 63, 94, 0.72));
+        filter: drop-shadow(0 0 18px rgba(244, 63, 94, 0.78));
         transform-origin: center center;
         animation: qmapsHeartBeat var(--beat-dur, 0.83s) ease-in-out infinite;
       }
       #faEcgCanvas {
-        width: 210px;
+        width: 220px;
         height: 36px;
+        margin-top: 8px;
         background: transparent;
         border: none;
         display: block;
@@ -315,6 +318,7 @@
         font-size: 28px;
         font-weight: 900;
         line-height: 1.05;
+        margin-top: 2px;
         color: #ff6b81;
         text-shadow: 0 0 14px rgba(244, 63, 94, 0.9), 0 2px 6px rgba(0, 0, 0, 0.95);
         text-align: center;
@@ -332,6 +336,7 @@
         font-size: 9.5px;
         font-weight: 800;
         letter-spacing: 0.08em;
+        margin-top: 2px;
         color: #e0f2fe;
         line-height: 1.35;
         text-align: center;
@@ -781,12 +786,14 @@
           height: min(74vw, 40vh);
         }
         .qmaps-heart-stage {
-          width: 76px;
-          height: 76px;
+          width: 100px;
+          height: 100px;
+          margin-bottom: 6px;
         }
         #faEcgCanvas {
-          width: 155px;
+          width: 165px;
           height: 28px;
+          margin-top: 4px;
         }
         .qmaps-bpm-readout { font-size: 22px; }
         .qmaps-tele-side,
@@ -863,7 +870,7 @@
     pushTerminalLog('optic', 'OPTIC SENSOR ONLINE', 'ok');
   }
 
-  // Sintesis suara degup jantung "LUB-DUB" volume 2x lipat + limiter anti-pecah
+  // Sintesis suara degup jantung "LUB-DUB" volume 2x lipat lagi + limiter anti-pecah
   function playSingleHeartThump(freqStart, freqEnd, gainPeak, duration, offsetSec = 0) {
     const ctx = getAudioCtx();
     if (!ctx) return;
@@ -872,6 +879,7 @@
       const osc = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
+      const boost = ctx.createGain();
       const comp = ctx.createDynamicsCompressor();
 
       osc.type = 'triangle';
@@ -879,19 +887,23 @@
       osc.frequency.exponentialRampToValueAtTime(freqEnd, t0 + duration);
 
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(320, t0);
+      filter.frequency.setValueAtTime(360, t0);
 
-      comp.threshold.setValueAtTime(-6, t0);
-      comp.knee.setValueAtTime(6, t0);
-      comp.ratio.setValueAtTime(6, t0);
+      // Gain utama + boost 2x agar hentakan terasa kuat di speaker HP/PC
+      boost.gain.setValueAtTime(2.0, t0);
+
+      comp.threshold.setValueAtTime(-3, t0);
+      comp.knee.setValueAtTime(4, t0);
+      comp.ratio.setValueAtTime(10, t0);
 
       gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.014);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(comp);
+      gain.connect(boost);
+      boost.connect(comp);
       comp.connect(ctx.destination);
 
       osc.start(t0);
@@ -918,12 +930,12 @@
           if (faceScanAudioEl && !faceScanAudioEl.paused) {
             faceScanAudioEl.volume = FACE_SCAN_BASE_VOL;
           }
-        }, Math.min(400, Math.round(intervalMs * 0.45)));
+        }, Math.min(420, Math.round(intervalMs * 0.45)));
       }
 
-      // Volume dinaikkan 2x lipat dari sebelumnya (1.35 -> 2.70, 0.92 -> 1.84)
-      playSingleHeartThump(102, 44, 2.70, 0.19, 0);
-      playSingleHeartThump(132, 58, 1.84, 0.15, Math.min(0.24, intervalMs * 0.00027));
+      // Volume dinaikkan 2x lipat lagi + boost 2x (total kuat namun tetap rapi lewat limiter)
+      playSingleHeartThump(105, 44, 2.70, 0.20, 0);
+      playSingleHeartThump(136, 58, 1.84, 0.16, Math.min(0.24, intervalMs * 0.00027));
     }
 
     heartbeatTimer = setTimeout(scheduleNextHeartbeat, intervalMs);
@@ -953,7 +965,7 @@
           <div class="qmaps-heart-glow"></div>
           <img id="faHeartOrganImg" src="${RPPG_HEART_IMG_URL}" alt="Real Heart" class="qmaps-heart-img" />
         </div>
-        <canvas id="faEcgCanvas" width="210" height="36"></canvas>
+        <canvas id="faEcgCanvas" width="220" height="36"></canvas>
         <div class="qmaps-bpm-readout"><span id="faHeartBpmVal">--</span><span class="qmaps-bpm-unit">BPM</span></div>
         <div class="qmaps-vital-meta">
           HRV: <span id="faVitalStressVal" class="qmaps-vital-val is-ok">WAIT</span> • <span id="faVitalRespVal" class="qmaps-vital-val">-- RPM</span> &nbsp;|&nbsp;

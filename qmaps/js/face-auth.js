@@ -863,7 +863,7 @@
     pushTerminalLog('optic', 'OPTIC SENSOR ONLINE', 'ok');
   }
 
-  // Sintesis suara degup jantung "LUB-DUB" diperkuat + DynamicsCompressor
+  // Sintesis suara degup jantung "LUB-DUB" volume 2x lipat + limiter anti-pecah
   function playSingleHeartThump(freqStart, freqEnd, gainPeak, duration, offsetSec = 0) {
     const ctx = getAudioCtx();
     if (!ctx) return;
@@ -879,11 +879,11 @@
       osc.frequency.exponentialRampToValueAtTime(freqEnd, t0 + duration);
 
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(280, t0);
+      filter.frequency.setValueAtTime(320, t0);
 
-      comp.threshold.setValueAtTime(-12, t0);
-      comp.knee.setValueAtTime(10, t0);
-      comp.ratio.setValueAtTime(4, t0);
+      comp.threshold.setValueAtTime(-6, t0);
+      comp.knee.setValueAtTime(6, t0);
+      comp.ratio.setValueAtTime(6, t0);
 
       gain.gain.setValueAtTime(0.0001, t0);
       gain.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.015);
@@ -921,9 +921,9 @@
         }, Math.min(400, Math.round(intervalMs * 0.45)));
       }
 
-      // Volume degup jantung diperbesar agar dominan dan sangat jelas
-      playSingleHeartThump(102, 44, 1.35, 0.18, 0);
-      playSingleHeartThump(132, 58, 0.92, 0.14, Math.min(0.24, intervalMs * 0.00027));
+      // Volume dinaikkan 2x lipat dari sebelumnya (1.35 -> 2.70, 0.92 -> 1.84)
+      playSingleHeartThump(102, 44, 2.70, 0.19, 0);
+      playSingleHeartThump(132, 58, 1.84, 0.15, Math.min(0.24, intervalMs * 0.00027));
     }
 
     heartbeatTimer = setTimeout(scheduleNextHeartbeat, intervalMs);

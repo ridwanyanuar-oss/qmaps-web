@@ -1,5 +1,6 @@
 // =========================================================================
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
+// + DUAL X-RAY PROJECTION: FRONT VIEW <-> SIDE VIEW (AUTO-CROSSFADE & FLIP)
 // + HALF-FULLSCREEN 3D GLOBE (SPIN-TO-LOCK) & DARK OSM STREET ZOOM (FLY-IN)
 // + BIOMETRICS: DISTANCE, SYMMETRY, BLINK RATE, EYEWEAR, SHARPNESS, GLARE
 // + VISUAL HUD: 3D FACE MESH, RADAR SWEEP, DNA HELIX, SHA-FACE, TERMINAL LOG
@@ -26,13 +27,26 @@
   const TARGET_FULLFACE_RATIO = 0.82;
   const ZOOM_LERP = 0.16;
 
-  // Path langsung ke qmaps/xray-skull.png (sejajar dengan index.html)
-  const XRAY_SKULL_IMG_URL = 'xray-skull.png';
-  const xraySkullImg = new Image();
-  let xraySkullReady = false;
-  xraySkullImg.onload = () => { xraySkullReady = true; };
-  xraySkullImg.onerror = () => { xraySkullReady = false; };
-  xraySkullImg.src = XRAY_SKULL_IMG_URL;
+  // Dua aset X-Ray di folder assets/: Depan & Samping (kanan di-flip otomatis)
+  const XRAY_FRONT_IMG_URL = 'assets/xray-skull-front.png';
+  const XRAY_SIDE_IMG_URL  = 'assets/xray-skull-side.png';
+
+  const xrayFrontImg = new Image();
+  const xraySideImg  = new Image();
+  let xrayFrontReady = false;
+  let xraySideReady  = false;
+
+  xrayFrontImg.onload  = () => { xrayFrontReady = true; };
+  xrayFrontImg.onerror = () => { xrayFrontReady = false; };
+  xrayFrontImg.src     = XRAY_FRONT_IMG_URL;
+
+  xraySideImg.onload   = () => { xraySideReady = true; };
+  xraySideImg.onerror  = () => { xraySideReady = false; };
+  xraySideImg.src      = XRAY_SIDE_IMG_URL;
+
+  // State transisi halus (crossfade) depan <-> samping
+  let xraySideBlend = 0;  // 0 = full depan, 1 = full samping
+  let xraySideDir   = -1; // -1 = hadap kiri, 1 = hadap kanan
 
   let modelsReady = false;
   let loadingPromise = null;
@@ -627,6 +641,8 @@
     currentEyewearStatus = 'WAIT';
     currentSharpnessStatus = 'WAIT';
     currentGlareStatus = 'WAIT';
+    xraySideBlend = 0;
+    xraySideDir = -1;
     terminalLogs = [];
     loggedMilestones = new Set();
     pushTerminalLog('optic', 'OPTIC SENSOR ONLINE', 'ok');
@@ -1148,7 +1164,6 @@
       const x2 = xCenter - Math.sin(phase) * amp;
       const depth = Math.cos(phase);
 
-      // Garis penghubung pasangan basa
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -1156,13 +1171,11 @@
       ctx.lineTo(x2, y);
       ctx.stroke();
 
-      // Titik strand 1
       ctx.fillStyle = depth > 0 ? '#7dd3fc' : 'rgba(56, 189, 248, 0.45)';
       ctx.beginPath();
       ctx.arc(x1, y, depth > 0 ? 2.6 : 1.7, 0, Math.PI * 2);
       ctx.fill();
 
-      // Titik strand 2
       ctx.fillStyle = depth < 0 ? '#6ee7b7' : 'rgba(52, 211, 153, 0.42)';
       ctx.beginPath();
       ctx.arc(x2, y, depth < 0 ? 2.6 : 1.7, 0, Math.PI * 2);
@@ -1186,14 +1199,12 @@
     const r = Math.min(rect.width, rect.height) / 2 + 16;
 
     ctx.save();
-    // Cincin radar tipis
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Jarum sweep berputar
     const angle = (timeSec * 1.45) % (Math.PI * 2);
     const sx = cx + Math.cos(angle) * r;
     const sy = cy + Math.sin(angle) * r;
@@ -1216,7 +1227,6 @@
     ctx.lineTo(sx, sy);
     ctx.stroke();
 
-    // Blips koordinat kecil di keliling radar
     for (let i = 0; i < 4; i++) {
       const ba = i * (Math.PI / 2) + 0.35;
       const diff = Math.abs(((angle - ba) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
@@ -1286,10 +1296,8 @@
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      // Radar sweep selalu aktif mengelilingi lingkaran wajah
       drawRadarSweepAroundHud(ctx, timeSec);
 
-      // DNA Double-Helix tipis di sisi kanan & kiri layar (desktop)
       if (w >= 960) {
         drawDnaDoubleHelix(ctx, 52, Math.max(210, h * 0.34), Math.min(280, h * 0.38), timeSec, 0.34);
         drawDnaDoubleHelix(ctx, w - 52, Math.max(210, h * 0.34), Math.min(280, h * 0.38), timeSec + 1.5, 0.34);
@@ -1363,6 +1371,7 @@
     currentScanStage = 0;
     currentResultColor = null;
     currentSimilarityPct = null;
+    xraySideBlend = 0;
     resetAutoZoom();
     if (dataRainRafId) {
       cancelAnimationFrame(dataRainRafId);
@@ -1545,7 +1554,7 @@
   }
 
   // =========================================================================
-  // 0G. PROYEKSI X-RAY TENGKORAK + 3D WIREFRAME MESH + BOLA MATA + VASKULAR
+  // 0G. PROYEKSI X-RAY DEPAN/SAMPING + 3D WIREFRAME MESH + BOLA MATA + VASKULAR
   // =========================================================================
   function setTelemetryChip(id, stateClass, labelText) {
     const el = document.getElementById(id);
@@ -1830,25 +1839,62 @@
       drawFaceMeshWireframe(ctx, pts, accent);
     }
 
-    // 2. X-Ray Tengkorak
-    if (stage >= 2 && eyeL && eyeR && chin && browC && xraySkullReady) {
+    // 2. X-Ray Tengkorak & Otak (Auto Crossfade: Depan <-> Samping Kiri / Kanan)
+    if (stage >= 2 && eyeL && eyeR && chin && browC) {
       const midX = (eyeL.x + eyeR.x) / 2;
       const midY = (eyeL.y + eyeR.y) / 2;
       const eyeToChin = Math.hypot(chin.x - midX, chin.y - midY);
-
       const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
-      const drawW = faceW * 1.72;
-      const drawH = eyeToChin * 2.22;
 
-      ctx.save();
-      ctx.translate(midX, midY);
-      ctx.rotate(angle);
-      ctx.globalAlpha = stage >= 3 ? 0.34 : 0.24;
-      ctx.filter = resultColor
-        ? 'brightness(1.06) contrast(1.18) hue-rotate(95deg) saturate(1.4)'
-        : 'brightness(1.04) contrast(1.22)';
-      ctx.drawImage(xraySkullImg, -drawW / 2, -drawH * 0.43, drawW, drawH);
-      ctx.restore();
+      // Hitung sudut yaw (- = menoleh kiri, + = menoleh kanan)
+      const rawYaw = getMirroredYawOffset(scan.landmarks);
+      const YAW_START = 0.065; // mulai crossfade ke tampak samping
+      const YAW_FULL  = 0.145; // 100% tampak samping
+
+      const absYaw = Math.abs(rawYaw);
+      const targetBlend = absYaw <= YAW_START
+        ? 0
+        : Math.min(1, (absYaw - YAW_START) / (YAW_FULL - YAW_START));
+
+      xraySideBlend += (targetBlend - xraySideBlend) * 0.18;
+      if (absYaw > 0.04) {
+        xraySideDir = rawYaw >= 0 ? 1 : -1;
+      }
+
+      const baseFilter = resultColor
+        ? 'brightness(1.08) contrast(1.22) hue-rotate(95deg) saturate(1.4)'
+        : 'brightness(1.08) contrast(1.28)';
+
+      const maxAlpha = stage >= 3 ? 0.56 : 0.36;
+
+      // A. Layer X-Ray DEPAN (assets/xray-skull-front.png)
+      if (xrayFrontReady && xraySideBlend < 0.98) {
+        const frontW = faceW * 1.85;
+        const frontH = eyeToChin * 2.55;
+        ctx.save();
+        ctx.translate(midX, midY);
+        ctx.rotate(angle);
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = maxAlpha * (1 - xraySideBlend);
+        ctx.filter = baseFilter;
+        ctx.drawImage(xrayFrontImg, -frontW / 2, -frontH * 0.44, frontW, frontH);
+        ctx.restore();
+      }
+
+      // B. Layer X-Ray SAMPING (assets/xray-skull-side.png, auto-flip untuk hadap kanan)
+      if (xraySideReady && xraySideBlend > 0.02) {
+        const sideW = faceW * 2.15;
+        const sideH = eyeToChin * 2.55;
+        ctx.save();
+        ctx.translate(midX, midY);
+        ctx.rotate(angle * 0.5);
+        if (xraySideDir > 0) ctx.scale(-1, 1);
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = maxAlpha * xraySideBlend;
+        ctx.filter = baseFilter;
+        ctx.drawImage(xraySideImg, -sideW * 0.48, -sideH * 0.44, sideW, sideH);
+        ctx.restore();
+      }
     }
 
     // 3. Pembuluh darah & aliran darah

@@ -578,7 +578,7 @@
       bootDismissed = true;
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) {
-        if (typeof window.onQmapsBootComplete === 'function') window.onQmapsBootComplete();
+        if (typeof window.onQmapsBootComplete === 'function') window.onQmapsBootComplete(true);
         return;
       }
       triggerElegantLogoEnergize();
@@ -586,11 +586,12 @@
       triggerVisualFlash('exit');
       setTimeout(() => {
         el.classList.add('boot-fade-out');
+        // Langsung picu Rise Up & ledakan gebyar tepat saat layar boot mulai membuka
+        if (typeof window.onQmapsBootComplete === 'function') window.onQmapsBootComplete(true);
         setTimeout(() => {
           if (el.parentNode) el.parentNode.removeChild(el);
-          if (typeof window.onQmapsBootComplete === 'function') window.onQmapsBootComplete();
         }, 850);
-      }, 160);
+      }, 120);
     };
 
     function startLogoSlideWhoosh() {

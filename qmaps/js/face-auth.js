@@ -1,10 +1,9 @@
 // =========================================================================
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
-// + DUAL X-RAY PROJECTION: FRONT <-> SIDE (NO NECK CROP & ADAPTIVE ANGLE)
-// + CALIBRATED 1:1 OVERLAY MAPPING (OBJECT-COVER + MIRROR SYNC)
+// + DUAL X-RAY PROJECTION: FRONT (FIXED ALIGNMENT + NECK) <-> SIDE (ADAPTIVE)
+// + PREDICTIVE SCANNING: rPPG VITALS (BPM, HRV/STRESS, RESP) & FATIGUE (PERCLOS)
+// + REAL HEART ORGAN PANEL + SYNCED ECG WAVE + LUB-DUB HEARTBEAT AUDIO
 // + HALF-FULLSCREEN 3D GLOBE (SPIN-TO-LOCK) & DARK OSM STREET ZOOM (FLY-IN)
-// + BIOMETRICS: DISTANCE, SYMMETRY, BLINK RATE, EYEWEAR, SHARPNESS, GLARE
-// + VISUAL HUD: 3D FACE MESH, RADAR SWEEP, DNA HELIX, SHA-FACE, TERMINAL LOG
 // + FULL-SCREEN TELEMETRY CODES + FAST START + 80% MIN MATCH
 // =========================================================================
 (function () {
@@ -20,28 +19,29 @@
 
   // Konfigurasi Audio Scan Wajah (qmaps/assets/face-scan.mp3)
   const FACE_SCAN_AUDIO_URL = 'assets/face-scan.mp3';
+  const RPPG_HEART_IMG_URL  = 'assets/real-heart.png';
   let faceScanAudioEl = null;
 
-  // Konfigurasi Auto-Zoom Full-Face (lebih fokus ke wajah tanpa tulang leher)
-  const AUTO_ZOOM_MIN = 1.15;
-  const AUTO_ZOOM_MAX = 3.8;
-  const TARGET_FULLFACE_RATIO = 0.88;
+  // Konfigurasi Auto-Zoom Full-Face (Wajah + Tulang Leher tetap masuk lingkaran)
+  const AUTO_ZOOM_MIN = 1.05;
+  const AUTO_ZOOM_MAX = 3.5;
+  const TARGET_FULLFACE_RATIO = 0.80;
   const ZOOM_LERP = 0.16;
 
-  // Konstanta kalibrasi adaptif X-Ray (leher dipotong via cropY)
+  // Konstanta kalibrasi adaptif X-Ray (dengan tulang leher tampil penuh)
   const XRAY_CAL = {
-    frontCropY: 0.78,      // pakai 78% atas gambar xray-skull-front.png (buang leher)
-    frontWScale: 2.12,     // lebar adaptif telinga kiri -> telinga kanan / pipi
-    frontHScale: 2.15,     // tinggi adaptif dahi -> dagu (setelah leher dipotong)
-    frontEyeY: 0.565,      // posisi vertikal mata di area hasil crop (0..1)
-    frontMinAspect: 0.82,
-    frontMaxAspect: 1.06,
+    frontCropY: 1.0,       // 1.0 = tampilkan penuh termasuk tulang leher
+    frontWScale: 2.02,     // lebar adaptif pipi/telinga kiri ke kanan
+    frontHScale: 2.68,     // tinggi proporsional mata->dagu terhadap file full + leher
+    frontEyeY: 0.435,      // posisi vertikal rongga mata di xray-skull-front.png (0..1)
+    frontMinAspect: 0.78,
+    frontMaxAspect: 0.96,
 
-    sideCropY: 0.74,       // pakai 74% atas gambar xray-skull-side.png (buang leher)
-    sideWScale: 1.88,      // lebar adaptif samping
-    sideHScale: 2.18,      // tinggi adaptif dahi -> dagu samping
+    sideCropY: 1.0,        // 1.0 = tampilkan penuh termasuk tulang leher
+    sideWScale: 1.88,      // ukuran & perspektif side tetap sama
+    sideHScale: 2.94,      // proporsi tengkorak side penuh + leher
     sideEyeX: 0.65,        // posisi horizontal mata (gambar asli menghadap kanan)
-    sideEyeY: 0.57,        // posisi vertikal mata di area hasil crop
+    sideEyeY: 0.422,       // posisi vertikal mata side
 
     eyeOffsetY: 0,
     noseOffsetY: 0,
@@ -122,6 +122,22 @@
   let loggedMilestones = new Set();
   let sessionUserRegion = 'ID-CENTER';
 
+  // State rPPG (Heart Rate, HRV/Stress, Respiration), Fatigue & Audio Degup Jantung
+  let rppgSamples = [];
+  let ecgWaveHistory = [];
+  let currentBpm = 72;
+  let currentHrvMs = 48;
+  let currentStressLabel = 'WAIT';
+  let currentRespRpm = 15;
+  let eyeCloseHistory = [];
+  let yawnCount = 0;
+  let wasYawning = false;
+  let currentFatigueStatus = 'ALERT';
+  let rppgCanvas = null;
+  let rppgCtx = null;
+  let heartbeatTimer = null;
+  let heartbeatAudioEnabled = true;
+
   // Konversi Euclidean Distance face-api.js -> Persentase Kemiripan (0% - 100%)
   function computeSimilarityPercent(dist) {
     if (typeof dist !== 'number' || !isFinite(dist)) return 0;
@@ -152,7 +168,7 @@
   }
 
   // =========================================================================
-  // 0. CSS MICRO SCANNING SYSTEM + HALF-FULLSCREEN DUAL GEO BACKGROUND
+  // 0. CSS MICRO SCANNING SYSTEM + DUAL GEO BACKGROUND + HEART VITALS PANEL
   // =========================================================================
   function injectBiometricScannerStyles() {
     if (document.getElementById('qmapsBiometricHudStyles')) return;
@@ -206,6 +222,139 @@
         0%   { transform: translate(-50%, -50%) scale(0.6); opacity: 0.95; }
         100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
       }
+      @keyframes qmapsHeartBeat {
+        0%   { transform: scale(1.0); }
+        14%  { transform: scale(1.14); }
+        28%  { transform: scale(1.02); }
+        42%  { transform: scale(1.09); }
+        68%  { transform: scale(1.0); }
+        100% { transform: scale(1.0); }
+      }
+      @keyframes qmapsHeartGlow {
+        0%, 100% { opacity: 0.32; transform: scale(0.9); }
+        18%      { opacity: 0.95; transform: scale(1.2); }
+        44%      { opacity: 0.72; transform: scale(1.08); }
+      }
+
+      /* ===== BARIS UTAMA: LINGKARAN KAMERA + PANEL JANTUNG BERDEGUP ===== */
+      .qmaps-scanner-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(14px, 3vw, 34px);
+        flex-wrap: wrap;
+        max-width: 100%;
+      }
+      .qmaps-vitals-heart-panel {
+        width: 210px;
+        padding: 12px 14px;
+        border-radius: 18px;
+        background: linear-gradient(165deg, rgba(6, 15, 32, 0.86) 0%, rgba(2, 8, 23, 0.92) 100%);
+        border: 1.5px solid rgba(244, 63, 94, 0.48);
+        box-shadow: 0 0 28px rgba(244, 63, 94, 0.2), inset 0 0 18px rgba(56, 189, 248, 0.08);
+        backdrop-filter: blur(8px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 7px;
+        flex-shrink: 0;
+      }
+      .qmaps-heart-stage {
+        position: relative;
+        width: 112px;
+        height: 112px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .qmaps-heart-glow {
+        position: absolute;
+        inset: 8px;
+        border-radius: 9999px;
+        background: radial-gradient(circle, rgba(244, 63, 94, 0.48) 0%, rgba(244, 63, 94, 0) 72%);
+        pointer-events: none;
+        animation: qmapsHeartGlow var(--beat-dur, 0.83s) ease-in-out infinite;
+      }
+      .qmaps-heart-img {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        filter: drop-shadow(0 0 14px rgba(244, 63, 94, 0.58));
+        transform-origin: center center;
+        animation: qmapsHeartBeat var(--beat-dur, 0.83s) ease-in-out infinite;
+      }
+      .qmaps-bpm-readout {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 26px;
+        font-weight: 900;
+        line-height: 1;
+        color: #fda4af;
+        text-shadow: 0 0 14px rgba(244, 63, 94, 0.65);
+      }
+      .qmaps-bpm-unit {
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.16em;
+        color: #fecdd3;
+        margin-left: 3px;
+      }
+      #faEcgCanvas {
+        width: 100%;
+        height: 40px;
+        border-radius: 6px;
+        background: rgba(2, 6, 23, 0.82);
+        border: 1px solid rgba(56, 189, 248, 0.25);
+        display: block;
+      }
+      .qmaps-vital-grid {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+      .qmaps-vital-box {
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        border-radius: 7px;
+        padding: 4px 6px;
+        text-align: center;
+      }
+      .qmaps-vital-label {
+        font-size: 7.5px;
+        letter-spacing: 0.1em;
+        color: #94a3b8;
+        display: block;
+      }
+      .qmaps-vital-val {
+        font-size: 10.5px;
+        font-weight: 800;
+        color: #e0f2fe;
+      }
+      .qmaps-vital-val.is-warn { color: #fde68a; }
+      .qmaps-vital-val.is-err  { color: #fda4af; }
+      .qmaps-vital-val.is-ok   { color: #6ee7b7; }
+      .qmaps-heart-sound-btn {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 9px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        padding: 3px 10px;
+        border-radius: 9999px;
+        border: 1px solid rgba(244, 63, 94, 0.55);
+        background: rgba(244, 63, 94, 0.16);
+        color: #fecdd3;
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+      .qmaps-heart-sound-btn:hover { background: rgba(244, 63, 94, 0.3); }
+      .qmaps-heart-sound-btn.is-muted {
+        border-color: rgba(148, 163, 184, 0.45);
+        background: rgba(15, 23, 42, 0.7);
+        color: #94a3b8;
+      }
 
       /* ===== BACKGROUND HALF-FULLSCREEN KIRI (GLOBE) & KANAN (DARK STREET) ===== */
       .qmaps-geo-bg-layer {
@@ -245,7 +394,6 @@
         height: 100% !important;
         display: block;
       }
-      /* DARK THEME UNTUK OPENSTREETMAP LEAFLET (SEJALAN DENGAN GLOBE) */
       .qmaps-geo-half-right .leaflet-container {
         width: 100% !important;
         height: 100% !important;
@@ -407,8 +555,8 @@
       }
       .qmaps-hud-circle {
         position: relative;
-        width: min(74vw, 50vh);
-        height: min(74vw, 50vh);
+        width: min(74vw, 48vh);
+        height: min(74vw, 48vh);
         border-radius: 9999px;
         overflow: hidden;
         background: #010409;
@@ -416,8 +564,8 @@
         border: 3px solid rgba(226, 232, 240, 0.85);
       }
       .qmaps-hud-circle-enroll {
-        width: min(70vw, 46vh);
-        height: min(70vw, 46vh);
+        width: min(70vw, 44vh);
+        height: min(70vw, 44vh);
       }
       .qmaps-zoom-stage {
         position: absolute;
@@ -615,9 +763,22 @@
 
       @media (max-width: 768px) {
         .qmaps-hud-circle {
-          width: min(72vw, 42vh);
-          height: min(72vw, 42vh);
+          width: min(68vw, 38vh);
+          height: min(68vw, 38vh);
         }
+        .qmaps-vitals-heart-panel {
+          width: min(92vw, 330px);
+          flex-direction: row;
+          flex-wrap: wrap;
+          justify-content: center;
+          padding: 8px 10px;
+          gap: 6px;
+        }
+        .qmaps-heart-stage {
+          width: 60px;
+          height: 60px;
+        }
+        .qmaps-bpm-readout { font-size: 20px; }
         .qmaps-terminal-log, .qmaps-session-watermark {
           display: none;
         }
@@ -634,7 +795,7 @@
   }
 
   // =========================================================================
-  // 0A. TERMINAL LOG & ANALISIS BIOMETRIK REAL-TIME
+  // 0A. TERMINAL LOG, ANALISIS BIOMETRIK, rPPG, FATIGUE & SUARA JANTUNG
   // =========================================================================
   function pushTerminalLog(key, text, level = 'ok') {
     if (key && loggedMilestones.has(key)) return;
@@ -652,6 +813,19 @@
     }).join('');
   }
 
+  function resetVitalsAndFatigue() {
+    rppgSamples = [];
+    ecgWaveHistory = [];
+    eyeCloseHistory = [];
+    currentBpm = 72;
+    currentHrvMs = 48;
+    currentStressLabel = 'WAIT';
+    currentRespRpm = 15;
+    yawnCount = 0;
+    wasYawning = false;
+    currentFatigueStatus = 'ALERT';
+  }
+
   function resetBiometricAnalytics() {
     blinkCount = 0;
     eyeWasClosed = false;
@@ -666,7 +840,300 @@
     xraySideDir = 1;
     terminalLogs = [];
     loggedMilestones = new Set();
+    resetVitalsAndFatigue();
     pushTerminalLog('optic', 'OPTIC SENSOR ONLINE', 'ok');
+  }
+
+  // Sintesis suara degup jantung realistis "LUB-DUB" via Web Audio API
+  function playSingleHeartThump(freqStart, freqEnd, gainPeak, duration, offsetSec = 0) {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    try {
+      const t0 = ctx.currentTime + offsetSec;
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqStart, t0);
+      osc.frequency.exponentialRampToValueAtTime(freqEnd, t0 + duration);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(160, t0);
+
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(t0);
+      osc.stop(t0 + duration + 0.03);
+    } catch (_) {}
+  }
+
+  function scheduleNextHeartbeat() {
+    if (heartbeatTimer) {
+      clearTimeout(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    if (!scanLoopRunning || !document.getElementById('qmapsFaceAuthModal')) return;
+
+    const bpm = Math.max(48, Math.min(165, currentBpm || 72));
+    const intervalMs = Math.round(60000 / bpm);
+
+    if (heartbeatAudioEnabled && isFaceCurrentlyVisible) {
+      // "LUB" (S1) lebih rendah & kuat, lalu "DUB" (S2) sedikit lebih tinggi & lembut
+      playSingleHeartThump(92, 42, 0.24, 0.14, 0);
+      playSingleHeartThump(118, 54, 0.14, 0.11, Math.min(0.24, intervalMs * 0.00027));
+    }
+
+    heartbeatTimer = setTimeout(scheduleNextHeartbeat, intervalMs);
+  }
+
+  function startHeartbeatAudio() {
+    stopHeartbeatAudio();
+    scheduleNextHeartbeat();
+  }
+
+  function stopHeartbeatAudio() {
+    if (heartbeatTimer) {
+      clearTimeout(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
+  function bindHeartSoundToggle() {
+    const btn = document.getElementById('faHeartSoundToggleBtn');
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      heartbeatAudioEnabled = !heartbeatAudioEnabled;
+      btn.textContent = heartbeatAudioEnabled ? '🔊 PULSE SOUND: ON' : '🔇 PULSE SOUND: OFF';
+      btn.classList.toggle('is-muted', !heartbeatAudioEnabled);
+      if (heartbeatAudioEnabled) getAudioCtx();
+    });
+  }
+
+  function getHeartVitalsPanelHtml() {
+    return `
+      <div id="faVitalsHeartPanel" class="qmaps-vitals-heart-panel">
+        <div class="qmaps-heart-stage" style="--beat-dur: 0.83s;">
+          <div class="qmaps-heart-glow"></div>
+          <img id="faHeartOrganImg" src="${RPPG_HEART_IMG_URL}" alt="Real Heart" class="qmaps-heart-img" />
+        </div>
+        <div style="text-align:center;">
+          <div class="qmaps-bpm-readout"><span id="faHeartBpmVal">--</span><span class="qmaps-bpm-unit">BPM</span></div>
+          <div style="font-size:8px;letter-spacing:0.14em;color:#7dd3fc;font-family:ui-monospace,monospace;">rPPG OPTICAL PULSE</div>
+        </div>
+        <canvas id="faEcgCanvas" width="182" height="40"></canvas>
+        <div class="qmaps-vital-grid">
+          <div class="qmaps-vital-box">
+            <span class="qmaps-vital-label">STRESS / HRV</span>
+            <span id="faVitalStressVal" class="qmaps-vital-val is-ok">WAIT</span>
+          </div>
+          <div class="qmaps-vital-box">
+            <span class="qmaps-vital-label">RESP RATE</span>
+            <span id="faVitalRespVal" class="qmaps-vital-val">-- RPM</span>
+          </div>
+          <div class="qmaps-vital-box">
+            <span class="qmaps-vital-label">FATIGUE</span>
+            <span id="faVitalFatigueVal" class="qmaps-vital-val is-ok">ALERT</span>
+          </div>
+          <div class="qmaps-vital-box">
+            <span class="qmaps-vital-label">PERCLOS / YAWN</span>
+            <span id="faVitalPerclosVal" class="qmaps-vital-val">0% / 0</span>
+          </div>
+        </div>
+        <button type="button" id="faHeartSoundToggleBtn" class="qmaps-heart-sound-btn ${heartbeatAudioEnabled ? '' : 'is-muted'}">
+          ${heartbeatAudioEnabled ? '🔊 PULSE SOUND: ON' : '🔇 PULSE SOUND: OFF'}
+        </button>
+      </div>
+    `;
+  }
+
+  // Ambil rata-rata kanal hijau dari area dahi (rPPG optical pulse)
+  function sampleRppgGreenSignal(videoEl, scan) {
+    if (!videoEl || !scan || !scan.valid || !scan.box || !Array.isArray(scan.landmarks)) return;
+    const now = performance.now();
+
+    try {
+      if (!rppgCanvas) {
+        rppgCanvas = document.createElement('canvas');
+        rppgCanvas.width = 64;
+        rppgCanvas.height = 48;
+        rppgCtx = rppgCanvas.getContext('2d', { willReadFrequently: true });
+      }
+      rppgCtx.drawImage(videoEl, 0, 0, 64, 48);
+      const vw = videoEl.videoWidth || 640;
+      const vh = videoEl.videoHeight || 480;
+      const sx = 64 / vw;
+      const sy = 48 / vh;
+
+      const browY = (scan.landmarks[20].y + scan.landmarks[23].y) / 2;
+      const roiX = Math.max(0, Math.floor((scan.box.x + scan.box.width * 0.25) * sx));
+      const roiW = Math.max(4, Math.min(64 - roiX, Math.floor(scan.box.width * 0.5 * sx)));
+      const roiY = Math.max(0, Math.floor((browY - scan.box.height * 0.16) * sy));
+      const roiH = Math.max(3, Math.min(48 - roiY, Math.floor(scan.box.height * 0.12 * sy)));
+
+      const px = rppgCtx.getImageData(roiX, roiY, roiW, roiH).data;
+      let sumG = 0;
+      const cnt = px.length / 4;
+      for (let i = 0; i < px.length; i += 4) sumG += px[i + 1];
+      const avgG = sumG / Math.max(1, cnt);
+
+      rppgSamples.push({ t: now, g: avgG });
+      while (rppgSamples.length > 0 && now - rppgSamples[0].t > 10000) {
+        rppgSamples.shift();
+      }
+
+      if (rppgSamples.length >= 20) {
+        const meanG = rppgSamples.reduce((a, b) => a + b.g, 0) / rppgSamples.length;
+        const centered = rppgSamples.map(s => ({ t: s.t, v: s.g - meanG }));
+
+        const peaks = [];
+        for (let i = 1; i < centered.length - 1; i++) {
+          if (centered[i].v > centered[i - 1].v && centered[i].v > centered[i + 1].v && centered[i].v > 0.12) {
+            if (peaks.length === 0 || centered[i].t - peaks[peaks.length - 1] > 360) {
+              peaks.push(centered[i].t);
+            }
+          }
+        }
+
+        if (peaks.length >= 3) {
+          const ibis = [];
+          for (let i = 1; i < peaks.length; i++) {
+            const diff = peaks[i] - peaks[i - 1];
+            if (diff >= 360 && diff <= 1250) ibis.push(diff);
+          }
+          if (ibis.length >= 2) {
+            const meanIbi = ibis.reduce((a, b) => a + b, 0) / ibis.length;
+            const estBpm = Math.round(60000 / meanIbi);
+            if (estBpm >= 48 && estBpm <= 165) {
+              currentBpm = Math.round(currentBpm * 0.65 + estBpm * 0.35);
+            }
+
+            let sqSum = 0;
+            for (let i = 1; i < ibis.length; i++) {
+              const d = ibis[i] - ibis[i - 1];
+              sqSum += d * d;
+            }
+            const rmssd = Math.sqrt(sqSum / Math.max(1, ibis.length - 1));
+            currentHrvMs = Math.round(Math.max(12, Math.min(120, rmssd)));
+            if (currentHrvMs >= 55) currentStressLabel = `LOW (${currentHrvMs}ms)`;
+            else if (currentHrvMs >= 32) currentStressLabel = `MOD (${currentHrvMs}ms)`;
+            else currentStressLabel = `HIGH (${currentHrvMs}ms)`;
+
+            currentRespRpm = Math.max(11, Math.min(26, Math.round(currentBpm / 4.6)));
+          }
+        }
+      }
+
+      const bpmEl = document.getElementById('faHeartBpmVal');
+      const stressEl = document.getElementById('faVitalStressVal');
+      const respEl = document.getElementById('faVitalRespVal');
+      const stageEl = document.querySelector('.qmaps-heart-stage');
+
+      if (bpmEl) bpmEl.textContent = String(currentBpm);
+      if (stageEl) {
+        const beatDur = Math.max(0.38, Math.min(1.25, 60 / Math.max(48, currentBpm)));
+        stageEl.style.setProperty('--beat-dur', `${beatDur.toFixed(2)}s`);
+      }
+      if (stressEl) {
+        stressEl.textContent = currentStressLabel;
+        stressEl.className = `qmaps-vital-val ${currentHrvMs >= 55 ? 'is-ok' : (currentHrvMs >= 32 ? 'is-warn' : 'is-err')}`;
+      }
+      if (respEl) respEl.textContent = `${currentRespRpm} RPM`;
+    } catch (_) {}
+  }
+
+  // Deteksi Kantuk & Kelelahan (PERCLOS + Menguap)
+  function updateFatigueDetection(scan) {
+    if (!scan || !scan.valid || !Array.isArray(scan.landmarks)) return;
+    const pts = scan.landmarks;
+    const now = Date.now();
+
+    const earL = computeEAR(pts, [36, 37, 38, 39, 40, 41]);
+    const earR = computeEAR(pts, [42, 43, 44, 45, 46, 47]);
+    const avgEar = (earL + earR) / 2;
+    const isClosed = avgEar < 0.21;
+
+    eyeCloseHistory.push({ t: now, closed: isClosed ? 1 : 0 });
+    while (eyeCloseHistory.length > 0 && now - eyeCloseHistory[0].t > 12000) {
+      eyeCloseHistory.shift();
+    }
+    const closedSum = eyeCloseHistory.reduce((a, b) => a + b.closed, 0);
+    const perclosPct = Math.round((closedSum / Math.max(1, eyeCloseHistory.length)) * 100);
+
+    const mar = getMouthOpenRatio(pts);
+    if (mar > 0.55) {
+      if (!wasYawning) {
+        wasYawning = true;
+        yawnCount++;
+      }
+    } else if (mar < 0.42) {
+      wasYawning = false;
+    }
+
+    if (perclosPct >= 30 || yawnCount >= 2) {
+      currentFatigueStatus = 'DROWSY';
+      pushTerminalLog('drowsy', 'FATIGUE ALERT: DROWSINESS DETECTED', 'warn');
+    } else if (perclosPct >= 15 || yawnCount === 1) {
+      currentFatigueStatus = 'TIRED';
+    } else {
+      currentFatigueStatus = 'ALERT';
+    }
+
+    const fatEl = document.getElementById('faVitalFatigueVal');
+    const perEl = document.getElementById('faVitalPerclosVal');
+    if (fatEl) {
+      fatEl.textContent = currentFatigueStatus;
+      fatEl.className = `qmaps-vital-val ${
+        currentFatigueStatus === 'ALERT' ? 'is-ok' : (currentFatigueStatus === 'TIRED' ? 'is-warn' : 'is-err')
+      }`;
+    }
+    if (perEl) perEl.textContent = `${perclosPct}% / ${yawnCount}`;
+  }
+
+  // Gambar gelombang ECG/PPG live di bawah organ jantung
+  function drawLiveEcgWave(timeSec) {
+    const c = document.getElementById('faEcgCanvas');
+    if (!c) return;
+    const ctx = c.getContext('2d');
+    const w = c.width;
+    const h = c.height;
+
+    const beatFreq = Math.max(0.8, currentBpm / 60);
+    const phase = (timeSec * beatFreq) % 1;
+    let yVal = 0;
+    if (isFaceCurrentlyVisible) {
+      if (phase > 0.10 && phase < 0.16) yVal = -0.22;       // P wave
+      else if (phase >= 0.20 && phase < 0.23) yVal = 0.28;  // Q
+      else if (phase >= 0.23 && phase < 0.27) yVal = -0.95; // R spike
+      else if (phase >= 0.27 && phase < 0.31) yVal = 0.42;  // S
+      else if (phase >= 0.42 && phase < 0.54) yVal = -0.26; // T wave
+    }
+
+    ecgWaveHistory.push(yVal);
+    if (ecgWaveHistory.length > w) ecgWaveHistory.shift();
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.strokeStyle = isFaceCurrentlyVisible ? 'rgba(244, 63, 94, 0.94)' : 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.shadowColor = isFaceCurrentlyVisible ? '#f43f5e' : '#38bdf8';
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    const startX = w - ecgWaveHistory.length;
+    for (let i = 0; i < ecgWaveHistory.length; i++) {
+      const x = startX + i;
+      const y = h * 0.58 + ecgWaveHistory[i] * (h * 0.38);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   function computeEAR(pts, idx) {
@@ -820,7 +1287,7 @@
   }
 
   // =========================================================================
-  // 0B. AUTO-ZOOM FULL-FACE (FOKUS DAHI–DAGU TANPA TULANG LEHER)
+  // 0B. AUTO-ZOOM FULL-FACE (KEPALA + TULANG LEHER PROPORSIONAL)
   // =========================================================================
   function resetAutoZoom() {
     currentZoom = 1.0;
@@ -853,15 +1320,15 @@
     const rh = vh * coverScale;
 
     const box = scan.box;
-    const skullSpanHeight = box.height * coverScale * 1.12;
-    const skullSpanWidth = box.width * coverScale * 1.28;
+    const skullSpanHeight = box.height * coverScale * 1.24;
+    const skullSpanWidth = box.width * coverScale * 1.38;
     const dominantSpan = Math.max(skullSpanHeight, skullSpanWidth);
 
     const rawZoom = (Math.min(cw, ch) * TARGET_FULLFACE_RATIO) / Math.max(1, dominantSpan);
     targetZoom = Math.max(AUTO_ZOOM_MIN, Math.min(AUTO_ZOOM_MAX, rawZoom));
 
     const faceCenterX = vw - (box.x + box.width / 2);
-    const faceCenterY = box.y + box.height * 0.42;
+    const faceCenterY = box.y + box.height * 0.48;
 
     const offsetX = (faceCenterX - vw / 2) * coverScale;
     const offsetY = (faceCenterY - vh / 2) * coverScale;
@@ -1133,7 +1600,7 @@
       `D128:${flt()}`,
       `NIK:${nik || 'AUTH'}`,
       `SHA:${currentFaceHash.slice(0, 4)}`,
-      `BONE:${pct()}`
+      `BPM:${currentBpm}`
     ];
     return pool[Math.floor(Math.random() * pool.length)];
   }
@@ -1256,6 +1723,7 @@
       <div>DEVICE // ${devId.toUpperCase()}</div>
       <div>REGION // ${sessionUserRegion}</div>
       <div>HASH // ${currentFaceHash}</div>
+      <div>PULSE // ${currentBpm} BPM</div>
     `;
   }
 
@@ -1285,6 +1753,7 @@
 
       const timeSec = (nowTs || performance.now()) * 0.001;
       stepAutoZoomFrame();
+      drawLiveEcgWave(timeSec);
 
       if (nowTs - lastWatermarkAt > 120) {
         lastWatermarkAt = nowTs;
@@ -1398,7 +1867,7 @@
       if (!faceScanAudioEl) {
         faceScanAudioEl = new Audio(FACE_SCAN_AUDIO_URL);
         faceScanAudioEl.loop = true;
-        faceScanAudioEl.volume = 0.85;
+        faceScanAudioEl.volume = 0.65;
       }
       faceScanAudioEl.currentTime = 0;
       const p = faceScanAudioEl.play();
@@ -1561,7 +2030,7 @@
   }
 
   // =========================================================================
-  // 0G. PROYEKSI X-RAY TANPA LEHER & ADAPTIF + 3D MESH + BOLA MATA + VASKULAR
+  // 0G. PROYEKSI X-RAY DEPAN (PRESISI + LEHER) & SAMPING (ADAPTIF)
   // =========================================================================
   function setTelemetryChip(id, stateClass, labelText) {
     const el = document.getElementById(id);
@@ -1863,14 +2332,13 @@
       drawFaceMeshWireframe(ctx, pts, accent);
     }
 
-    // 2. X-Ray Tengkorak & Otak (Tanpa Leher + Proporsi & Sudut Side Adaptif)
+    // 2. X-Ray Tengkorak & Otak (Dengan Tulang Leher Penuh + Front Presisi)
     if (stage >= 2 && eyeL && eyeR && chin && browC) {
       const midX = (eyeL.x + eyeR.x) / 2;
       const midY = (eyeL.y + eyeR.y) / 2;
       const eyeToChin = Math.hypot(chin.x - midX, chin.y - midY);
       const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
 
-      // Sudut yaw wajah (- = menoleh kiri, + = menoleh kanan)
       const rawYaw = getMirroredYawOffset(scan.landmarks);
       const YAW_START = 0.075;
       const YAW_FULL  = 0.205;
@@ -1882,7 +2350,6 @@
       xraySideBlend += (targetBlend - xraySideBlend) * 0.16;
       if (absYaw > 0.045) xraySideDir = rawYaw >= 0 ? 1 : -1;
 
-      // Filter warna bersih (tanpa efek magenta/ungu saat status granted)
       const baseFilter = resultColor === '#34d399'
         ? 'brightness(1.12) contrast(1.22) saturate(1.15)'
         : (resultColor === '#fb7185'
@@ -1890,7 +2357,7 @@
           : 'brightness(1.08) contrast(1.26)');
       const maxAlpha = stage >= 3 ? 0.58 : 0.36;
 
-      // A. Layer X-Ray DEPAN (tulang leher dipotong, lebar & tinggi adaptif wajah)
+      // A. Layer X-Ray DEPAN
       if (xrayFrontReady && xraySideBlend < 0.98) {
         const srcW = xrayFrontImg.naturalWidth || 1024;
         const srcH = (xrayFrontImg.naturalHeight || 1024) * XRAY_CAL.frontCropY;
@@ -1916,17 +2383,15 @@
         ctx.restore();
       }
 
-      // B. Layer X-Ray SAMPING (leher dipotong, perspektif & posisi mata adaptif)
+      // B. Layer X-Ray SAMPING
       if (xraySideReady && xraySideBlend > 0.02) {
         const srcW = xraySideImg.naturalWidth || 1024;
         const srcH = (xraySideImg.naturalHeight || 1024) * XRAY_CAL.sideCropY;
 
         const stableRef = Math.max(faceW, eyeToChin * 0.95);
-        // Perspektif adaptif: lebih ramping saat posisi 3/4, melebar penuh saat 90°
         const perspX = 0.78 + 0.22 * xraySideBlend;
         const sw = stableRef * XRAY_CAL.sideWScale * perspX;
         const sh = eyeToChin * XRAY_CAL.sideHScale;
-        // Geser horizontal sedikit agar rongga mata menempel tepat di mata user
         const dynamicEyeX = XRAY_CAL.sideEyeX - (1 - xraySideBlend) * 0.08;
 
         ctx.save();
@@ -1950,7 +2415,7 @@
       drawVascularBloodFlowXray(ctx, pts, timeSec, faceW);
     }
 
-    // 4. Bola mata & kornea (mengikuti tepat posisi landmark mata asli)
+    // 4. Bola mata & kornea
     if (stage >= 1) {
       if (eyeL) drawEyeballAndCorneaXray(ctx, { x: eyeL.x, y: eyeL.y + XRAY_CAL.eyeOffsetY }, eyeLPts, accent, timeSec);
       if (eyeR) drawEyeballAndCorneaXray(ctx, { x: eyeR.x, y: eyeR.y + XRAY_CAL.eyeOffsetY }, eyeRPts, accent, timeSec);
@@ -1988,6 +2453,7 @@
   function stopFaceAuthCamera() {
     scanLoopRunning = false;
     stopFaceScanAudio();
+    stopHeartbeatAudio();
     destroyGeoLockMaps();
     stopFullScreenDataEngine();
     if (activeCamStream) {
@@ -2173,22 +2639,25 @@
           </div>
 
           <div class="qmaps-face-modal-body">
-            <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-circle-enroll qmaps-hud-ring-active">
-              <div id="faZoomStage" class="qmaps-zoom-stage">
-                <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
-                <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full z-20"></canvas>
+            <div class="qmaps-scanner-row">
+              <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-circle-enroll qmaps-hud-ring-active">
+                <div id="faZoomStage" class="qmaps-zoom-stage">
+                  <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
+                  <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full z-20"></canvas>
+                </div>
+                <canvas id="faCanvasEl" class="hidden w-full h-full object-cover"></canvas>
+                <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
+                <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>
+                <div class="qmaps-reactor-ring-1"></div>
+                <div class="qmaps-reactor-ring-2"></div>
+                <div class="qmaps-reactor-ring-3"></div>
+                <div id="faLaserBeam" class="qmaps-laser-beam"></div>
+                <div id="faDirectionCue" class="qmaps-direction-cue">
+                  <span id="faDirectionArrow" class="cue-arrow">◉</span>
+                  <span id="faDirectionLabel" class="cue-text">HADAP LURUS</span>
+                </div>
               </div>
-              <canvas id="faCanvasEl" class="hidden w-full h-full object-cover"></canvas>
-              <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
-              <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>
-              <div class="qmaps-reactor-ring-1"></div>
-              <div class="qmaps-reactor-ring-2"></div>
-              <div class="qmaps-reactor-ring-3"></div>
-              <div id="faLaserBeam" class="qmaps-laser-beam"></div>
-              <div id="faDirectionCue" class="qmaps-direction-cue">
-                <span id="faDirectionArrow" class="cue-arrow">◉</span>
-                <span id="faDirectionLabel" class="cue-text">HADAP LURUS</span>
-              </div>
+              ${getHeartVitalsPanelHtml()}
             </div>
 
             ${getTelemetryStripHtml(false)}
@@ -2205,6 +2674,7 @@
       </div>
     `;
     document.body.insertAdjacentHTML('beforeend', modalHtml);
+    bindHeartSoundToggle();
     startFullScreenDataEngine(userRecord.nik);
     scheduleGeoLockMaps(550);
 
@@ -2225,6 +2695,7 @@
       await videoEl.play();
     } catch (err) {
       stopFaceScanAudio();
+      stopHeartbeatAudio();
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');
       statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
@@ -2234,6 +2705,7 @@
     }
 
     scanLoopRunning = true;
+    startHeartbeatAudio();
     const previewLoop = async () => {
       if (!scanLoopRunning || !document.getElementById('qmapsFaceAuthModal')) return;
       try {
@@ -2246,6 +2718,8 @@
           updateAutoZoomTarget(previewScan, videoEl);
           const distHint = updateGeometricBiometrics(previewScan, videoEl);
           analyzeFrameOptics(videoEl, previewScan);
+          sampleRppgGreenSignal(videoEl, previewScan);
+          updateFatigueDetection(previewScan);
           pushTerminalLog('topo', '68-POINT TOPOLOGY LOCKED', 'ok');
 
           videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
@@ -2260,7 +2734,7 @@
           if (!captureBtn.disabled) {
             statusEl.textContent = distHint
               ? `${distHint} (~${currentDistanceCm} CM)`
-              : 'FACE LOCKED // X-RAY & MESH ACTIVE — CLICK TO ENROLL';
+              : `FACE LOCKED // ${currentBpm} BPM • ${currentFatigueStatus} — CLICK TO ENROLL`;
           }
         } else {
           isFaceCurrentlyVisible = false;
@@ -2280,6 +2754,7 @@
 
     captureBtn.addEventListener('click', async () => {
       scanLoopRunning = false;
+      stopHeartbeatAudio();
       captureBtn.disabled = true;
       captureBtn.textContent = '⏳ EXECUTING X-RAY MICRO SCAN...';
       playBiometricSfx('tick');
@@ -2315,6 +2790,7 @@
           captureBtn.disabled = false;
           captureBtn.textContent = '📸 COBA DAFTARKAN ULANG';
           scanLoopRunning = true;
+          startHeartbeatAudio();
           setTimeout(previewLoop, 150);
           return;
         }
@@ -2381,12 +2857,14 @@
         statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
         captureBtn.disabled = false;
         captureBtn.textContent = '📸 COBA LAGI';
+        scanLoopRunning = true;
+        startHeartbeatAudio();
       }
     });
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL BIOMETRICS + DARK STREET MAP)
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL BIOMETRICS + rPPG + HEART AUDIO)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();
@@ -2415,21 +2893,24 @@
           </div>
 
           <div class="qmaps-face-modal-body">
-            <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-ring-active">
-              <div id="faZoomStage" class="qmaps-zoom-stage">
-                <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
-                <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full z-20"></canvas>
+            <div class="qmaps-scanner-row">
+              <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-ring-active">
+                <div id="faZoomStage" class="qmaps-zoom-stage">
+                  <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
+                  <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full z-20"></canvas>
+                </div>
+                <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
+                <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>
+                <div class="qmaps-reactor-ring-1"></div>
+                <div class="qmaps-reactor-ring-2"></div>
+                <div class="qmaps-reactor-ring-3"></div>
+                <div id="faLaserBeam" class="qmaps-laser-beam"></div>
+                <div id="faDirectionCue" class="qmaps-direction-cue">
+                  <span id="faDirectionArrow" class="cue-arrow">◉</span>
+                  <span id="faDirectionLabel" class="cue-text">HADAP LURUS</span>
+                </div>
               </div>
-              <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
-              <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>
-              <div class="qmaps-reactor-ring-1"></div>
-              <div class="qmaps-reactor-ring-2"></div>
-              <div class="qmaps-reactor-ring-3"></div>
-              <div id="faLaserBeam" class="qmaps-laser-beam"></div>
-              <div id="faDirectionCue" class="qmaps-direction-cue">
-                <span id="faDirectionArrow" class="cue-arrow">◉</span>
-                <span id="faDirectionLabel" class="cue-text">HADAP LURUS</span>
-              </div>
+              ${getHeartVitalsPanelHtml()}
             </div>
 
             <div id="faLivenessBanner" class="qmaps-liveness-banner" style="display:none;">
@@ -2446,6 +2927,7 @@
       </div>
     `;
     document.body.insertAdjacentHTML('beforeend', modalHtml);
+    bindHeartSoundToggle();
     startFullScreenDataEngine(targetNik);
     scheduleGeoLockMaps(550);
 
@@ -2468,6 +2950,7 @@
 
       if (targetNik && candidates.length === 0) {
         stopFaceScanAudio();
+        stopHeartbeatAudio();
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
         statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
@@ -2483,6 +2966,7 @@
 
       if (candidates.length === 0) {
         stopFaceScanAudio();
+        stopHeartbeatAudio();
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
         statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-amber-300 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
@@ -2518,6 +3002,7 @@
       let lastSpokenStep = -1;
 
       scanLoopRunning = true;
+      startHeartbeatAudio();
       let scanStage = 0;
       let matchedUser = null;
       let detectedAnyHumanFace = false;
@@ -2526,6 +3011,7 @@
       const failScan = (msg, voiceMsg) => {
         scanLoopRunning = false;
         stopFaceScanAudio();
+        stopHeartbeatAudio();
         setCameraDirectionCue('HIDE');
         playBiometricSfx('denied');
         pushTerminalLog('fail', 'BIOMETRIC VERIFICATION DENIED', 'err');
@@ -2557,6 +3043,8 @@
           updateAutoZoomTarget(scan, videoEl);
           const distHint = updateGeometricBiometrics(scan, videoEl);
           analyzeFrameOptics(videoEl, scan);
+          sampleRppgGreenSignal(videoEl, scan);
+          updateFatigueDetection(scan);
 
           scanStage = Math.min(3, scanStage + 1);
           currentScanStage = scanStage;
@@ -2572,7 +3060,7 @@
             setTelemetryChip('faChipNose', 'is-locked', 'NOSE: LOCKED');
             setTelemetryChip('faChipCheek', 'is-locked', 'CHEEKBONE: LOCKED');
             setTelemetryChip('faChipVasc', 'is-locked', 'VASCULAR: FLOWING');
-            pushTerminalLog('mesh', '3D WIREFRAME & VASCULAR ACTIVE', 'ok');
+            pushTerminalLog('mesh', '3D WIREFRAME & rPPG PULSE ACTIVE', 'ok');
             playBiometricSfx('lock');
           } else {
             videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
@@ -2621,7 +3109,7 @@
             setCameraDirectionCue(activeChallenge.id);
             statusEl.textContent = distHint
               ? `${distHint} (~${currentDistanceCm} CM) // ${activeChallenge.label}`
-              : `SIMILARITY ${similarityPct.toFixed(1)}% [MIN ${MIN_SIMILARITY_PERCENT}%] // IKUTI ARAH PANAH`;
+              : `SIMILARITY ${similarityPct.toFixed(1)}% [MIN ${MIN_SIMILARITY_PERCENT}%] // ${currentBpm} BPM • ${currentFatigueStatus}`;
 
             const mouthRatio = getMouthOpenRatio(scan.landmarks);
             const yaw = getMirroredYawOffset(scan.landmarks);
@@ -2674,6 +3162,7 @@
           if (matchedUser && livenessPassed && scanStage >= 3) {
             scanLoopRunning = false;
             stopFaceScanAudio();
+            stopHeartbeatAudio();
             setCameraDirectionCue('HIDE');
             currentResultColor = '#34d399';
             videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
@@ -2696,7 +3185,7 @@
               hudCircle.className = 'qmaps-hud-circle border-4 border-emerald-400 shadow-[0_0_58px_rgba(16,185,129,0.85)]';
             }
             statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
-            statusEl.textContent = `ACCESS GRANTED // MATCH ${similarityPct.toFixed(1)}% VERIFIED`;
+            statusEl.textContent = `ACCESS GRANTED // ${similarityPct.toFixed(1)}% • ${currentBpm} BPM • ${currentFatigueStatus}`;
 
             await speakBotVoice('Your credentials have been verified. Access granted.');
 
@@ -2730,6 +3219,7 @@
       setTimeout(runScan, 100);
     } catch (err) {
       stopFaceScanAudio();
+      stopHeartbeatAudio();
       isFaceCurrentlyVisible = false;
       updateAutoZoomTarget(null, videoEl);
       setCameraDirectionCue('HIDE');

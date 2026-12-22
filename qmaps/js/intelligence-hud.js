@@ -69,13 +69,13 @@
         z-index: 4;
       }
 
-      /* Progress Bar 13-Tahap Otomatis di Atas Layar */
+      /* Progress Bar 13-Tahap Otomatis di Tengah Header Atas (tidak menumpuk banner) */
       #faIntelSeqBar {
         position: fixed;
-        top: 58px;
+        top: 12px;
         left: 50%;
         transform: translateX(-50%);
-        z-index: 12;
+        z-index: 20;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -91,7 +91,7 @@
         color: #e0f2fe;
         box-shadow: 0 0 18px rgba(14, 165, 233, 0.25);
         pointer-events: none;
-        max-width: 92vw;
+        max-width: calc(100vw - 380px);
         white-space: nowrap;
       }
       #faIntelSeqTrack {
@@ -287,7 +287,7 @@
         display: block;
       }
       @media (max-width: 768px) {
-        #faIntelSeqBar { top: 54px; font-size: 8px; }
+        #faIntelSeqBar { top: 48px; max-width: 92vw; font-size: 8px; }
         #faIntelSeqTrack { width: 42px; }
         #faIntelToggleBtn { right: 10px; bottom: 38px; font-size: 8.5px; padding: 6px 9px; }
         #faIntelDrawer { right: 10px; bottom: 76px; width: calc(100vw - 20px); max-height: 60vh; }

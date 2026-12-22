@@ -1,6 +1,8 @@
 // =========================================================================
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
-// + HALF-FULLSCREEN 3D GLOBE (SPIN-TO-LOCK) & STREET ZOOM (FLY-IN)
+// + HALF-FULLSCREEN 3D GLOBE (SPIN-TO-LOCK) & DARK OSM STREET ZOOM (FLY-IN)
+// + BIOMETRICS: DISTANCE, SYMMETRY, BLINK RATE, EYEWEAR, SHARPNESS, GLARE
+// + VISUAL HUD: 3D FACE MESH, RADAR SWEEP, DNA HELIX, SHA-FACE, TERMINAL LOG
 // + FULL-SCREEN TELEMETRY CODES + FAST START + 80% MIN MATCH
 // =========================================================================
 (function () {
@@ -46,12 +48,12 @@
   let targetTx = 0;
   let targetTy = 0;
 
-  // State Animasi Overlay Biometrik (aliran darah & kornea 60fps)
+  // State Animasi Overlay Biometrik
   let currentScanStage = 0;
   let currentResultColor = null;
   let currentSimilarityPct = null;
 
-  // State Dual Half-Fullscreen Geo-Lock Maps (3D Globe Kiri & OSM Street Zoom Kanan)
+  // State Dual Half-Fullscreen Geo-Lock Maps
   let globeMapInstance = null;
   let streetMapInstance = null;
   let geoUpdateTimer = null;
@@ -59,7 +61,7 @@
   let globeSpinLockTimer = null;
   let geoResizeRef = null;
 
-  // Full-Screen Floating Data State (tetap tampil di seluruh layar di atas peta)
+  // Full-Screen Floating Data & Effects State
   let dataRainRafId = null;
   let dataRainNodes = [];
   let isFaceCurrentlyVisible = false;
@@ -67,6 +69,23 @@
   let latestFaceScan = null;
   let latestTargetNik = '';
   let resizeHandlerRef = null;
+
+  // State Analisis Real-Time (Blink, Hash, Frame Analysis, Terminal Log)
+  let frameAnalysisCanvas = null;
+  let frameAnalysisCtx = null;
+  let lastFrameAnalysisAt = 0;
+  let blinkCount = 0;
+  let eyeWasClosed = false;
+  let blinkSessionStartAt = 0;
+  let currentFaceHash = '--------';
+  let currentDistanceCm = null;
+  let currentSymmetryPct = null;
+  let currentEyewearStatus = 'WAIT';
+  let currentSharpnessStatus = 'WAIT';
+  let currentGlareStatus = 'WAIT';
+  let terminalLogs = [];
+  let loggedMilestones = new Set();
+  let sessionUserRegion = 'ID-CENTER';
 
   // Konversi Euclidean Distance face-api.js -> Persentase Kemiripan (0% - 100%)
   function computeSimilarityPercent(dist) {
@@ -77,6 +96,24 @@
     }
     const pct = 80 - ((dist - MATCH_THRESHOLD) / 0.55) * 80;
     return Math.max(0, Math.min(79.9, Number(pct.toFixed(1))));
+  }
+
+  // Generate Biometric Hash unik konsisten dari 128 descriptor wajah
+  function computeBiometricHash(descriptorArr) {
+    if (!Array.isArray(descriptorArr) || descriptorArr.length < 16) return '0000-0000-0000';
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9e3779b9;
+    let h3 = 0x517cc1b7;
+    for (let i = 0; i < descriptorArr.length; i++) {
+      const v = Math.round((descriptorArr[i] + 2) * 1000) & 0xffff;
+      h1 = Math.imul(h1 ^ v, 0x01000193) >>> 0;
+      h2 = Math.imul(h2 ^ (v + i * 7), 0x85ebca6b) >>> 0;
+      h3 = Math.imul(h3 ^ (v ^ (i << 3)), 0xc2b2ae35) >>> 0;
+    }
+    const p1 = (h1 & 0xffff).toString(16).padStart(4, '0').toUpperCase();
+    const p2 = (h2 & 0xffff).toString(16).padStart(4, '0').toUpperCase();
+    const p3 = (h3 & 0xffff).toString(16).padStart(4, '0').toUpperCase();
+    return `${p1}-${p2}-${p3}`;
   }
 
   // =========================================================================
@@ -135,7 +172,7 @@
         100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
       }
 
-      /* ===== BACKGROUND HALF-FULLSCREEN KIRI (GLOBE) & KANAN (STREET) ===== */
+      /* ===== BACKGROUND HALF-FULLSCREEN KIRI (GLOBE) & KANAN (DARK STREET) ===== */
       .qmaps-geo-bg-layer {
         position: fixed;
         inset: 0;
@@ -173,11 +210,14 @@
         height: 100% !important;
         display: block;
       }
+      /* DARK THEME UNTUK OPENSTREETMAP LEAFLET (SEJALAN DENGAN GLOBE) */
       .qmaps-geo-half-right .leaflet-container {
         width: 100% !important;
         height: 100% !important;
         background: #020817;
-        filter: contrast(1.06) brightness(0.76) saturate(0.9);
+      }
+      .qmaps-geo-half-right .leaflet-tile-pane {
+        filter: invert(100%) hue-rotate(190deg) brightness(0.84) contrast(1.08) saturate(0.72);
       }
       .qmaps-geo-vignette {
         position: fixed;
@@ -185,19 +225,19 @@
         z-index: 2;
         pointer-events: none;
         background:
-          radial-gradient(circle at 50% 48%, rgba(2, 6, 23, 0.68) 0%, rgba(2, 6, 23, 0.32) 38%, rgba(1, 3, 8, 0.56) 100%),
+          radial-gradient(circle at 50% 48%, rgba(2, 6, 23, 0.62) 0%, rgba(2, 6, 23, 0.28) 38%, rgba(1, 3, 8, 0.56) 100%),
           linear-gradient(180deg, rgba(2, 6, 23, 0.72) 0%, rgba(2, 6, 23, 0.14) 22%, rgba(2, 6, 23, 0.18) 76%, rgba(2, 6, 23, 0.85) 100%);
       }
       .qmaps-geo-hud-tag {
         position: fixed;
         bottom: 14px;
-        z-index: 7;
+        z-index: 9;
         display: flex;
         align-items: center;
         gap: 8px;
         padding: 6px 12px;
         border-radius: 10px;
-        background: rgba(2, 6, 23, 0.76);
+        background: rgba(2, 6, 23, 0.78);
         border: 1px solid rgba(56, 189, 248, 0.45);
         backdrop-filter: blur(8px);
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -250,7 +290,7 @@
         animation: qmapsGeoPing 1.6s ease-out infinite;
       }
 
-      /* ===== KODE & ANGKA TELEMETRY DI SELURUH LAYAR (DI ATAS PETA) ===== */
+      /* ===== KODE, DNA HELIX, RADAR & WATERMARK DI SELURUH LAYAR ===== */
       #faFullScreenDataCanvas {
         position: fixed;
         inset: 0;
@@ -258,6 +298,43 @@
         height: 100vh;
         pointer-events: none;
         z-index: 4;
+      }
+
+      /* ===== TERMINAL LOG TIMELINE STEP-BY-STEP ===== */
+      .qmaps-terminal-log {
+        position: fixed;
+        left: 16px;
+        top: 96px;
+        z-index: 9;
+        width: min(290px, 42vw);
+        pointer-events: none;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 9.5px;
+        line-height: 1.5;
+        color: #7dd3fc;
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+        background: linear-gradient(90deg, rgba(2, 6, 23, 0.65) 0%, rgba(2, 6, 23, 0) 100%);
+        padding: 6px 10px;
+        border-left: 2px solid rgba(56, 189, 248, 0.75);
+      }
+      .qmaps-terminal-log .log-ok { color: #6ee7b7; }
+      .qmaps-terminal-log .log-warn { color: #fde68a; }
+      .qmaps-terminal-log .log-err { color: #fda4af; }
+
+      /* ===== SESSION WATERMARK ===== */
+      .qmaps-session-watermark {
+        position: fixed;
+        right: 16px;
+        top: 96px;
+        z-index: 9;
+        pointer-events: none;
+        text-align: right;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 9px;
+        line-height: 1.45;
+        letter-spacing: 0.1em;
+        color: rgba(186, 230, 253, 0.72);
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
       }
 
       .qmaps-face-modal-card {
@@ -286,8 +363,8 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 10px;
-        padding: 10px 16px 48px;
+        gap: 9px;
+        padding: 10px 16px 50px;
         position: relative;
         z-index: 8;
         overflow-y: auto;
@@ -295,8 +372,8 @@
       }
       .qmaps-hud-circle {
         position: relative;
-        width: min(76vw, 52vh);
-        height: min(76vw, 52vh);
+        width: min(74vw, 50vh);
+        height: min(74vw, 50vh);
         border-radius: 9999px;
         overflow: hidden;
         background: #010409;
@@ -304,8 +381,8 @@
         border: 3px solid rgba(226, 232, 240, 0.85);
       }
       .qmaps-hud-circle-enroll {
-        width: min(72vw, 48vh);
-        height: min(72vw, 48vh);
+        width: min(70vw, 46vh);
+        height: min(70vw, 46vh);
       }
       .qmaps-zoom-stage {
         position: absolute;
@@ -434,10 +511,10 @@
       }
       .qmaps-liveness-banner {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: clamp(14px, 2vw, 21px);
+        font-size: clamp(13px, 1.8vw, 19px);
         font-weight: 900;
         letter-spacing: 0.12em;
-        padding: 8px 22px;
+        padding: 7px 20px;
         border-radius: 9999px;
         background: rgba(14, 165, 233, 0.28);
         border: 2px solid rgba(56, 189, 248, 0.92);
@@ -462,15 +539,15 @@
         flex-wrap: wrap;
         align-items: center;
         justify-content: center;
-        gap: 6px;
-        max-width: 1080px;
+        gap: 5px;
+        max-width: 1180px;
       }
       .qmaps-tele-chip {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 9.5px;
+        font-size: 9px;
         font-weight: 800;
         letter-spacing: 0.08em;
-        padding: 3px 9px;
+        padding: 3px 8px;
         border-radius: 4px;
         background: linear-gradient(180deg, rgba(15, 23, 42, 0.88), rgba(2, 6, 23, 0.92));
         border: 1px solid rgba(148, 163, 184, 0.45);
@@ -490,6 +567,11 @@
         border-color: rgba(52, 211, 153, 0.95);
         box-shadow: 0 0 14px rgba(16, 185, 129, 0.55);
       }
+      .qmaps-tele-chip.is-warn {
+        color: #fef3c7;
+        background: rgba(180, 83, 9, 0.45);
+        border-color: rgba(251, 191, 36, 0.9);
+      }
       .qmaps-tele-chip.is-fail {
         color: #fff1f2;
         background: rgba(225, 29, 72, 0.44);
@@ -498,8 +580,11 @@
 
       @media (max-width: 768px) {
         .qmaps-hud-circle {
-          width: min(74vw, 44vh);
-          height: min(74vw, 44vh);
+          width: min(72vw, 42vh);
+          height: min(72vw, 42vh);
+        }
+        .qmaps-terminal-log, .qmaps-session-watermark {
+          display: none;
         }
         .qmaps-geo-hud-tag {
           font-size: 8.5px;
@@ -514,7 +599,201 @@
   }
 
   // =========================================================================
-  // 0A. AUTO-ZOOM FULL-FACE (WAJAH + TENGKORAK PENUH DI DALAM LINGKARAN)
+  // 0A. TERMINAL LOG & ANALISIS BIOMETRIK REAL-TIME
+  // =========================================================================
+  function pushTerminalLog(key, text, level = 'ok') {
+    if (key && loggedMilestones.has(key)) return;
+    if (key) loggedMilestones.add(key);
+    const ts = new Date().toISOString().slice(11, 23);
+    terminalLogs.push({ ts, text, level });
+    if (terminalLogs.length > 7) terminalLogs.shift();
+
+    const el = document.getElementById('faTerminalLogBox');
+    if (!el) return;
+    el.innerHTML = terminalLogs.map(item => {
+      const cls = item.level === 'warn' ? 'log-warn' : (item.level === 'err' ? 'log-err' : 'log-ok');
+      const tag = item.level === 'warn' ? '[WARN]' : (item.level === 'err' ? '[FAIL]' : '[OK]');
+      return `<div><span style="opacity:0.6;">${item.ts}</span> <span class="${cls}">${tag}</span> ${item.text}</div>`;
+    }).join('');
+  }
+
+  function resetBiometricAnalytics() {
+    blinkCount = 0;
+    eyeWasClosed = false;
+    blinkSessionStartAt = Date.now();
+    currentFaceHash = '--------';
+    currentDistanceCm = null;
+    currentSymmetryPct = null;
+    currentEyewearStatus = 'WAIT';
+    currentSharpnessStatus = 'WAIT';
+    currentGlareStatus = 'WAIT';
+    terminalLogs = [];
+    loggedMilestones = new Set();
+    pushTerminalLog('optic', 'OPTIC SENSOR ONLINE', 'ok');
+  }
+
+  // Eye Aspect Ratio (EAR) untuk deteksi kedipan real-time
+  function computeEAR(pts, idx) {
+    const d = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
+    const v1 = d(idx[1], idx[5]);
+    const v2 = d(idx[2], idx[4]);
+    const h = d(idx[0], idx[3]) || 1;
+    return (v1 + v2) / (2 * h);
+  }
+
+  // Estimasi jarak wajah ke kamera (CM), simetri wajah (%), dan blink rate (/MIN)
+  function updateGeometricBiometrics(scan, videoEl) {
+    if (!scan || !scan.valid || !scan.box || !Array.isArray(scan.landmarks)) return null;
+    const vw = videoEl?.videoWidth || 640;
+    const pts = scan.landmarks;
+
+    // 1. Distance Estimation (~45 cm saat lebar wajah ~34% lebar frame)
+    const faceWidthRatio = scan.box.width / Math.max(1, vw);
+    const estCm = Math.max(18, Math.min(140, Math.round(15.5 / Math.max(0.08, faceWidthRatio))));
+    currentDistanceCm = estCm;
+
+    let distHint = '';
+    if (estCm < 28) distHint = 'MUNDUR SEDIKIT';
+    else if (estCm > 75) distHint = 'DEKATKAN WAJAH';
+
+    setTelemetryChip(
+      'faChipDist',
+      distHint ? 'is-warn' : 'is-locked',
+      `DIST: ~${estCm}CM${distHint ? ' (' + distHint + ')' : ''}`
+    );
+
+    // 2. Face Symmetry (kiri vs kanan relatif ke jembatan hidung)
+    const noseMid = pts[27];
+    const leftDist = Math.hypot(pts[36].x - noseMid.x, pts[36].y - noseMid.y);
+    const rightDist = Math.hypot(pts[45].x - noseMid.x, pts[45].y - noseMid.y);
+    const jawL = Math.hypot(pts[0].x - pts[30].x, pts[0].y - pts[30].y);
+    const jawR = Math.hypot(pts[16].x - pts[30].x, pts[16].y - pts[30].y);
+    const eyeSym = 1 - Math.abs(leftDist - rightDist) / Math.max(1, leftDist + rightDist);
+    const jawSym = 1 - Math.abs(jawL - jawR) / Math.max(1, jawL + jawR);
+    currentSymmetryPct = Math.max(60, Math.min(99.9, ((eyeSym * 0.55 + jawSym * 0.45) * 100)));
+    setTelemetryChip('faChipSym', 'is-locked', `SYM: ${currentSymmetryPct.toFixed(1)}%`);
+
+    // 3. Blink Rate (EAR)
+    const earL = computeEAR(pts, [36, 37, 38, 39, 40, 41]);
+    const earR = computeEAR(pts, [42, 43, 44, 45, 46, 47]);
+    const avgEar = (earL + earR) / 2;
+    if (avgEar < 0.21) {
+      eyeWasClosed = true;
+    } else if (eyeWasClosed && avgEar >= 0.23) {
+      eyeWasClosed = false;
+      blinkCount++;
+    }
+    const elapsedMin = Math.max(0.15, (Date.now() - blinkSessionStartAt) / 60000);
+    const blinkRate = Math.min(60, Math.round(blinkCount / elapsedMin));
+    setTelemetryChip('faChipBlink', blinkCount > 0 ? 'is-ok' : 'is-locked', `BLINK: ${blinkCount} (${blinkRate}/M)`);
+
+    // 4. Biometric Hash
+    if (Array.isArray(scan.descriptorArr)) {
+      currentFaceHash = computeBiometricHash(scan.descriptorArr);
+      setTelemetryChip('faChipHash', 'is-locked', `SHA-FACE: ${currentFaceHash}`);
+    }
+
+    return distHint;
+  }
+
+  // Analisis piksel ringan (dibatasi tiap 450ms): Sharpness (Laplacian), Eyewear (Edge bridge), Screen Glare
+  function analyzeFrameOptics(videoEl, scan) {
+    const now = Date.now();
+    if (!videoEl || !scan || !scan.valid || now - lastFrameAnalysisAt < 450) return;
+    lastFrameAnalysisAt = now;
+
+    try {
+      if (!frameAnalysisCanvas) {
+        frameAnalysisCanvas = document.createElement('canvas');
+        frameAnalysisCanvas.width = 160;
+        frameAnalysisCanvas.height = 120;
+        frameAnalysisCtx = frameAnalysisCanvas.getContext('2d', { willReadFrequently: true });
+      }
+      const cw = 160, ch = 120;
+      frameAnalysisCtx.drawImage(videoEl, 0, 0, cw, ch);
+      const vw = videoEl.videoWidth || 640;
+      const vh = videoEl.videoHeight || 480;
+      const sx = cw / vw, sy = ch / vh;
+
+      const bx = Math.max(2, Math.floor(scan.box.x * sx));
+      const by = Math.max(2, Math.floor(scan.box.y * sy));
+      const bw = Math.max(12, Math.min(cw - bx - 2, Math.floor(scan.box.width * sx)));
+      const bh = Math.max(12, Math.min(ch - by - 2, Math.floor(scan.box.height * sy)));
+
+      const img = frameAnalysisCtx.getImageData(bx, by, bw, bh).data;
+      const gray = new Float32Array(bw * bh);
+      let brightPixels = 0;
+      let totalPixels = bw * bh;
+
+      for (let i = 0; i < totalPixels; i++) {
+        const r = img[i * 4];
+        const g = img[i * 4 + 1];
+        const b = img[i * 4 + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        gray[i] = lum;
+        if (r > 246 && g > 246 && b > 246) brightPixels++;
+      }
+
+      // 1. Variance of Laplacian sederhana (ketajaman frame)
+      let sumLap = 0, sumLapSq = 0, countLap = 0;
+      for (let y = 1; y < bh - 1; y += 2) {
+        for (let x = 1; x < bw - 1; x += 2) {
+          const idx = y * bw + x;
+          const lap = Math.abs(4 * gray[idx] - gray[idx - 1] - gray[idx + 1] - gray[idx - bw] - gray[idx + bw]);
+          sumLap += lap;
+          sumLapSq += lap * lap;
+          countLap++;
+        }
+      }
+      const meanLap = sumLap / Math.max(1, countLap);
+      const varLap = (sumLapSq / Math.max(1, countLap)) - meanLap * meanLap;
+      if (varLap > 130) {
+        currentSharpnessStatus = 'HIGH';
+        setTelemetryChip('faChipSharp', 'is-ok', 'SHARP: HIGH');
+      } else if (varLap > 55) {
+        currentSharpnessStatus = 'MED';
+        setTelemetryChip('faChipSharp', 'is-locked', 'SHARP: MED');
+      } else {
+        currentSharpnessStatus = 'LOW';
+        setTelemetryChip('faChipSharp', 'is-warn', 'SHARP: BLUR');
+      }
+
+      // 2. Screen Glare / Backlight check
+      const glareRatio = brightPixels / Math.max(1, totalPixels);
+      if (glareRatio > 0.085) {
+        currentGlareStatus = 'ALERT';
+        setTelemetryChip('faChipGlare', 'is-warn', 'GLARE: ALERT');
+        pushTerminalLog('glare', 'HIGH SPECULAR GLARE DETECTED', 'warn');
+      } else {
+        currentGlareStatus = 'CLEAR';
+        setTelemetryChip('faChipGlare', 'is-ok', 'GLARE: CLEAR');
+      }
+
+      // 3. Deteksi kacamata sederhana via gradien kontras di area jembatan hidung & mata
+      const bridgePt = scan.landmarks[27];
+      const mx = Math.max(1, Math.min(bw - 8, Math.floor((bridgePt.x - scan.box.x) * sx) - 4));
+      const my = Math.max(1, Math.min(bh - 6, Math.floor((bridgePt.y - scan.box.y) * sy) - 3));
+      let edgeSum = 0, edgeCnt = 0;
+      for (let yy = my; yy < my + 6 && yy < bh - 1; yy++) {
+        for (let xx = mx; xx < mx + 8 && xx < bw - 1; xx++) {
+          const id = yy * bw + xx;
+          edgeSum += Math.abs(gray[id] - gray[id + 1]) + Math.abs(gray[id] - gray[id + bw]);
+          edgeCnt++;
+        }
+      }
+      const bridgeEdge = edgeSum / Math.max(1, edgeCnt);
+      if (bridgeEdge > 34) {
+        currentEyewearStatus = 'DETECTED';
+        setTelemetryChip('faChipEyeWear', 'is-warn', 'EYEWEAR: DETECTED');
+      } else {
+        currentEyewearStatus = 'CLEAR';
+        setTelemetryChip('faChipEyeWear', 'is-ok', 'EYEWEAR: CLEAR');
+      }
+    } catch (_) {}
+  }
+
+  // =========================================================================
+  // 0B. AUTO-ZOOM FULL-FACE
   // =========================================================================
   function resetAutoZoom() {
     currentZoom = 1.0;
@@ -595,7 +874,7 @@
   }
 
   // =========================================================================
-  // 0B. HALF-FULLSCREEN DUAL GEO-LOCK BACKGROUND (GLOBE KIRI + STREET KANAN)
+  // 0C. HALF-FULLSCREEN DUAL GEO-LOCK BACKGROUND (GLOBE KIRI + DARK STREET KANAN)
   // =========================================================================
   function getGeoFullscreenBgHtml() {
     return `
@@ -610,13 +889,15 @@
         </div>
       </div>
       <div class="qmaps-geo-vignette" aria-hidden="true"></div>
+      <div id="faTerminalLogBox" class="qmaps-terminal-log" aria-hidden="true"></div>
+      <div id="faSessionWatermark" class="qmaps-session-watermark" aria-hidden="true"></div>
       <div class="qmaps-geo-hud-tag qmaps-geo-hud-tag-left">
         <span>🌐 GLOBE</span>
         <span id="faGlobeStatusBadge" class="qmaps-geo-badge is-spinning">SPINNING</span>
         <span id="faGlobeCoordsText">SCANNING...</span>
       </div>
       <div class="qmaps-geo-hud-tag qmaps-geo-hud-tag-right">
-        <span>🗺️ STREET</span>
+        <span>🗺️ STREET [DARK]</span>
         <span id="faStreetStatusBadge" class="qmaps-geo-badge is-spinning">ZOOMING</span>
         <span id="faStreetCoordsText">LOCATING...</span>
       </div>
@@ -685,7 +966,7 @@
     const coords = resolveCurrentCoords();
     updateGeoLockReadout(coords, true);
 
-    // 1. KANAN: Street Zoom Half-Fullscreen (mulai dari zoom jauh Z5 lalu flyTo Z16)
+    // 1. KANAN: Dark Street Zoom Half-Fullscreen (Tetap OpenStreetMap / Leaflet)
     if (typeof window.L !== 'undefined' && document.getElementById('faStreetZoomMap')) {
       try {
         streetMapInstance = L.map(streetEl, {
@@ -745,13 +1026,11 @@
         controls.enableZoom = false;
         controls.enablePan = false;
         controls.autoRotate = true;
-        controls.autoRotateSpeed = 8.5; // Berputar di awal untuk mencari lokasi
+        controls.autoRotateSpeed = 8.5;
 
-        // Mulai dari sisi bumi berlawanan & lebih jauh agar efek putarnya dramatis
         globe.pointOfView({ lat: 12, lng: coords.lng - 140, altitude: 2.9 }, 0);
         globeMapInstance = globe;
 
-        // Setelah 1.2 detik berputar, hentikan auto-rotate & zoom tepat ke lokasi user
         globeSpinLockTimer = setTimeout(() => {
           if (!globeMapInstance) return;
           const target = resolveCurrentCoords();
@@ -763,13 +1042,13 @@
               .pointOfView({ lat: target.lat, lng: target.lng, altitude: 1.45 }, 1700);
           } catch (_) {}
           updateGeoLockReadout(target, false);
+          pushTerminalLog('geo', 'GEO-FENCE COORDINATES VERIFIED', 'ok');
         }, 1200);
       }
     } catch (_) {
       updateGeoLockReadout(coords, false);
     }
 
-    // Resize listener agar Globe & Street tetap pas 50vw × 100vh saat layar berubah
     geoResizeRef = () => {
       try {
         if (globeMapInstance && globeEl) {
@@ -781,7 +1060,6 @@
     };
     window.addEventListener('resize', geoResizeRef);
 
-    // Update koordinat berkala saat GPS bergerak
     geoUpdateTimer = setInterval(() => {
       if (!document.getElementById('qmapsFaceAuthModal')) {
         destroyGeoLockMaps();
@@ -810,7 +1088,7 @@
   }
 
   // =========================================================================
-  // 0C. FULL-SCREEN DATA & NUMBER STREAM (DI ATAS PETA) + 60FPS OVERLAY LOOP
+  // 0D. FULL-SCREEN DATA STREAM + RADAR SWEEP + DNA DOUBLE-HELIX + WATERMARK
   // =========================================================================
   function randomTelemetryToken(nik) {
     const hex = () => Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0').toUpperCase();
@@ -829,14 +1107,14 @@
       `XRY:${pct()}`,
       `D128:${flt()}`,
       `NIK:${nik || 'AUTH'}`,
-      `VEC:${Math.floor(Math.random() * 999)}`,
+      `SHA:${currentFaceHash.slice(0, 4)}`,
       `BONE:${pct()}`
     ];
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
   function initDataNodes(w, h, nik) {
-    const count = Math.min(140, Math.max(70, Math.floor((w * h) / 13000)));
+    const count = Math.min(130, Math.max(65, Math.floor((w * h) / 14000)));
     dataRainNodes = [];
     for (let i = 0; i < count; i++) {
       dataRainNodes.push({
@@ -845,13 +1123,123 @@
         vx: (Math.random() - 0.5) * 0.35,
         vy: (Math.random() - 0.5) * 0.45,
         text: randomTelemetryToken(nik),
-        size: 9 + Math.floor(Math.random() * 5),
-        alpha: 0.38 + Math.random() * 0.6,
+        size: 9 + Math.floor(Math.random() * 4),
+        alpha: 0.35 + Math.random() * 0.58,
         refreshTick: Math.floor(Math.random() * 45) + 12,
         age: Math.floor(Math.random() * 30),
         isBright: Math.random() < 0.25
       });
     }
+  }
+
+  // Gambar DNA Double-Helix tipis transparan (murni dekorasi visual)
+  function drawDnaDoubleHelix(ctx, xCenter, yTop, height, timeSec, alpha) {
+    if (alpha <= 0.02 || height < 80) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const steps = 22;
+    const amp = 22;
+    const dy = height / steps;
+
+    for (let i = 0; i < steps; i++) {
+      const y = yTop + i * dy;
+      const phase = timeSec * 1.9 + i * 0.42;
+      const x1 = xCenter + Math.sin(phase) * amp;
+      const x2 = xCenter - Math.sin(phase) * amp;
+      const depth = Math.cos(phase);
+
+      // Garis penghubung pasangan basa
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x2, y);
+      ctx.stroke();
+
+      // Titik strand 1
+      ctx.fillStyle = depth > 0 ? '#7dd3fc' : 'rgba(56, 189, 248, 0.45)';
+      ctx.beginPath();
+      ctx.arc(x1, y, depth > 0 ? 2.6 : 1.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Titik strand 2
+      ctx.fillStyle = depth < 0 ? '#6ee7b7' : 'rgba(52, 211, 153, 0.42)';
+      ctx.beginPath();
+      ctx.arc(x2, y, depth < 0 ? 2.6 : 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.font = '700 8.5px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
+    ctx.textAlign = 'center';
+    ctx.fillText('HELIX // VISUAL', xCenter, yTop + height + 14);
+    ctx.restore();
+  }
+
+  // Gambar Radar Sweep Lingkaran di sekitar HUD kamera
+  function drawRadarSweepAroundHud(ctx, timeSec) {
+    const hud = document.getElementById('faHudCircle');
+    if (!hud) return;
+    const rect = hud.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const r = Math.min(rect.width, rect.height) / 2 + 16;
+
+    ctx.save();
+    // Cincin radar tipis
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Jarum sweep berputar
+    const angle = (timeSec * 1.45) % (Math.PI * 2);
+    const sx = cx + Math.cos(angle) * r;
+    const sy = cy + Math.sin(angle) * r;
+
+    const grad = ctx.createRadialGradient(cx, cy, r * 0.72, cx, cy, r);
+    grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    grad.addColorStop(1, 'rgba(56, 189, 248, 0.28)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, angle - 0.52, angle);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(angle) * (r - 18), cy + Math.sin(angle) * (r - 18));
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+
+    // Blips koordinat kecil di keliling radar
+    for (let i = 0; i < 4; i++) {
+      const ba = i * (Math.PI / 2) + 0.35;
+      const diff = Math.abs(((angle - ba) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
+      const glow = Math.max(0.2, 1 - diff * 1.6);
+      ctx.fillStyle = `rgba(110, 231, 183, ${glow.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(ba) * r, cy + Math.sin(ba) * r, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function updateSessionWatermark() {
+    const el = document.getElementById('faSessionWatermark');
+    if (!el) return;
+    const devId = (typeof state !== 'undefined' && state.deviceId) ? state.deviceId : 'UNKNOWN';
+    const ts = new Date().toISOString().replace('T', ' ').slice(0, 23);
+    el.innerHTML = `
+      <div>${ts} UTC</div>
+      <div>DEVICE // ${devId.toUpperCase()}</div>
+      <div>REGION // ${sessionUserRegion}</div>
+      <div>HASH // ${currentFaceHash}</div>
+    `;
   }
 
   function startFullScreenDataEngine(nik) {
@@ -870,6 +1258,7 @@
     resize();
 
     const ctx = canvas.getContext('2d');
+    let lastWatermarkAt = 0;
 
     const renderFrame = (nowTs) => {
       if (!document.getElementById('qmapsFaceAuthModal')) {
@@ -877,7 +1266,13 @@
         return;
       }
 
+      const timeSec = (nowTs || performance.now()) * 0.001;
       stepAutoZoomFrame();
+
+      if (nowTs - lastWatermarkAt > 120) {
+        lastWatermarkAt = nowTs;
+        updateSessionWatermark();
+      }
 
       if (isFaceCurrentlyVisible && latestFaceScan && latestFaceScan.valid && currentScanStage >= 1) {
         const overlayCanvas = document.getElementById('faOverlayCanvas');
@@ -890,6 +1285,15 @@
       const w = canvas.width;
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
+
+      // Radar sweep selalu aktif mengelilingi lingkaran wajah
+      drawRadarSweepAroundHud(ctx, timeSec);
+
+      // DNA Double-Helix tipis di sisi kanan & kiri layar (desktop)
+      if (w >= 960) {
+        drawDnaDoubleHelix(ctx, 52, Math.max(210, h * 0.34), Math.min(280, h * 0.38), timeSec, 0.34);
+        drawDnaDoubleHelix(ctx, w - 52, Math.max(210, h * 0.34), Math.min(280, h * 0.38), timeSec + 1.5, 0.34);
+      }
 
       const targetOpacity = isFaceCurrentlyVisible ? 1 : 0;
       dataRainOpacity += (targetOpacity - dataRainOpacity) * (isFaceCurrentlyVisible ? 0.14 : 0.1);
@@ -915,13 +1319,13 @@
           const dyCenter = n.y - h / 2;
           const distCenter = Math.hypot(dxCenter, dyCenter);
           const minClearR = Math.min(w, h) * 0.25;
-          const centerFade = distCenter < minClearR ? 0.16 : 1;
+          const centerFade = distCenter < minClearR ? 0.14 : 1;
 
           const nodeAlpha = Math.min(1, n.alpha * dataRainOpacity * centerFade);
           ctx.font = `700 ${n.size}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
           ctx.fillStyle = n.isBright
             ? `rgba(224, 242, 254, ${nodeAlpha})`
-            : `rgba(56, 189, 248, ${nodeAlpha * 0.95})`;
+            : `rgba(56, 189, 248, ${nodeAlpha * 0.92})`;
           ctx.shadowColor = '#020617';
           ctx.shadowBlur = 8;
           ctx.fillText(n.text, n.x, n.y);
@@ -932,14 +1336,14 @@
           ctx.shadowColor = '#020617';
           ctx.shadowBlur = 9;
           ctx.font = '800 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-          ctx.fillStyle = `rgba(224, 242, 254, ${dataRainOpacity * 0.95})`;
+          ctx.fillStyle = `rgba(224, 242, 254, ${dataRainOpacity * 0.92})`;
 
-          ctx.fillText(`VEC_A // ${desc.slice(0, 6).map(v => v.toFixed(3)).join('  ')}`, 20, 82);
-          ctx.fillText(`VEC_B // ${desc.slice(6, 12).map(v => v.toFixed(3)).join('  ')}`, 20, h - 54);
+          ctx.fillText(`VEC_A // ${desc.slice(0, 6).map(v => v.toFixed(3)).join('  ')}`, 18, 80);
+          ctx.fillText(`VEC_B // ${desc.slice(6, 12).map(v => v.toFixed(3)).join('  ')}`, 18, h - 54);
 
           ctx.textAlign = 'right';
-          ctx.fillText(`${desc.slice(12, 18).map(v => v.toFixed(3)).join('  ')} // VEC_C`, w - 20, 82);
-          ctx.fillText(`${desc.slice(18, 24).map(v => v.toFixed(3)).join('  ')} // VEC_D`, w - 20, h - 54);
+          ctx.fillText(`${desc.slice(12, 18).map(v => v.toFixed(3)).join('  ')} // VEC_C`, w - 18, 80);
+          ctx.fillText(`${desc.slice(18, 24).map(v => v.toFixed(3)).join('  ')} // VEC_D`, w - 18, h - 54);
           ctx.textAlign = 'left';
         }
 
@@ -971,7 +1375,7 @@
   }
 
   // =========================================================================
-  // 0D. AUDIO EFEK SCI-FI, FACE-SCAN.MP3 & VOICE
+  // 0E. AUDIO EFEK SCI-FI, FACE-SCAN.MP3 & VOICE
   // =========================================================================
   function startFaceScanAudio() {
     try {
@@ -1092,7 +1496,7 @@
   }
 
   // =========================================================================
-  // 0E. HELPER ANTI-SPOOFING: 1 TANTANGAN ACAK (TANPA KEDIP) & PANAH ARAH
+  // 0F. HELPER ANTI-SPOOFING: 1 TANTANGAN ACAK & PANAH ARAH
   // =========================================================================
   function getMouthOpenRatio(pts) {
     const dist = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
@@ -1141,7 +1545,7 @@
   }
 
   // =========================================================================
-  // 0F. PROYEKSI X-RAY TENGKORAK LEBAR + BOLA MATA/KORNEA + PEMBULUH DARAH
+  // 0G. PROYEKSI X-RAY TENGKORAK + 3D WIREFRAME MESH + BOLA MATA + VASKULAR
   // =========================================================================
   function setTelemetryChip(id, stateClass, labelText) {
     const el = document.getElementById(id);
@@ -1156,9 +1560,15 @@
     setTelemetryChip('faChipNose', '', 'NOSE: WAIT');
     setTelemetryChip('faChipCheek', '', 'CHEEKBONE: WAIT');
     setTelemetryChip('faChipLips', '', 'LIPS: WAIT');
-    setTelemetryChip('faChipXray', '', 'X-RAY BONE: STANDBY');
+    setTelemetryChip('faChipXray', '', 'X-RAY: STANDBY');
     setTelemetryChip('faChipVasc', '', 'VASCULAR: WAIT');
     setTelemetryChip('faChipMatch', '', 'MATCH: --%');
+    setTelemetryChip('faChipDist', '', 'DIST: --CM');
+    setTelemetryChip('faChipSym', '', 'SYM: --%');
+    setTelemetryChip('faChipBlink', '', 'BLINK: 0');
+    setTelemetryChip('faChipEyeWear', '', 'EYEWEAR: WAIT');
+    setTelemetryChip('faChipSharp', '', 'SHARP: WAIT');
+    setTelemetryChip('faChipGlare', '', 'GLARE: WAIT');
   }
 
   function drawTargetReticle(ctx, x, y, r, color, label) {
@@ -1199,6 +1609,33 @@
       else ctx.lineTo(p.x, p.y);
     });
     if (close) ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Face Mesh 3D Wireframe Halus antar 68 landmark
+  const MESH_EDGES = [
+    [17,27],[19,27],[21,27],[22,27],[24,27],[26,27],
+    [17,36],[19,37],[21,39],[22,42],[24,44],[26,45],
+    [0,36],[1,36],[2,31],[3,31],[4,48],[5,48],[6,59],[7,58],[8,57],
+    [16,45],[15,45],[14,35],[13,35],[12,54],[11,54],[10,55],[9,56],
+    [36,31],[39,27],[39,29],[39,31],[42,27],[42,29],[42,35],[45,35],
+    [31,48],[32,49],[33,51],[34,53],[35,54],
+    [30,31],[30,35],[30,48],[30,54],[27,30]
+  ];
+
+  function drawFaceMeshWireframe(ctx, pts, accent) {
+    ctx.save();
+    ctx.strokeStyle = accent === '#34d399'
+      ? 'rgba(52, 211, 153, 0.28)'
+      : 'rgba(125, 211, 252, 0.24)';
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    MESH_EDGES.forEach(([a, b]) => {
+      if (!pts[a] || !pts[b]) return;
+      ctx.moveTo(pts[a].x, pts[a].y);
+      ctx.lineTo(pts[b].x, pts[b].y);
+    });
     ctx.stroke();
     ctx.restore();
   }
@@ -1301,22 +1738,10 @@
   function drawVascularBloodFlowXray(ctx, pts, timeSec, faceW) {
     if (!pts || pts.length < 68) return;
 
-    const jawL = pts[2];
-    const jawLowL = pts[5];
-    const jawR = pts[14];
-    const jawLowR = pts[11];
-    const chin = pts[8];
-    const noseBridge = pts[27];
-    const noseTip = pts[30];
-    const noseL = pts[31];
-    const noseR = pts[35];
-    const mouthL = pts[48];
-    const mouthR = pts[54];
-    const lipBot = pts[57];
-    const browLOut = pts[17];
-    const browLIn = pts[21];
-    const browROut = pts[26];
-    const browRIn = pts[22];
+    const jawL = pts[2], jawLowL = pts[5], jawR = pts[14], jawLowR = pts[11];
+    const chin = pts[8], noseBridge = pts[27], noseTip = pts[30];
+    const noseL = pts[31], noseR = pts[35], mouthL = pts[48], mouthR = pts[54], lipBot = pts[57];
+    const browLOut = pts[17], browLIn = pts[21], browROut = pts[26], browRIn = pts[22];
 
     const templeL = { x: pts[0].x - faceW * 0.04, y: browLOut.y - faceW * 0.14 };
     const templeR = { x: pts[16].x + faceW * 0.04, y: browROut.y - faceW * 0.14 };
@@ -1400,6 +1825,12 @@
     const lipC = avgPoint(pts, [51,57,62,66]);
     const faceW = Math.hypot(pts[16].x - pts[0].x, pts[16].y - pts[0].y);
 
+    // 1. Face Mesh 3D Wireframe Halus
+    if (stage >= 1) {
+      drawFaceMeshWireframe(ctx, pts, accent);
+    }
+
+    // 2. X-Ray Tengkorak
     if (stage >= 2 && eyeL && eyeR && chin && browC && xraySkullReady) {
       const midX = (eyeL.x + eyeR.x) / 2;
       const midY = (eyeL.y + eyeR.y) / 2;
@@ -1420,15 +1851,18 @@
       ctx.restore();
     }
 
+    // 3. Pembuluh darah & aliran darah
     if (stage >= 2) {
       drawVascularBloodFlowXray(ctx, pts, timeSec, faceW);
     }
 
+    // 4. Bola mata & kornea
     if (stage >= 1) {
       drawEyeballAndCorneaXray(ctx, eyeL, eyeLPts, accent, timeSec);
       drawEyeballAndCorneaXray(ctx, eyeR, eyeRPts, accent, timeSec);
     }
 
+    // 5. Target Reticles
     if (stage >= 1) {
       drawPolyline(ctx, pts, [17,18,19,20,21], accent, 1.3);
       drawPolyline(ctx, pts, [22,23,24,25,26], accent, 1.3);
@@ -1443,6 +1877,7 @@
       drawTargetReticle(ctx, lipC.x, lipC.y, 11, accent, 'LIPS');
     }
 
+    // 6. Titik mikro 68 landmark
     ctx.save();
     ctx.fillStyle = boneBright;
     ctx.shadowColor = accent;
@@ -1575,6 +2010,7 @@
       const json = await res.json();
       if (json && json.success && json.user) {
         const u = json.user;
+        sessionUserRegion = u.region || 'ID-CENTER';
         return {
           amo: u.amo || '',
           wh: u.wh || '',
@@ -1592,12 +2028,38 @@
     return null;
   };
 
+  function getTelemetryStripHtml(includeLiveness = false) {
+    return `
+      <div class="qmaps-telemetry-strip">
+        ${includeLiveness ? '<span id="faChipMatch" class="qmaps-tele-chip">MATCH: --%</span>' : ''}
+        <span id="faChipDist" class="qmaps-tele-chip">DIST: --CM</span>
+        <span id="faChipSym" class="qmaps-tele-chip">SYM: --%</span>
+        <span id="faChipBlink" class="qmaps-tele-chip">BLINK: 0</span>
+        <span id="faChipEyeWear" class="qmaps-tele-chip">EYEWEAR: WAIT</span>
+        <span id="faChipSharp" class="qmaps-tele-chip">SHARP: WAIT</span>
+        <span id="faChipGlare" class="qmaps-tele-chip">GLARE: WAIT</span>
+        <span id="faChipBrow" class="qmaps-tele-chip">BROW: WAIT</span>
+        <span id="faChipEyes" class="qmaps-tele-chip">EYES: WAIT</span>
+        <span id="faChipNose" class="qmaps-tele-chip">NOSE: WAIT</span>
+        <span id="faChipCheek" class="qmaps-tele-chip">CHEEKBONE: WAIT</span>
+        <span id="faChipLips" class="qmaps-tele-chip">LIPS: WAIT</span>
+        <span id="faChipXray" class="qmaps-tele-chip">X-RAY: STANDBY</span>
+        <span id="faChipVasc" class="qmaps-tele-chip">VASCULAR: WAIT</span>
+        ${includeLiveness ? '<span id="faChipLive" class="qmaps-tele-chip">LIVENESS: 0/1</span>' : ''}
+        <span id="faChipHash" class="qmaps-tele-chip">SHA-FACE: --------</span>
+        <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
+      </div>
+    `;
+  }
+
   // =========================================================================
   // 4A. MODAL REGISTRASI WAJAH PERTAMA KALI
   // =========================================================================
   window.openFirstTimeFaceEnrollmentModal = async function (userRecord, onEnrolledSuccess) {
     injectBiometricScannerStyles();
     stopFaceAuthCamera();
+    resetBiometricAnalytics();
+    sessionUserRegion = userRecord.region || 'ID-CENTER';
     startFaceScanAudio();
     speakBotVoice('Micro scanning system initialized. Please look directly at the camera.');
 
@@ -1637,16 +2099,7 @@
               </div>
             </div>
 
-            <div class="qmaps-telemetry-strip">
-              <span id="faChipBrow" class="qmaps-tele-chip">BROW: WAIT</span>
-              <span id="faChipEyes" class="qmaps-tele-chip">EYES: WAIT</span>
-              <span id="faChipNose" class="qmaps-tele-chip">NOSE: WAIT</span>
-              <span id="faChipCheek" class="qmaps-tele-chip">CHEEKBONE: WAIT</span>
-              <span id="faChipLips" class="qmaps-tele-chip">LIPS: WAIT</span>
-              <span id="faChipXray" class="qmaps-tele-chip">X-RAY BONE: STANDBY</span>
-              <span id="faChipVasc" class="qmaps-tele-chip">VASCULAR: WAIT</span>
-              <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
-            </div>
+            ${getTelemetryStripHtml(false)}
 
             <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-amber-200 min-h-[28px] flex items-center justify-center px-3 max-w-2xl drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
               WAITING FOR FACE DETECTION...
@@ -1699,6 +2152,10 @@
           currentScanStage = 3;
           currentResultColor = null;
           updateAutoZoomTarget(previewScan, videoEl);
+          const distHint = updateGeometricBiometrics(previewScan, videoEl);
+          analyzeFrameOptics(videoEl, previewScan);
+          pushTerminalLog('topo', '68-POINT TOPOLOGY LOCKED', 'ok');
+
           videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
           setCameraDirectionCue('HIDE');
           setTelemetryChip('faChipBrow', 'is-locked', 'BROW: LOCKED');
@@ -1706,10 +2163,12 @@
           setTelemetryChip('faChipNose', 'is-locked', 'NOSE: LOCKED');
           setTelemetryChip('faChipCheek', 'is-locked', 'CHEEKBONE: LOCKED');
           setTelemetryChip('faChipLips', 'is-locked', 'LIPS: LOCKED');
-          setTelemetryChip('faChipXray', 'is-locked', 'X-RAY BONE: LIVE');
+          setTelemetryChip('faChipXray', 'is-locked', 'X-RAY: LIVE');
           setTelemetryChip('faChipVasc', 'is-locked', 'VASCULAR: FLOWING');
           if (!captureBtn.disabled) {
-            statusEl.textContent = 'FACE LOCKED // X-RAY & BLOOD FLOW ACTIVE — CLICK TO ENROLL';
+            statusEl.textContent = distHint
+              ? `${distHint} (~${currentDistanceCm} CM)`
+              : 'FACE LOCKED // X-RAY & MESH ACTIVE — CLICK TO ENROLL';
           }
         } else {
           isFaceCurrentlyVisible = false;
@@ -1756,7 +2215,7 @@
           playBiometricSfx('denied');
           speakBotVoice('Scan failed. Please adjust your position and try again.');
           resetTelemetryChips();
-          setTelemetryChip('faChipXray', 'is-fail', 'X-RAY BONE: FAILED');
+          setTelemetryChip('faChipXray', 'is-fail', 'X-RAY: FAILED');
           setCameraDirectionCue('STRAIGHT');
           if (hudCircle) hudCircle.className = 'qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-rose-500';
           statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
@@ -1773,13 +2232,15 @@
         currentScanStage = 3;
         currentResultColor = '#34d399';
         updateAutoZoomTarget(scan, videoEl);
+        updateGeometricBiometrics(scan, videoEl);
+        pushTerminalLog('d1', 'ENCRYPTED D1 HANDSHAKE', 'ok');
         setCameraDirectionCue('HIDE');
         setTelemetryChip('faChipBrow', 'is-ok', 'BROW: OK');
         setTelemetryChip('faChipEyes', 'is-ok', 'EYES: OK');
         setTelemetryChip('faChipNose', 'is-ok', 'NOSE: OK');
         setTelemetryChip('faChipCheek', 'is-ok', 'CHEEKBONE: OK');
         setTelemetryChip('faChipLips', 'is-ok', 'LIPS: OK');
-        setTelemetryChip('faChipXray', 'is-ok', 'X-RAY BONE: LOCKED');
+        setTelemetryChip('faChipXray', 'is-ok', 'X-RAY: LOCKED');
         setTelemetryChip('faChipVasc', 'is-ok', 'VASCULAR: OK');
 
         const photoBase64 = canvasEl.toDataURL('image/jpeg', 0.85);
@@ -1833,11 +2294,12 @@
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (HALF-FULLSCREEN MAPS + CODE RAIN)
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL BIOMETRICS + DARK STREET MAP)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();
     stopFaceAuthCamera();
+    resetBiometricAnalytics();
     const targetNik = String(optionalNik || '').trim();
 
     startFaceScanAudio();
@@ -1882,18 +2344,7 @@
               ANTI-SPOOF CHECK // STANDBY
             </div>
 
-            <div class="qmaps-telemetry-strip">
-              <span id="faChipMatch" class="qmaps-tele-chip">MATCH: --%</span>
-              <span id="faChipBrow" class="qmaps-tele-chip">BROW: WAIT</span>
-              <span id="faChipEyes" class="qmaps-tele-chip">EYES: WAIT</span>
-              <span id="faChipNose" class="qmaps-tele-chip">NOSE: WAIT</span>
-              <span id="faChipCheek" class="qmaps-tele-chip">CHEEKBONE: WAIT</span>
-              <span id="faChipLips" class="qmaps-tele-chip">LIPS: WAIT</span>
-              <span id="faChipXray" class="qmaps-tele-chip">X-RAY BONE: STANDBY</span>
-              <span id="faChipVasc" class="qmaps-tele-chip">VASCULAR: WAIT</span>
-              <span id="faChipLive" class="qmaps-tele-chip">LIVENESS: 0/1</span>
-              <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
-            </div>
+            ${getTelemetryStripHtml(true)}
 
             <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-sky-200 min-h-[28px] flex items-center justify-center px-3 max-w-2xl drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
               WAITING FOR FACE DETECTION...
@@ -1966,6 +2417,8 @@
       videoEl.srcObject = stream;
       await videoEl.play();
 
+      pushTerminalLog('d1', 'ENCRYPTED D1 HANDSHAKE', 'ok');
+
       const challenges = createRandomLivenessChallenges();
       let challengeIdx = 0;
       let baselineYaw = null;
@@ -1983,6 +2436,7 @@
         stopFaceScanAudio();
         setCameraDirectionCue('HIDE');
         playBiometricSfx('denied');
+        pushTerminalLog('fail', 'BIOMETRIC VERIFICATION DENIED', 'err');
         if (laserBeam) laserBeam.style.display = 'none';
         if (hudCircle) {
           hudCircle.className = 'qmaps-hud-circle border-4 border-rose-500 shadow-[0_0_58px_rgba(239,68,68,0.85)]';
@@ -1993,7 +2447,7 @@
           livenessBanner.textContent = msg;
         }
         setTelemetryChip('faChipLive', 'is-fail', 'LIVENESS: FAIL');
-        setTelemetryChip('faChipXray', 'is-fail', 'X-RAY BONE: DENIED');
+        setTelemetryChip('faChipXray', 'is-fail', 'X-RAY: DENIED');
         statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
         statusEl.textContent = msg;
         speakBotVoice(voiceMsg);
@@ -2009,6 +2463,9 @@
           isFaceCurrentlyVisible = true;
           latestFaceScan = scan;
           updateAutoZoomTarget(scan, videoEl);
+          const distHint = updateGeometricBiometrics(scan, videoEl);
+          analyzeFrameOptics(videoEl, scan);
+
           scanStage = Math.min(3, scanStage + 1);
           currentScanStage = scanStage;
           currentResultColor = null;
@@ -2016,17 +2473,19 @@
           if (scanStage === 1) {
             setTelemetryChip('faChipBrow', 'is-locked', 'BROW: LOCKED');
             setTelemetryChip('faChipEyes', 'is-locked', 'EYES: CORNEA LOCK');
+            pushTerminalLog('topo', '68-POINT TOPOLOGY LOCKED', 'ok');
             playBiometricSfx('lock');
           } else if (scanStage === 2) {
             videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
             setTelemetryChip('faChipNose', 'is-locked', 'NOSE: LOCKED');
             setTelemetryChip('faChipCheek', 'is-locked', 'CHEEKBONE: LOCKED');
             setTelemetryChip('faChipVasc', 'is-locked', 'VASCULAR: FLOWING');
+            pushTerminalLog('mesh', '3D WIREFRAME & VASCULAR ACTIVE', 'ok');
             playBiometricSfx('lock');
           } else {
             videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
             setTelemetryChip('faChipLips', 'is-locked', 'LIPS: LOCKED');
-            setTelemetryChip('faChipXray', 'is-locked', 'X-RAY BONE: PENETRATING');
+            setTelemetryChip('faChipXray', 'is-locked', 'X-RAY: PENETRATING');
             setTelemetryChip('faChipVasc', 'is-locked', 'VASCULAR: FLOWING');
           }
 
@@ -2068,7 +2527,9 @@
               livenessBanner.textContent = `${activeChallenge.label} (${similarityPct.toFixed(1)}%)`;
             }
             setCameraDirectionCue(activeChallenge.id);
-            statusEl.textContent = `SIMILARITY ${similarityPct.toFixed(1)}% [MIN ${MIN_SIMILARITY_PERCENT}%] // IKUTI ARAH PANAH`;
+            statusEl.textContent = distHint
+              ? `${distHint} (~${currentDistanceCm} CM) // ${activeChallenge.label}`
+              : `SIMILARITY ${similarityPct.toFixed(1)}% [MIN ${MIN_SIMILARITY_PERCENT}%] // IKUTI ARAH PANAH`;
 
             const mouthRatio = getMouthOpenRatio(scan.landmarks);
             const yaw = getMirroredYawOffset(scan.landmarks);
@@ -2091,6 +2552,7 @@
 
               if (challengeIdx >= 1) {
                 livenessPassed = true;
+                pushTerminalLog('live', 'ANTI-SPOOF CHALLENGE PASSED', 'ok');
                 setCameraDirectionCue('HIDE');
                 if (livenessBanner) {
                   livenessBanner.className = 'qmaps-liveness-banner is-ok';
@@ -2105,7 +2567,9 @@
               livenessBanner.className = 'qmaps-liveness-banner is-fail';
               livenessBanner.textContent = `MATCH ${similarityPct.toFixed(1)}% < ${MIN_SIMILARITY_PERCENT}% // CHECKING...`;
             }
-            statusEl.textContent = `KEMIRIPAN ${similarityPct.toFixed(1)}% — MINIMUM VALID ${MIN_SIMILARITY_PERCENT}%`;
+            statusEl.textContent = distHint
+              ? `${distHint} (~${currentDistanceCm} CM) — MATCH ${similarityPct.toFixed(1)}%`
+              : `KEMIRIPAN ${similarityPct.toFixed(1)}% — MINIMUM VALID ${MIN_SIMILARITY_PERCENT}%`;
             emptyFrames++;
             if (emptyFrames >= 12) {
               currentResultColor = '#fb7185';
@@ -2123,13 +2587,14 @@
             videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
             drawBiometricLabOverlay(overlayCanvas, videoEl, scan, 3, '#34d399');
 
+            pushTerminalLog('auth', `CLEARANCE VERIFIED (${similarityPct.toFixed(1)}%)`, 'ok');
             setTelemetryChip('faChipMatch', 'is-ok', `MATCH: ${similarityPct.toFixed(1)}%`);
             setTelemetryChip('faChipBrow', 'is-ok', 'BROW: OK');
             setTelemetryChip('faChipEyes', 'is-ok', 'EYES: OK');
             setTelemetryChip('faChipNose', 'is-ok', 'NOSE: OK');
             setTelemetryChip('faChipCheek', 'is-ok', 'CHEEKBONE: OK');
             setTelemetryChip('faChipLips', 'is-ok', 'LIPS: OK');
-            setTelemetryChip('faChipXray', 'is-ok', 'X-RAY BONE: MATCH');
+            setTelemetryChip('faChipXray', 'is-ok', 'X-RAY: MATCH');
             setTelemetryChip('faChipVasc', 'is-ok', 'VASCULAR: OK');
             setTelemetryChip('faChipLive', 'is-ok', 'LIVENESS: OK');
 

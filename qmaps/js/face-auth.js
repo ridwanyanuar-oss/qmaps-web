@@ -2,8 +2,8 @@
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
 // + DUAL X-RAY PROJECTION: FRONT (FIXED TOP-HEAD ALIGN) <-> SIDE (ADAPTIVE)
 // + PREDICTIVE SCANNING: rPPG VITALS (BPM, HRV/STRESS, RESP) & FATIGUE (PERCLOS)
-// + 3-COL VITALS: VERTICAL STATS (LEFT) | HEART+ECG (CENTER) | BODY HOLO (RIGHT)
-// + HOLO FLOW: body-hologram.gif (INTRO) -> CROSSFADE -> body-stay.gif (360 LOOP)
+// + 3-COL VITALS: VERTICAL STATS (LEFT) | HEART+ECG (CENTER) | BODY-STAY (RIGHT)
+// + SINGLE GIF (body-stay.gif) WITH CSS 3D SMOOTH 360 SPIN & PROJECTOR REVEAL
 // + DYNAMIC HOLOGRAM SCALING (scaleX) BY ESTIMATED BODY FAT %
 // + LOUD LUB-DUB AUDIO (BOOST 2X + COMPRESSOR) + AUTO-DUCKING FACE-SCAN.MP3
 // =========================================================================
@@ -21,11 +21,9 @@
   // Konfigurasi Audio Scan Wajah, GIF Organ Jantung & Hologram Tubuh (assets/)
   const FACE_SCAN_AUDIO_URL = 'assets/face-scan.mp3';
   const RPPG_HEART_IMG_URL  = 'assets/real-heart.gif';
-  const BODY_HOLO_IMG_URL   = 'assets/body-hologram.gif'; // animasi kemunculan
-  const BODY_HOLO_STAY_URL  = 'assets/body-stay.gif';     // loop 360° smooth
-  const BODY_HOLO_ANIM_MS   = 3200; // durasi body-hologram.gif sebelum crossfade ke body-stay.gif
+  const BODY_HOLO_STAY_URL  = 'assets/body-stay.gif'; // satu-satunya file hologram
 
-  // Preload body-stay.gif agar saat crossfade langsung siap tanpa jeda
+  // Preload body-stay.gif agar siap instan tanpa flicker
   const preloadBodyStay = new Image();
   preloadBodyStay.src = BODY_HOLO_STAY_URL;
 
@@ -146,7 +144,6 @@
   let heartbeatTimer = null;
   let faceScanDuckTimer = null;
   let holoWasVisible = false;
-  let holoHoldTimer = null;
 
   function computeSimilarityPercent(dist) {
     if (typeof dist !== 'number' || !isFinite(dist)) return 0;
@@ -176,7 +173,7 @@
   }
 
   // =========================================================================
-  // 0. CSS MICRO SCANNING SYSTEM + 3-COLUMN VITALS & DUAL-LAYER HOLOGRAM
+  // 0. CSS MICRO SCANNING SYSTEM + 3-COL VITALS & BODY-STAY 3D SMOOTH SPIN
   // =========================================================================
   function injectBiometricScannerStyles() {
     if (document.getElementById('qmapsBiometricHudStyles')) return;
@@ -242,6 +239,58 @@
         0%, 100% { opacity: 0.32; transform: scale(0.9); }
         18%      { opacity: 0.98; transform: scale(1.22); }
         44%      { opacity: 0.75; transform: scale(1.08); }
+      }
+
+      /* ===== EFEK KEMUNCULAN PROYEKTOR & PUTARAN 3D ULTRA-LAMBAT body-stay.gif ===== */
+      @keyframes qmapsHoloMaterialize {
+        0% {
+          clip-path: inset(100% 0% 0% 0%);
+          opacity: 0.15;
+          filter: drop-shadow(0 0 26px rgba(56, 189, 248, 1)) brightness(2.0) contrast(1.3);
+        }
+        12% {
+          clip-path: inset(86% 0% 0% 0%);
+          opacity: 0.92;
+        }
+        45% {
+          clip-path: inset(44% 0% 0% 0%);
+          opacity: 0.96;
+          filter: drop-shadow(0 0 20px rgba(56, 189, 248, 0.85)) brightness(1.45) contrast(1.22);
+        }
+        85% {
+          clip-path: inset(4% 0% 0% 0%);
+          opacity: 0.96;
+        }
+        100% {
+          clip-path: inset(0% 0% 0% 0%);
+          opacity: 0.95;
+          filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.62)) brightness(1.08) contrast(1.18);
+        }
+      }
+      @keyframes qmapsHoloScanBeam {
+        0%   { bottom: 4%; opacity: 0; }
+        10%  { opacity: 1; }
+        88%  { bottom: 96%; opacity: 0.95; }
+        100% { bottom: 98%; opacity: 0; }
+      }
+      @keyframes qmapsHoloBasePulse {
+        0%   { opacity: 0; transform: translateX(-50%) scaleX(0.4); }
+        18%  { opacity: 1; transform: translateX(-50%) scaleX(1.08); }
+        100% { opacity: 0.85; transform: translateX(-50%) scaleX(1.0); }
+      }
+      @keyframes qmapsHoloSpin360 {
+        from { transform: rotateY(0deg) translateZ(0); }
+        to   { transform: rotateY(360deg) translateZ(0); }
+      }
+      @keyframes qmapsHoloAmbientBreath {
+        0%, 100% {
+          opacity: 0.88;
+          filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.55)) contrast(1.16) brightness(1.06);
+        }
+        50% {
+          opacity: 0.98;
+          filter: drop-shadow(0 0 22px rgba(56, 189, 248, 0.88)) contrast(1.22) brightness(1.14);
+        }
       }
 
       .qmaps-scanner-row {
@@ -399,7 +448,7 @@
       .qmaps-vital-val.is-err  { color: #fda4af; }
       .qmaps-vital-val.is-ok   { color: #6ee7b7; }
 
-      /* Kolom Kanan: Hologram Tubuh 2-Layer (body-hologram.gif -> body-stay.gif) */
+      /* Kolom Kanan: Hologram Tunggal body-stay.gif + Proyektor + Putaran 3D Smooth */
       .qmaps-body-holo-col {
         position: relative;
         display: flex;
@@ -409,22 +458,80 @@
         height: 218px;
         flex-shrink: 0;
         overflow: visible;
+        perspective: 900px;
+        transform-style: preserve-3d;
+      }
+      .qmaps-body-holo-scale {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        height: 100%;
+        transform-origin: center bottom;
+        transition: transform 0.6s ease;
+        transform-style: preserve-3d;
+        will-change: transform;
+      }
+      .qmaps-body-holo-spin {
+        width: 100%;
+        height: 100%;
+        transform-style: preserve-3d;
+        backface-visibility: visible;
+        will-change: transform;
+      }
+      .qmaps-body-holo-col.is-rotating .qmaps-body-holo-spin {
+        animation: qmapsHoloSpin360 22s linear infinite; /* 22 detik per 1 putaran penuh */
       }
       .qmaps-body-holo-img {
-        position: absolute;
-        inset: 0;
+        position: relative;
         height: 100%;
         width: 100%;
         object-fit: contain;
         mix-blend-mode: screen;
-        transform-origin: center bottom;
-        transition: opacity 0.85s ease-in-out, transform 0.6s ease;
+        transform: translateZ(0);
         filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.62)) contrast(1.18) brightness(1.08);
         opacity: 0;
         pointer-events: none;
+        will-change: opacity, filter, clip-path;
       }
-      .qmaps-body-holo-img.is-active {
-        opacity: 0.95;
+      .qmaps-body-holo-col.is-materializing .qmaps-body-holo-img {
+        opacity: 0.94;
+        animation:
+          qmapsHoloMaterialize 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+          qmapsHoloAmbientBreath 5.5s ease-in-out 2.4s infinite;
+      }
+      .qmaps-holo-scan-beam {
+        position: absolute;
+        left: 6px;
+        right: 6px;
+        bottom: 4%;
+        height: 3px;
+        z-index: 3;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, transparent 0%, #38bdf8 20%, #e0f2fe 50%, #38bdf8 80%, transparent 100%);
+        box-shadow: 0 0 14px 4px rgba(56, 189, 248, 0.95);
+        opacity: 0;
+        pointer-events: none;
+      }
+      .qmaps-body-holo-col.is-materializing .qmaps-holo-scan-beam {
+        animation: qmapsHoloScanBeam 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      .qmaps-holo-base-ring {
+        position: absolute;
+        left: 50%;
+        bottom: 2px;
+        width: 86px;
+        height: 18px;
+        border-radius: 9999px;
+        border: 2px solid rgba(125, 211, 252, 0.9);
+        background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.52) 0%, rgba(14, 165, 233, 0.12) 60%, transparent 100%);
+        box-shadow: 0 0 18px rgba(56, 189, 248, 0.85), inset 0 0 12px rgba(125, 211, 252, 0.65);
+        transform: translateX(-50%);
+        opacity: 0;
+        z-index: 1;
+        pointer-events: none;
+      }
+      .qmaps-body-holo-col.is-materializing .qmaps-holo-base-ring {
+        animation: qmapsHoloBasePulse 0.9s ease-out forwards;
       }
 
       /* ===== KOMPONEN TELEMETRI VERTIKAL DI SISI KIRI & KANAN UJUNG ===== */
@@ -868,6 +975,7 @@
         .qmaps-heart-stage { width: 96px; height: 96px; }
         #faEcgCanvas { width: 120px; height: 28px; }
         .qmaps-body-holo-col { width: 82px; height: 150px; }
+        .qmaps-holo-base-ring { width: 58px; height: 13px; }
         .qmaps-tele-side,
         .qmaps-terminal-log,
         .qmaps-session-watermark {
@@ -923,54 +1031,38 @@
   }
 
   function applyBodyHoloFatScale(bodyFatPct) {
-    const introImg = document.getElementById('faBodyHoloIntroImg');
-    const stayImg = document.getElementById('faBodyHoloStayImg');
+    const scaleWrap = document.getElementById('faBodyHoloScale');
+    if (!scaleWrap) return;
     let scaleX = 1.0; // normal (18% - 22%)
     if (bodyFatPct < 16) scaleX = 0.90;       // lebih ramping
     else if (bodyFatPct > 25) scaleX = 1.14;  // lebih berisi
     else if (bodyFatPct > 22) scaleX = 1.07;  // agak berisi
 
-    if (introImg) introImg.style.transform = `scaleX(${scaleX})`;
-    if (stayImg) stayImg.style.transform = `scaleX(${scaleX})`;
+    scaleWrap.style.transform = `scaleX(${scaleX})`;
   }
 
   function setHeartPanelVisibility(visible) {
     const panel = document.getElementById('faVitalsHeartPanel');
-    const introImg = document.getElementById('faBodyHoloIntroImg');
+    const holoCol = document.getElementById('faBodyHoloCol');
     const stayImg = document.getElementById('faBodyHoloStayImg');
     if (!panel) return;
 
     const show = Boolean(visible);
     panel.classList.toggle('is-visible', show);
 
-    if (show && !holoWasVisible && introImg && stayImg) {
-      if (holoHoldTimer) clearTimeout(holoHoldTimer);
-
-      // 1. Putar animasi kemunculan body-hologram.gif dari awal
-      stayImg.classList.remove('is-active');
-      introImg.src = `${BODY_HOLO_IMG_URL}?t=${Date.now()}`;
-      introImg.classList.add('is-active');
-      applyBodyHoloFatScale(currentBodyFatPct);
-
-      // 2. Setelah animasi muncul selesai, crossfade halus ke loop 360° body-stay.gif
-      holoHoldTimer = setTimeout(() => {
-        if (!isFaceCurrentlyVisible) return;
-        stayImg.src = `${BODY_HOLO_STAY_URL}?t=${Date.now()}`;
-        stayImg.classList.add('is-active');
-        introImg.classList.remove('is-active');
-        applyBodyHoloFatScale(currentBodyFatPct);
-      }, BODY_HOLO_ANIM_MS);
-    } else if (!show && holoWasVisible && introImg && stayImg) {
-      if (holoHoldTimer) {
-        clearTimeout(holoHoldTimer);
-        holoHoldTimer = null;
+    if (show && !holoWasVisible && holoCol && stayImg) {
+      // Gunakan src tetap agar bebas flicker karena download ulang
+      if (!stayImg.getAttribute('src')) {
+        stayImg.src = BODY_HOLO_STAY_URL;
       }
-      introImg.classList.remove('is-active');
-      stayImg.classList.remove('is-active');
-      introImg.removeAttribute('src');
-      stayImg.removeAttribute('src');
-      introImg.style.transform = 'scaleX(1)';
-      stayImg.style.transform = 'scaleX(1)';
+      applyBodyHoloFatScale(currentBodyFatPct);
+      holoCol.classList.remove('is-materializing', 'is-rotating');
+      void holoCol.offsetWidth; // reset animasi proyektor dari awal
+      holoCol.classList.add('is-materializing', 'is-rotating');
+    } else if (!show && holoWasVisible && holoCol) {
+      holoCol.classList.remove('is-materializing', 'is-rotating');
+      const scaleWrap = document.getElementById('faBodyHoloScale');
+      if (scaleWrap) scaleWrap.style.transform = 'scaleX(1)';
     }
     holoWasVisible = show;
   }
@@ -1077,7 +1169,7 @@
     }
   }
 
-  // Layout 3 Kolom: Angka Vertikal (KIRI) | Jantung+ECG (TENGAH) | Dual-Layer Hologram (KANAN)
+  // Layout 3 Kolom: Angka Vertikal (KIRI) | Jantung+ECG (TENGAH) | body-stay.gif 3D Smooth (KANAN)
   function getHeartVitalsPanelHtml() {
     return `
       <div id="faVitalsHeartPanel" class="qmaps-vitals-heart-panel" aria-live="polite">
@@ -1103,9 +1195,14 @@
           <canvas id="faEcgCanvas" width="185" height="36"></canvas>
         </div>
 
-        <div class="qmaps-body-holo-col" aria-hidden="true">
-          <img id="faBodyHoloIntroImg" alt="" class="qmaps-body-holo-img" />
-          <img id="faBodyHoloStayImg" alt="" class="qmaps-body-holo-img" />
+        <div id="faBodyHoloCol" class="qmaps-body-holo-col" aria-hidden="true">
+          <div class="qmaps-holo-base-ring"></div>
+          <div class="qmaps-holo-scan-beam"></div>
+          <div id="faBodyHoloScale" class="qmaps-body-holo-scale">
+            <div class="qmaps-body-holo-spin">
+              <img id="faBodyHoloStayImg" src="${BODY_HOLO_STAY_URL}" alt="" class="qmaps-body-holo-img" />
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -1252,7 +1349,7 @@
       currentBodyFatPct = Math.max(12.0, Math.min(29.5, Number((17.5 + hSeed + (currentBpm - 72) * 0.08).toFixed(1))));
       currentBodyWaterPct = Math.max(46.0, Math.min(68.0, Number((61.5 - (currentBodyFatPct - 15) * 0.55).toFixed(1))));
 
-      // Terapkan skala lebar dinamis pada kedua layer hologram
+      // Terapkan skala lebar dinamis pada body-stay.gif
       applyBodyHoloFatScale(currentBodyFatPct);
 
       const normBadge = document.getElementById('faHeartNormBadge');
@@ -1278,7 +1375,7 @@
       }
       if (waterValEl) {
         waterValEl.textContent = `${currentBodyWaterPct}%`;
-        waterValEl.className = `qmaps-vital-val ${currentBodyWaterPct >= 55 ? 'is-ok' : (currentBodyWaterPct >= 50 ? 'is-warn' : ' is-err')}`;
+        waterValEl.className = `qmaps-vital-val ${currentBodyWaterPct >= 55 ? 'is-ok' : (currentBodyWaterPct >= 50 ? 'is-warn' : 'is-err')}`;
       }
     } catch (_) {}
   }

@@ -2,9 +2,8 @@
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
 // + DUAL X-RAY PROJECTION: FRONT (FIXED TOP-HEAD ALIGN) <-> SIDE (ADAPTIVE)
 // + PREDICTIVE SCANNING: rPPG VITALS (BPM, HRV/STRESS, RESP) & FATIGUE (PERCLOS)
-// + FLOATING TRANSPARENT REAL HEART GIF + ECG WAVE + LOUD LUB-DUB AUDIO
-// + HALF-FULLSCREEN 3D GLOBE (SPIN-TO-LOCK) & DARK OSM STREET ZOOM (FLY-IN)
-// + FULL-SCREEN TELEMETRY CODES + FAST START + 80% MIN MATCH
+// + BOTTOM HEART GIF + ECG + BPM | VERTICAL SIDE CHIPS | TOP LIVENESS BANNER
+// + COLORED DNA HELIX BESIDE CAMERA | AUTO-DUCKING HEARTBEAT & FACE-SCAN AUDIO
 // =========================================================================
 (function () {
   if (window.__QMAPS_FACE_AUTH_LOADED__) return;
@@ -20,6 +19,8 @@
   // Konfigurasi Audio Scan Wajah & GIF Organ Jantung (simpan di folder assets/)
   const FACE_SCAN_AUDIO_URL = 'assets/face-scan.mp3';
   const RPPG_HEART_IMG_URL  = 'assets/real-heart.gif';
+  const FACE_SCAN_BASE_VOL  = 0.18; // volume dasar face-scan lebih lembut
+  const FACE_SCAN_DUCK_VOL  = 0.06; // meredup sesaat saat degup jantung berbunyi
   let faceScanAudioEl = null;
 
   // Konfigurasi Auto-Zoom Full-Face (Wajah + Tulang Leher tetap masuk lingkaran)
@@ -66,8 +67,8 @@
   xraySideImg.src      = XRAY_SIDE_IMG_URL;
 
   // State transisi halus (crossfade) depan <-> samping
-  let xraySideBlend = 0;  // 0 = full depan, 1 = full samping
-  let xraySideDir   = 1;  // -1 = hadap kiri (flip), 1 = hadap kanan (asli)
+  let xraySideBlend = 0;
+  let xraySideDir   = 1;
 
   let modelsReady = false;
   let loadingPromise = null;
@@ -136,6 +137,7 @@
   let rppgCanvas = null;
   let rppgCtx = null;
   let heartbeatTimer = null;
+  let faceScanDuckTimer = null;
   let heartbeatAudioEnabled = true;
 
   // Konversi Euclidean Distance face-api.js -> Persentase Kemiripan (0% - 100%)
@@ -168,7 +170,7 @@
   }
 
   // =========================================================================
-  // 0. CSS MICRO SCANNING SYSTEM + DUAL GEO BACKGROUND + FLOATING HEART
+  // 0. CSS MICRO SCANNING SYSTEM + DUAL GEO BACKGROUND + VERTICAL TELEMETRY
   // =========================================================================
   function injectBiometricScannerStyles() {
     if (document.getElementById('qmapsBiometricHudStyles')) return;
@@ -236,48 +238,49 @@
         44%      { opacity: 0.72; transform: scale(1.08); }
       }
 
-      /* ===== LINGKARAN KAMERA TETAP DI TENGAH ===== */
+      /* ===== LINGKARAN KAMERA TETAP DI TENGAH AGAK KE ATAS ===== */
       .qmaps-scanner-row {
         position: relative;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
         width: 100%;
+        gap: 6px;
       }
 
-      /* ===== JANTUNG, GRAFIK ECG & BPM MENGAMBANG TRANSPARAN DI ATAS PETA ===== */
+      /* ===== JANTUNG, GRAFIK ECG & BPM TRANSPARAN TEPAT DI BAWAH KAMERA ===== */
       .qmaps-vitals-heart-panel {
-        position: fixed;
-        top: 47%;
-        left: calc(50% + min(37vw, 24vh) + 28px);
-        transform: translateY(-50%);
+        position: relative;
         z-index: 9;
-        width: 170px;
-        padding: 0;
+        padding: 2px 6px;
         background: transparent;
         border: none;
         box-shadow: none;
         backdrop-filter: none;
         display: flex;
-        flex-direction: column;
+        flex-direction: row;
         align-items: center;
-        gap: 6px;
+        justify-content: center;
+        gap: 14px;
         pointer-events: auto;
+        flex-shrink: 0;
       }
       .qmaps-heart-stage {
         position: relative;
-        width: 120px;
-        height: 120px;
+        width: 78px;
+        height: 78px;
         display: flex;
         align-items: center;
         justify-content: center;
         background: transparent;
+        flex-shrink: 0;
       }
       .qmaps-heart-glow {
         position: absolute;
-        inset: 12px;
+        inset: 6px;
         border-radius: 9999px;
-        background: radial-gradient(circle, rgba(244, 63, 94, 0.42) 0%, rgba(244, 63, 94, 0) 72%);
+        background: radial-gradient(circle, rgba(244, 63, 94, 0.46) 0%, rgba(244, 63, 94, 0) 72%);
         pointer-events: none;
         animation: qmapsHeartGlow var(--beat-dur, 0.83s) ease-in-out infinite;
       }
@@ -288,29 +291,41 @@
         height: 100%;
         object-fit: contain;
         background: transparent;
-        filter: drop-shadow(0 0 14px rgba(244, 63, 94, 0.65));
+        filter: drop-shadow(0 0 14px rgba(244, 63, 94, 0.68));
         transform-origin: center center;
         animation: qmapsHeartBeat var(--beat-dur, 0.83s) ease-in-out infinite;
       }
+      .qmaps-heart-data-col {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 3px;
+      }
       #faEcgCanvas {
-        width: 164px;
-        height: 42px;
+        width: 170px;
+        height: 36px;
         background: transparent;
         border: none;
         display: block;
       }
+      .qmaps-bpm-row {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
       .qmaps-bpm-readout {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 30px;
+        font-size: 26px;
         font-weight: 900;
         line-height: 1;
         color: #ff6b81;
         text-shadow: 0 0 14px rgba(244, 63, 94, 0.9), 0 2px 6px rgba(0, 0, 0, 0.95);
       }
       .qmaps-bpm-unit {
-        font-size: 11px;
+        font-size: 10px;
         font-weight: 800;
-        letter-spacing: 0.16em;
+        letter-spacing: 0.14em;
         color: #fecdd3;
         margin-left: 3px;
         text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
@@ -321,8 +336,7 @@
         font-weight: 800;
         letter-spacing: 0.08em;
         color: #e0f2fe;
-        text-align: center;
-        line-height: 1.45;
+        line-height: 1.4;
         text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
       }
       .qmaps-vital-val.is-warn { color: #fde68a; }
@@ -335,14 +349,36 @@
         letter-spacing: 0.1em;
         padding: 2px 8px;
         border-radius: 9999px;
-        border: none;
-        background: transparent;
+        border: 1px solid rgba(244, 63, 94, 0.45);
+        background: rgba(2, 6, 23, 0.55);
         color: #fecdd3;
         text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
         cursor: pointer;
       }
       .qmaps-heart-sound-btn.is-muted {
+        border-color: rgba(148, 163, 184, 0.4);
         color: #94a3b8;
+      }
+
+      /* ===== KOMPONEN TELEMETRI VERTIKAL DI SISI KIRI & KANAN UJUNG ===== */
+      .qmaps-tele-side {
+        position: fixed;
+        top: 52%;
+        transform: translateY(-50%);
+        z-index: 9;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-width: 175px;
+        pointer-events: none;
+      }
+      .qmaps-tele-side-left {
+        left: 14px;
+        align-items: flex-start;
+      }
+      .qmaps-tele-side-right {
+        right: 14px;
+        align-items: flex-end;
       }
 
       /* ===== BACKGROUND HALF-FULLSCREEN KIRI (GLOBE) & KANAN (DARK STREET) ===== */
@@ -397,12 +433,12 @@
         z-index: 2;
         pointer-events: none;
         background:
-          radial-gradient(circle at 50% 48%, rgba(2, 6, 23, 0.62) 0%, rgba(2, 6, 23, 0.28) 38%, rgba(1, 3, 8, 0.56) 100%),
+          radial-gradient(circle at 50% 44%, rgba(2, 6, 23, 0.62) 0%, rgba(2, 6, 23, 0.28) 38%, rgba(1, 3, 8, 0.56) 100%),
           linear-gradient(180deg, rgba(2, 6, 23, 0.72) 0%, rgba(2, 6, 23, 0.14) 22%, rgba(2, 6, 23, 0.18) 76%, rgba(2, 6, 23, 0.85) 100%);
       }
       .qmaps-geo-hud-tag {
         position: fixed;
-        bottom: 14px;
+        bottom: 12px;
         z-index: 9;
         display: flex;
         align-items: center;
@@ -476,17 +512,17 @@
       .qmaps-terminal-log {
         position: fixed;
         left: 16px;
-        top: 96px;
+        top: 82px;
         z-index: 9;
-        width: min(290px, 42vw);
+        width: min(280px, 38vw);
         pointer-events: none;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 9.5px;
-        line-height: 1.5;
+        font-size: 9px;
+        line-height: 1.45;
         color: #7dd3fc;
         text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
         background: linear-gradient(90deg, rgba(2, 6, 23, 0.65) 0%, rgba(2, 6, 23, 0) 100%);
-        padding: 6px 10px;
+        padding: 5px 10px;
         border-left: 2px solid rgba(56, 189, 248, 0.75);
       }
       .qmaps-terminal-log .log-ok { color: #6ee7b7; }
@@ -497,12 +533,12 @@
       .qmaps-session-watermark {
         position: fixed;
         right: 16px;
-        top: 96px;
+        top: 82px;
         z-index: 9;
         pointer-events: none;
         text-align: right;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 9px;
+        font-size: 8.5px;
         line-height: 1.45;
         letter-spacing: 0.1em;
         color: rgba(186, 230, 253, 0.72);
@@ -534,9 +570,9 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: center;
-        gap: 9px;
-        padding: 10px 16px 50px;
+        justify-content: flex-start;
+        gap: 8px;
+        padding: 12px 16px 46px;
         position: relative;
         z-index: 8;
         overflow-y: auto;
@@ -544,8 +580,8 @@
       }
       .qmaps-hud-circle {
         position: relative;
-        width: min(74vw, 48vh);
-        height: min(74vw, 48vh);
+        width: min(62vw, 40vh);
+        height: min(62vw, 40vh);
         border-radius: 9999px;
         overflow: hidden;
         background: #010409;
@@ -553,8 +589,8 @@
         border: 3px solid rgba(226, 232, 240, 0.85);
       }
       .qmaps-hud-circle-enroll {
-        width: min(70vw, 44vh);
-        height: min(70vw, 44vh);
+        width: min(58vw, 37vh);
+        height: min(58vw, 37vh);
       }
       .qmaps-zoom-stage {
         position: absolute;
@@ -648,7 +684,7 @@
       }
       .qmaps-direction-cue.is-visible { display: flex; }
       .qmaps-direction-cue .cue-arrow {
-        font-size: clamp(44px, 7vw, 68px);
+        font-size: clamp(40px, 6.5vw, 62px);
         line-height: 1;
         font-weight: 900;
         color: #f0f9ff;
@@ -656,7 +692,7 @@
       }
       .qmaps-direction-cue .cue-text {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 900;
         letter-spacing: 0.16em;
         color: #e0f2fe;
@@ -683,18 +719,20 @@
       }
       .qmaps-liveness-banner {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: clamp(13px, 1.8vw, 19px);
+        font-size: clamp(12px, 1.5vw, 17px);
         font-weight: 900;
         letter-spacing: 0.12em;
-        padding: 7px 20px;
+        padding: 5px 18px;
         border-radius: 9999px;
         background: rgba(14, 165, 233, 0.28);
         border: 2px solid rgba(56, 189, 248, 0.92);
         color: #f0f9ff;
-        box-shadow: 0 0 26px rgba(56, 189, 248, 0.5);
+        box-shadow: 0 0 22px rgba(56, 189, 248, 0.5);
         text-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
         text-align: center;
         backdrop-filter: blur(6px);
+        min-height: 30px;
+        flex-shrink: 0;
       }
       .qmaps-liveness-banner.is-ok {
         background: rgba(16, 185, 129, 0.28);
@@ -706,19 +744,24 @@
         border-color: rgba(251, 113, 133, 0.95);
         color: #fecdd3;
       }
-      .qmaps-telemetry-strip {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: 5px;
-        max-width: 1180px;
+      .qmaps-bottom-status {
+        margin-top: auto;
+        padding-top: 8px;
+        padding-bottom: 6px;
+        text-align: center;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: clamp(12px, 1.4vw, 16px);
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: #bae6fd;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+        flex-shrink: 0;
       }
       .qmaps-tele-chip {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 9px;
         font-weight: 800;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.07em;
         padding: 3px 8px;
         border-radius: 4px;
         background: linear-gradient(180deg, rgba(15, 23, 42, 0.88), rgba(2, 6, 23, 0.92));
@@ -726,6 +769,7 @@
         color: #94a3b8;
         transition: all 0.22s ease;
         backdrop-filter: blur(4px);
+        white-space: nowrap;
       }
       .qmaps-tele-chip.is-locked {
         color: #f0f9ff;
@@ -752,29 +796,24 @@
 
       @media (max-width: 768px) {
         .qmaps-hud-circle {
-          width: min(68vw, 38vh);
-          height: min(68vw, 38vh);
+          width: min(64vw, 34vh);
+          height: min(64vw, 34vh);
         }
         .qmaps-vitals-heart-panel {
-          top: auto;
-          bottom: 58px;
-          left: auto;
-          right: 10px;
-          transform: none;
-          width: 112px;
-          gap: 3px;
+          gap: 10px;
         }
         .qmaps-heart-stage {
-          width: 68px;
-          height: 68px;
+          width: 60px;
+          height: 60px;
         }
         #faEcgCanvas {
-          width: 104px;
+          width: 120px;
           height: 28px;
         }
         .qmaps-bpm-readout { font-size: 20px; }
-        .qmaps-vital-meta { display: none; }
-        .qmaps-terminal-log, .qmaps-session-watermark {
+        .qmaps-tele-side,
+        .qmaps-terminal-log,
+        .qmaps-session-watermark {
           display: none;
         }
         .qmaps-geo-hud-tag {
@@ -790,7 +829,7 @@
   }
 
   // =========================================================================
-  // 0A. TERMINAL LOG, ANALISIS BIOMETRIK, rPPG, FATIGUE & SUARA JANTUNG
+  // 0A. TERMINAL LOG, ANALISIS BIOMETRIK, rPPG, FATIGUE & AUTO-DUCKING AUDIO
   // =========================================================================
   function pushTerminalLog(key, text, level = 'ok') {
     if (key && loggedMilestones.has(key)) return;
@@ -839,7 +878,7 @@
     pushTerminalLog('optic', 'OPTIC SENSOR ONLINE', 'ok');
   }
 
-  // Sintesis suara degup jantung realistis "LUB-DUB" diperbesar & jelas
+  // Sintesis suara degup jantung "LUB-DUB" tegas & jelas
   function playSingleHeartThump(freqStart, freqEnd, gainPeak, duration, offsetSec = 0) {
     const ctx = getAudioCtx();
     if (!ctx) return;
@@ -854,7 +893,7 @@
       osc.frequency.exponentialRampToValueAtTime(freqEnd, t0 + duration);
 
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(220, t0);
+      filter.frequency.setValueAtTime(240, t0);
 
       gain.gain.setValueAtTime(0.0001, t0);
       gain.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.015);
@@ -880,9 +919,20 @@
     const intervalMs = Math.round(60000 / bpm);
 
     if (heartbeatAudioEnabled && isFaceCurrentlyVisible) {
-      // Volume diperbesar agar "LUB-DUB" terdengar tegas dan jelas
-      playSingleHeartThump(96, 44, 0.72, 0.16, 0);
-      playSingleHeartThump(124, 56, 0.46, 0.13, Math.min(0.24, intervalMs * 0.00027));
+      // Auto-ducking: kecilkan face-scan.mp3 tepat saat degup jantung berbunyi
+      if (faceScanAudioEl && !faceScanAudioEl.paused) {
+        faceScanAudioEl.volume = FACE_SCAN_DUCK_VOL;
+        if (faceScanDuckTimer) clearTimeout(faceScanDuckTimer);
+        faceScanDuckTimer = setTimeout(() => {
+          if (faceScanAudioEl && !faceScanAudioEl.paused) {
+            faceScanAudioEl.volume = FACE_SCAN_BASE_VOL;
+          }
+        }, Math.min(360, Math.round(intervalMs * 0.42)));
+      }
+
+      // Volume degup jantung diperbesar agar dominan dan tidak kalah
+      playSingleHeartThump(98, 44, 0.95, 0.17, 0);
+      playSingleHeartThump(128, 58, 0.62, 0.13, Math.min(0.24, intervalMs * 0.00027));
     }
 
     heartbeatTimer = setTimeout(scheduleNextHeartbeat, intervalMs);
@@ -898,6 +948,10 @@
       clearTimeout(heartbeatTimer);
       heartbeatTimer = null;
     }
+    if (faceScanDuckTimer) {
+      clearTimeout(faceScanDuckTimer);
+      faceScanDuckTimer = null;
+    }
   }
 
   function bindHeartSoundToggle() {
@@ -911,6 +965,7 @@
     });
   }
 
+  // Panel Jantung + ECG + BPM + Detail transparan tepat di bawah lingkaran kamera
   function getHeartVitalsPanelHtml() {
     return `
       <div id="faVitalsHeartPanel" class="qmaps-vitals-heart-panel">
@@ -918,17 +973,46 @@
           <div class="qmaps-heart-glow"></div>
           <img id="faHeartOrganImg" src="${RPPG_HEART_IMG_URL}" alt="Real Heart" class="qmaps-heart-img" />
         </div>
-        <canvas id="faEcgCanvas" width="164" height="42"></canvas>
-        <div style="text-align:center;">
-          <div class="qmaps-bpm-readout"><span id="faHeartBpmVal">--</span><span class="qmaps-bpm-unit">BPM</span></div>
+        <div class="qmaps-heart-data-col">
+          <canvas id="faEcgCanvas" width="170" height="36"></canvas>
+          <div class="qmaps-bpm-row">
+            <div class="qmaps-bpm-readout"><span id="faHeartBpmVal">--</span><span class="qmaps-bpm-unit">BPM</span></div>
+            <button type="button" id="faHeartSoundToggleBtn" class="qmaps-heart-sound-btn ${heartbeatAudioEnabled ? '' : 'is-muted'}">
+              ${heartbeatAudioEnabled ? '🔊 PULSE: ON' : '🔇 PULSE: OFF'}
+            </button>
+          </div>
+          <div class="qmaps-vital-meta">
+            HRV: <span id="faVitalStressVal" class="qmaps-vital-val is-ok">WAIT</span> • <span id="faVitalRespVal" class="qmaps-vital-val">-- RPM</span> &nbsp;|&nbsp;
+            FATIGUE: <span id="faVitalFatigueVal" class="qmaps-vital-val is-ok">ALERT</span> (<span id="faVitalPerclosVal">0% / 0</span>)
+          </div>
         </div>
-        <div class="qmaps-vital-meta">
-          <div>HRV: <span id="faVitalStressVal" class="qmaps-vital-val is-ok">WAIT</span> • <span id="faVitalRespVal" class="qmaps-vital-val">-- RPM</span></div>
-          <div>FATIGUE: <span id="faVitalFatigueVal" class="qmaps-vital-val is-ok">ALERT</span> (<span id="faVitalPerclosVal">0% / 0</span>)</div>
-        </div>
-        <button type="button" id="faHeartSoundToggleBtn" class="qmaps-heart-sound-btn ${heartbeatAudioEnabled ? '' : 'is-muted'}">
-          ${heartbeatAudioEnabled ? '🔊 PULSE: ON' : '🔇 PULSE: OFF'}
-        </button>
+      </div>
+    `;
+  }
+
+  // Komponen Deteksi Vertikal di Sisi Kiri & Kanan Ujung
+  function getSideTelemetryHtml(includeLiveness = false) {
+    return `
+      <div class="qmaps-tele-side qmaps-tele-side-left" aria-hidden="true">
+        ${includeLiveness ? '<span id="faChipMatch" class="qmaps-tele-chip">MATCH: --%</span>' : ''}
+        <span id="faChipDist" class="qmaps-tele-chip">DIST: --CM</span>
+        <span id="faChipSym" class="qmaps-tele-chip">SYM: --%</span>
+        <span id="faChipBlink" class="qmaps-tele-chip">BLINK: 0</span>
+        <span id="faChipEyeWear" class="qmaps-tele-chip">EYEWEAR: WAIT</span>
+        <span id="faChipSharp" class="qmaps-tele-chip">SHARP: WAIT</span>
+        <span id="faChipGlare" class="qmaps-tele-chip">GLARE: WAIT</span>
+        ${includeLiveness ? '<span id="faChipLive" class="qmaps-tele-chip">LIVENESS: 0/1</span>' : ''}
+      </div>
+      <div class="qmaps-tele-side qmaps-tele-side-right" aria-hidden="true">
+        <span id="faChipBrow" class="qmaps-tele-chip">BROW: WAIT</span>
+        <span id="faChipEyes" class="qmaps-tele-chip">EYES: WAIT</span>
+        <span id="faChipNose" class="qmaps-tele-chip">NOSE: WAIT</span>
+        <span id="faChipCheek" class="qmaps-tele-chip">CHEEKBONE: WAIT</span>
+        <span id="faChipLips" class="qmaps-tele-chip">LIPS: WAIT</span>
+        <span id="faChipXray" class="qmaps-tele-chip">X-RAY: STANDBY</span>
+        <span id="faChipVasc" class="qmaps-tele-chip">VASCULAR: WAIT</span>
+        <span id="faChipHash" class="qmaps-tele-chip">SHA-FACE: --------</span>
+        <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
       </div>
     `;
   }
@@ -1076,7 +1160,7 @@
     if (perEl) perEl.textContent = `${perclosPct}% / ${yawnCount}`;
   }
 
-  // Gambar gelombang ECG/PPG live transparan di bawah organ jantung
+  // Gambar gelombang ECG/PPG live transparan
   function drawLiveEcgWave(timeSec) {
     const c = document.getElementById('faEcgCanvas');
     if (!c) return;
@@ -1088,11 +1172,11 @@
     const phase = (timeSec * beatFreq) % 1;
     let yVal = 0;
     if (isFaceCurrentlyVisible) {
-      if (phase > 0.10 && phase < 0.16) yVal = -0.22;       // P wave
-      else if (phase >= 0.20 && phase < 0.23) yVal = 0.28;  // Q
-      else if (phase >= 0.23 && phase < 0.27) yVal = -0.95; // R spike
-      else if (phase >= 0.27 && phase < 0.31) yVal = 0.42;  // S
-      else if (phase >= 0.42 && phase < 0.54) yVal = -0.26; // T wave
+      if (phase > 0.10 && phase < 0.16) yVal = -0.22;
+      else if (phase >= 0.20 && phase < 0.23) yVal = 0.28;
+      else if (phase >= 0.23 && phase < 0.27) yVal = -0.95;
+      else if (phase >= 0.27 && phase < 0.31) yVal = 0.42;
+      else if (phase >= 0.42 && phase < 0.54) yVal = -0.26;
     }
 
     ecgWaveHistory.push(yVal);
@@ -1267,7 +1351,7 @@
   }
 
   // =========================================================================
-  // 0B. AUTO-ZOOM FULL-FACE (KEPALA + TULANG LEHER PROPORSIONAL)
+  // 0B. AUTO-ZOOM FULL-FACE
   // =========================================================================
   function resetAutoZoom() {
     currentZoom = 1.0;
@@ -1560,7 +1644,7 @@
   }
 
   // =========================================================================
-  // 0D. FULL-SCREEN DATA STREAM + RADAR SWEEP + DNA DOUBLE-HELIX + WATERMARK
+  // 0D. FULL-SCREEN DATA STREAM + RADAR SWEEP + COLORED DNA BESIDE CAMERA
   // =========================================================================
   function randomTelemetryToken(nik) {
     const hex = () => Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0').toUpperCase();
@@ -1604,13 +1688,25 @@
     }
   }
 
+  // DNA Double-Helix dengan tambahan warna Merah, Biru, Oranye, Putih
   function drawDnaDoubleHelix(ctx, xCenter, yTop, height, timeSec, alpha) {
     if (alpha <= 0.02 || height < 80) return;
+    const rungColors = [
+      'rgba(244, 63, 94, 0.78)',   // merah
+      'rgba(56, 189, 248, 0.80)',  // biru
+      'rgba(251, 146, 60, 0.78)',  // oranye
+      'rgba(248, 250, 252, 0.75)'  // putih
+    ];
+    const dotPalette = ['#f43f5e', '#38bdf8', '#fb923c', '#f8fafc'];
+
     ctx.save();
     ctx.globalAlpha = alpha;
     const steps = 22;
-    const amp = 22;
+    const amp = 24;
     const dy = height / steps;
+
+    const strand1Pts = [];
+    const strand2Pts = [];
 
     for (let i = 0; i < steps; i++) {
       const y = yTop + i * dy;
@@ -1619,28 +1715,66 @@
       const x2 = xCenter - Math.sin(phase) * amp;
       const depth = Math.cos(phase);
 
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
-      ctx.lineWidth = 1;
+      strand1Pts.push({ x: x1, y });
+      strand2Pts.push({ x: x2, y });
+
+      // Garis penghubung pasangan basa berwarna merah/biru/oranye/putih
+      ctx.strokeStyle = rungColors[i % rungColors.length];
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.moveTo(x1, y);
       ctx.lineTo(x2, y);
       ctx.stroke();
 
-      ctx.fillStyle = depth > 0 ? '#7dd3fc' : 'rgba(56, 189, 248, 0.45)';
+      // Titik strand 1
+      const c1 = dotPalette[i % dotPalette.length];
+      ctx.fillStyle = depth > 0 ? c1 : 'rgba(56, 189, 248, 0.55)';
+      ctx.shadowColor = c1;
+      ctx.shadowBlur = depth > 0 ? 6 : 0;
       ctx.beginPath();
-      ctx.arc(x1, y, depth > 0 ? 2.6 : 1.7, 0, Math.PI * 2);
+      ctx.arc(x1, y, depth > 0 ? 2.8 : 1.7, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = depth < 0 ? '#6ee7b7' : 'rgba(52, 211, 153, 0.42)';
+      // Titik strand 2
+      const c2 = dotPalette[(i + 2) % dotPalette.length];
+      ctx.fillStyle = depth < 0 ? c2 : 'rgba(244, 63, 94, 0.55)';
+      ctx.shadowColor = c2;
+      ctx.shadowBlur = depth < 0 ? 6 : 0;
       ctx.beginPath();
-      ctx.arc(x2, y, depth < 0 ? 2.6 : 1.7, 0, Math.PI * 2);
+      ctx.arc(x2, y, depth < 0 ? 2.8 : 1.7, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.font = '700 8.5px ui-monospace, monospace';
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
+    // Garis gelombang DNA utama dengan gradasi biru -> putih -> oranye -> merah
+    ctx.shadowBlur = 0;
+    const grad1 = ctx.createLinearGradient(xCenter, yTop, xCenter, yTop + height);
+    grad1.addColorStop(0.0, 'rgba(56, 189, 248, 0.72)');
+    grad1.addColorStop(0.35, 'rgba(248, 250, 252, 0.65)');
+    grad1.addColorStop(0.7, 'rgba(251, 146, 60, 0.72)');
+    grad1.addColorStop(1.0, 'rgba(244, 63, 94, 0.72)');
+
+    ctx.strokeStyle = grad1;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    strand1Pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.stroke();
+
+    const grad2 = ctx.createLinearGradient(xCenter, yTop, xCenter, yTop + height);
+    grad2.addColorStop(0.0, 'rgba(244, 63, 94, 0.72)');
+    grad2.addColorStop(0.35, 'rgba(251, 146, 60, 0.72)');
+    grad2.addColorStop(0.7, 'rgba(248, 250, 252, 0.65)');
+    grad2.addColorStop(1.0, 'rgba(56, 189, 248, 0.72)');
+
+    ctx.strokeStyle = grad2;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    strand2Pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.stroke();
+
+    ctx.font = '700 8px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.7)';
     ctx.textAlign = 'center';
-    ctx.fillText('HELIX // VISUAL', xCenter, yTop + height + 14);
+    ctx.fillText('DNA // HELIX', xCenter, yTop + height + 13);
     ctx.restore();
   }
 
@@ -1754,9 +1888,20 @@
 
       drawRadarSweepAroundHud(ctx, timeSec);
 
-      if (w >= 960) {
-        drawDnaDoubleHelix(ctx, 52, Math.max(210, h * 0.34), Math.min(280, h * 0.38), timeSec, 0.34);
-        drawDnaDoubleHelix(ctx, w - 52, Math.max(210, h * 0.34), Math.min(280, h * 0.38), timeSec + 1.5, 0.34);
+      // DNA Double-Helix berwarna tepat di samping kiri & kanan lingkaran kamera
+      const hud = document.getElementById('faHudCircle');
+      if (hud && w >= 780) {
+        const rect = hud.getBoundingClientRect();
+        const dnaH = Math.min(280, rect.height * 0.96);
+        const dnaY = rect.top + (rect.height - dnaH) / 2;
+        const leftX = Math.max(195, rect.left - 66);
+        const rightX = Math.min(w - 195, rect.right + 66);
+        if (leftX < rect.left - 34) {
+          drawDnaDoubleHelix(ctx, leftX, dnaY, dnaH, timeSec, 0.72);
+        }
+        if (rightX > rect.right + 34) {
+          drawDnaDoubleHelix(ctx, rightX, dnaY, dnaH, timeSec + 1.5, 0.72);
+        }
       }
 
       const targetOpacity = isFaceCurrentlyVisible ? 1 : 0;
@@ -1799,15 +1944,15 @@
           const desc = latestFaceScan.descriptorArr;
           ctx.shadowColor = '#020617';
           ctx.shadowBlur = 9;
-          ctx.font = '800 10.5px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-          ctx.fillStyle = `rgba(224, 242, 254, ${dataRainOpacity * 0.92})`;
+          ctx.font = '800 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          ctx.fillStyle = `rgba(224, 242, 254, ${dataRainOpacity * 0.9})`;
 
-          ctx.fillText(`VEC_A // ${desc.slice(0, 6).map(v => v.toFixed(3)).join('  ')}`, 18, 80);
-          ctx.fillText(`VEC_B // ${desc.slice(6, 12).map(v => v.toFixed(3)).join('  ')}`, 18, h - 54);
+          ctx.fillText(`VEC_A // ${desc.slice(0, 6).map(v => v.toFixed(3)).join('  ')}`, 18, 72);
+          ctx.fillText(`VEC_B // ${desc.slice(6, 12).map(v => v.toFixed(3)).join('  ')}`, 18, h - 46);
 
           ctx.textAlign = 'right';
-          ctx.fillText(`${desc.slice(12, 18).map(v => v.toFixed(3)).join('  ')} // VEC_C`, w - 18, 80);
-          ctx.fillText(`${desc.slice(18, 24).map(v => v.toFixed(3)).join('  ')} // VEC_D`, w - 18, h - 54);
+          ctx.fillText(`${desc.slice(12, 18).map(v => v.toFixed(3)).join('  ')} // VEC_C`, w - 18, 72);
+          ctx.fillText(`${desc.slice(18, 24).map(v => v.toFixed(3)).join('  ')} // VEC_D`, w - 18, h - 46);
           ctx.textAlign = 'left';
         }
 
@@ -1840,15 +1985,16 @@
   }
 
   // =========================================================================
-  // 0E. AUDIO EFEK SCI-FI, FACE-SCAN.MP3 & VOICE
+  // 0E. AUDIO EFEK SCI-FI, FACE-SCAN.MP3 (VOLUME LEMBUT + AUTO-DUCK) & VOICE
   // =========================================================================
   function startFaceScanAudio() {
     try {
       if (!faceScanAudioEl) {
         faceScanAudioEl = new Audio(FACE_SCAN_AUDIO_URL);
         faceScanAudioEl.loop = true;
-        faceScanAudioEl.volume = 0.55;
+        faceScanAudioEl.volume = FACE_SCAN_BASE_VOL;
       }
+      faceScanAudioEl.volume = FACE_SCAN_BASE_VOL;
       faceScanAudioEl.currentTime = 0;
       const p = faceScanAudioEl.play();
       if (p && typeof p.catch === 'function') {
@@ -1860,10 +2006,15 @@
   }
 
   function stopFaceScanAudio() {
+    if (faceScanDuckTimer) {
+      clearTimeout(faceScanDuckTimer);
+      faceScanDuckTimer = null;
+    }
     if (!faceScanAudioEl) return;
     try {
       faceScanAudioEl.pause();
       faceScanAudioEl.currentTime = 0;
+      faceScanAudioEl.volume = FACE_SCAN_BASE_VOL;
     } catch (_) {}
   }
 
@@ -1904,12 +2055,12 @@
     };
 
     if (type === 'init') {
-      playTone(440, 0.00, 0.14, 0.08, 'triangle', 880);
-      playTone(660, 0.12, 0.18, 0.09, 'sine', 1120);
+      playTone(440, 0.00, 0.14, 0.07, 'triangle', 880);
+      playTone(660, 0.12, 0.18, 0.08, 'sine', 1120);
     } else if (type === 'tick') {
       playTone(940, 0.00, 0.07, 0.04, 'sine', 1320);
     } else if (type === 'lock') {
-      playTone(1240, 0.00, 0.06, 0.055, 'triangle', 1560);
+      playTone(1240, 0.00, 0.06, 0.05, 'triangle', 1560);
     } else if (type === 'granted') {
       playTone(523.25, 0.00, 0.16, 0.11, 'triangle');
       playTone(659.25, 0.09, 0.18, 0.12, 'triangle');
@@ -1934,12 +2085,12 @@
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = 'en-US';
         utter.rate = options.rate || 0.98;
-        utter.pitch = options.pitch || 0.92;
-        utter.volume = 1.0;
+        utter.pitch = options.pitch || 1.0;
+        utter.volume = 0.85;
 
         const voices = window.speechSynthesis.getVoices();
         const preferred = voices.find(v =>
-          /en[-_](US|GB)/i.test(v.lang) && /(Google|Microsoft|Samantha|Daniel|Zira|David|Natural)/i.test(v.name)
+          /en[-_](US|GB)/i.test(v.lang) && /(Google|Microsoft|Samantha|Daniel|Zira|David|Natural|Neural)/i.test(v.name)
         ) || voices.find(v => /en/i.test(v.lang));
         if (preferred) utter.voice = preferred;
 
@@ -2280,7 +2431,6 @@
       return;
     }
 
-    // Pemetaan koordinat 1:1 mengikuti object-cover + mirror (scale-x-[-1])
     const coverScale = Math.max(cw / vw, ch / vh);
     const offsetX = (cw - vw * coverScale) / 2;
     const offsetY = (ch - vh * coverScale) / 2;
@@ -2307,12 +2457,10 @@
     const faceW = Math.hypot(pts[16].x - pts[0].x, pts[16].y - pts[0].y);
     const unitR = Math.max(5.5, Math.min(11, faceW * 0.052));
 
-    // 1. Face Mesh 3D Wireframe Halus
     if (stage >= 1) {
       drawFaceMeshWireframe(ctx, pts, accent);
     }
 
-    // 2. X-Ray Tengkorak & Otak (Dengan Tulang Leher Penuh + Batas Atas Kepala Pas)
     if (stage >= 2 && eyeL && eyeR && chin && browC) {
       const midX = (eyeL.x + eyeR.x) / 2;
       const midY = (eyeL.y + eyeR.y) / 2;
@@ -2337,7 +2485,6 @@
           : 'brightness(1.08) contrast(1.26)');
       const maxAlpha = stage >= 3 ? 0.58 : 0.36;
 
-      // A. Layer X-Ray DEPAN
       if (xrayFrontReady && xraySideBlend < 0.98) {
         const srcW = xrayFrontImg.naturalWidth || 1024;
         const srcH = (xrayFrontImg.naturalHeight || 1024) * XRAY_CAL.frontCropY;
@@ -2363,7 +2510,6 @@
         ctx.restore();
       }
 
-      // B. Layer X-Ray SAMPING
       if (xraySideReady && xraySideBlend > 0.02) {
         const srcW = xraySideImg.naturalWidth || 1024;
         const srcH = (xraySideImg.naturalHeight || 1024) * XRAY_CAL.sideCropY;
@@ -2390,18 +2536,15 @@
       }
     }
 
-    // 3. Pembuluh darah & aliran darah
     if (stage >= 2) {
       drawVascularBloodFlowXray(ctx, pts, timeSec, faceW);
     }
 
-    // 4. Bola mata & kornea
     if (stage >= 1) {
       if (eyeL) drawEyeballAndCorneaXray(ctx, { x: eyeL.x, y: eyeL.y + XRAY_CAL.eyeOffsetY }, eyeLPts, accent, timeSec);
       if (eyeR) drawEyeballAndCorneaXray(ctx, { x: eyeR.x, y: eyeR.y + XRAY_CAL.eyeOffsetY }, eyeRPts, accent, timeSec);
     }
 
-    // 5. Target Reticles adaptif
     if (stage >= 1) {
       drawPolyline(ctx, pts, [17, 18, 19, 20, 21], accent, 1.25);
       drawPolyline(ctx, pts, [22, 23, 24, 25, 26], accent, 1.25);
@@ -2416,7 +2559,6 @@
       drawTargetReticle(ctx, lipC.x, lipC.y + XRAY_CAL.lipOffsetY, unitR * 1.15, accent, 'LIPS');
     }
 
-    // 6. Titik mikro 68 landmark
     ctx.save();
     ctx.fillStyle = boneBright;
     ctx.shadowColor = accent;
@@ -2566,30 +2708,6 @@
     return null;
   };
 
-  function getTelemetryStripHtml(includeLiveness = false) {
-    return `
-      <div class="qmaps-telemetry-strip">
-        ${includeLiveness ? '<span id="faChipMatch" class="qmaps-tele-chip">MATCH: --%</span>' : ''}
-        <span id="faChipDist" class="qmaps-tele-chip">DIST: --CM</span>
-        <span id="faChipSym" class="qmaps-tele-chip">SYM: --%</span>
-        <span id="faChipBlink" class="qmaps-tele-chip">BLINK: 0</span>
-        <span id="faChipEyeWear" class="qmaps-tele-chip">EYEWEAR: WAIT</span>
-        <span id="faChipSharp" class="qmaps-tele-chip">SHARP: WAIT</span>
-        <span id="faChipGlare" class="qmaps-tele-chip">GLARE: WAIT</span>
-        <span id="faChipBrow" class="qmaps-tele-chip">BROW: WAIT</span>
-        <span id="faChipEyes" class="qmaps-tele-chip">EYES: WAIT</span>
-        <span id="faChipNose" class="qmaps-tele-chip">NOSE: WAIT</span>
-        <span id="faChipCheek" class="qmaps-tele-chip">CHEEKBONE: WAIT</span>
-        <span id="faChipLips" class="qmaps-tele-chip">LIPS: WAIT</span>
-        <span id="faChipXray" class="qmaps-tele-chip">X-RAY: STANDBY</span>
-        <span id="faChipVasc" class="qmaps-tele-chip">VASCULAR: WAIT</span>
-        ${includeLiveness ? '<span id="faChipLive" class="qmaps-tele-chip">LIVENESS: 0/1</span>' : ''}
-        <span id="faChipHash" class="qmaps-tele-chip">SHA-FACE: --------</span>
-        <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
-      </div>
-    `;
-  }
-
   // =========================================================================
   // 4A. MODAL REGISTRASI WAJAH PERTAMA KALI
   // =========================================================================
@@ -2605,9 +2723,10 @@
       <div id="qmapsFaceAuthModal" class="fixed inset-0 z-[2147483645] bg-slate-950 font-sans overflow-hidden">
         ${getGeoFullscreenBgHtml()}
         <canvas id="faFullScreenDataCanvas"></canvas>
+        ${getSideTelemetryHtml(false)}
 
         <div class="qmaps-face-modal-card text-white">
-          <div class="qmaps-chrome-header px-5 py-3 flex items-center justify-between shrink-0">
+          <div class="qmaps-chrome-header px-5 py-2.5 flex items-center justify-between shrink-0">
             <div class="flex items-center gap-3">
               <div class="w-3 h-3 rounded-full bg-sky-400 animate-ping"></div>
               <div>
@@ -2640,15 +2759,13 @@
               ${getHeartVitalsPanelHtml()}
             </div>
 
-            ${getTelemetryStripHtml(false)}
-
-            <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-amber-200 min-h-[28px] flex items-center justify-center px-3 max-w-2xl drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-              WAITING FOR FACE DETECTION...
-            </div>
-
-            <button type="button" id="faEnrollCaptureBtn" class="w-full max-w-md py-3 px-6 rounded-xl bg-gradient-to-r from-sky-500 via-cyan-400 to-sky-500 hover:brightness-110 text-slate-950 font-black text-sm uppercase tracking-widest shadow-[0_0_24px_rgba(56,189,248,0.5)] cursor-pointer shrink-0">
+            <button type="button" id="faEnrollCaptureBtn" class="w-full max-w-sm py-2.5 px-6 rounded-xl bg-gradient-to-r from-sky-500 via-cyan-400 to-sky-500 hover:brightness-110 text-slate-950 font-black text-xs uppercase tracking-widest shadow-[0_0_24px_rgba(56,189,248,0.5)] cursor-pointer shrink-0">
               📸 SCAN &amp; DAFTARKAN WAJAH
             </button>
+
+            <div id="faStatusEl" class="qmaps-bottom-status text-amber-200 px-3 max-w-2xl">
+              WAITING FOR FACE DETECTION...
+            </div>
           </div>
         </div>
       </div>
@@ -2678,7 +2795,7 @@
       stopHeartbeatAudio();
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');
-      statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+      statusEl.className = 'qmaps-bottom-status text-rose-400 px-3 max-w-2xl';
       statusEl.textContent = 'Kamera gagal diakses: ' + (err?.message || 'Izinkan akses kamera');
       captureBtn.disabled = true;
       return;
@@ -2765,7 +2882,7 @@
           setTelemetryChip('faChipXray', 'is-fail', 'X-RAY: FAILED');
           setCameraDirectionCue('STRAIGHT');
           if (hudCircle) hudCircle.className = 'qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-rose-500';
-          statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+          statusEl.className = 'qmaps-bottom-status text-rose-400 px-3 max-w-2xl';
           statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
           captureBtn.disabled = false;
           captureBtn.textContent = '📸 COBA DAFTARKAN ULANG';
@@ -2795,7 +2912,7 @@
         stopFaceScanAudio();
         playBiometricSfx('granted');
         if (hudCircle) hudCircle.className = 'qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-emerald-400 shadow-[0_0_52px_rgba(16,185,129,0.85)]';
-        statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-300 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'qmaps-bottom-status text-emerald-300 font-extrabold px-3 max-w-2xl';
         statusEl.textContent = 'ACCESS GRANTED // CRANIAL BONE & LANDMARKS ENROLLED';
 
         const voicePromise = speakBotVoice(
@@ -2833,7 +2950,7 @@
         videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
         playBiometricSfx('denied');
         speakBotVoice('Scan failed. Please adjust your position and try again.');
-        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'qmaps-bottom-status text-rose-400 px-3 max-w-2xl';
         statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
         captureBtn.disabled = false;
         captureBtn.textContent = '📸 COBA LAGI';
@@ -2844,7 +2961,7 @@
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL BIOMETRICS + FLOATING HEART)
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (TOP BANNER + BOTTOM HEART + SIDE CHIPS)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();
@@ -2859,9 +2976,10 @@
       <div id="qmapsFaceAuthModal" class="fixed inset-0 z-[2147483645] bg-slate-950 font-sans overflow-hidden">
         ${getGeoFullscreenBgHtml()}
         <canvas id="faFullScreenDataCanvas"></canvas>
+        ${getSideTelemetryHtml(true)}
 
         <div class="qmaps-face-modal-card text-white">
-          <div class="qmaps-chrome-header px-5 py-3 flex items-center justify-between shrink-0">
+          <div class="qmaps-chrome-header px-5 py-2.5 flex items-center justify-between shrink-0">
             <div class="flex items-center gap-3">
               <div class="w-3 h-3 rounded-full bg-sky-400 animate-ping"></div>
               <div>
@@ -2873,6 +2991,10 @@
           </div>
 
           <div class="qmaps-face-modal-body">
+            <div id="faLivenessBanner" class="qmaps-liveness-banner" style="visibility:hidden;">
+              ANTI-SPOOF CHECK // STANDBY
+            </div>
+
             <div class="qmaps-scanner-row">
               <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-ring-active">
                 <div id="faZoomStage" class="qmaps-zoom-stage">
@@ -2893,13 +3015,7 @@
               ${getHeartVitalsPanelHtml()}
             </div>
 
-            <div id="faLivenessBanner" class="qmaps-liveness-banner" style="display:none;">
-              ANTI-SPOOF CHECK // STANDBY
-            </div>
-
-            ${getTelemetryStripHtml(true)}
-
-            <div id="faStatusEl" class="text-center text-base sm:text-lg font-bold font-mono text-sky-200 min-h-[28px] flex items-center justify-center px-3 max-w-2xl drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+            <div id="faStatusEl" class="qmaps-bottom-status px-3 max-w-2xl">
               WAITING FOR FACE DETECTION...
             </div>
           </div>
@@ -2933,7 +3049,7 @@
         stopHeartbeatAudio();
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
-        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'qmaps-bottom-status text-rose-400 px-3 max-w-2xl';
         statusEl.textContent = 'Face not recognized. Access denied.';
         return;
       }
@@ -2949,7 +3065,7 @@
         stopHeartbeatAudio();
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
-        statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-amber-300 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'qmaps-bottom-status text-amber-300 px-3 max-w-2xl';
         statusEl.textContent = 'Belum ada akun yang mendaftarkan wajah. Masukkan NIK untuk registrasi awal.';
         return;
       }
@@ -3000,13 +3116,13 @@
           hudCircle.className = 'qmaps-hud-circle border-4 border-rose-500 shadow-[0_0_58px_rgba(239,68,68,0.85)]';
         }
         if (livenessBanner) {
-          livenessBanner.style.display = 'inline-block';
+          livenessBanner.style.visibility = 'visible';
           livenessBanner.className = 'qmaps-liveness-banner is-fail';
           livenessBanner.textContent = msg;
         }
         setTelemetryChip('faChipLive', 'is-fail', 'LIVENESS: FAIL');
         setTelemetryChip('faChipXray', 'is-fail', 'X-RAY: DENIED');
-        statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+        statusEl.className = 'qmaps-bottom-status text-rose-400 font-extrabold px-3 max-w-2xl';
         statusEl.textContent = msg;
         speakBotVoice(voiceMsg);
       };
@@ -3082,7 +3198,7 @@
             }
 
             if (livenessBanner) {
-              livenessBanner.style.display = 'inline-block';
+              livenessBanner.style.visibility = 'visible';
               livenessBanner.className = 'qmaps-liveness-banner';
               livenessBanner.textContent = `${activeChallenge.label} (${similarityPct.toFixed(1)}%)`;
             }
@@ -3115,6 +3231,7 @@
                 pushTerminalLog('live', 'ANTI-SPOOF CHALLENGE PASSED', 'ok');
                 setCameraDirectionCue('HIDE');
                 if (livenessBanner) {
+                  livenessBanner.style.visibility = 'visible';
                   livenessBanner.className = 'qmaps-liveness-banner is-ok';
                   livenessBanner.textContent = `ANTI-SPOOF PASSED // MATCH ${similarityPct.toFixed(1)}%`;
                 }
@@ -3123,7 +3240,7 @@
           } else if (!matchedUser && scanStage >= 3) {
             setCameraDirectionCue('STRAIGHT');
             if (livenessBanner) {
-              livenessBanner.style.display = 'inline-block';
+              livenessBanner.style.visibility = 'visible';
               livenessBanner.className = 'qmaps-liveness-banner is-fail';
               livenessBanner.textContent = `MATCH ${similarityPct.toFixed(1)}% < ${MIN_SIMILARITY_PERCENT}% // CHECKING...`;
             }
@@ -3164,7 +3281,7 @@
             if (hudCircle) {
               hudCircle.className = 'qmaps-hud-circle border-4 border-emerald-400 shadow-[0_0_58px_rgba(16,185,129,0.85)]';
             }
-            statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+            statusEl.className = 'qmaps-bottom-status text-emerald-400 font-extrabold px-3 max-w-2xl';
             statusEl.textContent = `ACCESS GRANTED // ${similarityPct.toFixed(1)}% • ${currentBpm} BPM • ${currentFatigueStatus}`;
 
             await speakBotVoice('Your credentials have been verified. Access granted.');
@@ -3205,7 +3322,7 @@
       setCameraDirectionCue('HIDE');
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');
-      statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
+      statusEl.className = 'qmaps-bottom-status text-rose-400 px-3 max-w-2xl';
       statusEl.textContent = 'Scan failed. Please adjust your position and try again.';
     }
   };

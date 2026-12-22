@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612221233" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612222035" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612221233" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612222035" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -238,7 +238,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612221233');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612222035');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -469,15 +469,15 @@
         return Boolean(soundActive || mp3Playing || isSystemSpeaking());
       };
 
-      function smoothFadeInAudio(audio, targetVol = 1.0, durationMs = 350) {
+      function smoothFadeInAudio(audio, targetVol = 0.28, durationMs = 800) {
         if (volFadeRafId) cancelAnimationFrame(volFadeRafId);
-        audio.volume = 0.04;
+        audio.volume = 0.02;
         const startAt = performance.now();
         function step(now) {
           if (!audio || audio.paused || audio.ended) return;
           const t = Math.min(1, (now - startAt) / durationMs);
           const eased = 1 - Math.pow(1 - t, 3);
-          audio.volume = Math.min(targetVol, 0.04 + eased * (targetVol - 0.04));
+          audio.volume = Math.min(targetVol, 0.02 + eased * (targetVol - 0.02));
           if (t < 1) {
             volFadeRafId = requestAnimationFrame(step);
           } else {
@@ -490,7 +490,7 @@
       function smoothFadeOutAudio(audio, durationMs = 380) {
         if (!audio) return;
         if (volFadeRafId) cancelAnimationFrame(volFadeRafId);
-        const startVol = audio.volume || 1;
+        const startVol = audio.volume || 0.28;
         const startAt = performance.now();
         function step(now) {
           const t = Math.min(1, (now - startAt) / durationMs);
@@ -501,7 +501,7 @@
             volFadeRafId = null;
             audio.pause();
             audio.currentTime = 0;
-            audio.volume = 1;
+            audio.volume = 0.28;
           }
         }
         volFadeRafId = requestAnimationFrame(step);
@@ -518,7 +518,7 @@
           utter.lang = 'en-US';
           utter.rate = 0.96;
           utter.pitch = 0.95;
-          utter.volume = 1.0;
+          utter.volume = 0.45;
 
           const voices = window.speechSynthesis.getVoices();
           const preferred = voices.find(v =>
@@ -544,7 +544,7 @@
         }
         try {
           audio.currentTime = 0;
-          audio.volume = 0.04;
+          audio.volume = 0.02;
           audio.onended = () => { soundActive = false; };
           audio.onpause = () => {
             if (audio.ended) soundActive = false;
@@ -552,10 +552,10 @@
           const p = audio.play();
           soundActive = true;
           if (p && typeof p.then === 'function') {
-            p.then(() => smoothFadeInAudio(audio, 1.0, 350))
+            p.then(() => smoothFadeInAudio(audio, 0.28, 800))
              .catch(() => speakIntroFallback());
           } else {
-            smoothFadeInAudio(audio, 1.0, 350);
+            smoothFadeInAudio(audio, 0.28, 800);
           }
         } catch (_) {
           speakIntroFallback();
@@ -864,7 +864,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612221233');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612222035');
       window.openProfileCameraModal();
     };
 
@@ -991,7 +991,7 @@
       });
 
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221233');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612222035');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         } else {
@@ -1095,7 +1095,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612221233');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612222035');
     }
 
     function speakCredentialInvalid() {
@@ -1281,8 +1281,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221233'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221233')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612222035'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612222035')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1323,15 +1323,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221233'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612221233'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612221233'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612221233')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612222035'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612222035'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612222035'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612222035')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612221233');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612221233');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612222035');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612222035');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1436,14 +1436,14 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221233');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612222035');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
 
       // Preload model AI wajah di background agar scanning awal instan
       setTimeout(() => {
-        window.loadExternalScriptOnce('js/face-auth.js?v=202612221233')
+        window.loadExternalScriptOnce('js/face-auth.js?v=202612222035')
           .then(() => window.initQmapsFaceModels?.())
           .catch(() => {});
       }, 2500);
@@ -1480,18 +1480,18 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221233'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221233'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612222035'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612222035'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612221233'),
-        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612221233')
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612222035'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612222035')
       ]);
       window.__spatialOpenStyleImpl?.();
     };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612221233').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612222035').catch(() => {}));
     }
   </script>
 

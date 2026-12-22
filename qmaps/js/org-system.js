@@ -41,17 +41,17 @@
     { label: 'Amo', keys: ['amo', 'Amo', 'A'], width: 78, freeze: true },
     { label: 'Wh', keys: ['wh', 'Wh', 'B'], width: 98, freeze: true },
     { label: 'Chanel', keys: ['ch', 'CH', 'chanel', 'channel', 'M'], width: 48, freeze: true },
-    { label: 'Nik Leader', keys: ['nik_leader', 'Nik Leader', 'nikLeader', 'G'], width: 72, freeze: true },
-    { label: 'Leader', keys: ['leader', 'Leader', 'H'], width: 112, freeze: true },
+    { label: 'Direct Id', keys: ['nik_leader', 'Nik Leader', 'nikLeader', 'G'], width: 72, freeze: true },
+    { label: 'Direct Structure', keys: ['leader', 'Leader', 'H'], width: 112, freeze: true },
     { label: 'Region', keys: ['region', 'Region', 'D'], width: 58, freeze: true, freezeEnd: true },
-    { label: 'Nik User', keys: ['nik', 'Nik', 'E'], width: 72 },
-    { label: 'Name Sr', keys: ['name', 'Name', 'name_sr', 'F'], width: 132 },
+    { label: 'User Id', keys: ['nik', 'Nik', 'E'], width: 72 },
+    { label: 'User Name', keys: ['name', 'Name', 'name_sr', 'F'], width: 132 },
     { label: 'Position', keys: ['position', 'Position', 'C'], width: 92 },
     { label: 'In-Out', keys: ['in_out', 'IN-OUT', 'inOut', 'K'], width: 56 },
     { label: 'Unit', keys: ['unit', 'UNIT', 'L'], width: 56 },
-    { label: 'Sr Whatsapp', keys: ['whatsapp', 'Whatsapp', 'sr_whatsapp', 'O'], width: 98 },
+    { label: 'Contact', keys: ['whatsapp', 'Whatsapp', 'sr_whatsapp', 'O'], width: 98 },
     { label: 'Login Date', keys: ['login_date', 'Login Date', 'loginDate', 'W'], width: 88 },
-    { label: 'Device Registration', keys: ['device_registration', 'Device Registration', 'deviceRegistration', 'X'], width: 118 },
+    { label: 'UUID', keys: ['device_registration', 'Device Registration', 'deviceRegistration', 'X'], width: 118 },
     { label: 'Login Location', keys: ['login_location', 'Login Location', 'loginLocation', 'Y'], width: 118 },
     { label: 'Profile', keys: ['profile_url', 'Profile', 'profileUrl', 'N'], width: 72 },
     { label: 'Face_Descriptor', keys: ['face_descriptor', 'Face_Descriptor', 'Face Descriptor', 'faceDescriptor'], width: 145 }
@@ -1398,8 +1398,8 @@
           <form id="orgEditForm" onsubmit="saveOrgRowEdit(event)" class="p-3.5 space-y-2.5 max-h-[82vh] overflow-y-auto bg-[#F8FAFC]">
             <input type="hidden" id="editOrgOriginalNik" />
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-              <div><label class="block font-bold text-slate-600 mb-0.5">NIK User (Key)</label><input type="text" id="editOrgNik" required class="w-full px-2 py-1 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Name Sr</label><input type="text" id="editOrgNameSr" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">User Id (Key)</label><input type="text" id="editOrgNik" required class="w-full px-2 py-1 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">User Name</label><input type="text" id="editOrgNameSr" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Position</label><input type="text" id="editOrgPosition" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Amo</label><input type="text" id="editOrgAmo" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Wh</label><input type="text" id="editOrgWh" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
@@ -1407,11 +1407,11 @@
               <div><label class="block font-bold text-slate-600 mb-0.5">Region</label><input type="text" id="editOrgRegion" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Unit</label><select id="editOrgUnit" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="VAN">VAN</option><option value="MOTOR">MOTOR</option></select></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">In-Out</label><select id="editOrgInOut" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="INNER">INNER</option><option value="OUTER">OUTER</option></select></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Nik Leader</label><input type="text" id="editOrgNikLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Leader</label><input type="text" id="editOrgLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Sr Whatsapp</label><input type="text" id="editOrgWhatsapp" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Direct Id</label><input type="text" id="editOrgNikLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Direct Structure</label><input type="text" id="editOrgLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Contact</label><input type="text" id="editOrgWhatsapp" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Login Date</label><input type="text" id="editOrgLoginDate" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Device Registration</label><input type="text" id="editOrgDeviceReg" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">UUID</label><input type="text" id="editOrgDeviceReg" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Login Location</label><input type="text" id="editOrgLoginLocation" placeholder="lat, lng" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Profile (URL Foto)</label><input type="text" id="editOrgProfileUrl" placeholder="https://..." class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
               <div class="sm:col-span-2 md:col-span-2"><label class="block font-bold text-slate-600 mb-0.5">Face_Descriptor</label><input type="text" id="editOrgFaceDescriptor" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
@@ -1447,8 +1447,8 @@
 
   const NO_PROPER_COLS = new Set([
     'Profile', 'Face_Descriptor', 'Login Date',
-    'Device Registration', 'Login Location',
-    'Sr Whatsapp', 'Nik Leader', 'Nik User'
+    'UUID', 'Login Location',
+    'Contact', 'Direct Id', 'User Id'
   ]);
 
   function formatProperText(val) {

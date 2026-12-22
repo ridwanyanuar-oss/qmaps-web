@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612220736" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612221437" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612220736" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612221437" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -161,7 +161,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612220736');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612221437');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -380,7 +380,7 @@
         return Boolean(soundActive || mp3Playing || isSystemSpeaking());
       };
 
-      function smoothFadeInAudio(audio, targetVol = 1.0, durationMs = 950) {
+      function smoothFadeInAudio(audio, targetVol = 1.0, durationMs = 350) {
         if (volFadeRafId) cancelAnimationFrame(volFadeRafId);
         audio.volume = 0.04;
         const startAt = performance.now();
@@ -463,10 +463,10 @@
           const p = audio.play();
           soundActive = true;
           if (p && typeof p.then === 'function') {
-            p.then(() => smoothFadeInAudio(audio, 1.0, 950))
+            p.then(() => smoothFadeInAudio(audio, 1.0, 350))
              .catch(() => speakIntroFallback());
           } else {
-            smoothFadeInAudio(audio, 1.0, 950);
+            smoothFadeInAudio(audio, 1.0, 350);
           }
         } catch (_) {
           speakIntroFallback();
@@ -734,21 +734,20 @@
 
           clearInterval(pollTimer);
           pollTimer = null;
-          setTimeout(() => {
-            if (!introAlreadyTriggered && isLoginVisible() && !isPermGateBlocking() && !isBootOverlayActive()) {
-              triggerInstantIntro();
-            }
-          }, 250);
-        }, 80);
+          triggerInstantIntro();
+        }, 50);
       };
 
-      window.onQmapsBootComplete = async function() {
+      window.onQmapsBootComplete = async function(immediate = false) {
         bootFinished = true;
-        // Cek permission gate SETELAH boot selesai agar tidak memotong animasi boot
         if (typeof window.checkQmapsPermsAfterBoot === 'function') {
           await window.checkQmapsPermsAfterBoot();
         }
-        if (!isPermGateBlocking()) {
+        if (isPermGateBlocking()) return;
+
+        if (immediate) {
+          triggerInstantIntro();
+        } else {
           window.scheduleLoginIntroAfterWelcome();
         }
       };
@@ -770,14 +769,13 @@
           });
           observer.observe(screen, { attributes: true, attributeFilter: ['class', 'style'] });
         }
-        // Sengaja tidak memanggil scheduleLoginIntroAfterWelcome() di sini
-        // agar menunggu sinyal resmi dari window.onQmapsBootComplete()
+        // Menunggu sinyal resmi dari window.onQmapsBootComplete()
       });
     })();
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612220736');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612221437');
       window.openProfileCameraModal();
     };
 
@@ -904,14 +902,14 @@
       });
 
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612220736');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221437');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         } else {
-          window.onQmapsBootComplete?.();
+          window.onQmapsBootComplete?.(true);
         }
       } catch (_) {
-        window.onQmapsBootComplete?.();
+        window.onQmapsBootComplete?.(true);
       }
     }
 
@@ -1008,7 +1006,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612220736');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612221437');
     }
 
     function speakCredentialInvalid() {
@@ -1194,8 +1192,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220736'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612220736')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221437'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221437')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1236,15 +1234,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220736'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612220736'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612220736'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612220736')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221437'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612221437'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612221437'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612221437')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612220736');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612220736');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612221437');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612221437');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1349,7 +1347,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220736');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221437');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -1386,23 +1384,23 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612220736'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612220736'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221437'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221437'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612220736'),
-        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612220736')
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612221437'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612221437')
       ]);
       window.__spatialOpenStyleImpl?.();
     };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612220736').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612221437').catch(() => {}));
     }
   </script>
 
   <!-- ===================================================================== -->
-  <!-- AUDIO HOLO-CLICK UNTUK SEMUA KLIK & PERGERAKAN MOUSE DI HALAMAN LOGIN -->
+  <!-- AUDIO HOLO-CLICK + PERCIKAN LISTRIK TIPIS DI HALAMAN LOGIN            -->
   <!-- ===================================================================== -->
   <script>
     (function setupLoginHoloSound() {
@@ -1416,11 +1414,129 @@
       let lastX = null;
       let lastY = null;
 
+      // Canvas tipis transparan khusus percikan listrik kursor
+      let sparkCanvas = null;
+      let sparkCtx = null;
+      let sparks = [];
+      let sparkRafId = null;
+
       function isLoginScreenActive() {
         const el = document.getElementById('loginScreen');
         if (!el) return false;
         const style = window.getComputedStyle(el);
         return !el.classList.contains('hidden') && style.display !== 'none' && style.visibility !== 'hidden';
+      }
+
+      function ensureSparkCanvas() {
+        if (sparkCanvas && document.body.contains(sparkCanvas)) return;
+        sparkCanvas = document.createElement('canvas');
+        sparkCanvas.id = 'holoClickSparkCanvas';
+        sparkCanvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60;';
+        document.body.appendChild(sparkCanvas);
+        sparkCtx = sparkCanvas.getContext('2d');
+
+        const resize = () => {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          sparkCanvas.width = Math.floor(window.innerWidth * dpr);
+          sparkCanvas.height = Math.floor(window.innerHeight * dpr);
+          sparkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        };
+        resize();
+        window.addEventListener('resize', resize);
+      }
+
+      // Buat cabang percikan listrik kecil tipis (zigzag)
+      function spawnElectricSparks(x, y, intensity = 'soft') {
+        if (!isLoginScreenActive()) return;
+        ensureSparkCanvas();
+
+        const isClick = intensity === 'click';
+        const branchCount = isClick ? 6 : 3;
+        const maxLen = isClick ? 30 : 18;
+        const minLen = isClick ? 12 : 7;
+
+        for (let i = 0; i < branchCount; i++) {
+          const baseAngle = Math.random() * Math.PI * 2;
+          const totalLen = minLen + Math.random() * (maxLen - minLen);
+          const segments = isClick ? 4 : 3;
+          const points = [{ x, y }];
+
+          for (let s = 1; s <= segments; s++) {
+            const t = s / segments;
+            const jitter = (Math.random() - 0.5) * (isClick ? 8 : 5);
+            const perpAngle = baseAngle + Math.PI / 2;
+            points.push({
+              x: x + Math.cos(baseAngle) * totalLen * t + Math.cos(perpAngle) * jitter,
+              y: y + Math.sin(baseAngle) * totalLen * t + Math.sin(perpAngle) * jitter
+            });
+          }
+
+          sparks.push({
+            points,
+            life: 1.0,
+            decay: isClick ? 0.08 : 0.11,
+            width: isClick ? (0.9 + Math.random() * 0.7) : (0.6 + Math.random() * 0.45),
+            color: Math.random() > 0.35 ? '#7dd3fc' : '#e0f2fe'
+          });
+        }
+
+        if (!sparkRafId) {
+          sparkRafId = requestAnimationFrame(renderSparks);
+        }
+      }
+
+      function renderSparks() {
+        if (!sparkCtx || !sparkCanvas) {
+          sparkRafId = null;
+          return;
+        }
+
+        sparkCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+        if (!isLoginScreenActive()) {
+          sparks = [];
+          sparkRafId = null;
+          return;
+        }
+
+        for (let i = sparks.length - 1; i >= 0; i--) {
+          const sp = sparks[i];
+          sp.life -= sp.decay;
+          if (sp.life <= 0) {
+            sparks.splice(i, 1);
+            continue;
+          }
+
+          sparkCtx.save();
+          sparkCtx.globalAlpha = Math.max(0, sp.life);
+          sparkCtx.strokeStyle = sp.color;
+          sparkCtx.lineWidth = sp.width;
+          sparkCtx.lineCap = 'round';
+          sparkCtx.lineJoin = 'round';
+          sparkCtx.shadowColor = '#38bdf8';
+          sparkCtx.shadowBlur = 7;
+
+          sparkCtx.beginPath();
+          sp.points.forEach((pt, idx) => {
+            if (idx === 0) sparkCtx.moveTo(pt.x, pt.y);
+            else sparkCtx.lineTo(pt.x, pt.y);
+          });
+          sparkCtx.stroke();
+
+          // Inti putih tipis di titik awal
+          const origin = sp.points[0];
+          sparkCtx.fillStyle = '#ffffff';
+          sparkCtx.beginPath();
+          sparkCtx.arc(origin.x, origin.y, 1.3 * sp.life, 0, Math.PI * 2);
+          sparkCtx.fill();
+          sparkCtx.restore();
+        }
+
+        if (sparks.length > 0) {
+          sparkRafId = requestAnimationFrame(renderSparks);
+        } else {
+          sparkRafId = null;
+        }
       }
 
       function initHoloAudio() {
@@ -1432,7 +1548,7 @@
         return baseAudio;
       }
 
-      function playHoloSound(volume = 0.65) {
+      function playHoloSound(volume = 0.65, x = null, y = null, intensity = 'soft') {
         if (!isLoginScreenActive()) return;
         try {
           const src = initHoloAudio();
@@ -1441,16 +1557,35 @@
           const p = sfx.play();
           if (p && typeof p.catch === 'function') p.catch(() => {});
         } catch (_) {}
+
+        let sx = x;
+        let sy = y;
+        if (sx === null || sy === null) {
+          const active = document.activeElement;
+          if (active && active !== document.body && active.getBoundingClientRect) {
+            const rect = active.getBoundingClientRect();
+            sx = rect.left + rect.width * (0.2 + Math.random() * 0.6);
+            sy = rect.top + rect.height * 0.5;
+          } else {
+            sx = lastX !== null ? lastX : window.innerWidth / 2;
+            sy = lastY !== null ? lastY : window.innerHeight / 2;
+          }
+        }
+        spawnElectricSparks(sx, sy, intensity);
       }
 
-      document.addEventListener('pointerdown', () => {
+      // 1. Klik / tap di halaman login
+      document.addEventListener('pointerdown', (e) => {
         if (!isLoginScreenActive()) return;
         const now = Date.now();
         if (now - lastClickSoundAt < 70) return;
         lastClickSoundAt = now;
-        playHoloSound(0.75);
+        lastX = e.clientX;
+        lastY = e.clientY;
+        playHoloSound(0.75, e.clientX, e.clientY, 'click');
       }, { passive: true, capture: true });
 
+      // 2. Pergerakan mouse di halaman login
       document.addEventListener('mousemove', (e) => {
         if (!isLoginScreenActive()) return;
         const now = Date.now();
@@ -1468,18 +1603,22 @@
         lastX = e.clientX;
         lastY = e.clientY;
         lastMoveSoundAt = now;
-        playHoloSound(0.32);
+        playHoloSound(0.32, e.clientX, e.clientY, 'soft');
       }, { passive: true });
 
+      // 3. Tekan tombol keyboard di halaman login (percikan muncul di kolom NIK)
       document.addEventListener('keydown', () => {
         if (!isLoginScreenActive()) return;
         const now = Date.now();
         if (now - lastClickSoundAt < 80) return;
         lastClickSoundAt = now;
-        playHoloSound(0.45);
+        playHoloSound(0.45, null, null, 'soft');
       }, { passive: true });
 
-      document.addEventListener('DOMContentLoaded', initHoloAudio);
+      document.addEventListener('DOMContentLoaded', () => {
+        initHoloAudio();
+        ensureSparkCanvas();
+      });
     })();
   </script>
 </body>

@@ -1,6 +1,8 @@
 // =========================================================================
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
 // + FULL-FACE AUTO-ZOOM + 3D SATELITE GLOBE & OSM STREET ZOOM
+// + VASCULAR / BLOOD FLOW / EYEBALL & CORNEA X-RAY + 80% MIN MATCH
+// + AUDIO FACE-SCAN.MP3
 // =========================================================================
 (function () {
   if (window.__QMAPS_FACE_AUTH_LOADED__) return;
@@ -11,6 +13,11 @@
   const D1_API_BASE = 'https://ktng.asia/api';
   const ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027';
   const MATCH_THRESHOLD = 0.45;
+  const MIN_SIMILARITY_PERCENT = 80; // Toleransi valid kemiripan minimum 80%
+
+  // Konfigurasi Audio Scan Wajah (qmaps/assets/face-scan.mp3)
+  const FACE_SCAN_AUDIO_URL = 'assets/face-scan.mp3';
+  let faceScanAudioEl = null;
 
   // Konfigurasi Auto-Zoom Full-Face (Wajah + Tengkorak Penuh di Lingkaran)
   const AUTO_ZOOM_MIN = 1.0;
@@ -40,6 +47,11 @@
   let targetTx = 0;
   let targetTy = 0;
 
+  // State Animasi Overlay Biometrik (aliran darah & kornea 60fps)
+  let currentScanStage = 0;
+  let currentResultColor = null;
+  let currentSimilarityPct = null;
+
   // State Dual Geo-Lock Maps (3D Globe Kiri & OSM Street Zoom Kanan)
   let globeMapInstance = null;
   let streetMapInstance = null;
@@ -53,6 +65,18 @@
   let latestFaceScan = null;
   let latestTargetNik = '';
   let resizeHandlerRef = null;
+
+  // Konversi Euclidean Distance face-api.js -> Persentase Kemiripan (0% - 100%)
+  // Kalibrasi: distance <= 0.45 menghasilkan >= 80% (valid), distance = 0.00 -> 100%
+  function computeSimilarityPercent(dist) {
+    if (typeof dist !== 'number' || !isFinite(dist)) return 0;
+    if (dist <= MATCH_THRESHOLD) {
+      const pct = 80 + ((MATCH_THRESHOLD - dist) / MATCH_THRESHOLD) * 20;
+      return Math.min(100, Math.max(80, Number(pct.toFixed(1))));
+    }
+    const pct = 80 - ((dist - MATCH_THRESHOLD) / 0.55) * 80;
+    return Math.max(0, Math.min(79.9, Number(pct.toFixed(1))));
+  }
 
   // =========================================================================
   // 0. CSS MICRO SCANNING SYSTEM, AUTO-ZOOM & DUAL GEO-LOCK PANELS
@@ -442,7 +466,7 @@
         align-items: center;
         justify-content: center;
         gap: 6px;
-        max-width: 980px;
+        max-width: 1080px;
       }
       .qmaps-tele-chip {
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -543,7 +567,7 @@
 
     const box = scan.box;
     const skullSpanHeight = box.height * coverScale * 1.18;
-    const skullSpanWidth = box.width * coverScale * 1.25;
+    const skullSpanWidth = box.width * coverScale * 1.38;
     const dominantSpan = Math.max(skullSpanHeight, skullSpanWidth);
 
     const rawZoom = (Math.min(cw, ch) * TARGET_FULLFACE_RATIO) / Math.max(1, dominantSpan);
@@ -735,7 +759,6 @@
       }, 220);
     }
 
-    // Update posisi berkala saat GPS berubah
     geoUpdateTimer = setInterval(() => {
       if (!document.getElementById('qmapsFaceAuthModal')) {
         destroyGeoLockMaps();
@@ -756,7 +779,7 @@
   }
 
   // =========================================================================
-  // 0C. FULL-SCREEN DATA & NUMBER STREAM + 60FPS AUTO-ZOOM LOOP
+  // 0C. FULL-SCREEN DATA STREAM + 60FPS AUTO-ZOOM & BLOOD-FLOW OVERLAY LOOP
   // =========================================================================
   function randomTelemetryToken(nik) {
     const hex = () => Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0').toUpperCase();
@@ -769,6 +792,7 @@
       `[${flt()}, ${flt()}]`,
       `CRN:${hex()}`,
       `ORB:${pct()}`,
+      `VAS:${pct()}`,
       `ZYG:${(Math.random() * 9 + 1).toFixed(2)}mm`,
       `MND:${hex()}`,
       `XRY:${pct()}`,
@@ -816,13 +840,22 @@
 
     const ctx = canvas.getContext('2d');
 
-    const renderFrame = () => {
+    const renderFrame = (nowTs) => {
       if (!document.getElementById('qmapsFaceAuthModal')) {
         stopFullScreenDataEngine();
         return;
       }
 
       stepAutoZoomFrame();
+
+      // Render animasi aliran darah, pembuluh darah, bola mata & kornea 60fps
+      if (isFaceCurrentlyVisible && latestFaceScan && latestFaceScan.valid && currentScanStage >= 1) {
+        const overlayCanvas = document.getElementById('faOverlayCanvas');
+        const videoEl = document.getElementById('faVideoEl');
+        if (overlayCanvas && videoEl) {
+          drawBiometricLabOverlay(overlayCanvas, videoEl, latestFaceScan, currentScanStage, currentResultColor, nowTs || performance.now());
+        }
+      }
 
       const w = canvas.width;
       const h = canvas.height;
@@ -892,6 +925,9 @@
     isFaceCurrentlyVisible = false;
     dataRainOpacity = 0;
     latestFaceScan = null;
+    currentScanStage = 0;
+    currentResultColor = null;
+    currentSimilarityPct = null;
     resetAutoZoom();
     if (dataRainRafId) {
       cancelAnimationFrame(dataRainRafId);
@@ -904,8 +940,33 @@
   }
 
   // =========================================================================
-  // 0D. AUDIO EFEK SCI-FI & VOICE
+  // 0D. AUDIO EFEK SCI-FI, FACE-SCAN.MP3 & VOICE
   // =========================================================================
+  function startFaceScanAudio() {
+    try {
+      if (!faceScanAudioEl) {
+        faceScanAudioEl = new Audio(FACE_SCAN_AUDIO_URL);
+        faceScanAudioEl.loop = true;
+        faceScanAudioEl.volume = 0.85;
+      }
+      faceScanAudioEl.currentTime = 0;
+      const p = faceScanAudioEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => playBiometricSfx('init'));
+      }
+    } catch (_) {
+      playBiometricSfx('init');
+    }
+  }
+
+  function stopFaceScanAudio() {
+    if (!faceScanAudioEl) return;
+    try {
+      faceScanAudioEl.pause();
+      faceScanAudioEl.currentTime = 0;
+    } catch (_) {}
+  }
+
   function getAudioCtx() {
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -1049,7 +1110,7 @@
   }
 
   // =========================================================================
-  // 0F. PROYEKSI FOTO X-RAY TULANG ASLI (qmaps/xray-skull.png) + LANDMARKS
+  // 0F. PROYEKSI X-RAY TENGKORAK LEBAR + BOLA MATA/KORNEA + PEMBULUH DARAH
   // =========================================================================
   function setTelemetryChip(id, stateClass, labelText) {
     const el = document.getElementById(id);
@@ -1065,6 +1126,8 @@
     setTelemetryChip('faChipCheek', '', 'CHEEKBONE: WAIT');
     setTelemetryChip('faChipLips', '', 'LIPS: WAIT');
     setTelemetryChip('faChipXray', '', 'X-RAY BONE: STANDBY');
+    setTelemetryChip('faChipVasc', '', 'VASCULAR: WAIT');
+    setTelemetryChip('faChipMatch', '', 'MATCH: --%');
   }
 
   function drawTargetReticle(ctx, x, y, r, color, label) {
@@ -1117,7 +1180,178 @@
     return n > 0 ? { x: sx / n, y: sy / n } : null;
   }
 
-  function drawBiometricLabOverlay(overlayCanvas, videoEl, scan, stage, resultColor) {
+  function lerpPt(a, b, t) {
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  }
+
+  function sampleQuadBezier(p0, cp, p2, t) {
+    const mt = 1 - t;
+    return {
+      x: mt * mt * p0.x + 2 * mt * t * cp.x + t * t * p2.x,
+      y: mt * mt * p0.y + 2 * mt * t * cp.y + t * t * p2.y
+    };
+  }
+
+  // Gambar Bola Mata & Kornea X-Ray
+  function drawEyeballAndCorneaXray(ctx, center, eyePts, accent, timeSec) {
+    if (!center || !eyePts || eyePts.length < 6) return;
+    const eyeWidth = Math.hypot(eyePts[3].x - eyePts[0].x, eyePts[3].y - eyePts[0].y);
+    const ballR = Math.max(7, eyeWidth * 0.44);
+    const irisR = ballR * 0.54;
+    const pupilR = irisR * (0.38 + Math.sin(timeSec * 2.8) * 0.05);
+
+    ctx.save();
+    // 1. Bola mata (sclera orb) dengan glow kedalaman
+    const scleraGrad = ctx.createRadialGradient(
+      center.x - ballR * 0.25, center.y - ballR * 0.25, ballR * 0.1,
+      center.x, center.y, ballR
+    );
+    scleraGrad.addColorStop(0, 'rgba(224, 242, 254, 0.48)');
+    scleraGrad.addColorStop(0.68, 'rgba(56, 189, 248, 0.26)');
+    scleraGrad.addColorStop(1, 'rgba(14, 165, 233, 0.08)');
+    ctx.fillStyle = scleraGrad;
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, ballR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outline bola mata
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+
+    // 2. Pembuluh darah halus pada sklera
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.52)';
+    ctx.lineWidth = 0.65;
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.3;
+      const sx = center.x + Math.cos(ang) * ballR * 0.95;
+      const sy = center.y + Math.sin(ang) * ballR * 0.95;
+      const ex = center.x + Math.cos(ang + 0.14) * irisR * 1.15;
+      const ey = center.y + Math.sin(ang + 0.14) * irisR * 1.15;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(
+        center.x + Math.cos(ang - 0.12) * ballR * 0.74,
+        center.y + Math.sin(ang - 0.12) * ballR * 0.74,
+        ex, ey
+      );
+      ctx.stroke();
+    }
+
+    // 3. Cincin Kornea & Iris radial berputar sangat pelan
+    ctx.strokeStyle = accent;
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = 7;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, irisR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.58)';
+    ctx.lineWidth = 0.65;
+    const rays = 14;
+    for (let i = 0; i < rays; i++) {
+      const a = (i / rays) * Math.PI * 2 + timeSec * 0.28;
+      ctx.beginPath();
+      ctx.moveTo(center.x + Math.cos(a) * (pupilR + 1), center.y + Math.sin(a) * (pupilR + 1));
+      ctx.lineTo(center.x + Math.cos(a) * irisR, center.y + Math.sin(a) * irisR);
+      ctx.stroke();
+    }
+
+    // 4. Pupil & pantulan kornea
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, pupilR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.beginPath();
+    ctx.arc(center.x - irisR * 0.34, center.y - irisR * 0.34, Math.max(1.2, pupilR * 0.45), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // Gambar Jaringan Pembuluh Darah & Darah Mengalir di Otot Wajah
+  function drawVascularBloodFlowXray(ctx, pts, timeSec, faceW) {
+    if (!pts || pts.length < 68) return;
+
+    const jawL = pts[2];
+    const jawLowL = pts[5];
+    const jawR = pts[14];
+    const jawLowR = pts[11];
+    const chin = pts[8];
+    const noseBridge = pts[27];
+    const noseTip = pts[30];
+    const noseL = pts[31];
+    const noseR = pts[35];
+    const mouthL = pts[48];
+    const mouthR = pts[54];
+    const lipBot = pts[57];
+    const browLOut = pts[17];
+    const browLIn = pts[21];
+    const browROut = pts[26];
+    const browRIn = pts[22];
+
+    const templeL = { x: pts[0].x - faceW * 0.04, y: browLOut.y - faceW * 0.14 };
+    const templeR = { x: pts[16].x + faceW * 0.04, y: browROut.y - faceW * 0.14 };
+    const foreheadL = { x: browLIn.x - faceW * 0.10, y: browLIn.y - faceW * 0.30 };
+    const foreheadR = { x: browRIn.x + faceW * 0.10, y: browRIn.y - faceW * 0.30 };
+
+    // Daftar jalur arteri & vena otot wajah (quad bezier)
+    const vessels = [
+      // Arteri fasialis kiri (rahang -> sudut mulut -> sisi hidung -> pangkal mata)
+      { p0: jawLowL, cp: lerpPt(jawL, mouthL, 0.55), p2: mouthL, speed: 0.72, phase: 0.0, width: 1.8, color: 'rgba(244, 63, 94, 0.62)' },
+      { p0: mouthL, cp: lerpPt(pts[1], noseL, 0.72), p2: noseL, speed: 0.72, phase: 0.35, width: 1.5, color: 'rgba(244, 63, 94, 0.58)' },
+      { p0: noseL, cp: lerpPt(pts[39], noseBridge, 0.4), p2: noseBridge, speed: 0.68, phase: 0.65, width: 1.25, color: 'rgba(251, 113, 133, 0.54)' },
+      // Arteri fasialis kanan
+      { p0: jawLowR, cp: lerpPt(jawR, mouthR, 0.55), p2: mouthR, speed: 0.72, phase: 0.1, width: 1.8, color: 'rgba(244, 63, 94, 0.62)' },
+      { p0: mouthR, cp: lerpPt(pts[15], noseR, 0.72), p2: noseR, speed: 0.72, phase: 0.45, width: 1.5, color: 'rgba(244, 63, 94, 0.58)' },
+      { p0: noseR, cp: lerpPt(pts[42], noseBridge, 0.4), p2: noseBridge, speed: 0.68, phase: 0.75, width: 1.25, color: 'rgba(251, 113, 133, 0.54)' },
+      // Arteri temporal & dahi kiri-kanan
+      { p0: pts[0], cp: lerpPt(browLOut, templeL, 0.5), p2: foreheadL, speed: 0.62, phase: 0.2, width: 1.35, color: 'rgba(239, 68, 68, 0.50)' },
+      { p0: pts[16], cp: lerpPt(browROut, templeR, 0.5), p2: foreheadR, speed: 0.62, phase: 0.55, width: 1.35, color: 'rgba(239, 68, 68, 0.50)' },
+      // Cabang otot pipi (zygomaticus)
+      { p0: pts[1], cp: lerpPt(pts[2], noseTip, 0.45), p2: lerpPt(pts[36], mouthL, 0.45), speed: 0.58, phase: 0.15, width: 1.15, color: 'rgba(251, 113, 133, 0.48)' },
+      { p0: pts[15], cp: lerpPt(pts[14], noseTip, 0.45), p2: lerpPt(pts[45], mouthR, 0.45), speed: 0.58, phase: 0.4, width: 1.15, color: 'rgba(251, 113, 133, 0.48)' },
+      // Vena mentalis (dagu & bibir bawah)
+      { p0: chin, cp: lerpPt(jawLowL, lipBot, 0.5), p2: mouthL, speed: 0.52, phase: 0.8, width: 1.1, color: 'rgba(225, 29, 72, 0.48)' },
+      { p0: chin, cp: lerpPt(jawLowR, lipBot, 0.5), p2: mouthR, speed: 0.52, phase: 0.3, width: 1.1, color: 'rgba(225, 29, 72, 0.48)' }
+    ];
+
+    const pulse = 0.72 + Math.sin(timeSec * 5.2) * 0.28;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    vessels.forEach(v => {
+      // Garis pembuluh darah utama
+      ctx.strokeStyle = v.color;
+      ctx.lineWidth = v.width;
+      ctx.shadowColor = '#f43f5e';
+      ctx.shadowBlur = 6 * pulse;
+      ctx.beginPath();
+      ctx.moveTo(v.p0.x, v.p0.y);
+      ctx.quadraticCurveTo(v.cp.x, v.cp.y, v.p2.x, v.p2.y);
+      ctx.stroke();
+
+      // Partikel darah mengalir sepanjang pembuluh darah
+      for (let k = 0; k < 2; k++) {
+        const t = (timeSec * v.speed + v.phase + k * 0.5) % 1;
+        const pt = sampleQuadBezier(v.p0, v.cp, v.p2, t);
+        const alpha = Math.sin(t * Math.PI);
+        ctx.fillStyle = `rgba(255, 115, 130, ${(0.95 * alpha).toFixed(2)})`;
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 9;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, Math.max(1.5, v.width * 1.15), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    ctx.restore();
+  }
+
+  function drawBiometricLabOverlay(overlayCanvas, videoEl, scan, stage, resultColor, nowTs) {
     if (!overlayCanvas || !videoEl) return;
     const vw = videoEl.videoWidth || 640;
     const vh = videoEl.videoHeight || 480;
@@ -1133,10 +1367,13 @@
       return;
     }
 
+    const timeSec = (nowTs || performance.now()) * 0.001;
     const pts = scan.landmarks.map(p => ({ x: vw - p.x, y: p.y }));
     const accent = resultColor || '#38bdf8';
     const boneBright = resultColor ? '#d1fae5' : '#e0f2fe';
 
+    const eyeLPts = [pts[36], pts[37], pts[38], pts[39], pts[40], pts[41]];
+    const eyeRPts = [pts[42], pts[43], pts[44], pts[45], pts[46], pts[47]];
     const eyeL = avgPoint(pts, [36,37,38,39,40,41]);
     const eyeR = avgPoint(pts, [42,43,44,45,46,47]);
     const browC = avgPoint(pts, [20,21,22,23]);
@@ -1145,54 +1382,63 @@
     const cheekL = avgPoint(pts, [1,2,3,31]);
     const cheekR = avgPoint(pts, [13,14,15,35]);
     const lipC = avgPoint(pts, [51,57,62,66]);
+    const faceW = Math.hypot(pts[16].x - pts[0].x, pts[16].y - pts[0].y);
 
-    // 1. PROYEKSI FOTO X-RAY TULANG ASLI (qmaps/xray-skull.png)
+    // 1. PROYEKSI FOTO X-RAY TENGKORAK (LEBIH LEBAR TELINGA KE TELINGA & LEBIH TRANSPARAN)
     if (stage >= 2 && eyeL && eyeR && chin && browC && xraySkullReady) {
-      const faceW = Math.hypot(pts[16].x - pts[0].x, pts[16].y - pts[0].y);
       const midX = (eyeL.x + eyeR.x) / 2;
       const midY = (eyeL.y + eyeR.y) / 2;
       const eyeToChin = Math.hypot(chin.x - midX, chin.y - midY);
 
       const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
-      const drawW = faceW * 1.46;
-      const drawH = eyeToChin * 2.18;
+      const drawW = faceW * 1.72; // Diperlebar agar pas telinga ke telinga
+      const drawH = eyeToChin * 2.22;
 
       ctx.save();
       ctx.translate(midX, midY);
       ctx.rotate(angle);
-      ctx.globalAlpha = stage >= 3 ? 0.52 : 0.38;
+      ctx.globalAlpha = stage >= 3 ? 0.34 : 0.24; // Lebih transparan
       ctx.filter = resultColor
-        ? 'brightness(1.08) contrast(1.22) hue-rotate(95deg) saturate(1.5)'
-        : 'brightness(1.05) contrast(1.28)';
+        ? 'brightness(1.06) contrast(1.18) hue-rotate(95deg) saturate(1.4)'
+        : 'brightness(1.04) contrast(1.22)';
       ctx.drawImage(xraySkullImg, -drawW / 2, -drawH * 0.43, drawW, drawH);
       ctx.restore();
     }
 
-    // 2. Target Reticles (Alis, Mata, Hidung, Pipi, Bibir)
-    if (stage >= 1) {
-      drawPolyline(ctx, pts, [17,18,19,20,21], accent, 1.5);
-      drawPolyline(ctx, pts, [22,23,24,25,26], accent, 1.5);
-      if (eyeL) drawTargetReticle(ctx, eyeL.x, eyeL.y, 12, accent, 'EYE-L');
-      if (eyeR) drawTargetReticle(ctx, eyeR.x, eyeR.y, 12, accent, 'EYE-R');
-      if (browC) drawTargetReticle(ctx, browC.x, browC.y - 5, 8, boneBright, 'BROW');
-    }
+    // 2. X-Ray Pembuluh Darah & Darah Mengalir di Otot Wajah
     if (stage >= 2) {
-      if (noseTip) drawTargetReticle(ctx, noseTip.x, noseTip.y, 10, accent, 'NOSE');
-      if (cheekL) drawTargetReticle(ctx, cheekL.x, cheekL.y, 9, boneBright, 'CHEEK-L');
-      if (cheekR) drawTargetReticle(ctx, cheekR.x, cheekR.y, 9, boneBright, 'CHEEK-R');
-    }
-    if (stage >= 3 && lipC) {
-      drawTargetReticle(ctx, lipC.x, lipC.y, 12, accent, 'LIPS');
+      drawVascularBloodFlowXray(ctx, pts, timeSec, faceW);
     }
 
-    // 3. Titik mikro chromium pada seluruh 68 landmark
+    // 3. X-Ray Bola Mata & Kornea
+    if (stage >= 1) {
+      drawEyeballAndCorneaXray(ctx, eyeL, eyeLPts, accent, timeSec);
+      drawEyeballAndCorneaXray(ctx, eyeR, eyeRPts, accent, timeSec);
+    }
+
+    // 4. Target Reticles (Alis, Mata, Hidung, Pipi, Bibir)
+    if (stage >= 1) {
+      drawPolyline(ctx, pts, [17,18,19,20,21], accent, 1.3);
+      drawPolyline(ctx, pts, [22,23,24,25,26], accent, 1.3);
+      if (browC) drawTargetReticle(ctx, browC.x, browC.y - 5, 7, boneBright, 'BROW');
+    }
+    if (stage >= 2) {
+      if (noseTip) drawTargetReticle(ctx, noseTip.x, noseTip.y, 9, accent, 'NOSE');
+      if (cheekL) drawTargetReticle(ctx, cheekL.x, cheekL.y, 8, boneBright, 'CHEEK-L');
+      if (cheekR) drawTargetReticle(ctx, cheekR.x, cheekR.y, 8, boneBright, 'CHEEK-R');
+    }
+    if (stage >= 3 && lipC) {
+      drawTargetReticle(ctx, lipC.x, lipC.y, 11, accent, 'LIPS');
+    }
+
+    // 5. Titik mikro chromium pada seluruh 68 landmark
     ctx.save();
     ctx.fillStyle = boneBright;
     ctx.shadowColor = accent;
-    ctx.shadowBlur = 7;
+    ctx.shadowBlur = 6;
     pts.forEach(p => {
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 1.4, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 1.25, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.restore();
@@ -1200,6 +1446,7 @@
 
   function stopFaceAuthCamera() {
     scanLoopRunning = false;
+    stopFaceScanAudio();
     destroyGeoLockMaps();
     stopFullScreenDataEngine();
     if (activeCamStream) {
@@ -1341,7 +1588,7 @@
   window.openFirstTimeFaceEnrollmentModal = async function (userRecord, onEnrolledSuccess) {
     injectBiometricScannerStyles();
     stopFaceAuthCamera();
-    playBiometricSfx('init');
+    startFaceScanAudio();
     speakBotVoice('Micro scanning system initialized. Please look directly at the camera.');
 
     const modalHtml = `
@@ -1392,6 +1639,7 @@
               <span id="faChipCheek" class="qmaps-tele-chip">CHEEKBONE: WAIT</span>
               <span id="faChipLips" class="qmaps-tele-chip">LIPS: WAIT</span>
               <span id="faChipXray" class="qmaps-tele-chip">X-RAY BONE: STANDBY</span>
+              <span id="faChipVasc" class="qmaps-tele-chip">VASCULAR: WAIT</span>
               <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
             </div>
 
@@ -1426,6 +1674,7 @@
       videoEl.srcObject = stream;
       await videoEl.play();
     } catch (err) {
+      stopFaceScanAudio();
       playBiometricSfx('denied');
       speakBotVoice('Scan failed. Please adjust your position and try again.');
       statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
@@ -1442,9 +1691,10 @@
         if (previewScan.valid) {
           isFaceCurrentlyVisible = true;
           latestFaceScan = previewScan;
+          currentScanStage = 3;
+          currentResultColor = null;
           updateAutoZoomTarget(previewScan, videoEl);
           videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
-          drawBiometricLabOverlay(overlayCanvas, videoEl, previewScan, 3, null);
           setCameraDirectionCue('HIDE');
           setTelemetryChip('faChipBrow', 'is-locked', 'BROW: LOCKED');
           setTelemetryChip('faChipEyes', 'is-locked', 'EYES: LOCKED');
@@ -1452,12 +1702,15 @@
           setTelemetryChip('faChipCheek', 'is-locked', 'CHEEKBONE: LOCKED');
           setTelemetryChip('faChipLips', 'is-locked', 'LIPS: LOCKED');
           setTelemetryChip('faChipXray', 'is-locked', 'X-RAY BONE: LIVE');
+          setTelemetryChip('faChipVasc', 'is-locked', 'VASCULAR: FLOWING');
           if (!captureBtn.disabled) {
-            statusEl.textContent = 'FACE LOCKED // X-RAY ACTIVE — CLICK BUTTON TO ENROLL';
+            statusEl.textContent = 'FACE LOCKED // X-RAY & BLOOD FLOW ACTIVE — CLICK TO ENROLL';
           }
         } else {
           isFaceCurrentlyVisible = false;
           latestFaceScan = null;
+          currentScanStage = 0;
+          currentResultColor = null;
           updateAutoZoomTarget(null, videoEl);
           videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
           drawBiometricLabOverlay(overlayCanvas, videoEl, null, 0, null);
@@ -1475,7 +1728,7 @@
       captureBtn.textContent = '⏳ EXECUTING X-RAY MICRO SCAN...';
       playBiometricSfx('tick');
       videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
-      statusEl.textContent = 'CAPTURING CRANIAL BONE & LANDMARK VECTORS...';
+      statusEl.textContent = 'CAPTURING CRANIAL BONE, CORNEA & VASCULAR VECTORS...';
 
       const w = videoEl.videoWidth || 640;
       const h = videoEl.videoHeight || 480;
@@ -1491,6 +1744,8 @@
         if (!scan.valid) {
           isFaceCurrentlyVisible = false;
           latestFaceScan = null;
+          currentScanStage = 0;
+          currentResultColor = null;
           updateAutoZoomTarget(null, videoEl);
           videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
           playBiometricSfx('denied');
@@ -1510,17 +1765,20 @@
 
         isFaceCurrentlyVisible = true;
         latestFaceScan = scan;
+        currentScanStage = 3;
+        currentResultColor = '#34d399';
         updateAutoZoomTarget(scan, videoEl);
         setCameraDirectionCue('HIDE');
-        drawBiometricLabOverlay(overlayCanvas, videoEl, scan, 3, '#34d399');
         setTelemetryChip('faChipBrow', 'is-ok', 'BROW: OK');
         setTelemetryChip('faChipEyes', 'is-ok', 'EYES: OK');
         setTelemetryChip('faChipNose', 'is-ok', 'NOSE: OK');
         setTelemetryChip('faChipCheek', 'is-ok', 'CHEEKBONE: OK');
         setTelemetryChip('faChipLips', 'is-ok', 'LIPS: OK');
         setTelemetryChip('faChipXray', 'is-ok', 'X-RAY BONE: LOCKED');
+        setTelemetryChip('faChipVasc', 'is-ok', 'VASCULAR: OK');
 
         const photoBase64 = canvasEl.toDataURL('image/jpeg', 0.85);
+        stopFaceScanAudio();
         playBiometricSfx('granted');
         if (hudCircle) hudCircle.className = 'qmaps-hud-circle qmaps-hud-circle-enroll border-4 border-emerald-400 shadow-[0_0_52px_rgba(16,185,129,0.85)]';
         statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-300 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
@@ -1555,6 +1813,8 @@
       } catch (err) {
         isFaceCurrentlyVisible = false;
         latestFaceScan = null;
+        currentScanStage = 0;
+        currentResultColor = null;
         updateAutoZoomTarget(null, videoEl);
         videoEl.className = 'qmaps-video-normal w-full h-full object-cover scale-x-[-1]';
         playBiometricSfx('denied');
@@ -1568,14 +1828,14 @@
   };
 
   // =========================================================================
-  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL-FACE AUTO-ZOOM + 3D GLOBE + OSM)
+  // 4B. MODAL VERIFIKASI & LOGIN WAJAH (FULL-FACE AUTO-ZOOM + 80% MIN MATCH)
   // =========================================================================
   window.openQmapsFaceLoginModal = async function (optionalNik, onMatchedSuccess) {
     injectBiometricScannerStyles();
     stopFaceAuthCamera();
     const targetNik = String(optionalNik || '').trim();
 
-    playBiometricSfx('init');
+    startFaceScanAudio();
     speakBotVoice('Micro scanning system initialized. Please look directly at the camera.');
 
     const modalHtml = `
@@ -1588,7 +1848,7 @@
               <div class="w-3 h-3 rounded-full bg-sky-400 animate-ping"></div>
               <div>
                 <div class="text-sm sm:text-base font-black tracking-[0.22em] uppercase text-slate-100 font-mono">MICRO SCANNING SYSTEM</div>
-                <div class="text-[11px] text-sky-300 font-mono">${targetNik ? 'CHROMIUM X-RAY // TARGET NIK: ' + targetNik : 'CHROMIUM REACTOR & X-RAY SCANNER'}</div>
+                <div class="text-[11px] text-sky-300 font-mono">${targetNik ? 'CHROMIUM X-RAY // TARGET NIK: ' + targetNik + ' (MIN 80%)' : 'CHROMIUM REACTOR & X-RAY SCANNER (MIN 80%)'}</div>
               </div>
             </div>
             <button type="button" onclick="closeQmapsFaceAuthModal()" class="w-9 h-9 rounded-lg bg-white/10 hover:bg-rose-500 text-white text-sm font-bold cursor-pointer">✕</button>
@@ -1623,12 +1883,14 @@
             </div>
 
             <div class="qmaps-telemetry-strip">
+              <span id="faChipMatch" class="qmaps-tele-chip">MATCH: --%</span>
               <span id="faChipBrow" class="qmaps-tele-chip">BROW: WAIT</span>
               <span id="faChipEyes" class="qmaps-tele-chip">EYES: WAIT</span>
               <span id="faChipNose" class="qmaps-tele-chip">NOSE: WAIT</span>
               <span id="faChipCheek" class="qmaps-tele-chip">CHEEKBONE: WAIT</span>
               <span id="faChipLips" class="qmaps-tele-chip">LIPS: WAIT</span>
               <span id="faChipXray" class="qmaps-tele-chip">X-RAY BONE: STANDBY</span>
+              <span id="faChipVasc" class="qmaps-tele-chip">VASCULAR: WAIT</span>
               <span id="faChipLive" class="qmaps-tele-chip">LIVENESS: 0/1</span>
               <span id="faChipZoom" class="qmaps-tele-chip">ZOOM: 1.0x</span>
             </div>
@@ -1662,6 +1924,7 @@
       }
 
       if (targetNik && candidates.length === 0) {
+        stopFaceScanAudio();
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
         statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-rose-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
@@ -1676,6 +1939,7 @@
       }
 
       if (candidates.length === 0) {
+        stopFaceScanAudio();
         playBiometricSfx('denied');
         speakBotVoice('Face not recognized. Access denied.');
         statusEl.className = 'text-center text-base sm:text-lg font-bold font-mono text-amber-300 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
@@ -1716,6 +1980,7 @@
 
       const failScan = (msg, voiceMsg) => {
         scanLoopRunning = false;
+        stopFaceScanAudio();
         setCameraDirectionCue('HIDE');
         playBiometricSfx('denied');
         if (laserBeam) laserBeam.style.display = 'none';
@@ -1745,23 +2010,25 @@
           latestFaceScan = scan;
           updateAutoZoomTarget(scan, videoEl);
           scanStage = Math.min(3, scanStage + 1);
+          currentScanStage = scanStage;
+          currentResultColor = null;
 
           if (scanStage === 1) {
             setTelemetryChip('faChipBrow', 'is-locked', 'BROW: LOCKED');
-            setTelemetryChip('faChipEyes', 'is-locked', 'EYES: LOCKED');
+            setTelemetryChip('faChipEyes', 'is-locked', 'EYES: CORNEA LOCK');
             playBiometricSfx('lock');
           } else if (scanStage === 2) {
             videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
             setTelemetryChip('faChipNose', 'is-locked', 'NOSE: LOCKED');
             setTelemetryChip('faChipCheek', 'is-locked', 'CHEEKBONE: LOCKED');
+            setTelemetryChip('faChipVasc', 'is-locked', 'VASCULAR: FLOWING');
             playBiometricSfx('lock');
           } else {
             videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
             setTelemetryChip('faChipLips', 'is-locked', 'LIPS: LOCKED');
             setTelemetryChip('faChipXray', 'is-locked', 'X-RAY BONE: PENETRATING');
+            setTelemetryChip('faChipVasc', 'is-locked', 'VASCULAR: FLOWING');
           }
-
-          drawBiometricLabOverlay(overlayCanvas, videoEl, scan, scanStage, null);
 
           let bestMatch = null;
           let bestDist = 999;
@@ -1773,8 +2040,15 @@
             }
           }
 
-          if (bestMatch && bestDist <= MATCH_THRESHOLD) {
+          const similarityPct = computeSimilarityPercent(bestDist);
+          currentSimilarityPct = similarityPct;
+
+          if (bestMatch && similarityPct >= MIN_SIMILARITY_PERCENT) {
             matchedUser = bestMatch;
+            setTelemetryChip('faChipMatch', 'is-ok', `MATCH: ${similarityPct.toFixed(1)}%`);
+          } else {
+            matchedUser = null;
+            setTelemetryChip('faChipMatch', 'is-fail', `MATCH: ${similarityPct.toFixed(1)}%`);
           }
 
           if (matchedUser && scanStage >= 2 && !livenessPassed) {
@@ -1791,10 +2065,10 @@
             if (livenessBanner) {
               livenessBanner.style.display = 'inline-block';
               livenessBanner.className = 'qmaps-liveness-banner';
-              livenessBanner.textContent = activeChallenge.label;
+              livenessBanner.textContent = `${activeChallenge.label} (${similarityPct.toFixed(1)}%)`;
             }
             setCameraDirectionCue(activeChallenge.id);
-            statusEl.textContent = 'ANTI-SPOOFING ACTIVE // IKUTI ARAH PANAH & INSTRUKSI';
+            statusEl.textContent = `SIMILARITY ${similarityPct.toFixed(1)}% [MIN ${MIN_SIMILARITY_PERCENT}%] // IKUTI ARAH PANAH`;
 
             const mouthRatio = getMouthOpenRatio(scan.landmarks);
             const yaw = getMirroredYawOffset(scan.landmarks);
@@ -1820,7 +2094,7 @@
                 setCameraDirectionCue('HIDE');
                 if (livenessBanner) {
                   livenessBanner.className = 'qmaps-liveness-banner is-ok';
-                  livenessBanner.textContent = 'ANTI-SPOOF PASSED // VERIFIED';
+                  livenessBanner.textContent = `ANTI-SPOOF PASSED // MATCH ${similarityPct.toFixed(1)}%`;
                 }
               }
             }
@@ -1829,28 +2103,34 @@
             if (livenessBanner) {
               livenessBanner.style.display = 'inline-block';
               livenessBanner.className = 'qmaps-liveness-banner is-fail';
-              livenessBanner.textContent = 'SIGNATURE MISMATCH // CHECKING...';
+              livenessBanner.textContent = `MATCH ${similarityPct.toFixed(1)}% < ${MIN_SIMILARITY_PERCENT}% // CHECKING...`;
             }
+            statusEl.textContent = `KEMIRIPAN ${similarityPct.toFixed(1)}% — MINIMUM VALID ${MIN_SIMILARITY_PERCENT}%`;
             emptyFrames++;
             if (emptyFrames >= 12) {
+              currentResultColor = '#fb7185';
               drawBiometricLabOverlay(overlayCanvas, videoEl, scan, 3, '#fb7185');
-              failScan('ACCESS DENIED // CRANIAL SIGNATURE MISMATCH', 'Face not recognized. Access denied.');
+              failScan(`ACCESS DENIED // MATCH ${similarityPct.toFixed(1)}% (MIN ${MIN_SIMILARITY_PERCENT}%)`, 'Face not recognized. Access denied.');
               return;
             }
           }
 
           if (matchedUser && livenessPassed && scanStage >= 3) {
             scanLoopRunning = false;
+            stopFaceScanAudio();
             setCameraDirectionCue('HIDE');
+            currentResultColor = '#34d399';
             videoEl.className = 'qmaps-video-xray w-full h-full object-cover scale-x-[-1]';
             drawBiometricLabOverlay(overlayCanvas, videoEl, scan, 3, '#34d399');
 
+            setTelemetryChip('faChipMatch', 'is-ok', `MATCH: ${similarityPct.toFixed(1)}%`);
             setTelemetryChip('faChipBrow', 'is-ok', 'BROW: OK');
             setTelemetryChip('faChipEyes', 'is-ok', 'EYES: OK');
             setTelemetryChip('faChipNose', 'is-ok', 'NOSE: OK');
             setTelemetryChip('faChipCheek', 'is-ok', 'CHEEKBONE: OK');
             setTelemetryChip('faChipLips', 'is-ok', 'LIPS: OK');
             setTelemetryChip('faChipXray', 'is-ok', 'X-RAY BONE: MATCH');
+            setTelemetryChip('faChipVasc', 'is-ok', 'VASCULAR: OK');
             setTelemetryChip('faChipLive', 'is-ok', 'LIVENESS: OK');
 
             playBiometricSfx('granted');
@@ -1859,7 +2139,7 @@
               hudCircle.className = 'qmaps-hud-circle border-4 border-emerald-400 shadow-[0_0_58px_rgba(16,185,129,0.85)]';
             }
             statusEl.className = 'text-center text-base sm:text-lg font-extrabold font-mono text-emerald-400 min-h-[28px] flex items-center justify-center px-3 max-w-2xl';
-            statusEl.textContent = 'ACCESS GRANTED // CRANIAL BONE & LIVENESS VERIFIED';
+            statusEl.textContent = `ACCESS GRANTED // MATCH ${similarityPct.toFixed(1)}% VERIFIED`;
 
             await speakBotVoice('Your credentials have been verified. Access granted.');
 
@@ -1870,6 +2150,8 @@
         } else {
           isFaceCurrentlyVisible = false;
           latestFaceScan = null;
+          currentScanStage = 0;
+          currentResultColor = null;
           updateAutoZoomTarget(null, videoEl);
           drawBiometricLabOverlay(overlayCanvas, videoEl, null, 0, null);
           resetTelemetryChips();
@@ -1890,6 +2172,7 @@
 
       setTimeout(runScan, 450);
     } catch (err) {
+      stopFaceScanAudio();
       isFaceCurrentlyVisible = false;
       updateAutoZoomTarget(null, videoEl);
       setCameraDirectionCue('HIDE');

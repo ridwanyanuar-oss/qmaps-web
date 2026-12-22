@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612220932" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612221640" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612220932" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612221640" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -67,7 +67,7 @@
       transition: opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1), transform 1.8s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    /* Overlay Listrik dari Logo Q sampai angka 7 di 2027 */
+    /* Overlay Listrik Cacing Biru-Putih-Oranye Q -> 2027 -> Reverse -> Q */
     .qmaps-logo-spark-wrap {
       position: relative;
       display: inline-flex;
@@ -124,10 +124,12 @@
       font-family: 'Courier New', Courier, monospace;
       font-size: 7.5px;
       font-weight: 700;
-      letter-spacing: 0.14em;
-      color: #e2e8f0;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
       line-height: 1;
+      display: block;
+      margin: 0;
+      padding: 0;
     }
     @media (min-width: 768px) {
       .ry-cube-label {
@@ -229,7 +231,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612220932');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612221640');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -258,7 +260,7 @@
 
       <div class="text-white px-2 sm:px-4 pt-2 md:pt-2.5 pb-4 relative overflow-visible w-full">
         <div class="w-full flex items-center justify-between gap-2">
-          <!-- LOGO Q-MAPS DENGAN LISTRIK MENYAMBAR SAMPAI ANGKA 7 DI 2027 -->
+          <!-- LOGO Q-MAPS DENGAN LISTRIK CACING BIRU-PUTIH-ORANGE: Q -> 2027 -> REVERSE -> Q -->
           <div class="min-w-0 flex-1 flex items-center justify-start">
             <div class="qmaps-logo-spark-wrap -ml-1">
               <img id="qmapsPortalLogoImg" src="qmapsportal.png" alt="Q-MAPS PORTAL 2027" class="h-11 sm:h-16 md:h-20 max-w-full w-auto object-contain object-left select-none drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]" />
@@ -266,16 +268,16 @@
             </div>
           </div>
 
-          <!-- POWERED BY PAS DI ATAS RY-CUBE (TAJAM + COURIER NEW KECIL + LISTRIK DARI TENGAH) -->
+          <!-- POWERED BY & RY-CUBE: COURIER NEW, UKURAN SAMA, BERDEMPET ATAS-BAWAH -->
           <div class="flex items-center gap-2 sm:gap-2.5 md:gap-3.5 shrink-0 select-none">
-            <div class="hidden sm:flex flex-col items-center leading-none text-center drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
-              <span class="text-[7.5px] md:text-[9px] font-bold tracking-[0.16em] text-sky-200 uppercase mb-0">POWERED BY</span>
-              <div class="flex items-center gap-1.5 -mt-0.5">
-                <span class="ry-cube-wrap">
-                  <canvas id="ryCubeElectricCanvas" class="ry-cube-electric-canvas" aria-hidden="true"></canvas>
-                  <img id="ryCubeSpinner" src="assets/ry-cube.png" alt="RY-CUBE" class="ry-cube-spinner" />
-                </span>
-                <span class="ry-cube-label">RY-CUBE</span>
+            <div class="hidden sm:flex items-center gap-1.5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
+              <span class="ry-cube-wrap">
+                <canvas id="ryCubeElectricCanvas" class="ry-cube-electric-canvas" aria-hidden="true"></canvas>
+                <img id="ryCubeSpinner" src="assets/ry-cube.png" alt="RY-CUBE" class="ry-cube-spinner" />
+              </span>
+              <div class="flex flex-col items-start justify-center leading-none gap-[1px]">
+                <span class="ry-cube-label text-sky-200">POWERED BY</span>
+                <span class="ry-cube-label text-slate-200">RY-CUBE</span>
               </div>
             </div>
             <img src="logo-ktng.png" alt="KT&G TSPM" class="h-8 sm:h-11 md:h-14 w-auto object-contain shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]" />
@@ -855,7 +857,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612220932');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612221640');
       window.openProfileCameraModal();
     };
 
@@ -982,7 +984,7 @@
       });
 
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612220932');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221640');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         } else {
@@ -1086,7 +1088,7 @@
     let lastSpokenInvalidNik = '';
 
     async function loadBiometricModules() {
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612220932');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612221640');
     }
 
     function speakCredentialInvalid() {
@@ -1272,8 +1274,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220932'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612220932')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221640'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612221640')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1314,15 +1316,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220932'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612220932'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612220932'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612220932')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221640'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612221640'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612221640'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612221640')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612220932');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612220932');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612221640');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612221640');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1427,14 +1429,14 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612220932');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612221640');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
 
       // Preload model AI wajah di background agar scanning awal instan
       setTimeout(() => {
-        window.loadExternalScriptOnce('js/face-auth.js?v=202612220932')
+        window.loadExternalScriptOnce('js/face-auth.js?v=202612221640')
           .then(() => window.initQmapsFaceModels?.())
           .catch(() => {});
       }, 2500);
@@ -1471,38 +1473,44 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612220932'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612220932'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221640'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612221640'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612220932'),
-        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612220932')
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612221640'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612221640')
       ]);
       window.__spatialOpenStyleImpl?.();
     };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612220932').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612221640').catch(() => {}));
     }
   </script>
 
   <!-- ===================================================================== -->
-  <!-- LISTRIK MENYAMBAR DARI LOGO Q SAMPAI ANGKA 7 DI 2027                  -->
+  <!-- LISTRIK CACING BIRU-PUTIH-ORANGE: Q -> 2027 -> REVERSE -> Q (LOOP)    -->
   <!-- ===================================================================== -->
   <script>
-    (function setupQmapsLogoElectricDash() {
+    (function setupQmapsLogoElectricWorm() {
       const img = document.getElementById('qmapsPortalLogoImg');
       const canvas = document.getElementById('qmapsLogoSparkCanvas');
       if (!img || !canvas) return;
 
-      // Dari tepi kanan huruf Q sampai tepat di angka 7 pada 2027
-      const GAP_START_PCT = 0.165;
-      const GAP_END_PCT   = 0.975;
-      const GAP_MID_Y_PCT = 0.50;
-
       const ctx = canvas.getContext('2d');
-      let arcs = [];
-      let nextBoltAt = 0;
+      let normPath = [];        // Titik path ternormalisasi (0..1) mengelilingi tiap huruf
+      let burstParticles = [];  // Percikan biru-putih-oranye saat finish di angka 7 / Q
+      let lastWidth = 0;
+      let lastHeight = 0;
+
+      // Kecepatan & arah animasi
+      const TRAVEL_DURATION_MS = 6500; // waktu tempuh pelan Q -> 2027 (6.5 detik)
+      const PAUSE_BURST_MS = 550;      // jeda ledakan cahaya di angka 7 & Q
+      const TAIL_POINTS = 26;          // panjang ekor "cacing" listrik
+      let progress = 0;                // 0 = Q, 1 = angka 7 di 2027
+      let direction = 1;               // 1 = maju (Q->7), -1 = reverse (7->Q)
+      let pauseUntil = 0;
+      let lastTs = 0;
 
       function isLoginScreenActive() {
         const el = document.getElementById('loginScreen');
@@ -1511,90 +1519,257 @@
         return !el.classList.contains('hidden') && style.display !== 'none' && style.visibility !== 'hidden';
       }
 
+      // Bentuk path mengelilingi tiap kotak huruf satu per satu (seperti cacing)
+      function buildLoopPathFromBoxes(boxes) {
+        const pts = [];
+        boxes.forEach((b) => {
+          const padX = Math.max(0.004, (b.x2 - b.x1) * 0.08);
+          const padY = Math.max(0.03, (b.y2 - b.y1) * 0.08);
+          const x1 = Math.max(0.005, b.x1 - padX);
+          const x2 = Math.min(0.995, b.x2 + padX);
+          const y1 = Math.max(0.04, b.y1 - padY);
+          const y2 = Math.min(0.96, b.y2 + padY);
+          const stepsX = Math.max(4, Math.round((x2 - x1) * 80));
+          const stepsY = Math.max(4, Math.round((y2 - y1) * 24));
+
+          // Kiri bawah -> kiri atas -> kanan atas -> kanan bawah -> bawah balik kiri -> kanan bawah (lanjut ke huruf berikutnya)
+          for (let i = 0; i <= stepsY; i++) pts.push({ x: x1, y: y2 - (y2 - y1) * (i / stepsY) });
+          for (let i = 1; i <= stepsX; i++) pts.push({ x: x1 + (x2 - x1) * (i / stepsX), y: y1 });
+          for (let i = 1; i <= stepsY; i++) pts.push({ x: x2, y: y1 + (y2 - y1) * (i / stepsY) });
+          for (let i = 1; i <= stepsX; i++) pts.push({ x: x2 - (x2 - x1) * (i / stepsX), y: y2 });
+          for (let i = 1; i <= Math.ceil(stepsX * 0.6); i++) {
+            pts.push({ x: x1 + (x2 - x1) * (i / stepsX), y: y2 });
+          }
+        });
+        return pts;
+      }
+
+      // Ekstrak bounding box tiap huruf langsung dari piksel qmapsportal.png
+      function extractGlyphPathFromImage() {
+        try {
+          const nw = img.naturalWidth;
+          const nh = img.naturalHeight;
+          if (!nw || !nh) return null;
+
+          const sampleW = 320;
+          const sampleH = Math.max(48, Math.round((nh / nw) * sampleW));
+          const off = document.createElement('canvas');
+          off.width = sampleW;
+          off.height = sampleH;
+          const octx = off.getContext('2d', { willReadFrequently: true });
+          octx.drawImage(img, 0, 0, sampleW, sampleH);
+          const data = octx.getImageData(0, 0, sampleW, sampleH).data;
+
+          // Deteksi kolom yang berisi piksel huruf
+          const colHasInk = new Array(sampleW).fill(false);
+          const colMinY = new Array(sampleW).fill(sampleH);
+          const colMaxY = new Array(sampleW).fill(0);
+
+          for (let x = 0; x < sampleW; x++) {
+            for (let y = 0; y < sampleH; y++) {
+              const idx = (y * sampleW + x) * 4;
+              const a = data[idx + 3];
+              const lum = data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114;
+              if (a > 40 && lum > 25) {
+                colHasInk[x] = true;
+                if (y < colMinY[x]) colMinY[x] = y;
+                if (y > colMaxY[x]) colMaxY[x] = y;
+              }
+            }
+          }
+
+          // Kelompokkan kolom yang bersebelahan menjadi kotak huruf
+          const boxes = [];
+          let inGlyph = false;
+          let sx = 0, minY = sampleH, maxY = 0;
+
+          for (let x = 0; x < sampleW; x++) {
+            if (colHasInk[x]) {
+              if (!inGlyph) { inGlyph = true; sx = x; minY = sampleH; maxY = 0; }
+              if (colMinY[x] < minY) minY = colMinY[x];
+              if (colMaxY[x] > maxY) maxY = colMaxY[x];
+            } else if (inGlyph) {
+              inGlyph = false;
+              if (x - sx >= 2 && maxY - minY >= 4) {
+                boxes.push({
+                  x1: sx / sampleW,
+                  x2: (x - 1) / sampleW,
+                  y1: minY / sampleH,
+                  y2: maxY / sampleH
+                });
+              }
+            }
+          }
+          if (inGlyph && sampleW - sx >= 2) {
+            boxes.push({ x1: sx / sampleW, x2: 1, y1: minY / sampleH, y2: maxY / sampleH });
+          }
+
+          if (boxes.length >= 3) {
+            return buildLoopPathFromBoxes(boxes);
+          }
+        } catch (_) {}
+
+        // Fallback jika gambar tidak bisa dibaca pikselnya
+        const fallbackBoxes = [];
+        const slots = [
+          [0.02, 0.14], [0.22, 0.28], [0.29, 0.35], [0.36, 0.41], [0.42, 0.47],
+          [0.50, 0.55], [0.56, 0.61], [0.62, 0.67], [0.68, 0.73], [0.74, 0.79],
+          [0.80, 0.84], [0.87, 0.90], [0.905, 0.935], [0.94, 0.975]
+        ];
+        slots.forEach(([x1, x2]) => fallbackBoxes.push({ x1, x2, y1: 0.22, y2: 0.78 }));
+        return buildLoopPathFromBoxes(fallbackBoxes);
+      }
+
+      function ensurePathReady() {
+        if (normPath.length > 0) return;
+        const p = extractGlyphPathFromImage();
+        if (p && p.length > 10) normPath = p;
+      }
+
       function syncSize() {
         const rect = img.getBoundingClientRect();
         if (rect.width < 10 || rect.height < 10) return null;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const tw = Math.floor(rect.width * dpr);
         const th = Math.floor(rect.height * dpr);
-        if (canvas.width !== tw || canvas.height !== th) {
+        if (canvas.width !== tw || canvas.height !== th || rect.width !== lastWidth || rect.height !== lastHeight) {
           canvas.width = tw;
           canvas.height = th;
+          lastWidth = rect.width;
+          lastHeight = rect.height;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         }
         return rect;
       }
 
-      function spawnDashBolt(w, h) {
-        const x1 = w * GAP_START_PCT;
-        const x2 = w * GAP_END_PCT;
-        const midY = h * GAP_MID_Y_PCT;
-        const segments = 16;
-        const pts = [];
-
-        for (let i = 0; i <= segments; i++) {
-          const t = i / segments;
-          const x = x1 + (x2 - x1) * t;
-          const jitter = (i === 0 || i === segments) ? 0 : (Math.random() - 0.5) * (h * 0.22);
-          pts.push({ x, y: midY + jitter });
+      function spawnEndBurst(x, y, isStrong) {
+        const count = isStrong ? 22 : 12;
+        const palette = ['#38bdf8', '#7dd3fc', '#ffffff', '#fb923c', '#f97316'];
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = (isStrong ? 1.4 : 0.8) + Math.random() * (isStrong ? 2.6 : 1.5);
+          burstParticles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 1.0,
+            decay: 0.032 + Math.random() * 0.025,
+            size: 1.2 + Math.random() * (isStrong ? 2.4 : 1.6),
+            color: palette[Math.floor(Math.random() * palette.length)]
+          });
         }
-
-        arcs.push({
-          pts,
-          life: 1.0,
-          decay: 0.065 + Math.random() * 0.035,
-          width: 1.15 + Math.random() * 0.75,
-          color: Math.random() > 0.3 ? '#7dd3fc' : '#ffffff'
-        });
       }
 
-      function render(now) {
+      function render(ts) {
         if (!isLoginScreenActive()) {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-          setTimeout(() => requestAnimationFrame(render), 500);
+          lastTs = ts;
+          setTimeout(() => requestAnimationFrame(render), 450);
           return;
         }
 
+        const dt = lastTs ? Math.min(60, ts - lastTs) : 16;
+        lastTs = ts;
+
         const rect = syncSize();
-        if (rect) {
-          if (now >= nextBoltAt) {
-            spawnDashBolt(rect.width, rect.height);
-            nextBoltAt = now + 320 + Math.random() * 480;
+        ensurePathReady();
+
+        if (rect && normPath.length > 4) {
+          const w = rect.width;
+          const h = rect.height;
+          ctx.clearRect(0, 0, w, h);
+
+          // Update progress maju / reverse
+          if (ts >= pauseUntil) {
+            progress += (dt / TRAVEL_DURATION_MS) * direction;
+            if (progress >= 1) {
+              progress = 1;
+              direction = -1;
+              pauseUntil = ts + PAUSE_BURST_MS;
+              const endPt = normPath[normPath.length - 1];
+              spawnEndBurst(endPt.x * w, endPt.y * h, true); // Flash biru-putih-oranye di angka 7
+            } else if (progress <= 0) {
+              progress = 0;
+              direction = 1;
+              pauseUntil = ts + PAUSE_BURST_MS;
+              const startPt = normPath[0];
+              spawnEndBurst(startPt.x * w, startPt.y * h, false); // Flash kecil di Q
+            }
           }
 
-          ctx.clearRect(0, 0, rect.width, rect.height);
+          // Ambil ekor cacing listrik di belakang posisi head
+          const headIdx = Math.round(progress * (normPath.length - 1));
+          const wormPts = [];
+          for (let i = 0; i < TAIL_POINTS; i++) {
+            const idx = headIdx - i * direction;
+            if (idx < 0 || idx >= normPath.length) break;
+            const p = normPath[idx];
+            const jAmp = i === 0 ? 0.6 : Math.min(2.0, 0.7 + i * 0.05);
+            wormPts.push({
+              x: p.x * w + (Math.random() - 0.5) * jAmp,
+              y: p.y * h + (Math.random() - 0.5) * jAmp
+            });
+          }
 
-          for (let i = arcs.length - 1; i >= 0; i--) {
-            const a = arcs[i];
-            a.life -= a.decay;
-            if (a.life <= 0) {
-              arcs.splice(i, 1);
+          if (wormPts.length >= 2) {
+            const drawPolyline = (color, lineW, blur, alpha) => {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              ctx.strokeStyle = color;
+              ctx.lineWidth = lineW;
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              ctx.shadowColor = color;
+              ctx.shadowBlur = blur;
+              ctx.beginPath();
+              wormPts.forEach((pt, i) => {
+                if (i === 0) ctx.moveTo(pt.x, pt.y);
+                else ctx.lineTo(pt.x, pt.y);
+              });
+              ctx.stroke();
+              ctx.restore();
+            };
+
+            // Layer warna listrik: Biru (outer) -> Oranye (mid) -> Putih (core)
+            drawPolyline('#38bdf8', 3.4, 14, 0.78);
+            drawPolyline('#fb923c', 2.0, 9,  0.82);
+            drawPolyline('#ffffff', 0.95, 4, 0.96);
+
+            // Titik kepala cacing bercahaya
+            const head = wormPts[0];
+            ctx.save();
+            const g = ctx.createRadialGradient(head.x, head.y, 0.5, head.x, head.y, 9);
+            g.addColorStop(0, '#ffffff');
+            g.addColorStop(0.4, 'rgba(251, 146, 60, 0.85)');
+            g.addColorStop(0.75, 'rgba(56, 189, 248, 0.55)');
+            g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(head.x, head.y, 9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Update & gambar percikan ledakan biru-putih-oranye
+          for (let i = burstParticles.length - 1; i >= 0; i--) {
+            const p = burstParticles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vx *= 0.94;
+            p.vy *= 0.94;
+            p.life -= p.decay;
+            if (p.life <= 0) {
+              burstParticles.splice(i, 1);
               continue;
             }
-
             ctx.save();
-            ctx.globalAlpha = Math.max(0, a.life);
-            ctx.strokeStyle = a.color;
-            ctx.lineWidth = a.width;
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            ctx.shadowColor = '#38bdf8';
-            ctx.shadowBlur = 9;
-
+            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.fillStyle = p.color;
+            ctx.shadowColor = p.color;
+            ctx.shadowBlur = 10;
             ctx.beginPath();
-            a.pts.forEach((pt, idx) => {
-              if (idx === 0) ctx.moveTo(pt.x, pt.y);
-              else ctx.lineTo(pt.x, pt.y);
-            });
-            ctx.stroke();
-
-            // Titik kilat di pangkal Q dan ujung angka 7 pada 2027
-            const start = a.pts[0];
-            const end = a.pts[a.pts.length - 1];
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(start.x, start.y, 1.5 * a.life, 0, Math.PI * 2);
-            ctx.arc(end.x, end.y, 2.0 * a.life, 0, Math.PI * 2);
+            ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }
@@ -1602,6 +1777,9 @@
 
         requestAnimationFrame(render);
       }
+
+      if (img.complete) ensurePathReady();
+      else img.addEventListener('load', ensurePathReady, { once: true });
 
       window.addEventListener('resize', syncSize);
       requestAnimationFrame(render);

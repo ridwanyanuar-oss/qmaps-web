@@ -1,6 +1,7 @@
 // =========================================================================
 // QMAPS MODULE: MICRO SCANNING SYSTEM (REAL X-RAY SKULL + CLOUDFLARE D1)
 // + DUAL X-RAY PROJECTION: FRONT VIEW <-> SIDE VIEW (AUTO-CROSSFADE & FLIP)
+// + CALIBRATED 1:1 OVERLAY MAPPING (OBJECT-COVER + MIRROR SYNC)
 // + HALF-FULLSCREEN 3D GLOBE (SPIN-TO-LOCK) & DARK OSM STREET ZOOM (FLY-IN)
 // + BIOMETRICS: DISTANCE, SYMMETRY, BLINK RATE, EYEWEAR, SHARPNESS, GLARE
 // + VISUAL HUD: 3D FACE MESH, RADAR SWEEP, DNA HELIX, SHA-FACE, TERMINAL LOG
@@ -26,6 +27,20 @@
   const AUTO_ZOOM_MAX = 3.5;
   const TARGET_FULLFACE_RATIO = 0.82;
   const ZOOM_LERP = 0.16;
+
+  // Konstanta kalibrasi cepat posisi X-Ray & reticle (ubah jika perlu sedikit geser)
+  const XRAY_CAL = {
+    frontW: 1.72,      // lebar tengkorak depan (relatif lebar wajah)
+    frontH: 2.38,      // tinggi tengkorak depan (relatif jarak mata -> dagu)
+    frontEyeY: 0.455,  // posisi vertikal rongga mata di file xray-skull-front.png (0..1)
+    sideW: 2.05,       // lebar tengkorak samping
+    sideH: 2.40,       // tinggi tengkorak samping
+    sideEyeX: 0.40,    // posisi horizontal mata di file xray-skull-side.png (0..1)
+    sideEyeY: 0.46,    // posisi vertikal mata di file xray-skull-side.png (0..1)
+    eyeOffsetY: 0,     // geser bola mata (+ ke bawah, - ke atas)
+    noseOffsetY: 0,    // geser reticle hidung
+    lipOffsetY: 0      // geser reticle bibir
+  };
 
   // Dua aset X-Ray di folder assets/: Depan & Samping (kanan di-flip otomatis)
   const XRAY_FRONT_IMG_URL = 'assets/xray-skull-front.png';
@@ -1803,35 +1818,50 @@
 
   function drawBiometricLabOverlay(overlayCanvas, videoEl, scan, stage, resultColor, nowTs) {
     if (!overlayCanvas || !videoEl) return;
+
     const vw = videoEl.videoWidth || 640;
     const vh = videoEl.videoHeight || 480;
-    if (overlayCanvas.width !== vw || overlayCanvas.height !== vh) {
-      overlayCanvas.width = vw;
-      overlayCanvas.height = vh;
+    const hudCircle = document.getElementById('faHudCircle');
+    const cw = hudCircle?.clientWidth || vw;
+    const ch = hudCircle?.clientHeight || vh;
+
+    // Resolusi internal canvas 1:1 mengikuti ukuran tampil lingkaran
+    if (overlayCanvas.width !== cw || overlayCanvas.height !== ch) {
+      overlayCanvas.width = cw;
+      overlayCanvas.height = ch;
     }
 
     const ctx = overlayCanvas.getContext('2d');
-    ctx.clearRect(0, 0, vw, vh);
+    ctx.clearRect(0, 0, cw, ch);
 
     if (!scan || !scan.valid || !Array.isArray(scan.landmarks) || scan.landmarks.length < 68) {
       return;
     }
 
+    // Pemetaan koordinat 1:1 mengikuti object-cover + mirror (scale-x-[-1])
+    const coverScale = Math.max(cw / vw, ch / vh);
+    const offsetX = (cw - vw * coverScale) / 2;
+    const offsetY = (ch - vh * coverScale) / 2;
+    const mapPt = (p) => ({
+      x: (vw - p.x) * coverScale + offsetX,
+      y: p.y * coverScale + offsetY
+    });
+
     const timeSec = (nowTs || performance.now()) * 0.001;
-    const pts = scan.landmarks.map(p => ({ x: vw - p.x, y: p.y }));
+    const pts = scan.landmarks.map(mapPt);
     const accent = resultColor || '#38bdf8';
     const boneBright = resultColor ? '#d1fae5' : '#e0f2fe';
 
     const eyeLPts = [pts[36], pts[37], pts[38], pts[39], pts[40], pts[41]];
     const eyeRPts = [pts[42], pts[43], pts[44], pts[45], pts[46], pts[47]];
-    const eyeL = avgPoint(pts, [36,37,38,39,40,41]);
-    const eyeR = avgPoint(pts, [42,43,44,45,46,47]);
-    const browC = avgPoint(pts, [20,21,22,23]);
+    const eyeL = avgPoint(pts, [36, 37, 38, 39, 40, 41]);
+    const eyeR = avgPoint(pts, [42, 43, 44, 45, 46, 47]);
+    const browC = avgPoint(pts, [20, 21, 22, 23]);
     const chin = pts[8];
     const noseTip = pts[30];
-    const cheekL = avgPoint(pts, [1,2,3,31]);
-    const cheekR = avgPoint(pts, [13,14,15,35]);
-    const lipC = avgPoint(pts, [51,57,62,66]);
+    const cheekL = avgPoint(pts, [1, 2, 3, 31]);
+    const cheekR = avgPoint(pts, [13, 14, 15, 35]);
+    const lipC = avgPoint(pts, [51, 57, 62, 66]);
     const faceW = Math.hypot(pts[16].x - pts[0].x, pts[16].y - pts[0].y);
 
     // 1. Face Mesh 3D Wireframe Halus
@@ -1846,45 +1876,40 @@
       const eyeToChin = Math.hypot(chin.x - midX, chin.y - midY);
       const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
 
-      // Hitung sudut yaw (- = menoleh kiri, + = menoleh kanan)
       const rawYaw = getMirroredYawOffset(scan.landmarks);
-      const YAW_START = 0.065; // mulai crossfade ke tampak samping
-      const YAW_FULL  = 0.145; // 100% tampak samping
-
+      const YAW_START = 0.065;
+      const YAW_FULL  = 0.145;
       const absYaw = Math.abs(rawYaw);
       const targetBlend = absYaw <= YAW_START
         ? 0
         : Math.min(1, (absYaw - YAW_START) / (YAW_FULL - YAW_START));
 
       xraySideBlend += (targetBlend - xraySideBlend) * 0.18;
-      if (absYaw > 0.04) {
-        xraySideDir = rawYaw >= 0 ? 1 : -1;
-      }
+      if (absYaw > 0.04) xraySideDir = rawYaw >= 0 ? 1 : -1;
 
       const baseFilter = resultColor
         ? 'brightness(1.08) contrast(1.22) hue-rotate(95deg) saturate(1.4)'
         : 'brightness(1.08) contrast(1.28)';
-
       const maxAlpha = stage >= 3 ? 0.56 : 0.36;
 
       // A. Layer X-Ray DEPAN (assets/xray-skull-front.png)
       if (xrayFrontReady && xraySideBlend < 0.98) {
-        const frontW = faceW * 1.85;
-        const frontH = eyeToChin * 2.55;
+        const fw = faceW * XRAY_CAL.frontW;
+        const fh = eyeToChin * XRAY_CAL.frontH;
         ctx.save();
         ctx.translate(midX, midY);
         ctx.rotate(angle);
         ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = maxAlpha * (1 - xraySideBlend);
         ctx.filter = baseFilter;
-        ctx.drawImage(xrayFrontImg, -frontW / 2, -frontH * 0.44, frontW, frontH);
+        ctx.drawImage(xrayFrontImg, -fw / 2, -fh * XRAY_CAL.frontEyeY, fw, fh);
         ctx.restore();
       }
 
       // B. Layer X-Ray SAMPING (assets/xray-skull-side.png, auto-flip untuk hadap kanan)
       if (xraySideReady && xraySideBlend > 0.02) {
-        const sideW = faceW * 2.15;
-        const sideH = eyeToChin * 2.55;
+        const sw = faceW * XRAY_CAL.sideW;
+        const sh = eyeToChin * XRAY_CAL.sideH;
         ctx.save();
         ctx.translate(midX, midY);
         ctx.rotate(angle * 0.5);
@@ -1892,7 +1917,7 @@
         ctx.globalCompositeOperation = 'screen';
         ctx.globalAlpha = maxAlpha * xraySideBlend;
         ctx.filter = baseFilter;
-        ctx.drawImage(xraySideImg, -sideW * 0.48, -sideH * 0.44, sideW, sideH);
+        ctx.drawImage(xraySideImg, -sw * XRAY_CAL.sideEyeX, -sh * XRAY_CAL.sideEyeY, sw, sh);
         ctx.restore();
       }
     }
@@ -1902,25 +1927,25 @@
       drawVascularBloodFlowXray(ctx, pts, timeSec, faceW);
     }
 
-    // 4. Bola mata & kornea
+    // 4. Bola mata & kornea (mengikuti tepat posisi landmark mata asli)
     if (stage >= 1) {
-      drawEyeballAndCorneaXray(ctx, eyeL, eyeLPts, accent, timeSec);
-      drawEyeballAndCorneaXray(ctx, eyeR, eyeRPts, accent, timeSec);
+      if (eyeL) drawEyeballAndCorneaXray(ctx, { x: eyeL.x, y: eyeL.y + XRAY_CAL.eyeOffsetY }, eyeLPts, accent, timeSec);
+      if (eyeR) drawEyeballAndCorneaXray(ctx, { x: eyeR.x, y: eyeR.y + XRAY_CAL.eyeOffsetY }, eyeRPts, accent, timeSec);
     }
 
     // 5. Target Reticles
     if (stage >= 1) {
-      drawPolyline(ctx, pts, [17,18,19,20,21], accent, 1.3);
-      drawPolyline(ctx, pts, [22,23,24,25,26], accent, 1.3);
-      if (browC) drawTargetReticle(ctx, browC.x, browC.y - 5, 7, boneBright, 'BROW');
+      drawPolyline(ctx, pts, [17, 18, 19, 20, 21], accent, 1.3);
+      drawPolyline(ctx, pts, [22, 23, 24, 25, 26], accent, 1.3);
+      if (browC) drawTargetReticle(ctx, browC.x, browC.y - 4, 7, boneBright, 'BROW');
     }
     if (stage >= 2) {
-      if (noseTip) drawTargetReticle(ctx, noseTip.x, noseTip.y, 9, accent, 'NOSE');
+      if (noseTip) drawTargetReticle(ctx, noseTip.x, noseTip.y + XRAY_CAL.noseOffsetY, 9, accent, 'NOSE');
       if (cheekL) drawTargetReticle(ctx, cheekL.x, cheekL.y, 8, boneBright, 'CHEEK-L');
       if (cheekR) drawTargetReticle(ctx, cheekR.x, cheekR.y, 8, boneBright, 'CHEEK-R');
     }
     if (stage >= 3 && lipC) {
-      drawTargetReticle(ctx, lipC.x, lipC.y, 11, accent, 'LIPS');
+      drawTargetReticle(ctx, lipC.x, lipC.y + XRAY_CAL.lipOffsetY, 11, accent, 'LIPS');
     }
 
     // 6. Titik mikro 68 landmark
@@ -2130,7 +2155,7 @@
             <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-circle-enroll qmaps-hud-ring-active">
               <div id="faZoomStage" class="qmaps-zoom-stage">
                 <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
-                <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full object-cover z-20"></canvas>
+                <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full z-20"></canvas>
               </div>
               <canvas id="faCanvasEl" class="hidden w-full h-full object-cover"></canvas>
               <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
@@ -2372,7 +2397,7 @@
             <div id="faHudCircle" class="qmaps-hud-circle qmaps-hud-ring-active">
               <div id="faZoomStage" class="qmaps-zoom-stage">
                 <video id="faVideoEl" autoplay playsinline muted class="qmaps-video-normal w-full h-full object-cover scale-x-[-1]"></video>
-                <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full object-cover z-20"></canvas>
+                <canvas id="faOverlayCanvas" class="pointer-events-none absolute inset-0 w-full h-full z-20"></canvas>
               </div>
               <div class="qmaps-scan-grid pointer-events-none absolute inset-0 z-10"></div>
               <div class="qmaps-scanlines pointer-events-none absolute inset-0 z-10"></div>

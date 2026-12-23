@@ -5,11 +5,15 @@ const CORE_ASSETS = [
   'index.html',
   'css/tailwind.min.css?v=202612231312',
   'css/qmaps-theme.css?v=202612231312',
-  'js/spatial-gis.js?v=202612231312',
+  'js/dashboard-shell.js?v=202612231312',
   'js/org-system.js?v=202612231312',
+  'js/org-system-styles.js?v=202612231312',
+  'js/org-chart-view.js?v=202612231312',
+  'js/spatial-gis.js?v=202612231312',
   'js/earth-intro.js?v=202612231312',
   'qmapsportal.png',
   'logo-ktng.png',
+  'assets/holo-click.mp3',
   'transform.mp3',
   'boot-whoosh.mp3'
 ];
@@ -41,17 +45,17 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Jangan pernah men-cache panggilan API live atau Google Apps Script
+  // Jangan pernah men-cache panggilan API live Cloudflare D1 atau layanan routing eksternal
   if (
     url.pathname.startsWith('/api/') ||
-    url.hostname.includes('script.google.com') ||
     url.hostname.includes('nominatim.openstreetmap.org') ||
     url.hostname.includes('router.project-osrm.org')
   ) {
     return;
   }
 
-  // Untuk file aplikasi (HTML, CSS, JS, Logo): langsung buka dari cache lokal (0ms) lalu perbarui di latar belakang
+  // Untuk file aplikasi statis lokal (HTML, CSS, JS, Logo, Audio):
+  // langsung buka dari cache lokal (0ms) lalu perbarui di latar belakang
   if (url.origin === self.location.origin) {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>

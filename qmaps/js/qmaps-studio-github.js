@@ -17,7 +17,6 @@
   let ghNewFileName = '', ghAddMenuOpen = false, ghMoreMenuOpen = false, ghCommitModalOpen = false;
   let ghCommitMsgDraft = '', ghWrapLines = false;
   let ghUploadFiles = [], ghUploadCommitMsg = 'Add files via upload', ghUploadDesc = '';
-  let ghLatestCommit = null, ghBranches = [];
 
   const isImg = (n) => /\.(png|jpe?g|gif|webp|svg|ico|bmp)$/i.test(n);
   const isAud = (n) => /\.(mp3|wav|ogg|m4a)$/i.test(n);
@@ -165,15 +164,18 @@
         const rest = it.path.slice(prefix.length); const sl = rest.indexOf('/');
         if (sl > -1) dirs.add(rest.slice(0, sl)); else if (rest) files.push({ name: rest, path: it.path });
       });
-      rightBody = `<div class="border border-[#d0d7de] rounded-md overflow-hidden bg-white">
-        <div class="px-3 py-1.5 bg-[#f6f8fa] border-b border-[#d0d7de] text-[11px] text-[#656d76]">${esc(ghStatusMsg)}</div>
-        <table class="w-full border-collapse text-[12px]"><tbody class="divide-y divide-[#d8dee4]">
-          ${ghCurrentFolder ? `<tr class="hover:bg-[#f6f8fa] cursor-pointer" onclick="window.__ghSelectFolder('${esc(parent)}')"><td class="py-1.5 px-3 font-semibold text-[#0969da]">📁 ..</td></tr>` : ''}
-          ${Array.from(dirs).sort().map(d => { const f = ghCurrentFolder ? `${ghCurrentFolder}/${d}` : d; return `<tr class="hover:bg-[#f6f8fa] cursor-pointer" data-f="${esc(f)}" onclick="window.__ghSelectFolder(this.dataset.f)"><td class="py-1.5 px-3">📁 ${esc(d)}</td></tr>`; }).join('')}
-          ${files.map(f => `<tr class="hover:bg-[#f6f8fa] cursor-pointer" data-p="${esc(f.path)}" onclick="window.__ghOpenFile(this.dataset.p)"><td class="py-1.5 px-3">📄 ${esc(f.name)}</td></tr>`).join('')}
-        </tbody></table></div>`;
+      rightBody = `<div class="flex-1 flex flex-col min-h-0 border border-[#d0d7de] rounded-md overflow-hidden bg-white">
+        <div class="px-3 py-1.5 bg-[#f6f8fa] border-b border-[#d0d7de] text-[11px] text-[#656d76] shrink-0">${esc(ghStatusMsg)}</div>
+        <div class="flex-1 min-h-0 overflow-y-auto">
+          <table class="w-full border-collapse text-[12px]"><tbody class="divide-y divide-[#d8dee4]">
+            ${ghCurrentFolder ? `<tr class="hover:bg-[#f6f8fa] cursor-pointer" onclick="window.__ghSelectFolder('${esc(parent)}')"><td class="py-1.5 px-3 font-semibold text-[#0969da]">📁 ..</td></tr>` : ''}
+            ${Array.from(dirs).sort().map(d => { const f = ghCurrentFolder ? `${ghCurrentFolder}/${d}` : d; return `<tr class="hover:bg-[#f6f8fa] cursor-pointer" data-f="${esc(f)}" onclick="window.__ghSelectFolder(this.dataset.f)"><td class="py-1.5 px-3">📁 ${esc(d)}</td></tr>`; }).join('')}
+            ${files.map(f => `<tr class="hover:bg-[#f6f8fa] cursor-pointer" data-p="${esc(f.path)}" onclick="window.__ghOpenFile(this.dataset.p)"><td class="py-1.5 px-3">📄 ${esc(f.name)}</td></tr>`).join('')}
+          </tbody></table>
+        </div>
+      </div>`;
     } else if (ghViewMode === 'upload') {
-      rightBody = `<div class="space-y-3">
+      rightBody = `<div class="space-y-3 overflow-y-auto flex-1 min-h-0">
         <div ondragover="event.preventDefault()" ondrop="window.__ghHandleDrop(event)" class="border-2 border-dashed border-[#d0d7de] rounded-md bg-white py-10 text-center">
           <div class="font-semibold text-[13px]">Drag files here to add them to your repository</div>
           <label class="text-[#0969da] hover:underline text-[12px] cursor-pointer">Or choose your files<input type="file" multiple class="hidden" onchange="window.__ghHandleFilePick(this.files)" /></label>
@@ -188,9 +190,9 @@
         </div></div>`;
     } else if (ghViewMode === 'file' && ghIsBinary) {
       const src = ghCurrentBase64 ? `data:application/octet-stream;base64,${ghCurrentBase64}` : ghCurrentDownloadUrl;
-      rightBody = `<div class="border border-[#d0d7de] rounded-md bg-white overflow-hidden">
-        <div class="px-3 py-1.5 bg-[#f6f8fa] border-b flex justify-between text-[11px] font-mono"><span>${Q.formatBytes(ghCurrentSize)}</span><a href="${esc(src)}" download="${esc(ghCurrentPath.split('/').pop())}" class="text-[#0969da] font-sans font-bold">Download</a></div>
-        <div class="p-6 flex justify-center">${isImg(ghCurrentPath) ? `<img src="${esc(src)}" class="max-h-[55vh] object-contain" />` : isAud(ghCurrentPath) ? `<audio controls src="${esc(src)}" class="w-full max-w-md"></audio>` : isVid(ghCurrentPath) ? `<video controls src="${esc(src)}" class="max-h-[55vh]"></video>` : 'File biner.'}</div>
+      rightBody = `<div class="flex-1 flex flex-col min-h-0 border border-[#d0d7de] rounded-md bg-white overflow-hidden">
+        <div class="px-3 py-1.5 bg-[#f6f8fa] border-b flex justify-between text-[11px] font-mono shrink-0"><span>${Q.formatBytes(ghCurrentSize)}</span><a href="${esc(src)}" download="${esc(ghCurrentPath.split('/').pop())}" class="text-[#0969da] font-sans font-bold">Download</a></div>
+        <div class="flex-1 overflow-auto p-6 flex justify-center items-start">${isImg(ghCurrentPath) ? `<img src="${esc(src)}" class="max-h-[55vh] object-contain" />` : isAud(ghCurrentPath) ? `<audio controls src="${esc(src)}" class="w-full max-w-md"></audio>` : isVid(ghCurrentPath) ? `<video controls src="${esc(src)}" class="max-h-[55vh]"></video>` : 'File biner.'}</div>
       </div>`;
     } else {
       const lnHtml = Array.from({ length: lineCount }, (_, i) => i + 1).join('<br>');
@@ -215,7 +217,7 @@
           <div class="flex gap-1"><button type="button" onclick="window.__ghLoadTree()" class="w-6 h-6 rounded hover:bg-[#f3f4f6] cursor-pointer">⟳</button><button type="button" onclick="window.__ghNewFile()" class="w-6 h-6 rounded hover:bg-[#f3f4f6] cursor-pointer">+</button></div>
         </div>
         <div class="p-2 border-b border-[#eaeef2] shrink-0"><input value="${esc(ghFilter)}" oninput="window.__ghFilterFiles(this.value)" placeholder="Go to file" class="w-full px-2 py-1 border border-[#d0d7de] rounded text-[11px]" /></div>
-        <div id="ghTreeList" class="flex-1 overflow-auto p-1.5 space-y-0.5">${renderTreeHtml(buildTree(filtered), 0, Boolean(ghFilter.trim()))}</div>
+        <div id="ghTreeList" class="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-0.5">${renderTreeHtml(buildTree(filtered), 0, Boolean(ghFilter.trim()))}</div>
       </div>
       <div class="flex-1 flex flex-col min-w-0 min-h-0 bg-white">
         <div class="px-3 py-2 border-b border-[#eaeef2] flex items-center justify-between gap-2 shrink-0">
@@ -248,7 +250,7 @@
             `}
           </div>
         </div>
-        <div class="flex-1 min-h-0 overflow-auto p-3 flex flex-col">${rightBody}</div>
+        <div class="flex-1 min-h-0 overflow-hidden p-3 flex flex-col">${rightBody}</div>
       </div>
       ${ghCommitModalOpen ? `<div class="fixed inset-0 z-[1900] bg-slate-950/45 flex items-center justify-center p-4" onclick="if(event.target===this) window.__ghCloseCommitModal()">
         <div class="w-full max-w-md bg-white rounded-lg border shadow-2xl overflow-hidden text-[12px]">

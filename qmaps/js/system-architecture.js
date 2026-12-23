@@ -2,7 +2,7 @@
 // QMAPS MODULE: SYSTEM ARCHITECTURE & LIVE FLOW AUDIT (LAZY-LOADED)
 // File: qmaps/js/system-architecture.js
 // Khusus NIK: 20210005 — Optimized (Single-Pass Scan & Zero-Rebuild Drag)
-// + Live Responsive Web Preview (Laptop / Tablet / Mobile + Sandbox + Fullscreen)
+// + Live Responsive Web Preview (Laptop / Tablet / Mobile + Sandbox + CSS Fullscreen)
 // =========================================================================
 (function () {
   window.__QMAPS_SYSTEM_ARCH_LOADED__ = true;
@@ -102,8 +102,8 @@
         </table>
       </div>
 
-      <!-- Web Preview View (Laptop / Tablet / Mobile + Sandbox + Fullscreen) -->
-      <div id="qmapsSpecPreviewWrap" class="hidden flex-1 flex-col bg-slate-200/80 overflow-hidden min-h-[540px]">
+      <!-- Web Preview View (Laptop / Tablet / Mobile + Sandbox + CSS Fullscreen) -->
+      <div id="qmapsSpecPreviewWrap" data-fs-mode="0" class="hidden flex-1 flex-col bg-slate-200/80 overflow-hidden min-h-[540px]">
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-300 shrink-0">
           <div class="inline-flex border border-slate-300 rounded-xs overflow-hidden bg-white">
             <button type="button" data-preview-dev="laptop" onclick="window.setQmapsPreviewDevice('laptop')" class="px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 border-l first:border-l-0 border-slate-300 cursor-pointer">💻 Laptop</button>
@@ -759,20 +759,11 @@
       if (clickedNode) window.openSpecNodeConfig(clickedNode);
     });
 
-    document.addEventListener('fullscreenchange', () => {
-      const wrap = document.getElementById('qmapsSpecPreviewWrap');
-      const btn = document.getElementById('specPreviewFsBtn');
-      if (!wrap || !btn) return;
-
-      if (document.fullscreenElement === wrap) {
-        btn.textContent = '✕ Exit Fullscreen';
-      } else {
-        btn.textContent = '⛶ Fullscreen';
-        const base = PREVIEW_SIZES[previewDevice] || PREVIEW_SIZES.laptop;
-        const box = document.getElementById('specPreviewFrameBox');
-        if (box) {
-          box.style.width = `${previewRotated ? base.h : base.w}px`;
-          box.style.height = `${previewRotated ? base.w : base.h}px`;
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        const wrap = document.getElementById('qmapsSpecPreviewWrap');
+        if (wrap && wrap.dataset.fsMode === '1') {
+          window.toggleQmapsPreviewFullscreen(false);
         }
       }
     });
@@ -794,17 +785,35 @@
     rebuildAndRenderSpecGraph();
   };
 
+  function applyPreviewFrameLayout() {
+    const wrap = document.getElementById('qmapsSpecPreviewWrap');
+    const box = document.getElementById('specPreviewFrameBox');
+    const lbl = document.getElementById('specPreviewSizeLabel');
+    const base = PREVIEW_SIZES[previewDevice] || PREVIEW_SIZES.laptop;
+    const w = previewRotated ? base.h : base.w;
+    const h = previewRotated ? base.w : base.h;
+    const isFs = wrap && wrap.dataset.fsMode === '1';
+
+    if (lbl) lbl.textContent = `${w} × ${h}`;
+    if (!box) return;
+
+    if (isFs && previewDevice === 'laptop') {
+      box.style.width = '100%';
+      box.style.height = '100%';
+      box.style.borderWidth = '0px';
+      box.style.borderRadius = '0px';
+    } else {
+      box.style.width = `${w}px`;
+      box.style.height = `${h}px`;
+      box.style.borderWidth = '6px';
+      box.style.borderRadius = isFs ? '12px' : '8px';
+    }
+  }
+
   window.setQmapsPreviewDevice = function (device) {
     previewDevice = PREVIEW_SIZES[device] ? device : 'laptop';
     previewRotated = false;
-    const base = PREVIEW_SIZES[previewDevice];
-    const box = document.getElementById('specPreviewFrameBox');
-    const lbl = document.getElementById('specPreviewSizeLabel');
-    if (box) {
-      box.style.width = `${base.w}px`;
-      box.style.height = `${base.h}px`;
-    }
-    if (lbl) lbl.textContent = `${base.w} × ${base.h}`;
+    applyPreviewFrameLayout();
 
     document.querySelectorAll('[data-preview-dev]').forEach(btn => {
       const active = btn.getAttribute('data-preview-dev') === previewDevice;
@@ -815,41 +824,30 @@
   };
 
   window.rotateQmapsPreview = function () {
-    const base = PREVIEW_SIZES[previewDevice] || PREVIEW_SIZES.laptop;
     previewRotated = !previewRotated;
-    const w = previewRotated ? base.h : base.w;
-    const h = previewRotated ? base.w : base.h;
-    const box = document.getElementById('specPreviewFrameBox');
-    const lbl = document.getElementById('specPreviewSizeLabel');
-    if (box) {
-      box.style.width = `${w}px`;
-      box.style.height = `${h}px`;
-    }
-    if (lbl) lbl.textContent = `${w} × ${h}`;
+    applyPreviewFrameLayout();
   };
 
-  window.toggleQmapsPreviewFullscreen = function () {
+  window.toggleQmapsPreviewFullscreen = function (forceState) {
     const wrap = document.getElementById('qmapsSpecPreviewWrap');
     const btn = document.getElementById('specPreviewFsBtn');
-    const box = document.getElementById('specPreviewFrameBox');
     if (!wrap) return;
 
-    if (!document.fullscreenElement) {
-      const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen || wrap.msRequestFullscreen;
-      if (typeof req === 'function') {
-        req.call(wrap).catch(() => {});
-      }
-      if (box) {
-        box.style.width = '100%';
-        box.style.height = '100%';
-      }
+    const currentlyFs = wrap.dataset.fsMode === '1';
+    const nextFs = typeof forceState === 'boolean' ? forceState : !currentlyFs;
+    wrap.dataset.fsMode = nextFs ? '1' : '0';
+
+    if (nextFs) {
+      wrap.classList.add('fixed', 'inset-0', 'z-[9999]', 'w-screen', 'h-screen');
+      wrap.style.backgroundColor = '#0f172a';
       if (btn) btn.textContent = '✕ Exit Fullscreen';
     } else {
-      const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
-      if (typeof exit === 'function') {
-        exit.call(document).catch(() => {});
-      }
+      wrap.classList.remove('fixed', 'inset-0', 'z-[9999]', 'w-screen', 'h-screen');
+      wrap.style.backgroundColor = '';
+      if (btn) btn.textContent = '⛶ Fullscreen';
     }
+
+    applyPreviewFrameLayout();
   };
 
   window.reloadQmapsPreview = function () {
@@ -870,6 +868,10 @@
     const isList = mode === 'list';
     const isPreview = mode === 'preview';
 
+    if (!isPreview && pw && pw.dataset.fsMode === '1') {
+      window.toggleQmapsPreviewFullscreen(false);
+    }
+
     gw.classList.toggle('hidden', !isGraph);
     lw.classList.toggle('hidden', !isList);
     if (pw) {
@@ -883,6 +885,7 @@
       if (iframe && !iframe.getAttribute('src')) {
         iframe.src = window.location.origin + window.location.pathname + '?preview=1';
       }
+      applyPreviewFrameLayout();
     }
 
     const activeCls = (border) => `px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 ${border ? 'border-l border-slate-300' : ''} cursor-pointer`;

@@ -14,8 +14,28 @@
     app: { name: 'qmaps-portal', version: 'v2027.004', deployed: true },
     deploy: {
       brandedEnabled: true,
-      android: { appId: 'com.ktng.qmapsportal', versionNumber: 1, versionName: '1.0.0', webUrl: 'https://ktng.asia/', apkUrl: 'https://ktng.asia/downloads/qmaps-portal-v1.apk', aabUrl: 'https://ktng.asia/downloads/qmaps-portal-v1.aab', lastBuiltAt: '' },
-      ios: { bundleId: '', shortVersion: '1.0.0', locationDesc: 'Akses lokasi GPS untuk presensi dan kunjungan.' }
+      android: {
+        appId: 'com.ktng.qmapsportal',
+        enabled: true,
+        versionNumber: 1,
+        versionName: '1.0.0',
+        webUrl: 'https://ktng.asia/',
+        apkUrl: 'https://ktng.asia/downloads/qmaps-portal-v1.apk',
+        aabUrl: 'https://ktng.asia/downloads/qmaps-portal-v1.aab',
+        lastBuiltAt: ''
+      },
+      ios: {
+        bundleId: '',
+        shortVersion: '1.0.0',
+        certFileName: '',
+        certPassword: '',
+        appStoreProfileName: '',
+        adHocProfileName: '',
+        locationDesc: 'Q-MAPS membutuhkan akses lokasi GPS untuk validasi titik presensi dan kunjungan outlet.',
+        cameraDesc: 'Q-MAPS membutuhkan akses kamera untuk verifikasi wajah dan dokumentasi outlet.',
+        galleryDesc: 'Q-MAPS membutuhkan akses galeri untuk mengunggah foto profil atau lampiran laporan.',
+        firebaseFileName: ''
+      }
     },
     tables: [
       { id: 'tbl_cust', name: 'Cust', source: 'Cloudflare D1', columns: [{ name: 'id', type: 'Text' }, { name: 'outlet_name', type: 'Text' }, { name: 'region', type: 'Enum' }] },
@@ -48,9 +68,18 @@
   Q.formatBytes = (bytes) => { const b = Number(bytes) || 0; return b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB` : `${(b / 1048576).toFixed(2)} MB`; };
   Q.downloadTextFile = (fn, c, mime = 'text/plain;charset=utf-8') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([c], { type: mime })); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); };
 
-  let st = Q.loadJson(STATE_KEY, DEFAULT_STATE);
-  let nav = 'cloudflare';
-  let subTab = 'd1';
+  function ensureDefaults(obj) {
+    if (!obj || typeof obj !== 'object') return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    if (!obj.app) obj.app = JSON.parse(JSON.stringify(DEFAULT_STATE.app));
+    if (!obj.deploy) obj.deploy = JSON.parse(JSON.stringify(DEFAULT_STATE.deploy));
+    if (!obj.deploy.android) obj.deploy.android = JSON.parse(JSON.stringify(DEFAULT_STATE.deploy.android));
+    if (!obj.deploy.ios) obj.deploy.ios = JSON.parse(JSON.stringify(DEFAULT_STATE.deploy.ios));
+    return obj;
+  }
+
+  let st = ensureDefaults(Q.loadJson(STATE_KEY, DEFAULT_STATE));
+  let nav = 'manage';
+  let subTab = 'deploy';
   let previewOpen = false;
   let injected = false;
   let auditRowsCache = null;
@@ -66,6 +95,196 @@
     catch (_) { return false; }
   }
 
+  // =========================================================================
+  // APK / BRANDED APPS GENERATOR HELPERS
+  // =========================================================================
+  function buildCapacitorConfig() {
+    const a = st.deploy.android;
+    return JSON.stringify({
+      appId: a.appId || 'com.ktng.qmapsportal',
+      appName: st.app.name || 'Q-MAPS Portal',
+      webDir: 'www',
+      server: { url: a.webUrl || 'https://ktng.asia/', cleartext: false },
+      android: { buildOptions: { releaseType: 'APK' } }
+    }, null, 2);
+  }
+
+  function buildPwaManifest() {
+    return JSON.stringify({
+      name: st.app.name || 'Q-MAPS PORTAL 2027',
+      short_name: 'Q-MAPS',
+      start_url: '/',
+      display: 'fullscreen',
+      orientation: 'portrait',
+      background_color: '#020817',
+      theme_color: '#1E3A5F',
+      icons: [
+        { src: 'qmapsportal.png', sizes: '192x192', type: 'image/png' },
+        { src: 'qmapsportal.png', sizes: '512x512', type: 'image/png' }
+      ]
+    }, null, 2);
+  }
+
+  function buildGithubApkWorkflowYaml() {
+    const a = st.deploy.android;
+    return `name: Build Q-MAPS Android APK
+on:
+  workflow_dispatch:
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Initialize Capacitor Android Project
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "${st.app.name || 'Q-MAPS Portal'}" "${a.appId || 'com.ktng.qmapsportal'}" --web-dir=.
+          npx cap add android
+          npx cap sync android
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qmaps-portal-v${a.versionNumber || 1}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+`;
+  }
+
+  // =========================================================================
+  // RENDER: MANAGE -> DEPLOY / APK
+  // =========================================================================
+  function renderDeployPanel(el) {
+    const esc = Q.esc;
+    const d = st.deploy;
+    const a = d.android;
+    const ios = d.ios;
+    const isDep = st.app.deployed !== false;
+
+    el.innerHTML = `
+      <div class="max-w-4xl space-y-5 text-[12px] text-slate-700 pb-6">
+        <div class="border border-slate-200 rounded-md overflow-hidden bg-white">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-[13px] font-bold text-slate-800">Deployment Check</div>
+              <div class="text-[11px] text-slate-500">Jalankan pengecekan ini sebelum aplikasi dipakai penuh di lapangan.</div>
+            </div>
+            <span class="gh-action-badge-slot"></span>
+          </div>
+          <div class="p-4 space-y-3">
+            <div>Your app <strong>${esc(st.app.name)}</strong> is <strong class="${isDep ? 'text-emerald-700' : 'text-amber-700'}">${isDep ? 'deployed' : 'in prototype state'}</strong>.</div>
+            <div class="px-3.5 py-2.5 rounded bg-[#e8f0fe] border border-[#c6dafc] text-[#174ea6] text-[11.5px]">
+              <strong>Note:</strong> Jika kembali ke mode prototype, pengguna tetap bisa membuka aplikasi tetapi akan melihat banner peringatan.
+            </div>
+            <div class="flex justify-end pt-1">
+              <button type="button" onclick="window.__asToggleDeploy()" class="px-4 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[#1a73e8] font-semibold cursor-pointer">
+                ${isDep ? 'Return to prototype state' : 'Move app to deployed state'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="border border-slate-200 rounded-md overflow-hidden bg-white">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+            <div class="text-[13px] font-bold text-slate-800">Branded Apps (Generate APK / AAB / iOS)</div>
+            <div class="text-[11px] text-slate-500">Konversi web portal Q-MAPS menjadi aplikasi mobile Android (.APK / .AAB) dan paket konfigurasi iOS.</div>
+          </div>
+          <div class="p-4 space-y-4">
+            <div class="px-3.5 py-2.5 rounded bg-[#e8f0fe] text-[#174ea6] text-[11.5px]">
+              Gunakan tombol <strong>Push Build APK to GitHub</strong> di bawah untuk memicu build APK otomatis melalui GitHub Actions.
+            </div>
+            <div class="flex items-center gap-6">
+              <span class="font-bold text-slate-800 w-36">Brand this app?</span>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input type="checkbox" ${d.brandedEnabled ? 'checked' : ''} onchange="window.__dpSetRoot('brandedEnabled', this.checked)" class="w-4 h-4 accent-[#1a73e8]" />
+                <span class="text-[11px] font-semibold ${d.brandedEnabled ? 'text-[#1a73e8]' : 'text-slate-400'}">${d.brandedEnabled ? 'Enabled' : 'Disabled'}</span>
+              </label>
+            </div>
+
+            ${d.brandedEnabled ? `
+            <div class="border border-slate-200 rounded-md overflow-hidden">
+              <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-700 text-[11.5px]">For Android</div>
+              <div class="p-4 space-y-3">
+                <div class="text-[11px] text-slate-500">Your application id is <code class="px-1.5 py-0.5 bg-slate-100 rounded text-slate-800 font-bold">${esc(a.appId)}</code></div>
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
+                  <label class="font-semibold text-slate-700">Application ID (Package)</label>
+                  <input type="text" value="${esc(a.appId)}" onchange="window.__dpSetAndroid('appId', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11.5px]" />
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
+                  <label class="font-semibold text-slate-700">Android app version number</label>
+                  <div class="flex items-center gap-2">
+                    <input type="number" min="1" value="${esc(a.versionNumber)}" onchange="window.__dpSetAndroid('versionNumber', Number(this.value)||1)" class="w-24 px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold" />
+                    <input type="text" value="${esc(a.versionName)}" onchange="window.__dpSetAndroid('versionName', this.value)" placeholder="1.0.0" class="w-28 px-2.5 py-1.5 border border-slate-300 rounded font-mono" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
+                  <label class="font-semibold text-slate-700">Web App Source URL</label>
+                  <input type="text" value="${esc(a.webUrl)}" onchange="window.__dpSetAndroid('webUrl', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px]" />
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
+                  <label class="font-semibold text-slate-700">Android APK download url</label>
+                  <div class="flex gap-1.5">
+                    <input type="text" value="${esc(a.apkUrl)}" onchange="window.__dpSetAndroid('apkUrl', this.value)" class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px] bg-slate-50" />
+                    <button type="button" onclick="window.__dpCopyUrl('${esc(a.apkUrl)}')" class="px-2.5 py-1.5 border border-slate-300 rounded bg-white hover:bg-slate-100 text-[11px] font-bold cursor-pointer">Copy</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
+                  <label class="font-semibold text-slate-700">Android App Bundle (.aab) url</label>
+                  <div class="flex gap-1.5">
+                    <input type="text" value="${esc(a.aabUrl)}" onchange="window.__dpSetAndroid('aabUrl', this.value)" class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px] bg-slate-50" />
+                    <button type="button" onclick="window.__dpCopyUrl('${esc(a.aabUrl)}')" class="px-2.5 py-1.5 border border-slate-300 rounded bg-white hover:bg-slate-100 text-[11px] font-bold cursor-pointer">Copy</button>
+                  </div>
+                </div>
+                ${a.lastBuiltAt ? `<div class="text-[10.5px] text-emerald-700 font-mono">Terakhir diperbarui: ${esc(a.lastBuiltAt)}</div>` : ''}
+                <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="window.__dpDownloadCap()" class="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold cursor-pointer">⬇ capacitor.config.json</button>
+                    <button type="button" onclick="window.__dpDownloadManifest()" class="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold cursor-pointer">⬇ manifest.json</button>
+                    <button type="button" onclick="window.__dpDownloadWorkflow()" class="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold cursor-pointer">⬇ build-apk.yml</button>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="window.__dpPushWorkflow()" class="px-3.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer">🚀 Push Build APK to GitHub</button>
+                    <button type="button" onclick="window.__dpBumpAndroid()" class="px-3.5 py-1.5 rounded border border-slate-300 bg-white hover:bg-sky-50 text-[#1a73e8] text-[11px] font-semibold cursor-pointer">Bump Version &amp; Update</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="border border-slate-200 rounded-md overflow-hidden">
+              <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-700 text-[11.5px]">For iOS</div>
+              <div class="p-4 space-y-3">
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Bundle Id*</label></div>
+                  <input type="text" value="${esc(ios.bundleId)}" onchange="window.__dpSetIos('bundleId', this.value)" placeholder="com.ktng.qmaps" class="px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11.5px]" />
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Short Version String*</label></div>
+                  <input type="text" value="${esc(ios.shortVersion)}" onchange="window.__dpSetIos('shortVersion', this.value)" placeholder="1.0.0" class="w-40 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11.5px]" />
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Location Usage Description</label></div>
+                  <textarea rows="2" onchange="window.__dpSetIos('locationDesc', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded text-[11px]">${esc(ios.locationDesc)}</textarea>
+                </div>
+              </div>
+            </div>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // RENDER: INFO -> AUDIT LIST
+  // =========================================================================
   function scanAudit() {
     const perfMap = {};
     try {
@@ -183,6 +402,14 @@
     const el = document.getElementById('asContent'); if (!el) return;
     if (nav === 'github' && typeof Q.renderGithubPanel === 'function') return Q.renderGithubPanel(el, subTab);
     if (nav === 'cloudflare' && typeof Q.renderCloudflarePanel === 'function') return Q.renderCloudflarePanel(el, subTab);
+    if (nav === 'manage' && subTab === 'deploy') return renderDeployPanel(el);
+    if (nav === 'manage' && subTab === 'backup') {
+      el.innerHTML = `<div class="flex gap-2">
+        <button type="button" onclick="QMS.downloadTextFile('qmaps-studio.json', JSON.stringify(JSON.parse(localStorage.getItem('${STATE_KEY}')||'{}'), null, 2), 'application/json')" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold text-xs cursor-pointer">⬇ Export JSON</button>
+        <button type="button" onclick="window.__asResetStudio()" class="px-4 py-2 rounded bg-rose-100 text-rose-700 font-bold text-xs cursor-pointer">↺ Reset Default</button>
+      </div>`;
+      return;
+    }
     if (nav === 'info' && subTab === 'dashboard') return renderAuditPanel(el);
     if (nav === 'ux' && subTab === 'menu') {
       const cfg = Q.loadJson(MENU_CFG_KEY, {});
@@ -196,20 +423,48 @@
       }).join('')}</div>`;
       return;
     }
-    if (nav === 'manage' && subTab === 'backup') {
-      el.innerHTML = `<button type="button" onclick="QMS.downloadTextFile('qmaps-studio.json', JSON.stringify(localStorage.getItem('${STATE_KEY}'), null, 2))" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold text-xs cursor-pointer">⬇ Export JSON</button>`;
-      return;
-    }
     el.innerHTML = `<div class="p-4 border rounded text-xs text-slate-500">Panel <b>${Q.esc(nav.toUpperCase())} / ${Q.esc(subTab.toUpperCase())}</b> aktif.</div>`;
   };
 
   Q.renderAll = () => { Q.renderSideNav(); Q.renderSubTabs(); Q.renderContent(); };
 
+  // Global Handlers
   window.__asNav = (n) => { nav = n; subTab = (SUB_TABS[n] && SUB_TABS[n][0]?.id) || ''; Q.renderAll(); };
   window.__asSub = (s) => { subTab = s; Q.renderSubTabs(); Q.renderContent(); };
   window.__asRescanAudit = () => { auditRowsCache = scanAudit(); Q.renderContent(); };
   window.__asTogglePrev = () => { previewOpen = !previewOpen; document.getElementById('asRightPane')?.classList.toggle('hidden', !previewOpen); };
   window.__asSaveMenu = (nid, en) => { const cfg = Q.loadJson(MENU_CFG_KEY, {}); cfg[nid] = { enabled: en, updatedAt: Date.now() }; Q.saveJson(MENU_CFG_KEY, cfg); if (window.applyQmapsLiveMenuConfig) window.applyQmapsLiveMenuConfig(); };
+  window.__asToggleDeploy = () => { st.app.deployed = !(st.app.deployed !== false); Q.saveJson(STATE_KEY, st); Q.renderContent(); };
+  window.__asResetStudio = () => { if (!confirm('Reset konfigurasi Studio ke default?')) return; st = ensureDefaults(DEFAULT_STATE); Q.saveJson(STATE_KEY, st); Q.renderAll(); };
+
+  // Deploy / APK Handlers
+  window.__dpSetRoot = (k, v) => { st.deploy[k] = v; Q.saveJson(STATE_KEY, st); Q.renderContent(); };
+  window.__dpSetAndroid = (k, v) => { st.deploy.android[k] = v; Q.saveJson(STATE_KEY, st); };
+  window.__dpSetIos = (k, v) => { st.deploy.ios[k] = v; Q.saveJson(STATE_KEY, st); };
+  window.__dpCopyUrl = (url) => navigator.clipboard?.writeText(url || '').then(() => Q.notify('URL disalin ke clipboard.', 'info'));
+  window.__dpDownloadCap = () => Q.downloadTextFile('capacitor.config.json', buildCapacitorConfig(), 'application/json');
+  window.__dpDownloadManifest = () => Q.downloadTextFile('manifest.json', buildPwaManifest(), 'application/json');
+  window.__dpDownloadWorkflow = () => Q.downloadTextFile('build-apk.yml', buildGithubApkWorkflowYaml(), 'text/yaml');
+  window.__dpBumpAndroid = () => {
+    st.deploy.android.versionNumber = (Number(st.deploy.android.versionNumber) || 1) + 1;
+    st.deploy.android.lastBuiltAt = new Date().toLocaleString('id-ID');
+    Q.saveJson(STATE_KEY, st); Q.renderContent();
+    Q.notify(`Versi Android diperbarui ke v${st.deploy.android.versionNumber}.`);
+  };
+  window.__dpPushWorkflow = async () => {
+    if (typeof window.__qmsGhPutRawFile !== 'function') {
+      return Q.notify('Modul GitHub belum siap.', 'warning');
+    }
+    try {
+      await window.__qmsGhPutRawFile('.github/workflows/build-apk.yml', buildGithubApkWorkflowYaml(), `Add/Update Android APK build workflow v${st.deploy.android.versionNumber}`);
+      st.deploy.android.lastBuiltAt = new Date().toLocaleString('id-ID');
+      Q.saveJson(STATE_KEY, st); Q.renderContent();
+      Q.notify('Workflow build-apk.yml berhasil di-push ke GitHub! Memantau status Actions...', 'success');
+      if (typeof window.__qmsStartGhActionPolling === 'function') window.__qmsStartGhActionPolling();
+    } catch (e) {
+      Q.notify(e.message, 'error');
+    }
+  };
 
   window.__qmsOpenStudioImpl = function () {
     if (!isAllowed()) return Q.notify('Akses Master Studio khusus NIK 20210005.', 'warning');
@@ -222,7 +477,7 @@
     }
     const sec = document.getElementById('tab-qmaps-studio');
     if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
-    if (typeof window.setSafeText === 'function') window.setSafeText('gnisBreadcrumbTitle', '[MASTER STUDIO] Modular Workspace');
+    if (typeof window.setSafeText === 'function') window.setSafeText('gnisBreadcrumbTitle', '[MASTER STUDIO] Manage > Deploy / APK');
     Q.renderAll();
   };
 })();

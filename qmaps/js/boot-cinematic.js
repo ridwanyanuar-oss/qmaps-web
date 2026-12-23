@@ -1,7 +1,7 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
 // (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + HOLO-LOAD CLEAN SYNC)
-// + LARGE STATIC RY-CUBE WITH CENTER ELECTRIC SPARKS & CRISP HTML BRANDING
+// + LARGE STATIC RY-CUBE WITH OUTWARD ELECTRIC SPARKS & CRISP HTML BRANDING
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -701,8 +701,8 @@
         const branches = 4 + Math.floor(Math.random() * 3);
         for (let b = 0; b < branches; b++) {
           const angle = Math.random() * Math.PI * 2;
-          const totalLen = 28 + Math.random() * 44;
-          const segments = 5;
+          const totalLen = 36 + Math.random() * 52;
+          const segments = 7;
           const pts = [{ x: cx, y: cy }];
 
           for (let s = 1; s <= segments; s++) {
@@ -717,8 +717,10 @@
 
           sparks.push({
             pts,
+            progress: 0,
+            extendSpeed: 0.065 + Math.random() * 0.035,
             life: 1.0,
-            decay: 0.055 + Math.random() * 0.025,
+            decay: 0.035 + Math.random() * 0.02,
             width: 1.0 + Math.random() * 1.1,
             color: Math.random() > 0.35 ? '#7dd3fc' : '#ffffff'
           });
@@ -733,18 +735,36 @@
 
         if (now >= nextBurstAt) {
           spawnSparks();
-          nextBurstAt = now + 900 + Math.random() * 600;
+          nextBurstAt = now + 950 + Math.random() * 550;
         }
 
         ctx.clearRect(0, 0, SIZE, SIZE);
 
+        let coreGlow = 0;
         for (let i = sparks.length - 1; i >= 0; i--) {
           const sp = sparks[i];
-          sp.life -= sp.decay;
+          if (sp.progress < 1) {
+            sp.progress = Math.min(1, sp.progress + sp.extendSpeed);
+          } else {
+            sp.life -= sp.decay;
+          }
+
           if (sp.life <= 0) {
             sparks.splice(i, 1);
             continue;
           }
+
+          const exactIdx = sp.progress * (sp.pts.length - 1);
+          const fullIdx = Math.floor(exactIdx);
+          const frac = exactIdx - fullIdx;
+          const tipX = fullIdx < sp.pts.length - 1
+            ? sp.pts[fullIdx].x + (sp.pts[fullIdx + 1].x - sp.pts[fullIdx].x) * frac
+            : sp.pts[sp.pts.length - 1].x;
+          const tipY = fullIdx < sp.pts.length - 1
+            ? sp.pts[fullIdx].y + (sp.pts[fullIdx + 1].y - sp.pts[fullIdx].y) * frac
+            : sp.pts[sp.pts.length - 1].y;
+
+          coreGlow = Math.max(coreGlow, sp.life * (1 - sp.progress * 0.5));
 
           ctx.save();
           ctx.globalAlpha = Math.max(0, sp.life);
@@ -756,17 +776,29 @@
           ctx.shadowBlur = 12;
 
           ctx.beginPath();
-          sp.pts.forEach((pt, idx) => {
-            if (idx === 0) ctx.moveTo(pt.x, pt.y);
-            else ctx.lineTo(pt.x, pt.y);
-          });
+          ctx.moveTo(sp.pts[0].x, sp.pts[0].y);
+          for (let k = 1; k <= fullIdx; k++) {
+            ctx.lineTo(sp.pts[k].x, sp.pts[k].y);
+          }
+          ctx.lineTo(tipX, tipY);
           ctx.stroke();
 
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.arc(cx, cy, 3.2 * sp.life, 0, Math.PI * 2);
+          ctx.arc(tipX, tipY, 2.8 * sp.life, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
+        }
+
+        if (coreGlow > 0.02) {
+          const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 34);
+          g.addColorStop(0, `rgba(255, 255, 255, ${(coreGlow * 0.85).toFixed(3)})`);
+          g.addColorStop(0.45, `rgba(56, 189, 248, ${(coreGlow * 0.45).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+          ctx.fill();
         }
 
         requestAnimationFrame(render);

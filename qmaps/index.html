@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612231403" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612231355" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612231403" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612231355" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -89,12 +89,27 @@
       z-index: 1;
     }
 
-    /* RY-CUBE Header Login: Proporsional, Tajam & Serasi dengan Boot Screen */
+    /* RY-CUBE Bawah Kiri (Tepat di Atas Timestamp) */
+    .ry-cube-bottom-slot {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      padding: 4px 16px 6px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      flex-shrink: 0;
+    }
+    @media (min-width: 640px) {
+      .ry-cube-bottom-slot {
+        padding: 4px 32px 8px 32px;
+      }
+    }
     .ry-cube-badge {
       display: inline-flex;
       align-items: center;
       gap: 9px;
-      padding: 4px 10px 4px 4px;
+      padding: 2px 6px 2px 0;
       filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.65));
     }
     .ry-cube-wrap {
@@ -102,15 +117,15 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 44px;
-      height: 44px;
+      width: 38px;
+      height: 38px;
       overflow: visible;
       flex-shrink: 0;
     }
     @media (min-width: 768px) {
       .ry-cube-wrap {
-        width: 52px;
-        height: 52px;
+        width: 48px;
+        height: 48px;
       }
     }
     .ry-cube-electric-canvas {
@@ -145,7 +160,7 @@
     }
     .ry-cube-powered {
       font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
-      font-size: 7.5px;
+      font-size: 7px;
       font-weight: 700;
       letter-spacing: 0.28em;
       text-transform: uppercase;
@@ -174,8 +189,8 @@
       white-space: nowrap;
     }
     @media (min-width: 768px) {
-      .ry-cube-powered { font-size: 8.5px; }
-      .ry-cube-brand   { font-size: 13px; }
+      .ry-cube-powered { font-size: 8px; }
+      .ry-cube-brand   { font-size: 12.5px; }
       .ry-cube-tag     { font-size: 7.5px; }
     }
   </style>
@@ -269,11 +284,11 @@
   <!-- ===================================================================== -->
   <!-- HALAMAN 1: USER VERIFICATION & FULL TRANSPARENT BACKGROUND            -->
   <!-- ===================================================================== -->
-  <div id="loginScreen" class="relative min-h-screen w-full flex flex-col justify-between bg-[#020817] text-slate-800 font-sans overflow-hidden">
+  <div id="loginScreen" class="relative min-h-[100dvh] w-full flex flex-col justify-between bg-[#020817] text-slate-800 font-sans overflow-x-hidden overflow-y-auto">
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612231403');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612231355');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -287,7 +302,7 @@
     </div>
 
     <!-- TOPBAR + LOGO -->
-    <div class="relative z-10 w-full flex flex-col">
+    <div class="relative z-10 w-full flex flex-col shrink-0">
       <div class="text-white px-4 sm:px-6 py-2 flex items-center justify-between text-[11px] bg-transparent border-b border-white/15 w-full">
         <div class="flex items-center gap-2">
           <span class="relative flex h-3 w-3 shrink-0">
@@ -310,20 +325,8 @@
             </div>
           </div>
 
-          <!-- POWERED BY & RY-CUBE TECHNOLOGY -->
-          <div class="flex items-center gap-3 sm:gap-4 shrink-0 select-none">
-            <div class="hidden sm:flex ry-cube-badge">
-              <span class="ry-cube-wrap">
-                <canvas id="ryCubeElectricCanvas" class="ry-cube-electric-canvas" aria-hidden="true"></canvas>
-                <img id="ryCubeSpinner" src="assets/ry-cube.png" alt="RY-CUBE" class="ry-cube-spinner" />
-              </span>
-              <div class="ry-cube-text-group">
-                <span class="ry-cube-powered">POWERED BY</span>
-                <span class="ry-cube-brand">RY CUBE&trade;</span>
-                <span class="ry-cube-tag">ARCHITECTING FUTURE SYSTEMS</span>
-              </div>
-            </div>
-            <span class="hidden sm:block w-px h-9 bg-white/25 rounded-full"></span>
+          <!-- LOGO KT&G KANAN ATAS -->
+          <div class="flex items-center shrink-0 select-none">
             <img src="logo-ktng.png" alt="KT&G TSPM" class="h-8 sm:h-11 md:h-14 w-auto object-contain shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]" />
           </div>
         </div>
@@ -368,8 +371,23 @@
       </form>
     </div>
 
+    <!-- POWERED BY & RY-CUBE™ (BAWAH KIRI, DI ATAS TIMESTAMP) -->
+    <div class="ry-cube-bottom-slot select-none">
+      <div class="ry-cube-badge">
+        <span class="ry-cube-wrap">
+          <canvas id="ryCubeElectricCanvas" class="ry-cube-electric-canvas" aria-hidden="true"></canvas>
+          <img id="ryCubeSpinner" src="assets/ry-cube.png" alt="RY-CUBE" class="ry-cube-spinner" />
+        </span>
+        <div class="ry-cube-text-group">
+          <span class="ry-cube-powered">POWERED BY</span>
+          <span class="ry-cube-brand">RY CUBE&trade;</span>
+          <span class="ry-cube-tag">ARCHITECTING FUTURE SYSTEMS</span>
+        </div>
+      </div>
+    </div>
+
     <!-- FOOTER: TANGGAL & GPS -->
-    <footer id="loginGpsBox" role="button" tabindex="0" class="relative z-10 w-full px-4 sm:px-8 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 cursor-pointer bg-transparent border-t border-white/10">
+    <footer id="loginGpsBox" role="button" tabindex="0" class="relative z-10 shrink-0 w-full px-4 sm:px-8 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 cursor-pointer bg-transparent border-t border-white/10">
       <div class="flex items-center gap-2 text-[11px] font-semibold text-sky-100 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
         <svg class="w-4 h-4 text-amber-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2" /></svg>
         <span id="loginDateTimeText">Minggu, 20 Des 2026, 15.44</span>
@@ -901,7 +919,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612231403');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612231355');
       window.openProfileCameraModal();
     };
 
@@ -1028,7 +1046,7 @@
       });
 
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612231403');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612231355');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         } else {
@@ -1158,11 +1176,11 @@
 
     async function loadBiometricModules() {
       await Promise.all([
-        window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612231403'),
-        window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612231403')
+        window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612231355'),
+        window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612231355')
       ]);
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612231403');
-      await window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612231403');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612231355');
+      await window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612231355');
     }
 
     function speakCredentialInvalid() {
@@ -1348,8 +1366,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231403'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612231403')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231355'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612231355')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1390,15 +1408,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231403'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612231403'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612231403'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612231403')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231355'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612231355'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612231355'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612231355')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612231403');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612231403');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612231355');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612231355');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1504,7 +1522,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231403');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231355');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -1512,11 +1530,11 @@
       // Preload model AI wajah + modul terpisah di background
       setTimeout(() => {
         Promise.all([
-          window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612231403'),
-          window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612231403')
+          window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612231355'),
+          window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612231355')
         ])
-          .then(() => window.loadExternalScriptOnce('js/face-auth.js?v=202612231403'))
-          .then(() => window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612231403'))
+          .then(() => window.loadExternalScriptOnce('js/face-auth.js?v=202612231355'))
+          .then(() => window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612231355'))
           .then(() => window.initQmapsFaceModels?.())
           .catch(() => {});
       }, 2500);
@@ -1553,18 +1571,18 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612231403'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612231403'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612231355'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612231355'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612231403'),
-        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612231403')
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612231355'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612231355')
       ]);
       window.__spatialOpenStyleImpl?.();
     };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612231403').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612231355').catch(() => {}));
     }
   </script>
 

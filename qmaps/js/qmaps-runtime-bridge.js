@@ -11,6 +11,18 @@
     catch (_) { return null; }
   }
 
+  function syncThemeSwitchUi(isDark) {
+    const icon = document.getElementById('quickThemeIcon');
+    const label = document.getElementById('quickThemeLabel');
+    const thumb = document.getElementById('quickThemeThumb');
+    if (icon) icon.textContent = isDark ? '🌙' : '☀️';
+    if (label) label.textContent = isDark ? 'Dark' : 'Light';
+    if (thumb) {
+      thumb.classList.toggle('translate-x-3', isDark);
+      thumb.classList.toggle('translate-x-0.5', !isDark);
+    }
+  }
+
   function applyUxGlobal(cfg) {
     if (!cfg) return;
     const b = cfg.uxBrand || {};
@@ -18,12 +30,13 @@
     const primary = b.primaryColor || '#1a73e8';
     const isDark = b.theme === 'dark';
 
-    // Sinkronkan dengan fungsi tema bawaan index.html
+    // Sinkronkan class dark mode & tombol switch di status bar bawah
     if (typeof window.setAppThemeMode === 'function') {
       window.setAppThemeMode(isDark ? 'dark' : 'light');
     } else {
       document.body.classList.toggle('qmaps-dark', isDark);
     }
+    syncThemeSwitchUi(isDark);
 
     let styleEl = document.getElementById('qmsGlobalRuntimeStyle');
     if (!styleEl) {
@@ -38,39 +51,61 @@
     styleEl.textContent = `
       :root { --qms-primary: ${primary}; }
 
-      /* Ubah hanya header/topbar portal, JANGAN header dalam Studio */
-      #appShell > header,
-      #appShell > div > header,
-      #appShell .qmaps-topbar {
+      /* Terapkan Primary Color ke elemen navigasi dashboard-shell.js */
+      #appShell .gnis-menubar,
+      #appShell #bottomStatusBar,
+      #appShell nav.md\\:hidden {
         background-color: ${primary} !important;
         background-image: none !important;
       }
 
-      /* Kembalikan header Studio agar tetap putih bersih */
+      /* Header dalam Studio Editor tetap putih bersih */
       #tab-qmaps-studio > header {
         background-color: #ffffff !important;
+        background-image: none !important;
         color: #1e293b !important;
       }
 
+      /* Font & ukuran teks global portal */
       #appShell {
         font-family: ${fontFamily};
         ${fontSize ? `font-size: ${fontSize};` : ''}
       }
 
+      /* Dark mode untuk area utama & sidebar dashboard-shell.js */
       ${isDark ? `
-        body.qmaps-dark #appShell,
+        body.qmaps-dark #appShell {
+          background-color: #0f172a !important;
+          color: #f8fafc !important;
+        }
+        body.qmaps-dark #appShell .gnis-topbar {
+          background-color: #020617 !important;
+          border-color: #1e293b !important;
+        }
+        body.qmaps-dark #appShell .gnis-tab-bar {
+          background-color: #1e293b !important;
+          color: #e2e8f0 !important;
+          border-color: #334155 !important;
+        }
+        body.qmaps-dark #appShell #gnisBreadcrumbTitle {
+          color: #f1f5f9 !important;
+        }
+        body.qmaps-dark #leftTreeMenuSidebar,
+        body.qmaps-dark #leftSidebarSelectPanel,
+        body.qmaps-dark #leftSidebarMyMenuPanel,
+        body.qmaps-dark #leftSidebarDatabasePanel {
+          background-color: #111827 !important;
+          color: #e2e8f0 !important;
+          border-color: #334155 !important;
+        }
         body.qmaps-dark #appShell main {
           background-color: #0f172a !important;
           color: #f8fafc !important;
         }
-        body.qmaps-dark #leftTreeMenuSidebar {
-          background-color: #111827 !important;
-          color: #e5e7eb !important;
-        }
       ` : ''}
 
-      ${b.hideMenuAndSearch ? '#leftTreeMenuSidebar input { display: none !important; }' : ''}
-      ${b.showLogoInHeader === false ? '#appShell > header img.app-brand-logo { display: none !important; }' : ''}
+      /* Sembunyikan search sidebar jika opsi aktif */
+      ${b.hideMenuAndSearch ? '#leftTreeMenuSidebar input[type="text"] { display: none !important; }' : ''}
     `;
 
     console.info('[QMS BRIDGE] Applied UX:', { primary, theme: b.theme, font: o.fontStyle, size: o.textSize });

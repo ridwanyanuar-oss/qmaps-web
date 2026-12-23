@@ -1204,16 +1204,24 @@ jobs:
     }
 
     const cols = Array.isArray(cfResult) && cfResult.length > 0 ? Object.keys(cfResult[0]) : [];
+    const isTableList = cols.length === 1 && cols[0] === 'name' && /sqlite_master/i.test(cfSql);
+
     el.innerHTML = `
       <div class="space-y-3 text-[12px]">
         <div class="p-2.5 rounded bg-slate-50 border border-slate-200 font-mono text-[11px]">${esc(cfStatusMsg)} ${cfLoading ? '⏳' : ''}</div>
         <textarea id="cfSqlTextarea" rows="5" class="w-full p-3 rounded border border-slate-300 bg-[#0f172a] text-emerald-300 font-mono text-[12px]">${esc(cfSql)}</textarea>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <button type="button" onclick="window.__cfRunSql()" class="px-4 py-1.5 rounded bg-emerald-600 text-white font-bold cursor-pointer">▶ Run D1 SQL</button>
           <button type="button" onclick="window.__cfListTables()" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 font-bold cursor-pointer">List Tables</button>
+          ${isTableList ? '<span class="text-[11px] text-slate-500">Klik nama tabel di bawah untuk melihat isinya (LIMIT 50).</span>' : ''}
         </div>
         <div class="overflow-auto border border-slate-200 rounded max-h-72">
-          ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono"><thead><tr class="bg-slate-100">${cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}</tr></thead><tbody>${cfResult.map(r => `<tr>${cols.map(c => `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="p-4 text-xs text-slate-400">Belum ada hasil query.</div>'}
+          ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono"><thead><tr class="bg-slate-100">${cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}</tr></thead><tbody>${cfResult.map(r => `<tr class="${isTableList ? 'hover:bg-[#e8f0fe]/60' : ''}">${cols.map(c => {
+            if (isTableList && c === 'name') {
+              return `<td class="p-1.5 border border-slate-200"><button type="button" data-table="${esc(r[c])}" onclick="window.__cfOpenTable(this.dataset.table)" class="w-full text-left px-1.5 py-0.5 rounded text-[#1a73e8] hover:underline font-bold cursor-pointer flex items-center justify-between gap-2"><span>${esc(r[c])}</span><span class="text-[10px] font-normal text-slate-400">Lihat isi →</span></button></td>`;
+            }
+            return `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`;
+          }).join('')}</tr>`).join('')}</tbody></table>` : '<div class="p-4 text-xs text-slate-400">Belum ada hasil query.</div>'}
         </div>
       </div>
     `;
@@ -1416,6 +1424,14 @@ jobs:
   window.__cfSetSql = (sql) => { cfSql = sql; renderContent(); };
   window.__cfListTables = () => {
     cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;";
+    const ta = document.getElementById('cfSqlTextarea');
+    if (ta) ta.value = cfSql;
+    cfRunD1Query();
+  };
+  window.__cfOpenTable = (tblName) => {
+    if (!tblName) return;
+    const safeName = String(tblName).replace(/"/g, '""');
+    cfSql = `SELECT * FROM "${safeName}" LIMIT 50;`;
     const ta = document.getElementById('cfSqlTextarea');
     if (ta) ta.value = cfSql;
     cfRunD1Query();

@@ -151,7 +151,12 @@
 
   const SUB_TABS = {
     home: [],
-    info: [{ id: 'dashboard', label: 'Dashboard' }, { id: 'properties', label: 'Properties' }, { id: 'errors', label: 'Errors' }, { id: 'spec', label: 'Spec' }],
+    info: [
+      { id: 'dashboard', label: 'Audit List' },
+      { id: 'properties', label: 'Properties' },
+      { id: 'errors', label: 'Errors' },
+      { id: 'spec', label: 'Spec' }
+    ],
     data: [{ id: 'tables', label: 'Tables' }, { id: 'columns', label: 'Columns' }, { id: 'slices', label: 'Slices' }],
     ux: [{ id: 'views', label: 'Views' }, { id: 'menu', label: 'Sidebar Menu' }],
     behavior: [{ id: 'actions', label: 'Actions' }],
@@ -185,6 +190,7 @@
   let injected = false;
   let exprCtx = null;
   let exprFnTab = 'Yes/No';
+  let auditRowsCache = null;
 
   // GitHub state
   let ghTree = [];
@@ -691,7 +697,13 @@ jobs:
     const headers = { 'Content-Type': 'application/json' };
     if (cfCfg.token) headers.Authorization = `Bearer ${cfCfg.token.trim()}`;
     const res = await fetch(targetUrl, { method, headers, body: bodyObj ? JSON.stringify(bodyObj) : undefined });
-    const json = await res.json();
+    const rawText = await res.text();
+    let json = {};
+    try {
+      json = rawText ? JSON.parse(rawText) : {};
+    } catch (_) {
+      throw new Error(`HTTP ${res.status}: Respons bukan JSON (${rawText.slice(0, 80) || 'body kosong'})`);
+    }
     if (!res.ok || json.success === false) {
       const errMsg = (json.errors && json.errors[0] && json.errors[0].message) || json.error || `HTTP ${res.status}`;
       throw new Error(errMsg);
@@ -940,6 +952,158 @@ jobs:
       </div>
     `;
     requestAnimationFrame(fitPreviewIframe);
+  }
+
+  // =========================================================================
+  // INFO -> AUDIT LIST (TABEL 6 KOLOM TANPA GRAPH / WEB PREVIEW)
+  // =========================================================================
+  function scanAuditComponents() {
+    const perfMap = {};
+    try {
+      (performance.getEntriesByType('resource') || []).forEach(r => {
+        const file = (r.name || '').split('/').pop().split('?')[0];
+        const kb = Math.round((r.transferSize || r.encodedBodySize || r.decodedBodySize || 0) / 1024);
+        if (file && kb > 0) perfMap[file] = kb;
+      });
+    } catch (_) {}
+
+    let flow = { nodes: {}, edges: {} };
+    try {
+      flow = JSON.parse(localStorage.getItem('qmaps_auto_flow_graph_v2') || '{"nodes":{},"edges":{}}') || { nodes: {}, edges: {} };
+    } catch (_) {}
+
+    const nodes = Object.assign({}, flow.nodes);
+    nodes.index_html = nodes.index_html || { id: 'index_html', title: 'index.html', sub: 'Entry & Auto-Fullscreen', type: 'entry' };
+    nodes.nik_check = nodes.nik_check || { id: 'nik_check', title: 'NIK Validation', sub: 'Input • Status • Voice Error', type: 'auth' };
+    nodes.local_storage = nodes.local_storage || {
+      id: 'local_storage',
+      title: 'localStorage',
+      sub: `${Object.keys(localStorage).length} keys aktif`,
+      type: 'backend'
+    };
+
+    document.querySelectorAll('script[src]').forEach(s => {
+      const file = (s.getAttribute('src') || '').split('/').pop().split('?')[0];
+      if (!file) return;
+      const f = file.toLowerCase();
+      const nid = f === 'boot-cinematic.js' ? 'boot_cine'
+        : f === 'dashboard-shell.js' ? 'dash_shell'
+        : 'js_' + f.replace(/[^a-zA-Z0-9_]/g, '_');
+      if (!nodes[nid]) {
+        const type = f.includes('boot') || f.includes('index') ? 'entry'
+          : f.includes('face') || f.includes('auth') || f.includes('perm') || f.includes('intel') ? 'auth'
+          : f.includes('studio') ? 'core' : 'module';
+        nodes[nid] = { id: nid, title: file, sub: 'Active DOM script', type };
+      }
+    });
+
+    const inMap = {};
+    const outMap = {};
+    Object.values(flow.edges || {}).forEach(e => {
+      const fromTitle = nodes[e.from]?.title || e.from;
+      const toTitle = nodes[e.to]?.title || e.to;
+      if (!inMap[e.to]) inMap[e.to] = [];
+      if (!inMap[e.to].includes(fromTitle)) inMap[e.to].push(fromTitle);
+      if (!outMap[e.from]) outMap[e.from] = [];
+      if (!outMap[e.from].includes(toTitle)) outMap[e.from].push(toTitle);
+    });
+
+    const catOrder = { entry: 1, auth: 2, core: 3, module: 4, backend: 5 };
+    const catLabel = {
+      entry: { text: 'ENTRY / BOOT', cls: 'bg-sky-500 text-white' },
+      auth: { text: 'AUTH & SECURITY', cls: 'bg-amber-500 text-white' },
+      core: { text: 'CORE ENGINE', cls: 'bg-indigo-600 text-white' },
+      module: { text: 'MODULE JS', cls: 'bg-slate-700 text-white' },
+      backend: { text: 'BACKEND / DATA', cls: 'bg-emerald-600 text-white' }
+    };
+
+    return Object.values(nodes)
+      .sort((a, b) => (catOrder[a.type] || 9) - (catOrder[b.type] || 9))
+      .map(n => {
+        const kb = perfMap[n.title] ?? perfMap[n.title.replace(/^\/api\//, '')] ?? null;
+        const loadCls = kb !== null && kb >= 150 ? 'bg-rose-100 text-rose-700'
+          : kb !== null && kb >= 40 ? 'bg-amber-100 text-amber-800'
+          : 'bg-emerald-100 text-emerald-700';
+        const loadTxt = kb === null ? 'RINGAN'
+          : kb >= 150 ? `BERAT (${kb}KB)`
+          : kb >= 40 ? `SEDANG (${kb}KB)`
+          : `RINGAN (${kb}KB)`;
+        return {
+          title: n.title,
+          sub: n.sub || 'Active DOM script',
+          cat: catLabel[n.type] || catLabel.module,
+          loadCls,
+          loadTxt,
+          isHeavy: kb !== null && kb >= 150,
+          rec: 'PERLU',
+          relIn: (inMap[n.id] || []).join(', ') || '—',
+          relOut: (outMap[n.id] || []).join(', ') || '—'
+        };
+      });
+  }
+
+  function renderAuditPanel(el) {
+    if (!auditRowsCache) auditRowsCache = scanAuditComponents();
+    const heavyCount = auditRowsCache.filter(r => r.isHeavy).length;
+
+    el.innerHTML = `
+      <div class="space-y-3 text-[12px]">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded">
+          <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
+            <span class="text-slate-500">Beban:</span>
+            <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700">BERAT ≥150KB</span>
+            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">SEDANG 40-149KB</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">RINGAN &lt;40KB</span>
+            <span class="text-slate-300 mx-1">|</span>
+            <span class="text-slate-500">Status:</span>
+            <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-700 border border-sky-200">PERLU</span>
+            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">OPSIONAL</span>
+            <span class="px-2 py-0.5 rounded bg-rose-600 text-white">CEK / HAPUS</span>
+            <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200">OFF</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-mono text-slate-500">${auditRowsCache.length} komponen • ${heavyCount} berat</span>
+            <button type="button" onclick="window.__asRescanAudit()" class="px-3 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer">↻ Rescan</button>
+          </div>
+        </div>
+
+        <div class="overflow-auto border border-slate-200 rounded max-h-[72vh]">
+          <table class="w-full border-collapse text-[11px]">
+            <thead class="sticky top-0 bg-slate-100 text-slate-700">
+              <tr class="text-left">
+                <th class="p-2.5 border-b border-slate-200">Komponen / File</th>
+                <th class="p-2.5 border-b border-slate-200">Kategori</th>
+                <th class="p-2.5 border-b border-slate-200">Beban (Aktual)</th>
+                <th class="p-2.5 border-b border-slate-200">Rekomendasi</th>
+                <th class="p-2.5 border-b border-slate-200">Relasi Masuk</th>
+                <th class="p-2.5 border-b border-slate-200">Relasi Keluar</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 bg-white">
+              ${auditRowsCache.map(r => `
+                <tr class="hover:bg-slate-50">
+                  <td class="p-2.5">
+                    <div class="font-bold text-slate-800">${esc(r.title)}</div>
+                    <div class="text-[10px] text-slate-500">${esc(r.sub)}</div>
+                  </td>
+                  <td class="p-2.5">
+                    <span class="inline-block px-2 py-0.5 rounded text-[9.5px] font-bold text-center ${r.cat.cls}">${esc(r.cat.text)}</span>
+                  </td>
+                  <td class="p-2.5">
+                    <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold ${r.loadCls}">${esc(r.loadTxt)}</span>
+                  </td>
+                  <td class="p-2.5">
+                    <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-700 border border-sky-200">${esc(r.rec)}</span>
+                  </td>
+                  <td class="p-2.5 text-slate-600">${esc(r.relIn)}</td>
+                  <td class="p-2.5 text-slate-600">${esc(r.relOut)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
   }
 
   // =========================================================================
@@ -1243,6 +1407,7 @@ jobs:
 
     if (nav === 'github') return renderGithubPanel(el);
     if (nav === 'cloudflare') return renderCloudflarePanel(el);
+    if (nav === 'info' && (subTab === 'dashboard' || subTab === 'audit')) return renderAuditPanel(el);
 
     if (nav === 'home') {
       el.innerHTML = `
@@ -1316,6 +1481,7 @@ jobs:
   window.__asSaveMenu = (nid, en, lbl) => { const cfg = loadMenuCfg(); cfg[nid] = { enabled: en, customLabel: String(lbl || '').trim(), updatedAt: Date.now() }; saveMenuCfg(cfg); renderContent(); notify('Menu sidebar diperbarui.'); };
   window.__asExport = () => downloadTextFile('qmaps-master-studio.json', JSON.stringify(st, null, 2));
   window.__asReset = () => { if (!confirm('Reset Studio ke default?')) return; st = JSON.parse(JSON.stringify(DEFAULT_STATE)); saveStateNow(); renderAll(); };
+  window.__asRescanAudit = () => { auditRowsCache = scanAuditComponents(); renderContent(); };
 
   // Deploy / APK Handlers
   window.__dpSetRoot = (k, v) => { st.deploy[k] = v; pushChange(); renderContent(); };

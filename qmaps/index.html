@@ -89,20 +89,28 @@
       z-index: 1;
     }
 
-    /* RY-CUBE Tajam & Jelas (Diam + Listrik Tipis dari Tengah) */
+    /* RY-CUBE Header Login: Proporsional, Tajam & Serasi dengan Boot Screen */
+    .ry-cube-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 4px 10px 4px 4px;
+      filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.65));
+    }
     .ry-cube-wrap {
       position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 46px;
-      height: 46px;
+      width: 44px;
+      height: 44px;
       overflow: visible;
+      flex-shrink: 0;
     }
     @media (min-width: 768px) {
       .ry-cube-wrap {
-        width: 54px;
-        height: 54px;
+        width: 52px;
+        height: 52px;
       }
     }
     .ry-cube-electric-canvas {
@@ -124,24 +132,51 @@
       image-rendering: -webkit-optimize-contrast;
       transform: translateZ(0);
       backface-visibility: hidden;
-      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.55));
     }
-    .ry-cube-label {
-      font-family: 'Courier New', Courier, monospace;
+    .ry-cube-text-group {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      text-align: left;
+      gap: 2px;
+      line-height: 1.1;
+    }
+    .ry-cube-powered {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
       font-size: 7.5px;
       font-weight: 700;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.28em;
       text-transform: uppercase;
-      line-height: 1;
+      color: #7dd3fc;
+      opacity: 0.9;
       white-space: nowrap;
-      display: block;
-      margin: 0;
-      padding: 0;
+    }
+    .ry-cube-brand {
+      font-family: 'Orbitron', 'Inter', 'Segoe UI', system-ui, sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #f8fafc;
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+      white-space: nowrap;
+    }
+    .ry-cube-tag {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      font-size: 6.5px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #cbd5e1;
+      opacity: 0.85;
+      white-space: nowrap;
     }
     @media (min-width: 768px) {
-      .ry-cube-label {
-        font-size: 8.5px;
-      }
+      .ry-cube-powered { font-size: 8.5px; }
+      .ry-cube-brand   { font-size: 13px; }
+      .ry-cube-tag     { font-size: 7.5px; }
     }
   </style>
 </head>
@@ -275,18 +310,20 @@
             </div>
           </div>
 
-          <!-- POWERED BY & RY-CUBE™: COURIER NEW, RATA KANAN TEPAT DI BAWAH "BY" -->
-          <div class="flex items-center gap-2 sm:gap-2.5 md:gap-3.5 shrink-0 select-none">
-            <div class="hidden sm:flex items-center gap-1.5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)]">
+          <!-- POWERED BY & RY-CUBE TECHNOLOGY -->
+          <div class="flex items-center gap-3 sm:gap-4 shrink-0 select-none">
+            <div class="hidden sm:flex ry-cube-badge">
               <span class="ry-cube-wrap">
                 <canvas id="ryCubeElectricCanvas" class="ry-cube-electric-canvas" aria-hidden="true"></canvas>
                 <img id="ryCubeSpinner" src="assets/ry-cube.png" alt="RY-CUBE" class="ry-cube-spinner" />
               </span>
-              <div class="flex flex-col items-end justify-center text-right leading-none gap-[1px]">
-                <span class="ry-cube-label text-sky-200">POWERED BY</span>
-                <span class="ry-cube-label text-slate-200">RY-CUBE&trade;</span>
+              <div class="ry-cube-text-group">
+                <span class="ry-cube-powered">POWERED BY</span>
+                <span class="ry-cube-brand">RY CUBE&trade;</span>
+                <span class="ry-cube-tag">ARCHITECTING FUTURE SYSTEMS</span>
               </div>
             </div>
+            <span class="hidden sm:block w-px h-9 bg-white/25 rounded-full"></span>
             <img src="logo-ktng.png" alt="KT&G TSPM" class="h-8 sm:h-11 md:h-14 w-auto object-contain shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]" />
           </div>
         </div>

@@ -1,7 +1,7 @@
 // =========================================================================
 // QMAPS MODULE: SYSTEM ARCHITECTURE & LIVE FLOW AUDIT (LAZY-LOADED)
 // File: qmaps/js/system-architecture.js
-// Khusus NIK: 20210005
+// Khusus NIK: 20210005 — Optimized (Single-Pass Scan & Zero-Rebuild Drag)
 // =========================================================================
 (function () {
   window.__QMAPS_SYSTEM_ARCH_LOADED__ = true;
@@ -150,6 +150,8 @@
 
   let specNodes = [];
   let specEdges = [];
+  let specNodeElMap = new Map();
+  let specEdgeElList = [];
   let specDragging = null;
   let specDragMoved = false;
   let specActiveNodeId = null;
@@ -157,6 +159,7 @@
   let specZoom = 1;
   let specListenersBound = false;
   let domInjected = false;
+  let auditTableDirty = true;
 
   function isCurrentUserAllowedForArch() {
     const nik = String((window.state && window.state.currentUser && window.state.currentUser.nik) || '').trim();
@@ -174,7 +177,12 @@
       const raw = localStorage.getItem(SPEC_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') return parsed;
+        if (parsed && typeof parsed === 'object') {
+          if (!parsed.nodes) parsed.nodes = {};
+          if (!parsed.edges) parsed.edges = {};
+          if (!parsed.hits) parsed.hits = {};
+          return parsed;
+        }
       }
     } catch (_) {}
     return { nodes: {}, edges: {}, hits: {} };
@@ -182,28 +190,6 @@
 
   function saveCapturedFlowStore(store) {
     try { localStorage.setItem(SPEC_STORAGE_KEY, JSON.stringify(store)); } catch (_) {}
-  }
-
-  function registerFlowNode(id, title, sub, type) {
-    const store = loadCapturedFlowStore();
-    const prev = store.nodes[id];
-    store.nodes[id] = {
-      id,
-      title: title || (prev && prev.title) || id,
-      sub: sub || (prev && prev.sub) || '',
-      type: type || (prev && prev.type) || 'module',
-      updatedAt: Date.now()
-    };
-    store.hits[id] = (store.hits[id] || 0) + 1;
-    saveCapturedFlowStore(store);
-  }
-
-  function registerFlowEdge(from, to, label = '') {
-    if (!from || !to || from === to) return;
-    const store = loadCapturedFlowStore();
-    const key = `${from}__${to}`;
-    store.edges[key] = { from, to, label: label || (store.edges[key] && store.edges[key].label) || '' };
-    saveCapturedFlowStore(store);
   }
 
   function loadLiveMenuConfig() {
@@ -247,13 +233,13 @@
   function classifyScriptType(fileName) {
     const f = fileName.toLowerCase();
     if (f.includes('boot') || f.includes('index')) return 'entry';
-    if (f.includes('face') || f.includes('auth') || f.includes('perm')) return 'auth';
+    if (f.includes('face') || f.includes('auth') || f.includes('perm') || f.includes('intel')) return 'auth';
     if (f.includes('dashboard-shell') || f.includes('gps-tracker') || f.includes('assistant')) return 'core';
     return 'module';
   }
 
-  // Evaluasi beban murni berdasarkan ukuran KB nyata dari Performance API
-  function evaluateNodeAudit(node) {
+  // Evaluasi beban dengan resourceEntries yang sudah diambil 1x (hemat CPU)
+  function evaluateNodeAudit(node, resourceEntries = []) {
     const key = `${node.id} ${node.title}`.toLowerCase();
     const isMenuLeaf = node.type === 'module' && String(node.id || '').startsWith('menu_');
 
@@ -277,22 +263,23 @@
 
     let sizeBytes = 0;
     let fromCache = false;
-    try {
-      const entries = performance.getEntriesByType('resource') || [];
-      const needle = String(node.title || '').toLowerCase();
-      const matches = entries.filter(e => {
-        if (!e || !e.name || !needle || isMenuLeaf) return false;
-        if (needle === 'localstorage' || needle === 'nik validation' || needle === 'biometric auth') return false;
-        return e.name.toLowerCase().includes(needle);
-      });
+    const needle = String(node.title || '').toLowerCase();
 
-      if (matches.length > 0) {
-        const latest = matches[matches.length - 1];
+    if (needle && !isMenuLeaf && needle !== 'localstorage' && needle !== 'nik validation' && needle !== 'biometric auth') {
+      let latest = null;
+      for (let i = resourceEntries.length - 1; i >= 0; i--) {
+        const e = resourceEntries[i];
+        if (e && e.name && e.name.toLowerCase().includes(needle)) {
+          latest = e;
+          break;
+        }
+      }
+      if (latest) {
         if (latest.transferSize > 0) sizeBytes = latest.transferSize;
         else if (latest.encodedBodySize > 0) { sizeBytes = latest.encodedBodySize; fromCache = true; }
         else if (latest.decodedBodySize > 0) { sizeBytes = latest.decodedBodySize; fromCache = true; }
       }
-    } catch (_) {}
+    }
 
     const sizeKb = sizeBytes > 0 ? Math.max(1, Math.round(sizeBytes / 1024)) : null;
 
@@ -312,42 +299,72 @@
     return { weight, wColor, wBg, status, sColor, sBg, sizeKb: sizeKb || 0 };
   }
 
+  // Single-pass scan: baca localStorage 1x, tulis 1x di akhir
   function scanLiveQmapsSystemFlow() {
-    registerFlowNode('index_html', 'index.html', 'Entry & Auto-Fullscreen', 'entry');
+    const store = loadCapturedFlowStore();
+    const now = Date.now();
+
+    const addNode = (id, title, sub, type) => {
+      const prev = store.nodes[id];
+      store.nodes[id] = {
+        id,
+        title: title || (prev && prev.title) || id,
+        sub: sub || (prev && prev.sub) || '',
+        type: type || (prev && prev.type) || 'module',
+        updatedAt: now
+      };
+      store.hits[id] = (store.hits[id] || 0) + 1;
+    };
+
+    const addEdge = (from, to, label = '') => {
+      if (!from || !to || from === to) return;
+      const key = `${from}__${to}`;
+      store.edges[key] = { from, to, label: label || (store.edges[key] && store.edges[key].label) || '' };
+    };
+
+    // Bersihkan node Cloudflare beacon lama jika sempat tersimpan
+    Object.keys(store.nodes).forEach(id => {
+      if (/^js_v[a-f0-9]{16,}/i.test(id)) delete store.nodes[id];
+    });
+
+    addNode('index_html', 'index.html', 'Entry & Auto-Fullscreen', 'entry');
+
     if (document.getElementById('qmapsPermGate') || typeof window.startQmapsInitialBootLoader === 'function') {
-      registerFlowNode('boot_cine', 'boot-cinematic.js', 'Intro • Audio • Verify Bar', 'entry');
-      registerFlowEdge('index_html', 'boot_cine', 'boot');
+      addNode('boot_cine', 'boot-cinematic.js', 'Intro • Audio • Verify Bar', 'entry');
+      addEdge('index_html', 'boot_cine', 'boot');
     }
     if (document.getElementById('loginForm')) {
-      registerFlowNode('nik_check', 'NIK Validation', 'Input • Status • Voice Error', 'auth');
-      registerFlowNode('auth_flow', 'Biometric Auth', 'Face Match / Enrollment', 'auth');
-      registerFlowEdge('index_html', 'nik_check', 'login');
-      registerFlowEdge('nik_check', 'auth_flow', 'valid');
-      registerFlowEdge('auth_flow', 'dash_shell', 'granted');
+      addNode('nik_check', 'NIK Validation', 'Input • Status • Voice Error', 'auth');
+      addNode('auth_flow', 'Biometric Auth', 'Face Match / Enrollment', 'auth');
+      addEdge('index_html', 'nik_check', 'login');
+      addEdge('nik_check', 'auth_flow', 'valid');
+      addEdge('auth_flow', 'dash_shell', 'granted');
     }
     if (document.getElementById('appShell')) {
-      registerFlowNode('dash_shell', 'dashboard-shell.js', 'Sidebar • Tabs • Audio UI', 'core');
-      registerFlowEdge('index_html', 'dash_shell', 'mount');
+      addNode('dash_shell', 'dashboard-shell.js', 'Sidebar • Tabs • Audio UI', 'core');
+      addEdge('index_html', 'dash_shell', 'mount');
     }
 
-    const qKeys = [];
+    let qKeyCount = 0;
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith('qmaps_') && !k.startsWith('qmaps_auto_flow_graph')) qKeys.push(k);
+      if (k && k.startsWith('qmaps_') && !k.startsWith('qmaps_auto_flow_graph')) qKeyCount++;
     }
-    if (qKeys.length > 0) {
-      registerFlowNode('local_store', 'localStorage', `${qKeys.length} keys aktif`, 'backend');
-      registerFlowEdge('local_store', 'dash_shell', 'restore');
+    if (qKeyCount > 0) {
+      addNode('local_store', 'localStorage', `${qKeyCount} keys aktif`, 'backend');
+      addEdge('local_store', 'dash_shell', 'restore');
     }
 
     document.querySelectorAll('script[src]').forEach(s => {
       const src = s.getAttribute('src') || '';
-      if (!src.includes('js/')) return;
+      if (!src.includes('js/') || /cloudflareinsights|cdn-cgi/i.test(src)) return;
       const clean = src.split('?')[0].split('/').pop();
+      if (!clean || /^v[a-f0-9]{16,}$/i.test(clean)) return;
       const nid = canonicalScriptNodeId(clean);
       const ntype = classifyScriptType(clean);
-      registerFlowNode(nid, clean, 'Active DOM script', ntype);
-      if (ntype === 'module') registerFlowEdge('dash_shell', nid, 'script');
+      addNode(nid, clean, 'Active DOM script', ntype);
+      if (ntype === 'module') addEdge('dash_shell', nid, 'script');
+      else if (ntype === 'auth') addEdge('nik_check', nid, 'load');
     });
 
     document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
@@ -359,15 +376,21 @@
       const fnMatch = onclick.match(/([a-zA-Z0-9_]+)\s*\(/);
       const fnName = fnMatch ? fnMatch[1] : 'menuAction';
       const nid = `menu_${leafKey.replace(/[^a-zA-Z0-9_]/g, '_')}`;
-      registerFlowNode(nid, label, `${fnName}()`, 'module');
-      registerFlowEdge('dash_shell', nid, 'menu');
+      addNode(nid, label, `${fnName}()`, 'module');
+      addEdge('dash_shell', nid, 'menu');
     });
+
+    saveCapturedFlowStore(store);
   }
 
   function buildAutoLayoutGraph() {
     const store = loadCapturedFlowStore();
     const allNodes = Object.values(store.nodes);
     const cols = [[], [], [], [], []];
+
+    // Ambil PerformanceResourceTiming 1x untuk seluruh node
+    let resourceEntries = [];
+    try { resourceEntries = performance.getEntriesByType('resource') || []; } catch (_) {}
 
     allNodes.forEach(n => {
       const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
@@ -390,7 +413,7 @@
           ...n,
           x: colX[ci],
           y: Math.round(startY + idx * rowGap),
-          audit: evaluateNodeAudit(n)
+          audit: evaluateNodeAudit(n, resourceEntries)
         });
       });
     });
@@ -409,20 +432,92 @@
     svg.setAttribute('height', Math.round((vb[3] || 900) * specZoom));
   }
 
-  function rebuildAndRenderSpecGraph() {
-    const built = buildAutoLayoutGraph();
-    specNodes = built.nodes;
-    specEdges = built.edges;
-    const svg = document.getElementById('qmapsSpecSvg');
-    if (svg) {
-      svg.setAttribute('viewBox', `0 0 ${built.totalWidth} ${built.totalHeight}`);
-      applySpecSvgScale();
-    }
-    renderQmapsSpecGraph(built.totalWidth, built.totalHeight);
-  }
-
   function getSpecNode(id) {
     return specNodes.find(n => n.id === id);
+  }
+
+  function computeEdgePathD(a, b) {
+    const hw = 134, hh = 43;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const useHorizontal = Math.abs(dx) >= Math.abs(dy);
+
+    const x1 = useHorizontal ? a.x + Math.sign(dx) * hw : a.x;
+    const y1 = useHorizontal ? a.y : a.y + Math.sign(dy) * hh;
+    const x2 = useHorizontal ? b.x - Math.sign(dx) * (hw + 6) : b.x;
+    const y2 = useHorizontal ? b.y : b.y - Math.sign(dy) * (hh + 6);
+
+    const cx1 = useHorizontal ? x1 + (x2 - x1) * 0.45 : x1;
+    const cy1 = useHorizontal ? y1 : y1 + (y2 - y1) * 0.45;
+    const cx2 = useHorizontal ? x2 - (x2 - x1) * 0.45 : x2;
+    const cy2 = useHorizontal ? y2 : y2 - (y2 - y1) * 0.45;
+
+    return `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`;
+  }
+
+  // Ringan: hanya update opacity & stroke tanpa rebuild DOM SVG
+  function updateSpecHighlight() {
+    specEdgeElList.forEach(({ edge, path }) => {
+      const isActive = specActiveNodeId && (edge.from === specActiveNodeId || edge.to === specActiveNodeId);
+      path.setAttribute('stroke', isActive ? '#0284c7' : '#94a3b8');
+      path.setAttribute('stroke-width', isActive ? '2.8' : '1.4');
+      path.setAttribute('opacity', specActiveNodeId && !isActive ? '0.14' : '0.88');
+      path.setAttribute('marker-end', isActive ? 'url(#specArrowActive)' : 'url(#specArrow)');
+    });
+
+    specNodeElMap.forEach((entry, id) => {
+      const { g, rect, isMenuOff, meta } = entry;
+      const connected = !specActiveNodeId || id === specActiveNodeId || specEdges.some(e =>
+        (e.from === specActiveNodeId && e.to === id) || (e.to === specActiveNodeId && e.from === id)
+      );
+      g.setAttribute('opacity', isMenuOff ? (connected ? '0.6' : '0.22') : (connected ? '1' : '0.26'));
+      rect.setAttribute('stroke', specActiveNodeId === id ? '#0f172a' : (isMenuOff ? '#e11d48' : meta.color));
+      rect.setAttribute('stroke-width', specActiveNodeId === id ? '2.8' : '1.8');
+    });
+  }
+
+  // Ringan: hanya update transform node & path edge terkait saat drag
+  function updateDraggedNodeGeometry(nodeId) {
+    const entry = specNodeElMap.get(nodeId);
+    if (!entry) return;
+    entry.g.setAttribute('transform', `translate(${entry.node.x},${entry.node.y})`);
+
+    specEdgeElList.forEach(({ edge, path }) => {
+      if (edge.from === nodeId || edge.to === nodeId) {
+        const a = getSpecNode(edge.from);
+        const b = getSpecNode(edge.to);
+        if (a && b) path.setAttribute('d', computeEdgePathD(a, b));
+      }
+    });
+  }
+
+  function renderAuditTable() {
+    const tbody = document.getElementById('qmapsSpecListBody');
+    if (!tbody) return;
+    const menuCfg = loadLiveMenuConfig();
+
+    tbody.innerHTML = specNodes.map(n => {
+      const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
+      const a = n.audit || { weight: 'RINGAN', wBg: '#d1fae5', wColor: '#059669', status: 'PERLU', sBg: '#e0f2fe', sColor: '#0369a1' };
+      const itemCfg = menuCfg[n.id];
+      const isMenuOff = itemCfg && itemCfg.enabled === false;
+      const displayTitle = (itemCfg && itemCfg.customLabel && itemCfg.customLabel.trim()) ? itemCfg.customLabel.trim() : n.title;
+      const out = specEdges
+        .filter(e => e.from === n.id)
+        .map(e => (getSpecNode(e.to) || { title: e.to }).title)
+        .join(', ') || '—';
+      const statusBg = isMenuOff ? '#e11d48' : a.sBg;
+      const statusColor = isMenuOff ? '#ffffff' : a.sColor;
+      const statusText = isMenuOff ? 'OFF' : a.status;
+      return `<tr class="hover:bg-sky-50 cursor-pointer" onclick="window.openSpecNodeConfig(window.__qmapsGetSpecNode && window.__qmapsGetSpecNode('${n.id}'))">
+        <td class="px-2.5 py-2 border border-slate-200 font-bold text-slate-800">${displayTitle}<div class="text-[10px] font-normal text-slate-500">${n.sub}</div></td>
+        <td class="px-2.5 py-2 border border-slate-200"><span style="background:${meta.color};" class="inline-block px-2 py-0.5 rounded text-white text-[10px] font-bold uppercase">${meta.label}</span></td>
+        <td class="px-2.5 py-2 border border-slate-200"><span style="background:${a.wBg};color:${a.wColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${a.weight}</span></td>
+        <td class="px-2.5 py-2 border border-slate-200"><span style="background:${statusBg};color:${statusColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${statusText}</span></td>
+        <td class="px-2.5 py-2 border border-slate-200 text-slate-600">${out}</td>
+      </tr>`;
+    }).join('');
+    auditTableDirty = false;
   }
 
   function renderQmapsSpecGraph(totalWidth = 1680, totalHeight = 900) {
@@ -446,48 +541,35 @@
 
     edgesG.innerHTML = '';
     nodesG.innerHTML = '';
+    specNodeElMap.clear();
+    specEdgeElList = [];
 
-    const hw = 134;
-    const hh = 43;
+    const hw = 134, hh = 43;
     const menuCfg = loadLiveMenuConfig();
 
+    const edgeFrag = document.createDocumentFragment();
     specEdges.forEach(e => {
       const a = getSpecNode(e.from);
       const b = getSpecNode(e.to);
       if (!a || !b) return;
-
-      const isActive = specActiveNodeId && (e.from === specActiveNodeId || e.to === specActiveNodeId);
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const useHorizontal = Math.abs(dx) >= Math.abs(dy);
-
-      const x1 = useHorizontal ? a.x + Math.sign(dx) * hw : a.x;
-      const y1 = useHorizontal ? a.y : a.y + Math.sign(dy) * hh;
-      const x2 = useHorizontal ? b.x - Math.sign(dx) * (hw + 6) : b.x;
-      const y2 = useHorizontal ? b.y : b.y - Math.sign(dy) * (hh + 6);
-
-      const cx1 = useHorizontal ? x1 + (x2 - x1) * 0.45 : x1;
-      const cy1 = useHorizontal ? y1 : y1 + (y2 - y1) * 0.45;
-      const cx2 = useHorizontal ? x2 - (x2 - x1) * 0.45 : x2;
-      const cy2 = useHorizontal ? y2 : y2 - (y2 - y1) * 0.45;
-
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`);
+      path.setAttribute('d', computeEdgePathD(a, b));
       path.setAttribute('fill', 'none');
-      path.setAttribute('stroke', isActive ? '#0284c7' : '#94a3b8');
-      path.setAttribute('stroke-width', isActive ? '2.8' : '1.4');
-      path.setAttribute('opacity', specActiveNodeId && !isActive ? '0.14' : '0.88');
-      path.setAttribute('marker-end', isActive ? 'url(#specArrowActive)' : 'url(#specArrow)');
-      edgesG.appendChild(path);
+      path.setAttribute('stroke', '#94a3b8');
+      path.setAttribute('stroke-width', '1.4');
+      path.setAttribute('opacity', '0.88');
+      path.setAttribute('marker-end', 'url(#specArrow)');
+      edgeFrag.appendChild(path);
+      specEdgeElList.push({ edge: e, path });
     });
+    edgesG.appendChild(edgeFrag);
 
-    let heavyCount = 0;
-    let checkCount = 0;
-    let offCount = 0;
+    let heavyCount = 0, checkCount = 0, offCount = 0;
+    const nodeFrag = document.createDocumentFragment();
 
     specNodes.forEach(n => {
       const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
-      const a = n.audit || evaluateNodeAudit(n);
+      const a = n.audit;
       const itemCfg = menuCfg[n.id];
       const isMenuOff = itemCfg && itemCfg.enabled === false;
       const displayTitle = (itemCfg && itemCfg.customLabel && itemCfg.customLabel.trim()) ? itemCfg.customLabel.trim() : (n.title || '');
@@ -498,20 +580,16 @@
 
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       g.setAttribute('transform', `translate(${n.x},${n.y})`);
+      g.setAttribute('opacity', isMenuOff ? '0.6' : '1');
       g.style.cursor = 'grab';
-
-      const connected = !specActiveNodeId || n.id === specActiveNodeId || specEdges.some(e =>
-        (e.from === specActiveNodeId && e.to === n.id) || (e.to === specActiveNodeId && e.from === n.id)
-      );
-      g.setAttribute('opacity', isMenuOff ? (connected ? '0.6' : '0.22') : (connected ? '1' : '0.26'));
 
       const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
       rect.setAttribute('x', -hw); rect.setAttribute('y', -hh);
       rect.setAttribute('width', hw * 2); rect.setAttribute('height', hh * 2);
       rect.setAttribute('rx', 8);
       rect.setAttribute('fill', isMenuOff ? '#fff1f2' : '#ffffff');
-      rect.setAttribute('stroke', specActiveNodeId === n.id ? '#0f172a' : (isMenuOff ? '#e11d48' : meta.color));
-      rect.setAttribute('stroke-width', specActiveNodeId === n.id ? '2.8' : '1.8');
+      rect.setAttribute('stroke', isMenuOff ? '#e11d48' : meta.color);
+      rect.setAttribute('stroke-width', '1.8');
       if (isMenuOff) rect.setAttribute('stroke-dasharray', '6 4');
       g.appendChild(rect);
 
@@ -563,8 +641,12 @@
       st.textContent = isMenuOff ? 'OFF' : a.status;
       g.appendChild(st);
 
-      g.addEventListener('pointerenter', () => { if (!specDragging) { specActiveNodeId = n.id; renderQmapsSpecGraph(totalWidth, totalHeight); } });
-      g.addEventListener('pointerleave', () => { if (!specDragging) { specActiveNodeId = null; renderQmapsSpecGraph(totalWidth, totalHeight); } });
+      g.addEventListener('pointerenter', () => {
+        if (!specDragging) { specActiveNodeId = n.id; updateSpecHighlight(); }
+      });
+      g.addEventListener('pointerleave', () => {
+        if (!specDragging) { specActiveNodeId = null; updateSpecHighlight(); }
+      });
       g.addEventListener('pointerdown', (ev) => {
         ev.stopPropagation();
         const ctm = svg.getScreenCTM();
@@ -573,43 +655,39 @@
         pt.x = ev.clientX; pt.y = ev.clientY;
         const loc = pt.matrixTransform(ctm.inverse());
         specDragMoved = false;
-        specDragging = { node: n, ox: loc.x - n.x, oy: loc.y - n.y, startX: ev.clientX, startY: ev.clientY };
+        specDragging = { node: n, g, ox: loc.x - n.x, oy: loc.y - n.y, startX: ev.clientX, startY: ev.clientY };
         specActiveNodeId = n.id;
         g.style.cursor = 'grabbing';
+        updateSpecHighlight();
       });
 
-      nodesG.appendChild(g);
+      specNodeElMap.set(n.id, { node: n, g, rect, isMenuOff, meta });
+      nodeFrag.appendChild(g);
     });
+    nodesG.appendChild(nodeFrag);
 
     const statsEl = document.getElementById('specSummaryStats');
     if (statsEl) {
       statsEl.textContent = `${specNodes.length} komponen • ${heavyCount} berat • ${checkCount} cek/hapus • ${offCount} off`;
     }
 
-    const tbody = document.getElementById('qmapsSpecListBody');
-    if (tbody) {
-      tbody.innerHTML = specNodes.map(n => {
-        const meta = SPEC_TYPE_META[n.type] || SPEC_TYPE_META.module;
-        const a = n.audit || evaluateNodeAudit(n);
-        const itemCfg = menuCfg[n.id];
-        const isMenuOff = itemCfg && itemCfg.enabled === false;
-        const displayTitle = (itemCfg && itemCfg.customLabel && itemCfg.customLabel.trim()) ? itemCfg.customLabel.trim() : n.title;
-        const out = specEdges
-          .filter(e => e.from === n.id)
-          .map(e => (getSpecNode(e.to) || { title: e.to }).title)
-          .join(', ') || '—';
-        const statusBg = isMenuOff ? '#e11d48' : a.sBg;
-        const statusColor = isMenuOff ? '#ffffff' : a.sColor;
-        const statusText = isMenuOff ? 'OFF' : a.status;
-        return `<tr class="hover:bg-sky-50 cursor-pointer" onclick="window.openSpecNodeConfig(window.__qmapsGetSpecNode && window.__qmapsGetSpecNode('${n.id}'))">
-          <td class="px-2.5 py-2 border border-slate-200 font-bold text-slate-800">${displayTitle}<div class="text-[10px] font-normal text-slate-500">${n.sub}</div></td>
-          <td class="px-2.5 py-2 border border-slate-200"><span style="background:${meta.color};" class="inline-block px-2 py-0.5 rounded text-white text-[10px] font-bold uppercase">${meta.label}</span></td>
-          <td class="px-2.5 py-2 border border-slate-200"><span style="background:${a.wBg};color:${a.wColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${a.weight}</span></td>
-          <td class="px-2.5 py-2 border border-slate-200"><span style="background:${statusBg};color:${statusColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${statusText}</span></td>
-          <td class="px-2.5 py-2 border border-slate-200 text-slate-600">${out}</td>
-        </tr>`;
-      }).join('');
+    auditTableDirty = true;
+    const listWrap = document.getElementById('qmapsSpecListWrap');
+    if (listWrap && !listWrap.classList.contains('hidden')) {
+      renderAuditTable();
     }
+  }
+
+  function rebuildAndRenderSpecGraph() {
+    const built = buildAutoLayoutGraph();
+    specNodes = built.nodes;
+    specEdges = built.edges;
+    const svg = document.getElementById('qmapsSpecSvg');
+    if (svg) {
+      svg.setAttribute('viewBox', `0 0 ${built.totalWidth} ${built.totalHeight}`);
+      applySpecSvgScale();
+    }
+    renderQmapsSpecGraph(built.totalWidth, built.totalHeight);
   }
 
   function bindSpecListeners() {
@@ -630,20 +708,17 @@
       const loc = pt.matrixTransform(ctm.inverse());
       specDragging.node.x = Math.max(145, Math.min(1535, loc.x - specDragging.ox));
       specDragging.node.y = Math.max(85, loc.y - specDragging.oy);
-      const vb = (svg.getAttribute('viewBox') || '0 0 1680 900').split(/\s+/).map(Number);
-      renderQmapsSpecGraph(vb[2] || 1680, vb[3] || 900);
-    });
+      updateDraggedNodeGeometry(specDragging.node.id);
+    }, { passive: true });
 
     window.addEventListener('pointerup', () => {
-      if (specDragging) {
-        const clickedNode = !specDragMoved ? specDragging.node : null;
-        specDragging = null;
-        specActiveNodeId = null;
-        const svg = document.getElementById('qmapsSpecSvg');
-        const vb = (svg?.getAttribute('viewBox') || '0 0 1680 900').split(/\s+/).map(Number);
-        renderQmapsSpecGraph(vb[2] || 1680, vb[3] || 900);
-        if (clickedNode) window.openSpecNodeConfig(clickedNode);
-      }
+      if (!specDragging) return;
+      const clickedNode = !specDragMoved ? specDragging.node : null;
+      specDragging.g.style.cursor = 'grab';
+      specDragging = null;
+      specActiveNodeId = null;
+      updateSpecHighlight();
+      if (clickedNode) window.openSpecNodeConfig(clickedNode);
     });
   }
 
@@ -672,6 +747,7 @@
     const isGraph = mode === 'graph';
     gw.classList.toggle('hidden', !isGraph);
     lw.classList.toggle('hidden', isGraph);
+    if (!isGraph && auditTableDirty) renderAuditTable();
     if (bg) {
       bg.className = isGraph
         ? 'px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 border-l border-slate-300 cursor-pointer'
@@ -699,7 +775,7 @@
     const toggle = document.getElementById('cfgMenuEnabledToggle');
     const labelInput = document.getElementById('cfgMenuCustomLabel');
 
-    const a = node.audit || evaluateNodeAudit(node);
+    const a = node.audit;
     const isMenuNode = String(node.id || '').startsWith('menu_');
     const cfg = loadLiveMenuConfig();
     const cur = cfg[node.id] || { enabled: true, customLabel: '' };

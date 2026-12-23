@@ -243,6 +243,13 @@
       </div>
 
       <div class="flex items-center gap-2.5 shrink-0">
+<button
+  type="button"
+  onclick="window.triggerLocalSmdvAutomation()"
+  title="Jalankan SMDV Automation & Upload ke Q-MAPS"
+  class="px-2.5 py-0.5 rounded bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold text-[10px] flex items-center gap-1 cursor-pointer transition">
+  <span>⚡</span><span>1-Klik SMDV</span>
+</button>
         <div class="relative" id="refreshDropdownWrap">
           <button id="syncBtn" type="button" title="Pilih Mode Sync" class="px-2 py-0.5 rounded bg-white/15 hover:bg-white/25 border border-white/25 font-bold text-[10px] flex items-center gap-1 transition cursor-pointer">
             <svg id="syncIcon" class="w-3 h-3 text-white transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
@@ -1200,6 +1207,12 @@
     }
   };
 
+window.triggerLocalSmdvAutomation = function () {
+  if (typeof showToast === 'function') {
+    showToast('Menjalankan SMDV Automation di laptop Anda...', 'info');
+  }
+  window.location.href = 'qmaps-smdv://run';
+};
   window.switchTab = function (tabName) {
     const mainEl = document.querySelector('#appShell main');
     if (mainEl) {

@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612231430" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612231422" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612231430" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612231422" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -87,6 +87,43 @@
       height: 100%;
       pointer-events: none;
       z-index: 1;
+    }
+
+    /* 3 Cakar Energi di Antara Logo Q dan M (MAPS PORTAL 2027) */
+    .login-q-claw {
+      position: absolute;
+      left: 19.2%;
+      top: 50%;
+      width: 18px;
+      height: 82%;
+      transform: translate(-50%, -50%) rotate(25deg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 3;
+    }
+    .login-q-claw-blade {
+      position: absolute;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, transparent 0%, rgba(56,189,248,0.9) 20%, #ffffff 50%, rgba(56,189,248,0.9) 80%, transparent 100%);
+      box-shadow: 0 0 10px #38bdf8, 0 0 18px rgba(224,242,254,0.9);
+      clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+      animation: loginClawPulse 2.4s ease-in-out infinite alternate;
+    }
+    .login-q-claw-blade.c-center { width: 2.4px; height: 100%; }
+    .login-q-claw-blade.c-left   { left: 2px;  width: 1.6px; height: 74%; animation-delay: 0.2s; }
+    .login-q-claw-blade.c-right  { right: 2px; width: 1.6px; height: 74%; animation-delay: 0.4s; }
+
+    @media (min-width: 768px) {
+      .login-q-claw { width: 24px; }
+      .login-q-claw-blade.c-center { width: 2.8px; }
+      .login-q-claw-blade.c-left,
+      .login-q-claw-blade.c-right  { width: 2px; }
+    }
+    @keyframes loginClawPulse {
+      from { opacity: 0.65; filter: brightness(0.95); }
+      to   { opacity: 1;    filter: brightness(1.3); }
     }
 
     /* RY-CUBE Bawah Kiri (Tepat di Atas Timestamp) */
@@ -288,7 +325,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612231430');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612231422');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -309,6 +346,9 @@
             <span id="loginOnlinePing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
             <span id="loginOnlineCircle" class="relative inline-flex rounded-full h-3 w-3 bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]"></span>
           </span>
+          <span id="loginOnlineStatusText" class="text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-sky-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
+            SYSTEM ONLINE • READY
+          </span>
         </div>
         <button id="openSettingsBtn" type="button" class="px-2.5 py-1 rounded bg-transparent hover:bg-white/15 border border-white/30 text-[10px] font-bold flex items-center gap-1.5 cursor-pointer">
           <span>⚙️</span><span>System Config</span>
@@ -317,11 +357,17 @@
 
       <div class="text-white px-2 sm:px-4 pt-2 md:pt-2.5 pb-4 relative overflow-visible w-full">
         <div class="w-full flex items-center justify-between gap-2">
-          <!-- LOGO Q-MAPS DENGAN LISTRIK ORBIT Q (NO CIRCLE LINE) -> KELUAR ANGKA 7 -->
+          <!-- LOGO Q-MAPS DENGAN LISTRIK ORBIT Q + 3 CAKAR DI ANTARA Q & M -->
           <div class="min-w-0 flex-1 flex items-center justify-start">
             <div class="qmaps-logo-spark-wrap -ml-1">
               <canvas id="qmapsLogoSparkCanvas" aria-hidden="true"></canvas>
               <img id="qmapsPortalLogoImg" src="qmapsportal.png" alt="Q-MAPS PORTAL 2027" class="h-11 sm:h-16 md:h-20 max-w-full w-auto object-contain object-left select-none drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]" />
+              <!-- 3 Cakar di Antara Q dan M -->
+              <div class="login-q-claw" aria-hidden="true">
+                <span class="login-q-claw-blade c-left"></span>
+                <span class="login-q-claw-blade c-center"></span>
+                <span class="login-q-claw-blade c-right"></span>
+              </div>
             </div>
           </div>
 
@@ -919,7 +965,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612231430');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612231422');
       window.openProfileCameraModal();
     };
 
@@ -1046,7 +1092,7 @@
       });
 
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612231430');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612231422');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         } else {
@@ -1176,11 +1222,11 @@
 
     async function loadBiometricModules() {
       await Promise.all([
-        window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612231430'),
-        window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612231430')
+        window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612231422'),
+        window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612231422')
       ]);
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612231430');
-      await window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612231430');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612231422');
+      await window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612231422');
     }
 
     function speakCredentialInvalid() {
@@ -1366,8 +1412,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231430'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612231430')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231422'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612231422')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1408,15 +1454,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231430'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612231430'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612231430'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612231430')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231422'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612231422'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612231422'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612231422')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612231430');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612231430');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612231422');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612231422');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1522,7 +1568,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231430');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612231422');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -1530,11 +1576,11 @@
       // Preload model AI wajah + modul terpisah di background
       setTimeout(() => {
         Promise.all([
-          window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612231430'),
-          window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612231430')
+          window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612231422'),
+          window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612231422')
         ])
-          .then(() => window.loadExternalScriptOnce('js/face-auth.js?v=202612231430'))
-          .then(() => window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612231430'))
+          .then(() => window.loadExternalScriptOnce('js/face-auth.js?v=202612231422'))
+          .then(() => window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612231422'))
           .then(() => window.initQmapsFaceModels?.())
           .catch(() => {});
       }, 2500);
@@ -1571,22 +1617,55 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612231430'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612231430'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612231422'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612231422'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612231430'),
-        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612231430')
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612231422'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612231422')
       ]);
       window.__spatialOpenStyleImpl?.();
     };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612231430').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612231422').catch(() => {}));
     }
   </script>
 
+  <!-- Indikator Status ONLINE / OFFLINE Dinamis (Top-Left) -->
+  <script>
+    (function setupLoginOnlineIndicator() {
+      const ping = document.getElementById('loginOnlinePing');
+      const circle = document.getElementById('loginOnlineCircle');
+      const text = document.getElementById('loginOnlineStatusText');
+
+      function updateStatus() {
+        const online = navigator.onLine;
+        if (ping) {
+          ping.className = online
+            ? 'animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75'
+            : 'animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-75';
+        }
+        if (circle) {
+          circle.className = online
+            ? 'relative inline-flex rounded-full h-3 w-3 bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]'
+            : 'relative inline-flex rounded-full h-3 w-3 bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.85)]';
+        }
+        if (text) {
+          text.textContent = online ? 'SYSTEM ONLINE • READY' : 'SYSTEM OFFLINE • NO CONNECTION';
+          text.className = online
+            ? 'text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-sky-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]'
+            : 'text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-rose-400 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]';
+        }
+      }
+
+      window.addEventListener('online', updateStatus);
+      window.addEventListener('offline', updateStatus);
+      updateStatus();
+    })();
+  </script>
+
   <!-- Efek Visual & Audio Login (Listrik Logo Q, RY-CUBE, Holo-Click SFX) -->
-  <script src="js/login-fx.js?v=202612231430" defer></script>
+  <script src="js/login-fx.js?v=202612231422" defer></script>
 </body>
 </html>

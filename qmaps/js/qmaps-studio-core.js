@@ -181,6 +181,30 @@
   Q.MENU_CFG_KEY = MENU_CFG_KEY;
   Q.getState = () => st;
   Q.saveState = () => Q.saveJson(STATE_KEY, st);
+
+  // Shared Accordion Helper (untuk Data & UX)
+  const openAccordions = {};
+  Q.accordion = (id, title, bodyHtml, defaultOpen = false, badgeHtml = '') => {
+    const isOpen = openAccordions[id] !== undefined ? openAccordions[id] : defaultOpen;
+    return `
+      <div class="border border-slate-300 rounded-md bg-white overflow-hidden">
+        <button type="button" onclick="window.__qmsAccToggle('${Q.esc(id)}', ${defaultOpen})"
+          class="w-full px-4 py-2.5 bg-[#f8f9fa] hover:bg-slate-100 border-b ${isOpen ? 'border-slate-200' : 'border-transparent'} flex items-center justify-between gap-2 text-left font-bold text-slate-700 cursor-pointer">
+          <span class="truncate">${title}</span>
+          <span class="flex items-center gap-2 shrink-0">
+            ${badgeHtml}
+            <span class="text-xs text-slate-400">${isOpen ? '▾' : '▸'}</span>
+          </span>
+        </button>
+        ${isOpen ? `<div class="p-4">${bodyHtml}</div>` : ''}
+      </div>`;
+  };
+  window.__qmsAccToggle = (id, defaultOpen) => {
+    const cur = openAccordions[id] !== undefined ? openAccordions[id] : defaultOpen;
+    openAccordions[id] = !cur;
+    Q.renderContent();
+  };
+
   Q.getDataSources = () => {
     const list = [];
     (st.tables || []).forEach(t => list.push(t.name));
@@ -325,7 +349,7 @@
   window.__asRescanAudit = () => { auditRowsCache = scanAudit(); Q.renderContent(); };
   window.__asTogglePrev = () => { previewOpen = !previewOpen; document.getElementById('asRightPane')?.classList.toggle('hidden', !previewOpen); };
   window.__asToggleDeploy = () => { st.app.deployed = !(st.app.deployed !== false); Q.saveState(); Q.renderContent(); };
-  window.__asResetStudio = () => { if (!confirm('Reset Studio ke default?')) return; st = ensureDefaults(DEFAULT_STATE); Q.saveState(); Q.renderAll(); };
+  window.__asResetStudio = () => { if (!confirm('Reset Studio ke default?')) return; st = ensureDefaults(DEFAULT_STATE); Q.saveState(); if (typeof Q.applyLiveUx === 'function') Q.applyLiveUx(); Q.renderAll(); };
 
   window.__dpSetAndroid = (k, v) => { st.deploy.android[k] = v; Q.saveState(); };
   window.__dpSetIos = (k, v) => { st.deploy.ios[k] = v; Q.saveState(); };
@@ -352,6 +376,7 @@
     const sec = document.getElementById('tab-qmaps-studio');
     if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
     if (typeof window.setSafeText === 'function') window.setSafeText('gnisBreadcrumbTitle', '[MASTER STUDIO] UX > Views');
+    if (typeof Q.applyLiveUx === 'function') Q.applyLiveUx();
     Q.renderAll();
   };
 })();

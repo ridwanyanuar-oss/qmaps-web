@@ -902,7 +902,7 @@
             const f = clean.toLowerCase();
             const nid = f === 'boot-cinematic.js' ? 'boot_cine' : f === 'dashboard-shell.js' ? 'dash_shell' : 'js_' + f.replace(/[^a-zA-Z0-9_]/g, '_');
             const ntype = f.includes('boot') || f.includes('index') ? 'entry'
-              : f.includes('face') || f.includes('auth') || f.includes('perm') ? 'auth'
+              : f.includes('face') || f.includes('auth') || f.includes('perm') || f.includes('intel') ? 'auth'
               : f.includes('dashboard-shell') || f.includes('gps-tracker') || f.includes('assistant') ? 'core'
               : 'module';
             const from = ntype === 'module' ? 'dash_shell' : ntype === 'auth' ? 'nik_check' : 'index_html';
@@ -923,12 +923,7 @@
           const method = (init && init.method ? init.method : 'GET').toUpperCase();
           const u = new URL(url, window.location.href);
           let meta = null;
-          if (u.hostname.includes('docs.google.com') && u.pathname.includes('/spreadsheets/')) {
-            const sheet = u.searchParams.get('sheet');
-            if (sheet) meta = { id: `api_sheet_${sheet}`, title: `GSheet: ${sheet}`, sub: `${method} • Google Visualization JSON` };
-          } else if (u.hostname.includes('script.google.com')) {
-            meta = { id: 'api_gas', title: 'Apps Script API', sub: `${method} • ${u.hostname}` };
-          } else if (u.pathname.startsWith('/api/')) {
+          if (u.pathname.startsWith('/api/')) {
             const cleanPath = u.pathname.replace(/\/+$/, '');
             meta = { id: `api_${cleanPath.replace(/[^a-zA-Z0-9]/g, '_')}`, title: cleanPath, sub: `${method} • ${u.hostname}` };
           }

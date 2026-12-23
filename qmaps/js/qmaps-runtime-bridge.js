@@ -116,6 +116,12 @@
           color: #f1f5f9 !important;
         }
 
+        /* Auto Dark Mode untuk peta Google Maps embed (My Location) */
+        body.qmaps-dark #profLocationMapFrame {
+          filter: invert(90%) hue-rotate(180deg) brightness(95%) contrast(90%);
+          background-color: #0f172a !important;
+        }
+
         /* GLOBAL: Semua card, panel, header abu-abu/putih, toolbar & gutter di SEMUA modul */
         body.qmaps-dark #appShell main .bg-white,
         body.qmaps-dark #appShell main .bg-\\[\\#f8f9fa\\],

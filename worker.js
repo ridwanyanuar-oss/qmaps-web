@@ -87,7 +87,7 @@ var DEFAULT_CALLSHEET_81_HEADERS = [
 ];
 var CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization"
 };
 function jsonWithCors(data, status = 200) {
@@ -161,6 +161,35 @@ var worker_default = {
     const url = new URL(request.url);
     if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+    // === Q-MAPS MASTER STUDIO: CLOUDFLARE API CORS PROXY ===
+    if (url.pathname.startsWith("/api/cf-proxy/")) {
+      try {
+        const cfPath = url.pathname.replace("/api/cf-proxy", "") + url.search;
+        const cfUrl = `https://api.cloudflare.com/client/v4${cfPath}`;
+        const authHeader = request.headers.get("Authorization");
+        if (!authHeader) {
+          return jsonWithCors({ success: false, error: "Missing Authorization header" }, 401);
+        }
+        const cfRes = await fetch(cfUrl, {
+          method: request.method,
+          headers: {
+            "Authorization": authHeader,
+            "Content-Type": "application/json"
+          },
+          body: ["GET", "HEAD"].includes(request.method) ? void 0 : await request.text()
+        });
+        const data = await cfRes.text();
+        return new Response(data, {
+          status: cfRes.status,
+          headers: {
+            ...CORS_HEADERS,
+            "Content-Type": "application/json"
+          }
+        });
+      } catch (err) {
+        return jsonWithCors({ success: false, error: err.message }, 502);
+      }
     }
     if (url.pathname.startsWith("/api/users/") && url.pathname !== "/api/users/face" && request.method === "GET") {
       try {

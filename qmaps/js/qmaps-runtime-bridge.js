@@ -18,8 +18,12 @@
     const primary = b.primaryColor || '#1a73e8';
     const isDark = b.theme === 'dark';
 
-    // Sinkronkan dark mode dengan mekanisme bawaan index.html
-    document.body.classList.toggle('qmaps-dark', isDark);
+    // Sinkronkan dengan fungsi tema bawaan index.html
+    if (typeof window.setAppThemeMode === 'function') {
+      window.setAppThemeMode(isDark ? 'dark' : 'light');
+    } else {
+      document.body.classList.toggle('qmaps-dark', isDark);
+    }
 
     let styleEl = document.getElementById('qmsGlobalRuntimeStyle');
     if (!styleEl) {
@@ -33,36 +37,41 @@
 
     styleEl.textContent = `
       :root { --qms-primary: ${primary}; }
-      #appShell header,
-      #appShell .qmaps-topbar,
-      #appShell [data-qmaps-header] {
+
+      /* Ubah hanya header/topbar portal, JANGAN header dalam Studio */
+      #appShell > header,
+      #appShell > div > header,
+      #appShell .qmaps-topbar {
         background-color: ${primary} !important;
         background-image: none !important;
       }
+
+      /* Kembalikan header Studio agar tetap putih bersih */
+      #tab-qmaps-studio > header {
+        background-color: #ffffff !important;
+        color: #1e293b !important;
+      }
+
       #appShell {
         font-family: ${fontFamily};
         ${fontSize ? `font-size: ${fontSize};` : ''}
       }
+
       ${isDark ? `
-        #appShell,
-        #appShell main {
+        body.qmaps-dark #appShell,
+        body.qmaps-dark #appShell main {
           background-color: #0f172a !important;
           color: #f8fafc !important;
         }
-        #leftTreeMenuSidebar {
+        body.qmaps-dark #leftTreeMenuSidebar {
           background-color: #111827 !important;
           color: #e5e7eb !important;
         }
       ` : ''}
-      ${b.hideMenuAndSearch ? '#leftTreeMenuSidebar input { display: none !important; }' : ''}
-      ${b.showLogoInHeader === false ? '#appShell header img.app-brand-logo { display: none !important; }' : ''}
-    `;
 
-    if (b.appLogo && b.showLogoInHeader !== false) {
-      document.querySelectorAll('#appShell header img.app-brand-logo').forEach(img => {
-        img.src = b.appLogo;
-      });
-    }
+      ${b.hideMenuAndSearch ? '#leftTreeMenuSidebar input { display: none !important; }' : ''}
+      ${b.showLogoInHeader === false ? '#appShell > header img.app-brand-logo { display: none !important; }' : ''}
+    `;
 
     console.info('[QMS BRIDGE] Applied UX:', { primary, theme: b.theme, font: o.fontStyle, size: o.textSize });
   }

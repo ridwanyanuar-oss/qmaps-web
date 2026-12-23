@@ -1074,7 +1074,7 @@
       return;
     }
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/system-architecture.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/system-architecture.js?v=202612231712');
     if (typeof window.mountSystemArchitectureView === 'function') {
       window.mountSystemArchitectureView();
     }
@@ -1086,7 +1086,7 @@
       return;
     }
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612231712');
     if (window.openQmapsStudioModule !== studioShellLoader && typeof window.openQmapsStudioModule === 'function') {
       window.openQmapsStudioModule();
     }
@@ -1095,7 +1095,7 @@
 
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612231712');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -1105,7 +1105,7 @@
     window.hideAllWorkspaceSections();
     const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
     if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
-    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612231712');
     if (typeof window.__mountDepStockStatusImpl === 'function') {
       await window.__mountDepStockStatusImpl();
     }
@@ -1113,7 +1113,7 @@
 
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612231712');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -1121,7 +1121,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612231712');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -1129,7 +1129,7 @@
 
   window.openCmEcReportView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612231712');
     if (typeof window.mountCmEcReportView === 'function') {
       await window.mountCmEcReportView();
     }
@@ -1137,7 +1137,7 @@
 
   window.openSummaryReportDbView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612231712');
     if (typeof window.mountSummaryReportDbView === 'function') {
       await window.mountSummaryReportDbView();
     }
@@ -1145,7 +1145,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612231712');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -1153,7 +1153,7 @@
 
   window.openWorkforceSimView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612231712');
     if (typeof window.mountWorkforceSimView === 'function') {
       window.mountWorkforceSimView();
     }
@@ -1161,7 +1161,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612231621');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612231712');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -1366,7 +1366,7 @@
     // Tunda 4 detik agar peta & dashboard utama selesai render dulu sebelum memuat AI Assistant
     setTimeout(() => {
       if (typeof window.loadExternalScriptOnce === 'function') {
-        window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612231621');
+        window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612231712');
       }
     }, 4000);
   };

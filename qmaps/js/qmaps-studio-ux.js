@@ -22,25 +22,12 @@
   let expandedRuleId = null;
   let locSearch = '';
 
-  // Terapkan langsung Brand (warna utama, font, ukuran teks) ke Q-MAPS Portal
+  // Delegasikan langsung ke qmaps-runtime-bridge.js agar tidak bentrok CSS
   Q.applyLiveUx = function () {
-    const st = Q.getState();
-    const b = st.uxBrand || {};
-    const o = st.uxOptions || {};
-    let styleEl = document.getElementById('qmsLiveUxStyle');
-    if (!styleEl) {
-      styleEl = document.createElement('style');
-      styleEl.id = 'qmsLiveUxStyle';
-      document.head.appendChild(styleEl);
+    document.getElementById('qmsLiveUxStyle')?.remove();
+    if (typeof window.applyQmapsStudioRuntime === 'function') {
+      window.applyQmapsStudioRuntime();
     }
-    const primary = b.primaryColor || '#1a73e8';
-    const fontFamily = o.fontStyle ? `"${o.fontStyle}", sans-serif` : '';
-    const fontSize = o.textSize ? `${o.textSize}px` : '';
-    styleEl.textContent = `
-      :root { --qms-primary: ${primary}; }
-      #appShell header, #appShell .bg-\\[\\#1a73e8\\] { background-color: ${primary} !important; }
-      #appShell { ${fontFamily ? `font-family: ${fontFamily};` : ''} ${fontSize ? `font-size: ${fontSize};` : ''} }
-    `;
   };
 
   function toggleRow(label, desc, checked, onchangeJs) {

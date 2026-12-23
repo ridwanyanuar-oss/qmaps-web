@@ -10,9 +10,9 @@
 
   <!-- Leaflet Interactive Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612230543" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612230600" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612230543" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612230600" />
 
   <style id="qmapsPermGateStyles">
     #qmapsPermGate {
@@ -238,7 +238,7 @@
     <!-- Full-Screen Background Image + Soft Gradient Overlay -->
     <div
       class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
-      style="background-image: url('rise-up-banner.jpeg?v=202612230543');"
+      style="background-image: url('rise-up-banner.jpeg?v=202612230600');"
     ></div>
     <div
       class="pointer-events-none fixed inset-0 z-0"
@@ -864,7 +864,7 @@
 
     // Lazy Wrapper Kamera Profil (js/profile-camera.js)
     window.openProfileCameraModal = async function() {
-      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612230543');
+      await window.loadExternalScriptOnce('js/profile-camera.js?v=202612230600');
       window.openProfileCameraModal();
     };
 
@@ -991,7 +991,7 @@
       });
 
       try {
-        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612230543');
+        await window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612230600');
         if (typeof window.startQmapsInitialBootLoader === 'function') {
           window.startQmapsInitialBootLoader();
         } else {
@@ -1004,6 +1004,7 @@
 
     // Jam Real-Time
     setInterval(() => {
+      if (document.hidden) return;
       const now = new Date();
       const hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][now.getDay()];
       const bln = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][now.getMonth()];
@@ -1019,12 +1020,30 @@
       }
     }, 1000);
 
-    // Load Data Customers dari Cloudflare D1 secara bertahap (mencegah ERR_HTTP2_PROTOCOL_ERROR)
+    // Load Data Customers dari Cloudflare D1 secara bertahap + Cache sessionStorage
     async function loadCallsheetCustomers(region, notify = false, includeRaw = false, onProgress = null) {
       try {
         const pos = String((state.currentUser && state.currentUser.position) || '').toUpperCase().trim();
         const isAreaMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
         const regionsList = (Array.isArray(state.allowedRegions) && state.allowedRegions.length > 0) ? state.allowedRegions : [region];
+        const cacheKey = `qmaps_cust_cache_${isAreaMgr ? 'ALL' : regionsList.join('_')}_${includeRaw ? '1' : '0'}`;
+
+        // Gunakan cache sesi agar pindah menu / refresh ringan instan
+        if (!notify) {
+          try {
+            const cached = sessionStorage.getItem(cacheKey);
+            if (cached) {
+              const parsed = JSON.parse(cached);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                state.outlets = parsed;
+                updateCustomerCounters();
+                if (typeof renderOutletsOnMap === 'function') renderOutletsOnMap(false);
+                if (typeof onProgress === 'function') onProgress({ ratio: 1 });
+                return;
+              }
+            }
+          } catch (_) {}
+        }
 
         const PAGE_SIZE = includeRaw ? 500 : 1500;
         const MAX_TOTAL = 10000;
@@ -1057,6 +1076,12 @@
 
           if (d1Json.hasMore === false || batch.length < PAGE_SIZE) break;
         }
+
+        try {
+          if (allCustomers.length > 0) {
+            sessionStorage.setItem(cacheKey, JSON.stringify(allCustomers));
+          }
+        } catch (_) {}
 
         if (notify) showToast(`Data D1 diperbarui (${state.outlets.length} outlet)`, 'success');
         if (typeof onProgress === 'function') onProgress({ ratio: 1 });
@@ -1096,11 +1121,11 @@
 
     async function loadBiometricModules() {
       await Promise.all([
-        window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612230543'),
-        window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612230543')
+        window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612230600'),
+        window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612230600')
       ]);
-      await window.loadExternalScriptOnce('js/face-auth.js?v=202612230543');
-      await window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612230543');
+      await window.loadExternalScriptOnce('js/face-auth.js?v=202612230600');
+      await window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612230600');
     }
 
     function speakCredentialInvalid() {
@@ -1286,8 +1311,8 @@
 
     async function completeAuthenticatedSession(verifiedUser) {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612230543'),
-        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612230543')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612230600'),
+        window.loadExternalScriptOnce('js/boot-cinematic.js?v=202612230600')
       ]);
 
       if (!state.gpsLocked || state.lat === null || state.lng === null) {
@@ -1328,15 +1353,15 @@
     async function enterDashboard(user, shouldFetchCallsheet = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612230543'),
-        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612230543'),
-        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612230543'),
-        window.loadExternalScriptOnce('js/org-system.js?v=202612230543')
+        window.loadExternalScriptOnce('js/gps-tracker.js?v=202612230600'),
+        window.loadExternalScriptOnce('js/dashboard-shell.js?v=202612230600'),
+        window.loadExternalScriptOnce('js/live-map-tracking.js?v=202612230600'),
+        window.loadExternalScriptOnce('js/org-system.js?v=202612230600')
       ]);
 
       if (typeof window.mountQmapsDashboardShell === 'function') window.mountQmapsDashboardShell();
-      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612230543');
-      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612230543');
+      window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612230600');
+      window.loadExternalScriptOnce('js/distribution-detail-view.js?v=202612230600');
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
 
@@ -1434,6 +1459,7 @@
     });
 
     async function hardReloadApp() {
+      try { sessionStorage.clear(); } catch (_) {}
       if ('caches' in window) { const names = await caches.keys(); await Promise.all(names.map(n => caches.delete(n))); }
       if ('serviceWorker' in navigator) { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); }
       window.location.reload();
@@ -1441,7 +1467,7 @@
 
     // Boot Awal & Auto-Restore Sesi
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612230543');
+      await window.loadExternalScriptOnce('js/gps-tracker.js?v=202612230600');
       startLiveGpsTracking();
 
       runInitialBootThenCheckPermissions();
@@ -1449,11 +1475,11 @@
       // Preload model AI wajah + modul terpisah di background
       setTimeout(() => {
         Promise.all([
-          window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612230543'),
-          window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612230543')
+          window.loadExternalScriptOnce('js/face-auth-styles.js?v=202612230600'),
+          window.loadExternalScriptOnce('js/face-auth-fx.js?v=202612230600')
         ])
-          .then(() => window.loadExternalScriptOnce('js/face-auth.js?v=202612230543'))
-          .then(() => window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612230543'))
+          .then(() => window.loadExternalScriptOnce('js/face-auth.js?v=202612230600'))
+          .then(() => window.loadExternalScriptOnce('js/intelligence-hud.js?v=202612230600'))
           .then(() => window.initQmapsFaceModels?.())
           .catch(() => {});
       }, 2500);
@@ -1490,18 +1516,18 @@
     // System Manager & GIS Lazy Loaders
     window.closeOrgChartModule = () => { document.getElementById('tab-org-chart')?.classList.add('hidden'); };
     window.closeOrgTableModule = () => { document.getElementById('tab-org-table')?.classList.add('hidden'); };
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612230543'); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612230543'); window.openUserManagementModule(); };
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612230600'); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce('js/org-system.js?v=202612230600'); window.openUserManagementModule(); };
     window.openQgisLayerStylingPanel = async () => {
       await Promise.all([
-        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612230543'),
-        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612230543')
+        window.loadExternalScriptOnce('js/gis-spatial-table.js?v=202612230600'),
+        window.loadExternalScriptOnce('js/spatial-gis.js?v=202612230600')
       ]);
       window.__spatialOpenStyleImpl?.();
     };
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612230543').catch(() => {}));
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js?v=202612230600').catch(() => {}));
     }
   </script>
 
@@ -1514,18 +1540,16 @@
       const canvas = document.getElementById('qmapsLogoSparkCanvas');
       if (!img || !canvas) return;
 
-      // Koordinat presisi terhadap ukuran gambar qmapsportal.png
-      const Q_CENTER_X_PCT = 0.112; // tepat di tengah lingkaran ikon Q
+      const Q_CENTER_X_PCT = 0.112;
       const Q_CENTER_Y_PCT = 0.505;
-      const GAP_START_PCT  = 0.168; // tepi kanan huruf Q
-      const OVERFLOW_RIGHT = 60;    // ruang ekstra canvas di sebelah kanan angka 7
-      const END_EXTRA_PX   = 46;    // jarak ujung sambaran keluar setelah angka 7
+      const GAP_START_PCT  = 0.168;
+      const OVERFLOW_RIGHT = 60;
+      const END_EXTRA_PX   = 46;
       const GAP_MID_Y_PCT  = 0.505;
 
-      // Durasi tiap fase (ms)
-      const ORBIT_MS  = 2200; // berputar halus mengelilingi Q
-      const STRIKE_MS = 1450; // menyambar sampai keluar setelah angka 7
-      const REST_MS   = 650;  // jeda lembut sebelum mengulang
+      const ORBIT_MS  = 2200;
+      const STRIKE_MS = 1450;
+      const REST_MS   = 650;
       const CYCLE_MS  = ORBIT_MS + STRIKE_MS + REST_MS;
 
       const ctx = canvas.getContext('2d');
@@ -1571,7 +1595,7 @@
 
       function generateStrikeBolt(imgW, imgH) {
         const x1 = imgW * GAP_START_PCT;
-        const x2 = imgW + END_EXTRA_PX; // keluar melewati angka 7 di 2027
+        const x2 = imgW + END_EXTRA_PX;
         const midY = imgH * GAP_MID_Y_PCT;
         const mainSegs = 24;
         const mainPts = [];
@@ -1651,7 +1675,7 @@
       function renderOrbitOnQ(imgW, imgH, u) {
         const cx = imgW * Q_CENTER_X_PCT;
         const cy = imgH * Q_CENTER_Y_PCT;
-        const r = imgH * 0.365; // pas mengikuti cincin logo Q
+        const r = imgH * 0.365;
 
         const envelope = Math.min(1, u / 0.14) * Math.min(1, (1 - u) / 0.12 + 0.35);
         const angle = u * Math.PI * 2 * 1.35 - Math.PI / 2;
@@ -1669,7 +1693,6 @@
           });
         }
 
-        // Tanpa line circle statis — langsung ekor petir tipis & lancip
         strokeMainPath(pts, '#38bdf8', 1.4, 8, 0.8 * envelope);
         strokeMainPath(pts, '#ffffff', 0.55, 3, 0.96 * envelope);
 
@@ -1696,7 +1719,6 @@
         const fadeOut = s < 0.24 ? 1 : Math.pow(1 - (s - 0.24) / 0.76, 1.6);
         const alpha = Math.max(0, Math.min(1, fadeOut));
 
-        // Soft low-opacity flash dari Q sampai melewati angka 7
         const flashAlpha = Math.sin(Math.min(1, s / 0.55) * Math.PI) * 0.14;
         if (flashAlpha > 0.004) {
           const xStart = imgW * GAP_START_PCT;
@@ -1741,9 +1763,9 @@
       }
 
       function render(now) {
-        if (!isLoginScreenActive()) {
+        if (document.hidden || !isLoginScreenActive()) {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-          setTimeout(() => requestAnimationFrame(render), 450);
+          setTimeout(() => requestAnimationFrame(render), 500);
           return;
         }
 
@@ -1828,7 +1850,7 @@
       }
 
       function render(now) {
-        if (!isLoginScreenActive()) {
+        if (document.hidden || !isLoginScreenActive()) {
           ctx.clearRect(0, 0, SIZE, SIZE);
           setTimeout(() => requestAnimationFrame(render), 500);
           return;
@@ -1971,7 +1993,7 @@
 
         sparkCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
-        if (!isLoginScreenActive()) {
+        if (document.hidden || !isLoginScreenActive()) {
           sparks = [];
           sparkRafId = null;
           return;

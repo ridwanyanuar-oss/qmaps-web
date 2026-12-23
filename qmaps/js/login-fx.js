@@ -1,10 +1,10 @@
 // =========================================================================
 // QMAPS MODULE: LOGIN VISUAL & AUDIO EFFECTS (DEFERRED)
 // File: qmaps/js/login-fx.js
-// Berisi: Listrik Tengah RY-CUBE & Holo-Click SFX + Percikan Klik
+// Berisi: Listrik Merambat Keluar RY-CUBE & Holo-Click SFX + Percikan Klik
 // =========================================================================
 
-// 1. RY-CUBE DIAM + PERCIKAN LISTRIK TIPIS DARI TENGAH (JEDA 1.8 - 3.2s)
+// 1. RY-CUBE DIAM + LISTRIK MERAMBAT KELUAR DARI DALAM BOX (JEDA 1.6 - 2.8s)
 (function setupRyCubeCenterElectric() {
   const canvas = document.getElementById('ryCubeElectricCanvas');
   if (!canvas) return;
@@ -32,13 +32,13 @@
     const branchCount = 3 + Math.floor(Math.random() * 2);
     for (let b = 0; b < branchCount; b++) {
       const angle = Math.random() * Math.PI * 2;
-      const totalLen = 18 + Math.random() * 20;
-      const segments = 4;
+      const totalLen = 22 + Math.random() * 22;
+      const segments = 6;
       const pts = [{ x: cx, y: cy }];
 
       for (let s = 1; s <= segments; s++) {
         const t = s / segments;
-        const jitter = (Math.random() - 0.5) * 8;
+        const jitter = (Math.random() - 0.5) * 7;
         const perp = angle + Math.PI / 2;
         pts.push({
           x: cx + Math.cos(angle) * totalLen * t + Math.cos(perp) * jitter,
@@ -48,9 +48,11 @@
 
       sparks.push({
         pts,
+        progress: 0,
+        extendSpeed: 0.08 + Math.random() * 0.04,
         life: 1.0,
-        decay: 0.065 + Math.random() * 0.03,
-        width: 0.7 + Math.random() * 0.55,
+        decay: 0.038 + Math.random() * 0.02,
+        width: 0.75 + Math.random() * 0.55,
         color: Math.random() > 0.35 ? '#7dd3fc' : '#ffffff'
       });
     }
@@ -65,18 +67,39 @@
 
     if (now >= nextBurstAt) {
       spawnCenterSparks();
-      nextBurstAt = now + 1800 + Math.random() * 1400;
+      nextBurstAt = now + 1600 + Math.random() * 1200;
     }
 
     ctx.clearRect(0, 0, SIZE, SIZE);
 
+    let coreGlow = 0;
     for (let i = sparks.length - 1; i >= 0; i--) {
       const sp = sparks[i];
-      sp.life -= sp.decay;
+
+      // Tahap 1: merambat keluar dari dalam box
+      if (sp.progress < 1) {
+        sp.progress = Math.min(1, sp.progress + sp.extendSpeed);
+      } else {
+        // Tahap 2: tahan sebentar lalu memudar halus
+        sp.life -= sp.decay;
+      }
+
       if (sp.life <= 0) {
         sparks.splice(i, 1);
         continue;
       }
+
+      const exactIdx = sp.progress * (sp.pts.length - 1);
+      const fullIdx = Math.floor(exactIdx);
+      const frac = exactIdx - fullIdx;
+      const tipX = fullIdx < sp.pts.length - 1
+        ? sp.pts[fullIdx].x + (sp.pts[fullIdx + 1].x - sp.pts[fullIdx].x) * frac
+        : sp.pts[sp.pts.length - 1].x;
+      const tipY = fullIdx < sp.pts.length - 1
+        ? sp.pts[fullIdx].y + (sp.pts[fullIdx + 1].y - sp.pts[fullIdx].y) * frac
+        : sp.pts[sp.pts.length - 1].y;
+
+      coreGlow = Math.max(coreGlow, sp.life * (1 - sp.progress * 0.55));
 
       ctx.save();
       ctx.globalAlpha = Math.max(0, sp.life);
@@ -85,20 +108,34 @@
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 5;
+      ctx.shadowBlur = 6;
 
       ctx.beginPath();
-      sp.pts.forEach((pt, idx) => {
-        if (idx === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
-      });
+      ctx.moveTo(sp.pts[0].x, sp.pts[0].y);
+      for (let k = 1; k <= fullIdx; k++) {
+        ctx.lineTo(sp.pts[k].x, sp.pts[k].y);
+      }
+      ctx.lineTo(tipX, tipY);
       ctx.stroke();
 
+      // Titik ujung petir yang bergerak keluar
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(cx, cy, 1.3 * sp.life, 0, Math.PI * 2);
+      ctx.arc(tipX, tipY, 1.35 * sp.life, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    }
+
+    // Kilau lembut di inti dalam kubus saat listrik mulai menyembur keluar
+    if (coreGlow > 0.02) {
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 14);
+      g.addColorStop(0, `rgba(255, 255, 255, ${(coreGlow * 0.8).toFixed(3)})`);
+      g.addColorStop(0.45, `rgba(56, 189, 248, ${(coreGlow * 0.45).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     requestAnimationFrame(render);

@@ -2,7 +2,7 @@
 // QMAPS MODULE: SYSTEM ARCHITECTURE & LIVE FLOW AUDIT (LAZY-LOADED)
 // File: qmaps/js/system-architecture.js
 // Khusus NIK: 20210005 — Optimized (Single-Pass Scan & Zero-Rebuild Drag)
-// + Live Responsive Web Preview (Laptop / Tablet / Mobile)
+// + Live Responsive Web Preview (Laptop / Tablet / Mobile + Sandbox + Fullscreen)
 // =========================================================================
 (function () {
   window.__QMAPS_SYSTEM_ARCH_LOADED__ = true;
@@ -102,7 +102,7 @@
         </table>
       </div>
 
-      <!-- Web Preview View (Laptop / Tablet / Mobile) -->
+      <!-- Web Preview View (Laptop / Tablet / Mobile + Sandbox + Fullscreen) -->
       <div id="qmapsSpecPreviewWrap" class="hidden flex-1 flex-col bg-slate-200/80 overflow-hidden min-h-[540px]">
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-300 shrink-0">
           <div class="inline-flex border border-slate-300 rounded-xs overflow-hidden bg-white">
@@ -113,12 +113,19 @@
           <div class="flex items-center gap-1.5">
             <span id="specPreviewSizeLabel" class="text-[10px] font-mono font-bold text-slate-600 px-2 py-0.5 bg-white border border-slate-300 rounded-xs">1280 × 720</span>
             <button type="button" onclick="window.rotateQmapsPreview()" class="px-2 py-1 text-[10.5px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">↻ Rotate</button>
+            <button type="button" id="specPreviewFsBtn" onclick="window.toggleQmapsPreviewFullscreen()" class="px-2 py-1 text-[10.5px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">⛶ Fullscreen</button>
             <button type="button" onclick="window.reloadQmapsPreview()" class="px-2 py-1 text-[10.5px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">⟳ Reload</button>
           </div>
         </div>
         <div class="flex-1 overflow-auto flex items-start justify-center p-4">
           <div id="specPreviewFrameBox" class="bg-slate-900 rounded-lg shadow-2xl border-[6px] border-slate-800 overflow-hidden transition-all duration-300 shrink-0" style="width:1280px;height:720px;">
-            <iframe id="qmapsSpecPreviewIframe" class="w-full h-full bg-white border-0" title="Q-MAPS Web Preview"></iframe>
+            <iframe
+              id="qmapsSpecPreviewIframe"
+              class="w-full h-full bg-white border-0"
+              title="Q-MAPS Web Preview"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"
+              allowfullscreen
+            ></iframe>
           </div>
         </div>
       </div>
@@ -270,7 +277,6 @@
     return 'module';
   }
 
-  // Evaluasi beban dengan resourceEntries yang sudah diambil 1x (hemat CPU)
   function evaluateNodeAudit(node, resourceEntries = []) {
     const key = `${node.id} ${node.title}`.toLowerCase();
     const isMenuLeaf = node.type === 'module' && String(node.id || '').startsWith('menu_');
@@ -331,7 +337,6 @@
     return { weight, wColor, wBg, status, sColor, sBg, sizeKb: sizeKb || 0 };
   }
 
-  // Single-pass scan: baca localStorage 1x, tulis 1x di akhir
   function scanLiveQmapsSystemFlow() {
     const store = loadCapturedFlowStore();
     const now = Date.now();
@@ -354,7 +359,6 @@
       store.edges[key] = { from, to, label: label || (store.edges[key] && store.edges[key].label) || '' };
     };
 
-    // Bersihkan node Cloudflare beacon lama jika sempat tersimpan
     Object.keys(store.nodes).forEach(id => {
       if (/^js_v[a-f0-9]{16,}/i.test(id)) delete store.nodes[id];
     });
@@ -754,6 +758,24 @@
       updateSpecHighlight();
       if (clickedNode) window.openSpecNodeConfig(clickedNode);
     });
+
+    document.addEventListener('fullscreenchange', () => {
+      const wrap = document.getElementById('qmapsSpecPreviewWrap');
+      const btn = document.getElementById('specPreviewFsBtn');
+      if (!wrap || !btn) return;
+
+      if (document.fullscreenElement === wrap) {
+        btn.textContent = '✕ Exit Fullscreen';
+      } else {
+        btn.textContent = '⛶ Fullscreen';
+        const base = PREVIEW_SIZES[previewDevice] || PREVIEW_SIZES.laptop;
+        const box = document.getElementById('specPreviewFrameBox');
+        if (box) {
+          box.style.width = `${previewRotated ? base.h : base.w}px`;
+          box.style.height = `${previewRotated ? base.w : base.h}px`;
+        }
+      }
+    });
   }
 
   window.__qmapsGetSpecNode = getSpecNode;
@@ -804,6 +826,30 @@
       box.style.height = `${h}px`;
     }
     if (lbl) lbl.textContent = `${w} × ${h}`;
+  };
+
+  window.toggleQmapsPreviewFullscreen = function () {
+    const wrap = document.getElementById('qmapsSpecPreviewWrap');
+    const btn = document.getElementById('specPreviewFsBtn');
+    const box = document.getElementById('specPreviewFrameBox');
+    if (!wrap) return;
+
+    if (!document.fullscreenElement) {
+      const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen || wrap.msRequestFullscreen;
+      if (typeof req === 'function') {
+        req.call(wrap).catch(() => {});
+      }
+      if (box) {
+        box.style.width = '100%';
+        box.style.height = '100%';
+      }
+      if (btn) btn.textContent = '✕ Exit Fullscreen';
+    } else {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+      if (typeof exit === 'function') {
+        exit.call(document).catch(() => {});
+      }
+    }
   };
 
   window.reloadQmapsPreview = function () {

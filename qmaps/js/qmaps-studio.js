@@ -881,35 +881,35 @@ jobs:
   // =========================================================================
   const SHELL_HTML = `
   <section id="tab-qmaps-studio" class="hidden flex-1 flex-col min-w-0 min-h-0 bg-white overflow-hidden font-sans text-slate-800">
-    <header class="h-12 px-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 select-none">
+    <header class="h-11 px-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 select-none">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-7 h-7 rounded bg-[#1a73e8] text-white flex items-center justify-center font-black text-sm shrink-0">Q</div>
-        <span id="asTopAppName" class="text-[14px] font-semibold text-slate-700 truncate">Q-MAPS Master Studio</span>
-        <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 text-[9.5px] font-mono font-bold">GITHUB • CLOUDFLARE • APK</span>
+        <span id="asTopAppName" class="text-[13.5px] font-semibold text-slate-700 truncate">Q-MAPS Master Studio</span>
+        <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 text-[9px] font-mono font-bold">GITHUB • CLOUDFLARE • APK</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <span class="gh-action-badge-slot hidden md:inline-flex"></span>
-        <button id="asUndoBtn" type="button" onclick="window.__asUndo()" title="Undo" class="w-8 h-8 rounded hover:bg-slate-100 text-slate-600 disabled:opacity-35 cursor-pointer">↶</button>
-        <button id="asRedoBtn" type="button" onclick="window.__asRedo()" title="Redo" class="w-8 h-8 rounded hover:bg-slate-100 text-slate-600 disabled:opacity-35 cursor-pointer">↷</button>
-        <button id="asSaveBtn" type="button" onclick="window.__asSave()" disabled class="px-4 py-1.5 rounded text-[11px] font-bold tracking-wider bg-slate-200 text-slate-400 cursor-not-allowed">SAVE</button>
-        <button type="button" onclick="window.switchTab && window.switchTab('utama')" title="Kembali ke Portal" class="ml-1 w-8 h-8 rounded-full bg-[#1a73e8] text-white text-xs font-bold cursor-pointer">R</button>
+        <button id="asUndoBtn" type="button" onclick="window.__asUndo()" title="Undo" class="w-7 h-7 rounded hover:bg-slate-100 text-slate-600 disabled:opacity-35 cursor-pointer">↶</button>
+        <button id="asRedoBtn" type="button" onclick="window.__asRedo()" title="Redo" class="w-7 h-7 rounded hover:bg-slate-100 text-slate-600 disabled:opacity-35 cursor-pointer">↷</button>
+        <button id="asSaveBtn" type="button" onclick="window.__asSave()" disabled class="px-3.5 py-1 rounded text-[11px] font-bold tracking-wider bg-slate-200 text-slate-400 cursor-not-allowed">SAVE</button>
+        <button type="button" onclick="window.switchTab && window.switchTab('utama')" title="Kembali ke Portal" class="ml-1 w-7 h-7 rounded-full bg-[#1a73e8] text-white text-xs font-bold cursor-pointer">R</button>
       </div>
     </header>
 
     <div class="flex flex-1 min-h-0 overflow-hidden">
-      <aside class="w-44 shrink-0 bg-white border-r border-slate-200 flex flex-col py-2.5 select-none overflow-y-auto">
-        <div class="px-3 mb-2.5">
-          <button type="button" id="asDeployPill" onclick="window.__asToggleDeploy()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-emerald-300 bg-emerald-50 text-emerald-700 cursor-pointer">
+      <aside class="w-40 shrink-0 bg-white border-r border-slate-200 flex flex-col py-2 select-none overflow-y-auto">
+        <div class="px-2.5 mb-2">
+          <button type="button" id="asDeployPill" onclick="window.__asToggleDeploy()" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold border border-emerald-300 bg-emerald-50 text-emerald-700 cursor-pointer">
             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
             <span id="asDeployLabel">Deployed</span>
           </button>
         </div>
-        <nav id="asSideNav" class="space-y-0.5 px-1.5 text-[12px] font-medium text-slate-600"></nav>
+        <nav id="asSideNav" class="space-y-0.5 px-1.5 text-[11.5px] font-medium text-slate-600"></nav>
       </aside>
 
       <div class="flex-1 flex flex-col min-w-0 bg-white overflow-hidden">
-        <div id="asSubTabs" class="flex items-center gap-1 px-4 border-b border-slate-200 bg-white shrink-0 h-11 text-[12px] font-semibold overflow-x-auto"></div>
-        <div id="asContent" class="flex-1 overflow-auto p-4 bg-white"></div>
+        <div id="asSubTabs" class="flex items-center gap-1 px-3 border-b border-slate-200 bg-white shrink-0 h-9 text-[11.5px] font-semibold overflow-x-auto"></div>
+        <div id="asContent" class="flex-1 overflow-auto p-2.5 bg-white"></div>
       </div>
 
       <div class="relative w-0 shrink-0 z-20 flex items-center">
@@ -917,7 +917,7 @@ jobs:
           class="absolute -left-3.5 w-3.5 h-12 bg-white hover:bg-[#e8f0fe] border border-slate-300 border-r-0 rounded-l flex items-center justify-center text-[10px] text-slate-500 hover:text-[#1a73e8] shadow-xs cursor-pointer select-none">▸</button>
       </div>
 
-      <aside id="asRightPane" class="w-[350px] shrink-0 border-l border-slate-200 bg-[#f8f9fa] flex flex-col overflow-hidden transition-all duration-200"></aside>
+      <aside id="asRightPane" class="w-[340px] shrink-0 border-l border-slate-200 bg-[#f8f9fa] flex flex-col overflow-hidden transition-all duration-200"></aside>
     </div>
   </section>
 
@@ -986,10 +986,10 @@ jobs:
       { id: 'manage', icon: '⚙', label: 'Manage (APK)' }
     ];
     navEl.innerHTML = items.map(it => {
-      if (it.sep) return '<div class="my-2 border-t border-slate-200"></div>';
+      if (it.sep) return '<div class="my-1.5 border-t border-slate-200"></div>';
       const active = nav === it.id;
-      return `<button type="button" onclick="window.__asNav('${it.id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-left cursor-pointer transition ${active ? 'bg-[#e8f0fe] text-[#1967d2] font-semibold' : 'hover:bg-slate-100 text-slate-600'}">
-        <span class="w-4 text-center text-[13px]">${it.icon}</span>
+      return `<button type="button" onclick="window.__asNav('${it.id}')" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-full text-left cursor-pointer transition ${active ? 'bg-[#e8f0fe] text-[#1967d2] font-semibold' : 'hover:bg-slate-100 text-slate-600'}">
+        <span class="w-4 text-center text-[12.5px]">${it.icon}</span>
         <span class="truncate flex-1">${it.label}</span>
       </button>`;
     }).join('');
@@ -1038,7 +1038,7 @@ jobs:
     }
     pane.classList.remove('hidden');
     if (handle) handle.textContent = '▸';
-    if (!previewFs) pane.style.width = previewDev === 'laptop' ? '500px' : (previewDev === 'tablet' ? '420px' : '350px');
+    if (!previewFs) pane.style.width = previewDev === 'laptop' ? '500px' : (previewDev === 'tablet' ? '420px' : '340px');
     else pane.style.width = '';
 
     const base = PREVIEW_SIZES[previewDev] || PREVIEW_SIZES.mobile;
@@ -1047,11 +1047,11 @@ jobs:
     const u = getUserContext();
 
     pane.innerHTML = `
-      <div class="flex items-center justify-between px-3 py-2 bg-white border-b border-slate-200 shrink-0">
+      <div class="flex items-center justify-between px-3 py-1.5 bg-white border-b border-slate-200 shrink-0">
         <div class="flex items-center gap-1">
-          <button type="button" onclick="window.__asPrevDev('mobile')" title="Mobile" class="w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer ${previewDev === 'mobile' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-slate-600 hover:bg-slate-100'}">▯</button>
-          <button type="button" onclick="window.__asPrevDev('tablet')" title="Tablet" class="w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer ${previewDev === 'tablet' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-slate-600 hover:bg-slate-100'}">▤</button>
-          <button type="button" onclick="window.__asPrevDev('laptop')" title="Laptop" class="w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer ${previewDev === 'laptop' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-slate-600 hover:bg-slate-100'}">💻</button>
+          <button type="button" onclick="window.__asPrevDev('mobile')" title="Mobile" class="w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer ${previewDev === 'mobile' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-slate-600 hover:bg-slate-100'}">▯</button>
+          <button type="button" onclick="window.__asPrevDev('tablet')" title="Tablet" class="w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer ${previewDev === 'tablet' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-slate-600 hover:bg-slate-100'}">▤</button>
+          <button type="button" onclick="window.__asPrevDev('laptop')" title="Laptop" class="w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer ${previewDev === 'laptop' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-slate-600 hover:bg-slate-100'}">💻</button>
         </div>
         <div class="flex items-center gap-1 text-slate-600">
           <span id="asPrevScaleLabel" class="text-[10px] font-mono text-slate-400 mr-1">100%</span>
@@ -1060,20 +1060,20 @@ jobs:
           <button type="button" onclick="window.__asOpenTab()" title="Buka Tab Baru" class="w-7 h-7 rounded-full hover:bg-slate-100 cursor-pointer">↗</button>
         </div>
       </div>
-      <div id="asPrevStage" class="flex-1 overflow-hidden flex items-start justify-center p-2.5 bg-[#f1f3f4] relative">
+      <div id="asPrevStage" class="flex-1 overflow-hidden flex items-start justify-center p-2 bg-[#f1f3f4] relative">
         <div id="asPrevScaler" class="bg-white rounded-md shadow-[0_8px_28px_rgba(15,23,42,0.16)] border border-slate-300 overflow-hidden shrink-0">
           <iframe id="asPrevIframe" class="w-full h-full border-0 bg-white" title="Q-MAPS Live Preview"
             sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"
             src="${window.location.origin + window.location.pathname}?preview=1"></iframe>
         </div>
       </div>
-      <div class="px-3 py-2.5 bg-white border-t border-slate-200 shrink-0 space-y-1.5">
-        <div class="text-[11px] font-semibold text-slate-600">Preview app as <span class="text-slate-400">(${esc(u.role)} • ${esc(u.region)})</span></div>
-        <div class="flex items-center gap-2">
-          <input id="asPrevNik" type="text" value="${esc(previewAsNik)}" placeholder="NIK (mis. 20220112)" class="flex-1 px-2.5 py-1.5 text-[11.5px] border border-slate-300 rounded" />
-          <button type="button" onclick="window.__asApplyPrevAs()" class="px-3 py-1.5 text-[11.5px] font-semibold rounded bg-slate-100 hover:bg-[#e8f0fe] text-slate-700 hover:text-[#1a73e8] border border-slate-300 cursor-pointer">Apply</button>
+      <div class="px-3 py-2 bg-white border-t border-slate-200 shrink-0 space-y-1">
+        <div class="text-[10.5px] font-semibold text-slate-600">Preview app as <span class="text-slate-400">(${esc(u.role)} • ${esc(u.region)})</span></div>
+        <div class="flex items-center gap-1.5">
+          <input id="asPrevNik" type="text" value="${esc(previewAsNik)}" placeholder="NIK (mis. 20220112)" class="flex-1 px-2 py-1 text-[11px] border border-slate-300 rounded" />
+          <button type="button" onclick="window.__asApplyPrevAs()" class="px-2.5 py-1 text-[11px] font-semibold rounded bg-slate-100 hover:bg-[#e8f0fe] text-slate-700 hover:text-[#1a73e8] border border-slate-300 cursor-pointer">Apply</button>
         </div>
-        <div class="text-[10px] text-slate-500 font-mono">${esc(u.email)} • ${w}×${h}</div>
+        <div class="text-[9.5px] text-slate-500 font-mono">${esc(u.email)} • ${w}×${h}</div>
       </div>
     `;
     requestAnimationFrame(fitPreviewIframe);
@@ -1172,56 +1172,56 @@ jobs:
     const heavyCount = auditRowsCache.filter(r => r.isHeavy).length;
 
     el.innerHTML = `
-      <div class="space-y-3 text-[12px]">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded">
-          <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
+      <div class="space-y-2.5 text-[11.5px]">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded">
+          <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
             <span class="text-slate-500">Beban:</span>
-            <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700">BERAT ≥150KB</span>
-            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">SEDANG 40-149KB</span>
-            <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">RINGAN &lt;40KB</span>
+            <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">BERAT ≥150KB</span>
+            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">SEDANG 40-149KB</span>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">RINGAN &lt;40KB</span>
             <span class="text-slate-300 mx-1">|</span>
             <span class="text-slate-500">Status:</span>
-            <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-700 border border-sky-200">PERLU</span>
-            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">OPSIONAL</span>
-            <span class="px-2 py-0.5 rounded bg-rose-600 text-white">CEK / HAPUS</span>
-            <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200">OFF</span>
+            <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 border border-sky-200">PERLU</span>
+            <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">OPSIONAL</span>
+            <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white">CEK / HAPUS</span>
+            <span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200">OFF</span>
           </div>
           <div class="flex items-center gap-2">
-            <span class="text-[11px] font-mono text-slate-500">${auditRowsCache.length} komponen • ${heavyCount} berat</span>
-            <button type="button" onclick="window.__asRescanAudit()" class="px-3 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold cursor-pointer">↻ Rescan</button>
+            <span class="text-[10.5px] font-mono text-slate-500">${auditRowsCache.length} komponen • ${heavyCount} berat</span>
+            <button type="button" onclick="window.__asRescanAudit()" class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[10.5px] font-bold cursor-pointer">↻ Rescan</button>
           </div>
         </div>
 
-        <div class="overflow-auto border border-slate-200 rounded max-h-[72vh]">
-          <table class="w-full border-collapse text-[11px]">
+        <div class="overflow-auto border border-slate-200 rounded max-h-[calc(100vh-195px)]">
+          <table class="w-full border-collapse text-[10.5px]">
             <thead class="sticky top-0 bg-slate-100 text-slate-700">
               <tr class="text-left">
-                <th class="p-2.5 border-b border-slate-200">Komponen / File</th>
-                <th class="p-2.5 border-b border-slate-200">Kategori</th>
-                <th class="p-2.5 border-b border-slate-200">Beban (Aktual)</th>
-                <th class="p-2.5 border-b border-slate-200">Rekomendasi</th>
-                <th class="p-2.5 border-b border-slate-200">Relasi Masuk</th>
-                <th class="p-2.5 border-b border-slate-200">Relasi Keluar</th>
+                <th class="p-2 border-b border-slate-200">Komponen / File</th>
+                <th class="p-2 border-b border-slate-200">Kategori</th>
+                <th class="p-2 border-b border-slate-200">Beban (Aktual)</th>
+                <th class="p-2 border-b border-slate-200">Rekomendasi</th>
+                <th class="p-2 border-b border-slate-200">Relasi Masuk</th>
+                <th class="p-2 border-b border-slate-200">Relasi Keluar</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 bg-white">
               ${auditRowsCache.map(r => `
                 <tr class="hover:bg-slate-50">
-                  <td class="p-2.5">
+                  <td class="p-2">
                     <div class="font-bold text-slate-800">${esc(r.title)}</div>
-                    <div class="text-[10px] text-slate-500">${esc(r.sub)}</div>
+                    <div class="text-[9.5px] text-slate-500">${esc(r.sub)}</div>
                   </td>
-                  <td class="p-2.5">
-                    <span class="inline-block px-2 py-0.5 rounded text-[9.5px] font-bold text-center ${r.cat.cls}">${esc(r.cat.text)}</span>
+                  <td class="p-2">
+                    <span class="inline-block px-2 py-0.5 rounded text-[9px] font-bold text-center ${r.cat.cls}">${esc(r.cat.text)}</span>
                   </td>
-                  <td class="p-2.5">
-                    <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold ${r.loadCls}">${esc(r.loadTxt)}</span>
+                  <td class="p-2">
+                    <span class="inline-block px-2 py-0.5 rounded text-[9.5px] font-bold ${r.loadCls}">${esc(r.loadTxt)}</span>
                   </td>
-                  <td class="p-2.5">
-                    <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-700 border border-sky-200">${esc(r.rec)}</span>
+                  <td class="p-2">
+                    <span class="inline-block px-2 py-0.5 rounded text-[9.5px] font-bold bg-sky-100 text-sky-700 border border-sky-200">${esc(r.rec)}</span>
                   </td>
-                  <td class="p-2.5 text-slate-600">${esc(r.relIn)}</td>
-                  <td class="p-2.5 text-slate-600">${esc(r.relOut)}</td>
+                  <td class="p-2 text-slate-600">${esc(r.relIn)}</td>
+                  <td class="p-2 text-slate-600">${esc(r.relOut)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -1410,7 +1410,7 @@ jobs:
   }
 
   // =========================================================================
-  // GITHUB IDE: FOLDER TREE + LINE NUMBERS + ACTIONS SPINNER
+  // GITHUB IDE: FOLDER TREE + LINE NUMBERS + LIVE FILTER + ACTIONS SPINNER
   // =========================================================================
   function buildGhTree(files) {
     const root = { dirs: {}, files: [] };
@@ -1499,45 +1499,47 @@ jobs:
     const lineNumsHtml = Array.from({ length: Math.max(1, lineCount) }, (_, i) => i + 1).join('<br>');
 
     el.innerHTML = `
-      <div class="flex flex-col h-full min-h-[520px] gap-2">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded text-[11px]">
+      <div class="flex flex-col h-[calc(100vh-150px)] min-h-[380px] gap-1.5 overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded text-[10.5px] shrink-0">
           <div class="flex flex-wrap items-center gap-2 min-w-0">
             <span class="font-mono text-slate-600 truncate">${esc(ghStatusMsg)} ${ghLoading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-sky-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</span>
             <span class="gh-action-badge-slot">${renderGhActionBadgeHtml()}</span>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" onclick="window.__ghCheckAction()" title="Cek Status GitHub Actions" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-600 font-bold cursor-pointer">↻ Action</button>
-            <button type="button" onclick="window.__ghNewFile()" class="px-2.5 py-1 rounded bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer">+ New File</button>
-            <button type="button" onclick="window.__ghLoadTree()" class="px-2.5 py-1 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">⟳ Reload Repo</button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" onclick="window.__ghCheckAction()" title="Cek Status GitHub Actions" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-600 font-bold cursor-pointer">↻ Action</button>
+            <button type="button" onclick="window.__ghNewFile()" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer">+ New File</button>
+            <button type="button" onclick="window.__ghLoadTree()" class="px-2 py-0.5 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">⟳ Reload Repo</button>
           </div>
         </div>
-        <div class="flex-1 grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-2 min-h-0">
-          <div class="border border-slate-200 rounded flex flex-col overflow-hidden bg-slate-50 min-h-[260px]">
-            <div class="p-2 border-b border-slate-200 bg-white"><input type="text" value="${esc(ghFilter)}" oninput="window.__ghFilterFiles(this.value)" placeholder="Filter file..." class="w-full px-2 py-1 text-[11px] border border-slate-300 rounded" /></div>
-            <div class="flex-1 overflow-auto p-1.5 space-y-0.5 text-[11px] font-mono">
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-1.5 min-h-0 overflow-hidden">
+          <div class="border border-slate-200 rounded flex flex-col overflow-hidden bg-slate-50 min-h-0">
+            <div class="p-1.5 border-b border-slate-200 bg-white shrink-0">
+              <input id="ghFilterInp" type="text" value="${esc(ghFilter)}" oninput="window.__ghFilterFiles(this.value)" placeholder="Filter file..." class="w-full px-2 py-1 text-[10.5px] border border-slate-300 rounded focus:outline-none focus:border-[#1a73e8]" />
+            </div>
+            <div id="ghTreeList" class="flex-1 overflow-auto p-1 space-y-0.5 text-[10.5px] font-mono">
               ${treeHtml}
             </div>
           </div>
-          <div class="border border-slate-300 rounded flex flex-col overflow-hidden bg-[#0f172a] min-h-[380px]">
-            <div class="px-3 py-2 bg-[#1e293b] border-b border-slate-700 flex items-center justify-between text-[11px] text-slate-200">
+          <div class="border border-slate-300 rounded flex flex-col overflow-hidden bg-[#0f172a] min-h-0">
+            <div class="px-2.5 py-1.5 bg-[#1e293b] border-b border-slate-700 flex items-center justify-between text-[10.5px] text-slate-200 shrink-0">
               <span class="font-mono font-bold truncate">${ghCurrentPath ? esc(ghCurrentPath) + (isDirty ? ' ●' : '') : 'Pilih file di kiri untuk mengedit'}</span>
               <div class="flex items-center gap-2 shrink-0">
                 <span class="text-[10px] font-mono text-slate-400">${lineCount} baris</span>
-                ${ghCurrentPath ? `<button type="button" onclick="window.__ghDeleteFile()" class="px-2.5 py-1 rounded bg-rose-600 text-white font-bold cursor-pointer">🗑 Delete</button>` : ''}
+                ${ghCurrentPath ? `<button type="button" onclick="window.__ghDeleteFile()" class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold cursor-pointer">🗑 Delete</button>` : ''}
               </div>
             </div>
             <div class="flex-1 flex min-h-0 overflow-hidden bg-[#0f172a]">
-              <div id="ghLineNums" class="w-11 shrink-0 py-3 pr-2.5 pl-1 bg-[#0b1220] border-r border-slate-800 text-right font-mono text-[12px] leading-5 text-slate-500 select-none overflow-hidden">${lineNumsHtml}</div>
+              <div id="ghLineNums" class="w-10 shrink-0 py-2 pr-2 pl-1 bg-[#0b1220] border-r border-slate-800 text-right font-mono text-[11px] leading-[18px] text-slate-500 select-none overflow-hidden">${lineNumsHtml}</div>
               <textarea id="ghCodeTextarea"
                 oninput="window.__ghEditBuf(this.value)"
                 onscroll="window.__ghSyncScroll(this)"
                 spellcheck="false"
                 wrap="off"
-                class="flex-1 w-full p-3 bg-[#0f172a] text-sky-100 font-mono text-[12px] leading-5 focus:outline-none resize-none overflow-auto">${esc(ghEditorContent)}</textarea>
+                class="flex-1 w-full p-2 bg-[#0f172a] text-sky-100 font-mono text-[11px] leading-[18px] focus:outline-none resize-none overflow-auto">${esc(ghEditorContent)}</textarea>
             </div>
-            <div class="p-2 bg-[#1e293b] border-t border-slate-700 flex flex-wrap items-center gap-2">
-              <input id="ghCommitMsg" type="text" placeholder="Commit message..." class="flex-1 min-w-[180px] px-2.5 py-1.5 text-[11.5px] rounded bg-slate-900 text-white border border-slate-600" />
-              <button type="button" onclick="window.__ghCommitFile()" ${!ghCurrentPath || ghLoading ? 'disabled' : ''} class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-[11.5px] font-bold cursor-pointer">⬆ Commit &amp; Push</button>
+            <div class="p-1.5 bg-[#1e293b] border-t border-slate-700 flex flex-wrap items-center gap-1.5 shrink-0">
+              <input id="ghCommitMsg" type="text" placeholder="Commit message..." class="flex-1 min-w-[160px] px-2.5 py-1 text-[11px] rounded bg-slate-900 text-white border border-slate-600 focus:outline-none focus:border-emerald-500" />
+              <button type="button" onclick="window.__ghCommitFile()" ${!ghCurrentPath || ghLoading ? 'disabled' : ''} class="px-3.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-[11px] font-bold cursor-pointer">⬆ Commit &amp; Push</button>
             </div>
           </div>
         </div>
@@ -1811,7 +1813,15 @@ jobs:
   };
   window.__ghClearCfg = () => { ghCfg = { owner: '', repo: '', branch: 'main', token: '' }; saveJson(GH_CFG_KEY, ghCfg); renderContent(); notify('Token GitHub dihapus.', 'info'); };
   window.__ghLoadTree = ghLoadTree;
-  window.__ghFilterFiles = (v) => { ghFilter = v; renderContent(); };
+  window.__ghFilterFiles = (v) => {
+    ghFilter = v;
+    const listEl = document.getElementById('ghTreeList');
+    if (!listEl) return;
+    const filteredFiles = ghTree.filter(f => !ghFilter || f.path.toLowerCase().includes(ghFilter.toLowerCase()));
+    listEl.innerHTML = filteredFiles.length
+      ? renderGhTreeHtml(buildGhTree(filteredFiles), 0, Boolean(ghFilter.trim()))
+      : '<div class="p-3 text-slate-400 text-[10.5px]">File tidak ditemukan.</div>';
+  };
   window.__ghOpenFile = ghOpenFile;
   window.__ghToggleFolder = (folderPath) => {
     if (ghOpenFolders.has(folderPath)) ghOpenFolders.delete(folderPath);

@@ -74,12 +74,12 @@
         color: #1e293b !important;
       }
 
-      /* Dark Mode: adaptif menyeluruh untuk portal & SEMUA panel Studio Editor */
+      /* Dark Mode: adaptif GLOBAL untuk seluruh #appShell (semua modul & Studio) */
       ${isDark ? `
         body.qmaps-dark #appShell,
         body.qmaps-dark #appShell main {
           background-color: #0f172a !important;
-          color: #f8fafc !important;
+          color: #f1f5f9 !important;
         }
         body.qmaps-dark #appShell .gnis-topbar {
           background-color: #020617 !important;
@@ -102,7 +102,7 @@
           border-color: #334155 !important;
         }
 
-        /* Permukaan utama Studio */
+        /* Permukaan utama Studio Editor */
         body.qmaps-dark #tab-qmaps-studio,
         body.qmaps-dark #tab-qmaps-studio > header,
         body.qmaps-dark #tab-qmaps-studio aside,
@@ -116,109 +116,148 @@
           color: #f1f5f9 !important;
         }
 
-        /* Semua card, header box, toolbar, dan thead abu-abu/putih di Studio */
-        body.qmaps-dark #tab-qmaps-studio .bg-white,
-        body.qmaps-dark #tab-qmaps-studio .bg-\\[\\#f8f9fa\\],
-        body.qmaps-dark #tab-qmaps-studio .bg-slate-50,
-        body.qmaps-dark #tab-qmaps-studio .bg-slate-100,
-        body.qmaps-dark #tab-qmaps-studio .bg-slate-200,
-        body.qmaps-dark #tab-qmaps-studio thead,
-        body.qmaps-dark #tab-qmaps-studio thead tr,
-        body.qmaps-dark #tab-qmaps-studio thead th {
+        /* GLOBAL: Semua card, panel, header abu-abu/putih, toolbar & gutter di SEMUA modul */
+        body.qmaps-dark #appShell main .bg-white,
+        body.qmaps-dark #appShell main .bg-\\[\\#f8f9fa\\],
+        body.qmaps-dark #appShell main .bg-\\[\\#F8FAFC\\],
+        body.qmaps-dark #appShell main .bg-\\[\\#F1F5F9\\],
+        body.qmaps-dark #appShell main .bg-\\[\\#E9EEF4\\],
+        body.qmaps-dark #appShell main .bg-\\[\\#E3E9F0\\],
+        body.qmaps-dark #appShell main .bg-\\[\\#D9E2EC\\],
+        body.qmaps-dark #appShell main .bg-slate-50,
+        body.qmaps-dark #appShell main .bg-slate-100,
+        body.qmaps-dark #appShell main .bg-slate-200,
+        body.qmaps-dark #appShell main .bg-gray-50,
+        body.qmaps-dark #appShell main .bg-gray-100,
+        body.qmaps-dark #appShell main .bg-gray-200,
+        body.qmaps-dark #appShell main thead,
+        body.qmaps-dark #appShell main thead tr,
+        body.qmaps-dark #appShell main thead th {
           background-color: #1e293b !important;
           color: #e2e8f0 !important;
           border-color: #334155 !important;
         }
-        body.qmaps-dark #tab-qmaps-studio tbody,
-        body.qmaps-dark #tab-qmaps-studio tbody tr {
+
+        /* GLOBAL: Tabel di semua modul */
+        body.qmaps-dark #appShell main tbody,
+        body.qmaps-dark #appShell main tbody tr {
           background-color: #0f172a !important;
           color: #e2e8f0 !important;
           border-color: #334155 !important;
         }
-        body.qmaps-dark #tab-qmaps-studio tbody tr:hover {
+        body.qmaps-dark #appShell main tbody tr:hover {
           background-color: #1e293b !important;
         }
 
-        /* Hover state tombol & list item */
-        body.qmaps-dark #tab-qmaps-studio button.bg-\\[\\#f8f9fa\\]:hover,
-        body.qmaps-dark #tab-qmaps-studio button.bg-slate-100:hover,
-        body.qmaps-dark #tab-qmaps-studio .hover\\:bg-slate-50:hover,
-        body.qmaps-dark #tab-qmaps-studio .hover\\:bg-slate-100:hover,
-        body.qmaps-dark #tab-qmaps-studio .hover\\:bg-slate-200:hover {
-          background-color: #334155 !important;
-          color: #f8fafc !important;
+        /* GLOBAL: Dropdown/input highlight kuning (#FFF9DB) -> amber gelap yang terbaca jelas */
+        body.qmaps-dark #appShell main .bg-\\[\\#FFF9DB\\],
+        body.qmaps-dark #appShell main select.bg-\\[\\#FFF9DB\\],
+        body.qmaps-dark #appShell main input.bg-\\[\\#FFF9DB\\] {
+          background-color: rgba(245, 158, 11, 0.20) !important;
+          color: #fde68a !important;
+          border-color: rgba(245, 158, 11, 0.55) !important;
         }
 
-        /* Input, select, textarea */
-        body.qmaps-dark #tab-qmaps-studio input,
-        body.qmaps-dark #tab-qmaps-studio select,
-        body.qmaps-dark #tab-qmaps-studio textarea {
+        /* GLOBAL: Input, select, textarea di semua modul */
+        body.qmaps-dark #appShell main input,
+        body.qmaps-dark #appShell main select,
+        body.qmaps-dark #appShell main textarea {
           background-color: #0f172a !important;
           color: #f8fafc !important;
           border-color: #475569 !important;
         }
-        body.qmaps-dark #tab-qmaps-studio input::placeholder,
-        body.qmaps-dark #tab-qmaps-studio textarea::placeholder {
+        body.qmaps-dark #appShell main input::placeholder,
+        body.qmaps-dark #appShell main textarea::placeholder {
           color: #94a3b8 !important;
+        }
+        /* Ikon kalender pada input date agar tetap terlihat di dark mode */
+        body.qmaps-dark #appShell main input[type="date"]::-webkit-calendar-picker-indicator {
+          filter: invert(0.85);
         }
 
-        /* Teks & border umum */
-        body.qmaps-dark #tab-qmaps-studio .text-slate-900,
-        body.qmaps-dark #tab-qmaps-studio .text-slate-800,
-        body.qmaps-dark #tab-qmaps-studio .text-slate-700,
-        body.qmaps-dark #tab-qmaps-studio .text-slate-600 {
+        /* GLOBAL: Hover state tombol */
+        body.qmaps-dark #appShell main button.bg-white:hover,
+        body.qmaps-dark #appShell main button.bg-\\[\\#f8f9fa\\]:hover,
+        body.qmaps-dark #appShell main button.bg-slate-100:hover,
+        body.qmaps-dark #appShell main .hover\\:bg-slate-50:hover,
+        body.qmaps-dark #appShell main .hover\\:bg-slate-100:hover,
+        body.qmaps-dark #appShell main .hover\\:bg-slate-200:hover {
+          background-color: #334155 !important;
+          color: #f8fafc !important;
+        }
+
+        /* GLOBAL: Teks & border yang terlalu gelap di dark mode */
+        body.qmaps-dark #appShell main .text-slate-900,
+        body.qmaps-dark #appShell main .text-slate-800,
+        body.qmaps-dark #appShell main .text-slate-700,
+        body.qmaps-dark #appShell main .text-slate-600,
+        body.qmaps-dark #appShell main .text-gray-800,
+        body.qmaps-dark #appShell main .text-gray-700 {
           color: #e2e8f0 !important;
         }
-        body.qmaps-dark #tab-qmaps-studio .text-slate-500 {
+        body.qmaps-dark #appShell main .text-slate-500 {
           color: #94a3b8 !important;
         }
-        body.qmaps-dark #tab-qmaps-studio .border-slate-100,
-        body.qmaps-dark #tab-qmaps-studio .border-slate-200,
-        body.qmaps-dark #tab-qmaps-studio .border-slate-300,
-        body.qmaps-dark #tab-qmaps-studio .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+        body.qmaps-dark #appShell main .text-\\[\\#2B547E\\],
+        body.qmaps-dark #appShell main .text-\\[\\#1E3A5F\\],
+        body.qmaps-dark #appShell main .text-\\[\\#1a73e8\\],
+        body.qmaps-dark #appShell main .text-\\[\\#1967d2\\],
+        body.qmaps-dark #appShell main .text-sky-700,
+        body.qmaps-dark #appShell main .text-blue-700,
+        body.qmaps-dark #appShell main .text-blue-900 {
+          color: #7dd3fc !important;
+        }
+        body.qmaps-dark #appShell main .border-slate-100,
+        body.qmaps-dark #appShell main .border-slate-200,
+        body.qmaps-dark #appShell main .border-slate-300,
+        body.qmaps-dark #appShell main .border-slate-400,
+        body.qmaps-dark #appShell main .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
           border-color: #334155 !important;
         }
 
-        /* Badge & item aktif (Biru, Hijau, Merah, Kuning) */
-        body.qmaps-dark #tab-qmaps-studio .bg-\\[\\#e8f0fe\\],
-        body.qmaps-dark #tab-qmaps-studio .bg-blue-50,
-        body.qmaps-dark #tab-qmaps-studio .bg-blue-100,
-        body.qmaps-dark #tab-qmaps-studio .bg-sky-50,
-        body.qmaps-dark #tab-qmaps-studio .bg-sky-100 {
+        /* GLOBAL: Badge & highlight biru / hijau / merah / kuning */
+        body.qmaps-dark #appShell main .bg-\\[\\#e8f0fe\\],
+        body.qmaps-dark #appShell main .bg-blue-50,
+        body.qmaps-dark #appShell main .bg-blue-100,
+        body.qmaps-dark #appShell main .bg-sky-50,
+        body.qmaps-dark #appShell main .bg-sky-100 {
           background-color: rgba(56, 189, 248, 0.18) !important;
           color: #7dd3fc !important;
           border-color: rgba(56, 189, 248, 0.4) !important;
         }
-        body.qmaps-dark #tab-qmaps-studio .bg-emerald-50,
-        body.qmaps-dark #tab-qmaps-studio .bg-emerald-100 {
+        body.qmaps-dark #appShell main .bg-emerald-50,
+        body.qmaps-dark #appShell main .bg-emerald-100 {
           background-color: rgba(16, 185, 129, 0.18) !important;
           color: #6ee7b7 !important;
           border-color: rgba(16, 185, 129, 0.4) !important;
         }
-        body.qmaps-dark #tab-qmaps-studio .bg-rose-50,
-        body.qmaps-dark #tab-qmaps-studio .bg-rose-100 {
+        body.qmaps-dark #appShell main .bg-rose-50,
+        body.qmaps-dark #appShell main .bg-rose-100 {
           background-color: rgba(244, 63, 94, 0.18) !important;
           color: #fda4af !important;
           border-color: rgba(244, 63, 94, 0.4) !important;
         }
-        body.qmaps-dark #tab-qmaps-studio .bg-amber-50,
-        body.qmaps-dark #tab-qmaps-studio .bg-amber-100 {
+        body.qmaps-dark #appShell main .bg-amber-50,
+        body.qmaps-dark #appShell main .bg-amber-100 {
           background-color: rgba(245, 158, 11, 0.18) !important;
           color: #fcd34d !important;
           border-color: rgba(245, 158, 11, 0.4) !important;
         }
-        body.qmaps-dark #tab-qmaps-studio .text-emerald-700,
-        body.qmaps-dark #tab-qmaps-studio .text-emerald-800 {
+        body.qmaps-dark #appShell main .text-emerald-700,
+        body.qmaps-dark #appShell main .text-emerald-800 {
           color: #6ee7b7 !important;
         }
-        body.qmaps-dark #tab-qmaps-studio .text-sky-700,
-        body.qmaps-dark #tab-qmaps-studio .text-blue-700,
-        body.qmaps-dark #tab-qmaps-studio .text-\\[\\#1a73e8\\],
-        body.qmaps-dark #tab-qmaps-studio .text-\\[\\#1967d2\\] {
-          color: #60a5fa !important;
-        }
-        body.qmaps-dark #tab-qmaps-studio .text-rose-700 {
+        body.qmaps-dark #appShell main .text-rose-700 {
           color: #fda4af !important;
+        }
+
+        /* Gutter nomor baris editor (GitHub IDE & Worker.js) */
+        body.qmaps-dark #tab-qmaps-studio pre,
+        body.qmaps-dark #tab-qmaps-studio [id*="Gutter"],
+        body.qmaps-dark #tab-qmaps-studio [class*="gutter"] {
+          background-color: #0b1220 !important;
+          color: #64748b !important;
+          border-color: #1e293b !important;
         }
       ` : ''}
 

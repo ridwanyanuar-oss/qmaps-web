@@ -489,12 +489,6 @@
                       <span class="truncate">Setting My Environment</span>
                     </button>
                   </li>
-                  <li id="sidebarSystemArchItem" class="hidden">
-                    <button type="button" data-sidebar-leaf="system-arch" onclick="selectSidebarLeaf(this); openSystemArchitectureModule()" class="gnis-tree-node w-full text-left">
-                      <span class="gnis-doc-icon">◈</span>
-                      <span class="truncate">System Architecture</span>
-                    </button>
-                  </li>
                   <li id="sidebarQmapsStudioItem" class="hidden">
                     <button type="button" data-sidebar-leaf="qmaps-studio" onclick="selectSidebarLeaf(this); openQmapsStudioModule()" class="gnis-tree-node w-full text-left">
                       <span class="gnis-doc-icon">▤</span>
@@ -880,14 +874,14 @@
   `;
 
   // =========================================================================
-  // LIGHTWEIGHT HOOKS & MENU CONFIG (TETAP AKTIF SEBELUM MODUL ARCH DIMUAT)
+  // LIGHTWEIGHT HOOKS & MENU CONFIG (STUDIO EDITOR ACCESS KHUSUS NIK 20210005)
   // =========================================================================
   const SPEC_ALLOWED_NIK = '20210005';
   const SPEC_STORAGE_KEY = 'qmaps_auto_flow_graph_v2';
   const SPEC_MENU_CONFIG_KEY = 'qmaps_live_menu_config_v1';
   let specHooksInstalled = false;
 
-  function isCurrentUserAllowedForArch() {
+  function isCurrentUserAllowedForStudio() {
     const nik = String((window.state && window.state.currentUser && window.state.currentUser.nik) || '').trim();
     if (nik) return nik === SPEC_ALLOWED_NIK;
     try {
@@ -965,9 +959,7 @@
   }
 
   window.syncSystemArchMenuVisibility = function () {
-    const allowed = isCurrentUserAllowedForArch();
-    const archLi = document.getElementById('sidebarSystemArchItem');
-    if (archLi) archLi.classList.toggle('hidden', !allowed);
+    const allowed = isCurrentUserAllowedForStudio();
     const studioLi = document.getElementById('sidebarQmapsStudioItem');
     if (studioLi) studioLi.classList.toggle('hidden', !allowed);
   };
@@ -978,7 +970,7 @@
 
     document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
       const leafKey = btn.getAttribute('data-sidebar-leaf') || '';
-      if (!leafKey || leafKey === 'system-arch' || leafKey === 'qmaps-studio') return;
+      if (!leafKey || leafKey === 'qmaps-studio') return;
 
       const li = btn.closest('li') || btn;
       const itemCfg = cfg[`menu_${leafKey.replace(/[^a-zA-Z0-9_]/g, '_')}`];
@@ -1068,25 +1060,13 @@
   // =========================================================================
   // LAZY-LOADERS UNTUK MODUL TERPISAH
   // =========================================================================
-  window.openSystemArchitectureModule = async function () {
-    if (!isCurrentUserAllowedForArch()) {
-      if (typeof showToast === 'function') showToast('Akses System Architecture khusus NIK 20210005.', 'warning');
-      return;
-    }
-    window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/system-architecture.js?v=202612231734');
-    if (typeof window.mountSystemArchitectureView === 'function') {
-      window.mountSystemArchitectureView();
-    }
-  };
-
   const studioShellLoader = async function () {
-    if (!isCurrentUserAllowedForArch()) {
+    if (!isCurrentUserAllowedForStudio()) {
       if (typeof showToast === 'function') showToast('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning');
       return;
     }
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612231734');
+    await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612231720');
     if (window.openQmapsStudioModule !== studioShellLoader && typeof window.openQmapsStudioModule === 'function') {
       window.openQmapsStudioModule();
     }
@@ -1095,7 +1075,7 @@
 
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612231734');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612231720');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -1105,7 +1085,7 @@
     window.hideAllWorkspaceSections();
     const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
     if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
-    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612231734');
+    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612231720');
     if (typeof window.__mountDepStockStatusImpl === 'function') {
       await window.__mountDepStockStatusImpl();
     }
@@ -1113,7 +1093,7 @@
 
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612231734');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612231720');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -1121,7 +1101,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612231734');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612231720');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -1129,7 +1109,7 @@
 
   window.openCmEcReportView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612231734');
+    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612231720');
     if (typeof window.mountCmEcReportView === 'function') {
       await window.mountCmEcReportView();
     }
@@ -1137,7 +1117,7 @@
 
   window.openSummaryReportDbView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612231734');
+    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612231720');
     if (typeof window.mountSummaryReportDbView === 'function') {
       await window.mountSummaryReportDbView();
     }
@@ -1145,7 +1125,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612231734');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612231720');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -1153,7 +1133,7 @@
 
   window.openWorkforceSimView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612231734');
+    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612231720');
     if (typeof window.mountWorkforceSimView === 'function') {
       window.mountWorkforceSimView();
     }
@@ -1161,7 +1141,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612231734');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612231720');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -1366,7 +1346,7 @@
     // Tunda 4 detik agar peta & dashboard utama selesai render dulu sebelum memuat AI Assistant
     setTimeout(() => {
       if (typeof window.loadExternalScriptOnce === 'function') {
-        window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612231734');
+        window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612231720');
       }
     }, 4000);
   };

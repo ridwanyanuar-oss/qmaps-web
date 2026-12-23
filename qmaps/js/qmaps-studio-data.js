@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MASTER STUDIO — DATA MODULE (TABLES, COLUMNS, SLICES, SETTINGS, OPTIONS)
+// QMAPS MASTER STUDIO — DATA MODULE (ALL ACCORDION)
 // File: qmaps/js/qmaps-studio-data.js
 // =========================================================================
 (function () {
@@ -15,16 +15,14 @@
   Q.renderDataPanel = function (el, subTab) {
     const st = Q.getState();
     const esc = Q.esc;
-    if (expandedTableId === null && st.tables[0]) expandedTableId = st.tables[0].id;
-    if (expandedSliceId === null && st.slices[0]) expandedSliceId = st.slices[0].id;
+    const acc = Q.accordion;
 
     // 1. TABLES
     if (subTab === 'tables') {
       const q = dataTableSearch.toLowerCase();
       const filtered = st.tables.filter(t => !q || t.name.toLowerCase().includes(q) || (t.source || '').toLowerCase().includes(q));
-      el.innerHTML = `
+      const body = `
         <div class="space-y-3 text-[12px]">
-          <div class="text-[11.5px] text-slate-500">Add new tables and modify table properties in this pane.</div>
           <button type="button" onclick="window.__dtNewTable()" class="w-24 h-20 rounded border border-slate-300 bg-white hover:bg-slate-50 flex flex-col items-center justify-center gap-1 text-[#1a73e8] font-semibold cursor-pointer">
             <span class="text-xl leading-none">+</span><span class="text-[11px]">New Table</span>
           </button>
@@ -36,13 +34,17 @@
                 <span class="text-lg text-slate-500 leading-none mt-0.5">▤</span>
                 <div class="min-w-0">
                   <div class="font-bold text-slate-800 truncate">${esc(t.name)}</div>
-                  <div class="text-[10px] text-slate-500 mt-0.5 truncate">source: <b>${esc(t.source || 'D1')}</b> • qualifier: <b>${esc(t.qualifier || t.name)}</b></div>
+                  <div class="text-[10px] text-slate-500 mt-0.5 truncate">source: <b>${esc(t.source || 'D1')}</b></div>
                   <div class="text-[10px] text-slate-400">datasource: ${esc(t.datasource || 'D1')} • ${t.columns.length} cols</div>
                 </div>
               </button>
             `).join('')}
           </div>
         </div>`;
+      el.innerHTML = `<div class="space-y-2.5 pb-6">
+        <div class="text-[11.5px] text-slate-500">Add new tables and modify table properties in this pane.</div>
+        ${acc('dt_tables_box', `Tables (${st.tables.length})`, body, true)}
+      </div>`;
       return;
     }
 
@@ -50,24 +52,24 @@
     if (subTab === 'columns') {
       const q = dataColSearch.toLowerCase();
       el.innerHTML = `
-        <div class="space-y-3 text-[11.5px] pb-6">
+        <div class="space-y-2.5 text-[11.5px] pb-6">
           <div class="text-[11.5px] text-slate-500">Klik header tabel untuk buka / tutup daftar kolom.</div>
           <input type="text" value="${esc(dataColSearch)}" oninput="window.__dtSearchCols(this.value)" placeholder="Search table columns"
             class="w-full px-3 py-1.5 rounded border border-slate-300 bg-white text-[12px] focus:outline-none focus:border-[#1a73e8]" />
-          <div class="space-y-2.5">
+          <div class="space-y-2">
             ${st.tables.map(t => {
               const isOpen = expandedTableId === t.id;
               const cols = t.columns.filter(c => !q || c.name.toLowerCase().includes(q) || t.name.toLowerCase().includes(q));
               const keyCol = t.columns.find(c => c.key)?.name || '—';
               const lblCol = t.columns.find(c => c.label)?.name || '—';
               return `
-                <div class="border border-slate-300 rounded bg-white overflow-hidden">
-                  <div onclick="window.__dtToggleTable('${esc(t.id)}')" class="px-3.5 py-2.5 bg-[#f8f9fa] hover:bg-slate-100 flex flex-wrap items-center justify-between gap-2 cursor-pointer">
+                <div class="border border-slate-300 rounded-md bg-white overflow-hidden">
+                  <div onclick="window.__dtToggleTable('${esc(t.id)}')" class="px-4 py-2.5 bg-[#f8f9fa] hover:bg-slate-100 flex flex-wrap items-center justify-between gap-2 cursor-pointer">
                     <div class="flex items-center gap-2.5">
-                      <span class="text-slate-400 text-[10px]">${isOpen ? '▾' : '▸'}</span>
+                      <span class="text-slate-400 text-xs">${isOpen ? '▾' : '▸'}</span>
                       <div>
                         <div class="font-bold text-slate-800 text-[12px]">${esc(t.name)}</div>
-                        <div class="text-[10px] text-slate-500">${t.columns.length} columns &nbsp; 🔑 ${esc(keyCol)} &nbsp; 🏷 ${esc(lblCol)}</div>
+                        <div class="text-[10px] text-slate-500">${t.columns.length} columns • 🔑 ${esc(keyCol)} • 🏷 ${esc(lblCol)}</div>
                       </div>
                     </div>
                     ${isOpen ? `<div class="flex items-center gap-1.5" onclick="event.stopPropagation()">
@@ -120,18 +122,18 @@
     if (subTab === 'slices') {
       const updateModes = ['Updates', 'Adds', 'Deletes', 'Read-Only'];
       el.innerHTML = `
-        <div class="max-w-4xl space-y-3 text-[12px] pb-6">
+        <div class="max-w-4xl space-y-2.5 text-[12px] pb-6">
           <div class="flex items-center justify-between pb-2 border-b border-slate-200">
             <span class="font-bold text-slate-700">Slices (${st.slices.length})</span>
             <button type="button" onclick="window.__slcNew()" class="px-3 py-1 rounded bg-[#1a73e8] text-white text-[11px] font-bold cursor-pointer">+ New Slice</button>
           </div>
-          <div class="space-y-2.5">
+          <div class="space-y-2">
             ${st.slices.map(s => {
               const isOpen = expandedSliceId === s.id;
               const srcCols = Q.getColumnsForData(s.sourceTable);
-              return `<div class="border border-slate-300 rounded bg-white overflow-hidden">
-                <div onclick="window.__slcToggle('${esc(s.id)}')" class="px-3.5 py-2.5 bg-[#f8f9fa] hover:bg-slate-100 flex items-center justify-between cursor-pointer">
-                  <div class="flex items-center gap-2"><span class="text-slate-400 text-[10px]">${isOpen ? '▾' : '▸'}</span><div><div class="font-bold text-slate-800">${esc(s.name)}</div><div class="text-[10px] text-slate-500">data: <b>${esc(s.sourceTable)}</b> &nbsp; condition: <code class="text-[#1967d2]">${esc(s.filter || 'TRUE')}</code></div></div></div>
+              return `<div class="border border-slate-300 rounded-md bg-white overflow-hidden">
+                <div onclick="window.__slcToggle('${esc(s.id)}')" class="px-4 py-2.5 bg-[#f8f9fa] hover:bg-slate-100 flex items-center justify-between cursor-pointer">
+                  <div class="flex items-center gap-2"><span class="text-slate-400 text-xs">${isOpen ? '▾' : '▸'}</span><div><div class="font-bold text-slate-800">${esc(s.name)}</div><div class="text-[10px] text-slate-500">data: <b>${esc(s.sourceTable)}</b> • condition: <code class="text-[#1967d2]">${esc(s.filter || 'TRUE')}</code></div></div></div>
                   <button type="button" onclick="event.stopPropagation(); window.__slcDel('${esc(s.id)}')" class="px-2 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700 text-[10px] font-bold cursor-pointer">Delete</button>
                 </div>
                 ${isOpen ? `<div class="p-4 space-y-4 border-t border-slate-200">
@@ -150,35 +152,31 @@
       return;
     }
 
-    // 4. USER SETTINGS
+    // 4. USER SETTINGS (Accordion)
     if (subTab === 'usersettings') {
-      el.innerHTML = `<div class="space-y-3 text-[11.5px]">
-        <div class="border border-slate-300 rounded bg-white overflow-hidden">
-          <div class="px-3.5 py-2.5 bg-[#f8f9fa] border-b flex items-center justify-between">
-            <div><div class="font-bold text-slate-800 text-[12px]">_Per User Settings</div><div class="text-[10px] text-slate-500">${st.userSettings.length} columns</div></div>
-            <button type="button" onclick="window.__usAdd()" class="px-2.5 py-1 rounded border bg-white text-[#1a73e8] text-[10.5px] font-bold cursor-pointer">+ Add Option</button>
-          </div>
+      const tableHtml = `
+        <div class="space-y-2">
+          <div class="flex justify-end"><button type="button" onclick="window.__usAdd()" class="px-2.5 py-1 rounded border bg-white text-[#1a73e8] text-[10.5px] font-bold cursor-pointer">+ Add Option</button></div>
           <div class="overflow-x-auto"><table class="w-full border-collapse text-[10.5px] whitespace-nowrap">
             <thead class="bg-white text-slate-500 border-b"><tr class="text-left"><th class="p-2">#</th><th class="p-2">NAME</th><th class="p-2">TYPE</th><th class="p-2">FORMULA</th><th class="p-2 text-center">SHOW?</th><th class="p-2 text-center">EDITABLE?</th><th class="p-2 text-center">REQUIRE?</th><th class="p-2">INITIAL VALUE</th><th class="p-2">DISPLAY NAME</th><th class="p-2">DESCRIPTION</th></tr></thead>
             <tbody class="divide-y">${st.userSettings.map((u, i) => `<tr><td class="p-2 text-slate-400">${i + 1}</td><td class="p-1.5"><input value="${esc(u.name)}" onchange="window.__usSet(${i},'name',this.value)" class="w-28 px-2 py-1 border rounded bg-[#f8f9fa] font-semibold" /></td><td class="p-1.5"><select onchange="window.__usSet(${i},'type',this.value)" class="px-1.5 py-1 border rounded">${COL_TYPES.map(tp => `<option value="${tp}" ${u.type === tp ? 'selected' : ''}>${tp}</option>`).join('')}</select></td><td class="p-1.5"><input value="${esc(u.formula || '')}" placeholder="=" onchange="window.__usSet(${i},'formula',this.value)" class="w-32 px-2 py-1 border rounded font-mono text-[#1967d2]" /></td><td class="p-1.5 text-center"><input type="checkbox" ${u.show ? 'checked' : ''} onchange="window.__usSet(${i},'show',this.checked)" /></td><td class="p-1.5 text-center"><input type="checkbox" ${u.editable !== false ? 'checked' : ''} onchange="window.__usSet(${i},'editable',this.checked)" /></td><td class="p-1.5 text-center"><input type="checkbox" ${u.require ? 'checked' : ''} onchange="window.__usSet(${i},'require',this.checked)" /></td><td class="p-1.5"><input value="${esc(u.initialValue || '')}" placeholder="=" onchange="window.__usSet(${i},'initialValue',this.value)" class="w-24 px-2 py-1 border rounded font-mono" /></td><td class="p-1.5"><input value="${esc(u.displayName || '')}" placeholder="=" onchange="window.__usSet(${i},'displayName',this.value)" class="w-24 px-2 py-1 border rounded" /></td><td class="p-1.5"><input value="${esc(u.description || '')}" placeholder="=" onchange="window.__usSet(${i},'description',this.value)" class="w-28 px-2 py-1 border rounded" /></td></tr>`).join('')}</tbody>
           </table></div>
-        </div>
-      </div>`;
+        </div>`;
+      el.innerHTML = `<div class="space-y-2.5 text-[11.5px] pb-6">${acc('dt_user_settings', `_Per User Settings (${st.userSettings.length} columns)`, tableHtml, true)}</div>`;
       return;
     }
 
-    // 5. OPTIONS
+    // 5. OPTIONS (Accordion)
     const mode = st.dataOptions?.blankComparisonMode || 'Consistent';
-    el.innerHTML = `<div class="max-w-3xl border border-slate-300 rounded bg-white overflow-hidden text-[12px]">
-      <div class="px-4 py-2.5 bg-[#f8f9fa] border-b font-bold text-slate-700">Expressions</div>
-      <div class="p-4 flex flex-wrap items-center gap-6">
+    const optHtml = `
+      <div class="flex flex-wrap items-center gap-6 text-[12px]">
         <div class="w-60"><div class="font-bold text-slate-800">Blank value comparison mode</div><div class="text-[10.5px] text-slate-500">How comparison operators handle blank values.</div></div>
         <div class="inline-flex rounded border border-slate-300 overflow-hidden">
           <button type="button" onclick="window.__dtSetOpt('Legacy')" class="px-10 py-1.5 text-[11.5px] border-r cursor-pointer ${mode === 'Legacy' ? 'bg-[#e8f0fe] text-[#1a73e8] font-bold' : 'bg-white text-slate-600'}">Legacy</button>
           <button type="button" onclick="window.__dtSetOpt('Consistent')" class="px-10 py-1.5 text-[11.5px] cursor-pointer ${mode === 'Consistent' ? 'bg-[#e8f0fe] text-[#1a73e8] font-bold' : 'bg-white text-slate-600'}">Consistent</button>
         </div>
-      </div>
-    </div>`;
+      </div>`;
+    el.innerHTML = `<div class="max-w-3xl space-y-2.5 pb-6">${acc('dt_opt_expr', 'Expressions', optHtml, true)}</div>`;
   };
 
   window.__dtSearchTables = (v) => { dataTableSearch = v; Q.renderContent(); };

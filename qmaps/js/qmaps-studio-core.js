@@ -180,7 +180,10 @@
 
   Q.MENU_CFG_KEY = MENU_CFG_KEY;
   Q.getState = () => st;
-  Q.saveState = () => Q.saveJson(STATE_KEY, st);
+  Q.saveState = () => {
+    Q.saveJson(STATE_KEY, st);
+    if (typeof window.applyQmapsStudioRuntime === 'function') window.applyQmapsStudioRuntime();
+  };
 
   // Shared Accordion Helper (untuk Data & UX)
   const openAccordions = {};
@@ -285,6 +288,7 @@
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <span class="gh-action-badge-slot hidden md:inline-flex"></span>
+        <button type="button" onclick="window.__qmsPublishGlobal()" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold cursor-pointer">☁ Publish Global</button>
         <button type="button" onclick="window.__asTogglePrev()" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-[10.5px] font-bold cursor-pointer">Preview</button>
         <button type="button" onclick="window.switchTab && window.switchTab('utama')" class="w-7 h-7 rounded-full bg-[#1a73e8] text-white text-xs font-bold cursor-pointer">R</button>
       </div>
@@ -350,6 +354,19 @@
   window.__asTogglePrev = () => { previewOpen = !previewOpen; document.getElementById('asRightPane')?.classList.toggle('hidden', !previewOpen); };
   window.__asToggleDeploy = () => { st.app.deployed = !(st.app.deployed !== false); Q.saveState(); Q.renderContent(); };
   window.__asResetStudio = () => { if (!confirm('Reset Studio ke default?')) return; st = ensureDefaults(DEFAULT_STATE); Q.saveState(); if (typeof Q.applyLiveUx === 'function') Q.applyLiveUx(); Q.renderAll(); };
+
+  window.__qmsPublishGlobal = async () => {
+    if (typeof window.pushQmapsStudioToD1 !== 'function') {
+      return Q.notify('Runtime bridge belum dimuat.', 'warning');
+    }
+    try {
+      Q.saveState();
+      await window.pushQmapsStudioToD1(Q.getState());
+      Q.notify('✓ Config Data & UX dipublish ke D1 untuk semua user!', 'success');
+    } catch (e) {
+      Q.notify(`Gagal publish: ${e.message}`, 'error');
+    }
+  };
 
   window.__dpSetAndroid = (k, v) => { st.deploy.android[k] = v; Q.saveState(); };
   window.__dpSetIos = (k, v) => { st.deploy.ios[k] = v; Q.saveState(); };

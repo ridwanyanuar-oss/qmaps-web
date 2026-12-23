@@ -1,7 +1,7 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
 // (FULL ORIGINAL AUDIO: MP3 + OPTIMUS RESONANCE + HOLO-LOAD CLEAN SYNC)
-// + LARGE STATIC RY-CUBE WITH CENTER ELECTRIC SPARKS
+// + LARGE STATIC RY-CUBE WITH CENTER ELECTRIC SPARKS & CRISP HTML BRANDING
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -168,19 +168,26 @@
     .boot-swipe-bar, .vboot-swipe-bar { margin-top: 12px; position: relative; z-index: 6; width: 190px; height: 1.5px; background: rgba(56,189,248,0.15); border-radius: 9999px; overflow: hidden; }
     .boot-swipe-bar::after, .vboot-swipe-bar::after { content: ""; position: absolute; top: 0; left: -50%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(56,189,248,0.85), #ffffff, rgba(56,189,248,0.85), transparent); animation: qSwipeScan 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 
-    /* RY-CUBE Besar di Bawah "WELCOME TO THE Q-MAPS SYSTEM" + Listrik Tengah */
+    /* RY-CUBE Besar di Bawah "WELCOME TO THE Q-MAPS SYSTEM" + Listrik Tengah + Teks HTML Tajam */
     .boot-ry-cube-wrap {
       position: relative;
       z-index: 6;
       margin-top: 22px;
-      width: clamp(110px, 16vw, 155px);
-      height: clamp(110px, 16vw, 155px);
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
       opacity: 0;
       transform: scale(0.9);
       animation: bootCubeFadeIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards;
+    }
+    .boot-ry-cube-stage {
+      position: relative;
+      width: clamp(112px, 15vw, 150px);
+      height: clamp(112px, 15vw, 150px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     .boot-ry-cube-img {
       position: relative;
@@ -200,6 +207,30 @@
       transform: translate(-50%, -50%);
       pointer-events: none;
       z-index: 2;
+    }
+    .boot-ry-title {
+      margin-top: 10px;
+      font-family: 'Orbitron', 'Inter', 'Segoe UI', system-ui, sans-serif;
+      font-size: clamp(13px, 1.5vw, 17px);
+      font-weight: 800;
+      letter-spacing: 0.24em;
+      color: #f8fafc;
+      text-transform: uppercase;
+      text-align: center;
+      line-height: 1.2;
+      text-shadow: 0 0 14px rgba(56, 189, 248, 0.72), 0 0 4px rgba(255, 255, 255, 0.45);
+    }
+    .boot-ry-sub {
+      margin-top: 4px;
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      font-size: clamp(8.5px, 0.9vw, 10.5px);
+      font-weight: 600;
+      letter-spacing: 0.30em;
+      color: #7dd3fc;
+      text-transform: uppercase;
+      text-align: center;
+      opacity: 0.92;
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
     }
     @keyframes bootCubeFadeIn {
       to { opacity: 1; transform: scale(1); }
@@ -560,8 +591,12 @@
           <div class="boot-subtitle">WELCOME TO THE Q-MAPS SYSTEM</div>
           <div class="boot-swipe-bar"></div>
           <div class="boot-ry-cube-wrap">
-            <canvas id="bootRyCubeElectricCanvas" aria-hidden="true"></canvas>
-            <img src="assets/ry-cube.png" alt="RY-CUBE" class="boot-ry-cube-img" />
+            <div class="boot-ry-cube-stage">
+              <canvas id="bootRyCubeElectricCanvas" aria-hidden="true"></canvas>
+              <img src="assets/ry-cube.png" alt="RY-CUBE" class="boot-ry-cube-img" />
+            </div>
+            <div class="boot-ry-title">RY CUBE TECHNOLOGY</div>
+            <div class="boot-ry-sub">ARCHITECTING FUTURE SYSTEMS</div>
           </div>
         </div>
       `);

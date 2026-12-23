@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MASTER STUDIO — CORE SHELL, AUDIT LIST, DATA, APK DEPLOY
+// QMAPS MASTER STUDIO — CORE SHELL, AUDIT LIST, UX VIEWS, DATA, APK DEPLOY
 // File: qmaps/js/qmaps-studio-core.js
 // =========================================================================
 (function () {
@@ -9,6 +9,22 @@
   const ALLOWED_NIK = '20210005';
   const STATE_KEY = 'qmaps_studio_state_v4';
   const MENU_CFG_KEY = 'qmaps_live_menu_config_v1';
+
+  const VIEW_TYPES = [
+    { id: 'calendar', label: 'calendar', icon: '📅' },
+    { id: 'deck', label: 'deck', icon: '🗂' },
+    { id: 'table', label: 'table', icon: '⊞' },
+    { id: 'gallery', label: 'gallery', icon: '⊞' },
+    { id: 'detail', label: 'detail', icon: '◫' },
+    { id: 'map', label: 'map', icon: '📍' },
+    { id: 'chart', label: 'chart', icon: '📊' },
+    { id: 'dashboard', label: 'dashboard', icon: '▦' },
+    { id: 'form', label: 'form', icon: '📝' },
+    { id: 'onboarding', label: 'onboarding', icon: '▯' },
+    { id: 'card', label: 'card', icon: '🃏' }
+  ];
+
+  const VIEW_POSITIONS = ['first', 'next', 'middle', 'later', 'last', 'menu', 'ref'];
 
   const DEFAULT_STATE = {
     app: { name: 'qmaps-portal', version: 'v2027.004', deployed: true },
@@ -38,8 +54,52 @@
       }
     },
     tables: [
-      { id: 'tbl_cust', name: 'Cust', source: 'Cloudflare D1', columns: [{ name: 'id', type: 'Text' }, { name: 'outlet_name', type: 'Text' }, { name: 'region', type: 'Enum' }] },
-      { id: 'tbl_users', name: 'Users', source: 'Cloudflare D1', columns: [{ name: 'nik', type: 'Text' }, { name: 'name', type: 'Text' }, { name: 'position', type: 'Enum' }] }
+      {
+        id: 'tbl_cust', name: 'Cust', source: 'Cloudflare D1',
+        columns: [
+          { name: 'id', type: 'Text' },
+          { name: 'outlet_name', type: 'Text' },
+          { name: 'region', type: 'Enum' },
+          { name: 'channel', type: 'Enum' },
+          { name: 'prov', type: 'Text' },
+          { name: 'kab', type: 'Text' },
+          { name: 'photo', type: 'Image' }
+        ]
+      },
+      {
+        id: 'tbl_users', name: 'Users', source: 'Cloudflare D1',
+        columns: [
+          { name: 'nik', type: 'Text' },
+          { name: 'name', type: 'Text' },
+          { name: 'position', type: 'Enum' },
+          { name: 'region', type: 'Text' },
+          { name: 'status', type: 'Enum' }
+        ]
+      }
+    ],
+    slices: [
+      { id: 'slc_search', name: 'Search Data', sourceTable: 'Cust', filter: 'TRUE' },
+      { id: 'slc_kpp', name: 'Cust_KPP', sourceTable: 'Cust', filter: '[channel] = "KPP"' }
+    ],
+    views: [
+      {
+        id: 'vw_search', name: 'Search Data', data: 'Search Data', type: 'detail', position: 'ref',
+        useCardLayout: false, mainImage: 'None',
+        headerColumns: [],
+        quickEditColumns: ['region', 'channel', 'prov', 'kab']
+      },
+      {
+        id: 'vw_home', name: 'Home', data: 'Cust', type: 'dashboard', position: 'middle',
+        useCardLayout: true, mainImage: 'None',
+        headerColumns: ['outlet_name'],
+        quickEditColumns: []
+      },
+      {
+        id: 'vw_map', name: 'Coverage Maps', data: 'Cust', type: 'map', position: 'first',
+        useCardLayout: false, mainImage: 'photo',
+        headerColumns: ['outlet_name', 'region'],
+        quickEditColumns: []
+      }
     ]
   };
 
@@ -74,12 +134,21 @@
     if (!obj.deploy) obj.deploy = JSON.parse(JSON.stringify(DEFAULT_STATE.deploy));
     if (!obj.deploy.android) obj.deploy.android = JSON.parse(JSON.stringify(DEFAULT_STATE.deploy.android));
     if (!obj.deploy.ios) obj.deploy.ios = JSON.parse(JSON.stringify(DEFAULT_STATE.deploy.ios));
+    if (!Array.isArray(obj.tables) || !obj.tables.length) obj.tables = JSON.parse(JSON.stringify(DEFAULT_STATE.tables));
+    if (!Array.isArray(obj.slices)) obj.slices = JSON.parse(JSON.stringify(DEFAULT_STATE.slices));
+    if (!Array.isArray(obj.views) || !obj.views.length) obj.views = JSON.parse(JSON.stringify(DEFAULT_STATE.views));
+    obj.views.forEach(v => {
+      if (!Array.isArray(v.headerColumns)) v.headerColumns = [];
+      if (!Array.isArray(v.quickEditColumns)) v.quickEditColumns = [];
+      if (!v.mainImage) v.mainImage = 'None';
+    });
     return obj;
   }
 
   let st = ensureDefaults(Q.loadJson(STATE_KEY, DEFAULT_STATE));
-  let nav = 'manage';
-  let subTab = 'deploy';
+  let nav = 'ux';
+  let subTab = 'views';
+  let expandedViewId = st.views[0]?.id || null;
   let previewOpen = false;
   let injected = false;
   let auditRowsCache = null;
@@ -93,6 +162,229 @@
     if (nik) return nik === ALLOWED_NIK;
     try { return String((JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null') || {}).nik || '').trim() === ALLOWED_NIK; }
     catch (_) { return false; }
+  }
+
+  function getDataSources() {
+    const list = [];
+    (st.tables || []).forEach(t => list.push(t.name));
+    (st.slices || []).forEach(s => { if (!list.includes(s.name)) list.push(s.name); });
+    return list;
+  }
+
+  function getColumnsForData(dataName) {
+    const tbl = (st.tables || []).find(t => t.name === dataName);
+    if (tbl) return tbl.columns.map(c => c.name);
+    const slc = (st.slices || []).find(s => s.name === dataName);
+    if (slc) {
+      const base = (st.tables || []).find(t => t.name === slc.sourceTable);
+      if (base) return base.columns.map(c => c.name);
+    }
+    return (st.tables[0]?.columns || []).map(c => c.name);
+  }
+
+  // =========================================================================
+  // RENDER: UX -> VIEWS (APPSHEET STYLE)
+  // =========================================================================
+  function renderUxViewsPanel(el) {
+    const esc = Q.esc;
+    const sources = getDataSources();
+
+    // Group views by data source
+    const grouped = {};
+    st.views.forEach(v => {
+      const key = v.data || 'Cust';
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push(v);
+    });
+
+    const cardsHtml = Object.entries(grouped).map(([dataName, views]) => {
+      const isSlice = (st.slices || []).some(s => s.name === dataName);
+      return `
+        <div class="space-y-2">
+          <div class="flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-500 pt-1">
+            <span>${isSlice ? '∇' : '🗄'}</span>
+            <span>${esc(dataName)} ${isSlice ? '(slice)' : '(table)'}</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${views.map(v => {
+              const isOpen = expandedViewId === v.id;
+              const typeMeta = VIEW_TYPES.find(t => t.id === v.type) || VIEW_TYPES[0];
+              return `
+                <button type="button" onclick="window.__uxToggleView('${esc(v.id)}')"
+                  class="flex items-center gap-2.5 px-3 py-2 rounded border text-left cursor-pointer transition min-w-[200px] ${isOpen ? 'bg-[#e8f0fe] border-[#1a73e8] shadow-xs' : 'bg-[#f8f9fa] border-slate-300 hover:bg-slate-100'}">
+                  <span class="text-base opacity-80">${typeMeta.icon}</span>
+                  <div class="min-w-0">
+                    <div class="text-[12px] font-bold text-slate-800 truncate">${esc(v.name)}</div>
+                    <div class="text-[10px] text-slate-500 truncate">data: <b>${esc(v.data)}</b> &nbsp; type: <b>${esc(v.type)}</b></div>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const activeView = st.views.find(v => v.id === expandedViewId) || null;
+    let editorHtml = '';
+    if (activeView) {
+      const cols = getColumnsForData(activeView.data);
+      const colOpts = (selected) => cols.map(c => `<option value="${esc(c)}" ${c === selected ? 'selected' : ''}>${esc(c)}</option>`).join('');
+
+      editorHtml = `
+        <div class="mt-3 border border-slate-300 rounded-md bg-white overflow-hidden shadow-xs">
+          <div class="px-4 py-2.5 bg-[#f8f9fa] border-b border-slate-200 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="text-base">${(VIEW_TYPES.find(t => t.id === activeView.type) || VIEW_TYPES[0]).icon}</span>
+              <div>
+                <div class="text-[12.5px] font-bold text-slate-800">${esc(activeView.name)}</div>
+                <div class="text-[10px] text-slate-500">data: ${esc(activeView.data)} • type: ${esc(activeView.type)} • position: ${esc(activeView.position)}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="window.__uxDupView('${esc(activeView.id)}')" class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[10.5px] font-bold cursor-pointer">Duplicate</button>
+              <button type="button" onclick="window.__uxDelView('${esc(activeView.id)}')" class="px-2.5 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10.5px] font-bold cursor-pointer">Delete</button>
+            </div>
+          </div>
+
+          <div class="p-4 space-y-4 text-[12px] text-slate-700">
+            <!-- View name -->
+            <div class="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-2 items-center">
+              <div>
+                <div class="font-bold text-slate-800">View name</div>
+                <div class="text-[10.5px] text-slate-400">The unique name for this view.</div>
+              </div>
+              <input type="text" value="${esc(activeView.name)}" onchange="window.__uxSetView('name', this.value)"
+                class="w-full max-w-md px-3 py-1.5 border border-slate-300 rounded bg-[#f8f9fa] focus:bg-white focus:outline-none focus:border-[#1a73e8]" />
+            </div>
+
+            <!-- For this data -->
+            <div class="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-2 items-center">
+              <div>
+                <div class="font-bold text-slate-800">For this data</div>
+                <div class="text-[10.5px] text-slate-400">Which table or slice to display.</div>
+              </div>
+              <select onchange="window.__uxSetView('data', this.value)"
+                class="w-full max-w-md px-3 py-1.5 border border-slate-300 rounded bg-white focus:outline-none focus:border-[#1a73e8]">
+                ${sources.map(s => `<option value="${esc(s)}" ${s === activeView.data ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+              </select>
+            </div>
+
+            <!-- View type -->
+            <div class="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-2 items-start">
+              <div>
+                <div class="font-bold text-slate-800">View type</div>
+                <div class="text-[10.5px] text-slate-400">What kind of view this is.</div>
+              </div>
+              <div class="flex flex-wrap gap-1.5 max-w-lg">
+                ${VIEW_TYPES.map(t => `
+                  <button type="button" onclick="window.__uxSetView('type', '${t.id}')"
+                    class="w-[62px] py-2 px-1 rounded border flex flex-col items-center gap-1 cursor-pointer transition text-[10px] ${activeView.type === t.id ? 'bg-[#e8f0fe] border-[#1a73e8] text-[#1a73e8] font-bold shadow-xs' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'}">
+                    <span class="text-[15px] leading-none">${t.icon}</span>
+                    <span>${t.label}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Position -->
+            <div class="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-2 items-center">
+              <div>
+                <div class="font-bold text-slate-800">Position</div>
+                <div class="text-[10.5px] text-slate-400">Where the button to access this view is located.</div>
+              </div>
+              <div class="inline-flex flex-wrap rounded border border-slate-300 overflow-hidden w-fit">
+                ${VIEW_POSITIONS.map(pos => `
+                  <button type="button" onclick="window.__uxSetView('position', '${pos}')"
+                    class="px-3 py-1.5 text-[11px] border-r last:border-r-0 border-slate-300 cursor-pointer ${activeView.position === pos ? 'bg-[#e8f0fe] text-[#1a73e8] font-bold' : 'bg-white text-slate-600 hover:bg-slate-50'}">
+                    ${pos}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="border-t border-slate-200 pt-3">
+              <div class="text-[12px] font-bold text-slate-600 mb-3">View Options</div>
+
+              <!-- Use Card Layout -->
+              <div class="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-2 items-center mb-3">
+                <div>
+                  <div class="font-bold text-slate-800">Use Card Layout</div>
+                  <div class="text-[10.5px] text-slate-400">Use a card view to layout the header items.</div>
+                </div>
+                <label class="inline-flex items-center gap-2 cursor-pointer w-fit">
+                  <input type="checkbox" ${activeView.useCardLayout ? 'checked' : ''} onchange="window.__uxSetView('useCardLayout', this.checked)" class="w-4 h-4 accent-[#1a73e8]" />
+                  <span class="text-[11px] font-semibold ${activeView.useCardLayout ? 'text-[#1a73e8]' : 'text-slate-400'}">${activeView.useCardLayout ? 'ON' : 'OFF'}</span>
+                </label>
+              </div>
+
+              <!-- Main Image -->
+              <div class="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-2 items-center mb-3">
+                <div>
+                  <div class="font-bold text-slate-800">Main Image</div>
+                  <div class="text-[10.5px] text-slate-400">The image column to show at the top of each slide.</div>
+                </div>
+                <select onchange="window.__uxSetView('mainImage', this.value)"
+                  class="w-full max-w-md px-3 py-1.5 border border-slate-300 rounded bg-white">
+                  <option value="None" ${activeView.mainImage === 'None' ? 'selected' : ''}>None</option>
+                  ${colOpts(activeView.mainImage)}
+                </select>
+              </div>
+
+              <!-- Header columns -->
+              <div class="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-2 items-start mb-3">
+                <div>
+                  <div class="font-bold text-slate-800">Header columns</div>
+                  <div class="text-[10.5px] text-slate-400">Columns to highlight at the top of each slide.</div>
+                </div>
+                <div class="space-y-1.5 max-w-md">
+                  ${(activeView.headerColumns || []).map((col, idx) => `
+                    <div class="flex items-center gap-1.5">
+                      <select onchange="window.__uxSetListCol('headerColumns', ${idx}, this.value)" class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded bg-white text-[11.5px]">
+                        ${colOpts(col)}
+                      </select>
+                      <button type="button" onclick="window.__uxDelListCol('headerColumns', ${idx})" class="w-8 h-8 rounded border border-slate-300 hover:bg-rose-50 text-rose-600 cursor-pointer" title="Hapus">🗑</button>
+                    </div>
+                  `).join('')}
+                  <button type="button" onclick="window.__uxAddListCol('headerColumns')" class="px-3 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[#1a73e8] text-[11px] font-bold cursor-pointer">Add</button>
+                </div>
+              </div>
+
+              <!-- Quick edit columns -->
+              <div class="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-2 items-start">
+                <div>
+                  <div class="font-bold text-slate-800">Quick edit columns</div>
+                  <div class="text-[10.5px] text-slate-400">Which columns can be edited directly in the slide.</div>
+                </div>
+                <div class="space-y-1.5 max-w-md">
+                  ${(activeView.quickEditColumns || []).map((col, idx) => `
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-slate-400 text-xs select-none px-1">⋮⋮</span>
+                      <select onchange="window.__uxSetListCol('quickEditColumns', ${idx}, this.value)" class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded bg-white text-[11.5px]">
+                        ${colOpts(col)}
+                      </select>
+                      <button type="button" onclick="window.__uxDelListCol('quickEditColumns', ${idx})" class="w-8 h-8 rounded border border-slate-300 hover:bg-rose-50 text-rose-600 cursor-pointer" title="Hapus">🗑</button>
+                    </div>
+                  `).join('')}
+                  <button type="button" onclick="window.__uxAddListCol('quickEditColumns')" class="px-3 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[#1a73e8] text-[11px] font-bold cursor-pointer">Add</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    el.innerHTML = `
+      <div class="max-w-5xl space-y-3 pb-8">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+          <div class="text-[12px] font-bold text-slate-700">Primary &amp; Ref Views (${st.views.length})</div>
+          <button type="button" onclick="window.__uxNewView()" class="px-3 py-1 rounded bg-[#1a73e8] hover:bg-[#1557b0] text-white text-[11px] font-bold cursor-pointer">+ New View</button>
+        </div>
+        ${cardsHtml}
+        ${editorHtml}
+      </div>
+    `;
   }
 
   // =========================================================================
@@ -160,9 +452,6 @@ jobs:
 `;
   }
 
-  // =========================================================================
-  // RENDER: MANAGE -> DEPLOY / APK
-  // =========================================================================
   function renderDeployPanel(el) {
     const esc = Q.esc;
     const d = st.deploy;
@@ -407,6 +696,7 @@ jobs:
 
     if (nav === 'github' && typeof Q.renderGithubPanel === 'function') return Q.renderGithubPanel(el, subTab);
     if (nav === 'cloudflare' && typeof Q.renderCloudflarePanel === 'function') return Q.renderCloudflarePanel(el, subTab);
+    if (nav === 'ux' && subTab === 'views') return renderUxViewsPanel(el);
     if (nav === 'manage' && subTab === 'deploy') return renderDeployPanel(el);
     if (nav === 'manage' && subTab === 'backup') {
       el.innerHTML = `<div class="flex gap-2">
@@ -441,6 +731,58 @@ jobs:
   window.__asSaveMenu = (nid, en) => { const cfg = Q.loadJson(MENU_CFG_KEY, {}); cfg[nid] = { enabled: en, updatedAt: Date.now() }; Q.saveJson(MENU_CFG_KEY, cfg); if (window.applyQmapsLiveMenuConfig) window.applyQmapsLiveMenuConfig(); };
   window.__asToggleDeploy = () => { st.app.deployed = !(st.app.deployed !== false); Q.saveJson(STATE_KEY, st); Q.renderContent(); };
   window.__asResetStudio = () => { if (!confirm('Reset konfigurasi Studio ke default?')) return; st = ensureDefaults(DEFAULT_STATE); Q.saveJson(STATE_KEY, st); Q.renderAll(); };
+
+  // UX -> Views Handlers
+  window.__uxToggleView = (id) => { expandedViewId = expandedViewId === id ? null : id; Q.renderContent(); };
+  window.__uxNewView = () => {
+    const id = 'vw_' + Date.now().toString(36);
+    const data = getDataSources()[0] || 'Cust';
+    st.views.push({ id, name: `New View ${st.views.length + 1}`, data, type: 'table', position: 'menu', useCardLayout: false, mainImage: 'None', headerColumns: [], quickEditColumns: [] });
+    expandedViewId = id;
+    Q.saveJson(STATE_KEY, st); Q.renderContent();
+  };
+  window.__uxDupView = (id) => {
+    const src = st.views.find(v => v.id === id);
+    if (!src) return;
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.id = 'vw_' + Date.now().toString(36);
+    copy.name = `${src.name} Copy`;
+    st.views.push(copy);
+    expandedViewId = copy.id;
+    Q.saveJson(STATE_KEY, st); Q.renderContent();
+  };
+  window.__uxDelView = (id) => {
+    if (!confirm('Hapus view ini?')) return;
+    st.views = st.views.filter(v => v.id !== id);
+    expandedViewId = st.views[0]?.id || null;
+    Q.saveJson(STATE_KEY, st); Q.renderContent();
+  };
+  window.__uxSetView = (field, val) => {
+    const v = st.views.find(x => x.id === expandedViewId);
+    if (!v) return;
+    v[field] = val;
+    Q.saveJson(STATE_KEY, st); Q.renderContent();
+  };
+  window.__uxAddListCol = (listField) => {
+    const v = st.views.find(x => x.id === expandedViewId);
+    if (!v) return;
+    const cols = getColumnsForData(v.data);
+    if (!Array.isArray(v[listField])) v[listField] = [];
+    v[listField].push(cols[0] || '');
+    Q.saveJson(STATE_KEY, st); Q.renderContent();
+  };
+  window.__uxSetListCol = (listField, idx, val) => {
+    const v = st.views.find(x => x.id === expandedViewId);
+    if (!v || !Array.isArray(v[listField])) return;
+    v[listField][idx] = val;
+    Q.saveJson(STATE_KEY, st);
+  };
+  window.__uxDelListCol = (listField, idx) => {
+    const v = st.views.find(x => x.id === expandedViewId);
+    if (!v || !Array.isArray(v[listField])) return;
+    v[listField].splice(idx, 1);
+    Q.saveJson(STATE_KEY, st); Q.renderContent();
+  };
 
   // Deploy / APK Handlers
   window.__dpSetRoot = (k, v) => { st.deploy[k] = v; Q.saveJson(STATE_KEY, st); Q.renderContent(); };
@@ -482,7 +824,7 @@ jobs:
     }
     const sec = document.getElementById('tab-qmaps-studio');
     if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
-    if (typeof window.setSafeText === 'function') window.setSafeText('gnisBreadcrumbTitle', '[MASTER STUDIO] Manage > Deploy / APK');
+    if (typeof window.setSafeText === 'function') window.setSafeText('gnisBreadcrumbTitle', '[MASTER STUDIO] UX > Views');
     Q.renderAll();
   };
 })();

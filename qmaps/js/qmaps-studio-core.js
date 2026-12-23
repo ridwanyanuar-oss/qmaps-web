@@ -400,6 +400,11 @@ jobs:
 
   Q.renderContent = () => {
     const el = document.getElementById('asContent'); if (!el) return;
+    const isIdeFullHeight = (nav === 'github' && subTab === 'editor') || (nav === 'cloudflare' && subTab === 'worker');
+    el.className = isIdeFullHeight
+      ? 'flex-1 flex flex-col min-h-0 overflow-hidden p-2.5 bg-white'
+      : 'flex-1 overflow-auto p-2.5 bg-white';
+
     if (nav === 'github' && typeof Q.renderGithubPanel === 'function') return Q.renderGithubPanel(el, subTab);
     if (nav === 'cloudflare' && typeof Q.renderCloudflarePanel === 'function') return Q.renderCloudflarePanel(el, subTab);
     if (nav === 'manage' && subTab === 'deploy') return renderDeployPanel(el);

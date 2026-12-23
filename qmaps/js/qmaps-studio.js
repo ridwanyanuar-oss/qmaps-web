@@ -7,9 +7,9 @@
   window.__QMAPS_STUDIO_LOADED__ = true;
   const VER = '202612240300';
   const FILES = [
-    `js/qmaps-studio-core.js?v=202612231853${VER}`,
-    `js/qmaps-studio-github.js?v=202612231853${VER}`,
-    `js/qmaps-studio-cf.js?v=202612231853${VER}`
+    `js/qmaps-studio-core.js?v=202612231854${VER}`,
+    `js/qmaps-studio-github.js?v=202612231854${VER}`,
+    `js/qmaps-studio-cf.js?v=202612231854${VER}`
   ];
 
   async function ensureStudioModules() {

@@ -41,7 +41,7 @@
 
     aiScriptLoadingPromise = new Promise((resolve) => {
       const s = document.createElement('script');
-      s.src = 'js/gis-ai-cluster.js?v=202612231854';
+      s.src = 'js/gis-ai-cluster.js?v=202612231855';
       s.async = true;
       s.onload = () => resolve(true);
       s.onerror = () => {

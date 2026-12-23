@@ -1,2917 +1,395 @@
-(function() {
+// =========================================================================
+// QMAPS MODULE: CORE ORG SYSTEM & USER MANAGEMENT (SLIM)
+// Styles -> js/org-system-styles.js | Org Chart -> js/org-chart-view.js
+// =========================================================================
+(function () {
   if (window.__QMAPS_ORG_SYSTEM_LOADED__) return;
   window.__QMAPS_ORG_SYSTEM_LOADED__ = true;
 
   const PERM_STORAGE_KEY = 'qmaps_user_permissions_v1';
   const ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027';
-  const IDLE_RESUME_MS = 30000;
+  const ORG_ASSETS_VER = '202612230520';
 
-  let orgTblRaw = [];
-  let orgTblFiltered = [];
-  let manualZoomMultiplier = 1;
-  let currentSlideIdx = 0;
-  let slideDirection = 'next';
-  let presentationDeck = [];
-  let autoplayDelayTimer = null;
-  let autoplaySlideTimer = null;
-  let idleResumeTimer = null;
-  let autoplayStoppedByUser = false;
-  let autoplayManuallyPaused = false;
-
-  let hasUnsavedAccessChanges = false;
-  let lastWakeupPlayTs = 0;
-  let orgAudioCtx = null;
-  let orgWakeupMissing = false;
-
-  let corpBgmCtx = null;
-  let corpBgmMasterGain = null;
-  let corpBgmStepTimer = null;
-  let corpBgmStepIdx = 0;
-  let isCorpBgmPlaying = false;
-
-  let bgPointerRaf = null;
-  let bgTargetX = 0;
-  let bgTargetY = 0;
-  let bgCurrentX = 0;
-  let bgCurrentY = 0;
-  let bgSpotX = 50;
-  let bgSpotY = 35;
+  let orgTblRaw = [], orgTblFiltered = [], hasUnsavedAccessChanges = false;
 
   const ORG_TBL_COLS = [
-    { label: 'Amo', keys: ['amo', 'Amo', 'A'], width: 78, freeze: true },
-    { label: 'Wh', keys: ['wh', 'Wh', 'B'], width: 98, freeze: true },
-    { label: 'Chanel', keys: ['ch', 'CH', 'chanel', 'channel', 'M'], width: 48, freeze: true },
-    { label: 'Direct Id', keys: ['nik_leader', 'Nik Leader', 'nikLeader', 'G'], width: 72, freeze: true },
-    { label: 'Direct Structure', keys: ['leader', 'Leader', 'H'], width: 112, freeze: true },
-    { label: 'Region', keys: ['region', 'Region', 'D'], width: 58, freeze: true, freezeEnd: true },
-    { label: 'User Id', keys: ['nik', 'Nik', 'E'], width: 72 },
-    { label: 'User Name', keys: ['name', 'Name', 'name_sr', 'F'], width: 132 },
-    { label: 'Position', keys: ['position', 'Position', 'C'], width: 92 },
-    { label: 'In-Out', keys: ['in_out', 'IN-OUT', 'inOut', 'K'], width: 56 },
-    { label: 'Unit', keys: ['unit', 'UNIT', 'L'], width: 56 },
-    { label: 'Contact', keys: ['whatsapp', 'Whatsapp', 'sr_whatsapp', 'O'], width: 98 },
-    { label: 'Login Date', keys: ['login_date', 'Login Date', 'loginDate', 'W'], width: 88 },
-    { label: 'UUID', keys: ['device_registration', 'Device Registration', 'deviceRegistration', 'X'], width: 118 },
-    { label: 'Login Location', keys: ['login_location', 'Login Location', 'loginLocation', 'Y'], width: 118 },
-    { label: 'Profile', keys: ['profile_url', 'Profile', 'profileUrl', 'N'], width: 72 },
-    { label: 'Face_Descriptor', keys: ['face_descriptor', 'Face_Descriptor', 'Face Descriptor', 'faceDescriptor'], width: 145 }
+    { label: 'Amo', keys: ['amo','Amo','A'], width: 78, freeze: true },
+    { label: 'Wh', keys: ['wh','Wh','B'], width: 98, freeze: true },
+    { label: 'Chanel', keys: ['ch','CH','chanel','channel','M'], width: 48, freeze: true },
+    { label: 'Direct Id', keys: ['nik_leader','Nik Leader','nikLeader','G'], width: 72, freeze: true },
+    { label: 'Direct Structure', keys: ['leader','Leader','H'], width: 112, freeze: true },
+    { label: 'Region', keys: ['region','Region','D'], width: 58, freeze: true, freezeEnd: true },
+    { label: 'User Id', keys: ['nik','Nik','E'], width: 72 },
+    { label: 'User Name', keys: ['name','Name','name_sr','F'], width: 132 },
+    { label: 'Position', keys: ['position','Position','C'], width: 92 },
+    { label: 'In-Out', keys: ['in_out','IN-OUT','inOut','K'], width: 56 },
+    { label: 'Unit', keys: ['unit','UNIT','L'], width: 56 },
+    { label: 'Contact', keys: ['whatsapp','Whatsapp','sr_whatsapp','O'], width: 98 },
+    { label: 'Login Date', keys: ['login_date','Login Date','loginDate','W'], width: 88 },
+    { label: 'UUID', keys: ['device_registration','Device Registration','deviceRegistration','X'], width: 118 },
+    { label: 'Login Location', keys: ['login_location','Login Location','loginLocation','Y'], width: 118 },
+    { label: 'Profile', keys: ['profile_url','Profile','profileUrl','N'], width: 72 },
+    { label: 'Face_Descriptor', keys: ['face_descriptor','Face_Descriptor','Face Descriptor','faceDescriptor'], width: 145 }
   ];
+  const NO_PROPER_COLS = new Set(['Profile','Face_Descriptor','Login Date','UUID','Login Location','Contact','Direct Id','User Id']);
 
-  // Hitung offset `left` tiap kolom yang di-freeze (No = 32px)
-  let __freezeLeftCursor = 32;
-  ORG_TBL_COLS.forEach(col => {
-    if (col.freeze) {
-      col.left = __freezeLeftCursor;
-      __freezeLeftCursor += col.width;
+  async function ensureOrgSubModules() {
+    if (typeof window.loadExternalScriptOnce === 'function') {
+      await Promise.all([
+        window.loadExternalScriptOnce(`js/org-system-styles.js?v=${ORG_ASSETS_VER}`),
+        window.loadExternalScriptOnce(`js/org-chart-view.js?v=${ORG_ASSETS_VER}`)
+      ]);
     }
-  });
-
-  // Auto-width kolom Region sesuai teks terpanjang + hitung ulang offset freeze
-  function recalcRegionWidthAndFreezeOffsets(rows) {
-    const regionCol = ORG_TBL_COLS.find(c => c.label === 'Region');
-    if (regionCol && Array.isArray(rows) && rows.length > 0) {
-      let maxLen = 'Region'.length;
-      rows.forEach(r => {
-        const val = readColVal(r, regionCol.keys);
-        if (val && val.length > maxLen) maxLen = val.length;
-      });
-      regionCol.width = Math.min(220, Math.max(58, Math.ceil(maxLen * 6.2) + 14));
-    }
-
-    let cursor = 32;
-    ORG_TBL_COLS.forEach(col => {
-      if (col.freeze) {
-        col.left = cursor;
-        cursor += col.width;
-      }
-    });
+    window.ensureOrgChartStyles?.();
   }
 
-  // =========================================================================
-  // AUTO-DISCOVERY KOLOM HAK AKSES DARI SIDEBAR MENU (TANPA HARDCODE)
-  // =========================================================================
   const LEGACY_LEAF_TO_PERM = {
-    'utama':       { key: 'map',    label: 'Live Map',     width: 78 },
-    'database':    { key: 'cust',   label: 'Cust Inquiry', width: 88 },
-    'salesdetail': { key: 'prog',   label: 'Program View', width: 92 },
-    'cctv-bardi':  { key: 'cctv',   label: 'Live CCTV',    width: 78 },
-    'org-table':   { key: 'sysMgr', label: 'System Mgr',   width: 84 },
-    'user-mgmt':   { key: 'sysMgr', label: 'System Mgr',   width: 84 }
+    utama: { key: 'map', label: 'Live Map', width: 78 }, database: { key: 'cust', label: 'Cust Inquiry', width: 88 },
+    salesdetail: { key: 'prog', label: 'Program View', width: 92 }, 'cctv-bardi': { key: 'cctv', label: 'Live CCTV', width: 78 },
+    'org-table': { key: 'sysMgr', label: 'System Mgr', width: 84 }, 'user-mgmt': { key: 'sysMgr', label: 'System Mgr', width: 84 }
   };
 
   function getDynamicMenuAccessCols() {
-    const dynamicCols = [];
-    const seenKeys = new Set();
-
+    const cols = [], seen = new Set();
     document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
-      const leafKey = String(btn.getAttribute('data-sidebar-leaf') || '').trim();
-      if (!leafKey || leafKey === 'system-arch' || leafKey === 'profile') return;
-
-      const legacy = LEGACY_LEAF_TO_PERM[leafKey];
-      const permKey = legacy ? legacy.key : `menu_${leafKey.replace(/[^a-zA-Z0-9_]/g, '_')}`;
-      if (seenKeys.has(permKey)) return;
-      seenKeys.add(permKey);
-
-      const textSpan = btn.querySelector('span:last-child');
-      const rawLabel = ((textSpan && textSpan.dataset.origLabel) || btn.textContent || leafKey)
-        .replace(/[≡📹🎮◈]/g, '')
-        .trim();
-
-      const label = legacy ? legacy.label : rawLabel;
-      const width = legacy ? legacy.width : Math.min(132, Math.max(82, (label.length * 7) + 22));
-
-      dynamicCols.push({
-        type: 'perm',
-        key: permKey,
-        leafKey,
-        label,
-        width
-      });
+      const leaf = String(btn.getAttribute('data-sidebar-leaf') || '').trim();
+      if (!leaf || leaf === 'system-arch' || leaf === 'profile') return;
+      const leg = LEGACY_LEAF_TO_PERM[leaf], key = leg ? leg.key : `menu_${leaf.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+      if (seen.has(key)) return; seen.add(key);
+      const label = leg ? leg.label : (((btn.querySelector('span:last-child')?.dataset?.origLabel) || btn.textContent || leaf).replace(/[≡📹🎮◈]/g, '').trim());
+      cols.push({ type: 'perm', key, leafKey: leaf, label, width: leg ? leg.width : Math.min(132, Math.max(82, label.length * 7 + 22)) });
     });
-
-    if (dynamicCols.length === 0) {
-      return [
-        { type: 'scope', key: 'scope', label: 'Scope Data', width: 105 },
-        { type: 'perm', key: 'map', leafKey: 'utama', label: 'Live Map', width: 78 },
-        { type: 'perm', key: 'cust', leafKey: 'database', label: 'Cust Inquiry', width: 88 },
-        { type: 'perm', key: 'prog', leafKey: 'salesdetail', label: 'Program View', width: 92 },
-        { type: 'perm', key: 'cctv', leafKey: 'cctv-bardi', label: 'Live CCTV', width: 78 },
-        { type: 'perm', key: 'sysMgr', leafKey: 'org-table', label: 'System Mgr', width: 84 },
-        { type: 'status', key: 'status', label: 'Account Status', width: 108 }
-      ];
-    }
-
-    return [
-      { type: 'scope', key: 'scope', label: 'Scope Data', width: 105 },
-      ...dynamicCols,
-      { type: 'status', key: 'status', label: 'Account Status', width: 108 }
+    const body = cols.length ? cols : [
+      { type: 'perm', key: 'map', leafKey: 'utama', label: 'Live Map', width: 78 },
+      { type: 'perm', key: 'cust', leafKey: 'database', label: 'Cust Inquiry', width: 88 },
+      { type: 'perm', key: 'prog', leafKey: 'salesdetail', label: 'Program View', width: 92 },
+      { type: 'perm', key: 'cctv', leafKey: 'cctv-bardi', label: 'Live CCTV', width: 78 },
+      { type: 'perm', key: 'sysMgr', leafKey: 'org-table', label: 'System Mgr', width: 84 }
     ];
+    return [{ type: 'scope', key: 'scope', label: 'Scope Data', width: 105 }, ...body, { type: 'status', key: 'status', label: 'Account Status', width: 108 }];
   }
 
-  function getDefaultPermValueForKey(permKey, pos) {
-    const p = String(pos || '').toUpperCase().trim();
-    const isTop = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(p);
-    const isLeader = isTop || p === 'HOD' || p.startsWith('SPV');
-    if (permKey === 'sysMgr') return isTop;
-    if (permKey === 'cctv' || permKey === 'menu_workforcesim') return isLeader;
-    return true;
-  }
-
-  function getDefaultPermsForPos(pos) {
-    const p = String(pos || '').toUpperCase().trim();
-    const isTop = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(p);
-    const isLeader = isTop || p === 'HOD' || p.startsWith('SPV');
-    const perms = {
-      scope: isTop ? 'ALL REGION' : (p === 'HOD' ? 'WH SCOPE' : (isLeader ? 'TEAM REG' : 'OWN REG')),
-      map: true, cust: true, prog: true,
-      cctv: isLeader, sysMgr: isTop, status: 'ACTIVE'
-    };
-    getDynamicMenuAccessCols().forEach(col => {
-      if (col.type === 'perm' && perms[col.key] === undefined) {
-        perms[col.key] = getDefaultPermValueForKey(col.key, p);
-      }
-    });
-    return perms;
-  }
-
-  window.applyCurrentUserAccessControls = function (userArg) {
-    let userObj = userArg || ((typeof state !== 'undefined' && state.currentUser) ? state.currentUser : null);
-    if (!userObj) {
-      try { userObj = JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) {}
-    }
-    const nik = String(userObj?.nik || '').trim();
-    if (!nik) return true;
-
-    const saved = loadSavedPerms();
-    const userPerms = saved[nik];
-    if (!userPerms) return true;
-
-    document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
-      const leafKey = String(btn.getAttribute('data-sidebar-leaf') || '').trim();
-      if (!leafKey || leafKey === 'system-arch' || leafKey === 'profile') return;
-      const legacy = LEGACY_LEAF_TO_PERM[leafKey];
-      const permKey = legacy ? legacy.key : `menu_${leafKey.replace(/[^a-zA-Z0-9_]/g, '_')}`;
-      if (userPerms[permKey] === false) {
-        const li = btn.closest('li') || btn;
-        li.classList.add('hidden');
-      }
-    });
-
-    return true;
+  const getDefaultPermVal = (k, pos) => {
+    const p = String(pos || '').toUpperCase().trim(), top = ['AREA MANAGER','CHIEF ADMIN','FMS'].includes(p), ldr = top || p === 'HOD' || p.startsWith('SPV');
+    return k === 'sysMgr' ? top : ((k === 'cctv' || k === 'menu_workforcesim') ? ldr : true);
   };
+  const getDefaultPermsForPos = (pos) => {
+    const p = String(pos || '').toUpperCase().trim(), top = ['AREA MANAGER','CHIEF ADMIN','FMS'].includes(p), ldr = top || p === 'HOD' || p.startsWith('SPV');
+    const perms = { scope: top ? 'ALL REGION' : (p === 'HOD' ? 'WH SCOPE' : (ldr ? 'TEAM REG' : 'OWN REG')), map: true, cust: true, prog: true, cctv: ldr, sysMgr: top, status: 'ACTIVE' };
+    getDynamicMenuAccessCols().forEach(c => { if (c.type === 'perm' && perms[c.key] === undefined) perms[c.key] = getDefaultPermVal(c.key, p); });
+    return perms;
+  };
+  const loadSavedPerms = () => { try { return JSON.parse(localStorage.getItem(PERM_STORAGE_KEY) || '{}'); } catch (_) { return {}; } };
+  const readColVal = (row, keys) => { for (const k of keys) { const v = row?.[k]; if (v !== undefined && v !== null && String(v).trim() !== '' && String(v).trim() !== '-') return String(v).trim(); } return ''; };
+  const formatProperText = (v) => { const s = String(v || '').trim(); return (!s || s === '-' || s === '0') ? s : s.toLowerCase().replace(/(^|[\s_\-\/(])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase()); };
+  const isFieldStaffRow = (r) => { const p = readColVal(r, ['position','Position']).toUpperCase(); return p === 'SR' || p.startsWith('SR-') || p.startsWith('SR ') || p === 'MD'; };
 
-  // =========================================================================
-  // 0. SINKRONISASI TEMA DARK / LIGHT OTOMATIS (ORG CHART & USER MGMT TABLE)
-  // =========================================================================
+  function recalcFreezeOffsets(rows) {
+    const reg = ORG_TBL_COLS.find(c => c.label === 'Region');
+    if (reg && rows.length) { let m = 6; rows.forEach(r => { const v = readColVal(r, reg.keys); if (v.length > m) m = v.length; }); reg.width = Math.min(220, Math.max(58, Math.ceil(m * 6.2) + 14)); }
+    let cur = 32; ORG_TBL_COLS.forEach(c => { if (c.freeze) { c.left = cur; cur += c.width; } });
+  }
+
   function isAppDarkThemeActive() {
     try {
-      const saved = String(localStorage.getItem('qmaps_theme_mode') || '').toLowerCase();
-      if (saved === 'dark') return true;
-      const htmlEl = document.documentElement;
-      const bodyEl = document.body;
-      const shellEl = document.getElementById('appShell');
-      if (
-        htmlEl?.classList.contains('dark') ||
-        htmlEl?.classList.contains('dark-mode') ||
-        htmlEl?.dataset?.theme === 'dark' ||
-        bodyEl?.classList.contains('dark') ||
-        bodyEl?.classList.contains('dark-mode') ||
-        bodyEl?.dataset?.theme === 'dark' ||
-        shellEl?.classList.contains('dark') ||
-        shellEl?.classList.contains('dark-mode') ||
-        shellEl?.dataset?.theme === 'dark'
-      ) {
-        return true;
-      }
-      const themeLbl = document.getElementById('quickThemeLabel');
-      if (themeLbl && /dark/i.test(themeLbl.textContent || '')) return true;
+      if (String(localStorage.getItem('qmaps_theme_mode') || '').toLowerCase() === 'dark') return true;
+      if (document.body?.classList.contains('qmaps-dark') || document.body?.classList.contains('dark')) return true;
+      if (/dark/i.test(document.getElementById('quickThemeLabel')?.textContent || '')) return true;
     } catch (_) {}
     return false;
   }
 
   function syncOrgChartThemeMode() {
-    const modeStr = isAppDarkThemeActive() ? 'dark' : 'light';
-    const rootShell = document.getElementById('qorgGlassShellRoot');
-    const orgTab = document.getElementById('tab-org-chart');
-    const orgTblTab = document.getElementById('tab-org-table');
-    const orgModal = document.getElementById('orgEditModal');
-    if (rootShell) rootShell.setAttribute('data-qorg-theme', modeStr);
-    if (orgTab) orgTab.setAttribute('data-qorg-theme', modeStr);
-    if (orgTblTab) orgTblTab.setAttribute('data-qorg-theme', modeStr);
-    if (orgModal) orgModal.setAttribute('data-qorg-theme', modeStr);
+    const m = isAppDarkThemeActive() ? 'dark' : 'light';
+    ['qorgGlassShellRoot','tab-org-chart','tab-org-table','orgEditModal'].forEach(id => document.getElementById(id)?.setAttribute('data-qorg-theme', m));
     setSaveAccessDirty(hasUnsavedAccessChanges);
   }
 
-  function bindOrgThemeSyncWatcher() {
-    if (window.__QMAPS_ORG_THEME_WATCHER__) return;
-    window.__QMAPS_ORG_THEME_WATCHER__ = true;
-
-    const obs = new MutationObserver(() => syncOrgChartThemeMode());
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
-    if (document.body) {
-      obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme'] });
-    }
-
-    document.addEventListener('click', (e) => {
-      if (e.target && typeof e.target.closest === 'function' && e.target.closest('#quickThemeSwitchBtn')) {
-        setTimeout(syncOrgChartThemeMode, 30);
-      }
-    }, true);
-
-    window.addEventListener('storage', (e) => {
-      if (e.key === 'qmaps_theme_mode') syncOrgChartThemeMode();
-    });
-  }
-
-  // =========================================================================
-  // 0A. LUXURY CORPORATE AMBIENT BACKSOUND ENGINE
-  // =========================================================================
-  function startLuxuryCorporateBacksound() {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-
-      if (!corpBgmCtx || corpBgmCtx.state === 'closed') {
-        corpBgmCtx = new AudioCtx();
-      }
-      if (corpBgmCtx.state === 'suspended') {
-        corpBgmCtx.resume().catch(() => {});
-      }
-
-      if (isCorpBgmPlaying) return;
-      isCorpBgmPlaying = true;
-
-      corpBgmMasterGain = corpBgmCtx.createGain();
-      corpBgmMasterGain.gain.setValueAtTime(0.0001, corpBgmCtx.currentTime);
-      corpBgmMasterGain.gain.exponentialRampToValueAtTime(0.175, corpBgmCtx.currentTime + 1.2);
-      corpBgmMasterGain.connect(corpBgmCtx.destination);
-
-      const chords = [
-        { pad: [130.81, 196.00, 246.94, 293.66, 329.63], arp: [523.25, 659.25, 783.99, 987.77] },
-        { pad: [110.00, 164.81, 220.00, 261.63, 329.63], arp: [493.88, 659.25, 783.99, 987.77] },
-        { pad: [174.61, 220.00, 261.63, 329.63, 392.00], arp: [523.25, 659.25, 783.99, 1046.50] },
-        { pad: [196.00, 246.94, 293.66, 329.63, 440.00], arp: [587.33, 659.25, 880.00, 1174.66] }
-      ];
-
-      const playLuxuryBar = () => {
-        if (!isCorpBgmPlaying || !corpBgmCtx || !corpBgmMasterGain) return;
-        if (corpBgmCtx.state === 'suspended') {
-          corpBgmCtx.resume().catch(() => {});
-        }
-
-        const now = corpBgmCtx.currentTime;
-        const barDur = 3.6;
-        const entry = chords[corpBgmStepIdx % chords.length];
-        corpBgmStepIdx++;
-
-        const filter = corpBgmCtx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(1080, now);
-        filter.Q.setValueAtTime(0.75, now);
-        filter.connect(corpBgmMasterGain);
-
-        entry.pad.forEach((freq, i) => {
-          const osc = corpBgmCtx.createOscillator();
-          const g = corpBgmCtx.createGain();
-          osc.type = i === 0 ? 'sine' : 'triangle';
-          osc.frequency.setValueAtTime(freq, now);
-          osc.detune.setValueAtTime((i % 2 === 0 ? 1 : -1) * 3.5, now);
-
-          const peak = i === 0 ? 0.30 : 0.145;
-          g.gain.setValueAtTime(0.0001, now);
-          g.gain.linearRampToValueAtTime(peak, now + 0.8);
-          g.gain.setValueAtTime(peak * 0.92, now + barDur - 0.85);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + barDur + 0.25);
-
-          osc.connect(g);
-          g.connect(filter);
-          osc.start(now);
-          osc.stop(now + barDur + 0.3);
-        });
-
-        entry.arp.forEach((freq, idx) => {
-          const t0 = now + 0.25 + idx * 0.78;
-          const osc = corpBgmCtx.createOscillator();
-          const g = corpBgmCtx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, t0);
-
-          g.gain.setValueAtTime(0.0001, t0);
-          g.gain.linearRampToValueAtTime(0.11, t0 + 0.04);
-          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.35);
-
-          osc.connect(g);
-          g.connect(corpBgmMasterGain);
-          osc.start(t0);
-          osc.stop(t0 + 1.4);
-        });
-      };
-
-      playLuxuryBar();
-      corpBgmStepTimer = setInterval(playLuxuryBar, 3600);
-    } catch (_) {}
-  }
-
-  function stopLuxuryCorporateBacksound() {
-    isCorpBgmPlaying = false;
-    if (corpBgmStepTimer) {
-      clearInterval(corpBgmStepTimer);
-      corpBgmStepTimer = null;
-    }
-    if (corpBgmCtx && corpBgmMasterGain) {
-      try {
-        const now = corpBgmCtx.currentTime;
-        corpBgmMasterGain.gain.cancelScheduledValues(now);
-        corpBgmMasterGain.gain.setValueAtTime(Math.max(0.0001, corpBgmMasterGain.gain.value), now);
-        corpBgmMasterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
-      } catch (_) {}
-    }
-  }
-
-  // =========================================================================
-  // 0B. AUDIO ENGINE: WAKEUP.MP3
-  // =========================================================================
-  function ensureWakeupAudioEl() {
-    let el = document.getElementById('srWakeupSfx');
-    if (!el) {
-      el = document.createElement('audio');
-      el.id = 'srWakeupSfx';
-      el.preload = 'none';
-      el.src = 'wakeup.mp3';
-      el.addEventListener('error', () => {
-        orgWakeupMissing = true;
-      }, { once: true });
-      document.body.appendChild(el);
-    }
-    return el;
-  }
-
-  function playWakeupSynthFallback() {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!orgAudioCtx || orgAudioCtx.state === 'closed') {
-        orgAudioCtx = new AudioCtx();
-      }
-      if (orgAudioCtx.state === 'suspended') {
-        orgAudioCtx.resume().catch(() => {});
-      }
-      const now = orgAudioCtx.currentTime;
-      const notes = [
-        { freq: 523.25, start: 0.00, dur: 0.18, peak: 0.11 },
-        { freq: 659.25, start: 0.05, dur: 0.20, peak: 0.12 },
-        { freq: 783.99, start: 0.10, dur: 0.22, peak: 0.13 },
-        { freq: 1046.50, start: 0.15, dur: 0.32, peak: 0.15 }
-      ];
-      notes.forEach(n => {
-        const osc = orgAudioCtx.createOscillator();
-        const gain = orgAudioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(n.freq, now + n.start);
-        gain.gain.setValueAtTime(0.0001, now + n.start);
-        gain.gain.exponentialRampToValueAtTime(n.peak, now + n.start + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
-        osc.connect(gain);
-        gain.connect(orgAudioCtx.destination);
-        osc.start(now + n.start);
-        osc.stop(now + n.start + n.dur + 0.02);
-      });
-    } catch (_) {}
-  }
-
-  function playOrgWakeupSound(force = false) {
-    if (typeof window.playPortalWakeupSound === 'function') {
-      window.playPortalWakeupSound(force);
-      return;
-    }
-
-    const now = Date.now();
-    if (!force && now - lastWakeupPlayTs < 110) return;
-    lastWakeupPlayTs = now;
-
-    if (orgWakeupMissing) {
-      playWakeupSynthFallback();
-      return;
-    }
-
-    const audioEl = ensureWakeupAudioEl();
-    if (audioEl) {
-      try {
-        audioEl.pause();
-        audioEl.currentTime = 0;
-        audioEl.volume = 0.85;
-        const p = audioEl.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(() => playWakeupSynthFallback());
-        }
-        return;
-      } catch (_) {}
-    }
-    playWakeupSynthFallback();
-  }
-
+  const playOrgWakeupSound = (force = false) => window.playPortalWakeupSound?.(force);
   window.playOrgWakeupSound = playOrgWakeupSound;
-
-  function bindGlobalModuleActionAudio() {
-    if (window.__QMAPS_ORG_AUDIO_BOUND__) return;
-    window.__QMAPS_ORG_AUDIO_BOUND__ = true;
-
-    const handleActionEvent = (e) => {
-      const target = e.target;
-      if (!target || typeof target.closest !== 'function') return;
-      const inOrgModule = target.closest('#tab-org-table, #tab-org-chart, #orgEditModal');
-      if (!inOrgModule) return;
-
-      if (e.type === 'click') {
-        const interactive = target.closest('button, a, select, input[type="checkbox"], [onclick], [ondblclick]');
-        if (interactive && !interactive.disabled) {
-          playOrgWakeupSound();
-        }
-      } else if (e.type === 'change') {
-        const inputEl = target.closest('select, input');
-        if (inputEl && !inputEl.disabled) {
-          playOrgWakeupSound();
-        }
-      }
-    };
-
-    document.addEventListener('click', handleActionEvent, true);
-    document.addEventListener('change', handleActionEvent, true);
-  }
-
-  // =========================================================================
-  // 0C. PENGATUR WARNA TOMBOL SAVE ACCESS (LIGHT & DARK ADAPTIVE)
-  // =========================================================================
-  function getSaveAccessButtons() {
-    const found = new Set();
-    ['orgTblSaveAccessBtn', 'saveOrgAccessBtn', 'btnSaveAccess', 'btn-save-access'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) found.add(el);
-    });
-
-    document.querySelectorAll('button').forEach(btn => {
-      const onclickAttr = (btn.getAttribute('onclick') || '').toLowerCase();
-      const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (onclickAttr.includes('saveorgaccesspermissions') || txt.includes('save access')) {
-        found.add(btn);
-      }
-    });
-
-    return [...found];
-  }
 
   function setSaveAccessDirty(isDirty, isSaving = false) {
     hasUnsavedAccessChanges = Boolean(isDirty);
-    const buttons = getSaveAccessButtons();
     const isDark = isAppDarkThemeActive();
-
-    buttons.forEach(btn => {
-      const activeClasses = [
-        'bg-[#2B547E]', 'hover:bg-[#1E3A5F]',
-        'bg-emerald-600', 'hover:bg-emerald-700',
-        'bg-blue-600', 'hover:bg-blue-700',
-        'bg-sky-600', 'hover:bg-sky-700',
-        'border-[#2B547E]', 'border-emerald-700', 'border-blue-700',
-        'text-white', 'cursor-pointer', 'shadow-xs'
-      ];
-      const grayClasses = [
-        'bg-slate-300', 'hover:bg-slate-300',
-        'border-slate-300', 'text-slate-500',
-        'cursor-not-allowed', 'opacity-80'
-      ];
-
+    document.querySelectorAll('button').forEach(btn => {
+      if (!(btn.getAttribute('onclick') || '').toLowerCase().includes('saveorgaccesspermissions') && !(btn.textContent || '').toLowerCase().includes('save access')) return;
       if (isSaving || !hasUnsavedAccessChanges) {
-        btn.disabled = true;
-        btn.classList.remove(...activeClasses);
-        btn.classList.add(...grayClasses);
-        if (isDark) {
-          btn.style.backgroundColor = '#1E293B';
-          btn.style.borderColor = '#334155';
-          btn.style.color = '#64748B';
-        } else {
-          btn.style.backgroundColor = '#CBD5E1';
-          btn.style.borderColor = '#CBD5E1';
-          btn.style.color = '#64748B';
-        }
-        btn.style.cursor = 'not-allowed';
-        btn.title = isSaving ? 'Menyimpan...' : 'Belum ada penambahan atau perubahan data';
-        return;
+        btn.disabled = true; btn.style.backgroundColor = isDark ? '#1E293B' : '#CBD5E1'; btn.style.borderColor = isDark ? '#334155' : '#CBD5E1'; btn.style.color = '#64748B'; btn.style.cursor = 'not-allowed';
+      } else {
+        btn.disabled = false; btn.style.backgroundColor = '#2B547E'; btn.style.borderColor = '#2B547E'; btn.style.color = '#FFFFFF'; btn.style.cursor = 'pointer';
       }
-
-      btn.disabled = false;
-      btn.classList.remove(...grayClasses);
-      btn.classList.add('bg-[#2B547E]', 'hover:bg-[#1E3A5F]', 'border-[#2B547E]', 'text-white', 'cursor-pointer', 'shadow-xs');
-      btn.style.backgroundColor = '';
-      btn.style.borderColor = '';
-      btn.style.color = '';
-      btn.style.cursor = 'pointer';
-      btn.title = 'Simpan perubahan hak akses';
     });
   }
-
   window.setSaveAccessDirty = setSaveAccessDirty;
 
-  // =========================================================================
-  // 1. CSS GPU-ACCELERATED + DARK/LIGHT ADAPTIVE (ORG CHART & USER MGMT TABLE)
-  // =========================================================================
-  function ensureOrgChartStyles() {
-    if (document.getElementById('qmapsOrgTreeStyles')) return;
-    const st = document.createElement('style');
-    st.id = 'qmapsOrgTreeStyles';
-    st.textContent = `
-      @keyframes qorgFadeIn {
-        from { opacity: 0; }
-        to { opacity: 1; }
-      }
-      @keyframes qorgPanelGlideRight {
-        0%, 100% { transform: translate3d(-3.5%, 0, 0); }
-        50% { transform: translate3d(3.5%, 0, 0); }
-      }
-      @keyframes qorgPanelGlideLeft {
-        0%, 100% { transform: translate3d(3.5%, 0, 0); }
-        50% { transform: translate3d(-3.5%, 0, 0); }
-      }
-      @keyframes qorgLeaderHighlightPulse {
-        0%, 100% { box-shadow: 0 2px 8px rgba(2, 132, 199, 0.28), 0 0 0 1.2px rgba(250, 204, 21, 0.65); }
-        50% { box-shadow: 0 3px 12px rgba(14, 165, 233, 0.48), 0 0 0 1.8px rgba(250, 204, 21, 0.95); }
-      }
-
-      .qorg-glass-shell {
-        --qorg-bg-grad: linear-gradient(180deg, #E2E8F0 0%, #F8FAFC 35%, #F1F5F9 70%, #CBD5E1 100%);
-        --qorg-rib-1a: #E2E8F0;
-        --qorg-rib-1b: #FFFFFF;
-        --qorg-rib-1c: #F8FAFC;
-        --qorg-rib-1d: #CBD5E1;
-        --qorg-rib-2a: #CBD5E1;
-        --qorg-rib-2b: #F1F5F9;
-        --qorg-rib-2c: #FFFFFF;
-        --qorg-rib-2d: #E2E8F0;
-        --qorg-spot-color: rgba(56, 189, 248, 0.20);
-        --qorg-summary-bg: rgba(255, 255, 255, 0.95);
-        --qorg-summary-border: rgba(203, 213, 225, 0.85);
-        --qorg-pill-bg: #FFFFFF;
-        --qorg-pill-border: #E2E8F0;
-        --qorg-pill-label: #475569;
-        --qorg-pill-text: #1E293B;
-        --qorg-card-bg: rgba(255, 255, 255, 0.92);
-        --qorg-card-hover-bg: #FFFFFF;
-        --qorg-card-border: rgba(255, 255, 255, 0.98);
-        --qorg-hero-mgr-bg: linear-gradient(135deg, #FFFFFF 0%, #E0F2FE 100%);
-        --qorg-hero-ldr-bg: linear-gradient(135deg, #FFFFFF 0%, #E0F2FE 100%);
-        --qorg-grid-box-bg: rgba(255, 255, 255, 0.72);
-        --qorg-members-box-bg: rgba(255, 255, 255, 0.78);
-        --qorg-member-row-bg: #FFFFFF;
-        --qorg-member-row-border: #E2E8F0;
-        --qorg-drv-card-bg: #F0F9FF;
-        --qorg-pair-wrap-bg: rgba(255, 255, 255, 0.65);
-        --qorg-text-primary: #0F172A;
-        --qorg-text-secondary: #475569;
-        --qorg-text-accent: #0369A1;
-        --qorg-text-drv: #0D9488;
-        --qorg-arrow-bg: rgba(255, 255, 255, 0.92);
-        --qorg-arrow-text: #1E3A5F;
-
-        position: relative;
-        width: 100%;
-        height: 100%;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        background: var(--qorg-bg-grad);
-      }
-
-      .qorg-glass-shell[data-qorg-theme="dark"],
-      html.dark .qorg-glass-shell,
-      body.dark .qorg-glass-shell,
-      .dark .qorg-glass-shell {
-        --qorg-bg-grad: linear-gradient(180deg, #020617 0%, #091326 38%, #0F172A 72%, #020617 100%);
-        --qorg-rib-1a: #0B162C;
-        --qorg-rib-1b: #1E293B;
-        --qorg-rib-1c: #16233B;
-        --qorg-rib-1d: #091122;
-        --qorg-rib-2a: #091224;
-        --qorg-rib-2b: #17253E;
-        --qorg-rib-2c: #233554;
-        --qorg-rib-2d: #0D1930;
-        --qorg-spot-color: rgba(56, 189, 248, 0.24);
-        --qorg-summary-bg: rgba(15, 23, 42, 0.95);
-        --qorg-summary-border: rgba(56, 189, 248, 0.28);
-        --qorg-pill-bg: #1E293B;
-        --qorg-pill-border: rgba(148, 163, 184, 0.28);
-        --qorg-pill-label: #CBD5E1;
-        --qorg-pill-text: #F8FAFC;
-        --qorg-card-bg: rgba(15, 23, 42, 0.90);
-        --qorg-card-hover-bg: #1E293B;
-        --qorg-card-border: rgba(56, 189, 248, 0.34);
-        --qorg-hero-mgr-bg: linear-gradient(135deg, #0F172A 0%, #0C4A6E 100%);
-        --qorg-hero-ldr-bg: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
-        --qorg-grid-box-bg: rgba(15, 23, 42, 0.72);
-        --qorg-members-box-bg: rgba(15, 23, 42, 0.80);
-        --qorg-member-row-bg: #1E293B;
-        --qorg-member-row-border: rgba(56, 189, 248, 0.25);
-        --qorg-drv-card-bg: #0D2A38;
-        --qorg-pair-wrap-bg: rgba(15, 23, 42, 0.68);
-        --qorg-text-primary: #F8FAFC;
-        --qorg-text-secondary: #CBD5E1;
-        --qorg-text-accent: #38BDF8;
-        --qorg-text-drv: #2DD4BF;
-        --qorg-arrow-bg: rgba(15, 23, 42, 0.92);
-        --qorg-arrow-text: #7DD3FC;
-      }
-
-      #tab-org-chart[data-qorg-theme="dark"],
-      html.dark #tab-org-chart,
-      body.dark #tab-org-chart {
-        background-color: #020617 !important;
-      }
-      #tab-org-chart[data-qorg-theme="dark"] > div > div:first-child,
-      html.dark #tab-org-chart > div > div:first-child {
-        background-color: #0F172A !important;
-        border-color: #1E293B !important;
-        color: #7DD3FC !important;
-      }
-      #tab-org-chart[data-qorg-theme="dark"] > div > div:first-child span,
-      html.dark #tab-org-chart > div > div:first-child span {
-        color: #7DD3FC !important;
-      }
-
-      #tab-org-table[data-qorg-theme="dark"],
-      html.dark #tab-org-table,
-      body.dark #tab-org-table {
-        background-color: #020617 !important;
-        color: #E2E8F0 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] > div:first-child,
-      html.dark #tab-org-table > div:first-child {
-        background-color: #0F172A !important;
-        border-color: #1E293B !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] > div:nth-child(2),
-      html.dark #tab-org-table > div:nth-child(2) {
-        background-color: #0B1324 !important;
-        border-color: #1E293B !important;
-        color: #CBD5E1 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] > div:nth-child(2) label,
-      html.dark #tab-org-table > div:nth-child(2) label {
-        color: #CBD5E1 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] > div:nth-child(2) select,
-      html.dark #tab-org-table > div:nth-child(2) select {
-        background-color: #0F172A !important;
-        border-color: #334155 !important;
-        color: #F8FAFC !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblShowingLabel,
-      html.dark #tab-org-table #orgTblShowingLabel {
-        color: #94A3B8 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] > div:last-child,
-      html.dark #tab-org-table > div:last-child {
-        background-color: #09111F !important;
-        border-color: #1E293B !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblHead,
-      html.dark #tab-org-table #orgTblHead {
-        background-color: #0F172A !important;
-        color: #7DD3FC !important;
-        border-bottom-color: #334155 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblHead th,
-      html.dark #tab-org-table #orgTblHead th {
-        background-color: #0F172A !important;
-        color: #7DD3FC !important;
-        border-color: #1E293B !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblHead th:first-child,
-      html.dark #tab-org-table #orgTblHead th:first-child {
-        background-color: #1E293B !important;
-        color: #F8FAFC !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblHead th.qorg-access-th,
-      html.dark #tab-org-table #orgTblHead th.qorg-access-th {
-        background-color: #112240 !important;
-        color: #38BDF8 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody,
-      html.dark #tab-org-table #orgTblBody {
-        background-color: #09111F !important;
-        color: #E2E8F0 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody tr,
-      html.dark #tab-org-table #orgTblBody tr {
-        background-color: #09111F !important;
-        border-color: #1E293B !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody tr:nth-child(even),
-      html.dark #tab-org-table #orgTblBody tr:nth-child(even) {
-        background-color: #0D172A !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody tr:hover,
-      html.dark #tab-org-table #orgTblBody tr:hover {
-        background-color: #172A46 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody td,
-      html.dark #tab-org-table #orgTblBody td {
-        border-color: #1E293B !important;
-        color: #E2E8F0 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody td:first-child,
-      html.dark #tab-org-table #orgTblBody td:first-child {
-        background-color: #0F172A !important;
-        color: #94A3B8 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody td.qorg-col-highlight,
-      html.dark #tab-org-table #orgTblBody td.qorg-col-highlight {
-        background-color: rgba(16, 185, 129, 0.12) !important;
-        color: #6EE7B7 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody select.qorg-scope-select,
-      html.dark #tab-org-table #orgTblBody select.qorg-scope-select {
-        background-color: #0C4A6E !important;
-        border-color: #0284C7 !important;
-        color: #E0F2FE !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody select.qorg-status-active,
-      html.dark #tab-org-table #orgTblBody select.qorg-status-active {
-        background-color: rgba(16, 185, 129, 0.18) !important;
-        border-color: rgba(52, 211, 153, 0.45) !important;
-        color: #6EE7B7 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody select.qorg-status-suspended,
-      html.dark #tab-org-table #orgTblBody select.qorg-status-suspended {
-        background-color: rgba(244, 63, 94, 0.20) !important;
-        border-color: rgba(251, 113, 133, 0.45) !important;
-        color: #FDA4AF !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody a,
-      html.dark #tab-org-table #orgTblBody a {
-        color: #38BDF8 !important;
-      }
-
-      #orgEditModal[data-qorg-theme="dark"] > div,
-      html.dark #orgEditModal > div {
-        background-color: #0F172A !important;
-        border-color: #334155 !important;
-      }
-      #orgEditModal[data-qorg-theme="dark"] form,
-      html.dark #orgEditModal form {
-        background-color: #0B1324 !important;
-        color: #E2E8F0 !important;
-      }
-      #orgEditModal[data-qorg-theme="dark"] label,
-      html.dark #orgEditModal label {
-        color: #CBD5E1 !important;
-      }
-      #orgEditModal[data-qorg-theme="dark"] input,
-      #orgEditModal[data-qorg-theme="dark"] select,
-      html.dark #orgEditModal input,
-      html.dark #orgEditModal select {
-        background-color: #1E293B !important;
-        border-color: #334155 !important;
-        color: #F8FAFC !important;
-      }
-      #orgEditModal[data-qorg-theme="dark"] #editOrgAccessContainer label.qorg-perm-chip,
-      html.dark #orgEditModal #editOrgAccessContainer label.qorg-perm-chip {
-        background-color: #1E293B !important;
-        border-color: #334155 !important;
-        color: #E2E8F0 !important;
-      }
-
-      #orgTblGrid {
-        font-size: 9.5px !important;
-        line-height: 1.15 !important;
-      }
-      #orgTblGrid th,
-      #orgTblGrid td {
-        padding: 3px 5px !important;
-        height: 22px;
-        box-sizing: border-box;
-      }
-      #orgTblHead {
-        position: sticky !important;
-        top: 0 !important;
-        z-index: 40 !important;
-      }
-      #orgTblHead th.qorg-freeze-th {
-        position: sticky;
-        top: 0;
-        z-index: 50 !important;
-        background-color: #D9E2EC;
-      }
-      #orgTblBody td.qorg-freeze-td {
-        position: sticky;
-        z-index: 10 !important;
-        background-color: #FFFFFF;
-      }
-      #orgTblBody tr:nth-child(even) td.qorg-freeze-td {
-        background-color: #F8FAFC;
-      }
-      #orgTblBody td.qorg-freeze-td.qorg-col-highlight {
-        background-color: #E6F4EA;
-      }
-      #orgTblBody tr:hover td.qorg-freeze-td {
-        background-color: #EBF4FF;
-      }
-      #orgTblGrid .qorg-freeze-end {
-        border-right: 2px solid #64748B !important;
-        box-shadow: 2px 0 5px -2px rgba(15, 23, 42, 0.22);
-      }
-
-      #tab-org-table[data-qorg-theme="dark"] #orgTblHead th.qorg-freeze-th,
-      html.dark #tab-org-table #orgTblHead th.qorg-freeze-th {
-        background-color: #0F172A !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody td.qorg-freeze-td,
-      html.dark #tab-org-table #orgTblBody td.qorg-freeze-td {
-        background-color: #09111F !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody tr:nth-child(even) td.qorg-freeze-td,
-      html.dark #tab-org-table #orgTblBody tr:nth-child(even) td.qorg-freeze-td {
-        background-color: #0D172A !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody td.qorg-freeze-td.qorg-col-highlight,
-      html.dark #tab-org-table #orgTblBody td.qorg-freeze-td.qorg-col-highlight {
-        background-color: #0D2620 !important;
-      }
-      #tab-org-table[data-qorg-theme="dark"] #orgTblBody tr:hover td.qorg-freeze-td,
-      html.dark #tab-org-table #orgTblBody tr:hover td.qorg-freeze-td {
-        background-color: #172A46 !important;
-      }
-
-      .qorg-corporate-motion-bg {
-        --mx: 0px;
-        --my: 0px;
-        --sx: 50%;
-        --sy: 35%;
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        z-index: 1;
-        overflow: hidden;
-        user-select: none;
-        background: var(--qorg-bg-grad);
-        contain: strict;
-      }
-      .qorg-bg-interactive-spot {
-        position: absolute;
-        inset: 0;
-        background: radial-gradient(
-          520px circle at var(--sx) var(--sy),
-          var(--qorg-spot-color) 0%,
-          transparent 70%
-        );
-      }
-      .qorg-bg-pulse-wave {
-        position: absolute;
-        inset: 0;
-        background: radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.22) 0%, transparent 60%);
-        opacity: 0;
-        transition: opacity 0.35s ease;
-      }
-      .qorg-corporate-motion-bg.is-slide-pulse .qorg-bg-pulse-wave {
-        opacity: 1;
-      }
-
-      .qorg-corp-svg-stage {
-        position: absolute;
-        inset: -3% -8%;
-        width: 116%;
-        height: 106%;
-      }
-      .qorg-parallax-layer-1 { transform: translate3d(calc(var(--mx) * 0.45), calc(var(--my) * 0.35), 0); will-change: transform; }
-      .qorg-parallax-layer-2 { transform: translate3d(calc(var(--mx) * -0.75), calc(var(--my) * 0.50), 0); will-change: transform; }
-      .qorg-parallax-layer-3 { transform: translate3d(calc(var(--mx) * 0.95), calc(var(--my) * -0.55), 0); will-change: transform; }
-      .qorg-parallax-layer-4 { transform: translate3d(calc(var(--mx) * -1.10), calc(var(--my) * -0.40), 0); will-change: transform; }
-
-      .qorg-ribbon-track-1 { animation: qorgPanelGlideRight 18s ease-in-out infinite; will-change: transform; }
-      .qorg-ribbon-track-2 { animation: qorgPanelGlideLeft 22s ease-in-out infinite; will-change: transform; }
-      .qorg-ribbon-track-3 { animation: qorgPanelGlideRight 26s ease-in-out infinite; will-change: transform; }
-      .qorg-ribbon-track-4 { animation: qorgPanelGlideLeft 20s ease-in-out infinite; will-change: transform; }
-
-      .qorg-glass-summary-bar {
-        position: relative;
-        flex-shrink: 0;
-        display: flex;
-        flex-wrap: nowrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 2.5px;
-        padding: 3.5px 6px;
-        overflow-x: auto;
-        overflow-y: hidden;
-        white-space: nowrap;
-        scrollbar-width: none;
-        background: var(--qorg-summary-bg);
-        border-bottom: 1.5px solid var(--qorg-summary-border);
-        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
-        z-index: 25;
-      }
-      .qorg-glass-summary-bar::-webkit-scrollbar { display: none; }
-      .qorg-glass-stat-pill {
-        display: inline-flex;
-        align-items: center;
-        flex-shrink: 0;
-        gap: 2px;
-        padding: 1px 4.5px;
-        border-radius: 9999px;
-        background: var(--qorg-pill-bg);
-        border: 1px solid var(--qorg-pill-border);
-        font-size: 7.8px;
-        font-weight: 800;
-        color: var(--qorg-pill-text);
-        white-space: nowrap;
-      }
-      .qorg-glass-stat-pill .pos-lbl { color: var(--qorg-pill-label); }
-
-      .qorg-leader-highlight-pill {
-        display: inline-flex;
-        align-items: center;
-        flex-shrink: 0;
-        gap: 3.5px;
-        margin-left: auto;
-        position: sticky;
-        right: 0;
-        z-index: 6;
-        padding: 1.5px 8px;
-        border-radius: 9999px;
-        background: linear-gradient(90deg, #0F172A 0%, #1E3A8A 55%, #0284C7 100%);
-        border: 1.2px solid #FACC15;
-        color: #FFFFFF;
-        font-size: 8px;
-        font-weight: 900;
-        letter-spacing: 0.02em;
-        cursor: pointer;
-        white-space: nowrap;
-      }
-      .qorg-leader-highlight-pill.is-playing {
-        animation: qorgLeaderHighlightPulse 2.4s ease-in-out infinite;
-      }
-      .qorg-leader-highlight-pill.is-paused {
-        background: linear-gradient(90deg, #1E293B 0%, #334155 100%);
-        border-color: #38BDF8;
-      }
-
-      .qorg-mini-fs-btn {
-        position: absolute;
-        top: 6px;
-        right: 8px;
-        width: 24px;
-        height: 22px;
-        border-radius: 7px;
-        background: var(--qorg-arrow-bg);
-        border: 1px solid var(--qorg-card-border);
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
-        color: var(--qorg-arrow-text);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        z-index: 36;
-        padding: 0;
-        transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
-      }
-      .qorg-mini-fs-btn:hover {
-        background: #0284C7;
-        border-color: #38BDF8;
-        color: #FFFFFF;
-        transform: scale(1.06);
-      }
-      .qorg-mini-fs-btn:active {
-        transform: scale(0.95);
-      }
-
-      .qorg-bottom-slide-dock {
-        position: absolute;
-        bottom: 7px;
-        left: 50%;
-        transform: translateX(-50%);
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        padding: 2px 5px;
-        border-radius: 9999px;
-        background: var(--qorg-arrow-bg);
-        border: 1px solid var(--qorg-card-border);
-        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
-        z-index: 35;
-      }
-      .qorg-bottom-slide-btn {
-        width: 24px;
-        height: 18px;
-        border-radius: 9999px;
-        background: transparent;
-        border: none;
-        color: var(--qorg-arrow-text);
-        font-size: 9.5px;
-        font-weight: 900;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        padding: 0;
-        transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
-      }
-      .qorg-bottom-slide-btn:hover {
-        background: #0284C7;
-        color: #FFFFFF;
-        transform: scale(1.08);
-      }
-      .qorg-bottom-slide-btn:active {
-        transform: scale(0.94);
-      }
-      .qorg-bottom-slide-sep {
-        width: 1px;
-        height: 11px;
-        background: var(--qorg-pill-border);
-      }
-
-      .qorg-scroll-viewport {
-        position: relative;
-        z-index: 10;
-        flex: 1;
-        width: 100%;
-        height: 100%;
-        overflow: auto !important;
-        display: grid;
-        place-items: center;
-        padding: 16px 16px 32px 16px;
-        box-sizing: border-box;
-        scrollbar-width: thin;
-        scrollbar-color: rgba(56, 189, 248, 0.42) transparent;
-      }
-      .qorg-scroll-viewport::-webkit-scrollbar { width: 8px; height: 8px; }
-      .qorg-scroll-viewport::-webkit-scrollbar-track { background: transparent; }
-      .qorg-scroll-viewport::-webkit-scrollbar-thumb {
-        background: rgba(56, 189, 248, 0.36);
-        border-radius: 9999px;
-      }
-
-      .qorg-fit-box {
-        position: relative;
-        overflow: visible;
-        margin: auto;
-      }
-      .qorg-slide-scaler {
-        position: absolute;
-        top: 0;
-        left: 0;
-        display: inline-flex;
-        flex-direction: column;
-        align-items: center;
-        transform-origin: top left;
-        will-change: transform;
-      }
-      .qorg-slide-scaler.anim-next,
-      .qorg-slide-scaler.anim-prev {
-        animation: qorgFadeIn 0.28s ease both;
-      }
-
-      .qorg-crystal-card {
-        position: relative;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 9px 13px;
-        border-radius: 18px;
-        background: var(--qorg-card-bg);
-        border: 1.5px solid var(--qorg-card-border);
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.10);
-        cursor: pointer;
-        user-select: none;
-        box-sizing: border-box;
-        transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
-      }
-      .qorg-crystal-card:hover {
-        transform: translateY(-2px);
-        background: var(--qorg-card-hover-bg);
-        box-shadow: 0 8px 20px rgba(2, 132, 199, 0.24), 0 0 0 2px rgba(56, 189, 248, 0.75);
-      }
-      .qorg-crystal-card.is-hero-manager {
-        padding: 11px 24px;
-        border-radius: 22px;
-        background: var(--qorg-hero-mgr-bg);
-        border: 2px solid var(--qorg-card-border);
-        box-shadow: 0 10px 26px rgba(14, 116, 144, 0.18), 0 0 0 2.5px rgba(250, 204, 21, 0.55);
-      }
-      .qorg-crystal-card.is-hero-leader {
-        padding: 12px 22px;
-        border-radius: 22px;
-        background: var(--qorg-hero-ldr-bg);
-        border: 2px solid #38BDF8;
-        box-shadow: 0 10px 26px rgba(2, 132, 199, 0.22), 0 0 0 2.5px rgba(250, 204, 21, 0.55);
-      }
-      .qorg-crystal-card.is-driver-card {
-        background: var(--qorg-drv-card-bg);
-      }
-
-      .qorg-member-row-item {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 4px 7px;
-        border-radius: 10px;
-        background: var(--qorg-member-row-bg);
-        border: 1px solid var(--qorg-member-row-border);
-        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-        cursor: pointer;
-      }
-      .qorg-member-row-item:hover {
-        border-color: #38BDF8;
-      }
-      .qorg-pair-wrap-box {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 7px;
-        border-radius: 22px;
-        background: var(--qorg-pair-wrap-bg);
-        border: 1px solid var(--qorg-card-border);
-        box-sizing: border-box;
-      }
-
-      .qorg-txt-primary { color: var(--qorg-text-primary); }
-      .qorg-txt-secondary { color: var(--qorg-text-secondary); }
-      .qorg-txt-accent { color: var(--qorg-text-accent); }
-      .qorg-txt-drv { color: var(--qorg-text-drv); }
-
-      .qorg-glass-stem-v {
-        width: 3px;
-        height: 16px;
-        background: linear-gradient(180deg, rgba(2, 132, 199, 0.85), rgba(56, 189, 248, 0.95));
-        border-radius: 9999px;
-      }
-      .qorg-glass-grid-box {
-        padding: 14px;
-        border-radius: 24px;
-        background: var(--qorg-grid-box-bg);
-        border: 1.5px solid var(--qorg-card-border);
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
-      }
-
-      .qorg-full-tree-cols {
-        display: flex;
-        align-items: flex-start;
-        justify-content: center;
-        gap: 10px;
-      }
-      .qorg-full-branch-col {
-        width: 224px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-      }
-      .qorg-full-members-box {
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        gap: 4.5px;
-        padding: 7px;
-        border-radius: 15px;
-        background: var(--qorg-members-box-bg);
-        border: 1.5px solid var(--qorg-card-border);
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
-        box-sizing: border-box;
-      }
-    `;
-    document.head.appendChild(st);
-  }
-
-  function buildCorporateAnimatedBackgroundHtml() {
-    return `
-      <div id="qorgInteractiveBg" class="qorg-corporate-motion-bg" aria-hidden="true">
-        <div class="qorg-bg-interactive-spot"></div>
-        <div class="qorg-bg-pulse-wave"></div>
-
-        <svg viewBox="0 0 1600 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" class="qorg-corp-svg-stage">
-          <defs>
-            <linearGradient id="corpRibbonLight" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" style="stop-color:var(--qorg-rib-1a);stop-opacity:0.92"/>
-              <stop offset="28%" style="stop-color:var(--qorg-rib-1b);stop-opacity:0.98"/>
-              <stop offset="72%" style="stop-color:var(--qorg-rib-1c);stop-opacity:0.96"/>
-              <stop offset="100%" style="stop-color:var(--qorg-rib-1d);stop-opacity:0.88"/>
-            </linearGradient>
-            <linearGradient id="corpRibbonSoft" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" style="stop-color:var(--qorg-rib-2a);stop-opacity:0.86"/>
-              <stop offset="45%" style="stop-color:var(--qorg-rib-2b);stop-opacity:0.95"/>
-              <stop offset="85%" style="stop-color:var(--qorg-rib-2c);stop-opacity:0.98"/>
-              <stop offset="100%" style="stop-color:var(--qorg-rib-2d);stop-opacity:0.88"/>
-            </linearGradient>
-          </defs>
-
-          <g class="qorg-parallax-layer-1">
-            <g class="qorg-ribbon-track-1">
-              <path d="M -120,0 Q 720,95 1240,68 L 1240,210 Q 720,235 -120,145 Z" fill="url(#corpRibbonLight)" />
-              <path d="M 1180,82 Q 1460,65 1740,25 L 1740,175 Q 1460,215 1180,228 Z" fill="url(#corpRibbonSoft)" />
-            </g>
-          </g>
-
-          <g class="qorg-parallax-layer-2">
-            <g class="qorg-ribbon-track-2">
-              <path d="M -140,135 Q 680,225 1360,185 L 1360,395 Q 680,435 -140,345 Z" fill="url(#corpRibbonSoft)" />
-              <path d="M 1310,192 Q 1540,175 1760,145 L 1760,335 Q 1540,365 1310,382 Z" fill="url(#corpRibbonLight)" />
-            </g>
-          </g>
-
-          <g class="qorg-parallax-layer-4">
-            <g class="qorg-ribbon-track-4">
-              <path d="M -100,295 Q 150,318 390,322 L 390,545 Q 150,540 -100,515 Z" fill="url(#corpRibbonLight)" />
-              <path d="M 1505,310 Q 1630,300 1740,285 L 1740,515 Q 1630,528 1505,535 Z" fill="url(#corpRibbonLight)" />
-            </g>
-          </g>
-
-          <g class="qorg-parallax-layer-3">
-            <g class="qorg-ribbon-track-3">
-              <path d="M -140,475 Q 760,445 1740,515 L 1740,745 Q 760,675 -140,715 Z" fill="url(#corpRibbonLight)" />
-              <path d="M -140,705 Q 760,665 1740,735 L 1740,865 Q 760,795 -140,845 Z" fill="url(#corpRibbonSoft)" />
-            </g>
-          </g>
-        </svg>
-      </div>
-    `;
-  }
-
-  function triggerInteractiveBackgroundPulse() {
-    const bg = document.getElementById('qorgInteractiveBg');
-    if (!bg) return;
-    bg.classList.add('is-slide-pulse');
-    setTimeout(() => bg.classList.remove('is-slide-pulse'), 380);
-  }
-
-  function bindInteractiveBackgroundParallax() {
-    const shell = document.getElementById('qorgGlassShellRoot');
-    if (!shell || shell.dataset.bgParallaxBound === '1') return;
-    shell.dataset.bgParallaxBound = '1';
-
-    const updateParallaxFrame = () => {
-      bgPointerRaf = null;
-      const bg = document.getElementById('qorgInteractiveBg');
-      if (!bg) return;
-
-      bgCurrentX += (bgTargetX - bgCurrentX) * 0.16;
-      bgCurrentY += (bgTargetY - bgCurrentY) * 0.16;
-
-      bg.style.setProperty('--mx', `${bgCurrentX.toFixed(1)}px`);
-      bg.style.setProperty('--my', `${bgCurrentY.toFixed(1)}px`);
-      bg.style.setProperty('--sx', `${bgSpotX.toFixed(1)}%`);
-      bg.style.setProperty('--sy', `${bgSpotY.toFixed(1)}%`);
-
-      if (Math.abs(bgTargetX - bgCurrentX) > 0.2 || Math.abs(bgTargetY - bgCurrentY) > 0.2) {
-        bgPointerRaf = requestAnimationFrame(updateParallaxFrame);
-      }
-    };
-
-    const onPointerMove = (e) => {
-      const rect = shell.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const normX = ((e.clientX - rect.left) / rect.width) - 0.5;
-      const normY = ((e.clientY - rect.top) / rect.height) - 0.5;
-      bgTargetX = normX * 36;
-      bgTargetY = normY * 24;
-      bgSpotX = ((e.clientX - rect.left) / rect.width) * 100;
-      bgSpotY = ((e.clientY - rect.top) / rect.height) * 100;
-
-      if (!bgPointerRaf) {
-        bgPointerRaf = requestAnimationFrame(updateParallaxFrame);
-      }
-    };
-
-    const onPointerLeave = () => {
-      bgTargetX = 0;
-      bgTargetY = 0;
-      if (!bgPointerRaf) {
-        bgPointerRaf = requestAnimationFrame(updateParallaxFrame);
-      }
-    };
-
-    shell.addEventListener('pointermove', onPointerMove, { passive: true });
-    shell.addEventListener('pointerleave', onPointerLeave, { passive: true });
-  }
-
-  function canCurrentUserEditOrg() {
-    let userObj = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : null;
-    if (!userObj) {
-      try { userObj = JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) {}
-    }
-    const pos = String(userObj?.position || '').toUpperCase().trim();
-    return ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
-  }
-
-  function renderEditModalAccessFields(perms, posVal) {
-    const container = document.getElementById('editOrgAccessContainer');
-    if (!container) return;
-
-    const accessCols = getDynamicMenuAccessCols();
-    const p = perms || getDefaultPermsForPos(posVal || '');
-    const scopeOptions = ['ALL REGION', 'AMO SCOPE', 'WH SCOPE', 'TEAM REG', 'OWN REG'];
-    const curScope = String(p.scope || getDefaultPermsForPos(posVal || '').scope).toUpperCase();
-    const isAct = (p.status || 'ACTIVE') === 'ACTIVE';
-
-    const menuCheckboxesHtml = accessCols
-      .filter(c => c.type === 'perm')
-      .map(col => {
-        const checked = p[col.key] !== undefined ? Boolean(p[col.key]) : getDefaultPermValueForKey(col.key, posVal);
-        return `
-          <label class="qorg-perm-chip flex items-center gap-1.5 px-2 py-1 rounded-xs bg-white border border-slate-300 cursor-pointer select-none">
-            <input type="checkbox" data-edit-perm-key="${col.key}" ${checked ? 'checked' : ''} class="cursor-pointer accent-[#2B547E]" />
-            <span class="truncate text-[10px] font-semibold" title="${col.label}">${col.label}</span>
-          </label>
-        `;
-      }).join('');
-
-    container.innerHTML = `
-      <div class="pt-2 border-t border-slate-300 space-y-2">
-        <div class="text-[10.5px] font-extrabold text-[#2B547E]">🔐 Scope &amp; Hak Akses Menu</div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label class="block font-bold text-slate-600 mb-0.5">Scope Data</label>
-            <select id="editOrgScope" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-semibold">
-              ${scopeOptions.map(opt => `<option value="${opt}" ${curScope === opt ? 'selected' : ''}>${opt}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label class="block font-bold text-slate-600 mb-0.5">Account Status</label>
-            <select id="editOrgStatus" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-extrabold">
-              <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
-              <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
-            </select>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">
-          ${menuCheckboxesHtml}
-        </div>
-      </div>
-    `;
-  }
-
-  function ensureOrgEditModalInjected() {
-    if (!canCurrentUserEditOrg()) return;
-    if (document.getElementById('orgEditModal')) return;
-    const themeAttr = isAppDarkThemeActive() ? 'dark' : 'light';
-    const modalHtml = `
-      <div id="orgEditModal" data-qorg-theme="${themeAttr}" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-        <div class="bg-white border border-slate-400 rounded-xs shadow-xl w-full max-w-3xl overflow-hidden text-[11px]">
-          <div class="bg-[#2B547E] text-white px-3.5 py-2 font-bold flex items-center justify-between">
-            <span id="orgEditModalTitle">✏️ Edit Data Organization Structure</span>
-            <button type="button" onclick="closeOrgEditModal()" class="text-white/80 hover:text-white font-bold cursor-pointer">✕</button>
-          </div>
-          <form id="orgEditForm" onsubmit="saveOrgRowEdit(event)" class="p-3.5 space-y-2.5 max-h-[82vh] overflow-y-auto bg-[#F8FAFC]">
-            <input type="hidden" id="editOrgOriginalNik" />
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-              <div><label class="block font-bold text-slate-600 mb-0.5">User Id (Key)</label><input type="text" id="editOrgNik" required class="w-full px-2 py-1 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">User Name</label><input type="text" id="editOrgNameSr" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Position</label><input type="text" id="editOrgPosition" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Amo</label><input type="text" id="editOrgAmo" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Wh</label><input type="text" id="editOrgWh" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Channel (CH)</label><select id="editOrgChanel" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="WS">WS</option><option value="RT">RT</option><option value="MO">MO</option><option value="ADMIN">ADMIN</option><option value="MARKETING">MARKETING</option></select></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Region</label><input type="text" id="editOrgRegion" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Unit</label><select id="editOrgUnit" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="VAN">VAN</option><option value="MOTOR">MOTOR</option></select></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">In-Out</label><select id="editOrgInOut" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="">-</option><option value="INNER">INNER</option><option value="OUTER">OUTER</option></select></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Direct Id</label><input type="text" id="editOrgNikLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Direct Structure</label><input type="text" id="editOrgLeader" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Contact</label><input type="text" id="editOrgWhatsapp" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Login Date</label><input type="text" id="editOrgLoginDate" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">UUID</label><input type="text" id="editOrgDeviceReg" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Login Location</label><input type="text" id="editOrgLoginLocation" placeholder="lat, lng" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
-              <div><label class="block font-bold text-slate-600 mb-0.5">Profile (URL Foto)</label><input type="text" id="editOrgProfileUrl" placeholder="https://..." class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-              <div class="sm:col-span-2 md:col-span-2"><label class="block font-bold text-slate-600 mb-0.5">Face_Descriptor</label><input type="text" id="editOrgFaceDescriptor" placeholder="-" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs text-slate-800 font-mono text-[10px]" /></div>
-            </div>
-
-            <div id="editOrgAccessContainer"></div>
-
-            <div class="pt-2 border-t border-slate-300 flex justify-end gap-2">
-              <button type="button" onclick="closeOrgEditModal()" class="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-xs cursor-pointer">Batal</button>
-              <button type="submit" id="saveOrgEditBtn" class="px-4 py-1.5 bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-bold rounded-xs cursor-pointer shadow-xs">💾 Simpan</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    `;
-    document.body.insertAdjacentHTML('beforeend', modalHtml);
-  }
-
-  function loadSavedPerms() {
-    try { return JSON.parse(localStorage.getItem(PERM_STORAGE_KEY) || '{}'); } catch (_) { return {}; }
-  }
-
-  function readColVal(row, keys) {
-    if (!row || typeof row !== 'object') return '';
-    for (const k of keys) {
-      const val = row[k];
-      if (val !== undefined && val !== null && String(val).trim() !== '' && String(val).trim() !== '-') {
-        return String(val).trim();
-      }
-    }
-    return '';
-  }
-
-  const NO_PROPER_COLS = new Set([
-    'Profile', 'Face_Descriptor', 'Login Date',
-    'UUID', 'Login Location',
-    'Contact', 'Direct Id', 'User Id'
-  ]);
-
-  function formatProperText(val) {
-    const s = String(val || '').trim();
-    if (!s || s === '-' || s === '0') return s;
-    return s
-      .toLowerCase()
-      .replace(/(^|[\s_\-\/(])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
-  }
-
-  function isFieldStaffRow(row) {
-    const pos = readColVal(row, ['position', 'Position']).toUpperCase();
-    return pos === 'SR' || pos.startsWith('SR-') || pos.startsWith('SR ') || pos === 'MD';
-  }
-
-  function fillOrgFilterSelect(selectId, values) {
-    const sel = document.getElementById(selectId);
-    if (!sel) return;
-    const prev = (sel.value || 'ALL').toUpperCase();
-    const isUpper = selectId === 'orgTblFilterRegion';
-    sel.innerHTML = '<option value="ALL">ALL</option>';
-
-    const uniqueMap = new Map();
-    values.forEach(v => {
-      const clean = String(v || '').trim();
-      if (!clean || clean === '-' || clean === '0') return;
-      const key = clean.toUpperCase();
-      if (!uniqueMap.has(key)) {
-        uniqueMap.set(key, isUpper ? key : formatProperText(clean));
-      }
+  window.applyCurrentUserAccessControls = function (userArg) {
+    let u = userArg || (typeof state !== 'undefined' ? state.currentUser : null);
+    if (!u) { try { u = JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) {} }
+    const userPerms = loadSavedPerms()[String(u?.nik || '').trim()]; if (!userPerms) return true;
+    document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
+      const leaf = String(btn.getAttribute('data-sidebar-leaf') || '').trim();
+      if (!leaf || leaf === 'system-arch' || leaf === 'profile') return;
+      const key = LEGACY_LEAF_TO_PERM[leaf]?.key || `menu_${leaf.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+      if (userPerms[key] === false) (btn.closest('li') || btn).classList.add('hidden');
     });
-
-    [...uniqueMap.entries()]
-      .sort((a, b) => a[1].localeCompare(b[1]))
-      .forEach(([key, label]) => {
-        const opt = document.createElement('option');
-        opt.value = key;
-        opt.textContent = label;
-        sel.appendChild(opt);
-      });
-
-    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
-  }
-
-  // =========================================================================
-  // 2. FETCH DATA LANGSUNG DARI CLOUDFLARE D1 (TANPA GOOGLE SHEETS)
-  // =========================================================================
-  async function fetchOrgStructureUsers(forceRefresh = false) {
-    if (!forceRefresh && orgTblRaw.length > 0) return orgTblRaw;
-
-    const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`, {
-      cache: 'no-store'
-    });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const json = await resp.json();
-    const rawRows = Array.isArray(json.users) ? json.users : [];
-    const sourceLabel = 'Cloudflare D1';
-
-    let savedPerms = loadSavedPerms();
-    if (json.permissions && typeof json.permissions === 'object' && Object.keys(json.permissions).length > 0) {
-      savedPerms = { ...savedPerms, ...json.permissions };
-      try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(savedPerms)); } catch (_) {}
-    }
-
-    orgTblRaw = rawRows.map(row => {
-      const item = { ...row };
-      if (!readColVal(item, ['chanel', 'channel', 'ch', 'CH'])) {
-        const pos = readColVal(item, ['position', 'Position']).toUpperCase();
-        if (pos.includes('-')) item.chanel = pos.split('-')[1] || '';
-      }
-      const nik = readColVal(item, ['nik', 'Nik']);
-      const def = getDefaultPermsForPos(readColVal(item, ['position', 'Position']));
-      item._perms = savedPerms[nik] ? { ...def, ...savedPerms[nik] } : def;
-      item._sourceLabel = sourceLabel;
-      return item;
-    });
-
-    return orgTblRaw;
-  }
-
-  // =========================================================================
-  // 3. NORMALISASI WAREHOUSE (3 WH) & POSITION SUMMARY 1 BARIS
-  // =========================================================================
-  function normalizeWarehouseName(whRaw) {
-    const s = String(whRaw || '').toUpperCase().replace(/_WH$/i, '').replace(/\s+/g, ' ').trim();
-    if (!s || s === '-' || s === 'ALL' || s === 'ALL REGION' || s.startsWith('AMO')) return '';
-    if (s.includes('BANJARMASIN')) return 'BANJARMASIN';
-    if (s.includes('BATULICIN')) return 'BATULICIN';
-    if (s.includes('HULU SUNGAI') || s.includes('HULUSUNGAI')) return 'HULU SUNGAI';
-    return s;
-  }
-
-  function formatShortPositionLabel(posRaw) {
-    return String(posRaw || '')
-      .toUpperCase()
-      .replace(/\s+/g, ' ')
-      .trim()
-      .replace(/\bADMIN\b/g, 'ADM');
-  }
-
-  function buildExecutiveSummaryBarHtml(users) {
-    const whSet = new Set();
-    users.forEach(u => {
-      const w = normalizeWarehouseName(readColVal(u, ['wh', 'Wh']));
-      if (w) whSet.add(w);
-    });
-    const whCount = whSet.size || 3;
-
-    const posCounts = new Map();
-    users.forEach(u => {
-      const p = readColVal(u, ['position', 'Position']).toUpperCase().replace(/\s+/g, ' ').trim();
-      if (!p || p === '-') return;
-      posCounts.set(p, (posCounts.get(p) || 0) + 1);
-    });
-
-    const posPriority = [
-      'AREA MANAGER', 'FMS', 'CHIEF ADMIN', 'HOD', 'SPV-WS', 'SPV-RT', 'SPV-MO',
-      'SR-WS', 'SR-RT', 'SR-MO', 'MD', 'DRIVER', 'ADMIN SALES & MARKETING', 'ADMIN FINANCE', 'ADMIN WAREHOUSE'
-    ];
-
-    const sortedPositions = [...posCounts.keys()].sort((a, b) => {
-      const ia = posPriority.indexOf(a);
-      const ib = posPriority.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
-
-    const posPillsHtml = sortedPositions.map(pos => {
-      const cnt = posCounts.get(pos) || 0;
-      const shortPos = formatShortPositionLabel(pos);
-      let badgeColor = '#0284C7';
-      if (pos === 'AREA MANAGER') badgeColor = '#F59E0B';
-      else if (pos === 'HOD' || pos.startsWith('SPV') || pos === 'FMS' || pos === 'CHIEF ADMIN') badgeColor = '#3B82F6';
-      else if (pos === 'DRIVER') badgeColor = '#14B8A6';
-
-      return `
-        <span class="qorg-glass-stat-pill">
-          <span class="pos-lbl">${shortPos}:</span>
-          <b style="color:${badgeColor};">${cnt}</b>
-        </span>
-      `;
-    }).join('');
-
-    return `
-      <div style="display:flex;flex-wrap:nowrap;align-items:center;gap:2.5px;width:100%;">
-        <span class="qorg-glass-stat-pill" style="border-color:#38BDF8;">
-          <span>🏢 WH:</span>
-          <b class="qorg-txt-accent">${whCount} WH</b>
-        </span>
-        ${posPillsHtml}
-        <span class="qorg-glass-stat-pill" style="background:#0F172A;border-color:rgba(255,255,255,0.35);color:#FFFFFF;">
-          <span>👥 TOTAL:</span>
-          <b style="color:#FACC15;">${users.length}</b>
-        </span>
-
-        <div id="qorgLeaderHighlightPill" onclick="toggleOrgAutoplayState()"
-          title="Klik untuk Play / Pause Autoplay & Backsound (Otomatis jalan lagi setelah 30 detik diam)"
-          class="qorg-leader-highlight-pill is-playing">
-          <span style="color:#FACC15;">★</span>
-          <span id="qorgLeaderHighlightText"></span>
-        </div>
-      </div>
-    `;
-  }
-
-  // =========================================================================
-  // 4. BUILD PRESENTATION DECK
-  // =========================================================================
-  function resolveCleanDisplayNameAndMeta(member) {
-    const rawName = String(member.name || '').trim();
-    const rawRegion = String(member.region || '').trim();
-    const whClean = member.wh ? member.wh.replace(/_WH$/i, '').trim() : '';
-
-    let displayName = rawName;
-    let displaySub = '';
-
-    const isRegionPersonName = rawRegion && rawRegion.length > 4 && rawRegion.includes(' ');
-    if (isRegionPersonName) {
-      if (rawName.endsWith('.') && rawRegion.toUpperCase().startsWith(rawName.replace(/\.+$/, '').toUpperCase())) {
-        displayName = rawRegion;
-      }
-      displaySub = [whClean, member.unit].filter(Boolean).join(' • ');
-    } else {
-      displaySub = [rawRegion, whClean, member.unit].filter(Boolean).join(' • ');
-    }
-
-    return {
-      displayName: displayName || member.nik,
-      displaySub: displaySub || member.nik
-    };
-  }
-
-  function buildOrgHierarchyTree(users) {
-    const nodeMap = new Map();
-    const nameToNikMap = new Map();
-    let areaManagerNik = '';
-
-    users.forEach(u => {
-      const nik = readColVal(u, ['nik', 'Nik']);
-      if (!nik) return;
-      const name = readColVal(u, ['name_sr', 'name', 'Name']) || nik;
-      const position = readColVal(u, ['position', 'Position']) || '-';
-      if (position.toUpperCase().includes('AREA MANAGER')) {
-        areaManagerNik = nik;
-      }
-      const node = {
-        nik,
-        nikLeader: readColVal(u, ['nik_leader', 'Nik Leader', 'nikLeader']),
-        leaderName: readColVal(u, ['leader', 'Leader']),
-        name,
-        position,
-        amo: readColVal(u, ['amo', 'Amo']),
-        wh: readColVal(u, ['wh', 'Wh']),
-        chanel: readColVal(u, ['chanel', 'channel', 'ch', 'CH']),
-        region: readColVal(u, ['region', 'Region']),
-        unit: readColVal(u, ['unit', 'UNIT']),
-        profileUrl: readColVal(u, ['profile_url', 'Profile', 'profileUrl']),
-        raw: u,
-        children: []
-      };
-      nodeMap.set(nik, node);
-      nameToNikMap.set(name.toUpperCase(), nik);
-    });
-
-    const roots = [];
-    nodeMap.forEach(node => {
-      const posUp = node.position.toUpperCase();
-      let parentNik = '';
-
-      if (posUp === 'FMS' && (!node.nikLeader || node.nikLeader === node.nik) && areaManagerNik) {
-        parentNik = areaManagerNik;
-      } else {
-        const byNameNik = node.leaderName ? (nameToNikMap.get(node.leaderName.toUpperCase()) || '') : '';
-        if (byNameNik && byNameNik !== node.nik) {
-          parentNik = byNameNik;
-        } else if (node.nikLeader && node.nikLeader !== node.nik && nodeMap.has(node.nikLeader)) {
-          parentNik = node.nikLeader;
-        }
-      }
-
-      if (parentNik && parentNik !== node.nik && nodeMap.has(parentNik)) {
-        nodeMap.get(parentNik).children.push(node);
-      } else {
-        roots.push(node);
-      }
-    });
-
-    const sortNodes = (arr) => {
-      arr.sort((a, b) => {
-        const rDiff = getOrgTableSortRank(a.raw) - getOrgTableSortRank(b.raw);
-        if (rDiff !== 0) return rDiff;
-        const regDiff = (a.region || '').localeCompare(b.region || '');
-        if (regDiff !== 0) return regDiff;
-        return a.name.localeCompare(b.name);
-      });
-      arr.forEach(n => sortNodes(n.children));
-    };
-    sortNodes(roots);
-
-    // Prioritaskan AREA MANAGER & node dengan bawahan terbanyak sebagai root utama
-    roots.sort((a, b) => {
-      const aIsAM = a.position.toUpperCase().includes('AREA MANAGER') ? 1 : 0;
-      const bIsAM = b.position.toUpperCase().includes('AREA MANAGER') ? 1 : 0;
-      if (aIsAM !== bIsAM) return bIsAM - aIsAM;
-      if (b.children.length !== a.children.length) return b.children.length - a.children.length;
-      return a.name.localeCompare(b.name);
-    });
-
-    return roots;
-  }
-
-  function renderGlassAvatarHtml(photoUrl, name, sizePx, ringColor = '#0284C7') {
-    const hasPhoto = /^https?:\/\//i.test(photoUrl || '');
-    if (hasPhoto) {
-      return `
-        <div style="width:${sizePx}px;height:${sizePx}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFFFFF 0%,${ringColor} 100%);flex-shrink:0;">
-          <img src="${photoUrl}" loading="lazy" referrerpolicy="no-referrer" alt="${name}" style="width:100%;height:100%;border-radius:9999px;object-fit:cover;background:#1E293B;" />
-        </div>
-      `;
-    }
-    const initials = String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
-    return `
-      <div style="width:${sizePx}px;height:${sizePx}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFFFFF 0%,${ringColor} 100%);flex-shrink:0;">
-        <div style="width:100%;height:100%;border-radius:9999px;background:linear-gradient(135deg,#F8FAFC 0%,#E0F2FE 100%);color:#1E3A5F;font-size:${Math.max(9, Math.round(sizePx * 0.35))}px;font-weight:900;display:flex;align-items:center;justify-content:center;">
-          ${initials}
-        </div>
-      </div>
-    `;
-  }
-
-  function buildPresentationDeckFromRoots(roots) {
-    const topExec = roots.find(r => r.position.toUpperCase().includes('AREA MANAGER')) || roots[0];
-    if (!topExec) return [];
-
-    const leaders = topExec.children || [];
-    const deck = [];
-
-    deck.push({
-      slideNumber: 1,
-      title: `${formatShortPositionLabel(topExec.position)} — ${topExec.name}`,
-      highlightName: topExec.name,
-      highlightRole: formatShortPositionLabel(topExec.position),
-      subtitle: `Full Hierarchy (${leaders.length} Leaders & All Teams)`,
-      type: 'full_hierarchy',
-      manager: topExec,
-      leaders
-    });
-
-    leaders.forEach((ldr, idx) => {
-      const whClean = ldr.wh ? ldr.wh.replace(/_WH$/i, '') : (ldr.amo || 'BANJARMASIN');
-      deck.push({
-        slideNumber: idx + 2,
-        title: `${formatShortPositionLabel(ldr.position)} — ${ldr.name}`,
-        highlightName: ldr.name,
-        highlightRole: formatShortPositionLabel(ldr.position),
-        subtitle: `WH ${whClean} • ${ldr.children ? ldr.children.length : 0} Anggota`,
-        type: 'leader_team',
-        manager: topExec,
-        leader: ldr,
-        members: ldr.children || []
-      });
-    });
-
-    return deck;
-  }
-
-  function renderCurrentSlidePageHtml() {
-    const slide = presentationDeck[currentSlideIdx];
-    if (!slide) return '';
-
-    const animClass = slideDirection === 'prev' ? 'anim-prev' : 'anim-next';
-
-    if (slide.type === 'full_hierarchy') {
-      const mgr = slide.manager;
-      const escMgrNik = mgr.nik.replace(/'/g, "\\'");
-      const mgrWh = mgr.wh ? mgr.wh.replace(/_WH$/i, '') : (mgr.amo || 'AMO BANJARMASIN');
-
-      const branchColumnsHtml = slide.leaders.map((ldr, idx) => {
-        const escLdrNik = ldr.nik.replace(/'/g, "\\'");
-        const whClean = ldr.wh ? ldr.wh.replace(/_WH$/i, '') : (ldr.amo || '-');
-        const members = ldr.children || [];
-        const targetSlide = idx + 1;
-
-        const memberRowsHtml = members.map(m => {
-          const escMemNik = m.nik.replace(/'/g, "\\'");
-          const info = resolveCleanDisplayNameAndMeta(m);
-
-          return `
-            <div ondblclick="event.stopPropagation(); openOrgEditModal('${escMemNik}')"
-              title="${info.displayName} (${m.position})"
-              class="qorg-member-row-item">
-              ${renderGlassAvatarHtml(m.profileUrl, info.displayName, 25, '#0284C7')}
-              <div style="min-width:0;flex:1;text-align:left;">
-                <div class="qorg-txt-primary" style="font-size:10px;font-weight:900;line-height:1.15;word-break:break-word;">${info.displayName}</div>
-                <div class="qorg-txt-accent" style="font-size:8.8px;font-weight:800;line-height:1.12;margin-top:0.5px;">
-                  ${formatShortPositionLabel(m.position)}${m.region && !m.region.includes(' ') ? ' • ' + m.region : ''}
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('');
-
-        return `
-          <div class="qorg-full-branch-col">
-            <div onclick="goToOrgPresentationSlide(${targetSlide}, true)"
-              ondblclick="event.stopPropagation(); openOrgEditModal('${escLdrNik}')"
-              title="Klik untuk buka Slide ${ldr.name} • Klik 2x untuk Edit"
-              class="qorg-crystal-card" style="width:100%;padding:7px 9px;">
-              ${renderGlassAvatarHtml(ldr.profileUrl, ldr.name, 38, '#1E3A8A')}
-              <div style="min-width:0;flex:1;text-align:left;">
-                <span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFFFFF;font-size:8.8px;font-weight:800;">
-                  ${formatShortPositionLabel(ldr.position)}
-                </span>
-                <div class="qorg-txt-primary" style="font-size:12px;font-weight:900;line-height:1.15;margin-top:2px;word-break:break-word;">
-                  ${ldr.name}
-                </div>
-                <div class="qorg-txt-secondary" style="font-size:9px;font-weight:700;">
-                  📍 ${whClean} (${members.length})
-                </div>
-              </div>
-            </div>
-
-            ${members.length > 0 ? `
-              <div class="qorg-glass-stem-v" style="height:10px;"></div>
-              <div class="qorg-full-members-box">
-                ${memberRowsHtml}
-              </div>
-            ` : ''}
-          </div>
-        `;
-      }).join('');
-
-      return `
-        <div id="qorgSlideScaler" class="qorg-slide-scaler ${animClass}">
-          <div ondblclick="openOrgEditModal('${escMgrNik}')"
-            title="${mgr.name} (${mgr.position}) • Klik 2x untuk Edit"
-            class="qorg-crystal-card is-hero-manager">
-            ${renderGlassAvatarHtml(mgr.profileUrl, mgr.name, 60, '#F59E0B')}
-            <div>
-              <div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:10.5px;font-weight:900;">
-                <span>👑</span><span>${mgr.position}</span>
-              </div>
-              <div class="qorg-txt-primary" style="font-size:18px;font-weight:900;line-height:1.15;margin-top:2px;">
-                ${mgr.name}
-              </div>
-              <div class="qorg-txt-accent" style="font-size:11px;font-weight:800;">
-                📍 ${mgrWh} &nbsp;•&nbsp; ${slide.leaders.length} Leader &amp; Seluruh Tim
-              </div>
-            </div>
-          </div>
-
-          <div class="qorg-glass-stem-v" style="height:12px;"></div>
-          <div style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(56,189,248,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div>
-
-          <div class="qorg-full-tree-cols">
-            ${branchColumnsHtml}
-          </div>
-        </div>
-      `;
-    }
-
-    const ldr = slide.leader;
-    const escLdrNik = ldr.nik.replace(/'/g, "\\'");
-    const ldrWh = ldr.wh ? ldr.wh.replace(/_WH$/i, '') : (ldr.amo || 'BANJARMASIN');
-    const members = slide.members || [];
-
-    const membersGridHtml = members.length === 0
-      ? `<div class="qorg-txt-secondary" style="text-align:center;padding:28px 60px;font-size:15px;font-weight:800;">Belum ada anggota tim terdaftar di bawah ${ldr.name}.</div>`
-      : members.map(m => {
-          const escMemNik = m.nik.replace(/'/g, "\\'");
-          const info = resolveCleanDisplayNameAndMeta(m);
-
-          return `
-            <div ondblclick="openOrgEditModal('${escMemNik}')"
-              title="${info.displayName} (${m.position}) • Klik 2x untuk Edit"
-              class="qorg-crystal-card" style="flex:1;min-width:0;padding:11px 14px;">
-              ${renderGlassAvatarHtml(m.profileUrl, info.displayName, 52, '#0284C7')}
-              <div style="min-width:0;flex:1;text-align:left;">
-                <span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFFFFF;font-size:10px;font-weight:800;">
-                  ${formatShortPositionLabel(m.position)}
-                </span>
-                <div class="qorg-txt-primary" style="font-size:14.5px;font-weight:900;line-height:1.2;margin-top:3px;word-break:break-word;">
-                  ${info.displayName}
-                </div>
-                <div class="qorg-txt-secondary" style="font-size:11.5px;font-weight:700;margin-top:1.5px;word-break:break-word;">
-                  ${info.displaySub}
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('');
-
-    const colCount = Math.min(4, Math.max(2, Math.ceil(members.length / 2)));
-    const gridTemplate = `repeat(${colCount}, minmax(275px, 1fr))`;
-
-    return `
-      <div id="qorgSlideScaler" class="qorg-slide-scaler ${animClass}">
-        <div ondblclick="openOrgEditModal('${escLdrNik}')"
-          title="${ldr.name} (${ldr.position}) • Klik 2x untuk Edit"
-          class="qorg-crystal-card is-hero-leader">
-          ${renderGlassAvatarHtml(ldr.profileUrl, ldr.name, 74, '#0284C7')}
-          <div style="text-align:left;">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="padding:2.5px 12px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFFFFF;font-size:11px;font-weight:900;">
-                ${formatShortPositionLabel(ldr.position)}
-              </span>
-              <span class="qorg-txt-accent" style="font-size:11px;font-weight:800;">
-                Direct Report to ${slide.manager.name}
-              </span>
-            </div>
-            <div class="qorg-txt-primary" style="font-size:20px;font-weight:900;line-height:1.18;margin-top:3px;">
-              ${ldr.name}
-            </div>
-            <div class="qorg-txt-secondary" style="font-size:12.5px;font-weight:800;margin-top:2px;">
-              📍 Warehouse ${ldrWh} &nbsp;•&nbsp; 👥 ${members.length} Anggota Tim
-            </div>
-          </div>
-        </div>
-
-        <div class="qorg-glass-stem-v"></div>
-
-        <div class="qorg-glass-grid-box">
-          <div style="display:grid;grid-template-columns:${gridTemplate};gap:12px;">
-            ${membersGridHtml}
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  window.fitCurrentSlideToFrame = function() {
-    const vp = document.getElementById('qorgScrollViewport');
-    const fitBox = document.getElementById('qorgFitBox');
-    const scaler = document.getElementById('qorgSlideScaler');
-    if (!vp || !fitBox || !scaler) return;
-
-    scaler.style.transform = 'scale(1)';
-    const rawW = scaler.offsetWidth || 1;
-    const rawH = scaler.offsetHeight || 1;
-
-    const availW = Math.max(300, vp.clientWidth - 36);
-    const availH = Math.max(220, vp.clientHeight - 44);
-
-    const baseFitScale = Math.min(1.08, Math.min(availW / rawW, availH / rawH));
-    const finalScale = Math.max(0.25, Number((baseFitScale * manualZoomMultiplier).toFixed(4)));
-
-    fitBox.style.width = `${Math.ceil(rawW * finalScale)}px`;
-    fitBox.style.height = `${Math.ceil(rawH * finalScale)}px`;
-    scaler.style.transform = `scale(${finalScale})`;
-  };
-
-  function updateDeckStageAndIndicators() {
-    const fitBox = document.getElementById('qorgFitBox');
-    if (fitBox) {
-      fitBox.innerHTML = renderCurrentSlidePageHtml();
-    }
-
-    const slide = presentationDeck[currentSlideIdx];
-    const highlightTxtEl = document.getElementById('qorgLeaderHighlightText');
-
-    if (highlightTxtEl && slide) {
-      highlightTxtEl.innerHTML = `<span style="color:#7DD3FC;">${slide.highlightRole}:</span> <span style="color:#FACC15;">${slide.highlightName}</span>`;
-    }
-
-    triggerInteractiveBackgroundPulse();
-    syncOrgChartThemeMode();
-
-    requestAnimationFrame(() => {
-      window.fitCurrentSlideToFrame();
-    });
-  }
-
-  // =========================================================================
-  // 5. AUTOPLAY & AUTO-RESUME SETELAH 30 DETIK TIDAK ADA PERGERAKAN
-  // =========================================================================
-  function clearIdleResumeTimer() {
-    if (idleResumeTimer) {
-      clearTimeout(idleResumeTimer);
-      idleResumeTimer = null;
-    }
-  }
-
-  function scheduleIdleAutoplayResume() {
-    clearIdleResumeTimer();
-    if (autoplayManuallyPaused) return;
-    const sec = document.getElementById('tab-org-chart');
-    if (!sec || sec.classList.contains('hidden')) return;
-    if (presentationDeck.length <= 1) return;
-
-    idleResumeTimer = setTimeout(() => {
-      idleResumeTimer = null;
-      if (autoplayManuallyPaused) return;
-      const activeSec = document.getElementById('tab-org-chart');
-      if (!activeSec || activeSec.classList.contains('hidden')) return;
-      if (document.getElementById('orgEditModal') && !document.getElementById('orgEditModal').classList.contains('hidden')) {
-        scheduleIdleAutoplayResume();
-        return;
-      }
-
-      window.goToOrgPresentationSlide(currentSlideIdx + 1, false);
-      window.startOrgTeamAutoplay(true, true);
-    }, IDLE_RESUME_MS);
-  }
-
-  window.goToOrgPresentationSlide = function(targetIdx, isManual = true) {
-    if (isManual) {
-      window.stopOrgTeamAutoplay(true, true);
-      playOrgWakeupSound();
-    }
-    if (!presentationDeck.length) return;
-    const total = presentationDeck.length;
-    const nextIdx = ((targetIdx % total) + total) % total;
-    slideDirection = nextIdx >= currentSlideIdx ? 'next' : 'prev';
-    if (currentSlideIdx === total - 1 && nextIdx === 0) slideDirection = 'next';
-    if (currentSlideIdx === 0 && nextIdx === total - 1) slideDirection = 'prev';
-
-    currentSlideIdx = nextIdx;
-    manualZoomMultiplier = 1;
-    updateDeckStageAndIndicators();
-  };
-
-  window.nextOrgPresentationSlide = function() {
-    window.goToOrgPresentationSlide(currentSlideIdx + 1, true);
-  };
-
-  window.prevOrgPresentationSlide = function() {
-    window.goToOrgPresentationSlide(currentSlideIdx - 1, true);
-  };
-
-  window.toggleOrgAutoplayState = function() {
-    playOrgWakeupSound();
-    if (autoplayDelayTimer || autoplaySlideTimer) {
-      autoplayManuallyPaused = true;
-      window.stopOrgTeamAutoplay(true, false);
-    } else {
-      autoplayManuallyPaused = false;
-      window.startOrgTeamAutoplay(true, true);
-    }
-  };
-
-  window.stopOrgTeamAutoplay = function(byUserInteraction = true, allowIdleResume = true) {
-    if (autoplayDelayTimer) {
-      clearTimeout(autoplayDelayTimer);
-      autoplayDelayTimer = null;
-    }
-    if (autoplaySlideTimer) {
-      clearInterval(autoplaySlideTimer);
-      autoplaySlideTimer = null;
-    }
-    if (byUserInteraction) {
-      autoplayStoppedByUser = true;
-    }
-    stopLuxuryCorporateBacksound();
-    const pill = document.getElementById('qorgLeaderHighlightPill');
-    if (pill) {
-      pill.classList.remove('is-playing');
-      pill.classList.add('is-paused');
-    }
-
-    if (byUserInteraction && allowIdleResume && !autoplayManuallyPaused) {
-      scheduleIdleAutoplayResume();
-    } else if (!allowIdleResume) {
-      clearIdleResumeTimer();
-    }
-  };
-
-  window.startOrgTeamAutoplay = function(resetStopFlag = false, immediateStart = false) {
-    if (resetStopFlag) {
-      autoplayStoppedByUser = false;
-      autoplayManuallyPaused = false;
-    }
-    if (autoplayStoppedByUser || autoplayManuallyPaused) return;
-
-    clearIdleResumeTimer();
-    window.stopOrgTeamAutoplay(false, false);
-
-    const sec = document.getElementById('tab-org-chart');
-    if (!sec || sec.classList.contains('hidden')) return;
-    if (presentationDeck.length <= 1) return;
-
-    const pill = document.getElementById('qorgLeaderHighlightPill');
-    if (pill) {
-      pill.classList.remove('is-paused');
-      pill.classList.add('is-playing');
-    }
-
-    startLuxuryCorporateBacksound();
-
-    const beginSlideInterval = () => {
-      if (autoplayStoppedByUser || autoplayManuallyPaused) return;
-      const curSec = document.getElementById('tab-org-chart');
-      if (!curSec || curSec.classList.contains('hidden')) return;
-
-      autoplaySlideTimer = setInterval(() => {
-        const activeSec = document.getElementById('tab-org-chart');
-        if (autoplayStoppedByUser || autoplayManuallyPaused || !activeSec || activeSec.classList.contains('hidden')) {
-          window.stopOrgTeamAutoplay(false, false);
-          return;
-        }
-        window.goToOrgPresentationSlide(currentSlideIdx + 1, false);
-      }, 3600);
-    };
-
-    if (immediateStart) {
-      beginSlideInterval();
-    } else {
-      autoplayDelayTimer = setTimeout(beginSlideInterval, 3000);
-    }
-  };
-
-  // =========================================================================
-  // 6. IDLE DETECTION (30 DETIK) & HEADER CONTROLS
-  // =========================================================================
-  function bindIdleStopListeners() {
-    const shell = document.getElementById('qorgGlassShellRoot');
-    if (!shell || shell.dataset.idleBound === '1') return;
-    shell.dataset.idleBound = '1';
-
-    let ignoreInitialNoise = true;
-    setTimeout(() => { ignoreInitialNoise = false; }, 650);
-
-    const handleUserActivity = (e) => {
-      if (ignoreInitialNoise && e.type === 'mousemove') return;
-
-      const sec = document.getElementById('tab-org-chart');
-      if (!sec || sec.classList.contains('hidden')) return;
-
-      if (e.target && typeof e.target.closest === 'function' && e.target.closest('#qorgLeaderHighlightPill')) {
-        return;
-      }
-
-      if (autoplayDelayTimer || autoplaySlideTimer) {
-        window.stopOrgTeamAutoplay(true, true);
-      } else if (!autoplayManuallyPaused) {
-        scheduleIdleAutoplayResume();
-      }
-    };
-
-    shell.addEventListener('mousemove', handleUserActivity, { passive: true });
-    shell.addEventListener('pointerdown', handleUserActivity, { passive: true });
-    shell.addEventListener('wheel', handleUserActivity, { passive: true });
-    shell.addEventListener('touchstart', handleUserActivity, { passive: true });
-    window.addEventListener('keydown', handleUserActivity, { passive: true });
-  }
-
-  function bindOrgHeaderButtons() {
-    const sec = document.getElementById('tab-org-chart');
-    if (!sec) return;
-    sec.querySelectorAll('button').forEach(btn => {
-      const txt = btn.textContent.trim().toLowerCase();
-      if (txt.includes('expand') || txt.includes('collapse')) {
-        btn.onclick = (e) => { e.preventDefault(); playOrgWakeupSound(); window.goToOrgPresentationSlide(0, true); };
-      } else if (txt.includes('full')) {
-        btn.onclick = (e) => { e.preventDefault(); window.toggleOrgFullScreen(); };
-      } else if (txt === 'close') {
-        btn.onclick = (e) => {
-          e.preventDefault();
-          autoplayManuallyPaused = true;
-          window.stopOrgTeamAutoplay(true, false);
-          playOrgWakeupSound();
-          window.closeOrgChartModule();
-          if (typeof switchTab === 'function') switchTab('utama');
-        };
-      }
-    });
-  }
-
-  function getOrgChartHostContainer() {
-    const sec = document.getElementById('tab-org-chart');
-    if (!sec) return null;
-    let host = document.getElementById('orgChartCanvas') ||
-               document.getElementById('orgChartContainer') ||
-               document.getElementById('orgChartViewport') ||
-               sec.querySelector('.overflow-auto, .overflow-hidden.bg-white, .flex-1.bg-white');
-    if (!host && sec.children.length >= 2) {
-      host = sec.children[1];
-    }
-    return host;
-  }
-
-  function renderDeckIntoHost(host, users, themeAttr) {
-    const motionBgHtml = buildCorporateAnimatedBackgroundHtml();
-    const roots = buildOrgHierarchyTree(users);
-    presentationDeck = buildPresentationDeckFromRoots(roots);
-
-    if (presentationDeck.length === 0) {
-      host.innerHTML = `<div class="qorg-glass-shell" data-qorg-theme="${themeAttr}">${motionBgHtml}<div class="qorg-txt-secondary" style="position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;">Data Structure kosong.</div></div>`;
-      return;
-    }
-
-    if (currentSlideIdx >= presentationDeck.length) currentSlideIdx = 0;
-    const summaryBarHtml = buildExecutiveSummaryBarHtml(users);
-
-    host.innerHTML = `
-      <div id="qorgGlassShellRoot" class="qorg-glass-shell" data-qorg-theme="${themeAttr}">
-        ${motionBgHtml}
-
-        <div class="qorg-glass-summary-bar">
-          ${summaryBarHtml}
-        </div>
-
-        <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
-          <button type="button" onclick="toggleOrgFullScreen()" title="Full Screen" class="qorg-mini-fs-btn">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
-            </svg>
-          </button>
-
-          <div id="qorgScrollViewport" class="qorg-scroll-viewport">
-            <div id="qorgFitBox" class="qorg-fit-box"></div>
-          </div>
-
-          <div class="qorg-bottom-slide-dock">
-            <button type="button" onclick="prevOrgPresentationSlide()" title="Slide Sebelumnya" class="qorg-bottom-slide-btn">◀</button>
-            <span class="qorg-bottom-slide-sep"></span>
-            <button type="button" onclick="nextOrgPresentationSlide()" title="Slide Berikutnya" class="qorg-bottom-slide-btn">▶</button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    syncOrgChartThemeMode();
-    updateDeckStageAndIndicators();
-    bindIdleStopListeners();
-    bindInteractiveBackgroundParallax();
-    window.startOrgTeamAutoplay(true, false);
-  }
-
-  window.loadAndRenderOrgChart = async function(forceRefresh = false) {
-    ensureOrgChartStyles();
-    ensureWakeupAudioEl();
-    bindGlobalModuleActionAudio();
-    bindOrgThemeSyncWatcher();
-    bindOrgHeaderButtons();
-    const host = getOrgChartHostContainer();
-    if (!host) return;
-
-    const themeAttr = isAppDarkThemeActive() ? 'dark' : 'light';
-
-    if (orgTblRaw.length > 0) {
-      renderDeckIntoHost(host, orgTblRaw, themeAttr);
-      if (forceRefresh) {
-        fetchOrgStructureUsers(true).then(freshUsers => {
-          if (freshUsers && freshUsers.length > 0 && document.getElementById('tab-org-chart')?.classList.contains('flex')) {
-            renderDeckIntoHost(host, freshUsers, isAppDarkThemeActive() ? 'dark' : 'light');
-          }
-        }).catch(() => {});
-      }
-      return;
-    }
-
-    const motionBgHtml = buildCorporateAnimatedBackgroundHtml();
-    host.innerHTML = `
-      <div class="qorg-glass-shell" data-qorg-theme="${themeAttr}">
-        ${motionBgHtml}
-        <div class="qorg-txt-primary" style="position:relative;z-index:10;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
-          <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <div style="font-size:12px;font-weight:800;letter-spacing:0.04em;">MEMUAT ORGANIZATION PRESENTATION...</div>
-        </div>
-      </div>
-    `;
-
-    try {
-      const users = await fetchOrgStructureUsers(true);
-      renderDeckIntoHost(host, users, isAppDarkThemeActive() ? 'dark' : 'light');
-      playOrgWakeupSound();
-    } catch (err) {
-      host.innerHTML = `<div class="qorg-glass-shell" data-qorg-theme="${themeAttr}">${motionBgHtml}<div style="position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;color:#F43F5E;font-size:12px;font-weight:700;">Gagal memuat Structure: ${err.message}</div></div>`;
-    }
-  };
-
-  window.replayOrgAutoSlide = function() {
-    playOrgWakeupSound();
-    window.startOrgTeamAutoplay(true, true);
-  };
-
-  window.syncOrgChartSheet = async function() {
-    window.stopOrgTeamAutoplay(true, true);
-    playOrgWakeupSound();
-    const host = getOrgChartHostContainer();
-    try {
-      const users = await fetchOrgStructureUsers(true);
-      if (host) renderDeckIntoHost(host, users, isAppDarkThemeActive() ? 'dark' : 'light');
-      if (typeof showToast === 'function') showToast('Data Organization Structure diperbarui dari D1.', 'success');
-    } catch (err) {
-      if (typeof showToast === 'function') showToast('Gagal sync: ' + err.message, 'error');
-    }
-  };
-
-  window.zoomOrgChart = function(delta) {
-    window.stopOrgTeamAutoplay(true, true);
-    playOrgWakeupSound();
-    manualZoomMultiplier = Math.min(1.6, Math.max(0.7, Number((manualZoomMultiplier + delta).toFixed(2))));
-    window.fitCurrentSlideToFrame();
-  };
-
-  window.fitOrgChartToFrame = function() {
-    window.stopOrgTeamAutoplay(true, true);
-    playOrgWakeupSound();
-    manualZoomMultiplier = 1;
-    window.fitCurrentSlideToFrame();
-  };
-
-  window.toggleOrgFullScreen = function() {
-    window.stopOrgTeamAutoplay(true, true);
-    playOrgWakeupSound();
-    const sec = document.getElementById('tab-org-chart');
-    if (!sec) return;
-    if (!document.fullscreenElement) {
-      sec.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-    }
-  };
-
-  document.addEventListener('fullscreenchange', () => {
-    if (document.getElementById('qorgScrollViewport')) {
-      setTimeout(() => window.fitCurrentSlideToFrame(), 140);
-    }
-  });
-
-  window.addEventListener('resize', () => {
-    if (document.getElementById('tab-org-chart')?.classList.contains('flex')) {
-      window.fitCurrentSlideToFrame();
-    }
-  });
-
-  // =========================================================================
-  // 7. PERMISSIONS & MODULE NAVIGATION
-  // =========================================================================
-  window.toggleOrgAccessPerm = function(nik, field, val) {
-    playOrgWakeupSound();
-    const item = orgTblRaw.find(u => readColVal(u, ['nik', 'Nik']) === String(nik));
-    if (!item || !item._perms) return;
-
-    if (item._perms[field] !== val) {
-      item._perms[field] = val;
-      setSaveAccessDirty(true);
-    }
-
-    if (field === 'status') window.filterOrgTableRows(false);
-    if (field === 'scope' && typeof renderSrPointsOnMap === 'function') renderSrPointsOnMap();
-  };
-
-  window.saveOrgAccessPermissions = async function() {
-    playOrgWakeupSound();
-    if (!hasUnsavedAccessChanges) {
-      setSaveAccessDirty(false);
-      return;
-    }
-
-    setSaveAccessDirty(true, true);
-
-    const map = {};
-    orgTblRaw.forEach(u => {
-      const nik = readColVal(u, ['nik', 'Nik']);
-      if (nik && u._perms) map[nik] = u._perms;
-    });
-    try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(map)); } catch (_) {}
-
-    if (typeof window.applyCurrentUserAccessControls === 'function') {
-      window.applyCurrentUserAccessControls();
-    }
-
-    try {
-      const resp = await fetch('https://ktng.asia/api/org-structure/permissions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
-        },
-        body: JSON.stringify({ permissions: map })
-      });
-      const json = await resp.json();
-      if (json && json.success) {
-        setSaveAccessDirty(false);
-        if (typeof showToast === 'function') showToast('Hak akses & status akun tersimpan!', 'success');
-        return;
-      }
-    } catch (_) {}
-
-    setSaveAccessDirty(false);
-    if (typeof showToast === 'function') {
-      showToast('Hak akses disimpan ke penyimpanan lokal.', 'warning');
-    }
-  };
-
-  window.closeOrgChartModule = function() {
-    playOrgWakeupSound();
-    autoplayManuallyPaused = true;
-    window.stopOrgTeamAutoplay(true, false);
-    const sec = document.getElementById('tab-org-chart');
-    if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
-  };
-
-  window.openOrgChartModule = function() {
-    ensureOrgChartStyles();
-    ensureOrgEditModalInjected();
-    ensureWakeupAudioEl();
-    bindGlobalModuleActionAudio();
-    bindOrgThemeSyncWatcher();
-    window.closeOrgTableModule(false);
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
-    });
-    ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
-      const el = document.getElementById(`tab-${t}`);
-      if (el) el.classList.add('hidden');
-    });
-
-    const sec = document.getElementById('tab-org-chart');
-    if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
-    syncOrgChartThemeMode();
-
-    const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
-    if (breadcrumb) breadcrumb.textContent = '[SYSMA001M1] System Manager > Organization Structure & Reporting Line.';
-
-    currentSlideIdx = 0;
-    manualZoomMultiplier = 1;
-    autoplayStoppedByUser = false;
-    autoplayManuallyPaused = false;
-    playOrgWakeupSound();
-    window.loadAndRenderOrgChart(true);
-  };
-
-  window.closeOrgTableModule = function(withSound = true) {
-    if (withSound) playOrgWakeupSound();
-    const sec = document.getElementById('tab-org-table');
-    if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); }
-  };
-
-  window.openUserManagementModule = function() {
-    autoplayManuallyPaused = true;
-    window.stopOrgTeamAutoplay(true, false);
-    ensureOrgChartStyles();
-    ensureOrgEditModalInjected();
-    ensureWakeupAudioEl();
-    bindGlobalModuleActionAudio();
-    bindOrgThemeSyncWatcher();
-    window.closeOrgChartModule();
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesdetail', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
-    });
-    ['utama', 'customer', 'laporan', 'profile'].forEach(t => {
-      const el = document.getElementById(`tab-${t}`);
-      if (el) el.classList.add('hidden');
-    });
-
-    const sec = document.getElementById('tab-org-table');
-    if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
-    syncOrgChartThemeMode();
-
-    const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
-    if (breadcrumb) breadcrumb.textContent = '[SYSMA002M1] System Manager > User Management & Access Control.';
-
-    setSaveAccessDirty(false);
-    playOrgWakeupSound();
-    window.runOrgTableInquiry(false);
-  };
-
-  // =========================================================================
-  // 8. USER MANAGEMENT TABLE ([SYSMA002M1]) — COMPACT, FREEZE & DINAMIS
-  // =========================================================================
-  window.runOrgTableInquiry = async function(notify = true, resetDirty = true) {
-    if (notify) playOrgWakeupSound();
-    if (resetDirty) setSaveAccessDirty(false);
-
-    ensureOrgChartStyles();
-    bindOrgThemeSyncWatcher();
-
-    const accessCols = getDynamicMenuAccessCols();
-    const tbody = document.getElementById('orgTblBody');
-    const btn = document.getElementById('orgTblInquiryBtn');
-    const totalColsCount = ORG_TBL_COLS.length + accessCols.length + 1;
-    if (btn) btn.disabled = true;
-
-    if (tbody && orgTblRaw.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-10 text-center text-blue-600 font-bold">Memuat data dari Cloudflare D1...</td></tr>`;
-    }
-
-    try {
-      await fetchOrgStructureUsers(true);
-      recalcRegionWidthAndFreezeOffsets(orgTblRaw);
-
-      const orgColsWidth = ORG_TBL_COLS.reduce((sum, c) => sum + c.width, 0);
-      const accessWidth = accessCols.reduce((sum, c) => sum + c.width, 0);
-      const tbl = document.getElementById('orgTblGrid');
-      if (tbl) tbl.style.width = `${32 + orgColsWidth + accessWidth}px`;
-
-      const thead = document.getElementById('orgTblHead');
-      if (thead) {
-        thead.innerHTML = `
-          <tr>
-            <th style="width:32px;min-width:32px;max-width:32px;left:0;" class="qorg-freeze-th border-r border-slate-300 text-center bg-[#CBD5E1]">No</th>
-            ${ORG_TBL_COLS.map(c => {
-              const freezeCls = c.freeze ? `qorg-freeze-th${c.freezeEnd ? ' qorg-freeze-end' : ''}` : '';
-              const freezeStyle = c.freeze ? `left:${c.left}px;` : '';
-              return `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;${freezeStyle}" class="${freezeCls} border-r border-slate-300 text-center truncate" title="${c.label}">${c.label}</th>`;
-            }).join('')}
-            ${accessCols.map(c => `<th style="width:${c.width}px;min-width:${c.width}px;max-width:${c.width}px;" class="qorg-access-th border-r border-slate-300 text-center bg-[#C7D8EA] truncate" title="${c.label}">${c.label}</th>`).join('')}
-          </tr>
-        `;
-      }
-
-      fillOrgFilterSelect('orgTblFilterAmo', orgTblRaw.map(u => readColVal(u, ['amo', 'Amo'])));
-      fillOrgFilterSelect('orgTblFilterWh', orgTblRaw.map(u => readColVal(u, ['wh', 'Wh'])));
-
-      const chSelect = document.getElementById('orgTblFilterChanel');
-      if (chSelect) {
-        const prevCh = chSelect.value || 'ALL';
-        const chValues = [...new Set(['WS', 'RT', 'MO', ...orgTblRaw.map(u => readColVal(u, ['chanel', 'channel', 'ch', 'CH']).toUpperCase()).filter(Boolean)])];
-        chSelect.innerHTML = `<option value="ALL">ALL</option>` + chValues.map(v => `<option value="${v}">${formatProperText(v)}</option>`).join('');
-        if (['ALL', ...chValues].includes(prevCh)) chSelect.value = prevCh;
-      }
-
-      const fieldRows = orgTblRaw.filter(isFieldStaffRow);
-      fillOrgFilterSelect('orgTblFilterRegion', fieldRows.map(u => readColVal(u, ['region', 'Region'])));
-      fillOrgFilterSelect('orgTblFilterLeader', orgTblRaw.map(u => readColVal(u, ['leader', 'Leader'])));
-      fillOrgFilterSelect('orgTblFilterName', fieldRows.map(u => readColVal(u, ['name_sr', 'name', 'Name'])));
-      fillOrgFilterSelect('orgTblFilterInOut', orgTblRaw.map(u => readColVal(u, ['in_out', 'IN-OUT', 'inOut'])));
-      fillOrgFilterSelect('orgTblFilterUnit', ['VAN', 'MOTOR']);
-
-      window.filterOrgTableRows(false);
-      syncOrgChartThemeMode();
-      if (resetDirty) setSaveAccessDirty(false);
-
-      if (notify && typeof showToast === 'function') {
-        const src = orgTblRaw[0]?._sourceLabel || 'Cloudflare D1';
-        showToast(`Data ${src} diperbarui (${orgTblFiltered.length} baris).`, 'success');
-      }
-    } catch (err) {
-      if (tbody) {
-        tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-8 text-center text-rose-600 font-semibold">Gagal mengambil data: ${err.message}</td></tr>`;
-      }
-      if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
+    return true;
   };
 
   function getOrgTableSortRank(row) {
-    const pos = readColVal(row, ['position', 'Position']).toUpperCase().replace(/\s+/g, ' ').trim();
-    const wh  = readColVal(row, ['wh', 'Wh']).toUpperCase().replace(/\s+/g, ' ').trim();
-    const amo = readColVal(row, ['amo', 'Amo']).toUpperCase().replace(/\s+/g, ' ').trim();
-
+    const pos = readColVal(row, ['position','Position']).toUpperCase().replace(/\s+/g, ' ').trim();
+    const wh = readColVal(row, ['wh','Wh']).toUpperCase().trim(), amo = readColVal(row, ['amo','Amo']).toUpperCase().trim();
     if (pos === 'SR' || pos.startsWith('SR-') || pos.startsWith('SR ')) {
-      let whRank = 9;
-      if (wh.includes('BANJARMASIN')) whRank = 1;
-      else if (wh.includes('BATULICIN')) whRank = 2;
-      else if (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI')) whRank = 3;
-
-      let posRank = 9;
-      if (pos === 'SR-WS') posRank = 1;
-      else if (pos === 'SR-RT') posRank = 2;
-      else if (pos === 'SR-MO') posRank = 3;
-      return (whRank * 10) + posRank;
+      const wr = wh.includes('BANJARMASIN') ? 1 : (wh.includes('BATULICIN') ? 2 : ((wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI')) ? 3 : 9));
+      const pr = pos === 'SR-WS' ? 1 : (pos === 'SR-RT' ? 2 : (pos === 'SR-MO' ? 3 : 9));
+      return wr * 10 + pr;
     }
-
     if (pos === 'MD') return 50;
     if (pos === 'SPV-WS' && wh.includes('BANJARMASIN')) return 101;
     if (pos === 'SPV-RT' && wh.includes('BANJARMASIN')) return 102;
     if (pos === 'HOD' && wh.includes('BATULICIN')) return 103;
     if (pos === 'HOD' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 104;
     if (pos === 'SPV-RT' && (wh.includes('HULU SUNGAI') || wh.includes('HULUSUNGAI'))) return 105;
-    if (pos.startsWith('SPV')) return 106;
-    if (pos === 'HOD') return 107;
-    if (pos === 'AREA MANAGER' && amo.includes('BANJARMASIN')) return 108;
-    if (pos === 'AREA MANAGER') return 109;
-    if (pos === 'FMS') return 110;
-    if (pos === 'CHIEF ADMIN') return 111;
-    if (pos.startsWith('ADMIN')) return 112;
-    return 199;
+    return pos.startsWith('SPV') ? 106 : (pos === 'HOD' ? 107 : (pos === 'AREA MANAGER' ? (amo.includes('BANJARMASIN') ? 108 : 109) : (pos === 'FMS' ? 110 : (pos === 'CHIEF ADMIN' ? 111 : (pos.startsWith('ADMIN') ? 112 : 199)))));
   }
 
-  window.filterOrgTableRows = function(withSound = true) {
-    if (withSound) playOrgWakeupSound();
+  window.__QMAPS_ORG_API__ = { readColVal, getSortRank: getOrgTableSortRank, syncTheme: syncOrgChartThemeMode, playSound: playOrgWakeupSound };
 
-    const accessCols = getDynamicMenuAccessCols();
-    const fAmo = (document.getElementById('orgTblFilterAmo')?.value || 'ALL').toUpperCase();
-    const fWh = (document.getElementById('orgTblFilterWh')?.value || 'ALL').toUpperCase();
-    const fCh = (document.getElementById('orgTblFilterChanel')?.value || 'ALL').toUpperCase();
-    const fReg = (document.getElementById('orgTblFilterRegion')?.value || 'ALL').toUpperCase();
-    const fLeader = (document.getElementById('orgTblFilterLeader')?.value || 'ALL').toUpperCase();
-    const fName = (document.getElementById('orgTblFilterName')?.value || 'ALL').toUpperCase();
-    const fInOut = (document.getElementById('orgTblFilterInOut')?.value || 'ALL').toUpperCase();
-    const fUnit = (document.getElementById('orgTblFilterUnit')?.value || 'ALL').toUpperCase();
+  async function fetchOrgStructureUsers(force = false) {
+    if (!force && orgTblRaw.length) return orgTblRaw;
+    const res = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    let savedPerms = loadSavedPerms();
+    if (json.permissions && typeof json.permissions === 'object') { savedPerms = { ...savedPerms, ...json.permissions }; try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(savedPerms)); } catch (_) {} }
+    orgTblRaw = (Array.isArray(json.users) ? json.users : []).map(r => {
+      const item = { ...r, _sourceLabel: 'Cloudflare D1' };
+      const pos = readColVal(item, ['position','Position']).toUpperCase();
+      if (!readColVal(item, ['chanel','channel','ch','CH']) && pos.includes('-')) item.chanel = pos.split('-')[1] || '';
+      const def = getDefaultPermsForPos(pos), nik = readColVal(item, ['nik','Nik']);
+      item._perms = savedPerms[nik] ? { ...def, ...savedPerms[nik] } : def;
+      return item;
+    });
+    return orgTblRaw;
+  }
 
-    orgTblFiltered = orgTblRaw
-      .filter(u => {
-        if (fAmo !== 'ALL' && readColVal(u, ['amo', 'Amo']).toUpperCase() !== fAmo) return false;
-        if (fWh !== 'ALL' && readColVal(u, ['wh', 'Wh']).toUpperCase() !== fWh) return false;
-        if (fCh !== 'ALL' && readColVal(u, ['chanel', 'channel', 'ch', 'CH']).toUpperCase() !== fCh) return false;
-        if (fReg !== 'ALL' && (!isFieldStaffRow(u) || readColVal(u, ['region', 'Region']).toUpperCase() !== fReg)) return false;
-        if (fLeader !== 'ALL' && readColVal(u, ['leader', 'Leader']).toUpperCase() !== fLeader) return false;
-        if (fName !== 'ALL' && (!isFieldStaffRow(u) || readColVal(u, ['name_sr', 'name', 'Name']).toUpperCase() !== fName)) return false;
-        if (fInOut !== 'ALL' && readColVal(u, ['in_out', 'IN-OUT', 'inOut']).toUpperCase() !== fInOut) return false;
-        if (fUnit !== 'ALL' && readColVal(u, ['unit', 'UNIT']).toUpperCase() !== fUnit) return false;
-        return true;
-      })
-      .sort((a, b) => {
-        const rankDiff = getOrgTableSortRank(a) - getOrgTableSortRank(b);
-        if (rankDiff !== 0) return rankDiff;
-        const regDiff = readColVal(a, ['region', 'Region']).toUpperCase().localeCompare(readColVal(b, ['region', 'Region']).toUpperCase());
-        if (regDiff !== 0) return regDiff;
-        return readColVal(a, ['name_sr', 'name', 'Name']).toUpperCase().localeCompare(readColVal(b, ['name_sr', 'name', 'Name']).toUpperCase());
-      });
+  function fillFilter(id, vals) {
+    const sel = document.getElementById(id); if (!sel) return;
+    const prev = (sel.value || 'ALL').toUpperCase(), isUp = id === 'orgTblFilterRegion';
+    const map = new Map();
+    vals.forEach(v => { const c = String(v || '').trim(); if (c && c !== '-' && c !== '0') map.set(c.toUpperCase(), isUp ? c.toUpperCase() : formatProperText(c)); });
+    sel.innerHTML = '<option value="ALL">ALL</option>' + [...map.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  }
 
-    const lbl = document.getElementById('orgTblShowingLabel');
-    const src = orgTblRaw[0]?._sourceLabel || '';
-    if (lbl) {
-      lbl.textContent = `(${orgTblFiltered.length} / ${orgTblRaw.length} rows loaded${src ? ' • ' + src : ''})`;
-    }
+  function canEditOrg() {
+    let u = typeof state !== 'undefined' ? state.currentUser : null;
+    if (!u) { try { u = JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) {} }
+    return ['AREA MANAGER','CHIEF ADMIN','FMS'].includes(String(u?.position || '').toUpperCase().trim());
+  }
 
-    const tbody = document.getElementById('orgTblBody');
-    if (!tbody) return;
-    const totalColsCount = ORG_TBL_COLS.length + accessCols.length + 1;
+  function ensureEditModal() {
+    if (!canEditOrg() || document.getElementById('orgEditModal')) return;
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="orgEditModal" data-qorg-theme="${isAppDarkThemeActive() ? 'dark' : 'light'}" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white border border-slate-400 rounded-xs shadow-xl w-full max-w-3xl overflow-hidden text-[11px]">
+          <div class="bg-[#2B547E] text-white px-3.5 py-2 font-bold flex items-center justify-between"><span id="orgEditModalTitle">✏️ Edit Data Organization Structure</span><button type="button" onclick="closeOrgEditModal()" class="text-white/80 hover:text-white font-bold cursor-pointer">✕</button></div>
+          <form id="orgEditForm" onsubmit="saveOrgRowEdit(event)" class="p-3.5 space-y-2.5 max-h-[82vh] overflow-y-auto bg-[#F8FAFC]">
+            <input type="hidden" id="editOrgOriginalNik"/>
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+              <div><label class="block font-bold mb-0.5">User Id (Key)</label><input type="text" id="editOrgNik" required class="w-full px-2 py-1 bg-[#FFF9DB] border rounded-xs font-bold"/></div>
+              <div><label class="block font-bold mb-0.5">User Name</label><input type="text" id="editOrgNameSr" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div><label class="block font-bold mb-0.5">Position</label><input type="text" id="editOrgPosition" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div><label class="block font-bold mb-0.5">Amo</label><input type="text" id="editOrgAmo" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div><label class="block font-bold mb-0.5">Wh</label><input type="text" id="editOrgWh" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div><label class="block font-bold mb-0.5">Channel</label><select id="editOrgChanel" class="w-full px-2 py-1 border rounded-xs"><option value="">-</option><option value="WS">WS</option><option value="RT">RT</option><option value="MO">MO</option><option value="ADMIN">ADMIN</option><option value="MARKETING">MARKETING</option></select></div>
+              <div><label class="block font-bold mb-0.5">Region</label><input type="text" id="editOrgRegion" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div><label class="block font-bold mb-0.5">Unit</label><select id="editOrgUnit" class="w-full px-2 py-1 border rounded-xs"><option value="">-</option><option value="VAN">VAN</option><option value="MOTOR">MOTOR</option></select></div>
+              <div><label class="block font-bold mb-0.5">In-Out</label><select id="editOrgInOut" class="w-full px-2 py-1 border rounded-xs"><option value="">-</option><option value="INNER">INNER</option><option value="OUTER">OUTER</option></select></div>
+              <div><label class="block font-bold mb-0.5">Direct Id</label><input type="text" id="editOrgNikLeader" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div><label class="block font-bold mb-0.5">Direct Structure</label><input type="text" id="editOrgLeader" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div><label class="block font-bold mb-0.5">Contact</label><input type="text" id="editOrgWhatsapp" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div><label class="block font-bold mb-0.5">Login Date</label><input type="text" id="editOrgLoginDate" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div><label class="block font-bold mb-0.5">UUID</label><input type="text" id="editOrgDeviceReg" class="w-full px-2 py-1 border rounded-xs font-mono text-[10px]"/></div>
+              <div><label class="block font-bold mb-0.5">Login Location</label><input type="text" id="editOrgLoginLocation" class="w-full px-2 py-1 border rounded-xs font-mono text-[10px]"/></div>
+              <div><label class="block font-bold mb-0.5">Profile (URL)</label><input type="text" id="editOrgProfileUrl" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div class="sm:col-span-2"><label class="block font-bold mb-0.5">Face_Descriptor</label><input type="text" id="editOrgFaceDescriptor" class="w-full px-2 py-1 border rounded-xs font-mono text-[10px]"/></div>
+            </div>
+            <div id="editOrgAccessContainer"></div>
+            <div class="pt-2 border-t flex justify-end gap-2"><button type="button" onclick="closeOrgEditModal()" class="px-3.5 py-1.5 bg-white border rounded-xs font-bold cursor-pointer">Batal</button><button type="submit" id="saveOrgEditBtn" class="px-4 py-1.5 bg-[#2B547E] text-white font-bold rounded-xs cursor-pointer">💾 Simpan</button></div>
+          </form>
+        </div>
+      </div>`);
+  }
 
-    if (orgTblFiltered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${totalColsCount}" class="py-8 text-center text-slate-400">Tidak ada data struktur organisasi yang cocok dengan filter.</td></tr>`;
+  function renderEditAccess(perms, pos) {
+    const c = document.getElementById('editOrgAccessContainer'); if (!c) return;
+    const p = perms || getDefaultPermsForPos(pos || ''), curScope = String(p.scope || getDefaultPermsForPos(pos || '').scope).toUpperCase(), isAct = (p.status || 'ACTIVE') === 'ACTIVE';
+    const cbs = getDynamicMenuAccessCols().filter(x => x.type === 'perm').map(col => `<label class="qorg-perm-chip flex items-center gap-1.5 px-2 py-1 rounded-xs bg-white border cursor-pointer"><input type="checkbox" data-edit-perm-key="${col.key}" ${(p[col.key] !== undefined ? p[col.key] : getDefaultPermVal(col.key, pos)) ? 'checked' : ''} class="accent-[#2B547E]"/><span class="truncate text-[10px] font-semibold">${col.label}</span></label>`).join('');
+    c.innerHTML = `<div class="pt-2 border-t space-y-2"><div class="text-[10.5px] font-extrabold text-[#2B547E]">🔐 Scope & Hak Akses Menu</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"><div><label class="block font-bold mb-0.5">Scope Data</label><select id="editOrgScope" class="w-full px-2 py-1 border rounded-xs font-semibold">${['ALL REGION','AMO SCOPE','WH SCOPE','TEAM REG','OWN REG'].map(o => `<option value="${o}" ${curScope === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div><div><label class="block font-bold mb-0.5">Account Status</label><select id="editOrgStatus" class="w-full px-2 py-1 border rounded-xs font-extrabold"><option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option><option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option></select></div></div><div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">${cbs}</div></div>`;
+  }
+
+  window.loadAndRenderOrgChart = async function (force = false) {
+    await ensureOrgSubModules(); syncOrgChartThemeMode();
+    const sec = document.getElementById('tab-org-chart'); if (!sec) return;
+    const host = document.getElementById('orgChartCanvas') || document.getElementById('orgChartContainer') || sec.querySelector('.overflow-auto, .overflow-hidden.bg-white, .flex-1.bg-white') || sec.children[1];
+    if (!host) return;
+    if (orgTblRaw.length) {
+      window.renderOrgChartDeck?.(host, orgTblRaw, isAppDarkThemeActive() ? 'dark' : 'light');
+      if (force) fetchOrgStructureUsers(true).then(u => { if (u.length && sec.classList.contains('flex')) window.renderOrgChartDeck?.(host, u, isAppDarkThemeActive() ? 'dark' : 'light'); }).catch(() => {});
       return;
     }
+    try { window.renderOrgChartDeck?.(host, await fetchOrgStructureUsers(true), isAppDarkThemeActive() ? 'dark' : 'light'); playOrgWakeupSound(); }
+    catch (err) { host.innerHTML = `<div style="padding:32px;text-align:center;color:#F43F5E;font-weight:700;">Gagal memuat Structure: ${err.message}</div>`; }
+  };
 
-    const scopeDataOptions = ['ALL REGION', 'AMO SCOPE', 'WH SCOPE', 'TEAM REG', 'OWN REG'];
+  window.openOrgChartModule = async function () {
+    await ensureOrgSubModules(); ensureEditModal(); window.closeOrgTableModule(false);
+    document.querySelectorAll('#appShell main > section').forEach(s => { s.classList.add('hidden'); s.classList.remove('flex'); });
+    const sec = document.getElementById('tab-org-chart'); if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
+    const bc = document.getElementById('gnisBreadcrumbTitle'); if (bc) bc.textContent = '[SYSMA001M1] System Manager > Organization Structure & Reporting Line.';
+    window.resetOrgDeckState?.(); syncOrgChartThemeMode(); playOrgWakeupSound();
+    window.loadAndRenderOrgChart(true);
+  };
+  window.closeOrgChartModule = () => { window.pauseOrgDeck?.(); document.getElementById('tab-org-chart')?.classList.add('hidden'); document.getElementById('tab-org-chart')?.classList.remove('flex'); };
+  window.syncOrgChartSheet = async () => { window.stopOrgTeamAutoplay?.(true, true); playOrgWakeupSound(); await fetchOrgStructureUsers(true); window.loadAndRenderOrgChart(false); };
 
-    tbody.innerHTML = orgTblFiltered.map((row, idx) => {
-      const cells = ORG_TBL_COLS.map((col, cIdx) => {
-        const rawVal = readColVal(row, col.keys);
-        const isLink = col.label === 'Profile' && /^https?:\/\//i.test(rawVal);
-        let val = rawVal;
-        if (rawVal && !isLink && !NO_PROPER_COLS.has(col.label)) {
-          val = col.label === 'Region' ? rawVal.toUpperCase() : formatProperText(rawVal);
-        }
-        const bgClass = cIdx < 3 ? 'qorg-col-highlight bg-[#E6F4EA] font-semibold text-slate-800' : '';
-        const freezeCls = col.freeze ? `qorg-freeze-td${col.freezeEnd ? ' qorg-freeze-end' : ''}` : '';
-        const freezeStyle = col.freeze ? `left:${col.left}px;` : '';
-        const content = isLink
-          ? `<a href="${rawVal}" target="_blank" onclick="event.stopPropagation(); playOrgWakeupSound();" class="text-blue-600 underline font-semibold">Lihat Foto</a>`
-          : (val || '-');
-        const extraCls = col.label === 'Face_Descriptor' ? ' font-mono text-[9px]' : '';
-        return `<td style="width:${col.width}px;min-width:${col.width}px;max-width:${col.width}px;${freezeStyle}" class="${freezeCls} border-r border-slate-200 truncate ${bgClass}${extraCls}" title="${val || '-'}">${content}</td>`;
+  window.openUserManagementModule = async function () {
+    window.pauseOrgDeck?.(); await ensureOrgSubModules(); ensureEditModal(); window.closeOrgChartModule();
+    document.querySelectorAll('#appShell main > section').forEach(s => { s.classList.add('hidden'); s.classList.remove('flex'); });
+    const sec = document.getElementById('tab-org-table'); if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
+    const bc = document.getElementById('gnisBreadcrumbTitle'); if (bc) bc.textContent = '[SYSMA002M1] System Manager > User Management & Access Control.';
+    syncOrgChartThemeMode(); setSaveAccessDirty(false); playOrgWakeupSound(); window.runOrgTableInquiry(false);
+  };
+  window.closeOrgTableModule = (withSound = true) => { if (withSound) playOrgWakeupSound(); const sec = document.getElementById('tab-org-table'); if (sec) { sec.classList.add('hidden'); sec.classList.remove('flex'); } };
+
+  window.runOrgTableInquiry = async function (notify = true, resetDirty = true) {
+    if (notify) playOrgWakeupSound(); if (resetDirty) setSaveAccessDirty(false);
+    await ensureOrgSubModules();
+    const accessCols = getDynamicMenuAccessCols(), tbody = document.getElementById('orgTblBody'), btn = document.getElementById('orgTblInquiryBtn');
+    if (btn) btn.disabled = true;
+    try {
+      await fetchOrgStructureUsers(true); recalcFreezeOffsets(orgTblRaw);
+      const tbl = document.getElementById('orgTblGrid');
+      if (tbl) tbl.style.width = `${32 + ORG_TBL_COLS.reduce((s, c) => s + c.width, 0) + accessCols.reduce((s, c) => s + c.width, 0)}px`;
+      const thead = document.getElementById('orgTblHead');
+      if (thead) thead.innerHTML = `<tr><th style="width:32px;left:0;" class="qorg-freeze-th border-r text-center bg-[#CBD5E1]">No</th>${ORG_TBL_COLS.map(c => `<th style="width:${c.width}px;${c.freeze ? `left:${c.left}px;` : ''}" class="${c.freeze ? `qorg-freeze-th${c.freezeEnd ? ' qorg-freeze-end' : ''}` : ''} border-r text-center truncate">${c.label}</th>`).join('')}${accessCols.map(c => `<th style="width:${c.width}px;" class="qorg-access-th border-r text-center bg-[#C7D8EA] truncate">${c.label}</th>`).join('')}</tr>`;
+      fillFilter('orgTblFilterAmo', orgTblRaw.map(u => readColVal(u, ['amo','Amo'])));
+      fillFilter('orgTblFilterWh', orgTblRaw.map(u => readColVal(u, ['wh','Wh'])));
+      fillFilter('orgTblFilterChanel', ['WS','RT','MO', ...orgTblRaw.map(u => readColVal(u, ['chanel','channel','ch','CH']).toUpperCase())]);
+      const field = orgTblRaw.filter(isFieldStaffRow);
+      fillFilter('orgTblFilterRegion', field.map(u => readColVal(u, ['region','Region'])));
+      fillFilter('orgTblFilterLeader', orgTblRaw.map(u => readColVal(u, ['leader','Leader'])));
+      fillFilter('orgTblFilterName', field.map(u => readColVal(u, ['name_sr','name','Name'])));
+      fillFilter('orgTblFilterInOut', orgTblRaw.map(u => readColVal(u, ['in_out','IN-OUT','inOut'])));
+      fillFilter('orgTblFilterUnit', ['VAN','MOTOR']);
+      window.filterOrgTableRows(false); syncOrgChartThemeMode();
+      if (notify && typeof showToast === 'function') showToast(`Data Cloudflare D1 diperbarui (${orgTblFiltered.length} baris).`, 'success');
+    } catch (err) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="${ORG_TBL_COLS.length + accessCols.length + 1}" class="py-8 text-center text-rose-600 font-semibold">Gagal mengambil data: ${err.message}</td></tr>`;
+    } finally { if (btn) btn.disabled = false; }
+  };
+
+  window.filterOrgTableRows = function (withSound = true) {
+    if (withSound) playOrgWakeupSound();
+    const accessCols = getDynamicMenuAccessCols(), gv = (id) => (document.getElementById(id)?.value || 'ALL').toUpperCase();
+    const [fA, fW, fC, fR, fL, fN, fI, fU] = ['orgTblFilterAmo','orgTblFilterWh','orgTblFilterChanel','orgTblFilterRegion','orgTblFilterLeader','orgTblFilterName','orgTblFilterInOut','orgTblFilterUnit'].map(gv);
+    orgTblFiltered = orgTblRaw.filter(u =>
+      (fA === 'ALL' || readColVal(u, ['amo','Amo']).toUpperCase() === fA) &&
+      (fW === 'ALL' || readColVal(u, ['wh','Wh']).toUpperCase() === fW) &&
+      (fC === 'ALL' || readColVal(u, ['chanel','channel','ch','CH']).toUpperCase() === fC) &&
+      (fR === 'ALL' || (isFieldStaffRow(u) && readColVal(u, ['region','Region']).toUpperCase() === fR)) &&
+      (fL === 'ALL' || readColVal(u, ['leader','Leader']).toUpperCase() === fL) &&
+      (fN === 'ALL' || (isFieldStaffRow(u) && readColVal(u, ['name_sr','name','Name']).toUpperCase() === fN)) &&
+      (fI === 'ALL' || readColVal(u, ['in_out','IN-OUT','inOut']).toUpperCase() === fI) &&
+      (fU === 'ALL' || readColVal(u, ['unit','UNIT']).toUpperCase() === fU)
+    ).sort((a, b) => getOrgTableSortRank(a) - getOrgTableSortRank(b) || readColVal(a, ['region','Region']).localeCompare(readColVal(b, ['region','Region'])) || readColVal(a, ['name_sr','name','Name']).localeCompare(readColVal(b, ['name_sr','name','Name'])));
+
+    const lbl = document.getElementById('orgTblShowingLabel'); if (lbl) lbl.textContent = `(${orgTblFiltered.length} / ${orgTblRaw.length} rows loaded • Cloudflare D1)`;
+    const tbody = document.getElementById('orgTblBody'); if (!tbody) return;
+    const opts = ['ALL REGION','AMO SCOPE','WH SCOPE','TEAM REG','OWN REG'];
+    tbody.innerHTML = !orgTblFiltered.length ? `<tr><td colspan="${ORG_TBL_COLS.length + accessCols.length + 1}" class="py-8 text-center text-slate-400">Tidak ada data yang cocok dengan filter.</td></tr>` : orgTblFiltered.map((row, idx) => {
+      const nikKey = readColVal(row, ['nik','Nik']).replace(/'/g, "\\'"), posVal = readColVal(row, ['position','Position']), p = row._perms || getDefaultPermsForPos(posVal), isAct = p.status === 'ACTIVE', cs = String(p.scope || getDefaultPermsForPos(posVal).scope).toUpperCase();
+      const cells = ORG_TBL_COLS.map((c, ci) => {
+        const rv = readColVal(row, c.keys), isLink = c.label === 'Profile' && /^https?:\/\//i.test(rv);
+        const v = (rv && !isLink && !NO_PROPER_COLS.has(c.label)) ? (c.label === 'Region' ? rv.toUpperCase() : formatProperText(rv)) : rv;
+        return `<td style="width:${c.width}px;${c.freeze ? `left:${c.left}px;` : ''}" class="${c.freeze ? `qorg-freeze-td${c.freezeEnd ? ' qorg-freeze-end' : ''}` : ''} border-r truncate ${ci < 3 ? 'qorg-col-highlight bg-[#E6F4EA] font-semibold' : ''}${c.label === 'Face_Descriptor' ? ' font-mono text-[9px]' : ''}">${isLink ? `<a href="${rv}" target="_blank" onclick="event.stopPropagation()" class="text-blue-600 underline font-semibold">Lihat Foto</a>` : (v || '-')}</td>`;
       }).join('');
-
-      const nikKey = readColVal(row, ['nik', 'Nik']).replace(/'/g, "\\'");
-      const posVal = readColVal(row, ['position', 'Position']);
-      const p = row._perms || getDefaultPermsForPos(posVal);
-      const isAct = p.status === 'ACTIVE';
-      const curScope = String(p.scope || getDefaultPermsForPos(posVal).scope).toUpperCase();
-
-      const accessCells = accessCols.map(col => {
-        const wStyle = `width:${col.width}px;min-width:${col.width}px;max-width:${col.width}px;`;
-        if (col.type === 'scope') {
-          return `
-            <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 text-center">
-              <select onchange="toggleOrgAccessPerm('${nikKey}','scope',this.value)" class="qorg-scope-select w-full px-1 py-0.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-800 text-[9px] font-bold cursor-pointer">
-                ${scopeDataOptions.map(opt => `<option value="${opt}" ${curScope === opt ? 'selected' : ''}>${opt}</option>`).join('')}
-              </select>
-            </td>
-          `;
-        }
-        if (col.type === 'status') {
-          return `
-            <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 text-center">
-              <select onchange="toggleOrgAccessPerm('${nikKey}','status',this.value)" class="${isAct ? 'qorg-status-active bg-emerald-50 border-emerald-300 text-emerald-700' : 'qorg-status-suspended bg-rose-50 border-rose-300 text-rose-700'} px-1.5 py-0.5 rounded-xs border text-[9px] font-extrabold cursor-pointer">
-                <option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option>
-                <option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option>
-              </select>
-            </td>
-          `;
-        }
-        const checked = p[col.key] !== undefined ? Boolean(p[col.key]) : getDefaultPermValueForKey(col.key, posVal);
-        return `
-          <td style="${wStyle}" ondblclick="event.stopPropagation()" class="border-r border-slate-200 text-center">
-            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','${col.key}',this.checked)" class="cursor-pointer accent-[#2B547E]" />
-          </td>
-        `;
-      }).join('');
-
-      return `
-        <tr ondblclick="openOrgEditModal('${nikKey}')" title="Klik dua kali untuk mengedit data user" class="hover:bg-[#EBF4FF] cursor-pointer select-none">
-          <td style="width:32px;min-width:32px;max-width:32px;left:0;" class="qorg-freeze-td border-r border-slate-200 text-center font-bold text-slate-600">${idx + 1}</td>
-          ${cells}
-          ${accessCells}
-        </tr>
-      `;
+      const acc = accessCols.map(c => c.type === 'scope'
+        ? `<td style="width:${c.width}px;" ondblclick="event.stopPropagation()" class="border-r text-center"><select onchange="toggleOrgAccessPerm('${nikKey}','scope',this.value)" class="qorg-scope-select w-full px-1 py-0.5 rounded-xs bg-sky-50 border text-[9px] font-bold">${opts.map(o => `<option value="${o}" ${cs === o ? 'selected' : ''}>${o}</option>`).join('')}</select></td>`
+        : (c.type === 'status'
+          ? `<td style="width:${c.width}px;" ondblclick="event.stopPropagation()" class="border-r text-center"><select onchange="toggleOrgAccessPerm('${nikKey}','status',this.value)" class="${isAct ? 'qorg-status-active bg-emerald-50 text-emerald-700' : 'qorg-status-suspended bg-rose-50 text-rose-700'} px-1.5 py-0.5 rounded-xs border text-[9px] font-extrabold"><option value="ACTIVE" ${isAct ? 'selected' : ''}>ACTIVE</option><option value="SUSPENDED" ${!isAct ? 'selected' : ''}>SUSPENDED</option></select></td>`
+          : `<td style="width:${c.width}px;" ondblclick="event.stopPropagation()" class="border-r text-center"><input type="checkbox" ${(p[c.key] !== undefined ? p[c.key] : getDefaultPermVal(c.key, posVal)) ? 'checked' : ''} onchange="toggleOrgAccessPerm('${nikKey}','${c.key}',this.checked)" class="cursor-pointer accent-[#2B547E]"/></td>`)
+      ).join('');
+      return `<tr ondblclick="openOrgEditModal('${nikKey}')" class="hover:bg-[#EBF4FF] cursor-pointer select-none"><td style="width:32px;left:0;" class="qorg-freeze-td border-r text-center font-bold">${idx + 1}</td>${cells}${acc}</tr>`;
     }).join('');
   };
 
-  window.exportOrgTableExcel = async function() {
-    playOrgWakeupSound();
-    if (!orgTblFiltered.length) {
-      if (typeof showToast === 'function') showToast('Tidak ada data untuk di-download.', 'warning');
-      return;
-    }
-    if (typeof XLSX === 'undefined' && typeof window.loadExternalScriptOnce === 'function') {
-      await window.loadExternalScriptOnce('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js');
-    }
-    const accessCols = getDynamicMenuAccessCols();
-    const sheetData = [
-      ['No', ...ORG_TBL_COLS.map(c => c.label), ...accessCols.map(c => c.label)],
-      ...orgTblFiltered.map((row, i) => {
-        const posVal = readColVal(row, ['position', 'Position']);
-        const p = row._perms || getDefaultPermsForPos(posVal);
-        return [
-          i + 1,
-          ...ORG_TBL_COLS.map(c => {
-            const rawVal = readColVal(row, c.keys);
-            if (!rawVal || NO_PROPER_COLS.has(c.label)) return rawVal;
-            return c.label === 'Region' ? rawVal.toUpperCase() : formatProperText(rawVal);
-          }),
-          ...accessCols.map(col => {
-            if (col.type === 'scope') return p.scope || '';
-            if (col.type === 'status') return p.status || 'ACTIVE';
-            const allowed = p[col.key] !== undefined ? Boolean(p[col.key]) : getDefaultPermValueForKey(col.key, posVal);
-            return allowed ? 'YES' : 'NO';
-          })
-        ];
-      })
-    ];
-    const ws = XLSX.utils.aoa_to_sheet(sheetData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Organization_Structure');
-    XLSX.writeFile(wb, `Organization_Structure_${new Date().toISOString().slice(0, 10)}.xlsx`);
-    if (typeof showToast === 'function') showToast(`File Excel (${orgTblFiltered.length} rows) berhasil di-download!`, 'success');
+  window.toggleOrgAccessPerm = (nik, field, val) => {
+    playOrgWakeupSound(); const item = orgTblRaw.find(u => readColVal(u, ['nik','Nik']) === String(nik)); if (!item?._perms) return;
+    if (item._perms[field] !== val) { item._perms[field] = val; setSaveAccessDirty(true); }
+    if (field === 'status') window.filterOrgTableRows(false);
   };
 
-  window.openOrgAddModal = function() {
-    if (!canCurrentUserEditOrg()) return;
-    window.stopOrgTeamAutoplay(true, true);
-    playOrgWakeupSound();
-    ensureOrgEditModalInjected();
-    syncOrgChartThemeMode();
-    document.getElementById('orgEditForm')?.reset();
-    document.getElementById('editOrgOriginalNik').value = '';
-    const titleEl = document.getElementById('orgEditModalTitle');
-    if (titleEl) titleEl.textContent = '➕ Tambah User Baru Organization Structure';
-    renderEditModalAccessFields(null, '');
-    document.getElementById('orgEditModal').classList.remove('hidden');
-  };
-
-  window.openOrgEditModal = function(nik) {
-    if (!canCurrentUserEditOrg()) return;
-    window.stopOrgTeamAutoplay(true, true);
-    playOrgWakeupSound();
-    ensureOrgEditModalInjected();
-    syncOrgChartThemeMode();
-    const row = orgTblRaw.find(u => readColVal(u, ['nik', 'Nik']) === String(nik));
-    if (!row) return;
-
-    const titleEl = document.getElementById('orgEditModalTitle');
-    if (titleEl) titleEl.textContent = '✏️ Edit Data Organization Structure';
-
-    const posVal = readColVal(row, ['position', 'Position']);
-
-    document.getElementById('editOrgOriginalNik').value = readColVal(row, ['nik', 'Nik']);
-    document.getElementById('editOrgNik').value = readColVal(row, ['nik', 'Nik']);
-    document.getElementById('editOrgNameSr').value = readColVal(row, ['name_sr', 'name', 'Name']);
-    document.getElementById('editOrgAmo').value = readColVal(row, ['amo', 'Amo']);
-    document.getElementById('editOrgWh').value = readColVal(row, ['wh', 'Wh']);
-    document.getElementById('editOrgChanel').value = readColVal(row, ['chanel', 'channel', 'ch', 'CH']).toUpperCase();
-    document.getElementById('editOrgPosition').value = posVal;
-    document.getElementById('editOrgRegion').value = readColVal(row, ['region', 'Region']);
-    document.getElementById('editOrgUnit').value = readColVal(row, ['unit', 'UNIT']).toUpperCase();
-    document.getElementById('editOrgNikLeader').value = readColVal(row, ['nik_leader', 'Nik Leader', 'nikLeader']);
-    document.getElementById('editOrgLeader').value = readColVal(row, ['leader', 'Leader']);
-    document.getElementById('editOrgInOut').value = readColVal(row, ['in_out', 'IN-OUT', 'inOut']).toUpperCase() || '';
-    document.getElementById('editOrgWhatsapp').value = readColVal(row, ['sr_whatsapp', 'whatsapp', 'Whatsapp']);
-    document.getElementById('editOrgLoginDate').value = readColVal(row, ['login_date', 'Login Date', 'loginDate']);
-    document.getElementById('editOrgDeviceReg').value = readColVal(row, ['device_registration', 'Device Registration', 'deviceRegistration']);
-    document.getElementById('editOrgLoginLocation').value = readColVal(row, ['login_location', 'Login Location', 'loginLocation']);
-    document.getElementById('editOrgProfileUrl').value = readColVal(row, ['profile_url', 'Profile', 'profileUrl']);
-    document.getElementById('editOrgFaceDescriptor').value = readColVal(row, ['face_descriptor', 'Face_Descriptor', 'Face Descriptor', 'faceDescriptor']);
-
-    renderEditModalAccessFields(row._perms, posVal);
-    document.getElementById('orgEditModal').classList.remove('hidden');
-  };
-
-  window.closeOrgEditModal = function() {
-    playOrgWakeupSound();
-    document.getElementById('orgEditModal')?.classList.add('hidden');
-    scheduleIdleAutoplayResume();
-  };
-
-  window.saveOrgRowEdit = async function(e) {
-    e.preventDefault();
-    if (!canCurrentUserEditOrg()) return;
-    playOrgWakeupSound();
-    const btn = document.getElementById('saveOrgEditBtn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
-
-    const payload = {
-      originalNik: document.getElementById('editOrgOriginalNik').value.trim(),
-      nik: document.getElementById('editOrgNik').value.trim(),
-      name_sr: document.getElementById('editOrgNameSr').value.trim(),
-      amo: document.getElementById('editOrgAmo').value.trim(),
-      wh: document.getElementById('editOrgWh').value.trim(),
-      chanel: document.getElementById('editOrgChanel').value.trim(),
-      position: document.getElementById('editOrgPosition').value.trim(),
-      region: document.getElementById('editOrgRegion').value.trim(),
-      unit: document.getElementById('editOrgUnit').value.trim(),
-      nik_leader: document.getElementById('editOrgNikLeader').value.trim(),
-      leader: document.getElementById('editOrgLeader').value.trim(),
-      in_out: document.getElementById('editOrgInOut').value.trim(),
-      sr_whatsapp: document.getElementById('editOrgWhatsapp').value.trim(),
-      login_date: document.getElementById('editOrgLoginDate').value.trim(),
-      device_registration: document.getElementById('editOrgDeviceReg').value.trim(),
-      login_location: document.getElementById('editOrgLoginLocation').value.trim(),
-      profile_url: document.getElementById('editOrgProfileUrl').value.trim(),
-      face_descriptor: (document.getElementById('editOrgFaceDescriptor')?.value || '').trim()
-    };
-
-    const updatedPerms = {
-      scope: document.getElementById('editOrgScope')?.value || 'OWN REG',
-      status: document.getElementById('editOrgStatus')?.value || 'ACTIVE'
-    };
-    document.querySelectorAll('#editOrgAccessContainer [data-edit-perm-key]').forEach(cb => {
-      const k = cb.getAttribute('data-edit-perm-key');
-      if (k) updatedPerms[k] = Boolean(cb.checked);
-    });
-
-    const isNewUser = !payload.originalNik;
-    const d1Endpoint = isNewUser ? 'https://ktng.asia/api/org-structure/add' : 'https://ktng.asia/api/org-structure/update';
-
+  window.saveOrgAccessPermissions = async () => {
+    playOrgWakeupSound(); if (!hasUnsavedAccessChanges) return setSaveAccessDirty(false);
+    setSaveAccessDirty(true, true);
+    const map = {}; orgTblRaw.forEach(u => { const n = readColVal(u, ['nik','Nik']); if (n && u._perms) map[n] = u._perms; });
+    try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(map)); } catch (_) {}
+    window.applyCurrentUserAccessControls();
     try {
-      const savedPerms = loadSavedPerms();
-      if (payload.nik) {
-        savedPerms[payload.nik] = { ...(savedPerms[payload.nik] || {}), ...updatedPerms };
-        try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(savedPerms)); } catch (_) {}
-      }
-
-      const d1Resp = await fetch(d1Endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
-        },
-        body: JSON.stringify(payload)
-      });
-      if (!d1Resp.ok) {
-        const errJson = await d1Resp.json().catch(() => ({}));
-        throw new Error(errJson.message || `HTTP ${d1Resp.status}`);
-      }
-
-      if (payload.face_descriptor) {
-        await fetch('https://ktng.asia/api/users/face', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
-          },
-          body: JSON.stringify({
-            nik: payload.nik,
-            face_descriptor: payload.face_descriptor,
-            profileUrl: payload.profile_url || null
-          })
-        }).catch(() => {});
-      }
-
-      await fetch('https://ktng.asia/api/org-structure/permissions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${ADMIN_AUTH_TOKEN}`
-        },
-        body: JSON.stringify({ permissions: savedPerms })
-      }).catch(() => {});
-
-      if (typeof window.applyCurrentUserAccessControls === 'function') {
-        window.applyCurrentUserAccessControls();
-      }
-
-      window.closeOrgEditModal();
-      await window.runOrgTableInquiry(false, false);
-
-      setSaveAccessDirty(false);
-
-      if (document.getElementById('tab-org-chart')?.classList.contains('flex')) {
-        await window.loadAndRenderOrgChart(true);
-      }
-      if (typeof showToast === 'function') {
-        showToast(isNewUser ? 'User baru berhasil ditambahkan ke Cloudflare D1!' : 'Semua data & hak akses diperbarui di Cloudflare D1!', 'success');
-      }
-    } catch (err) {
-      if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error');
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '💾 Simpan'; }
-    }
+      await fetch('https://ktng.asia/api/org-structure/permissions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ADMIN_AUTH_TOKEN}` }, body: JSON.stringify({ permissions: map }) });
+      if (typeof showToast === 'function') showToast('Hak akses & status akun tersimpan!', 'success');
+    } catch (_) {}
+    setSaveAccessDirty(false);
   };
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-      bindGlobalModuleActionAudio();
-      bindOrgThemeSyncWatcher();
-      syncOrgChartThemeMode();
-      setSaveAccessDirty(false);
-    });
-  } else {
-    bindGlobalModuleActionAudio();
-    bindOrgThemeSyncWatcher();
-    syncOrgChartThemeMode();
-    setSaveAccessDirty(false);
+  window.exportOrgTableExcel = async () => {
+    playOrgWakeupSound(); if (!orgTblFiltered.length) return;
+    if (typeof XLSX === 'undefined') await window.loadExternalScriptOnce?.('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js');
+    const accessCols = getDynamicMenuAccessCols();
+    const data = [['No', ...ORG_TBL_COLS.map(c => c.label), ...accessCols.map(c => c.label)], ...orgTblFiltered.map((r, i) => {
+      const pos = readColVal(r, ['position','Position']), p = r._perms || getDefaultPermsForPos(pos);
+      return [i + 1, ...ORG_TBL_COLS.map(c => readColVal(r, c.keys)), ...accessCols.map(c => c.type === 'scope' ? (p.scope || '') : (c.type === 'status' ? (p.status || 'ACTIVE') : ((p[c.key] !== undefined ? p[c.key] : getDefaultPermVal(c.key, pos)) ? 'YES' : 'NO')))];
+    })];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), 'Organization_Structure');
+    XLSX.writeFile(wb, `Organization_Structure_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  window.openOrgAddModal = () => { if (!canEditOrg()) return; window.stopOrgTeamAutoplay?.(true, true); ensureEditModal(); syncOrgChartThemeMode(); document.getElementById('orgEditForm')?.reset(); document.getElementById('editOrgOriginalNik').value = ''; document.getElementById('orgEditModalTitle').textContent = '➕ Tambah User Baru'; renderEditAccess(null, ''); document.getElementById('orgEditModal').classList.remove('hidden'); };
+  window.openOrgEditModal = (nik) => {
+    if (!canEditOrg()) return; window.stopOrgTeamAutoplay?.(true, true); ensureEditModal(); syncOrgChartThemeMode();
+    const r = orgTblRaw.find(u => readColVal(u, ['nik','Nik']) === String(nik)); if (!r) return;
+    document.getElementById('orgEditModalTitle').textContent = '✏️ Edit Data Organization Structure';
+    const sv = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+    const n = readColVal(r, ['nik','Nik']), pos = readColVal(r, ['position','Position']);
+    sv('editOrgOriginalNik', n); sv('editOrgNik', n); sv('editOrgNameSr', readColVal(r, ['name_sr','name','Name'])); sv('editOrgAmo', readColVal(r, ['amo','Amo'])); sv('editOrgWh', readColVal(r, ['wh','Wh'])); sv('editOrgChanel', readColVal(r, ['chanel','channel','ch','CH']).toUpperCase()); sv('editOrgPosition', pos); sv('editOrgRegion', readColVal(r, ['region','Region'])); sv('editOrgUnit', readColVal(r, ['unit','UNIT']).toUpperCase()); sv('editOrgNikLeader', readColVal(r, ['nik_leader','Nik Leader','nikLeader'])); sv('editOrgLeader', readColVal(r, ['leader','Leader'])); sv('editOrgInOut', readColVal(r, ['in_out','IN-OUT','inOut']).toUpperCase()); sv('editOrgWhatsapp', readColVal(r, ['sr_whatsapp','whatsapp','Whatsapp'])); sv('editOrgLoginDate', readColVal(r, ['login_date','Login Date','loginDate'])); sv('editOrgDeviceReg', readColVal(r, ['device_registration','Device Registration','deviceRegistration'])); sv('editOrgLoginLocation', readColVal(r, ['login_location','Login Location','loginLocation'])); sv('editOrgProfileUrl', readColVal(r, ['profile_url','Profile','profileUrl'])); sv('editOrgFaceDescriptor', readColVal(r, ['face_descriptor','Face_Descriptor','Face Descriptor','faceDescriptor']));
+    renderEditAccess(r._perms, pos); document.getElementById('orgEditModal').classList.remove('hidden');
+  };
+  window.closeOrgEditModal = () => { document.getElementById('orgEditModal')?.classList.add('hidden'); window.scheduleOrgIdleResume?.(); };
+  window.saveOrgRowEdit = async (e) => {
+    e.preventDefault(); if (!canEditOrg()) return;
+    const btn = document.getElementById('saveOrgEditBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
+    const gv = (id) => (document.getElementById(id)?.value || '').trim();
+    const payload = { originalNik: gv('editOrgOriginalNik'), nik: gv('editOrgNik'), name_sr: gv('editOrgNameSr'), amo: gv('editOrgAmo'), wh: gv('editOrgWh'), chanel: gv('editOrgChanel'), position: gv('editOrgPosition'), region: gv('editOrgRegion'), unit: gv('editOrgUnit'), nik_leader: gv('editOrgNikLeader'), leader: gv('editOrgLeader'), in_out: gv('editOrgInOut'), sr_whatsapp: gv('editOrgWhatsapp'), login_date: gv('editOrgLoginDate'), device_registration: gv('editOrgDeviceReg'), login_location: gv('editOrgLoginLocation'), profile_url: gv('editOrgProfileUrl'), face_descriptor: gv('editOrgFaceDescriptor') };
+    const updatedPerms = { scope: gv('editOrgScope') || 'OWN REG', status: gv('editOrgStatus') || 'ACTIVE' };
+    document.querySelectorAll('#editOrgAccessContainer [data-edit-perm-key]').forEach(cb => { updatedPerms[cb.dataset.editPermKey] = Boolean(cb.checked); });
+    const isNew = !payload.originalNik;
+    try {
+      const savedPerms = loadSavedPerms(); if (payload.nik) { savedPerms[payload.nik] = { ...(savedPerms[payload.nik] || {}), ...updatedPerms }; localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(savedPerms)); }
+      const r = await fetch(`https://ktng.asia/api/org-structure/${isNew ? 'add' : 'update'}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ADMIN_AUTH_TOKEN}` }, body: JSON.stringify(payload) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (payload.face_descriptor) await fetch('https://ktng.asia/api/users/face', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ADMIN_AUTH_TOKEN}` }, body: JSON.stringify({ nik: payload.nik, face_descriptor: payload.face_descriptor, profileUrl: payload.profile_url || null }) }).catch(() => {});
+      await fetch('https://ktng.asia/api/org-structure/permissions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ADMIN_AUTH_TOKEN}` }, body: JSON.stringify({ permissions: savedPerms }) }).catch(() => {});
+      window.applyCurrentUserAccessControls(); window.closeOrgEditModal(); await window.runOrgTableInquiry(false, false); setSaveAccessDirty(false);
+      if (typeof showToast === 'function') showToast(isNew ? 'User baru ditambahkan ke D1!' : 'Data & hak akses diperbarui di D1!', 'success');
+    } catch (err) { if (typeof showToast === 'function') showToast('Error: ' + err.message, 'error'); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = '💾 Simpan'; } }
+  };
+
+  if (!window.__QMAPS_ORG_THEME_WATCHER__) {
+    window.__QMAPS_ORG_THEME_WATCHER__ = true;
+    document.addEventListener('click', (e) => { if (e.target?.closest?.('#quickThemeSwitchBtn')) setTimeout(syncOrgChartThemeMode, 30); }, true);
+    window.addEventListener('storage', (e) => { if (e.key === 'qmaps_theme_mode') syncOrgChartThemeMode(); });
   }
+  syncOrgChartThemeMode(); setSaveAccessDirty(false);
 })();

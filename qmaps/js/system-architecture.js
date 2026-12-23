@@ -2,6 +2,7 @@
 // QMAPS MODULE: SYSTEM ARCHITECTURE & LIVE FLOW AUDIT (LAZY-LOADED)
 // File: qmaps/js/system-architecture.js
 // Khusus NIK: 20210005 — Optimized (Single-Pass Scan & Zero-Rebuild Drag)
+// + Live Responsive Web Preview (Laptop / Tablet / Mobile)
 // =========================================================================
 (function () {
   window.__QMAPS_SYSTEM_ARCH_LOADED__ = true;
@@ -17,6 +18,12 @@
     backend: { color: '#10b981', label: 'Backend / Data',  col: 2, header: '3. BACKEND & DATA' },
     core:    { color: '#6366f1', label: 'Core Shell',      col: 3, header: '4. CORE SHELL' },
     module:  { color: '#475569', label: 'Menu / Module',   col: 4, header: '5. MENU & MODULES' }
+  };
+
+  const PREVIEW_SIZES = {
+    laptop: { w: 1280, h: 720 },
+    tablet: { w: 768,  h: 1024 },
+    mobile: { w: 390,  h: 844 }
   };
 
   const SECTION_HTML = `
@@ -38,6 +45,7 @@
           <div class="inline-flex border border-slate-300 rounded-xs overflow-hidden">
             <button type="button" id="specBtnList" onclick="window.toggleQmapsSpecMode('list')" class="px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 hover:bg-slate-50 cursor-pointer">☰ Audit List</button>
             <button type="button" id="specBtnGraph" onclick="window.toggleQmapsSpecMode('graph')" class="px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 border-l border-slate-300 cursor-pointer">◈ Graph view</button>
+            <button type="button" id="specBtnPreview" onclick="window.toggleQmapsSpecMode('preview')" class="px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 hover:bg-slate-50 border-l border-slate-300 cursor-pointer">🖥 Web Preview</button>
           </div>
           <button type="button" onclick="window.resetQmapsSpecGraph()" class="px-2.5 py-1 text-[10.5px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">↺ Reset &amp; Rescan</button>
         </div>
@@ -92,6 +100,27 @@
           </thead>
           <tbody id="qmapsSpecListBody"></tbody>
         </table>
+      </div>
+
+      <!-- Web Preview View (Laptop / Tablet / Mobile) -->
+      <div id="qmapsSpecPreviewWrap" class="hidden flex-1 flex-col bg-slate-200/80 overflow-hidden min-h-[540px]">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-300 shrink-0">
+          <div class="inline-flex border border-slate-300 rounded-xs overflow-hidden bg-white">
+            <button type="button" data-preview-dev="laptop" onclick="window.setQmapsPreviewDevice('laptop')" class="px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 border-l first:border-l-0 border-slate-300 cursor-pointer">💻 Laptop</button>
+            <button type="button" data-preview-dev="tablet" onclick="window.setQmapsPreviewDevice('tablet')" class="px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 border-l first:border-l-0 border-slate-300 hover:bg-slate-50 cursor-pointer">▤ Tablet</button>
+            <button type="button" data-preview-dev="mobile" onclick="window.setQmapsPreviewDevice('mobile')" class="px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 border-l first:border-l-0 border-slate-300 hover:bg-slate-50 cursor-pointer">▯ Mobile</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="specPreviewSizeLabel" class="text-[10px] font-mono font-bold text-slate-600 px-2 py-0.5 bg-white border border-slate-300 rounded-xs">1280 × 720</span>
+            <button type="button" onclick="window.rotateQmapsPreview()" class="px-2 py-1 text-[10.5px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">↻ Rotate</button>
+            <button type="button" onclick="window.reloadQmapsPreview()" class="px-2 py-1 text-[10.5px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">⟳ Reload</button>
+          </div>
+        </div>
+        <div class="flex-1 overflow-auto flex items-start justify-center p-4">
+          <div id="specPreviewFrameBox" class="bg-slate-900 rounded-lg shadow-2xl border-[6px] border-slate-800 overflow-hidden transition-all duration-300 shrink-0" style="width:1280px;height:720px;">
+            <iframe id="qmapsSpecPreviewIframe" class="w-full h-full bg-white border-0" title="Q-MAPS Web Preview"></iframe>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -161,6 +190,8 @@
   let specListenersBound = false;
   let domInjected = false;
   let auditTableDirty = true;
+  let previewDevice = 'laptop';
+  let previewRotated = false;
 
   function isCurrentUserAllowedForArch() {
     const nik = String((window.state && window.state.currentUser && window.state.currentUser.nik) || '').trim();
@@ -389,7 +420,6 @@
     const allNodes = Object.values(store.nodes);
     const cols = [[], [], [], [], []];
 
-    // Ambil PerformanceResourceTiming 1x untuk seluruh node
     let resourceEntries = [];
     try { resourceEntries = performance.getEntriesByType('resource') || []; } catch (_) {}
 
@@ -456,7 +486,6 @@
     return `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`;
   }
 
-  // Ringan: hanya update opacity & stroke tanpa rebuild DOM SVG
   function updateSpecHighlight() {
     specEdgeElList.forEach(({ edge, path }) => {
       const isActive = specActiveNodeId && (edge.from === specActiveNodeId || edge.to === specActiveNodeId);
@@ -477,7 +506,6 @@
     });
   }
 
-  // Ringan: hanya update transform node & path edge terkait saat drag
   function updateDraggedNodeGeometry(nodeId) {
     const entry = specNodeElMap.get(nodeId);
     if (!entry) return;
@@ -744,26 +772,79 @@
     rebuildAndRenderSpecGraph();
   };
 
+  window.setQmapsPreviewDevice = function (device) {
+    previewDevice = PREVIEW_SIZES[device] ? device : 'laptop';
+    previewRotated = false;
+    const base = PREVIEW_SIZES[previewDevice];
+    const box = document.getElementById('specPreviewFrameBox');
+    const lbl = document.getElementById('specPreviewSizeLabel');
+    if (box) {
+      box.style.width = `${base.w}px`;
+      box.style.height = `${base.h}px`;
+    }
+    if (lbl) lbl.textContent = `${base.w} × ${base.h}`;
+
+    document.querySelectorAll('[data-preview-dev]').forEach(btn => {
+      const active = btn.getAttribute('data-preview-dev') === previewDevice;
+      btn.className = active
+        ? 'px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 border-l first:border-l-0 border-slate-300 cursor-pointer'
+        : 'px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 border-l first:border-l-0 border-slate-300 hover:bg-slate-50 cursor-pointer';
+    });
+  };
+
+  window.rotateQmapsPreview = function () {
+    const base = PREVIEW_SIZES[previewDevice] || PREVIEW_SIZES.laptop;
+    previewRotated = !previewRotated;
+    const w = previewRotated ? base.h : base.w;
+    const h = previewRotated ? base.w : base.h;
+    const box = document.getElementById('specPreviewFrameBox');
+    const lbl = document.getElementById('specPreviewSizeLabel');
+    if (box) {
+      box.style.width = `${w}px`;
+      box.style.height = `${h}px`;
+    }
+    if (lbl) lbl.textContent = `${w} × ${h}`;
+  };
+
+  window.reloadQmapsPreview = function () {
+    const iframe = document.getElementById('qmapsSpecPreviewIframe');
+    if (iframe) iframe.src = window.location.origin + window.location.pathname + '?preview=1';
+  };
+
   window.toggleQmapsSpecMode = function (mode) {
     const gw = document.getElementById('qmapsSpecGraphWrap');
     const lw = document.getElementById('qmapsSpecListWrap');
+    const pw = document.getElementById('qmapsSpecPreviewWrap');
     const bg = document.getElementById('specBtnGraph');
     const bl = document.getElementById('specBtnList');
+    const bp = document.getElementById('specBtnPreview');
     if (!gw || !lw) return;
+
     const isGraph = mode === 'graph';
+    const isList = mode === 'list';
+    const isPreview = mode === 'preview';
+
     gw.classList.toggle('hidden', !isGraph);
-    lw.classList.toggle('hidden', isGraph);
-    if (!isGraph && auditTableDirty) renderAuditTable();
-    if (bg) {
-      bg.className = isGraph
-        ? 'px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 border-l border-slate-300 cursor-pointer'
-        : 'px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 hover:bg-slate-50 border-l border-slate-300 cursor-pointer';
+    lw.classList.toggle('hidden', !isList);
+    if (pw) {
+      pw.classList.toggle('hidden', !isPreview);
+      pw.classList.toggle('flex', isPreview);
     }
-    if (bl) {
-      bl.className = isGraph
-        ? 'px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 hover:bg-slate-50 cursor-pointer'
-        : 'px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 cursor-pointer';
+
+    if (isList && auditTableDirty) renderAuditTable();
+    if (isPreview) {
+      const iframe = document.getElementById('qmapsSpecPreviewIframe');
+      if (iframe && !iframe.getAttribute('src')) {
+        iframe.src = window.location.origin + window.location.pathname + '?preview=1';
+      }
     }
+
+    const activeCls = (border) => `px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 ${border ? 'border-l border-slate-300' : ''} cursor-pointer`;
+    const idleCls   = (border) => `px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 hover:bg-slate-50 ${border ? 'border-l border-slate-300' : ''} cursor-pointer`;
+
+    if (bl) bl.className = isList    ? activeCls(false) : idleCls(false);
+    if (bg) bg.className = isGraph   ? activeCls(true)  : idleCls(true);
+    if (bp) bp.className = isPreview ? activeCls(true)  : idleCls(true);
   };
 
   window.openSpecNodeConfig = function (node) {

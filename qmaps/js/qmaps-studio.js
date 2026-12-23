@@ -1,96 +1,146 @@
 // =========================================================================
-// QMAPS STUDIO — FULL APPSHEET-STYLE EDITOR (KHUSUS NIK 20210005)
+// QMAPS MASTER STUDIO — APPSHEET EDITOR + GITHUB IDE + CLOUDFLARE + APK DEPLOY
 // File: qmaps/js/qmaps-studio.js
+// Khusus NIK: 20210005
 // =========================================================================
 (function () {
   window.__QMAPS_STUDIO_LOADED__ = true;
 
   const ALLOWED_NIK = '20210005';
-  const STATE_KEY = 'qmaps_studio_state_v2';
+  const STATE_KEY = 'qmaps_studio_state_v4';
   const MENU_CFG_KEY = 'qmaps_live_menu_config_v1';
+  const GH_CFG_KEY = 'qmaps_studio_gh_cfg_v1';
+  const CF_CFG_KEY = 'qmaps_studio_cf_cfg_v1';
 
   const DEFAULT_STATE = {
     app: {
       name: 'qmaps-portal',
-      version: 'v2027.001',
-      description: 'Q-MAPS Portal 2027 Field Operation & Coverage System',
+      version: 'v2027.004',
+      description: 'Q-MAPS Portal 2027 Field Operation & Master Studio',
       logo: 'qmapsportal.png',
       deployed: true
     },
+    deploy: {
+      brandedEnabled: true,
+      android: {
+        appId: 'com.ktng.qmapsportal',
+        enabled: true,
+        versionNumber: 1,
+        versionName: '1.0.0',
+        apkUrl: 'https://ktng.asia/downloads/qmaps-portal-v1.apk',
+        aabUrl: 'https://ktng.asia/downloads/qmaps-portal-v1.aab',
+        webUrl: 'https://ktng.asia/',
+        lastBuiltAt: ''
+      },
+      ios: {
+        bundleId: '',
+        shortVersion: '1.0.0',
+        certFileName: '',
+        certPassword: '',
+        appStoreProfileName: '',
+        adHocProfileName: '',
+        locationDesc: 'Q-MAPS membutuhkan akses lokasi GPS untuk validasi titik presensi dan kunjungan outlet.',
+        cameraDesc: 'Q-MAPS membutuhkan akses kamera untuk verifikasi wajah dan dokumentasi outlet.',
+        galleryDesc: 'Q-MAPS membutuhkan akses galeri untuk mengunggah foto profil atau lampiran laporan.',
+        firebaseFileName: ''
+      }
+    },
     warnings: [
-      { id: 'w1', text: 'Table slice Search Callsheet has changed its list of columns', detail: 'Periksa kembali pemetaan kolom pada slice Cust/Callsheet di tab Data > Slices.' },
-      { id: 'w2', text: 'Module js/qmaps-studio.js menggunakan localStorage sementara', detail: 'Hubungkan ke endpoint Cloudflare D1 API bila siap produksi.' }
+      { id: 'w1', text: 'Studio schema disimpan di localStorage (qmaps_studio_state_v4)', detail: 'Gunakan Manage > Export / Reset untuk backup JSON berkala.' }
     ],
     tables: [
       {
         id: 'tbl_cust', name: 'Cust', source: 'Cloudflare D1', qualifier: 'customers', datasource: 'D1',
         access: { read: true, add: true, update: true, delete: false },
+        securityFilter: '[region] = USERREGION()',
         columns: [
-          { name: 'id', type: 'Text', key: true, label: false, required: true },
-          { name: 'outlet_name', type: 'Text', key: false, label: true, required: true },
-          { name: 'region', type: 'Enum', key: false, label: false, required: true },
-          { name: 'latlng', type: 'LatLong', key: false, label: false, required: false }
+          { name: 'id', type: 'Text', key: true, label: false, required: true, virtual: false, appFormula: '', initialValue: 'UNIQUEID()', showIf: 'TRUE', editableIf: 'FALSE', validIf: '' },
+          { name: 'outlet_name', type: 'Text', key: false, label: true, required: true, virtual: false, appFormula: '', initialValue: '', showIf: 'TRUE', editableIf: 'TRUE', validIf: 'LEN([outlet_name]) >= 3' },
+          { name: 'region', type: 'Enum', key: false, label: false, required: true, virtual: false, appFormula: '', initialValue: 'USERREGION()', showIf: 'TRUE', editableIf: 'TRUE', validIf: '' },
+          { name: 'channel', type: 'Enum', key: false, label: false, required: true, virtual: false, appFormula: '', initialValue: '"NON KPP"', showIf: 'TRUE', editableIf: 'TRUE', validIf: 'IN([channel], LIST("KPP", "NON KPP", "WS"))' },
+          { name: 'target_qty', type: 'Number', key: false, label: false, required: false, virtual: false, appFormula: '', initialValue: '10', showIf: 'TRUE', editableIf: 'TRUE', validIf: '[target_qty] >= 0' },
+          { name: 'latlng', type: 'LatLong', key: false, label: false, required: false, virtual: false, appFormula: '', initialValue: '', showIf: 'TRUE', editableIf: 'TRUE', validIf: '' },
+          { name: 'display_label', type: 'Text', key: false, label: false, required: false, virtual: true, appFormula: 'CONCATENATE([region], " - ", UPPER([outlet_name]))', initialValue: '', showIf: 'TRUE', editableIf: 'FALSE', validIf: '' }
         ]
       },
       {
         id: 'tbl_users', name: 'Users', source: 'Cloudflare D1', qualifier: 'users', datasource: 'D1',
         access: { read: true, add: true, update: true, delete: false },
+        securityFilter: 'TRUE',
         columns: [
-          { name: 'nik', type: 'Text', key: true, label: false, required: true },
-          { name: 'name', type: 'Text', key: false, label: true, required: true },
-          { name: 'position', type: 'Enum', key: false, label: false, required: true },
-          { name: 'face_descriptor', type: 'Text', key: false, label: false, required: false }
-        ]
-      },
-      {
-        id: 'tbl_visits', name: 'Visits', source: 'Cloudflare D1', qualifier: 'visits', datasource: 'D1',
-        access: { read: true, add: true, update: false, delete: false },
-        columns: [
-          { name: 'visit_id', type: 'Text', key: true, label: false, required: true },
-          { name: 'outlet_id', type: 'Ref', key: false, label: false, required: true },
-          { name: 'photo_url', type: 'Image', key: false, label: false, required: true },
-          { name: 'created_at', type: 'Date', key: false, label: true, required: true }
+          { name: 'nik', type: 'Text', key: true, label: false, required: true, virtual: false, appFormula: '', initialValue: '', showIf: 'TRUE', editableIf: 'FALSE', validIf: 'LEN([nik]) >= 6' },
+          { name: 'name', type: 'Text', key: false, label: true, required: true, virtual: false, appFormula: '', initialValue: '', showIf: 'TRUE', editableIf: 'TRUE', validIf: '' },
+          { name: 'position', type: 'Enum', key: false, label: false, required: true, virtual: false, appFormula: '', initialValue: '"SR"', showIf: 'TRUE', editableIf: 'USERROLE() = "ADMIN"', validIf: '' },
+          { name: 'region', type: 'Text', key: false, label: false, required: true, virtual: false, appFormula: '', initialValue: '', showIf: 'TRUE', editableIf: 'TRUE', validIf: '' },
+          { name: 'status', type: 'Enum', key: false, label: false, required: true, virtual: false, appFormula: '', initialValue: '"ACTIVE"', showIf: 'TRUE', editableIf: 'TRUE', validIf: 'IN([status], LIST("ACTIVE", "NON"))' }
         ]
       }
-    ],
-    quickTables: [
-      { name: 'link', source: 'routing' },
-      { name: 'Produk', source: 'Callsheet' },
-      { name: 'home', source: 'routing' },
-      { name: 'spin', source: 'routing' }
     ],
     slices: [
       { id: 'slc_kpp', name: 'Cust_KPP', sourceTable: 'Cust', filter: '[channel] = "KPP"' },
       { id: 'slc_active', name: 'Users_Active', sourceTable: 'Users', filter: '[status] = "ACTIVE"' }
     ],
     views: [
-      { id: 'vw_home', name: 'Home', data: 'Cust', type: 'dashboard', position: 'middle', interactive: true, showInPreview: true },
-      { id: 'vw_map', name: 'Coverage Maps', data: 'Cust', type: 'map', position: 'first', interactive: false, showInPreview: true },
-      { id: 'vw_cust', name: 'Cust_Detail', data: 'Cust', type: 'detail', position: 'ref', interactive: false, showInPreview: true },
-      { id: 'vw_form', name: 'Cust_Form', data: 'Cust', type: 'form', position: 'ref', interactive: false, showInPreview: true }
+      { id: 'vw_home', name: 'Home', data: 'Cust', type: 'dashboard', position: 'middle', interactive: true, showIf: 'TRUE' },
+      { id: 'vw_map', name: 'Coverage Maps', data: 'Cust', type: 'map', position: 'first', interactive: false, showIf: 'TRUE' }
     ],
     actions: [
-      { id: 'act_go_loc', name: 'GO TO LOCATION', table: 'Cust', type: 'External: go to a website', target: 'CONCATENATE("https://www.google.com/maps/dir/", [latlng])', position: 'Inline', column: 'latlng', launchExternal: false },
-      { id: 'act_call', name: 'Call Phone (Whatsapp)', table: 'Users', type: 'External: go to a website', target: 'CONCATENATE("https://wa.me/", [whatsapp])', position: 'Prominent', column: 'whatsapp', launchExternal: true },
-      { id: 'act_sync', name: 'Sync Data D1', table: 'Cust', type: 'App: sync app data', target: 'SYNC()', position: 'Primary', column: 'id', launchExternal: false }
+      { id: 'act_go_loc', name: 'GO TO LOCATION', table: 'Cust', type: 'External: go to a website', target: 'CONCATENATE("https://www.google.com/maps/dir/", [latlng])', condition: 'ISNOTBLANK([latlng])', position: 'Inline', column: 'latlng', launchExternal: false },
+      { id: 'act_sync', name: 'Sync Data D1', table: 'Cust', type: 'App: sync app data', target: 'SYNC()', condition: 'TRUE', position: 'Primary', column: 'id', launchExternal: false }
     ],
     bots: [
-      { id: 'bot_1', name: 'Daily Visit Summary', event: 'Schedule (Daily 18:00)', process: 'Generate Report', status: 'ON' }
+      { id: 'bot_1', name: 'Daily Visit Summary', event: 'Schedule (Daily 18:00)', condition: 'COUNT(Cust[id]) > 0', process: 'Generate Report', status: 'ON' }
     ],
-    security: {
-      requireSignIn: true,
-      dataIsPublic: false,
-      authorizedInsecure: false,
-      filterExpr: '[region] = USERREGION()'
-    },
-    intelligence: {
-      smartAssistant: false,
-      models: []
-    },
-    chatApp: {
-      enabled: false,
-      botName: 'Q-MAPS Assistant Bot'
-    }
+    security: { requireSignIn: true, dataIsPublic: false, authorizedInsecure: false }
+  };
+
+  const SAMPLE_FALLBACK = {
+    Cust: [
+      { id: 'C-001', outlet_name: 'Toko Sinar Jaya', region: 'BJM-1', channel: 'KPP', target_qty: 25, latlng: '-3.3186,114.5944' },
+      { id: 'C-002', outlet_name: 'Warung Berkah', region: 'BJM-1', channel: 'NON KPP', target_qty: 12, latlng: '-3.3241,114.6012' },
+      { id: 'C-003', outlet_name: 'Grosir Borneo', region: 'BJM-2', channel: 'WS', target_qty: 40, latlng: '-3.4420,114.8410' }
+    ],
+    Users: [
+      { nik: '20210005', name: 'Admin Q-MAPS', position: 'AREA MANAGER', region: 'ALL', status: 'ACTIVE' },
+      { nik: '20220112', name: 'Budi Santoso', position: 'SR', region: 'BJM-1', status: 'ACTIVE' }
+    ]
+  };
+
+  const FN_LIBRARY = {
+    'Yes/No': [
+      { sig: 'IF(cond, then, else)', tpl: 'IF([target_qty] >= 20, "HIGH", "NORMAL")' },
+      { sig: 'AND(c1, c2, ...)', tpl: 'AND([channel] = "KPP", [target_qty] >= 15)' },
+      { sig: 'OR(c1, c2, ...)', tpl: 'OR([channel] = "KPP", [channel] = "WS")' },
+      { sig: 'NOT(cond)', tpl: 'NOT([channel] = "NON KPP")' },
+      { sig: 'ISBLANK(val)', tpl: 'ISBLANK([latlng])' },
+      { sig: 'ISNOTBLANK(val)', tpl: 'ISNOTBLANK([latlng])' },
+      { sig: 'IN(val, list)', tpl: 'IN([channel], LIST("KPP", "WS"))' },
+      { sig: 'CONTAINS(text, sub)', tpl: 'CONTAINS(UPPER([outlet_name]), "TOKO")' }
+    ],
+    'Text': [
+      { sig: 'CONCATENATE(a, b, ...)', tpl: 'CONCATENATE([region], " - ", [outlet_name])' },
+      { sig: 'UPPER(text)', tpl: 'UPPER([outlet_name])' },
+      { sig: 'LOWER(text)', tpl: 'LOWER([outlet_name])' },
+      { sig: 'TRIM(text)', tpl: 'TRIM([outlet_name])' },
+      { sig: 'LEN(text)', tpl: 'LEN([outlet_name])' },
+      { sig: 'LEFT(text, n)', tpl: 'LEFT([id], 3)' },
+      { sig: 'RIGHT(text, n)', tpl: 'RIGHT([id], 3)' }
+    ],
+    'Lists & Data': [
+      { sig: 'LIST(a, b, ...)', tpl: 'LIST("KPP", "NON KPP", "WS")' },
+      { sig: 'SELECT(Table[Col], cond)', tpl: 'SELECT(Cust[outlet_name], [channel] = "KPP")' },
+      { sig: 'COUNT(list)', tpl: 'COUNT(SELECT(Cust[id], [channel] = "KPP"))' },
+      { sig: 'SUM(list)', tpl: 'SUM(Cust[target_qty])' },
+      { sig: 'AVERAGE(list)', tpl: 'AVERAGE(Cust[target_qty])' }
+    ],
+    'Time & User': [
+      { sig: 'USEREMAIL()', tpl: 'USEREMAIL()' },
+      { sig: 'USERREGION()', tpl: 'USERREGION()' },
+      { sig: 'USERROLE()', tpl: 'USERROLE()' },
+      { sig: 'TODAY()', tpl: 'TODAY()' },
+      { sig: 'NOW()', tpl: 'NOW()' },
+      { sig: 'UNIQUEID()', tpl: 'UNIQUEID()' }
+    ]
   };
 
   const PREVIEW_SIZES = {
@@ -99,72 +149,69 @@
     laptop: { w: 1280, h: 720 }
   };
 
-  let st = loadState();
-  let history = [JSON.stringify(st)];
-  let histIdx = 0;
-  let dirty = false;
-
-  let nav = 'info';             // home | info | data | ux | behavior | automation | chat | security | intelligence | manage
-  let subTab = 'dashboard';     // sub-tab dinamis per nav
-  let specMode = 'graph';       // list | graph
-  let selectedTableId = st.tables[0]?.id || null;
-  let selectedViewId = st.views[0]?.id || null;
-  let selectedActionId = st.actions[0]?.id || null;
-  let tableSearch = '';
-  let previewDev = 'mobile';
-  let previewRotated = false;
-  let previewFs = false;
-  let previewEditToggle = false;
-  let injected = false;
-
   const SUB_TABS = {
     home: [],
-    info: [
-      { id: 'dashboard', label: 'Dashboard' },
-      { id: 'properties', label: 'Properties' },
-      { id: 'errors', label: 'Errors' },
-      { id: 'spec', label: 'Spec' }
-    ],
-    data: [
-      { id: 'tables', label: 'Tables' },
-      { id: 'columns', label: 'Columns' },
-      { id: 'slices', label: 'Slices' },
-      { id: 'options', label: 'Options' }
-    ],
-    ux: [
-      { id: 'views', label: 'Views' },
-      { id: 'menu', label: 'Sidebar Menu' },
-      { id: 'brand', label: 'Brand' },
-      { id: 'format', label: 'Format Rules' }
-    ],
-    behavior: [
-      { id: 'actions', label: 'Actions' },
-      { id: 'offline', label: 'Offline/Sync' }
-    ],
-    automation: [
-      { id: 'bots', label: 'Bots' },
-      { id: 'events', label: 'Events' },
-      { id: 'processes', label: 'Processes' },
-      { id: 'tasks', label: 'Tasks' }
-    ],
-    chat: [{ id: 'setup', label: 'Setup' }],
-    security: [
-      { id: 'signin', label: 'Require Sign-In' },
-      { id: 'filters', label: 'Security Filters' },
-      { id: 'domain', label: 'Domain Authentication' },
-      { id: 'options', label: 'Options' }
-    ],
-    intelligence: [
-      { id: 'assistant', label: 'Smart Assistant' },
-      { id: 'models', label: 'Predictive Models' },
-      { id: 'ocr', label: 'OCR Models (Beta)' }
-    ],
+    info: [{ id: 'dashboard', label: 'Dashboard' }, { id: 'properties', label: 'Properties' }, { id: 'errors', label: 'Errors' }, { id: 'spec', label: 'Spec' }],
+    data: [{ id: 'tables', label: 'Tables' }, { id: 'columns', label: 'Columns' }, { id: 'slices', label: 'Slices' }],
+    ux: [{ id: 'views', label: 'Views' }, { id: 'menu', label: 'Sidebar Menu' }],
+    behavior: [{ id: 'actions', label: 'Actions' }],
+    automation: [{ id: 'bots', label: 'Bots' }],
+    security: [{ id: 'signin', label: 'Require Sign-In' }, { id: 'filters', label: 'Security Filters' }],
+    github: [{ id: 'editor', label: 'Code Editor' }, { id: 'settings', label: 'GitHub Config' }],
+    cloudflare: [{ id: 'd1', label: 'D1 SQL Console' }, { id: 'cache', label: 'Cache & Deploy' }, { id: 'settings', label: 'CF Config' }],
     manage: [
-      { id: 'deploy', label: 'Deploy' },
+      { id: 'deploy', label: 'Deploy / APK' },
       { id: 'versions', label: 'Versions' },
       { id: 'backup', label: 'Export / Reset' }
     ]
   };
+
+  let st = ensureDeployDefaults(loadJson(STATE_KEY, DEFAULT_STATE));
+  let ghCfg = loadJson(GH_CFG_KEY, { owner: '', repo: '', branch: 'main', token: '' });
+  let cfCfg = loadJson(CF_CFG_KEY, { accountId: '', zoneId: '', dbId: '', token: '', proxyUrl: '' });
+
+  let history = [JSON.stringify(st)];
+  let histIdx = 0;
+  let dirty = false;
+
+  let nav = 'manage';
+  let subTab = 'deploy';
+  let selectedTableId = st.tables[0]?.id || null;
+  let previewDev = 'mobile';
+  let previewRotated = false;
+  let previewFs = false;
+  let previewOpen = true;
+  let previewAsNik = '';
+  let injected = false;
+  let exprCtx = null;
+  let exprFnTab = 'Yes/No';
+
+  // GitHub state
+  let ghTree = [];
+  let ghFilter = '';
+  let ghCurrentPath = '';
+  let ghCurrentSha = '';
+  let ghOriginalContent = '';
+  let ghEditorContent = '';
+  let ghStatusMsg = 'Belum terhubung. Isi Repo & Token di tab GitHub Config lalu klik Connect.';
+  let ghLoading = false;
+
+  // Cloudflare state
+  let cfSql = 'SELECT name FROM sqlite_master WHERE type = "table" LIMIT 50;';
+  let cfResult = null;
+  let cfStatusMsg = 'Masukkan Account ID / Zone ID / D1 Database ID / Token (atau Proxy URL) di tab CF Config.';
+  let cfLoading = false;
+
+  // =========================================================================
+  // HELPERS
+  // =========================================================================
+  function ensureDeployDefaults(obj) {
+    if (!obj || typeof obj !== 'object') return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    if (!obj.deploy) obj.deploy = JSON.parse(JSON.stringify(DEFAULT_STATE.deploy));
+    if (!obj.deploy.android) obj.deploy.android = JSON.parse(JSON.stringify(DEFAULT_STATE.deploy.android));
+    if (!obj.deploy.ios) obj.deploy.ios = JSON.parse(JSON.stringify(DEFAULT_STATE.deploy.ios));
+    return obj;
+  }
 
   function isAllowed() {
     const nik = String((window.state && window.state.currentUser && window.state.currentUser.nik) || '').trim();
@@ -175,56 +222,24 @@
     } catch (_) { return false; }
   }
 
-  function loadState() {
+  function loadJson(key, fallback) {
     try {
-      const raw = localStorage.getItem(STATE_KEY);
+      const raw = localStorage.getItem(key);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.app && Array.isArray(parsed.tables)) return parsed;
+        if (parsed && typeof parsed === 'object') return parsed;
       }
     } catch (_) {}
-    return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    return JSON.parse(JSON.stringify(fallback));
   }
 
-  function pushChange() {
-    const snap = JSON.stringify(st);
-    history = history.slice(0, histIdx + 1);
-    history.push(snap);
-    if (history.length > 30) history.shift();
-    histIdx = history.length - 1;
-    dirty = true;
-    updateTopBarButtons();
+  function saveJson(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
   }
 
-  function saveStateNow() {
-    try { localStorage.setItem(STATE_KEY, JSON.stringify(st)); } catch (_) {}
-    dirty = false;
-    updateTopBarButtons();
-    notify('Semua perubahan Studio berhasil disimpan.', 'success');
-  }
-
-  function undo() {
-    if (histIdx <= 0) return;
-    histIdx--;
-    st = JSON.parse(history[histIdx]);
-    dirty = true;
-    renderAll();
-  }
-
-  function redo() {
-    if (histIdx >= history.length - 1) return;
-    histIdx++;
-    st = JSON.parse(history[histIdx]);
-    dirty = true;
-    renderAll();
-  }
-
-  function loadMenuCfg() {
-    try { return JSON.parse(localStorage.getItem(MENU_CFG_KEY) || '{}') || {}; } catch (_) { return {}; }
-  }
-
+  function loadMenuCfg() { return loadJson(MENU_CFG_KEY, {}); }
   function saveMenuCfg(cfg) {
-    try { localStorage.setItem(MENU_CFG_KEY, JSON.stringify(cfg)); } catch (_) {}
+    saveJson(MENU_CFG_KEY, cfg);
     if (typeof window.applyQmapsLiveMenuConfig === 'function') window.applyQmapsLiveMenuConfig();
   }
 
@@ -234,6 +249,45 @@
 
   function esc(str) {
     return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function base64ToUtf8(b64) {
+    const bin = atob(String(b64 || '').replace(/\s+/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function downloadTextFile(filename, content, mime = 'application/json') {
+    const b = new Blob([content], { type: mime });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+
+  function pushChange() {
+    history = history.slice(0, histIdx + 1);
+    history.push(JSON.stringify(st));
+    if (history.length > 30) history.shift();
+    histIdx = history.length - 1;
+    dirty = true;
+    updateTopBarButtons();
+  }
+
+  function saveStateNow() {
+    saveJson(STATE_KEY, st);
+    dirty = false;
+    updateTopBarButtons();
+    notify('Perubahan Studio disimpan ke localStorage.', 'success');
   }
 
   function updateTopBarButtons() {
@@ -250,25 +304,462 @@
     if (redoBtn) redoBtn.disabled = histIdx >= history.length - 1;
   }
 
+  // =========================================================================
+  // APPSHEET EXPRESSION ENGINE
+  // =========================================================================
+  function getUserContext() {
+    const cu = (window.state && window.state.currentUser) || {};
+    const targetNik = (previewAsNik || cu.nik || ALLOWED_NIK).trim();
+    const userRow = getTableRows('Users').find(u => String(u.nik) === targetNik);
+    return {
+      nik: targetNik,
+      email: `${targetNik}@ktng.asia`,
+      region: (userRow && userRow.region) || cu.region || 'BJM-1',
+      role: (userRow && userRow.position) || cu.position || 'ADMIN'
+    };
+  }
+
+  function getTableRows(tableName) {
+    const name = String(tableName || '').trim();
+    if (name.toLowerCase() === 'cust' && window.state && Array.isArray(window.state.outlets) && window.state.outlets.length > 0) {
+      return window.state.outlets.slice(0, 25).map((o, i) => ({
+        id: o.id || o.outlet_id || `C-${i + 1}`,
+        outlet_name: o.name || o.outlet_name || o.nama || `Outlet ${i + 1}`,
+        region: o.region || o.reg || 'BJM-1',
+        channel: o.channel || o.type || (o.isKpp ? 'KPP' : 'NON KPP'),
+        target_qty: Number(o.target_qty || o.qty || (10 + (i % 5) * 5)),
+        latlng: (o.lat && o.lng) ? `${o.lat},${o.lng}` : ''
+      }));
+    }
+    return SAMPLE_FALLBACK[name] || [{ id: 'R-001', name: 'Sample Row 1' }];
+  }
+
+  function splitTopLevelArgs(argStr) {
+    const out = [];
+    let cur = '', depth = 0, inStr = false, qChar = '';
+    for (let i = 0; i < argStr.length; i++) {
+      const ch = argStr[i];
+      if (inStr) {
+        cur += ch;
+        if (ch === qChar && argStr[i - 1] !== '\\') inStr = false;
+      } else {
+        if (ch === '"' || ch === "'") { inStr = true; qChar = ch; cur += ch; }
+        else if (ch === '(') { depth++; cur += ch; }
+        else if (ch === ')') { depth--; cur += ch; }
+        else if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; }
+        else cur += ch;
+      }
+    }
+    if (cur.trim() !== '') out.push(cur.trim());
+    return out;
+  }
+
+  function evalAppSheetCore(rawExpr, row, tableName) {
+    let expr = String(rawExpr || '').trim();
+    if (!expr) return '';
+    if (expr.startsWith('=')) expr = expr.slice(1).trim();
+    if (/^TRUE$/i.test(expr)) return true;
+    if (/^FALSE$/i.test(expr)) return false;
+    if (/^NULL$/i.test(expr)) return null;
+
+    if ((expr.startsWith('"') && expr.endsWith('"')) || (expr.startsWith("'") && expr.endsWith("'"))) {
+      let closedEarly = false;
+      for (let i = 1; i < expr.length - 1; i++) {
+        if (expr[i] === expr[0] && expr[i - 1] !== '\\') { closedEarly = true; break; }
+      }
+      if (!closedEarly) return expr.slice(1, -1).replace(/\\"/g, '"').replace(/\\'/g, "'");
+    }
+    if (/^-?\d+(\.\d+)?$/.test(expr)) return Number(expr);
+
+    if (expr.startsWith('(') && expr.endsWith(')')) {
+      let d = 0, wraps = true, inS = false, qc = '';
+      for (let i = 0; i < expr.length - 1; i++) {
+        const c = expr[i];
+        if (inS) { if (c === qc && expr[i - 1] !== '\\') inS = false; continue; }
+        if (c === '"' || c === "'") { inS = true; qc = c; continue; }
+        if (c === '(') d++; else if (c === ')') d--;
+        if (d === 0) { wraps = false; break; }
+      }
+      if (wraps) return evalAppSheetCore(expr.slice(1, -1), row, tableName);
+    }
+
+    const findOp = (ops) => {
+      let d = 0, inS = false, qc = '';
+      for (let i = expr.length - 1; i >= 0; i--) {
+        const c = expr[i];
+        if (inS) { if (c === qc && expr[i - 1] !== '\\') inS = false; continue; }
+        if (c === '"' || c === "'") { inS = true; qc = c; continue; }
+        if (c === ')') d++; else if (c === '(') d--;
+        if (d === 0) {
+          for (const op of ops) {
+            if (expr.slice(i - op.length + 1, i + 1) === op) return { idx: i - op.length + 1, op };
+          }
+        }
+      }
+      return null;
+    };
+
+    const cmp = findOp(['<>', '!=', '<=', '>=', '=', '<', '>']);
+    if (cmp) {
+      const L = evalAppSheetCore(expr.slice(0, cmp.idx), row, tableName);
+      const R = evalAppSheetCore(expr.slice(cmp.idx + cmp.op.length), row, tableName);
+      if (cmp.op === '=') return String(L ?? '').toLowerCase() === String(R ?? '').toLowerCase();
+      if (cmp.op === '<>' || cmp.op === '!=') return String(L ?? '').toLowerCase() !== String(R ?? '').toLowerCase();
+      if (cmp.op === '<') return Number(L) < Number(R);
+      if (cmp.op === '>') return Number(L) > Number(R);
+      if (cmp.op === '<=') return Number(L) <= Number(R);
+      if (cmp.op === '>=') return Number(L) >= Number(R);
+    }
+
+    const tc = expr.match(/^([A-Za-z_]\w*)\[([A-Za-z_]\w*)\]$/);
+    if (tc) return getTableRows(tc[1]).map(r => r[tc[2]]);
+
+    const cm = expr.match(/^\[([A-Za-z_]\w*)\]$/);
+    if (cm) return (row && cm[1] in row) ? row[cm[1]] : '';
+
+    const fm = expr.match(/^([A-Za-z_]\w*)\s*\(([\s\S]*)\)$/);
+    if (fm) {
+      const fn = fm[1].toUpperCase();
+      const args = splitTopLevelArgs(fm[2]);
+      const ev = (a) => evalAppSheetCore(a, row, tableName);
+      const u = getUserContext();
+      switch (fn) {
+        case 'USEREMAIL': return u.email;
+        case 'USERREGION': return u.region;
+        case 'USERROLE': return u.role;
+        case 'TODAY': return new Date().toISOString().slice(0, 10);
+        case 'NOW': return new Date().toISOString().replace('T', ' ').slice(0, 19);
+        case 'UNIQUEID': return Math.random().toString(16).slice(2, 10);
+        case 'CONCATENATE': return args.map(a => String(ev(a) ?? '')).join('');
+        case 'UPPER': return String(ev(args[0]) ?? '').toUpperCase();
+        case 'LOWER': return String(ev(args[0]) ?? '').toLowerCase();
+        case 'TRIM': return String(ev(args[0]) ?? '').trim();
+        case 'LEN': return String(ev(args[0]) ?? '').length;
+        case 'LEFT': return String(ev(args[0]) ?? '').slice(0, Number(ev(args[1]) || 0));
+        case 'RIGHT': { const s = String(ev(args[0]) ?? ''); return s.slice(Math.max(0, s.length - Number(ev(args[1]) || 0))); }
+        case 'CONTAINS': return String(ev(args[0]) ?? '').toLowerCase().includes(String(ev(args[1]) ?? '').toLowerCase());
+        case 'ISBLANK': { const v = ev(args[0]); return v === '' || v === null || v === undefined; }
+        case 'ISNOTBLANK': { const v = ev(args[0]); return !(v === '' || v === null || v === undefined); }
+        case 'NOT': return !Boolean(ev(args[0]));
+        case 'AND': return args.every(a => Boolean(ev(a)));
+        case 'OR': return args.some(a => Boolean(ev(a)));
+        case 'IF': return Boolean(ev(args[0])) ? ev(args[1]) : ev(args[2]);
+        case 'LIST': return args.map(ev);
+        case 'IN': {
+          const val = String(ev(args[0]) ?? '').toLowerCase();
+          const list = ev(args[1]);
+          return Array.isArray(list) && list.map(x => String(x ?? '').toLowerCase()).includes(val);
+        }
+        case 'SELECT': {
+          const m = String(args[0] || '').match(/^([A-Za-z_]\w*)\[([A-Za-z_]\w*)\]$/);
+          if (!m) throw new Error('Format SELECT: Table[Column], kondisi');
+          return getTableRows(m[1]).filter(r => Boolean(evalAppSheetCore(args[1] || 'TRUE', r, m[1]))).map(r => r[m[2]]);
+        }
+        case 'COUNT': { const l = ev(args[0]); return Array.isArray(l) ? l.length : 0; }
+        case 'SUM': { const l = ev(args[0]); return Array.isArray(l) ? l.reduce((s, n) => s + (Number(n) || 0), 0) : 0; }
+        case 'AVERAGE': { const l = ev(args[0]); return (Array.isArray(l) && l.length) ? (l.reduce((s, n) => s + (Number(n) || 0), 0) / l.length).toFixed(2) : 0; }
+        case 'SYNC': return 'SYNC_TRIGGERED';
+        default: throw new Error(`Fungsi tidak dikenal: ${fn}()`);
+      }
+    }
+    throw new Error(`Sintaks tidak dikenal: "${expr}"`);
+  }
+
+  function evalFormula(expr, row, tableName) {
+    try {
+      const value = evalAppSheetCore(expr, row, tableName);
+      const type = Array.isArray(value) ? 'List' : typeof value === 'boolean' ? 'Yes/No' : typeof value === 'number' ? 'Number' : 'Text';
+      return { ok: true, value, type };
+    } catch (e) {
+      return { ok: false, error: e.message || String(e), type: 'Error' };
+    }
+  }
+
+  // =========================================================================
+  // APK / BRANDED APPS GENERATOR HELPERS
+  // =========================================================================
+  function buildCapacitorConfig() {
+    const a = st.deploy.android;
+    return JSON.stringify({
+      appId: a.appId || 'com.ktng.qmapsportal',
+      appName: st.app.name || 'Q-MAPS Portal',
+      webDir: 'www',
+      server: {
+        url: a.webUrl || 'https://ktng.asia/',
+        cleartext: false
+      },
+      android: {
+        buildOptions: {
+          releaseType: 'APK'
+        }
+      }
+    }, null, 2);
+  }
+
+  function buildPwaManifest() {
+    return JSON.stringify({
+      name: st.app.name || 'Q-MAPS PORTAL 2027',
+      short_name: 'Q-MAPS',
+      start_url: '/',
+      display: 'fullscreen',
+      orientation: 'portrait',
+      background_color: '#020817',
+      theme_color: '#1E3A5F',
+      icons: [
+        { src: st.app.logo || 'qmapsportal.png', sizes: '192x192', type: 'image/png' },
+        { src: st.app.logo || 'qmapsportal.png', sizes: '512x512', type: 'image/png' }
+      ]
+    }, null, 2);
+  }
+
+  function buildGithubApkWorkflowYaml() {
+    const a = st.deploy.android;
+    return `name: Build Q-MAPS Android APK
+on:
+  workflow_dispatch:
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Initialize Capacitor Android Project
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "${st.app.name || 'Q-MAPS Portal'}" "${a.appId || 'com.ktng.qmapsportal'}" --web-dir=.
+          npx cap add android
+          npx cap sync android
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qmaps-portal-v${a.versionNumber || 1}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+`;
+  }
+
+  async function ghPutRawFile(path, content, message) {
+    if (!ghCfg.owner || !ghCfg.repo || !ghCfg.token) {
+      throw new Error('Konfigurasi GitHub (Owner, Repo, PAT) belum diisi di menu GitHub IDE > GitHub Config.');
+    }
+    const encPath = path.split('/').map(encodeURIComponent).join('/');
+    const url = `https://api.github.com/repos/${encodeURIComponent(ghCfg.owner)}/${encodeURIComponent(ghCfg.repo)}/contents/${encPath}`;
+    let sha = '';
+    try {
+      const checkRes = await fetch(`${url}?ref=${encodeURIComponent(ghCfg.branch || 'main')}`, { headers: ghHeaders(), cache: 'no-store' });
+      if (checkRes.ok) {
+        const checkData = await checkRes.json();
+        sha = checkData.sha || '';
+      }
+    } catch (_) {}
+
+    const body = { message, content: utf8ToBase64(content), branch: ghCfg.branch || 'main' };
+    if (sha) body.sha = sha;
+    const res = await fetch(url, {
+      method: 'PUT',
+      headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+    return data;
+  }
+
+  // =========================================================================
+  // GITHUB REST API CLIENT
+  // =========================================================================
+  function ghHeaders() {
+    const h = { Accept: 'application/vnd.github+json' };
+    if (ghCfg.token) h.Authorization = `Bearer ${ghCfg.token.trim()}`;
+    return h;
+  }
+
+  async function ghLoadTree() {
+    if (!ghCfg.owner || !ghCfg.repo) {
+      notify('Isi Owner dan Repository terlebih dahulu di GitHub Config.', 'warning');
+      subTab = 'settings'; renderAll(); return;
+    }
+    ghLoading = true; ghStatusMsg = 'Memuat struktur file dari GitHub...'; renderContent();
+    try {
+      const branch = encodeURIComponent(ghCfg.branch || 'main');
+      const url = `https://api.github.com/repos/${encodeURIComponent(ghCfg.owner)}/${encodeURIComponent(ghCfg.repo)}/git/trees/${branch}?recursive=1`;
+      const res = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+      ghTree = (data.tree || []).filter(it => it.type === 'blob').sort((a, b) => a.path.localeCompare(b.path));
+      ghStatusMsg = `Terhubung: ${ghCfg.owner}/${ghCfg.repo} (${ghCfg.branch}) — ${ghTree.length} file.`;
+      notify(`Berhasil memuat ${ghTree.length} file dari GitHub.`);
+    } catch (e) {
+      ghStatusMsg = `Gagal konek GitHub: ${e.message}`;
+      notify(ghStatusMsg, 'error');
+    } finally {
+      ghLoading = false; renderContent();
+    }
+  }
+
+  async function ghOpenFile(path) {
+    ghLoading = true; ghStatusMsg = `Membuka ${path}...`; renderContent();
+    try {
+      const branch = encodeURIComponent(ghCfg.branch || 'main');
+      const encPath = path.split('/').map(encodeURIComponent).join('/');
+      const url = `https://api.github.com/repos/${encodeURIComponent(ghCfg.owner)}/${encodeURIComponent(ghCfg.repo)}/contents/${encPath}?ref=${branch}`;
+      const res = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+      ghCurrentPath = path;
+      ghCurrentSha = data.sha || '';
+      ghOriginalContent = data.encoding === 'base64' ? base64ToUtf8(data.content) : (data.content || '');
+      ghEditorContent = ghOriginalContent;
+      ghStatusMsg = `Dibuka: ${path} (${data.size} bytes)`;
+    } catch (e) {
+      ghStatusMsg = `Gagal membuka file: ${e.message}`;
+      notify(ghStatusMsg, 'error');
+    } finally {
+      ghLoading = false; renderContent();
+    }
+  }
+
+  async function ghCommitFile() {
+    if (!ghCurrentPath) return notify('Pilih file terlebih dahulu.', 'warning');
+    if (!ghCfg.token) return notify('Personal Access Token (PAT) wajib diisi untuk Commit & Push.', 'warning');
+    const msg = (document.getElementById('ghCommitMsg')?.value || '').trim() || `Update ${ghCurrentPath} via Q-MAPS Master Studio`;
+    const ta = document.getElementById('ghCodeTextarea');
+    if (ta) ghEditorContent = ta.value;
+    ghLoading = true; ghStatusMsg = `Menyimpan & push ${ghCurrentPath}...`; renderContent();
+    try {
+      const data = await ghPutRawFile(ghCurrentPath, ghEditorContent, msg);
+      ghCurrentSha = data.content?.sha || ghCurrentSha;
+      ghOriginalContent = ghEditorContent;
+      ghStatusMsg = `✓ Push sukses ke branch ${ghCfg.branch}: ${ghCurrentPath}`;
+      notify('Commit & Push ke GitHub berhasil!', 'success');
+      if (!ghTree.some(f => f.path === ghCurrentPath)) {
+        ghTree.push({ path: ghCurrentPath, type: 'blob' });
+        ghTree.sort((a, b) => a.path.localeCompare(b.path));
+      }
+    } catch (e) {
+      ghStatusMsg = `✕ Gagal push: ${e.message}`;
+      notify(ghStatusMsg, 'error');
+    } finally {
+      ghLoading = false; renderContent();
+    }
+  }
+
+  async function ghDeleteFile() {
+    if (!ghCurrentPath || !ghCurrentSha) return notify('Pilih file yang ada di repo.', 'warning');
+    if (!ghCfg.token) return notify('PAT wajib diisi untuk menghapus file.', 'warning');
+    if (!confirm(`Hapus file "${ghCurrentPath}" secara permanen dari GitHub branch ${ghCfg.branch}?`)) return;
+    ghLoading = true;
+    try {
+      const encPath = ghCurrentPath.split('/').map(encodeURIComponent).join('/');
+      const url = `https://api.github.com/repos/${encodeURIComponent(ghCfg.owner)}/${encodeURIComponent(ghCfg.repo)}/contents/${encPath}`;
+      const res = await fetch(url, {
+        method: 'DELETE',
+        headers: { ...ghHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: `Delete ${ghCurrentPath} via Q-MAPS Master Studio`, sha: ghCurrentSha, branch: ghCfg.branch || 'main' })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+      ghTree = ghTree.filter(f => f.path !== ghCurrentPath);
+      ghStatusMsg = `✓ File dihapus: ${ghCurrentPath}`;
+      ghCurrentPath = ''; ghCurrentSha = ''; ghEditorContent = ''; ghOriginalContent = '';
+      notify('File dihapus dari GitHub.', 'info');
+    } catch (e) {
+      ghStatusMsg = `✕ Gagal hapus: ${e.message}`;
+      notify(ghStatusMsg, 'error');
+    } finally {
+      ghLoading = false; renderContent();
+    }
+  }
+
+  // =========================================================================
+  // CLOUDFLARE REST API CLIENT
+  // =========================================================================
+  async function cfFetch(apiPath, method = 'GET', bodyObj = null) {
+    const base = (cfCfg.proxyUrl || '').trim();
+    const targetUrl = base
+      ? `${base.replace(/\/+$/, '')}${apiPath}`
+      : `https://api.cloudflare.com/client/v4${apiPath}`;
+    const headers = { 'Content-Type': 'application/json' };
+    if (cfCfg.token) headers.Authorization = `Bearer ${cfCfg.token.trim()}`;
+    const res = await fetch(targetUrl, { method, headers, body: bodyObj ? JSON.stringify(bodyObj) : undefined });
+    const json = await res.json();
+    if (!res.ok || json.success === false) {
+      const errMsg = (json.errors && json.errors[0] && json.errors[0].message) || json.error || `HTTP ${res.status}`;
+      throw new Error(errMsg);
+    }
+    return json;
+  }
+
+  async function cfRunD1Query() {
+    const ta = document.getElementById('cfSqlTextarea');
+    if (ta) cfSql = ta.value;
+    if (!cfCfg.accountId || !cfCfg.dbId) {
+      notify('Isi Account ID & D1 Database ID di tab CF Config.', 'warning');
+      subTab = 'settings'; renderAll(); return;
+    }
+    cfLoading = true; cfStatusMsg = 'Menjalankan query D1...'; renderContent();
+    try {
+      const data = await cfFetch(`/accounts/${encodeURIComponent(cfCfg.accountId)}/d1/database/${encodeURIComponent(cfCfg.dbId)}/query`, 'POST', { sql: cfSql });
+      cfResult = data.result?.[0]?.results || [];
+      cfStatusMsg = `✓ Query sukses: ${cfResult.length} baris dikembalikan.`;
+      notify(cfStatusMsg, 'success');
+    } catch (e) {
+      cfResult = null;
+      cfStatusMsg = `✕ Error D1: ${e.message}`;
+      notify('Gagal menjalankan query D1.', 'error');
+    } finally {
+      cfLoading = false; renderContent();
+    }
+  }
+
+  async function cfPurgeCache() {
+    if (!cfCfg.zoneId) {
+      notify('Isi Zone ID di tab CF Config.', 'warning');
+      subTab = 'settings'; renderAll(); return;
+    }
+    if (!confirm('Purge semua cache Cloudflare untuk zone ini?')) return;
+    cfLoading = true; cfStatusMsg = 'Membersihkan cache Cloudflare...'; renderContent();
+    try {
+      await cfFetch(`/zones/${encodeURIComponent(cfCfg.zoneId)}/purge_cache`, 'POST', { purge_everything: true });
+      cfStatusMsg = '✓ Cache Cloudflare berhasil dibersihkan.';
+      notify(cfStatusMsg, 'success');
+    } catch (e) {
+      cfStatusMsg = `✕ Gagal purge cache: ${e.message}`;
+      notify(cfStatusMsg, 'error');
+    } finally {
+      cfLoading = false; renderContent();
+    }
+  }
+
+  // =========================================================================
+  // SHELL HTML
+  // =========================================================================
   const SHELL_HTML = `
   <section id="tab-qmaps-studio" class="hidden flex-1 flex-col min-w-0 min-h-0 bg-white overflow-hidden font-sans text-slate-800">
-    <!-- TOP HEADER ALA APPSHEET -->
     <header class="h-12 px-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 select-none">
       <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-7 h-7 rounded bg-[#1a73e8] text-white flex items-center justify-center font-black text-sm shrink-0">7</div>
-        <span id="asTopAppName" class="text-[14px] font-semibold text-slate-700 truncate">qmaps-portal</span>
+        <div class="w-7 h-7 rounded bg-[#1a73e8] text-white flex items-center justify-center font-black text-sm shrink-0">Q</div>
+        <span id="asTopAppName" class="text-[14px] font-semibold text-slate-700 truncate">Q-MAPS Master Studio</span>
+        <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 text-[9.5px] font-mono font-bold">GITHUB • CLOUDFLARE • APK</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <button id="asUndoBtn" type="button" onclick="window.__asUndo()" title="Undo" class="w-8 h-8 rounded hover:bg-slate-100 text-slate-600 disabled:opacity-35 cursor-pointer flex items-center justify-center">↶</button>
-        <button id="asRedoBtn" type="button" onclick="window.__asRedo()" title="Redo" class="w-8 h-8 rounded hover:bg-slate-100 text-slate-600 disabled:opacity-35 cursor-pointer flex items-center justify-center">↷</button>
+        <button id="asUndoBtn" type="button" onclick="window.__asUndo()" title="Undo" class="w-8 h-8 rounded hover:bg-slate-100 text-slate-600 disabled:opacity-35 cursor-pointer">↶</button>
+        <button id="asRedoBtn" type="button" onclick="window.__asRedo()" title="Redo" class="w-8 h-8 rounded hover:bg-slate-100 text-slate-600 disabled:opacity-35 cursor-pointer">↷</button>
         <button id="asSaveBtn" type="button" onclick="window.__asSave()" disabled class="px-4 py-1.5 rounded text-[11px] font-bold tracking-wider bg-slate-200 text-slate-400 cursor-not-allowed">SAVE</button>
-        <button type="button" onclick="window.switchTab && window.switchTab('utama')" title="Kembali ke Portal" class="ml-1 w-8 h-8 rounded-full bg-[#1a73e8] text-white text-xs font-bold cursor-pointer flex items-center justify-center">R</button>
+        <button type="button" onclick="window.switchTab && window.switchTab('utama')" title="Kembali ke Portal" class="ml-1 w-8 h-8 rounded-full bg-[#1a73e8] text-white text-xs font-bold cursor-pointer">R</button>
       </div>
     </header>
 
-    <!-- 3-COLUMN WORKSPACE -->
     <div class="flex flex-1 min-h-0 overflow-hidden">
-      <!-- 1. LEFT SIDEBAR -->
       <aside class="w-44 shrink-0 bg-white border-r border-slate-200 flex flex-col py-2.5 select-none overflow-y-auto">
         <div class="px-3 mb-2.5">
           <button type="button" id="asDeployPill" onclick="window.__asToggleDeploy()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-emerald-300 bg-emerald-50 text-emerald-700 cursor-pointer">
@@ -276,75 +767,93 @@
             <span id="asDeployLabel">Deployed</span>
           </button>
         </div>
-
         <nav id="asSideNav" class="space-y-0.5 px-1.5 text-[12px] font-medium text-slate-600"></nav>
       </aside>
 
-      <!-- 2. CENTER EDITOR -->
       <div class="flex-1 flex flex-col min-w-0 bg-white overflow-hidden">
         <div id="asSubTabs" class="flex items-center gap-1 px-4 border-b border-slate-200 bg-white shrink-0 h-11 text-[12px] font-semibold overflow-x-auto"></div>
-        <div id="asContent" class="flex-1 overflow-auto p-5 bg-white"></div>
+        <div id="asContent" class="flex-1 overflow-auto p-4 bg-white"></div>
       </div>
 
-      <!-- 3. RIGHT CONTEXT PANE (LIVE PREVIEW / SETTINGS / OVERVIEW) -->
-      <aside id="asRightPane" class="w-[390px] max-w-[42vw] shrink-0 border-l border-slate-200 bg-[#f8f9fa] flex flex-col overflow-hidden"></aside>
+      <div class="relative w-0 shrink-0 z-20 flex items-center">
+        <button id="asPrevToggleHandle" type="button" onclick="window.__asTogglePrevPane()" title="Sembunyikan / Tampilkan Preview"
+          class="absolute -left-3.5 w-3.5 h-12 bg-white hover:bg-[#e8f0fe] border border-slate-300 border-r-0 rounded-l flex items-center justify-center text-[10px] text-slate-500 hover:text-[#1a73e8] shadow-xs cursor-pointer select-none">▸</button>
+      </div>
+
+      <aside id="asRightPane" class="w-[350px] shrink-0 border-l border-slate-200 bg-[#f8f9fa] flex flex-col overflow-hidden transition-all duration-200"></aside>
     </div>
   </section>
 
-  <!-- Modal New Table -->
-  <div id="asTableModal" class="hidden fixed inset-0 z-[1600] bg-slate-950/45 flex items-center justify-center p-4">
-    <div class="w-full max-w-[380px] bg-white rounded-lg border border-slate-300 shadow-2xl overflow-hidden text-[12px]">
-      <div class="px-4 py-2.5 bg-[#1a73e8] text-white flex items-center justify-between font-bold">
-        <span>New Table</span>
-        <button type="button" onclick="document.getElementById('asTableModal').classList.add('hidden')" class="cursor-pointer">✕</button>
-      </div>
-      <div class="p-4 space-y-3">
+  <!-- EXPRESSION ASSISTANT MODAL -->
+  <div id="asExprModal" class="hidden fixed inset-0 z-[1800] bg-slate-950/50 flex items-center justify-center p-4">
+    <div class="w-full max-w-[760px] max-h-[88vh] bg-white rounded-lg border border-slate-300 shadow-2xl flex flex-col overflow-hidden text-[12px]">
+      <div class="px-4 py-2.5 bg-[#f8f9fa] border-b border-slate-200 flex items-center justify-between">
         <div>
-          <label class="block font-bold text-slate-700 mb-1">Table Name</label>
-          <input id="asTblName" type="text" class="w-full px-2.5 py-1.5 border border-slate-300 rounded" placeholder="mis. Promo_Outlet" />
+          <div class="font-bold text-slate-800 text-[13px]">Expression Assistant — <span id="asExprTitle" class="text-[#1a73e8]">Formula</span></div>
+          <div id="asExprTableHint" class="text-[10.5px] text-slate-500">Table: Cust</div>
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Source</label>
-            <input id="asTblSource" type="text" class="w-full px-2.5 py-1.5 border border-slate-300 rounded" value="Cloudflare D1" />
+        <button type="button" onclick="window.__asCloseExpr()" class="w-7 h-7 rounded hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="p-4 flex-1 overflow-auto space-y-3">
+        <textarea id="asExprInput" rows="3" oninput="window.__asValidateExpr()" class="w-full px-3 py-2 border border-slate-300 rounded font-mono text-[12.5px] text-[#1967d2] bg-slate-50 focus:bg-white"></textarea>
+        <div id="asExprStatus" class="px-3 py-2 rounded text-[11.5px] font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700">✓ Valid expression</div>
+        <div id="asExprTestOut" class="hidden border border-slate-200 rounded bg-slate-50 p-3 space-y-1 max-h-40 overflow-auto"></div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="border border-slate-200 rounded overflow-hidden">
+            <div id="asExprFnTabs" class="flex bg-slate-50 border-b border-slate-200 text-[10.5px] font-bold overflow-x-auto"></div>
+            <div id="asExprFnList" class="p-2 max-h-40 overflow-auto space-y-1"></div>
           </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Qualifier</label>
-            <input id="asTblQual" type="text" class="w-full px-2.5 py-1.5 border border-slate-300 rounded" placeholder="nama_tabel" />
+          <div class="border border-slate-200 rounded overflow-hidden">
+            <div class="px-3 py-1.5 bg-slate-50 border-b border-slate-200 text-[10.5px] font-bold text-slate-600">Insert Column</div>
+            <div id="asExprColList" class="p-2 max-h-40 overflow-auto flex flex-wrap gap-1.5"></div>
           </div>
         </div>
-        <div class="pt-2 border-t border-slate-200 flex justify-end gap-2">
-          <button type="button" onclick="document.getElementById('asTableModal').classList.add('hidden')" class="px-3 py-1.5 rounded bg-slate-100 text-slate-700 font-bold cursor-pointer">Cancel</button>
-          <button type="button" onclick="window.__asCreateTable()" class="px-4 py-1.5 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">Add Table</button>
+      </div>
+      <div class="px-4 py-2.5 bg-[#f8f9fa] border-t border-slate-200 flex items-center justify-between">
+        <button type="button" onclick="window.__asTestExpr()" class="px-3.5 py-1.5 rounded border border-slate-300 bg-white text-[#1a73e8] font-bold cursor-pointer">▶ Test</button>
+        <div class="flex gap-2">
+          <button type="button" onclick="window.__asCloseExpr()" class="px-3.5 py-1.5 rounded bg-slate-100 text-slate-700 font-bold cursor-pointer">Cancel</button>
+          <button type="button" onclick="window.__asSaveExpr()" class="px-4 py-1.5 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">Save</button>
         </div>
       </div>
     </div>
   </div>
   `;
 
+  function exprInputChip(val, handlerJs, placeholder = 'TRUE') {
+    const hasVal = String(val || '').trim().length > 0;
+    return `<div class="flex items-center border border-slate-300 rounded bg-white overflow-hidden">
+      <button type="button" onclick="${handlerJs}" class="px-2 py-1 bg-slate-50 hover:bg-[#e8f0fe] text-[#1a73e8] font-mono font-black border-r border-slate-300 cursor-pointer">=</button>
+      <input type="text" value="${esc(val || '')}" placeholder="${esc(placeholder)}" readonly onclick="${handlerJs}" class="w-full px-2 py-1 text-[11px] font-mono ${hasVal ? 'text-[#1967d2]' : 'text-slate-400'} bg-white cursor-pointer truncate" />
+    </div>`;
+  }
+
+  // =========================================================================
+  // RENDERERS
+  // =========================================================================
   function renderSideNav() {
     const navEl = document.getElementById('asSideNav');
     if (!navEl) return;
-    const warnDot = st.warnings.length > 0 ? '<span class="ml-1.5 w-2 h-2 rounded-full bg-amber-400 inline-block"></span>' : '';
     const items = [
       { id: 'home', icon: '⌂', label: 'Home' },
-      { id: 'info', icon: 'ⓘ', label: 'Info', extra: warnDot },
+      { id: 'info', icon: 'ⓘ', label: 'Info' },
       { id: 'data', icon: '🗄', label: 'Data' },
       { id: 'ux', icon: '▤', label: 'UX' },
       { id: 'behavior', icon: '⇄', label: 'Behavior' },
       { id: 'automation', icon: '🤖', label: 'Automation' },
-      { id: 'chat', icon: '💬', label: 'Chat apps' },
       { id: 'security', icon: '🛡', label: 'Security' },
-      { id: 'intelligence', icon: '💡', label: 'Intelligence' },
       { sep: true },
-      { id: 'manage', icon: '⚙', label: 'Manage' }
+      { id: 'github', icon: '🐙', label: 'GitHub IDE' },
+      { id: 'cloudflare', icon: '☁', label: 'Cloudflare' },
+      { sep: true },
+      { id: 'manage', icon: '⚙', label: 'Manage (APK)' }
     ];
     navEl.innerHTML = items.map(it => {
       if (it.sep) return '<div class="my-2 border-t border-slate-200"></div>';
       const active = nav === it.id;
       return `<button type="button" onclick="window.__asNav('${it.id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-full text-left cursor-pointer transition ${active ? 'bg-[#e8f0fe] text-[#1967d2] font-semibold' : 'hover:bg-slate-100 text-slate-600'}">
         <span class="w-4 text-center text-[13px]">${it.icon}</span>
-        <span class="truncate flex-1">${it.label}${it.extra || ''}</span>
+        <span class="truncate flex-1">${it.label}</span>
       </button>`;
     }).join('');
   }
@@ -353,59 +862,52 @@
     const el = document.getElementById('asSubTabs');
     if (!el) return;
     const tabs = SUB_TABS[nav] || [];
-    if (tabs.length === 0) {
-      el.innerHTML = `<span class="text-slate-600 font-semibold capitalize">${nav}</span>`;
+    el.innerHTML = tabs.length
+      ? tabs.map(t => `<button type="button" onclick="window.__asSub('${t.id}')" class="h-full px-3 border-b-2 transition cursor-pointer whitespace-nowrap ${subTab === t.id ? 'border-[#1a73e8] text-[#1a73e8]' : 'border-transparent text-slate-500 hover:text-slate-800'}">${t.label}</button>`).join('')
+      : `<span class="text-slate-600 font-semibold capitalize">${nav}</span>`;
+  }
+
+  function fitPreviewIframe() {
+    const stage = document.getElementById('asPrevStage');
+    const scaler = document.getElementById('asPrevScaler');
+    const meta = document.getElementById('asPrevScaleLabel');
+    if (!stage || !scaler) return;
+    const base = PREVIEW_SIZES[previewDev] || PREVIEW_SIZES.mobile;
+    const targetW = previewRotated ? base.h : base.w;
+    const targetH = previewRotated ? base.w : base.h;
+    if (previewFs && previewDev === 'laptop') {
+      scaler.style.width = '100%';
+      scaler.style.height = '100%';
+      scaler.style.transform = 'none';
+      if (meta) meta.textContent = '100%';
       return;
     }
-    el.innerHTML = tabs.map(t => {
-      const act = subTab === t.id;
-      return `<button type="button" onclick="window.__asSub('${t.id}')" class="h-full px-3 border-b-2 transition cursor-pointer whitespace-nowrap ${act ? 'border-[#1a73e8] text-[#1a73e8]' : 'border-transparent text-slate-500 hover:text-slate-800'}">${t.label}${t.id === 'errors' && st.warnings.length ? ` <span class="ml-1 w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span>` : ''}</button>`;
-    }).join('');
+    const scale = Math.min(Math.max(120, stage.clientWidth - 20) / targetW, Math.max(120, stage.clientHeight - 20) / targetH, 1);
+    scaler.style.width = `${targetW}px`;
+    scaler.style.height = `${targetH}px`;
+    scaler.style.transform = `scale(${scale.toFixed(4)})`;
+    scaler.style.transformOrigin = 'top center';
+    if (meta) meta.textContent = `${Math.round(scale * 100)}%`;
   }
 
   function renderRightPane() {
     const pane = document.getElementById('asRightPane');
+    const handle = document.getElementById('asPrevToggleHandle');
     if (!pane) return;
-
-    if (nav === 'automation') {
-      pane.innerHTML = `
-        <div class="flex items-center justify-between px-3 py-2 bg-white border-b border-slate-200 text-slate-500">
-          <div class="flex items-center gap-2 text-xs font-semibold"><span>⚙ Automation settings</span></div>
-          <button type="button" onclick="window.__asOpenTab()" class="w-7 h-7 rounded hover:bg-slate-100 cursor-pointer">↗</button>
-        </div>
-        <div class="flex-1 flex flex-col items-center justify-center p-6 text-center text-slate-500">
-          <div class="w-20 h-20 rounded-xl bg-gradient-to-tr from-sky-100 to-blue-50 border border-sky-200 flex items-center justify-center text-3xl mb-3">📄</div>
-          <div class="text-[12.5px] font-semibold text-slate-600">Automation settings</div>
-          <p class="text-[11px] text-slate-400 mt-1">Pilih Bot di panel tengah untuk mengatur Event, Process, dan Task.</p>
-        </div>
-      `;
+    if (!previewOpen) {
+      pane.classList.add('hidden');
+      if (handle) handle.textContent = '◂';
       return;
     }
-
-    if (nav === 'chat') {
-      pane.innerHTML = `
-        <div class="flex items-center justify-between px-3 py-2 bg-white border-b border-slate-200 text-slate-600">
-          <span class="text-xs font-semibold">💬 Chat app overview</span>
-        </div>
-        <div class="flex-1 overflow-auto p-4 space-y-4 text-[11.5px] text-slate-600">
-          <div>
-            <div class="font-bold text-slate-800 mb-1">First message</div>
-            <p class="text-slate-500 leading-relaxed">Bot mengirim kartu menu utama ketika pertama kali ditambahkan ke ruang obrolan atau dashboard.</p>
-          </div>
-          <div class="p-3 bg-white border border-slate-200 rounded-lg shadow-xs space-y-2">
-            <div class="font-bold text-[#1a73e8]">${esc(st.chatApp.botName)}</div>
-            <div class="text-[10.5px] text-slate-500">Status: ${st.chatApp.enabled ? '<span class="text-emerald-600 font-bold">Aktif</span>' : '<span class="text-slate-400">Belum diaktifkan</span>'}</div>
-            <div class="flex gap-1.5"><span class="px-2 py-0.5 bg-slate-100 rounded text-[10px]">/help</span><span class="px-2 py-0.5 bg-slate-100 rounded text-[10px]">/sync</span><span class="px-2 py-0.5 bg-slate-100 rounded text-[10px]">/status</span></div>
-          </div>
-        </div>
-      `;
-      return;
-    }
+    pane.classList.remove('hidden');
+    if (handle) handle.textContent = '▸';
+    if (!previewFs) pane.style.width = previewDev === 'laptop' ? '500px' : (previewDev === 'tablet' ? '420px' : '350px');
+    else pane.style.width = '';
 
     const base = PREVIEW_SIZES[previewDev] || PREVIEW_SIZES.mobile;
     const w = previewRotated ? base.h : base.w;
     const h = previewRotated ? base.w : base.h;
-    const isFsLaptop = previewFs && previewDev === 'laptop';
+    const u = getUserContext();
 
     pane.innerHTML = `
       <div class="flex items-center justify-between px-3 py-2 bg-white border-b border-slate-200 shrink-0">
@@ -414,36 +916,305 @@
           <button type="button" onclick="window.__asPrevDev('tablet')" title="Tablet" class="w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer ${previewDev === 'tablet' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-slate-600 hover:bg-slate-100'}">▤</button>
           <button type="button" onclick="window.__asPrevDev('laptop')" title="Laptop" class="w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer ${previewDev === 'laptop' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-slate-600 hover:bg-slate-100'}">💻</button>
         </div>
-        <div class="flex items-center gap-1.5 text-slate-600">
-          <label class="inline-flex items-center gap-1 text-[11px] cursor-pointer mr-1">
-            <input type="checkbox" ${previewEditToggle ? 'checked' : ''} onchange="window.__asTogglePrevEdit(this.checked)" />
-            <span>Edit</span>
-          </label>
+        <div class="flex items-center gap-1 text-slate-600">
+          <span id="asPrevScaleLabel" class="text-[10px] font-mono text-slate-400 mr-1">100%</span>
           <button type="button" onclick="window.__asRotate()" title="Rotate" class="w-7 h-7 rounded-full hover:bg-slate-100 cursor-pointer">↻</button>
           <button type="button" onclick="window.__asFs()" title="Fullscreen Preview" class="w-7 h-7 rounded-full hover:bg-slate-100 cursor-pointer">${previewFs ? '✕' : '⛶'}</button>
-          <button type="button" onclick="window.__asOpenTab()" title="Buka di Tab Baru" class="w-7 h-7 rounded-full hover:bg-slate-100 cursor-pointer">↗</button>
+          <button type="button" onclick="window.__asOpenTab()" title="Buka Tab Baru" class="w-7 h-7 rounded-full hover:bg-slate-100 cursor-pointer">↗</button>
         </div>
       </div>
-
-      <div class="flex-1 overflow-auto flex items-start justify-center p-3 bg-[#f1f3f4]">
-        <div id="asPrevBox" class="bg-white rounded shadow-[0_8px_28px_rgba(15,23,42,0.16)] border border-slate-300 overflow-hidden transition-all duration-200 shrink-0" style="width:${isFsLaptop ? '100%' : w + 'px'};height:${isFsLaptop ? '100%' : h + 'px'};">
-          <iframe
-            id="asPrevIframe"
-            class="w-full h-full border-0 bg-white"
-            title="Q-MAPS Live Preview"
+      <div id="asPrevStage" class="flex-1 overflow-hidden flex items-start justify-center p-2.5 bg-[#f1f3f4] relative">
+        <div id="asPrevScaler" class="bg-white rounded-md shadow-[0_8px_28px_rgba(15,23,42,0.16)] border border-slate-300 overflow-hidden shrink-0">
+          <iframe id="asPrevIframe" class="w-full h-full border-0 bg-white" title="Q-MAPS Live Preview"
             sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"
-            src="${window.location.origin + window.location.pathname}?preview=1"
-          ></iframe>
+            src="${window.location.origin + window.location.pathname}?preview=1"></iframe>
         </div>
       </div>
-
       <div class="px-3 py-2.5 bg-white border-t border-slate-200 shrink-0 space-y-1.5">
-        <div class="text-[11px] font-semibold text-slate-600">Preview app as <span class="text-slate-400">ⓘ</span></div>
+        <div class="text-[11px] font-semibold text-slate-600">Preview app as <span class="text-slate-400">(${esc(u.role)} • ${esc(u.region)})</span></div>
         <div class="flex items-center gap-2">
-          <input id="asPrevNik" type="text" placeholder="NIK User..." class="flex-1 px-2.5 py-1.5 text-[11.5px] border border-slate-300 rounded focus:outline-none focus:border-[#1a73e8]" />
-          <button type="button" onclick="window.__asReloadPrev()" class="px-3 py-1.5 text-[11.5px] font-semibold rounded bg-slate-100 hover:bg-[#e8f0fe] text-slate-700 hover:text-[#1a73e8] border border-slate-300 cursor-pointer">Apply</button>
+          <input id="asPrevNik" type="text" value="${esc(previewAsNik)}" placeholder="NIK (mis. 20220112)" class="flex-1 px-2.5 py-1.5 text-[11.5px] border border-slate-300 rounded" />
+          <button type="button" onclick="window.__asApplyPrevAs()" class="px-3 py-1.5 text-[11.5px] font-semibold rounded bg-slate-100 hover:bg-[#e8f0fe] text-slate-700 hover:text-[#1a73e8] border border-slate-300 cursor-pointer">Apply</button>
         </div>
-        <div class="text-[10.5px] text-slate-500">View: <span class="text-[#1a73e8] font-semibold">${esc(st.views[0]?.name || 'Home')}</span> &nbsp;|&nbsp; Size: <span class="font-mono">${w}×${h}</span></div>
+        <div class="text-[10px] text-slate-500 font-mono">${esc(u.email)} • ${w}×${h}</div>
+      </div>
+    `;
+    requestAnimationFrame(fitPreviewIframe);
+  }
+
+  // =========================================================================
+  // MANAGE -> DEPLOY / GENERATE APK (APPSHEET BRANDED APPS STYLE)
+  // =========================================================================
+  function renderDeployPanel(el) {
+    const d = st.deploy;
+    const a = d.android;
+    const ios = d.ios;
+    const isDep = st.app.deployed;
+
+    el.innerHTML = `
+      <div class="max-w-4xl space-y-5 text-[12px] text-slate-700 pb-6">
+        <!-- 1. Deployment Check -->
+        <div class="border border-slate-200 rounded-md overflow-hidden bg-white">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+            <div class="text-[13px] font-bold text-slate-800">Deployment Check</div>
+            <div class="text-[11px] text-slate-500">Jalankan pengecekan ini sebelum aplikasi dipakai penuh di lapangan.</div>
+          </div>
+          <div class="p-4 space-y-3">
+            <div>Your app <strong>${esc(st.app.name)}</strong> is <strong class="${isDep ? 'text-emerald-700' : 'text-amber-700'}">${isDep ? 'deployed' : 'in prototype state'}</strong>.</div>
+            <div class="px-3.5 py-2.5 rounded bg-[#e8f0fe] border border-[#c6dafc] text-[#174ea6] text-[11.5px]">
+              <strong>Note:</strong> Jika kembali ke mode prototype, pengguna tetap bisa membuka aplikasi tetapi akan melihat banner peringatan.
+            </div>
+            <div class="flex justify-end pt-1">
+              <button type="button" onclick="window.__asToggleDeploy()" class="px-4 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[#1a73e8] font-semibold cursor-pointer">
+                ${isDep ? 'Return to prototype state' : 'Move app to deployed state'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Branded Apps (Android APK / AAB & iOS) -->
+        <div class="border border-slate-200 rounded-md overflow-hidden bg-white">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+            <div class="text-[13px] font-bold text-slate-800">Branded Apps (Generate APK / AAB / iOS)</div>
+            <div class="text-[11px] text-slate-500">Konversi web portal Q-MAPS menjadi aplikasi mobile Android (.APK / .AAB) dan paket konfigurasi iOS.</div>
+          </div>
+
+          <div class="p-4 space-y-4">
+            <div class="px-3.5 py-2.5 rounded bg-[#e8f0fe] text-[#174ea6] text-[11.5px]">
+              Gunakan tombol <strong>Push GitHub Actions Build APK</strong> di bawah untuk memicu build APK otomatis melalui GitHub Actions (tanpa keluar dari Studio Editor).
+            </div>
+
+            <div class="flex items-center gap-6">
+              <span class="font-bold text-slate-800 w-36">Brand this app?</span>
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input type="checkbox" ${d.brandedEnabled ? 'checked' : ''} onchange="window.__dpSetRoot('brandedEnabled', this.checked)" class="sr-only peer" />
+                <div class="w-10 h-5 bg-slate-300 peer-checked:bg-[#1a73e8] rounded-full relative transition">
+                  <span class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition peer-checked:translate-x-5"></span>
+                </div>
+                <span class="text-[11px] font-semibold ${d.brandedEnabled ? 'text-[#1a73e8]' : 'text-slate-400'}">${d.brandedEnabled ? 'Enabled' : 'Disabled'}</span>
+              </label>
+            </div>
+
+            ${d.brandedEnabled ? `
+            <!-- FOR ANDROID -->
+            <div class="border border-slate-200 rounded-md overflow-hidden">
+              <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-700 text-[11.5px]">For Android</div>
+              <div class="p-4 space-y-3">
+                <div class="text-[11px] text-slate-500">
+                  Your application id is <code class="px-1.5 py-0.5 bg-slate-100 rounded text-slate-800 font-bold">${esc(a.appId)}</code> • Status:
+                  <strong class="${a.enabled ? 'text-emerald-700' : 'text-rose-600'}">${a.enabled ? 'Branded app is enabled for Android devices' : 'Disabled'}</strong>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
+                  <label class="font-semibold text-slate-700">Application ID (Package)</label>
+                  <input type="text" value="${esc(a.appId)}" onchange="window.__dpSetAndroid('appId', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11.5px]" />
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
+                  <label class="font-semibold text-slate-700">Android app version number</label>
+                  <div class="flex items-center gap-2">
+                    <input type="number" min="1" value="${esc(a.versionNumber)}" onchange="window.__dpSetAndroid('versionNumber', Number(this.value)||1)" class="w-24 px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold" />
+                    <input type="text" value="${esc(a.versionName)}" onchange="window.__dpSetAndroid('versionName', this.value)" placeholder="1.0.0" class="w-28 px-2.5 py-1.5 border border-slate-300 rounded font-mono" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
+                  <label class="font-semibold text-slate-700">Web App Source URL</label>
+                  <input type="text" value="${esc(a.webUrl)}" onchange="window.__dpSetAndroid('webUrl', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px]" />
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
+                  <label class="font-semibold text-slate-700">Android APK (app package)<br/><span class="font-normal text-[10.5px] text-slate-500">download url</span></label>
+                  <div class="flex gap-1.5">
+                    <input type="text" value="${esc(a.apkUrl)}" onchange="window.__dpSetAndroid('apkUrl', this.value)" class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px] bg-slate-50" />
+                    <button type="button" onclick="window.__dpCopyUrl('${esc(a.apkUrl)}')" class="px-2.5 py-1.5 border border-slate-300 rounded bg-white hover:bg-slate-100 text-[11px] font-bold cursor-pointer">Copy</button>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
+                  <label class="font-semibold text-slate-700">Android App Bundle (.aab)<br/><span class="font-normal text-[10.5px] text-slate-500">download url</span></label>
+                  <div class="flex gap-1.5">
+                    <input type="text" value="${esc(a.aabUrl)}" onchange="window.__dpSetAndroid('aabUrl', this.value)" class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px] bg-slate-50" />
+                    <button type="button" onclick="window.__dpCopyUrl('${esc(a.aabUrl)}')" class="px-2.5 py-1.5 border border-slate-300 rounded bg-white hover:bg-slate-100 text-[11px] font-bold cursor-pointer">Copy</button>
+                  </div>
+                </div>
+
+                ${a.lastBuiltAt ? `<div class="text-[10.5px] text-emerald-700 font-mono">Terakhir diperbarui: ${esc(a.lastBuiltAt)}</div>` : ''}
+
+                <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="window.__dpDownloadCap()" class="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold cursor-pointer">⬇ capacitor.config.json</button>
+                    <button type="button" onclick="window.__dpDownloadManifest()" class="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold cursor-pointer">⬇ manifest.json</button>
+                    <button type="button" onclick="window.__dpDownloadWorkflow()" class="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold cursor-pointer">⬇ build-apk.yml</button>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="window.__dpPushWorkflow()" class="px-3.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer">🚀 Push Build APK to GitHub</button>
+                    <button type="button" onclick="window.__dpBumpAndroid()" class="px-3.5 py-1.5 rounded border border-slate-300 bg-white hover:bg-sky-50 text-[#1a73e8] text-[11px] font-semibold cursor-pointer">Bump Version &amp; Update</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- FOR iOS -->
+            <div class="border border-slate-200 rounded-md overflow-hidden">
+              <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-700 text-[11.5px]">For iOS</div>
+              <div class="p-4 space-y-3">
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Bundle Id*</label><div class="text-[10px] text-slate-400">Identifier unik aplikasi iOS.</div></div>
+                  <input type="text" value="${esc(ios.bundleId)}" onchange="window.__dpSetIos('bundleId', this.value)" placeholder="com.ktng.qmaps" class="px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11.5px]" />
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Short Version String*</label><div class="text-[10px] text-slate-400">Nomor versi aplikasi iOS.</div></div>
+                  <input type="text" value="${esc(ios.shortVersion)}" onchange="window.__dpSetIos('shortVersion', this.value)" placeholder="1.0.0" class="w-40 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11.5px]" />
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Certificate File*</label><div class="text-[10px] text-slate-400">File sertifikat (.p12) dari Apple Developer.</div></div>
+                  <div class="flex items-center gap-2"><input type="file" accept=".p12,.cer,.pem" onchange="window.__dpPickIosFile('certFileName', this)" class="text-[11px]" /><span class="text-[10.5px] font-mono text-slate-500">${esc(ios.certFileName || '')}</span></div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Certificate Password*</label><div class="text-[10px] text-slate-400">Password saat export sertifikat keychain.</div></div>
+                  <input type="password" value="${esc(ios.certPassword)}" onchange="window.__dpSetIos('certPassword', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded" />
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">AppStore Provisioning Profile*</label><div class="text-[10px] text-slate-400">File .mobileprovision untuk App Store.</div></div>
+                  <div class="flex items-center gap-2"><input type="file" accept=".mobileprovision" onchange="window.__dpPickIosFile('appStoreProfileName', this)" class="text-[11px]" /><span class="text-[10.5px] font-mono text-slate-500">${esc(ios.appStoreProfileName || '')}</span></div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Ad-Hoc Provisioning Profile*</label><div class="text-[10px] text-slate-400">File .mobileprovision untuk distribusi Ad-Hoc.</div></div>
+                  <div class="flex items-center gap-2"><input type="file" accept=".mobileprovision" onchange="window.__dpPickIosFile('adHocProfileName', this)" class="text-[11px]" /><span class="text-[10.5px] font-mono text-slate-500">${esc(ios.adHocProfileName || '')}</span></div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Location Usage Description</label><div class="text-[10px] text-slate-400">Deskripsi izin GPS untuk App Store.</div></div>
+                  <textarea rows="2" onchange="window.__dpSetIos('locationDesc', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded text-[11px]">${esc(ios.locationDesc)}</textarea>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Camera Usage Description</label><div class="text-[10px] text-slate-400">Deskripsi izin kamera untuk App Store.</div></div>
+                  <textarea rows="2" onchange="window.__dpSetIos('cameraDesc', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded text-[11px]">${esc(ios.cameraDesc)}</textarea>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Gallery Usage Description</label><div class="text-[10px] text-slate-400">Deskripsi izin galeri foto untuk App Store.</div></div>
+                  <textarea rows="2" onchange="window.__dpSetIos('galleryDesc', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded text-[11px]">${esc(ios.galleryDesc)}</textarea>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
+                  <div><label class="font-semibold text-slate-700">Optional: Firebase Notification Configuration File</label><div class="text-[10px] text-slate-400">File GoogleService-Info.plist untuk push notification.</div></div>
+                  <div class="flex items-center gap-2"><input type="file" accept=".plist,.json" onchange="window.__dpPickIosFile('firebaseFileName', this)" class="text-[11px]" /><span class="text-[10.5px] font-mono text-slate-500">${esc(ios.firebaseFileName || '')}</span></div>
+                </div>
+              </div>
+            </div>
+            ` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderGithubPanel(el) {
+    if (subTab === 'settings') {
+      el.innerHTML = `
+        <div class="max-w-xl space-y-3 text-[12px]">
+          <h3 class="text-sm font-bold text-slate-800">GitHub Repository Configuration</h3>
+          <p class="text-[11px] text-slate-500">Kredensial hanya disimpan di <code>localStorage</code> browser Anda.</p>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block font-semibold mb-1">Owner / Username</label><input id="ghOwnerInp" type="text" value="${esc(ghCfg.owner)}" placeholder="mis. qmaps-web" class="w-full px-3 py-1.5 border border-slate-300 rounded" /></div>
+            <div><label class="block font-semibold mb-1">Repository Name</label><input id="ghRepoInp" type="text" value="${esc(ghCfg.repo)}" placeholder="mis. qmaps" class="w-full px-3 py-1.5 border border-slate-300 rounded" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block font-semibold mb-1">Branch</label><input id="ghBranchInp" type="text" value="${esc(ghCfg.branch || 'main')}" placeholder="main" class="w-full px-3 py-1.5 border border-slate-300 rounded" /></div>
+            <div><label class="block font-semibold mb-1">Personal Access Token (repo)</label><input id="ghTokenInp" type="password" value="${esc(ghCfg.token)}" placeholder="ghp_..." class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+          </div>
+          <div class="flex gap-2 pt-2">
+            <button type="button" onclick="window.__ghSaveCfg(true)" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">Save &amp; Connect Repo</button>
+            <button type="button" onclick="window.__ghClearCfg()" class="px-4 py-2 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold cursor-pointer">Clear Token</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const filteredFiles = ghTree.filter(f => !ghFilter || f.path.toLowerCase().includes(ghFilter.toLowerCase()));
+    const isDirty = ghCurrentPath && ghEditorContent !== ghOriginalContent;
+
+    el.innerHTML = `
+      <div class="flex flex-col h-full min-h-[520px] gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded text-[11px]">
+          <span class="font-mono text-slate-600 truncate">${esc(ghStatusMsg)} ${ghLoading ? '⏳' : ''}</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="window.__ghNewFile()" class="px-2.5 py-1 rounded bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer">+ New File</button>
+            <button type="button" onclick="window.__ghLoadTree()" class="px-2.5 py-1 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">⟳ Reload Repo</button>
+          </div>
+        </div>
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-2 min-h-0">
+          <div class="border border-slate-200 rounded flex flex-col overflow-hidden bg-slate-50 min-h-[260px]">
+            <div class="p-2 border-b border-slate-200 bg-white"><input type="text" value="${esc(ghFilter)}" oninput="window.__ghFilterFiles(this.value)" placeholder="Filter file..." class="w-full px-2 py-1 text-[11px] border border-slate-300 rounded" /></div>
+            <div class="flex-1 overflow-auto p-1.5 space-y-0.5 text-[11px] font-mono">
+              ${filteredFiles.map(f => `<button type="button" onclick="window.__ghOpenFile('${esc(f.path).replace(/'/g, "\\'")}')" class="w-full text-left px-2 py-1 rounded truncate cursor-pointer ${ghCurrentPath === f.path ? 'bg-[#e8f0fe] text-[#1a73e8] font-bold' : 'text-slate-700 hover:bg-slate-200/70'}">${esc(f.path)}</button>`).join('') || '<div class="p-3 text-slate-400 text-[10.5px]">Belum ada file dimuat. Klik <b>Reload Repo</b>.</div>'}
+            </div>
+          </div>
+          <div class="border border-slate-300 rounded flex flex-col overflow-hidden bg-[#0f172a] min-h-[380px]">
+            <div class="px-3 py-2 bg-[#1e293b] border-b border-slate-700 flex items-center justify-between text-[11px] text-slate-200">
+              <span class="font-mono font-bold truncate">${ghCurrentPath ? esc(ghCurrentPath) + (isDirty ? ' ●' : '') : 'Pilih file di kiri untuk mengedit'}</span>
+              ${ghCurrentPath ? `<button type="button" onclick="window.__ghDeleteFile()" class="px-2.5 py-1 rounded bg-rose-600 text-white font-bold cursor-pointer">🗑 Delete</button>` : ''}
+            </div>
+            <textarea id="ghCodeTextarea" oninput="window.__ghEditBuf(this.value)" spellcheck="false" class="flex-1 w-full p-3 bg-[#0f172a] text-sky-100 font-mono text-[12px] leading-relaxed focus:outline-none resize-none">${esc(ghEditorContent)}</textarea>
+            <div class="p-2 bg-[#1e293b] border-t border-slate-700 flex flex-wrap items-center gap-2">
+              <input id="ghCommitMsg" type="text" placeholder="Commit message..." class="flex-1 min-w-[180px] px-2.5 py-1.5 text-[11.5px] rounded bg-slate-900 text-white border border-slate-600" />
+              <button type="button" onclick="window.__ghCommitFile()" ${!ghCurrentPath ? 'disabled' : ''} class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-[11.5px] font-bold cursor-pointer">⬆ Commit &amp; Push</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderCloudflarePanel(el) {
+    if (subTab === 'settings') {
+      el.innerHTML = `
+        <div class="max-w-xl space-y-3 text-[12px]">
+          <h3 class="text-sm font-bold text-slate-800">Cloudflare API Configuration</h3>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block font-semibold mb-1">Account ID</label><input id="cfAccInp" type="text" value="${esc(cfCfg.accountId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+            <div><label class="block font-semibold mb-1">Zone ID</label><input id="cfZoneInp" type="text" value="${esc(cfCfg.zoneId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block font-semibold mb-1">D1 Database ID</label><input id="cfDbInp" type="text" value="${esc(cfCfg.dbId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+            <div><label class="block font-semibold mb-1">API Token</label><input id="cfTokInp" type="password" value="${esc(cfCfg.token)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+          </div>
+          <div><label class="block font-semibold mb-1">Optional CORS Proxy Base URL</label><input id="cfProxyInp" type="text" value="${esc(cfCfg.proxyUrl)}" placeholder="mis. https://ktng.asia/api/cf-proxy" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+          <div class="flex gap-2 pt-2">
+            <button type="button" onclick="window.__cfSaveCfg()" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">Save CF Config</button>
+            <button type="button" onclick="window.__cfClearCfg()" class="px-4 py-2 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold cursor-pointer">Clear Token</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (subTab === 'cache') {
+      el.innerHTML = `<div class="max-w-xl space-y-3 text-[12px]"><div class="p-3 rounded bg-slate-50 border border-slate-200 font-mono text-[11px]">${esc(cfStatusMsg)}</div><button type="button" onclick="window.__cfPurgeCache()" class="px-4 py-2 rounded bg-amber-600 text-white font-bold cursor-pointer">🧹 Purge Everything</button></div>`;
+      return;
+    }
+
+    const cols = Array.isArray(cfResult) && cfResult.length > 0 ? Object.keys(cfResult[0]) : [];
+    el.innerHTML = `
+      <div class="space-y-3 text-[12px]">
+        <div class="p-2.5 rounded bg-slate-50 border border-slate-200 font-mono text-[11px]">${esc(cfStatusMsg)} ${cfLoading ? '⏳' : ''}</div>
+        <textarea id="cfSqlTextarea" rows="5" class="w-full p-3 rounded border border-slate-300 bg-[#0f172a] text-emerald-300 font-mono text-[12px]">${esc(cfSql)}</textarea>
+        <div class="flex gap-2">
+          <button type="button" onclick="window.__cfRunSql()" class="px-4 py-1.5 rounded bg-emerald-600 text-white font-bold cursor-pointer">▶ Run D1 SQL</button>
+          <button type="button" onclick="window.__cfSetSql('SELECT name FROM sqlite_master WHERE type=\\"table\\";')" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 font-bold cursor-pointer">List Tables</button>
+        </div>
+        <div class="overflow-auto border border-slate-200 rounded max-h-72">
+          ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono"><thead><tr class="bg-slate-100">${cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}</tr></thead><tbody>${cfResult.map(r => `<tr>${cols.map(c => `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="p-4 text-xs text-slate-400">Belum ada hasil query.</div>'}
+        </div>
       </div>
     `;
   }
@@ -452,385 +1223,69 @@
     const el = document.getElementById('asContent');
     if (!el) return;
 
-    // HOME
+    if (nav === 'manage') {
+      if (subTab === 'deploy') return renderDeployPanel(el);
+      if (subTab === 'versions') {
+        el.innerHTML = `<div class="p-4 border rounded bg-slate-50 text-xs space-y-1"><div><strong>Current Version:</strong> ${esc(st.app.version)}</div><div><strong>Android App Version Number:</strong> ${esc(st.deploy.android.versionNumber)} (${esc(st.deploy.android.versionName)})</div><div><strong>iOS Short Version:</strong> ${esc(st.deploy.ios.shortVersion)}</div></div>`;
+        return;
+      }
+      el.innerHTML = `<div class="flex gap-2"><button type="button" onclick="window.__asExport()" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold text-xs cursor-pointer">⬇ Export Studio JSON</button><button type="button" onclick="window.__asReset()" class="px-4 py-2 rounded bg-rose-100 text-rose-700 font-bold text-xs cursor-pointer">↺ Reset Default</button></div>`;
+      return;
+    }
+
+    if (nav === 'github') return renderGithubPanel(el);
+    if (nav === 'cloudflare') return renderCloudflarePanel(el);
+
     if (nav === 'home') {
       el.innerHTML = `
-        <h2 class="text-lg font-bold text-slate-800 mb-3">Q-MAPS Studio Workspace</h2>
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-          <div onclick="window.__asNav('data')" class="p-4 border border-slate-200 rounded-lg hover:border-[#1a73e8] cursor-pointer"><div class="text-2xl font-extrabold text-[#1a73e8]">${st.tables.length}</div><div class="text-xs text-slate-500">Tables</div></div>
-          <div onclick="window.__asNav('ux')" class="p-4 border border-slate-200 rounded-lg hover:border-[#1a73e8] cursor-pointer"><div class="text-2xl font-extrabold text-emerald-600">${st.views.length}</div><div class="text-xs text-slate-500">UX Views</div></div>
-          <div onclick="window.__asNav('behavior')" class="p-4 border border-slate-200 rounded-lg hover:border-[#1a73e8] cursor-pointer"><div class="text-2xl font-extrabold text-indigo-600">${st.actions.length}</div><div class="text-xs text-slate-500">Actions</div></div>
-          <div onclick="window.__asNav('automation')" class="p-4 border border-slate-200 rounded-lg hover:border-[#1a73e8] cursor-pointer"><div class="text-2xl font-extrabold text-amber-600">${st.bots.length}</div><div class="text-xs text-slate-500">Automation Bots</div></div>
+        <h2 class="text-lg font-bold text-slate-800 mb-3">Q-MAPS Master Editor</h2>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div onclick="window.__asNav('manage')" class="p-4 border border-slate-200 rounded-lg hover:border-[#1a73e8] cursor-pointer"><div class="text-xl font-extrabold text-emerald-600">APK Deploy</div><div class="text-xs text-slate-500">v${esc(st.deploy.android.versionNumber)} (${esc(st.deploy.android.versionName)})</div></div>
+          <div onclick="window.__asNav('github')" class="p-4 border border-slate-200 rounded-lg hover:border-[#1a73e8] cursor-pointer"><div class="text-xl font-extrabold text-slate-900">GitHub IDE</div><div class="text-xs text-slate-500">${ghTree.length} files</div></div>
+          <div onclick="window.__asNav('cloudflare')" class="p-4 border border-slate-200 rounded-lg hover:border-[#1a73e8] cursor-pointer"><div class="text-xl font-extrabold text-amber-600">Cloudflare</div><div class="text-xs text-slate-500">D1 SQL &amp; Cache</div></div>
+          <div onclick="window.__asNav('data')" class="p-4 border border-slate-200 rounded-lg hover:border-[#1a73e8] cursor-pointer"><div class="text-xl font-extrabold text-[#1a73e8]">${st.tables.length} Tables</div><div class="text-xs text-slate-500">Schema &amp; Formula</div></div>
         </div>
-        <p class="text-xs text-slate-500">Pilih menu di sebelah kiri untuk mengedit struktur data, tampilan UX, action, keamanan, dan melihat hasilnya secara langsung di panel preview kanan.</p>
       `;
       return;
     }
 
-    // INFO
-    if (nav === 'info') {
-      if (subTab === 'dashboard') {
-        el.innerHTML = `
-          ${st.warnings.length ? `<div onclick="window.__asSub('errors')" class="mb-4 px-3.5 py-2.5 rounded bg-[#fef7e0] border border-[#f9e3a2] text-[12px] text-amber-900 flex items-center gap-2 cursor-pointer"><span>⚠</span><span>Your app has <strong>${st.warnings.length} warnings</strong></span></div>` : ''}
-          <div class="p-5 rounded-lg bg-[#f1f3f4] flex flex-wrap items-center gap-4 mb-5">
-            <img src="${esc(st.app.logo)}" alt="logo" class="w-12 h-12 object-contain bg-white rounded p-1 border border-slate-200" />
-            <div class="min-w-0">
-              <div class="flex items-baseline gap-2.5">
-                <span class="text-2xl font-semibold text-slate-800">${esc(st.app.name)}</span>
-                <span class="text-xs font-mono text-slate-500">${esc(st.app.version)}</span>
-              </div>
-              <div class="mt-1 flex flex-wrap gap-3 text-[11.5px] font-semibold text-[#1a73e8]">
-                <button type="button" onclick="window.__asSub('properties')" class="hover:underline cursor-pointer">Edit logo</button>
-                <button type="button" onclick="window.__asEditAppName()" class="hover:underline cursor-pointer">Edit name</button>
-                <button type="button" onclick="window.__asSub('properties')" class="hover:underline cursor-pointer">Edit description</button>
-              </div>
-            </div>
-          </div>
-          <div class="flex flex-col items-start gap-2.5">
-            <button type="button" onclick="window.__asNav('manage')" class="px-4 py-2 text-[12px] font-semibold text-[#1a73e8] bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer">👥 App usage</button>
-            <button type="button" onclick="window.openSystemArchitectureModule && window.openSystemArchitectureModule()" class="px-4 py-2 text-[12px] font-semibold text-[#1a73e8] bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer">📊 App performance (System Arch)</button>
-            <button type="button" onclick="window.__asNav('manage')" class="px-4 py-2 text-[12px] font-semibold text-[#1a73e8] bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer">⎇ Earlier versions</button>
-            <button type="button" onclick="window.__asNav('security')" class="px-4 py-2 text-[12px] font-semibold text-[#1a73e8] bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer">🛒 Plan requirements</button>
-          </div>
-        `;
-      } else if (subTab === 'properties') {
-        el.innerHTML = `
-          <p class="text-[12px] text-slate-600 mb-3">These properties provide information about the app.</p>
-          <div class="space-y-2.5 max-w-3xl">
-            <details open class="border border-slate-200 rounded-md bg-white">
-              <summary class="px-4 py-3 text-[13px] font-semibold text-slate-700 cursor-pointer">App Properties</summary>
-              <div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3 text-[12px]">
-                <div><label class="block font-semibold text-slate-600 mb-1">App Name</label><input type="text" value="${esc(st.app.name)}" onchange="window.__asSetApp('name',this.value)" class="w-full px-3 py-1.5 border border-slate-300 rounded" /></div>
-                <div><label class="block font-semibold text-slate-600 mb-1">Short Description</label><textarea onchange="window.__asSetApp('description',this.value)" class="w-full px-3 py-1.5 border border-slate-300 rounded" rows="2">${esc(st.app.description)}</textarea></div>
-              </div>
-            </details>
-            <details class="border border-slate-200 rounded-md bg-white">
-              <summary class="px-4 py-3 text-[13px] font-semibold text-slate-700 cursor-pointer">Information for App Users</summary>
-              <div class="px-4 pb-4 pt-3 border-t border-slate-100 text-[12px] text-slate-500">Menampilkan info versi <strong>${esc(st.app.version)}</strong> dan akses login NIK + biometrik wajah.</div>
-            </details>
-            <details class="border border-slate-200 rounded-md bg-white">
-              <summary class="px-4 py-3 text-[13px] font-semibold text-slate-700 cursor-pointer">App Documentation</summary>
-              <div class="px-4 pb-4 pt-3 border-t border-slate-100 text-[12px] text-slate-500">Terintegrasi dengan Cloudflare D1 API (<code>https://ktng.asia/api/*</code>) dan Leaflet Map Engine.</div>
-            </details>
-          </div>
-        `;
-      } else if (subTab === 'errors') {
-        el.innerHTML = `
-          <p class="text-[12px] text-slate-600 mb-3">Please fix any errors or warnings that are shown here as you edit the app definition.</p>
-          <h3 class="text-base font-semibold text-slate-700 mb-3">Warnings</h3>
-          <div class="space-y-2.5">
-            ${st.warnings.map((w, i) => `
-              <div class="px-4 py-3 rounded bg-[#fef7e0] border border-[#f9e3a2] flex items-center justify-between gap-3 text-[12px] text-amber-900">
-                <div><strong>⚠</strong> &nbsp;${esc(w.text)}</div>
-                <div class="flex items-center gap-3 shrink-0">
-                  <button type="button" onclick="alert('${esc(w.detail)}')" class="text-amber-800 hover:underline font-semibold cursor-pointer">More info</button>
-                  <button type="button" onclick="window.__asDismissWarn(${i})" class="text-slate-500 hover:text-slate-800 font-bold cursor-pointer">✕</button>
-                </div>
-              </div>
-            `).join('') || '<div class="p-4 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">✓ Tidak ada error atau warning.</div>'}
-          </div>
-        `;
-      } else {
-        // SPEC (List / Graph View seperti screenshot AppSheet)
-        el.innerHTML = `
-          <div class="flex items-center gap-2 mb-4">
-            <div class="inline-flex border border-slate-300 rounded overflow-hidden">
-              <button type="button" onclick="window.__asSpecMode('list')" class="px-2.5 py-1 text-xs cursor-pointer ${specMode === 'list' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'bg-white text-slate-600'}">☰</button>
-              <button type="button" onclick="window.__asSpecMode('graph')" class="px-2.5 py-1 text-xs border-l border-slate-300 cursor-pointer ${specMode === 'graph' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'bg-white text-slate-600'}">◈</button>
-            </div>
-            <span class="text-xs text-slate-500">${specMode === 'graph' ? 'Graph view (Tables & Slices)' : 'List view'}</span>
-          </div>
-          ${specMode === 'graph' ? `
-            <div class="relative w-full min-h-[380px] border border-slate-100 rounded-lg bg-white overflow-auto p-6">
-              <div class="flex flex-wrap items-center justify-center gap-10">
-                ${st.tables.map(t => {
-                  const relSlices = st.slices.filter(s => s.sourceTable === t.name);
-                  return `<div class="flex flex-col items-center gap-4">
-                    <div class="w-16 h-16 bg-[#4c8bf5] rounded shadow-md flex items-center justify-center text-white text-[10px] font-bold text-center px-1">${esc(t.name)}</div>
-                    ${relSlices.length ? `<div class="flex gap-5 pt-2 border-t border-slate-300">
-                      ${relSlices.map(s => `<div class="flex flex-col items-center gap-1"><div class="w-11 h-11 bg-[#2cc5d6] rotate-45 shadow-sm flex items-center justify-center"><span class="-rotate-45 text-[8px] text-white font-bold text-center leading-tight">${esc(s.name)}</span></div></div>`).join('')}
-                    </div>` : ''}
-                  </div>`;
-                }).join('')}
-              </div>
-            </div>
-          ` : `
-            <table class="w-full border-collapse text-[12px]">
-              <thead><tr class="bg-slate-50 text-left text-slate-600"><th class="p-2 border border-slate-200">Name</th><th class="p-2 border border-slate-200">Type</th><th class="p-2 border border-slate-200">Source</th></tr></thead>
-              <tbody>
-                ${st.tables.map(t => `<tr><td class="p-2 border border-slate-200 font-semibold">${esc(t.name)}</td><td class="p-2 border border-slate-200">Table</td><td class="p-2 border border-slate-200">${esc(t.source)}</td></tr>`).join('')}
-                ${st.slices.map(s => `<tr><td class="p-2 border border-slate-200 font-semibold">${esc(s.name)}</td><td class="p-2 border border-slate-200">Slice</td><td class="p-2 border border-slate-200">${esc(s.sourceTable)}</td></tr>`).join('')}
-              </tbody>
-            </table>
-          `}
-        `;
-      }
-      return;
-    }
-
-    // DATA
     if (nav === 'data') {
       if (subTab === 'tables') {
-        const filtered = st.tables.filter(t => !tableSearch || `${t.name} ${t.source} ${t.qualifier}`.toLowerCase().includes(tableSearch.toLowerCase()));
-        el.innerHTML = `
-          <p class="text-[12px] text-slate-600 mb-3">Add new tables and modify table properties in this pane.</p>
-          <div class="flex flex-wrap gap-2.5 mb-4">
-            <button type="button" onclick="document.getElementById('asTableModal').classList.remove('hidden')" class="w-28 h-20 rounded-md border border-slate-300 bg-white hover:border-[#1a73e8] flex flex-col items-center justify-center gap-1 text-[#1a73e8] font-semibold text-[11.5px] cursor-pointer shadow-xs">
-              <span class="text-2xl leading-none font-light">+</span><span>New Table</span>
-            </button>
-            ${st.quickTables.map((q, i) => `
-              <div onclick="window.__asQuickTable(${i})" class="relative w-36 h-20 rounded-md border border-slate-200 bg-white hover:border-[#1a73e8] p-2.5 flex flex-col justify-center cursor-pointer shadow-xs">
-                <button type="button" onclick="event.stopPropagation(); window.__asDismissQuick(${i})" class="absolute top-1 right-2 text-slate-400 hover:text-slate-700 text-xs cursor-pointer">×</button>
-                <div class="text-[11.5px] font-bold text-slate-700 truncate">Add Table "${esc(q.name)}"</div>
-                <div class="text-[10.5px] text-slate-400 truncate">From "${esc(q.source)}"</div>
-              </div>
-            `).join('')}
-          </div>
-          <input type="text" value="${esc(tableSearch)}" oninput="window.__asTableSearch(this.value)" placeholder="🔍  Search tables" class="w-full mb-4 px-3 py-2 text-[12px] border border-slate-200 rounded bg-slate-50 focus:bg-white focus:outline-none focus:border-[#1a73e8]" />
-          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            ${filtered.map(t => `
-              <div onclick="window.__asInspectTable('${t.id}')" class="rounded-md border border-slate-200 hover:border-[#1a73e8] hover:shadow-md bg-white p-3.5 cursor-pointer transition">
-                <div class="flex items-start gap-2.5">
-                  <span class="w-7 h-7 rounded bg-slate-100 text-slate-600 inline-flex items-center justify-center shrink-0">▤</span>
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center justify-between"><span class="text-[13px] font-bold text-slate-800 truncate">${esc(t.name)}</span><button type="button" onclick="event.stopPropagation(); window.__asDelTable('${t.id}')" class="text-slate-300 hover:text-rose-500 text-xs cursor-pointer">✕</button></div>
-                    <div class="text-[10.5px] text-slate-400 mt-0.5">source: <span class="text-slate-600">${esc(t.source)}</span> &nbsp;qualifier: <span class="text-slate-600">${esc(t.qualifier)}</span><br/>datasource: <span class="text-slate-600">${esc(t.datasource)}</span> • ${t.columns.length} cols</div>
-                  </div>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        `;
+        el.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${st.tables.map(t => `<div onclick="window.__asInspectTable('${t.id}')" class="p-3.5 border rounded hover:border-[#1a73e8] cursor-pointer"><div class="font-bold">${esc(t.name)}</div><div class="text-[11px] text-slate-500">${esc(t.source)} • ${t.columns.length} cols</div></div>`).join('')}</div>`;
       } else if (subTab === 'columns') {
         const tbl = st.tables.find(t => t.id === selectedTableId) || st.tables[0];
-        if (!tbl) { el.innerHTML = '<p class="text-xs text-slate-500">Belum ada tabel.</p>'; return; }
+        if (!tbl) return;
         selectedTableId = tbl.id;
         el.innerHTML = `
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div class="flex items-center gap-2"><span class="text-xs font-bold">Table:</span><select onchange="window.__asPickTable(this.value)" class="px-2.5 py-1 text-xs font-bold border border-slate-300 rounded">${st.tables.map(t => `<option value="${t.id}" ${t.id === tbl.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
-            <button type="button" onclick="window.__asAddCol('${tbl.id}')" class="px-3 py-1 rounded bg-[#1a73e8] text-white text-xs font-bold cursor-pointer">+ Add Column</button>
-          </div>
-          <table class="w-full border-collapse text-[11.5px]">
-            <thead><tr class="bg-slate-50 text-left text-slate-600"><th class="p-2 border border-slate-200">Name</th><th class="p-2 border border-slate-200">Type</th><th class="p-2 border border-slate-200 text-center">KEY</th><th class="p-2 border border-slate-200 text-center">LABEL</th><th class="p-2 border border-slate-200 text-center">REQ</th><th class="p-2 border border-slate-200 text-center">Del</th></tr></thead>
-            <tbody>
-              ${tbl.columns.map((c, ci) => `<tr>
-                <td class="p-1.5 border border-slate-200"><input type="text" value="${esc(c.name)}" onchange="window.__asUpdCol('${tbl.id}',${ci},'name',this.value)" class="w-full px-2 py-1 border border-slate-200 rounded" /></td>
-                <td class="p-1.5 border border-slate-200"><select onchange="window.__asUpdCol('${tbl.id}',${ci},'type',this.value)" class="w-full px-2 py-1 border border-slate-200 rounded">${['Text','Number','Date','LatLong','Image','Enum','Ref','Yes/No'].map(tp => `<option ${c.type === tp ? 'selected' : ''}>${tp}</option>`).join('')}</select></td>
-                <td class="p-1.5 border border-slate-200 text-center"><input type="checkbox" ${c.key ? 'checked' : ''} onchange="window.__asUpdCol('${tbl.id}',${ci},'key',this.checked)" /></td>
-                <td class="p-1.5 border border-slate-200 text-center"><input type="checkbox" ${c.label ? 'checked' : ''} onchange="window.__asUpdCol('${tbl.id}',${ci},'label',this.checked)" /></td>
-                <td class="p-1.5 border border-slate-200 text-center"><input type="checkbox" ${c.required ? 'checked' : ''} onchange="window.__asUpdCol('${tbl.id}',${ci},'required',this.checked)" /></td>
-                <td class="p-1.5 border border-slate-200 text-center"><button type="button" onclick="window.__asDelCol('${tbl.id}',${ci})" class="text-rose-500 font-bold cursor-pointer">✕</button></td>
-              </tr>`).join('')}
-            </tbody>
-          </table>
-        `;
-      } else if (subTab === 'slices') {
-        el.innerHTML = `
-          <div class="flex justify-between items-center mb-3"><p class="text-xs text-slate-600">Subsets of table rows and columns.</p><button type="button" onclick="window.__asAddSlice()" class="px-3 py-1 rounded bg-[#1a73e8] text-white text-xs font-bold cursor-pointer">+ New Slice</button></div>
-          <div class="space-y-2.5">${st.slices.map((s, i) => `
-            <div class="p-3 border border-slate-200 rounded-md bg-white flex flex-wrap items-center justify-between gap-2 text-[12px]">
-              <div><div class="font-bold text-slate-800">${esc(s.name)}</div><div class="text-[10.5px] text-slate-500 font-mono">Table: ${esc(s.sourceTable)} • Filter: ${esc(s.filter)}</div></div>
-              <button type="button" onclick="window.__asDelSlice(${i})" class="text-rose-500 text-xs font-bold cursor-pointer">Delete</button>
-            </div>
-          `).join('')}</div>
-        `;
+          <div class="flex justify-between mb-3"><select onchange="window.__asPickTable(this.value)" class="px-2 py-1 text-xs font-bold border rounded">${st.tables.map(t => `<option value="${t.id}" ${t.id === tbl.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
+          <button type="button" onclick="window.__asAddCol('${tbl.id}', true)" class="px-3 py-1 rounded bg-[#1a73e8] text-white text-xs font-bold cursor-pointer">+ Virtual Column</button></div>
+          <div class="overflow-x-auto"><table class="w-full border-collapse text-[11px]"><thead><tr class="bg-slate-50 text-left"><th class="p-2 border">Name</th><th class="p-2 border">Type</th><th class="p-2 border">App Formula</th><th class="p-2 border">Initial Value</th><th class="p-2 border">Valid_If</th></tr></thead>
+          <tbody>${tbl.columns.map((c, ci) => `<tr><td class="p-1.5 border font-semibold">${esc(c.name)}</td><td class="p-1.5 border">${esc(c.type)}</td><td class="p-1.5 border">${exprInputChip(c.appFormula, `window.__asOpenColExpr('${tbl.id}',${ci},'appFormula')`, '—')}</td><td class="p-1.5 border">${exprInputChip(c.initialValue, `window.__asOpenColExpr('${tbl.id}',${ci},'initialValue')`, '—')}</td><td class="p-1.5 border">${exprInputChip(c.validIf, `window.__asOpenColExpr('${tbl.id}',${ci},'validIf')`, 'TRUE')}</td></tr>`).join('')}</tbody></table></div>`;
       } else {
-        el.innerHTML = `<div class="p-4 border border-slate-200 rounded text-xs text-slate-600">Opsi Sinkronisasi Data: <strong>Cloudflare D1 Enterprise API</strong> (cache sesi aktif).</div>`;
+        el.innerHTML = `<div class="space-y-2">${st.slices.map((s, i) => `<div class="p-3 border rounded space-y-1.5 text-xs"><div class="font-bold">${esc(s.name)} (${esc(s.sourceTable)})</div>${exprInputChip(s.filter, `window.__asOpenSliceExpr(${i})`, 'TRUE')}</div>`).join('')}</div>`;
       }
       return;
     }
 
-    // UX
-    if (nav === 'ux') {
-      if (subTab === 'views') {
-        const vw = st.views.find(v => v.id === selectedViewId) || st.views[0];
-        if (vw) selectedViewId = vw.id;
-        el.innerHTML = `
-          ${vw ? `
-          <div class="border border-slate-200 rounded-md bg-white mb-5 overflow-hidden">
-            <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <div><div class="text-[13px] font-bold text-slate-800">⌂ ${esc(vw.name)}</div><div class="text-[10.5px] text-slate-500">${esc(vw.position)} &nbsp;type: ${esc(vw.type)}</div></div>
-              <button type="button" onclick="window.__asAddView()" class="px-2.5 py-1 text-[11px] font-semibold border border-slate-300 rounded bg-white hover:bg-slate-50 cursor-pointer">+ New View</button>
-            </div>
-            <div class="p-4 space-y-4 text-[12px]">
-              <div class="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-2 items-center">
-                <div class="font-semibold text-slate-700">View name</div>
-                <input type="text" value="${esc(vw.name)}" onchange="window.__asUpdView('${vw.id}','name',this.value)" class="max-w-xs px-2.5 py-1.5 border border-slate-300 rounded bg-slate-50" />
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-2 items-start">
-                <div class="font-semibold text-slate-700">View type</div>
-                <div class="flex flex-wrap gap-1.5">
-                  ${['calendar','deck','table','gallery','detail','map','chart','dashboard','form'].map(tp => `
-                    <button type="button" onclick="window.__asUpdView('${vw.id}','type','${tp}')" class="w-16 py-1.5 rounded border text-[10.5px] capitalize cursor-pointer ${vw.type === tp ? 'border-[#1a73e8] bg-[#e8f0fe] text-[#1a73e8] font-bold' : 'border-slate-200 bg-white text-slate-600'}">${tp}</button>
-                  `).join('')}
-                </div>
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-2 items-center">
-                <div class="font-semibold text-slate-700">Position</div>
-                <div class="inline-flex border border-slate-300 rounded overflow-hidden">
-                  ${['first','next','middle','later','last','menu','ref'].map(pos => `
-                    <button type="button" onclick="window.__asUpdView('${vw.id}','position','${pos}')" class="px-2.5 py-1 text-[11px] border-l first:border-l-0 border-slate-300 cursor-pointer ${vw.position === pos ? 'bg-[#e8f0fe] text-[#1a73e8] font-bold' : 'bg-white text-slate-600'}">${pos}</button>
-                  `).join('')}
-                </div>
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-2 items-center">
-                <div class="font-semibold text-slate-700">Interactive mode</div>
-                <input type="checkbox" ${vw.interactive ? 'checked' : ''} onchange="window.__asUpdView('${vw.id}','interactive',this.checked)" />
-              </div>
-            </div>
-          </div>` : ''}
-          <div class="text-[12px] font-bold text-slate-600 mb-2">All Views</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            ${st.views.map(v => `
-              <div onclick="window.__asPickView('${v.id}')" class="p-3 border rounded-md cursor-pointer ${v.id === selectedViewId ? 'border-[#1a73e8] bg-[#e8f0fe]/40' : 'border-slate-200 bg-white hover:border-slate-300'}">
-                <div class="text-[12px] font-bold text-slate-800">${esc(v.name)}</div>
-                <div class="text-[10.5px] text-slate-500">data: ${esc(v.data)} • type: ${esc(v.type)}</div>
-              </div>
-            `).join('')}
-          </div>
-        `;
-      } else if (subTab === 'menu') {
-        const cfg = loadMenuCfg();
-        const leaves = Array.from(document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]'))
-          .map(b => ({ key: b.getAttribute('data-sidebar-leaf') || '', label: (b.innerText || b.textContent || '').replace(/[≡📹🎮◈▤]/g, '').trim() }))
-          .filter(x => x.key && x.key !== 'system-arch' && x.key !== 'qmaps-studio');
-        el.innerHTML = `
-          <p class="text-xs text-slate-600 mb-3">Kontrol langsung visibilitas (ON/OFF) &amp; label menu sidebar Q-MAPS utama.</p>
-          <div class="space-y-2">${leaves.map(l => {
-            const nid = `menu_${l.key.replace(/[^a-zA-Z0-9_]/g, '_')}`;
-            const cur = cfg[nid] || { enabled: true, customLabel: '' };
-            return `<div class="flex items-center justify-between gap-3 p-2.5 border border-slate-200 rounded bg-white">
-              <div class="flex-1 min-w-0"><div class="text-[10px] font-mono text-slate-400">${nid}</div><input type="text" value="${esc(cur.customLabel || l.label)}" onchange="window.__asSaveMenu('${nid}', ${cur.enabled !== false}, this.value)" class="w-full px-2 py-1 text-xs font-semibold border border-slate-200 rounded mt-0.5" /></div>
-              <label class="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer"><input type="checkbox" ${cur.enabled !== false ? 'checked' : ''} onchange="window.__asSaveMenu('${nid}', this.checked, '${esc(cur.customLabel || '')}')" /><span class="${cur.enabled !== false ? 'text-emerald-600' : 'text-rose-500'}">${cur.enabled !== false ? 'ON' : 'OFF'}</span></label>
-            </div>`;
-          }).join('')}</div>
-        `;
-      } else {
-        el.innerHTML = `<div class="p-4 border border-slate-200 rounded text-xs text-slate-500">Pengaturan tema <strong>${esc(subTab.toUpperCase())}</strong> dapat disesuaikan langsung lewat bar bawah Q-MAPS Portal.</div>`;
-      }
+    if (nav === 'ux' && subTab === 'menu') {
+      const cfg = loadMenuCfg();
+      const leaves = Array.from(document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]'))
+        .map(b => ({ key: b.getAttribute('data-sidebar-leaf') || '', label: (b.innerText || b.textContent || '').replace(/[≡📹🎮◈▤]/g, '').trim() }))
+        .filter(x => x.key && x.key !== 'system-arch' && x.key !== 'qmaps-studio');
+      el.innerHTML = `<div class="space-y-2">${leaves.map(l => {
+        const nid = `menu_${l.key.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+        const cur = cfg[nid] || { enabled: true, customLabel: '' };
+        return `<div class="flex items-center justify-between gap-2 p-2 border rounded text-xs"><input type="text" value="${esc(cur.customLabel || l.label)}" onchange="window.__asSaveMenu('${nid}', ${cur.enabled !== false}, this.value)" class="flex-1 px-2 py-1 border rounded" /><label class="flex items-center gap-1 font-bold cursor-pointer"><input type="checkbox" ${cur.enabled !== false ? 'checked' : ''} onchange="window.__asSaveMenu('${nid}', this.checked, '${esc(cur.customLabel || '')}')" /><span>${cur.enabled !== false ? 'ON' : 'OFF'}</span></label></div>`;
+      }).join('')}</div>`;
       return;
     }
 
-    // BEHAVIOR
-    if (nav === 'behavior') {
-      if (subTab === 'actions') {
-        const act = st.actions.find(a => a.id === selectedActionId) || st.actions[0];
-        if (act) selectedActionId = act.id;
-        el.innerHTML = `
-          ${act ? `
-          <div class="border border-slate-200 rounded-md bg-white mb-5 overflow-hidden">
-            <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <div><div class="text-[13px] font-bold text-slate-800">${esc(act.name)}</div><div class="text-[10.5px] text-slate-500">effect: ${esc(act.type)}</div></div>
-              <button type="button" onclick="window.__asAddAction()" class="px-2.5 py-1 text-[11px] font-semibold border border-slate-300 rounded bg-white cursor-pointer">+ New Action</button>
-            </div>
-            <div class="p-4 space-y-3 text-[12px]">
-              <div class="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-2 items-center"><div class="font-semibold text-slate-700">Action name</div><input type="text" value="${esc(act.name)}" onchange="window.__asUpdAct('${act.id}','name',this.value)" class="max-w-sm px-2.5 py-1.5 border border-slate-300 rounded" /></div>
-              <div class="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-2 items-center"><div class="font-semibold text-slate-700">For a record of this table</div><select onchange="window.__asUpdAct('${act.id}','table',this.value)" class="max-w-xs px-2.5 py-1.5 border border-slate-300 rounded">${st.tables.map(t => `<option ${t.name === act.table ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
-              <div class="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-2 items-center"><div class="font-semibold text-slate-700">Target (Formula)</div><input type="text" value="${esc(act.target)}" onchange="window.__asUpdAct('${act.id}','target',this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px] text-[#1a73e8]" /></div>
-              <div class="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-2 items-center"><div class="font-semibold text-slate-700">Position</div><div class="inline-flex border border-slate-300 rounded overflow-hidden">${['Primary','Prominent','Inline','Hide'].map(p => `<button type="button" onclick="window.__asUpdAct('${act.id}','position','${p}')" class="px-3 py-1 text-[11px] border-l first:border-l-0 border-slate-300 cursor-pointer ${act.position === p ? 'bg-[#e8f0fe] text-[#1a73e8] font-bold' : 'bg-white text-slate-600'}">${p}</button>`).join('')}</div></div>
-            </div>
-          </div>` : ''}
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            ${st.actions.map(a => `<div onclick="window.__asPickAct('${a.id}')" class="p-3 border rounded-md cursor-pointer ${a.id === selectedActionId ? 'border-[#1a73e8] bg-[#e8f0fe]/40' : 'border-slate-200 bg-white'}"><div class="text-[12px] font-bold">${esc(a.name)}</div><div class="text-[10.5px] text-slate-500">${esc(a.table)} • ${esc(a.position)}</div></div>`).join('')}
-          </div>
-        `;
-      } else {
-        el.innerHTML = `<div class="p-4 border border-slate-200 rounded text-xs text-slate-600">Service Worker (<code>sw.js</code>) aktif untuk caching aset statis &amp; pemulihan cepat.</div>`;
-      }
-      return;
-    }
-
-    // AUTOMATION
-    if (nav === 'automation') {
-      el.innerHTML = `
-        <p class="text-[12px] text-slate-600 mb-3">A <strong>Bot</strong> defines the automation you want Q-MAPS to run — when something happens (Events), do some set of activities (Tasks/Processes).</p>
-        <div class="flex flex-wrap gap-2.5 mb-5">
-          <button type="button" onclick="window.__asAddBot()" class="w-28 h-20 rounded-md border border-slate-300 bg-white hover:border-[#1a73e8] flex flex-col items-center justify-center gap-1 text-[#1a73e8] font-semibold text-[11.5px] cursor-pointer"><span class="text-2xl font-light">+</span><span>New Bot</span></button>
-          ${st.bots.map((b, i) => `<div class="w-48 h-20 rounded-md border border-slate-200 bg-white p-2.5 flex flex-col justify-between text-[11px]"><div><div class="font-bold text-slate-800 truncate">${esc(b.name)}</div><div class="text-[10px] text-slate-500 truncate">${esc(b.event)}</div></div><div class="flex justify-between items-center"><span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9.5px] font-bold">${esc(b.status)}</span><button type="button" onclick="window.__asDelBot(${i})" class="text-rose-500 text-[10px] font-bold cursor-pointer">Delete</button></div></div>`).join('')}
-        </div>
-        <div class="p-8 border border-dashed border-slate-300 rounded-lg text-center text-xs text-slate-400">Event &rarr; Process &rarr; Step (Action / Task)</div>
-      `;
-      return;
-    }
-
-    // CHAT APPS
-    if (nav === 'chat') {
-      el.innerHTML = `
-        <div class="p-5 border border-slate-200 rounded-lg bg-white max-w-2xl space-y-4">
-          <div class="flex items-start gap-4">
-            <div class="w-14 h-14 rounded-xl bg-[#e8f0fe] text-[#1a73e8] flex items-center justify-center text-2xl shrink-0">💬</div>
-            <div>
-              <div class="text-base font-semibold text-[#1a73e8]">Chat app</div>
-              <p class="text-xs text-slate-500 mt-1">Hubungkan perintah cepat &amp; notifikasi otomatis ke dalam portal Q-MAPS.</p>
-              <button type="button" onclick="window.__asToggleChat()" class="mt-3 px-4 py-1.5 rounded bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xs font-bold cursor-pointer">${st.chatApp.enabled ? 'Disable Chat App' : 'Create'}</button>
-            </div>
-          </div>
-          <div class="space-y-2 text-xs text-slate-500">
-            <div class="px-3 py-2 border border-slate-200 rounded">① Enable</div>
-            <div class="px-3 py-2 border border-slate-200 rounded">② Customize</div>
-            <div class="px-3 py-2 border border-slate-200 rounded">③ Test</div>
-            <div class="px-3 py-2 border border-slate-200 rounded">④ Share</div>
-          </div>
-        </div>
-      `;
-      return;
-    }
-
-    // SECURITY
-    if (nav === 'security') {
-      if (subTab === 'signin') {
-        el.innerHTML = `
-          <p class="text-xs text-slate-600 mb-4">Control who can access the app.</p>
-          <div class="max-w-xl space-y-4 text-[12px]">
-            <div class="flex items-start justify-between gap-4"><div><div class="font-bold text-slate-800">Require user sign-in?</div><div class="text-[11px] text-slate-500">Wajibkan verifikasi NIK dan biometrik wajah.</div></div><input type="checkbox" ${st.security.requireSignIn ? 'checked' : ''} onchange="window.__asSetSec('requireSignIn',this.checked)" /></div>
-            <div class="px-3.5 py-2.5 rounded bg-[#e8f0fe] text-[#1967d2] text-[11.5px]">${st.security.requireSignIn ? 'Akses dilindungi oleh login NIK & Face Biometric.' : 'Perhatian: Mode publik tidak disarankan untuk data produksi.'}</div>
-            <div class="flex items-start justify-between gap-4"><div><div class="font-bold text-slate-800">Yes, the data in this app is public</div><div class="text-[11px] text-slate-500">Centang hanya jika aplikasi tidak memuat data rahasia.</div></div><input type="checkbox" ${st.security.dataIsPublic ? 'checked' : ''} onchange="window.__asSetSec('dataIsPublic',this.checked)" /></div>
-            <div class="flex items-start justify-between gap-4"><div><div class="font-bold text-slate-800">Yes, I am authorized to set up an insecure app</div><div class="text-[11px] text-slate-500">Otorisasi khusus administrator NIK ${ALLOWED_NIK}.</div></div><input type="checkbox" ${st.security.authorizedInsecure ? 'checked' : ''} onchange="window.__asSetSec('authorizedInsecure',this.checked)" /></div>
-          </div>
-        `;
-      } else {
-        el.innerHTML = `<div class="max-w-lg text-[12px] space-y-2"><label class="font-bold text-slate-700 block">Security Filter Expression</label><input type="text" value="${esc(st.security.filterExpr)}" onchange="window.__asSetSec('filterExpr',this.value)" class="w-full px-3 py-2 border border-slate-300 rounded font-mono text-[#1a73e8]" /></div>`;
-      }
-      return;
-    }
-
-    // INTELLIGENCE
-    if (nav === 'intelligence') {
-      el.innerHTML = `
-        <p class="text-xs text-slate-600 mb-3">Create custom machine learning models or assistant commands in your app.</p>
-        <button type="button" onclick="window.__asAddModel()" class="w-32 h-20 rounded-md border border-slate-300 bg-white hover:border-[#1a73e8] flex flex-col items-center justify-center gap-1 text-[#1a73e8] font-semibold text-[11px] cursor-pointer mb-4">
-          <span class="text-2xl font-light">+</span><span>New Predictive Model</span>
-        </button>
-        <div class="px-3.5 py-2.5 rounded bg-[#e8f0fe] text-[#1967d2] text-xs">Predictive models allow you to use machine learning to make predictions based on your data. (${st.intelligence.models.length} model terdaftar)</div>
-      `;
-      return;
-    }
-
-    // MANAGE
-    el.innerHTML = `
-      <div class="max-w-xl space-y-4 text-xs">
-        <div class="p-4 border border-slate-200 rounded-lg bg-slate-50 flex items-center justify-between">
-          <div><div class="font-bold text-slate-800">Deployment Status</div><div class="text-slate-500">Saat ini: <strong>${st.app.deployed ? 'Deployed (Live)' : 'Draft'}</strong></div></div>
-          <button type="button" onclick="window.__asToggleDeploy()" class="px-3 py-1.5 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">Toggle Status</button>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" onclick="window.__asExport()" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">⬇ Export Studio JSON</button>
-          <button type="button" onclick="window.__asReset()" class="px-4 py-2 rounded bg-rose-100 text-rose-700 font-bold cursor-pointer">↺ Reset Studio Default</button>
-        </div>
-      </div>
-    `;
+    el.innerHTML = `<div class="p-4 border rounded text-xs text-slate-500">Panel <strong>${esc(nav.toUpperCase())} / ${esc(subTab.toUpperCase())}</strong> aktif.</div>`;
   }
 
   function renderAll() {
-    document.getElementById('asTopAppName').textContent = st.app.name;
-    const pill = document.getElementById('asDeployPill');
     const lbl = document.getElementById('asDeployLabel');
-    if (pill && lbl) {
-      lbl.textContent = st.app.deployed ? 'Deployed' : 'Draft';
-      pill.className = st.app.deployed
-        ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-emerald-300 bg-emerald-50 text-emerald-700 cursor-pointer'
-        : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-amber-300 bg-amber-50 text-amber-700 cursor-pointer';
-    }
+    if (lbl) lbl.textContent = st.app.deployed ? 'Deployed' : 'Draft';
     renderSideNav();
     renderSubTabs();
     renderContent();
@@ -838,68 +1293,145 @@
     updateTopBarButtons();
   }
 
-  // Global Actions
+  // =========================================================================
+  // GLOBAL HANDLERS
+  // =========================================================================
   window.__asNav = (n) => { nav = n; subTab = (SUB_TABS[n] && SUB_TABS[n][0]?.id) || ''; renderAll(); };
   window.__asSub = (s) => { subTab = s; renderSubTabs(); renderContent(); };
   window.__asSave = saveStateNow;
-  window.__asUndo = undo;
-  window.__asRedo = redo;
+  window.__asUndo = () => { if (histIdx > 0) { histIdx--; st = JSON.parse(history[histIdx]); dirty = true; renderAll(); } };
+  window.__asRedo = () => { if (histIdx < history.length - 1) { histIdx++; st = JSON.parse(history[histIdx]); dirty = true; renderAll(); } };
   window.__asToggleDeploy = () => { st.app.deployed = !st.app.deployed; pushChange(); renderAll(); };
-  window.__asSetApp = (k, v) => { st.app[k] = v; pushChange(); document.getElementById('asTopAppName').textContent = st.app.name; };
-  window.__asEditAppName = () => { const v = prompt('Ubah nama aplikasi:', st.app.name); if (v && v.trim()) { st.app.name = v.trim(); pushChange(); renderAll(); } };
-  window.__asDismissWarn = (i) => { st.warnings.splice(i, 1); pushChange(); renderAll(); };
-  window.__asSpecMode = (m) => { specMode = m; renderContent(); };
-  window.__asTableSearch = (q) => { tableSearch = q; renderContent(); };
-  window.__asCreateTable = () => {
-    const name = (document.getElementById('asTblName')?.value || '').trim();
-    if (!name) return notify('Nama tabel wajib diisi.', 'warning');
-    const source = (document.getElementById('asTblSource')?.value || 'Cloudflare D1').trim();
-    const qualifier = (document.getElementById('asTblQual')?.value || name.toLowerCase()).trim();
-    const id = 'tbl_' + Date.now();
-    st.tables.push({ id, name, source, qualifier, datasource: 'D1', access: { read: true, add: true, update: true, delete: false }, columns: [{ name: 'id', type: 'Text', key: true, label: true, required: true }] });
-    selectedTableId = id; pushChange();
-    document.getElementById('asTableModal').classList.add('hidden');
-    renderContent();
-  };
-  window.__asQuickTable = (i) => { const q = st.quickTables[i]; if (!q) return; st.tables.push({ id: 'tbl_' + Date.now(), name: q.name, source: q.source, qualifier: q.name, datasource: 'D1', access: { read: true, add: true, update: true, delete: false }, columns: [{ name: 'id', type: 'Text', key: true, label: true, required: true }] }); st.quickTables.splice(i, 1); pushChange(); renderContent(); };
-  window.__asDismissQuick = (i) => { st.quickTables.splice(i, 1); pushChange(); renderContent(); };
   window.__asInspectTable = (id) => { selectedTableId = id; subTab = 'columns'; renderSubTabs(); renderContent(); };
   window.__asPickTable = (id) => { selectedTableId = id; renderContent(); };
-  window.__asDelTable = (id) => { st.tables = st.tables.filter(t => t.id !== id); pushChange(); renderContent(); };
-  window.__asAddCol = (id) => { const t = st.tables.find(x => x.id === id); if (t) { t.columns.push({ name: 'col_' + (t.columns.length + 1), type: 'Text', key: false, label: false, required: false }); pushChange(); renderContent(); } };
-  window.__asUpdCol = (id, ci, k, v) => { const t = st.tables.find(x => x.id === id); if (t && t.columns[ci]) { t.columns[ci][k] = v; pushChange(); } };
-  window.__asDelCol = (id, ci) => { const t = st.tables.find(x => x.id === id); if (t) { t.columns.splice(ci, 1); pushChange(); renderContent(); } };
-  window.__asAddSlice = () => { const n = prompt('Nama Slice baru:'); if (!n) return; st.slices.push({ id: 'slc_' + Date.now(), name: n.trim(), sourceTable: st.tables[0]?.name || 'Cust', filter: 'TRUE' }); pushChange(); renderContent(); };
-  window.__asDelSlice = (i) => { st.slices.splice(i, 1); pushChange(); renderContent(); };
-  window.__asPickView = (id) => { selectedViewId = id; renderContent(); };
-  window.__asAddView = () => { const n = prompt('Nama View baru:'); if (!n) return; const id = 'vw_' + Date.now(); st.views.push({ id, name: n.trim(), data: st.tables[0]?.name || 'Cust', type: 'table', position: 'menu', interactive: false }); selectedViewId = id; pushChange(); renderContent(); };
-  window.__asUpdView = (id, k, v) => { const vw = st.views.find(x => x.id === id); if (vw) { vw[k] = v; pushChange(); renderContent(); } };
+  window.__asAddCol = (id, isVirtual) => { const t = st.tables.find(x => x.id === id); if (t) { t.columns.push({ name: (isVirtual ? 'vcol_' : 'col_') + (t.columns.length + 1), type: 'Text', key: false, label: false, required: false, virtual: Boolean(isVirtual), appFormula: '', initialValue: '', showIf: 'TRUE', editableIf: 'TRUE', validIf: '' }); pushChange(); renderContent(); } };
   window.__asSaveMenu = (nid, en, lbl) => { const cfg = loadMenuCfg(); cfg[nid] = { enabled: en, customLabel: String(lbl || '').trim(), updatedAt: Date.now() }; saveMenuCfg(cfg); renderContent(); notify('Menu sidebar diperbarui.'); };
-  window.__asPickAct = (id) => { selectedActionId = id; renderContent(); };
-  window.__asAddAction = () => { const n = prompt('Nama Action baru:'); if (!n) return; const id = 'act_' + Date.now(); st.actions.push({ id, name: n.trim(), table: st.tables[0]?.name || 'Cust', type: 'External: go to a website', target: '""', position: 'Inline', column: 'id', launchExternal: false }); selectedActionId = id; pushChange(); renderContent(); };
-  window.__asUpdAct = (id, k, v) => { const a = st.actions.find(x => x.id === id); if (a) { a[k] = v; pushChange(); renderContent(); } };
-  window.__asAddBot = () => { const n = prompt('Nama Bot baru:'); if (!n) return; st.bots.push({ id: 'bot_' + Date.now(), name: n.trim(), event: 'On Data Change', process: 'Default Task', status: 'ON' }); pushChange(); renderContent(); };
-  window.__asDelBot = (i) => { st.bots.splice(i, 1); pushChange(); renderContent(); };
-  window.__asToggleChat = () => { st.chatApp.enabled = !st.chatApp.enabled; pushChange(); renderAll(); };
-  window.__asSetSec = (k, v) => { st.security[k] = v; pushChange(); renderContent(); };
-  window.__asAddModel = () => { st.intelligence.models.push({ id: 'm_' + Date.now(), name: 'Model_' + (st.intelligence.models.length + 1) }); pushChange(); renderContent(); };
-  window.__asExport = () => { const b = new Blob([JSON.stringify(st, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'qmaps-studio-config.json'; a.click(); };
-  window.__asReset = () => { if (!confirm('Reset seluruh Studio ke default?')) return; st = JSON.parse(JSON.stringify(DEFAULT_STATE)); saveStateNow(); renderAll(); };
+  window.__asExport = () => downloadTextFile('qmaps-master-studio.json', JSON.stringify(st, null, 2));
+  window.__asReset = () => { if (!confirm('Reset Studio ke default?')) return; st = JSON.parse(JSON.stringify(DEFAULT_STATE)); saveStateNow(); renderAll(); };
 
-  // Preview Controls (CSS Overlay Fullscreen — tidak mengganggu web utama)
-  window.__asPrevDev = (d) => { previewDev = PREVIEW_SIZES[d] ? d : 'mobile'; previewRotated = false; renderRightPane(); };
-  window.__asTogglePrevEdit = (v) => { previewEditToggle = v; };
-  window.__asRotate = () => { previewRotated = !previewRotated; renderRightPane(); };
-  window.__asOpenTab = () => {
-    const nik = (document.getElementById('asPrevNik')?.value || '').trim();
-    const base = window.location.origin + window.location.pathname + '?preview=1';
-    window.open(nik ? `${base}&previewNik=${encodeURIComponent(nik)}` : base, '_blank', 'noopener,noreferrer');
+  // Deploy / APK Handlers
+  window.__dpSetRoot = (k, v) => { st.deploy[k] = v; pushChange(); renderContent(); };
+  window.__dpSetAndroid = (k, v) => { st.deploy.android[k] = v; pushChange(); };
+  window.__dpSetIos = (k, v) => { st.deploy.ios[k] = v; pushChange(); };
+  window.__dpPickIosFile = (k, input) => { st.deploy.ios[k] = input?.files?.[0]?.name || ''; pushChange(); renderContent(); };
+  window.__dpCopyUrl = (url) => { navigator.clipboard?.writeText(url || '').then(() => notify('URL disalin ke clipboard.', 'info')).catch(() => notify('Gagal menyalin URL.', 'warning')); };
+  window.__dpDownloadCap = () => downloadTextFile('capacitor.config.json', buildCapacitorConfig());
+  window.__dpDownloadManifest = () => downloadTextFile('manifest.json', buildPwaManifest());
+  window.__dpDownloadWorkflow = () => downloadTextFile('build-apk.yml', buildGithubApkWorkflowYaml(), 'text/yaml');
+  window.__dpBumpAndroid = () => {
+    st.deploy.android.versionNumber = (Number(st.deploy.android.versionNumber) || 1) + 1;
+    st.deploy.android.lastBuiltAt = new Date().toLocaleString('id-ID');
+    pushChange(); saveStateNow(); renderContent();
+    notify(`Versi Android diperbarui ke v${st.deploy.android.versionNumber}.`);
   };
-  window.__asReloadPrev = () => {
-    const iframe = document.getElementById('asPrevIframe');
-    const nik = (document.getElementById('asPrevNik')?.value || '').trim();
+  window.__dpPushWorkflow = async () => {
+    try {
+      await ghPutRawFile('.github/workflows/build-apk.yml', buildGithubApkWorkflowYaml(), `Add/Update Android APK build workflow v${st.deploy.android.versionNumber}`);
+      st.deploy.android.lastBuiltAt = new Date().toLocaleString('id-ID');
+      pushChange(); saveStateNow(); renderContent();
+      notify('Workflow build-apk.yml berhasil di-push ke GitHub! Cek tab Actions di GitHub untuk download APK.', 'success');
+    } catch (e) {
+      notify(e.message, 'error');
+    }
+  };
+
+  // Expression modal handlers
+  function openExprModal(tableName, title, initialExpr, onApply) {
+    exprCtx = { tableName: tableName || 'Cust', title: title || 'Expression', onApply };
+    document.getElementById('asExprTitle').textContent = exprCtx.title;
+    document.getElementById('asExprTableHint').textContent = `Table: ${exprCtx.tableName}`;
+    document.getElementById('asExprInput').value = initialExpr || '';
+    document.getElementById('asExprTestOut').classList.add('hidden');
+    renderExprHelpers();
+    window.__asValidateExpr();
+    document.getElementById('asExprModal').classList.remove('hidden');
+  }
+  function renderExprHelpers() {
+    document.getElementById('asExprFnTabs').innerHTML = Object.keys(FN_LIBRARY).map(k => `<button type="button" onclick="window.__asExprTab('${k}')" class="px-2.5 py-1 cursor-pointer ${exprFnTab === k ? 'bg-white text-[#1a73e8] border-b-2 border-[#1a73e8]' : 'text-slate-600'}">${k}</button>`).join('');
+    document.getElementById('asExprFnList').innerHTML = (FN_LIBRARY[exprFnTab] || []).map(f => `<div class="flex justify-between px-2 py-1 text-[11px]"><code>${esc(f.sig)}</code><button type="button" onclick="window.__asInsertExpr('${esc(f.tpl).replace(/'/g, "\\'")}')" class="text-[#1a73e8] font-bold cursor-pointer">Insert</button></div>`).join('');
+    const tbl = st.tables.find(t => t.name === exprCtx?.tableName) || st.tables[0];
+    document.getElementById('asExprColList').innerHTML = (tbl?.columns || []).map(c => `<button type="button" onclick="window.__asInsertExpr('[${c.name}]')" class="px-2 py-1 rounded bg-sky-50 text-[#1a73e8] border border-sky-200 font-mono text-[10.5px] font-bold cursor-pointer">[${esc(c.name)}]</button>`).join('');
+  }
+  window.__asExprTab = (k) => { exprFnTab = k; renderExprHelpers(); };
+  window.__asInsertExpr = (txt) => { const inp = document.getElementById('asExprInput'); if (inp) { inp.value = inp.value ? `${inp.value} ${txt}` : txt; window.__asValidateExpr(); } };
+  window.__asValidateExpr = () => {
+    const inp = document.getElementById('asExprInput'); const stEl = document.getElementById('asExprStatus'); if (!inp || !stEl || !exprCtx) return;
+    const raw = inp.value.trim(); if (!raw) { stEl.textContent = 'Kosong.'; return; }
+    const res = evalFormula(raw, getTableRows(exprCtx.tableName)[0] || {}, exprCtx.tableName);
+    stEl.className = res.ok ? 'px-3 py-2 rounded text-[11.5px] font-semibold bg-emerald-50 border border-emerald-200 text-emerald-700' : 'px-3 py-2 rounded text-[11.5px] font-semibold bg-rose-50 border border-rose-200 text-rose-700';
+    stEl.textContent = res.ok ? `✓ Valid — ${res.type} (sample: ${JSON.stringify(res.value)})` : `✕ ${res.error}`;
+  };
+  window.__asTestExpr = () => {
+    const inp = document.getElementById('asExprInput'); const out = document.getElementById('asExprTestOut'); if (!inp || !out || !exprCtx) return;
+    const rows = getTableRows(exprCtx.tableName).slice(0, 6);
+    out.classList.remove('hidden');
+    out.innerHTML = rows.map((r, i) => { const res = evalFormula(inp.value, r, exprCtx.tableName); return `<div class="flex justify-between text-[11px] font-mono border-t pt-1"><span>Row ${i + 1}</span><span>${esc(res.ok ? JSON.stringify(res.value) : res.error)}</span></div>`; }).join('');
+  };
+  window.__asCloseExpr = () => { document.getElementById('asExprModal')?.classList.add('hidden'); exprCtx = null; };
+  window.__asSaveExpr = () => { if (!exprCtx) return; exprCtx.onApply((document.getElementById('asExprInput')?.value || '').trim()); window.__asCloseExpr(); pushChange(); renderContent(); };
+  window.__asOpenColExpr = (tid, ci, field) => { const t = st.tables.find(x => x.id === tid); if (t && t.columns[ci]) openExprModal(t.name, `${t.name}[${t.columns[ci].name}] • ${field}`, t.columns[ci][field], v => { t.columns[ci][field] = v; }); };
+  window.__asOpenSliceExpr = (i) => { const s = st.slices[i]; if (s) openExprModal(s.sourceTable, `Slice ${s.name}`, s.filter, v => { s.filter = v || 'TRUE'; }); };
+
+  // GitHub handlers
+  window.__ghSaveCfg = (connect) => {
+    ghCfg = {
+      owner: (document.getElementById('ghOwnerInp')?.value || '').trim(),
+      repo: (document.getElementById('ghRepoInp')?.value || '').trim(),
+      branch: (document.getElementById('ghBranchInp')?.value || 'main').trim(),
+      token: (document.getElementById('ghTokenInp')?.value || '').trim()
+    };
+    saveJson(GH_CFG_KEY, ghCfg); notify('GitHub config disimpan.');
+    if (connect) { subTab = 'editor'; renderSubTabs(); ghLoadTree(); }
+  };
+  window.__ghClearCfg = () => { ghCfg = { owner: '', repo: '', branch: 'main', token: '' }; saveJson(GH_CFG_KEY, ghCfg); renderContent(); notify('Token GitHub dihapus.', 'info'); };
+  window.__ghLoadTree = ghLoadTree;
+  window.__ghFilterFiles = (v) => { ghFilter = v; renderContent(); };
+  window.__ghOpenFile = ghOpenFile;
+  window.__ghEditBuf = (v) => { ghEditorContent = v; };
+  window.__ghCommitFile = ghCommitFile;
+  window.__ghDeleteFile = ghDeleteFile;
+  window.__ghNewFile = () => {
+    const p = prompt('Path file baru di repo (contoh: js/modul-baru.js):');
+    if (!p || !p.trim()) return;
+    ghCurrentPath = p.trim().replace(/^\/+/, '');
+    ghCurrentSha = ''; ghOriginalContent = '';
+    ghEditorContent = '// File baru dibuat dari Q-MAPS Master Studio\n';
+    ghStatusMsg = `File baru siap di-commit: ${ghCurrentPath}`;
+    renderContent();
+  };
+
+  // Cloudflare handlers
+  window.__cfSaveCfg = () => {
+    cfCfg = {
+      accountId: (document.getElementById('cfAccInp')?.value || '').trim(),
+      zoneId: (document.getElementById('cfZoneInp')?.value || '').trim(),
+      dbId: (document.getElementById('cfDbInp')?.value || '').trim(),
+      token: (document.getElementById('cfTokInp')?.value || '').trim(),
+      proxyUrl: (document.getElementById('cfProxyInp')?.value || '').trim()
+    };
+    saveJson(CF_CFG_KEY, cfCfg); notify('Cloudflare config disimpan.');
+    subTab = 'd1'; renderSubTabs(); renderContent();
+  };
+  window.__cfClearCfg = () => { cfCfg = { accountId: '', zoneId: '', dbId: '', token: '', proxyUrl: '' }; saveJson(CF_CFG_KEY, cfCfg); renderContent(); notify('Token Cloudflare dihapus.', 'info'); };
+  window.__cfSetSql = (sql) => { cfSql = sql; renderContent(); };
+  window.__cfRunSql = cfRunD1Query;
+  window.__cfPurgeCache = cfPurgeCache;
+
+  // Preview handlers
+  window.__asPrevDev = (d) => { previewDev = PREVIEW_SIZES[d] ? d : 'mobile'; previewRotated = false; renderRightPane(); };
+  window.__asRotate = () => { previewRotated = !previewRotated; renderRightPane(); };
+  window.__asApplyPrevAs = () => { previewAsNik = (document.getElementById('asPrevNik')?.value || '').trim(); renderRightPane(); renderContent(); };
+  window.__asOpenTab = () => {
     const base = window.location.origin + window.location.pathname + '?preview=1';
-    if (iframe) iframe.src = nik ? `${base}&previewNik=${encodeURIComponent(nik)}` : base;
+    window.open(previewAsNik ? `${base}&previewNik=${encodeURIComponent(previewAsNik)}` : base, '_blank', 'noopener,noreferrer');
+  };
+  window.__asTogglePrevPane = () => {
+    previewOpen = !previewOpen;
+    if (!previewOpen && previewFs) {
+      previewFs = false;
+      document.getElementById('asRightPane')?.classList.remove('fixed', 'inset-0', 'z-[9999]', 'w-screen', 'h-screen', 'max-w-none');
+    }
+    renderRightPane();
   };
   window.__asFs = () => {
     const pane = document.getElementById('asRightPane');
@@ -910,8 +1442,12 @@
     renderRightPane();
   };
 
+  window.addEventListener('resize', () => {
+    if (previewOpen && document.getElementById('asPrevStage')) fitPreviewIframe();
+  });
+
   window.openQmapsStudioModule = function () {
-    if (!isAllowed()) return notify('Akses Studio Editor khusus NIK 20210005.', 'warning');
+    if (!isAllowed()) return notify('Akses Master Studio khusus NIK 20210005.', 'warning');
     if (typeof window.hideAllWorkspaceSections === 'function') window.hideAllWorkspaceSections();
 
     if (!injected) {
@@ -920,14 +1456,17 @@
       mainEl.insertAdjacentHTML('beforeend', SHELL_HTML);
       injected = true;
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && previewFs) window.__asFs();
+        if (e.key === 'Escape') {
+          if (!document.getElementById('asExprModal')?.classList.contains('hidden')) window.__asCloseExpr();
+          else if (previewFs) window.__asFs();
+        }
       });
     }
 
     const sec = document.getElementById('tab-qmaps-studio');
     if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
     if (typeof window.setSafeText === 'function') {
-      window.setSafeText('gnisBreadcrumbTitle', '[STUDIO] System Manager > Q-MAPS AppSheet-Style Studio');
+      window.setSafeText('gnisBreadcrumbTitle', '[MASTER STUDIO] Manage > Deploy / Generate APK');
     }
     renderAll();
   };

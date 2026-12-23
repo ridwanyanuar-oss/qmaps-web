@@ -74,7 +74,7 @@
         color: #1e293b !important;
       }
 
-      /* Dark Mode: adaptif untuk portal & seluruh elemen Studio Editor */
+      /* Dark Mode: adaptif menyeluruh untuk portal & SEMUA panel Studio Editor */
       ${isDark ? `
         body.qmaps-dark #appShell,
         body.qmaps-dark #appShell main {
@@ -102,7 +102,7 @@
           border-color: #334155 !important;
         }
 
-        /* Adaptasi penuh Studio Editor ke Dark Mode */
+        /* Permukaan utama Studio */
         body.qmaps-dark #tab-qmaps-studio,
         body.qmaps-dark #tab-qmaps-studio > header,
         body.qmaps-dark #tab-qmaps-studio aside,
@@ -115,16 +115,41 @@
         body.qmaps-dark #tab-qmaps-studio > header span {
           color: #f1f5f9 !important;
         }
+
+        /* Semua card, header box, toolbar, dan thead abu-abu/putih di Studio */
         body.qmaps-dark #tab-qmaps-studio .bg-white,
-        body.qmaps-dark #tab-qmaps-studio .bg-\\[\\#f8f9fa\\] {
+        body.qmaps-dark #tab-qmaps-studio .bg-\\[\\#f8f9fa\\],
+        body.qmaps-dark #tab-qmaps-studio .bg-slate-50,
+        body.qmaps-dark #tab-qmaps-studio .bg-slate-100,
+        body.qmaps-dark #tab-qmaps-studio .bg-slate-200,
+        body.qmaps-dark #tab-qmaps-studio thead,
+        body.qmaps-dark #tab-qmaps-studio thead tr,
+        body.qmaps-dark #tab-qmaps-studio thead th {
           background-color: #1e293b !important;
           color: #e2e8f0 !important;
           border-color: #334155 !important;
         }
-        body.qmaps-dark #tab-qmaps-studio button.bg-\\[\\#f8f9fa\\]:hover,
-        body.qmaps-dark #tab-qmaps-studio .hover\\:bg-slate-100:hover {
-          background-color: #334155 !important;
+        body.qmaps-dark #tab-qmaps-studio tbody,
+        body.qmaps-dark #tab-qmaps-studio tbody tr {
+          background-color: #0f172a !important;
+          color: #e2e8f0 !important;
+          border-color: #334155 !important;
         }
+        body.qmaps-dark #tab-qmaps-studio tbody tr:hover {
+          background-color: #1e293b !important;
+        }
+
+        /* Hover state tombol & list item */
+        body.qmaps-dark #tab-qmaps-studio button.bg-\\[\\#f8f9fa\\]:hover,
+        body.qmaps-dark #tab-qmaps-studio button.bg-slate-100:hover,
+        body.qmaps-dark #tab-qmaps-studio .hover\\:bg-slate-50:hover,
+        body.qmaps-dark #tab-qmaps-studio .hover\\:bg-slate-100:hover,
+        body.qmaps-dark #tab-qmaps-studio .hover\\:bg-slate-200:hover {
+          background-color: #334155 !important;
+          color: #f8fafc !important;
+        }
+
+        /* Input, select, textarea */
         body.qmaps-dark #tab-qmaps-studio input,
         body.qmaps-dark #tab-qmaps-studio select,
         body.qmaps-dark #tab-qmaps-studio textarea {
@@ -132,19 +157,68 @@
           color: #f8fafc !important;
           border-color: #475569 !important;
         }
-        body.qmaps-dark #tab-qmaps-studio .text-slate-700,
+        body.qmaps-dark #tab-qmaps-studio input::placeholder,
+        body.qmaps-dark #tab-qmaps-studio textarea::placeholder {
+          color: #94a3b8 !important;
+        }
+
+        /* Teks & border umum */
+        body.qmaps-dark #tab-qmaps-studio .text-slate-900,
         body.qmaps-dark #tab-qmaps-studio .text-slate-800,
+        body.qmaps-dark #tab-qmaps-studio .text-slate-700,
         body.qmaps-dark #tab-qmaps-studio .text-slate-600 {
           color: #e2e8f0 !important;
         }
+        body.qmaps-dark #tab-qmaps-studio .text-slate-500 {
+          color: #94a3b8 !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .border-slate-100,
         body.qmaps-dark #tab-qmaps-studio .border-slate-200,
-        body.qmaps-dark #tab-qmaps-studio .border-slate-300 {
+        body.qmaps-dark #tab-qmaps-studio .border-slate-300,
+        body.qmaps-dark #tab-qmaps-studio .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
           border-color: #334155 !important;
         }
-        body.qmaps-dark #tab-qmaps-studio .bg-\\[\\#e8f0fe\\] {
-          background-color: rgba(26, 115, 232, 0.25) !important;
-          color: #93c5fd !important;
-          border-color: #3b82f6 !important;
+
+        /* Badge & item aktif (Biru, Hijau, Merah, Kuning) */
+        body.qmaps-dark #tab-qmaps-studio .bg-\\[\\#e8f0fe\\],
+        body.qmaps-dark #tab-qmaps-studio .bg-blue-50,
+        body.qmaps-dark #tab-qmaps-studio .bg-blue-100,
+        body.qmaps-dark #tab-qmaps-studio .bg-sky-50,
+        body.qmaps-dark #tab-qmaps-studio .bg-sky-100 {
+          background-color: rgba(56, 189, 248, 0.18) !important;
+          color: #7dd3fc !important;
+          border-color: rgba(56, 189, 248, 0.4) !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .bg-emerald-50,
+        body.qmaps-dark #tab-qmaps-studio .bg-emerald-100 {
+          background-color: rgba(16, 185, 129, 0.18) !important;
+          color: #6ee7b7 !important;
+          border-color: rgba(16, 185, 129, 0.4) !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .bg-rose-50,
+        body.qmaps-dark #tab-qmaps-studio .bg-rose-100 {
+          background-color: rgba(244, 63, 94, 0.18) !important;
+          color: #fda4af !important;
+          border-color: rgba(244, 63, 94, 0.4) !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .bg-amber-50,
+        body.qmaps-dark #tab-qmaps-studio .bg-amber-100 {
+          background-color: rgba(245, 158, 11, 0.18) !important;
+          color: #fcd34d !important;
+          border-color: rgba(245, 158, 11, 0.4) !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .text-emerald-700,
+        body.qmaps-dark #tab-qmaps-studio .text-emerald-800 {
+          color: #6ee7b7 !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .text-sky-700,
+        body.qmaps-dark #tab-qmaps-studio .text-blue-700,
+        body.qmaps-dark #tab-qmaps-studio .text-\\[\\#1a73e8\\],
+        body.qmaps-dark #tab-qmaps-studio .text-\\[\\#1967d2\\] {
+          color: #60a5fa !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .text-rose-700 {
+          color: #fda4af !important;
         }
       ` : ''}
 

@@ -30,7 +30,6 @@
     const primary = b.primaryColor || '#1a73e8';
     const isDark = b.theme === 'dark';
 
-    // Sinkronkan class dark mode & tombol switch di status bar bawah
     if (typeof window.setAppThemeMode === 'function') {
       window.setAppThemeMode(isDark ? 'dark' : 'light');
     } else {
@@ -51,19 +50,12 @@
     styleEl.textContent = `
       :root { --qms-primary: ${primary}; }
 
-      /* Terapkan Primary Color ke elemen navigasi dashboard-shell.js */
+      /* Primary Color untuk navigasi portal */
       #appShell .gnis-menubar,
       #appShell #bottomStatusBar,
       #appShell nav.md\\:hidden {
         background-color: ${primary} !important;
         background-image: none !important;
-      }
-
-      /* Header dalam Studio Editor tetap putih bersih */
-      #tab-qmaps-studio > header {
-        background-color: #ffffff !important;
-        background-image: none !important;
-        color: #1e293b !important;
       }
 
       /* Font & ukuran teks global portal */
@@ -72,9 +64,20 @@
         ${fontSize ? `font-size: ${fontSize};` : ''}
       }
 
-      /* Dark mode untuk area utama & sidebar dashboard-shell.js */
+      /* Light Mode: pastikan Studio selalu bersih terang */
+      body:not(.qmaps-dark) #tab-qmaps-studio,
+      body:not(.qmaps-dark) #tab-qmaps-studio > header,
+      body:not(.qmaps-dark) #tab-qmaps-studio aside,
+      body:not(.qmaps-dark) #asSubTabs,
+      body:not(.qmaps-dark) #asContent {
+        background-color: #ffffff !important;
+        color: #1e293b !important;
+      }
+
+      /* Dark Mode: adaptif untuk portal & seluruh elemen Studio Editor */
       ${isDark ? `
-        body.qmaps-dark #appShell {
+        body.qmaps-dark #appShell,
+        body.qmaps-dark #appShell main {
           background-color: #0f172a !important;
           color: #f8fafc !important;
         }
@@ -98,9 +101,50 @@
           color: #e2e8f0 !important;
           border-color: #334155 !important;
         }
-        body.qmaps-dark #appShell main {
+
+        /* Adaptasi penuh Studio Editor ke Dark Mode */
+        body.qmaps-dark #tab-qmaps-studio,
+        body.qmaps-dark #tab-qmaps-studio > header,
+        body.qmaps-dark #tab-qmaps-studio aside,
+        body.qmaps-dark #asSubTabs,
+        body.qmaps-dark #asContent {
+          background-color: #0f172a !important;
+          color: #e2e8f0 !important;
+          border-color: #334155 !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio > header span {
+          color: #f1f5f9 !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .bg-white,
+        body.qmaps-dark #tab-qmaps-studio .bg-\\[\\#f8f9fa\\] {
+          background-color: #1e293b !important;
+          color: #e2e8f0 !important;
+          border-color: #334155 !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio button.bg-\\[\\#f8f9fa\\]:hover,
+        body.qmaps-dark #tab-qmaps-studio .hover\\:bg-slate-100:hover {
+          background-color: #334155 !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio input,
+        body.qmaps-dark #tab-qmaps-studio select,
+        body.qmaps-dark #tab-qmaps-studio textarea {
           background-color: #0f172a !important;
           color: #f8fafc !important;
+          border-color: #475569 !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .text-slate-700,
+        body.qmaps-dark #tab-qmaps-studio .text-slate-800,
+        body.qmaps-dark #tab-qmaps-studio .text-slate-600 {
+          color: #e2e8f0 !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .border-slate-200,
+        body.qmaps-dark #tab-qmaps-studio .border-slate-300 {
+          border-color: #334155 !important;
+        }
+        body.qmaps-dark #tab-qmaps-studio .bg-\\[\\#e8f0fe\\] {
+          background-color: rgba(26, 115, 232, 0.25) !important;
+          color: #93c5fd !important;
+          border-color: #3b82f6 !important;
         }
       ` : ''}
 

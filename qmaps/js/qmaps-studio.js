@@ -197,7 +197,7 @@
   let ghLoading = false;
 
   // Cloudflare state
-  let cfSql = 'SELECT name FROM sqlite_master WHERE type = "table" LIMIT 50;';
+  let cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;";
   let cfResult = null;
   let cfStatusMsg = 'Masukkan Account ID / Zone ID / D1 Database ID / Token (atau Proxy URL) di tab CF Config.';
   let cfLoading = false;
@@ -1210,7 +1210,7 @@ jobs:
         <textarea id="cfSqlTextarea" rows="5" class="w-full p-3 rounded border border-slate-300 bg-[#0f172a] text-emerald-300 font-mono text-[12px]">${esc(cfSql)}</textarea>
         <div class="flex gap-2">
           <button type="button" onclick="window.__cfRunSql()" class="px-4 py-1.5 rounded bg-emerald-600 text-white font-bold cursor-pointer">▶ Run D1 SQL</button>
-          <button type="button" onclick="window.__cfSetSql('SELECT name FROM sqlite_master WHERE type=\\"table\\";')" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 font-bold cursor-pointer">List Tables</button>
+          <button type="button" onclick="window.__cfListTables()" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 font-bold cursor-pointer">List Tables</button>
         </div>
         <div class="overflow-auto border border-slate-200 rounded max-h-72">
           ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono"><thead><tr class="bg-slate-100">${cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}</tr></thead><tbody>${cfResult.map(r => `<tr>${cols.map(c => `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="p-4 text-xs text-slate-400">Belum ada hasil query.</div>'}
@@ -1414,6 +1414,12 @@ jobs:
   };
   window.__cfClearCfg = () => { cfCfg = { accountId: '', zoneId: '', dbId: '', token: '', proxyUrl: '' }; saveJson(CF_CFG_KEY, cfCfg); renderContent(); notify('Token Cloudflare dihapus.', 'info'); };
   window.__cfSetSql = (sql) => { cfSql = sql; renderContent(); };
+  window.__cfListTables = () => {
+    cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;";
+    const ta = document.getElementById('cfSqlTextarea');
+    if (ta) ta.value = cfSql;
+    cfRunD1Query();
+  };
   window.__cfRunSql = cfRunD1Query;
   window.__cfPurgeCache = cfPurgeCache;
 

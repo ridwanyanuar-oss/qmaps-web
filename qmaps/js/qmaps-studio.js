@@ -192,11 +192,20 @@
   let exprFnTab = 'Yes/No';
   let auditRowsCache = null;
 
-  // GitHub state
+  // =========================================================================
+  // GITHUB IDE STATE (FULL GITHUB CLONE)
+  // =========================================================================
   let ghTree = [];
   let ghFilter = '';
+  let ghViewMode = 'tree'; // 'tree' | 'file' | 'edit' | 'new' | 'upload'
+  let ghCurrentFolder = '';
   let ghCurrentPath = '';
   let ghCurrentSha = '';
+  let ghCurrentSize = 0;
+  let ghCurrentDownloadUrl = '';
+  let ghCurrentBase64 = '';
+  let ghCurrentMime = '';
+  let ghIsBinary = false;
   let ghOriginalContent = '';
   let ghEditorContent = '';
   let ghStatusMsg = 'Belum terhubung. Isi Repo & Token di tab GitHub Config lalu klik Connect.';
@@ -204,6 +213,13 @@
   let ghOpenFolders = new Set(['qmaps', 'qmaps/js']);
   let ghActionState = { status: 'idle', name: '', url: '', updatedAt: '' };
   let ghActionTimer = null;
+  let ghNewFileName = '';
+  let ghAddMenuOpen = false;
+  let ghUploadFiles = []; // [{ name, size, type, base64 }]
+  let ghUploadCommitMsg = 'Add files via upload';
+  let ghUploadDesc = '';
+  let ghLatestCommit = null; // { author, message, sha, date }
+  let ghBranches = [];
 
   // Cloudflare state
   let cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;";
@@ -282,6 +298,58 @@
     return new TextDecoder().decode(bytes);
   }
 
+  function formatBytes(bytes) {
+    const b = Number(bytes) || 0;
+    if (b < 1024) return `${b} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB`;
+    return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function getFileMime(filename) {
+    const ext = String(filename || '').split('.').pop().toLowerCase();
+    const map = {
+      png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+      webp: 'image/webp', svg: 'image/svg+xml', ico: 'image/x-icon', bmp: 'image/bmp',
+      mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
+      mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+      pdf: 'application/pdf', json: 'application/json', js: 'text/javascript',
+      css: 'text/css', html: 'text/html', md: 'text/markdown', yml: 'text/yaml', yaml: 'text/yaml'
+    };
+    return map[ext] || 'application/octet-stream';
+  }
+
+  function isImageFile(name) {
+    return /\.(png|jpe?g|gif|webp|svg|ico|bmp)$/i.test(String(name || ''));
+  }
+
+  function isAudioFile(name) {
+    return /\.(mp3|wav|ogg|m4a)$/i.test(String(name || ''));
+  }
+
+  function isVideoFile(name) {
+    return /\.(mp4|webm|mov)$/i.test(String(name || ''));
+  }
+
+  function isBinaryExt(name) {
+    return isImageFile(name) || isAudioFile(name) || isVideoFile(name) || /\.(pdf|zip|apk|aab|woff2?|ttf|otf|exe|bin|ico)$/i.test(String(name || ''));
+  }
+
+  function timeAgo(isoStr) {
+    if (!isoStr) return '';
+    const diff = Math.max(0, Date.now() - new Date(isoStr).getTime());
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return 'just now';
+    if (min < 60) return `${min} minute${min > 1 ? 's' : ''} ago`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr} hour${hr > 1 ? 's' : ''} ago`;
+    const day = Math.floor(hr / 24);
+    if (day === 1) return 'yesterday';
+    if (day < 7) return `${day} days ago`;
+    const wk = Math.floor(day / 7);
+    if (wk < 5) return `${wk} week${wk > 1 ? 's' : ''} ago`;
+    return new Date(isoStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
   function downloadTextFile(filename, content, mime = 'application/json') {
     const b = new Blob([content], { type: mime });
     const a = document.createElement('a');
@@ -314,8 +382,8 @@
     if (saveBtn) {
       saveBtn.disabled = !dirty;
       saveBtn.className = dirty
-        ? 'px-4 py-1.5 rounded text-[11px] font-bold tracking-wider bg-[#1a73e8] hover:bg-[#1557b0] text-white cursor-pointer shadow-xs'
-        : 'px-4 py-1.5 rounded text-[11px] font-bold tracking-wider bg-slate-200 text-slate-400 cursor-not-allowed';
+        ? 'px-3.5 py-1 rounded text-[11px] font-bold tracking-wider bg-[#1a73e8] hover:bg-[#1557b0] text-white cursor-pointer shadow-xs'
+        : 'px-3.5 py-1 rounded text-[11px] font-bold tracking-wider bg-slate-200 text-slate-400 cursor-not-allowed';
     }
     if (undoBtn) undoBtn.disabled = histIdx <= 0;
     if (redoBtn) redoBtn.disabled = histIdx >= history.length - 1;
@@ -501,15 +569,8 @@
       appId: a.appId || 'com.ktng.qmapsportal',
       appName: st.app.name || 'Q-MAPS Portal',
       webDir: 'www',
-      server: {
-        url: a.webUrl || 'https://ktng.asia/',
-        cleartext: false
-      },
-      android: {
-        buildOptions: {
-          releaseType: 'APK'
-        }
-      }
+      server: { url: a.webUrl || 'https://ktng.asia/', cleartext: false },
+      android: { buildOptions: { releaseType: 'APK' } }
     }, null, 2);
   }
 
@@ -564,7 +625,16 @@ jobs:
 `;
   }
 
-  async function ghPutRawFile(path, content, message) {
+  // =========================================================================
+  // GITHUB REST API CLIENT + LIVE ACTIONS SPINNER POLLING
+  // =========================================================================
+  function ghHeaders() {
+    const h = { Accept: 'application/vnd.github+json' };
+    if (ghCfg.token) h.Authorization = `Bearer ${ghCfg.token.trim()}`;
+    return h;
+  }
+
+  async function ghPutRawFile(path, content, message, isBase64Already = false) {
     if (!ghCfg.owner || !ghCfg.repo || !ghCfg.token) {
       throw new Error('Konfigurasi GitHub (Owner, Repo, PAT) belum diisi di menu GitHub IDE > GitHub Config.');
     }
@@ -579,7 +649,11 @@ jobs:
       }
     } catch (_) {}
 
-    const body = { message, content: utf8ToBase64(content), branch: ghCfg.branch || 'main' };
+    const body = {
+      message,
+      content: isBase64Already ? content : utf8ToBase64(content),
+      branch: ghCfg.branch || 'main'
+    };
     if (sha) body.sha = sha;
     const res = await fetch(url, {
       method: 'PUT',
@@ -589,15 +663,6 @@ jobs:
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
     return data;
-  }
-
-  // =========================================================================
-  // GITHUB REST API CLIENT + LIVE ACTIONS SPINNER POLLING
-  // =========================================================================
-  function ghHeaders() {
-    const h = { Accept: 'application/vnd.github+json' };
-    if (ghCfg.token) h.Authorization = `Bearer ${ghCfg.token.trim()}`;
-    return h;
   }
 
   function renderGhActionBadgeHtml() {
@@ -690,6 +755,44 @@ jobs:
     ghActionTimer = setInterval(() => ghCheckLatestAction(true), 5000);
   }
 
+  async function ghFetchLatestCommit(path = '') {
+    if (!ghCfg.owner || !ghCfg.repo) return;
+    try {
+      const qs = new URLSearchParams({ sha: ghCfg.branch || 'main', per_page: '1' });
+      if (path) qs.set('path', path);
+      const url = `https://api.github.com/repos/${encodeURIComponent(ghCfg.owner)}/${encodeURIComponent(ghCfg.repo)}/commits?${qs.toString()}`;
+      const res = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
+      if (!res.ok) return;
+      const arr = await res.json();
+      const c = Array.isArray(arr) ? arr[0] : null;
+      if (c) {
+        ghLatestCommit = {
+          author: c.author?.login || c.commit?.author?.name || 'commit',
+          avatar: c.author?.avatar_url || '',
+          message: String(c.commit?.message || '').split('\n')[0],
+          sha: String(c.sha || '').slice(0, 7),
+          date: c.commit?.author?.date || '',
+          url: c.html_url || ''
+        };
+      } else {
+        ghLatestCommit = null;
+      }
+      const bar = document.getElementById('ghCommitInfoBar');
+      if (bar && ghLatestCommit) bar.innerHTML = renderGhCommitBarInner();
+    } catch (_) {}
+  }
+
+  async function ghLoadBranches() {
+    if (!ghCfg.owner || !ghCfg.repo) return;
+    try {
+      const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(ghCfg.owner)}/${encodeURIComponent(ghCfg.repo)}/branches?per_page=30`, { headers: ghHeaders(), cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        ghBranches = Array.isArray(data) ? data.map(b => b.name) : [ghCfg.branch || 'main'];
+      }
+    } catch (_) {}
+  }
+
   async function ghLoadTree() {
     if (!ghCfg.owner || !ghCfg.repo) {
       notify('Isi Owner dan Repository terlebih dahulu di GitHub Config.', 'warning');
@@ -706,6 +809,8 @@ jobs:
       ghStatusMsg = `Terhubung: ${ghCfg.owner}/${ghCfg.repo} (${ghCfg.branch}) — ${ghTree.length} file.`;
       notify(`Berhasil memuat ${ghTree.length} file dari GitHub.`);
       ghCheckLatestAction(false);
+      ghLoadBranches();
+      ghFetchLatestCommit(ghViewMode === 'file' ? ghCurrentPath : ghCurrentFolder);
     } catch (e) {
       ghStatusMsg = `Gagal konek GitHub: ${e.message}`;
       notify(ghStatusMsg, 'error');
@@ -715,6 +820,7 @@ jobs:
   }
 
   async function ghOpenFile(path) {
+    ghAddMenuOpen = false;
     ghLoading = true; ghStatusMsg = `Membuka ${path}...`; renderContent();
     try {
       const branch = encodeURIComponent(ghCfg.branch || 'main');
@@ -724,10 +830,39 @@ jobs:
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
       ghCurrentPath = path;
+      const slashIdx = path.lastIndexOf('/');
+      ghCurrentFolder = slashIdx > -1 ? path.slice(0, slashIdx) : '';
+      // Auto-expand ancestor folders in tree
+      if (ghCurrentFolder) {
+        const parts = ghCurrentFolder.split('/');
+        for (let i = 1; i <= parts.length; i++) ghOpenFolders.add(parts.slice(0, i).join('/'));
+      }
       ghCurrentSha = data.sha || '';
-      ghOriginalContent = data.encoding === 'base64' ? base64ToUtf8(data.content) : (data.content || '');
-      ghEditorContent = ghOriginalContent;
-      ghStatusMsg = `Dibuka: ${path} (${data.size} bytes)`;
+      ghCurrentSize = data.size || 0;
+      ghCurrentDownloadUrl = data.download_url || '';
+      ghCurrentMime = getFileMime(path);
+      const rawB64 = String(data.content || '').replace(/\s+/g, '');
+      ghCurrentBase64 = rawB64;
+
+      ghIsBinary = isBinaryExt(path) || (data.encoding === 'none' && !rawB64);
+      if (!ghIsBinary && rawB64) {
+        try {
+          ghOriginalContent = base64ToUtf8(rawB64);
+          ghEditorContent = ghOriginalContent;
+        } catch (_) {
+          ghIsBinary = true;
+          ghOriginalContent = '';
+          ghEditorContent = '';
+        }
+      } else {
+        ghOriginalContent = '';
+        ghEditorContent = '';
+      }
+
+      ghViewMode = 'file';
+      ghNewFileName = '';
+      ghStatusMsg = `Dibuka: ${path} (${formatBytes(ghCurrentSize)})`;
+      ghFetchLatestCommit(path);
     } catch (e) {
       ghStatusMsg = `Gagal membuka file: ${e.message}`;
       notify(ghStatusMsg, 'error');
@@ -737,29 +872,85 @@ jobs:
   }
 
   async function ghCommitFile() {
-    if (!ghCurrentPath) return notify('Pilih file terlebih dahulu.', 'warning');
     if (!ghCfg.token) return notify('Personal Access Token (PAT) wajib diisi untuk Commit & Push.', 'warning');
-    const msg = (document.getElementById('ghCommitMsg')?.value || '').trim() || `Update ${ghCurrentPath} via Q-MAPS Master Studio`;
+
+    let targetPath = ghCurrentPath;
+    if (ghViewMode === 'new') {
+      const cleanName = ghNewFileName.trim().replace(/^\/+/, '');
+      if (!cleanName) {
+        notify('Masukkan nama file terlebih dahulu.', 'warning');
+        document.getElementById('ghNewFileNameInp')?.focus();
+        return;
+      }
+      targetPath = ghCurrentFolder ? `${ghCurrentFolder}/${cleanName}` : cleanName;
+    }
+
+    if (!targetPath) return notify('Pilih file terlebih dahulu.', 'warning');
+    const msg = (document.getElementById('ghCommitMsg')?.value || '').trim()
+      || (ghViewMode === 'new' ? `Create ${targetPath} via Q-MAPS Master Studio` : `Update ${targetPath} via Q-MAPS Master Studio`);
     const ta = document.getElementById('ghCodeTextarea');
     if (ta) ghEditorContent = ta.value;
-    ghLoading = true; ghStatusMsg = `Menyimpan & push ${ghCurrentPath}...`; renderContent();
+
+    ghLoading = true; ghStatusMsg = `Menyimpan & push ${targetPath}...`; renderContent();
     try {
-      const data = await ghPutRawFile(ghCurrentPath, ghEditorContent, msg);
+      const data = await ghPutRawFile(targetPath, ghEditorContent, msg, false);
+      ghCurrentPath = targetPath;
       ghCurrentSha = data.content?.sha || ghCurrentSha;
+      ghCurrentSize = data.content?.size ?? ghEditorContent.length;
       ghOriginalContent = ghEditorContent;
-      ghStatusMsg = `✓ Push sukses ke branch ${ghCfg.branch}: ${ghCurrentPath}`;
+      ghViewMode = 'file';
+      ghNewFileName = '';
+      ghStatusMsg = `✓ Push sukses ke branch ${ghCfg.branch}: ${targetPath}`;
       notify('Commit & Push berhasil! Memantau status GitHub Actions...', 'success');
-      if (!ghTree.some(f => f.path === ghCurrentPath)) {
-        ghTree.push({ path: ghCurrentPath, type: 'blob' });
+      if (!ghTree.some(f => f.path === targetPath)) {
+        ghTree.push({ path: targetPath, type: 'blob' });
         ghTree.sort((a, b) => a.path.localeCompare(b.path));
       }
       startGhActionPolling();
+      ghFetchLatestCommit(targetPath);
     } catch (e) {
       ghStatusMsg = `✕ Gagal push: ${e.message}`;
       notify(ghStatusMsg, 'error');
     } finally {
       ghLoading = false; renderContent();
     }
+  }
+
+  async function ghCommitUploads() {
+    if (!ghCfg.token) return notify('PAT wajib diisi untuk mengunggah file ke GitHub.', 'warning');
+    if (ghUploadFiles.length === 0) return notify('Pilih minimal 1 file untuk diunggah.', 'warning');
+    const msg = (ghUploadCommitMsg || '').trim() || 'Add files via upload';
+    const fullMsg = ghUploadDesc.trim() ? `${msg}\n\n${ghUploadDesc.trim()}` : msg;
+
+    ghLoading = true;
+    renderContent();
+    let okCount = 0;
+    let lastErr = '';
+    for (const f of ghUploadFiles) {
+      const targetPath = ghCurrentFolder ? `${ghCurrentFolder}/${f.name}` : f.name;
+      try {
+        await ghPutRawFile(targetPath, f.base64, fullMsg, true);
+        if (!ghTree.some(it => it.path === targetPath)) {
+          ghTree.push({ path: targetPath, type: 'blob' });
+        }
+        okCount++;
+      } catch (e) {
+        lastErr = `${f.name}: ${e.message}`;
+      }
+    }
+    ghTree.sort((a, b) => a.path.localeCompare(b.path));
+    ghLoading = false;
+    ghUploadFiles = [];
+    ghUploadCommitMsg = 'Add files via upload';
+    ghUploadDesc = '';
+    ghViewMode = 'tree';
+    if (okCount > 0) {
+      notify(`✓ ${okCount} file berhasil diunggah ke GitHub!`, 'success');
+      startGhActionPolling();
+      ghFetchLatestCommit(ghCurrentFolder);
+    }
+    if (lastErr) notify(`Sebagian gagal: ${lastErr}`, 'error');
+    renderContent();
   }
 
   async function ghDeleteFile() {
@@ -780,8 +971,10 @@ jobs:
       ghTree = ghTree.filter(f => f.path !== ghCurrentPath);
       ghStatusMsg = `✓ File dihapus: ${ghCurrentPath}`;
       ghCurrentPath = ''; ghCurrentSha = ''; ghEditorContent = ''; ghOriginalContent = '';
+      ghViewMode = 'tree';
       notify('File dihapus dari GitHub.', 'info');
       startGhActionPolling();
+      ghFetchLatestCommit(ghCurrentFolder);
     } catch (e) {
       ghStatusMsg = `✕ Gagal hapus: ${e.message}`;
       notify(ghStatusMsg, 'error');
@@ -1080,7 +1273,7 @@ jobs:
   }
 
   // =========================================================================
-  // INFO -> AUDIT LIST (TABEL 6 KOLOM TANPA GRAPH / WEB PREVIEW)
+  // INFO -> AUDIT LIST
   // =========================================================================
   function scanAuditComponents() {
     const perfMap = {};
@@ -1211,15 +1404,9 @@ jobs:
                     <div class="font-bold text-slate-800">${esc(r.title)}</div>
                     <div class="text-[9.5px] text-slate-500">${esc(r.sub)}</div>
                   </td>
-                  <td class="p-2">
-                    <span class="inline-block px-2 py-0.5 rounded text-[9px] font-bold text-center ${r.cat.cls}">${esc(r.cat.text)}</span>
-                  </td>
-                  <td class="p-2">
-                    <span class="inline-block px-2 py-0.5 rounded text-[9.5px] font-bold ${r.loadCls}">${esc(r.loadTxt)}</span>
-                  </td>
-                  <td class="p-2">
-                    <span class="inline-block px-2 py-0.5 rounded text-[9.5px] font-bold bg-sky-100 text-sky-700 border border-sky-200">${esc(r.rec)}</span>
-                  </td>
+                  <td class="p-2"><span class="inline-block px-2 py-0.5 rounded text-[9px] font-bold text-center ${r.cat.cls}">${esc(r.cat.text)}</span></td>
+                  <td class="p-2"><span class="inline-block px-2 py-0.5 rounded text-[9.5px] font-bold ${r.loadCls}">${esc(r.loadTxt)}</span></td>
+                  <td class="p-2"><span class="inline-block px-2 py-0.5 rounded text-[9.5px] font-bold bg-sky-100 text-sky-700 border border-sky-200">${esc(r.rec)}</span></td>
                   <td class="p-2 text-slate-600">${esc(r.relIn)}</td>
                   <td class="p-2 text-slate-600">${esc(r.relOut)}</td>
                 </tr>
@@ -1232,7 +1419,7 @@ jobs:
   }
 
   // =========================================================================
-  // MANAGE -> DEPLOY / GENERATE APK (APPSHEET BRANDED APPS STYLE)
+  // MANAGE -> DEPLOY / GENERATE APK
   // =========================================================================
   function renderDeployPanel(el) {
     const d = st.deploy;
@@ -1242,7 +1429,6 @@ jobs:
 
     el.innerHTML = `
       <div class="max-w-4xl space-y-5 text-[12px] text-slate-700 pb-6">
-        <!-- 1. Deployment Check -->
         <div class="border border-slate-200 rounded-md overflow-hidden bg-white">
           <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
             <div>
@@ -1264,18 +1450,15 @@ jobs:
           </div>
         </div>
 
-        <!-- 2. Branded Apps (Android APK / AAB & iOS) -->
         <div class="border border-slate-200 rounded-md overflow-hidden bg-white">
           <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
             <div class="text-[13px] font-bold text-slate-800">Branded Apps (Generate APK / AAB / iOS)</div>
             <div class="text-[11px] text-slate-500">Konversi web portal Q-MAPS menjadi aplikasi mobile Android (.APK / .AAB) dan paket konfigurasi iOS.</div>
           </div>
-
           <div class="p-4 space-y-4">
             <div class="px-3.5 py-2.5 rounded bg-[#e8f0fe] text-[#174ea6] text-[11.5px]">
-              Gunakan tombol <strong>Push GitHub Actions Build APK</strong> di bawah untuk memicu build APK otomatis melalui GitHub Actions (tanpa keluar dari Studio Editor).
+              Gunakan tombol <strong>Push GitHub Actions Build APK</strong> di bawah untuk memicu build APK otomatis melalui GitHub Actions.
             </div>
-
             <div class="flex items-center gap-6">
               <span class="font-bold text-slate-800 w-36">Brand this app?</span>
               <label class="inline-flex items-center gap-2 cursor-pointer select-none">
@@ -1288,20 +1471,14 @@ jobs:
             </div>
 
             ${d.brandedEnabled ? `
-            <!-- FOR ANDROID -->
             <div class="border border-slate-200 rounded-md overflow-hidden">
               <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-700 text-[11.5px]">For Android</div>
               <div class="p-4 space-y-3">
-                <div class="text-[11px] text-slate-500">
-                  Your application id is <code class="px-1.5 py-0.5 bg-slate-100 rounded text-slate-800 font-bold">${esc(a.appId)}</code> • Status:
-                  <strong class="${a.enabled ? 'text-emerald-700' : 'text-rose-600'}">${a.enabled ? 'Branded app is enabled for Android devices' : 'Disabled'}</strong>
-                </div>
-
+                <div class="text-[11px] text-slate-500">Your application id is <code class="px-1.5 py-0.5 bg-slate-100 rounded text-slate-800 font-bold">${esc(a.appId)}</code></div>
                 <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
                   <label class="font-semibold text-slate-700">Application ID (Package)</label>
                   <input type="text" value="${esc(a.appId)}" onchange="window.__dpSetAndroid('appId', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11.5px]" />
                 </div>
-
                 <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
                   <label class="font-semibold text-slate-700">Android app version number</label>
                   <div class="flex items-center gap-2">
@@ -1309,30 +1486,25 @@ jobs:
                     <input type="text" value="${esc(a.versionName)}" onchange="window.__dpSetAndroid('versionName', this.value)" placeholder="1.0.0" class="w-28 px-2.5 py-1.5 border border-slate-300 rounded font-mono" />
                   </div>
                 </div>
-
                 <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
                   <label class="font-semibold text-slate-700">Web App Source URL</label>
                   <input type="text" value="${esc(a.webUrl)}" onchange="window.__dpSetAndroid('webUrl', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px]" />
                 </div>
-
                 <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
-                  <label class="font-semibold text-slate-700">Android APK (app package)<br/><span class="font-normal text-[10.5px] text-slate-500">download url</span></label>
+                  <label class="font-semibold text-slate-700">Android APK download url</label>
                   <div class="flex gap-1.5">
                     <input type="text" value="${esc(a.apkUrl)}" onchange="window.__dpSetAndroid('apkUrl', this.value)" class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px] bg-slate-50" />
                     <button type="button" onclick="window.__dpCopyUrl('${esc(a.apkUrl)}')" class="px-2.5 py-1.5 border border-slate-300 rounded bg-white hover:bg-slate-100 text-[11px] font-bold cursor-pointer">Copy</button>
                   </div>
                 </div>
-
                 <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-center">
-                  <label class="font-semibold text-slate-700">Android App Bundle (.aab)<br/><span class="font-normal text-[10.5px] text-slate-500">download url</span></label>
+                  <label class="font-semibold text-slate-700">Android App Bundle (.aab) url</label>
                   <div class="flex gap-1.5">
                     <input type="text" value="${esc(a.aabUrl)}" onchange="window.__dpSetAndroid('aabUrl', this.value)" class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px] bg-slate-50" />
                     <button type="button" onclick="window.__dpCopyUrl('${esc(a.aabUrl)}')" class="px-2.5 py-1.5 border border-slate-300 rounded bg-white hover:bg-slate-100 text-[11px] font-bold cursor-pointer">Copy</button>
                   </div>
                 </div>
-
                 ${a.lastBuiltAt ? `<div class="text-[10.5px] text-emerald-700 font-mono">Terakhir diperbarui: ${esc(a.lastBuiltAt)}</div>` : ''}
-
                 <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                   <div class="flex flex-wrap gap-1.5">
                     <button type="button" onclick="window.__dpDownloadCap()" class="px-3 py-1.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold cursor-pointer">⬇ capacitor.config.json</button>
@@ -1347,62 +1519,23 @@ jobs:
               </div>
             </div>
 
-            <!-- FOR iOS -->
             <div class="border border-slate-200 rounded-md overflow-hidden">
               <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-700 text-[11.5px]">For iOS</div>
               <div class="p-4 space-y-3">
                 <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
-                  <div><label class="font-semibold text-slate-700">Bundle Id*</label><div class="text-[10px] text-slate-400">Identifier unik aplikasi iOS.</div></div>
+                  <div><label class="font-semibold text-slate-700">Bundle Id*</label></div>
                   <input type="text" value="${esc(ios.bundleId)}" onchange="window.__dpSetIos('bundleId', this.value)" placeholder="com.ktng.qmaps" class="px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11.5px]" />
                 </div>
-
                 <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
-                  <div><label class="font-semibold text-slate-700">Short Version String*</label><div class="text-[10px] text-slate-400">Nomor versi aplikasi iOS.</div></div>
+                  <div><label class="font-semibold text-slate-700">Short Version String*</label></div>
                   <input type="text" value="${esc(ios.shortVersion)}" onchange="window.__dpSetIos('shortVersion', this.value)" placeholder="1.0.0" class="w-40 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11.5px]" />
                 </div>
-
                 <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
-                  <div><label class="font-semibold text-slate-700">Certificate File*</label><div class="text-[10px] text-slate-400">File sertifikat (.p12) dari Apple Developer.</div></div>
-                  <div class="flex items-center gap-2"><input type="file" accept=".p12,.cer,.pem" onchange="window.__dpPickIosFile('certFileName', this)" class="text-[11px]" /><span class="text-[10.5px] font-mono text-slate-500">${esc(ios.certFileName || '')}</span></div>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
-                  <div><label class="font-semibold text-slate-700">Certificate Password*</label><div class="text-[10px] text-slate-400">Password saat export sertifikat keychain.</div></div>
-                  <input type="password" value="${esc(ios.certPassword)}" onchange="window.__dpSetIos('certPassword', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded" />
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
-                  <div><label class="font-semibold text-slate-700">AppStore Provisioning Profile*</label><div class="text-[10px] text-slate-400">File .mobileprovision untuk App Store.</div></div>
-                  <div class="flex items-center gap-2"><input type="file" accept=".mobileprovision" onchange="window.__dpPickIosFile('appStoreProfileName', this)" class="text-[11px]" /><span class="text-[10.5px] font-mono text-slate-500">${esc(ios.appStoreProfileName || '')}</span></div>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
-                  <div><label class="font-semibold text-slate-700">Ad-Hoc Provisioning Profile*</label><div class="text-[10px] text-slate-400">File .mobileprovision untuk distribusi Ad-Hoc.</div></div>
-                  <div class="flex items-center gap-2"><input type="file" accept=".mobileprovision" onchange="window.__dpPickIosFile('adHocProfileName', this)" class="text-[11px]" /><span class="text-[10.5px] font-mono text-slate-500">${esc(ios.adHocProfileName || '')}</span></div>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
-                  <div><label class="font-semibold text-slate-700">Location Usage Description</label><div class="text-[10px] text-slate-400">Deskripsi izin GPS untuk App Store.</div></div>
+                  <div><label class="font-semibold text-slate-700">Location Usage Description</label></div>
                   <textarea rows="2" onchange="window.__dpSetIos('locationDesc', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded text-[11px]">${esc(ios.locationDesc)}</textarea>
                 </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
-                  <div><label class="font-semibold text-slate-700">Camera Usage Description</label><div class="text-[10px] text-slate-400">Deskripsi izin kamera untuk App Store.</div></div>
-                  <textarea rows="2" onchange="window.__dpSetIos('cameraDesc', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded text-[11px]">${esc(ios.cameraDesc)}</textarea>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
-                  <div><label class="font-semibold text-slate-700">Gallery Usage Description</label><div class="text-[10px] text-slate-400">Deskripsi izin galeri foto untuk App Store.</div></div>
-                  <textarea rows="2" onchange="window.__dpSetIos('galleryDesc', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded text-[11px]">${esc(ios.galleryDesc)}</textarea>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-2 items-start">
-                  <div><label class="font-semibold text-slate-700">Optional: Firebase Notification Configuration File</label><div class="text-[10px] text-slate-400">File GoogleService-Info.plist untuk push notification.</div></div>
-                  <div class="flex items-center gap-2"><input type="file" accept=".plist,.json" onchange="window.__dpPickIosFile('firebaseFileName', this)" class="text-[11px]" /><span class="text-[10.5px] font-mono text-slate-500">${esc(ios.firebaseFileName || '')}</span></div>
-                </div>
               </div>
-            </div>
-            ` : ''}
+            </div>` : ''}
           </div>
         </div>
       </div>
@@ -1410,7 +1543,7 @@ jobs:
   }
 
   // =========================================================================
-  // GITHUB IDE: FOLDER TREE + LINE NUMBERS + LIVE FILTER + ACTIONS SPINNER
+  // GITHUB IDE — CLONE PERSIS GITHUB WEB UI (5 SCREENSHOTS)
   // =========================================================================
   function buildGhTree(files) {
     const root = { dirs: {}, files: [] };
@@ -1436,34 +1569,336 @@ jobs:
     dirKeys.forEach(k => {
       const d = node.dirs[k];
       const isOpen = forceOpen || ghOpenFolders.has(d.path);
+      const isActiveDir = (ghViewMode === 'tree' || ghViewMode === 'upload' || ghViewMode === 'new') && ghCurrentFolder === d.path;
       html += `
         <div>
-          <button type="button" data-folder="${esc(d.path)}" onclick="window.__ghToggleFolder(this.dataset.folder)"
-            style="padding-left:${8 + depth * 12}px"
-            class="w-full text-left py-1 pr-2 rounded flex items-center gap-1.5 text-slate-700 hover:bg-slate-200/70 font-semibold cursor-pointer truncate">
-            <span class="text-[9px] text-slate-400 w-3">${isOpen ? '▾' : '▸'}</span>
-            <span>${isOpen ? '📂' : '📁'}</span>
-            <span class="truncate">${esc(d.name)}</span>
-          </button>
+          <div class="flex items-center rounded ${isActiveDir ? 'bg-[#eaeef2]' : 'hover:bg-[#f6f8fa]'}" style="padding-left:${6 + depth * 12}px">
+            <button type="button" data-folder="${esc(d.path)}" onclick="window.__ghToggleFolder(this.dataset.folder)"
+              class="w-4 h-6 flex items-center justify-center text-[10px] text-[#656d76] cursor-pointer shrink-0">${isOpen ? '▾' : '▸'}</button>
+            <button type="button" data-folder="${esc(d.path)}" onclick="window.__ghSelectFolder(this.dataset.folder)"
+              class="flex-1 text-left py-1 pr-2 flex items-center gap-1.5 text-[11.5px] ${isActiveDir ? 'font-semibold text-[#1f2328]' : 'text-[#1f2328]'} cursor-pointer truncate">
+              <svg class="w-3.5 h-3.5 text-[#54aeff] shrink-0" viewBox="0 0 16 16" fill="currentColor"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg>
+              <span class="truncate">${esc(d.name)}</span>
+            </button>
+          </div>
           ${isOpen ? renderGhTreeHtml(d, depth + 1, forceOpen) : ''}
         </div>
       `;
     });
 
     node.files.forEach(f => {
-      const active = ghCurrentPath === f.path;
+      const active = (ghViewMode === 'file' || ghViewMode === 'edit') && ghCurrentPath === f.path;
       html += `
         <button type="button" data-path="${esc(f.path)}" onclick="window.__ghOpenFile(this.dataset.path)"
-          style="padding-left:${22 + depth * 12}px"
+          style="padding-left:${24 + depth * 12}px"
           title="${esc(f.path)}"
-          class="w-full text-left py-1 pr-2 rounded truncate cursor-pointer flex items-center gap-1.5 ${active ? 'bg-[#e8f0fe] text-[#1a73e8] font-bold' : 'text-slate-600 hover:bg-slate-200/70'}">
-          <span class="text-[10px] opacity-60">📄</span>
+          class="w-full text-left py-1 pr-2 rounded truncate cursor-pointer flex items-center gap-1.5 text-[11.5px] ${active ? 'bg-[#eaeef2] font-semibold text-[#1f2328]' : 'text-[#1f2328] hover:bg-[#f6f8fa]'}">
+          <svg class="w-3.5 h-3.5 text-[#656d76] shrink-0" viewBox="0 0 16 16" fill="currentColor"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"/></svg>
           <span class="truncate">${esc(f.name)}</span>
         </button>
       `;
     });
 
     return html;
+  }
+
+  function getGhFolderListing(folderPath) {
+    const prefix = folderPath ? `${folderPath}/` : '';
+    const dirs = new Set();
+    const files = [];
+    ghTree.forEach(item => {
+      if (!item.path.startsWith(prefix)) return;
+      const rest = item.path.slice(prefix.length);
+      if (!rest) return;
+      const slash = rest.indexOf('/');
+      if (slash > -1) {
+        dirs.add(rest.slice(0, slash));
+      } else {
+        files.push({ name: rest, path: item.path });
+      }
+    });
+    return {
+      dirs: Array.from(dirs).sort((a, b) => a.localeCompare(b)),
+      files: files.sort((a, b) => a.name.localeCompare(b.name))
+    };
+  }
+
+  function renderGhCommitBarInner() {
+    if (!ghLatestCommit) {
+      return `<div class="flex items-center gap-2 text-[11px] text-[#656d76]"><span class="truncate">${esc(ghStatusMsg)}</span></div>`;
+    }
+    const c = ghLatestCommit;
+    return `
+      <div class="flex items-center gap-2 min-w-0">
+        ${c.avatar
+          ? `<img src="${esc(c.avatar)}" class="w-4 h-4 rounded-full shrink-0" alt="" />`
+          : `<span class="w-4 h-4 rounded-full bg-slate-800 text-white text-[9px] font-bold flex items-center justify-center shrink-0">${esc((c.author || 'G')[0].toUpperCase())}</span>`}
+        <span class="font-semibold text-[#1f2328] text-[11.5px] shrink-0">${esc(c.author)}</span>
+        <span class="text-[#656d76] text-[11.5px] truncate">${esc(c.message)}</span>
+      </div>
+      <div class="flex items-center gap-2.5 text-[11px] text-[#656d76] shrink-0 font-mono">
+        <span>${esc(c.sha)}</span>
+        <span class="font-sans hidden sm:inline">${esc(timeAgo(c.date))}</span>
+        ${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" class="font-sans font-semibold text-[#1f2328] hover:text-[#0969da] flex items-center gap-1">History</a>` : ''}
+      </div>
+    `;
+  }
+
+  function renderGhBreadcrumb() {
+    const repo = ghCfg.repo || 'repo';
+    const isFileView = ghViewMode === 'file' || ghViewMode === 'edit';
+    const pathForCrumbs = isFileView ? ghCurrentPath : ghCurrentFolder;
+    const parts = pathForCrumbs ? pathForCrumbs.split('/').filter(Boolean) : [];
+    const copyTarget = isFileView ? ghCurrentPath : ghCurrentFolder;
+
+    let html = `<button type="button" onclick="window.__ghSelectFolder('')" class="font-semibold text-[#0969da] hover:underline cursor-pointer">${esc(repo)}</button>`;
+    parts.forEach((p, idx) => {
+      const fullPath = parts.slice(0, idx + 1).join('/');
+      const isLastFile = isFileView && idx === parts.length - 1;
+      html += `<span class="text-[#656d76] mx-1">/</span>`;
+      if (isLastFile) {
+        html += `<span class="font-semibold text-[#1f2328]">${esc(p)}</span>`;
+      } else {
+        html += `<button type="button" data-folder="${esc(fullPath)}" onclick="window.__ghSelectFolder(this.dataset.folder)" class="${idx === parts.length - 1 ? 'font-semibold text-[#1f2328]' : 'text-[#0969da]'} hover:underline cursor-pointer">${esc(p)}</button>`;
+      }
+    });
+
+    if (ghViewMode === 'new') {
+      html += `<span class="text-[#656d76] mx-1">/</span>
+        <input id="ghNewFileNameInp" type="text" value="${esc(ghNewFileName)}" oninput="window.__ghUpdateNewName(this.value)"
+          placeholder="Name your file..."
+          class="px-2 py-0.5 rounded-md bg-white border border-[#0969da] text-[#1f2328] text-[12px] font-mono w-44 focus:outline-none focus:ring-2 focus:ring-[#0969da]/25" />
+        <span class="text-[#656d76] text-[11px] ml-1">in</span>
+        <span class="px-1.5 py-0.5 rounded bg-[#ddf4ff] text-[#0969da] text-[10.5px] font-mono font-semibold ml-0.5">${esc(ghCfg.branch || 'main')}</span>`;
+    } else if (copyTarget) {
+      html += `<button type="button" onclick="window.__ghCopyPath('${esc(copyTarget)}')" title="Copy path" class="ml-1.5 p-1 rounded hover:bg-[#f3f4f6] text-[#656d76] cursor-pointer">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"/><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"/></svg>
+      </button>`;
+    }
+
+    return `<div class="flex flex-wrap items-center text-[12.5px] min-w-0">${html}</div>`;
+  }
+
+  function renderGhRightContent() {
+    // 1. FOLDER / TREE VIEW (image_dd69f7.png)
+    if (ghViewMode === 'tree') {
+      if (ghTree.length === 0) {
+        return `<div class="p-8 text-center text-[12px] text-[#656d76] border border-[#d0d7de] rounded-md bg-white">
+          Belum ada file dimuat. Klik tombol <b>⟳ Reload</b> di kiri atas untuk menghubungkan repository.
+        </div>`;
+      }
+      const { dirs, files } = getGhFolderListing(ghCurrentFolder);
+      const parentFolder = ghCurrentFolder.includes('/')
+        ? ghCurrentFolder.slice(0, ghCurrentFolder.lastIndexOf('/'))
+        : '';
+
+      return `
+        <div class="border border-[#d0d7de] rounded-md overflow-hidden bg-white">
+          <div id="ghCommitInfoBar" class="px-3 py-2 bg-[#f6f8fa] border-b border-[#d0d7de] flex items-center justify-between gap-3">
+            ${renderGhCommitBarInner()}
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-[12px]">
+              <thead>
+                <tr class="text-left text-[11px] text-[#656d76] bg-white border-b border-[#d8dee4]">
+                  <th class="py-1.5 px-3 font-medium">Name</th>
+                  <th class="py-1.5 px-3 font-medium hidden sm:table-cell">Type</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[#d8dee4]">
+                ${ghCurrentFolder ? `
+                <tr class="hover:bg-[#f6f8fa] cursor-pointer" onclick="window.__ghSelectFolder('${esc(parentFolder)}')">
+                  <td colspan="2" class="py-1.5 px-3 text-[#0969da] font-semibold">
+                    <span class="inline-flex items-center gap-2">
+                      <svg class="w-3.5 h-3.5 text-[#54aeff]" viewBox="0 0 16 16" fill="currentColor"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg>
+                      <span>..</span>
+                    </span>
+                  </td>
+                </tr>` : ''}
+                ${dirs.map(d => {
+                  const full = ghCurrentFolder ? `${ghCurrentFolder}/${d}` : d;
+                  return `<tr class="hover:bg-[#f6f8fa] cursor-pointer" data-folder="${esc(full)}" onclick="window.__ghSelectFolder(this.dataset.folder)">
+                    <td class="py-1.5 px-3 text-[#1f2328] hover:text-[#0969da] hover:underline">
+                      <span class="inline-flex items-center gap-2">
+                        <svg class="w-3.5 h-3.5 text-[#54aeff]" viewBox="0 0 16 16" fill="currentColor"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/></svg>
+                        <span>${esc(d)}</span>
+                      </span>
+                    </td>
+                    <td class="py-1.5 px-3 text-[11px] text-[#656d76] hidden sm:table-cell">Folder</td>
+                  </tr>`;
+                }).join('')}
+                ${files.map(f => {
+                  return `<tr class="hover:bg-[#f6f8fa] cursor-pointer" data-path="${esc(f.path)}" onclick="window.__ghOpenFile(this.dataset.path)">
+                    <td class="py-1.5 px-3 text-[#1f2328] hover:text-[#0969da] hover:underline">
+                      <span class="inline-flex items-center gap-2">
+                        <svg class="w-3.5 h-3.5 text-[#656d76]" viewBox="0 0 16 16" fill="currentColor"><path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"/></svg>
+                        <span>${esc(f.name)}</span>
+                      </span>
+                    </td>
+                    <td class="py-1.5 px-3 text-[11px] text-[#656d76] hidden sm:table-cell">${esc(isBinaryExt(f.name) ? 'Asset / Binary' : 'Source file')}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // 2. UPLOAD FILES VIEW (image_dd65dc.png)
+    if (ghViewMode === 'upload') {
+      return `
+        <div class="space-y-3">
+          <div id="ghDropZone"
+            ondragover="event.preventDefault(); this.classList.add('border-[#0969da]','bg-[#ddf4ff]/40')"
+            ondragleave="this.classList.remove('border-[#0969da]','bg-[#ddf4ff]/40')"
+            ondrop="window.__ghHandleDrop(event)"
+            class="border-2 border-dashed border-[#d0d7de] rounded-md bg-white py-12 px-4 text-center transition">
+            <svg class="w-8 h-8 mx-auto text-[#656d76] mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <div class="text-[14px] font-semibold text-[#1f2328]">Drag files here to add them to your repository</div>
+            <div class="text-[12px] text-[#656d76] mt-1">
+              Or <label class="text-[#0969da] hover:underline font-medium cursor-pointer">
+                choose your files
+                <input type="file" multiple class="hidden" onchange="window.__ghHandleFilePick(this.files)" />
+              </label>
+            </div>
+          </div>
+
+          ${ghUploadFiles.length ? `
+          <div class="border border-[#d0d7de] rounded-md bg-white divide-y divide-[#d8dee4]">
+            ${ghUploadFiles.map((f, i) => `
+              <div class="px-3 py-1.5 flex items-center justify-between text-[11.5px]">
+                <span class="font-mono text-[#1f2328] truncate">📄 ${esc(f.name)} <span class="text-[#656d76]">(${formatBytes(f.size)})</span></span>
+                <button type="button" onclick="window.__ghRemoveUpload(${i})" class="text-rose-600 hover:underline text-[11px] font-bold cursor-pointer">Remove</button>
+              </div>
+            `).join('')}
+          </div>` : ''}
+
+          <div class="border border-[#d0d7de] rounded-md bg-white p-3.5 space-y-2.5">
+            <div class="text-[13px] font-semibold text-[#1f2328]">Commit changes</div>
+            <input type="text" value="${esc(ghUploadCommitMsg)}" oninput="window.__ghSetUploadMsg(this.value)" placeholder="Add files via upload"
+              class="w-full px-3 py-1.5 rounded-md border border-[#d0d7de] text-[12px] focus:outline-none focus:border-[#0969da]" />
+            <textarea rows="2" oninput="window.__ghSetUploadDesc(this.value)" placeholder="Add an optional extended description..."
+              class="w-full px-3 py-1.5 rounded-md border border-[#d0d7de] text-[12px] focus:outline-none focus:border-[#0969da]">${esc(ghUploadDesc)}</textarea>
+            <div class="text-[11.5px] text-[#656d76]">
+              Commit directly to the <code class="px-1.5 py-0.5 rounded bg-[#ddf4ff] text-[#0969da] font-semibold">${esc(ghCfg.branch || 'main')}</code> branch${ghCurrentFolder ? ` in <code class="font-semibold text-[#1f2328]">${esc(ghCurrentFolder)}/</code>` : ''}.
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button type="button" onclick="window.__ghCommitUploads()" ${!ghUploadFiles.length || ghLoading ? 'disabled' : ''}
+                class="px-3.5 py-1.5 rounded-md bg-[#1f883d] hover:bg-[#1a7f37] disabled:opacity-45 text-white text-[12px] font-semibold cursor-pointer">Commit changes</button>
+              <button type="button" onclick="window.__ghCancelView()"
+                class="px-3.5 py-1.5 rounded-md bg-[#f6f8fa] hover:bg-[#eaeef2] border border-[#d0d7de] text-[#cf222e] text-[12px] font-semibold cursor-pointer">Cancel</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 3. FILE VIEW — NON-CODE / BINARY PREVIEW (image_dd693a.png)
+    if (ghViewMode === 'file' && ghIsBinary) {
+      const srcUrl = ghCurrentBase64
+        ? `data:${ghCurrentMime};base64,${ghCurrentBase64}`
+        : ghCurrentDownloadUrl;
+
+      let previewHtml = `<div class="py-10 text-center text-[12px] text-[#656d76]">
+        <div class="text-base font-semibold text-[#1f2328] mb-1">${esc(ghCurrentPath.split('/').pop())}</div>
+        <div>File biner (${formatBytes(ghCurrentSize)}) — tidak dapat ditampilkan sebagai teks.</div>
+        <button type="button" onclick="window.__ghDownloadCurrent()" class="mt-3 px-3 py-1.5 rounded-md bg-[#f6f8fa] hover:bg-[#eaeef2] border border-[#d0d7de] text-[#1f2328] text-[12px] font-semibold cursor-pointer">Download file</button>
+      </div>`;
+
+      if (isImageFile(ghCurrentPath) && srcUrl) {
+        previewHtml = `<div class="p-6 flex items-center justify-center bg-white min-h-[260px]">
+          <img src="${esc(srcUrl)}" alt="${esc(ghCurrentPath)}" class="max-w-full max-h-[60vh] object-contain" />
+        </div>`;
+      } else if (isAudioFile(ghCurrentPath) && srcUrl) {
+        previewHtml = `<div class="p-10 flex flex-col items-center justify-center gap-3 bg-white">
+          <div class="text-[12px] font-semibold text-[#1f2328]">${esc(ghCurrentPath.split('/').pop())}</div>
+          <audio controls src="${esc(srcUrl)}" class="w-full max-w-md"></audio>
+        </div>`;
+      } else if (isVideoFile(ghCurrentPath) && srcUrl) {
+        previewHtml = `<div class="p-6 flex items-center justify-center bg-white">
+          <video controls src="${esc(srcUrl)}" class="max-w-full max-h-[60vh] rounded"></video>
+        </div>`;
+      }
+
+      return `
+        <div class="space-y-2.5">
+          <div id="ghCommitInfoBar" class="px-3 py-2 bg-[#f6f8fa] border border-[#d0d7de] rounded-md flex items-center justify-between gap-3">
+            ${renderGhCommitBarInner()}
+          </div>
+          <div class="border border-[#d0d7de] rounded-md overflow-hidden bg-white">
+            <div class="px-3 py-1.5 bg-[#f6f8fa] border-b border-[#d0d7de] flex items-center justify-between text-[11px] text-[#656d76]">
+              <span class="font-mono">${formatBytes(ghCurrentSize)}</span>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="window.__ghDownloadCurrent()" title="Download" class="px-2 py-1 rounded border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[#1f2328] cursor-pointer">⬇</button>
+                <button type="button" onclick="window.__ghDeleteFile()" title="Delete file" class="px-2 py-1 rounded border border-[#d0d7de] bg-white hover:bg-rose-50 text-[#cf222e] cursor-pointer">🗑</button>
+              </div>
+            </div>
+            ${previewHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    // 4. CODE FILE VIEW (READ ONLY — image_dd69bd.png) & EDIT / NEW FILE MODE
+    const isEditing = ghViewMode === 'edit' || ghViewMode === 'new';
+    const isDirty = ghViewMode === 'edit' && ghEditorContent !== ghOriginalContent;
+    const canCommit = ghViewMode === 'new' ? Boolean(ghNewFileName.trim()) : isDirty;
+    const lines = String(ghEditorContent || '').split('\n');
+    const lineCount = Math.max(1, lines.length);
+    const lineNumsHtml = Array.from({ length: lineCount }, (_, i) => i + 1).join('<br>');
+
+    return `
+      <div class="flex flex-col h-full min-h-0 gap-2">
+        ${!isEditing ? `
+        <div id="ghCommitInfoBar" class="px-3 py-2 bg-[#f6f8fa] border border-[#d0d7de] rounded-md flex items-center justify-between gap-3 shrink-0">
+          ${renderGhCommitBarInner()}
+        </div>` : ''}
+
+        <div class="flex-1 flex flex-col min-h-0 border border-[#d0d7de] rounded-md overflow-hidden bg-white">
+          <div class="px-3 py-1.5 bg-[#f6f8fa] border-b border-[#d0d7de] flex flex-wrap items-center justify-between gap-2 text-[11.5px] shrink-0">
+            <div class="flex items-center gap-2.5">
+              <div class="inline-flex rounded-md border border-[#d0d7de] overflow-hidden bg-white text-[11px] font-semibold">
+                <span class="px-2.5 py-0.5 ${!isEditing ? 'bg-[#f6f8fa] text-[#1f2328]' : 'bg-[#ddf4ff] text-[#0969da]'}">${isEditing ? 'Edit' : 'Code'}</span>
+              </div>
+              <span id="ghLineCountLbl" class="text-[11px] text-[#656d76] font-mono">${lineCount} lines • ${formatBytes(ghViewMode === 'new' ? ghEditorContent.length : ghCurrentSize)}</span>
+              <span id="ghDirtyDot" class="text-amber-500 text-xs ${isDirty ? '' : 'hidden'}">●</span>
+            </div>
+            <div class="flex items-center gap-1">
+              ${!isEditing ? `
+                <button type="button" onclick="window.__ghOpenRaw()" class="px-2 py-0.5 rounded-md border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[#1f2328] text-[11px] font-semibold cursor-pointer">Raw</button>
+                <button type="button" onclick="window.__ghCopyCode()" title="Copy raw file" class="px-2 py-0.5 rounded-md border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[#1f2328] text-[11px] cursor-pointer">⧉</button>
+                <button type="button" onclick="window.__ghDownloadCurrent()" title="Download file" class="px-2 py-0.5 rounded-md border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[#1f2328] text-[11px] cursor-pointer">⬇</button>
+                <button type="button" onclick="window.__ghStartEdit()" title="Edit this file" class="px-2 py-0.5 rounded-md border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[#1f2328] text-[11px] font-semibold cursor-pointer">✎ Edit</button>
+                <button type="button" onclick="window.__ghDeleteFile()" title="Delete file" class="px-2 py-0.5 rounded-md border border-[#d0d7de] bg-white hover:bg-rose-50 text-[#cf222e] text-[11px] cursor-pointer">🗑</button>
+              ` : `
+                <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">Edit mode</span>
+              `}
+            </div>
+          </div>
+
+          <div class="flex-1 flex min-h-0 overflow-hidden bg-white">
+            <div id="ghLineNums" class="w-12 shrink-0 py-2 pr-3 pl-1 bg-white border-r border-[#eaeef2] text-right font-mono text-[11.5px] leading-[19px] text-[#656d76] select-none overflow-hidden">${lineNumsHtml}</div>
+            <textarea id="ghCodeTextarea"
+              ${!isEditing ? 'readonly' : ''}
+              oninput="window.__ghEditBuf(this.value)"
+              onscroll="window.__ghSyncScroll(this)"
+              placeholder="${ghViewMode === 'new' ? 'Enter file contents here' : ''}"
+              spellcheck="false"
+              wrap="off"
+              class="flex-1 w-full py-2 px-3 bg-white text-[#1f2328] font-mono text-[11.5px] leading-[19px] focus:outline-none resize-none overflow-auto">${esc(ghEditorContent)}</textarea>
+          </div>
+
+          ${isEditing ? `
+          <div class="px-3 py-2 bg-[#f6f8fa] border-t border-[#d0d7de] flex flex-wrap items-center gap-2 shrink-0">
+            <input id="ghCommitMsg" type="text" placeholder="${ghViewMode === 'new' ? 'Create new file message...' : 'Commit message perubahan...'}"
+              class="flex-1 min-w-[180px] px-2.5 py-1 rounded-md border border-[#d0d7de] bg-white text-[#1f2328] text-[11.5px] focus:outline-none focus:border-[#0969da]" />
+            <button type="button" onclick="window.__ghCancelView()" class="px-3 py-1 rounded-md bg-white hover:bg-[#eaeef2] border border-[#d0d7de] text-[#1f2328] text-[11.5px] font-semibold cursor-pointer">Cancel changes</button>
+            <button id="ghCommitPushBtn" type="button" onclick="window.__ghCommitFile()" ${!canCommit || ghLoading ? 'disabled' : ''} class="px-3 py-1 rounded-md bg-[#1f883d] hover:bg-[#1a7f37] disabled:opacity-45 text-white text-[11.5px] font-semibold cursor-pointer">Commit changes</button>
+          </div>` : ''}
+        </div>
+      </div>
+    `;
   }
 
   function renderGithubPanel(el) {
@@ -1492,59 +1927,67 @@ jobs:
     const filteredFiles = ghTree.filter(f => !ghFilter || f.path.toLowerCase().includes(ghFilter.toLowerCase()));
     const treeHtml = filteredFiles.length
       ? renderGhTreeHtml(buildGhTree(filteredFiles), 0, Boolean(ghFilter.trim()))
-      : '<div class="p-3 text-slate-400 text-[10.5px]">Belum ada file dimuat. Klik <b>Reload Repo</b>.</div>';
+      : '<div class="p-3 text-[#656d76] text-[11px]">Belum ada file dimuat. Klik <b>⟳</b>.</div>';
 
-    const isDirty = ghCurrentPath && ghEditorContent !== ghOriginalContent;
-    const lineCount = String(ghEditorContent || '').split('\n').length;
-    const lineNumsHtml = Array.from({ length: Math.max(1, lineCount) }, (_, i) => i + 1).join('<br>');
+    const branchOptions = ghBranches.length ? ghBranches : [ghCfg.branch || 'main'];
 
     el.innerHTML = `
-      <div class="flex flex-col h-[calc(100vh-150px)] min-h-[380px] gap-1.5 overflow-hidden">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded text-[10.5px] shrink-0">
-          <div class="flex flex-wrap items-center gap-2 min-w-0">
-            <span class="font-mono text-slate-600 truncate">${esc(ghStatusMsg)} ${ghLoading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-sky-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</span>
-            <span class="gh-action-badge-slot">${renderGhActionBadgeHtml()}</span>
+      <div class="grid grid-cols-1 lg:grid-cols-[240px_1fr] h-[calc(100vh-146px)] min-h-[420px] border border-[#d0d7de] rounded-md overflow-hidden bg-white">
+        <!-- LEFT SIDEBAR: FILES -->
+        <div class="border-r border-[#d0d7de] flex flex-col min-h-0 bg-white">
+          <div class="px-3 py-2 flex items-center justify-between border-b border-[#eaeef2] shrink-0">
+            <span class="font-semibold text-[12.5px] text-[#1f2328]">Files</span>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="window.__ghLoadTree()" title="Reload Repository" class="w-6 h-6 rounded hover:bg-[#f3f4f6] text-[#656d76] text-[12px] cursor-pointer">⟳</button>
+              <button type="button" onclick="window.__ghNewFile()" title="Create new file" class="w-6 h-6 rounded hover:bg-[#f3f4f6] text-[#656d76] text-[14px] leading-none cursor-pointer">+</button>
+            </div>
           </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <button type="button" onclick="window.__ghCheckAction()" title="Cek Status GitHub Actions" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-600 font-bold cursor-pointer">↻ Action</button>
-            <button type="button" onclick="window.__ghNewFile()" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer">+ New File</button>
-            <button type="button" onclick="window.__ghLoadTree()" class="px-2 py-0.5 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">⟳ Reload Repo</button>
+          <div class="p-2 space-y-1.5 border-b border-[#eaeef2] shrink-0">
+            <select onchange="window.__ghSwitchBranch(this.value)" class="w-full px-2 py-1 rounded-md border border-[#d0d7de] bg-[#f6f8fa] text-[11.5px] font-semibold text-[#1f2328] focus:outline-none">
+              ${branchOptions.map(b => `<option value="${esc(b)}" ${b === (ghCfg.branch || 'main') ? 'selected' : ''}>${esc(b)}</option>`).join('')}
+            </select>
+            <input id="ghFilterInp" type="text" value="${esc(ghFilter)}" oninput="window.__ghFilterFiles(this.value)" placeholder="Go to file"
+              class="w-full px-2.5 py-1 rounded-md border border-[#d0d7de] bg-white text-[11.5px] focus:outline-none focus:border-[#0969da]" />
+          </div>
+          <div id="ghTreeList" class="flex-1 overflow-auto p-1.5 space-y-0.5">
+            ${treeHtml}
           </div>
         </div>
-        <div class="flex-1 grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-1.5 min-h-0 overflow-hidden">
-          <div class="border border-slate-200 rounded flex flex-col overflow-hidden bg-slate-50 min-h-0">
-            <div class="p-1.5 border-b border-slate-200 bg-white shrink-0">
-              <input id="ghFilterInp" type="text" value="${esc(ghFilter)}" oninput="window.__ghFilterFiles(this.value)" placeholder="Filter file..." class="w-full px-2 py-1 text-[10.5px] border border-slate-300 rounded focus:outline-none focus:border-[#1a73e8]" />
+
+        <!-- RIGHT MAIN AREA -->
+        <div class="flex flex-col min-w-0 min-h-0 bg-white">
+          <div class="px-3 py-2 border-b border-[#eaeef2] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+              ${renderGhBreadcrumb()}
+              ${ghLoading ? '<span class="inline-block w-3.5 h-3.5 rounded-full border-2 border-[#0969da] border-t-transparent animate-spin shrink-0"></span>' : ''}
             </div>
-            <div id="ghTreeList" class="flex-1 overflow-auto p-1 space-y-0.5 text-[10.5px] font-mono">
-              ${treeHtml}
-            </div>
-          </div>
-          <div class="border border-slate-300 rounded flex flex-col overflow-hidden bg-[#0f172a] min-h-0">
-            <div class="px-2.5 py-1.5 bg-[#1e293b] border-b border-slate-700 flex items-center justify-between text-[10.5px] text-slate-200 shrink-0">
-              <span class="font-mono font-bold truncate">${ghCurrentPath ? esc(ghCurrentPath) + (isDirty ? ' ●' : '') : 'Pilih file di kiri untuk mengedit'}</span>
-              <div class="flex items-center gap-2 shrink-0">
-                <span class="text-[10px] font-mono text-slate-400">${lineCount} baris</span>
-                ${ghCurrentPath ? `<button type="button" onclick="window.__ghDeleteFile()" class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold cursor-pointer">🗑 Delete</button>` : ''}
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="gh-action-badge-slot"></span>
+              <div class="relative">
+                <button type="button" onclick="window.__ghToggleAddMenu(event)"
+                  class="px-2.5 py-1 rounded-md border border-[#d0d7de] bg-[#f6f8fa] hover:bg-[#eaeef2] text-[#1f2328] text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer">
+                  <span>Add file</span><span class="text-[9px]">▾</span>
+                </button>
+                ${ghAddMenuOpen ? `
+                <div class="absolute right-0 mt-1 w-40 rounded-md bg-white border border-[#d0d7de] shadow-lg z-50 py-1 text-[11.5px]">
+                  <button type="button" onclick="window.__ghNewFile()" class="w-full px-3 py-1.5 text-left hover:bg-[#f6f8fa] text-[#1f2328] flex items-center gap-2 cursor-pointer">
+                    <span>+</span><span>Create new file</span>
+                  </button>
+                  <button type="button" onclick="window.__ghStartUpload()" class="w-full px-3 py-1.5 text-left hover:bg-[#f6f8fa] text-[#1f2328] flex items-center gap-2 cursor-pointer">
+                    <span>↑</span><span>Upload files</span>
+                  </button>
+                </div>` : ''}
               </div>
             </div>
-            <div class="flex-1 flex min-h-0 overflow-hidden bg-[#0f172a]">
-              <div id="ghLineNums" class="w-10 shrink-0 py-2 pr-2 pl-1 bg-[#0b1220] border-r border-slate-800 text-right font-mono text-[11px] leading-[18px] text-slate-500 select-none overflow-hidden">${lineNumsHtml}</div>
-              <textarea id="ghCodeTextarea"
-                oninput="window.__ghEditBuf(this.value)"
-                onscroll="window.__ghSyncScroll(this)"
-                spellcheck="false"
-                wrap="off"
-                class="flex-1 w-full p-2 bg-[#0f172a] text-sky-100 font-mono text-[11px] leading-[18px] focus:outline-none resize-none overflow-auto">${esc(ghEditorContent)}</textarea>
-            </div>
-            <div class="p-1.5 bg-[#1e293b] border-t border-slate-700 flex flex-wrap items-center gap-1.5 shrink-0">
-              <input id="ghCommitMsg" type="text" placeholder="Commit message..." class="flex-1 min-w-[160px] px-2.5 py-1 text-[11px] rounded bg-slate-900 text-white border border-slate-600 focus:outline-none focus:border-emerald-500" />
-              <button type="button" onclick="window.__ghCommitFile()" ${!ghCurrentPath || ghLoading ? 'disabled' : ''} class="px-3.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-[11px] font-bold cursor-pointer">⬆ Commit &amp; Push</button>
-            </div>
+          </div>
+
+          <div class="flex-1 min-h-0 overflow-auto p-3 flex flex-col">
+            ${renderGhRightContent()}
           </div>
         </div>
       </div>
     `;
+    updateGhActionBadgesInDom();
   }
 
   // =========================================================================
@@ -1740,7 +2183,6 @@ jobs:
   window.__dpSetRoot = (k, v) => { st.deploy[k] = v; pushChange(); renderContent(); };
   window.__dpSetAndroid = (k, v) => { st.deploy.android[k] = v; pushChange(); };
   window.__dpSetIos = (k, v) => { st.deploy.ios[k] = v; pushChange(); };
-  window.__dpPickIosFile = (k, input) => { st.deploy.ios[k] = input?.files?.[0]?.name || ''; pushChange(); renderContent(); };
   window.__dpCopyUrl = (url) => { navigator.clipboard?.writeText(url || '').then(() => notify('URL disalin ke clipboard.', 'info')).catch(() => notify('Gagal menyalin URL.', 'warning')); };
   window.__dpDownloadCap = () => downloadTextFile('capacitor.config.json', buildCapacitorConfig());
   window.__dpDownloadManifest = () => downloadTextFile('manifest.json', buildPwaManifest());
@@ -1813,6 +2255,7 @@ jobs:
   };
   window.__ghClearCfg = () => { ghCfg = { owner: '', repo: '', branch: 'main', token: '' }; saveJson(GH_CFG_KEY, ghCfg); renderContent(); notify('Token GitHub dihapus.', 'info'); };
   window.__ghLoadTree = ghLoadTree;
+  window.__ghSwitchBranch = (b) => { ghCfg.branch = b; saveJson(GH_CFG_KEY, ghCfg); ghLoadTree(); };
   window.__ghFilterFiles = (v) => {
     ghFilter = v;
     const listEl = document.getElementById('ghTreeList');
@@ -1820,7 +2263,7 @@ jobs:
     const filteredFiles = ghTree.filter(f => !ghFilter || f.path.toLowerCase().includes(ghFilter.toLowerCase()));
     listEl.innerHTML = filteredFiles.length
       ? renderGhTreeHtml(buildGhTree(filteredFiles), 0, Boolean(ghFilter.trim()))
-      : '<div class="p-3 text-slate-400 text-[10.5px]">File tidak ditemukan.</div>';
+      : '<div class="p-3 text-[#656d76] text-[11px]">File tidak ditemukan.</div>';
   };
   window.__ghOpenFile = ghOpenFile;
   window.__ghToggleFolder = (folderPath) => {
@@ -1828,30 +2271,143 @@ jobs:
     else ghOpenFolders.add(folderPath);
     renderContent();
   };
+  window.__ghSelectFolder = (folderPath) => {
+    ghAddMenuOpen = false;
+    ghCurrentFolder = folderPath;
+    if (folderPath) {
+      const parts = folderPath.split('/');
+      for (let i = 1; i <= parts.length; i++) ghOpenFolders.add(parts.slice(0, i).join('/'));
+    }
+    ghViewMode = 'tree';
+    ghCurrentPath = '';
+    renderContent();
+    ghFetchLatestCommit(folderPath);
+  };
+  window.__ghToggleAddMenu = (e) => {
+    e?.stopPropagation?.();
+    ghAddMenuOpen = !ghAddMenuOpen;
+    renderContent();
+  };
+  window.__ghCopyPath = (p) => {
+    navigator.clipboard?.writeText(p || '').then(() => notify('Path disalin.', 'info'));
+  };
+  window.__ghCopyCode = () => {
+    navigator.clipboard?.writeText(ghEditorContent || '').then(() => notify('Kode disalin.', 'info'));
+  };
+  window.__ghOpenRaw = () => {
+    if (ghCurrentDownloadUrl) window.open(ghCurrentDownloadUrl, '_blank', 'noopener,noreferrer');
+    else if (ghEditorContent) {
+      const blob = new Blob([ghEditorContent], { type: 'text/plain;charset=utf-8' });
+      window.open(URL.createObjectURL(blob), '_blank', 'noopener,noreferrer');
+    }
+  };
+  window.__ghDownloadCurrent = () => {
+    const filename = (ghCurrentPath || 'file').split('/').pop();
+    if (ghIsBinary && ghCurrentBase64) {
+      const bin = atob(ghCurrentBase64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: ghCurrentMime || 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    } else if (ghCurrentDownloadUrl) {
+      window.open(ghCurrentDownloadUrl, '_blank', 'noopener,noreferrer');
+    } else {
+      downloadTextFile(filename, ghEditorContent || '', 'text/plain;charset=utf-8');
+    }
+  };
   window.__ghSyncScroll = (ta) => {
     const ln = document.getElementById('ghLineNums');
     if (ln) ln.scrollTop = ta.scrollTop;
   };
   window.__ghEditBuf = (v) => {
     ghEditorContent = v;
+    const count = String(v || '').split('\n').length;
     const ln = document.getElementById('ghLineNums');
-    if (ln) {
-      const count = String(v || '').split('\n').length;
-      ln.innerHTML = Array.from({ length: Math.max(1, count) }, (_, i) => i + 1).join('<br>');
-    }
+    if (ln) ln.innerHTML = Array.from({ length: Math.max(1, count) }, (_, i) => i + 1).join('<br>');
+    const lbl = document.getElementById('ghLineCountLbl');
+    if (lbl) lbl.textContent = `${count} lines • ${formatBytes(v.length)}`;
+    const btn = document.getElementById('ghCommitPushBtn');
+    const dot = document.getElementById('ghDirtyDot');
+    const canCommit = ghViewMode === 'new' ? Boolean(ghNewFileName.trim()) : (ghEditorContent !== ghOriginalContent);
+    if (btn) btn.disabled = !canCommit || ghLoading;
+    if (dot) dot.classList.toggle('hidden', !(ghViewMode === 'edit' && ghEditorContent !== ghOriginalContent));
   };
-  window.__ghCheckAction = () => { ghCheckLatestAction(true); };
-  window.__ghCommitFile = ghCommitFile;
-  window.__ghDeleteFile = ghDeleteFile;
-  window.__ghNewFile = () => {
-    const p = prompt('Path file baru di repo (contoh: js/modul-baru.js):');
-    if (!p || !p.trim()) return;
-    ghCurrentPath = p.trim().replace(/^\/+/, '');
-    ghCurrentSha = ''; ghOriginalContent = '';
-    ghEditorContent = '// File baru dibuat dari Q-MAPS Master Studio\n';
-    ghStatusMsg = `File baru siap di-commit: ${ghCurrentPath}`;
+  window.__ghStartEdit = () => {
+    if (!ghCurrentPath || ghIsBinary) return;
+    ghAddMenuOpen = false;
+    ghViewMode = 'edit';
+    renderContent();
+    setTimeout(() => document.getElementById('ghCodeTextarea')?.focus(), 40);
+  };
+  window.__ghCancelView = () => {
+    ghAddMenuOpen = false;
+    if (ghViewMode === 'edit') {
+      ghEditorContent = ghOriginalContent;
+      ghViewMode = 'file';
+    } else if (ghViewMode === 'new') {
+      ghNewFileName = '';
+      ghViewMode = ghCurrentPath ? 'file' : 'tree';
+      ghEditorContent = ghCurrentPath ? ghOriginalContent : '';
+    } else if (ghViewMode === 'upload') {
+      ghUploadFiles = [];
+      ghViewMode = 'tree';
+    }
     renderContent();
   };
+  window.__ghUpdateNewName = (v) => {
+    ghNewFileName = v;
+    const btn = document.getElementById('ghCommitPushBtn');
+    if (btn) btn.disabled = !ghNewFileName.trim() || ghLoading;
+  };
+  window.__ghNewFile = () => {
+    ghAddMenuOpen = false;
+    ghViewMode = 'new';
+    ghNewFileName = '';
+    ghEditorContent = '';
+    renderContent();
+    setTimeout(() => document.getElementById('ghNewFileNameInp')?.focus(), 40);
+  };
+  window.__ghStartUpload = () => {
+    ghAddMenuOpen = false;
+    ghViewMode = 'upload';
+    ghUploadFiles = [];
+    renderContent();
+  };
+  function readFilesIntoUploadQueue(fileList) {
+    const arr = Array.from(fileList || []);
+    if (!arr.length) return;
+    let remaining = arr.length;
+    arr.forEach(file => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || '');
+        const b64 = res.includes(',') ? res.split(',')[1] : res;
+        ghUploadFiles.push({ name: file.name, size: file.size, type: file.type, base64: b64 });
+        remaining--;
+        if (remaining === 0) renderContent();
+      };
+      reader.onerror = () => {
+        remaining--;
+        if (remaining === 0) renderContent();
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  window.__ghHandleDrop = (e) => {
+    e.preventDefault();
+    readFilesIntoUploadQueue(e.dataTransfer?.files);
+  };
+  window.__ghHandleFilePick = (files) => readFilesIntoUploadQueue(files);
+  window.__ghRemoveUpload = (idx) => { ghUploadFiles.splice(idx, 1); renderContent(); };
+  window.__ghSetUploadMsg = (v) => { ghUploadCommitMsg = v; };
+  window.__ghSetUploadDesc = (v) => { ghUploadDesc = v; };
+  window.__ghCommitUploads = ghCommitUploads;
+  window.__ghCommitFile = ghCommitFile;
+  window.__ghDeleteFile = ghDeleteFile;
 
   // Cloudflare handlers
   window.__cfSaveCfg = () => {
@@ -1911,6 +2467,13 @@ jobs:
 
   window.addEventListener('resize', () => {
     if (previewOpen && document.getElementById('asPrevStage')) fitPreviewIframe();
+  });
+
+  document.addEventListener('click', () => {
+    if (ghAddMenuOpen) {
+      ghAddMenuOpen = false;
+      if (nav === 'github' && subTab === 'editor') renderContent();
+    }
   });
 
   window.openQmapsStudioModule = function () {

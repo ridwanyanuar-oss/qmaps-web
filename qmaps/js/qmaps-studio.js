@@ -201,12 +201,23 @@
   let ghEditorContent = '';
   let ghStatusMsg = 'Belum terhubung. Isi Repo & Token di tab GitHub Config lalu klik Connect.';
   let ghLoading = false;
+  let ghOpenFolders = new Set(['qmaps', 'qmaps/js']);
+  let ghActionState = { status: 'idle', name: '', url: '', updatedAt: '' };
+  let ghActionTimer = null;
 
   // Cloudflare state
   let cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;";
   let cfResult = null;
   let cfStatusMsg = 'Masukkan Account ID / Zone ID / D1 Database ID / Token (atau Proxy URL) di tab CF Config.';
   let cfLoading = false;
+  let cfTableCounts = {};
+  const CF_TABLE_SOURCES = {
+    customers: 'Cloudflare D1 • /api/customers & /api/sync/customers',
+    sales_detail: 'Cloudflare D1 • /api/sales-detail & /api/sync/sales-detail',
+    org_users: 'Cloudflare D1 • /api/org-structure & /api/login',
+    org_settings: 'Cloudflare D1 • /api/org-structure/permissions',
+    _cf_KV: 'Cloudflare Internal / KV Metadata'
+  };
 
   // =========================================================================
   // HELPERS
@@ -581,12 +592,102 @@ jobs:
   }
 
   // =========================================================================
-  // GITHUB REST API CLIENT
+  // GITHUB REST API CLIENT + LIVE ACTIONS SPINNER POLLING
   // =========================================================================
   function ghHeaders() {
     const h = { Accept: 'application/vnd.github+json' };
     if (ghCfg.token) h.Authorization = `Bearer ${ghCfg.token.trim()}`;
     return h;
+  }
+
+  function renderGhActionBadgeHtml() {
+    const s = ghActionState;
+    if (s.status === 'running' || s.status === 'queued') {
+      return `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 text-[10.5px] font-bold">
+          <span class="w-3 h-3 rounded-full border-2 border-amber-600 border-t-transparent animate-spin inline-block"></span>
+          <span>Action: ${esc(s.status === 'queued' ? 'Antre' : 'Berjalan')}${s.name ? ` (${esc(s.name)})` : ''}</span>
+          ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="underline ml-1">Lihat</a>` : ''}
+        </span>
+      `;
+    }
+    if (s.status === 'success') {
+      return `
+        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-[10.5px] font-bold">
+          <span>✓ Action: Sukses</span>
+          ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="underline ml-1">Log</a>` : ''}
+        </span>
+      `;
+    }
+    if (s.status === 'failure' || s.status === 'cancelled') {
+      return `
+        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 text-[10.5px] font-bold">
+          <span>✕ Action: ${esc(s.status === 'cancelled' ? 'Dibatalkan' : 'Gagal')}</span>
+          ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="underline ml-1">Log</a>` : ''}
+        </span>
+      `;
+    }
+    return '';
+  }
+
+  function updateGhActionBadgesInDom() {
+    const html = renderGhActionBadgeHtml();
+    document.querySelectorAll('.gh-action-badge-slot').forEach(el => { el.innerHTML = html; });
+  }
+
+  function stopGhActionPolling() {
+    if (ghActionTimer) {
+      clearInterval(ghActionTimer);
+      ghActionTimer = null;
+    }
+  }
+
+  async function ghCheckLatestAction(notifyOnFinish = false) {
+    if (!ghCfg.owner || !ghCfg.repo) return;
+    try {
+      const url = `https://api.github.com/repos/${encodeURIComponent(ghCfg.owner)}/${encodeURIComponent(ghCfg.repo)}/actions/runs?per_page=1`;
+      const res = await fetch(url, { headers: ghHeaders(), cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const run = data.workflow_runs && data.workflow_runs[0];
+      if (!run) {
+        ghActionState = { status: 'idle', name: '', url: '', updatedAt: '' };
+        updateGhActionBadgesInDom();
+        return;
+      }
+
+      const prevStatus = ghActionState.status;
+      if (run.status === 'in_progress' || run.status === 'queued' || run.status === 'waiting') {
+        ghActionState = {
+          status: run.status === 'queued' || run.status === 'waiting' ? 'queued' : 'running',
+          name: run.name || 'Workflow',
+          url: run.html_url || '',
+          updatedAt: run.updated_at || ''
+        };
+      } else {
+        const conclusion = run.conclusion || 'success';
+        ghActionState = {
+          status: conclusion === 'success' ? 'success' : (conclusion === 'cancelled' ? 'cancelled' : 'failure'),
+          name: run.name || 'Workflow',
+          url: run.html_url || '',
+          updatedAt: run.updated_at || ''
+        };
+        stopGhActionPolling();
+        if (notifyOnFinish && (prevStatus === 'running' || prevStatus === 'queued')) {
+          if (conclusion === 'success') notify(`✓ GitHub Action "${run.name}" selesai & SUKSES!`, 'success');
+          else notify(`✕ GitHub Action "${run.name}" selesai dengan status: ${conclusion}`, 'error');
+        }
+      }
+      updateGhActionBadgesInDom();
+    } catch (_) {}
+  }
+
+  function startGhActionPolling() {
+    stopGhActionPolling();
+    ghActionState = { status: 'queued', name: 'Checking...', url: '', updatedAt: '' };
+    updateGhActionBadgesInDom();
+    setTimeout(() => ghCheckLatestAction(true), 2000);
+    ghActionTimer = setInterval(() => ghCheckLatestAction(true), 5000);
   }
 
   async function ghLoadTree() {
@@ -604,6 +705,7 @@ jobs:
       ghTree = (data.tree || []).filter(it => it.type === 'blob').sort((a, b) => a.path.localeCompare(b.path));
       ghStatusMsg = `Terhubung: ${ghCfg.owner}/${ghCfg.repo} (${ghCfg.branch}) — ${ghTree.length} file.`;
       notify(`Berhasil memuat ${ghTree.length} file dari GitHub.`);
+      ghCheckLatestAction(false);
     } catch (e) {
       ghStatusMsg = `Gagal konek GitHub: ${e.message}`;
       notify(ghStatusMsg, 'error');
@@ -646,11 +748,12 @@ jobs:
       ghCurrentSha = data.content?.sha || ghCurrentSha;
       ghOriginalContent = ghEditorContent;
       ghStatusMsg = `✓ Push sukses ke branch ${ghCfg.branch}: ${ghCurrentPath}`;
-      notify('Commit & Push ke GitHub berhasil!', 'success');
+      notify('Commit & Push berhasil! Memantau status GitHub Actions...', 'success');
       if (!ghTree.some(f => f.path === ghCurrentPath)) {
         ghTree.push({ path: ghCurrentPath, type: 'blob' });
         ghTree.sort((a, b) => a.path.localeCompare(b.path));
       }
+      startGhActionPolling();
     } catch (e) {
       ghStatusMsg = `✕ Gagal push: ${e.message}`;
       notify(ghStatusMsg, 'error');
@@ -678,6 +781,7 @@ jobs:
       ghStatusMsg = `✓ File dihapus: ${ghCurrentPath}`;
       ghCurrentPath = ''; ghCurrentSha = ''; ghEditorContent = ''; ghOriginalContent = '';
       notify('File dihapus dari GitHub.', 'info');
+      startGhActionPolling();
     } catch (e) {
       ghStatusMsg = `✕ Gagal hapus: ${e.message}`;
       notify(ghStatusMsg, 'error');
@@ -711,6 +815,21 @@ jobs:
     return json;
   }
 
+  async function cfFetchTableCounts(names) {
+    if (!cfCfg.accountId || !cfCfg.dbId || !Array.isArray(names) || names.length === 0) return;
+    await Promise.allSettled(names.map(async (name) => {
+      const safe = String(name).replace(/"/g, '""');
+      const data = await cfFetch(
+        `/accounts/${encodeURIComponent(cfCfg.accountId)}/d1/database/${encodeURIComponent(cfCfg.dbId)}/query`,
+        'POST',
+        { sql: `SELECT COUNT(*) AS cnt FROM "${safe}";` }
+      );
+      const cnt = data.result?.[0]?.results?.[0]?.cnt;
+      if (cnt !== undefined) cfTableCounts[name] = Number(cnt);
+    }));
+    renderContent();
+  }
+
   async function cfRunD1Query() {
     const ta = document.getElementById('cfSqlTextarea');
     if (ta) cfSql = ta.value;
@@ -724,6 +843,11 @@ jobs:
       cfResult = data.result?.[0]?.results || [];
       cfStatusMsg = `✓ Query sukses: ${cfResult.length} baris dikembalikan.`;
       notify(cfStatusMsg, 'success');
+
+      if (/sqlite_master/i.test(cfSql) && cfResult.length > 0 && 'name' in cfResult[0]) {
+        const names = cfResult.map(r => r.name).filter(Boolean);
+        cfFetchTableCounts(names);
+      }
     } catch (e) {
       cfResult = null;
       cfStatusMsg = `✕ Error D1: ${e.message}`;
@@ -764,6 +888,7 @@ jobs:
         <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 text-[9.5px] font-mono font-bold">GITHUB • CLOUDFLARE • APK</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
+        <span class="gh-action-badge-slot hidden md:inline-flex"></span>
         <button id="asUndoBtn" type="button" onclick="window.__asUndo()" title="Undo" class="w-8 h-8 rounded hover:bg-slate-100 text-slate-600 disabled:opacity-35 cursor-pointer">↶</button>
         <button id="asRedoBtn" type="button" onclick="window.__asRedo()" title="Redo" class="w-8 h-8 rounded hover:bg-slate-100 text-slate-600 disabled:opacity-35 cursor-pointer">↷</button>
         <button id="asSaveBtn" type="button" onclick="window.__asSave()" disabled class="px-4 py-1.5 rounded text-[11px] font-bold tracking-wider bg-slate-200 text-slate-400 cursor-not-allowed">SAVE</button>
@@ -1119,9 +1244,12 @@ jobs:
       <div class="max-w-4xl space-y-5 text-[12px] text-slate-700 pb-6">
         <!-- 1. Deployment Check -->
         <div class="border border-slate-200 rounded-md overflow-hidden bg-white">
-          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-            <div class="text-[13px] font-bold text-slate-800">Deployment Check</div>
-            <div class="text-[11px] text-slate-500">Jalankan pengecekan ini sebelum aplikasi dipakai penuh di lapangan.</div>
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-[13px] font-bold text-slate-800">Deployment Check</div>
+              <div class="text-[11px] text-slate-500">Jalankan pengecekan ini sebelum aplikasi dipakai penuh di lapangan.</div>
+            </div>
+            <span class="gh-action-badge-slot">${renderGhActionBadgeHtml()}</span>
           </div>
           <div class="p-4 space-y-3">
             <div>Your app <strong>${esc(st.app.name)}</strong> is <strong class="${isDep ? 'text-emerald-700' : 'text-amber-700'}">${isDep ? 'deployed' : 'in prototype state'}</strong>.</div>
@@ -1281,6 +1409,63 @@ jobs:
     `;
   }
 
+  // =========================================================================
+  // GITHUB IDE: FOLDER TREE + LINE NUMBERS + ACTIONS SPINNER
+  // =========================================================================
+  function buildGhTree(files) {
+    const root = { dirs: {}, files: [] };
+    files.forEach(f => {
+      const parts = f.path.split('/');
+      let cur = root;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const dir = parts[i];
+        if (!cur.dirs[dir]) {
+          cur.dirs[dir] = { name: dir, path: parts.slice(0, i + 1).join('/'), dirs: {}, files: [] };
+        }
+        cur = cur.dirs[dir];
+      }
+      cur.files.push({ name: parts[parts.length - 1], path: f.path });
+    });
+    return root;
+  }
+
+  function renderGhTreeHtml(node, depth = 0, forceOpen = false) {
+    const dirKeys = Object.keys(node.dirs).sort((a, b) => a.localeCompare(b));
+    let html = '';
+
+    dirKeys.forEach(k => {
+      const d = node.dirs[k];
+      const isOpen = forceOpen || ghOpenFolders.has(d.path);
+      html += `
+        <div>
+          <button type="button" data-folder="${esc(d.path)}" onclick="window.__ghToggleFolder(this.dataset.folder)"
+            style="padding-left:${8 + depth * 12}px"
+            class="w-full text-left py-1 pr-2 rounded flex items-center gap-1.5 text-slate-700 hover:bg-slate-200/70 font-semibold cursor-pointer truncate">
+            <span class="text-[9px] text-slate-400 w-3">${isOpen ? '▾' : '▸'}</span>
+            <span>${isOpen ? '📂' : '📁'}</span>
+            <span class="truncate">${esc(d.name)}</span>
+          </button>
+          ${isOpen ? renderGhTreeHtml(d, depth + 1, forceOpen) : ''}
+        </div>
+      `;
+    });
+
+    node.files.forEach(f => {
+      const active = ghCurrentPath === f.path;
+      html += `
+        <button type="button" data-path="${esc(f.path)}" onclick="window.__ghOpenFile(this.dataset.path)"
+          style="padding-left:${22 + depth * 12}px"
+          title="${esc(f.path)}"
+          class="w-full text-left py-1 pr-2 rounded truncate cursor-pointer flex items-center gap-1.5 ${active ? 'bg-[#e8f0fe] text-[#1a73e8] font-bold' : 'text-slate-600 hover:bg-slate-200/70'}">
+          <span class="text-[10px] opacity-60">📄</span>
+          <span class="truncate">${esc(f.name)}</span>
+        </button>
+      `;
+    });
+
+    return html;
+  }
+
   function renderGithubPanel(el) {
     if (subTab === 'settings') {
       el.innerHTML = `
@@ -1305,33 +1490,54 @@ jobs:
     }
 
     const filteredFiles = ghTree.filter(f => !ghFilter || f.path.toLowerCase().includes(ghFilter.toLowerCase()));
+    const treeHtml = filteredFiles.length
+      ? renderGhTreeHtml(buildGhTree(filteredFiles), 0, Boolean(ghFilter.trim()))
+      : '<div class="p-3 text-slate-400 text-[10.5px]">Belum ada file dimuat. Klik <b>Reload Repo</b>.</div>';
+
     const isDirty = ghCurrentPath && ghEditorContent !== ghOriginalContent;
+    const lineCount = String(ghEditorContent || '').split('\n').length;
+    const lineNumsHtml = Array.from({ length: Math.max(1, lineCount) }, (_, i) => i + 1).join('<br>');
 
     el.innerHTML = `
       <div class="flex flex-col h-full min-h-[520px] gap-2">
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded text-[11px]">
-          <span class="font-mono text-slate-600 truncate">${esc(ghStatusMsg)} ${ghLoading ? '⏳' : ''}</span>
+          <div class="flex flex-wrap items-center gap-2 min-w-0">
+            <span class="font-mono text-slate-600 truncate">${esc(ghStatusMsg)} ${ghLoading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-sky-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</span>
+            <span class="gh-action-badge-slot">${renderGhActionBadgeHtml()}</span>
+          </div>
           <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="window.__ghCheckAction()" title="Cek Status GitHub Actions" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-600 font-bold cursor-pointer">↻ Action</button>
             <button type="button" onclick="window.__ghNewFile()" class="px-2.5 py-1 rounded bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer">+ New File</button>
             <button type="button" onclick="window.__ghLoadTree()" class="px-2.5 py-1 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">⟳ Reload Repo</button>
           </div>
         </div>
-        <div class="flex-1 grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-2 min-h-0">
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-2 min-h-0">
           <div class="border border-slate-200 rounded flex flex-col overflow-hidden bg-slate-50 min-h-[260px]">
             <div class="p-2 border-b border-slate-200 bg-white"><input type="text" value="${esc(ghFilter)}" oninput="window.__ghFilterFiles(this.value)" placeholder="Filter file..." class="w-full px-2 py-1 text-[11px] border border-slate-300 rounded" /></div>
             <div class="flex-1 overflow-auto p-1.5 space-y-0.5 text-[11px] font-mono">
-              ${filteredFiles.map(f => `<button type="button" onclick="window.__ghOpenFile('${esc(f.path).replace(/'/g, "\\'")}')" class="w-full text-left px-2 py-1 rounded truncate cursor-pointer ${ghCurrentPath === f.path ? 'bg-[#e8f0fe] text-[#1a73e8] font-bold' : 'text-slate-700 hover:bg-slate-200/70'}">${esc(f.path)}</button>`).join('') || '<div class="p-3 text-slate-400 text-[10.5px]">Belum ada file dimuat. Klik <b>Reload Repo</b>.</div>'}
+              ${treeHtml}
             </div>
           </div>
           <div class="border border-slate-300 rounded flex flex-col overflow-hidden bg-[#0f172a] min-h-[380px]">
             <div class="px-3 py-2 bg-[#1e293b] border-b border-slate-700 flex items-center justify-between text-[11px] text-slate-200">
               <span class="font-mono font-bold truncate">${ghCurrentPath ? esc(ghCurrentPath) + (isDirty ? ' ●' : '') : 'Pilih file di kiri untuk mengedit'}</span>
-              ${ghCurrentPath ? `<button type="button" onclick="window.__ghDeleteFile()" class="px-2.5 py-1 rounded bg-rose-600 text-white font-bold cursor-pointer">🗑 Delete</button>` : ''}
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-[10px] font-mono text-slate-400">${lineCount} baris</span>
+                ${ghCurrentPath ? `<button type="button" onclick="window.__ghDeleteFile()" class="px-2.5 py-1 rounded bg-rose-600 text-white font-bold cursor-pointer">🗑 Delete</button>` : ''}
+              </div>
             </div>
-            <textarea id="ghCodeTextarea" oninput="window.__ghEditBuf(this.value)" spellcheck="false" class="flex-1 w-full p-3 bg-[#0f172a] text-sky-100 font-mono text-[12px] leading-relaxed focus:outline-none resize-none">${esc(ghEditorContent)}</textarea>
+            <div class="flex-1 flex min-h-0 overflow-hidden bg-[#0f172a]">
+              <div id="ghLineNums" class="w-11 shrink-0 py-3 pr-2.5 pl-1 bg-[#0b1220] border-r border-slate-800 text-right font-mono text-[12px] leading-5 text-slate-500 select-none overflow-hidden">${lineNumsHtml}</div>
+              <textarea id="ghCodeTextarea"
+                oninput="window.__ghEditBuf(this.value)"
+                onscroll="window.__ghSyncScroll(this)"
+                spellcheck="false"
+                wrap="off"
+                class="flex-1 w-full p-3 bg-[#0f172a] text-sky-100 font-mono text-[12px] leading-5 focus:outline-none resize-none overflow-auto">${esc(ghEditorContent)}</textarea>
+            </div>
             <div class="p-2 bg-[#1e293b] border-t border-slate-700 flex flex-wrap items-center gap-2">
               <input id="ghCommitMsg" type="text" placeholder="Commit message..." class="flex-1 min-w-[180px] px-2.5 py-1.5 text-[11.5px] rounded bg-slate-900 text-white border border-slate-600" />
-              <button type="button" onclick="window.__ghCommitFile()" ${!ghCurrentPath ? 'disabled' : ''} class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-[11.5px] font-bold cursor-pointer">⬆ Commit &amp; Push</button>
+              <button type="button" onclick="window.__ghCommitFile()" ${!ghCurrentPath || ghLoading ? 'disabled' : ''} class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-[11.5px] font-bold cursor-pointer">⬆ Commit &amp; Push</button>
             </div>
           </div>
         </div>
@@ -1339,6 +1545,9 @@ jobs:
     `;
   }
 
+  // =========================================================================
+  // CLOUDFLARE D1 SQL CONSOLE: COUNT(*) + SOURCE DATA
+  // =========================================================================
   function renderCloudflarePanel(el) {
     if (subTab === 'settings') {
       el.innerHTML = `
@@ -1369,23 +1578,64 @@ jobs:
 
     const cols = Array.isArray(cfResult) && cfResult.length > 0 ? Object.keys(cfResult[0]) : [];
     const isTableList = cols.length === 1 && cols[0] === 'name' && /sqlite_master/i.test(cfSql);
+    const activeTblMatch = !isTableList ? cfSql.match(/FROM\s+["'`]?([A-Za-z0-9_]+)["'`]?/i) : null;
+    const activeTblName = activeTblMatch ? activeTblMatch[1] : '';
+    const activeTblTotal = activeTblName && cfTableCounts[activeTblName] !== undefined
+      ? cfTableCounts[activeTblName].toLocaleString('id-ID')
+      : null;
+    const activeTblSource = activeTblName
+      ? (CF_TABLE_SOURCES[activeTblName] || `Cloudflare D1 • DB ${String(cfCfg.dbId || '').slice(0, 8)}...`)
+      : '';
 
     el.innerHTML = `
       <div class="space-y-3 text-[12px]">
-        <div class="p-2.5 rounded bg-slate-50 border border-slate-200 font-mono text-[11px]">${esc(cfStatusMsg)} ${cfLoading ? '⏳' : ''}</div>
+        <div class="p-2.5 rounded bg-slate-50 border border-slate-200 font-mono text-[11px]">${esc(cfStatusMsg)} ${cfLoading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</div>
         <textarea id="cfSqlTextarea" rows="5" class="w-full p-3 rounded border border-slate-300 bg-[#0f172a] text-emerald-300 font-mono text-[12px]">${esc(cfSql)}</textarea>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" onclick="window.__cfRunSql()" class="px-4 py-1.5 rounded bg-emerald-600 text-white font-bold cursor-pointer">▶ Run D1 SQL</button>
           <button type="button" onclick="window.__cfListTables()" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 font-bold cursor-pointer">List Tables</button>
-          ${isTableList ? '<span class="text-[11px] text-slate-500">Klik nama tabel di bawah untuk melihat isinya (LIMIT 50).</span>' : ''}
+          ${isTableList ? `<span class="text-[11px] text-slate-500">Klik nama tabel untuk melihat isinya (LIMIT 50).</span>` : ''}
         </div>
+
+        ${activeTblName && cols.length ? `
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#e8f0fe] border border-[#c6dafc] rounded text-[11.5px]">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-800">Tabel: <code class="text-[#1a73e8]">${esc(activeTblName)}</code></span>
+            <span class="px-2 py-0.5 rounded-full bg-[#1a73e8] text-white text-[10px] font-bold">Total: ${activeTblTotal ?? cfResult.length} baris</span>
+          </div>
+          <span class="text-[10.5px] font-mono text-slate-600">Source: ${esc(activeTblSource)}</span>
+        </div>` : ''}
+
         <div class="overflow-auto border border-slate-200 rounded max-h-72">
-          ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono"><thead><tr class="bg-slate-100">${cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}</tr></thead><tbody>${cfResult.map(r => `<tr class="${isTableList ? 'hover:bg-[#e8f0fe]/60' : ''}">${cols.map(c => {
-            if (isTableList && c === 'name') {
-              return `<td class="p-1.5 border border-slate-200"><button type="button" data-table="${esc(r[c])}" onclick="window.__cfOpenTable(this.dataset.table)" class="w-full text-left px-1.5 py-0.5 rounded text-[#1a73e8] hover:underline font-bold cursor-pointer flex items-center justify-between gap-2"><span>${esc(r[c])}</span><span class="text-[10px] font-normal text-slate-400">Lihat isi →</span></button></td>`;
-            }
-            return `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`;
-          }).join('')}</tr>`).join('')}</tbody></table>` : '<div class="p-4 text-xs text-slate-400">Belum ada hasil query.</div>'}
+          ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono">
+            <thead>
+              <tr class="bg-slate-100">
+                ${isTableList
+                  ? `<th class="p-2 border border-slate-200 text-left">name (Total Data)</th><th class="p-2 border border-slate-200 text-left">Source Data / Endpoint</th>`
+                  : cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${cfResult.map(r => isTableList ? `
+                <tr class="hover:bg-[#e8f0fe]/60">
+                  <td class="p-1.5 border border-slate-200">
+                    <button type="button" data-table="${esc(r.name)}" onclick="window.__cfOpenTable(this.dataset.table)" class="w-full text-left px-1.5 py-0.5 rounded text-[#1a73e8] hover:underline font-bold cursor-pointer flex items-center justify-between gap-2">
+                      <span class="flex items-center gap-2">
+                        <span>${esc(r.name)}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">
+                          ${cfTableCounts[r.name] !== undefined ? `${cfTableCounts[r.name].toLocaleString('id-ID')} rows` : 'menghitung...'}
+                        </span>
+                      </span>
+                      <span class="text-[10px] font-normal text-slate-400">Lihat isi →</span>
+                    </button>
+                  </td>
+                  <td class="p-2 border border-slate-200 text-[10.5px] text-slate-500">
+                    ${esc(CF_TABLE_SOURCES[r.name] || `Cloudflare D1 • ${String(cfCfg.dbId || '').slice(0, 8)}...`)}
+                  </td>
+                </tr>` : `<tr>${cols.map(c => `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`).join('')}</tr>`
+              ).join('')}
+            </tbody>
+          </table>` : '<div class="p-4 text-xs text-slate-400">Belum ada hasil query.</div>'}
         </div>
       </div>
     `;
@@ -1464,6 +1714,7 @@ jobs:
     renderContent();
     renderRightPane();
     updateTopBarButtons();
+    updateGhActionBadgesInDom();
   }
 
   // =========================================================================
@@ -1503,7 +1754,8 @@ jobs:
       await ghPutRawFile('.github/workflows/build-apk.yml', buildGithubApkWorkflowYaml(), `Add/Update Android APK build workflow v${st.deploy.android.versionNumber}`);
       st.deploy.android.lastBuiltAt = new Date().toLocaleString('id-ID');
       pushChange(); saveStateNow(); renderContent();
-      notify('Workflow build-apk.yml berhasil di-push ke GitHub! Cek tab Actions di GitHub untuk download APK.', 'success');
+      notify('Workflow build-apk.yml berhasil di-push ke GitHub! Memantau status Actions...', 'success');
+      startGhActionPolling();
     } catch (e) {
       notify(e.message, 'error');
     }
@@ -1561,7 +1813,24 @@ jobs:
   window.__ghLoadTree = ghLoadTree;
   window.__ghFilterFiles = (v) => { ghFilter = v; renderContent(); };
   window.__ghOpenFile = ghOpenFile;
-  window.__ghEditBuf = (v) => { ghEditorContent = v; };
+  window.__ghToggleFolder = (folderPath) => {
+    if (ghOpenFolders.has(folderPath)) ghOpenFolders.delete(folderPath);
+    else ghOpenFolders.add(folderPath);
+    renderContent();
+  };
+  window.__ghSyncScroll = (ta) => {
+    const ln = document.getElementById('ghLineNums');
+    if (ln) ln.scrollTop = ta.scrollTop;
+  };
+  window.__ghEditBuf = (v) => {
+    ghEditorContent = v;
+    const ln = document.getElementById('ghLineNums');
+    if (ln) {
+      const count = String(v || '').split('\n').length;
+      ln.innerHTML = Array.from({ length: Math.max(1, count) }, (_, i) => i + 1).join('<br>');
+    }
+  };
+  window.__ghCheckAction = () => { ghCheckLatestAction(true); };
   window.__ghCommitFile = ghCommitFile;
   window.__ghDeleteFile = ghDeleteFile;
   window.__ghNewFile = () => {

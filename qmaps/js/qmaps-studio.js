@@ -1931,10 +1931,10 @@ jobs:
 
     const branchOptions = ghBranches.length ? ghBranches : [ghCfg.branch || 'main'];
 
-    el.innerHTML = `
-      <div class="grid grid-cols-1 lg:grid-cols-[240px_1fr] h-[calc(100vh-146px)] min-h-[420px] border border-[#d0d7de] rounded-md overflow-hidden bg-white">
+   el.innerHTML = `
+      <div class="flex flex-row border border-[#d0d7de] rounded-md overflow-hidden bg-white" style="height: calc(100vh - 146px); min-height: 420px;">
         <!-- LEFT SIDEBAR: FILES -->
-        <div class="border-r border-[#d0d7de] flex flex-col min-h-0 bg-white">
+        <div class="border-r border-[#d0d7de] flex flex-col min-h-0 bg-white shrink-0" style="width: 240px;">
           <div class="px-3 py-2 flex items-center justify-between border-b border-[#eaeef2] shrink-0">
             <span class="font-semibold text-[12.5px] text-[#1f2328]">Files</span>
             <div class="flex items-center gap-1">
@@ -1955,7 +1955,7 @@ jobs:
         </div>
 
         <!-- RIGHT MAIN AREA -->
-        <div class="flex flex-col min-w-0 min-h-0 bg-white">
+        <div class="flex-1 flex flex-col min-w-0 min-h-0 bg-white">
           <div class="px-3 py-2 border-b border-[#eaeef2] flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-2 min-w-0 flex-1">
               ${renderGhBreadcrumb()}

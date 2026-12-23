@@ -86,6 +86,7 @@
               <th class="px-2.5 py-2 border border-slate-300">Kategori</th>
               <th class="px-2.5 py-2 border border-slate-300">Beban (Aktual)</th>
               <th class="px-2.5 py-2 border border-slate-300">Rekomendasi</th>
+              <th class="px-2.5 py-2 border border-slate-300">Relasi Masuk</th>
               <th class="px-2.5 py-2 border border-slate-300">Relasi Keluar</th>
             </tr>
           </thead>
@@ -502,6 +503,10 @@
       const itemCfg = menuCfg[n.id];
       const isMenuOff = itemCfg && itemCfg.enabled === false;
       const displayTitle = (itemCfg && itemCfg.customLabel && itemCfg.customLabel.trim()) ? itemCfg.customLabel.trim() : n.title;
+      const incoming = specEdges
+        .filter(e => e.to === n.id)
+        .map(e => (getSpecNode(e.from) || { title: e.from }).title)
+        .join(', ') || '—';
       const out = specEdges
         .filter(e => e.from === n.id)
         .map(e => (getSpecNode(e.to) || { title: e.to }).title)
@@ -514,6 +519,7 @@
         <td class="px-2.5 py-2 border border-slate-200"><span style="background:${meta.color};" class="inline-block px-2 py-0.5 rounded text-white text-[10px] font-bold uppercase">${meta.label}</span></td>
         <td class="px-2.5 py-2 border border-slate-200"><span style="background:${a.wBg};color:${a.wColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${a.weight}</span></td>
         <td class="px-2.5 py-2 border border-slate-200"><span style="background:${statusBg};color:${statusColor};" class="inline-block px-2 py-0.5 rounded text-[10px] font-extrabold">${statusText}</span></td>
+        <td class="px-2.5 py-2 border border-slate-200 text-slate-600">${incoming}</td>
         <td class="px-2.5 py-2 border border-slate-200 text-slate-600">${out}</td>
       </tr>`;
     }).join('');

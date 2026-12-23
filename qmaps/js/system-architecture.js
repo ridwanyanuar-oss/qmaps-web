@@ -2,7 +2,7 @@
 // QMAPS MODULE: SYSTEM ARCHITECTURE & LIVE FLOW AUDIT (LAZY-LOADED)
 // File: qmaps/js/system-architecture.js
 // Khusus NIK: 20210005 — Optimized (Single-Pass Scan & Zero-Rebuild Drag)
-// + Live Responsive Web Preview (Laptop / Tablet / Mobile + Sandbox + CSS Fullscreen)
+// + AppSheet-Style Responsive Web Preview (Sandbox + CSS Fullscreen)
 // =========================================================================
 (function () {
   window.__QMAPS_SYSTEM_ARCH_LOADED__ = true;
@@ -102,30 +102,53 @@
         </table>
       </div>
 
-      <!-- Web Preview View (Laptop / Tablet / Mobile + Sandbox + CSS Fullscreen) -->
-      <div id="qmapsSpecPreviewWrap" data-fs-mode="0" class="hidden flex-1 flex-col bg-slate-200/80 overflow-hidden min-h-[540px]">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-300 shrink-0">
-          <div class="inline-flex border border-slate-300 rounded-xs overflow-hidden bg-white">
-            <button type="button" data-preview-dev="laptop" onclick="window.setQmapsPreviewDevice('laptop')" class="px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 border-l first:border-l-0 border-slate-300 cursor-pointer">💻 Laptop</button>
-            <button type="button" data-preview-dev="tablet" onclick="window.setQmapsPreviewDevice('tablet')" class="px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 border-l first:border-l-0 border-slate-300 hover:bg-slate-50 cursor-pointer">▤ Tablet</button>
-            <button type="button" data-preview-dev="mobile" onclick="window.setQmapsPreviewDevice('mobile')" class="px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 border-l first:border-l-0 border-slate-300 hover:bg-slate-50 cursor-pointer">▯ Mobile</button>
+      <!-- Web Preview View (Gaya AppSheet: Mobile / Tablet / Laptop + Sandbox + CSS Fullscreen) -->
+      <div id="qmapsSpecPreviewWrap" data-fs-mode="0" class="hidden flex-1 flex-col bg-[#f8f9fa] overflow-hidden min-h-[560px]">
+        <!-- Toolbar Atas Ala AppSheet -->
+        <div class="flex items-center justify-between gap-2 px-4 py-2 bg-white border-b border-slate-200 shrink-0">
+          <div class="flex items-center gap-1">
+            <button type="button" data-preview-dev="mobile" onclick="window.setQmapsPreviewDevice('mobile')" title="Mobile (390×844)" class="w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><circle cx="12" cy="18" r="0.8" fill="currentColor"/></svg>
+            </button>
+            <button type="button" data-preview-dev="tablet" onclick="window.setQmapsPreviewDevice('tablet')" title="Tablet (768×1024)" class="w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="18.5" cy="12" r="0.8" fill="currentColor"/></svg>
+            </button>
+            <button type="button" data-preview-dev="laptop" onclick="window.setQmapsPreviewDevice('laptop')" title="Laptop (1280×720)" class="w-8 h-8 rounded-full inline-flex items-center justify-center bg-sky-100 text-sky-700 cursor-pointer transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="10" rx="1.5"/><path stroke-linecap="round" d="M2 18h20"/></svg>
+            </button>
           </div>
+
           <div class="flex items-center gap-1.5">
-            <span id="specPreviewSizeLabel" class="text-[10px] font-mono font-bold text-slate-600 px-2 py-0.5 bg-white border border-slate-300 rounded-xs">1280 × 720</span>
-            <button type="button" onclick="window.rotateQmapsPreview()" class="px-2 py-1 text-[10.5px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">↻ Rotate</button>
-            <button type="button" id="specPreviewFsBtn" onclick="window.toggleQmapsPreviewFullscreen()" class="px-2 py-1 text-[10.5px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">⛶ Fullscreen</button>
-            <button type="button" onclick="window.reloadQmapsPreview()" class="px-2 py-1 text-[10.5px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xs cursor-pointer">⟳ Reload</button>
+            <button type="button" onclick="window.rotateQmapsPreview()" title="Rotate Portrait / Landscape" class="w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer transition text-sm">↻</button>
+            <button type="button" onclick="window.reloadQmapsPreview()" title="Reload Preview" class="w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer transition text-sm">⟳</button>
+            <button type="button" id="specPreviewFsBtn" onclick="window.toggleQmapsPreviewFullscreen()" title="Perbesar Layar Preview" class="w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer transition text-sm">⛶</button>
+            <button type="button" onclick="window.openQmapsPreviewNewTab()" title="Buka di Tab Baru" class="w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 5h5v5M10 14L19 5M19 14v5H5V5h5"/></svg>
+            </button>
           </div>
         </div>
-        <div class="flex-1 overflow-auto flex items-start justify-center p-4">
-          <div id="specPreviewFrameBox" class="bg-slate-900 rounded-lg shadow-2xl border-[6px] border-slate-800 overflow-hidden transition-all duration-300 shrink-0" style="width:1280px;height:720px;">
+
+        <!-- Area Frame Perangkat -->
+        <div class="flex-1 overflow-auto flex items-start justify-center p-4 bg-[#f1f3f4]">
+          <div id="specPreviewFrameBox" class="bg-white rounded-md shadow-[0_8px_30px_rgba(15,23,42,0.18)] border border-slate-300 overflow-hidden transition-all duration-300 shrink-0" style="width:1280px;height:720px;">
             <iframe
               id="qmapsSpecPreviewIframe"
               class="w-full h-full bg-white border-0"
               title="Q-MAPS Web Preview"
               sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"
-              allowfullscreen
             ></iframe>
+          </div>
+        </div>
+
+        <!-- Footer Ala AppSheet: Preview app as + Info -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-white border-t border-slate-200 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-semibold text-slate-600">Preview app as</span>
+            <input id="specPreviewAsNik" type="text" placeholder="NIK User..." class="w-36 px-2.5 py-1 text-[11px] border border-slate-300 rounded bg-white text-slate-700 focus:outline-none focus:border-sky-500" />
+            <button type="button" onclick="window.applyQmapsPreviewUser()" class="px-3 py-1 text-[11px] font-bold rounded bg-slate-100 hover:bg-sky-100 text-slate-700 hover:text-sky-800 border border-slate-300 cursor-pointer">Apply</button>
+          </div>
+          <div class="flex items-center gap-2 text-[10.5px] text-slate-500 font-mono">
+            <span>Size: <strong id="specPreviewSizeLabel" class="text-sky-700">1280 × 720</strong></span>
           </div>
         </div>
       </div>
@@ -805,8 +828,8 @@
     } else {
       box.style.width = `${w}px`;
       box.style.height = `${h}px`;
-      box.style.borderWidth = '6px';
-      box.style.borderRadius = isFs ? '12px' : '8px';
+      box.style.borderWidth = '1px';
+      box.style.borderRadius = '6px';
     }
   }
 
@@ -818,14 +841,27 @@
     document.querySelectorAll('[data-preview-dev]').forEach(btn => {
       const active = btn.getAttribute('data-preview-dev') === previewDevice;
       btn.className = active
-        ? 'px-2.5 py-1 text-[10.5px] font-bold bg-sky-100 text-sky-800 border-l first:border-l-0 border-slate-300 cursor-pointer'
-        : 'px-2.5 py-1 text-[10.5px] font-bold bg-white text-slate-600 border-l first:border-l-0 border-slate-300 hover:bg-slate-50 cursor-pointer';
+        ? 'w-8 h-8 rounded-full inline-flex items-center justify-center bg-sky-100 text-sky-700 cursor-pointer transition'
+        : 'w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer transition';
     });
   };
 
   window.rotateQmapsPreview = function () {
     previewRotated = !previewRotated;
     applyPreviewFrameLayout();
+  };
+
+  window.openQmapsPreviewNewTab = function () {
+    const nik = (document.getElementById('specPreviewAsNik')?.value || '').trim();
+    const base = window.location.origin + window.location.pathname + '?preview=1';
+    window.open(nik ? `${base}&previewNik=${encodeURIComponent(nik)}` : base, '_blank', 'noopener,noreferrer');
+  };
+
+  window.applyQmapsPreviewUser = function () {
+    const iframe = document.getElementById('qmapsSpecPreviewIframe');
+    const nik = (document.getElementById('specPreviewAsNik')?.value || '').trim();
+    const base = window.location.origin + window.location.pathname + '?preview=1';
+    if (iframe) iframe.src = nik ? `${base}&previewNik=${encodeURIComponent(nik)}` : base;
   };
 
   window.toggleQmapsPreviewFullscreen = function (forceState) {
@@ -839,20 +875,17 @@
 
     if (nextFs) {
       wrap.classList.add('fixed', 'inset-0', 'z-[9999]', 'w-screen', 'h-screen');
-      wrap.style.backgroundColor = '#0f172a';
-      if (btn) btn.textContent = '✕ Exit Fullscreen';
+      if (btn) btn.textContent = '✕';
     } else {
       wrap.classList.remove('fixed', 'inset-0', 'z-[9999]', 'w-screen', 'h-screen');
-      wrap.style.backgroundColor = '';
-      if (btn) btn.textContent = '⛶ Fullscreen';
+      if (btn) btn.textContent = '⛶';
     }
 
     applyPreviewFrameLayout();
   };
 
   window.reloadQmapsPreview = function () {
-    const iframe = document.getElementById('qmapsSpecPreviewIframe');
-    if (iframe) iframe.src = window.location.origin + window.location.pathname + '?preview=1';
+    window.applyQmapsPreviewUser();
   };
 
   window.toggleQmapsSpecMode = function (mode) {
@@ -883,7 +916,7 @@
     if (isPreview) {
       const iframe = document.getElementById('qmapsSpecPreviewIframe');
       if (iframe && !iframe.getAttribute('src')) {
-        iframe.src = window.location.origin + window.location.pathname + '?preview=1';
+        window.applyQmapsPreviewUser();
       }
       applyPreviewFrameLayout();
     }

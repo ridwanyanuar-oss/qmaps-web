@@ -6,85 +6,173 @@
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
   // =========================================================================
-  // 0. GLOBAL AUDIO ENGINE: WAKEUP.MP3 PADA SETIAP MENU & TOMBOL YANG DIKLIK
+  // 0. GLOBAL AUDIO ENGINE: HOLO-CLICK.MP3 + PERCIKAN LISTRIK (SAMA SEPERTI LOGIN)
   // =========================================================================
-  function ensurePortalWakeupAudioEl() {
-    let el = document.getElementById('srWakeupSfx');
-    if (!el) {
-      document.body.insertAdjacentHTML('beforeend', `
-        <audio id="srWakeupSfx" preload="auto">
-          <source src="wakeup.mp3" type="audio/mpeg">
-          <source src="/wakeup.mp3" type="audio/mpeg">
-          <source src="qmaps/wakeup.mp3" type="audio/mpeg">
-          <source src="wakeup.wav" type="audio/wav">
-          <source src="wakeup.ogg" type="audio/ogg">
-        </audio>
-      `);
-      el = document.getElementById('srWakeupSfx');
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3';
+  let holoBaseAudio = null;
+  let portalSparkCanvas = null;
+  let portalSparkCtx = null;
+  let portalSparks = [];
+  let portalSparkRafId = null;
+
+  function initPortalHoloAudio() {
+    if (!holoBaseAudio) {
+      holoBaseAudio = new Audio(HOLO_SOUND_URL);
+      holoBaseAudio.preload = 'auto';
+      holoBaseAudio.volume = 0.18;
     }
-    return el;
+    return holoBaseAudio;
   }
 
-  function playPortalWakeupSynthFallback() {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      if (ctx.state === 'suspended') ctx.resume();
-      const now = ctx.currentTime;
-      const notes = [
-        { freq: 523.25, start: 0.00, dur: 0.24, peak: 0.13 },
-        { freq: 659.25, start: 0.07, dur: 0.26, peak: 0.14 },
-        { freq: 783.99, start: 0.14, dur: 0.30, peak: 0.15 },
-        { freq: 1046.50, start: 0.21, dur: 0.52, peak: 0.18 }
-      ];
-      notes.forEach(n => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(n.freq, now + n.start);
-        gain.gain.setValueAtTime(0.0001, now + n.start);
-        gain.gain.exponentialRampToValueAtTime(n.peak, now + n.start + 0.016);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + n.start);
-        osc.stop(now + n.start + n.dur + 0.02);
+  function ensurePortalSparkCanvas() {
+    if (portalSparkCanvas && document.body.contains(portalSparkCanvas)) return;
+    let existing = document.getElementById('holoClickSparkCanvas');
+    if (existing) {
+      portalSparkCanvas = existing;
+      portalSparkCanvas.style.zIndex = '99999';
+    } else {
+      portalSparkCanvas = document.createElement('canvas');
+      portalSparkCanvas.id = 'holoClickSparkCanvas';
+      portalSparkCanvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:99999;';
+      document.body.appendChild(portalSparkCanvas);
+    }
+    portalSparkCtx = portalSparkCanvas.getContext('2d');
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      portalSparkCanvas.width = Math.floor(window.innerWidth * dpr);
+      portalSparkCanvas.height = Math.floor(window.innerHeight * dpr);
+      portalSparkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    if (!window.__QMAPS_PORTAL_SPARK_RESIZE_BOUND__) {
+      window.__QMAPS_PORTAL_SPARK_RESIZE_BOUND__ = true;
+      window.addEventListener('resize', resize);
+    }
+  }
+
+  function spawnPortalElectricSparks(x, y, intensity = 'click') {
+    ensurePortalSparkCanvas();
+    const isClick = intensity === 'click';
+    const branchCount = isClick ? 6 : 3;
+    const maxLen = isClick ? 30 : 18;
+    const minLen = isClick ? 12 : 7;
+
+    for (let i = 0; i < branchCount; i++) {
+      const baseAngle = Math.random() * Math.PI * 2;
+      const totalLen = minLen + Math.random() * (maxLen - minLen);
+      const segments = isClick ? 4 : 3;
+      const points = [{ x, y }];
+
+      for (let s = 1; s <= segments; s++) {
+        const t = s / segments;
+        const jitter = (Math.random() - 0.5) * (isClick ? 8 : 5);
+        const perpAngle = baseAngle + Math.PI / 2;
+        points.push({
+          x: x + Math.cos(baseAngle) * totalLen * t + Math.cos(perpAngle) * jitter,
+          y: y + Math.sin(baseAngle) * totalLen * t + Math.sin(perpAngle) * jitter
+        });
+      }
+
+      portalSparks.push({
+        points,
+        life: 1.0,
+        decay: isClick ? 0.08 : 0.11,
+        width: isClick ? (0.9 + Math.random() * 0.7) : (0.6 + Math.random() * 0.45),
+        color: Math.random() > 0.35 ? '#7dd3fc' : '#e0f2fe'
       });
-    } catch (_) {}
+    }
+
+    if (!portalSparkRafId) {
+      portalSparkRafId = requestAnimationFrame(renderPortalSparks);
+    }
   }
 
-  window.playPortalWakeupSound = function (force = false) {
+  function renderPortalSparks() {
+    if (!portalSparkCtx || !portalSparkCanvas) {
+      portalSparkRafId = null;
+      return;
+    }
+
+    portalSparkCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    for (let i = portalSparks.length - 1; i >= 0; i--) {
+      const sp = portalSparks[i];
+      sp.life -= sp.decay;
+      if (sp.life <= 0) {
+        portalSparks.splice(i, 1);
+        continue;
+      }
+
+      portalSparkCtx.save();
+      portalSparkCtx.globalAlpha = Math.max(0, sp.life);
+      portalSparkCtx.strokeStyle = sp.color;
+      portalSparkCtx.lineWidth = sp.width;
+      portalSparkCtx.lineCap = 'round';
+      portalSparkCtx.lineJoin = 'round';
+      portalSparkCtx.shadowColor = '#38bdf8';
+      portalSparkCtx.shadowBlur = 7;
+
+      portalSparkCtx.beginPath();
+      sp.points.forEach((pt, idx) => {
+        if (idx === 0) portalSparkCtx.moveTo(pt.x, pt.y);
+        else portalSparkCtx.lineTo(pt.x, pt.y);
+      });
+      portalSparkCtx.stroke();
+
+      const origin = sp.points[0];
+      portalSparkCtx.fillStyle = '#ffffff';
+      portalSparkCtx.beginPath();
+      portalSparkCtx.arc(origin.x, origin.y, 1.3 * sp.life, 0, Math.PI * 2);
+      portalSparkCtx.fill();
+      portalSparkCtx.restore();
+    }
+
+    if (portalSparks.length > 0) {
+      portalSparkRafId = requestAnimationFrame(renderPortalSparks);
+    } else {
+      portalSparkRafId = null;
+    }
+  }
+
+  window.playPortalWakeupSound = function (force = false, x = null, y = null, intensity = 'click') {
     const now = Date.now();
     const lastTs = window.__QMAPS_LAST_WAKEUP_TS__ || 0;
-    if (!force && now - lastTs < 110) return;
+    if (!force && now - lastTs < 80) return;
     window.__QMAPS_LAST_WAKEUP_TS__ = now;
 
-    const audioEl = ensurePortalWakeupAudioEl();
-    if (audioEl) {
-      try {
-        audioEl.pause();
-        audioEl.currentTime = 0;
-        audioEl.volume = 0.85;
-        const p = audioEl.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(() => playPortalWakeupSynthFallback());
-        }
-        return;
-      } catch (_) {}
+    try {
+      const src = initPortalHoloAudio();
+      const sfx = src.cloneNode();
+      sfx.volume = intensity === 'click' ? 0.18 : 0.08;
+      const p = sfx.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (_) {}
+
+    let sx = x;
+    let sy = y;
+    if (sx === null || sy === null) {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.getBoundingClientRect) {
+        const rect = active.getBoundingClientRect();
+        sx = rect.left + rect.width / 2;
+        sy = rect.top + rect.height / 2;
+      } else {
+        sx = window.innerWidth / 2;
+        sy = window.innerHeight / 2;
+      }
     }
-    playPortalWakeupSynthFallback();
+    spawnPortalElectricSparks(sx, sy, intensity);
   };
 
-  if (typeof window.playOrgWakeupSound !== 'function') {
-    window.playOrgWakeupSound = window.playPortalWakeupSound;
-  }
+  // Alias agar pemanggilan dari modul lain tetap kompatibel
+  window.playOrgWakeupSound = window.playPortalWakeupSound;
 
   function bindGlobalMenuClickSound() {
     if (window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__) return;
     window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__ = true;
 
-    document.addEventListener('click', (e) => {
+    document.addEventListener('pointerdown', (e) => {
       const target = e.target;
       if (!target || typeof target.closest !== 'function') return;
 
@@ -94,7 +182,7 @@
       if (!clickable || clickable.disabled) return;
 
       if (clickable.closest('#appShell, #orgEditModal, #specNodeConfigModal')) {
-        window.playPortalWakeupSound();
+        window.playPortalWakeupSound(false, e.clientX, e.clientY, 'click');
       }
     }, true);
   }
@@ -1154,7 +1242,8 @@
     if (isMounted) return;
     isMounted = true;
 
-    ensurePortalWakeupAudioEl();
+    initPortalHoloAudio();
+    ensurePortalSparkCanvas();
     bindGlobalMenuClickSound();
 
     const mountRoot = document.getElementById('dashboardMountRoot') || document.body;

@@ -52,6 +52,7 @@
   }
 
   function spawnPortalElectricSparks(x, y, intensity = 'click') {
+    if (document.hidden) return;
     ensurePortalSparkCanvas();
     const isClick = intensity === 'click';
     const branchCount = isClick ? 6 : 3;
@@ -95,6 +96,12 @@
     }
 
     portalSparkCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+    if (document.hidden) {
+      portalSparks = [];
+      portalSparkRafId = null;
+      return;
+    }
 
     for (let i = portalSparks.length - 1; i >= 0; i--) {
       const sp = portalSparks[i];
@@ -185,6 +192,18 @@
         window.playPortalWakeupSound(false, e.clientX, e.clientY, 'click');
       }
     }, true);
+  }
+
+  function bindTabVisibilityGuard() {
+    if (window.__QMAPS_VISIBILITY_GUARD_BOUND__) return;
+    window.__QMAPS_VISIBILITY_GUARD_BOUND__ = true;
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        window.stopOrgTeamAutoplay?.(false, false);
+        window.QmapsFaceFX?.stopHeartbeatAudio?.();
+      }
+    });
   }
 
   // Pengaman anti-stag: pastikan layar boot loader otomatis menutup setelah dashboard siap
@@ -1240,6 +1259,7 @@
     initPortalHoloAudio();
     ensurePortalSparkCanvas();
     bindGlobalMenuClickSound();
+    bindTabVisibilityGuard();
 
     const mountRoot = document.getElementById('dashboardMountRoot') || document.body;
     mountRoot.insertAdjacentHTML('beforeend', DASHBOARD_HTML);
@@ -1321,9 +1341,11 @@
     if (typeof setAppThemeColor === 'function') setAppThemeColor(localStorage.getItem('qmaps_theme_color') || 'blue');
     if (typeof setAppScreenScale === 'function') setAppScreenScale(localStorage.getItem('qmaps_screen_scale') || '100');
 
-    // Aktifkan Generative AI Command Assistant di Portal Q-MAPS
-    if (typeof window.loadExternalScriptOnce === 'function') {
-      window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612231307');
-    }
+    // Tunda 4 detik agar peta & dashboard utama selesai render dulu sebelum memuat AI Assistant
+    setTimeout(() => {
+      if (typeof window.loadExternalScriptOnce === 'function') {
+        window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612231307');
+      }
+    }, 4000);
   };
 })();

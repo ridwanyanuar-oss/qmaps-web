@@ -9,14 +9,14 @@
 
   let ghCfg = Q.loadJson(GH_CFG_KEY, { owner: '', repo: '', branch: 'main', token: '' });
   let ghTree = [], ghFilter = '', ghViewMode = 'tree', ghCurrentFolder = '', ghCurrentPath = '';
-  let ghCurrentSha = '', ghCurrentSize = 0, ghCurrentDownloadUrl = '', ghCurrentBase64 = '', ghCurrentMime = '';
+  let ghCurrentSha = '', ghCurrentSize = 0, ghCurrentDownloadUrl = '', ghCurrentBase64 = '';
   let ghIsBinary = false, ghOriginalContent = '', ghEditorContent = '';
   let ghStatusMsg = 'Klik ⟳ untuk memuat repo.', ghLoading = false;
   let ghOpenFolders = new Set(['qmaps', 'qmaps/js']);
   let ghActionState = { status: 'idle', name: '', url: '' }, ghActionTimer = null;
   let ghNewFileName = '', ghAddMenuOpen = false, ghMoreMenuOpen = false, ghCommitModalOpen = false;
   let ghCommitMsgDraft = '', ghWrapLines = false;
-  let ghUploadFiles = [], ghUploadCommitMsg = 'Add files via upload', ghUploadDesc = '';
+  let ghUploadFiles = [], ghUploadCommitMsg = 'Add files via upload';
 
   const isImg = (n) => /\.(png|jpe?g|gif|webp|svg|ico|bmp)$/i.test(n);
   const isAud = (n) => /\.(mp3|wav|ogg|m4a)$/i.test(n);
@@ -103,6 +103,36 @@
     return html;
   }
 
+  function renderBreadcrumb() {
+    const esc = Q.esc;
+    const isFileView = ghViewMode === 'file' || ghViewMode === 'edit';
+    const rawPath = isFileView ? ghCurrentPath : ghCurrentFolder;
+    const parts = rawPath ? rawPath.split('/').filter(Boolean) : [];
+
+    let html = `<button type="button" onclick="window.__ghSelectFolder('')" class="text-[#0969da] font-bold hover:underline cursor-pointer shrink-0">${esc(ghCfg.repo || 'repo')}</button>`;
+
+    parts.forEach((p, idx) => {
+      const fullPath = parts.slice(0, idx + 1).join('/');
+      const isLastFile = isFileView && idx === parts.length - 1;
+      html += `<span class="text-[#656d76] mx-0.5">/</span>`;
+
+      if (isLastFile && ghViewMode === 'edit') {
+        html += `<input id="ghNewFileNameInp" value="${esc(ghNewFileName)}" oninput="window.__ghUpdateNewName(this.value)" placeholder="Name your file..." class="px-2 py-0.5 rounded border border-[#0969da] text-[11.5px] w-40" />`;
+      } else if (isLastFile) {
+        html += `<span class="font-semibold text-[#1f2328] truncate">${esc(p)}</span>`;
+      } else {
+        html += `<button type="button" data-f="${esc(fullPath)}" onclick="window.__ghSelectFolder(this.dataset.f)" class="text-[#0969da] font-semibold hover:underline cursor-pointer shrink-0">${esc(p)}</button>`;
+      }
+    });
+
+    if (ghViewMode === 'new') {
+      html += `<span class="text-[#656d76] mx-0.5">/</span>
+        <input id="ghNewFileNameInp" value="${esc(ghNewFileName)}" oninput="window.__ghUpdateNewName(this.value)" placeholder="Name your file..." class="px-2 py-0.5 rounded border border-[#0969da] text-[11.5px] w-40" />`;
+    }
+
+    return html;
+  }
+
   async function ghLoadTree() {
     if (!ghCfg.owner || !ghCfg.repo) { Q.setSubTab('settings'); Q.renderAll(); return; }
     ghLoading = true; Q.renderContent();
@@ -124,6 +154,10 @@
       const d = await res.json();
       if (!res.ok) throw new Error(d.message || `HTTP ${res.status}`);
       ghCurrentPath = path; ghCurrentFolder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      if (ghCurrentFolder) {
+        const parts = ghCurrentFolder.split('/');
+        for (let i = 1; i <= parts.length; i++) ghOpenFolders.add(parts.slice(0, i).join('/'));
+      }
       ghCurrentSha = d.sha || ''; ghCurrentSize = d.size || 0; ghCurrentDownloadUrl = d.download_url || '';
       ghCurrentBase64 = String(d.content || '').replace(/\s+/g, '');
       ghIsBinary = isBin(path) || (d.encoding === 'none' && !ghCurrentBase64);
@@ -210,7 +244,7 @@
       </div>`;
     }
 
-    el.innerHTML = `<div class="flex flex-row border border-[#d0d7de] rounded-md overflow-hidden bg-white relative" style="height: calc(100vh - 146px); min-height: 420px;">
+    el.innerHTML = `<div class="flex flex-row flex-1 min-h-0 h-full border border-[#d0d7de] rounded-md overflow-hidden bg-white relative">
       <div class="border-r border-[#d0d7de] flex flex-col min-h-0 bg-white shrink-0" style="width: 235px;">
         <div class="px-3 py-2 flex items-center justify-between border-b border-[#eaeef2] shrink-0">
           <span class="font-semibold text-[12px]">Files</span>
@@ -221,11 +255,8 @@
       </div>
       <div class="flex-1 flex flex-col min-w-0 min-h-0 bg-white">
         <div class="px-3 py-2 border-b border-[#eaeef2] flex items-center justify-between gap-2 shrink-0">
-          <div class="flex items-center gap-1 text-[12px] font-mono min-w-0 truncate">
-            <button type="button" onclick="window.__ghSelectFolder('')" class="text-[#0969da] font-bold hover:underline cursor-pointer">${esc(ghCfg.repo || 'repo')}</button>
-            <span class="text-[#656d76]">/</span>
-            <span class="truncate font-semibold">${esc(isEditing && ghViewMode === 'new' ? (ghCurrentFolder ? ghCurrentFolder + '/' : '') : (ghViewMode === 'file' || ghViewMode === 'edit' ? ghCurrentPath : ghCurrentFolder))}</span>
-            ${isEditing ? `<input id="ghNewFileNameInp" value="${esc(ghNewFileName)}" oninput="window.__ghUpdateNewName(this.value)" placeholder="Name your file..." class="ml-1 px-2 py-0.5 rounded border border-[#0969da] text-[11.5px] w-40" />` : ''}
+          <div class="flex items-center flex-wrap gap-0.5 text-[12px] font-mono min-w-0">
+            ${renderBreadcrumb()}
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="gh-action-badge-slot"></span>

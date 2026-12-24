@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: PRODUCT MNT. (MAPPING BRAND + STATUS EDITOR)
+// QMAPS MODULE: PRODUCT MNT. (MAPPING BRAND + POPUP ADD ROW + AUTO SYNC + EXCEL)
 // File: qmaps/js/product-mnt-view.js
 // =========================================================================
 (function () {
@@ -7,10 +7,12 @@
 
   // Path utama (relatif dari index.html / GitHub Pages)
   const LOCAL_JSON_URL = 'data/mapping-brand.json';
-  // Opsional: isi dengan URL raw GitHub jika data diambil lintas repo/domain
+  // Opsional: isi jika file berada di repo/domain GitHub berbeda
   const GITHUB_RAW_FALLBACK_URL = '';
   const LOCAL_DRAFT_KEY = 'qmaps_product_mnt_draft_v1';
 
+  // Konfigurasi opsional Auto-Push ke GitHub Contents API (jika dipakai dari frontend)
+  // Otomatis membaca dari window.QMAPS_GITHUB_CONFIG atau localStorage jika tersedia
   const DEFAULT_COLUMNS = ['Prod. Code', 'Prod. Name', 'Pack/ Box', 'Stick', 'FACTORY', 'FAM'];
   const PROD_STATUS_OPTIONS = ['Existing', 'NPL'];
   const BRAND_STATUS_OPTIONS = ['Active', 'Non Active'];
@@ -18,6 +20,7 @@
   let rows = [];
   let baseColumns = [...DEFAULT_COLUMNS];
   let isSectionMounted = false;
+  let autoSyncTimer = null;
 
   function notify(msg, type = 'info') {
     if (typeof window.showToast === 'function') window.showToast(msg, type);
@@ -33,6 +36,106 @@
       .replace(/'/g, '&#39;');
   }
 
+  function setSyncBadge(text, cls) {
+    const el = document.getElementById('prodMntSyncBadge');
+    if (!el) return;
+    el.textContent = text;
+    el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`;
+  }
+
+  function getGithubConfig() {
+    if (window.QMAPS_GITHUB_CONFIG && window.QMAPS_GITHUB_CONFIG.token) {
+      return window.QMAPS_GITHUB_CONFIG;
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem('qmaps_github_config') || 'null');
+      if (saved && saved.owner && saved.repo && saved.token) return saved;
+    } catch (_) {}
+    try {
+      const token = localStorage.getItem('qmaps_gh_token') || localStorage.getItem('github_token') || '';
+      const owner = localStorage.getItem('qmaps_gh_owner') || '';
+      const repo = localStorage.getItem('qmaps_gh_repo') || '';
+      const branch = localStorage.getItem('qmaps_gh_branch') || 'main';
+      if (token && owner && repo) {
+        return { owner, repo, branch, token, path: 'qmaps/data/mapping-brand.json' };
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+  }
+
+  async function pushToGithubAuto(commitReason = 'Auto update mapping-brand.json') {
+    const cfg = getGithubConfig();
+    if (!cfg || !cfg.owner || !cfg.repo || !cfg.token) {
+      setSyncBadge('● Draft Lokal (Auto-Saved)', 'bg-amber-50 text-amber-800 border-amber-300');
+      return false;
+    }
+
+    const path = cfg.path || 'qmaps/data/mapping-brand.json';
+    const branch = cfg.branch || 'main';
+    const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}`;
+    const headers = {
+      'Authorization': `Bearer ${cfg.token}`,
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+
+    try {
+      setSyncBadge('⟳ Syncing GitHub...', 'bg-sky-50 text-sky-700 border-sky-300');
+
+      let sha = null;
+      const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers, cache: 'no-store' });
+      if (getRes.ok) {
+        const meta = await getRes.json();
+        sha = meta?.sha || null;
+      }
+
+      const contentStr = JSON.stringify(rows, null, 2);
+      const body = {
+        message: `${commitReason} (${rows.length} rows)`,
+        content: utf8ToBase64(contentStr),
+        branch
+      };
+      if (sha) body.sha = sha;
+
+      const putRes = await fetch(apiUrl, {
+        method: 'PUT',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      if (!putRes.ok) {
+        throw new Error(`HTTP ${putRes.status}`);
+      }
+
+      setSyncBadge('✓ Synced GitHub', 'bg-emerald-50 text-emerald-700 border-emerald-300');
+      notify('Perubahan otomatis tersinkron ke GitHub.', 'success');
+      return true;
+    } catch (err) {
+      console.warn('[PRODUCT MNT AUTO-SYNC]', err);
+      setSyncBadge('! Gagal Auto-Sync (Tersimpan Lokal)', 'bg-rose-50 text-rose-700 border-rose-300');
+      return false;
+    }
+  }
+
+  function scheduleAutoSync(reason) {
+    saveDraftLocal();
+    if (autoSyncTimer) clearTimeout(autoSyncTimer);
+    setSyncBadge('⟳ Menyimpan...', 'bg-sky-50 text-sky-700 border-sky-300');
+    autoSyncTimer = setTimeout(() => {
+      pushToGithubAuto(reason);
+    }, 600);
+  }
+
   function normalizePayload(raw) {
     let list = [];
     if (Array.isArray(raw)) {
@@ -42,7 +145,6 @@
       else if (Array.isArray(raw.data)) list = raw.data;
       else if (Array.isArray(raw.items)) list = raw.items;
       else {
-        // Jika formatnya objek { "10002438A0": { brand, sticks, factory, fam }, ... }
         list = Object.entries(raw).map(([code, meta]) => ({
           'Prod. Code': code,
           'Prod. Name': meta.brand ?? meta['Prod. Name'] ?? '',
@@ -60,9 +162,7 @@
     list.forEach(item => {
       if (item && typeof item === 'object') {
         Object.keys(item).forEach(k => {
-          if (k !== 'Prod. Status' && k !== 'Brand Status') {
-            detectedCols.add(k);
-          }
+          if (k !== 'Prod. Status' && k !== 'Brand Status') detectedCols.add(k);
         });
       }
     });
@@ -120,7 +220,6 @@
     const tbody = document.getElementById('prodMntTbody');
     if (!thead || !tbody) return;
 
-    // Header
     const headCells = [
       '<th class="px-2 py-1.5 border border-slate-300 text-center w-10">No</th>',
       ...baseColumns.map(col => `<th class="px-2 py-1.5 border border-slate-300 text-left">${escapeHtml(col)}</th>`),
@@ -143,15 +242,13 @@
       return;
     }
 
-    const bodyHtml = visibleIndices.map((rowIdx, displayIdx) => {
+    tbody.innerHTML = visibleIndices.map((rowIdx, displayIdx) => {
       const row = rows[rowIdx];
       const dataCells = baseColumns.map(col => `
         <td class="border border-slate-200 px-1 py-0.5">
           <input
             type="text"
             value="${escapeHtml(row[col])}"
-            data-row-idx="${rowIdx}"
-            data-col-key="${escapeHtml(col)}"
             onchange="window.updateProductMntCell(${rowIdx}, '${escapeHtml(col).replace(/'/g, "\\'")}', this.value)"
             class="w-full min-w-[90px] px-1.5 py-0.5 text-[10.5px] bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs" />
         </td>
@@ -193,28 +290,119 @@
           </td>
         </tr>`;
     }).join('');
-
-    tbody.innerHTML = bodyHtml;
   }
 
   window.updateProductMntCell = function (rowIdx, colKey, value, rerender = false) {
     if (!rows[rowIdx]) return;
     rows[rowIdx][colKey] = value;
-    saveDraftLocal();
     if (rerender) renderTable();
+    scheduleAutoSync(`Update ${colKey} pada ${rows[rowIdx]['Prod. Code'] || 'brand'}`);
   };
 
-  window.addProductMntRow = function () {
+  // =========================================================================
+  // POPUP FORM ADD_ROW (WAJIB KLIK SAVE BARU TERSIMPAN)
+  // =========================================================================
+  function ensureAddRowModal() {
+    if (document.getElementById('prodMntAddModal')) return;
+
+    const modalHtml = `
+      <div id="prodMntAddModal" class="hidden fixed inset-0 z-[100000] bg-slate-950/60 backdrop-blur-xs items-center justify-center p-4 font-sans">
+        <div class="w-full max-w-md rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800">
+          <div class="px-4 py-2.5 bg-[#24415E] text-white flex items-center justify-between">
+            <div class="flex items-center gap-1.5 font-extrabold text-xs">
+              <span>➕</span><span>Add New Brand — Product MNT.</span>
+            </div>
+            <button type="button" onclick="window.closeProductMntAddModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-[10px] flex items-center justify-center cursor-pointer">✕</button>
+          </div>
+          <form id="prodMntAddForm" onsubmit="window.saveProductMntAddRow(event)" class="p-4 space-y-2.5 text-xs">
+            <div id="prodMntAddFieldsWrap" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+            <div class="pt-2 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button type="button" onclick="window.closeProductMntAddModal()" class="px-3 py-1.5 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer">Batal</button>
+              <button type="submit" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer shadow-xs">💾 Save</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+  }
+
+  window.openProductMntAddModal = function () {
+    ensureAddRowModal();
+    const wrap = document.getElementById('prodMntAddFieldsWrap');
+    if (!wrap) return;
+
+    const dynamicInputs = baseColumns.map((col, idx) => {
+      const isWide = col.toLowerCase().includes('name') || col.toLowerCase().includes('brand');
+      const isNum = col.toLowerCase().includes('pack') || col.toLowerCase().includes('stick');
+      return `
+        <div class="${isWide ? 'sm:col-span-2' : ''}">
+          <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">${escapeHtml(col)}${idx === 0 || isWide ? ' <span class="text-rose-500">*</span>' : ''}</label>
+          <input
+            type="${isNum ? 'number' : 'text'}"
+            name="${escapeHtml(col)}"
+            data-add-col="${escapeHtml(col)}"
+            ${idx === 0 || isWide ? 'required' : ''}
+            placeholder="Isi ${escapeHtml(col)}..."
+            class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-[#FFFBEB] text-[11px] focus:outline-none focus:border-sky-500 focus:bg-white" />
+        </div>`;
+    }).join('');
+
+    const statusInputs = `
+      <div>
+        <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Prod. Status</label>
+        <select name="Prod. Status" data-add-col="Prod. Status" class="w-full px-2 py-1.5 rounded border border-amber-300 bg-amber-50 text-[11px] font-bold text-amber-900 focus:outline-none focus:border-amber-500">
+          ${PROD_STATUS_OPTIONS.map(opt => `<option value="${opt}">${opt}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Brand Status</label>
+        <select name="Brand Status" data-add-col="Brand Status" class="w-full px-2 py-1.5 rounded border border-emerald-300 bg-emerald-50 text-[11px] font-bold text-emerald-900 focus:outline-none focus:border-emerald-500">
+          ${BRAND_STATUS_OPTIONS.map(opt => `<option value="${opt}">${opt}</option>`).join('')}
+        </select>
+      </div>
+    `;
+
+    wrap.innerHTML = dynamicInputs + statusInputs;
+
+    const modal = document.getElementById('prodMntAddModal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      const firstInput = modal.querySelector('input');
+      if (firstInput) setTimeout(() => firstInput.focus(), 50);
+    }
+  };
+
+  window.closeProductMntAddModal = function () {
+    const modal = document.getElementById('prodMntAddModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  };
+
+  window.saveProductMntAddRow = function (event) {
+    if (event) event.preventDefault();
+    const form = document.getElementById('prodMntAddForm');
+    if (!form) return;
+
     const newRow = {};
-    baseColumns.forEach(col => { newRow[col] = ''; });
-    newRow['Prod. Status'] = 'Existing';
-    newRow['Brand Status'] = 'Active';
+    form.querySelectorAll('[data-add-col]').forEach(el => {
+      const col = el.getAttribute('data-add-col');
+      newRow[col] = String(el.value ?? '').trim();
+    });
 
-    // Letakkan baris baru di paling atas agar langsung terlihat & mudah diisi
+    const prodCode = newRow['Prod. Code'] || '';
+    if (prodCode && rows.some(r => String(r['Prod. Code'] || '').trim().toUpperCase() === prodCode.toUpperCase())) {
+      notify(`Prod. Code "${prodCode}" sudah ada di tabel.`, 'warning');
+      return;
+    }
+
     rows.unshift(newRow);
-    saveDraftLocal();
+    window.closeProductMntAddModal();
 
-    // Reset filter agar baris baru pasti tampak
+    // Reset filter agar baris yang baru disimpan langsung terlihat
     const searchEl = document.getElementById('prodMntSearchInput');
     if (searchEl) searchEl.value = '';
     const psEl = document.getElementById('prodMntFilterProdStatus');
@@ -223,48 +411,92 @@
     if (bsEl) bsEl.value = 'ALL';
 
     renderTable();
-    notify('Baris brand baru ditambahkan di paling atas.', 'success');
-
-    // Fokus ke input pertama pada baris baru
-    const firstInput = document.querySelector('#prodMntTbody tr:first-child input');
-    if (firstInput) firstInput.focus();
+    scheduleAutoSync(`Add brand ${prodCode || newRow['Prod. Name'] || 'baru'}`);
+    notify('Brand baru berhasil disimpan!', 'success');
   };
+
+  // Alias agar kompatibel jika dipanggil dari tempat lain
+  window.addProductMntRow = window.openProductMntAddModal;
 
   window.filterProductMntRows = function () {
     renderTable();
   };
 
-  window.exportProductMntJson = function () {
-    const blob = new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json;charset=utf-8' });
+  // =========================================================================
+  // EXPORT KE EXCEL (.xlsx)
+  // =========================================================================
+  function ensureXlsxLibrary() {
+    if (window.XLSX && window.XLSX.utils) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const existing = document.querySelector('script[data-qmaps-xlsx="1"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(!!window.XLSX));
+        existing.addEventListener('error', () => resolve(false));
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+      s.dataset.qmapsXlsx = '1';
+      s.onload = () => resolve(!!window.XLSX);
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    });
+  }
+
+  window.exportProductMntExcel = async function () {
+    const visibleIndices = getFilteredIndices();
+    const exportRows = visibleIndices.map((rowIdx, i) => {
+      const src = rows[rowIdx];
+      const out = { No: i + 1 };
+      baseColumns.forEach(col => { out[col] = src[col] ?? ''; });
+      out['Prod. Status'] = src['Prod. Status'] ?? 'Existing';
+      out['Brand Status'] = src['Brand Status'] ?? 'Active';
+      return out;
+    });
+
+    if (exportRows.length === 0) {
+      notify('Tidak ada data untuk diunduh ke Excel.', 'warning');
+      return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const hasXlsx = await ensureXlsxLibrary();
+
+    if (hasXlsx && window.XLSX) {
+      const ws = window.XLSX.utils.json_to_sheet(exportRows);
+      const wb = window.XLSX.utils.book_new();
+      window.XLSX.utils.book_append_sheet(wb, ws, 'Product MNT');
+      window.XLSX.writeFile(wb, `Product_MNT_${today}.xlsx`);
+      notify(`File Product_MNT_${today}.xlsx berhasil diunduh.`, 'success');
+      return;
+    }
+
+    // Fallback CSV (bisa langsung dibuka Excel jika CDN diblokir/offline)
+    const headers = Object.keys(exportRows[0]);
+    const csvLines = [
+      headers.map(h => `"${String(h).replace(/"/g, '""')}"`).join(','),
+      ...exportRows.map(r => headers.map(h => `"${String(r[h] ?? '').replace(/"/g, '""')}"`).join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'mapping-brand.json';
+    a.download = `Product_MNT_${today}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    notify('File mapping-brand.json berhasil diunduh.', 'success');
+    notify(`Offline mode: diunduh sebagai Product_MNT_${today}.csv`, 'info');
   };
 
-  window.loadProductMntData = async function (forceRemote = false) {
+  window.loadProductMntData = async function () {
     const tbody = document.getElementById('prodMntTbody');
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 3}" class="py-8 text-center text-slate-500 text-[11px]">Memuat data mapping-brand.json...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 3}" class="py-8 text-center text-slate-500 text-[11px]">Memuat data dari GitHub...</td></tr>`;
     }
+    setSyncBadge('⟳ Loading GitHub...', 'bg-sky-50 text-sky-700 border-sky-300');
 
-    if (!forceRemote) {
-      try {
-        const draft = JSON.parse(localStorage.getItem(LOCAL_DRAFT_KEY) || 'null');
-        if (draft && Array.isArray(draft.rows) && draft.rows.length > 0) {
-          baseColumns = Array.isArray(draft.columns) && draft.columns.length > 0 ? draft.columns : [...DEFAULT_COLUMNS];
-          rows = draft.rows;
-          renderTable();
-          return;
-        }
-      } catch (_) {}
-    }
-
+    // Auto-fetch terbaru dari mapping-brand.json (tanpa tombol manual Sync GitHub)
     const candidates = [LOCAL_JSON_URL, GITHUB_RAW_FALLBACK_URL].filter(Boolean);
     for (const url of candidates) {
       try {
@@ -274,12 +506,25 @@
         rows = normalizePayload(json);
         saveDraftLocal();
         renderTable();
-        notify(`Berhasil memuat ${rows.length} baris dari ${url}`, 'success');
+        setSyncBadge('✓ Auto-Synced', 'bg-emerald-50 text-emerald-700 border-emerald-300');
         return;
       } catch (_) {}
     }
 
-    notify('Gagal memuat qmaps/data/mapping-brand.json. Pastikan file ada & bisa diakses.', 'warning');
+    // Fallback ke draft lokal jika sedang offline
+    try {
+      const draft = JSON.parse(localStorage.getItem(LOCAL_DRAFT_KEY) || 'null');
+      if (draft && Array.isArray(draft.rows) && draft.rows.length > 0) {
+        baseColumns = Array.isArray(draft.columns) && draft.columns.length > 0 ? draft.columns : [...DEFAULT_COLUMNS];
+        rows = draft.rows;
+        renderTable();
+        setSyncBadge('● Offline Draft', 'bg-amber-50 text-amber-800 border-amber-300');
+        return;
+      }
+    } catch (_) {}
+
+    setSyncBadge('! Gagal Muat Data', 'bg-rose-50 text-rose-700 border-rose-300');
+    notify('Gagal memuat qmaps/data/mapping-brand.json.', 'warning');
     renderTable();
   };
 
@@ -299,21 +544,19 @@
 
     const sectionHtml = `
       <section id="tab-product-mnt" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]">
-        <!-- Toolbar Atas -->
+        <!-- Toolbar Atas (Tanpa tombol Sync GitHub manual; Export JSON diganti Excel) -->
         <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2">
             <span class="text-[11px] font-extrabold text-[#2B547E]">▸ Product MNT.</span>
             <span id="prodMntCountLabel" class="text-[10px] font-semibold text-slate-600">(0 / 0 rows loaded)</span>
+            <span id="prodMntSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-300">✓ Auto-Synced</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="window.addProductMntRow()" class="px-2.5 py-1 bg-amber-400 hover:bg-amber-500 text-slate-950 text-[10px] font-extrabold rounded-xs cursor-pointer shadow-xs">
+            <button type="button" onclick="window.openProductMntAddModal()" class="px-2.5 py-1 bg-amber-400 hover:bg-amber-500 text-slate-950 text-[10px] font-extrabold rounded-xs cursor-pointer shadow-xs">
               + Add_Row
             </button>
-            <button type="button" onclick="window.loadProductMntData(true)" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white text-[10px] font-bold rounded-xs cursor-pointer">
-              🔄 Sync GitHub
-            </button>
-            <button type="button" onclick="window.exportProductMntJson()" class="px-2.5 py-1 bg-[#2B547E] hover:bg-sky-900 text-white text-[10px] font-bold rounded-xs cursor-pointer">
-              💾 Export JSON
+            <button type="button" onclick="window.exportProductMntExcel()" class="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold rounded-xs cursor-pointer">
+              Excel
             </button>
             <button type="button" onclick="window.closeProductMntView()" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">
               Close
@@ -380,6 +623,6 @@
       window.setSafeText('gnisBreadcrumbTitle', '[RMUM20105A] Dep. Sales MNT. > Product MNT');
     }
 
-    await window.loadProductMntData(false);
+    await window.loadProductMntData();
   };
 })();

@@ -14,12 +14,20 @@
   const DEFAULT_COLUMNS = ['Prod. Code', 'Prod. Name', 'Pack/ Box', 'Stick', 'FACTORY', 'FAM'];
   const PROD_STATUS_OPTIONS = ['Existing', 'NPL'];
   const BRAND_STATUS_OPTIONS = ['Active', 'Non Active'];
+  const BRAND_FOCUS_OPTIONS = ['HIGH', 'MEDIUM', 'LOW'];
 
   let rows = [];
   let baseColumns = [...DEFAULT_COLUMNS];
   let isSectionMounted = false;
   let autoSyncTimer = null;
   let editingRowIndex = null; // null = mode Add, angka = mode Edit
+
+  function getDisplayHeader(col) {
+    const key = String(col || '').trim().toUpperCase();
+    if (key === 'FACTORY') return 'Proper Factory';
+    if (key === 'FAM') return 'Brand Fam';
+    return col;
+  }
 
   function notify(msg, type = 'info') {
     if (typeof window.showToast === 'function') window.showToast(msg, type);
@@ -152,16 +160,18 @@
           'FACTORY': meta.factory ?? meta.FACTORY ?? '',
           'FAM': meta.fam ?? meta.FAM ?? '',
           'Prod. Status': meta['Prod. Status'] ?? meta.prod_status ?? 'Existing',
-          'Brand Status': meta['Brand Status'] ?? meta.brand_status ?? 'Active'
+          'Brand Status': meta['Brand Status'] ?? meta.brand_status ?? 'Active',
+          'Brand Focus': meta['Brand Focus'] ?? meta.brand_focus ?? 'MEDIUM'
         }));
       }
     }
 
+    const reservedCols = new Set(['Prod. Status', 'Brand Status', 'Brand Focus']);
     const detectedCols = new Set();
     list.forEach(item => {
       if (item && typeof item === 'object') {
         Object.keys(item).forEach(k => {
-          if (k !== 'Prod. Status' && k !== 'Brand Status') detectedCols.add(k);
+          if (!reservedCols.has(k)) detectedCols.add(k);
         });
       }
     });
@@ -175,8 +185,10 @@
       });
       const ps = item?.['Prod. Status'] ?? 'Existing';
       const bs = item?.['Brand Status'] ?? 'Active';
+      const bf = String(item?.['Brand Focus'] ?? 'MEDIUM').trim().toUpperCase();
       normalized['Prod. Status'] = PROD_STATUS_OPTIONS.includes(ps) ? ps : 'Existing';
       normalized['Brand Status'] = BRAND_STATUS_OPTIONS.includes(bs) ? bs : 'Active';
+      normalized['Brand Focus'] = BRAND_FOCUS_OPTIONS.includes(bf) ? bf : 'MEDIUM';
       return normalized;
     });
   }
@@ -200,11 +212,13 @@
     const q = (document.getElementById('prodMntSearchInput')?.value || '').trim().toLowerCase();
     const psFilter = document.getElementById('prodMntFilterProdStatus')?.value || 'ALL';
     const bsFilter = document.getElementById('prodMntFilterBrandStatus')?.value || 'ALL';
+    const bfFilter = document.getElementById('prodMntFilterBrandFocus')?.value || 'ALL';
 
     const indices = [];
     rows.forEach((row, idx) => {
       if (psFilter !== 'ALL' && row['Prod. Status'] !== psFilter) return;
       if (bsFilter !== 'ALL' && row['Brand Status'] !== bsFilter) return;
+      if (bfFilter !== 'ALL' && row['Brand Focus'] !== bfFilter) return;
       if (q) {
         const hay = Object.values(row).join(' ').toLowerCase();
         if (!hay.includes(q)) return;
@@ -232,32 +246,48 @@
 
     if (key.includes('pack/box') || key.includes('pack')) {
       return {
-        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[78px]',
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[72px]',
         tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px]',
-        tdStyle: 'width:78px; min-width:72px; max-width:86px;'
+        tdStyle: 'width:72px; min-width:68px; max-width:78px;'
       };
     }
 
     if (key === 'stick' || key.includes('sticks')) {
       return {
-        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[58px]',
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[54px]',
         tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px]',
-        tdStyle: 'width:58px; min-width:54px; max-width:66px;'
+        tdStyle: 'width:54px; min-width:50px; max-width:60px;'
+      };
+    }
+
+    if (key === 'factory' || key === 'properfactory') {
+      return {
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[104px]',
+        tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px]',
+        tdStyle: 'width:104px; min-width:96px; max-width:112px;'
+      };
+    }
+
+    if (key === 'fam' || key === 'brandfam') {
+      return {
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-left w-[112px]',
+        tdClass: 'border border-slate-200 px-1.5 py-1 text-left text-[10.5px]',
+        tdStyle: 'width:112px; min-width:104px; max-width:124px;'
       };
     }
 
     if (key.includes('prod.code')) {
       return {
-        thClass: 'px-2 py-1.5 border border-slate-300 text-left w-[112px]',
+        thClass: 'px-2 py-1.5 border border-slate-300 text-left w-[110px]',
         tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px] font-mono',
-        tdStyle: 'width:112px; min-width:105px;'
+        tdStyle: 'width:110px; min-width:104px; max-width:116px;'
       };
     }
 
     return {
       thClass: 'px-2 py-1.5 border border-slate-300 text-left',
       tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px]',
-      tdStyle: 'min-width:95px;'
+      tdStyle: 'min-width:90px;'
     };
   }
 
@@ -275,10 +305,11 @@
       '<th class="px-1.5 py-1.5 border border-slate-300 text-center w-10">No</th>',
       ...baseColumns.map(col => {
         const st = colStyles[col];
-        return `<th style="${st.tdStyle}" class="${st.thClass}">${escapeHtml(col)}</th>`;
+        return `<th style="${st.tdStyle}" class="${st.thClass}">${escapeHtml(getDisplayHeader(col))}</th>`;
       }),
-      '<th class="px-2 py-1.5 border border-slate-300 text-center w-28 bg-amber-100 text-amber-950">Prod. Status</th>',
-      '<th class="px-2 py-1.5 border border-slate-300 text-center w-28 bg-emerald-100 text-emerald-950">Brand Status</th>'
+      '<th class="px-2 py-1.5 border border-slate-300 text-center w-[108px] bg-amber-100 text-amber-950">Prod. Status</th>',
+      '<th class="px-2 py-1.5 border border-slate-300 text-center w-[112px] bg-emerald-100 text-emerald-950">Brand Status</th>',
+      '<th class="px-2 py-1.5 border border-slate-300 text-center w-[104px] bg-sky-100 text-sky-950">Brand Focus</th>'
     ];
     thead.innerHTML = `<tr>${headCells.join('')}</tr>`;
 
@@ -286,7 +317,7 @@
     updateCountLabel(visibleIndices.length);
 
     if (visibleIndices.length === 0) {
-      const totalCols = baseColumns.length + 3;
+      const totalCols = baseColumns.length + 4;
       tbody.innerHTML = `
         <tr>
           <td colspan="${totalCols}" class="py-8 text-center text-slate-400 text-[11px]">
@@ -312,6 +343,10 @@
         `<option value="${opt}" ${row['Brand Status'] === opt ? 'selected' : ''}>${opt}</option>`
       ).join('');
 
+      const brandFocusOpts = BRAND_FOCUS_OPTIONS.map(opt =>
+        `<option value="${opt}" ${row['Brand Focus'] === opt ? 'selected' : ''}>${opt}</option>`
+      ).join('');
+
       const prodSelectClass = row['Prod. Status'] === 'NPL'
         ? 'bg-amber-100 text-amber-900 border-amber-300'
         : 'bg-white text-slate-800 border-slate-300';
@@ -320,6 +355,12 @@
         ? 'bg-rose-100 text-rose-800 border-rose-300'
         : 'bg-emerald-50 text-emerald-800 border-emerald-300';
 
+      const focusSelectClass = row['Brand Focus'] === 'HIGH'
+        ? 'bg-rose-100 text-rose-800 border-rose-300'
+        : row['Brand Focus'] === 'LOW'
+          ? 'bg-slate-100 text-slate-700 border-slate-300'
+          : 'bg-amber-50 text-amber-800 border-amber-300';
+
       return `
         <tr
           ondblclick="window.openProductMntEditModal(${rowIdx})"
@@ -327,18 +368,25 @@
           class="hover:bg-sky-50/70 cursor-pointer select-none transition-colors">
           <td class="border border-slate-200 px-1.5 py-1 text-center text-slate-500 font-mono text-[10px]">${displayIdx + 1}</td>
           ${dataCells}
-          <td class="border border-slate-200 px-1 py-0.5 text-center w-28" ondblclick="event.stopPropagation()">
+          <td class="border border-slate-200 px-1 py-0.5 text-center w-[108px]" ondblclick="event.stopPropagation()">
             <select
               onchange="window.updateProductMntCell(${rowIdx}, 'Prod. Status', this.value, true)"
               class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${prodSelectClass}">
               ${prodStatusOpts}
             </select>
           </td>
-          <td class="border border-slate-200 px-1 py-0.5 text-center w-28" ondblclick="event.stopPropagation()">
+          <td class="border border-slate-200 px-1 py-0.5 text-center w-[112px]" ondblclick="event.stopPropagation()">
             <select
               onchange="window.updateProductMntCell(${rowIdx}, 'Brand Status', this.value, true)"
               class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${brandSelectClass}">
               ${brandStatusOpts}
+            </select>
+          </td>
+          <td class="border border-slate-200 px-1 py-0.5 text-center w-[104px]" ondblclick="event.stopPropagation()">
+            <select
+              onchange="window.updateProductMntCell(${rowIdx}, 'Brand Focus', this.value, true)"
+              class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${focusSelectClass}">
+              ${brandFocusOpts}
             </select>
           </td>
         </tr>`;
@@ -401,25 +449,27 @@
     if (!wrap) return;
 
     const dynamicInputs = baseColumns.map((col, idx) => {
+      const displayLabel = getDisplayHeader(col);
       const isWide = col.toLowerCase().includes('name') || col.toLowerCase().includes('brand');
       const isNum = col.toLowerCase().includes('pack') || col.toLowerCase().includes('stick');
       const val = currentData ? (currentData[col] ?? '') : '';
       return `
         <div class="${isWide ? 'sm:col-span-2' : ''}">
-          <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">${escapeHtml(col)}${idx === 0 || isWide ? ' <span class="text-rose-500">*</span>' : ''}</label>
+          <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">${escapeHtml(displayLabel)}${idx === 0 || isWide ? ' <span class="text-rose-500">*</span>' : ''}</label>
           <input
             type="${isNum ? 'number' : 'text'}"
             name="${escapeHtml(col)}"
             data-add-col="${escapeHtml(col)}"
             value="${escapeHtml(val)}"
             ${idx === 0 || isWide ? 'required' : ''}
-            placeholder="Isi ${escapeHtml(col)}..."
+            placeholder="Isi ${escapeHtml(displayLabel)}..."
             class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-[#FFFBEB] text-[11px] focus:outline-none focus:border-sky-500 focus:bg-white" />
         </div>`;
     }).join('');
 
     const curProdStatus = currentData ? (currentData['Prod. Status'] ?? 'Existing') : 'Existing';
     const curBrandStatus = currentData ? (currentData['Brand Status'] ?? 'Active') : 'Active';
+    const curBrandFocus = currentData ? (currentData['Brand Focus'] ?? 'MEDIUM') : 'MEDIUM';
 
     const statusInputs = `
       <div>
@@ -432,6 +482,12 @@
         <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Brand Status</label>
         <select name="Brand Status" data-add-col="Brand Status" class="w-full px-2 py-1.5 rounded border border-emerald-300 bg-emerald-50 text-[11px] font-bold text-emerald-900 focus:outline-none focus:border-emerald-500">
           ${BRAND_STATUS_OPTIONS.map(opt => `<option value="${opt}" ${curBrandStatus === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+        </select>
+      </div>
+      <div class="sm:col-span-2">
+        <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Brand Focus</label>
+        <select name="Brand Focus" data-add-col="Brand Focus" class="w-full px-2 py-1.5 rounded border border-sky-300 bg-sky-50 text-[11px] font-bold text-sky-900 focus:outline-none focus:border-sky-500">
+          ${BRAND_FOCUS_OPTIONS.map(opt => `<option value="${opt}" ${curBrandFocus === opt ? 'selected' : ''}>${opt}</option>`).join('')}
         </select>
       </div>
     `;
@@ -501,6 +557,8 @@
       if (psEl) psEl.value = 'ALL';
       const bsEl = document.getElementById('prodMntFilterBrandStatus');
       if (bsEl) bsEl.value = 'ALL';
+      const bfEl = document.getElementById('prodMntFilterBrandFocus');
+      if (bfEl) bfEl.value = 'ALL';
 
       renderTable();
       scheduleAutoSync(`Add brand ${prodCode || formData['Prod. Name'] || 'baru'}`);
@@ -541,9 +599,10 @@
     const exportRows = visibleIndices.map((rowIdx, i) => {
       const src = rows[rowIdx];
       const out = { No: i + 1 };
-      baseColumns.forEach(col => { out[col] = src[col] ?? ''; });
+      baseColumns.forEach(col => { out[getDisplayHeader(col)] = src[col] ?? ''; });
       out['Prod. Status'] = src['Prod. Status'] ?? 'Existing';
       out['Brand Status'] = src['Brand Status'] ?? 'Active';
+      out['Brand Focus'] = src['Brand Focus'] ?? 'MEDIUM';
       return out;
     });
 
@@ -584,7 +643,7 @@
   window.loadProductMntData = async function () {
     const tbody = document.getElementById('prodMntTbody');
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 3}" class="py-8 text-center text-slate-500 text-[11px]">Memuat data dari GitHub...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 4}" class="py-8 text-center text-slate-500 text-[11px]">Memuat data dari GitHub...</td></tr>`;
     }
     setSyncBadge('⟳ Loading GitHub...', 'bg-sky-50 text-sky-700 border-sky-300');
 
@@ -655,13 +714,13 @@
         </div>
 
         <!-- Bar Filter -->
-        <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-3 gap-2 text-[10.5px] shrink-0">
+        <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-4 gap-2 text-[10.5px] shrink-0">
           <div class="flex items-center gap-1.5">
-            <label class="w-16 text-right font-semibold">Search</label>
-            <input id="prodMntSearchInput" type="text" oninput="window.filterProductMntRows()" placeholder="Cari Prod. Code, Brand, FAM..." class="w-full px-2 py-0.5 bg-white border border-slate-300 rounded-xs focus:outline-none focus:border-sky-500" />
+            <label class="w-14 text-right font-semibold">Search</label>
+            <input id="prodMntSearchInput" type="text" oninput="window.filterProductMntRows()" placeholder="Cari Prod. Code, Brand, Brand Fam..." class="w-full px-2 py-0.5 bg-white border border-slate-300 rounded-xs focus:outline-none focus:border-sky-500" />
           </div>
           <div class="flex items-center gap-1.5">
-            <label class="w-24 text-right font-semibold">Prod. Status</label>
+            <label class="w-20 text-right font-semibold">Prod. Status</label>
             <select id="prodMntFilterProdStatus" onchange="window.filterProductMntRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold">
               <option value="ALL">ALL</option>
               <option value="Existing">Existing</option>
@@ -669,24 +728,33 @@
             </select>
           </div>
           <div class="flex items-center gap-1.5">
-            <label class="w-24 text-right font-semibold">Brand Status</label>
+            <label class="w-22 text-right font-semibold">Brand Status</label>
             <select id="prodMntFilterBrandStatus" onchange="window.filterProductMntRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold">
               <option value="ALL">ALL</option>
               <option value="Active">Active</option>
               <option value="Non Active">Non Active</option>
             </select>
           </div>
+          <div class="flex items-center gap-1.5">
+            <label class="w-20 text-right font-semibold">Brand Focus</label>
+            <select id="prodMntFilterBrandFocus" onchange="window.filterProductMntRows()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-slate-300 rounded-xs font-bold">
+              <option value="ALL">ALL</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+            </select>
+          </div>
         </div>
 
         <!-- Info Petunjuk -->
         <div class="text-[10px] text-slate-500 px-1 shrink-0">
-          * Klik 2 kali pada baris untuk mengedit data di popup form. Dropdown <strong>Prod. Status</strong> &amp; <strong>Brand Status</strong> bisa diubah langsung.
+          * Klik 2 kali pada baris untuk mengedit data di popup form. Dropdown <strong>Prod. Status</strong>, <strong>Brand Status</strong> &amp; <strong>Brand Focus</strong> bisa diubah langsung.
         </div>
 
         <!-- Tabel Utama -->
         <div class="relative w-full flex-1 min-h-[300px] bg-white border border-slate-400 rounded-xs overflow-hidden">
           <div class="w-full h-full overflow-x-auto overflow-y-auto">
-            <table class="w-full border-collapse text-[10.5px] whitespace-nowrap">
+            <table class="border-collapse text-[10.5px] whitespace-nowrap min-w-full">
               <thead id="prodMntThead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300"></thead>
               <tbody id="prodMntTbody" class="divide-y divide-slate-200 text-slate-700"></tbody>
             </table>

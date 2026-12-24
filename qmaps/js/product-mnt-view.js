@@ -1,15 +1,11 @@
 // =========================================================================
-// QMAPS MODULE: PRODUCT MNT. (POPUP ADD/EDIT + AUTO SAVE & AUTO SYNC GITHUB)
+// QMAPS MODULE: PRODUCT MNT. (CLOUDFLARE D1 REAL-TIME MULTI-USER)
 // File: qmaps/js/product-mnt-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_PRODUCT_MNT_LOADED__ = true;
 
-  // Path utama (relatif dari index.html / GitHub Pages)
-  const LOCAL_JSON_URL = 'data/mapping-brand.json';
-  const GITHUB_RAW_FALLBACK_URL = '';
-  const LOCAL_DRAFT_KEY = 'qmaps_product_mnt_draft_v1';
-  const GH_CONFIG_KEY = 'qmaps_github_config';
+  const API_BASE = '/api/products';
 
   const DEFAULT_COLUMNS = ['Prod. Code', 'Prod. Name', 'Pack/ Box', 'Stick', 'FACTORY', 'FAM'];
   const PROD_STATUS_OPTIONS = ['Existing', 'NPL'];
@@ -19,9 +15,7 @@
   let rows = [];
   let baseColumns = [...DEFAULT_COLUMNS];
   let isSectionMounted = false;
-  let autoSyncTimer = null;
   let editingRowIndex = null;
-  let hasUnsyncedChanges = false;
 
   function getDisplayHeader(col) {
     const key = String(col || '').trim().toUpperCase();
@@ -51,197 +45,6 @@
     el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`;
   }
 
-  function getGithubConfig() {
-    if (window.QMAPS_GITHUB_CONFIG && window.QMAPS_GITHUB_CONFIG.token) {
-      return window.QMAPS_GITHUB_CONFIG;
-    }
-    try {
-      const saved = JSON.parse(localStorage.getItem(GH_CONFIG_KEY) || 'null');
-      if (saved && saved.owner && saved.repo && saved.token) return saved;
-    } catch (_) {}
-    try {
-      const token = localStorage.getItem('qmaps_gh_token') || localStorage.getItem('github_token') || '';
-      const owner = localStorage.getItem('qmaps_gh_owner') || '';
-      const repo = localStorage.getItem('qmaps_gh_repo') || '';
-      const branch = localStorage.getItem('qmaps_gh_branch') || 'main';
-      if (token && owner && repo) {
-        return { owner, repo, branch, token, path: 'qmaps/data/mapping-brand.json' };
-      }
-    } catch (_) {}
-    return null;
-  }
-
-  function utf8ToBase64(str) {
-    const bytes = new TextEncoder().encode(str);
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-    }
-    return btoa(binary);
-  }
-
-  function saveDraftLocal(dirty = false) {
-    if (dirty) hasUnsyncedChanges = true;
-    try {
-      localStorage.setItem(LOCAL_DRAFT_KEY, JSON.stringify({
-        columns: baseColumns,
-        rows,
-        dirty: hasUnsyncedChanges,
-        updatedAt: Date.now()
-      }));
-    } catch (_) {}
-  }
-
-  async function pushToGithubAuto(commitReason = 'Auto update mapping-brand.json') {
-    const cfg = getGithubConfig();
-    if (!cfg || !cfg.owner || !cfg.repo || !cfg.token) {
-      saveDraftLocal(true);
-      setSyncBadge('● Tersimpan Lokal (Klik ⚙ untuk GitHub)', 'bg-amber-50 text-amber-800 border-amber-300');
-      return false;
-    }
-
-    const path = (cfg.path || 'qmaps/data/mapping-brand.json').replace(/^\/+/, '');
-    const branch = cfg.branch || 'main';
-    const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}`;
-    const headers = {
-      'Authorization': `Bearer ${cfg.token}`,
-      'Accept': 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28'
-    };
-
-    try {
-      setSyncBadge('⟳ Auto-Saving GitHub...', 'bg-sky-50 text-sky-700 border-sky-300');
-
-      let sha = null;
-      const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers, cache: 'no-store' });
-      if (getRes.ok) {
-        const meta = await getRes.json();
-        sha = meta?.sha || null;
-      }
-
-      const contentStr = JSON.stringify(rows, null, 2);
-      const body = {
-        message: `${commitReason} (${rows.length} rows)`,
-        content: utf8ToBase64(contentStr),
-        branch
-      };
-      if (sha) body.sha = sha;
-
-      const putRes = await fetch(apiUrl, {
-        method: 'PUT',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-
-      if (!putRes.ok) {
-        throw new Error(`HTTP ${putRes.status}`);
-      }
-
-      hasUnsyncedChanges = false;
-      saveDraftLocal(false);
-      setSyncBadge('✓ Synced GitHub', 'bg-emerald-50 text-emerald-700 border-emerald-300');
-      notify('Perubahan otomatis tersimpan permanen ke GitHub.', 'success');
-      return true;
-    } catch (err) {
-      console.warn('[PRODUCT MNT AUTO-SYNC]', err);
-      saveDraftLocal(true);
-      setSyncBadge('! Gagal Push GitHub (Draft Aman)', 'bg-rose-50 text-rose-700 border-rose-300');
-      return false;
-    }
-  }
-
-  function scheduleAutoSync(reason) {
-    saveDraftLocal(true);
-    if (autoSyncTimer) clearTimeout(autoSyncTimer);
-    setSyncBadge('⟳ Menyimpan...', 'bg-sky-50 text-sky-700 border-sky-300');
-    autoSyncTimer = setTimeout(() => {
-      pushToGithubAuto(reason);
-    }, 500);
-  }
-
-  // =========================================================================
-  // MODAL SETUP SEKALI PAKAI: KONFIGURASI GITHUB AUTO-SYNC
-  // =========================================================================
-  function ensureGithubConfigModal() {
-    if (document.getElementById('prodMntGhModal')) return;
-    const html = `
-      <div id="prodMntGhModal" class="hidden fixed inset-0 z-[100010] bg-slate-950/60 backdrop-blur-xs items-center justify-center p-4 font-sans">
-        <div class="w-full max-w-sm rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800">
-          <div class="px-4 py-2.5 bg-[#24415E] text-white flex items-center justify-between">
-            <span class="font-extrabold text-xs">⚙ Auto-Sync GitHub Setup</span>
-            <button type="button" onclick="window.closeProductMntGhModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-[10px] flex items-center justify-center cursor-pointer">✕</button>
-          </div>
-          <form onsubmit="window.saveProductMntGhConfig(event)" class="p-4 space-y-2.5 text-[11px]">
-            <p class="text-[10px] text-slate-500">Isi sekali saja agar semua editan <strong>Product MNT</strong> otomatis tersimpan permanen ke GitHub.</p>
-            <div>
-              <label class="block font-bold mb-0.5">GitHub Owner / Username</label>
-              <input id="pmGhOwner" required placeholder="contoh: ridwanyanu" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-[#FFFBEB] focus:bg-white focus:outline-none focus:border-sky-500" />
-            </div>
-            <div>
-              <label class="block font-bold mb-0.5">Nama Repository</label>
-              <input id="pmGhRepo" required placeholder="contoh: qmaps" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-[#FFFBEB] focus:bg-white focus:outline-none focus:border-sky-500" />
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block font-bold mb-0.5">Branch</label>
-                <input id="pmGhBranch" value="main" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-[#FFFBEB] focus:bg-white focus:outline-none focus:border-sky-500" />
-              </div>
-              <div>
-                <label class="block font-bold mb-0.5">File Path</label>
-                <input id="pmGhPath" value="qmaps/data/mapping-brand.json" class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-[#FFFBEB] focus:bg-white focus:outline-none focus:border-sky-500" />
-              </div>
-            </div>
-            <div>
-              <label class="block font-bold mb-0.5">Fine-Grained Token (Contents: R/W)</label>
-              <input id="pmGhToken" type="password" required placeholder="github_pat_..." class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-[#FFFBEB] focus:bg-white focus:outline-none focus:border-sky-500 font-mono" />
-            </div>
-            <div class="pt-2 border-t border-slate-200 flex items-center justify-end gap-2">
-              <button type="button" onclick="window.closeProductMntGhModal()" class="px-3 py-1.5 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 font-bold cursor-pointer">Cancel</button>
-              <button type="submit" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer">💾 Save &amp; Sync</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    `;
-    document.body.insertAdjacentHTML('beforeend', html);
-  }
-
-  window.openProductMntGhModal = function () {
-    ensureGithubConfigModal();
-    const cfg = getGithubConfig() || {};
-    document.getElementById('pmGhOwner').value = cfg.owner || '';
-    document.getElementById('pmGhRepo').value = cfg.repo || '';
-    document.getElementById('pmGhBranch').value = cfg.branch || 'main';
-    document.getElementById('pmGhPath').value = cfg.path || 'qmaps/data/mapping-brand.json';
-    document.getElementById('pmGhToken').value = cfg.token || '';
-
-    const modal = document.getElementById('prodMntGhModal');
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-  };
-
-  window.closeProductMntGhModal = function () {
-    const modal = document.getElementById('prodMntGhModal');
-    if (!modal) return;
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-  };
-
-  window.saveProductMntGhConfig = async function (event) {
-    event.preventDefault();
-    const cfg = {
-      owner: document.getElementById('pmGhOwner').value.trim(),
-      repo: document.getElementById('pmGhRepo').value.trim(),
-      branch: document.getElementById('pmGhBranch').value.trim() || 'main',
-      path: document.getElementById('pmGhPath').value.trim() || 'qmaps/data/mapping-brand.json',
-      token: document.getElementById('pmGhToken').value.trim()
-    };
-    localStorage.setItem(GH_CONFIG_KEY, JSON.stringify(cfg));
-    window.closeProductMntGhModal();
-    await pushToGithubAuto('Auto-sync mapping-brand.json setelah setup');
-  };
-
   function normalizePayload(raw) {
     let list = [];
     if (Array.isArray(raw)) {
@@ -250,19 +53,6 @@
       if (Array.isArray(raw.records)) list = raw.records;
       else if (Array.isArray(raw.data)) list = raw.data;
       else if (Array.isArray(raw.items)) list = raw.items;
-      else {
-        list = Object.entries(raw).map(([code, meta]) => ({
-          'Prod. Code': code,
-          'Prod. Name': meta.brand ?? meta['Prod. Name'] ?? '',
-          'Pack/ Box': meta.pack_box ?? meta['Pack/ Box'] ?? '',
-          'Stick': meta.sticks ?? meta.Stick ?? '',
-          'FACTORY': meta.factory ?? meta.FACTORY ?? '',
-          'FAM': meta.fam ?? meta.FAM ?? '',
-          'Prod. Status': meta['Prod. Status'] ?? meta.prod_status ?? 'Existing',
-          'Brand Status': meta['Brand Status'] ?? meta.brand_status ?? 'Active',
-          'Brand Focus': meta['Brand Focus'] ?? meta.brand_focus ?? 'MEDIUM'
-        }));
-      }
     }
 
     const reservedCols = new Set(['Prod. Status', 'Brand Status', 'Brand Focus']);
@@ -290,6 +80,53 @@
       normalized['Brand Focus'] = BRAND_FOCUS_OPTIONS.includes(bf) ? bf : 'MEDIUM';
       return normalized;
     });
+  }
+
+  // =========================================================================
+  // CLOUDFLARE D1 API HELPERS
+  // =========================================================================
+  async function apiCreateProduct(rowObj) {
+    setSyncBadge('⟳ Menyimpan ke D1...', 'bg-sky-50 text-sky-700 border-sky-300');
+    try {
+      const res = await fetch(API_BASE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(rowObj)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      setSyncBadge('✓ Synced D1 (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
+      return true;
+    } catch (err) {
+      console.error('[PRODUCT MNT POST]', err);
+      setSyncBadge('! Gagal Simpan D1', 'bg-rose-50 text-rose-700 border-rose-300');
+      notify(`Gagal menyimpan brand baru ke Cloudflare D1: ${err.message}`, 'warning');
+      return false;
+    }
+  }
+
+  async function apiUpdateProduct(prodCode, rowObj) {
+    setSyncBadge('⟳ Menyimpan ke D1...', 'bg-sky-50 text-sky-700 border-sky-300');
+    try {
+      const res = await fetch(`${API_BASE}/${encodeURIComponent(prodCode)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(rowObj)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      setSyncBadge('✓ Synced D1 (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
+      return true;
+    } catch (err) {
+      console.error('[PRODUCT MNT PUT]', err);
+      setSyncBadge('! Gagal Update D1', 'bg-rose-50 text-rose-700 border-rose-300');
+      notify(`Gagal update ke Cloudflare D1: ${err.message}`, 'warning');
+      return false;
+    }
   }
 
   function updateCountLabel(shownCount) {
@@ -445,11 +282,22 @@
     }).join('');
   }
 
-  window.updateProductMntCell = function (rowIdx, colKey, value, rerender = false) {
+  window.updateProductMntCell = async function (rowIdx, colKey, value, rerender = false) {
     if (!rows[rowIdx]) return;
+    const prevValue = rows[rowIdx][colKey];
     rows[rowIdx][colKey] = value;
     if (rerender) renderTable();
-    scheduleAutoSync(`Update ${colKey} pada ${rows[rowIdx]['Prod. Code'] || 'brand'}`);
+
+    const prodCode = String(rows[rowIdx]['Prod. Code'] || '').trim();
+    if (!prodCode) return;
+
+    const ok = await apiUpdateProduct(prodCode, rows[rowIdx]);
+    if (!ok) {
+      rows[rowIdx][colKey] = prevValue;
+      renderTable();
+    } else {
+      notify(`${prodCode}: ${colKey} → ${value} tersimpan di Cloudflare D1.`, 'success');
+    }
   };
 
   // =========================================================================
@@ -471,7 +319,7 @@
             <div id="prodMntAddFieldsWrap" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
             <div class="pt-2 border-t border-slate-200 flex items-center justify-end gap-2">
               <button type="button" onclick="window.closeProductMntAddModal()" class="px-3 py-1.5 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer">Cancel</button>
-              <button type="submit" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer shadow-xs">💾 Save</button>
+              <button type="submit" id="prodMntSaveBtn" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer shadow-xs">💾 Save</button>
             </div>
           </form>
         </div>
@@ -493,11 +341,12 @@
       const displayLabel = getDisplayHeader(col);
       const isWide = col.toLowerCase().includes('name') || col.toLowerCase().includes('brand');
       const isNum = col.toLowerCase().includes('pack') || col.toLowerCase().includes('stick');
+      const isPkLocked = editingRowIndex !== null && idx === 0;
       const val = currentData ? (currentData[col] ?? '') : '';
       return `
         <div class="${isWide ? 'sm:col-span-2' : ''}">
           <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">${escapeHtml(displayLabel)}${idx === 0 || isWide ? ' <span class="text-rose-500">*</span>' : ''}</label>
-          <input type="${isNum ? 'number' : 'text'}" name="${escapeHtml(col)}" data-add-col="${escapeHtml(col)}" value="${escapeHtml(val)}" ${idx === 0 || isWide ? 'required' : ''} placeholder="Isi ${escapeHtml(displayLabel)}..." class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-[#FFFBEB] text-[11px] focus:outline-none focus:border-sky-500 focus:bg-white" />
+          <input type="${isNum ? 'number' : 'text'}" name="${escapeHtml(col)}" data-add-col="${escapeHtml(col)}" value="${escapeHtml(val)}" ${idx === 0 || isWide ? 'required' : ''} ${isPkLocked ? 'readonly title="Prod. Code tidak dapat diubah saat edit"' : ''} placeholder="Isi ${escapeHtml(displayLabel)}..." class="w-full px-2.5 py-1.5 rounded border border-slate-300 ${isPkLocked ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-[#FFFBEB] focus:bg-white'} text-[11px] focus:outline-none focus:border-sky-500" />
         </div>`;
     }).join('');
 
@@ -528,7 +377,7 @@
     const modal = document.getElementById('prodMntAddModal');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
-    const firstInput = modal.querySelector('input');
+    const firstInput = modal.querySelector('input:not([readonly])');
     if (firstInput) setTimeout(() => firstInput.focus(), 50);
   }
 
@@ -540,9 +389,10 @@
     if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
   };
 
-  window.saveProductMntRowForm = function (event) {
+  window.saveProductMntRowForm = async function (event) {
     if (event) event.preventDefault();
     const form = document.getElementById('prodMntAddForm');
+    const saveBtn = document.getElementById('prodMntSaveBtn');
     if (!form) return;
 
     const formData = {};
@@ -560,22 +410,38 @@
       return;
     }
 
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Menyimpan...';
+    }
+
+    let ok = false;
     if (editingRowIndex !== null && rows[editingRowIndex]) {
-      rows[editingRowIndex] = formData;
-      window.closeProductMntAddModal();
-      renderTable();
-      scheduleAutoSync(`Edit brand ${prodCode || formData['Prod. Name'] || ''}`);
-      notify('Perubahan brand berhasil disimpan!', 'success');
+      const targetCode = String(rows[editingRowIndex]['Prod. Code'] || prodCode).trim();
+      ok = await apiUpdateProduct(targetCode, formData);
+      if (ok) {
+        rows[editingRowIndex] = formData;
+        window.closeProductMntAddModal();
+        renderTable();
+        notify('Perubahan brand tersimpan permanen di Cloudflare D1!', 'success');
+      }
     } else {
-      rows.unshift(formData);
-      window.closeProductMntAddModal();
-      document.getElementById('prodMntSearchInput').value = '';
-      document.getElementById('prodMntFilterProdStatus').value = 'ALL';
-      document.getElementById('prodMntFilterBrandStatus').value = 'ALL';
-      document.getElementById('prodMntFilterBrandFocus').value = 'ALL';
-      renderTable();
-      scheduleAutoSync(`Add brand ${prodCode || formData['Prod. Name'] || 'baru'}`);
-      notify('Brand baru berhasil disimpan!', 'success');
+      ok = await apiCreateProduct(formData);
+      if (ok) {
+        rows.push(formData);
+        window.closeProductMntAddModal();
+        document.getElementById('prodMntSearchInput').value = '';
+        document.getElementById('prodMntFilterProdStatus').value = 'ALL';
+        document.getElementById('prodMntFilterBrandStatus').value = 'ALL';
+        document.getElementById('prodMntFilterBrandFocus').value = 'ALL';
+        renderTable();
+        notify('Brand baru tersimpan permanen di Cloudflare D1!', 'success');
+      }
+    }
+
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = '💾 Save';
     }
   };
 
@@ -648,65 +514,28 @@
   };
 
   // =========================================================================
-  // LOAD DATA: PRIORITASKAN DRAFT LOKAL YANG BELUM TERSYNC AGAR TIDAK HILANG
+  // LOAD DATA LANGSUNG DARI CLOUDFLARE D1 (/api/products)
   // =========================================================================
   window.loadProductMntData = async function () {
     const tbody = document.getElementById('prodMntTbody');
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 4}" class="py-8 text-center text-slate-500 text-[11px]">Memuat data...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 4}" class="py-8 text-center text-slate-500 text-[11px]">Memuat data dari Cloudflare D1...</td></tr>`;
     }
+    setSyncBadge('⟳ Memuat D1...', 'bg-sky-50 text-sky-700 border-sky-300');
 
-    const ghCfg = getGithubConfig();
-    let localDraft = null;
     try {
-      const parsed = JSON.parse(localStorage.getItem(LOCAL_DRAFT_KEY) || 'null');
-      if (parsed && Array.isArray(parsed.rows) && parsed.rows.length > 0) localDraft = parsed;
-    } catch (_) {}
-
-    // Jika ada editan lokal yang belum sempat ter-push ke GitHub, pertahankan & langsung auto-push
-    if (localDraft && localDraft.dirty) {
-      baseColumns = Array.isArray(localDraft.columns) && localDraft.columns.length > 0 ? localDraft.columns : [...DEFAULT_COLUMNS];
-      rows = localDraft.rows;
-      hasUnsyncedChanges = true;
+      const res = await fetch(`${API_BASE}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      rows = normalizePayload(json);
       renderTable();
-      if (ghCfg) {
-        await pushToGithubAuto('Auto-sync draft lokal mapping-brand.json');
-      } else {
-        setSyncBadge('● Tersimpan Lokal (Klik ⚙ untuk GitHub)', 'bg-amber-50 text-amber-800 border-amber-300');
-      }
-      return;
-    }
-
-    // Jika tidak ada draft tertunda, ambil data terbaru dari GitHub
-    const candidates = [LOCAL_JSON_URL, GITHUB_RAW_FALLBACK_URL].filter(Boolean);
-    for (const url of candidates) {
-      try {
-        const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) continue;
-        const json = await res.json();
-        rows = normalizePayload(json);
-        hasUnsyncedChanges = false;
-        saveDraftLocal(false);
-        renderTable();
-        setSyncBadge(
-          ghCfg ? '✓ Auto-Synced GitHub' : '● Ready (Klik ⚙ untuk Auto-GitHub)',
-          ghCfg ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-amber-50 text-amber-800 border-amber-300'
-        );
-        return;
-      } catch (_) {}
-    }
-
-    if (localDraft) {
-      baseColumns = Array.isArray(localDraft.columns) && localDraft.columns.length > 0 ? localDraft.columns : [...DEFAULT_COLUMNS];
-      rows = localDraft.rows;
+      setSyncBadge('✓ Synced D1 (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
+    } catch (err) {
+      console.error('[PRODUCT MNT LOAD]', err);
+      setSyncBadge('! Gagal Muat D1', 'bg-rose-50 text-rose-700 border-rose-300');
+      notify(`Gagal memuat data dari Cloudflare D1: ${err.message}`, 'warning');
       renderTable();
-      setSyncBadge('● Offline Draft', 'bg-amber-50 text-amber-800 border-amber-300');
-      return;
     }
-
-    setSyncBadge('! Gagal Muat Data', 'bg-rose-50 text-rose-700 border-rose-300');
-    notify('Gagal memuat qmaps/data/mapping-brand.json.', 'warning');
-    renderTable();
   };
 
   window.closeProductMntView = function () {
@@ -729,11 +558,11 @@
           <div class="flex items-center gap-2">
             <span class="text-[11px] font-extrabold text-[#2B547E]">▸ Product MNT.</span>
             <span id="prodMntCountLabel" class="text-[10px] font-semibold text-slate-600">(0 / 0 rows loaded)</span>
-            <span id="prodMntSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-amber-50 text-amber-800 border-amber-300">● Ready</span>
+            <span id="prodMntSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-300">● Connecting D1...</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="window.openProductMntGhModal()" title="Pengaturan Auto-Sync GitHub (Sekali saja)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold rounded-xs cursor-pointer">
-              ⚙
+            <button type="button" onclick="window.loadProductMntData()" title="Muat ulang data terbaru dari Cloudflare D1" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold rounded-xs cursor-pointer">
+              ⟳ Refresh
             </button>
             <button type="button" onclick="window.openProductMntAddModal()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
               + Add_Row
@@ -780,7 +609,7 @@
         </div>
 
         <div class="text-[10px] text-slate-500 px-1 shrink-0">
-          * Klik 2 kali pada baris untuk mengedit data di popup form. Dropdown <strong>Prod. Status</strong>, <strong>Brand Status</strong> &amp; <strong>Brand Focus</strong> otomatis tersimpan.
+          * Klik 2 kali pada baris untuk mengedit data di popup form. Semua perubahan langsung tersimpan permanen ke <strong>Cloudflare D1</strong> dan berlaku real-time untuk semua user.
         </div>
 
         <div class="relative w-full flex-1 min-h-[300px] bg-white border border-slate-400 rounded-xs overflow-hidden">

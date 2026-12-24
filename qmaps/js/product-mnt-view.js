@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: PRODUCT MNT. (MAPPING BRAND + POPUP ADD ROW + AUTO SYNC + EXCEL)
+// QMAPS MODULE: PRODUCT MNT. (MAPPING BRAND + POPUP ADD/EDIT + AUTO SYNC + EXCEL)
 // File: qmaps/js/product-mnt-view.js
 // =========================================================================
 (function () {
@@ -19,6 +19,7 @@
   let baseColumns = [...DEFAULT_COLUMNS];
   let isSectionMounted = false;
   let autoSyncTimer = null;
+  let editingRowIndex = null; // null = mode Add, angka = mode Edit
 
   function notify(msg, type = 'info') {
     if (typeof window.showToast === 'function') window.showToast(msg, type);
@@ -224,39 +225,39 @@
       const px = Math.min(460, Math.max(220, maxLen * 7.2 + 24));
       return {
         thClass: 'px-2 py-1.5 border border-slate-300 text-left',
-        tdStyle: `width:${Math.round(px)}px; min-width:${Math.round(px)}px;`,
-        inputClass: 'w-full px-1.5 py-0.5 text-[10.5px] bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs'
+        tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px]',
+        tdStyle: `width:${Math.round(px)}px; min-width:${Math.round(px)}px;`
       };
     }
 
     if (key.includes('pack/box') || key.includes('pack')) {
       return {
         thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[78px]',
-        tdStyle: 'width:78px; min-width:72px; max-width:86px;',
-        inputClass: 'w-full px-1 py-0.5 text-[10.5px] text-center bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs'
+        tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px]',
+        tdStyle: 'width:78px; min-width:72px; max-width:86px;'
       };
     }
 
     if (key === 'stick' || key.includes('sticks')) {
       return {
         thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[58px]',
-        tdStyle: 'width:58px; min-width:54px; max-width:66px;',
-        inputClass: 'w-full px-1 py-0.5 text-[10.5px] text-center bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs'
+        tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px]',
+        tdStyle: 'width:58px; min-width:54px; max-width:66px;'
       };
     }
 
     if (key.includes('prod.code')) {
       return {
         thClass: 'px-2 py-1.5 border border-slate-300 text-left w-[112px]',
-        tdStyle: 'width:112px; min-width:105px;',
-        inputClass: 'w-full px-1.5 py-0.5 text-[10.5px] font-mono bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs'
+        tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px] font-mono',
+        tdStyle: 'width:112px; min-width:105px;'
       };
     }
 
     return {
       thClass: 'px-2 py-1.5 border border-slate-300 text-left',
-      tdStyle: 'min-width:95px;',
-      inputClass: 'w-full px-1.5 py-0.5 text-[10.5px] bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs'
+      tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px]',
+      tdStyle: 'min-width:95px;'
     };
   }
 
@@ -297,16 +298,10 @@
 
     tbody.innerHTML = visibleIndices.map((rowIdx, displayIdx) => {
       const row = rows[rowIdx];
+      // Sel di luar dropdown bersifat read-only; double-click baris untuk edit via pop-up form
       const dataCells = baseColumns.map(col => {
         const st = colStyles[col];
-        return `
-        <td style="${st.tdStyle}" class="border border-slate-200 px-1 py-0.5">
-          <input
-            type="text"
-            value="${escapeHtml(row[col])}"
-            onchange="window.updateProductMntCell(${rowIdx}, '${escapeHtml(col).replace(/'/g, "\\'")}', this.value)"
-            class="${st.inputClass}" />
-        </td>`;
+        return `<td style="${st.tdStyle}" class="${st.tdClass}">${escapeHtml(row[col])}</td>`;
       }).join('');
 
       const prodStatusOpts = PROD_STATUS_OPTIONS.map(opt =>
@@ -326,17 +321,20 @@
         : 'bg-emerald-50 text-emerald-800 border-emerald-300';
 
       return `
-        <tr class="hover:bg-slate-50">
+        <tr
+          ondblclick="window.openProductMntEditModal(${rowIdx})"
+          title="Klik 2x untuk edit baris ini"
+          class="hover:bg-sky-50/70 cursor-pointer select-none transition-colors">
           <td class="border border-slate-200 px-1.5 py-1 text-center text-slate-500 font-mono text-[10px]">${displayIdx + 1}</td>
           ${dataCells}
-          <td class="border border-slate-200 px-1 py-0.5 text-center w-28">
+          <td class="border border-slate-200 px-1 py-0.5 text-center w-28" ondblclick="event.stopPropagation()">
             <select
               onchange="window.updateProductMntCell(${rowIdx}, 'Prod. Status', this.value, true)"
               class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${prodSelectClass}">
               ${prodStatusOpts}
             </select>
           </td>
-          <td class="border border-slate-200 px-1 py-0.5 text-center w-28">
+          <td class="border border-slate-200 px-1 py-0.5 text-center w-28" ondblclick="event.stopPropagation()">
             <select
               onchange="window.updateProductMntCell(${rowIdx}, 'Brand Status', this.value, true)"
               class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${brandSelectClass}">
@@ -350,15 +348,14 @@
   window.updateProductMntCell = function (rowIdx, colKey, value, rerender = false) {
     if (!rows[rowIdx]) return;
     rows[rowIdx][colKey] = value;
-    const isNameCol = String(colKey || '').toLowerCase().includes('name') || String(colKey || '').toLowerCase().includes('brand');
-    if (rerender || isNameCol) renderTable();
+    if (rerender) renderTable();
     scheduleAutoSync(`Update ${colKey} pada ${rows[rowIdx]['Prod. Code'] || 'brand'}`);
   };
 
   // =========================================================================
-  // POPUP FORM ADD_ROW (WAJIB KLIK SAVE BARU TERSIMPAN)
+  // POPUP FORM ADD_ROW & EDIT ROW (WAJIB KLIK SAVE BARU TERSIMPAN)
   // =========================================================================
-  function ensureAddRowModal() {
+  function ensureRowModal() {
     if (document.getElementById('prodMntAddModal')) return;
 
     const modalHtml = `
@@ -366,14 +363,15 @@
         <div class="w-full max-w-md rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800">
           <div class="px-4 py-2.5 bg-[#24415E] text-white flex items-center justify-between">
             <div class="flex items-center gap-1.5 font-extrabold text-xs">
-              <span>➕</span><span>Add New Brand — Product MNT.</span>
+              <span id="prodMntModalIcon">➕</span>
+              <span id="prodMntModalTitle">Add New Brand — Product MNT.</span>
             </div>
             <button type="button" onclick="window.closeProductMntAddModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-[10px] flex items-center justify-center cursor-pointer">✕</button>
           </div>
-          <form id="prodMntAddForm" onsubmit="window.saveProductMntAddRow(event)" class="p-4 space-y-2.5 text-xs">
+          <form id="prodMntAddForm" onsubmit="window.saveProductMntRowForm(event)" class="p-4 space-y-2.5 text-xs">
             <div id="prodMntAddFieldsWrap" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
             <div class="pt-2 border-t border-slate-200 flex items-center justify-end gap-2">
-              <button type="button" onclick="window.closeProductMntAddModal()" class="px-3 py-1.5 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer">Batal</button>
+              <button type="button" onclick="window.closeProductMntAddModal()" class="px-3 py-1.5 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer">Cancel</button>
               <button type="submit" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer shadow-xs">💾 Save</button>
             </div>
           </form>
@@ -383,14 +381,29 @@
     document.body.insertAdjacentHTML('beforeend', modalHtml);
   }
 
-  window.openProductMntAddModal = function () {
-    ensureAddRowModal();
+  function openRowModalWithData(mode, rowIdx = null) {
+    ensureRowModal();
+    editingRowIndex = (mode === 'edit' && rowIdx !== null && rows[rowIdx]) ? rowIdx : null;
+    const currentData = editingRowIndex !== null ? rows[editingRowIndex] : null;
+
+    const titleEl = document.getElementById('prodMntModalTitle');
+    const iconEl = document.getElementById('prodMntModalIcon');
+    if (titleEl) {
+      titleEl.textContent = editingRowIndex !== null
+        ? 'Edit Brand — Product MNT.'
+        : 'Add New Brand — Product MNT.';
+    }
+    if (iconEl) {
+      iconEl.textContent = editingRowIndex !== null ? '✏️' : '➕';
+    }
+
     const wrap = document.getElementById('prodMntAddFieldsWrap');
     if (!wrap) return;
 
     const dynamicInputs = baseColumns.map((col, idx) => {
       const isWide = col.toLowerCase().includes('name') || col.toLowerCase().includes('brand');
       const isNum = col.toLowerCase().includes('pack') || col.toLowerCase().includes('stick');
+      const val = currentData ? (currentData[col] ?? '') : '';
       return `
         <div class="${isWide ? 'sm:col-span-2' : ''}">
           <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">${escapeHtml(col)}${idx === 0 || isWide ? ' <span class="text-rose-500">*</span>' : ''}</label>
@@ -398,23 +411,27 @@
             type="${isNum ? 'number' : 'text'}"
             name="${escapeHtml(col)}"
             data-add-col="${escapeHtml(col)}"
+            value="${escapeHtml(val)}"
             ${idx === 0 || isWide ? 'required' : ''}
             placeholder="Isi ${escapeHtml(col)}..."
             class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-[#FFFBEB] text-[11px] focus:outline-none focus:border-sky-500 focus:bg-white" />
         </div>`;
     }).join('');
 
+    const curProdStatus = currentData ? (currentData['Prod. Status'] ?? 'Existing') : 'Existing';
+    const curBrandStatus = currentData ? (currentData['Brand Status'] ?? 'Active') : 'Active';
+
     const statusInputs = `
       <div>
         <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Prod. Status</label>
         <select name="Prod. Status" data-add-col="Prod. Status" class="w-full px-2 py-1.5 rounded border border-amber-300 bg-amber-50 text-[11px] font-bold text-amber-900 focus:outline-none focus:border-amber-500">
-          ${PROD_STATUS_OPTIONS.map(opt => `<option value="${opt}">${opt}</option>`).join('')}
+          ${PROD_STATUS_OPTIONS.map(opt => `<option value="${opt}" ${curProdStatus === opt ? 'selected' : ''}>${opt}</option>`).join('')}
         </select>
       </div>
       <div>
         <label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Brand Status</label>
         <select name="Brand Status" data-add-col="Brand Status" class="w-full px-2 py-1.5 rounded border border-emerald-300 bg-emerald-50 text-[11px] font-bold text-emerald-900 focus:outline-none focus:border-emerald-500">
-          ${BRAND_STATUS_OPTIONS.map(opt => `<option value="${opt}">${opt}</option>`).join('')}
+          ${BRAND_STATUS_OPTIONS.map(opt => `<option value="${opt}" ${curBrandStatus === opt ? 'selected' : ''}>${opt}</option>`).join('')}
         </select>
       </div>
     `;
@@ -428,9 +445,18 @@
       const firstInput = modal.querySelector('input');
       if (firstInput) setTimeout(() => firstInput.focus(), 50);
     }
+  }
+
+  window.openProductMntAddModal = function () {
+    openRowModalWithData('add', null);
+  };
+
+  window.openProductMntEditModal = function (rowIdx) {
+    openRowModalWithData('edit', rowIdx);
   };
 
   window.closeProductMntAddModal = function () {
+    editingRowIndex = null;
     const modal = document.getElementById('prodMntAddModal');
     if (modal) {
       modal.classList.add('hidden');
@@ -438,39 +464,52 @@
     }
   };
 
-  window.saveProductMntAddRow = function (event) {
+  window.saveProductMntRowForm = function (event) {
     if (event) event.preventDefault();
     const form = document.getElementById('prodMntAddForm');
     if (!form) return;
 
-    const newRow = {};
+    const formData = {};
     form.querySelectorAll('[data-add-col]').forEach(el => {
       const col = el.getAttribute('data-add-col');
-      newRow[col] = String(el.value ?? '').trim();
+      formData[col] = String(el.value ?? '').trim();
     });
 
-    const prodCode = newRow['Prod. Code'] || '';
-    if (prodCode && rows.some(r => String(r['Prod. Code'] || '').trim().toUpperCase() === prodCode.toUpperCase())) {
+    const prodCode = formData['Prod. Code'] || '';
+    const isDuplicate = rows.some((r, idx) => {
+      if (editingRowIndex !== null && idx === editingRowIndex) return false;
+      return prodCode && String(r['Prod. Code'] || '').trim().toUpperCase() === prodCode.toUpperCase();
+    });
+    if (isDuplicate) {
       notify(`Prod. Code "${prodCode}" sudah ada di tabel.`, 'warning');
       return;
     }
 
-    rows.unshift(newRow);
-    window.closeProductMntAddModal();
+    if (editingRowIndex !== null && rows[editingRowIndex]) {
+      rows[editingRowIndex] = formData;
+      window.closeProductMntAddModal();
+      renderTable();
+      scheduleAutoSync(`Edit brand ${prodCode || formData['Prod. Name'] || ''}`);
+      notify('Perubahan brand berhasil disimpan!', 'success');
+    } else {
+      rows.unshift(formData);
+      window.closeProductMntAddModal();
 
-    const searchEl = document.getElementById('prodMntSearchInput');
-    if (searchEl) searchEl.value = '';
-    const psEl = document.getElementById('prodMntFilterProdStatus');
-    if (psEl) psEl.value = 'ALL';
-    const bsEl = document.getElementById('prodMntFilterBrandStatus');
-    if (bsEl) bsEl.value = 'ALL';
+      const searchEl = document.getElementById('prodMntSearchInput');
+      if (searchEl) searchEl.value = '';
+      const psEl = document.getElementById('prodMntFilterProdStatus');
+      if (psEl) psEl.value = 'ALL';
+      const bsEl = document.getElementById('prodMntFilterBrandStatus');
+      if (bsEl) bsEl.value = 'ALL';
 
-    renderTable();
-    scheduleAutoSync(`Add brand ${prodCode || newRow['Prod. Name'] || 'baru'}`);
-    notify('Brand baru berhasil disimpan!', 'success');
+      renderTable();
+      scheduleAutoSync(`Add brand ${prodCode || formData['Prod. Name'] || 'baru'}`);
+      notify('Brand baru berhasil disimpan!', 'success');
+    }
   };
 
   window.addProductMntRow = window.openProductMntAddModal;
+  window.saveProductMntAddRow = window.saveProductMntRowForm;
 
   window.filterProductMntRows = function () {
     renderTable();
@@ -603,7 +642,7 @@
             <span id="prodMntSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-300">✓ Auto-Synced</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="window.openProductMntAddModal()" class="px-2.5 py-1 bg-amber-400 hover:bg-amber-500 text-slate-950 text-[10px] font-extrabold rounded-xs cursor-pointer shadow-xs">
+            <button type="button" onclick="window.openProductMntAddModal()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
               + Add_Row
             </button>
             <button type="button" onclick="window.exportProductMntExcel()" class="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold rounded-xs cursor-pointer">
@@ -637,6 +676,11 @@
               <option value="Non Active">Non Active</option>
             </select>
           </div>
+        </div>
+
+        <!-- Info Petunjuk -->
+        <div class="text-[10px] text-slate-500 px-1 shrink-0">
+          * Klik 2 kali pada baris untuk mengedit data di popup form. Dropdown <strong>Prod. Status</strong> &amp; <strong>Brand Status</strong> bisa diubah langsung.
         </div>
 
         <!-- Tabel Utama -->

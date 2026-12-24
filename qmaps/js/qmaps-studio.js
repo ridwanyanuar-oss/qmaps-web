@@ -36,49 +36,57 @@
   }
 
   function attachSdvDownloadButtonToStudio() {
-    if (typeof window.mountSdvDownloadButton !== 'function') return;
+    // Hapus tombol lama di header atau floating dock jika masih ada
+    document.getElementById('btnSdvDownloadStudio')?.remove();
+    document.getElementById('qmsSdvFloatingDock')?.remove();
 
-    // 1. Cari section Studio Editor yang sedang aktif/terlihat
     const studioSection = document.querySelector(
       '#tab-qmaps-studio, #qmapsStudioSection, [id*="qms"][id*="Root"], [id*="studio" i]:not(#sidebarQmapsStudioItem)'
-    );
+    ) || document.querySelector('#appShell main');
 
-    if (studioSection) {
-      // Coba masukkan ke header/toolbar di bagian atas Studio
-      const toolbar = studioSection.querySelector(
-        '[id*="toolbar" i], [id*="header" i] .flex, header, .flex.items-center.justify-between > div:last-child'
-      );
-      if (toolbar) {
-        window.mountSdvDownloadButton(toolbar);
-        return;
+    if (!studioSection) return;
+
+    // Cari tombol/item menu samping yang bertuliskan "Cloudflare"
+    const candidates = Array.from(studioSection.querySelectorAll('button, a, [role="button"], li'));
+    const cfItem = candidates.find((el) => {
+      const text = (el.textContent || '').trim().toLowerCase();
+      return text === 'cloudflare' || (text.includes('cloudflare') && el.children.length <= 2);
+    });
+
+    const btnHtml = `
+      <button
+        id="btnSdvDownloadStudio"
+        type="button"
+        onclick="window.openSdvDownloadModal()"
+        title="Jalankan SDV Download & Upload ke Q-MAPS"
+        class="w-full px-3 py-2 rounded-lg text-left text-[12px] font-medium text-slate-700 hover:bg-amber-50 hover:text-amber-700 flex items-center gap-2.5 cursor-pointer transition">
+        <span class="text-amber-500 text-sm leading-none">⚡</span>
+        <span>SDV Download</span>
+      </button>
+    `;
+
+    if (cfItem) {
+      // Samakan kelas tampilan dengan item menu Cloudflare jika tersedia
+      const targetNode = cfItem.tagName === 'LI' ? cfItem : (cfItem.closest('li') || cfItem);
+      if (targetNode.tagName === 'LI') {
+        targetNode.insertAdjacentHTML('afterend', `<li class="list-none">${btnHtml}</li>`);
+      } else {
+        targetNode.insertAdjacentHTML('afterend', btnHtml);
       }
-      window.mountSdvDownloadButton(studioSection);
       return;
     }
 
-    // 2. Fallback: bar mengambang rapi di kanan bawah khusus di dalam #appShell main
-    const mainEl = document.querySelector('#appShell main');
-    if (!mainEl) return;
-
-    let dock = document.getElementById('qmsSdvFloatingDock');
-    if (!dock) {
-      dock = document.createElement('div');
-      dock.id = 'qmsSdvFloatingDock';
-      dock.className = 'fixed bottom-12 right-4 z-[9000] flex items-center gap-2';
-      document.body.appendChild(dock);
-    }
-    dock.classList.remove('hidden');
-    window.mountSdvDownloadButton(dock);
-
-    // Sembunyikan otomatis jika user berpindah dari Studio Editor
-    if (!window.__QMS_SDV_HIDE_HOOKED__ && typeof window.hideAllWorkspaceSections === 'function') {
-      window.__QMS_SDV_HIDE_HOOKED__ = true;
-      const origHideAll = window.hideAllWorkspaceSections;
-      window.hideAllWorkspaceSections = function () {
-        document.getElementById('qmsSdvFloatingDock')?.classList.add('hidden');
-        return origHideAll.apply(this, arguments);
-      };
-    }
+    // Fallback jika teks "Cloudflare" belum selesai dirender
+    setTimeout(() => {
+      if (!document.getElementById('btnSdvDownloadStudio')) {
+        const retryCandidates = Array.from(studioSection.querySelectorAll('button, a, [role="button"], li'));
+        const retryCf = retryCandidates.find((el) => (el.textContent || '').trim().toLowerCase().includes('cloudflare'));
+        if (retryCf) {
+          const targetNode = retryCf.tagName === 'LI' ? retryCf : (retryCf.closest('li') || retryCf);
+          targetNode.insertAdjacentHTML('afterend', targetNode.tagName === 'LI' ? `<li class="list-none">${btnHtml}</li>` : btnHtml);
+        }
+      }
+    }, 250);
   }
 
   window.openQmapsStudioModule = async function () {
@@ -90,7 +98,7 @@
       }
       window.__qmsOpenStudioImpl();
 
-      // Pasang tombol 'SDV Download' setelah tampilan Studio selesai dirender
+      // Pasang tombol 'SDV Download' tepat di bawah menu Cloudflare
       setTimeout(attachSdvDownloadButtonToStudio, 80);
     } catch (err) {
       console.error('[QMS LOADER ERROR]', err);

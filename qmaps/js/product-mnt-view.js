@@ -11,8 +11,6 @@
   const GITHUB_RAW_FALLBACK_URL = '';
   const LOCAL_DRAFT_KEY = 'qmaps_product_mnt_draft_v1';
 
-  // Konfigurasi opsional Auto-Push ke GitHub Contents API (jika dipakai dari frontend)
-  // Otomatis membaca dari window.QMAPS_GITHUB_CONFIG atau localStorage jika tersedia
   const DEFAULT_COLUMNS = ['Prod. Code', 'Prod. Name', 'Pack/ Box', 'Stick', 'FACTORY', 'FAM'];
   const PROD_STATUS_OPTIONS = ['Existing', 'NPL'];
   const BRAND_STATUS_OPTIONS = ['Active', 'Non Active'];
@@ -215,16 +213,71 @@
     return indices;
   }
 
+  function getColumnStyle(col) {
+    const key = String(col || '').toLowerCase().replace(/\s+/g, '');
+
+    if (key.includes('prod.name') || key.includes('brand')) {
+      const maxLen = Math.max(
+        24,
+        ...rows.map(r => String(r[col] ?? '').trim().length)
+      );
+      const px = Math.min(460, Math.max(220, maxLen * 7.2 + 24));
+      return {
+        thClass: 'px-2 py-1.5 border border-slate-300 text-left',
+        tdStyle: `width:${Math.round(px)}px; min-width:${Math.round(px)}px;`,
+        inputClass: 'w-full px-1.5 py-0.5 text-[10.5px] bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs'
+      };
+    }
+
+    if (key.includes('pack/box') || key.includes('pack')) {
+      return {
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[78px]',
+        tdStyle: 'width:78px; min-width:72px; max-width:86px;',
+        inputClass: 'w-full px-1 py-0.5 text-[10.5px] text-center bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs'
+      };
+    }
+
+    if (key === 'stick' || key.includes('sticks')) {
+      return {
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[58px]',
+        tdStyle: 'width:58px; min-width:54px; max-width:66px;',
+        inputClass: 'w-full px-1 py-0.5 text-[10.5px] text-center bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs'
+      };
+    }
+
+    if (key.includes('prod.code')) {
+      return {
+        thClass: 'px-2 py-1.5 border border-slate-300 text-left w-[112px]',
+        tdStyle: 'width:112px; min-width:105px;',
+        inputClass: 'w-full px-1.5 py-0.5 text-[10.5px] font-mono bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs'
+      };
+    }
+
+    return {
+      thClass: 'px-2 py-1.5 border border-slate-300 text-left',
+      tdStyle: 'min-width:95px;',
+      inputClass: 'w-full px-1.5 py-0.5 text-[10.5px] bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs'
+    };
+  }
+
   function renderTable() {
     const thead = document.getElementById('prodMntThead');
     const tbody = document.getElementById('prodMntTbody');
     if (!thead || !tbody) return;
 
+    const colStyles = {};
+    baseColumns.forEach(col => {
+      colStyles[col] = getColumnStyle(col);
+    });
+
     const headCells = [
-      '<th class="px-2 py-1.5 border border-slate-300 text-center w-10">No</th>',
-      ...baseColumns.map(col => `<th class="px-2 py-1.5 border border-slate-300 text-left">${escapeHtml(col)}</th>`),
-      '<th class="px-2 py-1.5 border border-slate-300 text-center w-32 bg-amber-100 text-amber-950">Prod. Status</th>',
-      '<th class="px-2 py-1.5 border border-slate-300 text-center w-32 bg-emerald-100 text-emerald-950">Brand Status</th>'
+      '<th class="px-1.5 py-1.5 border border-slate-300 text-center w-10">No</th>',
+      ...baseColumns.map(col => {
+        const st = colStyles[col];
+        return `<th style="${st.tdStyle}" class="${st.thClass}">${escapeHtml(col)}</th>`;
+      }),
+      '<th class="px-2 py-1.5 border border-slate-300 text-center w-28 bg-amber-100 text-amber-950">Prod. Status</th>',
+      '<th class="px-2 py-1.5 border border-slate-300 text-center w-28 bg-emerald-100 text-emerald-950">Brand Status</th>'
     ];
     thead.innerHTML = `<tr>${headCells.join('')}</tr>`;
 
@@ -244,15 +297,17 @@
 
     tbody.innerHTML = visibleIndices.map((rowIdx, displayIdx) => {
       const row = rows[rowIdx];
-      const dataCells = baseColumns.map(col => `
-        <td class="border border-slate-200 px-1 py-0.5">
+      const dataCells = baseColumns.map(col => {
+        const st = colStyles[col];
+        return `
+        <td style="${st.tdStyle}" class="border border-slate-200 px-1 py-0.5">
           <input
             type="text"
             value="${escapeHtml(row[col])}"
             onchange="window.updateProductMntCell(${rowIdx}, '${escapeHtml(col).replace(/'/g, "\\'")}', this.value)"
-            class="w-full min-w-[90px] px-1.5 py-0.5 text-[10.5px] bg-transparent hover:bg-sky-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-400 rounded-xs" />
-        </td>
-      `).join('');
+            class="${st.inputClass}" />
+        </td>`;
+      }).join('');
 
       const prodStatusOpts = PROD_STATUS_OPTIONS.map(opt =>
         `<option value="${opt}" ${row['Prod. Status'] === opt ? 'selected' : ''}>${opt}</option>`
@@ -272,16 +327,16 @@
 
       return `
         <tr class="hover:bg-slate-50">
-          <td class="border border-slate-200 px-2 py-1 text-center text-slate-500 font-mono text-[10px]">${displayIdx + 1}</td>
+          <td class="border border-slate-200 px-1.5 py-1 text-center text-slate-500 font-mono text-[10px]">${displayIdx + 1}</td>
           ${dataCells}
-          <td class="border border-slate-200 px-1 py-0.5 text-center">
+          <td class="border border-slate-200 px-1 py-0.5 text-center w-28">
             <select
               onchange="window.updateProductMntCell(${rowIdx}, 'Prod. Status', this.value, true)"
               class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${prodSelectClass}">
               ${prodStatusOpts}
             </select>
           </td>
-          <td class="border border-slate-200 px-1 py-0.5 text-center">
+          <td class="border border-slate-200 px-1 py-0.5 text-center w-28">
             <select
               onchange="window.updateProductMntCell(${rowIdx}, 'Brand Status', this.value, true)"
               class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${brandSelectClass}">
@@ -295,7 +350,8 @@
   window.updateProductMntCell = function (rowIdx, colKey, value, rerender = false) {
     if (!rows[rowIdx]) return;
     rows[rowIdx][colKey] = value;
-    if (rerender) renderTable();
+    const isNameCol = String(colKey || '').toLowerCase().includes('name') || String(colKey || '').toLowerCase().includes('brand');
+    if (rerender || isNameCol) renderTable();
     scheduleAutoSync(`Update ${colKey} pada ${rows[rowIdx]['Prod. Code'] || 'brand'}`);
   };
 
@@ -402,7 +458,6 @@
     rows.unshift(newRow);
     window.closeProductMntAddModal();
 
-    // Reset filter agar baris yang baru disimpan langsung terlihat
     const searchEl = document.getElementById('prodMntSearchInput');
     if (searchEl) searchEl.value = '';
     const psEl = document.getElementById('prodMntFilterProdStatus');
@@ -415,7 +470,6 @@
     notify('Brand baru berhasil disimpan!', 'success');
   };
 
-  // Alias agar kompatibel jika dipanggil dari tempat lain
   window.addProductMntRow = window.openProductMntAddModal;
 
   window.filterProductMntRows = function () {
@@ -471,7 +525,6 @@
       return;
     }
 
-    // Fallback CSV (bisa langsung dibuka Excel jika CDN diblokir/offline)
     const headers = Object.keys(exportRows[0]);
     const csvLines = [
       headers.map(h => `"${String(h).replace(/"/g, '""')}"`).join(','),
@@ -496,7 +549,6 @@
     }
     setSyncBadge('⟳ Loading GitHub...', 'bg-sky-50 text-sky-700 border-sky-300');
 
-    // Auto-fetch terbaru dari mapping-brand.json (tanpa tombol manual Sync GitHub)
     const candidates = [LOCAL_JSON_URL, GITHUB_RAW_FALLBACK_URL].filter(Boolean);
     for (const url of candidates) {
       try {
@@ -511,7 +563,6 @@
       } catch (_) {}
     }
 
-    // Fallback ke draft lokal jika sedang offline
     try {
       const draft = JSON.parse(localStorage.getItem(LOCAL_DRAFT_KEY) || 'null');
       if (draft && Array.isArray(draft.rows) && draft.rows.length > 0) {
@@ -544,7 +595,7 @@
 
     const sectionHtml = `
       <section id="tab-product-mnt" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]">
-        <!-- Toolbar Atas (Tanpa tombol Sync GitHub manual; Export JSON diganti Excel) -->
+        <!-- Toolbar Atas -->
         <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2">
             <span class="text-[11px] font-extrabold text-[#2B547E]">▸ Product MNT.</span>

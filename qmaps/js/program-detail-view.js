@@ -550,13 +550,27 @@
           const currentIdx = nextIndex++;
           const item = items[currentIdx];
           let pdfBytes = null;
+
+          // Utama: lewat proxy Worker (/api/proxy-pdf) agar tidak diblokir CORS Google Drive
           try {
-            const directResp = await fetch(item.url);
-            if (directResp.ok) {
-              const buf = await directResp.arrayBuffer();
+            const proxyUrl = `/api/proxy-pdf?url=${encodeURIComponent(item.rawUrl)}`;
+            const proxyResp = await fetch(proxyUrl, { cache: 'no-store' });
+            if (proxyResp.ok) {
+              const buf = await proxyResp.arrayBuffer();
               if (buf.byteLength > 100) pdfBytes = new Uint8Array(buf);
             }
           } catch (e) {}
+
+          // Fallback: coba direct fetch jika bukan Google Drive / proxy gagal
+          if (!pdfBytes) {
+            try {
+              const directResp = await fetch(item.url);
+              if (directResp.ok) {
+                const buf = await directResp.arrayBuffer();
+                if (buf.byteLength > 100) pdfBytes = new Uint8Array(buf);
+              }
+            } catch (e) {}
+          }
 
           if (pdfBytes) {
             rootFolder.folder(item.folder).file(item.fileName, pdfBytes);
@@ -569,7 +583,7 @@
 
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, () => downloadWorker()));
       if (successCount === 0) {
-        if (typeof showToast === 'function') showToast('Gagal mengunduh file PDF langsung dari Google Drive (diblokir CORS browser).', 'error');
+        if (typeof showToast === 'function') showToast('Gagal mengunduh file PDF. Pastikan worker.js dengan /api/proxy-pdf sudah di-deploy dan izin file Drive publik.', 'error');
         return;
       }
 

@@ -748,8 +748,14 @@ var worker_default = {
     }
 
     // === Q-MAPS PROGRAM DETAIL (CLOUDFLARE D1: tabel program_detail) ===
-    const isSyncProgramDetailApi = cleanPath === "/api/sync/program-detail" || cleanPath === "/api/sync/sales-detail";
-    const isProgramDetailApi = cleanPath === "/api/program-detail" || cleanPath === "/api/sales-detail";
+    const isSyncProgramDetailApi =
+      cleanPath === "/api/sync/program_detail" ||
+      cleanPath === "/api/sync/program-detail" ||
+      cleanPath === "/api/sync/sales-detail";
+    const isProgramDetailApi =
+      cleanPath === "/api/program_detail" ||
+      cleanPath === "/api/program-detail" ||
+      cleanPath === "/api/sales-detail";
 
     if (isSyncProgramDetailApi && request.method === "POST") {
       try {

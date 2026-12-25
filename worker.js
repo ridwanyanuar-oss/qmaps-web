@@ -311,12 +311,16 @@ async function ensureDepStockWeeklyTable(env) {
       weekly_remaining REAL DEFAULT 0,
       weekly_return REAL DEFAULT 0,
       weekly_gap REAL DEFAULT 0,
+      closing_stock REAL DEFAULT 0,
       status TEXT DEFAULT '',
       balance TEXT DEFAULT '',
       input_status TEXT DEFAULT '',
       updated_at TEXT DEFAULT (datetime('now'))
     )
   `).run();
+  try {
+    await env.DB.prepare(`ALTER TABLE dep_stock_weekly ADD COLUMN closing_stock REAL DEFAULT 0`).run();
+  } catch (_) {}
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsw_date ON dep_stock_weekly(date)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsw_ym_week ON dep_stock_weekly(ym, week)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsw_amo_wh ON dep_stock_weekly(amo, wh)`).run();
@@ -359,6 +363,18 @@ function normKey(v) {
   return String(v || "").trim().toUpperCase();
 }
 __name(normKey, "normKey");
+
+function getIsoWeekFromDate(dateStr) {
+  const iso = normSalesDate(dateStr).iso;
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return "";
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return String(Math.ceil((((d - yearStart) / 86400000) + 1) / 7));
+}
+__name(getIsoWeekFromDate, "getIsoWeekFromDate");
 
 async function recalcStockReservationByKey(env, wh, programName, gimmickName, lastWeek = null) {
   const nWh = normKey(wh);
@@ -441,12 +457,14 @@ async function recalcWeeklyFromDaily(env, wh, week, programName, gimmickName) {
   const weeklyRequest = toSalesNumber(wRow.weekly_request);
   const weeklyRealization = toSalesNumber(agg?.total_real || 0);
   const weeklyReturn = toSalesNumber(agg?.total_ret || 0);
-  const stockOpname = openStock - weeklyRealization + weeklyReturn;
-  const weeklyRemaining = weeklyRequest - weeklyRealization - weeklyReturn;
-  const weeklyGap = weeklyRequest - (weeklyRealization + weeklyRemaining + weeklyReturn);
-  const status = stockOpname > 0 ? "Available" : "Out Of Stock";
-  const balance = weeklyGap === 0 ? "Match" : "Unmatch";
-  const inputStatus = weeklyGap === 0 ? "Match" : "Unmatch";
+  const stockOpname = (openStock - weeklyRequest) + weeklyReturn;
+  const weeklyRemaining = weeklyRequest - weeklyRealization;
+  const weeklyGap = weeklyReturn === 0
+    ? (weeklyRequest - (weeklyRealization + weeklyRemaining + weeklyReturn))
+    : (weeklyReturn - weeklyRemaining);
+  const status = (stockOpname + weeklyRemaining) > 0 ? "Available" : "Out Of Stock";
+  const balance = weeklyGap === 0 ? "Match" : "Need Balance";
+  const inputStatus = weeklyGap === 0 ? "Match" : (weeklyGap < 0 ? "Less Input" : "Over Input");
 
   await env.DB.prepare(`
     UPDATE dep_stock_weekly
@@ -2017,7 +2035,7 @@ var worker_default = {
     }
 
     // =========================================================================
-    // DEP. STOCK WEEKLY API (UNIQUE WH + WEEK + PROGRAM + GIMMICK + AUTO SYNC)
+    // DEP. STOCK WEEKLY API (9 KOLOM VIRTUAL REAL-TIME + CLOSING STOCK)
     // =========================================================================
     const isSyncDswApi = cleanPath === "/api/sync/dep_stock_weekly" || cleanPath === "/api/sync/dep-stock-weekly";
     const isDswApi = cleanPath === "/api/dep_stock_weekly" || cleanPath === "/api/dep-stock-weekly";
@@ -2038,9 +2056,9 @@ var worker_default = {
           INSERT INTO dep_stock_weekly (
             date, ym, week, amo, wh, program_name, gimmick_name,
             open_stock, weekly_request, stock_opname, weekly_realization,
-            weekly_remaining, weekly_return, weekly_gap,
+            weekly_remaining, weekly_return, weekly_gap, closing_stock,
             status, balance, input_status, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
         `);
         const BATCH_SIZE = 100;
         let inserted = 0;
@@ -2063,6 +2081,7 @@ var worker_default = {
               toSalesNumber(r.weekly_remaining ?? r["Weekly Remaining"] ?? 0),
               toSalesNumber(r.weekly_return ?? r["Weekly Return"] ?? 0),
               toSalesNumber(r.weekly_gap ?? r["Weekly Gap"] ?? 0),
+              toSalesNumber(r.closing_stock ?? r["Closing Stock"] ?? 0),
               String(r.status ?? r.Status ?? "").trim(),
               String(r.balance ?? r.Balance ?? "").trim(),
               String(r.input_status ?? r["Input Status"] ?? "").trim()
@@ -2088,10 +2107,89 @@ var worker_default = {
     if (isDswApi && request.method === "GET") {
       try {
         await ensureDepStockWeeklyTable(env);
-        const { results } = await env.DB.prepare(
-          "SELECT * FROM dep_stock_weekly ORDER BY date DESC, CAST(COALESCE(NULLIF(TRIM(week), ''), '0') AS INTEGER) ASC, id DESC LIMIT 10000"
-        ).all();
-        return jsonWithCors({ ok: true, success: true, rows: results || [] }, 200);
+        await ensureDepStockDailyTable(env);
+        await ensureProgramDetailTable(env);
+
+        const qtyIdx = await getProgramDetailQtyColIndex(env);
+
+        const [wRes, dRes, pRes] = await Promise.all([
+          env.DB.prepare(
+            "SELECT * FROM dep_stock_weekly ORDER BY CAST(COALESCE(NULLIF(TRIM(week), ''), '0') AS INTEGER) DESC, wh ASC, status ASC, date DESC, id DESC LIMIT 10000"
+          ).all(),
+          env.DB.prepare(
+            "SELECT wh, week, program_name, gimmick_name, request, return_qty FROM dep_stock_daily"
+          ).all(),
+          env.DB.prepare(
+            "SELECT tanggal, wh, program, reward, raw_json FROM program_detail WHERE uniq_id != '__META_HEADERS__'"
+          ).all()
+        ]);
+
+        // 1. Peta SUMIFS Request & Return dari Dep. Stock Daily (Wh + Week + Program + Gimmick)
+        const dailyReqMap = new Map();
+        const dailyRetMap = new Map();
+        for (const d of dRes.results || []) {
+          const wk = String(Number(String(d.week || "").trim()) || "");
+          const key = `${normKey(d.wh)}||${wk}||${normKey(d.program_name)}||${normKey(d.gimmick_name)}`;
+          const reqVal = toSalesNumber(d.request);
+          const retVal = toSalesNumber(d.return_qty);
+          if (reqVal !== 0) dailyReqMap.set(key, (dailyReqMap.get(key) || 0) + reqVal);
+          if (retVal !== 0) dailyRetMap.set(key, (dailyRetMap.get(key) || 0) + retVal);
+        }
+
+        // 2. Peta SUMIFS Qty Gimmick / PK dari Program Detail View (Wh + ISO Week dari Tanggal + Program + Gimmick)
+        const pdRealMap = new Map();
+        for (const p of pRes.results || []) {
+          const wk = getIsoWeekFromDate(p.tanggal);
+          if (!wk) continue;
+          const key = `${normKey(p.wh)}||${wk}||${normKey(p.program)}||${normKey(p.reward)}`;
+          let qty = 0;
+          try {
+            const arr = JSON.parse(p.raw_json || "[]");
+            qty = toSalesNumber(arr[qtyIdx]);
+          } catch (_) {
+            qty = 0;
+          }
+          if (qty !== 0) pdRealMap.set(key, (pdRealMap.get(key) || 0) + qty);
+        }
+
+        // 3. Hitung 9 kolom virtual secara real-time
+        const rows = (wRes.results || []).map((w) => {
+          const wk = String(Number(String(w.week || "").trim()) || "");
+          const key = `${normKey(w.wh)}||${wk}||${normKey(w.program_name)}||${normKey(w.gimmick_name)}`;
+
+          const openStock = toSalesNumber(w.open_stock);
+          const weeklyRequest = dailyReqMap.get(key) || 0;
+          const weeklyReturn = dailyRetMap.get(key) || 0;
+          const weeklyRealization = pdRealMap.get(key) || 0;
+
+          const stockOpname = (openStock - weeklyRequest) + weeklyReturn;
+          const weeklyRemaining = weeklyRequest - weeklyRealization;
+          const weeklyGap = weeklyReturn === 0
+            ? (weeklyRequest - (weeklyRealization + weeklyRemaining + weeklyReturn))
+            : (weeklyReturn - weeklyRemaining);
+
+          const status = (stockOpname + weeklyRemaining) > 0 ? "Available" : "Out Of Stock";
+          const balance = weeklyGap === 0 ? "Match" : "Need Balance";
+          const inputStatus = weeklyGap === 0
+            ? "Match"
+            : (weeklyGap < 0 ? "Less Input" : "Over Input");
+
+          return {
+            ...w,
+            closing_stock: toSalesNumber(w.closing_stock),
+            weekly_request: weeklyRequest,
+            stock_opname: stockOpname,
+            weekly_realization: weeklyRealization,
+            weekly_remaining: weeklyRemaining,
+            weekly_return: weeklyReturn,
+            weekly_gap: weeklyGap,
+            status,
+            balance,
+            input_status: inputStatus
+          };
+        });
+
+        return jsonWithCors({ ok: true, success: true, rows }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
@@ -2130,28 +2228,18 @@ var worker_default = {
         }
 
         const openStock = toSalesNumber(r.open_stock);
-        const weeklyRequest = toSalesNumber(r.weekly_request);
-        const weeklyRealization = toSalesNumber(r.weekly_realization);
-        const weeklyReturn = toSalesNumber(r.weekly_return);
-        const stockOpname = openStock - weeklyRealization + weeklyReturn;
-        const weeklyRemaining = weeklyRequest - weeklyRealization - weeklyReturn;
-        const weeklyGap = weeklyRequest - (weeklyRealization + weeklyRemaining + weeklyReturn);
-        const status = stockOpname > 0 ? "Available" : "Out Of Stock";
-        const balance = weeklyGap === 0 ? "Match" : "Unmatch";
-        const inputStatus = weeklyGap === 0 ? "Match" : "Unmatch";
+        const closingStock = toSalesNumber(r.closing_stock);
 
         const res = await env.DB.prepare(`
           INSERT INTO dep_stock_weekly (
             date, ym, week, amo, wh, program_name, gimmick_name,
             open_stock, weekly_request, stock_opname, weekly_realization,
-            weekly_remaining, weekly_return, weekly_gap,
+            weekly_remaining, weekly_return, weekly_gap, closing_stock,
             status, balance, input_status, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?, '', '', '', datetime('now'))
         `).bind(
           dt.iso, dt.ym, week, String(r.amo ?? "").trim(), wh, programName, gimmickName,
-          openStock, weeklyRequest, stockOpname, weeklyRealization,
-          weeklyRemaining, weeklyReturn, weeklyGap,
-          status, balance, inputStatus
+          openStock, closingStock
         ).run();
 
         let realizationSync = null;
@@ -2198,28 +2286,16 @@ var worker_default = {
         }
 
         const openStock = toSalesNumber(r.open_stock);
-        const weeklyRequest = toSalesNumber(r.weekly_request);
-        const weeklyRealization = toSalesNumber(r.weekly_realization);
-        const weeklyReturn = toSalesNumber(r.weekly_return);
-        const stockOpname = openStock - weeklyRealization + weeklyReturn;
-        const weeklyRemaining = weeklyRequest - weeklyRealization - weeklyReturn;
-        const weeklyGap = weeklyRequest - (weeklyRealization + weeklyRemaining + weeklyReturn);
-        const status = stockOpname > 0 ? "Available" : "Out Of Stock";
-        const balance = weeklyGap === 0 ? "Match" : "Unmatch";
-        const inputStatus = weeklyGap === 0 ? "Match" : "Unmatch";
+        const closingStock = toSalesNumber(r.closing_stock);
 
         await env.DB.prepare(`
           UPDATE dep_stock_weekly SET
             date = ?, ym = ?, week = ?, amo = ?, wh = ?, program_name = ?, gimmick_name = ?,
-            open_stock = ?, weekly_request = ?, stock_opname = ?, weekly_realization = ?,
-            weekly_remaining = ?, weekly_return = ?, weekly_gap = ?,
-            status = ?, balance = ?, input_status = ?, updated_at = datetime('now')
+            open_stock = ?, closing_stock = ?, updated_at = datetime('now')
           WHERE id = ?
         `).bind(
           dt.iso, dt.ym, week, String(r.amo ?? "").trim(), wh, programName, gimmickName,
-          openStock, weeklyRequest, stockOpname, weeklyRealization,
-          weeklyRemaining, weeklyReturn, weeklyGap,
-          status, balance, inputStatus, idNum
+          openStock, closingStock, idNum
         ).run();
 
         let realizationSync = null;

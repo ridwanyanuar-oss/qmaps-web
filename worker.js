@@ -476,6 +476,147 @@ async function recalcWeeklyFromDaily(env, wh, week, programName, gimmickName) {
 }
 __name(recalcWeeklyFromDaily, "recalcWeeklyFromDaily");
 
+async function getProgramDetailQtyColIndex(env) {
+  const metaRow = await env.DB.prepare(
+    "SELECT raw_json FROM program_detail WHERE uniq_id = '__META_HEADERS__'"
+  ).first();
+  if (!metaRow || !metaRow.raw_json) return 11;
+  try {
+    const headers = JSON.parse(metaRow.raw_json);
+    const norm = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const idx = headers.findIndex((h) => {
+      const k = norm(h);
+      return k === "QTYGIMMICKPK" || k === "QTYGIMMICK" || k.includes("QTYGIMMICK");
+    });
+    if (idx !== -1) return idx;
+    const qtyIdx = headers.findIndex((h) => norm(h).includes("QTY"));
+    return qtyIdx !== -1 ? qtyIdx : 11;
+  } catch (_) {
+    return 11;
+  }
+}
+__name(getProgramDetailQtyColIndex, "getProgramDetailQtyColIndex");
+
+async function syncRealizationFromProgramDetail(env) {
+  await ensureProgramDetailTable(env);
+  await ensureStockReservationTable(env);
+  await ensureDepStockWeeklyTable(env);
+  await ensureDepStockDailyTable(env);
+
+  const qtyIdx = await getProgramDetailQtyColIndex(env);
+  const { results: pdRows } = await env.DB.prepare(`
+    SELECT tanggal, amo, wh, reg, program, reward, raw_json
+    FROM program_detail
+    WHERE uniq_id != '__META_HEADERS__'
+  `).all();
+
+  const resMap = new Map();
+  const dailyMap = new Map();
+
+  for (const r of pdRows || []) {
+    const wh = normKey(r.wh);
+    const reg = normKey(r.reg);
+    const prog = normKey(r.program);
+    const gim = normKey(r.reward);
+    const dt = normSalesDate(r.tanggal).iso;
+    if (!wh && !reg) continue;
+
+    let qty = 0;
+    try {
+      const arr = JSON.parse(r.raw_json || "[]");
+      qty = toSalesNumber(arr[qtyIdx]);
+    } catch (_) {
+      qty = 0;
+    }
+    if (qty === 0) continue;
+
+    const kRes = `${wh}||${prog}||${gim}`;
+    resMap.set(kRes, (resMap.get(kRes) || 0) + qty);
+
+    const kDaily = `${dt}||${wh}||${reg}||${prog}||${gim}`;
+    dailyMap.set(kDaily, (dailyMap.get(kDaily) || 0) + qty);
+  }
+
+  // A. Update Dep. Stock Daily (Date + WH + Region + Program + Gimmick)
+  const { results: dsdRows } = await env.DB.prepare("SELECT * FROM dep_stock_daily").all();
+  const dsdStmts = [];
+  const affectedWeeklyKeys = new Set();
+
+  for (const d of dsdRows || []) {
+    const dt = normSalesDate(d.date).iso;
+    const key = `${dt}||${normKey(d.wh)}||${normKey(d.region)}||${normKey(d.program_name)}||${normKey(d.gimmick_name)}`;
+    if (!dailyMap.has(key)) continue;
+
+    const reqQty = toSalesNumber(d.request);
+    const retQty = toSalesNumber(d.return_qty);
+    const realQty = toSalesNumber(dailyMap.get(key));
+    const remQty = reqQty - realQty - retQty;
+    const gapQty = reqQty - (realQty + remQty + retQty);
+    const status = gapQty === 0 ? "Balance" : "Unbalance";
+
+    dsdStmts.push(
+      env.DB.prepare(`
+        UPDATE dep_stock_daily
+        SET realization = ?, remaining = ?, gap = ?, status = ?, updated_at = datetime('now')
+        WHERE id = ?
+      `).bind(realQty, remQty, gapQty, status, d.id)
+    );
+    affectedWeeklyKeys.add(`${d.wh}||${d.week}||${d.program_name}||${d.gimmick_name}`);
+  }
+
+  for (let i = 0; i < dsdStmts.length; i += 100) {
+    await env.DB.batch(dsdStmts.slice(i, i + 100));
+  }
+
+  // B. Cascade Update Dep. Stock Weekly dari agregasi Daily yang terdampak
+  for (const wkKey of affectedWeeklyKeys) {
+    const [wh, week, prog, gim] = wkKey.split("||");
+    await recalcWeeklyFromDaily(env, wh, week, prog, gim);
+  }
+
+  // C. Update Stock Reservation langsung dari total Program Detail View
+  const { results: srRows } = await env.DB.prepare("SELECT * FROM stock_reservation").all();
+  const srStmts = [];
+
+  for (const s of srRows || []) {
+    const key = `${normKey(s.wh)}||${normKey(s.program_name)}||${normKey(s.gimmick_name)}`;
+    const realTotal = resMap.has(key) ? toSalesNumber(resMap.get(key)) : 0;
+    const reservation = toSalesNumber(s.reservation);
+    const openStock = toSalesNumber(s.open_stock);
+    const remainingBudget = reservation - realTotal;
+    const gapInput = reservation - (openStock + realTotal);
+    const status = remainingBudget <= 0 ? "Out Of Stock" : "Available";
+    const balance = gapInput === 0 ? "Match" : "Unmatch";
+    const inputStatus = gapInput === 0 ? "Match" : "Unmatch";
+
+    srStmts.push(
+      env.DB.prepare(`
+        UPDATE stock_reservation
+        SET realization_total = ?,
+            remaining_budget = ?,
+            gap_input = ?,
+            status = ?,
+            balance = ?,
+            input_status = ?,
+            updated_at = datetime('now')
+        WHERE id = ?
+      `).bind(realTotal, remainingBudget, gapInput, status, balance, inputStatus, s.id)
+    );
+  }
+
+  for (let i = 0; i < srStmts.length; i += 100) {
+    await env.DB.batch(srStmts.slice(i, i + 100));
+  }
+
+  return {
+    qtyColIndex: qtyIdx,
+    updatedDaily: dsdStmts.length,
+    updatedWeekly: affectedWeeklyKeys.size,
+    updatedReservation: srStmts.length
+  };
+}
+__name(syncRealizationFromProgramDetail, "syncRealizationFromProgramDetail");
+
 function normSalesDate(val) {
   const s = String(val || "").trim().split(" ")[0];
   const ymd = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
@@ -1422,7 +1563,7 @@ var worker_default = {
     }
 
     // =========================================================================
-    // PROGRAM DETAIL API (CLOUDFLARE D1 + CHUNKED SYNC)
+    // PROGRAM DETAIL API (CLOUDFLARE D1 + CHUNKED SYNC + AUTO SYNC REALIZATION)
     // =========================================================================
     const isSyncProgramDetailApi = cleanPath === "/api/sync/program_detail" || cleanPath === "/api/sync/program-detail";
     const isProgramDetailApi = cleanPath === "/api/program_detail" || cleanPath === "/api/program-detail";
@@ -1472,7 +1613,12 @@ var worker_default = {
           }
         }
 
-        return jsonWithCors({ ok: true, success: true, inserted }, 200);
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, inserted, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
@@ -1588,7 +1734,7 @@ var worker_default = {
     }
 
     // =========================================================================
-    // STOCK RESERVATION API (CLOUDFLARE D1 + ADD / EDIT / BULK SYNC + EXPIRED DATE)
+    // STOCK RESERVATION API (AUTO SYNC REALIZATION)
     // =========================================================================
     const isSyncStockResApi = cleanPath === "/api/sync/stock_reservation" || cleanPath === "/api/sync/stock-reservation";
     const isStockResApi = cleanPath === "/api/stock_reservation" || cleanPath === "/api/stock-reservation";
@@ -1641,7 +1787,13 @@ var worker_default = {
             inserted += batch.length;
           }
         }
-        return jsonWithCors({ ok: true, success: true, inserted }, 200);
+
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, inserted, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
@@ -1690,7 +1842,13 @@ var worker_default = {
           toSalesNumber(r.last_week_update),
           String(r.reservation_date ?? "").trim()
         ).run();
-        return jsonWithCors({ ok: true, success: true, id: res.meta?.last_row_id || null }, 200);
+
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, id: res.meta?.last_row_id || null, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
@@ -1732,14 +1890,20 @@ var worker_default = {
           String(r.reservation_date ?? "").trim(),
           idNum
         ).run();
-        return jsonWithCors({ ok: true, success: true, id: idNum }, 200);
+
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, id: idNum, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
     }
 
     // =========================================================================
-    // DEP. STOCK WEEKLY API (UNIQUE WH + WEEK + PROGRAM + GIMMICK)
+    // DEP. STOCK WEEKLY API (UNIQUE WH + WEEK + PROGRAM + GIMMICK + AUTO SYNC)
     // =========================================================================
     const isSyncDswApi = cleanPath === "/api/sync/dep_stock_weekly" || cleanPath === "/api/sync/dep-stock-weekly";
     const isDswApi = cleanPath === "/api/dep_stock_weekly" || cleanPath === "/api/dep-stock-weekly";
@@ -1795,7 +1959,13 @@ var worker_default = {
             inserted += batch.length;
           }
         }
-        return jsonWithCors({ ok: true, success: true, inserted }, 200);
+
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, inserted, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
@@ -1870,8 +2040,12 @@ var worker_default = {
           status, balance, inputStatus
         ).run();
 
-        await recalcStockReservationByKey(env, wh, programName, gimmickName, week);
-        return jsonWithCors({ ok: true, success: true, id: res.meta?.last_row_id || null }, 200);
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, id: res.meta?.last_row_id || null, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
@@ -1934,15 +2108,19 @@ var worker_default = {
           status, balance, inputStatus, idNum
         ).run();
 
-        await recalcStockReservationByKey(env, wh, programName, gimmickName, week);
-        return jsonWithCors({ ok: true, success: true, id: idNum }, 200);
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, id: idNum, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
     }
 
     // =========================================================================
-    // DEP. STOCK DAILY API (UNIQUE REGION + WEEK + PROGRAM + GIMMICK)
+    // DEP. STOCK DAILY API (UNIQUE REGION + WEEK + PROGRAM + GIMMICK + AUTO SYNC)
     // =========================================================================
     const isSyncDsdApi = cleanPath === "/api/sync/dep_stock_daily" || cleanPath === "/api/sync/dep-stock-daily";
     const isDsdApi = cleanPath === "/api/dep_stock_daily" || cleanPath === "/api/dep-stock-daily";
@@ -1997,7 +2175,13 @@ var worker_default = {
             inserted += batch.length;
           }
         }
-        return jsonWithCors({ ok: true, success: true, inserted }, 200);
+
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, inserted, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
@@ -2070,8 +2254,12 @@ var worker_default = {
           status, String(r.leader_name ?? "").trim()
         ).run();
 
-        await recalcWeeklyFromDaily(env, wh, week, programName, gimmickName);
-        return jsonWithCors({ ok: true, success: true, id: res.meta?.last_row_id || null }, 200);
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, id: res.meta?.last_row_id || null, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
@@ -2132,8 +2320,27 @@ var worker_default = {
           status, String(r.leader_name ?? "").trim(), idNum
         ).run();
 
-        await recalcWeeklyFromDaily(env, wh, week, programName, gimmickName);
-        return jsonWithCors({ ok: true, success: true, id: idNum }, 200);
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, id: idNum, realizationSync }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    // =========================================================================
+    // MANUAL SYNC REALIZATION DARI PROGRAM DETAIL VIEW -> DAILY/WEEKLY/RESERVATION
+    // =========================================================================
+    if (cleanPath === "/api/stock/sync-realization" && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        const summary = await syncRealizationFromProgramDetail(env);
+        return jsonWithCors({ ok: true, success: true, ...summary }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }

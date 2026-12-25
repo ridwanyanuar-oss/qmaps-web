@@ -276,11 +276,15 @@ async function ensureStockReservationTable(env) {
       status TEXT DEFAULT '',
       balance TEXT DEFAULT '',
       input_status TEXT DEFAULT '',
+      expired_date TEXT DEFAULT '',
       last_week_update REAL DEFAULT 0,
       reservation_date TEXT DEFAULT '',
       updated_at TEXT DEFAULT (datetime('now'))
     )
   `).run();
+  try {
+    await env.DB.prepare(`ALTER TABLE stock_reservation ADD COLUMN expired_date TEXT DEFAULT ''`).run();
+  } catch (_) {}
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_srsv_amo_wh ON stock_reservation(amo, wh)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_srsv_program ON stock_reservation(program_name)`).run();
 }
@@ -1398,7 +1402,7 @@ var worker_default = {
     }
 
     // =========================================================================
-    // STOCK RESERVATION API (CLOUDFLARE D1 + ADD / EDIT / BULK SYNC)
+    // STOCK RESERVATION API (CLOUDFLARE D1 + ADD / EDIT / BULK SYNC + EXPIRED DATE)
     // =========================================================================
     const isSyncStockResApi = cleanPath === "/api/sync/stock_reservation" || cleanPath === "/api/sync/stock-reservation";
     const isStockResApi = cleanPath === "/api/stock_reservation" || cleanPath === "/api/stock-reservation";
@@ -1419,9 +1423,9 @@ var worker_default = {
           INSERT INTO stock_reservation (
             amo, wh, program_name, gimmick_name,
             reservation, open_stock, realization_total, remaining_budget,
-            gap_input, status, balance, input_status,
+            gap_input, status, balance, input_status, expired_date,
             last_week_update, reservation_date, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
         `);
         const BATCH_SIZE = 100;
         let inserted = 0;
@@ -1441,6 +1445,7 @@ var worker_default = {
               String(r.status ?? r.Status ?? "").trim(),
               String(r.balance ?? r.Balance ?? "").trim(),
               String(r.input_status ?? r["Input Status"] ?? "").trim(),
+              String(r.expired_date ?? r["Expired Date"] ?? "").trim(),
               toSalesNumber(r.last_week_update ?? r["Last Week Update"] ?? 0),
               String(r.reservation_date ?? r["Reservation Date"] ?? "").trim()
             )
@@ -1479,9 +1484,9 @@ var worker_default = {
           INSERT INTO stock_reservation (
             amo, wh, program_name, gimmick_name,
             reservation, open_stock, realization_total, remaining_budget,
-            gap_input, status, balance, input_status,
+            gap_input, status, balance, input_status, expired_date,
             last_week_update, reservation_date, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
         `).bind(
           String(r.amo ?? "").trim(),
           String(r.wh ?? "").trim(),
@@ -1495,6 +1500,7 @@ var worker_default = {
           String(r.status ?? "").trim(),
           String(r.balance ?? "").trim(),
           String(r.input_status ?? "").trim(),
+          String(r.expired_date ?? "").trim(),
           toSalesNumber(r.last_week_update),
           String(r.reservation_date ?? "").trim()
         ).run();
@@ -1519,7 +1525,7 @@ var worker_default = {
           UPDATE stock_reservation SET
             amo = ?, wh = ?, program_name = ?, gimmick_name = ?,
             reservation = ?, open_stock = ?, realization_total = ?, remaining_budget = ?,
-            gap_input = ?, status = ?, balance = ?, input_status = ?,
+            gap_input = ?, status = ?, balance = ?, input_status = ?, expired_date = ?,
             last_week_update = ?, reservation_date = ?, updated_at = datetime('now')
           WHERE id = ?
         `).bind(
@@ -1535,6 +1541,7 @@ var worker_default = {
           String(r.status ?? "").trim(),
           String(r.balance ?? "").trim(),
           String(r.input_status ?? "").trim(),
+          String(r.expired_date ?? "").trim(),
           toSalesNumber(r.last_week_update),
           String(r.reservation_date ?? "").trim(),
           idNum

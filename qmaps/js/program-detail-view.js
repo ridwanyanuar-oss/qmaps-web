@@ -7,13 +7,19 @@
   window.__QMAPS_PROGRAM_VIEW_LOADED__ = true;
 
   const API_ENDPOINT = '/api/program_detail';
+  const SYNC_TOKEN = 'QMAPS_SYNC_2027';
   const SD_BATCH_LIMIT = 5000;
   const SD_ROW_HEIGHT = 23;
   let sdHeaders = [];
   let sdLoadedRows = [];
+  let sdLoadedUniqIds = [];
   let sdTotalMatched = 0;
   let sdHasMore = false;
   let sdFilterOptionsLoaded = false;
+
+  let pdEditingUniqId = null;
+  let pdEditingRowIndex = -1;
+  let pdEditInitialSnapshot = '';
 
   function escapeHtml(val) {
     return String(val ?? '')
@@ -146,6 +152,7 @@
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
           <span>Program Detail (program_detail)</span>
           <span id="sdShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
+          <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit</span>
         </div>
         <div class="flex items-center gap-2 ml-auto">
           <span class="text-[10px] font-semibold text-blue-700">※ Data is retrieved upto 5,000 rows. Click "Add Inquiry" if total count is more than 5,000 rows.</span>
@@ -178,9 +185,149 @@
           </table>
         </div>
       </div>
+
+      <!-- Modal Edit Program Detail -->
+      <div id="pdEditModal" onclick="closeProgramDetailEditModal()" class="hidden fixed inset-0 z-[1450] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="w-full max-w-3xl bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+          <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex items-center justify-between shrink-0">
+            <span id="pdEditModalTitle" class="text-[12px] font-extrabold">✏️ Edit Program Detail</span>
+            <button type="button" onclick="closeProgramDetailEditModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button>
+          </div>
+          <div id="pdEditFieldsWrap" class="p-3.5 bg-[#F8FAFC] grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] overflow-y-auto"></div>
+          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-between gap-2 shrink-0">
+            <span class="text-[10px] text-slate-500 font-semibold">Ubah data terlebih dahulu untuk mengaktifkan tombol Save.</span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="closeProgramDetailEditModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
+              <button type="button" id="pdEditSaveBtn" disabled onclick="saveProgramDetailEditModal()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors">💾 Save</button>
+            </div>
+          </div>
+        </div>
+      </div>
     `;
     mainEl.appendChild(sec);
   }
+
+  // =========================================================================
+  // MODAL EDIT HELPERS (DIRTY CHECK: ABU-ABU -> BIRU)
+  // =========================================================================
+  function getPdEditSnapshot() {
+    const inputs = document.querySelectorAll('#pdEditFieldsWrap [data-pd-col]');
+    return JSON.stringify(Array.from(inputs).map((el) => String(el.value ?? '').trim()));
+  }
+
+  function setPdEditSaveEnabled(enabled) {
+    const btn = document.getElementById('pdEditSaveBtn');
+    if (!btn) return;
+    btn.disabled = !enabled;
+    btn.className = enabled
+      ? 'px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors'
+      : 'px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors';
+  }
+
+  window.checkProgramDetailEditDirty = function () {
+    const isDirty = pdEditInitialSnapshot !== '' && getPdEditSnapshot() !== pdEditInitialSnapshot;
+    setPdEditSaveEnabled(isDirty);
+    return isDirty;
+  };
+
+  window.openProgramDetailEditModal = function (rowIndex) {
+    const row = sdLoadedRows[rowIndex];
+    const uniqId = sdLoadedUniqIds[rowIndex];
+    if (!row || !uniqId) {
+      if (typeof showToast === 'function') {
+        showToast('ID baris tidak ditemukan. Pastikan worker.js sudah diperbarui dan di-deploy.', 'warning');
+      }
+      return;
+    }
+
+    pdEditingUniqId = uniqId;
+    pdEditingRowIndex = rowIndex;
+
+    const titleEl = document.getElementById('pdEditModalTitle');
+    if (titleEl) titleEl.textContent = `✏️ Edit Program Detail (#${rowIndex + 1})`;
+
+    const wrap = document.getElementById('pdEditFieldsWrap');
+    if (wrap) {
+      wrap.innerHTML = sdHeaders.map((h, colIdx) => {
+        const val = row[colIdx] ?? '';
+        const isQty = /qty/i.test(String(h));
+        return `
+          <div>
+            <label class="block font-bold text-slate-700 mb-0.5">${escapeHtml(h)}</label>
+            <input type="${isQty ? 'number' : 'text'}" ${isQty ? 'step="any"' : ''}
+              data-pd-col="${colIdx}"
+              value="${escapeHtml(val)}"
+              oninput="checkProgramDetailEditDirty()"
+              onchange="checkProgramDetailEditDirty()"
+              class="w-full px-2 py-1 bg-white border ${isQty ? 'border-sky-400 font-bold' : 'border-slate-300'} rounded-xs text-slate-800" />
+          </div>
+        `;
+      }).join('');
+    }
+
+    pdEditInitialSnapshot = getPdEditSnapshot();
+    setPdEditSaveEnabled(false);
+
+    const modal = document.getElementById('pdEditModal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+  };
+
+  window.closeProgramDetailEditModal = function () {
+    pdEditingUniqId = null;
+    pdEditingRowIndex = -1;
+    pdEditInitialSnapshot = '';
+    setPdEditSaveEnabled(false);
+    const modal = document.getElementById('pdEditModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  };
+
+  window.saveProgramDetailEditModal = async function () {
+    if (!pdEditingUniqId || !window.checkProgramDetailEditDirty()) return;
+
+    const rawRow = [];
+    document.querySelectorAll('#pdEditFieldsWrap [data-pd-col]').forEach((el) => {
+      const idx = Number(el.getAttribute('data-pd-col'));
+      rawRow[idx] = String(el.value ?? '').trim();
+    });
+
+    const editIdx = pdEditingRowIndex;
+    const editId = pdEditingUniqId;
+
+    setPdEditSaveEnabled(false);
+    try {
+      const resp = await fetch(`${API_ENDPOINT}/${encodeURIComponent(editId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${SYNC_TOKEN}`
+        },
+        body: JSON.stringify({ headers: sdHeaders, rawRow })
+      });
+      const res = await resp.json();
+      if (!resp.ok || !res.success) throw new Error(res.message || `HTTP ${resp.status}`);
+
+      if (editIdx >= 0 && sdLoadedRows[editIdx]) {
+        sdLoadedRows[editIdx] = rawRow;
+        window.renderSalesDetailTable();
+      }
+
+      window.closeProgramDetailEditModal();
+      window.dispatchEvent(new CustomEvent('qmaps:stock-reservation-updated'));
+
+      if (typeof showToast === 'function') {
+        showToast('Data Program Detail diperbarui & stok tersinkron otomatis!', 'success');
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Gagal menyimpan: ' + err.message, 'error');
+      window.checkProgramDetailEditDirty();
+    }
+  };
 
   function updateAddInquiryButtonState() {
     const addBtn = document.getElementById('sdAddInquiryBtn');
@@ -239,6 +386,7 @@
 
   window.resetSalesDetailState = function () {
     sdLoadedRows = [];
+    sdLoadedUniqIds = [];
     sdTotalMatched = 0;
     sdHasMore = false;
     sdHeaders = [];
@@ -278,6 +426,7 @@
   window.runSalesDetailInquiry = async function (isAppend = false) {
     if (!isAppend) {
       sdLoadedRows = [];
+      sdLoadedUniqIds = [];
       sdTotalMatched = 0;
       sdHasMore = false;
     }
@@ -332,6 +481,7 @@
       }
 
       const newRows = Array.isArray(res.rows) ? res.rows : [];
+      const newUniqIds = Array.isArray(res.uniqIds) ? res.uniqIds : [];
       const targetLoaded = startOffset + newRows.length;
       sdTotalMatched = Number(res.totalMatched) || targetLoaded;
       sdHasMore = Boolean(res.hasMore);
@@ -358,7 +508,9 @@
         let appended = 0;
         while (appended < newRows.length) {
           const nextSlice = newRows.slice(appended, appended + STEP_CHUNK);
+          const nextIdSlice = newUniqIds.slice(appended, appended + STEP_CHUNK);
           sdLoadedRows = sdLoadedRows.concat(nextSlice);
+          sdLoadedUniqIds = sdLoadedUniqIds.concat(nextIdSlice);
           appended += nextSlice.length;
           window.renderSalesDetailTable();
           updateAddInquiryButtonState();
@@ -425,12 +577,12 @@
         const isLink = /^https?:\/\//i.test(valStr.trim());
         const linkLabel = (headerNorm === 'PDF' || headerNorm === 'GENERATEPDF') ? 'Lihat PDF' : 'Lihat Foto';
         const cellContent = isLink
-          ? `<a href="${escapeHtml(valStr.trim())}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">${linkLabel}</a>`
+          ? `<a href="${escapeHtml(valStr.trim())}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="text-blue-600 underline">${linkLabel}</a>`
           : escapeHtml(valStr || '-');
         cells += `<td style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-200 px-2.5 py-0.5 truncate ${bgClass}" title="${escapeHtml(valStr || '-')}">${cellContent}</td>`;
       }
       html += `
-        <tr style="height:${SD_ROW_HEIGHT}px;" class="hover:bg-[#EBF4FF]">
+        <tr style="height:${SD_ROW_HEIGHT}px;" ondblclick="openProgramDetailEditModal(${i})" class="hover:bg-[#EBF4FF] cursor-pointer" title="Double-click untuk Edit">
           <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-0.5 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${i + 1}</td>
           ${cells}
         </tr>

@@ -20,7 +20,8 @@
     'dswM_open_stock',
     'dswM_weekly_request',
     'dswM_weekly_realization',
-    'dswM_weekly_return'
+    'dswM_weekly_return',
+    'dswM_closing_stock'
   ];
 
   let dswRows = [];
@@ -43,6 +44,7 @@
     { key: 'weekly_remaining', label: 'Weekly Remaining', width: '60px', align: 'right', isNum: true },
     { key: 'weekly_return', label: 'Weekly Return', width: '54px', align: 'right', isNum: true },
     { key: 'weekly_gap', label: 'Weekly Gap', width: '50px', align: 'right', isNum: true },
+    { key: 'closing_stock', label: 'Closing Stock', width: '58px', align: 'right', isNum: true },
     { key: 'status', label: 'Status', width: '70px', align: 'center', badge: 'status' },
     { key: 'balance', label: 'Balance', width: '56px', align: 'center', badge: 'balance' },
     { key: 'input_status', label: 'Input Status', width: '56px', align: 'center', badge: 'balance' }
@@ -283,7 +285,8 @@
               <div><label class="block font-bold text-slate-700 mb-0.5">Stock Opname (Auto)</label><input id="dswM_stock_opname" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /></div>
               <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Remaining (Auto)</label><input id="dswM_weekly_remaining" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /></div>
               <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Gap (Auto)</label><input id="dswM_weekly_gap" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-700" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Status / Balance / Input Status</label><div id="dswM_badges" class="px-2 py-1 bg-white border border-slate-300 rounded-xs text-[10px]">-</div></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Closing Stock (Manual)</label><input id="dswM_closing_stock" type="number" step="any" oninput="validateDswModalState()" onchange="validateDswModalState()" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800" /></div>
+              <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-0.5">Status / Balance / Input Status</label><div id="dswM_badges" class="px-2 py-1 bg-white border border-slate-300 rounded-xs text-[10px]">-</div></div>
             </div>
           </div>
           <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-between gap-2">
@@ -369,7 +372,8 @@
       open_stock: 0,
       weekly_request: 0,
       weekly_realization: 0,
-      weekly_return: 0
+      weekly_return: 0,
+      closing_stock: 0
     };
 
     document.getElementById('dswM_date').value = normDate(def.date);
@@ -382,6 +386,7 @@
     document.getElementById('dswM_weekly_request').value = def.weekly_request ?? 0;
     document.getElementById('dswM_weekly_realization').value = def.weekly_realization ?? 0;
     document.getElementById('dswM_weekly_return').value = def.weekly_return ?? 0;
+    document.getElementById('dswM_closing_stock').value = def.closing_stock ?? 0;
 
     window.syncDswMasterRef(false);
 
@@ -418,7 +423,8 @@
       open_stock: Number(document.getElementById('dswM_open_stock').value || 0),
       weekly_request: Number(document.getElementById('dswM_weekly_request').value || 0),
       weekly_realization: Number(document.getElementById('dswM_weekly_realization').value || 0),
-      weekly_return: Number(document.getElementById('dswM_weekly_return').value || 0)
+      weekly_return: Number(document.getElementById('dswM_weekly_return').value || 0),
+      closing_stock: Number(document.getElementById('dswM_closing_stock').value || 0)
     };
 
     setDswSaveEnabled(false);

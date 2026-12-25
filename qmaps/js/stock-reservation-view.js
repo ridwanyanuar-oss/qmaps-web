@@ -9,26 +9,29 @@
   const API_URL = '/api/stock_reservation';
   const SYNC_TOKEN = 'QMAPS_SYNC_2027';
 
+  const DEFAULT_AMOS = ['Banjarmasin'];
+  const DEFAULT_WHS = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'];
+
   let srsvRows = [];
   let srsvFiltered = [];
   let srsvEditingId = null;
 
   const COLUMNS = [
-    { key: 'amo', label: 'Amo', width: '68px', align: 'left', wrap: true },
+    { key: 'amo', label: 'Amo', width: '66px', align: 'left', wrap: true },
     { key: 'wh', label: 'Wh', width: '78px', align: 'left', wrap: true },
-    { key: 'program_name', label: 'Program Name', width: '135px', align: 'left', wrap: true },
-    { key: 'gimmick_name', label: 'Gimmick Name', width: '125px', align: 'left', wrap: true },
-    { key: 'reservation', label: 'Resevation', width: '58px', align: 'right', isNum: true },
-    { key: 'open_stock', label: 'Open Stock', width: '50px', align: 'right', isNum: true },
-    { key: 'realization_total', label: 'Realization Total', width: '62px', align: 'right', isNum: true },
-    { key: 'remaining_budget', label: 'Remaining Budget', width: '62px', align: 'right', isNum: true },
+    { key: 'program_name', label: 'Program Name', width: '125px', align: 'left', wrap: true },
+    { key: 'gimmick_name', label: 'Gimmick Name', width: '115px', align: 'left', wrap: true },
+    { key: 'reservation', label: 'Resevation', width: '56px', align: 'right', isNum: true },
+    { key: 'open_stock', label: 'Open Stock', width: '48px', align: 'right', isNum: true },
+    { key: 'realization_total', label: 'Realization Total', width: '60px', align: 'right', isNum: true },
+    { key: 'remaining_budget', label: 'Remaining Budget', width: '60px', align: 'right', isNum: true },
     { key: 'gap_input', label: 'Gap Input', width: '46px', align: 'right', isNum: true },
-    { key: 'status', label: 'Status', width: '76px', align: 'center', badge: 'status' },
-    { key: 'balance', label: 'Balance', width: '56px', align: 'center', badge: 'balance' },
-    { key: 'input_status', label: 'Input Status', width: '56px', align: 'center', badge: 'balance' },
-    { key: 'expired_date', label: 'Expired Date', width: '72px', align: 'center', isDate: true },
-    { key: 'last_week_update', label: 'Last Week Update', width: '56px', align: 'right', isNum: true },
-    { key: 'reservation_date', label: 'Reservation Date', width: '72px', align: 'center', isDate: true }
+    { key: 'status', label: 'Status', width: '74px', align: 'center', badge: 'status' },
+    { key: 'balance', label: 'Balance', width: '78px', align: 'center', badge: 'balance' },
+    { key: 'input_status', label: 'Input Status', width: '66px', align: 'center', badge: 'balance' },
+    { key: 'expired_date', label: 'Expired Date', width: '70px', align: 'center', isDate: true },
+    { key: 'last_week_update', label: 'Last Week Update', width: '52px', align: 'right', isNum: true },
+    { key: 'reservation_date', label: 'Reservation Date', width: '70px', align: 'center', isDate: true }
   ];
 
   function esc(val) {
@@ -69,6 +72,28 @@
     html += uniq.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
     sel.innerHTML = html;
     if (prev === '__EMPTY__' || uniq.includes(prev)) sel.value = prev;
+  }
+
+  function populateFormSelect(id, values, selectedVal, placeholderLabel) {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const merged = [...values];
+    if (selectedVal) merged.push(selectedVal);
+    const uniq = Array.from(new Set(merged.map(x => String(x || '').trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b));
+    sel.innerHTML =
+      `<option value="">-- ${esc(placeholderLabel)} --</option>` +
+      uniq.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    sel.value = selectedVal && uniq.includes(selectedVal) ? selectedVal : '';
+  }
+
+  function updateModalGapColor(gapVal) {
+    const el = document.getElementById('srsvF_gap_input');
+    if (!el) return;
+    const isNonZero = Number(gapVal || 0) !== 0;
+    el.classList.toggle('text-rose-600', isNonZero);
+    el.classList.toggle('font-extrabold', isNonZero);
+    el.classList.toggle('text-slate-600', !isNonZero);
   }
 
   function sortStockReservationRows(list) {
@@ -215,8 +240,14 @@
             <button type="button" onclick="closeStockReservationModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button>
           </div>
           <div class="p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] bg-[#F8FAFC] max-h-[75vh] overflow-y-auto">
-            <div><label class="block font-bold text-slate-700 mb-0.5">Amo</label><input id="srsvF_amo" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Banjarmasin" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Wh</label><input id="srsvF_wh" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Batulicin_Wh" /></div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-0.5">Amo</label>
+              <select id="srsvF_amo" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800"></select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-0.5">Wh</label>
+              <select id="srsvF_wh" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800"></select>
+            </div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Program Name</label><input id="srsvF_program_name" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Gimmick Name</label><input id="srsvF_gimmick_name" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Resevation</label><input id="srsvF_reservation" type="number" step="any" oninput="recalcSrsvModalFields()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold" /></div>
@@ -238,7 +269,7 @@
             <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-0.5">Reservation Date</label><input id="srsvF_reservation_date" type="date" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
           </div>
           <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-end gap-2">
-            <button type="button" onclick="closeStockReservationModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Batal</button>
+            <button type="button" onclick="closeStockReservationModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
             <button type="button" id="srsvSaveBtn" onclick="saveStockReservationForm()" class="px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer">💾 Simpan</button>
           </div>
         </div>
@@ -252,15 +283,15 @@
     const u = s.toUpperCase();
     if (type === 'status') {
       if (u.includes('OUT OF STOCK') || u.includes('HABIS')) {
-        return `<span class="px-1.5 py-0.5 rounded-xs bg-rose-100 text-rose-700 border border-rose-300 text-[9px] font-bold">${esc(s)}</span>`;
+        return `<span class="inline-block px-1.5 py-0.5 rounded-xs bg-rose-100 text-rose-700 border border-rose-300 text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
       }
-      return `<span class="px-1.5 py-0.5 rounded-xs bg-emerald-100 text-emerald-700 border border-emerald-300 text-[9px] font-bold">${esc(s)}</span>`;
+      return `<span class="inline-block px-1.5 py-0.5 rounded-xs bg-emerald-100 text-emerald-700 border border-emerald-300 text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
     }
     if (type === 'balance') {
       if (u === 'MATCH') {
-        return `<span class="px-1.5 py-0.5 rounded-xs bg-emerald-100 text-emerald-700 border border-emerald-300 text-[9px] font-bold">${esc(s)}</span>`;
+        return `<span class="inline-block px-1.5 py-0.5 rounded-xs bg-emerald-100 text-emerald-700 border border-emerald-300 text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
       }
-      return `<span class="px-1.5 py-0.5 rounded-xs bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold">${esc(s)}</span>`;
+      return `<span class="inline-block px-1.5 py-0.5 rounded-xs bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
     }
     return esc(s);
   }
@@ -277,6 +308,7 @@
     document.getElementById('srsvF_balance').value = gap === 0 ? 'Match' : 'Need Balance';
     document.getElementById('srsvF_input_status').value =
       gap === 0 ? 'Match' : gap > 0 ? 'Less Input' : 'Over Input';
+    updateModalGapColor(gap);
   };
 
   window.loadStockReservationData = async function (showNotif = false) {
@@ -368,7 +400,10 @@
         const wrapCls = c.wrap
           ? 'whitespace-normal break-words leading-tight'
           : 'whitespace-nowrap';
-        return `<td class="border-r border-slate-200 px-1.5 py-1 text-${c.align} align-middle ${wrapCls}" title="${esc(raw ?? '-')}">${content}</td>`;
+        const gapCls = (c.key === 'gap_input' && (Number(raw) || 0) !== 0)
+          ? 'text-rose-600 font-extrabold'
+          : '';
+        return `<td class="border-r border-slate-200 px-1 py-1 text-${c.align} align-middle ${wrapCls} ${gapCls}" title="${esc(raw ?? '-')}">${content}</td>`;
       }).join('');
       return `
         <tr ondblclick="openStockReservationModal(${Number(row.id)})" class="${idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/80 cursor-pointer" title="Double-click untuk edit">
@@ -405,11 +440,17 @@
       reservation_date: new Date().toISOString().slice(0, 10)
     };
 
+    populateFormSelect('srsvF_amo', [...DEFAULT_AMOS, ...srsvRows.map(r => r.amo)], defaults.amo, 'Pilih Amo');
+    populateFormSelect('srsvF_wh', [...DEFAULT_WHS, ...srsvRows.map(r => r.wh)], defaults.wh, 'Pilih Wh');
+
     COLUMNS.forEach(c => {
+      if (c.key === 'amo' || c.key === 'wh') return;
       const el = document.getElementById(`srsvF_${c.key}`);
       if (!el) return;
       el.value = c.isDate ? normalizeDateVal(defaults[c.key]) : (defaults[c.key] ?? '');
     });
+
+    updateModalGapColor(defaults.gap_input);
 
     if (modal) {
       modal.classList.remove('hidden');
@@ -431,6 +472,11 @@
       const val = document.getElementById(`srsvF_${c.key}`)?.value ?? '';
       payload[c.key] = c.isNum ? (Number(val) || 0) : String(val).trim();
     });
+
+    if (!payload.amo || !payload.wh) {
+      if (typeof showToast === 'function') showToast('Amo dan Wh wajib dipilih.', 'warning');
+      return;
+    }
 
     if (!payload.program_name || !payload.gimmick_name) {
       if (typeof showToast === 'function') showToast('Program Name dan Gimmick Name wajib diisi.', 'warning');
@@ -498,7 +544,8 @@
     const bodyRows = srsvFiltered.map((r, i) => {
       const tds = COLUMNS.map(c => {
         const v = c.isNum ? fmtNum(r[c.key]) : esc(r[c.key] || '-');
-        return `<td style="text-align:${c.align};">${v}</td>`;
+        const styleExtra = (c.key === 'gap_input' && (Number(r[c.key]) || 0) !== 0) ? 'color:#e11d48;font-weight:bold;' : '';
+        return `<td style="text-align:${c.align};${styleExtra}">${v}</td>`;
       }).join('');
       return `<tr><td style="text-align:center;">${i + 1}</td>${tds}</tr>`;
     }).join('');

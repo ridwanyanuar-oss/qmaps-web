@@ -20,6 +20,8 @@
   let cfStatusMsg = 'Masukkan kredensial Cloudflare di tab CF Config.';
   let cfLoading = false;
   let cfTableCounts = {};
+  let cfTableSizes = {};
+
   const CF_TABLE_SOURCES = {
     customers: 'Cloudflare D1 • /api/customers & /api/sync/customers',
     program_detail: 'Cloudflare D1 • /api/program_detail & /api/sync/program_detail',
@@ -40,6 +42,17 @@
     org_settings: { label: 'Config / Akses', cls: 'bg-purple-100 text-purple-800 border-purple-200' },
     studio_config: { label: 'Config / Studio', cls: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200' },
     _cf_KV: { label: 'Sistem / Metadata', cls: 'bg-slate-200 text-slate-700 border-slate-300' }
+  };
+
+  const CF_TABLE_RELATIONS = {
+    customers: 'Q-Maps Map Outlet, Check-in, Callsheet 81 Kolom, Bulk Update',
+    product_detail: 'Product Mnt., Mapping Brand, Sales Detail View (FACTORY / FAM)',
+    program_detail: 'Report MNT. > Program Detail View ([SMSRA003M1])',
+    sales_detail: 'Report MNT. > Sales Detail View (terpisah dari program_detail)',
+    org_users: 'Login, Face Descriptor, GPS Tracking SR, Org Chart & Tabel User',
+    org_settings: 'Manajemen Hak Akses / Permissions Map per Jabatan & User',
+    studio_config: 'Global State Q-Maps Master Studio (hanya NIK 20210005)',
+    _cf_KV: 'Internal Cloudflare D1 (tidak direferensikan langsung oleh UI)'
   };
 
   // Formula SQL State
@@ -204,6 +217,15 @@ ORDER BY wh ASC, position ASC, nik ASC;`
     return [...loadCustomFormulas(), ...DEFAULT_FORMULAS];
   }
 
+  function formatBytesSafe(bytes) {
+    if (bytes === undefined || bytes === null || isNaN(Number(bytes))) return '—';
+    const b = Number(bytes);
+    if (typeof Q.formatBytes === 'function') return Q.formatBytes(b);
+    if (b < 1024) return `${b} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+    return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
   // Worker.js Quick Edit State
   let wkCode = '// Klik "Load from GitHub" atau "Load from CF" untuk membuka worker.js\n';
   let wkOrigCode = wkCode;
@@ -255,17 +277,41 @@ ORDER BY wh ASC, position ASC, nik ASC;`
     return json;
   }
 
-  async function cfFetchTableCounts(names) {
+  async function cfFetchTableCountsAndSizes(names) {
     if (!cfCfg.accountId || !cfCfg.dbId || !Array.isArray(names) || !names.length) return;
+    const basePath = `/accounts/${encodeURIComponent(cfCfg.accountId)}/d1/database/${encodeURIComponent(cfCfg.dbId)}/query`;
+
     await Promise.allSettled(names.map(async (name) => {
       const safe = String(name).replace(/"/g, '""');
-      const data = await cfFetch(
-        `/accounts/${encodeURIComponent(cfCfg.accountId)}/d1/database/${encodeURIComponent(cfCfg.dbId)}/query`,
-        'POST',
-        { sql: `SELECT COUNT(*) AS cnt FROM "${safe}";` }
-      );
-      const cnt = data.result?.[0]?.results?.[0]?.cnt;
+
+      // 1. Hitung jumlah baris
+      const countData = await cfFetch(basePath, 'POST', {
+        sql: `SELECT COUNT(*) AS cnt FROM "${safe}";`
+      });
+      const cnt = countData.result?.[0]?.results?.[0]?.cnt;
       if (cnt !== undefined) cfTableCounts[name] = Number(cnt);
+
+      // 2. Estimasi ukuran tabel dari jumlah byte semua kolom
+      try {
+        const infoData = await cfFetch(basePath, 'POST', {
+          sql: `PRAGMA table_info("${safe}");`
+        });
+        const colsInfo = infoData.result?.[0]?.results || [];
+        if (colsInfo.length > 0) {
+          const sumExpr = colsInfo
+            .map(c => `COALESCE(LENGTH(CAST("${String(c.name).replace(/"/g, '""')}" AS TEXT)), 0)`)
+            .join(' + ');
+          const sizeData = await cfFetch(basePath, 'POST', {
+            sql: `SELECT COALESCE(SUM(${sumExpr}), 0) AS total_bytes FROM "${safe}";`
+          });
+          const totalBytes = sizeData.result?.[0]?.results?.[0]?.total_bytes;
+          if (totalBytes !== undefined) cfTableSizes[name] = Number(totalBytes);
+        } else {
+          cfTableSizes[name] = null;
+        }
+      } catch (_) {
+        cfTableSizes[name] = null;
+      }
     }));
     Q.renderContent();
   }
@@ -284,7 +330,7 @@ ORDER BY wh ASC, position ASC, nik ASC;`
       cfStatusMsg = `✓ Query sukses: ${cfResult.length} baris dikembalikan.`;
       Q.notify(cfStatusMsg, 'success');
       if (/sqlite_master/i.test(cfSql) && cfResult.length > 0 && 'name' in cfResult[0]) {
-        cfFetchTableCounts(cfResult.map(r => r.name).filter(Boolean));
+        cfFetchTableCountsAndSizes(cfResult.map(r => r.name).filter(Boolean));
       }
     } catch (e) {
       cfResult = null;
@@ -626,6 +672,9 @@ ORDER BY wh ASC, position ASC, nik ASC;`
     const activeTblTotal = activeTblName && cfTableCounts[activeTblName] !== undefined
       ? cfTableCounts[activeTblName].toLocaleString('id-ID')
       : null;
+    const activeTblSize = activeTblName && cfTableSizes[activeTblName] !== undefined && cfTableSizes[activeTblName] !== null
+      ? formatBytesSafe(cfTableSizes[activeTblName])
+      : null;
     const activeTblSource = activeTblName
       ? (CF_TABLE_SOURCES[activeTblName] || `Cloudflare D1 • DB ${String(cfCfg.dbId || '').slice(0, 8)}...`)
       : '';
@@ -645,14 +694,15 @@ ORDER BY wh ASC, position ASC, nik ASC;`
           <div class="flex items-center gap-2">
             <span class="font-bold text-slate-800">Tabel: <code class="text-[#1a73e8]">${esc(activeTblName)}</code></span>
             <span class="px-2 py-0.5 rounded-full bg-[#1a73e8] text-white text-[10px] font-bold">Total: ${activeTblTotal ?? cfResult.length} baris</span>
+            ${activeTblSize ? `<span class="px-2 py-0.5 rounded-full bg-slate-700 text-white text-[10px] font-bold">Est: ${esc(activeTblSize)}</span>` : ''}
           </div>
           <span class="text-[10.5px] font-mono text-slate-600">Source: ${esc(activeTblSource)}</span>
         </div>` : ''}
-        <div class="overflow-auto border border-slate-200 rounded max-h-72">
+        <div class="overflow-auto border border-slate-200 rounded max-h-80">
           ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono">
-            <thead><tr class="bg-slate-100">
+            <thead><tr class="bg-slate-100 sticky top-0">
               ${isTableList
-                ? '<th class="p-2 border border-slate-200 text-left">name (Total Data)</th><th class="p-2 border border-slate-200 text-left">Kategori Data</th><th class="p-2 border border-slate-200 text-left">Source Data / Endpoint</th>'
+                ? '<th class="p-2 border border-slate-200 text-left">name (Total Data)</th><th class="p-2 border border-slate-200 text-left">Kategori Data</th><th class="p-2 border border-slate-200 text-right">Ukuran (Est.)</th><th class="p-2 border border-slate-200 text-left">Relation dengan QMAPS</th><th class="p-2 border border-slate-200 text-left">Source Data / Endpoint</th>'
                 : cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}
             </tr></thead>
             <tbody>
@@ -661,9 +711,12 @@ ORDER BY wh ASC, position ASC, nik ASC;`
                   return `<tr>${cols.map(c => `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`).join('')}</tr>`;
                 }
                 const cat = CF_TABLE_CATEGORIES[r.name] || { label: 'Lainnya', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+                const rel = CF_TABLE_RELATIONS[r.name] || '—';
+                const sizeVal = cfTableSizes[r.name];
+                const sizeText = sizeVal === undefined ? 'menghitung...' : (sizeVal === null ? '—' : formatBytesSafe(sizeVal));
                 return `
                 <tr class="hover:bg-[#e8f0fe]/60">
-                  <td class="p-1.5 border border-slate-200">
+                  <td class="p-1.5 border border-slate-200 whitespace-nowrap">
                     <button type="button" data-table="${esc(r.name)}" onclick="window.__cfOpenTable(this.dataset.table)" class="w-full text-left px-1.5 py-0.5 rounded text-[#1a73e8] hover:underline font-bold cursor-pointer flex items-center justify-between gap-2">
                       <span class="flex items-center gap-2"><span>${esc(r.name)}</span>
                         <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">${cfTableCounts[r.name] !== undefined ? `${cfTableCounts[r.name].toLocaleString('id-ID')} rows` : 'menghitung...'}</span>
@@ -674,7 +727,9 @@ ORDER BY wh ASC, position ASC, nik ASC;`
                   <td class="p-2 border border-slate-200 whitespace-nowrap">
                     <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${cat.cls}">${esc(cat.label)}</span>
                   </td>
-                  <td class="p-2 border border-slate-200 text-[10.5px] text-slate-500">${esc(CF_TABLE_SOURCES[r.name] || `Cloudflare D1 • DB ${String(cfCfg.dbId || '').slice(0, 8)}...`)}</td>
+                  <td class="p-2 border border-slate-200 text-right whitespace-nowrap text-[10.5px] font-semibold text-slate-700">${esc(sizeText)}</td>
+                  <td class="p-2 border border-slate-200 text-[10.5px] font-sans text-slate-700">${esc(rel)}</td>
+                  <td class="p-2 border border-slate-200 text-[10.5px] text-slate-500 whitespace-nowrap">${esc(CF_TABLE_SOURCES[r.name] || `Cloudflare D1 • DB ${String(cfCfg.dbId || '').slice(0, 8)}...`)}</td>
                 </tr>`;
               }).join('')}
             </tbody>

@@ -1,17 +1,17 @@
-const CACHE_NAME = 'qmaps-portal-v202612241523';
+const CACHE_NAME = 'qmaps-portal-v202612250534';
 
 const CORE_ASSETS = [
   './',
   'index.html',
-  'css/tailwind.min.css?v=202612241523',
-  'css/qmaps-theme.css?v=202612241523',
-  'js/login-fx.js?v=202612241523',
-  'js/dashboard-shell.js?v=202612241523',
-  'js/org-system.js?v=202612241523',
-  'js/org-system-styles.js?v=202612241523',
-  'js/org-chart-view.js?v=202612241523',
-  'js/spatial-gis.js?v=202612241523',
-  'js/earth-intro.js?v=202612241523',
+  'css/tailwind.min.css?v=202612250534',
+  'css/qmaps-theme.css?v=202612250534',
+  'js/login-fx.js?v=202612250534',
+  'js/dashboard-shell.js?v=202612250534',
+  'js/org-system.js?v=202612250534',
+  'js/org-system-styles.js?v=202612250534',
+  'js/org-chart-view.js?v=202612250534',
+  'js/spatial-gis.js?v=202612250534',
+  'js/earth-intro.js?v=202612250534',
   'qmapsportal.png',
   'logo-ktng.png',
   'assets/holo-click.mp3',

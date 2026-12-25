@@ -923,6 +923,7 @@ var worker_default = {
             s.prod_code AS "Prod. Code",
             s.batch_no AS "Batch No.",
             s.prod_name AS "Prod. Name",
+            COALESCE(NULLIF(TRIM(p.prod_name), ''), s.prod_name, '') AS "Brand",
             COALESCE(p.factory, '') AS "FACTORY",
             COALESCE(p.fam, '') AS "FAM",
             s.virtual_customer AS "Virtual Customer",

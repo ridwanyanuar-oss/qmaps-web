@@ -494,19 +494,19 @@
       if (endD && dt > endD) return false;
       return true;
     }).sort((a, b) => {
-      // 1. Wh (A–Z)
-      const whCmp = String(a.wh || '').localeCompare(String(b.wh || ''), 'id', { sensitivity: 'base' });
-      if (whCmp !== 0) return whCmp;
-
-      // 2. Status (A–Z) -> Available otomatis di atas Out Of Stock
-      const statusCmp = String(a.status || '').localeCompare(String(b.status || ''), 'id', { sensitivity: 'base' });
-      if (statusCmp !== 0) return statusCmp;
-
-      // 3. Week terbaru / terbesar dulu (Z–A / descending numeric)
+      // 1. PRIORITAS UTAMA: Week terbaru / terbesar selalu paling atas (52, 51, 50, ...)
       const wkDiff = (Number(b.week) || 0) - (Number(a.week) || 0);
       if (wkDiff !== 0) return wkDiff;
 
-      // Tie-breaker: tanggal terbaru lalu id terbaru
+      // 2. Di dalam Week yang sama, urut Wh (A–Z)
+      const whCmp = String(a.wh || '').localeCompare(String(b.wh || ''), 'id', { sensitivity: 'base' });
+      if (whCmp !== 0) return whCmp;
+
+      // 3. Di dalam Wh yang sama, urut Status (A–Z) -> Available dulu baru Out Of Stock
+      const statusCmp = String(a.status || '').localeCompare(String(b.status || ''), 'id', { sensitivity: 'base' });
+      if (statusCmp !== 0) return statusCmp;
+
+      // 4. Tie-breaker: tanggal terbaru lalu id terbaru
       const dateCmp = normDate(b.date).localeCompare(normDate(a.date));
       if (dateCmp !== 0) return dateCmp;
 

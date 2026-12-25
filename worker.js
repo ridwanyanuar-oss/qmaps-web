@@ -4,6 +4,8 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // worker.js
 var __defProp2 = Object.defineProperty;
 var __name2 = /* @__PURE__ */ __name((target, value) => __defProp2(target, "name", { value, configurable: true }), "__name");
+var __defProp22 = Object.defineProperty;
+var __name22 = /* @__PURE__ */ __name2((target, value) => __defProp22(target, "name", { value, configurable: true }), "__name");
 var DEFAULT_CALLSHEET_81_HEADERS = [
   "Id",
   "Customer",
@@ -87,6 +89,31 @@ var DEFAULT_CALLSHEET_81_HEADERS = [
   "OTP_Kirim",
   "OTP_Balasan"
 ];
+var SALES_DETAIL_HEADERS = [
+  "No",
+  "Org. Code",
+  "Org. Name",
+  "From W/H",
+  "Ws. Name",
+  "Region",
+  "Sales Man",
+  "Sales Man Name",
+  "Sales Date",
+  "Sales Time",
+  "Customer Code",
+  "Customer Name",
+  "Channel(High)",
+  "Channel(Mid)",
+  "Channel(Low)",
+  "Prod. Code",
+  "Batch No.",
+  "Prod. Name",
+  "Virtual Customer",
+  "Virtual Customer Name",
+  "Remark",
+  "Sales Qty.",
+  "Sales Price"
+];
 var CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -103,6 +130,7 @@ function jsonWithCors(data, status = 200) {
 }
 __name(jsonWithCors, "jsonWithCors");
 __name2(jsonWithCors, "jsonWithCors");
+__name22(jsonWithCors, "jsonWithCors");
 function isAuthorizedAdmin(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const expected = env && env.ADMIN_API_TOKEN ? String(env.ADMIN_API_TOKEN).trim() : "QMAPS_SYNC_2027";
@@ -110,6 +138,7 @@ function isAuthorizedAdmin(request, env) {
 }
 __name(isAuthorizedAdmin, "isAuthorizedAdmin");
 __name2(isAuthorizedAdmin, "isAuthorizedAdmin");
+__name22(isAuthorizedAdmin, "isAuthorizedAdmin");
 async function ensureProductsTable(env) {
   if (!env || !env.DB) {
     throw new Error("Binding D1 (env.DB) tidak tersedia.");
@@ -131,6 +160,7 @@ async function ensureProductsTable(env) {
 }
 __name(ensureProductsTable, "ensureProductsTable");
 __name2(ensureProductsTable, "ensureProductsTable");
+__name22(ensureProductsTable, "ensureProductsTable");
 async function ensureSalesDetailTable(env) {
   if (!env || !env.DB) {
     throw new Error("Binding D1 (env.DB) tidak tersedia.");
@@ -172,6 +202,7 @@ async function ensureSalesDetailTable(env) {
 }
 __name(ensureSalesDetailTable, "ensureSalesDetailTable");
 __name2(ensureSalesDetailTable, "ensureSalesDetailTable");
+__name22(ensureSalesDetailTable, "ensureSalesDetailTable");
 function normSalesDate(val) {
   const s = String(val || "").trim().split(" ")[0];
   const ymd = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
@@ -188,6 +219,58 @@ function normSalesDate(val) {
 }
 __name(normSalesDate, "normSalesDate");
 __name2(normSalesDate, "normSalesDate");
+__name22(normSalesDate, "normSalesDate");
+function normalizeKeyName(k) {
+  return String(k || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+__name(normalizeKeyName, "normalizeKeyName");
+function normalizeSalesRowObj(raw) {
+  if (Array.isArray(raw)) {
+    const obj = {};
+    for (let i = 0; i < SALES_DETAIL_HEADERS.length; i++) {
+      obj[SALES_DETAIL_HEADERS[i]] = raw[i] ?? "";
+    }
+    return obj;
+  }
+  if (raw && typeof raw === "object") {
+    return raw;
+  }
+  return {};
+}
+__name(normalizeSalesRowObj, "normalizeSalesRowObj");
+function buildNormalizedKeyMap(obj) {
+  const map = {};
+  for (const k of Object.keys(obj)) {
+    const nk = normalizeKeyName(k);
+    if (nk && map[nk] === undefined) {
+      map[nk] = obj[k];
+    }
+  }
+  return map;
+}
+__name(buildNormalizedKeyMap, "buildNormalizedKeyMap");
+function pickSalesField(rawObj, normMap, candidates, fallback = "") {
+  for (let i = 0; i < candidates.length; i++) {
+    const key = candidates[i];
+    if (rawObj[key] !== undefined && rawObj[key] !== null && rawObj[key] !== "") {
+      return rawObj[key];
+    }
+    const nk = normalizeKeyName(key);
+    if (normMap[nk] !== undefined && normMap[nk] !== null && normMap[nk] !== "") {
+      return normMap[nk];
+    }
+  }
+  return fallback;
+}
+__name(pickSalesField, "pickSalesField");
+function toSalesNumber(val) {
+  if (val === undefined || val === null || val === "") return 0;
+  if (typeof val === "number") return Number.isFinite(val) ? val : 0;
+  const cleaned = String(val).trim().replace(/,/g, "");
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : 0;
+}
+__name(toSalesNumber, "toSalesNumber");
 function mapProductRowToQmaps(r) {
   return {
     "Prod. Code": r.prod_code || "",
@@ -203,6 +286,7 @@ function mapProductRowToQmaps(r) {
 }
 __name(mapProductRowToQmaps, "mapProductRowToQmaps");
 __name2(mapProductRowToQmaps, "mapProductRowToQmaps");
+__name22(mapProductRowToQmaps, "mapProductRowToQmaps");
 async function getAllOrgUsers(request, env) {
   if (!env || !env.DB) {
     throw new Error("Binding D1 (env.DB) tidak tersedia.");
@@ -254,6 +338,7 @@ async function getAllOrgUsers(request, env) {
 }
 __name(getAllOrgUsers, "getAllOrgUsers");
 __name2(getAllOrgUsers, "getAllOrgUsers");
+__name22(getAllOrgUsers, "getAllOrgUsers");
 var worker_default = {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -787,6 +872,68 @@ var worker_default = {
         const rows = Array.isArray(body.rows) ? body.rows : [];
         const replaceYm = String(body.replace_ym || "").trim();
         const replaceRange = Array.isArray(body.replace_range) ? body.replace_range : null;
+
+        if (rows.length === 0) {
+          if (replaceYm) {
+            await env.DB.prepare("DELETE FROM sales_detail WHERE sales_ym = ?").bind(replaceYm).run();
+          } else if (replaceRange && replaceRange.length === 2 && replaceRange[0] && replaceRange[1]) {
+            await env.DB.prepare(
+              "DELETE FROM sales_detail WHERE sales_date >= ? AND sales_date <= ?"
+            ).bind(String(replaceRange[0]).trim(), String(replaceRange[1]).trim()).run();
+          }
+          return jsonWithCors({ ok: true, success: true, inserted: 0, valid_rows: 0 }, 200);
+        }
+
+        const firstObj = normalizeSalesRowObj(rows[0]);
+        const receivedKeys = Object.keys(firstObj);
+        const preparedRows = rows.map((raw) => {
+          const r = normalizeSalesRowObj(raw);
+          const nm = buildNormalizedKeyMap(r);
+          const dt = normSalesDate(pickSalesField(r, nm, ["Sales Date", "sales_date", "Date"]));
+          const prodCode = String(pickSalesField(r, nm, ["Prod. Code", "prod_code", "Product Code"])).trim();
+          const custCode = String(pickSalesField(r, nm, ["Customer Code", "customer_code", "Cust Code"])).trim();
+          return {
+            row_no: String(pickSalesField(r, nm, ["No", "row_no", "No."])).trim(),
+            org_code: String(pickSalesField(r, nm, ["Org. Code", "org_code"])).trim(),
+            org_name: String(pickSalesField(r, nm, ["Org. Name", "org_name"])).trim(),
+            from_wh: String(pickSalesField(r, nm, ["From W/H", "from_wh", "From WH"])).trim(),
+            ws_name: String(pickSalesField(r, nm, ["Ws. Name", "ws_name", "WH", "Warehouse"])).trim(),
+            region: String(pickSalesField(r, nm, ["Region", "region", "REG"])).trim(),
+            sales_man: String(pickSalesField(r, nm, ["Sales Man", "sales_man", "Salesman"])).trim(),
+            sales_man_name: String(pickSalesField(r, nm, ["Sales Man Name", "sales_man_name"])).trim(),
+            sales_date: dt.iso,
+            sales_ym: dt.ym,
+            sales_time: String(pickSalesField(r, nm, ["Sales Time", "sales_time"])).trim(),
+            customer_code: custCode,
+            customer_name: String(pickSalesField(r, nm, ["Customer Name", "customer_name", "Company"])).trim(),
+            channel_high: String(pickSalesField(r, nm, ["Channel(High)", "channel_high"])).trim(),
+            channel_mid: String(pickSalesField(r, nm, ["Channel(Mid)", "channel_mid", "CH"])).trim(),
+            channel_low: String(pickSalesField(r, nm, ["Channel(Low)", "channel_low"])).trim(),
+            prod_code: prodCode,
+            batch_no: String(pickSalesField(r, nm, ["Batch No.", "batch_no", "Batch No"])).trim(),
+            prod_name: String(pickSalesField(r, nm, ["Prod. Name", "prod_name", "Brand"])).trim(),
+            virtual_customer: String(pickSalesField(r, nm, ["Virtual Customer", "virtual_customer"])).trim(),
+            virtual_customer_name: String(pickSalesField(r, nm, ["Virtual Customer Name", "virtual_customer_name"])).trim(),
+            remark: String(pickSalesField(r, nm, ["Remark", "remark"])).trim(),
+            sales_qty: toSalesNumber(pickSalesField(r, nm, ["Sales Qty.", "sales_qty", "Sales Qty"], 0)),
+            sales_price: toSalesNumber(pickSalesField(r, nm, ["Sales Price", "sales_price"], 0))
+          };
+        });
+
+        const validRows = preparedRows.filter(
+          (p) => p.prod_code !== "" || p.sales_date !== "" || p.customer_code !== ""
+        ).length;
+
+        if (validRows === 0) {
+          return jsonWithCors({
+            ok: false,
+            success: false,
+            error: "Semua baris terbaca kosong (prod_code, sales_date, dan customer_code kosong). Cek format JSON yang dikirim.",
+            received_keys: receivedKeys,
+            sample_row: firstObj
+          }, 400);
+        }
+
         if (replaceYm) {
           await env.DB.prepare("DELETE FROM sales_detail WHERE sales_ym = ?").bind(replaceYm).run();
         } else if (replaceRange && replaceRange.length === 2 && replaceRange[0] && replaceRange[1]) {
@@ -794,9 +941,7 @@ var worker_default = {
             "DELETE FROM sales_detail WHERE sales_date >= ? AND sales_date <= ?"
           ).bind(String(replaceRange[0]).trim(), String(replaceRange[1]).trim()).run();
         }
-        if (rows.length === 0) {
-          return jsonWithCors({ ok: true, success: true, inserted: 0 }, 200);
-        }
+
         const insertStmt = env.DB.prepare(`
           INSERT INTO sales_detail (
             row_no, org_code, org_name, from_wh, ws_name, region,
@@ -808,41 +953,44 @@ var worker_default = {
         `);
         const BATCH_SIZE = 100;
         let inserted = 0;
-        for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-          const chunk = rows.slice(i, i + BATCH_SIZE);
-          const stmts = chunk.map((r) => {
-            const dt = normSalesDate(r["Sales Date"] ?? r.sales_date);
-            return insertStmt.bind(
-              String(r["No"] ?? r.row_no ?? ""),
-              String(r["Org. Code"] ?? r.org_code ?? ""),
-              String(r["Org. Name"] ?? r.org_name ?? ""),
-              String(r["From W/H"] ?? r.from_wh ?? ""),
-              String(r["Ws. Name"] ?? r.ws_name ?? ""),
-              String(r["Region"] ?? r.region ?? ""),
-              String(r["Sales Man"] ?? r.sales_man ?? ""),
-              String(r["Sales Man Name"] ?? r.sales_man_name ?? ""),
-              dt.iso,
-              dt.ym,
-              String(r["Sales Time"] ?? r.sales_time ?? ""),
-              String(r["Customer Code"] ?? r.customer_code ?? ""),
-              String(r["Customer Name"] ?? r.customer_name ?? ""),
-              String(r["Channel(High)"] ?? r.channel_high ?? ""),
-              String(r["Channel(Mid)"] ?? r.channel_mid ?? ""),
-              String(r["Channel(Low)"] ?? r.channel_low ?? ""),
-              String(r["Prod. Code"] ?? r.prod_code ?? ""),
-              String(r["Batch No."] ?? r.batch_no ?? ""),
-              String(r["Prod. Name"] ?? r.prod_name ?? ""),
-              String(r["Virtual Customer"] ?? r.virtual_customer ?? ""),
-              String(r["Virtual Customer Name"] ?? r.virtual_customer_name ?? ""),
-              String(r["Remark"] ?? r.remark ?? ""),
-              Number(r["Sales Qty."] ?? r.sales_qty ?? 0) || 0,
-              Number(r["Sales Price"] ?? r.sales_price ?? 0) || 0
-            );
-          });
+        for (let i = 0; i < preparedRows.length; i += BATCH_SIZE) {
+          const chunk = preparedRows.slice(i, i + BATCH_SIZE);
+          const stmts = chunk.map((r) => insertStmt.bind(
+            r.row_no,
+            r.org_code,
+            r.org_name,
+            r.from_wh,
+            r.ws_name,
+            r.region,
+            r.sales_man,
+            r.sales_man_name,
+            r.sales_date,
+            r.sales_ym,
+            r.sales_time,
+            r.customer_code,
+            r.customer_name,
+            r.channel_high,
+            r.channel_mid,
+            r.channel_low,
+            r.prod_code,
+            r.batch_no,
+            r.prod_name,
+            r.virtual_customer,
+            r.virtual_customer_name,
+            r.remark,
+            r.sales_qty,
+            r.sales_price
+          ));
           await env.DB.batch(stmts);
           inserted += chunk.length;
         }
-        return jsonWithCors({ ok: true, success: true, inserted }, 200);
+        return jsonWithCors({
+          ok: true,
+          success: true,
+          inserted,
+          valid_rows: validRows,
+          received_keys: receivedKeys
+        }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, error: err.message }, 500);
       }

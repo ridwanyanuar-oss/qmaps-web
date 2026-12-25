@@ -257,6 +257,35 @@ async function ensureProgramDetailTable(env) {
 }
 __name(ensureProgramDetailTable, "ensureProgramDetailTable");
 
+async function ensureStockReservationTable(env) {
+  if (!env || !env.DB) {
+    throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  }
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS stock_reservation (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      amo TEXT DEFAULT '',
+      wh TEXT DEFAULT '',
+      program_name TEXT DEFAULT '',
+      gimmick_name TEXT DEFAULT '',
+      reservation REAL DEFAULT 0,
+      open_stock REAL DEFAULT 0,
+      realization_total REAL DEFAULT 0,
+      remaining_budget REAL DEFAULT 0,
+      gap_input REAL DEFAULT 0,
+      status TEXT DEFAULT '',
+      balance TEXT DEFAULT '',
+      input_status TEXT DEFAULT '',
+      last_week_update REAL DEFAULT 0,
+      reservation_date TEXT DEFAULT '',
+      updated_at TEXT DEFAULT (datetime('now'))
+    )
+  `).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_srsv_amo_wh ON stock_reservation(amo, wh)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_srsv_program ON stock_reservation(program_name)`).run();
+}
+__name(ensureStockReservationTable, "ensureStockReservationTable");
+
 function normSalesDate(val) {
   const s = String(val || "").trim().split(" ")[0];
   const ymd = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
@@ -1365,6 +1394,154 @@ var worker_default = {
         });
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, headers: [], rows: [], totalMatched: 0, hasMore: false, warning: err.message }, 500);
+      }
+    }
+
+    // =========================================================================
+    // STOCK RESERVATION API (CLOUDFLARE D1 + ADD / EDIT / BULK SYNC)
+    // =========================================================================
+    const isSyncStockResApi = cleanPath === "/api/sync/stock_reservation" || cleanPath === "/api/sync/stock-reservation";
+    const isStockResApi = cleanPath === "/api/stock_reservation" || cleanPath === "/api/stock-reservation";
+    const isStockResItemApi = cleanPath.startsWith("/api/stock_reservation/") || cleanPath.startsWith("/api/stock-reservation/");
+
+    if (isSyncStockResApi && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureStockReservationTable(env);
+        const body = await request.json();
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+        if (body.replace_all === true) {
+          await env.DB.prepare("DELETE FROM stock_reservation").run();
+        }
+        const stmt = env.DB.prepare(`
+          INSERT INTO stock_reservation (
+            amo, wh, program_name, gimmick_name,
+            reservation, open_stock, realization_total, remaining_budget,
+            gap_input, status, balance, input_status,
+            last_week_update, reservation_date, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        `);
+        const BATCH_SIZE = 100;
+        let inserted = 0;
+        for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+          const chunk = rows.slice(i, i + BATCH_SIZE);
+          const batch = chunk.map((r) =>
+            stmt.bind(
+              String(r.amo ?? r.Amo ?? "").trim(),
+              String(r.wh ?? r.Wh ?? "").trim(),
+              String(r.program_name ?? r["Program Name"] ?? "").trim(),
+              String(r.gimmick_name ?? r["Gimmick Name"] ?? "").trim(),
+              toSalesNumber(r.reservation ?? r.Resevation ?? r.Reservation ?? 0),
+              toSalesNumber(r.open_stock ?? r["Open Stock"] ?? 0),
+              toSalesNumber(r.realization_total ?? r["Realization Total"] ?? 0),
+              toSalesNumber(r.remaining_budget ?? r["Remaining Budget"] ?? 0),
+              toSalesNumber(r.gap_input ?? r["Gap Input"] ?? 0),
+              String(r.status ?? r.Status ?? "").trim(),
+              String(r.balance ?? r.Balance ?? "").trim(),
+              String(r.input_status ?? r["Input Status"] ?? "").trim(),
+              toSalesNumber(r.last_week_update ?? r["Last Week Update"] ?? 0),
+              String(r.reservation_date ?? r["Reservation Date"] ?? "").trim()
+            )
+          );
+          if (batch.length > 0) {
+            await env.DB.batch(batch);
+            inserted += batch.length;
+          }
+        }
+        return jsonWithCors({ ok: true, success: true, inserted }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isStockResApi && request.method === "GET") {
+      try {
+        await ensureStockReservationTable(env);
+        const { results } = await env.DB.prepare(
+          "SELECT * FROM stock_reservation ORDER BY id ASC"
+        ).all();
+        return jsonWithCors({ ok: true, success: true, rows: results || [] }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isStockResApi && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureStockReservationTable(env);
+        const r = await request.json();
+        const res = await env.DB.prepare(`
+          INSERT INTO stock_reservation (
+            amo, wh, program_name, gimmick_name,
+            reservation, open_stock, realization_total, remaining_budget,
+            gap_input, status, balance, input_status,
+            last_week_update, reservation_date, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        `).bind(
+          String(r.amo ?? "").trim(),
+          String(r.wh ?? "").trim(),
+          String(r.program_name ?? "").trim(),
+          String(r.gimmick_name ?? "").trim(),
+          toSalesNumber(r.reservation),
+          toSalesNumber(r.open_stock),
+          toSalesNumber(r.realization_total),
+          toSalesNumber(r.remaining_budget),
+          toSalesNumber(r.gap_input),
+          String(r.status ?? "").trim(),
+          String(r.balance ?? "").trim(),
+          String(r.input_status ?? "").trim(),
+          toSalesNumber(r.last_week_update),
+          String(r.reservation_date ?? "").trim()
+        ).run();
+        return jsonWithCors({ ok: true, success: true, id: res.meta?.last_row_id || null }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isStockResItemApi && request.method === "PUT") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureStockReservationTable(env);
+        const idNum = Number(cleanPath.replace(/^\/api\/(stock_reservation|stock-reservation)\//, "").trim());
+        if (!idNum) {
+          return jsonWithCors({ ok: false, success: false, message: "ID tidak valid." }, 400);
+        }
+        const r = await request.json();
+        await env.DB.prepare(`
+          UPDATE stock_reservation SET
+            amo = ?, wh = ?, program_name = ?, gimmick_name = ?,
+            reservation = ?, open_stock = ?, realization_total = ?, remaining_budget = ?,
+            gap_input = ?, status = ?, balance = ?, input_status = ?,
+            last_week_update = ?, reservation_date = ?, updated_at = datetime('now')
+          WHERE id = ?
+        `).bind(
+          String(r.amo ?? "").trim(),
+          String(r.wh ?? "").trim(),
+          String(r.program_name ?? "").trim(),
+          String(r.gimmick_name ?? "").trim(),
+          toSalesNumber(r.reservation),
+          toSalesNumber(r.open_stock),
+          toSalesNumber(r.realization_total),
+          toSalesNumber(r.remaining_budget),
+          toSalesNumber(r.gap_input),
+          String(r.status ?? "").trim(),
+          String(r.balance ?? "").trim(),
+          String(r.input_status ?? "").trim(),
+          toSalesNumber(r.last_week_update),
+          String(r.reservation_date ?? "").trim(),
+          idNum
+        ).run();
+        return jsonWithCors({ ok: true, success: true, id: idNum }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
     }
 

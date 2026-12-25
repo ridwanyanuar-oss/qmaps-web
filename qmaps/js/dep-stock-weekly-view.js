@@ -18,9 +18,6 @@
     'dswM_program_name',
     'dswM_gimmick_name',
     'dswM_open_stock',
-    'dswM_weekly_request',
-    'dswM_weekly_realization',
-    'dswM_weekly_return',
     'dswM_closing_stock'
   ];
 
@@ -46,8 +43,8 @@
     { key: 'weekly_gap', label: 'Weekly Gap', width: '50px', align: 'right', isNum: true },
     { key: 'closing_stock', label: 'Closing Stock', width: '58px', align: 'right', isNum: true },
     { key: 'status', label: 'Status', width: '70px', align: 'center', badge: 'status' },
-    { key: 'balance', label: 'Balance', width: '56px', align: 'center', badge: 'balance' },
-    { key: 'input_status', label: 'Input Status', width: '56px', align: 'center', badge: 'balance' }
+    { key: 'balance', label: 'Balance', width: '74px', align: 'center', badge: 'balance' },
+    { key: 'input_status', label: 'Input Status', width: '66px', align: 'center', badge: 'balance' }
   ];
 
   function esc(v) {
@@ -124,7 +121,7 @@
     const isNonZero = (Number(gapVal) || 0) !== 0;
     el.classList.toggle('text-rose-600', isNonZero);
     el.classList.toggle('font-extrabold', isNonZero);
-    el.classList.toggle('text-slate-700', !isNonZero);
+    el.classList.toggle('text-slate-600', !isNonZero);
   }
 
   function getDswFormSnapshot() {
@@ -197,10 +194,10 @@
     const u = s.toUpperCase();
     if (type === 'status') {
       const ok = u.includes('AVAILABLE') || u.includes('BALANCE') || u.includes('MATCH');
-      return `<span class="px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-rose-100 text-rose-700 border-rose-300'} border text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
+      return `<span class="inline-block px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-rose-100 text-rose-700 border-rose-300'} border text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
     }
     const ok = u === 'MATCH';
-    return `<span class="px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-amber-100 text-amber-800 border-amber-300'} border text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
+    return `<span class="inline-block px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-amber-100 text-amber-800 border-amber-300'} border text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
   }
 
   function injectSection() {
@@ -282,15 +279,15 @@
               <div><label class="block font-bold text-slate-700 mb-0.5">Wh <span class="text-rose-600">*</span></label><input id="dswM_wh" list="dswListWh" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold" /><datalist id="dswListWh"></datalist></div>
               <div><label class="block font-bold text-slate-700 mb-0.5">Program Name <span class="text-rose-600">*</span></label><input id="dswM_program_name" list="dswListProg" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dswListProg"></datalist></div>
               <div><label class="block font-bold text-slate-700 mb-0.5">Gimmick Name <span class="text-rose-600">*</span></label><input id="dswM_gimmick_name" list="dswListGim" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dswListGim"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Open Stock (Default: Remaining Budget)</label><input id="dswM_open_stock" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 bg-white border border-sky-400 rounded-xs font-bold" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Request</label><input id="dswM_weekly_request" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Realization</label><input id="dswM_weekly_realization" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Return</label><input id="dswM_weekly_return" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Stock Opname (Auto)</label><input id="dswM_stock_opname" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Remaining (Auto)</label><input id="dswM_weekly_remaining" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Gap (Auto)</label><input id="dswM_weekly_gap" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-700" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Open Stock</label><input id="dswM_open_stock" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 bg-white border border-sky-400 rounded-xs font-bold" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Request (Auto Daily)</label><input id="dswM_weekly_request" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Realization (Auto Program)</label><input id="dswM_weekly_realization" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Return (Auto Daily)</label><input id="dswM_weekly_return" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Stock Opname (Auto)</label><input id="dswM_stock_opname" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Remaining (Auto)</label><input id="dswM_weekly_remaining" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Gap (Auto)</label><input id="dswM_weekly_gap" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
               <div><label class="block font-bold text-slate-700 mb-0.5">Closing Stock (Manual)</label><input id="dswM_closing_stock" type="number" step="any" oninput="validateDswModalState()" onchange="validateDswModalState()" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800" /></div>
-              <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-0.5">Status / Balance / Input Status</label><div id="dswM_badges" class="px-2 py-1 bg-white border border-slate-300 rounded-xs text-[10px]">-</div></div>
+              <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-0.5">Status / Balance / Input Status (Auto)</label><div id="dswM_badges" class="px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-[10px]">-</div></div>
             </div>
           </div>
           <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-between gap-2">
@@ -335,17 +332,24 @@
     const req = Number(document.getElementById('dswM_weekly_request')?.value || 0);
     const real = Number(document.getElementById('dswM_weekly_realization')?.value || 0);
     const ret = Number(document.getElementById('dswM_weekly_return')?.value || 0);
-    const opname = open - real + ret;
-    const rem = req - real - ret;
-    const gap = req - (real + rem + ret);
-    const st = opname > 0 ? 'Available' : 'Out Of Stock';
-    const bal = gap === 0 ? 'Match' : 'Unmatch';
+
+    const opname = (open - req) + ret;
+    const rem = req - real;
+    const gap = ret === 0
+      ? (req - (real + rem + ret))
+      : (ret - rem);
+
+    const st = (opname + rem) > 0 ? 'Available' : 'Out Of Stock';
+    const bal = gap === 0 ? 'Match' : 'Need Balance';
+    const inpSt = gap === 0 ? 'Match' : (gap < 0 ? 'Less Input' : 'Over Input');
+
     document.getElementById('dswM_stock_opname').value = opname;
     document.getElementById('dswM_weekly_remaining').value = rem;
     document.getElementById('dswM_weekly_gap').value = gap;
     updateDswModalGapColor(gap);
+
     const bEl = document.getElementById('dswM_badges');
-    if (bEl) bEl.innerHTML = `${badgeHtml(st, 'status')} ${badgeHtml(bal, 'balance')} ${badgeHtml(bal, 'balance')}`;
+    if (bEl) bEl.innerHTML = `${badgeHtml(st, 'status')} ${badgeHtml(bal, 'balance')} ${badgeHtml(inpSt, 'balance')}`;
   };
 
   window.openDswModal = function (id) {
@@ -425,9 +429,6 @@
       program_name: document.getElementById('dswM_program_name').value.trim(),
       gimmick_name: document.getElementById('dswM_gimmick_name').value.trim(),
       open_stock: Number(document.getElementById('dswM_open_stock').value || 0),
-      weekly_request: Number(document.getElementById('dswM_weekly_request').value || 0),
-      weekly_realization: Number(document.getElementById('dswM_weekly_realization').value || 0),
-      weekly_return: Number(document.getElementById('dswM_weekly_return').value || 0),
       closing_stock: Number(document.getElementById('dswM_closing_stock').value || 0)
     };
 

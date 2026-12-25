@@ -498,18 +498,17 @@
       const whCmp = String(a.wh || '').localeCompare(String(b.wh || ''), 'id', { sensitivity: 'base' });
       if (whCmp !== 0) return whCmp;
 
-      // 2. Date terbaru dulu
-      const dateCmp = normDate(b.date).localeCompare(normDate(a.date));
-      if (dateCmp !== 0) return dateCmp;
+      // 2. Status (A–Z) -> Available otomatis di atas Out Of Stock
+      const statusCmp = String(a.status || '').localeCompare(String(b.status || ''), 'id', { sensitivity: 'base' });
+      if (statusCmp !== 0) return statusCmp;
 
-      // 3. Week terbaru / terbesar dulu
+      // 3. Week terbaru / terbesar dulu (Z–A / descending numeric)
       const wkDiff = (Number(b.week) || 0) - (Number(a.week) || 0);
       if (wkDiff !== 0) return wkDiff;
 
-      // 4. Status Available dulu
-      const aAvail = String(a.status || '').trim().toUpperCase() === 'AVAILABLE' ? 0 : 1;
-      const bAvail = String(b.status || '').trim().toUpperCase() === 'AVAILABLE' ? 0 : 1;
-      if (aAvail !== bAvail) return aAvail - bAvail;
+      // Tie-breaker: tanggal terbaru lalu id terbaru
+      const dateCmp = normDate(b.date).localeCompare(normDate(a.date));
+      if (dateCmp !== 0) return dateCmp;
 
       return (Number(b.id) || 0) - (Number(a.id) || 0);
     });

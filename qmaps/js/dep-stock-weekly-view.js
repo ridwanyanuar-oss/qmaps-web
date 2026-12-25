@@ -10,10 +10,24 @@
   const RES_API_URL = '/api/stock_reservation';
   const SYNC_TOKEN = 'QMAPS_SYNC_2027';
 
+  const EDITABLE_IDS = [
+    'dswM_date',
+    'dswM_week',
+    'dswM_amo',
+    'dswM_wh',
+    'dswM_program_name',
+    'dswM_gimmick_name',
+    'dswM_open_stock',
+    'dswM_weekly_request',
+    'dswM_weekly_realization',
+    'dswM_weekly_return'
+  ];
+
   let dswRows = [];
   let dswFiltered = [];
   let dswMasterRef = [];
   let dswEditingId = null;
+  let dswInitialSnapshot = '';
 
   const COLUMNS = [
     { key: 'date', label: 'DATE', width: '74px', align: 'center' },
@@ -37,7 +51,15 @@
   function esc(v) {
     return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function fmtNum(v) { return (Number(v) || 0).toLocaleString('id-ID'); }
+
+  function normKey(v) {
+    return String(v || '').trim().toUpperCase();
+  }
+
+  function fmtNum(v) {
+    return (Number(v) || 0).toLocaleString('id-ID');
+  }
+
   function normDate(v) {
     const s = String(v || '').trim().split(' ')[0];
     if (!s || s === '-') return '';
@@ -46,6 +68,107 @@
     if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
     return s;
   }
+
+  function makeUniqueKey(wh, week, prog, gim) {
+    return `${normKey(wh)}||${String(week || '').trim()}||${normKey(prog)}||${normKey(gim)}`;
+  }
+
+  function getCurrentWeekNumber() {
+    const nums = dswRows.map(r => Number(r.week) || 0).filter(n => n > 0);
+    return nums.length ? Math.max(...nums) : 1;
+  }
+
+  function getMissingAvailableFromMaster(weekNum) {
+    const wk = String(weekNum || '').trim();
+    const existingKeys = new Set(
+      dswRows.map(r => makeUniqueKey(r.wh, r.week, r.program_name, r.gimmick_name))
+    );
+    return dswMasterRef.filter(m => {
+      const isAvail = normKey(m.status) === 'AVAILABLE' || (Number(m.remaining_budget) || 0) > 0;
+      if (!isAvail) return false;
+      const k = makeUniqueKey(m.wh, wk, m.program_name, m.gimmick_name);
+      return !existingKeys.has(k);
+    });
+  }
+
+  function updateAddStockButtonVisibility() {
+    const btn = document.getElementById('dswAddStockBtn');
+    if (!btn) return;
+
+    const currentWeek = getCurrentWeekNumber();
+    const weekRows = dswRows.filter(r => String(r.week || '').trim() === String(currentWeek));
+    const hasOpenStockInCurrentWeek = weekRows.some(r => (Number(r.open_stock) || 0) > 0);
+    const missingAvailable = getMissingAvailableFromMaster(currentWeek);
+
+    const shouldShow = !hasOpenStockInCurrentWeek || missingAvailable.length > 0;
+    btn.classList.toggle('hidden', !shouldShow);
+
+    if (shouldShow) {
+      if (missingAvailable.length > 0) {
+        btn.title = `Ada ${missingAvailable.length} item Available di Stock Reservation yang belum muncul di Week ${currentWeek}`;
+      } else {
+        btn.title = `Belum ada Open Stock aktif di Week ${currentWeek}`;
+      }
+    }
+  }
+
+  function updateDswModalGapColor(gapVal) {
+    const el = document.getElementById('dswM_weekly_gap');
+    if (!el) return;
+    const isNonZero = (Number(gapVal) || 0) !== 0;
+    el.classList.toggle('text-rose-600', isNonZero);
+    el.classList.toggle('font-extrabold', isNonZero);
+    el.classList.toggle('text-slate-700', !isNonZero);
+  }
+
+  function getDswFormSnapshot() {
+    const snap = {};
+    EDITABLE_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      snap[id] = el ? String(el.value ?? '').trim() : '';
+    });
+    return JSON.stringify(snap);
+  }
+
+  function setDswSaveEnabled(enabled) {
+    const btn = document.getElementById('dswSaveBtn');
+    if (!btn) return;
+    btn.disabled = !enabled;
+    btn.className = enabled
+      ? 'px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors'
+      : 'px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors';
+  }
+
+  window.validateDswModalState = function () {
+    const wh = String(document.getElementById('dswM_wh')?.value || '').trim();
+    const wk = String(document.getElementById('dswM_week')?.value || '').trim();
+    const prog = String(document.getElementById('dswM_program_name')?.value || '').trim();
+    const gim = String(document.getElementById('dswM_gimmick_name')?.value || '').trim();
+
+    const requiredOk = Boolean(wh && wk && Number(wk) > 0 && prog && gim);
+    const isDirty = dswInitialSnapshot !== '' && getDswFormSnapshot() !== dswInitialSnapshot;
+
+    const targetKey = makeUniqueKey(wh, wk, prog, gim);
+    const duplicate = requiredOk && dswRows.find(r =>
+      makeUniqueKey(r.wh, r.week, r.program_name, r.gimmick_name) === targetKey &&
+      Number(r.id) !== Number(dswEditingId || -1)
+    );
+
+    const dupWarn = document.getElementById('dswDupWarning');
+    if (dupWarn) {
+      if (duplicate) {
+        dupWarn.classList.remove('hidden');
+        dupWarn.textContent = `⚠️ Duplikat: ${wh} | Week ${wk} | ${prog} | ${gim} sudah ada (baris #${duplicate.id}).`;
+      } else {
+        dupWarn.classList.add('hidden');
+        dupWarn.textContent = '';
+      }
+    }
+
+    const canSave = requiredOk && isDirty && !duplicate;
+    setDswSaveEnabled(canSave);
+    return canSave;
+  };
 
   function populateSelect(id, values, mode = 'asc') {
     const sel = document.getElementById(id);
@@ -68,10 +191,10 @@
     const u = s.toUpperCase();
     if (type === 'status') {
       const ok = u.includes('AVAILABLE') || u.includes('BALANCE') || u.includes('MATCH');
-      return `<span class="px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-rose-100 text-rose-700 border-rose-300'} border text-[9px] font-bold">${esc(s)}</span>`;
+      return `<span class="px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-rose-100 text-rose-700 border-rose-300'} border text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
     }
     const ok = u === 'MATCH';
-    return `<span class="px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-amber-100 text-amber-800 border-amber-300'} border text-[9px] font-bold">${esc(s)}</span>`;
+    return `<span class="px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-amber-100 text-amber-800 border-amber-300'} border text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
   }
 
   function injectSection() {
@@ -85,7 +208,7 @@
         <span class="text-[11px] font-extrabold text-[#2B547E]">📅 Dep. Stock Weekly (Cloudflare D1)</span>
         <div class="flex items-center gap-1.5 flex-wrap">
           <button type="button" onclick="loadDepStockWeeklyData(true)" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs cursor-pointer">🔍 Inquiry</button>
-          <button type="button" onclick="openDswModal(null)" class="px-2.5 py-1 bg-[#0284C7] hover:bg-sky-700 text-white border border-sky-700 text-[10px] font-bold rounded-xs cursor-pointer">+ Add Stock</button>
+          <button type="button" id="dswAddStockBtn" onclick="openDswModal(null)" class="hidden px-2.5 py-1 bg-[#0284C7] hover:bg-sky-700 text-white border border-sky-700 text-[10px] font-bold rounded-xs cursor-pointer">+ Add Stock</button>
           <button type="button" onclick="exportDepStockWeeklyExcel()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
           <button type="button" onclick="printDepStockWeeklyPdf()" class="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Pdf / Print</button>
           <button type="button" onclick="switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
@@ -111,7 +234,7 @@
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
           <span>Dep. Stock Weekly</span>
           <span id="dswCountLabel" class="font-semibold text-slate-600">(0 rows)</span>
-          <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit • Urut: terbaru paling atas</span>
+          <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit</span>
         </div>
         <div id="dswKpiWrap" class="flex items-center gap-2 text-[10px] font-bold"></div>
       </div>
@@ -145,26 +268,30 @@
           </div>
           <div class="p-3.5 bg-[#F8FAFC] space-y-2.5 max-h-[75vh] overflow-y-auto text-[11px]">
             <div id="dswRefBanner" class="hidden px-2.5 py-1.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-900 font-semibold text-[10px]"></div>
+            <div id="dswDupWarning" class="hidden px-2.5 py-1.5 rounded-xs bg-rose-50 border border-rose-300 text-rose-700 font-bold text-[10px]"></div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div><label class="block font-bold text-slate-700 mb-0.5">Date</label><input id="dswM_date" type="date" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Week</label><input id="dswM_week" type="number" min="1" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Contoh: 1" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Amo</label><input id="dswM_amo" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Wh</label><input id="dswM_wh" list="dswListWh" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold" /><datalist id="dswListWh"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Program Name</label><input id="dswM_program_name" list="dswListProg" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dswListProg"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Gimmick Name</label><input id="dswM_gimmick_name" list="dswListGim" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dswListGim"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Open Stock (Default: Remaining Budget)</label><input id="dswM_open_stock" type="number" step="any" oninput="recalcDswModal()" class="w-full px-2 py-1 bg-white border border-sky-400 rounded-xs font-bold" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Request</label><input id="dswM_weekly_request" type="number" step="any" oninput="recalcDswModal()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Realization</label><input id="dswM_weekly_realization" type="number" step="any" oninput="recalcDswModal()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Return</label><input id="dswM_weekly_return" type="number" step="any" oninput="recalcDswModal()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Date</label><input id="dswM_date" type="date" oninput="validateDswModalState()" onchange="validateDswModalState()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Week <span class="text-rose-600">*</span></label><input id="dswM_week" type="number" min="1" oninput="validateDswModalState()" onchange="validateDswModalState()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold" placeholder="Contoh: 52" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Amo</label><input id="dswM_amo" type="text" oninput="validateDswModalState()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Wh <span class="text-rose-600">*</span></label><input id="dswM_wh" list="dswListWh" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold" /><datalist id="dswListWh"></datalist></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Program Name <span class="text-rose-600">*</span></label><input id="dswM_program_name" list="dswListProg" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dswListProg"></datalist></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Gimmick Name <span class="text-rose-600">*</span></label><input id="dswM_gimmick_name" list="dswListGim" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dswListGim"></datalist></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Open Stock (Default: Remaining Budget)</label><input id="dswM_open_stock" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 bg-white border border-sky-400 rounded-xs font-bold" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Request</label><input id="dswM_weekly_request" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Realization</label><input id="dswM_weekly_realization" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Return</label><input id="dswM_weekly_return" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
               <div><label class="block font-bold text-slate-700 mb-0.5">Stock Opname (Auto)</label><input id="dswM_stock_opname" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /></div>
               <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Remaining (Auto)</label><input id="dswM_weekly_remaining" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Gap (Auto)</label><input id="dswM_weekly_gap" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Gap (Auto)</label><input id="dswM_weekly_gap" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-700" /></div>
               <div><label class="block font-bold text-slate-700 mb-0.5">Status / Balance / Input Status</label><div id="dswM_badges" class="px-2 py-1 bg-white border border-slate-300 rounded-xs text-[10px]">-</div></div>
             </div>
           </div>
-          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-end gap-2">
-            <button type="button" onclick="closeDswModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Batal</button>
-            <button type="button" id="dswSaveBtn" onclick="saveDswForm()" class="px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer">💾 Simpan</button>
+          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-between gap-2">
+            <span class="text-[10px] text-slate-500 font-semibold"><span class="text-rose-600 font-bold">*</span> Wajib diisi &amp; ada perubahan data sebelum Save</span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="closeDswModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
+              <button type="button" id="dswSaveBtn" disabled onclick="saveDswForm()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors">💾 Save</button>
+            </div>
           </div>
         </div>
       </div>
@@ -173,14 +300,14 @@
   }
 
   window.syncDswMasterRef = function (autoFillOpen = false) {
-    const wh = String(document.getElementById('dswM_wh')?.value || '').trim().toUpperCase();
-    const prog = String(document.getElementById('dswM_program_name')?.value || '').trim().toUpperCase();
-    const gim = String(document.getElementById('dswM_gimmick_name')?.value || '').trim().toUpperCase();
+    const wh = normKey(document.getElementById('dswM_wh')?.value);
+    const prog = normKey(document.getElementById('dswM_program_name')?.value);
+    const gim = normKey(document.getElementById('dswM_gimmick_name')?.value);
     const banner = document.getElementById('dswRefBanner');
     const match = dswMasterRef.find(r =>
-      String(r.wh || '').trim().toUpperCase() === wh &&
-      String(r.program_name || '').trim().toUpperCase() === prog &&
-      String(r.gimmick_name || '').trim().toUpperCase() === gim
+      normKey(r.wh) === wh &&
+      normKey(r.program_name) === prog &&
+      normKey(r.gimmick_name) === gim
     );
     if (match && banner) {
       banner.classList.remove('hidden');
@@ -193,6 +320,7 @@
       banner.classList.add('hidden');
     }
     window.recalcDswModal();
+    window.validateDswModalState();
   };
 
   window.recalcDswModal = function () {
@@ -208,6 +336,7 @@
     document.getElementById('dswM_stock_opname').value = opname;
     document.getElementById('dswM_weekly_remaining').value = rem;
     document.getElementById('dswM_weekly_gap').value = gap;
+    updateDswModalGapColor(gap);
     const bEl = document.getElementById('dswM_badges');
     if (bEl) bEl.innerHTML = `${badgeHtml(st, 'status')} ${badgeHtml(bal, 'balance')} ${badgeHtml(bal, 'balance')}`;
   };
@@ -217,18 +346,22 @@
     const row = dswEditingId ? dswRows.find(r => Number(r.id) === Number(dswEditingId)) : null;
     document.getElementById('dswModalTitle').textContent = row ? `✏️ Edit Dep. Stock Weekly #${row.id}` : '+ Add Dep. Stock Weekly';
 
+    const currentWeek = getCurrentWeekNumber();
+    const missingAvail = !row ? getMissingAvailableFromMaster(currentWeek) : [];
+    const sourceForList = missingAvail.length > 0 ? missingAvail : dswMasterRef;
+
     const fillList = (idEl, arr) => {
       const dl = document.getElementById(idEl);
       if (!dl) return;
       dl.innerHTML = Array.from(new Set(arr.filter(Boolean))).sort().map(v => `<option value="${esc(v)}"></option>`).join('');
     };
-    fillList('dswListWh', dswMasterRef.map(r => r.wh));
-    fillList('dswListProg', dswMasterRef.map(r => r.program_name));
-    fillList('dswListGim', dswMasterRef.map(r => r.gimmick_name));
+    fillList('dswListWh', sourceForList.map(r => r.wh));
+    fillList('dswListProg', sourceForList.map(r => r.program_name));
+    fillList('dswListGim', sourceForList.map(r => r.gimmick_name));
 
     const def = row || {
       date: new Date().toISOString().slice(0, 10),
-      week: Math.max(1, ...dswRows.map(x => Number(x.week) || 0)),
+      week: currentWeek,
       amo: 'Banjarmasin',
       wh: '',
       program_name: '',
@@ -238,6 +371,7 @@
       weekly_realization: 0,
       weekly_return: 0
     };
+
     document.getElementById('dswM_date').value = normDate(def.date);
     document.getElementById('dswM_week').value = def.week ?? '';
     document.getElementById('dswM_amo').value = def.amo ?? '';
@@ -248,18 +382,32 @@
     document.getElementById('dswM_weekly_request').value = def.weekly_request ?? 0;
     document.getElementById('dswM_weekly_realization').value = def.weekly_realization ?? 0;
     document.getElementById('dswM_weekly_return').value = def.weekly_return ?? 0;
+
     window.syncDswMasterRef(false);
+
+    // Simpan snapshot awal & pastikan tombol Save selalu abu-abu saat modal baru dibuka
+    dswInitialSnapshot = getDswFormSnapshot();
+    setDswSaveEnabled(false);
 
     const m = document.getElementById('dswModal');
     if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
   };
 
   window.closeDswModal = function () {
+    dswInitialSnapshot = '';
+    setDswSaveEnabled(false);
     const m = document.getElementById('dswModal');
     if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
   };
 
   window.saveDswForm = async function () {
+    if (!window.validateDswModalState()) {
+      if (typeof showToast === 'function') {
+        showToast('Pastikan field wajib terisi, tidak duplikat, dan ada perubahan data sebelum Save.', 'warning');
+      }
+      return;
+    }
+
     const payload = {
       date: document.getElementById('dswM_date').value,
       week: document.getElementById('dswM_week').value,
@@ -272,8 +420,8 @@
       weekly_realization: Number(document.getElementById('dswM_weekly_realization').value || 0),
       weekly_return: Number(document.getElementById('dswM_weekly_return').value || 0)
     };
-    const btn = document.getElementById('dswSaveBtn');
-    if (btn) btn.disabled = true;
+
+    setDswSaveEnabled(false);
     try {
       const resp = await fetch(dswEditingId ? `${API_URL}/${dswEditingId}` : API_URL, {
         method: dswEditingId ? 'PUT' : 'POST',
@@ -283,12 +431,13 @@
       const res = await resp.json();
       if (!resp.ok || !res.success) throw new Error(res.message || `HTTP ${resp.status}`);
       window.closeDswModal();
-      if (typeof showToast === 'function') showToast(dswEditingId ? 'Weekly diperbarui & Stock Reservation tersinkron!' : 'Weekly ditambahkan & Stock Reservation tersinkron!', 'success');
+      if (typeof showToast === 'function') {
+        showToast(dswEditingId ? 'Weekly diperbarui & Stock Reservation tersinkron!' : 'Weekly ditambahkan & Stock Reservation tersinkron!', 'success');
+      }
       await window.loadDepStockWeeklyData(false);
     } catch (err) {
       if (typeof showToast === 'function') showToast(err.message, 'error');
-    } finally {
-      if (btn) btn.disabled = false;
+      window.validateDswModalState();
     }
   };
 
@@ -304,6 +453,8 @@
       const rJson = rResp.ok ? await rResp.json() : { rows: [] };
       dswRows = Array.isArray(wJson.rows) ? wJson.rows : [];
       dswMasterRef = Array.isArray(rJson.rows) ? rJson.rows : [];
+
+      updateAddStockButtonVisibility();
 
       populateSelect('dswF_amo', dswRows.map(r => r.amo));
       populateSelect('dswF_wh', dswRows.map(r => r.wh));
@@ -343,10 +494,23 @@
       if (endD && dt > endD) return false;
       return true;
     }).sort((a, b) => {
-      const cmp = normDate(b.date).localeCompare(normDate(a.date));
-      if (cmp !== 0) return cmp;
-      const wCmp = (Number(a.week) || 0) - (Number(b.week) || 0);
-      if (wCmp !== 0) return wCmp;
+      // 1. Wh (A–Z)
+      const whCmp = String(a.wh || '').localeCompare(String(b.wh || ''), 'id', { sensitivity: 'base' });
+      if (whCmp !== 0) return whCmp;
+
+      // 2. Date terbaru dulu
+      const dateCmp = normDate(b.date).localeCompare(normDate(a.date));
+      if (dateCmp !== 0) return dateCmp;
+
+      // 3. Week terbaru / terbesar dulu
+      const wkDiff = (Number(b.week) || 0) - (Number(a.week) || 0);
+      if (wkDiff !== 0) return wkDiff;
+
+      // 4. Status Available dulu
+      const aAvail = String(a.status || '').trim().toUpperCase() === 'AVAILABLE' ? 0 : 1;
+      const bAvail = String(b.status || '').trim().toUpperCase() === 'AVAILABLE' ? 0 : 1;
+      if (aAvail !== bAvail) return aAvail - bAvail;
+
       return (Number(b.id) || 0) - (Number(a.id) || 0);
     });
 
@@ -379,7 +543,10 @@
           const raw = r[c.key];
           const content = c.badge ? badgeHtml(raw, c.badge) : (c.isNum ? fmtNum(raw) : esc(raw || '-'));
           const wCls = c.wrap ? 'whitespace-normal break-words leading-tight' : 'whitespace-nowrap';
-          return `<td class="border-r border-slate-200 px-1 py-1 text-${c.align} align-middle ${wCls}" title="${esc(raw ?? '-')}">${content}</td>`;
+          const gapCls = (c.key === 'weekly_gap' && (Number(raw) || 0) !== 0)
+            ? 'text-rose-600 font-extrabold'
+            : '';
+          return `<td class="border-r border-slate-200 px-1 py-1 text-${c.align} align-middle ${wCls} ${gapCls}" title="${esc(raw ?? '-')}">${content}</td>`;
         }).join('')}
       </tr>
     `).join('');
@@ -403,7 +570,10 @@
     const win = window.open('', '_blank', 'width=1200,height=800');
     if (!win) return;
     const ths = ['No', ...COLUMNS.map(c => c.label)].map(h => `<th>${esc(h)}</th>`).join('');
-    const trs = dswFiltered.map((r, i) => `<tr><td style="text-align:center;">${i + 1}</td>${COLUMNS.map(c => `<td style="text-align:${c.align};">${c.isNum ? fmtNum(r[c.key]) : esc(r[c.key] || '-')}</td>`).join('')}</tr>`).join('');
+    const trs = dswFiltered.map((r, i) => `<tr><td style="text-align:center;">${i + 1}</td>${COLUMNS.map(c => {
+      const styleExtra = (c.key === 'weekly_gap' && (Number(r[c.key]) || 0) !== 0) ? 'color:#e11d48;font-weight:bold;' : '';
+      return `<td style="text-align:${c.align};${styleExtra}">${c.isNum ? fmtNum(r[c.key]) : esc(r[c.key] || '-')}</td>`;
+    }).join('')}</tr>`).join('');
     win.document.write(`<!doctype html><html><head><title>Dep. Stock Weekly</title><style>@page{size:landscape;margin:8mm;}body{font-family:Arial,sans-serif;font-size:8.5px;}h2{margin:0 0 6px;color:#1E3A5F;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #999;padding:3px 4px;}th{background:#1E3A5F;color:#fff;}tr:nth-child(even) td{background:#f3f6fa;}</style></head><body><h2>Q-MAPS — Dep. Stock Weekly</h2><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table><script>window.onload=()=>window.print();<\/script></body></html>`);
     win.document.close();
   };

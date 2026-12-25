@@ -20,6 +20,7 @@
     renderedCount: 0,
     pageSize: 10000,
     hasQueried: false,
+    isBusy: false,
     lastMetrics: null,
     multiFilters: {
       wh: new Set(),
@@ -139,8 +140,54 @@
     playWakeupSynthFallback();
   }
 
+  // =========================================================================
+  // PENGUNCI INTERAKSI HALAMAN SAAT INQUIRY / ADDITIONAL INQUIRY BERJALAN
+  // =========================================================================
+  function syncAddInquiryBtnState() {
+    const addBtn = document.getElementById('srRepAddInquiryBtn');
+    if (!addBtn) return;
+    const hasMore = srState.hasQueried && srState.loadedCount < srState.filteredRecords.length;
+    addBtn.disabled = srState.isBusy || !hasMore;
+    addBtn.className = (!srState.isBusy && hasMore)
+      ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0'
+      : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
+  }
+
+  function setPageLocked(locked) {
+    srState.isBusy = Boolean(locked);
+    const lockOverlay = document.getElementById('srPageLockOverlay');
+    const sec = document.getElementById('tab-salesreport');
+
+    if (lockOverlay) {
+      lockOverlay.classList.toggle('hidden', !locked);
+    }
+
+    if (!sec) return;
+    const controls = sec.querySelectorAll('button, input, select');
+    controls.forEach(el => {
+      if (locked) {
+        if (!el.hasAttribute('data-prev-disabled')) {
+          el.setAttribute('data-prev-disabled', el.disabled ? '1' : '0');
+        }
+        el.disabled = true;
+      } else {
+        const wasDisabled = el.getAttribute('data-prev-disabled') === '1';
+        el.disabled = wasDisabled;
+        el.removeAttribute('data-prev-disabled');
+      }
+    });
+
+    if (!locked) {
+      syncAddInquiryBtnState();
+      setAssistantPlayButtonEnabled(
+        srState.hasQueried && srState.lastMetrics && srState.lastMetrics.totalRows > 0
+      );
+    }
+  }
+
   function showLoadingOverlay(show) {
     const overlay = document.getElementById('srRepLoadingOverlay');
+    setPageLocked(show);
     if (!overlay) return;
     if (show) {
       overlay.classList.remove('hidden');
@@ -157,7 +204,7 @@
   function setAssistantPlayButtonEnabled(enabled) {
     const btn = document.getElementById('srRepDashToggleBtn');
     if (!btn) return;
-    const isReady = Boolean(enabled);
+    const isReady = Boolean(enabled) && !srState.isBusy;
     btn.disabled = !isReady;
     btn.className = isReady
       ? 'px-2.5 py-0.5 bg-gradient-to-r from-[#2B547E] to-[#0284C7] hover:opacity-95 text-white border border-sky-700 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs transition-all'
@@ -733,6 +780,7 @@
   // TRIGGER KE ANALYTICAL ASSISTANT MODULE (qmaps/js/analytical-assistant.js)
   // =========================================================================
   window.toggleBioSalesDashboard = async function () {
+    if (srState.isBusy) return;
     if (!srState.hasQueried || !srState.lastMetrics || srState.lastMetrics.totalRows === 0) {
       if (typeof showToast === 'function') {
         showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk menampilkan data sebelum menjalankan Analytical Assistant.', 'warning');
@@ -807,6 +855,7 @@
   }
 
   window.toggleSrMultiDropdown = function (filterKey, e) {
+    if (srState.isBusy) return;
     if (e) e.stopPropagation();
     const targetPanel = document.getElementById(`srMsPanel_${filterKey}`);
     const willOpen = targetPanel && targetPanel.classList.contains('hidden');
@@ -847,6 +896,7 @@
   }
 
   window.toggleSrMultiOption = function (filterKey, val, checked) {
+    if (srState.isBusy) return;
     const set = srState.multiFilters[filterKey];
     if (!set) return;
     if (checked) set.add(val);
@@ -855,6 +905,7 @@
   };
 
   window.selectAllSrMulti = function (filterKey, selectAll) {
+    if (srState.isBusy) return;
     const set = srState.multiFilters[filterKey];
     if (!set) return;
     set.clear();
@@ -901,7 +952,7 @@
 
     const section = document.createElement('section');
     section.id = 'tab-salesreport';
-    section.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#F8FAFC]';
+    section.className = 'hidden relative flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#F8FAFC]';
     section.innerHTML = `
       <!-- Action Toolbar Atas -->
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -921,7 +972,7 @@
             class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">
             Excel
           </button>
-          <button type="button" onclick="resetSalesDetailViewState(); switchTab('utama')"
+          <button type="button" onclick="if(!window.__SR_IS_BUSY__) { resetSalesDetailViewState(); switchTab('utama'); }"
             class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">
             Close
           </button>
@@ -1055,6 +1106,9 @@
           </table>
         </div>
       </div>
+
+      <!-- Full-Page Click Blocker saat Inquiry / Additional Inquiry berjalan -->
+      <div id="srPageLockOverlay" class="hidden absolute inset-0 z-[100] bg-slate-900/10 cursor-wait"></div>
     `;
     mainEl.appendChild(section);
     renderTableHeader();
@@ -1136,6 +1190,7 @@
   }
 
   window.onSrVirtualTableScroll = function () {
+    if (srState.isBusy) return;
     const wrap = document.getElementById('srRepTableScrollWrap');
     if (!wrap || !srState.hasQueried) return;
     if (srState.renderedCount >= srState.loadedCount) return;
@@ -1148,7 +1203,6 @@
 
   function updateTableHeaderStatusAndRender(resetScrollTop = true, onDone = null) {
     const showingEl = document.getElementById('srRepShowingLabel');
-    const addBtn = document.getElementById('srRepAddInquiryBtn');
     const scrollWrap = document.getElementById('srRepTableScrollWrap');
 
     const total = srState.filteredRecords.length;
@@ -1158,13 +1212,7 @@
       showingEl.textContent = `(${loaded.toLocaleString('id-ID')} / ${total.toLocaleString('id-ID')} rows loaded)`;
     }
 
-    if (addBtn) {
-      const hasMore = loaded < total;
-      addBtn.disabled = !hasMore;
-      addBtn.className = hasMore
-        ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0'
-        : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
-    }
+    syncAddInquiryBtnState();
 
     if (resetScrollTop && scrollWrap) {
       scrollWrap.scrollTop = 0;
@@ -1382,6 +1430,7 @@
   }
 
   window.preloadMonthOptionsOnDateChange = async function () {
+    if (srState.isBusy) return;
     const rawFrom = (document.getElementById('srRepFilterDateFrom')?.value || '').trim();
     const rawTo = (document.getElementById('srRepFilterDateTo')?.value || '').trim();
     const dateFrom = rawFrom || rawTo;
@@ -1394,6 +1443,7 @@
   };
 
   window.resetSalesDetailViewState = function () {
+    if (srState.isBusy) return;
     if (window.QmapsAnalyticalAssistant) {
       window.QmapsAnalyticalAssistant.setVisible(false, false);
     }
@@ -1450,6 +1500,7 @@
   // EKSEKUSI INQUIRY (WAJIB PILIH PERIODE) & KIRIM METRIK KE ANALYTICAL ASSISTANT
   // =========================================================================
   window.runSalesReportInquiry = async function (appendMore = false) {
+    if (srState.isBusy) return;
     injectSalesReportSection();
     ensureWakeupAudioEl();
     if (window.QmapsAnalyticalAssistant) {
@@ -1470,6 +1521,12 @@
     const dateTo = rawTo || rawFrom;
     syncDynamicBatchSizeByDateRange(dateFrom, dateTo);
 
+    // Tutup dropdown multiselect yang mungkin masih terbuka
+    document.querySelectorAll('[id^="srMsPanel_"]').forEach(p => {
+      p.classList.add('hidden');
+      p.classList.remove('flex');
+    });
+
     // Sembunyikan Prompt Periode dan tampilkan area tabel utama
     document.getElementById('srPeriodPromptBox')?.classList.add('hidden');
     const detailWrap = document.getElementById('srDetailSectionWrap');
@@ -1478,11 +1535,9 @@
       detailWrap.classList.add('flex');
     }
 
-    const inqBtn = document.getElementById('srRepInquiryBtn');
     const inqLbl = document.getElementById('srRepInquiryLabel');
-
+    window.__SR_IS_BUSY__ = true;
     showLoadingOverlay(true);
-    if (inqBtn) inqBtn.disabled = true;
     if (inqLbl) inqLbl.textContent = 'Retrieving...';
     setRetrieveProgress(10, 0, 0, 'Retrieving Sales Detail...');
 
@@ -1492,11 +1547,16 @@
       if (appendMore) {
         const prevLoaded = srState.loadedCount;
         const nextLoaded = Math.min(srState.filteredRecords.length, srState.loadedCount + srState.pageSize);
-        setRetrieveProgress(85, prevLoaded, srState.filteredRecords.length, 'Loading Additional Rows...');
+        setRetrieveProgress(50, prevLoaded, srState.filteredRecords.length, 'Loading Additional Rows...');
+        await new Promise(r => requestAnimationFrame(r));
+
         srState.loadedCount = nextLoaded;
-        setRetrieveProgress(100, nextLoaded, srState.filteredRecords.length, 'Data Retrieved!');
+        setRetrieveProgress(90, nextLoaded, srState.filteredRecords.length, 'Rendering Table...');
+        await new Promise(r => requestAnimationFrame(r));
 
         updateTableHeaderStatusAndRender(false, () => {
+          setRetrieveProgress(100, nextLoaded, srState.filteredRecords.length, 'Data Retrieved!');
+          window.__SR_IS_BUSY__ = false;
           showLoadingOverlay(false);
           requestAnimationFrame(() => playRetrieveDoneWakeup());
         });
@@ -1737,6 +1797,16 @@
         return true;
       });
 
+      // Urutkan agar Sales Date terbaru selalu berada di baris paling atas
+      srState.filteredRecords.sort((a, b) => {
+        const dateA = toIsoDateComparable(a);
+        const dateB = toIsoDateComparable(b);
+        if (dateA === dateB) return 0;
+        if (!dateA) return 1;
+        if (!dateB) return -1;
+        return dateB.localeCompare(dateA);
+      });
+
       renderSalesBioSummaryTable(whBioSummaryAcc, grandBioSummaryAcc, factorySummaryTotals, famSummaryTotals);
 
       const sortedDates = Object.keys(dailyBioMap).sort();
@@ -1873,8 +1943,6 @@
         chList, regionList, whList, allBrandList, famList, regWsList, regNonWsList, whBrandFamList, filterInfo
       };
 
-      setAssistantPlayButtonEnabled(totalMatched > 0);
-
       if (window.QmapsAnalyticalAssistant) {
         window.QmapsAnalyticalAssistant.updateMetrics(srState.lastMetrics);
       }
@@ -1882,19 +1950,23 @@
       srState.loadedCount = initialSliceCount;
 
       updateTableHeaderStatusAndRender(true, () => {
+        window.__SR_IS_BUSY__ = false;
         showLoadingOverlay(false);
         requestAnimationFrame(() => playRetrieveDoneWakeup());
       });
     } catch (err) {
+      window.__SR_IS_BUSY__ = false;
       showLoadingOverlay(false);
       if (typeof showToast === 'function') showToast('Gagal memuat data penjualan: ' + err.message, 'error');
     } finally {
-      if (inqBtn) inqBtn.disabled = false;
+      window.__SR_IS_BUSY__ = false;
+      if (srState.isBusy) showLoadingOverlay(false);
       if (inqLbl) inqLbl.textContent = 'Inquiry';
     }
   };
 
   window.exportSalesReportCsv = function () {
+    if (srState.isBusy) return;
     if (!srState.hasQueried || !srState.filteredRecords.length) {
       if (typeof showToast === 'function') showToast('Pilih periode dan klik Inquiry terlebih dahulu sebelum export Excel.', 'warning');
       return;

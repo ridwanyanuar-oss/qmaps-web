@@ -219,14 +219,14 @@
             <div><label class="block font-bold text-slate-700 mb-0.5">Wh</label><input id="srsvF_wh" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Batulicin_Wh" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Program Name</label><input id="srsvF_program_name" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Gimmick Name</label><input id="srsvF_gimmick_name" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Resevation</label><input id="srsvF_reservation" type="number" step="any" oninput="recalcSrsvModalFields()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Open Stock</label><input id="srsvF_open_stock" type="number" step="any" oninput="recalcSrsvModalFields()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Realization Total</label><input id="srsvF_realization_total" type="number" step="any" oninput="recalcSrsvModalFields()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Remaining Budget</label><input id="srsvF_remaining_budget" type="number" step="any" class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Gap Input</label><input id="srsvF_gap_input" type="number" step="any" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Status</label><input id="srsvF_status" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Out Of Stock / Available" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Balance</label><input id="srsvF_balance" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Match / Unmatch" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Input Status</label><input id="srsvF_input_status" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Match / Gap" /></div>
+            <div><label class="block font-bold text-slate-700 mb-0.5">Resevation</label><input id="srsvF_reservation" type="number" step="any" oninput="recalcSrsvModalFields()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold" /></div>
+            <div><label class="block font-bold text-slate-700 mb-0.5">Open Stock (Auto Weekly)</label><input id="srsvF_open_stock" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+            <div><label class="block font-bold text-slate-700 mb-0.5">Realization Total (Auto Program)</label><input id="srsvF_realization_total" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+            <div><label class="block font-bold text-slate-700 mb-0.5">Remaining Budget (Auto)</label><input id="srsvF_remaining_budget" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+            <div><label class="block font-bold text-slate-700 mb-0.5">Gap Input (Auto)</label><input id="srsvF_gap_input" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+            <div><label class="block font-bold text-slate-700 mb-0.5">Status (Auto)</label><input id="srsvF_status" type="text" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+            <div><label class="block font-bold text-slate-700 mb-0.5">Balance (Auto)</label><input id="srsvF_balance" type="text" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
+            <div><label class="block font-bold text-slate-700 mb-0.5">Input Status (Auto)</label><input id="srsvF_input_status" type="text" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
             <div>
               <label class="block font-bold text-slate-700 mb-0.5">Expired Date</label>
               <div class="flex items-center gap-1">
@@ -234,7 +234,7 @@
                 <button type="button" onclick="document.getElementById('srsvF_expired_date').value=''" title="Kosongkan Expired Date" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xs text-[10px] font-bold cursor-pointer">Clear</button>
               </div>
             </div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Last Week Update</label><input id="srsvF_last_week_update" type="number" step="any" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+            <div><label class="block font-bold text-slate-700 mb-0.5">Last Week Update (Auto)</label><input id="srsvF_last_week_update" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
             <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-0.5">Reservation Date</label><input id="srsvF_reservation_date" type="date" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
           </div>
           <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-end gap-2">
@@ -273,9 +273,10 @@
     const gap = res - (open + real);
     document.getElementById('srsvF_remaining_budget').value = remain;
     document.getElementById('srsvF_gap_input').value = gap;
-    document.getElementById('srsvF_status').value = open <= 0 ? 'Out Of Stock' : 'Available';
-    document.getElementById('srsvF_balance').value = gap === 0 ? 'Match' : 'Unmatch';
-    document.getElementById('srsvF_input_status').value = gap === 0 ? 'Match' : 'Unmatch';
+    document.getElementById('srsvF_status').value = remain > 0 ? 'Available' : 'Out Of Stock';
+    document.getElementById('srsvF_balance').value = gap === 0 ? 'Match' : 'Need Balance';
+    document.getElementById('srsvF_input_status').value =
+      gap === 0 ? 'Match' : gap > 0 ? 'Less Input' : 'Over Input';
   };
 
   window.loadStockReservationData = async function (showNotif = false) {
@@ -396,7 +397,7 @@
       realization_total: 0,
       remaining_budget: 0,
       gap_input: 0,
-      status: 'Available',
+      status: 'Out Of Stock',
       balance: 'Match',
       input_status: 'Match',
       expired_date: '',

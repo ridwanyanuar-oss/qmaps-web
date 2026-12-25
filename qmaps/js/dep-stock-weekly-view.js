@@ -76,8 +76,12 @@
   }
 
   function getCurrentWeekNumber() {
-    const nums = dswRows.map(r => Number(r.week) || 0).filter(n => n > 0);
-    return nums.length ? Math.max(...nums) : 1;
+    const now = new Date();
+    const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
   }
 
   function getMissingAvailableFromMaster(weekNum) {

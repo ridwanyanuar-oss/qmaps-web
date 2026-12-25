@@ -18,7 +18,7 @@
     summaryExportRows: [],
     loadedCount: 0,
     renderedCount: 0,
-    pageSize: 10000,
+    pageSize: 100000,
     hasQueried: false,
     isBusy: false,
     lastMetrics: null,
@@ -66,7 +66,7 @@
         return;
       }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612250646${Date.now()}`;
+      s.src = `js/analytical-assistant.js?v=202612250633${Date.now()}`;
       s.dataset.module = 'analytical-assistant';
       s.onload = () => resolve(true);
       s.onerror = () => resolve(false);
@@ -381,8 +381,7 @@
   }
 
   function syncDynamicBatchSizeByDateRange(dateFromIso, dateToIso) {
-    const mKeys = getMonthKeysInRange(dateFromIso, dateToIso);
-    const newPageSize = mKeys.length >= 2 ? 100000 : 10000;
+    const newPageSize = 100000;
     srState.pageSize = newPageSize;
 
     const formattedLimit = newPageSize.toLocaleString('en-US');
@@ -1046,11 +1045,11 @@
         </div>
         <div class="flex items-center gap-2 ml-auto">
           <span id="srRepBatchNoticeText" class="text-[10px] font-semibold text-blue-700 hidden xl:inline">
-            ※ Data is retrieved upto 10,000 rows. Click "Add Inquiry" if total count is more than 10,000 rows.
+            ※ Data is retrieved upto 100,000 rows. Click "Add Inquiry" if total count is more than 100,000 rows.
           </span>
           <button type="button" id="srRepAddInquiryBtn" disabled onclick="runSalesReportInquiry(true)"
             class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0">
-            Additional Inquiry (+10,000)
+            Additional Inquiry (+100,000)
           </button>
         </div>
       </div>

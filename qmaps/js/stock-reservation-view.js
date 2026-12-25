@@ -47,20 +47,59 @@
 
   function normalizeDateVal(v) {
     const s = String(v || '').trim().split(' ')[0];
-    if (!s) return '';
+    if (!s || s === '-') return '';
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
     const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
     if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
     return s;
   }
 
-  function populateSelect(id, values) {
+  function populateSelect(id, values, isDateList = false) {
     const sel = document.getElementById(id);
     if (!sel) return;
     const prev = sel.value || 'ALL';
-    const uniq = Array.from(new Set(values.map(x => String(x || '').trim()).filter(Boolean))).sort();
-    sel.innerHTML = '<option value="ALL">ALL</option>' + uniq.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
-    if (uniq.includes(prev)) sel.value = prev;
+    const cleaned = values
+      .map(x => isDateList ? normalizeDateVal(x) : String(x || '').trim())
+      .filter(Boolean);
+    const uniq = Array.from(new Set(cleaned)).sort((a, b) => a.localeCompare(b));
+    let html = '<option value="ALL">ALL</option>';
+    if (isDateList && values.some(x => !normalizeDateVal(x))) {
+      html += '<option value="__EMPTY__">(Kosong / Belum Diisi)</option>';
+    }
+    html += uniq.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    sel.innerHTML = html;
+    if (prev === '__EMPTY__' || uniq.includes(prev)) sel.value = prev;
+  }
+
+  function sortStockReservationRows(list) {
+    return list.slice().sort((a, b) => {
+      // 1. Status: Available dulu
+      const aAvail = String(a.status || '').trim().toUpperCase() === 'AVAILABLE' ? 0 : 1;
+      const bAvail = String(b.status || '').trim().toUpperCase() === 'AVAILABLE' ? 0 : 1;
+      if (aAvail !== bAvail) return aAvail - bAvail;
+
+      // 2. WH (A-Z)
+      const whCmp = String(a.wh || '').localeCompare(String(b.wh || ''), 'id', { sensitivity: 'base' });
+      if (whCmp !== 0) return whCmp;
+
+      // 3. Remaining Budget terbesar dulu
+      const remDiff = (Number(b.remaining_budget) || 0) - (Number(a.remaining_budget) || 0);
+      if (remDiff !== 0) return remDiff;
+
+      // 4. Expired Date terdekat dulu (kosong ditaruh paling bawah)
+      const aExp = normalizeDateVal(a.expired_date);
+      const bExp = normalizeDateVal(b.expired_date);
+      if (aExp !== bExp) {
+        if (!aExp) return 1;
+        if (!bExp) return -1;
+        return aExp.localeCompare(bExp);
+      }
+
+      // 5. Tie-breaker: Program Name -> Gimmick Name
+      const progCmp = String(a.program_name || '').localeCompare(String(b.program_name || ''), 'id', { sensitivity: 'base' });
+      if (progCmp !== 0) return progCmp;
+      return String(a.gimmick_name || '').localeCompare(String(b.gimmick_name || ''), 'id', { sensitivity: 'base' });
+    });
   }
 
   function injectSection() {
@@ -132,7 +171,7 @@
         </div>
         <div class="flex items-center gap-1.5">
           <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Expired Date</label>
-          <input id="srsvFilterExpiredDate" type="date" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
+          <select id="srsvFilterExpiredDate" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800"><option value="ALL">ALL</option></select>
         </div>
       </div>
 
@@ -188,7 +227,13 @@
             <div><label class="block font-bold text-slate-700 mb-0.5">Status</label><input id="srsvF_status" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Out Of Stock / Available" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Balance</label><input id="srsvF_balance" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Match / Unmatch" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Input Status</label><input id="srsvF_input_status" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Match / Gap" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Expired Date</label><input id="srsvF_expired_date" type="date" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" /></div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-0.5">Expired Date</label>
+              <div class="flex items-center gap-1">
+                <input id="srsvF_expired_date" type="date" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" />
+                <button type="button" onclick="document.getElementById('srsvF_expired_date').value=''" title="Kosongkan Expired Date" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xs text-[10px] font-bold cursor-pointer">Clear</button>
+              </div>
+            </div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Last Week Update</label><input id="srsvF_last_week_update" type="number" step="any" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
             <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-0.5">Reservation Date</label><input id="srsvF_reservation_date" type="date" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
           </div>
@@ -249,6 +294,7 @@
       populateSelect('srsvFilterStatus', srsvRows.map(r => r.status));
       populateSelect('srsvFilterBalance', srsvRows.map(r => r.balance));
       populateSelect('srsvFilterInputStatus', srsvRows.map(r => r.input_status));
+      populateSelect('srsvFilterExpiredDate', srsvRows.map(r => r.expired_date), true);
       window.applyStockReservationFilters();
       if (showNotif && typeof showToast === 'function') {
         showToast(`Berhasil memuat ${srsvRows.length.toLocaleString('id-ID')} baris Stock Reservation.`, 'success');
@@ -268,9 +314,9 @@
     const st = document.getElementById('srsvFilterStatus')?.value || 'ALL';
     const bal = document.getElementById('srsvFilterBalance')?.value || 'ALL';
     const inpSt = document.getElementById('srsvFilterInputStatus')?.value || 'ALL';
-    const expDate = (document.getElementById('srsvFilterExpiredDate')?.value || '').trim();
+    const expDate = document.getElementById('srsvFilterExpiredDate')?.value || 'ALL';
 
-    srsvFiltered = srsvRows.filter(r => {
+    const matched = srsvRows.filter(r => {
       if (amo !== 'ALL' && String(r.amo || '') !== amo) return false;
       if (wh !== 'ALL' && String(r.wh || '') !== wh) return false;
       if (prog !== 'ALL' && String(r.program_name || '') !== prog) return false;
@@ -278,9 +324,15 @@
       if (st !== 'ALL' && String(r.status || '') !== st) return false;
       if (bal !== 'ALL' && String(r.balance || '') !== bal) return false;
       if (inpSt !== 'ALL' && String(r.input_status || '') !== inpSt) return false;
-      if (expDate && normalizeDateVal(r.expired_date) !== expDate) return false;
+      if (expDate === '__EMPTY__') {
+        if (normalizeDateVal(r.expired_date) !== '') return false;
+      } else if (expDate !== 'ALL') {
+        if (normalizeDateVal(r.expired_date) !== expDate) return false;
+      }
       return true;
     });
+
+    srsvFiltered = sortStockReservationRows(matched);
 
     const cntEl = document.getElementById('srsvCountLabel');
     if (cntEl) cntEl.textContent = `(${srsvFiltered.length.toLocaleString('id-ID')} / ${srsvRows.length.toLocaleString('id-ID')} rows)`;

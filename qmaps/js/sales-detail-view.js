@@ -42,7 +42,7 @@
 
   const RAW_HEADERS_12 = [
     "Ws. Name", "CH", "Region", "Sales Date", "Customer Code",
-    "Customer Name", "Brand", "Sales Qty.", "Sales Price", "Bio",
+    "Customer Name", "Pita Cukai", "Prod. Code", "Brand", "Sales Qty.", "Sales Price", "Bio",
     "FACTORY", "FAM"
   ];
 
@@ -254,8 +254,18 @@
   };
 
   // =========================================================================
-  // HELPER NORMALISASI WH (PROPER), CH (WS / NON WS), TANGGAL & AGREGASI
+  // HELPER NORMALISASI WH (PROPER), CH (WS / NON WS), PITA CUKAI & TANGGAL
   // =========================================================================
+  function extractPitaCukai(batchNoRaw) {
+    const s = String(batchNoRaw || '').trim();
+    if (!s || s === '-') return '-';
+    const m = s.match(/^(\d{2})/);
+    if (m) return `20${m[1]}`;
+    const anyTwo = s.match(/(\d{2})/);
+    if (anyTwo) return `20${anyTwo[1]}`;
+    return '-';
+  }
+
   function normalizeWhKey(whRaw) {
     return String(whRaw || '')
       .toUpperCase()
@@ -362,6 +372,8 @@
     if (obj['Bio'] === undefined || obj['Bio'] === null || obj['Bio'] === '') {
       obj['Bio'] = obj['BIO'] !== undefined ? obj['BIO'] : 0;
     }
+    obj['Pita Cukai'] = extractPitaCukai(pickField(obj, ['Batch No.', 'batch_no', 'Batch No'], ''));
+    obj._pitaCukai = obj['Pita Cukai'];
     obj._fileMonth = expectedMonthNum;
     obj._whProper = formatProperWh(pickField(obj, ['Ws. Name', 'ws_name'], '-'));
     obj._chGroup = normalizeChGroup(pickField(obj, ['CH', 'Channel(Mid)', 'channel_mid'], 'NON WS'));
@@ -854,18 +866,20 @@
   // KOLOM TABEL FIT-IN-FRAME (100% LEBAR LAYAR, TANPA SCROLLBAR KE SAMPING)
   // =========================================================================
   const TABLE_COLUMNS = [
-    { label: 'Sales Date', width: '6.2%', align: 'center', getVal: r => formatSalesDateDisplay(r) },
-    { label: 'Ws. Name', width: '8.4%', align: 'left', bold: true, wrap: true, getVal: r => r._whProper || formatProperWh(pickField(r, ['Ws. Name'])) },
-    { label: 'CH', width: '4.6%', align: 'center', bold: true, getVal: r => r._chGroup || normalizeChGroup(pickField(r, ['CH'])) },
-    { label: 'Region', width: '4.0%', align: 'center', getVal: r => pickField(r, ['Region']) },
-    { label: 'Customer Code', width: '6.8%', align: 'center', getVal: r => pickField(r, ['Customer Code']) },
-    { label: 'Customer Name', width: '18.5%', align: 'left', wrap: true, getVal: r => pickField(r, ['Customer Name']) },
-    { label: 'Brand', width: '19.0%', align: 'left', wrap: true, getVal: r => pickField(r, ['Brand', 'Prod. Name']) },
-    { label: 'Sales Qty.', width: '5.5%', align: 'right', isNum: true, getVal: r => Number(pickField(r, ['Sales Qty.'], 0)) || 0 },
-    { label: 'Sales Price', width: '9.8%', align: 'right', isCurrency: true, getVal: r => Number(pickField(r, ['Sales Price'], 0)) || 0 },
-    { label: 'Bio', width: '5.2%', align: 'right', isBio: true, getVal: r => Number(pickField(r, ['Bio', 'BIO'], 0)) || 0 },
-    { label: 'FACTORY', width: '5.8%', align: 'center', getVal: r => pickField(r, ['FACTORY']) },
-    { label: 'FAM', width: '6.2%', align: 'center', wrap: true, getVal: r => pickField(r, ['FAM']) }
+    { label: 'Sales Date', width: '5.8%', align: 'center', getVal: r => formatSalesDateDisplay(r) },
+    { label: 'Ws. Name', width: '7.4%', align: 'left', bold: true, wrap: true, getVal: r => r._whProper || formatProperWh(pickField(r, ['Ws. Name'])) },
+    { label: 'CH', width: '4.2%', align: 'center', bold: true, getVal: r => r._chGroup || normalizeChGroup(pickField(r, ['CH'])) },
+    { label: 'Region', width: '3.6%', align: 'center', getVal: r => pickField(r, ['Region']) },
+    { label: 'Customer Code', width: '6.2%', align: 'center', getVal: r => pickField(r, ['Customer Code']) },
+    { label: 'Customer Name', width: '14.5%', align: 'left', wrap: true, getVal: r => pickField(r, ['Customer Name']) },
+    { label: 'Pita Cukai', width: '4.8%', align: 'center', bold: true, getVal: r => r._pitaCukai || extractPitaCukai(pickField(r, ['Batch No.', 'batch_no', 'Batch No'], '')) },
+    { label: 'Prod. Code', width: '6.5%', align: 'center', getVal: r => pickField(r, ['Prod. Code', 'prod_code']) },
+    { label: 'Brand', width: '15.8%', align: 'left', wrap: true, getVal: r => pickField(r, ['Brand', 'Prod. Name']) },
+    { label: 'Sales Qty.', width: '5.0%', align: 'right', isNum: true, getVal: r => Number(pickField(r, ['Sales Qty.'], 0)) || 0 },
+    { label: 'Sales Price', width: '9.2%', align: 'right', isCurrency: true, getVal: r => Number(pickField(r, ['Sales Price'], 0)) || 0 },
+    { label: 'Bio', width: '4.8%', align: 'right', isBio: true, getVal: r => Number(pickField(r, ['Bio', 'BIO'], 0)) || 0 },
+    { label: 'FACTORY', width: '5.6%', align: 'center', getVal: r => pickField(r, ['FACTORY']) },
+    { label: 'FAM', width: '6.6%', align: 'center', wrap: true, getVal: r => pickField(r, ['FAM']) }
   ];
 
   function buildMultiSelectHtml(filterKey, label, isHighlight = false) {

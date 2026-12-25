@@ -26,6 +26,8 @@
   let dswMasterRef = [];
   let dswEditingId = null;
   let dswInitialSnapshot = '';
+  let dswBulkCandidates = [];
+  let dswLastResCheckAt = 0;
 
   const COLUMNS = [
     { key: 'date', label: 'DATE', width: '74px', align: 'center' },
@@ -81,16 +83,89 @@
     return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
   }
 
-  function getMissingAvailableFromMaster(weekNum) {
-    const wk = String(weekNum || '').trim();
-    const existingKeys = new Set(
-      dswRows.map(r => makeUniqueKey(r.wh, r.week, r.program_name, r.gimmick_name))
+  // Ambil daftar kandidat Open Stock untuk Week target dari:
+  // 1) Closing Stock minggu sebelumnya (week - 1) yang > 0
+  // 2) Item baru / Available dari Stock Reservation sesuai Remaining Budget-nya
+  function buildBulkCandidates(targetWeek) {
+    const wkNum = Number(targetWeek) || getCurrentWeekNumber();
+    const prevWkNum = wkNum - 1;
+    const wkStr = String(wkNum);
+
+    const existingInTarget = new Set(
+      dswRows
+        .filter(r => String(r.week || '').trim() === wkStr)
+        .map(r => makeUniqueKey(r.wh, r.week, r.program_name, r.gimmick_name))
     );
-    return dswMasterRef.filter(m => {
-      const isAvail = normKey(m.status) === 'AVAILABLE' || (Number(m.remaining_budget) || 0) > 0;
-      if (!isAvail) return false;
-      const k = makeUniqueKey(m.wh, wk, m.program_name, m.gimmick_name);
-      return !existingKeys.has(k);
+
+    const candidateMap = new Map();
+
+    // Sumber 1: Closing Stock minggu sebelumnya (week - 1) yang > 0
+    for (const r of dswRows) {
+      const rWk = Number(String(r.week || '').trim()) || 0;
+      const closingVal = Number(r.closing_stock) || 0;
+      if (rWk !== prevWkNum || closingVal <= 0) continue;
+
+      const uKey = makeUniqueKey(r.wh, wkStr, r.program_name, r.gimmick_name);
+      if (existingInTarget.has(uKey)) continue;
+
+      const itemKey = `${normKey(r.wh)}||${normKey(r.program_name)}||${normKey(r.gimmick_name)}`;
+      if (!candidateMap.has(itemKey)) {
+        candidateMap.set(itemKey, {
+          key: itemKey,
+          amo: String(r.amo || 'Banjarmasin').trim() || 'Banjarmasin',
+          wh: String(r.wh || '').trim(),
+          program_name: String(r.program_name || '').trim(),
+          gimmick_name: String(r.gimmick_name || '').trim(),
+          prev_week: prevWkNum,
+          prev_closing: closingVal,
+          res_remaining: 0,
+          open_stock: closingVal,
+          source: `Closing W${prevWkNum}`,
+          is_new_res: false,
+          checked: false
+        });
+      }
+    }
+
+    // Sumber 2: Item baru / Available dari Stock Reservation yang belum ada di week target
+    for (const m of dswMasterRef) {
+      const remVal = Number(m.remaining_budget) || 0;
+      const isAvail = normKey(m.status) === 'AVAILABLE' || remVal > 0;
+      const itemKey = `${normKey(m.wh)}||${normKey(m.program_name)}||${normKey(m.gimmick_name)}`;
+
+      if (candidateMap.has(itemKey)) {
+        candidateMap.get(itemKey).res_remaining = remVal;
+        continue;
+      }
+
+      if (!isAvail) continue;
+
+      const uKey = makeUniqueKey(m.wh, wkStr, m.program_name, m.gimmick_name);
+      if (existingInTarget.has(uKey)) continue;
+
+      candidateMap.set(itemKey, {
+        key: itemKey,
+        amo: String(m.amo || 'Banjarmasin').trim() || 'Banjarmasin',
+        wh: String(m.wh || '').trim(),
+        program_name: String(m.program_name || '').trim(),
+        gimmick_name: String(m.gimmick_name || '').trim(),
+        prev_week: prevWkNum,
+        prev_closing: 0,
+        res_remaining: remVal,
+        open_stock: remVal,
+        source: 'New • Reservation',
+        is_new_res: true,
+        checked: false
+      });
+    }
+
+    return Array.from(candidateMap.values()).sort((a, b) => {
+      const whCmp = a.wh.localeCompare(b.wh, 'id', { sensitivity: 'base' });
+      if (whCmp !== 0) return whCmp;
+      if (a.is_new_res !== b.is_new_res) return a.is_new_res ? -1 : 1;
+      const pCmp = a.program_name.localeCompare(b.program_name, 'id', { sensitivity: 'base' });
+      if (pCmp !== 0) return pCmp;
+      return a.gimmick_name.localeCompare(b.gimmick_name, 'id', { sensitivity: 'base' });
     });
   }
 
@@ -101,19 +176,45 @@
     const currentWeek = getCurrentWeekNumber();
     const weekRows = dswRows.filter(r => String(r.week || '').trim() === String(currentWeek));
     const hasOpenStockInCurrentWeek = weekRows.some(r => (Number(r.open_stock) || 0) > 0);
-    const missingAvailable = getMissingAvailableFromMaster(currentWeek);
+    const candidates = buildBulkCandidates(currentWeek);
+    const newResCount = candidates.filter(c => c.is_new_res).length;
 
-    const shouldShow = !hasOpenStockInCurrentWeek || missingAvailable.length > 0;
+    const shouldShow = !hasOpenStockInCurrentWeek || candidates.length > 0;
     btn.classList.toggle('hidden', !shouldShow);
 
     if (shouldShow) {
-      if (missingAvailable.length > 0) {
-        btn.title = `Ada ${missingAvailable.length} item Available di Stock Reservation yang belum muncul di Week ${currentWeek}`;
+      if (newResCount > 0) {
+        btn.innerHTML = `+ Add Stock <span class="ml-1 px-1 py-0.2 bg-amber-300 text-slate-900 rounded-xs text-[9px] font-extrabold">${newResCount} Baru</span>`;
+        btn.title = `Ada ${newResCount} item baru dari Stock Reservation yang belum ditambahkan ke Week ${currentWeek}`;
+      } else if (candidates.length > 0) {
+        btn.textContent = `+ Add Stock (${candidates.length})`;
+        btn.title = `Ada ${candidates.length} item tersedia untuk Open Stock Week ${currentWeek}`;
       } else {
+        btn.textContent = '+ Add Stock';
         btn.title = `Belum ada Open Stock aktif di Week ${currentWeek}`;
       }
     }
   }
+
+  // Cek ringan ke Stock Reservation untuk mendeteksi item baru di tengah minggu
+  window.refreshDswAddStockStatus = async function (force = false) {
+    const now = Date.now();
+    if (!force && now - dswLastResCheckAt < 5000) return;
+    dswLastResCheckAt = now;
+    try {
+      const rResp = await fetch(`${RES_API_URL}?_t=${now}`, { cache: 'no-store' });
+      if (!rResp.ok) return;
+      const rJson = await rResp.json();
+      if (rJson && Array.isArray(rJson.rows)) {
+        dswMasterRef = rJson.rows;
+        updateAddStockButtonVisibility();
+        const bulkModal = document.getElementById('dswBulkModal');
+        if (bulkModal && !bulkModal.classList.contains('hidden')) {
+          window.refreshDswBulkTable();
+        }
+      }
+    } catch (_) {}
+  };
 
   function updateDswModalGapColor(gapVal) {
     const el = document.getElementById('dswM_weekly_gap');
@@ -137,6 +238,16 @@
     const btn = document.getElementById('dswSaveBtn');
     if (!btn) return;
     btn.disabled = !enabled;
+    btn.className = enabled
+      ? 'px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors'
+      : 'px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors';
+  }
+
+  function setDswBulkSaveEnabled(enabled, count = 0) {
+    const btn = document.getElementById('dswBulkSaveBtn');
+    if (!btn) return;
+    btn.disabled = !enabled;
+    btn.textContent = count > 0 ? `💾 Save (${count})` : '💾 Save';
     btn.className = enabled
       ? 'px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors'
       : 'px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors';
@@ -211,7 +322,7 @@
         <span class="text-[11px] font-extrabold text-[#2B547E]">📅 Dep. Stock Weekly (Cloudflare D1)</span>
         <div class="flex items-center gap-1.5 flex-wrap">
           <button type="button" onclick="loadDepStockWeeklyData(true)" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs cursor-pointer">🔍 Inquiry</button>
-          <button type="button" id="dswAddStockBtn" onclick="openDswModal(null)" class="hidden px-2.5 py-1 bg-[#0284C7] hover:bg-sky-700 text-white border border-sky-700 text-[10px] font-bold rounded-xs cursor-pointer">+ Add Stock</button>
+          <button type="button" id="dswAddStockBtn" onclick="openDswBulkAddModal()" class="hidden px-2.5 py-1 bg-[#0284C7] hover:bg-sky-700 text-white border border-sky-700 text-[10px] font-bold rounded-xs cursor-pointer">+ Add Stock</button>
           <button type="button" onclick="exportDepStockWeeklyExcel()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
           <button type="button" onclick="printDepStockWeeklyPdf()" class="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Pdf / Print</button>
           <button type="button" onclick="switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
@@ -262,8 +373,67 @@
         </div>
       </div>
 
-      <!-- Modal Add / Edit Dep. Stock Weekly -->
-      <div id="dswModal" onclick="closeDswModal()" class="hidden fixed inset-0 z-[1400] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+      <!-- Modal Bulk Add Stock (Checklist dari Closing Stock Minggu Sebelumnya & Stock Reservation) -->
+      <div id="dswBulkModal" onclick="closeDswBulkAddModal()" class="hidden fixed inset-0 z-[1400] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="w-full max-w-5xl bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+          <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex items-center justify-between shrink-0">
+            <span class="text-[12px] font-extrabold">+ Add Stock — Pilih &amp; Sesuaikan Open Stock</span>
+            <button type="button" onclick="closeDswBulkAddModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button>
+          </div>
+          <div class="px-3.5 py-2 bg-[#EDF2F7] border-b border-slate-300 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex items-center gap-1.5">
+                <label class="font-bold text-slate-700">Date</label>
+                <input id="dswB_date" type="date" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold" />
+              </div>
+              <div class="flex items-center gap-1.5">
+                <label class="font-bold text-slate-700">Week <span class="text-rose-600">*</span></label>
+                <input id="dswB_week" type="number" min="1" onchange="refreshDswBulkTable()" oninput="refreshDswBulkTable()" class="w-20 px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-extrabold text-center" />
+              </div>
+              <span id="dswB_info" class="text-[10px] font-semibold text-slate-600"></span>
+            </div>
+            <button type="button" onclick="switchBulkToManualAdd()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-[#2B547E] border border-slate-300 rounded-xs text-[10px] font-bold cursor-pointer">
+              + Input Manual 1 Item
+            </button>
+          </div>
+          <div class="p-3 bg-[#F8FAFC] flex-1 overflow-auto">
+            <div class="border border-slate-300 rounded-xs bg-white overflow-x-auto">
+              <table class="w-full border-collapse text-[10px]">
+                <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">
+                  <tr>
+                    <th class="w-9 px-2 py-1.5 text-center border-r border-slate-300">
+                      <input id="dswB_checkAll" type="checkbox" onchange="toggleDswBulkCheckAll(this.checked)" class="cursor-pointer" title="Centang / Batal semua" />
+                    </th>
+                    <th class="w-9 px-1.5 py-1.5 text-center border-r border-slate-300">No</th>
+                    <th class="px-2 py-1.5 text-left border-r border-slate-300">Amo</th>
+                    <th class="px-2 py-1.5 text-left border-r border-slate-300">Wh</th>
+                    <th class="px-2 py-1.5 text-left border-r border-slate-300">Program Name</th>
+                    <th class="px-2 py-1.5 text-left border-r border-slate-300">Gimmick Name</th>
+                    <th class="px-2 py-1.5 text-center border-r border-slate-300">Sumber</th>
+                    <th class="px-2 py-1.5 text-right border-r border-slate-300">Closing Lalu</th>
+                    <th class="px-2 py-1.5 text-right border-r border-slate-300">Rem. Res.</th>
+                    <th class="w-28 px-2 py-1.5 text-right border-r border-slate-300">Open Stock (Edit)</th>
+                    <th class="px-2 py-1.5 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="dswBulkTableBody" class="divide-y divide-slate-200 text-slate-700">
+                  <tr><td colspan="11" class="py-8 text-center text-slate-400">Memuat daftar stok tersedia...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-between gap-2 shrink-0">
+            <span id="dswBulkSummary" class="text-[10.5px] font-semibold text-slate-600">Centang minimal 1 baris untuk mengaktifkan tombol Save.</span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="closeDswBulkAddModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
+              <button type="button" id="dswBulkSaveBtn" disabled onclick="saveDswBulkSelection()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors">💾 Save</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Edit / Manual Single Dep. Stock Weekly -->
+      <div id="dswModal" onclick="closeDswModal()" class="hidden fixed inset-0 z-[1410] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
         <div onclick="event.stopPropagation()" class="w-full max-w-2xl bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col">
           <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex items-center justify-between">
             <span id="dswModalTitle" class="text-[12px] font-extrabold">+ Add Dep. Stock Weekly</span>
@@ -303,6 +473,195 @@
     mainEl.appendChild(sec);
   }
 
+  // =========================================================================
+  // BULK ADD STOCK MODAL (CENTANG 1 PER 1 ATAU BULK)
+  // =========================================================================
+  window.openDswBulkAddModal = async function () {
+    const currentWeek = getCurrentWeekNumber();
+    const dtEl = document.getElementById('dswB_date');
+    const wkEl = document.getElementById('dswB_week');
+    if (dtEl) dtEl.value = new Date().toISOString().slice(0, 10);
+    if (wkEl) wkEl.value = currentWeek;
+
+    const tbody = document.getElementById('dswBulkTableBody');
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-slate-400">Menyinkronkan item terbaru dari Stock Reservation...</td></tr>`;
+    }
+
+    const m = document.getElementById('dswBulkModal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+
+    // Selalu refresh Stock Reservation agar item baru di tengah minggu langsung muncul
+    await window.refreshDswAddStockStatus(true);
+    window.refreshDswBulkTable();
+  };
+
+  window.closeDswBulkAddModal = function () {
+    const m = document.getElementById('dswBulkModal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+  };
+
+  window.switchBulkToManualAdd = function () {
+    window.closeDswBulkAddModal();
+    window.openDswModal(null);
+  };
+
+  window.refreshDswBulkTable = function () {
+    const wkNum = Number(document.getElementById('dswB_week')?.value || getCurrentWeekNumber());
+    dswBulkCandidates = buildBulkCandidates(wkNum);
+
+    const newResCount = dswBulkCandidates.filter(x => x.is_new_res).length;
+    const info = document.getElementById('dswB_info');
+    if (info) {
+      info.innerHTML = `Sumber: <b>Closing Stock W${wkNum - 1}</b> &amp; <b>Stock Reservation</b> (${dswBulkCandidates.length} item tersedia${newResCount > 0 ? ` • <span class="text-indigo-700">${newResCount} item baru</span>` : ''})`;
+    }
+
+    const chkAll = document.getElementById('dswB_checkAll');
+    if (chkAll) chkAll.checked = false;
+
+    const tbody = document.getElementById('dswBulkTableBody');
+    if (!tbody) return;
+
+    if (!dswBulkCandidates.length) {
+      tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-slate-500">Semua stok <b>Available</b> dari Week ${wkNum - 1} &amp; Stock Reservation sudah ada di Week ${wkNum}. Gunakan tombol <b>+ Input Manual 1 Item</b> jika perlu menambah baru.</td></tr>`;
+      window.updateDswBulkSummary();
+      return;
+    }
+
+    tbody.innerHTML = dswBulkCandidates.map((item, idx) => {
+      const stLabel = (Number(item.open_stock) || 0) > 0 ? 'Available' : 'Out Of Stock';
+      return `
+        <tr class="${item.is_new_res ? 'bg-indigo-50/40' : (idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white')} hover:bg-blue-50/70">
+          <td class="px-2 py-1 text-center border-r border-slate-200">
+            <input type="checkbox" class="dswB_rowChk cursor-pointer" data-idx="${idx}" onchange="onDswBulkRowCheck(${idx}, this.checked)" />
+          </td>
+          <td class="px-1.5 py-1 text-center border-r border-slate-200 font-bold text-slate-500">${idx + 1}</td>
+          <td class="px-2 py-1 border-r border-slate-200">${esc(item.amo)}</td>
+          <td class="px-2 py-1 border-r border-slate-200 font-bold text-slate-800">${esc(item.wh)}</td>
+          <td class="px-2 py-1 border-r border-slate-200">${esc(item.program_name)}</td>
+          <td class="px-2 py-1 border-r border-slate-200">${esc(item.gimmick_name)}</td>
+          <td class="px-2 py-1 text-center border-r border-slate-200 whitespace-nowrap">
+            <span class="px-1.5 py-0.5 rounded-xs ${item.is_new_res ? 'bg-indigo-100 text-indigo-800 border-indigo-300' : 'bg-sky-100 text-sky-800 border-sky-300'} border text-[9px] font-bold">${esc(item.source)}</span>
+          </td>
+          <td class="px-2 py-1 text-right border-r border-slate-200 font-semibold text-slate-600">${fmtNum(item.prev_closing)}</td>
+          <td class="px-2 py-1 text-right border-r border-slate-200 font-semibold text-indigo-700">${fmtNum(item.res_remaining)}</td>
+          <td class="px-1.5 py-1 text-right border-r border-slate-200">
+            <input type="number" step="any" min="0" value="${item.open_stock}"
+              oninput="onDswBulkOpenStockChange(${idx}, this.value)"
+              class="w-full px-1.5 py-0.5 text-right bg-[#FFF9DB] border border-amber-400 rounded-xs font-extrabold text-slate-800" />
+          </td>
+          <td id="dswB_status_${idx}" class="px-2 py-1 text-center">${badgeHtml(stLabel, 'status')}</td>
+        </tr>
+      `;
+    }).join('');
+
+    window.updateDswBulkSummary();
+  };
+
+  window.onDswBulkRowCheck = function (idx, checked) {
+    if (dswBulkCandidates[idx]) {
+      dswBulkCandidates[idx].checked = Boolean(checked);
+    }
+    const allChecked = dswBulkCandidates.length > 0 && dswBulkCandidates.every(x => x.checked);
+    const chkAll = document.getElementById('dswB_checkAll');
+    if (chkAll) chkAll.checked = allChecked;
+    window.updateDswBulkSummary();
+  };
+
+  window.toggleDswBulkCheckAll = function (checked) {
+    dswBulkCandidates.forEach(item => { item.checked = Boolean(checked); });
+    document.querySelectorAll('.dswB_rowChk').forEach(el => { el.checked = Boolean(checked); });
+    window.updateDswBulkSummary();
+  };
+
+  window.onDswBulkOpenStockChange = function (idx, rawVal) {
+    const val = Number(rawVal) || 0;
+    if (dswBulkCandidates[idx]) {
+      dswBulkCandidates[idx].open_stock = val;
+      if (!dswBulkCandidates[idx].checked) {
+        dswBulkCandidates[idx].checked = true;
+        const chk = document.querySelector(`.dswB_rowChk[data-idx="${idx}"]`);
+        if (chk) chk.checked = true;
+      }
+    }
+    const stEl = document.getElementById(`dswB_status_${idx}`);
+    if (stEl) {
+      stEl.innerHTML = badgeHtml(val > 0 ? 'Available' : 'Out Of Stock', 'status');
+    }
+    window.updateDswBulkSummary();
+  };
+
+  window.updateDswBulkSummary = function () {
+    const wkNum = Number(document.getElementById('dswB_week')?.value || 0);
+    const selected = dswBulkCandidates.filter(x => x.checked);
+    const totalOpen = selected.reduce((a, b) => a + (Number(b.open_stock) || 0), 0);
+    const sumEl = document.getElementById('dswBulkSummary');
+    if (sumEl) {
+      sumEl.innerHTML = selected.length > 0
+        ? `Dipilih: <b>${selected.length}</b> item | Total Open Stock: <b>${fmtNum(totalOpen)}</b>`
+        : 'Centang minimal 1 baris untuk mengaktifkan tombol Save.';
+    }
+    setDswBulkSaveEnabled(selected.length > 0 && wkNum > 0, selected.length);
+  };
+
+  window.saveDswBulkSelection = async function () {
+    const dt = String(document.getElementById('dswB_date')?.value || new Date().toISOString().slice(0, 10)).trim();
+    const wk = String(document.getElementById('dswB_week')?.value || '').trim();
+    const selected = dswBulkCandidates.filter(x => x.checked);
+
+    if (!wk || Number(wk) <= 0 || selected.length === 0) return;
+
+    setDswBulkSaveEnabled(false, 0);
+    const sumEl = document.getElementById('dswBulkSummary');
+    let saved = 0;
+    let skipped = 0;
+    const errors = [];
+
+    for (const item of selected) {
+      if (sumEl) sumEl.textContent = `Menyimpan ${saved + skipped + 1} / ${selected.length}...`;
+      const payload = {
+        date: dt,
+        week: wk,
+        amo: item.amo || 'Banjarmasin',
+        wh: item.wh,
+        program_name: item.program_name,
+        gimmick_name: item.gimmick_name,
+        open_stock: Number(item.open_stock) || 0,
+        closing_stock: 0
+      };
+      try {
+        const resp = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${SYNC_TOKEN}` },
+          body: JSON.stringify(payload)
+        });
+        const res = await resp.json();
+        if (resp.status === 409) {
+          skipped++;
+        } else if (!resp.ok || !res.success) {
+          errors.push(`${item.wh} - ${item.program_name}: ${res.message || resp.status}`);
+        } else {
+          saved++;
+        }
+      } catch (err) {
+        errors.push(`${item.wh} - ${item.program_name}: ${err.message}`);
+      }
+    }
+
+    window.closeDswBulkAddModal();
+    if (typeof showToast === 'function') {
+      if (errors.length > 0) {
+        showToast(`Tersimpan ${saved}, dilewati ${skipped}, gagal ${errors.length}.`, 'warning');
+      } else {
+        showToast(`Berhasil menambahkan ${saved} item Open Stock ke Week ${wk}!`, 'success');
+      }
+    }
+    await window.loadDepStockWeeklyData(false);
+  };
+
+  // =========================================================================
+  // SINGLE EDIT / MANUAL ADD MODAL
+  // =========================================================================
   window.syncDswMasterRef = function (autoFillOpen = false) {
     const wh = normKey(document.getElementById('dswM_wh')?.value);
     const prog = normKey(document.getElementById('dswM_program_name')?.value);
@@ -355,20 +714,17 @@
   window.openDswModal = function (id) {
     dswEditingId = id || null;
     const row = dswEditingId ? dswRows.find(r => Number(r.id) === Number(dswEditingId)) : null;
-    document.getElementById('dswModalTitle').textContent = row ? `✏️ Edit Dep. Stock Weekly #${row.id}` : '+ Add Dep. Stock Weekly';
+    document.getElementById('dswModalTitle').textContent = row ? `✏️ Edit Dep. Stock Weekly #${row.id}` : '+ Add Manual Dep. Stock Weekly';
 
     const currentWeek = getCurrentWeekNumber();
-    const missingAvail = !row ? getMissingAvailableFromMaster(currentWeek) : [];
-    const sourceForList = missingAvail.length > 0 ? missingAvail : dswMasterRef;
-
     const fillList = (idEl, arr) => {
       const dl = document.getElementById(idEl);
       if (!dl) return;
       dl.innerHTML = Array.from(new Set(arr.filter(Boolean))).sort().map(v => `<option value="${esc(v)}"></option>`).join('');
     };
-    fillList('dswListWh', sourceForList.map(r => r.wh));
-    fillList('dswListProg', sourceForList.map(r => r.program_name));
-    fillList('dswListGim', sourceForList.map(r => r.gimmick_name));
+    fillList('dswListWh', dswMasterRef.map(r => r.wh));
+    fillList('dswListProg', dswMasterRef.map(r => r.program_name));
+    fillList('dswListGim', dswMasterRef.map(r => r.gimmick_name));
 
     const def = row || {
       date: new Date().toISOString().slice(0, 10),
@@ -398,7 +754,6 @@
 
     window.syncDswMasterRef(false);
 
-    // Simpan snapshot awal & pastikan tombol Save selalu abu-abu saat modal baru dibuka
     dswInitialSnapshot = getDswFormSnapshot();
     setDswSaveEnabled(false);
 
@@ -464,6 +819,7 @@
       const rJson = rResp.ok ? await rResp.json() : { rows: [] };
       dswRows = Array.isArray(wJson.rows) ? wJson.rows : [];
       dswMasterRef = Array.isArray(rJson.rows) ? rJson.rows : [];
+      dswLastResCheckAt = Date.now();
 
       updateAddStockButtonVisibility();
 
@@ -505,19 +861,19 @@
       if (endD && dt > endD) return false;
       return true;
     }).sort((a, b) => {
-      // 1. PRIORITAS UTAMA: Week terbaru / terbesar selalu paling atas (52, 51, 50, ...)
+      // 1. Week terbaru (descending)
       const wkDiff = (Number(b.week) || 0) - (Number(a.week) || 0);
       if (wkDiff !== 0) return wkDiff;
 
-      // 2. Di dalam Week yang sama, urut Wh (A–Z)
+      // 2. Wh (A–Z)
       const whCmp = String(a.wh || '').localeCompare(String(b.wh || ''), 'id', { sensitivity: 'base' });
       if (whCmp !== 0) return whCmp;
 
-      // 3. Di dalam Wh yang sama, urut Status (A–Z) -> Available dulu baru Out Of Stock
+      // 3. Status (A–Z) -> Available di atas Out Of Stock
       const statusCmp = String(a.status || '').localeCompare(String(b.status || ''), 'id', { sensitivity: 'base' });
       if (statusCmp !== 0) return statusCmp;
 
-      // 4. Tie-breaker: tanggal terbaru lalu id terbaru
+      // Tie-breaker
       const dateCmp = normDate(b.date).localeCompare(normDate(a.date));
       if (dateCmp !== 0) return dateCmp;
 
@@ -587,6 +943,17 @@
     win.document.write(`<!doctype html><html><head><title>Dep. Stock Weekly</title><style>@page{size:landscape;margin:8mm;}body{font-family:Arial,sans-serif;font-size:8.5px;}h2{margin:0 0 6px;color:#1E3A5F;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #999;padding:3px 4px;}th{background:#1E3A5F;color:#fff;}tr:nth-child(even) td{background:#f3f6fa;}</style></head><body><h2>Q-MAPS — Dep. Stock Weekly</h2><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table><script>window.onload=()=>window.print();<\/script></body></html>`);
     win.document.close();
   };
+
+  // Sinkron otomatis saat ada item baru dari Stock Reservation atau tab kembali aktif
+  window.addEventListener('qmaps:stock-reservation-updated', () => {
+    window.refreshDswAddStockStatus(true);
+  });
+  window.addEventListener('focus', () => {
+    const sec = document.getElementById('tab-dep-stock-weekly');
+    if (sec && !sec.classList.contains('hidden')) {
+      window.refreshDswAddStockStatus(false);
+    }
+  });
 
   window.mountDepStockWeeklyView = async function () {
     injectSection();

@@ -1,16 +1,27 @@
 // =========================================================================
 // QMAPS MODULE: PROGRAM DETAIL VIEW (#tab-salesdetail) — STANDALONE D1
+// File: qmaps/js/program-detail-view.js
 // =========================================================================
 (function () {
   if (window.__QMAPS_PROGRAM_VIEW_LOADED__) return;
   window.__QMAPS_PROGRAM_VIEW_LOADED__ = true;
 
+  const API_ENDPOINT = '/api/program_detail';
   const SD_BATCH_LIMIT = 5000;
   const SD_ROW_HEIGHT = 23;
   let sdHeaders = [];
   let sdLoadedRows = [];
   let sdTotalMatched = 0;
   let sdHasMore = false;
+
+  function escapeHtml(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   function populateSdSelect(selectId, values) {
     if (typeof window.populateDbSelect === 'function') {
@@ -34,7 +45,7 @@
 
     const entries = [...uniqueMap.entries()].sort((a, b) => a[1].localeCompare(b[1]));
     sel.innerHTML = '<option value="ALL">ALL</option>' +
-      entries.map(([key, label]) => `<option value="${key}">${label}</option>`).join('');
+      entries.map(([key, label]) => `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join('');
 
     if (entries.some(([key]) => key === currentVal)) sel.value = currentVal;
   }
@@ -49,7 +60,7 @@
     sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]';
     sec.innerHTML = `
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <span class="text-[11px] font-extrabold text-[#2B547E]">📊 Salesman Program Detail View</span>
+        <span class="text-[11px] font-extrabold text-[#2B547E]">📊 Program Detail View</span>
         <div class="flex items-center gap-1.5">
           <button type="button" id="sdInquiryBtn" onclick="runSalesDetailInquiry(false)"
             class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
@@ -90,7 +101,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
-          <span>Salesman Program Detail</span>
+          <span>Program Detail (program_detail)</span>
           <span id="sdShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
         </div>
         <div class="flex items-center gap-2 ml-auto">
@@ -195,7 +206,7 @@
     if (typeof window.closeOrgTableModule === 'function') window.closeOrgTableModule();
     if (typeof window.closeOrgChartModule === 'function') window.closeOrgChartModule();
 
-    ['tab-mymenu-viewer', 'tab-database', 'tab-salesreport', 'tab-depstock', 'tab-distdetail'].forEach(id => {
+    ['tab-mymenu-viewer', 'tab-database', 'tab-salesreport', 'tab-depstock', 'tab-distdetail', 'tab-product-mnt'].forEach(id => {
       const el = document.getElementById(id);
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     });
@@ -208,7 +219,7 @@
     if (sdSection) { sdSection.classList.remove('hidden'); sdSection.classList.add('flex'); }
 
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
-    if (breadcrumb) breadcrumb.textContent = '[SMSRA003M1] Salesman Program Detail View';
+    if (breadcrumb) breadcrumb.textContent = '[SMSRA003M1] Program Detail View';
 
     if (typeof populateFiltersFromLvl === 'function') populateFiltersFromLvl();
 
@@ -234,7 +245,7 @@
       : (startOffset + SD_BATCH_LIMIT);
 
     setSdInquiryState(true);
-    updateSdRealProgress(startOffset, estimatedTotal, 'Menghubungi Server Program...');
+    updateSdRealProgress(startOffset, estimatedTotal, 'Menghubungi Cloudflare D1...');
 
     try {
       const sdQuery = new URLSearchParams({
@@ -252,8 +263,11 @@
         limit: String(SD_BATCH_LIMIT)
       });
 
-      updateSdRealProgress(startOffset + Math.round((estimatedTotal - startOffset) * 0.4), estimatedTotal, 'Menarik dari Cloudflare D1...');
-      const d1Resp = await fetch(`https://ktng.asia/api/sales-detail?${sdQuery.toString()}`);
+      updateSdRealProgress(startOffset + Math.round((estimatedTotal - startOffset) * 0.4), estimatedTotal, 'Menarik data dari program_detail...');
+      const d1Resp = await fetch(`${API_ENDPOINT}?${sdQuery.toString()}`, { cache: 'no-store' });
+      if (!d1Resp.ok) {
+        throw new Error(`HTTP ${d1Resp.status}`);
+      }
       const res = await d1Resp.json();
 
       if (!res || !res.success) {
@@ -284,7 +298,7 @@
         thead.innerHTML = `
           <tr>
             <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
-            ${sdHeaders.map(h => `<th style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${h}">${h}</th>`).join('')}
+            ${sdHeaders.map(h => `<th style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${escapeHtml(h)}">${escapeHtml(h)}</th>`).join('')}
           </tr>
         `;
       }
@@ -360,10 +374,13 @@
       let cells = '';
       for (let cIdx = 0; cIdx < sdHeaders.length; cIdx++) {
         const val = r[cIdx] ?? '';
+        const valStr = String(val);
         const bgClass = cIdx < 3 ? 'bg-[#E6F4EA] font-semibold text-slate-800' : '';
-        const isLink = typeof val === 'string' && /^https?:\/\//i.test(val.trim());
-        const cellContent = isLink ? `<a href="${val}" target="_blank" class="text-blue-600 underline">Lihat Foto</a>` : (val || '-');
-        cells += `<td style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-200 px-2.5 py-0.5 truncate ${bgClass}" title="${val || '-'}">${cellContent}</td>`;
+        const isLink = /^https?:\/\//i.test(valStr.trim());
+        const cellContent = isLink
+          ? `<a href="${escapeHtml(valStr.trim())}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">Lihat Foto</a>`
+          : escapeHtml(valStr || '-');
+        cells += `<td style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-200 px-2.5 py-0.5 truncate ${bgClass}" title="${escapeHtml(valStr || '-')}">${cellContent}</td>`;
       }
       html += `
         <tr style="height:${SD_ROW_HEIGHT}px;" class="hover:bg-[#EBF4FF]">
@@ -537,6 +554,10 @@
     }
   };
 
+  // Alias kompatibilitas penuh
+  window.openProgramDetailView = window.openSalesDetailView;
+  window.runProgramDetailInquiry = window.runSalesDetailInquiry;
+  window.resetProgramDetailState = window.resetSalesDetailState;
   window.mountProgramDetailView = async function () {
     window.openSalesDetailView();
   };

@@ -302,7 +302,7 @@
         <div id="asContent" class="flex-1 overflow-auto p-2.5 bg-white"></div>
       </div>
       <aside id="asRightPane" class="hidden shrink-0 border-l border-slate-200 bg-[#f8f9fa] flex flex-col overflow-hidden" style="width:340px;">
-        <iframe class="w-full h-full border-0 bg-white" src="${window.location.origin + window.location.pathname}?preview=1"></iframe>
+        <iframe id="asPreviewFrame" class="w-full h-full border-0 bg-white" data-src="${window.location.origin + window.location.pathname}?preview=1" src="about:blank"></iframe>
       </aside>
     </div>
   </section>`;
@@ -351,7 +351,15 @@
   window.__asNav = (n) => { nav = n; subTab = (SUB_TABS[n] && SUB_TABS[n][0]?.id) || ''; Q.renderAll(); };
   window.__asSub = (s) => { subTab = s; Q.renderSubTabs(); Q.renderContent(); };
   window.__asRescanAudit = () => { auditRowsCache = scanAudit(); Q.renderContent(); };
-  window.__asTogglePrev = () => { previewOpen = !previewOpen; document.getElementById('asRightPane')?.classList.toggle('hidden', !previewOpen); };
+  window.__asTogglePrev = () => {
+    previewOpen = !previewOpen;
+    const pane = document.getElementById('asRightPane');
+    const frame = document.getElementById('asPreviewFrame');
+    if (pane) pane.classList.toggle('hidden', !previewOpen);
+    if (frame) {
+      frame.src = previewOpen ? (frame.dataset.src || 'about:blank') : 'about:blank';
+    }
+  };
   window.__asToggleDeploy = () => { st.app.deployed = !(st.app.deployed !== false); Q.saveState(); Q.renderContent(); };
   window.__asResetStudio = () => { if (!confirm('Reset Studio ke default?')) return; st = ensureDefaults(DEFAULT_STATE); Q.saveState(); if (typeof Q.applyLiveUx === 'function') Q.applyLiveUx(); Q.renderAll(); };
 

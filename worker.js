@@ -385,9 +385,9 @@ async function recalcStockReservationByKey(env, wh, programName, gimmickName, la
   const realizationTotal = toSalesNumber(agg?.total_real || 0);
   const remainingBudget = reservation - realizationTotal;
   const gapInput = reservation - (openStock + realizationTotal);
-  const status = remainingBudget <= 0 ? "Out Of Stock" : "Available";
-  const balance = gapInput === 0 ? "Match" : "Unmatch";
-  const inputStatus = gapInput === 0 ? "Match" : "Unmatch";
+  const status = remainingBudget > 0 ? "Available" : "Out Of Stock";
+  const balance = gapInput === 0 ? "Match" : "Need Balance";
+  const inputStatus = gapInput === 0 ? "Match" : gapInput > 0 ? "Less Input" : "Over Input";
   const lw = lastWeek !== null ? toSalesNumber(lastWeek) : toSalesNumber(agg?.max_week || master.last_week_update || 0);
 
   await env.DB.prepare(`
@@ -574,33 +574,62 @@ async function syncRealizationFromProgramDetail(env) {
     await recalcWeeklyFromDaily(env, wh, week, prog, gim);
   }
 
-  // C. Update Stock Reservation langsung dari total Program Detail View
+  // C. Update Stock Reservation langsung dari total Program Detail View & Open Stock terbaru Weekly
+  const { results: wkAllRows } = await env.DB.prepare(`
+    SELECT wh, program_name, gimmick_name, week, open_stock, date, id
+    FROM dep_stock_weekly
+  `).all();
+  const weeklyMap = new Map();
+  for (const w of wkAllRows || []) {
+    const key = `${normKey(w.wh)}||${normKey(w.program_name)}||${normKey(w.gimmick_name)}`;
+    const wkNum = toSalesNumber(w.week);
+    const openVal = toSalesNumber(w.open_stock);
+    const cur = weeklyMap.get(key);
+    const isNewer =
+      !cur ||
+      wkNum > cur.maxWeek ||
+      (wkNum === cur.maxWeek && String(w.date || "") > cur.date) ||
+      (wkNum === cur.maxWeek && String(w.date || "") === cur.date && Number(w.id || 0) > cur.id);
+    if (isNewer) {
+      weeklyMap.set(key, {
+        maxWeek: wkNum,
+        openStock: openVal,
+        date: String(w.date || ""),
+        id: Number(w.id || 0)
+      });
+    }
+  }
+
   const { results: srRows } = await env.DB.prepare("SELECT * FROM stock_reservation").all();
   const srStmts = [];
 
   for (const s of srRows || []) {
     const key = `${normKey(s.wh)}||${normKey(s.program_name)}||${normKey(s.gimmick_name)}`;
+    const wkInfo = weeklyMap.get(key);
     const realTotal = resMap.has(key) ? toSalesNumber(resMap.get(key)) : 0;
     const reservation = toSalesNumber(s.reservation);
-    const openStock = toSalesNumber(s.open_stock);
+    const openStock = wkInfo ? wkInfo.openStock : 0;
+    const lastWeekUpdate = wkInfo ? wkInfo.maxWeek : 0;
     const remainingBudget = reservation - realTotal;
     const gapInput = reservation - (openStock + realTotal);
-    const status = remainingBudget <= 0 ? "Out Of Stock" : "Available";
-    const balance = gapInput === 0 ? "Match" : "Unmatch";
-    const inputStatus = gapInput === 0 ? "Match" : "Unmatch";
+    const status = remainingBudget > 0 ? "Available" : "Out Of Stock";
+    const balance = gapInput === 0 ? "Match" : "Need Balance";
+    const inputStatus = gapInput === 0 ? "Match" : gapInput > 0 ? "Less Input" : "Over Input";
 
     srStmts.push(
       env.DB.prepare(`
         UPDATE stock_reservation
-        SET realization_total = ?,
+        SET open_stock = ?,
+            realization_total = ?,
             remaining_budget = ?,
             gap_input = ?,
             status = ?,
             balance = ?,
             input_status = ?,
+            last_week_update = ?,
             updated_at = datetime('now')
         WHERE id = ?
-      `).bind(realTotal, remainingBudget, gapInput, status, balance, inputStatus, s.id)
+      `).bind(openStock, realTotal, remainingBudget, gapInput, status, balance, inputStatus, lastWeekUpdate, s.id)
     );
   }
 
@@ -1734,7 +1763,7 @@ var worker_default = {
     }
 
     // =========================================================================
-    // STOCK RESERVATION API (AUTO SYNC REALIZATION)
+    // STOCK RESERVATION API (KOLOM VIRTUAL REAL-TIME + AUTO SYNC REALIZATION)
     // =========================================================================
     const isSyncStockResApi = cleanPath === "/api/sync/stock_reservation" || cleanPath === "/api/sync/stock-reservation";
     const isStockResApi = cleanPath === "/api/stock_reservation" || cleanPath === "/api/stock-reservation";
@@ -1802,10 +1831,95 @@ var worker_default = {
     if (isStockResApi && request.method === "GET") {
       try {
         await ensureStockReservationTable(env);
-        const { results } = await env.DB.prepare(
-          "SELECT * FROM stock_reservation ORDER BY id ASC"
-        ).all();
-        return jsonWithCors({ ok: true, success: true, rows: results || [] }, 200);
+        await ensureDepStockWeeklyTable(env);
+        await ensureProgramDetailTable(env);
+
+        const qtyIdx = await getProgramDetailQtyColIndex(env);
+
+        const [srRes, wkRes, pdRes] = await Promise.all([
+          env.DB.prepare("SELECT * FROM stock_reservation ORDER BY id ASC").all(),
+          env.DB.prepare(`
+            SELECT wh, program_name, gimmick_name, week, open_stock, date, id
+            FROM dep_stock_weekly
+          `).all(),
+          env.DB.prepare(`
+            SELECT wh, program, reward, raw_json
+            FROM program_detail
+            WHERE uniq_id != '__META_HEADERS__'
+          `).all()
+        ]);
+
+        // 1. Peta Last Week Update (MAX week) & Open Stock dari Week terbaru di Dep. Stock Weekly
+        const weeklyMap = new Map();
+        for (const w of wkRes.results || []) {
+          const key = `${normKey(w.wh)}||${normKey(w.program_name)}||${normKey(w.gimmick_name)}`;
+          const wkNum = toSalesNumber(w.week);
+          const openVal = toSalesNumber(w.open_stock);
+          const cur = weeklyMap.get(key);
+
+          const isNewer =
+            !cur ||
+            wkNum > cur.maxWeek ||
+            (wkNum === cur.maxWeek && String(w.date || "") > cur.date) ||
+            (wkNum === cur.maxWeek && String(w.date || "") === cur.date && Number(w.id || 0) > cur.id);
+
+          if (isNewer) {
+            weeklyMap.set(key, {
+              maxWeek: wkNum,
+              openStock: openVal,
+              date: String(w.date || ""),
+              id: Number(w.id || 0)
+            });
+          }
+        }
+
+        // 2. Peta Realization Total (SUMIFS Qty Gimmick / PK dari Program Detail View)
+        const realMap = new Map();
+        for (const p of pdRes.results || []) {
+          const key = `${normKey(p.wh)}||${normKey(p.program)}||${normKey(p.reward)}`;
+          let qty = 0;
+          try {
+            const arr = JSON.parse(p.raw_json || "[]");
+            qty = toSalesNumber(arr[qtyIdx]);
+          } catch (_) {
+            qty = 0;
+          }
+          if (qty !== 0) {
+            realMap.set(key, (realMap.get(key) || 0) + qty);
+          }
+        }
+
+        // 3. Hitung 8 kolom virtual secara real-time untuk setiap baris Stock Reservation
+        const rows = (srRes.results || []).map((s) => {
+          const key = `${normKey(s.wh)}||${normKey(s.program_name)}||${normKey(s.gimmick_name)}`;
+          const wkInfo = weeklyMap.get(key);
+
+          const reservation = toSalesNumber(s.reservation);
+          const openStock = wkInfo ? wkInfo.openStock : 0;
+          const lastWeekUpdate = wkInfo ? wkInfo.maxWeek : 0;
+          const realizationTotal = realMap.has(key) ? toSalesNumber(realMap.get(key)) : 0;
+          const remainingBudget = reservation - realizationTotal;
+          const gapInput = reservation - (openStock + realizationTotal);
+
+          const status = remainingBudget > 0 ? "Available" : "Out Of Stock";
+          const balance = gapInput === 0 ? "Match" : "Need Balance";
+          const inputStatus =
+            gapInput === 0 ? "Match" : gapInput > 0 ? "Less Input" : "Over Input";
+
+          return {
+            ...s,
+            open_stock: openStock,
+            realization_total: realizationTotal,
+            remaining_budget: remainingBudget,
+            gap_input: gapInput,
+            status,
+            balance,
+            input_status: inputStatus,
+            last_week_update: lastWeekUpdate
+          };
+        });
+
+        return jsonWithCors({ ok: true, success: true, rows }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }

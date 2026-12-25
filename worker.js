@@ -115,7 +115,7 @@ async function ensureProductsTable(env) {
     throw new Error("Binding D1 (env.DB) tidak tersedia.");
   }
   await env.DB.prepare(`
-    CREATE TABLE IF NOT EXISTS products (
+    CREATE TABLE IF NOT EXISTS product_detail (
       prod_code TEXT PRIMARY KEY,
       prod_name TEXT NOT NULL,
       pack_box TEXT DEFAULT '',
@@ -206,12 +206,19 @@ var worker_default = {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
-    // === Q-MAPS PRODUCT MNT. (CLOUDFLARE D1 REAL-TIME MULTI-USER) ===
-    if (cleanPath === "/api/products" && request.method === "GET") {
+    // === Q-MAPS PRODUCT MNT. (CLOUDFLARE D1 REAL-TIME: tabel product_detail) ===
+    const isProductApi = cleanPath === "/api/product_detail" || cleanPath === "/api/products";
+    const isProductBulkApi = cleanPath === "/api/product_detail/bulk" || cleanPath === "/api/products/bulk";
+    const isProductSeedApi = cleanPath === "/api/product_detail/seed" || cleanPath === "/api/products/seed";
+    const isProductItemApi =
+      (cleanPath.startsWith("/api/product_detail/") && !isProductBulkApi && !isProductSeedApi) ||
+      (cleanPath.startsWith("/api/products/") && !isProductBulkApi && !isProductSeedApi);
+
+    if (isProductApi && request.method === "GET") {
       try {
         await ensureProductsTable(env);
         const { results } = await env.DB.prepare(
-          "SELECT prod_code, prod_name, pack_box, stick, factory, fam, prod_status, brand_status, brand_focus FROM products ORDER BY rowid ASC"
+          "SELECT prod_code, prod_name, pack_box, stick, factory, fam, prod_status, brand_status, brand_focus FROM product_detail ORDER BY rowid ASC"
         ).all();
         const products = (results || []).map(mapProductRowToQmaps);
         return jsonWithCors(products, 200);
@@ -220,7 +227,7 @@ var worker_default = {
       }
     }
 
-    if (cleanPath === "/api/products/bulk" && request.method === "POST") {
+    if (isProductBulkApi && request.method === "POST") {
       try {
         await ensureProductsTable(env);
         const items = await request.json();
@@ -228,7 +235,7 @@ var worker_default = {
           return jsonWithCors({ ok: false, error: "Body harus berupa array JSON." }, 400);
         }
         const stmt = env.DB.prepare(`
-          INSERT INTO products (
+          INSERT INTO product_detail (
             prod_code, prod_name, pack_box, stick, factory, fam,
             prod_status, brand_status, brand_focus, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
@@ -268,7 +275,7 @@ var worker_default = {
     }
 
     // SEED SEKALI PAKAI: Ambil data langsung dari data/mapping-brand.json ke D1
-    if (cleanPath === "/api/products/seed" && request.method === "GET") {
+    if (isProductSeedApi && request.method === "GET") {
       try {
         await ensureProductsTable(env);
         const seedUrl = `${url.origin}/data/mapping-brand.json?t=${Date.now()}`;
@@ -281,22 +288,37 @@ var worker_default = {
         }
 
         const raw = await res.json();
-        const items = Array.isArray(raw)
-          ? raw
-          : Object.entries(raw || {}).map(([code, m]) => ({
-              "Prod. Code": code,
-              "Prod. Name": m.brand ?? m["Prod. Name"] ?? "",
-              "Pack/ Box": m.pack_box ?? m["Pack/ Box"] ?? "",
-              "Stick": m.sticks ?? m.Stick ?? "",
-              "FACTORY": m.factory ?? m.FACTORY ?? "",
-              "FAM": m.fam ?? m.FAM ?? "",
-              "Prod. Status": m["Prod. Status"] ?? m.prod_status ?? "Existing",
-              "Brand Status": m["Brand Status"] ?? m.brand_status ?? "Active",
-              "Brand Focus": m["Brand Focus"] ?? m.brand_focus ?? "MEDIUM"
-            }));
+        let items = [];
+        if (Array.isArray(raw)) {
+          items = raw;
+        } else if (raw && typeof raw === "object") {
+          if (Array.isArray(raw.records)) items = raw.records;
+          else if (Array.isArray(raw.data)) items = raw.data;
+          else if (Array.isArray(raw.items)) items = raw.items;
+          else if (Array.isArray(raw.rows)) items = raw.rows;
+          else {
+            items = Object.entries(raw)
+              .filter(([_, m]) => m && typeof m === "object" && !Array.isArray(m))
+              .map(([code, m]) => ({
+                "Prod. Code": code,
+                "Prod. Name": m.brand ?? m["Prod. Name"] ?? "",
+                "Pack/ Box": m.pack_box ?? m["Pack/ Box"] ?? "",
+                "Stick": m.sticks ?? m.Stick ?? "",
+                "FACTORY": m.factory ?? m.FACTORY ?? "",
+                "FAM": m.fam ?? m.FAM ?? "",
+                "Prod. Status": m["Prod. Status"] ?? m.prod_status ?? "Existing",
+                "Brand Status": m["Brand Status"] ?? m.brand_status ?? "Active",
+                "Brand Focus": m["Brand Focus"] ?? m.brand_focus ?? "MEDIUM"
+              }));
+          }
+        }
+
+        await env.DB.prepare(
+          "DELETE FROM product_detail WHERE prod_code IN ('records', 'data', 'items', 'rows', 'columns', 'headers', 'meta', 'updatedAt', 'version')"
+        ).run();
 
         const stmt = env.DB.prepare(`
-          INSERT INTO products (
+          INSERT INTO product_detail (
             prod_code, prod_name, pack_box, stick, factory, fam,
             prod_status, brand_status, brand_focus, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
@@ -335,7 +357,7 @@ var worker_default = {
       }
     }
 
-    if (cleanPath === "/api/products" && request.method === "POST") {
+    if (isProductApi && request.method === "POST") {
       try {
         await ensureProductsTable(env);
         const i = await request.json();
@@ -344,7 +366,7 @@ var worker_default = {
           return jsonWithCors({ ok: false, error: "Prod. Code wajib diisi." }, 400);
         }
         await env.DB.prepare(`
-          INSERT INTO products (
+          INSERT INTO product_detail (
             prod_code, prod_name, pack_box, stick, factory, fam,
             prod_status, brand_status, brand_focus, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
@@ -375,16 +397,18 @@ var worker_default = {
       }
     }
 
-    if (cleanPath.startsWith("/api/products/") && request.method === "PUT") {
+    if (isProductItemApi && request.method === "PUT") {
       try {
         await ensureProductsTable(env);
-        const code = decodeURIComponent(cleanPath.replace("/api/products/", "")).trim();
+        const code = decodeURIComponent(
+          cleanPath.replace(/^\/api\/(product_detail|products)\//, "")
+        ).trim();
         if (!code) {
           return jsonWithCors({ ok: false, error: "Prod. Code wajib diisi." }, 400);
         }
         const i = await request.json();
         await env.DB.prepare(`
-          UPDATE products SET
+          UPDATE product_detail SET
             prod_name = ?, pack_box = ?, stick = ?, factory = ?, fam = ?,
             prod_status = ?, brand_status = ?, brand_focus = ?, updated_at = datetime('now')
           WHERE prod_code = ?
@@ -723,14 +747,18 @@ var worker_default = {
       }
     }
 
-    if (url.pathname === "/api/sync/sales-detail" && request.method === "POST") {
+    // === Q-MAPS PROGRAM DETAIL (CLOUDFLARE D1: tabel program_detail) ===
+    const isSyncProgramDetailApi = cleanPath === "/api/sync/program-detail" || cleanPath === "/api/sync/sales-detail";
+    const isProgramDetailApi = cleanPath === "/api/program-detail" || cleanPath === "/api/sales-detail";
+
+    if (isSyncProgramDetailApi && request.method === "POST") {
       try {
         if (!isAuthorizedAdmin(request, env)) {
           return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
         }
         const { headers, rows } = await request.json();
         const stmt = env.DB.prepare(`
-          INSERT OR REPLACE INTO sales_detail
+          INSERT OR REPLACE INTO program_detail
           (uniq_id, tanggal, amo, wh, reg, salesman, program, reward, cust_id, cust_name, raw_json)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
@@ -763,7 +791,7 @@ var worker_default = {
       }
     }
 
-    if (url.pathname === "/api/sales-detail") {
+    if (isProgramDetailApi) {
       try {
         const amo = (url.searchParams.get("amo") || "ALL").toUpperCase();
         const wh = (url.searchParams.get("wh") || "ALL").toUpperCase();
@@ -820,22 +848,22 @@ var worker_default = {
           params.push(`%${custName}%`);
         }
         const whereSql = "WHERE " + conds.join(" AND ");
-        const metaRow = await env.DB.prepare("SELECT raw_json FROM sales_detail WHERE uniq_id = '__META_HEADERS__'").first();
+        const metaRow = await env.DB.prepare("SELECT raw_json FROM program_detail WHERE uniq_id = '__META_HEADERS__'").first();
         const headers = metaRow && metaRow.raw_json ? JSON.parse(metaRow.raw_json) : [];
-        const countRes = await env.DB.prepare(`SELECT COUNT(*) as total FROM sales_detail ${whereSql}`).bind(...params).first();
+        const countRes = await env.DB.prepare(`SELECT COUNT(*) as total FROM program_detail ${whereSql}`).bind(...params).first();
         const totalMatched = Number(countRes?.total || 0);
         const dataRes = await env.DB.prepare(
-          `SELECT raw_json FROM sales_detail ${whereSql} ORDER BY tanggal ASC, amo ASC, wh ASC, reg ASC LIMIT ? OFFSET ?`
+          `SELECT raw_json FROM program_detail ${whereSql} ORDER BY tanggal ASC, amo ASC, wh ASC, reg ASC LIMIT ? OFFSET ?`
         ).bind(...params, limit, offset).all();
         const rows = (dataRes.results || []).map((item) => JSON.parse(item.raw_json || "[]"));
         let filterOptions = null;
         if (offset === 0) {
           const [amos, whs, regs, progs, rews] = await Promise.all([
-            env.DB.prepare("SELECT DISTINCT amo FROM sales_detail WHERE amo != '' AND uniq_id != '__META_HEADERS__' ORDER BY amo").all(),
-            env.DB.prepare("SELECT DISTINCT wh FROM sales_detail WHERE wh != '' AND uniq_id != '__META_HEADERS__' ORDER BY wh").all(),
-            env.DB.prepare("SELECT DISTINCT reg FROM sales_detail WHERE reg != '' AND uniq_id != '__META_HEADERS__' ORDER BY reg").all(),
-            env.DB.prepare("SELECT DISTINCT program FROM sales_detail WHERE program != '' AND uniq_id != '__META_HEADERS__' ORDER BY program").all(),
-            env.DB.prepare("SELECT DISTINCT reward FROM sales_detail WHERE reward != '' AND uniq_id != '__META_HEADERS__' ORDER BY reward").all()
+            env.DB.prepare("SELECT DISTINCT amo FROM program_detail WHERE amo != '' AND uniq_id != '__META_HEADERS__' ORDER BY amo").all(),
+            env.DB.prepare("SELECT DISTINCT wh FROM program_detail WHERE wh != '' AND uniq_id != '__META_HEADERS__' ORDER BY wh").all(),
+            env.DB.prepare("SELECT DISTINCT reg FROM program_detail WHERE reg != '' AND uniq_id != '__META_HEADERS__' ORDER BY reg").all(),
+            env.DB.prepare("SELECT DISTINCT program FROM program_detail WHERE program != '' AND uniq_id != '__META_HEADERS__' ORDER BY program").all(),
+            env.DB.prepare("SELECT DISTINCT reward FROM program_detail WHERE reward != '' AND uniq_id != '__META_HEADERS__' ORDER BY reward").all()
           ]);
           filterOptions = {
             amo: (amos.results || []).map((r) => r.amo),

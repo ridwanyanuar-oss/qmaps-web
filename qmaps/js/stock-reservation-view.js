@@ -14,21 +14,21 @@
   let srsvEditingId = null;
 
   const COLUMNS = [
-    { key: 'amo', label: 'Amo', width: '82px', align: 'left' },
-    { key: 'wh', label: 'Wh', width: '98px', align: 'left' },
-    { key: 'program_name', label: 'Program Name', width: '125px', align: 'left' },
-    { key: 'gimmick_name', label: 'Gimmick Name', width: '155px', align: 'left' },
-    { key: 'reservation', label: 'Resevation', width: '68px', align: 'right', isNum: true },
-    { key: 'open_stock', label: 'Open Stock', width: '62px', align: 'right', isNum: true },
-    { key: 'realization_total', label: 'Realization Total', width: '74px', align: 'right', isNum: true },
-    { key: 'remaining_budget', label: 'Remaining Budget', width: '74px', align: 'right', isNum: true },
-    { key: 'gap_input', label: 'Gap Input', width: '58px', align: 'right', isNum: true },
-    { key: 'status', label: 'Status', width: '86px', align: 'center', badge: 'status' },
-    { key: 'balance', label: 'Balance', width: '66px', align: 'center', badge: 'balance' },
-    { key: 'input_status', label: 'Input Status', width: '68px', align: 'center', badge: 'balance' },
-    { key: 'expired_date', label: 'Expired Date', width: '86px', align: 'center', isDate: true },
-    { key: 'last_week_update', label: 'Last Week Update', width: '70px', align: 'right', isNum: true },
-    { key: 'reservation_date', label: 'Reservation Date', width: '84px', align: 'center', isDate: true }
+    { key: 'amo', label: 'Amo', width: '68px', align: 'left', wrap: true },
+    { key: 'wh', label: 'Wh', width: '78px', align: 'left', wrap: true },
+    { key: 'program_name', label: 'Program Name', width: '135px', align: 'left', wrap: true },
+    { key: 'gimmick_name', label: 'Gimmick Name', width: '125px', align: 'left', wrap: true },
+    { key: 'reservation', label: 'Resevation', width: '58px', align: 'right', isNum: true },
+    { key: 'open_stock', label: 'Open Stock', width: '50px', align: 'right', isNum: true },
+    { key: 'realization_total', label: 'Realization Total', width: '62px', align: 'right', isNum: true },
+    { key: 'remaining_budget', label: 'Remaining Budget', width: '62px', align: 'right', isNum: true },
+    { key: 'gap_input', label: 'Gap Input', width: '46px', align: 'right', isNum: true },
+    { key: 'status', label: 'Status', width: '76px', align: 'center', badge: 'status' },
+    { key: 'balance', label: 'Balance', width: '56px', align: 'center', badge: 'balance' },
+    { key: 'input_status', label: 'Input Status', width: '56px', align: 'center', badge: 'balance' },
+    { key: 'expired_date', label: 'Expired Date', width: '72px', align: 'center', isDate: true },
+    { key: 'last_week_update', label: 'Last Week Update', width: '56px', align: 'right', isNum: true },
+    { key: 'reservation_date', label: 'Reservation Date', width: '72px', align: 'center', isDate: true }
   ];
 
   function esc(val) {
@@ -193,14 +193,14 @@
           <span class="text-[11px] font-bold text-[#2B547E]">Memuat Stock Reservation...</span>
         </div>
         <div class="w-full h-full overflow-x-auto overflow-y-auto">
-          <table class="min-w-full table-fixed border-collapse text-[10px]">
+          <table class="w-full table-fixed border-collapse text-[9.5px]">
             <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">
               <tr>
-                <th style="width:36px;min-width:36px;" class="border-r border-slate-300 px-1 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1] whitespace-normal leading-tight align-middle">No</th>
-                ${COLUMNS.map(c => `<th style="width:${c.width};min-width:${c.width};" class="border-r border-slate-300 px-1.5 py-1.5 text-${c.align} whitespace-normal leading-tight align-middle break-words">${esc(c.label)}</th>`).join('')}
+                <th style="width:32px;" class="border-r border-slate-300 px-1 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1] whitespace-normal leading-tight align-middle">No</th>
+                ${COLUMNS.map(c => `<th style="width:${c.width};" class="border-r border-slate-300 px-1 py-1.5 text-${c.align} whitespace-normal leading-tight align-middle break-words">${esc(c.label)}</th>`).join('')}
               </tr>
             </thead>
-            <tbody id="srsvTableBody" class="divide-y divide-slate-200 text-slate-700 whitespace-nowrap">
+            <tbody id="srsvTableBody" class="divide-y divide-slate-200 text-slate-700">
               <tr><td colspan="${COLUMNS.length + 1}" class="py-10 text-center text-slate-400">Klik <b>Inquiry</b> untuk memuat data...</td></tr>
             </tbody>
           </table>
@@ -364,11 +364,14 @@
         const content = c.badge
           ? badgeHtml(raw, c.badge)
           : (c.isNum ? fmtNum(raw) : esc(raw || '-'));
-        return `<td class="border-r border-slate-200 px-1.5 py-1 text-${c.align} truncate" title="${esc(raw ?? '-')}">${content}</td>`;
+        const wrapCls = c.wrap
+          ? 'whitespace-normal break-words leading-tight'
+          : 'whitespace-nowrap';
+        return `<td class="border-r border-slate-200 px-1.5 py-1 text-${c.align} align-middle ${wrapCls}" title="${esc(raw ?? '-')}">${content}</td>`;
       }).join('');
       return `
         <tr ondblclick="openStockReservationModal(${Number(row.id)})" class="${idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/80 cursor-pointer" title="Double-click untuk edit">
-          <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${idx + 1}</td>
+          <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600 align-middle">${idx + 1}</td>
           ${cells}
         </tr>
       `;

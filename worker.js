@@ -6,6 +6,7 @@ var __defProp2 = Object.defineProperty;
 var __name2 = /* @__PURE__ */ __name((target, value) => __defProp2(target, "name", { value, configurable: true }), "__name");
 var __defProp22 = Object.defineProperty;
 var __name22 = /* @__PURE__ */ __name2((target, value) => __defProp22(target, "name", { value, configurable: true }), "__name");
+
 var DEFAULT_CALLSHEET_81_HEADERS = [
   "Id",
   "Customer",
@@ -89,6 +90,7 @@ var DEFAULT_CALLSHEET_81_HEADERS = [
   "OTP_Kirim",
   "OTP_Balasan"
 ];
+
 var SALES_DETAIL_HEADERS = [
   "No",
   "Org. Code",
@@ -114,11 +116,13 @@ var SALES_DETAIL_HEADERS = [
   "Sales Qty.",
   "Sales Price"
 ];
+
 var CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Token"
 };
+
 function jsonWithCors(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -131,6 +135,7 @@ function jsonWithCors(data, status = 200) {
 __name(jsonWithCors, "jsonWithCors");
 __name2(jsonWithCors, "jsonWithCors");
 __name22(jsonWithCors, "jsonWithCors");
+
 function isAuthorizedAdmin(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const expected = env && env.ADMIN_API_TOKEN ? String(env.ADMIN_API_TOKEN).trim() : "QMAPS_SYNC_2027";
@@ -139,6 +144,29 @@ function isAuthorizedAdmin(request, env) {
 __name(isAuthorizedAdmin, "isAuthorizedAdmin");
 __name2(isAuthorizedAdmin, "isAuthorizedAdmin");
 __name22(isAuthorizedAdmin, "isAuthorizedAdmin");
+
+function extractDriveFileId(rawUrl) {
+  const s = String(rawUrl || "").trim();
+  const mFile = s.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (mFile) return mFile[1];
+  const mId = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (mId) return mId[1];
+  return "";
+}
+__name(extractDriveFileId, "extractDriveFileId");
+
+function toDirectDriveDownloadUrl(rawUrl) {
+  const s = String(rawUrl || "").trim();
+  if (/drive\.google\.com/i.test(s)) {
+    const fileId = extractDriveFileId(s);
+    if (fileId) {
+      return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+    }
+  }
+  return s;
+}
+__name(toDirectDriveDownloadUrl, "toDirectDriveDownloadUrl");
+
 async function ensureProductsTable(env) {
   if (!env || !env.DB) {
     throw new Error("Binding D1 (env.DB) tidak tersedia.");
@@ -161,6 +189,7 @@ async function ensureProductsTable(env) {
 __name(ensureProductsTable, "ensureProductsTable");
 __name2(ensureProductsTable, "ensureProductsTable");
 __name22(ensureProductsTable, "ensureProductsTable");
+
 async function ensureSalesDetailTable(env) {
   if (!env || !env.DB) {
     throw new Error("Binding D1 (env.DB) tidak tersedia.");
@@ -203,6 +232,31 @@ async function ensureSalesDetailTable(env) {
 __name(ensureSalesDetailTable, "ensureSalesDetailTable");
 __name2(ensureSalesDetailTable, "ensureSalesDetailTable");
 __name22(ensureSalesDetailTable, "ensureSalesDetailTable");
+
+async function ensureProgramDetailTable(env) {
+  if (!env || !env.DB) {
+    throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  }
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS program_detail (
+      uniq_id TEXT PRIMARY KEY,
+      tanggal TEXT DEFAULT '',
+      amo TEXT DEFAULT '',
+      wh TEXT DEFAULT '',
+      reg TEXT DEFAULT '',
+      salesman TEXT DEFAULT '',
+      program TEXT DEFAULT '',
+      reward TEXT DEFAULT '',
+      cust_id TEXT DEFAULT '',
+      cust_name TEXT DEFAULT '',
+      raw_json TEXT DEFAULT '[]'
+    )
+  `).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_program_detail_tanggal ON program_detail(tanggal)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_program_detail_filter ON program_detail(amo, wh, reg, program, reward)`).run();
+}
+__name(ensureProgramDetailTable, "ensureProgramDetailTable");
+
 function normSalesDate(val) {
   const s = String(val || "").trim().split(" ")[0];
   const ymd = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
@@ -220,10 +274,12 @@ function normSalesDate(val) {
 __name(normSalesDate, "normSalesDate");
 __name2(normSalesDate, "normSalesDate");
 __name22(normSalesDate, "normSalesDate");
+
 function normalizeKeyName(k) {
   return String(k || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 __name(normalizeKeyName, "normalizeKeyName");
+
 function normalizeSalesRowObj(raw) {
   if (Array.isArray(raw)) {
     const obj = {};
@@ -238,6 +294,7 @@ function normalizeSalesRowObj(raw) {
   return {};
 }
 __name(normalizeSalesRowObj, "normalizeSalesRowObj");
+
 function buildNormalizedKeyMap(obj) {
   const map = {};
   for (const k of Object.keys(obj)) {
@@ -249,6 +306,7 @@ function buildNormalizedKeyMap(obj) {
   return map;
 }
 __name(buildNormalizedKeyMap, "buildNormalizedKeyMap");
+
 function pickSalesField(rawObj, normMap, candidates, fallback = "") {
   for (let i = 0; i < candidates.length; i++) {
     const key = candidates[i];
@@ -263,6 +321,7 @@ function pickSalesField(rawObj, normMap, candidates, fallback = "") {
   return fallback;
 }
 __name(pickSalesField, "pickSalesField");
+
 function toSalesNumber(val) {
   if (val === undefined || val === null || val === "") return 0;
   if (typeof val === "number") return Number.isFinite(val) ? val : 0;
@@ -271,6 +330,7 @@ function toSalesNumber(val) {
   return Number.isFinite(num) ? num : 0;
 }
 __name(toSalesNumber, "toSalesNumber");
+
 function mapProductRowToQmaps(r) {
   return {
     "Prod. Code": r.prod_code || "",
@@ -287,6 +347,7 @@ function mapProductRowToQmaps(r) {
 __name(mapProductRowToQmaps, "mapProductRowToQmaps");
 __name2(mapProductRowToQmaps, "mapProductRowToQmaps");
 __name22(mapProductRowToQmaps, "mapProductRowToQmaps");
+
 async function getAllOrgUsers(request, env) {
   if (!env || !env.DB) {
     throw new Error("Binding D1 (env.DB) tidak tersedia.");
@@ -339,17 +400,60 @@ async function getAllOrgUsers(request, env) {
 __name(getAllOrgUsers, "getAllOrgUsers");
 __name2(getAllOrgUsers, "getAllOrgUsers");
 __name22(getAllOrgUsers, "getAllOrgUsers");
+
 var worker_default = {
   async fetch(request, env) {
     const url = new URL(request.url);
     const cleanPath = url.pathname.replace(/\/+$/, "");
+
     if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
+
+    // =========================================================================
+    // PROXY PDF (GOOGLE DRIVE / EXTERNAL URL -> BYPASS CORS)
+    // =========================================================================
+    if (cleanPath === "/api/proxy-pdf" && request.method === "GET") {
+      try {
+        const rawTarget = (url.searchParams.get("url") || "").trim();
+        if (!rawTarget || !/^https?:\/\//i.test(rawTarget)) {
+          return jsonWithCors({ ok: false, success: false, message: "Parameter url tidak valid." }, 400);
+        }
+        const directUrl = toDirectDriveDownloadUrl(rawTarget);
+        const upstream = await fetch(directUrl, {
+          redirect: "follow",
+          headers: {
+            "User-Agent": "Mozilla/5.0"
+          }
+        });
+        if (!upstream.ok) {
+          return jsonWithCors({ ok: false, success: false, message: `Upstream HTTP ${upstream.status}` }, upstream.status);
+        }
+        const contentType = upstream.headers.get("Content-Type") || "application/pdf";
+        const body = await upstream.arrayBuffer();
+        return new Response(body, {
+          status: 200,
+          headers: {
+            ...CORS_HEADERS,
+            "Content-Type": contentType,
+            "Cache-Control": "no-store"
+          }
+        });
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 502);
+      }
+    }
+
+    // =========================================================================
+    // PRODUCT DETAIL API
+    // =========================================================================
     const isProductApi = cleanPath === "/api/product_detail" || cleanPath === "/api/products";
     const isProductBulkApi = cleanPath === "/api/product_detail/bulk" || cleanPath === "/api/products/bulk";
     const isProductSeedApi = cleanPath === "/api/product_detail/seed" || cleanPath === "/api/products/seed";
-    const isProductItemApi = cleanPath.startsWith("/api/product_detail/") && !isProductBulkApi && !isProductSeedApi || cleanPath.startsWith("/api/products/") && !isProductBulkApi && !isProductSeedApi;
+    const isProductItemApi =
+      (cleanPath.startsWith("/api/product_detail/") && !isProductBulkApi && !isProductSeedApi) ||
+      (cleanPath.startsWith("/api/products/") && !isProductBulkApi && !isProductSeedApi);
+
     if (isProductApi && request.method === "GET") {
       try {
         await ensureProductsTable(env);
@@ -362,6 +466,7 @@ var worker_default = {
         return jsonWithCors({ success: false, error: err.message }, 500);
       }
     }
+
     if (isProductBulkApi && request.method === "POST") {
       try {
         await ensureProductsTable(env);
@@ -385,19 +490,21 @@ var worker_default = {
             brand_focus = excluded.brand_focus,
             updated_at = datetime('now')
         `);
-        const batch = items.filter((i) => i && String(i["Prod. Code"] || "").trim() !== "").map(
-          (i) => stmt.bind(
-            String(i["Prod. Code"] || "").trim(),
-            String(i["Prod. Name"] || "").trim(),
-            String(i["Pack/ Box"] ?? "").trim(),
-            String(i["Stick"] ?? "").trim(),
-            String(i["FACTORY"] ?? i["Proper Factory"] ?? "").trim(),
-            String(i["FAM"] ?? i["Brand Fam"] ?? "").trim(),
-            String(i["Prod. Status"] || "Existing").trim(),
-            String(i["Brand Status"] || "Active").trim(),
-            String(i["Brand Focus"] || "MEDIUM").trim().toUpperCase()
-          )
-        );
+        const batch = items
+          .filter((i) => i && String(i["Prod. Code"] || "").trim() !== "")
+          .map((i) =>
+            stmt.bind(
+              String(i["Prod. Code"] || "").trim(),
+              String(i["Prod. Name"] || "").trim(),
+              String(i["Pack/ Box"] ?? "").trim(),
+              String(i["Stick"] ?? "").trim(),
+              String(i["FACTORY"] ?? i["Proper Factory"] ?? "").trim(),
+              String(i["FAM"] ?? i["Brand Fam"] ?? "").trim(),
+              String(i["Prod. Status"] || "Existing").trim(),
+              String(i["Brand Status"] || "Active").trim(),
+              String(i["Brand Focus"] || "MEDIUM").trim().toUpperCase()
+            )
+          );
         if (batch.length > 0) {
           await env.DB.batch(batch);
         }
@@ -406,6 +513,7 @@ var worker_default = {
         return jsonWithCors({ ok: false, error: err.message }, 500);
       }
     }
+
     if (isProductSeedApi && request.method === "GET") {
       try {
         await ensureProductsTable(env);
@@ -419,26 +527,24 @@ var worker_default = {
         if (Array.isArray(raw)) {
           items = raw;
         } else if (raw && typeof raw === "object") {
-          if (Array.isArray(raw.records))
-            items = raw.records;
-          else if (Array.isArray(raw.data))
-            items = raw.data;
-          else if (Array.isArray(raw.items))
-            items = raw.items;
-          else if (Array.isArray(raw.rows))
-            items = raw.rows;
+          if (Array.isArray(raw.records)) items = raw.records;
+          else if (Array.isArray(raw.data)) items = raw.data;
+          else if (Array.isArray(raw.items)) items = raw.items;
+          else if (Array.isArray(raw.rows)) items = raw.rows;
           else {
-            items = Object.entries(raw).filter(([_, m]) => m && typeof m === "object" && !Array.isArray(m)).map(([code, m]) => ({
-              "Prod. Code": code,
-              "Prod. Name": m.brand ?? m["Prod. Name"] ?? "",
-              "Pack/ Box": m.pack_box ?? m["Pack/ Box"] ?? "",
-              "Stick": m.sticks ?? m.Stick ?? "",
-              "FACTORY": m.factory ?? m.FACTORY ?? "",
-              "FAM": m.fam ?? m.FAM ?? "",
-              "Prod. Status": m["Prod. Status"] ?? m.prod_status ?? "Existing",
-              "Brand Status": m["Brand Status"] ?? m.brand_status ?? "Active",
-              "Brand Focus": m["Brand Focus"] ?? m.brand_focus ?? "MEDIUM"
-            }));
+            items = Object.entries(raw)
+              .filter(([_, m]) => m && typeof m === "object" && !Array.isArray(m))
+              .map(([code, m]) => ({
+                "Prod. Code": code,
+                "Prod. Name": m.brand ?? m["Prod. Name"] ?? "",
+                "Pack/ Box": m.pack_box ?? m["Pack/ Box"] ?? "",
+                "Stick": m.sticks ?? m.Stick ?? "",
+                "FACTORY": m.factory ?? m.FACTORY ?? "",
+                "FAM": m.fam ?? m.FAM ?? "",
+                "Prod. Status": m["Prod. Status"] ?? m.prod_status ?? "Existing",
+                "Brand Status": m["Brand Status"] ?? m.brand_status ?? "Active",
+                "Brand Focus": m["Brand Focus"] ?? m.brand_focus ?? "MEDIUM"
+              }));
           }
         }
         await env.DB.prepare(
@@ -460,26 +566,28 @@ var worker_default = {
             brand_focus = excluded.brand_focus,
             updated_at = datetime('now')
         `);
-        const batch = items.filter((i) => i && String(i["Prod. Code"] || "").trim() !== "").map(
-          (i) => stmt.bind(
-            String(i["Prod. Code"] || "").trim(),
-            String(i["Prod. Name"] || "").trim(),
-            String(i["Pack/ Box"] ?? "").trim(),
-            String(i["Stick"] ?? "").trim(),
-            String(i["FACTORY"] ?? i["Proper Factory"] ?? "").trim(),
-            String(i["FAM"] ?? i["Brand Fam"] ?? "").trim(),
-            String(i["Prod. Status"] || "Existing").trim(),
-            String(i["Brand Status"] || "Active").trim(),
-            String(i["Brand Focus"] || "MEDIUM").trim().toUpperCase()
-          )
-        );
-        if (batch.length > 0)
-          await env.DB.batch(batch);
+        const batch = items
+          .filter((i) => i && String(i["Prod. Code"] || "").trim() !== "")
+          .map((i) =>
+            stmt.bind(
+              String(i["Prod. Code"] || "").trim(),
+              String(i["Prod. Name"] || "").trim(),
+              String(i["Pack/ Box"] ?? "").trim(),
+              String(i["Stick"] ?? "").trim(),
+              String(i["FACTORY"] ?? i["Proper Factory"] ?? "").trim(),
+              String(i["FAM"] ?? i["Brand Fam"] ?? "").trim(),
+              String(i["Prod. Status"] || "Existing").trim(),
+              String(i["Brand Status"] || "Active").trim(),
+              String(i["Brand Focus"] || "MEDIUM").trim().toUpperCase()
+            )
+          );
+        if (batch.length > 0) await env.DB.batch(batch);
         return jsonWithCors({ ok: true, seeded: batch.length }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, error: err.message }, 500);
       }
     }
+
     if (isProductApi && request.method === "POST") {
       try {
         await ensureProductsTable(env);
@@ -519,6 +627,7 @@ var worker_default = {
         return jsonWithCors({ ok: false, error: err.message }, 500);
       }
     }
+
     if (isProductItemApi && request.method === "PUT") {
       try {
         await ensureProductsTable(env);
@@ -550,6 +659,10 @@ var worker_default = {
         return jsonWithCors({ ok: false, error: err.message }, 500);
       }
     }
+
+    // =========================================================================
+    // CLOUDFLARE API PROXY
+    // =========================================================================
     if (url.pathname.startsWith("/api/cf-proxy/")) {
       try {
         const cfPath = url.pathname.replace("/api/cf-proxy", "") + url.search;
@@ -578,6 +691,10 @@ var worker_default = {
         return jsonWithCors({ success: false, error: err.message }, 502);
       }
     }
+
+    // =========================================================================
+    // USERS / FACE API
+    // =========================================================================
     if (url.pathname.startsWith("/api/users/") && url.pathname !== "/api/users/face" && request.method === "GET") {
       try {
         const nik = decodeURIComponent(url.pathname.replace("/api/users/", "").trim());
@@ -599,6 +716,7 @@ var worker_default = {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
     if (url.pathname === "/api/users/face" && request.method === "POST") {
       try {
         if (!isAuthorizedAdmin(request, env)) {
@@ -626,6 +744,10 @@ var worker_default = {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
+    // =========================================================================
+    // CUSTOMERS API
+    // =========================================================================
     if (url.pathname === "/api/sync/customers" && request.method === "POST") {
       try {
         if (!isAuthorizedAdmin(request, env)) {
@@ -668,13 +790,13 @@ var worker_default = {
             ));
           }
         }
-        if (batch.length > 0)
-          await env.DB.batch(batch);
+        if (batch.length > 0) await env.DB.batch(batch);
         return jsonWithCors({ success: true, inserted: Array.isArray(rows) ? rows.length : 0 });
       } catch (err) {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
     if (url.pathname === "/api/customers") {
       try {
         const regionsParam = url.searchParams.get("regions") || "";
@@ -692,7 +814,9 @@ var worker_default = {
           } catch (_) {
           }
         }
-        const cols = includeRaw ? "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status, raw_json" : "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status";
+        const cols = includeRaw
+          ? "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status, raw_json"
+          : "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status";
         const conds = ["id != '__META_HEADERS__'"];
         const params = [];
         if (!isAll && regionsParam) {
@@ -756,6 +880,7 @@ var worker_default = {
         }, 500);
       }
     }
+
     if (url.pathname === "/api/checkin" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -769,6 +894,7 @@ var worker_default = {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
     if (url.pathname === "/api/customers/bulk-update" && request.method === "POST") {
       try {
         if (!isAuthorizedAdmin(request, env)) {
@@ -785,15 +911,13 @@ var worker_default = {
         const regLookup = {};
         for (const org of orgRows || []) {
           const rKey = String(org.region || "").trim().toUpperCase();
-          if (rKey)
-            regLookup[rKey] = org;
+          if (rKey) regLookup[rKey] = org;
         }
         const now = (/* @__PURE__ */ new Date()).toISOString();
         const stmts = [];
         for (const u of updates) {
           const idVal = String(u.id || u.Customer || u.Id || "").trim();
-          if (!idVal)
-            continue;
+          if (!idVal) continue;
           const regVal = u.REG !== void 0 && u.REG !== "-" ? String(u.REG).trim().toUpperCase() : null;
           const matchedOrg = regVal ? regLookup[regVal] : null;
           const whVal = u.WH !== void 0 && u.WH !== "-" ? String(u.WH).trim() : matchedOrg?.wh || null;
@@ -832,23 +956,9 @@ var worker_default = {
                   updated_at = ?
               WHERE id = ? OR customer = ?
             `).bind(
-              regVal,
-              whVal,
-              amoVal,
-              compVal,
-              chVal,
-              kppVal,
-              statusVal,
-              srNameVal,
-              nikVal,
-              leaderVal,
-              phoneVal,
-              latVal,
-              lngVal,
-              rawJsonStr,
-              now,
-              idVal,
-              idVal
+              regVal, whVal, amoVal, compVal, chVal, kppVal, statusVal,
+              srNameVal, nikVal, leaderVal, phoneVal, latVal, lngVal,
+              rawJsonStr, now, idVal, idVal
             )
           );
         }
@@ -860,8 +970,13 @@ var worker_default = {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
+    // =========================================================================
+    // SALES DETAIL API
+    // =========================================================================
     const isSyncSalesDetailApi = cleanPath === "/api/sync/sales_detail" || cleanPath === "/api/sync/sales-detail";
     const isSalesDetailApi = cleanPath === "/api/sales_detail" || cleanPath === "/api/sales-detail";
+
     if (isSyncSalesDetailApi && request.method === "POST") {
       try {
         if (!isAuthorizedAdmin(request, env)) {
@@ -955,32 +1070,15 @@ var worker_default = {
         let inserted = 0;
         for (let i = 0; i < preparedRows.length; i += BATCH_SIZE) {
           const chunk = preparedRows.slice(i, i + BATCH_SIZE);
-          const stmts = chunk.map((r) => insertStmt.bind(
-            r.row_no,
-            r.org_code,
-            r.org_name,
-            r.from_wh,
-            r.ws_name,
-            r.region,
-            r.sales_man,
-            r.sales_man_name,
-            r.sales_date,
-            r.sales_ym,
-            r.sales_time,
-            r.customer_code,
-            r.customer_name,
-            r.channel_high,
-            r.channel_mid,
-            r.channel_low,
-            r.prod_code,
-            r.batch_no,
-            r.prod_name,
-            r.virtual_customer,
-            r.virtual_customer_name,
-            r.remark,
-            r.sales_qty,
-            r.sales_price
-          ));
+          const stmts = chunk.map((r) =>
+            insertStmt.bind(
+              r.row_no, r.org_code, r.org_name, r.from_wh, r.ws_name, r.region,
+              r.sales_man, r.sales_man_name, r.sales_date, r.sales_ym, r.sales_time,
+              r.customer_code, r.customer_name, r.channel_high, r.channel_mid, r.channel_low,
+              r.prod_code, r.batch_no, r.prod_name, r.virtual_customer, r.virtual_customer_name,
+              r.remark, r.sales_qty, r.sales_price
+            )
+          );
           await env.DB.batch(stmts);
           inserted += chunk.length;
         }
@@ -995,6 +1093,7 @@ var worker_default = {
         return jsonWithCors({ ok: false, success: false, error: err.message }, 500);
       }
     }
+
     if (isSalesDetailApi && request.method === "GET") {
       try {
         await ensureProductsTable(env);
@@ -1102,81 +1201,100 @@ var worker_default = {
         return jsonWithCors({ ok: false, success: false, error: err.message }, 500);
       }
     }
+
+    // =========================================================================
+    // PROGRAM DETAIL API (CLOUDFLARE D1 + CHUNKED SYNC)
+    // =========================================================================
     const isSyncProgramDetailApi = cleanPath === "/api/sync/program_detail" || cleanPath === "/api/sync/program-detail";
     const isProgramDetailApi = cleanPath === "/api/program_detail" || cleanPath === "/api/program-detail";
+
     if (isSyncProgramDetailApi && request.method === "POST") {
       try {
         if (!isAuthorizedAdmin(request, env)) {
-          return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
         }
-        const { headers, rows } = await request.json();
+        await ensureProgramDetailTable(env);
+        const body = await request.json();
+        const headers = Array.isArray(body.headers) ? body.headers : [];
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+
         const stmt = env.DB.prepare(`
           INSERT OR REPLACE INTO program_detail
           (uniq_id, tanggal, amo, wh, reg, salesman, program, reward, cust_id, cust_name, raw_json)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
-        const batch = [];
-        if (Array.isArray(headers) && headers.length > 0) {
-          batch.push(stmt.bind("__META_HEADERS__", "", "", "", "", "", "", "", "", "", JSON.stringify(headers)));
+
+        if (headers.length > 0) {
+          await stmt.bind("__META_HEADERS__", "", "", "", "", "", "", "", "", "", JSON.stringify(headers)).run();
         }
-        if (Array.isArray(rows)) {
-          for (const r of rows) {
-            batch.push(stmt.bind(
+
+        const BATCH_SIZE = 100;
+        let inserted = 0;
+        for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+          const chunk = rows.slice(i, i + BATCH_SIZE);
+          const batch = chunk.map((r) =>
+            stmt.bind(
               String(r.uniq_id || ""),
               String(r.tanggal || ""),
-              String(r.amo || ""),
-              String(r.wh || ""),
-              String(r.reg || ""),
-              String(r.salesman || ""),
-              String(r.program || ""),
-              String(r.reward || ""),
-              String(r.cust_id || ""),
-              String(r.cust_name || ""),
-              JSON.stringify(r.rawRow || [])
-            ));
+              String(r.amo || "").trim().toUpperCase(),
+              String(r.wh || "").trim().toUpperCase(),
+              String(r.reg || "").trim().toUpperCase(),
+              String(r.salesman || "").trim().toUpperCase(),
+              String(r.program || "").trim().toUpperCase(),
+              String(r.reward || "").trim().toUpperCase(),
+              String(r.cust_id || "").trim(),
+              String(r.cust_name || "").trim().toUpperCase(),
+              JSON.stringify(Array.isArray(r.rawRow) ? r.rawRow : [])
+            )
+          );
+          if (batch.length > 0) {
+            await env.DB.batch(batch);
+            inserted += batch.length;
           }
         }
-        if (batch.length > 0)
-          await env.DB.batch(batch);
-        return jsonWithCors({ success: true, inserted: rows ? rows.length : 0 });
+
+        return jsonWithCors({ ok: true, success: true, inserted }, 200);
       } catch (err) {
-        return jsonWithCors({ success: false, message: err.message }, 500);
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
     }
-    if (isProgramDetailApi) {
+
+    if (isProgramDetailApi && request.method === "GET") {
       try {
-        const amo = (url.searchParams.get("amo") || "ALL").toUpperCase();
-        const wh = (url.searchParams.get("wh") || "ALL").toUpperCase();
-        const reg = (url.searchParams.get("region") || "ALL").toUpperCase();
+        await ensureProgramDetailTable(env);
+        const amo = (url.searchParams.get("amo") || "ALL").trim().toUpperCase();
+        const wh = (url.searchParams.get("wh") || "ALL").trim().toUpperCase();
+        const reg = (url.searchParams.get("region") || "ALL").trim().toUpperCase();
         const salesMan = (url.searchParams.get("salesMan") || "").trim().toUpperCase();
-        const program = (url.searchParams.get("program") || "ALL").toUpperCase();
-        const reward = (url.searchParams.get("reward") || "ALL").toUpperCase();
+        const program = (url.searchParams.get("program") || "ALL").trim().toUpperCase();
+        const reward = (url.searchParams.get("reward") || "ALL").trim().toUpperCase();
         const custId = (url.searchParams.get("custId") || "").trim().toUpperCase();
         const custName = (url.searchParams.get("custName") || "").trim().toUpperCase();
         const dateFrom = (url.searchParams.get("dateFrom") || "").trim();
         const dateTo = (url.searchParams.get("dateTo") || "").trim();
-        const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10));
-        const limit = Math.min(5e3, Math.max(1, parseInt(url.searchParams.get("limit") || "5000", 10)));
+        const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10) || 0);
+        const limit = Math.min(5e3, Math.max(1, parseInt(url.searchParams.get("limit") || "5000", 10) || 5000));
+
         const conds = ["uniq_id != '__META_HEADERS__'"];
         const params = [];
         if (amo !== "ALL") {
-          conds.push("amo = ?");
+          conds.push("UPPER(amo) = ?");
           params.push(amo);
         }
         if (wh !== "ALL") {
-          conds.push("wh = ?");
+          conds.push("UPPER(wh) = ?");
           params.push(wh);
         }
         if (reg !== "ALL") {
-          conds.push("reg = ?");
+          conds.push("UPPER(reg) = ?");
           params.push(reg);
         }
         if (program !== "ALL") {
-          conds.push("program = ?");
+          conds.push("UPPER(program) = ?");
           params.push(program);
         }
         if (reward !== "ALL") {
-          conds.push("reward = ?");
+          conds.push("UPPER(reward) = ?");
           params.push(reward);
         }
         if (dateFrom) {
@@ -1188,26 +1306,34 @@ var worker_default = {
           params.push(dateTo);
         }
         if (salesMan) {
-          conds.push("salesman LIKE ?");
+          conds.push("UPPER(salesman) LIKE ?");
           params.push(`%${salesMan}%`);
         }
         if (custId) {
-          conds.push("cust_id LIKE ?");
+          conds.push("UPPER(cust_id) LIKE ?");
           params.push(`%${custId}%`);
         }
         if (custName) {
-          conds.push("cust_name LIKE ?");
+          conds.push("UPPER(cust_name) LIKE ?");
           params.push(`%${custName}%`);
         }
+
         const whereSql = "WHERE " + conds.join(" AND ");
         const metaRow = await env.DB.prepare("SELECT raw_json FROM program_detail WHERE uniq_id = '__META_HEADERS__'").first();
         const headers = metaRow && metaRow.raw_json ? JSON.parse(metaRow.raw_json) : [];
         const countRes = await env.DB.prepare(`SELECT COUNT(*) as total FROM program_detail ${whereSql}`).bind(...params).first();
         const totalMatched = Number(countRes?.total || 0);
         const dataRes = await env.DB.prepare(
-          `SELECT raw_json FROM program_detail ${whereSql} ORDER BY tanggal ASC, amo ASC, wh ASC, reg ASC LIMIT ? OFFSET ?`
+          `SELECT raw_json FROM program_detail ${whereSql} ORDER BY tanggal DESC, amo ASC, wh ASC, reg ASC LIMIT ? OFFSET ?`
         ).bind(...params, limit, offset).all();
-        const rows = (dataRes.results || []).map((item) => JSON.parse(item.raw_json || "[]"));
+        const rows = (dataRes.results || []).map((item) => {
+          try {
+            return JSON.parse(item.raw_json || "[]");
+          } catch (_) {
+            return [];
+          }
+        });
+
         let filterOptions = null;
         if (offset === 0) {
           const [amos, whs, regs, progs, rews] = await Promise.all([
@@ -1225,7 +1351,9 @@ var worker_default = {
             reward: (rews.results || []).map((r) => r.reward)
           };
         }
+
         return jsonWithCors({
+          ok: true,
           success: true,
           headers,
           rows,
@@ -1236,9 +1364,13 @@ var worker_default = {
           filterOptions
         });
       } catch (err) {
-        return jsonWithCors({ success: true, headers: [], rows: [], totalMatched: 0, hasMore: false, warning: err.message });
+        return jsonWithCors({ ok: false, success: false, headers: [], rows: [], totalMatched: 0, hasMore: false, warning: err.message }, 500);
       }
     }
+
+    // =========================================================================
+    // ORG STRUCTURE & AUTH API
+    // =========================================================================
     if (url.pathname === "/api/sync/org-structure" && request.method === "POST") {
       try {
         if (!isAuthorizedAdmin(request, env)) {
@@ -1271,31 +1403,34 @@ var worker_default = {
             updated_at = excluded.updated_at
         `);
         const now = (/* @__PURE__ */ new Date()).toISOString();
-        const batch = rows.map((r) => stmt.bind(
-          String(r.nik || ""),
-          String(r.amo || ""),
-          String(r.wh || ""),
-          String(r.chanel || ""),
-          String(r.nik_leader || ""),
-          String(r.leader || ""),
-          String(r.region || ""),
-          String(r.name_sr || r.name || ""),
-          String(r.position || ""),
-          String(r.in_out || ""),
-          String(r.unit || ""),
-          String(r.sr_whatsapp || r.whatsapp || ""),
-          String(r.login_date || ""),
-          String(r.device_registration || ""),
-          String(r.login_location || ""),
-          String(r.profile_url || ""),
-          now
-        ));
+        const batch = rows.map((r) =>
+          stmt.bind(
+            String(r.nik || ""),
+            String(r.amo || ""),
+            String(r.wh || ""),
+            String(r.chanel || ""),
+            String(r.nik_leader || ""),
+            String(r.leader || ""),
+            String(r.region || ""),
+            String(r.name_sr || r.name || ""),
+            String(r.position || ""),
+            String(r.in_out || ""),
+            String(r.unit || ""),
+            String(r.sr_whatsapp || r.whatsapp || ""),
+            String(r.login_date || ""),
+            String(r.device_registration || ""),
+            String(r.login_location || ""),
+            String(r.profile_url || ""),
+            now
+          )
+        );
         await env.DB.batch(batch);
         return jsonWithCors({ success: true, synced: rows.length });
       } catch (err) {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
     if (url.pathname === "/api/org-structure") {
       try {
         const { users, source } = await getAllOrgUsers(request, env);
@@ -1326,6 +1461,7 @@ var worker_default = {
         }, 500);
       }
     }
+
     if (url.pathname === "/api/org-structure/permissions") {
       try {
         if (!env || !env.DB) {
@@ -1364,6 +1500,7 @@ var worker_default = {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
     if (url.pathname === "/api/login" && request.method === "POST") {
       try {
         const { userId, password, lat, lng, deviceId } = await request.json();
@@ -1377,7 +1514,7 @@ var worker_default = {
         const matched = allUsers.find((u) => {
           const uNik = String(u.nik || "").trim().toUpperCase();
           const uReg = String(u.region || "").trim().toUpperCase();
-          const nikMatch = uNik && (uNik === cleanPass || cleanNoZero !== "" && uNik.replace(/^0+/, "") === cleanNoZero);
+          const nikMatch = uNik && (uNik === cleanPass || (cleanNoZero !== "" && uNik.replace(/^0+/, "") === cleanNoZero));
           return nikMatch && (!cleanUser || uReg === cleanUser);
         });
         if (!matched) {
@@ -1419,7 +1556,10 @@ var worker_default = {
         } else if (pos === "SPV-WS" || pos === "SPV-RT") {
           isSupervisorOrAbove = true;
           visibleSr = allSr.filter(
-            (sr) => matched.nik && String(sr.nik_leader || "").toUpperCase() === String(matched.nik || "").toUpperCase() || matched.name_sr && String(sr.leader || "").toUpperCase() === String(matched.name_sr || "").toUpperCase() || matched.region && String(sr.leader || "").toUpperCase() === String(matched.region || "").toUpperCase()
+            (sr) =>
+              (matched.nik && String(sr.nik_leader || "").toUpperCase() === String(matched.nik || "").toUpperCase()) ||
+              (matched.name_sr && String(sr.leader || "").toUpperCase() === String(matched.name_sr || "").toUpperCase()) ||
+              (matched.region && String(sr.leader || "").toUpperCase() === String(matched.region || "").toUpperCase())
           );
         } else {
           isSupervisorOrAbove = false;
@@ -1429,32 +1569,34 @@ var worker_default = {
         if (allowedRegions.length === 0 && matched.region) {
           allowedRegions.push(String(matched.region).toUpperCase());
         }
-        const srPoints = isSupervisorOrAbove ? visibleSr.map((sr) => {
-          let sLat = null, sLng = null;
-          if (sr.login_location && sr.login_location.includes(",")) {
-            const parts = sr.login_location.split(",");
-            const pLat = parseFloat(parts[0].trim());
-            const pLng = parseFloat(parts[1].trim());
-            if (!isNaN(pLat) && !isNaN(pLng) && (pLat !== 0 || pLng !== 0)) {
-              sLat = pLat;
-              sLng = pLng;
-            }
-          }
-          return {
-            region: sr.region,
-            name: sr.name_sr,
-            nik: sr.nik,
-            position: sr.position,
-            wh: sr.wh,
-            leader: sr.leader,
-            unit: sr.unit || "MOTOR",
-            profileUrl: sr.profile_url || "",
-            loginDate: sr.login_date || "Belum Login",
-            isLoggedIn: String(sr.login_date || "").startsWith(todayStr),
-            lat: sLat,
-            lng: sLng
-          };
-        }) : [];
+        const srPoints = isSupervisorOrAbove
+          ? visibleSr.map((sr) => {
+              let sLat = null, sLng = null;
+              if (sr.login_location && sr.login_location.includes(",")) {
+                const parts = sr.login_location.split(",");
+                const pLat = parseFloat(parts[0].trim());
+                const pLng = parseFloat(parts[1].trim());
+                if (!isNaN(pLat) && !isNaN(pLng) && (pLat !== 0 || pLng !== 0)) {
+                  sLat = pLat;
+                  sLng = pLng;
+                }
+              }
+              return {
+                region: sr.region,
+                name: sr.name_sr,
+                nik: sr.nik,
+                position: sr.position,
+                wh: sr.wh,
+                leader: sr.leader,
+                unit: sr.unit || "MOTOR",
+                profileUrl: sr.profile_url || "",
+                loginDate: sr.login_date || "Belum Login",
+                isLoggedIn: String(sr.login_date || "").startsWith(todayStr),
+                lat: sLat,
+                lng: sLng
+              };
+            })
+          : [];
         const orgUsers = allUsers.map((u) => ({
           amo: u.amo,
           nik: u.nik,
@@ -1495,6 +1637,7 @@ var worker_default = {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
     if (url.pathname === "/api/update-location" && request.method === "POST") {
       try {
         const { region, lat, lng, deviceId } = await request.json();
@@ -1521,6 +1664,7 @@ var worker_default = {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
     if (url.pathname === "/api/org-structure/update" && request.method === "POST") {
       try {
         if (!isAuthorizedAdmin(request, env)) {
@@ -1558,6 +1702,7 @@ var worker_default = {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
     if (url.pathname === "/api/org-structure/add" && request.method === "POST") {
       try {
         if (!isAuthorizedAdmin(request, env)) {
@@ -1599,6 +1744,10 @@ var worker_default = {
         return jsonWithCors({ success: false, message: err.message }, 500);
       }
     }
+
+    // =========================================================================
+    // SMALLVILLE AI CHAT API
+    // =========================================================================
     if (url.pathname === "/api/smallville-chat" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -1624,8 +1773,7 @@ var worker_default = {
             if (geminiRes.ok) {
               const data = await geminiRes.json();
               const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-              if (reply)
-                return jsonWithCors({ reply, provider: "gemini" }, 200);
+              if (reply) return jsonWithCors({ reply, provider: "gemini" }, 200);
             } else {
               errors.push(`Gemini HTTP ${geminiRes.status}`);
             }
@@ -1672,6 +1820,10 @@ var worker_default = {
         return jsonWithCors({ error: err.message }, 500);
       }
     }
+
+    // =========================================================================
+    // STUDIO CONFIG API
+    // =========================================================================
     if (url.pathname === "/api/studio-config" && request.method === "GET") {
       try {
         const row = await env.DB.prepare(
@@ -1687,6 +1839,7 @@ var worker_default = {
         return jsonWithCors({ ok: false, error: err.message }, 500);
       }
     }
+
     if (url.pathname === "/api/studio-config" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -1708,12 +1861,14 @@ var worker_default = {
         return jsonWithCors({ ok: false, error: err.message }, 500);
       }
     }
+
     if (env && env.ASSETS) {
       return env.ASSETS.fetch(request);
     }
     return new Response("Not Found", { status: 404 });
   }
 };
+
 export {
   worker_default as default
 };

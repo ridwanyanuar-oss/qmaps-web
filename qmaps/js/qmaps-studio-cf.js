@@ -1,20 +1,43 @@
 // =========================================================================
-// Q-MAPS MASTER STUDIO: KUMPULAN FORMULA SQL CLOUDFLARE D1 (LENGKAP)
-// File: qmaps/js/d1-formula-panel.js
+// QMAPS MASTER STUDIO — CLOUDFLARE MODULE (D1 + FORMULA SQL + CACHE + WORKER.JS EDITOR)
+// File: qmaps/js/qmaps-studio-cf.js
 // =========================================================================
 (function () {
-  if (window.__QMAPS_D1_FORMULA_PANEL_LOADED__) return;
-  window.__QMAPS_D1_FORMULA_PANEL_LOADED__ = true;
+  window.__QMS_CF_READY__ = true;
+  const Q = window.QMS || (window.QMS = {});
+  const CF_CFG_KEY = 'qmaps_studio_cf_cfg_v1';
+  const FORMULA_STORAGE_KEY = 'qmaps_d1_sql_formulas_v2';
 
-  const STORAGE_KEY = 'qmaps_d1_sql_formulas_v2';
+  let cfCfg = Q.loadJson(CF_CFG_KEY, {
+    accountId: '', zoneId: '', dbId: '', token: '', proxyUrl: '',
+    workerName: 'qmaps-portal',
+    workerUrl: 'https://qmaps-portal.ridwan-yanuar.workers.dev/'
+  });
 
+  // D1 State
+  let cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;";
+  let cfResult = null;
+  let cfStatusMsg = 'Masukkan kredensial Cloudflare di tab CF Config.';
+  let cfLoading = false;
+  let cfTableCounts = {};
+  const CF_TABLE_SOURCES = {
+    customers: 'Cloudflare D1 • /api/customers & /api/sync/customers',
+    program_detail: 'Cloudflare D1 • /api/program_detail & /api/sync/program_detail',
+    product_detail: 'Cloudflare D1 • /api/product_detail',
+    sales_detail: 'Cloudflare D1 • /api/sales-detail (terpisah)',
+    org_users: 'Cloudflare D1 • /api/org-structure & /api/login',
+    org_settings: 'Cloudflare D1 • /api/org-structure/permissions',
+    studio_config: 'Cloudflare D1 • /api/studio-config',
+    _cf_KV: 'Cloudflare Internal / KV Metadata'
+  };
+
+  // Formula SQL State
   const DEFAULT_FORMULAS = [
-    // === UMUM & DIAGNOSTIK ===
     {
       id: 'def_tables',
       group: 'Umum',
       title: 'Daftar Semua Tabel D1',
-      sql: `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name ASC;`
+      sql: "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;"
     },
     {
       id: 'def_counts',
@@ -28,13 +51,11 @@ UNION ALL SELECT 'org_settings', COUNT(*) FROM org_settings
 UNION ALL SELECT 'studio_config', COUNT(*) FROM studio_config;`
     },
     {
-      id: 'def_schema_prog',
-      group: 'Umum',
+      id: 'def_prog_schema',
+      group: 'program_detail',
       title: 'Cek Struktur Kolom program_detail',
-      sql: `PRAGMA table_info(program_detail);`
+      sql: 'PRAGMA table_info(program_detail);'
     },
-
-    // === PROGRAM DETAIL ===
     {
       id: 'def_prog_recent',
       group: 'program_detail',
@@ -84,8 +105,6 @@ WHERE uniq_id != '__META_HEADERS__'
 GROUP BY wh, program
 ORDER BY wh ASC, total_row DESC;`
     },
-
-    // === PRODUCT DETAIL ===
     {
       id: 'def_prod_all',
       group: 'product_detail',
@@ -103,8 +122,6 @@ FROM product_detail
 GROUP BY factory, fam
 ORDER BY factory ASC, total_sku DESC;`
     },
-
-    // === CUSTOMERS ===
     {
       id: 'def_cust_by_wh',
       group: 'customers',
@@ -125,8 +142,6 @@ WHERE id != '__META_HEADERS__'
 GROUP BY outlet_status
 ORDER BY total DESC;`
     },
-
-    // === ORG USERS & CONFIG ===
     {
       id: 'def_org_pos',
       group: 'org_users',
@@ -148,33 +163,21 @@ ORDER BY wh ASC, position ASC, nik ASC;`
       id: 'def_settings_view',
       group: 'Config',
       title: 'Lihat Isi org_settings',
-      sql: `SELECT key, updated_at, LENGTH(value) AS ukuran_byte
-FROM org_settings;`
+      sql: 'SELECT key, updated_at, LENGTH(value) AS ukuran_byte FROM org_settings;'
     },
     {
       id: 'def_studio_view',
       group: 'Config',
       title: 'Lihat Isi studio_config',
-      sql: `SELECT config_key, updated_by, updated_at, LENGTH(config_json) AS ukuran_byte
-FROM studio_config;`
+      sql: 'SELECT config_key, updated_by, updated_at, LENGTH(config_json) AS ukuran_byte FROM studio_config;'
     }
   ];
-
-  let activeGroupFilter = 'ALL';
+  let activeFormulaGroup = 'ALL';
   let editingFormulaId = null;
-
-  function escapeHtml(val) {
-    return String(val ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
 
   function loadCustomFormulas() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(FORMULA_STORAGE_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch (_) {
@@ -183,39 +186,134 @@ FROM studio_config;`
   }
 
   function saveCustomFormulas(list) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    localStorage.setItem(FORMULA_STORAGE_KEY, JSON.stringify(list));
   }
 
   function getAllFormulas() {
     return [...loadCustomFormulas(), ...DEFAULT_FORMULAS];
   }
 
-  function findSqlTextarea() {
-    const all = Array.from(document.querySelectorAll('textarea'));
-    return all.find(t => {
-      const val = (t.value || '').toUpperCase();
-      const ph = (t.placeholder || '').toLowerCase();
-      return val.includes('SELECT') || val.includes('PRAGMA') || val.includes('DELETE') || ph.includes('sql');
-    }) || all[0] || null;
+  // Worker.js Quick Edit State
+  let wkCode = '// Klik "Load from GitHub" atau "Load from CF" untuk membuka worker.js\n';
+  let wkOrigCode = wkCode;
+  let wkLoading = false;
+  let wkStatus = 'Siap';
+  let wkRightTab = 'preview'; // 'preview' | 'logs'
+  let wkLogs = [];
+  let wkPreviewUrl = cfCfg.workerUrl || 'https://qmaps-portal.ridwan-yanuar.workers.dev/';
+
+  function addWkLog(msg, type = 'info') {
+    const time = new Date().toLocaleTimeString('id-ID', { hour12: false });
+    wkLogs.unshift({ time, msg, type });
+    if (wkLogs.length > 50) wkLogs.pop();
+    const box = document.getElementById('wkConsoleBody');
+    if (box) box.innerHTML = renderWkLogsHtml();
   }
 
-  function notify(msg, type = 'info') {
-    if (typeof window.showToast === 'function') {
-      window.showToast(msg, type);
-    } else {
-      alert(msg);
+  function renderWkLogsHtml() {
+    if (!wkLogs.length) return '<div class="text-slate-400 text-[10.5px] p-2">Belum ada log.</div>';
+    return wkLogs.map(l => {
+      const cls = l.type === 'err' ? 'text-rose-600' : (l.type === 'ok' ? 'text-emerald-700' : 'text-slate-600');
+      return `<div class="px-2 py-0.5 border-b border-slate-100 font-mono text-[10.5px] ${cls}"><span class="text-slate-400 mr-2">${l.time}</span>${Q.esc(l.msg)}</div>`;
+    }).join('');
+  }
+
+  async function cfFetch(apiPath, method = 'GET', bodyObj = null, rawHeaders = null) {
+    const base = (cfCfg.proxyUrl || '').trim();
+    const targetUrl = base
+      ? `${base.replace(/\/+$/, '')}${apiPath}`
+      : `https://api.cloudflare.com/client/v4${apiPath}`;
+    const headers = rawHeaders || { 'Content-Type': 'application/json' };
+    if (cfCfg.token) headers.Authorization = `Bearer ${cfCfg.token.trim()}`;
+    const res = await fetch(targetUrl, {
+      method,
+      headers,
+      body: bodyObj === null ? undefined : (typeof bodyObj === 'string' ? bodyObj : JSON.stringify(bodyObj))
+    });
+    const rawText = await res.text();
+    let json = {};
+    try { json = rawText ? JSON.parse(rawText) : {}; }
+    catch (_) {
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${rawText.slice(0, 120) || 'body kosong'}`);
+      return { success: true, rawText };
+    }
+    if (!res.ok || json.success === false) {
+      const errMsg = (json.errors && json.errors[0] && json.errors[0].message) || json.error || `HTTP ${res.status}`;
+      throw new Error(errMsg);
+    }
+    return json;
+  }
+
+  async function cfFetchTableCounts(names) {
+    if (!cfCfg.accountId || !cfCfg.dbId || !Array.isArray(names) || !names.length) return;
+    await Promise.allSettled(names.map(async (name) => {
+      const safe = String(name).replace(/"/g, '""');
+      const data = await cfFetch(
+        `/accounts/${encodeURIComponent(cfCfg.accountId)}/d1/database/${encodeURIComponent(cfCfg.dbId)}/query`,
+        'POST',
+        { sql: `SELECT COUNT(*) AS cnt FROM "${safe}";` }
+      );
+      const cnt = data.result?.[0]?.results?.[0]?.cnt;
+      if (cnt !== undefined) cfTableCounts[name] = Number(cnt);
+    }));
+    Q.renderContent();
+  }
+
+  async function cfRunD1Query() {
+    const ta = document.getElementById('cfSqlTextarea');
+    if (ta) cfSql = ta.value;
+    if (!cfCfg.accountId || !cfCfg.dbId) {
+      Q.notify('Isi Account ID & D1 Database ID di tab CF Config.', 'warning');
+      Q.setSubTab('settings'); Q.renderAll(); return;
+    }
+    cfLoading = true; cfStatusMsg = 'Menjalankan query D1...'; Q.renderContent();
+    try {
+      const data = await cfFetch(`/accounts/${encodeURIComponent(cfCfg.accountId)}/d1/database/${encodeURIComponent(cfCfg.dbId)}/query`, 'POST', { sql: cfSql });
+      cfResult = data.result?.[0]?.results || [];
+      cfStatusMsg = `✓ Query sukses: ${cfResult.length} baris dikembalikan.`;
+      Q.notify(cfStatusMsg, 'success');
+      if (/sqlite_master/i.test(cfSql) && cfResult.length > 0 && 'name' in cfResult[0]) {
+        cfFetchTableCounts(cfResult.map(r => r.name).filter(Boolean));
+      }
+    } catch (e) {
+      cfResult = null;
+      cfStatusMsg = `✕ Error D1: ${e.message}`;
+      Q.notify('Gagal menjalankan query D1.', 'error');
+    } finally {
+      cfLoading = false; Q.renderContent();
     }
   }
 
+  async function cfPurgeCache() {
+    if (!cfCfg.zoneId) {
+      Q.notify('Isi Zone ID di tab CF Config.', 'warning');
+      Q.setSubTab('settings'); Q.renderAll(); return;
+    }
+    if (!confirm('Purge semua cache Cloudflare untuk zone ini?')) return;
+    cfLoading = true; cfStatusMsg = 'Membersihkan cache Cloudflare...'; Q.renderContent();
+    try {
+      await cfFetch(`/zones/${encodeURIComponent(cfCfg.zoneId)}/purge_cache`, 'POST', { purge_everything: true });
+      cfStatusMsg = '✓ Cache Cloudflare berhasil dibersihkan.';
+      Q.notify(cfStatusMsg, 'success');
+    } catch (e) {
+      cfStatusMsg = `✕ Gagal purge cache: ${e.message}`;
+      Q.notify(cfStatusMsg, 'error');
+    } finally {
+      cfLoading = false; Q.renderContent();
+    }
+  }
+
+  // =========================================================================
+  // FORMULA SQL MODAL (TAMBAH / EDIT / HAPUS / IMPORT / EXPORT)
+  // =========================================================================
   function ensureFormulaModal() {
     if (document.getElementById('d1FormulaModal')) return;
     const modal = document.createElement('div');
     modal.id = 'd1FormulaModal';
     modal.className = 'hidden fixed inset-0 z-[220] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4';
-    modal.onclick = () => window.closeD1FormulaModal();
+    modal.onclick = () => window.__cfCloseFormulaModal();
     modal.innerHTML = `
       <div onclick="event.stopPropagation()" class="w-full max-w-4xl max-h-[88vh] bg-white border border-slate-300 rounded-md shadow-2xl flex flex-col overflow-hidden text-[12px]">
-        <!-- Header -->
         <div class="px-4 py-2.5 bg-[#0F172A] text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div class="font-extrabold flex items-center gap-2">
             <span>⚡</span>
@@ -223,91 +321,399 @@ FROM studio_config;`
             <span id="d1FormulaCountBadge" class="px-2 py-0.5 text-[10px] rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">0</span>
           </div>
           <div class="flex items-center gap-1.5">
-            <button type="button" onclick="window.exportD1FormulasJson()"
-              class="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold rounded cursor-pointer">
-              Export JSON
-            </button>
+            <button type="button" onclick="window.__cfExportFormulas()" class="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold rounded cursor-pointer">Export JSON</button>
             <label class="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold rounded cursor-pointer">
               Import JSON
-              <input type="file" accept="application/json" onchange="window.importD1FormulasJson(event)" class="hidden" />
+              <input type="file" accept="application/json" onchange="window.__cfImportFormulas(event)" class="hidden" />
             </label>
-            <button type="button" onclick="window.closeD1FormulaModal()"
-              class="w-6 h-6 rounded bg-white/10 hover:bg-rose-500 text-white font-bold cursor-pointer">
-              ✕
-            </button>
+            <button type="button" onclick="window.__cfCloseFormulaModal()" class="w-6 h-6 rounded bg-white/10 hover:bg-rose-500 text-white font-bold cursor-pointer">✕</button>
           </div>
         </div>
 
-        <!-- Toolbar Search & Add -->
         <div class="p-3 bg-slate-50 border-b border-slate-200 flex flex-col gap-2 shrink-0">
           <div class="flex flex-wrap gap-2">
-            <input type="text" id="d1FormulaSearch" oninput="window.renderD1FormulaList()"
-              placeholder="Cari judul, kategori, atau isi SQL..."
+            <input type="text" id="d1FormulaSearch" oninput="window.__cfRenderFormulaList()" placeholder="Cari judul, kategori, atau isi SQL..."
               class="flex-1 min-w-[180px] px-2.5 py-1.5 bg-white border border-slate-300 rounded text-[11px] focus:outline-none focus:border-blue-500" />
-            <button type="button" onclick="window.openD1AddFormulaForm()"
-              class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-[11px] cursor-pointer">
-              + Simpan Formula Baru
-            </button>
+            <button type="button" onclick="window.__cfOpenAddFormula()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-[11px] cursor-pointer">+ Simpan Formula Baru</button>
           </div>
-
-          <!-- Filter Kategori -->
           <div id="d1FormulaGroupTabs" class="flex flex-wrap gap-1.5"></div>
-
-          <!-- Form Tambah / Edit -->
           <div id="d1AddFormulaBox" class="hidden p-2.5 bg-white border border-emerald-300 rounded flex-col gap-2">
             <div class="text-[11px] font-extrabold text-emerald-800" id="d1FormBoxTitle">Tambah Formula SQL Baru</div>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-              <input type="text" id="d1NewFormulaTitle" placeholder="Judul formula (mis: Cek Duplikat Cust)"
-                class="md:col-span-2 px-2 py-1 border border-slate-300 rounded text-[11px]" />
-              <input type="text" id="d1NewFormulaGroup" placeholder="Kategori (mis: program_detail)"
-                class="px-2 py-1 border border-slate-300 rounded text-[11px]" />
+              <input type="text" id="d1NewFormulaTitle" placeholder="Judul formula..." class="md:col-span-2 px-2 py-1 border border-slate-300 rounded text-[11px]" />
+              <input type="text" id="d1NewFormulaGroup" placeholder="Kategori (mis: program_detail)" class="px-2 py-1 border border-slate-300 rounded text-[11px]" />
             </div>
             <textarea id="d1NewFormulaSql" rows="4" placeholder="Tempel query SQL di sini..."
               class="w-full p-2 bg-[#0F172A] text-emerald-300 font-mono text-[11px] rounded"></textarea>
             <div class="flex justify-end gap-2">
-              <button type="button" onclick="window.closeD1AddFormulaForm()"
-                class="px-2.5 py-1 bg-slate-200 text-slate-700 rounded text-[11px] font-bold cursor-pointer">
-                Batal
-              </button>
-              <button type="button" onclick="window.saveD1Formula()"
-                class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[11px] font-bold cursor-pointer">
-                Simpan Formula
-              </button>
+              <button type="button" onclick="window.__cfCloseAddFormula()" class="px-2.5 py-1 bg-slate-200 text-slate-700 rounded text-[11px] font-bold cursor-pointer">Batal</button>
+              <button type="button" onclick="window.__cfSaveFormula()" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[11px] font-bold cursor-pointer">Simpan Formula</button>
             </div>
           </div>
         </div>
-
-        <!-- Daftar Formula -->
         <div id="d1FormulaList" class="flex-1 overflow-y-auto p-3 space-y-2 bg-white"></div>
       </div>
     `;
     document.body.appendChild(modal);
   }
 
-  window.openD1FormulaModal = function () {
+  function renderFormulaList() {
+    const esc = Q.esc;
+    const listEl = document.getElementById('d1FormulaList');
+    const tabsEl = document.getElementById('d1FormulaGroupTabs');
+    const badgeEl = document.getElementById('d1FormulaCountBadge');
+    if (!listEl) return;
+
+    const all = getAllFormulas();
+    if (badgeEl) badgeEl.textContent = `${all.length} formula`;
+
+    const groups = ['ALL', ...Array.from(new Set(all.map(f => f.group)))];
+    if (!groups.includes(activeFormulaGroup)) activeFormulaGroup = 'ALL';
+    if (tabsEl) {
+      tabsEl.innerHTML = groups.map(g => {
+        const cls = g === activeFormulaGroup
+          ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
+          : 'bg-white text-slate-700 border-slate-300 hover:bg-blue-50';
+        return `<button type="button" data-group="${esc(g)}" onclick="window.__cfSetFormulaGroup(this.dataset.group)" class="px-2 py-0.5 text-[10.5px] font-bold border rounded cursor-pointer ${cls}">${esc(g)}</button>`;
+      }).join('');
+    }
+
+    const q = (document.getElementById('d1FormulaSearch')?.value || '').trim().toLowerCase();
+    const filtered = all.filter(f =>
+      (activeFormulaGroup === 'ALL' || f.group === activeFormulaGroup) &&
+      (!q || f.title.toLowerCase().includes(q) || f.group.toLowerCase().includes(q) || f.sql.toLowerCase().includes(q))
+    );
+
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="py-8 text-center text-slate-400">Tidak ada formula yang cocok.</div>';
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(f => `
+      <div class="p-2.5 border border-slate-200 rounded bg-slate-50/60 flex flex-col gap-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-100 text-blue-800 shrink-0">${esc(f.group)}</span>
+            <span class="font-bold text-slate-800 truncate">${esc(f.title)}</span>
+            ${f.isCustom ? '<span class="px-1.5 py-0.5 text-[9.5px] font-bold rounded bg-emerald-100 text-emerald-700">Kustom</span>' : ''}
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-id="${esc(f.id)}" onclick="window.__cfUseFormula(this.dataset.id)" class="px-2.5 py-1 bg-[#0F766E] hover:bg-teal-800 text-white text-[10px] font-bold rounded cursor-pointer">Pakai</button>
+            <button type="button" data-id="${esc(f.id)}" onclick="window.__cfCopyFormula(this.dataset.id)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold rounded cursor-pointer">Salin</button>
+            ${f.isCustom ? `
+              <button type="button" data-id="${esc(f.id)}" onclick="window.__cfOpenAddFormula(this.dataset.id)" class="px-2 py-1 bg-amber-100 hover:bg-amber-500 hover:text-white text-amber-800 text-[10px] font-bold rounded cursor-pointer">Edit</button>
+              <button type="button" data-id="${esc(f.id)}" onclick="window.__cfDeleteFormula(this.dataset.id)" class="px-2 py-1 bg-rose-100 hover:bg-rose-600 hover:text-white text-rose-700 text-[10px] font-bold rounded cursor-pointer">Hapus</button>
+            ` : ''}
+          </div>
+        </div>
+        <pre class="p-2 bg-[#0F172A] text-emerald-300 font-mono text-[10.5px] rounded overflow-x-auto whitespace-pre-wrap">${esc(f.sql)}</pre>
+      </div>
+    `).join('');
+  }
+
+  // =========================================================================
+  // WORKER.JS LOAD & DEPLOY
+  // =========================================================================
+  async function wkLoadFromGithub() {
+    const ghCfg = Q.loadJson('qmaps_studio_gh_cfg_v1', {});
+    if (!ghCfg.owner || !ghCfg.repo) return Q.notify('Isi Owner & Repo di GitHub Config terlebih dahulu.', 'warning');
+    wkLoading = true; wkStatus = 'Memuat worker.js dari GitHub...'; Q.renderContent();
+    try {
+      const headers = { Accept: 'application/vnd.github+json' };
+      if (ghCfg.token) headers.Authorization = `Bearer ${ghCfg.token.trim()}`;
+      const candidates = ['qmaps/worker.js', 'worker.js'];
+      let loaded = null;
+      let usedPath = '';
+      for (const p of candidates) {
+        const res = await fetch(
+          `https://api.github.com/repos/${encodeURIComponent(ghCfg.owner)}/${encodeURIComponent(ghCfg.repo)}/contents/${p}?ref=${encodeURIComponent(ghCfg.branch || 'main')}`,
+          { headers, cache: 'no-store' }
+        );
+        if (res.ok) { loaded = await res.json(); usedPath = p; break; }
+      }
+      if (!loaded) throw new Error('File worker.js tidak ditemukan di repo (qmaps/worker.js atau worker.js).');
+      wkCode = loaded.encoding === 'base64' ? Q.base64ToUtf8(loaded.content) : (loaded.content || '');
+      wkOrigCode = wkCode;
+      wkStatus = `✓ Loaded: ${usedPath}`;
+      addWkLog(`Loaded ${usedPath} (${Q.formatBytes(loaded.size || wkCode.length)}) dari GitHub`, 'ok');
+    } catch (e) {
+      wkStatus = `✕ Gagal: ${e.message}`;
+      addWkLog(`Error load GitHub: ${e.message}`, 'err');
+      Q.notify(e.message, 'error');
+    } finally {
+      wkLoading = false; Q.renderContent();
+    }
+  }
+
+  async function wkLoadFromCf() {
+    if (!cfCfg.accountId || !cfCfg.workerName) {
+      Q.notify('Isi Account ID & Worker Name di tab CF Config.', 'warning');
+      Q.setSubTab('settings'); Q.renderAll(); return;
+    }
+    wkLoading = true; wkStatus = 'Memuat dari Cloudflare API...'; Q.renderContent();
+    try {
+      const base = (cfCfg.proxyUrl || '').trim();
+      const apiPath = `/accounts/${encodeURIComponent(cfCfg.accountId)}/workers/scripts/${encodeURIComponent(cfCfg.workerName)}`;
+      const targetUrl = base ? `${base.replace(/\/+$/, '')}${apiPath}` : `https://api.cloudflare.com/client/v4${apiPath}`;
+      const headers = {};
+      if (cfCfg.token) headers.Authorization = `Bearer ${cfCfg.token.trim()}`;
+      const res = await fetch(targetUrl, { headers, cache: 'no-store' });
+      const text = await res.text();
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`);
+      wkCode = text;
+      wkOrigCode = text;
+      wkStatus = `✓ Loaded from CF (${cfCfg.workerName})`;
+      addWkLog(`Loaded worker "${cfCfg.workerName}" (${Q.formatBytes(text.length)}) dari Cloudflare`, 'ok');
+    } catch (e) {
+      wkStatus = `✕ Gagal: ${e.message}`;
+      addWkLog(`Error load CF: ${e.message}`, 'err');
+      Q.notify(e.message, 'error');
+    } finally {
+      wkLoading = false; Q.renderContent();
+    }
+  }
+
+  async function wkDeployToGithub() {
+    if (typeof window.__qmsGhPutRawFile !== 'function') {
+      return Q.notify('Modul GitHub belum siap.', 'warning');
+    }
+    const ta = document.getElementById('wkCodeTextarea');
+    if (ta) wkCode = ta.value;
+    wkLoading = true; wkStatus = 'Commit & Deploy via GitHub...'; Q.renderContent();
+    try {
+      const target = 'qmaps/worker.js';
+      await window.__qmsGhPutRawFile(target, wkCode, `Update ${target} via Cloudflare Worker Studio`);
+      wkOrigCode = wkCode;
+      wkStatus = '✓ Pushed to GitHub (Auto-deploy CF berjalan)';
+      addWkLog(`GET/PUT ${target} → Commit sukses, memantau GitHub Actions`, 'ok');
+      Q.notify('worker.js di-commit ke GitHub! Cloudflare Workers Builds akan deploy otomatis.', 'success');
+      if (typeof window.__qmsStartGhActionPolling === 'function') window.__qmsStartGhActionPolling();
+    } catch (e) {
+      wkStatus = `✕ Gagal deploy: ${e.message}`;
+      addWkLog(`Deploy gagal: ${e.message}`, 'err');
+      Q.notify(e.message, 'error');
+    } finally {
+      wkLoading = false; Q.renderContent();
+    }
+  }
+
+  function renderWorkerEditorPanel(el) {
+    const esc = Q.esc;
+    const isDirty = wkCode !== wkOrigCode;
+    const lines = String(wkCode || '').split('\n');
+    const lineCount = Math.max(1, lines.length);
+    const lineNumsHtml = Array.from({ length: lineCount }, (_, i) => i + 1).join('<br>');
+
+    el.innerHTML = `
+      <div class="flex flex-col border border-[#d0d7de] rounded-md overflow-hidden bg-white" style="height: calc(100vh - 146px); min-height: 440px;">
+        <!-- TOP BAR ala Cloudflare Workers Quick Edit -->
+        <div class="px-3 py-1.5 bg-[#f6f8fa] border-b border-[#d0d7de] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10.5px] font-bold font-mono">JS</span>
+            <span class="font-semibold text-[12px] text-[#1f2328] truncate">${esc(cfCfg.workerName || 'qmaps-portal')} / worker.js${isDirty ? ' <span class="text-amber-500">●</span>' : ''}</span>
+            <span class="text-[10.5px] font-mono text-[#656d76] hidden sm:inline">(${esc(wkStatus)})</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="window.__wkLoadGh()" class="px-2 py-1 rounded border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[11px] font-semibold cursor-pointer">Load GitHub</button>
+            <button type="button" onclick="window.__wkLoadCf()" class="px-2 py-1 rounded border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[11px] font-semibold cursor-pointer">Load CF</button>
+            <button type="button" onclick="window.__wkVisit()" class="px-2 py-1 rounded border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[#0969da] text-[11px] font-semibold cursor-pointer">Visit ↗</button>
+            <button type="button" onclick="window.__wkDeploy()" ${wkLoading ? 'disabled' : ''} class="px-3 py-1 rounded bg-[#0051c3] hover:bg-[#003e96] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer">
+              ${wkLoading ? 'Deploying...' : 'Deploy'}
+            </button>
+          </div>
+        </div>
+
+        <!-- SPLIT LEFT: EDITOR | RIGHT: PREVIEW & CONSOLE -->
+        <div class="flex-1 flex flex-row min-h-0 overflow-hidden">
+          <!-- KIRI: KODE WORKER.JS -->
+          <div class="flex-1 flex flex-col min-w-0 min-h-0 border-r border-[#d0d7de]">
+            <div class="px-2.5 py-1 bg-white border-b border-[#eaeef2] flex items-center justify-between text-[10.5px] text-[#656d76] font-mono shrink-0">
+              <span>worker.js</span>
+              <span id="wkLineCountLbl">Ln ${lineCount} • ${Q.formatBytes(wkCode.length)}</span>
+            </div>
+            <div class="flex-1 flex min-h-0 overflow-hidden bg-white">
+              <div id="wkLineNums" class="w-11 shrink-0 py-2 pr-2.5 pl-1 bg-[#f6f8fa] border-r border-[#eaeef2] text-right font-mono text-[11px] leading-[18px] text-[#656d76] select-none overflow-hidden">${lineNumsHtml}</div>
+              <textarea id="wkCodeTextarea"
+                oninput="window.__wkEditBuf(this.value)"
+                onscroll="const ln=document.getElementById('wkLineNums'); if(ln) ln.scrollTop=this.scrollTop;"
+                spellcheck="false" wrap="off"
+                class="flex-1 w-full p-2 bg-white text-[#1f2328] font-mono text-[11px] leading-[18px] focus:outline-none resize-none overflow-auto">${esc(wkCode)}</textarea>
+            </div>
+          </div>
+
+          <!-- KANAN: PREVIEW & CONSOLE -->
+          <div class="flex flex-col min-h-0 bg-white shrink-0" style="width: 38%;">
+            <div class="px-2 py-1 bg-[#f6f8fa] border-b border-[#d0d7de] flex items-center gap-1 shrink-0">
+              <button type="button" onclick="window.__wkSetRightTab('preview')" class="px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${wkRightTab === 'preview' ? 'bg-white border border-[#d0d7de] text-[#1f2328]' : 'text-[#656d76]'}">Preview</button>
+              <button type="button" onclick="window.__wkSetRightTab('logs')" class="px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${wkRightTab === 'logs' ? 'bg-white border border-[#d0d7de] text-[#1f2328]' : 'text-[#656d76]'}">HTTP / Console</button>
+            </div>
+
+            ${wkRightTab === 'preview' ? `
+            <div class="p-1.5 border-b border-[#eaeef2] flex items-center gap-1 shrink-0 bg-white">
+              <input id="wkPreviewUrlInp" type="text" value="${esc(wkPreviewUrl)}" onchange="window.__wkSetPreviewUrl(this.value)"
+                class="flex-1 px-2 py-0.5 rounded border border-[#d0d7de] text-[10.5px] font-mono focus:outline-none focus:border-[#0969da]" />
+              <button type="button" onclick="window.__wkReloadPreview()" title="Reload Preview" class="px-2 py-0.5 rounded bg-[#0051c3] text-white text-[10.5px] font-bold cursor-pointer">⟳</button>
+            </div>
+            <iframe id="wkPreviewFrame" src="${esc(wkPreviewUrl)}" class="flex-1 w-full border-0 bg-white" title="Worker Preview"></iframe>
+            ` : `<div class="flex-1 overflow-auto p-2 text-[11px] text-[#656d76]">Gunakan tab <b>Preview</b> untuk menguji endpoint worker secara langsung, lalu pantau hasil deploy di konsol bawah.</div>`}
+
+            <div class="h-28 border-t border-[#d0d7de] flex flex-col shrink-0 bg-white">
+              <div class="px-2 py-1 bg-[#f6f8fa] border-b border-[#eaeef2] flex items-center justify-between text-[10px] font-bold text-[#656d76]">
+                <span>CONSOLE</span>
+                <button type="button" onclick="window.__wkClearLogs()" class="hover:text-[#1f2328] cursor-pointer">Clear</button>
+              </div>
+              <div id="wkConsoleBody" class="flex-1 overflow-auto">${renderWkLogsHtml()}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // MAIN RENDERER CLOUDFLARE
+  // =========================================================================
+  Q.renderCloudflarePanel = function (el, subTab) {
+    const esc = Q.esc;
+    if (subTab === 'worker') return renderWorkerEditorPanel(el);
+
+    if (subTab === 'settings') {
+      el.innerHTML = `
+        <div class="max-w-xl space-y-3 text-[12px]">
+          <h3 class="text-sm font-bold text-slate-800">Cloudflare API Configuration</h3>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block font-semibold mb-1">Account ID</label><input id="cfAccInp" type="text" value="${esc(cfCfg.accountId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+            <div><label class="block font-semibold mb-1">Zone ID</label><input id="cfZoneInp" type="text" value="${esc(cfCfg.zoneId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block font-semibold mb-1">D1 Database ID</label><input id="cfDbInp" type="text" value="${esc(cfCfg.dbId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+            <div><label class="block font-semibold mb-1">API Token</label><input id="cfTokInp" type="password" value="${esc(cfCfg.token)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block font-semibold mb-1">Worker Script Name</label><input id="cfWkNameInp" type="text" value="${esc(cfCfg.workerName || 'qmaps-portal')}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+            <div><label class="block font-semibold mb-1">Worker Preview URL</label><input id="cfWkUrlInp" type="text" value="${esc(cfCfg.workerUrl || 'https://qmaps-portal.ridwan-yanuar.workers.dev/')}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+          </div>
+          <div><label class="block font-semibold mb-1">Optional CORS Proxy Base URL</label><input id="cfProxyInp" type="text" value="${esc(cfCfg.proxyUrl)}" placeholder="mis. https://ktng.asia/api/cf-proxy" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
+          <div class="flex gap-2 pt-2">
+            <button type="button" onclick="window.__cfSaveCfg()" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">Save CF Config</button>
+            <button type="button" onclick="window.__cfClearCfg()" class="px-4 py-2 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold cursor-pointer">Clear Token</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (subTab === 'cache') {
+      el.innerHTML = `<div class="max-w-xl space-y-3 text-[12px]"><div class="p-3 rounded bg-slate-50 border border-slate-200 font-mono text-[11px]">${esc(cfStatusMsg)}</div><button type="button" onclick="window.__cfPurgeCache()" class="px-4 py-2 rounded bg-amber-600 text-white font-bold cursor-pointer">🧹 Purge Everything</button></div>`;
+      return;
+    }
+
+    const cols = Array.isArray(cfResult) && cfResult.length > 0 ? Object.keys(cfResult[0]) : [];
+    const isTableList = cols.length === 1 && cols[0] === 'name' && /sqlite_master/i.test(cfSql);
+    const activeTblMatch = !isTableList ? cfSql.match(/FROM\s+["'`]?([A-Za-z0-9_]+)["'`]?/i) : null;
+    const activeTblName = activeTblMatch ? activeTblMatch[1] : '';
+    const activeTblTotal = activeTblName && cfTableCounts[activeTblName] !== undefined
+      ? cfTableCounts[activeTblName].toLocaleString('id-ID')
+      : null;
+    const activeTblSource = activeTblName
+      ? (CF_TABLE_SOURCES[activeTblName] || `Cloudflare D1 • DB ${String(cfCfg.dbId || '').slice(0, 8)}...`)
+      : '';
+
+    el.innerHTML = `
+      <div class="space-y-3 text-[12px]">
+        <div class="p-2.5 rounded bg-slate-50 border border-slate-200 font-mono text-[11px]">${esc(cfStatusMsg)} ${cfLoading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</div>
+        <textarea id="cfSqlTextarea" rows="5" oninput="window.__cfSyncSql(this.value)" class="w-full p-3 rounded border border-slate-300 bg-[#0f172a] text-emerald-300 font-mono text-[12px]">${esc(cfSql)}</textarea>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="window.__cfRunSql()" class="px-4 py-1.5 rounded bg-emerald-600 text-white font-bold cursor-pointer">▶ Run D1 SQL</button>
+          <button type="button" onclick="window.__cfListTables()" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 font-bold cursor-pointer">List Tables</button>
+          <button type="button" id="d1FormulaBtn" onclick="window.__cfOpenFormulaModal()" class="px-3 py-1.5 rounded bg-white hover:bg-blue-50 text-[#1E3A5F] border border-blue-400 font-bold cursor-pointer">⚡ Formula SQL</button>
+          ${isTableList ? '<span class="text-[11px] text-slate-500">Klik nama tabel untuk melihat isinya (LIMIT 50).</span>' : ''}
+        </div>
+        ${activeTblName && cols.length ? `
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#e8f0fe] border border-[#c6dafc] rounded text-[11.5px]">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-800">Tabel: <code class="text-[#1a73e8]">${esc(activeTblName)}</code></span>
+            <span class="px-2 py-0.5 rounded-full bg-[#1a73e8] text-white text-[10px] font-bold">Total: ${activeTblTotal ?? cfResult.length} baris</span>
+          </div>
+          <span class="text-[10.5px] font-mono text-slate-600">Source: ${esc(activeTblSource)}</span>
+        </div>` : ''}
+        <div class="overflow-auto border border-slate-200 rounded max-h-72">
+          ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono">
+            <thead><tr class="bg-slate-100">
+              ${isTableList
+                ? '<th class="p-2 border border-slate-200 text-left">name (Total Data)</th><th class="p-2 border border-slate-200 text-left">Source Data / Endpoint</th>'
+                : cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}
+            </tr></thead>
+            <tbody>
+              ${cfResult.map(r => isTableList ? `
+                <tr class="hover:bg-[#e8f0fe]/60">
+                  <td class="p-1.5 border border-slate-200">
+                    <button type="button" data-table="${esc(r.name)}" onclick="window.__cfOpenTable(this.dataset.table)" class="w-full text-left px-1.5 py-0.5 rounded text-[#1a73e8] hover:underline font-bold cursor-pointer flex items-center justify-between gap-2">
+                      <span class="flex items-center gap-2"><span>${esc(r.name)}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">${cfTableCounts[r.name] !== undefined ? `${cfTableCounts[r.name].toLocaleString('id-ID')} rows` : 'menghitung...'}</span>
+                      </span>
+                      <span class="text-[10px] font-normal text-slate-400">Lihat isi →</span>
+                    </button>
+                  </td>
+                  <td class="p-2 border border-slate-200 text-[10.5px] text-slate-500">${esc(CF_TABLE_SOURCES[r.name] || `Cloudflare D1 • ${String(cfCfg.dbId || '').slice(0, 8)}...`)}</td>
+                </tr>` : `<tr>${cols.map(c => `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`).join('')}</tr>`
+              ).join('')}
+            </tbody>
+          </table>` : '<div class="p-4 text-xs text-slate-400">Belum ada hasil query.</div>'}
+        </div>
+      </div>
+    `;
+  };
+
+  // Global Handlers
+  window.__cfSyncSql = (v) => { cfSql = v; };
+  window.__cfSaveCfg = () => {
+    cfCfg = {
+      accountId: (document.getElementById('cfAccInp')?.value || '').trim(),
+      zoneId: (document.getElementById('cfZoneInp')?.value || '').trim(),
+      dbId: (document.getElementById('cfDbInp')?.value || '').trim(),
+      token: (document.getElementById('cfTokInp')?.value || '').trim(),
+      workerName: (document.getElementById('cfWkNameInp')?.value || 'qmaps-portal').trim(),
+      workerUrl: (document.getElementById('cfWkUrlInp')?.value || '').trim(),
+      proxyUrl: (document.getElementById('cfProxyInp')?.value || '').trim()
+    };
+    wkPreviewUrl = cfCfg.workerUrl || wkPreviewUrl;
+    Q.saveJson(CF_CFG_KEY, cfCfg);
+    Q.notify('Cloudflare config disimpan.');
+    Q.setSubTab('d1'); Q.renderSubTabs(); Q.renderContent();
+  };
+  window.__cfClearCfg = () => {
+    cfCfg = { accountId: '', zoneId: '', dbId: '', token: '', workerName: 'qmaps-portal', workerUrl: '', proxyUrl: '' };
+    Q.saveJson(CF_CFG_KEY, cfCfg); Q.renderContent(); Q.notify('Token Cloudflare dihapus.', 'info');
+  };
+  window.__cfListTables = () => {
+    cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;";
+    const ta = document.getElementById('cfSqlTextarea'); if (ta) ta.value = cfSql;
+    cfRunD1Query();
+  };
+  window.__cfOpenTable = (tblName) => {
+    if (!tblName) return;
+    cfSql = `SELECT * FROM "${String(tblName).replace(/"/g, '""')}" LIMIT 50;`;
+    const ta = document.getElementById('cfSqlTextarea'); if (ta) ta.value = cfSql;
+    cfRunD1Query();
+  };
+  window.__cfRunSql = cfRunD1Query;
+  window.__cfPurgeCache = cfPurgeCache;
+
+  // Formula SQL Handlers
+  window.__cfOpenFormulaModal = () => {
     ensureFormulaModal();
-    window.renderD1FormulaList();
+    renderFormulaList();
     const m = document.getElementById('d1FormulaModal');
-    if (m) {
-      m.classList.remove('hidden');
-      m.classList.add('flex');
-    }
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
   };
-
-  window.closeD1FormulaModal = function () {
+  window.__cfCloseFormulaModal = () => {
     const m = document.getElementById('d1FormulaModal');
-    if (m) {
-      m.classList.add('hidden');
-      m.classList.remove('flex');
-    }
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
   };
-
-  window.setD1FormulaGroup = function (group) {
-    activeGroupFilter = group || 'ALL';
-    window.renderD1FormulaList();
-  };
-
-  window.openD1AddFormulaForm = function (id = null) {
+  window.__cfRenderFormulaList = renderFormulaList;
+  window.__cfSetFormulaGroup = (g) => { activeFormulaGroup = g || 'ALL'; renderFormulaList(); };
+  window.__cfOpenAddFormula = (id = null) => {
     const box = document.getElementById('d1AddFormulaBox');
     const titleHeader = document.getElementById('d1FormBoxTitle');
     const titleEl = document.getElementById('d1NewFormulaTitle');
@@ -324,95 +730,67 @@ FROM studio_config;`
       groupEl.value = target.group;
       sqlEl.value = target.sql;
     } else {
+      const ta = document.getElementById('cfSqlTextarea');
       titleHeader.textContent = 'Tambah Formula SQL Baru';
-      const editor = findSqlTextarea();
       titleEl.value = '';
-      groupEl.value = activeGroupFilter !== 'ALL' ? activeGroupFilter : 'Kustom';
-      sqlEl.value = editor ? editor.value.trim() : '';
+      groupEl.value = activeFormulaGroup !== 'ALL' ? activeFormulaGroup : 'Kustom';
+      sqlEl.value = ta ? ta.value.trim() : cfSql.trim();
     }
-
     box.classList.remove('hidden');
     box.classList.add('flex');
     titleEl.focus();
   };
-
-  window.closeD1AddFormulaForm = function () {
+  window.__cfCloseAddFormula = () => {
     editingFormulaId = null;
     const box = document.getElementById('d1AddFormulaBox');
-    if (box) {
-      box.classList.add('hidden');
-      box.classList.remove('flex');
-    }
+    if (box) { box.classList.add('hidden'); box.classList.remove('flex'); }
   };
-
-  window.saveD1Formula = function () {
+  window.__cfSaveFormula = () => {
     const title = (document.getElementById('d1NewFormulaTitle')?.value || '').trim();
     const group = (document.getElementById('d1NewFormulaGroup')?.value || 'Kustom').trim();
     const sql = (document.getElementById('d1NewFormulaSql')?.value || '').trim();
-    if (!title || !sql) {
-      notify('Judul dan query SQL wajib diisi.', 'warning');
-      return;
-    }
+    if (!title || !sql) return Q.notify('Judul dan query SQL wajib diisi.', 'warning');
 
     const list = loadCustomFormulas();
     if (editingFormulaId) {
       const idx = list.findIndex(f => f.id === editingFormulaId);
-      if (idx >= 0) {
-        list[idx] = { ...list[idx], title, group, sql, updatedAt: new Date().toISOString() };
-      }
-      notify('Formula berhasil diperbarui!', 'success');
+      if (idx >= 0) list[idx] = { ...list[idx], title, group, sql, updatedAt: new Date().toISOString() };
+      Q.notify('Formula berhasil diperbarui!', 'success');
     } else {
-      list.unshift({
-        id: `custom_${Date.now()}`,
-        group,
-        title,
-        sql,
-        isCustom: true,
-        createdAt: new Date().toISOString()
-      });
-      notify('Formula baru berhasil ditambahkan!', 'success');
+      list.unshift({ id: `custom_${Date.now()}`, group, title, sql, isCustom: true, createdAt: new Date().toISOString() });
+      Q.notify('Formula baru berhasil ditambahkan!', 'success');
     }
-
     saveCustomFormulas(list);
-    window.closeD1AddFormulaForm();
-    window.renderD1FormulaList();
+    window.__cfCloseAddFormula();
+    renderFormulaList();
   };
-
-  window.deleteD1Formula = function (id) {
+  window.__cfDeleteFormula = (id) => {
     if (!confirm('Hapus formula kustom ini?')) return;
-    const next = loadCustomFormulas().filter(f => f.id !== id);
-    saveCustomFormulas(next);
-    window.renderD1FormulaList();
-    notify('Formula kustom dihapus.', 'info');
+    saveCustomFormulas(loadCustomFormulas().filter(f => f.id !== id));
+    renderFormulaList();
+    Q.notify('Formula kustom dihapus.', 'info');
   };
-
-  window.useD1Formula = function (id) {
+  window.__cfUseFormula = (id) => {
     const found = getAllFormulas().find(f => f.id === id);
     if (!found) return;
-    const editor = findSqlTextarea();
-    if (editor) {
-      editor.value = found.sql;
-      editor.dispatchEvent(new Event('input', { bubbles: true }));
-      editor.focus();
-      notify(`Formula "${found.title}" siap dijalankan.`, 'success');
-    }
-    window.closeD1FormulaModal();
+    cfSql = found.sql;
+    const ta = document.getElementById('cfSqlTextarea');
+    if (ta) { ta.value = found.sql; ta.focus(); }
+    window.__cfCloseFormulaModal();
+    Q.notify(`Formula "${found.title}" siap dijalankan.`, 'success');
   };
-
-  window.copyD1Formula = async function (id) {
+  window.__cfCopyFormula = async (id) => {
     const found = getAllFormulas().find(f => f.id === id);
     if (!found) return;
     try {
       await navigator.clipboard.writeText(found.sql);
-      notify('SQL berhasil disalin ke clipboard.', 'success');
+      Q.notify('SQL berhasil disalin ke clipboard.', 'success');
     } catch (_) {
-      notify('Gagal menyalin otomatis. Silakan pakai tombol "Pakai".', 'warning');
+      Q.notify('Gagal menyalin otomatis. Silakan pakai tombol "Pakai".', 'warning');
     }
   };
-
-  window.exportD1FormulasJson = function () {
-    const custom = loadCustomFormulas();
-    const blob = new Blob([JSON.stringify(custom, null, 2)], { type: 'application/json' });
+  window.__cfExportFormulas = () => {
+    const blob = new Blob([JSON.stringify(loadCustomFormulas(), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -420,8 +798,7 @@ FROM studio_config;`
     a.click();
     URL.revokeObjectURL(url);
   };
-
-  window.importD1FormulasJson = function (event) {
+  window.__cfImportFormulas = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -429,20 +806,18 @@ FROM studio_config;`
       try {
         const imported = JSON.parse(String(reader.result || '[]'));
         if (!Array.isArray(imported)) throw new Error('Format JSON harus berupa array.');
-        const valid = imported
-          .filter(x => x && x.title && x.sql)
-          .map(x => ({
-            id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            group: String(x.group || 'Kustom').trim(),
-            title: String(x.title).trim(),
-            sql: String(x.sql).trim(),
-            isCustom: true
-          }));
+        const valid = imported.filter(x => x && x.title && x.sql).map(x => ({
+          id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          group: String(x.group || 'Kustom').trim(),
+          title: String(x.title).trim(),
+          sql: String(x.sql).trim(),
+          isCustom: true
+        }));
         saveCustomFormulas([...valid, ...loadCustomFormulas()]);
-        window.renderD1FormulaList();
-        notify(`Berhasil mengimpor ${valid.length} formula.`, 'success');
+        renderFormulaList();
+        Q.notify(`Berhasil mengimpor ${valid.length} formula.`, 'success');
       } catch (err) {
-        notify('Gagal import JSON: ' + err.message, 'error');
+        Q.notify('Gagal import JSON: ' + err.message, 'error');
       } finally {
         event.target.value = '';
       }
@@ -450,94 +825,24 @@ FROM studio_config;`
     reader.readAsText(file);
   };
 
-  window.renderD1FormulaList = function () {
-    const listEl = document.getElementById('d1FormulaList');
-    const tabsEl = document.getElementById('d1FormulaGroupTabs');
-    const badgeEl = document.getElementById('d1FormulaCountBadge');
-    if (!listEl) return;
-
-    const all = getAllFormulas();
-    if (badgeEl) badgeEl.textContent = `${all.length} formula`;
-
-    // Render tab kategori
-    const groups = ['ALL', ...Array.from(new Set(all.map(f => f.group)))];
-    if (!groups.includes(activeGroupFilter)) activeGroupFilter = 'ALL';
-    if (tabsEl) {
-      tabsEl.innerHTML = groups.map(g => {
-        const active = g === activeGroupFilter;
-        const cls = active
-          ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
-          : 'bg-white text-slate-700 border-slate-300 hover:bg-blue-50';
-        return `<button type="button" onclick="window.setD1FormulaGroup('${escapeHtml(g)}')"
-          class="px-2 py-0.5 text-[10.5px] font-bold border rounded cursor-pointer ${cls}">${escapeHtml(g)}</button>`;
-      }).join('');
-    }
-
-    const q = (document.getElementById('d1FormulaSearch')?.value || '').trim().toLowerCase();
-    const filtered = all.filter(f => {
-      const groupOk = activeGroupFilter === 'ALL' || f.group === activeGroupFilter;
-      const queryOk = !q ||
-        f.title.toLowerCase().includes(q) ||
-        f.group.toLowerCase().includes(q) ||
-        f.sql.toLowerCase().includes(q);
-      return groupOk && queryOk;
-    });
-
-    if (filtered.length === 0) {
-      listEl.innerHTML = `<div class="py-8 text-center text-slate-400">Tidak ada formula yang cocok.</div>`;
-      return;
-    }
-
-    listEl.innerHTML = filtered.map(f => `
-      <div class="p-2.5 border border-slate-200 rounded hover:border-blue-400 bg-slate-50/60 flex flex-col gap-1.5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-100 text-blue-800 shrink-0">${escapeHtml(f.group)}</span>
-            <span class="font-bold text-slate-800 truncate">${escapeHtml(f.title)}</span>
-            ${f.isCustom ? `<span class="px-1.5 py-0.5 text-[9.5px] font-bold rounded bg-emerald-100 text-emerald-700">Kustom</span>` : ''}
-          </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <button type="button" onclick="window.useD1Formula('${escapeHtml(f.id)}')"
-              class="px-2.5 py-1 bg-[#0F766E] hover:bg-teal-800 text-white text-[10px] font-bold rounded cursor-pointer">
-              Pakai
-            </button>
-            <button type="button" onclick="window.copyD1Formula('${escapeHtml(f.id)}')"
-              class="px-2 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded cursor-pointer">
-              Salin
-            </button>
-            ${f.isCustom ? `
-              <button type="button" onclick="window.openD1AddFormulaForm('${escapeHtml(f.id)}')"
-                class="px-2 py-1 bg-amber-100 hover:bg-amber-500 hover:text-white text-amber-800 text-[10px] font-bold rounded cursor-pointer">
-                Edit
-              </button>
-              <button type="button" onclick="window.deleteD1Formula('${escapeHtml(f.id)}')"
-                class="px-2 py-1 bg-rose-100 hover:bg-rose-600 hover:text-white text-rose-700 text-[10px] font-bold rounded cursor-pointer">
-                Hapus
-              </button>
-            ` : ''}
-          </div>
-        </div>
-        <pre class="p-2 bg-[#0F172A] text-emerald-300 font-mono text-[10.5px] rounded overflow-x-auto whitespace-pre-wrap">${escapeHtml(f.sql)}</pre>
-      </div>
-    `).join('');
+  // Worker.js Editor Handlers
+  window.__wkLoadGh = wkLoadFromGithub;
+  window.__wkLoadCf = wkLoadFromCf;
+  window.__wkDeploy = wkDeployToGithub;
+  window.__wkVisit = () => window.open(wkPreviewUrl || cfCfg.workerUrl, '_blank', 'noopener,noreferrer');
+  window.__wkSetRightTab = (t) => { wkRightTab = t; Q.renderContent(); };
+  window.__wkSetPreviewUrl = (u) => { wkPreviewUrl = String(u || '').trim(); };
+  window.__wkReloadPreview = () => {
+    const f = document.getElementById('wkPreviewFrame');
+    if (f) { f.src = wkPreviewUrl; addWkLog(`GET ${wkPreviewUrl}`); }
   };
-
-  function injectFormulaButton() {
-    if (document.getElementById('d1FormulaBtn')) return;
-    const buttons = Array.from(document.querySelectorAll('button'));
-    const listTablesBtn = buttons.find(b => (b.textContent || '').trim() === 'List Tables');
-    if (!listTablesBtn || !listTablesBtn.parentNode) return;
-
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'd1FormulaBtn';
-    btn.onclick = () => window.openD1FormulaModal();
-    btn.className = 'px-3 py-1.5 bg-white hover:bg-blue-50 text-[#1E3A5F] border border-blue-400 text-[12px] font-bold rounded cursor-pointer shadow-xs transition-colors';
-    btn.textContent = '⚡ Formula SQL';
-    listTablesBtn.insertAdjacentElement('afterend', btn);
-  }
-
-  const observer = new MutationObserver(injectFormulaButton);
-  observer.observe(document.documentElement, { childList: true, subtree: true });
-  injectFormulaButton();
+  window.__wkClearLogs = () => { wkLogs = []; const b = document.getElementById('wkConsoleBody'); if (b) b.innerHTML = renderWkLogsHtml(); };
+  window.__wkEditBuf = (v) => {
+    wkCode = v;
+    const count = String(v || '').split('\n').length;
+    const ln = document.getElementById('wkLineNums');
+    if (ln) ln.innerHTML = Array.from({ length: Math.max(1, count) }, (_, i) => i + 1).join('<br>');
+    const lbl = document.getElementById('wkLineCountLbl');
+    if (lbl) lbl.textContent = `Ln ${count} • ${Q.formatBytes(v.length)}`;
+  };
 })();

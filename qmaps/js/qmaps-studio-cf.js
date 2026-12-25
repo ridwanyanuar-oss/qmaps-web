@@ -31,6 +31,17 @@
     _cf_KV: 'Cloudflare Internal / KV Metadata'
   };
 
+  const CF_TABLE_CATEGORIES = {
+    customers: { label: 'Master Data', cls: 'bg-sky-100 text-sky-800 border-sky-200' },
+    product_detail: { label: 'Master Produk', cls: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
+    program_detail: { label: 'Transaksi / Program', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+    sales_detail: { label: 'Transaksi / Sales', cls: 'bg-teal-100 text-teal-800 border-teal-200' },
+    org_users: { label: 'User & Auth', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+    org_settings: { label: 'Config / Akses', cls: 'bg-purple-100 text-purple-800 border-purple-200' },
+    studio_config: { label: 'Config / Studio', cls: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200' },
+    _cf_KV: { label: 'Sistem / Metadata', cls: 'bg-slate-200 text-slate-700 border-slate-300' }
+  };
+
   // Formula SQL State
   const DEFAULT_FORMULAS = [
     {
@@ -641,11 +652,16 @@ ORDER BY wh ASC, position ASC, nik ASC;`
           ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono">
             <thead><tr class="bg-slate-100">
               ${isTableList
-                ? '<th class="p-2 border border-slate-200 text-left">name (Total Data)</th><th class="p-2 border border-slate-200 text-left">Source Data / Endpoint</th>'
+                ? '<th class="p-2 border border-slate-200 text-left">name (Total Data)</th><th class="p-2 border border-slate-200 text-left">Kategori Data</th><th class="p-2 border border-slate-200 text-left">Source Data / Endpoint</th>'
                 : cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}
             </tr></thead>
             <tbody>
-              ${cfResult.map(r => isTableList ? `
+              ${cfResult.map(r => {
+                if (!isTableList) {
+                  return `<tr>${cols.map(c => `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`).join('')}</tr>`;
+                }
+                const cat = CF_TABLE_CATEGORIES[r.name] || { label: 'Lainnya', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+                return `
                 <tr class="hover:bg-[#e8f0fe]/60">
                   <td class="p-1.5 border border-slate-200">
                     <button type="button" data-table="${esc(r.name)}" onclick="window.__cfOpenTable(this.dataset.table)" class="w-full text-left px-1.5 py-0.5 rounded text-[#1a73e8] hover:underline font-bold cursor-pointer flex items-center justify-between gap-2">
@@ -655,9 +671,12 @@ ORDER BY wh ASC, position ASC, nik ASC;`
                       <span class="text-[10px] font-normal text-slate-400">Lihat isi →</span>
                     </button>
                   </td>
-                  <td class="p-2 border border-slate-200 text-[10.5px] text-slate-500">${esc(CF_TABLE_SOURCES[r.name] || `Cloudflare D1 • ${String(cfCfg.dbId || '').slice(0, 8)}...`)}</td>
-                </tr>` : `<tr>${cols.map(c => `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`).join('')}</tr>`
-              ).join('')}
+                  <td class="p-2 border border-slate-200 whitespace-nowrap">
+                    <span class="px-2 py-0.5 rounded border text-[10px] font-bold ${cat.cls}">${esc(cat.label)}</span>
+                  </td>
+                  <td class="p-2 border border-slate-200 text-[10.5px] text-slate-500">${esc(CF_TABLE_SOURCES[r.name] || `Cloudflare D1 • DB ${String(cfCfg.dbId || '').slice(0, 8)}...`)}</td>
+                </tr>`;
+              }).join('')}
             </tbody>
           </table>` : '<div class="p-4 text-xs text-slate-400">Belum ada hasil query.</div>'}
         </div>

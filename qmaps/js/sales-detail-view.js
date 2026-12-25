@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (PERIOD GATE + CH SUMMARY + 40-ROW SCROLL)
+// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (PERIOD GATE + SUMMARIZE MODAL + 40-ROW SCROLL)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
@@ -66,7 +66,7 @@
         return;
       }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612250653${Date.now()}`;
+      s.src = `js/analytical-assistant.js?v=202612250633${Date.now()}`;
       s.dataset.module = 'analytical-assistant';
       s.onload = () => resolve(true);
       s.onerror = () => resolve(false);
@@ -179,6 +179,9 @@
 
     if (!locked) {
       syncAddInquiryBtnState();
+      setSummarizeButtonEnabled(
+        srState.hasQueried && srState.summaryExportRows && srState.summaryExportRows.length > 0
+      );
       setAssistantPlayButtonEnabled(
         srState.hasQueried && srState.lastMetrics && srState.lastMetrics.totalRows > 0
       );
@@ -199,7 +202,7 @@
   }
 
   // =========================================================================
-  // KONTROL AKTIF / NONAKTIF TOMBOL PLAY ANALYTICAL ASSISTANT
+  // KONTROL AKTIF / NONAKTIF TOMBOL SUMMARIZE & PLAY ANALYTICAL ASSISTANT
   // =========================================================================
   function setAssistantPlayButtonEnabled(enabled) {
     const btn = document.getElementById('srRepDashToggleBtn');
@@ -213,6 +216,42 @@
       ? 'Buka Transparent Hologram ANALYTICAL ASSISTANT'
       : 'Pilih periode dan klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant';
   }
+
+  function setSummarizeButtonEnabled(enabled) {
+    const btn = document.getElementById('srRepSummarizeBtn');
+    if (!btn) return;
+    const isReady = Boolean(enabled) && !srState.isBusy;
+    btn.disabled = !isReady;
+    btn.className = isReady
+      ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors'
+      : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed';
+    btn.title = isReady
+      ? 'Tampilkan ringkasan Volume Bio by Warehouse & Channel'
+      : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Summarize';
+  }
+
+  window.openSalesBioSummaryModal = function () {
+    if (srState.isBusy) return;
+    if (!srState.hasQueried || !srState.summaryExportRows || srState.summaryExportRows.length === 0) {
+      if (typeof showToast === 'function') {
+        showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk melihat Summarize.', 'warning');
+      }
+      return;
+    }
+    const modal = document.getElementById('srBioSummaryModal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+  };
+
+  window.closeSalesBioSummaryModal = function () {
+    const modal = document.getElementById('srBioSummaryModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  };
 
   // =========================================================================
   // HELPER NORMALISASI WH (PROPER), CH (WS / NON WS), TANGGAL & AGREGASI
@@ -380,7 +419,7 @@
     return keys;
   }
 
-  function syncDynamicBatchSizeByDateRange(dateFromIso, dateToIso) {
+  function syncDynamicBatchSizeByDateRange() {
     const newPageSize = 100000;
     srState.pageSize = newPageSize;
 
@@ -584,7 +623,7 @@
   }
 
   // =========================================================================
-  // RENDER TABEL SUMMARY VOLUME BIO BY WH & CH (WS / NON WS) + TOTAL VOLUME BIO SEBELAH PARTNER
+  // RENDER TABEL SUMMARY VOLUME BIO BY WH & CH (DI DALAM MODAL SUMMARIZE)
   // =========================================================================
   function getFactoryColOrder(fac) {
     const u = String(fac || '').toUpperCase();
@@ -603,20 +642,19 @@
   }
 
   function renderSalesBioSummaryTable(whSummaryAcc, grandBioAcc, factoryTotals, famTotals) {
-    const wrap = document.getElementById('srBioSummarySectionWrap');
     const thead = document.getElementById('srBioSummaryHead');
     const tbody = document.getElementById('srBioSummaryBody');
-    if (!wrap || !thead || !tbody) return;
+    if (!thead || !tbody) return;
 
     const whList = Object.values(whSummaryAcc || {})
       .filter(w => w.totalBio > 0)
       .sort((a, b) => compareWarehousesByPriority(a.whDisp, b.whDisp));
 
     if (!srState.hasQueried || whList.length === 0 || !grandBioAcc || grandBioAcc.totalBio <= 0) {
-      wrap.classList.add('hidden');
       thead.innerHTML = '';
       tbody.innerHTML = '';
       srState.summaryExportRows = [];
+      setSummarizeButtonEnabled(false);
       return;
     }
 
@@ -637,8 +675,6 @@
           return false;
         })
       : ALLOWED_CH_LIST;
-
-    wrap.classList.remove('hidden');
 
     // TOTAL VOLUME (BIO) ditempatkan tepat di sebelah PARTNER
     thead.innerHTML = `
@@ -773,6 +809,8 @@
         </tr>
       `;
     }).join('');
+
+    setSummarizeButtonEnabled(true);
   }
 
   // =========================================================================
@@ -967,6 +1005,12 @@
             </svg>
             <span id="srRepInquiryLabel">Inquiry</span>
           </button>
+          <button type="button" id="srRepSummarizeBtn" disabled onclick="openSalesBioSummaryModal()"
+            title="Klik Inquiry terlebih dahulu untuk mengaktifkan Summarize"
+            class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed">
+            <span>∑</span>
+            <span>Summarize</span>
+          </button>
           <button type="button" onclick="exportSalesReportCsv()"
             class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">
             Excel
@@ -1023,16 +1067,6 @@
           <span>📅</span>
           <span>Pilih Start Date / End Date lalu klik Inquiry</span>
         </span>
-      </div>
-
-      <!-- SUMMARY VOLUME BIO BY WH & CH (TAMPIL SETELAH INQUIRY DILAKUKAN) -->
-      <div id="srBioSummarySectionWrap" class="hidden w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs shrink-0">
-        <div class="w-full overflow-x-auto lg:overflow-x-hidden">
-          <table class="w-full table-fixed border-collapse text-[10.5px]">
-            <thead id="srBioSummaryHead" class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none"></thead>
-            <tbody id="srBioSummaryBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
-          </table>
-        </div>
       </div>
 
       <!-- Header Bar & Additional Inquiry -->
@@ -1103,6 +1137,34 @@
             <thead id="srRepTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
             <tbody id="srRepTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- Popup Modal Summarize Volume Bio -->
+      <div id="srBioSummaryModal" onclick="closeSalesBioSummaryModal()"
+        class="hidden fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+        <div onclick="event.stopPropagation()"
+          class="w-full max-w-[1280px] max-h-[85vh] bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col">
+          <div class="px-3 py-2 bg-[#1E3A5F] text-white flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 font-extrabold text-[11.5px]">
+              <span>∑</span>
+              <span>Summarize — Volume Bio by Warehouse & Channel</span>
+            </div>
+            <button type="button" onclick="closeSalesBioSummaryModal()"
+              class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center cursor-pointer">
+              ✕
+            </button>
+          </div>
+          <div class="p-2.5 overflow-auto bg-[#F8FAFC]">
+            <div id="srBioSummarySectionWrap" class="w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+              <div class="w-full overflow-x-auto">
+                <table class="w-full table-fixed border-collapse text-[10.5px]">
+                  <thead id="srBioSummaryHead" class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none"></thead>
+                  <tbody id="srBioSummaryBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1454,9 +1516,10 @@
     srState.lastMetrics = null;
     showLoadingOverlay(false);
     setAssistantPlayButtonEnabled(false);
+    window.closeSalesBioSummaryModal();
+    setSummarizeButtonEnabled(false);
 
-    // Sembunyikan Summary & Detail Table, tampilkan Prompt Wajib Pilih Periode
-    document.getElementById('srBioSummarySectionWrap')?.classList.add('hidden');
+    // Sembunyikan Detail Table, tampilkan Prompt Wajib Pilih Periode
     const detailWrap = document.getElementById('srDetailSectionWrap');
     if (detailWrap) {
       detailWrap.classList.add('hidden');
@@ -1480,7 +1543,7 @@
       dt.value = '';
       dt.max = maxDateStr;
     }
-    syncDynamicBatchSizeByDateRange(maxDateStr, maxDateStr);
+    syncDynamicBatchSizeByDateRange();
 
     const pillEl = document.getElementById('srRepDashPeriodPill');
     if (pillEl) {
@@ -1518,9 +1581,10 @@
 
     const dateFrom = rawFrom || rawTo;
     const dateTo = rawTo || rawFrom;
-    syncDynamicBatchSizeByDateRange(dateFrom, dateTo);
+    syncDynamicBatchSizeByDateRange();
 
-    // Tutup dropdown multiselect yang mungkin masih terbuka
+    // Tutup dropdown multiselect & modal summarize yang mungkin masih terbuka
+    window.closeSalesBioSummaryModal();
     document.querySelectorAll('[id^="srMsPanel_"]').forEach(p => {
       p.classList.add('hidden');
       p.classList.remove('flex');

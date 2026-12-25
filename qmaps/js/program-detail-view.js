@@ -13,6 +13,7 @@
   let sdLoadedRows = [];
   let sdTotalMatched = 0;
   let sdHasMore = false;
+  let sdFilterOptionsLoaded = false;
 
   function escapeHtml(val) {
     return String(val ?? '')
@@ -24,10 +25,6 @@
   }
 
   function populateSdSelect(selectId, values) {
-    if (typeof window.populateDbSelect === 'function') {
-      window.populateDbSelect(selectId, values);
-      return;
-    }
     const sel = document.getElementById(selectId);
     if (!sel) return;
     const currentVal = (sel.value || 'ALL').toUpperCase();
@@ -50,6 +47,31 @@
     if (entries.some(([key]) => key === currentVal)) sel.value = currentVal;
   }
 
+  async function preloadProgramFilterOptions(forceRefresh = false) {
+    if (sdFilterOptionsLoaded && !forceRefresh) return;
+    try {
+      const url = `${API_ENDPOINT}?offset=0&limit=1&_t=${Date.now()}`;
+      const resp = await fetch(url, { cache: 'no-store' });
+      if (!resp.ok) return;
+      const res = await resp.json();
+      if (res && res.success) {
+        if (Array.isArray(res.headers) && res.headers.length > 0 && sdHeaders.length === 0) {
+          sdHeaders = res.headers;
+        }
+        if (res.filterOptions) {
+          populateSdSelect('sdFilterAmo', res.filterOptions.amo || []);
+          populateSdSelect('sdFilterWh', res.filterOptions.wh || []);
+          populateSdSelect('sdFilterRegion', res.filterOptions.region || []);
+          populateSdSelect('sdFilterProgram', res.filterOptions.program || []);
+          populateSdSelect('sdFilterReward', res.filterOptions.reward || []);
+          sdFilterOptionsLoaded = true;
+        }
+      }
+    } catch (err) {
+      console.warn('[ProgramDetail] Gagal memuat opsi filter dari D1:', err);
+    }
+  }
+
   function injectProgramDetailSection() {
     if (document.getElementById('tab-salesdetail')) return;
     const mainEl = document.querySelector('#appShell main') || document.body;
@@ -60,7 +82,7 @@
     sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]';
     sec.innerHTML = `
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <span class="text-[11px] font-extrabold text-[#2B547E]">📊 Program Detail View</span>
+        <span class="text-[11px] font-extrabold text-[#2B547E]">📊 Program Detail View (Cloudflare D1)</span>
         <div class="flex items-center gap-1.5">
           <button type="button" id="sdInquiryBtn" onclick="runSalesDetailInquiry(false)"
             class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
@@ -129,7 +151,7 @@
             <thead id="salesDetailTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
             <tbody id="salesDetailTableBody" class="divide-y divide-slate-200 text-slate-700">
               <tr>
-                <td class="py-10 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data...</td>
+                <td class="py-10 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data dari Cloudflare D1...</td>
               </tr>
             </tbody>
           </table>
@@ -199,9 +221,10 @@
     sdTotalMatched = 0;
     sdHasMore = false;
     sdHeaders = [];
+    sdFilterOptionsLoaded = false;
   };
 
-  window.openSalesDetailView = function () {
+  window.openSalesDetailView = async function () {
     injectProgramDetailSection();
     if (typeof window.closeOrgTableModule === 'function') window.closeOrgTableModule();
     if (typeof window.closeOrgChartModule === 'function') window.closeOrgChartModule();
@@ -221,8 +244,6 @@
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SMSRA003M1] Program Detail View';
 
-    if (typeof populateFiltersFromLvl === 'function') populateFiltersFromLvl();
-
     const todayIso = new Date().toISOString().slice(0, 10);
     const fromEl = document.getElementById('sdFilterDateFrom');
     const toEl = document.getElementById('sdFilterDateTo');
@@ -230,6 +251,7 @@
     if (toEl && !toEl.value) toEl.value = todayIso;
 
     updateAddInquiryButtonState();
+    await preloadProgramFilterOptions(true);
   };
 
   window.runSalesDetailInquiry = async function (isAppend = false) {
@@ -260,10 +282,11 @@
         dateFrom: document.getElementById('sdFilterDateFrom')?.value || '',
         dateTo: document.getElementById('sdFilterDateTo')?.value || '',
         offset: String(startOffset),
-        limit: String(SD_BATCH_LIMIT)
+        limit: String(SD_BATCH_LIMIT),
+        _t: String(Date.now())
       });
 
-      updateSdRealProgress(startOffset + Math.round((estimatedTotal - startOffset) * 0.4), estimatedTotal, 'Menarik data dari program_detail...');
+      updateSdRealProgress(startOffset + Math.round((estimatedTotal - startOffset) * 0.4), estimatedTotal, 'Menarik data dari program_detail (D1)...');
       const d1Resp = await fetch(`${API_ENDPOINT}?${sdQuery.toString()}`, { cache: 'no-store' });
       if (!d1Resp.ok) {
         throw new Error(`HTTP ${d1Resp.status}`);
@@ -272,7 +295,7 @@
 
       if (!res || !res.success) {
         if (typeof showToast === 'function') {
-          showToast((res && res.message) ? res.message : 'Gagal menarik data Program Detail.', 'error');
+          showToast((res && res.message) ? res.message : 'Gagal menarik data Program Detail dari D1.', 'error');
         }
         return;
       }
@@ -284,6 +307,7 @@
         populateSdSelect('sdFilterRegion', res.filterOptions.region || []);
         populateSdSelect('sdFilterProgram', res.filterOptions.program || []);
         populateSdSelect('sdFilterReward', res.filterOptions.reward || []);
+        sdFilterOptionsLoaded = true;
       }
 
       const newRows = Array.isArray(res.rows) ? res.rows : [];
@@ -351,7 +375,7 @@
     const total = sdLoadedRows.length;
 
     if (total === 0) {
-      tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-10 text-center text-slate-400">Tidak ada data program yang cocok dengan filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-10 text-center text-slate-400">Tidak ada data program di Cloudflare D1 yang cocok dengan filter.</td></tr>`;
       return;
     }
 
@@ -510,18 +534,6 @@
             }
           } catch (e) {}
 
-          if (!pdfBytes && typeof callAppsScript === 'function') {
-            try {
-              const proxyRes = await callAppsScript({ action: 'fetchPdfBase64', url: item.url });
-              if (proxyRes && proxyRes.success && proxyRes.base64) {
-                const binStr = atob(proxyRes.base64);
-                const bytes = new Uint8Array(binStr.length);
-                for (let b = 0; b < binStr.length; b++) bytes[b] = binStr.charCodeAt(b);
-                pdfBytes = bytes;
-              }
-            } catch (err) {}
-          }
-
           if (pdfBytes) {
             rootFolder.folder(item.folder).file(item.fileName, pdfBytes);
             successCount++;
@@ -533,7 +545,7 @@
 
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, () => downloadWorker()));
       if (successCount === 0) {
-        if (typeof showToast === 'function') showToast('Gagal mengunduh file PDF dari server/Drive.', 'error');
+        if (typeof showToast === 'function') showToast('Gagal mengunduh file PDF langsung dari URL (cek izin/CORS file).', 'error');
         return;
       }
 
@@ -559,6 +571,6 @@
   window.runProgramDetailInquiry = window.runSalesDetailInquiry;
   window.resetProgramDetailState = window.resetSalesDetailState;
   window.mountProgramDetailView = async function () {
-    window.openSalesDetailView();
+    await window.openSalesDetailView();
   };
 })();

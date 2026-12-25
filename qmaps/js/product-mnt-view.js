@@ -5,7 +5,7 @@
 (function () {
   window.__QMAPS_PRODUCT_MNT_LOADED__ = true;
 
-  const API_BASE = '/api/products';
+  const API_BASE = '/api/product_detail';
 
   const DEFAULT_COLUMNS = ['Prod. Code', 'Prod. Name', 'Pack/ Box', 'Stick', 'FACTORY', 'FAM'];
   const PROD_STATUS_OPTIONS = ['Existing', 'NPL'];

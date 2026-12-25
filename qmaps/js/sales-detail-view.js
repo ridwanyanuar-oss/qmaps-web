@@ -363,8 +363,8 @@
       obj['Bio'] = obj['BIO'] !== undefined ? obj['BIO'] : 0;
     }
     obj._fileMonth = expectedMonthNum;
-    obj._whProper = formatProperWh(pickField(obj, ['Ws. Name'], '-'));
-    obj._chGroup = normalizeChGroup(pickField(obj, ['CH', 'Channel(Mid)'], 'NON WS'));
+    obj._whProper = formatProperWh(pickField(obj, ['Ws. Name', 'ws_name'], '-'));
+    obj._chGroup = normalizeChGroup(pickField(obj, ['CH', 'Channel(Mid)', 'channel_mid'], 'NON WS'));
     computeRowDatesFast(obj, expectedMonthNum);
     return obj;
   }
@@ -1336,13 +1336,16 @@
     srState.optionsCache.fam = Array.from(sets.fam).sort();
   }
 
-  async function fetchSingleMonthFromD1(mk) {
-    if (srState.monthCache[mk]) return srState.monthCache[mk];
+  async function fetchSingleMonthFromD1(mk, forceRefresh = false) {
+    if (!forceRefresh && srState.monthCache[mk] && srState.monthCache[mk].length > 0) {
+      return srState.monthCache[mk];
+    }
 
     const expectedMonthNum = Number(mk.split('-')[1] || 0);
     const monthRows = [];
     const limit = 100000;
     let offset = 0;
+    let fetchOk = false;
 
     try {
       while (true) {
@@ -1350,6 +1353,7 @@
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) break;
 
+        fetchOk = true;
         const json = await res.json();
         const rawArr = Array.isArray(json.rows) ? json.rows : [];
         const total = Number(json.total || rawArr.length);
@@ -1366,7 +1370,12 @@
       console.warn(`[SalesDetail] Gagal memuat data D1 bulan ${mk}:`, err);
     }
 
-    srState.monthCache[mk] = monthRows;
+    // Simpan ke cache hanya jika request sukses dan ada data agar tidak mengunci array kosong
+    if (fetchOk && monthRows.length > 0) {
+      srState.monthCache[mk] = monthRows;
+    } else {
+      delete srState.monthCache[mk];
+    }
     return monthRows;
   }
 
@@ -1392,7 +1401,7 @@
     return srState.latestDataDateIso;
   }
 
-  async function fetchMonthlyRecordsForRange(dateFromIso, dateToIso, updateOverlay = false, skipOptionsRebuild = false) {
+  async function fetchMonthlyRecordsForRange(dateFromIso, dateToIso, updateOverlay = false, skipOptionsRebuild = false, forceRefresh = false) {
     const monthKeys = getMonthKeysInRange(dateFromIso, dateToIso);
     if (monthKeys.length === 0) return [];
 
@@ -1403,7 +1412,7 @@
     let completed = 0;
     const chunks = await Promise.all(
       monthKeys.map(async (mk) => {
-        const rows = await fetchSingleMonthFromD1(mk);
+        const rows = await fetchSingleMonthFromD1(mk, forceRefresh);
         completed += 1;
         if (updateOverlay) {
           const pct = Math.round(25 + (completed / monthKeys.length) * 45);
@@ -1471,7 +1480,7 @@
     if (!dateFrom || !dateTo) return;
     syncDynamicBatchSizeByDateRange(dateFrom, dateTo);
     try {
-      await fetchMonthlyRecordsForRange(dateFrom, dateTo, false, false);
+      await fetchMonthlyRecordsForRange(dateFrom, dateTo, false, false, false);
     } catch (_) {}
   };
 
@@ -1595,13 +1604,16 @@
         return;
       }
 
-      const recordsPool = await fetchMonthlyRecordsForRange(dateFrom, dateTo, true, false);
+      const recordsPool = await fetchMonthlyRecordsForRange(dateFrom, dateTo, true, false, false);
       srState.hasQueried = true;
 
-      const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {};
+      const hasGlobalState = typeof state !== 'undefined' && state !== null;
+      const u = (hasGlobalState && state.currentUser) ? state.currentUser : {};
       const pos = String(u.position || '').toUpperCase().trim();
-      const isTopMgr = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
-      const allowedRegs = Array.isArray(state.allowedRegions) ? state.allowedRegions.map(x => String(x).toUpperCase()) : [];
+      const isTopMgr = !pos || ['AREA MANAGER', 'CHIEF ADMIN', 'FMS'].includes(pos);
+      const allowedRegs = (hasGlobalState && Array.isArray(state.allowedRegions))
+        ? state.allowedRegions.map(x => String(x).toUpperCase().trim())
+        : [];
 
       const filterCtx = {
         isTopMgr,
@@ -1911,8 +1923,8 @@
         setRetrieveProgress(82, srState.filteredRecords.length, srState.filteredRecords.length, `Menghitung Proyeksi EOM & YTD ${ytdYear}...`);
 
         const [ytdCurrPool, ytdPrevPool] = await Promise.all([
-          dateFrom === ytdStartIso ? Promise.resolve(recordsPool) : fetchMonthlyRecordsForRange(ytdStartIso, dateTo, false, true),
-          fetchMonthlyRecordsForRange(lyStartIso < lySamePeriodFromIso ? lyStartIso : lySamePeriodFromIso, lyEndIso, false, true)
+          dateFrom === ytdStartIso ? Promise.resolve(recordsPool) : fetchMonthlyRecordsForRange(ytdStartIso, dateTo, false, true, false),
+          fetchMonthlyRecordsForRange(lyStartIso < lySamePeriodFromIso ? lyStartIso : lySamePeriodFromIso, lyEndIso, false, true, false)
         ]);
 
         for (let i = 0; i < ytdCurrPool.length; i++) {
@@ -2067,11 +2079,15 @@
       breadcrumb.textContent = '[RMUM20107A] Report MNT. > Sales Detail View';
     }
 
+    // Reset cache bulan agar selalu mengambil data terbaru saat halaman dibuka ulang
+    srState.monthCache = {};
+    srState.comparisonCache = {};
+
     const latestDateIso = await resolveLatestAvailableDataDate(true);
     window.resetSalesDetailViewState();
 
     // Muat pilihan dropdown filter di latar belakang dari D1 tanpa menampilkan data tabel
-    await fetchMonthlyRecordsForRange(latestDateIso, latestDateIso, false, false);
+    await fetchMonthlyRecordsForRange(latestDateIso, latestDateIso, false, false, true);
   };
 
   window.openSalesmanSalesDetailView = window.__mountSalesmanDetailViewImpl;

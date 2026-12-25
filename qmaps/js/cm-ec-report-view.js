@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (FULL SUMMARY + READABLE FONT)
+// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (PERIOD GATE + SUMMARIZE MODAL + 40-ROW SCROLL)
 // File: qmaps/js/cm-ec-report-view.js
 // Data Source: Spreadsheet CM EC Report (Tab: Sheet1) + Org System + Sales JSON
 // =========================================================================
@@ -11,6 +11,7 @@
   const ROUTING_SHEET_ID = '1UMqNSufnXldksa_9_Gk47iaF7MSQNBdtg_UUCDUqlSI';
   const FALLBACK_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby7kJHM3ngpVleVvgnS5AkjrMggV77jJAYVzBDyd1K4qph5jEVZyS48j7DxG1ssXGMO/exec';
   const BATCH_RENDER_SIZE = 40;
+  const FIXED_PAGE_SIZE = 100000;
 
   const ALLOWED_WH_LIST = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'];
   const ALLOWED_CH_LIST = ['WS', 'NON WS'];
@@ -19,7 +20,9 @@
     rawRecords: [],
     filteredRecords: [],
     summaryRows: [],
+    loadedCount: 0,
     renderedCount: 0,
+    pageSize: FIXED_PAGE_SIZE,
     orgByRegionMap: {},
     orgByNikMap: {},
     orgByNameMap: {},
@@ -27,6 +30,7 @@
     orgLoaded: false,
     salesFallbackLoaded: false,
     hasQueried: false,
+    isBusy: false,
     selectedMonths: new Set(),
     monthOptions: []
   };
@@ -54,7 +58,103 @@
   ];
 
   // =========================================================================
-  // 0. NORMALISASI WH (3 WH UTAMA), CHANNEL (WS / NON WS) & PROPER CASE
+  // 0. KONTROL KUNCI HALAMAN (isBusy) & TOMBOL SUMMARIZE / MODAL
+  // =========================================================================
+  function syncCmEcAddInquiryBtnState() {
+    const addBtn = document.getElementById('cmEcAddInquiryBtn');
+    if (!addBtn) return;
+    const hasMore = cmState.hasQueried && cmState.loadedCount < cmState.filteredRecords.length;
+    addBtn.disabled = cmState.isBusy || !hasMore;
+    addBtn.className = (!cmState.isBusy && hasMore)
+      ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0'
+      : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
+  }
+
+  function setCmEcSummarizeButtonEnabled(enabled) {
+    const btn = document.getElementById('cmEcSummarizeBtn');
+    if (!btn) return;
+    const isReady = Boolean(enabled) && !cmState.isBusy;
+    btn.disabled = !isReady;
+    btn.className = isReady
+      ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors'
+      : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed';
+    btn.title = isReady
+      ? 'Tampilkan ringkasan CM EC by Warehouse & Channel'
+      : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Summarize';
+  }
+
+  function setCmEcPageLocked(locked) {
+    cmState.isBusy = Boolean(locked);
+    window.__CMEC_IS_BUSY__ = cmState.isBusy;
+
+    const lockOverlay = document.getElementById('cmEcPageLockOverlay');
+    const sec = document.getElementById('tab-cmecreport');
+
+    if (lockOverlay) {
+      lockOverlay.classList.toggle('hidden', !locked);
+    }
+
+    if (!sec) return;
+    const controls = sec.querySelectorAll('button, input, select');
+    controls.forEach(el => {
+      if (locked) {
+        if (!el.hasAttribute('data-prev-disabled')) {
+          el.setAttribute('data-prev-disabled', el.disabled ? '1' : '0');
+        }
+        el.disabled = true;
+      } else {
+        const wasDisabled = el.getAttribute('data-prev-disabled') === '1';
+        el.disabled = wasDisabled;
+        el.removeAttribute('data-prev-disabled');
+      }
+    });
+
+    if (!locked) {
+      syncCmEcAddInquiryBtnState();
+      setCmEcSummarizeButtonEnabled(
+        cmState.hasQueried && cmState.summaryRows && cmState.summaryRows.length > 0
+      );
+    }
+  }
+
+  function showCmEcLoadingOverlay(show) {
+    const overlay = document.getElementById('cmEcLoadingOverlay');
+    setCmEcPageLocked(show);
+    if (!overlay) return;
+    if (show) {
+      overlay.classList.remove('hidden');
+      overlay.style.display = 'flex';
+    } else {
+      overlay.classList.add('hidden');
+      overlay.style.display = 'none';
+    }
+  }
+
+  window.openCmEcSummaryModal = function () {
+    if (cmState.isBusy) return;
+    if (!cmState.hasQueried || !cmState.summaryRows || cmState.summaryRows.length === 0) {
+      if (typeof showToast === 'function') {
+        showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk melihat Summarize.', 'warning');
+      }
+      return;
+    }
+    const modal = document.getElementById('cmEcSummaryModal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+  };
+
+  window.closeCmEcSummaryModal = function () {
+    const modal = document.getElementById('cmEcSummaryModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  };
+
+  // =========================================================================
+  // 1. NORMALISASI WH (3 WH UTAMA), CHANNEL (WS / NON WS) & PROPER CASE
   // =========================================================================
   function toTitleCaseWords(str) {
     return String(str || '')
@@ -161,7 +261,7 @@
   }
 
   // =========================================================================
-  // 1. MUAT MAPPING DARI ORG SYSTEM + FALLBACK DARI SALES DETAIL VIEW JSON
+  // 2. MUAT MAPPING DARI ORG SYSTEM + FALLBACK DARI SALES DETAIL VIEW JSON
   // =========================================================================
   async function ensureOrgWhMappingLoaded() {
     if (cmState.orgLoaded && Object.keys(cmState.orgByRegionMap).length > 0) return;
@@ -321,7 +421,7 @@
   }
 
   // =========================================================================
-  // 2. INJECT WORKSPACE SECTION (FULL SUMMARY TANPA SCROLL + FONT BESAR)
+  // 3. INJECT WORKSPACE SECTION (SUMMARIZE MODAL + ADDITIONAL INQUIRY + LOCK)
   // =========================================================================
   function injectCmEcSection() {
     if (document.getElementById('tab-cmecreport')) return;
@@ -329,7 +429,7 @@
 
     const section = document.createElement('section');
     section.id = 'tab-cmecreport';
-    section.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#F8FAFC]';
+    section.className = 'hidden relative flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#F8FAFC]';
     section.innerHTML = `
       <!-- Action Toolbar Atas -->
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -337,7 +437,7 @@
           <span class="text-[11.5px] font-extrabold text-[#2B547E]">📊 CM EC Report</span>
         </div>
         <div class="flex items-center gap-1.5">
-          <button type="button" id="cmEcInquiryBtn" onclick="runCmEcReportInquiry()"
+          <button type="button" id="cmEcInquiryBtn" onclick="runCmEcReportInquiry(false)"
             class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10.5px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="10.5" cy="10.5" r="6.5"></circle>
@@ -345,11 +445,17 @@
             </svg>
             <span id="cmEcInquiryLabel">Inquiry</span>
           </button>
+          <button type="button" id="cmEcSummarizeBtn" disabled onclick="openCmEcSummaryModal()"
+            title="Klik Inquiry terlebih dahulu untuk mengaktifkan Summarize"
+            class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed">
+            <span>∑</span>
+            <span>Summarize</span>
+          </button>
           <button type="button" onclick="exportCmEcReportCsv()"
             class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">
             Excel
           </button>
-          <button type="button" onclick="resetCmEcReportState(); switchTab('utama')"
+          <button type="button" onclick="if(!window.__CMEC_IS_BUSY__) { resetCmEcReportState(); switchTab('utama'); }"
             class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">
             Close
           </button>
@@ -420,39 +526,27 @@
         </div>
         <div class="flex items-center gap-1.5">
           <label class="w-15 text-right font-semibold text-slate-700 shrink-0">Salesman</label>
-          <input type="text" id="cmEcFilterEmp" placeholder="NIK / Nama..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
+          <input type="text" id="cmEcFilterEmp" onkeyup="if(event.key==='Enter') runCmEcReportInquiry(false)" placeholder="NIK / Nama..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" />
         </div>
       </div>
 
-      <!-- TABEL SUMMARY PER WH -> CH (WS / NON WS) & TOTAL AMO (TAMPIL UTUH TANPA SCROLL) -->
-      <div id="cmEcSummarySectionWrap" class="hidden w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs shrink-0">
-        <div class="w-full overflow-x-auto lg:overflow-x-hidden">
-          <table class="w-full table-fixed border-collapse text-[10.5px]">
-            <thead class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none">
-              <tr>
-                <th style="width:22%;" class="px-2 py-1 border-r border-slate-500 text-left">Summary Wh / Ch / Total Amo</th>
-                <th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">Outlet Tetap</th>
-                <th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">CM</th>
-                <th style="width:10%;" class="px-2 py-1 border-r border-slate-500 text-right">%CM</th>
-                <th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">EC</th>
-                <th style="width:10%;" class="px-2 py-1 border-r border-slate-500 text-right">%EC</th>
-                <th style="width:13%;" class="px-2 py-1 border-r border-slate-500 text-right">Vol Pack</th>
-                <th style="width:12%;" class="px-2 py-1 text-right">Dropsize</th>
-              </tr>
-            </thead>
-            <tbody id="cmEcSummaryTableBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Header Bar CM EC Report -->
+      <!-- Header Bar CM EC Report + Additional Inquiry -->
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]">
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9.5px]">▶</span>
           <span>CM EC Report</span>
-          <span id="cmEcShowingLabel" class="ml-1 font-semibold text-slate-600">(0 rows loaded)</span>
+          <span id="cmEcShowingLabel" class="ml-1 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
+          <span id="cmEcRenderProgressLabel" class="ml-1 font-semibold text-slate-500 text-[10px]"></span>
         </div>
-        <span id="cmEcRenderProgressLabel" class="text-[10px] font-semibold text-slate-500"></span>
+        <div class="flex items-center gap-2 ml-auto">
+          <span class="text-[10px] font-semibold text-blue-700 hidden xl:inline">
+            ※ Data is retrieved upto 100,000 rows. Click "Add Inquiry" if total count is more than 100,000 rows.
+          </span>
+          <button type="button" id="cmEcAddInquiryBtn" disabled onclick="runCmEcReportInquiry(true)"
+            class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0">
+            Additional Inquiry (+100,000)
+          </button>
+        </div>
       </div>
 
       <!-- Empty Prompt Placeholder Sebelum Periode Dipilih & Inquiry Diklik -->
@@ -465,7 +559,7 @@
       <div id="cmEcDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[150px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="cmEcLoadingOverlay" style="display: none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span class="text-[11.5px] font-extrabold text-[#2B547E]">Loading CM EC Report &amp; Syncing Org / Sales Detail...</span>
+          <span id="cmEcLoadingText" class="text-[11.5px] font-extrabold text-[#2B547E]">Loading CM EC Report &amp; Syncing Org / Sales Detail...</span>
         </div>
 
         <div id="cmEcTableScrollWrap" onscroll="onCmEcProgressiveScroll()" class="w-full h-full overflow-x-auto lg:overflow-x-hidden overflow-y-auto">
@@ -475,6 +569,48 @@
           </table>
         </div>
       </div>
+
+      <!-- Popup Modal Summarize CM EC -->
+      <div id="cmEcSummaryModal" onclick="closeCmEcSummaryModal()"
+        class="hidden fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+        <div onclick="event.stopPropagation()"
+          class="w-full max-w-[1280px] max-h-[85vh] bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col">
+          <div class="px-3 py-2 bg-[#1E3A5F] text-white flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 font-extrabold text-[11.5px]">
+              <span>∑</span>
+              <span>Summarize — CM EC by Warehouse & Channel</span>
+            </div>
+            <button type="button" onclick="closeCmEcSummaryModal()"
+              class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center cursor-pointer">
+              ✕
+            </button>
+          </div>
+          <div class="p-2.5 overflow-auto bg-[#F8FAFC]">
+            <div id="cmEcSummarySectionWrap" class="w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+              <div class="w-full overflow-x-auto">
+                <table class="w-full table-fixed border-collapse text-[10.5px]">
+                  <thead class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none">
+                    <tr>
+                      <th style="width:22%;" class="px-2 py-1 border-r border-slate-500 text-left">Summary Wh / Ch / Total Amo</th>
+                      <th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">Outlet Tetap</th>
+                      <th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">CM</th>
+                      <th style="width:10%;" class="px-2 py-1 border-r border-slate-500 text-right">%CM</th>
+                      <th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">EC</th>
+                      <th style="width:10%;" class="px-2 py-1 border-r border-slate-500 text-right">%EC</th>
+                      <th style="width:13%;" class="px-2 py-1 border-r border-slate-500 text-right">Vol Pack</th>
+                      <th style="width:12%;" class="px-2 py-1 text-right">Dropsize</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cmEcSummaryTableBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Full-Page Click Blocker saat Inquiry / Additional Inquiry berjalan -->
+      <div id="cmEcPageLockOverlay" class="hidden absolute inset-0 z-[100] bg-slate-900/10 cursor-wait"></div>
     `;
     mainEl.appendChild(section);
 
@@ -487,9 +623,10 @@
   }
 
   // =========================================================================
-  // 3. MULTI-SELECT MONTH DROPDOWN
+  // 4. MULTI-SELECT MONTH DROPDOWN
   // =========================================================================
   window.toggleCmEcMonthDropdown = function (e) {
+    if (cmState.isBusy) return;
     if (e) e.stopPropagation();
     const panel = document.getElementById('cmEcMonthPanel');
     if (!panel) return;
@@ -519,12 +656,14 @@
   }
 
   window.toggleCmEcMonthOption = function (ym, checked) {
+    if (cmState.isBusy) return;
     if (checked) cmState.selectedMonths.add(ym);
     else cmState.selectedMonths.delete(ym);
     updateCmEcMonthButtonLabel();
   };
 
   window.selectAllCmEcMonths = function (selectAll) {
+    if (cmState.isBusy) return;
     cmState.selectedMonths.clear();
     if (selectAll) {
       cmState.monthOptions.forEach(m => cmState.selectedMonths.add(m));
@@ -552,7 +691,7 @@
   }
 
   // =========================================================================
-  // 4. RESOLVER BARIS (NIK -> REGION -> NAMA -> SALES DETAIL VIEW -> UNREG)
+  // 5. RESOLVER BARIS (NIK -> REGION -> NAMA -> SALES DETAIL VIEW -> UNREG)
   // =========================================================================
   function resolveOrgAndChannelForRow(empId, regCode, empName, sheetAmoName, chHigh, chMid, chLow) {
     const nameKey = String(empName || '').trim().toUpperCase();
@@ -719,7 +858,7 @@
   }
 
   // =========================================================================
-  // 5. TABEL SUMMARY PER WH -> CH (WS / NON WS) & TOTAL AMO -> CH (TANPA PANAH)
+  // 6. TABEL SUMMARY PER WH -> CH (WS / NON WS) & TOTAL AMO -> CH (DI MODAL)
   // =========================================================================
   function finalizeSummaryMetricObj(item) {
     const pctCm = item.tetap > 0 ? (item.cm / item.tetap) * 100 : 0;
@@ -729,13 +868,13 @@
   }
 
   function buildAndRenderSummaryTable(rows) {
-    const wrap = document.getElementById('cmEcSummarySectionWrap');
     const tbody = document.getElementById('cmEcSummaryTableBody');
-    if (!wrap || !tbody) return;
+    if (!tbody) return;
 
     if (!cmState.hasQueried || rows.length === 0) {
-      wrap.classList.add('hidden');
+      tbody.innerHTML = '';
       cmState.summaryRows = [];
+      setCmEcSummarizeButtonEnabled(false);
       return;
     }
 
@@ -804,7 +943,6 @@
     const whGroups = Object.values(whMap).sort((a, b) => compareWhOrder(a.label, b.label));
     const flattenedSummary = [];
 
-    // 1. Masing-masing WH diikuti sub-baris WS & NON WS (tanpa panah)
     whGroups.forEach(w => {
       flattenedSummary.push(finalizeSummaryMetricObj(w));
       channelsToDisplay.forEach(ch => {
@@ -822,7 +960,6 @@
       });
     });
 
-    // 2. Baris TOTAL AMO diikuti sub-baris Total WS & Total NON WS (tanpa panah)
     flattenedSummary.push(finalizeSummaryMetricObj(grand));
     channelsToDisplay.forEach(ch => {
       const sub = grand.byCh[ch];
@@ -839,7 +976,6 @@
     });
 
     cmState.summaryRows = flattenedSummary;
-    wrap.classList.remove('hidden');
 
     tbody.innerHTML = flattenedSummary.map(s => {
       if (s.rowType === 'GRAND') {
@@ -898,7 +1034,6 @@
         `;
       }
 
-      // Baris Induk WH
       const labelCls = s.label === 'Unregistered' ? 'text-rose-600' : 'text-[#1E3A5F]';
       const ecPctCls = s.pctEc >= 85 ? 'text-emerald-700' : (s.pctEc >= 65 ? 'text-amber-700' : 'text-rose-600');
       return `
@@ -914,10 +1049,12 @@
         </tr>
       `;
     }).join('');
+
+    setCmEcSummarizeButtonEnabled(true);
   }
 
   // =========================================================================
-  // 6. PROGRESSIVE LAZY-RENDER: 40 BARIS AWAL -> BERTAHAP SAAT SCROLL KE BAWAH
+  // 7. PROGRESSIVE LAZY-RENDER: 40 BARIS AWAL -> BERTAHAP SAAT SCROLL KE BAWAH
   // =========================================================================
   function formatCmCell(col, row) {
     const val = row[col.key];
@@ -953,20 +1090,21 @@
 
   function updateRenderProgressBadge() {
     const total = cmState.filteredRecords.length;
+    const loaded = cmState.loadedCount;
     const shown = cmState.renderedCount;
     const showEl = document.getElementById('cmEcShowingLabel');
     const progEl = document.getElementById('cmEcRenderProgressLabel');
 
     if (showEl) {
-      showEl.textContent = `(${total.toLocaleString('id-ID')} rows loaded)`;
+      showEl.textContent = `(${loaded.toLocaleString('id-ID')} / ${total.toLocaleString('id-ID')} rows loaded)`;
     }
     if (progEl) {
-      if (!cmState.hasQueried || total === 0) {
+      if (!cmState.hasQueried || loaded === 0) {
         progEl.textContent = '';
-      } else if (shown < total) {
-        progEl.textContent = `Menampilkan ${shown.toLocaleString('id-ID')} dari ${total.toLocaleString('id-ID')} baris (scroll ke bawah untuk memuat lanjutan)`;
+      } else if (shown < loaded) {
+        progEl.textContent = `• Tergambar ${shown.toLocaleString('id-ID')} dari ${loaded.toLocaleString('id-ID')} baris (scroll ke bawah untuk memuat lanjutan)`;
       } else {
-        progEl.textContent = `Seluruh ${total.toLocaleString('id-ID')} baris telah tergambar`;
+        progEl.textContent = `• Seluruh ${loaded.toLocaleString('id-ID')} baris telah tergambar`;
       }
     }
   }
@@ -975,24 +1113,26 @@
     const tbody = document.getElementById('cmEcTableBody');
     if (!tbody) return;
 
-    const total = cmState.filteredRecords.length;
+    const totalLoaded = cmState.loadedCount;
     if (reset) {
       tbody.innerHTML = '';
       cmState.renderedCount = 0;
     }
 
-    if (total === 0) {
-      tbody.innerHTML = `<tr><td colspan="${CM_EC_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data sesuai filter periode yang dipilih.</td></tr>`;
+    if (totalLoaded <= 0) {
+      if (cmState.hasQueried) {
+        tbody.innerHTML = `<tr><td colspan="${CM_EC_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data sesuai filter periode yang dipilih.</td></tr>`;
+      }
       updateRenderProgressBadge();
       return;
     }
 
-    if (cmState.renderedCount >= total) {
+    if (cmState.renderedCount >= totalLoaded) {
       updateRenderProgressBadge();
       return;
     }
 
-    const nextEnd = Math.min(total, cmState.renderedCount + BATCH_RENDER_SIZE);
+    const nextEnd = Math.min(totalLoaded, cmState.renderedCount + BATCH_RENDER_SIZE);
     let htmlChunk = '';
     for (let i = cmState.renderedCount; i < nextEnd; i++) {
       htmlChunk += buildSingleCmRowHtml(cmState.filteredRecords[i], i);
@@ -1004,9 +1144,10 @@
   }
 
   window.onCmEcProgressiveScroll = function () {
+    if (cmState.isBusy) return;
     const wrap = document.getElementById('cmEcTableScrollWrap');
     if (!wrap || !cmState.hasQueried) return;
-    if (cmState.renderedCount >= cmState.filteredRecords.length) return;
+    if (cmState.renderedCount >= cmState.loadedCount) return;
 
     const nearBottom = wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 120;
     if (nearBottom) {
@@ -1014,10 +1155,21 @@
     }
   };
 
+  function updateTableHeaderStatusAndRender(resetScrollTop = true, onDone = null) {
+    syncCmEcAddInquiryBtnState();
+    const wrap = document.getElementById('cmEcTableScrollWrap');
+    if (resetScrollTop && wrap) {
+      wrap.scrollTop = 0;
+    }
+    appendNextCmEcBatch(resetScrollTop);
+    if (onDone) onDone();
+  }
+
   // =========================================================================
-  // 7. EKSEKUSI INQUIRY (WAJIB PILIH PERIODE), EXPORT CSV & RESET
+  // 8. EKSEKUSI INQUIRY (WAJIB PILIH PERIODE + LOCK + SORT), EXPORT CSV & RESET
   // =========================================================================
-  window.runCmEcReportInquiry = async function () {
+  window.runCmEcReportInquiry = async function (appendMore = false) {
+    if (cmState.isBusy) return;
     injectCmEcSection();
 
     const fFrom = (document.getElementById('cmEcFilterDateFrom')?.value || '').trim();
@@ -1030,9 +1182,15 @@
       return;
     }
 
-    const overlay = document.getElementById('cmEcLoadingOverlay');
-    const btn = document.getElementById('cmEcInquiryBtn');
+    window.closeCmEcSummaryModal();
+    const monthPanel = document.getElementById('cmEcMonthPanel');
+    if (monthPanel) {
+      monthPanel.classList.add('hidden');
+      monthPanel.classList.remove('flex');
+    }
+
     const lbl = document.getElementById('cmEcInquiryLabel');
+    const loadTxt = document.getElementById('cmEcLoadingText');
 
     document.getElementById('cmEcPeriodPromptBox')?.classList.add('hidden');
     const detailWrap = document.getElementById('cmEcDetailSectionWrap');
@@ -1041,11 +1199,23 @@
       detailWrap.classList.add('flex');
     }
 
-    if (overlay) { overlay.classList.remove('hidden'); overlay.style.display = 'flex'; }
-    if (btn) btn.disabled = true;
+    showCmEcLoadingOverlay(true);
     if (lbl) lbl.textContent = 'Retrieving...';
+    if (loadTxt) loadTxt.textContent = appendMore ? 'Loading Additional Rows...' : 'Loading CM EC Report & Syncing Org / Sales Detail...';
+
+    await new Promise(r => requestAnimationFrame(r));
 
     try {
+      if (appendMore) {
+        const nextLoaded = Math.min(cmState.filteredRecords.length, cmState.loadedCount + cmState.pageSize);
+        cmState.loadedCount = nextLoaded;
+        await new Promise(r => requestAnimationFrame(r));
+        updateTableHeaderStatusAndRender(false, () => {
+          showCmEcLoadingOverlay(false);
+        });
+        return;
+      }
+
       await fetchCmEcFromGoogleSheet(false);
 
       const fAmo = document.getElementById('cmEcFilterAmo')?.value || 'ALL';
@@ -1069,27 +1239,40 @@
         return true;
       });
 
+      // Urutkan agar Sales Date terbaru selalu berada di baris paling atas
+      cmState.filteredRecords.sort((a, b) => {
+        const dA = a._isoDate || '';
+        const dB = b._isoDate || '';
+        if (dA === dB) return 0;
+        if (!dA) return 1;
+        if (!dB) return -1;
+        return dB.localeCompare(dA);
+      });
+
       cmState.hasQueried = true;
+      cmState.loadedCount = Math.min(cmState.filteredRecords.length, cmState.pageSize);
 
       buildAndRenderSummaryTable(cmState.filteredRecords);
 
-      const wrap = document.getElementById('cmEcTableScrollWrap');
-      if (wrap) wrap.scrollTop = 0;
-      appendNextCmEcBatch(true);
+      updateTableHeaderStatusAndRender(true, () => {
+        showCmEcLoadingOverlay(false);
+      });
     } catch (err) {
+      showCmEcLoadingOverlay(false);
       if (typeof showToast === 'function') {
         showToast('Gagal memuat CM EC Report: ' + err.message, 'error');
       }
     } finally {
-      if (overlay) { overlay.classList.add('hidden'); overlay.style.display = 'none'; }
-      if (btn) btn.disabled = false;
+      if (cmState.isBusy) showCmEcLoadingOverlay(false);
       if (lbl) lbl.textContent = 'Inquiry';
     }
   };
 
   window.resetCmEcReportState = function () {
+    if (cmState.isBusy) return;
     cmState.filteredRecords = [];
     cmState.summaryRows = [];
+    cmState.loadedCount = 0;
     cmState.renderedCount = 0;
     cmState.hasQueried = false;
     cmState.selectedMonths.clear();
@@ -1104,7 +1287,10 @@
       if (el) el.value = '';
     });
 
-    document.getElementById('cmEcSummarySectionWrap')?.classList.add('hidden');
+    window.closeCmEcSummaryModal();
+    setCmEcSummarizeButtonEnabled(false);
+    syncCmEcAddInquiryBtnState();
+
     const detailWrap = document.getElementById('cmEcDetailSectionWrap');
     if (detailWrap) {
       detailWrap.classList.add('hidden');
@@ -1116,6 +1302,7 @@
   };
 
   window.exportCmEcReportCsv = function () {
+    if (cmState.isBusy) return;
     if (!cmState.hasQueried || !cmState.filteredRecords.length) {
       if (typeof showToast === 'function') showToast('Pilih periode dan klik Inquiry terlebih dahulu sebelum export Excel.', 'warning');
       return;

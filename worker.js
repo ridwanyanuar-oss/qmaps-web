@@ -355,6 +355,127 @@ async function ensureDepStockDailyTable(env) {
 }
 __name(ensureDepStockDailyTable, "ensureDepStockDailyTable");
 
+function normKey(v) {
+  return String(v || "").trim().toUpperCase();
+}
+__name(normKey, "normKey");
+
+async function recalcStockReservationByKey(env, wh, programName, gimmickName, lastWeek = null) {
+  const nWh = normKey(wh);
+  const nProg = normKey(programName);
+  const nGim = normKey(gimmickName);
+
+  const master = await env.DB.prepare(`
+    SELECT * FROM stock_reservation
+    WHERE UPPER(TRIM(wh)) = ? AND UPPER(TRIM(program_name)) = ? AND UPPER(TRIM(gimmick_name)) = ?
+    LIMIT 1
+  `).bind(nWh, nProg, nGim).first();
+  if (!master) return;
+
+  const agg = await env.DB.prepare(`
+    SELECT
+      COALESCE(SUM(weekly_realization), 0) AS total_real,
+      MAX(CAST(COALESCE(NULLIF(TRIM(week), ''), '0') AS INTEGER)) AS max_week
+    FROM dep_stock_weekly
+    WHERE UPPER(TRIM(wh)) = ? AND UPPER(TRIM(program_name)) = ? AND UPPER(TRIM(gimmick_name)) = ?
+  `).bind(nWh, nProg, nGim).first();
+
+  const reservation = toSalesNumber(master.reservation);
+  const openStock = toSalesNumber(master.open_stock);
+  const realizationTotal = toSalesNumber(agg?.total_real || 0);
+  const remainingBudget = reservation - realizationTotal;
+  const gapInput = reservation - (openStock + realizationTotal);
+  const status = remainingBudget <= 0 ? "Out Of Stock" : "Available";
+  const balance = gapInput === 0 ? "Match" : "Unmatch";
+  const inputStatus = gapInput === 0 ? "Match" : "Unmatch";
+  const lw = lastWeek !== null ? toSalesNumber(lastWeek) : toSalesNumber(agg?.max_week || master.last_week_update || 0);
+
+  await env.DB.prepare(`
+    UPDATE stock_reservation
+    SET realization_total = ?,
+        remaining_budget = ?,
+        gap_input = ?,
+        status = ?,
+        balance = ?,
+        input_status = ?,
+        last_week_update = ?,
+        updated_at = datetime('now')
+    WHERE id = ?
+  `).bind(
+    realizationTotal,
+    remainingBudget,
+    gapInput,
+    status,
+    balance,
+    inputStatus,
+    lw,
+    master.id
+  ).run();
+}
+__name(recalcStockReservationByKey, "recalcStockReservationByKey");
+
+async function recalcWeeklyFromDaily(env, wh, week, programName, gimmickName) {
+  const nWh = normKey(wh);
+  const nWeek = String(week || "").trim();
+  const nProg = normKey(programName);
+  const nGim = normKey(gimmickName);
+
+  const wRow = await env.DB.prepare(`
+    SELECT * FROM dep_stock_weekly
+    WHERE UPPER(TRIM(wh)) = ? AND TRIM(week) = ?
+      AND UPPER(TRIM(program_name)) = ? AND UPPER(TRIM(gimmick_name)) = ?
+    LIMIT 1
+  `).bind(nWh, nWeek, nProg, nGim).first();
+  if (!wRow) return;
+
+  const agg = await env.DB.prepare(`
+    SELECT
+      COALESCE(SUM(realization), 0) AS total_real,
+      COALESCE(SUM(return_qty), 0) AS total_ret
+    FROM dep_stock_daily
+    WHERE UPPER(TRIM(wh)) = ? AND TRIM(week) = ?
+      AND UPPER(TRIM(program_name)) = ? AND UPPER(TRIM(gimmick_name)) = ?
+  `).bind(nWh, nWeek, nProg, nGim).first();
+
+  const openStock = toSalesNumber(wRow.open_stock);
+  const weeklyRequest = toSalesNumber(wRow.weekly_request);
+  const weeklyRealization = toSalesNumber(agg?.total_real || 0);
+  const weeklyReturn = toSalesNumber(agg?.total_ret || 0);
+  const stockOpname = openStock - weeklyRealization + weeklyReturn;
+  const weeklyRemaining = weeklyRequest - weeklyRealization - weeklyReturn;
+  const weeklyGap = weeklyRequest - (weeklyRealization + weeklyRemaining + weeklyReturn);
+  const status = stockOpname > 0 ? "Available" : "Out Of Stock";
+  const balance = weeklyGap === 0 ? "Match" : "Unmatch";
+  const inputStatus = weeklyGap === 0 ? "Match" : "Unmatch";
+
+  await env.DB.prepare(`
+    UPDATE dep_stock_weekly
+    SET stock_opname = ?,
+        weekly_realization = ?,
+        weekly_remaining = ?,
+        weekly_return = ?,
+        weekly_gap = ?,
+        status = ?,
+        balance = ?,
+        input_status = ?,
+        updated_at = datetime('now')
+    WHERE id = ?
+  `).bind(
+    stockOpname,
+    weeklyRealization,
+    weeklyRemaining,
+    weeklyReturn,
+    weeklyGap,
+    status,
+    balance,
+    inputStatus,
+    wRow.id
+  ).run();
+
+  await recalcStockReservationByKey(env, wh, programName, gimmickName, nWeek);
+}
+__name(recalcWeeklyFromDaily, "recalcWeeklyFromDaily");
+
 function normSalesDate(val) {
   const s = String(val || "").trim().split(" ")[0];
   const ymd = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
@@ -1618,10 +1739,11 @@ var worker_default = {
     }
 
     // =========================================================================
-    // DEP. STOCK WEEKLY API (CLOUDFLARE D1)
+    // DEP. STOCK WEEKLY API (UNIQUE WH + WEEK + PROGRAM + GIMMICK)
     // =========================================================================
     const isSyncDswApi = cleanPath === "/api/sync/dep_stock_weekly" || cleanPath === "/api/sync/dep-stock-weekly";
     const isDswApi = cleanPath === "/api/dep_stock_weekly" || cleanPath === "/api/dep-stock-weekly";
+    const isDswItemApi = cleanPath.startsWith("/api/dep_stock_weekly/") || cleanPath.startsWith("/api/dep-stock-weekly/");
 
     if (isSyncDswApi && request.method === "POST") {
       try {
@@ -1683,7 +1805,7 @@ var worker_default = {
       try {
         await ensureDepStockWeeklyTable(env);
         const { results } = await env.DB.prepare(
-          "SELECT * FROM dep_stock_weekly ORDER BY date DESC, id DESC LIMIT 10000"
+          "SELECT * FROM dep_stock_weekly ORDER BY date DESC, CAST(COALESCE(NULLIF(TRIM(week), ''), '0') AS INTEGER) ASC, id DESC LIMIT 10000"
         ).all();
         return jsonWithCors({ ok: true, success: true, rows: results || [] }, 200);
       } catch (err) {
@@ -1691,11 +1813,140 @@ var worker_default = {
       }
     }
 
+    if (isDswApi && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureDepStockWeeklyTable(env);
+        await ensureStockReservationTable(env);
+        const r = await request.json();
+        const dt = normSalesDate(r.date ?? "");
+        const week = String(r.week ?? "").trim();
+        const wh = String(r.wh ?? "").trim();
+        const programName = String(r.program_name ?? "").trim();
+        const gimmickName = String(r.gimmick_name ?? "").trim();
+
+        if (!wh || !week || !programName || !gimmickName) {
+          return jsonWithCors({ ok: false, success: false, message: "Wh, Week, Program Name, dan Gimmick Name wajib diisi." }, 400);
+        }
+
+        const dup = await env.DB.prepare(`
+          SELECT id FROM dep_stock_weekly
+          WHERE UPPER(TRIM(wh)) = ? AND TRIM(week) = ?
+            AND UPPER(TRIM(program_name)) = ? AND UPPER(TRIM(gimmick_name)) = ?
+          LIMIT 1
+        `).bind(normKey(wh), week, normKey(programName), normKey(gimmickName)).first();
+        if (dup) {
+          return jsonWithCors({
+            ok: false,
+            success: false,
+            message: `Data duplikat: ${wh} | Week ${week} | ${programName} | ${gimmickName} sudah ada (ID #${dup.id}). Silakan double-click untuk Edit.`
+          }, 409);
+        }
+
+        const openStock = toSalesNumber(r.open_stock);
+        const weeklyRequest = toSalesNumber(r.weekly_request);
+        const weeklyRealization = toSalesNumber(r.weekly_realization);
+        const weeklyReturn = toSalesNumber(r.weekly_return);
+        const stockOpname = openStock - weeklyRealization + weeklyReturn;
+        const weeklyRemaining = weeklyRequest - weeklyRealization - weeklyReturn;
+        const weeklyGap = weeklyRequest - (weeklyRealization + weeklyRemaining + weeklyReturn);
+        const status = stockOpname > 0 ? "Available" : "Out Of Stock";
+        const balance = weeklyGap === 0 ? "Match" : "Unmatch";
+        const inputStatus = weeklyGap === 0 ? "Match" : "Unmatch";
+
+        const res = await env.DB.prepare(`
+          INSERT INTO dep_stock_weekly (
+            date, ym, week, amo, wh, program_name, gimmick_name,
+            open_stock, weekly_request, stock_opname, weekly_realization,
+            weekly_remaining, weekly_return, weekly_gap,
+            status, balance, input_status, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        `).bind(
+          dt.iso, dt.ym, week, String(r.amo ?? "").trim(), wh, programName, gimmickName,
+          openStock, weeklyRequest, stockOpname, weeklyRealization,
+          weeklyRemaining, weeklyReturn, weeklyGap,
+          status, balance, inputStatus
+        ).run();
+
+        await recalcStockReservationByKey(env, wh, programName, gimmickName, week);
+        return jsonWithCors({ ok: true, success: true, id: res.meta?.last_row_id || null }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isDswItemApi && request.method === "PUT") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureDepStockWeeklyTable(env);
+        await ensureStockReservationTable(env);
+        const idNum = Number(cleanPath.replace(/^\/api\/(dep_stock_weekly|dep-stock-weekly)\//, "").trim());
+        if (!idNum) return jsonWithCors({ ok: false, success: false, message: "ID tidak valid." }, 400);
+
+        const r = await request.json();
+        const dt = normSalesDate(r.date ?? "");
+        const week = String(r.week ?? "").trim();
+        const wh = String(r.wh ?? "").trim();
+        const programName = String(r.program_name ?? "").trim();
+        const gimmickName = String(r.gimmick_name ?? "").trim();
+
+        const dup = await env.DB.prepare(`
+          SELECT id FROM dep_stock_weekly
+          WHERE UPPER(TRIM(wh)) = ? AND TRIM(week) = ?
+            AND UPPER(TRIM(program_name)) = ? AND UPPER(TRIM(gimmick_name)) = ?
+            AND id != ?
+          LIMIT 1
+        `).bind(normKey(wh), week, normKey(programName), normKey(gimmickName), idNum).first();
+        if (dup) {
+          return jsonWithCors({
+            ok: false,
+            success: false,
+            message: `Konflik unik: ${wh} | Week ${week} | ${programName} | ${gimmickName} sudah dipakai baris #${dup.id}.`
+          }, 409);
+        }
+
+        const openStock = toSalesNumber(r.open_stock);
+        const weeklyRequest = toSalesNumber(r.weekly_request);
+        const weeklyRealization = toSalesNumber(r.weekly_realization);
+        const weeklyReturn = toSalesNumber(r.weekly_return);
+        const stockOpname = openStock - weeklyRealization + weeklyReturn;
+        const weeklyRemaining = weeklyRequest - weeklyRealization - weeklyReturn;
+        const weeklyGap = weeklyRequest - (weeklyRealization + weeklyRemaining + weeklyReturn);
+        const status = stockOpname > 0 ? "Available" : "Out Of Stock";
+        const balance = weeklyGap === 0 ? "Match" : "Unmatch";
+        const inputStatus = weeklyGap === 0 ? "Match" : "Unmatch";
+
+        await env.DB.prepare(`
+          UPDATE dep_stock_weekly SET
+            date = ?, ym = ?, week = ?, amo = ?, wh = ?, program_name = ?, gimmick_name = ?,
+            open_stock = ?, weekly_request = ?, stock_opname = ?, weekly_realization = ?,
+            weekly_remaining = ?, weekly_return = ?, weekly_gap = ?,
+            status = ?, balance = ?, input_status = ?, updated_at = datetime('now')
+          WHERE id = ?
+        `).bind(
+          dt.iso, dt.ym, week, String(r.amo ?? "").trim(), wh, programName, gimmickName,
+          openStock, weeklyRequest, stockOpname, weeklyRealization,
+          weeklyRemaining, weeklyReturn, weeklyGap,
+          status, balance, inputStatus, idNum
+        ).run();
+
+        await recalcStockReservationByKey(env, wh, programName, gimmickName, week);
+        return jsonWithCors({ ok: true, success: true, id: idNum }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
     // =========================================================================
-    // DEP. STOCK DAILY API (CLOUDFLARE D1)
+    // DEP. STOCK DAILY API (UNIQUE REGION + WEEK + PROGRAM + GIMMICK)
     // =========================================================================
     const isSyncDsdApi = cleanPath === "/api/sync/dep_stock_daily" || cleanPath === "/api/sync/dep-stock-daily";
     const isDsdApi = cleanPath === "/api/dep_stock_daily" || cleanPath === "/api/dep-stock-daily";
+    const isDsdItemApi = cleanPath.startsWith("/api/dep_stock_daily/") || cleanPath.startsWith("/api/dep-stock-daily/");
 
     if (isSyncDsdApi && request.method === "POST") {
       try {
@@ -1756,9 +2007,133 @@ var worker_default = {
       try {
         await ensureDepStockDailyTable(env);
         const { results } = await env.DB.prepare(
-          "SELECT * FROM dep_stock_daily ORDER BY date DESC, id DESC LIMIT 10000"
+          "SELECT * FROM dep_stock_daily ORDER BY date DESC, CAST(COALESCE(NULLIF(TRIM(week), ''), '0') AS INTEGER) ASC, id DESC LIMIT 10000"
         ).all();
         return jsonWithCors({ ok: true, success: true, rows: results || [] }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isDsdApi && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureDepStockDailyTable(env);
+        await ensureDepStockWeeklyTable(env);
+        await ensureStockReservationTable(env);
+        const r = await request.json();
+        const dt = normSalesDate(r.date ?? "");
+        const week = String(r.week ?? "").trim();
+        const wh = String(r.wh ?? "").trim();
+        const region = String(r.region ?? "").trim().toUpperCase();
+        const programName = String(r.program_name ?? "").trim();
+        const gimmickName = String(r.gimmick_name ?? "").trim();
+
+        if (!region || !week || !programName || !gimmickName) {
+          return jsonWithCors({ ok: false, success: false, message: "Region, Week, Program Name, dan Gimmick Name wajib diisi." }, 400);
+        }
+
+        const dup = await env.DB.prepare(`
+          SELECT id FROM dep_stock_daily
+          WHERE UPPER(TRIM(region)) = ? AND TRIM(week) = ?
+            AND UPPER(TRIM(program_name)) = ? AND UPPER(TRIM(gimmick_name)) = ?
+          LIMIT 1
+        `).bind(region, week, normKey(programName), normKey(gimmickName)).first();
+        if (dup) {
+          return jsonWithCors({
+            ok: false,
+            success: false,
+            message: `Data duplikat: Region ${region} | Week ${week} | ${programName} | ${gimmickName} sudah ada (ID #${dup.id}). Silakan double-click untuk Edit.`
+          }, 409);
+        }
+
+        const reqQty = toSalesNumber(r.request);
+        const realQty = toSalesNumber(r.realization);
+        const retQty = toSalesNumber(r.return_qty);
+        const remQty = reqQty - realQty - retQty;
+        const gapQty = reqQty - (realQty + remQty + retQty);
+        const status = gapQty === 0 ? "Balance" : "Unbalance";
+
+        const res = await env.DB.prepare(`
+          INSERT INTO dep_stock_daily (
+            date, ym, week, amo, wh, region, sr_name,
+            program_name, gimmick_name,
+            request, realization, remaining, return_qty, gap,
+            status, leader_name, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        `).bind(
+          dt.iso, dt.ym, week, String(r.amo ?? "").trim(), wh, region,
+          String(r.sr_name ?? "").trim(), programName, gimmickName,
+          reqQty, realQty, remQty, retQty, gapQty,
+          status, String(r.leader_name ?? "").trim()
+        ).run();
+
+        await recalcWeeklyFromDaily(env, wh, week, programName, gimmickName);
+        return jsonWithCors({ ok: true, success: true, id: res.meta?.last_row_id || null }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isDsdItemApi && request.method === "PUT") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureDepStockDailyTable(env);
+        await ensureDepStockWeeklyTable(env);
+        await ensureStockReservationTable(env);
+        const idNum = Number(cleanPath.replace(/^\/api\/(dep_stock_daily|dep-stock-daily)\//, "").trim());
+        if (!idNum) return jsonWithCors({ ok: false, success: false, message: "ID tidak valid." }, 400);
+
+        const r = await request.json();
+        const dt = normSalesDate(r.date ?? "");
+        const week = String(r.week ?? "").trim();
+        const wh = String(r.wh ?? "").trim();
+        const region = String(r.region ?? "").trim().toUpperCase();
+        const programName = String(r.program_name ?? "").trim();
+        const gimmickName = String(r.gimmick_name ?? "").trim();
+
+        const dup = await env.DB.prepare(`
+          SELECT id FROM dep_stock_daily
+          WHERE UPPER(TRIM(region)) = ? AND TRIM(week) = ?
+            AND UPPER(TRIM(program_name)) = ? AND UPPER(TRIM(gimmick_name)) = ?
+            AND id != ?
+          LIMIT 1
+        `).bind(region, week, normKey(programName), normKey(gimmickName), idNum).first();
+        if (dup) {
+          return jsonWithCors({
+            ok: false,
+            success: false,
+            message: `Konflik unik: Region ${region} | Week ${week} | ${programName} | ${gimmickName} sudah dipakai baris #${dup.id}.`
+          }, 409);
+        }
+
+        const reqQty = toSalesNumber(r.request);
+        const realQty = toSalesNumber(r.realization);
+        const retQty = toSalesNumber(r.return_qty);
+        const remQty = reqQty - realQty - retQty;
+        const gapQty = reqQty - (realQty + remQty + retQty);
+        const status = gapQty === 0 ? "Balance" : "Unbalance";
+
+        await env.DB.prepare(`
+          UPDATE dep_stock_daily SET
+            date = ?, ym = ?, week = ?, amo = ?, wh = ?, region = ?, sr_name = ?,
+            program_name = ?, gimmick_name = ?,
+            request = ?, realization = ?, remaining = ?, return_qty = ?, gap = ?,
+            status = ?, leader_name = ?, updated_at = datetime('now')
+          WHERE id = ?
+        `).bind(
+          dt.iso, dt.ym, week, String(r.amo ?? "").trim(), wh, region,
+          String(r.sr_name ?? "").trim(), programName, gimmickName,
+          reqQty, realQty, remQty, retQty, gapQty,
+          status, String(r.leader_name ?? "").trim(), idNum
+        ).run();
+
+        await recalcWeeklyFromDaily(env, wh, week, programName, gimmickName);
+        return jsonWithCors({ ok: true, success: true, id: idNum }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }

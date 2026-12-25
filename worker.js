@@ -290,6 +290,71 @@ async function ensureStockReservationTable(env) {
 }
 __name(ensureStockReservationTable, "ensureStockReservationTable");
 
+async function ensureDepStockWeeklyTable(env) {
+  if (!env || !env.DB) {
+    throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  }
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS dep_stock_weekly (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date TEXT DEFAULT '',
+      ym TEXT DEFAULT '',
+      week TEXT DEFAULT '',
+      amo TEXT DEFAULT '',
+      wh TEXT DEFAULT '',
+      program_name TEXT DEFAULT '',
+      gimmick_name TEXT DEFAULT '',
+      open_stock REAL DEFAULT 0,
+      weekly_request REAL DEFAULT 0,
+      stock_opname REAL DEFAULT 0,
+      weekly_realization REAL DEFAULT 0,
+      weekly_remaining REAL DEFAULT 0,
+      weekly_return REAL DEFAULT 0,
+      weekly_gap REAL DEFAULT 0,
+      status TEXT DEFAULT '',
+      balance TEXT DEFAULT '',
+      input_status TEXT DEFAULT '',
+      updated_at TEXT DEFAULT (datetime('now'))
+    )
+  `).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsw_date ON dep_stock_weekly(date)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsw_ym_week ON dep_stock_weekly(ym, week)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsw_amo_wh ON dep_stock_weekly(amo, wh)`).run();
+}
+__name(ensureDepStockWeeklyTable, "ensureDepStockWeeklyTable");
+
+async function ensureDepStockDailyTable(env) {
+  if (!env || !env.DB) {
+    throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  }
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS dep_stock_daily (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date TEXT DEFAULT '',
+      ym TEXT DEFAULT '',
+      week TEXT DEFAULT '',
+      amo TEXT DEFAULT '',
+      wh TEXT DEFAULT '',
+      region TEXT DEFAULT '',
+      sr_name TEXT DEFAULT '',
+      program_name TEXT DEFAULT '',
+      gimmick_name TEXT DEFAULT '',
+      request REAL DEFAULT 0,
+      realization REAL DEFAULT 0,
+      remaining REAL DEFAULT 0,
+      return_qty REAL DEFAULT 0,
+      gap REAL DEFAULT 0,
+      status TEXT DEFAULT '',
+      leader_name TEXT DEFAULT '',
+      updated_at TEXT DEFAULT (datetime('now'))
+    )
+  `).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsd_date ON dep_stock_daily(date)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsd_ym_week ON dep_stock_daily(ym, week)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsd_amo_wh_reg ON dep_stock_daily(amo, wh, region)`).run();
+}
+__name(ensureDepStockDailyTable, "ensureDepStockDailyTable");
+
 function normSalesDate(val) {
   const s = String(val || "").trim().split(" ")[0];
   const ymd = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
@@ -1547,6 +1612,153 @@ var worker_default = {
           idNum
         ).run();
         return jsonWithCors({ ok: true, success: true, id: idNum }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    // =========================================================================
+    // DEP. STOCK WEEKLY API (CLOUDFLARE D1)
+    // =========================================================================
+    const isSyncDswApi = cleanPath === "/api/sync/dep_stock_weekly" || cleanPath === "/api/sync/dep-stock-weekly";
+    const isDswApi = cleanPath === "/api/dep_stock_weekly" || cleanPath === "/api/dep-stock-weekly";
+
+    if (isSyncDswApi && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureDepStockWeeklyTable(env);
+        const body = await request.json();
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+        if (body.replace_all === true) {
+          await env.DB.prepare("DELETE FROM dep_stock_weekly").run();
+        }
+        const stmt = env.DB.prepare(`
+          INSERT INTO dep_stock_weekly (
+            date, ym, week, amo, wh, program_name, gimmick_name,
+            open_stock, weekly_request, stock_opname, weekly_realization,
+            weekly_remaining, weekly_return, weekly_gap,
+            status, balance, input_status, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        `);
+        const BATCH_SIZE = 100;
+        let inserted = 0;
+        for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+          const chunk = rows.slice(i, i + BATCH_SIZE);
+          const batch = chunk.map((r) => {
+            const dt = normSalesDate(r.date ?? r.DATE ?? r.Date ?? "");
+            return stmt.bind(
+              dt.iso,
+              dt.ym,
+              String(r.week ?? r.Week ?? "").trim(),
+              String(r.amo ?? r.Amo ?? "").trim(),
+              String(r.wh ?? r.Wh ?? "").trim(),
+              String(r.program_name ?? r["Program Name"] ?? "").trim(),
+              String(r.gimmick_name ?? r["Gimmick Name"] ?? "").trim(),
+              toSalesNumber(r.open_stock ?? r["Open Stock"] ?? 0),
+              toSalesNumber(r.weekly_request ?? r["Weekly Request"] ?? 0),
+              toSalesNumber(r.stock_opname ?? r["Stock Opname"] ?? 0),
+              toSalesNumber(r.weekly_realization ?? r["Weekly Realization"] ?? 0),
+              toSalesNumber(r.weekly_remaining ?? r["Weekly Remaining"] ?? 0),
+              toSalesNumber(r.weekly_return ?? r["Weekly Return"] ?? 0),
+              toSalesNumber(r.weekly_gap ?? r["Weekly Gap"] ?? 0),
+              String(r.status ?? r.Status ?? "").trim(),
+              String(r.balance ?? r.Balance ?? "").trim(),
+              String(r.input_status ?? r["Input Status"] ?? "").trim()
+            );
+          });
+          if (batch.length > 0) {
+            await env.DB.batch(batch);
+            inserted += batch.length;
+          }
+        }
+        return jsonWithCors({ ok: true, success: true, inserted }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isDswApi && request.method === "GET") {
+      try {
+        await ensureDepStockWeeklyTable(env);
+        const { results } = await env.DB.prepare(
+          "SELECT * FROM dep_stock_weekly ORDER BY date DESC, id DESC LIMIT 10000"
+        ).all();
+        return jsonWithCors({ ok: true, success: true, rows: results || [] }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    // =========================================================================
+    // DEP. STOCK DAILY API (CLOUDFLARE D1)
+    // =========================================================================
+    const isSyncDsdApi = cleanPath === "/api/sync/dep_stock_daily" || cleanPath === "/api/sync/dep-stock-daily";
+    const isDsdApi = cleanPath === "/api/dep_stock_daily" || cleanPath === "/api/dep-stock-daily";
+
+    if (isSyncDsdApi && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureDepStockDailyTable(env);
+        const body = await request.json();
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+        if (body.replace_all === true) {
+          await env.DB.prepare("DELETE FROM dep_stock_daily").run();
+        }
+        const stmt = env.DB.prepare(`
+          INSERT INTO dep_stock_daily (
+            date, ym, week, amo, wh, region, sr_name,
+            program_name, gimmick_name,
+            request, realization, remaining, return_qty, gap,
+            status, leader_name, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+        `);
+        const BATCH_SIZE = 100;
+        let inserted = 0;
+        for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+          const chunk = rows.slice(i, i + BATCH_SIZE);
+          const batch = chunk.map((r) => {
+            const dt = normSalesDate(r.date ?? r.Date ?? r.DATE ?? "");
+            return stmt.bind(
+              dt.iso,
+              dt.ym,
+              String(r.week ?? r.Week ?? "").trim(),
+              String(r.amo ?? r.Amo ?? "").trim(),
+              String(r.wh ?? r.Wh ?? "").trim(),
+              String(r.region ?? r.Region ?? "").trim(),
+              String(r.sr_name ?? r["Sr Name"] ?? "").trim(),
+              String(r.program_name ?? r["Program Name"] ?? "").trim(),
+              String(r.gimmick_name ?? r["Gimmick Name"] ?? "").trim(),
+              toSalesNumber(r.request ?? r.Request ?? 0),
+              toSalesNumber(r.realization ?? r.Realization ?? 0),
+              toSalesNumber(r.remaining ?? r.Remaining ?? 0),
+              toSalesNumber(r.return_qty ?? r.Return ?? 0),
+              toSalesNumber(r.gap ?? r.Gap ?? 0),
+              String(r.status ?? r.Status ?? "").trim(),
+              String(r.leader_name ?? r["Leader Name"] ?? "").trim()
+            );
+          });
+          if (batch.length > 0) {
+            await env.DB.batch(batch);
+            inserted += batch.length;
+          }
+        }
+        return jsonWithCors({ ok: true, success: true, inserted }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isDsdApi && request.method === "GET") {
+      try {
+        await ensureDepStockDailyTable(env);
+        const { results } = await env.DB.prepare(
+          "SELECT * FROM dep_stock_daily ORDER BY date DESC, id DESC LIMIT 10000"
+        ).all();
+        return jsonWithCors({ ok: true, success: true, rows: results || [] }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }

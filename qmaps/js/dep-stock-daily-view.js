@@ -7,8 +7,13 @@
   window.__QMAPS_DEP_STOCK_DAILY_LOADED__ = true;
 
   const API_URL = '/api/dep_stock_daily';
+  const WEEKLY_API_URL = '/api/dep_stock_weekly';
+  const SYNC_TOKEN = 'QMAPS_SYNC_2027';
+
   let dsdRows = [];
   let dsdFiltered = [];
+  let dsdWeeklyRef = [];
+  let dsdEditingId = null;
 
   const COLUMNS = [
     { key: 'date', label: 'Date', width: '72px', align: 'center' },
@@ -41,19 +46,25 @@
     return s;
   }
 
-  function populateSelect(id, values, sortDesc = false) {
+  function populateSelect(id, values, mode = 'asc') {
     const sel = document.getElementById(id);
     if (!sel) return;
     const prev = sel.value || 'ALL';
     const uniq = Array.from(new Set(values.map(x => String(x || '').trim()).filter(Boolean)));
-    uniq.sort((a, b) => sortDesc ? b.localeCompare(a) : a.localeCompare(b));
+    if (mode === 'num') {
+      uniq.sort((a, b) => (Number(a) || 0) - (Number(b) || 0));
+    } else if (mode === 'desc') {
+      uniq.sort((a, b) => b.localeCompare(a));
+    } else {
+      uniq.sort((a, b) => a.localeCompare(b));
+    }
     sel.innerHTML = '<option value="ALL">ALL</option>' + uniq.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
     if (uniq.includes(prev)) sel.value = prev;
   }
 
   function badgeHtml(val) {
     const s = String(val || '-').trim();
-    const ok = /BALANCE|MATCH|OK/i.test(s);
+    const ok = /BALANCE|MATCH|OK/i.test(s) && !/UNBALANCE|UNMATCH/i.test(s);
     return `<span class="px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-amber-100 text-amber-800 border-amber-300'} border text-[9px] font-bold">${esc(s)}</span>`;
   }
 
@@ -66,15 +77,15 @@
     sec.innerHTML = `
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <span class="text-[11px] font-extrabold text-[#2B547E]">📆 Dep. Stock Daily (Cloudflare D1)</span>
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1.5 flex-wrap">
           <button type="button" onclick="loadDepStockDailyData(true)" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs cursor-pointer">🔍 Inquiry</button>
+          <button type="button" onclick="openDsdModal(null)" class="px-2.5 py-1 bg-[#0284C7] hover:bg-sky-700 text-white border border-sky-700 text-[10px] font-bold rounded-xs cursor-pointer">+ Add Stock</button>
           <button type="button" onclick="exportDepStockDailyExcel()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
           <button type="button" onclick="printDepStockDailyPdf()" class="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Pdf / Print</button>
           <button type="button" onclick="switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
         </div>
       </div>
 
-      <!-- Filter Bar 2 baris x 5 kolom -->
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-x-2 gap-y-1.5 text-[10px] shrink-0">
         <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Amo</label><select id="dsdF_amo" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
         <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Region</label><select id="dsdF_region" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
@@ -94,7 +105,7 @@
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
           <span>Dep. Stock Daily</span>
           <span id="dsdCountLabel" class="font-semibold text-slate-600">(0 rows)</span>
-          <span class="text-[9.5px] font-semibold text-slate-500">• Urut: tanggal terbaru paling atas</span>
+          <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit • Urut: terbaru paling atas</span>
         </div>
         <div id="dsdKpiWrap" class="flex items-center gap-2 text-[10px] font-bold"></div>
       </div>
@@ -118,31 +129,190 @@
           </table>
         </div>
       </div>
+
+      <!-- Modal Add / Edit Dep. Stock Daily -->
+      <div id="dsdModal" onclick="closeDsdModal()" class="hidden fixed inset-0 z-[1400] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="w-full max-w-2xl bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col">
+          <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex items-center justify-between">
+            <span id="dsdModalTitle" class="text-[12px] font-extrabold">+ Add Dep. Stock Daily</span>
+            <button type="button" onclick="closeDsdModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button>
+          </div>
+          <div class="p-3.5 bg-[#F8FAFC] space-y-2.5 max-h-[75vh] overflow-y-auto text-[11px]">
+            <div id="dsdRefBanner" class="hidden px-2.5 py-1.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-900 font-semibold text-[10px]"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div><label class="block font-bold text-slate-700 mb-0.5">Date</label><input id="dsdM_date" type="date" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Week</label><input id="dsdM_week" type="number" min="1" onchange="syncDsdWeeklyRef()" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Amo</label><input id="dsdM_amo" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Wh</label><input id="dsdM_wh" list="dsdListWh" onchange="syncDsdWeeklyRef()" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold" /><datalist id="dsdListWh"></datalist></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Region</label><input id="dsdM_region" list="dsdListReg" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs uppercase font-bold" /><datalist id="dsdListReg"></datalist></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Sr Name</label><input id="dsdM_sr_name" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Leader Name</label><input id="dsdM_leader_name" list="dsdListLdr" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dsdListLdr"></datalist></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Program Name</label><input id="dsdM_program_name" list="dsdListProg" onchange="syncDsdWeeklyRef()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dsdListProg"></datalist></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Gimmick Name</label><input id="dsdM_gimmick_name" list="dsdListGim" onchange="syncDsdWeeklyRef()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dsdListGim"></datalist></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Request</label><input id="dsdM_request" type="number" step="any" oninput="recalcDsdModal()" class="w-full px-2 py-1 bg-white border border-sky-400 rounded-xs font-bold" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Realization</label><input id="dsdM_realization" type="number" step="any" oninput="recalcDsdModal()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Return</label><input id="dsdM_return_qty" type="number" step="any" oninput="recalcDsdModal()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Remaining (Auto)</label><input id="dsdM_remaining" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-700 mb-0.5">Gap (Auto) / Status</label><div class="flex items-center gap-2"><input id="dsdM_gap" type="number" readonly class="w-20 px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /><span id="dsdM_statusBadge">-</span></div></div>
+            </div>
+          </div>
+          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-end gap-2">
+            <button type="button" onclick="closeDsdModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Batal</button>
+            <button type="button" id="dsdSaveBtn" onclick="saveDsdForm()" class="px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer">💾 Simpan</button>
+          </div>
+        </div>
+      </div>
     `;
     mainEl.appendChild(sec);
   }
+
+  window.syncDsdWeeklyRef = function () {
+    const wh = String(document.getElementById('dsdM_wh')?.value || '').trim().toUpperCase();
+    const wk = String(document.getElementById('dsdM_week')?.value || '').trim();
+    const prog = String(document.getElementById('dsdM_program_name')?.value || '').trim().toUpperCase();
+    const gim = String(document.getElementById('dsdM_gimmick_name')?.value || '').trim().toUpperCase();
+    const banner = document.getElementById('dsdRefBanner');
+    const match = dsdWeeklyRef.find(r =>
+      String(r.wh || '').trim().toUpperCase() === wh &&
+      String(r.week || '').trim() === wk &&
+      String(r.program_name || '').trim().toUpperCase() === prog &&
+      String(r.gimmick_name || '').trim().toUpperCase() === gim
+    );
+    if (match && banner) {
+      banner.classList.remove('hidden');
+      banner.innerHTML = `📌 Referensi Dep. Stock Weekly (Week ${esc(match.week)}): Open Stock <b>${fmtNum(match.open_stock)}</b> | Weekly Request <b>${fmtNum(match.weekly_request)}</b> | <b>Weekly Remaining: ${fmtNum(match.weekly_remaining)}</b>`;
+      if (!dsdEditingId && !document.getElementById('dsdM_amo').value) {
+        document.getElementById('dsdM_amo').value = match.amo || 'Banjarmasin';
+      }
+    } else if (banner) {
+      banner.classList.add('hidden');
+    }
+    window.recalcDsdModal();
+  };
+
+  window.recalcDsdModal = function () {
+    const req = Number(document.getElementById('dsdM_request')?.value || 0);
+    const real = Number(document.getElementById('dsdM_realization')?.value || 0);
+    const ret = Number(document.getElementById('dsdM_return_qty')?.value || 0);
+    const rem = req - real - ret;
+    const gap = req - (real + rem + ret);
+    document.getElementById('dsdM_remaining').value = rem;
+    document.getElementById('dsdM_gap').value = gap;
+    const sb = document.getElementById('dsdM_statusBadge');
+    if (sb) sb.innerHTML = badgeHtml(gap === 0 ? 'Balance' : 'Unbalance');
+  };
+
+  window.openDsdModal = function (id) {
+    dsdEditingId = id || null;
+    const row = dsdEditingId ? dsdRows.find(r => Number(r.id) === Number(dsdEditingId)) : null;
+    document.getElementById('dsdModalTitle').textContent = row ? `✏️ Edit Dep. Stock Daily #${row.id}` : '+ Add Dep. Stock Daily';
+
+    const fillList = (idEl, arr) => {
+      const dl = document.getElementById(idEl);
+      if (!dl) return;
+      dl.innerHTML = Array.from(new Set(arr.filter(Boolean))).sort().map(v => `<option value="${esc(v)}"></option>`).join('');
+    };
+    fillList('dsdListWh', dsdWeeklyRef.map(r => r.wh));
+    fillList('dsdListProg', dsdWeeklyRef.map(r => r.program_name));
+    fillList('dsdListGim', dsdWeeklyRef.map(r => r.gimmick_name));
+    fillList('dsdListReg', dsdRows.map(r => r.region));
+    fillList('dsdListLdr', dsdRows.map(r => r.leader_name));
+
+    const def = row || {
+      date: new Date().toISOString().slice(0, 10),
+      week: Math.max(1, ...dsdWeeklyRef.map(x => Number(x.week) || 0)),
+      amo: 'Banjarmasin',
+      wh: '',
+      region: '',
+      sr_name: '',
+      leader_name: '',
+      program_name: '',
+      gimmick_name: '',
+      request: 0,
+      realization: 0,
+      return_qty: 0
+    };
+    document.getElementById('dsdM_date').value = normDate(def.date);
+    document.getElementById('dsdM_week').value = def.week ?? '';
+    document.getElementById('dsdM_amo').value = def.amo ?? '';
+    document.getElementById('dsdM_wh').value = def.wh ?? '';
+    document.getElementById('dsdM_region').value = def.region ?? '';
+    document.getElementById('dsdM_sr_name').value = def.sr_name ?? '';
+    document.getElementById('dsdM_leader_name').value = def.leader_name ?? '';
+    document.getElementById('dsdM_program_name').value = def.program_name ?? '';
+    document.getElementById('dsdM_gimmick_name').value = def.gimmick_name ?? '';
+    document.getElementById('dsdM_request').value = def.request ?? 0;
+    document.getElementById('dsdM_realization').value = def.realization ?? 0;
+    document.getElementById('dsdM_return_qty').value = def.return_qty ?? 0;
+    window.syncDsdWeeklyRef();
+
+    const m = document.getElementById('dsdModal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+  };
+
+  window.closeDsdModal = function () {
+    const m = document.getElementById('dsdModal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+  };
+
+  window.saveDsdForm = async function () {
+    const payload = {
+      date: document.getElementById('dsdM_date').value,
+      week: document.getElementById('dsdM_week').value,
+      amo: document.getElementById('dsdM_amo').value.trim(),
+      wh: document.getElementById('dsdM_wh').value.trim(),
+      region: document.getElementById('dsdM_region').value.trim().toUpperCase(),
+      sr_name: document.getElementById('dsdM_sr_name').value.trim(),
+      leader_name: document.getElementById('dsdM_leader_name').value.trim(),
+      program_name: document.getElementById('dsdM_program_name').value.trim(),
+      gimmick_name: document.getElementById('dsdM_gimmick_name').value.trim(),
+      request: Number(document.getElementById('dsdM_request').value || 0),
+      realization: Number(document.getElementById('dsdM_realization').value || 0),
+      return_qty: Number(document.getElementById('dsdM_return_qty').value || 0)
+    };
+    const btn = document.getElementById('dsdSaveBtn');
+    if (btn) btn.disabled = true;
+    try {
+      const resp = await fetch(dsdEditingId ? `${API_URL}/${dsdEditingId}` : API_URL, {
+        method: dsdEditingId ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${SYNC_TOKEN}` },
+        body: JSON.stringify(payload)
+      });
+      const res = await resp.json();
+      if (!resp.ok || !res.success) throw new Error(res.message || `HTTP ${resp.status}`);
+      window.closeDsdModal();
+      if (typeof showToast === 'function') showToast(dsdEditingId ? 'Daily diperbarui, Weekly & Reservation tersinkron!' : 'Daily ditambahkan, Weekly & Reservation tersinkron!', 'success');
+      await window.loadDepStockDailyData(false);
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(err.message, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
 
   window.loadDepStockDailyData = async function (showNotif = false) {
     const ov = document.getElementById('dsdLoadingOverlay');
     if (ov) ov.classList.remove('hidden');
     try {
-      const resp = await fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const json = await resp.json();
-      if (!json || !json.success) throw new Error(json?.message || 'Gagal mengambil data.');
-      dsdRows = Array.isArray(json.rows) ? json.rows : [];
+      const [dResp, wResp] = await Promise.all([
+        fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`${WEEKLY_API_URL}?_t=${Date.now()}`, { cache: 'no-store' })
+      ]);
+      const dJson = await dResp.json();
+      const wJson = wResp.ok ? await wResp.json() : { rows: [] };
+      dsdRows = Array.isArray(dJson.rows) ? dJson.rows : [];
+      dsdWeeklyRef = Array.isArray(wJson.rows) ? wJson.rows : [];
+
       populateSelect('dsdF_amo', dsdRows.map(r => r.amo));
       populateSelect('dsdF_wh', dsdRows.map(r => r.wh));
       populateSelect('dsdF_region', dsdRows.map(r => r.region));
       populateSelect('dsdF_leader', dsdRows.map(r => r.leader_name));
       populateSelect('dsdF_program', dsdRows.map(r => r.program_name));
       populateSelect('dsdF_gimmick', dsdRows.map(r => r.gimmick_name));
-      populateSelect('dsdF_week', dsdRows.map(r => r.week));
-      populateSelect('dsdF_month', dsdRows.map(r => (r.ym || normDate(r.date).slice(0, 7))), true);
+      populateSelect('dsdF_week', dsdRows.map(r => r.week), 'num');
+      populateSelect('dsdF_month', dsdRows.map(r => (r.ym || normDate(r.date).slice(0, 7))), 'desc');
       window.applyDepStockDailyFilters();
-      if (showNotif && typeof showToast === 'function') {
-        showToast(`Berhasil memuat ${dsdRows.length.toLocaleString('id-ID')} baris Dep. Stock Daily.`, 'success');
-      }
+      if (showNotif && typeof showToast === 'function') showToast(`Berhasil memuat ${dsdRows.length.toLocaleString('id-ID')} baris Dep. Stock Daily.`, 'success');
     } catch (err) {
       if (typeof showToast === 'function') showToast('Error Daily: ' + err.message, 'error');
     } finally {
@@ -179,6 +349,8 @@
     }).sort((a, b) => {
       const cmp = normDate(b.date).localeCompare(normDate(a.date));
       if (cmp !== 0) return cmp;
+      const wCmp = (Number(a.week) || 0) - (Number(b.week) || 0);
+      if (wCmp !== 0) return wCmp;
       return (Number(b.id) || 0) - (Number(a.id) || 0);
     });
 
@@ -205,7 +377,7 @@
     }
 
     tbody.innerHTML = dsdFiltered.map((r, i) => `
-      <tr class="${i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/80">
+      <tr ondblclick="openDsdModal(${Number(r.id)})" class="${i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/80 cursor-pointer" title="Double-click untuk Edit">
         <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600 align-middle">${i + 1}</td>
         ${COLUMNS.map(c => {
           const raw = r[c.key];

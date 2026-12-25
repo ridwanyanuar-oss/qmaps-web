@@ -24,6 +24,27 @@
       .replace(/'/g, '&#39;');
   }
 
+  function extractDriveFileId(url) {
+    const s = String(url || '').trim();
+    if (!s) return '';
+    const mFile = s.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (mFile) return mFile[1];
+    const mId = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (mId) return mId[1];
+    return '';
+  }
+
+  function toDirectPdfDownloadUrl(rawUrl) {
+    const s = String(rawUrl || '').trim();
+    if (/drive\.google\.com/i.test(s)) {
+      const fileId = extractDriveFileId(s);
+      if (fileId) {
+        return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+      }
+    }
+    return s;
+  }
+
   function populateSdSelect(selectId, values) {
     const sel = document.getElementById(selectId);
     if (!sel) return;
@@ -399,10 +420,12 @@
       for (let cIdx = 0; cIdx < sdHeaders.length; cIdx++) {
         const val = r[cIdx] ?? '';
         const valStr = String(val);
+        const headerNorm = String(sdHeaders[cIdx] || '').trim().toUpperCase();
         const bgClass = cIdx < 3 ? 'bg-[#E6F4EA] font-semibold text-slate-800' : '';
         const isLink = /^https?:\/\//i.test(valStr.trim());
+        const linkLabel = (headerNorm === 'PDF' || headerNorm === 'GENERATEPDF') ? 'Lihat PDF' : 'Lihat Foto';
         const cellContent = isLink
-          ? `<a href="${escapeHtml(valStr.trim())}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">Lihat Foto</a>`
+          ? `<a href="${escapeHtml(valStr.trim())}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">${linkLabel}</a>`
           : escapeHtml(valStr || '-');
         cells += `<td style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-200 px-2.5 py-0.5 truncate ${bgClass}" title="${escapeHtml(valStr || '-')}">${cellContent}</td>`;
       }
@@ -452,22 +475,23 @@
     if (typeof JSZip === 'undefined') return;
 
     const norm = (s) => String(s || '').trim().toUpperCase().replace(/\s+/g, '');
-    const pdfColIdx = sdHeaders.findIndex(h => norm(h) === 'GENERATEPDF');
+    let pdfColIdx = sdHeaders.findIndex(h => norm(h) === 'PDF' || norm(h) === 'GENERATEPDF');
+    if (pdfColIdx === -1 && sdHeaders.length > 16) pdfColIdx = 16; // fallback kolom Q
     if (pdfColIdx === -1) {
-      if (typeof showToast === 'function') showToast('Kolom "generatepdf" tidak ditemukan pada tabel.', 'error');
+      if (typeof showToast === 'function') showToast('Kolom "Pdf" / "generatepdf" tidak ditemukan pada tabel.', 'error');
       return;
     }
 
-    let dateColIdx = sdHeaders.findIndex(h => ['TANGGAL', 'SALESDATE', 'DATE', 'TIMESTAMP'].includes(norm(h)));
-    if (dateColIdx === -1) dateColIdx = sdHeaders.findIndex(h => norm(h).includes('TANGGAL') || norm(h).includes('DATE'));
+    let dateColIdx = sdHeaders.findIndex(h => ['DATE', 'TANGGAL', 'SALESDATE', 'TIMESTAMP'].includes(norm(h)));
+    if (dateColIdx === -1) dateColIdx = sdHeaders.findIndex(h => norm(h).includes('DATE') || norm(h).includes('TANGGAL'));
 
     let whColIdx = sdHeaders.findIndex(h => norm(h) === 'WH' || norm(h) === 'WAREHOUSE');
     if (whColIdx === -1) whColIdx = sdHeaders.findIndex(h => norm(h).includes('WH'));
 
-    let regColIdx = sdHeaders.findIndex(h => norm(h) === 'REG' || norm(h) === 'REGION' || norm(h) === 'REGIONCODE');
+    let regColIdx = sdHeaders.findIndex(h => ['REGION', 'REG', 'REGIONCODE'].includes(norm(h)));
     if (regColIdx === -1) regColIdx = sdHeaders.findIndex(h => norm(h).includes('REGION'));
 
-    let idColIdx = sdHeaders.findIndex(h => ['IDCUST', 'CUSTID', 'CUSTOMERCODE', 'ID'].includes(norm(h)));
+    let idColIdx = sdHeaders.findIndex(h => ['CUSTOMER', 'IDCUST', 'CUSTID', 'CUSTOMERCODE', 'ID'].includes(norm(h)));
     if (idColIdx === -1) idColIdx = sdHeaders.findIndex(h => norm(h) === 'UNIQID');
 
     const sanitizeName = (val, fallback) => String(val || '').trim().replace(/[\\/:*?"<>|]/g, '-') || fallback;
@@ -497,11 +521,11 @@
         dupCounter++;
       }
       usedFilePaths.add(`${folderPath}/${finalFileName}`);
-      items.push({ url: rawUrl, folder: folderPath, fileName: finalFileName });
+      items.push({ url: toDirectPdfDownloadUrl(rawUrl), rawUrl, folder: folderPath, fileName: finalFileName });
     });
 
     if (items.length === 0) {
-      if (typeof showToast === 'function') showToast('Tidak ada link PDF valid pada kolom generatepdf.', 'warning');
+      if (typeof showToast === 'function') showToast('Tidak ada link PDF valid pada kolom Pdf.', 'warning');
       return;
     }
 
@@ -545,7 +569,7 @@
 
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, () => downloadWorker()));
       if (successCount === 0) {
-        if (typeof showToast === 'function') showToast('Gagal mengunduh file PDF langsung dari URL (cek izin/CORS file).', 'error');
+        if (typeof showToast === 'function') showToast('Gagal mengunduh file PDF langsung dari Google Drive (diblokir CORS browser).', 'error');
         return;
       }
 

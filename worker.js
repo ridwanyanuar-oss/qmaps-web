@@ -1610,10 +1610,12 @@ var worker_default = {
     }
 
     // =========================================================================
-    // PROGRAM DETAIL API (CLOUDFLARE D1 + CHUNKED SYNC + AUTO SYNC REALIZATION)
+    // PROGRAM DETAIL API (CLOUDFLARE D1 + EDIT PUT + AUTO SYNC REALIZATION)
     // =========================================================================
     const isSyncProgramDetailApi = cleanPath === "/api/sync/program_detail" || cleanPath === "/api/sync/program-detail";
     const isProgramDetailApi = cleanPath === "/api/program_detail" || cleanPath === "/api/program-detail";
+    const isProgramDetailItemApi =
+      cleanPath.startsWith("/api/program_detail/") || cleanPath.startsWith("/api/program-detail/");
 
     if (isSyncProgramDetailApi && request.method === "POST") {
       try {
@@ -1736,9 +1738,12 @@ var worker_default = {
         const countRes = await env.DB.prepare(`SELECT COUNT(*) as total FROM program_detail ${whereSql}`).bind(...params).first();
         const totalMatched = Number(countRes?.total || 0);
         const dataRes = await env.DB.prepare(
-          `SELECT raw_json FROM program_detail ${whereSql} ORDER BY tanggal DESC, amo ASC, wh ASC, reg ASC LIMIT ? OFFSET ?`
+          `SELECT uniq_id, raw_json FROM program_detail ${whereSql} ORDER BY tanggal DESC, amo ASC, wh ASC, reg ASC LIMIT ? OFFSET ?`
         ).bind(...params, limit, offset).all();
+
+        const uniqIds = [];
         const rows = (dataRes.results || []).map((item) => {
+          uniqIds.push(item.uniq_id);
           try {
             return JSON.parse(item.raw_json || "[]");
           } catch (_) {
@@ -1768,6 +1773,7 @@ var worker_default = {
           ok: true,
           success: true,
           headers,
+          uniqIds,
           rows,
           totalMatched,
           offset,
@@ -1776,7 +1782,77 @@ var worker_default = {
           filterOptions
         });
       } catch (err) {
-        return jsonWithCors({ ok: false, success: false, headers: [], rows: [], totalMatched: 0, hasMore: false, warning: err.message }, 500);
+        return jsonWithCors({ ok: false, success: false, headers: [], uniqIds: [], rows: [], totalMatched: 0, hasMore: false, warning: err.message }, 500);
+      }
+    }
+
+    if (isProgramDetailItemApi && request.method === "PUT") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureProgramDetailTable(env);
+
+        const uniqId = decodeURIComponent(
+          cleanPath.replace(/^\/api\/(program_detail|program-detail)\//, "")
+        ).trim();
+        if (!uniqId || uniqId === "__META_HEADERS__") {
+          return jsonWithCors({ ok: false, success: false, message: "uniq_id tidak valid." }, 400);
+        }
+
+        const existing = await env.DB.prepare(
+          "SELECT uniq_id FROM program_detail WHERE uniq_id = ?"
+        ).bind(uniqId).first();
+        if (!existing) {
+          return jsonWithCors({ ok: false, success: false, message: "Data tidak ditemukan." }, 404);
+        }
+
+        const body = await request.json();
+        const headers = Array.isArray(body.headers) ? body.headers : [];
+        const rawRow = Array.isArray(body.rawRow) ? body.rawRow : [];
+
+        const normH = (h) => String(h || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const findVal = (candidates) => {
+          const idx = headers.findIndex((h) => candidates.includes(normH(h)));
+          return idx !== -1 ? String(rawRow[idx] ?? "").trim() : "";
+        };
+
+        const tanggal = normSalesDate(findVal(["TANGGAL", "DATE", "SALESDATE"])).iso;
+        const amo = findVal(["AMO"]).toUpperCase();
+        const wh = findVal(["WH", "WAREHOUSE"]).toUpperCase();
+        const reg = findVal(["REGION", "REG"]).toUpperCase();
+        const salesman = findVal(["USERNAME", "SALESMAN", "NAMASR", "NIK"]).toUpperCase();
+        const program = findVal(["PROGRAMNAME", "PROGRAM"]).toUpperCase();
+        const reward = findVal(["GIMMICKNAME", "REWARD", "LOYALTY"]).toUpperCase();
+        const custId = findVal(["CUSTOMER", "CUSTID", "CUSTOMERCODE"]);
+        const custName = findVal(["COMPANY", "CUSTNAME", "CUSTOMERNAME"]).toUpperCase();
+
+        await env.DB.prepare(`
+          UPDATE program_detail
+          SET tanggal = COALESCE(NULLIF(?, ''), tanggal),
+              amo = COALESCE(NULLIF(?, ''), amo),
+              wh = COALESCE(NULLIF(?, ''), wh),
+              reg = COALESCE(NULLIF(?, ''), reg),
+              salesman = COALESCE(NULLIF(?, ''), salesman),
+              program = COALESCE(NULLIF(?, ''), program),
+              reward = COALESCE(NULLIF(?, ''), reward),
+              cust_id = COALESCE(NULLIF(?, ''), cust_id),
+              cust_name = COALESCE(NULLIF(?, ''), cust_name),
+              raw_json = ?
+          WHERE uniq_id = ?
+        `).bind(
+          tanggal, amo, wh, reg, salesman, program, reward, custId, custName,
+          JSON.stringify(rawRow), uniqId
+        ).run();
+
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, uniq_id: uniqId, realizationSync }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
     }
 

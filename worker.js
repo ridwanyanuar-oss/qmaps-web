@@ -747,15 +747,21 @@ var worker_default = {
       }
     }
 
+    // Pengaman: cegah skrip lama /api/sync/sales-detail mengotori tabel program_detail
+    if (cleanPath === "/api/sync/sales-detail" || cleanPath === "/api/sales-detail") {
+      return jsonWithCors({
+        success: false,
+        message: "Endpoint sales-detail sudah dipisahkan dari program_detail agar data tidak tercampur."
+      }, 410);
+    }
+
     // === Q-MAPS PROGRAM DETAIL (CLOUDFLARE D1: tabel program_detail) ===
     const isSyncProgramDetailApi =
       cleanPath === "/api/sync/program_detail" ||
-      cleanPath === "/api/sync/program-detail" ||
-      cleanPath === "/api/sync/sales-detail";
+      cleanPath === "/api/sync/program-detail";
     const isProgramDetailApi =
       cleanPath === "/api/program_detail" ||
-      cleanPath === "/api/program-detail" ||
-      cleanPath === "/api/sales-detail";
+      cleanPath === "/api/program-detail";
 
     if (isSyncProgramDetailApi && request.method === "POST") {
       try {

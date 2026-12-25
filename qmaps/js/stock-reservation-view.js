@@ -14,20 +14,21 @@
   let srsvEditingId = null;
 
   const COLUMNS = [
-    { key: 'amo', label: 'Amo', width: '95px', align: 'left' },
-    { key: 'wh', label: 'Wh', width: '115px', align: 'left' },
-    { key: 'program_name', label: 'Program Name', width: '140px', align: 'left' },
-    { key: 'gimmick_name', label: 'Gimmick Name', width: '175px', align: 'left' },
-    { key: 'reservation', label: 'Resevation', width: '85px', align: 'right', isNum: true },
-    { key: 'open_stock', label: 'Open Stock', width: '85px', align: 'right', isNum: true },
-    { key: 'realization_total', label: 'Realization Total', width: '105px', align: 'right', isNum: true },
-    { key: 'remaining_budget', label: 'Remaining Budget', width: '105px', align: 'right', isNum: true },
-    { key: 'gap_input', label: 'Gap Input', width: '80px', align: 'right', isNum: true },
-    { key: 'status', label: 'Status', width: '100px', align: 'center', badge: 'status' },
-    { key: 'balance', label: 'Balance', width: '85px', align: 'center', badge: 'balance' },
-    { key: 'input_status', label: 'Input Status', width: '95px', align: 'center', badge: 'balance' },
-    { key: 'last_week_update', label: 'Last Week Update', width: '105px', align: 'right', isNum: true },
-    { key: 'reservation_date', label: 'Reservation Date', width: '105px', align: 'center' }
+    { key: 'amo', label: 'Amo', width: '82px', align: 'left' },
+    { key: 'wh', label: 'Wh', width: '98px', align: 'left' },
+    { key: 'program_name', label: 'Program Name', width: '125px', align: 'left' },
+    { key: 'gimmick_name', label: 'Gimmick Name', width: '155px', align: 'left' },
+    { key: 'reservation', label: 'Resevation', width: '68px', align: 'right', isNum: true },
+    { key: 'open_stock', label: 'Open Stock', width: '62px', align: 'right', isNum: true },
+    { key: 'realization_total', label: 'Realization Total', width: '74px', align: 'right', isNum: true },
+    { key: 'remaining_budget', label: 'Remaining Budget', width: '74px', align: 'right', isNum: true },
+    { key: 'gap_input', label: 'Gap Input', width: '58px', align: 'right', isNum: true },
+    { key: 'status', label: 'Status', width: '86px', align: 'center', badge: 'status' },
+    { key: 'balance', label: 'Balance', width: '66px', align: 'center', badge: 'balance' },
+    { key: 'input_status', label: 'Input Status', width: '68px', align: 'center', badge: 'balance' },
+    { key: 'expired_date', label: 'Expired Date', width: '86px', align: 'center', isDate: true },
+    { key: 'last_week_update', label: 'Last Week Update', width: '70px', align: 'right', isNum: true },
+    { key: 'reservation_date', label: 'Reservation Date', width: '84px', align: 'center', isDate: true }
   ];
 
   function esc(val) {
@@ -42,6 +43,15 @@
   function fmtNum(v) {
     const n = Number(v) || 0;
     return n.toLocaleString('id-ID');
+  }
+
+  function normalizeDateVal(v) {
+    const s = String(v || '').trim().split(' ')[0];
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    return s;
   }
 
   function populateSelect(id, values) {
@@ -87,14 +97,43 @@
         </div>
       </div>
 
-      <!-- Filter Bar -->
-      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-2 text-[10px] shrink-0">
-        <div class="flex items-center gap-1"><label class="font-semibold text-slate-700 shrink-0">AMO</label><select id="srsvFilterAmo" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="font-semibold text-slate-700 shrink-0">WH</label><select id="srsvFilterWh" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="font-semibold text-slate-700 shrink-0">Program</label><select id="srsvFilterProgram" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="font-semibold text-slate-700 shrink-0">Status</label><select id="srsvFilterStatus" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="font-semibold text-slate-700 shrink-0">Balance</label><select id="srsvFilterBalance" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><input id="srsvSearchInput" type="text" oninput="applyStockReservationFilters()" placeholder="Cari Program / Gimmick..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs" /></div>
+      <!-- Filter Bar (2 baris x 4 kolom) -->
+      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5 text-[10px] shrink-0">
+        <!-- Baris 1 -->
+        <div class="flex items-center gap-1.5">
+          <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Amo</label>
+          <select id="srsvFilterAmo" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800"><option value="ALL">ALL</option></select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Program Name</label>
+          <select id="srsvFilterProgram" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="ALL">ALL</option></select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Status</label>
+          <select id="srsvFilterStatus" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="ALL">ALL</option></select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Input Status</label>
+          <select id="srsvFilterInputStatus" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="ALL">ALL</option></select>
+        </div>
+
+        <!-- Baris 2 -->
+        <div class="flex items-center gap-1.5">
+          <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Wh</label>
+          <select id="srsvFilterWh" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800"><option value="ALL">ALL</option></select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Gimmick Name</label>
+          <select id="srsvFilterGimmick" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="ALL">ALL</option></select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Balance</label>
+          <select id="srsvFilterBalance" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="ALL">ALL</option></select>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <label class="w-24 text-right font-semibold text-slate-700 shrink-0">Expired Date</label>
+          <input id="srsvFilterExpiredDate" type="date" onchange="applyStockReservationFilters()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" />
+        </div>
       </div>
 
       <!-- Summary KPI Mini Bar -->
@@ -115,14 +154,14 @@
           <span class="text-[11px] font-bold text-[#2B547E]">Memuat Stock Reservation...</span>
         </div>
         <div class="w-full h-full overflow-x-auto overflow-y-auto">
-          <table class="min-w-full table-fixed border-collapse text-[10.5px] whitespace-nowrap">
+          <table class="min-w-full table-fixed border-collapse text-[10px]">
             <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">
               <tr>
-                <th style="width:40px;min-width:40px;" class="border-r border-slate-300 px-1.5 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
-                ${COLUMNS.map(c => `<th style="width:${c.width};min-width:${c.width};" class="border-r border-slate-300 px-2 py-1.5 text-${c.align}">${esc(c.label)}</th>`).join('')}
+                <th style="width:36px;min-width:36px;" class="border-r border-slate-300 px-1 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1] whitespace-normal leading-tight align-middle">No</th>
+                ${COLUMNS.map(c => `<th style="width:${c.width};min-width:${c.width};" class="border-r border-slate-300 px-1.5 py-1.5 text-${c.align} whitespace-normal leading-tight align-middle break-words">${esc(c.label)}</th>`).join('')}
               </tr>
             </thead>
-            <tbody id="srsvTableBody" class="divide-y divide-slate-200 text-slate-700">
+            <tbody id="srsvTableBody" class="divide-y divide-slate-200 text-slate-700 whitespace-nowrap">
               <tr><td colspan="${COLUMNS.length + 1}" class="py-10 text-center text-slate-400">Klik <b>Inquiry</b> untuk memuat data...</td></tr>
             </tbody>
           </table>
@@ -149,8 +188,9 @@
             <div><label class="block font-bold text-slate-700 mb-0.5">Status</label><input id="srsvF_status" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Out Of Stock / Available" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Balance</label><input id="srsvF_balance" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Match / Unmatch" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Input Status</label><input id="srsvF_input_status" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" placeholder="Match / Gap" /></div>
+            <div><label class="block font-bold text-slate-700 mb-0.5">Expired Date</label><input id="srsvF_expired_date" type="date" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Last Week Update</label><input id="srsvF_last_week_update" type="number" step="any" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Reservation Date</label><input id="srsvF_reservation_date" type="date" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+            <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-0.5">Reservation Date</label><input id="srsvF_reservation_date" type="date" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
           </div>
           <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-end gap-2">
             <button type="button" onclick="closeStockReservationModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Batal</button>
@@ -167,15 +207,15 @@
     const u = s.toUpperCase();
     if (type === 'status') {
       if (u.includes('OUT OF STOCK') || u.includes('HABIS')) {
-        return `<span class="px-1.5 py-0.5 rounded-xs bg-rose-100 text-rose-700 border border-rose-300 text-[9.5px] font-bold">${esc(s)}</span>`;
+        return `<span class="px-1.5 py-0.5 rounded-xs bg-rose-100 text-rose-700 border border-rose-300 text-[9px] font-bold">${esc(s)}</span>`;
       }
-      return `<span class="px-1.5 py-0.5 rounded-xs bg-emerald-100 text-emerald-700 border border-emerald-300 text-[9.5px] font-bold">${esc(s)}</span>`;
+      return `<span class="px-1.5 py-0.5 rounded-xs bg-emerald-100 text-emerald-700 border border-emerald-300 text-[9px] font-bold">${esc(s)}</span>`;
     }
     if (type === 'balance') {
       if (u === 'MATCH') {
-        return `<span class="px-1.5 py-0.5 rounded-xs bg-emerald-100 text-emerald-700 border border-emerald-300 text-[9.5px] font-bold">${esc(s)}</span>`;
+        return `<span class="px-1.5 py-0.5 rounded-xs bg-emerald-100 text-emerald-700 border border-emerald-300 text-[9px] font-bold">${esc(s)}</span>`;
       }
-      return `<span class="px-1.5 py-0.5 rounded-xs bg-amber-100 text-amber-800 border border-amber-300 text-[9.5px] font-bold">${esc(s)}</span>`;
+      return `<span class="px-1.5 py-0.5 rounded-xs bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold">${esc(s)}</span>`;
     }
     return esc(s);
   }
@@ -205,8 +245,10 @@
       populateSelect('srsvFilterAmo', srsvRows.map(r => r.amo));
       populateSelect('srsvFilterWh', srsvRows.map(r => r.wh));
       populateSelect('srsvFilterProgram', srsvRows.map(r => r.program_name));
+      populateSelect('srsvFilterGimmick', srsvRows.map(r => r.gimmick_name));
       populateSelect('srsvFilterStatus', srsvRows.map(r => r.status));
       populateSelect('srsvFilterBalance', srsvRows.map(r => r.balance));
+      populateSelect('srsvFilterInputStatus', srsvRows.map(r => r.input_status));
       window.applyStockReservationFilters();
       if (showNotif && typeof showToast === 'function') {
         showToast(`Berhasil memuat ${srsvRows.length.toLocaleString('id-ID')} baris Stock Reservation.`, 'success');
@@ -222,20 +264,21 @@
     const amo = document.getElementById('srsvFilterAmo')?.value || 'ALL';
     const wh = document.getElementById('srsvFilterWh')?.value || 'ALL';
     const prog = document.getElementById('srsvFilterProgram')?.value || 'ALL';
+    const gim = document.getElementById('srsvFilterGimmick')?.value || 'ALL';
     const st = document.getElementById('srsvFilterStatus')?.value || 'ALL';
     const bal = document.getElementById('srsvFilterBalance')?.value || 'ALL';
-    const q = (document.getElementById('srsvSearchInput')?.value || '').trim().toLowerCase();
+    const inpSt = document.getElementById('srsvFilterInputStatus')?.value || 'ALL';
+    const expDate = (document.getElementById('srsvFilterExpiredDate')?.value || '').trim();
 
     srsvFiltered = srsvRows.filter(r => {
       if (amo !== 'ALL' && String(r.amo || '') !== amo) return false;
       if (wh !== 'ALL' && String(r.wh || '') !== wh) return false;
       if (prog !== 'ALL' && String(r.program_name || '') !== prog) return false;
+      if (gim !== 'ALL' && String(r.gimmick_name || '') !== gim) return false;
       if (st !== 'ALL' && String(r.status || '') !== st) return false;
       if (bal !== 'ALL' && String(r.balance || '') !== bal) return false;
-      if (q) {
-        const hay = `${r.amo} ${r.wh} ${r.program_name} ${r.gimmick_name}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (inpSt !== 'ALL' && String(r.input_status || '') !== inpSt) return false;
+      if (expDate && normalizeDateVal(r.expired_date) !== expDate) return false;
       return true;
     });
 
@@ -269,11 +312,11 @@
         const content = c.badge
           ? badgeHtml(raw, c.badge)
           : (c.isNum ? fmtNum(raw) : esc(raw || '-'));
-        return `<td class="border-r border-slate-200 px-2 py-1 text-${c.align} truncate" title="${esc(raw ?? '-')}">${content}</td>`;
+        return `<td class="border-r border-slate-200 px-1.5 py-1 text-${c.align} truncate" title="${esc(raw ?? '-')}">${content}</td>`;
       }).join('');
       return `
         <tr ondblclick="openStockReservationModal(${Number(row.id)})" class="${idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/80 cursor-pointer" title="Double-click untuk edit">
-          <td class="border-r border-slate-200 px-1.5 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${idx + 1}</td>
+          <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${idx + 1}</td>
           ${cells}
         </tr>
       `;
@@ -301,6 +344,7 @@
       status: 'Available',
       balance: 'Match',
       input_status: 'Match',
+      expired_date: '',
       last_week_update: 0,
       reservation_date: new Date().toISOString().slice(0, 10)
     };
@@ -308,7 +352,7 @@
     COLUMNS.forEach(c => {
       const el = document.getElementById(`srsvF_${c.key}`);
       if (!el) return;
-      el.value = defaults[c.key] ?? '';
+      el.value = c.isDate ? normalizeDateVal(defaults[c.key]) : (defaults[c.key] ?? '');
     });
 
     if (modal) {

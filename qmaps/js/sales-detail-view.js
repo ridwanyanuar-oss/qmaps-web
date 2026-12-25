@@ -1,19 +1,19 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (PERIOD GATE + SUMMARIZE MODAL + 40-ROW SCROLL)
+// QMAPS MODULE: REPORT MNT. -> SALES DETAIL VIEW (CLOUDFLARE D1 + SUMMARIZE MODAL + 40-ROW SCROLL)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
 
+  const SALES_API_URL = '/api/sales_detail';
   const BATCH_RENDER_SIZE = 40;
   const ALLOWED_WH_LIST = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'];
   const ALLOWED_CH_LIST = ['WS', 'NON WS'];
 
   const srState = {
-    monthCache: {},          // Cache per 'YYYY-MM'
+    monthCache: {},          // Cache per 'YYYY-MM' dari Cloudflare D1
     comparisonCache: {},     // Cache hasil perhitungan YoY & MTD Working Day
-    manifestMonths: null,    // Daftar bulan dari data/sales_manifest.json
-    latestDataDateIso: null, // Tanggal transaksi terakhir dari data (YYYY-MM-DD)
+    latestDataDateIso: null, // Tanggal transaksi terakhir dari D1 (YYYY-MM-DD)
     filteredRecords: [],
     summaryExportRows: [],
     loadedCount: 0,
@@ -355,9 +355,16 @@
         obj[headersRef[i]] = raw[i];
       }
     }
+    // Mapping otomatis nama kolom dari D1 (/api/sales_detail) ke format UI
+    if (obj['Brand'] === undefined || obj['Brand'] === null || obj['Brand'] === '') {
+      obj['Brand'] = obj['Prod. Name'] || '-';
+    }
+    if (obj['Bio'] === undefined || obj['Bio'] === null || obj['Bio'] === '') {
+      obj['Bio'] = obj['BIO'] !== undefined ? obj['BIO'] : 0;
+    }
     obj._fileMonth = expectedMonthNum;
     obj._whProper = formatProperWh(pickField(obj, ['Ws. Name'], '-'));
-    obj._chGroup = normalizeChGroup(pickField(obj, ['CH'], 'NON WS'));
+    obj._chGroup = normalizeChGroup(pickField(obj, ['CH', 'Channel(Mid)'], 'NON WS'));
     computeRowDatesFast(obj, expectedMonthNum);
     return obj;
   }
@@ -676,7 +683,6 @@
         })
       : ALLOWED_CH_LIST;
 
-    // TOTAL VOLUME (BIO) ditempatkan tepat di sebelah PARTNER
     thead.innerHTML = `
       <tr class="bg-[#1E3A5F] text-[10px] uppercase tracking-wider border-b border-slate-500">
         <th rowspan="2" style="width:16%;" class="px-2 py-1 border-r border-slate-400 text-left align-middle">Warehouse / CH</th>
@@ -854,10 +860,10 @@
     { label: 'Region', width: '4.0%', align: 'center', getVal: r => pickField(r, ['Region']) },
     { label: 'Customer Code', width: '6.8%', align: 'center', getVal: r => pickField(r, ['Customer Code']) },
     { label: 'Customer Name', width: '18.5%', align: 'left', wrap: true, getVal: r => pickField(r, ['Customer Name']) },
-    { label: 'Brand', width: '19.0%', align: 'left', wrap: true, getVal: r => pickField(r, ['Brand']) },
+    { label: 'Brand', width: '19.0%', align: 'left', wrap: true, getVal: r => pickField(r, ['Brand', 'Prod. Name']) },
     { label: 'Sales Qty.', width: '5.5%', align: 'right', isNum: true, getVal: r => Number(pickField(r, ['Sales Qty.'], 0)) || 0 },
     { label: 'Sales Price', width: '9.8%', align: 'right', isCurrency: true, getVal: r => Number(pickField(r, ['Sales Price'], 0)) || 0 },
-    { label: 'Bio', width: '5.2%', align: 'right', getVal: r => pickField(r, ['Bio']) },
+    { label: 'Bio', width: '5.2%', align: 'right', isBio: true, getVal: r => Number(pickField(r, ['Bio', 'BIO'], 0)) || 0 },
     { label: 'FACTORY', width: '5.8%', align: 'center', getVal: r => pickField(r, ['FACTORY']) },
     { label: 'FAM', width: '6.2%', align: 'center', wrap: true, getVal: r => pickField(r, ['FAM']) }
   ];
@@ -1195,6 +1201,7 @@
       let val = col.getVal(r);
       if (col.isCurrency) val = 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
       else if (col.isNum) val = (Number(val) || 0).toLocaleString('id-ID');
+      else if (col.isBio) val = (Number(val) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const boldCls = col.bold ? 'font-bold text-slate-900' : '';
       const wrapCls = col.wrap ? 'whitespace-normal break-words leading-tight' : 'whitespace-nowrap';
       cells += `<td style="width:${col.width};text-align:${col.align};" class="px-1 py-0.5 border-r border-slate-200 ${wrapCls} ${boldCls}" title="${val}">${val}</td>`;
@@ -1228,7 +1235,7 @@
 
     if (totalLoaded <= 0) {
       if (srState.hasQueried) {
-        tbody.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data pada rentang tanggal/filter yang dipilih. Ubah Start Date / End Date lalu klik Inquiry.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data di Cloudflare D1 pada rentang tanggal/filter yang dipilih. Ubah Start Date / End Date lalu klik Inquiry.</td></tr>`;
       }
       updateProgressiveRenderLabel();
       return;
@@ -1284,7 +1291,7 @@
   }
 
   // =========================================================================
-  // FETCH JSON BULANAN (ANTI-CACHE) & FILTER CASE-INSENSITIVE
+  // FETCH DATA DARI CLOUDFLARE D1 (/api/sales_detail) & FILTER
   // =========================================================================
   function setRetrieveProgress(pct, currentRow, totalRow, statusMsg = null) {
     const bar = document.getElementById('srRepLoadingProgressBar');
@@ -1329,56 +1336,34 @@
     srState.optionsCache.fam = Array.from(sets.fam).sort();
   }
 
-  async function loadManifestIfNeeded(forceRefresh = false) {
-    if (!forceRefresh && srState.manifestMonths !== null) return srState.manifestMonths;
-    const urls = ['data/sales_manifest.json', './data/sales_manifest.json', '/qmaps/data/sales_manifest.json'];
-    for (const u of urls) {
-      try {
-        const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
-        if (res.ok) {
-          const json = await res.json();
-          const list = Array.isArray(json) ? json : (json.months || json.files || json.periods || Object.keys(json.summary || {}));
-          if (Array.isArray(list) && list.length > 0) {
-            srState.manifestMonths = list.map(item => {
-              const str = typeof item === 'string' ? item : (item.period || item.month || item.file || '');
-              const m = str.match(/(\d{4}-\d{2})/);
-              return m ? m[1] : '';
-            }).filter(Boolean).sort();
-            return srState.manifestMonths;
-          }
-        }
-      } catch (_) {}
-    }
-    srState.manifestMonths = [];
-    return srState.manifestMonths;
-  }
-
-  async function fetchSingleMonthJson(mk) {
+  async function fetchSingleMonthFromD1(mk) {
     if (srState.monthCache[mk]) return srState.monthCache[mk];
 
     const expectedMonthNum = Number(mk.split('-')[1] || 0);
-    const urls = [`data/sales_${mk}.json`, `./data/sales_${mk}.json`, `/qmaps/data/sales_${mk}.json`];
-    let monthRows = [];
+    const monthRows = [];
+    const limit = 100000;
+    let offset = 0;
 
-    for (const u of urls) {
-      try {
-        const res = await fetch(`${u}?_t=${Date.now()}`, { cache: 'no-store' });
-        if (res.ok) {
-          const json = await res.json();
-          const headersRef = Array.isArray(json.headers) ? json.headers : RAW_HEADERS_12;
-          const rawArr = Array.isArray(json)
-            ? json
-            : (Array.isArray(json.records) ? json.records : (Array.isArray(json.rows) ? json.rows : (Array.isArray(json.data) ? json.data : [])));
-          monthRows = new Array(rawArr.length);
-          let wIdx = 0;
-          for (let j = 0; j < rawArr.length; j++) {
-            const norm = normalizeRow(rawArr[j], headersRef, expectedMonthNum);
-            if (norm) monthRows[wIdx++] = norm;
-          }
-          monthRows.length = wIdx;
-          break;
+    try {
+      while (true) {
+        const url = `${SALES_API_URL}?months=${encodeURIComponent(mk)}&limit=${limit}&offset=${offset}&_t=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) break;
+
+        const json = await res.json();
+        const rawArr = Array.isArray(json.rows) ? json.rows : [];
+        const total = Number(json.total || rawArr.length);
+
+        for (let j = 0; j < rawArr.length; j++) {
+          const norm = normalizeRow(rawArr[j], RAW_HEADERS_12, expectedMonthNum);
+          if (norm) monthRows.push(norm);
         }
-      } catch (_) {}
+
+        offset += rawArr.length;
+        if (rawArr.length < limit || offset >= total) break;
+      }
+    } catch (err) {
+      console.warn(`[SalesDetail] Gagal memuat data D1 bulan ${mk}:`, err);
     }
 
     srState.monthCache[mk] = monthRows;
@@ -1387,55 +1372,42 @@
 
   async function resolveLatestAvailableDataDate(forceRefresh = false) {
     if (!forceRefresh && srState.latestDataDateIso) return srState.latestDataDateIso;
-    const months = await loadManifestIfNeeded(forceRefresh);
-    if (!Array.isArray(months) || months.length === 0) {
-      srState.latestDataDateIso = getTodayIsoString();
-      return srState.latestDataDateIso;
-    }
-
-    for (let mIdx = months.length - 1; mIdx >= 0; mIdx--) {
-      const candidateMonthKey = months[mIdx];
-      const rows = await fetchSingleMonthJson(candidateMonthKey);
-      let maxIso = '';
-      for (let i = 0; i < rows.length; i++) {
-        const dIso = toIsoDateComparable(rows[i]);
-        if (dIso && /^\d{4}-\d{2}-\d{2}$/.test(dIso) && dIso > maxIso) {
-          maxIso = dIso;
+    try {
+      const res = await fetch(`${SALES_API_URL}?limit=1&offset=0&_t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        const rows = Array.isArray(json.rows) ? json.rows : [];
+        if (rows.length > 0) {
+          const norm = normalizeRow(rows[0], RAW_HEADERS_12, 0);
+          const dIso = toIsoDateComparable(norm);
+          if (dIso && /^\d{4}-\d{2}-\d{2}$/.test(dIso)) {
+            srState.latestDataDateIso = dIso;
+            return srState.latestDataDateIso;
+          }
         }
       }
-      if (maxIso) {
-        srState.latestDataDateIso = maxIso;
-        return srState.latestDataDateIso;
-      }
-    }
+    } catch (_) {}
 
-    srState.latestDataDateIso = `${months[months.length - 1]}-01`;
+    srState.latestDataDateIso = getTodayIsoString();
     return srState.latestDataDateIso;
   }
 
   async function fetchMonthlyRecordsForRange(dateFromIso, dateToIso, updateOverlay = false, skipOptionsRebuild = false) {
-    await loadManifestIfNeeded(false);
-    let monthKeys = getMonthKeysInRange(dateFromIso, dateToIso);
-
-    if (Array.isArray(srState.manifestMonths) && srState.manifestMonths.length > 0) {
-      const validSet = new Set(srState.manifestMonths);
-      monthKeys = monthKeys.filter(mk => validSet.has(mk));
-    }
-
+    const monthKeys = getMonthKeysInRange(dateFromIso, dateToIso);
     if (monthKeys.length === 0) return [];
 
     if (updateOverlay) {
-      setRetrieveProgress(25, 0, 0, `Memuat ${monthKeys.length} file bulanan secara paralel...`);
+      setRetrieveProgress(25, 0, 0, `Memuat ${monthKeys.length} bulan dari Cloudflare D1...`);
     }
 
     let completed = 0;
     const chunks = await Promise.all(
       monthKeys.map(async (mk) => {
-        const rows = await fetchSingleMonthJson(mk);
+        const rows = await fetchSingleMonthFromD1(mk);
         completed += 1;
         if (updateOverlay) {
           const pct = Math.round(25 + (completed / monthKeys.length) * 45);
-          setRetrieveProgress(pct, 0, 0, `Loaded ${completed}/${monthKeys.length} bulan (${mk})...`);
+          setRetrieveProgress(pct, 0, 0, `Loaded ${completed}/${monthKeys.length} bulan (${mk}) dari D1...`);
         }
         return rows;
       })
@@ -1519,7 +1491,6 @@
     window.closeSalesBioSummaryModal();
     setSummarizeButtonEnabled(false);
 
-    // Sembunyikan Detail Table, tampilkan Prompt Wajib Pilih Periode
     const detailWrap = document.getElementById('srDetailSectionWrap');
     if (detailWrap) {
       detailWrap.classList.add('hidden');
@@ -1583,14 +1554,12 @@
     const dateTo = rawTo || rawFrom;
     syncDynamicBatchSizeByDateRange();
 
-    // Tutup dropdown multiselect & modal summarize yang mungkin masih terbuka
     window.closeSalesBioSummaryModal();
     document.querySelectorAll('[id^="srMsPanel_"]').forEach(p => {
       p.classList.add('hidden');
       p.classList.remove('flex');
     });
 
-    // Sembunyikan Prompt Periode dan tampilkan area tabel utama
     document.getElementById('srPeriodPromptBox')?.classList.add('hidden');
     const detailWrap = document.getElementById('srDetailSectionWrap');
     if (detailWrap) {
@@ -1602,7 +1571,7 @@
     window.__SR_IS_BUSY__ = true;
     showLoadingOverlay(true);
     if (inqLbl) inqLbl.textContent = 'Retrieving...';
-    setRetrieveProgress(10, 0, 0, 'Retrieving Sales Detail...');
+    setRetrieveProgress(10, 0, 0, 'Retrieving Sales Detail from D1...');
 
     await new Promise(r => requestAnimationFrame(r));
 
@@ -1860,7 +1829,6 @@
         return true;
       });
 
-      // Urutkan agar Sales Date terbaru selalu berada di baris paling atas
       srState.filteredRecords.sort((a, b) => {
         const dateA = toIsoDateComparable(a);
         const dateB = toIsoDateComparable(b);
@@ -2020,7 +1988,7 @@
     } catch (err) {
       window.__SR_IS_BUSY__ = false;
       showLoadingOverlay(false);
-      if (typeof showToast === 'function') showToast('Gagal memuat data penjualan: ' + err.message, 'error');
+      if (typeof showToast === 'function') showToast('Gagal memuat data penjualan dari D1: ' + err.message, 'error');
     } finally {
       window.__SR_IS_BUSY__ = false;
       if (srState.isBusy) showLoadingOverlay(false);
@@ -2102,7 +2070,7 @@
     const latestDateIso = await resolveLatestAvailableDataDate(true);
     window.resetSalesDetailViewState();
 
-    // Muat pilihan dropdown filter di latar belakang tanpa menampilkan data tabel
+    // Muat pilihan dropdown filter di latar belakang dari D1 tanpa menampilkan data tabel
     await fetchMonthlyRecordsForRange(latestDateIso, latestDateIso, false, false);
   };
 

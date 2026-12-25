@@ -172,7 +172,6 @@
     spawnPortalElectricSparks(sx, sy, intensity);
   };
 
-  // Alias agar pemanggilan dari modul lain tetap kompatibel
   window.playOrgWakeupSound = window.playPortalWakeupSound;
 
   function bindGlobalMenuClickSound() {
@@ -188,7 +187,7 @@
       );
       if (!clickable || clickable.disabled) return;
 
-      if (clickable.closest('#appShell, #orgEditModal, #specNodeConfigModal')) {
+      if (clickable.closest('#appShell, #orgEditModal, #specNodeConfigModal, #srsvModal')) {
         window.playPortalWakeupSound(false, e.clientX, e.clientY, 'click');
       }
     }, true);
@@ -206,7 +205,6 @@
     });
   }
 
-  // Pengaman anti-stag: pastikan layar boot loader otomatis menutup setelah dashboard siap
   function releaseStuckBootOverlay() {
     const knownBootIds = ['qmapsBootOverlay', 'qmapsInitialBootLoader', 'bootLoaderOverlay', 'cinematicBootOverlay'];
     knownBootIds.forEach(id => {
@@ -439,6 +437,12 @@
                       <span class="truncate">Master Program MNT.</span>
                     </div>
                     <ul id="masterDataProgramSubmenu" class="gnis-tree-leaf-list hidden">
+                      <li>
+                        <button type="button" id="qmapsSubMenuStockReservationBtn" data-sidebar-leaf="stock-reservation" onclick="selectSidebarLeaf(this); openStockReservationView()" class="gnis-tree-node w-full text-left">
+                          <span class="gnis-doc-icon">≡</span>
+                          <span class="truncate">Stock Reservation</span>
+                        </button>
+                      </li>
                       <li>
                         <button type="button" data-sidebar-leaf="salesdetail" onclick="selectSidebarLeaf(this); openSalesDetailView()" class="gnis-tree-node w-full text-left">
                           <span class="gnis-doc-icon">≡</span>
@@ -1072,7 +1076,7 @@
       return;
     }
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/qmaps-studio.js?v=2026122601');
     if (window.openQmapsStudioModule !== studioShellLoader && typeof window.openQmapsStudioModule === 'function') {
       window.openQmapsStudioModule();
     }
@@ -1081,7 +1085,7 @@
 
   window.openCustomerDatabase = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=2026122601');
     if (typeof window.mountCustDetailInquiryView === 'function') {
       await window.mountCustDetailInquiryView();
     }
@@ -1091,7 +1095,7 @@
     window.hideAllWorkspaceSections();
     const subBtn = document.getElementById('qmapsSubMenuDepStockBtn');
     if (subBtn) subBtn.classList.add('bg-sky-100', 'text-[#0284C7]');
-    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/dep-stock-view.js?v=2026122601');
     if (typeof window.__mountDepStockStatusImpl === 'function') {
       await window.__mountDepStockStatusImpl();
     }
@@ -1099,15 +1103,23 @@
 
   window.openProductMntView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/product-mnt-view.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/product-mnt-view.js?v=2026122601');
     if (typeof window.mountProductMntView === 'function') {
       await window.mountProductMntView();
     }
   };
 
+  window.openStockReservationView = async function () {
+    window.hideAllWorkspaceSections();
+    await window.loadExternalScriptOnce('js/stock-reservation-view.js?v=2026122601');
+    if (typeof window.mountStockReservationView === 'function') {
+      await window.mountStockReservationView();
+    }
+  };
+
   window.openSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/program-detail-view.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/program-detail-view.js?v=2026122601');
     if (typeof window.mountProgramDetailView === 'function') {
       await window.mountProgramDetailView();
     }
@@ -1115,7 +1127,7 @@
 
   window.openSalesmanSalesDetailView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/sales-detail-view.js?v=2026122601');
     if (typeof window.openSalesmanSalesDetailView === 'function') {
       await window.openSalesmanSalesDetailView();
     }
@@ -1123,7 +1135,7 @@
 
   window.openCmEcReportView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/cm-ec-report-view.js?v=2026122601');
     if (typeof window.mountCmEcReportView === 'function') {
       await window.mountCmEcReportView();
     }
@@ -1131,7 +1143,7 @@
 
   window.openSummaryReportDbView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/summary-report-db.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/summary-report-db.js?v=2026122601');
     if (typeof window.mountSummaryReportDbView === 'function') {
       await window.mountSummaryReportDbView();
     }
@@ -1139,7 +1151,7 @@
 
   window.openWarehouseCctvSession = async function (forcedWh = '') {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=2026122601');
     if (typeof window.openWarehouseCctvSession === 'function') {
       window.openWarehouseCctvSession(forcedWh);
     }
@@ -1147,7 +1159,7 @@
 
   window.openWorkforceSimView = async function () {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=2026122601');
     if (typeof window.mountWorkforceSimView === 'function') {
       window.mountWorkforceSimView();
     }
@@ -1155,7 +1167,7 @@
 
   window.openMyMenuItem = async function (name, rawUrl) {
     window.hideAllWorkspaceSections();
-    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612251901');
+    await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=2026122601');
     if (typeof window.openMyMenuItem === 'function') {
       window.openMyMenuItem(name, rawUrl);
     }
@@ -1280,12 +1292,10 @@
     const mountRoot = document.getElementById('dashboardMountRoot') || document.body;
     mountRoot.insertAdjacentHTML('beforeend', DASHBOARD_HTML);
 
-    // Aktifkan hook pencatat flow ringan, akses khusus NIK 20210005 & config menu ON/OFF
     installLightweightFlowHooks();
     window.syncSystemArchMenuVisibility();
     window.applyQmapsLiveMenuConfig();
 
-    // Lepaskan lapisan boot loader setelah dashboard selesai dipasang
     setTimeout(releaseStuckBootOverlay, 350);
     setTimeout(releaseStuckBootOverlay, 2400);
 
@@ -1357,10 +1367,9 @@
     if (typeof setAppThemeColor === 'function') setAppThemeColor(localStorage.getItem('qmaps_theme_color') || 'blue');
     if (typeof setAppScreenScale === 'function') setAppScreenScale(localStorage.getItem('qmaps_screen_scale') || '100');
 
-    // Tunda 4 detik agar peta & dashboard utama selesai render dulu sebelum memuat AI Assistant
     setTimeout(() => {
       if (typeof window.loadExternalScriptOnce === 'function') {
-        window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=202612251901');
+        window.loadExternalScriptOnce('js/qmaps-portal-assistant.js?v=2026122601');
       }
     }, 4000);
   };

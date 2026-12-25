@@ -11,10 +11,12 @@
 
   const DEFAULT_AMOS = ['Banjarmasin'];
   const DEFAULT_WHS = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'];
+  const EDITABLE_KEYS = ['amo', 'wh', 'program_name', 'gimmick_name', 'reservation', 'expired_date', 'reservation_date'];
 
   let srsvRows = [];
   let srsvFiltered = [];
   let srsvEditingId = null;
+  let srsvInitialSnapshot = '';
 
   const COLUMNS = [
     { key: 'amo', label: 'Amo', width: '66px', align: 'left', wrap: true },
@@ -95,6 +97,40 @@
     el.classList.toggle('font-extrabold', isNonZero);
     el.classList.toggle('text-slate-600', !isNonZero);
   }
+
+  function getSrsvFormSnapshot() {
+    const snap = {};
+    EDITABLE_KEYS.forEach(k => {
+      const el = document.getElementById(`srsvF_${k}`);
+      snap[k] = el ? String(el.value ?? '').trim() : '';
+    });
+    return JSON.stringify(snap);
+  }
+
+  function setSaveButtonEnabled(enabled) {
+    const btn = document.getElementById('srsvSaveBtn');
+    if (!btn) return;
+    btn.disabled = !enabled;
+    btn.className = enabled
+      ? 'px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors'
+      : 'px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors';
+  }
+
+  window.validateSrsvModalRequired = function () {
+    const amo = String(document.getElementById('srsvF_amo')?.value || '').trim();
+    const wh = String(document.getElementById('srsvF_wh')?.value || '').trim();
+    const prog = String(document.getElementById('srsvF_program_name')?.value || '').trim();
+    const gim = String(document.getElementById('srsvF_gimmick_name')?.value || '').trim();
+    const resRaw = String(document.getElementById('srsvF_reservation')?.value ?? '').trim();
+    const resNum = Number(resRaw);
+
+    const isRequiredValid = Boolean(amo && wh && prog && gim && resRaw !== '' && Number.isFinite(resNum) && resNum > 0);
+    const isDirty = srsvInitialSnapshot !== '' && getSrsvFormSnapshot() !== srsvInitialSnapshot;
+    const canSave = isRequiredValid && isDirty;
+
+    setSaveButtonEnabled(canSave);
+    return canSave;
+  };
 
   function sortStockReservationRows(list) {
     return list.slice().sort((a, b) => {
@@ -241,16 +277,25 @@
           </div>
           <div class="p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] bg-[#F8FAFC] max-h-[75vh] overflow-y-auto">
             <div>
-              <label class="block font-bold text-slate-700 mb-0.5">Amo</label>
-              <select id="srsvF_amo" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800"></select>
+              <label class="block font-bold text-slate-700 mb-0.5">Amo <span class="text-rose-600">*</span></label>
+              <select id="srsvF_amo" required onchange="validateSrsvModalRequired()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800"></select>
             </div>
             <div>
-              <label class="block font-bold text-slate-700 mb-0.5">Wh</label>
-              <select id="srsvF_wh" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800"></select>
+              <label class="block font-bold text-slate-700 mb-0.5">Wh <span class="text-rose-600">*</span></label>
+              <select id="srsvF_wh" required onchange="validateSrsvModalRequired()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800"></select>
             </div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Program Name</label><input id="srsvF_program_name" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Gimmick Name</label><input id="srsvF_gimmick_name" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-            <div><label class="block font-bold text-slate-700 mb-0.5">Resevation</label><input id="srsvF_reservation" type="number" step="any" oninput="recalcSrsvModalFields()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold" /></div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-0.5">Program Name <span class="text-rose-600">*</span></label>
+              <input id="srsvF_program_name" type="text" required oninput="validateSrsvModalRequired()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-0.5">Gimmick Name <span class="text-rose-600">*</span></label>
+              <input id="srsvF_gimmick_name" type="text" required oninput="validateSrsvModalRequired()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-0.5">Reservation <span class="text-rose-600">*</span></label>
+              <input id="srsvF_reservation" type="number" min="1" step="any" required oninput="recalcSrsvModalFields(); validateSrsvModalRequired();" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold" />
+            </div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Open Stock (Auto Weekly)</label><input id="srsvF_open_stock" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Realization Total (Auto Program)</label><input id="srsvF_realization_total" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Remaining Budget (Auto)</label><input id="srsvF_remaining_budget" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
@@ -261,16 +306,19 @@
             <div>
               <label class="block font-bold text-slate-700 mb-0.5">Expired Date</label>
               <div class="flex items-center gap-1">
-                <input id="srsvF_expired_date" type="date" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" />
-                <button type="button" onclick="document.getElementById('srsvF_expired_date').value=''" title="Kosongkan Expired Date" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xs text-[10px] font-bold cursor-pointer">Clear</button>
+                <input id="srsvF_expired_date" type="date" oninput="validateSrsvModalRequired()" onchange="validateSrsvModalRequired()" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" />
+                <button type="button" onclick="document.getElementById('srsvF_expired_date').value=''; validateSrsvModalRequired();" title="Kosongkan Expired Date" class="px-2 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xs text-[10px] font-bold cursor-pointer">Clear</button>
               </div>
             </div>
             <div><label class="block font-bold text-slate-700 mb-0.5">Last Week Update (Auto)</label><input id="srsvF_last_week_update" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
-            <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-0.5">Reservation Date</label><input id="srsvF_reservation_date" type="date" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
+            <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-0.5">Reservation Date</label><input id="srsvF_reservation_date" type="date" oninput="validateSrsvModalRequired()" onchange="validateSrsvModalRequired()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
           </div>
-          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-end gap-2">
-            <button type="button" onclick="closeStockReservationModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
-            <button type="button" id="srsvSaveBtn" onclick="saveStockReservationForm()" class="px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer">💾 Simpan</button>
+          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-between gap-2">
+            <span class="text-[10px] text-slate-500 font-semibold"><span class="text-rose-600 font-bold">*</span> Wajib diisi &amp; ada perubahan data sebelum Save</span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="closeStockReservationModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
+              <button type="button" id="srsvSaveBtn" disabled onclick="saveStockReservationForm()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors">💾 Save</button>
+            </div>
           </div>
         </div>
       </div>
@@ -427,7 +475,7 @@
       wh: '',
       program_name: '',
       gimmick_name: '',
-      reservation: 0,
+      reservation: '',
       open_stock: 0,
       realization_total: 0,
       remaining_budget: 0,
@@ -452,6 +500,10 @@
 
     updateModalGapColor(defaults.gap_input);
 
+    // Simpan snapshot awal & pastikan tombol Save selalu abu-abu saat modal baru dibuka
+    srsvInitialSnapshot = getSrsvFormSnapshot();
+    setSaveButtonEnabled(false);
+
     if (modal) {
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -459,6 +511,8 @@
   };
 
   window.closeStockReservationModal = function () {
+    srsvInitialSnapshot = '';
+    setSaveButtonEnabled(false);
     const modal = document.getElementById('srsvModal');
     if (modal) {
       modal.classList.add('hidden');
@@ -467,24 +521,20 @@
   };
 
   window.saveStockReservationForm = async function () {
+    if (!window.validateSrsvModalRequired()) {
+      if (typeof showToast === 'function') {
+        showToast('Pastikan field wajib terisi (Reservation > 0) dan ada perubahan data sebelum Save.', 'warning');
+      }
+      return;
+    }
+
     const payload = {};
     COLUMNS.forEach(c => {
       const val = document.getElementById(`srsvF_${c.key}`)?.value ?? '';
       payload[c.key] = c.isNum ? (Number(val) || 0) : String(val).trim();
     });
 
-    if (!payload.amo || !payload.wh) {
-      if (typeof showToast === 'function') showToast('Amo dan Wh wajib dipilih.', 'warning');
-      return;
-    }
-
-    if (!payload.program_name || !payload.gimmick_name) {
-      if (typeof showToast === 'function') showToast('Program Name dan Gimmick Name wajib diisi.', 'warning');
-      return;
-    }
-
-    const saveBtn = document.getElementById('srsvSaveBtn');
-    if (saveBtn) saveBtn.disabled = true;
+    setSaveButtonEnabled(false);
 
     try {
       const url = srsvEditingId ? `${API_URL}/${srsvEditingId}` : API_URL;
@@ -506,8 +556,7 @@
       await window.loadStockReservationData(false);
     } catch (err) {
       if (typeof showToast === 'function') showToast('Gagal menyimpan: ' + err.message, 'error');
-    } finally {
-      if (saveBtn) saveBtn.disabled = false;
+      window.validateSrsvModalRequired();
     }
   };
 

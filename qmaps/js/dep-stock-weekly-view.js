@@ -25,6 +25,10 @@
   const EDITABLE_INPUT_CLS = 'bg-emerald-50 border border-emerald-500 text-emerald-950 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-600';
   const READONLY_INPUT_CLS = 'bg-slate-100 border border-slate-300 text-slate-600 cursor-not-allowed';
 
+  // Konfigurasi Lazy Load per Week
+  const INITIAL_WEEKS = 2;
+  const SCROLL_LOAD_WEEKS = 2;
+
   let dswRows = [];
   let dswFiltered = [];
   let dswMasterRef = [];
@@ -34,6 +38,12 @@
   let dswLastResCheckAt = 0;
   let dswProgressTimer = null;
   let dswCurrentPct = 0;
+
+  // State Lazy Load
+  let dswRenderedCount = 0;
+  let dswUniqueWeeks = [];
+  let dswLoadedWeekIndex = 0;
+  let dswScrollBound = false;
 
   const COLUMNS = [
     { key: 'date', label: 'DATE', width: '74px', align: 'center' },
@@ -161,6 +171,9 @@
     animateDswProgressTo(85);
   }
 
+  // =========================================================================
+  // KANDIDAT BULK ADD STOCK
+  // =========================================================================
   function buildBulkCandidates(targetWeek) {
     const wkNum = Number(targetWeek) || getCurrentWeekNumber();
     const prevWkNum = wkNum - 1;
@@ -446,7 +459,7 @@
             </div>
           </div>
         </div>
-        <div class="w-full h-full overflow-x-auto overflow-y-auto">
+        <div id="dswScrollContainer" class="w-full h-full overflow-x-auto overflow-y-auto">
           <table class="w-full table-fixed border-collapse text-[9.5px]">
             <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">
               <tr>
@@ -761,8 +774,7 @@
       await window.loadDepStockWeeklyData(false);
 
       // 4. Scroll ke paling atas & kirim event sinkronisasi
-      const tbody = document.getElementById('dswTableBody');
-      const scrollWrap = tbody?.closest('.overflow-y-auto');
+      const scrollWrap = document.getElementById('dswScrollContainer');
       if (scrollWrap) scrollWrap.scrollTop = 0;
 
       window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { week: wk, saved } }));
@@ -1003,8 +1015,7 @@
       await window.loadDepStockWeeklyData(false);
 
       if (!wasEdit) {
-        const tbody = document.getElementById('dswTableBody');
-        const scrollWrap = tbody?.closest('.overflow-y-auto');
+        const scrollWrap = document.getElementById('dswScrollContainer');
         if (scrollWrap) scrollWrap.scrollTop = 0;
       }
 
@@ -1021,6 +1032,105 @@
     }
   };
 
+  // =========================================================================
+  // LAZY LOAD RENDER PER WEEK (AWAL 2 MINGGU TERAKHIR -> SCROLL +2 MINGGU)
+  // =========================================================================
+  function buildDswRowHtml(r, i, prevRow) {
+    const wkNum = Number(r.week) || 0;
+    const isEvenWeek = wkNum % 2 === 0;
+    const prevWkNum = prevRow ? (Number(prevRow.week) || 0) : wkNum;
+    const isNewWeekGroup = i > 0 && wkNum !== prevWkNum;
+
+    // Week genap: biru lembut | Week ganjil: krem lembut
+    const rowBgCls = isEvenWeek ? 'bg-sky-50/85' : 'bg-amber-50/65';
+    const noBgCls = isEvenWeek ? 'bg-sky-100 text-sky-900' : 'bg-amber-100/90 text-amber-900';
+    const dividerCls = isNewWeekGroup ? 'border-t-2 border-slate-400' : '';
+
+    return `
+      <tr ondblclick="openDswModal(${Number(r.id)})" class="${rowBgCls} ${dividerCls} hover:bg-blue-100/70 cursor-pointer" title="Double-click untuk Edit / Delete">
+        <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 ${noBgCls} font-bold align-middle">${i + 1}</td>
+        ${COLUMNS.map(c => {
+          const raw = r[c.key];
+          const content = c.badge ? badgeHtml(raw, c.badge) : (c.isNum ? fmtNum(raw) : esc(raw || '-'));
+          const wCls = c.wrap ? 'whitespace-normal break-words leading-tight' : 'whitespace-nowrap';
+          const gapCls = (c.key === 'weekly_gap' && (Number(raw) || 0) !== 0)
+            ? 'text-rose-600 font-extrabold'
+            : '';
+          return `<td class="border-r border-slate-200 px-1 py-1 text-${c.align} align-middle ${wCls} ${gapCls}" title="${esc(raw ?? '-')}">${content}</td>`;
+        }).join('')}
+      </tr>
+    `;
+  }
+
+  function updateDswLazyCountLabel() {
+    const cnt = document.getElementById('dswCountLabel');
+    if (!cnt) return;
+    const totalFiltered = dswFiltered.length;
+    if (dswRenderedCount < totalFiltered) {
+      cnt.textContent = `(tampil ${dswRenderedCount.toLocaleString('id-ID')} / ${totalFiltered.toLocaleString('id-ID')} rows • scroll ke bawah untuk muat minggu lainnya)`;
+    } else {
+      cnt.textContent = `(${totalFiltered.toLocaleString('id-ID')} / ${dswRows.length.toLocaleString('id-ID')} rows)`;
+    }
+  }
+
+  function appendNextDswWeeks(weekBatchSize) {
+    const tbody = document.getElementById('dswTableBody');
+    if (!tbody || dswRenderedCount >= dswFiltered.length) return;
+
+    const targetEndWeekIdx = Math.min(dswUniqueWeeks.length, dswLoadedWeekIndex + weekBatchSize);
+    const allowedWeeks = new Set(dswUniqueWeeks.slice(dswLoadedWeekIndex, targetEndWeekIdx));
+
+    const oldSentinel = document.getElementById('dswLazySentinel');
+    if (oldSentinel) oldSentinel.remove();
+
+    let html = '';
+    while (dswRenderedCount < dswFiltered.length) {
+      const row = dswFiltered[dswRenderedCount];
+      const wkKey = String(Number(row.week) || 0);
+      if (!allowedWeeks.has(wkKey)) break;
+      const prevRow = dswRenderedCount > 0 ? dswFiltered[dswRenderedCount - 1] : null;
+      html += buildDswRowHtml(row, dswRenderedCount, prevRow);
+      dswRenderedCount++;
+    }
+
+    dswLoadedWeekIndex = targetEndWeekIdx;
+
+    if (html) {
+      tbody.insertAdjacentHTML('beforeend', html);
+    }
+
+    if (dswRenderedCount < dswFiltered.length) {
+      const nextWeek = dswUniqueWeeks[dswLoadedWeekIndex];
+      tbody.insertAdjacentHTML('beforeend', `
+        <tr id="dswLazySentinel">
+          <td colspan="${COLUMNS.length + 1}" class="py-2 text-center text-[10px] font-semibold text-slate-500 bg-slate-50">
+            Scroll ke bawah untuk memuat Week ${esc(nextWeek)} dan seterusnya...
+          </td>
+        </tr>
+      `);
+    }
+
+    updateDswLazyCountLabel();
+  }
+
+  function bindDswScrollLazyLoad() {
+    if (dswScrollBound) return;
+    const scrollWrap = document.getElementById('dswScrollContainer');
+    if (!scrollWrap) return;
+
+    scrollWrap.addEventListener('scroll', () => {
+      if (dswRenderedCount >= dswFiltered.length) return;
+      const nearBottom = scrollWrap.scrollTop + scrollWrap.clientHeight >= scrollWrap.scrollHeight - 160;
+      if (nearBottom) {
+        appendNextDswWeeks(SCROLL_LOAD_WEEKS);
+      }
+    }, { passive: true });
+    dswScrollBound = true;
+  }
+
+  // =========================================================================
+  // LOAD & FILTER DATA
+  // =========================================================================
   window.loadDepStockWeeklyData = async function (showNotif = false) {
     setDswOverlayState(true, 'Memuat Dep. Stock Weekly...', Math.max(dswCurrentPct, 25), 'Menarik data Weekly & Stock Reservation...');
     animateDswProgressTo(92);
@@ -1097,8 +1207,16 @@
       return (Number(b.id) || 0) - (Number(a.id) || 0);
     });
 
-    const cnt = document.getElementById('dswCountLabel');
-    if (cnt) cnt.textContent = `(${dswFiltered.length.toLocaleString('id-ID')} / ${dswRows.length.toLocaleString('id-ID')} rows)`;
+    // Hitung daftar week unik sesuai urutan (terbaru -> terlama)
+    dswUniqueWeeks = [];
+    const seenWk = new Set();
+    for (const r of dswFiltered) {
+      const wkKey = String(Number(r.week) || 0);
+      if (!seenWk.has(wkKey)) {
+        seenWk.add(wkKey);
+        dswUniqueWeeks.push(wkKey);
+      }
+    }
 
     const kpi = document.getElementById('dswKpiWrap');
     if (kpi) {
@@ -1114,37 +1232,20 @@
 
     const tbody = document.getElementById('dswTableBody');
     if (!tbody) return;
+    tbody.innerHTML = '';
+    dswRenderedCount = 0;
+    dswLoadedWeekIndex = 0;
+
     if (!dswFiltered.length) {
       tbody.innerHTML = `<tr><td colspan="${COLUMNS.length + 1}" class="py-10 text-center text-slate-400">Tidak ada data Dep. Stock Weekly yang cocok.</td></tr>`;
+      updateDswLazyCountLabel();
       return;
     }
 
-    tbody.innerHTML = dswFiltered.map((r, i) => {
-      const wkNum = Number(r.week) || 0;
-      const isEvenWeek = wkNum % 2 === 0;
-      const prevWkNum = i > 0 ? (Number(dswFiltered[i - 1].week) || 0) : wkNum;
-      const isNewWeekGroup = i > 0 && wkNum !== prevWkNum;
-
-      // Week genap: biru lembut | Week ganjil: krem lembut
-      const rowBgCls = isEvenWeek ? 'bg-sky-50/85' : 'bg-amber-50/65';
-      const noBgCls = isEvenWeek ? 'bg-sky-100 text-sky-900' : 'bg-amber-100/90 text-amber-900';
-      const dividerCls = isNewWeekGroup ? 'border-t-2 border-slate-400' : '';
-
-      return `
-      <tr ondblclick="openDswModal(${Number(r.id)})" class="${rowBgCls} ${dividerCls} hover:bg-blue-100/70 cursor-pointer" title="Double-click untuk Edit / Delete">
-        <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 ${noBgCls} font-bold align-middle">${i + 1}</td>
-        ${COLUMNS.map(c => {
-          const raw = r[c.key];
-          const content = c.badge ? badgeHtml(raw, c.badge) : (c.isNum ? fmtNum(raw) : esc(raw || '-'));
-          const wCls = c.wrap ? 'whitespace-normal break-words leading-tight' : 'whitespace-nowrap';
-          const gapCls = (c.key === 'weekly_gap' && (Number(raw) || 0) !== 0)
-            ? 'text-rose-600 font-extrabold'
-            : '';
-          return `<td class="border-r border-slate-200 px-1 py-1 text-${c.align} align-middle ${wCls} ${gapCls}" title="${esc(raw ?? '-')}">${content}</td>`;
-        }).join('')}
-      </tr>
-    `;
-    }).join('');
+    const scrollWrap = document.getElementById('dswScrollContainer');
+    if (scrollWrap) scrollWrap.scrollTop = 0;
+    bindDswScrollLazyLoad();
+    appendNextDswWeeks(INITIAL_WEEKS);
   };
 
   window.exportDepStockWeeklyExcel = async function () {

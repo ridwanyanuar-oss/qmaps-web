@@ -8,35 +8,66 @@
 
   const API_URL = '/api/dep_stock_daily';
   const WEEKLY_API_URL = '/api/dep_stock_weekly';
+  const ORG_API_URL = '/api/org-structure';
   const SYNC_TOKEN = 'QMAPS_SYNC_2027';
+
+  // Style seragam: Hijau (bisa diedit/dipilih) vs Abu-abu (otomatis/readonly)
+  const EDITABLE_INPUT_CLS = 'bg-emerald-50 border border-emerald-500 text-emerald-950 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-600';
+  const READONLY_INPUT_CLS = 'bg-slate-100 border border-slate-300 text-slate-600 cursor-not-allowed';
+
+  const EDITABLE_IDS = [
+    'dsdM_date',
+    'dsdM_week',
+    'dsdM_amo',
+    'dsdM_wh',
+    'dsdM_region',
+    'dsdM_program_name',
+    'dsdM_gimmick_name',
+    'dsdM_request',
+    'dsdM_return_qty'
+  ];
 
   let dsdRows = [];
   let dsdFiltered = [];
-  let dsdWeeklyRef = [];
+  let dsdOrgUsers = [];
+  let dsdWeeklyRows = [];
   let dsdEditingId = null;
+  let dsdInitialSnapshot = '';
+  let dsdActiveWeeklyLimit = null;
+  let dsdBulkCandidates = [];
+  let dsdProgressTimer = null;
+  let dsdCurrentPct = 0;
 
   const COLUMNS = [
-    { key: 'date', label: 'Date', width: '72px', align: 'center' },
-    { key: 'week', label: 'Week', width: '38px', align: 'center' },
-    { key: 'amo', label: 'Amo', width: '68px', align: 'left', wrap: true },
-    { key: 'wh', label: 'Wh', width: '76px', align: 'left', wrap: true },
-    { key: 'region', label: 'Region', width: '46px', align: 'center' },
+    { key: 'date', label: 'Date', width: '74px', align: 'center' },
+    { key: 'week', label: 'Week', width: '40px', align: 'center' },
+    { key: 'amo', label: 'Amo', width: '72px', align: 'left', wrap: true },
+    { key: 'wh', label: 'Wh', width: '82px', align: 'left', wrap: true },
+    { key: 'region', label: 'Region', width: '52px', align: 'center' },
     { key: 'sr_name', label: 'Sr Name', width: '105px', align: 'left', wrap: true },
-    { key: 'program_name', label: 'Program Name', width: '115px', align: 'left', wrap: true },
+    { key: 'leader_name', label: 'Leader Name', width: '95px', align: 'left', wrap: true },
+    { key: 'program_name', label: 'Program Name', width: '125px', align: 'left', wrap: true },
     { key: 'gimmick_name', label: 'Gimmick Name', width: '115px', align: 'left', wrap: true },
-    { key: 'request', label: 'Request', width: '50px', align: 'right', isNum: true },
-    { key: 'realization', label: 'Realization', width: '56px', align: 'right', isNum: true },
-    { key: 'remaining', label: 'Remaining', width: '54px', align: 'right', isNum: true },
-    { key: 'return_qty', label: 'Return', width: '46px', align: 'right', isNum: true },
-    { key: 'gap', label: 'Gap', width: '40px', align: 'right', isNum: true },
-    { key: 'status', label: 'Status', width: '62px', align: 'center', badge: true },
-    { key: 'leader_name', label: 'Leader Name', width: '100px', align: 'left', wrap: true }
+    { key: 'request', label: 'Request', width: '56px', align: 'right', isNum: true },
+    { key: 'realization', label: 'Realization', width: '60px', align: 'right', isNum: true },
+    { key: 'remaining', label: 'Remaining', width: '58px', align: 'right', isNum: true },
+    { key: 'return_qty', label: 'Return', width: '52px', align: 'right', isNum: true },
+    { key: 'gap', label: 'Gap', width: '48px', align: 'right', isNum: true },
+    { key: 'status', label: 'Status', width: '68px', align: 'center', badge: 'status' }
   ];
 
   function esc(v) {
     return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function fmtNum(v) { return (Number(v) || 0).toLocaleString('id-ID'); }
+
+  function normKey(v) {
+    return String(v || '').trim().toUpperCase();
+  }
+
+  function fmtNum(v) {
+    return (Number(v) || 0).toLocaleString('id-ID');
+  }
+
   function normDate(v) {
     const s = String(v || '').trim().split(' ')[0];
     if (!s || s === '-') return '';
@@ -46,28 +77,389 @@
     return s;
   }
 
-  function populateSelect(id, values, mode = 'asc') {
-    const sel = document.getElementById(id);
-    if (!sel) return;
-    const prev = sel.value || 'ALL';
-    const uniq = Array.from(new Set(values.map(x => String(x || '').trim()).filter(Boolean)));
-    if (mode === 'num') {
-      uniq.sort((a, b) => (Number(a) || 0) - (Number(b) || 0));
-    } else if (mode === 'desc') {
-      uniq.sort((a, b) => b.localeCompare(a));
-    } else {
-      uniq.sort((a, b) => a.localeCompare(b));
-    }
-    sel.innerHTML = '<option value="ALL">ALL</option>' + uniq.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
-    if (uniq.includes(prev)) sel.value = prev;
+  function getCurrentWeekNumber() {
+    const now = new Date();
+    const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
   }
 
-  function badgeHtml(val) {
+  function makeUniqueKey(reg, week, prog, gim) {
+    return `${normKey(reg)}||${String(Number(String(week || '').trim()) || String(week || '').trim())}||${normKey(prog)}||${normKey(gim)}`;
+  }
+
+  function badgeHtml(val, type) {
     const s = String(val || '-').trim();
-    const ok = /BALANCE|MATCH|OK/i.test(s) && !/UNBALANCE|UNMATCH/i.test(s);
-    return `<span class="px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-amber-100 text-amber-800 border-amber-300'} border text-[9px] font-bold">${esc(s)}</span>`;
+    const u = s.toUpperCase();
+    if (type === 'status') {
+      const ok = u === 'BALANCE' || u === 'MATCH' || u === 'AVAILABLE';
+      return `<span class="inline-block px-1.5 py-0.5 rounded-xs ${ok ? 'bg-emerald-100 text-emerald-700 border-emerald-300' : 'bg-rose-100 text-rose-700 border-rose-300'} border text-[9px] font-bold whitespace-nowrap">${esc(s)}</span>`;
+    }
+    return esc(s);
   }
 
+  // =========================================================================
+  // PROGRESS BAR LOADING OVERLAY
+  // =========================================================================
+  function stopDsdProgressTimer() {
+    if (dsdProgressTimer) {
+      clearInterval(dsdProgressTimer);
+      dsdProgressTimer = null;
+    }
+  }
+
+  function setDsdOverlayState(show, message = 'Memuat Dep. Stock Daily...', pct = null, subMessage = '') {
+    const ov = document.getElementById('dsdLoadingOverlay');
+    if (!ov) return;
+
+    const titleEl = document.getElementById('dsdLoadingTitle');
+    const subEl = document.getElementById('dsdLoadingSub');
+    const stepEl = document.getElementById('dsdLoadingStep');
+    const pctEl = document.getElementById('dsdLoadingPct');
+    const barEl = document.getElementById('dsdLoadingBar');
+
+    if (!show) {
+      stopDsdProgressTimer();
+      dsdCurrentPct = 0;
+      if (barEl) barEl.style.width = '0%';
+      if (pctEl) pctEl.textContent = '0%';
+      ov.classList.add('hidden');
+      ov.classList.remove('flex');
+      return;
+    }
+
+    ov.classList.remove('hidden');
+    ov.classList.add('flex');
+
+    if (titleEl && message) titleEl.textContent = message;
+    if (subEl && subMessage) subEl.textContent = subMessage;
+
+    if (pct !== null && Number.isFinite(Number(pct))) {
+      dsdCurrentPct = Math.max(0, Math.min(100, Math.round(Number(pct))));
+      if (barEl) barEl.style.width = `${dsdCurrentPct}%`;
+      if (pctEl) pctEl.textContent = `${dsdCurrentPct}%`;
+      if (stepEl) {
+        stepEl.textContent = dsdCurrentPct >= 100 ? 'Selesai!' : (dswStepText(dsdCurrentPct));
+      }
+    }
+  }
+
+  function dswStepText(pct) {
+    return pct >= 75 ? 'Menyusun tabel...' : 'Sinkronisasi D1...';
+  }
+
+  function animateDsdProgressTo(maxPct = 88) {
+    stopDsdProgressTimer();
+    dsdProgressTimer = setInterval(() => {
+      if (dsdCurrentPct >= maxPct) return;
+      const step = dsdCurrentPct < 45 ? 4 : (dsdCurrentPct < 70 ? 2 : 1);
+      dsdCurrentPct = Math.min(maxPct, dsdCurrentPct + step);
+      const pctEl = document.getElementById('dsdLoadingPct');
+      const barEl = document.getElementById('dsdLoadingBar');
+      const stepEl = document.getElementById('dsdLoadingStep');
+      if (barEl) barEl.style.width = `${dsdCurrentPct}%`;
+      if (pctEl) pctEl.textContent = `${dsdCurrentPct}%`;
+      if (stepEl && dsdCurrentPct < 100) {
+        stepEl.textContent = dswStepText(dsdCurrentPct);
+      }
+    }, 180);
+  }
+
+  function blankAndShowDsdLoading(message = 'Memuat data terbaru Dep. Stock Daily...', subMessage = 'Mohon tunggu, jangan tutup halaman ini...') {
+    const tbody = document.getElementById('dsdTableBody');
+    if (tbody) tbody.innerHTML = '';
+    const cnt = document.getElementById('dsdCountLabel');
+    if (cnt) cnt.textContent = '(loading...)';
+    setDsdOverlayState(true, message, 8, subMessage);
+    animateDsdProgressTo(85);
+  }
+
+  // =========================================================================
+  // LOGIKA CASCADING SINGLE MODAL
+  // =========================================================================
+  function getAvailableWeeklyFor(whVal, wkVal) {
+    const wh = normKey(whVal);
+    const wk = String(Number(String(wkVal || '').trim()) || '');
+    return dsdWeeklyRows.filter(w => {
+      const wWh = normKey(w.wh);
+      const wWk = String(Number(String(w.week || '').trim()) || '');
+      const statusOk = normKey(w.status) === 'AVAILABLE' || ((Number(w.stock_opname) || 0) + (Number(w.weekly_remaining) || 0)) > 0;
+      if (!statusOk) return false;
+      if (wh && wWh !== wh) return false;
+      if (wk && wWk !== wk) return false;
+      return true;
+    });
+  }
+
+  function getMaxAvailFromWeekly(w) {
+    const weeklyRem = Number(w.weekly_remaining) || 0;
+    const stockOpname = Number(w.stock_opname) || 0;
+    return weeklyRem > 0 ? weeklyRem : Math.max(0, stockOpname);
+  }
+
+  window.onDsdWhChange = function (preserveRegion = false) {
+    const whVal = normKey(document.getElementById('dsdM_wh')?.value);
+    const regSel = document.getElementById('dsdM_region');
+    if (!regSel) return;
+
+    const prevReg = preserveRegion ? normKey(regSel.value) : '';
+    const regionsInWh = Array.from(
+      new Set(
+        dsdOrgUsers
+          .filter(u => !whVal || normKey(u.wh) === whVal)
+          .map(u => String(u.region || '').trim().toUpperCase())
+          .filter(Boolean)
+      )
+    ).sort();
+
+    if (prevReg && !regionsInWh.includes(prevReg)) regionsInWh.unshift(prevReg);
+
+    regSel.innerHTML = `<option value="">-- Pilih Region --</option>` +
+      regionsInWh.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+
+    regSel.value = (prevReg && regionsInWh.includes(prevReg)) ? prevReg : '';
+    window.onDsdRegionChange();
+    window.onDsdWeekOrWhRefreshPrograms(preserveRegion);
+  };
+
+  window.onDsdRegionChange = function () {
+    const regVal = normKey(document.getElementById('dsdM_region')?.value);
+    const whVal = normKey(document.getElementById('dsdM_wh')?.value);
+    const srEl = document.getElementById('dsdM_sr_name');
+    const leaderEl = document.getElementById('dsdM_leader_name');
+    const amoEl = document.getElementById('dsdM_amo');
+
+    if (!regVal) {
+      if (srEl) srEl.value = '';
+      if (leaderEl) leaderEl.value = '';
+      window.validateDsdModalState();
+      return;
+    }
+
+    const user = dsdOrgUsers.find(u =>
+      normKey(u.region) === regVal && (!whVal || normKey(u.wh) === whVal)
+    ) || dsdOrgUsers.find(u => normKey(u.region) === regVal);
+
+    if (user) {
+      if (srEl) srEl.value = user.name_sr || user.name || '';
+      if (leaderEl) leaderEl.value = user.leader || '';
+      if (amoEl && !amoEl.value && user.amo) amoEl.value = user.amo;
+    } else {
+      if (srEl) srEl.value = '';
+      if (leaderEl) leaderEl.value = '';
+    }
+
+    window.validateDsdModalState();
+  };
+
+  window.onDsdWeekOrWhRefreshPrograms = function (preserveSelection = false) {
+    const progSel = document.getElementById('dsdM_program_name');
+    if (!progSel) return;
+
+    const prevProg = preserveSelection ? String(progSel.value || '').trim() : '';
+    const availRows = getAvailableWeeklyFor(
+      document.getElementById('dsdM_wh')?.value,
+      document.getElementById('dsdM_week')?.value
+    );
+
+    const uniqueProgs = Array.from(
+      new Set(availRows.map(w => String(w.program_name || '').trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
+
+    if (prevProg && !uniqueProgs.some(p => normKey(p) === normKey(prevProg))) {
+      uniqueProgs.unshift(prevProg);
+    }
+
+    progSel.innerHTML = `<option value="">-- Pilih Program (Available) --</option>` +
+      uniqueProgs.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+
+    const matchedProg = uniqueProgs.find(p => normKey(p) === normKey(prevProg));
+    progSel.value = matchedProg || '';
+
+    window.onDsdProgramChange(preserveSelection);
+  };
+
+  window.onDsdProgramChange = function (preserveSelection = false) {
+    const progVal = normKey(document.getElementById('dsdM_program_name')?.value);
+    const gimSel = document.getElementById('dsdM_gimmick_name');
+    if (!gimSel) return;
+
+    const prevGim = preserveSelection ? String(gimSel.value || '').trim() : '';
+    const availRows = getAvailableWeeklyFor(
+      document.getElementById('dsdM_wh')?.value,
+      document.getElementById('dsdM_week')?.value
+    ).filter(w => !progVal || normKey(w.program_name) === progVal);
+
+    const uniqueGims = Array.from(
+      new Set(availRows.map(w => String(w.gimmick_name || '').trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
+
+    if (prevGim && !uniqueGims.some(g => normKey(g) === normKey(prevGim))) {
+      uniqueGims.unshift(prevGim);
+    }
+
+    gimSel.innerHTML = `<option value="">-- Pilih Gimmick (Available) --</option>` +
+      uniqueGims.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+
+    const matchedGim = uniqueGims.find(g => normKey(g) === normKey(prevGim));
+    gimSel.value = matchedGim || '';
+
+    window.onDsdGimmickChange();
+  };
+
+  window.onDsdGimmickChange = function () {
+    const wh = normKey(document.getElementById('dsdM_wh')?.value);
+    const wk = String(Number(String(document.getElementById('dsdM_week')?.value || '').trim()) || '');
+    const prog = normKey(document.getElementById('dsdM_program_name')?.value);
+    const gim = normKey(document.getElementById('dsdM_gimmick_name')?.value);
+    const hintEl = document.getElementById('dsdM_reqHint');
+    const reqInput = document.getElementById('dsdM_request');
+    const banner = document.getElementById('dsdWeeklyBanner');
+
+    dsdActiveWeeklyLimit = null;
+
+    if (wh && wk && prog && gim) {
+      const match = dsdWeeklyRows.find(w =>
+        normKey(w.wh) === wh &&
+        String(Number(String(w.week || '').trim()) || '') === wk &&
+        normKey(w.program_name) === prog &&
+        normKey(w.gimmick_name) === gim
+      );
+
+      if (match) {
+        const weeklyRem = Number(match.weekly_remaining) || 0;
+        const stockOpname = Number(match.stock_opname) || 0;
+        const maxAvail = getMaxAvailFromWeekly(match);
+        dsdActiveWeeklyLimit = maxAvail;
+
+        if (reqInput) reqInput.max = String(maxAvail);
+        if (banner) {
+          banner.classList.remove('hidden');
+          banner.innerHTML = `📌 Referensi Dep. Stock Weekly W${wk}: <b>Weekly Remaining: ${fmtNum(weeklyRem)}</b> | Stock Opname: <b>${fmtNum(stockOpname)}</b> | Maks. Request: <b>${fmtNum(maxAvail)}</b>`;
+        }
+        if (hintEl) {
+          hintEl.textContent = `Maks: ${fmtNum(maxAvail)} (sesuai stok Available)`;
+          hintEl.className = 'text-[10px] font-semibold text-emerald-700 mt-0.5';
+        }
+      } else {
+        if (reqInput) reqInput.removeAttribute('max');
+        if (banner) banner.classList.add('hidden');
+        if (hintEl) hintEl.textContent = '';
+      }
+    } else {
+      if (reqInput) reqInput.removeAttribute('max');
+      if (banner) banner.classList.add('hidden');
+      if (hintEl) hintEl.textContent = '';
+    }
+
+    window.recalcDsdModal();
+    window.validateDsdModalState();
+  };
+
+  window.recalcDsdModal = function () {
+    const req = Number(document.getElementById('dsdM_request')?.value || 0);
+    const real = Number(document.getElementById('dsdM_realization')?.value || 0);
+    const ret = Number(document.getElementById('dsdM_return_qty')?.value || 0);
+    const rem = req - real - ret;
+    const gap = req - (real + rem + ret);
+    const status = gap === 0 ? 'Balance' : 'Unbalance';
+
+    const remEl = document.getElementById('dsdM_remaining');
+    const gapEl = document.getElementById('dsdM_gap');
+    const stEl = document.getElementById('dsdM_statusBadge');
+
+    if (remEl) remEl.value = rem;
+    if (gapEl) gapEl.value = gap;
+    if (stEl) stEl.innerHTML = badgeHtml(status, 'status');
+  };
+
+  function getDsdFormSnapshot() {
+    const snap = {};
+    EDITABLE_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      snap[id] = el ? String(el.value ?? '').trim() : '';
+    });
+    return JSON.stringify(snap);
+  }
+
+  function setDsdSaveEnabled(enabled) {
+    const btn = document.getElementById('dsdSaveBtn');
+    if (!btn) return;
+    btn.disabled = !enabled;
+    btn.className = enabled
+      ? 'px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors'
+      : 'px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors';
+  }
+
+  function setDsdBulkSaveEnabled(enabled, count = 0) {
+    const btn = document.getElementById('dsdBulkSaveBtn');
+    if (!btn) return;
+    btn.disabled = !enabled;
+    btn.textContent = count > 0 ? `💾 Save (${count})` : '💾 Save';
+    btn.className = enabled
+      ? 'px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors'
+      : 'px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors';
+  }
+
+  window.validateDsdModalState = function () {
+    const wh = String(document.getElementById('dsdM_wh')?.value || '').trim();
+    const wk = String(document.getElementById('dsdM_week')?.value || '').trim();
+    const reg = String(document.getElementById('dsdM_region')?.value || '').trim();
+    const prog = String(document.getElementById('dsdM_program_name')?.value || '').trim();
+    const gim = String(document.getElementById('dsdM_gimmick_name')?.value || '').trim();
+    const reqRaw = String(document.getElementById('dsdM_request')?.value ?? '').trim();
+    const reqVal = Number(reqRaw || 0);
+
+    const requiredOk = Boolean(wh && wk && Number(wk) > 0 && reg && prog && gim && reqRaw !== '' && reqVal >= 0);
+    const isDirty = dsdInitialSnapshot !== '' && getDsdFormSnapshot() !== dsdInitialSnapshot;
+
+    const warnEl = document.getElementById('dsdValidationWarning');
+    const hintEl = document.getElementById('dsdM_reqHint');
+    let hasError = false;
+    let warnMsg = '';
+
+    const targetKey = makeUniqueKey(reg, wk, prog, gim);
+    const duplicate = requiredOk && dsdRows.find(r =>
+      makeUniqueKey(r.region, r.week, r.program_name, r.gimmick_name) === targetKey &&
+      Number(r.id) !== Number(dsdEditingId || -1)
+    );
+    if (duplicate) {
+      hasError = true;
+      warnMsg = `⚠️ Duplikat: Region ${reg} | Week ${wk} | ${prog} | ${gim} sudah ada (baris #${duplicate.id}).`;
+    }
+
+    if (dsdActiveWeeklyLimit !== null && reqVal > dsdActiveWeeklyLimit) {
+      hasError = true;
+      warnMsg = `⚠️ Request (${fmtNum(reqVal)}) tidak boleh melebihi batas stok tersedia (${fmtNum(dsdActiveWeeklyLimit)}) di Dep. Stock Weekly!`;
+      if (hintEl) {
+        hintEl.textContent = `Melebihi batas! Maks: ${fmtNum(dsdActiveWeeklyLimit)}`;
+        hintEl.className = 'text-[10px] font-bold text-rose-600 mt-0.5';
+      }
+    } else if (dsdActiveWeeklyLimit !== null && hintEl) {
+      hintEl.textContent = `Maks: ${fmtNum(dsdActiveWeeklyLimit)} (sesuai stok Available)`;
+      hintEl.className = 'text-[10px] font-semibold text-emerald-700 mt-0.5';
+    }
+
+    if (warnEl) {
+      if (hasError) {
+        warnEl.classList.remove('hidden');
+        warnEl.textContent = warnMsg;
+      } else {
+        warnEl.classList.add('hidden');
+        warnEl.textContent = '';
+      }
+    }
+
+    const canSave = requiredOk && isDirty && !hasError;
+    setDsdSaveEnabled(canSave);
+    return canSave;
+  };
+
+  // =========================================================================
+  // UI SECTION, BULK ADD MODAL & SINGLE EDIT MODAL
+  // =========================================================================
   function injectSection() {
     if (document.getElementById('tab-dep-stock-daily')) return;
     const mainEl = document.querySelector('#appShell main') || document.body;
@@ -76,26 +468,25 @@
     sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]';
     sec.innerHTML = `
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <span class="text-[11px] font-extrabold text-[#2B547E]">📆 Dep. Stock Daily (Cloudflare D1)</span>
+        <span class="text-[11px] font-extrabold text-[#2B547E]">📦 Dep. Stock Daily (Cloudflare D1)</span>
         <div class="flex items-center gap-1.5 flex-wrap">
           <button type="button" onclick="loadDepStockDailyData(true)" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs cursor-pointer">🔍 Inquiry</button>
-          <button type="button" onclick="openDsdModal(null)" class="px-2.5 py-1 bg-[#0284C7] hover:bg-sky-700 text-white border border-sky-700 text-[10px] font-bold rounded-xs cursor-pointer">+ Add Stock</button>
+          <button type="button" onclick="openDsdBulkAddModal()" class="px-2.5 py-1 bg-[#0284C7] hover:bg-sky-700 text-white border border-sky-700 text-[10px] font-bold rounded-xs cursor-pointer">+ Add Daily</button>
           <button type="button" onclick="exportDepStockDailyExcel()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
-          <button type="button" onclick="printDepStockDailyPdf()" class="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Pdf / Print</button>
           <button type="button" onclick="switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
         </div>
       </div>
 
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-x-2 gap-y-1.5 text-[10px] shrink-0">
         <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Amo</label><select id="dsdF_amo" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Region</label><select id="dsdF_region" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Program Name</label><select id="dsdF_program" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Wh</label><select id="dsdF_wh" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Region</label><select id="dsdF_region" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
         <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Start Date</label><input id="dsdF_startDate" type="date" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" /></div>
         <div class="flex items-center gap-1"><label class="w-12 text-right font-semibold shrink-0">Week</label><select id="dsdF_week" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
 
-        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Wh</label><select id="dsdF_wh" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Leader Name</label><select id="dsdF_leader" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Gimmick Name</label><select id="dsdF_gimmick" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Program</label><select id="dsdF_program" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Gimmick</label><select id="dsdF_gimmick" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Leader</label><select id="dsdF_leader" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
         <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">End Date</label><input id="dsdF_endDate" type="date" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" /></div>
         <div class="flex items-center gap-1"><label class="w-12 text-right font-semibold shrink-0">Month</label><select id="dsdF_month" onchange="applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
       </div>
@@ -105,21 +496,33 @@
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
           <span>Dep. Stock Daily</span>
           <span id="dsdCountLabel" class="font-semibold text-slate-600">(0 rows)</span>
-          <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit • Urut: terbaru paling atas</span>
+          <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit / Delete</span>
         </div>
         <div id="dsdKpiWrap" class="flex items-center gap-2 text-[10px] font-bold"></div>
       </div>
 
       <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-        <div id="dsdLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/85 flex items-center justify-center gap-2">
-          <div class="w-6 h-6 rounded-full border-3 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span class="text-[11px] font-bold text-[#2B547E]">Memuat Dep. Stock Daily...</span>
+        <div id="dsdLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/92 backdrop-blur-[2px] flex-col items-center justify-center gap-3 px-4">
+          <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
+          <div class="text-center space-y-0.5">
+            <div id="dsdLoadingTitle" class="text-[12px] font-extrabold text-[#1E3A5F]">Memuat Dep. Stock Daily...</div>
+            <div id="dsdLoadingSub" class="text-[10px] font-semibold text-slate-500">Mohon tunggu, sistem sedang memproses...</div>
+          </div>
+          <div class="w-72 max-w-full space-y-1.5">
+            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold">
+              <span id="dsdLoadingStep" class="text-slate-600">Sinkronisasi D1...</span>
+              <span id="dsdLoadingPct" class="text-[#0284C7]">0%</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden border border-slate-300 shadow-inner">
+              <div id="dsdLoadingBar" class="h-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#10B981] transition-all duration-300 ease-out" style="width:0%;"></div>
+            </div>
+          </div>
         </div>
         <div class="w-full h-full overflow-x-auto overflow-y-auto">
           <table class="w-full table-fixed border-collapse text-[9.5px]">
             <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">
               <tr>
-                <th style="width:32px;" class="border-r border-slate-300 px-1 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1] whitespace-normal leading-tight align-middle">No</th>
+                <th style="width:32px;" class="border-r border-slate-300 px-1 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
                 ${COLUMNS.map(c => `<th style="width:${c.width};" class="border-r border-slate-300 px-1 py-1.5 text-${c.align} whitespace-normal leading-tight align-middle break-words">${esc(c.label)}</th>`).join('')}
               </tr>
             </thead>
@@ -130,35 +533,127 @@
         </div>
       </div>
 
-      <!-- Modal Add / Edit Dep. Stock Daily -->
-      <div id="dsdModal" onclick="closeDsdModal()" class="hidden fixed inset-0 z-[1400] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+      <!-- Modal Bulk Add Daily (Pilih Wh & Region -> Centang Item Available -> Isi Request / Return) -->
+      <div id="dsdBulkModal" onclick="closeDsdBulkAddModal()" class="hidden fixed inset-0 z-[1410] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="w-full max-w-5xl bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+          <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex items-center justify-between shrink-0">
+            <span class="text-[12px] font-extrabold">+ Add Daily — Bulk Checklist (Request / Return)</span>
+            <button type="button" onclick="closeDsdBulkAddModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button>
+          </div>
+          <div class="px-3.5 py-2.5 bg-[#EDF2F7] border-b border-slate-300 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-[10.5px] shrink-0">
+            <div>
+              <label class="block font-bold text-emerald-800 mb-0.5">Date</label>
+              <input id="dsdB_date" type="date" class="w-full px-1.5 py-0.5 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" />
+            </div>
+            <div>
+              <label class="block font-bold text-emerald-800 mb-0.5">Week <span class="text-rose-600">*</span></label>
+              <input id="dsdB_week" type="number" min="1" oninput="refreshDsdBulkTable()" onchange="refreshDsdBulkTable()" class="w-full px-1.5 py-0.5 ${EDITABLE_INPUT_CLS} rounded-xs font-extrabold text-center" />
+            </div>
+            <div>
+              <label class="block font-bold text-emerald-800 mb-0.5">Wh <span class="text-rose-600">*</span></label>
+              <select id="dsdB_wh" onchange="onDsdBulkWhChange()" class="w-full px-1.5 py-0.5 ${EDITABLE_INPUT_CLS} rounded-xs font-bold"><option value="">-- Pilih Wh --</option></select>
+            </div>
+            <div>
+              <label class="block font-bold text-emerald-800 mb-0.5">Region <span class="text-rose-600">*</span></label>
+              <select id="dsdB_region" onchange="onDsdBulkRegionChange()" class="w-full px-1.5 py-0.5 ${EDITABLE_INPUT_CLS} rounded-xs font-bold"><option value="">-- Pilih Region --</option></select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-0.5">Sr Name (Auto)</label>
+              <input id="dsdB_sr_name" type="text" readonly class="w-full px-1.5 py-0.5 ${READONLY_INPUT_CLS} rounded-xs font-semibold" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 mb-0.5">Leader (Auto)</label>
+              <input id="dsdB_leader_name" type="text" readonly class="w-full px-1.5 py-0.5 ${READONLY_INPUT_CLS} rounded-xs font-semibold" />
+            </div>
+          </div>
+          <div class="px-3.5 py-1.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px] shrink-0">
+            <span id="dsdB_info" class="font-semibold text-slate-600">Pilih <b>Wh</b> dan <b>Region</b> untuk menampilkan daftar stok <b>Available</b> dari Dep. Stock Weekly.</span>
+            <button type="button" onclick="switchDsdBulkToManualAdd()" class="px-2.5 py-0.5 bg-white hover:bg-slate-100 text-[#2B547E] border border-slate-300 rounded-xs font-bold cursor-pointer">
+              + Input Manual 1 Item
+            </button>
+          </div>
+          <div class="p-3 bg-[#F8FAFC] flex-1 overflow-auto">
+            <div class="border border-slate-300 rounded-xs bg-white overflow-x-auto">
+              <table class="w-full border-collapse text-[10px]">
+                <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">
+                  <tr>
+                    <th class="w-9 px-2 py-1.5 text-center border-r border-slate-300">
+                      <input id="dsdB_checkAll" type="checkbox" onchange="toggleDsdBulkCheckAll(this.checked)" class="cursor-pointer" title="Centang / Batal semua" />
+                    </th>
+                    <th class="w-9 px-1.5 py-1.5 text-center border-r border-slate-300">No</th>
+                    <th class="px-2 py-1.5 text-left border-r border-slate-300">Program Name</th>
+                    <th class="px-2 py-1.5 text-left border-r border-slate-300">Gimmick Name</th>
+                    <th class="px-2 py-1.5 text-right border-r border-slate-300">Weekly Rem.</th>
+                    <th class="px-2 py-1.5 text-right border-r border-slate-300">Stock Opname</th>
+                    <th class="px-2 py-1.5 text-right border-r border-slate-300">Maks. Req</th>
+                    <th class="w-28 px-2 py-1.5 text-right border-r border-slate-300">Request <span class="text-rose-600">*</span></th>
+                    <th class="w-24 px-2 py-1.5 text-right">Return</th>
+                  </tr>
+                </thead>
+                <tbody id="dsdBulkTableBody" class="divide-y divide-slate-200 text-slate-700">
+                  <tr><td colspan="9" class="py-8 text-center text-slate-400">Silakan pilih <b>Wh</b> dan <b>Region</b> di atas terlebih dahulu.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <span id="dsdBulkSummary" class="text-[10.5px] font-semibold text-slate-600">Pilih Wh &amp; Region lalu centang minimal 1 baris.</span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="closeDsdBulkAddModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
+              <button type="button" id="dsdBulkSaveBtn" disabled onclick="saveDsdBulkSelection()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors">💾 Save</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Edit / Manual Single Dep. Stock Daily -->
+      <div id="dsdModal" onclick="closeDsdModal()" class="hidden fixed inset-0 z-[1420] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
         <div onclick="event.stopPropagation()" class="w-full max-w-2xl bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col">
           <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex items-center justify-between">
             <span id="dsdModalTitle" class="text-[12px] font-extrabold">+ Add Dep. Stock Daily</span>
             <button type="button" onclick="closeDsdModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button>
           </div>
           <div class="p-3.5 bg-[#F8FAFC] space-y-2.5 max-h-[75vh] overflow-y-auto text-[11px]">
-            <div id="dsdRefBanner" class="hidden px-2.5 py-1.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-900 font-semibold text-[10px]"></div>
+            <div id="dsdWeeklyBanner" class="hidden px-2.5 py-1.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-900 font-semibold text-[10px]"></div>
+            <div id="dsdValidationWarning" class="hidden px-2.5 py-1.5 rounded-xs bg-rose-50 border border-rose-300 text-rose-700 font-bold text-[10px]"></div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div><label class="block font-bold text-slate-700 mb-0.5">Date</label><input id="dsdM_date" type="date" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Week</label><input id="dsdM_week" type="number" min="1" onchange="syncDsdWeeklyRef()" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Amo</label><input id="dsdM_amo" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Wh</label><input id="dsdM_wh" list="dsdListWh" onchange="syncDsdWeeklyRef()" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold" /><datalist id="dsdListWh"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Region</label><input id="dsdM_region" list="dsdListReg" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs uppercase font-bold" /><datalist id="dsdListReg"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Sr Name</label><input id="dsdM_sr_name" type="text" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Leader Name</label><input id="dsdM_leader_name" list="dsdListLdr" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dsdListLdr"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Program Name</label><input id="dsdM_program_name" list="dsdListProg" onchange="syncDsdWeeklyRef()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dsdListProg"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Gimmick Name</label><input id="dsdM_gimmick_name" list="dsdListGim" onchange="syncDsdWeeklyRef()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dsdListGim"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Request</label><input id="dsdM_request" type="number" step="any" oninput="recalcDsdModal()" class="w-full px-2 py-1 bg-white border border-sky-400 rounded-xs font-bold" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Realization</label><input id="dsdM_realization" type="number" step="any" oninput="recalcDsdModal()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Return</label><input id="dsdM_return_qty" type="number" step="any" oninput="recalcDsdModal()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Remaining (Auto)</label><input id="dsdM_remaining" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Gap (Auto) / Status</label><div class="flex items-center gap-2"><input id="dsdM_gap" type="number" readonly class="w-20 px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs" /><span id="dsdM_statusBadge">-</span></div></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Date</label><input id="dsdM_date" type="date" oninput="validateDsdModalState()" onchange="validateDsdModalState()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" /></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Week <span class="text-rose-600">*</span></label><input id="dsdM_week" type="number" min="1" oninput="onDsdWeekOrWhRefreshPrograms(true)" onchange="onDsdWeekOrWhRefreshPrograms(true)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold" /></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Amo</label><input id="dsdM_amo" type="text" oninput="validateDsdModalState()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" /></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Wh <span class="text-rose-600">*</span></label><select id="dsdM_wh" onchange="onDsdWhChange(false)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold"><option value="">-- Pilih Wh --</option></select></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Region <span class="text-rose-600">*</span></label><select id="dsdM_region" onchange="onDsdRegionChange()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold"><option value="">-- Pilih Region --</option></select></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Sr Name (Auto User Mgmt)</label><input id="dsdM_sr_name" type="text" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs font-semibold" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Leader Name (Auto User Mgmt)</label><input id="dsdM_leader_name" type="text" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs font-semibold" /></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Program Name <span class="text-rose-600">*</span></label><select id="dsdM_program_name" onchange="onDsdProgramChange(false)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold"><option value="">-- Pilih Program (Available) --</option></select></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Gimmick Name <span class="text-rose-600">*</span></label><select id="dsdM_gimmick_name" onchange="onDsdGimmickChange()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold"><option value="">-- Pilih Gimmick (Available) --</option></select></div>
+              <div>
+                <label class="block font-bold text-emerald-800 mb-0.5">Request <span class="text-rose-600">*</span></label>
+                <input id="dsdM_request" type="number" min="0" step="any" oninput="recalcDsdModal(); validateDsdModalState();" onchange="recalcDsdModal(); validateDsdModalState();" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-extrabold" />
+                <div id="dsdM_reqHint" class="text-[10px] font-semibold text-emerald-700 mt-0.5"></div>
+              </div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Realization (Auto)</label><input id="dsdM_realization" type="number" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs" /></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Return (Manual)</label><input id="dsdM_return_qty" type="number" min="0" step="any" oninput="recalcDsdModal(); validateDsdModalState();" onchange="recalcDsdModal(); validateDsdModalState();" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-extrabold" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Remaining (Auto)</label><input id="dsdM_remaining" type="number" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs" /></div>
+              <div>
+                <label class="block font-bold text-slate-600 mb-0.5">Gap (Auto) / Status</label>
+                <div class="flex items-center gap-2">
+                  <input id="dsdM_gap" type="number" readonly class="w-28 px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs" />
+                  <span id="dsdM_statusBadge">${badgeHtml('Balance', 'status')}</span>
+                </div>
+              </div>
             </div>
           </div>
-          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-end gap-2">
-            <button type="button" onclick="closeDsdModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Batal</button>
-            <button type="button" id="dsdSaveBtn" onclick="saveDsdForm()" class="px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer">💾 Simpan</button>
+          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2.5 text-[10px] font-semibold text-slate-600">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-100 border border-emerald-500"></span>Dapat diedit</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-slate-200 border border-slate-400"></span>Otomatis</span>
+              <span><span class="text-rose-600 font-bold">*</span> Wajib diisi &amp; ada perubahan</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" id="dsdDeleteBtn" onclick="deleteDsdRow()" class="hidden px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors">🗑️ Delete</button>
+              <button type="button" onclick="closeDsdModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
+              <button type="button" id="dsdSaveBtn" disabled onclick="saveDsdForm()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors">💾 Save</button>
+            </div>
           </div>
         </div>
       </div>
@@ -166,61 +661,383 @@
     mainEl.appendChild(sec);
   }
 
-  window.syncDsdWeeklyRef = function () {
-    const wh = String(document.getElementById('dsdM_wh')?.value || '').trim().toUpperCase();
-    const wk = String(document.getElementById('dsdM_week')?.value || '').trim();
-    const prog = String(document.getElementById('dsdM_program_name')?.value || '').trim().toUpperCase();
-    const gim = String(document.getElementById('dsdM_gimmick_name')?.value || '').trim().toUpperCase();
-    const banner = document.getElementById('dsdRefBanner');
-    const match = dsdWeeklyRef.find(r =>
-      String(r.wh || '').trim().toUpperCase() === wh &&
-      String(r.week || '').trim() === wk &&
-      String(r.program_name || '').trim().toUpperCase() === prog &&
-      String(r.gimmick_name || '').trim().toUpperCase() === gim
-    );
-    if (match && banner) {
-      banner.classList.remove('hidden');
-      banner.innerHTML = `📌 Referensi Dep. Stock Weekly (Week ${esc(match.week)}): Open Stock <b>${fmtNum(match.open_stock)}</b> | Weekly Request <b>${fmtNum(match.weekly_request)}</b> | <b>Weekly Remaining: ${fmtNum(match.weekly_remaining)}</b>`;
-      if (!dsdEditingId && !document.getElementById('dsdM_amo').value) {
-        document.getElementById('dsdM_amo').value = match.amo || 'Banjarmasin';
+  // =========================================================================
+  // BULK ADD DAILY MODAL (PILIH WH & REGION -> CENTANG -> REQUEST / RETURN)
+  // =========================================================================
+  async function refreshDsdReferences() {
+    try {
+      const [oResp, wResp] = await Promise.all([
+        fetch(`${ORG_API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`${WEEKLY_API_URL}?_t=${Date.now()}`, { cache: 'no-store' })
+      ]);
+      if (oResp.ok) {
+        const oJson = await oResp.json();
+        if (Array.isArray(oJson.users)) dsdOrgUsers = oJson.users;
       }
-    } else if (banner) {
-      banner.classList.add('hidden');
+      if (wResp.ok) {
+        const wJson = await wResp.json();
+        if (Array.isArray(wJson.rows)) dsdWeeklyRows = wJson.rows;
+      }
+    } catch (_) {}
+  }
+
+  window.openDsdBulkAddModal = async function () {
+    const dtEl = document.getElementById('dsdB_date');
+    const wkEl = document.getElementById('dsdB_week');
+    const srEl = document.getElementById('dsdB_sr_name');
+    const ldEl = document.getElementById('dsdB_leader_name');
+    if (dtEl) dtEl.value = new Date().toISOString().slice(0, 10);
+    if (wkEl) wkEl.value = getCurrentWeekNumber();
+    if (srEl) srEl.value = '';
+    if (ldEl) ldEl.value = '';
+
+    const tbody = document.getElementById('dsdBulkTableBody');
+    if (tbody) tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">Menyinkronkan referensi User Management &amp; Dep. Stock Weekly...</td></tr>`;
+
+    const m = document.getElementById('dsdBulkModal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+
+    await refreshDsdReferences();
+
+    const whList = Array.from(
+      new Set([
+        ...dsdOrgUsers.map(u => String(u.wh || '').trim()),
+        ...dsdWeeklyRows.map(w => String(w.wh || '').trim())
+      ].filter(Boolean))
+    ).sort();
+
+    const whSel = document.getElementById('dsdB_wh');
+    if (whSel) {
+      whSel.innerHTML = `<option value="">-- Pilih Wh --</option>` +
+        whList.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('');
+      whSel.value = '';
     }
-    window.recalcDsdModal();
+
+    const regSel = document.getElementById('dsdB_region');
+    if (regSel) {
+      regSel.innerHTML = `<option value="">-- Pilih Region --</option>`;
+      regSel.value = '';
+    }
+
+    dsdBulkCandidates = [];
+    window.refreshDsdBulkTable();
   };
 
-  window.recalcDsdModal = function () {
-    const req = Number(document.getElementById('dsdM_request')?.value || 0);
-    const real = Number(document.getElementById('dsdM_realization')?.value || 0);
-    const ret = Number(document.getElementById('dsdM_return_qty')?.value || 0);
-    const rem = req - real - ret;
-    const gap = req - (real + rem + ret);
-    document.getElementById('dsdM_remaining').value = rem;
-    document.getElementById('dsdM_gap').value = gap;
-    const sb = document.getElementById('dsdM_statusBadge');
-    if (sb) sb.innerHTML = badgeHtml(gap === 0 ? 'Balance' : 'Unbalance');
+  window.closeDsdBulkAddModal = function () {
+    const m = document.getElementById('dsdBulkModal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
   };
 
-  window.openDsdModal = function (id) {
+  window.switchDsdBulkToManualAdd = function () {
+    window.closeDsdBulkAddModal();
+    window.openDsdModal(null);
+  };
+
+  window.onDsdBulkWhChange = function () {
+    const whVal = normKey(document.getElementById('dsdB_wh')?.value);
+    const regSel = document.getElementById('dsdB_region');
+    const srEl = document.getElementById('dsdB_sr_name');
+    const ldEl = document.getElementById('dsdB_leader_name');
+
+    if (srEl) srEl.value = '';
+    if (ldEl) ldEl.value = '';
+
+    if (regSel) {
+      const regionsInWh = Array.from(
+        new Set(
+          dsdOrgUsers
+            .filter(u => !whVal || normKey(u.wh) === whVal)
+            .map(u => String(u.region || '').trim().toUpperCase())
+            .filter(Boolean)
+        )
+      ).sort();
+      regSel.innerHTML = `<option value="">-- Pilih Region --</option>` +
+        regionsInWh.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+      regSel.value = '';
+    }
+
+    window.refreshDsdBulkTable();
+  };
+
+  window.onDsdBulkRegionChange = function () {
+    const whVal = normKey(document.getElementById('dsdB_wh')?.value);
+    const regVal = normKey(document.getElementById('dsdB_region')?.value);
+    const srEl = document.getElementById('dsdB_sr_name');
+    const ldEl = document.getElementById('dsdB_leader_name');
+
+    const user = regVal
+      ? (dsdOrgUsers.find(u => normKey(u.region) === regVal && (!whVal || normKey(u.wh) === whVal)) ||
+         dsdOrgUsers.find(u => normKey(u.region) === regVal))
+      : null;
+
+    if (srEl) srEl.value = user ? (user.name_sr || user.name || '') : '';
+    if (ldEl) ldEl.value = user ? (user.leader || '') : '';
+
+    window.refreshDsdBulkTable();
+  };
+
+  window.refreshDsdBulkTable = function () {
+    const whVal = String(document.getElementById('dsdB_wh')?.value || '').trim();
+    const regVal = String(document.getElementById('dsdB_region')?.value || '').trim().toUpperCase();
+    const wkVal = String(document.getElementById('dsdB_week')?.value || '').trim();
+    const infoEl = document.getElementById('dsdB_info');
+    const chkAll = document.getElementById('dsdB_checkAll');
+    const tbody = document.getElementById('dsdBulkTableBody');
+
+    if (chkAll) chkAll.checked = false;
+
+    if (!whVal || !regVal || !wkVal || Number(wkVal) <= 0) {
+      dsdBulkCandidates = [];
+      if (infoEl) infoEl.innerHTML = `Pilih <b>Wh</b> dan <b>Region</b> untuk menampilkan daftar stok <b>Available</b> dari Dep. Stock Weekly.`;
+      if (tbody) tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">Silakan pilih <b>Week</b>, <b>Wh</b>, dan <b>Region</b> di atas terlebih dahulu.</td></tr>`;
+      window.updateDsdBulkSummary();
+      return;
+    }
+
+    const existingKeys = new Set(
+      dsdRows
+        .filter(r => normKey(r.region) === normKey(regVal) && String(Number(String(r.week || '').trim()) || '') === String(Number(wkVal) || ''))
+        .map(r => makeUniqueKey(r.region, r.week, r.program_name, r.gimmick_name))
+    );
+
+    const availRows = getAvailableWeeklyFor(whVal, wkVal);
+    dsdBulkCandidates = [];
+
+    for (const w of availRows) {
+      const uKey = makeUniqueKey(regVal, wkVal, w.program_name, w.gimmick_name);
+      if (existingKeys.has(uKey)) continue;
+
+      const weeklyRem = Number(w.weekly_remaining) || 0;
+      const stockOpname = Number(w.stock_opname) || 0;
+      const maxAvail = getMaxAvailFromWeekly(w);
+
+      dsdBulkCandidates.push({
+        amo: String(w.amo || 'Banjarmasin').trim(),
+        wh: whVal,
+        program_name: String(w.program_name || '').trim(),
+        gimmick_name: String(w.gimmick_name || '').trim(),
+        weekly_remaining: weeklyRem,
+        stock_opname: stockOpname,
+        max_request: maxAvail,
+        request: 0,
+        return_qty: 0,
+        checked: false
+      });
+    }
+
+    dsdBulkCandidates.sort((a, b) => {
+      const pCmp = a.program_name.localeCompare(b.program_name, 'id', { sensitivity: 'base' });
+      return pCmp !== 0 ? pCmp : a.gimmick_name.localeCompare(b.gimmick_name, 'id', { sensitivity: 'base' });
+    });
+
+    if (infoEl) {
+      infoEl.innerHTML = `Wh: <b>${esc(whVal)}</b> | Region: <b>${esc(regVal)}</b> | Week: <b>${esc(wkVal)}</b> — ditemukan <b>${dsdBulkCandidates.length}</b> item <b>Available</b> yang belum diinput.`;
+    }
+
+    if (!tbody) return;
+    if (!dsdBulkCandidates.length) {
+      tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-500">Tidak ada item <b>Available</b> tersisa di Dep. Stock Weekly untuk <b>${esc(whVal)}</b> Week <b>${esc(wkVal)}</b> (atau semua sudah tercatat di Region <b>${esc(regVal)}</b>).</td></tr>`;
+      window.updateDsdBulkSummary();
+      return;
+    }
+
+    tbody.innerHTML = dsdBulkCandidates.map((item, idx) => `
+      <tr class="${idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/70">
+        <td class="px-2 py-1 text-center border-r border-slate-200">
+          <input type="checkbox" class="dsdB_rowChk cursor-pointer" data-idx="${idx}" onchange="onDsdBulkRowCheck(${idx}, this.checked)" />
+        </td>
+        <td class="px-1.5 py-1 text-center border-r border-slate-200 font-bold text-slate-500">${idx + 1}</td>
+        <td class="px-2 py-1 border-r border-slate-200 font-semibold">${esc(item.program_name)}</td>
+        <td class="px-2 py-1 border-r border-slate-200">${esc(item.gimmick_name)}</td>
+        <td class="px-2 py-1 text-right border-r border-slate-200 font-semibold text-slate-600">${fmtNum(item.weekly_remaining)}</td>
+        <td class="px-2 py-1 text-right border-r border-slate-200 font-semibold text-slate-600">${fmtNum(item.stock_opname)}</td>
+        <td class="px-2 py-1 text-right border-r border-slate-200 font-extrabold text-emerald-700">${fmtNum(item.max_request)}</td>
+        <td class="px-1.5 py-1 text-right border-r border-slate-200">
+          <input type="number" min="0" max="${item.max_request}" step="any" value="0"
+            oninput="onDsdBulkQtyChange(${idx}, 'request', this.value)"
+            id="dsdB_req_${idx}"
+            class="w-full px-1.5 py-0.5 text-right ${EDITABLE_INPUT_CLS} rounded-xs font-extrabold" />
+        </td>
+        <td class="px-1.5 py-1 text-right">
+          <input type="number" min="0" step="any" value="0"
+            oninput="onDsdBulkQtyChange(${idx}, 'return_qty', this.value)"
+            class="w-full px-1.5 py-0.5 text-right ${EDITABLE_INPUT_CLS} rounded-xs font-bold" />
+        </td>
+      </tr>
+    `).join('');
+
+    window.updateDsdBulkSummary();
+  };
+
+  window.onDsdBulkRowCheck = function (idx, checked) {
+    if (dsdBulkCandidates[idx]) dsdBulkCandidates[idx].checked = Boolean(checked);
+    const allChecked = dsdBulkCandidates.length > 0 && dsdBulkCandidates.every(x => x.checked);
+    const chkAll = document.getElementById('dsdB_checkAll');
+    if (chkAll) chkAll.checked = allChecked;
+    window.updateDsdBulkSummary();
+  };
+
+  window.toggleDsdBulkCheckAll = function (checked) {
+    dsdBulkCandidates.forEach(item => { item.checked = Boolean(checked); });
+    document.querySelectorAll('.dsdB_rowChk').forEach(el => { el.checked = Boolean(checked); });
+    window.updateDsdBulkSummary();
+  };
+
+  window.onDsdBulkQtyChange = function (idx, field, rawVal) {
+    const val = Number(rawVal) || 0;
+    const item = dsdBulkCandidates[idx];
+    if (!item) return;
+
+    item[field] = val;
+    if (!item.checked) {
+      item.checked = true;
+      const chk = document.querySelector(`.dsdB_rowChk[data-idx="${idx}"]`);
+      if (chk) chk.checked = true;
+    }
+
+    if (field === 'request') {
+      const inp = document.getElementById(`dsdB_req_${idx}`);
+      if (inp) {
+        const over = val > item.max_request;
+        inp.classList.toggle('border-rose-600', over);
+        inp.classList.toggle('bg-rose-50', over);
+        inp.classList.toggle('text-rose-700', over);
+      }
+    }
+
+    window.updateDsdBulkSummary();
+  };
+
+  window.updateDsdBulkSummary = function () {
+    const selected = dsdBulkCandidates.filter(x => x.checked);
+    const overItems = selected.filter(x => (Number(x.request) || 0) > x.max_request);
+    const totalReq = selected.reduce((a, b) => a + (Number(b.request) || 0), 0);
+    const totalRet = selected.reduce((a, b) => a + (Number(b.return_qty) || 0), 0);
+    const sumEl = document.getElementById('dsdBulkSummary');
+
+    if (overItems.length > 0) {
+      if (sumEl) sumEl.innerHTML = `<span class="text-rose-600 font-bold">⚠️ ${overItems.length} item melebihi batas Maks. Request! Harap sesuaikan angka Request.</span>`;
+      setDsdBulkSaveEnabled(false, selected.length);
+      return;
+    }
+
+    if (selected.length > 0) {
+      if (sumEl) sumEl.innerHTML = `Dipilih: <b>${selected.length}</b> item | Total Request: <b>${fmtNum(totalReq)}</b> | Total Return: <b>${fmtNum(totalRet)}</b>`;
+      setDsdBulkSaveEnabled(true, selected.length);
+    } else {
+      if (sumEl) sumEl.textContent = 'Centang minimal 1 baris untuk mengaktifkan tombol Save.';
+      setDsdBulkSaveEnabled(false, 0);
+    }
+  };
+
+  window.saveDsdBulkSelection = async function () {
+    const dt = String(document.getElementById('dsdB_date')?.value || new Date().toISOString().slice(0, 10)).trim();
+    const wk = String(document.getElementById('dsdB_week')?.value || '').trim();
+    const wh = String(document.getElementById('dsdB_wh')?.value || '').trim();
+    const reg = String(document.getElementById('dsdB_region')?.value || '').trim().toUpperCase();
+    const srName = String(document.getElementById('dsdB_sr_name')?.value || '').trim();
+    const leaderName = String(document.getElementById('dsdB_leader_name')?.value || '').trim();
+    const selected = dsdBulkCandidates.filter(x => x.checked).map(x => ({ ...x }));
+
+    if (!wh || !reg || !wk || selected.length === 0) return;
+    if (selected.some(x => (Number(x.request) || 0) > x.max_request)) return;
+
+    // 1. Langsung tutup modal & kosongkan tabel dengan progress bar
+    setDsdBulkSaveEnabled(false, 0);
+    window.closeDsdBulkAddModal();
+    blankAndShowDsdLoading(`Menyimpan ${selected.length} item & memuat data terbaru...`, 'Mengirim ke Cloudflare D1 & menyinkronkan stok...');
+
+    let saved = 0;
+    let skipped = 0;
+    const errors = [];
+
+    try {
+      for (const item of selected) {
+        const idxNow = saved + skipped + 1;
+        const pctNow = Math.round(10 + ((idxNow - 1) / selected.length) * 60);
+        setDsdOverlayState(true, `Menyimpan ${idxNow} / ${selected.length} item...`, pctNow, 'Mengirim ke Cloudflare D1 & menyinkronkan stok...');
+
+        const payload = {
+          date: dt,
+          week: wk,
+          amo: item.amo || 'Banjarmasin',
+          wh,
+          region: reg,
+          sr_name: srName,
+          leader_name: leaderName,
+          program_name: item.program_name,
+          gimmick_name: item.gimmick_name,
+          request: Number(item.request) || 0,
+          realization: 0,
+          return_qty: Number(item.return_qty) || 0
+        };
+
+        try {
+          const resp = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${SYNC_TOKEN}` },
+            body: JSON.stringify(payload)
+          });
+          let res = null;
+          try { res = await resp.json(); } catch (_) { res = {}; }
+
+          if (resp.status === 409) {
+            skipped++;
+          } else if (!resp.ok || !res?.success) {
+            errors.push(`${item.program_name}: ${res?.message || resp.status}`);
+          } else {
+            saved++;
+          }
+        } catch (err) {
+          errors.push(`${item.program_name}: ${err.message}`);
+        }
+      }
+    } finally {
+      setDsdOverlayState(true, 'Memuat data terbaru Dep. Stock Daily...', 78, 'Mengambil pembaruan tabel dari Cloudflare D1...');
+      animateDsdProgressTo(95);
+      await window.loadDepStockDailyData(false);
+
+      window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { week: wk, saved } }));
+      if (typeof showToast === 'function') {
+        if (errors.length > 0) showToast(`Tersimpan ${saved}, dilewati ${skipped}, gagal ${errors.length}.`, 'warning');
+        else if (saved > 0) showToast(`Berhasil menambahkan ${saved} item ke Dep. Stock Daily & tersinkron!`, 'success');
+        else if (skipped > 0) showToast(`${skipped} item sudah tercatat sebelumnya. Tabel diperbarui.`, 'info');
+      }
+    }
+  };
+
+  // =========================================================================
+  // SINGLE EDIT / MANUAL ADD / DELETE MODAL
+  // =========================================================================
+  window.openDsdModal = async function (id) {
     dsdEditingId = id || null;
     const row = dsdEditingId ? dsdRows.find(r => Number(r.id) === Number(dsdEditingId)) : null;
-    document.getElementById('dsdModalTitle').textContent = row ? `✏️ Edit Dep. Stock Daily #${row.id}` : '+ Add Dep. Stock Daily';
+    document.getElementById('dsdModalTitle').textContent = row ? `✏️ Edit Dep. Stock Daily #${row.id}` : '+ Add Manual Dep. Stock Daily';
 
-    const fillList = (idEl, arr) => {
-      const dl = document.getElementById(idEl);
-      if (!dl) return;
-      dl.innerHTML = Array.from(new Set(arr.filter(Boolean))).sort().map(v => `<option value="${esc(v)}"></option>`).join('');
-    };
-    fillList('dsdListWh', dsdWeeklyRef.map(r => r.wh));
-    fillList('dsdListProg', dsdWeeklyRef.map(r => r.program_name));
-    fillList('dsdListGim', dsdWeeklyRef.map(r => r.gimmick_name));
-    fillList('dsdListReg', dsdRows.map(r => r.region));
-    fillList('dsdListLdr', dsdRows.map(r => r.leader_name));
+    const delBtn = document.getElementById('dsdDeleteBtn');
+    if (delBtn) {
+      delBtn.classList.toggle('hidden', !row);
+      delBtn.disabled = false;
+    }
+
+    await refreshDsdReferences();
+
+    const whList = Array.from(
+      new Set([
+        ...dsdOrgUsers.map(u => String(u.wh || '').trim()),
+        ...dsdWeeklyRows.map(w => String(w.wh || '').trim())
+      ].filter(Boolean))
+    ).sort();
+
+    const whSel = document.getElementById('dsdM_wh');
+    if (whSel) {
+      whSel.innerHTML = `<option value="">-- Pilih Wh --</option>` +
+        whList.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('');
+    }
 
     const def = row || {
       date: new Date().toISOString().slice(0, 10),
-      week: Math.max(1, ...dsdWeeklyRef.map(x => Number(x.week) || 0)),
+      week: getCurrentWeekNumber(),
       amo: 'Banjarmasin',
       wh: '',
       region: '',
@@ -232,30 +1049,100 @@
       realization: 0,
       return_qty: 0
     };
+
     document.getElementById('dsdM_date').value = normDate(def.date);
     document.getElementById('dsdM_week').value = def.week ?? '';
     document.getElementById('dsdM_amo').value = def.amo ?? '';
     document.getElementById('dsdM_wh').value = def.wh ?? '';
-    document.getElementById('dsdM_region').value = def.region ?? '';
-    document.getElementById('dsdM_sr_name').value = def.sr_name ?? '';
-    document.getElementById('dsdM_leader_name').value = def.leader_name ?? '';
-    document.getElementById('dsdM_program_name').value = def.program_name ?? '';
-    document.getElementById('dsdM_gimmick_name').value = def.gimmick_name ?? '';
     document.getElementById('dsdM_request').value = def.request ?? 0;
     document.getElementById('dsdM_realization').value = def.realization ?? 0;
     document.getElementById('dsdM_return_qty').value = def.return_qty ?? 0;
-    window.syncDsdWeeklyRef();
+
+    window.onDsdWhChange(Boolean(row));
+    if (row) {
+      const regSel = document.getElementById('dsdM_region');
+      if (regSel && row.region) regSel.value = String(row.region).trim().toUpperCase();
+      window.onDsdRegionChange();
+
+      const progSel = document.getElementById('dsdM_program_name');
+      if (progSel && row.program_name) progSel.value = String(row.program_name).trim();
+      window.onDsdProgramChange(true);
+
+      const gimSel = document.getElementById('dsdM_gimmick_name');
+      if (gimSel && row.gimmick_name) gimSel.value = String(row.gimmick_name).trim();
+      window.onDsdGimmickChange();
+    }
+
+    window.recalcDsdModal();
+    dsdInitialSnapshot = getDsdFormSnapshot();
+    setDsdSaveEnabled(false);
 
     const m = document.getElementById('dsdModal');
     if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
   };
 
   window.closeDsdModal = function () {
+    dsdInitialSnapshot = '';
+    dsdEditingId = null;
+    dsdActiveWeeklyLimit = null;
+    setDsdSaveEnabled(false);
+    const delBtn = document.getElementById('dsdDeleteBtn');
+    if (delBtn) delBtn.classList.add('hidden');
     const m = document.getElementById('dsdModal');
     if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
   };
 
+  window.deleteDsdRow = async function () {
+    if (!dsdEditingId) return;
+    const row = dsdRows.find(r => Number(r.id) === Number(dsdEditingId));
+    const label = row
+      ? `${row.region} | Week ${row.week} | ${row.program_name} | ${row.gimmick_name}`
+      : `#${dsdEditingId}`;
+
+    if (!window.confirm(`Hapus data ini?\n\n${label}\n\nData yang dihapus dapat diinput ulang melalui + Add Daily.`)) {
+      return;
+    }
+
+    const targetId = dsdEditingId;
+    let errorMsg = '';
+
+    // 1. Langsung tutup modal & kosongkan tabel dengan progress bar
+    window.closeDsdModal();
+    blankAndShowDsdLoading(`Menghapus data #${targetId} & memuat data terbaru...`, 'Menghapus dari Cloudflare D1 & menyinkronkan stok...');
+
+    try {
+      const resp = await fetch(`${API_URL}/${targetId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${SYNC_TOKEN}` }
+      });
+      let res = null;
+      try { res = await resp.json(); } catch (_) { res = {}; }
+      if (!resp.ok || !res?.success) {
+        errorMsg = res?.message || `HTTP ${resp.status}`;
+      }
+    } catch (err) {
+      errorMsg = err.message;
+    } finally {
+      setDsdOverlayState(true, 'Memuat data terbaru Dep. Stock Daily...', Math.max(dsdCurrentPct, 75), 'Mengambil pembaruan tabel dari Cloudflare D1...');
+      animateDsdProgressTo(95);
+      await window.loadDepStockDailyData(false);
+
+      window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { deletedId: targetId } }));
+      if (typeof showToast === 'function') {
+        if (errorMsg) showToast('Gagal menghapus: ' + errorMsg, 'error');
+        else showToast(`Data #${targetId} berhasil dihapus & tabel tersinkron!`, 'success');
+      }
+    }
+  };
+
   window.saveDsdForm = async function () {
+    if (!window.validateDsdModalState()) {
+      if (typeof showToast === 'function') {
+        showToast('Pastikan data wajib terisi, ada perubahan, tidak duplikat, dan Request tidak melebihi batas stok.', 'warning');
+      }
+      return;
+    }
+
     const payload = {
       date: document.getElementById('dsdM_date').value,
       week: document.getElementById('dsdM_week').value,
@@ -270,53 +1157,93 @@
       realization: Number(document.getElementById('dsdM_realization').value || 0),
       return_qty: Number(document.getElementById('dsdM_return_qty').value || 0)
     };
-    const btn = document.getElementById('dsdSaveBtn');
-    if (btn) btn.disabled = true;
+
+    const targetId = dsdEditingId;
+    const wasEdit = Boolean(targetId);
+    let errorMsg = '';
+
+    // 1. Langsung tutup modal & kosongkan tabel dengan progress bar
+    window.closeDsdModal();
+    blankAndShowDsdLoading(
+      wasEdit ? 'Menyimpan perubahan & memuat data terbaru...' : 'Menambahkan data & memuat data terbaru...',
+      'Mengirim ke Cloudflare D1 & menyinkronkan stok...'
+    );
+
     try {
-      const resp = await fetch(dsdEditingId ? `${API_URL}/${dsdEditingId}` : API_URL, {
-        method: dsdEditingId ? 'PUT' : 'POST',
+      const resp = await fetch(wasEdit ? `${API_URL}/${targetId}` : API_URL, {
+        method: wasEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${SYNC_TOKEN}` },
         body: JSON.stringify(payload)
       });
-      const res = await resp.json();
-      if (!resp.ok || !res.success) throw new Error(res.message || `HTTP ${resp.status}`);
-      window.closeDsdModal();
-      if (typeof showToast === 'function') showToast(dsdEditingId ? 'Daily diperbarui, Weekly & Reservation tersinkron!' : 'Daily ditambahkan, Weekly & Reservation tersinkron!', 'success');
-      await window.loadDepStockDailyData(false);
+      let res = null;
+      try { res = await resp.json(); } catch (_) { res = {}; }
+      if (!resp.ok || !res?.success) {
+        errorMsg = res?.message || `HTTP ${resp.status}`;
+      }
     } catch (err) {
-      if (typeof showToast === 'function') showToast(err.message, 'error');
+      errorMsg = err.message;
     } finally {
-      if (btn) btn.disabled = false;
+      setDsdOverlayState(true, 'Memuat data terbaru Dep. Stock Daily...', Math.max(dsdCurrentPct, 75), 'Mengambil pembaruan tabel dari Cloudflare D1...');
+      animateDsdProgressTo(95);
+      await window.loadDepStockDailyData(false);
+
+      window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { week: payload.week } }));
+      if (typeof showToast === 'function') {
+        if (errorMsg) showToast('Gagal menyimpan: ' + errorMsg, 'error');
+        else showToast(wasEdit ? 'Dep. Stock Daily diperbarui & tersinkron!' : 'Dep. Stock Daily ditambahkan & tersinkron!', 'success');
+      }
     }
   };
 
+  function populateSelect(id, values, mode = 'asc') {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const prev = sel.value || 'ALL';
+    const uniq = Array.from(new Set(values.map(x => String(x || '').trim()).filter(Boolean)));
+    if (mode === 'num') uniq.sort((a, b) => (Number(a) || 0) - (Number(b) || 0));
+    else if (mode === 'desc') uniq.sort((a, b) => b.localeCompare(a));
+    else uniq.sort((a, b) => a.localeCompare(b));
+    sel.innerHTML = '<option value="ALL">ALL</option>' + uniq.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    if (uniq.includes(prev)) sel.value = prev;
+  }
+
   window.loadDepStockDailyData = async function (showNotif = false) {
-    const ov = document.getElementById('dsdLoadingOverlay');
-    if (ov) ov.classList.remove('hidden');
+    setDsdOverlayState(true, 'Memuat Dep. Stock Daily...', Math.max(dsdCurrentPct, 25), 'Menarik data Daily, Weekly & User Management...');
+    animateDsdProgressTo(92);
     try {
-      const [dResp, wResp] = await Promise.all([
+      const [dResp, wResp, oResp] = await Promise.all([
         fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
-        fetch(`${WEEKLY_API_URL}?_t=${Date.now()}`, { cache: 'no-store' })
+        fetch(`${WEEKLY_API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`${ORG_API_URL}?_t=${Date.now()}`, { cache: 'no-store' })
       ]);
       const dJson = await dResp.json();
       const wJson = wResp.ok ? await wResp.json() : { rows: [] };
+      const oJson = oResp.ok ? await oResp.json() : { users: [] };
+
       dsdRows = Array.isArray(dJson.rows) ? dJson.rows : [];
-      dsdWeeklyRef = Array.isArray(wJson.rows) ? wJson.rows : [];
+      dsdWeeklyRows = Array.isArray(wJson.rows) ? wJson.rows : [];
+      dsdOrgUsers = Array.isArray(oJson.users) ? oJson.users : [];
 
       populateSelect('dsdF_amo', dsdRows.map(r => r.amo));
       populateSelect('dsdF_wh', dsdRows.map(r => r.wh));
       populateSelect('dsdF_region', dsdRows.map(r => r.region));
-      populateSelect('dsdF_leader', dsdRows.map(r => r.leader_name));
       populateSelect('dsdF_program', dsdRows.map(r => r.program_name));
       populateSelect('dsdF_gimmick', dsdRows.map(r => r.gimmick_name));
+      populateSelect('dsdF_leader', dsdRows.map(r => r.leader_name));
       populateSelect('dsdF_week', dsdRows.map(r => r.week), 'num');
       populateSelect('dsdF_month', dsdRows.map(r => (r.ym || normDate(r.date).slice(0, 7))), 'desc');
+
       window.applyDepStockDailyFilters();
-      if (showNotif && typeof showToast === 'function') showToast(`Berhasil memuat ${dsdRows.length.toLocaleString('id-ID')} baris Dep. Stock Daily.`, 'success');
+      if (showNotif && typeof showToast === 'function') {
+        showToast(`Berhasil memuat ${dsdRows.length.toLocaleString('id-ID')} baris Dep. Stock Daily.`, 'success');
+      }
     } catch (err) {
       if (typeof showToast === 'function') showToast('Error Daily: ' + err.message, 'error');
     } finally {
-      if (ov) ov.classList.add('hidden');
+      stopDsdProgressTimer();
+      setDsdOverlayState(true, 'Data siap ditampilkan!', 100, 'Sinkronisasi selesai.');
+      await new Promise(r => setTimeout(r, 180));
+      setDsdOverlayState(false);
     }
   };
 
@@ -324,9 +1251,9 @@
     const amo = document.getElementById('dsdF_amo')?.value || 'ALL';
     const wh = document.getElementById('dsdF_wh')?.value || 'ALL';
     const reg = document.getElementById('dsdF_region')?.value || 'ALL';
-    const ldr = document.getElementById('dsdF_leader')?.value || 'ALL';
     const prog = document.getElementById('dsdF_program')?.value || 'ALL';
     const gim = document.getElementById('dsdF_gimmick')?.value || 'ALL';
+    const leader = document.getElementById('dsdF_leader')?.value || 'ALL';
     const wk = document.getElementById('dsdF_week')?.value || 'ALL';
     const mo = document.getElementById('dsdF_month')?.value || 'ALL';
     const startD = (document.getElementById('dsdF_startDate')?.value || '').trim();
@@ -338,20 +1265,20 @@
       if (amo !== 'ALL' && String(r.amo || '') !== amo) return false;
       if (wh !== 'ALL' && String(r.wh || '') !== wh) return false;
       if (reg !== 'ALL' && String(r.region || '') !== reg) return false;
-      if (ldr !== 'ALL' && String(r.leader_name || '') !== ldr) return false;
       if (prog !== 'ALL' && String(r.program_name || '') !== prog) return false;
       if (gim !== 'ALL' && String(r.gimmick_name || '') !== gim) return false;
+      if (leader !== 'ALL' && String(r.leader_name || '') !== leader) return false;
       if (wk !== 'ALL' && String(r.week || '') !== wk) return false;
       if (mo !== 'ALL' && ym !== mo) return false;
       if (startD && dt < startD) return false;
       if (endD && dt > endD) return false;
       return true;
     }).sort((a, b) => {
-      const cmp = normDate(b.date).localeCompare(normDate(a.date));
-      if (cmp !== 0) return cmp;
-      const wCmp = (Number(a.week) || 0) - (Number(b.week) || 0);
-      if (wCmp !== 0) return wCmp;
-      return (Number(b.id) || 0) - (Number(a.id) || 0);
+      const wkDiff = (Number(b.week) || 0) - (Number(a.week) || 0);
+      if (wkDiff !== 0) return wkDiff;
+      const whCmp = String(a.wh || '').localeCompare(String(b.wh || ''), 'id', { sensitivity: 'base' });
+      if (whCmp !== 0) return whCmp;
+      return String(a.region || '').localeCompare(String(b.region || ''), 'id', { sensitivity: 'base' });
     });
 
     const cnt = document.getElementById('dsdCountLabel');
@@ -376,17 +1303,28 @@
       return;
     }
 
-    tbody.innerHTML = dsdFiltered.map((r, i) => `
-      <tr ondblclick="openDsdModal(${Number(r.id)})" class="${i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/80 cursor-pointer" title="Double-click untuk Edit">
-        <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600 align-middle">${i + 1}</td>
+    tbody.innerHTML = dsdFiltered.map((r, i) => {
+      const wkNum = Number(r.week) || 0;
+      const isEvenWeek = wkNum % 2 === 0;
+      const prevWkNum = i > 0 ? (Number(dsdFiltered[i - 1].week) || 0) : wkNum;
+      const isNewWeekGroup = i > 0 && wkNum !== prevWkNum;
+
+      const rowBgCls = isEvenWeek ? 'bg-sky-50/85' : 'bg-amber-50/65';
+      const noBgCls = isEvenWeek ? 'bg-sky-100 text-sky-900' : 'bg-amber-100/90 text-amber-900';
+      const dividerCls = isNewWeekGroup ? 'border-t-2 border-slate-400' : '';
+
+      return `
+      <tr ondblclick="openDsdModal(${Number(r.id)})" class="${rowBgCls} ${dividerCls} hover:bg-blue-100/70 cursor-pointer" title="Double-click untuk Edit / Delete">
+        <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 ${noBgCls} font-bold align-middle">${i + 1}</td>
         ${COLUMNS.map(c => {
           const raw = r[c.key];
-          const content = c.badge ? badgeHtml(raw) : (c.isNum ? fmtNum(raw) : esc(raw || '-'));
+          const content = c.badge ? badgeHtml(raw, c.badge) : (c.isNum ? fmtNum(raw) : esc(raw || '-'));
           const wCls = c.wrap ? 'whitespace-normal break-words leading-tight' : 'whitespace-nowrap';
           return `<td class="border-r border-slate-200 px-1 py-1 text-${c.align} align-middle ${wCls}" title="${esc(raw ?? '-')}">${content}</td>`;
         }).join('')}
       </tr>
-    `).join('');
+    `;
+    }).join('');
   };
 
   window.exportDepStockDailyExcel = async function () {
@@ -402,22 +1340,12 @@
     XLSX.writeFile(wb, `Dep_Stock_Daily_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  window.printDepStockDailyPdf = function () {
-    if (!dsdFiltered.length) return;
-    const win = window.open('', '_blank', 'width=1200,height=800');
-    if (!win) return;
-    const ths = ['No', ...COLUMNS.map(c => c.label)].map(h => `<th>${esc(h)}</th>`).join('');
-    const trs = dsdFiltered.map((r, i) => `<tr><td style="text-align:center;">${i + 1}</td>${COLUMNS.map(c => `<td style="text-align:${c.align};">${c.isNum ? fmtNum(r[c.key]) : esc(r[c.key] || '-')}</td>`).join('')}</tr>`).join('');
-    win.document.write(`<!doctype html><html><head><title>Dep. Stock Daily</title><style>@page{size:landscape;margin:8mm;}body{font-family:Arial,sans-serif;font-size:8.5px;}h2{margin:0 0 6px;color:#1E3A5F;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #999;padding:3px 4px;}th{background:#1E3A5F;color:#fff;}tr:nth-child(even) td{background:#f3f6fa;}</style></head><body><h2>Q-MAPS — Dep. Stock Daily</h2><table><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table><script>window.onload=()=>window.print();<\/script></body></html>`);
-    win.document.close();
-  };
-
   window.mountDepStockDailyView = async function () {
     injectSection();
     const sec = document.getElementById('tab-dep-stock-daily');
     if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
     const bc = document.getElementById('gnisBreadcrumbTitle');
-    if (bc) bc.textContent = '[SMSRA002M3] Master Program MNT. > Dep. Stock Daily';
+    if (bc) bc.textContent = '[SMSRA002M1] Master Program MNT. > Dep. Stock Daily';
     await window.loadDepStockDailyData(false);
   };
 })();

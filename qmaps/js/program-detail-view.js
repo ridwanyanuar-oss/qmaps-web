@@ -9,10 +9,14 @@
   const API_ENDPOINT = '/api/program_detail';
   const SYNC_TOKEN = 'QMAPS_SYNC_2027';
   const SD_BATCH_LIMIT = 5000;
-  const SD_ROW_HEIGHT = 23;
+  const SD_RENDER_BATCH = 50; // Lazy load: render 50 baris per tahap
+
   let sdHeaders = [];
-  let sdLoadedRows = [];
-  let sdLoadedUniqIds = [];
+  let sdAllLoadedRows = [];      // Semua baris hasil fetch dari qmaps-server
+  let sdAllLoadedUniqIds = [];   // Uniq ID sejajar dengan sdAllLoadedRows
+  let sdLoadedRows = [];         // Baris yang sudah tersaring (multi-select filter)
+  let sdLoadedUniqIds = [];      // Uniq ID sejajar dengan sdLoadedRows
+  let sdRenderedCount = 0;       // Jumlah baris yang sudah digambar ke DOM
   let sdTotalMatched = 0;
   let sdHasMore = false;
   let sdFilterOptionsLoaded = false;
@@ -21,6 +25,15 @@
   let pdEditingRowIndex = -1;
   let pdEditInitialSnapshot = '';
 
+  // State dropdown checklist multi-select dengan search manual
+  const SD_MULTI_FILTERS = {
+    amo: { id: 'sdFilterAmo', label: 'AMO', options: [], selected: new Set(), search: '' },
+    wh: { id: 'sdFilterWh', label: 'WH', options: [], selected: new Set(), search: '' },
+    region: { id: 'sdFilterRegion', label: 'REGION', options: [], selected: new Set(), search: '' },
+    program: { id: 'sdFilterProgram', label: 'PROGRAM', options: [], selected: new Set(), search: '' },
+    reward: { id: 'sdFilterReward', label: 'LOYALTY', options: [], selected: new Set(), search: '' }
+  };
+
   function escapeHtml(val) {
     return String(val ?? '')
       .replace(/&/g, '&amp;')
@@ -28,6 +41,29 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function normHeader(h) {
+    return String(h || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  // Lebar kolom proporsional agar Timestamp utuh & kolom lain ramping tapi tetap terbaca
+  function getSdColWidth(headerName) {
+    const k = normHeader(headerName);
+    if (k === 'TIMESTAMP' || k.includes('TIMESTAMP')) return 132;
+    if (k === 'DATE' || k === 'TANGGAL' || k === 'SALESDATE') return 76;
+    if (k === 'AMO') return 74;
+    if (k === 'WH' || k === 'WAREHOUSE') return 94;
+    if (k === 'REGION' || k === 'REG') return 48;
+    if (k === 'NIK') return 68;
+    if (k === 'USERNAME' || k === 'SALESMAN' || k === 'NAMASR') return 118;
+    if (k === 'CUSTOMER' || k === 'CUSTID' || k === 'CUSTOMERCODE') return 74;
+    if (k === 'COMPANY' || k === 'CUSTNAME' || k === 'CUSTOMERNAME') return 120;
+    if (k === 'PROGRAMNAME' || k === 'PROGRAM') return 102;
+    if (k === 'GIMMICKNAME' || k === 'REWARD' || k === 'LOYALTY') return 92;
+    if (k.includes('QTY')) return 66;
+    if (k === 'PDF' || k === 'GENERATEPDF' || k.includes('FOTO') || k.includes('PHOTO') || k.includes('GIFTING')) return 78;
+    return 90;
   }
 
   function extractDriveFileId(url) {
@@ -63,12 +99,89 @@
     }
   }
 
-  function populateSdSelect(selectId, values) {
-    const sel = document.getElementById(selectId);
-    if (!sel) return;
-    const currentVal = (sel.value || 'ALL').toUpperCase();
-    const isUpper = /REGION/i.test(selectId);
+  // =========================================================================
+  // DROPDOWN CHECKLIST + SEARCH MANUAL (AMO, WH, REGION, PROGRAM, LOYALTY)
+  // =========================================================================
+  function buildMultiSelectHtml(filterKey, isHighlight = false) {
+    const cfg = SD_MULTI_FILTERS[filterKey];
+    const triggerCls = isHighlight
+      ? 'bg-[#FFF9DB] border-amber-400 font-bold'
+      : 'bg-white border-slate-300 font-normal';
+    return `
+      <div class="relative w-full" data-sd-ms="${filterKey}">
+        <button type="button" id="${cfg.id}_btn" onclick="toggleSdMultiDropdown('${filterKey}', event)"
+          class="w-full px-1.5 py-0.5 ${triggerCls} border rounded-xs text-slate-800 flex items-center justify-between gap-1 text-left cursor-pointer">
+          <span id="${cfg.id}_label" class="truncate">ALL</span>
+          <svg class="w-3 h-3 shrink-0 text-slate-500" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+          </svg>
+        </button>
+        <div id="${cfg.id}_panel" onclick="event.stopPropagation()"
+          class="hidden absolute left-0 right-0 top-full mt-0.5 z-[1200] bg-white border border-slate-400 rounded-xs shadow-lg p-1.5 min-w-[180px]">
+          <input type="text" id="${cfg.id}_search"
+            placeholder="Cari ${escapeHtml(cfg.label)}..."
+            oninput="filterSdMultiOptions('${filterKey}', this.value)"
+            class="w-full px-1.5 py-0.5 mb-1 text-[10px] border border-slate-300 rounded-xs focus:outline-none focus:border-sky-500" />
+          <div class="flex items-center justify-between px-0.5 pb-1 mb-1 border-b border-slate-200 text-[9.5px] font-bold">
+            <button type="button" onclick="selectAllSdMulti('${filterKey}')" class="text-sky-700 hover:underline cursor-pointer">Pilih Semua</button>
+            <button type="button" onclick="clearSdMulti('${filterKey}')" class="text-rose-600 hover:underline cursor-pointer">ALL / Clear</button>
+          </div>
+          <div id="${cfg.id}_list" class="max-h-44 overflow-y-auto space-y-0.5 text-[10px]"></div>
+        </div>
+      </div>
+    `;
+  }
 
+  function updateSdMultiLabel(filterKey) {
+    const cfg = SD_MULTI_FILTERS[filterKey];
+    const lbl = document.getElementById(`${cfg.id}_label`);
+    if (!lbl) return;
+    const count = cfg.selected.size;
+    if (count === 0) {
+      lbl.textContent = 'ALL';
+      lbl.title = 'ALL';
+    } else if (count === 1) {
+      const onlyKey = [...cfg.selected][0];
+      const found = cfg.options.find(o => o.key === onlyKey);
+      const text = found ? found.label : onlyKey;
+      lbl.textContent = text;
+      lbl.title = text;
+    } else {
+      lbl.textContent = `${count} dipilih`;
+      lbl.title = cfg.options.filter(o => cfg.selected.has(o.key)).map(o => o.label).join(', ');
+    }
+  }
+
+  function renderSdMultiOptions(filterKey) {
+    const cfg = SD_MULTI_FILTERS[filterKey];
+    const listEl = document.getElementById(`${cfg.id}_list`);
+    if (!listEl) return;
+
+    const q = String(cfg.search || '').trim().toUpperCase();
+    const visible = q
+      ? cfg.options.filter(o => o.label.toUpperCase().includes(q) || o.key.includes(q))
+      : cfg.options;
+
+    if (!visible.length) {
+      listEl.innerHTML = `<div class="py-2 text-center text-slate-400">Tidak ditemukan</div>`;
+      return;
+    }
+
+    listEl.innerHTML = visible.map(o => {
+      const checked = cfg.selected.has(o.key) ? 'checked' : '';
+      return `
+        <label class="flex items-center gap-1.5 px-1 py-0.5 rounded-xs hover:bg-sky-50 cursor-pointer select-none">
+          <input type="checkbox" ${checked} onchange="onSdMultiCheckChange('${filterKey}', '${escapeHtml(o.key)}', this.checked)" class="cursor-pointer shrink-0" />
+          <span class="truncate" title="${escapeHtml(o.label)}">${escapeHtml(o.label)}</span>
+        </label>
+      `;
+    }).join('');
+  }
+
+  function populateSdMultiFilter(filterKey, values) {
+    const cfg = SD_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    const isUpper = filterKey === 'region';
     const uniqueMap = new Map();
     (values || []).forEach(v => {
       const clean = String(v || '').trim();
@@ -78,12 +191,118 @@
         uniqueMap.set(key, isUpper ? key : clean);
       }
     });
+    cfg.options = [...uniqueMap.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([key, label]) => ({ key, label }));
 
-    const entries = [...uniqueMap.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-    sel.innerHTML = '<option value="ALL">ALL</option>' +
-      entries.map(([key, label]) => `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join('');
+    // Hapus pilihan lama yang sudah tidak ada di daftar opsi
+    for (const k of [...cfg.selected]) {
+      if (!uniqueMap.has(k)) cfg.selected.delete(k);
+    }
 
-    if (entries.some(([key]) => key === currentVal)) sel.value = currentVal;
+    updateSdMultiLabel(filterKey);
+    renderSdMultiOptions(filterKey);
+  }
+
+  window.closeAllSdMultiDropdowns = function () {
+    Object.values(SD_MULTI_FILTERS).forEach(cfg => {
+      const panel = document.getElementById(`${cfg.id}_panel`);
+      if (panel) panel.classList.add('hidden');
+    });
+  };
+
+  window.toggleSdMultiDropdown = function (filterKey, evt) {
+    if (evt) evt.stopPropagation();
+    const cfg = SD_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    const panel = document.getElementById(`${cfg.id}_panel`);
+    if (!panel) return;
+    const isHidden = panel.classList.contains('hidden');
+    window.closeAllSdMultiDropdowns();
+    if (isHidden) {
+      panel.classList.remove('hidden');
+      const srch = document.getElementById(`${cfg.id}_search`);
+      if (srch) {
+        srch.focus();
+      }
+    }
+  };
+
+  window.filterSdMultiOptions = function (filterKey, text) {
+    const cfg = SD_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    cfg.search = String(text || '');
+    renderSdMultiOptions(filterKey);
+  };
+
+  window.onSdMultiCheckChange = function (filterKey, key, checked) {
+    const cfg = SD_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    if (checked) cfg.selected.add(key);
+    else cfg.selected.delete(key);
+    updateSdMultiLabel(filterKey);
+  };
+
+  window.selectAllSdMulti = function (filterKey) {
+    const cfg = SD_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    const q = String(cfg.search || '').trim().toUpperCase();
+    const targets = q
+      ? cfg.options.filter(o => o.label.toUpperCase().includes(q) || o.key.includes(q))
+      : cfg.options;
+    targets.forEach(o => cfg.selected.add(o.key));
+    updateSdMultiLabel(filterKey);
+    renderSdMultiOptions(filterKey);
+  };
+
+  window.clearSdMulti = function (filterKey) {
+    const cfg = SD_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    cfg.selected.clear();
+    cfg.search = '';
+    const srch = document.getElementById(`${cfg.id}_search`);
+    if (srch) srch.value = '';
+    updateSdMultiLabel(filterKey);
+    renderSdMultiOptions(filterKey);
+  };
+
+  document.addEventListener('click', () => {
+    window.closeAllSdMultiDropdowns();
+  });
+
+  function applyClientMultiFilters(rows, uniqIds) {
+    const colIdxMap = {};
+    const findIdx = (cands) => sdHeaders.findIndex(h => cands.includes(normHeader(h)));
+    colIdxMap.amo = findIdx(['AMO']);
+    colIdxMap.wh = findIdx(['WH', 'WAREHOUSE']);
+    colIdxMap.region = findIdx(['REGION', 'REG']);
+    colIdxMap.program = findIdx(['PROGRAMNAME', 'PROGRAM']);
+    colIdxMap.reward = findIdx(['GIMMICKNAME', 'REWARD', 'LOYALTY']);
+
+    const outRows = [];
+    const outIds = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i] || [];
+      let match = true;
+      for (const fKey of Object.keys(SD_MULTI_FILTERS)) {
+        const selSet = SD_MULTI_FILTERS[fKey].selected;
+        const cIdx = colIdxMap[fKey];
+        if (selSet.size > 0 && cIdx >= 0) {
+          const val = String(r[cIdx] ?? '').trim().toUpperCase();
+          if (!selSet.has(val)) {
+            match = false;
+            break;
+          }
+        }
+      }
+      if (match) {
+        outRows.push(r);
+        outIds.push(uniqIds[i]);
+      }
+    }
+
+    return { rows: outRows, uniqIds: outIds };
   }
 
   async function preloadProgramFilterOptions(forceRefresh = false) {
@@ -98,11 +317,11 @@
           sdHeaders = res.headers;
         }
         if (res.filterOptions) {
-          populateSdSelect('sdFilterAmo', res.filterOptions.amo || []);
-          populateSdSelect('sdFilterWh', res.filterOptions.wh || []);
-          populateSdSelect('sdFilterRegion', res.filterOptions.region || []);
-          populateSdSelect('sdFilterProgram', res.filterOptions.program || []);
-          populateSdSelect('sdFilterReward', res.filterOptions.reward || []);
+          populateSdMultiFilter('amo', res.filterOptions.amo || []);
+          populateSdMultiFilter('wh', res.filterOptions.wh || []);
+          populateSdMultiFilter('region', res.filterOptions.region || []);
+          populateSdMultiFilter('program', res.filterOptions.program || []);
+          populateSdMultiFilter('reward', res.filterOptions.reward || []);
           sdFilterOptionsLoaded = true;
         }
       }
@@ -147,15 +366,15 @@
       </div>
 
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 md:grid-cols-5 gap-x-2.5 gap-y-1.5 text-[10px] shrink-0">
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">AMO</label><select id="sdFilterAmo" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">REGION</label><select id="sdFilterRegion" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">AMO</label>${buildMultiSelectHtml('amo', true)}</div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">REGION</label>${buildMultiSelectHtml('region', false)}</div>
         <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">CUSTOMER</label><input type="text" id="sdFilterCustId" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="CUSTOMER..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">PROGRAM</label><select id="sdFilterProgram" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">PROGRAM</label>${buildMultiSelectHtml('program', false)}</div>
         <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label><input type="date" id="sdFilterDateFrom" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">WH</label><select id="sdFilterWh" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">WH</label>${buildMultiSelectHtml('wh', true)}</div>
         <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">SALESMAN</label><input type="text" id="sdFilterSalesMan" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="NIK / Nama Salesman..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
         <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">COMPANY</label><input type="text" id="sdFilterCustName" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="COMPANY..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">LOYALTY</label><select id="sdFilterReward" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">LOYALTY</label>${buildMultiSelectHtml('reward', false)}</div>
         <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label><input type="date" id="sdFilterDateTo" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" /></div>
       </div>
 
@@ -173,7 +392,7 @@
       </div>
 
       <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-        <!-- Empty State Awal (Centered seperti Filter Periode Wajib Dipilih) -->
+        <!-- Empty State Awal -->
         <div id="sdEmptyState" class="flex w-full h-full items-center justify-center px-4 text-center">
           <div class="max-w-md space-y-2">
             <div class="text-[14px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</div>
@@ -197,10 +416,10 @@
           </div>
         </div>
 
-        <div id="sdScrollContainer" onscroll="renderSalesDetailTable()" class="hidden w-full h-full overflow-x-scroll overflow-y-scroll">
-          <table id="salesDetailTable" class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
+        <div id="sdScrollContainer" onscroll="onSalesDetailScroll()" class="hidden w-full h-full overflow-x-auto overflow-y-auto">
+          <table id="salesDetailTable" class="table-fixed border-collapse text-[10px] whitespace-nowrap">
             <thead id="salesDetailTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
-            <tbody id="salesDetailTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
+            <tbody id="salesDetailTableBody" class="divide-y divide-slate-200 text-slate-700 bg-white"></tbody>
           </table>
         </div>
       </div>
@@ -333,7 +552,9 @@
 
       if (editIdx >= 0 && sdLoadedRows[editIdx]) {
         sdLoadedRows[editIdx] = rawRow;
-        window.renderSalesDetailTable();
+        const allIdx = sdAllLoadedUniqIds.indexOf(editId);
+        if (allIdx >= 0) sdAllLoadedRows[allIdx] = rawRow;
+        window.renderSalesDetailTable(true);
       }
 
       window.closeProgramDetailEditModal();
@@ -352,12 +573,16 @@
     const addBtn = document.getElementById('sdAddInquiryBtn');
     const showingEl = document.getElementById('sdShowingLabel');
     if (showingEl) {
-      showingEl.textContent = `(${sdLoadedRows.length.toLocaleString('id-ID')} / ${sdTotalMatched.toLocaleString('id-ID')} rows loaded)`;
+      if (sdRenderedCount < sdLoadedRows.length) {
+        showingEl.textContent = `(tampil ${sdRenderedCount.toLocaleString('id-ID')} / ${sdLoadedRows.length.toLocaleString('id-ID')} rows • scroll untuk muat lagi)`;
+      } else {
+        showingEl.textContent = `(${sdLoadedRows.length.toLocaleString('id-ID')} / ${sdTotalMatched.toLocaleString('id-ID')} rows loaded)`;
+      }
     }
     if (!addBtn) return;
 
     if (sdHasMore) {
-      const nextBatch = Math.min(SD_BATCH_LIMIT, sdTotalMatched - sdLoadedRows.length);
+      const nextBatch = Math.min(SD_BATCH_LIMIT, sdTotalMatched - sdAllLoadedRows.length);
       addBtn.disabled = false;
       addBtn.textContent = `Additional Inquiry (+${nextBatch.toLocaleString('id-ID')})`;
       addBtn.className = 'px-2.5 py-0.5 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-600 text-[10px] font-bold rounded-xs cursor-pointer transition-colors shrink-0 shadow-2xs';
@@ -404,12 +629,16 @@
   }
 
   window.resetSalesDetailState = function () {
+    sdAllLoadedRows = [];
+    sdAllLoadedUniqIds = [];
     sdLoadedRows = [];
     sdLoadedUniqIds = [];
+    sdRenderedCount = 0;
     sdTotalMatched = 0;
     sdHasMore = false;
     sdHeaders = [];
     sdFilterOptionsLoaded = false;
+    Object.keys(SD_MULTI_FILTERS).forEach(k => clearSdMulti(k));
     setSdEmptyStateVisible(true);
   };
 
@@ -444,7 +673,13 @@
     await preloadProgramFilterOptions(true);
   };
 
+  function getSingleApiParam(filterKey) {
+    const sel = SD_MULTI_FILTERS[filterKey].selected;
+    return sel.size === 1 ? [...sel][0] : 'ALL';
+  }
+
   window.runSalesDetailInquiry = async function (isAppend = false) {
+    window.closeAllSdMultiDropdowns();
     const dateFromVal = (document.getElementById('sdFilterDateFrom')?.value || '').trim();
     const dateToVal = (document.getElementById('sdFilterDateTo')?.value || '').trim();
 
@@ -457,13 +692,16 @@
     }
 
     if (!isAppend) {
+      sdAllLoadedRows = [];
+      sdAllLoadedUniqIds = [];
       sdLoadedRows = [];
       sdLoadedUniqIds = [];
+      sdRenderedCount = 0;
       sdTotalMatched = 0;
       sdHasMore = false;
     }
 
-    const startOffset = isAppend ? sdLoadedRows.length : 0;
+    const startOffset = isAppend ? sdAllLoadedRows.length : 0;
     const estimatedTotal = isAppend && sdTotalMatched > 0
       ? Math.min(sdTotalMatched, startOffset + SD_BATCH_LIMIT)
       : (startOffset + SD_BATCH_LIMIT);
@@ -474,12 +712,12 @@
 
     try {
       const sdQuery = new URLSearchParams({
-        amo: document.getElementById('sdFilterAmo')?.value || 'ALL',
-        wh: document.getElementById('sdFilterWh')?.value || 'ALL',
-        region: document.getElementById('sdFilterRegion')?.value || 'ALL',
+        amo: getSingleApiParam('amo'),
+        wh: getSingleApiParam('wh'),
+        region: getSingleApiParam('region'),
         salesMan: document.getElementById('sdFilterSalesMan')?.value || '',
-        program: document.getElementById('sdFilterProgram')?.value || 'ALL',
-        reward: document.getElementById('sdFilterReward')?.value || 'ALL',
+        program: getSingleApiParam('program'),
+        reward: getSingleApiParam('reward'),
         custId: document.getElementById('sdFilterCustId')?.value || '',
         custName: document.getElementById('sdFilterCustName')?.value || '',
         dateFrom: dateFromVal,
@@ -505,28 +743,41 @@
 
       if (Array.isArray(res.headers) && res.headers.length > 0) sdHeaders = res.headers;
       if (res.filterOptions) {
-        populateSdSelect('sdFilterAmo', res.filterOptions.amo || []);
-        populateSdSelect('sdFilterWh', res.filterOptions.wh || []);
-        populateSdSelect('sdFilterRegion', res.filterOptions.region || []);
-        populateSdSelect('sdFilterProgram', res.filterOptions.program || []);
-        populateSdSelect('sdFilterReward', res.filterOptions.reward || []);
+        populateSdMultiFilter('amo', res.filterOptions.amo || []);
+        populateSdMultiFilter('wh', res.filterOptions.wh || []);
+        populateSdMultiFilter('region', res.filterOptions.region || []);
+        populateSdMultiFilter('program', res.filterOptions.program || []);
+        populateSdMultiFilter('reward', res.filterOptions.reward || []);
         sdFilterOptionsLoaded = true;
       }
 
       const newRows = Array.isArray(res.rows) ? res.rows : [];
       const newUniqIds = Array.isArray(res.uniqIds) ? res.uniqIds : [];
-      const targetLoaded = startOffset + newRows.length;
-      sdTotalMatched = Number(res.totalMatched) || targetLoaded;
+      sdAllLoadedRows = sdAllLoadedRows.concat(newRows);
+      sdAllLoadedUniqIds = sdAllLoadedUniqIds.concat(newUniqIds);
+
+      const filtered = applyClientMultiFilters(sdAllLoadedRows, sdAllLoadedUniqIds);
+      sdLoadedRows = filtered.rows;
+      sdLoadedUniqIds = filtered.uniqIds;
+
+      sdTotalMatched = Number(res.totalMatched) || sdAllLoadedRows.length;
       sdHasMore = Boolean(res.hasMore);
+
+      // Hitung lebar tiap kolom dan total lebar tabel
+      const colWidths = sdHeaders.map(getSdColWidth);
+      const totalTableWidth = 36 + colWidths.reduce((a, b) => a + b, 0);
 
       const tbl = document.getElementById('salesDetailTable');
       const thead = document.getElementById('salesDetailTableHead');
-      if (tbl) tbl.style.width = `${40 + (sdHeaders.length * 110)}px`;
+      if (tbl) tbl.style.width = `${totalTableWidth}px`;
       if (thead) {
         thead.innerHTML = `
           <tr>
-            <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
-            ${sdHeaders.map(h => `<th style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-300 px-2.5 py-1.5 text-center truncate" title="${escapeHtml(h)}">${escapeHtml(h)}</th>`).join('')}
+            <th style="width:36px;min-width:36px;max-width:36px;" class="border-r border-slate-300 px-1 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1] align-middle">No</th>
+            ${sdHeaders.map((h, i) => {
+              const w = colWidths[i];
+              return `<th style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-300 px-1.5 py-1.5 text-center whitespace-normal break-words leading-tight align-middle" title="${escapeHtml(h)}">${escapeHtml(h)}</th>`;
+            }).join('')}
           </tr>
         `;
       }
@@ -534,35 +785,19 @@
       if (!isAppend) {
         const sb = document.getElementById('sdScrollContainer');
         if (sb) sb.scrollTop = 0;
+        sdRenderedCount = 0;
       }
 
-      if (newRows.length > 0) {
-        const STEP_CHUNK = 1000;
-        let appended = 0;
-        while (appended < newRows.length) {
-          const nextSlice = newRows.slice(appended, appended + STEP_CHUNK);
-          const nextIdSlice = newUniqIds.slice(appended, appended + STEP_CHUNK);
-          sdLoadedRows = sdLoadedRows.concat(nextSlice);
-          sdLoadedUniqIds = sdLoadedUniqIds.concat(nextIdSlice);
-          appended += nextSlice.length;
-          window.renderSalesDetailTable();
-          updateAddInquiryButtonState();
-          updateSdRealProgress(sdLoadedRows.length, targetLoaded, `Menyusun Tabel (${sdLoadedRows.length.toLocaleString('id-ID')} rows)...`);
-          await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
-        }
-      } else {
-        window.renderSalesDetailTable();
-        updateAddInquiryButtonState();
-      }
-
-      updateSdRealProgress(sdLoadedRows.length, Math.max(1, targetLoaded), 'Selesai!');
-      await new Promise(r => setTimeout(r, 120));
+      window.renderSalesDetailTable(!isAppend);
+      updateAddInquiryButtonState();
+      updateSdRealProgress(sdAllLoadedRows.length, Math.max(1, sdAllLoadedRows.length), 'Selesai!');
+      await new Promise(r => setTimeout(r, 100));
 
       if (typeof showToast === 'function') {
         if (sdHasMore) {
-          showToast(`Menampilkan ${sdLoadedRows.length.toLocaleString('id-ID')} dari ${sdTotalMatched.toLocaleString('id-ID')} baris. Klik "Additional Inquiry" untuk menarik 5.000 baris berikutnya.`, 'info');
+          showToast(`Menampilkan ${sdLoadedRows.length.toLocaleString('id-ID')} baris tersaring. Klik "Additional Inquiry" untuk menarik 5.000 baris berikutnya.`, 'info');
         } else {
-          showToast(`Total ${sdLoadedRows.length.toLocaleString('id-ID')} baris program berhasil ditampilkan.`, 'success');
+          showToast(`Total ${sdLoadedRows.length.toLocaleString('id-ID')} baris program berhasil dimuat.`, 'success');
         }
       }
     } catch (err) {
@@ -572,58 +807,95 @@
     }
   };
 
-  window.renderSalesDetailTable = function () {
+  // =========================================================================
+  // LAZY LOAD RENDER PER 50 BARIS (POLOS TANPA WARNA)
+  // =========================================================================
+  function buildSdRowHtml(i, colWidths) {
+    const r = sdLoadedRows[i] || [];
+    let cells = '';
+    for (let cIdx = 0; cIdx < sdHeaders.length; cIdx++) {
+      const val = r[cIdx] ?? '';
+      const valStr = String(val);
+      const headerNorm = String(sdHeaders[cIdx] || '').trim().toUpperCase();
+      const w = colWidths[cIdx];
+      const isLink = /^https?:\/\//i.test(valStr.trim());
+      const linkLabel = (headerNorm === 'PDF' || headerNorm === 'GENERATEPDF') ? 'Lihat PDF' : 'Lihat Foto';
+      const isTimestamp = normHeader(sdHeaders[cIdx]).includes('TIMESTAMP');
+      const cellContent = isLink
+        ? `<a href="${escapeHtml(valStr.trim())}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="text-blue-600 underline">${linkLabel}</a>`
+        : escapeHtml(valStr || '-');
+      cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-1.5 py-0.5 ${isTimestamp ? 'whitespace-nowrap' : 'truncate'} text-slate-700" title="${escapeHtml(valStr || '-')}">${cellContent}</td>`;
+    }
+    return `
+      <tr ondblclick="openProgramDetailEditModal(${i})" class="bg-white hover:bg-slate-50 cursor-pointer" title="Double-click untuk Edit">
+        <td style="width:36px;min-width:36px;max-width:36px;" class="border-r border-slate-200 px-1 py-0.5 text-center sticky left-0 z-10 bg-white font-semibold text-slate-600">${i + 1}</td>
+        ${cells}
+      </tr>
+    `;
+  }
+
+  function appendNextSdRows(batchSize = SD_RENDER_BATCH) {
     const tbody = document.getElementById('salesDetailTableBody');
+    if (!tbody || sdRenderedCount >= sdLoadedRows.length) return;
+
+    const oldSentinel = document.getElementById('sdLazySentinel');
+    if (oldSentinel) oldSentinel.remove();
+
+    const colWidths = sdHeaders.map(getSdColWidth);
+    const endIdx = Math.min(sdLoadedRows.length, sdRenderedCount + batchSize);
+    let html = '';
+    for (let i = sdRenderedCount; i < endIdx; i++) {
+      html += buildSdRowHtml(i, colWidths);
+    }
+    sdRenderedCount = endIdx;
+
+    if (html) tbody.insertAdjacentHTML('beforeend', html);
+
+    if (sdRenderedCount < sdLoadedRows.length) {
+      const colCount = (sdHeaders.length || 1) + 1;
+      tbody.insertAdjacentHTML('beforeend', `
+        <tr id="sdLazySentinel">
+          <td colspan="${colCount}" class="py-2 text-center text-[10px] font-semibold text-slate-500 bg-white">
+            Scroll ke bawah untuk menampilkan 50 baris berikutnya (${(sdLoadedRows.length - sdRenderedCount).toLocaleString('id-ID')} baris tersisa)...
+          </td>
+        </tr>
+      `);
+    }
+
+    updateAddInquiryButtonState();
+  }
+
+  window.onSalesDetailScroll = function () {
     const scrollBox = document.getElementById('sdScrollContainer');
+    if (!scrollBox || sdRenderedCount >= sdLoadedRows.length) return;
+    const nearBottom = scrollBox.scrollTop + scrollBox.clientHeight >= scrollBox.scrollHeight - 160;
+    if (nearBottom) {
+      appendNextSdRows(SD_RENDER_BATCH);
+    }
+  };
+
+  window.renderSalesDetailTable = function (reset = true) {
+    const tbody = document.getElementById('salesDetailTableBody');
     if (!tbody) return;
 
     const colCount = (sdHeaders.length || 1) + 1;
-    const total = sdLoadedRows.length;
-
-    if (total === 0) {
+    if (sdLoadedRows.length === 0) {
+      sdRenderedCount = 0;
       tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-10 text-center text-slate-400">Tidak ada data program di qmaps-server yang cocok dengan filter.</td></tr>`;
       return;
     }
 
-    const scrollTop = scrollBox ? scrollBox.scrollTop : 0;
-    const viewHeight = scrollBox ? (scrollBox.clientHeight || 440) : 440;
-    const buffer = 10;
-
-    const firstVisible = Math.max(0, Math.floor(scrollTop / SD_ROW_HEIGHT) - buffer);
-    const visibleCount = Math.ceil(viewHeight / SD_ROW_HEIGHT) + (buffer * 2);
-    const lastVisible = Math.min(total, firstVisible + visibleCount);
-
-    const topPad = firstVisible * SD_ROW_HEIGHT;
-    const bottomPad = Math.max(0, (total - lastVisible) * SD_ROW_HEIGHT);
-
-    let html = '';
-    if (topPad > 0) html += `<tr style="height:${topPad}px;"><td colspan="${colCount}" style="padding:0;border:0;"></td></tr>`;
-
-    for (let i = firstVisible; i < lastVisible; i++) {
-      const r = sdLoadedRows[i] || [];
-      let cells = '';
-      for (let cIdx = 0; cIdx < sdHeaders.length; cIdx++) {
-        const val = r[cIdx] ?? '';
-        const valStr = String(val);
-        const headerNorm = String(sdHeaders[cIdx] || '').trim().toUpperCase();
-        const bgClass = cIdx < 3 ? 'bg-[#E6F4EA] font-semibold text-slate-800' : '';
-        const isLink = /^https?:\/\//i.test(valStr.trim());
-        const linkLabel = (headerNorm === 'PDF' || headerNorm === 'GENERATEPDF') ? 'Lihat PDF' : 'Lihat Foto';
-        const cellContent = isLink
-          ? `<a href="${escapeHtml(valStr.trim())}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="text-blue-600 underline">${linkLabel}</a>`
-          : escapeHtml(valStr || '-');
-        cells += `<td style="width:110px;min-width:110px;max-width:110px;" class="border-r border-slate-200 px-2.5 py-0.5 truncate ${bgClass}" title="${escapeHtml(valStr || '-')}">${cellContent}</td>`;
-      }
-      html += `
-        <tr style="height:${SD_ROW_HEIGHT}px;" ondblclick="openProgramDetailEditModal(${i})" class="hover:bg-[#EBF4FF] cursor-pointer" title="Double-click untuk Edit">
-          <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-0.5 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${i + 1}</td>
-          ${cells}
-        </tr>
-      `;
+    if (reset) {
+      tbody.innerHTML = '';
+      sdRenderedCount = 0;
+      appendNextSdRows(SD_RENDER_BATCH);
+    } else {
+      // Re-render sejumlah baris yang sudah tampil (misalnya setelah edit)
+      const keepCount = Math.max(SD_RENDER_BATCH, sdRenderedCount);
+      tbody.innerHTML = '';
+      sdRenderedCount = 0;
+      appendNextSdRows(keepCount);
     }
-
-    if (bottomPad > 0) html += `<tr style="height:${bottomPad}px;"><td colspan="${colCount}" style="padding:0;border:0;"></td></tr>`;
-    tbody.innerHTML = html;
   };
 
   window.exportSalesDetailCsv = async function () {
@@ -736,7 +1008,6 @@
           const item = items[currentIdx];
           let pdfBytes = null;
 
-          // Utama: lewat proxy Worker (/api/proxy-pdf) agar tidak diblokir CORS Google Drive
           try {
             const proxyUrl = `/api/proxy-pdf?url=${encodeURIComponent(item.rawUrl)}`;
             const proxyResp = await fetch(proxyUrl, { cache: 'no-store' });
@@ -746,7 +1017,6 @@
             }
           } catch (e) {}
 
-          // Fallback: coba direct fetch jika bukan Google Drive / proxy gagal
           if (!pdfBytes) {
             try {
               const directResp = await fetch(item.url);

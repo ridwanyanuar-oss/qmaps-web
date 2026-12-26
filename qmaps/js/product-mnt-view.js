@@ -6,13 +6,11 @@
   window.__QMAPS_PRODUCT_MNT_LOADED__ = true;
 
   const API_BASE = '/api/product_detail';
-  const BIO_SUMMARY_API = '/api/sales_detail/bio_summary';
 
   const DEFAULT_COLUMNS = ['Prod. Code', 'Prod. Name', 'Pack/ Box', 'Stick', 'FACTORY', 'FAM'];
   const PROD_STATUS_OPTIONS = ['Existing', 'NPL'];
   const BRAND_STATUS_OPTIONS = ['Active', 'Non Active'];
   const BRAND_FOCUS_OPTIONS = ['HIGH', 'MEDIUM', 'LOW'];
-  const BIO_YEARS = ['2025', '2026', '2027'];
 
   const FOCUS_RANK = { HIGH: 0, MEDIUM: 1, LOW: 2 };
   const PROD_STATUS_RANK = { NPL: 0, EXISTING: 1 };
@@ -21,9 +19,6 @@
   let baseColumns = [...DEFAULT_COLUMNS];
   let isSectionMounted = false;
   let editingRowIndex = null;
-
-  // Map SUMIFS Bio dari /api/sales_detail/bio_summary: prod_code -> { '2025': n, '2026': n, '2027': n }
-  let bioByCode = new Map();
 
   function getDisplayHeader(col) {
     const key = String(col || '').trim().toUpperCase();
@@ -50,96 +45,11 @@
     return String(val || '').trim().toUpperCase();
   }
 
-  function toNum(v) {
-    if (v === undefined || v === null || v === '') return 0;
-    if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
-    let s = String(v).trim().replace(/\s+/g, '');
-    if (!s || s === '-') return 0;
-    const lastComma = s.lastIndexOf(',');
-    const lastDot = s.lastIndexOf('.');
-    if (lastComma > lastDot) {
-      s = s.replace(/\./g, '').replace(',', '.');
-    } else if (lastComma >= 0 && lastDot >= 0 && lastDot > lastComma) {
-      s = s.replace(/,/g, '');
-    } else if (lastComma >= 0 && lastDot < 0) {
-      s = /,\d{3}$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
-    }
-    const n = Number(s);
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  function fmtBio(v) {
-    const n = Number(v) || 0;
-    if (n === 0) return '-';
-    return n.toLocaleString('id-ID', { maximumFractionDigits: 2 });
-  }
-
   function setSyncBadge(text, cls) {
     const el = document.getElementById('prodMntSyncBadge');
     if (!el) return;
     el.textContent = text;
     el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`;
-  }
-
-  function setBioBadge(text, cls, title = '') {
-    const el = document.getElementById('prodMntBioBadge');
-    if (!el) return;
-    el.textContent = text;
-    el.title = title || text;
-    el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`;
-  }
-
-  // Pencocokan ketat berdasarkan Prod. Code agar varian kode berbeda tidak menyalin angka varian lain
-  function getRowBio(rowObj, year) {
-    const codeKey = normKey(rowObj?.['Prod. Code']);
-    if (codeKey && bioByCode.has(codeKey)) {
-      return Number(bioByCode.get(codeKey)[year]) || 0;
-    }
-    return 0;
-  }
-
-  // Ambil ringkasan SUMIFS BIO langsung dari qmaps-server (/api/sales_detail/bio_summary)
-  async function loadSalesDetailBioMap() {
-    bioByCode = new Map();
-    setBioBadge('⟳ Memuat Bio Summary...', 'bg-sky-50 text-sky-700 border-sky-300');
-
-    try {
-      const res = await fetch(`${BIO_SUMMARY_API}?_t=${Date.now()}`, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      if (!json || json.success === false) {
-        throw new Error(json?.message || json?.error || 'Respons tidak valid');
-      }
-
-      const list = Array.isArray(json.rows) ? json.rows : [];
-      let matchedCount = 0;
-
-      for (const r of list) {
-        const pCode = normKey(r.prod_code);
-        const yr = String(r.yr || '').trim().slice(0, 4);
-        const val = toNum(r.total_bio);
-
-        if (!pCode || !BIO_YEARS.includes(yr) || val === 0) continue;
-        if (!bioByCode.has(pCode)) {
-          bioByCode.set(pCode, { '2025': 0, '2026': 0, '2027': 0 });
-        }
-        bioByCode.get(pCode)[yr] += val;
-        matchedCount++;
-      }
-
-      if (matchedCount > 0) {
-        setBioBadge(
-          `✓ Bio: ${bioByCode.size.toLocaleString('id-ID')} SKU`,
-          'bg-indigo-50 text-indigo-700 border-indigo-300',
-          `Total ${matchedCount} kombinasi Prod. Code & Tahun dari qmaps-server`
-        );
-      } else {
-        setBioBadge('! Bio: 0 data', 'bg-amber-50 text-amber-800 border-amber-300');
-      }
-    } catch (err) {
-      console.error('[PRODUCT MNT BIO SUMMARY]', err);
-      setBioBadge(`! Bio ${err.message}`, 'bg-rose-50 text-rose-700 border-rose-300', err.message);
-    }
   }
 
   function normalizePayload(raw) {
@@ -152,7 +62,7 @@
       else if (Array.isArray(raw.items)) list = raw.items;
     }
 
-    const reservedCols = new Set(['Prod. Status', 'Brand Status', 'Brand Focus', '2025', '2026', '2027']);
+    const reservedCols = new Set(['Prod. Status', 'Brand Status', 'Brand Focus']);
     const detectedCols = new Set();
     list.forEach(item => {
       if (item && typeof item === 'object') {
@@ -249,7 +159,7 @@
       indices.push(idx);
     });
 
-    // Sort: Brand Focus (HIGH -> MEDIUM -> LOW) -> Product Status (NPL dulu) -> Bio terbaru (2027 -> 2026 -> 2025 desc) -> Nama A-Z
+    // Sort: Brand Focus (HIGH -> MEDIUM -> LOW) -> Product Status (NPL dulu) -> Prod. Name A-Z
     indices.sort((idxA, idxB) => {
       const a = rows[idxA];
       const b = rows[idxB];
@@ -262,71 +172,61 @@
       const psB = PROD_STATUS_RANK[normKey(b['Prod. Status'])] ?? 99;
       if (psA !== psB) return psA - psB;
 
-      const bio2027Diff = getRowBio(b, '2027') - getRowBio(a, '2027');
-      if (bio2027Diff !== 0) return bio2027Diff;
-
-      const bio2026Diff = getRowBio(b, '2026') - getRowBio(a, '2026');
-      if (bio2026Diff !== 0) return bio2026Diff;
-
-      const bio2025Diff = getRowBio(b, '2025') - getRowBio(a, '2025');
-      if (bio2025Diff !== 0) return bio2025Diff;
-
       return String(a['Prod. Name'] || '').localeCompare(String(b['Prod. Name'] || ''), 'id', { sensitivity: 'base' });
     });
 
     return indices;
   }
 
-  // Lebar kolom ringkas berbasis persentase agar semua kolom termasuk 2025 | 2026 | 2027 muat di 1 layar
   function getColumnStyle(col) {
     const key = String(col || '').toLowerCase().replace(/\s+/g, '');
 
     if (key.includes('prod.code')) {
       return {
-        thClass: 'px-1 py-1.5 border border-slate-300 text-left whitespace-normal leading-tight',
-        tdClass: 'border border-slate-200 px-1 py-1 text-left text-[10px] font-mono truncate',
-        tdStyle: 'width:9%;'
+        thClass: 'px-2 py-1.5 border border-slate-300 text-left',
+        tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px] font-mono truncate',
+        tdStyle: 'width:11%;'
       };
     }
     if (key.includes('prod.name') || key.includes('brand')) {
       return {
-        thClass: 'px-1.5 py-1.5 border border-slate-300 text-left whitespace-normal leading-tight',
-        tdClass: 'border border-slate-200 px-1.5 py-1 text-left text-[10px] truncate',
-        tdStyle: 'width:21%;'
+        thClass: 'px-2 py-1.5 border border-slate-300 text-left',
+        tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px] truncate',
+        tdStyle: 'width:28%;'
       };
     }
     if (key.includes('pack/box') || key.includes('pack')) {
       return {
-        thClass: 'px-1 py-1.5 border border-slate-300 text-center whitespace-normal leading-tight',
-        tdClass: 'border border-slate-200 px-1 py-1 text-center text-[10px]',
-        tdStyle: 'width:5%;'
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center',
+        tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px]',
+        tdStyle: 'width:7%;'
       };
     }
     if (key === 'stick' || key.includes('sticks')) {
       return {
-        thClass: 'px-1 py-1.5 border border-slate-300 text-center whitespace-normal leading-tight',
-        tdClass: 'border border-slate-200 px-1 py-1 text-center text-[10px]',
-        tdStyle: 'width:4.5%;'
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center',
+        tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px]',
+        tdStyle: 'width:5.5%;'
       };
     }
     if (key === 'factory' || key === 'properfactory') {
       return {
-        thClass: 'px-1 py-1.5 border border-slate-300 text-center whitespace-normal leading-tight',
-        tdClass: 'border border-slate-200 px-1 py-1 text-center text-[10px] truncate',
-        tdStyle: 'width:7.5%;'
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center',
+        tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px] truncate',
+        tdStyle: 'width:9.5%;'
       };
     }
     if (key === 'fam' || key === 'brandfam') {
       return {
-        thClass: 'px-1 py-1.5 border border-slate-300 text-left whitespace-normal leading-tight',
-        tdClass: 'border border-slate-200 px-1 py-1 text-left text-[10px] truncate',
-        tdStyle: 'width:8.5%;'
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-left',
+        tdClass: 'border border-slate-200 px-1.5 py-1 text-left text-[10.5px] truncate',
+        tdStyle: 'width:11%;'
       };
     }
     return {
-      thClass: 'px-1 py-1.5 border border-slate-300 text-left whitespace-normal leading-tight',
-      tdClass: 'border border-slate-200 px-1 py-1 text-left text-[10px] truncate',
-      tdStyle: 'width:7%;'
+      thClass: 'px-2 py-1.5 border border-slate-300 text-left',
+      tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px] truncate',
+      tdStyle: 'width:9%;'
     };
   }
 
@@ -339,17 +239,14 @@
     baseColumns.forEach(col => { colStyles[col] = getColumnStyle(col); });
 
     const headCells = [
-      '<th style="width:3.5%;" class="px-1 py-1.5 border border-slate-300 text-center">No</th>',
+      '<th style="width:4%;" class="px-1.5 py-1.5 border border-slate-300 text-center">No</th>',
       ...baseColumns.map(col => {
         const st = colStyles[col];
         return `<th style="${st.tdStyle}" class="${st.thClass}">${escapeHtml(getDisplayHeader(col))}</th>`;
       }),
-      '<th style="width:8.5%;" class="px-1 py-1.5 border border-slate-300 text-center bg-amber-100 text-amber-950 whitespace-normal leading-tight">Prod. Status</th>',
-      '<th style="width:9%;" class="px-1 py-1.5 border border-slate-300 text-center bg-emerald-100 text-emerald-950 whitespace-normal leading-tight">Brand Status</th>',
-      '<th style="width:8%;" class="px-1 py-1.5 border border-slate-300 text-center bg-sky-100 text-sky-950 whitespace-normal leading-tight">Brand Focus</th>',
-      ...BIO_YEARS.map(yr =>
-        `<th style="width:5.5%;" class="px-1 py-1.5 border border-slate-300 text-right bg-indigo-100 text-indigo-950" title="SUMIFS Bio ${yr} dari qmaps-server">${yr}</th>`
-      )
+      '<th style="width:8%;" class="px-2 py-1.5 border border-slate-300 text-center bg-amber-100 text-amber-950">Prod. Status</th>',
+      '<th style="width:8.5%;" class="px-2 py-1.5 border border-slate-300 text-center bg-emerald-100 text-emerald-950">Brand Status</th>',
+      '<th style="width:7.5%;" class="px-2 py-1.5 border border-slate-300 text-center bg-sky-100 text-sky-950">Brand Focus</th>'
     ];
     thead.innerHTML = `<tr>${headCells.join('')}</tr>`;
 
@@ -357,7 +254,7 @@
     updateCountLabel(visibleIndices.length);
 
     if (visibleIndices.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 7}" class="py-8 text-center text-slate-400 text-[11px]">Belum ada data yang sesuai filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 4}" class="py-8 text-center text-slate-400 text-[11px]">Belum ada data yang sesuai filter.</td></tr>`;
       return;
     }
 
@@ -391,25 +288,19 @@
           ? 'bg-slate-100 text-slate-700 border-slate-300'
           : 'bg-amber-50 text-amber-800 border-amber-300';
 
-      const bioCells = BIO_YEARS.map(yr => {
-        const val = getRowBio(row, yr);
-        return `<td class="border border-slate-200 px-1 py-1 text-right text-[10px] font-mono tabular-nums truncate ${val > 0 ? 'text-slate-800 font-semibold' : 'text-slate-400'}" title="${yr}: ${fmtBio(val)}">${fmtBio(val)}</td>`;
-      }).join('');
-
       return `
         <tr ondblclick="window.openProductMntEditModal(${rowIdx})" title="Klik 2x untuk edit baris ini" class="hover:bg-sky-50/70 cursor-pointer select-none transition-colors">
-          <td class="border border-slate-200 px-1 py-1 text-center text-slate-500 font-mono text-[9.5px]">${displayIdx + 1}</td>
+          <td class="border border-slate-200 px-1.5 py-1 text-center text-slate-500 font-mono text-[10px]">${displayIdx + 1}</td>
           ${dataCells}
-          <td class="border border-slate-200 px-0.5 py-0.5 text-center" ondblclick="event.stopPropagation()">
-            <select onchange="window.updateProductMntCell(${rowIdx}, 'Prod. Status', this.value, true)" class="w-full px-1 py-0.5 rounded-xs border text-[9.5px] font-bold cursor-pointer focus:outline-none ${prodSelectClass}">${prodStatusOpts}</select>
+          <td class="border border-slate-200 px-1 py-0.5 text-center" ondblclick="event.stopPropagation()">
+            <select onchange="window.updateProductMntCell(${rowIdx}, 'Prod. Status', this.value, true)" class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${prodSelectClass}">${prodStatusOpts}</select>
           </td>
-          <td class="border border-slate-200 px-0.5 py-0.5 text-center" ondblclick="event.stopPropagation()">
-            <select onchange="window.updateProductMntCell(${rowIdx}, 'Brand Status', this.value, true)" class="w-full px-1 py-0.5 rounded-xs border text-[9.5px] font-bold cursor-pointer focus:outline-none ${brandSelectClass}">${brandStatusOpts}</select>
+          <td class="border border-slate-200 px-1 py-0.5 text-center" ondblclick="event.stopPropagation()">
+            <select onchange="window.updateProductMntCell(${rowIdx}, 'Brand Status', this.value, true)" class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${brandSelectClass}">${brandStatusOpts}</select>
           </td>
-          <td class="border border-slate-200 px-0.5 py-0.5 text-center" ondblclick="event.stopPropagation()">
-            <select onchange="window.updateProductMntCell(${rowIdx}, 'Brand Focus', this.value, true)" class="w-full px-1 py-0.5 rounded-xs border text-[9.5px] font-bold cursor-pointer focus:outline-none ${focusSelectClass}">${brandFocusOpts}</select>
+          <td class="border border-slate-200 px-1 py-0.5 text-center" ondblclick="event.stopPropagation()">
+            <select onchange="window.updateProductMntCell(${rowIdx}, 'Brand Focus', this.value, true)" class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${focusSelectClass}">${brandFocusOpts}</select>
           </td>
-          ${bioCells}
         </tr>`;
     }).join('');
   }
@@ -611,7 +502,6 @@
       out['Prod. Status'] = src['Prod. Status'] ?? 'Existing';
       out['Brand Status'] = src['Brand Status'] ?? 'Active';
       out['Brand Focus'] = src['Brand Focus'] ?? 'MEDIUM';
-      BIO_YEARS.forEach(yr => { out[yr] = getRowBio(src, yr); });
       return out;
     });
     if (exportRows.length === 0) {
@@ -647,20 +537,17 @@
   };
 
   // =========================================================================
-  // LOAD DATA LANGSUNG DARI qmaps-server (/api/product_detail + /api/sales_detail/bio_summary)
+  // LOAD DATA LANGSUNG DARI qmaps-server (/api/product_detail)
   // =========================================================================
   window.loadProductMntData = async function () {
     const tbody = document.getElementById('prodMntTbody');
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 7}" class="py-8 text-center text-slate-500 text-[11px]">Memuat data dari qmaps-server...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 4}" class="py-8 text-center text-slate-500 text-[11px]">Memuat data dari qmaps-server...</td></tr>`;
     }
     setSyncBadge('⟳ Memuat qmaps-server...', 'bg-sky-50 text-sky-700 border-sky-300');
 
     try {
-      const [res] = await Promise.all([
-        fetch(`${API_BASE}?t=${Date.now()}`, { cache: 'no-store' }),
-        loadSalesDetailBioMap()
-      ]);
+      const res = await fetch(`${API_BASE}?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       rows = normalizePayload(json);
@@ -695,7 +582,6 @@
             <span class="text-[11px] font-extrabold text-[#2B547E]">▸ Product MNT.</span>
             <span id="prodMntCountLabel" class="text-[10px] font-semibold text-slate-600">(0 / 0 rows loaded)</span>
             <span id="prodMntSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-300">● Connecting qmaps-server...</span>
-            <span id="prodMntBioBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-slate-50 text-slate-600 border-slate-300">● Bio: -</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
             <button type="button" onclick="window.loadProductMntData()" title="Muat ulang data terbaru dari qmaps-server" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold rounded-xs cursor-pointer">
@@ -751,7 +637,7 @@
 
         <div class="relative w-full flex-1 min-h-[300px] bg-white border border-slate-400 rounded-xs overflow-hidden">
           <div class="w-full h-full overflow-x-auto overflow-y-auto">
-            <table class="w-full table-fixed border-collapse text-[10px]">
+            <table class="w-full table-fixed border-collapse text-[10.5px]">
               <thead id="prodMntThead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300"></thead>
               <tbody id="prodMntTbody" class="divide-y divide-slate-200 text-slate-700"></tbody>
             </table>

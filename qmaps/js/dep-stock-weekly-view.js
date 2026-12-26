@@ -87,9 +87,6 @@
     return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
   }
 
-  // Ambil daftar kandidat Open Stock untuk Week target dari:
-  // 1) Closing Stock minggu sebelumnya (week - 1) yang > 0
-  // 2) Item baru / Available dari Stock Reservation sesuai Remaining Budget-nya
   function buildBulkCandidates(targetWeek) {
     const wkNum = Number(targetWeek) || getCurrentWeekNumber();
     const prevWkNum = wkNum - 1;
@@ -200,7 +197,6 @@
     }
   }
 
-  // Cek ringan ke Stock Reservation untuk mendeteksi item baru di tengah minggu
   window.refreshDswAddStockStatus = async function (force = false) {
     const now = Date.now();
     if (!force && now - dswLastResCheckAt < 5000) return;
@@ -352,7 +348,7 @@
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
           <span>Dep. Stock Weekly</span>
           <span id="dswCountLabel" class="font-semibold text-slate-600">(0 rows)</span>
-          <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit</span>
+          <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit / Delete</span>
         </div>
         <div id="dswKpiWrap" class="flex items-center gap-2 text-[10px] font-bold"></div>
       </div>
@@ -471,6 +467,7 @@
               <span><span class="text-rose-600 font-bold">*</span> Wajib diisi &amp; ada perubahan</span>
             </div>
             <div class="flex items-center gap-2">
+              <button type="button" id="dswDeleteBtn" onclick="deleteDswRow()" class="hidden px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors">🗑️ Delete</button>
               <button type="button" onclick="closeDswModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
               <button type="button" id="dswSaveBtn" disabled onclick="saveDswForm()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors">💾 Save</button>
             </div>
@@ -499,7 +496,6 @@
     const m = document.getElementById('dswBulkModal');
     if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
 
-    // Selalu refresh Stock Reservation agar item baru di tengah minggu langsung muncul
     await window.refreshDswAddStockStatus(true);
     window.refreshDswBulkTable();
   };
@@ -688,7 +684,7 @@
   };
 
   // =========================================================================
-  // SINGLE EDIT / MANUAL ADD MODAL
+  // SINGLE EDIT / MANUAL ADD / DELETE MODAL
   // =========================================================================
   window.syncDswMasterRef = function (autoFillOpen = false) {
     const wh = normKey(document.getElementById('dswM_wh')?.value);
@@ -744,6 +740,13 @@
     const row = dswEditingId ? dswRows.find(r => Number(r.id) === Number(dswEditingId)) : null;
     document.getElementById('dswModalTitle').textContent = row ? `✏️ Edit Dep. Stock Weekly #${row.id}` : '+ Add Manual Dep. Stock Weekly';
 
+    // Tampilkan tombol Delete hanya saat mode Edit baris
+    const delBtn = document.getElementById('dswDeleteBtn');
+    if (delBtn) {
+      delBtn.classList.toggle('hidden', !row);
+      delBtn.disabled = false;
+    }
+
     const currentWeek = getCurrentWeekNumber();
     const fillList = (idEl, arr) => {
       const dl = document.getElementById(idEl);
@@ -791,9 +794,54 @@
 
   window.closeDswModal = function () {
     dswInitialSnapshot = '';
+    dswEditingId = null;
     setDswSaveEnabled(false);
+    const delBtn = document.getElementById('dswDeleteBtn');
+    if (delBtn) delBtn.classList.add('hidden');
     const m = document.getElementById('dswModal');
     if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+  };
+
+  window.deleteDswRow = async function () {
+    if (!dswEditingId) return;
+    const row = dswRows.find(r => Number(r.id) === Number(dswEditingId));
+    const label = row
+      ? `${row.wh} | Week ${row.week} | ${row.program_name} | ${row.gimmick_name}`
+      : `#${dswEditingId}`;
+
+    if (!window.confirm(`Hapus data ini?\n\n${label}\n\nData yang dihapus dapat diinput ulang melalui + Add Stock.`)) {
+      return;
+    }
+
+    const targetId = dswEditingId;
+    const delBtn = document.getElementById('dswDeleteBtn');
+    if (delBtn) delBtn.disabled = true;
+    setDswSaveEnabled(false);
+
+    try {
+      const resp = await fetch(`${API_URL}/${targetId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${SYNC_TOKEN}` }
+      });
+      let res = null;
+      try { res = await resp.json(); } catch (_) { res = {}; }
+      if (!resp.ok || !res?.success) {
+        throw new Error(res?.message || `HTTP ${resp.status}`);
+      }
+
+      window.closeDswModal();
+      await window.loadDepStockWeeklyData(false);
+      window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { deletedId: targetId } }));
+      window.dispatchEvent(new CustomEvent('qmaps:stock-reservation-updated'));
+
+      if (typeof showToast === 'function') {
+        showToast(`Data #${targetId} berhasil dihapus & tabel tersinkron!`, 'success');
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Gagal menghapus: ' + err.message, 'error');
+      if (delBtn) delBtn.disabled = false;
+      window.validateDswModalState();
+    }
   };
 
   window.saveDswForm = async function () {
@@ -815,20 +863,23 @@
       closing_stock: Number(document.getElementById('dswM_closing_stock').value || 0)
     };
 
+    const wasEdit = Boolean(dswEditingId);
     setDswSaveEnabled(false);
     try {
-      const resp = await fetch(dswEditingId ? `${API_URL}/${dswEditingId}` : API_URL, {
-        method: dswEditingId ? 'PUT' : 'POST',
+      const resp = await fetch(wasEdit ? `${API_URL}/${dswEditingId}` : API_URL, {
+        method: wasEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${SYNC_TOKEN}` },
         body: JSON.stringify(payload)
       });
       const res = await resp.json();
       if (!resp.ok || !res.success) throw new Error(res.message || `HTTP ${resp.status}`);
       window.closeDswModal();
-      if (typeof showToast === 'function') {
-        showToast(dswEditingId ? 'Weekly diperbarui & Stock Reservation tersinkron!' : 'Weekly ditambahkan & Stock Reservation tersinkron!', 'success');
-      }
       await window.loadDepStockWeeklyData(false);
+      window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { week: payload.week } }));
+      window.dispatchEvent(new CustomEvent('qmaps:stock-reservation-updated'));
+      if (typeof showToast === 'function') {
+        showToast(wasEdit ? 'Weekly diperbarui & Stock Reservation tersinkron!' : 'Weekly ditambahkan & Stock Reservation tersinkron!', 'success');
+      }
     } catch (err) {
       if (typeof showToast === 'function') showToast(err.message, 'error');
       window.validateDswModalState();
@@ -930,9 +981,20 @@
       return;
     }
 
-    tbody.innerHTML = dswFiltered.map((r, i) => `
-      <tr ondblclick="openDswModal(${Number(r.id)})" class="${i % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/80 cursor-pointer" title="Double-click untuk Edit">
-        <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600 align-middle">${i + 1}</td>
+    tbody.innerHTML = dswFiltered.map((r, i) => {
+      const wkNum = Number(r.week) || 0;
+      const isEvenWeek = wkNum % 2 === 0;
+      const prevWkNum = i > 0 ? (Number(dswFiltered[i - 1].week) || 0) : wkNum;
+      const isNewWeekGroup = i > 0 && wkNum !== prevWkNum;
+
+      // Week genap: biru lembut | Week ganjil: krem lembut
+      const rowBgCls = isEvenWeek ? 'bg-sky-50/85' : 'bg-amber-50/65';
+      const noBgCls = isEvenWeek ? 'bg-sky-100 text-sky-900' : 'bg-amber-100/90 text-amber-900';
+      const dividerCls = isNewWeekGroup ? 'border-t-2 border-slate-400' : '';
+
+      return `
+      <tr ondblclick="openDswModal(${Number(r.id)})" class="${rowBgCls} ${dividerCls} hover:bg-blue-100/70 cursor-pointer" title="Double-click untuk Edit / Delete">
+        <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 ${noBgCls} font-bold align-middle">${i + 1}</td>
         ${COLUMNS.map(c => {
           const raw = r[c.key];
           const content = c.badge ? badgeHtml(raw, c.badge) : (c.isNum ? fmtNum(raw) : esc(raw || '-'));
@@ -943,7 +1005,8 @@
           return `<td class="border-r border-slate-200 px-1 py-1 text-${c.align} align-middle ${wCls} ${gapCls}" title="${esc(raw ?? '-')}">${content}</td>`;
         }).join('')}
       </tr>
-    `).join('');
+    `;
+    }).join('');
   };
 
   window.exportDepStockWeeklyExcel = async function () {
@@ -972,7 +1035,6 @@
     win.document.close();
   };
 
-  // Sinkron otomatis saat ada item baru dari Stock Reservation atau tab kembali aktif
   window.addEventListener('qmaps:stock-reservation-updated', () => {
     window.refreshDswAddStockStatus(true);
   });

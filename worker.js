@@ -2414,7 +2414,7 @@ var worker_default = {
     }
 
     // =========================================================================
-    // DEP. STOCK DAILY API (UNIQUE REGION + WEEK + PROGRAM + GIMMICK + AUTO SYNC)
+    // DEP. STOCK DAILY API (UNIQUE REGION + WEEK + PROGRAM + GIMMICK + AUTO SYNC + DELETE)
     // =========================================================================
     const isSyncDsdApi = cleanPath === "/api/sync/dep_stock_daily" || cleanPath === "/api/sync/dep-stock-daily";
     const isDsdApi = cleanPath === "/api/dep_stock_daily" || cleanPath === "/api/dep-stock-daily";
@@ -2620,6 +2620,35 @@ var worker_default = {
         } catch (_) {}
 
         return jsonWithCors({ ok: true, success: true, id: idNum, realizationSync }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isDsdItemApi && request.method === "DELETE") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureDepStockDailyTable(env);
+        await ensureDepStockWeeklyTable(env);
+        await ensureStockReservationTable(env);
+        const idNum = Number(cleanPath.replace(/^\/api\/(dep_stock_daily|dep-stock-daily)\//, "").trim());
+        if (!idNum) return jsonWithCors({ ok: false, success: false, message: "ID tidak valid." }, 400);
+
+        const existing = await env.DB.prepare("SELECT id FROM dep_stock_daily WHERE id = ?").bind(idNum).first();
+        if (!existing) {
+          return jsonWithCors({ ok: false, success: false, message: "Data tidak ditemukan." }, 404);
+        }
+
+        await env.DB.prepare("DELETE FROM dep_stock_daily WHERE id = ?").bind(idNum).run();
+
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, deletedId: idNum, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }

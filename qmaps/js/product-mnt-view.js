@@ -7,6 +7,8 @@
 
   const API_BASE = '/api/product_detail';
   const SALES_API_BASE = '/api/sales_detail';
+  const SALES_BATCH_LIMIT = 5000;
+  const SALES_MAX_PAGES = 20; // maks 100.000 baris agar tetap ringan
 
   const DEFAULT_COLUMNS = ['Prod. Code', 'Prod. Name', 'Pack/ Box', 'Stick', 'FACTORY', 'FAM'];
   const PROD_STATUS_OPTIONS = ['Existing', 'NPL'];
@@ -58,8 +60,20 @@
   function toNum(v) {
     if (v === undefined || v === null || v === '') return 0;
     if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
-    const cleaned = String(v).trim().replace(/,/g, '');
-    const n = Number(cleaned);
+    let s = String(v).trim().replace(/\s+/g, '');
+    if (!s || s === '-') return 0;
+    // Handle format Indonesia (1.234,56) vs US (1,234.56)
+    const lastComma = s.lastIndexOf(',');
+    const lastDot = s.lastIndexOf('.');
+    if (lastComma > lastDot) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else if (lastComma >= 0 && lastDot >= 0 && lastDot > lastComma) {
+      s = s.replace(/,/g, '');
+    } else if (lastComma >= 0 && lastDot < 0) {
+      // Jika hanya ada koma dan diikuti 3 digit, anggap pemisah ribuan; selain itu desimal
+      s = /,\d{3}$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
+    }
+    const n = Number(s);
     return Number.isFinite(n) ? n : 0;
   }
 
@@ -73,6 +87,14 @@
     const el = document.getElementById('prodMntSyncBadge');
     if (!el) return;
     el.textContent = text;
+    el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`;
+  }
+
+  function setBioBadge(text, cls, title = '') {
+    const el = document.getElementById('prodMntBioBadge');
+    if (!el) return;
+    el.textContent = text;
+    el.title = title || text;
     el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`;
   }
 
@@ -103,6 +125,7 @@
   async function loadSalesDetailBioMap() {
     bioByCode = new Map();
     bioByName = new Map();
+    setBioBadge('⟳ Memuat Bio...', 'bg-sky-50 text-sky-700 border-sky-300');
 
     const addBio = (map, key, year, val) => {
       if (!key || !BIO_YEARS.includes(year)) return;
@@ -111,40 +134,113 @@
     };
 
     try {
-      const url = `${SALES_API_BASE}?dateFrom=2025-01-01&dateTo=2027-12-31&limit=50000&_t=${Date.now()}`;
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) return;
-      const json = await res.json();
-      if (!json || !json.success || !Array.isArray(json.rows)) return;
+      let offset = 0;
+      let page = 0;
+      let hasMore = true;
+      let totalAggregated = 0;
+      let headers = [];
+      let isObjectRows = false;
+      let codeIdx = -1;
+      let nameIdx = -1;
+      let dateIdx = -1;
+      let yearIdx = -1;
+      let bioIdx = -1;
+      let codeKeyName = '';
+      let nameKeyName = '';
+      let dateKeyName = '';
+      let yearKeyName = '';
+      let bioKeyName = '';
 
-      const headers = Array.isArray(json.headers) ? json.headers : [];
-      const findIdx = (cands) => headers.findIndex(h => cands.includes(normHeader(h)));
+      const resolveFieldNames = (list) => {
+        const find = (cands, partialFn) => {
+          let found = list.find(h => cands.includes(normHeader(h)));
+          if (!found && partialFn) found = list.find(h => partialFn(normHeader(h)));
+          return found || '';
+        };
+        return {
+          code: find(['PRODCODE', 'PRODUCTCODE', 'KODEPRODUK', 'CODE', 'SKU', 'ITEMCODE', 'PRODID'], k => k.includes('PRODCODE') || k.includes('SKU')),
+          name: find(['PRODNAME', 'PRODUCTNAME', 'BRAND', 'BRANDNAME', 'NAMAPRODUK', 'ITEMNAME'], k => k.includes('PRODNAME') || k.includes('BRANDNAME')),
+          date: find(['DATE', 'TANGGAL', 'SALESDATE', 'ORDERDATE', 'INVOICEDATE', 'TRXDATE', 'TIMESTAMP'], k => k.includes('DATE') || k.includes('TANGGAL')),
+          year: find(['YEAR', 'TAHUN', 'YR', 'THN'], null),
+          bio: find(['BIO', 'QTYBIO', 'BIOQTY', 'TOTALBIO', 'SUMBIO', 'NETBIO'], k => k.includes('BIO') && !k.includes('BIODATA'))
+        };
+      };
 
-      const codeIdx = findIdx(['PRODCODE', 'PRODUCTCODE', 'KODEPRODUK', 'CODE', 'SKU']);
-      const nameIdx = findIdx(['PRODNAME', 'PRODUCTNAME', 'BRAND', 'NAMAPRODUK']);
-      const dateIdx = findIdx(['DATE', 'TANGGAL', 'SALESDATE', 'ORDERDATE', 'TIMESTAMP']);
-      const yearIdx = findIdx(['YEAR', 'TAHUN']);
-      const bioIdx = findIdx(['BIO', 'QTYBIO', 'TOTALBIO', 'SUMBIO']);
+      while (hasMore && page < SALES_MAX_PAGES) {
+        const url = `${SALES_API_BASE}?dateFrom=2025-01-01&dateTo=2027-12-31&offset=${offset}&limit=${SALES_BATCH_LIMIT}&_t=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) {
+          setBioBadge(`! Bio HTTP ${res.status}`, 'bg-rose-50 text-rose-700 border-rose-300', `Endpoint ${SALES_API_BASE} mengembalikan HTTP ${res.status}`);
+          console.warn('[PRODUCT MNT] Gagal fetch sales_detail:', res.status, url);
+          return;
+        }
+        const json = await res.json();
+        const rawList = Array.isArray(json?.rows)
+          ? json.rows
+          : (Array.isArray(json?.data) ? json.data : (Array.isArray(json?.records) ? json.records : []));
 
-      if (bioIdx < 0) return;
+        if (rawList.length === 0) break;
 
-      for (const r of json.rows) {
-        const yr = yearIdx >= 0
-          ? String(r[yearIdx] || '').trim().slice(0, 4)
-          : extractYear(dateIdx >= 0 ? r[dateIdx] : '');
-        if (!BIO_YEARS.includes(yr)) continue;
+        if (page === 0) {
+          isObjectRows = !Array.isArray(rawList[0]) && typeof rawList[0] === 'object' && rawList[0] !== null;
+          headers = isObjectRows
+            ? Object.keys(rawList[0])
+            : (Array.isArray(json?.headers) ? json.headers : []);
 
-        const bioVal = toNum(r[bioIdx]);
-        if (bioVal === 0) continue;
+          const resolved = resolveFieldNames(headers);
+          codeKeyName = resolved.code;
+          nameKeyName = resolved.name;
+          dateKeyName = resolved.date;
+          yearKeyName = resolved.year;
+          bioKeyName = resolved.bio;
 
-        const pCode = codeIdx >= 0 ? normKey(r[codeIdx]) : '';
-        const pName = nameIdx >= 0 ? normKey(r[nameIdx]) : '';
+          codeIdx = headers.indexOf(codeKeyName);
+          nameIdx = headers.indexOf(nameKeyName);
+          dateIdx = headers.indexOf(dateKeyName);
+          yearIdx = headers.indexOf(yearKeyName);
+          bioIdx = headers.indexOf(bioKeyName);
 
-        if (pCode) addBio(bioByCode, pCode, yr, bioVal);
-        if (pName) addBio(bioByName, pName, yr, bioVal);
+          if (!bioKeyName || (!isObjectRows && bioIdx < 0)) {
+            console.warn('[PRODUCT MNT] Kolom Bio tidak ditemukan. Headers tersedia:', headers);
+            setBioBadge('! Kolom Bio tdk ketemu', 'bg-amber-50 text-amber-800 border-amber-300', `Headers: ${headers.join(', ')}`);
+            return;
+          }
+        }
+
+        for (const r of rawList) {
+          const rawYr = isObjectRows
+            ? (yearKeyName ? r[yearKeyName] : '')
+            : (yearIdx >= 0 ? r[yearIdx] : '');
+          const rawDt = isObjectRows
+            ? (dateKeyName ? r[dateKeyName] : '')
+            : (dateIdx >= 0 ? r[dateIdx] : '');
+          const yr = rawYr ? String(rawYr).trim().slice(0, 4) : extractYear(rawDt);
+          if (!BIO_YEARS.includes(yr)) continue;
+
+          const bioVal = toNum(isObjectRows ? r[bioKeyName] : r[bioIdx]);
+          if (bioVal === 0) continue;
+
+          const pCode = normKey(isObjectRows ? (codeKeyName ? r[codeKeyName] : '') : (codeIdx >= 0 ? r[codeIdx] : ''));
+          const pName = normKey(isObjectRows ? (nameKeyName ? r[nameKeyName] : '') : (nameIdx >= 0 ? r[nameIdx] : ''));
+
+          if (pCode) addBio(bioByCode, pCode, yr, bioVal);
+          if (pName) addBio(bioByName, pName, yr, bioVal);
+          totalAggregated++;
+        }
+
+        offset += rawList.length;
+        page++;
+        hasMore = Boolean(json?.hasMore) || (rawList.length >= SALES_BATCH_LIMIT && !('hasMore' in (json || {})));
+      }
+
+      if (totalAggregated > 0) {
+        setBioBadge(`✓ Bio: ${totalAggregated.toLocaleString('id-ID')} rows`, 'bg-indigo-50 text-indigo-700 border-indigo-300', `Kolom: ${bioKeyName} | Code: ${codeKeyName || '-'} | Name: ${nameKeyName || '-'}`);
+      } else {
+        setBioBadge('! Bio: 0 rows cocok', 'bg-amber-50 text-amber-800 border-amber-300', `Headers: ${headers.join(', ')}`);
       }
     } catch (err) {
       console.warn('[PRODUCT MNT] Gagal memuat SUMIFS Bio dari Sales Detail View (qmaps-server):', err);
+      setBioBadge('! Gagal Muat Bio', 'bg-rose-50 text-rose-700 border-rose-300', err.message);
     }
   }
 
@@ -697,10 +793,11 @@
     mainEl.insertAdjacentHTML('beforeend', `
       <section id="tab-product-mnt" class="hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]">
         <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <span class="text-[11px] font-extrabold text-[#2B547E]">▸ Product MNT.</span>
             <span id="prodMntCountLabel" class="text-[10px] font-semibold text-slate-600">(0 / 0 rows loaded)</span>
             <span id="prodMntSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-300">● Connecting qmaps-server...</span>
+            <span id="prodMntBioBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-slate-50 text-slate-600 border-slate-300">● Bio: -</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
             <button type="button" onclick="window.loadProductMntData()" title="Muat ulang data terbaru dari qmaps-server" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold rounded-xs cursor-pointer">

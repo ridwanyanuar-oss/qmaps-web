@@ -1,21 +1,30 @@
 // =========================================================================
-// QMAPS MODULE: PRODUCT MNT. (CLOUDFLARE D1 REAL-TIME MULTI-USER)
+// QMAPS MODULE: PRODUCT MNT. (qmaps-server REAL-TIME MULTI-USER)
 // File: qmaps/js/product-mnt-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_PRODUCT_MNT_LOADED__ = true;
 
   const API_BASE = '/api/product_detail';
+  const SALES_API_BASE = '/api/sales_detail';
 
   const DEFAULT_COLUMNS = ['Prod. Code', 'Prod. Name', 'Pack/ Box', 'Stick', 'FACTORY', 'FAM'];
   const PROD_STATUS_OPTIONS = ['Existing', 'NPL'];
   const BRAND_STATUS_OPTIONS = ['Active', 'Non Active'];
   const BRAND_FOCUS_OPTIONS = ['HIGH', 'MEDIUM', 'LOW'];
+  const BIO_YEARS = ['2025', '2026', '2027'];
+
+  const FOCUS_RANK = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+  const PROD_STATUS_RANK = { NPL: 0, EXISTING: 1 };
 
   let rows = [];
   let baseColumns = [...DEFAULT_COLUMNS];
   let isSectionMounted = false;
   let editingRowIndex = null;
+
+  // Map SUMIFS Bio dari Sales Detail View: key -> { '2025': n, '2026': n, '2027': n }
+  let bioByCode = new Map();
+  let bioByName = new Map();
 
   function getDisplayHeader(col) {
     const key = String(col || '').trim().toUpperCase();
@@ -38,11 +47,105 @@
       .replace(/'/g, '&#39;');
   }
 
+  function normKey(val) {
+    return String(val || '').trim().toUpperCase();
+  }
+
+  function normHeader(h) {
+    return String(h || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  function toNum(v) {
+    if (v === undefined || v === null || v === '') return 0;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+    const cleaned = String(v).trim().replace(/,/g, '');
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function fmtBio(v) {
+    const n = Number(v) || 0;
+    if (n === 0) return '-';
+    return n.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+  }
+
   function setSyncBadge(text, cls) {
     const el = document.getElementById('prodMntSyncBadge');
     if (!el) return;
     el.textContent = text;
     el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`;
+  }
+
+  function extractYear(rawDate) {
+    const s = String(rawDate || '').trim();
+    if (!s) return '';
+    const iso = s.match(/^(\d{4})[-/]/);
+    if (iso) return iso[1];
+    const dmy = s.match(/^\d{1,2}[-/]\d{1,2}[-/](\d{4})/);
+    if (dmy) return dmy[1];
+    const anyYear = s.match(/\b(202[0-9])\b/);
+    return anyYear ? anyYear[1] : '';
+  }
+
+  function getRowBio(rowObj, year) {
+    const codeKey = normKey(rowObj?.['Prod. Code']);
+    if (codeKey && bioByCode.has(codeKey)) {
+      return Number(bioByCode.get(codeKey)[year]) || 0;
+    }
+    const nameKey = normKey(rowObj?.['Prod. Name']);
+    if (nameKey && bioByName.has(nameKey)) {
+      return Number(bioByName.get(nameKey)[year]) || 0;
+    }
+    return 0;
+  }
+
+  // Ambil & agregasi SUMIFS Bio dari Sales Detail View (/api/sales_detail)
+  async function loadSalesDetailBioMap() {
+    bioByCode = new Map();
+    bioByName = new Map();
+
+    const addBio = (map, key, year, val) => {
+      if (!key || !BIO_YEARS.includes(year)) return;
+      if (!map.has(key)) map.set(key, { '2025': 0, '2026': 0, '2027': 0 });
+      map.get(key)[year] += val;
+    };
+
+    try {
+      const url = `${SALES_API_BASE}?dateFrom=2025-01-01&dateTo=2027-12-31&limit=50000&_t=${Date.now()}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (!json || !json.success || !Array.isArray(json.rows)) return;
+
+      const headers = Array.isArray(json.headers) ? json.headers : [];
+      const findIdx = (cands) => headers.findIndex(h => cands.includes(normHeader(h)));
+
+      const codeIdx = findIdx(['PRODCODE', 'PRODUCTCODE', 'KODEPRODUK', 'CODE', 'SKU']);
+      const nameIdx = findIdx(['PRODNAME', 'PRODUCTNAME', 'BRAND', 'NAMAPRODUK']);
+      const dateIdx = findIdx(['DATE', 'TANGGAL', 'SALESDATE', 'ORDERDATE', 'TIMESTAMP']);
+      const yearIdx = findIdx(['YEAR', 'TAHUN']);
+      const bioIdx = findIdx(['BIO', 'QTYBIO', 'TOTALBIO', 'SUMBIO']);
+
+      if (bioIdx < 0) return;
+
+      for (const r of json.rows) {
+        const yr = yearIdx >= 0
+          ? String(r[yearIdx] || '').trim().slice(0, 4)
+          : extractYear(dateIdx >= 0 ? r[dateIdx] : '');
+        if (!BIO_YEARS.includes(yr)) continue;
+
+        const bioVal = toNum(r[bioIdx]);
+        if (bioVal === 0) continue;
+
+        const pCode = codeIdx >= 0 ? normKey(r[codeIdx]) : '';
+        const pName = nameIdx >= 0 ? normKey(r[nameIdx]) : '';
+
+        if (pCode) addBio(bioByCode, pCode, yr, bioVal);
+        if (pName) addBio(bioByName, pName, yr, bioVal);
+      }
+    } catch (err) {
+      console.warn('[PRODUCT MNT] Gagal memuat SUMIFS Bio dari Sales Detail View (qmaps-server):', err);
+    }
   }
 
   function normalizePayload(raw) {
@@ -55,7 +158,7 @@
       else if (Array.isArray(raw.items)) list = raw.items;
     }
 
-    const reservedCols = new Set(['Prod. Status', 'Brand Status', 'Brand Focus']);
+    const reservedCols = new Set(['Prod. Status', 'Brand Status', 'Brand Focus', '2025', '2026', '2027']);
     const detectedCols = new Set();
     list.forEach(item => {
       if (item && typeof item === 'object') {
@@ -83,10 +186,10 @@
   }
 
   // =========================================================================
-  // CLOUDFLARE D1 API HELPERS
+  // qmaps-server API HELPERS
   // =========================================================================
   async function apiCreateProduct(rowObj) {
-    setSyncBadge('⟳ Menyimpan ke D1...', 'bg-sky-50 text-sky-700 border-sky-300');
+    setSyncBadge('⟳ Menyimpan ke qmaps-server...', 'bg-sky-50 text-sky-700 border-sky-300');
     try {
       const res = await fetch(API_BASE, {
         method: 'POST',
@@ -97,18 +200,18 @@
       if (!res.ok || data.ok === false) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
-      setSyncBadge('✓ Synced D1 (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
+      setSyncBadge('✓ Synced qmaps-server (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
       return true;
     } catch (err) {
       console.error('[PRODUCT MNT POST]', err);
-      setSyncBadge('! Gagal Simpan D1', 'bg-rose-50 text-rose-700 border-rose-300');
-      notify(`Gagal menyimpan brand baru ke Cloudflare D1: ${err.message}`, 'warning');
+      setSyncBadge('! Gagal Simpan qmaps-server', 'bg-rose-50 text-rose-700 border-rose-300');
+      notify(`Gagal menyimpan brand baru ke qmaps-server: ${err.message}`, 'warning');
       return false;
     }
   }
 
   async function apiUpdateProduct(prodCode, rowObj) {
-    setSyncBadge('⟳ Menyimpan ke D1...', 'bg-sky-50 text-sky-700 border-sky-300');
+    setSyncBadge('⟳ Menyimpan ke qmaps-server...', 'bg-sky-50 text-sky-700 border-sky-300');
     try {
       const res = await fetch(`${API_BASE}/${encodeURIComponent(prodCode)}`, {
         method: 'PUT',
@@ -119,12 +222,12 @@
       if (!res.ok || data.ok === false) {
         throw new Error(data.error || `HTTP ${res.status}`);
       }
-      setSyncBadge('✓ Synced D1 (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
+      setSyncBadge('✓ Synced qmaps-server (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
       return true;
     } catch (err) {
       console.error('[PRODUCT MNT PUT]', err);
-      setSyncBadge('! Gagal Update D1', 'bg-rose-50 text-rose-700 border-rose-300');
-      notify(`Gagal update ke Cloudflare D1: ${err.message}`, 'warning');
+      setSyncBadge('! Gagal Update qmaps-server', 'bg-rose-50 text-rose-700 border-rose-300');
+      notify(`Gagal update ke qmaps-server: ${err.message}`, 'warning');
       return false;
     }
   }
@@ -151,60 +254,85 @@
       }
       indices.push(idx);
     });
+
+    // Sort: Brand Focus (HIGH -> MEDIUM -> LOW) -> Product Status (NPL dulu) -> Bio terbaru (2027 -> 2026 -> 2025 desc) -> Nama A-Z
+    indices.sort((idxA, idxB) => {
+      const a = rows[idxA];
+      const b = rows[idxB];
+
+      const bfA = FOCUS_RANK[normKey(a['Brand Focus'])] ?? 99;
+      const bfB = FOCUS_RANK[normKey(b['Brand Focus'])] ?? 99;
+      if (bfA !== bfB) return bfA - bfB;
+
+      const psA = PROD_STATUS_RANK[normKey(a['Prod. Status'])] ?? 99;
+      const psB = PROD_STATUS_RANK[normKey(b['Prod. Status'])] ?? 99;
+      if (psA !== psB) return psA - psB;
+
+      const bio2027Diff = getRowBio(b, '2027') - getRowBio(a, '2027');
+      if (bio2027Diff !== 0) return bio2027Diff;
+
+      const bio2026Diff = getRowBio(b, '2026') - getRowBio(a, '2026');
+      if (bio2026Diff !== 0) return bio2026Diff;
+
+      const bio2025Diff = getRowBio(b, '2025') - getRowBio(a, '2025');
+      if (bio2025Diff !== 0) return bio2025Diff;
+
+      return String(a['Prod. Name'] || '').localeCompare(String(b['Prod. Name'] || ''), 'id', { sensitivity: 'base' });
+    });
+
     return indices;
   }
 
+  // Lebar kolom ringkas berbasis persentase/px agar semua kolom termasuk 2025 | 2026 | 2027 muat di 1 layar
   function getColumnStyle(col) {
     const key = String(col || '').toLowerCase().replace(/\s+/g, '');
 
-    if (key.includes('prod.name') || key.includes('brand')) {
-      const maxLen = Math.max(24, ...rows.map(r => String(r[col] ?? '').trim().length));
-      const px = Math.min(460, Math.max(220, maxLen * 7.2 + 24));
+    if (key.includes('prod.code')) {
       return {
-        thClass: 'px-2 py-1.5 border border-slate-300 text-left',
-        tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px]',
-        tdStyle: `width:${Math.round(px)}px; min-width:${Math.round(px)}px;`
+        thClass: 'px-1 py-1.5 border border-slate-300 text-left whitespace-normal leading-tight',
+        tdClass: 'border border-slate-200 px-1 py-1 text-left text-[10px] font-mono truncate',
+        tdStyle: 'width:9%;'
+      };
+    }
+    if (key.includes('prod.name') || key.includes('brand')) {
+      return {
+        thClass: 'px-1.5 py-1.5 border border-slate-300 text-left whitespace-normal leading-tight',
+        tdClass: 'border border-slate-200 px-1.5 py-1 text-left text-[10px] truncate',
+        tdStyle: 'width:21%;'
       };
     }
     if (key.includes('pack/box') || key.includes('pack')) {
       return {
-        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[72px]',
-        tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px]',
-        tdStyle: 'width:72px; min-width:68px; max-width:78px;'
+        thClass: 'px-1 py-1.5 border border-slate-300 text-center whitespace-normal leading-tight',
+        tdClass: 'border border-slate-200 px-1 py-1 text-center text-[10px]',
+        tdStyle: 'width:5%;'
       };
     }
     if (key === 'stick' || key.includes('sticks')) {
       return {
-        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[54px]',
-        tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px]',
-        tdStyle: 'width:54px; min-width:50px; max-width:60px;'
+        thClass: 'px-1 py-1.5 border border-slate-300 text-center whitespace-normal leading-tight',
+        tdClass: 'border border-slate-200 px-1 py-1 text-center text-[10px]',
+        tdStyle: 'width:4.5%;'
       };
     }
     if (key === 'factory' || key === 'properfactory') {
       return {
-        thClass: 'px-1.5 py-1.5 border border-slate-300 text-center w-[104px]',
-        tdClass: 'border border-slate-200 px-1.5 py-1 text-center text-[10.5px]',
-        tdStyle: 'width:104px; min-width:96px; max-width:112px;'
+        thClass: 'px-1 py-1.5 border border-slate-300 text-center whitespace-normal leading-tight',
+        tdClass: 'border border-slate-200 px-1 py-1 text-center text-[10px] truncate',
+        tdStyle: 'width:7.5%;'
       };
     }
     if (key === 'fam' || key === 'brandfam') {
       return {
-        thClass: 'px-1.5 py-1.5 border border-slate-300 text-left w-[112px]',
-        tdClass: 'border border-slate-200 px-1.5 py-1 text-left text-[10.5px]',
-        tdStyle: 'width:112px; min-width:104px; max-width:124px;'
-      };
-    }
-    if (key.includes('prod.code')) {
-      return {
-        thClass: 'px-2 py-1.5 border border-slate-300 text-left w-[110px]',
-        tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px] font-mono',
-        tdStyle: 'width:110px; min-width:104px; max-width:116px;'
+        thClass: 'px-1 py-1.5 border border-slate-300 text-left whitespace-normal leading-tight',
+        tdClass: 'border border-slate-200 px-1 py-1 text-left text-[10px] truncate',
+        tdStyle: 'width:8.5%;'
       };
     }
     return {
-      thClass: 'px-2 py-1.5 border border-slate-300 text-left',
-      tdClass: 'border border-slate-200 px-2 py-1 text-left text-[10.5px]',
-      tdStyle: 'min-width:90px;'
+      thClass: 'px-1 py-1.5 border border-slate-300 text-left whitespace-normal leading-tight',
+      tdClass: 'border border-slate-200 px-1 py-1 text-left text-[10px] truncate',
+      tdStyle: 'width:7%;'
     };
   }
 
@@ -217,14 +345,17 @@
     baseColumns.forEach(col => { colStyles[col] = getColumnStyle(col); });
 
     const headCells = [
-      '<th class="px-1.5 py-1.5 border border-slate-300 text-center w-10">No</th>',
+      '<th style="width:3.5%;" class="px-1 py-1.5 border border-slate-300 text-center">No</th>',
       ...baseColumns.map(col => {
         const st = colStyles[col];
         return `<th style="${st.tdStyle}" class="${st.thClass}">${escapeHtml(getDisplayHeader(col))}</th>`;
       }),
-      '<th class="px-2 py-1.5 border border-slate-300 text-center w-[108px] bg-amber-100 text-amber-950">Prod. Status</th>',
-      '<th class="px-2 py-1.5 border border-slate-300 text-center w-[112px] bg-emerald-100 text-emerald-950">Brand Status</th>',
-      '<th class="px-2 py-1.5 border border-slate-300 text-center w-[104px] bg-sky-100 text-sky-950">Brand Focus</th>'
+      '<th style="width:8.5%;" class="px-1 py-1.5 border border-slate-300 text-center bg-amber-100 text-amber-950 whitespace-normal leading-tight">Prod. Status</th>',
+      '<th style="width:9%;" class="px-1 py-1.5 border border-slate-300 text-center bg-emerald-100 text-emerald-950 whitespace-normal leading-tight">Brand Status</th>',
+      '<th style="width:8%;" class="px-1 py-1.5 border border-slate-300 text-center bg-sky-100 text-sky-950 whitespace-normal leading-tight">Brand Focus</th>',
+      ...BIO_YEARS.map(yr =>
+        `<th style="width:5.5%;" class="px-1 py-1.5 border border-slate-300 text-right bg-indigo-100 text-indigo-950" title="SUMIFS Bio ${yr} dari Sales Detail View">${yr}</th>`
+      )
     ];
     thead.innerHTML = `<tr>${headCells.join('')}</tr>`;
 
@@ -232,7 +363,7 @@
     updateCountLabel(visibleIndices.length);
 
     if (visibleIndices.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 4}" class="py-8 text-center text-slate-400 text-[11px]">Belum ada data yang sesuai filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 7}" class="py-8 text-center text-slate-400 text-[11px]">Belum ada data yang sesuai filter.</td></tr>`;
       return;
     }
 
@@ -240,7 +371,8 @@
       const row = rows[rowIdx];
       const dataCells = baseColumns.map(col => {
         const st = colStyles[col];
-        return `<td style="${st.tdStyle}" class="${st.tdClass}">${escapeHtml(row[col])}</td>`;
+        const val = row[col] ?? '';
+        return `<td style="${st.tdStyle}" class="${st.tdClass}" title="${escapeHtml(val)}">${escapeHtml(val)}</td>`;
       }).join('');
 
       const prodStatusOpts = PROD_STATUS_OPTIONS.map(opt =>
@@ -265,19 +397,25 @@
           ? 'bg-slate-100 text-slate-700 border-slate-300'
           : 'bg-amber-50 text-amber-800 border-amber-300';
 
+      const bioCells = BIO_YEARS.map(yr => {
+        const val = getRowBio(row, yr);
+        return `<td class="border border-slate-200 px-1 py-1 text-right text-[10px] font-mono tabular-nums truncate ${val > 0 ? 'text-slate-800 font-semibold' : 'text-slate-400'}" title="${yr}: ${fmtBio(val)}">${fmtBio(val)}</td>`;
+      }).join('');
+
       return `
         <tr ondblclick="window.openProductMntEditModal(${rowIdx})" title="Klik 2x untuk edit baris ini" class="hover:bg-sky-50/70 cursor-pointer select-none transition-colors">
-          <td class="border border-slate-200 px-1.5 py-1 text-center text-slate-500 font-mono text-[10px]">${displayIdx + 1}</td>
+          <td class="border border-slate-200 px-1 py-1 text-center text-slate-500 font-mono text-[9.5px]">${displayIdx + 1}</td>
           ${dataCells}
-          <td class="border border-slate-200 px-1 py-0.5 text-center w-[108px]" ondblclick="event.stopPropagation()">
-            <select onchange="window.updateProductMntCell(${rowIdx}, 'Prod. Status', this.value, true)" class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${prodSelectClass}">${prodStatusOpts}</select>
+          <td class="border border-slate-200 px-0.5 py-0.5 text-center" ondblclick="event.stopPropagation()">
+            <select onchange="window.updateProductMntCell(${rowIdx}, 'Prod. Status', this.value, true)" class="w-full px-1 py-0.5 rounded-xs border text-[9.5px] font-bold cursor-pointer focus:outline-none ${prodSelectClass}">${prodStatusOpts}</select>
           </td>
-          <td class="border border-slate-200 px-1 py-0.5 text-center w-[112px]" ondblclick="event.stopPropagation()">
-            <select onchange="window.updateProductMntCell(${rowIdx}, 'Brand Status', this.value, true)" class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${brandSelectClass}">${brandStatusOpts}</select>
+          <td class="border border-slate-200 px-0.5 py-0.5 text-center" ondblclick="event.stopPropagation()">
+            <select onchange="window.updateProductMntCell(${rowIdx}, 'Brand Status', this.value, true)" class="w-full px-1 py-0.5 rounded-xs border text-[9.5px] font-bold cursor-pointer focus:outline-none ${brandSelectClass}">${brandStatusOpts}</select>
           </td>
-          <td class="border border-slate-200 px-1 py-0.5 text-center w-[104px]" ondblclick="event.stopPropagation()">
-            <select onchange="window.updateProductMntCell(${rowIdx}, 'Brand Focus', this.value, true)" class="w-full px-1.5 py-0.5 rounded-xs border text-[10.5px] font-bold cursor-pointer focus:outline-none ${focusSelectClass}">${brandFocusOpts}</select>
+          <td class="border border-slate-200 px-0.5 py-0.5 text-center" ondblclick="event.stopPropagation()">
+            <select onchange="window.updateProductMntCell(${rowIdx}, 'Brand Focus', this.value, true)" class="w-full px-1 py-0.5 rounded-xs border text-[9.5px] font-bold cursor-pointer focus:outline-none ${focusSelectClass}">${brandFocusOpts}</select>
           </td>
+          ${bioCells}
         </tr>`;
     }).join('');
   }
@@ -296,7 +434,7 @@
       rows[rowIdx][colKey] = prevValue;
       renderTable();
     } else {
-      notify(`${prodCode}: ${colKey} → ${value} tersimpan di Cloudflare D1.`, 'success');
+      notify(`${prodCode}: ${colKey} → ${value} tersimpan di qmaps-server.`, 'success');
     }
   };
 
@@ -423,7 +561,7 @@
         rows[editingRowIndex] = formData;
         window.closeProductMntAddModal();
         renderTable();
-        notify('Perubahan brand tersimpan permanen di Cloudflare D1!', 'success');
+        notify('Perubahan brand tersimpan permanen di qmaps-server!', 'success');
       }
     } else {
       ok = await apiCreateProduct(formData);
@@ -435,7 +573,7 @@
         document.getElementById('prodMntFilterBrandStatus').value = 'ALL';
         document.getElementById('prodMntFilterBrandFocus').value = 'ALL';
         renderTable();
-        notify('Brand baru tersimpan permanen di Cloudflare D1!', 'success');
+        notify('Brand baru tersimpan permanen di qmaps-server!', 'success');
       }
     }
 
@@ -479,6 +617,7 @@
       out['Prod. Status'] = src['Prod. Status'] ?? 'Existing';
       out['Brand Status'] = src['Brand Status'] ?? 'Active';
       out['Brand Focus'] = src['Brand Focus'] ?? 'MEDIUM';
+      BIO_YEARS.forEach(yr => { out[yr] = getRowBio(src, yr); });
       return out;
     });
     if (exportRows.length === 0) {
@@ -514,26 +653,29 @@
   };
 
   // =========================================================================
-  // LOAD DATA LANGSUNG DARI CLOUDFLARE D1 (/api/products)
+  // LOAD DATA LANGSUNG DARI qmaps-server (/api/product_detail + /api/sales_detail)
   // =========================================================================
   window.loadProductMntData = async function () {
     const tbody = document.getElementById('prodMntTbody');
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 4}" class="py-8 text-center text-slate-500 text-[11px]">Memuat data dari Cloudflare D1...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${baseColumns.length + 7}" class="py-8 text-center text-slate-500 text-[11px]">Memuat data dari qmaps-server...</td></tr>`;
     }
-    setSyncBadge('⟳ Memuat D1...', 'bg-sky-50 text-sky-700 border-sky-300');
+    setSyncBadge('⟳ Memuat qmaps-server...', 'bg-sky-50 text-sky-700 border-sky-300');
 
     try {
-      const res = await fetch(`${API_BASE}?t=${Date.now()}`, { cache: 'no-store' });
+      const [res] = await Promise.all([
+        fetch(`${API_BASE}?t=${Date.now()}`, { cache: 'no-store' }),
+        loadSalesDetailBioMap()
+      ]);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       rows = normalizePayload(json);
       renderTable();
-      setSyncBadge('✓ Synced D1 (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
+      setSyncBadge('✓ Synced qmaps-server (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
     } catch (err) {
       console.error('[PRODUCT MNT LOAD]', err);
-      setSyncBadge('! Gagal Muat D1', 'bg-rose-50 text-rose-700 border-rose-300');
-      notify(`Gagal memuat data dari Cloudflare D1: ${err.message}`, 'warning');
+      setSyncBadge('! Gagal Muat qmaps-server', 'bg-rose-50 text-rose-700 border-rose-300');
+      notify(`Gagal memuat data dari qmaps-server: ${err.message}`, 'warning');
       renderTable();
     }
   };
@@ -558,10 +700,10 @@
           <div class="flex items-center gap-2">
             <span class="text-[11px] font-extrabold text-[#2B547E]">▸ Product MNT.</span>
             <span id="prodMntCountLabel" class="text-[10px] font-semibold text-slate-600">(0 / 0 rows loaded)</span>
-            <span id="prodMntSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-300">● Connecting D1...</span>
+            <span id="prodMntSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-300">● Connecting qmaps-server...</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="window.loadProductMntData()" title="Muat ulang data terbaru dari Cloudflare D1" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold rounded-xs cursor-pointer">
+            <button type="button" onclick="window.loadProductMntData()" title="Muat ulang data terbaru dari qmaps-server" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold rounded-xs cursor-pointer">
               ⟳ Refresh
             </button>
             <button type="button" onclick="window.openProductMntAddModal()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
@@ -609,12 +751,12 @@
         </div>
 
         <div class="text-[10px] text-slate-500 px-1 shrink-0">
-          * Klik 2 kali pada baris untuk mengedit data di popup form. Semua perubahan langsung tersimpan permanen ke <strong>Cloudflare D1</strong> dan berlaku real-time untuk semua user.
+          * Klik 2 kali pada baris untuk mengedit data di popup form. Semua perubahan langsung tersimpan permanen ke <strong>qmaps-server</strong> dan berlaku real-time untuk semua user.
         </div>
 
         <div class="relative w-full flex-1 min-h-[300px] bg-white border border-slate-400 rounded-xs overflow-hidden">
           <div class="w-full h-full overflow-x-auto overflow-y-auto">
-            <table class="border-collapse text-[10.5px] whitespace-nowrap min-w-full">
+            <table class="w-full table-fixed border-collapse text-[10px]">
               <thead id="prodMntThead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300"></thead>
               <tbody id="prodMntTbody" class="divide-y divide-slate-200 text-slate-700"></tbody>
             </table>

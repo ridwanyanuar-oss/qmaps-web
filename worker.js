@@ -1382,6 +1382,11 @@ var worker_default = {
     // SALES DETAIL API
     // =========================================================================
     const isSyncSalesDetailApi = cleanPath === "/api/sync/sales_detail" || cleanPath === "/api/sync/sales-detail";
+    const isSalesDetailBioSummaryApi =
+      cleanPath === "/api/sales_detail/bio_summary" ||
+      cleanPath === "/api/sales-detail/bio_summary" ||
+      cleanPath === "/api/sales_detail/bio-summary" ||
+      cleanPath === "/api/sales-detail/bio-summary";
     const isSalesDetailApi = cleanPath === "/api/sales_detail" || cleanPath === "/api/sales-detail";
 
     if (isSyncSalesDetailApi && request.method === "POST") {
@@ -1498,6 +1503,46 @@ var worker_default = {
         }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, error: err.message }, 500);
+      }
+    }
+
+    // GET /api/sales_detail/bio_summary — SUMIFS total BIO per Prod. Code & Year (2025, 2026, 2027)
+    if (isSalesDetailBioSummaryApi && request.method === "GET") {
+      try {
+        await ensureProductsTable(env);
+        await ensureSalesDetailTable(env);
+        const { results } = await env.DB.prepare(`
+          SELECT
+            UPPER(TRIM(COALESCE(s.prod_code, ''))) AS prod_code,
+            CASE
+              WHEN LENGTH(TRIM(COALESCE(s.sales_ym, ''))) >= 4 THEN SUBSTR(TRIM(s.sales_ym), 1, 4)
+              WHEN LENGTH(TRIM(COALESCE(s.sales_date, ''))) >= 4 THEN SUBSTR(TRIM(s.sales_date), 1, 4)
+              ELSE ''
+            END AS yr,
+            SUM(
+              (COALESCE(s.sales_qty, 0) * CAST(COALESCE(NULLIF(TRIM(p.stick), ''), 0) AS REAL)) / 10000.0
+            ) AS total_bio
+          FROM sales_detail s
+          LEFT JOIN product_detail p
+            ON UPPER(TRIM(s.prod_code)) = UPPER(TRIM(p.prod_code))
+          WHERE TRIM(COALESCE(s.prod_code, '')) != ''
+          GROUP BY prod_code, yr
+          HAVING yr IN ('2025', '2026', '2027')
+        `).all();
+        return new Response(JSON.stringify({
+          ok: true,
+          success: true,
+          rows: results || []
+        }), {
+          status: 200,
+          headers: {
+            ...CORS_HEADERS,
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store"
+          }
+        });
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
     }
 

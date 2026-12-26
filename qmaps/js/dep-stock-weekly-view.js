@@ -32,6 +32,8 @@
   let dswInitialSnapshot = '';
   let dswBulkCandidates = [];
   let dswLastResCheckAt = 0;
+  let dswProgressTimer = null;
+  let dswCurrentPct = 0;
 
   const COLUMNS = [
     { key: 'date', label: 'DATE', width: '74px', align: 'center' },
@@ -87,21 +89,76 @@
     return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
   }
 
-  function setDswOverlayState(show, message = 'Memuat Dep. Stock Weekly...') {
-    const ov = document.getElementById('dswLoadingOverlay');
-    if (!ov) return;
-    const span = ov.querySelector('span');
-    if (span && message) span.textContent = message;
-    ov.classList.toggle('hidden', !show);
-    ov.classList.toggle('flex', show);
+  // =========================================================================
+  // PROGRESS BAR LOADING OVERLAY
+  // =========================================================================
+  function stopDswProgressTimer() {
+    if (dswProgressTimer) {
+      clearInterval(dswProgressTimer);
+      dswProgressTimer = null;
+    }
   }
 
-  function blankAndShowDswLoading(message = 'Memuat data terbaru Dep. Stock Weekly...') {
+  function setDswOverlayState(show, message = 'Memuat Dep. Stock Weekly...', pct = null, subMessage = '') {
+    const ov = document.getElementById('dswLoadingOverlay');
+    if (!ov) return;
+
+    const titleEl = document.getElementById('dswLoadingTitle');
+    const subEl = document.getElementById('dswLoadingSub');
+    const stepEl = document.getElementById('dswLoadingStep');
+    const pctEl = document.getElementById('dswLoadingPct');
+    const barEl = document.getElementById('dswLoadingBar');
+
+    if (!show) {
+      stopDswProgressTimer();
+      dswCurrentPct = 0;
+      if (barEl) barEl.style.width = '0%';
+      if (pctEl) pctEl.textContent = '0%';
+      ov.classList.add('hidden');
+      ov.classList.remove('flex');
+      return;
+    }
+
+    ov.classList.remove('hidden');
+    ov.classList.add('flex');
+
+    if (titleEl && message) titleEl.textContent = message;
+    if (subEl && subMessage) subEl.textContent = subMessage;
+
+    if (pct !== null && Number.isFinite(Number(pct))) {
+      dswCurrentPct = Math.max(0, Math.min(100, Math.round(Number(pct))));
+      if (barEl) barEl.style.width = `${dswCurrentPct}%`;
+      if (pctEl) pctEl.textContent = `${dswCurrentPct}%`;
+      if (stepEl) {
+        stepEl.textContent = dswCurrentPct >= 100 ? 'Selesai!' : (dswCurrentPct >= 75 ? 'Menyusun tabel...' : 'Sinkronisasi D1...');
+      }
+    }
+  }
+
+  function animateDswProgressTo(maxPct = 88) {
+    stopDswProgressTimer();
+    dswProgressTimer = setInterval(() => {
+      if (dswCurrentPct >= maxPct) return;
+      const step = dswCurrentPct < 45 ? 4 : (dswCurrentPct < 70 ? 2 : 1);
+      dswCurrentPct = Math.min(maxPct, dswCurrentPct + step);
+      const pctEl = document.getElementById('dswLoadingPct');
+      const barEl = document.getElementById('dswLoadingBar');
+      const stepEl = document.getElementById('dswLoadingStep');
+      if (barEl) barEl.style.width = `${dswCurrentPct}%`;
+      if (pctEl) pctEl.textContent = `${dswCurrentPct}%`;
+      if (stepEl && dswCurrentPct < 100) {
+        stepEl.textContent = dswCurrentPct >= 75 ? 'Menyusun tabel...' : 'Sinkronisasi D1...';
+      }
+    }, 180);
+  }
+
+  function blankAndShowDswLoading(message = 'Memuat data terbaru Dep. Stock Weekly...', subMessage = 'Mohon tunggu, jangan tutup halaman ini...') {
     const tbody = document.getElementById('dswTableBody');
     if (tbody) tbody.innerHTML = '';
     const cnt = document.getElementById('dswCountLabel');
     if (cnt) cnt.textContent = '(loading...)';
-    setDswOverlayState(true, message);
+    setDswOverlayState(true, message, 8, subMessage);
+    animateDswProgressTo(85);
   }
 
   function buildBulkCandidates(targetWeek) {
@@ -371,9 +428,23 @@
       </div>
 
       <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-        <div id="dswLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/90 items-center justify-center gap-2">
-          <div class="w-6 h-6 rounded-full border-3 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-          <span class="text-[11px] font-bold text-[#2B547E]">Memuat Dep. Stock Weekly...</span>
+        <div id="dswLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/92 backdrop-blur-[2px] flex-col items-center justify-center gap-3 px-4">
+          <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
+          <div class="text-center space-y-0.5">
+            <div id="dswLoadingTitle" class="text-[12px] font-extrabold text-[#1E3A5F]">Memuat Dep. Stock Weekly...</div>
+            <div id="dswLoadingSub" class="text-[10px] font-semibold text-slate-500">Mohon tunggu, sistem sedang memproses...</div>
+          </div>
+          <div class="w-72 max-w-full space-y-1.5">
+            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold">
+              <span id="dswLoadingStep" class="text-slate-600">Proses</span>
+              <span id="dswLoadingPct" class="text-[#0284C7]">0%</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden border border-slate-300 shadow-inner">
+              <div id="dswLoadingBar"
+                class="h-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#10B981] transition-all duration-300 ease-out"
+                style="width:0%;"></div>
+            </div>
+          </div>
         </div>
         <div class="w-full h-full overflow-x-auto overflow-y-auto">
           <table class="w-full table-fixed border-collapse text-[9.5px]">
@@ -632,10 +703,10 @@
 
     if (!wk || Number(wk) <= 0 || selected.length === 0) return;
 
-    // 1. Langsung tutup form & kosongkan tabel dengan overlay loading
+    // 1. Langsung tutup form & kosongkan tabel dengan progress bar animasi
     setDswBulkSaveEnabled(false, 0);
     window.closeDswBulkAddModal();
-    blankAndShowDswLoading(`Menyimpan ${selected.length} item & memuat data terbaru...`);
+    blankAndShowDswLoading(`Menyimpan ${selected.length} item & memuat data terbaru...`, 'Mengirim ke Cloudflare D1 & menyinkronkan stok...');
 
     let saved = 0;
     let skipped = 0;
@@ -643,7 +714,9 @@
 
     try {
       for (const item of selected) {
-        setDswOverlayState(true, `Menyimpan ${saved + skipped + 1} / ${selected.length} & menyinkronkan data...`);
+        const idxNow = saved + skipped + 1;
+        const pctNow = Math.round(10 + ((idxNow - 1) / selected.length) * 60);
+        setDswOverlayState(true, `Menyimpan ${idxNow} / ${selected.length} item...`, pctNow, 'Mengirim ke Cloudflare D1 & menyinkronkan stok...');
 
         const payload = {
           date: dt,
@@ -682,8 +755,9 @@
         wkFilter.value = 'ALL';
       }
 
-      // 3. Retrieve ulang data terbaru dari D1
-      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...');
+      // 3. Retrieve ulang data terbaru dari D1 dengan progress bar lanjut ke 100%
+      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...', 78, 'Mengambil pembaruan tabel dari Cloudflare D1...');
+      animateDswProgressTo(95);
       await window.loadDepStockWeeklyData(false);
 
       // 4. Scroll ke paling atas & kirim event sinkronisasi
@@ -838,9 +912,9 @@
     const targetId = dswEditingId;
     let errorMsg = '';
 
-    // 1. Langsung tutup form & kosongkan tabel dengan overlay loading
+    // 1. Langsung tutup form & kosongkan tabel dengan progress bar animasi
     window.closeDswModal();
-    blankAndShowDswLoading(`Menghapus data #${targetId} & memuat data terbaru...`);
+    blankAndShowDswLoading(`Menghapus data #${targetId} & memuat data terbaru...`, 'Menghapus dari Cloudflare D1 & menyinkronkan stok...');
 
     try {
       const resp = await fetch(`${API_URL}/${targetId}`, {
@@ -855,8 +929,9 @@
     } catch (err) {
       errorMsg = err.message;
     } finally {
-      // 2. Retrieve ulang data terbaru dari D1
-      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...');
+      // 2. Retrieve ulang data terbaru dari D1 dengan progress bar lanjut ke 100%
+      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...', Math.max(dswCurrentPct, 75), 'Mengambil pembaruan tabel dari Cloudflare D1...');
+      animateDswProgressTo(95);
       await window.loadDepStockWeeklyData(false);
 
       window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { deletedId: targetId } }));
@@ -895,9 +970,12 @@
     const wasEdit = Boolean(targetId);
     let errorMsg = '';
 
-    // 1. Langsung tutup form & kosongkan tabel dengan overlay loading
+    // 1. Langsung tutup form & kosongkan tabel dengan progress bar animasi
     window.closeDswModal();
-    blankAndShowDswLoading(wasEdit ? 'Menyimpan perubahan & memuat data terbaru...' : 'Menambahkan data & memuat data terbaru...');
+    blankAndShowDswLoading(
+      wasEdit ? 'Menyimpan perubahan & memuat data terbaru...' : 'Menambahkan data & memuat data terbaru...',
+      'Mengirim ke Cloudflare D1 & menyinkronkan stok...'
+    );
 
     try {
       const resp = await fetch(wasEdit ? `${API_URL}/${targetId}` : API_URL, {
@@ -919,8 +997,9 @@
         wkFilter.value = 'ALL';
       }
 
-      // 3. Retrieve ulang data terbaru dari D1
-      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...');
+      // 3. Retrieve ulang data terbaru dari D1 dengan progress bar lanjut ke 100%
+      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...', Math.max(dswCurrentPct, 75), 'Mengambil pembaruan tabel dari Cloudflare D1...');
+      animateDswProgressTo(95);
       await window.loadDepStockWeeklyData(false);
 
       if (!wasEdit) {
@@ -943,7 +1022,8 @@
   };
 
   window.loadDepStockWeeklyData = async function (showNotif = false) {
-    setDswOverlayState(true, 'Memuat Dep. Stock Weekly...');
+    setDswOverlayState(true, 'Memuat Dep. Stock Weekly...', Math.max(dswCurrentPct, 25), 'Menarik data Weekly & Stock Reservation...');
+    animateDswProgressTo(92);
     try {
       const [wResp, rResp] = await Promise.all([
         fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
@@ -968,6 +1048,9 @@
     } catch (err) {
       if (typeof showToast === 'function') showToast('Error Weekly: ' + err.message, 'error');
     } finally {
+      stopDswProgressTimer();
+      setDswOverlayState(true, 'Data siap ditampilkan!', 100, 'Sinkronisasi selesai.');
+      await new Promise(r => setTimeout(r, 180));
       setDswOverlayState(false);
     }
   };

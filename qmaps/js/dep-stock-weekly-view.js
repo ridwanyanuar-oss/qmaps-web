@@ -87,6 +87,23 @@
     return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
   }
 
+  function setDswOverlayState(show, message = 'Memuat Dep. Stock Weekly...') {
+    const ov = document.getElementById('dswLoadingOverlay');
+    if (!ov) return;
+    const span = ov.querySelector('span');
+    if (span && message) span.textContent = message;
+    ov.classList.toggle('hidden', !show);
+    ov.classList.toggle('flex', show);
+  }
+
+  function blankAndShowDswLoading(message = 'Memuat data terbaru Dep. Stock Weekly...') {
+    const tbody = document.getElementById('dswTableBody');
+    if (tbody) tbody.innerHTML = '';
+    const cnt = document.getElementById('dswCountLabel');
+    if (cnt) cnt.textContent = '(loading...)';
+    setDswOverlayState(true, message);
+  }
+
   function buildBulkCandidates(targetWeek) {
     const wkNum = Number(targetWeek) || getCurrentWeekNumber();
     const prevWkNum = wkNum - 1;
@@ -354,7 +371,7 @@
       </div>
 
       <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-        <div id="dswLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/85 flex items-center justify-center gap-2">
+        <div id="dswLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/90 items-center justify-center gap-2">
           <div class="w-6 h-6 rounded-full border-3 border-sky-200 border-t-[#0284C7] animate-spin"></div>
           <span class="text-[11px] font-bold text-[#2B547E]">Memuat Dep. Stock Weekly...</span>
         </div>
@@ -611,19 +628,23 @@
   window.saveDswBulkSelection = async function () {
     const dt = String(document.getElementById('dswB_date')?.value || new Date().toISOString().slice(0, 10)).trim();
     const wk = String(document.getElementById('dswB_week')?.value || '').trim();
-    const selected = dswBulkCandidates.filter(x => x.checked);
+    const selected = dswBulkCandidates.filter(x => x.checked).map(x => ({ ...x }));
 
     if (!wk || Number(wk) <= 0 || selected.length === 0) return;
 
+    // 1. Langsung tutup form & kosongkan tabel dengan overlay loading
     setDswBulkSaveEnabled(false, 0);
-    const sumEl = document.getElementById('dswBulkSummary');
+    window.closeDswBulkAddModal();
+    blankAndShowDswLoading(`Menyimpan ${selected.length} item & memuat data terbaru...`);
+
     let saved = 0;
     let skipped = 0;
     const errors = [];
 
     try {
       for (const item of selected) {
-        if (sumEl) sumEl.textContent = `Menyimpan ${saved + skipped + 1} / ${selected.length}...`;
+        setDswOverlayState(true, `Menyimpan ${saved + skipped + 1} / ${selected.length} & menyinkronkan data...`);
+
         const payload = {
           date: dt,
           week: wk,
@@ -655,15 +676,17 @@
         }
       }
     } finally {
-      window.closeDswBulkAddModal();
-
+      // 2. Pastikan filter Week tidak menyembunyikan data baru
       const wkFilter = document.getElementById('dswF_week');
       if (wkFilter && wkFilter.value !== 'ALL' && String(wkFilter.value) !== wk) {
         wkFilter.value = 'ALL';
       }
 
+      // 3. Retrieve ulang data terbaru dari D1
+      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...');
       await window.loadDepStockWeeklyData(false);
 
+      // 4. Scroll ke paling atas & kirim event sinkronisasi
       const tbody = document.getElementById('dswTableBody');
       const scrollWrap = tbody?.closest('.overflow-y-auto');
       if (scrollWrap) scrollWrap.scrollTop = 0;
@@ -740,7 +763,6 @@
     const row = dswEditingId ? dswRows.find(r => Number(r.id) === Number(dswEditingId)) : null;
     document.getElementById('dswModalTitle').textContent = row ? `✏️ Edit Dep. Stock Weekly #${row.id}` : '+ Add Manual Dep. Stock Weekly';
 
-    // Tampilkan tombol Delete hanya saat mode Edit baris
     const delBtn = document.getElementById('dswDeleteBtn');
     if (delBtn) {
       delBtn.classList.toggle('hidden', !row);
@@ -814,9 +836,11 @@
     }
 
     const targetId = dswEditingId;
-    const delBtn = document.getElementById('dswDeleteBtn');
-    if (delBtn) delBtn.disabled = true;
-    setDswSaveEnabled(false);
+    let errorMsg = '';
+
+    // 1. Langsung tutup form & kosongkan tabel dengan overlay loading
+    window.closeDswModal();
+    blankAndShowDswLoading(`Menghapus data #${targetId} & memuat data terbaru...`);
 
     try {
       const resp = await fetch(`${API_URL}/${targetId}`, {
@@ -826,21 +850,25 @@
       let res = null;
       try { res = await resp.json(); } catch (_) { res = {}; }
       if (!resp.ok || !res?.success) {
-        throw new Error(res?.message || `HTTP ${resp.status}`);
+        errorMsg = res?.message || `HTTP ${resp.status}`;
       }
-
-      window.closeDswModal();
+    } catch (err) {
+      errorMsg = err.message;
+    } finally {
+      // 2. Retrieve ulang data terbaru dari D1
+      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...');
       await window.loadDepStockWeeklyData(false);
+
       window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { deletedId: targetId } }));
       window.dispatchEvent(new CustomEvent('qmaps:stock-reservation-updated'));
 
       if (typeof showToast === 'function') {
-        showToast(`Data #${targetId} berhasil dihapus & tabel tersinkron!`, 'success');
+        if (errorMsg) {
+          showToast('Gagal menghapus: ' + errorMsg, 'error');
+        } else {
+          showToast(`Data #${targetId} berhasil dihapus & tabel tersinkron!`, 'success');
+        }
       }
-    } catch (err) {
-      if (typeof showToast === 'function') showToast('Gagal menghapus: ' + err.message, 'error');
-      if (delBtn) delBtn.disabled = false;
-      window.validateDswModalState();
     }
   };
 
@@ -863,32 +891,59 @@
       closing_stock: Number(document.getElementById('dswM_closing_stock').value || 0)
     };
 
-    const wasEdit = Boolean(dswEditingId);
-    setDswSaveEnabled(false);
+    const targetId = dswEditingId;
+    const wasEdit = Boolean(targetId);
+    let errorMsg = '';
+
+    // 1. Langsung tutup form & kosongkan tabel dengan overlay loading
+    window.closeDswModal();
+    blankAndShowDswLoading(wasEdit ? 'Menyimpan perubahan & memuat data terbaru...' : 'Menambahkan data & memuat data terbaru...');
+
     try {
-      const resp = await fetch(wasEdit ? `${API_URL}/${dswEditingId}` : API_URL, {
+      const resp = await fetch(wasEdit ? `${API_URL}/${targetId}` : API_URL, {
         method: wasEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${SYNC_TOKEN}` },
         body: JSON.stringify(payload)
       });
-      const res = await resp.json();
-      if (!resp.ok || !res.success) throw new Error(res.message || `HTTP ${resp.status}`);
-      window.closeDswModal();
-      await window.loadDepStockWeeklyData(false);
-      window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { week: payload.week } }));
-      window.dispatchEvent(new CustomEvent('qmaps:stock-reservation-updated'));
-      if (typeof showToast === 'function') {
-        showToast(wasEdit ? 'Weekly diperbarui & Stock Reservation tersinkron!' : 'Weekly ditambahkan & Stock Reservation tersinkron!', 'success');
+      let res = null;
+      try { res = await resp.json(); } catch (_) { res = {}; }
+      if (!resp.ok || !res?.success) {
+        errorMsg = res?.message || `HTTP ${resp.status}`;
       }
     } catch (err) {
-      if (typeof showToast === 'function') showToast(err.message, 'error');
-      window.validateDswModalState();
+      errorMsg = err.message;
+    } finally {
+      // 2. Jika tambah baru & filter Week sedang menunjuk minggu lain, reset ke ALL
+      const wkFilter = document.getElementById('dswF_week');
+      if (!wasEdit && wkFilter && wkFilter.value !== 'ALL' && String(wkFilter.value) !== String(payload.week)) {
+        wkFilter.value = 'ALL';
+      }
+
+      // 3. Retrieve ulang data terbaru dari D1
+      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...');
+      await window.loadDepStockWeeklyData(false);
+
+      if (!wasEdit) {
+        const tbody = document.getElementById('dswTableBody');
+        const scrollWrap = tbody?.closest('.overflow-y-auto');
+        if (scrollWrap) scrollWrap.scrollTop = 0;
+      }
+
+      window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { week: payload.week } }));
+      window.dispatchEvent(new CustomEvent('qmaps:stock-reservation-updated'));
+
+      if (typeof showToast === 'function') {
+        if (errorMsg) {
+          showToast('Gagal menyimpan: ' + errorMsg, 'error');
+        } else {
+          showToast(wasEdit ? 'Weekly diperbarui & Stock Reservation tersinkron!' : 'Weekly ditambahkan & Stock Reservation tersinkron!', 'success');
+        }
+      }
     }
   };
 
   window.loadDepStockWeeklyData = async function (showNotif = false) {
-    const ov = document.getElementById('dswLoadingOverlay');
-    if (ov) ov.classList.remove('hidden');
+    setDswOverlayState(true, 'Memuat Dep. Stock Weekly...');
     try {
       const [wResp, rResp] = await Promise.all([
         fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
@@ -913,7 +968,7 @@
     } catch (err) {
       if (typeof showToast === 'function') showToast('Error Weekly: ' + err.message, 'error');
     } finally {
-      if (ov) ov.classList.add('hidden');
+      setDswOverlayState(false);
     }
   };
 

@@ -21,6 +21,10 @@
     'dswM_closing_stock'
   ];
 
+  // Style seragam untuk kolom yang dapat diedit (Hijau) vs otomatis/readonly (Abu-abu)
+  const EDITABLE_INPUT_CLS = 'bg-emerald-50 border border-emerald-500 text-emerald-950 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-600';
+  const READONLY_INPUT_CLS = 'bg-slate-100 border border-slate-300 text-slate-600 cursor-not-allowed';
+
   let dswRows = [];
   let dswFiltered = [];
   let dswMasterRef = [];
@@ -384,11 +388,11 @@
             <div class="flex flex-wrap items-center gap-3">
               <div class="flex items-center gap-1.5">
                 <label class="font-bold text-slate-700">Date</label>
-                <input id="dswB_date" type="date" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold" />
+                <input id="dswB_date" type="date" class="px-2 py-0.5 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" />
               </div>
               <div class="flex items-center gap-1.5">
                 <label class="font-bold text-slate-700">Week <span class="text-rose-600">*</span></label>
-                <input id="dswB_week" type="number" min="1" onchange="refreshDswBulkTable()" oninput="refreshDswBulkTable()" class="w-20 px-2 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-extrabold text-center" />
+                <input id="dswB_week" type="number" min="1" onchange="refreshDswBulkTable()" oninput="refreshDswBulkTable()" class="w-20 px-2 py-0.5 ${EDITABLE_INPUT_CLS} rounded-xs font-extrabold text-center" />
               </div>
               <span id="dswB_info" class="text-[10px] font-semibold text-slate-600"></span>
             </div>
@@ -443,25 +447,29 @@
             <div id="dswRefBanner" class="hidden px-2.5 py-1.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-900 font-semibold text-[10px]"></div>
             <div id="dswDupWarning" class="hidden px-2.5 py-1.5 rounded-xs bg-rose-50 border border-rose-300 text-rose-700 font-bold text-[10px]"></div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div><label class="block font-bold text-slate-700 mb-0.5">Date</label><input id="dswM_date" type="date" oninput="validateDswModalState()" onchange="validateDswModalState()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Week <span class="text-rose-600">*</span></label><input id="dswM_week" type="number" min="1" oninput="validateDswModalState()" onchange="validateDswModalState()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs font-bold" placeholder="Contoh: 52" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Amo</label><input id="dswM_amo" type="text" oninput="validateDswModalState()" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Wh <span class="text-rose-600">*</span></label><input id="dswM_wh" list="dswListWh" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold" /><datalist id="dswListWh"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Program Name <span class="text-rose-600">*</span></label><input id="dswM_program_name" list="dswListProg" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dswListProg"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Gimmick Name <span class="text-rose-600">*</span></label><input id="dswM_gimmick_name" list="dswListGim" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 bg-white border border-slate-300 rounded-xs" /><datalist id="dswListGim"></datalist></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Open Stock</label><input id="dswM_open_stock" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 bg-white border border-sky-400 rounded-xs font-bold" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Request (Auto Daily)</label><input id="dswM_weekly_request" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Realization (Auto Program)</label><input id="dswM_weekly_realization" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Return (Auto Daily)</label><input id="dswM_weekly_return" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Stock Opname (Auto)</label><input id="dswM_stock_opname" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Remaining (Auto)</label><input id="dswM_weekly_remaining" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Weekly Gap (Auto)</label><input id="dswM_weekly_gap" type="number" readonly class="w-full px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-slate-600" /></div>
-              <div><label class="block font-bold text-slate-700 mb-0.5">Closing Stock (Manual)</label><input id="dswM_closing_stock" type="number" step="any" oninput="validateDswModalState()" onchange="validateDswModalState()" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800" /></div>
-              <div class="sm:col-span-2"><label class="block font-bold text-slate-700 mb-0.5">Status / Balance / Input Status (Auto)</label><div id="dswM_badges" class="px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-[10px]">-</div></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Date</label><input id="dswM_date" type="date" oninput="validateDswModalState()" onchange="validateDswModalState()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" /></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Week <span class="text-rose-600">*</span></label><input id="dswM_week" type="number" min="1" oninput="validateDswModalState()" onchange="validateDswModalState()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold" placeholder="Contoh: 52" /></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Amo</label><input id="dswM_amo" type="text" oninput="validateDswModalState()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" /></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Wh <span class="text-rose-600">*</span></label><input id="dswM_wh" list="dswListWh" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold" /><datalist id="dswListWh"></datalist></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Program Name <span class="text-rose-600">*</span></label><input id="dswM_program_name" list="dswListProg" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" /><datalist id="dswListProg"></datalist></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Gimmick Name <span class="text-rose-600">*</span></label><input id="dswM_gimmick_name" list="dswListGim" oninput="validateDswModalState()" onchange="syncDswMasterRef(true)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" /><datalist id="dswListGim"></datalist></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Open Stock</label><input id="dswM_open_stock" type="number" step="any" oninput="recalcDswModal(); validateDswModalState();" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-extrabold" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Weekly Request (Auto Daily)</label><input id="dswM_weekly_request" type="number" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Weekly Realization (Auto Program)</label><input id="dswM_weekly_realization" type="number" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Weekly Return (Auto Daily)</label><input id="dswM_weekly_return" type="number" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Stock Opname (Auto)</label><input id="dswM_stock_opname" type="number" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Weekly Remaining (Auto)</label><input id="dswM_weekly_remaining" type="number" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs" /></div>
+              <div><label class="block font-bold text-slate-600 mb-0.5">Weekly Gap (Auto)</label><input id="dswM_weekly_gap" type="number" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs" /></div>
+              <div><label class="block font-bold text-emerald-800 mb-0.5">Closing Stock (Manual)</label><input id="dswM_closing_stock" type="number" step="any" oninput="validateDswModalState()" onchange="validateDswModalState()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-extrabold" /></div>
+              <div class="sm:col-span-2"><label class="block font-bold text-slate-600 mb-0.5">Status / Balance / Input Status (Auto)</label><div id="dswM_badges" class="px-2 py-1 bg-slate-100 border border-slate-300 rounded-xs text-[10px]">-</div></div>
             </div>
           </div>
-          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-between gap-2">
-            <span class="text-[10px] text-slate-500 font-semibold"><span class="text-rose-600 font-bold">*</span> Wajib diisi &amp; ada perubahan data sebelum Save</span>
+          <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2.5 text-[10px] font-semibold text-slate-600">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-100 border border-emerald-500"></span>Dapat diedit</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-slate-200 border border-slate-400"></span>Otomatis</span>
+              <span><span class="text-rose-600 font-bold">*</span> Wajib diisi &amp; ada perubahan</span>
+            </div>
             <div class="flex items-center gap-2">
               <button type="button" onclick="closeDswModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
               <button type="button" id="dswSaveBtn" disabled onclick="saveDswForm()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors">💾 Save</button>
@@ -548,7 +556,7 @@
           <td class="px-1.5 py-1 text-right border-r border-slate-200">
             <input type="number" step="any" min="0" value="${item.open_stock}"
               oninput="onDswBulkOpenStockChange(${idx}, this.value)"
-              class="w-full px-1.5 py-0.5 text-right bg-[#FFF9DB] border border-amber-400 rounded-xs font-extrabold text-slate-800" />
+              class="w-full px-1.5 py-0.5 text-right ${EDITABLE_INPUT_CLS} rounded-xs font-extrabold" />
           </td>
           <td id="dswB_status_${idx}" class="px-2 py-1 text-center">${badgeHtml(stLabel, 'status')}</td>
         </tr>
@@ -617,46 +625,66 @@
     let skipped = 0;
     const errors = [];
 
-    for (const item of selected) {
-      if (sumEl) sumEl.textContent = `Menyimpan ${saved + skipped + 1} / ${selected.length}...`;
-      const payload = {
-        date: dt,
-        week: wk,
-        amo: item.amo || 'Banjarmasin',
-        wh: item.wh,
-        program_name: item.program_name,
-        gimmick_name: item.gimmick_name,
-        open_stock: Number(item.open_stock) || 0,
-        closing_stock: 0
-      };
-      try {
-        const resp = await fetch(API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${SYNC_TOKEN}` },
-          body: JSON.stringify(payload)
-        });
-        const res = await resp.json();
-        if (resp.status === 409) {
-          skipped++;
-        } else if (!resp.ok || !res.success) {
-          errors.push(`${item.wh} - ${item.program_name}: ${res.message || resp.status}`);
-        } else {
-          saved++;
-        }
-      } catch (err) {
-        errors.push(`${item.wh} - ${item.program_name}: ${err.message}`);
-      }
-    }
+    try {
+      for (const item of selected) {
+        if (sumEl) sumEl.textContent = `Menyimpan ${saved + skipped + 1} / ${selected.length}...`;
+        const payload = {
+          date: dt,
+          week: wk,
+          amo: item.amo || 'Banjarmasin',
+          wh: item.wh,
+          program_name: item.program_name,
+          gimmick_name: item.gimmick_name,
+          open_stock: Number(item.open_stock) || 0,
+          closing_stock: 0
+        };
+        try {
+          const resp = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${SYNC_TOKEN}` },
+            body: JSON.stringify(payload)
+          });
+          let res = null;
+          try { res = await resp.json(); } catch (_) { res = {}; }
 
-    window.closeDswBulkAddModal();
-    if (typeof showToast === 'function') {
-      if (errors.length > 0) {
-        showToast(`Tersimpan ${saved}, dilewati ${skipped}, gagal ${errors.length}.`, 'warning');
-      } else {
-        showToast(`Berhasil menambahkan ${saved} item Open Stock ke Week ${wk}!`, 'success');
+          if (resp.status === 409) {
+            skipped++;
+          } else if (!resp.ok || !res?.success) {
+            errors.push(`${item.wh} - ${item.program_name}: ${res?.message || resp.status}`);
+          } else {
+            saved++;
+          }
+        } catch (err) {
+          errors.push(`${item.wh} - ${item.program_name}: ${err.message}`);
+        }
+      }
+    } finally {
+      window.closeDswBulkAddModal();
+
+      const wkFilter = document.getElementById('dswF_week');
+      if (wkFilter && wkFilter.value !== 'ALL' && String(wkFilter.value) !== wk) {
+        wkFilter.value = 'ALL';
+      }
+
+      await window.loadDepStockWeeklyData(false);
+
+      const tbody = document.getElementById('dswTableBody');
+      const scrollWrap = tbody?.closest('.overflow-y-auto');
+      if (scrollWrap) scrollWrap.scrollTop = 0;
+
+      window.dispatchEvent(new CustomEvent('qmaps:dep-stock-weekly-updated', { detail: { week: wk, saved } }));
+      window.dispatchEvent(new CustomEvent('qmaps:stock-reservation-updated'));
+
+      if (typeof showToast === 'function') {
+        if (errors.length > 0) {
+          showToast(`Tersimpan ${saved}, dilewati ${skipped}, gagal ${errors.length}.`, 'warning');
+        } else if (saved > 0) {
+          showToast(`Berhasil menambahkan ${saved} item Open Stock ke Week ${wk} & tabel tersinkron!`, 'success');
+        } else if (skipped > 0) {
+          showToast(`${skipped} item sudah ada di Week ${wk}. Tabel diperbarui.`, 'info');
+        }
       }
     }
-    await window.loadDepStockWeeklyData(false);
   };
 
   // =========================================================================

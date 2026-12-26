@@ -120,66 +120,65 @@
   }
 
   // =========================================================================
-  // KUNCI READ-ONLY UNTUK WEEK SEBELUMNYA (Program, Gimmick, Request, Return)
+  // KUNCI FULL READ-ONLY UNTUK WEEK YANG SUDAH LEWAT (< WEEK BERJALAN)
   // =========================================================================
   function applyDsdPrevWeekLock(isLocked) {
     dsdIsPrevWeekLocked = Boolean(isLocked);
 
-    const progEl = document.getElementById('dsdM_program_name');
-    const gimEl = document.getElementById('dsdM_gimmick_name');
-    const reqEl = document.getElementById('dsdM_request');
-    const retEl = document.getElementById('dsdM_return_qty');
+    const fieldConfigs = [
+      { id: 'dsdM_date', lblId: 'dsdLbl_date', base: 'w-full px-2 py-1 rounded-xs font-semibold ', normalTxt: 'Date', lockedTxt: 'Date (Locked)', isSelect: false },
+      { id: 'dsdM_week', lblId: 'dsdLbl_week', base: 'w-full px-2 py-1 rounded-xs font-bold ', normalTxt: 'Week <span class="text-rose-600">*</span>', lockedTxt: 'Week (Locked)', isSelect: false },
+      { id: 'dsdM_amo', lblId: 'dsdLbl_amo', base: 'w-full px-2 py-1 rounded-xs font-semibold ', normalTxt: 'Amo', lockedTxt: 'Amo (Locked)', isSelect: false },
+      { id: 'dsdM_wh', lblId: 'dsdLbl_wh', base: 'w-full px-2 py-1 rounded-xs font-bold ', normalTxt: 'Wh <span class="text-rose-600">*</span>', lockedTxt: 'Wh (Locked)', isSelect: true },
+      { id: 'dsdM_region', lblId: 'dsdLbl_region', base: 'w-full px-2 py-1 rounded-xs font-bold ', normalTxt: 'Region <span class="text-rose-600">*</span>', lockedTxt: 'Region (Locked)', isSelect: true },
+      { id: 'dsdM_program_name', lblId: 'dsdLbl_program_name', base: 'w-full px-2 py-1 rounded-xs font-semibold ', normalTxt: 'Program Name <span class="text-rose-600">*</span>', lockedTxt: 'Program Name (Locked)', isSelect: true },
+      { id: 'dsdM_gimmick_name', lblId: 'dsdLbl_gimmick_name', base: 'w-full px-2 py-1 rounded-xs font-semibold ', normalTxt: 'Gimmick Name <span class="text-rose-600">*</span>', lockedTxt: 'Gimmick Name (Locked)', isSelect: true },
+      { id: 'dsdM_request', lblId: 'dsdLbl_request', base: 'w-full px-2 py-1 rounded-xs font-extrabold ', normalTxt: 'Request <span class="text-rose-600">*</span>', lockedTxt: 'Request (Locked)', isSelect: false },
+      { id: 'dsdM_return_qty', lblId: 'dsdLbl_return_qty', base: 'w-full px-2 py-1 rounded-xs font-extrabold ', normalTxt: 'Return (Manual)', lockedTxt: 'Return (Locked)', isSelect: false }
+    ];
 
-    const progLbl = document.getElementById('dsdLbl_program_name');
-    const gimLbl = document.getElementById('dsdLbl_gimmick_name');
-    const reqLbl = document.getElementById('dsdLbl_request');
-    const retLbl = document.getElementById('dsdLbl_return_qty');
+    for (const cfg of fieldConfigs) {
+      const el = document.getElementById(cfg.id);
+      const lbl = document.getElementById(cfg.lblId);
+
+      if (el) {
+        if (!cfg.isSelect) el.readOnly = dsdIsPrevWeekLocked;
+        el.disabled = dsdIsPrevWeekLocked;
+        el.className = cfg.base + (dsdIsPrevWeekLocked ? READONLY_INPUT_CLS : EDITABLE_INPUT_CLS);
+      }
+      if (lbl) {
+        lbl.innerHTML = dsdIsPrevWeekLocked ? cfg.lockedTxt : cfg.normalTxt;
+        lbl.className = 'block font-bold mb-0.5 ' + (dsdIsPrevWeekLocked ? 'text-slate-600' : 'text-emerald-800');
+      }
+    }
+
     const lockBanner = document.getElementById('dsdLockBanner');
-
-    const baseSelect = 'w-full px-2 py-1 rounded-xs font-semibold ';
-    const baseNum = 'w-full px-2 py-1 rounded-xs font-extrabold ';
-
-    if (progEl) {
-      progEl.disabled = dsdIsPrevWeekLocked;
-      progEl.className = baseSelect + (dsdIsPrevWeekLocked ? READONLY_INPUT_CLS : EDITABLE_INPUT_CLS);
-    }
-    if (gimEl) {
-      gimEl.disabled = dsdIsPrevWeekLocked;
-      gimEl.className = baseSelect + (dsdIsPrevWeekLocked ? READONLY_INPUT_CLS : EDITABLE_INPUT_CLS);
-    }
-    if (reqEl) {
-      reqEl.readOnly = dsdIsPrevWeekLocked;
-      reqEl.disabled = dsdIsPrevWeekLocked;
-      reqEl.className = baseNum + (dsdIsPrevWeekLocked ? READONLY_INPUT_CLS : EDITABLE_INPUT_CLS);
-    }
-    if (retEl) {
-      retEl.readOnly = dsdIsPrevWeekLocked;
-      retEl.disabled = dsdIsPrevWeekLocked;
-      retEl.className = baseNum + (dsdIsPrevWeekLocked ? READONLY_INPUT_CLS : EDITABLE_INPUT_CLS);
-    }
-
-    const setLbl = (el, txt) => {
-      if (!el) return;
-      el.innerHTML = txt;
-      el.className = 'block font-bold mb-0.5 ' + (dsdIsPrevWeekLocked ? 'text-slate-600' : 'text-emerald-800');
-    };
-
-    if (dsdIsPrevWeekLocked) {
-      setLbl(progLbl, 'Program Name (Locked)');
-      setLbl(gimLbl, 'Gimmick Name (Locked)');
-      setLbl(reqLbl, 'Request (Locked)');
-      setLbl(retLbl, 'Return (Locked)');
-      if (lockBanner) {
+    if (lockBanner) {
+      if (dsdIsPrevWeekLocked) {
         const wkVal = document.getElementById('dsdM_week')?.value || '';
         lockBanner.classList.remove('hidden');
-        lockBanner.innerHTML = `🔒 <b>Week ${esc(wkVal)} (Week Sebelumnya):</b> Kolom <b>Program Name</b>, <b>Gimmick Name</b>, <b>Request</b>, dan <b>Return</b> dikunci (read-only) dan tidak dapat diubah.`;
+        lockBanner.innerHTML = `🔒 <b>Week ${esc(wkVal)} (Week Sudah Lewat):</b> Seluruh kolom dikunci otomatis (<b>read-only</b>) dan data tidak dapat diubah atau dihapus.`;
+      } else {
+        lockBanner.classList.add('hidden');
       }
-    } else {
-      setLbl(progLbl, 'Program Name <span class="text-rose-600">*</span>');
-      setLbl(gimLbl, 'Gimmick Name <span class="text-rose-600">*</span>');
-      setLbl(reqLbl, 'Request <span class="text-rose-600">*</span>');
-      setLbl(retLbl, 'Return (Manual)');
-      if (lockBanner) lockBanner.classList.add('hidden');
+    }
+
+    const delBtn = document.getElementById('dsdDeleteBtn');
+    if (delBtn) {
+      const showDel = Boolean(dsdEditingId) && !dsdIsPrevWeekLocked;
+      delBtn.classList.toggle('hidden', !showDel);
+      delBtn.disabled = !showDel;
+    }
+
+    const titleEl = document.getElementById('dsdModalTitle');
+    if (titleEl && dsdEditingId) {
+      titleEl.textContent = dsdIsPrevWeekLocked
+        ? `🔒 View Dep. Stock Daily #${dsdEditingId} (Read-Only)`
+        : `✏️ Edit Dep. Stock Daily #${dsdEditingId}`;
+    }
+
+    if (dsdIsPrevWeekLocked) {
+      setDsdSaveEnabled(false);
     }
   }
 
@@ -519,6 +518,12 @@
   }
 
   window.validateDsdModalState = function () {
+    // Jika week sudah lewat, seluruh form read-only dan Save selalu nonaktif
+    if (dsdIsPrevWeekLocked) {
+      setDsdSaveEnabled(false);
+      return false;
+    }
+
     const wh = String(document.getElementById('dsdM_wh')?.value || '').trim();
     const wk = String(document.getElementById('dsdM_week')?.value || '').trim();
     const reg = String(document.getElementById('dsdM_region')?.value || '').trim();
@@ -545,14 +550,14 @@
       warnMsg = `⚠️ Duplikat: Region ${reg} | Week ${wk} | ${prog} | ${gim} sudah ada (baris #${duplicate.id}).`;
     }
 
-    if (!dsdIsPrevWeekLocked && dsdActiveWeeklyLimit !== null && reqVal > dsdActiveWeeklyLimit) {
+    if (dsdActiveWeeklyLimit !== null && reqVal > dsdActiveWeeklyLimit) {
       hasError = true;
       warnMsg = `⚠️ Request (${fmtNum(reqVal)}) tidak boleh melebihi batas stok tersedia (${fmtNum(dsdActiveWeeklyLimit)}) di Dep. Stock Weekly!`;
       if (hintEl) {
         hintEl.textContent = `Melebihi batas! Maks: ${fmtNum(dsdActiveWeeklyLimit)}`;
         hintEl.className = 'text-[10px] font-bold text-rose-600 mt-0.5';
       }
-    } else if (!dsdIsPrevWeekLocked && dsdActiveWeeklyLimit !== null && hintEl) {
+    } else if (dsdActiveWeeklyLimit !== null && hintEl) {
       hintEl.textContent = `Maks: ${fmtNum(dsdActiveWeeklyLimit)} (sesuai stok Available)`;
       hintEl.className = 'text-[10px] font-semibold text-emerald-700 mt-0.5';
     }
@@ -611,7 +616,7 @@
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
           <span>Dep. Stock Daily</span>
           <span id="dsdCountLabel" class="font-semibold text-slate-600">(0 rows)</span>
-          <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit / Delete</span>
+          <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk View / Edit / Delete</span>
         </div>
         <div id="dsdKpiWrap" class="flex items-center gap-2 text-[10px] font-bold"></div>
       </div>
@@ -733,11 +738,11 @@
             <div id="dsdWeeklyBanner" class="hidden px-2.5 py-1.5 rounded-xs bg-sky-50 border border-sky-300 text-sky-900 font-semibold text-[10px]"></div>
             <div id="dsdValidationWarning" class="hidden px-2.5 py-1.5 rounded-xs bg-rose-50 border border-rose-300 text-rose-700 font-bold text-[10px]"></div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div><label class="block font-bold text-emerald-800 mb-0.5">Date</label><input id="dsdM_date" type="date" oninput="validateDsdModalState()" onchange="validateDsdModalState()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" /></div>
-              <div><label class="block font-bold text-emerald-800 mb-0.5">Week <span class="text-rose-600">*</span></label><input id="dsdM_week" type="number" min="1" oninput="onDsdWeekOrWhRefreshPrograms(true)" onchange="onDsdWeekOrWhRefreshPrograms(true)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold" /></div>
-              <div><label class="block font-bold text-emerald-800 mb-0.5">Amo</label><input id="dsdM_amo" type="text" oninput="validateDsdModalState()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" /></div>
-              <div><label class="block font-bold text-emerald-800 mb-0.5">Wh <span class="text-rose-600">*</span></label><select id="dsdM_wh" onchange="onDsdWhChange(false)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold"><option value="">-- Pilih Wh --</option></select></div>
-              <div><label class="block font-bold text-emerald-800 mb-0.5">Region <span class="text-rose-600">*</span></label><select id="dsdM_region" onchange="onDsdRegionChange()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold"><option value="">-- Pilih Region --</option></select></div>
+              <div><label id="dsdLbl_date" class="block font-bold text-emerald-800 mb-0.5">Date</label><input id="dsdM_date" type="date" oninput="validateDsdModalState()" onchange="validateDsdModalState()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" /></div>
+              <div><label id="dsdLbl_week" class="block font-bold text-emerald-800 mb-0.5">Week <span class="text-rose-600">*</span></label><input id="dsdM_week" type="number" min="1" oninput="onDsdWeekOrWhRefreshPrograms(true)" onchange="onDsdWeekOrWhRefreshPrograms(true)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold" /></div>
+              <div><label id="dsdLbl_amo" class="block font-bold text-emerald-800 mb-0.5">Amo</label><input id="dsdM_amo" type="text" oninput="validateDsdModalState()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold" /></div>
+              <div><label id="dsdLbl_wh" class="block font-bold text-emerald-800 mb-0.5">Wh <span class="text-rose-600">*</span></label><select id="dsdM_wh" onchange="onDsdWhChange(false)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold"><option value="">-- Pilih Wh --</option></select></div>
+              <div><label id="dsdLbl_region" class="block font-bold text-emerald-800 mb-0.5">Region <span class="text-rose-600">*</span></label><select id="dsdM_region" onchange="onDsdRegionChange()" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-bold"><option value="">-- Pilih Region --</option></select></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Sr Name (Auto User Mgmt)</label><input id="dsdM_sr_name" type="text" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs font-semibold" /></div>
               <div><label class="block font-bold text-slate-600 mb-0.5">Leader Name (Auto User Mgmt)</label><input id="dsdM_leader_name" type="text" readonly class="w-full px-2 py-1 ${READONLY_INPUT_CLS} rounded-xs font-semibold" /></div>
               <div><label id="dsdLbl_program_name" class="block font-bold text-emerald-800 mb-0.5">Program Name <span class="text-rose-600">*</span></label><select id="dsdM_program_name" onchange="onDsdProgramChange(false)" class="w-full px-2 py-1 ${EDITABLE_INPUT_CLS} rounded-xs font-semibold"><option value="">-- Pilih Program (Available) --</option></select></div>
@@ -1127,12 +1132,6 @@
     const row = dsdEditingId ? dsdRows.find(r => Number(r.id) === Number(dsdEditingId)) : null;
     document.getElementById('dsdModalTitle').textContent = row ? `✏️ Edit Dep. Stock Daily #${row.id}` : '+ Add Manual Dep. Stock Daily';
 
-    const delBtn = document.getElementById('dsdDeleteBtn');
-    if (delBtn) {
-      delBtn.classList.toggle('hidden', !row);
-      delBtn.disabled = false;
-    }
-
     await refreshDsdReferences();
 
     const whList = getUniqueProperWhList([
@@ -1172,11 +1171,7 @@
     document.getElementById('dsdM_realization').value = def.realization ?? 0;
     document.getElementById('dsdM_return_qty').value = def.return_qty ?? 0;
 
-    // Kunci Program Name, Gimmick Name, Request & Return untuk week sebelumnya (< week berjalan)
-    const rowWeekNum = Number(String(def.week || '').trim()) || currentWeek;
-    applyDsdPrevWeekLock(Boolean(row) && rowWeekNum < currentWeek);
-
-    // Populate Region, SR & Leader
+    // Populate Region, SR & Leader terlebih dahulu
     window.onDsdWhChange(false);
     if (row) {
       const regSel = document.getElementById('dsdM_region');
@@ -1195,6 +1190,10 @@
       }
       window.onDsdGimmickChange();
     }
+
+    // Jika week sudah lewat (< week berjalan), kunci SEMUA kolom + sembunyikan Delete & nonaktifkan Save
+    const rowWeekNum = Number(String(def.week || '').trim()) || currentWeek;
+    applyDsdPrevWeekLock(Boolean(row) && rowWeekNum < currentWeek);
 
     window.recalcDsdModal();
     dsdInitialSnapshot = getDsdFormSnapshot();
@@ -1217,7 +1216,7 @@
   };
 
   window.deleteDsdRow = async function () {
-    if (!dsdEditingId) return;
+    if (!dsdEditingId || dsdIsPrevWeekLocked) return;
     const row = dsdRows.find(r => Number(r.id) === Number(dsdEditingId));
     const label = row
       ? `${row.region} | Week ${row.week} | ${row.program_name} | ${row.gimmick_name}`
@@ -1259,6 +1258,7 @@
   };
 
   window.saveDsdForm = async function () {
+    if (dsdIsPrevWeekLocked) return;
     if (!window.validateDsdModalState()) {
       if (typeof showToast === 'function') {
         showToast('Pastikan data wajib terisi, ada perubahan, tidak duplikat, dan Request tidak melebihi batas stok.', 'warning');
@@ -1436,7 +1436,7 @@
       const dividerCls = isNewWeekGroup ? 'border-t-2 border-slate-400' : '';
 
       return `
-      <tr ondblclick="openDsdModal(${Number(r.id)})" class="${rowBgCls} ${dividerCls} hover:bg-blue-100/70 cursor-pointer" title="Double-click untuk Edit / Delete">
+      <tr ondblclick="openDsdModal(${Number(r.id)})" class="${rowBgCls} ${dividerCls} hover:bg-blue-100/70 cursor-pointer" title="Double-click untuk View / Edit / Delete">
         <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 ${noBgCls} font-bold align-middle">${i + 1}</td>
         ${COLUMNS.map(c => {
           const raw = r[c.key];

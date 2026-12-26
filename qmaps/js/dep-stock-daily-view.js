@@ -69,7 +69,7 @@
 
   const todayYm = getTodayYm();
 
-  // State dropdown checklist multi-select dengan search manual
+  // State dropdown checklist multi-select dengan search manual (Month/Year default ALL)
   const DSD_MULTI_FILTERS = {
     amo: { id: 'dsdF_amo', label: 'Amo', options: [], selected: new Set(), search: '' },
     wh: { id: 'dsdF_wh', label: 'Wh', options: [], selected: new Set(), search: '' },
@@ -78,13 +78,7 @@
     program: { id: 'dsdF_program', label: 'Program', options: [], selected: new Set(), search: '' },
     gimmick: { id: 'dsdF_gimmick', label: 'Gimmick', options: [], selected: new Set(), search: '' },
     week: { id: 'dsdF_week', label: 'Week', options: [], selected: new Set(), search: '' },
-    monthYear: {
-      id: 'dsdF_monthYear',
-      label: 'Month/Year',
-      options: [{ key: todayYm, label: formatMonthYearLabel(todayYm) }],
-      selected: new Set([todayYm]),
-      search: ''
-    }
+    monthYear: { id: 'dsdF_monthYear', label: 'Month/Year', options: [], selected: new Set(), search: '' }
   };
 
   const COLUMNS = [
@@ -881,7 +875,7 @@
         </div>
       </div>
 
-      <!-- Filter Bar (Putih Bersih, Urutan Baru: Baris 1 = Amo | Region | Program | Week | Start Date, Baris 2 = Wh | Leader | Gimmick | Month/Year | End Date) -->
+      <!-- Filter Bar (Putih Bersih, Urutan: Baris 1 = Amo | Region | Program | Week | Start Date, Baris 2 = Wh | Leader | Gimmick | Month/Year | End Date) -->
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-x-2 gap-y-1.5 text-[10px] shrink-0">
         <!-- Baris 1 -->
         <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Amo</label>${buildMultiSelectHtml('amo')}</div>
@@ -898,7 +892,7 @@
         <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">End Date</label><input id="dsdF_endDate" type="date" onchange="if(dsdHasInquired) applyDepStockDailyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xs text-slate-800" /></div>
       </div>
 
-      <!-- Bar Info + KPI + Tombol + Add Stock (gaya Excel) di atas kolom Status -->
+      <!-- Bar Info + Tombol + Add Stock (gaya Excel) tepat di atas kolom Status (tanpa badge KPI) -->
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-2 font-extrabold text-[#2B547E]">
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
@@ -907,7 +901,6 @@
           <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk View / Edit / Delete</span>
         </div>
         <div class="flex items-center gap-2 ml-auto">
-          <div id="dsdKpiWrap" class="flex items-center gap-1.5 text-[10px] font-bold"></div>
           <button type="button" onclick="openDsdBulkAddModal()"
             class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs shrink-0">
             + Add Stock
@@ -1082,7 +1075,7 @@
         </div>
       </div>
 
-      <!-- Modal Summarize FULLSCREEN Dep. Stock Daily -->
+      <!-- Modal Summarize FULLSCREEN Dep. Stock Daily (By WH, By Leader, By Region) -->
       <div id="dsdSummarizeModal" class="hidden fixed inset-0 z-[1430] bg-white overflow-hidden flex-col w-screen h-screen">
         <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-2">
@@ -1111,6 +1104,10 @@
             <select id="dsdSum_wh" onchange="renderDsdSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[125px]"></select>
           </div>
           <div class="flex items-center gap-1.5">
+            <label class="font-bold text-slate-700">Leader</label>
+            <select id="dsdSum_leader" onchange="renderDsdSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[125px]"></select>
+          </div>
+          <div class="flex items-center gap-1.5">
             <label class="font-bold text-slate-700">Region</label>
             <select id="dsdSum_region" onchange="renderDsdSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[90px]"></select>
           </div>
@@ -1133,7 +1130,7 @@
             <div class="w-7 h-7 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
             <span class="text-[11px] font-bold text-[#1E3A5F]">Menyusun Summarize dari qmaps-server...</span>
           </div>
-          <div id="dsdSummarizeWrap" class="w-full h-full overflow-x-scroll overflow-y-scroll p-2 space-y-3"></div>
+          <div id="dsdSummarizeWrap" class="w-full h-full overflow-x-scroll overflow-y-scroll p-2 space-y-5"></div>
         </div>
       </div>
     `;
@@ -1660,7 +1657,7 @@
   };
 
   // =========================================================================
-  // SUMMARIZE MODAL FULLSCREEN (DEP. STOCK DAILY)
+  // SUMMARIZE MODAL FULLSCREEN (BY WH, BY LEADER, BY REGION)
   // =========================================================================
   function getLatestDailyWeek() {
     const weeks = dsdRows.map(r => Number(r.week) || 0).filter(n => n > 0);
@@ -1712,6 +1709,10 @@
       const whSel = document.getElementById('dsdSum_wh');
       if (whSel) whSel.innerHTML = `<option value="ALL">ALL</option>` + whList.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('');
 
+      const leaderList = Array.from(new Set(dsdRows.map(r => String(r.leader_name || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+      const ldSel = document.getElementById('dsdSum_leader');
+      if (ldSel) ldSel.innerHTML = `<option value="ALL">ALL</option>` + leaderList.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('');
+
       const regList = Array.from(new Set(dsdRows.map(r => String(r.region || '').trim().toUpperCase()).filter(Boolean))).sort();
       const regSel = document.getElementById('dsdSum_region');
       if (regSel) regSel.innerHTML = `<option value="ALL">ALL</option>` + regList.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
@@ -1736,41 +1737,28 @@
     if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
   };
 
-  function buildDsdSummarizeData() {
-    const wkNum = Number(dsdSumSelectedWeek) || 0;
-    const selYm = document.getElementById('dsdSum_ym')?.value || 'ALL';
-    const selWh = document.getElementById('dsdSum_wh')?.value || 'ALL';
-    const selReg = document.getElementById('dsdSum_region')?.value || 'ALL';
-    const selProg = document.getElementById('dsdSum_program')?.value || 'ALL';
-    const selStatus = document.getElementById('dsdSum_status')?.value || 'ALL';
-
-    const filtered = dsdRows.filter(r => {
-      const ym = r.ym || normDate(r.date).slice(0, 7);
-      if (wkNum > 0 && (Number(r.week) || 0) !== wkNum) return false;
-      if (selYm !== 'ALL' && ym !== selYm) return false;
-      if (selWh !== 'ALL' && normKey(r.wh) !== normKey(selWh)) return false;
-      if (selReg !== 'ALL' && normKey(r.region) !== normKey(selReg)) return false;
-      if (selProg !== 'ALL' && normKey(r.program_name) !== normKey(selProg)) return false;
-      return true;
-    });
-
-    const whList = getUniqueProperWhList(filtered.map(r => r.wh));
+  function buildDsdSummarizeSection(filtered, dimGetter, dimLabelGetter) {
+    const dimLabelMap = new Map();
     const groupMap = new Map();
 
     for (const r of filtered) {
+      const dimRaw = String(dimGetter(r) || '-').trim() || '-';
+      const dimKey = normKey(dimRaw);
+      const dimLabel = dimLabelGetter ? dimLabelGetter(dimRaw) : dimRaw;
+      if (!dimLabelMap.has(dimKey)) dimLabelMap.set(dimKey, dimLabel);
+
       const pgKey = `${normKey(r.program_name)}||${normKey(r.gimmick_name)}`;
       if (!groupMap.has(pgKey)) {
         groupMap.set(pgKey, {
           key: pgKey,
           program_name: String(r.program_name || '').trim(),
           gimmick_name: String(r.gimmick_name || '').trim(),
-          byWh: new Map(),
+          byDim: new Map(),
           totals: { req: 0, real: 0, rem: 0, ret: 0, gap: 0 }
         });
       }
       const g = groupMap.get(pgKey);
-      const whKey = normKey(r.wh);
-      const c = g.byWh.get(whKey) || { req: 0, real: 0, rem: 0, ret: 0, gap: 0 };
+      const c = g.byDim.get(dimKey) || { req: 0, real: 0, rem: 0, ret: 0, gap: 0 };
       const req = Number(r.request) || 0;
       const real = Number(r.realization) || 0;
       const rem = Number(r.remaining) || 0;
@@ -1778,11 +1766,12 @@
       const gap = Number(r.gap) || 0;
 
       c.req += req; c.real += real; c.rem += rem; c.ret += ret; c.gap += gap;
-      g.byWh.set(whKey, c);
+      g.byDim.set(dimKey, c);
 
       g.totals.req += req; g.totals.real += real; g.totals.rem += rem; g.totals.ret += ret; g.totals.gap += gap;
     }
 
+    const selStatus = document.getElementById('dsdSum_status')?.value || 'ALL';
     let groups = Array.from(groupMap.values());
     if (selStatus === 'BALANCE') groups = groups.filter(g => g.totals.gap === 0);
     else if (selStatus === 'UNBALANCE') groups = groups.filter(g => g.totals.gap !== 0);
@@ -1795,22 +1784,14 @@
       return pCmp !== 0 ? pCmp : a.gimmick_name.localeCompare(b.gimmick_name, 'id', { sensitivity: 'base' });
     });
 
-    return { whList, groups, wkNum, wkLabel: wkNum > 0 ? `Wk-${wkNum}` : 'All' };
+    const dimEntries = Array.from(dimLabelMap.entries())
+      .map(([key, label]) => ({ key, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'id', { sensitivity: 'base' }));
+
+    return { dimEntries, groups };
   }
 
-  window.renderDsdSummarizeMatrix = function () {
-    const wrap = document.getElementById('dsdSummarizeWrap');
-    const metaLbl = document.getElementById('dsdSumMetaLabel');
-    if (!wrap) return;
-
-    const { whList, groups, wkNum, wkLabel } = buildDsdSummarizeData();
-    if (metaLbl) metaLbl.textContent = `(${groups.length} Program/Gimmick • ${whList.length} WH • ${wkLabel})`;
-
-    if (!groups.length) {
-      wrap.innerHTML = `<div class="py-12 text-center text-slate-400 text-[11px] font-semibold">Tidak ada data Dep. Stock Daily untuk kombinasi filter tersebut.</div>`;
-      return;
-    }
-
+  function renderDsdMatrixTableHtml({ title, rowHeaderTitle, dimEntries, groups, wkNum, wkLabel, showWeekSelector }) {
     const subHeaders = ['Request', 'Realization', 'Remaining', 'Return', 'Gap'];
     const colKeys = ['req', 'real', 'rem', 'ret', 'gap'];
 
@@ -1823,10 +1804,9 @@
     const gimRow = groups.map(g => `<th colspan="5" class="border border-slate-400 bg-[#133C55] text-yellow-300 text-[9.5px] font-bold px-2 py-0.5 whitespace-nowrap">${esc(g.gimmick_name)}</th>`).join('');
     const subHeadRow = groups.map(() => subHeaders.map(sh => `<th class="border border-slate-400 bg-[#1D3557] text-amber-200 text-[8.5px] font-bold px-1 py-1 min-w-[60px] whitespace-normal leading-tight">${esc(sh)}</th>`).join('')).join('');
 
-    const bodyRows = whList.map((whName, rIdx) => {
-      const whKey = normKey(whName);
+    const bodyRows = dimEntries.map((dim, rIdx) => {
       const cells = groups.map(g => {
-        const d = g.byWh.get(whKey) || {};
+        const d = g.byDim.get(dim.key) || {};
         return colKeys.map(ck => {
           const val = Number(d[ck]) || 0;
           const isGap = ck === 'gap' && val !== 0;
@@ -1835,7 +1815,7 @@
       }).join('');
       return `
         <tr class="${rIdx % 2 === 1 ? 'bg-[#60A5FA]/50' : 'bg-[#93C5FD]/55'} hover:bg-sky-200 text-[9.5px]">
-          <td class="sticky left-0 z-10 border border-slate-400 bg-[#E2E8F0] px-2 py-1 font-bold text-slate-900 whitespace-nowrap">${esc(whName)}</td>
+          <td class="sticky left-0 z-10 border border-slate-400 bg-[#E2E8F0] px-2 py-1 font-bold text-slate-900 whitespace-nowrap">${esc(dim.label)}</td>
           ${cells}
         </tr>
       `;
@@ -1843,12 +1823,137 @@
 
     const totCells = groups.map(g => colKeys.map(ck => `<td class="border border-slate-400 px-1.5 py-1 text-right font-extrabold tabular-nums text-white whitespace-nowrap">${fmtSumNum(g.totals[ck])}</td>`).join('')).join('');
 
+    const topLeftCell = showWeekSelector
+      ? `<th rowspan="1" class="sticky left-0 z-30 border border-slate-500 bg-[#0B2545] text-white px-2.5 py-1.5 min-w-[135px] align-middle">
+          <div class="text-[9px] text-sky-200 font-bold tracking-wide">WEEK</div>
+          <div class="my-1">
+            <select id="dsdSum_week" onchange="onDsdSumWeekChange(this.value)"
+              class="w-full px-2 py-0.5 bg-yellow-300 hover:bg-yellow-200 text-slate-900 font-extrabold text-[13px] rounded-xs text-center cursor-pointer border border-yellow-500 focus:outline-none">
+              <option value="" ${wkNum === 0 ? 'selected' : ''}>ALL</option>
+              ${dsdSumWeekOptions.map(w => `<option value="${esc(w)}" ${String(wkNum) === String(w) ? 'selected' : ''}>${esc(w)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="text-[8.5px] text-slate-200 font-semibold">${esc(getDateForDailyWeek(wkNum))}</div>
+        </th>`
+      : `<th rowspan="1" class="sticky left-0 z-30 border border-slate-500 bg-[#0B2545] text-sky-200 px-2.5 py-1.5 min-w-[135px] text-[9.5px] font-bold align-middle">
+          ${esc(wkLabel)}
+        </th>`;
+
+    return `
+      <div class="space-y-1.5">
+        <div class="sticky left-0 inline-flex items-center gap-2 px-2 py-0.5 bg-[#E9EEF4] border border-slate-300 rounded-xs text-[10.5px] font-extrabold text-[#1E3A5F]">
+          <span>${esc(title)}</span>
+          <span class="font-semibold text-slate-600">(${dimEntries.length} ${esc(rowHeaderTitle)})</span>
+        </div>
+        <table class="border-collapse text-[9.5px] bg-white shadow-sm w-max min-w-full">
+          <thead class="sticky top-0 z-20">
+            <tr>
+              ${topLeftCell}
+              ${balRow}
+            </tr>
+            <tr>
+              <th rowspan="3" class="sticky left-0 z-30 border border-slate-500 bg-[#0B2545] text-white px-2.5 py-2 text-[10px] font-extrabold align-middle">${esc(rowHeaderTitle)}</th>
+              ${progRow}
+            </tr>
+            <tr>${gimRow}</tr>
+            <tr>${subHeadRow}</tr>
+          </thead>
+          <tbody>
+            ${bodyRows}
+            <tr class="bg-[#0B2545] text-white text-[9.5px]">
+              <td class="sticky left-0 z-10 border border-slate-500 bg-[#0B2545] px-2 py-1 font-extrabold">TOTAL</td>
+              ${totCells}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function buildAllDsdSummarizeData() {
+    const wkNum = Number(dsdSumSelectedWeek) || 0;
+    const selYm = document.getElementById('dsdSum_ym')?.value || 'ALL';
+    const selWh = document.getElementById('dsdSum_wh')?.value || 'ALL';
+    const selLeader = document.getElementById('dsdSum_leader')?.value || 'ALL';
+    const selReg = document.getElementById('dsdSum_region')?.value || 'ALL';
+    const selProg = document.getElementById('dsdSum_program')?.value || 'ALL';
+
+    const filtered = dsdRows.filter(r => {
+      const ym = r.ym || normDate(r.date).slice(0, 7);
+      if (wkNum > 0 && (Number(r.week) || 0) !== wkNum) return false;
+      if (selYm !== 'ALL' && ym !== selYm) return false;
+      if (selWh !== 'ALL' && normKey(r.wh) !== normKey(selWh)) return false;
+      if (selLeader !== 'ALL' && normKey(r.leader_name) !== normKey(selLeader)) return false;
+      if (selReg !== 'ALL' && normKey(r.region) !== normKey(selReg)) return false;
+      if (selProg !== 'ALL' && normKey(r.program_name) !== normKey(selProg)) return false;
+      return true;
+    });
+
+    const byWh = buildDsdSummarizeSection(filtered, r => r.wh, v => toProperWh(v) || '-');
+    const byLeader = buildDsdSummarizeSection(filtered, r => r.leader_name, v => String(v || '-').trim().toUpperCase());
+    const byRegion = buildDsdSummarizeSection(filtered, r => r.region, v => String(v || '-').trim().toUpperCase());
+
+    return {
+      filtered,
+      byWh,
+      byLeader,
+      byRegion,
+      wkNum,
+      wkLabel: wkNum > 0 ? `Wk-${wkNum}` : 'All'
+    };
+  }
+
+  window.renderDsdSummarizeMatrix = function () {
+    const wrap = document.getElementById('dsdSummarizeWrap');
+    const metaLbl = document.getElementById('dsdSumMetaLabel');
+    if (!wrap) return;
+
+    const { byWh, byLeader, byRegion, wkNum, wkLabel } = buildAllDsdSummarizeData();
+    if (metaLbl) {
+      metaLbl.textContent = `(${byWh.groups.length} Program/Gimmick • ${byWh.dimEntries.length} WH • ${byLeader.dimEntries.length} Leader • ${byRegion.dimEntries.length} Region • ${wkLabel})`;
+    }
+
+    if (!byWh.groups.length) {
+      wrap.innerHTML = `<div class="py-12 text-center text-slate-400 text-[11px] font-semibold">Tidak ada data Dep. Stock Daily untuk kombinasi filter tersebut.</div>`;
+      return;
+    }
+
+    const whTable = renderDsdMatrixTableHtml({
+      title: '1. Summarize by WH',
+      rowHeaderTitle: 'WH NAME',
+      dimEntries: byWh.dimEntries,
+      groups: byWh.groups,
+      wkNum,
+      wkLabel,
+      showWeekSelector: true
+    });
+
+    const leaderTable = renderDsdMatrixTableHtml({
+      title: '2. Summarize by Leader',
+      rowHeaderTitle: 'LEADER NAME',
+      dimEntries: byLeader.dimEntries,
+      groups: byLeader.groups,
+      wkNum,
+      wkLabel,
+      showWeekSelector: false
+    });
+
+    const regionTable = renderDsdMatrixTableHtml({
+      title: '3. Summarize by Region',
+      rowHeaderTitle: 'REGION',
+      dimEntries: byRegion.dimEntries,
+      groups: byRegion.groups,
+      wkNum,
+      wkLabel,
+      showWeekSelector: false
+    });
+
     const issues = [];
-    for (const g of groups) {
-      for (const whName of whList) {
-        const d = g.byWh.get(normKey(whName));
+    for (const g of byRegion.groups) {
+      for (const dim of byRegion.dimEntries) {
+        const d = g.byDim.get(dim.key);
         if (d && (Number(d.gap) || 0) !== 0) {
-          issues.push({ wh: whName, program: g.program_name, gimmick: g.gimmick_name, gap: d.gap });
+          issues.push({ region: dim.label, program: g.program_name, gimmick: g.gimmick_name, gap: d.gap });
         }
       }
     }
@@ -1857,67 +1962,46 @@
       : `<div class="sticky left-0 max-w-5xl rounded-xs bg-amber-50 border border-amber-400 text-amber-950 p-2.5 text-[10.5px]">
           <div class="font-extrabold text-rose-700 mb-1">Note : Ditemukan ${issues.length} item dengan Gap / Unbalance pada ${esc(wkLabel)}</div>
           <ul class="list-disc pl-5 space-y-0.5 text-[10px]">
-            ${issues.map(it => `<li><b>${esc(it.wh)}</b> — ${esc(it.program)} (${esc(it.gimmick)}) : Gap <b class="text-rose-700">${fmtNum(it.gap)}</b></li>`).join('')}
+            ${issues.map(it => `<li><b>Region ${esc(it.region)}</b> — ${esc(it.program)} (${esc(it.gimmick)}) : Gap <b class="text-rose-700">${fmtNum(it.gap)}</b></li>`).join('')}
           </ul>
         </div>`;
 
-    wrap.innerHTML = `
-      <table class="border-collapse text-[9.5px] bg-white shadow-sm w-max min-w-full">
-        <thead class="sticky top-0 z-20">
-          <tr>
-            <th rowspan="1" class="sticky left-0 z-30 border border-slate-500 bg-[#0B2545] text-white px-2.5 py-1.5 min-w-[125px] align-middle">
-              <div class="text-[9px] text-sky-200 font-bold tracking-wide">WEEK</div>
-              <div class="my-1">
-                <select id="dsdSum_week" onchange="onDsdSumWeekChange(this.value)"
-                  class="w-full px-2 py-0.5 bg-yellow-300 hover:bg-yellow-200 text-slate-900 font-extrabold text-[13px] rounded-xs text-center cursor-pointer border border-yellow-500 focus:outline-none">
-                  <option value="" ${wkNum === 0 ? 'selected' : ''}>ALL</option>
-                  ${dsdSumWeekOptions.map(w => `<option value="${esc(w)}" ${String(wkNum) === String(w) ? 'selected' : ''}>${esc(w)}</option>`).join('')}
-                </select>
-              </div>
-              <div class="text-[8.5px] text-slate-200 font-semibold">${esc(getDateForDailyWeek(wkNum))}</div>
-            </th>
-            ${balRow}
-          </tr>
-          <tr>
-            <th rowspan="3" class="sticky left-0 z-30 border border-slate-500 bg-[#0B2545] text-white px-2.5 py-2 text-[10px] font-extrabold align-middle">WH NAME</th>
-            ${progRow}
-          </tr>
-          <tr>${gimRow}</tr>
-          <tr>${subHeadRow}</tr>
-        </thead>
-        <tbody>
-          ${bodyRows}
-          <tr class="bg-[#0B2545] text-white text-[9.5px]">
-            <td class="sticky left-0 z-10 border border-slate-500 bg-[#0B2545] px-2 py-1 font-extrabold">TOTAL</td>
-            ${totCells}
-          </tr>
-        </tbody>
-      </table>
-      ${noteHtml}
-    `;
+    wrap.innerHTML = `${whTable}${leaderTable}${regionTable}${noteHtml}`;
   };
 
+  function buildExcelSheetFromSection(sec, rowHeaderTitle) {
+    const subHeaders = ['Request', 'Realization', 'Remaining', 'Return', 'Gap'];
+    const colKeys = ['req', 'real', 'rem', 'ret', 'gap'];
+    const rowProg = [rowHeaderTitle], rowGim = [''], rowSub = [''];
+    sec.groups.forEach(g => subHeaders.forEach((sh, i) => {
+      rowProg.push(i === 0 ? g.program_name : '');
+      rowGim.push(i === 0 ? g.gimmick_name : '');
+      rowSub.push(sh);
+    }));
+    const dataRows = sec.dimEntries.map(dim => {
+      const r = [dim.label];
+      sec.groups.forEach(g => {
+        const d = g.byDim.get(dim.key) || {};
+        colKeys.forEach(ck => r.push(Number(d[ck]) || 0));
+      });
+      return r;
+    });
+    const totRow = ['TOTAL'];
+    sec.groups.forEach(g => colKeys.forEach(ck => totRow.push(Number(g.totals[ck]) || 0)));
+    return XLSX.utils.aoa_to_sheet([rowProg, rowGim, rowSub, ...dataRows, totRow]);
+  }
+
   window.exportDsdSummarizeExcel = async function () {
-    const { whList, groups, wkLabel } = buildDsdSummarizeData();
-    if (!groups.length) return;
+    const { byWh, byLeader, byRegion, wkLabel } = buildAllDsdSummarizeData();
+    if (!byWh.groups.length) return;
     if (typeof XLSX === 'undefined' && typeof window.loadExternalScriptOnce === 'function') {
       await window.loadExternalScriptOnce('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js');
     }
     if (typeof XLSX === 'undefined') return;
-    const subHeaders = ['Request', 'Realization', 'Remaining', 'Return', 'Gap'];
-    const colKeys = ['req', 'real', 'rem', 'ret', 'gap'];
-    const rowProg = ['WH NAME'], rowGim = [''], rowSub = [''];
-    groups.forEach(g => subHeaders.forEach((sh, i) => { rowProg.push(i === 0 ? g.program_name : ''); rowGim.push(i === 0 ? g.gimmick_name : ''); rowSub.push(sh); }));
-    const dataRows = whList.map(whName => {
-      const r = [whName];
-      groups.forEach(g => { const d = g.byWh.get(normKey(whName)) || {}; colKeys.forEach(ck => r.push(Number(d[ck]) || 0)); });
-      return r;
-    });
-    const totRow = ['TOTAL'];
-    groups.forEach(g => colKeys.forEach(ck => totRow.push(Number(g.totals[ck]) || 0)));
-    const ws = XLSX.utils.aoa_to_sheet([rowProg, rowGim, rowSub, ...dataRows, totRow]);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Summarize_Daily');
+    XLSX.utils.book_append_sheet(wb, buildExcelSheetFromSection(byWh, 'WH NAME'), 'By_WH');
+    XLSX.utils.book_append_sheet(wb, buildExcelSheetFromSection(byLeader, 'LEADER NAME'), 'By_Leader');
+    XLSX.utils.book_append_sheet(wb, buildExcelSheetFromSection(byRegion, 'REGION'), 'By_Region');
     XLSX.writeFile(wb, `Dep_Stock_Daily_Summarize_${wkLabel}_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
@@ -1973,7 +2057,6 @@
       const prevRow = i > 0 ? dsdFiltered[i - 1] : null;
       html += buildDsdRowHtml(dsdFiltered[i], i, prevRow);
     }
-    dswLastRenderNote();
     dsdRenderedCount = endIdx;
 
     if (html) tbody.insertAdjacentHTML('beforeend', html);
@@ -1990,8 +2073,6 @@
 
     updateDsdLazyCountLabel();
   }
-
-  function dswLastRenderNote() {}
 
   function bindDsdScrollLazyLoad() {
     if (dsdScrollBound) return;
@@ -2100,18 +2181,6 @@
       return String(a.region || '').localeCompare(String(b.region || ''), 'id', { sensitivity: 'base' });
     });
 
-    const kpi = document.getElementById('dsdKpiWrap');
-    if (kpi) {
-      const req = dsdFiltered.reduce((a, b) => a + (Number(b.request) || 0), 0);
-      const real = dsdFiltered.reduce((a, b) => a + (Number(b.realization) || 0), 0);
-      const rem = dsdFiltered.reduce((a, b) => a + (Number(b.remaining) || 0), 0);
-      kpi.innerHTML = `
-        <span class="px-2 py-0.5 rounded-xs bg-sky-100 text-sky-800 border border-sky-300">Req: ${fmtNum(req)}</span>
-        <span class="px-2 py-0.5 rounded-xs bg-indigo-100 text-indigo-800 border border-indigo-300">Real: ${fmtNum(real)}</span>
-        <span class="px-2 py-0.5 rounded-xs bg-amber-100 text-amber-800 border border-amber-300">Rem: ${fmtNum(rem)}</span>
-      `;
-    }
-
     const tbody = document.getElementById('dsdTableBody');
     if (!tbody) return;
     tbody.innerHTML = '';
@@ -2162,7 +2231,6 @@
     const bc = document.getElementById('gnisBreadcrumbTitle');
     if (bc) bc.textContent = '[SMSRA002M1] Master Program MNT. > Dep. Stock Daily';
 
-    // Default tampilan awal menunggu tombol Inquiry diklik
     setDsdEmptyStateVisible(!dsdHasInquired);
     await preloadDsdFilterOptions();
   };

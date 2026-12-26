@@ -29,7 +29,7 @@
 
   // State Filter Week di dalam kotak kuning Summarize
   let srsvSumWeekOptions = [];
-  let srsvSumSelectedWeek = ''; // '' = ALL
+  let srsvSumSelectedWeek = ''; // default: week terbaru open stock di dep_stock_weekly
 
   const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -123,13 +123,21 @@
     return (idx >= 0 && idx < 12) ? `${mm} - ${MONTH_NAMES[idx]}` : mm;
   }
 
-  function getCurrentWeekNumber() {
-    const now = new Date();
-    const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
-    const dayNum = d.getUTCDay() || 7;
-    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  // Ambil week terbaru yang memiliki open_stock > 0 di dep_stock_weekly
+  function getLatestOpenStockWeek() {
+    const openWeeks = srsvWeeklyRows
+      .filter(w => (Number(w.open_stock) || 0) > 0 && (Number(w.week) || 0) > 0)
+      .map(w => Number(w.week) || 0);
+    if (openWeeks.length > 0) {
+      return String(Math.max(...openWeeks));
+    }
+    const allWeeks = srsvWeeklyRows
+      .map(w => Number(w.week) || 0)
+      .filter(n => n > 0);
+    if (allWeeks.length > 0) {
+      return String(Math.max(...allWeeks));
+    }
+    return srsvSumWeekOptions[0] || '';
   }
 
   // =========================================================================
@@ -366,7 +374,6 @@
 
   function sortStockReservationRows(list) {
     return list.slice().sort((a, b) => {
-      // Selalu prioritaskan Status: Available terlebih dahulu
       const aAvail = String(a.status || '').trim().toUpperCase() === 'AVAILABLE' ? 0 : 1;
       const bAvail = String(b.status || '').trim().toUpperCase() === 'AVAILABLE' ? 0 : 1;
       if (aAvail !== bAvail) return aAvail - bAvail;
@@ -608,13 +615,13 @@
           </div>
         </div>
 
-        <!-- Area Matrix Horizontal & Vertikal Fullscreen dengan Scroll Bar -->
+        <!-- Area Matrix Horizontal & Vertikal Fullscreen dengan Scroll Bar + Note di bawah tabel -->
         <div class="relative flex-1 min-h-0 bg-[#F8FAFC]">
           <div id="srsvSumLoading" class="hidden absolute inset-0 z-30 bg-white/90 items-center justify-center gap-2">
             <div class="w-7 h-7 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
             <span class="text-[11px] font-bold text-[#1E3A5F]">Menyinkronkan 4 pilar data dari qmaps-server...</span>
           </div>
-          <div id="srsvSummarizeWrap" class="w-full h-full overflow-x-scroll overflow-y-scroll p-2"></div>
+          <div id="srsvSummarizeWrap" class="w-full h-full overflow-x-scroll overflow-y-scroll p-2 space-y-3"></div>
         </div>
       </div>
     `;
@@ -772,7 +779,7 @@
   };
 
   // =========================================================================
-  // SUMMARIZE VIEW FULLSCREEN (4 PILAR DATA + AVAILABLE ALWAYS FIRST)
+  // SUMMARIZE VIEW FULLSCREEN (4 PILAR DATA + DEFAULT WEEK OPEN STOCK TERBARU + NOTE GAP)
   // =========================================================================
   function formatDateDisplay(isoDate) {
     const clean = normalizeDateVal(isoDate);
@@ -789,13 +796,11 @@
 
     if (!targetRows.length) return '-';
 
-    // Prioritaskan baris yang memiliki open_stock > 0
     const withOpen = targetRows.filter(w => (Number(w.open_stock) || 0) > 0 && normalizeDateVal(w.date));
     const pool = withOpen.length ? withOpen : targetRows.filter(w => normalizeDateVal(w.date));
     if (!pool.length) return '-';
 
     const dates = pool.map(w => normalizeDateVal(w.date)).sort();
-    // Jika spesifik 1 week -> ambil tanggal paling awal open stock; jika ALL -> ambil terbaru
     return formatDateDisplay(wkNum > 0 ? dates[0] : dates[dates.length - 1]);
   }
 
@@ -1040,6 +1045,68 @@
     };
   }
 
+  function buildGapNotesHtml(whList, groups, wkLabel) {
+    const issues = [];
+
+    for (const g of groups) {
+      for (const whName of whList) {
+        const d = g.byWh.get(normKey(whName));
+        if (!d) continue;
+
+        const gapTotal = Number(d.gap_total) || 0;
+        const gapWkInp = Number(d.wk_gap_inp) || 0;
+        const gapWkRet = Number(d.wk_gap_ret) || 0;
+
+        if (gapTotal !== 0 || gapWkInp !== 0 || gapWkRet !== 0) {
+          const details = [];
+          if (gapTotal !== 0) {
+            const label = gapTotal > 0 ? 'Less Input' : 'Over Input';
+            details.push(`Gap Input Total: <b>${fmtNum(gapTotal)}</b> (${label})`);
+          }
+          if (gapWkInp !== 0) {
+            const label = gapWkInp < 0 ? 'Less Input' : 'Over Input';
+            details.push(`Gap Input ${wkLabel}: <b>${fmtNum(gapWkInp)}</b> (${label})`);
+          }
+          if (gapWkRet !== 0) {
+            details.push(`Gap Return ${wkLabel}: <b>${fmtNum(gapWkRet)}</b>`);
+          }
+          issues.push({
+            wh: whName,
+            program: g.program_name,
+            gimmick: g.gimmick_name,
+            text: details.join(' • ')
+          });
+        }
+      }
+    }
+
+    if (!issues.length) {
+      return `
+        <div class="sticky left-0 max-w-4xl px-3 py-2 rounded-xs bg-emerald-50 border border-emerald-300 text-emerald-800 text-[10.5px] font-semibold">
+          <b>Note :</b> Seluruh data Program / Gimmick pada periode <b>${esc(wkLabel)}</b> sudah <b>MATCH</b> (tidak ada selisih / gap).
+        </div>
+      `;
+    }
+
+    return `
+      <div class="sticky left-0 max-w-5xl rounded-xs bg-amber-50 border border-amber-400 text-amber-950 p-2.5 text-[10.5px] shadow-2xs">
+        <div class="font-extrabold text-rose-700 mb-1.5">
+          Note : Ditemukan ${issues.length} item yang belum Match / memiliki Gap pada periode ${esc(wkLabel)}
+        </div>
+        <ul class="list-disc pl-5 space-y-1 text-[10px] leading-snug">
+          ${issues.map(it => `
+            <li>
+              <span class="font-bold text-slate-900">${esc(it.wh)}</span> —
+              <span class="font-bold text-[#1E3A5F]">${esc(it.program)}</span>
+              (<span class="font-semibold text-slate-700">${esc(it.gimmick)}</span>) :
+              <span class="text-rose-700">${it.text}</span>
+            </li>
+          `).join('')}
+        </ul>
+      </div>
+    `;
+  }
+
   window.openSrsvSummarizeModal = async function () {
     const modal = document.getElementById('srsvSummarizeModal');
     const loadEl = document.getElementById('srsvSumLoading');
@@ -1072,14 +1139,14 @@
         srsvPdRows = Array.isArray(j.rows) ? j.rows : [];
       }
 
-      // Isi opsi Week untuk dropdown di dalam kotak kuning
+      // Isi opsi Week & DEFAULT ke week terbaru yang memiliki Open Stock di dep_stock_weekly
       const weekSet = new Set([
         ...srsvWeeklyRows.map(w => String(Number(w.week) || '')).filter(x => x && x !== '0'),
         ...srsvDailyRows.map(d => String(Number(d.week) || '')).filter(x => x && x !== '0'),
         ...srsvRows.map(r => String(Number(r.last_week_update) || '')).filter(x => x && x !== '0')
       ]);
       srsvSumWeekOptions = [...weekSet].sort((a, b) => (Number(b) || 0) - (Number(a) || 0));
-      srsvSumSelectedWeek = ''; // Default ALL (bisa dipilih dari kotak kuning)
+      srsvSumSelectedWeek = getLatestOpenStockWeek();
 
       // Isi opsi filter Month dari 4 pilar
       const pdDateIdx = findPdHeaderIdx(['DATE', 'TANGGAL', 'SALESDATE']);
@@ -1231,6 +1298,8 @@
       }).join('')
     ).join('');
 
+    const noteHtml = buildGapNotesHtml(whList, groups, wkLabel);
+
     wrap.innerHTML = `
       <table class="border-collapse text-[9.5px] bg-white shadow-sm w-max min-w-full">
         <thead class="sticky top-0 z-20">
@@ -1265,6 +1334,7 @@
           </tr>
         </tbody>
       </table>
+      ${noteHtml}
     `;
   };
 

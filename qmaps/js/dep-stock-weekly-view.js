@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: DEP. STOCK WEEKLY (#tab-dep-stock-weekly) — STANDALONE D1
+// QMAPS MODULE: DEP. STOCK WEEKLY (#tab-dep-stock-weekly) — STANDALONE qmaps-server
 // File: qmaps/js/dep-stock-weekly-view.js
 // =========================================================================
 (function () {
@@ -25,9 +25,9 @@
   const EDITABLE_INPUT_CLS = 'bg-emerald-50 border border-emerald-500 text-emerald-950 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-600';
   const READONLY_INPUT_CLS = 'bg-slate-100 border border-slate-300 text-slate-600 cursor-not-allowed';
 
-  // Konfigurasi Lazy Load per Week
-  const INITIAL_WEEKS = 2;
-  const SCROLL_LOAD_WEEKS = 2;
+  // Konfigurasi Lazy Load per 50 baris
+  const DSW_RENDER_BATCH = 50;
+  const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
   let dswRows = [];
   let dswFiltered = [];
@@ -38,12 +38,28 @@
   let dswLastResCheckAt = 0;
   let dswProgressTimer = null;
   let dswCurrentPct = 0;
+  let dswHasInquired = false;
+  let dswLatestWeekNum = 0;
 
-  // State Lazy Load
+  // State Lazy Load 50 baris
   let dswRenderedCount = 0;
-  let dswUniqueWeeks = [];
-  let dswLoadedWeekIndex = 0;
   let dswScrollBound = false;
+
+  // State Summarize
+  let dswSumWeekOptions = [];
+  let dswSumSelectedWeek = '';
+
+  // State dropdown checklist multi-select dengan search manual
+  const currentYearStr = String(new Date().getFullYear());
+  const DSW_MULTI_FILTERS = {
+    amo: { id: 'dswF_amo', label: 'Amo', options: [], selected: new Set(), search: '' },
+    wh: { id: 'dswF_wh', label: 'Wh', options: [], selected: new Set(), search: '' },
+    program: { id: 'dswF_program', label: 'Program Name', options: [], selected: new Set(), search: '' },
+    gimmick: { id: 'dswF_gimmick', label: 'Gimmick Name', options: [], selected: new Set(), search: '' },
+    week: { id: 'dswF_week', label: 'Week', options: [], selected: new Set(), search: '' },
+    month: { id: 'dswF_month', label: 'Month', options: [], selected: new Set(), search: '' },
+    year: { id: 'dswF_year', label: 'Year', options: [{ key: currentYearStr, label: currentYearStr }], selected: new Set([currentYearStr]), search: '' }
+  };
 
   const COLUMNS = [
     { key: 'date', label: 'DATE', width: '74px', align: 'center' },
@@ -77,6 +93,11 @@
     return (Number(v) || 0).toLocaleString('id-ID');
   }
 
+  function fmtSumNum(v) {
+    const n = Number(v) || 0;
+    return n === 0 ? '-' : n.toLocaleString('id-ID');
+  }
+
   function normDate(v) {
     const s = String(v || '').trim().split(' ')[0];
     if (!s || s === '-') return '';
@@ -84,6 +105,17 @@
     const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
     if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
     return s;
+  }
+
+  function formatDateDisplay(isoDate) {
+    const clean = normDate(isoDate);
+    const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : (clean || '-');
+  }
+
+  function monthLabel(mm) {
+    const idx = parseInt(mm, 10) - 1;
+    return (idx >= 0 && idx < 12) ? `${mm} - ${MONTH_NAMES[idx]}` : mm;
   }
 
   function makeUniqueKey(wh, week, prog, gim) {
@@ -98,6 +130,231 @@
     const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
     return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
   }
+
+  function getLatestOpenStockWeek() {
+    const openWeeks = dswRows
+      .filter(w => (Number(w.open_stock) || 0) > 0 && (Number(w.week) || 0) > 0)
+      .map(w => Number(w.week) || 0);
+    if (openWeeks.length > 0) return String(Math.max(...openWeeks));
+    const allWeeks = dswRows.map(w => Number(w.week) || 0).filter(n => n > 0);
+    if (allWeeks.length > 0) return String(Math.max(...allWeeks));
+    return dswSumWeekOptions[0] || '';
+  }
+
+  function getOpenStockDateForWeek(wkNum) {
+    if (!dswRows.length) return '-';
+    const targetRows = wkNum > 0
+      ? dswRows.filter(w => (Number(w.week) || 0) === wkNum)
+      : dswRows;
+    if (!targetRows.length) return '-';
+    const withOpen = targetRows.filter(w => (Number(w.open_stock) || 0) > 0 && normDate(w.date));
+    const pool = withOpen.length ? withOpen : targetRows.filter(w => normDate(w.date));
+    if (!pool.length) return '-';
+    const dates = pool.map(w => normDate(w.date)).sort();
+    return formatDateDisplay(wkNum > 0 ? dates[0] : dates[dates.length - 1]);
+  }
+
+  function setDswEmptyStateVisible(show) {
+    const emptyEl = document.getElementById('dswEmptyState');
+    const scrollBox = document.getElementById('dswScrollContainer');
+    if (emptyEl) {
+      emptyEl.classList.toggle('hidden', !show);
+      emptyEl.classList.toggle('flex', show);
+    }
+    if (scrollBox) {
+      scrollBox.classList.toggle('hidden', show);
+    }
+  }
+
+  // =========================================================================
+  // DROPDOWN CHECKLIST + SEARCH MANUAL (PUTIH BERSIH TANPA WARNA KUNING)
+  // =========================================================================
+  function buildMultiSelectHtml(filterKey) {
+    const cfg = DSW_MULTI_FILTERS[filterKey];
+    return `
+      <div class="relative w-full" data-dsw-ms="${filterKey}">
+        <button type="button" id="${cfg.id}_btn" onclick="toggleDswMultiDropdown('${filterKey}', event)"
+          class="w-full px-1.5 py-0.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xs text-slate-800 flex items-center justify-between gap-1 text-left cursor-pointer">
+          <span id="${cfg.id}_label" class="truncate">ALL</span>
+          <svg class="w-3 h-3 shrink-0 text-slate-500" viewBox="0 0 20 20" fill="currentColor">
+            <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+          </svg>
+        </button>
+        <div id="${cfg.id}_panel" onclick="event.stopPropagation()"
+          class="hidden absolute left-0 right-0 top-full mt-0.5 z-[1200] bg-white border border-slate-400 rounded-xs shadow-lg p-1.5 min-w-[185px]">
+          <input type="text" id="${cfg.id}_search"
+            placeholder="Cari ${esc(cfg.label)}..."
+            oninput="filterDswMultiOptions('${filterKey}', this.value)"
+            class="w-full px-1.5 py-0.5 mb-1 text-[10px] border border-slate-300 rounded-xs focus:outline-none focus:border-sky-500" />
+          <div class="flex items-center justify-between px-0.5 pb-1 mb-1 border-b border-slate-200 text-[9.5px] font-bold">
+            <button type="button" onclick="selectAllDswMulti('${filterKey}')" class="text-sky-700 hover:underline cursor-pointer">Pilih Semua</button>
+            <button type="button" onclick="clearDswMulti('${filterKey}')" class="text-rose-600 hover:underline cursor-pointer">ALL / Clear</button>
+          </div>
+          <div id="${cfg.id}_list" class="max-h-44 overflow-y-auto space-y-0.5 text-[10px]"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function updateDswMultiLabel(filterKey) {
+    const cfg = DSW_MULTI_FILTERS[filterKey];
+    const lbl = document.getElementById(`${cfg.id}_label`);
+    if (!lbl) return;
+    const count = cfg.selected.size;
+    if (count === 0) {
+      const q = String(cfg.search || '').trim();
+      lbl.textContent = q ? `"${q}"` : 'ALL';
+      lbl.title = q ? `Pencarian manual: ${q}` : 'ALL';
+    } else if (count === 1) {
+      const onlyKey = [...cfg.selected][0];
+      const found = cfg.options.find(o => o.key === onlyKey);
+      const text = found ? found.label : onlyKey;
+      lbl.textContent = text;
+      lbl.title = text;
+    } else {
+      lbl.textContent = `${count} dipilih`;
+      lbl.title = cfg.options.filter(o => cfg.selected.has(o.key)).map(o => o.label).join(', ');
+    }
+  }
+
+  function renderDswMultiOptions(filterKey) {
+    const cfg = DSW_MULTI_FILTERS[filterKey];
+    const listEl = document.getElementById(`${cfg.id}_list`);
+    if (!listEl) return;
+
+    const q = String(cfg.search || '').trim().toUpperCase();
+    const visible = q
+      ? cfg.options.filter(o => o.label.toUpperCase().includes(q) || o.key.toUpperCase().includes(q))
+      : cfg.options;
+
+    if (!visible.length) {
+      listEl.innerHTML = `<div class="py-2 text-center text-slate-400">Tidak ditemukan</div>`;
+      return;
+    }
+
+    listEl.innerHTML = visible.map(o => {
+      const checked = cfg.selected.has(o.key) ? 'checked' : '';
+      return `
+        <label class="flex items-center gap-1.5 px-1 py-0.5 rounded-xs hover:bg-slate-100 cursor-pointer select-none">
+          <input type="checkbox" ${checked} onchange="onDswMultiCheckChange('${filterKey}', '${esc(o.key)}', this.checked)" class="cursor-pointer shrink-0" />
+          <span class="truncate" title="${esc(o.label)}">${esc(o.label)}</span>
+        </label>
+      `;
+    }).join('');
+  }
+
+  function populateMultiFilter(filterKey, entries, sortMode = 'asc') {
+    const cfg = DSW_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+
+    const map = new Map();
+    (entries || []).forEach(item => {
+      const key = typeof item === 'object' ? String(item.key ?? '') : String(item ?? '').trim();
+      const label = typeof item === 'object' ? String(item.label ?? key) : String(item ?? '').trim();
+      if (!key) return;
+      if (!map.has(key)) map.set(key, label || key);
+    });
+
+    const arr = [...map.entries()].map(([key, label]) => ({ key, label }));
+    if (sortMode === 'num') {
+      arr.sort((a, b) => (Number(a.key) || 0) - (Number(b.key) || 0));
+    } else if (sortMode === 'desc') {
+      arr.sort((a, b) => b.label.localeCompare(a.label));
+    } else {
+      arr.sort((a, b) => a.label.localeCompare(b.label, 'id', { sensitivity: 'base' }));
+    }
+
+    cfg.options = arr;
+    for (const k of [...cfg.selected]) {
+      if (!map.has(k)) cfg.selected.delete(k);
+    }
+
+    updateDswMultiLabel(filterKey);
+    renderDswMultiOptions(filterKey);
+  }
+
+  function refreshAllDswFilterOptions() {
+    populateMultiFilter('amo', dswRows.map(r => r.amo));
+    populateMultiFilter('wh', dswRows.map(r => r.wh));
+    populateMultiFilter('program', dswRows.map(r => r.program_name));
+    populateMultiFilter('gimmick', dswRows.map(r => r.gimmick_name));
+    populateMultiFilter('week', dswRows.map(r => String(Number(r.week) || '')).filter(x => x && x !== '0'), 'num');
+
+    const months = Array.from(new Set(dswRows.map(r => normDate(r.date).slice(5, 7)).filter(Boolean))).sort();
+    populateMultiFilter('month', months.map(mm => ({ key: mm, label: monthLabel(mm) })));
+
+    const yearsSet = new Set([currentYearStr, ...dswRows.map(r => normDate(r.date).slice(0, 4)).filter(Boolean)]);
+    populateMultiFilter('year', [...yearsSet], 'desc');
+  }
+
+  window.closeAllDswMultiDropdowns = function () {
+    Object.values(DSW_MULTI_FILTERS).forEach(cfg => {
+      const panel = document.getElementById(`${cfg.id}_panel`);
+      if (panel) panel.classList.add('hidden');
+    });
+  };
+
+  window.toggleDswMultiDropdown = function (filterKey, evt) {
+    if (evt) evt.stopPropagation();
+    const cfg = DSW_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    const panel = document.getElementById(`${cfg.id}_panel`);
+    if (!panel) return;
+    const isHidden = panel.classList.contains('hidden');
+    window.closeAllDswMultiDropdowns();
+    if (isHidden) {
+      panel.classList.remove('hidden');
+      const srch = document.getElementById(`${cfg.id}_search`);
+      if (srch) srch.focus();
+    }
+  };
+
+  window.filterDswMultiOptions = function (filterKey, text) {
+    const cfg = DSW_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    cfg.search = String(text || '');
+    updateDswMultiLabel(filterKey);
+    renderDswMultiOptions(filterKey);
+    if (dswHasInquired) window.applyDepStockWeeklyFilters();
+  };
+
+  window.onDswMultiCheckChange = function (filterKey, key, checked) {
+    const cfg = DSW_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    if (checked) cfg.selected.add(key);
+    else cfg.selected.delete(key);
+    updateDswMultiLabel(filterKey);
+    if (dswHasInquired) window.applyDepStockWeeklyFilters();
+  };
+
+  window.selectAllDswMulti = function (filterKey) {
+    const cfg = DSW_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    const q = String(cfg.search || '').trim().toUpperCase();
+    const targets = q
+      ? cfg.options.filter(o => o.label.toUpperCase().includes(q) || o.key.toUpperCase().includes(q))
+      : cfg.options;
+    targets.forEach(o => cfg.selected.add(o.key));
+    updateDswMultiLabel(filterKey);
+    renderDswMultiOptions(filterKey);
+    if (dswHasInquired) window.applyDepStockWeeklyFilters();
+  };
+
+  window.clearDswMulti = function (filterKey) {
+    const cfg = DSW_MULTI_FILTERS[filterKey];
+    if (!cfg) return;
+    cfg.selected.clear();
+    cfg.search = '';
+    const srch = document.getElementById(`${cfg.id}_search`);
+    if (srch) srch.value = '';
+    updateDswMultiLabel(filterKey);
+    renderDswMultiOptions(filterKey);
+    if (dswHasInquired) window.applyDepStockWeeklyFilters();
+  };
+
+  document.addEventListener('click', () => {
+    window.closeAllDswMultiDropdowns();
+  });
 
   // =========================================================================
   // PROGRESS BAR LOADING OVERLAY
@@ -140,7 +397,7 @@
       if (barEl) barEl.style.width = `${dswCurrentPct}%`;
       if (pctEl) pctEl.textContent = `${dswCurrentPct}%`;
       if (stepEl) {
-        stepEl.textContent = dswCurrentPct >= 100 ? 'Selesai!' : (dswCurrentPct >= 75 ? 'Menyusun tabel...' : 'Sinkronisasi D1...');
+        stepEl.textContent = dswCurrentPct >= 100 ? 'Selesai!' : (dswCurrentPct >= 75 ? 'Menyusun tabel...' : 'Sinkronisasi qmaps-server...');
       }
     }
   }
@@ -157,12 +414,13 @@
       if (barEl) barEl.style.width = `${dswCurrentPct}%`;
       if (pctEl) pctEl.textContent = `${dswCurrentPct}%`;
       if (stepEl && dswCurrentPct < 100) {
-        stepEl.textContent = dswCurrentPct >= 75 ? 'Menyusun tabel...' : 'Sinkronisasi D1...';
+        stepEl.textContent = dswCurrentPct >= 75 ? 'Menyusun tabel...' : 'Sinkronisasi qmaps-server...';
       }
     }, 180);
   }
 
   function blankAndShowDswLoading(message = 'Memuat data terbaru Dep. Stock Weekly...', subMessage = 'Mohon tunggu, jangan tutup halaman ini...') {
+    setDswEmptyStateVisible(false);
     const tbody = document.getElementById('dswTableBody');
     if (tbody) tbody.innerHTML = '';
     const cnt = document.getElementById('dswCountLabel');
@@ -272,7 +530,7 @@
 
     if (shouldShow) {
       if (newResCount > 0) {
-        btn.innerHTML = `+ Add Stock <span class="ml-1 px-1 py-0.2 bg-amber-300 text-slate-900 rounded-xs text-[9px] font-extrabold">${newResCount} Baru</span>`;
+        btn.innerHTML = `+ Add Stock <span class="ml-1 px-1 py-0.2 bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-xs text-[9px] font-extrabold">${newResCount} Baru</span>`;
         btn.title = `Ada ${newResCount} item baru dari Stock Reservation yang belum ditambahkan ke Week ${currentWeek}`;
       } else if (candidates.length > 0) {
         btn.textContent = `+ Add Stock (${candidates.length})`;
@@ -371,22 +629,6 @@
     return canSave;
   };
 
-  function populateSelect(id, values, mode = 'asc') {
-    const sel = document.getElementById(id);
-    if (!sel) return;
-    const prev = sel.value || 'ALL';
-    const uniq = Array.from(new Set(values.map(x => String(x || '').trim()).filter(Boolean)));
-    if (mode === 'num') {
-      uniq.sort((a, b) => (Number(a) || 0) - (Number(b) || 0));
-    } else if (mode === 'desc') {
-      uniq.sort((a, b) => b.localeCompare(a));
-    } else {
-      uniq.sort((a, b) => a.localeCompare(b));
-    }
-    sel.innerHTML = '<option value="ALL">ALL</option>' + uniq.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
-    if (uniq.includes(prev)) sel.value = prev;
-  }
-
   function badgeHtml(val, type) {
     const s = String(val || '-').trim();
     const u = s.toUpperCase();
@@ -405,31 +647,54 @@
     sec.id = 'tab-dep-stock-weekly';
     sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]';
     sec.innerHTML = `
+      <!-- Header Toolbar (style sesuai referensi: Inquiry, Σ Summarize, Excel, Pdf, Close) -->
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <span class="text-[11px] font-extrabold text-[#2B547E]">📅 Dep. Stock Weekly (Cloudflare D1)</span>
+        <span class="text-[11px] font-extrabold text-[#2B547E]">📅 Dep. Stock Weekly (qmaps-server)</span>
         <div class="flex items-center gap-1.5 flex-wrap">
-          <button type="button" onclick="loadDepStockWeeklyData(true)" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs cursor-pointer">🔍 Inquiry</button>
-          <button type="button" id="dswAddStockBtn" onclick="openDswBulkAddModal()" class="hidden px-2.5 py-1 bg-[#0284C7] hover:bg-sky-700 text-white border border-sky-700 text-[10px] font-bold rounded-xs cursor-pointer">+ Add Stock</button>
-          <button type="button" onclick="exportDepStockWeeklyExcel()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
-          <button type="button" onclick="printDepStockWeeklyPdf()" class="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">Pdf / Print</button>
-          <button type="button" onclick="switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
+          <button type="button" onclick="loadDepStockWeeklyData(true)"
+            class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="10.5" cy="10.5" r="6.5"></circle>
+              <line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line>
+            </svg>
+            <span>Inquiry</span>
+          </button>
+          <button type="button" onclick="openDswSummarizeModal()"
+            class="px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors">
+            <span class="font-extrabold text-[11px] leading-none">Σ</span>
+            <span>Summarize</span>
+          </button>
+          <button type="button" onclick="exportDepStockWeeklyExcel()"
+            class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
+            Excel
+          </button>
+          <button type="button" onclick="printDepStockWeeklyPdf()"
+            class="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
+            Pdf
+          </button>
+          <button type="button" onclick="switchTab('utama')"
+            class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
+            Close
+          </button>
         </div>
       </div>
 
+      <!-- Filter Bar (Putih Bersih, Tanpa Region & Leader Name, Tambah Year Default Tahun Ini) -->
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-x-2 gap-y-1.5 text-[10px] shrink-0">
-        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Amo</label><select id="dswF_amo" onchange="applyDepStockWeeklyFilters()" class="w-full px-1 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Region</label><select id="dswF_region" disabled class="w-full px-1 py-0.5 bg-slate-100 border border-slate-300 rounded-xs text-slate-400"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Program Name</label><select id="dswF_program" onchange="applyDepStockWeeklyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Start Date</label><input id="dswF_startDate" type="date" onchange="applyDepStockWeeklyFilters()" class="w-full px-1 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" /></div>
-        <div class="flex items-center gap-1"><label class="w-12 text-right font-semibold shrink-0">Week</label><select id="dswF_week" onchange="applyDepStockWeeklyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Amo</label>${buildMultiSelectHtml('amo')}</div>
+        <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Program Name</label>${buildMultiSelectHtml('program')}</div>
+        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Start Date</label><input id="dswF_startDate" type="date" onchange="if(dswHasInquired) applyDepStockWeeklyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xs text-slate-800" /></div>
+        <div class="flex items-center gap-1"><label class="w-12 text-right font-semibold shrink-0">Week</label>${buildMultiSelectHtml('week')}</div>
+        <div class="flex items-center gap-1"><label class="w-12 text-right font-semibold shrink-0">Year</label>${buildMultiSelectHtml('year')}</div>
 
-        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Wh</label><select id="dswF_wh" onchange="applyDepStockWeeklyFilters()" class="w-full px-1 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Leader Name</label><select id="dswF_leader" disabled class="w-full px-1 py-0.5 bg-slate-100 border border-slate-300 rounded-xs text-slate-400"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Gimmick Name</label><select id="dswF_gimmick" onchange="applyDepStockWeeklyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">End Date</label><input id="dswF_endDate" type="date" onchange="applyDepStockWeeklyFilters()" class="w-full px-1 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold" /></div>
-        <div class="flex items-center gap-1"><label class="w-12 text-right font-semibold shrink-0">Month</label><select id="dswF_month" onchange="applyDepStockWeeklyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 rounded-xs"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">Wh</label>${buildMultiSelectHtml('wh')}</div>
+        <div class="flex items-center gap-1"><label class="w-20 text-right font-semibold shrink-0">Gimmick Name</label>${buildMultiSelectHtml('gimmick')}</div>
+        <div class="flex items-center gap-1"><label class="w-16 text-right font-semibold shrink-0">End Date</label><input id="dswF_endDate" type="date" onchange="if(dswHasInquired) applyDepStockWeeklyFilters()" class="w-full px-1 py-0.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xs text-slate-800" /></div>
+        <div class="flex items-center gap-1"><label class="w-12 text-right font-semibold shrink-0">Month</label>${buildMultiSelectHtml('month')}</div>
+        <div class="flex items-center justify-end gap-1"></div>
       </div>
 
+      <!-- Bar Info + KPI + Tombol Add Stock (gaya Excel) tepat di atas kolom Input Status -->
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-2 font-extrabold text-[#2B547E]">
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
@@ -437,10 +702,26 @@
           <span id="dswCountLabel" class="font-semibold text-slate-600">(0 rows)</span>
           <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit / Delete</span>
         </div>
-        <div id="dswKpiWrap" class="flex items-center gap-2 text-[10px] font-bold"></div>
+        <div class="flex items-center gap-2 ml-auto">
+          <div id="dswKpiWrap" class="flex items-center gap-1.5 text-[10px] font-bold"></div>
+          <button type="button" id="dswAddStockBtn" onclick="openDswBulkAddModal()"
+            class="hidden px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs shrink-0">
+            + Add Stock
+          </button>
+        </div>
       </div>
 
       <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+        <!-- Empty State Awal (Tunggu Inquiry) -->
+        <div id="dswEmptyState" class="flex w-full h-full items-center justify-center px-4 text-center">
+          <div class="max-w-md space-y-2">
+            <div class="text-[14px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</div>
+            <p class="text-[11.5px] text-slate-500 leading-relaxed">
+              Silakan tentukan <b>Start Date</b> / <b>End Date</b> atau filter lainnya terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel Dep. Stock Weekly dari <b>qmaps-server</b>.
+            </p>
+          </div>
+        </div>
+
         <div id="dswLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/92 backdrop-blur-[2px] flex-col items-center justify-center gap-3 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
           <div class="text-center space-y-0.5">
@@ -459,7 +740,8 @@
             </div>
           </div>
         </div>
-        <div id="dswScrollContainer" class="w-full h-full overflow-x-auto overflow-y-auto">
+
+        <div id="dswScrollContainer" class="hidden w-full h-full overflow-x-auto overflow-y-auto">
           <table class="w-full table-fixed border-collapse text-[9.5px]">
             <thead class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">
               <tr>
@@ -467,9 +749,7 @@
                 ${COLUMNS.map(c => `<th style="width:${c.width};" class="border-r border-slate-300 px-1 py-1.5 text-${c.align} whitespace-normal leading-tight align-middle break-words">${esc(c.label)}</th>`).join('')}
               </tr>
             </thead>
-            <tbody id="dswTableBody" class="divide-y divide-slate-200 text-slate-700">
-              <tr><td colspan="${COLUMNS.length + 1}" class="py-10 text-center text-slate-400">Klik <b>Inquiry</b> untuk memuat data...</td></tr>
-            </tbody>
+            <tbody id="dswTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
           </table>
         </div>
       </div>
@@ -575,6 +855,61 @@
           </div>
         </div>
       </div>
+
+      <!-- Modal Summarize FULLSCREEN Dep. Stock Weekly -->
+      <div id="dswSummarizeModal" class="hidden fixed inset-0 z-[1430] bg-white overflow-hidden flex-col w-screen h-screen">
+        <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[12.5px] font-extrabold">Σ Dep. Stock Weekly — Summarize (qmaps-server)</span>
+            <span id="dswSumMetaLabel" class="text-[10px] font-semibold text-sky-200"></span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="exportDswSummarizeExcel()"
+              class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer">
+              Excel
+            </button>
+            <button type="button" onclick="closeDswSummarizeModal()"
+              class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">
+              Close
+            </button>
+          </div>
+        </div>
+
+        <div class="px-3 py-2 bg-[#EDF2F7] border-b border-slate-300 flex flex-wrap items-center gap-3 text-[10.5px] shrink-0">
+          <div class="flex items-center gap-1.5">
+            <label class="font-bold text-slate-700">Month</label>
+            <select id="dswSum_month" onchange="renderDswSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[100px]"></select>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <label class="font-bold text-slate-700">Year</label>
+            <select id="dswSum_year" onchange="renderDswSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[78px]"></select>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <label class="font-bold text-slate-700">Wh</label>
+            <select id="dswSum_wh" onchange="renderDswSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[125px]"></select>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <label class="font-bold text-slate-700">Program</label>
+            <select id="dswSum_program" onchange="renderDswSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[140px]"></select>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <label class="font-bold text-slate-700">Status</label>
+            <select id="dswSum_status" onchange="renderDswSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[105px]">
+              <option value="ALL">ALL</option>
+              <option value="AVAILABLE">AVAILABLE</option>
+              <option value="OUT OF STOCK">OUT OF STOCK</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="relative flex-1 min-h-0 bg-[#F8FAFC]">
+          <div id="dswSumLoading" class="hidden absolute inset-0 z-30 bg-white/90 items-center justify-center gap-2">
+            <div class="w-7 h-7 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
+            <span class="text-[11px] font-bold text-[#1E3A5F]">Menyusun Summarize dari qmaps-server...</span>
+          </div>
+          <div id="dswSummarizeWrap" class="w-full h-full overflow-x-scroll overflow-y-scroll p-2 space-y-3"></div>
+        </div>
+      </div>
     `;
     mainEl.appendChild(sec);
   }
@@ -664,9 +999,7 @@
   };
 
   window.onDswBulkRowCheck = function (idx, checked) {
-    if (dswBulkCandidates[idx]) {
-      dswBulkCandidates[idx].checked = Boolean(checked);
-    }
+    if (dswBulkCandidates[idx]) dswBulkCandidates[idx].checked = Boolean(checked);
     const allChecked = dswBulkCandidates.length > 0 && dswBulkCandidates.every(x => x.checked);
     const chkAll = document.getElementById('dswB_checkAll');
     if (chkAll) chkAll.checked = allChecked;
@@ -690,9 +1023,7 @@
       }
     }
     const stEl = document.getElementById(`dswB_status_${idx}`);
-    if (stEl) {
-      stEl.innerHTML = badgeHtml(val > 0 ? 'Available' : 'Out Of Stock', 'status');
-    }
+    if (stEl) stEl.innerHTML = badgeHtml(val > 0 ? 'Available' : 'Out Of Stock', 'status');
     window.updateDswBulkSummary();
   };
 
@@ -716,10 +1047,9 @@
 
     if (!wk || Number(wk) <= 0 || selected.length === 0) return;
 
-    // 1. Langsung tutup form & kosongkan tabel dengan progress bar animasi
     setDswBulkSaveEnabled(false, 0);
     window.closeDswBulkAddModal();
-    blankAndShowDswLoading(`Menyimpan ${selected.length} item & memuat data terbaru...`, 'Mengirim ke Cloudflare D1 & menyinkronkan stok...');
+    blankAndShowDswLoading(`Menyimpan ${selected.length} item & memuat data terbaru...`, 'Mengirim ke qmaps-server & menyinkronkan stok...');
 
     let saved = 0;
     let skipped = 0;
@@ -729,7 +1059,7 @@
       for (const item of selected) {
         const idxNow = saved + skipped + 1;
         const pctNow = Math.round(10 + ((idxNow - 1) / selected.length) * 60);
-        setDswOverlayState(true, `Menyimpan ${idxNow} / ${selected.length} item...`, pctNow, 'Mengirim ke Cloudflare D1 & menyinkronkan stok...');
+        setDswOverlayState(true, `Menyimpan ${idxNow} / ${selected.length} item...`, pctNow, 'Mengirim ke qmaps-server & menyinkronkan stok...');
 
         const payload = {
           date: dt,
@@ -762,18 +1092,10 @@
         }
       }
     } finally {
-      // 2. Pastikan filter Week tidak menyembunyikan data baru
-      const wkFilter = document.getElementById('dswF_week');
-      if (wkFilter && wkFilter.value !== 'ALL' && String(wkFilter.value) !== wk) {
-        wkFilter.value = 'ALL';
-      }
-
-      // 3. Retrieve ulang data terbaru dari D1 dengan progress bar lanjut ke 100%
-      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...', 78, 'Mengambil pembaruan tabel dari Cloudflare D1...');
+      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...', 78, 'Mengambil pembaruan tabel dari qmaps-server...');
       animateDswProgressTo(95);
       await window.loadDepStockWeeklyData(false);
 
-      // 4. Scroll ke paling atas & kirim event sinkronisasi
       const scrollWrap = document.getElementById('dswScrollContainer');
       if (scrollWrap) scrollWrap.scrollTop = 0;
 
@@ -781,13 +1103,9 @@
       window.dispatchEvent(new CustomEvent('qmaps:stock-reservation-updated'));
 
       if (typeof showToast === 'function') {
-        if (errors.length > 0) {
-          showToast(`Tersimpan ${saved}, dilewati ${skipped}, gagal ${errors.length}.`, 'warning');
-        } else if (saved > 0) {
-          showToast(`Berhasil menambahkan ${saved} item Open Stock ke Week ${wk} & tabel tersinkron!`, 'success');
-        } else if (skipped > 0) {
-          showToast(`${skipped} item sudah ada di Week ${wk}. Tabel diperbarui.`, 'info');
-        }
+        if (errors.length > 0) showToast(`Tersimpan ${saved}, dilewati ${skipped}, gagal ${errors.length}.`, 'warning');
+        else if (saved > 0) showToast(`Berhasil menambahkan ${saved} item Open Stock ke Week ${wk} & tabel tersinkron!`, 'success');
+        else if (skipped > 0) showToast(`${skipped} item sudah ada di Week ${wk}. Tabel diperbarui.`, 'info');
       }
     }
   };
@@ -924,9 +1242,8 @@
     const targetId = dswEditingId;
     let errorMsg = '';
 
-    // 1. Langsung tutup form & kosongkan tabel dengan progress bar animasi
     window.closeDswModal();
-    blankAndShowDswLoading(`Menghapus data #${targetId} & memuat data terbaru...`, 'Menghapus dari Cloudflare D1 & menyinkronkan stok...');
+    blankAndShowDswLoading(`Menghapus data #${targetId} & memuat data terbaru...`, 'Menghapus dari qmaps-server & menyinkronkan stok...');
 
     try {
       const resp = await fetch(`${API_URL}/${targetId}`, {
@@ -935,14 +1252,11 @@
       });
       let res = null;
       try { res = await resp.json(); } catch (_) { res = {}; }
-      if (!resp.ok || !res?.success) {
-        errorMsg = res?.message || `HTTP ${resp.status}`;
-      }
+      if (!resp.ok || !res?.success) errorMsg = res?.message || `HTTP ${resp.status}`;
     } catch (err) {
       errorMsg = err.message;
     } finally {
-      // 2. Retrieve ulang data terbaru dari D1 dengan progress bar lanjut ke 100%
-      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...', Math.max(dswCurrentPct, 75), 'Mengambil pembaruan tabel dari Cloudflare D1...');
+      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...', Math.max(dswCurrentPct, 75), 'Mengambil pembaruan tabel dari qmaps-server...');
       animateDswProgressTo(95);
       await window.loadDepStockWeeklyData(false);
 
@@ -950,11 +1264,8 @@
       window.dispatchEvent(new CustomEvent('qmaps:stock-reservation-updated'));
 
       if (typeof showToast === 'function') {
-        if (errorMsg) {
-          showToast('Gagal menghapus: ' + errorMsg, 'error');
-        } else {
-          showToast(`Data #${targetId} berhasil dihapus & tabel tersinkron!`, 'success');
-        }
+        if (errorMsg) showToast('Gagal menghapus: ' + errorMsg, 'error');
+        else showToast(`Data #${targetId} berhasil dihapus & tabel tersinkron!`, 'success');
       }
     }
   };
@@ -982,11 +1293,10 @@
     const wasEdit = Boolean(targetId);
     let errorMsg = '';
 
-    // 1. Langsung tutup form & kosongkan tabel dengan progress bar animasi
     window.closeDswModal();
     blankAndShowDswLoading(
       wasEdit ? 'Menyimpan perubahan & memuat data terbaru...' : 'Menambahkan data & memuat data terbaru...',
-      'Mengirim ke Cloudflare D1 & menyinkronkan stok...'
+      'Mengirim ke qmaps-server & menyinkronkan stok...'
     );
 
     try {
@@ -997,20 +1307,11 @@
       });
       let res = null;
       try { res = await resp.json(); } catch (_) { res = {}; }
-      if (!resp.ok || !res?.success) {
-        errorMsg = res?.message || `HTTP ${resp.status}`;
-      }
+      if (!resp.ok || !res?.success) errorMsg = res?.message || `HTTP ${resp.status}`;
     } catch (err) {
       errorMsg = err.message;
     } finally {
-      // 2. Jika tambah baru & filter Week sedang menunjuk minggu lain, reset ke ALL
-      const wkFilter = document.getElementById('dswF_week');
-      if (!wasEdit && wkFilter && wkFilter.value !== 'ALL' && String(wkFilter.value) !== String(payload.week)) {
-        wkFilter.value = 'ALL';
-      }
-
-      // 3. Retrieve ulang data terbaru dari D1 dengan progress bar lanjut ke 100%
-      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...', Math.max(dswCurrentPct, 75), 'Mengambil pembaruan tabel dari Cloudflare D1...');
+      setDswOverlayState(true, 'Memuat data terbaru Dep. Stock Weekly...', Math.max(dswCurrentPct, 75), 'Mengambil pembaruan tabel dari qmaps-server...');
       animateDswProgressTo(95);
       await window.loadDepStockWeeklyData(false);
 
@@ -1023,27 +1324,289 @@
       window.dispatchEvent(new CustomEvent('qmaps:stock-reservation-updated'));
 
       if (typeof showToast === 'function') {
-        if (errorMsg) {
-          showToast('Gagal menyimpan: ' + errorMsg, 'error');
-        } else {
-          showToast(wasEdit ? 'Weekly diperbarui & Stock Reservation tersinkron!' : 'Weekly ditambahkan & Stock Reservation tersinkron!', 'success');
-        }
+        if (errorMsg) showToast('Gagal menyimpan: ' + errorMsg, 'error');
+        else showToast(wasEdit ? 'Weekly diperbarui & Stock Reservation tersinkron!' : 'Weekly ditambahkan & Stock Reservation tersinkron!', 'success');
       }
     }
   };
 
   // =========================================================================
-  // LAZY LOAD RENDER PER WEEK (AWAL 2 MINGGU TERAKHIR -> SCROLL +2 MINGGU)
+  // SUMMARIZE MODAL FULLSCREEN (DEP. STOCK WEEKLY)
+  // =========================================================================
+  window.onDswSumWeekChange = function (val) {
+    dswSumSelectedWeek = String(val || '').trim();
+    window.renderDswSummarizeMatrix();
+  };
+
+  window.openDswSummarizeModal = async function () {
+    const modal = document.getElementById('dswSummarizeModal');
+    const loadEl = document.getElementById('dswSumLoading');
+    if (modal) { modal.classList.remove('hidden'); modal.classList.add('flex'); }
+    if (loadEl) { loadEl.classList.remove('hidden'); loadEl.classList.add('flex'); }
+
+    try {
+      if (!dswRows.length) {
+        const wResp = await fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
+        if (wResp.ok) {
+          const wJson = await wResp.json();
+          dswRows = Array.isArray(wJson.rows) ? wJson.rows : [];
+        }
+      }
+
+      const weekSet = new Set(dswRows.map(w => String(Number(w.week) || '')).filter(x => x && x !== '0'));
+      dswSumWeekOptions = [...weekSet].sort((a, b) => (Number(b) || 0) - (Number(a) || 0));
+      dswSumSelectedWeek = getLatestOpenStockWeek();
+
+      const months = Array.from(new Set(dswRows.map(w => normDate(w.date).slice(5, 7)).filter(Boolean))).sort();
+      const moSel = document.getElementById('dswSum_month');
+      if (moSel) {
+        moSel.innerHTML = `<option value="ALL">ALL</option>` + months.map(mm => `<option value="${esc(mm)}">${esc(monthLabel(mm))}</option>`).join('');
+        moSel.value = 'ALL';
+      }
+
+      const years = Array.from(new Set([currentYearStr, ...dswRows.map(w => normDate(w.date).slice(0, 4)).filter(Boolean)])).sort((a, b) => b.localeCompare(a));
+      const yrSel = document.getElementById('dswSum_year');
+      if (yrSel) {
+        yrSel.innerHTML = `<option value="ALL">ALL</option>` + years.map(y => `<option value="${esc(y)}">${esc(y)}</option>`).join('');
+        yrSel.value = years.includes(currentYearStr) ? currentYearStr : 'ALL';
+      }
+
+      const whList = Array.from(new Set(dswRows.map(w => String(w.wh || '').trim()).filter(Boolean)))
+        .sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+      const whSel = document.getElementById('dswSum_wh');
+      if (whSel) whSel.innerHTML = `<option value="ALL">ALL</option>` + whList.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('');
+
+      const progList = Array.from(new Set(dswRows.map(w => String(w.program_name || '').trim()).filter(Boolean)))
+        .sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+      const prSel = document.getElementById('dswSum_program');
+      if (prSel) prSel.innerHTML = `<option value="ALL">ALL</option>` + progList.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+
+      const stSel = document.getElementById('dswSum_status');
+      if (stSel) stSel.value = 'ALL';
+
+      window.renderDswSummarizeMatrix();
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Gagal memuat Summarize: ' + err.message, 'error');
+    } finally {
+      if (loadEl) { loadEl.classList.add('hidden'); loadEl.classList.remove('flex'); }
+    }
+  };
+
+  window.closeDswSummarizeModal = function () {
+    const modal = document.getElementById('dswSummarizeModal');
+    if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+  };
+
+  function buildDswSummarizeData() {
+    const wkNum = Number(dswSumSelectedWeek) || 0;
+    const selMonth = document.getElementById('dswSum_month')?.value || 'ALL';
+    const selYear = document.getElementById('dswSum_year')?.value || 'ALL';
+    const selWh = document.getElementById('dswSum_wh')?.value || 'ALL';
+    const selProg = document.getElementById('dswSum_program')?.value || 'ALL';
+    const selStatus = document.getElementById('dswSum_status')?.value || 'ALL';
+
+    const filtered = dswRows.filter(w => {
+      const dt = normDate(w.date);
+      if (wkNum > 0 && (Number(w.week) || 0) !== wkNum) return false;
+      if (selMonth !== 'ALL' && dt.slice(5, 7) !== selMonth) return false;
+      if (selYear !== 'ALL' && dt.slice(0, 4) !== selYear) return false;
+      if (selWh !== 'ALL' && normKey(w.wh) !== normKey(selWh)) return false;
+      if (selProg !== 'ALL' && normKey(w.program_name) !== normKey(selProg)) return false;
+      return true;
+    });
+
+    const whList = Array.from(new Set(filtered.map(w => String(w.wh || '').trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+
+    const groupMap = new Map();
+    for (const w of filtered) {
+      const pgKey = `${normKey(w.program_name)}||${normKey(w.gimmick_name)}`;
+      if (!groupMap.has(pgKey)) {
+        groupMap.set(pgKey, {
+          key: pgKey,
+          program_name: String(w.program_name || '').trim(),
+          gimmick_name: String(w.gimmick_name || '').trim(),
+          byWh: new Map(),
+          totals: { open: 0, req: 0, opname: 0, real: 0, rem: 0, ret: 0, gap: 0, closing: 0 }
+        });
+      }
+      const g = groupMap.get(pgKey);
+      const whKey = normKey(w.wh);
+      const c = g.byWh.get(whKey) || { open: 0, req: 0, opname: 0, real: 0, rem: 0, ret: 0, gap: 0, closing: 0 };
+      const open = Number(w.open_stock) || 0;
+      const req = Number(w.weekly_request) || 0;
+      const opname = Number(w.stock_opname) || 0;
+      const real = Number(w.weekly_realization) || 0;
+      const rem = Number(w.weekly_remaining) || 0;
+      const ret = Number(w.weekly_return) || 0;
+      const gap = Number(w.weekly_gap) || 0;
+      const closing = Number(w.closing_stock) || 0;
+
+      c.open += open; c.req += req; c.opname += opname; c.real += real;
+      c.rem += rem; c.ret += ret; c.gap += gap; c.closing += closing;
+      g.byWh.set(whKey, c);
+
+      g.totals.open += open; g.totals.req += req; g.totals.opname += opname; g.totals.real += real;
+      g.totals.rem += rem; g.totals.ret += ret; g.totals.gap += gap; g.totals.closing += closing;
+    }
+
+    let groups = Array.from(groupMap.values());
+    if (selStatus === 'AVAILABLE') groups = groups.filter(g => (g.totals.opname + g.totals.rem) > 0);
+    else if (selStatus === 'OUT OF STOCK') groups = groups.filter(g => (g.totals.opname + g.totals.rem) <= 0);
+
+    // Selalu urutkan Available dulu
+    groups.sort((a, b) => {
+      const aAv = (a.totals.opname + a.totals.rem) > 0 ? 0 : 1;
+      const bAv = (b.totals.opname + b.totals.rem) > 0 ? 0 : 1;
+      if (aAv !== bAv) return aAv - bAv;
+      const pCmp = a.program_name.localeCompare(b.program_name, 'id', { sensitivity: 'base' });
+      return pCmp !== 0 ? pCmp : a.gimmick_name.localeCompare(b.gimmick_name, 'id', { sensitivity: 'base' });
+    });
+
+    return { whList, groups, wkNum, wkLabel: wkNum > 0 ? `Wk-${wkNum}` : 'All' };
+  }
+
+  window.renderDswSummarizeMatrix = function () {
+    const wrap = document.getElementById('dswSummarizeWrap');
+    const metaLbl = document.getElementById('dswSumMetaLabel');
+    if (!wrap) return;
+
+    const { whList, groups, wkNum, wkLabel } = buildDswSummarizeData();
+    const availCnt = groups.filter(g => (g.totals.opname + g.totals.rem) > 0).length;
+    if (metaLbl) metaLbl.textContent = `(${availCnt} Available • ${groups.length} Program/Gimmick • ${whList.length} WH • ${wkLabel})`;
+
+    if (!groups.length) {
+      wrap.innerHTML = `<div class="py-12 text-center text-slate-400 text-[11px] font-semibold">Tidak ada data Dep. Stock Weekly untuk kombinasi filter tersebut.</div>`;
+      return;
+    }
+
+    const subHeaders = ['Open Stock', 'Request', 'Stock Opname', 'Realization', 'Remaining', 'Return', 'Gap', 'Closing'];
+    const colKeys = ['open', 'req', 'opname', 'real', 'rem', 'ret', 'gap', 'closing'];
+
+    const statusRow = groups.map(g => {
+      const isAvail = (g.totals.opname + g.totals.rem) > 0;
+      return `<th colspan="8" class="border border-slate-400 ${isAvail ? 'bg-sky-700 text-white' : 'bg-[#166534] text-yellow-200'} text-[9.5px] font-extrabold py-0.5">${isAvail ? 'AVAILABLE' : 'OUT OF STOCK'}</th>`;
+    }).join('');
+
+    const balRow = groups.map(g => {
+      const isMatch = g.totals.gap === 0;
+      return `<th colspan="8" class="border border-slate-400 ${isMatch ? 'bg-[#22C55E] text-slate-900' : 'bg-amber-400 text-slate-900'} text-[9.5px] font-extrabold py-0.5">${isMatch ? 'MATCH' : 'NEED BALANCE'}</th>`;
+    }).join('');
+
+    const progRow = groups.map(g => `<th colspan="8" class="border border-slate-400 bg-[#0B2545] text-white text-[10px] font-extrabold px-2 py-1 whitespace-nowrap">${esc(g.program_name)}</th>`).join('');
+    const gimRow = groups.map(g => `<th colspan="8" class="border border-slate-400 bg-[#133C55] text-yellow-300 text-[9.5px] font-bold px-2 py-0.5 whitespace-nowrap">${esc(g.gimmick_name)}</th>`).join('');
+    const subHeadRow = groups.map(() => subHeaders.map(sh => `<th class="border border-slate-400 bg-[#1D3557] text-amber-200 text-[8.5px] font-bold px-1 py-1 min-w-[58px] whitespace-normal leading-tight">${esc(sh)}</th>`).join('')).join('');
+
+    const bodyRows = whList.map((whName, rIdx) => {
+      const whKey = normKey(whName);
+      const cells = groups.map(g => {
+        const d = g.byWh.get(whKey) || {};
+        return colKeys.map(ck => {
+          const val = Number(d[ck]) || 0;
+          const isGap = ck === 'gap' && val !== 0;
+          return `<td class="border border-slate-300 px-1.5 py-1 text-right tabular-nums whitespace-nowrap ${isGap ? 'font-bold text-rose-700' : 'text-slate-900'}">${fmtSumNum(val)}</td>`;
+        }).join('');
+      }).join('');
+      return `
+        <tr class="${rIdx % 2 === 1 ? 'bg-[#60A5FA]/50' : 'bg-[#93C5FD]/55'} hover:bg-sky-200 text-[9.5px]">
+          <td class="sticky left-0 z-10 border border-slate-400 bg-[#E2E8F0] px-2 py-1 font-bold text-slate-900 whitespace-nowrap">${esc(whName)}</td>
+          ${cells}
+        </tr>
+      `;
+    }).join('');
+
+    const totCells = groups.map(g => colKeys.map(ck => `<td class="border border-slate-400 px-1.5 py-1 text-right font-extrabold tabular-nums text-white whitespace-nowrap">${fmtSumNum(g.totals[ck])}</td>`).join('')).join('');
+
+    const issues = [];
+    for (const g of groups) {
+      for (const whName of whList) {
+        const d = g.byWh.get(normKey(whName));
+        if (d && (Number(d.gap) || 0) !== 0) {
+          issues.push({ wh: whName, program: g.program_name, gimmick: g.gimmick_name, gap: d.gap });
+        }
+      }
+    }
+    const noteHtml = !issues.length
+      ? `<div class="sticky left-0 max-w-4xl px-3 py-2 rounded-xs bg-emerald-50 border border-emerald-300 text-emerald-800 text-[10.5px] font-semibold"><b>Note :</b> Seluruh data pada <b>${esc(wkLabel)}</b> sudah <b>MATCH</b> (tidak ada selisih / gap).</div>`
+      : `<div class="sticky left-0 max-w-5xl rounded-xs bg-amber-50 border border-amber-400 text-amber-950 p-2.5 text-[10.5px]">
+          <div class="font-extrabold text-rose-700 mb-1">Note : Ditemukan ${issues.length} item dengan Gap pada ${esc(wkLabel)}</div>
+          <ul class="list-disc pl-5 space-y-0.5 text-[10px]">
+            ${issues.map(it => `<li><b>${esc(it.wh)}</b> — ${esc(it.program)} (${esc(it.gimmick)}) : Gap <b class="text-rose-700">${fmtNum(it.gap)}</b></li>`).join('')}
+          </ul>
+        </div>`;
+
+    wrap.innerHTML = `
+      <table class="border-collapse text-[9.5px] bg-white shadow-sm w-max min-w-full">
+        <thead class="sticky top-0 z-20">
+          <tr>
+            <th rowspan="2" class="sticky left-0 z-30 border border-slate-500 bg-[#0B2545] text-white px-2.5 py-1.5 min-w-[125px] align-middle">
+              <div class="text-[9px] text-sky-200 font-bold tracking-wide">WEEK</div>
+              <div class="my-1">
+                <select id="dswSum_week" onchange="onDswSumWeekChange(this.value)"
+                  class="w-full px-2 py-0.5 bg-yellow-300 hover:bg-yellow-200 text-slate-900 font-extrabold text-[13px] rounded-xs text-center cursor-pointer border border-yellow-500 focus:outline-none">
+                  <option value="" ${wkNum === 0 ? 'selected' : ''}>ALL</option>
+                  ${dswSumWeekOptions.map(w => `<option value="${esc(w)}" ${String(wkNum) === String(w) ? 'selected' : ''}>${esc(w)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="text-[8.5px] text-slate-200 font-semibold">${esc(getOpenStockDateForWeek(wkNum))}</div>
+            </th>
+            ${statusRow}
+          </tr>
+          <tr>${balRow}</tr>
+          <tr>
+            <th rowspan="3" class="sticky left-0 z-30 border border-slate-500 bg-[#0B2545] text-white px-2.5 py-2 text-[10px] font-extrabold align-middle">WH NAME</th>
+            ${progRow}
+          </tr>
+          <tr>${gimRow}</tr>
+          <tr>${subHeadRow}</tr>
+        </thead>
+        <tbody>
+          ${bodyRows}
+          <tr class="bg-[#0B2545] text-white text-[9.5px]">
+            <td class="sticky left-0 z-10 border border-slate-500 bg-[#0B2545] px-2 py-1 font-extrabold">TOTAL</td>
+            ${totCells}
+          </tr>
+        </tbody>
+      </table>
+      ${noteHtml}
+    `;
+  };
+
+  window.exportDswSummarizeExcel = async function () {
+    const { whList, groups, wkLabel } = buildDswSummarizeData();
+    if (!groups.length) return;
+    if (typeof XLSX === 'undefined' && typeof window.loadExternalScriptOnce === 'function') {
+      await window.loadExternalScriptOnce('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js');
+    }
+    if (typeof XLSX === 'undefined') return;
+    const subHeaders = ['Open Stock', 'Request', 'Stock Opname', 'Realization', 'Remaining', 'Return', 'Gap', 'Closing'];
+    const colKeys = ['open', 'req', 'opname', 'real', 'rem', 'ret', 'gap', 'closing'];
+    const rowProg = ['WH NAME'], rowGim = [''], rowSub = [''];
+    groups.forEach(g => subHeaders.forEach((sh, i) => { rowProg.push(i === 0 ? g.program_name : ''); rowGim.push(i === 0 ? g.gimmick_name : ''); rowSub.push(sh); }));
+    const dataRows = whList.map(whName => {
+      const r = [whName];
+      groups.forEach(g => { const d = g.byWh.get(normKey(whName)) || {}; colKeys.forEach(ck => r.push(Number(d[ck]) || 0)); });
+      return r;
+    });
+    const totRow = ['TOTAL'];
+    groups.forEach(g => colKeys.forEach(ck => totRow.push(Number(g.totals[ck]) || 0)));
+    const ws = XLSX.utils.aoa_to_sheet([rowProg, rowGim, rowSub, ...dataRows, totRow]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Summarize_Weekly');
+    XLSX.writeFile(wb, `Dep_Stock_Weekly_Summarize_${wkLabel}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  // =========================================================================
+  // LAZY LOAD RENDER PER 50 BARIS (WEEK TERBARU: HIJAU | LAINNYA: ABU-ABU)
   // =========================================================================
   function buildDswRowHtml(r, i, prevRow) {
     const wkNum = Number(r.week) || 0;
-    const isEvenWeek = wkNum % 2 === 0;
+    const isLatestWeek = dswLatestWeekNum > 0 && wkNum === dswLatestWeekNum;
     const prevWkNum = prevRow ? (Number(prevRow.week) || 0) : wkNum;
     const isNewWeekGroup = i > 0 && wkNum !== prevWkNum;
 
-    // Week genap: biru lembut | Week ganjil: krem lembut
-    const rowBgCls = isEvenWeek ? 'bg-sky-50/85' : 'bg-amber-50/65';
-    const noBgCls = isEvenWeek ? 'bg-sky-100 text-sky-900' : 'bg-amber-100/90 text-amber-900';
+    const rowBgCls = isLatestWeek ? 'bg-emerald-50/90' : 'bg-slate-100/80';
+    const noBgCls = isLatestWeek ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-700';
     const dividerCls = isNewWeekGroup ? 'border-t-2 border-slate-400' : '';
 
     return `
@@ -1067,44 +1630,34 @@
     if (!cnt) return;
     const totalFiltered = dswFiltered.length;
     if (dswRenderedCount < totalFiltered) {
-      cnt.textContent = `(tampil ${dswRenderedCount.toLocaleString('id-ID')} / ${totalFiltered.toLocaleString('id-ID')} rows • scroll ke bawah untuk muat minggu lainnya)`;
+      cnt.textContent = `(tampil ${dswRenderedCount.toLocaleString('id-ID')} / ${totalFiltered.toLocaleString('id-ID')} rows • scroll ke bawah untuk muat 50 baris berikutnya)`;
     } else {
       cnt.textContent = `(${totalFiltered.toLocaleString('id-ID')} / ${dswRows.length.toLocaleString('id-ID')} rows)`;
     }
   }
 
-  function appendNextDswWeeks(weekBatchSize) {
+  function appendNextDswRows(batchSize = DSW_RENDER_BATCH) {
     const tbody = document.getElementById('dswTableBody');
     if (!tbody || dswRenderedCount >= dswFiltered.length) return;
-
-    const targetEndWeekIdx = Math.min(dswUniqueWeeks.length, dswLoadedWeekIndex + weekBatchSize);
-    const allowedWeeks = new Set(dswUniqueWeeks.slice(dswLoadedWeekIndex, targetEndWeekIdx));
 
     const oldSentinel = document.getElementById('dswLazySentinel');
     if (oldSentinel) oldSentinel.remove();
 
+    const endIdx = Math.min(dswFiltered.length, dswRenderedCount + batchSize);
     let html = '';
-    while (dswRenderedCount < dswFiltered.length) {
-      const row = dswFiltered[dswRenderedCount];
-      const wkKey = String(Number(row.week) || 0);
-      if (!allowedWeeks.has(wkKey)) break;
-      const prevRow = dswRenderedCount > 0 ? dswFiltered[dswRenderedCount - 1] : null;
-      html += buildDswRowHtml(row, dswRenderedCount, prevRow);
-      dswRenderedCount++;
+    for (let i = dswRenderedCount; i < endIdx; i++) {
+      const prevRow = i > 0 ? dswFiltered[i - 1] : null;
+      html += buildDswRowHtml(dswFiltered[i], i, prevRow);
     }
+    dswRenderedCount = endIdx;
 
-    dswLoadedWeekIndex = targetEndWeekIdx;
-
-    if (html) {
-      tbody.insertAdjacentHTML('beforeend', html);
-    }
+    if (html) tbody.insertAdjacentHTML('beforeend', html);
 
     if (dswRenderedCount < dswFiltered.length) {
-      const nextWeek = dswUniqueWeeks[dswLoadedWeekIndex];
       tbody.insertAdjacentHTML('beforeend', `
         <tr id="dswLazySentinel">
           <td colspan="${COLUMNS.length + 1}" class="py-2 text-center text-[10px] font-semibold text-slate-500 bg-slate-50">
-            Scroll ke bawah untuk memuat Week ${esc(nextWeek)} dan seterusnya...
+            Scroll ke bawah untuk memuat 50 baris berikutnya (${(dswFiltered.length - dswRenderedCount).toLocaleString('id-ID')} baris tersisa)...
           </td>
         </tr>
       `);
@@ -1122,17 +1675,53 @@
       if (dswRenderedCount >= dswFiltered.length) return;
       const nearBottom = scrollWrap.scrollTop + scrollWrap.clientHeight >= scrollWrap.scrollHeight - 160;
       if (nearBottom) {
-        appendNextDswWeeks(SCROLL_LOAD_WEEKS);
+        appendNextDswRows(DSW_RENDER_BATCH);
       }
     }, { passive: true });
     dswScrollBound = true;
   }
 
   // =========================================================================
-  // LOAD & FILTER DATA
+  // PRELOAD OPSI FILTER (TANPA MENGGAMBAR TABEL SEBELUM INQUIRY)
+  // =========================================================================
+  async function preloadDswFilterOptions() {
+    try {
+      const [wResp, rResp] = await Promise.all([
+        fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`${RES_API_URL}?_t=${Date.now()}`, { cache: 'no-store' })
+      ]);
+      if (wResp.ok) {
+        const wJson = await wResp.json();
+        dswRows = Array.isArray(wJson.rows) ? wJson.rows : [];
+        dswLatestWeekNum = dswRows.reduce((max, r) => Math.max(max, Number(r.week) || 0), 0);
+      }
+      if (rResp.ok) {
+        const rJson = await rResp.json();
+        dswMasterRef = Array.isArray(rJson.rows) ? rJson.rows : [];
+      }
+      dswLastResCheckAt = Date.now();
+      updateAddStockButtonVisibility();
+      refreshAllDswFilterOptions();
+    } catch (_) {}
+  }
+
+  function matchMulti(filterKey, rawVal) {
+    const cfg = DSW_MULTI_FILTERS[filterKey];
+    const valStr = String(rawVal ?? '').trim();
+    if (cfg.selected.size > 0) return cfg.selected.has(valStr);
+    const q = String(cfg.search || '').trim().toUpperCase();
+    if (q) return valStr.toUpperCase().includes(q);
+    return true;
+  }
+
+  // =========================================================================
+  // LOAD & FILTER DATA (INQUIRY)
   // =========================================================================
   window.loadDepStockWeeklyData = async function (showNotif = false) {
-    setDswOverlayState(true, 'Memuat Dep. Stock Weekly...', Math.max(dswCurrentPct, 25), 'Menarik data Weekly & Stock Reservation...');
+    window.closeAllDswMultiDropdowns();
+    dswHasInquired = true;
+    setDswEmptyStateVisible(false);
+    setDswOverlayState(true, 'Memuat Dep. Stock Weekly...', Math.max(dswCurrentPct, 25), 'Menarik data dari qmaps-server...');
     animateDswProgressTo(92);
     try {
       const [wResp, rResp] = await Promise.all([
@@ -1143,80 +1732,56 @@
       const rJson = rResp.ok ? await rResp.json() : { rows: [] };
       dswRows = Array.isArray(wJson.rows) ? wJson.rows : [];
       dswMasterRef = Array.isArray(rJson.rows) ? rJson.rows : [];
+      dswLatestWeekNum = dswRows.reduce((max, r) => Math.max(max, Number(r.week) || 0), 0);
       dswLastResCheckAt = Date.now();
 
       updateAddStockButtonVisibility();
-
-      populateSelect('dswF_amo', dswRows.map(r => r.amo));
-      populateSelect('dswF_wh', dswRows.map(r => r.wh));
-      populateSelect('dswF_program', dswRows.map(r => r.program_name));
-      populateSelect('dswF_gimmick', dswRows.map(r => r.gimmick_name));
-      populateSelect('dswF_week', dswRows.map(r => r.week), 'num');
-      populateSelect('dswF_month', dswRows.map(r => (r.ym || normDate(r.date).slice(0, 7))), 'desc');
+      refreshAllDswFilterOptions();
       window.applyDepStockWeeklyFilters();
-      if (showNotif && typeof showToast === 'function') showToast(`Berhasil memuat ${dswRows.length.toLocaleString('id-ID')} baris Dep. Stock Weekly.`, 'success');
+      if (showNotif && typeof showToast === 'function') {
+        showToast(`Berhasil memuat ${dswRows.length.toLocaleString('id-ID')} baris Dep. Stock Weekly.`, 'success');
+      }
     } catch (err) {
       if (typeof showToast === 'function') showToast('Error Weekly: ' + err.message, 'error');
     } finally {
       stopDswProgressTimer();
       setDswOverlayState(true, 'Data siap ditampilkan!', 100, 'Sinkronisasi selesai.');
-      await new Promise(r => setTimeout(r, 180));
+      await new Promise(r => setTimeout(r, 160));
       setDswOverlayState(false);
     }
   };
 
   window.applyDepStockWeeklyFilters = function () {
-    const amo = document.getElementById('dswF_amo')?.value || 'ALL';
-    const wh = document.getElementById('dswF_wh')?.value || 'ALL';
-    const prog = document.getElementById('dswF_program')?.value || 'ALL';
-    const gim = document.getElementById('dswF_gimmick')?.value || 'ALL';
-    const wk = document.getElementById('dswF_week')?.value || 'ALL';
-    const mo = document.getElementById('dswF_month')?.value || 'ALL';
     const startD = (document.getElementById('dswF_startDate')?.value || '').trim();
     const endD = (document.getElementById('dswF_endDate')?.value || '').trim();
 
     dswFiltered = dswRows.filter(r => {
       const dt = normDate(r.date);
-      const ym = r.ym || dt.slice(0, 7);
-      if (amo !== 'ALL' && String(r.amo || '') !== amo) return false;
-      if (wh !== 'ALL' && String(r.wh || '') !== wh) return false;
-      if (prog !== 'ALL' && String(r.program_name || '') !== prog) return false;
-      if (gim !== 'ALL' && String(r.gimmick_name || '') !== gim) return false;
-      if (wk !== 'ALL' && String(r.week || '') !== wk) return false;
-      if (mo !== 'ALL' && ym !== mo) return false;
+      const yr = dt.slice(0, 4);
+      const mo = dt.slice(5, 7);
+      const wkStr = String(Number(r.week) || '');
+
+      if (!matchMulti('amo', r.amo)) return false;
+      if (!matchMulti('wh', r.wh)) return false;
+      if (!matchMulti('program', r.program_name)) return false;
+      if (!matchMulti('gimmick', r.gimmick_name)) return false;
+      if (DSW_MULTI_FILTERS.week.selected.size > 0 && !DSW_MULTI_FILTERS.week.selected.has(wkStr)) return false;
+      if (DSW_MULTI_FILTERS.month.selected.size > 0 && !DSW_MULTI_FILTERS.month.selected.has(mo)) return false;
+      if (DSW_MULTI_FILTERS.year.selected.size > 0 && yr && !DSW_MULTI_FILTERS.year.selected.has(yr)) return false;
       if (startD && dt < startD) return false;
       if (endD && dt > endD) return false;
       return true;
     }).sort((a, b) => {
-      // 1. Week terbaru (descending)
       const wkDiff = (Number(b.week) || 0) - (Number(a.week) || 0);
       if (wkDiff !== 0) return wkDiff;
-
-      // 2. Wh (A–Z)
       const whCmp = String(a.wh || '').localeCompare(String(b.wh || ''), 'id', { sensitivity: 'base' });
       if (whCmp !== 0) return whCmp;
-
-      // 3. Status (A–Z) -> Available di atas Out Of Stock
       const statusCmp = String(a.status || '').localeCompare(String(b.status || ''), 'id', { sensitivity: 'base' });
       if (statusCmp !== 0) return statusCmp;
-
-      // Tie-breaker
       const dateCmp = normDate(b.date).localeCompare(normDate(a.date));
       if (dateCmp !== 0) return dateCmp;
-
       return (Number(b.id) || 0) - (Number(a.id) || 0);
     });
-
-    // Hitung daftar week unik sesuai urutan (terbaru -> terlama)
-    dswUniqueWeeks = [];
-    const seenWk = new Set();
-    for (const r of dswFiltered) {
-      const wkKey = String(Number(r.week) || 0);
-      if (!seenWk.has(wkKey)) {
-        seenWk.add(wkKey);
-        dswUniqueWeeks.push(wkKey);
-      }
-    }
 
     const kpi = document.getElementById('dswKpiWrap');
     if (kpi) {
@@ -1234,7 +1799,6 @@
     if (!tbody) return;
     tbody.innerHTML = '';
     dswRenderedCount = 0;
-    dswLoadedWeekIndex = 0;
 
     if (!dswFiltered.length) {
       tbody.innerHTML = `<tr><td colspan="${COLUMNS.length + 1}" class="py-10 text-center text-slate-400">Tidak ada data Dep. Stock Weekly yang cocok.</td></tr>`;
@@ -1245,7 +1809,7 @@
     const scrollWrap = document.getElementById('dswScrollContainer');
     if (scrollWrap) scrollWrap.scrollTop = 0;
     bindDswScrollLazyLoad();
-    appendNextDswWeeks(INITIAL_WEEKS);
+    appendNextDswRows(DSW_RENDER_BATCH);
   };
 
   window.exportDepStockWeeklyExcel = async function () {
@@ -1290,6 +1854,9 @@
     if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
     const bc = document.getElementById('gnisBreadcrumbTitle');
     if (bc) bc.textContent = '[SMSRA002M2] Master Program MNT. > Dep. Stock Weekly';
-    await window.loadDepStockWeeklyData(false);
+
+    // Default tampilan awal menunggu tombol Inquiry diklik
+    setDswEmptyStateVisible(!dswHasInquired);
+    await preloadDswFilterOptions();
   };
 })();

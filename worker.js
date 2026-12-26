@@ -2111,7 +2111,7 @@ var worker_default = {
     }
 
     // =========================================================================
-    // DEP. STOCK WEEKLY API (9 KOLOM VIRTUAL REAL-TIME + CLOSING STOCK)
+    // DEP. STOCK WEEKLY API (9 KOLOM VIRTUAL REAL-TIME + CLOSING STOCK + DELETE)
     // =========================================================================
     const isSyncDswApi = cleanPath === "/api/sync/dep_stock_weekly" || cleanPath === "/api/sync/dep-stock-weekly";
     const isDswApi = cleanPath === "/api/dep_stock_weekly" || cleanPath === "/api/dep-stock-weekly";
@@ -2380,6 +2380,34 @@ var worker_default = {
         } catch (_) {}
 
         return jsonWithCors({ ok: true, success: true, id: idNum, realizationSync }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isDswItemApi && request.method === "DELETE") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureDepStockWeeklyTable(env);
+        await ensureStockReservationTable(env);
+        const idNum = Number(cleanPath.replace(/^\/api\/(dep_stock_weekly|dep-stock-weekly)\//, "").trim());
+        if (!idNum) return jsonWithCors({ ok: false, success: false, message: "ID tidak valid." }, 400);
+
+        const existing = await env.DB.prepare("SELECT id FROM dep_stock_weekly WHERE id = ?").bind(idNum).first();
+        if (!existing) {
+          return jsonWithCors({ ok: false, success: false, message: "Data tidak ditemukan." }, 404);
+        }
+
+        await env.DB.prepare("DELETE FROM dep_stock_weekly WHERE id = ?").bind(idNum).run();
+
+        let realizationSync = null;
+        try {
+          realizationSync = await syncRealizationFromProgramDetail(env);
+        } catch (_) {}
+
+        return jsonWithCors({ ok: true, success: true, deletedId: idNum, realizationSync }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }

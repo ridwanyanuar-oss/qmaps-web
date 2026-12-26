@@ -8,17 +8,28 @@
 
   const API_URL = '/api/stock_reservation';
   const WEEKLY_API_URL = '/api/dep_stock_weekly';
+  const DAILY_API_URL = '/api/dep_stock_daily';
+  const PD_API_URL = '/api/program_detail';
   const SYNC_TOKEN = 'QMAPS_SYNC_2027';
 
   const DEFAULT_AMOS = ['Banjarmasin'];
   const DEFAULT_WHS = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'];
   const EDITABLE_KEYS = ['amo', 'wh', 'program_name', 'gimmick_name', 'reservation', 'expired_date', 'reservation_date'];
 
+  // 4 Pilar Data
   let srsvRows = [];
   let srsvWeeklyRows = [];
+  let srsvDailyRows = [];
+  let srsvPdRows = [];
+  let srsvPdHeaders = [];
+
   let srsvFiltered = [];
   let srsvEditingId = null;
   let srsvInitialSnapshot = '';
+
+  // State Filter Week di dalam kotak kuning Summarize
+  let srsvSumWeekOptions = [];
+  let srsvSumSelectedWeek = ''; // '' = ALL
 
   const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -65,9 +76,20 @@
     return String(val || '').trim().toUpperCase();
   }
 
+  function normHeader(h) {
+    return String(h || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  function toNum(v) {
+    if (v === undefined || v === null || v === '') return 0;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+    const cleaned = String(v).trim().replace(/,/g, '');
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  }
+
   function fmtNum(v) {
-    const n = Number(v) || 0;
-    return n.toLocaleString('id-ID');
+    return (Number(v) || 0).toLocaleString('id-ID');
   }
 
   function fmtSumNum(v) {
@@ -83,6 +105,17 @@
     const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
     if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
     return s;
+  }
+
+  function getIsoWeekFromDate(dateStr) {
+    const iso = normalizeDateVal(dateStr);
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return 0;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
   }
 
   function monthLabel(mm) {
@@ -333,6 +366,7 @@
 
   function sortStockReservationRows(list) {
     return list.slice().sort((a, b) => {
+      // Selalu prioritaskan Status: Available terlebih dahulu
       const aAvail = String(a.status || '').trim().toUpperCase() === 'AVAILABLE' ? 0 : 1;
       const bAvail = String(b.status || '').trim().toUpperCase() === 'AVAILABLE' ? 0 : 1;
       if (aAvail !== bAvail) return aAvail - bAvail;
@@ -399,7 +433,6 @@
 
       <!-- Filter Bar Utama (2 baris x 4 kolom, Putih Bersih, Tanpa Week/Month/Year) -->
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5 text-[10px] shrink-0">
-        <!-- Baris 1 -->
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Amo</label>
           ${buildMultiSelectHtml('amo')}
@@ -417,7 +450,6 @@
           ${buildMultiSelectHtml('inputStatus')}
         </div>
 
-        <!-- Baris 2 -->
         <div class="flex items-center gap-1.5">
           <label class="w-20 text-right font-semibold text-slate-700 shrink-0">Wh</label>
           ${buildMultiSelectHtml('wh')}
@@ -548,12 +580,8 @@
           </div>
         </div>
 
-        <!-- Filter Bar khusus Summarize (Week, Month, Year, Wh, Program) -->
+        <!-- Filter Bar khusus Summarize (Month, Year, Wh, Program, Status) — Week ada di kotak kuning tabel -->
         <div class="px-3 py-2 bg-[#EDF2F7] border-b border-slate-300 flex flex-wrap items-center gap-3 text-[10.5px] shrink-0">
-          <div class="flex items-center gap-1.5">
-            <label class="font-bold text-slate-700">Week</label>
-            <select id="srsvSum_week" onchange="renderSrsvSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-extrabold text-slate-800 min-w-[78px]"></select>
-          </div>
           <div class="flex items-center gap-1.5">
             <label class="font-bold text-slate-700">Month</label>
             <select id="srsvSum_month" onchange="renderSrsvSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[100px]"></select>
@@ -570,13 +598,21 @@
             <label class="font-bold text-slate-700">Program</label>
             <select id="srsvSum_program" onchange="renderSrsvSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[140px]"></select>
           </div>
+          <div class="flex items-center gap-1.5">
+            <label class="font-bold text-slate-700">Status</label>
+            <select id="srsvSum_status" onchange="renderSrsvSummarizeMatrix()" class="px-2 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800 min-w-[105px]">
+              <option value="ALL">ALL</option>
+              <option value="AVAILABLE">AVAILABLE</option>
+              <option value="HABIS">HABIS</option>
+            </select>
+          </div>
         </div>
 
         <!-- Area Matrix Horizontal & Vertikal Fullscreen dengan Scroll Bar -->
         <div class="relative flex-1 min-h-0 bg-[#F8FAFC]">
           <div id="srsvSumLoading" class="hidden absolute inset-0 z-30 bg-white/90 items-center justify-center gap-2">
             <div class="w-7 h-7 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
-            <span class="text-[11px] font-bold text-[#1E3A5F]">Menyusun Summarize Matrix dari qmaps-server...</span>
+            <span class="text-[11px] font-bold text-[#1E3A5F]">Menyinkronkan 4 pilar data dari qmaps-server...</span>
           </div>
           <div id="srsvSummarizeWrap" class="w-full h-full overflow-x-scroll overflow-y-scroll p-2"></div>
         </div>
@@ -638,18 +674,11 @@
     const overlay = document.getElementById('srsvLoadingOverlay');
     if (overlay) { overlay.classList.remove('hidden'); overlay.classList.add('flex'); }
     try {
-      const [resp, wResp] = await Promise.all([
-        fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
-        fetch(`${WEEKLY_API_URL}?_t=${Date.now()}`, { cache: 'no-store' })
-      ]);
+      const resp = await fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const json = await resp.json();
       if (!json || !json.success) throw new Error(json?.message || 'Gagal mengambil data.');
       srsvRows = Array.isArray(json.rows) ? json.rows : [];
-      if (wResp && wResp.ok) {
-        const wJson = await wResp.json();
-        srsvWeeklyRows = Array.isArray(wJson.rows) ? wJson.rows : [];
-      }
 
       refreshAllSrsvFilterOptions();
       window.applyStockReservationFilters();
@@ -666,13 +695,9 @@
   function matchMulti(filterKey, rawVal) {
     const cfg = SRSV_MULTI_FILTERS[filterKey];
     const valStr = String(rawVal ?? '').trim();
-    if (cfg.selected.size > 0) {
-      return cfg.selected.has(valStr);
-    }
+    if (cfg.selected.size > 0) return cfg.selected.has(valStr);
     const q = String(cfg.search || '').trim().toUpperCase();
-    if (q) {
-      return valStr.toUpperCase().includes(q);
-    }
+    if (q) return valStr.toUpperCase().includes(q);
     return true;
   }
 
@@ -747,19 +772,67 @@
   };
 
   // =========================================================================
-  // SUMMARIZE VIEW FULLSCREEN (MATRIX HORIZONTAL + SCROLL X & Y)
+  // SUMMARIZE VIEW FULLSCREEN (4 PILAR DATA + AVAILABLE ALWAYS FIRST)
   // =========================================================================
+  function formatDateDisplay(isoDate) {
+    const clean = normalizeDateVal(isoDate);
+    const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : (clean || '-');
+  }
+
+  function getOpenStockDateForWeek(wkNum) {
+    if (!srsvWeeklyRows.length) return '-';
+
+    const targetRows = wkNum > 0
+      ? srsvWeeklyRows.filter(w => (Number(w.week) || 0) === wkNum)
+      : srsvWeeklyRows;
+
+    if (!targetRows.length) return '-';
+
+    // Prioritaskan baris yang memiliki open_stock > 0
+    const withOpen = targetRows.filter(w => (Number(w.open_stock) || 0) > 0 && normalizeDateVal(w.date));
+    const pool = withOpen.length ? withOpen : targetRows.filter(w => normalizeDateVal(w.date));
+    if (!pool.length) return '-';
+
+    const dates = pool.map(w => normalizeDateVal(w.date)).sort();
+    // Jika spesifik 1 week -> ambil tanggal paling awal open stock; jika ALL -> ambil terbaru
+    return formatDateDisplay(wkNum > 0 ? dates[0] : dates[dates.length - 1]);
+  }
+
+  window.onSrsvSumWeekChange = function (val) {
+    srsvSumSelectedWeek = String(val || '').trim();
+    window.renderSrsvSummarizeMatrix();
+  };
+
+  function findPdHeaderIdx(candidates) {
+    return srsvPdHeaders.findIndex(h => candidates.includes(normHeader(h)));
+  }
+
+  function getPdQtyIdx() {
+    let idx = srsvPdHeaders.findIndex(h => {
+      const k = normHeader(h);
+      return k === 'QTYGIMMICKPK' || k === 'QTYGIMMICK' || k.includes('QTYGIMMICK');
+    });
+    if (idx === -1) idx = srsvPdHeaders.findIndex(h => normHeader(h).includes('QTY'));
+    return idx >= 0 ? idx : 11;
+  }
+
   function buildSummarizeGroupsData() {
-    const selWeek = document.getElementById('srsvSum_week')?.value || '';
+    const selWeek = srsvSumSelectedWeek;
     const selMonth = document.getElementById('srsvSum_month')?.value || 'ALL';
     const selYear = document.getElementById('srsvSum_year')?.value || 'ALL';
     const selWh = document.getElementById('srsvSum_wh')?.value || 'ALL';
     const selProg = document.getElementById('srsvSum_program')?.value || 'ALL';
+    const selStatus = document.getElementById('srsvSum_status')?.value || 'ALL';
 
     const wkNum = Number(selWeek) || 0;
+    const hasPeriodFilter = wkNum > 0 || selMonth !== 'ALL' || selYear !== 'ALL';
 
-    const weeklyByKey = new Map();
+    const activePgInPeriod = new Set();
+
+    // Pilar 2: Dep. Stock Weekly -> Starting Week, Open Stock, Stock Opname
     const startingWeekMap = new Map();
+    const weeklyByKey = new Map();
 
     for (const w of srsvWeeklyRows) {
       const wWk = Number(w.week) || 0;
@@ -773,32 +846,78 @@
         if (!curStart || wWk < curStart) startingWeekMap.set(pgKey, wWk);
       }
 
-      if (selYear !== 'ALL' && wYr && wYr !== selYear) continue;
-      if (selMonth !== 'ALL' && wMo && wMo !== selMonth) continue;
+      if (selWh !== 'ALL' && normKey(w.wh) !== normKey(selWh)) continue;
+      if (selProg !== 'ALL' && normKey(w.program_name) !== normKey(selProg)) continue;
+      if (selYear !== 'ALL' && wYr !== selYear) continue;
+      if (selMonth !== 'ALL' && wMo !== selMonth) continue;
       if (wkNum > 0 && wWk !== wkNum) continue;
 
+      activePgInPeriod.add(pgKey);
       const fullKey = `${normKey(w.wh)}||${pgKey}`;
-      const cur = weeklyByKey.get(fullKey) || {
-        open_stock: 0,
-        weekly_request: 0,
-        weekly_realization: 0,
-        weekly_remaining: 0,
-        weekly_return: 0,
-        weekly_gap: 0,
-        stock_opname: 0,
-        date: dt
-      };
-      cur.open_stock += Number(w.open_stock) || 0;
-      cur.weekly_request += Number(w.weekly_request) || 0;
-      cur.weekly_realization += Number(w.weekly_realization) || 0;
-      cur.weekly_remaining += Number(w.weekly_remaining) || 0;
-      cur.weekly_return += Number(w.weekly_return) || 0;
-      cur.weekly_gap += Number(w.weekly_gap) || 0;
-      cur.stock_opname += Number(w.stock_opname) || 0;
-      if (dt && (!cur.date || dt > cur.date)) cur.date = dt;
+      const cur = weeklyByKey.get(fullKey) || { open_stock: 0, stock_opname: 0, wk_req: 0, wk_ret: 0, wk_real: 0 };
+      cur.open_stock += toNum(w.open_stock);
+      cur.stock_opname += toNum(w.stock_opname);
+      cur.wk_req += toNum(w.weekly_request);
+      cur.wk_ret += toNum(w.weekly_return);
+      cur.wk_real += toNum(w.weekly_realization);
       weeklyByKey.set(fullKey, cur);
     }
 
+    // Pilar 3: Dep. Stock Daily -> Request & Return
+    const dailyByKey = new Map();
+    for (const d of srsvDailyRows) {
+      const dWk = Number(d.week) || 0;
+      const dt = normalizeDateVal(d.date);
+      const dYr = dt.slice(0, 4);
+      const dMo = dt.slice(5, 7);
+      const pgKey = `${normKey(d.program_name)}||${normKey(d.gimmick_name)}`;
+
+      if (selWh !== 'ALL' && normKey(d.wh) !== normKey(selWh)) continue;
+      if (selProg !== 'ALL' && normKey(d.program_name) !== normKey(selProg)) continue;
+      if (selYear !== 'ALL' && dYr !== selYear) continue;
+      if (selMonth !== 'ALL' && dMo !== selMonth) continue;
+      if (wkNum > 0 && dWk !== wkNum) continue;
+
+      activePgInPeriod.add(pgKey);
+      const fullKey = `${normKey(d.wh)}||${pgKey}`;
+      const cur = dailyByKey.get(fullKey) || { req: 0, ret: 0 };
+      cur.req += toNum(d.request);
+      cur.ret += toNum(d.return_qty);
+      dailyByKey.set(fullKey, cur);
+    }
+
+    // Pilar 4: Program Detail View -> Realization
+    const pdDateIdx = findPdHeaderIdx(['DATE', 'TANGGAL', 'SALESDATE']);
+    const pdWhIdx = findPdHeaderIdx(['WH', 'WAREHOUSE']);
+    const pdProgIdx = findPdHeaderIdx(['PROGRAMNAME', 'PROGRAM']);
+    const pdGimIdx = findPdHeaderIdx(['GIMMICKNAME', 'REWARD', 'LOYALTY']);
+    const pdQtyIdx = getPdQtyIdx();
+
+    const pdByKey = new Map();
+    for (const row of srsvPdRows) {
+      const dt = normalizeDateVal(pdDateIdx >= 0 ? row[pdDateIdx] : '');
+      const pYr = dt.slice(0, 4);
+      const pMo = dt.slice(5, 7);
+      const pWk = getIsoWeekFromDate(dt);
+      const pWh = normKey(pdWhIdx >= 0 ? row[pdWhIdx] : '');
+      const pProg = normKey(pdProgIdx >= 0 ? row[pdProgIdx] : '');
+      const pGim = normKey(pdGimIdx >= 0 ? row[pdGimIdx] : '');
+      const qty = toNum(row[pdQtyIdx]);
+      if (!pWh && !pProg) continue;
+
+      const pgKey = `${pProg}||${pGim}`;
+      if (selWh !== 'ALL' && pWh !== normKey(selWh)) continue;
+      if (selProg !== 'ALL' && pProg !== normKey(selProg)) continue;
+      if (selYear !== 'ALL' && pYr !== selYear) continue;
+      if (selMonth !== 'ALL' && pMo !== selMonth) continue;
+      if (wkNum > 0 && pWk !== wkNum) continue;
+
+      activePgInPeriod.add(pgKey);
+      const fullKey = `${pWh}||${pgKey}`;
+      pdByKey.set(fullKey, (pdByKey.get(fullKey) || 0) + qty);
+    }
+
+    // Pilar 1: Stock Reservation sebagai basis Budget / Reservasi Total
     const baseRes = srsvRows.filter(r => {
       if (selWh !== 'ALL' && normKey(r.wh) !== normKey(selWh)) return false;
       if (selProg !== 'ALL' && normKey(r.program_name) !== normKey(selProg)) return false;
@@ -814,6 +933,9 @@
     const groupMap = new Map();
     for (const r of baseRes) {
       const pgKey = `${normKey(r.program_name)}||${normKey(r.gimmick_name)}`;
+
+      if (hasPeriodFilter && !activePgInPeriod.has(pgKey)) continue;
+
       if (!groupMap.has(pgKey)) {
         groupMap.set(pgKey, {
           key: pgKey,
@@ -828,24 +950,29 @@
           }
         });
       }
+
       const g = groupMap.get(pgKey);
       const whKey = normKey(r.wh);
-      const wData = weeklyByKey.get(`${whKey}||${pgKey}`) || {};
+      const fullKey = `${whKey}||${pgKey}`;
 
-      const budget = Number(r.reservation) || 0;
-      const reservasi = Number(r.reservation) || 0;
-      const realTotal = Number(r.realization_total) || 0;
-      const remTotal = Number(r.remaining_budget) || 0;
-      const gapTotal = Number(r.gap_input) || 0;
+      const wData = weeklyByKey.get(fullKey) || {};
+      const dData = dailyByKey.get(fullKey) || {};
+      const pdReal = pdByKey.has(fullKey) ? toNum(pdByKey.get(fullKey)) : null;
 
-      const wkOpen = Number(wData.open_stock) || 0;
-      const wkReq = Number(wData.weekly_request) || 0;
-      const wkReal = Number(wData.weekly_realization) || 0;
-      const wkRem = Number(wData.weekly_remaining) || 0;
-      const wkRet = Number(wData.weekly_return) || 0;
-      const wkGapInp = Number(wData.weekly_gap) || 0;
+      const budget = toNum(r.reservation);
+      const reservasi = toNum(r.reservation);
+      const realTotal = toNum(r.realization_total);
+      const remTotal = toNum(r.remaining_budget);
+      const gapTotal = toNum(r.gap_input);
+
+      const wkOpen = toNum(wData.open_stock);
+      const wkReq = dData.req !== undefined ? toNum(dData.req) : toNum(wData.wk_req);
+      const wkRet = dData.ret !== undefined ? toNum(dData.ret) : toNum(wData.wk_ret);
+      const wkReal = pdReal !== null ? pdReal : toNum(wData.wk_real);
+      const wkRem = wkReq - wkReal;
+      const wkGapInp = wkRet === 0 ? (wkReq - (wkReal + wkRem + wkRet)) : (wkRet - wkRem);
       const wkGapRet = wkRet === 0 ? 0 : (wkRet - wkRem);
-      const wkOpname = Number(wData.stock_opname) || 0;
+      const wkOpname = (wkOpen - wkReq) + wkRet;
 
       const cell = g.byWh.get(whKey) || {
         budget: 0, reservasi: 0, real_total: 0, rem_total: 0, gap_total: 0,
@@ -882,12 +1009,35 @@
       g.totals.wk_opname += wkOpname;
     }
 
-    const groups = Array.from(groupMap.values()).sort((a, b) => {
+    let groups = Array.from(groupMap.values());
+
+    if (selStatus === 'AVAILABLE') {
+      groups = groups.filter(g => g.totals.rem_total > 0);
+    } else if (selStatus === 'HABIS') {
+      groups = groups.filter(g => g.totals.rem_total <= 0);
+    }
+
+    // SELALU URUTKAN DARI YANG STOCK AVAILABLE DULU, lalu sisa stok terbesar -> A-Z
+    groups.sort((a, b) => {
+      const aAvail = a.totals.rem_total > 0 ? 0 : 1;
+      const bAvail = b.totals.rem_total > 0 ? 0 : 1;
+      if (aAvail !== bAvail) return aAvail - bAvail;
+
+      const remDiff = b.totals.rem_total - a.totals.rem_total;
+      if (remDiff !== 0) return remDiff;
+
       const pCmp = a.program_name.localeCompare(b.program_name, 'id', { sensitivity: 'base' });
       return pCmp !== 0 ? pCmp : a.gimmick_name.localeCompare(b.gimmick_name, 'id', { sensitivity: 'base' });
     });
 
-    return { whList, groups, wkLabel: wkNum > 0 ? `Wk-${wkNum}` : 'All', selWeek: wkNum };
+    return {
+      whList,
+      groups,
+      wkLabel: wkNum > 0 ? `Wk-${wkNum}` : 'All',
+      selWeek: wkNum,
+      selMonth,
+      selYear
+    };
   }
 
   window.openSrsvSummarizeModal = async function () {
@@ -897,49 +1047,65 @@
     if (loadEl) { loadEl.classList.remove('hidden'); loadEl.classList.add('flex'); }
 
     try {
-      if (!srsvRows.length) {
-        const resp = await fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
-        if (resp.ok) {
-          const json = await resp.json();
-          srsvRows = Array.isArray(json.rows) ? json.rows : [];
-        }
-      }
-      const wResp = await fetch(`${WEEKLY_API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
-      if (wResp.ok) {
-        const wJson = await wResp.json();
-        srsvWeeklyRows = Array.isArray(wJson.rows) ? wJson.rows : [];
-      }
-
-      const weekSet = new Set([
-        ...srsvRows.map(r => String(Number(r.last_week_update) || '')).filter(x => x && x !== '0'),
-        ...srsvWeeklyRows.map(w => String(Number(w.week) || '')).filter(x => x && x !== '0')
+      const [srResp, wkResp, dyResp, pdResp] = await Promise.all([
+        fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`${WEEKLY_API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`${DAILY_API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
+        fetch(`${PD_API_URL}?offset=0&limit=5000&_t=${Date.now()}`, { cache: 'no-store' })
       ]);
-      const weeks = [...weekSet].sort((a, b) => (Number(b) || 0) - (Number(a) || 0));
-      const wkSel = document.getElementById('srsvSum_week');
-      if (wkSel) {
-        const defWk = weeks[0] || String(getCurrentWeekNumber());
-        wkSel.innerHTML = `<option value="">ALL</option>` + weeks.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('');
-        wkSel.value = defWk;
+
+      if (srResp.ok) {
+        const j = await srResp.json();
+        srsvRows = Array.isArray(j.rows) ? j.rows : [];
+      }
+      if (wkResp.ok) {
+        const j = await wkResp.json();
+        srsvWeeklyRows = Array.isArray(j.rows) ? j.rows : [];
+      }
+      if (dyResp.ok) {
+        const j = await dyResp.json();
+        srsvDailyRows = Array.isArray(j.rows) ? j.rows : [];
+      }
+      if (pdResp.ok) {
+        const j = await pdResp.json();
+        srsvPdHeaders = Array.isArray(j.headers) ? j.headers : [];
+        srsvPdRows = Array.isArray(j.rows) ? j.rows : [];
       }
 
+      // Isi opsi Week untuk dropdown di dalam kotak kuning
+      const weekSet = new Set([
+        ...srsvWeeklyRows.map(w => String(Number(w.week) || '')).filter(x => x && x !== '0'),
+        ...srsvDailyRows.map(d => String(Number(d.week) || '')).filter(x => x && x !== '0'),
+        ...srsvRows.map(r => String(Number(r.last_week_update) || '')).filter(x => x && x !== '0')
+      ]);
+      srsvSumWeekOptions = [...weekSet].sort((a, b) => (Number(b) || 0) - (Number(a) || 0));
+      srsvSumSelectedWeek = ''; // Default ALL (bisa dipilih dari kotak kuning)
+
+      // Isi opsi filter Month dari 4 pilar
+      const pdDateIdx = findPdHeaderIdx(['DATE', 'TANGGAL', 'SALESDATE']);
       const monthSet = new Set([
         ...srsvWeeklyRows.map(w => normalizeDateVal(w.date).slice(5, 7)).filter(Boolean),
-        ...srsvRows.map(r => normalizeDateVal(r.reservation_date).slice(5, 7)).filter(Boolean)
+        ...srsvDailyRows.map(d => normalizeDateVal(d.date).slice(5, 7)).filter(Boolean),
+        ...srsvPdRows.map(r => normalizeDateVal(pdDateIdx >= 0 ? r[pdDateIdx] : '').slice(5, 7)).filter(Boolean)
       ]);
       const months = [...monthSet].sort();
       const moSel = document.getElementById('srsvSum_month');
       if (moSel) {
         moSel.innerHTML = `<option value="ALL">ALL</option>` + months.map(mm => `<option value="${esc(mm)}">${esc(monthLabel(mm))}</option>`).join('');
+        moSel.value = 'ALL';
       }
 
+      // Isi opsi filter Year dari 4 pilar
       const yearSet = new Set([
         ...srsvWeeklyRows.map(w => normalizeDateVal(w.date).slice(0, 4)).filter(Boolean),
-        ...srsvRows.map(r => normalizeDateVal(r.reservation_date).slice(0, 4)).filter(Boolean)
+        ...srsvDailyRows.map(d => normalizeDateVal(d.date).slice(0, 4)).filter(Boolean),
+        ...srsvPdRows.map(r => normalizeDateVal(pdDateIdx >= 0 ? r[pdDateIdx] : '').slice(0, 4)).filter(Boolean)
       ]);
       const years = [...yearSet].sort((a, b) => b.localeCompare(a));
       const yrSel = document.getElementById('srsvSum_year');
       if (yrSel) {
         yrSel.innerHTML = `<option value="ALL">ALL</option>` + years.map(y => `<option value="${esc(y)}">${esc(y)}</option>`).join('');
+        yrSel.value = 'ALL';
       }
 
       const whList = Array.from(new Set([
@@ -957,6 +1123,9 @@
       if (prSel) {
         prSel.innerHTML = `<option value="ALL">ALL</option>` + progList.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
       }
+
+      const stSel = document.getElementById('srsvSum_status');
+      if (stSel) stSel.value = 'ALL';
 
       window.renderSrsvSummarizeMatrix();
     } catch (err) {
@@ -977,12 +1146,13 @@
     if (!wrap) return;
 
     const { whList, groups, wkLabel, selWeek } = buildSummarizeGroupsData();
+    const availCount = groups.filter(g => g.totals.rem_total > 0).length;
     if (metaLbl) {
-      metaLbl.textContent = `(${groups.length} Program/Gimmick • ${whList.length} WH • ${wkLabel})`;
+      metaLbl.textContent = `(${availCount} Available • ${groups.length} Program/Gimmick • ${whList.length} WH • ${wkLabel})`;
     }
 
     if (!groups.length) {
-      wrap.innerHTML = `<div class="py-12 text-center text-slate-400 text-[11px] font-semibold">Tidak ada data summarize untuk kombinasi filter tersebut.</div>`;
+      wrap.innerHTML = `<div class="py-12 text-center text-slate-400 text-[11px] font-semibold">Tidak ada data aktivitas pada 4 pilar untuk kombinasi filter tersebut.</div>`;
       return;
     }
 
@@ -1066,9 +1236,15 @@
         <thead class="sticky top-0 z-20">
           <tr>
             <th rowspan="3" class="sticky left-0 z-30 border border-slate-500 bg-[#0B2545] text-white px-2.5 py-1.5 min-w-[125px] align-middle">
-              <div class="text-[9px] text-sky-200 font-bold">WEEK</div>
-              <div class="my-1 px-2 py-0.5 bg-yellow-300 text-slate-900 font-extrabold text-[13px] rounded-xs">${selWeek || 'ALL'}</div>
-              <div class="text-[8.5px] text-slate-200 font-normal">${new Date().toLocaleDateString('id-ID')}</div>
+              <div class="text-[9px] text-sky-200 font-bold tracking-wide">WEEK</div>
+              <div class="my-1">
+                <select id="srsvSum_week" onchange="onSrsvSumWeekChange(this.value)"
+                  class="w-full px-2 py-0.5 bg-yellow-300 hover:bg-yellow-200 text-slate-900 font-extrabold text-[13px] rounded-xs text-center cursor-pointer border border-yellow-500 focus:outline-none">
+                  <option value="" ${selWeek === 0 ? 'selected' : ''}>ALL</option>
+                  ${srsvSumWeekOptions.map(w => `<option value="${esc(w)}" ${String(selWeek) === String(w) ? 'selected' : ''}>${esc(w)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="text-[8.5px] text-slate-200 font-semibold">${esc(getOpenStockDateForWeek(selWeek))}</div>
             </th>
             ${startWeekRow}
           </tr>

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: PROGRAM DETAIL VIEW (#tab-salesdetail) — STANDALONE D1
+// QMAPS MODULE: PROGRAM DETAIL VIEW (#tab-salesdetail) — STANDALONE qmaps-server
 // File: qmaps/js/program-detail-view.js
 // =========================================================================
 (function () {
@@ -51,6 +51,18 @@
     return s;
   }
 
+  function setSdEmptyStateVisible(show) {
+    const emptyEl = document.getElementById('sdEmptyState');
+    const scrollBox = document.getElementById('sdScrollContainer');
+    if (emptyEl) {
+      emptyEl.classList.toggle('hidden', !show);
+      emptyEl.classList.toggle('flex', show);
+    }
+    if (scrollBox) {
+      scrollBox.classList.toggle('hidden', show);
+    }
+  }
+
   function populateSdSelect(selectId, values) {
     const sel = document.getElementById(selectId);
     if (!sel) return;
@@ -95,7 +107,7 @@
         }
       }
     } catch (err) {
-      console.warn('[ProgramDetail] Gagal memuat opsi filter dari D1:', err);
+      console.warn('[ProgramDetail] Gagal memuat opsi filter dari qmaps-server:', err);
     }
   }
 
@@ -109,7 +121,7 @@
     sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]';
     sec.innerHTML = `
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <span class="text-[11px] font-extrabold text-[#2B547E]">📊 Program Detail View (Cloudflare D1)</span>
+        <span class="text-[11px] font-extrabold text-[#2B547E]">📊 Program Detail View (qmaps-server)</span>
         <div class="flex items-center gap-1.5">
           <button type="button" id="sdInquiryBtn" onclick="runSalesDetailInquiry(false)"
             class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
@@ -161,6 +173,16 @@
       </div>
 
       <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+        <!-- Empty State Awal (Centered seperti Filter Periode Wajib Dipilih) -->
+        <div id="sdEmptyState" class="flex w-full h-full items-center justify-center px-4 text-center">
+          <div class="max-w-md space-y-2">
+            <div class="text-[14px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</div>
+            <p class="text-[11.5px] text-slate-500 leading-relaxed">
+              Silakan tentukan <b>Start Date</b> / <b>End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel rincian program detail dari <b>qmaps-server</b>.
+            </p>
+          </div>
+        </div>
+
         <div id="sdLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/90 backdrop-blur-[2px] flex-col items-center justify-center gap-2.5 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div>
           <span class="text-[11px] font-extrabold text-[#2B547E]">Retrieving Program Detail...</span>
@@ -174,14 +196,11 @@
             </div>
           </div>
         </div>
-        <div id="sdScrollContainer" onscroll="renderSalesDetailTable()" class="w-full h-full overflow-x-scroll overflow-y-scroll">
+
+        <div id="sdScrollContainer" onscroll="renderSalesDetailTable()" class="hidden w-full h-full overflow-x-scroll overflow-y-scroll">
           <table id="salesDetailTable" class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
             <thead id="salesDetailTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
-            <tbody id="salesDetailTableBody" class="divide-y divide-slate-200 text-slate-700">
-              <tr>
-                <td class="py-10 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data dari Cloudflare D1...</td>
-              </tr>
-            </tbody>
+            <tbody id="salesDetailTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
           </table>
         </div>
       </div>
@@ -391,6 +410,7 @@
     sdHasMore = false;
     sdHeaders = [];
     sdFilterOptionsLoaded = false;
+    setSdEmptyStateVisible(true);
   };
 
   window.openSalesDetailView = async function () {
@@ -419,11 +439,23 @@
     if (fromEl && !fromEl.value) fromEl.value = todayIso;
     if (toEl && !toEl.value) toEl.value = todayIso;
 
+    setSdEmptyStateVisible(sdLoadedRows.length === 0);
     updateAddInquiryButtonState();
     await preloadProgramFilterOptions(true);
   };
 
   window.runSalesDetailInquiry = async function (isAppend = false) {
+    const dateFromVal = (document.getElementById('sdFilterDateFrom')?.value || '').trim();
+    const dateToVal = (document.getElementById('sdFilterDateTo')?.value || '').trim();
+
+    if (!dateFromVal && !dateToVal) {
+      setSdEmptyStateVisible(true);
+      if (typeof showToast === 'function') {
+        showToast('Silakan tentukan Start Date / End Date terlebih dahulu.', 'warning');
+      }
+      return;
+    }
+
     if (!isAppend) {
       sdLoadedRows = [];
       sdLoadedUniqIds = [];
@@ -436,8 +468,9 @@
       ? Math.min(sdTotalMatched, startOffset + SD_BATCH_LIMIT)
       : (startOffset + SD_BATCH_LIMIT);
 
+    setSdEmptyStateVisible(false);
     setSdInquiryState(true);
-    updateSdRealProgress(startOffset, estimatedTotal, 'Menghubungi Cloudflare D1...');
+    updateSdRealProgress(startOffset, estimatedTotal, 'Menghubungi qmaps-server...');
 
     try {
       const sdQuery = new URLSearchParams({
@@ -449,14 +482,14 @@
         reward: document.getElementById('sdFilterReward')?.value || 'ALL',
         custId: document.getElementById('sdFilterCustId')?.value || '',
         custName: document.getElementById('sdFilterCustName')?.value || '',
-        dateFrom: document.getElementById('sdFilterDateFrom')?.value || '',
-        dateTo: document.getElementById('sdFilterDateTo')?.value || '',
+        dateFrom: dateFromVal,
+        dateTo: dateToVal,
         offset: String(startOffset),
         limit: String(SD_BATCH_LIMIT),
         _t: String(Date.now())
       });
 
-      updateSdRealProgress(startOffset + Math.round((estimatedTotal - startOffset) * 0.4), estimatedTotal, 'Menarik data dari program_detail (D1)...');
+      updateSdRealProgress(startOffset + Math.round((estimatedTotal - startOffset) * 0.4), estimatedTotal, 'Menarik data dari program_detail (qmaps-server)...');
       const d1Resp = await fetch(`${API_ENDPOINT}?${sdQuery.toString()}`, { cache: 'no-store' });
       if (!d1Resp.ok) {
         throw new Error(`HTTP ${d1Resp.status}`);
@@ -465,7 +498,7 @@
 
       if (!res || !res.success) {
         if (typeof showToast === 'function') {
-          showToast((res && res.message) ? res.message : 'Gagal menarik data Program Detail dari D1.', 'error');
+          showToast((res && res.message) ? res.message : 'Gagal menarik data Program Detail dari qmaps-server.', 'error');
         }
         return;
       }
@@ -548,7 +581,7 @@
     const total = sdLoadedRows.length;
 
     if (total === 0) {
-      tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-10 text-center text-slate-400">Tidak ada data program di Cloudflare D1 yang cocok dengan filter.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${colCount}" class="py-10 text-center text-slate-400">Tidak ada data program di qmaps-server yang cocok dengan filter.</td></tr>`;
       return;
     }
 

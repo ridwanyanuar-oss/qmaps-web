@@ -694,7 +694,7 @@
         <div class="flex items-center justify-end gap-1"></div>
       </div>
 
-      <!-- Bar Info + KPI + Tombol Add Stock (gaya Excel) tepat di atas kolom Input Status -->
+      <!-- Bar Info + Tombol Add Stock (gaya Excel) tepat di atas kolom Input Status (tanpa badge KPI) -->
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-2 font-extrabold text-[#2B547E]">
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
@@ -703,7 +703,6 @@
           <span class="text-[9.5px] font-semibold text-slate-500">• Double-click baris untuk Edit / Delete</span>
         </div>
         <div class="flex items-center gap-2 ml-auto">
-          <div id="dswKpiWrap" class="flex items-center gap-1.5 text-[10px] font-bold"></div>
           <button type="button" id="dswAddStockBtn" onclick="openDswBulkAddModal()"
             class="hidden px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs shrink-0">
             + Add Stock
@@ -1782,18 +1781,6 @@
       if (dateCmp !== 0) return dateCmp;
       return (Number(b.id) || 0) - (Number(a.id) || 0);
     });
-
-    const kpi = document.getElementById('dswKpiWrap');
-    if (kpi) {
-      const req = dswFiltered.reduce((a, b) => a + (Number(b.weekly_request) || 0), 0);
-      const real = dswFiltered.reduce((a, b) => a + (Number(b.weekly_realization) || 0), 0);
-      const rem = dswFiltered.reduce((a, b) => a + (Number(b.weekly_remaining) || 0), 0);
-      kpi.innerHTML = `
-        <span class="px-2 py-0.5 rounded-xs bg-sky-100 text-sky-800 border border-sky-300">Req: ${fmtNum(req)}</span>
-        <span class="px-2 py-0.5 rounded-xs bg-indigo-100 text-indigo-800 border border-indigo-300">Real: ${fmtNum(real)}</span>
-        <span class="px-2 py-0.5 rounded-xs bg-amber-100 text-amber-800 border border-amber-300">Rem: ${fmtNum(rem)}</span>
-      `;
-    }
 
     const tbody = document.getElementById('dswTableBody');
     if (!tbody) return;

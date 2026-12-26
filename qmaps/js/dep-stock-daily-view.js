@@ -65,6 +65,24 @@
     return String(v || '').trim().toUpperCase();
   }
 
+  function toProperWh(v) {
+    return String(v || '')
+      .trim()
+      .toLowerCase()
+      .replace(/(^|[\s_\-\/])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
+  }
+
+  function getUniqueProperWhList(values) {
+    const map = new Map();
+    for (const raw of values || []) {
+      const clean = toProperWh(raw);
+      if (!clean) continue;
+      const key = normKey(clean);
+      if (!map.has(key)) map.set(key, clean);
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }));
+  }
+
   function fmtNum(v) {
     return (Number(v) || 0).toLocaleString('id-ID');
   }
@@ -337,7 +355,6 @@
     const wkVal = Number(document.getElementById('dsdM_week')?.value || 0);
     const currentWeek = getCurrentWeekNumber();
 
-    // Update status kunci otomatis ketika week diubah (khusus mode edit data lama)
     if (dsdEditingId && wkVal > 0 && wkVal < currentWeek) {
       applyDsdPrevWeekLock(true);
     } else if (dsdEditingId && wkVal >= currentWeek) {
@@ -798,12 +815,10 @@
 
     await refreshDsdReferences();
 
-    const whList = Array.from(
-      new Set([
-        ...dsdOrgUsers.map(u => String(u.wh || '').trim()),
-        ...dsdWeeklyRows.map(w => String(w.wh || '').trim())
-      ].filter(Boolean))
-    ).sort();
+    const whList = getUniqueProperWhList([
+      ...dsdOrgUsers.map(u => u.wh),
+      ...dsdWeeklyRows.map(w => w.wh)
+    ]);
 
     const whSel = document.getElementById('dsdB_wh');
     if (whSel) {
@@ -876,7 +891,7 @@
   };
 
   window.refreshDsdBulkTable = function () {
-    const whVal = String(document.getElementById('dsdB_wh')?.value || '').trim();
+    const whVal = toProperWh(document.getElementById('dsdB_wh')?.value || '');
     const regVal = String(document.getElementById('dsdB_region')?.value || '').trim().toUpperCase();
     const wkVal = String(document.getElementById('dsdB_week')?.value || '').trim();
     const infoEl = document.getElementById('dsdB_info');
@@ -1032,7 +1047,7 @@
   window.saveDsdBulkSelection = async function () {
     const dt = String(document.getElementById('dsdB_date')?.value || new Date().toISOString().slice(0, 10)).trim();
     const wk = String(document.getElementById('dsdB_week')?.value || '').trim();
-    const wh = String(document.getElementById('dsdB_wh')?.value || '').trim();
+    const wh = toProperWh(document.getElementById('dsdB_wh')?.value || '');
     const reg = String(document.getElementById('dsdB_region')?.value || '').trim().toUpperCase();
     const srName = String(document.getElementById('dsdB_sr_name')?.value || '').trim();
     const leaderName = String(document.getElementById('dsdB_leader_name')?.value || '').trim();
@@ -1120,12 +1135,10 @@
 
     await refreshDsdReferences();
 
-    const whList = Array.from(
-      new Set([
-        ...dsdOrgUsers.map(u => String(u.wh || '').trim()),
-        ...dsdWeeklyRows.map(w => String(w.wh || '').trim())
-      ].filter(Boolean))
-    ).sort();
+    const whList = getUniqueProperWhList([
+      ...dsdOrgUsers.map(u => u.wh),
+      ...dsdWeeklyRows.map(w => w.wh)
+    ]);
 
     const whSel = document.getElementById('dsdM_wh');
     if (whSel) {
@@ -1149,11 +1162,12 @@
       return_qty: 0
     };
 
+    const properDefWh = toProperWh(def.wh);
     document.getElementById('dsdM_date').value = normDate(def.date);
     document.getElementById('dsdM_week').value = def.week ?? '';
     document.getElementById('dsdM_amo').value = def.amo ?? '';
-    document.getElementById('dsdM_wh').value = def.wh ?? '';
-    if (def.wh) ensureSelectHasValue(whSel, def.wh);
+    if (properDefWh) ensureSelectHasValue(whSel, properDefWh);
+    else if (whSel) whSel.value = '';
     document.getElementById('dsdM_request').value = def.request ?? 0;
     document.getElementById('dsdM_realization').value = def.realization ?? 0;
     document.getElementById('dsdM_return_qty').value = def.return_qty ?? 0;
@@ -1169,7 +1183,6 @@
       if (regSel && row.region) ensureSelectHasValue(regSel, String(row.region).trim().toUpperCase());
       window.onDsdRegionChange();
 
-      // Pastikan Program Name & Gimmick Name selalu terisi (termasuk untuk week sebelumnya)
       const progSel = document.getElementById('dsdM_program_name');
       if (progSel && row.program_name) {
         ensureSelectHasValue(progSel, String(row.program_name).trim());
@@ -1257,7 +1270,7 @@
       date: document.getElementById('dsdM_date').value,
       week: document.getElementById('dsdM_week').value,
       amo: document.getElementById('dsdM_amo').value.trim(),
-      wh: document.getElementById('dsdM_wh').value.trim(),
+      wh: toProperWh(document.getElementById('dsdM_wh').value),
       region: document.getElementById('dsdM_region').value.trim().toUpperCase(),
       sr_name: document.getElementById('dsdM_sr_name').value.trim(),
       leader_name: document.getElementById('dsdM_leader_name').value.trim(),
@@ -1334,7 +1347,7 @@
       dsdOrgUsers = Array.isArray(oJson.users) ? oJson.users : [];
 
       populateSelect('dsdF_amo', dsdRows.map(r => r.amo));
-      populateSelect('dsdF_wh', dsdRows.map(r => r.wh));
+      populateSelect('dsdF_wh', getUniqueProperWhList(dsdRows.map(r => r.wh)));
       populateSelect('dsdF_region', dsdRows.map(r => r.region));
       populateSelect('dsdF_program', dsdRows.map(r => r.program_name));
       populateSelect('dsdF_gimmick', dsdRows.map(r => r.gimmick_name));
@@ -1372,7 +1385,7 @@
       const dt = normDate(r.date);
       const ym = r.ym || dt.slice(0, 7);
       if (amo !== 'ALL' && String(r.amo || '') !== amo) return false;
-      if (wh !== 'ALL' && String(r.wh || '') !== wh) return false;
+      if (wh !== 'ALL' && normKey(r.wh) !== normKey(wh)) return false;
       if (reg !== 'ALL' && String(r.region || '') !== reg) return false;
       if (prog !== 'ALL' && String(r.program_name || '') !== prog) return false;
       if (gim !== 'ALL' && String(r.gimmick_name || '') !== gim) return false;
@@ -1427,9 +1440,11 @@
         <td class="border-r border-slate-200 px-1 py-1 text-center sticky left-0 z-10 ${noBgCls} font-bold align-middle">${i + 1}</td>
         ${COLUMNS.map(c => {
           const raw = r[c.key];
-          const content = c.badge ? badgeHtml(raw, c.badge) : (c.isNum ? fmtNum(raw) : esc(raw || '-'));
+          const content = c.badge
+            ? badgeHtml(raw, c.badge)
+            : (c.isNum ? fmtNum(raw) : (c.key === 'wh' ? esc(toProperWh(raw) || '-') : esc(raw || '-')));
           const wCls = c.wrap ? 'whitespace-normal break-words leading-tight' : 'whitespace-nowrap';
-          return `<td class="border-r border-slate-200 px-1 py-1 text-${c.align} align-middle ${wCls}" title="${esc(raw ?? '-')}">${content}</td>`;
+          return `<td class="border-r border-slate-200 px-1 py-1 text-${c.align} align-middle ${wCls}" title="${esc(c.key === 'wh' ? (toProperWh(raw) || '-') : (raw ?? '-'))}">${content}</td>`;
         }).join('')}
       </tr>
     `;
@@ -1442,7 +1457,7 @@
       await window.loadExternalScriptOnce('https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js');
     }
     if (typeof XLSX === 'undefined') return;
-    const sheetData = [['No', ...COLUMNS.map(c => c.label)], ...dsdFiltered.map((r, i) => [i + 1, ...COLUMNS.map(c => r[c.key] ?? '')])];
+    const sheetData = [['No', ...COLUMNS.map(c => c.label)], ...dsdFiltered.map((r, i) => [i + 1, ...COLUMNS.map(c => c.key === 'wh' ? toProperWh(r[c.key]) : (r[c.key] ?? ''))])];
     const ws = XLSX.utils.aoa_to_sheet(sheetData);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Dep_Stock_Daily');

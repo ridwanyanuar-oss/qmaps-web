@@ -25,13 +25,16 @@
   let pdEditingRowIndex = -1;
   let pdEditInitialSnapshot = '';
 
-  // State dropdown checklist multi-select dengan search manual
+  // State dropdown checklist multi-select dengan search manual untuk semua filter dropdown
   const SD_MULTI_FILTERS = {
-    amo: { id: 'sdFilterAmo', label: 'AMO', options: [], selected: new Set(), search: '' },
-    wh: { id: 'sdFilterWh', label: 'WH', options: [], selected: new Set(), search: '' },
-    region: { id: 'sdFilterRegion', label: 'REGION', options: [], selected: new Set(), search: '' },
-    program: { id: 'sdFilterProgram', label: 'PROGRAM', options: [], selected: new Set(), search: '' },
-    reward: { id: 'sdFilterReward', label: 'LOYALTY', options: [], selected: new Set(), search: '' }
+    amo: { id: 'sdFilterAmo', label: 'AMO', options: [], selected: new Set(), search: '', colCands: ['AMO'] },
+    wh: { id: 'sdFilterWh', label: 'WH', options: [], selected: new Set(), search: '', colCands: ['WH', 'WAREHOUSE'] },
+    region: { id: 'sdFilterRegion', label: 'REGION', options: [], selected: new Set(), search: '', colCands: ['REGION', 'REG'] },
+    salesMan: { id: 'sdFilterSalesMan', label: 'SALESMAN', options: [], selected: new Set(), search: '', colCands: ['USERNAME', 'SALESMAN', 'NAMASR', 'NIK'] },
+    custId: { id: 'sdFilterCustId', label: 'CUSTOMER', options: [], selected: new Set(), search: '', colCands: ['CUSTOMER', 'CUSTID', 'CUSTOMERCODE'] },
+    custName: { id: 'sdFilterCustName', label: 'COMPANY', options: [], selected: new Set(), search: '', colCands: ['COMPANY', 'CUSTNAME', 'CUSTOMERNAME'] },
+    program: { id: 'sdFilterProgram', label: 'PROGRAM', options: [], selected: new Set(), search: '', colCands: ['PROGRAMNAME', 'PROGRAM'] },
+    reward: { id: 'sdFilterReward', label: 'LOYALTY', options: [], selected: new Set(), search: '', colCands: ['GIMMICKNAME', 'REWARD', 'LOYALTY'] }
   };
 
   function escapeHtml(val) {
@@ -100,27 +103,25 @@
   }
 
   // =========================================================================
-  // DROPDOWN CHECKLIST + SEARCH MANUAL (AMO, WH, REGION, PROGRAM, LOYALTY)
+  // DROPDOWN CHECKLIST + SEARCH MANUAL (PUTIH BERSIH TANPA WARNA KUNING)
   // =========================================================================
-  function buildMultiSelectHtml(filterKey, isHighlight = false) {
+  function buildMultiSelectHtml(filterKey) {
     const cfg = SD_MULTI_FILTERS[filterKey];
-    const triggerCls = isHighlight
-      ? 'bg-[#FFF9DB] border-amber-400 font-bold'
-      : 'bg-white border-slate-300 font-normal';
     return `
       <div class="relative w-full" data-sd-ms="${filterKey}">
         <button type="button" id="${cfg.id}_btn" onclick="toggleSdMultiDropdown('${filterKey}', event)"
-          class="w-full px-1.5 py-0.5 ${triggerCls} border rounded-xs text-slate-800 flex items-center justify-between gap-1 text-left cursor-pointer">
+          class="w-full px-1.5 py-0.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xs text-slate-800 flex items-center justify-between gap-1 text-left cursor-pointer">
           <span id="${cfg.id}_label" class="truncate">ALL</span>
           <svg class="w-3 h-3 shrink-0 text-slate-500" viewBox="0 0 20 20" fill="currentColor">
             <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
           </svg>
         </button>
         <div id="${cfg.id}_panel" onclick="event.stopPropagation()"
-          class="hidden absolute left-0 right-0 top-full mt-0.5 z-[1200] bg-white border border-slate-400 rounded-xs shadow-lg p-1.5 min-w-[180px]">
+          class="hidden absolute left-0 right-0 top-full mt-0.5 z-[1200] bg-white border border-slate-400 rounded-xs shadow-lg p-1.5 min-w-[190px]">
           <input type="text" id="${cfg.id}_search"
             placeholder="Cari ${escapeHtml(cfg.label)}..."
             oninput="filterSdMultiOptions('${filterKey}', this.value)"
+            onkeyup="if(event.key==='Enter'){ window.closeAllSdMultiDropdowns(); window.runSalesDetailInquiry(false); }"
             class="w-full px-1.5 py-0.5 mb-1 text-[10px] border border-slate-300 rounded-xs focus:outline-none focus:border-sky-500" />
           <div class="flex items-center justify-between px-0.5 pb-1 mb-1 border-b border-slate-200 text-[9.5px] font-bold">
             <button type="button" onclick="selectAllSdMulti('${filterKey}')" class="text-sky-700 hover:underline cursor-pointer">Pilih Semua</button>
@@ -138,8 +139,9 @@
     if (!lbl) return;
     const count = cfg.selected.size;
     if (count === 0) {
-      lbl.textContent = 'ALL';
-      lbl.title = 'ALL';
+      const q = String(cfg.search || '').trim();
+      lbl.textContent = q ? `"${q}"` : 'ALL';
+      lbl.title = q ? `Pencarian manual: ${q}` : 'ALL';
     } else if (count === 1) {
       const onlyKey = [...cfg.selected][0];
       const found = cfg.options.find(o => o.key === onlyKey);
@@ -170,7 +172,7 @@
     listEl.innerHTML = visible.map(o => {
       const checked = cfg.selected.has(o.key) ? 'checked' : '';
       return `
-        <label class="flex items-center gap-1.5 px-1 py-0.5 rounded-xs hover:bg-sky-50 cursor-pointer select-none">
+        <label class="flex items-center gap-1.5 px-1 py-0.5 rounded-xs hover:bg-slate-100 cursor-pointer select-none">
           <input type="checkbox" ${checked} onchange="onSdMultiCheckChange('${filterKey}', '${escapeHtml(o.key)}', this.checked)" class="cursor-pointer shrink-0" />
           <span class="truncate" title="${escapeHtml(o.label)}">${escapeHtml(o.label)}</span>
         </label>
@@ -178,11 +180,16 @@
     }).join('');
   }
 
-  function populateSdMultiFilter(filterKey, values) {
+  function populateSdMultiFilter(filterKey, values, mergeExisting = false) {
     const cfg = SD_MULTI_FILTERS[filterKey];
     if (!cfg) return;
     const isUpper = filterKey === 'region';
     const uniqueMap = new Map();
+
+    if (mergeExisting) {
+      cfg.options.forEach(o => uniqueMap.set(o.key, o.label));
+    }
+
     (values || []).forEach(v => {
       const clean = String(v || '').trim();
       if (!clean || clean === '-' || clean === '0') return;
@@ -191,17 +198,29 @@
         uniqueMap.set(key, isUpper ? key : clean);
       }
     });
+
     cfg.options = [...uniqueMap.entries()]
       .sort((a, b) => a[1].localeCompare(b[1]))
       .map(([key, label]) => ({ key, label }));
 
-    // Hapus pilihan lama yang sudah tidak ada di daftar opsi
     for (const k of [...cfg.selected]) {
       if (!uniqueMap.has(k)) cfg.selected.delete(k);
     }
 
     updateSdMultiLabel(filterKey);
     renderSdMultiOptions(filterKey);
+  }
+
+  function populateRowBasedMultiFilters(rows) {
+    if (!Array.isArray(rows) || !rows.length || !sdHeaders.length) return;
+    const findIdx = (cands) => sdHeaders.findIndex(h => cands.includes(normHeader(h)));
+
+    ['salesMan', 'custId', 'custName'].forEach(fKey => {
+      const cIdx = findIdx(SD_MULTI_FILTERS[fKey].colCands);
+      if (cIdx < 0) return;
+      const vals = rows.map(r => r[cIdx] ?? '');
+      populateSdMultiFilter(fKey, vals, true);
+    });
   }
 
   window.closeAllSdMultiDropdowns = function () {
@@ -222,9 +241,7 @@
     if (isHidden) {
       panel.classList.remove('hidden');
       const srch = document.getElementById(`${cfg.id}_search`);
-      if (srch) {
-        srch.focus();
-      }
+      if (srch) srch.focus();
     }
   };
 
@@ -232,6 +249,7 @@
     const cfg = SD_MULTI_FILTERS[filterKey];
     if (!cfg) return;
     cfg.search = String(text || '');
+    updateSdMultiLabel(filterKey);
     renderSdMultiOptions(filterKey);
   };
 
@@ -271,13 +289,11 @@
   });
 
   function applyClientMultiFilters(rows, uniqIds) {
-    const colIdxMap = {};
     const findIdx = (cands) => sdHeaders.findIndex(h => cands.includes(normHeader(h)));
-    colIdxMap.amo = findIdx(['AMO']);
-    colIdxMap.wh = findIdx(['WH', 'WAREHOUSE']);
-    colIdxMap.region = findIdx(['REGION', 'REG']);
-    colIdxMap.program = findIdx(['PROGRAMNAME', 'PROGRAM']);
-    colIdxMap.reward = findIdx(['GIMMICKNAME', 'REWARD', 'LOYALTY']);
+    const colIdxMap = {};
+    Object.keys(SD_MULTI_FILTERS).forEach(fKey => {
+      colIdxMap[fKey] = findIdx(SD_MULTI_FILTERS[fKey].colCands);
+    });
 
     const outRows = [];
     const outIds = [];
@@ -286,11 +302,19 @@
       const r = rows[i] || [];
       let match = true;
       for (const fKey of Object.keys(SD_MULTI_FILTERS)) {
-        const selSet = SD_MULTI_FILTERS[fKey].selected;
+        const cfg = SD_MULTI_FILTERS[fKey];
         const cIdx = colIdxMap[fKey];
-        if (selSet.size > 0 && cIdx >= 0) {
-          const val = String(r[cIdx] ?? '').trim().toUpperCase();
-          if (!selSet.has(val)) {
+        if (cIdx < 0) continue;
+        const val = String(r[cIdx] ?? '').trim().toUpperCase();
+
+        if (cfg.selected.size > 0) {
+          if (!cfg.selected.has(val)) {
+            match = false;
+            break;
+          }
+        } else if (['salesMan', 'custId', 'custName'].includes(fKey)) {
+          const q = String(cfg.search || '').trim().toUpperCase();
+          if (q && !val.includes(q)) {
             match = false;
             break;
           }
@@ -322,6 +346,9 @@
           populateSdMultiFilter('region', res.filterOptions.region || []);
           populateSdMultiFilter('program', res.filterOptions.program || []);
           populateSdMultiFilter('reward', res.filterOptions.reward || []);
+          if (Array.isArray(res.filterOptions.salesman)) populateSdMultiFilter('salesMan', res.filterOptions.salesman);
+          if (Array.isArray(res.filterOptions.custId)) populateSdMultiFilter('custId', res.filterOptions.custId);
+          if (Array.isArray(res.filterOptions.custName)) populateSdMultiFilter('custName', res.filterOptions.custName);
           sdFilterOptionsLoaded = true;
         }
       }
@@ -366,16 +393,16 @@
       </div>
 
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 md:grid-cols-5 gap-x-2.5 gap-y-1.5 text-[10px] shrink-0">
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">AMO</label>${buildMultiSelectHtml('amo', true)}</div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">REGION</label>${buildMultiSelectHtml('region', false)}</div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">CUSTOMER</label><input type="text" id="sdFilterCustId" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="CUSTOMER..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">PROGRAM</label>${buildMultiSelectHtml('program', false)}</div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label><input type="date" id="sdFilterDateFrom" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">WH</label>${buildMultiSelectHtml('wh', true)}</div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">SALESMAN</label><input type="text" id="sdFilterSalesMan" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="NIK / Nama Salesman..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">COMPANY</label><input type="text" id="sdFilterCustName" onkeyup="if(event.key==='Enter') runSalesDetailInquiry(false)" placeholder="COMPANY..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">LOYALTY</label>${buildMultiSelectHtml('reward', false)}</div>
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label><input type="date" id="sdFilterDateTo" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" /></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">AMO</label>${buildMultiSelectHtml('amo')}</div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">REGION</label>${buildMultiSelectHtml('region')}</div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">CUSTOMER</label>${buildMultiSelectHtml('custId')}</div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">PROGRAM</label>${buildMultiSelectHtml('program')}</div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label><input type="date" id="sdFilterDateFrom" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xs text-slate-800" /></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">WH</label>${buildMultiSelectHtml('wh')}</div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">SALESMAN</label>${buildMultiSelectHtml('salesMan')}</div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">COMPANY</label>${buildMultiSelectHtml('custName')}</div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">LOYALTY</label>${buildMultiSelectHtml('reward')}</div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label><input type="date" id="sdFilterDateTo" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 hover:border-slate-400 rounded-xs text-slate-800" /></div>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
@@ -554,7 +581,7 @@
         sdLoadedRows[editIdx] = rawRow;
         const allIdx = sdAllLoadedUniqIds.indexOf(editId);
         if (allIdx >= 0) sdAllLoadedRows[allIdx] = rawRow;
-        window.renderSalesDetailTable(true);
+        window.renderSalesDetailTable(false);
       }
 
       window.closeProgramDetailEditModal();
@@ -673,9 +700,13 @@
     await preloadProgramFilterOptions(true);
   };
 
-  function getSingleApiParam(filterKey) {
-    const sel = SD_MULTI_FILTERS[filterKey].selected;
-    return sel.size === 1 ? [...sel][0] : 'ALL';
+  function getSingleApiParam(filterKey, fallback = 'ALL') {
+    const cfg = SD_MULTI_FILTERS[filterKey];
+    if (cfg.selected.size === 1) return [...cfg.selected][0];
+    if (fallback === '' && cfg.selected.size === 0) {
+      return String(cfg.search || '').trim();
+    }
+    return fallback;
   }
 
   window.runSalesDetailInquiry = async function (isAppend = false) {
@@ -712,14 +743,14 @@
 
     try {
       const sdQuery = new URLSearchParams({
-        amo: getSingleApiParam('amo'),
-        wh: getSingleApiParam('wh'),
-        region: getSingleApiParam('region'),
-        salesMan: document.getElementById('sdFilterSalesMan')?.value || '',
-        program: getSingleApiParam('program'),
-        reward: getSingleApiParam('reward'),
-        custId: document.getElementById('sdFilterCustId')?.value || '',
-        custName: document.getElementById('sdFilterCustName')?.value || '',
+        amo: getSingleApiParam('amo', 'ALL'),
+        wh: getSingleApiParam('wh', 'ALL'),
+        region: getSingleApiParam('region', 'ALL'),
+        salesMan: getSingleApiParam('salesMan', ''),
+        program: getSingleApiParam('program', 'ALL'),
+        reward: getSingleApiParam('reward', 'ALL'),
+        custId: getSingleApiParam('custId', ''),
+        custName: getSingleApiParam('custName', ''),
         dateFrom: dateFromVal,
         dateTo: dateToVal,
         offset: String(startOffset),
@@ -748,6 +779,9 @@
         populateSdMultiFilter('region', res.filterOptions.region || []);
         populateSdMultiFilter('program', res.filterOptions.program || []);
         populateSdMultiFilter('reward', res.filterOptions.reward || []);
+        if (Array.isArray(res.filterOptions.salesman)) populateSdMultiFilter('salesMan', res.filterOptions.salesman);
+        if (Array.isArray(res.filterOptions.custId)) populateSdMultiFilter('custId', res.filterOptions.custId);
+        if (Array.isArray(res.filterOptions.custName)) populateSdMultiFilter('custName', res.filterOptions.custName);
         sdFilterOptionsLoaded = true;
       }
 
@@ -756,6 +790,9 @@
       sdAllLoadedRows = sdAllLoadedRows.concat(newRows);
       sdAllLoadedUniqIds = sdAllLoadedUniqIds.concat(newUniqIds);
 
+      // Isi opsi dropdown Salesman, Customer & Company otomatis dari hasil data yang dimuat
+      populateRowBasedMultiFilters(sdAllLoadedRows);
+
       const filtered = applyClientMultiFilters(sdAllLoadedRows, sdAllLoadedUniqIds);
       sdLoadedRows = filtered.rows;
       sdLoadedUniqIds = filtered.uniqIds;
@@ -763,7 +800,6 @@
       sdTotalMatched = Number(res.totalMatched) || sdAllLoadedRows.length;
       sdHasMore = Boolean(res.hasMore);
 
-      // Hitung lebar tiap kolom dan total lebar tabel
       const colWidths = sdHeaders.map(getSdColWidth);
       const totalTableWidth = 36 + colWidths.reduce((a, b) => a + b, 0);
 
@@ -890,7 +926,6 @@
       sdRenderedCount = 0;
       appendNextSdRows(SD_RENDER_BATCH);
     } else {
-      // Re-render sejumlah baris yang sudah tampil (misalnya setelah edit)
       const keepCount = Math.max(SD_RENDER_BATCH, sdRenderedCount);
       tbody.innerHTML = '';
       sdRenderedCount = 0;

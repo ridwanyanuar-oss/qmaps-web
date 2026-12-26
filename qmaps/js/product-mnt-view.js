@@ -6,9 +6,7 @@
   window.__QMAPS_PRODUCT_MNT_LOADED__ = true;
 
   const API_BASE = '/api/product_detail';
-  const SALES_API_BASE = '/api/sales_detail';
-  const SALES_BATCH_LIMIT = 5000;
-  const SALES_MAX_PAGES = 20; // maks 100.000 baris agar tetap ringan
+  const BIO_SUMMARY_API = '/api/sales_detail/bio_summary';
 
   const DEFAULT_COLUMNS = ['Prod. Code', 'Prod. Name', 'Pack/ Box', 'Stick', 'FACTORY', 'FAM'];
   const PROD_STATUS_OPTIONS = ['Existing', 'NPL'];
@@ -24,9 +22,8 @@
   let isSectionMounted = false;
   let editingRowIndex = null;
 
-  // Map SUMIFS Bio dari Sales Detail View: key -> { '2025': n, '2026': n, '2027': n }
+  // Map SUMIFS Bio dari /api/sales_detail/bio_summary: prod_code -> { '2025': n, '2026': n, '2027': n }
   let bioByCode = new Map();
-  let bioByName = new Map();
 
   function getDisplayHeader(col) {
     const key = String(col || '').trim().toUpperCase();
@@ -53,16 +50,11 @@
     return String(val || '').trim().toUpperCase();
   }
 
-  function normHeader(h) {
-    return String(h || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  }
-
   function toNum(v) {
     if (v === undefined || v === null || v === '') return 0;
     if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
     let s = String(v).trim().replace(/\s+/g, '');
     if (!s || s === '-') return 0;
-    // Handle format Indonesia (1.234,56) vs US (1,234.56)
     const lastComma = s.lastIndexOf(',');
     const lastDot = s.lastIndexOf('.');
     if (lastComma > lastDot) {
@@ -70,7 +62,6 @@
     } else if (lastComma >= 0 && lastDot >= 0 && lastDot > lastComma) {
       s = s.replace(/,/g, '');
     } else if (lastComma >= 0 && lastDot < 0) {
-      // Jika hanya ada koma dan diikuti 3 digit, anggap pemisah ribuan; selain itu desimal
       s = /,\d{3}$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.');
     }
     const n = Number(s);
@@ -98,149 +89,56 @@
     el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`;
   }
 
-  function extractYear(rawDate) {
-    const s = String(rawDate || '').trim();
-    if (!s) return '';
-    const iso = s.match(/^(\d{4})[-/]/);
-    if (iso) return iso[1];
-    const dmy = s.match(/^\d{1,2}[-/]\d{1,2}[-/](\d{4})/);
-    if (dmy) return dmy[1];
-    const anyYear = s.match(/\b(202[0-9])\b/);
-    return anyYear ? anyYear[1] : '';
-  }
-
+  // Pencocokan ketat berdasarkan Prod. Code agar varian kode berbeda tidak menyalin angka varian lain
   function getRowBio(rowObj, year) {
     const codeKey = normKey(rowObj?.['Prod. Code']);
     if (codeKey && bioByCode.has(codeKey)) {
       return Number(bioByCode.get(codeKey)[year]) || 0;
     }
-    const nameKey = normKey(rowObj?.['Prod. Name']);
-    if (nameKey && bioByName.has(nameKey)) {
-      return Number(bioByName.get(nameKey)[year]) || 0;
-    }
     return 0;
   }
 
-  // Ambil & agregasi SUMIFS Bio dari Sales Detail View (/api/sales_detail)
+  // Ambil ringkasan SUMIFS BIO langsung dari qmaps-server (/api/sales_detail/bio_summary)
   async function loadSalesDetailBioMap() {
     bioByCode = new Map();
-    bioByName = new Map();
-    setBioBadge('⟳ Memuat Bio...', 'bg-sky-50 text-sky-700 border-sky-300');
-
-    const addBio = (map, key, year, val) => {
-      if (!key || !BIO_YEARS.includes(year)) return;
-      if (!map.has(key)) map.set(key, { '2025': 0, '2026': 0, '2027': 0 });
-      map.get(key)[year] += val;
-    };
+    setBioBadge('⟳ Memuat Bio Summary...', 'bg-sky-50 text-sky-700 border-sky-300');
 
     try {
-      let offset = 0;
-      let page = 0;
-      let hasMore = true;
-      let totalAggregated = 0;
-      let headers = [];
-      let isObjectRows = false;
-      let codeIdx = -1;
-      let nameIdx = -1;
-      let dateIdx = -1;
-      let yearIdx = -1;
-      let bioIdx = -1;
-      let codeKeyName = '';
-      let nameKeyName = '';
-      let dateKeyName = '';
-      let yearKeyName = '';
-      let bioKeyName = '';
-
-      const resolveFieldNames = (list) => {
-        const find = (cands, partialFn) => {
-          let found = list.find(h => cands.includes(normHeader(h)));
-          if (!found && partialFn) found = list.find(h => partialFn(normHeader(h)));
-          return found || '';
-        };
-        return {
-          code: find(['PRODCODE', 'PRODUCTCODE', 'KODEPRODUK', 'CODE', 'SKU', 'ITEMCODE', 'PRODID'], k => k.includes('PRODCODE') || k.includes('SKU')),
-          name: find(['PRODNAME', 'PRODUCTNAME', 'BRAND', 'BRANDNAME', 'NAMAPRODUK', 'ITEMNAME'], k => k.includes('PRODNAME') || k.includes('BRANDNAME')),
-          date: find(['DATE', 'TANGGAL', 'SALESDATE', 'ORDERDATE', 'INVOICEDATE', 'TRXDATE', 'TIMESTAMP'], k => k.includes('DATE') || k.includes('TANGGAL')),
-          year: find(['YEAR', 'TAHUN', 'YR', 'THN'], null),
-          bio: find(['BIO', 'QTYBIO', 'BIOQTY', 'TOTALBIO', 'SUMBIO', 'NETBIO'], k => k.includes('BIO') && !k.includes('BIODATA'))
-        };
-      };
-
-      while (hasMore && page < SALES_MAX_PAGES) {
-        const url = `${SALES_API_BASE}?dateFrom=2025-01-01&dateTo=2027-12-31&offset=${offset}&limit=${SALES_BATCH_LIMIT}&_t=${Date.now()}`;
-        const res = await fetch(url, { cache: 'no-store' });
-        if (!res.ok) {
-          setBioBadge(`! Bio HTTP ${res.status}`, 'bg-rose-50 text-rose-700 border-rose-300', `Endpoint ${SALES_API_BASE} mengembalikan HTTP ${res.status}`);
-          console.warn('[PRODUCT MNT] Gagal fetch sales_detail:', res.status, url);
-          return;
-        }
-        const json = await res.json();
-        const rawList = Array.isArray(json?.rows)
-          ? json.rows
-          : (Array.isArray(json?.data) ? json.data : (Array.isArray(json?.records) ? json.records : []));
-
-        if (rawList.length === 0) break;
-
-        if (page === 0) {
-          isObjectRows = !Array.isArray(rawList[0]) && typeof rawList[0] === 'object' && rawList[0] !== null;
-          headers = isObjectRows
-            ? Object.keys(rawList[0])
-            : (Array.isArray(json?.headers) ? json.headers : []);
-
-          const resolved = resolveFieldNames(headers);
-          codeKeyName = resolved.code;
-          nameKeyName = resolved.name;
-          dateKeyName = resolved.date;
-          yearKeyName = resolved.year;
-          bioKeyName = resolved.bio;
-
-          codeIdx = headers.indexOf(codeKeyName);
-          nameIdx = headers.indexOf(nameKeyName);
-          dateIdx = headers.indexOf(dateKeyName);
-          yearIdx = headers.indexOf(yearKeyName);
-          bioIdx = headers.indexOf(bioKeyName);
-
-          if (!bioKeyName || (!isObjectRows && bioIdx < 0)) {
-            console.warn('[PRODUCT MNT] Kolom Bio tidak ditemukan. Headers tersedia:', headers);
-            setBioBadge('! Kolom Bio tdk ketemu', 'bg-amber-50 text-amber-800 border-amber-300', `Headers: ${headers.join(', ')}`);
-            return;
-          }
-        }
-
-        for (const r of rawList) {
-          const rawYr = isObjectRows
-            ? (yearKeyName ? r[yearKeyName] : '')
-            : (yearIdx >= 0 ? r[yearIdx] : '');
-          const rawDt = isObjectRows
-            ? (dateKeyName ? r[dateKeyName] : '')
-            : (dateIdx >= 0 ? r[dateIdx] : '');
-          const yr = rawYr ? String(rawYr).trim().slice(0, 4) : extractYear(rawDt);
-          if (!BIO_YEARS.includes(yr)) continue;
-
-          const bioVal = toNum(isObjectRows ? r[bioKeyName] : r[bioIdx]);
-          if (bioVal === 0) continue;
-
-          const pCode = normKey(isObjectRows ? (codeKeyName ? r[codeKeyName] : '') : (codeIdx >= 0 ? r[codeIdx] : ''));
-          const pName = normKey(isObjectRows ? (nameKeyName ? r[nameKeyName] : '') : (nameIdx >= 0 ? r[nameIdx] : ''));
-
-          if (pCode) addBio(bioByCode, pCode, yr, bioVal);
-          if (pName) addBio(bioByName, pName, yr, bioVal);
-          totalAggregated++;
-        }
-
-        offset += rawList.length;
-        page++;
-        hasMore = Boolean(json?.hasMore) || (rawList.length >= SALES_BATCH_LIMIT && !('hasMore' in (json || {})));
+      const res = await fetch(`${BIO_SUMMARY_API}?_t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      if (!json || json.success === false) {
+        throw new Error(json?.message || json?.error || 'Respons tidak valid');
       }
 
-      if (totalAggregated > 0) {
-        setBioBadge(`✓ Bio: ${totalAggregated.toLocaleString('id-ID')} rows`, 'bg-indigo-50 text-indigo-700 border-indigo-300', `Kolom: ${bioKeyName} | Code: ${codeKeyName || '-'} | Name: ${nameKeyName || '-'}`);
+      const list = Array.isArray(json.rows) ? json.rows : [];
+      let matchedCount = 0;
+
+      for (const r of list) {
+        const pCode = normKey(r.prod_code);
+        const yr = String(r.yr || '').trim().slice(0, 4);
+        const val = toNum(r.total_bio);
+
+        if (!pCode || !BIO_YEARS.includes(yr) || val === 0) continue;
+        if (!bioByCode.has(pCode)) {
+          bioByCode.set(pCode, { '2025': 0, '2026': 0, '2027': 0 });
+        }
+        bioByCode.get(pCode)[yr] += val;
+        matchedCount++;
+      }
+
+      if (matchedCount > 0) {
+        setBioBadge(
+          `✓ Bio: ${bioByCode.size.toLocaleString('id-ID')} SKU`,
+          'bg-indigo-50 text-indigo-700 border-indigo-300',
+          `Total ${matchedCount} kombinasi Prod. Code & Tahun dari qmaps-server`
+        );
       } else {
-        setBioBadge('! Bio: 0 rows cocok', 'bg-amber-50 text-amber-800 border-amber-300', `Headers: ${headers.join(', ')}`);
+        setBioBadge('! Bio: 0 data', 'bg-amber-50 text-amber-800 border-amber-300');
       }
     } catch (err) {
-      console.warn('[PRODUCT MNT] Gagal memuat SUMIFS Bio dari Sales Detail View (qmaps-server):', err);
-      setBioBadge('! Gagal Muat Bio', 'bg-rose-50 text-rose-700 border-rose-300', err.message);
+      console.error('[PRODUCT MNT BIO SUMMARY]', err);
+      setBioBadge(`! Bio ${err.message}`, 'bg-rose-50 text-rose-700 border-rose-300', err.message);
     }
   }
 
@@ -379,7 +277,7 @@
     return indices;
   }
 
-  // Lebar kolom ringkas berbasis persentase/px agar semua kolom termasuk 2025 | 2026 | 2027 muat di 1 layar
+  // Lebar kolom ringkas berbasis persentase agar semua kolom termasuk 2025 | 2026 | 2027 muat di 1 layar
   function getColumnStyle(col) {
     const key = String(col || '').toLowerCase().replace(/\s+/g, '');
 
@@ -450,7 +348,7 @@
       '<th style="width:9%;" class="px-1 py-1.5 border border-slate-300 text-center bg-emerald-100 text-emerald-950 whitespace-normal leading-tight">Brand Status</th>',
       '<th style="width:8%;" class="px-1 py-1.5 border border-slate-300 text-center bg-sky-100 text-sky-950 whitespace-normal leading-tight">Brand Focus</th>',
       ...BIO_YEARS.map(yr =>
-        `<th style="width:5.5%;" class="px-1 py-1.5 border border-slate-300 text-right bg-indigo-100 text-indigo-950" title="SUMIFS Bio ${yr} dari Sales Detail View">${yr}</th>`
+        `<th style="width:5.5%;" class="px-1 py-1.5 border border-slate-300 text-right bg-indigo-100 text-indigo-950" title="SUMIFS Bio ${yr} dari qmaps-server">${yr}</th>`
       )
     ];
     thead.innerHTML = `<tr>${headCells.join('')}</tr>`;
@@ -749,7 +647,7 @@
   };
 
   // =========================================================================
-  // LOAD DATA LANGSUNG DARI qmaps-server (/api/product_detail + /api/sales_detail)
+  // LOAD DATA LANGSUNG DARI qmaps-server (/api/product_detail + /api/sales_detail/bio_summary)
   // =========================================================================
   window.loadProductMntData = async function () {
     const tbody = document.getElementById('prodMntTbody');

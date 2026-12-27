@@ -413,6 +413,47 @@
     `;
   }
 
+  // Edit inline Target Oplan (tanpa square hijau, text rata tengah + tombol pensil kecil)
+  window.startEditOplanTarget = function (btnEl) {
+    const td = btnEl ? btnEl.closest('td') : null;
+    if (!td) return;
+    const key = td.getAttribute('data-tgt-key') || '';
+    const currentVal = Number(td.getAttribute('data-tgt-val') || 0);
+
+    td.innerHTML = `
+      <input type="text" inputmode="numeric" value="${esc(currentVal)}"
+        class="w-full max-w-[48px] mx-auto px-0.5 py-0.5 text-center font-mono font-bold text-[8.5px] bg-white border border-blue-400 rounded-xs focus:outline-none focus:ring-1 focus:ring-blue-400" />
+    `;
+    const input = td.querySelector('input');
+    if (!input) return;
+    input.focus();
+    input.select();
+
+    let done = false;
+    const commit = () => {
+      if (done) return;
+      done = true;
+      const cleaned = String(input.value || '').replace(/[^\d]/g, '');
+      window.updateOplanTarget(key, cleaned || '0');
+    };
+    const cancel = () => {
+      if (done) return;
+      done = true;
+      renderTable();
+    };
+
+    input.addEventListener('blur', commit);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancel();
+      }
+    });
+  };
+
   // =========================================================================
   // INJECT UI TAB #tab-oplan (FIT 1 LAYAR — TANPA SCROLL HORIZONTAL)
   // =========================================================================
@@ -577,10 +618,15 @@
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-extrabold text-slate-800 truncate">${esc(item.region)}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-semibold text-slate-600 truncate">${esc(item.in_out)}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-semibold text-slate-700 truncate">${esc(item.unit)}</td>
-            <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-teal-50/40">
-              <input type="number" min="0" value="${item.tgt}" data-tgt-key="${esc(item.key)}"
-                onchange="window.updateOplanTarget(this.dataset.tgtKey, this.value)"
-                class="w-full max-w-[46px] px-0.5 py-0.5 text-center font-mono font-bold text-[8.5px] bg-white border border-teal-300 rounded-xs focus:outline-none focus:border-blue-500" />
+            <td class="border border-slate-200 px-1 py-0.5 text-center relative group" data-tgt-key="${esc(item.key)}" data-tgt-val="${item.tgt}">
+              <span class="font-mono font-bold text-slate-800 inline-block">${fmtNum(item.tgt)}</span>
+              <button type="button" onclick="window.startEditOplanTarget(this)" title="Edit Target Oplan"
+                class="absolute right-0.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 flex items-center justify-center rounded-xs text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer transition-colors">
+                <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"></path>
+                  <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"></path>
+                </svg>
+              </button>
             </td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-blue-50/40">${renderRegOutMapBtn(item.ro, 'REGION', item.key, 'detail')}</td>
             <td class="border border-slate-200 px-1 py-0.5 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>

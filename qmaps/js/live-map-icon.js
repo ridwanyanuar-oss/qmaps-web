@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS) & WH LINKS
+// QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS) & SIGNAL BALL
 // File: qmaps/js/live-map-icon.js
 // =========================================================================
 (function () {
@@ -12,6 +12,8 @@
     { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384220, faceEast: true,  floors: 2, hw: 0.00014, hh: 0.00013 }
   ];
   const WH_HALF_W = 0.00014, WH_HALF_H = 0.00012, LOT_WEST = 0.00020, LOT_EAST = 0.00040, LOT_NS = 0.00022;
+  // Rotasi BTL WH: 45° + 32° = 77° searah jarum jam (ke kanan)
+  const BTL_ROT_DEG = 77;
   window.QMAPS_WH_HALF_W = WH_HALF_W; window.QMAPS_WH_HALF_H = WH_HALF_H;
   const getAppState = () => window.state || (typeof state !== 'undefined' ? state : {});
 
@@ -277,8 +279,8 @@
       const i = slot >= 0 ? slot : (Math.abs(h) % 5);
       if (wh.code === 'BJM') return { lng: wh.lng + [0.00022, 0.00022, 0.00022, 0.00033, 0.00033][i], lat: wh.lat + [-0.00014, -0.00005, 0.00004, -0.00014, -0.00005][i], isParked: true, whCode: 'BJM' };
       if (wh.code === 'HLS') return { lng: wh.lng + [0.00020, 0.00026, 0.00032, 0.00038, 0.00043][i], lat: wh.lat - 0.00013, isParked: true, whCode: 'HLS' };
-      // BTL: parkir utama di area PARKIRAN selatan bawah Gudang (ikut rotasi 45° searah jarum jam)
-      const rad = (45 * Math.PI) / 180, dx = [-0.00002, 0.00005, 0.00012, 0.00002, 0.00009][i], dy = -[0.00012, 0.00012, 0.00012, 0.00017, 0.00017][i];
+      // BTL: parkir utama ikut rotasi BTL_ROT_DEG (77° searah jarum jam)
+      const rad = (BTL_ROT_DEG * Math.PI) / 180, dx = [-0.00002, 0.00005, 0.00012, 0.00002, 0.00009][i], dy = -[0.00012, 0.00012, 0.00012, 0.00017, 0.00017][i];
       return { lng: wh.lng + dx * Math.cos(rad) + dy * Math.sin(rad), lat: wh.lat - dx * Math.sin(rad) + dy * Math.cos(rad), isParked: true, whCode: 'BTL' };
     }
     return { lng, lat, isParked: false, whCode: null };
@@ -346,8 +348,8 @@
         add(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p);
         add(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
       } else if (code === 'BTL') {
-        // BTL WH diputar 45° ke kanan (searah jarum jam) mengelilingi pusat (lng, lat)
-        const rad = (45 * Math.PI) / 180;
+        // BTL WH diputar 77° ke kanan (45° + 32°) mengelilingi pusat (lng, lat)
+        const rad = (BTL_ROT_DEG * Math.PI) / 180;
         const cosA = Math.cos(rad), sinA = Math.sin(rad);
         const rotPt = (x, y) => {
           const dx = x - lng, dy = y - lat;
@@ -502,45 +504,145 @@
   };
 
   // =========================================================================
-  // 1 BENANG PENGHUBUNG TERKUNCI ANTAR WH (NATIVE GEOJSON — ANTI BUG & RINGAN)
+  // BOLA SIGNAL VERTIKAL: TEMBAK KE LANGIT & JATUH (BJM -> HLS -> BTL -> BJM)
+  // Native MapLibre Marker (anti-bug, terkunci tepat di atap gedung WH)
   // =========================================================================
-  function buildCurvedLineCoords(a, b, curveOffset = 0.12, steps = 28) {
-    const mx = (a.lng + b.lng) / 2, my = (a.lat + b.lat) / 2;
-    const dx = b.lng - a.lng, dy = b.lat - a.lat, dist = Math.hypot(dx, dy) || 1;
-    const cx = mx + (-dy / dist) * (dist * curveOffset);
-    const cy = my + (dx / dist) * (dist * curveOffset);
-    const coords = [];
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps, u = 1 - t;
-      coords.push([
-        u * u * a.lng + 2 * u * t * cx + t * t * b.lng,
-        u * u * a.lat + 2 * u * t * cy + t * t * b.lat
-      ]);
-    }
-    return coords;
-  }
+  window.buildWhLinksGeoJson = () => ({ type: 'FeatureCollection', features: [] });
 
-  window.buildWhLinksGeoJson = () => {
-    const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [];
-    const byCode = Object.fromEntries(whs.map(w => [w.code, w]));
-    if (!byCode.BJM || !byCode.BTL || !byCode.HLS) return { type: 'FeatureCollection', features: [] };
-    const pairs = [
-      [byCode.BJM, byCode.BTL, 0.12],
-      [byCode.BTL, byCode.HLS, 0.12],
-      [byCode.HLS, byCode.BJM, 0.12]
-    ];
-    return {
-      type: 'FeatureCollection',
-      features: pairs.map(([from, to, bend]) => ({
-        type: 'Feature',
-        properties: { pair: `${from.code}-${to.code}` },
-        geometry: { type: 'LineString', coordinates: buildCurvedLineCoords(from, to, bend, 28) }
-      }))
-    };
+  const whBallState = {
+    marker: null,
+    el: null,
+    orbEl: null,
+    tailEl: null,
+    rippleEl: null,
+    rafId: null,
+    lastTs: 0,
+    sequence: ['BJM', 'HLS', 'BTL'],
+    idx: 0,
+    phase: 'launch',
+    t: 0
   };
 
-  // Bersihkan sisa canvas lama jika masih tertinggal di DOM
-  window.initWhSignalArcs = () => {
+  function ensureWhSignalBallStyle() {
+    if (document.getElementById('qmaps-wh-ball-style')) return;
+    const s = document.createElement('style');
+    s.id = 'qmaps-wh-ball-style';
+    s.textContent = `
+      .qmaps-wh-sig-wrap{position:relative;width:28px;height:28px;pointer-events:none}
+      .qmaps-wh-sig-orb{position:absolute;left:50%;bottom:8px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#FFFFFF;box-shadow:0 0 8px 2px #38BDF8,0 0 20px 5px rgba(14,165,233,0.8);will-change:transform,opacity}
+      .qmaps-wh-sig-tail{position:absolute;left:50%;bottom:13px;width:2.5px;height:42px;margin-left:-1.25px;border-radius:999px;background:linear-gradient(to top,rgba(56,189,248,0),rgba(103,232,249,0.95));transform-origin:bottom center;will-change:transform,opacity}
+      .qmaps-wh-sig-ripple{position:absolute;left:50%;bottom:4px;width:20px;height:20px;margin-left:-10px;border-radius:50%;border:2px solid #38BDF8;opacity:0;transform:scale(0.3);will-change:transform,opacity}`;
+    document.head.appendChild(s);
+  }
+
+  window.stopWhSignalBall = () => {
+    if (whBallState.rafId) { cancelAnimationFrame(whBallState.rafId); whBallState.rafId = null; }
+    if (whBallState.marker) { whBallState.marker.remove(); whBallState.marker = null; }
+    whBallState.el = whBallState.orbEl = whBallState.tailEl = whBallState.rippleEl = null;
+  };
+
+  window.initWhSignalArcs = (glMap) => {
     document.getElementById('qmapsWhSignalCanvas')?.remove();
+    const gl = glMap || window.gojekMap;
+    if (!gl) return;
+
+    ensureWhSignalBallStyle();
+    window.stopWhSignalBall();
+
+    const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [];
+    const byCode = Object.fromEntries(whs.map(w => [w.code, w]));
+    if (!byCode.BJM || !byCode.HLS || !byCode.BTL) return;
+
+    const el = document.createElement('div');
+    el.className = 'qmaps-wh-sig-wrap';
+    el.innerHTML = `<div class="qmaps-wh-sig-ripple"></div><div class="qmaps-wh-sig-tail"></div><div class="qmaps-wh-sig-orb"></div>`;
+    whBallState.el = el;
+    whBallState.rippleEl = el.querySelector('.qmaps-wh-sig-ripple');
+    whBallState.tailEl = el.querySelector('.qmaps-wh-sig-tail');
+    whBallState.orbEl = el.querySelector('.qmaps-wh-sig-orb');
+
+    whBallState.idx = 0;
+    whBallState.phase = 'launch';
+    whBallState.t = 0;
+
+    const startWh = byCode[whBallState.sequence[whBallState.idx]];
+    whBallState.marker = new window.maplibregl.Marker({ element: el, anchor: 'bottom' })
+      .setLngLat([startWh.lng, startWh.lat])
+      .addTo(gl);
+
+    const SKY_HEIGHT = 240;
+    const LAUNCH_DUR = 0.85;
+    const FALL_DUR   = 0.80;
+    const RIPPLE_DUR = 0.42;
+
+    whBallState.lastTs = performance.now();
+
+    const tick = (now) => {
+      const map = window.gojekMap;
+      if (!map || !whBallState.marker) { whBallState.rafId = null; return; }
+      const dt = Math.min(0.05, (now - whBallState.lastTs) / 1000);
+      whBallState.lastTs = now;
+
+      if (document.hidden || !window.__QMAPS_ICONS_ENABLED__) {
+        el.style.display = 'none';
+        whBallState.rafId = requestAnimationFrame(tick);
+        return;
+      }
+      el.style.display = '';
+
+      const { orbEl, tailEl, rippleEl } = whBallState;
+      whBallState.t += dt;
+
+      if (whBallState.phase === 'launch') {
+        const p = Math.min(1, whBallState.t / LAUNCH_DUR);
+        const y = -(p * p) * SKY_HEIGHT;
+        const opacity = p < 0.75 ? 1 : Math.max(0, 1 - (p - 0.75) / 0.25);
+
+        orbEl.style.transform = `translateY(${y.toFixed(1)}px) scale(${(1 - p * 0.25).toFixed(2)})`;
+        orbEl.style.opacity = opacity.toFixed(2);
+        tailEl.style.transform = `translateY(${y.toFixed(1)}px) rotate(180deg) scaleY(${(0.5 + p * 0.9).toFixed(2)})`;
+        tailEl.style.opacity = (opacity * 0.9).toFixed(2);
+        rippleEl.style.opacity = '0';
+
+        if (p >= 1) {
+          whBallState.idx = (whBallState.idx + 1) % whBallState.sequence.length;
+          const nextWh = byCode[whBallState.sequence[whBallState.idx]];
+          whBallState.marker.setLngLat([nextWh.lng, nextWh.lat]);
+          whBallState.phase = 'fall';
+          whBallState.t = 0;
+        }
+      } else if (whBallState.phase === 'fall') {
+        const p = Math.min(1, whBallState.t / FALL_DUR);
+        const y = -(1 - p * p) * SKY_HEIGHT;
+        const opacity = p < 0.2 ? p / 0.2 : 1;
+
+        orbEl.style.transform = `translateY(${y.toFixed(1)}px) scale(${(0.75 + p * 0.35).toFixed(2)})`;
+        orbEl.style.opacity = opacity.toFixed(2);
+        tailEl.style.transform = `translateY(${y.toFixed(1)}px) rotate(0deg) scaleY(${(0.6 + p * 0.85).toFixed(2)})`;
+        tailEl.style.opacity = (opacity * 0.92).toFixed(2);
+        rippleEl.style.opacity = '0';
+
+        if (p >= 1) {
+          whBallState.phase = 'ripple';
+          whBallState.t = 0;
+        }
+      } else {
+        const p = Math.min(1, whBallState.t / RIPPLE_DUR);
+        orbEl.style.transform = 'translateY(0px) scale(1)';
+        orbEl.style.opacity = (1 - p * 0.35).toFixed(2);
+        tailEl.style.opacity = '0';
+        rippleEl.style.transform = `scale(${(0.35 + p * 2.2).toFixed(2)})`;
+        rippleEl.style.opacity = (1 - p).toFixed(2);
+
+        if (p >= 1) {
+          whBallState.phase = 'launch';
+          whBallState.t = 0;
+        }
+      }
+
+      whBallState.rafId = requestAnimationFrame(tick);
+    };
+
+    whBallState.rafId = requestAnimationFrame(tick);
   };
 })();

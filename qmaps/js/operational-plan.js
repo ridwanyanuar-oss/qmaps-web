@@ -580,13 +580,13 @@
             <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-teal-50/40">
               <input type="number" min="0" value="${item.tgt}" data-tgt-key="${esc(item.key)}"
                 onchange="window.updateOplanTarget(this.dataset.tgtKey, this.value)"
-                class="w-full max-w-[46px] px-0.5 py-0.5 text-right font-mono font-bold text-[8.5px] bg-white border border-teal-300 rounded-xs focus:outline-none focus:border-blue-500" />
+                class="w-full max-w-[46px] px-0.5 py-0.5 text-center font-mono font-bold text-[8.5px] bg-white border border-teal-300 rounded-xs focus:outline-none focus:border-blue-500" />
             </td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-blue-50/40">${renderRegOutMapBtn(item.ro, 'REGION', item.key, 'detail')}</td>
-            <td class="border border-slate-200 px-1 py-0.5 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
-            <td class="border border-slate-200 px-1 py-0.5 text-right font-mono font-bold text-slate-700">${achStr}</td>
+            <td class="border border-slate-200 px-1 py-0.5 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
+            <td class="border border-slate-200 px-1 py-0.5 text-center font-mono font-bold text-slate-700">${achStr}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-emerald-50/40">${renderKppMapBtn(item.kpp, 'REGION', item.key, 'detail')}</td>
-            <td class="border border-slate-200 px-1 py-0.5 text-right font-mono font-semibold text-slate-600">${fmtNum(item.non_kpp)}</td>
+            <td class="border border-slate-200 px-1 py-0.5 text-center font-mono font-semibold text-slate-600">${fmtNum(item.non_kpp)}</td>
             ${renderCycleCells(item.cycles, false, 'border-slate-200')}
           </tr>
         `;
@@ -599,12 +599,12 @@
         html += `
           <tr class="bg-[#FEF08A] font-extrabold text-slate-900">
             <td colspan="5" class="border border-slate-400 px-1.5 py-1 text-right truncate">${esc(wt.wh)} TOTAL</td>
-            <td class="border border-slate-400 px-1 py-1 text-right font-mono">${fmtNum(wt.tgt)}</td>
+            <td class="border border-slate-400 px-1 py-1 text-center font-mono">${fmtNum(wt.tgt)}</td>
             <td class="border border-slate-400 px-0.5 py-1 text-center">${renderRegOutMapBtn(wt.ro, 'WH', wt.wh, 'wh')}</td>
-            <td class="border border-slate-400 px-1 py-1 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
-            <td class="border border-slate-400 px-1 py-1 text-right font-mono">${fmtAch(wt.ro, wt.tgt)}</td>
+            <td class="border border-slate-400 px-1 py-1 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
+            <td class="border border-slate-400 px-1 py-1 text-center font-mono">${fmtAch(wt.ro, wt.tgt)}</td>
             <td class="border border-slate-400 px-0.5 py-1 text-center">${renderKppMapBtn(wt.kpp, 'WH', wt.wh, 'summary')}</td>
-            <td class="border border-slate-400 px-1 py-1 text-right font-mono text-slate-800">${fmtNum(wt.non_kpp)}</td>
+            <td class="border border-slate-400 px-1 py-1 text-center font-mono text-slate-800">${fmtNum(wt.non_kpp)}</td>
             ${renderCycleCells(wt.cycles, true, 'border-slate-400')}
           </tr>
         `;
@@ -617,12 +617,12 @@
       html += `
         <tr class="bg-[#BFDBFE] font-extrabold text-[#0F172A]">
           <td colspan="5" class="border border-slate-500 px-1.5 py-1.5 text-right truncate">TOTAL ${esc(amoTotal.label)}</td>
-          <td class="border border-slate-500 px-1 py-1.5 text-right font-mono">${fmtNum(amoTotal.tgt)}</td>
+          <td class="border border-slate-500 px-1 py-1.5 text-center font-mono">${fmtNum(amoTotal.tgt)}</td>
           <td class="border border-slate-500 px-0.5 py-1 text-center">${renderRegOutMapBtn(amoTotal.ro, 'AMO', 'ALL', 'amo')}</td>
-          <td class="border border-slate-500 px-1 py-1.5 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
-          <td class="border border-slate-500 px-1 py-1.5 text-right font-mono">${fmtAch(amoTotal.ro, amoTotal.tgt)}</td>
+          <td class="border border-slate-500 px-1 py-1.5 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
+          <td class="border border-slate-500 px-1 py-1.5 text-center font-mono">${fmtAch(amoTotal.ro, amoTotal.tgt)}</td>
           <td class="border border-slate-500 px-0.5 py-1 text-center">${renderKppMapBtn(amoTotal.kpp, 'AMO', 'ALL', 'summary')}</td>
-          <td class="border border-slate-500 px-1 py-1.5 text-right font-mono text-slate-900">${fmtNum(amoTotal.non_kpp)}</td>
+          <td class="border border-slate-500 px-1 py-1.5 text-center font-mono text-slate-900">${fmtNum(amoTotal.non_kpp)}</td>
           ${renderCycleCells(amoTotal.cycles, true, 'border-slate-500')}
         </tr>
       `;
@@ -652,12 +652,12 @@
       html += `
         <tr class="bg-[#FEF9C3] font-bold text-slate-900">
           <td colspan="5" class="border border-slate-400 px-1.5 py-1 text-right truncate">CHANNEL ${esc(ct.ch)} TOTAL</td>
-          <td class="border border-slate-400 px-1 py-1 text-right font-mono">${fmtNum(ct.tgt)}</td>
+          <td class="border border-slate-400 px-1 py-1 text-center font-mono">${fmtNum(ct.tgt)}</td>
           <td class="border border-slate-400 px-0.5 py-1 text-center">${renderRegOutMapBtn(ct.ro, 'CH', ct.ch, 'ch', badgeColor)}</td>
-          <td class="border border-slate-400 px-1 py-1 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
-          <td class="border border-slate-400 px-1 py-1 text-right font-mono">${fmtAch(ct.ro, ct.tgt)}</td>
+          <td class="border border-slate-400 px-1 py-1 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
+          <td class="border border-slate-400 px-1 py-1 text-center font-mono">${fmtAch(ct.ro, ct.tgt)}</td>
           <td class="border border-slate-400 px-0.5 py-1 text-center">${renderKppMapBtn(ct.kpp, 'CH', ct.ch, 'summary')}</td>
-          <td class="border border-slate-400 px-1 py-1 text-right font-mono text-slate-800">${fmtNum(ct.non_kpp)}</td>
+          <td class="border border-slate-400 px-1 py-1 text-center font-mono text-slate-800">${fmtNum(ct.non_kpp)}</td>
           ${renderCycleCells(ct.cycles, true, 'border-slate-400')}
         </tr>
       `;

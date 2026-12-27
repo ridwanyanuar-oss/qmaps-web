@@ -5,26 +5,26 @@
 //         Controller Jalan 360° Smooth (WASD/Panah/Klik/Scroll Zoom/R-F Sky),
 //         Ghost Menu Transparan, Pintu Gedung WH & Interior 3 Lantai
 //         (Gudang Rokok, Ruang Admin, Ruang Sales, Ruang Meeting,
-//         Ruangan Area Manager, Tangga Lt 1-3), Pagar Keliling & Parkir,
-//         Toko 3D Beratap + Plang KPP, Occlusion, Collision & Sky Dome
+//         Ruangan Area Manager, Tangga Lt 1-3), Pagar Keliling & Parkir
+//         menghadap Jalan Raya A. Yani, Toko 3D + Plang KPP, Occlusion,
+//         Collision & Sky Dome (Sunset/Malam)
 // =========================================================================
 (function () {
   window.__QMAPS_ICONS_LOADED__ = true;
 
-  // Geser BJM sedikit ke barat agar tidak memakan Jalan Raya A. Yani
-  // faceEast: true -> pintu, parkiran & gerbang menghadap timur (Jalan Raya A. Yani)
+  // BJM digeser ke barat agar tidak memakan Jalan Raya A. Yani
+  // faceEast: true -> pintu, parkiran 5 slot & gerbang menghadap timur (Jalan Raya A. Yani)
   window.QMAPS_WAREHOUSE_LOCATIONS = [
     { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672050, faceEast: true },
     { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.977721, faceEast: false },
     { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384557, faceEast: false }
   ];
 
-  // Dimensi footprint gedung utama WH & batas pagar keliling
   const WH_HALF_W = 0.00014;
   const WH_HALF_H = 0.00012;
-  const LOT_WEST  = 0.00020; // jarak pagar belakang (barat) dari pusat WH
-  const LOT_EAST  = 0.00034; // jarak pagar depan/gerbang (timur) ke arah jalan raya
-  const LOT_NS    = 0.00022; // jarak pagar utara & selatan
+  const LOT_WEST  = 0.00020;
+  const LOT_EAST  = 0.00034;
+  const LOT_NS    = 0.00022;
   window.QMAPS_WH_HALF_W = WH_HALF_W;
   window.QMAPS_WH_HALF_H = WH_HALF_H;
 
@@ -38,18 +38,8 @@
     const style = document.createElement('style');
     style.id = 'qmaps-icon-style';
     style.textContent = `
-      .qmaps-zoom-scalable {
-        transform: scale(var(--qmaps-zoom-scale, 1));
-        transform-origin: bottom center;
-        will-change: transform;
-        transition: transform 0.08s linear;
-      }
-      .qmaps-crew-scalable {
-        transform: scale(var(--qmaps-crew-scale, 1));
-        transform-origin: bottom center;
-        will-change: transform;
-        transition: transform 0.08s linear;
-      }
+      .qmaps-zoom-scalable { transform: scale(var(--qmaps-zoom-scale, 1)); transform-origin: bottom center; will-change: transform; transition: transform 0.08s linear; }
+      .qmaps-crew-scalable { transform: scale(var(--qmaps-crew-scale, 1)); transform-origin: bottom center; will-change: transform; transition: transform 0.08s linear; }
       .qmaps-occluded { opacity: 0 !important; pointer-events: none !important; }
       .qmaps-marker-vis { transition: opacity 0.14s ease-out; }
 
@@ -105,8 +95,7 @@
       .qmaps-ghost-menu {
         position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
         display: flex; flex-direction: column; align-items: center; gap: 3px;
-        background: transparent; border: none; padding: 0; z-index: 90;
-        pointer-events: auto; white-space: nowrap;
+        background: transparent; border: none; padding: 0; z-index: 90; pointer-events: auto; white-space: nowrap;
       }
       .qmaps-ghost-btn {
         background: transparent; border: none; padding: 1px 4px;
@@ -122,7 +111,6 @@
       }
       .qmaps-sky-cloud { animation: qmapsCloudDrift 14s ease-in-out infinite alternate; }
 
-      /* Interior Gedung WH 3 Lantai */
       #qmapsWhInteriorOverlay {
         position: absolute; inset: 0; z-index: 80;
         background: radial-gradient(circle at 50% 45%, #1E293B 0%, #0F172A 72%, #020617 100%);
@@ -135,10 +123,7 @@
         transition: all 0.15s ease;
       }
       .qm-int-floor-btn.active { background: #0284C7; color: #FFFFFF; border-color: #7DD3FC; box-shadow: 0 0 12px rgba(56,189,248,0.45); }
-      .qm-int-room {
-        position: absolute; border: 2px solid #475569; border-radius: 6px;
-        overflow: hidden; box-shadow: inset 0 0 24px rgba(0,0,0,0.22);
-      }
+      .qm-int-room { position: absolute; border: 2px solid #475569; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 24px rgba(0,0,0,0.22); }
       .qm-int-room-label {
         position: absolute; top: 6px; left: 8px; padding: 2px 7px; border-radius: 6px;
         background: rgba(15,23,42,0.82); color: #F8FAFC; font-size: 9px; font-weight: 900;
@@ -154,7 +139,7 @@
       .qm-int-stair:hover { transform: scale(1.04); box-shadow: 0 0 16px rgba(250,204,21,0.75); }
       .qm-int-door {
         position: absolute; bottom: -2px; left: 50%; transform: translateX(-50%);
-        width: 110px; height: 22px; background: #0284C7; border: 2px solid #7DD3FC;
+        width: 120px; height: 22px; background: #0284C7; border: 2px solid #7DD3FC;
         border-radius: 6px 6px 0 0; color: #fff; font-size: 9px; font-weight: 900;
         display: flex; align-items: center; justify-content: center; cursor: pointer;
         box-shadow: 0 -4px 14px rgba(56,189,248,0.55); z-index: 5;
@@ -212,9 +197,7 @@
   };
 
   window.getPlayerRobloxSvg = function (w = 38, h = 48, labelText = 'SAYA', viewDir = 'back', opts = {}) {
-    const { lookPitch = 0, jumpHeight = 0, isClimbing = false, isWalking = false, isFollowing = false } = opts;
-    const headTiltDeg = Math.max(-24, Math.min(24, lookPitch * 0.65));
-    const headYShift = lookPitch > 4 ? -1.4 : (lookPitch < -4 ? 1.2 : 0);
+    const { jumpHeight = 0, isClimbing = false, isWalking = false, isFollowing = false } = opts;
     const shadowScale = Math.max(0.42, 1 - jumpHeight * 0.025);
     const shadowOp = Math.max(0.14, 0.42 - jumpHeight * 0.012);
     const cls = [
@@ -236,10 +219,8 @@
           <rect x="20" y="21.5" width="8" height="2.2" rx="0.8" fill="#38BDF8"/>
           <rect class="qmaps-p-arm-l" x="6.5" y="17.5" width="6" height="15" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
           <rect class="qmaps-p-arm-r" x="35.5" y="17.5" width="6" height="15" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
-          <g transform="translate(0, ${headYShift}) rotate(${headTiltDeg * 0.25} 24 12)">
-            <rect x="15.5" y="4" width="17" height="13.5" rx="2.6" fill="url(#qmPlasticHead)" stroke="#78350F" stroke-width="1"/>
-            <rect x="15" y="3.5" width="18" height="11" rx="2.4" fill="#0F172A"/>
-          </g>
+          <rect x="15.5" y="4" width="17" height="13.5" rx="2.6" fill="url(#qmPlasticHead)" stroke="#78350F" stroke-width="1"/>
+          <rect x="15" y="3.5" width="18" height="11" rx="2.4" fill="#0F172A"/>
         </g>`;
     } else if (viewDir === 'left' || viewDir === 'right') {
       const flip = viewDir === 'left' ? 'transform="translate(48,0) scale(-1,1)"' : '';
@@ -251,11 +232,9 @@
             <rect x="16" y="17" width="15" height="17" rx="2" fill="url(#qmJacketWoven)" stroke="#0F172A" stroke-width="1.2"/>
             <rect x="12.5" y="19.5" width="5" height="10.5" rx="1.4" fill="#1E293B" stroke="#0F172A" stroke-width="0.9"/>
             <rect class="qmaps-p-arm-r" x="20.5" y="18" width="6.2" height="14.5" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
-            <g transform="translate(0, ${headYShift}) rotate(${-headTiltDeg * 0.55} 24 12)">
-              <rect x="16.5" y="4" width="15" height="13.5" rx="2.6" fill="url(#qmPlasticHead)" stroke="#78350F" stroke-width="1"/>
-              <path d="M16 4 H31.5 V9 H23 V12.5 H16 Z" fill="#0F172A"/>
-              <circle cx="28" cy="11.2" r="1.2" fill="#0F172A"/>
-            </g>
+            <rect x="16.5" y="4" width="15" height="13.5" rx="2.6" fill="url(#qmPlasticHead)" stroke="#78350F" stroke-width="1"/>
+            <path d="M16 4 H31.5 V9 H23 V12.5 H16 Z" fill="#0F172A"/>
+            <circle cx="28" cy="11.2" r="1.2" fill="#0F172A"/>
           </g>
         </g>`;
     } else {
@@ -267,21 +246,17 @@
           <rect x="21" y="17" width="6" height="17" fill="#38BDF8" opacity="0.38"/>
           <rect class="qmaps-p-arm-l" x="6.5" y="17.5" width="6" height="15" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
           <rect class="qmaps-p-arm-r" x="35.5" y="17.5" width="6" height="15" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
-          <g transform="translate(0, ${headYShift})">
-            <rect x="15.5" y="4" width="17" height="13.5" rx="2.6" fill="url(#qmPlasticHead)" stroke="#78350F" stroke-width="1"/>
-            <path d="M15 7 Q24 1 33 7 L33 9 L15 9 Z" fill="#0F172A"/>
-            <circle cx="20.5" cy="11" r="1.25" fill="#0F172A"/>
-            <circle cx="27.5" cy="11" r="1.25" fill="#0F172A"/>
-            <path d="M21 14 Q24 16 27 14" fill="none" stroke="#78350F" stroke-width="1.1" stroke-linecap="round"/>
-          </g>
+          <rect x="15.5" y="4" width="17" height="13.5" rx="2.6" fill="url(#qmPlasticHead)" stroke="#78350F" stroke-width="1"/>
+          <path d="M15 7 Q24 1 33 7 L33 9 L15 9 Z" fill="#0F172A"/>
+          <circle cx="20.5" cy="11" r="1.25" fill="#0F172A"/>
+          <circle cx="27.5" cy="11" r="1.25" fill="#0F172A"/>
+          <path d="M21 14 Q24 16 27 14" fill="none" stroke="#78350F" stroke-width="1.1" stroke-linecap="round"/>
         </g>`;
     }
 
     return `
       <div class="${cls}" style="position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;">
-        <div style="margin-bottom:1px;font-size:8.5px;font-weight:900;color:${isFollowing ? '#67E8F9' : '#FFFFFF'};text-shadow:0 1px 4px rgba(0,0,0,0.95);white-space:nowrap;">
-          ${labelText}
-        </div>
+        <div style="margin-bottom:1px;font-size:8.5px;font-weight:900;color:${isFollowing ? '#67E8F9' : '#FFFFFF'};text-shadow:0 1px 4px rgba(0,0,0,0.95);white-space:nowrap;">${labelText}</div>
         <svg viewBox="0 0 48 56" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="qmPlasticHead" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FEF08A"/><stop offset="55%" stop-color="#FDE047"/><stop offset="100%" stop-color="#EAB308"/></linearGradient>
@@ -342,20 +317,12 @@
   };
 
   // =======================================================================
-  // 5. INTERIOR GEDUNG WH 3 LANTAI (PINTU, TANGGA, GUDANG ROKOK, ADMIN,
-  //    SALES, MEETING & RUANGAN AREA MANAGER)
+  // 5. INTERIOR GEDUNG WH 3 LANTAI
   // =======================================================================
   const interiorState = {
-    open: false,
-    whCode: 'BJM',
-    floor: 1,
-    x: 390, y: 408,
-    dir: 'back',
-    isWalking: false,
-    targetX: null, targetY: null,
-    keys: {},
-    rafId: null, lastTs: 0,
-    avatarEl: null
+    open: false, whCode: 'BJM', floor: 1,
+    x: 390, y: 408, dir: 'back', isWalking: false,
+    targetX: null, targetY: null, keys: {}, rafId: null, lastTs: 0, avatarEl: null
   };
 
   function getFloorSceneHtml(floor) {
@@ -365,43 +332,27 @@
           <div class="qm-int-room-label">📦 GUDANG ROKOK (STOK PALET &amp; KARDUS)</div>
           ${[56, 136, 216].map((top, ri) => `
             <div style="position:absolute;left:24px;top:${top}px;width:300px;height:44px;background:#78350F;border:2px solid #451A03;border-radius:4px;display:flex;align-items:center;gap:6px;padding:0 6px;">
-              ${[0,1,2,3,4,5].map(ci => `
-                <div style="flex:1;height:32px;background:${(ri + ci) % 2 === 0 ? '#D97706' : '#B45309'};border:1px solid #FEF08A;border-radius:2px;display:flex;align-items:center;justify-content:center;font-size:6.5px;font-weight:900;color:#FEF9C3;">
-                  BOX
-                </div>`).join('')}
+              ${[0,1,2,3,4,5].map(ci => `<div style="flex:1;height:32px;background:${(ri + ci) % 2 === 0 ? '#D97706' : '#B45309'};border:1px solid #FEF08A;border-radius:2px;display:flex;align-items:center;justify-content:center;font-size:6.5px;font-weight:900;color:#FEF9C3;">BOX</div>`).join('')}
             </div>`).join('')}
-          <div style="position:absolute;right:34px;bottom:24px;width:54px;height:66px;background:#FACC15;border:2px solid #854D0E;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:7px;font-weight:900;color:#422006;">
-            <span>🚜</span><span>FORKLIFT</span>
-          </div>
-          <div style="position:absolute;right:26px;top:60px;width:74px;height:42px;background:#94A3B8;border:2px solid #1E293B;border-radius:4px;font-size:7px;font-weight:800;color:#0F172A;display:flex;align-items:center;justify-content:center;text-align:center;">
-            CHECKER<br>STOK
-          </div>
+          <div style="position:absolute;right:34px;bottom:24px;width:54px;height:66px;background:#FACC15;border:2px solid #854D0E;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:7px;font-weight:900;color:#422006;"><span>🚜</span><span>FORKLIFT</span></div>
+          <div style="position:absolute;right:26px;top:60px;width:74px;height:42px;background:#94A3B8;border:2px solid #1E293B;border-radius:4px;font-size:7px;font-weight:800;color:#0F172A;display:flex;align-items:center;justify-content:center;text-align:center;">CHECKER<br>STOK</div>
         </div>
-
         <div class="qm-int-room" style="right:16px;top:16px;width:230px;height:310px;background:#E2E8F0;">
           <div class="qm-int-room-label">🗂️ RUANG ADMIN</div>
           <div style="position:absolute;left:22px;top:62px;width:110px;height:48px;background:#CBD5E1;border:2px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:space-around;">
             <div style="width:26px;height:18px;background:#0F172A;border:2px solid #38BDF8;border-radius:2px;"></div>
             <div style="width:26px;height:18px;background:#0F172A;border:2px solid #38BDF8;border-radius:2px;"></div>
           </div>
-          <div style="position:absolute;left:22px;top:148px;width:110px;height:48px;background:#CBD5E1;border:2px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:7.5px;font-weight:800;color:#1E293B;">
-            🖨️ PRINTER &amp; FAKTUR
-          </div>
-          <div style="position:absolute;right:14px;top:60px;width:46px;height:170px;background:#475569;border:2px solid #1E293B;border-radius:4px;display:flex;flex-direction:column;justify-content:space-around;align-items:center;color:#E2E8F0;font-size:7px;font-weight:900;">
-            <span>ARSIP</span><span>DOC</span><span>INV</span>
-          </div>
+          <div style="position:absolute;left:22px;top:148px;width:110px;height:48px;background:#CBD5E1;border:2px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:7.5px;font-weight:800;color:#1E293B;">🖨️ PRINTER &amp; FAKTUR</div>
+          <div style="position:absolute;right:14px;top:60px;width:46px;height:170px;background:#475569;border:2px solid #1E293B;border-radius:4px;display:flex;flex-direction:column;justify-content:space-around;align-items:center;color:#E2E8F0;font-size:7px;font-weight:900;"><span>ARSIP</span><span>DOC</span><span>INV</span></div>
         </div>
-
         <div style="position:absolute;left:16px;right:126px;bottom:14px;height:106px;background:repeating-conic-gradient(#CBD5E1 0% 25%,#E2E8F0 0% 50%) 50% / 28px 28px;border:2px solid #64748B;border-radius:6px;">
           <div style="position:absolute;left:14px;top:10px;padding:2px 8px;border-radius:6px;background:rgba(15,23,42,0.82);color:#fff;font-size:8.5px;font-weight:900;">🏢 LOBI &amp; RESEPSIONIS (LT 1)</div>
           <div style="position:absolute;left:24px;bottom:20px;width:110px;height:36px;background:#0F172A;border:2px solid #38BDF8;border-radius:6px;color:#38BDF8;font-size:8px;font-weight:900;display:flex;align-items:center;justify-content:center;">RESEPSIONIS</div>
           <div class="qm-int-door" onclick="window.closeWhBuildingInterior()">🚪 KELUAR KE PARKIRAN</div>
         </div>
-
         <div class="qm-int-stair" onclick="window.switchWhFloor(2)" style="right:16px;bottom:14px;width:96px;height:106px;" title="Naik ke Lantai 2">
-          <div style="background:rgba(15,23,42,0.9);color:#FDE047;padding:4px 7px;border-radius:6px;font-size:8.5px;font-weight:900;border:1px solid #FACC15;">
-            ⬆ NAIK<br>LANTAI 2
-          </div>
+          <div style="background:rgba(15,23,42,0.9);color:#FDE047;padding:4px 7px;border-radius:6px;font-size:8.5px;font-weight:900;border:1px solid #FACC15;">⬆ NAIK<br>LANTAI 2</div>
         </div>`;
     }
 
@@ -409,9 +360,7 @@
       return `
         <div class="qm-int-room" style="left:16px;top:16px;width:390px;height:330px;background:#E0F2FE;">
           <div class="qm-int-room-label">💼 RUANG SALES (TIM SR &amp; TARGET)</div>
-          <div style="position:absolute;left:18px;top:38px;width:190px;height:34px;background:#0F172A;border:2px solid #0284C7;border-radius:4px;color:#38BDF8;font-size:8px;font-weight:900;display:flex;align-items:center;justify-content:center;">
-            📊 TARGET &amp; MONITORING SALES
-          </div>
+          <div style="position:absolute;left:18px;top:38px;width:190px;height:34px;background:#0F172A;border:2px solid #0284C7;border-radius:4px;color:#38BDF8;font-size:8px;font-weight:900;display:flex;align-items:center;justify-content:center;">📊 TARGET &amp; MONITORING SALES</div>
           ${[[24, 96], [190, 96], [24, 206], [190, 206]].map(([l, t], i) => `
             <div style="position:absolute;left:${l}px;top:${t}px;width:136px;height:66px;background:#FFFFFF;border:2px solid #0284C7;border-radius:6px;display:flex;align-items:center;justify-content:space-around;">
               <div style="width:30px;height:20px;background:#0F172A;border:2px solid #38BDF8;border-radius:2px;"></div>
@@ -419,66 +368,34 @@
               <div style="width:30px;height:20px;background:#0F172A;border:2px solid #38BDF8;border-radius:2px;"></div>
             </div>`).join('')}
         </div>
-
         <div class="qm-int-room" style="right:16px;top:16px;width:402px;height:330px;background:#F1F5F9;">
           <div class="qm-int-room-label">🤝 RUANG MEETING</div>
-          <div style="position:absolute;left:50%;top:38px;transform:translateX(-50%);width:220px;height:26px;background:#0F172A;border:2px solid #64748B;border-radius:4px;color:#FDE047;font-size:8px;font-weight:900;display:flex;align-items:center;justify-content:center;">
-            📽️ LAYAR PRESENTASI &amp; KPI
-          </div>
-          <div style="position:absolute;left:50%;top:116px;transform:translateX(-50%);width:236px;height:124px;background:#78350F;border:3px solid #451A03;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#FDE68A;font-size:9px;font-weight:900;box-shadow:0 8px 18px rgba(0,0,0,0.28);">
-            MEJA MEETING
-          </div>
-          ${[96, 150, 204, 258].map(x => `
-            <div style="position:absolute;left:${x}px;top:92px;width:24px;height:18px;background:#1E293B;border-radius:5px;"></div>
-            <div style="position:absolute;left:${x}px;top:248px;width:24px;height:18px;background:#1E293B;border-radius:5px;"></div>`).join('')}
+          <div style="position:absolute;left:50%;top:38px;transform:translateX(-50%);width:220px;height:26px;background:#0F172A;border:2px solid #64748B;border-radius:4px;color:#FDE047;font-size:8px;font-weight:900;display:flex;align-items:center;justify-content:center;">📽️ LAYAR PRESENTASI &amp; KPI</div>
+          <div style="position:absolute;left:50%;top:116px;transform:translateX(-50%);width:236px;height:124px;background:#78350F;border:3px solid #451A03;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#FDE68A;font-size:9px;font-weight:900;box-shadow:0 8px 18px rgba(0,0,0,0.28);">MEJA MEETING</div>
+          ${[96, 150, 204, 258].map(x => `<div style="position:absolute;left:${x}px;top:92px;width:24px;height:18px;background:#1E293B;border-radius:5px;"></div><div style="position:absolute;left:${x}px;top:248px;width:24px;height:18px;background:#1E293B;border-radius:5px;"></div>`).join('')}
         </div>
-
-        <div style="position:absolute;left:16px;right:232px;bottom:14px;height:86px;background:#CBD5E1;border:2px solid #64748B;border-radius:6px;display:flex;align-items:center;padding-left:16px;color:#0F172A;font-size:9.5px;font-weight:900;">
-          KORIDOR LANTAI 2 — Pilih tangga di sebelah kanan untuk berpindah lantai
-        </div>
-        <div class="qm-int-stair" onclick="window.switchWhFloor(1)" style="right:124px;bottom:14px;width:96px;height:86px;" title="Turun ke Lantai 1">
-          <div style="background:rgba(15,23,42,0.9);color:#38BDF8;padding:4px 7px;border-radius:6px;font-size:8.5px;font-weight:900;border:1px solid #38BDF8;">
-            ⬇ TURUN<br>LANTAI 1
-          </div>
-        </div>
-        <div class="qm-int-stair" onclick="window.switchWhFloor(3)" style="right:16px;bottom:14px;width:96px;height:86px;" title="Naik ke Lantai 3">
-          <div style="background:rgba(15,23,42,0.9);color:#FDE047;padding:4px 7px;border-radius:6px;font-size:8.5px;font-weight:900;border:1px solid #FACC15;">
-            ⬆ NAIK<br>LANTAI 3
-          </div>
-        </div>`;
+        <div style="position:absolute;left:16px;right:232px;bottom:14px;height:86px;background:#CBD5E1;border:2px solid #64748B;border-radius:6px;display:flex;align-items:center;padding-left:16px;color:#0F172A;font-size:9.5px;font-weight:900;">KORIDOR LANTAI 2 — Pilih tangga di kanan untuk berpindah lantai</div>
+        <div class="qm-int-stair" onclick="window.switchWhFloor(1)" style="right:124px;bottom:14px;width:96px;height:86px;"><div style="background:rgba(15,23,42,0.9);color:#38BDF8;padding:4px 7px;border-radius:6px;font-size:8.5px;font-weight:900;border:1px solid #38BDF8;">⬇ TURUN<br>LANTAI 1</div></div>
+        <div class="qm-int-stair" onclick="window.switchWhFloor(3)" style="right:16px;bottom:14px;width:96px;height:86px;"><div style="background:rgba(15,23,42,0.9);color:#FDE047;padding:4px 7px;border-radius:6px;font-size:8.5px;font-weight:900;border:1px solid #FACC15;">⬆ NAIK<br>LANTAI 3</div></div>`;
     }
 
     const userName = getAppState().currentUser?.name || 'AREA MANAGER';
     return `
       <div class="qm-int-room" style="left:16px;top:16px;right:16px;height:330px;background:linear-gradient(135deg,#1E293B 0%,#334155 55%,#1E293B 100%);border-color:#FACC15;">
         <div class="qm-int-room-label" style="border-color:#FACC15;color:#FDE047;">👑 RUANGAN AREA MANAGER — ${userName}</div>
-        <div style="position:absolute;left:18px;right:18px;top:36px;height:28px;background:linear-gradient(90deg,#0284C7,#38BDF8,#F97316);border:2px solid #7DD3FC;border-radius:4px;opacity:0.85;display:flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-weight:900;letter-spacing:1.2px;">
-          JENDELA PANORAMA KOTA
-        </div>
+        <div style="position:absolute;left:18px;right:18px;top:36px;height:28px;background:linear-gradient(90deg,#0284C7,#38BDF8,#F97316);border:2px solid #7DD3FC;border-radius:4px;opacity:0.85;display:flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-weight:900;letter-spacing:1.2px;">JENDELA PANORAMA KOTA</div>
         <div style="position:absolute;left:50%;top:102px;transform:translateX(-50%);width:420px;height:186px;background:rgba(15,23,42,0.58);border:2px solid rgba(250,204,21,0.45);border-radius:12px;"></div>
-        <div style="position:absolute;left:50%;top:118px;transform:translateX(-50%);width:220px;height:82px;background:linear-gradient(180deg,#78350F,#451A03);border:2.5px solid #FACC15;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#FEF08A;font-size:8.5px;font-weight:900;box-shadow:0 8px 20px rgba(0,0,0,0.45);">
-          <span>💻 MEJA EKSEKUTIF</span>
-          <span style="font-size:7px;color:#FDE68A;">${userName}</span>
-        </div>
+        <div style="position:absolute;left:50%;top:118px;transform:translateX(-50%);width:220px;height:82px;background:linear-gradient(180deg,#78350F,#451A03);border:2.5px solid #FACC15;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#FEF08A;font-size:8.5px;font-weight:900;box-shadow:0 8px 20px rgba(0,0,0,0.45);"><span>💻 MEJA EKSEKUTIF</span><span style="font-size:7px;color:#FDE68A;">${userName}</span></div>
         <div style="position:absolute;left:50%;top:80px;transform:translateX(-50%);width:46px;height:30px;background:#0F172A;border:2px solid #FACC15;border-radius:8px;"></div>
         <div style="position:absolute;left:42px;top:156px;width:128px;height:44px;background:#0F172A;border:2px solid #64748B;border-radius:8px;color:#CBD5E1;font-size:7.5px;font-weight:800;display:flex;align-items:center;justify-content:center;">SOFA TAMU</div>
         <div style="position:absolute;left:64px;top:210px;width:84px;height:38px;background:#475569;border:2px solid #94A3B8;border-radius:6px;color:#fff;font-size:7px;font-weight:800;display:flex;align-items:center;justify-content:center;">MEJA KOPI</div>
         <div style="position:absolute;right:42px;top:128px;width:146px;height:112px;background:#020617;border:2px solid #38BDF8;border-radius:8px;padding:8px;color:#38BDF8;font-size:7.5px;font-weight:800;line-height:1.5;">
           <div style="color:#FDE047;border-bottom:1px solid #1E293B;padding-bottom:3px;margin-bottom:4px;">📡 WALL KPI &amp; MAP</div>
-          <div>• WH Aktif: ${interiorState.whCode}</div>
-          <div>• Lantai: 3 / 3 (TOP)</div>
-          <div>• Status: MONITORING</div>
+          <div>• WH Aktif: ${interiorState.whCode}</div><div>• Lantai: 3 / 3 (TOP)</div><div>• Status: MONITORING</div>
         </div>
       </div>
-
-      <div style="position:absolute;left:16px;right:126px;bottom:14px;height:86px;background:#1E293B;border:2px solid #64748B;border-radius:6px;display:flex;align-items:center;padding-left:16px;color:#FDE047;font-size:9.5px;font-weight:900;">
-        👑 LANTAI 3 (EXECUTIVE SUITE) — Klik lantai atau pakai WASD / Panah untuk berkeliling
-      </div>
-      <div class="qm-int-stair" onclick="window.switchWhFloor(2)" style="right:16px;bottom:14px;width:96px;height:86px;" title="Turun ke Lantai 2">
-        <div style="background:rgba(15,23,42,0.9);color:#38BDF8;padding:4px 7px;border-radius:6px;font-size:8.5px;font-weight:900;border:1px solid #38BDF8;">
-          ⬇ TURUN<br>LANTAI 2
-        </div>
-      </div>`;
+      <div style="position:absolute;left:16px;right:126px;bottom:14px;height:86px;background:#1E293B;border:2px solid #64748B;border-radius:6px;display:flex;align-items:center;padding-left:16px;color:#FDE047;font-size:9.5px;font-weight:900;">👑 LANTAI 3 (EXECUTIVE SUITE) — Klik lantai atau pakai WASD / Panah untuk berkeliling</div>
+      <div class="qm-int-stair" onclick="window.switchWhFloor(2)" style="right:16px;bottom:14px;width:96px;height:86px;"><div style="background:rgba(15,23,42,0.9);color:#38BDF8;padding:4px 7px;border-radius:6px;font-size:8.5px;font-weight:900;border:1px solid #38BDF8;">⬇ TURUN<br>LANTAI 2</div></div>`;
   }
 
   function updateInteriorAvatarPos() {
@@ -488,83 +405,54 @@
   }
 
   function renderInteriorStage() {
-    const stage = document.getElementById('qmapsWhInteriorStage');
-    if (!stage) return;
+    const stage = document.getElementById('qmapsWhInteriorStage'); if (!stage) return;
     stage.innerHTML = getFloorSceneHtml(interiorState.floor);
-
     const av = document.createElement('div');
     av.id = 'qmapsInteriorAvatar';
     av.style.cssText = 'position:absolute;width:36px;height:46px;margin-left:-18px;margin-top:-42px;z-index:20;pointer-events:none;transition:left 0.04s linear,top 0.04s linear;';
-    av.innerHTML = window.getPlayerRobloxSvg(34, 42, getAppState().currentUser?.name || 'SAYA', interiorState.dir, {
-      isWalking: interiorState.isWalking
-    });
+    av.innerHTML = window.getPlayerRobloxSvg(34, 42, getAppState().currentUser?.name || 'SAYA', interiorState.dir, { isWalking: interiorState.isWalking });
     stage.appendChild(av);
     interiorState.avatarEl = av;
     updateInteriorAvatarPos();
-
-    document.querySelectorAll('.qm-int-floor-btn').forEach(btn => {
-      btn.classList.toggle('active', Number(btn.dataset.floor) === interiorState.floor);
-    });
+    document.querySelectorAll('.qm-int-floor-btn').forEach(btn => btn.classList.toggle('active', Number(btn.dataset.floor) === interiorState.floor));
   }
 
   function startInteriorLoop() {
     if (interiorState.rafId) return;
     interiorState.lastTs = performance.now();
     let lastDir = interiorState.dir;
-
     const tick = (now) => {
       if (!interiorState.open) { interiorState.rafId = null; return; }
-      const dt = Math.min(0.05, (now - interiorState.lastTs) / 1000);
-      interiorState.lastTs = now;
-
+      const dt = Math.min(0.05, (now - interiorState.lastTs) / 1000); interiorState.lastTs = now;
       const k = interiorState.keys;
       let vx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
       let vy = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
-      const spd = 175;
-      let moving = false;
+      const spd = 175; let moving = false;
 
       if (vx !== 0 || vy !== 0) {
         interiorState.targetX = null; interiorState.targetY = null;
         const len = Math.hypot(vx, vy) || 1;
-        interiorState.x += (vx / len) * spd * dt;
-        interiorState.y += (vy / len) * spd * dt;
-        moving = true;
+        interiorState.x += (vx / len) * spd * dt; interiorState.y += (vy / len) * spd * dt; moving = true;
       } else if (interiorState.targetX !== null && interiorState.targetY !== null) {
-        const dx = interiorState.targetX - interiorState.x;
-        const dy = interiorState.targetY - interiorState.y;
-        const d = Math.hypot(dx, dy);
-        if (d > 6) {
-          vx = dx / d; vy = dy / d;
-          const step = Math.min(d, spd * dt);
-          interiorState.x += vx * step;
-          interiorState.y += vy * step;
-          moving = true;
-        } else {
-          interiorState.targetX = null; interiorState.targetY = null;
-        }
+        const dx = interiorState.targetX - interiorState.x, dy = interiorState.targetY - interiorState.y, d = Math.hypot(dx, dy);
+        if (d > 6) { vx = dx / d; vy = dy / d; const step = Math.min(d, spd * dt); interiorState.x += vx * step; interiorState.y += vy * step; moving = true; }
+        else { interiorState.targetX = null; interiorState.targetY = null; }
       }
 
       interiorState.x = Math.max(32, Math.min(808, interiorState.x));
       interiorState.y = Math.max(46, Math.min(436, interiorState.y));
       interiorState.isWalking = moving;
-
-      if (moving) {
-        if (Math.abs(vx) > Math.abs(vy)) interiorState.dir = vx > 0 ? 'right' : 'left';
-        else interiorState.dir = vy > 0 ? 'front' : 'back';
-      }
+      if (moving) interiorState.dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'front' : 'back');
 
       if (interiorState.avatarEl) {
         if (lastDir !== interiorState.dir) {
           lastDir = interiorState.dir;
-          interiorState.avatarEl.innerHTML = window.getPlayerRobloxSvg(34, 42, getAppState().currentUser?.name || 'SAYA', interiorState.dir, {
-            isWalking: moving
-          });
+          interiorState.avatarEl.innerHTML = window.getPlayerRobloxSvg(34, 42, getAppState().currentUser?.name || 'SAYA', interiorState.dir, { isWalking: moving });
         }
         const root = interiorState.avatarEl.firstElementChild;
         if (root) root.classList.toggle('qmaps-player-walking', moving);
         updateInteriorAvatarPos();
       }
-
       interiorState.rafId = requestAnimationFrame(tick);
     };
     interiorState.rafId = requestAnimationFrame(tick);
@@ -578,32 +466,19 @@
   };
 
   window.openWhBuildingInterior = function (whCode = 'BJM') {
-    window.ensureQmapsWalkStyles();
-    window.closeQmapsGhostMenu();
-    interiorState.whCode = whCode;
-    interiorState.floor = 1;
-    interiorState.x = 390; interiorState.y = 408;
-    interiorState.dir = 'back';
-    interiorState.targetX = null; interiorState.targetY = null;
-    interiorState.keys = {};
-    interiorState.open = true;
+    window.ensureQmapsWalkStyles(); window.closeQmapsGhostMenu();
+    interiorState.whCode = whCode; interiorState.floor = 1;
+    interiorState.x = 390; interiorState.y = 408; interiorState.dir = 'back';
+    interiorState.targetX = null; interiorState.targetY = null; interiorState.keys = {}; interiorState.open = true;
 
     const mapBox = document.getElementById('mapContainerBox') || document.body;
     let overlay = document.getElementById('qmapsWhInteriorOverlay');
-    if (!overlay) {
-      overlay = document.createElement('div');
-      overlay.id = 'qmapsWhInteriorOverlay';
-      mapBox.appendChild(overlay);
-    }
-
+    if (!overlay) { overlay = document.createElement('div'); overlay.id = 'qmapsWhInteriorOverlay'; mapBox.appendChild(overlay); }
     const whObj = window.QMAPS_WAREHOUSE_LOCATIONS.find(w => w.code === whCode);
-    const whTitle = whObj ? whObj.label : `WH ${whCode}`;
 
     overlay.innerHTML = `
       <div style="width:100%;max-width:840px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-        <div style="color:#F8FAFC;font-size:12px;font-weight:900;letter-spacing:0.4px;">
-          🏢 ${whTitle} — INTERIOR GEDUNG 3 LANTAI
-        </div>
+        <div style="color:#F8FAFC;font-size:12px;font-weight:900;letter-spacing:0.4px;">🏢 ${whObj ? whObj.label : `WH ${whCode}`} — INTERIOR GEDUNG 3 LANTAI</div>
         <div style="display:flex;align-items:center;gap:6px;">
           <button type="button" class="qm-int-floor-btn" data-floor="1" onclick="window.switchWhFloor(1)">LT 1: Gudang &amp; Admin</button>
           <button type="button" class="qm-int-floor-btn" data-floor="2" onclick="window.switchWhFloor(2)">LT 2: Sales &amp; Meeting</button>
@@ -614,28 +489,22 @@
       <div style="width:100%;max-width:840px;overflow:auto;border-radius:12px;border:2px solid #38BDF8;box-shadow:0 18px 40px rgba(0,0,0,0.6);">
         <div id="qmapsWhInteriorStage" style="position:relative;width:840px;height:460px;background:#1E293B;cursor:pointer;"></div>
       </div>
-      <div style="margin-top:6px;color:#94A3B8;font-size:10px;font-weight:700;">
-        Gunakan <b style="color:#F8FAFC;">WASD / Panah</b> atau <b style="color:#F8FAFC;">Klik Lantai</b> untuk berjalan • Klik <b style="color:#FDE047;">Tangga</b> untuk naik/turun lantai
-      </div>`;
+      <div style="margin-top:6px;color:#94A3B8;font-size:10px;font-weight:700;">Gunakan <b style="color:#F8FAFC;">WASD / Panah</b> atau <b style="color:#F8FAFC;">Klik Lantai</b> untuk berjalan • Klik <b style="color:#FDE047;">Tangga</b> untuk naik/turun lantai</div>`;
 
     const stage = document.getElementById('qmapsWhInteriorStage');
     stage.addEventListener('click', (e) => {
       if (e.target.closest('.qm-int-stair') || e.target.closest('.qm-int-door')) return;
       const rect = stage.getBoundingClientRect();
-      interiorState.targetX = e.clientX - rect.left;
-      interiorState.targetY = e.clientY - rect.top;
+      interiorState.targetX = e.clientX - rect.left; interiorState.targetY = e.clientY - rect.top;
     });
 
-    renderInteriorStage();
-    startInteriorLoop();
+    renderInteriorStage(); startInteriorLoop();
   };
 
   window.closeWhBuildingInterior = function () {
-    interiorState.open = false;
-    interiorState.keys = {};
+    interiorState.open = false; interiorState.keys = {};
     if (interiorState.rafId) { cancelAnimationFrame(interiorState.rafId); interiorState.rafId = null; }
-    document.getElementById('qmapsWhInteriorOverlay')?.remove();
-    interiorState.avatarEl = null;
+    document.getElementById('qmapsWhInteriorOverlay')?.remove(); interiorState.avatarEl = null;
   };
 
   // =======================================================================
@@ -644,34 +513,17 @@
   let activeGhostMenuEl = null;
 
   const walkState = {
-    active: false,
-    returningToCar: false,
-    carLat: null, carLng: null,
-    lat: null, lng: null,
-    heading: 0,
-    camBearing: 0,
-    camPitch: 62,
-    camZoom: 19.0,
-    lookPitch: 0,
-    jumpHeight: 0,
-    jumpVel: 0,
-    isGrounded: true,
-    isClimbing: false,
-    isWalking: false,
+    active: false, returningToCar: false,
+    carLat: null, carLng: null, lat: null, lng: null,
+    heading: 0, camBearing: 0, camPitch: 62, camZoom: 19.0,
+    jumpHeight: 0, jumpVel: 0, isGrounded: true, isClimbing: false, isWalking: false,
     targetLng: null, targetLat: null,
-    isDraggingCam: false,
-    lastPointerX: 0, lastPointerY: 0,
-    lastViewDir: '',
-    keys: {},
-    rafId: null, lastTs: 0,
-    playerMarker: null, playerEl: null,
-    avatarBodyWrap: null,
-    shadowEl: null,
-    eventsBound: false
+    isDraggingCam: false, lastPointerX: 0, lastPointerY: 0,
+    lastViewDir: '', keys: {}, rafId: null, lastTs: 0,
+    playerMarker: null, playerEl: null, avatarBodyWrap: null, shadowEl: null, eventsBound: false
   };
 
   window.__isQmapsWalkActive = () => walkState.active;
-
   const shortestAngleDelta = (a, b) => ((b - a + 540) % 360) - 180;
 
   window.closeQmapsGhostMenu = function () {
@@ -714,9 +566,7 @@
       walkState.lastViewDir = dir;
       const st = getAppState();
       const existingMenu = walkState.playerEl.querySelector('.qmaps-ghost-menu');
-      walkState.playerEl.innerHTML = window.getPlayerRobloxSvg(38, 48, st.currentUser?.name || 'SAYA', dir, {
-        lookPitch: 0, jumpHeight: 0, isClimbing: false, isWalking: false, isFollowing: false
-      });
+      walkState.playerEl.innerHTML = window.getPlayerRobloxSvg(38, 48, st.currentUser?.name || 'SAYA', dir, { jumpHeight: 0, isClimbing: false, isWalking: false, isFollowing: false });
       if (existingMenu) walkState.playerEl.appendChild(existingMenu);
       walkState.avatarBodyWrap = walkState.playerEl.querySelector('svg > g');
       walkState.shadowEl = walkState.playerEl.querySelector('svg > ellipse');
@@ -728,9 +578,7 @@
       rootDiv.classList.toggle('qmaps-player-jumping', !walkState.isGrounded && !walkState.isClimbing);
       rootDiv.classList.toggle('qmaps-player-climbing', walkState.isClimbing);
     }
-    if (walkState.avatarBodyWrap) {
-      walkState.avatarBodyWrap.setAttribute('transform', `translate(0, ${(-walkState.jumpHeight).toFixed(1)})`);
-    }
+    if (walkState.avatarBodyWrap) walkState.avatarBodyWrap.setAttribute('transform', `translate(0, ${(-walkState.jumpHeight).toFixed(1)})`);
     if (walkState.shadowEl) {
       const shScale = Math.max(0.45, 1 - walkState.jumpHeight * 0.022);
       const shOp = Math.max(0.14, 0.40 - walkState.jumpHeight * 0.01);
@@ -775,8 +623,7 @@
 
     window.addEventListener('pointermove', (e) => {
       if (!walkState.active || !walkState.isDraggingCam || interiorState.open) return;
-      const dx = e.clientX - walkState.lastPointerX;
-      const dy = e.clientY - walkState.lastPointerY;
+      const dx = e.clientX - walkState.lastPointerX, dy = e.clientY - walkState.lastPointerY;
       walkState.lastPointerX = e.clientX; walkState.lastPointerY = e.clientY;
       walkState.camBearing = (walkState.camBearing + dx * 0.22 + 360) % 360;
       walkState.camPitch = Math.max(38, Math.min(84, walkState.camPitch - dy * 0.22));
@@ -784,11 +631,9 @@
 
     window.addEventListener('pointerup', () => { walkState.isDraggingCam = false; });
 
-    // Scroll mouse -> zoom in / zoom out halus saat mode jalan kaki
     container.addEventListener('wheel', (e) => {
       if (!walkState.active || interiorState.open) return;
-      e.preventDefault();
-      e.stopPropagation();
+      e.preventDefault(); e.stopPropagation();
       const delta = e.deltaY > 0 ? -0.35 : 0.35;
       walkState.camZoom = Math.max(15.5, Math.min(21.5, walkState.camZoom + delta));
     }, { passive: false });
@@ -796,14 +641,12 @@
     glMap.on('click', (e) => {
       if (!walkState.active || walkState.returningToCar || interiorState.open) return;
       if (e.originalEvent?.target?.closest?.('.qmaps-ghost-menu')) return;
-      walkState.targetLng = e.lngLat.lng;
-      walkState.targetLat = e.lngLat.lat;
+      walkState.targetLng = e.lngLat.lng; walkState.targetLat = e.lngLat.lat;
     });
 
     container.addEventListener('dblclick', (e) => {
       if (!walkState.active || interiorState.open) return;
-      e.preventDefault();
-      window.triggerAvatarJump();
+      e.preventDefault(); window.triggerAvatarJump();
     });
   }
 
@@ -816,43 +659,30 @@
       if (!walkState.active || !glMap) { walkState.rafId = null; return; }
       if (interiorState.open) { walkState.rafId = requestAnimationFrame(tick); return; }
 
-      const dt = Math.min(0.05, (now - walkState.lastTs) / 1000);
-      walkState.lastTs = now;
-
-      let moving = false;
-      let moveLng = 0, moveLat = 0;
+      const dt = Math.min(0.05, (now - walkState.lastTs) / 1000); walkState.lastTs = now;
+      let moving = false, moveLng = 0, moveLat = 0;
 
       const k = walkState.keys;
       const yawInput = (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0);
       if (yawInput !== 0) walkState.camBearing = (walkState.camBearing + yawInput * 95 * dt + 360) % 360;
 
-      // Mendongak lihat langit (R) / menunduk ke jalan (F)
       const pitchInput = (k.KeyR ? 1 : 0) - (k.KeyF ? 1 : 0);
-      if (pitchInput !== 0) {
-        walkState.camPitch = Math.max(38, Math.min(84, walkState.camPitch + pitchInput * 42 * dt));
-      }
+      if (pitchInput !== 0) walkState.camPitch = Math.max(38, Math.min(84, walkState.camPitch + pitchInput * 42 * dt));
 
       const fwd = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
       const str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
       const walkSpeed = 0.00019;
 
       if (fwd !== 0 || str !== 0) {
-        walkState.returningToCar = false;
-        walkState.targetLng = null; walkState.targetLat = null;
-        moving = true;
-        const len = Math.hypot(fwd, str) || 1;
-        const nf = fwd / len, ns = str / len;
+        walkState.returningToCar = false; walkState.targetLng = null; walkState.targetLat = null; moving = true;
+        const len = Math.hypot(fwd, str) || 1, nf = fwd / len, ns = str / len;
         const rad = (walkState.camBearing * Math.PI) / 180;
         moveLng = (Math.sin(rad) * nf + Math.cos(rad) * ns) * walkSpeed * dt;
         moveLat = (Math.cos(rad) * nf - Math.sin(rad) * ns) * walkSpeed * dt;
       } else if (walkState.targetLng !== null && walkState.targetLat !== null) {
-        const dx = walkState.targetLng - walkState.lng;
-        const dy = walkState.targetLat - walkState.lat;
-        const dist = Math.hypot(dx, dy);
+        const dx = walkState.targetLng - walkState.lng, dy = walkState.targetLat - walkState.lat, dist = Math.hypot(dx, dy);
         if (dist > 0.000016) {
-          moving = true;
-          const spd = walkState.returningToCar ? 0.00024 : walkSpeed;
-          const step = Math.min(dist, spd * dt);
+          moving = true; const spd = walkState.returningToCar ? 0.00024 : walkSpeed, step = Math.min(dist, spd * dt);
           moveLng = (dx / dist) * step; moveLat = (dy / dist) * step;
         } else {
           walkState.targetLng = null; walkState.targetLat = null;
@@ -874,15 +704,12 @@
       }
 
       if (hitWall && (k.Space || walkState.jumpHeight > 0)) {
-        walkState.isClimbing = true;
-        walkState.isGrounded = false;
-        walkState.jumpVel = 0;
+        walkState.isClimbing = true; walkState.isGrounded = false; walkState.jumpVel = 0;
         walkState.jumpHeight = Math.min(18, walkState.jumpHeight + 30 * dt);
       } else {
         walkState.isClimbing = false;
         if (!walkState.isGrounded || walkState.jumpHeight > 0 || walkState.jumpVel > 0) {
-          walkState.jumpHeight += walkState.jumpVel * dt;
-          walkState.jumpVel -= 165 * dt;
+          walkState.jumpHeight += walkState.jumpVel * dt; walkState.jumpVel -= 165 * dt;
           if (walkState.jumpHeight <= 0) { walkState.jumpHeight = 0; walkState.jumpVel = 0; walkState.isGrounded = true; }
         }
       }
@@ -890,12 +717,7 @@
       walkState.isWalking = moving;
       if (walkState.playerMarker) walkState.playerMarker.setLngLat([walkState.lng, walkState.lat]);
 
-      glMap.jumpTo({
-        center: [walkState.lng, walkState.lat],
-        bearing: walkState.camBearing,
-        pitch: walkState.camPitch,
-        zoom: walkState.camZoom
-      });
+      glMap.jumpTo({ center: [walkState.lng, walkState.lat], bearing: walkState.camBearing, pitch: walkState.camPitch, zoom: walkState.camZoom });
       window.updateQmapsSkyDome(document.getElementById('mapContainerBox'), walkState.camPitch);
       window.refreshWalkAvatarSprite(false);
       window.__refreshQmapsOcclusion?.();
@@ -906,10 +728,8 @@
   }
 
   window.toggleWalkMode = function (forceState) {
-    const glMap = window.gojekMap;
-    if (!glMap) return;
-    window.ensureQmapsWalkStyles();
-    bindWalkEvents();
+    const glMap = window.gojekMap; if (!glMap) return;
+    window.ensureQmapsWalkStyles(); bindWalkEvents();
     const st = getAppState();
     const next = typeof forceState === 'boolean' ? forceState : !walkState.active;
 
@@ -919,17 +739,13 @@
       const carLL = ref?.marker ? ref.marker.getLngLat() : { lng: st.lng || 114.672270, lat: st.lat || -3.410452 };
       walkState.carLat = carLL.lat; walkState.carLng = carLL.lng;
       walkState.lat = carLL.lat; walkState.lng = carLL.lng - 0.000055;
-      walkState.heading = glMap.getBearing() || 0;
-      walkState.camBearing = walkState.heading;
+      walkState.heading = glMap.getBearing() || 0; walkState.camBearing = walkState.heading;
       walkState.camPitch = 62;
       walkState.camZoom = Math.max(17.5, Math.min(20.5, glMap.getZoom() || 19.0));
       walkState.jumpHeight = 0; walkState.jumpVel = 0;
       walkState.isGrounded = true; walkState.isClimbing = false; walkState.isWalking = false;
-      walkState.returningToCar = false;
-      walkState.targetLng = null; walkState.targetLat = null;
-      walkState.isDraggingCam = false;
-      walkState.lastViewDir = '';
-      walkState.active = true;
+      walkState.returningToCar = false; walkState.targetLng = null; walkState.targetLat = null;
+      walkState.isDraggingCam = false; walkState.lastViewDir = ''; walkState.active = true;
       window.__setQmapsFollowDeviceMode?.(false);
 
       window.setParkedVehicleDoorState(true);
@@ -941,9 +757,7 @@
           e.stopPropagation();
           const nearWh = getNearestWhTo(walkState.lng, walkState.lat, 0.00065);
           const menuItems = [];
-          if (nearWh) {
-            menuItems.push({ label: `🏢 Buka Pintu & Masuk ${nearWh.code}`, onClick: () => window.openWhBuildingInterior(nearWh.code) });
-          }
+          if (nearWh) menuItems.push({ label: `🏢 Buka Pintu & Masuk ${nearWh.code}`, onClick: () => window.openWhBuildingInterior(nearWh.code) });
           menuItems.push(
             { label: '🦘 Lompat', onClick: () => window.triggerAvatarJump() },
             { label: '🚗 Masuk Mobil', onClick: () => window.commandWalkBackToCar() }
@@ -965,9 +779,7 @@
       walkState.active = false; walkState.returningToCar = false;
       walkState.targetLng = null; walkState.targetLat = null;
       walkState.isClimbing = false; walkState.isWalking = false;
-      walkState.isDraggingCam = false;
-      walkState.isGrounded = true; walkState.jumpHeight = 0; walkState.jumpVel = 0;
-      walkState.keys = {};
+      walkState.isDraggingCam = false; walkState.isGrounded = true; walkState.jumpHeight = 0; walkState.jumpVel = 0; walkState.keys = {};
       window.closeQmapsGhostMenu();
       if (walkState.rafId) { cancelAnimationFrame(walkState.rafId); walkState.rafId = null; }
       if (walkState.playerMarker) { walkState.playerMarker.remove(); walkState.playerMarker = null; }
@@ -981,8 +793,7 @@
   window.addEventListener('keydown', (e) => {
     if (interiorState.open) {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-      interiorState.keys[e.code] = true;
-      return;
+      interiorState.keys[e.code] = true; return;
     }
     if (!walkState.active) return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
@@ -997,29 +808,12 @@
   // =======================================================================
   // 7. SVG PINTU MOBIL, KRU ROBLOX & KENDARAAN 3D
   // =======================================================================
-  window.getParkedCarWithDoorSvg = function (w = 50, h = 58, isDoorOpen = false, isPolice = true) {
-    const bodyColor = isPolice ? '#1E293B' : '#F1F5F9';
-    const roofColor = isPolice ? '#F8FAFC' : '#E2E8F0';
-    return `
-      <svg class="${isDoorOpen ? 'qmaps-car-door-open' : ''}" viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;filter:drop-shadow(0 6px 6px rgba(2,6,23,0.45));" xmlns="http://www.w3.org/2000/svg">
-        <ellipse cx="55" cy="96" rx="34" ry="12" fill="#020617" opacity="0.34"/>
-        <rect class="qmaps-car-door-left" x="15" y="46" width="9" height="28" rx="3" fill="${roofColor}" stroke="#0F172A" stroke-width="2"/>
-        <path d="M22 52 Q24 24 36 20 L74 20 Q86 24 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z" fill="${roofColor}" stroke="#1E293B" stroke-width="2"/>
-        ${isPolice ? `<rect x="33" y="13" width="44" height="9" rx="4" fill="#0F172A"/><rect x="35" y="14.5" width="16" height="6" rx="2.5" fill="#EF4444"/><rect x="59" y="14.5" width="16" height="6" rx="2.5" fill="#2563EB"/>` : ''}
-        <path d="M30 29 Q55 22 80 29 L82 48 Q55 44 28 48 Z" fill="#0284C7" stroke="#0F172A" stroke-width="1.4"/>
-        <path d="M20 55 L90 55 L90 80 Q90 88 79 88 L31 88 Q20 88 20 80 Z" fill="${bodyColor}"/>
-        <text x="55" y="75" text-anchor="middle" fill="${isPolice ? '#F8FAFC' : '#0369A1'}" font-family="system-ui,sans-serif" font-weight="900" font-size="8.5">${isPolice ? 'POLICE' : 'ESSE'}</text>
-      </svg>`;
+  window.getParkedCarWithDoorSvg = (w = 50, h = 58, isDoorOpen = false, isPolice = true) => {
+    const bodyColor = isPolice ? '#1E293B' : '#F1F5F9', roofColor = isPolice ? '#F8FAFC' : '#E2E8F0';
+    return `<svg class="${isDoorOpen ? 'qmaps-car-door-open' : ''}" viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;filter:drop-shadow(0 6px 6px rgba(2,6,23,0.45));" xmlns="http://www.w3.org/2000/svg"><ellipse cx="55" cy="96" rx="34" ry="12" fill="#020617" opacity="0.34"/><rect class="qmaps-car-door-left" x="15" y="46" width="9" height="28" rx="3" fill="${roofColor}" stroke="#0F172A" stroke-width="2"/><path d="M22 52 Q24 24 36 20 L74 20 Q86 24 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z" fill="${roofColor}" stroke="#1E293B" stroke-width="2"/>${isPolice ? `<rect x="33" y="13" width="44" height="9" rx="4" fill="#0F172A"/><rect x="35" y="14.5" width="16" height="6" rx="2.5" fill="#EF4444"/><rect x="59" y="14.5" width="16" height="6" rx="2.5" fill="#2563EB"/>` : ''}<path d="M30 29 Q55 22 80 29 L82 48 Q55 44 28 48 Z" fill="#0284C7" stroke="#0F172A" stroke-width="1.4"/><path d="M20 55 L90 55 L90 80 Q90 88 79 88 L31 88 Q20 88 20 80 Z" fill="${bodyColor}"/><text x="55" y="75" text-anchor="middle" fill="${isPolice ? '#F8FAFC' : '#0369A1'}" font-family="system-ui,sans-serif" font-weight="900" font-size="8.5">${isPolice ? 'POLICE' : 'ESSE'}</text></svg>`;
   };
 
-  window.getWhPlazaCrewSvg = function () {
-    return `
-      <svg viewBox="0 0 84 48" width="76" height="44" style="width:76px;height:44px;display:block;overflow:visible;filter:drop-shadow(0 3px 3px rgba(2,6,23,0.4));cursor:pointer;" xmlns="http://www.w3.org/2000/svg">
-        <g class="qmaps-staff-walk"><ellipse cx="16" cy="43" rx="5.5" ry="2" fill="#020617" opacity="0.32"/><rect x="12.5" y="33" width="3.2" height="9" rx="0.6" fill="#334155"/><rect x="16.3" y="33" width="3.2" height="9" rx="0.6" fill="#334155"/><rect x="11" y="22.5" width="10" height="10.8" rx="1.1" fill="#0284C7" stroke="#0C4A6E" stroke-width="0.8"/><rect x="12.4" y="14.5" width="7.2" height="7.2" rx="1.1" fill="#FDE68A" stroke="#78350F" stroke-width="0.7"/></g>
-        <rect x="60" y="21" width="17" height="23" rx="1.4" fill="#1E293B" stroke="#0F172A" stroke-width="1"/><rect x="63" y="24" width="11" height="8.5" rx="0.7" fill="#FEF08A"/><rect x="57" y="18.5" width="23" height="3.5" rx="0.7" fill="#0284C7"/>
-        <g class="qmaps-security-patrol"><ellipse cx="40" cy="43.5" rx="7.2" ry="2.4" fill="#020617" opacity="0.38"/><rect x="35" y="33" width="4.2" height="10" rx="0.7" fill="#0F172A"/><rect x="40.8" y="33" width="4.2" height="10" rx="0.7" fill="#0F172A"/><rect x="33.5" y="21" width="13" height="12.2" rx="1.3" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.9"/><rect x="40.5" y="24.2" width="2.8" height="2.8" rx="0.5" fill="#FACC15"/><rect x="33.5" y="31.2" width="13" height="2" fill="#0F172A"/><rect x="29.4" y="21.5" width="3.8" height="9.4" rx="0.8" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.7"/><rect x="46.8" y="21.5" width="3.8" height="9.4" rx="0.8" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.7" class="qmaps-guard-arm"/><rect x="35" y="11.5" width="10" height="9.2" rx="1.3" fill="#FDE68A" stroke="#78350F" stroke-width="0.8"/><circle cx="38" cy="15.5" r="1" fill="#0F172A"/><circle cx="42" cy="15.5" r="1" fill="#0F172A"/><path d="M37.8 18.2 Q40 19.6 42.2 18.2" fill="none" stroke="#78350F" stroke-width="0.9" stroke-linecap="round"/><rect x="33.5" y="8" width="13" height="4" rx="0.9" fill="#0F172A"/><rect x="32.2" y="11" width="15.6" height="1.6" rx="0.6" fill="#1E3A8A"/><circle cx="40" cy="9.9" r="1.1" fill="#FACC15"/></g>
-      </svg>`;
-  };
+  window.getWhPlazaCrewSvg = () => `<svg viewBox="0 0 84 48" width="76" height="44" style="width:76px;height:44px;display:block;overflow:visible;filter:drop-shadow(0 3px 3px rgba(2,6,23,0.4));cursor:pointer;" xmlns="http://www.w3.org/2000/svg"><g class="qmaps-staff-walk"><ellipse cx="16" cy="43" rx="5.5" ry="2" fill="#020617" opacity="0.32"/><rect x="12.5" y="33" width="3.2" height="9" rx="0.6" fill="#334155"/><rect x="16.3" y="33" width="3.2" height="9" rx="0.6" fill="#334155"/><rect x="11" y="22.5" width="10" height="10.8" rx="1.1" fill="#0284C7" stroke="#0C4A6E" stroke-width="0.8"/><rect x="12.4" y="14.5" width="7.2" height="7.2" rx="1.1" fill="#FDE68A" stroke="#78350F" stroke-width="0.7"/></g><rect x="60" y="21" width="17" height="23" rx="1.4" fill="#1E293B" stroke="#0F172A" stroke-width="1"/><rect x="63" y="24" width="11" height="8.5" rx="0.7" fill="#FEF08A"/><rect x="57" y="18.5" width="23" height="3.5" rx="0.7" fill="#0284C7"/><g class="qmaps-security-patrol"><ellipse cx="40" cy="43.5" rx="7.2" ry="2.4" fill="#020617" opacity="0.38"/><rect x="35" y="33" width="4.2" height="10" rx="0.7" fill="#0F172A"/><rect x="40.8" y="33" width="4.2" height="10" rx="0.7" fill="#0F172A"/><rect x="33.5" y="21" width="13" height="12.2" rx="1.3" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.9"/><rect x="40.5" y="24.2" width="2.8" height="2.8" rx="0.5" fill="#FACC15"/><rect x="33.5" y="31.2" width="13" height="2" fill="#0F172A"/><rect x="29.4" y="21.5" width="3.8" height="9.4" rx="0.8" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.7"/><rect x="46.8" y="21.5" width="3.8" height="9.4" rx="0.8" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.7" class="qmaps-guard-arm"/><rect x="35" y="11.5" width="10" height="9.2" rx="1.3" fill="#FDE68A" stroke="#78350F" stroke-width="0.8"/><circle cx="38" cy="15.5" r="1" fill="#0F172A"/><circle cx="42" cy="15.5" r="1" fill="#0F172A"/><path d="M37.8 18.2 Q40 19.6 42.2 18.2" fill="none" stroke="#78350F" stroke-width="0.9" stroke-linecap="round"/><rect x="33.5" y="8" width="13" height="4" rx="0.9" fill="#0F172A"/><rect x="32.2" y="11" width="15.6" height="1.6" rx="0.6" fill="#1E3A8A"/><circle cx="40" cy="9.9" r="1.1" fill="#FACC15"/></g></svg>`;
 
   window.getGoCarVan3DSvg = (w = 50, h = 58) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;filter:drop-shadow(0 6px 6px rgba(2,6,23,0.42));" xmlns="http://www.w3.org/2000/svg"><ellipse cx="55" cy="96" rx="34" ry="12" fill="#020617" opacity="0.32"/><rect x="21" y="72" width="13" height="22" rx="5" fill="#0F172A"/><rect x="76" y="72" width="13" height="22" rx="5" fill="#0F172A"/><path d="M22 52 Q24 22 36 18 L74 18 Q86 22 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/><path d="M30 27 Q55 21 80 27 L82 48 Q55 44 28 48 Z" fill="#0284C7" stroke="#0F172A" stroke-width="1.5"/><text x="55" y="60" text-anchor="middle" fill="#0369A1" font-family="system-ui,sans-serif" font-weight="900" font-size="9.5">ESSE</text><rect x="23" y="62" width="16" height="8" rx="3.5" fill="#EF4444"/><rect x="71" y="62" width="16" height="8" rx="3.5" fill="#EF4444"/></svg>`;
   window.getPoliceCar3DSvg = (w = 48, h = 56) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;filter:drop-shadow(0 6px 6px rgba(2,6,23,0.42));" xmlns="http://www.w3.org/2000/svg"><ellipse cx="55" cy="96" rx="34" ry="12" fill="#020617" opacity="0.34"/><path d="M22 52 Q24 24 36 20 L74 20 Q86 24 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z" fill="#F8FAFC" stroke="#1E293B" stroke-width="2"/><rect x="33" y="13" width="44" height="9" rx="4" fill="#0F172A"/><rect x="35" y="14.5" width="16" height="6" rx="2.5" fill="#EF4444"/><rect x="59" y="14.5" width="16" height="6" rx="2.5" fill="#2563EB"/><path d="M20 55 L90 55 L90 80 Q90 88 79 88 L31 88 Q20 88 20 80 Z" fill="#1E293B"/><text x="55" y="76" text-anchor="middle" fill="#F8FAFC" font-family="system-ui,sans-serif" font-weight="900" font-size="8.5">POLICE</text></svg>`;
@@ -1044,29 +838,16 @@
       const inLot = wh.faceEast
         ? (lng >= wh.lng - LOT_WEST && lng <= wh.lng + LOT_EAST + 0.00020 && Math.abs(lat - wh.lat) <= LOT_NS + 0.00010)
         : (Math.abs(lng - wh.lng) < 0.00028 && Math.abs(lat - wh.lat) < 0.00026);
-
       if (inLot) {
-        let hash = 0;
-        const s = String(seedStr || 'CAR');
+        let hash = 0; const s = String(seedStr || 'CAR');
         for (let k = 0; k < s.length; k++) hash = ((hash << 5) - hash) + s.charCodeAt(k);
         const idx = slotIndex >= 0 ? slotIndex : (Math.abs(hash) % 5);
-
         if (wh.faceEast) {
           const latOffsets = [-0.00014, -0.00007, 0.0, 0.00007, 0.00014];
-          return {
-            lng: wh.lng + 0.00022,
-            lat: wh.lat + latOffsets[idx % latOffsets.length],
-            isParked: true,
-            whCode: wh.code
-          };
+          return { lng: wh.lng + 0.00022, lat: wh.lat + latOffsets[idx % latOffsets.length], isParked: true, whCode: wh.code };
         }
         const lngOffsets = [-0.00016, -0.00008, 0.00008, 0.00016, 0.0];
-        return {
-          lng: wh.lng + lngOffsets[idx % lngOffsets.length],
-          lat: wh.lat - 0.00025,
-          isParked: true,
-          whCode: wh.code
-        };
+        return { lng: wh.lng + lngOffsets[idx % lngOffsets.length], lat: wh.lat - 0.00025, isParked: true, whCode: wh.code };
       }
     }
     return { lng, lat, isParked: false, whCode: null };
@@ -1118,48 +899,24 @@
   window.buildWh3DBuildingsGeoJson = function () {
     const features = [], rp = window.qmapsRectPoly;
     const addBox = (cx, cy, hw, hh, color, base, height, props) => {
-      features.push({
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: rp(cx, cy, hw, hh) },
-        properties: { ...props, color, base, height }
-      });
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(cx, cy, hw, hh) }, properties: { ...props, color, base, height } });
     };
 
     window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
-      const lng = wh.lng, lat = wh.lat;
-      const props = { code: wh.code, name: wh.name, lat, lng };
-
+      const lng = wh.lng, lat = wh.lat, props = { code: wh.code, name: wh.name, lat, lng };
       if (wh.faceEast) {
-        const lotMidX = lng + (LOT_EAST - LOT_WEST) / 2;
-        const lotHalfW = (LOT_EAST + LOT_WEST) / 2;
+        const lotMidX = lng + (LOT_EAST - LOT_WEST) / 2, lotHalfW = (LOT_EAST + LOT_WEST) / 2;
         addBox(lotMidX, lat, lotHalfW, LOT_NS, '#E2E8F0', 0, 0.45, props);
-
-        // Aspal area parkir luas di sisi TIMUR (menghadap Jalan Raya A. Yani)
         addBox(lng + 0.00023, lat, 0.000095, LOT_NS - 0.000015, '#475569', 0.45, 0.65, props);
-        [-0.000175, -0.000105, -0.000035, 0.000035, 0.000105, 0.000175].forEach(dy => {
-          addBox(lng + 0.00023, lat + dy, 0.000078, 0.000004, '#FFFFFF', 0.65, 0.78, props);
-        });
-
-        // Pagar keliling (Tembok bawah abu-abu + kisi atas gelap)
+        [-0.000175, -0.000105, -0.000035, 0.000035, 0.000105, 0.000175].forEach(dy => addBox(lng + 0.00023, lat + dy, 0.000078, 0.000004, '#FFFFFF', 0.65, 0.78, props));
         const fT = 0.000009;
-        addBox(lotMidX, lat + LOT_NS, lotHalfW, fT, '#CBD5E1', 0.45, 2.8, props);
-        addBox(lotMidX, lat + LOT_NS, lotHalfW, fT, '#1E293B', 2.8, 3.6, props);
-        addBox(lotMidX, lat - LOT_NS, lotHalfW, fT, '#CBD5E1', 0.45, 2.8, props);
-        addBox(lotMidX, lat - LOT_NS, lotHalfW, fT, '#1E293B', 2.8, 3.6, props);
-        addBox(lng - LOT_WEST, lat, fT, LOT_NS, '#CBD5E1', 0.45, 2.8, props);
-        addBox(lng - LOT_WEST, lat, fT, LOT_NS, '#1E293B', 2.8, 3.6, props);
-
-        // Pagar timur dengan bukaan Gerbang Utama di tengah
-        const gateHalf = 0.000075;
-        const wingH = (LOT_NS - gateHalf) / 2;
-        addBox(lng + LOT_EAST, lat + gateHalf + wingH, fT, wingH, '#CBD5E1', 0.45, 2.8, props);
-        addBox(lng + LOT_EAST, lat + gateHalf + wingH, fT, wingH, '#1E293B', 2.8, 3.6, props);
-        addBox(lng + LOT_EAST, lat - gateHalf - wingH, fT, wingH, '#CBD5E1', 0.45, 2.8, props);
-        addBox(lng + LOT_EAST, lat - gateHalf - wingH, fT, wingH, '#1E293B', 2.8, 3.6, props);
-        addBox(lng + LOT_EAST, lat + gateHalf, 0.000018, 0.000018, '#0F172A', 0.45, 4.8, props);
-        addBox(lng + LOT_EAST, lat - gateHalf, 0.000018, 0.000018, '#0F172A', 0.45, 4.8, props);
-
-        // Gedung WH 3 Lantai (sisi barat halaman) dengan pintu kaca menghadap TIMUR
+        addBox(lotMidX, lat + LOT_NS, lotHalfW, fT, '#CBD5E1', 0.45, 2.8, props); addBox(lotMidX, lat + LOT_NS, lotHalfW, fT, '#1E293B', 2.8, 3.6, props);
+        addBox(lotMidX, lat - LOT_NS, lotHalfW, fT, '#CBD5E1', 0.45, 2.8, props); addBox(lotMidX, lat - LOT_NS, lotHalfW, fT, '#1E293B', 2.8, 3.6, props);
+        addBox(lng - LOT_WEST, lat, fT, LOT_NS, '#CBD5E1', 0.45, 2.8, props);   addBox(lng - LOT_WEST, lat, fT, LOT_NS, '#1E293B', 2.8, 3.6, props);
+        const gateHalf = 0.000075, wingH = (LOT_NS - gateHalf) / 2;
+        addBox(lng + LOT_EAST, lat + gateHalf + wingH, fT, wingH, '#CBD5E1', 0.45, 2.8, props); addBox(lng + LOT_EAST, lat + gateHalf + wingH, fT, wingH, '#1E293B', 2.8, 3.6, props);
+        addBox(lng + LOT_EAST, lat - gateHalf - wingH, fT, wingH, '#CBD5E1', 0.45, 2.8, props); addBox(lng + LOT_EAST, lat - gateHalf - wingH, fT, wingH, '#1E293B', 2.8, 3.6, props);
+        addBox(lng + LOT_EAST, lat + gateHalf, 0.000018, 0.000018, '#0F172A', 0.45, 4.8, props); addBox(lng + LOT_EAST, lat - gateHalf, 0.000018, 0.000018, '#0F172A', 0.45, 4.8, props);
         addBox(lng, lat, WH_HALF_W, WH_HALF_H, '#F8FAFC', 0.65, 8, props);
         addBox(lng + WH_HALF_W + 0.000006, lat, 0.000008, 0.000042, '#0284C7', 0.65, 5.8, props);
         addBox(lng + WH_HALF_W + 0.000018, lat, 0.000018, 0.000050, '#0F172A', 5.8, 6.5, props);
@@ -1170,7 +927,6 @@
         addBox(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, props);
         addBox(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, props);
       } else {
-        // Fallback BTL / HLS (menghadap selatan)
         addBox(lng, lat, 0.00024, 0.00019, '#E2E8F0', 0, 0.7, props);
         addBox(lng, lat - 0.00027, 0.00025, 0.00009, '#475569', 0, 0.35, props);
         [-0.000135, -0.000045, 0.000045, 0.000135].forEach(dx => addBox(lng + dx, lat - 0.00027, 0.000005, 0.000075, '#FFFFFF', 0.35, 0.48, props));

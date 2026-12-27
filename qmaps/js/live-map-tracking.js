@@ -381,15 +381,16 @@
   window.goToSelectedOutlet = id => { const st = getAppState(), t = (st.outlets || []).find(o => String(o.id) === String(id)); if (!t || t.lat === null || t.lng === null) return; st.selectedTargetOutletId = String(t.id); if (window.__QMAPS_HELI_STATE__?.active) window.toggleHelicopterPilotMode?.(false); if (isWalkActive()) window.toggleWalkMode?.(false); isFollowDeviceMode = is3dNavActive = true; isUserManualBearing = false; window.renderOutletsOnMap(); if (st.lat !== null && st.lng !== null) { window.drawRouteToTargetOutlet(st.lat, st.lng); window.setMap3DNavigationTilt(true); glMap.easeTo({ center: [st.lng, st.lat], zoom: 17.5, pitch: 62, bearing: window.calcBearingDegrees(st.lat, st.lng, t.lat, t.lng), duration: 850 }); } };
   window.focusOutletOnMap = window.goToSelectedOutlet;
   window.renderWarehouseMarkersOnMap = () => {
-    window.ensureQmapsIconStyles?.(); whMarkers.forEach(m => m.remove()); whMarkers = []; if (!glMap || !window.getWhPlazaCrewSvg) return;
-    window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
-      const el = document.createElement('div'); el.style.display = window.__QMAPS_ICONS_ENABLED__ ? '' : 'none';
-      el.innerHTML = `<div class="qmaps-wh-staff-detail qmaps-crew-scalable">${window.getWhPlazaCrewSvg()}</div>`;
-      const cx = wh.faceEast ? wh.lng + 0.0003 : (wh.code === 'BTL' ? wh.lng + 0.00005 : wh.lng);
-      const cy = wh.faceEast ? wh.lat - 0.00011 : (wh.code === 'BTL' ? wh.lat - 0.00024 : wh.lat - 0.000165);
-      whMarkers.push(new window.maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([cx, cy]).addTo(glMap));
-    });
-    applyZoomScaleCssVars(); updateMarkersOcclusion();
+    window.ensureQmapsIconStyles?.();
+    whMarkers.forEach(m => m.remove());
+    whMarkers = [];
+    if (!glMap) return;
+    // Gunakan 2 security di dalam pagar: 1 jaga depan & 1 patroli keliling bergantian untuk semua WH
+    if (typeof window.initWhSecurityPatrol === 'function') {
+      window.initWhSecurityPatrol(glMap);
+    }
+    applyZoomScaleCssVars();
+    updateMarkersOcclusion();
   };
 
   const parseLL = u => { const la = Number(u?.lat ?? u?.latitude), ln = Number(u?.lng ?? u?.longitude); if (!isNaN(la) && !isNaN(ln) && (la || ln)) return { lat: la, lng: ln }; const m = String(u?.login_location || u?.loginLocation || '').match(/(-?\d+\.\d+)\s*[,;\s]\s*(-?\d+\.\d+)/); return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null; };

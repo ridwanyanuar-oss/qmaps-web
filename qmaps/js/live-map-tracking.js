@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: CORE LIVE MAP (MAPLIBRE GL JS + 3D VEHICLE + ASTEROID SIGNAL)
+// QMAPS MODULE: CORE LIVE MAP (MAPLIBRE GL JS + 3D VEHICLE + AUTO-AVOID + ASTEROID)
 // File: qmaps/js/live-map-tracking.js
 // =========================================================================
 (function () {
@@ -71,7 +71,7 @@
     return new Promise(res => {
       const id = `qmaps-auto-${fileName.replace(/[^a-z0-9]/gi, '_')}`;
       if (document.getElementById(id)) { const t = setInterval(() => { if (window[flag]) { clearInterval(t); res(true); } }, 50); setTimeout(() => { clearInterval(t); res(Boolean(window[flag])); }, 4000); return; }
-      const s = document.createElement('script'); s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=202612272017`; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
+      const s = document.createElement('script'); s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=25`; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
   const ensureSubModulesLoaded = async () => { await loadScriptOnce('live-map-icon.js', '__QMAPS_ICONS_LOADED__'); await loadScriptOnce('live-map-game.js', '__QMAPS_GAME_LOADED__'); };
@@ -211,7 +211,19 @@
     document.head.appendChild(s);
   }
 
-  const refresh3DBuildingsViewportOnly = () => { if (glMap && window.buildOutlets3DBuildingsGeoJson) glMap.getSource('qmaps-outlets-3d-src')?.setData(window.buildOutlets3DBuildingsGeoJson(glMap, getAppState().outlets || [], currentOutletSubFilter)); };
+  // Perbarui bangunan 3D (auto-avoid jalan/sungai) sekaligus sinkronkan label & badge KPP
+  const refresh3DBuildingsViewportOnly = () => {
+    if (!glMap || !window.buildOutlets3DBuildingsGeoJson) return;
+    const outlets = getAppState().outlets || [];
+    glMap.getSource('qmaps-outlets-3d-src')?.setData(
+      window.buildOutlets3DBuildingsGeoJson(glMap, outlets, currentOutletSubFilter)
+    );
+    if (window.buildOutletsPointGeoJson) {
+      glMap.getSource('qmaps-outlets-src')?.setData(
+        window.buildOutletsPointGeoJson(outlets, currentOutletSubFilter)
+      );
+    }
+  };
 
   function handleOutletClick(e) {
     const f = e.features?.[0]; if (!f) return; ensureOutlet3dPopupStyle();
@@ -279,7 +291,7 @@
     const [ok] = await Promise.all([ensureMapLibreLoaded(), ensureSubModulesLoaded()]);
     if (!ok) { el.innerHTML = '<div style="padding:20px;text-align:center;color:#B91C1C;font-weight:700">Gagal memuat MapLibre GL JS 3D.</div>'; return; }
     const st = getAppState(); window.ensureQmapsIconStyles?.(); window.ensureQmapsWalkStyles?.(); window.ensureQmapsGameStyles?.();
-    const wh = window.QMAPS_WAREHOUSE_LOCATIONS || [{ lat: -3.410452, lng: 114.67205 }]; el.innerHTML = ''; el.style.transform = 'none';
+    const wh = window.QMAPS_WAREHOUSE_LOCATIONS || [{ lat: -3.410490, lng: 114.671990 }]; el.innerHTML = ''; el.style.transform = 'none';
     glMap = new window.maplibregl.Map({ container: 'gojekLiveMap', style: MAP_STYLES[activeStyleKey] || MAP_STYLES.default, center: [st.lng ?? wh[0].lng, st.lat ?? wh[0].lat], zoom: 16.5, pitch: is3dNavActive ? 60 : 0, bearing: st.heading || 0, maxPitch: 84, dragRotate: true, touchPitch: true, pitchWithRotate: true, antialias: true });
     glMap.doubleClickZoom.disable(); glMap.dragRotate?.enable(); glMap.touchZoomRotate?.enableRotation(); glMap.touchPitch?.enable();
     glMap.invalidateSize = () => glMap.resize(); glMap.flyToOriginal = glMap.flyTo.bind(glMap);
@@ -338,7 +350,8 @@
     if (!glMap || lat === null || lng === null) return; const st = getAppState(); if (hd !== null && !isNaN(hd)) st.heading = hd;
     const reg = st.currentUser?.region || 'REG', pk = window.resolveSafeParkingCoord ? window.resolveSafeParkingCoord(lng, lat, st.currentUser?.nik || reg, 4) : { lng, lat };
     const pos = String(st.currentUser?.position || '').trim().toUpperCase(), std = ['SR-WS', 'SR-RT', 'SR-MO'].includes(pos);
-    const carRot = (pk.isParked && (pk.whCode === 'BJM' || pk.whCode === 'HLS')) ? 90 : (st.heading || 0);
+    // Mobil polisi di BJM WH ikut miring 33° ke kiri (57°) agar sejajar parkiran & Jl. A. Yani
+    const carRot = pk.isParked ? (pk.whCode === 'BJM' ? 57 : (pk.whCode === 'HLS' ? 90 : (st.heading || 0))) : (st.heading || 0);
     const show3d = window.__QMAPS_ICONS_ENABLED__ && typeof window.buildPlayerVehicle3DGeoJson === 'function';
     if (show3d) {
       if (!glMap.getSource('qmaps-player-veh-3d-src')) ensureDataLayers();
@@ -361,7 +374,6 @@
   window.renderOutletsOnMap = () => {
     if (!glMap) return;
     ensureDataLayers();
-    window.buildOutletsPointGeoJson && glMap.getSource('qmaps-outlets-src')?.setData(window.buildOutletsPointGeoJson(getAppState().outlets || [], currentOutletSubFilter));
     refresh3DBuildingsViewportOnly();
   };
   window.clearRouteLayers = () => glMap?.getSource('qmaps-route-src')?.setData({ type: 'FeatureCollection', features: [] });

@@ -79,6 +79,11 @@
     return (Number(n) || 0).toLocaleString('id-ID');
   }
 
+  function setStatusBadgeText(txt) {
+    const badge = document.getElementById('rrStatusBadge');
+    if (badge) badge.textContent = txt;
+  }
+
   function getCurrentUserLabel() {
     try {
       const u = window.state?.currentUser || JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null');
@@ -168,9 +173,9 @@
 
   async function loadExistingGisScripts() {
     const scripts = [
-      'js/gis-spatial-table.js?v=202612270827',
-      'js/spatial-gis.js?v=202612270827',
-      'js/gis-ai-cluster.js?v=202612270827'
+      'js/gis-spatial-table.js?v=202612270731',
+      'js/spatial-gis.js?v=202612270731',
+      'js/gis-ai-cluster.js?v=202612270731'
     ];
     for (const src of scripts) {
       if (typeof window.loadExternalScriptOnce === 'function') {
@@ -220,8 +225,11 @@
   }
 
   function syncAdapterOutletsBackToProject() {
-    if (!activeProject || !Array.isArray(window.state?.outlets)) return;
-    window.state.outlets.forEach(o => {
+    const srcOutlets = Array.isArray(window.__RR_ACTIVE_OUTLETS__)
+      ? window.__RR_ACTIVE_OUTLETS__
+      : (Array.isArray(window.state?.outlets) ? window.state.outlets : []);
+    if (!activeProject || !srcOutlets.length) return;
+    srcOutlets.forEach(o => {
       const idx = o.__rrIdx;
       if (idx === undefined || !activeProject.rows[idx]) return;
       const r = activeProject.rows[idx];
@@ -248,32 +256,41 @@
     if (!gisBridgeActive) {
       liveContextBackup = {
         gojekMap: window.gojekMap,
-        outlets: window.state?.outlets,
+        outlets: (typeof state !== 'undefined' && state) ? state.outlets : window.state?.outlets,
         renderOutletsOnMap: window.renderOutletsOnMap,
         focusOutletOnMap: window.focusOutletOnMap
       };
       gisBridgeActive = true;
     }
+
+    const rrOutlets = buildAdapterOutletsFromProject();
     window.__QMAPS_ACTIVE_GIS_CONTEXT__ = 'reroute';
     window.__RR_ACTIVE_PROJECT_NAME__ = activeProject?.project_name || 'Reroute_Project';
+    window.__RR_ACTIVE_OUTLETS__ = rrOutlets;
     window.gojekMap = rrLeafletMap;
-    window.state = window.state || {};
-    window.state.outlets = buildAdapterOutletsFromProject();
+
+    if (typeof state !== 'undefined' && state) state.outlets = rrOutlets;
+    if (window.state) window.state.outlets = rrOutlets;
+
     window.renderOutletsOnMap = function () {
       renderRerouteGisMap(false);
     };
     window.focusOutletOnMap = function (idStr) {
-      const found = (window.state.outlets || []).find(o => String(o.id) === String(idStr));
+      const found = (window.__RR_ACTIVE_OUTLETS__ || []).find(o => String(o.id) === String(idStr));
       if (found && found.lat !== null && found.lng !== null && rrLeafletMap) {
         rrLeafletMap.flyTo([found.lat, found.lng], Math.max(rrLeafletMap.getZoom(), 16), { animate: true, duration: 0.5 });
       }
     };
+
+    setStatusBadgeText(`Project Aktif: ${window.__RR_ACTIVE_PROJECT_NAME__} (${fmtNum(rrOutlets.length)} Outlet)`);
   }
 
   function restoreGisBridge() {
     if (!gisBridgeActive || !liveContextBackup) return;
     window.__QMAPS_ACTIVE_GIS_CONTEXT__ = null;
     window.__RR_ACTIVE_PROJECT_NAME__ = null;
+    window.__RR_ACTIVE_OUTLETS__ = null;
+
     if (typeof window.closeQgisLayerStylingPanel === 'function') {
       window.closeQgisLayerStylingPanel();
     }
@@ -281,11 +298,14 @@
       window.clearSpatialSelection();
     }
     window.gojekMap = liveContextBackup.gojekMap;
+    if (typeof state !== 'undefined' && state) state.outlets = liveContextBackup.outlets;
     if (window.state) window.state.outlets = liveContextBackup.outlets;
     window.renderOutletsOnMap = liveContextBackup.renderOutletsOnMap;
     window.focusOutletOnMap = liveContextBackup.focusOutletOnMap;
     liveContextBackup = null;
     gisBridgeActive = false;
+
+    setStatusBadgeText(`${fmtNum(custAllRows.length)} Outlet • ${projectList.length} Project`);
   }
 
   window.saveRerouteChangesFromGis = async function () {
@@ -858,8 +878,8 @@
     }
 
     rrLayerGroup.clearLayers();
-    const outlets = (gisBridgeActive && Array.isArray(window.state?.outlets))
-      ? window.state.outlets
+    const outlets = (gisBridgeActive && Array.isArray(window.__RR_ACTIVE_OUTLETS__))
+      ? window.__RR_ACTIVE_OUTLETS__
       : buildAdapterOutletsFromProject();
 
     const groups = new Map();
@@ -997,10 +1017,12 @@
 
       await ensureLeafletLoaded();
       await loadExistingGisScripts();
-      await renderRerouteGisMap(true);
       activateGisBridge();
+      await renderRerouteGisMap(true);
 
-      // Buka otomatis panel GIS Spatial & Layer Styling milik Anda
+      // Sinkronkan referensi map setelah Leaflet selesai inisialisasi
+      window.gojekMap = rrLeafletMap;
+
       if (typeof window.openQgisLayerStylingPanel === 'function') {
         await window.openQgisLayerStylingPanel();
       }
@@ -1042,7 +1064,10 @@
     if (!activeProject || !activeProject.rows[rowIdx]) return;
     activeProject.rows[rowIdx][key] = String(val || '').trim();
     if (gisBridgeActive) {
-      window.state.outlets = buildAdapterOutletsFromProject();
+      const rrOutlets = buildAdapterOutletsFromProject();
+      window.__RR_ACTIVE_OUTLETS__ = rrOutlets;
+      if (typeof state !== 'undefined' && state) state.outlets = rrOutlets;
+      if (window.state) window.state.outlets = rrOutlets;
     }
     window.markRerouteDirty();
     renderRerouteGisMap(false);
@@ -1077,6 +1102,7 @@
       activeProject.project_name = newName;
       activeProject.notes = newNotes;
       window.__RR_ACTIVE_PROJECT_NAME__ = newName;
+      setStatusBadgeText(`Project Aktif: ${newName} (${fmtNum(activeProject.rows.length)} Outlet)`);
       clearDirty();
       if (typeof showToast === 'function') showToast(`Project "${newName}" berhasil disimpan ke qmaps-server!`, 'success');
     } catch (err) {
@@ -1176,8 +1202,7 @@
   }
 
   window.refreshRerouteModule = async function () {
-    const badge = document.getElementById('rrStatusBadge');
-    if (badge) badge.textContent = 'Loading...';
+    setStatusBadgeText('Loading...');
     try {
       const [custResp] = await Promise.all([
         fetch(`${CUST_API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
@@ -1188,9 +1213,13 @@
       custAllRows = Array.isArray(json?.rows) ? json.rows : [];
       populateFilterOptions();
       applyCopyFilter();
-      if (badge) badge.textContent = `${fmtNum(custAllRows.length)} Outlet • ${projectList.length} Project`;
+      if (activeProject && gisBridgeActive) {
+        setStatusBadgeText(`Project Aktif: ${activeProject.project_name} (${fmtNum(activeProject.rows.length)} Outlet)`);
+      } else {
+        setStatusBadgeText(`${fmtNum(custAllRows.length)} Outlet • ${projectList.length} Project`);
+      }
     } catch (err) {
-      if (badge) badge.textContent = 'Gagal memuat';
+      setStatusBadgeText('Gagal memuat');
       if (typeof showToast === 'function') showToast('Gagal memuat Reroute Project: ' + err.message, 'error');
     }
   };

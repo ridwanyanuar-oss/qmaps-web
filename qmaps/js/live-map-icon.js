@@ -2,24 +2,29 @@
 // QMAPS MODULE: 3D ICONS, ROBLOX AVATAR, CONTROLLER & 3-FLOOR WH INTERIOR
 // File: qmaps/js/live-map-icon.js
 // Berisi: Icon Kendaraan 3D, Pintu Mobil, Avatar Roblox 4 Arah + Jump/Climb,
-//         Controller Jalan 360° Smooth (WASD/Panah/Klik), Ghost Menu,
-//         Pintu Gedung WH & Interior 3 Lantai (Gudang Rokok, Ruang Admin,
-//         Ruang Sales, Ruang Meeting, Ruangan Area Manager, Tangga Lt 1-3),
-//         Security/Staf WH, Gedung 3D WH + Parkir, Toko 3D + Plang KPP,
-//         Occlusion, Collision Gedung, dan Sky Overlay (Sunset/Malam)
+//         Controller Jalan 360° Smooth (WASD/Panah/Klik/Scroll Zoom/R-F Sky),
+//         Ghost Menu Transparan, Pintu Gedung WH & Interior 3 Lantai
+//         (Gudang Rokok, Ruang Admin, Ruang Sales, Ruang Meeting,
+//         Ruangan Area Manager, Tangga Lt 1-3), Pagar Keliling & Parkir,
+//         Toko 3D Beratap + Plang KPP, Occlusion, Collision & Sky Dome
 // =========================================================================
 (function () {
   window.__QMAPS_ICONS_LOADED__ = true;
 
+  // Geser BJM sedikit ke barat agar tidak memakan Jalan Raya A. Yani
+  // faceEast: true -> pintu, parkiran & gerbang menghadap timur (Jalan Raya A. Yani)
   window.QMAPS_WAREHOUSE_LOCATIONS = [
-    { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672451 },
-    { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.977721 },
-    { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384557 }
+    { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672050, faceEast: true },
+    { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.977721, faceEast: false },
+    { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384557, faceEast: false }
   ];
 
-  // Dimensi footprint gedung WH (dipakai bersama oleh GeoJSON, occlusion & collision)
-  const WH_HALF_W = 0.00016;
+  // Dimensi footprint gedung utama WH & batas pagar keliling
+  const WH_HALF_W = 0.00014;
   const WH_HALF_H = 0.00012;
+  const LOT_WEST  = 0.00020; // jarak pagar belakang (barat) dari pusat WH
+  const LOT_EAST  = 0.00034; // jarak pagar depan/gerbang (timur) ke arah jalan raya
+  const LOT_NS    = 0.00022; // jarak pagar utara & selatan
   window.QMAPS_WH_HALF_W = WH_HALF_W;
   window.QMAPS_WH_HALF_H = WH_HALF_H;
 
@@ -112,8 +117,8 @@
       .qmaps-ghost-btn:hover { color: #38BDF8; transform: scale(1.09); }
 
       #qmapsSkyDome {
-        position: absolute; left: 0; right: 0; top: 0; height: 46%;
-        pointer-events: none; z-index: 6; opacity: 0; transition: opacity 0.2s linear; overflow: hidden;
+        position: absolute; left: 0; right: 0; top: 0; height: 48%;
+        pointer-events: none; z-index: 6; opacity: 0; transition: opacity 0.18s linear; overflow: hidden;
       }
       .qmaps-sky-cloud { animation: qmapsCloudDrift 14s ease-in-out infinite alternate; }
 
@@ -149,7 +154,7 @@
       .qm-int-stair:hover { transform: scale(1.04); box-shadow: 0 0 16px rgba(250,204,21,0.75); }
       .qm-int-door {
         position: absolute; bottom: -2px; left: 50%; transform: translateX(-50%);
-        width: 84px; height: 22px; background: #0284C7; border: 2px solid #7DD3FC;
+        width: 110px; height: 22px; background: #0284C7; border: 2px solid #7DD3FC;
         border-radius: 6px 6px 0 0; color: #fff; font-size: 9px; font-weight: 900;
         display: flex; align-items: center; justify-content: center; cursor: pointer;
         box-shadow: 0 -4px 14px rgba(56,189,248,0.55); z-index: 5;
@@ -191,7 +196,7 @@
       mapContainer.appendChild(dome);
     }
 
-    const op = Math.max(0, Math.min(1, (pitchDeg - 66) / 14));
+    const op = Math.max(0, Math.min(1, (pitchDeg - 62) / 14));
     dome.style.opacity = op.toFixed(2);
   };
 
@@ -300,7 +305,7 @@
     return { hit: false, type: null, code: null, height: 0 };
   };
 
-  function getNearestWhTo(lng, lat, maxDist = 0.00055) {
+  function getNearestWhTo(lng, lat, maxDist = 0.00065) {
     let best = null, minD = Infinity;
     for (const wh of (window.QMAPS_WAREHOUSE_LOCATIONS || [])) {
       const d = Math.hypot(lng - wh.lng, lat - wh.lat);
@@ -344,7 +349,7 @@
     open: false,
     whCode: 'BJM',
     floor: 1,
-    x: 420, y: 405, // posisi avatar di dalam ruangan (koordinat 840x460)
+    x: 390, y: 408,
     dir: 'back',
     isWalking: false,
     targetX: null, targetY: null,
@@ -356,10 +361,8 @@
   function getFloorSceneHtml(floor) {
     if (floor === 1) {
       return `
-        <!-- LANTAI 1: GUDANG ROKOK, LOBI & RUANG ADMIN -->
         <div class="qm-int-room" style="left:16px;top:16px;width:460px;height:310px;background:#334155;">
           <div class="qm-int-room-label">📦 GUDANG ROKOK (STOK PALET &amp; KARDUS)</div>
-          <!-- Rak Palet Rokok -->
           ${[56, 136, 216].map((top, ri) => `
             <div style="position:absolute;left:24px;top:${top}px;width:300px;height:44px;background:#78350F;border:2px solid #451A03;border-radius:4px;display:flex;align-items:center;gap:6px;padding:0 6px;">
               ${[0,1,2,3,4,5].map(ci => `
@@ -367,11 +370,9 @@
                   BOX
                 </div>`).join('')}
             </div>`).join('')}
-          <!-- Forklift Mini -->
           <div style="position:absolute;right:34px;bottom:24px;width:54px;height:66px;background:#FACC15;border:2px solid #854D0E;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:7px;font-weight:900;color:#422006;">
             <span>🚜</span><span>FORKLIFT</span>
           </div>
-          <!-- Meja Cek Stok -->
           <div style="position:absolute;right:26px;top:60px;width:74px;height:42px;background:#94A3B8;border:2px solid #1E293B;border-radius:4px;font-size:7px;font-weight:800;color:#0F172A;display:flex;align-items:center;justify-content:center;text-align:center;">
             CHECKER<br>STOK
           </div>
@@ -379,7 +380,6 @@
 
         <div class="qm-int-room" style="right:16px;top:16px;width:230px;height:310px;background:#E2E8F0;">
           <div class="qm-int-room-label">🗂️ RUANG ADMIN</div>
-          <!-- Meja Admin + Komputer -->
           <div style="position:absolute;left:22px;top:62px;width:110px;height:48px;background:#CBD5E1;border:2px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:space-around;">
             <div style="width:26px;height:18px;background:#0F172A;border:2px solid #38BDF8;border-radius:2px;"></div>
             <div style="width:26px;height:18px;background:#0F172A;border:2px solid #38BDF8;border-radius:2px;"></div>
@@ -387,20 +387,17 @@
           <div style="position:absolute;left:22px;top:148px;width:110px;height:48px;background:#CBD5E1;border:2px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:7.5px;font-weight:800;color:#1E293B;">
             🖨️ PRINTER &amp; FAKTUR
           </div>
-          <!-- Lemari Arsip -->
           <div style="position:absolute;right:14px;top:60px;width:46px;height:170px;background:#475569;border:2px solid #1E293B;border-radius:4px;display:flex;flex-direction:column;justify-content:space-around;align-items:center;color:#E2E8F0;font-size:7px;font-weight:900;">
             <span>ARSIP</span><span>DOC</span><span>INV</span>
           </div>
         </div>
 
-        <!-- Area Lobi Bawah & Pintu Keluar -->
         <div style="position:absolute;left:16px;right:126px;bottom:14px;height:106px;background:repeating-conic-gradient(#CBD5E1 0% 25%,#E2E8F0 0% 50%) 50% / 28px 28px;border:2px solid #64748B;border-radius:6px;">
           <div style="position:absolute;left:14px;top:10px;padding:2px 8px;border-radius:6px;background:rgba(15,23,42,0.82);color:#fff;font-size:8.5px;font-weight:900;">🏢 LOBI &amp; RESEPSIONIS (LT 1)</div>
           <div style="position:absolute;left:24px;bottom:20px;width:110px;height:36px;background:#0F172A;border:2px solid #38BDF8;border-radius:6px;color:#38BDF8;font-size:8px;font-weight:900;display:flex;align-items:center;justify-content:center;">RESEPSIONIS</div>
           <div class="qm-int-door" onclick="window.closeWhBuildingInterior()">🚪 KELUAR KE PARKIRAN</div>
         </div>
 
-        <!-- Tangga Naik ke Lantai 2 -->
         <div class="qm-int-stair" onclick="window.switchWhFloor(2)" style="right:16px;bottom:14px;width:96px;height:106px;" title="Naik ke Lantai 2">
           <div style="background:rgba(15,23,42,0.9);color:#FDE047;padding:4px 7px;border-radius:6px;font-size:8.5px;font-weight:900;border:1px solid #FACC15;">
             ⬆ NAIK<br>LANTAI 2
@@ -410,14 +407,11 @@
 
     if (floor === 2) {
       return `
-        <!-- LANTAI 2: RUANG SALES & RUANG MEETING -->
         <div class="qm-int-room" style="left:16px;top:16px;width:390px;height:330px;background:#E0F2FE;">
           <div class="qm-int-room-label">💼 RUANG SALES (TIM SR &amp; TARGET)</div>
-          <!-- Papan Target Dinding -->
           <div style="position:absolute;left:18px;top:38px;width:190px;height:34px;background:#0F172A;border:2px solid #0284C7;border-radius:4px;color:#38BDF8;font-size:8px;font-weight:900;display:flex;align-items:center;justify-content:center;">
             📊 TARGET &amp; MONITORING SALES
           </div>
-          <!-- Meja Kubikel Sales -->
           ${[[24, 96], [190, 96], [24, 206], [190, 206]].map(([l, t], i) => `
             <div style="position:absolute;left:${l}px;top:${t}px;width:136px;height:66px;background:#FFFFFF;border:2px solid #0284C7;border-radius:6px;display:flex;align-items:center;justify-content:space-around;">
               <div style="width:30px;height:20px;background:#0F172A;border:2px solid #38BDF8;border-radius:2px;"></div>
@@ -428,21 +422,17 @@
 
         <div class="qm-int-room" style="right:16px;top:16px;width:402px;height:330px;background:#F1F5F9;">
           <div class="qm-int-room-label">🤝 RUANG MEETING</div>
-          <!-- Layar Presentasi -->
           <div style="position:absolute;left:50%;top:38px;transform:translateX(-50%);width:220px;height:26px;background:#0F172A;border:2px solid #64748B;border-radius:4px;color:#FDE047;font-size:8px;font-weight:900;display:flex;align-items:center;justify-content:center;">
             📽️ LAYAR PRESENTASI &amp; KPI
           </div>
-          <!-- Meja Konferensi Panjang -->
           <div style="position:absolute;left:50%;top:116px;transform:translateX(-50%);width:236px;height:124px;background:#78350F;border:3px solid #451A03;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#FDE68A;font-size:9px;font-weight:900;box-shadow:0 8px 18px rgba(0,0,0,0.28);">
             MEJA MEETING
           </div>
-          <!-- Kursi Meeting -->
           ${[96, 150, 204, 258].map(x => `
             <div style="position:absolute;left:${x}px;top:92px;width:24px;height:18px;background:#1E293B;border-radius:5px;"></div>
             <div style="position:absolute;left:${x}px;top:248px;width:24px;height:18px;background:#1E293B;border-radius:5px;"></div>`).join('')}
         </div>
 
-        <!-- Koridor & Tangga Turun Lt 1 / Naik Lt 3 -->
         <div style="position:absolute;left:16px;right:232px;bottom:14px;height:86px;background:#CBD5E1;border:2px solid #64748B;border-radius:6px;display:flex;align-items:center;padding-left:16px;color:#0F172A;font-size:9.5px;font-weight:900;">
           KORIDOR LANTAI 2 — Pilih tangga di sebelah kanan untuk berpindah lantai
         </div>
@@ -458,28 +448,21 @@
         </div>`;
     }
 
-    // LANTAI 3: RUANGAN AREA MANAGER
     const userName = getAppState().currentUser?.name || 'AREA MANAGER';
     return `
       <div class="qm-int-room" style="left:16px;top:16px;right:16px;height:330px;background:linear-gradient(135deg,#1E293B 0%,#334155 55%,#1E293B 100%);border-color:#FACC15;">
         <div class="qm-int-room-label" style="border-color:#FACC15;color:#FDE047;">👑 RUANGAN AREA MANAGER — ${userName}</div>
-        <!-- Jendela Kaca Panorama Atas -->
         <div style="position:absolute;left:18px;right:18px;top:36px;height:28px;background:linear-gradient(90deg,#0284C7,#38BDF8,#F97316);border:2px solid #7DD3FC;border-radius:4px;opacity:0.85;display:flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-weight:900;letter-spacing:1.2px;">
           JENDELA PANORAMA KOTA
         </div>
-        <!-- Karpet Eksekutif -->
         <div style="position:absolute;left:50%;top:102px;transform:translateX(-50%);width:420px;height:186px;background:rgba(15,23,42,0.58);border:2px solid rgba(250,204,21,0.45);border-radius:12px;"></div>
-        <!-- Meja Eksekutif Besar -->
         <div style="position:absolute;left:50%;top:118px;transform:translateX(-50%);width:220px;height:82px;background:linear-gradient(180deg,#78350F,#451A03);border:2.5px solid #FACC15;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#FEF08A;font-size:8.5px;font-weight:900;box-shadow:0 8px 20px rgba(0,0,0,0.45);">
           <span>💻 MEJA EKSEKUTIF</span>
           <span style="font-size:7px;color:#FDE68A;">${userName}</span>
         </div>
-        <!-- Kursi Kulit Manager -->
         <div style="position:absolute;left:50%;top:80px;transform:translateX(-50%);width:46px;height:30px;background:#0F172A;border:2px solid #FACC15;border-radius:8px;"></div>
-        <!-- Sofa Tamu di Kiri -->
         <div style="position:absolute;left:42px;top:156px;width:128px;height:44px;background:#0F172A;border:2px solid #64748B;border-radius:8px;color:#CBD5E1;font-size:7.5px;font-weight:800;display:flex;align-items:center;justify-content:center;">SOFA TAMU</div>
         <div style="position:absolute;left:64px;top:210px;width:84px;height:38px;background:#475569;border:2px solid #94A3B8;border-radius:6px;color:#fff;font-size:7px;font-weight:800;display:flex;align-items:center;justify-content:center;">MEJA KOPI</div>
-        <!-- Dashboard Monitoring Kanan -->
         <div style="position:absolute;right:42px;top:128px;width:146px;height:112px;background:#020617;border:2px solid #38BDF8;border-radius:8px;padding:8px;color:#38BDF8;font-size:7.5px;font-weight:800;line-height:1.5;">
           <div style="color:#FDE047;border-bottom:1px solid #1E293B;padding-bottom:3px;margin-bottom:4px;">📡 WALL KPI &amp; MAP</div>
           <div>• WH Aktif: ${interiorState.whCode}</div>
@@ -488,7 +471,6 @@
         </div>
       </div>
 
-      <!-- Koridor & Tangga Turun Lt 2 -->
       <div style="position:absolute;left:16px;right:126px;bottom:14px;height:86px;background:#1E293B;border:2px solid #64748B;border-radius:6px;display:flex;align-items:center;padding-left:16px;color:#FDE047;font-size:9.5px;font-weight:900;">
         👑 LANTAI 3 (EXECUTIVE SUITE) — Klik lantai atau pakai WASD / Panah untuk berkeliling
       </div>
@@ -591,7 +573,7 @@
   window.switchWhFloor = function (floorNum) {
     interiorState.floor = Math.max(1, Math.min(3, Number(floorNum) || 1));
     interiorState.targetX = null; interiorState.targetY = null;
-    interiorState.x = 690; interiorState.y = 395; // muncul di dekat tangga
+    interiorState.x = 690; interiorState.y = 395;
     renderInteriorStage();
   };
 
@@ -600,7 +582,7 @@
     window.closeQmapsGhostMenu();
     interiorState.whCode = whCode;
     interiorState.floor = 1;
-    interiorState.x = 390; interiorState.y = 408; // muncul tepat di dalam pintu utama Lt 1
+    interiorState.x = 390; interiorState.y = 408;
     interiorState.dir = 'back';
     interiorState.targetX = null; interiorState.targetY = null;
     interiorState.keys = {};
@@ -669,6 +651,7 @@
     heading: 0,
     camBearing: 0,
     camPitch: 62,
+    camZoom: 19.0,
     lookPitch: 0,
     jumpHeight: 0,
     jumpVel: 0,
@@ -796,10 +779,19 @@
       const dy = e.clientY - walkState.lastPointerY;
       walkState.lastPointerX = e.clientX; walkState.lastPointerY = e.clientY;
       walkState.camBearing = (walkState.camBearing + dx * 0.22 + 360) % 360;
-      walkState.camPitch = Math.max(38, Math.min(82, walkState.camPitch - dy * 0.22));
+      walkState.camPitch = Math.max(38, Math.min(84, walkState.camPitch - dy * 0.22));
     });
 
     window.addEventListener('pointerup', () => { walkState.isDraggingCam = false; });
+
+    // Scroll mouse -> zoom in / zoom out halus saat mode jalan kaki
+    container.addEventListener('wheel', (e) => {
+      if (!walkState.active || interiorState.open) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const delta = e.deltaY > 0 ? -0.35 : 0.35;
+      walkState.camZoom = Math.max(15.5, Math.min(21.5, walkState.camZoom + delta));
+    }, { passive: false });
 
     glMap.on('click', (e) => {
       if (!walkState.active || walkState.returningToCar || interiorState.open) return;
@@ -833,6 +825,12 @@
       const k = walkState.keys;
       const yawInput = (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0);
       if (yawInput !== 0) walkState.camBearing = (walkState.camBearing + yawInput * 95 * dt + 360) % 360;
+
+      // Mendongak lihat langit (R) / menunduk ke jalan (F)
+      const pitchInput = (k.KeyR ? 1 : 0) - (k.KeyF ? 1 : 0);
+      if (pitchInput !== 0) {
+        walkState.camPitch = Math.max(38, Math.min(84, walkState.camPitch + pitchInput * 42 * dt));
+      }
 
       const fwd = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
       const str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
@@ -892,7 +890,12 @@
       walkState.isWalking = moving;
       if (walkState.playerMarker) walkState.playerMarker.setLngLat([walkState.lng, walkState.lat]);
 
-      glMap.jumpTo({ center: [walkState.lng, walkState.lat], bearing: walkState.camBearing, pitch: walkState.camPitch, zoom: 19.0 });
+      glMap.jumpTo({
+        center: [walkState.lng, walkState.lat],
+        bearing: walkState.camBearing,
+        pitch: walkState.camPitch,
+        zoom: walkState.camZoom
+      });
       window.updateQmapsSkyDome(document.getElementById('mapContainerBox'), walkState.camPitch);
       window.refreshWalkAvatarSprite(false);
       window.__refreshQmapsOcclusion?.();
@@ -913,12 +916,13 @@
     if (next) {
       if (window.__QMAPS_HELI_STATE__?.active) window.toggleHelicopterPilotMode?.(false);
       const ref = window.__getQmapsVehicleRef?.();
-      const carLL = ref?.marker ? ref.marker.getLngLat() : { lng: st.lng || 114.672451, lat: st.lat || -3.410722 };
+      const carLL = ref?.marker ? ref.marker.getLngLat() : { lng: st.lng || 114.672270, lat: st.lat || -3.410452 };
       walkState.carLat = carLL.lat; walkState.carLng = carLL.lng;
       walkState.lat = carLL.lat; walkState.lng = carLL.lng - 0.000055;
       walkState.heading = glMap.getBearing() || 0;
       walkState.camBearing = walkState.heading;
       walkState.camPitch = 62;
+      walkState.camZoom = Math.max(17.5, Math.min(20.5, glMap.getZoom() || 19.0));
       walkState.jumpHeight = 0; walkState.jumpVel = 0;
       walkState.isGrounded = true; walkState.isClimbing = false; walkState.isWalking = false;
       walkState.returningToCar = false;
@@ -991,7 +995,7 @@
   });
 
   // =======================================================================
-  // 7. SVG PINTU MOBIL, KRU ROBLOX (KLIK -> BUKA PINTU WH) & KENDARAAN 3D
+  // 7. SVG PINTU MOBIL, KRU ROBLOX & KENDARAAN 3D
   // =======================================================================
   window.getParkedCarWithDoorSvg = function (w = 50, h = 58, isDoorOpen = false, isPolice = true) {
     const bodyColor = isPolice ? '#1E293B' : '#F1F5F9';
@@ -1024,7 +1028,7 @@
   window.getRedVan3DSvg = (w = 36, h = 42) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;" xmlns="http://www.w3.org/2000/svg"><path d="M22 52 Q24 22 36 18 L74 18 Q86 22 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z" fill="#DC2626" stroke="#7F1D1D" stroke-width="2"/><text x="55" y="72" text-anchor="middle" fill="#FEE2E2" font-family="system-ui,sans-serif" font-weight="900" font-size="14">OFF</text></svg>`;
 
   // =======================================================================
-  // 8. GEOMETRI, BADGE KPP, PARKIR AMAN & GEOJSON GEDUNG 3D (DENGAN PINTU)
+  // 8. GEOMETRI, BADGE KPP, PARKIR AMAN & GEOJSON GEDUNG 3D + PAGAR KELILING
   // =======================================================================
   window.qmapsRectPoly = (lng, lat, halfW, halfH) => [[[lng - halfW, lat - halfH], [lng + halfW, lat - halfH], [lng + halfW, lat + halfH], [lng - halfW, lat + halfH], [lng - halfW, lat - halfH]]];
 
@@ -1037,12 +1041,32 @@
 
   window.resolveSafeParkingCoord = function (lng, lat, seedStr = '', slotIndex = -1) {
     for (const wh of (window.QMAPS_WAREHOUSE_LOCATIONS || [])) {
-      if (Math.abs(lng - wh.lng) < 0.00026 && Math.abs(lat - wh.lat) < 0.00022) {
-        let hash = 0; const s = String(seedStr || 'CAR');
+      const inLot = wh.faceEast
+        ? (lng >= wh.lng - LOT_WEST && lng <= wh.lng + LOT_EAST + 0.00020 && Math.abs(lat - wh.lat) <= LOT_NS + 0.00010)
+        : (Math.abs(lng - wh.lng) < 0.00028 && Math.abs(lat - wh.lat) < 0.00026);
+
+      if (inLot) {
+        let hash = 0;
+        const s = String(seedStr || 'CAR');
         for (let k = 0; k < s.length; k++) hash = ((hash << 5) - hash) + s.charCodeAt(k);
         const idx = slotIndex >= 0 ? slotIndex : (Math.abs(hash) % 5);
-        const offsets = [-0.00018, -0.00009, 0.00009, 0.00018, 0.0000];
-        return { lng: wh.lng + offsets[idx % offsets.length], lat: wh.lat - 0.00027, isParked: true, whCode: wh.code };
+
+        if (wh.faceEast) {
+          const latOffsets = [-0.00014, -0.00007, 0.0, 0.00007, 0.00014];
+          return {
+            lng: wh.lng + 0.00022,
+            lat: wh.lat + latOffsets[idx % latOffsets.length],
+            isParked: true,
+            whCode: wh.code
+          };
+        }
+        const lngOffsets = [-0.00016, -0.00008, 0.00008, 0.00016, 0.0];
+        return {
+          lng: wh.lng + lngOffsets[idx % lngOffsets.length],
+          lat: wh.lat - 0.00025,
+          isParked: true,
+          whCode: wh.code
+        };
       }
     }
     return { lng, lat, isParked: false, whCode: null };
@@ -1093,24 +1117,73 @@
 
   window.buildWh3DBuildingsGeoJson = function () {
     const features = [], rp = window.qmapsRectPoly;
+    const addBox = (cx, cy, hw, hh, color, base, height, props) => {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rp(cx, cy, hw, hh) },
+        properties: { ...props, color, base, height }
+      });
+    };
+
     window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
-      const lng = wh.lng, lat = wh.lat, props = { code: wh.code, name: wh.name, lat, lng };
-      // Plaza & area parkir luar
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00024, 0.00019) }, properties: { ...props, color: '#E2E8F0', base: 0, height: 0.7 } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat - 0.00027, 0.00025, 0.00009) }, properties: { ...props, color: '#475569', base: 0, height: 0.35 } });
-      [-0.000135, -0.000045, 0.000045, 0.000135].forEach(dx => features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng + dx, lat - 0.00027, 0.000005, 0.000075) }, properties: { ...props, color: '#FFFFFF', base: 0.35, height: 0.48 } }));
-      // Lantai 1-3 Gedung WH
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W, WH_HALF_H) }, properties: { ...props, color: '#F8FAFC', base: 0.7, height: 8 } });
-      // Pintu Utama Kaca Biru di fasad selatan (depan area parkir)
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat - WH_HALF_H - 0.000006, 0.000038, 0.000008) }, properties: { ...props, color: '#0284C7', base: 0.7, height: 5.8 } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat - WH_HALF_H - 0.000014, 0.000046, 0.000014) }, properties: { ...props, color: '#0F172A', base: 5.8, height: 6.5 } });
-      // Garis & lantai 2-3
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W + 0.000005, WH_HALF_H + 0.000005) }, properties: { ...props, color: '#0284C7', base: 8, height: 10.5 } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W - 0.000005, WH_HALF_H - 0.000005) }, properties: { ...props, color: '#F1F5F9', base: 10.5, height: 18 } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W, WH_HALF_H) }, properties: { ...props, color: '#38BDF8', base: 18, height: 20.5 } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001) }, properties: { ...props, color: '#E2E8F0', base: 20.5, height: 28 } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W, WH_HALF_H) }, properties: { ...props, color: '#0F172A', base: 28, height: 30.5 } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00006, 0.00005) }, properties: { ...props, color: '#334155', base: 30.5, height: 35 } });
+      const lng = wh.lng, lat = wh.lat;
+      const props = { code: wh.code, name: wh.name, lat, lng };
+
+      if (wh.faceEast) {
+        const lotMidX = lng + (LOT_EAST - LOT_WEST) / 2;
+        const lotHalfW = (LOT_EAST + LOT_WEST) / 2;
+        addBox(lotMidX, lat, lotHalfW, LOT_NS, '#E2E8F0', 0, 0.45, props);
+
+        // Aspal area parkir luas di sisi TIMUR (menghadap Jalan Raya A. Yani)
+        addBox(lng + 0.00023, lat, 0.000095, LOT_NS - 0.000015, '#475569', 0.45, 0.65, props);
+        [-0.000175, -0.000105, -0.000035, 0.000035, 0.000105, 0.000175].forEach(dy => {
+          addBox(lng + 0.00023, lat + dy, 0.000078, 0.000004, '#FFFFFF', 0.65, 0.78, props);
+        });
+
+        // Pagar keliling (Tembok bawah abu-abu + kisi atas gelap)
+        const fT = 0.000009;
+        addBox(lotMidX, lat + LOT_NS, lotHalfW, fT, '#CBD5E1', 0.45, 2.8, props);
+        addBox(lotMidX, lat + LOT_NS, lotHalfW, fT, '#1E293B', 2.8, 3.6, props);
+        addBox(lotMidX, lat - LOT_NS, lotHalfW, fT, '#CBD5E1', 0.45, 2.8, props);
+        addBox(lotMidX, lat - LOT_NS, lotHalfW, fT, '#1E293B', 2.8, 3.6, props);
+        addBox(lng - LOT_WEST, lat, fT, LOT_NS, '#CBD5E1', 0.45, 2.8, props);
+        addBox(lng - LOT_WEST, lat, fT, LOT_NS, '#1E293B', 2.8, 3.6, props);
+
+        // Pagar timur dengan bukaan Gerbang Utama di tengah
+        const gateHalf = 0.000075;
+        const wingH = (LOT_NS - gateHalf) / 2;
+        addBox(lng + LOT_EAST, lat + gateHalf + wingH, fT, wingH, '#CBD5E1', 0.45, 2.8, props);
+        addBox(lng + LOT_EAST, lat + gateHalf + wingH, fT, wingH, '#1E293B', 2.8, 3.6, props);
+        addBox(lng + LOT_EAST, lat - gateHalf - wingH, fT, wingH, '#CBD5E1', 0.45, 2.8, props);
+        addBox(lng + LOT_EAST, lat - gateHalf - wingH, fT, wingH, '#1E293B', 2.8, 3.6, props);
+        addBox(lng + LOT_EAST, lat + gateHalf, 0.000018, 0.000018, '#0F172A', 0.45, 4.8, props);
+        addBox(lng + LOT_EAST, lat - gateHalf, 0.000018, 0.000018, '#0F172A', 0.45, 4.8, props);
+
+        // Gedung WH 3 Lantai (sisi barat halaman) dengan pintu kaca menghadap TIMUR
+        addBox(lng, lat, WH_HALF_W, WH_HALF_H, '#F8FAFC', 0.65, 8, props);
+        addBox(lng + WH_HALF_W + 0.000006, lat, 0.000008, 0.000042, '#0284C7', 0.65, 5.8, props);
+        addBox(lng + WH_HALF_W + 0.000018, lat, 0.000018, 0.000050, '#0F172A', 5.8, 6.5, props);
+        addBox(lng, lat, WH_HALF_W + 0.000005, WH_HALF_H + 0.000005, '#0284C7', 8, 10.5, props);
+        addBox(lng, lat, WH_HALF_W - 0.000005, WH_HALF_H - 0.000005, '#F1F5F9', 10.5, 18, props);
+        addBox(lng, lat, WH_HALF_W, WH_HALF_H, '#38BDF8', 18, 20.5, props);
+        addBox(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001, '#E2E8F0', 20.5, 28, props);
+        addBox(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, props);
+        addBox(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, props);
+      } else {
+        // Fallback BTL / HLS (menghadap selatan)
+        addBox(lng, lat, 0.00024, 0.00019, '#E2E8F0', 0, 0.7, props);
+        addBox(lng, lat - 0.00027, 0.00025, 0.00009, '#475569', 0, 0.35, props);
+        [-0.000135, -0.000045, 0.000045, 0.000135].forEach(dx => addBox(lng + dx, lat - 0.00027, 0.000005, 0.000075, '#FFFFFF', 0.35, 0.48, props));
+        addBox(lng, lat, WH_HALF_W, WH_HALF_H, '#F8FAFC', 0.7, 8, props);
+        addBox(lng, lat - WH_HALF_H - 0.000006, 0.000038, 0.000008, '#0284C7', 0.7, 5.8, props);
+        addBox(lng, lat - WH_HALF_H - 0.000014, 0.000046, 0.000014, '#0F172A', 5.8, 6.5, props);
+        addBox(lng, lat, WH_HALF_W + 0.000005, WH_HALF_H + 0.000005, '#0284C7', 8, 10.5, props);
+        addBox(lng, lat, WH_HALF_W - 0.000005, WH_HALF_H - 0.000005, '#F1F5F9', 10.5, 18, props);
+        addBox(lng, lat, WH_HALF_W, WH_HALF_H, '#38BDF8', 18, 20.5, props);
+        addBox(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001, '#E2E8F0', 20.5, 28, props);
+        addBox(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, props);
+        addBox(lng, lat, 0.00006, 0.00005, '#334155', 30.5, 35, props);
+      }
     });
     return { type: 'FeatureCollection', features };
   };

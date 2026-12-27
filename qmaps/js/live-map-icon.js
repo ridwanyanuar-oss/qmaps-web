@@ -2,7 +2,7 @@
 // QMAPS MODULE: 3D ICONS, ROBLOX CREW ANIMATIONS & 3D BUILDINGS
 // File: qmaps/js/live-map-icon.js
 // Berisi: Icon Kendaraan 3D, Animasi Security/Staf Roblox-Style,
-//         Gedung Kantor WH 3 Lantai, Toko 3D Beratap + Plang KPP
+//         Gedung Kantor WH 3 Lantai + Area Parkir, Toko 3D Beratap + Plang KPP
 // (Helipad dikelola di live-map-game.js)
 // =========================================================================
 (function () {
@@ -27,18 +27,27 @@
         transform: scale(var(--qmaps-zoom-scale, 1));
         transform-origin: bottom center;
         will-change: transform;
-        transition: transform 0.12s linear;
+        transition: transform 0.08s linear;
       }
+      .qmaps-crew-scalable {
+        transform: scale(var(--qmaps-crew-scale, 1));
+        transform-origin: bottom center;
+        will-change: transform;
+        transition: transform 0.08s linear;
+      }
+      /* Mode zoom jauh: sembunyikan detail kru, ganti ikon mobil ke node dot agar coverage tetap jelas */
       #gojekLiveMap.qmaps-zoom-far .qmaps-wh-staff-detail { display: none !important; }
       #gojekLiveMap.qmaps-zoom-very-far .qmaps-veh-label,
       #gojekLiveMap.qmaps-zoom-very-far .qmaps-sr-label { display: none !important; }
       #gojekLiveMap.qmaps-zoom-far .qmaps-veh-node-dot { display: block !important; }
       #gojekLiveMap.qmaps-zoom-far .qmaps-veh-svg-wrap { display: none !important; }
+      #gojekLiveMap.qmaps-zoom-far .qmaps-sr-node-dot { display: block !important; }
+      #gojekLiveMap.qmaps-zoom-far .qmaps-sr-svg-wrap { display: none !important; }
 
       @keyframes qmapsSecurityPatrol {
         0%, 100% { transform: translateX(0); }
-        25% { transform: translateX(-7px); }
-        75% { transform: translateX(9px); }
+        25% { transform: translateX(-6px); }
+        75% { transform: translateX(8px); }
       }
       @keyframes qmapsGuardWave {
         0%, 100% { transform: rotate(0deg); }
@@ -46,7 +55,7 @@
       }
       @keyframes qmapsStaffWalk {
         0%, 100% { transform: translateX(0); }
-        50% { transform: translateX(12px); }
+        50% { transform: translateX(10px); }
       }
 
       .qmaps-security-patrol { animation: qmapsSecurityPatrol 6.4s ease-in-out infinite; }
@@ -61,38 +70,38 @@
   // =======================================================================
   window.getWhPlazaCrewSvg = function () {
     return `
-      <svg viewBox="0 0 74 44" width="60" height="36" style="width:60px;height:36px;display:block;overflow:visible;filter:drop-shadow(0 3px 3px rgba(2,6,23,0.38));" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="0 0 84 48" width="76" height="44" style="width:76px;height:44px;display:block;overflow:visible;filter:drop-shadow(0 3px 3px rgba(2,6,23,0.4));" xmlns="http://www.w3.org/2000/svg">
         <!-- Karyawan Blocky di kiri -->
         <g class="qmaps-staff-walk">
-          <ellipse cx="14" cy="39" rx="5" ry="1.8" fill="#020617" opacity="0.32"/>
-          <rect x="11" y="30" width="2.8" height="8" rx="0.5" fill="#334155"/>
-          <rect x="14.2" y="30" width="2.8" height="8" rx="0.5" fill="#334155"/>
-          <rect x="9.8" y="21" width="8.4" height="9.2" rx="1" fill="#0284C7" stroke="#0C4A6E" stroke-width="0.7"/>
-          <rect x="11" y="14.5" width="6" height="6" rx="1" fill="#FDE68A" stroke="#78350F" stroke-width="0.6"/>
+          <ellipse cx="16" cy="43" rx="5.5" ry="2" fill="#020617" opacity="0.32"/>
+          <rect x="12.5" y="33" width="3.2" height="9" rx="0.6" fill="#334155"/>
+          <rect x="16.3" y="33" width="3.2" height="9" rx="0.6" fill="#334155"/>
+          <rect x="11" y="22.5" width="10" height="10.8" rx="1.1" fill="#0284C7" stroke="#0C4A6E" stroke-width="0.8"/>
+          <rect x="12.4" y="14.5" width="7.2" height="7.2" rx="1.1" fill="#FDE68A" stroke="#78350F" stroke-width="0.7"/>
         </g>
 
         <!-- Pos Jaga Mini -->
-        <rect x="53" y="20" width="15" height="20" rx="1.2" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
-        <rect x="55.5" y="22.5" width="10" height="7.5" rx="0.6" fill="#FEF08A"/>
-        <rect x="50.5" y="17.5" width="20" height="3.2" rx="0.6" fill="#0284C7"/>
+        <rect x="60" y="21" width="17" height="23" rx="1.4" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
+        <rect x="63" y="24" width="11" height="8.5" rx="0.7" fill="#FEF08A"/>
+        <rect x="57" y="18.5" width="23" height="3.5" rx="0.7" fill="#0284C7"/>
 
         <!-- Security Roblox-Style Berpatroli & Melambai -->
         <g class="qmaps-security-patrol">
-          <ellipse cx="36" cy="39.5" rx="6.5" ry="2.2" fill="#020617" opacity="0.38"/>
-          <rect x="31.5" y="30" width="3.8" height="9" rx="0.6" fill="#0F172A"/>
-          <rect x="36.5" y="30" width="3.8" height="9" rx="0.6" fill="#0F172A"/>
-          <rect x="30" y="19.5" width="12" height="11" rx="1.2" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.9"/>
-          <rect x="36.5" y="22.5" width="2.6" height="2.6" rx="0.4" fill="#FACC15"/>
-          <rect x="30" y="28.5" width="12" height="1.8" fill="#0F172A"/>
-          <rect x="26.2" y="20" width="3.4" height="8.5" rx="0.7" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.7"/>
-          <rect x="42.4" y="20" width="3.4" height="8.5" rx="0.7" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.7" class="qmaps-guard-arm"/>
-          <rect x="31.5" y="11" width="9" height="8.2" rx="1.2" fill="#FDE68A" stroke="#78350F" stroke-width="0.7"/>
-          <circle cx="34.2" cy="14.5" r="0.9" fill="#0F172A"/>
-          <circle cx="37.8" cy="14.5" r="0.9" fill="#0F172A"/>
-          <path d="M34 16.8 Q36 18 38 16.8" fill="none" stroke="#78350F" stroke-width="0.8" stroke-linecap="round"/>
-          <rect x="30.2" y="8" width="11.6" height="3.6" rx="0.8" fill="#0F172A"/>
-          <rect x="29" y="10.6" width="14" height="1.4" rx="0.5" fill="#1E3A8A"/>
-          <circle cx="36" cy="9.7" r="1" fill="#FACC15"/>
+          <ellipse cx="40" cy="43.5" rx="7.2" ry="2.4" fill="#020617" opacity="0.38"/>
+          <rect x="35" y="33" width="4.2" height="10" rx="0.7" fill="#0F172A"/>
+          <rect x="40.8" y="33" width="4.2" height="10" rx="0.7" fill="#0F172A"/>
+          <rect x="33.5" y="21" width="13" height="12.2" rx="1.3" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.9"/>
+          <rect x="40.5" y="24.2" width="2.8" height="2.8" rx="0.5" fill="#FACC15"/>
+          <rect x="33.5" y="31.2" width="13" height="2" fill="#0F172A"/>
+          <rect x="29.4" y="21.5" width="3.8" height="9.4" rx="0.8" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.7"/>
+          <rect x="46.8" y="21.5" width="3.8" height="9.4" rx="0.8" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.7" class="qmaps-guard-arm"/>
+          <rect x="35" y="11.5" width="10" height="9.2" rx="1.3" fill="#FDE68A" stroke="#78350F" stroke-width="0.8"/>
+          <circle cx="38" cy="15.5" r="1" fill="#0F172A"/>
+          <circle cx="42" cy="15.5" r="1" fill="#0F172A"/>
+          <path d="M37.8 18.2 Q40 19.6 42.2 18.2" fill="none" stroke="#78350F" stroke-width="0.9" stroke-linecap="round"/>
+          <rect x="33.5" y="8" width="13" height="4" rx="0.9" fill="#0F172A"/>
+          <rect x="32.2" y="11" width="15.6" height="1.6" rx="0.6" fill="#1E3A8A"/>
+          <circle cx="40" cy="9.9" r="1.1" fill="#FACC15"/>
         </g>
       </svg>
     `;
@@ -101,9 +110,9 @@
   // =======================================================================
   // 3. ICON KENDARAAN 3D DI ATAS PETA
   // =======================================================================
-  window.getGoCarVan3DSvg = function (w = 56, h = 64) {
+  window.getGoCarVan3DSvg = function (w = 50, h = 58) {
     return `
-      <svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;filter:drop-shadow(0 8px 8px rgba(2,6,23,0.45));" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;filter:drop-shadow(0 6px 6px rgba(2,6,23,0.42));" xmlns="http://www.w3.org/2000/svg">
         <ellipse cx="55" cy="96" rx="34" ry="12" fill="#020617" opacity="0.32"/>
         <rect x="21" y="72" width="13" height="22" rx="5" fill="#0F172A"/>
         <rect x="76" y="72" width="13" height="22" rx="5" fill="#0F172A"/>
@@ -116,9 +125,9 @@
     `;
   };
 
-  window.getPoliceCar3DSvg = function (w = 54, h = 62) {
+  window.getPoliceCar3DSvg = function (w = 48, h = 56) {
     return `
-      <svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;filter:drop-shadow(0 8px 8px rgba(2,6,23,0.45));" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;filter:drop-shadow(0 6px 6px rgba(2,6,23,0.42));" xmlns="http://www.w3.org/2000/svg">
         <ellipse cx="55" cy="96" rx="34" ry="12" fill="#020617" opacity="0.34"/>
         <path d="M22 52 Q24 24 36 20 L74 20 Q86 24 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z" fill="#F8FAFC" stroke="#1E293B" stroke-width="2"/>
         <rect x="33" y="13" width="44" height="9" rx="4" fill="#0F172A"/>
@@ -130,9 +139,9 @@
     `;
   };
 
-  window.getGoRideMotor3DSvg = function (w = 46, h = 56) {
+  window.getGoRideMotor3DSvg = function (w = 40, h = 48) {
     return `
-      <svg viewBox="0 0 92 110" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;filter:drop-shadow(0 7px 6px rgba(2,6,23,0.42));" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="0 0 92 110" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;filter:drop-shadow(0 6px 5px rgba(2,6,23,0.4));" xmlns="http://www.w3.org/2000/svg">
         <ellipse cx="46" cy="92" rx="20" ry="10" fill="#020617" opacity="0.32"/>
         <rect x="39" y="62" width="14" height="28" rx="6" fill="#0F172A"/>
         <path d="M30 58 Q46 46 62 58 L58 80 L34 80 Z" fill="#0284C7" stroke="#082F49" stroke-width="1.8"/>
@@ -141,7 +150,7 @@
     `;
   };
 
-  window.getRedMotor3DSvg = function (w = 34, h = 42) {
+  window.getRedMotor3DSvg = function (w = 32, h = 38) {
     return `
       <svg viewBox="0 0 92 110" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;" xmlns="http://www.w3.org/2000/svg">
         <circle cx="46" cy="34" r="15" fill="#EF4444" stroke="#7F1D1D" stroke-width="2"/>
@@ -150,7 +159,7 @@
     `;
   };
 
-  window.getRedVan3DSvg = function (w = 38, h = 44) {
+  window.getRedVan3DSvg = function (w = 36, h = 42) {
     return `
       <svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;" xmlns="http://www.w3.org/2000/svg">
         <path d="M22 52 Q24 22 36 18 L74 18 Q86 22 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z" fill="#DC2626" stroke="#7F1D1D" stroke-width="2"/>
@@ -160,7 +169,7 @@
   };
 
   // =======================================================================
-  // 4. GEOMETRI, BADGE KPP & ANTI-TUMPUK BANGUNAN 3D
+  // 4. GEOMETRI, BADGE KPP, PARKIR AMAN & ANTI-TUMPUK BANGUNAN 3D
   // =======================================================================
   window.qmapsRectPoly = function (lng, lat, halfW, halfH) {
     return [[
@@ -180,11 +189,37 @@
     return { lng: lng + Math.cos(angle) * stepDeg, lat: lat + Math.sin(angle) * stepDeg };
   };
 
+  // Parkir otomatis di halaman parkir luar jika koordinat kendaraan terlalu dekat/di dalam gedung WH
+  window.resolveSafeParkingCoord = function (lng, lat, seedStr = '', slotIndex = -1) {
+    const whList = window.QMAPS_WAREHOUSE_LOCATIONS || [];
+    for (let i = 0; i < whList.length; i++) {
+      const wh = whList[i];
+      const dLng = lng - wh.lng;
+      const dLat = lat - wh.lat;
+      // Zona aman di luar footprint gedung utama WH (termasuk sedikit margin)
+      if (Math.abs(dLng) < 0.00026 && Math.abs(dLat) < 0.00022) {
+        let hash = 0;
+        const s = String(seedStr || 'CAR');
+        for (let k = 0; k < s.length; k++) hash = ((hash << 5) - hash) + s.charCodeAt(k);
+        const idx = slotIndex >= 0 ? slotIndex : (Math.abs(hash) % 5);
+        // Deretan slot parkir rapi di halaman depan/luar (selatan courtyard gedung)
+        const offsets = [-0.00018, -0.00009, 0.00009, 0.00018, 0.0000];
+        return {
+          lng: wh.lng + offsets[idx % offsets.length],
+          lat: wh.lat - 0.00027,
+          isParked: true,
+          whCode: wh.code
+        };
+      }
+    }
+    return { lng, lat, isParked: false, whCode: null };
+  };
+
   window.resolveNonOverlappingCoord = function (lng, lat, seedStr, occupied) {
     const whList = window.QMAPS_WAREHOUSE_LOCATIONS || [];
-    const hpList = window.QMAPS_HELIPAD_LOCATIONS || []; // dibaca otomatis dari live-map-game.js
+    const hpList = window.QMAPS_HELIPAD_LOCATIONS || [];
     const isFree = (cLng, cLat) => {
-      for (const w of whList) if (Math.hypot(cLng - w.lng, cLat - w.lat) < 0.00046) return false;
+      for (const w of whList) if (Math.hypot(cLng - w.lng, cLat - w.lat) < 0.00050) return false;
       for (const h of hpList) if (Math.hypot(cLng - h.lng, cLat - h.lat) < 0.00042) return false;
       for (const o of occupied) if (Math.hypot(cLng - o.lng, cLat - o.lat) < 0.00018) return false;
       return true;
@@ -192,7 +227,7 @@
     const cand = window.getFastSideOffsetCoord(lng, lat, seedStr, 0.00014);
     if (isFree(cand.lng, cand.lat)) return cand;
     const angles = [0, 60, 120, 180, 240, 300, 30, 90, 150, 210, 270, 330];
-    for (const r of [0.00024, 0.00038, 0.00054]) {
+    for (const r of [0.00026, 0.00040, 0.00058]) {
       for (const deg of angles) {
         const rad = (deg * Math.PI) / 180;
         const cLng = lng + Math.cos(rad) * r;
@@ -228,7 +263,7 @@
   };
 
   // =======================================================================
-  // 5. GEOJSON GEDUNG 3D (WH 3 LANTAI & OUTLET TOKO BERATAP)
+  // 5. GEOJSON GEDUNG 3D (WH 3 LANTAI + AREA PARKIR & OUTLET TOKO BERATAP)
   // =======================================================================
   window.buildWh3DBuildingsGeoJson = function () {
     const features = [];
@@ -236,8 +271,16 @@
     window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
       const lng = wh.lng, lat = wh.lat;
       const props = { code: wh.code, name: wh.name, lat, lng };
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00024, 0.00019) }, properties: { ...props, color: '#E2E8F0', base: 0,    height: 0.8  } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00016, 0.00012) }, properties: { ...props, color: '#F8FAFC', base: 0.8,  height: 8    } });
+      // Courtyard / halaman gedung
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00024, 0.00019) }, properties: { ...props, color: '#E2E8F0', base: 0,    height: 0.7  } });
+      // Area parkir aspal di depan gedung (luar dinding bangunan)
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat - 0.00027, 0.00025, 0.00009) }, properties: { ...props, color: '#475569', base: 0, height: 0.35 } });
+      // Garis pembatas slot parkir putih
+      [-0.000135, -0.000045, 0.000045, 0.000135].forEach(dx => {
+        features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng + dx, lat - 0.00027, 0.000005, 0.000075) }, properties: { ...props, color: '#FFFFFF', base: 0.35, height: 0.48 } });
+      });
+      // Lantai 1–3 gedung WH
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00016, 0.00012) }, properties: { ...props, color: '#F8FAFC', base: 0.7,  height: 8    } });
       features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.000165, 0.000125) }, properties: { ...props, color: '#0284C7', base: 8,  height: 10.5 } });
       features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.000155, 0.000115) }, properties: { ...props, color: '#F1F5F9', base: 10.5, height: 18 } });
       features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00016, 0.00012) }, properties: { ...props, color: '#38BDF8', base: 18,   height: 20.5 } });
@@ -261,13 +304,23 @@
 
   window.buildOutletsPointGeoJson = function (outlets, subFilter = 'ALL') {
     const features = [];
+    const whList = window.QMAPS_WAREHOUSE_LOCATIONS || [];
     (outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
       const pal = window.resolveOutletPalette(o);
       if (subFilter === 'KPP' && !pal.isKpp) return;
       if (subFilter === 'NON_KPP' && pal.isKpp) return;
       const rawLng = Number(o.lng), rawLat = Number(o.lat);
-      const side = window.getFastSideOffsetCoord(rawLng, rawLat, o.id, 0.00014);
+      let side = window.getFastSideOffsetCoord(rawLng, rawLat, o.id, 0.00014);
+
+      // Pastikan plang/node customer tidak menempel di dinding gedung WH
+      for (const w of whList) {
+        if (Math.hypot(side.lng - w.lng, side.lat - w.lat) < 0.00046) {
+          side = { lng: w.lng - 0.00054, lat: w.lat + 0.00024 };
+          break;
+        }
+      }
+
       const idStr = String(o.id || '').trim(), nameStr = String(o.name || o.company || '-').trim();
       features.push({
         type: 'Feature',

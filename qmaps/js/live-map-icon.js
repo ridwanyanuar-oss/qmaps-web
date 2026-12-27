@@ -796,12 +796,12 @@
     };
     astState.rafId = requestAnimationFrame(tick);
   };
-  // =========================================================================
-  // 2 SECURITY PER WH (DALAM PAGAR, 1 JAGA DEPAN & 1 PATROLI BERGANTIAN)
+// =========================================================================
+  // 2 SECURITY PER WH (LAMBAT REALISTIS, AMAN PAGAR & AUTO-OCCLUSION KAMERA)
   // =========================================================================
   window.getSingleSecurityGuardSvg = (isWaving = true) => `
-    <svg viewBox="0 0 36 44" width="28" height="34" style="width:28px;height:34px;display:block;overflow:visible">
-      <ellipse cx="18" cy="40.5" rx="7.5" ry="2.5" fill="#020617" opacity=".38"/>
+    <svg viewBox="0 0 36 44" width="26" height="32" style="width:26px;height:32px;display:block;overflow:visible">
+      <ellipse cx="18" cy="40.5" rx="7.2" ry="2.3" fill="#020617" opacity=".42"/>
       <rect x="13" y="30" width="4.2" height="10" fill="#0F172A"/>
       <rect x="18.8" y="30" width="4.2" height="10" fill="#0F172A"/>
       <rect x="11.5" y="18" width="13" height="12.2" rx="1.3" fill="#1E3A8A"/>
@@ -829,61 +829,121 @@
     ];
   }
 
+  function geoToLocal(wh, deg, lng, lat) {
+    const rad = (-deg * Math.PI) / 180;
+    const cosA = Math.cos(rad), sinA = Math.sin(rad);
+    const dx = lng - wh.lng, dy = lat - wh.lat;
+    return [dx * cosA + dy * sinA, -dx * sinA + dy * cosA];
+  }
+
+  // Cek apakah posisi security terhalang dinding gedung atau pagar tinggi dari sudut kamera
+  function isGuardOccludedFromCamera(gl, wh, cfg, lng, lat) {
+    if (!gl || gl.getPitch() < 18) return false;
+    const bearingRad = ((gl.getBearing() || 0) * Math.PI) / 180;
+    // Vektor dari kamera menuju target (arah pandang)
+    const lookX = Math.sin(bearingRad);
+    const lookY = Math.cos(bearingRad);
+
+    // Posisi relatif security terhadap pusat gedung WH
+    const dx = lng - wh.lng;
+    const dy = lat - wh.lat;
+    const depth = dx * lookX + dy * lookY; // > 0 artinya di belakang pusat WH
+
+    // 1. Sembunyikan jika berada di balik gedung utama WH
+    const hw = (wh.hw || 0.00014) + 0.000015;
+    const hh = (wh.hh || 0.00012) + 0.000015;
+    const [lx, ly] = geoToLocal(wh, cfg.deg, lng, lat);
+    const nearBackSide = depth > 0.00004;
+    if (nearBackSide) {
+      const pt = gl.project([lng, lat]);
+      const cs = [
+        rotLocalToGeo(wh, cfg.deg, -hw, -hh),
+        rotLocalToGeo(wh, cfg.deg,  hw, -hh),
+        rotLocalToGeo(wh, cfg.deg,  hw,  hh),
+        rotLocalToGeo(wh, cfg.deg, -hw,  hh)
+      ];
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const c of cs) {
+        const p = gl.project(c);
+        if (p.x < x0) x0 = p.x;
+        if (p.x > x1) x1 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (p.y > y1) y1 = p.y;
+      }
+      const extraH = Math.max(18, (gl.getZoom() - 13) * (wh.floors === 1 ? 10 : 18));
+      if (pt.x >= x0 - 4 && pt.x <= x1 + 4 && pt.y >= y0 - extraH && pt.y <= y1 + 4) {
+        return true;
+      }
+    }
+
+    // 2. Redupkan/sembunyikan jika security terlalu dekat sisi dalam pagar yang menghadap kamera
+    if (cfg.fenceBounds && gl.getPitch() >= 38) {
+      const fb = cfg.fenceBounds;
+      const wallMargin = 0.000032;
+      // Putar vektor kamera ke sistem koordinat lokal WH
+      const rad = (-cfg.deg * Math.PI) / 180;
+      const camLocX = -lookX * Math.cos(rad) - lookY * Math.sin(rad);
+      const camLocY =  lookX * Math.sin(rad) - lookY * Math.cos(rad);
+      if (camLocY < -0.35 && ly < fb.minY + wallMargin) return true; // tertutup pagar selatan
+      if (camLocY >  0.35 && ly > fb.maxY - wallMargin) return true; // tertutup pagar utara
+      if (camLocX < -0.35 && lx < fb.minX + wallMargin) return true; // tertutup pagar barat
+      if (camLocX >  0.35 && lx > fb.maxX - wallMargin) return true; // tertutup pagar timur
+    }
+
+    return false;
+  }
+
   function getWhSecurityConfig(wh) {
     if (wh.code === 'BJM') {
-      // Ikut rotasi BJM_ROT_DEG (-33°) — semua titik tepat di dalam pagar
       return {
         deg: BJM_ROT_DEG,
-        post: [0.000285, 0.000095], // dekat pos security & gerbang timur
+        // Rute longgar di tengah halaman/parkiran (aman dari pagar & dinding)
+        post: [0.000245, 0.000085],
+        fenceBounds: { minX: -0.00020, maxX: 0.00036, minY: -0.00022, maxY: 0.00022 },
         route: [
-          [0.000285, 0.000095],
-          [0.000160, 0.000150],
-          [-0.000165, 0.000150],
-          [-0.000165, -0.000155],
-          [0.000160, -0.000155],
-          [0.000285, -0.000130],
-          [0.000285, 0.000095]
+          [0.000245,  0.000085],
+          [0.000180,  0.000140],
+          [0.000180, -0.000140],
+          [0.000245, -0.000130],
+          [0.000245,  0.000085]
         ]
       };
     }
     if (wh.code === 'BTL') {
-      // Ikut rotasi BTL_ROT_DEG (77°) — semua titik tepat di dalam pagar
       return {
         deg: BTL_ROT_DEG,
-        post: [0.000050, -0.000175], // depan gerbang selatan parkiran
+        post: [0.000050, -0.000145],
+        fenceBounds: { minX: -0.00024, maxX: 0.00022, minY: -0.00022, maxY: 0.00021 },
         route: [
-          [0.000050, -0.000175],
-          [0.000180, -0.000165],
-          [0.000180, 0.000155],
-          [-0.000190, 0.000155],
-          [-0.000190, -0.000165],
-          [0.000050, -0.000175]
+          [ 0.000050, -0.000145],
+          [ 0.000150, -0.000145],
+          [ 0.000150,  0.000115],
+          [-0.000150,  0.000115],
+          [-0.000150, -0.000145],
+          [ 0.000050, -0.000145]
         ]
       };
     }
-    // HLS (rotasi 0°) — pos jaga di sudut tenggara, patroli keliling gedung & koridor parkir
+    // HLS: tetap di tengah koridor parkiran selatan & halaman timur (aman dari dinding/pagar)
     return {
       deg: 0,
-      post: [0.000155, -0.000145],
+      post: [0.000165, -0.000125],
+      fenceBounds: { minX: -0.00018, maxX: 0.00048, minY: -0.00022, maxY: 0.00018 },
       route: [
-        [0.000155, -0.000145],
-        [0.000420, -0.000145],
-        [0.000420, -0.000080],
-        [0.000150, -0.000080],
-        [0.000150, 0.000145],
-        [-0.000150, 0.000145],
-        [-0.000150, -0.000185],
-        [0.000155, -0.000185],
-        [0.000155, -0.000145]
+        [0.000165, -0.000125],
+        [0.000385, -0.000125],
+        [0.000385, -0.000105],
+        [0.000165, -0.000105],
+        [0.000010, -0.000165],
+        [-0.000115, -0.000165],
+        [0.000010, -0.000165],
+        [0.000165, -0.000125]
       ]
     };
   }
 
   window.stopWhSecurityPatrol = () => {
-    if (whSecState.rafId) {
-      cancelAnimationFrame(whSecState.rafId);
-      whSecState.rafId = null;
-    }
+    if (whSecState.rafId) { cancelAnimationFrame(whSecState.rafId); whSecState.rafId = null; }
     whSecState.markers.forEach(m => m.remove());
     whSecState.markers = [];
     whSecState.units = [];
@@ -900,8 +960,15 @@
       const postLL = rotLocalToGeo(wh, cfg.deg, cfg.post[0], cfg.post[1]);
       const routeLL = cfg.route.map(([dx, dy]) => rotLocalToGeo(wh, cfg.deg, dx, dy));
 
+      // Hitung panjang tiap segmen agar kecepatan jalan selalu konsisten & realistis
+      const segLengths = [];
+      for (let i = 0; i < routeLL.length - 1; i++) {
+        segLengths.push(Math.max(0.00001, Math.hypot(routeLL[i + 1][0] - routeLL[i][0], routeLL[i + 1][1] - routeLL[i][1])));
+      }
+
       const makeMarker = (isGuardA) => {
         const el = document.createElement('div');
+        el.style.cssText = 'transition:opacity 0.22s ease;pointer-events:none;';
         el.style.display = window.__QMAPS_ICONS_ENABLED__ ? '' : 'none';
         el.innerHTML = `<div class="qmaps-wh-staff-detail qmaps-crew-scalable">${window.getSingleSecurityGuardSvg(isGuardA)}</div>`;
         const mk = new window.maplibregl.Marker({ element: el, anchor: 'bottom' })
@@ -911,67 +978,80 @@
         return mk;
       };
 
-      const guardA = makeMarker(true);
-      const guardB = makeMarker(false);
-
       whSecState.units.push({
         wh,
+        cfg,
         postLL,
         routeLL,
-        guardA,
-        guardB,
-        // 0 = guardA jaga depan & guardB keliling; 1 = tukar peran bergantian
+        segLengths,
+        guardA: makeMarker(true),
+        guardB: makeMarker(false),
         activePatrolIndex: 1,
         segIndex: 0,
-        t: 0,
-        speed: 0.42 // kecepatan patroli antar sudut gedung
+        distOnSeg: 0,
+        pauseTimer: 0,
+        // Kecepatan jalan santai realistis (derajat/detik ≈ ±3.5 km/jam)
+        walkSpeed: 0.000018
       });
     });
 
     whSecState.lastTs = performance.now();
     const tick = (now) => {
       const map = window.gojekMap;
-      if (!map || !whSecState.units.length) {
-        whSecState.rafId = null;
-        return;
-      }
+      if (!map || !whSecState.units.length) { whSecState.rafId = null; return; }
       const dt = Math.min(0.05, (now - whSecState.lastTs) / 1000);
       whSecState.lastTs = now;
 
-      const show = Boolean(window.__QMAPS_ICONS_ENABLED__) && !document.hidden;
-      whSecState.markers.forEach(m => {
-        const el = m.getElement();
-        if (el) el.style.display = show ? '' : 'none';
-      });
+      const enabled = Boolean(window.__QMAPS_ICONS_ENABLED__) && !document.hidden;
 
-      if (show) {
-        whSecState.units.forEach(u => {
-          const totalSegs = u.routeLL.length - 1;
-          if (totalSegs < 1) return;
+      whSecState.units.forEach(u => {
+        const elA = u.guardA.getElement();
+        const elB = u.guardB.getElement();
+        if (!enabled) {
+          if (elA) elA.style.display = 'none';
+          if (elB) elB.style.display = 'none';
+          return;
+        }
+        if (elA) elA.style.display = '';
+        if (elB) elB.style.display = '';
 
-          u.t += u.speed * dt;
-          if (u.t >= 1) {
-            u.t -= 1;
+        // Jeda berhenti sebentar di tiap sudut/pos jaga agar tidak terkesan terburu-buru
+        if (u.pauseTimer > 0) {
+          u.pauseTimer -= dt;
+        } else {
+          const segLen = u.segLengths[u.segIndex];
+          u.distOnSeg += u.walkSpeed * dt;
+          if (u.distOnSeg >= segLen) {
+            u.distOnSeg = 0;
+            u.pauseTimer = 1.6; // berhenti 1,6 detik memantau area
             u.segIndex++;
-            // Selesai 1 putaran keliling gedung -> tukar peran bergantian!
-            if (u.segIndex >= totalSegs) {
+            if (u.segIndex >= u.segLengths.length) {
               u.segIndex = 0;
+              u.pauseTimer = 3.2; // jeda tukar peran jaga di depan pos
               u.activePatrolIndex = u.activePatrolIndex === 1 ? 0 : 1;
             }
           }
+        }
 
-          const a = u.routeLL[u.segIndex];
-          const b = u.routeLL[u.segIndex + 1];
-          const curLng = a[0] + (b[0] - a[0]) * u.t;
-          const curLat = a[1] + (b[1] - a[1]) * u.t;
+        const segLen = u.segLengths[u.segIndex];
+        const frac = Math.min(1, u.distOnSeg / segLen);
+        const a = u.routeLL[u.segIndex];
+        const b = u.routeLL[u.segIndex + 1];
+        const curLng = a[0] + (b[0] - a[0]) * frac;
+        const curLat = a[1] + (b[1] - a[1]) * frac;
 
-          const patrolMk = u.activePatrolIndex === 0 ? u.guardA : u.guardB;
-          const standMk  = u.activePatrolIndex === 0 ? u.guardB : u.guardA;
+        const patrolMk = u.activePatrolIndex === 0 ? u.guardA : u.guardB;
+        const standMk  = u.activePatrolIndex === 0 ? u.guardB : u.guardA;
 
-          patrolMk.setLngLat([curLng, curLat]);
-          standMk.setLngLat(u.postLL);
-        });
-      }
+        patrolMk.setLngLat([curLng, curLat]);
+        standMk.setLngLat(u.postLL);
+
+        // Terapkan auto-occlusion agar tidak tampak terbang/tembus dinding dari sudut kamera
+        const pEl = patrolMk.getElement();
+        const sEl = standMk.getElement();
+        if (pEl) pEl.style.opacity = isGuardOccludedFromCamera(map, u.wh, u.cfg, curLng, curLat) ? '0' : '1';
+        if (sEl) sEl.style.opacity = isGuardOccludedFromCamera(map, u.wh, u.cfg, u.postLL[0], u.postLL[1]) ? '0' : '1';
+      });
 
       whSecState.rafId = requestAnimationFrame(tick);
     };

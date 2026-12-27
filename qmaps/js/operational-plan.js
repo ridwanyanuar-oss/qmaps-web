@@ -29,7 +29,7 @@
   ];
 
   const CYCLE_COLS = [...CYCLE_GANJIL, ...CYCLE_GENAP];
-  const TOTAL_TABLE_COLS = 25;
+  const TOTAL_TABLE_COLS = 27; // 25 kolom data + 2 kolom spacer kanan-kiri Kpp/Non Kpp
 
   // Palet warna kontras tinggi (dipakai berurutan berdasarkan index unik agar tidak bentrok)
   const PALETTE_WH = [
@@ -496,7 +496,7 @@
         </div>
         <table id="oplanTable" class="w-full table-fixed border-collapse text-[8.5px] leading-tight">
           <colgroup>
-            <col style="width:10.6%;" /> <!-- WH -->
+            <col style="width:7.8%;" />  <!-- WH (dirapatkan) -->
             <col style="width:3.2%;" />  <!-- CH -->
             <col style="width:3.8%;" />  <!-- Region -->
             <col style="width:4.2%;" />  <!-- In-Out -->
@@ -505,8 +505,10 @@
             <col style="width:4.8%;" />  <!-- Reg. Outlet (Map) -->
             <col style="width:4.4%;" />  <!-- Oplan vs RO -->
             <col style="width:4.6%;" />  <!-- %Ach -->
+            <col style="width:1.4%;" />  <!-- Spacer kiri Kpp Map -->
             <col style="width:5.0%;" />  <!-- Kpp (Map) -->
             <col style="width:4.2%;" />  <!-- Non Kpp -->
+            <col style="width:1.4%;" />  <!-- Spacer kanan Non Kpp -->
             <col style="width:3.15%;" /> <!-- Sen Gj -->
             <col style="width:3.15%;" /> <!-- Sel Gj -->
             <col style="width:3.15%;" /> <!-- Rab Gj -->
@@ -533,8 +535,10 @@
               <th class="border border-slate-300 bg-[#1D4ED8] text-white px-0.5 py-1 text-center" title="Klik angka Reg Out untuk membuka Coverage Map">Reg<br/>Out</th>
               <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">Opl<br/>vs RO</th>
               <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">%Ach</th>
+              <th class="bg-[#F8FAFC] border-0 p-0"></th>
               <th class="border border-slate-300 bg-[#047857] text-white px-0.5 py-1 text-center" title="Klik angka Kpp untuk membuka Map khusus KPP">Kpp<br/>Map</th>
               <th class="border border-slate-300 bg-[#475569] text-white px-0.5 py-1 text-center">Non<br/>Kpp</th>
+              <th class="bg-[#F8FAFC] border-0 p-0"></th>
               ${CYCLE_GANJIL.map(c => `
                 <th class="border border-slate-300 px-0.5 py-1 text-center text-[8px] leading-tight text-white bg-[#2563EB]" title="${c.fullLabel}">${c.label.replace('\n', '<br/>')}</th>
               `).join('')}
@@ -599,6 +603,7 @@
       return;
     }
 
+    const spacerTd = `<td class="bg-[#F8FAFC] border-0 p-0"></td>`;
     let html = '';
     const whGroups = {};
     regionRows.forEach(r => {
@@ -613,7 +618,7 @@
         const achStr = fmtAch(item.ro, item.tgt);
         html += `
           <tr class="hover:bg-sky-50">
-            <td class="border border-slate-200 px-1 py-0.5 font-semibold text-slate-700 truncate" title="${esc(item.wh)}">${esc(item.wh)}</td>
+            <td class="border border-slate-200 px-0.5 py-0.5 font-semibold text-slate-700 truncate" title="${esc(item.wh)}">${esc(item.wh)}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-bold text-slate-600 truncate">${esc(item.ch)}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-extrabold text-slate-800 truncate">${esc(item.region)}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-semibold text-slate-600 truncate">${esc(item.in_out)}</td>
@@ -631,8 +636,10 @@
             <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-blue-50/40">${renderRegOutMapBtn(item.ro, 'REGION', item.key, 'detail')}</td>
             <td class="border border-slate-200 px-1 py-0.5 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
             <td class="border border-slate-200 px-1 py-0.5 text-center font-mono font-bold text-slate-700">${achStr}</td>
+            ${spacerTd}
             <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-emerald-50/40">${renderKppMapBtn(item.kpp, 'REGION', item.key, 'detail')}</td>
             <td class="border border-slate-200 px-1 py-0.5 text-center font-mono font-semibold text-slate-600">${fmtNum(item.non_kpp)}</td>
+            ${spacerTd}
             ${renderCycleCells(item.cycles, false, 'border-slate-200')}
           </tr>
         `;
@@ -649,8 +656,10 @@
             <td class="border border-slate-400 px-0.5 py-1 text-center">${renderRegOutMapBtn(wt.ro, 'WH', wt.wh, 'wh')}</td>
             <td class="border border-slate-400 px-1 py-1 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
             <td class="border border-slate-400 px-1 py-1 text-center font-mono">${fmtAch(wt.ro, wt.tgt)}</td>
+            ${spacerTd}
             <td class="border border-slate-400 px-0.5 py-1 text-center">${renderKppMapBtn(wt.kpp, 'WH', wt.wh, 'summary')}</td>
             <td class="border border-slate-400 px-1 py-1 text-center font-mono text-slate-800">${fmtNum(wt.non_kpp)}</td>
+            ${spacerTd}
             ${renderCycleCells(wt.cycles, true, 'border-slate-400')}
           </tr>
         `;
@@ -667,8 +676,10 @@
           <td class="border border-slate-500 px-0.5 py-1 text-center">${renderRegOutMapBtn(amoTotal.ro, 'AMO', 'ALL', 'amo')}</td>
           <td class="border border-slate-500 px-1 py-1.5 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
           <td class="border border-slate-500 px-1 py-1.5 text-center font-mono">${fmtAch(amoTotal.ro, amoTotal.tgt)}</td>
+          ${spacerTd}
           <td class="border border-slate-500 px-0.5 py-1 text-center">${renderKppMapBtn(amoTotal.kpp, 'AMO', 'ALL', 'summary')}</td>
           <td class="border border-slate-500 px-1 py-1.5 text-center font-mono text-slate-900">${fmtNum(amoTotal.non_kpp)}</td>
+          ${spacerTd}
           ${renderCycleCells(amoTotal.cycles, true, 'border-slate-500')}
         </tr>
       `;
@@ -682,8 +693,10 @@
         <td class="border border-slate-400 px-0.5 py-1 text-center bg-[#1D4ED8]">RO Map</td>
         <td class="border border-slate-400 px-0.5 py-1 text-center">vs RO</td>
         <td class="border border-slate-400 px-0.5 py-1 text-center">%Ach</td>
+        ${spacerTd}
         <td class="border border-slate-400 px-0.5 py-1 text-center bg-[#047857]">Kpp</td>
         <td class="border border-slate-400 px-0.5 py-1 text-center bg-[#475569]">Non</td>
+        ${spacerTd}
         ${CYCLE_GANJIL.map(c => `<td class="border border-slate-400 px-0.5 py-1 text-center">${c.label.replace('\n', '<br/>')}</td>`).join('')}
         <td class="border border-slate-400 px-0.5 py-1 text-center bg-[#1D4ED8]">Tot<br/>Gj</td>
         ${CYCLE_GENAP.map(c => `<td class="border border-slate-400 px-0.5 py-1 text-center">${c.label.replace('\n', '<br/>')}</td>`).join('')}
@@ -702,8 +715,10 @@
           <td class="border border-slate-400 px-0.5 py-1 text-center">${renderRegOutMapBtn(ct.ro, 'CH', ct.ch, 'ch', badgeColor)}</td>
           <td class="border border-slate-400 px-1 py-1 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
           <td class="border border-slate-400 px-1 py-1 text-center font-mono">${fmtAch(ct.ro, ct.tgt)}</td>
+          ${spacerTd}
           <td class="border border-slate-400 px-0.5 py-1 text-center">${renderKppMapBtn(ct.kpp, 'CH', ct.ch, 'summary')}</td>
           <td class="border border-slate-400 px-1 py-1 text-center font-mono text-slate-800">${fmtNum(ct.non_kpp)}</td>
+          ${spacerTd}
           ${renderCycleCells(ct.cycles, true, 'border-slate-400')}
         </tr>
       `;

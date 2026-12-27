@@ -30,7 +30,7 @@
 
   function openVehicleGhostMenu() {
     if (!vehicleEl) return;
-    window.__qmapsKeepGhostMenuOnce = true;
+    vehicleEl.classList.remove('qmaps-occluded');
     window.showQmapsGhostMenu?.(
       vehicleEl,
       !isWalkActive()
@@ -44,7 +44,7 @@
     return new Promise(res => {
       const id = `qmaps-auto-${fileName.replace(/[^a-z0-9]/gi, '_')}`;
       if (document.getElementById(id)) { const t = setInterval(() => { if (window[flag]) { clearInterval(t); res(true); } }, 50); setTimeout(() => { clearInterval(t); res(Boolean(window[flag])); }, 4000); return; }
-      const s = document.createElement('script'); s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=202612271810`; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
+      const s = document.createElement('script'); s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=19`; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
   const ensureSubModulesLoaded = async () => { await loadScriptOnce('live-map-icon.js', '__QMAPS_ICONS_LOADED__'); await loadScriptOnce('live-map-game.js', '__QMAPS_GAME_LOADED__'); };
@@ -59,13 +59,15 @@
   }
   function updateMarkersOcclusion() {
     if (!glMap) return;
+    // Pastikan marker mobil & tombol Keluar Mobil tidak pernah disembunyikan occlusion
+    if (vehicleMarker?.getElement()) vehicleMarker.getElement().classList.remove('qmaps-occluded');
     const apply = m => {
       if (!m) return; const el = m.getElement(); if (!el) return;
       el.classList.add('qmaps-marker-vis'); const ll = m.getLngLat();
       const occ = (window.isMarkerOccludedByWhBuilding?.(glMap, ll.lng, ll.lat)) || (window.isMarkerAboveHorizon?.(glMap, ll.lng, ll.lat));
       el.classList.toggle('qmaps-occluded', Boolean(occ));
     };
-    apply(vehicleMarker); whMarkers.forEach(apply); srMarkers.forEach(apply);
+    whMarkers.forEach(apply); srMarkers.forEach(apply);
   }
 
   function startGlobalOrbitLoop() {
@@ -222,9 +224,8 @@
     if (!glMap.getSource('qmaps-player-veh-3d-src')) glMap.addSource('qmaps-player-veh-3d-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     if (!glMap.getLayer('qmaps-player-veh-3d-layer')) glMap.addLayer({ id: 'qmaps-player-veh-3d-layer', type: 'fill-extrusion', source: 'qmaps-player-veh-3d-src', minzoom: 13.0, layout: { visibility: vis }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 1 } });
 
-    if (!glMap.__qmapsVeh3dClickBound) {
-      glMap.__qmapsVeh3dClickBound = true;
-      glMap.on('click', 'qmaps-player-veh-3d-layer', (e) => { e.originalEvent?.stopPropagation?.(); openVehicleGhostMenu(); });
+    if (!glMap.__qmapsVeh3dHoverBound) {
+      glMap.__qmapsVeh3dHoverBound = true;
       glMap.on('mouseenter', 'qmaps-player-veh-3d-layer', () => { glMap.getCanvas().style.cursor = 'pointer'; });
       glMap.on('mouseleave', 'qmaps-player-veh-3d-layer', () => { glMap.getCanvas().style.cursor = ''; });
     }
@@ -243,9 +244,18 @@
     glMap.flyTo = (ll, z) => Array.isArray(ll) ? glMap.flyToOriginal({ center: [ll[1], ll[0]], zoom: z || glMap.getZoom(), pitch: is3dNavActive ? 60 : 0, duration: 750 }) : glMap.flyToOriginal(ll);
     window.gojekMap = glMap; el.addEventListener('contextmenu', e => e.preventDefault());
 
-    glMap.on('click', () => {
-      if (window.__qmapsKeepGhostMenuOnce) { window.__qmapsKeepGhostMenuOnce = false; return; }
-      window.closeQmapsGhostMenu?.(); window.hideQmapsSetMenu?.();
+    // Deteksi klik bodi mobil 3D pakai queryRenderedFeatures (pad 10px) agar tombol Keluar Mobil selalu muncul
+    glMap.on('click', (e) => {
+      if (glMap.getLayer('qmaps-player-veh-3d-layer')) {
+        const pad = 10;
+        const hits = glMap.queryRenderedFeatures(
+          [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]],
+          { layers: ['qmaps-player-veh-3d-layer'] }
+        );
+        if (hits && hits.length > 0) { openVehicleGhostMenu(); return; }
+      }
+      window.closeQmapsGhostMenu?.();
+      window.hideQmapsSetMenu?.();
     });
     glMap.on('zoom', () => { applyZoomScaleCssVars(); updateMarkersOcclusion(); });
     glMap.on('rotate', () => { updateMarkersOcclusion(); window.refreshWalkAvatarSprite?.(); });
@@ -279,7 +289,7 @@
     if (!glMap || lat === null || lng === null) return; const st = getAppState(); if (hd !== null && !isNaN(hd)) st.heading = hd;
     const reg = st.currentUser?.region || 'REG', pk = window.resolveSafeParkingCoord ? window.resolveSafeParkingCoord(lng, lat, st.currentUser?.nik || reg, 4) : { lng, lat };
     const pos = String(st.currentUser?.position || '').trim().toUpperCase(), std = ['SR-WS', 'SR-RT', 'SR-MO'].includes(pos);
-    const carRot = (pk.isParked && pk.whCode === 'BJM') ? 90 : (st.heading || 0);
+    const carRot = (pk.isParked && (pk.whCode === 'BJM' || pk.whCode === 'HLS')) ? 90 : (st.heading || 0);
     const show3d = window.__QMAPS_ICONS_ENABLED__ && typeof window.buildPlayerVehicle3DGeoJson === 'function';
     if (show3d) {
       if (!glMap.getSource('qmaps-player-veh-3d-src')) ensureDataLayers();
@@ -309,8 +319,8 @@
     window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
       const el = document.createElement('div'); el.style.display = window.__QMAPS_ICONS_ENABLED__ ? '' : 'none';
       el.innerHTML = `<div class="qmaps-wh-staff-detail qmaps-crew-scalable">${window.getWhPlazaCrewSvg()}</div>`;
-      const cx = wh.faceEast ? wh.lng + 0.0003 : wh.lng;
-      const cy = wh.faceEast ? wh.lat - 0.00011 : (wh.code === 'HLS' ? wh.lat - 0.00039 : (wh.code === 'BTL' ? wh.lat - 0.00031 : wh.lat - 0.000165));
+      const cx = wh.faceEast ? wh.lng + 0.0003 : (wh.code === 'BTL' ? wh.lng + 0.00003 : wh.lng);
+      const cy = wh.faceEast ? wh.lat - 0.00011 : (wh.code === 'BTL' ? wh.lat - 0.00027 : wh.lat - 0.000165);
       whMarkers.push(new window.maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([cx, cy]).addTo(glMap));
     });
     applyZoomScaleCssVars(); updateMarkersOcclusion();

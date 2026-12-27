@@ -41,7 +41,7 @@
 
     aiScriptLoadingPromise = new Promise((resolve) => {
       const s = document.createElement('script');
-      s.src = 'js/gis-ai-cluster.js?v=202612270752';
+      s.src = 'js/gis-ai-cluster.js?v=202612270731';
       s.async = true;
       s.onload = () => resolve(true);
       s.onerror = () => {
@@ -261,7 +261,9 @@
   };
 
   function getPortalBoundsRect() {
-    const mapBox = document.getElementById('mapContainerBox');
+    const mapBox = document.getElementById('rrMapPane') && !document.getElementById('rrEditorView')?.classList.contains('hidden')
+      ? document.getElementById('rrMapPane')
+      : document.getElementById('mapContainerBox');
     if (mapBox) {
       const r = mapBox.getBoundingClientRect();
       if (r.width > 120 && r.height > 120) {
@@ -829,11 +831,15 @@
   };
 
   // =========================================================================
-  // AUTO-RESET SPATIAL BLOCK & OBSERVER TAB MAP
+  // AUTO-RESET SPATIAL BLOCK & OBSERVER TAB REROUTE PROJECT
   // =========================================================================
   function isLiveMapTabActive() {
-    const mapTab = document.getElementById('tab-utama');
-    return Boolean(mapTab && !mapTab.classList.contains('hidden'));
+    const rrTab = document.getElementById('tab-reroute');
+    const rrEditor = document.getElementById('rrEditorView');
+    return Boolean(
+      rrTab && !rrTab.classList.contains('hidden') &&
+      rrEditor && !rrEditor.classList.contains('hidden')
+    );
   }
 
   function hideLayerStylingPanelOnly() {
@@ -860,7 +866,7 @@
     }
   }
 
-  const mapTabObserverTarget = document.getElementById('tab-utama');
+  const mapTabObserverTarget = document.getElementById('tab-reroute');
   if (mapTabObserverTarget && typeof MutationObserver !== 'undefined') {
     const mapVisibilityObserver = new MutationObserver(() => {
       syncLayerStylingPanelWithMapTab();
@@ -878,7 +884,7 @@
     if (attrModal && !attrModal.classList.contains('hidden')) return;
 
     const clickedInsidePanel = Boolean(e.target.closest('#qgisLayerStylingPanel'));
-    const clickedGisBtn = Boolean(e.target.closest('#gisMenuWrap'));
+    const clickedGisBtn = Boolean(e.target.closest('#gisMenuWrap, #rrOpenGisPanelBtn'));
     const clickedToast = Boolean(e.target.closest('#toastBox'));
 
     if (!clickedInsidePanel && !clickedGisBtn && !clickedToast) {

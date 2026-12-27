@@ -1,12 +1,13 @@
 // =========================================================================
 // QMAPS MODULE: LIVE MAP TRACKING, 3D VEHICLES (8-DIR), RADAR & ROUTING
+// Default Basemap: OpenStreetMap (OSM)
 // Sumber data customer: /api/cust_detail (Cust Detail Inquiry)
 // =========================================================================
 (function () {
   window.__QMAPS_LIVE_MAP_LOADED__ = true;
 
   // =======================================================================
-  // 1. IKON KENDARAAN 3D & OUTLET SVG
+  // 1. IKON KENDARAAN 3D (8-ARAH) & OUTLET SVG
   // =======================================================================
   window.getVehicle3DHeadingSpec = function (headingDeg) {
     const h = ((Number(headingDeg) || 0) % 360 + 360) % 360;
@@ -462,7 +463,7 @@
   };
 
   // =======================================================================
-  // 4. LAYER PICKER & INISIALISASI MAP
+  // 4. LAYER PICKER & INISIALISASI MAP (DEFAULT: OPENSTREETMAP)
   // =======================================================================
   window.toggleMapLayerPicker = function () {
     const bar = document.getElementById('mapLayerPickerBar');
@@ -549,10 +550,9 @@
       { maxNativeZoom: 17, maxZoom: 22, opacity: 1, pane: 'overlayPane' }
     );
 
-    window.activeBaseLayerKey = 'satellite';
-    window.mapBaseLayers.satellite.addTo(map);
-    window.satelliteRoadLabelsLayer.addTo(map);
-    window.satelliteLabelsLayer.addTo(map);
+    // Default: OpenStreetMap (Gratis, Ringan & Detail)
+    window.activeBaseLayerKey = 'default';
+    window.mapBaseLayers.default.addTo(map);
 
     window.trafficOverlayLayer = L.tileLayer('https://mt0.google.com/vt/lyrs=h@159000000,traffic|seconds_into_week:-1&style=3&x={x}&y={y}&z={z}', {
       maxNativeZoom: 19,
@@ -628,7 +628,6 @@
     const isStandardSr = pos === 'SR-WS' || pos === 'SR-RT' || pos === 'SR-MO';
     const isVan = isUserVanUnit();
 
-    // Pakai 3D 8-Arah untuk VAN / MOBIL
     const vehicleSvg = !isStandardSr
       ? getPoliceCar3DSvg()
       : (isVan ? window.getGoCarVanDirectional3DSvg(state.heading, 58, 58) : getGoRideMotor3DSvg());
@@ -722,25 +721,48 @@
       renderedCount++;
 
       const idStr = String(outlet.id);
+      const safeId = idStr.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const isTarget = Boolean(state.selectedTargetOutletId && String(state.selectedTargetOutletId) === idStr);
       const fillColor = isKpp && !isTarget
         ? '#059669'
         : getOutletStatusColor(outlet.status, isTarget);
 
-      const popupHtml = `<b>${outlet.id} • ${outlet.name}</b><br>REG: ${outlet.reg} • Status: ${outlet.status || '-'}`;
+      const distMeters = (state.lat !== null && state.lng !== null)
+        ? calcDistanceMeters(state.lat, state.lng, outlet.lat, outlet.lng)
+        : null;
+      const distInfo = distMeters !== null ? `<br><span style="color:#0369A1;font-weight:700;">📏 ${formatTravelEstimate(distMeters)}</span>` : '';
 
+      const popupHtml = `
+        <div style="font-family:sans-serif;min-width:170px;line-height:1.4;">
+          <b>${idStr} • ${outlet.name || '-'}</b><br>
+          <span style="font-size:10px;color:#475569;">REG: <b>${outlet.reg || '-'}</b> • Status: ${outlet.status || '-'}</span>
+          ${distInfo}
+          <div style="margin-top:7px;display:flex;gap:5px;">
+            <button type="button" onclick="window.goToSelectedOutlet('${safeId}')"
+              style="flex:1;padding:5px 8px;border:none;border-radius:6px;background:#4F46E5;color:#FFFFFF;font-size:10px;font-weight:800;cursor:pointer;">
+              🧭 Direct Rute
+            </button>
+            <a href="https://www.google.com/maps/dir/?api=1&destination=${outlet.lat},${outlet.lng}" target="_blank" rel="noopener"
+              style="padding:5px 8px;border-radius:6px;background:#E2E8F0;color:#0F172A;font-size:10px;font-weight:700;text-decoration:none;">
+              GMaps
+            </a>
+          </div>
+        </div>
+      `;
+
+      let layerObj = null;
       if (useLightweightDots) {
-        L.circleMarker([outlet.lat, outlet.lng], {
-          radius: isTarget ? 5.0 : 3.5,
+        layerObj = L.circleMarker([outlet.lat, outlet.lng], {
+          radius: isTarget ? 5.5 : 3.8,
           fillColor,
           color: '#FFFFFF',
-          weight: 0.8,
-          fillOpacity: 0.9,
-          opacity: 0.9
+          weight: 0.9,
+          fillOpacity: 0.92,
+          opacity: 0.92
         }).bindPopup(popupHtml).addTo(outletMarkersLayer);
       } else {
         const iconHtml = getOutletStoreSvg(outlet.status, isTarget);
-        const labelHtml = `<span style="font-size:8.5px;font-weight:800;color:#0F172A;background:rgba(255,255,255,0.85);padding:0 4px;border-radius:4px;white-space:nowrap;">${idStr}</span>`;
+        const labelHtml = `<span style="font-size:8.5px;font-weight:800;color:#0F172A;background:rgba(255,255,255,0.88);padding:0 4px;border-radius:4px;white-space:nowrap;">${idStr}</span>`;
 
         const pinIcon = L.divIcon({
           html: `<div style="display:flex;flex-direction:column;align-items:center;">${labelHtml}${iconHtml}</div>`,
@@ -748,10 +770,18 @@
           iconSize: [76, 42],
           iconAnchor: [38, 38]
         });
-        L.marker([outlet.lat, outlet.lng], { icon: pinIcon, zIndexOffset: isTarget ? 800 : 0 })
+        layerObj = L.marker([outlet.lat, outlet.lng], { icon: pinIcon, zIndexOffset: isTarget ? 800 : 0 })
           .bindPopup(popupHtml)
           .addTo(outletMarkersLayer);
       }
+
+      // Saat ikon customer diklik: langsung gambar jalur rute menuju outlet tersebut
+      layerObj.on('click', () => {
+        if (state.lat !== null && state.lng !== null) {
+          state.selectedTargetOutletId = idStr;
+          drawRouteToTargetOutlet(state.lat, state.lng, false);
+        }
+      });
     });
 
     if (recalcRoute && state.lat !== null && state.lng !== null && state.selectedTargetOutletId) {

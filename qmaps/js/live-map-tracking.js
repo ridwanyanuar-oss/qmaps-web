@@ -1,11 +1,11 @@
 // =========================================================================
 // QMAPS MODULE: REAL 3D LIVE MAP TRACKING (MAPLIBRE GL JS + OPENFREEMAP/OSM)
-// File: qmaps/js/live-map.js (OPTIMIZED - AUTO ZOOM SCALE & ROBLOX WH)
+// File: qmaps/js/live-map.js (ANTI-OVERLAP 3D BUILDINGS + BAZOOKA NUKE FX)
 // Sumber data customer: /api/cust_detail (Cust Detail Inquiry)
 // Pergerakan: 100% GPS Asli Perangkat (Pitch & Bearing 3D Nyata)
-// Outlet: Titik WebGL (zoom jauh) + Toko 3D Beratap + Plang KPP (viewport culling)
-// WH: Gedung Kantor 3 Tingkat (BJM/BTL/HLS WH) + Security & Karyawan Roblox-Style
-// Event: Monster Kunci Emas + Mode Teropong Lock Target & Golden SMG Slow-Mo
+// Outlet: Titik WebGL kontras (zoom jauh) + Toko 3D Beratap + Plang KPP
+// WH: Gedung Kantor 3 Lantai WebGL 3D (BJM/BTL/HLS WH) + Security Roblox-Style
+// Event: Monster Kunci Emas + Teropong Lock Target (SMG Emas / Bazoka Nuklir)
 // =========================================================================
 (function () {
   window.__QMAPS_LIVE_MAP_LOADED__ = true;
@@ -41,6 +41,7 @@
   let activeKeyMonsterMarker = null;
   let activeKeyMonsterSpot = null;
   let isKeyMonsterFrozen = false;
+  let selectedWeapon = 'bazooka'; // 'smg' | 'bazooka'
   let realGpsWatchId = null;
   let lastGpsFix = null;
   let gpsDeniedNotified = false;
@@ -48,19 +49,129 @@
   let isFollowDeviceMode = true;
   let isFetchingRoute = false;
   let moveEndDebounceTimer = null;
-  let cachedRoadLayerIds = null;
   let currentOutletSubFilter = 'ALL';
   let currentRosterFilter = 'ALL';
   let radarDetectorMuted = localStorage.getItem('qmaps_radar_muted') === '1';
   let radarDetectionRadiusMeters = Number(localStorage.getItem('qmaps_radar_radius_m') || 1000);
   let isMapLeftDrawerHidden = localStorage.getItem('qmaps_map_drawer_hidden') === '1';
   let activeStyleKey = 'default';
+  let audioCtx = null;
 
   const QMAPS_WAREHOUSE_LOCATIONS = [
     { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672451 },
     { code: 'BTL', name: 'Batulicin_Wh', label: 'WH BATULICIN', lat: -3.415696, lng: 115.977721 },
     { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384557 }
   ];
+
+  // =======================================================================
+  // 0. AUDIO SYNTHESIZER (WEB AUDIO API - SUARA LEDAKAN NUKLIR & SMG RINGAN)
+  // =======================================================================
+  function getAudioContext() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!audioCtx) audioCtx = new AudioCtx();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function playSmgShotSound() {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.14), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.032));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, now);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.38, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+    noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+    noise.start(now);
+  }
+
+  function playBazookaLaunchSound() {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Dentuman awal (thump)
+    const osc = ctx.createOscillator();
+    const oGain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(135, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.35);
+    oGain.gain.setValueAtTime(0.5, now);
+    oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    osc.connect(oGain); oGain.connect(ctx.destination);
+    osc.start(now); osc.stop(now + 0.44);
+
+    // Desisan roket (whoosh) selama terbang slow-mo
+    const dur = 1.35;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const env = Math.sin((i / data.length) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(380, now);
+    filter.frequency.linearRampToValueAtTime(980, now + dur * 0.65);
+    filter.frequency.linearRampToValueAtTime(220, now + dur);
+    filter.Q.value = 1.6;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + dur);
+    noise.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+    noise.start(now);
+  }
+
+  function playNuclearBoomSound() {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const dur = 3.2;
+
+    // 1. Sub-bass shockwave menggelegar
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(95, now);
+    sub.frequency.exponentialRampToValueAtTime(22, now + 1.8);
+    subGain.gain.setValueAtTime(0.95, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 2.5);
+    sub.connect(subGain); subGain.connect(ctx.destination);
+    sub.start(now); sub.stop(now + 2.6);
+
+    // 2. Gemuruh ledakan besar (low-pass noise)
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 1.15));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(950, now);
+    lp.frequency.exponentialRampToValueAtTime(110, now + dur);
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.9, now);
+    nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    noise.connect(lp); lp.connect(nGain); nGain.connect(ctx.destination);
+    noise.start(now);
+  }
 
   function isLiveMapVisible() {
     const el = document.getElementById('gojekLiveMap');
@@ -75,13 +186,12 @@
     if (z >= 16) return 0.9;
     if (z >= 15) return 0.78;
     if (z >= 14) return 0.65;
-    if (z >= 13) return 0.52;
-    if (z >= 12) return 0.42;
-    if (z >= 11) return 0.34;
-    if (z >= 10) return 0.27;
-    if (z >= 9)  return 0.22;
-    if (z >= 8)  return 0.18;
-    return 0.15;
+    if (z >= 13) return 0.54;
+    if (z >= 12) return 0.44;
+    if (z >= 11) return 0.36;
+    if (z >= 10) return 0.30;
+    if (z >= 9)  return 0.25;
+    return 0.22;
   }
 
   function applyZoomScaleCssVars() {
@@ -89,11 +199,12 @@
     if (!mapEl || !glMap) return;
     const z = glMap.getZoom();
     const s = computeZoomScale(z);
-    const kmScale = Math.max(0.2, Math.min(1.0, s * 1.15));
+    // Monster kunci tetap terlihat jelas walau zoom out (minimal 0.58)
+    const kmScale = Math.max(0.58, Math.min(1.05, s * 1.15));
     mapEl.style.setProperty('--qmaps-zoom-scale', s.toFixed(3));
     mapEl.style.setProperty('--qmaps-km-scale', kmScale.toFixed(3));
-    mapEl.classList.toggle('qmaps-zoom-far', z < 11);
-    mapEl.classList.toggle('qmaps-zoom-very-far', z < 9.2);
+    mapEl.classList.toggle('qmaps-zoom-far', z < 11.5);
+    mapEl.classList.toggle('qmaps-zoom-very-far', z < 9.0);
   }
 
   // =======================================================================
@@ -147,70 +258,137 @@
         will-change: transform;
         transition: transform 0.12s linear;
       }
-      #gojekLiveMap.qmaps-zoom-far .qmaps-wh-full-svg { display: none !important; }
+      #gojekLiveMap.qmaps-zoom-far .qmaps-wh-staff-detail { display: none !important; }
       #gojekLiveMap.qmaps-zoom-far .qmaps-wh-mini-node { display: flex !important; }
       #gojekLiveMap.qmaps-zoom-very-far .qmaps-veh-label,
-      #gojekLiveMap.qmaps-zoom-very-far .qmaps-sr-label,
-      #gojekLiveMap.qmaps-zoom-very-far .qmaps-km-label { display: none !important; }
+      #gojekLiveMap.qmaps-zoom-very-far .qmaps-sr-label { display: none !important; }
       #gojekLiveMap.qmaps-zoom-far .qmaps-veh-node-dot { display: block !important; }
       #gojekLiveMap.qmaps-zoom-far .qmaps-veh-svg-wrap { display: none !important; }
 
-      @keyframes qmapsWorkerBob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-1.5px); } }
-      @keyframes qmapsWorkerWalk { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(9px); } }
       @keyframes qmapsSecurityPatrol {
         0%, 100% { transform: translateX(0px); }
-        25% { transform: translateX(-8px); }
+        25% { transform: translateX(-7px); }
         50% { transform: translateX(0px); }
-        75% { transform: translateX(10px); }
+        75% { transform: translateX(9px); }
       }
       @keyframes qmapsGuardWave { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-28deg); } }
-      @keyframes qmapsWindowPulse { 0%, 100% { opacity: 0.92; } 50% { opacity: 0.58; } }
-      @keyframes qmapsBeaconBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
-      @keyframes qmapsKeyFloat { 0%, 100% { transform: translateY(0px) rotate(-4deg); } 50% { transform: translateY(-11px) rotate(4deg); } }
-      @keyframes qmapsKeyShadow { 0%, 100% { transform: scale(1); opacity: 0.34; } 50% { transform: scale(0.72); opacity: 0.16; } }
+      @keyframes qmapsStaffWalk { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(12px); } }
+      @keyframes qmapsKeyFloat { 0%, 100% { transform: translateY(0px) rotate(-4deg); } 50% { transform: translateY(-10px) rotate(4deg); } }
+      @keyframes qmapsKeyShadow { 0%, 100% { transform: scale(1); opacity: 0.36; } 50% { transform: scale(0.72); opacity: 0.16; } }
+      @keyframes qmapsKeyPulseRing {
+        0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0.9; }
+        100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+      }
       @keyframes qmapsScopeLock {
-        0% { transform: scale(1.45) rotate(-18deg); opacity: 0; }
+        0% { transform: scale(1.4) rotate(-14deg); opacity: 0; }
         100% { transform: scale(1) rotate(0deg); opacity: 1; }
       }
       @keyframes qmapsRecoil {
         0% { transform: translate(0, 0) rotate(0deg); }
-        20% { transform: translate(22px, 18px) rotate(6deg); }
+        20% { transform: translate(26px, 22px) rotate(7deg); }
         100% { transform: translate(0, 0) rotate(0deg); }
       }
       @keyframes qmapsBulletSlowMo {
         0% { transform: translate(0, 0) scale(1); opacity: 1; }
-        100% { transform: translate(var(--bx), var(--by)) scale(0.35); opacity: 0.95; }
+        100% { transform: translate(var(--bx), var(--by)) scale(0.32); opacity: 0.95; }
+      }
+      @keyframes qmapsRocketSlowMo {
+        0% { transform: translate(0, 0) scale(1.25) rotate(var(--rrot)); opacity: 1; }
+        100% { transform: translate(var(--bx), var(--by)) scale(0.38) rotate(var(--rrot)); opacity: 1; }
       }
       @keyframes qmapsShockwave {
-        0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0.95; border-width: 10px; }
-        100% { transform: translate(-50%, -50%) scale(3.4); opacity: 0; border-width: 1px; }
+        0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0.98; border-width: 14px; }
+        100% { transform: translate(-50%, -50%) scale(4.8); opacity: 0; border-width: 1px; }
+      }
+      @keyframes qmapsMushroomStem {
+        0% { transform: translate(-50%, 0) scaleY(0.1) scaleX(0.5); opacity: 0; }
+        25% { opacity: 0.96; }
+        100% { transform: translate(-50%, -120px) scaleY(1.25) scaleX(1.1); opacity: 0.15; }
+      }
+      @keyframes qmapsMushroomCap {
+        0% { transform: translate(-50%, -50%) scale(0.15); opacity: 0; }
+        20% { opacity: 1; }
+        60% { transform: translate(-50%, -175%) scale(1.35); opacity: 0.95; }
+        100% { transform: translate(-50%, -225%) scale(1.95); opacity: 0; }
       }
       @keyframes qmapsFlashBang {
         0% { opacity: 0; }
-        20% { opacity: 0.85; }
+        15% { opacity: 0.96; }
         100% { opacity: 0; }
       }
+      @keyframes qmapsScreenShake {
+        0%, 100% { transform: translate(0, 0); }
+        10% { transform: translate(-10px, 8px); }
+        20% { transform: translate(11px, -7px); }
+        30% { transform: translate(-8px, -9px); }
+        40% { transform: translate(9px, 6px); }
+        50% { transform: translate(-6px, 4px); }
+        65% { transform: translate(5px, -3px); }
+      }
 
-      .qmaps-office-worker { animation: qmapsWorkerBob 1.25s ease-in-out infinite; transform-origin: center bottom; }
-      .qmaps-office-walker { animation: qmapsWorkerWalk 4.6s ease-in-out infinite; }
       .qmaps-security-patrol { animation: qmapsSecurityPatrol 6.4s ease-in-out infinite; }
-      .qmaps-guard-arm { animation: qmapsGuardWave 2.2s ease-in-out infinite; transform-origin: 48px 107px; }
-      .qmaps-office-glow { animation: qmapsWindowPulse 3.4s ease-in-out infinite; }
-      .qmaps-office-beacon { animation: qmapsBeaconBlink 1.5s ease-in-out infinite; }
+      .qmaps-guard-arm { animation: qmapsGuardWave 2.2s ease-in-out infinite; transform-origin: 22px 24px; }
+      .qmaps-staff-walk { animation: qmapsStaffWalk 5.2s ease-in-out infinite; }
       .qmaps-key-monster-float {
         animation: qmapsKeyFloat 2.1s ease-in-out infinite;
         transform-origin: center center;
-        filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.8)) drop-shadow(0 6px 8px rgba(2, 6, 23, 0.4));
+        filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.95)) drop-shadow(0 6px 10px rgba(2, 6, 23, 0.55));
       }
       .qmaps-key-monster-shadow { animation: qmapsKeyShadow 2.1s ease-in-out infinite; transform-origin: center center; }
+      .qmaps-key-pulse-ring {
+        position: absolute; left: 50%; top: 55%; width: 42px; height: 42px; border-radius: 999px;
+        border: 3px solid #FACC15; pointer-events: none;
+        animation: qmapsKeyPulseRing 1.9s ease-out infinite;
+      }
       .qmaps-key-monster-wrap {
         display: flex; flex-direction: column; align-items: center;
-        cursor: pointer; pointer-events: auto; transition: opacity 0.9s ease;
+        cursor: pointer; pointer-events: auto; transition: opacity 0.8s ease;
       }
-      .qmaps-scope-ring-anim { animation: qmapsScopeLock 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+      .qmaps-scope-ring-anim { animation: qmapsScopeLock 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
       .qmaps-smg-recoil { animation: qmapsRecoil 0.55s cubic-bezier(0.18, 0.89, 0.32, 1.28); }
+      .qmaps-screen-shake { animation: qmapsScreenShake 0.85s ease-out; }
     `;
     document.head.appendChild(style);
+  }
+
+  // Karakter Security & Staf Roblox-style di halaman depan Gedung 3D WH
+  function getWhPlazaCrewSvg() {
+    return `
+      <svg viewBox="0 0 74 44" width="60" height="36" style="width:60px;height:36px;display:block;overflow:visible;filter:drop-shadow(0 3px 3px rgba(2,6,23,0.38));" xmlns="http://www.w3.org/2000/svg">
+        <!-- Karyawan Blocky di kiri -->
+        <g class="qmaps-staff-walk">
+          <ellipse cx="14" cy="39" rx="5" ry="1.8" fill="#020617" opacity="0.32"/>
+          <rect x="11" y="30" width="2.8" height="8" rx="0.5" fill="#334155"/>
+          <rect x="14.2" y="30" width="2.8" height="8" rx="0.5" fill="#334155"/>
+          <rect x="9.8" y="21" width="8.4" height="9.2" rx="1" fill="#0284C7" stroke="#0C4A6E" stroke-width="0.7"/>
+          <rect x="11" y="14.5" width="6" height="6" rx="1" fill="#FDE68A" stroke="#78350F" stroke-width="0.6"/>
+        </g>
+
+        <!-- Pos Jaga Mini -->
+        <rect x="53" y="20" width="15" height="20" rx="1.2" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
+        <rect x="55.5" y="22.5" width="10" height="7.5" rx="0.6" fill="#FEF08A"/>
+        <rect x="50.5" y="17.5" width="20" height="3.2" rx="0.6" fill="#0284C7"/>
+
+        <!-- Security Roblox-style Berpatroli & Melambai -->
+        <g class="qmaps-security-patrol">
+          <ellipse cx="36" cy="39.5" rx="6.5" ry="2.2" fill="#020617" opacity="0.38"/>
+          <rect x="31.5" y="30" width="3.8" height="9" rx="0.6" fill="#0F172A"/>
+          <rect x="36.5" y="30" width="3.8" height="9" rx="0.6" fill="#0F172A"/>
+          <rect x="30" y="19.5" width="12" height="11" rx="1.2" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.9"/>
+          <rect x="36.5" y="22.5" width="2.6" height="2.6" rx="0.4" fill="#FACC15"/>
+          <rect x="30" y="28.5" width="12" height="1.8" fill="#0F172A"/>
+          <rect x="26.2" y="20" width="3.4" height="8.5" rx="0.7" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.7"/>
+          <rect x="42.4" y="20" width="3.4" height="8.5" rx="0.7" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.7" class="qmaps-guard-arm"/>
+          <rect x="31.5" y="11" width="9" height="8.2" rx="1.2" fill="#FDE68A" stroke="#78350F" stroke-width="0.7"/>
+          <circle cx="34.2" cy="14.5" r="0.9" fill="#0F172A"/>
+          <circle cx="37.8" cy="14.5" r="0.9" fill="#0F172A"/>
+          <path d="M34 16.8 Q36 18 38 16.8" fill="none" stroke="#78350F" stroke-width="0.8" stroke-linecap="round"/>
+          <rect x="30.2" y="8" width="11.6" height="3.6" rx="0.8" fill="#0F172A"/>
+          <rect x="29" y="10.6" width="14" height="1.4" rx="0.5" fill="#1E3A8A"/>
+          <circle cx="36" cy="9.7" r="1" fill="#FACC15"/>
+        </g>
+      </svg>
+    `;
   }
 
   function getGoldenKeyMonsterSvg(w = 48, h = 74) {
@@ -265,68 +443,40 @@
     `;
   }
 
-  // SVG Golden Low-Poly SMG (perspektif orang pertama sesuai gambar referensi)
   function getGoldenSmgFpsSvg() {
     return `
       <svg viewBox="0 0 320 200" width="290" height="182" style="width:290px;height:182px;display:block;overflow:visible;filter:drop-shadow(0 12px 18px rgba(0,0,0,0.65));" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <linearGradient id="smgGoldTop" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#FDE68A"/>
-            <stop offset="55%" stop-color="#F59E0B"/>
-            <stop offset="100%" stop-color="#B45309"/>
+            <stop offset="0%" stop-color="#FDE68A"/><stop offset="55%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#B45309"/>
           </linearGradient>
           <linearGradient id="smgGoldSide" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#FBBF24"/>
-            <stop offset="100%" stop-color="#92400E"/>
+            <stop offset="0%" stop-color="#FBBF24"/><stop offset="100%" stop-color="#92400E"/>
           </linearGradient>
           <linearGradient id="smgDark" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#334155"/>
-            <stop offset="100%" stop-color="#0F172A"/>
+            <stop offset="0%" stop-color="#334155"/><stop offset="100%" stop-color="#0F172A"/>
           </linearGradient>
           <linearGradient id="smgMag" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#94A3B8"/>
-            <stop offset="100%" stop-color="#334155"/>
+            <stop offset="0%" stop-color="#94A3B8"/><stop offset="100%" stop-color="#334155"/>
           </linearGradient>
         </defs>
-
-        <!-- Popor Belakang (Collapsible Stock) -->
         <polygon points="218,74 282,56 286,66 222,84" fill="#64748B" stroke="#1E293B" stroke-width="1.5"/>
         <polygon points="278,48 302,42 308,58 296,92 288,92 292,62 278,60" fill="url(#smgGoldSide)" stroke="#78350F" stroke-width="1.6"/>
-
-        <!-- Receiver Atas Emas -->
         <polygon points="56,92 216,58 228,74 68,108" fill="url(#smgGoldTop)" stroke="#78350F" stroke-width="1.6"/>
         <polygon points="68,108 228,74 224,96 74,128" fill="url(#smgGoldSide)" stroke="#78350F" stroke-width="1.6"/>
-
-        <!-- Visir Belakang & Depan -->
         <polygon points="186,52 198,49 204,61 190,64" fill="#64748B" stroke="#0F172A" stroke-width="1.4"/>
         <circle cx="52" cy="84" r="9" fill="none" stroke="#F59E0B" stroke-width="4.5"/>
         <line x1="52" y1="84" x2="52" y2="93" stroke="#78350F" stroke-width="2"/>
-
-        <!-- Slot Cocking Tube -->
         <polygon points="78,94 114,86 116,91 80,99" fill="#0F172A"/>
-
-        <!-- Laras Depan (Muzzle) -->
         <polygon points="16,108 60,98 63,110 19,120" fill="url(#smgGoldTop)" stroke="#78350F" stroke-width="1.6"/>
         <ellipse cx="17.5" cy="114" rx="4" ry="6.5" fill="#1E293B" stroke="#F59E0B" stroke-width="1.5"/>
-
-        <!-- Handguard Hitam (Depan) -->
         <polygon points="48,106 134,88 142,108 56,128" fill="url(#smgDark)" stroke="#020617" stroke-width="1.6"/>
         <polygon points="56,128 142,108 134,117 62,134" fill="#020617"/>
-
-        <!-- Magasin Lengkung (Abu Metalik) -->
         <path d="M116,118 L138,113 Q134,148 124,184 L104,180 Q114,148 116,118 Z" fill="url(#smgMag)" stroke="#1E293B" stroke-width="1.6"/>
-
-        <!-- Trigger Guard & Pelatuk -->
         <path d="M150,115 L154,136 L176,131 L174,110" fill="none" stroke="#F59E0B" stroke-width="4" stroke-linejoin="round"/>
         <path d="M164,115 Q162,124 167,129" fill="none" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
-
-        <!-- Grip Pegangan Emas -->
         <polygon points="178,108 198,103 218,148 196,154" fill="url(#smgGoldSide)" stroke="#78350F" stroke-width="1.6"/>
-        <!-- Aksen Merah Selector -->
         <line x1="176" y1="98" x2="188" y2="95" stroke="#EF4444" stroke-width="2.6" stroke-linecap="round"/>
-        <circle cx="187" cy="102" r="2" fill="#FFFFFF"/>
-
-        <!-- Kilatan Muzzle Flash (muncul saat Shoot) -->
         <g id="qmapsMuzzleFlash" style="opacity:0;transition:opacity 0.08s ease;">
           <polygon points="14,114 -14,96 -2,110 -24,116 -2,120 -12,136 14,120" fill="#FEF08A"/>
           <polygon points="14,114 -4,104 2,114 -6,124 14,118" fill="#FFFFFF"/>
@@ -335,104 +485,38 @@
     `;
   }
 
-  function getWarehouseOffice3DSvg(whCode) {
-    const label = `${whCode} WH`;
+  function getBazookaFpsSvg() {
     return `
-      <svg viewBox="0 0 124 134" width="90" height="96" style="width:90px;height:96px;display:block;overflow:visible;filter:drop-shadow(0 8px 8px rgba(2,6,23,0.42));" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="0 0 340 200" width="320" height="190" style="width:320px;height:190px;display:block;overflow:visible;filter:drop-shadow(0 14px 20px rgba(0,0,0,0.72));" xmlns="http://www.w3.org/2000/svg">
         <defs>
-          <linearGradient id="whFront_${whCode}" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#F8FAFC"/>
-            <stop offset="100%" stop-color="#CBD5E1"/>
+          <linearGradient id="bzTube" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#65A30D"/><stop offset="45%" stop-color="#3F6212"/><stop offset="100%" stop-color="#1A2E05"/>
           </linearGradient>
-          <linearGradient id="whSide_${whCode}" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#94A3B8"/>
-            <stop offset="100%" stop-color="#475569"/>
-          </linearGradient>
-          <linearGradient id="whGlassWarm" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#FEF3C7"/>
-            <stop offset="100%" stop-color="#38BDF8"/>
-          </linearGradient>
-          <linearGradient id="whGlassCool" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#BAE6FD"/>
-            <stop offset="100%" stop-color="#0284C7"/>
+          <linearGradient id="bzWarhead" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FDE047"/><stop offset="55%" stop-color="#EA580C"/><stop offset="100%" stop-color="#991B1B"/>
           </linearGradient>
         </defs>
-        <polygon points="8,120 96,128 118,112 30,104" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1"/>
-        <polygon points="18,108 82,116 108,102 44,94" fill="#020617" opacity="0.22"/>
-        <polygon points="82,28 102,37 102,106 82,112" fill="url(#whSide_${whCode})" stroke="#1E293B" stroke-width="1.2"/>
-        <rect x="86" y="42" width="11" height="10" rx="1" fill="#0F172A" opacity="0.72"/>
-        <rect x="86" y="64" width="11" height="10" rx="1" fill="#38BDF8" opacity="0.68" class="qmaps-office-glow"/>
-        <rect x="86" y="86" width="11" height="10" rx="1" fill="#0F172A" opacity="0.72"/>
-        <rect x="14" y="28" width="68" height="84" rx="2" fill="url(#whFront_${whCode})" stroke="#334155" stroke-width="1.5"/>
-        <polygon points="12,28 82,28 102,37 32,37" fill="#1E293B" stroke="#0F172A" stroke-width="1.2"/>
-        <rect x="18" y="12" width="60" height="16" rx="3" fill="#0F172A" stroke="#38BDF8" stroke-width="1.6"/>
-        <text x="48" y="23" text-anchor="middle" fill="#7DD3FC" font-family="system-ui,sans-serif" font-weight="900" font-size="10.5" letter-spacing="0.8">${label}</text>
-        <line x1="70" y1="12" x2="70" y2="3" stroke="#334155" stroke-width="2"/>
-        <circle cx="70" cy="3" r="2.6" fill="#EF4444" class="qmaps-office-beacon"/>
-        <rect x="18" y="36" width="26" height="16" rx="1.5" fill="url(#whGlassWarm)" stroke="#1E293B" stroke-width="1.1"/>
-        <g class="qmaps-office-worker">
-          <rect x="23" y="40.5" width="4.4" height="4.2" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
-          <rect x="22.4" y="44.8" width="5.6" height="5.2" rx="0.6" fill="#2563EB"/>
+        <!-- Tabung Utama Bazoka -->
+        <polygon points="46,84 296,34 306,68 56,120" fill="url(#bzTube)" stroke="#0F172A" stroke-width="2"/>
+        <!-- Ring Penguat Emas & Hitam -->
+        <polygon points="62,81 74,78 84,114 72,117" fill="#FACC15" stroke="#713F12" stroke-width="1.4"/>
+        <polygon points="148,63 162,60 172,96 158,99" fill="#1E293B"/>
+        <polygon points="248,43 262,40 272,76 258,79" fill="#FACC15" stroke="#713F12" stroke-width="1.4"/>
+        <!-- Corong Belakang (Backblast Nozzle) -->
+        <polygon points="292,30 326,20 338,68 302,74" fill="#334155" stroke="#0F172A" stroke-width="2"/>
+        <!-- Pegangan & Scope Bazoka -->
+        <polygon points="122,102 142,98 156,154 134,160" fill="#422006" stroke="#0F172A" stroke-width="1.8"/>
+        <polygon points="184,90 202,86 214,132 196,136" fill="#1E293B" stroke="#0F172A" stroke-width="1.6"/>
+        <rect x="112" y="42" width="38" height="20" rx="4" transform="rotate(-11 131 52)" fill="#0F172A" stroke="#FACC15" stroke-width="1.5"/>
+        <!-- Hulu Ledak Nuklir di Ujung Depan -->
+        <g id="qmapsBazookaWarhead">
+          <path d="M52,88 L18,95 Q-10,104 20,118 L58,116 Z" fill="url(#bzWarhead)" stroke="#450A0A" stroke-width="2"/>
+          <circle cx="18" cy="106" r="5.5" fill="#FEF08A"/>
         </g>
-        <rect x="30" y="47.5" width="10" height="3.5" fill="#334155"/>
-        <rect x="52" y="36" width="26" height="16" rx="1.5" fill="url(#whGlassCool)" stroke="#1E293B" stroke-width="1.1"/>
-        <g class="qmaps-office-walker">
-          <rect x="56" y="40.5" width="4.4" height="4.2" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
-          <rect x="55.4" y="44.8" width="5.6" height="5.2" rx="0.6" fill="#10B981"/>
-        </g>
-        <rect x="12" y="55" width="72" height="3.5" rx="1" fill="#334155"/>
-        <rect x="18" y="61" width="26" height="16" rx="1.5" fill="url(#whGlassCool)" stroke="#1E293B" stroke-width="1.1"/>
-        <g class="qmaps-office-walker" style="animation-delay:-1.7s;">
-          <rect x="23" y="65.5" width="4.4" height="4.2" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
-          <rect x="22.4" y="69.8" width="5.6" height="5.2" rx="0.6" fill="#F97316"/>
-        </g>
-        <rect x="52" y="61" width="26" height="16" rx="1.5" fill="url(#whGlassWarm)" stroke="#1E293B" stroke-width="1.1" class="qmaps-office-glow"/>
-        <g class="qmaps-office-worker" style="animation-delay:-0.6s;">
-          <rect x="60" y="65.5" width="4.4" height="4.2" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
-          <rect x="59.4" y="69.8" width="5.6" height="5.2" rx="0.6" fill="#A855F7"/>
-        </g>
-        <rect x="67" y="72.5" width="8" height="3.5" fill="#334155"/>
-        <rect x="12" y="80" width="72" height="3.5" rx="1" fill="#334155"/>
-        <rect x="18" y="86" width="18" height="16" rx="1.5" fill="url(#whGlassWarm)" stroke="#1E293B" stroke-width="1.1"/>
-        <g class="qmaps-office-worker" style="animation-delay:-0.9s;">
-          <rect x="25" y="90.5" width="4.2" height="4" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
-          <rect x="24.4" y="94.6" width="5.4" height="5.2" rx="0.6" fill="#0EA5E9"/>
-        </g>
-        <rect x="40" y="90" width="16" height="22" rx="1" fill="#0284C7" stroke="#0F172A" stroke-width="1.3"/>
-        <line x1="48" y1="90" x2="48" y2="112" stroke="#E0F2FE" stroke-width="1.2"/>
-        <rect x="37" y="87" width="22" height="3.5" rx="1" fill="#0F172A"/>
-        <rect x="60" y="86" width="18" height="16" rx="1.5" fill="url(#whGlassCool)" stroke="#1E293B" stroke-width="1.1"/>
-        <g class="qmaps-office-worker">
-          <rect x="67" y="90.5" width="4.2" height="4" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
-          <rect x="66.4" y="94.6" width="5.4" height="5.2" rx="0.6" fill="#EC4899"/>
-        </g>
-        <rect x="74" y="102" width="12" height="15" rx="1" fill="#1E293B" stroke="#0F172A" stroke-width="0.9"/>
-        <rect x="76" y="104" width="8" height="6" rx="0.5" fill="#FEF08A" class="qmaps-office-glow"/>
-        <rect x="72" y="100" width="16" height="2.6" rx="0.5" fill="#0284C7"/>
-        <g class="qmaps-security-patrol">
-          <ellipse cx="42" cy="123" rx="5.5" ry="1.8" fill="#020617" opacity="0.35"/>
-          <rect x="38.2" y="114.5" width="3.3" height="8" rx="0.6" fill="#0F172A"/>
-          <rect x="42.5" y="114.5" width="3.3" height="8" rx="0.6" fill="#0F172A"/>
-          <rect x="37" y="105.5" width="10" height="9.5" rx="1" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.8"/>
-          <rect x="42.5" y="108" width="2.2" height="2.2" rx="0.4" fill="#FACC15"/>
-          <rect x="37" y="113" width="10" height="1.6" fill="#0F172A"/>
-          <rect x="33.8" y="105.8" width="3" height="7.5" rx="0.7" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.6"/>
-          <rect x="32.2" y="110.5" width="1.8" height="7" rx="0.7" fill="#0F172A" transform="rotate(-18 33 111)"/>
-          <rect x="47.2" y="105.8" width="3" height="7.5" rx="0.7" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.6" class="qmaps-guard-arm"/>
-          <rect x="38.2" y="98.2" width="7.6" height="7.2" rx="1.2" fill="#FDE68A" stroke="#78350F" stroke-width="0.7"/>
-          <circle cx="40.5" cy="101.4" r="0.75" fill="#0F172A"/>
-          <circle cx="43.5" cy="101.4" r="0.75" fill="#0F172A"/>
-          <path d="M40.3 103.5 Q42 104.7 43.7 103.5" fill="none" stroke="#78350F" stroke-width="0.7" stroke-linecap="round"/>
-          <rect x="37.2" y="95.8" width="9.6" height="3.2" rx="0.8" fill="#0F172A"/>
-          <rect x="36.2" y="98" width="11.6" height="1.2" rx="0.5" fill="#1E3A8A"/>
-          <circle cx="42" cy="97.3" r="0.85" fill="#FACC15"/>
-        </g>
-        <g class="qmaps-office-walker" style="animation-delay:-2.3s;">
-          <ellipse cx="22" cy="121.5" rx="4.2" ry="1.5" fill="#020617" opacity="0.28"/>
-          <rect x="19.3" y="114.5" width="2.4" height="6.5" rx="0.5" fill="#334155"/>
-          <rect x="22.3" y="114.5" width="2.4" height="6.5" rx="0.5" fill="#334155"/>
-          <rect x="18.2" y="107.2" width="7.6" height="7.5" rx="0.8" fill="#0284C7" stroke="#0C4A6E" stroke-width="0.6"/>
-          <rect x="19.2" y="101.2" width="5.6" height="5.6" rx="1" fill="#FDE68A" stroke="#78350F" stroke-width="0.6"/>
+        <!-- Kilatan Muzzle Flash & Backblast -->
+        <g id="qmapsMuzzleFlash" style="opacity:0;transition:opacity 0.12s ease;">
+          <polygon points="48,100 -18,74 4,100 -28,118 8,118 -10,146 48,116" fill="#FEF08A"/>
+          <polygon points="322,42 368,20 348,48 378,60 344,64 366,86 324,62" fill="#F97316" opacity="0.9"/>
         </g>
       </svg>
     `;
@@ -457,7 +541,6 @@
         <rect x="76" y="72" width="13" height="22" rx="5" fill="#0F172A"/>
         <path d="M22 52 Q24 22 36 18 L74 18 Q86 22 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z" fill="url(#mlVanTop)" stroke="#64748B" stroke-width="2"/>
         <path d="M30 27 Q55 21 80 27 L82 48 Q55 44 28 48 Z" fill="url(#mlVanGlass)" stroke="#0F172A" stroke-width="1.5"/>
-        <path d="M32 52 L78 52 L76 62 L34 62 Z" fill="#FFFFFF" opacity="0.7"/>
         <text x="55" y="60" text-anchor="middle" fill="#0369A1" font-family="system-ui,sans-serif" font-weight="900" font-size="9.5" letter-spacing="1.2">ESSE</text>
         <rect x="23" y="62" width="16" height="8" rx="3.5" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.1"/>
         <rect x="71" y="62" width="16" height="8" rx="3.5" fill="#EF4444" stroke="#7F1D1D" stroke-width="1.1"/>
@@ -615,56 +698,9 @@
   }
 
   // =======================================================================
-  // 5. OFFSET PINGGIR JALAN & LAYER OUTLET 3D
+  // 5. GEOJSON GEDUNG KANTOR 3D (BJM/BTL/HLS WH) + ANTI-OVERLAP OUTLET 3D
   // =======================================================================
-  function getFastSideOffsetCoord(lng, lat, seedStr = '', stepDeg = 0.00014) {
-    let hash = 0;
-    const s = String(seedStr || '');
-    for (let i = 0; i < s.length; i++) hash = ((hash << 5) - hash) + s.charCodeAt(i);
-    const angle = ((Math.abs(hash) % 4) * 90 + 45) * (Math.PI / 180);
-    return { lng: lng + Math.cos(angle) * stepDeg, lat: lat + Math.sin(angle) * stepDeg };
-  }
-
-  function getMapRoadLayerIds() {
-    if (!glMap) return [];
-    if (Array.isArray(cachedRoadLayerIds)) return cachedRoadLayerIds;
-    const styleLayers = (glMap.getStyle() && glMap.getStyle().layers) || [];
-    cachedRoadLayerIds = styleLayers
-      .filter(l => l.type === 'line' && /road|highway|street|trunk|primary|secondary|tertiary|motorway|path|track/i.test(`${l.id} ${l['source-layer'] || ''}`))
-      .map(l => l.id);
-    return cachedRoadLayerIds;
-  }
-
-  function getWhRoadsideCoord(lng, lat, code) {
-    const fallback = getFastSideOffsetCoord(lng, lat, `WH_${code}`, 0.00024);
-    if (!glMap || glMap.getZoom() < 13.5) return fallback;
-    const roadLayers = getMapRoadLayerIds();
-    if (!roadLayers.length) return fallback;
-
-    try {
-      const originPt = glMap.project([lng, lat]);
-      const hitRoad = glMap.queryRenderedFeatures(
-        [[originPt.x - 10, originPt.y - 10], [originPt.x + 10, originPt.y + 10]],
-        { layers: roadLayers }
-      );
-      if (!hitRoad || hitRoad.length === 0) return { lng, lat };
-
-      const angles = [0, 90, 180, 270, 45, 135, 225, 315];
-      for (const r of [0.00020, 0.00028]) {
-        for (const deg of angles) {
-          const rad = (deg * Math.PI) / 180;
-          const candLng = lng + Math.cos(rad) * r;
-          const candLat = lat + Math.sin(rad) * r;
-          const px = glMap.project([candLng, candLat]);
-          const candHit = glMap.queryRenderedFeatures([[px.x - 8, px.y - 8], [px.x + 8, px.y + 8]], { layers: roadLayers });
-          if (!candHit || candHit.length === 0) return { lng: candLng, lat: candLat };
-        }
-      }
-    } catch (_) {}
-    return fallback;
-  }
-
-  function createOutlet3DFootprint(lng, lat, halfW = 0.000055, halfH = 0.000045) {
+  function rectPoly(lng, lat, halfW, halfH) {
     return [[
       [lng - halfW, lat - halfH],
       [lng + halfW, lat - halfH],
@@ -674,13 +710,120 @@
     ]];
   }
 
+  // Bangun gedung kantor WH 3 lantai yang nyata di WebGL 3D
+  function buildWh3DBuildingsGeoJson() {
+    const features = [];
+    QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
+      const lng = wh.lng;
+      const lat = wh.lat;
+      const props = { code: wh.code, name: wh.name, lat, lng };
+
+      // Halaman / Courtyard Beton
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.00024, 0.00019) },
+        properties: { ...props, color: '#E2E8F0', base: 0, height: 0.8 }
+      });
+      // Lantai 1 (Lobby + Kaca)
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.00016, 0.00012) },
+        properties: { ...props, color: '#F8FAFC', base: 0.8, height: 8 }
+      });
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.000165, 0.000125) },
+        properties: { ...props, color: '#0284C7', base: 8, height: 10.5 }
+      });
+      // Lantai 2 (Kantor)
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.000155, 0.000115) },
+        properties: { ...props, color: '#F1F5F9', base: 10.5, height: 18 }
+      });
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.00016, 0.00012) },
+        properties: { ...props, color: '#38BDF8', base: 18, height: 20.5 }
+      });
+      // Lantai 3 (Executive)
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.00015, 0.00011) },
+        properties: { ...props, color: '#E2E8F0', base: 20.5, height: 28 }
+      });
+      // Parapet Atap & Penthouse Lift
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.00016, 0.00012) },
+        properties: { ...props, color: '#0F172A', base: 28, height: 30.5 }
+      });
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.00006, 0.00005) },
+        properties: { ...props, color: '#334155', base: 30.5, height: 35 }
+      });
+    });
+    return { type: 'FeatureCollection', features };
+  }
+
+  function buildWhPointsGeoJson() {
+    return {
+      type: 'FeatureCollection',
+      features: QMAPS_WAREHOUSE_LOCATIONS.map(wh => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [wh.lng, wh.lat] },
+        properties: { code: wh.code, name: wh.name, label: `${wh.code} • WH`, lat: wh.lat, lng: wh.lng }
+      }))
+    };
+  }
+
+  function getFastSideOffsetCoord(lng, lat, seedStr = '', stepDeg = 0.00016) {
+    let hash = 0;
+    const s = String(seedStr || '');
+    for (let i = 0; i < s.length; i++) hash = ((hash << 5) - hash) + s.charCodeAt(i);
+    const angle = ((Math.abs(hash) % 4) * 90 + 45) * (Math.PI / 180);
+    return { lng: lng + Math.cos(angle) * stepDeg, lat: lat + Math.sin(angle) * stepDeg };
+  }
+
+  // Geser posisi outlet jika terlalu dekat dengan gedung WH atau outlet lain (anti-tumpuk)
+  function resolveNonOverlappingCoord(lng, lat, seedStr, occupied) {
+    const minDistWh = 0.00046;   // Jarak aman dari gedung kantor WH 3 lantai
+    const minDistShop = 0.00018; // Jarak aman antar toko
+
+    const isFree = (cLng, cLat) => {
+      for (let i = 0; i < QMAPS_WAREHOUSE_LOCATIONS.length; i++) {
+        const w = QMAPS_WAREHOUSE_LOCATIONS[i];
+        if (Math.hypot(cLng - w.lng, cLat - w.lat) < minDistWh) return false;
+      }
+      for (let i = 0; i < occupied.length; i++) {
+        const o = occupied[i];
+        if (Math.hypot(cLng - o.lng, cLat - o.lat) < minDistShop) return false;
+      }
+      return true;
+    };
+
+    let cand = getFastSideOffsetCoord(lng, lat, seedStr, 0.00014);
+    if (isFree(cand.lng, cand.lat)) return cand;
+
+    const angles = [0, 60, 120, 180, 240, 300, 30, 90, 150, 210, 270, 330];
+    for (const r of [0.00022, 0.00036, 0.00050, 0.00066]) {
+      for (const deg of angles) {
+        const rad = (deg * Math.PI) / 180;
+        const cLng = lng + Math.cos(rad) * r;
+        const cLat = lat + Math.sin(rad) * r;
+        if (isFree(cLng, cLat)) return { lng: cLng, lat: cLat };
+      }
+    }
+    return cand;
+  }
+
   function ensureKppPlanBadgeImage() {
     if (!glMap || glMap.hasImage('kpp-plan-badge')) return;
     const canvas = document.createElement('canvas');
     canvas.width = 96;
     canvas.height = 42;
     const ctx = canvas.getContext('2d');
-
     ctx.fillStyle = '#064E3B';
     ctx.fillRect(45, 30, 6, 12);
     ctx.fillStyle = '#059669';
@@ -690,18 +833,14 @@
     ctx.roundRect(4, 3, 88, 28, 8);
     ctx.fill();
     ctx.stroke();
-
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '900 18px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('KPP', 48, 17.5);
-
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     glMap.addImage('kpp-plan-badge', {
-      width: canvas.width,
-      height: canvas.height,
-      data: new Uint8Array(imgData.data.buffer)
+      width: canvas.width, height: canvas.height, data: new Uint8Array(imgData.data.buffer)
     });
   }
 
@@ -709,15 +848,15 @@
     const isKpp = String(o.kppStatus || '').trim().toUpperCase() === 'KPP';
     const isTarget = Boolean(state.selectedTargetOutletId && String(state.selectedTargetOutletId) === String(o.id));
     if (isTarget) {
-      return { isKpp, isTarget: true, dot: '#0284C7', wall: '#F0F9FF', roof1: '#0369A1', roof2: '#0284C7', roof3: '#38BDF8', wallH: 18 };
+      return { isKpp, isTarget: true, dot: '#0284C7', wall: '#F0F9FF', roof1: '#0369A1', roof2: '#0284C7', roof3: '#38BDF8', wallH: 10 };
     }
     if (isKpp || o.status === 'Sukses') {
-      return { isKpp, isTarget: false, dot: '#10B981', wall: '#F8FAFC', roof1: '#047857', roof2: '#059669', roof3: '#34D399', wallH: 14 };
+      return { isKpp, isTarget: false, dot: '#10B981', wall: '#F8FAFC', roof1: '#047857', roof2: '#059669', roof3: '#34D399', wallH: 8.5 };
     }
     if (o.status === 'Pending') {
-      return { isKpp, isTarget: false, dot: '#F59E0B', wall: '#FFFBEB', roof1: '#B45309', roof2: '#D97706', roof3: '#FBBF24', wallH: 12 };
+      return { isKpp, isTarget: false, dot: '#F59E0B', wall: '#FFFBEB', roof1: '#B45309', roof2: '#D97706', roof3: '#FBBF24', wallH: 7.5 };
     }
-    return { isKpp, isTarget: false, dot: '#EF4444', wall: '#FFFFFF', roof1: '#991B1B', roof2: '#DC2626', roof3: '#F87171', wallH: 11 };
+    return { isKpp, isTarget: false, dot: '#EF4444', wall: '#FFFFFF', roof1: '#991B1B', roof2: '#DC2626', roof3: '#F87171', wallH: 7 };
   }
 
   function buildOutletsPointGeoJson() {
@@ -749,24 +888,25 @@
     return { type: 'FeatureCollection', features };
   }
 
+  // Viewport culling + Anti-tumpuk rapi untuk bangunan toko 3D
   function buildOutlets3DBuildingsGeoJson() {
     const features = [];
-    if (!glMap || glMap.getZoom() < 13.5) {
+    if (!glMap || glMap.getZoom() < 13.8) {
       return { type: 'FeatureCollection', features };
     }
 
     const bounds = glMap.getBounds();
-    const padLng = Math.max(0.005, (bounds.getEast() - bounds.getWest()) * 0.2);
-    const padLat = Math.max(0.005, (bounds.getNorth() - bounds.getSouth()) * 0.2);
+    const padLng = Math.max(0.004, (bounds.getEast() - bounds.getWest()) * 0.18);
+    const padLat = Math.max(0.004, (bounds.getNorth() - bounds.getSouth()) * 0.18);
     const minLng = bounds.getWest() - padLng;
     const maxLng = bounds.getEast() + padLng;
     const minLat = bounds.getSouth() - padLat;
     const maxLat = bounds.getNorth() + padLat;
-    const MAX_3D_OUTLETS = 220;
-    let builtCount = 0;
+    const MAX_3D_OUTLETS = 180;
+    const occupied = [];
 
     for (let i = 0; i < (state.outlets || []).length; i++) {
-      if (builtCount >= MAX_3D_OUTLETS) break;
+      if (occupied.length >= MAX_3D_OUTLETS) break;
       const o = state.outlets[i];
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) continue;
 
@@ -778,12 +918,12 @@
       if (currentOutletSubFilter === 'KPP' && !pal.isKpp) continue;
       if (currentOutletSubFilter === 'NON_KPP' && pal.isKpp) continue;
 
-      builtCount++;
-      const side = getFastSideOffsetCoord(rawLng, rawLat, o.id, 0.00014);
-      const lng = side.lng;
-      const lat = side.lat;
-      const baseH = pal.wallH * 0.72;
+      const pos = resolveNonOverlappingCoord(rawLng, rawLat, o.id, occupied);
+      occupied.push(pos);
 
+      const lng = pos.lng;
+      const lat = pos.lat;
+      const baseH = pal.wallH;
       const baseProps = {
         id: String(o.id || '').trim(), name: String(o.name || o.company || '-').trim(),
         reg: String(o.reg || '-'), status: String(o.status || '-'),
@@ -791,25 +931,26 @@
         lat: rawLat, lng: rawLng
       };
 
+      // Ukuran toko realistis & proporsional (~9m x 7m)
       features.push({
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: createOutlet3DFootprint(lng, lat, 0.000055, 0.000045) },
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.000042, 0.000034) },
         properties: { ...baseProps, color: pal.wall, base: 0, height: baseH }
       });
       features.push({
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: createOutlet3DFootprint(lng, lat, 0.000072, 0.000060) },
-        properties: { ...baseProps, color: pal.roof1, base: baseH, height: baseH + 2.0 }
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.000054, 0.000044) },
+        properties: { ...baseProps, color: pal.roof1, base: baseH, height: baseH + 1.4 }
       });
       features.push({
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: createOutlet3DFootprint(lng, lat, 0.000048, 0.000040) },
-        properties: { ...baseProps, color: pal.roof2, base: baseH + 2.0, height: baseH + 4.2 }
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.000036, 0.000028) },
+        properties: { ...baseProps, color: pal.roof2, base: baseH + 1.4, height: baseH + 3.0 }
       });
       features.push({
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: createOutlet3DFootprint(lng, lat, 0.000030, 0.000018) },
-        properties: { ...baseProps, color: pal.roof3, base: baseH + 4.2, height: baseH + 6.0 }
+        geometry: { type: 'Polygon', coordinates: rectPoly(lng, lat, 0.000020, 0.000014) },
+        properties: { ...baseProps, color: pal.roof3, base: baseH + 3.0, height: baseH + 4.2 }
       });
     }
     return { type: 'FeatureCollection', features };
@@ -829,12 +970,10 @@
     const lat = Number(p.lat);
     const lng = Number(p.lng);
     const distMeters = (state.lat !== null && state.lng !== null)
-      ? window.calcDistanceMeters(state.lat, state.lng, lat, lng)
-      : null;
+      ? window.calcDistanceMeters(state.lat, state.lng, lat, lng) : null;
     const distInfo = distMeters !== null ? `<br><span style="color:#0369A1;font-weight:700;">📏 ${window.formatTravelEstimate(distMeters)}</span>` : '';
     const kppTag = Number(p.isKpp) === 1
-      ? `<span style="display:inline-block;margin-left:4px;padding:1px 6px;border-radius:999px;background:#059669;color:#fff;font-size:9px;font-weight:900;">KPP</span>`
-      : '';
+      ? `<span style="display:inline-block;margin-left:4px;padding:1px 6px;border-radius:999px;background:#059669;color:#fff;font-size:9px;font-weight:900;">KPP</span>` : '';
 
     new window.maplibregl.Popup({ offset: 18 })
       .setLngLat([lng, lat])
@@ -850,8 +989,7 @@
             </button>
           </div>
         </div>
-      `)
-      .addTo(glMap);
+      `).addTo(glMap);
 
     if (state.lat !== null && state.lng !== null) {
       state.selectedTargetOutletId = String(p.id);
@@ -864,6 +1002,7 @@
     if (!glMap) return;
     ensureKppPlanBadgeImage();
 
+    // 1. Gedung 3D OSM sekitar
     try {
       const styleLayers = (glMap.getStyle() && glMap.getStyle().layers) || [];
       const hasBuildingLayer = styleLayers.some(l => l.id === 'qmaps-3d-buildings');
@@ -880,55 +1019,89 @@
             'fill-extrusion-color': '#CBD5E1',
             'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['get', 'render_height'], 10]],
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.45
+            'fill-extrusion-opacity': 0.42
           }
         }, labelLayerId);
       }
     } catch (_) {}
 
+    // 2. Rute 3D
     if (!glMap.getSource('qmaps-route-src')) {
-      glMap.addSource('qmaps-route-src', {
-        type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] }
-      });
+      glMap.addSource('qmaps-route-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     }
     if (!glMap.getLayer('qmaps-route-outline')) {
       glMap.addLayer({
-        id: 'qmaps-route-outline',
-        type: 'line',
-        source: 'qmaps-route-src',
+        id: 'qmaps-route-outline', type: 'line', source: 'qmaps-route-src',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#1E1B4B', 'line-width': 11, 'line-opacity': 0.78 }
       });
     }
     if (!glMap.getLayer('qmaps-route-line')) {
       glMap.addLayer({
-        id: 'qmaps-route-line',
-        type: 'line',
-        source: 'qmaps-route-src',
+        id: 'qmaps-route-line', type: 'line', source: 'qmaps-route-src',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-color': '#06B6D4', 'line-width': 6.5, 'line-opacity': 0.98 }
       });
     }
 
-    if (!glMap.getSource('qmaps-outlets-src')) {
-      glMap.addSource('qmaps-outlets-src', {
-        type: 'geojson',
-        data: buildOutletsPointGeoJson()
+    // 3. Gedung Kantor WH 3 Lantai WebGL 3D (BJM / BTL / HLS)
+    if (!glMap.getSource('qmaps-wh-3d-src')) {
+      glMap.addSource('qmaps-wh-3d-src', { type: 'geojson', data: buildWh3DBuildingsGeoJson() });
+    }
+    if (!glMap.getLayer('qmaps-wh-3d-layer')) {
+      glMap.addLayer({
+        id: 'qmaps-wh-3d-layer', type: 'fill-extrusion', source: 'qmaps-wh-3d-src', minzoom: 11.5,
+        paint: {
+          'fill-extrusion-color': ['get', 'color'],
+          'fill-extrusion-base': ['get', 'base'],
+          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-opacity': 0.98
+        }
       });
+    }
+
+    // 4. Node Titik WH (selalu terlihat saat zoom out)
+    if (!glMap.getSource('qmaps-wh-pts-src')) {
+      glMap.addSource('qmaps-wh-pts-src', { type: 'geojson', data: buildWhPointsGeoJson() });
+    }
+    if (!glMap.getLayer('qmaps-wh-nodes')) {
+      glMap.addLayer({
+        id: 'qmaps-wh-nodes', type: 'circle', source: 'qmaps-wh-pts-src', maxzoom: 12.2,
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 4.5, 9, 7, 12, 9],
+          'circle-color': '#0284C7',
+          'circle-stroke-width': 2.5,
+          'circle-stroke-color': '#FFFFFF'
+        }
+      });
+    }
+    if (!glMap.getLayer('qmaps-wh-labels')) {
+      glMap.addLayer({
+        id: 'qmaps-wh-labels', type: 'symbol', source: 'qmaps-wh-pts-src',
+        layout: {
+          'text-field': ['get', 'label'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 5, 9, 12, 11, 16, 12.5],
+          'text-offset': [0, 1.4],
+          'text-anchor': 'top',
+          'text-allow-overlap': true
+        },
+        paint: { 'text-color': '#0C4A6E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2.2 }
+      });
+    }
+
+    // 5. Titik Customer (Jelas & kontras saat zoom out)
+    if (!glMap.getSource('qmaps-outlets-src')) {
+      glMap.addSource('qmaps-outlets-src', { type: 'geojson', data: buildOutletsPointGeoJson() });
     }
     if (!glMap.getLayer('qmaps-outlets-circles')) {
       glMap.addLayer({
-        id: 'qmaps-outlets-circles',
-        type: 'circle',
-        source: 'qmaps-outlets-src',
-        maxzoom: 14.2,
+        id: 'qmaps-outlets-circles', type: 'circle', source: 'qmaps-outlets-src', maxzoom: 14.3,
         paint: {
-          'circle-radius': ['case', ['==', ['get', 'isTarget'], 1], 7, ['interpolate', ['linear'], ['zoom'], 4, 2.0, 8, 2.8, 11, 3.8, 14, 6.2]],
+          'circle-radius': ['case', ['==', ['get', 'isTarget'], 1], 8.5, ['interpolate', ['linear'], ['zoom'], 4, 3.2, 8, 4.5, 11, 5.5, 14, 7]],
           'circle-color': ['get', 'color'],
-          'circle-stroke-width': ['case', ['==', ['get', 'isTarget'], 1], 2.0, ['interpolate', ['linear'], ['zoom'], 4, 0.5, 11, 1.0, 14, 1.4]],
+          'circle-stroke-width': ['case', ['==', ['get', 'isTarget'], 1], 2.2, 1.4],
           'circle-stroke-color': '#FFFFFF',
-          'circle-opacity': 0.95
+          'circle-opacity': 0.96
         }
       });
       glMap.on('click', 'qmaps-outlets-circles', handleOutletClick);
@@ -936,18 +1109,13 @@
       glMap.on('mouseleave', 'qmaps-outlets-circles', () => { glMap.getCanvas().style.cursor = ''; });
     }
 
+    // 6. Bangunan Toko 3D Anti-Tumpuk (viewport culling)
     if (!glMap.getSource('qmaps-outlets-3d-src')) {
-      glMap.addSource('qmaps-outlets-3d-src', {
-        type: 'geojson',
-        data: buildOutlets3DBuildingsGeoJson()
-      });
+      glMap.addSource('qmaps-outlets-3d-src', { type: 'geojson', data: buildOutlets3DBuildingsGeoJson() });
     }
     if (!glMap.getLayer('qmaps-outlets-3d-layer')) {
       glMap.addLayer({
-        id: 'qmaps-outlets-3d-layer',
-        type: 'fill-extrusion',
-        source: 'qmaps-outlets-3d-src',
-        minzoom: 13.5,
+        id: 'qmaps-outlets-3d-layer', type: 'fill-extrusion', source: 'qmaps-outlets-3d-src', minzoom: 13.8,
         paint: {
           'fill-extrusion-color': ['get', 'color'],
           'fill-extrusion-base': ['get', 'base'],
@@ -960,12 +1128,10 @@
       glMap.on('mouseleave', 'qmaps-outlets-3d-layer', () => { glMap.getCanvas().style.cursor = ''; });
     }
 
+    // 7. Plang KPP
     if (!glMap.getLayer('qmaps-outlets-kpp-plan')) {
       glMap.addLayer({
-        id: 'qmaps-outlets-kpp-plan',
-        type: 'symbol',
-        source: 'qmaps-outlets-src',
-        minzoom: 14.5,
+        id: 'qmaps-outlets-kpp-plan', type: 'symbol', source: 'qmaps-outlets-src', minzoom: 14.5,
         filter: ['==', ['get', 'isKpp'], 1],
         layout: {
           'icon-image': 'kpp-plan-badge',
@@ -978,12 +1144,10 @@
       glMap.on('click', 'qmaps-outlets-kpp-plan', handleOutletClick);
     }
 
+    // 8. Label Customer & Company
     if (!glMap.getLayer('qmaps-outlets-labels')) {
       glMap.addLayer({
-        id: 'qmaps-outlets-labels',
-        type: 'symbol',
-        source: 'qmaps-outlets-src',
-        minzoom: 15.2,
+        id: 'qmaps-outlets-labels', type: 'symbol', source: 'qmaps-outlets-src', minzoom: 15.2,
         layout: {
           'text-field': ['get', 'labelText'],
           'text-size': ['interpolate', ['linear'], ['zoom'], 15.2, 9.5, 18, 11.5],
@@ -993,65 +1157,40 @@
           'text-anchor': 'top',
           'text-optional': true
         },
-        paint: {
-          'text-color': '#0F172A',
-          'text-halo-color': '#FFFFFF',
-          'text-halo-width': 2.0
-        }
+        paint: { 'text-color': '#0F172A', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2.0 }
       });
       glMap.on('click', 'qmaps-outlets-labels', handleOutletClick);
     }
   }
 
   // =======================================================================
-  // 5B. MONSTER KUNCI EMAS + 5C. TEROPONG LOCK TARGET & GOLDEN SMG SHOOT
+  // 5B. MONSTER KUNCI + TEROPONG LOCK TARGET (SMG EMAS & BAZOKA NUKLIR)
   // =======================================================================
   function getHighTrafficHotspots() {
     const outlets = (state.outlets || []).filter(
       o => o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng)
     );
     if (outlets.length < 3) {
-      return QMAPS_WAREHOUSE_LOCATIONS.map(wh => ({
-        lat: wh.lat, lng: wh.lng, count: 1, label: wh.label
-      }));
+      return QMAPS_WAREHOUSE_LOCATIONS.map(wh => ({ lat: wh.lat, lng: wh.lng, count: 1, label: wh.label }));
     }
-
     const grid = new Map();
-    const cellSize = 0.004;
+    const cellSize = 0.005;
     for (let i = 0; i < outlets.length; i++) {
       const o = outlets[i];
       const gx = Math.floor(Number(o.lng) / cellSize);
       const gy = Math.floor(Number(o.lat) / cellSize);
       const key = `${gx}_${gy}`;
-      if (!grid.has(key)) {
-        grid.set(key, { sumLat: 0, sumLng: 0, count: 0, label: o.city || o.reg || 'AREA PADAT' });
-      }
+      if (!grid.has(key)) grid.set(key, { sumLat: 0, sumLng: 0, count: 0, label: o.city || o.reg || 'AREA PADAT' });
       const g = grid.get(key);
-      g.sumLat += Number(o.lat);
-      g.sumLng += Number(o.lng);
-      g.count += 1;
+      g.sumLat += Number(o.lat); g.sumLng += Number(o.lng); g.count += 1;
     }
-
-    return Array.from(grid.values())
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 8)
-      .map(g => ({
-        lat: g.sumLat / g.count,
-        lng: g.sumLng / g.count,
-        count: g.count,
-        label: g.label
-      }));
+    return Array.from(grid.values()).sort((a, b) => b.count - a.count).slice(0, 8)
+      .map(g => ({ lat: g.sumLat / g.count, lng: g.sumLng / g.count, count: g.count, label: g.label }));
   }
 
   function removeActiveKeyMonster() {
-    if (keyMonsterRaf) {
-      cancelAnimationFrame(keyMonsterRaf);
-      keyMonsterRaf = null;
-    }
-    if (activeKeyMonsterMarker) {
-      activeKeyMonsterMarker.remove();
-      activeKeyMonsterMarker = null;
-    }
+    if (keyMonsterRaf) { cancelAnimationFrame(keyMonsterRaf); keyMonsterRaf = null; }
+    if (activeKeyMonsterMarker) { activeKeyMonsterMarker.remove(); activeKeyMonsterMarker = null; }
     activeKeyMonsterSpot = null;
     isKeyMonsterFrozen = false;
   }
@@ -1062,47 +1201,74 @@
     isKeyMonsterFrozen = false;
   };
 
-  function spawnSlowMoExplosionShards(containerEl) {
-    const colors = ['#FEF08A', '#FACC15', '#EAB308', '#CA8A04', '#B45309', '#FFFFFF'];
-    const totalShards = 22;
+  window.selectScopeWeapon = function (weaponKey) {
+    selectedWeapon = weaponKey === 'smg' ? 'smg' : 'bazooka';
+    const smgBox = document.getElementById('qmapsFpsSmgBox');
+    const btnSmg = document.getElementById('qmapsBtnWpnSmg');
+    const btnBz = document.getElementById('qmapsBtnWpnBazooka');
+    const shootBtn = document.getElementById('qmapsShootBtn');
+    if (smgBox) smgBox.innerHTML = selectedWeapon === 'bazooka' ? getBazookaFpsSvg() : getGoldenSmgFpsSvg();
+    if (btnSmg) btnSmg.style.background = selectedWeapon === 'smg' ? '#D97706' : 'rgba(15,23,42,0.75)';
+    if (btnBz) btnBz.style.background = selectedWeapon === 'bazooka' ? '#DC2626' : 'rgba(15,23,42,0.75)';
+    if (shootBtn) shootBtn.textContent = selectedWeapon === 'bazooka' ? '☢️ FIRE BAZOOKA' : '🔥 SHOOT SMG';
+  };
+
+  function spawnSlowMoExplosionShards(containerEl, isNuke = false) {
+    const colors = isNuke
+      ? ['#FFFFFF', '#FEF08A', '#FACC15', '#F97316', '#DC2626', '#CA8A04']
+      : ['#FEF08A', '#FACC15', '#EAB308', '#CA8A04', '#FFFFFF'];
+    const totalShards = isNuke ? 38 : 22;
     const targetWrap = document.getElementById('qmapsScopeTargetWrap');
     if (targetWrap) targetWrap.style.opacity = '0';
 
-    // Shockwave ring
-    const ring = document.createElement('div');
-    ring.style.cssText = 'position:absolute;left:50%;top:50%;width:90px;height:90px;border-radius:999px;border:8px solid #FEF08A;pointer-events:none;z-index:4;animation:qmapsShockwave 1.6s cubic-bezier(0.16,1,0.3,1) forwards;';
-    containerEl.appendChild(ring);
+    if (isNuke) {
+      // Layar bergetar
+      containerEl.classList.add('qmaps-screen-shake');
+      // Batang Awan Jamur
+      const stem = document.createElement('div');
+      stem.style.cssText = 'position:absolute;left:50%;top:62%;width:92px;height:190px;border-radius:40px 40px 14px 14px;background:radial-gradient(circle at 50% 25%, #FEF08A 0%, #F97316 45%, #7C2D12 85%, #1C1917 100%);filter:blur(3px);pointer-events:none;z-index:4;animation:qmapsMushroomStem 3.1s cubic-bezier(0.14, 0.78, 0.22, 1) forwards;';
+      containerEl.appendChild(stem);
+      // Tudung Awan Jamur Nuklir
+      const cap = document.createElement('div');
+      cap.style.cssText = 'position:absolute;left:50%;top:50%;width:290px;height:150px;border-radius:999px;background:radial-gradient(circle at 50% 60%, #FFFFFF 0%, #FEF08A 28%, #F97316 58%, #B91C1C 80%, #292524 100%);box-shadow:0 0 80px rgba(249,115,22,0.95);filter:blur(2px);pointer-events:none;z-index:6;animation:qmapsMushroomCap 3.2s cubic-bezier(0.12, 0.76, 0.22, 1) forwards;';
+      containerEl.appendChild(cap);
+    }
 
-    // Pecahan kepingan emas slow-motion
+    // Gelombang kejut ganda (double shockwave)
+    const rings = isNuke ? [0, 220] : [0];
+    rings.forEach(delay => {
+      setTimeout(() => {
+        const ring = document.createElement('div');
+        ring.style.cssText = `position:absolute;left:50%;top:50%;width:${isNuke ? 120 : 90}px;height:${isNuke ? 120 : 90}px;border-radius:999px;border:${isNuke ? 14 : 8}px solid ${isNuke ? '#FFFFFF' : '#FEF08A'};pointer-events:none;z-index:7;animation:qmapsShockwave ${isNuke ? 2.1 : 1.6}s cubic-bezier(0.16,1,0.3,1) forwards;`;
+        containerEl.appendChild(ring);
+      }, delay);
+    });
+
+    // Serpihan emas slow-motion
     for (let i = 0; i < totalShards; i++) {
       const shard = document.createElement('div');
       const angle = (Math.PI * 2 * i) / totalShards + (Math.random() - 0.5) * 0.35;
-      const dist = 120 + Math.random() * 210;
+      const dist = (isNuke ? 190 : 120) + Math.random() * (isNuke ? 290 : 210);
       const dx = Math.cos(angle) * dist;
-      const dy = Math.sin(angle) * dist + 75;
-      const rot = (Math.random() - 0.5) * 720;
-      const w = 10 + Math.random() * 18;
-      const h = 8 + Math.random() * 16;
-      const col = colors[i % colors.length];
-
+      const dy = Math.sin(angle) * dist + (isNuke ? 95 : 75);
+      const rot = (Math.random() - 0.5) * 900;
+      const w = (isNuke ? 12 : 10) + Math.random() * 20;
+      const h = (isNuke ? 10 : 8) + Math.random() * 18;
       shard.style.cssText = `
         position:absolute;left:50%;top:50%;width:${w}px;height:${h}px;
         margin-left:${-w / 2}px;margin-top:${-h / 2}px;
-        background:${col};
+        background:${colors[i % colors.length]};
         clip-path:polygon(15% 0%, 100% 25%, 80% 100%, 0% 80%);
-        box-shadow:0 0 10px rgba(250,204,21,0.85);
-        pointer-events:none;z-index:5;opacity:1;
-        transition:transform 2.2s cubic-bezier(0.08, 0.82, 0.17, 1), opacity 2.2s ease-out;
+        box-shadow:0 0 12px rgba(250,204,21,0.9);
+        pointer-events:none;z-index:8;opacity:1;
+        transition:transform ${isNuke ? 2.8 : 2.2}s cubic-bezier(0.08, 0.82, 0.17, 1), opacity ${isNuke ? 2.8 : 2.2}s ease-out;
         transform:translate(0px, 0px) rotate(0deg) scale(1);
       `;
       containerEl.appendChild(shard);
-
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          shard.style.transform = `translate(${dx}px, ${dy}px) rotate(${rot}deg) scale(0.28)`;
-          shard.style.opacity = '0';
-        });
-      });
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        shard.style.transform = `translate(${dx}px, ${dy}px) rotate(${rot}deg) scale(0.25)`;
+        shard.style.opacity = '0';
+      }));
     }
   }
 
@@ -1113,12 +1279,14 @@
     const flashEl = document.getElementById('qmapsMuzzleFlash');
     const screenFlash = document.getElementById('qmapsScreenFlash');
     const statusText = document.getElementById('qmapsScopeStatusText');
+    const warhead = document.getElementById('qmapsBazookaWarhead');
     if (!overlay || !smgBox || overlay.dataset.fired === '1') return;
 
+    const isNuke = selectedWeapon === 'bazooka';
     overlay.dataset.fired = '1';
     if (shootBtn) shootBtn.disabled = true;
     if (statusText) {
-      statusText.textContent = 'SLOW MOTION • TARGET IMPACT';
+      statusText.textContent = isNuke ? '☢️ SLOW MOTION • ROKET NUKLIR MELUNCUR...' : 'SLOW MOTION • TARGET IMPACT';
       statusText.style.color = '#FDE047';
     }
 
@@ -1128,58 +1296,87 @@
     smgBox.classList.add('qmaps-smg-recoil');
     if (flashEl) {
       flashEl.style.opacity = '1';
-      setTimeout(() => { flashEl.style.opacity = '0'; }, 130);
+      setTimeout(() => { flashEl.style.opacity = '0'; }, isNuke ? 260 : 130);
     }
 
-    // Peluru tracer slow motion dari ujung laras ke tengah teropong
     const muzzleRect = smgBox.getBoundingClientRect();
-    const startX = muzzleRect.left + 22;
-    const startY = muzzleRect.top + 102;
+    const startX = muzzleRect.left + (isNuke ? 28 : 22);
+    const startY = muzzleRect.top + (isNuke ? 100 : 102);
     const endX = window.innerWidth * 0.5;
     const endY = window.innerHeight * 0.48;
 
-    const bullet = document.createElement('div');
-    bullet.style.cssText = `
-      position:fixed;left:${startX}px;top:${startY}px;width:24px;height:6px;
-      border-radius:999px;background:linear-gradient(90deg, #FFFFFF, #FACC15, #F97316);
-      box-shadow:0 0 14px #FACC15, 0 0 26px #F97316;
-      z-index:10010;pointer-events:none;
-      --bx:${endX - startX}px;--by:${endY - startY}px;
-      animation:qmapsBulletSlowMo 0.55s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
-    `;
-    overlay.appendChild(bullet);
+    if (isNuke) {
+      playBazookaLaunchSound();
+      if (warhead) warhead.style.opacity = '0';
 
-    setTimeout(() => {
-      bullet.remove();
-      // Hancurkan Monster Kunci di peta & layar
-      removeActiveKeyMonster();
-      if (screenFlash) {
-        screenFlash.style.animation = 'qmapsFlashBang 0.5s ease-out forwards';
-      }
-      spawnSlowMoExplosionShards(overlay);
-
-      if (statusText) {
-        statusText.textContent = '💥 TARGET HANCUR!';
-        statusText.style.color = '#4ADE80';
-      }
-      if (typeof showToast === 'function') {
-        showToast('💥 Monster Kunci hancur berkeping-keping (Slow Motion)!', 'success');
-      }
+      const dx = endX - startX;
+      const dy = endY - startY;
+      const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      const rocket = document.createElement('div');
+      rocket.style.cssText = `
+        position:fixed;left:${startX}px;top:${startY}px;width:46px;height:14px;
+        border-radius:999px;
+        background:linear-gradient(90deg, #FFFFFF 0%, #FEF08A 22%, #F97316 55%, #DC2626 82%, #7F1D1D 100%);
+        box-shadow:0 0 22px #F97316, 0 0 42px #FEF08A;
+        z-index:10010;pointer-events:none;
+        --bx:${dx}px;--by:${dy}px;--rrot:${deg}deg;
+        animation:qmapsRocketSlowMo 1.35s cubic-bezier(0.18, 0.55, 0.35, 1) forwards;
+      `;
+      overlay.appendChild(rocket);
 
       setTimeout(() => {
-        window.closeKeyMonsterScope();
-      }, 2400);
-    }, 530);
+        rocket.remove();
+        removeActiveKeyMonster();
+        playNuclearBoomSound();
+        if (screenFlash) {
+          screenFlash.style.background = '#FFFFFF';
+          screenFlash.style.animation = 'qmapsFlashBang 1.05s ease-out forwards';
+        }
+        spawnSlowMoExplosionShards(overlay, true);
+        if (statusText) {
+          statusText.textContent = '☢️💥 LEDAKAN NUKLIR • TARGET MUSNAH!';
+          statusText.style.color = '#4ADE80';
+        }
+        if (typeof showToast === 'function') showToast('☢️💥 Monster Kunci meledak seperti nuklir!', 'success');
+        setTimeout(() => window.closeKeyMonsterScope(), 3300);
+      }, 1330);
+    } else {
+      playSmgShotSound();
+      const bullet = document.createElement('div');
+      bullet.style.cssText = `
+        position:fixed;left:${startX}px;top:${startY}px;width:24px;height:6px;
+        border-radius:999px;background:linear-gradient(90deg, #FFFFFF, #FACC15, #F97316);
+        box-shadow:0 0 14px #FACC15, 0 0 26px #F97316;
+        z-index:10010;pointer-events:none;
+        --bx:${endX - startX}px;--by:${endY - startY}px;
+        animation:qmapsBulletSlowMo 0.55s cubic-bezier(0.2, 0.7, 0.4, 1) forwards;
+      `;
+      overlay.appendChild(bullet);
+
+      setTimeout(() => {
+        bullet.remove();
+        removeActiveKeyMonster();
+        if (screenFlash) screenFlash.style.animation = 'qmapsFlashBang 0.5s ease-out forwards';
+        spawnSlowMoExplosionShards(overlay, false);
+        if (statusText) {
+          statusText.textContent = '💥 TARGET HANCUR!';
+          statusText.style.color = '#4ADE80';
+        }
+        if (typeof showToast === 'function') showToast('💥 Monster Kunci hancur berkeping-keping!', 'success');
+        setTimeout(() => window.closeKeyMonsterScope(), 2400);
+      }, 530);
+    }
   };
 
   window.openKeyMonsterScope = function () {
     if (!activeKeyMonsterMarker) return;
     ensureWhOfficeStyles();
     isKeyMonsterFrozen = true;
+    getAudioContext(); // Buka izin AudioContext saat klik user
 
     if (glMap && activeKeyMonsterMarker.getLngLat) {
       const ll = activeKeyMonsterMarker.getLngLat();
-      glMap.easeTo({ center: [ll.lng, ll.lat], zoom: Math.max(glMap.getZoom(), 16.5), duration: 450 });
+      glMap.easeTo({ center: [ll.lng, ll.lat], zoom: Math.max(glMap.getZoom(), 16), duration: 450 });
     }
 
     const existing = document.getElementById('qmapsKeyScopeOverlay');
@@ -1198,42 +1395,45 @@
     `;
     overlay.innerHTML = `
       <div id="qmapsScreenFlash" style="position:absolute;inset:0;background:#FEF9C3;opacity:0;pointer-events:none;z-index:12;"></div>
-
-      <!-- Tombol Tutup -->
       <button type="button" onclick="window.closeKeyMonsterScope()"
         style="position:absolute;top:18px;right:18px;z-index:20;padding:6px 12px;border-radius:8px;background:rgba(15,23,42,0.85);border:1px solid rgba(255,255,255,0.28);color:#FFFFFF;font-size:11px;font-weight:800;cursor:pointer;">
         ✕ Batal
       </button>
 
-      <!-- Info Lock Target Atas -->
       <div style="position:absolute;top:20px;left:50%;transform:translateX(-50%);z-index:20;text-align:center;">
         <div id="qmapsScopeStatusText" style="padding:4px 14px;border-radius:999px;background:rgba(15,23,42,0.88);border:1.5px solid #EF4444;color:#FCA5A5;font-family:monospace;font-size:11px;font-weight:900;letter-spacing:1.2px;">
           🎯 TARGET LOCKED • ${spotLabel} (${spotCount} OUTLET)
         </div>
       </div>
 
-      <!-- Teropong Crosshair Lock Target -->
       <div class="qmaps-scope-ring-anim" style="position:relative;width:300px;height:300px;max-width:78vw;max-height:78vw;border-radius:999px;border:3px solid rgba(250,204,21,0.9);box-shadow:0 0 24px rgba(239,68,68,0.45), inset 0 0 36px rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:3;">
-        <!-- Garis Crosshair -->
         <div style="position:absolute;left:0;right:0;top:50%;height:1.5px;background:rgba(239,68,68,0.8);"></div>
         <div style="position:absolute;top:0;bottom:0;left:50%;width:1.5px;background:rgba(239,68,68,0.8);"></div>
         <div style="position:absolute;width:24px;height:24px;border-radius:999px;border:2px solid #EF4444;"></div>
-
-        <!-- Monster Kunci di Tengah Teropong -->
         <div id="qmapsScopeTargetWrap" class="qmaps-key-monster-float" style="transition:opacity 0.12s ease;">
           ${getGoldenKeyMonsterSvg(92, 144)}
         </div>
       </div>
 
-      <!-- Golden SMG First-Person Perspective (Kanan Bawah) -->
       <div id="qmapsFpsSmgBox" style="position:fixed;right:-14px;bottom:-18px;z-index:15;pointer-events:none;transform-origin:80% 80%;">
-        ${getGoldenSmgFpsSvg()}
+        ${selectedWeapon === 'bazooka' ? getBazookaFpsSvg() : getGoldenSmgFpsSvg()}
       </div>
 
-      <!-- Tombol SHOOT -->
+      <!-- Pilihan Senjata -->
+      <div style="position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:22;display:flex;gap:8px;padding:4px;border-radius:999px;background:rgba(2,6,23,0.8);border:1px solid rgba(255,255,255,0.2);">
+        <button id="qmapsBtnWpnSmg" type="button" onclick="window.selectScopeWeapon('smg')"
+          style="padding:5px 12px;border-radius:999px;border:none;background:${selectedWeapon === 'smg' ? '#D97706' : 'rgba(15,23,42,0.75)'};color:#fff;font-size:10px;font-weight:800;cursor:pointer;">
+          🔫 SMG Emas
+        </button>
+        <button id="qmapsBtnWpnBazooka" type="button" onclick="window.selectScopeWeapon('bazooka')"
+          style="padding:5px 12px;border-radius:999px;border:none;background:${selectedWeapon === 'bazooka' ? '#DC2626' : 'rgba(15,23,42,0.75)'};color:#fff;font-size:10px;font-weight:800;cursor:pointer;">
+          🚀 Bazoka Nuklir
+        </button>
+      </div>
+
       <button id="qmapsShootBtn" type="button" onclick="window.fireKeyMonsterShoot()"
-        style="position:fixed;left:50%;bottom:34px;transform:translateX(-50%);z-index:22;padding:12px 34px;border-radius:999px;border:2.5px solid #FEF08A;background:linear-gradient(135deg,#DC2626,#991B1B);color:#FFFFFF;font-size:14px;font-weight:900;letter-spacing:1.6px;cursor:pointer;box-shadow:0 0 22px rgba(239,68,68,0.75), 0 8px 18px rgba(0,0,0,0.5);">
-        🔥 SHOOT
+        style="position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:22;padding:12px 34px;border-radius:999px;border:2.5px solid #FEF08A;background:linear-gradient(135deg,#DC2626,#991B1B);color:#FFFFFF;font-size:14px;font-weight:900;letter-spacing:1.6px;cursor:pointer;box-shadow:0 0 22px rgba(239,68,68,0.75), 0 8px 18px rgba(0,0,0,0.5);">
+        ${selectedWeapon === 'bazooka' ? '☢️ FIRE BAZOOKA' : '🔥 SHOOT SMG'}
       </button>
     `;
     document.body.appendChild(overlay);
@@ -1261,12 +1461,13 @@
     wrap.title = 'Klik untuk Lock Target & Tembak!';
     wrap.style.opacity = '0';
     wrap.innerHTML = `
-      <div class="qmaps-km-scalable" style="display:flex;flex-direction:column;align-items:center;">
-        <div class="qmaps-km-label" style="margin-bottom:2px;padding:1.5px 7px;border-radius:999px;background:rgba(15,23,42,0.88);color:#FDE047;font-size:8px;font-weight:900;border:1px solid #FACC15;white-space:nowrap;">
+      <div class="qmaps-km-scalable" style="position:relative;display:flex;flex-direction:column;align-items:center;">
+        <div class="qmaps-key-pulse-ring"></div>
+        <div class="qmaps-km-label" style="margin-bottom:2px;padding:1.5px 7px;border-radius:999px;background:rgba(15,23,42,0.92);color:#FDE047;font-size:8.5px;font-weight:900;border:1px solid #FACC15;white-space:nowrap;">
           🎯 KLIK TEMBAK (${spot.count})
         </div>
         <div class="qmaps-key-monster-float">
-          ${getGoldenKeyMonsterSvg(46, 70)}
+          ${getGoldenKeyMonsterSvg(48, 74)}
         </div>
         <div class="qmaps-key-monster-shadow" style="width:28px;height:7px;border-radius:999px;background:#020617;margin-top:2px;"></div>
       </div>
@@ -1282,41 +1483,29 @@
 
     requestAnimationFrame(() => { wrap.style.opacity = '1'; });
 
-    const durationMs = 14000;
+    const durationMs = 18000;
     const t0 = performance.now();
 
     const step = (now) => {
-      if (!activeKeyMonsterMarker || !glMap || !isLiveMapVisible()) {
-        removeActiveKeyMonster();
-        return;
-      }
-      if (isKeyMonsterFrozen) {
-        keyMonsterRaf = requestAnimationFrame(step);
-        return;
-      }
+      if (!activeKeyMonsterMarker || !glMap || !isLiveMapVisible()) { removeActiveKeyMonster(); return; }
+      if (isKeyMonsterFrozen) { keyMonsterRaf = requestAnimationFrame(step); return; }
       const p = Math.min(1, (now - t0) / durationMs);
-      const curLng = startLng + (endLng - startLng) * p;
-      const curLat = startLat + (endLat - startLat) * p;
-      activeKeyMonsterMarker.setLngLat([curLng, curLat]);
-
-      if (p >= 0.86) wrap.style.opacity = '0';
-      if (p < 1) {
-        keyMonsterRaf = requestAnimationFrame(step);
-      } else {
-        setTimeout(() => { if (!isKeyMonsterFrozen) removeActiveKeyMonster(); }, 950);
-      }
+      activeKeyMonsterMarker.setLngLat([startLng + (endLng - startLng) * p, startLat + (endLat - startLat) * p]);
+      if (p >= 0.88) wrap.style.opacity = '0';
+      if (p < 1) keyMonsterRaf = requestAnimationFrame(step);
+      else setTimeout(() => { if (!isKeyMonsterFrozen) removeActiveKeyMonster(); }, 850);
     };
     keyMonsterRaf = requestAnimationFrame(step);
   };
 
   function startKeyMonsterScheduler() {
     if (keyMonsterTimer) return;
-    setTimeout(() => { window.spawnFloatingKeyMonster(); }, 5000);
+    setTimeout(() => { window.spawnFloatingKeyMonster(); }, 3500);
     keyMonsterTimer = setInterval(() => {
-      if (isLiveMapVisible() && !isKeyMonsterFrozen && Math.random() < 0.72) {
+      if (isLiveMapVisible() && !isKeyMonsterFrozen && !activeKeyMonsterMarker) {
         window.spawnFloatingKeyMonster();
       }
-    }, 28000);
+    }, 24000);
   }
 
   // =======================================================================
@@ -1378,14 +1567,11 @@
       applyZoomScaleCssVars();
       if (moveEndDebounceTimer) clearTimeout(moveEndDebounceTimer);
       moveEndDebounceTimer = setTimeout(() => {
-        if (glMap && glMap.getZoom() >= 13.5) {
-          refresh3DBuildingsViewportOnly();
-        }
+        if (glMap && glMap.getZoom() >= 13.8) refresh3DBuildingsViewportOnly();
       }, 220);
     });
 
     glMap.on('load', () => {
-      cachedRoadLayerIds = null;
       applyZoomScaleCssVars();
       ensureDataLayers();
       window.renderWarehouseMarkersOnMap();
@@ -1399,7 +1585,6 @@
     });
 
     glMap.on('style.load', () => {
-      cachedRoadLayerIds = null;
       applyZoomScaleCssVars();
       ensureDataLayers();
       window.renderOutletsOnMap();
@@ -1410,13 +1595,11 @@
   };
 
   // =======================================================================
-  // 7. REAL GPS TRACKER PERANGKAT (TANPA SPAM TOAST DI TAB LAIN)
+  // 7. REAL GPS TRACKER PERANGKAT (TANPA SPAM TOAST)
   // =======================================================================
   window.startRealDeviceGpsTracking = function (recenter = false, silent = false) {
     if (!navigator.geolocation) {
-      if (!silent && typeof showToast === 'function') {
-        showToast('Perangkat ini tidak mendukung GPS.', 'warning');
-      }
+      if (!silent && typeof showToast === 'function') showToast('Perangkat ini tidak mendukung GPS.', 'warning');
       return;
     }
     if (recenter) isFollowDeviceMode = true;
@@ -1426,8 +1609,7 @@
         (pos) => {
           gpsDeniedNotified = false;
           const { latitude, longitude, heading } = pos.coords;
-          state.lat = latitude;
-          state.lng = longitude;
+          state.lat = latitude; state.lng = longitude;
           if (heading !== null && !isNaN(heading)) state.heading = heading;
           window.updateVehicleOnMap(latitude, longitude, state.heading, true);
           if (state.selectedTargetOutletId) window.drawRouteToTargetOutlet(latitude, longitude);
@@ -1448,21 +1630,15 @@
         const { latitude, longitude, heading, speed } = pos.coords;
         const prev = lastGpsFix;
         let nextHeading = state.heading || 0;
-
         if (heading !== null && !isNaN(heading) && (speed === null || speed > 0.4)) {
           nextHeading = heading;
         } else if (prev) {
           const moved = window.calcDistanceMeters(prev.lat, prev.lng, latitude, longitude) || 0;
           if (moved >= 2) nextHeading = window.calcBearingDegrees(prev.lat, prev.lng, latitude, longitude);
         }
-
-        state.lat = latitude;
-        state.lng = longitude;
-        state.heading = nextHeading;
+        state.lat = latitude; state.lng = longitude; state.heading = nextHeading;
         lastGpsFix = { lat: latitude, lng: longitude };
-
         window.updateVehicleOnMap(latitude, longitude, nextHeading, isFollowDeviceMode);
-
         if (state.selectedTargetOutletId && prev) {
           const moved = window.calcDistanceMeters(prev.lat, prev.lng, latitude, longitude) || 0;
           if (moved >= 12) window.drawRouteToTargetOutlet(latitude, longitude);
@@ -1482,7 +1658,7 @@
   window.startLiveGpsTracking = window.startRealDeviceGpsTracking;
 
   // =======================================================================
-  // 8. VEHICLE, OUTLET, RUTE & GEDUNG KANTOR WH 3 TINGKAT (AUTO SCALE)
+  // 8. VEHICLE, OUTLET, RUTE & PLAZA SECURITY WH
   // =======================================================================
   function buildVehiclePopupHtml() {
     const u = state.currentUser || {};
@@ -1510,7 +1686,7 @@
       vehicleEl = document.createElement('div');
       vehicleEl.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;pointer-events:auto;';
       vehicleEl.innerHTML = `
-        <div class="qmaps-veh-node-dot" style="display:none;width:12px;height:12px;border-radius:999px;background:#0284C7;border:2px solid #FFFFFF;box-shadow:0 0 8px rgba(2,132,199,0.9);"></div>
+        <div class="qmaps-veh-node-dot" style="display:none;width:13px;height:13px;border-radius:999px;background:#EF4444;border:2px solid #FFFFFF;box-shadow:0 0 8px rgba(239,68,68,0.9);"></div>
         <div class="qmaps-veh-svg-wrap qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;">
           <div class="qmaps-veh-label" style="margin-bottom:2px;padding:1.5px 9px;border-radius:999px;background:rgba(15,23,42,0.78);color:#fff;font-size:9.5px;font-weight:800;border:1px solid #38BDF8;white-space:nowrap;">${regText}</div>
           <div>${vehicleSvg}</div>
@@ -1527,12 +1703,7 @@
     }
 
     if (centerMap && isFollowDeviceMode) {
-      glMap.easeTo({
-        center: [lng, lat],
-        bearing: is3dNavActive ? (state.heading || 0) : 0,
-        pitch: is3dNavActive ? 60 : 0,
-        duration: 600
-      });
+      glMap.easeTo({ center: [lng, lat], bearing: is3dNavActive ? (state.heading || 0) : 0, pitch: is3dNavActive ? 60 : 0, duration: 600 });
     }
   };
 
@@ -1565,15 +1736,10 @@
         if (src) {
           src.setData({
             type: 'FeatureCollection',
-            features: [{
-              type: 'Feature',
-              geometry: { type: 'LineString', coordinates: [[userLng, userLat], ...coords, [target.lng, target.lat]] }
-            }]
+            features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[userLng, userLat], ...coords, [target.lng, target.lat]] } }]
           });
         }
-        if (coords.length >= 2) {
-          state.heading = window.calcBearingDegrees(coords[0][1], coords[0][0], coords[1][1], coords[1][0]);
-        }
+        if (coords.length >= 2) state.heading = window.calcBearingDegrees(coords[0][1], coords[0][0], coords[1][1], coords[1][0]);
       }
     } catch (_) {} finally { isFetchingRoute = false; }
   };
@@ -1585,19 +1751,14 @@
       return;
     }
     state.selectedTargetOutletId = String(target.id);
-    isFollowDeviceMode = true;
-    is3dNavActive = true;
+    isFollowDeviceMode = true; is3dNavActive = true;
     window.renderOutletsOnMap();
-
     if (state.lat !== null && state.lng !== null) {
       window.drawRouteToTargetOutlet(state.lat, state.lng);
       window.setMap3DNavigationTilt(true);
       glMap.easeTo({
-        center: [state.lng, state.lat],
-        zoom: 17.5,
-        pitch: 62,
-        bearing: window.calcBearingDegrees(state.lat, state.lng, target.lat, target.lng),
-        duration: 850
+        center: [state.lng, state.lat], zoom: 17.5, pitch: 62,
+        bearing: window.calcBearingDegrees(state.lat, state.lng, target.lat, target.lng), duration: 850
       });
       window.startRealDeviceGpsTracking(true, false);
     } else if (glMap) {
@@ -1608,6 +1769,7 @@
 
   window.focusOutletOnMap = window.goToSelectedOutlet;
 
+  // Tempatkan Security & staf Roblox-style tepat di depan halaman plaza gedung 3D WH
   window.renderWarehouseMarkersOnMap = function () {
     ensureWhOfficeStyles();
     whMarkers.forEach(m => m.remove());
@@ -1615,27 +1777,23 @@
     if (!glMap) return;
 
     QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
-      const pos = getWhRoadsideCoord(wh.lng, wh.lat, wh.code);
+      // Geser sedikit ke selatan (halaman depan gedung 3D WH) agar tidak menabrak bangunan
+      const plazaLat = wh.lat - 0.00018;
+      const plazaLng = wh.lng;
 
       const el = document.createElement('div');
       el.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;pointer-events:auto;';
       el.innerHTML = `
-        <div class="qmaps-wh-mini-node" style="display:none;align-items:center;gap:4px;padding:1.5px 6px;border-radius:999px;background:rgba(2,6,23,0.88);border:1.5px solid #38BDF8;color:#7DD3FC;font-size:8px;font-weight:900;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.4);">
-          <span style="width:6px;height:6px;border-radius:999px;background:#38BDF8;display:inline-block;"></span>${wh.code}
-        </div>
-        <div class="qmaps-wh-full-svg qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;">
-          ${getWarehouseOffice3DSvg(wh.code)}
-          <div style="margin-top:-6px;padding:1.5px 8px;border-radius:999px;background:rgba(2,6,23,0.9);color:#7DD3FC;font-size:8.5px;font-weight:800;border:1px solid #38BDF8;white-space:nowrap;">
-            ${wh.code} • WH
-          </div>
+        <div class="qmaps-wh-staff-detail qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;">
+          ${getWhPlazaCrewSvg()}
         </div>
       `;
       const m = new window.maplibregl.Marker({ element: el, anchor: 'bottom' })
-        .setLngLat([pos.lng, pos.lat])
-        .setPopup(new window.maplibregl.Popup({ offset: 48 }).setHTML(`
+        .setLngLat([plazaLng, plazaLat])
+        .setPopup(new window.maplibregl.Popup({ offset: 28 }).setHTML(`
           <div style="font-family:sans-serif;font-size:11px;line-height:1.4;color:#0F172A;">
             <b>🏢 ${wh.name}</b><br>
-            <span style="color:#475569;">Gedung Kantor 3 Lantai • Security & Staf Aktif</span><br>
+            <span style="color:#475569;">Gedung Kantor 3 Lantai 3D • Security & Staf Aktif</span><br>
             <span style="font-family:monospace;font-size:9.5px;color:#0284C7;">📍 ${wh.lat.toFixed(6)}, ${wh.lng.toFixed(6)}</span>
           </div>
         `))
@@ -1646,15 +1804,13 @@
   };
 
   // =======================================================================
-  // 9. PEER SR & DRAWER ROSTER (AUTO SCALE)
+  // 9. PEER SR & DRAWER ROSTER
   // =======================================================================
   function parseLatLngFlexible(u) {
     if (!u || typeof u !== 'object') return null;
     const directLat = Number(u.lat ?? u.latitude);
     const directLng = Number(u.lng ?? u.longitude);
-    if (!isNaN(directLat) && !isNaN(directLng) && (directLat !== 0 || directLng !== 0)) {
-      return { lat: directLat, lng: directLng };
-    }
+    if (!isNaN(directLat) && !isNaN(directLng) && (directLat !== 0 || directLng !== 0)) return { lat: directLat, lng: directLng };
     const rawStr = String(u.login_location || u.loginLocation || '').trim();
     const match = rawStr.match(/(-?\d+\.\d+)\s*[,;\s]\s*(-?\d+\.\d+)/);
     if (match) return { lat: Number(match[1]), lng: Number(match[2]) };
@@ -1693,24 +1849,14 @@
       const json = await resp.json();
       const rows = Array.isArray(json.users) ? json.users : [];
       if (!rows.length) return;
-
       state.srPoints = rows.map(u => {
         const coords = parseLatLngFlexible(u);
         return {
-          nik: String(u.nik || '').trim(),
-          name: u.name_sr || u.name || u.region || '-',
-          position: u.position || '',
-          amo: u.amo || '-',
-          region: u.region || '-',
-          wh: u.wh || '-',
-          nikLeader: String(u.nik_leader || '').trim(),
-          leader: u.leader || '-',
-          unit: u.unit || 'MOTOR',
-          profileUrl: u.profile_url || '',
-          loginDate: String(u.login_date || '').trim() || '-',
-          isLoggedIn: Boolean(coords),
-          lat: coords ? coords.lat : null,
-          lng: coords ? coords.lng : null
+          nik: String(u.nik || '').trim(), name: u.name_sr || u.name || u.region || '-',
+          position: u.position || '', amo: u.amo || '-', region: u.region || '-', wh: u.wh || '-',
+          nikLeader: String(u.nik_leader || '').trim(), leader: u.leader || '-', unit: u.unit || 'MOTOR',
+          profileUrl: u.profile_url || '', loginDate: String(u.login_date || '').trim() || '-',
+          isLoggedIn: Boolean(coords), lat: coords ? coords.lat : null, lng: coords ? coords.lng : null
         };
       });
       window.updateUserStatusListSummary();
@@ -1726,7 +1872,6 @@
     srMarkers.forEach(m => m.remove());
     srMarkers = [];
     if (!glMap) return;
-
     const myNik = String((state.currentUser && state.currentUser.nik) || '').trim();
     (state.srPoints || []).forEach(sr => {
       if (sr.lat === null || sr.lng === null || String(sr.nik || '').trim() === myNik) return;
@@ -1736,7 +1881,6 @@
       const svg = !isFieldStaffPosition(posUp)
         ? window.getPoliceCar3DSvg(34, 40)
         : (isAct ? (isVan ? window.getGoCarVan3DSvg(34, 40) : window.getGoRideMotor3DSvg(30, 36)) : (isVan ? window.getRedVan3DSvg(32, 38) : window.getRedMotor3DSvg(28, 34)));
-
       const el = document.createElement('div');
       el.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;';
       el.innerHTML = `
@@ -1745,7 +1889,6 @@
           ${svg}
         </div>
       `;
-
       const m = new window.maplibregl.Marker({ element: el, anchor: 'bottom' })
         .setLngLat([sr.lng, sr.lat])
         .setPopup(new window.maplibregl.Popup({ offset: 18 }).setHTML(`<b>${sr.name}</b> (${posUp} • ${sr.region})<br>WH: ${sr.wh}<br>📍 ${sr.lat.toFixed(5)}, ${sr.lng.toFixed(5)}`))
@@ -1881,27 +2024,13 @@
         }
         const idVal = String(r.customer || r.id || `CUST_${idx + 1}`).trim();
         return {
-          id: idVal,
-          customer: idVal,
-          name: r.company || r.name || idVal,
-          company: r.company || '',
-          amo: r.amo || '',
-          wh: r.ws_name || r.wh || '',
-          reg: String(r.region || r.reg || '').trim().toUpperCase(),
-          channel: r.ch || r.channel || '',
-          category: r.ch || r.channel || '',
-          cycle: r.cycle || '',
-          kppStatus: r.kpp_status || r.kppStatus || '',
-          status: r.kpp_status || r.kppStatus || '-',
-          srNik: r.sr_nik || '',
-          srName: r.sr_name || '',
-          leader: r.leader_name || '',
-          phone: r.phone || '',
-          address: r.address || '',
-          city: r.city || '',
-          lat: c ? c.lat : null,
-          lng: c ? c.lng : null,
-          latlong: r.latlong || ''
+          id: idVal, customer: idVal, name: r.company || r.name || idVal, company: r.company || '',
+          amo: r.amo || '', wh: r.ws_name || r.wh || '', reg: String(r.region || r.reg || '').trim().toUpperCase(),
+          channel: r.ch || r.channel || '', category: r.ch || r.channel || '', cycle: r.cycle || '',
+          kppStatus: r.kpp_status || r.kppStatus || '', status: r.kpp_status || r.kppStatus || '-',
+          srNik: r.sr_nik || '', srName: r.sr_name || '', leader: r.leader_name || '',
+          phone: r.phone || '', address: r.address || '', city: r.city || '',
+          lat: c ? c.lat : null, lng: c ? c.lng : null, latlong: r.latlong || ''
         };
       });
 

@@ -28,12 +28,23 @@
   const getAppState = () => (window.state ||= (typeof state !== 'undefined' && state) ? state : { lat: null, lng: null, heading: 0, outlets: [], srPoints: [], currentUser: null, selectedTargetOutletId: null });
   const isLiveMapVisible = () => { const el = document.getElementById('gojekLiveMap'); if (!el || document.hidden) return false; const r = el.getBoundingClientRect(); return r.width > 50 && r.height > 50; };
 
+  function openVehicleGhostMenu() {
+    if (!vehicleEl) return;
+    window.__qmapsKeepGhostMenuOnce = true;
+    window.showQmapsGhostMenu?.(
+      vehicleEl,
+      !isWalkActive()
+        ? [{ label: '🚪 Keluar Mobil', onClick: () => window.toggleWalkMode?.(true) }]
+        : [{ label: '🚗 Jalan & Masuk Mobil', onClick: () => window.commandWalkBackToCar?.() }]
+    );
+  }
+
   function loadScriptOnce(fileName, flag) {
     if (window[flag]) return Promise.resolve(true);
     return new Promise(res => {
       const id = `qmaps-auto-${fileName.replace(/[^a-z0-9]/gi, '_')}`;
       if (document.getElementById(id)) { const t = setInterval(() => { if (window[flag]) { clearInterval(t); res(true); } }, 50); setTimeout(() => { clearInterval(t); res(Boolean(window[flag])); }, 4000); return; }
-      const s = document.createElement('script'); s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=202612271711`; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
+      const s = document.createElement('script'); s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=17`; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
   const ensureSubModulesLoaded = async () => { await loadScriptOnce('live-map-icon.js', '__QMAPS_ICONS_LOADED__'); await loadScriptOnce('live-map-game.js', '__QMAPS_GAME_LOADED__'); };
@@ -182,11 +193,20 @@
       if (!glMap.getLayer('qmaps-outlets-circles')) { glMap.addLayer({ id: 'qmaps-outlets-circles', type: 'circle', source: 'qmaps-outlets-src', minzoom: 0, maxzoom: 15, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'isTarget'], 1], 7, 2.8], 8, ['case', ['==', ['get', 'isTarget'], 1], 8, 3.8], 11, ['case', ['==', ['get', 'isTarget'], 1], 9, 5.2], 14, ['case', ['==', ['get', 'isTarget'], 1], 10, 6.8]], 'circle-color': ['get', 'color'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'isTarget'], 1], 2.2, 0.8], 10, ['case', ['==', ['get', 'isTarget'], 1], 2.4, 1.2], 14, ['case', ['==', ['get', 'isTarget'], 1], 2.6, 1.6]], 'circle-stroke-color': '#fff', 'circle-opacity': 0.95 } }); glMap.on('click', 'qmaps-outlets-circles', handleOutletClick); }
       if (!glMap.getSource('qmaps-outlets-3d-src')) glMap.addSource('qmaps-outlets-3d-src', { type: 'geojson', data: window.buildOutlets3DBuildingsGeoJson(glMap, st.outlets || [], currentOutletSubFilter) });
       if (!glMap.getLayer('qmaps-outlets-3d-layer')) { glMap.addLayer({ id: 'qmaps-outlets-3d-layer', type: 'fill-extrusion', source: 'qmaps-outlets-3d-src', minzoom: 13.8, layout: { visibility: vis }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0.96 } }); glMap.on('click', 'qmaps-outlets-3d-layer', handleOutletClick); }
-      if (!glMap.getLayer('qmaps-outlets-kpp-plan')) { glMap.addLayer({ id: 'qmaps-outlets-kpp-plan', type: 'symbol', source: 'qmaps-outlets-src', minzoom: 14.5, filter: ['==', ['get', 'isKpp'], 1], layout: { visibility: vis, 'icon-image': 'kpp-plan-badge', 'icon-size': ['interpolate', ['linear'], ['zoom'], 14.5, 0.42, 17, 0.62, 19, 0.78], 'icon-offset': [0, -28], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }); glMap.on('click', 'qmaps-outlets-kpp-plan', handleOutletClick); }
-      if (!glMap.getLayer('qmaps-outlets-labels')) { glMap.addLayer({ id: 'qmaps-outlets-labels', type: 'symbol', source: 'qmaps-outlets-src', minzoom: 15.2, layout: { 'text-font': ['Noto Sans Regular'], 'text-field': ['get', 'labelText'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15.2, 9.5, 18, 11.5], 'text-line-height': 1.15, 'text-max-width': 12, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': '#0F172A', 'text-halo-color': '#fff', 'text-halo-width': 2 } }); glMap.on('click', 'qmaps-outlets-labels', handleOutletClick); }
+      // Plang badge KPP tepat di atas atap
+      if (!glMap.getLayer('qmaps-outlets-kpp-plan')) { glMap.addLayer({ id: 'qmaps-outlets-kpp-plan', type: 'symbol', source: 'qmaps-outlets-src', minzoom: 14.5, filter: ['==', ['get', 'isKpp'], 1], layout: { visibility: vis, 'icon-image': 'kpp-plan-badge', 'icon-size': ['interpolate', ['linear'], ['zoom'], 14.5, 0.42, 17, 0.62, 19, 0.78], 'icon-offset': [0, -34], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }); glMap.on('click', 'qmaps-outlets-kpp-plan', handleOutletClick); }
+      // Plang nama toko tepat di atas atap bangunan (tidak bertabrakan dengan badge KPP)
+      if (!glMap.getLayer('qmaps-outlets-labels')) { glMap.addLayer({ id: 'qmaps-outlets-labels', type: 'symbol', source: 'qmaps-outlets-src', minzoom: 15.2, layout: { 'text-font': ['Noto Sans Regular'], 'text-field': ['get', 'labelText'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15.2, 9.5, 18, 11.5], 'text-line-height': 1.12, 'text-max-width': 12, 'text-anchor': 'bottom', 'text-offset': ['case', ['==', ['get', 'isKpp'], 1], ['literal', [0, -4.1]], ['literal', [0, -2.5]]], 'text-allow-overlap': false, 'text-optional': true }, paint: { 'text-color': '#0F172A', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2.4 } }); glMap.on('click', 'qmaps-outlets-labels', handleOutletClick); }
     }
     if (!glMap.getSource('qmaps-player-veh-3d-src')) glMap.addSource('qmaps-player-veh-3d-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     if (!glMap.getLayer('qmaps-player-veh-3d-layer')) glMap.addLayer({ id: 'qmaps-player-veh-3d-layer', type: 'fill-extrusion', source: 'qmaps-player-veh-3d-src', minzoom: 13.0, layout: { visibility: vis }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 1 } });
+
+    if (!glMap.__qmapsVeh3dClickBound) {
+      glMap.__qmapsVeh3dClickBound = true;
+      glMap.on('click', 'qmaps-player-veh-3d-layer', (e) => { e.originalEvent?.stopPropagation?.(); openVehicleGhostMenu(); });
+      glMap.on('mouseenter', 'qmaps-player-veh-3d-layer', () => { glMap.getCanvas().style.cursor = 'pointer'; });
+      glMap.on('mouseleave', 'qmaps-player-veh-3d-layer', () => { glMap.getCanvas().style.cursor = ''; });
+    }
   }
 
   window.initGojekMap = async () => {
@@ -201,7 +221,11 @@
     glMap.invalidateSize = () => glMap.resize(); glMap.flyToOriginal = glMap.flyTo.bind(glMap);
     glMap.flyTo = (ll, z) => Array.isArray(ll) ? glMap.flyToOriginal({ center: [ll[1], ll[0]], zoom: z || glMap.getZoom(), pitch: is3dNavActive ? 60 : 0, duration: 750 }) : glMap.flyToOriginal(ll);
     window.gojekMap = glMap; el.addEventListener('contextmenu', e => e.preventDefault());
-    glMap.on('click', () => { window.closeQmapsGhostMenu?.(); window.hideQmapsSetMenu?.(); });
+
+    glMap.on('click', () => {
+      if (window.__qmapsKeepGhostMenuOnce) { window.__qmapsKeepGhostMenuOnce = false; return; }
+      window.closeQmapsGhostMenu?.(); window.hideQmapsSetMenu?.();
+    });
     glMap.on('zoom', () => { applyZoomScaleCssVars(); updateMarkersOcclusion(); });
     glMap.on('rotate', () => { updateMarkersOcclusion(); window.refreshWalkAvatarSprite?.(); });
     glMap.on('pitch', () => { updateMarkersOcclusion(); window.updateQmapsSkyDome?.(document.getElementById('mapContainerBox'), glMap.getPitch()); });
@@ -230,7 +254,6 @@
   };
   window.startLiveGpsTracking = window.startRealDeviceGpsTracking;
 
-  // Mobil digambar sebagai 3D fill-extrusion di aspal; vehicleMarker hanya label + area klik
   window.updateVehicleOnMap = (lat, lng, hd = null, ctr = false) => {
     if (!glMap || lat === null || lng === null) return; const st = getAppState(); if (hd !== null && !isNaN(hd)) st.heading = hd;
     const reg = st.currentUser?.region || 'REG', pk = window.resolveSafeParkingCoord ? window.resolveSafeParkingCoord(lng, lat, st.currentUser?.nik || reg, 4) : { lng, lat };
@@ -248,7 +271,7 @@
       : `<div style="width:12px;height:12px;border-radius:999px;background:#0284C7;border:2px solid #fff"></div>`;
     if (!vehicleMarker) {
       vehicleEl = document.createElement('div'); vehicleEl.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;min-width:34px;min-height:34px'; vehicleEl.innerHTML = html;
-      vehicleEl.onclick = e => { e.stopPropagation(); window.showQmapsGhostMenu?.(vehicleEl, !isWalkActive() ? [{ label: '🚪 Keluar Mobil', onClick: () => window.toggleWalkMode?.(true) }] : [{ label: '🚗 Jalan & Masuk Mobil', onClick: () => window.commandWalkBackToCar?.() }]); };
+      vehicleEl.onclick = e => { e.stopPropagation(); openVehicleGhostMenu(); };
       vehicleMarker = new window.maplibregl.Marker({ element: vehicleEl, anchor: 'bottom' }).setLngLat([pk.lng, pk.lat]).addTo(glMap);
     } else { vehicleEl.innerHTML = html; vehicleMarker.setLngLat([pk.lng, pk.lat]); }
     if (ctr && isFollowDeviceMode && !window.__QMAPS_HELI_STATE__?.active && !isWalkActive()) { const opts = { center: [lng, lat], duration: 600 }; if (!isUserManualBearing) { opts.bearing = is3dNavActive ? (st.heading || 0) : 0; opts.pitch = is3dNavActive ? 60 : 0; } glMap.easeTo(opts); }

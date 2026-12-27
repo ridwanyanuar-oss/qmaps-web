@@ -29,7 +29,7 @@
   ];
 
   const CYCLE_COLS = [...CYCLE_GANJIL, ...CYCLE_GENAP];
-  const TOTAL_TABLE_COLS = 26;
+  const TOTAL_TABLE_COLS = 25;
 
   // Palet warna kontras tinggi (dipakai berurutan berdasarkan index unik agar tidak bentrok)
   const PALETTE_WH = [
@@ -370,6 +370,31 @@
     `;
   }
 
+  // Tombol Map khusus kolom Reg Out (Register Outlet)
+  function renderRegOutMapBtn(roCount, scope, key, variant = 'detail', customBg = '') {
+    if (!roCount || roCount <= 0) {
+      return `<span class="text-slate-400 font-mono text-[8.5px]">0</span>`;
+    }
+    let cls = 'bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-300';
+    let styleAttr = '';
+    if (variant === 'wh') {
+      cls = 'bg-amber-600 hover:bg-amber-700 text-white border border-amber-800/30';
+    } else if (variant === 'amo') {
+      cls = 'bg-[#1E3A5F] hover:bg-blue-700 text-white border border-slate-900/30';
+    } else if (variant === 'ch') {
+      cls = 'text-white border border-black/15 hover:opacity-90';
+      styleAttr = `style="background:${customBg || '#475569'};"`;
+    }
+    return `
+      <button type="button" ${styleAttr}
+        onclick="window.openOplanCoverageMap('${esc(scope)}', '${esc(key)}', false, false)"
+        title="Lihat Coverage Map (${fmtNum(roCount)} outlet)"
+        class="inline-flex items-center justify-center w-full max-w-[48px] px-1 py-0.5 rounded-xs text-[8.5px] font-mono font-extrabold cursor-pointer transition-colors ${cls}">
+        <span>${fmtNum(roCount)}</span>
+      </button>
+    `;
+  }
+
   // Tombol Map khusus kolom Kpp
   function renderKppMapBtn(kppCount, scope, key, variant = 'detail') {
     if (!kppCount || kppCount <= 0) {
@@ -382,7 +407,7 @@
       <button type="button"
         onclick="window.openOplanCoverageMap('${esc(scope)}', '${esc(key)}', false, true)"
         title="Lihat Coverage Map khusus outlet KPP (${fmtNum(kppCount)})"
-        class="inline-flex items-center justify-center gap-0.5 w-full max-w-[46px] px-1 py-0.5 rounded-xs text-[8.5px] font-mono font-extrabold cursor-pointer transition-colors ${cls}">
+        class="inline-flex items-center justify-center gap-0.5 w-full max-w-[48px] px-1 py-0.5 rounded-xs text-[8.5px] font-mono font-extrabold cursor-pointer transition-colors ${cls}">
         <span>${fmtNum(kppCount)}</span>
       </button>
     `;
@@ -430,32 +455,31 @@
         </div>
         <table id="oplanTable" class="w-full table-fixed border-collapse text-[8.5px] leading-tight">
           <colgroup>
-            <col style="width:10.0%;" /> <!-- WH -->
+            <col style="width:10.6%;" /> <!-- WH -->
             <col style="width:3.2%;" />  <!-- CH -->
             <col style="width:3.8%;" />  <!-- Region -->
             <col style="width:4.2%;" />  <!-- In-Out -->
             <col style="width:4.2%;" />  <!-- Unit -->
-            <col style="width:4.0%;" />  <!-- Map -->
-            <col style="width:4.6%;" />  <!-- Tgt Oplan -->
-            <col style="width:4.2%;" />  <!-- Reg. Outlet -->
-            <col style="width:4.0%;" />  <!-- Oplan vs RO -->
-            <col style="width:4.2%;" />  <!-- %Ach -->
-            <col style="width:4.6%;" />  <!-- Kpp (Map) -->
-            <col style="width:3.8%;" />  <!-- Non Kpp -->
+            <col style="width:5.0%;" />  <!-- Tgt Oplan -->
+            <col style="width:4.8%;" />  <!-- Reg. Outlet (Map) -->
+            <col style="width:4.4%;" />  <!-- Oplan vs RO -->
+            <col style="width:4.6%;" />  <!-- %Ach -->
+            <col style="width:5.0%;" />  <!-- Kpp (Map) -->
+            <col style="width:4.2%;" />  <!-- Non Kpp -->
             <col style="width:3.15%;" /> <!-- Sen Gj -->
             <col style="width:3.15%;" /> <!-- Sel Gj -->
             <col style="width:3.15%;" /> <!-- Rab Gj -->
             <col style="width:3.15%;" /> <!-- Kam Gj -->
             <col style="width:3.15%;" /> <!-- Jum Gj -->
             <col style="width:3.15%;" /> <!-- Sab Gj -->
-            <col style="width:3.7%;" />  <!-- Tot Gj -->
+            <col style="width:4.1%;" />  <!-- Tot Gj -->
             <col style="width:3.15%;" /> <!-- Sen Gn -->
             <col style="width:3.15%;" /> <!-- Sel Gn -->
             <col style="width:3.15%;" /> <!-- Rab Gn -->
             <col style="width:3.15%;" /> <!-- Kam Gn -->
             <col style="width:3.15%;" /> <!-- Jum Gn -->
             <col style="width:3.15%;" /> <!-- Sab Gn -->
-            <col style="width:3.7%;" />  <!-- Tot Gn -->
+            <col style="width:4.1%;" />  <!-- Tot Gn -->
           </colgroup>
           <thead class="sticky top-0 z-20 select-none">
             <tr>
@@ -464,9 +488,8 @@
               <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">Reg</th>
               <th class="border border-slate-300 bg-[#334155] text-white px-0.5 py-1 text-center">In-<br/>Out</th>
               <th class="border border-slate-300 bg-[#334155] text-white px-0.5 py-1 text-center">Unit</th>
-              <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">Map</th>
               <th class="border border-slate-300 bg-[#0F766E] text-white px-0.5 py-1 text-center">Tgt<br/>Opl</th>
-              <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">Reg<br/>Out</th>
+              <th class="border border-slate-300 bg-[#1D4ED8] text-white px-0.5 py-1 text-center" title="Klik angka Reg Out untuk membuka Coverage Map">Reg<br/>Out</th>
               <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">Opl<br/>vs RO</th>
               <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">%Ach</th>
               <th class="border border-slate-300 bg-[#047857] text-white px-0.5 py-1 text-center" title="Klik angka Kpp untuk membuka Map khusus KPP">Kpp<br/>Map</th>
@@ -554,16 +577,12 @@
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-extrabold text-slate-800 truncate">${esc(item.region)}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-semibold text-slate-600 truncate">${esc(item.in_out)}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-semibold text-slate-700 truncate">${esc(item.unit)}</td>
-            <td class="border border-slate-200 px-0.5 py-0.5 text-center">
-              <button type="button" onclick="window.openOplanCoverageMap('REGION', '${esc(item.key)}', false, false)"
-                class="px-1 py-0.5 rounded bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-300 text-[8px] font-bold cursor-pointer transition-colors">Map</button>
-            </td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-teal-50/40">
               <input type="number" min="0" value="${item.tgt}" data-tgt-key="${esc(item.key)}"
                 onchange="window.updateOplanTarget(this.dataset.tgtKey, this.value)"
-                class="w-full max-w-[44px] px-0.5 py-0.5 text-right font-mono font-bold text-[8.5px] bg-white border border-teal-300 rounded-xs focus:outline-none focus:border-blue-500" />
+                class="w-full max-w-[46px] px-0.5 py-0.5 text-right font-mono font-bold text-[8.5px] bg-white border border-teal-300 rounded-xs focus:outline-none focus:border-blue-500" />
             </td>
-            <td class="border border-slate-200 px-1 py-0.5 text-right font-mono font-bold text-slate-800">${fmtNum(item.ro)}</td>
+            <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-blue-50/40">${renderRegOutMapBtn(item.ro, 'REGION', item.key, 'detail')}</td>
             <td class="border border-slate-200 px-1 py-0.5 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
             <td class="border border-slate-200 px-1 py-0.5 text-right font-mono font-bold text-slate-700">${achStr}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-emerald-50/40">${renderKppMapBtn(item.kpp, 'REGION', item.key, 'detail')}</td>
@@ -580,12 +599,8 @@
         html += `
           <tr class="bg-[#FEF08A] font-extrabold text-slate-900">
             <td colspan="5" class="border border-slate-400 px-1.5 py-1 text-right truncate">${esc(wt.wh)} TOTAL</td>
-            <td class="border border-slate-400 px-0.5 py-1 text-center">
-              <button type="button" onclick="window.openOplanCoverageMap('WH', '${esc(wt.wh)}', false, false)"
-                class="px-1 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[8px] font-bold cursor-pointer">WH</button>
-            </td>
             <td class="border border-slate-400 px-1 py-1 text-right font-mono">${fmtNum(wt.tgt)}</td>
-            <td class="border border-slate-400 px-1 py-1 text-right font-mono">${fmtNum(wt.ro)}</td>
+            <td class="border border-slate-400 px-0.5 py-1 text-center">${renderRegOutMapBtn(wt.ro, 'WH', wt.wh, 'wh')}</td>
             <td class="border border-slate-400 px-1 py-1 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
             <td class="border border-slate-400 px-1 py-1 text-right font-mono">${fmtAch(wt.ro, wt.tgt)}</td>
             <td class="border border-slate-400 px-0.5 py-1 text-center">${renderKppMapBtn(wt.kpp, 'WH', wt.wh, 'summary')}</td>
@@ -602,12 +617,8 @@
       html += `
         <tr class="bg-[#BFDBFE] font-extrabold text-[#0F172A]">
           <td colspan="5" class="border border-slate-500 px-1.5 py-1.5 text-right truncate">TOTAL ${esc(amoTotal.label)}</td>
-          <td class="border border-slate-500 px-0.5 py-1 text-center">
-            <button type="button" onclick="window.openOplanCoverageMap('AMO', 'ALL', false, false)"
-              class="px-1 py-0.5 rounded bg-[#1E3A5F] hover:bg-blue-700 text-white text-[8px] font-bold cursor-pointer">AMO</button>
-          </td>
           <td class="border border-slate-500 px-1 py-1.5 text-right font-mono">${fmtNum(amoTotal.tgt)}</td>
-          <td class="border border-slate-500 px-1 py-1.5 text-right font-mono">${fmtNum(amoTotal.ro)}</td>
+          <td class="border border-slate-500 px-0.5 py-1 text-center">${renderRegOutMapBtn(amoTotal.ro, 'AMO', 'ALL', 'amo')}</td>
           <td class="border border-slate-500 px-1 py-1.5 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
           <td class="border border-slate-500 px-1 py-1.5 text-right font-mono">${fmtAch(amoTotal.ro, amoTotal.tgt)}</td>
           <td class="border border-slate-500 px-0.5 py-1 text-center">${renderKppMapBtn(amoTotal.kpp, 'AMO', 'ALL', 'summary')}</td>
@@ -621,9 +632,8 @@
     html += `
       <tr class="bg-[#334155] text-white font-extrabold text-[8px]">
         <td colspan="5" class="border border-slate-400 px-1 py-1 text-center">SUB TOTAL BY CHANNEL</td>
-        <td class="border border-slate-400 px-0.5 py-1 text-center">Map</td>
         <td class="border border-slate-400 px-0.5 py-1 text-center">Tgt</td>
-        <td class="border border-slate-400 px-0.5 py-1 text-center">RO</td>
+        <td class="border border-slate-400 px-0.5 py-1 text-center bg-[#1D4ED8]">RO Map</td>
         <td class="border border-slate-400 px-0.5 py-1 text-center">vs RO</td>
         <td class="border border-slate-400 px-0.5 py-1 text-center">%Ach</td>
         <td class="border border-slate-400 px-0.5 py-1 text-center bg-[#047857]">Kpp</td>
@@ -642,13 +652,8 @@
       html += `
         <tr class="bg-[#FEF9C3] font-bold text-slate-900">
           <td colspan="5" class="border border-slate-400 px-1.5 py-1 text-right truncate">CHANNEL ${esc(ct.ch)} TOTAL</td>
-          <td class="border border-slate-400 px-0.5 py-1 text-center">
-            <button type="button" onclick="window.openOplanCoverageMap('CH', '${esc(ct.ch)}', false, false)"
-              style="background:${badgeColor};"
-              class="px-1 py-0.5 rounded text-white text-[8px] font-bold cursor-pointer hover:opacity-90">CH</button>
-          </td>
           <td class="border border-slate-400 px-1 py-1 text-right font-mono">${fmtNum(ct.tgt)}</td>
-          <td class="border border-slate-400 px-1 py-1 text-right font-mono">${fmtNum(ct.ro)}</td>
+          <td class="border border-slate-400 px-0.5 py-1 text-center">${renderRegOutMapBtn(ct.ro, 'CH', ct.ch, 'ch', badgeColor)}</td>
           <td class="border border-slate-400 px-1 py-1 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
           <td class="border border-slate-400 px-1 py-1 text-right font-mono">${fmtAch(ct.ro, ct.tgt)}</td>
           <td class="border border-slate-400 px-0.5 py-1 text-center">${renderKppMapBtn(ct.kpp, 'CH', ct.ch, 'summary')}</td>

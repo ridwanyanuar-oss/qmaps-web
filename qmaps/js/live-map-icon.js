@@ -1,13 +1,13 @@
 // =========================================================================
-// QMAPS MODULE: 3D ICONS, 3D VEHICLE, ROBLOX AVATAR & 3-FLOOR WH INTERIOR
+// QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS) & AVATAR
 // File: qmaps/js/live-map-icon.js
 // =========================================================================
 (function () {
   window.__QMAPS_ICONS_LOADED__ = true;
   window.QMAPS_WAREHOUSE_LOCATIONS = [
-    { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672050, faceEast: true },
-    { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.977721, faceEast: false },
-    { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384557, faceEast: false }
+    { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672050, faceEast: true,  floors: 3, hw: 0.00014, hh: 0.00012 },
+    { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.977721, faceEast: false, floors: 1, hw: 0.00024, hh: 0.00018 },
+    { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384557, faceEast: false, floors: 2, hw: 0.00017, hh: 0.00014 }
   ];
   const WH_HALF_W = 0.00014, WH_HALF_H = 0.00012, LOT_WEST = 0.00020, LOT_EAST = 0.00034, LOT_NS = 0.00022;
   window.QMAPS_WH_HALF_W = WH_HALF_W; window.QMAPS_WH_HALF_H = WH_HALF_H;
@@ -83,20 +83,27 @@
     return `<div class="${cls}" style="position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer"><div class="qmaps-veh-label" style="margin-bottom:1px;font:900 8.5px system-ui;color:${o.isFollowing ? '#67E8F9' : '#fff'};text-shadow:0 1px 4px rgba(0,0,0,.95);white-space:nowrap">${lbl}</div><svg viewBox="0 0 48 56" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible"><defs><linearGradient id="qmH" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FEF08A"/><stop offset="100%" stop-color="#EAB308"/></linearGradient><pattern id="qmJ" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#0284C7"/><path d="M0 0L4 4M4 0L0 4" stroke="#0369A1" stroke-width=".6" opacity=".65"/></pattern></defs><ellipse cx="24" cy="52" rx="${(11 * sc).toFixed(1)}" ry="${(3.6 * sc).toFixed(1)}" fill="#020617" opacity="${so.toFixed(2)}"/><g transform="translate(0,${(-jh).toFixed(1)})">${body}</g></svg></div>`;
   };
 
-  window.checkBuildingCollision = (lng, lat) => { for (const w of window.QMAPS_WAREHOUSE_LOCATIONS) if (Math.abs(lng - w.lng) < WH_HALF_W + 0.000018 && Math.abs(lat - w.lat) < WH_HALF_H + 0.000018) return { hit: true, type: 'wh', code: w.code, height: 28 }; return { hit: false, type: null, code: null, height: 0 }; };
-  const getNearestWhTo = (lng, lat, max = 0.00065) => { let b = null, m = Infinity; for (const w of window.QMAPS_WAREHOUSE_LOCATIONS) { const d = Math.hypot(lng - w.lng, lat - w.lat); if (d < m && d <= max) { m = d; b = w; } } return b; };
+  window.checkBuildingCollision = (lng, lat) => {
+    for (const w of window.QMAPS_WAREHOUSE_LOCATIONS) {
+      const hw = w.hw || WH_HALF_W, hh = w.hh || WH_HALF_H, fl = w.floors || 3;
+      if (Math.abs(lng - w.lng) < hw + 0.000018 && Math.abs(lat - w.lat) < hh + 0.000018) return { hit: true, type: 'wh', code: w.code, height: fl * 9 };
+    }
+    return { hit: false, type: null, code: null, height: 0 };
+  };
+  const getNearestWhTo = (lng, lat, max = 0.00075) => { let b = null, m = Infinity; for (const w of window.QMAPS_WAREHOUSE_LOCATIONS) { const d = Math.hypot(lng - w.lng, lat - w.lat); if (d < m && d <= max) { m = d; b = w; } } return b; };
 
   window.isMarkerOccludedByWhBuilding = (glMap, mLng, mLat) => {
     if (!glMap || glMap.getZoom() < 13.5 || glMap.getPitch() < 22) return false;
     const rad = ((glMap.getBearing() || 0) * Math.PI) / 180, lx = Math.sin(rad), ly = Math.cos(rad);
     for (const wh of window.QMAPS_WAREHOUSE_LOCATIONS) {
-      if (wh.faceEast ? (mLng >= wh.lng + WH_HALF_W - 0.00001 && mLng <= wh.lng + LOT_EAST + 0.00004 && Math.abs(mLat - wh.lat) <= LOT_NS) : (Math.abs(mLng - wh.lng) <= 0.00028 && mLat <= wh.lat - WH_HALF_H + 0.00001 && mLat >= wh.lat - 0.00038)) continue;
+      const hw = wh.hw || WH_HALF_W, hh = wh.hh || WH_HALF_H;
+      if (wh.faceEast ? (mLng >= wh.lng + hw - 0.00001 && mLng <= wh.lng + LOT_EAST + 0.00004 && Math.abs(mLat - wh.lat) <= LOT_NS) : (Math.abs(mLng - wh.lng) <= 0.00038 && mLat <= wh.lat - hh + 0.00001 && mLat >= wh.lat - (wh.code === 'HLS' ? 0.00048 : 0.00042))) continue;
       const dx = mLng - wh.lng, dy = mLat - wh.lat;
-      if (Math.abs(dx) > 0.00075 || Math.abs(dy) > 0.00075 || dx * lx + dy * ly <= 0.00016) continue;
-      const pt = glMap.project([mLng, mLat]), cs = [[wh.lng - WH_HALF_W, wh.lat - WH_HALF_H], [wh.lng + WH_HALF_W, wh.lat - WH_HALF_H], [wh.lng + WH_HALF_W, wh.lat + WH_HALF_H], [wh.lng - WH_HALF_W, wh.lat + WH_HALF_H]];
+      if (Math.abs(dx) > 0.00085 || Math.abs(dy) > 0.00085 || dx * lx + dy * ly <= 0.00018) continue;
+      const pt = glMap.project([mLng, mLat]), cs = [[wh.lng - hw, wh.lat - hh], [wh.lng + hw, wh.lat - hh], [wh.lng + hw, wh.lat + hh], [wh.lng - hw, wh.lat + hh]];
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const c of cs) { const p = glMap.project(c); if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
-      if (pt.x >= x0 && pt.x <= x1 && pt.y >= y0 - Math.max(30, (glMap.getZoom() - 13) * 18) && pt.y <= y1) return true;
+      if (pt.x >= x0 && pt.x <= x1 && pt.y >= y0 - Math.max(24, (glMap.getZoom() - 13) * (wh.floors === 1 ? 8 : 16)) && pt.y <= y1) return true;
     }
     return false;
   };
@@ -109,15 +116,16 @@
   };
 
   const intSt = { open: false, whCode: 'BJM', floor: 1, x: 390, y: 408, dir: 'back', isWalking: false, targetX: null, targetY: null, keys: {}, rafId: null, lastTs: 0, avatarEl: null };
-  const floorHtml = (f) => f === 1
-    ? `<div class="qm-int-room" style="left:16px;top:16px;width:460px;height:310px;background:#334155"><div class="qm-int-room-label">📦 GUDANG ROKOK</div>${[56,136,216].map((t,ri)=>`<div style="position:absolute;left:24px;top:${t}px;width:300px;height:44px;background:#78350F;border:2px solid #451A03;border-radius:4px;display:flex;align-items:center;gap:6px;padding:0 6px">${[0,1,2,3,4,5].map(ci=>`<div style="flex:1;height:32px;background:${(ri+ci)%2?'#B45309':'#D97706'};border:1px solid #FEF08A;border-radius:2px;display:flex;align-items:center;justify-content:center;font:900 6.5px system-ui;color:#FEF9C3">BOX</div>`).join('')}</div>`).join('')}<div style="position:absolute;right:34px;bottom:24px;width:54px;height:66px;background:#FACC15;border:2px solid #854D0E;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font:900 7px system-ui;color:#422006">🚜<span>FORKLIFT</span></div></div><div class="qm-int-room" style="right:16px;top:16px;width:230px;height:310px;background:#E2E8F0"><div class="qm-int-room-label">🗂️ ADMIN</div><div style="position:absolute;left:22px;top:62px;width:110px;height:48px;background:#CBD5E1;border:2px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font:800 7.5px system-ui">🖨️ FAKTUR & ARSIP</div></div><div style="position:absolute;left:16px;right:126px;bottom:14px;height:106px;background:#CBD5E1;border:2px solid #64748B;border-radius:6px"><div style="position:absolute;left:14px;top:10px;padding:2px 8px;border-radius:6px;background:rgba(15,23,42,.82);color:#fff;font:900 8.5px system-ui">🏢 LOBI (LT 1)</div><div class="qm-int-door" onclick="window.closeWhBuildingInterior()">🚪 KELUAR</div></div><div class="qm-int-stair" onclick="window.switchWhFloor(2)" style="right:16px;bottom:14px;width:96px;height:106px"><div style="background:rgba(15,23,42,.9);color:#FDE047;padding:4px 7px;border-radius:6px;font:900 8.5px system-ui;border:1px solid #FACC15">⬆ NAIK<br>LT 2</div></div>`
+  const getMaxFloors = (code) => window.QMAPS_WAREHOUSE_LOCATIONS.find(w => w.code === code)?.floors || 3;
+  const floorHtml = (f, maxF) => f === 1
+    ? `<div class="qm-int-room" style="left:16px;top:16px;width:460px;height:310px;background:#334155"><div class="qm-int-room-label">📦 GUDANG ROKOK</div>${[56,136,216].map((t,ri)=>`<div style="position:absolute;left:24px;top:${t}px;width:300px;height:44px;background:#78350F;border:2px solid #451A03;border-radius:4px;display:flex;align-items:center;gap:6px;padding:0 6px">${[0,1,2,3,4,5].map(ci=>`<div style="flex:1;height:32px;background:${(ri+ci)%2?'#B45309':'#D97706'};border:1px solid #FEF08A;border-radius:2px;display:flex;align-items:center;justify-content:center;font:900 6.5px system-ui;color:#FEF9C3">BOX</div>`).join('')}</div>`).join('')}<div style="position:absolute;right:34px;bottom:24px;width:54px;height:66px;background:#FACC15;border:2px solid #854D0E;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font:900 7px system-ui;color:#422006">🚜<span>FORKLIFT</span></div></div><div class="qm-int-room" style="right:16px;top:16px;width:230px;height:310px;background:#E2E8F0"><div class="qm-int-room-label">🗂️ ADMIN</div><div style="position:absolute;left:22px;top:62px;width:110px;height:48px;background:#CBD5E1;border:2px solid #475569;border-radius:4px;display:flex;align-items:center;justify-content:center;font:800 7.5px system-ui">🖨️ FAKTUR & ARSIP</div></div><div style="position:absolute;left:16px;right:${maxF>1?'126px':'16px'};bottom:14px;height:106px;background:#CBD5E1;border:2px solid #64748B;border-radius:6px"><div style="position:absolute;left:14px;top:10px;padding:2px 8px;border-radius:6px;background:rgba(15,23,42,.82);color:#fff;font:900 8.5px system-ui">🏢 LOBI (LT 1)</div><div class="qm-int-door" onclick="window.closeWhBuildingInterior()">🚪 KELUAR</div></div>${maxF>1?`<div class="qm-int-stair" onclick="window.switchWhFloor(2)" style="right:16px;bottom:14px;width:96px;height:106px"><div style="background:rgba(15,23,42,.9);color:#FDE047;padding:4px 7px;border-radius:6px;font:900 8.5px system-ui;border:1px solid #FACC15">⬆ NAIK<br>LT 2</div></div>`:''}`
     : f === 2
-      ? `<div class="qm-int-room" style="left:16px;top:16px;width:390px;height:330px;background:#E0F2FE"><div class="qm-int-room-label">💼 RUANG SALES</div>${[[24,96],[190,96],[24,206],[190,206]].map(([l,t],i)=>`<div style="position:absolute;left:${l}px;top:${t}px;width:136px;height:66px;background:#fff;border:2px solid #0284C7;border-radius:6px;display:flex;align-items:center;justify-content:center;font:900 8px system-ui;color:#0369A1">SR-${i+1}</div>`).join('')}</div><div class="qm-int-room" style="right:16px;top:16px;width:402px;height:330px;background:#F1F5F9"><div class="qm-int-room-label">🤝 MEETING</div><div style="position:absolute;left:50%;top:116px;transform:translateX(-50%);width:236px;height:124px;background:#78350F;border:3px solid #451A03;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#FDE68A;font:900 9px system-ui">MEJA MEETING</div></div><div class="qm-int-stair" onclick="window.switchWhFloor(1)" style="right:124px;bottom:14px;width:96px;height:86px"><div style="background:rgba(15,23,42,.9);color:#38BDF8;padding:4px 7px;border-radius:6px;font:900 8.5px system-ui;border:1px solid #38BDF8">⬇ LT 1</div></div><div class="qm-int-stair" onclick="window.switchWhFloor(3)" style="right:16px;bottom:14px;width:96px;height:86px"><div style="background:rgba(15,23,42,.9);color:#FDE047;padding:4px 7px;border-radius:6px;font:900 8.5px system-ui;border:1px solid #FACC15">⬆ LT 3</div></div>`
+      ? `<div class="qm-int-room" style="left:16px;top:16px;width:390px;height:330px;background:#E0F2FE"><div class="qm-int-room-label">💼 RUANG SALES</div>${[[24,96],[190,96],[24,206],[190,206]].map(([l,t],i)=>`<div style="position:absolute;left:${l}px;top:${t}px;width:136px;height:66px;background:#fff;border:2px solid #0284C7;border-radius:6px;display:flex;align-items:center;justify-content:center;font:900 8px system-ui;color:#0369A1">SR-${i+1}</div>`).join('')}</div><div class="qm-int-room" style="right:16px;top:16px;width:402px;height:330px;background:#F1F5F9"><div class="qm-int-room-label">🤝 MEETING</div><div style="position:absolute;left:50%;top:116px;transform:translateX(-50%);width:236px;height:124px;background:#78350F;border:3px solid #451A03;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#FDE68A;font:900 9px system-ui">MEJA MEETING</div></div><div class="qm-int-stair" onclick="window.switchWhFloor(1)" style="right:${maxF>=3?'124px':'16px'};bottom:14px;width:96px;height:86px"><div style="background:rgba(15,23,42,.9);color:#38BDF8;padding:4px 7px;border-radius:6px;font:900 8.5px system-ui;border:1px solid #38BDF8">⬇ LT 1</div></div>${maxF>=3?`<div class="qm-int-stair" onclick="window.switchWhFloor(3)" style="right:16px;bottom:14px;width:96px;height:86px"><div style="background:rgba(15,23,42,.9);color:#FDE047;padding:4px 7px;border-radius:6px;font:900 8.5px system-ui;border:1px solid #FACC15">⬆ LT 3</div></div>`:''}`
       : `<div class="qm-int-room" style="left:16px;top:16px;right:16px;height:330px;background:linear-gradient(135deg,#1E293B,#334155);border-color:#FACC15"><div class="qm-int-room-label" style="color:#FDE047">👑 AREA MANAGER — ${getAppState().currentUser?.name || 'AREA MANAGER'}</div><div style="position:absolute;left:50%;top:118px;transform:translateX(-50%);width:220px;height:82px;background:#78350F;border:2.5px solid #FACC15;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#FEF08A;font:900 8.5px system-ui">💻 MEJA EKSEKUTIF</div><div style="position:absolute;right:42px;top:128px;width:146px;height:112px;background:#020617;border:2px solid #38BDF8;border-radius:8px;padding:8px;color:#38BDF8;font:800 7.5px system-ui"><div>📡 WALL KPI</div><div>• WH: ${intSt.whCode}</div><div>• LT: 3/3</div></div></div><div class="qm-int-stair" onclick="window.switchWhFloor(2)" style="right:16px;bottom:14px;width:96px;height:86px"><div style="background:rgba(15,23,42,.9);color:#38BDF8;padding:4px 7px;border-radius:6px;font:900 8.5px system-ui;border:1px solid #38BDF8">⬇ LT 2</div></div>`;
 
   const renderIntStage = () => {
     const stg = document.getElementById('qmapsWhInteriorStage'); if (!stg) return;
-    stg.innerHTML = floorHtml(intSt.floor);
+    stg.innerHTML = floorHtml(intSt.floor, getMaxFloors(intSt.whCode));
     const av = document.createElement('div'); av.style.cssText = 'position:absolute;width:36px;height:46px;margin:-42px 0 0 -18px;z-index:20;pointer-events:none';
     av.innerHTML = window.getPlayerRobloxSvg(34, 42, getAppState().currentUser?.name || 'SAYA', intSt.dir, { isWalking: intSt.isWalking });
     av.style.left = `${intSt.x}px`; av.style.top = `${intSt.y}px`; stg.appendChild(av); intSt.avatarEl = av;
@@ -141,14 +149,16 @@
     };
     intSt.rafId = requestAnimationFrame(tick);
   };
-  window.switchWhFloor = (f) => { intSt.floor = Math.max(1, Math.min(3, Number(f) || 1)); intSt.targetX = intSt.targetY = null; intSt.x = 690; intSt.y = 395; renderIntStage(); };
+  window.switchWhFloor = (f) => { const mx = getMaxFloors(intSt.whCode); intSt.floor = Math.max(1, Math.min(mx, Number(f) || 1)); intSt.targetX = intSt.targetY = null; intSt.x = 690; intSt.y = 395; renderIntStage(); };
   window.openWhBuildingInterior = (whCode = 'BJM') => {
     window.ensureQmapsWalkStyles(); window.closeQmapsGhostMenu();
+    const maxF = getMaxFloors(whCode);
     Object.assign(intSt, { whCode, floor: 1, x: 390, y: 408, dir: 'back', targetX: null, targetY: null, keys: {}, open: true });
     const box = document.getElementById('mapContainerBox') || document.body;
     let ov = document.getElementById('qmapsWhInteriorOverlay'); if (!ov) { ov = document.createElement('div'); ov.id = 'qmapsWhInteriorOverlay'; box.appendChild(ov); }
     const wh = window.QMAPS_WAREHOUSE_LOCATIONS.find(w => w.code === whCode);
-    ov.innerHTML = `<div style="width:100%;max-width:840px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap"><div style="color:#F8FAFC;font:900 12px system-ui">🏢 ${wh ? wh.label : 'WH ' + whCode} — 3 LANTAI</div><div style="display:flex;gap:6px"><button class="qm-int-floor-btn" data-floor="1" onclick="window.switchWhFloor(1)">LT 1</button><button class="qm-int-floor-btn" data-floor="2" onclick="window.switchWhFloor(2)">LT 2</button><button class="qm-int-floor-btn" data-floor="3" onclick="window.switchWhFloor(3)">LT 3</button><button onclick="window.closeWhBuildingInterior()" style="padding:5px 11px;border-radius:8px;border:none;background:#DC2626;color:#fff;font:900 10.5px system-ui;cursor:pointer">🚪 Keluar</button></div></div><div style="width:100%;max-width:840px;overflow:auto;border-radius:12px;border:2px solid #38BDF8"><div id="qmapsWhInteriorStage" style="position:relative;width:840px;height:460px;background:#1E293B;cursor:pointer"></div></div>`;
+    const btns = Array.from({ length: maxF }, (_, i) => `<button class="qm-int-floor-btn" data-floor="${i+1}" onclick="window.switchWhFloor(${i+1})">LT ${i+1}</button>`).join('');
+    ov.innerHTML = `<div style="width:100%;max-width:840px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap"><div style="color:#F8FAFC;font:900 12px system-ui">🏢 ${wh ? wh.label : 'WH ' + whCode} — ${maxF} LANTAI</div><div style="display:flex;gap:6px">${btns}<button onclick="window.closeWhBuildingInterior()" style="padding:5px 11px;border-radius:8px;border:none;background:#DC2626;color:#fff;font:900 10.5px system-ui;cursor:pointer">🚪 Keluar</button></div></div><div style="width:100%;max-width:840px;overflow:auto;border-radius:12px;border:2px solid #38BDF8"><div id="qmapsWhInteriorStage" style="position:relative;width:840px;height:460px;background:#1E293B;cursor:pointer"></div></div>`;
     document.getElementById('qmapsWhInteriorStage').onclick = (e) => { if (e.target.closest('.qm-int-stair') || e.target.closest('.qm-int-door')) return; const r = e.currentTarget.getBoundingClientRect(); intSt.targetX = e.clientX - r.left; intSt.targetY = e.clientY - r.top; };
     renderIntStage(); startIntLoop();
   };
@@ -165,7 +175,6 @@
     items.forEach(it => { const b = document.createElement('button'); b.type = 'button'; b.className = 'qmaps-ghost-btn'; b.textContent = it.label; b.onclick = (e) => { e.stopPropagation(); window.closeQmapsGhostMenu(); it.onClick?.(); }; m.appendChild(b); });
     el.style.position = 'relative'; el.appendChild(m); activeGhostMenuEl = m;
   };
-  // Dipakai saat keluar/masuk mobil (mobil 3D tetap di aspal, marker cukup label)
   window.setParkedVehicleDoorState = () => { window.__refreshQmapsOcclusion?.(); };
 
   window.refreshWalkAvatarSprite = (force = false) => {
@@ -228,7 +237,7 @@
       window.__setQmapsFollowDeviceMode?.(false);
       if (!ws.playerEl) {
         ws.playerEl = document.createElement('div'); ws.playerEl.style.cssText = 'cursor:pointer';
-        ws.playerEl.onclick = e => { e.stopPropagation(); const n = getNearestWhTo(ws.lng, ws.lat, 0.00065), items = []; if (n) items.push({ label: `🏢 Buka Pintu & Masuk ${n.code}`, onClick: () => window.openWhBuildingInterior(n.code) }); items.push({ label: '🦘 Lompat', onClick: () => window.triggerAvatarJump() }, { label: '🚗 Masuk Mobil', onClick: () => window.commandWalkBackToCar() }); window.showQmapsGhostMenu(ws.playerEl, items); };
+        ws.playerEl.onclick = e => { e.stopPropagation(); const n = getNearestWhTo(ws.lng, ws.lat, 0.00075), items = []; if (n) items.push({ label: `🏢 Buka Pintu & Masuk ${n.code}`, onClick: () => window.openWhBuildingInterior(n.code) }); items.push({ label: '🦘 Lompat', onClick: () => window.triggerAvatarJump() }, { label: '🚗 Masuk Mobil', onClick: () => window.commandWalkBackToCar() }); window.showQmapsGhostMenu(ws.playerEl, items); };
         ws.playerEl.ondblclick = e => { e.stopPropagation(); window.triggerAvatarJump(); };
       }
       window.refreshWalkAvatarSprite(true);
@@ -244,7 +253,6 @@
   window.addEventListener('keydown', e => { if (intSt.open) { if (/^Arrow/.test(e.code)) e.preventDefault(); intSt.keys[e.code] = true; return; } if (!ws.active) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); ws.keys[e.code] = true; if (e.code === 'Space') window.triggerAvatarJump(); });
   window.addEventListener('keyup', e => { if (intSt.open) intSt.keys[e.code] = false; if (ws.active) ws.keys[e.code] = false; });
 
-  // SVG Kendaraan Fallback (untuk peer SR) & Kru WH
   window.getPoliceCar3DSvg = (w = 48, h = 56) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible"><ellipse cx="55" cy="64" rx="28" ry="48" fill="#020617" opacity=".38"/><rect x="24" y="26" width="8" height="18" rx="3" fill="#020617"/><rect x="78" y="26" width="8" height="18" rx="3" fill="#020617"/><rect x="24" y="76" width="8" height="18" rx="3" fill="#020617"/><rect x="78" y="76" width="8" height="18" rx="3" fill="#020617"/><rect x="29" y="14" width="52" height="92" rx="14" fill="#1E293B" stroke="#0F172A" stroke-width="2.5"/><rect x="33" y="18" width="44" height="22" rx="9" fill="#F8FAFC"/><rect x="33" y="84" width="44" height="18" rx="8" fill="#F8FAFC"/><rect x="34" y="36" width="42" height="15" rx="4" fill="#0284C7"/><rect x="36" y="72" width="38" height="12" rx="4" fill="#0369A1"/><rect x="35" y="49" width="40" height="25" rx="5" fill="#F8FAFC"/><rect x="37" y="57" width="36" height="8" rx="3.5" fill="#0F172A"/><rect x="39" y="58.5" width="14" height="5" rx="2" fill="#EF4444"/><rect x="57" y="58.5" width="14" height="5" rx="2" fill="#2563EB"/><text x="55" y="96" text-anchor="middle" fill="#0F172A" font-family="system-ui" font-weight="900" font-size="8.5">POLICE</text></svg>`;
   window.getGoCarVan3DSvg = (w = 50, h = 58) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible"><ellipse cx="55" cy="64" rx="29" ry="49" fill="#020617" opacity=".35"/><rect x="28" y="13" width="54" height="94" rx="12" fill="#F1F5F9" stroke="#64748B" stroke-width="2.2"/><rect x="33" y="26" width="44" height="15" rx="4" fill="#0284C7"/><rect x="34" y="46" width="42" height="52" rx="6" fill="#fff"/><text x="55" y="76" text-anchor="middle" fill="#0369A1" font-family="system-ui" font-weight="900" font-size="11">ESSE</text></svg>`;
   window.getWhPlazaCrewSvg = () => `<svg viewBox="0 0 84 48" width="76" height="44" style="width:76px;height:44px;display:block;overflow:visible"><g class="qmaps-staff-walk"><ellipse cx="16" cy="43" rx="5.5" ry="2" fill="#020617" opacity=".32"/><rect x="12.5" y="33" width="3.2" height="9" fill="#334155"/><rect x="16.3" y="33" width="3.2" height="9" fill="#334155"/><rect x="11" y="22.5" width="10" height="10.8" rx="1.1" fill="#0284C7"/><rect x="12.4" y="14.5" width="7.2" height="7.2" rx="1.1" fill="#FDE68A"/></g><rect x="60" y="21" width="17" height="23" rx="1.4" fill="#1E293B"/><rect x="63" y="24" width="11" height="8.5" rx=".7" fill="#FEF08A"/><rect x="57" y="18.5" width="23" height="3.5" rx=".7" fill="#0284C7"/><g class="qmaps-security-patrol"><ellipse cx="40" cy="43.5" rx="7.2" ry="2.4" fill="#020617" opacity=".38"/><rect x="35" y="33" width="4.2" height="10" fill="#0F172A"/><rect x="40.8" y="33" width="4.2" height="10" fill="#0F172A"/><rect x="33.5" y="21" width="13" height="12.2" rx="1.3" fill="#1E3A8A"/><rect x="40.5" y="24.2" width="2.8" height="2.8" rx=".5" fill="#FACC15"/><rect x="29.4" y="21.5" width="3.8" height="9.4" fill="#1E3A8A"/><rect x="46.8" y="21.5" width="3.8" height="9.4" fill="#1E3A8A" class="qmaps-guard-arm"/><rect x="35" y="11.5" width="10" height="9.2" rx="1.3" fill="#FDE68A"/><rect x="33.5" y="8" width="13" height="4" rx=".9" fill="#0F172A"/><circle cx="40" cy="9.9" r="1.1" fill="#FACC15"/></g></svg>`;
@@ -256,16 +264,23 @@
   window.getFastSideOffsetCoord = (lng, lat, s = '', step = 0.00016) => { let h = 0; for (let i = 0; i < String(s).length; i++) h = ((h << 5) - h) + String(s).charCodeAt(i); const a = ((Math.abs(h) % 4) * 90 + 45) * Math.PI / 180; return { lng: lng + Math.cos(a) * step, lat: lat + Math.sin(a) * step }; };
   window.resolveSafeParkingCoord = (lng, lat, seed = '', slot = -1) => {
     for (const wh of window.QMAPS_WAREHOUSE_LOCATIONS) {
-      const inLot = wh.faceEast ? (lng >= wh.lng - LOT_WEST && lng <= wh.lng + LOT_EAST + 0.00020 && Math.abs(lat - wh.lat) <= LOT_NS + 0.00010) : (Math.abs(lng - wh.lng) < 0.00028 && Math.abs(lat - wh.lat) < 0.00026);
+      const inLot = wh.faceEast
+        ? (lng >= wh.lng - LOT_WEST && lng <= wh.lng + LOT_EAST + 0.00020 && Math.abs(lat - wh.lat) <= LOT_NS + 0.00010)
+        : (Math.abs(lng - wh.lng) < (wh.code === 'HLS' ? 0.00038 : 0.00034) && Math.abs(lat - wh.lat) < (wh.code === 'HLS' ? 0.00046 : 0.00038));
       if (!inLot) continue; let h = 0; for (let k = 0; k < String(seed).length; k++) h = ((h << 5) - h) + String(seed).charCodeAt(k);
       const i = slot >= 0 ? slot : (Math.abs(h) % 5);
-      return wh.faceEast ? { lng: wh.lng + 0.00022, lat: wh.lat + [-0.00014, -0.00007, 0, 0.00007, 0.00014][i], isParked: true, whCode: wh.code } : { lng: wh.lng + [-0.00016, -0.00008, 0.00008, 0.00016, 0][i], lat: wh.lat - 0.00025, isParked: true, whCode: wh.code };
+      if (wh.faceEast) return { lng: wh.lng + 0.00022, lat: wh.lat + [-0.00014, -0.00007, 0, 0.00007, 0.00014][i], isParked: true, whCode: wh.code };
+      const py = wh.code === 'HLS' ? lat_hls_park(wh.lat) : (wh.lat - 0.00027);
+      const xs = wh.code === 'HLS' ? [-0.00022, -0.00011, 0, 0.00011, 0.00022] : [-0.00018, -0.00009, 0, 0.00009, 0.00018];
+      return { lng: wh.lng + xs[i], lat: py, isParked: true, whCode: wh.code };
     }
     return { lng, lat, isParked: false, whCode: null };
   };
+  const lat_hls_park = (lat) => lat - 0.00030;
+
   window.resolveNonOverlappingCoord = (lng, lat, seed, occ) => {
     const whs = window.QMAPS_WAREHOUSE_LOCATIONS, hps = window.QMAPS_HELIPAD_LOCATIONS || [];
-    const free = (x, y) => whs.every(w => Math.hypot(x - w.lng, y - w.lat) >= 0.0005) && hps.every(h => Math.hypot(x - h.lng, y - h.lat) >= 0.00042) && occ.every(o => Math.hypot(x - o.lng, y - o.lat) >= 0.00018);
+    const free = (x, y) => whs.every(w => Math.hypot(x - w.lng, y - w.lat) >= 0.00056) && hps.every(h => Math.hypot(x - h.lng, y - h.lat) >= 0.00042) && occ.every(o => Math.hypot(x - o.lng, y - o.lat) >= 0.00018);
     const c = window.getFastSideOffsetCoord(lng, lat, seed, 0.00014); if (free(c.lng, c.lat)) return c;
     for (const r of [0.00026, 0.0004, 0.00058]) for (let d = 0; d < 360; d += 30) { const a = d * Math.PI / 180, x = lng + Math.cos(a) * r, y = lat + Math.sin(a) * r; if (free(x, y)) return { lng: x, lat: y }; }
     return c;
@@ -285,11 +300,25 @@
     if (o.status === 'Pending') return { isKpp: k, isTarget: false, dot: '#F59E0B', wall: '#FFFBEB', roof1: '#B45309', roof2: '#D97706', roof3: '#FBBF24', wallH: 7.5 };
     return { isKpp: k, isTarget: false, dot: '#EF4444', wall: '#fff', roof1: '#991B1B', roof2: '#DC2626', roof3: '#F87171', wallH: 7 };
   };
+
+  // Helper membuat pagar tembok keliling dengan gerbang selatan (untuk BTL & HLS)
+  function addSouthFenceWalls(add, lng, lat, lw, ln, ls, p, ft = 0.000010, gh = 0.000080, wallH = 3.2, capH = 4.0) {
+    const my = lat + (ln - ls) / 2, hh = (ln + ls) / 2, wingW = (lw - gh) / 2;
+    add(lng, lat + ln, lw, ft, '#CBD5E1', 0.45, wallH, p); add(lng, lat + ln, lw, ft, '#1E293B', wallH, capH, p);
+    add(lng - lw, my, ft, hh, '#CBD5E1', 0.45, wallH, p);  add(lng - lw, my, ft, hh, '#1E293B', wallH, capH, p);
+    add(lng + lw, my, ft, hh, '#CBD5E1', 0.45, wallH, p);  add(lng + lw, my, ft, hh, '#1E293B', wallH, capH, p);
+    add(lng - gh - wingW, lat - ls, wingW, ft, '#CBD5E1', 0.45, wallH, p); add(lng - gh - wingW, lat - ls, wingW, ft, '#1E293B', wallH, capH, p);
+    add(lng + gh + wingW, lat - ls, wingW, ft, '#CBD5E1', 0.45, wallH, p); add(lng + gh + wingW, lat - ls, wingW, ft, '#1E293B', wallH, capH, p);
+    add(lng - gh, lat - ls, 0.000018, 0.000018, '#0F172A', 0.45, capH + 1.2, p);
+    add(lng + gh, lat - ls, 0.000018, 0.000018, '#0F172A', 0.45, capH + 1.2, p);
+  }
+
+  // Bangunan 3D Custom per Cabang: BJM (3 Lt, hadap Timur) | BTL (1 Lt luas + pagar keliling) | HLS (2 Lt + parkiran luas + pagar tembok keliling)
   window.buildWh3DBuildingsGeoJson = () => {
     const f = [], rp = window.qmapsRectPoly, add = (x, y, hw, hh, color, base, height, p) => f.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(x, y, hw, hh) }, properties: { ...p, color, base, height } });
     window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
-      const { lng, lat } = wh, p = { code: wh.code, name: wh.name, lat, lng };
-      if (wh.faceEast) {
+      const { lng, lat, code } = wh, p = { code, name: wh.name, lat, lng };
+      if (code === 'BJM') {
         const mx = lng + (LOT_EAST - LOT_WEST) / 2, hw = (LOT_EAST + LOT_WEST) / 2, ft = 0.000009, gh = 0.000075, wH = (LOT_NS - gh) / 2;
         add(mx, lat, hw, LOT_NS, '#E2E8F0', 0, 0.45, p); add(lng + 0.00023, lat, 0.000095, LOT_NS - 0.000015, '#475569', 0.45, 0.65, p);
         [-0.000175,-0.000105,-0.000035,0.000035,0.000105,0.000175].forEach(dy => add(lng + 0.00023, lat + dy, 0.000078, 0.000004, '#fff', 0.65, 0.78, p));
@@ -300,17 +329,41 @@
         add(lng + LOT_EAST, lat - gh - wH, ft, wH, '#CBD5E1', 0.45, 2.8, p); add(lng + LOT_EAST, lat - gh - wH, ft, wH, '#1E293B', 2.8, 3.6, p);
         add(lng + LOT_EAST, lat + gh, 0.000018, 0.000018, '#0F172A', 0.45, 4.8, p); add(lng + LOT_EAST, lat - gh, 0.000018, 0.000018, '#0F172A', 0.45, 4.8, p);
         add(lng, lat, WH_HALF_W, WH_HALF_H, '#F8FAFC', 0.65, 8, p); add(lng + WH_HALF_W + 0.000006, lat, 0.000008, 0.000042, '#0284C7', 0.65, 5.8, p); add(lng + WH_HALF_W + 0.000018, lat, 0.000018, 0.000050, '#0F172A', 5.8, 6.5, p);
+        add(lng, lat, WH_HALF_W + 0.000005, WH_HALF_H + 0.000005, '#0284C7', 8, 10.5, p); add(lng, lat, WH_HALF_W - 0.000005, WH_HALF_H - 0.000005, '#F1F5F9', 10.5, 18, p);
+        add(lng, lat, WH_HALF_W, WH_HALF_H, '#38BDF8', 18, 20.5, p); add(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001, '#E2E8F0', 20.5, 28, p);
+        add(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p); add(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
+      } else if (code === 'BTL') {
+        // BTL WH: 1 lantai LUAS + pagar keliling
+        const lw = 0.00034, ln = 0.00025, ls = 0.00036, bw = wh.hw, bh = wh.hh;
+        add(lng, lat + (ln - ls) / 2, lw, (ln + ls) / 2, '#E2E8F0', 0, 0.45, p);
+        add(lng, lat - 0.00027, 0.00028, 0.000075, '#475569', 0.45, 0.65, p);
+        [-0.00020,-0.00010,0,0.00010,0.00020].forEach(dx => add(lng + dx, lat - 0.00027, 0.000005, 0.000062, '#fff', 0.65, 0.78, p));
+        addSouthFenceWalls(add, lng, lat, lw, ln, ls, p, 0.000010, 0.000080, 2.8, 3.5);
+        add(lng, lat, bw, bh, '#F8FAFC', 0.65, 8.2, p);
+        add(lng, lat, bw + 0.000008, bh + 0.000008, '#0284C7', 8.2, 10.2, p);
+        add(lng, lat, bw, bh, '#0F172A', 10.2, 11.4, p);
+        add(lng, lat - bh - 0.000008, 0.000058, 0.000009, '#0284C7', 0.65, 5.8, p);
+        add(lng, lat - bh - 0.000020, 0.000070, 0.000018, '#0F172A', 5.8, 6.6, p);
       } else {
-        add(lng, lat, 0.00024, 0.00019, '#E2E8F0', 0, 0.7, p); add(lng, lat - 0.00027, 0.00025, 0.00009, '#475569', 0, 0.35, p);
-        [-0.000135,-0.000045,0.000045,0.000135].forEach(dx => add(lng + dx, lat - 0.00027, 0.000005, 0.000075, '#fff', 0.35, 0.48, p));
-        add(lng, lat, WH_HALF_W, WH_HALF_H, '#F8FAFC', 0.7, 8, p); add(lng, lat - WH_HALF_H - 0.000006, 0.000038, 0.000008, '#0284C7', 0.7, 5.8, p); add(lng, lat - WH_HALF_H - 0.000014, 0.000046, 0.000014, '#0F172A', 5.8, 6.5, p);
+        // HLS WH: 2 lantai + parkiran LUAS + pagar tembok keliling
+        const lw = 0.00037, ln = 0.00023, ls = 0.00044, bw = wh.hw, bh = wh.hh;
+        add(lng, lat + (ln - ls) / 2, lw, (ln + ls) / 2, '#E2E8F0', 0, 0.45, p);
+        add(lng, lat - 0.00029, 0.00032, 0.00012, '#475569', 0.45, 0.65, p);
+        [-0.00024,-0.00016,-0.00008,0,0.00008,0.00016,0.00024].forEach(dx => add(lng + dx, lat - 0.00029, 0.000005, 0.000098, '#fff', 0.65, 0.78, p));
+        addSouthFenceWalls(add, lng, lat, lw, ln, ls, p, 0.000013, 0.000085, 3.6, 4.5);
+        add(lng, lat, bw, bh, '#F8FAFC', 0.65, 8.2, p);
+        add(lng, lat, bw + 0.000006, bh + 0.000006, '#0284C7', 8.2, 10.6, p);
+        add(lng, lat, bw - 0.000005, bh - 0.000005, '#F1F5F9', 10.6, 18.2, p);
+        add(lng, lat, bw + 0.000005, bh + 0.000005, '#38BDF8', 18.2, 20.6, p);
+        add(lng, lat, bw, bh, '#0F172A', 20.6, 22.4, p);
+        add(lng, lat, 0.000050, 0.000044, '#334155', 22.4, 25.5, p);
+        add(lng, lat - bh - 0.000008, 0.000048, 0.000009, '#0284C7', 0.65, 5.8, p);
+        add(lng, lat - bh - 0.000018, 0.000058, 0.000016, '#0F172A', 5.8, 6.6, p);
       }
-      add(lng, lat, WH_HALF_W + 0.000005, WH_HALF_H + 0.000005, '#0284C7', 8, 10.5, p); add(lng, lat, WH_HALF_W - 0.000005, WH_HALF_H - 0.000005, '#F1F5F9', 10.5, 18, p);
-      add(lng, lat, WH_HALF_W, WH_HALF_H, '#38BDF8', 18, 20.5, p); add(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001, '#E2E8F0', 20.5, 28, p);
-      add(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p); add(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
     });
     return { type: 'FeatureCollection', features: f };
   };
+
   window.buildWhPointsGeoJson = () => ({ type: 'FeatureCollection', features: window.QMAPS_WAREHOUSE_LOCATIONS.map(wh => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [wh.lng, wh.lat] }, properties: { code: wh.code, name: wh.name, label: `${wh.code} • WH`, lat: wh.lat, lng: wh.lng } })) });
   window.buildOutletsPointGeoJson = (outlets, sub = 'ALL') => {
     const f = [];
@@ -318,9 +371,9 @@
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
       const pal = window.resolveOutletPalette(o); if ((sub === 'KPP' && !pal.isKpp) || (sub === 'NON_KPP' && pal.isKpp)) return;
       const rl = Number(o.lng), ra = Number(o.lat); let s = window.getFastSideOffsetCoord(rl, ra, o.id, 0.00014);
-      for (const w of window.QMAPS_WAREHOUSE_LOCATIONS) if (Math.hypot(s.lng - w.lng, s.lat - w.lat) < 0.00046) { s = { lng: w.lng - 0.00054, lat: w.lat + 0.00024 }; break; }
+      for (const w of window.QMAPS_WAREHOUSE_LOCATIONS) if (Math.hypot(s.lng - w.lng, s.lat - w.lat) < 0.00052) { s = { lng: w.lng - 0.00060, lat: w.lat + 0.00026 }; break; }
       const id = String(o.id || '').trim(), nm = String(o.name || o.company || '-').trim();
-      f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { id, name: nm, labelText: nm !== id ? `${id}\n${nm}` : id, reg: String(o.reg || '-'), status: String(o.status || '-'), color: pal.dot, isKpp: pal.isKpp ? 1 : 0, isTarget: pal.isTarget ? 1 : 0, lat: ra, lng: rl } });
+      f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { id, name: nm, labelText: nm !== id ? `${id}\n${nm}` : id, reg: String(o.reg || '-'), status: String(o.status || '-'), photoUrl: String(o.photoUrl || '').trim(), color: pal.dot, isKpp: pal.isKpp ? 1 : 0, isTarget: pal.isTarget ? 1 : 0, lat: ra, lng: rl } });
     });
     return { type: 'FeatureCollection', features: f };
   };
@@ -332,13 +385,12 @@
       const rl = Number(o.lng), ra = Number(o.lat); if (rl < b.getWest() - px || rl > b.getEast() + px || ra < b.getSouth() - py || ra > b.getNorth() + py) continue;
       const pal = window.resolveOutletPalette(o); if ((sub === 'KPP' && !pal.isKpp) || (sub === 'NON_KPP' && pal.isKpp)) continue;
       const pos = window.resolveNonOverlappingCoord(rl, ra, o.id, occ); occ.push(pos);
-      const bp = { id: String(o.id || '').trim(), name: String(o.name || o.company || '-').trim(), reg: String(o.reg || '-'), status: String(o.status || '-'), isKpp: pal.isKpp ? 1 : 0, isTarget: pal.isTarget ? 1 : 0, lat: ra, lng: rl }, h = pal.wallH;
+      const bp = { id: String(o.id || '').trim(), name: String(o.name || o.company || '-').trim(), reg: String(o.reg || '-'), status: String(o.status || '-'), photoUrl: String(o.photoUrl || '').trim(), isKpp: pal.isKpp ? 1 : 0, isTarget: pal.isTarget ? 1 : 0, lat: ra, lng: rl }, h = pal.wallH;
       f.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000042, 0.000034) }, properties: { ...bp, color: pal.wall, base: 0, height: h } }, { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000054, 0.000044) }, properties: { ...bp, color: pal.roof1, base: h, height: h + 1.4 } }, { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000036, 0.000028) }, properties: { ...bp, color: pal.roof2, base: h + 1.4, height: h + 3 } }, { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000020, 0.000014) }, properties: { ...bp, color: pal.roof3, base: h + 3, height: h + 4.2 } });
     }
     return { type: 'FeatureCollection', features: f };
   };
 
-  // Generator mobil 3D fill-extrusion asli (duduk rata di aspal dari segala sudut)
   window.buildPlayerVehicle3DGeoJson = (lng, lat, headingDeg = 0, opts = {}) => {
     if (lng === null || lat === null || isNaN(lng) || isNaN(lat)) return { type: 'FeatureCollection', features: [] };
     const { isPolice = true, isVan = false, baseZ = 0.78 } = opts, M2D = 0.0000090, ang = ((Number(headingDeg) || 0) * Math.PI) / 180;

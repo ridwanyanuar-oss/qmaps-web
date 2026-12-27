@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS), AVATAR & SIGNAL ARCS
+// QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS) & WH LINKS
 // File: qmaps/js/live-map-icon.js
 // =========================================================================
 (function () {
@@ -277,7 +277,8 @@
       const i = slot >= 0 ? slot : (Math.abs(h) % 5);
       if (wh.code === 'BJM') return { lng: wh.lng + [0.00022, 0.00022, 0.00022, 0.00033, 0.00033][i], lat: wh.lat + [-0.00014, -0.00005, 0.00004, -0.00014, -0.00005][i], isParked: true, whCode: 'BJM' };
       if (wh.code === 'HLS') return { lng: wh.lng + [0.00020, 0.00026, 0.00032, 0.00038, 0.00043][i], lat: wh.lat - 0.00013, isParked: true, whCode: 'HLS' };
-      return { lng: wh.lng + [0.00002, 0.00008, 0.00014, 0.00005, 0.00011][i], lat: wh.lat - [0.00009, 0.00009, 0.00009, 0.00015, 0.00015][i], isParked: true, whCode: 'BTL' };
+      // BTL: parkir utama di area PARKIRAN selatan bawah Gudang
+      return { lng: wh.lng + [-0.00002, 0.00005, 0.00012, 0.00002, 0.00009][i], lat: wh.lat - [0.00012, 0.00012, 0.00012, 0.00017, 0.00017][i], isParked: true, whCode: 'BTL' };
     }
     return { lng, lat, isParked: false, whCode: null };
   };
@@ -344,39 +345,61 @@
         add(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p);
         add(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
       } else if (code === 'BTL') {
-        const lw = 0.00023, ln = 0.00020, ls = 0.00022, ft = 0.000009;
+        // Layout BTL WH sesuai sketsa image_78dafa.jpg:
+        // Barat: Parkir Dalam (utara-tengah) & Taman (barat-selatan)
+        // Tengah-Barat: OFFICE (1 lantai, lis hijau, Pintu Office menghadap barat ke Parkir Dalam)
+        // Tengah-Timur: GUDANG (1 lantai, lis hijau, Pintu Gudang menghadap selatan ke Parkiran)
+        // Timur Laut: Lahan kosong dalam pagar
+        // Selatan: PARKIRAN luas (sebelah timur Taman, bawah Gudang)
+        const lwW = 0.00024, lwE = 0.00022, ln = 0.00021, ls = 0.00022, ft = 0.000009;
+        const mx = lng + (lwE - lwW) / 2, hwLot = (lwE + lwW) / 2;
         const my = lat + (ln - ls) / 2, hhLot = (ln + ls) / 2;
-        add(lng, my, lw, hhLot, '#E2E8F0', 0, 0.45, p);
+        add(mx, my, hwLot, hhLot, '#E2E8F0', 0, 0.45, p);
 
-        add(lng + 0.000075, lat - 0.000105, 0.000135, 0.000098, '#475569', 0.45, 0.65, p);
-        [0.000005, 0.000075, 0.000145].forEach(dx => add(lng + dx, lat - 0.000105, 0.000004, 0.000072, '#fff', 0.65, 0.78, p));
+        // 1. Parkir Dalam (jalur sempit sisi barat antara pagar barat & Office)
+        add(lng - 0.000188, lat + 0.000060, 0.000040, 0.000135, '#475569', 0.45, 0.65, p);
+        [-0.000020, 0.000060, 0.000140].forEach(dy => add(lng - 0.000188, lat + dy, 0.000030, 0.000004, '#fff', 0.65, 0.78, p));
 
+        // 2. TAMAN (pojok barat-selatan di bawah Parkir Dalam)
+        add(lng - 0.000180, lat - 0.000145, 0.000048, 0.000062, '#22C55E', 0.45, 0.72, p);
+        add(lng - 0.000180, lat - 0.000145, 0.000028, 0.000036, '#15803D', 0.72, 1.35, p);
+
+        // 3. PARKIRAN luas (sisi selatan di bawah Gudang, sebelah timur Taman)
+        add(lng + 0.000050, lat - 0.000140, 0.000155, 0.000068, '#475569', 0.45, 0.65, p);
+        [-0.000060, 0.000010, 0.000080, 0.000150].forEach(dx => add(lng + dx, lat - 0.000140, 0.000004, 0.000052, '#fff', 0.65, 0.78, p));
+
+        // 4. Pagar keliling cokelat tua (sesuai garis biru di sketsa, bersih dari Jl. Pelajau Indah)
         const wallCol = '#6B3F26', capCol = '#3E2314', wallH = 2.6, capH = 3.2;
-        add(lng, lat + ln, lw, ft, wallCol, 0.45, wallH, p); add(lng, lat + ln, lw, ft, capCol, wallH, capH, p);
-        add(lng - lw, my, ft, hhLot, wallCol, 0.45, wallH, p); add(lng - lw, my, ft, hhLot, capCol, wallH, capH, p);
-        add(lng + lw, my, ft, hhLot, wallCol, 0.45, wallH, p); add(lng + lw, my, ft, hhLot, capCol, wallH, capH, p);
-        const gateX = lng + 0.000085, gHalf = 0.000062;
+        add(mx, lat + ln, hwLot, ft, wallCol, 0.45, wallH, p); add(mx, lat + ln, hwLot, ft, capCol, wallH, capH, p);
+        add(lng - lwW, my, ft, hhLot, wallCol, 0.45, wallH, p); add(lng - lwW, my, ft, hhLot, capCol, wallH, capH, p);
+        add(lng + lwE, my, ft, hhLot, wallCol, 0.45, wallH, p); add(lng + lwE, my, ft, hhLot, capCol, wallH, capH, p);
+        // Bukaan gerbang di pagar selatan depan area PARKIRAN
+        const gateX = lng + 0.000050, gHalf = 0.000065;
         const lEnd = gateX - gHalf, rStart = gateX + gHalf;
-        const lMid = ((lng - lw) + lEnd) / 2, lHalf = (lEnd - (lng - lw)) / 2;
-        const rMid = (rStart + (lng + lw)) / 2, rHalf = ((lng + lw) - rStart) / 2;
+        const lMid = ((lng - lwW) + lEnd) / 2, lHalf = (lEnd - (lng - lwW)) / 2;
+        const rMid = (rStart + (lng + lwE)) / 2, rHalf = ((lng + lwE) - rStart) / 2;
         add(lMid, lat - ls, lHalf, ft, wallCol, 0.45, wallH, p); add(lMid, lat - ls, lHalf, ft, capCol, wallH, capH, p);
         add(rMid, lat - ls, rHalf, ft, wallCol, 0.45, wallH, p); add(rMid, lat - ls, rHalf, ft, capCol, wallH, capH, p);
-        add(lEnd, lat - ls, 0.000015, 0.000015, '#0F172A', 0.45, capH + 1.1, p);
-        add(rStart, lat - ls, 0.000015, 0.000015, '#0F172A', 0.45, capH + 1.1, p);
+        add(lEnd, lat - ls, 0.000014, 0.000014, '#0F172A', 0.45, capH + 1.1, p);
+        add(rStart, lat - ls, 0.000014, 0.000014, '#0F172A', 0.45, capH + 1.1, p);
 
-        const b2X = lng - 0.000130, b2Y = lat + 0.000010, b2W = 0.000068, b2H = 0.000148;
-        add(b2X, b2Y, b2W, b2H, '#F8FAFC', 0.65, 6.8, p);
-        add(b2X, b2Y, b2W + 0.000006, b2H + 0.000006, '#16A34A', 6.8, 7.7, p);
-        add(b2X, b2Y, b2W, b2H, '#0F172A', 7.7, 8.5, p);
-        add(b2X, b2Y - b2H - 0.000006, 0.000038, 0.000008, '#0284C7', 0.65, 4.6, p);
-        add(b2X, b2Y - b2H - 0.000014, 0.000044, 0.000012, '#0F172A', 4.6, 5.2, p);
+        // 5. OFFICE (memanjang Utara-Selatan, 1 lantai, lis HIJAU) + Pintu Office menghadap barat (Parkir Dalam)
+        const offX = lng - 0.000090, offY = lat + 0.000060, offW = 0.000052, offH = 0.000130;
+        add(offX, offY, offW, offH, '#F8FAFC', 0.65, 6.8, p);
+        add(offX, offY, offW + 0.000006, offH + 0.000006, '#16A34A', 6.8, 7.7, p);
+        add(offX, offY, offW, offH, '#0F172A', 7.7, 8.5, p);
+        // Pintu Office (sisi barat menghadap Parkir Dalam)
+        add(offX - offW - 0.000006, offY, 0.000008, 0.000038, '#0284C7', 0.65, 4.6, p);
+        add(offX - offW - 0.000014, offY, 0.000012, 0.000044, '#0F172A', 4.6, 5.2, p);
 
-        const b1X = lng + 0.000072, b1Y = lat + 0.000085, b1W = 0.000132, b1H = 0.000075;
-        add(b1X, b1Y, b1W, b1H, '#F1F5F9', 0.65, 6.8, p);
-        add(b1X, b1Y, b1W + 0.000006, b1H + 0.000006, '#16A34A', 6.8, 7.7, p);
-        add(b1X, b1Y, b1W, b1H, '#0F172A', 7.7, 8.5, p);
-        add(b1X, b1Y - b1H - 0.000006, 0.000048, 0.000008, '#0284C7', 0.65, 4.8, p);
-        add(b1X, b1Y - b1H - 0.000016, 0.000056, 0.000014, '#0F172A', 4.8, 5.4, p);
+        // 6. GUDANG (menempel di kanan/timur-bawah Office, 1 lantai, lis HIJAU) + Pintu Gudang menghadap selatan (Parkiran)
+        const gudX = lng + 0.000085, gudY = lat - 0.000005, gudW = 0.000118, gudH = 0.000058;
+        add(gudX, gudY, gudW, gudH, '#F1F5F9', 0.65, 6.8, p);
+        add(gudX, gudY, gudW + 0.000006, gudH + 0.000006, '#16A34A', 6.8, 7.7, p);
+        add(gudX, gudY, gudW, gudH, '#0F172A', 7.7, 8.5, p);
+        // Pintu Gudang (sisi selatan menghadap PARKIRAN)
+        add(gudX, gudY - gudH - 0.000006, 0.000050, 0.000008, '#0284C7', 0.65, 4.8, p);
+        add(gudX, gudY - gudH - 0.000014, 0.000058, 0.000012, '#0F172A', 4.8, 5.4, p);
       } else {
         const ft = 0.000010, wallH = 3.2, capH = 4.0;
         const bw = wh.hw, bh = wh.hh;
@@ -464,123 +487,45 @@
   };
 
   // =========================================================================
-  // SIGNAL ARC ENGINE: LOOPING 2 ARAH MELENGKUNG (BJM ↔ BTL ↔ HLS ↔ BJM)
+  // 1 BENANG PENGHUBUNG TERKUNCI ANTAR WH (NATIVE GEOJSON — ANTI BUG & RINGAN)
   // =========================================================================
-  const whSignalState = {
-    rafId: null,
-    canvas: null,
-    ctx: null,
-    lastTs: 0,
-    quality: { 'BJM-BTL': 'strong', 'BTL-HLS': 'medium', 'HLS-BJM': 'weak' },
-    fwdRelay: { legIndex: 0, t: 0 },
-    revRelay: { legIndex: 0, t: 0 },
-    fwdLegs: [],
-    revLegs: [],
-    arcs: []
+  function buildCurvedLineCoords(a, b, curveOffset = 0.12, steps = 28) {
+    const mx = (a.lng + b.lng) / 2, my = (a.lat + b.lat) / 2;
+    const dx = b.lng - a.lng, dy = b.lat - a.lat, dist = Math.hypot(dx, dy) || 1;
+    const cx = mx + (-dy / dist) * (dist * curveOffset);
+    const cy = my + (dx / dist) * (dist * curveOffset);
+    const coords = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, u = 1 - t;
+      coords.push([
+        u * u * a.lng + 2 * u * t * cx + t * t * b.lng,
+        u * u * a.lat + 2 * u * t * cy + t * t * b.lat
+      ]);
+    }
+    return coords;
+  }
+
+  window.buildWhLinksGeoJson = () => {
+    const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [];
+    const byCode = Object.fromEntries(whs.map(w => [w.code, w]));
+    if (!byCode.BJM || !byCode.BTL || !byCode.HLS) return { type: 'FeatureCollection', features: [] };
+    const pairs = [
+      [byCode.BJM, byCode.BTL, 0.12],
+      [byCode.BTL, byCode.HLS, 0.12],
+      [byCode.HLS, byCode.BJM, 0.12]
+    ];
+    return {
+      type: 'FeatureCollection',
+      features: pairs.map(([from, to, bend]) => ({
+        type: 'Feature',
+        properties: { pair: `${from.code}-${to.code}` },
+        geometry: { type: 'LineString', coordinates: buildCurvedLineCoords(from, to, bend, 28) }
+      }))
+    };
   };
 
-  function haversineKm(a, b) {
-    const R = 6371, rad = d => (d * Math.PI) / 180;
-    const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
-    const k = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
-    return 2 * R * Math.atan2(Math.sqrt(k), Math.sqrt(1 - k));
-  }
-  function getSignalMeta(qKey) {
-    if (qKey === 'weak')   return { color: '#FB7185', glow: '#F43F5E', speedMul: 0.58 };
-    if (qKey === 'medium') return { color: '#FDE047', glow: '#F59E0B', speedMul: 0.88 };
-    return { color: '#67E8F9', glow: '#0EA5E9', speedMul: 1.30 };
-  }
-  function getQuadPoint(p0, cp, p1, t) {
-    const u = 1 - t;
-    return { x: u * u * p0.x + 2 * u * t * cp.x + t * t * p1.x, y: u * u * p0.y + 2 * u * t * cp.y + t * t * p1.y };
-  }
-  function getControlPoint(p0, p1, curveSign = 1, liftFactor = 0.28) {
-    const dx = p1.x - p0.x, dy = p1.y - p0.y, dist = Math.hypot(dx, dy) || 1;
-    const lift = Math.min(200, Math.max(30, dist * liftFactor));
-    return { x: (p0.x + p1.x) / 2 + (-dy / dist) * lift * curveSign, y: (p0.y + p1.y) / 2 + (dx / dist) * lift * curveSign - Math.abs(lift * 0.22) };
-  }
-  function drawCometOnArc(ctx, p0, cp, p1, t, meta, headRadius = 2.1, maxTailWidth = 2.0) {
-    const tailLen = 0.19, steps = 16;
-    ctx.save();
-    for (let s = 0; s < steps; s++) {
-      const tA = Math.max(0, t - (tailLen * (s + 1)) / steps), tB = Math.max(0, t - (tailLen * s) / steps);
-      if (tB <= tA) continue;
-      const ptA = getQuadPoint(p0, cp, p1, tA), ptB = getQuadPoint(p0, cp, p1, tB), ratio = 1 - s / steps;
-      ctx.beginPath(); ctx.moveTo(ptA.x, ptA.y); ctx.lineTo(ptB.x, ptB.y);
-      ctx.strokeStyle = meta.color; ctx.globalAlpha = ratio * ratio * 0.94;
-      ctx.lineWidth = Math.max(0.22, ratio * maxTailWidth); ctx.lineCap = 'round'; ctx.stroke();
-    }
-    const head = getQuadPoint(p0, cp, p1, t);
-    ctx.globalAlpha = 1; ctx.shadowColor = meta.glow; ctx.shadowBlur = 8; ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath(); ctx.arc(head.x, head.y, headRadius, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-
-  window.setWhSignalQuality = (pairKey, level = 'strong') => { whSignalState.quality[pairKey] = level; };
-
-  window.initWhSignalArcs = (glMap) => {
-    if (!glMap) return;
-    const box = document.getElementById('mapContainerBox') || glMap.getContainer(); if (!box) return;
-    let cvs = document.getElementById('qmapsWhSignalCanvas');
-    if (!cvs) {
-      cvs = document.createElement('canvas'); cvs.id = 'qmapsWhSignalCanvas';
-      cvs.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12;';
-      box.appendChild(cvs);
-    }
-    whSignalState.canvas = cvs; whSignalState.ctx = cvs.getContext('2d');
-    const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2), w = box.clientWidth || window.innerWidth, h = box.clientHeight || window.innerHeight;
-      cvs.width = Math.floor(w * dpr); cvs.height = Math.floor(h * dpr); whSignalState.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    if (!window.__QMAPS_SIG_RESIZE_BOUND__) { window.__QMAPS_SIG_RESIZE_BOUND__ = true; window.addEventListener('resize', resize); }
-
-    const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [], byCode = Object.fromEntries(whs.map(w => [w.code, w]));
-    if (!byCode.BJM || !byCode.BTL || !byCode.HLS) return;
-    whSignalState.fwdLegs = [
-      { from: byCode.BJM, to: byCode.BTL, key: 'BJM-BTL', distKm: Math.max(5, haversineKm(byCode.BJM, byCode.BTL)), sign: 1 },
-      { from: byCode.BTL, to: byCode.HLS, key: 'BTL-HLS', distKm: Math.max(5, haversineKm(byCode.BTL, byCode.HLS)), sign: 1 },
-      { from: byCode.HLS, to: byCode.BJM, key: 'HLS-BJM', distKm: Math.max(5, haversineKm(byCode.HLS, byCode.BJM)), sign: 1 }
-    ];
-    whSignalState.revLegs = [
-      { from: byCode.BJM, to: byCode.HLS, key: 'HLS-BJM', distKm: Math.max(5, haversineKm(byCode.BJM, byCode.HLS)), sign: -1 },
-      { from: byCode.HLS, to: byCode.BTL, key: 'BTL-HLS', distKm: Math.max(5, haversineKm(byCode.HLS, byCode.BTL)), sign: -1 },
-      { from: byCode.BTL, to: byCode.BJM, key: 'BJM-BTL', distKm: Math.max(5, haversineKm(byCode.BTL, byCode.BJM)), sign: -1 }
-    ];
-    whSignalState.arcs = [...whSignalState.fwdLegs, ...whSignalState.revLegs];
-
-    if (whSignalState.rafId) return;
-    whSignalState.lastTs = performance.now();
-    const draw = (now) => {
-      const gl = window.gojekMap; if (!gl || !whSignalState.ctx) { whSignalState.rafId = null; return; }
-      const dt = Math.min(0.05, (now - whSignalState.lastTs) / 1000); whSignalState.lastTs = now;
-      const ctx = whSignalState.ctx, cw = cvs.clientWidth || box.clientWidth, ch = cvs.clientHeight || box.clientHeight;
-      ctx.clearRect(0, 0, cw, ch);
-      if (document.hidden || !window.__QMAPS_ICONS_ENABLED__) { whSignalState.rafId = requestAnimationFrame(draw); return; }
-
-      whSignalState.arcs.forEach(leg => {
-        const p0 = gl.project([leg.from.lng, leg.from.lat]), p1 = gl.project([leg.to.lng, leg.to.lat]);
-        if ((p0.x < -300 && p1.x < -300) || (p0.x > cw + 300 && p1.x > cw + 300) || (p0.y < -300 && p1.y < -300) || (p0.y > ch + 300 && p1.y > ch + 300)) return;
-        if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 16) return;
-        const cp = getControlPoint(p0, p1, leg.sign, leg.sign > 0 ? 0.28 : 0.22), meta = getSignalMeta(whSignalState.quality[leg.key] || 'strong');
-        ctx.save(); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
-        ctx.strokeStyle = meta.glow; ctx.globalAlpha = 0.26; ctx.lineWidth = 0.72; ctx.stroke(); ctx.restore();
-      });
-
-      const stepRelay = (relay, legs, headRadius, tailWidth) => {
-        const leg = legs[relay.legIndex], meta = getSignalMeta(whSignalState.quality[leg.key] || 'strong');
-        relay.t += Math.max(0.20, Math.min(0.58, 70 / leg.distKm)) * meta.speedMul * dt;
-        if (relay.t >= 1) { relay.t -= 1; relay.legIndex = (relay.legIndex + 1) % legs.length; }
-        const active = legs[relay.legIndex], p0 = gl.project([active.from.lng, active.from.lat]), p1 = gl.project([active.to.lng, active.to.lat]);
-        if ((p0.x < -300 && p1.x < -300) || (p0.x > cw + 300 && p1.x > cw + 300) || (p0.y < -300 && p1.y < -300) || (p0.y > ch + 300 && p1.y > ch + 300)) return;
-        if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 16) return;
-        drawCometOnArc(ctx, p0, getControlPoint(p0, p1, active.sign, active.sign > 0 ? 0.28 : 0.22), p1, relay.t, getSignalMeta(whSignalState.quality[active.key] || 'strong'), headRadius, tailWidth);
-      };
-
-      stepRelay(whSignalState.fwdRelay, whSignalState.fwdLegs, 2.1, 2.0);
-      stepRelay(whSignalState.revRelay, whSignalState.revLegs, 1.9, 1.8);
-      whSignalState.rafId = requestAnimationFrame(draw);
-    };
-    whSignalState.rafId = requestAnimationFrame(draw);
+  // Bersihkan sisa canvas lama jika masih tertinggal di DOM
+  window.initWhSignalArcs = () => {
+    document.getElementById('qmapsWhSignalCanvas')?.remove();
   };
 })();

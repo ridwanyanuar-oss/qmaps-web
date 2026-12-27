@@ -133,6 +133,23 @@
     return `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lng}`)}`;
   }
 
+  // Bersihkan parameter &signature=... dari URL AppSheet agar tidak error invalid signature
+  function cleanImageUrl(rawVal) {
+    const s = String(rawVal || '').trim();
+    if (!s || !/^https?:\/\//i.test(s)) return '';
+    if (/appsheet\.com/i.test(s)) {
+      try {
+        const u = new URL(s);
+        u.searchParams.delete('signature');
+        u.searchParams.delete('appVersion');
+        return u.toString();
+      } catch (_) {
+        return s.replace(/[&?](signature|appVersion)=[^&]*/gi, '').replace(/\?&/, '?').replace(/\?$/, '');
+      }
+    }
+    return s;
+  }
+
   // SVG ikon lokasi 3D (pin emas di atas peta isometrik)
   function get3dLocationIconSvg(sizeClass = 'w-4.5 h-4.5', idSuffix = 'tbl') {
     const pGold = `qmapsPinGold_${idSuffix}`;
@@ -185,7 +202,6 @@
         onclick="event.stopPropagation()"
         ondblclick="event.stopPropagation()"
         class="hidden fixed z-[99990] w-[320px] max-w-[calc(100vw-20px)] rounded-xl bg-white border border-slate-300 shadow-[0_14px_38px_rgba(15,23,42,0.24)] overflow-hidden font-sans text-slate-800">
-        <!-- Body dinamis diisi via JS -->
       </div>
     `);
   }
@@ -250,7 +266,8 @@
     const latlong = String(row.latlong || '').trim();
     const profileRaw = String(row.profile || '').trim();
 
-    const hasProfileUrl = /^https?:\/\//i.test(profileRaw);
+    const profileUrl = cleanImageUrl(profileRaw);
+    const hasProfileUrl = Boolean(profileUrl);
     const mapsUrl = buildMapsUrlFromLatlong(latlong);
     const fullArea = [kel, kec, kab, prov].filter(Boolean).join(', ');
     const otpBadgeCls = /verified/i.test(otpStatus)
@@ -258,8 +275,8 @@
       : 'bg-slate-100 text-slate-600 border-slate-300';
 
     const avatarHtml = hasProfileUrl
-      ? `<a href="${esc(profileRaw)}" target="_blank" rel="noopener noreferrer" title="Lihat foto profil" class="block w-11 h-11 rounded-full overflow-hidden border-2 border-white/80 shadow-sm shrink-0 bg-slate-200">
-           <img src="${esc(profileRaw)}" alt="${esc(company)}" class="w-full h-full object-cover" onerror="this.style.display='none';this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-sky-700 text-white font-extrabold text-xs\\'>${esc(getInitials(company))}</div>';" />
+      ? `<a href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer" title="Lihat foto profil" class="block w-11 h-11 rounded-full overflow-hidden border-2 border-white/80 shadow-sm shrink-0 bg-slate-200">
+           <img src="${esc(profileUrl)}" alt="${esc(company)}" class="w-full h-full object-cover" onerror="this.style.display='none';this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-sky-700 text-white font-extrabold text-xs\\'>${esc(getInitials(company))}</div>';" />
          </a>`
       : `<div class="w-11 h-11 rounded-full bg-gradient-to-br from-sky-400 to-blue-700 border-2 border-white/80 shadow-sm flex items-center justify-center text-white font-extrabold text-xs shrink-0">${esc(getInitials(company))}</div>`;
 
@@ -273,7 +290,6 @@
       : `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-400 text-[10px] shrink-0">No GPS</span>`;
 
     card.innerHTML = `
-      <!-- Header Komentar / Profile -->
       <div class="px-3 py-2.5 bg-gradient-to-r from-[#1E3A5F] to-[#2B547E] text-white flex items-center gap-2.5">
         ${avatarHtml}
         <div class="min-w-0 flex-1">
@@ -287,16 +303,13 @@
           class="w-5 h-5 rounded-full bg-white/15 hover:bg-rose-500 text-white text-[10px] flex items-center justify-center cursor-pointer shrink-0 transition-colors">✕</button>
       </div>
 
-      <!-- Konten Ringkas Customer -->
       <div class="p-3 space-y-2 text-[10.5px]">
-        <!-- Badge Channel / Cycle / KPP -->
         <div class="flex flex-wrap items-center gap-1 text-[9.5px] font-bold">
           <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">${esc(ch)}</span>
           <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">${esc(cycle)}</span>
           <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300">${esc(kpp)}</span>
         </div>
 
-        <!-- Deskripsi Singkat -->
         <div class="grid grid-cols-[72px_1fr] gap-y-1 gap-x-2 leading-snug">
           <span class="text-slate-400 font-semibold">Pemilik</span>
           <span class="text-slate-800 font-semibold truncate" title="${esc(repre)}">${esc(repre)}</span>
@@ -317,7 +330,6 @@
           <span class="text-slate-600 line-clamp-2 break-words" title="${esc(address)}">${esc(address)}${fullArea ? `<br/><span class="text-[9.5px] text-slate-400">${esc(fullArea)}</span>` : ''}</span>
         </div>
 
-        <!-- Footer Lokasi 3D & Aksi Edit -->
         <div class="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
           <div class="flex items-center gap-1.5 min-w-0">
             ${locActionHtml}
@@ -1351,7 +1363,8 @@
             content = esc(val);
           }
         } else if (isUrl) {
-          content = `<a href="${esc(val.trim())}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" ondblclick="event.stopPropagation()" class="text-blue-600 underline">Lihat</a>`;
+          const cleanUrl = cleanImageUrl(val);
+          content = `<a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" ondblclick="event.stopPropagation()" class="text-blue-600 underline">Lihat</a>`;
         } else {
           content = esc(val || '-');
         }

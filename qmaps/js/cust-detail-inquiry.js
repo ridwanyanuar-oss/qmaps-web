@@ -90,9 +90,10 @@
 
   let dbAllRows = [];
   let dbFilteredRows = [];
-  let dbCustomerMap = new Map(); // 8-digit customer code -> row
-  let salesStatsMap = new Map(); // 8-digit customer code -> { avgFreqL3m, avgVolL3m, totalDatesL3m, totalVolL3m }
+  let downlineMap = new Map();   // Reverse index: parentCode8 -> [childRow, ...]
+  let salesStatsMap = new Map(); // custCode8 -> { avgFreqL3m, avgVolL3m, totalDatesL3m, totalVolL3m }
   let l3mWindowLabel = '';
+  let salesStatsLoaded = false;
   let dbHasQueried = false;
   const DB_BATCH_LIMIT = 10000;
   let dbVisibleLimit = DB_BATCH_LIMIT;
@@ -128,14 +129,12 @@
     return String(h || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   }
 
-  // Normalisasi kode Customer ke 8 digit angka (jika ada)
+  // Normalisasi kode Customer ke 8 digit angka
   function extractCust8(val) {
     const s = String(val || '').trim();
     if (!s) return '';
-    // Prioritas: angka 8 digit yang berdiri sendiri
     const m8 = s.match(/(?<!\d)(\d{8})(?!\d)/);
     if (m8) return m8[1];
-    // Fallback: jika hanya digit dan <= 8 digit (misal leading zero terpotong di Excel)
     const digits = s.replace(/\D/g, '');
     if (digits.length >= 5 && digits.length <= 8) {
       return digits.padStart(8, '0');
@@ -177,82 +176,101 @@
     return ch === 'WS' || ch.includes('WHOLESALE') || /\bWS\b/.test(ch);
   }
 
-  // Ekstrak semua kode Customer 8 digit unik dari kolom RTW (exclude diri sendiri)
-  function parseDownlineList(rtwVal, selfCode8 = '') {
+  // Ekstrak semua kode induk 8 digit unik dari kolom RTW (exclude diri sendiri)
+  function extractRtwParentCodes(rtwVal, selfCode8 = '') {
     const raw = String(rtwVal || '').trim();
     if (!raw || raw === '-' || raw === '0' || /^null|none|nan$/i.test(raw)) return [];
-
     const matches = raw.match(/(?<!\d)\d{8}(?!\d)/g) || [];
     const seen = new Set();
-    const result = [];
-
-    for (const code8 of matches) {
+    const out = [];
+    for (let i = 0; i < matches.length; i++) {
+      const code8 = matches[i];
       if (selfCode8 && code8 === selfCode8) continue;
       if (seen.has(code8)) continue;
       seen.add(code8);
-      result.push({ code: code8, key: code8, raw: code8 });
+      out.push(code8);
     }
-    return result;
+    return out;
+  }
+
+  // BANGUN REVERSE INDEX DOWNLINE (O(N)):
+  // Jika baris B memiliki kode induk A di kolom RTW, maka B adalah DOWNLINE dari A.
+  function buildDownlineReverseIndex() {
+    downlineMap = new Map();
+    for (let i = 0; i < dbAllRows.length; i++) {
+      const childRow = dbAllRows[i];
+      const selfCode8 = extractCust8(childRow.customer);
+      childRow.__cust8 = selfCode8;
+      const parentCodes = extractRtwParentCodes(childRow.rtw, selfCode8);
+      for (let j = 0; j < parentCodes.length; j++) {
+        const pCode = parentCodes[j];
+        let list = downlineMap.get(pCode);
+        if (!list) {
+          list = [];
+          downlineMap.set(pCode, list);
+        }
+        list.push(childRow);
+      }
+    }
   }
 
   function getRowDownlines(row) {
     if (!row) return [];
-    const selfCode8 = extractCust8(row.customer);
-    const parsed = parseDownlineList(row.rtw, selfCode8);
-    return parsed.map(item => ({
-      ...item,
-      row: dbCustomerMap.get(item.key) || null
-    }));
+    const c8 = row.__cust8 || extractCust8(row.customer);
+    if (!c8) return [];
+    return downlineMap.get(c8) || [];
   }
 
   function getCustomerSalesStats(row) {
     if (!row) return { avgFreqL3m: 0, avgVolL3m: 0, totalDatesL3m: 0, totalVolL3m: 0 };
-    const c8 = extractCust8(row.customer);
+    const c8 = row.__cust8 || extractCust8(row.customer);
+    if (c8) {
+      const st = salesStatsMap.get(c8);
+      if (st) return st;
+    }
     const bp8 = extractCust8(row.mdm_bp_no);
-    const st = (c8 && salesStatsMap.get(c8)) || (bp8 && salesStatsMap.get(bp8)) || null;
-    if (!st) return { avgFreqL3m: 0, avgVolL3m: 0, totalDatesL3m: 0, totalVolL3m: 0 };
-    return st;
-  }
-
-  function buildCustomerIndex() {
-    dbCustomerMap = new Map();
-    dbAllRows.forEach(r => {
-      const c8 = extractCust8(r.customer);
-      if (c8) dbCustomerMap.set(c8, r);
-      const bp8 = extractCust8(r.mdm_bp_no);
-      if (bp8 && !dbCustomerMap.has(bp8)) dbCustomerMap.set(bp8, r);
-    });
+    if (bp8) {
+      const st = salesStatsMap.get(bp8);
+      if (st) return st;
+    }
+    return { avgFreqL3m: 0, avgVolL3m: 0, totalDatesL3m: 0, totalVolL3m: 0 };
   }
 
   function parseNumeric(val) {
     if (typeof val === 'number' && Number.isFinite(val)) return val;
-    const s = String(val || '').trim().replace(/[^0-9.,-]/g, '');
+    const s = String(val || '').trim();
     if (!s) return 0;
-    const normalized = s.includes(',') && s.includes('.')
-      ? (s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, ''))
-      : (s.split('.').length > 2 ? s.replace(/\./g, '') : s.replace(/,/g, ''));
-    const n = parseFloat(normalized);
+    const cleaned = s.replace(/[^0-9.,-]/g, '');
+    if (!cleaned) return 0;
+    if (cleaned.includes(',') && cleaned.includes('.')) {
+      const normalized = cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')
+        ? cleaned.replace(/\./g, '').replace(',', '.')
+        : cleaned.replace(/,/g, '');
+      const n = parseFloat(normalized);
+      return Number.isFinite(n) ? n : 0;
+    }
+    const dotParts = cleaned.split('.');
+    if (dotParts.length > 2) {
+      const n = parseFloat(cleaned.replace(/\./g, ''));
+      return Number.isFinite(n) ? n : 0;
+    }
+    const n = parseFloat(cleaned.replace(/,/g, ''));
     return Number.isFinite(n) ? n : 0;
   }
 
-  // Parse tanggal Sales Date ke format YYYY-MM-DD
+  // Parse tanggal Sales Date ke format YYYY-MM-DD (ringan & cepat)
   function normalizeDateYmd(val) {
-    if (val === null || val === undefined || val === '') return '';
+    if (!val) return '';
     if (val instanceof Date && !isNaN(val.getTime())) {
-      const y = val.getFullYear();
-      const m = String(val.getMonth() + 1).padStart(2, '0');
-      const d = String(val.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+      return `${val.getFullYear()}-${String(val.getMonth() + 1).padStart(2, '0')}-${String(val.getDate()).padStart(2, '0')}`;
     }
-    const s = String(val).trim().split(/[ T]/)[0];
-    // YYYY-MM-DD atau YYYY/MM/DD
-    let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    const s = String(val).trim();
+    const first = s.length > 10 ? s.split(/[ T]/)[0] : s;
+    let m = first.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
     if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-    // DD/MM/YYYY atau DD-MM-YYYY
-    m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    m = first.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
     if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-    // Coba Date.parse fallback
-    const parsed = Date.parse(String(val).trim());
+    const parsed = Date.parse(s);
     if (!isNaN(parsed)) {
       const dt = new Date(parsed);
       return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -260,58 +278,68 @@
     return '';
   }
 
-  function pickField(obj, keys) {
-    if (!obj || typeof obj !== 'object') return '';
-    for (const k of keys) {
-      if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') {
-        return obj[k];
-      }
+  // Deteksi key kolom secara otomatis sekali saja (bukan di setiap baris) agar super cepat
+  function detectKey(sampleObj, candidates) {
+    if (!sampleObj || typeof sampleObj !== 'object') return '';
+    for (let i = 0; i < candidates.length; i++) {
+      if (sampleObj[candidates[i]] !== undefined) return candidates[i];
     }
-    // Pencarian case-insensitive & tanpa spasi/simbol
-    const normTargets = new Set(keys.map(k => normHeader(k)));
-    for (const realKey of Object.keys(obj)) {
-      if (normTargets.has(normHeader(realKey))) {
-        const v = obj[realKey];
-        if (v !== undefined && v !== null && String(v).trim() !== '') return v;
-      }
+    const normSet = new Set(candidates.map(normHeader));
+    const keys = Object.keys(sampleObj);
+    for (let i = 0; i < keys.length; i++) {
+      if (normSet.has(normHeader(keys[i]))) return keys[i];
     }
     return '';
   }
 
   // Hitung Avg / Month dari L3M (3 bulan terakhir berdasarkan Sales Date terbaru)
-  // Freq = jumlah Sales Date unik L3M / 3
-  // Vol  = jumlah Bio L3M / 3
+  // Freq = Count of unique Sales Date dalam 3 bulan terakhir / 3
+  // Vol  = Sum Bio dalam 3 bulan terakhir / 3
   function indexSalesDetailRows(rows) {
     salesStatsMap = new Map();
     l3mWindowLabel = '';
     if (!Array.isArray(rows) || !rows.length) return;
 
-    const normalized = [];
-    let maxYm = ''; // YYYY-MM
+    const sample = rows[0];
+    const custKey = detectKey(sample, ['customer', 'Customer', 'CUSTOMER', 'cust_code', 'customer_code', 'cust_id', 'mdm_bp_no', 'kode_customer']);
+    const dateKey = detectKey(sample, ['sales_date', 'Sales Date', 'SALES_DATE', 'transaction_date', 'Transaction Date', 'tgl_transaksi', 'date', 'Date', 'posting_date', 'trx_date']);
+    const bioKey = detectKey(sample, ['bio', 'Bio', 'BIO', 'sales_vol', 'Sales Vol', 'SALES_VOL', 'vol', 'Vol', 'qty', 'Qty', 'sales_volume', 'volume']);
 
-    for (const s of rows) {
-      if (!s || typeof s !== 'object') continue;
-      const custVal = pickField(s, ['customer', 'Customer', 'CUSTOMER', 'cust_code', 'customer_code', 'cust_id', 'mdm_bp_no']);
-      const c8 = extractCust8(custVal);
+    if (!custKey) return;
+
+    // Pass 1: Cari bulan terbaru (maxYm) & ekstrak data minimal
+    const len = rows.length;
+    const c8Arr = new Array(len);
+    const ymdArr = new Array(len);
+    const ymArr = new Array(len);
+    const bioArr = new Float64Array(len);
+    let maxYm = '';
+    let validCount = 0;
+
+    for (let i = 0; i < len; i++) {
+      const r = rows[i];
+      if (!r) continue;
+      const c8 = extractCust8(r[custKey]);
       if (!c8) continue;
 
-      const dateRaw = pickField(s, ['sales_date', 'Sales Date', 'SALES_DATE', 'transaction_date', 'Transaction Date', 'tgl_transaksi', 'date', 'Date', 'posting_date']);
-      const ymd = normalizeDateYmd(dateRaw);
+      const ymd = dateKey ? normalizeDateYmd(r[dateKey]) : '';
       const ym = ymd ? ymd.slice(0, 7) : '';
-
-      const bioRaw = pickField(s, ['bio', 'Bio', 'BIO', 'sales_vol', 'Sales Vol', 'SALES_VOL', 'vol', 'Vol', 'qty', 'Qty']);
-      const bioVal = parseNumeric(bioRaw);
-
       if (ym && ym > maxYm) maxYm = ym;
-      normalized.push({ c8, ymd, ym, bioVal });
+
+      c8Arr[validCount] = c8;
+      ymdArr[validCount] = ymd;
+      ymArr[validCount] = ym;
+      bioArr[validCount] = bioKey ? parseNumeric(r[bioKey]) : 0;
+      validCount++;
     }
 
-    if (!normalized.length) return;
+    if (validCount === 0) return;
 
-    // Tentukan rentang 3 bulan terakhir (L3M) dari bulan terbaru di data
     let l3mMonths = null;
     if (maxYm) {
-      const [yy, mm] = maxYm.split('-').map(Number);
+      const parts = maxYm.split('-');
+      const yy = Number(parts[0]);
+      const mm = Number(parts[1]);
       l3mMonths = new Set();
       const labels = [];
       for (let i = 2; i >= 0; i--) {
@@ -323,18 +351,21 @@
       l3mWindowLabel = `${labels[0]} s/d ${labels[2]}`;
     }
 
+    // Pass 2: Agregasi per customer 8-digit khusus L3M
     const tempMap = new Map();
-    for (const item of normalized) {
-      // Jika ada info bulan di data, batasi hanya 3 bulan terakhir (L3M)
-      if (l3mMonths && item.ym && !l3mMonths.has(item.ym)) continue;
+    for (let i = 0; i < validCount; i++) {
+      const ym = ymArr[i];
+      if (l3mMonths && ym && !l3mMonths.has(ym)) continue;
 
-      let entry = tempMap.get(item.c8);
+      const c8 = c8Arr[i];
+      let entry = tempMap.get(c8);
       if (!entry) {
         entry = { dates: new Set(), totalVol: 0 };
-        tempMap.set(item.c8, entry);
+        tempMap.set(c8, entry);
       }
-      if (item.ymd) entry.dates.add(item.ymd);
-      entry.totalVol += item.bioVal;
+      const ymd = ymdArr[i];
+      if (ymd) entry.dates.add(ymd);
+      entry.totalVol += bioArr[i];
     }
 
     tempMap.forEach((entry, c8) => {
@@ -347,41 +378,12 @@
         avgVolL3m: totalVolL3m / 3
       });
     });
+    salesStatsLoaded = true;
   }
 
-  async function loadSalesDetailStats() {
-    // 1. Cek cache global yang mungkin sudah dimuat Sales Detail View
-    const memCandidates = [
-      window.salesDetailRows,
-      window.sdAllRows,
-      window.allSalesRows,
-      window.__QMAPS_SALES_DETAIL_ROWS__
-    ];
-    for (const arr of memCandidates) {
-      if (Array.isArray(arr) && arr.length > 0) {
-        indexSalesDetailRows(arr);
-        return;
-      }
-    }
-
-    // 2. Fallback: fetch langsung dari qmaps-server (/api/sales_detail)
-    try {
-      const resp = await fetch(`${SALES_API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
-      if (!resp.ok) return;
-      const json = await resp.json();
-      const rows = Array.isArray(json?.rows) ? json.rows : (Array.isArray(json?.data) ? json.data : (Array.isArray(json) ? json : []));
-      if (rows.length > 0) {
-        window.__QMAPS_SALES_DETAIL_ROWS__ = rows;
-        indexSalesDetailRows(rows);
-      }
-    } catch (_) {
-      // Abaikan jika endpoint sales_detail belum aktif
-    }
-  }
-
-  function computeDerivedMetricsForAllRows() {
-    buildCustomerIndex();
-    dbAllRows.forEach(r => {
+  function applyMetricsToAllRows() {
+    for (let i = 0; i < dbAllRows.length; i++) {
+      const r = dbAllRows[i];
       const dls = getRowDownlines(r);
       const st = getCustomerSalesStats(r);
       r.__downlineCount = dls.length;
@@ -390,7 +392,61 @@
       r.__totalDatesL3m = st.totalDatesL3m || 0;
       r.__totalVolL3m = st.totalVolL3m || 0;
       r.__isWs = isWsChannel(r);
-    });
+    }
+  }
+
+  function updateL3mBadge() {
+    const badge = document.getElementById('dbL3mBadge');
+    if (!badge) return;
+    if (l3mWindowLabel) {
+      badge.textContent = `L3M: ${l3mWindowLabel} • Downline ↓ • WS Vol ↓ • Non-WS Freq ↓`;
+    } else if (salesStatsLoaded && salesStatsMap.size === 0) {
+      badge.textContent = 'Sales Detail kosong • Downline ↓';
+    } else {
+      badge.textContent = 'Urutan: Downline ↓ • Memuat Sales Detail L3M...';
+    }
+  }
+
+  async function loadSalesDetailStatsBackground() {
+    // 1. Jika sudah ada di cache memori global, pakai langsung (instan)
+    const memCandidates = [
+      window.salesDetailRows,
+      window.sdAllRows,
+      window.allSalesRows,
+      window.salesDetailData,
+      window.__QMAPS_SALES_DETAIL_ROWS__
+    ];
+    for (const arr of memCandidates) {
+      if (Array.isArray(arr) && arr.length > 0) {
+        indexSalesDetailRows(arr);
+        applyMetricsToAllRows();
+        updateL3mBadge();
+        if (dbHasQueried) window.filterCustomerDatabase(false);
+        return;
+      }
+    }
+
+    // 2. Fetch non-blocking dari qmaps-server (/api/sales_detail)
+    try {
+      const resp = await fetch(`${SALES_API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) return;
+      const json = await resp.json();
+      const rows = Array.isArray(json?.rows)
+        ? json.rows
+        : (Array.isArray(json?.data) ? json.data : (Array.isArray(json) ? json : []));
+      if (rows.length > 0) {
+        window.__QMAPS_SALES_DETAIL_ROWS__ = rows;
+        indexSalesDetailRows(rows);
+      } else {
+        salesStatsLoaded = true;
+      }
+      applyMetricsToAllRows();
+      updateL3mBadge();
+      if (dbHasQueried) window.filterCustomerDatabase(false);
+    } catch (_) {
+      salesStatsLoaded = true;
+      updateL3mBadge();
+    }
   }
 
   function sortCustomerRows(rows) {
@@ -537,7 +593,7 @@
   }
 
   // =========================================================================
-  // MODAL POHON AKAR & PETA AKAR DOWNLINE (IN-APP)
+  // MODAL POHON AKAR & PETA AKAR DOWNLINE (IN-APP, BERBASIS REVERSE RTW)
   // =========================================================================
   function ensureDownlineModal() {
     if (document.getElementById('dbDownlineModal')) return;
@@ -602,11 +658,11 @@
   };
 
   function buildDownlineTreeHtml(row, depth = 0, visited = new Set()) {
-    const key = extractCust8(row.customer) || String(row.company || '');
-    if (visited.has(key) || depth > 4) return '';
+    const key = row.__cust8 || extractCust8(row.customer) || String(row.company || '');
+    if (visited.has(key) || depth > 3) return '';
     visited.add(key);
 
-    const dls = getRowDownlines(row);
+    const children = getRowDownlines(row);
     const st = getCustomerSalesStats(row);
     const isRoot = depth === 0;
 
@@ -628,28 +684,21 @@
           </div>
           <div class="flex items-center gap-1.5 text-[9.5px] font-bold shrink-0">
             <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono">F/V: ${formatAvgNum(st.avgFreqL3m)} / ${formatAvgNum(st.avgVolL3m)}</span>
-            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">${dls.length} Downline</span>
+            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">${children.length} Downline</span>
           </div>
         </div>
     `;
 
-    if (dls.length > 0) {
-      dls.forEach(dl => {
-        if (dl.row) {
-          html += buildDownlineTreeHtml(dl.row, depth + 1, new Set(visited));
-        } else {
-          html += `
-            <div class="ml-7 pl-4 border-l-2 border-slate-300 relative mt-2">
-              <span class="absolute left-0 top-3.5 w-4 h-0.5 bg-slate-300"></span>
-              <div class="rounded-lg border border-dashed border-slate-300 bg-white/70 px-2.5 py-1.5 text-[10px] text-slate-500">
-                <b class="font-mono text-slate-700">${esc(dl.code)}</b> <span class="italic text-[9.5px]">(tidak ditemukan di master cust_detail)</span>
-              </div>
-            </div>
-          `;
-        }
-      });
+    if (children.length > 0) {
+      const cap = Math.min(children.length, 100);
+      for (let i = 0; i < cap; i++) {
+        html += buildDownlineTreeHtml(children[i], depth + 1, new Set(visited));
+      }
+      if (children.length > cap) {
+        html += `<div class="ml-7 mt-2 px-3 py-1.5 rounded bg-slate-100 text-slate-500 text-[10px] italic">... dan ${children.length - cap} downline lainnya (buka tab Peta Akar untuk melihat semua titik).</div>`;
+      }
     } else if (isRoot) {
-      html += `<div class="mt-3 p-4 rounded-lg border border-dashed border-slate-300 bg-white text-center text-slate-400 text-[11px]">Customer ini tidak memiliki kode downline 8 digit di kolom RTW.</div>`;
+      html += `<div class="mt-3 p-4 rounded-lg border border-dashed border-slate-300 bg-white text-center text-slate-400 text-[11px]">Belum ada customer lain yang kolom RTW-nya mengarah ke kode <b>${esc(row.customer || '-')}</b>.</div>`;
     }
 
     html += `</div>`;
@@ -687,8 +736,8 @@
     const bounds = [];
 
     const drawNodeRecursive = (row, depth = 0, visited = new Set()) => {
-      const key = extractCust8(row.customer) || String(row.company || '');
-      if (visited.has(key) || depth > 4) return;
+      const key = row.__cust8 || extractCust8(row.customer) || String(row.company || '');
+      if (visited.has(key) || depth > 3) return;
       visited.add(key);
 
       const parentCoords = parseLatlongCoords(row.latlong);
@@ -713,18 +762,18 @@
         `);
       }
 
-      const dls = getRowDownlines(row);
-      dls.forEach(dl => {
-        if (!dl.row) return;
-        const childCoords = parseLatlongCoords(dl.row.latlong);
+      const children = getRowDownlines(row);
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i];
+        const childCoords = parseLatlongCoords(child.latlong);
         if (parentCoords && childCoords) {
           window.L.polyline(
             [[parentCoords.lat, parentCoords.lng], [childCoords.lat, childCoords.lng]],
             { color: depth === 0 ? '#D97706' : '#0284C7', weight: depth === 0 ? 2.6 : 1.8, opacity: 0.85, dashArray: depth === 0 ? null : '5,5' }
           ).addTo(downlineMapLayerGroup);
         }
-        drawNodeRecursive(dl.row, depth + 1, new Set(visited));
-      });
+        drawNodeRecursive(child, depth + 1, new Set(visited));
+      }
     };
 
     drawNodeRecursive(rootRow, 0, new Set());
@@ -775,8 +824,8 @@
     ensureDownlineModal();
     currentDownlineParent = row;
 
-    const dls = getRowDownlines(row);
-    const mappedCount = dls.filter(d => d.row && parseLatlongCoords(d.row.latlong)).length;
+    const children = getRowDownlines(row);
+    const mappedCount = children.filter(c => parseLatlongCoords(c.latlong)).length;
 
     const titleEl = document.getElementById('dbDownlineModalTitle');
     const subEl = document.getElementById('dbDownlineModalSub');
@@ -785,7 +834,7 @@
 
     if (titleEl) titleEl.textContent = `Akar Downline — ${row.company || '-'} (${row.customer || '-'})`;
     if (subEl) subEl.textContent = `${row.ws_name || '-'} • ${row.region || '-'} • Channel: ${row.ch || '-'}`;
-    if (badgeEl) badgeEl.textContent = `Total: ${dls.length} downline • ${mappedCount} memiliki GPS`;
+    if (badgeEl) badgeEl.textContent = `Total: ${children.length} downline • ${mappedCount} memiliki GPS`;
     if (treePane) treePane.innerHTML = buildDownlineTreeHtml(row, 0, new Set());
 
     const modal = document.getElementById('dbDownlineModal');
@@ -1232,7 +1281,6 @@
     window.filterCustomerDatabase(true);
   };
 
-  // Tutup dropdown checklist, floating card, & modal saat klik di luar / tekan Esc
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-ms-wrap]')) {
       closeAllMultiDropdowns('');
@@ -1696,7 +1744,8 @@
       }
 
       Object.assign(editingRowRef, payload);
-      computeDerivedMetricsForAllRows();
+      buildDownlineReverseIndex();
+      applyMetricsToAllRows();
       window.refreshDbFilterDropdowns();
       window.filterCustomerDatabase(false);
 
@@ -1892,7 +1941,7 @@
   };
 
   // =========================================================================
-  // INQUIRY LANGSUNG KE qmaps-server (/api/cust_detail + /api/sales_detail)
+  // INQUIRY CEPAT: TAMPILKAN cust_detail DULU, sales_detail DI BACKGROUND
   // =========================================================================
   window.runCustomerDatabaseInquiry = async function () {
     window.closeCustDetailProfileCard();
@@ -1900,11 +1949,7 @@
     updateDbLoadingProgress(0, DB_BATCH_LIMIT, 'Menghubungi qmaps-server...');
 
     try {
-      const [custResp] = await Promise.all([
-        fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
-        loadSalesDetailStats()
-      ]);
-
+      const custResp = await fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
       if (!custResp.ok) throw new Error(`HTTP ${custResp.status}`);
       const json = await custResp.json();
       if (!json || json.success === false) {
@@ -1912,15 +1957,9 @@
       }
 
       dbAllRows = Array.isArray(json.rows) ? json.rows : [];
-      computeDerivedMetricsForAllRows();
+      buildDownlineReverseIndex();
+      applyMetricsToAllRows();
       window.refreshDbFilterDropdowns();
-
-      const badge = document.getElementById('dbL3mBadge');
-      if (badge) {
-        badge.textContent = l3mWindowLabel
-          ? `L3M: ${l3mWindowLabel} • Downline ↓ • WS Vol ↓ • Non-WS Freq ↓`
-          : 'Urutan: Downline ↓ • WS Vol L3M ↓ • Non-WS Freq L3M ↓';
-      }
 
       dbHasQueried = true;
       dbVisibleLimit = DB_BATCH_LIMIT;
@@ -1929,18 +1968,19 @@
       const totalCount = dbFilteredRows.length;
       const targetBatch = Math.min(totalCount, DB_BATCH_LIMIT);
       updateDbLoadingProgress(targetBatch, Math.max(1, targetBatch), 'Selesai!');
-      await new Promise(r => setTimeout(r, 120));
+      await new Promise(r => setTimeout(r, 80));
 
       if (typeof showToast === 'function') {
         if (totalCount === 0) {
           showToast('Data cust_detail di qmaps-server masih kosong. Klik "Upload" untuk mengunggah Cust_Detail.xlsx.', 'info');
-        } else if (totalCount > targetBatch) {
-          showToast(`Menampilkan ${targetBatch.toLocaleString('id-ID')} dari ${totalCount.toLocaleString('id-ID')} baris. Klik "Additional Inquiry" untuk menarik 10.000 baris berikutnya.`, 'info');
         } else {
-          const salesNote = salesStatsMap.size > 0 ? ` (L3M: ${l3mWindowLabel || 'aktif'})` : '';
-          showToast(`Total ${totalCount.toLocaleString('id-ID')} baris berhasil ditampilkan${salesNote}.`, 'success');
+          showToast(`Total ${totalCount.toLocaleString('id-ID')} baris berhasil ditampilkan.`, 'success');
         }
       }
+
+      // Hitung Freq / Vol L3M di latar belakang agar tampilan tidak lemot / terblokir
+      updateL3mBadge();
+      loadSalesDetailStatsBackground();
     } catch (err) {
       if (typeof showToast === 'function') showToast('Gagal memuat Customer Detail Inquiry: ' + err.message, 'error');
     } finally {
@@ -2105,7 +2145,6 @@
         const h = DISPLAY_HEADERS[cIdx];
         const w = getColWidth(h);
 
-        // Kolom icon lokasi 3D tepat setelah No
         if (h === 'Loc') {
           const ll = String(o.latlong || '').trim();
           const hasMaps = Boolean(buildMapsEmbedUrl(ll));
@@ -2122,7 +2161,6 @@
           continue;
         }
 
-        // Kolom Downline (8-digit match dari RTW)
         if (h === 'Downline') {
           const dlCount = o.__downlineCount || 0;
           const content = dlCount > 0
@@ -2136,7 +2174,6 @@
           continue;
         }
 
-        // Kolom Freq / Vol (Avg / Month L3M dari Sales Date & Bio)
         if (h === 'Freq / Vol') {
           const fAvg = o.__avgFreqL3m || 0;
           const vAvg = o.__avgVolL3m || 0;

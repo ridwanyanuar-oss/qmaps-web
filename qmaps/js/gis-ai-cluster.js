@@ -3,6 +3,11 @@
   window.__QMAPS_GIS_AI_CLUSTER_LOADED__ = true;
 
   const core = () => window.__QGIS_CORE__ || {};
+const getActiveOutlets = () => (
+    window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute' && Array.isArray(window.__RR_ACTIVE_OUTLETS__)
+      ? window.__RR_ACTIVE_OUTLETS__
+      : (typeof state !== 'undefined' && Array.isArray(state.outlets) ? state.outlets : [])
+  );
   const PALETTE = window.__QGIS_PALETTE__ || [
     '#22C55E', '#38BDF8', '#6366F1', '#EAB308', '#EC4899',
     '#F97316', '#14B8A6', '#A855F7', '#EF4444', '#84CC16'

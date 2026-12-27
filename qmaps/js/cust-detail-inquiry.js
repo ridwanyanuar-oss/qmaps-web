@@ -9,6 +9,7 @@
   const API_URL = '/api/cust_detail';
   const SYNC_URL = '/api/sync/cust_detail';
   const SYNC_TOKEN = 'QMAPS_SYNC_2027';
+  const ALLOWED_UPLOAD_NIK = '20210005';
 
   // 34 Kolom persis sesuai file Cust_Detail.xlsx (A s/d AH)
   const CUST_DETAIL_HEADERS = [
@@ -65,6 +66,11 @@
   let dbVisibleLimit = DB_BATCH_LIMIT;
   const DB_ROW_HEIGHT = 23;
 
+  // State modal edit
+  let editingRowRef = null;
+  let editingOriginalData = {};
+  let editingHasChanges = false;
+
   function esc(v) {
     return String(v ?? '')
       .replace(/&/g, '&amp;')
@@ -76,6 +82,26 @@
 
   function normHeader(h) {
     return String(h || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  function getActiveUserNik() {
+    const raw =
+      (typeof window.state !== 'undefined' && window.state?.currentUser?.nik) ||
+      (typeof state !== 'undefined' && state?.currentUser?.nik) ||
+      '';
+    return String(raw).trim();
+  }
+
+  function isCustDetailUploadAllowed() {
+    return getActiveUserNik() === ALLOWED_UPLOAD_NIK;
+  }
+
+  function updateCustDetailUploadVisibility() {
+    const btn = document.getElementById('dbUploadBtn');
+    const inp = document.getElementById('dbUploadExcelInput');
+    const allowed = isCustDetailUploadAllowed();
+    if (btn) btn.classList.toggle('hidden', !allowed);
+    if (inp) inp.disabled = !allowed;
   }
 
   function getColWidth(colName) {
@@ -165,8 +191,8 @@
             <span id="dbInquiryLabel">Inquiry</span>
           </button>
           <input type="file" id="dbUploadExcelInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleCustDetailExcelUpload(this)" />
-          <button type="button" onclick="document.getElementById('dbUploadExcelInput').click()"
-            class="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
+          <button type="button" id="dbUploadBtn" onclick="document.getElementById('dbUploadExcelInput').click()"
+            class="hidden px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
             Upload
           </button>
           <button type="button" onclick="exportCustomerDatabaseCsv()"
@@ -189,7 +215,7 @@
         <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">WS. NAME</label><select id="dbFilterWh" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700"><option value="ALL">ALL</option></select></div>
         <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">CH</label><select id="dbFilterChannel" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700"><option value="ALL">ALL</option></select></div>
         <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">COMPANY</label><input type="text" id="dbFilterName" onkeyup="if(event.key==='Enter') filterCustomerDatabase(true)" placeholder="Nama Toko / Company..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">OTP STATUS</label><select id="dbFilterStatus" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">LEADER NAME</label><select id="dbFilterLeader" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700"><option value="ALL">ALL</option></select></div>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
@@ -199,6 +225,7 @@
           <span id="dbShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
         </div>
         <div class="flex items-center gap-2 ml-auto">
+          <span class="text-[10px] font-semibold text-slate-500">* Klik 2x pada baris untuk edit.</span>
           <span class="text-[10px] font-semibold text-blue-700">※ Data is retrieved upto 10,000 rows. Click "Add Inquiry" if total count is more than 10,000 rows.</span>
           <button type="button" id="dbAddInquiryBtn" disabled onclick="loadMoreCustomerDatabase()" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed transition-colors shrink-0">Additional Inquiry</button>
         </div>
@@ -229,7 +256,223 @@
       </div>
     `;
     mainEl.appendChild(sec);
+    updateCustDetailUploadVisibility();
   }
+
+  // =========================================================================
+  // MODAL EDIT CUSTOMER (DOUBLE CLICK BARIS) + SAVE ABU-ABU -> BIRU + LOADING BAR
+  // =========================================================================
+  function ensureCustEditModal() {
+    if (document.getElementById('dbEditModal')) return;
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="dbEditModal" class="hidden fixed inset-0 z-[100000] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4 font-sans">
+        <div class="relative w-full max-w-4xl max-h-[88vh] flex flex-col rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800">
+          <!-- Loading Bar Overlay saat proses Save -->
+          <div id="dbEditLoadingOverlay" class="hidden absolute inset-0 z-40 bg-white/90 backdrop-blur-[2px] flex-col items-center justify-center gap-3 px-6">
+            <div class="w-9 h-9 rounded-full border-4 border-blue-200 border-t-blue-600 animate-spin"></div>
+            <div id="dbEditLoadingText" class="text-[11.5px] font-extrabold text-[#2B547E]">Menyimpan perubahan ke qmaps-server...</div>
+            <div class="w-64 h-2 bg-slate-200 rounded-full overflow-hidden border border-slate-300/70">
+              <div id="dbEditLoadingBar" class="h-full bg-gradient-to-r from-blue-500 to-sky-400 transition-all duration-300" style="width:35%;"></div>
+            </div>
+          </div>
+
+          <!-- Header -->
+          <div class="px-4 py-2.5 bg-[#24415E] text-white flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2 font-extrabold text-xs">
+              <span>✏️</span>
+              <span id="dbEditModalTitle">Edit Customer Detail</span>
+            </div>
+            <button type="button" onclick="window.closeCustDetailEditModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs flex items-center justify-center cursor-pointer transition-colors">✕</button>
+          </div>
+
+          <!-- Form Fields (34 Kolom) -->
+          <form id="dbEditForm" onsubmit="window.saveCustDetailEdit(event)" class="flex flex-col flex-1 min-h-0">
+            <div id="dbEditFieldsWrap" class="flex-1 overflow-y-auto p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-3.5 gap-y-2.5 text-[11px]"></div>
+
+            <!-- Footer Buttons -->
+            <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+              <span id="dbEditStatusHint" class="text-[10px] font-semibold text-slate-400">Belum ada perubahan data.</span>
+              <div class="flex items-center gap-2">
+                <button type="button" id="dbEditCancelBtn" onclick="window.closeCustDetailEditModal()"
+                  class="px-3.5 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-[11px] cursor-pointer transition-colors">
+                  Cancel
+                </button>
+                <button type="submit" id="dbEditSaveBtn" disabled
+                  class="px-4 py-1.5 rounded bg-slate-300 text-slate-500 border border-slate-300 font-extrabold text-[11px] cursor-not-allowed transition-colors shadow-xs">
+                  Save
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    `);
+  }
+
+  function setEditSaveButtonState(hasChanges) {
+    editingHasChanges = hasChanges;
+    const saveBtn = document.getElementById('dbEditSaveBtn');
+    const hint = document.getElementById('dbEditStatusHint');
+    if (saveBtn) {
+      saveBtn.disabled = !hasChanges;
+      if (hasChanges) {
+        saveBtn.className = 'px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-white border border-blue-700 font-extrabold text-[11px] cursor-pointer transition-colors shadow-xs';
+      } else {
+        saveBtn.className = 'px-4 py-1.5 rounded bg-slate-300 text-slate-500 border border-slate-300 font-extrabold text-[11px] cursor-not-allowed transition-colors shadow-xs';
+      }
+    }
+    if (hint) {
+      hint.textContent = hasChanges ? 'Ada perubahan yang belum disimpan.' : 'Belum ada perubahan data.';
+      hint.className = hasChanges
+        ? 'text-[10px] font-bold text-blue-600'
+        : 'text-[10px] font-semibold text-slate-400';
+    }
+  }
+
+  function setEditLoading(isLoading, text = '', pct = 0) {
+    const overlay = document.getElementById('dbEditLoadingOverlay');
+    const label = document.getElementById('dbEditLoadingText');
+    const bar = document.getElementById('dbEditLoadingBar');
+    const cancelBtn = document.getElementById('dbEditCancelBtn');
+    const saveBtn = document.getElementById('dbEditSaveBtn');
+
+    if (overlay) {
+      overlay.classList.toggle('hidden', !isLoading);
+      overlay.classList.toggle('flex', isLoading);
+    }
+    if (label && text) label.textContent = text;
+    if (bar && pct > 0) bar.style.width = `${Math.min(100, pct)}%`;
+    if (cancelBtn) cancelBtn.disabled = isLoading;
+    if (saveBtn && isLoading) saveBtn.disabled = true;
+  }
+
+  function checkEditFormDirty() {
+    const form = document.getElementById('dbEditForm');
+    if (!form) return;
+    let changed = false;
+    form.querySelectorAll('[data-edit-key]').forEach(el => {
+      const k = el.getAttribute('data-edit-key');
+      const curVal = String(el.value ?? '').trim();
+      const origVal = String(editingOriginalData[k] ?? '').trim();
+      if (curVal !== origVal) changed = true;
+    });
+    setEditSaveButtonState(changed);
+  }
+
+  window.openCustDetailEditModal = function (filteredIdx) {
+    const row = dbFilteredRows[filteredIdx];
+    if (!row) return;
+
+    ensureCustEditModal();
+    editingRowRef = row;
+    editingOriginalData = {};
+
+    const titleEl = document.getElementById('dbEditModalTitle');
+    if (titleEl) {
+      titleEl.textContent = `Edit Customer Detail — ${row.customer || ''} ${row.company ? `(${row.company})` : ''}`;
+    }
+
+    const wrap = document.getElementById('dbEditFieldsWrap');
+    if (wrap) {
+      wrap.innerHTML = CUST_DETAIL_HEADERS.map((h, idx) => {
+        const key = HEADER_TO_KEY[h];
+        const val = window.getDbCellValue(row, h, idx);
+        editingOriginalData[key] = String(val ?? '').trim();
+        const isWide = normHeader(h) === 'ADDRESS' || normHeader(h) === 'RTW';
+        return `
+          <div class="${isWide ? 'sm:col-span-2' : ''}">
+            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">${esc(h)}</label>
+            <input type="text" data-edit-key="${esc(key)}" value="${esc(val)}"
+              class="w-full px-2 py-1 rounded border border-slate-300 bg-white focus:bg-[#FFFBEB] focus:border-blue-500 text-[10.5px] text-slate-800 focus:outline-none transition-colors" />
+          </div>
+        `;
+      }).join('');
+
+      wrap.querySelectorAll('[data-edit-key]').forEach(el => {
+        el.addEventListener('input', checkEditFormDirty);
+        el.addEventListener('change', checkEditFormDirty);
+      });
+    }
+
+    setEditLoading(false);
+    setEditSaveButtonState(false);
+
+    const modal = document.getElementById('dbEditModal');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+  };
+
+  window.closeCustDetailEditModal = function () {
+    editingRowRef = null;
+    editingOriginalData = {};
+    editingHasChanges = false;
+    setEditLoading(false);
+    const modal = document.getElementById('dbEditModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  };
+
+  window.saveCustDetailEdit = async function (event) {
+    if (event) event.preventDefault();
+    if (!editingRowRef || !editingHasChanges) return;
+
+    const rowId = editingRowRef.id;
+    if (!rowId) {
+      if (typeof showToast === 'function') showToast('ID baris tidak ditemukan. Klik Inquiry ulang.', 'error');
+      return;
+    }
+
+    const form = document.getElementById('dbEditForm');
+    const payload = {};
+    form.querySelectorAll('[data-edit-key]').forEach(el => {
+      const k = el.getAttribute('data-edit-key');
+      payload[k] = String(el.value ?? '').trim();
+    });
+
+    setEditLoading(true, 'Menyimpan perubahan ke qmaps-server...', 40);
+
+    try {
+      const resp = await fetch(`${API_URL}/${encodeURIComponent(rowId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${SYNC_TOKEN}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      setEditLoading(true, 'Memperbarui tampilan tabel...', 80);
+
+      const res = await resp.json().catch(() => ({}));
+      if (!resp.ok || res.success === false) {
+        throw new Error(res.message || res.error || `HTTP ${resp.status}`);
+      }
+
+      // Perbarui objek data di memori agar tabel & filter langsung sinkron
+      Object.assign(editingRowRef, payload);
+      window.refreshDbFilterDropdowns();
+      window.renderCustomerDatabaseTable();
+
+      setEditLoading(true, 'Data berhasil diperbarui!', 100);
+      await new Promise(r => setTimeout(r, 250));
+
+      window.closeCustDetailEditModal();
+      if (typeof showToast === 'function') {
+        showToast(`Data customer ${payload.customer || ''} berhasil diperbarui!`, 'success');
+      }
+    } catch (err) {
+      console.error('[CUST DETAIL EDIT]', err);
+      setEditLoading(false);
+      setEditSaveButtonState(true);
+      if (typeof showToast === 'function') {
+        showToast('Gagal menyimpan perubahan: ' + err.message, 'error');
+      }
+    }
+  };
 
   // =========================================================================
   // PROGRESS BAR & STATE
@@ -334,12 +577,13 @@
     window.populateDbSelect('dbFilterWh', dbAllRows.map(o => o.ws_name));
     window.populateDbSelect('dbFilterRegion', dbAllRows.map(o => o.region));
     window.populateDbSelect('dbFilterChannel', dbAllRows.map(o => o.ch));
-    window.populateDbSelect('dbFilterStatus', dbAllRows.map(o => o.otp_status));
+    window.populateDbSelect('dbFilterLeader', dbAllRows.map(o => o.leader_name));
     window.populateDbSelect('dbFilterKpp', dbAllRows.map(o => o.kpp_status));
   };
 
   window.openCustomerDatabase = function () {
     injectCustDetailSection();
+    updateCustDetailUploadVisibility();
     if (typeof window.closeOrgTableModule === 'function') window.closeOrgTableModule();
     if (typeof window.closeOrgChartModule === 'function') window.closeOrgChartModule();
 
@@ -384,7 +628,10 @@
 
     const tbody = document.getElementById('customerDatabaseTableBody');
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data dari <b>qmaps-server</b> (atau <b>Upload</b> untuk mengunggah Cust_Detail.xlsx)...</td></tr>`;
+      const uploadHint = isCustDetailUploadAllowed()
+        ? ' (atau <b>Upload</b> untuk mengunggah Cust_Detail.xlsx)'
+        : '';
+      tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data dari <b>qmaps-server</b>${uploadHint}...</td></tr>`;
     }
   };
 
@@ -392,6 +639,7 @@
   // INQUIRY LANGSUNG KE qmaps-server (/api/cust_detail)
   // =========================================================================
   window.runCustomerDatabaseInquiry = async function () {
+    updateCustDetailUploadVisibility();
     setDbInquiryState(true);
     updateDbLoadingProgress(0, DB_BATCH_LIMIT, 'Menghubungi qmaps-server...');
 
@@ -417,7 +665,12 @@
 
       if (typeof showToast === 'function') {
         if (totalCount === 0) {
-          showToast('Data cust_detail di qmaps-server masih kosong. Klik "Upload" untuk mengunggah Cust_Detail.xlsx.', 'info');
+          showToast(
+            isCustDetailUploadAllowed()
+              ? 'Data cust_detail di qmaps-server masih kosong. Klik "Upload" untuk mengunggah Cust_Detail.xlsx.'
+              : 'Data cust_detail di qmaps-server masih kosong.',
+            'info'
+          );
         } else if (totalCount > targetBatch) {
           showToast(`Menampilkan ${targetBatch.toLocaleString('id-ID')} dari ${totalCount.toLocaleString('id-ID')} baris. Klik "Additional Inquiry" untuk menarik 10.000 baris berikutnya.`, 'info');
         } else {
@@ -443,6 +696,12 @@
   }
 
   window.handleCustDetailExcelUpload = async function (inputEl) {
+    if (!isCustDetailUploadAllowed()) {
+      if (inputEl) inputEl.value = '';
+      if (typeof showToast === 'function') showToast('Akses ditolak: hanya NIK 20210005 yang dapat melakukan Upload.', 'error');
+      return;
+    }
+
     const file = inputEl?.files?.[0];
     if (!file) return;
     inputEl.value = '';
@@ -513,7 +772,7 @@
     const fReg = (document.getElementById('dbFilterRegion')?.value || 'ALL').toUpperCase();
     const fChn = (document.getElementById('dbFilterChannel')?.value || 'ALL').toUpperCase();
     const fId = (document.getElementById('dbFilterCustId')?.value || '').trim().toUpperCase();
-    const fSt = (document.getElementById('dbFilterStatus')?.value || 'ALL').toUpperCase();
+    const fLeader = (document.getElementById('dbFilterLeader')?.value || 'ALL').toUpperCase();
     const fName = (document.getElementById('dbFilterName')?.value || '').trim().toUpperCase();
     const fKpp = (document.getElementById('dbFilterKpp')?.value || 'ALL').toUpperCase();
 
@@ -524,7 +783,7 @@
       const vChn = String(o.ch || '').toUpperCase();
       const vId = `${o.customer || ''} ${o.mdm_bp_no || ''}`.toUpperCase();
       const vName = String(o.company || '').toUpperCase();
-      const vSt = String(o.otp_status || '').toUpperCase();
+      const vLeader = String(o.leader_name || '').toUpperCase();
       const vKpp = String(o.kpp_status || '').toUpperCase();
 
       if (fAmo !== 'ALL' && vAmo !== fAmo) return false;
@@ -533,7 +792,7 @@
       if (fChn !== 'ALL' && vChn !== fChn) return false;
       if (fId && !vId.includes(fId)) return false;
       if (fName && !vName.includes(fName)) return false;
-      if (fSt !== 'ALL' && vSt !== fSt) return false;
+      if (fLeader !== 'ALL' && vLeader !== fLeader) return false;
       if (fKpp !== 'ALL' && vKpp !== fKpp) return false;
       return true;
     });
@@ -587,12 +846,12 @@
         const val = window.getDbCellValue(o, h, cIdx);
         const isUrl = /^https?:\/\//i.test(val.trim());
         const content = isUrl
-          ? `<a href="${esc(val.trim())}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline">Lihat</a>`
+          ? `<a href="${esc(val.trim())}" target="_blank" rel="noopener noreferrer" ondblclick="event.stopPropagation()" class="text-blue-600 underline">Lihat</a>`
           : esc(val || '-');
         cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-2 py-0.5 truncate" title="${esc(val || '-')}">${content}</td>`;
       }
       html += `
-        <tr style="height:${DB_ROW_HEIGHT}px;" class="hover:bg-[#EBF4FF]">
+        <tr style="height:${DB_ROW_HEIGHT}px;" ondblclick="window.openCustDetailEditModal(${i})" title="Klik 2x untuk edit data customer" class="hover:bg-[#EBF4FF] cursor-pointer select-none">
           <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-0.5 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${i + 1}</td>
           ${cells}
         </tr>

@@ -1,17 +1,17 @@
 // =========================================================================
-// QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS) & AVATAR
+// QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS), AVATAR & SIGNAL ARCS
 // File: qmaps/js/live-map-icon.js
 // =========================================================================
 (function () {
   window.__QMAPS_ICONS_LOADED__ = true;
   window.QMAPS_WAREHOUSE_LOCATIONS = [
     { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672050, faceEast: true,  floors: 3, hw: 0.00014, hh: 0.00012 },
-    // Digeser ke timur agar pagar & gerbang keluar barat bersih dari Jl. Pelajau Indah
+    // Bersih dari Jl. Pelajau Indah (barat)
     { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.978340, faceEast: false, floors: 1, hw: 0.00022, hh: 0.00019 },
-    // Gerbang keluar timur ke arah Jalan Surapati, pintu gedung menghadap selatan, lis kuning
-    { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384330, faceEast: true,  floors: 2, hw: 0.00015, hh: 0.00013 }
+    // Gedung di barat, parkiran memanjang ke timur sampai tepi Jl. Surapati
+    { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384220, faceEast: true,  floors: 2, hw: 0.00014, hh: 0.00013 }
   ];
-  const WH_HALF_W = 0.00014, WH_HALF_H = 0.00012, LOT_WEST = 0.00020, LOT_EAST = 0.00034, LOT_NS = 0.00022;
+  const WH_HALF_W = 0.00014, WH_HALF_H = 0.00012, LOT_WEST = 0.00020, LOT_EAST = 0.00040, LOT_NS = 0.00022;
   window.QMAPS_WH_HALF_W = WH_HALF_W; window.QMAPS_WH_HALF_H = WH_HALF_H;
   const getAppState = () => window.state || (typeof state !== 'undefined' ? state : {});
 
@@ -99,7 +99,7 @@
     const rad = ((glMap.getBearing() || 0) * Math.PI) / 180, lx = Math.sin(rad), ly = Math.cos(rad);
     for (const wh of window.QMAPS_WAREHOUSE_LOCATIONS) {
       const hw = wh.hw || WH_HALF_W, hh = wh.hh || WH_HALF_H;
-      if (wh.faceEast ? (mLng >= wh.lng + hw - 0.00001 && mLng <= wh.lng + LOT_EAST + 0.00004 && Math.abs(mLat - wh.lat) <= LOT_NS) : (Math.abs(mLng - wh.lng) <= 0.00038 && Math.abs(mLat - wh.lat) <= 0.00038)) continue;
+      if (wh.faceEast ? (mLng >= wh.lng + hw - 0.00001 && mLng <= wh.lng + 0.00050 && Math.abs(mLat - wh.lat) <= LOT_NS) : (Math.abs(mLng - wh.lng) <= 0.00038 && Math.abs(mLat - wh.lat) <= 0.00038)) continue;
       const dx = mLng - wh.lng, dy = mLat - wh.lat;
       if (Math.abs(dx) > 0.00085 || Math.abs(dy) > 0.00085 || dx * lx + dy * ly <= 0.00018) continue;
       const pt = glMap.project([mLng, mLat]), cs = [[wh.lng - hw, wh.lat - hh], [wh.lng + hw, wh.lat - hh], [wh.lng + hw, wh.lat + hh], [wh.lng - hw, wh.lat + hh]];
@@ -271,13 +271,13 @@
   window.resolveSafeParkingCoord = (lng, lat, seed = '', slot = -1) => {
     for (const wh of window.QMAPS_WAREHOUSE_LOCATIONS) {
       const inLot = wh.faceEast
-        ? (lng >= wh.lng - LOT_WEST && lng <= wh.lng + LOT_EAST + 0.00020 && Math.abs(lat - wh.lat) <= LOT_NS + 0.00010)
+        ? (lng >= wh.lng - LOT_WEST && lng <= wh.lng + 0.00050 && Math.abs(lat - wh.lat) <= LOT_NS + 0.00010)
         : (Math.abs(lng - wh.lng) < 0.00032 && Math.abs(lat - wh.lat) < 0.00036);
       if (!inLot) continue; let h = 0; for (let k = 0; k < String(seed).length; k++) h = ((h << 5) - h) + String(seed).charCodeAt(k);
       const i = slot >= 0 ? slot : (Math.abs(h) % 5);
-      if (wh.faceEast) return { lng: wh.lng + 0.00022, lat: wh.lat + [-0.00014, -0.00007, 0, 0.00007, 0.00014][i], isParked: true, whCode: wh.code };
-      // BTL: parkir di area barat dekat gerbang keluar menuju Jl. Pelajau Indah (panah merah)
-      return { lng: wh.lng - 0.000175, lat: wh.lat + [-0.00010, -0.00003, 0.00004, 0.00011, 0.00016][i], isParked: true, whCode: 'BTL' };
+      if (wh.code === 'BJM') return { lng: wh.lng + [0.00022, 0.00022, 0.00022, 0.00033, 0.00033][i], lat: wh.lat + [-0.00014, -0.00005, 0.00004, -0.00014, -0.00005][i], isParked: true, whCode: 'BJM' };
+      if (wh.code === 'HLS') return { lng: wh.lng + [0.00020, 0.00026, 0.00032, 0.00038, 0.00043][i], lat: wh.lat - 0.00013, isParked: true, whCode: 'HLS' };
+      return { lng: wh.lng + [0.00002, 0.00008, 0.00014, 0.00005, 0.00011][i], lat: wh.lat - [0.00009, 0.00009, 0.00009, 0.00015, 0.00015][i], isParked: true, whCode: 'BTL' };
     }
     return { lng, lat, isParked: false, whCode: null };
   };
@@ -316,83 +316,95 @@
     add(lng + lwEast, lat - gh, 0.000017, 0.000017, '#0F172A', 0.45, capH + 1.1, p);
   }
 
-  // Bangunan 3D Custom:
-  // - BJM: 3 lantai, pagar keliling, parkiran & gerbang timur
-  // - BTL: 2 bangunan 1 lantai berdempet, LIS HIJAU (#16A34A), pagar keliling cokelat tua, pintu keluar parkiran barat (panah merah)
-  // - HLS: 2 lantai, LIS KUNING (#FACC15 / #EAB308), pintu gedung hadap selatan, parkiran memanjang dari depan gedung sampai gerbang pagar keluar timur (Jl. Surapati)
   window.buildWh3DBuildingsGeoJson = () => {
     const f = [], rp = window.qmapsRectPoly, add = (x, y, hw, hh, color, base, height, p) => f.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(x, y, hw, hh) }, properties: { ...p, color, base, height } });
     window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
       const { lng, lat, code } = wh, p = { code, name: wh.name, lat, lng };
       if (code === 'BJM') {
         const mx = lng + (LOT_EAST - LOT_WEST) / 2, hw = (LOT_EAST + LOT_WEST) / 2;
-        add(mx, lat, hw, LOT_NS, '#E2E8F0', 0, 0.45, p); add(lng + 0.00023, lat, 0.000095, LOT_NS - 0.000015, '#475569', 0.45, 0.65, p);
-        [-0.000175,-0.000105,-0.000035,0.000035,0.000105,0.000175].forEach(dy => add(lng + 0.00023, lat + dy, 0.000078, 0.000004, '#fff', 0.65, 0.78, p));
-        addEastFenceWalls(add, lng, lat, LOT_WEST, LOT_EAST, LOT_NS, p, 0.000009, 0.000075, 2.8, 3.6);
-        add(lng, lat, WH_HALF_W, WH_HALF_H, '#F8FAFC', 0.65, 8, p); add(lng + WH_HALF_W + 0.000006, lat, 0.000008, 0.000042, '#0284C7', 0.65, 5.8, p); add(lng + WH_HALF_W + 0.000018, lat, 0.000018, 0.000050, '#0F172A', 5.8, 6.5, p);
-        add(lng, lat, WH_HALF_W + 0.000005, WH_HALF_H + 0.000005, '#0284C7', 8, 10.5, p); add(lng, lat, WH_HALF_W - 0.000005, WH_HALF_H - 0.000005, '#F1F5F9', 10.5, 18, p);
-        add(lng, lat, WH_HALF_W, WH_HALF_H, '#38BDF8', 18, 20.5, p); add(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001, '#E2E8F0', 20.5, 28, p);
-        add(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p); add(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
+        add(mx, lat, hw, LOT_NS, '#E2E8F0', 0, 0.45, p);
+
+        add(lng + 0.000225, lat - 0.000050, 0.000052, 0.000140, '#475569', 0.45, 0.65, p);
+        [-0.000150, -0.000083, -0.000016, 0.000051].forEach(dy => add(lng + 0.000225, lat + dy, 0.000042, 0.000004, '#fff', 0.65, 0.78, p));
+        add(lng + 0.000335, lat - 0.000050, 0.000050, 0.000140, '#475569', 0.45, 0.65, p);
+        [-0.000150, -0.000083, -0.000016, 0.000051].forEach(dy => add(lng + 0.000335, lat + dy, 0.000040, 0.000004, '#fff', 0.65, 0.78, p));
+
+        addEastFenceWalls(add, lng, lat, LOT_WEST, LOT_EAST, LOT_NS, p, 0.000009, 0.000095, 2.8, 3.6);
+
+        add(lng + 0.000280, lat + 0.000160, 0.000052, 0.000034, '#1E293B', 0.45, 3.8, p);
+        add(lng + 0.000280, lat + 0.000160, 0.000058, 0.000040, '#0284C7', 3.8, 4.4, p);
+
+        add(lng, lat, WH_HALF_W, WH_HALF_H, '#F8FAFC', 0.65, 8, p);
+        add(lng + WH_HALF_W + 0.000006, lat, 0.000008, 0.000044, '#0284C7', 0.65, 5.8, p);
+        add(lng + WH_HALF_W + 0.000018, lat, 0.000018, 0.000052, '#0F172A', 5.8, 6.5, p);
+        add(lng, lat, WH_HALF_W + 0.000005, WH_HALF_H + 0.000005, '#0284C7', 8, 10.5, p);
+        add(lng, lat, WH_HALF_W - 0.000005, WH_HALF_H - 0.000005, '#F1F5F9', 10.5, 18, p);
+        add(lng, lat, WH_HALF_W, WH_HALF_H, '#38BDF8', 18, 20.5, p);
+        add(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001, '#E2E8F0', 20.5, 28, p);
+        add(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p);
+        add(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
       } else if (code === 'BTL') {
-        const lwW = 0.00024, lwE = 0.00022, lns = 0.00022, ft = 0.000009;
-        const mx = lng + (lwE - lwW) / 2, hwLot = (lwE + lwW) / 2;
-        add(mx, lat, hwLot, lns, '#E2E8F0', 0, 0.45, p);
-        add(lng - 0.000170, lat + 0.00003, 0.000060, 0.000160, '#64748B', 0.45, 0.65, p);
-        [-0.00006, 0.00002, 0.00010].forEach(dy => add(lng - 0.000170, lat + dy, 0.000048, 0.000004, '#fff', 0.65, 0.78, p));
+        const lw = 0.00023, ln = 0.00020, ls = 0.00022, ft = 0.000009;
+        const my = lat + (ln - ls) / 2, hhLot = (ln + ls) / 2;
+        add(lng, my, lw, hhLot, '#E2E8F0', 0, 0.45, p);
 
-        // Pagar keliling cokelat tua, gerbang keluar di sisi BARAT bagian utara (panah merah)
+        add(lng + 0.000075, lat - 0.000105, 0.000135, 0.000098, '#475569', 0.45, 0.65, p);
+        [0.000005, 0.000075, 0.000145].forEach(dx => add(lng + dx, lat - 0.000105, 0.000004, 0.000072, '#fff', 0.65, 0.78, p));
+
         const wallCol = '#6B3F26', capCol = '#3E2314', wallH = 2.6, capH = 3.2;
-        add(mx, lat + lns, hwLot, ft, wallCol, 0.45, wallH, p); add(mx, lat + lns, hwLot, ft, capCol, wallH, capH, p);
-        add(mx, lat - lns, hwLot, ft, wallCol, 0.45, wallH, p); add(mx, lat - lns, hwLot, ft, capCol, wallH, capH, p);
-        add(lng + lwE, lat, ft, lns, wallCol, 0.45, wallH, p); add(lng + lwE, lat, ft, lns, capCol, wallH, capH, p);
-        const gY = lat + 0.00009, gH = 0.000055;
-        const topStart = gY + gH, botEnd = gY - gH;
-        const topMid = (topStart + (lat + lns)) / 2, topHalf = ((lat + lns) - topStart) / 2;
-        const botMid = ((lat - lns) + botEnd) / 2, botHalf = (botEnd - (lat - lns)) / 2;
-        if (topHalf > 0.000005) { add(lng - lwW, topMid, ft, topHalf, wallCol, 0.45, wallH, p); add(lng - lwW, topMid, ft, topHalf, capCol, wallH, capH, p); }
-        add(lng - lwW, botMid, ft, botHalf, wallCol, 0.45, wallH, p); add(lng - lwW, botMid, ft, botHalf, capCol, wallH, capH, p);
-        add(lng - lwW, topStart, 0.000015, 0.000015, '#DC2626', 0.45, capH + 1.0, p);
-        add(lng - lwW, botEnd, 0.000015, 0.000015, '#DC2626', 0.45, capH + 1.0, p);
+        add(lng, lat + ln, lw, ft, wallCol, 0.45, wallH, p); add(lng, lat + ln, lw, ft, capCol, wallH, capH, p);
+        add(lng - lw, my, ft, hhLot, wallCol, 0.45, wallH, p); add(lng - lw, my, ft, hhLot, capCol, wallH, capH, p);
+        add(lng + lw, my, ft, hhLot, wallCol, 0.45, wallH, p); add(lng + lw, my, ft, hhLot, capCol, wallH, capH, p);
+        const gateX = lng + 0.000085, gHalf = 0.000062;
+        const lEnd = gateX - gHalf, rStart = gateX + gHalf;
+        const lMid = ((lng - lw) + lEnd) / 2, lHalf = (lEnd - (lng - lw)) / 2;
+        const rMid = (rStart + (lng + lw)) / 2, rHalf = ((lng + lw) - rStart) / 2;
+        add(lMid, lat - ls, lHalf, ft, wallCol, 0.45, wallH, p); add(lMid, lat - ls, lHalf, ft, capCol, wallH, capH, p);
+        add(rMid, lat - ls, rHalf, ft, wallCol, 0.45, wallH, p); add(rMid, lat - ls, rHalf, ft, capCol, wallH, capH, p);
+        add(lEnd, lat - ls, 0.000015, 0.000015, '#0F172A', 0.45, capH + 1.1, p);
+        add(rStart, lat - ls, 0.000015, 0.000015, '#0F172A', 0.45, capH + 1.1, p);
 
-        // Bangunan 1 (BARAT — Utama, 1 lantai, LIS HIJAU)
-        const b1X = lng - 0.000025, b1Y = lat - 0.000010, b1W = 0.000080, b1H = 0.000170;
-        add(b1X, b1Y, b1W, b1H, '#F8FAFC', 0.65, 6.8, p);
-        add(b1X, b1Y, b1W + 0.000006, b1H + 0.000006, '#16A34A', 6.8, 7.6, p);
-        add(b1X, b1Y, b1W, b1H, '#CBD5E1', 7.6, 8.2, p);
-        // Kanopi baja ringan di depan utara-barat
-        add(b1X - 0.000010, b1Y + b1H + 0.000012, 0.000072, 0.000026, '#475569', 4.6, 5.1, p);
-        add(b1X - 0.000070, b1Y + b1H + 0.000030, 0.000005, 0.000005, '#334155', 0.65, 4.6, p);
-        add(b1X + 0.000050, b1Y + b1H + 0.000030, 0.000005, 0.000005, '#334155', 0.65, 4.6, p);
-        // Pintu masuk ruangan Bangunan 1 (tanda biru)
-        add(b1X - b1W - 0.000006, b1Y + 0.000085, 0.000008, 0.000038, '#0284C7', 0.65, 4.6, p);
-        add(b1X - b1W - 0.000014, b1Y + 0.000085, 0.000012, 0.000044, '#0F172A', 4.6, 5.2, p);
+        const b2X = lng - 0.000130, b2Y = lat + 0.000010, b2W = 0.000068, b2H = 0.000148;
+        add(b2X, b2Y, b2W, b2H, '#F8FAFC', 0.65, 6.8, p);
+        add(b2X, b2Y, b2W + 0.000006, b2H + 0.000006, '#16A34A', 6.8, 7.7, p);
+        add(b2X, b2Y, b2W, b2H, '#0F172A', 7.7, 8.5, p);
+        add(b2X, b2Y - b2H - 0.000006, 0.000038, 0.000008, '#0284C7', 0.65, 4.6, p);
+        add(b2X, b2Y - b2H - 0.000014, 0.000044, 0.000012, '#0F172A', 4.6, 5.2, p);
 
-        // Bangunan 2 (TIMUR — Berdempet, 1 lantai, LIS HIJAU)
-        const b2X = lng + 0.000120, b2Y = lat - 0.000045, b2W = 0.000065, b2H = 0.000125;
-        add(b2X, b2Y, b2W, b2H, '#F1F5F9', 0.65, 6.2, p);
-        add(b2X, b2Y, b2W + 0.000006, b2H + 0.000006, '#16A34A', 6.2, 7.0, p);
-        add(b2X, b2Y, b2W, b2H, '#CBD5E1', 7.0, 7.6, p);
-        // Pintu masuk ruangan Bangunan 2 (tanda biru)
-        add(b2X, b2Y + b2H + 0.000006, 0.000036, 0.000008, '#0284C7', 0.65, 4.6, p);
-        add(b2X, b2Y + b2H + 0.000014, 0.000042, 0.000012, '#0F172A', 4.6, 5.2, p);
+        const b1X = lng + 0.000072, b1Y = lat + 0.000085, b1W = 0.000132, b1H = 0.000075;
+        add(b1X, b1Y, b1W, b1H, '#F1F5F9', 0.65, 6.8, p);
+        add(b1X, b1Y, b1W + 0.000006, b1H + 0.000006, '#16A34A', 6.8, 7.7, p);
+        add(b1X, b1Y, b1W, b1H, '#0F172A', 7.7, 8.5, p);
+        add(b1X, b1Y - b1H - 0.000006, 0.000048, 0.000008, '#0284C7', 0.65, 4.8, p);
+        add(b1X, b1Y - b1H - 0.000016, 0.000056, 0.000014, '#0F172A', 4.8, 5.4, p);
       } else {
-        // HLS WH: 2 lantai, LIS KUNING (#FACC15 / #EAB308), pintu gedung menghadap SELATAN,
-        // parkiran memanjang dari depan gedung (selatan) sampai gerbang pagar keluar timur (Jl. Surapati)
-        const lwW = 0.00019, lwE = 0.00033, lns = 0.00022, bw = wh.hw, bh = wh.hh;
-        const mx = lng + (lwE - lwW) / 2, hwLot = (lwE + lwW) / 2;
-        add(mx, lat, hwLot, lns, '#E2E8F0', 0, 0.45, p);
-        // Parkiran sisi timur menuju gerbang pagar keluar
-        add(lng + 0.000225, lat, 0.000095, lns - 0.000018, '#475569', 0.45, 0.65, p);
-        [-0.000165,-0.000099,-0.000033,0.000033,0.000099,0.000165].forEach(dy => add(lng + 0.000225, lat + dy, 0.000075, 0.000004, '#fff', 0.65, 0.78, p));
-        // Parkiran memanjang dari depan gedung (selatan) menyambung sampai gerbang pagar keluar timur
-        const fMinX = lng - bw, fMaxX = lng + lwE - 0.000010;
-        const fMidX = (fMinX + fMaxX) / 2, fHalfW = (fMaxX - fMinX) / 2;
-        const fMinY = lat - lns + 0.000018, fMaxY = lat - bh;
-        const fMidY = (fMinY + fMaxY) / 2, fHalfH = (fMaxY - fMinY) / 2;
-        add(fMidX, fMidY, fHalfW, fHalfH, '#475569', 0.45, 0.65, p);
-        [-0.00010, -0.00002, 0.00006, 0.00014].forEach(dx => add(lng + dx, fMidY, 0.000004, fHalfH - 0.000012, '#fff', 0.65, 0.78, p));
+        const ft = 0.000010, wallH = 3.2, capH = 4.0;
+        const bw = wh.hw, bh = wh.hh;
+        const bMinX = lng - 0.00018, bMaxX = lng + 0.00017;
+        const bMinY = lat - 0.00022, bMaxY = lat + 0.00018;
+        const cMaxX = lng + 0.00048, cMaxY = lat - 0.00004;
 
-        addEastFenceWalls(add, lng, lat, lwW, lwE, lns, p, 0.000011, 0.000075, 3.4, 4.3);
+        add((bMinX + bMaxX) / 2, (bMinY + bMaxY) / 2, (bMaxX - bMinX) / 2, (bMaxY - bMinY) / 2, '#E2E8F0', 0, 0.45, p);
+        add((bMaxX + cMaxX) / 2, (bMinY + cMaxY) / 2, (cMaxX - bMaxX) / 2, (cMaxY - bMinY) / 2, '#E2E8F0', 0, 0.45, p);
+        add((lng + 0.00015 + cMaxX) / 2, (bMinY + 0.000016 + cMaxY - 0.000016) / 2, (cMaxX - (lng + 0.00015)) / 2, (cMaxY - bMinY - 0.000032) / 2, '#475569', 0.45, 0.65, p);
+        [0.00020, 0.00027, 0.00034, 0.00041].forEach(dx => add(lng + dx, (bMinY + cMaxY) / 2, 0.000004, 0.000052, '#fff', 0.65, 0.78, p));
+
+        add(bMinX, (bMinY + bMaxY) / 2, ft, (bMaxY - bMinY) / 2, '#CBD5E1', 0.45, wallH, p);
+        add(bMinX, (bMinY + bMaxY) / 2, ft, (bMaxY - bMinY) / 2, '#1E293B', wallH, capH, p);
+        add((bMinX + bMaxX) / 2, bMaxY, (bMaxX - bMinX) / 2, ft, '#CBD5E1', 0.45, wallH, p);
+        add((bMinX + bMaxX) / 2, bMaxY, (bMaxX - bMinX) / 2, ft, '#1E293B', wallH, capH, p);
+        add(bMaxX, (cMaxY + bMaxY) / 2, ft, (bMaxY - cMaxY) / 2, '#CBD5E1', 0.45, wallH, p);
+        add(bMaxX, (cMaxY + bMaxY) / 2, ft, (bMaxY - cMaxY) / 2, '#1E293B', wallH, capH, p);
+        add((bMaxX + cMaxX) / 2, cMaxY, (cMaxX - bMaxX) / 2, ft, '#CBD5E1', 0.45, wallH, p);
+        add((bMaxX + cMaxX) / 2, cMaxY, (cMaxX - bMaxX) / 2, ft, '#1E293B', wallH, capH, p);
+        add((bMinX + cMaxX) / 2, bMinY, (cMaxX - bMinX) / 2, ft, '#CBD5E1', 0.45, wallH, p);
+        add((bMinX + cMaxX) / 2, bMinY, (cMaxX - bMinX) / 2, ft, '#1E293B', wallH, capH, p);
+        add(cMaxX, cMaxY, 0.000016, 0.000016, '#0F172A', 0.45, capH + 1.1, p);
+        add(cMaxX, bMinY, 0.000016, 0.000016, '#0F172A', 0.45, capH + 1.1, p);
+
+        add(lng + 0.000155, lat - 0.000190, 0.000024, 0.000020, '#1E293B', 0.45, 3.6, p);
+        add(lng + 0.000155, lat - 0.000190, 0.000028, 0.000024, '#0284C7', 3.6, 4.1, p);
+
         add(lng, lat, bw, bh, '#F8FAFC', 0.65, 8.2, p);
         add(lng, lat - bh - 0.000006, 0.000046, 0.000008, '#EAB308', 0.65, 5.8, p);
         add(lng, lat - bh - 0.000018, 0.000056, 0.000016, '#0F172A', 5.8, 6.6, p);
@@ -449,5 +461,126 @@
     add(-hw + 0.20, -hl - 0.04, -hw + 0.85, -hl + 0.12, '#EF4444', 0.65, 1.05); add(hw - 0.85, -hl - 0.04, hw - 0.20, -hl + 0.12, '#EF4444', 0.65, 1.05);
     if (isPolice) { add(-0.95, -0.25, -0.05, 0.18, '#EF4444', 2.40, 2.75); add(0.05, -0.25, 0.95, 0.18, '#2563EB', 2.40, 2.75); }
     return { type: 'FeatureCollection', features: feats };
+  };
+
+  // =========================================================================
+  // SIGNAL ARC ENGINE: LOOPING 2 ARAH MELENGKUNG (BJM ↔ BTL ↔ HLS ↔ BJM)
+  // =========================================================================
+  const whSignalState = {
+    rafId: null,
+    canvas: null,
+    ctx: null,
+    lastTs: 0,
+    quality: { 'BJM-BTL': 'strong', 'BTL-HLS': 'medium', 'HLS-BJM': 'weak' },
+    fwdRelay: { legIndex: 0, t: 0 },
+    revRelay: { legIndex: 0, t: 0 },
+    fwdLegs: [],
+    revLegs: [],
+    arcs: []
+  };
+
+  function haversineKm(a, b) {
+    const R = 6371, rad = d => (d * Math.PI) / 180;
+    const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+    const k = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(k), Math.sqrt(1 - k));
+  }
+  function getSignalMeta(qKey) {
+    if (qKey === 'weak')   return { color: '#FB7185', glow: '#F43F5E', speedMul: 0.58 };
+    if (qKey === 'medium') return { color: '#FDE047', glow: '#F59E0B', speedMul: 0.88 };
+    return { color: '#67E8F9', glow: '#0EA5E9', speedMul: 1.30 };
+  }
+  function getQuadPoint(p0, cp, p1, t) {
+    const u = 1 - t;
+    return { x: u * u * p0.x + 2 * u * t * cp.x + t * t * p1.x, y: u * u * p0.y + 2 * u * t * cp.y + t * t * p1.y };
+  }
+  function getControlPoint(p0, p1, curveSign = 1, liftFactor = 0.28) {
+    const dx = p1.x - p0.x, dy = p1.y - p0.y, dist = Math.hypot(dx, dy) || 1;
+    const lift = Math.min(200, Math.max(30, dist * liftFactor));
+    return { x: (p0.x + p1.x) / 2 + (-dy / dist) * lift * curveSign, y: (p0.y + p1.y) / 2 + (dx / dist) * lift * curveSign - Math.abs(lift * 0.22) };
+  }
+  function drawCometOnArc(ctx, p0, cp, p1, t, meta, headRadius = 2.1, maxTailWidth = 2.0) {
+    const tailLen = 0.19, steps = 16;
+    ctx.save();
+    for (let s = 0; s < steps; s++) {
+      const tA = Math.max(0, t - (tailLen * (s + 1)) / steps), tB = Math.max(0, t - (tailLen * s) / steps);
+      if (tB <= tA) continue;
+      const ptA = getQuadPoint(p0, cp, p1, tA), ptB = getQuadPoint(p0, cp, p1, tB), ratio = 1 - s / steps;
+      ctx.beginPath(); ctx.moveTo(ptA.x, ptA.y); ctx.lineTo(ptB.x, ptB.y);
+      ctx.strokeStyle = meta.color; ctx.globalAlpha = ratio * ratio * 0.94;
+      ctx.lineWidth = Math.max(0.22, ratio * maxTailWidth); ctx.lineCap = 'round'; ctx.stroke();
+    }
+    const head = getQuadPoint(p0, cp, p1, t);
+    ctx.globalAlpha = 1; ctx.shadowColor = meta.glow; ctx.shadowBlur = 8; ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(head.x, head.y, headRadius, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  window.setWhSignalQuality = (pairKey, level = 'strong') => { whSignalState.quality[pairKey] = level; };
+
+  window.initWhSignalArcs = (glMap) => {
+    if (!glMap) return;
+    const box = document.getElementById('mapContainerBox') || glMap.getContainer(); if (!box) return;
+    let cvs = document.getElementById('qmapsWhSignalCanvas');
+    if (!cvs) {
+      cvs = document.createElement('canvas'); cvs.id = 'qmapsWhSignalCanvas';
+      cvs.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12;';
+      box.appendChild(cvs);
+    }
+    whSignalState.canvas = cvs; whSignalState.ctx = cvs.getContext('2d');
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2), w = box.clientWidth || window.innerWidth, h = box.clientHeight || window.innerHeight;
+      cvs.width = Math.floor(w * dpr); cvs.height = Math.floor(h * dpr); whSignalState.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    if (!window.__QMAPS_SIG_RESIZE_BOUND__) { window.__QMAPS_SIG_RESIZE_BOUND__ = true; window.addEventListener('resize', resize); }
+
+    const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [], byCode = Object.fromEntries(whs.map(w => [w.code, w]));
+    if (!byCode.BJM || !byCode.BTL || !byCode.HLS) return;
+    whSignalState.fwdLegs = [
+      { from: byCode.BJM, to: byCode.BTL, key: 'BJM-BTL', distKm: Math.max(5, haversineKm(byCode.BJM, byCode.BTL)), sign: 1 },
+      { from: byCode.BTL, to: byCode.HLS, key: 'BTL-HLS', distKm: Math.max(5, haversineKm(byCode.BTL, byCode.HLS)), sign: 1 },
+      { from: byCode.HLS, to: byCode.BJM, key: 'HLS-BJM', distKm: Math.max(5, haversineKm(byCode.HLS, byCode.BJM)), sign: 1 }
+    ];
+    whSignalState.revLegs = [
+      { from: byCode.BJM, to: byCode.HLS, key: 'HLS-BJM', distKm: Math.max(5, haversineKm(byCode.BJM, byCode.HLS)), sign: -1 },
+      { from: byCode.HLS, to: byCode.BTL, key: 'BTL-HLS', distKm: Math.max(5, haversineKm(byCode.HLS, byCode.BTL)), sign: -1 },
+      { from: byCode.BTL, to: byCode.BJM, key: 'BJM-BTL', distKm: Math.max(5, haversineKm(byCode.BTL, byCode.BJM)), sign: -1 }
+    ];
+    whSignalState.arcs = [...whSignalState.fwdLegs, ...whSignalState.revLegs];
+
+    if (whSignalState.rafId) return;
+    whSignalState.lastTs = performance.now();
+    const draw = (now) => {
+      const gl = window.gojekMap; if (!gl || !whSignalState.ctx) { whSignalState.rafId = null; return; }
+      const dt = Math.min(0.05, (now - whSignalState.lastTs) / 1000); whSignalState.lastTs = now;
+      const ctx = whSignalState.ctx, cw = cvs.clientWidth || box.clientWidth, ch = cvs.clientHeight || box.clientHeight;
+      ctx.clearRect(0, 0, cw, ch);
+      if (document.hidden || !window.__QMAPS_ICONS_ENABLED__) { whSignalState.rafId = requestAnimationFrame(draw); return; }
+
+      whSignalState.arcs.forEach(leg => {
+        const p0 = gl.project([leg.from.lng, leg.from.lat]), p1 = gl.project([leg.to.lng, leg.to.lat]);
+        if ((p0.x < -300 && p1.x < -300) || (p0.x > cw + 300 && p1.x > cw + 300) || (p0.y < -300 && p1.y < -300) || (p0.y > ch + 300 && p1.y > ch + 300)) return;
+        if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 16) return;
+        const cp = getControlPoint(p0, p1, leg.sign, leg.sign > 0 ? 0.28 : 0.22), meta = getSignalMeta(whSignalState.quality[leg.key] || 'strong');
+        ctx.save(); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
+        ctx.strokeStyle = meta.glow; ctx.globalAlpha = 0.26; ctx.lineWidth = 0.72; ctx.stroke(); ctx.restore();
+      });
+
+      const stepRelay = (relay, legs, headRadius, tailWidth) => {
+        const leg = legs[relay.legIndex], meta = getSignalMeta(whSignalState.quality[leg.key] || 'strong');
+        relay.t += Math.max(0.20, Math.min(0.58, 70 / leg.distKm)) * meta.speedMul * dt;
+        if (relay.t >= 1) { relay.t -= 1; relay.legIndex = (relay.legIndex + 1) % legs.length; }
+        const active = legs[relay.legIndex], p0 = gl.project([active.from.lng, active.from.lat]), p1 = gl.project([active.to.lng, active.to.lat]);
+        if ((p0.x < -300 && p1.x < -300) || (p0.x > cw + 300 && p1.x > cw + 300) || (p0.y < -300 && p1.y < -300) || (p0.y > ch + 300 && p1.y > ch + 300)) return;
+        if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 16) return;
+        drawCometOnArc(ctx, p0, getControlPoint(p0, p1, active.sign, active.sign > 0 ? 0.28 : 0.22), p1, relay.t, getSignalMeta(whSignalState.quality[active.key] || 'strong'), headRadius, tailWidth);
+      };
+
+      stepRelay(whSignalState.fwdRelay, whSignalState.fwdLegs, 2.1, 2.0);
+      stepRelay(whSignalState.revRelay, whSignalState.revLegs, 1.9, 1.8);
+      whSignalState.rafId = requestAnimationFrame(draw);
+    };
+    whSignalState.rafId = requestAnimationFrame(draw);
   };
 })();

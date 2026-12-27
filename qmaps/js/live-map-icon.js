@@ -1,11 +1,10 @@
 // =========================================================================
 // QMAPS MODULE: 3D ICONS, ROBLOX AVATAR, CONTROLLER & 3-FLOOR WH INTERIOR
 // File: qmaps/js/live-map-icon.js
-// Berisi: Icon Kendaraan 3D, Pintu Mobil, Avatar Roblox 4 Arah + Jump/Climb,
-//         Controller Jalan 360° Smooth (WASD/Panah/Klik/Scroll Zoom/R-F Sky),
-//         Ghost Menu Transparan, Pintu Gedung WH & Interior 3 Lantai
-//         (Gudang Rokok, Ruang Admin, Ruang Sales, Ruang Meeting,
-//         Ruangan Area Manager, Tangga Lt 1-3), Pagar Keliling & Parkir
+// Berisi: Icon Kendaraan 3D, Pintu Mobil, Avatar Roblox 4 Arah + Jump/Climb
+//         (auto-scale zoom out & dot fallback), Controller Jalan 360° Smooth
+//         (WASD/Panah/Klik/Scroll Zoom/R-F Sky), Ghost Menu Transparan,
+//         Pintu Gedung WH & Interior 3 Lantai, Pagar Keliling & Parkir
 //         menghadap Jalan Raya A. Yani, Toko 3D + Plang KPP, Occlusion,
 //         Collision & Sky Dome (Sunset/Malam)
 // =========================================================================
@@ -256,7 +255,7 @@
 
     return `
       <div class="${cls}" style="position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;">
-        <div style="margin-bottom:1px;font-size:8.5px;font-weight:900;color:${isFollowing ? '#67E8F9' : '#FFFFFF'};text-shadow:0 1px 4px rgba(0,0,0,0.95);white-space:nowrap;">${labelText}</div>
+        <div class="qmaps-veh-label" style="margin-bottom:1px;font-size:8.5px;font-weight:900;color:${isFollowing ? '#67E8F9' : '#FFFFFF'};text-shadow:0 1px 4px rgba(0,0,0,0.95);white-space:nowrap;">${labelText}</div>
         <svg viewBox="0 0 48 56" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="qmPlasticHead" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FEF08A"/><stop offset="55%" stop-color="#FDE047"/><stop offset="100%" stop-color="#EAB308"/></linearGradient>
@@ -566,13 +565,18 @@
       walkState.lastViewDir = dir;
       const st = getAppState();
       const existingMenu = walkState.playerEl.querySelector('.qmaps-ghost-menu');
-      walkState.playerEl.innerHTML = window.getPlayerRobloxSvg(38, 48, st.currentUser?.name || 'SAYA', dir, { jumpHeight: 0, isClimbing: false, isWalking: false, isFollowing: false });
+      // Wrapper .qmaps-zoom-scalable agar avatar ikut mengecil saat zoom out & jadi titik di zoom jauh
+      walkState.playerEl.innerHTML = `
+        <div class="qmaps-veh-node-dot" style="display:none;width:10px;height:10px;border-radius:999px;background:#0284C7;border:2px solid #FFFFFF;box-shadow:0 0 6px rgba(2,132,199,0.9);"></div>
+        <div class="qmaps-veh-svg-wrap qmaps-zoom-scalable">
+          ${window.getPlayerRobloxSvg(38, 48, st.currentUser?.name || 'SAYA', dir, { jumpHeight: 0, isClimbing: false, isWalking: false, isFollowing: false })}
+        </div>`;
       if (existingMenu) walkState.playerEl.appendChild(existingMenu);
       walkState.avatarBodyWrap = walkState.playerEl.querySelector('svg > g');
       walkState.shadowEl = walkState.playerEl.querySelector('svg > ellipse');
     }
 
-    const rootDiv = walkState.playerEl.firstElementChild;
+    const rootDiv = walkState.playerEl.querySelector('.qmaps-veh-svg-wrap > div');
     if (rootDiv) {
       rootDiv.classList.toggle('qmaps-player-walking', walkState.isWalking);
       rootDiv.classList.toggle('qmaps-player-jumping', !walkState.isGrounded && !walkState.isClimbing);

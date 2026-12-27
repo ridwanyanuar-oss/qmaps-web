@@ -1,41 +1,19 @@
 // =========================================================================
-// QMAPS MODULE: CORE LIVE MAP (MAPLIBRE GL JS + GPS + ROUTING + ROBLOX 3D)
+// QMAPS MODULE: CORE LIVE MAP (MAPLIBRE GL JS + 3D VEHICLE + ROBLOX 3D)
 // File: qmaps/js/live-map-tracking.js
 // =========================================================================
 (function () {
   window.__QMAPS_LIVE_MAP_LOADED__ = true;
-
-  const MAPLIBRE_CSS = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
-  const MAPLIBRE_JS  = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
-  const BASE_JS_DIR = (() => {
-    const src = document.currentScript?.src || '';
-    if (src) return src.replace(/[^/]*$/, '');
-    const sc = document.querySelectorAll('script[src*="live-map-tracking"]');
-    return sc.length ? sc[sc.length - 1].src.replace(/[^/]*$/, '') : 'qmaps/js/';
-  })();
-
-  const MAP_STYLES = {
-    default: 'https://tiles.openfreemap.org/styles/liberty',
-    positron: 'https://tiles.openfreemap.org/styles/positron',
-    bright: 'https://tiles.openfreemap.org/styles/bright',
-    osm_raster: { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '&copy; OpenStreetMap' } }, layers: [{ id: 'osm-tiles', type: 'raster', source: 'osm' }] }
-  };
+  const MAPLIBRE_CSS = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css', MAPLIBRE_JS = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+  const BASE_JS_DIR = (() => { const s = document.currentScript?.src || ''; if (s) return s.replace(/[^/]*$/, ''); const sc = document.querySelectorAll('script[src*="live-map-tracking"]'); return sc.length ? sc[sc.length - 1].src.replace(/[^/]*$/, '') : 'qmaps/js/'; })();
+  const MAP_STYLES = { default: 'https://tiles.openfreemap.org/styles/liberty', positron: 'https://tiles.openfreemap.org/styles/positron', bright: 'https://tiles.openfreemap.org/styles/bright', osm_raster: { version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '&copy; OSM' } }, layers: [{ id: 'osm-tiles', type: 'raster', source: 'osm' }] } };
 
   let glMap = null, vehicleMarker = null, vehicleEl = null, srMarkers = [], whMarkers = [];
-  let realGpsWatchId = null, lastGpsFix = null, gpsDeniedNotified = false;
-  let is3dNavActive = true, isFollowDeviceMode = true, isUserManualBearing = false;
-  let isFetchingRoute = false, moveEndDebounceTimer = null;
-  let currentOutletSubFilter = 'ALL', currentRosterFilter = 'ALL';
-  let radarDetectorMuted = localStorage.getItem('qmaps_radar_muted') === '1';
-  let radarDetectionRadiusMeters = Number(localStorage.getItem('qmaps_radar_radius_m') || 1000);
-  let radarAudioCtx = null, radarInRangeNiks = new Set(), lastRadarBeepAt = 0;
-  let isMapLeftDrawerHidden = localStorage.getItem('qmaps_map_drawer_hidden') === '1';
-  let activeStyleKey = 'default';
-  const active3dAgentIds = new Set();
-
-  // State putar kamera global (aktif saat belum keluar mobil)
-  const camOrbitKeys = {};
-  let camOrbitRafId = null, camOrbitLastTs = 0;
+  let realGpsWatchId = null, lastGpsFix = null, gpsDeniedNotified = false, is3dNavActive = true, isFollowDeviceMode = true, isUserManualBearing = false;
+  let isFetchingRoute = false, moveEndDebounceTimer = null, currentOutletSubFilter = 'ALL', currentRosterFilter = 'ALL';
+  let radarDetectorMuted = localStorage.getItem('qmaps_radar_muted') === '1', radarDetectionRadiusMeters = Number(localStorage.getItem('qmaps_radar_radius_m') || 1000);
+  let radarAudioCtx = null, radarInRangeNiks = new Set(), lastRadarBeepAt = 0, isMapLeftDrawerHidden = localStorage.getItem('qmaps_map_drawer_hidden') === '1', activeStyleKey = 'default';
+  const active3dAgentIds = new Set(), camOrbitKeys = {}; let camOrbitRafId = null, camOrbitLastTs = 0;
 
   window.__QMAPS_ICONS_ENABLED__ = localStorage.getItem('qmaps_icons_enabled') !== '0';
   window.__QMAPS_GAME_ENABLED__  = localStorage.getItem('qmaps_game_enabled') !== '0';
@@ -55,7 +33,7 @@
     return new Promise(res => {
       const id = `qmaps-auto-${fileName.replace(/[^a-z0-9]/gi, '_')}`;
       if (document.getElementById(id)) { const t = setInterval(() => { if (window[flag]) { clearInterval(t); res(true); } }, 50); setTimeout(() => { clearInterval(t); res(Boolean(window[flag])); }, 4000); return; }
-      const s = document.createElement('script'); s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=202612271705`; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
+      const s = document.createElement('script'); s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=15`; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
   const ensureSubModulesLoaded = async () => { await loadScriptOnce('live-map-icon.js', '__QMAPS_ICONS_LOADED__'); await loadScriptOnce('live-map-game.js', '__QMAPS_GAME_LOADED__'); };
@@ -64,163 +42,89 @@
     const el = document.getElementById('gojekLiveMap'); if (!el || !glMap) return;
     const z = glMap.getZoom(), vs = Math.max(0.18, Math.min(1.05, Math.pow(1.45, z - 18.2)));
     el.style.setProperty('--qmaps-zoom-scale', vs.toFixed(3));
-    el.style.setProperty('--qmaps-crew-scale', Math.max(0.24, Math.min(1.15, Math.pow(1.40, z - 18.0))).toFixed(3));
+    el.style.setProperty('--qmaps-crew-scale', Math.max(0.24, Math.min(1.15, Math.pow(1.40, z - 18))).toFixed(3));
     el.style.setProperty('--qmaps-km-scale', Math.max(0.55, Math.min(1.05, vs * 1.15)).toFixed(3));
-    el.classList.toggle('qmaps-zoom-far', z < 13.0);
-    el.classList.toggle('qmaps-zoom-very-far', z < 10.0);
+    el.classList.toggle('qmaps-zoom-far', z < 13); el.classList.toggle('qmaps-zoom-very-far', z < 10);
   }
-
   function updateMarkersOcclusion() {
     if (!glMap) return;
     const apply = m => {
       if (!m) return; const el = m.getElement(); if (!el) return;
       el.classList.add('qmaps-marker-vis'); const ll = m.getLngLat();
-      const hitWh = typeof window.isMarkerOccludedByWhBuilding === 'function' && window.isMarkerOccludedByWhBuilding(glMap, ll.lng, ll.lat);
-      const inSky = typeof window.isMarkerAboveHorizon === 'function' && window.isMarkerAboveHorizon(glMap, ll.lng, ll.lat);
-      el.classList.toggle('qmaps-occluded', Boolean(hitWh || inSky));
+      const occ = (window.isMarkerOccludedByWhBuilding?.(glMap, ll.lng, ll.lat)) || (window.isMarkerAboveHorizon?.(glMap, ll.lng, ll.lat));
+      el.classList.toggle('qmaps-occluded', Boolean(occ));
     };
     apply(vehicleMarker); whMarkers.forEach(apply); srMarkers.forEach(apply);
   }
 
-  // Loop putar kamera 360° (Q/E) & tilt (R/F) saat avatar belum keluar mobil
   function startGlobalOrbitLoop() {
-    if (camOrbitRafId) return;
-    camOrbitLastTs = performance.now();
-    const tick = (now) => {
-      if (!glMap || isWalkActive() || document.getElementById('qmapsWhInteriorOverlay')) {
-        camOrbitRafId = null;
-        return;
-      }
-      const yaw = (camOrbitKeys.KeyE ? 1 : 0) - (camOrbitKeys.KeyQ ? 1 : 0);
-      const pit = (camOrbitKeys.KeyR ? 1 : 0) - (camOrbitKeys.KeyF ? 1 : 0);
+    if (camOrbitRafId) return; camOrbitLastTs = performance.now();
+    const tick = now => {
+      if (!glMap || isWalkActive() || document.getElementById('qmapsWhInteriorOverlay')) { camOrbitRafId = null; return; }
+      const yaw = (camOrbitKeys.KeyE ? 1 : 0) - (camOrbitKeys.KeyQ ? 1 : 0), pit = (camOrbitKeys.KeyR ? 1 : 0) - (camOrbitKeys.KeyF ? 1 : 0);
       if (!yaw && !pit) { camOrbitRafId = null; return; }
-
-      const dt = Math.min(0.05, (now - camOrbitLastTs) / 1000);
-      camOrbitLastTs = now;
-      isUserManualBearing = true;
-
-      const nextBearing = yaw ? (glMap.getBearing() + yaw * 95 * dt + 360) % 360 : glMap.getBearing();
-      const nextPitch = pit ? Math.max(0, Math.min(84, glMap.getPitch() + pit * 48 * dt)) : glMap.getPitch();
-
-      glMap.jumpTo({ bearing: nextBearing, pitch: nextPitch });
-      window.updateQmapsSkyDome?.(document.getElementById('mapContainerBox'), nextPitch);
-      updateMarkersOcclusion();
+      const dt = Math.min(0.05, (now - camOrbitLastTs) / 1000); camOrbitLastTs = now; isUserManualBearing = true;
+      const nb = yaw ? (glMap.getBearing() + yaw * 95 * dt + 360) % 360 : glMap.getBearing(), np = pit ? Math.max(0, Math.min(84, glMap.getPitch() + pit * 48 * dt)) : glMap.getPitch();
+      glMap.jumpTo({ bearing: nb, pitch: np }); window.updateQmapsSkyDome?.(document.getElementById('mapContainerBox'), np); updateMarkersOcclusion();
       camOrbitRafId = requestAnimationFrame(tick);
     };
     camOrbitRafId = requestAnimationFrame(tick);
   }
-
-  window.addEventListener('keydown', e => {
-    const tag = (e.target?.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
-    if (isWalkActive() || document.getElementById('qmapsWhInteriorOverlay') || !glMap) return;
-    if (['KeyQ', 'KeyE', 'KeyR', 'KeyF'].includes(e.code)) {
-      camOrbitKeys[e.code] = true;
-      startGlobalOrbitLoop();
-    }
-  });
-  window.addEventListener('keyup', e => {
-    if (['KeyQ', 'KeyE', 'KeyR', 'KeyF'].includes(e.code)) camOrbitKeys[e.code] = false;
-  });
+  window.addEventListener('keydown', e => { if (/^(input|textarea|select)$/i.test(e.target?.tagName || '') || e.target?.isContentEditable || isWalkActive() || document.getElementById('qmapsWhInteriorOverlay') || !glMap) return; if (['KeyQ', 'KeyE', 'KeyR', 'KeyF'].includes(e.code)) { camOrbitKeys[e.code] = true; startGlobalOrbitLoop(); } });
+  window.addEventListener('keyup', e => { if (['KeyQ', 'KeyE', 'KeyR', 'KeyF'].includes(e.code)) camOrbitKeys[e.code] = false; });
 
   function playRadarBeepSound(isTest = false) {
     if (radarDetectorMuted && !isTest) return; const now = Date.now(); if (!isTest && now - lastRadarBeepAt < 6000) return; lastRadarBeepAt = now;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      radarAudioCtx ||= new AC(); if (radarAudioCtx.state === 'suspended') radarAudioCtx.resume().catch(() => {});
-      const t = radarAudioCtx.currentTime, o = radarAudioCtx.createOscillator(), g = radarAudioCtx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(920, t); o.frequency.exponentialRampToValueAtTime(1280, t + 0.08);
-      g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-      o.connect(g); g.connect(radarAudioCtx.destination); o.start(t); o.stop(t + 0.26);
-    } catch (_) {}
+    try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; radarAudioCtx ||= new AC(); if (radarAudioCtx.state === 'suspended') radarAudioCtx.resume().catch(() => {}); const t = radarAudioCtx.currentTime, o = radarAudioCtx.createOscillator(), g = radarAudioCtx.createGain(); o.frequency.setValueAtTime(920, t); o.frequency.exponentialRampToValueAtTime(1280, t + 0.08); g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.24); o.connect(g); g.connect(radarAudioCtx.destination); o.start(t); o.stop(t + 0.26); } catch (_) {}
   }
-
-  const syncRadarControlsUI = () => {
-    const l = document.getElementById('radarRadiusBtnLabel'); if (l) l.textContent = radarDetectionRadiusMeters >= 9999999 ? 'ALL' : `${radarDetectionRadiusMeters / 1000}KM`;
-    document.getElementById('radarUnmuteIcon')?.classList.toggle('hidden', radarDetectorMuted);
-    document.getElementById('radarMuteIcon')?.classList.toggle('hidden', !radarDetectorMuted);
-  };
-
+  const syncRadarControlsUI = () => { const l = document.getElementById('radarRadiusBtnLabel'); if (l) l.textContent = radarDetectionRadiusMeters >= 9999999 ? 'ALL' : `${radarDetectionRadiusMeters / 1000}KM`; document.getElementById('radarUnmuteIcon')?.classList.toggle('hidden', radarDetectorMuted); document.getElementById('radarMuteIcon')?.classList.toggle('hidden', !radarDetectorMuted); };
   function ensureMapLibreLoaded() {
-    if (typeof window.maplibregl !== 'undefined' && typeof window.maplibregl.Map === 'function') return Promise.resolve(true);
+    if (window.maplibregl?.Map) return Promise.resolve(true);
     if (!document.getElementById('qmaps-maplibre-css')) { const l = document.createElement('link'); l.id = 'qmaps-maplibre-css'; l.rel = 'stylesheet'; l.href = MAPLIBRE_CSS; document.head.appendChild(l); }
-    return new Promise(res => {
-      if (document.getElementById('qmaps-maplibre-js')) { const t = setInterval(() => { if (typeof window.maplibregl !== 'undefined') { clearInterval(t); res(true); } }, 60); setTimeout(() => { clearInterval(t); res(typeof window.maplibregl !== 'undefined'); }, 6000); return; }
-      const s = document.createElement('script'); s.id = 'qmaps-maplibre-js'; s.src = MAPLIBRE_JS; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
-    });
+    return new Promise(res => { if (document.getElementById('qmaps-maplibre-js')) { const t = setInterval(() => { if (window.maplibregl) { clearInterval(t); res(true); } }, 60); setTimeout(() => { clearInterval(t); res(Boolean(window.maplibregl)); }, 6000); return; } const s = document.createElement('script'); s.id = 'qmaps-maplibre-js'; s.src = MAPLIBRE_JS; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s); });
   }
 
   window.calcDistanceMeters = (a, b, c, d) => { if (a === null || b === null || c === null || d === null) return null; const r = x => x * Math.PI / 180, k = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return Math.round(6371000 * 2 * Math.atan2(Math.sqrt(k), Math.sqrt(1 - k))); };
   window.calcBearingDegrees = (a, b, c, d) => { const r = x => x * Math.PI / 180, dl = r(d - b); return (Math.atan2(Math.sin(dl) * Math.cos(r(c)), Math.cos(r(a)) * Math.sin(r(c)) - Math.sin(r(a)) * Math.cos(r(c)) * Math.cos(dl)) * 180 / Math.PI + 360) % 360; };
   window.formatDistanceText = m => (m === null || isNaN(m)) ? 'Koordinat belum diisi' : (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(2).replace('.', ',')} km`);
-  window.formatTravelEstimate = m => { if (m === null || isNaN(m)) return 'Jarak tidak tersedia'; const rm = Math.round(m * 1.25), mn = Math.max(1, Math.round((rm / 1000) / 40 * 60)); return `${rm < 1000 ? `${rm} m` : `${(rm / 1000).toFixed(1).replace('.', ',')} km`} • ±${mn < 60 ? `${mn} mnt` : `${Math.floor(mn / 60)} jam ${mn % 60} mnt`}`; };
-
+  window.formatTravelEstimate = m => { if (m === null || isNaN(m)) return 'Jarak tidak tersedia'; const rm = Math.round(m * 1.25), mn = Math.max(1, Math.round(rm / 1000 / 40 * 60)); return `${rm < 1000 ? `${rm} m` : `${(rm / 1000).toFixed(1).replace('.', ',')} km`} • ±${mn < 60 ? `${mn} mnt` : `${Math.floor(mn / 60)} jam ${mn % 60} mnt`}`; };
   const parseLatlongCust = v => { const m = String(v || '').trim().match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/); if (!m) return null; const la = parseFloat(m[1]), ln = parseFloat(m[2]); return (Number.isFinite(la) && Number.isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180) ? { lat: la, lng: ln } : null; };
-  const isUserVanUnit = () => { const u = (getAppState().currentUser?.unit || '').toUpperCase(); return u.includes('VAN') || u.includes('MOBIL') || u.includes('CAR'); };
+  const isUserVanUnit = () => /VAN|MOBIL|CAR/i.test(getAppState().currentUser?.unit || '');
   const isFieldStaffPosition = p => { const s = String(p || '').toUpperCase().replace(/\s+/g, '-').trim(); return s === 'SR' || s.startsWith('SR-') || s === 'DRIVER' || s === 'MD'; };
   const getAvatarJacketColor = (sr, me, act) => me ? '#0284C7' : (!act ? '#DC2626' : (!isFieldStaffPosition(sr.position) ? '#D97706' : '#059669'));
 
-  // 2. ANTI-SCROLLBAR, HAPUS KOMPAS, FULLSCREEN & MENU SET
   function hideCompassButton() {
     if (!document.getElementById('qmaps-hide-compass-style')) {
       const st = document.createElement('style'); st.id = 'qmaps-hide-compass-style';
-      st.textContent = `
-        #mapContainerBox, #gojekLiveMap, #gojekLiveMap .maplibregl-canvas-container, #gojekLiveMap .maplibregl-canvas { overflow: hidden !important; max-width: 100% !important; box-sizing: border-box !important; }
-        .maplibregl-ctrl-compass, .maplibregl-ctrl-geolocate, #mapCompassBtn, #btnMapCompass, #btnCenterGps, .qmaps-compass-btn { display: none !important; visibility: hidden !important; pointer-events: none !important; }
-        .qmaps-css-fullscreen { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; max-width: 100vw !important; max-height: 100vh !important; z-index: 99999 !important; border-radius: 0 !important; margin: 0 !important; overflow: hidden !important; }
-      `;
+      st.textContent = `#mapContainerBox,#gojekLiveMap,#gojekLiveMap .maplibregl-canvas-container,#gojekLiveMap .maplibregl-canvas{overflow:hidden!important;max-width:100%!important;box-sizing:border-box!important}.maplibregl-ctrl-compass,.maplibregl-ctrl-geolocate,#mapCompassBtn,#btnMapCompass,#btnCenterGps,.qmaps-compass-btn{display:none!important;visibility:hidden!important;pointer-events:none!important}.qmaps-css-fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:99999!important;border-radius:0!important;margin:0!important;overflow:hidden!important}`;
       document.head.appendChild(st);
     }
-    document.querySelectorAll('.maplibregl-ctrl-compass, .maplibregl-ctrl-geolocate, #mapCompassBtn, #btnMapCompass, .qmaps-compass-btn').forEach(el => el.remove());
-    document.getElementById('mapLeftControlDrawer')?.querySelectorAll('button').forEach(b => {
-      const m = [b.id, b.className, b.getAttribute('title'), b.getAttribute('aria-label'), b.getAttribute('onclick')].join(' ').toLowerCase();
-      if (/compass|kompas|resetnorth|reset-north|heading|north|utara|bearing/.test(m)) b.remove();
-    });
+    document.querySelectorAll('.maplibregl-ctrl-compass,.maplibregl-ctrl-geolocate,#mapCompassBtn,#btnMapCompass,.qmaps-compass-btn').forEach(e => e.remove());
+    document.getElementById('mapLeftControlDrawer')?.querySelectorAll('button').forEach(b => { if (/compass|kompas|resetnorth|reset-north|heading|north|utara|bearing/i.test([b.id, b.className, b.title, b.getAttribute('aria-label'), b.getAttribute('onclick')].join(' '))) b.remove(); });
   }
-
-  window.toggleMapFullscreen = async function () {
+  window.toggleMapFullscreen = async () => {
     const t = document.getElementById('mapContainerBox') || document.getElementById('gojekLiveMap'); if (!t) return;
-    const fs = document.fullscreenElement || document.webkitFullscreenElement, cssFs = t.classList.contains('qmaps-css-fullscreen');
-    try {
-      if (fs) await (document.exitFullscreen?.() ?? document.webkitExitFullscreen?.());
-      else if (cssFs) t.classList.remove('qmaps-css-fullscreen');
-      else if (t.requestFullscreen) await t.requestFullscreen();
-      else if (t.webkitRequestFullscreen) t.webkitRequestFullscreen();
-      else t.classList.add('qmaps-css-fullscreen');
-    } catch (_) { t.classList.toggle('qmaps-css-fullscreen'); }
+    try { if (document.fullscreenElement || document.webkitFullscreenElement) await (document.exitFullscreen?.() ?? document.webkitExitFullscreen?.()); else if (t.classList.contains('qmaps-css-fullscreen')) t.classList.remove('qmaps-css-fullscreen'); else if (t.requestFullscreen) await t.requestFullscreen(); else if (t.webkitRequestFullscreen) t.webkitRequestFullscreen(); else t.classList.add('qmaps-css-fullscreen'); } catch (_) { t.classList.toggle('qmaps-css-fullscreen'); }
     setTimeout(() => glMap?.resize(), 180); setTimeout(() => glMap?.resize(), 420);
   };
   window.toggleFullscreenMap = window.toggleGojekMapFullscreen = window.toggleMapFullscreen;
-
-  function bindFullscreenButtonInDrawer() {
-    document.getElementById('mapLeftControlDrawer')?.querySelectorAll('button').forEach(b => {
-      const m = [b.id, b.getAttribute('title'), b.getAttribute('aria-label'), b.getAttribute('onclick')].join(' ').toLowerCase();
-      if (/fullscreen|full screen|layar penuh/.test(m)) b.onclick = e => { e.preventDefault(); e.stopPropagation(); window.toggleMapFullscreen(); };
-    });
-  }
-
+  const bindFullscreenButtonInDrawer = () => document.getElementById('mapLeftControlDrawer')?.querySelectorAll('button').forEach(b => { if (/fullscreen|full screen|layar penuh/i.test([b.id, b.title, b.getAttribute('aria-label'), b.getAttribute('onclick')].join(' '))) b.onclick = e => { e.preventDefault(); e.stopPropagation(); window.toggleMapFullscreen(); }; });
   window.addEventListener('resize', () => { if (glMap) setTimeout(() => glMap.resize(), 100); });
   document.addEventListener('fullscreenchange', () => setTimeout(() => glMap?.resize(), 150));
 
   window.hideQmapsSetMenu = () => { const p = document.getElementById('qmapsSetMenuPanel'); if (p) { p.classList.add('hidden'); p.style.display = 'none'; } };
-  window.toggleQmapsSetMenu = e => {
-    e?.stopPropagation(); const p = document.getElementById('qmapsSetMenuPanel'); if (!p) return;
-    document.getElementById('mapLayerPickerBar')?.classList.add('hidden'); document.getElementById('radarRadiusMenu')?.classList.add('hidden');
-    const show = p.style.display === 'none' || p.classList.contains('hidden'); p.classList.toggle('hidden', !show); p.style.display = show ? 'flex' : 'none';
-  };
-
-  function refreshReplacementButtonsUI() {
+  window.toggleQmapsSetMenu = e => { e?.stopPropagation(); const p = document.getElementById('qmapsSetMenuPanel'); if (!p) return; document.getElementById('mapLayerPickerBar')?.classList.add('hidden'); document.getElementById('radarRadiusMenu')?.classList.add('hidden'); const sh = p.style.display === 'none' || p.classList.contains('hidden'); p.classList.toggle('hidden', !sh); p.style.display = sh ? 'flex' : 'none'; };
+  const refreshReplacementButtonsUI = () => {
     const v = document.getElementById('qmapsBtnAllViewMode'), i = document.getElementById('qmapsBtnToggleIcons'), g = document.getElementById('qmapsBtnToggleGame'), d = document.getElementById('qmapsToggle3dBtn');
     if (v) { const f = window.__QMAPS_VIEW_MODE__ === 'full'; v.textContent = f ? 'ALL: 3D' : 'ALL: 2D'; v.style.background = f ? '#0284C7' : '#475569'; }
     if (i) { const o = window.__QMAPS_ICONS_ENABLED__; i.textContent = o ? 'ICON: ON' : 'ICON: OFF'; i.style.background = o ? '#059669' : '#7F1D1D'; }
     if (g) { const o = window.__QMAPS_GAME_ENABLED__; g.textContent = o ? 'GAME: ON' : 'GAME: OFF'; g.style.background = o ? '#D97706' : '#7F1D1D'; }
-    if (d) { d.textContent = is3dNavActive ? '3D ON' : '2D'; d.style.background = is3dNavActive ? '#4F46E5' : 'rgba(15,23,42,0.72)'; }
-  }
-
+    if (d) { d.textContent = is3dNavActive ? '3D ON' : '2D'; d.style.background = is3dNavActive ? '#4F46E5' : 'rgba(15,23,42,.72)'; }
+  };
   window.setQmapsIconsEnabled = e => {
     window.__QMAPS_ICONS_ENABLED__ = Boolean(e); localStorage.setItem('qmaps_icons_enabled', e ? '1' : '0');
     if (!e && isWalkActive()) window.toggleWalkMode?.(false);
-    if (glMap) ['qmaps-wh-3d-layer', 'qmaps-outlets-3d-layer', 'qmaps-outlets-kpp-plan'].forEach(id => { if (glMap.getLayer(id)) glMap.setLayoutProperty(id, 'visibility', e ? 'visible' : 'none'); });
+    if (glMap) ['qmaps-wh-3d-layer', 'qmaps-outlets-3d-layer', 'qmaps-outlets-kpp-plan', 'qmaps-player-veh-3d-layer'].forEach(id => { if (glMap.getLayer(id)) glMap.setLayoutProperty(id, 'visibility', e ? 'visible' : 'none'); });
     whMarkers.forEach(m => { if (m.getElement()) m.getElement().style.display = e ? '' : 'none'; });
     const st = getAppState(); if (st.lat !== null && st.lng !== null) window.updateVehicleOnMap(st.lat, st.lng, st.heading || 0, false);
     window.renderSrPointsOnMap(); refreshReplacementButtonsUI(); updateMarkersOcclusion();
@@ -230,129 +134,88 @@
   window.setMap3DNavigationTilt = e => { is3dNavActive = Boolean(e); isUserManualBearing = false; refreshReplacementButtonsUI(); glMap?.easeTo({ pitch: is3dNavActive ? 60 : 0, bearing: is3dNavActive ? (getAppState().heading || 0) : 0, zoom: is3dNavActive ? Math.max(glMap.getZoom(), 16.5) : glMap.getZoom(), duration: 600 }); };
 
   function ensureFloatingMapButtons() {
-    hideCompassButton(); bindFullscreenButtonInDrawer();
-    document.getElementById('qmapsCompassReplacementBar')?.remove();
+    hideCompassButton(); bindFullscreenButtonInDrawer(); document.getElementById('qmapsCompassReplacementBar')?.remove();
     const o3 = document.getElementById('qmapsToggle3dBtn'); if (o3 && !o3.closest('#qmapsSetMenuPanel')) o3.remove();
     const box = document.getElementById('mapContainerBox') || document.body, dr = document.getElementById('mapLeftControlDrawer');
     if (dr && !document.getElementById('qmapsBtnSetMenu')) {
       const b = document.createElement('button'); b.id = 'qmapsBtnSetMenu'; b.type = 'button'; b.title = 'SET';
-      b.style.cssText = 'width:34px;min-height:34px;margin:4px auto 0;border-radius:8px;border:1px solid rgba(255,255,255,0.28);background:#1E293B;color:#F8FAFC;font-size:8.5px;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;';
-      b.innerHTML = `<span style="font-size:12px;line-height:1;">⚙️</span><span style="line-height:1;">SET</span>`; b.onclick = e => window.toggleQmapsSetMenu(e);
-      const cust = dr.querySelector('[onclick*="toggleOutletRosterSubDrawer"]');
-      if (cust?.parentNode) cust.parentNode.insertBefore(b, cust.nextSibling); else dr.appendChild(b);
+      b.style.cssText = 'width:34px;min-height:34px;margin:4px auto 0;border-radius:8px;border:1px solid rgba(255,255,255,.28);background:#1E293B;color:#F8FAFC;font:900 8.5px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer';
+      b.innerHTML = `<span style="font-size:12px;line-height:1">⚙️</span><span style="line-height:1">SET</span>`; b.onclick = e => window.toggleQmapsSetMenu(e);
+      const cust = dr.querySelector('[onclick*="toggleOutletRosterSubDrawer"]'); if (cust?.parentNode) cust.parentNode.insertBefore(b, cust.nextSibling); else dr.appendChild(b);
     }
     if (!document.getElementById('qmapsSetMenuPanel')) {
       const p = document.createElement('div'); p.id = 'qmapsSetMenuPanel'; p.className = 'hidden';
-      p.style.cssText = 'position:absolute;left:56px;top:210px;z-index:60;display:none;flex-direction:column;gap:6px;padding:8px;border-radius:10px;background:rgba(15,23,42,0.92);border:1px solid rgba(255,255,255,0.25);min-width:110px;';
-      p.innerHTML = `<div style="font-size:8.5px;font-weight:900;color:#94A3B8;text-align:center;border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:3px;">MAP SET</div><button id="qmapsBtnAllViewMode" type="button" style="height:28px;border-radius:7px;border:1px solid rgba(255,255,255,0.3);color:#fff;font-size:9.5px;font-weight:900;cursor:pointer;">ALL: 3D</button><button id="qmapsBtnToggleIcons" type="button" style="height:28px;border-radius:7px;border:1px solid rgba(255,255,255,0.3);color:#fff;font-size:9.5px;font-weight:900;cursor:pointer;">ICON: ON</button><button id="qmapsBtnToggleGame" type="button" style="height:28px;border-radius:7px;border:1px solid rgba(255,255,255,0.3);color:#fff;font-size:9.5px;font-weight:900;cursor:pointer;">GAME: ON</button><button id="qmapsToggle3dBtn" type="button" style="height:28px;border-radius:7px;border:1px solid rgba(255,255,255,0.3);color:#fff;font-size:9.5px;font-weight:900;cursor:pointer;">3D ON</button>`;
+      p.style.cssText = 'position:absolute;left:56px;top:210px;z-index:60;display:none;flex-direction:column;gap:6px;padding:8px;border-radius:10px;background:rgba(15,23,42,.92);border:1px solid rgba(255,255,255,.25);min-width:110px';
+      p.innerHTML = `<div style="font:900 8.5px system-ui;color:#94A3B8;text-align:center;border-bottom:1px solid rgba(255,255,255,.12);padding-bottom:3px">MAP SET</div><button id="qmapsBtnAllViewMode" style="height:28px;border-radius:7px;border:1px solid rgba(255,255,255,.3);color:#fff;font:900 9.5px system-ui;cursor:pointer">ALL: 3D</button><button id="qmapsBtnToggleIcons" style="height:28px;border-radius:7px;border:1px solid rgba(255,255,255,.3);color:#fff;font:900 9.5px system-ui;cursor:pointer">ICON: ON</button><button id="qmapsBtnToggleGame" style="height:28px;border-radius:7px;border:1px solid rgba(255,255,255,.3);color:#fff;font:900 9.5px system-ui;cursor:pointer">GAME: ON</button><button id="qmapsToggle3dBtn" style="height:28px;border-radius:7px;border:1px solid rgba(255,255,255,.3);color:#fff;font:900 9.5px system-ui;cursor:pointer">3D ON</button>`;
       box.appendChild(p); p.onclick = e => e.stopPropagation();
       document.getElementById('qmapsBtnAllViewMode').onclick = () => window.toggleQmapsViewModeAllUsers();
       document.getElementById('qmapsBtnToggleIcons').onclick = () => window.setQmapsIconsEnabled(!window.__QMAPS_ICONS_ENABLED__);
       document.getElementById('qmapsBtnToggleGame').onclick  = () => window.setQmapsGameEnabled(!window.__QMAPS_GAME_ENABLED__);
       document.getElementById('qmapsToggle3dBtn').onclick    = () => window.setMap3DNavigationTilt(!is3dNavActive);
     }
-    if (window.__QMAPS_GAME_ENABLED__) window.ensureHeliQuickButton?.();
-    refreshReplacementButtonsUI(); syncRadarControlsUI();
+    if (window.__QMAPS_GAME_ENABLED__) window.ensureHeliQuickButton?.(); refreshReplacementButtonsUI(); syncRadarControlsUI();
   }
 
-  // 3. LAYER GEOJSON PETA (BEBAS WARNING NULL & 404 FONT)
   const refresh3DBuildingsViewportOnly = () => { if (glMap && window.buildOutlets3DBuildingsGeoJson) glMap.getSource('qmaps-outlets-3d-src')?.setData(window.buildOutlets3DBuildingsGeoJson(glMap, getAppState().outlets || [], currentOutletSubFilter)); };
-
   function handleOutletClick(e) {
-    const f = e.features?.[0]; if (!f) return; const st = getAppState(), p = f.properties, safe = String(p.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    const la = Number(p.lat), ln = Number(p.lng), dm = (st.lat !== null && st.lng !== null) ? window.calcDistanceMeters(st.lat, st.lng, la, ln) : null;
-    new window.maplibregl.Popup({ offset: 18 }).setLngLat([ln, la]).setHTML(`<div style="font-family:sans-serif;min-width:180px;line-height:1.4;color:#0F172A;"><b>${p.id} • ${p.name}</b>${Number(p.isKpp) === 1 ? ' <span style="padding:1px 6px;border-radius:999px;background:#059669;color:#fff;font-size:9px;font-weight:900;">KPP</span>' : ''}<br><span style="font-size:10px;color:#475569;">REG: <b>${p.reg}</b> • ${p.status}</span>${dm !== null ? `<br><span style="color:#0369A1;font-weight:700;">📏 ${window.formatTravelEstimate(dm)}</span>` : ''}<div style="margin-top:8px;"><button type="button" onclick="window.goToSelectedOutlet('${safe}')" style="width:100%;padding:6px 10px;border:none;border-radius:6px;background:#4F46E5;color:#fff;font-size:10.5px;font-weight:800;cursor:pointer;">🧭 Direct Rute</button></div></div>`).addTo(glMap);
+    const f = e.features?.[0]; if (!f) return; const st = getAppState(), p = f.properties, safe = String(p.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'"), la = Number(p.lat), ln = Number(p.lng), dm = (st.lat !== null && st.lng !== null) ? window.calcDistanceMeters(st.lat, st.lng, la, ln) : null;
+    new window.maplibregl.Popup({ offset: 18 }).setLngLat([ln, la]).setHTML(`<div style="font-family:sans-serif;min-width:180px;line-height:1.4;color:#0F172A"><b>${p.id} • ${p.name}</b>${Number(p.isKpp) === 1 ? ' <span style="padding:1px 6px;border-radius:999px;background:#059669;color:#fff;font-size:9px;font-weight:900">KPP</span>' : ''}<br><span style="font-size:10px;color:#475569">REG: <b>${p.reg}</b> • ${p.status}</span>${dm !== null ? `<br><span style="color:#0369A1;font-weight:700">📏 ${window.formatTravelEstimate(dm)}</span>` : ''}<div style="margin-top:8px"><button onclick="window.goToSelectedOutlet('${safe}')" style="width:100%;padding:6px 10px;border:none;border-radius:6px;background:#4F46E5;color:#fff;font-size:10.5px;font-weight:800;cursor:pointer">🧭 Direct Rute</button></div></div>`).addTo(glMap);
     if (st.lat !== null && st.lng !== null) { st.selectedTargetOutletId = String(p.id); window.renderOutletsOnMap(); window.drawRouteToTargetOutlet(st.lat, st.lng); }
   }
 
   function ensureDataLayers() {
-    if (!glMap) return; const st = getAppState(), vis = window.__QMAPS_ICONS_ENABLED__ ? 'visible' : 'none';
-    window.ensureKppPlanBadgeImage?.(glMap);
-    try {
-      const ls = glMap.getStyle()?.layers || [];
-      if (!ls.some(l => l.id === 'qmaps-3d-buildings') && glMap.getSource('openmaptiles')) {
-        const lid = ls.find(l => l.type === 'symbol' && l.layout?.['text-field'])?.id;
-        glMap.addLayer({ id: 'qmaps-3d-buildings', source: 'openmaptiles', 'source-layer': 'building', type: 'fill-extrusion', minzoom: 14.5, paint: { 'fill-extrusion-color': '#CBD5E1', 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['to-number', ['get', 'render_height']], 10]], 'fill-extrusion-base': ['coalesce', ['to-number', ['get', 'render_min_height']], 0], 'fill-extrusion-opacity': 0.42 } }, lid);
-      }
-    } catch (_) {}
+    if (!glMap) return; const st = getAppState(), vis = window.__QMAPS_ICONS_ENABLED__ ? 'visible' : 'none'; window.ensureKppPlanBadgeImage?.(glMap);
+    try { const ls = glMap.getStyle()?.layers || []; if (!ls.some(l => l.id === 'qmaps-3d-buildings') && glMap.getSource('openmaptiles')) { const lid = ls.find(l => l.type === 'symbol' && l.layout?.['text-field'])?.id; glMap.addLayer({ id: 'qmaps-3d-buildings', source: 'openmaptiles', 'source-layer': 'building', type: 'fill-extrusion', minzoom: 14.5, paint: { 'fill-extrusion-color': '#CBD5E1', 'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['to-number', ['get', 'render_height']], 10]], 'fill-extrusion-base': ['coalesce', ['to-number', ['get', 'render_min_height']], 0], 'fill-extrusion-opacity': 0.42 } }, lid); } } catch (_) {}
     if (!glMap.getSource('qmaps-route-src')) glMap.addSource('qmaps-route-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     if (!glMap.getLayer('qmaps-route-outline')) glMap.addLayer({ id: 'qmaps-route-outline', type: 'line', source: 'qmaps-route-src', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1E1B4B', 'line-width': 11, 'line-opacity': 0.78 } });
     if (!glMap.getLayer('qmaps-route-line')) glMap.addLayer({ id: 'qmaps-route-line', type: 'line', source: 'qmaps-route-src', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#06B6D4', 'line-width': 6.5, 'line-opacity': 0.98 } });
     window.renderHelipadsOnMap?.(glMap);
     if (window.buildWh3DBuildingsGeoJson) {
       if (!glMap.getSource('qmaps-wh-3d-src')) glMap.addSource('qmaps-wh-3d-src', { type: 'geojson', data: window.buildWh3DBuildingsGeoJson() });
-      if (!glMap.getLayer('qmaps-wh-3d-layer')) glMap.addLayer({ id: 'qmaps-wh-3d-layer', type: 'fill-extrusion', source: 'qmaps-wh-3d-src', minzoom: 11.5, layout: { visibility: vis }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 1.0 } });
+      if (!glMap.getLayer('qmaps-wh-3d-layer')) glMap.addLayer({ id: 'qmaps-wh-3d-layer', type: 'fill-extrusion', source: 'qmaps-wh-3d-src', minzoom: 11.5, layout: { visibility: vis }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 1 } });
       if (!glMap.getSource('qmaps-wh-pts-src')) glMap.addSource('qmaps-wh-pts-src', { type: 'geojson', data: window.buildWhPointsGeoJson() });
-      if (!glMap.getLayer('qmaps-wh-nodes')) glMap.addLayer({ id: 'qmaps-wh-nodes', type: 'circle', source: 'qmaps-wh-pts-src', minzoom: 0, maxzoom: 13.0, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 4.5, 9, 6.5, 12, 8.5], 'circle-color': '#0284C7', 'circle-stroke-width': 2.2, 'circle-stroke-color': '#FFFFFF' } });
-      if (!glMap.getLayer('qmaps-wh-labels')) glMap.addLayer({ id: 'qmaps-wh-labels', type: 'symbol', source: 'qmaps-wh-pts-src', minzoom: 6, layout: { 'text-font': ['Noto Sans Regular'], 'text-field': ['get', 'label'], 'text-size': ['interpolate', ['linear'], ['zoom'], 6, 8.5, 12, 11, 16, 12.5], 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': '#0C4A6E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2.2 } });
+      if (!glMap.getLayer('qmaps-wh-nodes')) glMap.addLayer({ id: 'qmaps-wh-nodes', type: 'circle', source: 'qmaps-wh-pts-src', minzoom: 0, maxzoom: 13, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 4.5, 9, 6.5, 12, 8.5], 'circle-color': '#0284C7', 'circle-stroke-width': 2.2, 'circle-stroke-color': '#fff' } });
+      if (!glMap.getLayer('qmaps-wh-labels')) glMap.addLayer({ id: 'qmaps-wh-labels', type: 'symbol', source: 'qmaps-wh-pts-src', minzoom: 6, layout: { 'text-font': ['Noto Sans Regular'], 'text-field': ['get', 'label'], 'text-size': ['interpolate', ['linear'], ['zoom'], 6, 8.5, 12, 11, 16, 12.5], 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': '#0C4A6E', 'text-halo-color': '#fff', 'text-halo-width': 2.2 } });
     }
     if (window.buildOutletsPointGeoJson) {
       if (!glMap.getSource('qmaps-outlets-src')) glMap.addSource('qmaps-outlets-src', { type: 'geojson', data: window.buildOutletsPointGeoJson(st.outlets || [], currentOutletSubFilter) });
-      if (!glMap.getLayer('qmaps-outlets-circles')) {
-        glMap.addLayer({ id: 'qmaps-outlets-circles', type: 'circle', source: 'qmaps-outlets-src', minzoom: 0, maxzoom: 15.0, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'isTarget'], 1], 7, 2.8], 8, ['case', ['==', ['get', 'isTarget'], 1], 8, 3.8], 11, ['case', ['==', ['get', 'isTarget'], 1], 9, 5.2], 14, ['case', ['==', ['get', 'isTarget'], 1], 10, 6.8]], 'circle-color': ['get', 'color'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'isTarget'], 1], 2.2, 0.8], 10, ['case', ['==', ['get', 'isTarget'], 1], 2.4, 1.2], 14, ['case', ['==', ['get', 'isTarget'], 1], 2.6, 1.6]], 'circle-stroke-color': '#FFFFFF', 'circle-opacity': 0.95 } });
-        glMap.on('click', 'qmaps-outlets-circles', handleOutletClick);
-      }
+      if (!glMap.getLayer('qmaps-outlets-circles')) { glMap.addLayer({ id: 'qmaps-outlets-circles', type: 'circle', source: 'qmaps-outlets-src', minzoom: 0, maxzoom: 15, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'isTarget'], 1], 7, 2.8], 8, ['case', ['==', ['get', 'isTarget'], 1], 8, 3.8], 11, ['case', ['==', ['get', 'isTarget'], 1], 9, 5.2], 14, ['case', ['==', ['get', 'isTarget'], 1], 10, 6.8]], 'circle-color': ['get', 'color'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'isTarget'], 1], 2.2, 0.8], 10, ['case', ['==', ['get', 'isTarget'], 1], 2.4, 1.2], 14, ['case', ['==', ['get', 'isTarget'], 1], 2.6, 1.6]], 'circle-stroke-color': '#fff', 'circle-opacity': 0.95 } }); glMap.on('click', 'qmaps-outlets-circles', handleOutletClick); }
       if (!glMap.getSource('qmaps-outlets-3d-src')) glMap.addSource('qmaps-outlets-3d-src', { type: 'geojson', data: window.buildOutlets3DBuildingsGeoJson(glMap, st.outlets || [], currentOutletSubFilter) });
       if (!glMap.getLayer('qmaps-outlets-3d-layer')) { glMap.addLayer({ id: 'qmaps-outlets-3d-layer', type: 'fill-extrusion', source: 'qmaps-outlets-3d-src', minzoom: 13.8, layout: { visibility: vis }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0.96 } }); glMap.on('click', 'qmaps-outlets-3d-layer', handleOutletClick); }
       if (!glMap.getLayer('qmaps-outlets-kpp-plan')) { glMap.addLayer({ id: 'qmaps-outlets-kpp-plan', type: 'symbol', source: 'qmaps-outlets-src', minzoom: 14.5, filter: ['==', ['get', 'isKpp'], 1], layout: { visibility: vis, 'icon-image': 'kpp-plan-badge', 'icon-size': ['interpolate', ['linear'], ['zoom'], 14.5, 0.42, 17, 0.62, 19, 0.78], 'icon-offset': [0, -28], 'icon-allow-overlap': true, 'icon-ignore-placement': true } }); glMap.on('click', 'qmaps-outlets-kpp-plan', handleOutletClick); }
-      if (!glMap.getLayer('qmaps-outlets-labels')) { glMap.addLayer({ id: 'qmaps-outlets-labels', type: 'symbol', source: 'qmaps-outlets-src', minzoom: 15.2, layout: { 'text-font': ['Noto Sans Regular'], 'text-field': ['get', 'labelText'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15.2, 9.5, 18, 11.5], 'text-line-height': 1.15, 'text-max-width': 12, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': '#0F172A', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2.0 } }); glMap.on('click', 'qmaps-outlets-labels', handleOutletClick); }
+      if (!glMap.getLayer('qmaps-outlets-labels')) { glMap.addLayer({ id: 'qmaps-outlets-labels', type: 'symbol', source: 'qmaps-outlets-src', minzoom: 15.2, layout: { 'text-font': ['Noto Sans Regular'], 'text-field': ['get', 'labelText'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15.2, 9.5, 18, 11.5], 'text-line-height': 1.15, 'text-max-width': 12, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': '#0F172A', 'text-halo-color': '#fff', 'text-halo-width': 2 } }); glMap.on('click', 'qmaps-outlets-labels', handleOutletClick); }
     }
+    if (!glMap.getSource('qmaps-player-veh-3d-src')) glMap.addSource('qmaps-player-veh-3d-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    if (!glMap.getLayer('qmaps-player-veh-3d-layer')) glMap.addLayer({ id: 'qmaps-player-veh-3d-layer', type: 'fill-extrusion', source: 'qmaps-player-veh-3d-src', minzoom: 13.0, layout: { visibility: vis }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 1 } });
   }
 
-  // 4. INISIALISASI PETA (BEBAS PUTAR 360° KAPAN SAJA)
-  window.initGojekMap = async function () {
+  window.initGojekMap = async () => {
     if (glMap) { await ensureSubModulesLoaded(); ensureFloatingMapButtons(); applyZoomScaleCssVars(); updateMarkersOcclusion(); setTimeout(() => glMap.resize(), 150); return; }
     const el = document.getElementById('gojekLiveMap'); if (!el) return;
     const [ok] = await Promise.all([ensureMapLibreLoaded(), ensureSubModulesLoaded()]);
-    if (!ok) { el.innerHTML = '<div style="padding:20px;text-align:center;color:#B91C1C;font-weight:700;">Gagal memuat MapLibre GL JS 3D.</div>'; return; }
+    if (!ok) { el.innerHTML = '<div style="padding:20px;text-align:center;color:#B91C1C;font-weight:700">Gagal memuat MapLibre GL JS 3D.</div>'; return; }
     const st = getAppState(); window.ensureQmapsIconStyles?.(); window.ensureQmapsWalkStyles?.(); window.ensureQmapsGameStyles?.();
-    const wh = window.QMAPS_WAREHOUSE_LOCATIONS || [{ lat: -3.410452, lng: 114.672050 }];
-    el.innerHTML = ''; el.style.transform = 'none';
-
-    glMap = new window.maplibregl.Map({
-      container: 'gojekLiveMap',
-      style: MAP_STYLES[activeStyleKey] || MAP_STYLES.default,
-      center: [st.lng ?? wh[0].lng, st.lat ?? wh[0].lat],
-      zoom: 16.5,
-      pitch: is3dNavActive ? 60 : 0,
-      bearing: st.heading || 0,
-      maxPitch: 84,
-      dragRotate: true,
-      touchPitch: true,
-      pitchWithRotate: true,
-      antialias: true
-    });
-    glMap.doubleClickZoom.disable();
-    glMap.dragRotate?.enable();
-    glMap.touchZoomRotate?.enableRotation();
-    glMap.touchPitch?.enable();
-    glMap.invalidateSize = () => glMap.resize();
-    glMap.flyToOriginal = glMap.flyTo.bind(glMap);
+    const wh = window.QMAPS_WAREHOUSE_LOCATIONS || [{ lat: -3.410452, lng: 114.67205 }]; el.innerHTML = ''; el.style.transform = 'none';
+    glMap = new window.maplibregl.Map({ container: 'gojekLiveMap', style: MAP_STYLES[activeStyleKey] || MAP_STYLES.default, center: [st.lng ?? wh[0].lng, st.lat ?? wh[0].lat], zoom: 16.5, pitch: is3dNavActive ? 60 : 0, bearing: st.heading || 0, maxPitch: 84, dragRotate: true, touchPitch: true, pitchWithRotate: true, antialias: true });
+    glMap.doubleClickZoom.disable(); glMap.dragRotate?.enable(); glMap.touchZoomRotate?.enableRotation(); glMap.touchPitch?.enable();
+    glMap.invalidateSize = () => glMap.resize(); glMap.flyToOriginal = glMap.flyTo.bind(glMap);
     glMap.flyTo = (ll, z) => Array.isArray(ll) ? glMap.flyToOriginal({ center: [ll[1], ll[0]], zoom: z || glMap.getZoom(), pitch: is3dNavActive ? 60 : 0, duration: 750 }) : glMap.flyToOriginal(ll);
-    window.gojekMap = glMap;
-
-    // Nonaktifkan context menu bawaan browser agar tahan klik kanan + geser terasa mulus untuk putar 360°
-    el.addEventListener('contextmenu', e => e.preventDefault());
-
+    window.gojekMap = glMap; el.addEventListener('contextmenu', e => e.preventDefault());
     glMap.on('click', () => { window.closeQmapsGhostMenu?.(); window.hideQmapsSetMenu?.(); });
     glMap.on('zoom', () => { applyZoomScaleCssVars(); updateMarkersOcclusion(); });
     glMap.on('rotate', () => { updateMarkersOcclusion(); window.refreshWalkAvatarSprite?.(); });
     glMap.on('pitch', () => { updateMarkersOcclusion(); window.updateQmapsSkyDome?.(document.getElementById('mapContainerBox'), glMap.getPitch()); });
     glMap.on('move', updateMarkersOcclusion);
-
-    // Kunci arah GPS dilepas saat user memutar/memiringkan peta secara manual (di dalam maupun di luar mobil)
     glMap.on('rotatestart', e => { if (e.originalEvent) isUserManualBearing = true; });
-    glMap.on('pitchstart',  e => { if (e.originalEvent) isUserManualBearing = true; });
+    glMap.on('pitchstart', e => { if (e.originalEvent) isUserManualBearing = true; });
     glMap.on('dragstart', () => { if (!window.__QMAPS_HELI_STATE__?.active && !isWalkActive()) isFollowDeviceMode = false; });
-
     glMap.on('moveend', () => { applyZoomScaleCssVars(); updateMarkersOcclusion(); clearTimeout(moveEndDebounceTimer); moveEndDebounceTimer = setTimeout(() => { if (glMap && glMap.getZoom() >= 13.8) refresh3DBuildingsViewportOnly(); }, 220); });
     glMap.on('load', async () => { await ensureSubModulesLoaded(); ensureFloatingMapButtons(); syncRadarControlsUI(); applyZoomScaleCssVars(); ensureDataLayers(); window.renderWarehouseMarkersOnMap(); window.renderSrPointsOnMap(); if (st.lat !== null && st.lng !== null) window.updateVehicleOnMap(st.lat, st.lng, st.heading || 0, false); updateMarkersOcclusion(); window.syncLiveMapCustomersFromCustDetail(); window.startRealDeviceGpsTracking(false, true); if (window.__QMAPS_GAME_ENABLED__) { window.ensureHeliQuickButton?.(); window.renderHelicopterMarker?.(); window.startKeyMonsterScheduler?.(); } else window.setQmapsGameModuleActive?.(false); setTimeout(() => glMap.resize(), 120); });
-    glMap.on('style.load', () => { ensureFloatingMapButtons(); syncRadarControlsUI(); applyZoomScaleCssVars(); ensureDataLayers(); window.renderOutletsOnMap(); window.renderWarehouseMarkersOnMap(); window.renderSrPointsOnMap(); updateMarkersOcclusion(); if (window.__QMAPS_GAME_ENABLED__) { window.ensureHeliQuickButton?.(); window.renderHelicopterMarker?.(); } });
+    glMap.on('style.load', () => { ensureFloatingMapButtons(); syncRadarControlsUI(); applyZoomScaleCssVars(); ensureDataLayers(); window.renderOutletsOnMap(); window.renderWarehouseMarkersOnMap(); window.renderSrPointsOnMap(); if (st.lat !== null && st.lng !== null) window.updateVehicleOnMap(st.lat, st.lng, st.heading || 0, false); updateMarkersOcclusion(); if (window.__QMAPS_GAME_ENABLED__) { window.ensureHeliQuickButton?.(); window.renderHelicopterMarker?.(); } });
     ensureFloatingMapButtons();
   };
 
-  // 5. GPS, VEHICLE, OUTLET, RUTE & PLAZA WH
-  window.startRealDeviceGpsTracking = function (rec = false, sil = false) {
+  window.startRealDeviceGpsTracking = (rec = false, sil = false) => {
     if (!navigator.geolocation) return; const st = getAppState(), busy = () => Boolean(window.__QMAPS_HELI_STATE__?.active) || isWalkActive();
     if (rec && !busy()) { isFollowDeviceMode = true; isUserManualBearing = false; }
     if (realGpsWatchId !== null) { navigator.geolocation.getCurrentPosition(p => { gpsDeniedNotified = false; st.lat = p.coords.latitude; st.lng = p.coords.longitude; if (p.coords.heading !== null && !isNaN(p.coords.heading)) st.heading = p.coords.heading; if (!isWalkActive()) window.updateVehicleOnMap(st.lat, st.lng, st.heading, !busy()); window.renderSrPointsOnMap(); }, () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }); return; }
@@ -367,49 +230,44 @@
   };
   window.startLiveGpsTracking = window.startRealDeviceGpsTracking;
 
+  // Mobil digambar sebagai 3D fill-extrusion di aspal; vehicleMarker hanya label + area klik
   window.updateVehicleOnMap = (lat, lng, hd = null, ctr = false) => {
     if (!glMap || lat === null || lng === null) return; const st = getAppState(); if (hd !== null && !isNaN(hd)) st.heading = hd;
     const reg = st.currentUser?.region || 'REG', pk = window.resolveSafeParkingCoord ? window.resolveSafeParkingCoord(lng, lat, st.currentUser?.nik || reg, 4) : { lng, lat };
-    const show = window.__QMAPS_ICONS_ENABLED__ && window.getGoRideMotor3DSvg, pos = String(st.currentUser?.position || '').trim().toUpperCase(), std = pos === 'SR-WS' || pos === 'SR-RT' || pos === 'SR-MO';
-    const svg = show ? (!std ? window.getPoliceCar3DSvg(48, 56) : (isUserVanUnit() ? window.getGoCarVan3DSvg(50, 58) : window.getGoRideMotor3DSvg(40, 48))) : '';
-    const html = show ? `<div class="qmaps-veh-node-dot" style="display:none;width:11px;height:11px;border-radius:999px;background:#EF4444;border:2px solid #fff;"></div><div class="qmaps-veh-svg-wrap qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;"><div class="qmaps-veh-label" style="margin-bottom:2px;font-size:9px;font-weight:900;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap;">${st.currentUser?.name || reg}</div><div>${svg}</div></div>` : `<div style="width:12px;height:12px;border-radius:999px;background:#0284C7;border:2px solid #fff;"></div>`;
+    const pos = String(st.currentUser?.position || '').trim().toUpperCase(), std = ['SR-WS', 'SR-RT', 'SR-MO'].includes(pos);
+    const carRot = (pk.isParked && pk.whCode === 'BJM') ? 90 : (st.heading || 0);
+    const show3d = window.__QMAPS_ICONS_ENABLED__ && typeof window.buildPlayerVehicle3DGeoJson === 'function';
+    if (show3d) {
+      if (!glMap.getSource('qmaps-player-veh-3d-src')) ensureDataLayers();
+      glMap.getSource('qmaps-player-veh-3d-src')?.setData(window.buildPlayerVehicle3DGeoJson(pk.lng, pk.lat, carRot, { isPolice: !std, isVan: isUserVanUnit(), baseZ: pk.isParked ? 0.78 : 0 }));
+    } else {
+      glMap.getSource('qmaps-player-veh-3d-src')?.setData({ type: 'FeatureCollection', features: [] });
+    }
+    const html = show3d
+      ? `<div class="qmaps-veh-node-dot" style="display:none;width:11px;height:11px;border-radius:999px;background:#0284C7;border:2px solid #fff"></div><div class="qmaps-veh-svg-wrap" style="display:flex;flex-direction:column;align-items:center;padding-top:16px"><div class="qmaps-veh-label" style="font:900 9px system-ui;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap;transform:translateY(-28px)">${st.currentUser?.name || reg}</div></div>`
+      : `<div style="width:12px;height:12px;border-radius:999px;background:#0284C7;border:2px solid #fff"></div>`;
     if (!vehicleMarker) {
-      vehicleEl = document.createElement('div'); vehicleEl.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;'; vehicleEl.innerHTML = html;
+      vehicleEl = document.createElement('div'); vehicleEl.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;min-width:34px;min-height:34px'; vehicleEl.innerHTML = html;
       vehicleEl.onclick = e => { e.stopPropagation(); window.showQmapsGhostMenu?.(vehicleEl, !isWalkActive() ? [{ label: '🚪 Keluar Mobil', onClick: () => window.toggleWalkMode?.(true) }] : [{ label: '🚗 Jalan & Masuk Mobil', onClick: () => window.commandWalkBackToCar?.() }]); };
       vehicleMarker = new window.maplibregl.Marker({ element: vehicleEl, anchor: 'bottom' }).setLngLat([pk.lng, pk.lat]).addTo(glMap);
     } else { vehicleEl.innerHTML = html; vehicleMarker.setLngLat([pk.lng, pk.lat]); }
-
-    // Tetap center ke mobil, tapi JANGAN paksa bearing/pitch kembali jika user sedang memutar 360° manual
-    if (ctr && isFollowDeviceMode && !window.__QMAPS_HELI_STATE__?.active && !isWalkActive()) {
-      const easeOpts = { center: [lng, lat], duration: 600 };
-      if (!isUserManualBearing) {
-        easeOpts.bearing = is3dNavActive ? (st.heading || 0) : 0;
-        easeOpts.pitch = is3dNavActive ? 60 : 0;
-      }
-      glMap.easeTo(easeOpts);
-    }
+    if (ctr && isFollowDeviceMode && !window.__QMAPS_HELI_STATE__?.active && !isWalkActive()) { const opts = { center: [lng, lat], duration: 600 }; if (!isUserManualBearing) { opts.bearing = is3dNavActive ? (st.heading || 0) : 0; opts.pitch = is3dNavActive ? 60 : 0; } glMap.easeTo(opts); }
     updateMarkersOcclusion();
   };
 
-  window.renderOutletsOnMap = () => { if (!glMap) return; ensureDataLayers(); if (window.buildOutletsPointGeoJson) glMap.getSource('qmaps-outlets-src')?.setData(window.buildOutletsPointGeoJson(getAppState().outlets || [], currentOutletSubFilter)); refresh3DBuildingsViewportOnly(); };
+  window.renderOutletsOnMap = () => { if (!glMap) return; ensureDataLayers(); window.buildOutletsPointGeoJson && glMap.getSource('qmaps-outlets-src')?.setData(window.buildOutletsPointGeoJson(getAppState().outlets || [], currentOutletSubFilter)); refresh3DBuildingsViewportOnly(); };
   window.clearRouteLayers = () => glMap?.getSource('qmaps-route-src')?.setData({ type: 'FeatureCollection', features: [] });
   window.drawRouteToTargetOutlet = async (ula, uln) => { const st = getAppState(); if (!glMap || !st.selectedTargetOutletId) { window.clearRouteLayers(); return; } const t = (st.outlets || []).find(o => String(o.id) === String(st.selectedTargetOutletId)); if (!t || t.lat === null || t.lng === null || isFetchingRoute) return; isFetchingRoute = true; try { const d = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${uln},${ula};${t.lng},${t.lat}?overview=full&geometries=geojson`)).json(); if (d.code === 'Ok' && d.routes?.[0]) glMap.getSource('qmaps-route-src')?.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[uln, ula], ...d.routes[0].geometry.coordinates, [t.lng, t.lat]] } }] }); } catch (_) {} finally { isFetchingRoute = false; } };
   window.goToSelectedOutlet = id => { const st = getAppState(), t = (st.outlets || []).find(o => String(o.id) === String(id)); if (!t || t.lat === null || t.lng === null) return; st.selectedTargetOutletId = String(t.id); if (window.__QMAPS_HELI_STATE__?.active) window.toggleHelicopterPilotMode?.(false); if (isWalkActive()) window.toggleWalkMode?.(false); isFollowDeviceMode = is3dNavActive = true; isUserManualBearing = false; window.renderOutletsOnMap(); if (st.lat !== null && st.lng !== null) { window.drawRouteToTargetOutlet(st.lat, st.lng); window.setMap3DNavigationTilt(true); glMap.easeTo({ center: [st.lng, st.lat], zoom: 17.5, pitch: 62, bearing: window.calcBearingDegrees(st.lat, st.lng, t.lat, t.lng), duration: 850 }); } };
   window.focusOutletOnMap = window.goToSelectedOutlet;
-
   window.renderWarehouseMarkersOnMap = () => {
     window.ensureQmapsIconStyles?.(); whMarkers.forEach(m => m.remove()); whMarkers = []; if (!glMap || !window.getWhPlazaCrewSvg) return;
-    (window.QMAPS_WAREHOUSE_LOCATIONS || []).forEach(wh => {
-      const el = document.createElement('div'); el.style.display = window.__QMAPS_ICONS_ENABLED__ ? '' : 'none';
-      el.innerHTML = `<div class="qmaps-wh-staff-detail qmaps-crew-scalable">${window.getWhPlazaCrewSvg()}</div>`;
-      whMarkers.push(new window.maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([wh.faceEast ? wh.lng + 0.00030 : wh.lng, wh.faceEast ? wh.lat - 0.00011 : wh.lat - 0.000165]).addTo(glMap));
-    });
+    window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => { const el = document.createElement('div'); el.style.display = window.__QMAPS_ICONS_ENABLED__ ? '' : 'none'; el.innerHTML = `<div class="qmaps-wh-staff-detail qmaps-crew-scalable">${window.getWhPlazaCrewSvg()}</div>`; whMarkers.push(new window.maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([wh.faceEast ? wh.lng + 0.0003 : wh.lng, wh.faceEast ? wh.lat - 0.00011 : wh.lat - 0.000165]).addTo(glMap)); });
     applyZoomScaleCssVars(); updateMarkersOcclusion();
   };
 
-  // 6. PEER SR, AVATAR 3D SYNC, RADAR & UI CONTROLS
   const parseLL = u => { const la = Number(u?.lat ?? u?.latitude), ln = Number(u?.lng ?? u?.longitude); if (!isNaN(la) && !isNaN(ln) && (la || ln)) return { lat: la, lng: ln }; const m = String(u?.login_location || u?.loginLocation || '').match(/(-?\d+\.\d+)\s*[,;\s]\s*(-?\d+\.\d+)/); return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null; };
-  window.isUserActiveToday = u => { const d = String(u?.loginDate || '').trim(); if (!d || d === '-' || d.toLowerCase().includes('belum')) return false; const n = new Date(), dd = String(n.getDate()).padStart(2, '0'), mm = String(n.getMonth() + 1).padStart(2, '0'), yy = n.getFullYear(); return d.includes(`${dd}/${mm}/${yy}`) || d.includes(`${yy}-${mm}-${dd}`); };
+  window.isUserActiveToday = u => { const d = String(u?.loginDate || '').trim(); if (!d || d === '-' || /belum/i.test(d)) return false; const n = new Date(), dd = String(n.getDate()).padStart(2, '0'), mm = String(n.getMonth() + 1).padStart(2, '0'), yy = n.getFullYear(); return d.includes(`${dd}/${mm}/${yy}`) || d.includes(`${yy}-${mm}-${dd}`); };
   window.updateUserStatusListSummary = () => { const u = Array.isArray(getAppState().srPoints) ? getAppState().srPoints : [], a = u.filter(window.isUserActiveToday).length; if (typeof setSafeText === 'function') { setSafeText('drawerUserActiveBadge', a); setSafeText('drawerUserNonActiveBadge', u.length - a); setSafeText('rosterCountAll', u.length); setSafeText('rosterCountAct', a); setSafeText('rosterCountNon', u.length - a); } };
   window.syncLiveActiveUsersFromServer = async () => { const st = getAppState(); if (!st.currentUser) return; try { const r = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`); if (!r.ok) return; const rows = (await r.json())?.users || []; if (!rows.length) return; st.srPoints = rows.map(u => { const c = parseLL(u); return { nik: String(u.nik || '').trim(), name: u.name_sr || u.name || u.region || '-', position: u.position || '', region: u.region || '-', wh: u.wh || '-', unit: u.unit || 'MOTOR', loginDate: String(u.login_date || '').trim() || '-', lat: c?.lat ?? null, lng: c?.lng ?? null }; }); window.updateUserStatusListSummary(); window.renderSrPointsOnMap(); } catch (_) {} };
   setInterval(() => { if (getAppState().currentUser && isLiveMapVisible()) window.syncLiveActiveUsersFromServer(); }, 25000);
@@ -417,8 +275,7 @@
   window.renderSrPointsOnMap = () => {
     srMarkers.forEach(m => m.remove()); srMarkers = []; if (!glMap) return;
     const st = getAppState(), myNik = String(st.currentUser?.nik || '').trim(), hasGps = st.lat !== null && st.lng !== null && !isNaN(st.lat) && !isNaN(st.lng);
-    const useRad = hasGps && radarDetectionRadiusMeters < 9999999, show3d = window.__QMAPS_ICONS_ENABLED__ && window.getGoRideMotor3DSvg, hasR3D = Boolean(window.robloxAvatarCtrl?.addOrUpdateAgent);
-    const nextNiks = new Set(), next3d = new Set(); let beep = false, slot = 0;
+    const useRad = hasGps && radarDetectionRadiusMeters < 9999999, show3d = window.__QMAPS_ICONS_ENABLED__ && window.getGoRideMotor3DSvg, hasR3D = Boolean(window.robloxAvatarCtrl?.addOrUpdateAgent), nextNiks = new Set(), next3d = new Set(); let beep = false, slot = 0;
     if (hasR3D && hasGps && window.__QMAPS_ICONS_ENABLED__) { const myId = myNik || 'USER-AKTIF', pk = window.resolveSafeParkingCoord ? window.resolveSafeParkingCoord(st.lng, st.lat, myId, 4) : { lng: st.lng, lat: st.lat }; next3d.add(myId); window.robloxAvatarCtrl.addOrUpdateAgent({ id: myId, name: st.currentUser?.name || 'SAYA', jacketColor: '#0284C7', lngLat: [pk.lng, pk.lat], heading: st.heading || 0 }); }
     (st.srPoints || []).forEach(sr => {
       const nk = String(sr.nik || '').trim(); if (sr.lat === null || sr.lng === null || nk === myNik) return;
@@ -428,12 +285,11 @@
       const pk = window.resolveSafeParkingCoord ? window.resolveSafeParkingCoord(sr.lng, sr.lat, nk || sr.name, slot++) : { lng: sr.lng, lat: sr.lat };
       if (hasR3D && window.__QMAPS_ICONS_ENABLED__) { const aid = nk || `SR-${sr.name}`; next3d.add(aid); window.robloxAvatarCtrl.addOrUpdateAgent({ id: aid, name: `${sr.region} • ${sr.name}`, jacketColor: getAvatarJacketColor(sr, false, act), lngLat: [pk.lng, pk.lat] }); }
       const dot = act ? '#10B981' : '#EF4444', el = document.createElement('div');
-      el.innerHTML = (hasR3D && window.__QMAPS_ICONS_ENABLED__) ? `<span class="qmaps-sr-label" style="font-size:8.5px;font-weight:900;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap;pointer-events:none;">${sr.region} • ${sr.name}</span>` : (show3d ? `<div class="qmaps-sr-node-dot" style="display:none;width:9px;height:9px;border-radius:999px;background:${dot};border:1.5px solid #fff;"></div><div class="qmaps-sr-svg-wrap qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;"><span class="qmaps-sr-label" style="font-size:8.5px;font-weight:900;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap;">${sr.region} • ${sr.name}</span>${!isFieldStaffPosition(sr.position) ? window.getPoliceCar3DSvg(34, 40) : (act ? (String(sr.unit || '').toUpperCase().includes('VAN') ? window.getGoCarVan3DSvg(34, 40) : window.getGoRideMotor3DSvg(30, 36)) : (String(sr.unit || '').toUpperCase().includes('VAN') ? window.getRedVan3DSvg(32, 38) : window.getRedMotor3DSvg(28, 34)))}</div>` : `<div style="width:9px;height:9px;border-radius:999px;background:${dot};border:1.5px solid #fff;"></div>`);
+      el.innerHTML = (hasR3D && window.__QMAPS_ICONS_ENABLED__) ? `<span class="qmaps-sr-label" style="font:900 8.5px system-ui;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap;pointer-events:none">${sr.region} • ${sr.name}</span>` : (show3d ? `<div class="qmaps-sr-node-dot" style="display:none;width:9px;height:9px;border-radius:999px;background:${dot};border:1.5px solid #fff"></div><div class="qmaps-sr-svg-wrap qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center"><span class="qmaps-sr-label" style="font:900 8.5px system-ui;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap">${sr.region} • ${sr.name}</span>${!isFieldStaffPosition(sr.position) ? window.getPoliceCar3DSvg(34, 40) : (act ? (/VAN/i.test(sr.unit || '') ? window.getGoCarVan3DSvg(34, 40) : window.getGoRideMotor3DSvg(30, 36)) : (/VAN/i.test(sr.unit || '') ? window.getRedVan3DSvg(32, 38) : window.getRedMotor3DSvg(28, 34)))}</div>` : `<div style="width:9px;height:9px;border-radius:999px;background:${dot};border:1.5px solid #fff"></div>`);
       srMarkers.push(new window.maplibregl.Marker({ element: el, anchor: 'bottom', offset: (hasR3D && window.__QMAPS_ICONS_ENABLED__) ? [0, -34] : [0, 0] }).setLngLat([pk.lng, pk.lat]).addTo(glMap));
     });
     if (hasR3D) { active3dAgentIds.forEach(o => { if (!next3d.has(o)) window.robloxAvatarCtrl.removeAgent(o); }); active3dAgentIds.clear(); next3d.forEach(i => active3dAgentIds.add(i)); }
-    radarInRangeNiks = nextNiks; if (beep && isLiveMapVisible() && !radarDetectorMuted) playRadarBeepSound(false);
-    applyZoomScaleCssVars(); updateMarkersOcclusion();
+    radarInRangeNiks = nextNiks; if (beep && isLiveMapVisible() && !radarDetectorMuted) playRadarBeepSound(false); applyZoomScaleCssVars(); updateMarkersOcclusion();
   };
 
   window.toggleMapLayerPicker = () => { document.getElementById('radarRadiusMenu')?.classList.add('hidden'); window.hideQmapsSetMenu(); document.getElementById('mapLayerPickerBar')?.classList.toggle('hidden'); };
@@ -449,7 +305,6 @@
   window.setOutletSubDrawerFilter = m => { currentOutletSubFilter = m; window.renderOutletSubDrawerList(); window.renderOutletsOnMap(); };
   window.setUserRosterFilter = m => { currentRosterFilter = m; window.renderSrPointsOnMap(); };
   window.renderOutletSubDrawerList = () => { const c = document.getElementById('outletSubDrawerCardsContainer'); if (!c) return; const q = (document.getElementById('subDrawerOutletSearchInput')?.value || '').trim().toLowerCase(); c.innerHTML = (getAppState().outlets || []).filter(o => { const k = String(o.kppStatus || '').trim().toUpperCase() === 'KPP'; return (currentOutletSubFilter !== 'KPP' || k) && (currentOutletSubFilter !== 'NON_KPP' || !k) && (!q || String(o.id || '').toLowerCase().includes(q) || String(o.name || '').toLowerCase().includes(q)); }).slice(0, 80).map(o => `<div onclick="goToSelectedOutlet('${String(o.id).replace(/'/g, "\\'")}')" class="px-2 py-1.5 rounded-lg bg-slate-950/40 hover:bg-slate-950/65 border border-white/15 cursor-pointer"><div class="text-[8.5px] text-amber-200 truncate">${o.id}</div><div class="text-[9px] text-white truncate">${o.name}</div><div class="text-[7.5px] text-sky-300 truncate">${o.reg} • ${o.category}</div></div>`).join(''); };
-
   window.syncLiveMapCustomersFromCustDetail = async () => {
     if (window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute') return;
     try {

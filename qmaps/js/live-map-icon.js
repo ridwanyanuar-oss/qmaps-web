@@ -6,8 +6,10 @@
   window.__QMAPS_ICONS_LOADED__ = true;
   window.QMAPS_WAREHOUSE_LOCATIONS = [
     { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672050, faceEast: true,  floors: 3, hw: 0.00014, hh: 0.00012 },
-    { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.977721, faceEast: false, floors: 1, hw: 0.00024, hh: 0.00018 },
-    { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384557, faceEast: false, floors: 2, hw: 0.00017, hh: 0.00014 }
+    // Digeser sedikit ke timur agar bersih dari Jalan Pelajau Indah
+    { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.978020, faceEast: false, floors: 1, hw: 0.00022, hh: 0.00019 },
+    // Digeser sedikit ke barat agar bersih dari Jalan Surapati
+    { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384330, faceEast: false, floors: 2, hw: 0.00016, hh: 0.00013 }
   ];
   const WH_HALF_W = 0.00014, WH_HALF_H = 0.00012, LOT_WEST = 0.00020, LOT_EAST = 0.00034, LOT_NS = 0.00022;
   window.QMAPS_WH_HALF_W = WH_HALF_W; window.QMAPS_WH_HALF_H = WH_HALF_H;
@@ -266,17 +268,15 @@
     for (const wh of window.QMAPS_WAREHOUSE_LOCATIONS) {
       const inLot = wh.faceEast
         ? (lng >= wh.lng - LOT_WEST && lng <= wh.lng + LOT_EAST + 0.00020 && Math.abs(lat - wh.lat) <= LOT_NS + 0.00010)
-        : (Math.abs(lng - wh.lng) < (wh.code === 'HLS' ? 0.00038 : 0.00034) && Math.abs(lat - wh.lat) < (wh.code === 'HLS' ? 0.00046 : 0.00038));
+        : (Math.abs(lng - wh.lng) < (wh.code === 'HLS' ? 0.00032 : 0.00030) && Math.abs(lat - wh.lat) < (wh.code === 'HLS' ? 0.00042 : 0.00036));
       if (!inLot) continue; let h = 0; for (let k = 0; k < String(seed).length; k++) h = ((h << 5) - h) + String(seed).charCodeAt(k);
       const i = slot >= 0 ? slot : (Math.abs(h) % 5);
       if (wh.faceEast) return { lng: wh.lng + 0.00022, lat: wh.lat + [-0.00014, -0.00007, 0, 0.00007, 0.00014][i], isParked: true, whCode: wh.code };
-      const py = wh.code === 'HLS' ? lat_hls_park(wh.lat) : (wh.lat - 0.00027);
-      const xs = wh.code === 'HLS' ? [-0.00022, -0.00011, 0, 0.00011, 0.00022] : [-0.00018, -0.00009, 0, 0.00009, 0.00018];
-      return { lng: wh.lng + xs[i], lat: py, isParked: true, whCode: wh.code };
+      if (wh.code === 'BTL') return { lng: wh.lng + [0.00002, 0.00008, 0.00014, 0.00008, 0.00002][i], lat: wh.lat - [0.00010, 0.00015, 0.00015, 0.00020, 0.00020][i], isParked: true, whCode: 'BTL' };
+      return { lng: wh.lng + [-0.00018, -0.00009, 0, 0.00009, 0.00018][i], lat: wh.lat - 0.00028, isParked: true, whCode: 'HLS' };
     }
     return { lng, lat, isParked: false, whCode: null };
   };
-  const lat_hls_park = (lat) => lat - 0.00030;
 
   window.resolveNonOverlappingCoord = (lng, lat, seed, occ) => {
     const whs = window.QMAPS_WAREHOUSE_LOCATIONS, hps = window.QMAPS_HELIPAD_LOCATIONS || [];
@@ -301,19 +301,22 @@
     return { isKpp: k, isTarget: false, dot: '#EF4444', wall: '#fff', roof1: '#991B1B', roof2: '#DC2626', roof3: '#F87171', wallH: 7 };
   };
 
-  // Helper membuat pagar tembok keliling dengan gerbang selatan (untuk BTL & HLS)
-  function addSouthFenceWalls(add, lng, lat, lw, ln, ls, p, ft = 0.000010, gh = 0.000080, wallH = 3.2, capH = 4.0) {
+  // Helper pagar tembok keliling dengan gerbang selatan (untuk HLS)
+  function addSouthFenceWalls(add, lng, lat, lw, ln, ls, p, ft = 0.000010, gh = 0.000075, wallH = 3.2, capH = 4.0) {
     const my = lat + (ln - ls) / 2, hh = (ln + ls) / 2, wingW = (lw - gh) / 2;
     add(lng, lat + ln, lw, ft, '#CBD5E1', 0.45, wallH, p); add(lng, lat + ln, lw, ft, '#1E293B', wallH, capH, p);
     add(lng - lw, my, ft, hh, '#CBD5E1', 0.45, wallH, p);  add(lng - lw, my, ft, hh, '#1E293B', wallH, capH, p);
     add(lng + lw, my, ft, hh, '#CBD5E1', 0.45, wallH, p);  add(lng + lw, my, ft, hh, '#1E293B', wallH, capH, p);
     add(lng - gh - wingW, lat - ls, wingW, ft, '#CBD5E1', 0.45, wallH, p); add(lng - gh - wingW, lat - ls, wingW, ft, '#1E293B', wallH, capH, p);
     add(lng + gh + wingW, lat - ls, wingW, ft, '#CBD5E1', 0.45, wallH, p); add(lng + gh + wingW, lat - ls, wingW, ft, '#1E293B', wallH, capH, p);
-    add(lng - gh, lat - ls, 0.000018, 0.000018, '#0F172A', 0.45, capH + 1.2, p);
-    add(lng + gh, lat - ls, 0.000018, 0.000018, '#0F172A', 0.45, capH + 1.2, p);
+    add(lng - gh, lat - ls, 0.000016, 0.000016, '#0F172A', 0.45, capH + 1.1, p);
+    add(lng + gh, lat - ls, 0.000016, 0.000016, '#0F172A', 0.45, capH + 1.1, p);
   }
 
-  // Bangunan 3D Custom per Cabang: BJM (3 Lt, hadap Timur) | BTL (1 Lt luas + pagar keliling) | HLS (2 Lt + parkiran luas + pagar tembok keliling)
+  // Bangunan 3D Custom per Cabang:
+  // - BJM: 3 lantai menghadap timur + pagar keliling
+  // - BTL: 1 lantai, 2 rumah berdempet bentuk L (1 pintu ke belakang/utara, 1 pintu ke Jl. Pelajau Indah/barat), 1 pagar keliling, gerbang keluar parkir arah Toko Jumini lalu belok kanan ke Jl. Pelajau Indah (tidak memotong Jl. Pelajau Indah)
+  // - HLS: 2 lantai + parkiran luas + pagar tembok keliling (tidak memotong Jl. Surapati)
   window.buildWh3DBuildingsGeoJson = () => {
     const f = [], rp = window.qmapsRectPoly, add = (x, y, hw, hh, color, base, height, p) => f.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(x, y, hw, hh) }, properties: { ...p, color, base, height } });
     window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
@@ -333,32 +336,55 @@
         add(lng, lat, WH_HALF_W, WH_HALF_H, '#38BDF8', 18, 20.5, p); add(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001, '#E2E8F0', 20.5, 28, p);
         add(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p); add(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
       } else if (code === 'BTL') {
-        // BTL WH: 1 lantai LUAS + pagar keliling
-        const lw = 0.00034, ln = 0.00025, ls = 0.00036, bw = wh.hw, bh = wh.hh;
-        add(lng, lat + (ln - ls) / 2, lw, (ln + ls) / 2, '#E2E8F0', 0, 0.45, p);
-        add(lng, lat - 0.00027, 0.00028, 0.000075, '#475569', 0.45, 0.65, p);
-        [-0.00020,-0.00010,0,0.00010,0.00020].forEach(dx => add(lng + dx, lat - 0.00027, 0.000005, 0.000062, '#fff', 0.65, 0.78, p));
-        addSouthFenceWalls(add, lng, lat, lw, ln, ls, p, 0.000010, 0.000080, 2.8, 3.5);
-        add(lng, lat, bw, bh, '#F8FAFC', 0.65, 8.2, p);
-        add(lng, lat, bw + 0.000008, bh + 0.000008, '#0284C7', 8.2, 10.2, p);
-        add(lng, lat, bw, bh, '#0F172A', 10.2, 11.4, p);
-        add(lng, lat - bh - 0.000008, 0.000058, 0.000009, '#0284C7', 0.65, 5.8, p);
-        add(lng, lat - bh - 0.000020, 0.000070, 0.000018, '#0F172A', 5.8, 6.6, p);
+        // BTL WH: 1 lantai, 2 rumah berdempet bentuk L, 1 pagar keliling, bersih dari Jl. Pelajau Indah (barat)
+        const lw = 0.00023, ln = 0.00021, ls = 0.00026, ft = 0.000010, wallH = 2.8, capH = 3.6;
+        const my = lat + (ln - ls) / 2, hhLot = (ln + ls) / 2;
+        // Lantai halaman & area parkir di sudut tenggara (dalam huruf L)
+        add(lng, my, lw, hhLot, '#E2E8F0', 0, 0.45, p);
+        add(lng + 0.000075, lat - 0.00011, 0.000135, 0.000125, '#475569', 0.45, 0.65, p);
+        [-0.00005, 0.00005, 0.00015].forEach(dx => add(lng + dx, lat - 0.00011, 0.000004, 0.000095, '#fff', 0.65, 0.78, p));
+        // 1 Pagar keliling menyatu; gerbang keluar di sisi selatan-timur (menghadap Toko Jumini lalu belok kanan ke Jl. Pelajau Indah)
+        add(lng, lat + ln, lw, ft, '#CBD5E1', 0.45, wallH, p); add(lng, lat + ln, lw, ft, '#1E293B', wallH, capH, p);
+        add(lng - lw, my, ft, hhLot, '#CBD5E1', 0.45, wallH, p); add(lng - lw, my, ft, hhLot, '#1E293B', wallH, capH, p);
+        add(lng + lw, my, ft, hhLot, '#CBD5E1', 0.45, wallH, p); add(lng + lw, my, ft, hhLot, '#1E293B', wallH, capH, p);
+        // Pagar selatan terbelah untuk gerbang keluar di x = lng + 0.00008 (gap lebar 0.00012)
+        const gateX = lng + 0.00008, gHalf = 0.000060;
+        const leftEnd = gateX - gHalf, rightStart = gateX + gHalf;
+        const leftMid = (lng - lw + leftEnd) / 2, leftHalf = (leftEnd - (lng - lw)) / 2;
+        const rightMid = (rightStart + lng + lw) / 2, rightHalf = ((lng + lw) - rightStart) / 2;
+        add(leftMid, lat - ls, leftHalf, ft, '#CBD5E1', 0.45, wallH, p); add(leftMid, lat - ls, leftHalf, ft, '#1E293B', wallH, capH, p);
+        add(rightMid, lat - ls, rightHalf, ft, '#CBD5E1', 0.45, wallH, p); add(rightMid, lat - ls, rightHalf, ft, '#1E293B', wallH, capH, p);
+        add(leftEnd, lat - ls, 0.000015, 0.000015, '#0F172A', 0.45, capH + 1.1, p);
+        add(rightStart, lat - ls, 0.000015, 0.000015, '#0F172A', 0.45, capH + 1.1, p);
+        // Rumah 1 (Utara, memanjang Barat-Timur) — 1 lantai, pintu menghadap BELAKANG (Utara)
+        const r1x = lng, r1y = lat + 0.000085, r1w = 0.00018, r1h = 0.000068;
+        add(r1x, r1y, r1w, r1h, '#F8FAFC', 0.65, 7.2, p);
+        add(r1x, r1y, r1w + 0.000007, r1h + 0.000007, '#0284C7', 7.2, 8.8, p);
+        add(r1x, r1y, r1w, r1h, '#0F172A', 8.8, 9.8, p);
+        add(r1x, r1y + r1h + 0.000006, 0.000042, 0.000008, '#0284C7', 0.65, 5.2, p);
+        add(r1x, r1y + r1h + 0.000016, 0.000050, 0.000014, '#0F172A', 5.2, 6.0, p);
+        // Rumah 2 (Barat-Selatan, berdempet membentuk huruf L) — 1 lantai, pintu menghadap JALAN PELAJAU INDAH (Barat)
+        const r2x = lng - 0.000112, r2y = lat - 0.000075, r2w = 0.000068, r2h = 0.000098;
+        add(r2x, r2y, r2w, r2h, '#F1F5F9', 0.65, 7.2, p);
+        add(r2x, r2y, r2w + 0.000007, r2h + 0.000007, '#38BDF8', 7.2, 8.8, p);
+        add(r2x, r2y, r2w, r2h, '#0F172A', 8.8, 9.8, p);
+        add(r2x - r2w - 0.000006, r2y, 0.000008, 0.000040, '#0284C7', 0.65, 5.2, p);
+        add(r2x - r2w - 0.000016, r2y, 0.000014, 0.000048, '#0F172A', 5.2, 6.0, p);
       } else {
-        // HLS WH: 2 lantai + parkiran LUAS + pagar tembok keliling
-        const lw = 0.00037, ln = 0.00023, ls = 0.00044, bw = wh.hw, bh = wh.hh;
+        // HLS WH: 2 lantai + parkiran luas + pagar tembok keliling, bersih dari Jl. Surapati (timur)
+        const lw = 0.00024, ln = 0.00018, ls = 0.00037, bw = wh.hw, bh = wh.hh;
         add(lng, lat + (ln - ls) / 2, lw, (ln + ls) / 2, '#E2E8F0', 0, 0.45, p);
-        add(lng, lat - 0.00029, 0.00032, 0.00012, '#475569', 0.45, 0.65, p);
-        [-0.00024,-0.00016,-0.00008,0,0.00008,0.00016,0.00024].forEach(dx => add(lng + dx, lat - 0.00029, 0.000005, 0.000098, '#fff', 0.65, 0.78, p));
-        addSouthFenceWalls(add, lng, lat, lw, ln, ls, p, 0.000013, 0.000085, 3.6, 4.5);
+        add(lng, lat - 0.00025, 0.00020, 0.000095, '#475569', 0.45, 0.65, p);
+        [-0.00015, -0.000075, 0, 0.000075, 0.00015].forEach(dx => add(lng + dx, lat - 0.00025, 0.000004, 0.000078, '#fff', 0.65, 0.78, p));
+        addSouthFenceWalls(add, lng, lat, lw, ln, ls, p, 0.000011, 0.000070, 3.4, 4.3);
         add(lng, lat, bw, bh, '#F8FAFC', 0.65, 8.2, p);
         add(lng, lat, bw + 0.000006, bh + 0.000006, '#0284C7', 8.2, 10.6, p);
         add(lng, lat, bw - 0.000005, bh - 0.000005, '#F1F5F9', 10.6, 18.2, p);
         add(lng, lat, bw + 0.000005, bh + 0.000005, '#38BDF8', 18.2, 20.6, p);
         add(lng, lat, bw, bh, '#0F172A', 20.6, 22.4, p);
-        add(lng, lat, 0.000050, 0.000044, '#334155', 22.4, 25.5, p);
-        add(lng, lat - bh - 0.000008, 0.000048, 0.000009, '#0284C7', 0.65, 5.8, p);
-        add(lng, lat - bh - 0.000018, 0.000058, 0.000016, '#0F172A', 5.8, 6.6, p);
+        add(lng, lat, 0.000048, 0.000042, '#334155', 22.4, 25.5, p);
+        add(lng, lat - bh - 0.000008, 0.000046, 0.000009, '#0284C7', 0.65, 5.8, p);
+        add(lng, lat - bh - 0.000018, 0.000056, 0.000016, '#0F172A', 5.8, 6.6, p);
       }
     });
     return { type: 'FeatureCollection', features: f };

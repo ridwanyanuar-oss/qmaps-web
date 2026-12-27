@@ -61,7 +61,7 @@
   let dbAllRows = [];
   let dbFilteredRows = [];
   let dbHasQueried = false;
-  const DB_BATCH_LIMIT = 5000;
+  const DB_BATCH_LIMIT = 10000;
   let dbVisibleLimit = DB_BATCH_LIMIT;
   const DB_ROW_HEIGHT = 23;
 
@@ -167,7 +167,7 @@
           <input type="file" id="dbUploadExcelInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleCustDetailExcelUpload(this)" />
           <button type="button" onclick="document.getElementById('dbUploadExcelInput').click()"
             class="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
-            Upload Excel
+            Upload
           </button>
           <button type="button" onclick="exportCustomerDatabaseCsv()"
             class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
@@ -199,7 +199,7 @@
           <span id="dbShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
         </div>
         <div class="flex items-center gap-2 ml-auto">
-          <span class="text-[10px] font-semibold text-blue-700">※ Data is retrieved upto 5,000 rows. Click "Add Inquiry" if total count is more than 5,000 rows.</span>
+          <span class="text-[10px] font-semibold text-blue-700">※ Data is retrieved upto 10,000 rows. Click "Add Inquiry" if total count is more than 10,000 rows.</span>
           <button type="button" id="dbAddInquiryBtn" disabled onclick="loadMoreCustomerDatabase()" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed transition-colors shrink-0">Additional Inquiry</button>
         </div>
       </div>
@@ -306,7 +306,7 @@
 
     const prevLoaded = dbVisibleLimit;
     const targetLimit = Math.min(total, dbVisibleLimit + DB_BATCH_LIMIT);
-    const STEP_CHUNK = 1000;
+    const STEP_CHUNK = 2000;
 
     setDbInquiryState(true);
     updateDbLoadingProgress(prevLoaded, targetLimit, 'Memuat Baris Tambahan...');
@@ -384,7 +384,7 @@
 
     const tbody = document.getElementById('customerDatabaseTableBody');
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data dari <b>qmaps-server</b> (atau <b>Upload Excel</b> untuk mengunggah Cust_Detail.xlsx)...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data dari <b>qmaps-server</b> (atau <b>Upload</b> untuk mengunggah Cust_Detail.xlsx)...</td></tr>`;
     }
   };
 
@@ -417,9 +417,9 @@
 
       if (typeof showToast === 'function') {
         if (totalCount === 0) {
-          showToast('Data cust_detail di qmaps-server masih kosong. Klik "Upload Excel" untuk mengunggah Cust_Detail.xlsx.', 'info');
+          showToast('Data cust_detail di qmaps-server masih kosong. Klik "Upload" untuk mengunggah Cust_Detail.xlsx.', 'info');
         } else if (totalCount > targetBatch) {
-          showToast(`Menampilkan ${targetBatch.toLocaleString('id-ID')} dari ${totalCount.toLocaleString('id-ID')} baris. Klik "Additional Inquiry" untuk menarik 5.000 baris berikutnya.`, 'info');
+          showToast(`Menampilkan ${targetBatch.toLocaleString('id-ID')} dari ${totalCount.toLocaleString('id-ID')} baris. Klik "Additional Inquiry" untuk menarik 10.000 baris berikutnya.`, 'info');
         } else {
           showToast(`Total ${totalCount.toLocaleString('id-ID')} baris customer berhasil ditampilkan.`, 'success');
         }
@@ -432,7 +432,7 @@
   };
 
   // =========================================================================
-  // UPLOAD EXCEL (Cust_Detail.xlsx) LANGSUNG KE qmaps-server (/api/sync/cust_detail)
+  // UPLOAD (Cust_Detail.xlsx) LANGSUNG KE qmaps-server (/api/sync/cust_detail)
   // =========================================================================
   async function ensureXlsxLoaded() {
     if (typeof XLSX !== 'undefined') return true;
@@ -495,7 +495,7 @@
       await window.runCustomerDatabaseInquiry();
     } catch (err) {
       console.error('[CUST DETAIL UPLOAD]', err);
-      if (typeof showToast === 'function') showToast('Gagal upload Excel: ' + err.message, 'error');
+      if (typeof showToast === 'function') showToast('Gagal upload: ' + err.message, 'error');
     } finally {
       setDbInquiryState(false);
     }

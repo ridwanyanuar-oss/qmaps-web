@@ -41,7 +41,7 @@
 
     aiScriptLoadingPromise = new Promise((resolve) => {
       const s = document.createElement('script');
-      s.src = 'js/gis-ai-cluster.js?v=202612270759';
+      s.src = 'js/gis-ai-cluster.js?v=202612270731';
       s.async = true;
       s.onload = () => resolve(true);
       s.onerror = () => {
@@ -292,6 +292,13 @@
     const panel = document.getElementById('qgisLayerStylingPanel');
     if (!panel) return;
 
+    const titleSpan = document.getElementById('qgisLayerPanelTitle');
+    if (titleSpan) {
+      const hLen = core().getInquiryHeaders ? core().getInquiryHeaders().length : 16;
+      const pName = window.__RR_ACTIVE_PROJECT_NAME__ || 'Reroute_Project';
+      titleSpan.innerHTML = `<span class="text-sky-600 mr-1">⁙</span>${pName} (${hLen} Kolom)`;
+    }
+
     const bounds = getPortalBoundsRect();
     const maxAvailW = Math.max(240, bounds.right - bounds.left);
     const maxAvailH = Math.max(240, bounds.bottom - bounds.top);
@@ -520,7 +527,8 @@
 
   function ensureLayerStylingPanelInjected() {
     if (document.getElementById('qgisLayerStylingPanel')) return;
-    const headersLen = core().getInquiryHeaders ? core().getInquiryHeaders().length : 81;
+    const headersLen = core().getInquiryHeaders ? core().getInquiryHeaders().length : 16;
+    const projectName = window.__RR_ACTIVE_PROJECT_NAME__ || 'Reroute_Project';
     const selectedSize = window.spatialSelectedIds ? window.spatialSelectedIds.size : 0;
 
     const panelHtml = `
@@ -551,7 +559,7 @@
 
         <div class="px-1.5 py-1 border-b border-slate-300 bg-[#F8FAFC] shrink-0">
           <div class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-[9.5px] text-slate-700 flex items-center justify-between gap-1 truncate">
-            <span class="truncate"><span class="text-sky-600 mr-1">⁙</span>Customer_Database (${headersLen} Kolom)</span>
+            <span id="qgisLayerPanelTitle" class="truncate"><span class="text-sky-600 mr-1">⁙</span>${projectName} (${headersLen} Kolom)</span>
             <span class="text-[8.5px] font-mono text-amber-800 bg-amber-100 px-1 rounded-xs shrink-0">Sel: <b id="panelSpatialSelectedCount">${selectedSize}</b></span>
           </div>
         </div>

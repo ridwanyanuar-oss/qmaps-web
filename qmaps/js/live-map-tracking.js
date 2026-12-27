@@ -3,7 +3,8 @@
 // File: qmaps/js/live-map.js
 // Sumber data customer: /api/cust_detail (Cust Detail Inquiry)
 // Pergerakan: 100% GPS Asli Perangkat (Pitch & Bearing 3D Nyata)
-// Outlet: Titik WebGL (zoom jauh) + Bangunan 3D Extrusion (zoom dekat)
+// Outlet: Titik WebGL (zoom jauh) + Toko 3D Beratap + Plang KPP (pinggir jalan)
+// WH: Gedung Kantor 3 Tingkat (BJM WH, BTL WH, HLS WH) dengan aktivitas kerja
 // =========================================================================
 (function () {
   window.__QMAPS_LIVE_MAP_LOADED__ = true;
@@ -40,6 +41,7 @@
   let is3dNavActive = true;
   let isFollowDeviceMode = true;
   let isFetchingRoute = false;
+  let cachedRoadLayerIds = null;
   let currentOutletSubFilter = 'ALL';
   let currentRosterFilter = 'ALL';
   let radarDetectorMuted = localStorage.getItem('qmaps_radar_muted') === '1';
@@ -54,7 +56,7 @@
   ];
 
   // =======================================================================
-  // 1. LOADER MAPLIBRE GL JS OTOMATIS
+  // 1. LOADER MAPLIBRE GL JS & CSS ANIMASI GEDUNG KANTOR 3 TINGKAT
   // =======================================================================
   function ensureMapLibreLoaded() {
     if (typeof window.maplibregl !== 'undefined' && typeof window.maplibregl.Map === 'function') {
@@ -85,6 +87,130 @@
       s.onerror = () => resolve(false);
       document.head.appendChild(s);
     });
+  }
+
+  function ensureWhOfficeStyles() {
+    if (document.getElementById('qmaps-wh-office-style')) return;
+    const style = document.createElement('style');
+    style.id = 'qmaps-wh-office-style';
+    style.textContent = `
+      @keyframes qmapsWorkerBob {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-1.4px); }
+      }
+      @keyframes qmapsWorkerWalk {
+        0%, 100% { transform: translateX(0px); }
+        50% { transform: translateX(9px); }
+      }
+      @keyframes qmapsWindowPulse {
+        0%, 100% { opacity: 0.92; }
+        50% { opacity: 0.58; }
+      }
+      @keyframes qmapsBeaconBlink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.2; }
+      }
+      .qmaps-office-worker {
+        animation: qmapsWorkerBob 1.3s ease-in-out infinite;
+        transform-origin: center bottom;
+      }
+      .qmaps-office-walker {
+        animation: qmapsWorkerWalk 4.6s ease-in-out infinite;
+      }
+      .qmaps-office-glow {
+        animation: qmapsWindowPulse 3.4s ease-in-out infinite;
+      }
+      .qmaps-office-beacon {
+        animation: qmapsBeaconBlink 1.5s ease-in-out infinite;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function getWarehouseOffice3DSvg(whCode) {
+    const label = `${whCode} WH`;
+    return `
+      <svg viewBox="0 0 116 122" width="84" height="88" style="width:84px;height:88px;display:block;overflow:visible;filter:drop-shadow(0 10px 10px rgba(2,6,23,0.45));" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="whFront_${whCode}" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#F8FAFC"/>
+            <stop offset="100%" stop-color="#CBD5E1"/>
+          </linearGradient>
+          <linearGradient id="whSide_${whCode}" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#94A3B8"/>
+            <stop offset="100%" stop-color="#475569"/>
+          </linearGradient>
+          <linearGradient id="whGlassWarm" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#FEF3C7"/>
+            <stop offset="100%" stop-color="#38BDF8"/>
+          </linearGradient>
+          <linearGradient id="whGlassCool" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#BAE6FD"/>
+            <stop offset="100%" stop-color="#0284C7"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Bayangan Bangunan di Pinggir Jalan -->
+        <polygon points="18,108 82,116 108,102 44,94" fill="#020617" opacity="0.28"/>
+
+        <!-- Sisi Kanan 3D (Depth) -->
+        <polygon points="82,28 102,37 102,106 82,112" fill="url(#whSide_${whCode})" stroke="#1E293B" stroke-width="1.2"/>
+        <!-- Jendela Sisi Kanan -->
+        <rect x="86" y="42" width="11" height="10" rx="1" fill="#0F172A" opacity="0.72"/>
+        <rect x="86" y="64" width="11" height="10" rx="1" fill="#38BDF8" opacity="0.65" class="qmaps-office-glow"/>
+        <rect x="86" y="86" width="11" height="10" rx="1" fill="#0F172A" opacity="0.72"/>
+
+        <!-- Fasad Depan Gedung 3 Tingkat -->
+        <rect x="14" y="28" width="68" height="84" rx="2" fill="url(#whFront_${whCode})" stroke="#334155" stroke-width="1.5"/>
+
+        <!-- Atap & Parapet -->
+        <polygon points="12,28 82,28 102,37 32,37" fill="#1E293B" stroke="#0F172A" stroke-width="1.2"/>
+        <rect x="18" y="12" width="60" height="16" rx="3" fill="#0F172A" stroke="#38BDF8" stroke-width="1.6"/>
+        <text x="48" y="23" text-anchor="middle" fill="#7DD3FC" font-family="system-ui,sans-serif" font-weight="900" font-size="10.5" letter-spacing="0.8">${label}</text>
+        <!-- Antena + Lampu Beacon -->
+        <line x1="70" y1="12" x2="70" y2="3" stroke="#334155" stroke-width="2"/>
+        <circle cx="70" cy="3" r="2.6" fill="#EF4444" class="qmaps-office-beacon"/>
+
+        <!-- Lantai 3 (Jendela + Aktivitas Karyawan) -->
+        <rect x="14" y="34" width="68" height="22" fill="#E2E8F0" opacity="0.45"/>
+        <rect x="18" y="36" width="26" height="16" rx="1.5" fill="url(#whGlassWarm)" stroke="#1E293B" stroke-width="1.1"/>
+        <circle cx="26" cy="45" r="2.2" fill="#0F172A" class="qmaps-office-worker"/>
+        <rect x="23.5" y="47.2" width="5" height="4" rx="1" fill="#0F172A"/>
+        <rect x="31" y="48" width="9" height="3.2" fill="#334155"/>
+        <rect x="52" y="36" width="26" height="16" rx="1.5" fill="url(#whGlassCool)" stroke="#1E293B" stroke-width="1.1"/>
+        <g class="qmaps-office-walker">
+          <circle cx="58" cy="45" r="2.1" fill="#0F172A"/>
+          <rect x="55.8" y="47.2" width="4.4" height="4.2" rx="1" fill="#1E293B"/>
+        </g>
+        <!-- Plat Lantai 3 -->
+        <rect x="12" y="55" width="72" height="3.5" rx="1" fill="#334155"/>
+
+        <!-- Lantai 2 (Jendela + Aktivitas Karyawan) -->
+        <rect x="18" y="61" width="26" height="16" rx="1.5" fill="url(#whGlassCool)" stroke="#1E293B" stroke-width="1.1"/>
+        <g class="qmaps-office-walker" style="animation-delay:-1.7s;">
+          <circle cx="24" cy="70" r="2.1" fill="#0F172A"/>
+          <rect x="21.8" y="72.2" width="4.4" height="4.2" rx="1" fill="#0F172A"/>
+        </g>
+        <rect x="52" y="61" width="26" height="16" rx="1.5" fill="url(#whGlassWarm)" stroke="#1E293B" stroke-width="1.1" class="qmaps-office-glow"/>
+        <circle cx="62" cy="70" r="2.2" fill="#0F172A" class="qmaps-office-worker" style="animation-delay:-0.6s;"/>
+        <rect x="59.5" y="72.2" width="5" height="4" rx="1" fill="#0F172A"/>
+        <rect x="67" y="73" width="8" height="3.2" fill="#334155"/>
+        <!-- Plat Lantai 2 -->
+        <rect x="12" y="80" width="72" height="3.5" rx="1" fill="#334155"/>
+
+        <!-- Lantai 1 (Lobby Kaca + Pintu Masuk + Jendela) -->
+        <rect x="18" y="86" width="18" height="16" rx="1.5" fill="url(#whGlassWarm)" stroke="#1E293B" stroke-width="1.1"/>
+        <circle cx="27" cy="95" r="2.1" fill="#0F172A" class="qmaps-office-worker" style="animation-delay:-0.9s;"/>
+        <rect x="24.8" y="97.2" width="4.5" height="4" rx="1" fill="#0F172A"/>
+        <!-- Pintu Utama Lobby -->
+        <rect x="40" y="90" width="16" height="22" rx="1" fill="#0284C7" stroke="#0F172A" stroke-width="1.3"/>
+        <line x1="48" y1="90" x2="48" y2="112" stroke="#E0F2FE" stroke-width="1.2"/>
+        <rect x="37" y="87" width="22" height="3.5" rx="1" fill="#0F172A"/>
+        <rect x="60" y="86" width="18" height="16" rx="1.5" fill="url(#whGlassCool)" stroke="#1E293B" stroke-width="1.1"/>
+        <circle cx="69" cy="95" r="2.1" fill="#0F172A" class="qmaps-office-worker"/>
+        <rect x="66.8" y="97.2" width="4.5" height="4" rx="1" fill="#0F172A"/>
+      </svg>
+    `;
   }
 
   // =======================================================================
@@ -264,9 +390,60 @@
   }
 
   // =======================================================================
-  // 5. GEOJSON OUTLET: TITIK (ZOOM JAUH) + BANGUNAN 3D RINGAN (ZOOM DEKAT)
+  // 5. DETEKSI & PENGGESERAN BANGUNAN KE PINGGIR JALAN (ANTI-TENGAH JALAN)
   // =======================================================================
-  function createOutlet3DFootprint(lng, lat, halfW = 0.00014, halfH = 0.00011) {
+  function getMapRoadLayerIds() {
+    if (!glMap) return [];
+    if (Array.isArray(cachedRoadLayerIds)) return cachedRoadLayerIds;
+    const styleLayers = (glMap.getStyle() && glMap.getStyle().layers) || [];
+    cachedRoadLayerIds = styleLayers
+      .filter(l => l.type === 'line' && /road|highway|street|trunk|primary|secondary|tertiary|motorway|path|track/i.test(`${l.id} ${l['source-layer'] || ''}`))
+      .map(l => l.id);
+    return cachedRoadLayerIds;
+  }
+
+  function getRoadsideOffsetCoord(lng, lat, seedStr = '', stepDeg = 0.00017) {
+    let hash = 0;
+    const s = String(seedStr || '');
+    for (let i = 0; i < s.length; i++) hash = ((hash << 5) - hash) + s.charCodeAt(i);
+    const defaultAngle = ((Math.abs(hash) % 2) === 0 ? 1 : -1) * (Math.PI / 2);
+    const fallback = {
+      lng: lng + Math.cos(defaultAngle) * stepDeg,
+      lat: lat + Math.sin(defaultAngle) * stepDeg
+    };
+
+    if (!glMap || glMap.getZoom() < 13.5) return fallback;
+    const roadLayers = getMapRoadLayerIds();
+    if (!roadLayers.length) return fallback;
+
+    try {
+      const originPt = glMap.project([lng, lat]);
+      const box = [[originPt.x - 10, originPt.y - 10], [originPt.x + 10, originPt.y + 10]];
+      const hitRoad = glMap.queryRenderedFeatures(box, { layers: roadLayers });
+      if (!hitRoad || hitRoad.length === 0) {
+        return { lng, lat };
+      }
+
+      const angles = [0, 90, 180, 270, 45, 135, 225, 315];
+      const radii = [0.00018, 0.00024, 0.00030];
+      for (const r of radii) {
+        for (const deg of angles) {
+          const rad = (deg * Math.PI) / 180;
+          const candLng = lng + Math.cos(rad) * r;
+          const candLat = lat + Math.sin(rad) * r;
+          const px = glMap.project([candLng, candLat]);
+          const candHit = glMap.queryRenderedFeatures([[px.x - 8, px.y - 8], [px.x + 8, px.y + 8]], { layers: roadLayers });
+          if (!candHit || candHit.length === 0) {
+            return { lng: candLng, lat: candLat };
+          }
+        }
+      }
+    } catch (_) {}
+
+    return fallback;
+  }
+
+  function createOutlet3DFootprint(lng, lat, halfW = 0.000055, halfH = 0.000045) {
     return [[
       [lng - halfW, lat - halfH],
       [lng + halfW, lat - halfH],
@@ -276,32 +453,83 @@
     ]];
   }
 
+  // Daftarkan ikon plang/signboard "KPP" satu kali ke WebGL GPU
+  function ensureKppPlanBadgeImage() {
+    if (!glMap || glMap.hasImage('kpp-plan-badge')) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 42;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#064E3B';
+    ctx.fillRect(45, 30, 6, 12);
+
+    ctx.fillStyle = '#059669';
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(4, 3, 88, 28, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '900 18px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KPP', 48, 17.5);
+
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    glMap.addImage('kpp-plan-badge', {
+      width: canvas.width,
+      height: canvas.height,
+      data: new Uint8Array(imgData.data.buffer)
+    });
+  }
+
+  function resolveOutletPalette(o) {
+    const isKpp = String(o.kppStatus || '').trim().toUpperCase() === 'KPP';
+    const isTarget = Boolean(state.selectedTargetOutletId && String(state.selectedTargetOutletId) === String(o.id));
+    if (isTarget) {
+      return { isKpp, isTarget: true, dot: '#0284C7', wall: '#F0F9FF', roof1: '#0369A1', roof2: '#0284C7', roof3: '#38BDF8', wallH: 18 };
+    }
+    if (isKpp || o.status === 'Sukses') {
+      return { isKpp, isTarget: false, dot: '#10B981', wall: '#F8FAFC', roof1: '#047857', roof2: '#059669', roof3: '#34D399', wallH: 14 };
+    }
+    if (o.status === 'Pending') {
+      return { isKpp, isTarget: false, dot: '#F59E0B', wall: '#FFFBEB', roof1: '#B45309', roof2: '#D97706', roof3: '#FBBF24', wallH: 12 };
+    }
+    return { isKpp, isTarget: false, dot: '#EF4444', wall: '#FFFFFF', roof1: '#991B1B', roof2: '#DC2626', roof3: '#F87171', wallH: 11 };
+  }
+
   function buildOutletsPointGeoJson() {
     const features = [];
     (state.outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
-      const isKpp = String(o.kppStatus || '').trim().toUpperCase() === 'KPP';
-      if (currentOutletSubFilter === 'KPP' && !isKpp) return;
-      if (currentOutletSubFilter === 'NON_KPP' && isKpp) return;
+      const pal = resolveOutletPalette(o);
+      if (currentOutletSubFilter === 'KPP' && !pal.isKpp) return;
+      if (currentOutletSubFilter === 'NON_KPP' && pal.isKpp) return;
 
-      const isTarget = Boolean(state.selectedTargetOutletId && String(state.selectedTargetOutletId) === String(o.id));
-      let color = '#EF4444';
-      if (isTarget) color = '#0284C7';
-      else if (isKpp || o.status === 'Sukses') color = '#10B981';
-      else if (o.status === 'Pending') color = '#F59E0B';
+      const rawLng = Number(o.lng);
+      const rawLat = Number(o.lat);
+      const side = getRoadsideOffsetCoord(rawLng, rawLat, o.id, 0.00017);
+      const idStr = String(o.id || '').trim();
+      const nameStr = String(o.name || o.company || '-').trim();
+      const labelText = nameStr && nameStr !== idStr ? `${idStr}\n${nameStr}` : idStr;
 
       features.push({
         type: 'Feature',
-        geometry: { type: 'Point', coordinates: [Number(o.lng), Number(o.lat)] },
+        geometry: { type: 'Point', coordinates: [side.lng, side.lat] },
         properties: {
-          id: String(o.id),
-          name: String(o.name || '-'),
+          id: idStr,
+          name: nameStr,
+          labelText,
           reg: String(o.reg || '-'),
           status: String(o.status || '-'),
-          color,
-          isTarget: isTarget ? 1 : 0,
-          lat: Number(o.lat),
-          lng: Number(o.lng)
+          color: pal.dot,
+          isKpp: pal.isKpp ? 1 : 0,
+          isTarget: pal.isTarget ? 1 : 0,
+          lat: rawLat,
+          lng: rawLng
         }
       });
     });
@@ -312,44 +540,51 @@
     const features = [];
     (state.outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
-      const isKpp = String(o.kppStatus || '').trim().toUpperCase() === 'KPP';
-      if (currentOutletSubFilter === 'KPP' && !isKpp) return;
-      if (currentOutletSubFilter === 'NON_KPP' && isKpp) return;
+      const pal = resolveOutletPalette(o);
+      if (currentOutletSubFilter === 'KPP' && !pal.isKpp) return;
+      if (currentOutletSubFilter === 'NON_KPP' && pal.isKpp) return;
 
-      const lng = Number(o.lng);
-      const lat = Number(o.lat);
-      const isTarget = Boolean(state.selectedTargetOutletId && String(state.selectedTargetOutletId) === String(o.id));
+      const rawLng = Number(o.lng);
+      const rawLat = Number(o.lat);
+      const side = getRoadsideOffsetCoord(rawLng, rawLat, o.id, 0.00017);
+      const lng = side.lng;
+      const lat = side.lat;
+      const baseH = pal.wallH * 0.72;
 
-      let color = '#DC2626';
-      let height = 14;
-      if (isTarget) {
-        color = '#0284C7';
-        height = 30;
-      } else if (isKpp || o.status === 'Sukses') {
-        color = '#059669';
-        height = 22;
-      } else if (o.status === 'Pending') {
-        color = '#D97706';
-        height = 17;
-      }
+      const baseProps = {
+        id: String(o.id || '').trim(),
+        name: String(o.name || o.company || '-').trim(),
+        reg: String(o.reg || '-'),
+        status: String(o.status || '-'),
+        isKpp: pal.isKpp ? 1 : 0,
+        isTarget: pal.isTarget ? 1 : 0,
+        lat: rawLat,
+        lng: rawLng
+      };
 
+      // 1. Dinding Toko (Putih Bersih, di pinggir jalan)
       features.push({
         type: 'Feature',
-        geometry: {
-          type: 'Polygon',
-          coordinates: createOutlet3DFootprint(lng, lat)
-        },
-        properties: {
-          id: String(o.id),
-          name: String(o.name || '-'),
-          reg: String(o.reg || '-'),
-          status: String(o.status || '-'),
-          color,
-          height,
-          isTarget: isTarget ? 1 : 0,
-          lat,
-          lng
-        }
+        geometry: { type: 'Polygon', coordinates: createOutlet3DFootprint(lng, lat, 0.000055, 0.000045) },
+        properties: { ...baseProps, color: pal.wall, base: 0, height: baseH }
+      });
+      // 2. Atap Tingkat 1 (Lis / Overhang)
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: createOutlet3DFootprint(lng, lat, 0.000072, 0.000060) },
+        properties: { ...baseProps, color: pal.roof1, base: baseH, height: baseH + 2.0 }
+      });
+      // 3. Atap Tingkat 2 (Badan Atap Limas)
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: createOutlet3DFootprint(lng, lat, 0.000048, 0.000040) },
+        properties: { ...baseProps, color: pal.roof2, base: baseH + 2.0, height: baseH + 4.2 }
+      });
+      // 4. Atap Tingkat 3 (Puncak Bubungan)
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: createOutlet3DFootprint(lng, lat, 0.000030, 0.000018) },
+        properties: { ...baseProps, color: pal.roof3, base: baseH + 4.2, height: baseH + 6.0 }
       });
     });
     return { type: 'FeatureCollection', features };
@@ -366,12 +601,15 @@
       ? window.calcDistanceMeters(state.lat, state.lng, lat, lng)
       : null;
     const distInfo = distMeters !== null ? `<br><span style="color:#0369A1;font-weight:700;">📏 ${window.formatTravelEstimate(distMeters)}</span>` : '';
+    const kppTag = Number(p.isKpp) === 1
+      ? `<span style="display:inline-block;margin-left:4px;padding:1px 6px;border-radius:999px;background:#059669;color:#fff;font-size:9px;font-weight:900;">KPP</span>`
+      : '';
 
-    new window.maplibregl.Popup({ offset: 16 })
+    new window.maplibregl.Popup({ offset: 18 })
       .setLngLat([lng, lat])
       .setHTML(`
-        <div style="font-family:sans-serif;min-width:175px;line-height:1.4;color:#0F172A;">
-          <b>${p.id} • ${p.name}</b><br>
+        <div style="font-family:sans-serif;min-width:180px;line-height:1.4;color:#0F172A;">
+          <b>${p.id} • ${p.name}</b>${kppTag}<br>
           <span style="font-size:10px;color:#475569;">REG: <b>${p.reg}</b> • Status: ${p.status}</span>
           ${distInfo}
           <div style="margin-top:8px;">
@@ -393,6 +631,7 @@
 
   function ensureDataLayers() {
     if (!glMap) return;
+    ensureKppPlanBadgeImage();
 
     // 1. Gedung 3D Ekstrusi dari Peta OSM
     try {
@@ -411,7 +650,7 @@
             'fill-extrusion-color': '#CBD5E1',
             'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['get', 'render_height'], 10]],
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.55
+            'fill-extrusion-opacity': 0.45
           }
         }, labelLayerId);
       }
@@ -469,7 +708,7 @@
       glMap.on('mouseleave', 'qmaps-outlets-circles', () => { glMap.getCanvas().style.cursor = ''; });
     }
 
-    // 4. Sumber Bangunan 3D Outlet Customer (WebGL fill-extrusion, tampil saat zoom dekat >= 13.5)
+    // 4. Sumber Bangunan Toko 3D Beratap Bertingkat (WebGL fill-extrusion)
     if (!glMap.getSource('qmaps-outlets-3d-src')) {
       glMap.addSource('qmaps-outlets-3d-src', {
         type: 'geojson',
@@ -484,9 +723,9 @@
         minzoom: 13.5,
         paint: {
           'fill-extrusion-color': ['get', 'color'],
-          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13.5, 2, 14.5, ['get', 'height']],
-          'fill-extrusion-base': 0,
-          'fill-extrusion-opacity': 0.94
+          'fill-extrusion-base': ['get', 'base'],
+          'fill-extrusion-height': ['get', 'height'],
+          'fill-extrusion-opacity': 0.96
         }
       });
       glMap.on('click', 'qmaps-outlets-3d-layer', handleOutletClick);
@@ -494,7 +733,26 @@
       glMap.on('mouseleave', 'qmaps-outlets-3d-layer', () => { glMap.getCanvas().style.cursor = ''; });
     }
 
-    // 5. Label ID Outlet di atas bangunan 3D
+    // 5. Plang Signboard "KPP" khusus outlet KPP
+    if (!glMap.getLayer('qmaps-outlets-kpp-plan')) {
+      glMap.addLayer({
+        id: 'qmaps-outlets-kpp-plan',
+        type: 'symbol',
+        source: 'qmaps-outlets-src',
+        minzoom: 14.5,
+        filter: ['==', ['get', 'isKpp'], 1],
+        layout: {
+          'icon-image': 'kpp-plan-badge',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 14.5, 0.42, 17, 0.62, 19, 0.78],
+          'icon-offset': [0, -28],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true
+        }
+      });
+      glMap.on('click', 'qmaps-outlets-kpp-plan', handleOutletClick);
+    }
+
+    // 6. Label ID Customer & Nama Company di atas atap bangunan 3D
     if (!glMap.getLayer('qmaps-outlets-labels')) {
       glMap.addLayer({
         id: 'qmaps-outlets-labels',
@@ -502,17 +760,21 @@
         source: 'qmaps-outlets-src',
         minzoom: 15.2,
         layout: {
-          'text-field': ['get', 'id'],
-          'text-size': 10,
-          'text-offset': [0, -1.6],
-          'text-anchor': 'bottom'
+          'text-field': ['get', 'labelText'],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 15.2, 9.5, 18, 11.5],
+          'text-line-height': 1.15,
+          'text-max-width': 12,
+          'text-offset': [0, 0.9],
+          'text-anchor': 'top',
+          'text-optional': true
         },
         paint: {
           'text-color': '#0F172A',
           'text-halo-color': '#FFFFFF',
-          'text-halo-width': 1.8
+          'text-halo-width': 2.0
         }
       });
+      glMap.on('click', 'qmaps-outlets-labels', handleOutletClick);
     }
   }
 
@@ -568,7 +830,15 @@
 
     glMap.on('dragstart', () => { isFollowDeviceMode = false; });
 
+    glMap.on('moveend', () => {
+      if (glMap.getZoom() >= 14.5) {
+        window.renderOutletsOnMap();
+        window.renderWarehouseMarkersOnMap();
+      }
+    });
+
     glMap.on('load', () => {
+      cachedRoadLayerIds = null;
       ensureDataLayers();
       window.renderWarehouseMarkersOnMap();
       window.renderSrPointsOnMap();
@@ -580,8 +850,10 @@
     });
 
     glMap.on('style.load', () => {
+      cachedRoadLayerIds = null;
       ensureDataLayers();
       window.renderOutletsOnMap();
+      window.renderWarehouseMarkersOnMap();
     });
 
     ensure3dToggleButton();
@@ -649,7 +921,7 @@
   window.startLiveGpsTracking = window.startRealDeviceGpsTracking;
 
   // =======================================================================
-  // 8. VEHICLE, OUTLET, RUTE & WAREHOUSE
+  // 8. VEHICLE, OUTLET, RUTE & GEDUNG KANTOR WH 3 TINGKAT
   // =======================================================================
   function buildVehiclePopupHtml() {
     const u = state.currentUser || {};
@@ -774,16 +1046,34 @@
   window.focusOutletOnMap = window.goToSelectedOutlet;
 
   window.renderWarehouseMarkersOnMap = function () {
+    ensureWhOfficeStyles();
     whMarkers.forEach(m => m.remove());
     whMarkers = [];
     if (!glMap) return;
+
     QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
+      // Geser gedung kantor WH ke pinggir jalan agar tidak menutup jalur
+      const pos = getRoadsideOffsetCoord(wh.lng, wh.lat, `WH_${wh.code}`, 0.00024);
+
       const el = document.createElement('div');
-      el.style.cssText = 'padding:2px 8px;border-radius:999px;background:rgba(2,6,23,0.88);color:#7DD3FC;font-size:9px;font-weight:800;border:1px solid #38BDF8;white-space:nowrap;';
-      el.textContent = `🏢 ${wh.code} • WH`;
-      const m = new window.maplibregl.Marker({ element: el })
-        .setLngLat([wh.lng, wh.lat])
-        .setPopup(new window.maplibregl.Popup({ offset: 12 }).setHTML(`<b>${wh.name}</b><br>📍 ${wh.lat.toFixed(6)}, ${wh.lng.toFixed(6)}`))
+      el.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;pointer-events:auto;';
+      el.innerHTML = `
+        <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
+          ${getWarehouseOffice3DSvg(wh.code)}
+          <div style="margin-top:-6px;padding:1.5px 8px;border-radius:999px;background:rgba(2,6,23,0.9);color:#7DD3FC;font-size:8.5px;font-weight:800;border:1px solid #38BDF8;white-space:nowrap;">
+            ${wh.code} • WH
+          </div>
+        </div>
+      `;
+      const m = new window.maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([pos.lng, pos.lat])
+        .setPopup(new window.maplibregl.Popup({ offset: 48 }).setHTML(`
+          <div style="font-family:sans-serif;font-size:11px;line-height:1.4;color:#0F172A;">
+            <b>🏢 ${wh.name}</b><br>
+            <span style="color:#475569;">Gedung Kantor 3 Lantai • Operasional Aktif</span><br>
+            <span style="font-family:monospace;font-size:9.5px;color:#0284C7;">📍 ${wh.lat.toFixed(6)}, ${wh.lng.toFixed(6)}</span>
+          </div>
+        `))
         .addTo(glMap);
       whMarkers.push(m);
     });

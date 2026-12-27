@@ -147,6 +147,26 @@ async function ensureOplanTargetsTable(env) {
 }
 __name(ensureOplanTargetsTable, "ensureOplanTargetsTable");
 
+async function ensureRerouteProjectsTable(env) {
+  if (!env || !env.DB) {
+    throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  }
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS reroute_projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_name TEXT NOT NULL UNIQUE,
+      filters_json TEXT DEFAULT '{}',
+      notes TEXT DEFAULT '',
+      row_count INTEGER DEFAULT 0,
+      rows_json TEXT DEFAULT '[]',
+      created_by TEXT DEFAULT '',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    )
+  `).run();
+}
+__name(ensureRerouteProjectsTable, "ensureRerouteProjectsTable");
+
 async function ensureProductsTable(env) {
   if (!env || !env.DB) {
     throw new Error("Binding D1 (env.DB) tidak tersedia.");
@@ -1087,6 +1107,184 @@ var worker_default = {
             updated_at = datetime('now')
         `).bind(key, val).run();
         return jsonWithCors({ ok: true, success: true, target_key: key, target_val: val }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    // =========================================================================
+    // REROUTE PROJECT API (CLOUDFLARE D1 — CREATE, LIST, DETAIL, EDIT, DELETE)
+    // =========================================================================
+    const isRerouteApi = cleanPath === "/api/reroute_projects" || cleanPath === "/api/reroute-projects";
+    const isRerouteItemApi =
+      cleanPath.startsWith("/api/reroute_projects/") || cleanPath.startsWith("/api/reroute-projects/");
+
+    if (isRerouteApi && request.method === "GET") {
+      try {
+        await ensureRerouteProjectsTable(env);
+        const { results } = await env.DB.prepare(`
+          SELECT id, project_name, filters_json, notes, row_count, created_by, created_at, updated_at
+          FROM reroute_projects
+          ORDER BY updated_at DESC, id DESC
+        `).all();
+        return jsonWithCors({ ok: true, success: true, projects: results || [] }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isRerouteApi && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureRerouteProjectsTable(env);
+        const body = await request.json();
+        const projectName = String(body.project_name || "").trim();
+        if (!projectName) {
+          return jsonWithCors({ ok: false, success: false, message: "Nama Project wajib diisi." }, 400);
+        }
+
+        const dup = await env.DB.prepare(
+          "SELECT id FROM reroute_projects WHERE UPPER(TRIM(project_name)) = UPPER(TRIM(?)) LIMIT 1"
+        ).bind(projectName).first();
+        if (dup) {
+          return jsonWithCors({
+            ok: false,
+            success: false,
+            message: `Nama Project "${projectName}" sudah ada di List Project. Gunakan nama lain.`
+          }, 409);
+        }
+
+        const rowsArr = Array.isArray(body.rows) ? body.rows : [];
+        const filtersJson = JSON.stringify(body.filters || {});
+        const notes = String(body.notes || "").trim();
+        const createdBy = String(body.created_by || "").trim();
+
+        const res = await env.DB.prepare(`
+          INSERT INTO reroute_projects (
+            project_name, filters_json, notes, row_count, rows_json, created_by, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+        `).bind(projectName, filtersJson, notes, rowsArr.length, JSON.stringify(rowsArr), createdBy).run();
+
+        return jsonWithCors({
+          ok: true,
+          success: true,
+          id: res.meta?.last_row_id || null,
+          project_name: projectName,
+          row_count: rowsArr.length
+        }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isRerouteItemApi && request.method === "GET") {
+      try {
+        await ensureRerouteProjectsTable(env);
+        const idNum = Number(cleanPath.replace(/^\/api\/(reroute_projects|reroute-projects)\//, "").trim());
+        if (!idNum) return jsonWithCors({ ok: false, success: false, message: "ID tidak valid." }, 400);
+
+        const row = await env.DB.prepare("SELECT * FROM reroute_projects WHERE id = ?").bind(idNum).first();
+        if (!row) return jsonWithCors({ ok: false, success: false, message: "Project tidak ditemukan." }, 404);
+
+        let parsedRows = [];
+        let parsedFilters = {};
+        try { parsedRows = JSON.parse(row.rows_json || "[]"); } catch (_) {}
+        try { parsedFilters = JSON.parse(row.filters_json || "{}"); } catch (_) {}
+
+        return jsonWithCors({
+          ok: true,
+          success: true,
+          project: {
+            id: row.id,
+            project_name: row.project_name,
+            notes: row.notes || "",
+            row_count: Number(row.row_count || parsedRows.length),
+            filters: parsedFilters,
+            rows: parsedRows,
+            created_by: row.created_by || "",
+            created_at: row.created_at,
+            updated_at: row.updated_at
+          }
+        }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isRerouteItemApi && request.method === "PUT") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureRerouteProjectsTable(env);
+        const idNum = Number(cleanPath.replace(/^\/api\/(reroute_projects|reroute-projects)\//, "").trim());
+        if (!idNum) return jsonWithCors({ ok: false, success: false, message: "ID tidak valid." }, 400);
+
+        const existing = await env.DB.prepare("SELECT * FROM reroute_projects WHERE id = ?").bind(idNum).first();
+        if (!existing) return jsonWithCors({ ok: false, success: false, message: "Project tidak ditemukan." }, 404);
+
+        const body = await request.json();
+        const projectName = String(body.project_name ?? existing.project_name).trim();
+        if (!projectName) {
+          return jsonWithCors({ ok: false, success: false, message: "Nama Project tidak boleh kosong." }, 400);
+        }
+
+        const dup = await env.DB.prepare(
+          "SELECT id FROM reroute_projects WHERE UPPER(TRIM(project_name)) = UPPER(TRIM(?)) AND id != ? LIMIT 1"
+        ).bind(projectName, idNum).first();
+        if (dup) {
+          return jsonWithCors({
+            ok: false,
+            success: false,
+            message: `Nama Project "${projectName}" sudah dipakai project lain.`
+          }, 409);
+        }
+
+        const rowsArr = Array.isArray(body.rows) ? body.rows : null;
+        const notes = body.notes !== undefined ? String(body.notes || "").trim() : (existing.notes || "");
+
+        if (rowsArr !== null) {
+          await env.DB.prepare(`
+            UPDATE reroute_projects
+            SET project_name = ?, notes = ?, row_count = ?, rows_json = ?, updated_at = datetime('now')
+            WHERE id = ?
+          `).bind(projectName, notes, rowsArr.length, JSON.stringify(rowsArr), idNum).run();
+        } else {
+          await env.DB.prepare(`
+            UPDATE reroute_projects
+            SET project_name = ?, notes = ?, updated_at = datetime('now')
+            WHERE id = ?
+          `).bind(projectName, notes, idNum).run();
+        }
+
+        return jsonWithCors({
+          ok: true,
+          success: true,
+          id: idNum,
+          project_name: projectName,
+          row_count: rowsArr !== null ? rowsArr.length : existing.row_count
+        }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isRerouteItemApi && request.method === "DELETE") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureRerouteProjectsTable(env);
+        const idNum = Number(cleanPath.replace(/^\/api\/(reroute_projects|reroute-projects)\//, "").trim());
+        if (!idNum) return jsonWithCors({ ok: false, success: false, message: "ID tidak valid." }, 400);
+
+        const existing = await env.DB.prepare("SELECT id FROM reroute_projects WHERE id = ?").bind(idNum).first();
+        if (!existing) return jsonWithCors({ ok: false, success: false, message: "Project tidak ditemukan." }, 404);
+
+        await env.DB.prepare("DELETE FROM reroute_projects WHERE id = ?").bind(idNum).run();
+        return jsonWithCors({ ok: true, success: true, deletedId: idNum }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }

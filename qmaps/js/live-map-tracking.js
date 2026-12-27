@@ -3,6 +3,7 @@
 // File: qmaps/js/live-map.js
 // Sumber data customer: /api/cust_detail (Cust Detail Inquiry)
 // Pergerakan: 100% GPS Asli Perangkat (Pitch & Bearing 3D Nyata)
+// Outlet: Titik WebGL (zoom jauh) + Bangunan 3D Extrusion (zoom dekat)
 // =========================================================================
 (function () {
   window.__QMAPS_LIVE_MAP_LOADED__ = true;
@@ -263,9 +264,19 @@
   }
 
   // =======================================================================
-  // 5. GEOJSON SOURCE UNTUK OUTLET & RUTE (SUPER RINGAN DI WEBGL)
+  // 5. GEOJSON OUTLET: TITIK (ZOOM JAUH) + BANGUNAN 3D RINGAN (ZOOM DEKAT)
   // =======================================================================
-  function buildOutletsGeoJson() {
+  function createOutlet3DFootprint(lng, lat, halfW = 0.00014, halfH = 0.00011) {
+    return [[
+      [lng - halfW, lat - halfH],
+      [lng + halfW, lat - halfH],
+      [lng + halfW, lat + halfH],
+      [lng - halfW, lat + halfH],
+      [lng - halfW, lat - halfH]
+    ]];
+  }
+
+  function buildOutletsPointGeoJson() {
     const features = [];
     (state.outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
@@ -297,12 +308,95 @@
     return { type: 'FeatureCollection', features };
   }
 
-  function ensureDataLayers() {
-    if (!glMap || !glMap.isStyleLoaded()) return;
+  function buildOutlets3DBuildingsGeoJson() {
+    const features = [];
+    (state.outlets || []).forEach(o => {
+      if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
+      const isKpp = String(o.kppStatus || '').trim().toUpperCase() === 'KPP';
+      if (currentOutletSubFilter === 'KPP' && !isKpp) return;
+      if (currentOutletSubFilter === 'NON_KPP' && isKpp) return;
 
-    // 1. Gedung 3D Ekstrusi Nyata (seperti Gambar 2)
+      const lng = Number(o.lng);
+      const lat = Number(o.lat);
+      const isTarget = Boolean(state.selectedTargetOutletId && String(state.selectedTargetOutletId) === String(o.id));
+
+      let color = '#DC2626';
+      let height = 14;
+      if (isTarget) {
+        color = '#0284C7';
+        height = 30;
+      } else if (isKpp || o.status === 'Sukses') {
+        color = '#059669';
+        height = 22;
+      } else if (o.status === 'Pending') {
+        color = '#D97706';
+        height = 17;
+      }
+
+      features.push({
+        type: 'Feature',
+        geometry: {
+          type: 'Polygon',
+          coordinates: createOutlet3DFootprint(lng, lat)
+        },
+        properties: {
+          id: String(o.id),
+          name: String(o.name || '-'),
+          reg: String(o.reg || '-'),
+          status: String(o.status || '-'),
+          color,
+          height,
+          isTarget: isTarget ? 1 : 0,
+          lat,
+          lng
+        }
+      });
+    });
+    return { type: 'FeatureCollection', features };
+  }
+
+  function handleOutletClick(e) {
+    const feat = e.features && e.features[0];
+    if (!feat) return;
+    const p = feat.properties;
+    const safeId = String(p.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const lat = Number(p.lat);
+    const lng = Number(p.lng);
+    const distMeters = (state.lat !== null && state.lng !== null)
+      ? window.calcDistanceMeters(state.lat, state.lng, lat, lng)
+      : null;
+    const distInfo = distMeters !== null ? `<br><span style="color:#0369A1;font-weight:700;">📏 ${window.formatTravelEstimate(distMeters)}</span>` : '';
+
+    new window.maplibregl.Popup({ offset: 16 })
+      .setLngLat([lng, lat])
+      .setHTML(`
+        <div style="font-family:sans-serif;min-width:175px;line-height:1.4;color:#0F172A;">
+          <b>${p.id} • ${p.name}</b><br>
+          <span style="font-size:10px;color:#475569;">REG: <b>${p.reg}</b> • Status: ${p.status}</span>
+          ${distInfo}
+          <div style="margin-top:8px;">
+            <button type="button" onclick="window.goToSelectedOutlet('${safeId}')"
+              style="width:100%;padding:6px 10px;border:none;border-radius:6px;background:#4F46E5;color:#FFFFFF;font-size:10.5px;font-weight:800;cursor:pointer;">
+              🧭 Direct Rute (3D Live GPS)
+            </button>
+          </div>
+        </div>
+      `)
+      .addTo(glMap);
+
+    if (state.lat !== null && state.lng !== null) {
+      state.selectedTargetOutletId = String(p.id);
+      window.renderOutletsOnMap();
+      window.drawRouteToTargetOutlet(state.lat, state.lng);
+    }
+  }
+
+  function ensureDataLayers() {
+    if (!glMap) return;
+
+    // 1. Gedung 3D Ekstrusi dari Peta OSM
     try {
-      const styleLayers = glMap.getStyle().layers || [];
+      const styleLayers = (glMap.getStyle() && glMap.getStyle().layers) || [];
       const hasBuildingLayer = styleLayers.some(l => l.id === 'qmaps-3d-buildings');
       const openSource = glMap.getSource('openmaptiles') ? 'openmaptiles' : null;
       if (!hasBuildingLayer && openSource) {
@@ -315,9 +409,9 @@
           minzoom: 14.5,
           paint: {
             'fill-extrusion-color': '#CBD5E1',
-            'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['get', 'render_height'], 12]],
+            'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['get', 'render_height'], 10]],
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.72
+            'fill-extrusion-opacity': 0.55
           }
         }, labelLayerId);
       }
@@ -349,11 +443,11 @@
       });
     }
 
-    // 3. Sumber Titik Customer (ribuan titik mulus di WebGL)
+    // 3. Sumber Titik Customer (tampil saat zoom jauh)
     if (!glMap.getSource('qmaps-outlets-src')) {
       glMap.addSource('qmaps-outlets-src', {
         type: 'geojson',
-        data: buildOutletsGeoJson()
+        data: buildOutletsPointGeoJson()
       });
     }
     if (!glMap.getLayer('qmaps-outlets-circles')) {
@@ -361,63 +455,57 @@
         id: 'qmaps-outlets-circles',
         type: 'circle',
         source: 'qmaps-outlets-src',
+        maxzoom: 14.5,
         paint: {
-          'circle-radius': ['case', ['==', ['get', 'isTarget'], 1], 9, ['interpolate', ['linear'], ['zoom'], 10, 3.5, 16, 6.5, 19, 8.5]],
+          'circle-radius': ['case', ['==', ['get', 'isTarget'], 1], 8, ['interpolate', ['linear'], ['zoom'], 7, 3, 12, 5, 14, 7]],
           'circle-color': ['get', 'color'],
-          'circle-stroke-width': ['case', ['==', ['get', 'isTarget'], 1], 2.5, 1.5],
+          'circle-stroke-width': ['case', ['==', ['get', 'isTarget'], 1], 2.2, 1.2],
           'circle-stroke-color': '#FFFFFF',
           'circle-opacity': 0.95
         }
       });
-
-      glMap.on('click', 'qmaps-outlets-circles', (e) => {
-        const feat = e.features && e.features[0];
-        if (!feat) return;
-        const p = feat.properties;
-        const safeId = String(p.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        const distMeters = (state.lat !== null && state.lng !== null)
-          ? window.calcDistanceMeters(state.lat, state.lng, Number(p.lat), Number(p.lng))
-          : null;
-        const distInfo = distMeters !== null ? `<br><span style="color:#0369A1;font-weight:700;">📏 ${window.formatTravelEstimate(distMeters)}</span>` : '';
-
-        new window.maplibregl.Popup({ offset: 14 })
-          .setLngLat([Number(p.lng), Number(p.lat)])
-          .setHTML(`
-            <div style="font-family:sans-serif;min-width:175px;line-height:1.4;color:#0F172A;">
-              <b>${p.id} • ${p.name}</b><br>
-              <span style="font-size:10px;color:#475569;">REG: <b>${p.reg}</b> • Status: ${p.status}</span>
-              ${distInfo}
-              <div style="margin-top:8px;">
-                <button type="button" onclick="window.goToSelectedOutlet('${safeId}')"
-                  style="width:100%;padding:6px 10px;border:none;border-radius:6px;background:#4F46E5;color:#FFFFFF;font-size:10.5px;font-weight:800;cursor:pointer;">
-                  🧭 Direct Rute (3D Live GPS)
-                </button>
-              </div>
-            </div>
-          `)
-          .addTo(glMap);
-
-        if (state.lat !== null && state.lng !== null) {
-          state.selectedTargetOutletId = String(p.id);
-          window.drawRouteToTargetOutlet(state.lat, state.lng);
-        }
-      });
-
+      glMap.on('click', 'qmaps-outlets-circles', handleOutletClick);
       glMap.on('mouseenter', 'qmaps-outlets-circles', () => { glMap.getCanvas().style.cursor = 'pointer'; });
       glMap.on('mouseleave', 'qmaps-outlets-circles', () => { glMap.getCanvas().style.cursor = ''; });
     }
 
+    // 4. Sumber Bangunan 3D Outlet Customer (WebGL fill-extrusion, tampil saat zoom dekat >= 13.5)
+    if (!glMap.getSource('qmaps-outlets-3d-src')) {
+      glMap.addSource('qmaps-outlets-3d-src', {
+        type: 'geojson',
+        data: buildOutlets3DBuildingsGeoJson()
+      });
+    }
+    if (!glMap.getLayer('qmaps-outlets-3d-layer')) {
+      glMap.addLayer({
+        id: 'qmaps-outlets-3d-layer',
+        type: 'fill-extrusion',
+        source: 'qmaps-outlets-3d-src',
+        minzoom: 13.5,
+        paint: {
+          'fill-extrusion-color': ['get', 'color'],
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13.5, 2, 14.5, ['get', 'height']],
+          'fill-extrusion-base': 0,
+          'fill-extrusion-opacity': 0.94
+        }
+      });
+      glMap.on('click', 'qmaps-outlets-3d-layer', handleOutletClick);
+      glMap.on('mouseenter', 'qmaps-outlets-3d-layer', () => { glMap.getCanvas().style.cursor = 'pointer'; });
+      glMap.on('mouseleave', 'qmaps-outlets-3d-layer', () => { glMap.getCanvas().style.cursor = ''; });
+    }
+
+    // 5. Label ID Outlet di atas bangunan 3D
     if (!glMap.getLayer('qmaps-outlets-labels')) {
       glMap.addLayer({
         id: 'qmaps-outlets-labels',
         type: 'symbol',
         source: 'qmaps-outlets-src',
-        minzoom: 15.5,
+        minzoom: 15.2,
         layout: {
           'text-field': ['get', 'id'],
           'text-size': 10,
-          'text-offset': [0, 1.35],
-          'text-anchor': 'top'
+          'text-offset': [0, -1.6],
+          'text-anchor': 'bottom'
         },
         paint: {
           'text-color': '#0F172A',
@@ -456,14 +544,13 @@
       container: 'gojekLiveMap',
       style: MAP_STYLES[activeStyleKey] || MAP_STYLES.default,
       center: [startLng, startLat],
-      zoom: 17,
+      zoom: 16.5,
       pitch: is3dNavActive ? 60 : 0,
       bearing: state.heading || 0,
       maxPitch: 75,
       antialias: true
     });
 
-    // Bridge kompatibilitas ringan untuk dashboard-shell.js
     glMap.invalidateSize = () => glMap.resize();
     glMap.flyToOriginal = glMap.flyTo.bind(glMap);
     glMap.flyTo = function (latLngOrOpts, zoomOpt) {
@@ -483,8 +570,8 @@
 
     glMap.on('load', () => {
       ensureDataLayers();
-      renderWarehouseMarkersOnMap();
-      renderSrPointsOnMap();
+      window.renderWarehouseMarkersOnMap();
+      window.renderSrPointsOnMap();
       if (state.lat !== null && state.lng !== null) {
         window.updateVehicleOnMap(state.lat, state.lng, state.heading || 0, false);
       }
@@ -494,6 +581,7 @@
 
     glMap.on('style.load', () => {
       ensureDataLayers();
+      window.renderOutletsOnMap();
     });
 
     ensure3dToggleButton();
@@ -602,7 +690,6 @@
       if (p && p.isOpen()) p.setHTML(buildVehiclePopupHtml());
     }
 
-    // Kamera 3D ikut menghadap arah jalan (bearing) seperti Google Maps / Gambar 2
     if (centerMap && isFollowDeviceMode) {
       glMap.easeTo({
         center: [lng, lat],
@@ -615,8 +702,11 @@
 
   window.renderOutletsOnMap = function () {
     if (!glMap) return;
-    const src = glMap.getSource('qmaps-outlets-src');
-    if (src) src.setData(buildOutletsGeoJson());
+    ensureDataLayers();
+    const ptSrc = glMap.getSource('qmaps-outlets-src');
+    if (ptSrc) ptSrc.setData(buildOutletsPointGeoJson());
+    const bldSrc = glMap.getSource('qmaps-outlets-3d-src');
+    if (bldSrc) bldSrc.setData(buildOutlets3DBuildingsGeoJson());
   };
 
   window.clearRouteLayers = function () {
@@ -647,8 +737,7 @@
           });
         }
         if (coords.length >= 2) {
-          const initialBearing = window.calcBearingDegrees(coords[0][1], coords[0][0], coords[1][1], coords[1][0]);
-          state.heading = initialBearing;
+          state.heading = window.calcBearingDegrees(coords[0][1], coords[0][0], coords[1][1], coords[1][0]);
         }
       }
     } catch (_) {} finally { isFetchingRoute = false; }
@@ -917,25 +1006,31 @@
       const resp = await fetch(`/api/cust_detail?_t=${Date.now()}`, { cache: 'no-store' });
       if (!resp.ok) return;
       const json = await resp.json();
-      const rows = Array.isArray(json?.rows) ? json.rows : [];
+      const rows = Array.isArray(json?.rows)
+        ? json.rows
+        : (Array.isArray(json?.data) ? json.data : (Array.isArray(json) ? json : []));
       if (!rows.length) return;
 
       const mappedOutlets = rows.map((r, idx) => {
-        const c = parseLatlongCust(r.latlong);
-        const idVal = String(r.customer || `CUST_${idx + 1}`).trim();
+        let c = parseLatlongCust(r.latlong);
+        if (!c && r.lat != null && r.lng != null) {
+          const la = parseFloat(r.lat), ln = parseFloat(r.lng);
+          if (Number.isFinite(la) && Number.isFinite(ln)) c = { lat: la, lng: ln };
+        }
+        const idVal = String(r.customer || r.id || `CUST_${idx + 1}`).trim();
         return {
           id: idVal,
           customer: idVal,
-          name: r.company || idVal,
+          name: r.company || r.name || idVal,
           company: r.company || '',
           amo: r.amo || '',
-          wh: r.ws_name || '',
-          reg: String(r.region || '').trim().toUpperCase(),
-          channel: r.ch || '',
-          category: r.ch || '',
+          wh: r.ws_name || r.wh || '',
+          reg: String(r.region || r.reg || '').trim().toUpperCase(),
+          channel: r.ch || r.channel || '',
+          category: r.ch || r.channel || '',
           cycle: r.cycle || '',
-          kppStatus: r.kpp_status || '',
-          status: r.kpp_status || '-',
+          kppStatus: r.kpp_status || r.kppStatus || '',
+          status: r.kpp_status || r.kppStatus || '-',
           srNik: r.sr_nik || '',
           srName: r.sr_name || '',
           leader: r.leader_name || '',

@@ -796,4 +796,186 @@
     };
     astState.rafId = requestAnimationFrame(tick);
   };
+  // =========================================================================
+  // 2 SECURITY PER WH (DALAM PAGAR, 1 JAGA DEPAN & 1 PATROLI BERGANTIAN)
+  // =========================================================================
+  window.getSingleSecurityGuardSvg = (isWaving = true) => `
+    <svg viewBox="0 0 36 44" width="28" height="34" style="width:28px;height:34px;display:block;overflow:visible">
+      <ellipse cx="18" cy="40.5" rx="7.5" ry="2.5" fill="#020617" opacity=".38"/>
+      <rect x="13" y="30" width="4.2" height="10" fill="#0F172A"/>
+      <rect x="18.8" y="30" width="4.2" height="10" fill="#0F172A"/>
+      <rect x="11.5" y="18" width="13" height="12.2" rx="1.3" fill="#1E3A8A"/>
+      <rect x="18.5" y="21.2" width="2.8" height="2.8" rx=".5" fill="#FACC15"/>
+      <rect x="7.4" y="18.5" width="3.8" height="9.4" fill="#1E3A8A"/>
+      <rect x="24.8" y="18.5" width="3.8" height="9.4" fill="#1E3A8A" ${isWaving ? 'class="qmaps-guard-arm"' : ''}/>
+      <rect x="13" y="8.5" width="10" height="9.2" rx="1.3" fill="#FDE68A"/>
+      <rect x="11.5" y="5" width="13" height="4" rx=".9" fill="#0F172A"/>
+      <circle cx="18" cy="6.9" r="1.1" fill="#FACC15"/>
+    </svg>`;
+
+  const whSecState = {
+    rafId: null,
+    lastTs: 0,
+    units: [],
+    markers: []
+  };
+
+  function rotLocalToGeo(wh, deg, dx, dy) {
+    const rad = (deg * Math.PI) / 180;
+    const cosA = Math.cos(rad), sinA = Math.sin(rad);
+    return [
+      wh.lng + dx * cosA + dy * sinA,
+      wh.lat - dx * sinA + dy * cosA
+    ];
+  }
+
+  function getWhSecurityConfig(wh) {
+    if (wh.code === 'BJM') {
+      // Ikut rotasi BJM_ROT_DEG (-33°) — semua titik tepat di dalam pagar
+      return {
+        deg: BJM_ROT_DEG,
+        post: [0.000285, 0.000095], // dekat pos security & gerbang timur
+        route: [
+          [0.000285, 0.000095],
+          [0.000160, 0.000150],
+          [-0.000165, 0.000150],
+          [-0.000165, -0.000155],
+          [0.000160, -0.000155],
+          [0.000285, -0.000130],
+          [0.000285, 0.000095]
+        ]
+      };
+    }
+    if (wh.code === 'BTL') {
+      // Ikut rotasi BTL_ROT_DEG (77°) — semua titik tepat di dalam pagar
+      return {
+        deg: BTL_ROT_DEG,
+        post: [0.000050, -0.000175], // depan gerbang selatan parkiran
+        route: [
+          [0.000050, -0.000175],
+          [0.000180, -0.000165],
+          [0.000180, 0.000155],
+          [-0.000190, 0.000155],
+          [-0.000190, -0.000165],
+          [0.000050, -0.000175]
+        ]
+      };
+    }
+    // HLS (rotasi 0°) — pos jaga di sudut tenggara, patroli keliling gedung & koridor parkir
+    return {
+      deg: 0,
+      post: [0.000155, -0.000145],
+      route: [
+        [0.000155, -0.000145],
+        [0.000420, -0.000145],
+        [0.000420, -0.000080],
+        [0.000150, -0.000080],
+        [0.000150, 0.000145],
+        [-0.000150, 0.000145],
+        [-0.000150, -0.000185],
+        [0.000155, -0.000185],
+        [0.000155, -0.000145]
+      ]
+    };
+  }
+
+  window.stopWhSecurityPatrol = () => {
+    if (whSecState.rafId) {
+      cancelAnimationFrame(whSecState.rafId);
+      whSecState.rafId = null;
+    }
+    whSecState.markers.forEach(m => m.remove());
+    whSecState.markers = [];
+    whSecState.units = [];
+  };
+
+  window.initWhSecurityPatrol = (glMap) => {
+    const gl = glMap || window.gojekMap;
+    window.stopWhSecurityPatrol();
+    if (!gl || !window.getSingleSecurityGuardSvg) return;
+
+    const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [];
+    whs.forEach(wh => {
+      const cfg = getWhSecurityConfig(wh);
+      const postLL = rotLocalToGeo(wh, cfg.deg, cfg.post[0], cfg.post[1]);
+      const routeLL = cfg.route.map(([dx, dy]) => rotLocalToGeo(wh, cfg.deg, dx, dy));
+
+      const makeMarker = (isGuardA) => {
+        const el = document.createElement('div');
+        el.style.display = window.__QMAPS_ICONS_ENABLED__ ? '' : 'none';
+        el.innerHTML = `<div class="qmaps-wh-staff-detail qmaps-crew-scalable">${window.getSingleSecurityGuardSvg(isGuardA)}</div>`;
+        const mk = new window.maplibregl.Marker({ element: el, anchor: 'bottom' })
+          .setLngLat(postLL)
+          .addTo(gl);
+        whSecState.markers.push(mk);
+        return mk;
+      };
+
+      const guardA = makeMarker(true);
+      const guardB = makeMarker(false);
+
+      whSecState.units.push({
+        wh,
+        postLL,
+        routeLL,
+        guardA,
+        guardB,
+        // 0 = guardA jaga depan & guardB keliling; 1 = tukar peran bergantian
+        activePatrolIndex: 1,
+        segIndex: 0,
+        t: 0,
+        speed: 0.42 // kecepatan patroli antar sudut gedung
+      });
+    });
+
+    whSecState.lastTs = performance.now();
+    const tick = (now) => {
+      const map = window.gojekMap;
+      if (!map || !whSecState.units.length) {
+        whSecState.rafId = null;
+        return;
+      }
+      const dt = Math.min(0.05, (now - whSecState.lastTs) / 1000);
+      whSecState.lastTs = now;
+
+      const show = Boolean(window.__QMAPS_ICONS_ENABLED__) && !document.hidden;
+      whSecState.markers.forEach(m => {
+        const el = m.getElement();
+        if (el) el.style.display = show ? '' : 'none';
+      });
+
+      if (show) {
+        whSecState.units.forEach(u => {
+          const totalSegs = u.routeLL.length - 1;
+          if (totalSegs < 1) return;
+
+          u.t += u.speed * dt;
+          if (u.t >= 1) {
+            u.t -= 1;
+            u.segIndex++;
+            // Selesai 1 putaran keliling gedung -> tukar peran bergantian!
+            if (u.segIndex >= totalSegs) {
+              u.segIndex = 0;
+              u.activePatrolIndex = u.activePatrolIndex === 1 ? 0 : 1;
+            }
+          }
+
+          const a = u.routeLL[u.segIndex];
+          const b = u.routeLL[u.segIndex + 1];
+          const curLng = a[0] + (b[0] - a[0]) * u.t;
+          const curLat = a[1] + (b[1] - a[1]) * u.t;
+
+          const patrolMk = u.activePatrolIndex === 0 ? u.guardA : u.guardB;
+          const standMk  = u.activePatrolIndex === 0 ? u.guardB : u.guardA;
+
+          patrolMk.setLngLat([curLng, curLat]);
+          standMk.setLngLat(u.postLL);
+        });
+      }
+
+      whSecState.rafId = requestAnimationFrame(tick);
+    };
+
+    whSecState.rafId = requestAnimationFrame(tick);
+  };
 })();

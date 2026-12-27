@@ -6,9 +6,9 @@
   window.__QMAPS_ICONS_LOADED__ = true;
   window.QMAPS_WAREHOUSE_LOCATIONS = [
     { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672050, faceEast: true,  floors: 3, hw: 0.00014, hh: 0.00012 },
-    // Digeser jauh ke timur agar pagar sama sekali tidak menyentuh Jalan Pelajau Indah
-    { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.978220, faceEast: false, floors: 1, hw: 0.00022, hh: 0.00019 },
-    // Digeser ke barat & faceEast: true agar parkiran & gerbang keluar menghadap Jalan Surapati
+    // Digeser ke timur agar pagar sama sekali tidak menyentuh Jalan Pelajau Indah
+    { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.978340, faceEast: false, floors: 1, hw: 0.00022, hh: 0.00019 },
+    // Gerbang keluar timur ke arah Jalan Surapati, pintu gedung menghadap selatan, lis kuning
     { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384330, faceEast: true,  floors: 2, hw: 0.00015, hh: 0.00013 }
   ];
   const WH_HALF_W = 0.00014, WH_HALF_H = 0.00012, LOT_WEST = 0.00020, LOT_EAST = 0.00034, LOT_NS = 0.00022;
@@ -48,8 +48,8 @@
       .qmaps-player-jumping .qmaps-p-arm-r{transform:rotate(140deg);transform-origin:36px 19px}.qmaps-player-jumping .qmaps-p-leg-l{transform:rotate(-14deg);transform-origin:20px 33px}.qmaps-player-jumping .qmaps-p-leg-r{transform:rotate(18deg);transform-origin:28px 33px}
       .qmaps-player-climbing .qmaps-p-arm-l{animation:qmapsR6ClimbL .32s linear infinite;transform-origin:12px 19px}.qmaps-player-climbing .qmaps-p-arm-r{animation:qmapsR6ClimbR .32s linear infinite;transform-origin:36px 19px}
       .qmaps-player-climbing .qmaps-p-leg-l{animation:qmapsR6LegL .32s linear infinite;transform-origin:20px 33px}.qmaps-player-climbing .qmaps-p-leg-r{animation:qmapsR6LegR .32s linear infinite;transform-origin:28px 33px}
-      .qmaps-ghost-menu{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3px;z-index:90;white-space:nowrap}
-      .qmaps-ghost-btn{background:transparent;border:none;padding:1px 4px;font:900 11px system-ui,sans-serif;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.95);cursor:pointer;transition:.12s}.qmaps-ghost-btn:hover{color:#38BDF8;transform:scale(1.09)}
+      .qmaps-ghost-menu{position:absolute;left:50%;bottom:calc(100% + 12px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:999;pointer-events:auto;white-space:nowrap}
+      .qmaps-ghost-btn{background:rgba(15,23,42,.92);border:1.5px solid #38BDF8;border-radius:999px;padding:5px 12px;font:900 11px system-ui,sans-serif;color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.55);cursor:pointer;transition:.12s}.qmaps-ghost-btn:hover{background:#0284C7;transform:scale(1.06)}
       #qmapsSkyDome{position:absolute;left:0;right:0;top:0;height:28%;pointer-events:none;z-index:4;opacity:0;transition:opacity .18s linear;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent 100%);mask-image:linear-gradient(to bottom,#000 55%,transparent 100%)}
       .qmaps-sky-cloud{animation:qmapsCloudDrift 14s ease-in-out infinite alternate}
       #qmapsWhInteriorOverlay{position:absolute;inset:0;z-index:80;overflow:hidden;background:radial-gradient(circle at 50% 45%,#1E293B,#0F172A 72%,#020617);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;font-family:system-ui,sans-serif;user-select:none}
@@ -171,11 +171,16 @@
   window.__isQmapsWalkActive = () => ws.active;
   const sad = (a, b) => ((b - a + 540) % 360) - 180;
   window.closeQmapsGhostMenu = () => { activeGhostMenuEl?.remove(); activeGhostMenuEl = null; };
+  // FIX: jangan ubah el.style.position agar marker MapLibre tidak keluar posisi
   window.showQmapsGhostMenu = (el, items) => {
     window.closeQmapsGhostMenu(); if (!el) return; window.ensureQmapsWalkStyles();
     const m = document.createElement('div'); m.className = 'qmaps-ghost-menu';
-    items.forEach(it => { const b = document.createElement('button'); b.type = 'button'; b.className = 'qmaps-ghost-btn'; b.textContent = it.label; b.onclick = (e) => { e.stopPropagation(); window.closeQmapsGhostMenu(); it.onClick?.(); }; m.appendChild(b); });
-    el.style.position = 'relative'; el.appendChild(m); activeGhostMenuEl = m;
+    items.forEach(it => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'qmaps-ghost-btn'; b.textContent = it.label;
+      b.onclick = (e) => { e.stopPropagation(); window.closeQmapsGhostMenu(); it.onClick?.(); };
+      m.appendChild(b);
+    });
+    el.appendChild(m); activeGhostMenuEl = m;
   };
   window.setParkedVehicleDoorState = () => { window.__refreshQmapsOcclusion?.(); };
 
@@ -272,8 +277,8 @@
       if (!inLot) continue; let h = 0; for (let k = 0; k < String(seed).length; k++) h = ((h << 5) - h) + String(seed).charCodeAt(k);
       const i = slot >= 0 ? slot : (Math.abs(h) % 5);
       if (wh.faceEast) return { lng: wh.lng + 0.00022, lat: wh.lat + [-0.00014, -0.00007, 0, 0.00007, 0.00014][i], isParked: true, whCode: wh.code };
-      // BTL parkir di dalam sudut barat-utara huruf L
-      return { lng: wh.lng + [-0.00014, -0.00008, -0.00002, -0.00008, -0.00014][i], lat: wh.lat + [0.00008, 0.00013, 0.00013, 0.00018, 0.00018][i], isParked: true, whCode: 'BTL' };
+      // BTL parkir di dalam cekungan huruf 'r' (sisi tenggara/selatan)
+      return { lng: wh.lng + [0.00004, 0.00010, 0.00016, 0.00010, 0.00004][i], lat: wh.lat - [0.00006, 0.00011, 0.00011, 0.00016, 0.00016][i], isParked: true, whCode: 'BTL' };
     }
     return { lng, lat, isParked: false, whCode: null };
   };
@@ -301,7 +306,6 @@
     return { isKpp: k, isTarget: false, dot: '#EF4444', wall: '#fff', roof1: '#991B1B', roof2: '#DC2626', roof3: '#F87171', wallH: 7 };
   };
 
-  // Helper pagar timur (untuk BJM & HLS menghadap jalan di sebelah timur)
   function addEastFenceWalls(add, lng, lat, lwWest, lwEast, lns, p, ft = 0.000010, gh = 0.000075, wallH = 3.2, capH = 4.0) {
     const mx = lng + (lwEast - lwWest) / 2, hw = (lwEast + lwWest) / 2, wH = (lns - gh) / 2;
     add(mx, lat + lns, hw, ft, '#CBD5E1', 0.45, wallH, p); add(mx, lat + lns, hw, ft, '#1E293B', wallH, capH, p);
@@ -315,8 +319,8 @@
 
   // Bangunan 3D Custom:
   // - BJM: 3 lantai, pagar keliling, parkiran & gerbang timur
-  // - BTL: 1 lantai, 2 rumah bentuk L DIPUTAR 180°, pagar keliling bersih dari Jl. Pelajau Indah, gerbang selatan arah OH TK JUMINI CELL
-  // - HLS: 2 lantai, parkiran luas & gerbang keluar timur ke arah Jalan Surapati, pagar tembok keliling
+  // - BTL: 1 lantai, bentuk huruf 'r' kecil, pagar keliling bersih dari Jl. Pelajau Indah, gerbang selatan menghadap KPP Rusdy
+  // - HLS: 2 lantai, lis KUNING (#FACC15 / #EAB308), pintu gedung hadap selatan, parkiran & gerbang keluar timur ke arah Jl. Surapati
   window.buildWh3DBuildingsGeoJson = () => {
     const f = [], rp = window.qmapsRectPoly, add = (x, y, hw, hh, color, base, height, p) => f.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(x, y, hw, hh) }, properties: { ...p, color, base, height } });
     window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
@@ -331,18 +335,19 @@
         add(lng, lat, WH_HALF_W, WH_HALF_H, '#38BDF8', 18, 20.5, p); add(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001, '#E2E8F0', 20.5, 28, p);
         add(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p); add(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
       } else if (code === 'BTL') {
-        // BTL WH DIPUTAR 180° — 1 lantai, 2 rumah berdempet bentuk L, 1 pagar keliling, bersih dari Jl. Pelajau Indah
-        const lw = 0.00023, ln = 0.00023, ls = 0.00024, ft = 0.000010, wallH = 2.8, capH = 3.6;
+        // BTL WH: 1 lantai, bentuk huruf 'r' kecil (batang di barat, lengan di utara)
+        // Pagar keliling bersih dari Jl. Pelajau Indah, gerbang keluar selatan menghadap KPP Rusdy
+        const lw = 0.00022, ln = 0.00022, ls = 0.00024, ft = 0.000010, wallH = 2.8, capH = 3.6;
         const my = lat + (ln - ls) / 2, hhLot = (ln + ls) / 2;
         add(lng, my, lw, hhLot, '#E2E8F0', 0, 0.45, p);
-        // Area parkir di sisi barat-utara (di dalam huruf L setelah diputar 180°)
-        add(lng - 0.000075, lat + 0.000095, 0.000130, 0.000110, '#475569', 0.45, 0.65, p);
-        [-0.00015, -0.00005, 0.00005].forEach(dx => add(lng + dx, lat + 0.000095, 0.000004, 0.000085, '#fff', 0.65, 0.78, p));
-        // 1 Pagar keliling menyatu; gerbang keluar di sisi selatan-barat (menghadap langsung OH TK JUMINI CELL)
+        // Area parkir di dalam cekungan huruf 'r' (sisi tenggara/selatan)
+        add(lng + 0.000075, lat - 0.000085, 0.000125, 0.000125, '#475569', 0.45, 0.65, p);
+        [0.00001, 0.00008, 0.00015].forEach(dx => add(lng + dx, lat - 0.000085, 0.000004, 0.000095, '#fff', 0.65, 0.78, p));
+        // Pagar keliling utuh; gerbang keluar di sisi selatan menghadap KPP Rusdy
         add(lng, lat + ln, lw, ft, '#CBD5E1', 0.45, wallH, p); add(lng, lat + ln, lw, ft, '#1E293B', wallH, capH, p);
         add(lng - lw, my, ft, hhLot, '#CBD5E1', 0.45, wallH, p); add(lng - lw, my, ft, hhLot, '#1E293B', wallH, capH, p);
         add(lng + lw, my, ft, hhLot, '#CBD5E1', 0.45, wallH, p); add(lng + lw, my, ft, hhLot, '#1E293B', wallH, capH, p);
-        const gateX = lng - 0.00008, gHalf = 0.000060;
+        const gateX = lng + 0.00003, gHalf = 0.000065;
         const leftEnd = gateX - gHalf, rightStart = gateX + gHalf;
         const leftMid = (lng - lw + leftEnd) / 2, leftHalf = (leftEnd - (lng - lw)) / 2;
         const rightMid = (rightStart + lng + lw) / 2, rightHalf = ((lng + lw) - rightStart) / 2;
@@ -350,22 +355,25 @@
         add(rightMid, lat - ls, rightHalf, ft, '#CBD5E1', 0.45, wallH, p); add(rightMid, lat - ls, rightHalf, ft, '#1E293B', wallH, capH, p);
         add(leftEnd, lat - ls, 0.000015, 0.000015, '#0F172A', 0.45, capH + 1.1, p);
         add(rightStart, lat - ls, 0.000015, 0.000015, '#0F172A', 0.45, capH + 1.1, p);
-        // Rumah 1 (Selatan, hasil putar 180°) — 1 lantai, pintu menghadap SELATAN (arah OH TK JUMINI CELL)
-        const r1x = lng, r1y = lat - 0.000085, r1w = 0.00018, r1h = 0.000068;
-        add(r1x, r1y, r1w, r1h, '#F8FAFC', 0.65, 7.2, p);
-        add(r1x, r1y, r1w + 0.000007, r1h + 0.000007, '#0284C7', 7.2, 8.8, p);
-        add(r1x, r1y, r1w, r1h, '#0F172A', 8.8, 9.8, p);
-        add(r1x, r1y - r1h - 0.000006, 0.000042, 0.000008, '#0284C7', 0.65, 5.2, p);
-        add(r1x, r1y - r1h - 0.000016, 0.000050, 0.000014, '#0F172A', 5.2, 6.0, p);
-        // Rumah 2 (Timur-Utara, berdempet membentuk huruf L terbalik/180°) — 1 lantai, pintu menghadap TIMUR
-        const r2x = lng + 0.000112, r2y = lat + 0.000075, r2w = 0.000068, r2h = 0.000098;
-        add(r2x, r2y, r2w, r2h, '#F1F5F9', 0.65, 7.2, p);
-        add(r2x, r2y, r2w + 0.000007, r2h + 0.000007, '#38BDF8', 7.2, 8.8, p);
-        add(r2x, r2y, r2w, r2h, '#0F172A', 8.8, 9.8, p);
-        add(r2x + r2w + 0.000006, r2y, 0.000008, 0.000040, '#0284C7', 0.65, 5.2, p);
-        add(r2x + r2w + 0.000016, r2y, 0.000014, 0.000048, '#0F172A', 5.2, 6.0, p);
+        // Batang vertikal huruf 'r' (sisi barat, memanjang utara-selatan)
+        const sX = lng - 0.000125, sY = lat - 0.000005, sW = 0.000062, sH = 0.000175;
+        add(sX, sY, sW, sH, '#F1F5F9', 0.65, 7.2, p);
+        add(sX, sY, sW + 0.000007, sH + 0.000007, '#38BDF8', 7.2, 8.8, p);
+        add(sX, sY, sW, sH, '#0F172A', 8.8, 9.8, p);
+        // Pintu batang barat (menghadap selatan arah KPP Rusdy)
+        add(sX, sY - sH - 0.000006, 0.000038, 0.000008, '#0284C7', 0.65, 5.2, p);
+        add(sX, sY - sH - 0.000016, 0.000046, 0.000014, '#0F172A', 5.2, 6.0, p);
+        // Lengan horizontal atas huruf 'r' (sisi utara, memanjang ke timur)
+        const aX = lng + 0.000010, aY = lat + 0.000108, aW = 0.000165, aH = 0.000062;
+        add(aX, aY, aW, aH, '#F8FAFC', 0.65, 7.2, p);
+        add(aX, aY, aW + 0.000007, aH + 0.000007, '#0284C7', 7.2, 8.8, p);
+        add(aX, aY, aW, aH, '#0F172A', 8.8, 9.8, p);
+        // Pintu lengan atas (menghadap area parkir selatan)
+        add(aX + 0.000040, aY - aH - 0.000006, 0.000040, 0.000008, '#0284C7', 0.65, 5.2, p);
+        add(aX + 0.000040, aY - aH - 0.000016, 0.000048, 0.000014, '#0F172A', 5.2, 6.0, p);
       } else {
-        // HLS WH: 2 lantai + parkiran luas menghadap TIMUR (pintu keluar ke arah Jalan Surapati) + pagar tembok keliling
+        // HLS WH: 2 lantai, LIS KUNING (#FACC15 / #EAB308), pintu gedung menghadap SELATAN,
+        // parkiran luas & gerbang keluar timur ke arah Jalan Surapati
         const lwW = 0.00019, lwE = 0.00033, lns = 0.00022, bw = wh.hw, bh = wh.hh;
         const mx = lng + (lwE - lwW) / 2, hwLot = (lwE + lwW) / 2;
         add(mx, lat, hwLot, lns, '#E2E8F0', 0, 0.45, p);
@@ -373,11 +381,13 @@
         [-0.000165,-0.000099,-0.000033,0.000033,0.000099,0.000165].forEach(dy => add(lng + 0.000225, lat + dy, 0.000075, 0.000004, '#fff', 0.65, 0.78, p));
         addEastFenceWalls(add, lng, lat, lwW, lwE, lns, p, 0.000011, 0.000075, 3.4, 4.3);
         add(lng, lat, bw, bh, '#F8FAFC', 0.65, 8.2, p);
-        add(lng + bw + 0.000006, lat, 0.000008, 0.000044, '#0284C7', 0.65, 5.8, p);
-        add(lng + bw + 0.000018, lat, 0.000018, 0.000052, '#0F172A', 5.8, 6.6, p);
-        add(lng, lat, bw + 0.000006, bh + 0.000006, '#0284C7', 8.2, 10.6, p);
+        // Pintu & kanopi gedung menghadap SELATAN (seperti sebelumnya)
+        add(lng, lat - bh - 0.000006, 0.000046, 0.000008, '#EAB308', 0.65, 5.8, p);
+        add(lng, lat - bh - 0.000018, 0.000056, 0.000016, '#0F172A', 5.8, 6.6, p);
+        // Lis lantai 1 & lantai 2 KUNING
+        add(lng, lat, bw + 0.000006, bh + 0.000006, '#EAB308', 8.2, 10.6, p);
         add(lng, lat, bw - 0.000005, bh - 0.000005, '#F1F5F9', 10.6, 18.2, p);
-        add(lng, lat, bw + 0.000005, bh + 0.000005, '#38BDF8', 18.2, 20.6, p);
+        add(lng, lat, bw + 0.000006, bh + 0.000006, '#FACC15', 18.2, 20.6, p);
         add(lng, lat, bw, bh, '#0F172A', 20.6, 22.4, p);
         add(lng, lat, 0.000046, 0.000040, '#334155', 22.4, 25.5, p);
       }

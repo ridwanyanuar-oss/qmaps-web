@@ -106,7 +106,7 @@
     if (window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute') return;
     if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612270827');
+        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612270838');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);

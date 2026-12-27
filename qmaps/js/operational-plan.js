@@ -29,7 +29,7 @@
   ];
 
   const CYCLE_COLS = [...CYCLE_GANJIL, ...CYCLE_GENAP];
-  const TOTAL_TABLE_COLS = 24;
+  const TOTAL_TABLE_COLS = 26;
 
   // Palet warna kontras tinggi (dipakai berurutan berdasarkan index unik agar tidak bentrok)
   const PALETTE_WH = [
@@ -120,6 +120,13 @@
     return s || 'OTHER';
   }
 
+  function isKppOutlet(r) {
+    const s = String(r?.kpp_status || '').trim().toUpperCase();
+    if (!s || s === '-') return false;
+    if (s.includes('NON')) return false;
+    return s.includes('KPP');
+  }
+
   function parseLatlong(rawVal) {
     const s = String(rawVal || '').trim();
     if (!s || s === '-') return null;
@@ -205,6 +212,8 @@
       label: amoName,
       ro: 0,
       tgt: 0,
+      kpp: 0,
+      non_kpp: 0,
       cycles: emptyCycles(),
       rows: []
     };
@@ -215,6 +224,7 @@
       const ch = normChLabel(r.ch);
       const region = String(r.region || '-').trim().toUpperCase();
       const cyc = normCycle(r.cycle);
+      const isKpp = isKppOutlet(r);
 
       const rk = getTargetKey(wh, ch, region);
       if (!regMap.has(rk)) {
@@ -228,32 +238,42 @@
           unit: uMeta.unit,
           ro: 0,
           tgt: Number(targetMap[rk] ?? 0) || 0,
+          kpp: 0,
+          non_kpp: 0,
           cycles: emptyCycles(),
           rows: []
         });
       }
       const regItem = regMap.get(rk);
       regItem.ro += 1;
+      if (isKpp) regItem.kpp += 1;
+      else regItem.non_kpp += 1;
       if (cyc) regItem.cycles[cyc] += 1;
       regItem.rows.push(r);
 
       if (!whMap.has(wh)) {
-        whMap.set(wh, { wh, ro: 0, tgt: 0, cycles: emptyCycles(), rows: [] });
+        whMap.set(wh, { wh, ro: 0, tgt: 0, kpp: 0, non_kpp: 0, cycles: emptyCycles(), rows: [] });
       }
       const whItem = whMap.get(wh);
       whItem.ro += 1;
+      if (isKpp) whItem.kpp += 1;
+      else whItem.non_kpp += 1;
       if (cyc) whItem.cycles[cyc] += 1;
       whItem.rows.push(r);
 
       if (!chMap.has(ch)) {
-        chMap.set(ch, { ch, ro: 0, tgt: 0, cycles: emptyCycles(), rows: [] });
+        chMap.set(ch, { ch, ro: 0, tgt: 0, kpp: 0, non_kpp: 0, cycles: emptyCycles(), rows: [] });
       }
       const chItem = chMap.get(ch);
       chItem.ro += 1;
+      if (isKpp) chItem.kpp += 1;
+      else chItem.non_kpp += 1;
       if (cyc) chItem.cycles[cyc] += 1;
       chItem.rows.push(r);
 
       amoTotal.ro += 1;
+      if (isKpp) amoTotal.kpp += 1;
+      else amoTotal.non_kpp += 1;
       if (cyc) amoTotal.cycles[cyc] += 1;
       amoTotal.rows.push(r);
     }
@@ -278,6 +298,76 @@
     const chTotals = [...chMap.values()].sort((a, b) => (CH_ORDER[a.ch] || 9) - (CH_ORDER[b.ch] || 9));
 
     summaryData = { regionRows, whTotals, chTotals, amoTotal };
+  }
+
+  // =========================================================================
+  // RENDER SUMMARY COUNT OF REGION BY CH BY WH & TOTAL AMO
+  // =========================================================================
+  function renderRegionSummaryBar() {
+    const bar = document.getElementById('oplanRegionSummaryBar');
+    if (!bar) return;
+
+    const { regionRows, amoTotal } = summaryData;
+    if (!regionRows.length) {
+      bar.innerHTML = `<span class="text-[10px] text-slate-400">Belum ada ringkasan region.</span>`;
+      return;
+    }
+
+    const whChCounts = new Map(); // WH -> Map(CH -> Set(region))
+    const amoChCounts = new Map(); // CH -> Set(wh||region)
+    const amoAllRegions = new Set();
+    const allChSet = new Set();
+
+    regionRows.forEach(item => {
+      allChSet.add(item.ch);
+      const regGlobalKey = `${item.wh}||${item.region}`;
+      amoAllRegions.add(regGlobalKey);
+
+      if (!whChCounts.has(item.wh)) whChCounts.set(item.wh, new Map());
+      const chMap = whChCounts.get(item.wh);
+      if (!chMap.has(item.ch)) chMap.set(item.ch, new Set());
+      chMap.get(item.ch).add(item.region);
+
+      if (!amoChCounts.has(item.ch)) amoChCounts.set(item.ch, new Set());
+      amoChCounts.get(item.ch).add(regGlobalKey);
+    });
+
+    const sortedChs = [...allChSet].sort((a, b) => (CH_ORDER[a] || 9) - (CH_ORDER[b] || 9) || a.localeCompare(b));
+    const sortedWhs = [...whChCounts.keys()].sort((a, b) => a.localeCompare(b));
+
+    const chPills = (countMap) => sortedChs.map(ch => {
+      const cnt = countMap.get(ch)?.size || 0;
+      if (cnt === 0) return '';
+      const col = PALETTE_CH[ch] || '#475569';
+      return `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-xs text-[9px] font-bold text-white" style="background:${col};">${esc(ch)}:${cnt}</span>`;
+    }).filter(Boolean).join('');
+
+    const whCardsHtml = sortedWhs.map(wh => {
+      const chMap = whChCounts.get(wh);
+      const whRegs = new Set();
+      chMap.forEach(regSet => regSet.forEach(r => whRegs.add(r)));
+      return `
+        <div class="inline-flex items-center gap-1.5 px-2 py-1 rounded-xs bg-white border border-slate-300 shadow-2xs">
+          <span class="text-[9.5px] font-extrabold text-slate-800">${esc(wh)}</span>
+          <span class="flex items-center gap-1">${chPills(chMap)}</span>
+          <span class="px-1.5 py-0.5 rounded-xs bg-amber-100 border border-amber-300 text-amber-900 text-[9px] font-mono font-extrabold">Tot:${whRegs.size}</span>
+        </div>
+      `;
+    }).join('');
+
+    const amoLabel = amoTotal?.label || 'TOTAL AMO';
+    const amoCardHtml = `
+      <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xs bg-[#1E3A5F] border border-[#0F172A] text-white shadow-xs">
+        <span class="text-[9.5px] font-extrabold tracking-wide">${esc(amoLabel)}</span>
+        <span class="flex items-center gap-1">${chPills(amoChCounts)}</span>
+        <span class="px-1.5 py-0.5 rounded-xs bg-sky-300 text-[#0F172A] text-[9px] font-mono font-extrabold">Tot:${amoAllRegions.size}</span>
+      </div>
+    `;
+
+    bar.innerHTML = `
+      <span class="text-[9.5px] font-extrabold text-slate-500 uppercase tracking-wide shrink-0">Region Count:</span>
+      <div class="flex flex-wrap items-center gap-1.5">${whCardsHtml}${amoCardHtml}</div>
+    `;
   }
 
   // =========================================================================
@@ -312,10 +402,8 @@
         </div>
       </div>
 
-      <div class="px-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-600 shrink-0">
-        <span>※ Kolom <b>Tgt Oplan</b> dapat diedit manual (tersimpan otomatis). <b>In-Out</b> &amp; <b>Unit</b> dari User Management.</span>
-        <span class="font-bold text-blue-700">Map: AMO = beda WH • WH/CH = beda Region • Region = beda Cycle.</span>
-      </div>
+      <!-- Summary Count Of Region by CH by WH & Total AMO -->
+      <div id="oplanRegionSummaryBar" class="px-1 flex flex-wrap items-center gap-2 shrink-0"></div>
 
       <div class="relative flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-auto shadow-xs">
         <div id="oplanLoading" class="hidden absolute inset-0 z-30 bg-white/85 flex items-center justify-center gap-2 text-[11px] font-extrabold text-[#2B547E]">
@@ -335,6 +423,8 @@
               <th class="border border-slate-300 bg-[#1E3A5F] text-white px-2 py-1.5 text-center">Register<br/>Outlet</th>
               <th class="border border-slate-300 bg-[#1E3A5F] text-white px-2 py-1.5 text-center">Oplan<br/>vs RO</th>
               <th class="border border-slate-300 bg-[#1E3A5F] text-white px-2 py-1.5 text-center">%Ach</th>
+              <th class="border border-slate-300 bg-[#047857] text-white px-2 py-1.5 text-center">Kpp</th>
+              <th class="border border-slate-300 bg-[#475569] text-white px-2 py-1.5 text-center">Non<br/>Kpp</th>
               ${CYCLE_GANJIL.map(c => `
                 <th class="border border-slate-300 px-1.5 py-1 text-center text-[9.5px] leading-tight text-white bg-[#2563EB]">${c.label.replace('\n', '<br/>')}</th>
               `).join('')}
@@ -388,6 +478,8 @@
   }
 
   function renderTable() {
+    renderRegionSummaryBar();
+
     const tbody = document.getElementById('oplanTableBody');
     if (!tbody) return;
     const { regionRows, whTotals, chTotals, amoTotal } = summaryData;
@@ -428,6 +520,8 @@
             <td class="border border-slate-200 px-2 py-0.5 text-right font-mono font-bold text-slate-800">${fmtNum(item.ro)}</td>
             <td class="border border-slate-200 px-2 py-0.5 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
             <td class="border border-slate-200 px-2 py-0.5 text-right font-mono font-bold text-slate-700">${achStr}</td>
+            <td class="border border-slate-200 px-2 py-0.5 text-right font-mono font-bold bg-emerald-50/50 text-emerald-700">${fmtNum(item.kpp)}</td>
+            <td class="border border-slate-200 px-2 py-0.5 text-right font-mono font-semibold text-slate-600">${fmtNum(item.non_kpp)}</td>
             ${renderCycleCells(item.cycles, false, 'border-slate-200')}
           </tr>
         `;
@@ -448,6 +542,8 @@
             <td class="border border-slate-400 px-2 py-1 text-right font-mono">${fmtNum(wt.ro)}</td>
             <td class="border border-slate-400 px-2 py-1 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
             <td class="border border-slate-400 px-2 py-1 text-right font-mono">${fmtAch(wt.ro, wt.tgt)}</td>
+            <td class="border border-slate-400 px-2 py-1 text-right font-mono text-emerald-900">${fmtNum(wt.kpp)}</td>
+            <td class="border border-slate-400 px-2 py-1 text-right font-mono text-slate-800">${fmtNum(wt.non_kpp)}</td>
             ${renderCycleCells(wt.cycles, true, 'border-slate-400')}
           </tr>
         `;
@@ -468,6 +564,8 @@
           <td class="border border-slate-500 px-2 py-1.5 text-right font-mono">${fmtNum(amoTotal.ro)}</td>
           <td class="border border-slate-500 px-2 py-1.5 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
           <td class="border border-slate-500 px-2 py-1.5 text-right font-mono">${fmtAch(amoTotal.ro, amoTotal.tgt)}</td>
+          <td class="border border-slate-500 px-2 py-1.5 text-right font-mono text-emerald-950">${fmtNum(amoTotal.kpp)}</td>
+          <td class="border border-slate-500 px-2 py-1.5 text-right font-mono text-slate-900">${fmtNum(amoTotal.non_kpp)}</td>
           ${renderCycleCells(amoTotal.cycles, true, 'border-slate-500')}
         </tr>
       `;
@@ -482,6 +580,8 @@
         <td class="border border-slate-400 px-2 py-1 text-right">Register Outlet</td>
         <td class="border border-slate-400 px-2 py-1 text-right">Oplan vs RO</td>
         <td class="border border-slate-400 px-2 py-1 text-right">%Ach</td>
+        <td class="border border-slate-400 px-2 py-1 text-right bg-[#047857]">Kpp</td>
+        <td class="border border-slate-400 px-2 py-1 text-right bg-[#475569]">Non Kpp</td>
         ${CYCLE_GANJIL.map(c => `<td class="border border-slate-400 px-1 py-1 text-center text-[9px]">${c.label.split('\n')[0].slice(0, 3)} Gj</td>`).join('')}
         <td class="border border-slate-400 px-1.5 py-1 text-center text-[9px] bg-[#1D4ED8]">Tot Gj</td>
         ${CYCLE_GENAP.map(c => `<td class="border border-slate-400 px-1 py-1 text-center text-[9px]">${c.label.split('\n')[0].slice(0, 3)} Gn</td>`).join('')}
@@ -505,6 +605,8 @@
           <td class="border border-slate-400 px-2 py-1 text-right font-mono">${fmtNum(ct.ro)}</td>
           <td class="border border-slate-400 px-2 py-1 text-right font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
           <td class="border border-slate-400 px-2 py-1 text-right font-mono">${fmtAch(ct.ro, ct.tgt)}</td>
+          <td class="border border-slate-400 px-2 py-1 text-right font-mono text-emerald-900">${fmtNum(ct.kpp)}</td>
+          <td class="border border-slate-400 px-2 py-1 text-right font-mono text-slate-800">${fmtNum(ct.non_kpp)}</td>
           ${renderCycleCells(ct.cycles, true, 'border-slate-400')}
         </tr>
       `;
@@ -855,7 +957,7 @@
     }
     const header = [
       'Group', 'WH', 'CH', 'Region', 'In-Out', 'Unit',
-      'Tgt Oplan', 'Register Outlet', 'Oplan vs RO', '%Ach',
+      'Tgt Oplan', 'Register Outlet', 'Oplan vs RO', '%Ach', 'Kpp', 'Non Kpp',
       ...CYCLE_GANJIL.map(c => c.key), 'TOTAL GANJIL',
       ...CYCLE_GENAP.map(c => c.key), 'TOTAL GENAP'
     ];
@@ -864,7 +966,7 @@
     summaryData.regionRows.forEach(r => {
       aoa.push([
         'DETAIL', r.wh, r.ch, r.region, r.in_out, r.unit,
-        r.tgt, r.ro, r.ro - r.tgt, fmtAch(r.ro, r.tgt),
+        r.tgt, r.ro, r.ro - r.tgt, fmtAch(r.ro, r.tgt), r.kpp, r.non_kpp,
         ...CYCLE_GANJIL.map(c => r.cycles[c.key] || 0), sumGanjil(r.cycles),
         ...CYCLE_GENAP.map(c => r.cycles[c.key] || 0), sumGenap(r.cycles)
       ]);
@@ -872,7 +974,7 @@
     summaryData.whTotals.forEach(w => {
       aoa.push([
         'SUBTOTAL WH', w.wh, '', '', '', '',
-        w.tgt, w.ro, w.ro - w.tgt, fmtAch(w.ro, w.tgt),
+        w.tgt, w.ro, w.ro - w.tgt, fmtAch(w.ro, w.tgt), w.kpp, w.non_kpp,
         ...CYCLE_GANJIL.map(c => w.cycles[c.key] || 0), sumGanjil(w.cycles),
         ...CYCLE_GENAP.map(c => w.cycles[c.key] || 0), sumGenap(w.cycles)
       ]);
@@ -880,7 +982,7 @@
     summaryData.chTotals.forEach(ch => {
       aoa.push([
         'SUBTOTAL CH', '', ch.ch, '', '', '',
-        ch.tgt, ch.ro, ch.ro - ch.tgt, fmtAch(ch.ro, ch.tgt),
+        ch.tgt, ch.ro, ch.ro - ch.tgt, fmtAch(ch.ro, ch.tgt), ch.kpp, ch.non_kpp,
         ...CYCLE_GANJIL.map(c => ch.cycles[c.key] || 0), sumGanjil(ch.cycles),
         ...CYCLE_GENAP.map(c => ch.cycles[c.key] || 0), sumGenap(ch.cycles)
       ]);
@@ -889,7 +991,7 @@
       const a = summaryData.amoTotal;
       aoa.push([
         'TOTAL AMO', a.label, '', '', '', '',
-        a.tgt, a.ro, a.ro - a.tgt, fmtAch(a.ro, a.tgt),
+        a.tgt, a.ro, a.ro - a.tgt, fmtAch(a.ro, a.tgt), a.kpp, a.non_kpp,
         ...CYCLE_GANJIL.map(c => a.cycles[c.key] || 0), sumGanjil(a.cycles),
         ...CYCLE_GENAP.map(c => a.cycles[c.key] || 0), sumGenap(a.cycles)
       ]);

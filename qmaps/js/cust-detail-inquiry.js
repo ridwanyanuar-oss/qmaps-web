@@ -8,6 +8,7 @@
 
   const API_URL = '/api/cust_detail';
   const SALES_API_URL = '/api/sales_detail';
+  const SALES_L3M_SUMMARY_URL = '/api/sales_detail/l3m_summary';
   const SYNC_URL = '/api/sync/cust_detail';
   const SYNC_TOKEN = 'QMAPS_SYNC_2027';
   const ACTION_PASSWORD = '20210005';
@@ -110,11 +111,13 @@
   // State floating profile card
   let activeProfileIdx = null;
 
-  // State modal Downline Tree & Real Map (Leaflet)
+  // State Network Topology & Geospatial Graph (Leaflet Split-View)
   let downlineLeafletMap = null;
   let downlineMapLayerGroup = null;
+  let downlineMarkerMap = new Map(); // cust8 -> Leaflet circleMarker
   let currentDownlineParent = null;
   let lastDownlineBounds = null;
+  let isHierarchySidebarOpen = true;
 
   function esc(v) {
     return String(v ?? '')
@@ -193,7 +196,7 @@
     return out;
   }
 
-  // BANGUN REVERSE INDEX DOWNLINE (O(N)):
+  // REVERSE INDEX DOWNLINE (O(N)):
   // Jika baris B memiliki kode induk A di kolom RTW, maka B adalah DOWNLINE dari A.
   function buildDownlineReverseIndex() {
     downlineMap = new Map();
@@ -258,7 +261,6 @@
     return Number.isFinite(n) ? n : 0;
   }
 
-  // Parse tanggal Sales Date ke format YYYY-MM-DD (ringan & cepat)
   function normalizeDateYmd(val) {
     if (!val) return '';
     if (val instanceof Date && !isNaN(val.getTime())) {
@@ -278,7 +280,6 @@
     return '';
   }
 
-  // Deteksi key kolom secara otomatis sekali saja (bukan di setiap baris) agar super cepat
   function detectKey(sampleObj, candidates) {
     if (!sampleObj || typeof sampleObj !== 'object') return '';
     for (let i = 0; i < candidates.length; i++) {
@@ -292,22 +293,52 @@
     return '';
   }
 
-  // Hitung Avg / Month dari L3M (3 bulan terakhir berdasarkan Sales Date terbaru)
-  // Freq = Count of unique Sales Date dalam 3 bulan terakhir / 3
-  // Vol  = Sum Bio dalam 3 bulan terakhir / 3
+  // Parsing ringkasan L3M langsung dari /api/sales_detail/l3m_summary (instan)
+  function indexL3mSummaryRows(rows, windowLabel = '') {
+    salesStatsMap = new Map();
+    l3mWindowLabel = windowLabel || '';
+    if (!Array.isArray(rows) || !rows.length) return false;
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r) continue;
+      const c8 = extractCust8(r.customer_code ?? r.customer ?? r.cust_code ?? '');
+      if (!c8) continue;
+      const totalDatesL3m = Number(r.total_dates_l3m ?? r.freq ?? 0) || 0;
+      const totalVolL3m = Number(r.total_vol_l3m ?? r.vol ?? 0) || 0;
+
+      const existing = salesStatsMap.get(c8);
+      if (!existing) {
+        salesStatsMap.set(c8, {
+          totalDatesL3m,
+          totalVolL3m,
+          avgFreqL3m: totalDatesL3m / 3,
+          avgVolL3m: totalVolL3m / 3
+        });
+      } else {
+        existing.totalDatesL3m += totalDatesL3m;
+        existing.totalVolL3m += totalVolL3m;
+        existing.avgFreqL3m = existing.totalDatesL3m / 3;
+        existing.avgVolL3m = existing.totalVolL3m / 3;
+      }
+    }
+    salesStatsLoaded = true;
+    return salesStatsMap.size > 0;
+  }
+
+  // Fallback jika endpoint /api/sales_detail/l3m_summary belum tersedia
   function indexSalesDetailRows(rows) {
     salesStatsMap = new Map();
     l3mWindowLabel = '';
     if (!Array.isArray(rows) || !rows.length) return;
 
     const sample = rows[0];
-    const custKey = detectKey(sample, ['customer', 'Customer', 'CUSTOMER', 'cust_code', 'customer_code', 'cust_id', 'mdm_bp_no', 'kode_customer']);
-    const dateKey = detectKey(sample, ['sales_date', 'Sales Date', 'SALES_DATE', 'transaction_date', 'Transaction Date', 'tgl_transaksi', 'date', 'Date', 'posting_date', 'trx_date']);
-    const bioKey = detectKey(sample, ['bio', 'Bio', 'BIO', 'sales_vol', 'Sales Vol', 'SALES_VOL', 'vol', 'Vol', 'qty', 'Qty', 'sales_volume', 'volume']);
+    const custKey = detectKey(sample, ['customer_code', 'Customer Code', 'customer', 'Customer', 'CUSTOMER', 'cust_code', 'cust_id', 'mdm_bp_no']);
+    const dateKey = detectKey(sample, ['sales_date', 'Sales Date', 'SALES_DATE', 'transaction_date', 'Transaction Date', 'tgl_transaksi', 'date', 'Date']);
+    const bioKey = detectKey(sample, ['BIO', 'bio', 'Bio', 'sales_vol', 'Sales Vol', 'vol', 'Vol', 'qty', 'Qty']);
 
     if (!custKey) return;
 
-    // Pass 1: Cari bulan terbaru (maxYm) & ekstrak data minimal
     const len = rows.length;
     const c8Arr = new Array(len);
     const ymdArr = new Array(len);
@@ -351,7 +382,6 @@
       l3mWindowLabel = `${labels[0]} s/d ${labels[2]}`;
     }
 
-    // Pass 2: Agregasi per customer 8-digit khusus L3M
     const tempMap = new Map();
     for (let i = 0; i < validCount; i++) {
       const ym = ymArr[i];
@@ -401,14 +431,33 @@
     if (l3mWindowLabel) {
       badge.textContent = `L3M: ${l3mWindowLabel} • Downline ↓ • WS Vol ↓ • Non-WS Freq ↓`;
     } else if (salesStatsLoaded && salesStatsMap.size === 0) {
-      badge.textContent = 'Sales Detail kosong • Downline ↓';
+      badge.textContent = 'L3M F/V belum tersedia • Downline ↓';
     } else {
-      badge.textContent = 'Urutan: Downline ↓ • Memuat Sales Detail L3M...';
+      badge.textContent = 'Urutan: Downline ↓ • Syncing L3M Metrics...';
     }
   }
 
   async function loadSalesDetailStatsBackground() {
-    // 1. Jika sudah ada di cache memori global, pakai langsung (instan)
+    // 1. PRIORITAS UTAMA: endpoint cepat SQL D1 (/api/sales_detail/l3m_summary)
+    try {
+      const sumResp = await fetch(`${SALES_L3M_SUMMARY_URL}?_t=${Date.now()}`, { cache: 'no-store' });
+      if (sumResp.ok) {
+        const sumJson = await sumResp.json();
+        const sumRows = Array.isArray(sumJson?.rows) ? sumJson.rows : [];
+        if (sumJson?.success !== false && sumRows.length > 0) {
+          indexL3mSummaryRows(sumRows, sumJson.windowLabel || '');
+          applyMetricsToAllRows();
+          updateL3mBadge();
+          if (dbHasQueried) window.filterCustomerDatabase(false);
+          if (currentDownlineParent) refreshOpenDownlineModal();
+          return;
+        }
+      }
+    } catch (_) {
+      // Lanjut ke fallback memori / sales_detail mentah
+    }
+
+    // 2. Fallback: cache memori global
     const memCandidates = [
       window.salesDetailRows,
       window.sdAllRows,
@@ -422,14 +471,19 @@
         applyMetricsToAllRows();
         updateL3mBadge();
         if (dbHasQueried) window.filterCustomerDatabase(false);
+        if (currentDownlineParent) refreshOpenDownlineModal();
         return;
       }
     }
 
-    // 2. Fetch non-blocking dari qmaps-server (/api/sales_detail)
+    // 3. Fallback terakhir: endpoint /api/sales_detail
     try {
       const resp = await fetch(`${SALES_API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
-      if (!resp.ok) return;
+      if (!resp.ok) {
+        salesStatsLoaded = true;
+        updateL3mBadge();
+        return;
+      }
       const json = await resp.json();
       const rows = Array.isArray(json?.rows)
         ? json.rows
@@ -443,6 +497,7 @@
       applyMetricsToAllRows();
       updateL3mBadge();
       if (dbHasQueried) window.filterCustomerDatabase(false);
+      if (currentDownlineParent) refreshOpenDownlineModal();
     } catch (_) {
       salesStatsLoaded = true;
       updateL3mBadge();
@@ -451,22 +506,16 @@
 
   function sortCustomerRows(rows) {
     rows.sort((a, b) => {
-      // 1. Jumlah Downline terbanyak
       const dlDiff = (b.__downlineCount || 0) - (a.__downlineCount || 0);
       if (dlDiff !== 0) return dlDiff;
 
-      // 2. Sama-sama WS -> Avg Vol L3M terbanyak
       if (a.__isWs && b.__isWs) {
         const vDiff = (b.__avgVolL3m || 0) - (a.__avgVolL3m || 0);
         if (vDiff !== 0) return vDiff;
-      }
-      // 3. Sama-sama Non-WS -> Avg Freq L3M terbanyak
-      else if (!a.__isWs && !b.__isWs) {
+      } else if (!a.__isWs && !b.__isWs) {
         const fDiff = (b.__avgFreqL3m || 0) - (a.__avgFreqL3m || 0);
         if (fDiff !== 0) return fDiff;
-      }
-      // 4. Campuran WS & Non-WS pada downline sama
-      else {
+      } else {
         const vDiff = (b.__avgVolL3m || 0) - (a.__avgVolL3m || 0);
         if (vDiff !== 0) return vDiff;
         const fDiff = (b.__avgFreqL3m || 0) - (a.__avgFreqL3m || 0);
@@ -477,7 +526,6 @@
     });
   }
 
-  // Ekstrak koordinat valid dari kolom Latlong untuk peta embed di dalam aplikasi
   function parseLatlongCoords(rawVal) {
     const s = String(rawVal || '').trim();
     if (!s || s === '-') return null;
@@ -502,7 +550,6 @@
     return '';
   }
 
-  // Bersihkan parameter &signature=... dari URL AppSheet agar tidak error invalid signature
   function cleanImageUrl(rawVal) {
     const s = String(rawVal || '').trim();
     if (!s || !/^https?:\/\//i.test(s)) return '';
@@ -519,7 +566,6 @@
     return s;
   }
 
-  // SVG ikon lokasi 3D (pin emas di atas peta isometrik)
   function get3dLocationIconSvg(sizeClass = 'w-4.5 h-4.5', idSuffix = 'tbl') {
     const pGold = `qmapsPinGold_${idSuffix}`;
     const pHole = `qmapsPinHole_${idSuffix}`;
@@ -562,7 +608,7 @@
   }
 
   // =========================================================================
-  // LOADER LEAFLET UNTUK PETA AKAR NYATA (IN-APP)
+  // LOADER LEAFLET UNTUK GEOSPATIAL NETWORK GRAPH (IN-APP)
   // =========================================================================
   function ensureLeafletLoaded() {
     if (typeof window.L !== 'undefined' && typeof window.L.map === 'function') {
@@ -593,60 +639,97 @@
   }
 
   // =========================================================================
-  // MODAL POHON AKAR & PETA AKAR DOWNLINE (IN-APP, BERBASIS REVERSE RTW)
+  // FULL-SCREEN SPLIT VIEW: NETWORK TOPOLOGY & GEOSPATIAL GRAPH
+  // Kiri: Hierarchy Tree (collapsible swap drawer) | Kanan: Geospatial Graph
   // =========================================================================
   function ensureDownlineModal() {
     if (document.getElementById('dbDownlineModal')) return;
     document.body.insertAdjacentHTML('beforeend', `
       <div id="dbDownlineModal"
-        onclick="window.closeCustDetailDownlineModal()"
-        class="hidden fixed inset-0 z-[100025] bg-slate-950/70 backdrop-blur-[2px] items-center justify-center p-4 font-sans">
-        <div onclick="event.stopPropagation()"
-          class="w-full max-w-5xl h-[86vh] flex flex-col rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800">
-          <div class="px-4 py-2.5 bg-gradient-to-r from-[#1E3A5F] to-[#2B547E] text-white flex items-center justify-between gap-2 shrink-0">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="text-sm shrink-0">🌳</span>
+        class="hidden fixed inset-0 z-[100025] bg-slate-950 font-sans">
+        <div class="w-screen h-screen flex flex-col bg-white overflow-hidden text-slate-800">
+          <!-- Top Bar -->
+          <div class="px-4 py-2 bg-gradient-to-r from-[#0F172A] via-[#1E3A5F] to-[#0F172A] text-white flex items-center justify-between gap-3 shrink-0 border-b border-slate-700">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <button type="button" id="dbDlSidebarToggleBtn" onclick="window.toggleHierarchySidebar()"
+                title="Swap / Sembunyikan Panel Hierarchy"
+                class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 border border-white/20 text-[10px] font-bold text-sky-100 flex items-center gap-1 cursor-pointer shrink-0 transition-colors">
+                <span>◫</span>
+                <span id="dbDlSidebarToggleLabel">Hide Tree</span>
+              </button>
               <div class="min-w-0">
-                <div id="dbDownlineModalTitle" class="font-extrabold text-xs truncate">Pohon & Peta Akar Downline</div>
-                <div id="dbDownlineModalSub" class="text-[10px] text-sky-100 truncate"></div>
+                <div id="dbDownlineModalTitle" class="font-extrabold text-[12px] tracking-wide truncate">Network Topology & Geospatial Graph</div>
+                <div id="dbDownlineModalSub" class="text-[9.5px] text-sky-200/90 font-mono truncate"></div>
               </div>
             </div>
-            <button type="button" onclick="window.closeCustDetailDownlineModal()"
-              class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs flex items-center justify-center cursor-pointer shrink-0 transition-colors">✕</button>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <span id="dbDlSummaryBadge" class="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-100 text-[10px] font-mono font-bold"></span>
+              <span id="dbDlL3mPill" class="hidden md:inline-flex px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-mono font-bold"></span>
+              <button type="button" onclick="window.closeCustDetailDownlineModal()" title="Tutup (Esc)"
+                class="w-7 h-7 rounded-md bg-white/10 hover:bg-rose-600 border border-white/20 text-white text-xs flex items-center justify-center cursor-pointer transition-colors">✕</button>
+            </div>
           </div>
 
-          <div class="px-4 py-1.5 bg-slate-100 border-b border-slate-300 flex items-center justify-between gap-2 shrink-0">
-            <div class="flex items-center gap-1.5">
-              <button type="button" id="dbDlTabTree" onclick="window.switchCustDetailDownlineTab('tree')"
-                class="px-3 py-1 rounded text-[10.5px] font-bold cursor-pointer transition-colors">
-                🌳 Pohon Akar
-              </button>
-              <button type="button" id="dbDlTabMap" onclick="window.switchCustDetailDownlineTab('map')"
-                class="px-3 py-1 rounded text-[10.5px] font-bold cursor-pointer transition-colors">
-                🗺️ Peta Akar (Maps)
-              </button>
-            </div>
-            <span id="dbDlSummaryBadge" class="text-[10px] font-bold text-slate-600"></span>
-          </div>
+          <!-- Split Frame: Left Hierarchy Tree | Right Dominant Geospatial Graph -->
+          <div class="flex-1 flex min-h-0 overflow-hidden bg-slate-100">
+            <!-- Left Panel: Hierarchy Tree Sidebar -->
+            <aside id="dbDlTreeSidebar"
+              class="w-[340px] lg:w-[380px] xl:w-[410px] max-w-[46vw] shrink-0 h-full flex flex-col bg-slate-50 border-r border-slate-300 shadow-md z-10 transition-all">
+              <div class="px-3 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                  <span class="text-[10.5px] font-extrabold text-[#1E3A5F] uppercase tracking-wider">Hierarchy Tree</span>
+                </div>
+                <span class="text-[9.5px] text-slate-400 font-semibold">Klik node → fokus peta</span>
+              </div>
+              <div id="dbDlTreePane" class="flex-1 overflow-y-auto p-2.5 space-y-1.5"></div>
+            </aside>
 
-          <div id="dbDlTreePane" class="flex-1 overflow-auto p-4 bg-slate-50"></div>
+            <!-- Right Panel: Dominant Geospatial Network Map -->
+            <section id="dbDlMapPane" class="flex-1 min-w-0 h-full relative bg-slate-200">
+              <div id="dbDlLeafletMap" class="w-full h-full"></div>
 
-          <div id="dbDlMapPane" class="hidden flex-1 relative bg-slate-200">
-            <div id="dbDlLeafletMap" class="w-full h-full"></div>
-            <button type="button" onclick="window.fitDownlineMapBounds()"
-              class="absolute top-3 right-3 z-[500] px-2.5 py-1 rounded bg-white hover:bg-sky-50 border border-slate-300 shadow text-[10px] font-bold text-slate-700 cursor-pointer">
-              Fit Semua Titik
-            </button>
-            <div class="absolute bottom-3 left-3 z-[500] px-2.5 py-1.5 rounded bg-white/95 border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 flex items-center gap-3">
-              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 border border-amber-800 inline-block"></span>Induk / WS</span>
-              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 border border-blue-900 inline-block"></span>Downline</span>
-              <span class="flex items-center gap-1"><span class="w-4 h-0.5 bg-amber-600 inline-block"></span>Garis Akar</span>
-            </div>
+              <div class="absolute top-3 left-3 z-[500] px-2.5 py-1 rounded-md bg-slate-900/80 backdrop-blur-xs text-white text-[9.5px] font-bold tracking-wider uppercase shadow">
+                Geospatial Network Graph
+              </div>
+
+              <button type="button" onclick="window.fitDownlineMapBounds()"
+                class="absolute top-3 right-3 z-[500] px-2.5 py-1 rounded-md bg-white/95 hover:bg-sky-50 border border-slate-300 shadow text-[10px] font-bold text-slate-700 cursor-pointer transition-colors">
+                Fit All Nodes
+              </button>
+
+              <div class="absolute bottom-3 left-3 z-[500] px-3 py-1.5 rounded-md bg-white/95 backdrop-blur-xs border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 flex flex-wrap items-center gap-3">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 border border-amber-800 inline-block"></span>Root / Primary Hub</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 border border-blue-900 inline-block"></span>Downline Node</span>
+                <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 bg-amber-600 inline-block"></span>Linkage Vector</span>
+              </div>
+            </section>
           </div>
         </div>
       </div>
     `);
   }
+
+  window.toggleHierarchySidebar = function () {
+    isHierarchySidebarOpen = !isHierarchySidebarOpen;
+    const sidebar = document.getElementById('dbDlTreeSidebar');
+    const lbl = document.getElementById('dbDlSidebarToggleLabel');
+    if (sidebar) sidebar.classList.toggle('hidden', !isHierarchySidebarOpen);
+    if (lbl) lbl.textContent = isHierarchySidebarOpen ? 'Hide Tree' : 'Show Tree';
+    setTimeout(() => {
+      if (downlineLeafletMap) downlineLeafletMap.invalidateSize();
+    }, 100);
+  };
+
+  window.focusDownlineNodeOnMap = function (cust8) {
+    if (!downlineLeafletMap || !cust8) return;
+    const marker = downlineMarkerMap.get(cust8);
+    if (!marker) return;
+    const ll = marker.getLatLng();
+    downlineLeafletMap.flyTo(ll, Math.max(downlineLeafletMap.getZoom(), 14), { duration: 0.45 });
+    marker.openPopup();
+  };
 
   window.closeCustDetailDownlineModal = function () {
     const modal = document.getElementById('dbDownlineModal');
@@ -665,40 +748,44 @@
     const children = getRowDownlines(row);
     const st = getCustomerSalesStats(row);
     const isRoot = depth === 0;
+    const tierBadge = isRoot ? 'ROOT' : `TIER-${depth}`;
+    const hasGps = Boolean(parseLatlongCoords(row.latlong));
 
     let html = `
-      <div class="${isRoot ? '' : 'ml-7 pl-4 border-l-2 border-amber-400 relative mt-2'}">
-        ${isRoot ? '' : '<span class="absolute left-0 top-4 w-4 h-0.5 bg-amber-400"></span>'}
-        <div class="rounded-lg border ${isRoot ? 'border-amber-400 bg-amber-50/70' : 'border-slate-200 bg-white'} p-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold ${isRoot ? 'bg-amber-500 text-white' : 'bg-blue-600 text-white'}">${isRoot ? 'INDUK' : `DL L${depth}`}</span>
-              <span class="font-extrabold text-[11px] text-slate-800">${esc(row.company || '-')}</span>
-              <span class="text-[10px] font-mono text-slate-500">${esc(row.customer || '-')}</span>
-              <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[9px] font-bold text-slate-600">${esc(row.ch || '-')}</span>
+      <div class="${isRoot ? '' : 'ml-3.5 pl-2.5 border-l-2 border-amber-400/80 relative mt-1.5'}">
+        ${isRoot ? '' : '<span class="absolute left-0 top-3.5 w-2.5 h-0.5 bg-amber-400/80"></span>'}
+        <div onclick="window.focusDownlineNodeOnMap('${esc(key)}')"
+          title="${hasGps ? 'Klik untuk fokus ke titik ini pada Geospatial Graph' : 'Node tidak memiliki koordinat GPS'}"
+          class="rounded-lg border ${isRoot ? 'border-amber-400 bg-amber-50/90' : 'border-slate-200 bg-white hover:border-blue-400 hover:bg-sky-50/50'} px-2.5 py-2 shadow-2xs cursor-pointer transition-colors">
+          <div class="flex items-start justify-between gap-1.5">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1 flex-wrap">
+                <span class="px-1.5 py-[1px] rounded text-[8.5px] font-extrabold tracking-wide ${isRoot ? 'bg-amber-500 text-white' : 'bg-blue-600 text-white'}">${tierBadge}</span>
+                <span class="font-extrabold text-[10.5px] text-slate-800 truncate">${esc(row.company || '-')}</span>
+              </div>
+              <div class="text-[9.5px] font-mono text-slate-500 mt-0.5 truncate">
+                ${esc(row.customer || '-')} • ${esc(row.ch || '-')} • ${esc(row.city || '-')}
+              </div>
             </div>
-            <div class="text-[9.5px] text-slate-500 mt-0.5">
-              ${esc(row.ws_name || '-')} • ${esc(row.region || '-')} (${esc(row.city || '-')})
-              ${row.phone ? ` • ${esc(row.phone)}` : ''}
-            </div>
+            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[8.5px] font-extrabold shrink-0">${children.length} N</span>
           </div>
-          <div class="flex items-center gap-1.5 text-[9.5px] font-bold shrink-0">
-            <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono">F/V: ${formatAvgNum(st.avgFreqL3m)} / ${formatAvgNum(st.avgVolL3m)}</span>
-            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">${children.length} Downline</span>
+          <div class="mt-1.5 flex items-center justify-between gap-1.5 text-[9px] font-mono">
+            <span class="px-1.5 py-[1px] rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold">F/V: ${formatAvgNum(st.avgFreqL3m)} / ${formatAvgNum(st.avgVolL3m)}</span>
+            <span class="text-slate-400 truncate">${esc(row.phone || '')}</span>
           </div>
         </div>
     `;
 
     if (children.length > 0) {
-      const cap = Math.min(children.length, 100);
+      const cap = Math.min(children.length, 150);
       for (let i = 0; i < cap; i++) {
         html += buildDownlineTreeHtml(children[i], depth + 1, new Set(visited));
       }
       if (children.length > cap) {
-        html += `<div class="ml-7 mt-2 px-3 py-1.5 rounded bg-slate-100 text-slate-500 text-[10px] italic">... dan ${children.length - cap} downline lainnya (buka tab Peta Akar untuk melihat semua titik).</div>`;
+        html += `<div class="ml-3.5 mt-1.5 px-2.5 py-1 rounded bg-slate-100 text-slate-500 text-[9.5px] italic">+${children.length - cap} node lainnya dirender pada peta kanan.</div>`;
       }
     } else if (isRoot) {
-      html += `<div class="mt-3 p-4 rounded-lg border border-dashed border-slate-300 bg-white text-center text-slate-400 text-[11px]">Belum ada customer lain yang kolom RTW-nya mengarah ke kode <b>${esc(row.customer || '-')}</b>.</div>`;
+      html += `<div class="mt-2 p-3 rounded-lg border border-dashed border-slate-300 bg-white text-center text-slate-400 text-[10.5px]">Belum ada node lain yang kolom RTW-nya terhubung ke <b>${esc(row.customer || '-')}</b>.</div>`;
     }
 
     html += `</div>`;
@@ -733,6 +820,7 @@
     }
 
     downlineMapLayerGroup.clearLayers();
+    downlineMarkerMap = new Map();
     const bounds = [];
 
     const drawNodeRecursive = (row, depth = 0, visited = new Set()) => {
@@ -744,19 +832,21 @@
       if (parentCoords) {
         bounds.push([parentCoords.lat, parentCoords.lng]);
         const marker = window.L.circleMarker([parentCoords.lat, parentCoords.lng], {
-          radius: depth === 0 ? 10 : 7,
+          radius: depth === 0 ? 10 : 6.5,
           fillColor: depth === 0 ? '#F59E0B' : '#2563EB',
           color: depth === 0 ? '#78350F' : '#1E3A8A',
-          weight: 2.5,
+          weight: 2.2,
           fillOpacity: 0.92
         }).addTo(downlineMapLayerGroup);
 
+        downlineMarkerMap.set(key, marker);
+
         const st = getCustomerSalesStats(row);
         marker.bindPopup(`
-          <div style="font-size:11px;line-height:1.35;">
-            <b>${depth === 0 ? '⭐ INDUK' : `📍 Downline L${depth}`}</b><br/>
+          <div style="font-size:11px;line-height:1.38;">
+            <b>${depth === 0 ? '★ PRIMARY HUB (ROOT)' : `● TIER-${depth} NODE`}</b><br/>
             <b>${esc(row.company || '-')}</b> (${esc(row.customer || '-')})<br/>
-            <span>${esc(row.ch || '-')} • F/V (L3M): ${formatAvgNum(st.avgFreqL3m)} / ${formatAvgNum(st.avgVolL3m)}</span><br/>
+            <span>Channel: ${esc(row.ch || '-')} • F/V L3M: <b>${formatAvgNum(st.avgFreqL3m)} / ${formatAvgNum(st.avgVolL3m)}</b></span><br/>
             <span style="color:#64748b;font-size:10px;">${esc(row.address || '')}</span>
           </div>
         `);
@@ -769,7 +859,7 @@
         if (parentCoords && childCoords) {
           window.L.polyline(
             [[parentCoords.lat, parentCoords.lng], [childCoords.lat, childCoords.lng]],
-            { color: depth === 0 ? '#D97706' : '#0284C7', weight: depth === 0 ? 2.6 : 1.8, opacity: 0.85, dashArray: depth === 0 ? null : '5,5' }
+            { color: depth === 0 ? '#D97706' : '#0284C7', weight: depth === 0 ? 2.4 : 1.7, opacity: 0.82, dashArray: depth === 0 ? null : '5,5' }
           ).addTo(downlineMapLayerGroup);
         }
         drawNodeRecursive(child, depth + 1, new Set(visited));
@@ -787,32 +877,23 @@
     }, 120);
   }
 
-  window.switchCustDetailDownlineTab = function (tabName) {
-    const treeBtn = document.getElementById('dbDlTabTree');
-    const mapBtn = document.getElementById('dbDlTabMap');
+  function refreshOpenDownlineModal() {
+    if (!currentDownlineParent) return;
+    const row = currentDownlineParent;
+    const children = getRowDownlines(row);
+    const mappedCount = children.filter(c => parseLatlongCoords(c.latlong)).length;
+
+    const badgeEl = document.getElementById('dbDlSummaryBadge');
+    const l3mEl = document.getElementById('dbDlL3mPill');
     const treePane = document.getElementById('dbDlTreePane');
-    const mapPane = document.getElementById('dbDlMapPane');
 
-    const isTree = tabName === 'tree';
-    if (treePane) treePane.classList.toggle('hidden', !isTree);
-    if (mapPane) mapPane.classList.toggle('hidden', isTree);
-    if (treeBtn) {
-      treeBtn.className = isTree
-        ? 'px-3 py-1 rounded text-[10.5px] font-bold bg-[#24415E] text-white cursor-pointer transition-colors'
-        : 'px-3 py-1 rounded text-[10.5px] font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-200 cursor-pointer transition-colors';
-    }
-    if (mapBtn) {
-      mapBtn.className = !isTree
-        ? 'px-3 py-1 rounded text-[10.5px] font-bold bg-[#24415E] text-white cursor-pointer transition-colors'
-        : 'px-3 py-1 rounded text-[10.5px] font-bold bg-white text-slate-600 border border-slate-300 hover:bg-slate-200 cursor-pointer transition-colors';
-    }
+    if (badgeEl) badgeEl.textContent = `${children.length} Connected Nodes • ${mappedCount} Geolocated`;
+    if (l3mEl) l3mEl.textContent = l3mWindowLabel ? `L3M: ${l3mWindowLabel}` : 'L3M: Syncing...';
+    if (treePane) treePane.innerHTML = buildDownlineTreeHtml(row, 0, new Set());
+    renderDownlineMap(row);
+  }
 
-    if (!isTree && currentDownlineParent) {
-      renderDownlineMap(currentDownlineParent);
-    }
-  };
-
-  window.openCustDetailDownlineModal = function (filteredIdx, defaultTab = 'tree', event = null) {
+  window.openCustDetailDownlineModal = function (filteredIdx, _ignoredTab = 'split', event = null) {
     if (event) {
       event.preventDefault();
       event.stopPropagation();
@@ -823,19 +904,17 @@
 
     ensureDownlineModal();
     currentDownlineParent = row;
+    isHierarchySidebarOpen = true;
 
-    const children = getRowDownlines(row);
-    const mappedCount = children.filter(c => parseLatlongCoords(c.latlong)).length;
+    const sidebar = document.getElementById('dbDlTreeSidebar');
+    const lbl = document.getElementById('dbDlSidebarToggleLabel');
+    if (sidebar) sidebar.classList.remove('hidden');
+    if (lbl) lbl.textContent = 'Hide Tree';
 
     const titleEl = document.getElementById('dbDownlineModalTitle');
     const subEl = document.getElementById('dbDownlineModalSub');
-    const badgeEl = document.getElementById('dbDlSummaryBadge');
-    const treePane = document.getElementById('dbDlTreePane');
-
-    if (titleEl) titleEl.textContent = `Akar Downline — ${row.company || '-'} (${row.customer || '-'})`;
+    if (titleEl) titleEl.textContent = `Network Topology & Geospatial Graph — ${row.company || '-'} (${row.customer || '-'})`;
     if (subEl) subEl.textContent = `${row.ws_name || '-'} • ${row.region || '-'} • Channel: ${row.ch || '-'}`;
-    if (badgeEl) badgeEl.textContent = `Total: ${children.length} downline • ${mappedCount} memiliki GPS`;
-    if (treePane) treePane.innerHTML = buildDownlineTreeHtml(row, 0, new Set());
 
     const modal = document.getElementById('dbDownlineModal');
     if (modal) {
@@ -843,7 +922,7 @@
       modal.classList.add('flex');
     }
 
-    window.switchCustDetailDownlineTab(defaultTab || 'tree');
+    refreshOpenDownlineModal();
   };
 
   // =========================================================================
@@ -1080,16 +1159,16 @@
           <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">${esc(ch)}</span>
           <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">${esc(cycle)}</span>
           <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300">${esc(kpp)}</span>
-          <span class="px-1.5 py-0.5 rounded bg-orange-50 text-orange-800 border border-orange-300">🌳 ${dlCount} Downline</span>
+          <span class="px-1.5 py-0.5 rounded bg-orange-50 text-orange-800 border border-orange-300">${dlCount} Nodes</span>
         </div>
 
         <div class="grid grid-cols-2 gap-1.5 text-[9.5px]">
           <div class="rounded bg-indigo-50 border border-indigo-200 px-2 py-1">
-            <div class="text-indigo-700 font-semibold">Avg Freq / Bln (L3M)</div>
+            <div class="text-indigo-700 font-semibold">Avg Freq / Mo (L3M)</div>
             <div class="font-extrabold font-mono text-indigo-900">${formatAvgNum(avgFreq)}x</div>
           </div>
           <div class="rounded bg-emerald-50 border border-emerald-200 px-2 py-1">
-            <div class="text-emerald-700 font-semibold">Avg Bio Vol / Bln (L3M)</div>
+            <div class="text-emerald-700 font-semibold">Avg Bio Vol / Mo (L3M)</div>
             <div class="font-extrabold font-mono text-emerald-900">${formatAvgNum(avgVol)}</div>
           </div>
         </div>
@@ -1117,9 +1196,9 @@
         <div class="pt-2 border-t border-slate-200 flex items-center justify-between gap-1.5">
           <div class="flex items-center gap-1.5 min-w-0">
             ${locActionHtml}
-            <button type="button" onclick="window.openCustDetailDownlineModal(${filteredIdx}, 'tree', event)"
+            <button type="button" onclick="window.openCustDetailDownlineModal(${filteredIdx}, 'split', event)"
               class="px-2 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] cursor-pointer shrink-0 transition-colors">
-              🌳 Downline (${dlCount})
+              Topology (${dlCount})
             </button>
           </div>
           <button type="button" onclick="window.closeCustDetailProfileCard(); window.openCustDetailEditModal(${filteredIdx});"
@@ -1941,7 +2020,7 @@
   };
 
   // =========================================================================
-  // INQUIRY CEPAT: TAMPILKAN cust_detail DULU, sales_detail DI BACKGROUND
+  // INQUIRY CEPAT: TAMPILKAN cust_detail DULU, L3M SUMMARY DI BACKGROUND
   // =========================================================================
   window.runCustomerDatabaseInquiry = async function () {
     window.closeCustDetailProfileCard();
@@ -1978,7 +2057,6 @@
         }
       }
 
-      // Hitung Freq / Vol L3M di latar belakang agar tampilan tidak lemot / terblokir
       updateL3mBadge();
       loadSalesDetailStatsBackground();
     } catch (err) {
@@ -2164,10 +2242,10 @@
         if (h === 'Downline') {
           const dlCount = o.__downlineCount || 0;
           const content = dlCount > 0
-            ? `<button type="button" onclick="window.openCustDetailDownlineModal(${i}, 'tree', event)" ondblclick="event.stopPropagation()"
-                title="Klik untuk melihat pohon & peta akar downline"
+            ? `<button type="button" onclick="window.openCustDetailDownlineModal(${i}, 'split', event)" ondblclick="event.stopPropagation()"
+                title="Buka Network Topology & Geospatial Graph"
                 class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 font-extrabold text-[9.5px] cursor-pointer transition-colors leading-none">
-                🌳 ${dlCount}
+                ${dlCount}
               </button>`
             : `<span class="text-slate-300 text-[9.5px]">0</span>`;
           cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-1 py-0.5 text-center">${content}</td>`;

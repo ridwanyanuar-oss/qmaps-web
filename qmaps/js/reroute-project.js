@@ -168,9 +168,9 @@
 
   async function loadExistingGisScripts() {
     const scripts = [
-      'js/gis-spatial-table.js?v=202612270812',
-      'js/spatial-gis.js?v=202612270812',
-      'js/gis-ai-cluster.js?v=202612270812'
+      'js/gis-spatial-table.js?v=202612270731',
+      'js/spatial-gis.js?v=202612270731',
+      'js/gis-ai-cluster.js?v=202612270731'
     ];
     for (const src of scripts) {
       if (typeof window.loadExternalScriptOnce === 'function') {
@@ -187,7 +187,6 @@
     }
   }
 
-  // Konversi activeProject.rows -> format outlet yang dikenali gis-spatial-table & gis-ai-cluster
   function buildAdapterOutletsFromProject() {
     if (!activeProject || !Array.isArray(activeProject.rows)) return [];
     return activeProject.rows.map((r, idx) => {
@@ -212,6 +211,7 @@
         phone: r.phone || '',
         address: r.address || '',
         city: r.city || '',
+        rtw: r.rtw || '',
         lat: c ? c.lat : null,
         lng: c ? c.lng : null,
         latlong: r.latlong || ''
@@ -236,6 +236,9 @@
       r.leader_name = o.leader || r.leader_name || '';
       r.company = o.company || o.name || r.company || '';
       r.phone = o.phone || r.phone || '';
+      r.city = o.city || r.city || '';
+      r.address = o.address || r.address || '';
+      r.rtw = o.rtw || r.rtw || '';
     });
     window.markRerouteDirty();
   }
@@ -252,6 +255,7 @@
       gisBridgeActive = true;
     }
     window.__QMAPS_ACTIVE_GIS_CONTEXT__ = 'reroute';
+    window.__RR_ACTIVE_PROJECT_NAME__ = activeProject?.project_name || 'Reroute_Project';
     window.gojekMap = rrLeafletMap;
     window.state = window.state || {};
     window.state.outlets = buildAdapterOutletsFromProject();
@@ -269,6 +273,7 @@
   function restoreGisBridge() {
     if (!gisBridgeActive || !liveContextBackup) return;
     window.__QMAPS_ACTIVE_GIS_CONTEXT__ = null;
+    window.__RR_ACTIVE_PROJECT_NAME__ = null;
     if (typeof window.closeQgisLayerStylingPanel === 'function') {
       window.closeQgisLayerStylingPanel();
     }
@@ -283,7 +288,6 @@
     gisBridgeActive = false;
   }
 
-  // Dipanggil otomatis oleh gis-spatial-table.js saat klik Save Changes di mode Reroute
   window.saveRerouteChangesFromGis = async function () {
     syncAdapterOutletsBackToProject();
     renderEditorTable();
@@ -1072,6 +1076,7 @@
       }
       activeProject.project_name = newName;
       activeProject.notes = newNotes;
+      window.__RR_ACTIVE_PROJECT_NAME__ = newName;
       clearDirty();
       if (typeof showToast === 'function') showToast(`Project "${newName}" berhasil disimpan ke qmaps-server!`, 'success');
     } catch (err) {

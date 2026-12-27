@@ -27,21 +27,10 @@
   let radiusCenterLL = null;
   let attrShowSelectedOnly = true;
 
-  const FULL_81_CALLSHEET_HEADERS = [
-    'Id', 'Customer', 'Company', 'Amo', 'WH', 'CH', 'REG', 'Nama SR', 'Nik',
-    'Leader', 'Nik Leader', 'Driver', 'Nik Driver', 'In-Out', 'Unit',
-    'KPP Status', 'Outlet Status', 'Phone', 'Address', 'Kelurahan', 'Kecamatan',
-    'Kabupaten', 'Provinsi', 'Kode Pos', 'Latitude', 'Longitude', 'Latlong',
-    'Cat CH', 'Sub Channel', 'Segment', 'Class', 'Visit Day', 'Visit Week',
-    'Frequency', 'Last Visit', 'Last Order', 'Credit Limit', 'Payment Term',
-    'NPWP', 'Owner Name', 'Owner Phone', 'Created Date', 'Updated Date',
-    'Zone', 'Route', 'Cluster', 'Territory', 'Sub Territory', 'Area Code',
-    'Distrik', 'Pasar', 'Landmark', 'Note', 'Status Aktif', 'Foto Outlet',
-    'Keterangan 1', 'Keterangan 2', 'Keterangan 3', 'Target Vol', 'Actual Vol',
-    'Ach %', 'Sku Active', 'Branding', 'Display', 'Cooler', 'Promo',
-    'Loyalty', 'Tier', 'Point', 'Voucher', 'Survey Status', 'Audit Status',
-    'Verify GPS', 'Radius Check', 'Distance', 'Last Sync', 'Source',
-    'Batch', 'Remark', 'Flag', 'Extra'
+  const REROUTE_PROJECT_HEADERS = [
+    'Customer', 'Company', 'Amo', 'Ws. Name', 'Region', 'City',
+    'Address', 'Phone', 'Ch', 'Cycle', 'Kpp Status', 'Latlong',
+    'Leader Name', 'SR Nik', 'SR Name', 'RTW'
   ];
 
   function isRegionColumnName(colName) {
@@ -50,16 +39,19 @@
   }
 
   function getInquiryHeaders() {
+    if (window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute') {
+      return REROUTE_PROJECT_HEADERS;
+    }
     if (typeof window.getActiveDbHeaders === 'function') {
       const h = window.getActiveDbHeaders();
-      if (Array.isArray(h) && h.length > 10) return h;
+      if (Array.isArray(h) && h.length > 0) return h;
     }
-    if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 10) {
+    if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0) {
       return String(state.dbHeaders[0]).trim().toUpperCase() === 'NO'
         ? state.dbHeaders.slice(1)
         : state.dbHeaders;
     }
-    return FULL_81_CALLSHEET_HEADERS;
+    return REROUTE_PROJECT_HEADERS;
   }
 
   function getInquiryColIdx(headers, colName) {
@@ -83,19 +75,25 @@
     if (upper === 'CUSTOMER') return o.customer || o.id || '-';
     if (upper === 'COMPANY') return o.company || o.name || '-';
     if (upper === 'AMO') return o.amo || '-';
-    if (upper === 'WH') return o.wh || '-';
-    if (upper === 'CH' || upper === 'CHANNEL' || upper === 'CAT CH') return o.channel || o.category || '-';
-    if (upper === 'REG' || upper === 'REGION') return o.reg ? String(o.reg).trim().toUpperCase() : '-';
-    if (upper === 'NAMA SR') return o.srName || '-';
-    if (upper === 'NIK') return o.srNik || '-';
-    if (upper === 'KPP STATUS') return o.kppStatus || '-';
+    if (upper === 'WH' || upper === 'WS. NAME' || upper === 'WS_NAME') return o.wh || o.ws_name || '-';
+    if (upper === 'CH' || upper === 'CHANNEL' || upper === 'CAT CH') return o.channel || o.category || o.ch || '-';
+    if (upper === 'REG' || upper === 'REGION') return (o.reg || o.region) ? String(o.reg || o.region).trim().toUpperCase() : '-';
+    if (upper === 'CITY') return o.city || '-';
+    if (upper === 'ADDRESS') return o.address || '-';
+    if (upper === 'CYCLE') return o.cycle || '-';
+    if (upper === 'LEADER' || upper === 'LEADER NAME' || upper === 'LEADER_NAME') return o.leader || o.leader_name || '-';
+    if (upper === 'NAMA SR' || upper === 'SR NAME' || upper === 'SR_NAME') return o.srName || o.sr_name || '-';
+    if (upper === 'NIK' || upper === 'SR NIK' || upper === 'SR_NIK') return o.srNik || o.sr_nik || '-';
+    if (upper === 'KPP STATUS' || upper === 'KPP_STATUS') return o.kppStatus || o.kpp_status || '-';
     if (upper === 'OUTLET STATUS') return o.status || '-';
     if (upper === 'PHONE') return o.phone || '-';
+    if (upper === 'LATLONG') return o.latlong || (o.lat != null && o.lng != null ? `${o.lat}, ${o.lng}` : '-');
     if (upper === 'LATITUDE') return o.lat ?? '-';
     if (upper === 'LONGITUDE') return o.lng ?? '-';
+    if (upper === 'RTW') return o.rtw || '-';
     if (Array.isArray(o.rawRow) && cIdx >= 0) {
       let rawVal = undefined;
-      if (o.rawRow.length >= 81 && o.rawRow[cIdx] !== undefined) rawVal = o.rawRow[cIdx];
+      if (o.rawRow[cIdx] !== undefined) rawVal = o.rawRow[cIdx];
       else if (cIdx - 1 >= 0 && o.rawRow[cIdx - 1] !== undefined) rawVal = o.rawRow[cIdx - 1];
       if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
         return isRegionColumnName(colName) ? String(rawVal).trim().toUpperCase() : rawVal;
@@ -105,9 +103,10 @@
   }
 
   async function ensureFull81ColumnsReady() {
+    if (window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute') return;
     if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612270810');
+        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612270731');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -238,7 +237,7 @@
             <div class="flex items-center gap-2 min-w-0">
               <span class="text-amber-300 font-extrabold">▦</span>
               <span id="attrModalTitle" class="font-extrabold truncate">
-                Customer_Database — Features Total: 0, Selected: 0
+                Reroute_Project — Features Total: 0, Selected: 0
               </span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -641,8 +640,7 @@
     const colSelect = document.getElementById('bulkEditColumnSelect');
     if (colSelect) {
       colSelect.innerHTML = '<option value="" style="background-color:#ffffff;color:#0f172a;">-- Pilih Nama Kolom --</option>';
-      headers.forEach((h, idx) => {
-        if (idx <= 1) return;
+      headers.forEach((h) => {
         const opt = document.createElement('option');
         opt.value = h;
         opt.textContent = h;
@@ -781,8 +779,12 @@
     const visibleSlice = rowsToShow.slice(0, window.__largeAttrRenderLimit);
     const hasMore = rowsToShow.length > visibleSlice.length;
 
+    const layerTitle = window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute'
+      ? (window.__RR_ACTIVE_PROJECT_NAME__ || 'Reroute_Project')
+      : 'Reroute_Project';
+
     if (titleEl) {
-      titleEl.textContent = `Customer_Database — Features Total: ${allOutlets.length.toLocaleString('id-ID')}, Showing: ${rowsToShow.length.toLocaleString('id-ID')}, Selected: ${window.spatialSelectedIds.size.toLocaleString('id-ID')}`;
+      titleEl.textContent = `${layerTitle} — Features Total: ${allOutlets.length.toLocaleString('id-ID')}, Showing: ${rowsToShow.length.toLocaleString('id-ID')}, Selected: ${window.spatialSelectedIds.size.toLocaleString('id-ID')}`;
     }
     updateSpatialSelectionBadge();
 
@@ -869,22 +871,25 @@
       if (!Array.isArray(o.rawRow)) {
         o.rawRow = headers.map((h, i) => getInquiryCellValue(o, h, i));
       }
-      if (o.rawRow.length >= 81 && cIdx >= 0) {
+      if (cIdx >= 0) {
         o.rawRow[cIdx] = newValue;
-      } else if (cIdx - 1 >= 0) {
-        o.rawRow[cIdx - 1] = newValue;
       }
 
       if (colUpper === 'REG' || colUpper === 'REGION') o.reg = newValue;
-      else if (colUpper === 'WH') o.wh = newValue;
+      else if (colUpper === 'WH' || colUpper === 'WS. NAME' || colUpper === 'WS_NAME') o.wh = newValue;
       else if (colUpper === 'AMO') o.amo = newValue;
       else if (colUpper === 'COMPANY') { o.company = newValue; o.name = newValue; }
       else if (colUpper === 'CH' || colUpper === 'CHANNEL' || colUpper === 'CAT CH') { o.channel = newValue; o.category = newValue; }
-      else if (colUpper === 'KPP STATUS') o.kppStatus = newValue;
+      else if (colUpper === 'CYCLE') o.cycle = newValue;
+      else if (colUpper === 'KPP STATUS' || colUpper === 'KPP_STATUS') o.kppStatus = newValue;
       else if (colUpper === 'OUTLET STATUS') o.status = newValue;
-      else if (colUpper === 'NAMA SR') o.srName = newValue;
-      else if (colUpper === 'NIK') o.srNik = newValue;
+      else if (colUpper === 'LEADER' || colUpper === 'LEADER NAME' || colUpper === 'LEADER_NAME') o.leader = newValue;
+      else if (colUpper === 'NAMA SR' || colUpper === 'SR NAME' || colUpper === 'SR_NAME') o.srName = newValue;
+      else if (colUpper === 'NIK' || colUpper === 'SR NIK' || colUpper === 'SR_NIK') o.srNik = newValue;
       else if (colUpper === 'PHONE') o.phone = newValue;
+      else if (colUpper === 'CITY') o.city = newValue;
+      else if (colUpper === 'ADDRESS') o.address = newValue;
+      else if (colUpper === 'RTW') o.rtw = newValue;
 
       if (!o.__dirtyCols) o.__dirtyCols = new Set();
       o.__dirtyCols.add(colName);
@@ -927,7 +932,6 @@
     const headers = getInquiryHeaders();
     const dirtyOutlets = (state.outlets || []).filter(o => window.spatialDirtyOutletIds.has(String(o.id)));
 
-    // Kirim hanya id + kolom yang berubah (delta) ke qmaps-server agar hemat kuota penulisan baris
     const deltaRecords = dirtyOutlets.map(o => {
       const rec = { id: o.id };
       const colsToSend = (o.__dirtyCols && o.__dirtyCols.size > 0) ? Array.from(o.__dirtyCols) : headers;
@@ -1049,7 +1053,6 @@
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
   }
 
-  // Builder UI tab Spatial Selection + Optional Filter + Quick View
   window.renderSpatialTabContent = function(body, headers) {
     const selCount = window.spatialSelectedIds.size;
     window.__quickViewRenderLimit = window.__quickViewRenderLimit || 200;
@@ -1196,7 +1199,7 @@
               style="background-color:#ffffff;color:#0f172a;"
               class="col-span-5 px-1 py-0.5 bg-white border border-amber-400 rounded-xs font-bold text-[8.5px] text-slate-900 cursor-pointer">
               <option value="">-- Bulk Col --</option>
-              ${headers.map((h, i) => i > 1 ? `<option value="${h}" ${window.__quickBulkCol === h ? 'selected' : ''}>${h}</option>` : '').join('')}
+              ${headers.map(h => `<option value="${h}" ${window.__quickBulkCol === h ? 'selected' : ''}>${h}</option>`).join('')}
             </select>
             <input type="text" id="quickBulkValInput" list="quickBulkValueSuggestions"
               value="${String(window.__quickBulkVal || '').replace(/"/g, '&quot;')}"

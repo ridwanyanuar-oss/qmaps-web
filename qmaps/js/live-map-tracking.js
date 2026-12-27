@@ -1,11 +1,11 @@
 // =========================================================================
 // QMAPS MODULE: REAL 3D LIVE MAP TRACKING (MAPLIBRE GL JS + OPENFREEMAP/OSM)
-// File: qmaps/js/live-map.js (OPTIMIZED - RINGAN & TANPA STUCK)
+// File: qmaps/js/live-map.js (OPTIMIZED - AUTO ZOOM SCALE & ROBLOX WH)
 // Sumber data customer: /api/cust_detail (Cust Detail Inquiry)
 // Pergerakan: 100% GPS Asli Perangkat (Pitch & Bearing 3D Nyata)
 // Outlet: Titik WebGL (zoom jauh) + Toko 3D Beratap + Plang KPP (viewport culling)
-// WH: Gedung Kantor 3 Tingkat (BJM WH, BTL WH, HLS WH) dengan aktivitas kerja
-// Event: Monster Kunci Emas mengambang sesekali di area traffic tinggi
+// WH: Gedung Kantor 3 Tingkat (BJM/BTL/HLS WH) + Security & Karyawan Roblox-Style
+// Event: Monster Kunci Emas mengambang & ikut menyesuaikan zoom
 // =========================================================================
 (function () {
   window.__QMAPS_LIVE_MAP_LOADED__ = true;
@@ -60,7 +60,6 @@
     { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384557 }
   ];
 
-  // Cek apakah elemen peta sedang benar-benar tampil di layar
   function isLiveMapVisible() {
     const el = document.getElementById('gojekLiveMap');
     if (!el || document.hidden) return false;
@@ -68,8 +67,37 @@
     return rect.width > 50 && rect.height > 50;
   }
 
+  // Skala CSS dinamis berbasis zoom (sangat ringan, tanpa rebuild marker)
+  function computeZoomScale(zoom) {
+    const z = Number(zoom) || 12;
+    if (z >= 17) return 1.0;
+    if (z >= 16) return 0.9;
+    if (z >= 15) return 0.78;
+    if (z >= 14) return 0.65;
+    if (z >= 13) return 0.52;
+    if (z >= 12) return 0.42;
+    if (z >= 11) return 0.34;
+    if (z >= 10) return 0.27;
+    if (z >= 9)  return 0.22;
+    if (z >= 8)  return 0.18;
+    return 0.15;
+  }
+
+  function applyZoomScaleCssVars() {
+    const mapEl = document.getElementById('gojekLiveMap');
+    if (!mapEl || !glMap) return;
+    const z = glMap.getZoom();
+    const s = computeZoomScale(z);
+    // Skala lebih halus khusus monster kunci agar tetap proporsional
+    const kmScale = Math.max(0.2, Math.min(1.0, s * 1.15));
+    mapEl.style.setProperty('--qmaps-zoom-scale', s.toFixed(3));
+    mapEl.style.setProperty('--qmaps-km-scale', kmScale.toFixed(3));
+    mapEl.classList.toggle('qmaps-zoom-far', z < 11);
+    mapEl.classList.toggle('qmaps-zoom-very-far', z < 9.2);
+  }
+
   // =======================================================================
-  // 1. LOADER MAPLIBRE GL JS & CSS ANIMASI (WH OFFICE + MONSTER KUNCI)
+  // 1. LOADER MAPLIBRE GL JS & CSS ANIMASI (ZOOM SCALE + ROBLOX WH + KEY)
   // =======================================================================
   function ensureMapLibreLoaded() {
     if (typeof window.maplibregl !== 'undefined' && typeof window.maplibregl.Map === 'function') {
@@ -107,13 +135,55 @@
     const style = document.createElement('style');
     style.id = 'qmaps-wh-office-style';
     style.textContent = `
+      .qmaps-zoom-scalable {
+        transform: scale(var(--qmaps-zoom-scale, 1));
+        transform-origin: bottom center;
+        will-change: transform;
+        transition: transform 0.12s linear;
+      }
+      .qmaps-km-scalable {
+        transform: scale(var(--qmaps-km-scale, 1));
+        transform-origin: bottom center;
+        will-change: transform;
+        transition: transform 0.12s linear;
+      }
+      /* Mode Zoom Jauh: gedung berubah jadi node mini agar tidak menutupi peta */
+      #gojekLiveMap.qmaps-zoom-far .qmaps-wh-full-svg {
+        display: none !important;
+      }
+      #gojekLiveMap.qmaps-zoom-far .qmaps-wh-mini-node {
+        display: flex !important;
+      }
+      #gojekLiveMap.qmaps-zoom-very-far .qmaps-veh-label,
+      #gojekLiveMap.qmaps-zoom-very-far .qmaps-sr-label,
+      #gojekLiveMap.qmaps-zoom-very-far .qmaps-km-label {
+        display: none !important;
+      }
+      #gojekLiveMap.qmaps-zoom-far .qmaps-veh-node-dot {
+        display: block !important;
+      }
+      #gojekLiveMap.qmaps-zoom-far .qmaps-veh-svg-wrap {
+        display: none !important;
+      }
+
+      /* Animasi Karyawan & Security Roblox-Style */
       @keyframes qmapsWorkerBob {
         0%, 100% { transform: translateY(0px); }
-        50% { transform: translateY(-1.4px); }
+        50% { transform: translateY(-1.5px); }
       }
       @keyframes qmapsWorkerWalk {
         0%, 100% { transform: translateX(0px); }
         50% { transform: translateX(9px); }
+      }
+      @keyframes qmapsSecurityPatrol {
+        0%, 100% { transform: translateX(0px); }
+        25% { transform: translateX(-8px); }
+        50% { transform: translateX(0px); }
+        75% { transform: translateX(10px); }
+      }
+      @keyframes qmapsGuardWave {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(-28deg); }
       }
       @keyframes qmapsWindowPulse {
         0%, 100% { opacity: 0.92; }
@@ -125,18 +195,25 @@
       }
       @keyframes qmapsKeyFloat {
         0%, 100% { transform: translateY(0px) rotate(-4deg); }
-        50% { transform: translateY(-12px) rotate(4deg); }
+        50% { transform: translateY(-11px) rotate(4deg); }
       }
       @keyframes qmapsKeyShadow {
         0%, 100% { transform: scale(1); opacity: 0.34; }
         50% { transform: scale(0.72); opacity: 0.16; }
       }
       .qmaps-office-worker {
-        animation: qmapsWorkerBob 1.3s ease-in-out infinite;
+        animation: qmapsWorkerBob 1.25s ease-in-out infinite;
         transform-origin: center bottom;
       }
       .qmaps-office-walker {
         animation: qmapsWorkerWalk 4.6s ease-in-out infinite;
+      }
+      .qmaps-security-patrol {
+        animation: qmapsSecurityPatrol 6.4s ease-in-out infinite;
+      }
+      .qmaps-guard-arm {
+        animation: qmapsGuardWave 2.2s ease-in-out infinite;
+        transform-origin: 48px 107px;
       }
       .qmaps-office-glow {
         animation: qmapsWindowPulse 3.4s ease-in-out infinite;
@@ -217,10 +294,11 @@
     `;
   }
 
+  // Gedung Kantor 3 Tingkat dengan karakter Roblox-style + Security berjaga di depan
   function getWarehouseOffice3DSvg(whCode) {
     const label = `${whCode} WH`;
     return `
-      <svg viewBox="0 0 116 122" width="82" height="86" style="width:82px;height:86px;display:block;overflow:visible;filter:drop-shadow(0 8px 8px rgba(2,6,23,0.4));" xmlns="http://www.w3.org/2000/svg">
+      <svg viewBox="0 0 124 134" width="90" height="96" style="width:90px;height:96px;display:block;overflow:visible;filter:drop-shadow(0 8px 8px rgba(2,6,23,0.42));" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <linearGradient id="whFront_${whCode}" x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stop-color="#F8FAFC"/>
@@ -239,47 +317,112 @@
             <stop offset="100%" stop-color="#0284C7"/>
           </linearGradient>
         </defs>
-        <polygon points="18,108 82,116 108,102 44,94" fill="#020617" opacity="0.28"/>
+
+        <!-- Halaman / Trotoar Depan Kantor -->
+        <polygon points="8,120 96,128 118,112 30,104" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1"/>
+        <polygon points="18,108 82,116 108,102 44,94" fill="#020617" opacity="0.22"/>
+
+        <!-- Sisi Kanan 3D (Depth) -->
         <polygon points="82,28 102,37 102,106 82,112" fill="url(#whSide_${whCode})" stroke="#1E293B" stroke-width="1.2"/>
         <rect x="86" y="42" width="11" height="10" rx="1" fill="#0F172A" opacity="0.72"/>
-        <rect x="86" y="64" width="11" height="10" rx="1" fill="#38BDF8" opacity="0.65" class="qmaps-office-glow"/>
+        <rect x="86" y="64" width="11" height="10" rx="1" fill="#38BDF8" opacity="0.68" class="qmaps-office-glow"/>
         <rect x="86" y="86" width="11" height="10" rx="1" fill="#0F172A" opacity="0.72"/>
+
+        <!-- Fasad Depan Gedung 3 Tingkat -->
         <rect x="14" y="28" width="68" height="84" rx="2" fill="url(#whFront_${whCode})" stroke="#334155" stroke-width="1.5"/>
+
+        <!-- Atap, Papan Nama & Antena -->
         <polygon points="12,28 82,28 102,37 32,37" fill="#1E293B" stroke="#0F172A" stroke-width="1.2"/>
         <rect x="18" y="12" width="60" height="16" rx="3" fill="#0F172A" stroke="#38BDF8" stroke-width="1.6"/>
         <text x="48" y="23" text-anchor="middle" fill="#7DD3FC" font-family="system-ui,sans-serif" font-weight="900" font-size="10.5" letter-spacing="0.8">${label}</text>
         <line x1="70" y1="12" x2="70" y2="3" stroke="#334155" stroke-width="2"/>
         <circle cx="70" cy="3" r="2.6" fill="#EF4444" class="qmaps-office-beacon"/>
-        <rect x="14" y="34" width="68" height="22" fill="#E2E8F0" opacity="0.45"/>
+
+        <!-- Lantai 3: Karyawan Blocky (Roblox-style) di balik jendela -->
         <rect x="18" y="36" width="26" height="16" rx="1.5" fill="url(#whGlassWarm)" stroke="#1E293B" stroke-width="1.1"/>
-        <circle cx="26" cy="45" r="2.2" fill="#0F172A" class="qmaps-office-worker"/>
-        <rect x="23.5" y="47.2" width="5" height="4" rx="1" fill="#0F172A"/>
-        <rect x="31" y="48" width="9" height="3.2" fill="#334155"/>
+        <g class="qmaps-office-worker">
+          <!-- Kepala & Badan Kotak -->
+          <rect x="23" y="40.5" width="4.4" height="4.2" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
+          <rect x="22.4" y="44.8" width="5.6" height="5.2" rx="0.6" fill="#2563EB"/>
+        </g>
+        <rect x="30" y="47.5" width="10" height="3.5" fill="#334155"/>
         <rect x="52" y="36" width="26" height="16" rx="1.5" fill="url(#whGlassCool)" stroke="#1E293B" stroke-width="1.1"/>
         <g class="qmaps-office-walker">
-          <circle cx="58" cy="45" r="2.1" fill="#0F172A"/>
-          <rect x="55.8" y="47.2" width="4.4" height="4.2" rx="1" fill="#1E293B"/>
+          <rect x="56" y="40.5" width="4.4" height="4.2" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
+          <rect x="55.4" y="44.8" width="5.6" height="5.2" rx="0.6" fill="#10B981"/>
         </g>
         <rect x="12" y="55" width="72" height="3.5" rx="1" fill="#334155"/>
+
+        <!-- Lantai 2: Karyawan Blocky (Roblox-style) -->
         <rect x="18" y="61" width="26" height="16" rx="1.5" fill="url(#whGlassCool)" stroke="#1E293B" stroke-width="1.1"/>
         <g class="qmaps-office-walker" style="animation-delay:-1.7s;">
-          <circle cx="24" cy="70" r="2.1" fill="#0F172A"/>
-          <rect x="21.8" y="72.2" width="4.4" height="4.2" rx="1" fill="#0F172A"/>
+          <rect x="23" y="65.5" width="4.4" height="4.2" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
+          <rect x="22.4" y="69.8" width="5.6" height="5.2" rx="0.6" fill="#F97316"/>
         </g>
         <rect x="52" y="61" width="26" height="16" rx="1.5" fill="url(#whGlassWarm)" stroke="#1E293B" stroke-width="1.1" class="qmaps-office-glow"/>
-        <circle cx="62" cy="70" r="2.2" fill="#0F172A" class="qmaps-office-worker" style="animation-delay:-0.6s;"/>
-        <rect x="59.5" y="72.2" width="5" height="4" rx="1" fill="#0F172A"/>
-        <rect x="67" y="73" width="8" height="3.2" fill="#334155"/>
+        <g class="qmaps-office-worker" style="animation-delay:-0.6s;">
+          <rect x="60" y="65.5" width="4.4" height="4.2" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
+          <rect x="59.4" y="69.8" width="5.6" height="5.2" rx="0.6" fill="#A855F7"/>
+        </g>
+        <rect x="67" y="72.5" width="8" height="3.5" fill="#334155"/>
         <rect x="12" y="80" width="72" height="3.5" rx="1" fill="#334155"/>
+
+        <!-- Lantai 1: Lobby & Pintu Masuk -->
         <rect x="18" y="86" width="18" height="16" rx="1.5" fill="url(#whGlassWarm)" stroke="#1E293B" stroke-width="1.1"/>
-        <circle cx="27" cy="95" r="2.1" fill="#0F172A" class="qmaps-office-worker" style="animation-delay:-0.9s;"/>
-        <rect x="24.8" y="97.2" width="4.5" height="4" rx="1" fill="#0F172A"/>
+        <g class="qmaps-office-worker" style="animation-delay:-0.9s;">
+          <rect x="25" y="90.5" width="4.2" height="4" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
+          <rect x="24.4" y="94.6" width="5.4" height="5.2" rx="0.6" fill="#0EA5E9"/>
+        </g>
         <rect x="40" y="90" width="16" height="22" rx="1" fill="#0284C7" stroke="#0F172A" stroke-width="1.3"/>
         <line x1="48" y1="90" x2="48" y2="112" stroke="#E0F2FE" stroke-width="1.2"/>
         <rect x="37" y="87" width="22" height="3.5" rx="1" fill="#0F172A"/>
         <rect x="60" y="86" width="18" height="16" rx="1.5" fill="url(#whGlassCool)" stroke="#1E293B" stroke-width="1.1"/>
-        <circle cx="69" cy="95" r="2.1" fill="#0F172A" class="qmaps-office-worker"/>
-        <rect x="66.8" y="97.2" width="4.5" height="4" rx="1" fill="#0F172A"/>
+        <g class="qmaps-office-worker">
+          <rect x="67" y="90.5" width="4.2" height="4" rx="0.6" fill="#FDE68A" stroke="#78350F" stroke-width="0.5"/>
+          <rect x="66.4" y="94.6" width="5.4" height="5.2" rx="0.6" fill="#EC4899"/>
+        </g>
+
+        <!-- Pos Jaga Mini di Samping Pintu -->
+        <rect x="74" y="102" width="12" height="15" rx="1" fill="#1E293B" stroke="#0F172A" stroke-width="0.9"/>
+        <rect x="76" y="104" width="8" height="6" rx="0.5" fill="#FEF08A" class="qmaps-office-glow"/>
+        <rect x="72" y="100" width="16" height="2.6" rx="0.5" fill="#0284C7"/>
+
+        <!-- KARAKTER SECURITY ROBLOX-STYLE BERJAGA & PATROLI DI DEPAN KANTOR -->
+        <g class="qmaps-security-patrol">
+          <!-- Bayangan -->
+          <ellipse cx="42" cy="123" rx="5.5" ry="1.8" fill="#020617" opacity="0.35"/>
+          <!-- Kaki Blocky -->
+          <rect x="38.2" y="114.5" width="3.3" height="8" rx="0.6" fill="#0F172A"/>
+          <rect x="42.5" y="114.5" width="3.3" height="8" rx="0.6" fill="#0F172A"/>
+          <!-- Badan Seragam Security Biru Tua + Lencana Emas -->
+          <rect x="37" y="105.5" width="10" height="9.5" rx="1" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.8"/>
+          <rect x="42.5" y="108" width="2.2" height="2.2" rx="0.4" fill="#FACC15"/>
+          <!-- Sabuk -->
+          <rect x="37" y="113" width="10" height="1.6" fill="#0F172A"/>
+          <!-- Tangan Kiri (Pegang Tongkat) -->
+          <rect x="33.8" y="105.8" width="3" height="7.5" rx="0.7" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.6"/>
+          <rect x="32.2" y="110.5" width="1.8" height="7" rx="0.7" fill="#0F172A" transform="rotate(-18 33 111)"/>
+          <!-- Tangan Kanan (Melambai Sapa) -->
+          <rect x="47.2" y="105.8" width="3" height="7.5" rx="0.7" fill="#1E3A8A" stroke="#0F172A" stroke-width="0.6" class="qmaps-guard-arm"/>
+          <!-- Kepala Kotak Roblox -->
+          <rect x="38.2" y="98.2" width="7.6" height="7.2" rx="1.2" fill="#FDE68A" stroke="#78350F" stroke-width="0.7"/>
+          <circle cx="40.5" cy="101.4" r="0.75" fill="#0F172A"/>
+          <circle cx="43.5" cy="101.4" r="0.75" fill="#0F172A"/>
+          <path d="M40.3 103.5 Q42 104.7 43.7 103.5" fill="none" stroke="#78350F" stroke-width="0.7" stroke-linecap="round"/>
+          <!-- Topi Security -->
+          <rect x="37.2" y="95.8" width="9.6" height="3.2" rx="0.8" fill="#0F172A"/>
+          <rect x="36.2" y="98" width="11.6" height="1.2" rx="0.5" fill="#1E3A8A"/>
+          <circle cx="42" cy="97.3" r="0.85" fill="#FACC15"/>
+        </g>
+
+        <!-- Karyawan Blocky Kedua (Berjalan Santai di Halaman Kiri) -->
+        <g class="qmaps-office-walker" style="animation-delay:-2.3s;">
+          <ellipse cx="22" cy="121.5" rx="4.2" ry="1.5" fill="#020617" opacity="0.28"/>
+          <rect x="19.3" y="114.5" width="2.4" height="6.5" rx="0.5" fill="#334155"/>
+          <rect x="22.3" y="114.5" width="2.4" height="6.5" rx="0.5" fill="#334155"/>
+          <rect x="18.2" y="107.2" width="7.6" height="7.5" rx="0.8" fill="#0284C7" stroke="#0C4A6E" stroke-width="0.6"/>
+          <rect x="19.2" y="101.2" width="5.6" height="5.6" rx="1" fill="#FDE68A" stroke="#78350F" stroke-width="0.6"/>
+        </g>
       </svg>
     `;
   }
@@ -467,7 +610,6 @@
     let hash = 0;
     const s = String(seedStr || '');
     for (let i = 0; i < s.length; i++) hash = ((hash << 5) - hash) + s.charCodeAt(i);
-    // Geser ke kiri/kanan pinggir jalan secara deterministik tanpa membebani GPU
     const angle = ((Math.abs(hash) % 4) * 90 + 45) * (Math.PI / 180);
     return {
       lng: lng + Math.cos(angle) * stepDeg,
@@ -485,7 +627,6 @@
     return cachedRoadLayerIds;
   }
 
-  // Pengecekan pinggir jalan presisi — HANYA dipanggil untuk 3 gedung WH (sangat cepat)
   function getWhRoadsideCoord(lng, lat, code) {
     const fallback = getFastSideOffsetCoord(lng, lat, `WH_${code}`, 0.00024);
     if (!glMap || glMap.getZoom() < 13.5) return fallback;
@@ -607,7 +748,6 @@
     return { type: 'FeatureCollection', features };
   }
 
-  // VIEWPORT CULLING: Hanya bangun poligon 3D untuk outlet yang terlihat di layar (zoom >= 13.5)
   function buildOutlets3DBuildingsGeoJson() {
     const features = [];
     if (!glMap || glMap.getZoom() < 13.5) {
@@ -774,6 +914,7 @@
       });
     }
 
+    // Node titik outlet tetap terlihat kecil saat zoom out (mulai zoom 4)
     if (!glMap.getSource('qmaps-outlets-src')) {
       glMap.addSource('qmaps-outlets-src', {
         type: 'geojson',
@@ -785,11 +926,11 @@
         id: 'qmaps-outlets-circles',
         type: 'circle',
         source: 'qmaps-outlets-src',
-        maxzoom: 14.5,
+        maxzoom: 14.2,
         paint: {
-          'circle-radius': ['case', ['==', ['get', 'isTarget'], 1], 8, ['interpolate', ['linear'], ['zoom'], 7, 3, 12, 5, 14, 7]],
+          'circle-radius': ['case', ['==', ['get', 'isTarget'], 1], 7, ['interpolate', ['linear'], ['zoom'], 4, 2.0, 8, 2.8, 11, 3.8, 14, 6.2]],
           'circle-color': ['get', 'color'],
-          'circle-stroke-width': ['case', ['==', ['get', 'isTarget'], 1], 2.2, 1.2],
+          'circle-stroke-width': ['case', ['==', ['get', 'isTarget'], 1], 2.0, ['interpolate', ['linear'], ['zoom'], 4, 0.5, 11, 1.0, 14, 1.4]],
           'circle-stroke-color': '#FFFFFF',
           'circle-opacity': 0.95
         }
@@ -867,7 +1008,7 @@
   }
 
   // =======================================================================
-  // 5B. MONSTER KUNCI EMAS (MUNCUL SESEKALI DI AREA TRAFFIC TINGGI)
+  // 5B. MONSTER KUNCI EMAS (IKUT SKALA ZOOM & MUNCUL DI AREA TRAFFIC TINGGI)
   // =======================================================================
   function getHighTrafficHotspots() {
     const outlets = (state.outlets || []).filter(
@@ -937,13 +1078,15 @@
     wrap.className = 'qmaps-key-monster-wrap';
     wrap.style.opacity = '0';
     wrap.innerHTML = `
-      <div style="margin-bottom:2px;padding:1.5px 7px;border-radius:999px;background:rgba(15,23,42,0.88);color:#FDE047;font-size:8px;font-weight:900;border:1px solid #FACC15;white-space:nowrap;">
-        🔑 TRAFFIC TINGGI (${spot.count})
+      <div class="qmaps-km-scalable" style="display:flex;flex-direction:column;align-items:center;">
+        <div class="qmaps-km-label" style="margin-bottom:2px;padding:1.5px 7px;border-radius:999px;background:rgba(15,23,42,0.88);color:#FDE047;font-size:8px;font-weight:900;border:1px solid #FACC15;white-space:nowrap;">
+          🔑 TRAFFIC TINGGI (${spot.count})
+        </div>
+        <div class="qmaps-key-monster-float">
+          ${getGoldenKeyMonsterSvg(46, 70)}
+        </div>
+        <div class="qmaps-key-monster-shadow" style="width:28px;height:7px;border-radius:999px;background:#020617;margin-top:2px;"></div>
       </div>
-      <div class="qmaps-key-monster-float">
-        ${getGoldenKeyMonsterSvg(46, 70)}
-      </div>
-      <div class="qmaps-key-monster-shadow" style="width:28px;height:7px;border-radius:999px;background:#020617;margin-top:2px;"></div>
     `;
 
     activeKeyMonsterMarker = new window.maplibregl.Marker({ element: wrap, anchor: 'bottom' })
@@ -998,6 +1141,7 @@
   window.initGojekMap = async function () {
     if (glMap) {
       ensure3dToggleButton();
+      applyZoomScaleCssVars();
       setTimeout(() => glMap.resize(), 150);
       return;
     }
@@ -1010,6 +1154,7 @@
       return;
     }
 
+    ensureWhOfficeStyles();
     const startLat = state.lat !== null ? state.lat : -3.31943;
     const startLng = state.lng !== null ? state.lng : 114.59075;
 
@@ -1042,10 +1187,12 @@
     };
     window.gojekMap = glMap;
 
+    // Update skala seluruh bangunan, kendaraan & monster kunci secara instan saat zoom berubah
+    glMap.on('zoom', applyZoomScaleCssVars);
     glMap.on('dragstart', () => { isFollowDeviceMode = false; });
 
-    // Debounced moveend — hanya refresh bangunan 3D di viewport (super ringan)
     glMap.on('moveend', () => {
+      applyZoomScaleCssVars();
       if (moveEndDebounceTimer) clearTimeout(moveEndDebounceTimer);
       moveEndDebounceTimer = setTimeout(() => {
         if (glMap && glMap.getZoom() >= 13.5) {
@@ -1056,6 +1203,7 @@
 
     glMap.on('load', () => {
       cachedRoadLayerIds = null;
+      applyZoomScaleCssVars();
       ensureDataLayers();
       window.renderWarehouseMarkersOnMap();
       window.renderSrPointsOnMap();
@@ -1069,6 +1217,7 @@
 
     glMap.on('style.load', () => {
       cachedRoadLayerIds = null;
+      applyZoomScaleCssVars();
       ensureDataLayers();
       window.renderOutletsOnMap();
       window.renderWarehouseMarkersOnMap();
@@ -1137,7 +1286,6 @@
         }
       },
       (err) => {
-        // Jangan spam toast saat silent init atau sedang tidak di tab peta
         if (err && err.code === 1 && !silent && !gpsDeniedNotified && isLiveMapVisible()) {
           gpsDeniedNotified = true;
           if (typeof showToast === 'function') {
@@ -1151,7 +1299,7 @@
   window.startLiveGpsTracking = window.startRealDeviceGpsTracking;
 
   // =======================================================================
-  // 8. VEHICLE, OUTLET, RUTE & GEDUNG KANTOR WH 3 TINGKAT
+  // 8. VEHICLE, OUTLET, RUTE & GEDUNG KANTOR WH 3 TINGKAT (AUTO SCALE)
   // =======================================================================
   function buildVehiclePopupHtml() {
     const u = state.currentUser || {};
@@ -1179,8 +1327,11 @@
       vehicleEl = document.createElement('div');
       vehicleEl.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;pointer-events:auto;';
       vehicleEl.innerHTML = `
-        <div style="margin-bottom:2px;padding:1.5px 9px;border-radius:999px;background:rgba(15,23,42,0.75);color:#fff;font-size:9.5px;font-weight:800;border:1px solid #38BDF8;white-space:nowrap;">${regText}</div>
-        <div>${vehicleSvg}</div>
+        <div class="qmaps-veh-node-dot" style="display:none;width:12px;height:12px;border-radius:999px;background:#0284C7;border:2px solid #FFFFFF;box-shadow:0 0 8px rgba(2,132,199,0.9);"></div>
+        <div class="qmaps-veh-svg-wrap qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;">
+          <div class="qmaps-veh-label" style="margin-bottom:2px;padding:1.5px 9px;border-radius:999px;background:rgba(15,23,42,0.78);color:#fff;font-size:9.5px;font-weight:800;border:1px solid #38BDF8;white-space:nowrap;">${regText}</div>
+          <div>${vehicleSvg}</div>
+        </div>
       `;
       vehicleMarker = new window.maplibregl.Marker({ element: vehicleEl, anchor: 'bottom' })
         .setLngLat([lng, lat])
@@ -1286,7 +1437,12 @@
       const el = document.createElement('div');
       el.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;pointer-events:auto;';
       el.innerHTML = `
-        <div style="position:relative;display:flex;flex-direction:column;align-items:center;">
+        <!-- Node mini saat zoom jauh (tetap terlihat rapi tanpa menutup peta) -->
+        <div class="qmaps-wh-mini-node" style="display:none;align-items:center;gap:4px;padding:1.5px 6px;border-radius:999px;background:rgba(2,6,23,0.88);border:1.5px solid #38BDF8;color:#7DD3FC;font-size:8px;font-weight:900;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.4);">
+          <span style="width:6px;height:6px;border-radius:999px;background:#38BDF8;display:inline-block;"></span>${wh.code}
+        </div>
+        <!-- Gedung 3 lantai Roblox-style saat zoom dekat (ikut mengecil via CSS scale) -->
+        <div class="qmaps-wh-full-svg qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;">
           ${getWarehouseOffice3DSvg(wh.code)}
           <div style="margin-top:-6px;padding:1.5px 8px;border-radius:999px;background:rgba(2,6,23,0.9);color:#7DD3FC;font-size:8.5px;font-weight:800;border:1px solid #38BDF8;white-space:nowrap;">
             ${wh.code} • WH
@@ -1298,17 +1454,18 @@
         .setPopup(new window.maplibregl.Popup({ offset: 48 }).setHTML(`
           <div style="font-family:sans-serif;font-size:11px;line-height:1.4;color:#0F172A;">
             <b>🏢 ${wh.name}</b><br>
-            <span style="color:#475569;">Gedung Kantor 3 Lantai • Operasional Aktif</span><br>
+            <span style="color:#475569;">Gedung Kantor 3 Lantai • Security & Staf Aktif</span><br>
             <span style="font-family:monospace;font-size:9.5px;color:#0284C7;">📍 ${wh.lat.toFixed(6)}, ${wh.lng.toFixed(6)}</span>
           </div>
         `))
         .addTo(glMap);
       whMarkers.push(m);
     });
+    applyZoomScaleCssVars();
   };
 
   // =======================================================================
-  // 9. PEER SR & DRAWER ROSTER
+  // 9. PEER SR & DRAWER ROSTER (AUTO SCALE)
   // =======================================================================
   function parseLatLngFlexible(u) {
     if (!u || typeof u !== 'object') return null;
@@ -1401,7 +1558,12 @@
 
       const el = document.createElement('div');
       el.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;';
-      el.innerHTML = `<span style="padding:1px 6px;border-radius:999px;background:rgba(15,23,42,0.78);color:#fff;font-size:8.5px;font-weight:800;white-space:nowrap;">${sr.region} • ${sr.name}</span>${svg}`;
+      el.innerHTML = `
+        <div class="qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;">
+          <span class="qmaps-sr-label" style="padding:1px 6px;border-radius:999px;background:rgba(15,23,42,0.78);color:#fff;font-size:8.5px;font-weight:800;white-space:nowrap;">${sr.region} • ${sr.name}</span>
+          ${svg}
+        </div>
+      `;
 
       const m = new window.maplibregl.Marker({ element: el, anchor: 'bottom' })
         .setLngLat([sr.lng, sr.lat])
@@ -1409,6 +1571,7 @@
         .addTo(glMap);
       srMarkers.push(m);
     });
+    applyZoomScaleCssVars();
   };
 
   // =======================================================================

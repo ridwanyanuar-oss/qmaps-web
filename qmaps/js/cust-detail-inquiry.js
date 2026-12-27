@@ -432,7 +432,7 @@
   };
 
   // =========================================================================
-  // UPLOAD (Cust_Detail.xlsx) LANGSUNG KE qmaps-server (/api/sync/cust_detail)
+  // UPLOAD EXCEL (Cust_Detail.xlsx) LANGSUNG KE qmaps-server (/api/sync/cust_detail)
   // =========================================================================
   async function ensureXlsxLoaded() {
     if (typeof XLSX !== 'undefined') return true;
@@ -495,7 +495,7 @@
       await window.runCustomerDatabaseInquiry();
     } catch (err) {
       console.error('[CUST DETAIL UPLOAD]', err);
-      if (typeof showToast === 'function') showToast('Gagal upload: ' + err.message, 'error');
+      if (typeof showToast === 'function') showToast('Gagal upload Excel: ' + err.message, 'error');
     } finally {
       setDbInquiryState(false);
     }

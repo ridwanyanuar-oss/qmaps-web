@@ -1,9 +1,10 @@
 // =========================================================================
-// QMAPS MODULE: GAME FX (HELIPAD, HELIKOPTER, MONSTER KUNCI, BAZOKA & LEDAKAN)
+// QMAPS MODULE: GAME FX & CONTROLLER
 // File: qmaps/js/live-map-game.js
-// Berisi: Helipad Khusus (H • BJM/BTL/HLS), Helikopter Black Hawk UH-60 +
-//         Analog Control, Monster Kunci Emas, Teropong Lock Target,
-//         SMG Emas / Bazoka Nuklir, Efek Ledakan Nuklir & Web Audio API
+// Berisi: Helipad Khusus (H • BJM/BTL/HLS), Helikopter Black Hawk UH-60,
+//         Tombol Cepat 🚁 HELI, Analog Control HUD, Monster Kunci Emas,
+//         Teropong Lock Target, SMG Emas / Bazoka Nuklir, Proyektil Slow-Mo,
+//         Efek Ledakan Awan Jamur Nuklir & Web Audio API
 // =========================================================================
 (function () {
   window.__QMAPS_GAME_LOADED__ = true;
@@ -25,7 +26,7 @@
   ];
 
   // =======================================================================
-  // 0. DEFINISI & LAYER HELIPAD KHUSUS (DIPINDAH DARI live-map-icon.js)
+  // 0. DEFINISI & LAYER HELIPAD KHUSUS
   // =======================================================================
   window.QMAPS_HELIPAD_LOCATIONS = getWarehouses().map(wh => ({
     code: wh.code,
@@ -67,13 +68,11 @@
     ]]);
     const features = [];
     window.QMAPS_HELIPAD_LOCATIONS.forEach(hp => {
-      // Landasan Beton Helipad
       features.push({
         type: 'Feature',
         geometry: { type: 'Polygon', coordinates: rp(hp.lng, hp.lat, 0.00024, 0.00024) },
         properties: { color: '#334155', base: 0, height: 1.2, name: hp.name }
       });
-      // Menara Kontrol Mini di sudut helipad
       features.push({
         type: 'Feature',
         geometry: { type: 'Polygon', coordinates: rp(hp.lng + 0.00022, hp.lat + 0.00018, 0.00004, 0.00004) },
@@ -97,6 +96,8 @@
   window.renderHelipadsOnMap = function (glMap) {
     if (!glMap) return;
     window.ensureHelipadBadgeImage(glMap);
+    const vis = window.__QMAPS_GAME_ENABLED__ === false ? 'none' : 'visible';
+
     if (!glMap.getSource('qmaps-helipads-3d-src')) {
       glMap.addSource('qmaps-helipads-3d-src', {
         type: 'geojson',
@@ -109,6 +110,7 @@
         type: 'fill-extrusion',
         source: 'qmaps-helipads-3d-src',
         minzoom: 11.5,
+        layout: { visibility: vis },
         paint: {
           'fill-extrusion-color': ['get', 'color'],
           'fill-extrusion-base': ['get', 'base'],
@@ -129,6 +131,7 @@
         type: 'symbol',
         source: 'qmaps-helipads-pts-src',
         layout: {
+          visibility: vis,
           'icon-image': 'qmaps-helipad-h',
           'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.14, 12, 0.24, 16, 0.42, 18, 0.56],
           'icon-allow-overlap': true,
@@ -154,6 +157,7 @@
     const rect = el.getBoundingClientRect();
     return rect.width > 50 && rect.height > 50;
   };
+  const isGameEnabled = () => window.__QMAPS_GAME_ENABLED__ !== false;
 
   // State Helikopter (global agar bisa dibaca live-map-tracking.js)
   const heliState = {
@@ -406,8 +410,26 @@
   };
 
   // =======================================================================
-  // 4. HELIKOPTER CONTROL HUD (ANALOG + ALTITUDE/ZOOM + TOMBOL BAZOKA)
+  // 4. TOMBOL CEPAT 🚁 HELI & ANALOG CONTROL HUD
   // =======================================================================
+  window.ensureHeliQuickButton = function () {
+    const mapBox = document.getElementById('mapContainerBox');
+    if (!mapBox) return;
+    let hBtn = document.getElementById('qmapsHeliQuickBtn');
+    if (!hBtn) {
+      hBtn = document.createElement('button');
+      hBtn.id = 'qmapsHeliQuickBtn';
+      hBtn.type = 'button';
+      hBtn.textContent = '🚁 HELI';
+      hBtn.title = 'Naik / Terbangkan Helikopter Black Hawk';
+      hBtn.style.cssText = 'position:absolute;right:12px;bottom:104px;z-index:45;height:32px;padding:0 11px;border-radius:8px;background:#3F6212;border:1px solid #FACC15;color:#FEF08A;font-size:10px;font-weight:900;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.36);';
+      hBtn.onclick = () => window.toggleHelicopterPilotMode();
+      mapBox.appendChild(hBtn);
+    }
+    hBtn.style.display = isGameEnabled() ? '' : 'none';
+    hBtn.style.background = heliState.active ? '#DC2626' : '#3F6212';
+  };
+
   function buildHeliHud() {
     if (document.getElementById('qmapsHeliHud')) return;
     const mapBox = document.getElementById('mapContainerBox') || document.body;
@@ -485,7 +507,7 @@
     heliState.lastTs = performance.now();
     const tick = (now) => {
       const glMap = getGlMap();
-      if (!heliState.active || !glMap) { heliState.rafId = null; return; }
+      if (!heliState.active || !glMap || !isGameEnabled()) { heliState.rafId = null; return; }
       const dt = Math.min(0.08, (now - heliState.lastTs) / 1000);
       heliState.lastTs = now;
 
@@ -546,8 +568,9 @@
 
   window.renderHelicopterMarker = function () {
     const glMap = getGlMap();
-    if (!glMap) return;
+    if (!glMap || !isGameEnabled()) return;
     window.ensureQmapsGameStyles();
+    window.ensureHeliQuickButton();
     if (!heliMarker) {
       heliEl = document.createElement('div');
       heliEl.style.cssText = 'cursor:pointer;pointer-events:auto;display:flex;flex-direction:column;align-items:center;';
@@ -567,7 +590,7 @@
   };
 
   window.toggleHelicopterPilotMode = function (forceState) {
-    if (!getGlMap()) return;
+    if (!getGlMap() || !isGameEnabled()) return;
     buildHeliHud();
     const next = typeof forceState === 'boolean' ? forceState : !heliState.active;
     heliState.active = next;
@@ -716,7 +739,7 @@
   };
 
   window.fireFromHelicopter = function (weapon = 'bazooka') {
-    if (!getGlMap()) return;
+    if (!getGlMap() || !isGameEnabled()) return;
     let targetLng, targetLat;
     const hitMonster = Boolean(activeKeyMonsterMarker);
     if (hitMonster) {
@@ -797,7 +820,7 @@
   };
 
   window.openKeyMonsterScope = function () {
-    if (!activeKeyMonsterMarker) return;
+    if (!activeKeyMonsterMarker || !isGameEnabled()) return;
     window.ensureQmapsGameStyles();
     isKeyMonsterFrozen = true;
     getAudioContext();
@@ -829,7 +852,7 @@
 
   window.spawnFloatingKeyMonster = function () {
     const glMap = getGlMap();
-    if (!glMap || !isMapVisible() || isKeyMonsterFrozen) return;
+    if (!glMap || !isMapVisible() || isKeyMonsterFrozen || !isGameEnabled()) return;
     window.ensureQmapsGameStyles();
     removeActiveKeyMonster();
     const hotspots = getHighTrafficHotspots();
@@ -850,7 +873,7 @@
     requestAnimationFrame(() => { wrap.style.opacity = '1'; });
     const t0 = performance.now(), dur = 18000;
     const step = (now) => {
-      if (!activeKeyMonsterMarker || !getGlMap() || !isMapVisible()) { removeActiveKeyMonster(); return; }
+      if (!activeKeyMonsterMarker || !getGlMap() || !isMapVisible() || !isGameEnabled()) { removeActiveKeyMonster(); return; }
       if (isKeyMonsterFrozen) { keyMonsterRaf = requestAnimationFrame(step); return; }
       const p = Math.min(1, (now - t0) / dur);
       activeKeyMonsterMarker.setLngLat([sLng + (eLng - sLng) * p, sLat + (eLat - sLat) * p]);
@@ -862,10 +885,46 @@
   };
 
   window.startKeyMonsterScheduler = function () {
-    if (keyMonsterTimer) return;
+    if (keyMonsterTimer || !isGameEnabled()) return;
     setTimeout(() => window.spawnFloatingKeyMonster(), 3500);
     keyMonsterTimer = setInterval(() => {
-      if (isMapVisible() && !isKeyMonsterFrozen && !activeKeyMonsterMarker) window.spawnFloatingKeyMonster();
+      if (isMapVisible() && isGameEnabled() && !isKeyMonsterFrozen && !activeKeyMonsterMarker) {
+        window.spawnFloatingKeyMonster();
+      }
     }, 24000);
+  };
+
+  // =======================================================================
+  // 7. TOGGLE AKTIF / NONAKTIF SELURUH MODUL GAME (TOMBOL GAME: ON/OFF)
+  // =======================================================================
+  window.setQmapsGameModuleActive = function (active) {
+    const glMap = getGlMap();
+    window.__QMAPS_GAME_ENABLED__ = Boolean(active);
+
+    if (!active) {
+      if (keyMonsterTimer) { clearInterval(keyMonsterTimer); keyMonsterTimer = null; }
+      removeActiveKeyMonster();
+      window.closeKeyMonsterScope();
+      if (heliState.active) window.toggleHelicopterPilotMode(false);
+      updateHeliRotorSound(false);
+      document.getElementById('qmapsHeliHud')?.remove();
+      document.getElementById('qmapsHeliQuickBtn')?.remove();
+      if (heliMarker) { heliMarker.remove(); heliMarker = null; heliEl = null; }
+      if (glMap) {
+        ['qmaps-helipads-3d-layer', 'qmaps-helipads-symbol'].forEach(id => {
+          if (glMap.getLayer(id)) glMap.setLayoutProperty(id, 'visibility', 'none');
+        });
+      }
+    } else {
+      if (glMap) {
+        window.renderHelipadsOnMap(glMap);
+        ['qmaps-helipads-3d-layer', 'qmaps-helipads-symbol'].forEach(id => {
+          if (glMap.getLayer(id)) glMap.setLayoutProperty(id, 'visibility', 'visible');
+        });
+      }
+      window.ensureHeliQuickButton();
+      window.renderHelicopterMarker();
+      window.startKeyMonsterScheduler();
+    }
   };
 })();

@@ -1,13 +1,22 @@
 // =========================================================================
 // QMAPS MODULE: CORE LIVE MAP (MAPLIBRE GL JS + GPS + ROUTING + DATA SYNC)
 // File: qmaps/js/live-map-tracking.js
-// Membutuhkan: live-map-icon.js & live-map-game.js
+// Self-healing: Auto-load live-map-icon.js & live-map-game.js bila belum ada
 // =========================================================================
 (function () {
   window.__QMAPS_LIVE_MAP_LOADED__ = true;
 
   const MAPLIBRE_CSS = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
   const MAPLIBRE_JS  = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+
+  // Deteksi path folder skrip ini untuk auto-load icon & game js
+  const BASE_JS_DIR = (function () {
+    const src = document.currentScript?.src || '';
+    if (src) return src.replace(/[^/]*$/, '');
+    const scripts = document.querySelectorAll('script[src*="live-map-tracking"]');
+    if (scripts.length) return scripts[scripts.length - 1].src.replace(/[^/]*$/, '');
+    return 'qmaps/js/';
+  })();
 
   const MAP_STYLES = {
     default: 'https://tiles.openfreemap.org/styles/liberty',
@@ -55,6 +64,44 @@
 
   window.__setQmapsFollowDeviceMode = (val) => { isFollowDeviceMode = Boolean(val); };
 
+  // Helper penyatu state global (const/let state vs window.state)
+  function getAppState() {
+    if (!window.state) {
+      if (typeof state !== 'undefined' && state) {
+        window.state = state;
+      } else {
+        window.state = { lat: null, lng: null, heading: 0, outlets: [], srPoints: [], currentUser: null, selectedTargetOutletId: null };
+      }
+    }
+    return window.state;
+  }
+
+  function loadScriptOnce(fileName, loadedFlag) {
+    if (window[loadedFlag]) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const id = `qmaps-auto-${fileName.replace(/[^a-z0-9]/gi, '_')}`;
+      const existing = document.getElementById(id);
+      if (existing) {
+        const chk = setInterval(() => {
+          if (window[loadedFlag]) { clearInterval(chk); resolve(true); }
+        }, 50);
+        setTimeout(() => { clearInterval(chk); resolve(Boolean(window[loadedFlag])); }, 4000);
+        return;
+      }
+      const s = document.createElement('script');
+      s.id = id;
+      s.src = `${BASE_JS_DIR}${fileName}?v=2`;
+      s.onload = () => resolve(true);
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    });
+  }
+
+  async function ensureSubModulesLoaded() {
+    await loadScriptOnce('live-map-icon.js', '__QMAPS_ICONS_LOADED__');
+    await loadScriptOnce('live-map-game.js', '__QMAPS_GAME_LOADED__');
+  }
+
   function isLiveMapVisible() {
     const el = document.getElementById('gojekLiveMap');
     if (!el || document.hidden) return false;
@@ -94,7 +141,7 @@
   function playRadarBeepSound(isTest = false) {
     if (radarDetectorMuted && !isTest) return;
     const nowMs = Date.now();
-    if (!isTest && nowMs - lastRadarBeepAt < 6000) return; // cooldown 6 detik agar tidak spam
+    if (!isTest && nowMs - lastRadarBeepAt < 6000) return;
     lastRadarBeepAt = nowMs;
 
     try {
@@ -106,15 +153,12 @@
       const t = radarAudioCtx.currentTime;
       const osc = radarAudioCtx.createOscillator();
       const gain = radarAudioCtx.createGain();
-
       osc.type = 'sine';
       osc.frequency.setValueAtTime(920, t);
       osc.frequency.exponentialRampToValueAtTime(1280, t + 0.08);
-
       gain.gain.setValueAtTime(0.001, t);
       gain.gain.linearRampToValueAtTime(0.16, t + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-
       osc.connect(gain);
       gain.connect(radarAudioCtx.destination);
       osc.start(t);
@@ -199,7 +243,7 @@
   }
 
   function isUserVanUnit() {
-    const unitStr = (window.state?.currentUser?.unit) ? window.state.currentUser.unit.toUpperCase() : 'MOTOR';
+    const unitStr = getAppState().currentUser?.unit ? getAppState().currentUser.unit.toUpperCase() : 'MOTOR';
     return unitStr.includes('VAN') || unitStr.includes('MOBIL') || unitStr.includes('CAR');
   }
 
@@ -217,8 +261,10 @@
       st.id = 'qmaps-hide-compass-style';
       st.textContent = `
         .maplibregl-ctrl-compass,
+        .maplibregl-ctrl-geolocate,
         #mapCompassBtn,
         #btnMapCompass,
+        #btnCenterGps,
         .qmaps-compass-btn {
           display: none !important;
           visibility: hidden !important;
@@ -227,7 +273,7 @@
       `;
       document.head.appendChild(st);
     }
-    document.querySelectorAll('.maplibregl-ctrl-compass, #mapCompassBtn, #btnMapCompass, .qmaps-compass-btn')
+    document.querySelectorAll('.maplibregl-ctrl-compass, .maplibregl-ctrl-geolocate, #mapCompassBtn, #btnMapCompass, .qmaps-compass-btn')
       .forEach(el => el.remove());
   }
 
@@ -266,8 +312,9 @@
       const el = m.getElement();
       if (el) el.style.display = window.__QMAPS_ICONS_ENABLED__ ? '' : 'none';
     });
-    if (window.state?.lat !== null && window.state?.lng !== null) {
-      window.updateVehicleOnMap(window.state.lat, window.state.lng, window.state.heading || 0, false);
+    const st = getAppState();
+    if (st.lat !== null && st.lng !== null) {
+      window.updateVehicleOnMap(st.lat, st.lng, st.heading || 0, false);
     }
     window.renderSrPointsOnMap();
     refreshReplacementButtonsUI();
@@ -325,7 +372,7 @@
     if (glMap) {
       glMap.easeTo({
         pitch: is3dNavActive ? 60 : 0,
-        bearing: is3dNavActive ? (window.state?.heading || 0) : 0,
+        bearing: is3dNavActive ? (getAppState().heading || 0) : 0,
         zoom: is3dNavActive ? Math.max(glMap.getZoom(), 16.5) : glMap.getZoom(),
         duration: 600
       });
@@ -372,6 +419,7 @@
       mapBox.appendChild(btn);
     }
 
+    if (window.__QMAPS_GAME_ENABLED__) window.ensureHeliQuickButton?.();
     refreshReplacementButtonsUI();
     syncRadarControlsUI();
   }
@@ -382,18 +430,19 @@
   function refresh3DBuildingsViewportOnly() {
     if (!glMap || typeof window.buildOutlets3DBuildingsGeoJson !== 'function') return;
     glMap.getSource('qmaps-outlets-3d-src')?.setData(
-      window.buildOutlets3DBuildingsGeoJson(glMap, window.state?.outlets || [], currentOutletSubFilter)
+      window.buildOutlets3DBuildingsGeoJson(glMap, getAppState().outlets || [], currentOutletSubFilter)
     );
   }
 
   function handleOutletClick(e) {
     const feat = e.features && e.features[0];
     if (!feat) return;
+    const st = getAppState();
     const p = feat.properties;
     const safeId = String(p.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     const lat = Number(p.lat), lng = Number(p.lng);
-    const distMeters = (window.state?.lat !== null && window.state?.lng !== null)
-      ? window.calcDistanceMeters(window.state.lat, window.state.lng, lat, lng)
+    const distMeters = (st.lat !== null && st.lng !== null)
+      ? window.calcDistanceMeters(st.lat, st.lng, lat, lng)
       : null;
     const distInfo = distMeters !== null ? `<br><span style="color:#0369A1;font-weight:700;">📏 ${window.formatTravelEstimate(distMeters)}</span>` : '';
     const kppTag = Number(p.isKpp) === 1
@@ -409,15 +458,16 @@
         </div>
       </div>`).addTo(glMap);
 
-    if (window.state?.lat !== null && window.state?.lng !== null) {
-      window.state.selectedTargetOutletId = String(p.id);
+    if (st.lat !== null && st.lng !== null) {
+      st.selectedTargetOutletId = String(p.id);
       window.renderOutletsOnMap();
-      window.drawRouteToTargetOutlet(window.state.lat, window.state.lng);
+      window.drawRouteToTargetOutlet(st.lat, st.lng);
     }
   }
 
   function ensureDataLayers() {
     if (!glMap) return;
+    const st = getAppState();
     window.ensureKppPlanBadgeImage?.(glMap);
     const iconVis = window.__QMAPS_ICONS_ENABLED__ ? 'visible' : 'none';
 
@@ -441,7 +491,7 @@
     if (!glMap.getLayer('qmaps-route-outline')) glMap.addLayer({ id: 'qmaps-route-outline', type: 'line', source: 'qmaps-route-src', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#1E1B4B', 'line-width': 11, 'line-opacity': 0.78 } });
     if (!glMap.getLayer('qmaps-route-line')) glMap.addLayer({ id: 'qmaps-route-line', type: 'line', source: 'qmaps-route-src', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#06B6D4', 'line-width': 6.5, 'line-opacity': 0.98 } });
 
-    // Helipad Khusus (dikelola dari live-map-game.js)
+    // Helipad Khusus (dari live-map-game.js)
     window.renderHelipadsOnMap?.(glMap);
 
     // Gedung WH 3 Lantai
@@ -455,12 +505,12 @@
 
     // Titik & Bangunan 3D Outlet
     if (window.buildOutletsPointGeoJson) {
-      if (!glMap.getSource('qmaps-outlets-src')) glMap.addSource('qmaps-outlets-src', { type: 'geojson', data: window.buildOutletsPointGeoJson(window.state?.outlets || [], currentOutletSubFilter) });
+      if (!glMap.getSource('qmaps-outlets-src')) glMap.addSource('qmaps-outlets-src', { type: 'geojson', data: window.buildOutletsPointGeoJson(st.outlets || [], currentOutletSubFilter) });
       if (!glMap.getLayer('qmaps-outlets-circles')) {
         glMap.addLayer({ id: 'qmaps-outlets-circles', type: 'circle', source: 'qmaps-outlets-src', maxzoom: 14.3, paint: { 'circle-radius': ['case', ['==', ['get', 'isTarget'], 1], 8.5, ['interpolate', ['linear'], ['zoom'], 4, 3.2, 8, 4.5, 11, 5.5, 14, 7]], 'circle-color': ['get', 'color'], 'circle-stroke-width': ['case', ['==', ['get', 'isTarget'], 1], 2.2, 1.4], 'circle-stroke-color': '#FFFFFF', 'circle-opacity': 0.96 } });
         glMap.on('click', 'qmaps-outlets-circles', handleOutletClick);
       }
-      if (!glMap.getSource('qmaps-outlets-3d-src')) glMap.addSource('qmaps-outlets-3d-src', { type: 'geojson', data: window.buildOutlets3DBuildingsGeoJson(glMap, window.state?.outlets || [], currentOutletSubFilter) });
+      if (!glMap.getSource('qmaps-outlets-3d-src')) glMap.addSource('qmaps-outlets-3d-src', { type: 'geojson', data: window.buildOutlets3DBuildingsGeoJson(glMap, st.outlets || [], currentOutletSubFilter) });
       if (!glMap.getLayer('qmaps-outlets-3d-layer')) {
         glMap.addLayer({ id: 'qmaps-outlets-3d-layer', type: 'fill-extrusion', source: 'qmaps-outlets-3d-src', minzoom: 13.8, layout: { visibility: iconVis }, paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0.96 } });
         glMap.on('click', 'qmaps-outlets-3d-layer', handleOutletClick);
@@ -481,6 +531,7 @@
   // =======================================================================
   window.initGojekMap = async function () {
     if (glMap) {
+      await ensureSubModulesLoaded();
       ensureFloatingMapButtons();
       applyZoomScaleCssVars();
       setTimeout(() => glMap.resize(), 150);
@@ -488,17 +539,20 @@
     }
     const mapEl = document.getElementById('gojekLiveMap');
     if (!mapEl) return;
-    if (!(await ensureMapLibreLoaded())) {
+
+    const [ok] = await Promise.all([ensureMapLibreLoaded(), ensureSubModulesLoaded()]);
+    if (!ok) {
       mapEl.innerHTML = '<div style="padding:20px;text-align:center;color:#B91C1C;font-weight:700;">Gagal memuat MapLibre GL JS 3D.</div>';
       return;
     }
 
+    const st = getAppState();
     window.ensureQmapsIconStyles?.();
     window.ensureQmapsGameStyles?.();
 
     const whList = window.QMAPS_WAREHOUSE_LOCATIONS || [{ lat: -3.410452, lng: 114.672451 }];
-    const startLat = window.state?.lat ?? whList[0].lat;
-    const startLng = window.state?.lng ?? whList[0].lng;
+    const startLat = st.lat ?? whList[0].lat;
+    const startLng = st.lng ?? whList[0].lng;
     mapEl.innerHTML = ''; mapEl.style.transform = 'none';
 
     glMap = new window.maplibregl.Map({
@@ -507,7 +561,7 @@
       center: [startLng, startLat],
       zoom: 16.5,
       pitch: is3dNavActive ? 60 : 0,
-      bearing: window.state?.heading || 0,
+      bearing: st.heading || 0,
       maxPitch: 75,
       antialias: true
     });
@@ -529,20 +583,22 @@
       moveEndDebounceTimer = setTimeout(() => { if (glMap && glMap.getZoom() >= 13.8) refresh3DBuildingsViewportOnly(); }, 220);
     });
 
-    glMap.on('load', () => {
+    glMap.on('load', async () => {
+      await ensureSubModulesLoaded();
       hideCompassButton();
       syncRadarControlsUI();
       applyZoomScaleCssVars();
       ensureDataLayers();
       window.renderWarehouseMarkersOnMap();
       window.renderSrPointsOnMap();
-      if (window.state?.lat !== null && window.state?.lng !== null) {
-        window.updateVehicleOnMap(window.state.lat, window.state.lng, window.state.heading || 0, false);
+      if (st.lat !== null && st.lng !== null) {
+        window.updateVehicleOnMap(st.lat, st.lng, st.heading || 0, false);
       }
       window.syncLiveMapCustomersFromCustDetail();
       window.startRealDeviceGpsTracking(false, true);
 
       if (window.__QMAPS_GAME_ENABLED__) {
+        window.ensureHeliQuickButton?.();
         window.renderHelicopterMarker?.();
         window.startKeyMonsterScheduler?.();
       } else {
@@ -557,7 +613,10 @@
       ensureDataLayers();
       window.renderOutletsOnMap();
       window.renderWarehouseMarkersOnMap();
-      if (window.__QMAPS_GAME_ENABLED__) window.renderHelicopterMarker?.();
+      if (window.__QMAPS_GAME_ENABLED__) {
+        window.ensureHeliQuickButton?.();
+        window.renderHelicopterMarker?.();
+      }
     });
 
     ensureFloatingMapButtons();
@@ -568,15 +627,16 @@
   // =======================================================================
   window.startRealDeviceGpsTracking = function (recenter = false, silent = false) {
     if (!navigator.geolocation) return;
+    const st = getAppState();
     const heliActive = () => Boolean(window.__QMAPS_HELI_STATE__?.active);
     if (recenter && !heliActive()) isFollowDeviceMode = true;
 
     if (realGpsWatchId !== null) {
       navigator.geolocation.getCurrentPosition((pos) => {
         gpsDeniedNotified = false;
-        window.state.lat = pos.coords.latitude; window.state.lng = pos.coords.longitude;
-        if (pos.coords.heading !== null && !isNaN(pos.coords.heading)) window.state.heading = pos.coords.heading;
-        window.updateVehicleOnMap(window.state.lat, window.state.lng, window.state.heading, !heliActive());
+        st.lat = pos.coords.latitude; st.lng = pos.coords.longitude;
+        if (pos.coords.heading !== null && !isNaN(pos.coords.heading)) st.heading = pos.coords.heading;
+        window.updateVehicleOnMap(st.lat, st.lng, st.heading, !heliActive());
         window.renderSrPointsOnMap();
       }, () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 });
       return;
@@ -586,16 +646,15 @@
       gpsDeniedNotified = false;
       const { latitude, longitude, heading, speed } = pos.coords;
       const prev = lastGpsFix;
-      let nextH = window.state.heading || 0;
+      let nextH = st.heading || 0;
       if (heading !== null && !isNaN(heading) && (speed === null || speed > 0.4)) nextH = heading;
       else if (prev && (window.calcDistanceMeters(prev.lat, prev.lng, latitude, longitude) || 0) >= 2) {
         nextH = window.calcBearingDegrees(prev.lat, prev.lng, latitude, longitude);
       }
-      window.state.lat = latitude; window.state.lng = longitude; window.state.heading = nextH;
+      st.lat = latitude; st.lng = longitude; st.heading = nextH;
       lastGpsFix = { lat: latitude, lng: longitude };
       window.updateVehicleOnMap(latitude, longitude, nextH, isFollowDeviceMode && !heliActive());
 
-      // Refresh filter radius radar jika pengguna berpindah >= 15 meter
       if (prev && (window.calcDistanceMeters(prev.lat, prev.lng, latitude, longitude) || 0) >= 15) {
         window.renderSrPointsOnMap();
       }
@@ -612,18 +671,20 @@
   // 7. VEHICLE, OUTLET, RUTE & PLAZA SECURITY WH
   // =======================================================================
   function buildVehiclePopupHtml() {
-    const u = window.state?.currentUser || {};
-    const coord = (window.state?.lat !== null && window.state?.lng !== null) ? `${window.state.lat.toFixed(5)}, ${window.state.lng.toFixed(5)}` : 'Menunggu GPS';
+    const st = getAppState();
+    const u = st.currentUser || {};
+    const coord = (st.lat !== null && st.lng !== null) ? `${st.lat.toFixed(5)}, ${st.lng.toFixed(5)}` : 'Menunggu GPS';
     return `<div style="font-family:sans-serif;min-width:165px;line-height:1.35;color:#0F172A;"><b>${u.name || 'User Aktif'}</b> (${u.region || '-'})<br><span style="font-size:10px;color:#475569;">${u.position || '-'} • ${(u.unit || 'MOTOR').toUpperCase()}</span><br><span style="font-size:9.5px;font-family:monospace;color:#059669;">📍 ${coord}</span></div>`;
   }
 
   window.updateVehicleOnMap = function (lat, lng, headingDeg = null, centerMap = false) {
     if (!glMap || lat === null || lng === null) return;
-    if (headingDeg !== null && !isNaN(headingDeg)) window.state.heading = headingDeg;
-    const regText = window.state?.currentUser?.region || 'REG';
+    const st = getAppState();
+    if (headingDeg !== null && !isNaN(headingDeg)) st.heading = headingDeg;
+    const regText = st.currentUser?.region || 'REG';
 
     const show3dIcon = window.__QMAPS_ICONS_ENABLED__ && typeof window.getGoRideMotor3DSvg === 'function';
-    const pos = String(window.state?.currentUser?.position || '').trim().toUpperCase();
+    const pos = String(st.currentUser?.position || '').trim().toUpperCase();
     const isStandardSr = pos === 'SR-WS' || pos === 'SR-RT' || pos === 'SR-MO';
     const svg = show3dIcon
       ? (!isStandardSr ? window.getPoliceCar3DSvg(54, 62) : (isUserVanUnit() ? window.getGoCarVan3DSvg(56, 64) : window.getGoRideMotor3DSvg(46, 56)))
@@ -644,7 +705,7 @@
     }
 
     if (centerMap && isFollowDeviceMode && !window.__QMAPS_HELI_STATE__?.active) {
-      glMap.easeTo({ center: [lng, lat], bearing: is3dNavActive ? (window.state.heading || 0) : 0, pitch: is3dNavActive ? 60 : 0, duration: 600 });
+      glMap.easeTo({ center: [lng, lat], bearing: is3dNavActive ? (st.heading || 0) : 0, pitch: is3dNavActive ? 60 : 0, duration: 600 });
     }
   };
 
@@ -652,7 +713,7 @@
     if (!glMap) return;
     ensureDataLayers();
     if (window.buildOutletsPointGeoJson) {
-      glMap.getSource('qmaps-outlets-src')?.setData(window.buildOutletsPointGeoJson(window.state?.outlets || [], currentOutletSubFilter));
+      glMap.getSource('qmaps-outlets-src')?.setData(window.buildOutletsPointGeoJson(getAppState().outlets || [], currentOutletSubFilter));
     }
     refresh3DBuildingsViewportOnly();
   };
@@ -662,8 +723,9 @@
   };
 
   window.drawRouteToTargetOutlet = async function (userLat, userLng) {
-    if (!glMap || !window.state?.selectedTargetOutletId) { window.clearRouteLayers(); return; }
-    const target = (window.state.outlets || []).find(o => String(o.id) === String(window.state.selectedTargetOutletId));
+    const st = getAppState();
+    if (!glMap || !st.selectedTargetOutletId) { window.clearRouteLayers(); return; }
+    const target = (st.outlets || []).find(o => String(o.id) === String(st.selectedTargetOutletId));
     if (!target || target.lat === null || target.lng === null || isFetchingRoute) return;
     isFetchingRoute = true;
     try {
@@ -680,18 +742,19 @@
   };
 
   window.goToSelectedOutlet = function (outletId) {
-    const target = (window.state?.outlets || []).find(o => String(o.id) === String(outletId));
+    const st = getAppState();
+    const target = (st.outlets || []).find(o => String(o.id) === String(outletId));
     if (!target || target.lat === null || target.lng === null) return;
-    window.state.selectedTargetOutletId = String(target.id);
+    st.selectedTargetOutletId = String(target.id);
     if (window.__QMAPS_HELI_STATE__?.active) window.toggleHelicopterPilotMode?.(false);
     isFollowDeviceMode = true; is3dNavActive = true;
     window.renderOutletsOnMap();
-    if (window.state.lat !== null && window.state.lng !== null) {
-      window.drawRouteToTargetOutlet(window.state.lat, window.state.lng);
+    if (st.lat !== null && st.lng !== null) {
+      window.drawRouteToTargetOutlet(st.lat, st.lng);
       window.setMap3DNavigationTilt(true);
       glMap.easeTo({
-        center: [window.state.lng, window.state.lat], zoom: 17.5, pitch: 62,
-        bearing: window.calcBearingDegrees(window.state.lat, window.state.lng, target.lat, target.lng), duration: 850
+        center: [st.lng, st.lat], zoom: 17.5, pitch: 62,
+        bearing: window.calcBearingDegrees(st.lat, st.lng, target.lat, target.lng), duration: 850
       });
     }
   };
@@ -732,7 +795,7 @@
   };
 
   window.updateUserStatusListSummary = function () {
-    const users = Array.isArray(window.state?.srPoints) ? window.state.srPoints : [];
+    const users = Array.isArray(getAppState().srPoints) ? getAppState().srPoints : [];
     const act = users.filter(u => window.isUserActiveToday(u)).length;
     if (typeof setSafeText === 'function') {
       setSafeText('drawerUserActiveBadge', act); setSafeText('drawerUserNonActiveBadge', users.length - act);
@@ -741,13 +804,14 @@
   };
 
   window.syncLiveActiveUsersFromServer = async function () {
-    if (!window.state?.currentUser) return;
+    const st = getAppState();
+    if (!st.currentUser) return;
     try {
       const resp = await fetch(`https://ktng.asia/api/org-structure?_t=${Date.now()}`);
       if (!resp.ok) return;
       const rows = (await resp.json())?.users || [];
       if (!rows.length) return;
-      window.state.srPoints = rows.map(u => {
+      st.srPoints = rows.map(u => {
         const c = parseLatLngFlexible(u);
         return { nik: String(u.nik || '').trim(), name: u.name_sr || u.name || u.region || '-', position: u.position || '', region: u.region || '-', wh: u.wh || '-', unit: u.unit || 'MOTOR', loginDate: String(u.login_date || '').trim() || '-', lat: c?.lat ?? null, lng: c?.lng ?? null };
       });
@@ -755,15 +819,15 @@
       window.renderSrPointsOnMap();
     } catch (_) {}
   };
-  setInterval(() => { if (window.state?.currentUser && isLiveMapVisible()) window.syncLiveActiveUsersFromServer(); }, 25000);
+  setInterval(() => { if (getAppState().currentUser && isLiveMapVisible()) window.syncLiveActiveUsersFromServer(); }, 25000);
 
   window.renderSrPointsOnMap = function () {
     srMarkers.forEach(m => m.remove()); srMarkers = [];
     if (!glMap) return;
 
-    const myNik = String(window.state?.currentUser?.nik || '').trim();
-    const myLat = window.state?.lat;
-    const myLng = window.state?.lng;
+    const st = getAppState();
+    const myNik = String(st.currentUser?.nik || '').trim();
+    const myLat = st.lat, myLng = st.lng;
     const hasMyGps = myLat !== null && myLng !== null && !isNaN(myLat) && !isNaN(myLng);
     const useRadiusFilter = hasMyGps && radarDetectionRadiusMeters < 9999999;
     const show3dIcon = window.__QMAPS_ICONS_ENABLED__ && typeof window.getGoRideMotor3DSvg === 'function';
@@ -771,7 +835,7 @@
     const nextInRangeNiks = new Set();
     let newSrDetected = false;
 
-    (window.state?.srPoints || []).forEach(sr => {
+    (st.srPoints || []).forEach(sr => {
       const nikKey = String(sr.nik || '').trim();
       if (sr.lat === null || sr.lng === null || nikKey === myNik) return;
 
@@ -780,9 +844,7 @@
       if (currentRosterFilter === 'NON_ACTIVE' && isAct) return;
 
       const distMeters = hasMyGps ? window.calcDistanceMeters(myLat, myLng, sr.lat, sr.lng) : null;
-      if (useRadiusFilter && distMeters !== null && distMeters > radarDetectionRadiusMeters) {
-        return; // di luar radius radar
-      }
+      if (useRadiusFilter && distMeters !== null && distMeters > radarDetectionRadiusMeters) return;
 
       if (useRadiusFilter && nikKey) {
         nextInRangeNiks.add(nikKey);
@@ -823,14 +885,14 @@
   // =======================================================================
   window.toggleMapLayerPicker = () => { document.getElementById('radarRadiusMenu')?.classList.add('hidden'); document.getElementById('mapLayerPickerBar')?.classList.toggle('hidden'); };
   window.selectMapBaseLayer = (k) => { if (!glMap) return; activeStyleKey = k === 'satellite' ? 'osm_raster' : (k === 'terrain' ? 'bright' : 'default'); glMap.setStyle(MAP_STYLES[activeStyleKey]); };
-  window.toggleMapOverlayLayer = () => {}; // stub pengaman HTML
-  window.renderCctvPointsOnMap = () => {}; // stub pengaman HTML
+  window.toggleMapOverlayLayer = () => {};
+  window.renderCctvPointsOnMap = () => {};
   window.toggleRadarRadiusMenu = (e) => { e?.stopPropagation(); document.getElementById('mapLayerPickerBar')?.classList.add('hidden'); document.getElementById('radarRadiusMenu')?.classList.toggle('hidden'); };
 
   window.setRadarDetectionRadius = (m) => {
     radarDetectionRadiusMeters = Number(m) || 1000;
     localStorage.setItem('qmaps_radar_radius_m', String(radarDetectionRadiusMeters));
-    radarInRangeNiks.clear(); // reset agar beep bisa bunyi saat SR terdeteksi pada radius baru
+    radarInRangeNiks.clear();
     syncRadarControlsUI();
     document.getElementById('radarRadiusMenu')?.classList.add('hidden');
     window.renderSrPointsOnMap();
@@ -840,7 +902,7 @@
     radarDetectorMuted = !radarDetectorMuted;
     localStorage.setItem('qmaps_radar_muted', radarDetectorMuted ? '1' : '0');
     syncRadarControlsUI();
-    if (!radarDetectorMuted) playRadarBeepSound(true); // test beep singkat saat di-unmute
+    if (!radarDetectorMuted) playRadarBeepSound(true);
   };
 
   window.toggleMapLeftDrawer = () => { isMapLeftDrawerHidden = !isMapLeftDrawerHidden; localStorage.setItem('qmaps_map_drawer_hidden', isMapLeftDrawerHidden ? '1' : '0'); const d = document.getElementById('mapLeftControlDrawer'); if (d) d.style.transform = isMapLeftDrawerHidden ? 'translateX(-44px)' : 'translateX(0px)'; };
@@ -853,7 +915,7 @@
   window.renderOutletSubDrawerList = function () {
     const c = document.getElementById('outletSubDrawerCardsContainer'); if (!c) return;
     const q = (document.getElementById('subDrawerOutletSearchInput')?.value || '').trim().toLowerCase();
-    const list = (window.state?.outlets || []).filter(o => {
+    const list = (getAppState().outlets || []).filter(o => {
       const k = String(o.kppStatus || '').trim().toUpperCase() === 'KPP';
       if (currentOutletSubFilter === 'KPP' && !k) return false;
       if (currentOutletSubFilter === 'NON_KPP' && k) return false;
@@ -876,8 +938,9 @@
         const id = String(r.customer || r.id || `CUST_${i + 1}`).trim();
         return { id, customer: id, name: r.company || r.name || id, company: r.company || '', reg: String(r.region || r.reg || '').trim().toUpperCase(), category: r.ch || r.channel || '', kppStatus: r.kpp_status || r.kppStatus || '', status: r.kpp_status || r.kppStatus || '-', lat: c?.lat ?? null, lng: c?.lng ?? null };
       });
+      const st = getAppState();
+      st.outlets = mapped;
       if (typeof state !== 'undefined' && state) state.outlets = mapped;
-      if (window.state) window.state.outlets = mapped;
       if (typeof setSafeText === 'function') { setSafeText('drawerOutletCountBadge', mapped.length); setSafeText('subDrawerOutletTotalLabel', `${mapped.length.toLocaleString('id-ID')} Outlet`); }
       window.renderOutletsOnMap(); window.renderOutletSubDrawerList();
     } catch (_) {}

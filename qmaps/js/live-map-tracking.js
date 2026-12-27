@@ -23,7 +23,8 @@
 
   let glMap = null, vehicleMarker = null, vehicleEl = null, srMarkers = [], whMarkers = [];
   let realGpsWatchId = null, lastGpsFix = null, gpsDeniedNotified = false;
-  let is3dNavActive = true, isFollowDeviceMode = true, isFetchingRoute = false, moveEndDebounceTimer = null;
+  let is3dNavActive = true, isFollowDeviceMode = true, isUserManualBearing = false;
+  let isFetchingRoute = false, moveEndDebounceTimer = null;
   let currentOutletSubFilter = 'ALL', currentRosterFilter = 'ALL';
   let radarDetectorMuted = localStorage.getItem('qmaps_radar_muted') === '1';
   let radarDetectionRadiusMeters = Number(localStorage.getItem('qmaps_radar_radius_m') || 1000);
@@ -32,12 +33,16 @@
   let activeStyleKey = 'default';
   const active3dAgentIds = new Set();
 
+  // State putar kamera global (aktif saat belum keluar mobil)
+  const camOrbitKeys = {};
+  let camOrbitRafId = null, camOrbitLastTs = 0;
+
   window.__QMAPS_ICONS_ENABLED__ = localStorage.getItem('qmaps_icons_enabled') !== '0';
   window.__QMAPS_GAME_ENABLED__  = localStorage.getItem('qmaps_game_enabled') !== '0';
   window.__QMAPS_VIEW_MODE__     = localStorage.getItem('qmaps_view_mode') || 'full';
   if (window.__QMAPS_VIEW_MODE__ === 'lite') is3dNavActive = false;
 
-  window.__setQmapsFollowDeviceMode = v => { isFollowDeviceMode = Boolean(v); };
+  window.__setQmapsFollowDeviceMode = v => { isFollowDeviceMode = Boolean(v); if (v) isUserManualBearing = false; };
   window.__getQmapsVehicleRef = () => ({ marker: vehicleMarker, el: vehicleEl });
   window.__refreshQmapsOcclusion = () => updateMarkersOcclusion();
 
@@ -50,7 +55,7 @@
     return new Promise(res => {
       const id = `qmaps-auto-${fileName.replace(/[^a-z0-9]/gi, '_')}`;
       if (document.getElementById(id)) { const t = setInterval(() => { if (window[flag]) { clearInterval(t); res(true); } }, 50); setTimeout(() => { clearInterval(t); res(Boolean(window[flag])); }, 4000); return; }
-      const s = document.createElement('script'); s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=202612271645`; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
+      const s = document.createElement('script'); s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=13`; s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
   const ensureSubModulesLoaded = async () => { await loadScriptOnce('live-map-icon.js', '__QMAPS_ICONS_LOADED__'); await loadScriptOnce('live-map-game.js', '__QMAPS_GAME_LOADED__'); };
@@ -76,6 +81,47 @@
     };
     apply(vehicleMarker); whMarkers.forEach(apply); srMarkers.forEach(apply);
   }
+
+  // Loop putar kamera 360° (Q/E) & tilt (R/F) saat avatar belum keluar mobil
+  function startGlobalOrbitLoop() {
+    if (camOrbitRafId) return;
+    camOrbitLastTs = performance.now();
+    const tick = (now) => {
+      if (!glMap || isWalkActive() || document.getElementById('qmapsWhInteriorOverlay')) {
+        camOrbitRafId = null;
+        return;
+      }
+      const yaw = (camOrbitKeys.KeyE ? 1 : 0) - (camOrbitKeys.KeyQ ? 1 : 0);
+      const pit = (camOrbitKeys.KeyR ? 1 : 0) - (camOrbitKeys.KeyF ? 1 : 0);
+      if (!yaw && !pit) { camOrbitRafId = null; return; }
+
+      const dt = Math.min(0.05, (now - camOrbitLastTs) / 1000);
+      camOrbitLastTs = now;
+      isUserManualBearing = true;
+
+      const nextBearing = yaw ? (glMap.getBearing() + yaw * 95 * dt + 360) % 360 : glMap.getBearing();
+      const nextPitch = pit ? Math.max(0, Math.min(84, glMap.getPitch() + pit * 48 * dt)) : glMap.getPitch();
+
+      glMap.jumpTo({ bearing: nextBearing, pitch: nextPitch });
+      window.updateQmapsSkyDome?.(document.getElementById('mapContainerBox'), nextPitch);
+      updateMarkersOcclusion();
+      camOrbitRafId = requestAnimationFrame(tick);
+    };
+    camOrbitRafId = requestAnimationFrame(tick);
+  }
+
+  window.addEventListener('keydown', e => {
+    const tag = (e.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+    if (isWalkActive() || document.getElementById('qmapsWhInteriorOverlay') || !glMap) return;
+    if (['KeyQ', 'KeyE', 'KeyR', 'KeyF'].includes(e.code)) {
+      camOrbitKeys[e.code] = true;
+      startGlobalOrbitLoop();
+    }
+  });
+  window.addEventListener('keyup', e => {
+    if (['KeyQ', 'KeyE', 'KeyR', 'KeyF'].includes(e.code)) camOrbitKeys[e.code] = false;
+  });
 
   function playRadarBeepSound(isTest = false) {
     if (radarDetectorMuted && !isTest) return; const now = Date.now(); if (!isTest && now - lastRadarBeepAt < 6000) return; lastRadarBeepAt = now;
@@ -181,7 +227,7 @@
   };
   window.setQmapsGameEnabled = e => { window.__QMAPS_GAME_ENABLED__ = Boolean(e); localStorage.setItem('qmaps_game_enabled', e ? '1' : '0'); window.setQmapsGameModuleActive?.(window.__QMAPS_GAME_ENABLED__); refreshReplacementButtonsUI(); };
   window.toggleQmapsViewModeAllUsers = () => { const n = window.__QMAPS_VIEW_MODE__ === 'full' ? 'lite' : 'full'; window.__QMAPS_VIEW_MODE__ = n; localStorage.setItem('qmaps_view_mode', n); window.setMap3DNavigationTilt(n === 'full'); window.setQmapsIconsEnabled(n === 'full'); window.setQmapsGameEnabled(n === 'full'); refreshReplacementButtonsUI(); };
-  window.setMap3DNavigationTilt = e => { is3dNavActive = Boolean(e); refreshReplacementButtonsUI(); glMap?.easeTo({ pitch: is3dNavActive ? 60 : 0, bearing: is3dNavActive ? (getAppState().heading || 0) : 0, zoom: is3dNavActive ? Math.max(glMap.getZoom(), 16.5) : glMap.getZoom(), duration: 600 }); };
+  window.setMap3DNavigationTilt = e => { is3dNavActive = Boolean(e); isUserManualBearing = false; refreshReplacementButtonsUI(); glMap?.easeTo({ pitch: is3dNavActive ? 60 : 0, bearing: is3dNavActive ? (getAppState().heading || 0) : 0, zoom: is3dNavActive ? Math.max(glMap.getZoom(), 16.5) : glMap.getZoom(), duration: 600 }); };
 
   function ensureFloatingMapButtons() {
     hideCompassButton(); bindFullscreenButtonInDrawer();
@@ -253,7 +299,7 @@
     }
   }
 
-  // 4. INISIALISASI PETA
+  // 4. INISIALISASI PETA (BEBAS PUTAR 360° KAPAN SAJA)
   window.initGojekMap = async function () {
     if (glMap) { await ensureSubModulesLoaded(); ensureFloatingMapButtons(); applyZoomScaleCssVars(); updateMarkersOcclusion(); setTimeout(() => glMap.resize(), 150); return; }
     const el = document.getElementById('gojekLiveMap'); if (!el) return;
@@ -262,17 +308,43 @@
     const st = getAppState(); window.ensureQmapsIconStyles?.(); window.ensureQmapsWalkStyles?.(); window.ensureQmapsGameStyles?.();
     const wh = window.QMAPS_WAREHOUSE_LOCATIONS || [{ lat: -3.410452, lng: 114.672050 }];
     el.innerHTML = ''; el.style.transform = 'none';
-    glMap = new window.maplibregl.Map({ container: 'gojekLiveMap', style: MAP_STYLES[activeStyleKey] || MAP_STYLES.default, center: [st.lng ?? wh[0].lng, st.lat ?? wh[0].lat], zoom: 16.5, pitch: is3dNavActive ? 60 : 0, bearing: st.heading || 0, maxPitch: 84, antialias: true });
-    glMap.doubleClickZoom.disable(); glMap.invalidateSize = () => glMap.resize();
+
+    glMap = new window.maplibregl.Map({
+      container: 'gojekLiveMap',
+      style: MAP_STYLES[activeStyleKey] || MAP_STYLES.default,
+      center: [st.lng ?? wh[0].lng, st.lat ?? wh[0].lat],
+      zoom: 16.5,
+      pitch: is3dNavActive ? 60 : 0,
+      bearing: st.heading || 0,
+      maxPitch: 84,
+      dragRotate: true,
+      touchPitch: true,
+      pitchWithRotate: true,
+      antialias: true
+    });
+    glMap.doubleClickZoom.disable();
+    glMap.dragRotate?.enable();
+    glMap.touchZoomRotate?.enableRotation();
+    glMap.touchPitch?.enable();
+    glMap.invalidateSize = () => glMap.resize();
     glMap.flyToOriginal = glMap.flyTo.bind(glMap);
     glMap.flyTo = (ll, z) => Array.isArray(ll) ? glMap.flyToOriginal({ center: [ll[1], ll[0]], zoom: z || glMap.getZoom(), pitch: is3dNavActive ? 60 : 0, duration: 750 }) : glMap.flyToOriginal(ll);
     window.gojekMap = glMap;
+
+    // Nonaktifkan context menu bawaan browser agar tahan klik kanan + geser terasa mulus untuk putar 360°
+    el.addEventListener('contextmenu', e => e.preventDefault());
+
     glMap.on('click', () => { window.closeQmapsGhostMenu?.(); window.hideQmapsSetMenu?.(); });
     glMap.on('zoom', () => { applyZoomScaleCssVars(); updateMarkersOcclusion(); });
     glMap.on('rotate', () => { updateMarkersOcclusion(); window.refreshWalkAvatarSprite?.(); });
     glMap.on('pitch', () => { updateMarkersOcclusion(); window.updateQmapsSkyDome?.(document.getElementById('mapContainerBox'), glMap.getPitch()); });
     glMap.on('move', updateMarkersOcclusion);
+
+    // Kunci arah GPS dilepas saat user memutar/memiringkan peta secara manual (di dalam maupun di luar mobil)
+    glMap.on('rotatestart', e => { if (e.originalEvent) isUserManualBearing = true; });
+    glMap.on('pitchstart',  e => { if (e.originalEvent) isUserManualBearing = true; });
     glMap.on('dragstart', () => { if (!window.__QMAPS_HELI_STATE__?.active && !isWalkActive()) isFollowDeviceMode = false; });
+
     glMap.on('moveend', () => { applyZoomScaleCssVars(); updateMarkersOcclusion(); clearTimeout(moveEndDebounceTimer); moveEndDebounceTimer = setTimeout(() => { if (glMap && glMap.getZoom() >= 13.8) refresh3DBuildingsViewportOnly(); }, 220); });
     glMap.on('load', async () => { await ensureSubModulesLoaded(); ensureFloatingMapButtons(); syncRadarControlsUI(); applyZoomScaleCssVars(); ensureDataLayers(); window.renderWarehouseMarkersOnMap(); window.renderSrPointsOnMap(); if (st.lat !== null && st.lng !== null) window.updateVehicleOnMap(st.lat, st.lng, st.heading || 0, false); updateMarkersOcclusion(); window.syncLiveMapCustomersFromCustDetail(); window.startRealDeviceGpsTracking(false, true); if (window.__QMAPS_GAME_ENABLED__) { window.ensureHeliQuickButton?.(); window.renderHelicopterMarker?.(); window.startKeyMonsterScheduler?.(); } else window.setQmapsGameModuleActive?.(false); setTimeout(() => glMap.resize(), 120); });
     glMap.on('style.load', () => { ensureFloatingMapButtons(); syncRadarControlsUI(); applyZoomScaleCssVars(); ensureDataLayers(); window.renderOutletsOnMap(); window.renderWarehouseMarkersOnMap(); window.renderSrPointsOnMap(); updateMarkersOcclusion(); if (window.__QMAPS_GAME_ENABLED__) { window.ensureHeliQuickButton?.(); window.renderHelicopterMarker?.(); } });
@@ -282,7 +354,7 @@
   // 5. GPS, VEHICLE, OUTLET, RUTE & PLAZA WH
   window.startRealDeviceGpsTracking = function (rec = false, sil = false) {
     if (!navigator.geolocation) return; const st = getAppState(), busy = () => Boolean(window.__QMAPS_HELI_STATE__?.active) || isWalkActive();
-    if (rec && !busy()) isFollowDeviceMode = true;
+    if (rec && !busy()) { isFollowDeviceMode = true; isUserManualBearing = false; }
     if (realGpsWatchId !== null) { navigator.geolocation.getCurrentPosition(p => { gpsDeniedNotified = false; st.lat = p.coords.latitude; st.lng = p.coords.longitude; if (p.coords.heading !== null && !isNaN(p.coords.heading)) st.heading = p.coords.heading; if (!isWalkActive()) window.updateVehicleOnMap(st.lat, st.lng, st.heading, !busy()); window.renderSrPointsOnMap(); }, () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }); return; }
     realGpsWatchId = navigator.geolocation.watchPosition(p => {
       gpsDeniedNotified = false; const { latitude: la, longitude: ln, heading: h, speed: s } = p.coords, prev = lastGpsFix; let nh = st.heading || 0;
@@ -306,14 +378,23 @@
       vehicleEl.onclick = e => { e.stopPropagation(); window.showQmapsGhostMenu?.(vehicleEl, !isWalkActive() ? [{ label: '🚪 Keluar Mobil', onClick: () => window.toggleWalkMode?.(true) }] : [{ label: '🚗 Jalan & Masuk Mobil', onClick: () => window.commandWalkBackToCar?.() }]); };
       vehicleMarker = new window.maplibregl.Marker({ element: vehicleEl, anchor: 'bottom' }).setLngLat([pk.lng, pk.lat]).addTo(glMap);
     } else { vehicleEl.innerHTML = html; vehicleMarker.setLngLat([pk.lng, pk.lat]); }
-    if (ctr && isFollowDeviceMode && !window.__QMAPS_HELI_STATE__?.active && !isWalkActive()) glMap.easeTo({ center: [lng, lat], bearing: is3dNavActive ? (st.heading || 0) : 0, pitch: is3dNavActive ? 60 : 0, duration: 600 });
+
+    // Tetap center ke mobil, tapi JANGAN paksa bearing/pitch kembali jika user sedang memutar 360° manual
+    if (ctr && isFollowDeviceMode && !window.__QMAPS_HELI_STATE__?.active && !isWalkActive()) {
+      const easeOpts = { center: [lng, lat], duration: 600 };
+      if (!isUserManualBearing) {
+        easeOpts.bearing = is3dNavActive ? (st.heading || 0) : 0;
+        easeOpts.pitch = is3dNavActive ? 60 : 0;
+      }
+      glMap.easeTo(easeOpts);
+    }
     updateMarkersOcclusion();
   };
 
   window.renderOutletsOnMap = () => { if (!glMap) return; ensureDataLayers(); if (window.buildOutletsPointGeoJson) glMap.getSource('qmaps-outlets-src')?.setData(window.buildOutletsPointGeoJson(getAppState().outlets || [], currentOutletSubFilter)); refresh3DBuildingsViewportOnly(); };
   window.clearRouteLayers = () => glMap?.getSource('qmaps-route-src')?.setData({ type: 'FeatureCollection', features: [] });
   window.drawRouteToTargetOutlet = async (ula, uln) => { const st = getAppState(); if (!glMap || !st.selectedTargetOutletId) { window.clearRouteLayers(); return; } const t = (st.outlets || []).find(o => String(o.id) === String(st.selectedTargetOutletId)); if (!t || t.lat === null || t.lng === null || isFetchingRoute) return; isFetchingRoute = true; try { const d = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${uln},${ula};${t.lng},${t.lat}?overview=full&geometries=geojson`)).json(); if (d.code === 'Ok' && d.routes?.[0]) glMap.getSource('qmaps-route-src')?.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: [[uln, ula], ...d.routes[0].geometry.coordinates, [t.lng, t.lat]] } }] }); } catch (_) {} finally { isFetchingRoute = false; } };
-  window.goToSelectedOutlet = id => { const st = getAppState(), t = (st.outlets || []).find(o => String(o.id) === String(id)); if (!t || t.lat === null || t.lng === null) return; st.selectedTargetOutletId = String(t.id); if (window.__QMAPS_HELI_STATE__?.active) window.toggleHelicopterPilotMode?.(false); if (isWalkActive()) window.toggleWalkMode?.(false); isFollowDeviceMode = is3dNavActive = true; window.renderOutletsOnMap(); if (st.lat !== null && st.lng !== null) { window.drawRouteToTargetOutlet(st.lat, st.lng); window.setMap3DNavigationTilt(true); glMap.easeTo({ center: [st.lng, st.lat], zoom: 17.5, pitch: 62, bearing: window.calcBearingDegrees(st.lat, st.lng, t.lat, t.lng), duration: 850 }); } };
+  window.goToSelectedOutlet = id => { const st = getAppState(), t = (st.outlets || []).find(o => String(o.id) === String(id)); if (!t || t.lat === null || t.lng === null) return; st.selectedTargetOutletId = String(t.id); if (window.__QMAPS_HELI_STATE__?.active) window.toggleHelicopterPilotMode?.(false); if (isWalkActive()) window.toggleWalkMode?.(false); isFollowDeviceMode = is3dNavActive = true; isUserManualBearing = false; window.renderOutletsOnMap(); if (st.lat !== null && st.lng !== null) { window.drawRouteToTargetOutlet(st.lat, st.lng); window.setMap3DNavigationTilt(true); glMap.easeTo({ center: [st.lng, st.lat], zoom: 17.5, pitch: 62, bearing: window.calcBearingDegrees(st.lat, st.lng, t.lat, t.lng), duration: 850 }); } };
   window.focusOutletOnMap = window.goToSelectedOutlet;
 
   window.renderWarehouseMarkersOnMap = () => {

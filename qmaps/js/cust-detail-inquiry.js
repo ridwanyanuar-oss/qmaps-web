@@ -22,12 +22,13 @@
     'Ktp', 'Nik Ktp', 'Trigger_WA', 'OTP_Kirim', 'OTP_Balasan'
   ];
 
-  // Kolom tampilan tabel: sisipkan kolom ringkasan Downline, Sales & Freq
+  // Kolom tampilan tabel depan:
+  // No (sticky) | Loc | Downline | Freq / Vol | ... (Latlong di-hide)
   const DISPLAY_HEADERS = [
-    ...CUST_DETAIL_HEADERS.slice(0, 25), // s/d RTW
+    'Loc',
     'Downline',
-    'Sales / Freq',
-    ...CUST_DETAIL_HEADERS.slice(25)
+    'Freq / Vol',
+    ...CUST_DETAIL_HEADERS.filter(h => normHeader(h) !== 'LATLONG')
   ];
 
   // Pemetaan header -> key objek JSON dari qmaps-server
@@ -89,8 +90,9 @@
 
   let dbAllRows = [];
   let dbFilteredRows = [];
-  let dbCustomerMap = new Map(); // normCustCode -> row
-  let salesStatsMap = new Map(); // normCustCode -> { salesTotal: number, txDates: Set<string>, txFreq: number }
+  let dbCustomerMap = new Map(); // 8-digit customer code -> row
+  let salesStatsMap = new Map(); // 8-digit customer code -> { avgFreqL3m, avgVolL3m, totalDatesL3m, totalVolL3m }
+  let l3mWindowLabel = '';
   let dbHasQueried = false;
   const DB_BATCH_LIMIT = 10000;
   let dbVisibleLimit = DB_BATCH_LIMIT;
@@ -111,7 +113,7 @@
   let downlineLeafletMap = null;
   let downlineMapLayerGroup = null;
   let currentDownlineParent = null;
-  let currentDownlineTab = 'tree';
+  let lastDownlineBounds = null;
 
   function esc(v) {
     return String(v ?? '')
@@ -126,29 +128,48 @@
     return String(h || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   }
 
-  function normCustKey(v) {
-    return String(v || '').trim().toUpperCase().replace(/^0+/, '') || String(v || '').trim().toUpperCase();
+  // Normalisasi kode Customer ke 8 digit angka (jika ada)
+  function extractCust8(val) {
+    const s = String(val || '').trim();
+    if (!s) return '';
+    // Prioritas: angka 8 digit yang berdiri sendiri
+    const m8 = s.match(/(?<!\d)(\d{8})(?!\d)/);
+    if (m8) return m8[1];
+    // Fallback: jika hanya digit dan <= 8 digit (misal leading zero terpotong di Excel)
+    const digits = s.replace(/\D/g, '');
+    if (digits.length >= 5 && digits.length <= 8) {
+      return digits.padStart(8, '0');
+    }
+    return '';
   }
 
-  function formatRupiah(num) {
+  function formatAvgNum(num) {
     const n = Number(num) || 0;
     if (n <= 0) return '0';
-    return Math.round(n).toLocaleString('id-ID');
+    return n.toLocaleString('id-ID', {
+      minimumFractionDigits: Number.isInteger(n) ? 0 : 1,
+      maximumFractionDigits: 1
+    });
   }
 
   function getColWidth(colName) {
     const k = normHeader(colName);
-    if (k === 'ADDRESS') return 210;
-    if (k === 'LATLONG') return 165;
-    if (k === 'COMPANY' || k === 'RTW') return 150;
-    if (k === 'DOWNLINE') return 98;
-    if (k === 'SALESFREQ') return 118;
-    if (k === 'PROFILE' || k === 'KTP') return 120;
-    if (k === 'WSNAME' || k === 'LEADERNAME' || k === 'SRNAME' || k === 'REPRE') return 125;
-    if (k === 'PROV' || k === 'KAB' || k === 'KEC' || k === 'KEL') return 110;
-    if (k === 'CYCLE' || k === 'PHONE' || k === 'NIKKTP') return 105;
-    if (k === 'REGION' || k === 'CITY' || k === 'MDREGION' || k === 'MDAREA' || k === 'CH') return 72;
-    return 98;
+    if (k === 'LOC') return 36;
+    if (k === 'DOWNLINE') return 64;
+    if (k === 'FREQVOL') return 78;
+    if (k === 'ADDRESS') return 165;
+    if (k === 'COMPANY') return 120;
+    if (k === 'RTW') return 115;
+    if (k === 'WSNAME' || k === 'LEADERNAME' || k === 'SRNAME' || k === 'REPRE') return 96;
+    if (k === 'PROV' || k === 'KAB' || k === 'KEC' || k === 'KEL') return 84;
+    if (k === 'PHONE' || k === 'NIKKTP') return 88;
+    if (k === 'CYCLE') return 76;
+    if (k === 'CUSTOMER' || k === 'MDMBPNO') return 74;
+    if (k === 'PROFILE' || k === 'KTP') return 58;
+    if (k === 'REGION' || k === 'CITY' || k === 'MDREGION' || k === 'MDAREA' || k === 'CH') return 52;
+    if (k === 'AMO') return 72;
+    if (k === 'KPPSTATUS' || k === 'OTPSTATUS' || k === 'PACKAGE') return 64;
+    return 72;
   }
 
   function isWsChannel(row) {
@@ -156,74 +177,50 @@
     return ch === 'WS' || ch.includes('WHOLESALE') || /\bWS\b/.test(ch);
   }
 
-  // Ekstrak daftar downline dari kolom RTW
-  function parseDownlineList(rtwVal) {
+  // Ekstrak semua kode Customer 8 digit unik dari kolom RTW (exclude diri sendiri)
+  function parseDownlineList(rtwVal, selfCode8 = '') {
     const raw = String(rtwVal || '').trim();
     if (!raw || raw === '-' || raw === '0' || /^null|none|nan$/i.test(raw)) return [];
 
-    // Pisahkan berdasarkan newline, titik koma, koma, atau pipe
-    const tokens = raw
-      .split(/[\r\n;,|]+/)
-      .map(t => t.trim())
-      .filter(t => t && t !== '-' && t !== '0');
-
+    const matches = raw.match(/(?<!\d)\d{8}(?!\d)/g) || [];
     const seen = new Set();
     const result = [];
 
-    for (const token of tokens) {
-      // Coba ekstrak kode dalam tanda kurung siku misal "[00169351] TOKO ABC"
-      const bracketMatch = token.match(/\[([^\]]+)\]/);
-      const codeCandidate = bracketMatch
-        ? bracketMatch[1].trim()
-        : (token.match(/^\s*([A-Za-z0-9._-]{4,})\b/)?.[1] || token).trim();
-      const label = bracketMatch
-        ? token.replace(bracketMatch[0], '').trim() || token
-        : token;
-
-      const key = normCustKey(codeCandidate);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      result.push({ raw: token, code: codeCandidate, key, label });
+    for (const code8 of matches) {
+      if (selfCode8 && code8 === selfCode8) continue;
+      if (seen.has(code8)) continue;
+      seen.add(code8);
+      result.push({ code: code8, key: code8, raw: code8 });
     }
     return result;
   }
 
   function getRowDownlines(row) {
     if (!row) return [];
-    const parsed = parseDownlineList(row.rtw);
-    return parsed.map(item => {
-      const matched =
-        dbCustomerMap.get(item.key) ||
-        dbCustomerMap.get(String(item.code || '').trim().toUpperCase()) ||
-        null;
-      return {
-        ...item,
-        row: matched
-      };
-    });
+    const selfCode8 = extractCust8(row.customer);
+    const parsed = parseDownlineList(row.rtw, selfCode8);
+    return parsed.map(item => ({
+      ...item,
+      row: dbCustomerMap.get(item.key) || null
+    }));
   }
 
   function getCustomerSalesStats(row) {
-    if (!row) return { salesTotal: 0, txFreq: 0 };
-    const k1 = normCustKey(row.customer);
-    const k2 = String(row.customer || '').trim().toUpperCase();
-    const k3 = normCustKey(row.mdm_bp_no);
-    const st = salesStatsMap.get(k1) || salesStatsMap.get(k2) || salesStatsMap.get(k3);
-    if (!st) return { salesTotal: 0, txFreq: 0 };
-    return { salesTotal: st.salesTotal || 0, txFreq: st.txDates ? st.txDates.size : (st.txFreq || 0) };
+    if (!row) return { avgFreqL3m: 0, avgVolL3m: 0, totalDatesL3m: 0, totalVolL3m: 0 };
+    const c8 = extractCust8(row.customer);
+    const bp8 = extractCust8(row.mdm_bp_no);
+    const st = (c8 && salesStatsMap.get(c8)) || (bp8 && salesStatsMap.get(bp8)) || null;
+    if (!st) return { avgFreqL3m: 0, avgVolL3m: 0, totalDatesL3m: 0, totalVolL3m: 0 };
+    return st;
   }
 
   function buildCustomerIndex() {
     dbCustomerMap = new Map();
     dbAllRows.forEach(r => {
-      const custRaw = String(r.customer || '').trim().toUpperCase();
-      const custNorm = normCustKey(r.customer);
-      const bpRaw = String(r.mdm_bp_no || '').trim().toUpperCase();
-      const bpNorm = normCustKey(r.mdm_bp_no);
-      if (custRaw) dbCustomerMap.set(custRaw, r);
-      if (custNorm) dbCustomerMap.set(custNorm, r);
-      if (bpRaw) dbCustomerMap.set(bpRaw, r);
-      if (bpNorm) dbCustomerMap.set(bpNorm, r);
+      const c8 = extractCust8(r.customer);
+      if (c8) dbCustomerMap.set(c8, r);
+      const bp8 = extractCust8(r.mdm_bp_no);
+      if (bp8 && !dbCustomerMap.has(bp8)) dbCustomerMap.set(bp8, r);
     });
   }
 
@@ -231,7 +228,6 @@
     if (typeof val === 'number' && Number.isFinite(val)) return val;
     const s = String(val || '').trim().replace(/[^0-9.,-]/g, '');
     if (!s) return 0;
-    // Tangani format 1.250.000 atau 1,250,000.50
     const normalized = s.includes(',') && s.includes('.')
       ? (s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, ''))
       : (s.split('.').length > 2 ? s.replace(/\./g, '') : s.replace(/,/g, ''));
@@ -239,49 +235,122 @@
     return Number.isFinite(n) ? n : 0;
   }
 
+  // Parse tanggal Sales Date ke format YYYY-MM-DD
+  function normalizeDateYmd(val) {
+    if (val === null || val === undefined || val === '') return '';
+    if (val instanceof Date && !isNaN(val.getTime())) {
+      const y = val.getFullYear();
+      const m = String(val.getMonth() + 1).padStart(2, '0');
+      const d = String(val.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+    const s = String(val).trim().split(/[ T]/)[0];
+    // YYYY-MM-DD atau YYYY/MM/DD
+    let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    // DD/MM/YYYY atau DD-MM-YYYY
+    m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    // Coba Date.parse fallback
+    const parsed = Date.parse(String(val).trim());
+    if (!isNaN(parsed)) {
+      const dt = new Date(parsed);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+    return '';
+  }
+
   function pickField(obj, keys) {
+    if (!obj || typeof obj !== 'object') return '';
     for (const k of keys) {
-      if (obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') {
+      if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') {
         return obj[k];
+      }
+    }
+    // Pencarian case-insensitive & tanpa spasi/simbol
+    const normTargets = new Set(keys.map(k => normHeader(k)));
+    for (const realKey of Object.keys(obj)) {
+      if (normTargets.has(normHeader(realKey))) {
+        const v = obj[realKey];
+        if (v !== undefined && v !== null && String(v).trim() !== '') return v;
       }
     }
     return '';
   }
 
+  // Hitung Avg / Month dari L3M (3 bulan terakhir berdasarkan Sales Date terbaru)
+  // Freq = jumlah Sales Date unik L3M / 3
+  // Vol  = jumlah Bio L3M / 3
   function indexSalesDetailRows(rows) {
     salesStatsMap = new Map();
+    l3mWindowLabel = '';
     if (!Array.isArray(rows) || !rows.length) return;
 
-    rows.forEach(s => {
-      if (!s || typeof s !== 'object') return;
-      const custVal = pickField(s, ['customer', 'Customer', 'CUSTOMER', 'cust_code', 'customer_code', 'mdm_bp_no']);
-      if (!custVal) return;
+    const normalized = [];
+    let maxYm = ''; // YYYY-MM
 
-      const priceVal = pickField(s, ['sales_price', 'Sales Price', 'SALES_PRICE', 'salesPrice', 'total_price', 'net_sales', 'amount', 'price']);
-      const dateRaw = pickField(s, ['transaction_date', 'Transaction Date', 'TRANSACTION_DATE', 'sales_date', 'Sales Date', 'tgl_transaksi', 'date', 'Date', 'posting_date']);
-      const dateKey = String(dateRaw || '').trim().split(/[ T]/)[0];
+    for (const s of rows) {
+      if (!s || typeof s !== 'object') continue;
+      const custVal = pickField(s, ['customer', 'Customer', 'CUSTOMER', 'cust_code', 'customer_code', 'cust_id', 'mdm_bp_no']);
+      const c8 = extractCust8(custVal);
+      if (!c8) continue;
 
-      const price = parseNumeric(priceVal);
-      const keys = new Set([normCustKey(custVal), String(custVal).trim().toUpperCase()]);
-      keys.forEach(k => {
-        if (!k) return;
-        let entry = salesStatsMap.get(k);
-        if (!entry) {
-          entry = { salesTotal: 0, txDates: new Set(), txFreq: 0 };
-          salesStatsMap.set(k, entry);
-        }
-        entry.salesTotal += price;
-        if (dateKey) entry.txDates.add(dateKey);
+      const dateRaw = pickField(s, ['sales_date', 'Sales Date', 'SALES_DATE', 'transaction_date', 'Transaction Date', 'tgl_transaksi', 'date', 'Date', 'posting_date']);
+      const ymd = normalizeDateYmd(dateRaw);
+      const ym = ymd ? ymd.slice(0, 7) : '';
+
+      const bioRaw = pickField(s, ['bio', 'Bio', 'BIO', 'sales_vol', 'Sales Vol', 'SALES_VOL', 'vol', 'Vol', 'qty', 'Qty']);
+      const bioVal = parseNumeric(bioRaw);
+
+      if (ym && ym > maxYm) maxYm = ym;
+      normalized.push({ c8, ymd, ym, bioVal });
+    }
+
+    if (!normalized.length) return;
+
+    // Tentukan rentang 3 bulan terakhir (L3M) dari bulan terbaru di data
+    let l3mMonths = null;
+    if (maxYm) {
+      const [yy, mm] = maxYm.split('-').map(Number);
+      l3mMonths = new Set();
+      const labels = [];
+      for (let i = 2; i >= 0; i--) {
+        const dt = new Date(yy, (mm - 1) - i, 1);
+        const ymKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+        l3mMonths.add(ymKey);
+        labels.push(ymKey);
+      }
+      l3mWindowLabel = `${labels[0]} s/d ${labels[2]}`;
+    }
+
+    const tempMap = new Map();
+    for (const item of normalized) {
+      // Jika ada info bulan di data, batasi hanya 3 bulan terakhir (L3M)
+      if (l3mMonths && item.ym && !l3mMonths.has(item.ym)) continue;
+
+      let entry = tempMap.get(item.c8);
+      if (!entry) {
+        entry = { dates: new Set(), totalVol: 0 };
+        tempMap.set(item.c8, entry);
+      }
+      if (item.ymd) entry.dates.add(item.ymd);
+      entry.totalVol += item.bioVal;
+    }
+
+    tempMap.forEach((entry, c8) => {
+      const totalDatesL3m = entry.dates.size;
+      const totalVolL3m = entry.totalVol;
+      salesStatsMap.set(c8, {
+        totalDatesL3m,
+        totalVolL3m,
+        avgFreqL3m: totalDatesL3m / 3,
+        avgVolL3m: totalVolL3m / 3
       });
-    });
-
-    salesStatsMap.forEach(entry => {
-      entry.txFreq = entry.txDates.size;
     });
   }
 
   async function loadSalesDetailStats() {
-    // 1. Cek apakah data sales detail sudah ada di memori global aplikasi
+    // 1. Cek cache global yang mungkin sudah dimuat Sales Detail View
     const memCandidates = [
       window.salesDetailRows,
       window.sdAllRows,
@@ -316,8 +385,10 @@
       const dls = getRowDownlines(r);
       const st = getCustomerSalesStats(r);
       r.__downlineCount = dls.length;
-      r.__salesTotal = st.salesTotal;
-      r.__txFreq = st.txFreq;
+      r.__avgFreqL3m = st.avgFreqL3m || 0;
+      r.__avgVolL3m = st.avgVolL3m || 0;
+      r.__totalDatesL3m = st.totalDatesL3m || 0;
+      r.__totalVolL3m = st.totalVolL3m || 0;
       r.__isWs = isWsChannel(r);
     });
   }
@@ -328,25 +399,24 @@
       const dlDiff = (b.__downlineCount || 0) - (a.__downlineCount || 0);
       if (dlDiff !== 0) return dlDiff;
 
-      // 2. Jika sama-sama WS -> urutkan History Penjualan terbanyak
+      // 2. Sama-sama WS -> Avg Vol L3M terbanyak
       if (a.__isWs && b.__isWs) {
-        const sDiff = (b.__salesTotal || 0) - (a.__salesTotal || 0);
-        if (sDiff !== 0) return sDiff;
+        const vDiff = (b.__avgVolL3m || 0) - (a.__avgVolL3m || 0);
+        if (vDiff !== 0) return vDiff;
       }
-      // 3. Jika sama-sama Non-WS -> urutkan Frekuensi Transaksi terbanyak
+      // 3. Sama-sama Non-WS -> Avg Freq L3M terbanyak
       else if (!a.__isWs && !b.__isWs) {
-        const fDiff = (b.__txFreq || 0) - (a.__txFreq || 0);
+        const fDiff = (b.__avgFreqL3m || 0) - (a.__avgFreqL3m || 0);
         if (fDiff !== 0) return fDiff;
       }
-      // 4. Campuran WS & Non-WS pada jumlah downline sama: bandingkan penjualan lalu frekuensi
+      // 4. Campuran WS & Non-WS pada downline sama
       else {
-        const sDiff = (b.__salesTotal || 0) - (a.__salesTotal || 0);
-        if (sDiff !== 0) return sDiff;
-        const fDiff = (b.__txFreq || 0) - (a.__txFreq || 0);
+        const vDiff = (b.__avgVolL3m || 0) - (a.__avgVolL3m || 0);
+        if (vDiff !== 0) return vDiff;
+        const fDiff = (b.__avgFreqL3m || 0) - (a.__avgFreqL3m || 0);
         if (fDiff !== 0) return fDiff;
       }
 
-      // Tie-breaker: nama toko
       return String(a.company || '').localeCompare(String(b.company || ''), 'id');
     });
   }
@@ -477,7 +547,6 @@
         class="hidden fixed inset-0 z-[100025] bg-slate-950/70 backdrop-blur-[2px] items-center justify-center p-4 font-sans">
         <div onclick="event.stopPropagation()"
           class="w-full max-w-5xl h-[86vh] flex flex-col rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800">
-          <!-- Header -->
           <div class="px-4 py-2.5 bg-gradient-to-r from-[#1E3A5F] to-[#2B547E] text-white flex items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-2 min-w-0">
               <span class="text-sm shrink-0">🌳</span>
@@ -490,7 +559,6 @@
               class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs flex items-center justify-center cursor-pointer shrink-0 transition-colors">✕</button>
           </div>
 
-          <!-- Switch Tabs -->
           <div class="px-4 py-1.5 bg-slate-100 border-b border-slate-300 flex items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-1.5">
               <button type="button" id="dbDlTabTree" onclick="window.switchCustDetailDownlineTab('tree')"
@@ -505,17 +573,15 @@
             <span id="dbDlSummaryBadge" class="text-[10px] font-bold text-slate-600"></span>
           </div>
 
-          <!-- Content: Tree View -->
           <div id="dbDlTreePane" class="flex-1 overflow-auto p-4 bg-slate-50"></div>
 
-          <!-- Content: Map View -->
           <div id="dbDlMapPane" class="hidden flex-1 relative bg-slate-200">
             <div id="dbDlLeafletMap" class="w-full h-full"></div>
             <button type="button" onclick="window.fitDownlineMapBounds()"
               class="absolute top-3 right-3 z-[500] px-2.5 py-1 rounded bg-white hover:bg-sky-50 border border-slate-300 shadow text-[10px] font-bold text-slate-700 cursor-pointer">
               Fit Semua Titik
             </button>
-            <div id="dbDlMapLegend" class="absolute bottom-3 left-3 z-[500] px-2.5 py-1.5 rounded bg-white/95 border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 flex items-center gap-3">
+            <div class="absolute bottom-3 left-3 z-[500] px-2.5 py-1.5 rounded bg-white/95 border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 flex items-center gap-3">
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 border border-amber-800 inline-block"></span>Induk / WS</span>
               <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 border border-blue-900 inline-block"></span>Downline</span>
               <span class="flex items-center gap-1"><span class="w-4 h-0.5 bg-amber-600 inline-block"></span>Garis Akar</span>
@@ -536,16 +602,13 @@
   };
 
   function buildDownlineTreeHtml(row, depth = 0, visited = new Set()) {
-    const key = normCustKey(row.customer) || String(row.company || '');
+    const key = extractCust8(row.customer) || String(row.company || '');
     if (visited.has(key) || depth > 4) return '';
     visited.add(key);
 
     const dls = getRowDownlines(row);
-    const salesInfo = getCustomerSalesStats(row);
+    const st = getCustomerSalesStats(row);
     const isRoot = depth === 0;
-    const badgeMetric = isWsChannel(row)
-      ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono">Rp ${formatRupiah(salesInfo.salesTotal)}</span>`
-      : `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono">${salesInfo.txFreq}x Tx</span>`;
 
     let html = `
       <div class="${isRoot ? '' : 'ml-7 pl-4 border-l-2 border-amber-400 relative mt-2'}">
@@ -564,7 +627,7 @@
             </div>
           </div>
           <div class="flex items-center gap-1.5 text-[9.5px] font-bold shrink-0">
-            ${badgeMetric}
+            <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono">F/V: ${formatAvgNum(st.avgFreqL3m)} / ${formatAvgNum(st.avgVolL3m)}</span>
             <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">${dls.length} Downline</span>
           </div>
         </div>
@@ -578,22 +641,21 @@
           html += `
             <div class="ml-7 pl-4 border-l-2 border-slate-300 relative mt-2">
               <span class="absolute left-0 top-3.5 w-4 h-0.5 bg-slate-300"></span>
-              <div class="rounded-lg border border-dashed border-slate-300 bg-white/70 px-2.5 py-1.5 text-[10px] text-slate-500 flex items-center justify-between gap-2">
-                <span><b class="text-slate-700">${esc(dl.raw)}</b> <span class="italic text-[9.5px]">(tidak ditemukan di master cust_detail)</span></span>
+              <div class="rounded-lg border border-dashed border-slate-300 bg-white/70 px-2.5 py-1.5 text-[10px] text-slate-500">
+                <b class="font-mono text-slate-700">${esc(dl.code)}</b> <span class="italic text-[9.5px]">(tidak ditemukan di master cust_detail)</span>
               </div>
             </div>
           `;
         }
       });
     } else if (isRoot) {
-      html += `<div class="mt-3 p-4 rounded-lg border border-dashed border-slate-300 bg-white text-center text-slate-400 text-[11px]">Customer ini tidak memiliki daftar downline di kolom RTW.</div>`;
+      html += `<div class="mt-3 p-4 rounded-lg border border-dashed border-slate-300 bg-white text-center text-slate-400 text-[11px]">Customer ini tidak memiliki kode downline 8 digit di kolom RTW.</div>`;
     }
 
     html += `</div>`;
     return html;
   }
 
-  let lastDownlineBounds = null;
   window.fitDownlineMapBounds = function () {
     if (downlineLeafletMap && lastDownlineBounds && lastDownlineBounds.length > 0) {
       try {
@@ -625,7 +687,7 @@
     const bounds = [];
 
     const drawNodeRecursive = (row, depth = 0, visited = new Set()) => {
-      const key = normCustKey(row.customer) || String(row.company || '');
+      const key = extractCust8(row.customer) || String(row.company || '');
       if (visited.has(key) || depth > 4) return;
       visited.add(key);
 
@@ -641,14 +703,11 @@
         }).addTo(downlineMapLayerGroup);
 
         const st = getCustomerSalesStats(row);
-        const info = isWsChannel(row)
-          ? `Sales: Rp ${formatRupiah(st.salesTotal)}`
-          : `Freq: ${st.txFreq}x Tx`;
         marker.bindPopup(`
           <div style="font-size:11px;line-height:1.35;">
             <b>${depth === 0 ? '⭐ INDUK' : `📍 Downline L${depth}`}</b><br/>
             <b>${esc(row.company || '-')}</b> (${esc(row.customer || '-')})<br/>
-            <span>${esc(row.ch || '-')} • ${info}</span><br/>
+            <span>${esc(row.ch || '-')} • F/V (L3M): ${formatAvgNum(st.avgFreqL3m)} / ${formatAvgNum(st.avgVolL3m)}</span><br/>
             <span style="color:#64748b;font-size:10px;">${esc(row.address || '')}</span>
           </div>
         `);
@@ -680,7 +739,6 @@
   }
 
   window.switchCustDetailDownlineTab = function (tabName) {
-    currentDownlineTab = tabName;
     const treeBtn = document.getElementById('dbDlTabTree');
     const mapBtn = document.getElementById('dbDlTabMap');
     const treePane = document.getElementById('dbDlTreePane');
@@ -924,8 +982,8 @@
     const latlong = String(row.latlong || '').trim();
     const profileRaw = String(row.profile || '').trim();
     const dlCount = row.__downlineCount || 0;
-    const salesTotal = row.__salesTotal || 0;
-    const txFreq = row.__txFreq || 0;
+    const avgFreq = row.__avgFreqL3m || 0;
+    const avgVol = row.__avgVolL3m || 0;
 
     const profileUrl = cleanImageUrl(profileRaw);
     const hasProfileUrl = Boolean(profileUrl);
@@ -977,13 +1035,13 @@
         </div>
 
         <div class="grid grid-cols-2 gap-1.5 text-[9.5px]">
-          <div class="rounded bg-emerald-50 border border-emerald-200 px-2 py-1">
-            <div class="text-emerald-700 font-semibold">History Penjualan</div>
-            <div class="font-extrabold font-mono text-emerald-900">Rp ${formatRupiah(salesTotal)}</div>
-          </div>
           <div class="rounded bg-indigo-50 border border-indigo-200 px-2 py-1">
-            <div class="text-indigo-700 font-semibold">Frekuensi Transaksi</div>
-            <div class="font-extrabold font-mono text-indigo-900">${txFreq}x Tanggal</div>
+            <div class="text-indigo-700 font-semibold">Avg Freq / Bln (L3M)</div>
+            <div class="font-extrabold font-mono text-indigo-900">${formatAvgNum(avgFreq)}x</div>
+          </div>
+          <div class="rounded bg-emerald-50 border border-emerald-200 px-2 py-1">
+            <div class="text-emerald-700 font-semibold">Avg Bio Vol / Bln (L3M)</div>
+            <div class="font-extrabold font-mono text-emerald-900">${formatAvgNum(avgVol)}</div>
           </div>
         </div>
 
@@ -1412,11 +1470,11 @@
           <span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span>
           <span>Sales Customer MNT.</span>
           <span id="dbShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
-          <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[9.5px] font-bold">Urutan: Downline ↓ • WS Sales ↓ • Non-WS Freq ↓</span>
+          <span id="dbL3mBadge" class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[9.5px] font-bold">Urutan: Downline ↓ • WS Vol L3M ↓ • Non-WS Freq L3M ↓</span>
         </div>
         <div class="flex items-center gap-2 ml-auto">
           <span class="text-[10px] font-semibold text-slate-500">* Klik 1x: Profile • Klik 2x: Edit.</span>
-          <span class="text-[10px] font-semibold text-blue-700">※ Data is retrieved upto 10,000 rows. Click "Add Inquiry" if total count is more than 10,000 rows.</span>
+          <span class="text-[10px] font-semibold text-blue-700">※ Data is retrieved upto 10,000 rows.</span>
           <button type="button" id="dbAddInquiryBtn" disabled onclick="loadMoreCustomerDatabase()" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed transition-colors shrink-0">Additional Inquiry</button>
         </div>
       </div>
@@ -1436,7 +1494,7 @@
           </div>
         </div>
         <div id="dbScrollContainer" onscroll="if(typeof closeCustDetailProfileCard==='function') closeCustDetailProfileCard(); if(typeof renderCustomerDatabaseTable==='function') renderCustomerDatabaseTable();" class="w-full h-full overflow-x-scroll overflow-y-scroll">
-          <table id="customerDatabaseTable" class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
+          <table id="customerDatabaseTable" class="table-fixed border-collapse text-[10px] whitespace-nowrap">
             <thead id="customerDatabaseTableHead" class="sticky top-0 z-20 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
             <tbody id="customerDatabaseTableBody" class="divide-y divide-slate-200 text-slate-700">
               <tr><td class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data dari <b>qmaps-server</b>...</td></tr>
@@ -1803,7 +1861,7 @@
     const breadcrumb = document.getElementById('gnisBreadcrumbTitle');
     if (breadcrumb) breadcrumb.textContent = '[SMSAA002M1] Customers Information MNT. > Customer Detail Inquiry.';
 
-    const totalWidth = 40 + DISPLAY_HEADERS.reduce((sum, h) => sum + getColWidth(h), 0);
+    const totalWidth = 34 + DISPLAY_HEADERS.reduce((sum, h) => sum + getColWidth(h), 0);
     const tbl = document.getElementById('customerDatabaseTable');
     if (tbl) tbl.style.width = `${totalWidth}px`;
 
@@ -1811,11 +1869,11 @@
     if (thead) {
       thead.innerHTML = `
         <tr>
-          <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 top-0 z-30 bg-[#CBD5E1]">No</th>
+          <th style="width:34px;min-width:34px;max-width:34px;" class="border-r border-slate-300 px-1 py-1 text-center text-[9.5px] leading-tight sticky left-0 top-0 z-30 bg-[#CBD5E1]">No</th>
           ${DISPLAY_HEADERS.map(h => {
             const w = getColWidth(h);
-            const label = h === 'Downline' ? 'Jml Downline' : (h === 'Sales / Freq' ? 'Sales / Freq' : h);
-            return `<th style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-300 px-2 py-1.5 text-center whitespace-normal break-words leading-tight align-middle bg-[#D9E2EC]" title="${esc(label)}">${esc(label)}</th>`;
+            const label = h === 'Freq / Vol' ? 'Freq / Vol\n(Avg L3M)' : h;
+            return `<th style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-300 px-1 py-1 text-center text-[9.5px] whitespace-normal break-words leading-tight align-middle bg-[#D9E2EC]" title="${esc(label)}">${esc(label).replace(/\n/g, '<br/>')}</th>`;
           }).join('')}
         </tr>
       `;
@@ -1857,6 +1915,13 @@
       computeDerivedMetricsForAllRows();
       window.refreshDbFilterDropdowns();
 
+      const badge = document.getElementById('dbL3mBadge');
+      if (badge) {
+        badge.textContent = l3mWindowLabel
+          ? `L3M: ${l3mWindowLabel} • Downline ↓ • WS Vol ↓ • Non-WS Freq ↓`
+          : 'Urutan: Downline ↓ • WS Vol L3M ↓ • Non-WS Freq L3M ↓';
+      }
+
       dbHasQueried = true;
       dbVisibleLimit = DB_BATCH_LIMIT;
       window.filterCustomerDatabase(true);
@@ -1872,7 +1937,7 @@
         } else if (totalCount > targetBatch) {
           showToast(`Menampilkan ${targetBatch.toLocaleString('id-ID')} dari ${totalCount.toLocaleString('id-ID')} baris. Klik "Additional Inquiry" untuk menarik 10.000 baris berikutnya.`, 'info');
         } else {
-          const salesNote = salesStatsMap.size > 0 ? ' (data sales detail tersinkron)' : '';
+          const salesNote = salesStatsMap.size > 0 ? ` (L3M: ${l3mWindowLabel || 'aktif'})` : '';
           showToast(`Total ${totalCount.toLocaleString('id-ID')} baris berhasil ditampilkan${salesNote}.`, 'success');
         }
       }
@@ -1991,7 +2056,6 @@
       return true;
     });
 
-    // Terapkan urutan prioritas: Downline -> WS Sales -> Non-WS Freq
     sortCustomerRows(dbFilteredRows);
 
     if (resetPage) {
@@ -2041,55 +2105,54 @@
         const h = DISPLAY_HEADERS[cIdx];
         const w = getColWidth(h);
 
+        // Kolom icon lokasi 3D tepat setelah No
+        if (h === 'Loc') {
+          const ll = String(o.latlong || '').trim();
+          const hasMaps = Boolean(buildMapsEmbedUrl(ll));
+          const locContent = hasMaps
+            ? `<button type="button" data-latlong="${esc(ll)}" data-map-title="${esc(rowTitle)}"
+                onclick="window.openCustDetailMapModal(this.dataset.latlong, this.dataset.mapTitle, event)"
+                ondblclick="event.stopPropagation()"
+                title="Lihat peta lokasi (${esc(ll)})"
+                class="inline-flex items-center justify-center w-5 h-5 rounded-xs hover:scale-110 transition-transform cursor-pointer">
+                ${get3dLocationIconSvg('w-4.5 h-4.5', 'tbl')}
+              </button>`
+            : `<span class="text-slate-300 text-[9px]">-</span>`;
+          cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-0.5 py-0.5 text-center">${locContent}</td>`;
+          continue;
+        }
+
+        // Kolom Downline (8-digit match dari RTW)
         if (h === 'Downline') {
           const dlCount = o.__downlineCount || 0;
           const content = dlCount > 0
             ? `<button type="button" onclick="window.openCustDetailDownlineModal(${i}, 'tree', event)" ondblclick="event.stopPropagation()"
                 title="Klik untuk melihat pohon & peta akar downline"
-                class="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 font-extrabold text-[9.5px] cursor-pointer transition-colors">
-                🌳 ${dlCount} DL
+                class="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 font-extrabold text-[9.5px] cursor-pointer transition-colors leading-none">
+                🌳 ${dlCount}
               </button>`
             : `<span class="text-slate-300 text-[9.5px]">0</span>`;
           cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-1 py-0.5 text-center">${content}</td>`;
           continue;
         }
 
-        if (h === 'Sales / Freq') {
-          const isWs = o.__isWs;
-          const sTotal = o.__salesTotal || 0;
-          const freq = o.__txFreq || 0;
-          const label = isWs
-            ? (sTotal > 0 ? `Rp ${formatRupiah(sTotal)}` : '-')
-            : (freq > 0 ? `${freq}x Tx` : '-');
-          const cls = isWs ? 'text-emerald-700 font-mono font-bold' : 'text-indigo-700 font-mono font-bold';
-          cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-2 py-0.5 text-right truncate ${cls}" title="${isWs ? `Penjualan: Rp ${formatRupiah(sTotal)} | Freq: ${freq}x` : `Freq: ${freq}x | Penjualan: Rp ${formatRupiah(sTotal)}`}">${esc(label)}</td>`;
+        // Kolom Freq / Vol (Avg / Month L3M dari Sales Date & Bio)
+        if (h === 'Freq / Vol') {
+          const fAvg = o.__avgFreqL3m || 0;
+          const vAvg = o.__avgVolL3m || 0;
+          const label = (fAvg > 0 || vAvg > 0)
+            ? `${formatAvgNum(fAvg)} / ${formatAvgNum(vAvg)}`
+            : '-';
+          const tip = `Avg/Bln L3M — Freq: ${formatAvgNum(fAvg)} (${o.__totalDatesL3m || 0} tgl) | Bio Vol: ${formatAvgNum(vAvg)} (${formatAvgNum(o.__totalVolL3m || 0)} total)`;
+          cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-1.5 py-0.5 text-center font-mono font-bold ${(fAvg > 0 || vAvg > 0) ? 'text-indigo-700' : 'text-slate-300'} truncate" title="${esc(tip)}">${esc(label)}</td>`;
           continue;
         }
 
         const val = window.getDbCellValue(o, h, CUST_DETAIL_HEADERS.indexOf(h));
-        const isLatlong = normHeader(h) === 'LATLONG';
         const isUrl = /^https?:\/\//i.test(val.trim());
 
         let content;
-        if (isLatlong && val.trim() && val.trim() !== '-') {
-          const hasMaps = Boolean(buildMapsEmbedUrl(val));
-          if (hasMaps) {
-            content = `
-              <div class="flex items-center gap-1 min-w-0">
-                <button type="button" data-latlong="${esc(val)}" data-map-title="${esc(rowTitle)}"
-                  onclick="window.openCustDetailMapModal(this.dataset.latlong, this.dataset.mapTitle, event)"
-                  ondblclick="event.stopPropagation()"
-                  title="Lihat peta lokasi di aplikasi"
-                  class="inline-flex items-center justify-center w-5 h-5 rounded-xs hover:scale-110 transition-transform shrink-0 cursor-pointer">
-                  ${get3dLocationIconSvg('w-4.5 h-4.5', 'tbl')}
-                </button>
-                <span class="truncate">${esc(val)}</span>
-              </div>
-            `;
-          } else {
-            content = esc(val);
-          }
-        } else if (isUrl) {
+        if (isUrl) {
           const cleanUrl = cleanImageUrl(val);
           const mediaTitle = `${h} — ${rowTitle}`;
           content = `<button type="button" data-img-url="${esc(cleanUrl)}" data-img-title="${esc(mediaTitle)}"
@@ -2100,7 +2163,7 @@
           content = esc(val || '-');
         }
 
-        cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-2 py-0.5 truncate" title="${esc(val || '-')}">${content}</td>`;
+        cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-1.5 py-0.5 truncate" title="${esc(val || '-')}">${content}</td>`;
       }
       const isActive = activeProfileIdx === i;
       html += `
@@ -2109,7 +2172,7 @@
           ondblclick="window.openCustDetailEditModal(${i})"
           title="Klik 1x: lihat Profile • Klik 2x: edit data"
           class="${isActive ? 'bg-[#DBEAFE]' : 'hover:bg-[#EBF4FF]'} cursor-pointer select-none">
-          <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-0.5 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${i + 1}</td>
+          <td style="width:34px;min-width:34px;max-width:34px;" class="border-r border-slate-200 px-1 py-0.5 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${i + 1}</td>
           ${cells}
         </tr>
       `;
@@ -2148,13 +2211,13 @@
 
     const headers = window.getActiveDbHeaders();
     const sheetData = [
-      ['No', ...headers, 'Jml Downline', 'History Penjualan', 'Frekuensi Transaksi'],
+      ['No', 'Downline', 'Freq Avg L3M', 'Vol (Bio) Avg L3M', ...headers],
       ...dbFilteredRows.map((o, i) => [
         i + 1,
-        ...headers.map((h, cIdx) => window.getDbCellValue(o, h, cIdx)),
         o.__downlineCount || 0,
-        o.__salesTotal || 0,
-        o.__txFreq || 0
+        Number((o.__avgFreqL3m || 0).toFixed(2)),
+        Number((o.__avgVolL3m || 0).toFixed(2)),
+        ...headers.map((h, cIdx) => window.getDbCellValue(o, h, cIdx))
       ])
     ];
     const ws = XLSX.utils.aoa_to_sheet(sheetData);

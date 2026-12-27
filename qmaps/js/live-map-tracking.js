@@ -1,7 +1,8 @@
 // =========================================================================
-// QMAPS MODULE: CORE LIVE MAP (MAPLIBRE GL JS + GPS + ROUTING + DATA SYNC)
+// QMAPS MODULE: CORE LIVE MAP (MAPLIBRE GL JS + GPS + ROUTING + ROBLOX 3D)
 // File: qmaps/js/live-map-tracking.js
-// Avatar, Animasi & Walk Controller dikelola di live-map-icon.js
+// Avatar 2D/Walk Controller & Gedung WH dikelola di live-map-icon.js
+// Avatar 3D Three.js (Zero-Asset) dikelola di roblox-3d-avatar-layer.js
 // Helipad, Helikopter & Game FX dikelola di live-map-game.js
 // =========================================================================
 (function () {
@@ -40,6 +41,9 @@
   let isMapLeftDrawerHidden = localStorage.getItem('qmaps_map_drawer_hidden') === '1';
   let activeStyleKey = 'default';
 
+  // Lacak ID agen 3D yang sedang aktif agar agen lama yang keluar filter bisa dihapus
+  const active3dAgentIds = new Set();
+
   window.__QMAPS_ICONS_ENABLED__ = localStorage.getItem('qmaps_icons_enabled') !== '0';
   window.__QMAPS_GAME_ENABLED__  = localStorage.getItem('qmaps_game_enabled') !== '0';
   window.__QMAPS_VIEW_MODE__     = localStorage.getItem('qmaps_view_mode') || 'full';
@@ -69,7 +73,7 @@
         return;
       }
       const s = document.createElement('script');
-      s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=202612271559`;
+      s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=10`;
       s.onload = () => resolve(true); s.onerror = () => resolve(false);
       document.head.appendChild(s);
     });
@@ -190,6 +194,14 @@
   const isUserVanUnit = () => { const u = (getAppState().currentUser?.unit || '').toUpperCase(); return u.includes('VAN') || u.includes('MOBIL') || u.includes('CAR'); };
   const isFieldStaffPosition = p => { const s = String(p || '').toUpperCase().replace(/\s+/g, '-').trim(); return s === 'SR' || s.startsWith('SR-') || s === 'DRIVER' || s === 'MD'; };
 
+  // Warna jaket avatar 3D berdasarkan jabatan & status aktif
+  function getAvatarJacketColor(sr, isMe, isAct) {
+    if (isMe) return '#0284C7';                                // Biru langit: user aktif sendiri
+    if (!isAct) return '#DC2626';                              // Merah: non-aktif hari ini
+    if (!isFieldStaffPosition(sr.position)) return '#D97706';  // Oranye/emas: Spv / Manager aktif
+    return '#059669';                                          // Hijau: SR / Driver / MD aktif
+  }
+
   // =======================================================================
   // 2. HAPUS KOMPAS, FULLSCREEN & MENU SET DI BAWAH CUST
   // =======================================================================
@@ -291,7 +303,9 @@
     whMarkers.forEach(m => { const el = m.getElement(); if (el) el.style.display = window.__QMAPS_ICONS_ENABLED__ ? '' : 'none'; });
     const st = getAppState();
     if (st.lat !== null && st.lng !== null) window.updateVehicleOnMap(st.lat, st.lng, st.heading || 0, false);
-    window.renderSrPointsOnMap(); refreshReplacementButtonsUI(); updateMarkersOcclusion();
+    window.renderSrPointsOnMap();
+    refreshReplacementButtonsUI();
+    updateMarkersOcclusion();
   };
 
   window.setQmapsGameEnabled = function (enabled) {
@@ -492,7 +506,7 @@
 
     glMap.on('style.load', () => {
       ensureFloatingMapButtons(); syncRadarControlsUI(); applyZoomScaleCssVars(); ensureDataLayers();
-      window.renderOutletsOnMap(); window.renderWarehouseMarkersOnMap(); updateMarkersOcclusion();
+      window.renderOutletsOnMap(); window.renderWarehouseMarkersOnMap(); window.renderSrPointsOnMap(); updateMarkersOcclusion();
       if (window.__QMAPS_GAME_ENABLED__) { window.ensureHeliQuickButton?.(); window.renderHelicopterMarker?.(); }
     });
 
@@ -525,9 +539,19 @@
       st.lat = latitude; st.lng = longitude; st.heading = nextH; lastGpsFix = { lat: latitude, lng: longitude };
       if (!isWalkActive()) window.updateVehicleOnMap(latitude, longitude, nextH, isFollowDeviceMode && !busy());
       if (prev && (window.calcDistanceMeters(prev.lat, prev.lng, latitude, longitude) || 0) >= 15) window.renderSrPointsOnMap();
-      // Sinkron ke layer Three.js jika terpasang
-      if (st.currentUser?.nik && window.robloxAvatarCtrl?.updateAgentPosition) {
-        window.robloxAvatarCtrl.updateAgentPosition(st.currentUser.nik, [longitude, latitude], nextH);
+      // Sinkron ke layer Three.js jika terpasang & ICON: ON
+      if (window.__QMAPS_ICONS_ENABLED__ && window.robloxAvatarCtrl?.addOrUpdateAgent) {
+        const myId = String(st.currentUser?.nik || 'USER-AKTIF').trim();
+        const pkMe = typeof window.resolveSafeParkingCoord === 'function'
+          ? window.resolveSafeParkingCoord(longitude, latitude, myId, 4)
+          : { lng: longitude, lat: latitude };
+        window.robloxAvatarCtrl.addOrUpdateAgent({
+          id: myId,
+          name: st.currentUser?.name || 'SAYA',
+          jacketColor: '#0284C7',
+          lngLat: [pkMe.lng, pkMe.lat],
+          heading: nextH
+        });
       }
     }, (err) => {
       if (err?.code === 1 && !silent && !gpsDeniedNotified && isLiveMapVisible()) { gpsDeniedNotified = true; if (typeof showToast === 'function') showToast('Izin lokasi diblokir browser.', 'warning'); }
@@ -614,7 +638,7 @@
   };
 
   // =======================================================================
-  // 6. PEER SR, RADAR & UI CONTROLS
+  // 6. PEER SR, SINKRONISASI AVATAR 3D, RADAR & UI CONTROLS
   // =======================================================================
   const parseLL = u => {
     const la = Number(u?.lat ?? u?.latitude), ln = Number(u?.lng ?? u?.longitude);
@@ -628,29 +652,94 @@
   setInterval(() => { if (getAppState().currentUser && isLiveMapVisible()) window.syncLiveActiveUsersFromServer(); }, 25000);
 
   window.renderSrPointsOnMap = function () {
-    srMarkers.forEach(m => m.remove()); srMarkers = []; if (!glMap) return;
+    srMarkers.forEach(m => m.remove()); srMarkers = [];
+    if (!glMap) return;
+
     const st = getAppState(), myNik = String(st.currentUser?.nik || '').trim();
     const hasGps = st.lat !== null && st.lng !== null && !isNaN(st.lat) && !isNaN(st.lng);
     const useRad = hasGps && radarDetectionRadiusMeters < 9999999;
     const show3d = window.__QMAPS_ICONS_ENABLED__ && typeof window.getGoRideMotor3DSvg === 'function';
-    const nextNiks = new Set(); let beep = false, slot = 0;
+    const hasRoblox3D = Boolean(window.robloxAvatarCtrl?.addOrUpdateAgent);
 
+    const nextNiks = new Set();
+    const next3dIds = new Set();
+    let beep = false, slot = 0;
+
+    // 1. Pastikan user aktif sendiri selalu ter-sync ke avatar 3D
+    if (hasRoblox3D && hasGps && window.__QMAPS_ICONS_ENABLED__) {
+      const myId = myNik || 'USER-AKTIF';
+      const pkMe = typeof window.resolveSafeParkingCoord === 'function'
+        ? window.resolveSafeParkingCoord(st.lng, st.lat, myId, 4)
+        : { lng: st.lng, lat: st.lat };
+      next3dIds.add(myId);
+      window.robloxAvatarCtrl.addOrUpdateAgent({
+        id: myId,
+        name: st.currentUser?.name || 'SAYA',
+        jacketColor: '#0284C7',
+        lngLat: [pkMe.lng, pkMe.lat],
+        heading: st.heading || 0
+      });
+    }
+
+    // 2. Sync semua user dari /api/org-structure
     (st.srPoints || []).forEach(sr => {
-      const nk = String(sr.nik || '').trim(); if (sr.lat === null || sr.lng === null || nk === myNik) return;
+      const nk = String(sr.nik || '').trim();
+      if (sr.lat === null || sr.lng === null || nk === myNik) return;
+
       const act = window.isUserActiveToday(sr);
       if ((currentRosterFilter === 'ACTIVE' && !act) || (currentRosterFilter === 'NON_ACTIVE' && act)) return;
+
       const dm = hasGps ? window.calcDistanceMeters(st.lat, st.lng, sr.lat, sr.lng) : null;
       if (useRad && dm !== null && dm > radarDetectionRadiusMeters) return;
       if (useRad && nk) { nextNiks.add(nk); if (!radarInRangeNiks.has(nk)) beep = true; }
-      const pk = typeof window.resolveSafeParkingCoord === 'function' ? window.resolveSafeParkingCoord(sr.lng, sr.lat, nk || sr.name, slot++) : { lng: sr.lng, lat: sr.lat };
+
+      const pk = typeof window.resolveSafeParkingCoord === 'function'
+        ? window.resolveSafeParkingCoord(sr.lng, sr.lat, nk || sr.name, slot++)
+        : { lng: sr.lng, lat: sr.lat };
+
+      // Kirim ke layer Roblox 3D jika aktif & ICON: ON
+      if (hasRoblox3D && window.__QMAPS_ICONS_ENABLED__) {
+        const agentId = nk || `SR-${sr.name}`;
+        next3dIds.add(agentId);
+        window.robloxAvatarCtrl.addOrUpdateAgent({
+          id: agentId,
+          name: `${sr.region} • ${sr.name}`,
+          jacketColor: getAvatarJacketColor(sr, false, act),
+          lngLat: [pk.lng, pk.lat]
+        });
+      }
+
+      // Marker label nama (atau fallback SVG/dot saat layer 3D belum aktif / ICON: OFF)
       const dot = act ? '#10B981' : '#EF4444', el = document.createElement('div');
-      el.innerHTML = show3d
-        ? `<div class="qmaps-sr-node-dot" style="display:none;width:9px;height:9px;border-radius:999px;background:${dot};border:1.5px solid #fff;"></div><div class="qmaps-sr-svg-wrap qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;"><span class="qmaps-sr-label" style="font-size:8.5px;font-weight:900;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap;">${sr.region} • ${sr.name}</span>${!isFieldStaffPosition(sr.position) ? window.getPoliceCar3DSvg(34, 40) : (act ? (String(sr.unit || '').toUpperCase().includes('VAN') ? window.getGoCarVan3DSvg(34, 40) : window.getGoRideMotor3DSvg(30, 36)) : (String(sr.unit || '').toUpperCase().includes('VAN') ? window.getRedVan3DSvg(32, 38) : window.getRedMotor3DSvg(28, 34)))}</div>`
-        : `<div style="width:9px;height:9px;border-radius:999px;background:${dot};border:1.5px solid #fff;"></div>`;
-      srMarkers.push(new window.maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([pk.lng, pk.lat]).addTo(glMap));
+      if (hasRoblox3D && window.__QMAPS_ICONS_ENABLED__) {
+        el.innerHTML = `<span class="qmaps-sr-label" style="font-size:8.5px;font-weight:900;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap;pointer-events:none;">${sr.region} • ${sr.name}</span>`;
+      } else {
+        el.innerHTML = show3d
+          ? `<div class="qmaps-sr-node-dot" style="display:none;width:9px;height:9px;border-radius:999px;background:${dot};border:1.5px solid #fff;"></div><div class="qmaps-sr-svg-wrap qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;"><span class="qmaps-sr-label" style="font-size:8.5px;font-weight:900;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap;">${sr.region} • ${sr.name}</span>${!isFieldStaffPosition(sr.position) ? window.getPoliceCar3DSvg(34, 40) : (act ? (String(sr.unit || '').toUpperCase().includes('VAN') ? window.getGoCarVan3DSvg(34, 40) : window.getGoRideMotor3DSvg(30, 36)) : (String(sr.unit || '').toUpperCase().includes('VAN') ? window.getRedVan3DSvg(32, 38) : window.getRedMotor3DSvg(28, 34)))}</div>`
+          : `<div style="width:9px;height:9px;border-radius:999px;background:${dot};border:1.5px solid #fff;"></div>`;
+      }
+
+      const anchorOffset = hasRoblox3D && window.__QMAPS_ICONS_ENABLED__ ? [0, -34] : [0, 0];
+      srMarkers.push(
+        new window.maplibregl.Marker({ element: el, anchor: 'bottom', offset: anchorOffset })
+          .setLngLat([pk.lng, pk.lat])
+          .addTo(glMap)
+      );
     });
-    radarInRangeNiks = nextNiks; if (beep && isLiveMapVisible() && !radarDetectorMuted) playRadarBeepSound(false);
-    applyZoomScaleCssVars(); updateMarkersOcclusion();
+
+    // 3. Hapus avatar 3D yang sudah keluar dari filter/radius radar atau saat ICON: OFF
+    if (hasRoblox3D) {
+      active3dAgentIds.forEach(oldId => {
+        if (!next3dIds.has(oldId)) window.robloxAvatarCtrl.removeAgent(oldId);
+      });
+      active3dAgentIds.clear();
+      next3dIds.forEach(id => active3dAgentIds.add(id));
+    }
+
+    radarInRangeNiks = nextNiks;
+    if (beep && isLiveMapVisible() && !radarDetectorMuted) playRadarBeepSound(false);
+    applyZoomScaleCssVars();
+    updateMarkersOcclusion();
   };
 
   window.toggleMapLayerPicker = () => { document.getElementById('radarRadiusMenu')?.classList.add('hidden'); document.getElementById('qmapsSetMenuPanel')?.classList.add('hidden'); document.getElementById('mapLayerPickerBar')?.classList.toggle('hidden'); };

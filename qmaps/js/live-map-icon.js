@@ -1,18 +1,22 @@
 // =========================================================================
-// QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS) & ASTEROID SIGNAL
+// QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS),
+//               AUTO-AVOID ROAD/WATER & ASTEROID SIGNAL
 // File: qmaps/js/live-map-icon.js
 // =========================================================================
 (function () {
   window.__QMAPS_ICONS_LOADED__ = true;
   window.QMAPS_WAREHOUSE_LOCATIONS = [
-    { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672050, faceEast: true,  floors: 3, hw: 0.00014, hh: 0.00012 },
+    // Digeser sedikit ke barat-daya agar gerbang & pagar bersih dari Jl. A. Yani
+    { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410490, lng: 114.671990, faceEast: true,  floors: 3, hw: 0.00014, hh: 0.00012 },
     // Bersih dari Jl. Pelajau Indah (barat)
     { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.978340, faceEast: false, floors: 1, hw: 0.00022, hh: 0.00019 },
     // Gedung di barat, parkiran memanjang ke timur sampai tepi Jl. Surapati
     { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384220, faceEast: true,  floors: 2, hw: 0.00014, hh: 0.00013 }
   ];
-  const WH_HALF_W = 0.00014, WH_HALF_H = 0.00012, LOT_WEST = 0.00020, LOT_EAST = 0.00040, LOT_NS = 0.00022;
-  // Rotasi BTL WH: 45° + 32° = 77° searah jarum jam (ke kanan)
+  const WH_HALF_W = 0.00014, WH_HALF_H = 0.00012, LOT_WEST = 0.00020, LOT_EAST = 0.00036, LOT_NS = 0.00022;
+  // BJM WH diputar 33° ke kiri (berlawanan jarum jam = -33°) agar sejajar Jl. A. Yani
+  const BJM_ROT_DEG = -33;
+  // BTL WH diputar 77° ke kanan (searah jarum jam)
   const BTL_ROT_DEG = 77;
   window.QMAPS_WH_HALF_W = WH_HALF_W; window.QMAPS_WH_HALF_H = WH_HALF_H;
   const getAppState = () => window.state || (typeof state !== 'undefined' ? state : {});
@@ -239,8 +243,8 @@
     const st = getAppState(), nx = typeof f === 'boolean' ? f : !ws.active;
     if (nx) {
       if (window.__QMAPS_HELI_STATE__?.active) window.toggleHelicopterPilotMode?.(false);
-      const ref = window.__getQmapsVehicleRef?.(), ll = ref?.marker ? ref.marker.getLngLat() : { lng: st.lng || 114.67227, lat: st.lat || -3.410452 };
-      const east = Math.abs(ll.lat - -3.410452) < 0.0005 && Math.abs(ll.lng - 114.67205) < 0.0006;
+      const ref = window.__getQmapsVehicleRef?.(), ll = ref?.marker ? ref.marker.getLngLat() : { lng: st.lng || 114.67227, lat: st.lat || -3.410490 };
+      const east = Math.abs(ll.lat - -3.410490) < 0.0005 && Math.abs(ll.lng - 114.671990) < 0.0006;
       Object.assign(ws, { carLat: ll.lat, carLng: ll.lng, lat: ll.lat, lng: east ? ll.lng + 0.000045 : ll.lng - 0.000055, heading: gl.getBearing() || 0, camBearing: gl.getBearing() || 0, camPitch: 62, camZoom: Math.max(17.5, Math.min(20.5, gl.getZoom() || 19)), jumpHeight: 0, jumpVel: 0, isGrounded: true, isClimbing: false, isWalking: false, returningToCar: false, targetLng: null, targetLat: null, isDraggingCam: false, lastViewDir: '', active: true });
       window.__setQmapsFollowDeviceMode?.(false);
       if (!ws.playerEl) {
@@ -277,7 +281,12 @@
         : (Math.abs(lng - wh.lng) < 0.00032 && Math.abs(lat - wh.lat) < 0.00036);
       if (!inLot) continue; let h = 0; for (let k = 0; k < String(seed).length; k++) h = ((h << 5) - h) + String(seed).charCodeAt(k);
       const i = slot >= 0 ? slot : (Math.abs(h) % 5);
-      if (wh.code === 'BJM') return { lng: wh.lng + [0.00022, 0.00022, 0.00022, 0.00033, 0.00033][i], lat: wh.lat + [-0.00014, -0.00005, 0.00004, -0.00014, -0.00005][i], isParked: true, whCode: 'BJM' };
+      if (wh.code === 'BJM') {
+        const rad = (BJM_ROT_DEG * Math.PI) / 180;
+        const dx = [0.000215, 0.000215, 0.000215, 0.000315, 0.000315][i];
+        const dy = [-0.000140, -0.000050, 0.000040, -0.000140, -0.000050][i];
+        return { lng: wh.lng + dx * Math.cos(rad) + dy * Math.sin(rad), lat: wh.lat - dx * Math.sin(rad) + dy * Math.cos(rad), isParked: true, whCode: 'BJM' };
+      }
       if (wh.code === 'HLS') return { lng: wh.lng + [0.00020, 0.00026, 0.00032, 0.00038, 0.00043][i], lat: wh.lat - 0.00013, isParked: true, whCode: 'HLS' };
       const rad = (BTL_ROT_DEG * Math.PI) / 180, dx = [-0.00002, 0.00005, 0.00012, 0.00002, 0.00009][i], dy = -[0.00012, 0.00012, 0.00012, 0.00017, 0.00017][i];
       return { lng: wh.lng + dx * Math.cos(rad) + dy * Math.sin(rad), lat: wh.lat - dx * Math.sin(rad) + dy * Math.cos(rad), isParked: true, whCode: 'BTL' };
@@ -285,13 +294,6 @@
     return { lng, lat, isParked: false, whCode: null };
   };
 
-  window.resolveNonOverlappingCoord = (lng, lat, seed, occ) => {
-    const whs = window.QMAPS_WAREHOUSE_LOCATIONS, hps = window.QMAPS_HELIPAD_LOCATIONS || [];
-    const free = (x, y) => whs.every(w => Math.hypot(x - w.lng, y - w.lat) >= 0.00056) && hps.every(h => Math.hypot(x - h.lng, y - h.lat) >= 0.00042) && occ.every(o => Math.hypot(x - o.lng, y - o.lat) >= 0.00018);
-    const c = window.getFastSideOffsetCoord(lng, lat, seed, 0.00014); if (free(c.lng, c.lat)) return c;
-    for (const r of [0.00026, 0.0004, 0.00058]) for (let d = 0; d < 360; d += 30) { const a = d * Math.PI / 180, x = lng + Math.cos(a) * r, y = lat + Math.sin(a) * r; if (free(x, y)) return { lng: x, lat: y }; }
-    return c;
-  };
   window.ensureKppPlanBadgeImage = (gl) => {
     if (!gl || gl.hasImage('kpp-plan-badge')) return;
     const c = document.createElement('canvas'); c.width = 96; c.height = 42; const ctx = c.getContext('2d');
@@ -307,6 +309,19 @@
     if (o.status === 'Pending') return { isKpp: k, isTarget: false, dot: '#F59E0B', wall: '#FFFBEB', roof1: '#B45309', roof2: '#D97706', roof3: '#FBBF24', wallH: 7.5 };
     return { isKpp: k, isTarget: false, dot: '#EF4444', wall: '#fff', roof1: '#991B1B', roof2: '#DC2626', roof3: '#F87171', wallH: 7 };
   };
+
+  function makeRotAdder(f, lng, lat, deg) {
+    const rad = (deg * Math.PI) / 180;
+    const cosA = Math.cos(rad), sinA = Math.sin(rad);
+    const rotPt = (x, y) => {
+      const dx = x - lng, dy = y - lat;
+      return [lng + dx * cosA + dy * sinA, lat - dx * sinA + dy * cosA];
+    };
+    return (x, y, hw, hh, color, base, height, props) => {
+      const p1 = rotPt(x - hw, y - hh), p2 = rotPt(x + hw, y - hh), p3 = rotPt(x + hw, y + hh), p4 = rotPt(x - hw, y + hh);
+      f.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[p1, p2, p3, p4, p1]] }, properties: { ...props, color, base, height } });
+    };
+  }
 
   function addEastFenceWalls(add, lng, lat, lwWest, lwEast, lns, p, ft = 0.000010, gh = 0.000075, wallH = 3.2, capH = 4.0) {
     const mx = lng + (lwEast - lwWest) / 2, hw = (lwEast + lwWest) / 2, wH = (lns - gh) / 2;
@@ -324,42 +339,31 @@
     window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
       const { lng, lat, code } = wh, p = { code, name: wh.name, lat, lng };
       if (code === 'BJM') {
+        const addBjm = makeRotAdder(f, lng, lat, BJM_ROT_DEG);
         const mx = lng + (LOT_EAST - LOT_WEST) / 2, hw = (LOT_EAST + LOT_WEST) / 2;
-        add(mx, lat, hw, LOT_NS, '#E2E8F0', 0, 0.45, p);
+        addBjm(mx, lat, hw, LOT_NS, '#E2E8F0', 0, 0.45, p);
 
-        add(lng + 0.000225, lat - 0.000050, 0.000052, 0.000140, '#475569', 0.45, 0.65, p);
-        [-0.000150, -0.000083, -0.000016, 0.000051].forEach(dy => add(lng + 0.000225, lat + dy, 0.000042, 0.000004, '#fff', 0.65, 0.78, p));
-        add(lng + 0.000335, lat - 0.000050, 0.000050, 0.000140, '#475569', 0.45, 0.65, p);
-        [-0.000150, -0.000083, -0.000016, 0.000051].forEach(dy => add(lng + 0.000335, lat + dy, 0.000040, 0.000004, '#fff', 0.65, 0.78, p));
+        addBjm(lng + 0.000215, lat - 0.000050, 0.000048, 0.000140, '#475569', 0.45, 0.65, p);
+        [-0.000150, -0.000083, -0.000016, 0.000051].forEach(dy => addBjm(lng + 0.000215, lat + dy, 0.000038, 0.000004, '#fff', 0.65, 0.78, p));
+        addBjm(lng + 0.000315, lat - 0.000050, 0.000042, 0.000140, '#475569', 0.45, 0.65, p);
+        [-0.000150, -0.000083, -0.000016, 0.000051].forEach(dy => addBjm(lng + 0.000315, lat + dy, 0.000034, 0.000004, '#fff', 0.65, 0.78, p));
 
-        addEastFenceWalls(add, lng, lat, LOT_WEST, LOT_EAST, LOT_NS, p, 0.000009, 0.000095, 2.8, 3.6);
+        addEastFenceWalls(addBjm, lng, lat, LOT_WEST, LOT_EAST, LOT_NS, p, 0.000009, 0.000095, 2.8, 3.6);
 
-        add(lng + 0.000280, lat + 0.000160, 0.000052, 0.000034, '#1E293B', 0.45, 3.8, p);
-        add(lng + 0.000280, lat + 0.000160, 0.000058, 0.000040, '#0284C7', 3.8, 4.4, p);
+        addBjm(lng + 0.000265, lat + 0.000158, 0.000048, 0.000032, '#1E293B', 0.45, 3.8, p);
+        addBjm(lng + 0.000265, lat + 0.000158, 0.000054, 0.000038, '#0284C7', 3.8, 4.4, p);
 
-        add(lng, lat, WH_HALF_W, WH_HALF_H, '#F8FAFC', 0.65, 8, p);
-        add(lng + WH_HALF_W + 0.000006, lat, 0.000008, 0.000044, '#0284C7', 0.65, 5.8, p);
-        add(lng + WH_HALF_W + 0.000018, lat, 0.000018, 0.000052, '#0F172A', 5.8, 6.5, p);
-        add(lng, lat, WH_HALF_W + 0.000005, WH_HALF_H + 0.000005, '#0284C7', 8, 10.5, p);
-        add(lng, lat, WH_HALF_W - 0.000005, WH_HALF_H - 0.000005, '#F1F5F9', 10.5, 18, p);
-        add(lng, lat, WH_HALF_W, WH_HALF_H, '#38BDF8', 18, 20.5, p);
-        add(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001, '#E2E8F0', 20.5, 28, p);
-        add(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p);
-        add(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
+        addBjm(lng, lat, WH_HALF_W, WH_HALF_H, '#F8FAFC', 0.65, 8, p);
+        addBjm(lng + WH_HALF_W + 0.000006, lat, 0.000008, 0.000044, '#0284C7', 0.65, 5.8, p);
+        addBjm(lng + WH_HALF_W + 0.000018, lat, 0.000018, 0.000052, '#0F172A', 5.8, 6.5, p);
+        addBjm(lng, lat, WH_HALF_W + 0.000005, WH_HALF_H + 0.000005, '#0284C7', 8, 10.5, p);
+        addBjm(lng, lat, WH_HALF_W - 0.000005, WH_HALF_H - 0.000005, '#F1F5F9', 10.5, 18, p);
+        addBjm(lng, lat, WH_HALF_W, WH_HALF_H, '#38BDF8', 18, 20.5, p);
+        addBjm(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001, '#E2E8F0', 20.5, 28, p);
+        addBjm(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p);
+        addBjm(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
       } else if (code === 'BTL') {
-        const rad = (BTL_ROT_DEG * Math.PI) / 180;
-        const cosA = Math.cos(rad), sinA = Math.sin(rad);
-        const rotPt = (x, y) => {
-          const dx = x - lng, dy = y - lat;
-          return [lng + dx * cosA + dy * sinA, lat - dx * sinA + dy * cosA];
-        };
-        const addRot = (x, y, hw, hh, color, base, height, props) => {
-          const p1 = rotPt(x - hw, y - hh);
-          const p2 = rotPt(x + hw, y - hh);
-          const p3 = rotPt(x + hw, y + hh);
-          const p4 = rotPt(x - hw, y + hh);
-          f.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[p1, p2, p3, p4, p1]] }, properties: { ...props, color, base, height } });
-        };
+        const addRot = makeRotAdder(f, lng, lat, BTL_ROT_DEG);
 
         const lwW = 0.00024, lwE = 0.00022, ln = 0.00021, ls = 0.00022, ft = 0.000009;
         const mx = lng + (lwE - lwW) / 2, hwLot = (lwE + lwW) / 2;
@@ -443,28 +447,175 @@
   };
 
   window.buildWhPointsGeoJson = () => ({ type: 'FeatureCollection', features: window.QMAPS_WAREHOUSE_LOCATIONS.map(wh => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [wh.lng, wh.lat] }, properties: { code: wh.code, name: wh.name, label: `${wh.code} • WH`, lat: wh.lat, lng: wh.lng } })) });
+
+  // =========================================================================
+  // AUTO-AVOID JALAN (STREET) & SUNGAI (WATERWAY) UNTUK BANGUNAN OUTLET 3D
+  // =========================================================================
+  const safeOutletPosCache = (window.__QMAPS_SAFE_OUTLET_POS__ ||= new Map());
+  let cachedRoadStyleKey = '';
+  let cachedRoadLayerIds = [];
+
+  function getAvoidLayerIds(gl) {
+    if (!gl) return [];
+    const style = gl.getStyle?.();
+    if (!style || !Array.isArray(style.layers)) return [];
+    const key = `${style.name || ''}:${style.layers.length}`;
+    if (key === cachedRoadStyleKey && cachedRoadLayerIds.length) return cachedRoadLayerIds;
+
+    cachedRoadStyleKey = key;
+    cachedRoadLayerIds = style.layers
+      .filter(l => {
+        if (!l || l.type === 'symbol' || l.type === 'background') return false;
+        const id = String(l.id || '');
+        if (/^qmaps-/i.test(id)) return false;
+        const srcLayer = String(l['source-layer'] || '');
+        return (
+          /^(transportation|waterway|water)$/i.test(srcLayer) ||
+          /(road|street|highway|motorway|trunk|primary|secondary|tertiary|bridge|tunnel|path|track|service|waterway|river|canal|stream|water)/i.test(id)
+        );
+      })
+      .map(l => l.id);
+    return cachedRoadLayerIds;
+  }
+
+  function isPointOnRoadOrWater(gl, lng, lat, avoidLayers, padPx = 14) {
+    if (!gl || !avoidLayers.length || gl.getZoom() < 14.2) return false;
+    const c = gl.getContainer?.();
+    const cw = c?.clientWidth || 0;
+    const ch = c?.clientHeight || 0;
+    const pt = gl.project([lng, lat]);
+    if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return false;
+    if (pt.x < -padPx || pt.x > cw + padPx || pt.y < -padPx || pt.y > ch + padPx) return false;
+
+    try {
+      const hits = gl.queryRenderedFeatures(
+        [[pt.x - padPx, pt.y - padPx], [pt.x + padPx, pt.y + padPx]],
+        { layers: avoidLayers }
+      );
+      return hits && hits.length > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  window.resolveNonOverlappingCoord = (lng, lat, seed, occ, gl = null, avoidLayers = null) => {
+    const idKey = String(seed || '').trim();
+    const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [];
+    const hps = window.QMAPS_HELIPAD_LOCATIONS || [];
+    const canCheckRoad = Boolean(gl && avoidLayers && avoidLayers.length && gl.getZoom() >= 14.2);
+
+    const isFree = (x, y) =>
+      whs.every(w => Math.hypot(x - w.lng, y - w.lat) >= 0.00062) &&
+      hps.every(h => Math.hypot(x - h.lng, y - h.lat) >= 0.00042) &&
+      occ.every(o => Math.hypot(x - o.lng, y - o.lat) >= 0.00018) &&
+      (!canCheckRoad || !isPointOnRoadOrWater(gl, x, y, avoidLayers, 14));
+
+    if (idKey && safeOutletPosCache.has(idKey)) {
+      const cached = safeOutletPosCache.get(idKey);
+      if (isFree(cached.lng, cached.lat)) return cached;
+    }
+
+    const first = window.getFastSideOffsetCoord(lng, lat, seed, 0.00016);
+    if (isFree(first.lng, first.lat)) {
+      if (canCheckRoad && idKey) safeOutletPosCache.set(idKey, first);
+      return first;
+    }
+
+    const rings = [0.00022, 0.00032, 0.00044, 0.00058, 0.00074, 0.00092];
+    for (const r of rings) {
+      for (let d = 0; d < 360; d += 22.5) {
+        const a = (d * Math.PI) / 180;
+        const x = lng + Math.cos(a) * r;
+        const y = lat + Math.sin(a) * r;
+        if (isFree(x, y)) {
+          const safePos = { lng: x, lat: y };
+          if (canCheckRoad && idKey) safeOutletPosCache.set(idKey, safePos);
+          return safePos;
+        }
+      }
+    }
+
+    return first;
+  };
+
   window.buildOutletsPointGeoJson = (outlets, sub = 'ALL') => {
     const f = [];
     (outlets || []).forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
-      const pal = window.resolveOutletPalette(o); if ((sub === 'KPP' && !pal.isKpp) || (sub === 'NON_KPP' && pal.isKpp)) return;
-      const rl = Number(o.lng), ra = Number(o.lat); let s = window.getFastSideOffsetCoord(rl, ra, o.id, 0.00014);
-      for (const w of window.QMAPS_WAREHOUSE_LOCATIONS) if (Math.hypot(s.lng - w.lng, s.lat - w.lat) < 0.00052) { s = { lng: w.lng - 0.00060, lat: w.lat + 0.00026 }; break; }
-      const id = String(o.id || '').trim(), nm = String(o.name || o.company || '-').trim();
-      f.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { id, name: nm, labelText: nm !== id ? `${id}\n${nm}` : id, reg: String(o.reg || '-'), status: String(o.status || '-'), photoUrl: String(o.photoUrl || '').trim(), color: pal.dot, isKpp: pal.isKpp ? 1 : 0, isTarget: pal.isTarget ? 1 : 0, lat: ra, lng: rl } });
+      const pal = window.resolveOutletPalette(o);
+      if ((sub === 'KPP' && !pal.isKpp) || (sub === 'NON_KPP' && pal.isKpp)) return;
+      const id = String(o.id || '').trim();
+      const rl = Number(o.lng), ra = Number(o.lat);
+
+      let s = safeOutletPosCache.get(id) || window.getFastSideOffsetCoord(rl, ra, id, 0.00016);
+      for (const w of window.QMAPS_WAREHOUSE_LOCATIONS) {
+        if (Math.hypot(s.lng - w.lng, s.lat - w.lat) < 0.00062) {
+          s = { lng: w.lng - 0.00068, lat: w.lat + 0.00026 };
+          break;
+        }
+      }
+
+      const nm = String(o.name || o.company || '-').trim();
+      f.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
+        properties: {
+          id,
+          name: nm,
+          labelText: nm !== id ? `${id}\n${nm}` : id,
+          reg: String(o.reg || '-'),
+          status: String(o.status || '-'),
+          photoUrl: String(o.photoUrl || '').trim(),
+          color: pal.dot,
+          isKpp: pal.isKpp ? 1 : 0,
+          isTarget: pal.isTarget ? 1 : 0,
+          lat: ra,
+          lng: rl
+        }
+      });
     });
     return { type: 'FeatureCollection', features: f };
   };
+
   window.buildOutlets3DBuildingsGeoJson = (gl, outlets, sub = 'ALL') => {
-    const f = []; if (!gl || gl.getZoom() < 13.8) return { type: 'FeatureCollection', features: f };
-    const b = gl.getBounds(), px = Math.max(0.004, (b.getEast() - b.getWest()) * 0.18), py = Math.max(0.004, (b.getNorth() - b.getSouth()) * 0.18), occ = [], rp = window.qmapsRectPoly;
+    const f = [];
+    if (!gl || gl.getZoom() < 13.8) return { type: 'FeatureCollection', features: f };
+    const b = gl.getBounds();
+    const px = Math.max(0.004, (b.getEast() - b.getWest()) * 0.18);
+    const py = Math.max(0.004, (b.getNorth() - b.getSouth()) * 0.18);
+    const avoidLayers = getAvoidLayerIds(gl);
+    const occ = [], rp = window.qmapsRectPoly;
+
     for (let i = 0; i < (outlets || []).length && occ.length < 180; i++) {
-      const o = outlets[i]; if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) continue;
-      const rl = Number(o.lng), ra = Number(o.lat); if (rl < b.getWest() - px || rl > b.getEast() + px || ra < b.getSouth() - py || ra > b.getNorth() + py) continue;
-      const pal = window.resolveOutletPalette(o); if ((sub === 'KPP' && !pal.isKpp) || (sub === 'NON_KPP' && pal.isKpp)) continue;
-      const pos = window.resolveNonOverlappingCoord(rl, ra, o.id, occ); occ.push(pos);
-      const bp = { id: String(o.id || '').trim(), name: String(o.name || o.company || '-').trim(), reg: String(o.reg || '-'), status: String(o.status || '-'), photoUrl: String(o.photoUrl || '').trim(), isKpp: pal.isKpp ? 1 : 0, isTarget: pal.isTarget ? 1 : 0, lat: ra, lng: rl }, h = pal.wallH;
-      f.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000042, 0.000034) }, properties: { ...bp, color: pal.wall, base: 0, height: h } }, { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000054, 0.000044) }, properties: { ...bp, color: pal.roof1, base: h, height: h + 1.4 } }, { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000036, 0.000028) }, properties: { ...bp, color: pal.roof2, base: h + 1.4, height: h + 3 } }, { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000020, 0.000014) }, properties: { ...bp, color: pal.roof3, base: h + 3, height: h + 4.2 } });
+      const o = outlets[i];
+      if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) continue;
+      const rl = Number(o.lng), ra = Number(o.lat);
+      if (rl < b.getWest() - px || rl > b.getEast() + px || ra < b.getSouth() - py || ra > b.getNorth() + py) continue;
+      const pal = window.resolveOutletPalette(o);
+      if ((sub === 'KPP' && !pal.isKpp) || (sub === 'NON_KPP' && pal.isKpp)) continue;
+
+      const id = String(o.id || '').trim();
+      const pos = window.resolveNonOverlappingCoord(rl, ra, id, occ, gl, avoidLayers);
+      occ.push(pos);
+
+      const bp = {
+        id,
+        name: String(o.name || o.company || '-').trim(),
+        reg: String(o.reg || '-'),
+        status: String(o.status || '-'),
+        photoUrl: String(o.photoUrl || '').trim(),
+        isKpp: pal.isKpp ? 1 : 0,
+        isTarget: pal.isTarget ? 1 : 0,
+        lat: ra,
+        lng: rl
+      };
+      const h = pal.wallH;
+      f.push(
+        { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000042, 0.000034) }, properties: { ...bp, color: pal.wall, base: 0, height: h } },
+        { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000054, 0.000044) }, properties: { ...bp, color: pal.roof1, base: h, height: h + 1.4 } },
+        { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000036, 0.000028) }, properties: { ...bp, color: pal.roof2, base: h + 1.4, height: h + 3 } },
+        { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000020, 0.000014) }, properties: { ...bp, color: pal.roof3, base: h + 3, height: h + 4.2 } }
+      );
     }
     return { type: 'FeatureCollection', features: f };
   };
@@ -500,30 +651,19 @@
   ];
 
   const astState = {
-    canvas: null,
-    ctx: null,
-    rafId: null,
-    lastTs: 0,
-    time: 0,
-    resizeObs: null,
-    asteroids: [],
-    ripples: [],
-    sparks: []
+    canvas: null, ctx: null, rafId: null, lastTs: 0, time: 0, resizeObs: null,
+    asteroids: [], ripples: [], sparks: []
   };
 
   function getBezierGeoPoint(fromWh, toWh, arcHeight, t) {
-    const midLng = (fromWh.lng + toWh.lng) / 2;
-    const midLat = (fromWh.lat + toWh.lat) / 2;
-    const dLng = toWh.lng - fromWh.lng;
-    const dLat = toWh.lat - fromWh.lat;
-    const ctrlLng = midLng - dLat * arcHeight;
-    const ctrlLat = midLat + dLng * arcHeight;
+    const midLng = (fromWh.lng + toWh.lng) / 2, midLat = (fromWh.lat + toWh.lat) / 2;
+    const dLng = toWh.lng - fromWh.lng, dLat = toWh.lat - fromWh.lat;
+    const ctrlLng = midLng - dLat * arcHeight, ctrlLat = midLat + dLng * arcHeight;
     const u = 1 - t;
     return {
       lng: u * u * fromWh.lng + 2 * u * t * ctrlLng + t * t * toWh.lng,
       lat: u * u * fromWh.lat + 2 * u * t * ctrlLat + t * t * toWh.lat,
-      ctrlLng,
-      ctrlLat
+      ctrlLng, ctrlLat
     };
   }
 
@@ -534,232 +674,126 @@
   }
 
   function spawnAst(link, initialProgress = 0) {
-    astState.asteroids.push({
-      link,
-      progress: initialProgress,
-      speed: 0.30 + Math.random() * 0.14,
-      size: 4.0,
-      color: link.color
-    });
+    astState.asteroids.push({ link, progress: initialProgress, speed: 0.30 + Math.random() * 0.14, size: 4.0, color: link.color });
   }
 
   window.stopWhAsteroidSignals = () => {
     if (astState.rafId) { cancelAnimationFrame(astState.rafId); astState.rafId = null; }
     if (astState.resizeObs) { astState.resizeObs.disconnect(); astState.resizeObs = null; }
-    astState.canvas?.remove();
-    astState.canvas = astState.ctx = null;
+    astState.canvas?.remove(); astState.canvas = astState.ctx = null;
   };
 
   window.initWhSignalArcs = (glMap) => {
-    const gl = glMap || window.gojekMap;
-    if (!gl) return;
-    const container = gl.getContainer();
-    if (!container) return;
+    const gl = glMap || window.gojekMap; if (!gl) return;
+    const container = gl.getContainer(); if (!container) return;
 
-    // Pastikan canvas lama dibersihkan agar tidak duplikat
     let cvs = document.getElementById('qmapsWhAsteroidCanvas');
     if (!cvs) {
-      cvs = document.createElement('canvas');
-      cvs.id = 'qmapsWhAsteroidCanvas';
+      cvs = document.createElement('canvas'); cvs.id = 'qmapsWhAsteroidCanvas';
       cvs.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12;';
       container.appendChild(cvs);
     }
-    astState.canvas = cvs;
-    astState.ctx = cvs.getContext('2d');
+    astState.canvas = cvs; astState.ctx = cvs.getContext('2d');
 
     const syncSize = () => {
       if (!astState.canvas || !astState.ctx) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = container.clientWidth || 1;
-      const h = container.clientHeight || 1;
-      astState.canvas.width = Math.floor(w * dpr);
-      astState.canvas.height = Math.floor(h * dpr);
+      const w = container.clientWidth || 1, h = container.clientHeight || 1;
+      astState.canvas.width = Math.floor(w * dpr); astState.canvas.height = Math.floor(h * dpr);
       astState.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     syncSize();
-
     if (astState.resizeObs) astState.resizeObs.disconnect();
-    if (typeof ResizeObserver !== 'undefined') {
-      astState.resizeObs = new ResizeObserver(syncSize);
-      astState.resizeObs.observe(container);
-    }
+    if (typeof ResizeObserver !== 'undefined') { astState.resizeObs = new ResizeObserver(syncSize); astState.resizeObs.observe(container); }
 
-    if (!astState.asteroids.length) {
-      AST_CORRIDORS.forEach((link, idx) => spawnAst(link, (idx * 0.21) % 0.85));
-    }
-
+    if (!astState.asteroids.length) AST_CORRIDORS.forEach((link, idx) => spawnAst(link, (idx * 0.21) % 0.85));
     if (astState.rafId) return;
     astState.lastTs = performance.now();
 
     const tick = (now) => {
-      const map = window.gojekMap;
-      const ctx = astState.ctx;
-      const cvsEl = astState.canvas;
+      const map = window.gojekMap, ctx = astState.ctx, cvsEl = astState.canvas;
       if (!map || !ctx || !cvsEl) { astState.rafId = null; return; }
-
-      const dt = Math.min(0.05, (now - astState.lastTs) / 1000);
-      astState.lastTs = now;
-      astState.time += dt;
-
-      const cw = container.clientWidth || 1;
-      const ch = container.clientHeight || 1;
+      const dt = Math.min(0.05, (now - astState.lastTs) / 1000); astState.lastTs = now; astState.time += dt;
+      const cw = container.clientWidth || 1, ch = container.clientHeight || 1;
       ctx.clearRect(0, 0, cw, ch);
+      if (document.hidden || !window.__QMAPS_ICONS_ENABLED__) { astState.rafId = requestAnimationFrame(tick); return; }
 
-      if (document.hidden || !window.__QMAPS_ICONS_ENABLED__) {
-        astState.rafId = requestAnimationFrame(tick);
-        return;
-      }
+      const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [], byCode = Object.fromEntries(whs.map(w => [w.code, w]));
+      if (!byCode.BJM || !byCode.HLS || !byCode.BTL) { astState.rafId = requestAnimationFrame(tick); return; }
 
-      const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [];
-      const byCode = Object.fromEntries(whs.map(w => [w.code, w]));
-      if (!byCode.BJM || !byCode.HLS || !byCode.BTL) {
-        astState.rafId = requestAnimationFrame(tick);
-        return;
-      }
-
-      // 1. Pulse ring halus di setiap titik asli WH
       const pulse = (Math.sin(astState.time * 3.8) + 1) * 0.5;
-      [
-        { wh: byCode.BJM, color: '#06b6d4' },
-        { wh: byCode.HLS, color: '#f59e0b' },
-        { wh: byCode.BTL, color: '#ec4899' }
-      ].forEach(({ wh, color }) => {
+      [{ wh: byCode.BJM, color: '#06b6d4' }, { wh: byCode.HLS, color: '#f59e0b' }, { wh: byCode.BTL, color: '#ec4899' }].forEach(({ wh, color }) => {
         const pt = map.project([wh.lng, wh.lat]);
         if (!isSafeScreenPt(pt, cw, ch)) return;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 7 + pulse * 11, 0, Math.PI * 2);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.6;
-        ctx.globalAlpha = 0.65 - pulse * 0.55;
-        ctx.stroke();
-        ctx.restore();
+        ctx.save(); ctx.beginPath(); ctx.arc(pt.x, pt.y, 7 + pulse * 11, 0, Math.PI * 2);
+        ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.65 - pulse * 0.55; ctx.stroke(); ctx.restore();
       });
 
-      // 2. Jalur orbit putus-putus antar-WH
       AST_CORRIDORS.forEach(link => {
-        const fromWh = byCode[link.from], toWh = byCode[link.to];
-        if (!fromWh || !toWh) return;
-        const p0 = map.project([fromWh.lng, fromWh.lat]);
-        const p1 = map.project([toWh.lng, toWh.lat]);
-        const midGeo = getBezierGeoPoint(fromWh, toWh, link.arcHeight, 0.5);
-        const cp = map.project([midGeo.ctrlLng, midGeo.ctrlLat]);
+        const fromWh = byCode[link.from], toWh = byCode[link.to]; if (!fromWh || !toWh) return;
+        const p0 = map.project([fromWh.lng, fromWh.lat]), p1 = map.project([toWh.lng, toWh.lat]);
+        const midGeo = getBezierGeoPoint(fromWh, toWh, link.arcHeight, 0.5), cp = map.project([midGeo.ctrlLng, midGeo.ctrlLat]);
         if (!isSafeScreenPt(p0, cw, ch) || !isSafeScreenPt(p1, cw, ch) || !isSafeScreenPt(cp, cw, ch)) return;
         if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 12) return;
-
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
-        ctx.strokeStyle = link.color;
-        ctx.globalAlpha = 0.28;
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([5, 6]);
-        ctx.lineDashOffset = -astState.time * 24;
-        ctx.stroke();
-        ctx.restore();
+        ctx.save(); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
+        ctx.strokeStyle = link.color; ctx.globalAlpha = 0.28; ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 6]); ctx.lineDashOffset = -astState.time * 24; ctx.stroke(); ctx.restore();
       });
 
-      // 3. Jaga aliran asteroid selalu hidup
       if (astState.asteroids.length < AST_CORRIDORS.length * 1.4 && Math.random() < 0.06) {
         spawnAst(AST_CORRIDORS[Math.floor(Math.random() * AST_CORRIDORS.length)], 0);
       }
 
-      // 4. Update & render Asteroid Signal (ekor gradasi + kepala bercahaya)
       for (let i = astState.asteroids.length - 1; i >= 0; i--) {
-        const ast = astState.asteroids[i];
-        const fromWh = byCode[ast.link.from], toWh = byCode[ast.link.to];
+        const ast = astState.asteroids[i], fromWh = byCode[ast.link.from], toWh = byCode[ast.link.to];
         if (!fromWh || !toWh) { astState.asteroids.splice(i, 1); continue; }
-
         ast.progress += ast.speed * dt;
         if (ast.progress >= 1) {
           astState.ripples.push({ lng: toWh.lng, lat: toWh.lat, color: ast.color, radius: 4, alpha: 0.9 });
           const destPt = map.project([toWh.lng, toWh.lat]);
           if (isSafeScreenPt(destPt, cw, ch)) {
             for (let s = 0; s < 6; s++) {
-              const ang = (Math.PI * 2 * s) / 6 + Math.random() * 0.4;
-              const spd = 22 + Math.random() * 38;
+              const ang = (Math.PI * 2 * s) / 6 + Math.random() * 0.4, spd = 22 + Math.random() * 38;
               astState.sparks.push({ x: destPt.x, y: destPt.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1, color: ast.color });
             }
           }
-          astState.asteroids.splice(i, 1);
-          continue;
+          astState.asteroids.splice(i, 1); continue;
         }
-
-        const headGeo = getBezierGeoPoint(fromWh, toWh, ast.link.arcHeight, ast.progress);
-        const head = map.project([headGeo.lng, headGeo.lat]);
+        const headGeo = getBezierGeoPoint(fromWh, toWh, ast.link.arcHeight, ast.progress), head = map.project([headGeo.lng, headGeo.lat]);
         if (!isSafeScreenPt(head, cw, ch)) continue;
-
-        const trailSpan = 0.22;
-        const segments = 14;
+        const trailSpan = 0.22, segments = 14;
         for (let s = segments; s >= 1; s--) {
-          const ratio = s / segments;
-          const tSeg = Math.max(0, ast.progress - ratio * trailSpan);
-          const geoPos = getBezierGeoPoint(fromWh, toWh, ast.link.arcHeight, tSeg);
-          const scr = map.project([geoPos.lng, geoPos.lat]);
+          const ratio = s / segments, tSeg = Math.max(0, ast.progress - ratio * trailSpan);
+          const geoPos = getBezierGeoPoint(fromWh, toWh, ast.link.arcHeight, tSeg), scr = map.project([geoPos.lng, geoPos.lat]);
           if (!isSafeScreenPt(scr, cw, ch)) continue;
-          ctx.beginPath();
-          ctx.arc(scr.x, scr.y, ast.size * (1 - ratio * 0.78), 0, Math.PI * 2);
-          ctx.fillStyle = ast.color;
-          ctx.globalAlpha = (1 - ratio) * 0.7;
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(scr.x, scr.y, ast.size * (1 - ratio * 0.78), 0, Math.PI * 2);
+          ctx.fillStyle = ast.color; ctx.globalAlpha = (1 - ratio) * 0.7; ctx.fill();
         }
-
-        ctx.save();
-        ctx.globalAlpha = 1;
+        ctx.save(); ctx.globalAlpha = 1;
         const grad = ctx.createRadialGradient(head.x, head.y, 0.5, head.x, head.y, ast.size * 3.2);
-        grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(0.35, ast.color);
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(head.x, head.y, ast.size * 3.2, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(head.x, head.y, ast.size * 0.9, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
+        grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.35, ast.color); grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(head.x, head.y, ast.size * 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(head.x, head.y, ast.size * 0.9, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
         ctx.restore();
       }
 
-      // 5. Impact Ripple di WH tujuan
       for (let i = astState.ripples.length - 1; i >= 0; i--) {
-        const rip = astState.ripples[i];
-        rip.radius += 34 * dt;
-        rip.alpha -= 1.3 * dt;
+        const rip = astState.ripples[i]; rip.radius += 34 * dt; rip.alpha -= 1.3 * dt;
         if (rip.alpha <= 0) { astState.ripples.splice(i, 1); continue; }
-        const scr = map.project([rip.lng, rip.lat]);
-        if (!isSafeScreenPt(scr, cw, ch)) continue;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(scr.x, scr.y, rip.radius, 0, Math.PI * 2);
-        ctx.strokeStyle = rip.color;
-        ctx.lineWidth = 2.0;
-        ctx.globalAlpha = Math.max(0, rip.alpha);
-        ctx.stroke();
-        ctx.restore();
+        const scr = map.project([rip.lng, rip.lat]); if (!isSafeScreenPt(scr, cw, ch)) continue;
+        ctx.save(); ctx.beginPath(); ctx.arc(scr.x, scr.y, rip.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = rip.color; ctx.lineWidth = 2.0; ctx.globalAlpha = Math.max(0, rip.alpha); ctx.stroke(); ctx.restore();
       }
 
-      // 6. Spark Particles
       for (let i = astState.sparks.length - 1; i >= 0; i--) {
-        const sp = astState.sparks[i];
-        sp.x += sp.vx * dt;
-        sp.y += sp.vy * dt;
-        sp.life -= 2.4 * dt;
+        const sp = astState.sparks[i]; sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.life -= 2.4 * dt;
         if (sp.life <= 0) { astState.sparks.splice(i, 1); continue; }
-        ctx.save();
-        ctx.globalAlpha = sp.life;
-        ctx.fillStyle = sp.color;
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, 1.9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        ctx.save(); ctx.globalAlpha = sp.life; ctx.fillStyle = sp.color;
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, 1.9, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       }
 
       astState.rafId = requestAnimationFrame(tick);
     };
-
     astState.rafId = requestAnimationFrame(tick);
   };
 })();

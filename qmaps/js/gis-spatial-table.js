@@ -107,7 +107,7 @@
   async function ensureFull81ColumnsReady() {
     if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612270757');
+        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612270731');
       } catch (_) {}
     }
     const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
@@ -909,6 +909,11 @@
   };
 
   window.saveBulkAttributeChangesToServer = async function() {
+    if (window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute' && typeof window.saveRerouteChangesFromGis === 'function') {
+      await window.saveRerouteChangesFromGis();
+      return;
+    }
+
     if (window.spatialDirtyOutletIds.size === 0) {
       if (typeof showToast === 'function') showToast('Tidak ada perubahan yang perlu disimpan.', 'info');
       return;
@@ -922,7 +927,7 @@
     const headers = getInquiryHeaders();
     const dirtyOutlets = (state.outlets || []).filter(o => window.spatialDirtyOutletIds.has(String(o.id)));
 
-    // Kirim hanya id + kolom yang berubah (delta) ke D1 agar hemat kuota penulisan baris
+    // Kirim hanya id + kolom yang berubah (delta) ke qmaps-server agar hemat kuota penulisan baris
     const deltaRecords = dirtyOutlets.map(o => {
       const rec = { id: o.id };
       const colsToSend = (o.__dirtyCols && o.__dirtyCols.size > 0) ? Array.from(o.__dirtyCols) : headers;
@@ -979,12 +984,12 @@
             loadCallsheetCustomers(state.currentUser.region, false, false);
           }
           if (typeof showToast === 'function') {
-            showToast(`Berhasil menyimpan ${deltaRecords.length} outlet ke Cloudflare D1!`, 'success');
+            showToast(`Berhasil menyimpan ${deltaRecords.length} outlet ke qmaps-server!`, 'success');
           }
         } else {
           if (typeof showToast === 'function') {
             showToast(
-              `Kuota tulis D1 harian penuh (reset 08:00 WITA). ${deltaRecords.length} outlet disimpan sementara di Cache Lokal.`,
+              `Kuota tulis qmaps-server harian penuh (reset 08:00 WITA). ${deltaRecords.length} outlet disimpan sementara di Cache Lokal.`,
               'warning'
             );
           }
@@ -993,7 +998,7 @@
         window.__spatialClearImpl();
         window.closeSpatialAttributeTable();
       } else if (typeof showToast === 'function') {
-        showToast(d1ErrorMsg || 'Gagal menyimpan ke Cloudflare D1.', 'error');
+        showToast(d1ErrorMsg || 'Gagal menyimpan ke qmaps-server.', 'error');
       }
     } finally {
       if (btn) btn.disabled = false;

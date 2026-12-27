@@ -1,8 +1,9 @@
 // =========================================================================
-// QMAPS MODULE: 3D ICONS, ROBLOX CREW ANIMATIONS & 3D BUILDINGS
+// QMAPS MODULE: 3D ICONS, ROBLOX CREW ANIMATIONS, WALK AVATAR & 3D BUILDINGS
 // File: qmaps/js/live-map-icon.js
-// Berisi: Icon Kendaraan 3D, Animasi Security/Staf Roblox-Style,
-//         Gedung Kantor WH 3 Lantai + Area Parkir, Toko 3D Beratap + Plang KPP
+// Berisi: Icon Kendaraan 3D, Pintu Mobil Terbuka, Avatar Pemain Roblox,
+//         Animasi Security/Staf Roblox-Style, Gedung Kantor WH 3 Lantai +
+//         Area Parkir, Toko 3D Beratap + Plang KPP
 // (Helipad dikelola di live-map-game.js)
 // =========================================================================
 (function () {
@@ -35,7 +36,6 @@
         will-change: transform;
         transition: transform 0.08s linear;
       }
-      /* Mode zoom jauh: sembunyikan detail kru, ganti ikon mobil ke node dot agar coverage tetap jelas */
       #gojekLiveMap.qmaps-zoom-far .qmaps-wh-staff-detail { display: none !important; }
       #gojekLiveMap.qmaps-zoom-very-far .qmaps-veh-label,
       #gojekLiveMap.qmaps-zoom-very-far .qmaps-sr-label { display: none !important; }
@@ -66,12 +66,108 @@
   };
 
   // =======================================================================
-  // 2. KARAKTER SECURITY & STAF ROBLOX-STYLE (PLAZA DEPAN GEDUNG WH)
+  // 2. CSS & SVG MODE JALAN KAKI (ANIMASI PINTU MOBIL & KARAKTER ROBLOX)
+  // =======================================================================
+  window.ensureQmapsWalkStyles = function () {
+    if (document.getElementById('qmaps-walk-style')) return;
+    const style = document.createElement('style');
+    style.id = 'qmaps-walk-style';
+    style.textContent = `
+      @keyframes qmapsLegSwingL {
+        0%, 100% { transform: rotate(-22deg); }
+        50% { transform: rotate(22deg); }
+      }
+      @keyframes qmapsLegSwingR {
+        0%, 100% { transform: rotate(22deg); }
+        50% { transform: rotate(-22deg); }
+      }
+      .qmaps-car-door-left {
+        transform-origin: 22px 46px;
+        transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .qmaps-car-door-open .qmaps-car-door-left {
+        transform: rotate(-58deg);
+      }
+      .qmaps-player-walking .qmaps-p-leg-l {
+        animation: qmapsLegSwingL 0.42s ease-in-out infinite;
+        transform-origin: 20px 33px;
+      }
+      .qmaps-player-walking .qmaps-p-leg-r {
+        animation: qmapsLegSwingR 0.42s ease-in-out infinite;
+        transform-origin: 28px 33px;
+      }
+      .qmaps-player-walking .qmaps-p-arm-l {
+        animation: qmapsLegSwingR 0.42s ease-in-out infinite;
+        transform-origin: 12px 20px;
+      }
+      .qmaps-player-walking .qmaps-p-arm-r {
+        animation: qmapsLegSwingL 0.42s ease-in-out infinite;
+        transform-origin: 36px 20px;
+      }
+    `;
+    document.head.appendChild(style);
+  };
+
+  window.getParkedCarWithDoorSvg = function (w = 50, h = 58, isDoorOpen = false, isPolice = true) {
+    const bodyColor = isPolice ? '#1E293B' : '#F1F5F9';
+    const roofColor = isPolice ? '#F8FAFC' : '#E2E8F0';
+    const doorCls = isDoorOpen ? 'qmaps-car-door-open' : '';
+    return `
+      <svg class="${doorCls}" viewBox="0 0 110 120" width="${w}" height="${h}"
+           style="width:${w}px;height:${h}px;display:block;overflow:visible;filter:drop-shadow(0 6px 6px rgba(2,6,23,0.45));"
+           xmlns="http://www.w3.org/2000/svg">
+        <ellipse cx="55" cy="96" rx="34" ry="12" fill="#020617" opacity="0.34"/>
+        <!-- Pintu Kiri (berengsel di depan) -->
+        <rect class="qmaps-car-door-left" x="15" y="46" width="9" height="28" rx="3"
+              fill="${roofColor}" stroke="#0F172A" stroke-width="2"/>
+        <!-- Bodi Mobil -->
+        <path d="M22 52 Q24 24 36 20 L74 20 Q86 24 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z"
+              fill="${roofColor}" stroke="#1E293B" stroke-width="2"/>
+        ${isPolice ? `
+          <rect x="33" y="13" width="44" height="9" rx="4" fill="#0F172A"/>
+          <rect x="35" y="14.5" width="16" height="6" rx="2.5" fill="#EF4444"/>
+          <rect x="59" y="14.5" width="16" height="6" rx="2.5" fill="#2563EB"/>
+        ` : ''}
+        <path d="M30 29 Q55 22 80 29 L82 48 Q55 44 28 48 Z" fill="#0284C7" stroke="#0F172A" stroke-width="1.4"/>
+        <path d="M20 55 L90 55 L90 80 Q90 88 79 88 L31 88 Q20 88 20 80 Z" fill="${bodyColor}"/>
+        <text x="55" y="75" text-anchor="middle" fill="${isPolice ? '#F8FAFC' : '#0369A1'}"
+              font-family="system-ui,sans-serif" font-weight="900" font-size="8.5">${isPolice ? 'POLICE' : 'ESSE'}</text>
+      </svg>
+    `;
+  };
+
+  window.getPlayerRobloxSvg = function (w = 34, h = 42, labelText = 'SAYA') {
+    return `
+      <div style="display:flex;flex-direction:column;align-items:center;">
+        <div style="margin-bottom:1px;padding:1px 6px;border-radius:999px;background:rgba(15,23,42,0.88);color:#38BDF8;font-size:8px;font-weight:900;border:1px solid #38BDF8;white-space:nowrap;">
+          ${labelText}
+        </div>
+        <svg viewBox="0 0 48 56" width="${w}" height="${h}"
+             style="width:${w}px;height:${h}px;display:block;overflow:visible;filter:drop-shadow(0 4px 4px rgba(2,6,23,0.45));"
+             xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="24" cy="52" rx="11" ry="3.5" fill="#020617" opacity="0.38"/>
+          <rect class="qmaps-p-leg-l" x="15.5" y="33" width="7.2" height="17" rx="1.6" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
+          <rect class="qmaps-p-leg-r" x="25.3" y="33" width="7.2" height="17" rx="1.6" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
+          <rect x="13" y="17" width="22" height="17" rx="2" fill="#0284C7" stroke="#0F172A" stroke-width="1.2"/>
+          <rect x="21" y="17" width="6" height="17" fill="#38BDF8" opacity="0.45"/>
+          <rect class="qmaps-p-arm-l" x="6.5" y="17.5" width="6" height="15" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
+          <rect class="qmaps-p-arm-r" x="35.5" y="17.5" width="6" height="15" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
+          <rect x="15.5" y="4" width="17" height="13.5" rx="2.5" fill="#FDE68A" stroke="#78350F" stroke-width="1.1"/>
+          <path d="M15 7 Q24 1 33 7 L33 9 L15 9 Z" fill="#0F172A"/>
+          <circle cx="20.5" cy="11" r="1.2" fill="#0F172A"/>
+          <circle cx="27.5" cy="11" r="1.2" fill="#0F172A"/>
+          <path d="M21 14 Q24 16 27 14" fill="none" stroke="#78350F" stroke-width="1.1" stroke-linecap="round"/>
+        </svg>
+      </div>
+    `;
+  };
+
+  // =======================================================================
+  // 3. KARAKTER SECURITY & STAF ROBLOX-STYLE (PLAZA DEPAN GEDUNG WH)
   // =======================================================================
   window.getWhPlazaCrewSvg = function () {
     return `
       <svg viewBox="0 0 84 48" width="76" height="44" style="width:76px;height:44px;display:block;overflow:visible;filter:drop-shadow(0 3px 3px rgba(2,6,23,0.4));" xmlns="http://www.w3.org/2000/svg">
-        <!-- Karyawan Blocky di kiri -->
         <g class="qmaps-staff-walk">
           <ellipse cx="16" cy="43" rx="5.5" ry="2" fill="#020617" opacity="0.32"/>
           <rect x="12.5" y="33" width="3.2" height="9" rx="0.6" fill="#334155"/>
@@ -79,13 +175,9 @@
           <rect x="11" y="22.5" width="10" height="10.8" rx="1.1" fill="#0284C7" stroke="#0C4A6E" stroke-width="0.8"/>
           <rect x="12.4" y="14.5" width="7.2" height="7.2" rx="1.1" fill="#FDE68A" stroke="#78350F" stroke-width="0.7"/>
         </g>
-
-        <!-- Pos Jaga Mini -->
         <rect x="60" y="21" width="17" height="23" rx="1.4" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
         <rect x="63" y="24" width="11" height="8.5" rx="0.7" fill="#FEF08A"/>
         <rect x="57" y="18.5" width="23" height="3.5" rx="0.7" fill="#0284C7"/>
-
-        <!-- Security Roblox-Style Berpatroli & Melambai -->
         <g class="qmaps-security-patrol">
           <ellipse cx="40" cy="43.5" rx="7.2" ry="2.4" fill="#020617" opacity="0.38"/>
           <rect x="35" y="33" width="4.2" height="10" rx="0.7" fill="#0F172A"/>
@@ -108,7 +200,7 @@
   };
 
   // =======================================================================
-  // 3. ICON KENDARAAN 3D DI ATAS PETA
+  // 4. ICON KENDARAAN 3D DI ATAS PETA
   // =======================================================================
   window.getGoCarVan3DSvg = function (w = 50, h = 58) {
     return `
@@ -169,7 +261,7 @@
   };
 
   // =======================================================================
-  // 4. GEOMETRI, BADGE KPP, PARKIR AMAN & ANTI-TUMPUK BANGUNAN 3D
+  // 5. GEOMETRI, BADGE KPP, PARKIR AMAN & ANTI-TUMPUK BANGUNAN 3D
   // =======================================================================
   window.qmapsRectPoly = function (lng, lat, halfW, halfH) {
     return [[
@@ -189,20 +281,15 @@
     return { lng: lng + Math.cos(angle) * stepDeg, lat: lat + Math.sin(angle) * stepDeg };
   };
 
-  // Parkir otomatis di halaman parkir luar jika koordinat kendaraan terlalu dekat/di dalam gedung WH
   window.resolveSafeParkingCoord = function (lng, lat, seedStr = '', slotIndex = -1) {
     const whList = window.QMAPS_WAREHOUSE_LOCATIONS || [];
     for (let i = 0; i < whList.length; i++) {
       const wh = whList[i];
-      const dLng = lng - wh.lng;
-      const dLat = lat - wh.lat;
-      // Zona aman di luar footprint gedung utama WH (termasuk sedikit margin)
-      if (Math.abs(dLng) < 0.00026 && Math.abs(dLat) < 0.00022) {
+      if (Math.abs(lng - wh.lng) < 0.00026 && Math.abs(lat - wh.lat) < 0.00022) {
         let hash = 0;
         const s = String(seedStr || 'CAR');
         for (let k = 0; k < s.length; k++) hash = ((hash << 5) - hash) + s.charCodeAt(k);
         const idx = slotIndex >= 0 ? slotIndex : (Math.abs(hash) % 5);
-        // Deretan slot parkir rapi di halaman depan/luar (selatan courtyard gedung)
         const offsets = [-0.00018, -0.00009, 0.00009, 0.00018, 0.0000];
         return {
           lng: wh.lng + offsets[idx % offsets.length],
@@ -263,7 +350,7 @@
   };
 
   // =======================================================================
-  // 5. GEOJSON GEDUNG 3D (WH 3 LANTAI + AREA PARKIR & OUTLET TOKO BERATAP)
+  // 6. GEOJSON GEDUNG 3D (WH 3 LANTAI + AREA PARKIR & OUTLET TOKO BERATAP)
   // =======================================================================
   window.buildWh3DBuildingsGeoJson = function () {
     const features = [];
@@ -271,15 +358,11 @@
     window.QMAPS_WAREHOUSE_LOCATIONS.forEach(wh => {
       const lng = wh.lng, lat = wh.lat;
       const props = { code: wh.code, name: wh.name, lat, lng };
-      // Courtyard / halaman gedung
       features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00024, 0.00019) }, properties: { ...props, color: '#E2E8F0', base: 0,    height: 0.7  } });
-      // Area parkir aspal di depan gedung (luar dinding bangunan)
       features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat - 0.00027, 0.00025, 0.00009) }, properties: { ...props, color: '#475569', base: 0, height: 0.35 } });
-      // Garis pembatas slot parkir putih
       [-0.000135, -0.000045, 0.000045, 0.000135].forEach(dx => {
         features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng + dx, lat - 0.00027, 0.000005, 0.000075) }, properties: { ...props, color: '#FFFFFF', base: 0.35, height: 0.48 } });
       });
-      // Lantai 1–3 gedung WH
       features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00016, 0.00012) }, properties: { ...props, color: '#F8FAFC', base: 0.7,  height: 8    } });
       features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.000165, 0.000125) }, properties: { ...props, color: '#0284C7', base: 8,  height: 10.5 } });
       features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.000155, 0.000115) }, properties: { ...props, color: '#F1F5F9', base: 10.5, height: 18 } });
@@ -313,7 +396,6 @@
       const rawLng = Number(o.lng), rawLat = Number(o.lat);
       let side = window.getFastSideOffsetCoord(rawLng, rawLat, o.id, 0.00014);
 
-      // Pastikan plang/node customer tidak menempel di dinding gedung WH
       for (const w of whList) {
         if (Math.hypot(side.lng - w.lng, side.lat - w.lat) < 0.00046) {
           side = { lng: w.lng - 0.00054, lat: w.lat + 0.00024 };

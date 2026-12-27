@@ -194,6 +194,7 @@ async function ensureSalesDetailTable(env) {
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sales_detail_date ON sales_detail(sales_date)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sales_detail_wh_reg ON sales_detail(ws_name, region)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sales_detail_emp ON sales_detail(sales_man)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sales_detail_cust ON sales_detail(customer_code)`).run();
 }
 __name(ensureSalesDetailTable, "ensureSalesDetailTable");
 __name2(ensureSalesDetailTable, "ensureSalesDetailTable");
@@ -521,7 +522,6 @@ async function syncRealizationFromProgramDetail(env) {
     dailyMap.set(kDaily, (dailyMap.get(kDaily) || 0) + qty);
   }
 
-  // A. Update Dep. Stock Daily (Date + WH + Region + Program + Gimmick)
   const { results: dsdRows } = await env.DB.prepare("SELECT * FROM dep_stock_daily").all();
   const dsdStmts = [];
   const affectedWeeklyKeys = new Set();
@@ -552,13 +552,11 @@ async function syncRealizationFromProgramDetail(env) {
     await env.DB.batch(dsdStmts.slice(i, i + 100));
   }
 
-  // B. Cascade Update Dep. Stock Weekly dari agregasi Daily yang terdampak
   for (const wkKey of affectedWeeklyKeys) {
     const [wh, week, prog, gim] = wkKey.split("||");
     await recalcWeeklyFromDaily(env, wh, week, prog, gim);
   }
 
-  // C. Update Stock Reservation langsung dari total Program Detail View & Open Stock terbaru Weekly
   const { results: wkAllRows } = await env.DB.prepare(`
     SELECT wh, program_name, gimmick_name, week, open_stock, date, id
     FROM dep_stock_weekly
@@ -1341,11 +1339,11 @@ var worker_default = {
     // SALES DETAIL API
     // =========================================================================
     const isSyncSalesDetailApi = cleanPath === "/api/sync/sales_detail" || cleanPath === "/api/sync/sales-detail";
-    const isSalesDetailBioSummaryApi =
-      cleanPath === "/api/sales_detail/bio_summary" ||
-      cleanPath === "/api/sales-detail/bio_summary" ||
-      cleanPath === "/api/sales_detail/bio-summary" ||
-      cleanPath === "/api/sales-detail/bio-summary";
+    const isSalesDetailL3mSummaryApi =
+      cleanPath === "/api/sales_detail/l3m_summary" ||
+      cleanPath === "/api/sales-detail/l3m_summary" ||
+      cleanPath === "/api/sales_detail/l3m-summary" ||
+      cleanPath === "/api/sales-detail/l3m-summary";
     const isSalesDetailApi = cleanPath === "/api/sales_detail" || cleanPath === "/api/sales-detail";
 
     if (isSyncSalesDetailApi && request.method === "POST") {
@@ -1465,31 +1463,51 @@ var worker_default = {
       }
     }
 
-    if (isSalesDetailBioSummaryApi && request.method === "GET") {
+    // Ringkasan cepat L3M per Customer (Avg Freq & Avg BIO Vol / Bulan) untuk Customer Detail Inquiry
+    if (isSalesDetailL3mSummaryApi && request.method === "GET") {
       try {
         await ensureProductsTable(env);
         await ensureSalesDetailTable(env);
+
+        const maxRow = await env.DB.prepare(`
+          SELECT MAX(sales_ym) AS max_ym
+          FROM sales_detail
+          WHERE LENGTH(TRIM(COALESCE(sales_ym, ''))) = 7
+        `).first();
+
+        const maxYm = String(maxRow?.max_ym || "").trim();
+        let l3mMonths = [];
+        if (/^\d{4}-\d{2}$/.test(maxYm)) {
+          const [yy, mm] = maxYm.split("-").map(Number);
+          for (let i = 2; i >= 0; i--) {
+            const dt = new Date(Date.UTC(yy, (mm - 1) - i, 1));
+            l3mMonths.push(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`);
+          }
+        }
+
+        const whereSql = l3mMonths.length
+          ? `WHERE s.sales_ym IN (${l3mMonths.map(() => "?").join(",")}) AND TRIM(COALESCE(s.customer_code, '')) != ''`
+          : `WHERE TRIM(COALESCE(s.customer_code, '')) != ''`;
+
         const { results } = await env.DB.prepare(`
           SELECT
-            UPPER(TRIM(COALESCE(s.prod_code, ''))) AS prod_code,
-            CASE
-              WHEN LENGTH(TRIM(COALESCE(s.sales_ym, ''))) >= 4 THEN SUBSTR(TRIM(s.sales_ym), 1, 4)
-              WHEN LENGTH(TRIM(COALESCE(s.sales_date, ''))) >= 4 THEN SUBSTR(TRIM(s.sales_date), 1, 4)
-              ELSE ''
-            END AS yr,
+            TRIM(s.customer_code) AS customer_code,
+            COUNT(DISTINCT s.sales_date) AS total_dates_l3m,
             SUM(
               (COALESCE(s.sales_qty, 0) * CAST(COALESCE(NULLIF(TRIM(p.stick), ''), 0) AS REAL)) / 10000.0
-            ) AS total_bio
+            ) AS total_vol_l3m
           FROM sales_detail s
           LEFT JOIN product_detail p
             ON UPPER(TRIM(s.prod_code)) = UPPER(TRIM(p.prod_code))
-          WHERE TRIM(COALESCE(s.prod_code, '')) != ''
-          GROUP BY prod_code, yr
-          HAVING yr IN ('2025', '2026', '2027')
-        `).all();
+          ${whereSql}
+          GROUP BY TRIM(s.customer_code)
+        `).bind(...l3mMonths).all();
+
         return new Response(JSON.stringify({
           ok: true,
           success: true,
+          l3mMonths,
+          windowLabel: l3mMonths.length ? `${l3mMonths[0]} s/d ${l3mMonths[l3mMonths.length - 1]}` : "",
           rows: results || []
         }), {
           status: 200,

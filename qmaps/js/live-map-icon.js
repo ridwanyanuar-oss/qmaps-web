@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: 3D ICONS, ROBLOX AVATAR, CONTROLLER & 3-FLOOR WH INTERIOR
+// QMAPS MODULE: 3D ICONS, 3D VEHICLE, ROBLOX AVATAR & 3-FLOOR WH INTERIOR
 // File: qmaps/js/live-map-icon.js
 // =========================================================================
 (function () {
@@ -165,12 +165,9 @@
     items.forEach(it => { const b = document.createElement('button'); b.type = 'button'; b.className = 'qmaps-ghost-btn'; b.textContent = it.label; b.onclick = (e) => { e.stopPropagation(); window.closeQmapsGhostMenu(); it.onClick?.(); }; m.appendChild(b); });
     el.style.position = 'relative'; el.appendChild(m); activeGhostMenuEl = m;
   };
-  window.setParkedVehicleDoorState = (o) => {
-    const ref = window.__getQmapsVehicleRef?.(); if (!ref?.el) return;
-    const st = getAppState(), pos = String(st.currentUser?.position || '').trim().toUpperCase(), std = ['SR-WS', 'SR-RT', 'SR-MO'].includes(pos);
-    ref.el.innerHTML = `<div class="qmaps-veh-node-dot" style="display:none;width:11px;height:11px;border-radius:999px;background:#EF4444;border:2px solid #fff"></div><div class="qmaps-veh-svg-wrap qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center"><div class="qmaps-veh-label" style="margin-bottom:2px;font:900 9px system-ui;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap">${st.currentUser?.name || st.currentUser?.region || 'REG'}</div>${window.getParkedCarWithDoorSvg(50, 58, o, !std)}</div>`;
-    window.__refreshQmapsOcclusion?.();
-  };
+  // Dipakai saat keluar/masuk mobil (mobil 3D tetap di aspal, marker cukup label)
+  window.setParkedVehicleDoorState = () => { window.__refreshQmapsOcclusion?.(); };
+
   window.refreshWalkAvatarSprite = (force = false) => {
     const gl = window.gojekMap; if (!ws.playerEl) return;
     const dir = window.getRelativeAvatarView(ws.heading, gl ? gl.getBearing() : ws.camBearing);
@@ -228,7 +225,7 @@
       const ref = window.__getQmapsVehicleRef?.(), ll = ref?.marker ? ref.marker.getLngLat() : { lng: st.lng || 114.67227, lat: st.lat || -3.410452 };
       const east = Math.abs(ll.lat - -3.410452) < 0.0005 && Math.abs(ll.lng - 114.67205) < 0.0006;
       Object.assign(ws, { carLat: ll.lat, carLng: ll.lng, lat: ll.lat, lng: east ? ll.lng + 0.000045 : ll.lng - 0.000055, heading: gl.getBearing() || 0, camBearing: gl.getBearing() || 0, camPitch: 62, camZoom: Math.max(17.5, Math.min(20.5, gl.getZoom() || 19)), jumpHeight: 0, jumpVel: 0, isGrounded: true, isClimbing: false, isWalking: false, returningToCar: false, targetLng: null, targetLat: null, isDraggingCam: false, lastViewDir: '', active: true });
-      window.__setQmapsFollowDeviceMode?.(false); window.setParkedVehicleDoorState(true);
+      window.__setQmapsFollowDeviceMode?.(false);
       if (!ws.playerEl) {
         ws.playerEl = document.createElement('div'); ws.playerEl.style.cssText = 'cursor:pointer';
         ws.playerEl.onclick = e => { e.stopPropagation(); const n = getNearestWhTo(ws.lng, ws.lat, 0.00065), items = []; if (n) items.push({ label: `🏢 Buka Pintu & Masuk ${n.code}`, onClick: () => window.openWhBuildingInterior(n.code) }); items.push({ label: '🦘 Lompat', onClick: () => window.triggerAvatarJump() }, { label: '🚗 Masuk Mobil', onClick: () => window.commandWalkBackToCar() }); window.showQmapsGhostMenu(ws.playerEl, items); };
@@ -240,17 +237,16 @@
     } else {
       window.closeWhBuildingInterior(); Object.assign(ws, { active: false, returningToCar: false, targetLng: null, targetLat: null, isClimbing: false, isWalking: false, isDraggingCam: false, isGrounded: true, jumpHeight: 0, jumpVel: 0, keys: {} });
       window.closeQmapsGhostMenu(); if (ws.rafId) { cancelAnimationFrame(ws.rafId); ws.rafId = null; } ws.playerMarker?.remove(); ws.playerMarker = null;
-      window.setParkedVehicleDoorState(false); window.updateQmapsSkyDome(document.getElementById('mapContainerBox'), 0); window.__setQmapsFollowDeviceMode?.(true);
+      window.updateQmapsSkyDome(document.getElementById('mapContainerBox'), 0); window.__setQmapsFollowDeviceMode?.(true);
       gl.easeTo({ center: [ws.carLng || st.lng, ws.carLat || st.lat], zoom: 17.5, pitch: 60, duration: 600 });
     }
   };
   window.addEventListener('keydown', e => { if (intSt.open) { if (/^Arrow/.test(e.code)) e.preventDefault(); intSt.keys[e.code] = true; return; } if (!ws.active) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); ws.keys[e.code] = true; if (e.code === 'Space') window.triggerAvatarJump(); });
   window.addEventListener('keyup', e => { if (intSt.open) intSt.keys[e.code] = false; if (ws.active) ws.keys[e.code] = false; });
 
-  // SVG Kendaraan Top-Down Realistis (rata di aspal, ada bayangan, 4 roda, kaca & lampu)
-  window.getPoliceCar3DSvg = (w = 48, h = 56) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible"><ellipse cx="55" cy="64" rx="28" ry="48" fill="#020617" opacity=".38"/><rect x="24" y="26" width="8" height="18" rx="3" fill="#020617"/><rect x="78" y="26" width="8" height="18" rx="3" fill="#020617"/><rect x="24" y="76" width="8" height="18" rx="3" fill="#020617"/><rect x="78" y="76" width="8" height="18" rx="3" fill="#020617"/><rect x="29" y="14" width="52" height="92" rx="14" fill="#1E293B" stroke="#0F172A" stroke-width="2.5"/><rect x="33" y="18" width="44" height="22" rx="9" fill="#F8FAFC"/><rect x="33" y="84" width="44" height="18" rx="8" fill="#F8FAFC"/><rect x="34" y="36" width="42" height="15" rx="4" fill="#0284C7" stroke="#0F172A" stroke-width="1.5"/><rect x="36" y="72" width="38" height="12" rx="4" fill="#0369A1" stroke="#0F172A" stroke-width="1.2"/><rect x="35" y="49" width="40" height="25" rx="5" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/><rect x="37" y="57" width="36" height="8" rx="3.5" fill="#0F172A"/><rect x="39" y="58.5" width="14" height="5" rx="2" fill="#EF4444"/><rect x="57" y="58.5" width="14" height="5" rx="2" fill="#2563EB"/><rect x="36" y="14" width="10" height="4" rx="2" fill="#FEF08A"/><rect x="64" y="14" width="10" height="4" rx="2" fill="#FEF08A"/><rect x="36" y="102" width="10" height="4" rx="2" fill="#EF4444"/><rect x="64" y="102" width="10" height="4" rx="2" fill="#EF4444"/><text x="55" y="96" text-anchor="middle" fill="#0F172A" font-family="system-ui" font-weight="900" font-size="8.5">POLICE</text></svg>`;
-  window.getGoCarVan3DSvg = (w = 50, h = 58) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible"><ellipse cx="55" cy="64" rx="29" ry="49" fill="#020617" opacity=".35"/><rect x="23" y="25" width="8" height="18" rx="3" fill="#020617"/><rect x="79" y="25" width="8" height="18" rx="3" fill="#020617"/><rect x="23" y="77" width="8" height="18" rx="3" fill="#020617"/><rect x="79" y="77" width="8" height="18" rx="3" fill="#020617"/><rect x="28" y="13" width="54" height="94" rx="12" fill="#F1F5F9" stroke="#64748B" stroke-width="2.2"/><rect x="33" y="26" width="44" height="15" rx="4" fill="#0284C7" stroke="#0F172A" stroke-width="1.4"/><rect x="34" y="46" width="42" height="52" rx="6" fill="#fff" stroke="#CBD5E1" stroke-width="1.2"/><text x="55" y="76" text-anchor="middle" fill="#0369A1" font-family="system-ui" font-weight="900" font-size="11">ESSE</text><rect x="35" y="13" width="11" height="4" rx="2" fill="#FEF08A"/><rect x="64" y="13" width="11" height="4" rx="2" fill="#FEF08A"/><rect x="35" y="103" width="11" height="4" rx="2" fill="#EF4444"/><rect x="64" y="103" width="11" height="4" rx="2" fill="#EF4444"/></svg>`;
-  window.getParkedCarWithDoorSvg = (w = 50, h = 58, o = false, p = true) => `<svg class="${o ? 'qmaps-car-door-open' : ''}" viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible"><rect class="qmaps-car-door-left" x="20" y="46" width="9" height="28" rx="3" fill="#F8FAFC" stroke="#0F172A" stroke-width="2"/>${p ? window.getPoliceCar3DSvg(w, h).replace(/^<svg[^>]*>|<\/svg>$/g, '') : window.getGoCarVan3DSvg(w, h).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`;
+  // SVG Kendaraan Fallback (untuk peer SR) & Kru WH
+  window.getPoliceCar3DSvg = (w = 48, h = 56) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible"><ellipse cx="55" cy="64" rx="28" ry="48" fill="#020617" opacity=".38"/><rect x="24" y="26" width="8" height="18" rx="3" fill="#020617"/><rect x="78" y="26" width="8" height="18" rx="3" fill="#020617"/><rect x="24" y="76" width="8" height="18" rx="3" fill="#020617"/><rect x="78" y="76" width="8" height="18" rx="3" fill="#020617"/><rect x="29" y="14" width="52" height="92" rx="14" fill="#1E293B" stroke="#0F172A" stroke-width="2.5"/><rect x="33" y="18" width="44" height="22" rx="9" fill="#F8FAFC"/><rect x="33" y="84" width="44" height="18" rx="8" fill="#F8FAFC"/><rect x="34" y="36" width="42" height="15" rx="4" fill="#0284C7"/><rect x="36" y="72" width="38" height="12" rx="4" fill="#0369A1"/><rect x="35" y="49" width="40" height="25" rx="5" fill="#F8FAFC"/><rect x="37" y="57" width="36" height="8" rx="3.5" fill="#0F172A"/><rect x="39" y="58.5" width="14" height="5" rx="2" fill="#EF4444"/><rect x="57" y="58.5" width="14" height="5" rx="2" fill="#2563EB"/><text x="55" y="96" text-anchor="middle" fill="#0F172A" font-family="system-ui" font-weight="900" font-size="8.5">POLICE</text></svg>`;
+  window.getGoCarVan3DSvg = (w = 50, h = 58) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible"><ellipse cx="55" cy="64" rx="29" ry="49" fill="#020617" opacity=".35"/><rect x="28" y="13" width="54" height="94" rx="12" fill="#F1F5F9" stroke="#64748B" stroke-width="2.2"/><rect x="33" y="26" width="44" height="15" rx="4" fill="#0284C7"/><rect x="34" y="46" width="42" height="52" rx="6" fill="#fff"/><text x="55" y="76" text-anchor="middle" fill="#0369A1" font-family="system-ui" font-weight="900" font-size="11">ESSE</text></svg>`;
   window.getWhPlazaCrewSvg = () => `<svg viewBox="0 0 84 48" width="76" height="44" style="width:76px;height:44px;display:block;overflow:visible"><g class="qmaps-staff-walk"><ellipse cx="16" cy="43" rx="5.5" ry="2" fill="#020617" opacity=".32"/><rect x="12.5" y="33" width="3.2" height="9" fill="#334155"/><rect x="16.3" y="33" width="3.2" height="9" fill="#334155"/><rect x="11" y="22.5" width="10" height="10.8" rx="1.1" fill="#0284C7"/><rect x="12.4" y="14.5" width="7.2" height="7.2" rx="1.1" fill="#FDE68A"/></g><rect x="60" y="21" width="17" height="23" rx="1.4" fill="#1E293B"/><rect x="63" y="24" width="11" height="8.5" rx=".7" fill="#FEF08A"/><rect x="57" y="18.5" width="23" height="3.5" rx=".7" fill="#0284C7"/><g class="qmaps-security-patrol"><ellipse cx="40" cy="43.5" rx="7.2" ry="2.4" fill="#020617" opacity=".38"/><rect x="35" y="33" width="4.2" height="10" fill="#0F172A"/><rect x="40.8" y="33" width="4.2" height="10" fill="#0F172A"/><rect x="33.5" y="21" width="13" height="12.2" rx="1.3" fill="#1E3A8A"/><rect x="40.5" y="24.2" width="2.8" height="2.8" rx=".5" fill="#FACC15"/><rect x="29.4" y="21.5" width="3.8" height="9.4" fill="#1E3A8A"/><rect x="46.8" y="21.5" width="3.8" height="9.4" fill="#1E3A8A" class="qmaps-guard-arm"/><rect x="35" y="11.5" width="10" height="9.2" rx="1.3" fill="#FDE68A"/><rect x="33.5" y="8" width="13" height="4" rx=".9" fill="#0F172A"/><circle cx="40" cy="9.9" r="1.1" fill="#FACC15"/></g></svg>`;
   window.getGoRideMotor3DSvg = (w = 40, h = 48) => `<svg viewBox="0 0 92 110" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block"><ellipse cx="46" cy="92" rx="18" ry="8" fill="#020617" opacity=".3"/><path d="M30 58Q46 46 62 58L58 80H34Z" fill="#0284C7"/><circle cx="46" cy="34" r="15" fill="#38BDF8"/></svg>`;
   window.getRedMotor3DSvg = (w = 32, h = 38) => `<svg viewBox="0 0 92 110" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block"><circle cx="46" cy="34" r="15" fill="#EF4444"/><path d="M30 58Q46 46 62 58L58 80H34Z" fill="#DC2626"/></svg>`;
@@ -340,5 +336,24 @@
       f.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000042, 0.000034) }, properties: { ...bp, color: pal.wall, base: 0, height: h } }, { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000054, 0.000044) }, properties: { ...bp, color: pal.roof1, base: h, height: h + 1.4 } }, { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000036, 0.000028) }, properties: { ...bp, color: pal.roof2, base: h + 1.4, height: h + 3 } }, { type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(pos.lng, pos.lat, 0.000020, 0.000014) }, properties: { ...bp, color: pal.roof3, base: h + 3, height: h + 4.2 } });
     }
     return { type: 'FeatureCollection', features: f };
+  };
+
+  // Generator mobil 3D fill-extrusion asli (duduk rata di aspal dari segala sudut)
+  window.buildPlayerVehicle3DGeoJson = (lng, lat, headingDeg = 0, opts = {}) => {
+    if (lng === null || lat === null || isNaN(lng) || isNaN(lat)) return { type: 'FeatureCollection', features: [] };
+    const { isPolice = true, isVan = false, baseZ = 0.78 } = opts, M2D = 0.0000090, ang = ((Number(headingDeg) || 0) * Math.PI) / 180;
+    const sA = Math.sin(ang), cA = Math.cos(ang), pt = (r, f) => [lng + (r * cA + f * sA) * M2D, lat + (-r * sA + f * cA) * M2D];
+    const feats = [], add = (r0, f0, r1, f1, color, b, h) => { const p1 = pt(r0, f0), p2 = pt(r1, f0), p3 = pt(r1, f1), p4 = pt(r0, f1); feats.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[p1, p2, p3, p4, p1]] }, properties: { color, base: baseZ + b, height: baseZ + h } }); };
+    const hw = isVan ? 1.65 : 1.50, hl = isVan ? 3.20 : 2.95, bc = isPolice ? '#1E293B' : '#F1F5F9', hc = isPolice ? '#F8FAFC' : '#FFFFFF';
+    [[-hw - 0.12, 1.45], [hw - 0.30, 1.45], [-hw - 0.12, -1.95], [hw - 0.30, -1.95]].forEach(([rw, lf]) => add(rw, lf, rw + 0.42, lf + 0.95, '#020617', 0, 0.85));
+    add(-hw, -hl, hw, hl, bc, 0.25, 1.35);
+    add(-hw + 0.12, 0.95, hw - 0.12, hl - 0.1, hc, 1.35, 1.48);
+    add(-hw + 0.12, -hl + 0.1, hw - 0.12, -1.15, hc, 1.35, 1.48);
+    if (isVan) { add(-hw + 0.18, -hl + 0.25, hw - 0.18, 1.85, '#0284C7', 1.35, 2.35); add(-hw + 0.22, -hl + 0.30, hw - 0.22, 1.45, '#FFFFFF', 2.35, 2.60); }
+    else { add(-hw + 0.20, -1.30, hw - 0.20, 1.15, '#0284C7', 1.35, 2.15); add(-hw + 0.25, -0.85, hw - 0.25, 0.55, '#F8FAFC', 2.15, 2.40); }
+    add(-hw + 0.20, hl - 0.12, -hw + 0.85, hl + 0.04, '#FEF08A', 0.65, 1.05); add(hw - 0.85, hl - 0.12, hw - 0.20, hl + 0.04, '#FEF08A', 0.65, 1.05);
+    add(-hw + 0.20, -hl - 0.04, -hw + 0.85, -hl + 0.12, '#EF4444', 0.65, 1.05); add(hw - 0.85, -hl - 0.04, hw - 0.20, -hl + 0.12, '#EF4444', 0.65, 1.05);
+    if (isPolice) { add(-0.95, -0.25, -0.05, 0.18, '#EF4444', 2.40, 2.75); add(0.05, -0.25, 0.95, 0.18, '#2563EB', 2.40, 2.75); }
+    return { type: 'FeatureCollection', features: feats };
   };
 })();

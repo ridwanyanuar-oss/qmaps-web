@@ -277,8 +277,9 @@
       const i = slot >= 0 ? slot : (Math.abs(h) % 5);
       if (wh.code === 'BJM') return { lng: wh.lng + [0.00022, 0.00022, 0.00022, 0.00033, 0.00033][i], lat: wh.lat + [-0.00014, -0.00005, 0.00004, -0.00014, -0.00005][i], isParked: true, whCode: 'BJM' };
       if (wh.code === 'HLS') return { lng: wh.lng + [0.00020, 0.00026, 0.00032, 0.00038, 0.00043][i], lat: wh.lat - 0.00013, isParked: true, whCode: 'HLS' };
-      // BTL: parkir utama di area PARKIRAN selatan bawah Gudang
-      return { lng: wh.lng + [-0.00002, 0.00005, 0.00012, 0.00002, 0.00009][i], lat: wh.lat - [0.00012, 0.00012, 0.00012, 0.00017, 0.00017][i], isParked: true, whCode: 'BTL' };
+      // BTL: parkir utama di area PARKIRAN selatan bawah Gudang (ikut rotasi 45° searah jarum jam)
+      const rad = (45 * Math.PI) / 180, dx = [-0.00002, 0.00005, 0.00012, 0.00002, 0.00009][i], dy = -[0.00012, 0.00012, 0.00012, 0.00017, 0.00017][i];
+      return { lng: wh.lng + dx * Math.cos(rad) + dy * Math.sin(rad), lat: wh.lat - dx * Math.sin(rad) + dy * Math.cos(rad), isParked: true, whCode: 'BTL' };
     }
     return { lng, lat, isParked: false, whCode: null };
   };
@@ -345,61 +346,75 @@
         add(lng, lat, WH_HALF_W, WH_HALF_H, '#0F172A', 28, 30.5, p);
         add(lng, lat, 0.000055, 0.000048, '#334155', 30.5, 35, p);
       } else if (code === 'BTL') {
-        // Layout BTL WH sesuai sketsa image_78dafa.jpg:
-        // Barat: Parkir Dalam (utara-tengah) & Taman (barat-selatan)
-        // Tengah-Barat: OFFICE (1 lantai, lis hijau, Pintu Office menghadap barat ke Parkir Dalam)
-        // Tengah-Timur: GUDANG (1 lantai, lis hijau, Pintu Gudang menghadap selatan ke Parkiran)
-        // Timur Laut: Lahan kosong dalam pagar
-        // Selatan: PARKIRAN luas (sebelah timur Taman, bawah Gudang)
+        // BTL WH diputar 45° ke kanan (searah jarum jam) mengelilingi pusat (lng, lat)
+        const rad = (45 * Math.PI) / 180;
+        const cosA = Math.cos(rad), sinA = Math.sin(rad);
+        const rotPt = (x, y) => {
+          const dx = x - lng, dy = y - lat;
+          return [lng + dx * cosA + dy * sinA, lat - dx * sinA + dy * cosA];
+        };
+        const addRot = (x, y, hw, hh, color, base, height, props) => {
+          const p1 = rotPt(x - hw, y - hh);
+          const p2 = rotPt(x + hw, y - hh);
+          const p3 = rotPt(x + hw, y + hh);
+          const p4 = rotPt(x - hw, y + hh);
+          f.push({
+            type: 'Feature',
+            geometry: { type: 'Polygon', coordinates: [[p1, p2, p3, p4, p1]] },
+            properties: { ...props, color, base, height }
+          });
+        };
+
         const lwW = 0.00024, lwE = 0.00022, ln = 0.00021, ls = 0.00022, ft = 0.000009;
         const mx = lng + (lwE - lwW) / 2, hwLot = (lwE + lwW) / 2;
         const my = lat + (ln - ls) / 2, hhLot = (ln + ls) / 2;
-        add(mx, my, hwLot, hhLot, '#E2E8F0', 0, 0.45, p);
+        addRot(mx, my, hwLot, hhLot, '#E2E8F0', 0, 0.45, p);
 
-        // 1. Parkir Dalam (jalur sempit sisi barat antara pagar barat & Office)
-        add(lng - 0.000188, lat + 0.000060, 0.000040, 0.000135, '#475569', 0.45, 0.65, p);
-        [-0.000020, 0.000060, 0.000140].forEach(dy => add(lng - 0.000188, lat + dy, 0.000030, 0.000004, '#fff', 0.65, 0.78, p));
+        // 1. Parkir Dalam
+        addRot(lng - 0.000188, lat + 0.000060, 0.000040, 0.000135, '#475569', 0.45, 0.65, p);
+        [-0.000020, 0.000060, 0.000140].forEach(dy =>
+          addRot(lng - 0.000188, lat + dy, 0.000030, 0.000004, '#fff', 0.65, 0.78, p)
+        );
 
-        // 2. TAMAN (pojok barat-selatan di bawah Parkir Dalam)
-        add(lng - 0.000180, lat - 0.000145, 0.000048, 0.000062, '#22C55E', 0.45, 0.72, p);
-        add(lng - 0.000180, lat - 0.000145, 0.000028, 0.000036, '#15803D', 0.72, 1.35, p);
+        // 2. TAMAN
+        addRot(lng - 0.000180, lat - 0.000145, 0.000048, 0.000062, '#22C55E', 0.45, 0.72, p);
+        addRot(lng - 0.000180, lat - 0.000145, 0.000028, 0.000036, '#15803D', 0.72, 1.35, p);
 
-        // 3. PARKIRAN luas (sisi selatan di bawah Gudang, sebelah timur Taman)
-        add(lng + 0.000050, lat - 0.000140, 0.000155, 0.000068, '#475569', 0.45, 0.65, p);
-        [-0.000060, 0.000010, 0.000080, 0.000150].forEach(dx => add(lng + dx, lat - 0.000140, 0.000004, 0.000052, '#fff', 0.65, 0.78, p));
+        // 3. PARKIRAN luas
+        addRot(lng + 0.000050, lat - 0.000140, 0.000155, 0.000068, '#475569', 0.45, 0.65, p);
+        [-0.000060, 0.000010, 0.000080, 0.000150].forEach(dx =>
+          addRot(lng + dx, lat - 0.000140, 0.000004, 0.000052, '#fff', 0.65, 0.78, p)
+        );
 
-        // 4. Pagar keliling cokelat tua (sesuai garis biru di sketsa, bersih dari Jl. Pelajau Indah)
+        // 4. Pagar keliling cokelat tua + bukaan gerbang
         const wallCol = '#6B3F26', capCol = '#3E2314', wallH = 2.6, capH = 3.2;
-        add(mx, lat + ln, hwLot, ft, wallCol, 0.45, wallH, p); add(mx, lat + ln, hwLot, ft, capCol, wallH, capH, p);
-        add(lng - lwW, my, ft, hhLot, wallCol, 0.45, wallH, p); add(lng - lwW, my, ft, hhLot, capCol, wallH, capH, p);
-        add(lng + lwE, my, ft, hhLot, wallCol, 0.45, wallH, p); add(lng + lwE, my, ft, hhLot, capCol, wallH, capH, p);
-        // Bukaan gerbang di pagar selatan depan area PARKIRAN
+        addRot(mx, lat + ln, hwLot, ft, wallCol, 0.45, wallH, p); addRot(mx, lat + ln, hwLot, ft, capCol, wallH, capH, p);
+        addRot(lng - lwW, my, ft, hhLot, wallCol, 0.45, wallH, p); addRot(lng - lwW, my, ft, hhLot, capCol, wallH, capH, p);
+        addRot(lng + lwE, my, ft, hhLot, wallCol, 0.45, wallH, p); addRot(lng + lwE, my, ft, hhLot, capCol, wallH, capH, p);
         const gateX = lng + 0.000050, gHalf = 0.000065;
         const lEnd = gateX - gHalf, rStart = gateX + gHalf;
         const lMid = ((lng - lwW) + lEnd) / 2, lHalf = (lEnd - (lng - lwW)) / 2;
         const rMid = (rStart + (lng + lwE)) / 2, rHalf = ((lng + lwE) - rStart) / 2;
-        add(lMid, lat - ls, lHalf, ft, wallCol, 0.45, wallH, p); add(lMid, lat - ls, lHalf, ft, capCol, wallH, capH, p);
-        add(rMid, lat - ls, rHalf, ft, wallCol, 0.45, wallH, p); add(rMid, lat - ls, rHalf, ft, capCol, wallH, capH, p);
-        add(lEnd, lat - ls, 0.000014, 0.000014, '#0F172A', 0.45, capH + 1.1, p);
-        add(rStart, lat - ls, 0.000014, 0.000014, '#0F172A', 0.45, capH + 1.1, p);
+        addRot(lMid, lat - ls, lHalf, ft, wallCol, 0.45, wallH, p); addRot(lMid, lat - ls, lHalf, ft, capCol, wallH, capH, p);
+        addRot(rMid, lat - ls, rHalf, ft, wallCol, 0.45, wallH, p); addRot(rMid, lat - ls, rHalf, ft, capCol, wallH, capH, p);
+        addRot(lEnd, lat - ls, 0.000014, 0.000014, '#0F172A', 0.45, capH + 1.1, p);
+        addRot(rStart, lat - ls, 0.000014, 0.000014, '#0F172A', 0.45, capH + 1.1, p);
 
-        // 5. OFFICE (memanjang Utara-Selatan, 1 lantai, lis HIJAU) + Pintu Office menghadap barat (Parkir Dalam)
+        // 5. OFFICE (1 lantai, lis HIJAU) + Pintu Office
         const offX = lng - 0.000090, offY = lat + 0.000060, offW = 0.000052, offH = 0.000130;
-        add(offX, offY, offW, offH, '#F8FAFC', 0.65, 6.8, p);
-        add(offX, offY, offW + 0.000006, offH + 0.000006, '#16A34A', 6.8, 7.7, p);
-        add(offX, offY, offW, offH, '#0F172A', 7.7, 8.5, p);
-        // Pintu Office (sisi barat menghadap Parkir Dalam)
-        add(offX - offW - 0.000006, offY, 0.000008, 0.000038, '#0284C7', 0.65, 4.6, p);
-        add(offX - offW - 0.000014, offY, 0.000012, 0.000044, '#0F172A', 4.6, 5.2, p);
+        addRot(offX, offY, offW, offH, '#F8FAFC', 0.65, 6.8, p);
+        addRot(offX, offY, offW + 0.000006, offH + 0.000006, '#16A34A', 6.8, 7.7, p);
+        addRot(offX, offY, offW, offH, '#0F172A', 7.7, 8.5, p);
+        addRot(offX - offW - 0.000006, offY, 0.000008, 0.000038, '#0284C7', 0.65, 4.6, p);
+        addRot(offX - offW - 0.000014, offY, 0.000012, 0.000044, '#0F172A', 4.6, 5.2, p);
 
-        // 6. GUDANG (menempel di kanan/timur-bawah Office, 1 lantai, lis HIJAU) + Pintu Gudang menghadap selatan (Parkiran)
+        // 6. GUDANG (1 lantai, lis HIJAU) + Pintu Gudang
         const gudX = lng + 0.000085, gudY = lat - 0.000005, gudW = 0.000118, gudH = 0.000058;
-        add(gudX, gudY, gudW, gudH, '#F1F5F9', 0.65, 6.8, p);
-        add(gudX, gudY, gudW + 0.000006, gudH + 0.000006, '#16A34A', 6.8, 7.7, p);
-        add(gudX, gudY, gudW, gudH, '#0F172A', 7.7, 8.5, p);
-        // Pintu Gudang (sisi selatan menghadap PARKIRAN)
-        add(gudX, gudY - gudH - 0.000006, 0.000050, 0.000008, '#0284C7', 0.65, 4.8, p);
-        add(gudX, gudY - gudH - 0.000014, 0.000058, 0.000012, '#0F172A', 4.8, 5.4, p);
+        addRot(gudX, gudY, gudW, gudH, '#F1F5F9', 0.65, 6.8, p);
+        addRot(gudX, gudY, gudW + 0.000006, gudH + 0.000006, '#16A34A', 6.8, 7.7, p);
+        addRot(gudX, gudY, gudW, gudH, '#0F172A', 7.7, 8.5, p);
+        addRot(gudX, gudY - gudH - 0.000006, 0.000050, 0.000008, '#0284C7', 0.65, 4.8, p);
+        addRot(gudX, gudY - gudH - 0.000014, 0.000058, 0.000012, '#0F172A', 4.8, 5.4, p);
       } else {
         const ft = 0.000010, wallH = 3.2, capH = 4.0;
         const bw = wh.hw, bh = wh.hh;

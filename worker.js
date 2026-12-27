@@ -7,90 +7,6 @@ var __name2 = /* @__PURE__ */ __name((target, value) => __defProp2(target, "name
 var __defProp22 = Object.defineProperty;
 var __name22 = /* @__PURE__ */ __name2((target, value) => __defProp22(target, "name", { value, configurable: true }), "__name");
 
-var DEFAULT_CALLSHEET_81_HEADERS = [
-  "Id",
-  "Customer",
-  "Company",
-  "Amo",
-  "WH",
-  "CH",
-  "REG",
-  "Nama SR",
-  "Nik",
-  "WK",
-  "Cycle",
-  "CODE",
-  "CAT CH",
-  "Address",
-  "PROV",
-  "KAB",
-  "KEC",
-  "KEL",
-  "Channel",
-  "Leader",
-  "Latitude",
-  "Longitude",
-  "Latlong Wh",
-  "Latlong Reg",
-  "Latlong",
-  "Chn",
-  "Kpp Status",
-  "Package",
-  "Favorit",
-  "Linkage Wholesaler",
-  "Phone",
-  "Virtual OTP",
-  "Salesman OTP",
-  "OTP Status",
-  "KTP",
-  "KTP ID",
-  "Profile",
-  "urlprofile",
-  "Latlong Update",
-  "Phone Validation",
-  "Outlet Status",
-  "Temporary Program",
-  "Alocattion Program",
-  "MDM NUMBER",
-  "MDM",
-  "CM TGT",
-  "CM ACT",
-  "EC TGT",
-  "EC ACT",
-  "TSPM PACK",
-  "PARTNER PACK",
-  "TOTAL PACK",
-  "TSPM",
-  "PARTNER",
-  "COUNT JUARA 3 SKU L2M",
-  "TGT VOL JUARA",
-  "ACT VOL JUARA",
-  "ECD 20",
-  "ESSE CHANGE 20",
-  "ESSE CHANGE JUICY 20",
-  "ESSE DOUBLE POP 16",
-  "ECD PINEAPPLE 20",
-  "EDP LOLLY 16",
-  "JUARA 3SKU L2M STATUS",
-  "TSPM ACTIVE OUTLET",
-  "TGT SKU ACTIVE",
-  "ACT SKU ACTIVE",
-  "JUARA HISTORY L2M",
-  "BRAND AVAILABILITY",
-  "JUARA KLIK GREEN GRAPE 12",
-  "JUARA KLIK BERRY 12",
-  "Reward Sakti Total",
-  "Reward Retail Sakti 1",
-  "Reward Retail Sakti 2",
-  "Qty Reward Retail Sakti 1",
-  "Qty Reward Retail Sakti 2",
-  "tabledata",
-  "chartcontribute",
-  "Trigger_WA",
-  "OTP_Kirim",
-  "OTP_Balasan"
-];
-
 var SALES_DETAIL_HEADERS = [
   "No",
   "Org. Code",
@@ -166,6 +82,56 @@ function toDirectDriveDownloadUrl(rawUrl) {
   return s;
 }
 __name(toDirectDriveDownloadUrl, "toDirectDriveDownloadUrl");
+
+async function ensureCustDetailTable(env) {
+  if (!env || !env.DB) {
+    throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  }
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS cust_detail (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      amo TEXT DEFAULT '',
+      ws_name TEXT DEFAULT '',
+      region TEXT DEFAULT '',
+      city TEXT DEFAULT '',
+      md_region TEXT DEFAULT '',
+      md_area TEXT DEFAULT '',
+      customer TEXT DEFAULT '',
+      company TEXT DEFAULT '',
+      repre TEXT DEFAULT '',
+      mdm_bp_no TEXT DEFAULT '',
+      address TEXT DEFAULT '',
+      phone TEXT DEFAULT '',
+      ch TEXT DEFAULT '',
+      cycle TEXT DEFAULT '',
+      kpp_status TEXT DEFAULT '',
+      package TEXT DEFAULT '',
+      prov TEXT DEFAULT '',
+      kab TEXT DEFAULT '',
+      kec TEXT DEFAULT '',
+      kel TEXT DEFAULT '',
+      latlong TEXT DEFAULT '',
+      leader_name TEXT DEFAULT '',
+      sr_nik TEXT DEFAULT '',
+      sr_name TEXT DEFAULT '',
+      rtw TEXT DEFAULT '',
+      profile TEXT DEFAULT '',
+      virtual_otp TEXT DEFAULT '',
+      salesman_otp TEXT DEFAULT '',
+      otp_status TEXT DEFAULT '',
+      ktp TEXT DEFAULT '',
+      nik_ktp TEXT DEFAULT '',
+      trigger_wa TEXT DEFAULT '',
+      otp_kirim TEXT DEFAULT '',
+      otp_balasan TEXT DEFAULT '',
+      updated_at TEXT DEFAULT (datetime('now'))
+    )
+  `).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_cust_detail_amo_wh ON cust_detail(amo, ws_name)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_cust_detail_region ON cust_detail(region)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_cust_detail_customer ON cust_detail(customer)`).run();
+}
+__name(ensureCustDetailTable, "ensureCustDetailTable");
 
 async function ensureProductsTable(env) {
   if (!env || !env.DB) {
@@ -852,6 +818,225 @@ var worker_default = {
     }
 
     // =========================================================================
+    // CUST DETAIL API (34 KOLOM DARI CLOUDFLARE D1 — FULL CRUD & BULK UPLOAD)
+    // =========================================================================
+    const isSyncCustDetailApi = cleanPath === "/api/sync/cust_detail" || cleanPath === "/api/sync/cust-detail";
+    const isCustDetailApi = cleanPath === "/api/cust_detail" || cleanPath === "/api/cust-detail";
+    const isCustDetailItemApi =
+      cleanPath.startsWith("/api/cust_detail/") || cleanPath.startsWith("/api/cust-detail/");
+
+    if (isSyncCustDetailApi && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureCustDetailTable(env);
+        const body = await request.json();
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+        if (body.replace_all === true) {
+          await env.DB.prepare("DELETE FROM cust_detail").run();
+        }
+        const stmt = env.DB.prepare(`
+          INSERT INTO cust_detail (
+            amo, ws_name, region, city, md_region, md_area, customer, company,
+            repre, mdm_bp_no, address, phone, ch, cycle, kpp_status, package,
+            prov, kab, kec, kel, latlong, leader_name, sr_nik, sr_name,
+            rtw, profile, virtual_otp, salesman_otp, otp_status, ktp, nik_ktp,
+            trigger_wa, otp_kirim, otp_balasan, updated_at
+          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+        `);
+        const g = (r, nm, ...keys) => String(pickSalesField(r, nm, keys, "")).trim();
+        const BATCH_SIZE = 100;
+        let inserted = 0;
+        for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+          const chunk = rows.slice(i, i + BATCH_SIZE);
+          const batch = chunk.map((r) => {
+            const nm = buildNormalizedKeyMap(r || {});
+            return stmt.bind(
+              g(r, nm, "Amo", "amo"),
+              g(r, nm, "Ws. Name", "ws_name", "WH"),
+              g(r, nm, "Region", "region", "REG"),
+              g(r, nm, "City", "city"),
+              g(r, nm, "MD Region", "md_region"),
+              g(r, nm, "MD Area", "md_area"),
+              g(r, nm, "Customer", "customer"),
+              g(r, nm, "Company", "company"),
+              g(r, nm, "Repre.", "repre"),
+              g(r, nm, "MDM BP No.", "mdm_bp_no"),
+              g(r, nm, "Address", "address"),
+              g(r, nm, "Phone", "phone"),
+              g(r, nm, "Ch", "ch", "CH"),
+              g(r, nm, "Cycle", "cycle"),
+              g(r, nm, "Kpp Status", "kpp_status"),
+              g(r, nm, "Package", "package"),
+              g(r, nm, "Prov", "prov"),
+              g(r, nm, "Kab", "kab"),
+              g(r, nm, "Kec", "kec"),
+              g(r, nm, "Kel", "kel"),
+              g(r, nm, "Latlong", "latlong"),
+              g(r, nm, "Leader Name", "leader_name", "Leader"),
+              g(r, nm, "SR Nik", "sr_nik", "Nik"),
+              g(r, nm, "SR Name", "sr_name", "Nama SR"),
+              g(r, nm, "RTW", "rtw"),
+              g(r, nm, "Profile", "profile"),
+              g(r, nm, "Virtual OTP", "virtual_otp"),
+              g(r, nm, "Salesman OTP", "salesman_otp"),
+              g(r, nm, "OTP Status", "otp_status"),
+              g(r, nm, "Ktp", "ktp", "KTP"),
+              g(r, nm, "Nik Ktp", "nik_ktp", "KTP ID"),
+              g(r, nm, "Trigger_WA", "trigger_wa"),
+              g(r, nm, "OTP_Kirim", "otp_kirim"),
+              g(r, nm, "OTP_Balasan", "otp_balasan")
+            );
+          });
+          if (batch.length > 0) {
+            await env.DB.batch(batch);
+            inserted += batch.length;
+          }
+        }
+        return jsonWithCors({ ok: true, success: true, inserted }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isCustDetailApi && request.method === "GET") {
+      try {
+        await ensureCustDetailTable(env);
+        const amo = (url.searchParams.get("amo") || "").trim().toUpperCase();
+        const wsName = (url.searchParams.get("ws_name") || url.searchParams.get("wh") || "").trim().toUpperCase();
+        const region = (url.searchParams.get("region") || "").trim().toUpperCase();
+        const ch = (url.searchParams.get("ch") || "").trim().toUpperCase();
+
+        const conds = [];
+        const binds = [];
+        if (amo && amo !== "ALL") {
+          conds.push("UPPER(amo) = ?");
+          binds.push(amo);
+        }
+        if (wsName && wsName !== "ALL") {
+          conds.push("UPPER(ws_name) = ?");
+          binds.push(wsName);
+        }
+        if (region && region !== "ALL") {
+          conds.push("UPPER(region) = ?");
+          binds.push(region);
+        }
+        if (ch && ch !== "ALL") {
+          conds.push("UPPER(ch) = ?");
+          binds.push(ch);
+        }
+
+        const whereSql = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
+        const { results } = await env.DB.prepare(
+          `SELECT * FROM cust_detail ${whereSql} ORDER BY id ASC`
+        ).bind(...binds).all();
+        return jsonWithCors({ ok: true, success: true, rows: results || [] }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isCustDetailApi && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureCustDetailTable(env);
+        const r = await request.json();
+        const nm = buildNormalizedKeyMap(r || {});
+        const g = (...keys) => String(pickSalesField(r, nm, keys, "")).trim();
+        const res = await env.DB.prepare(`
+          INSERT INTO cust_detail (
+            amo, ws_name, region, city, md_region, md_area, customer, company,
+            repre, mdm_bp_no, address, phone, ch, cycle, kpp_status, package,
+            prov, kab, kec, kel, latlong, leader_name, sr_nik, sr_name,
+            rtw, profile, virtual_otp, salesman_otp, otp_status, ktp, nik_ktp,
+            trigger_wa, otp_kirim, otp_balasan, updated_at
+          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+        `).bind(
+          g("Amo", "amo"), g("Ws. Name", "ws_name"), g("Region", "region"), g("City", "city"),
+          g("MD Region", "md_region"), g("MD Area", "md_area"), g("Customer", "customer"), g("Company", "company"),
+          g("Repre.", "repre"), g("MDM BP No.", "mdm_bp_no"), g("Address", "address"), g("Phone", "phone"),
+          g("Ch", "ch"), g("Cycle", "cycle"), g("Kpp Status", "kpp_status"), g("Package", "package"),
+          g("Prov", "prov"), g("Kab", "kab"), g("Kec", "kec"), g("Kel", "kel"),
+          g("Latlong", "latlong"), g("Leader Name", "leader_name"), g("SR Nik", "sr_nik"), g("SR Name", "sr_name"),
+          g("RTW", "rtw"), g("Profile", "profile"), g("Virtual OTP", "virtual_otp"), g("Salesman OTP", "salesman_otp"),
+          g("OTP Status", "otp_status"), g("Ktp", "ktp"), g("Nik Ktp", "nik_ktp"),
+          g("Trigger_WA", "trigger_wa"), g("OTP_Kirim", "otp_kirim"), g("OTP_Balasan", "otp_balasan")
+        ).run();
+        return jsonWithCors({ ok: true, success: true, id: res.meta?.last_row_id || null }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isCustDetailItemApi && request.method === "PUT") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureCustDetailTable(env);
+        const idNum = Number(cleanPath.replace(/^\/api\/(cust_detail|cust-detail)\//, "").trim());
+        if (!idNum) {
+          return jsonWithCors({ ok: false, success: false, message: "ID tidak valid." }, 400);
+        }
+        const existing = await env.DB.prepare("SELECT id FROM cust_detail WHERE id = ?").bind(idNum).first();
+        if (!existing) {
+          return jsonWithCors({ ok: false, success: false, message: "Data customer tidak ditemukan." }, 404);
+        }
+        const r = await request.json();
+        const nm = buildNormalizedKeyMap(r || {});
+        const g = (...keys) => String(pickSalesField(r, nm, keys, "")).trim();
+        await env.DB.prepare(`
+          UPDATE cust_detail SET
+            amo = ?, ws_name = ?, region = ?, city = ?, md_region = ?, md_area = ?,
+            customer = ?, company = ?, repre = ?, mdm_bp_no = ?, address = ?, phone = ?,
+            ch = ?, cycle = ?, kpp_status = ?, package = ?, prov = ?, kab = ?, kec = ?, kel = ?,
+            latlong = ?, leader_name = ?, sr_nik = ?, sr_name = ?, rtw = ?, profile = ?,
+            virtual_otp = ?, salesman_otp = ?, otp_status = ?, ktp = ?, nik_ktp = ?,
+            trigger_wa = ?, otp_kirim = ?, otp_balasan = ?, updated_at = datetime('now')
+          WHERE id = ?
+        `).bind(
+          g("Amo", "amo"), g("Ws. Name", "ws_name"), g("Region", "region"), g("City", "city"),
+          g("MD Region", "md_region"), g("MD Area", "md_area"), g("Customer", "customer"), g("Company", "company"),
+          g("Repre.", "repre"), g("MDM BP No.", "mdm_bp_no"), g("Address", "address"), g("Phone", "phone"),
+          g("Ch", "ch"), g("Cycle", "cycle"), g("Kpp Status", "kpp_status"), g("Package", "package"),
+          g("Prov", "prov"), g("Kab", "kab"), g("Kec", "kec"), g("Kel", "kel"),
+          g("Latlong", "latlong"), g("Leader Name", "leader_name"), g("SR Nik", "sr_nik"), g("SR Name", "sr_name"),
+          g("RTW", "rtw"), g("Profile", "profile"), g("Virtual OTP", "virtual_otp"), g("Salesman OTP", "salesman_otp"),
+          g("OTP Status", "otp_status"), g("Ktp", "ktp"), g("Nik Ktp", "nik_ktp"),
+          g("Trigger_WA", "trigger_wa"), g("OTP_Kirim", "otp_kirim"), g("OTP_Balasan", "otp_balasan"),
+          idNum
+        ).run();
+        return jsonWithCors({ ok: true, success: true, id: idNum }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (isCustDetailItemApi && request.method === "DELETE") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureCustDetailTable(env);
+        const idNum = Number(cleanPath.replace(/^\/api\/(cust_detail|cust-detail)\//, "").trim());
+        if (!idNum) {
+          return jsonWithCors({ ok: false, success: false, message: "ID tidak valid." }, 400);
+        }
+        const existing = await env.DB.prepare("SELECT id FROM cust_detail WHERE id = ?").bind(idNum).first();
+        if (!existing) {
+          return jsonWithCors({ ok: false, success: false, message: "Data customer tidak ditemukan." }, 404);
+        }
+        await env.DB.prepare("DELETE FROM cust_detail WHERE id = ?").bind(idNum).run();
+        return jsonWithCors({ ok: true, success: true, deletedId: idNum }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    // =========================================================================
     // PRODUCT DETAIL API
     // =========================================================================
     const isProductApi = cleanPath === "/api/product_detail" || cleanPath === "/api/products";
@@ -1153,232 +1338,6 @@ var worker_default = {
     }
 
     // =========================================================================
-    // CUSTOMERS API
-    // =========================================================================
-    if (url.pathname === "/api/sync/customers" && request.method === "POST") {
-      try {
-        if (!isAuthorizedAdmin(request, env)) {
-          return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
-        }
-        const { headers, rows } = await request.json();
-        const stmt = env.DB.prepare(`
-          INSERT OR REPLACE INTO customers 
-          (id, customer, company, amo, wh, ch, reg, nama_sr, nik, channel, leader, latitude, longitude, kpp_status, phone, outlet_status, raw_json, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
-        const now = (/* @__PURE__ */ new Date()).toISOString();
-        const batch = [];
-        if (Array.isArray(headers) && headers.length > 0) {
-          batch.push(stmt.bind("__META_HEADERS__", "", "", "", "", "", "", "", "", "", "", null, null, "", "", "", JSON.stringify(headers), now));
-        }
-        if (Array.isArray(rows) && rows.length > 0) {
-          for (const r of rows) {
-            const rawArr = Array.isArray(r.rawRow) ? r.rawRow : [];
-            const full81Row = rawArr.length === 80 ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...rawArr] : rawArr;
-            batch.push(stmt.bind(
-              r.id || "",
-              r.customer || "",
-              r.company || "",
-              r.amo || "",
-              r.wh || "",
-              r.ch || "",
-              r.reg || "",
-              r.nama_sr || "",
-              r.nik || "",
-              r.channel || "",
-              r.leader || "",
-              r.latitude !== null && r.latitude !== "" ? Number(r.latitude) : null,
-              r.longitude !== null && r.longitude !== "" ? Number(r.longitude) : null,
-              r.kpp_status || "",
-              r.phone || "",
-              r.outlet_status || "Belum",
-              JSON.stringify(full81Row),
-              now
-            ));
-          }
-        }
-        if (batch.length > 0) await env.DB.batch(batch);
-        return jsonWithCors({ success: true, inserted: Array.isArray(rows) ? rows.length : 0 });
-      } catch (err) {
-        return jsonWithCors({ success: false, message: err.message }, 500);
-      }
-    }
-
-    if (url.pathname === "/api/customers") {
-      try {
-        const regionsParam = url.searchParams.get("regions") || "";
-        const isAll = url.searchParams.get("all") === "1";
-        const includeRaw = url.searchParams.get("includeRaw") === "1";
-        const maxPerPage = includeRaw ? 1e3 : 5e3;
-        const requestedLimit = parseInt(url.searchParams.get("limit") || (includeRaw ? "500" : "2000"), 10);
-        const limit = Math.min(maxPerPage, Math.max(1, isNaN(requestedLimit) ? maxPerPage : requestedLimit));
-        const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10) || 0);
-        const metaRow = includeRaw ? await env.DB.prepare("SELECT raw_json FROM customers WHERE id = '__META_HEADERS__'").first() : null;
-        let activeHeaders = DEFAULT_CALLSHEET_81_HEADERS;
-        if (metaRow && metaRow.raw_json) {
-          try {
-            activeHeaders = JSON.parse(metaRow.raw_json);
-          } catch (_) {
-          }
-        }
-        const cols = includeRaw
-          ? "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status, raw_json"
-          : "id, customer, company, amo, wh, reg, nama_sr, nik, channel, latitude, longitude, kpp_status, phone, outlet_status";
-        const conds = ["id != '__META_HEADERS__'"];
-        const params = [];
-        if (!isAll && regionsParam) {
-          const regList = regionsParam.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
-          if (regList.length > 0) {
-            const placeholders = regList.map(() => "?").join(",");
-            conds.push(`UPPER(reg) IN (${placeholders})`);
-            params.push(...regList);
-          }
-        }
-        const whereSql = conds.join(" AND ");
-        const query = `SELECT ${cols} FROM customers WHERE ${whereSql} ORDER BY id ASC LIMIT ? OFFSET ?`;
-        const { results } = await env.DB.prepare(query).bind(...params, limit, offset).all();
-        const rows = results || [];
-        const mapped = rows.map((r) => {
-          let fullRow = void 0;
-          if (includeRaw && r.raw_json) {
-            try {
-              const parsed = JSON.parse(r.raw_json);
-              fullRow = Array.isArray(parsed) && parsed.length === 80 ? [r.customer || (r.id && r.company ? `[${r.id}] ${r.company}` : r.id || ""), ...parsed] : parsed;
-            } catch (_) {
-              fullRow = [];
-            }
-          }
-          return {
-            id: r.id,
-            customer: r.customer,
-            name: r.company || r.customer || r.id,
-            company: r.company,
-            amo: r.amo,
-            wh: r.wh,
-            reg: r.reg,
-            srName: r.nama_sr,
-            srNik: r.nik,
-            category: r.channel || "Outlet",
-            channel: r.channel,
-            lat: r.latitude,
-            lng: r.longitude,
-            kppStatus: r.kpp_status,
-            phone: r.phone,
-            status: r.outlet_status || "Belum",
-            rawRow: fullRow
-          };
-        });
-        const hasMore = rows.length === limit;
-        return jsonWithCors({
-          success: true,
-          headers: activeHeaders,
-          customers: mapped,
-          offset,
-          nextOffset: offset + rows.length,
-          hasMore
-        });
-      } catch (err) {
-        return jsonWithCors({
-          success: false,
-          headers: DEFAULT_CALLSHEET_81_HEADERS,
-          customers: [],
-          hasMore: false,
-          warning: err.message
-        }, 500);
-      }
-    }
-
-    if (url.pathname === "/api/checkin" && request.method === "POST") {
-      try {
-        const body = await request.json();
-        if (env && env.DB) {
-          await env.DB.prepare(
-            "UPDATE customers SET outlet_status = 'Sukses', updated_at = ? WHERE id = ?"
-          ).bind((/* @__PURE__ */ new Date()).toISOString(), body.customerId).run();
-        }
-        return jsonWithCors({ success: true });
-      } catch (err) {
-        return jsonWithCors({ success: false, message: err.message }, 500);
-      }
-    }
-
-    if (url.pathname === "/api/customers/bulk-update" && request.method === "POST") {
-      try {
-        if (!isAuthorizedAdmin(request, env)) {
-          return jsonWithCors({ success: false, message: "Unauthorized" }, 401);
-        }
-        const body = await request.json();
-        const updates = Array.isArray(body.updates) ? body.updates : [];
-        if (updates.length === 0) {
-          return jsonWithCors({ success: false, message: "Tidak ada data yang diperbarui." }, 400);
-        }
-        const metaRow = await env.DB.prepare("SELECT raw_json FROM customers WHERE id = '__META_HEADERS__'").first();
-        const activeHeaders = metaRow && metaRow.raw_json ? JSON.parse(metaRow.raw_json) : DEFAULT_CALLSHEET_81_HEADERS;
-        const { users: orgRows } = await getAllOrgUsers(request, env);
-        const regLookup = {};
-        for (const org of orgRows || []) {
-          const rKey = String(org.region || "").trim().toUpperCase();
-          if (rKey) regLookup[rKey] = org;
-        }
-        const now = (/* @__PURE__ */ new Date()).toISOString();
-        const stmts = [];
-        for (const u of updates) {
-          const idVal = String(u.id || u.Customer || u.Id || "").trim();
-          if (!idVal) continue;
-          const regVal = u.REG !== void 0 && u.REG !== "-" ? String(u.REG).trim().toUpperCase() : null;
-          const matchedOrg = regVal ? regLookup[regVal] : null;
-          const whVal = u.WH !== void 0 && u.WH !== "-" ? String(u.WH).trim() : matchedOrg?.wh || null;
-          const amoVal = (u.Amo ?? u.AMO) !== void 0 && (u.Amo ?? u.AMO) !== "-" ? String(u.Amo ?? u.AMO).trim() : matchedOrg?.amo || null;
-          const compVal = (u.Company ?? u.COMPANY) !== void 0 && (u.Company ?? u.COMPANY) !== "-" ? String(u.Company ?? u.COMPANY).trim() : null;
-          const chVal = (u.CH ?? u.Channel ?? u.CHANNEL ?? u["CAT CH"]) !== void 0 && (u.CH ?? u.Channel ?? u.CHANNEL ?? u["CAT CH"]) !== "-" ? String(u.CH ?? u.Channel ?? u.CHANNEL ?? u["CAT CH"]).trim() : null;
-          const kppVal = (u["Kpp Status"] ?? u["KPP STATUS"]) !== void 0 && (u["Kpp Status"] ?? u["KPP STATUS"]) !== "-" ? String(u["Kpp Status"] ?? u["KPP STATUS"]).trim() : null;
-          const statusVal = (u["Outlet Status"] ?? u["OUTLET STATUS"]) !== void 0 && (u["Outlet Status"] ?? u["OUTLET STATUS"]) !== "-" ? String(u["Outlet Status"] ?? u["OUTLET STATUS"]).trim() : null;
-          const srNameVal = (u["Nama SR"] ?? u["NAMA SR"]) !== void 0 && (u["Nama SR"] ?? u["NAMA SR"]) !== "-" ? String(u["Nama SR"] ?? u["NAMA SR"]).trim() : matchedOrg?.name_sr || null;
-          const nikVal = (u.Nik ?? u.NIK) !== void 0 && (u.Nik ?? u.NIK) !== "-" ? String(u.Nik ?? u.NIK).trim() : matchedOrg?.nik || null;
-          const leaderVal = (u.Leader ?? u.LEADER) !== void 0 && (u.Leader ?? u.LEADER) !== "-" ? String(u.Leader ?? u.LEADER).trim() : matchedOrg?.leader || null;
-          const phoneVal = (u.Phone ?? u.PHONE) !== void 0 && (u.Phone ?? u.PHONE) !== "-" ? String(u.Phone ?? u.PHONE).trim() : null;
-          const rawLat = u.Latitude ?? u.LAT;
-          const rawLng = u.Longitude ?? u.LONG;
-          const latVal = rawLat !== void 0 && rawLat !== "" && rawLat !== "-" && !isNaN(Number(rawLat)) ? Number(rawLat) : null;
-          const lngVal = rawLng !== void 0 && rawLng !== "" && rawLng !== "-" && !isNaN(Number(rawLng)) ? Number(rawLng) : null;
-          const ordered81Values = activeHeaders.map((h) => u[h] !== void 0 && u[h] !== null ? String(u[h]) : "");
-          const rawJsonStr = ordered81Values.length >= 80 ? JSON.stringify(ordered81Values) : null;
-          stmts.push(
-            env.DB.prepare(`
-              UPDATE customers
-              SET reg = COALESCE(?, reg),
-                  wh = COALESCE(?, wh),
-                  amo = COALESCE(?, amo),
-                  company = COALESCE(?, company),
-                  channel = COALESCE(?, channel),
-                  kpp_status = COALESCE(?, kpp_status),
-                  outlet_status = COALESCE(?, outlet_status),
-                  nama_sr = COALESCE(?, nama_sr),
-                  nik = COALESCE(?, nik),
-                  leader = COALESCE(?, leader),
-                  phone = COALESCE(?, phone),
-                  latitude = COALESCE(?, latitude),
-                  longitude = COALESCE(?, longitude),
-                  raw_json = COALESCE(?, raw_json),
-                  updated_at = ?
-              WHERE id = ? OR customer = ?
-            `).bind(
-              regVal, whVal, amoVal, compVal, chVal, kppVal, statusVal,
-              srNameVal, nikVal, leaderVal, phoneVal, latVal, lngVal,
-              rawJsonStr, now, idVal, idVal
-            )
-          );
-        }
-        if (stmts.length > 0) {
-          await env.DB.batch(stmts);
-        }
-        return jsonWithCors({ success: true, updated: stmts.length });
-      } catch (err) {
-        return jsonWithCors({ success: false, message: err.message }, 500);
-      }
-    }
-
-    // =========================================================================
     // SALES DETAIL API
     // =========================================================================
     const isSyncSalesDetailApi = cleanPath === "/api/sync/sales_detail" || cleanPath === "/api/sync/sales-detail";
@@ -1506,7 +1465,6 @@ var worker_default = {
       }
     }
 
-    // GET /api/sales_detail/bio_summary — SUMIFS total BIO per Prod. Code & Year (2025, 2026, 2027)
     if (isSalesDetailBioSummaryApi && request.method === "GET") {
       try {
         await ensureProductsTable(env);
@@ -1988,7 +1946,6 @@ var worker_default = {
           `).all()
         ]);
 
-        // 1. Peta Last Week Update (MAX week) & Open Stock dari Week terbaru di Dep. Stock Weekly
         const weeklyMap = new Map();
         for (const w of wkRes.results || []) {
           const key = `${normKey(w.wh)}||${normKey(w.program_name)}||${normKey(w.gimmick_name)}`;
@@ -2012,7 +1969,6 @@ var worker_default = {
           }
         }
 
-        // 2. Peta Realization Total (SUMIFS Qty Gimmick / PK dari Program Detail View)
         const realMap = new Map();
         for (const p of pdRes.results || []) {
           const key = `${normKey(p.wh)}||${normKey(p.program)}||${normKey(p.reward)}`;
@@ -2028,7 +1984,6 @@ var worker_default = {
           }
         }
 
-        // 3. Hitung 8 kolom virtual secara real-time untuk setiap baris Stock Reservation
         const rows = (srRes.results || []).map((s) => {
           const key = `${normKey(s.wh)}||${normKey(s.program_name)}||${normKey(s.gimmick_name)}`;
           const wkInfo = weeklyMap.get(key);
@@ -2245,7 +2200,6 @@ var worker_default = {
           ).all()
         ]);
 
-        // 1. Peta SUMIFS Request & Return dari Dep. Stock Daily (Wh + Week + Program + Gimmick)
         const dailyReqMap = new Map();
         const dailyRetMap = new Map();
         for (const d of dRes.results || []) {
@@ -2257,7 +2211,6 @@ var worker_default = {
           if (retVal !== 0) dailyRetMap.set(key, (dailyRetMap.get(key) || 0) + retVal);
         }
 
-        // 2. Peta SUMIFS Qty Gimmick / PK dari Program Detail View (Wh + ISO Week dari Tanggal + Program + Gimmick)
         const pdRealMap = new Map();
         for (const p of pRes.results || []) {
           const wk = getIsoWeekFromDate(p.tanggal);
@@ -2273,7 +2226,6 @@ var worker_default = {
           if (qty !== 0) pdRealMap.set(key, (pdRealMap.get(key) || 0) + qty);
         }
 
-        // 3. Hitung 9 kolom virtual secara real-time
         const rows = (wRes.results || []).map((w) => {
           const wk = String(Number(String(w.week || "").trim()) || "");
           const key = `${normKey(w.wh)}||${wk}||${normKey(w.program_name)}||${normKey(w.gimmick_name)}`;

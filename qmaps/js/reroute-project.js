@@ -173,9 +173,9 @@
 
   async function loadExistingGisScripts() {
     const scripts = [
-      'js/gis-spatial-table.js?v=202612271540',
-      'js/spatial-gis.js?v=202612271540',
-      'js/gis-ai-cluster.js?v=202612271540'
+      'js/gis-spatial-table.js?v=202612271542',
+      'js/spatial-gis.js?v=202612271542',
+      'js/gis-ai-cluster.js?v=202612271542'
     ];
     for (const src of scripts) {
       if (typeof window.loadExternalScriptOnce === 'function') {

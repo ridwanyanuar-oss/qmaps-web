@@ -90,7 +90,7 @@
       }
       const s = document.createElement('script');
       s.id = id;
-      s.src = `${BASE_JS_DIR}${fileName}?v=202612271346`;
+      s.src = `${BASE_JS_DIR}${fileName}?v=202612271408`;
       s.onload = () => resolve(true);
       s.onerror = () => resolve(false);
       document.head.appendChild(s);

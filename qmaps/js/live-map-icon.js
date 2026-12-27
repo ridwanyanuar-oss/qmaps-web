@@ -1,7 +1,8 @@
 // =========================================================================
-// QMAPS MODULE: 3D ICONS, ROBLOX R6/R15 AVATAR, COLLISION & SKY DOME
+// QMAPS MODULE: 3D ICONS, ROBLOX R6/R15 AVATAR, CONTROLLER & 3D BUILDINGS
 // File: qmaps/js/live-map-icon.js
 // Berisi: Icon Kendaraan 3D, Pintu Mobil, Avatar Roblox 4 Arah + Climb/Jump,
+//         Controller Jalan 360° (Ikuti Kursor / WASD), Ghost Menu Transparan,
 //         Security/Staf WH, Gedung 3D WH + Parkir, Toko 3D + Plang KPP,
 //         Occlusion, Collision Gedung, dan Sky Overlay (Sunset/Malam)
 // =========================================================================
@@ -19,6 +20,8 @@
   const WH_HALF_H = 0.00012;
   window.QMAPS_WH_HALF_W = WH_HALF_W;
   window.QMAPS_WH_HALF_H = WH_HALF_H;
+
+  const getAppState = () => window.state || (typeof state !== 'undefined' ? state : {});
 
   // =======================================================================
   // 1. CSS ANIMASI SKALA ZOOM, ROBLOX WALK/JUMP/CLIMB & LANGIT DINAMIS
@@ -69,7 +72,6 @@
     const style = document.createElement('style');
     style.id = 'qmaps-walk-style';
     style.textContent = `
-      /* Rig kaku ala Roblox R6/R15 (tanpa interpolasi karet) */
       @keyframes qmapsR6LegL { 0%, 49% { transform: rotate(-26deg); } 50%, 100% { transform: rotate(26deg); } }
       @keyframes qmapsR6LegR { 0%, 49% { transform: rotate(26deg); } 50%, 100% { transform: rotate(-26deg); } }
       @keyframes qmapsR6TorsoBob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-1.8px); } }
@@ -83,26 +85,22 @@
       }
       .qmaps-car-door-open .qmaps-car-door-left { transform: rotate(-58deg); }
 
-      /* Jalan kaku pendulum */
       .qmaps-player-walking .qmaps-p-torso { animation: qmapsR6TorsoBob 0.34s steps(2, end) infinite; }
       .qmaps-player-walking .qmaps-p-leg-l { animation: qmapsR6LegL 0.34s linear infinite; transform-origin: 20px 33px; }
       .qmaps-player-walking .qmaps-p-leg-r { animation: qmapsR6LegR 0.34s linear infinite; transform-origin: 28px 33px; }
       .qmaps-player-walking .qmaps-p-arm-l { animation: qmapsR6LegR 0.34s linear infinite; transform-origin: 12px 19px; }
       .qmaps-player-walking .qmaps-p-arm-r { animation: qmapsR6LegL 0.34s linear infinite; transform-origin: 36px 19px; }
 
-      /* Lompat */
       .qmaps-player-jumping .qmaps-p-arm-l { transform: rotate(-140deg); transform-origin: 12px 19px; }
       .qmaps-player-jumping .qmaps-p-arm-r { transform: rotate(140deg); transform-origin: 36px 19px; }
       .qmaps-player-jumping .qmaps-p-leg-l { transform: rotate(-14deg); transform-origin: 20px 33px; }
       .qmaps-player-jumping .qmaps-p-leg-r { transform: rotate(18deg); transform-origin: 28px 33px; }
 
-      /* Memanjat / merangkak dinding */
       .qmaps-player-climbing .qmaps-p-arm-l { animation: qmapsR6ClimbL 0.32s linear infinite; transform-origin: 12px 19px; }
       .qmaps-player-climbing .qmaps-p-arm-r { animation: qmapsR6ClimbR 0.32s linear infinite; transform-origin: 36px 19px; }
       .qmaps-player-climbing .qmaps-p-leg-l { animation: qmapsR6LegL 0.32s linear infinite; transform-origin: 20px 33px; }
       .qmaps-player-climbing .qmaps-p-leg-r { animation: qmapsR6LegR 0.32s linear infinite; transform-origin: 28px 33px; }
 
-      /* Popup transparan mengambang tanpa rect/box */
       .qmaps-ghost-menu {
         position: absolute;
         left: 50%;
@@ -132,17 +130,11 @@
         letter-spacing: 0.4px;
         transition: transform 0.12s ease, color 0.12s ease;
       }
-      .qmaps-ghost-btn:hover {
-        color: #38BDF8;
-        transform: scale(1.09);
-      }
+      .qmaps-ghost-btn:hover { color: #38BDF8; transform: scale(1.09); }
 
-      /* Sky overlay untuk sunset / malam saat mendongak ke atas */
       #qmapsSkyDome {
         position: absolute;
-        left: 0;
-        right: 0;
-        top: 0;
+        left: 0; right: 0; top: 0;
         height: 46%;
         pointer-events: none;
         z-index: 6;
@@ -150,9 +142,7 @@
         transition: opacity 0.2s linear;
         overflow: hidden;
       }
-      .qmaps-sky-cloud {
-        animation: qmapsCloudDrift 14s ease-in-out infinite alternate;
-      }
+      .qmaps-sky-cloud { animation: qmapsCloudDrift 14s ease-in-out infinite alternate; }
     `;
     document.head.appendChild(style);
   };
@@ -170,61 +160,31 @@
       dome = document.createElement('div');
       dome.id = 'qmapsSkyDome';
       dome.innerHTML = isNight
-        ? `
-          <svg viewBox="0 0 800 220" preserveAspectRatio="xMidYMin slice" style="width:100%;height:100%;display:block;">
-            <defs>
-              <linearGradient id="qmNightSky" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#020617" stop-opacity="0.98"/>
-                <stop offset="58%" stop-color="#0F172A" stop-opacity="0.82"/>
-                <stop offset="100%" stop-color="#1E293B" stop-opacity="0"/>
-              </linearGradient>
-            </defs>
+        ? `<svg viewBox="0 0 800 220" preserveAspectRatio="xMidYMin slice" style="width:100%;height:100%;display:block;">
+            <defs><linearGradient id="qmNightSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#020617" stop-opacity="0.98"/><stop offset="58%" stop-color="#0F172A" stop-opacity="0.82"/><stop offset="100%" stop-color="#1E293B" stop-opacity="0"/></linearGradient></defs>
             <rect width="800" height="220" fill="url(#qmNightSky)"/>
-            <circle cx="120" cy="36" r="1.6" fill="#fff" opacity="0.9"/>
-            <circle cx="240" cy="54" r="1.2" fill="#E0F2FE" opacity="0.85"/>
-            <circle cx="380" cy="24" r="1.8" fill="#fff" opacity="0.95"/>
-            <circle cx="510" cy="48" r="1.4" fill="#FEF9C3" opacity="0.85"/>
-            <circle cx="670" cy="30" r="1.6" fill="#fff" opacity="0.9"/>
-            <circle cx="610" cy="68" r="24" fill="#FEF9C3" opacity="0.92"/>
-            <circle cx="622" cy="62" r="20" fill="#0B132B"/>
-          </svg>
-        `
-        : `
-          <svg viewBox="0 0 800 220" preserveAspectRatio="xMidYMin slice" style="width:100%;height:100%;display:block;">
+            <circle cx="120" cy="36" r="1.6" fill="#fff" opacity="0.9"/><circle cx="240" cy="54" r="1.2" fill="#E0F2FE" opacity="0.85"/>
+            <circle cx="380" cy="24" r="1.8" fill="#fff" opacity="0.95"/><circle cx="510" cy="48" r="1.4" fill="#FEF9C3" opacity="0.85"/>
+            <circle cx="670" cy="30" r="1.6" fill="#fff" opacity="0.9"/><circle cx="610" cy="68" r="24" fill="#FEF9C3" opacity="0.92"/><circle cx="622" cy="62" r="20" fill="#0B132B"/>
+          </svg>`
+        : `<svg viewBox="0 0 800 220" preserveAspectRatio="xMidYMin slice" style="width:100%;height:100%;display:block;">
             <defs>
-              <linearGradient id="qmSunsetSky" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#1E3A8A" stop-opacity="0.88"/>
-                <stop offset="42%" stop-color="#F97316" stop-opacity="0.72"/>
-                <stop offset="76%" stop-color="#FDE047" stop-opacity="0.45"/>
-                <stop offset="100%" stop-color="#FEF3C7" stop-opacity="0"/>
-              </linearGradient>
-              <radialGradient id="qmSunGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#FFFFFF"/>
-                <stop offset="45%" stop-color="#FEF08A"/>
-                <stop offset="100%" stop-color="#F97316" stop-opacity="0"/>
-              </radialGradient>
+              <linearGradient id="qmSunsetSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1E3A8A" stop-opacity="0.88"/><stop offset="42%" stop-color="#F97316" stop-opacity="0.72"/><stop offset="76%" stop-color="#FDE047" stop-opacity="0.45"/><stop offset="100%" stop-color="#FEF3C7" stop-opacity="0"/></linearGradient>
+              <radialGradient id="qmSunGlow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="45%" stop-color="#FEF08A"/><stop offset="100%" stop-color="#F97316" stop-opacity="0"/></radialGradient>
             </defs>
             <rect width="800" height="220" fill="url(#qmSunsetSky)"/>
-            <circle cx="400" cy="112" r="64" fill="url(#qmSunGlow)"/>
-            <circle cx="400" cy="112" r="24" fill="#FEF9C3" opacity="0.95"/>
-            <g class="qmaps-sky-cloud" opacity="0.78">
-              <ellipse cx="190" cy="76" rx="58" ry="16" fill="#FED7AA"/>
-              <ellipse cx="228" cy="68" rx="34" ry="14" fill="#FFEDD5"/>
-              <ellipse cx="590" cy="84" rx="64" ry="18" fill="#FED7AA"/>
-              <ellipse cx="628" cy="76" rx="36" ry="14" fill="#FFF7ED"/>
-            </g>
-          </svg>
-        `;
+            <circle cx="400" cy="112" r="64" fill="url(#qmSunGlow)"/><circle cx="400" cy="112" r="24" fill="#FEF9C3" opacity="0.95"/>
+            <g class="qmaps-sky-cloud" opacity="0.78"><ellipse cx="190" cy="76" rx="58" ry="16" fill="#FED7AA"/><ellipse cx="228" cy="68" rx="34" ry="14" fill="#FFEDD5"/><ellipse cx="590" cy="84" rx="64" ry="18" fill="#FED7AA"/><ellipse cx="628" cy="76" rx="36" ry="14" fill="#FFF7ED"/></g>
+          </svg>`;
       mapContainer.appendChild(dome);
     }
 
-    // Semakin mendongak (pitch > 68), langit makin jelas terlihat
     const op = Math.max(0, Math.min(1, (pitchDeg - 66) / 14));
     dome.style.opacity = op.toFixed(2);
   };
 
   // =======================================================================
-  // 3. HITUNG ARAH AVATAR (BACK / FRONT / LEFT / RIGHT) & SVG REALISTIS R6/R15
+  // 3. HITUNG ARAH AVATAR (BACK / FRONT / LEFT / RIGHT) & SVG R6/R15
   // =======================================================================
   window.getRelativeAvatarView = function (avatarHeadingDeg, cameraBearingDeg) {
     const rel = (((Number(avatarHeadingDeg) || 0) - (Number(cameraBearingDeg) || 0)) % 360 + 360) % 360;
@@ -322,11 +282,8 @@
               <path d="M0 0 L4 4 M4 0 L0 4" stroke="#0369A1" stroke-width="0.6" opacity="0.65"/>
             </pattern>
           </defs>
-          <!-- Contact Shadow -->
           <ellipse cx="24" cy="52" rx="${(11 * shadowScale).toFixed(1)}" ry="${(3.6 * shadowScale).toFixed(1)}" fill="#020617" opacity="${shadowOp.toFixed(2)}"/>
-          <g transform="${bodyTransform}">
-            ${bodyParts}
-          </g>
+          <g transform="${bodyTransform}">${bodyParts}</g>
         </svg>
       </div>
     `;
@@ -378,7 +335,309 @@
   };
 
   // =======================================================================
-  // 5. SVG PINTU MOBIL, KRU ROBLOX & KENDARAAN 3D
+  // 5. GHOST MENU TRANSPARAN & CONTROLLER AVATAR ROBLOX (PINDAH KE SINI)
+  // =======================================================================
+  let activeGhostMenuEl = null;
+
+  const walkState = {
+    active: false,
+    returningToCar: false,
+    followCursor: false,
+    carLat: null, carLng: null,
+    lat: null, lng: null,
+    heading: 0,
+    camBearing: 0,
+    camPitch: 64,
+    lookPitch: 0,
+    jumpHeight: 0,
+    jumpVel: 0,
+    isClimbing: false,
+    isWalking: false,
+    targetLng: null, targetLat: null,
+    lastPointerX: null, lastPointerY: null,
+    lastSpriteKey: '',
+    keys: {},
+    rafId: null, lastTs: 0,
+    playerMarker: null, playerEl: null,
+    eventsBound: false
+  };
+
+  window.__isQmapsWalkActive = () => walkState.active;
+
+  const shortestAngleDelta = (a, b) => ((b - a + 540) % 360) - 180;
+
+  window.closeQmapsGhostMenu = function () {
+    if (activeGhostMenuEl) {
+      activeGhostMenuEl.remove();
+      activeGhostMenuEl = null;
+    }
+  };
+
+  window.showQmapsGhostMenu = function (anchorEl, items) {
+    window.closeQmapsGhostMenu();
+    if (!anchorEl) return;
+    window.ensureQmapsWalkStyles();
+    const menu = document.createElement('div');
+    menu.className = 'qmaps-ghost-menu';
+    items.forEach(it => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'qmaps-ghost-btn';
+      b.textContent = it.label;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.closeQmapsGhostMenu();
+        it.onClick?.();
+      });
+      menu.appendChild(b);
+    });
+    anchorEl.style.position = 'relative';
+    anchorEl.appendChild(menu);
+    activeGhostMenuEl = menu;
+  };
+
+  window.setParkedVehicleDoorState = function (isOpen) {
+    const ref = window.__getQmapsVehicleRef?.();
+    if (!ref || !ref.el || !window.getParkedCarWithDoorSvg) return;
+    const st = getAppState();
+    const pos = String(st.currentUser?.position || '').trim().toUpperCase();
+    const isStandardSr = pos === 'SR-WS' || pos === 'SR-RT' || pos === 'SR-MO';
+    ref.el.innerHTML = `<div class="qmaps-veh-node-dot" style="display:none;width:11px;height:11px;border-radius:999px;background:#EF4444;border:2px solid #fff;"></div><div class="qmaps-veh-svg-wrap qmaps-zoom-scalable" style="display:flex;flex-direction:column;align-items:center;"><div class="qmaps-veh-label" style="margin-bottom:2px;font-size:9px;font-weight:900;color:#fff;text-shadow:0 1px 4px #000;white-space:nowrap;">${st.currentUser?.name || st.currentUser?.region || 'REG'}</div><div>${window.getParkedCarWithDoorSvg(50, 58, isOpen, !isStandardSr)}</div></div>`;
+    window.__refreshQmapsOcclusion?.();
+  };
+
+  window.refreshWalkAvatarSprite = function (force = false) {
+    const glMap = window.gojekMap;
+    if (!walkState.playerEl || typeof window.getPlayerRobloxSvg !== 'function') return;
+    const dir = window.getRelativeAvatarView(walkState.heading, glMap ? glMap.getBearing() : walkState.camBearing);
+    const key = `${dir}_${walkState.isWalking ? 1 : 0}_${walkState.isClimbing ? 1 : 0}_${walkState.followCursor ? 1 : 0}_${Math.round(walkState.jumpHeight)}_${Math.round(walkState.lookPitch)}`;
+    if (!force && walkState.lastSpriteKey === key) return;
+    walkState.lastSpriteKey = key;
+    const st = getAppState();
+    const existingMenu = walkState.playerEl.querySelector('.qmaps-ghost-menu');
+    walkState.playerEl.innerHTML = window.getPlayerRobloxSvg(38, 48, st.currentUser?.name || 'SAYA', dir, {
+      lookPitch: walkState.lookPitch,
+      jumpHeight: walkState.jumpHeight,
+      isClimbing: walkState.isClimbing,
+      isWalking: walkState.isWalking,
+      isFollowing: walkState.followCursor
+    });
+    if (existingMenu) walkState.playerEl.appendChild(existingMenu);
+  };
+
+  window.triggerAvatarJump = function () {
+    if (!walkState.active) return;
+    if (walkState.jumpHeight <= 0.5) walkState.jumpVel = 52;
+  };
+
+  window.commandWalkBackToCar = function () {
+    if (!walkState.active) return;
+    const ref = window.__getQmapsVehicleRef?.();
+    const carLL = ref?.marker ? ref.marker.getLngLat() : { lng: walkState.carLng, lat: walkState.carLat };
+    walkState.returningToCar = true;
+    walkState.followCursor = false;
+    walkState.targetLng = carLL.lng - 0.000045;
+    walkState.targetLat = carLL.lat;
+    window.closeQmapsGhostMenu();
+  };
+
+  function bindWalkEvents() {
+    const glMap = window.gojekMap;
+    if (walkState.eventsBound || !glMap) return;
+    walkState.eventsBound = true;
+    const container = glMap.getCanvasContainer();
+
+    container.addEventListener('dblclick', (e) => {
+      if (!walkState.active) return;
+      e.preventDefault();
+      window.triggerAvatarJump();
+    });
+
+    container.addEventListener('pointermove', (e) => {
+      if (!walkState.active || !window.gojekMap) return;
+      if (walkState.lastPointerX === null) {
+        walkState.lastPointerX = e.clientX;
+        walkState.lastPointerY = e.clientY;
+        return;
+      }
+      const dxPx = e.clientX - walkState.lastPointerX;
+      const dyPx = e.clientY - walkState.lastPointerY;
+      walkState.lastPointerX = e.clientX;
+      walkState.lastPointerY = e.clientY;
+
+      if (walkState.followCursor && !walkState.returningToCar) {
+        const rect = container.getBoundingClientRect();
+        const ll = window.gojekMap.unproject([e.clientX - rect.left, e.clientY - rect.top]);
+        walkState.targetLng = ll.lng;
+        walkState.targetLat = ll.lat;
+        walkState.camBearing = (walkState.camBearing + dxPx * 0.14 + 360) % 360;
+        walkState.camPitch = Math.max(46, Math.min(82, walkState.camPitch - dyPx * 0.18));
+        walkState.lookPitch = Math.max(-22, Math.min(28, walkState.lookPitch - dyPx * 0.25));
+      } else if (e.buttons === 1) {
+        walkState.camBearing = (walkState.camBearing + dxPx * 0.14 + 360) % 360;
+        walkState.camPitch = Math.max(46, Math.min(82, walkState.camPitch - dyPx * 0.18));
+        walkState.lookPitch = Math.max(-22, Math.min(28, walkState.lookPitch - dyPx * 0.25));
+      }
+    });
+  }
+
+  function startWalkLoop() {
+    if (walkState.rafId) return;
+    walkState.lastTs = performance.now();
+
+    const tick = (now) => {
+      const glMap = window.gojekMap;
+      if (!walkState.active || !glMap) { walkState.rafId = null; return; }
+      const dt = Math.min(0.08, (now - walkState.lastTs) / 1000);
+      walkState.lastTs = now;
+
+      let moving = false;
+      let nextLng = walkState.lng, nextLat = walkState.lat;
+
+      if (walkState.jumpHeight > 0 || walkState.jumpVel > 0) {
+        walkState.jumpHeight += walkState.jumpVel * dt;
+        walkState.jumpVel -= 145 * dt;
+        if (walkState.jumpHeight <= 0) { walkState.jumpHeight = 0; walkState.jumpVel = 0; }
+      }
+
+      if ((walkState.returningToCar || walkState.followCursor) && walkState.targetLng !== null && walkState.targetLat !== null) {
+        const dx = walkState.targetLng - walkState.lng;
+        const dy = walkState.targetLat - walkState.lat;
+        const distDeg = Math.hypot(dx, dy);
+
+        if (distDeg > 0.000018) {
+          moving = true;
+          const desiredH = typeof window.calcBearingDegrees === 'function'
+            ? window.calcBearingDegrees(walkState.lat, walkState.lng, walkState.targetLat, walkState.targetLng)
+            : (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+          walkState.heading = (walkState.heading + shortestAngleDelta(walkState.heading, desiredH) * Math.min(1, dt * 6.5) + 360) % 360;
+          const speedDeg = walkState.returningToCar ? 0.00024 : 0.00018;
+          const step = Math.min(distDeg, speedDeg * dt);
+          nextLng = walkState.lng + (dx / distDeg) * step;
+          nextLat = walkState.lat + (dy / distDeg) * step;
+          walkState.camBearing = (walkState.camBearing + shortestAngleDelta(walkState.camBearing, walkState.heading) * Math.min(1, dt * 2.2) + 360) % 360;
+        } else if (walkState.returningToCar) {
+          window.toggleWalkMode(false);
+          return;
+        }
+      }
+
+      const k = walkState.keys;
+      const fwd = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+      const str = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+      if (Math.hypot(fwd, str) > 0.1 && !walkState.returningToCar) {
+        moving = true;
+        const rad = (walkState.camBearing * Math.PI) / 180, spd = 0.00017 * dt;
+        const dLng = (Math.sin(rad) * fwd + Math.cos(rad) * str) * spd;
+        const dLat = (Math.cos(rad) * fwd - Math.sin(rad) * str) * spd;
+        nextLng += dLng; nextLat += dLat;
+        walkState.heading = (Math.atan2(dLng, dLat) * 180 / Math.PI + 360) % 360;
+      }
+
+      const col = window.checkBuildingCollision(nextLng, nextLat);
+      if (col.hit) {
+        walkState.isClimbing = true;
+        walkState.jumpHeight = Math.min(18, walkState.jumpHeight + 28 * dt);
+      } else {
+        walkState.isClimbing = false;
+        walkState.lng = nextLng;
+        walkState.lat = nextLat;
+      }
+
+      walkState.isWalking = moving;
+      if (walkState.playerMarker) walkState.playerMarker.setLngLat([walkState.lng, walkState.lat]);
+
+      glMap.jumpTo({
+        center: [walkState.lng, walkState.lat],
+        bearing: walkState.camBearing,
+        pitch: walkState.camPitch,
+        zoom: 19.0
+      });
+
+      window.updateQmapsSkyDome(document.getElementById('mapContainerBox'), walkState.camPitch);
+      window.refreshWalkAvatarSprite(false);
+      window.__refreshQmapsOcclusion?.();
+
+      walkState.rafId = requestAnimationFrame(tick);
+    };
+    walkState.rafId = requestAnimationFrame(tick);
+  }
+
+  window.toggleWalkMode = function (forceState) {
+    const glMap = window.gojekMap;
+    if (!glMap) return;
+    window.ensureQmapsWalkStyles();
+    bindWalkEvents();
+    const st = getAppState();
+    const next = typeof forceState === 'boolean' ? forceState : !walkState.active;
+
+    if (next) {
+      if (window.__QMAPS_HELI_STATE__?.active) window.toggleHelicopterPilotMode?.(false);
+      const ref = window.__getQmapsVehicleRef?.();
+      const carLL = ref?.marker ? ref.marker.getLngLat() : { lng: st.lng || 114.672451, lat: st.lat || -3.410722 };
+      walkState.carLat = carLL.lat; walkState.carLng = carLL.lng;
+      walkState.lat = carLL.lat; walkState.lng = carLL.lng - 0.000055;
+      walkState.heading = glMap.getBearing() || 0;
+      walkState.camBearing = walkState.heading;
+      walkState.camPitch = 64;
+      walkState.lookPitch = 0;
+      walkState.jumpHeight = 0; walkState.jumpVel = 0;
+      walkState.isClimbing = false; walkState.isWalking = false;
+      walkState.returningToCar = false; walkState.followCursor = false;
+      walkState.targetLng = null; walkState.targetLat = null;
+      walkState.lastPointerX = null; walkState.lastPointerY = null;
+      walkState.active = true;
+      window.__setQmapsFollowDeviceMode?.(false);
+
+      window.setParkedVehicleDoorState(true);
+
+      if (!walkState.playerEl) {
+        walkState.playerEl = document.createElement('div');
+        walkState.playerEl.style.cssText = 'cursor:pointer;';
+        walkState.playerEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          window.showQmapsGhostMenu(walkState.playerEl, [
+            { label: walkState.followCursor ? '⏸ Berhenti Ikuti' : '🎯 Ikuti Kursor', onClick: () => { walkState.followCursor = !walkState.followCursor; if (!walkState.followCursor) { walkState.targetLng = null; walkState.targetLat = null; } window.refreshWalkAvatarSprite(true); } },
+            { label: '🦘 Lompat', onClick: () => window.triggerAvatarJump() },
+            { label: '🚗 Masuk Mobil', onClick: () => window.commandWalkBackToCar() }
+          ]);
+        });
+        walkState.playerEl.addEventListener('dblclick', (e) => { e.stopPropagation(); window.triggerAvatarJump(); });
+      }
+      window.refreshWalkAvatarSprite(true);
+
+      if (!walkState.playerMarker) {
+        walkState.playerMarker = new window.maplibregl.Marker({ element: walkState.playerEl, anchor: 'bottom' }).setLngLat([walkState.lng, walkState.lat]).addTo(glMap);
+      } else {
+        walkState.playerMarker.setLngLat([walkState.lng, walkState.lat]);
+      }
+      startWalkLoop();
+    } else {
+      walkState.active = false;
+      walkState.followCursor = false;
+      walkState.returningToCar = false;
+      walkState.targetLng = null; walkState.targetLat = null;
+      walkState.isClimbing = false; walkState.isWalking = false;
+      walkState.keys = {};
+      window.closeQmapsGhostMenu();
+      if (walkState.rafId) { cancelAnimationFrame(walkState.rafId); walkState.rafId = null; }
+      if (walkState.playerMarker) { walkState.playerMarker.remove(); walkState.playerMarker = null; }
+      window.setParkedVehicleDoorState(false);
+      window.updateQmapsSkyDome(document.getElementById('mapContainerBox'), 0);
+      window.__setQmapsFollowDeviceMode?.(true);
+      glMap.easeTo({ center: [walkState.carLng || st.lng, walkState.carLat || st.lat], zoom: 17.5, pitch: 60, duration: 600 });
+    }
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if (!walkState.active) return;
+    walkState.keys[e.code] = true;
+    if (e.code === 'Space') window.triggerAvatarJump();
+  });
+  window.addEventListener('keyup', (e) => { if (walkState.active) walkState.keys[e.code] = false; });
+
+  // =======================================================================
+  // 6. SVG PINTU MOBIL, KRU ROBLOX & KENDARAAN 3D
   // =======================================================================
   window.getParkedCarWithDoorSvg = function (w = 50, h = 58, isDoorOpen = false, isPolice = true) {
     const bodyColor = isPolice ? '#1E293B' : '#F1F5F9';
@@ -415,7 +674,7 @@
   window.getRedVan3DSvg = (w = 36, h = 42) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;" xmlns="http://www.w3.org/2000/svg"><path d="M22 52 Q24 22 36 18 L74 18 Q86 22 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z" fill="#DC2626" stroke="#7F1D1D" stroke-width="2"/><text x="55" y="72" text-anchor="middle" fill="#FEE2E2" font-family="system-ui,sans-serif" font-weight="900" font-size="14">OFF</text></svg>`;
 
   // =======================================================================
-  // 6. GEOMETRI, BADGE KPP, PARKIR AMAN & GEOJSON GEDUNG 3D
+  // 7. GEOMETRI, BADGE KPP, PARKIR AMAN & GEOJSON GEDUNG 3D
   // =======================================================================
   window.qmapsRectPoly = (lng, lat, halfW, halfH) => [[[lng - halfW, lat - halfH], [lng + halfW, lat - halfH], [lng + halfW, lat + halfH], [lng - halfW, lat + halfH], [lng - halfW, lat - halfH]]];
 

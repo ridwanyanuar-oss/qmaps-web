@@ -1,6 +1,6 @@
 // =========================================================================
 // QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS),
-//               AUTO-AVOID ROAD/WATER & ASTEROID SIGNAL
+//               FAST AUTO-AVOID ROAD/WATER, SECURITY PATROL & ASTEROID
 // File: qmaps/js/live-map-icon.js
 // =========================================================================
 (function () {
@@ -267,7 +267,20 @@
 
   window.getPoliceCar3DSvg = (w = 48, h = 56) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible"><ellipse cx="55" cy="64" rx="28" ry="48" fill="#020617" opacity=".38"/><rect x="24" y="26" width="8" height="18" rx="3" fill="#020617"/><rect x="78" y="26" width="8" height="18" rx="3" fill="#020617"/><rect x="24" y="76" width="8" height="18" rx="3" fill="#020617"/><rect x="78" y="76" width="8" height="18" rx="3" fill="#020617"/><rect x="29" y="14" width="52" height="92" rx="14" fill="#1E293B" stroke="#0F172A" stroke-width="2.5"/><rect x="33" y="18" width="44" height="22" rx="9" fill="#F8FAFC"/><rect x="33" y="84" width="44" height="18" rx="8" fill="#F8FAFC"/><rect x="34" y="36" width="42" height="15" rx="4" fill="#0284C7"/><rect x="36" y="72" width="38" height="12" rx="4" fill="#0369A1"/><rect x="35" y="49" width="40" height="25" rx="5" fill="#F8FAFC"/><rect x="37" y="57" width="36" height="8" rx="3.5" fill="#0F172A"/><rect x="39" y="58.5" width="14" height="5" rx="2" fill="#EF4444"/><rect x="57" y="58.5" width="14" height="5" rx="2" fill="#2563EB"/><text x="55" y="96" text-anchor="middle" fill="#0F172A" font-family="system-ui" font-weight="900" font-size="8.5">POLICE</text></svg>`;
   window.getGoCarVan3DSvg = (w = 50, h = 58) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible"><ellipse cx="55" cy="64" rx="29" ry="49" fill="#020617" opacity=".35"/><rect x="28" y="13" width="54" height="94" rx="12" fill="#F1F5F9" stroke="#64748B" stroke-width="2.2"/><rect x="33" y="26" width="44" height="15" rx="4" fill="#0284C7"/><rect x="34" y="46" width="42" height="52" rx="6" fill="#fff"/><text x="55" y="76" text-anchor="middle" fill="#0369A1" font-family="system-ui" font-weight="900" font-size="11">ESSE</text></svg>`;
-  window.getWhPlazaCrewSvg = () => `<svg viewBox="0 0 84 48" width="76" height="44" style="width:76px;height:44px;display:block;overflow:visible"><g class="qmaps-staff-walk"><ellipse cx="16" cy="43" rx="5.5" ry="2" fill="#020617" opacity=".32"/><rect x="12.5" y="33" width="3.2" height="9" fill="#334155"/><rect x="16.3" y="33" width="3.2" height="9" fill="#334155"/><rect x="11" y="22.5" width="10" height="10.8" rx="1.1" fill="#0284C7"/><rect x="12.4" y="14.5" width="7.2" height="7.2" rx="1.1" fill="#FDE68A"/></g><rect x="60" y="21" width="17" height="23" rx="1.4" fill="#1E293B"/><rect x="63" y="24" width="11" height="8.5" rx=".7" fill="#FEF08A"/><rect x="57" y="18.5" width="23" height="3.5" rx=".7" fill="#0284C7"/><g class="qmaps-security-patrol"><ellipse cx="40" cy="43.5" rx="7.2" ry="2.4" fill="#020617" opacity=".38"/><rect x="35" y="33" width="4.2" height="10" fill="#0F172A"/><rect x="40.8" y="33" width="4.2" height="10" fill="#0F172A"/><rect x="33.5" y="21" width="13" height="12.2" rx="1.3" fill="#1E3A8A"/><rect x="40.5" y="24.2" width="2.8" height="2.8" rx=".5" fill="#FACC15"/><rect x="29.4" y="21.5" width="3.8" height="9.4" fill="#1E3A8A"/><rect x="46.8" y="21.5" width="3.8" height="9.4" fill="#1E3A8A" class="qmaps-guard-arm"/><rect x="35" y="11.5" width="10" height="9.2" rx="1.3" fill="#FDE68A"/><rect x="33.5" y="8" width="13" height="4" rx=".9" fill="#0F172A"/><circle cx="40" cy="9.9" r="1.1" fill="#FACC15"/></g></svg>`;
+  window.getSingleSecurityGuardSvg = (isWaving = true) => `
+    <svg viewBox="0 0 36 44" width="26" height="32" style="width:26px;height:32px;display:block;overflow:visible">
+      <ellipse cx="18" cy="40.5" rx="7.2" ry="2.3" fill="#020617" opacity=".42"/>
+      <rect x="13" y="30" width="4.2" height="10" fill="#0F172A"/>
+      <rect x="18.8" y="30" width="4.2" height="10" fill="#0F172A"/>
+      <rect x="11.5" y="18" width="13" height="12.2" rx="1.3" fill="#1E3A8A"/>
+      <rect x="18.5" y="21.2" width="2.8" height="2.8" rx=".5" fill="#FACC15"/>
+      <rect x="7.4" y="18.5" width="3.8" height="9.4" fill="#1E3A8A"/>
+      <rect x="24.8" y="18.5" width="3.8" height="9.4" fill="#1E3A8A" ${isWaving ? 'class="qmaps-guard-arm"' : ''}/>
+      <rect x="13" y="8.5" width="10" height="9.2" rx="1.3" fill="#FDE68A"/>
+      <rect x="11.5" y="5" width="13" height="4" rx=".9" fill="#0F172A"/>
+      <circle cx="18" cy="6.9" r="1.1" fill="#FACC15"/>
+    </svg>`;
+  window.getWhPlazaCrewSvg = () => window.getSingleSecurityGuardSvg(true);
   window.getGoRideMotor3DSvg = (w = 40, h = 48) => `<svg viewBox="0 0 92 110" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block"><ellipse cx="46" cy="92" rx="18" ry="8" fill="#020617" opacity=".3"/><path d="M30 58Q46 46 62 58L58 80H34Z" fill="#0284C7"/><circle cx="46" cy="34" r="15" fill="#38BDF8"/></svg>`;
   window.getRedMotor3DSvg = (w = 32, h = 38) => `<svg viewBox="0 0 92 110" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block"><circle cx="46" cy="34" r="15" fill="#EF4444"/><path d="M30 58Q46 46 62 58L58 80H34Z" fill="#DC2626"/></svg>`;
   window.getRedVan3DSvg = (w = 36, h = 42) => `<svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block"><rect x="28" y="14" width="54" height="92" rx="12" fill="#DC2626" stroke="#7F1D1D" stroke-width="2"/><text x="55" y="66" text-anchor="middle" fill="#FEE2E2" font-family="system-ui" font-weight="900" font-size="14">OFF</text></svg>`;
@@ -449,7 +462,7 @@
   window.buildWhPointsGeoJson = () => ({ type: 'FeatureCollection', features: window.QMAPS_WAREHOUSE_LOCATIONS.map(wh => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [wh.lng, wh.lat] }, properties: { code: wh.code, name: wh.name, label: `${wh.code} • WH`, lat: wh.lat, lng: wh.lng } })) });
 
   // =========================================================================
-  // AUTO-AVOID JALAN (STREET) & SUNGAI (WATERWAY) UNTUK BANGUNAN OUTLET 3D
+  // FAST AUTO-AVOID JALAN (STREET) & SUNGAI (WATERWAY) — ANTI-FREEZE
   // =========================================================================
   const safeOutletPosCache = (window.__QMAPS_SAFE_OUTLET_POS__ ||= new Map());
   let cachedRoadStyleKey = '';
@@ -478,15 +491,12 @@
     return cachedRoadLayerIds;
   }
 
-  function isPointOnRoadOrWater(gl, lng, lat, avoidLayers, padPx = 14) {
-    if (!gl || !avoidLayers.length || gl.getZoom() < 14.2) return false;
+  function isPointOnRoadOrWater(gl, lng, lat, avoidLayers, padPx = 12) {
+    if (!gl || !avoidLayers.length || gl.getZoom() < 15.2) return false;
     const c = gl.getContainer?.();
-    const cw = c?.clientWidth || 0;
-    const ch = c?.clientHeight || 0;
     const pt = gl.project([lng, lat]);
     if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return false;
-    if (pt.x < -padPx || pt.x > cw + padPx || pt.y < -padPx || pt.y > ch + padPx) return false;
-
+    if (pt.x < -padPx || pt.x > (c?.clientWidth || 0) + padPx || pt.y < -padPx || pt.y > (c?.clientHeight || 0) + padPx) return false;
     try {
       const hits = gl.queryRenderedFeatures(
         [[pt.x - padPx, pt.y - padPx], [pt.x + padPx, pt.y + padPx]],
@@ -500,20 +510,20 @@
 
   window.resolveNonOverlappingCoord = (lng, lat, seed, occ, gl = null, avoidLayers = null) => {
     const idKey = String(seed || '').trim();
+    // Jika sudah ada di cache -> 0 query WebGL!
+    if (idKey && safeOutletPosCache.has(idKey)) {
+      return safeOutletPosCache.get(idKey);
+    }
+
     const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [];
     const hps = window.QMAPS_HELIPAD_LOCATIONS || [];
-    const canCheckRoad = Boolean(gl && avoidLayers && avoidLayers.length && gl.getZoom() >= 14.2);
+    const canCheckRoad = Boolean(gl && avoidLayers && avoidLayers.length && gl.getZoom() >= 15.2);
 
     const isFree = (x, y) =>
       whs.every(w => Math.hypot(x - w.lng, y - w.lat) >= 0.00062) &&
       hps.every(h => Math.hypot(x - h.lng, y - h.lat) >= 0.00042) &&
       occ.every(o => Math.hypot(x - o.lng, y - o.lat) >= 0.00018) &&
-      (!canCheckRoad || !isPointOnRoadOrWater(gl, x, y, avoidLayers, 14));
-
-    if (idKey && safeOutletPosCache.has(idKey)) {
-      const cached = safeOutletPosCache.get(idKey);
-      if (isFree(cached.lng, cached.lat)) return cached;
-    }
+      (!canCheckRoad || !isPointOnRoadOrWater(gl, x, y, avoidLayers, 12));
 
     const first = window.getFastSideOffsetCoord(lng, lat, seed, 0.00016);
     if (isFree(first.lng, first.lat)) {
@@ -521,9 +531,10 @@
       return first;
     }
 
-    const rings = [0.00022, 0.00032, 0.00044, 0.00058, 0.00074, 0.00092];
+    // Dibatasi 2 ring × 6 sudut (maks 12 cek) agar main thread tidak pernah freeze
+    const rings = [0.00024, 0.00042];
     for (const r of rings) {
-      for (let d = 0; d < 360; d += 22.5) {
+      for (let d = 0; d < 360; d += 60) {
         const a = (d * Math.PI) / 180;
         const x = lng + Math.cos(a) * r;
         const y = lat + Math.sin(a) * r;
@@ -535,6 +546,7 @@
       }
     }
 
+    if (idKey) safeOutletPosCache.set(idKey, first);
     return first;
   };
 
@@ -560,17 +572,11 @@
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
         properties: {
-          id,
-          name: nm,
-          labelText: nm !== id ? `${id}\n${nm}` : id,
-          reg: String(o.reg || '-'),
-          status: String(o.status || '-'),
-          photoUrl: String(o.photoUrl || '').trim(),
-          color: pal.dot,
-          isKpp: pal.isKpp ? 1 : 0,
-          isTarget: pal.isTarget ? 1 : 0,
-          lat: ra,
-          lng: rl
+          id, name: nm, labelText: nm !== id ? `${id}\n${nm}` : id,
+          reg: String(o.reg || '-'), status: String(o.status || '-'),
+          photoUrl: String(o.photoUrl || '').trim(), color: pal.dot,
+          isKpp: pal.isKpp ? 1 : 0, isTarget: pal.isTarget ? 1 : 0,
+          lat: ra, lng: rl
         }
       });
     });
@@ -579,7 +585,7 @@
 
   window.buildOutlets3DBuildingsGeoJson = (gl, outlets, sub = 'ALL') => {
     const f = [];
-    if (!gl || gl.getZoom() < 13.8) return { type: 'FeatureCollection', features: f };
+    if (!gl || gl.getZoom() < 14.2) return { type: 'FeatureCollection', features: f };
     const b = gl.getBounds();
     const px = Math.max(0.004, (b.getEast() - b.getWest()) * 0.18);
     const py = Math.max(0.004, (b.getNorth() - b.getSouth()) * 0.18);
@@ -599,15 +605,11 @@
       occ.push(pos);
 
       const bp = {
-        id,
-        name: String(o.name || o.company || '-').trim(),
-        reg: String(o.reg || '-'),
-        status: String(o.status || '-'),
+        id, name: String(o.name || o.company || '-').trim(),
+        reg: String(o.reg || '-'), status: String(o.status || '-'),
         photoUrl: String(o.photoUrl || '').trim(),
-        isKpp: pal.isKpp ? 1 : 0,
-        isTarget: pal.isTarget ? 1 : 0,
-        lat: ra,
-        lng: rl
+        isKpp: pal.isKpp ? 1 : 0, isTarget: pal.isTarget ? 1 : 0,
+        lat: ra, lng: rl
       };
       const h = pal.wallH;
       f.push(
@@ -639,7 +641,7 @@
   };
 
   // =========================================================================
-  // ASTEROID SIGNAL ANTAR-WH (TANPA CARD / HUD — LANGSUNG DI ATAS TITIK WH)
+  // ASTEROID SIGNAL ANTAR-WH (RINGAN, TANPA CARD / HUD)
   // =========================================================================
   const AST_CORRIDORS = [
     { from: 'BJM', to: 'HLS', color: '#06b6d4', arcHeight: 0.26 },
@@ -761,7 +763,8 @@
         }
         const headGeo = getBezierGeoPoint(fromWh, toWh, ast.link.arcHeight, ast.progress), head = map.project([headGeo.lng, headGeo.lat]);
         if (!isSafeScreenPt(head, cw, ch)) continue;
-        const trailSpan = 0.22, segments = 14;
+        // 7 segmen ekor agar tetap halus & ringan saat zoom in/out
+        const trailSpan = 0.22, segments = 7;
         for (let s = segments; s >= 1; s--) {
           const ratio = s / segments, tSeg = Math.max(0, ast.progress - ratio * trailSpan);
           const geoPos = getBezierGeoPoint(fromWh, toWh, ast.link.arcHeight, tSeg), scr = map.project([geoPos.lng, geoPos.lat]);
@@ -796,37 +799,16 @@
     };
     astState.rafId = requestAnimationFrame(tick);
   };
-// =========================================================================
+
+  // =========================================================================
   // 2 SECURITY PER WH (LAMBAT REALISTIS, AMAN PAGAR & AUTO-OCCLUSION KAMERA)
   // =========================================================================
-  window.getSingleSecurityGuardSvg = (isWaving = true) => `
-    <svg viewBox="0 0 36 44" width="26" height="32" style="width:26px;height:32px;display:block;overflow:visible">
-      <ellipse cx="18" cy="40.5" rx="7.2" ry="2.3" fill="#020617" opacity=".42"/>
-      <rect x="13" y="30" width="4.2" height="10" fill="#0F172A"/>
-      <rect x="18.8" y="30" width="4.2" height="10" fill="#0F172A"/>
-      <rect x="11.5" y="18" width="13" height="12.2" rx="1.3" fill="#1E3A8A"/>
-      <rect x="18.5" y="21.2" width="2.8" height="2.8" rx=".5" fill="#FACC15"/>
-      <rect x="7.4" y="18.5" width="3.8" height="9.4" fill="#1E3A8A"/>
-      <rect x="24.8" y="18.5" width="3.8" height="9.4" fill="#1E3A8A" ${isWaving ? 'class="qmaps-guard-arm"' : ''}/>
-      <rect x="13" y="8.5" width="10" height="9.2" rx="1.3" fill="#FDE68A"/>
-      <rect x="11.5" y="5" width="13" height="4" rx=".9" fill="#0F172A"/>
-      <circle cx="18" cy="6.9" r="1.1" fill="#FACC15"/>
-    </svg>`;
-
-  const whSecState = {
-    rafId: null,
-    lastTs: 0,
-    units: [],
-    markers: []
-  };
+  const whSecState = { rafId: null, lastTs: 0, units: [], markers: [] };
 
   function rotLocalToGeo(wh, deg, dx, dy) {
     const rad = (deg * Math.PI) / 180;
     const cosA = Math.cos(rad), sinA = Math.sin(rad);
-    return [
-      wh.lng + dx * cosA + dy * sinA,
-      wh.lat - dx * sinA + dy * cosA
-    ];
+    return [wh.lng + dx * cosA + dy * sinA, wh.lat - dx * sinA + dy * cosA];
   }
 
   function geoToLocal(wh, deg, lng, lat) {
@@ -836,60 +818,36 @@
     return [dx * cosA + dy * sinA, -dx * sinA + dy * cosA];
   }
 
-  // Cek apakah posisi security terhalang dinding gedung atau pagar tinggi dari sudut kamera
   function isGuardOccludedFromCamera(gl, wh, cfg, lng, lat) {
     if (!gl || gl.getPitch() < 18) return false;
     const bearingRad = ((gl.getBearing() || 0) * Math.PI) / 180;
-    // Vektor dari kamera menuju target (arah pandang)
-    const lookX = Math.sin(bearingRad);
-    const lookY = Math.cos(bearingRad);
-
-    // Posisi relatif security terhadap pusat gedung WH
-    const dx = lng - wh.lng;
-    const dy = lat - wh.lat;
-    const depth = dx * lookX + dy * lookY; // > 0 artinya di belakang pusat WH
-
-    // 1. Sembunyikan jika berada di balik gedung utama WH
-    const hw = (wh.hw || 0.00014) + 0.000015;
-    const hh = (wh.hh || 0.00012) + 0.000015;
+    const lookX = Math.sin(bearingRad), lookY = Math.cos(bearingRad);
+    const dx = lng - wh.lng, dy = lat - wh.lat;
+    const depth = dx * lookX + dy * lookY;
+    const hw = (wh.hw || 0.00014) + 0.000015, hh = (wh.hh || 0.00012) + 0.000015;
     const [lx, ly] = geoToLocal(wh, cfg.deg, lng, lat);
-    const nearBackSide = depth > 0.00004;
-    if (nearBackSide) {
+
+    if (depth > 0.00004) {
       const pt = gl.project([lng, lat]);
       const cs = [
-        rotLocalToGeo(wh, cfg.deg, -hw, -hh),
-        rotLocalToGeo(wh, cfg.deg,  hw, -hh),
-        rotLocalToGeo(wh, cfg.deg,  hw,  hh),
-        rotLocalToGeo(wh, cfg.deg, -hw,  hh)
+        rotLocalToGeo(wh, cfg.deg, -hw, -hh), rotLocalToGeo(wh, cfg.deg,  hw, -hh),
+        rotLocalToGeo(wh, cfg.deg,  hw,  hh), rotLocalToGeo(wh, cfg.deg, -hw,  hh)
       ];
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (const c of cs) {
-        const p = gl.project(c);
-        if (p.x < x0) x0 = p.x;
-        if (p.x > x1) x1 = p.x;
-        if (p.y < y0) y0 = p.y;
-        if (p.y > y1) y1 = p.y;
-      }
+      for (const c of cs) { const p = gl.project(c); if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
       const extraH = Math.max(18, (gl.getZoom() - 13) * (wh.floors === 1 ? 10 : 18));
-      if (pt.x >= x0 - 4 && pt.x <= x1 + 4 && pt.y >= y0 - extraH && pt.y <= y1 + 4) {
-        return true;
-      }
+      if (pt.x >= x0 - 4 && pt.x <= x1 + 4 && pt.y >= y0 - extraH && pt.y <= y1 + 4) return true;
     }
 
-    // 2. Redupkan/sembunyikan jika security terlalu dekat sisi dalam pagar yang menghadap kamera
     if (cfg.fenceBounds && gl.getPitch() >= 38) {
-      const fb = cfg.fenceBounds;
-      const wallMargin = 0.000032;
-      // Putar vektor kamera ke sistem koordinat lokal WH
-      const rad = (-cfg.deg * Math.PI) / 180;
+      const fb = cfg.fenceBounds, wallMargin = 0.000032, rad = (-cfg.deg * Math.PI) / 180;
       const camLocX = -lookX * Math.cos(rad) - lookY * Math.sin(rad);
       const camLocY =  lookX * Math.sin(rad) - lookY * Math.cos(rad);
-      if (camLocY < -0.35 && ly < fb.minY + wallMargin) return true; // tertutup pagar selatan
-      if (camLocY >  0.35 && ly > fb.maxY - wallMargin) return true; // tertutup pagar utara
-      if (camLocX < -0.35 && lx < fb.minX + wallMargin) return true; // tertutup pagar barat
-      if (camLocX >  0.35 && lx > fb.maxX - wallMargin) return true; // tertutup pagar timur
+      if (camLocY < -0.35 && ly < fb.minY + wallMargin) return true;
+      if (camLocY >  0.35 && ly > fb.maxY - wallMargin) return true;
+      if (camLocX < -0.35 && lx < fb.minX + wallMargin) return true;
+      if (camLocX >  0.35 && lx > fb.maxX - wallMargin) return true;
     }
-
     return false;
   }
 
@@ -897,16 +855,9 @@
     if (wh.code === 'BJM') {
       return {
         deg: BJM_ROT_DEG,
-        // Rute longgar di tengah halaman/parkiran (aman dari pagar & dinding)
         post: [0.000245, 0.000085],
         fenceBounds: { minX: -0.00020, maxX: 0.00036, minY: -0.00022, maxY: 0.00022 },
-        route: [
-          [0.000245,  0.000085],
-          [0.000180,  0.000140],
-          [0.000180, -0.000140],
-          [0.000245, -0.000130],
-          [0.000245,  0.000085]
-        ]
+        route: [[0.000245, 0.000085], [0.000180, 0.000140], [0.000180, -0.000140], [0.000245, -0.000130], [0.000245, 0.000085]]
       };
     }
     if (wh.code === 'BTL') {
@@ -914,39 +865,21 @@
         deg: BTL_ROT_DEG,
         post: [0.000050, -0.000145],
         fenceBounds: { minX: -0.00024, maxX: 0.00022, minY: -0.00022, maxY: 0.00021 },
-        route: [
-          [ 0.000050, -0.000145],
-          [ 0.000150, -0.000145],
-          [ 0.000150,  0.000115],
-          [-0.000150,  0.000115],
-          [-0.000150, -0.000145],
-          [ 0.000050, -0.000145]
-        ]
+        route: [[0.000050, -0.000145], [0.000150, -0.000145], [0.000150, 0.000115], [-0.000150, 0.000115], [-0.000150, -0.000145], [0.000050, -0.000145]]
       };
     }
-    // HLS: tetap di tengah koridor parkiran selatan & halaman timur (aman dari dinding/pagar)
     return {
       deg: 0,
       post: [0.000165, -0.000125],
       fenceBounds: { minX: -0.00018, maxX: 0.00048, minY: -0.00022, maxY: 0.00018 },
-      route: [
-        [0.000165, -0.000125],
-        [0.000385, -0.000125],
-        [0.000385, -0.000105],
-        [0.000165, -0.000105],
-        [0.000010, -0.000165],
-        [-0.000115, -0.000165],
-        [0.000010, -0.000165],
-        [0.000165, -0.000125]
-      ]
+      route: [[0.000165, -0.000125], [0.000385, -0.000125], [0.000385, -0.000105], [0.000165, -0.000105], [0.000010, -0.000165], [-0.000115, -0.000165], [0.000010, -0.000165], [0.000165, -0.000125]]
     };
   }
 
   window.stopWhSecurityPatrol = () => {
     if (whSecState.rafId) { cancelAnimationFrame(whSecState.rafId); whSecState.rafId = null; }
     whSecState.markers.forEach(m => m.remove());
-    whSecState.markers = [];
-    whSecState.units = [];
+    whSecState.markers = []; whSecState.units = [];
   };
 
   window.initWhSecurityPatrol = (glMap) => {
@@ -954,13 +887,10 @@
     window.stopWhSecurityPatrol();
     if (!gl || !window.getSingleSecurityGuardSvg) return;
 
-    const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [];
-    whs.forEach(wh => {
+    (window.QMAPS_WAREHOUSE_LOCATIONS || []).forEach(wh => {
       const cfg = getWhSecurityConfig(wh);
       const postLL = rotLocalToGeo(wh, cfg.deg, cfg.post[0], cfg.post[1]);
       const routeLL = cfg.route.map(([dx, dy]) => rotLocalToGeo(wh, cfg.deg, dx, dy));
-
-      // Hitung panjang tiap segmen agar kecepatan jalan selalu konsisten & realistis
       const segLengths = [];
       for (let i = 0; i < routeLL.length - 1; i++) {
         segLengths.push(Math.max(0.00001, Math.hypot(routeLL[i + 1][0] - routeLL[i][0], routeLL[i + 1][1] - routeLL[i][1])));
@@ -971,26 +901,15 @@
         el.style.cssText = 'transition:opacity 0.22s ease;pointer-events:none;';
         el.style.display = window.__QMAPS_ICONS_ENABLED__ ? '' : 'none';
         el.innerHTML = `<div class="qmaps-wh-staff-detail qmaps-crew-scalable">${window.getSingleSecurityGuardSvg(isGuardA)}</div>`;
-        const mk = new window.maplibregl.Marker({ element: el, anchor: 'bottom' })
-          .setLngLat(postLL)
-          .addTo(gl);
+        const mk = new window.maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(postLL).addTo(gl);
         whSecState.markers.push(mk);
         return mk;
       };
 
       whSecState.units.push({
-        wh,
-        cfg,
-        postLL,
-        routeLL,
-        segLengths,
-        guardA: makeMarker(true),
-        guardB: makeMarker(false),
-        activePatrolIndex: 1,
-        segIndex: 0,
-        distOnSeg: 0,
-        pauseTimer: 0,
-        // Kecepatan jalan santai realistis (derajat/detik ≈ ±3.5 km/jam)
+        wh, cfg, postLL, routeLL, segLengths,
+        guardA: makeMarker(true), guardB: makeMarker(false),
+        activePatrolIndex: 1, segIndex: 0, distOnSeg: 0, pauseTimer: 0,
         walkSpeed: 0.000018
       });
     });
@@ -1002,11 +921,11 @@
       const dt = Math.min(0.05, (now - whSecState.lastTs) / 1000);
       whSecState.lastTs = now;
 
-      const enabled = Boolean(window.__QMAPS_ICONS_ENABLED__) && !document.hidden;
+      // Hentikan kerja berat security saat zoom out (< 14.2) agar anti-freeze
+      const enabled = Boolean(window.__QMAPS_ICONS_ENABLED__) && !document.hidden && map.getZoom() >= 14.2;
 
       whSecState.units.forEach(u => {
-        const elA = u.guardA.getElement();
-        const elB = u.guardB.getElement();
+        const elA = u.guardA.getElement(), elB = u.guardB.getElement();
         if (!enabled) {
           if (elA) elA.style.display = 'none';
           if (elB) elB.style.display = 'none';
@@ -1015,40 +934,30 @@
         if (elA) elA.style.display = '';
         if (elB) elB.style.display = '';
 
-        // Jeda berhenti sebentar di tiap sudut/pos jaga agar tidak terkesan terburu-buru
         if (u.pauseTimer > 0) {
           u.pauseTimer -= dt;
         } else {
           const segLen = u.segLengths[u.segIndex];
           u.distOnSeg += u.walkSpeed * dt;
           if (u.distOnSeg >= segLen) {
-            u.distOnSeg = 0;
-            u.pauseTimer = 1.6; // berhenti 1,6 detik memantau area
-            u.segIndex++;
+            u.distOnSeg = 0; u.pauseTimer = 1.6; u.segIndex++;
             if (u.segIndex >= u.segLengths.length) {
-              u.segIndex = 0;
-              u.pauseTimer = 3.2; // jeda tukar peran jaga di depan pos
+              u.segIndex = 0; u.pauseTimer = 3.2;
               u.activePatrolIndex = u.activePatrolIndex === 1 ? 0 : 1;
             }
           }
         }
 
-        const segLen = u.segLengths[u.segIndex];
-        const frac = Math.min(1, u.distOnSeg / segLen);
-        const a = u.routeLL[u.segIndex];
-        const b = u.routeLL[u.segIndex + 1];
-        const curLng = a[0] + (b[0] - a[0]) * frac;
-        const curLat = a[1] + (b[1] - a[1]) * frac;
-
+        const frac = Math.min(1, u.distOnSeg / u.segLengths[u.segIndex]);
+        const a = u.routeLL[u.segIndex], b = u.routeLL[u.segIndex + 1];
+        const curLng = a[0] + (b[0] - a[0]) * frac, curLat = a[1] + (b[1] - a[1]) * frac;
         const patrolMk = u.activePatrolIndex === 0 ? u.guardA : u.guardB;
         const standMk  = u.activePatrolIndex === 0 ? u.guardB : u.guardA;
 
         patrolMk.setLngLat([curLng, curLat]);
         standMk.setLngLat(u.postLL);
 
-        // Terapkan auto-occlusion agar tidak tampak terbang/tembus dinding dari sudut kamera
-        const pEl = patrolMk.getElement();
-        const sEl = standMk.getElement();
+        const pEl = patrolMk.getElement(), sEl = standMk.getElement();
         if (pEl) pEl.style.opacity = isGuardOccludedFromCamera(map, u.wh, u.cfg, curLng, curLat) ? '0' : '1';
         if (sEl) sEl.style.opacity = isGuardOccludedFromCamera(map, u.wh, u.cfg, u.postLL[0], u.postLL[1]) ? '0' : '1';
       });

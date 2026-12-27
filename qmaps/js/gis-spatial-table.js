@@ -8,6 +8,12 @@
     return localStorage.getItem('qmaps_session_token') || ADMIN_AUTH_TOKEN;
   }
 
+  const getActiveOutlets = () => (
+    window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute' && Array.isArray(window.__RR_ACTIVE_OUTLETS__)
+      ? window.__RR_ACTIVE_OUTLETS__
+      : (typeof state !== 'undefined' && Array.isArray(state.outlets) ? state.outlets : [])
+  );
+
   window.spatialSelectedIds = window.spatialSelectedIds || new Set();
   window.spatialDirtyOutletIds = window.spatialDirtyOutletIds || new Set();
 
@@ -19,7 +25,7 @@
     categoryVal: ''
   };
 
-  let activeSpatialMode = null; // 'touch' | 'polygon' | 'freehand' | 'radius'
+  let activeSpatialMode = null;
   let spatialDrawLayer = null;
   let tempDrawPoints = [];
   let tempShapeOverlay = null;
@@ -46,7 +52,7 @@
       const h = window.getActiveDbHeaders();
       if (Array.isArray(h) && h.length > 0) return h;
     }
-    if (Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0) {
+    if (typeof state !== 'undefined' && Array.isArray(state.dbHeaders) && state.dbHeaders.length > 0) {
       return String(state.dbHeaders[0]).trim().toUpperCase() === 'NO'
         ? state.dbHeaders.slice(1)
         : state.dbHeaders;
@@ -106,11 +112,12 @@
     if (window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute') return;
     if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612270839');
+        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612270731');
       } catch (_) {}
     }
-    const hasRaw = Array.isArray(state.outlets) && state.outlets.length > 0 && Array.isArray(state.outlets[0].rawRow);
-    if (!hasRaw && state.currentUser && typeof loadCallsheetCustomers === 'function') {
+    const list = getActiveOutlets();
+    const hasRaw = Array.isArray(list) && list.length > 0 && Array.isArray(list[0].rawRow);
+    if (!hasRaw && typeof state !== 'undefined' && state.currentUser && typeof loadCallsheetCustomers === 'function') {
       try {
         await loadCallsheetCustomers(state.currentUser.region, false, true);
       } catch (_) {}
@@ -176,9 +183,6 @@
     )
   };
 
-  // =========================================================================
-  // FILTER OPSIONAL TAB SPATIAL (TERINTEGRASI KE PETA & SELEKSI AREA)
-  // =========================================================================
   window.toggleSpatialFilterBox = async function() {
     const st = window.__spatialFilterState;
     st.expanded = !st.expanded;
@@ -194,7 +198,7 @@
 
     const st = window.__spatialFilterState;
     if (st && (st.filterVal || st.categoryVal) && typeof gojekMap !== 'undefined' && gojekMap) {
-      const visiblePts = (state.outlets || [])
+      const visiblePts = getActiveOutlets()
         .filter(o => o.lat !== null && o.lng !== null && !isNaN(o.lat) && !isNaN(o.lng) && (typeof window.isQgisCategoryVisible !== 'function' || window.isQgisCategoryVisible(o)))
         .map(o => [Number(o.lat), Number(o.lng)]);
       if (visiblePts.length > 0) {
@@ -561,7 +565,7 @@
     window.spatialSelectedIds.clear();
     window.__quickViewRenderLimit = 200;
     window.__largeAttrRenderLimit = 200;
-    (state.outlets || []).forEach(o => {
+    getActiveOutlets().forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
       if (typeof window.isQgisCategoryVisible === 'function' && !window.isQgisCategoryVisible(o)) return;
       if (isPointInsidePolygon(Number(o.lat), Number(o.lng), polyCoords)) {
@@ -590,7 +594,7 @@
     window.spatialSelectedIds.clear();
     window.__quickViewRenderLimit = 200;
     window.__largeAttrRenderLimit = 200;
-    (state.outlets || []).forEach(o => {
+    getActiveOutlets().forEach(o => {
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
       if (typeof window.isQgisCategoryVisible === 'function' && !window.isQgisCategoryVisible(o)) return;
       const d = calcDistanceMeters(cLat, cLng, Number(o.lat), Number(o.lng));
@@ -691,7 +695,7 @@
 
     const uniqueMap = new Map();
     const forceUpper = isRegionColumnName(colName);
-    (state.outlets || []).forEach(o => {
+    getActiveOutlets().forEach(o => {
       const v = String(getInquiryCellValue(o, colName, cIdx) || '').trim();
       if (!v || v === '-' || uniqueMap.size >= 80) return;
       const key = v.toUpperCase();
@@ -738,7 +742,7 @@
     if (el.scrollTop + el.clientHeight < el.scrollHeight - 40) return;
 
     const headers = getInquiryHeaders();
-    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const allOutlets = getActiveOutlets();
     const rowsToShow = attrShowSelectedOnly
       ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
       : allOutlets;
@@ -770,7 +774,7 @@
     if (!thead || !tbody) return;
 
     const headers = getInquiryHeaders();
-    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const allOutlets = getActiveOutlets();
     const rowsToShow = attrShowSelectedOnly
       ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
       : allOutlets;
@@ -827,7 +831,7 @@
   };
 
   window.toggleSelectAllAttrRows = function(checked) {
-    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const allOutlets = getActiveOutlets();
     const targetList = attrShowSelectedOnly
       ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
       : allOutlets;
@@ -864,7 +868,7 @@
     const cIdx = getInquiryColIdx(headers, colName);
     let updatedCount = 0;
 
-    (state.outlets || []).forEach(o => {
+    getActiveOutlets().forEach(o => {
       const idStr = String(o.id);
       if (!window.spatialSelectedIds.has(idStr)) return;
 
@@ -930,7 +934,7 @@
     if (qBtn) qBtn.disabled = true;
 
     const headers = getInquiryHeaders();
-    const dirtyOutlets = (state.outlets || []).filter(o => window.spatialDirtyOutletIds.has(String(o.id)));
+    const dirtyOutlets = getActiveOutlets().filter(o => window.spatialDirtyOutletIds.has(String(o.id)));
 
     const deltaRecords = dirtyOutlets.map(o => {
       const rec = { id: o.id };
@@ -970,12 +974,12 @@
         dirtyOutlets.forEach(o => { delete o.__dirtyCols; });
         window.spatialDirtyOutletIds.clear();
 
-        if (state.currentUser && state.currentUser.region) {
+        if (typeof state !== 'undefined' && state.currentUser && state.currentUser.region) {
           if (d1Success) {
             localStorage.removeItem(`qmaps_cache_data_${state.currentUser.region}`);
           } else {
             try {
-              localStorage.setItem(`qmaps_cache_data_${state.currentUser.region}`, JSON.stringify(state.outlets));
+              localStorage.setItem(`qmaps_cache_data_${state.currentUser.region}`, JSON.stringify(getActiveOutlets()));
             } catch (_) {}
           }
         }
@@ -984,7 +988,7 @@
         renderSpatialAttributeTable();
 
         if (d1Success) {
-          if (typeof loadCallsheetCustomers === 'function' && state.currentUser) {
+          if (typeof loadCallsheetCustomers === 'function' && typeof state !== 'undefined' && state.currentUser) {
             loadCallsheetCustomers(state.currentUser.region, false, false);
           }
           if (typeof showToast === 'function') {
@@ -1019,7 +1023,7 @@
     if (typeof XLSX === 'undefined') return;
 
     const headers = getInquiryHeaders();
-    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const allOutlets = getActiveOutlets();
     const rowsToExport = attrShowSelectedOnly
       ? allOutlets.filter(o => window.spatialSelectedIds.has(String(o.id)))
       : allOutlets;
@@ -1060,7 +1064,7 @@
     window.__quickBulkVal = window.__quickBulkVal || '';
 
     const fSt = window.__spatialFilterState;
-    const allOutlets = Array.isArray(state.outlets) ? state.outlets : [];
+    const allOutlets = getActiveOutlets();
 
     const hasCol1 = Boolean(fSt.filterCol);
     const colIdx = hasCol1 ? getInquiryColIdx(headers, fSt.filterCol) : -1;
@@ -1092,7 +1096,7 @@
     if (footerCountEl) {
       if (baseSelectedOutlets.length > 0) footerCountEl.textContent = `(${baseSelectedOutlets.length})`;
       else if (hasActiveFilter) footerCountEl.textContent = `(Filter: ${filteredOutletsCount})`;
-      else footerCountEl.textContent = '';
+      else footerCountEl.textContent = `(${allOutlets.length})`;
     }
 
     const visibleQuickOutlets = baseSelectedOutlets.slice(0, window.__quickViewRenderLimit);
@@ -1121,7 +1125,7 @@
       if (!el) return;
       if (el.scrollTop + el.clientHeight < el.scrollHeight - 28) return;
 
-      const allSel = (Array.isArray(state.outlets) ? state.outlets : []).filter(o => window.spatialSelectedIds.has(String(o.id)));
+      const allSel = getActiveOutlets().filter(o => window.spatialSelectedIds.has(String(o.id)));
       const curLimit = window.__quickViewRenderLimit || 200;
       if (curLimit >= allSel.length) return;
 

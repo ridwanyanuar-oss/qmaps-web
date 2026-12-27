@@ -92,7 +92,6 @@
     if (cache.loadingPromise) return cache.loadingPromise;
 
     cache.loadingPromise = (async () => {
-      // Prioritaskan dataset parameter AI Cluster terbaru, fallback ke kelurahan.geojson
       const urls = [
         'data/kelurahan_ai_cluster.min.json',
         './data/kelurahan_ai_cluster.min.json',
@@ -132,7 +131,6 @@
         if (!geom || !geom.coordinates) return;
         const props = feat.properties || {};
 
-        // Dukungan penuh skema kelurahan_ai_cluster.min.json + kompatibilitas skema lama
         const cc = String(props.cc || props.ID_4 || props.KODE_DESA || '').trim();
         const provName = String(props.prov || props.WADMPR || props.NAME_1 || '').trim();
         const kabName = String(props.city || props.WADMKK || props.KABUPATEN || props.NAME_2 || '').trim();
@@ -143,12 +141,10 @@
         const mpSubd = String(props.mp_subd || kelName).trim();
         const matchType = String(props.m_type || 'exact').trim();
 
-        // Atribut Klasifikasi & Infrastruktur
         const zone = String(props.zone || 'Rural').trim();
         const attr = String(props.attr || 'Potential').trim();
         const infra = String(props.infra || 'Medium').trim();
 
-        // Atribut Demografi, Outlet & Volume
         const pop = Number(props.pop) || 0;
         const smkPop = Number(props.smk_pop) || 0;
         const univOut = Number(props.univ_out) || 0;
@@ -159,7 +155,6 @@
         const tier1 = Number(props.tier1) || 0;
         const tier2 = Number(props.tier2) || 0;
 
-        // Pangsa Merek & Kompetitor
         const hms = Number(props.hms) || 0;
         const gg = Number(props.gg) || 0;
         const djarum = Number(props.djarum) || 0;
@@ -167,14 +162,12 @@
         const bat = Number(props.bat) || 0;
         const other = Number(props.other) || 0;
 
-        // Segmen Produk
         const skmFf = Number(props.skm_ff) || 0;
         const skmHyb = Number(props.skm_hyb) || 0;
         const skt = Number(props.skt) || 0;
         const skmLtln = Number(props.skm_ltln) || 0;
         const spm = Number(props.spm) || 0;
 
-        // Indikator Ekonomi, SES & Harga
         const ump = Number(props.ump) || 0;
         const pdrb = Number(props.pdrb) || 0;
         const sesUp = Number(props.ses_up) || 0;
@@ -185,7 +178,6 @@
         const prcMid = Number(props.prc_mid) || 0;
         const prcVfm = Number(props.prc_vfm) || 0;
 
-        // Hitung parameter turunan realistis
         const smokerRate = pop > 0 ? +(smkPop / pop).toFixed(4) : 0;
         const covRatio = univOut > 0 ? +(covPlan / univOut).toFixed(4) : 0;
         const attrScore = ATTR_SCORE_MAP[attr] || 2;
@@ -209,7 +201,6 @@
           ? [geom.coordinates[0]]
           : (geom.type === 'MultiPolygon' ? geom.coordinates.map(p => p[0]) : []);
 
-        // Hitung total luas pendekatan untuk membagi bobot jika sebuah desa berbentuk MultiPolygon
         const partWeights = rawPolys.map(ring => {
           if (!Array.isArray(ring) || ring.length < 3) return 0;
           let minLa = Infinity, maxLa = -Infinity, minLn = Infinity, maxLn = -Infinity;
@@ -261,7 +252,6 @@
           };
           parsedPolys.push(polyObj);
 
-          // Daftarkan ke indeks lookup nama untuk pencocokan fallback jika GPS meleset dari poligon
           const normKec = normalizeAdminName(kecName);
           const normSubd = normalizeAdminName(kelName);
           const normMpSubd = normalizeAdminName(mpSubd);
@@ -292,7 +282,6 @@
     const insideFn = core().isPointInsidePolygon;
 
     let found = null;
-    // 1. Exact Point-in-Polygon
     if (insideFn) {
       for (let i = 0; i < shpPolygons.length; i++) {
         const sp = shpPolygons[i];
@@ -305,7 +294,6 @@
       }
     }
 
-    // 2. Fallback Admin Name Match (untuk titik GPS yang meleset tipis di tepi poligon .min.json)
     if (!found && window.__qmapsKelurahanCache?.adminLookup?.size > 0) {
       const { getInquiryHeaders, getInquiryColIdx, getInquiryCellValue } = core();
       if (getInquiryHeaders && getInquiryColIdx && getInquiryCellValue) {
@@ -322,7 +310,6 @@
       }
     }
 
-    // 3. Fallback Snap Bounding-Box Terdekat (maksimal ~350 meter untuk titik pinggir sungai/jalan)
     if (!found && shpPolygons.length > 0) {
       const snapDeg = 0.0032;
       let bestDistSq = snapDeg * snapDeg;
@@ -505,7 +492,6 @@
     { id: 'OUTWARD_IN', label: 'Konsentris (Terluar → Depot)', type: 'OUTWARD_IN', deg: -1 }
   ];
 
-  // Pembagian Teritori dengan 10-Angle Scanning + Matriks Biaya Jalan C_ij + Friksi Infrastruktur AI + 2-Opt Polish
   async function unifyAndBalanceClusterPolygons(atomicUnits, shpGraph, regionBounds, isolateWater, routeOpts) {
     if (!shpGraph || !shpGraph.localPolys.length) return null;
     const { localPolys, adjList, polyIdToLocalIdx, polyToLandmass } = shpGraph;
@@ -543,7 +529,6 @@
       }
     });
 
-    // 1. Isi kelurahan kosong (0 outlet) hanya di dalam Kabupaten & area kerja yang sah
     const fillQueue = [];
     for (let i = 0; i < n; i++) {
       if (basePolyCluster[i] >= 0) fillQueue.push(i);
@@ -576,7 +561,6 @@
       if (basePolyCluster[i] >= 0) activePolySet.add(i);
     }
 
-    // 2. Bangun Matriks Faktor Biaya Jalan Efektif (C_ij) per Node via OSRM + Friksi Infrastruktur AI
     const nodeDetourMultiplier = new Float64Array(n).fill(1.0);
     for (let i = 0; i < n; i++) {
       const aiFriction = (useAiInfraFriction && localPolys[i].aiMeta)
@@ -690,7 +674,6 @@
     const finalPolyCluster = new Int32Array(basePolyCluster);
     let winningAngleLabel = '180° (Utara → Selatan)';
 
-    // 3. Jalankan Turnamen 10 Sudut Sapuan Otomatis pada setiap Daratan / Pulau
     for (const [lmId, cidSet] of landmassClustersMap.entries()) {
       const cids = Array.from(cidSet).sort((a, b) => a - b);
       if (cids.length < 2) continue;
@@ -780,7 +763,6 @@
               const candidates = Array.from(frontier).sort((a, b) => {
                 const cCostA = distKm(localPolys[a].centerLat, localPolys[a].centerLng, cLat, cLng) * nodeDetourMultiplier[a];
                 const cCostB = distKm(localPolys[b].centerLat, localPolys[b].centerLng, cLat, cLng) * nodeDetourMultiplier[b];
-                // Bonus afinitas jika satu kecamatan & kondisi infrastruktur sejenis agar rute lebih kohesif
                 const sameDistBonusA = (localPolys[a].kecName && localPolys[a].kecName === localPolys[startNode].kecName) ? -0.35 : 0;
                 const sameDistBonusB = (localPolys[b].kecName && localPolys[b].kecName === localPolys[startNode].kecName) ? -0.35 : 0;
                 const scoreA = getAngleRank(a) * 18 + cCostA * 0.45 + sameDistBonusA;
@@ -817,7 +799,6 @@
 
         enforceContiguityOnArray(candArr);
 
-        // Cascade Max-Cap Overflow Relief + Boundary Swap / 2-Opt Polish
         for (let iter = 0; iter < 140; iter++) {
           const loadMap = new Map();
           const maxCapMap = new Map();
@@ -1628,7 +1609,6 @@
     }
   }
 
-  // Agregasi Indikator AI Cluster (Populasi, Vol Bio, Gap Outlet, Daya Tarik, Infrastruktur) per Teritori
   function summarizeClusterAiMetrics(groupUnits) {
     const seenFeatures = new Set();
     let pop = 0, smkPop = 0, univOut = 0, covPlan = 0, outletGap = 0;
@@ -1863,17 +1843,14 @@
         const landmassId = matchedShp ? (polyToLandmass.get(matchedShp.id) || 'LANDMASS_0') : '';
         const aiMeta = matchedShp?.aiMeta || null;
 
-        // Perhitungan bobot beban kerja sesuai mode (termasuk mode berbasis AI Parameter)
         let computedWeight = 1;
         if (weightMode === 'VOLUME') {
           computedWeight = (rawVol > 0) ? rawVol : (aiMeta && aiMeta.volBio > 0 ? aiMeta.volBio : 1);
         } else if (weightMode === 'AI_FIELD_COMPOSITE' && aiMeta) {
-          // Kalibrasi SR Load dengan tingkat kesulitan akses (infra Poor +18%) & daya tarik pasar
           const effortFactor = aiMeta.infra === 'Poor' ? 1.18 : (aiMeta.infra === 'Medium' ? 1.06 : 1.0);
           const marketFactor = 0.92 + (aiMeta.attrScore * 0.04);
           computedWeight = srLoadUnit * effortFactor * marketFactor;
         } else if (weightMode === 'BIO_VOL_POTENTIAL' && aiMeta) {
-          // Kombinasi 60% Beban Outlet SR + 40% Volume Bio & Peluang Outlet Gap kelurahan
           const perOutletMarketIdx = (aiMeta.volBio + aiMeta.outletGap * 0.5) / Math.max(1, aiMeta.univOut);
           computedWeight = (0.60 * srLoadUnit) + (0.40 * Math.max(0.15, perOutletMarketIdx));
         } else {
@@ -2138,7 +2115,6 @@
         }
       }
 
-      // Jalankan Turnamen 10-Angle Scanning + Matriks Biaya Jalan C_ij + Friksi Infra AI + 2-Opt Polish
       let winningScanAngle = '';
       if (adminBasis === 'SHP_KELURAHAN' && shpGraph) {
         const depotLat = targetOutlets.reduce((s, o) => s + Number(o.lat), 0) / targetOutlets.length;
@@ -3019,8 +2995,8 @@
     }
     aiClusterOverlayLayer.clearLayers();
 
-    if (!window.__aiZoomHooked) {
-      window.__aiZoomHooked = true;
+    if (gojekMap && !gojekMap.__aiZoomHooked) {
+      gojekMap.__aiZoomHooked = true;
       gojekMap.on('zoomend', () => {
         if (window.__activeAiClusterMode && window.__aiClusterState?.previewOnMap) renderAiClustersOnMap();
       });
@@ -3058,7 +3034,6 @@
             interactive: stagePct >= 100
           }).addTo(aiClusterOverlayLayer);
 
-          // Popup detail parameter lapangan saat klaster diklik setelah render selesai
           if (stagePct >= 100 && aiSum.hasAiData) {
             polyLayer.bindPopup(`
               <div style="font-family:sans-serif;font-size:11.5px;min-width:225px;line-height:1.45;color:#0f172a;">
@@ -3216,7 +3191,7 @@
     if (!aiSt || !aiSt.results.length) return;
 
     const { getInquiryHeaders, getInquiryColIdx, getInquiryCellValue } = core();
-    const targetCol = aiSt.targetSaveCol || 'REG';
+    const targetCol = aiSt.targetSaveCol || 'Region';
     const headers = getInquiryHeaders();
     const cIdx = getInquiryColIdx(headers, targetCol);
     const colUpper = targetCol.trim().toUpperCase();
@@ -3228,12 +3203,12 @@
         window.spatialSelectedIds.add(idStr);
         window.spatialDirtyOutletIds.add(idStr);
         if (!Array.isArray(o.rawRow)) o.rawRow = headers.map((h, i) => getInquiryCellValue(o, h, i));
-        if (o.rawRow.length >= 81 && cIdx >= 0) o.rawRow[cIdx] = c.tagName;
-        else if (cIdx - 1 >= 0) o.rawRow[cIdx - 1] = c.tagName;
+        if (cIdx >= 0) o.rawRow[cIdx] = c.tagName;
 
         if (colUpper === 'REG' || colUpper === 'REGION') o.reg = c.tagName;
-        else if (colUpper === 'WH') o.wh = c.tagName;
+        else if (colUpper === 'WH' || colUpper === 'WS. NAME' || colUpper === 'WS_NAME') o.wh = c.tagName;
         else if (colUpper === 'AMO') o.amo = c.tagName;
+        else if (colUpper === 'CYCLE') o.cycle = c.tagName;
         else if (colUpper === 'CH' || colUpper === 'CHANNEL' || colUpper === 'CAT CH') { o.channel = c.tagName; o.category = c.tagName; }
 
         if (!o.__dirtyCols) o.__dirtyCols = new Set();
@@ -3245,10 +3220,7 @@
     window.clearAiClusterOverlay();
   };
 
-
-
-
-// =========================================================================
+  // =========================================================================
   // AI LIVE TRAFFIC & MARKET POTENTIAL HEATMAP ENGINE
   // Skema Warna: Hijau (High) -> Biru (Medium) -> Kuning (Low) -> Merah (Very Low)
   // =========================================================================
@@ -3277,7 +3249,6 @@
 
     const heatMode = aiSt.thermalHeatMode || 'LIVE_TRAFFIC_AI';
     const zoom = gojekMap.getZoom();
-    // Radius adaptif terhadap zoom agar tidak bertumpuk berlebihan saat zoom out provinsi
     const radiusPx = zoom <= 8
       ? 14
       : (zoom <= 10 ? Math.round(14 + (zoom - 8) * 6) : Math.min(58, Math.round(26 + (zoom - 10) * 6.5)));
@@ -3375,7 +3346,6 @@
       offCtx.fill();
     });
 
-    // Colorize: Merah (Very Low) -> Kuning (Low) -> Biru (Medium) -> Hijau (High)
     const imgData = offCtx.getImageData(0, 0, w, h);
     const data = imgData.data;
 
@@ -3390,25 +3360,21 @@
       let r = 0, g = 0, b = 0;
 
       if (norm < 0.28) {
-        // VERY LOW -> MERAH (#EF4444) ke Kuning
         const k = norm / 0.28;
         r = Math.round(239 - k * 5);
         g = Math.round(68 + k * 111);
         b = Math.round(68 - k * 60);
       } else if (norm < 0.54) {
-        // LOW -> KUNING (#EAB308) ke Biru
         const k = (norm - 0.28) / 0.26;
         r = Math.round(234 * (1 - k) + 56 * k);
         g = Math.round(179 * (1 - k) + 189 * k);
         b = Math.round(8 * (1 - k) + 248 * k);
       } else if (norm < 0.78) {
-        // MEDIUM -> BIRU (#38BDF8) ke Hijau
         const k = (norm - 0.54) / 0.24;
         r = Math.round(56 * (1 - k) + 34 * k);
         g = Math.round(189 * (1 - k) + 197 * k);
         b = Math.round(248 * (1 - k) + 94 * k);
       } else {
-        // HIGH -> HIJAU (#22C55E -> #16A34A)
         const k = (norm - 0.78) / 0.22;
         r = Math.round(34 - k * 12);
         g = Math.round(197 + k * 25);
@@ -3524,7 +3490,7 @@
     const { getInquiryColIdx, getInquiryCellValue } = core();
     window.__aiClusterState = window.__aiClusterState || {
       filterCol: '', filterVal: '', categoryCol: '', categoryVal: '',
-      splitIndex: '', tagPrefix: '', targetSaveCol: 'REG',
+      splitIndex: '', tagPrefix: '', targetSaveCol: 'Region',
       adminBasis: 'SHP_KELURAHAN', useRealRoad: true, useAiInfraFriction: true,
       isolateWaterIsland: true, waterGapKm: 2.5, maxRadiusKm: 18, detourBarrier: 2.8,
       weightMode: 'CH_RATIO',
@@ -3850,11 +3816,11 @@
           <div class="grid grid-cols-12 items-center gap-1 pt-1 border-t border-slate-300 shrink-0">
             <select onchange="window.__aiClusterState.targetSaveCol=this.value;" style="background-color:#ffffff;color:#0f172a;"
               class="col-span-5 px-1 py-0.5 bg-white border border-emerald-500 rounded-xs font-bold text-[8.5px] text-slate-900">
-              ${headers.map((h, i) => i > 1 ? `<option value="${h}" ${aiSt.targetSaveCol === h ? 'selected' : ''}>Col: ${h}</option>` : '').join('')}
+              ${headers.map(h => `<option value="${h}" ${aiSt.targetSaveCol === h ? 'selected' : ''}>Col: ${h}</option>`).join('')}
             </select>
             <button type="button" onclick="window.triggerAiBiometricPulse(0.95, 1.35); window.applyAiClustersToDatabase()"
               class="col-span-7 py-1 px-1.5 rounded-xs bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[8.5px] cursor-pointer truncate">
-              💾 Save Changes ke DB
+              💾 Save Changes ke qmaps-server
             </button>
           </div>
         ` : `

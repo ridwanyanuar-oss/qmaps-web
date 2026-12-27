@@ -316,26 +316,7 @@
       if (!glMap.getLayer('qmaps-wh-nodes')) glMap.addLayer({ id: 'qmaps-wh-nodes', type: 'circle', source: 'qmaps-wh-pts-src', minzoom: 0, maxzoom: 13, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 4.5, 9, 6.5, 12, 8.5], 'circle-color': '#0284C7', 'circle-stroke-width': 2.2, 'circle-stroke-color': '#fff' } });
       if (!glMap.getLayer('qmaps-wh-labels')) glMap.addLayer({ id: 'qmaps-wh-labels', type: 'symbol', source: 'qmaps-wh-pts-src', minzoom: 6, layout: { 'text-font': ['Noto Sans Regular'], 'text-field': ['get', 'label'], 'text-size': ['interpolate', ['linear'], ['zoom'], 6, 8.5, 12, 11, 16, 12.5], 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-allow-overlap': true }, paint: { 'text-color': '#0C4A6E', 'text-halo-color': '#fff', 'text-halo-width': 2.2 } });
     }
-    // 1 Benang penghubung lengkung native GeoJSON (selalu terkunci di titik WH, anti-bug)
-    if (window.buildWhLinksGeoJson) {
-      if (!glMap.getSource('qmaps-wh-links-src')) glMap.addSource('qmaps-wh-links-src', { type: 'geojson', data: window.buildWhLinksGeoJson() });
-      else glMap.getSource('qmaps-wh-links-src').setData(window.buildWhLinksGeoJson());
-      if (!glMap.getLayer('qmaps-wh-links-layer')) {
-        glMap.addLayer({
-          id: 'qmaps-wh-links-layer',
-          type: 'line',
-          source: 'qmaps-wh-links-src',
-          minzoom: 0,
-          maxzoom: 24,
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: {
-            'line-color': '#0284C7',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1.4, 14, 2.0, 18, 2.4],
-            'line-opacity': 0.85
-          }
-        });
-      }
-    }
+    
     if (window.buildOutletsPointGeoJson) {
       if (!glMap.getSource('qmaps-outlets-src')) glMap.addSource('qmaps-outlets-src', { type: 'geojson', data: window.buildOutletsPointGeoJson(st.outlets || [], currentOutletSubFilter) });
       if (!glMap.getLayer('qmaps-outlets-circles')) { glMap.addLayer({ id: 'qmaps-outlets-circles', type: 'circle', source: 'qmaps-outlets-src', minzoom: 0, maxzoom: 15, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'isTarget'], 1], 7, 2.8], 8, ['case', ['==', ['get', 'isTarget'], 1], 8, 3.8], 11, ['case', ['==', ['get', 'isTarget'], 1], 9, 5.2], 14, ['case', ['==', ['get', 'isTarget'], 1], 10, 6.8]], 'circle-color': ['get', 'color'], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 4, ['case', ['==', ['get', 'isTarget'], 1], 2.2, 0.8], 10, ['case', ['==', ['get', 'isTarget'], 1], 2.4, 1.2], 14, ['case', ['==', ['get', 'isTarget'], 1], 2.6, 1.6]], 'circle-stroke-color': '#fff', 'circle-opacity': 0.95 } }); glMap.on('click', 'qmaps-outlets-circles', handleOutletClick); }

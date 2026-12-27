@@ -24,8 +24,18 @@
     { key: 'SABTU GENAP', label: 'Sabtu\nGenap', group: 'genap' }
   ];
 
-  // Palet warna benang berbeda untuk WH, CH, Region, dan Total AMO
-  const PALETTE_WH = ['#D97706', '#059669', '#7C3AED', '#DC2626', '#0284C7', '#DB2777'];
+  // Palet warna kontras tinggi (dipakai berurutan berdasarkan index unik agar tidak bentrok)
+  const PALETTE_WH = [
+    '#2563EB', // Biru
+    '#D97706', // Oranye/Amber
+    '#059669', // Hijau Emerald
+    '#DC2626', // Merah
+    '#7C3AED', // Ungu
+    '#0891B2', // Cyan
+    '#DB2777', // Pink
+    '#4F46E5'  // Indigo
+  ];
+
   const PALETTE_CH = {
     'WS': '#EA580C',
     'SR-WS': '#EA580C',
@@ -34,7 +44,19 @@
     'RT': '#2563EB',
     'SR-RT': '#2563EB'
   };
-  const PALETTE_REGION = ['#2563EB', '#0891B2', '#16A34A', '#CA8A04', '#9333EA', '#E11D48', '#4F46E5', '#0D9488'];
+
+  const PALETTE_REGION = [
+    '#2563EB', '#DC2626', '#059669', '#D97706', '#7C3AED', '#0891B2',
+    '#DB2777', '#65A30D', '#EA580C', '#4F46E5', '#0D9488', '#BE123C',
+    '#9333EA', '#0284C7', '#CA8A04', '#16A34A', '#E11D48', '#475569',
+    '#2DD4BF', '#F97316', '#8B5CF6', '#10B981', '#EC4899', '#3B82F6'
+  ];
+
+  const PALETTE_CYCLE = [
+    '#2563EB', '#DC2626', '#16A34A', '#D97706', '#7C3AED', '#0891B2',
+    '#DB2777', '#65A30D', '#EA580C', '#4F46E5', '#0D9488', '#BE123C',
+    '#64748B'
+  ];
 
   let allCustRows = [];
   let summaryData = { regionRows: [], whTotals: [], chTotals: [], amoTotal: null };
@@ -100,16 +122,17 @@
     return { lat, lng };
   }
 
-  function hashColor(str, palette) {
-    let h = 0;
-    const s = String(str || '');
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return palette[h % palette.length];
+  function buildSequentialColorMap(uniqueKeys, palette) {
+    const map = new Map();
+    uniqueKeys.forEach((k, idx) => {
+      map.set(k, palette[idx % palette.length]);
+    });
+    return map;
   }
 
   function fmtAch(ro, tgt) {
     if (!tgt || tgt <= 0) return '-';
-    return `${((ro / tgt) * 100).toFixed(2)}%`;
+    return `${((ro / tgt) * 100).toFixed(1)}%`;
   }
 
   function fmtNum(n) {
@@ -194,7 +217,6 @@
       return a.region.localeCompare(b.region);
     });
 
-    // Hitung ulang total target dari regionRows agar selalu konsisten
     regionRows.forEach(item => {
       const whItem = whMap.get(item.wh);
       const chItem = chMap.get(item.ch);
@@ -243,7 +265,7 @@
 
       <div class="px-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-600 shrink-0">
         <span>※ Kolom <b>Tgt Oplan</b> dapat diedit manual (tersimpan otomatis). Kolom lainnya <i>read-only</i> dari <b>Cust Detail Inquiry</b>.</span>
-        <span class="font-bold text-blue-700">Klik tombol <b>Map</b> pada WH / CH / Region / Total AMO untuk membuka Coverage Maps.</span>
+        <span class="font-bold text-blue-700">Map: AMO = beda WH • WH/CH = beda Region • Region = beda Cycle.</span>
       </div>
 
       <div class="relative flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-auto shadow-xs">
@@ -326,7 +348,6 @@
         `;
       });
 
-      // Sub Total per WH
       const wt = whTotals.find(w => w.wh === wh);
       if (wt) {
         const diff = wt.ro - wt.tgt;
@@ -348,7 +369,6 @@
       }
     });
 
-    // Total AMO
     if (amoTotal) {
       const diff = amoTotal.ro - amoTotal.tgt;
       const diffCls = diff < 0 ? 'text-rose-700' : 'text-emerald-800';
@@ -368,7 +388,6 @@
       `;
     }
 
-    // Spacer + Sub Total BY CHANNEL
     html += `<tr><td colspan="20" class="h-3 bg-slate-100 border-x border-slate-300"></td></tr>`;
     html += `
       <tr class="bg-[#334155] text-white font-extrabold text-[10px]">
@@ -437,7 +456,10 @@
   };
 
   // =========================================================================
-  // COVERAGE MAPS (FULL-SCREEN LEAFLET + BENANG LENGKUNG BERWARNA)
+  // COVERAGE MAPS (FULL-SCREEN LEAFLET + BENANG LENGKUNG BERBEDA WARNA)
+  // AMO    -> Beda WH beda warna
+  // WH / CH -> Beda Region beda warna
+  // REGION -> Beda Cycle beda warna
   // =========================================================================
   function ensureLeafletLoaded() {
     if (typeof window.L !== 'undefined' && typeof window.L.map === 'function') {
@@ -488,7 +510,7 @@
           </div>
           <div class="flex-1 relative bg-slate-200">
             <div id="oplanLeafletMap" class="w-full h-full"></div>
-            <div id="oplanMapLegend" class="absolute bottom-3 left-3 z-[500] px-3 py-2 rounded-md bg-white/95 border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 max-w-md flex flex-wrap gap-2"></div>
+            <div id="oplanMapLegend" class="absolute bottom-3 left-3 z-[500] px-3 py-2 rounded-md bg-white/95 border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 max-w-[75vw] max-h-28 overflow-y-auto flex flex-wrap gap-x-3 gap-y-1.5"></div>
           </div>
         </div>
       </div>
@@ -534,58 +556,71 @@
 
     let targetRows = [];
     let title = 'Coverage Maps';
-    let colorFn = () => '#2563EB';
-    let legendItems = [];
+    let groupModeLabel = '';
+    let groupKeyFn = () => 'ALL';
+    let activePalette = PALETTE_WH;
 
     if (scope === 'REGION') {
       const found = summaryData.regionRows.find(r => r.key === value);
       targetRows = found ? found.rows : [];
-      const col = hashColor(value, PALETTE_REGION);
-      colorFn = () => col;
       title = `Coverage Map — Region ${found?.region || value} (${found?.wh || ''})`;
-      legendItems = [{ label: `Region ${found?.region || value}`, color: col }];
+      groupModeLabel = 'Warna per Cycle';
+      groupKeyFn = (r) => normCycle(r.cycle) || 'TANPA CYCLE';
+      activePalette = PALETTE_CYCLE;
     } else if (scope === 'WH') {
       const found = summaryData.whTotals.find(w => w.wh === value);
       targetRows = found ? found.rows : [];
-      const col = hashColor(value, PALETTE_WH);
-      colorFn = () => col;
       title = `Coverage Map — Warehouse ${value}`;
-      legendItems = [{ label: value, color: col }];
+      groupModeLabel = 'Warna per Region';
+      groupKeyFn = (r) => String(r.region || '-').trim().toUpperCase();
+      activePalette = PALETTE_REGION;
     } else if (scope === 'CH') {
       const found = summaryData.chTotals.find(c => c.ch === value);
       targetRows = found ? found.rows : [];
-      const col = PALETTE_CH[value] || '#475569';
-      colorFn = () => col;
       title = `Coverage Map — Channel ${value}`;
-      legendItems = [{ label: `Channel ${value}`, color: col }];
+      groupModeLabel = 'Warna per Region';
+      groupKeyFn = (r) => String(r.region || '-').trim().toUpperCase();
+      activePalette = PALETTE_REGION;
     } else {
       targetRows = summaryData.amoTotal ? summaryData.amoTotal.rows : allCustRows;
       title = `Coverage Map — Total ${summaryData.amoTotal?.label || 'AMO'}`;
-      const whSet = new Map();
-      colorFn = (row) => {
-        const wh = String(row.ws_name || 'UNKNOWN_WH').trim().toUpperCase();
-        const col = hashColor(wh, PALETTE_WH);
-        whSet.set(wh, col);
-        return col;
-      };
-      // Populate legend preview
-      summaryData.whTotals.forEach(w => {
-        legendItems.push({ label: w.wh, color: hashColor(w.wh, PALETTE_WH) });
-      });
+      groupModeLabel = 'Warna per WH';
+      groupKeyFn = (r) => String(r.ws_name || 'UNKNOWN_WH').trim().toUpperCase();
+      activePalette = PALETTE_WH;
     }
 
     const pts = [];
+    const groups = new Map();
     for (let i = 0; i < targetRows.length; i++) {
-      const c = parseLatlong(targetRows[i].latlong);
-      if (c) pts.push({ row: targetRows[i], lat: c.lat, lng: c.lng });
+      const row = targetRows[i];
+      const c = parseLatlong(row.latlong);
+      if (!c) continue;
+      const gKey = groupKeyFn(row);
+      const pt = { row, lat: c.lat, lng: c.lng, gKey };
+      pts.push(pt);
+      if (!groups.has(gKey)) groups.set(gKey, []);
+      groups.get(gKey).push(pt);
     }
 
+    // Urutkan nama grup agar urutan warna selalu konsisten (Cycle mengikuti urutan Senin-Sabtu Ganjil/Genap)
+    let sortedKeys = [...groups.keys()];
+    if (scope === 'REGION') {
+      const cycOrder = new Map(CYCLE_COLS.map((c, idx) => [c.key, idx]));
+      sortedKeys.sort((a, b) => (cycOrder.get(a) ?? 99) - (cycOrder.get(b) ?? 99) || a.localeCompare(b));
+    } else {
+      sortedKeys.sort((a, b) => a.localeCompare(b));
+    }
+
+    const colorMap = buildSequentialColorMap(sortedKeys, activePalette);
+
     if (titleEl) titleEl.textContent = title;
-    if (subEl) subEl.textContent = `${fmtNum(targetRows.length)} total outlet • ${fmtNum(pts.length)} titik GPS terhubung`;
+    if (subEl) subEl.textContent = `${fmtNum(targetRows.length)} total outlet • ${fmtNum(pts.length)} titik GPS • ${groupModeLabel} (${sortedKeys.length})`;
     if (legendEl) {
-      legendEl.innerHTML = legendItems.map(it =>
-        `<span class="flex items-center gap-1.5"><span style="background:${it.color};" class="w-4 h-0.5 inline-block"></span>${esc(it.label)}</span>`
-      ).join('');
+      legendEl.innerHTML = sortedKeys.map(gKey => {
+        const col = colorMap.get(gKey);
+        const cnt = groups.get(gKey)?.length || 0;
+        return `<span class="flex items-center gap-1.5 whitespace-nowrap"><span style="background:${col};" class="w-4 h-0.5 inline-block"></span>${esc(gKey)} <span class="text-slate-400 font-normal">(${cnt})</span></span>`;
+      }).join('');
     }
 
     modal.classList.remove('hidden');
@@ -606,35 +641,31 @@
     oplanLayerGroup.clearLayers();
     const bounds = [];
 
-    // Kelompokkan titik per warna untuk menggambar jaring benang penghubung antar outlet
-    const groups = new Map();
-    pts.forEach(p => {
-      const col = colorFn(p.row);
-      if (!groups.has(col)) groups.set(col, []);
-      groups.get(col).push(p);
-      bounds.push([p.lat, p.lng]);
-    });
+    sortedKeys.forEach(gKey => {
+      const groupPts = groups.get(gKey) || [];
+      const col = colorMap.get(gKey);
 
-    groups.forEach((groupPts, col) => {
-      // Urutkan agar benang rapi mengikuti sebaran geografis
       groupPts.sort((a, b) => a.lat - b.lat || a.lng - b.lng);
-      for (let i = 0; i < groupPts.length - 1; i++) {
-        const curved = buildCurvedLatLngs(groupPts[i], groupPts[i + 1], 0.14, 8);
-        window.L.polyline(curved, {
-          color: col,
-          weight: 0.9,
-          opacity: 0.68,
-          interactive: false
-        }).addTo(oplanLayerGroup);
+      for (let i = 0; i < groupPts.length; i++) {
+        bounds.push([groupPts[i].lat, groupPts[i].lng]);
+        if (i < groupPts.length - 1) {
+          const curved = buildCurvedLatLngs(groupPts[i], groupPts[i + 1], 0.14, 8);
+          window.L.polyline(curved, {
+            color: col,
+            weight: 0.9,
+            opacity: 0.68,
+            interactive: false
+          }).addTo(oplanLayerGroup);
+        }
       }
-      // Batasi render titik individu agar tetap ringan jika ribuan outlet
+
       groupPts.forEach(p => {
         window.L.circleMarker([p.lat, p.lng], {
           radius: 2.8,
           fillColor: col,
           color: '#FFFFFF',
           weight: 0.6,
-          fillOpacity: 0.9
+          fillOpacity: 0.92
         }).bindPopup(`
           <div style="font-size:10.5px;line-height:1.35;">
             <b>${esc(p.row.company || '-')}</b> (${esc(p.row.customer || '-')})<br/>
@@ -744,7 +775,6 @@
     if (e.key === 'Escape') window.closeOplanCoverageMap();
   });
 
-  // Auto-inject submenu begitu DOM siap
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', injectSidebarSubmenu);
   } else {

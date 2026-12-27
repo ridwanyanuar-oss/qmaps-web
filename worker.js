@@ -133,6 +133,20 @@ async function ensureCustDetailTable(env) {
 }
 __name(ensureCustDetailTable, "ensureCustDetailTable");
 
+async function ensureOplanTargetsTable(env) {
+  if (!env || !env.DB) {
+    throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  }
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS oplan_targets (
+      target_key TEXT PRIMARY KEY,
+      target_val INTEGER DEFAULT 0,
+      updated_at TEXT DEFAULT (datetime('now'))
+    )
+  `).run();
+}
+__name(ensureOplanTargetsTable, "ensureOplanTargetsTable");
+
 async function ensureProductsTable(env) {
   if (!env || !env.DB) {
     throw new Error("Binding D1 (env.DB) tidak tersedia.");
@@ -1029,6 +1043,50 @@ var worker_default = {
         }
         await env.DB.prepare("DELETE FROM cust_detail WHERE id = ?").bind(idNum).run();
         return jsonWithCors({ ok: true, success: true, deletedId: idNum }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    // =========================================================================
+    // OPERATIONAL PLAN TARGETS API (CLOUDFLARE D1 — SINKRON SEMUA PERANGKAT)
+    // =========================================================================
+    if (cleanPath === "/api/oplan_targets" && request.method === "GET") {
+      try {
+        await ensureOplanTargetsTable(env);
+        const { results } = await env.DB.prepare(
+          "SELECT target_key, target_val FROM oplan_targets"
+        ).all();
+        const targets = {};
+        for (const r of results || []) {
+          targets[String(r.target_key || "")] = Number(r.target_val) || 0;
+        }
+        return jsonWithCors({ ok: true, success: true, targets }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
+    if (cleanPath === "/api/oplan_targets" && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        await ensureOplanTargetsTable(env);
+        const body = await request.json();
+        const key = String(body.target_key || "").trim().toUpperCase();
+        const val = Math.max(0, Math.round(Number(body.target_val) || 0));
+        if (!key) {
+          return jsonWithCors({ ok: false, success: false, message: "target_key wajib diisi." }, 400);
+        }
+        await env.DB.prepare(`
+          INSERT INTO oplan_targets (target_key, target_val, updated_at)
+          VALUES (?, ?, datetime('now'))
+          ON CONFLICT(target_key) DO UPDATE SET
+            target_val = excluded.target_val,
+            updated_at = datetime('now')
+        `).bind(key, val).run();
+        return jsonWithCors({ ok: true, success: true, target_key: key, target_val: val }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }

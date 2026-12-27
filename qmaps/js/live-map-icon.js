@@ -140,7 +140,7 @@
     return `<div class="${cls}" style="position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;"><div class="qmaps-veh-label" style="margin-bottom:1px;font-size:8.5px;font-weight:900;color:${isFollowing ? '#67E8F9' : '#FFFFFF'};text-shadow:0 1px 4px rgba(0,0,0,0.95);white-space:nowrap;">${labelText}</div><svg viewBox="0 0 48 56" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;overflow:visible;" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="qmPlasticHead" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FEF08A"/><stop offset="55%" stop-color="#FDE047"/><stop offset="100%" stop-color="#EAB308"/></linearGradient><pattern id="qmJacketWoven" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#0284C7"/><path d="M0 0 L4 4 M4 0 L0 4" stroke="#0369A1" stroke-width="0.6" opacity="0.65"/></pattern></defs><ellipse cx="24" cy="52" rx="${(11 * sc).toFixed(1)}" ry="${(3.6 * sc).toFixed(1)}" fill="#020617" opacity="${so.toFixed(2)}"/><g transform="translate(0, ${(-jumpHeight).toFixed(1)})">${p}</g></svg></div>`;
   };
 
-  // 4. COLLISION, OCCLUSION & HORIZON CULLING
+  // 4. COLLISION, OCCLUSION (FIX PARKIRAN) & HORIZON CULLING
   window.checkBuildingCollision = (lng, lat) => {
     for (const wh of (window.QMAPS_WAREHOUSE_LOCATIONS || [])) {
       if (Math.abs(lng - wh.lng) < WH_HALF_W + 0.000018 && Math.abs(lat - wh.lat) < WH_HALF_H + 0.000018) return { hit: true, type: 'wh', code: wh.code, height: 28 };
@@ -158,16 +158,47 @@
   };
 
   window.isMarkerOccludedByWhBuilding = function (glMap, mLng, mLat) {
-    if (!glMap || glMap.getZoom() < 13.5 || glMap.getPitch() < 18) return false;
-    const rad = ((glMap.getBearing() || 0) * Math.PI) / 180, lx = Math.sin(rad), ly = Math.cos(rad);
+    if (!glMap || glMap.getZoom() < 13.5 || glMap.getPitch() < 22) return false;
+    const rad = ((glMap.getBearing() || 0) * Math.PI) / 180;
+    const lx = Math.sin(rad), ly = Math.cos(rad);
+
     for (const wh of (window.QMAPS_WAREHOUSE_LOCATIONS || [])) {
+      // JANGAN sembunyikan mobil/avatar yang berada di area parkir halaman WH
+      if (wh.faceEast) {
+        const inEastParking =
+          mLng >= wh.lng + WH_HALF_W - 0.00001 &&
+          mLng <= wh.lng + LOT_EAST + 0.00004 &&
+          Math.abs(mLat - wh.lat) <= LOT_NS;
+        if (inEastParking) continue;
+      } else {
+        const inSouthParking =
+          Math.abs(mLng - wh.lng) <= 0.00028 &&
+          mLat <= wh.lat - WH_HALF_H + 0.00001 &&
+          mLat >= wh.lat - 0.00038;
+        if (inSouthParking) continue;
+      }
+
       const dx = mLng - wh.lng, dy = mLat - wh.lat;
-      if (Math.abs(dx) > 0.00075 || Math.abs(dy) > 0.00075 || dx * lx + dy * ly <= 0.00004) continue;
+      // Hanya cek jika marker benar-benar cukup jauh di belakang pusat gedung
+      if (Math.abs(dx) > 0.00075 || Math.abs(dy) > 0.00075) continue;
+      if (dx * lx + dy * ly <= 0.00016) continue;
+
       const pt = glMap.project([mLng, mLat]);
-      const cs = [[wh.lng - WH_HALF_W, wh.lat - WH_HALF_H], [wh.lng + WH_HALF_W, wh.lat - WH_HALF_H], [wh.lng + WH_HALF_W, wh.lat + WH_HALF_H], [wh.lng - WH_HALF_W, wh.lat + WH_HALF_H]];
+      const cs = [
+        [wh.lng - WH_HALF_W, wh.lat - WH_HALF_H],
+        [wh.lng + WH_HALF_W, wh.lat - WH_HALF_H],
+        [wh.lng + WH_HALF_W, wh.lat + WH_HALF_H],
+        [wh.lng - WH_HALF_W, wh.lat + WH_HALF_H]
+      ];
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (const c of cs) { const p = glMap.project(c); if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
-      if (pt.x >= x0 - 10 && pt.x <= x1 + 10 && pt.y >= y0 - Math.max(45, (glMap.getZoom() - 13) * 28) && pt.y <= y1 + 6) return true;
+      for (const c of cs) {
+        const p = glMap.project(c);
+        if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
+        if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+      }
+
+      const topShift = Math.max(30, (glMap.getZoom() - 13) * 18);
+      if (pt.x >= x0 && pt.x <= x1 && pt.y >= y0 - topShift && pt.y <= y1) return true;
     }
     return false;
   };
@@ -310,7 +341,7 @@
   };
 
   window.triggerAvatarJump = () => { if (walkState.active && walkState.isGrounded) { walkState.isGrounded = false; walkState.jumpVel = 58; } };
-  window.commandWalkBackToCar = () => { if (!walkState.active) return; const ref = window.__getQmapsVehicleRef?.(), ll = ref?.marker ? ref.marker.getLngLat() : { lng: walkState.carLng, lat: walkState.carLat }; walkState.returningToCar = true; walkState.targetLng = ll.lng - 0.000045; walkState.targetLat = ll.lat; window.closeQmapsGhostMenu(); };
+  window.commandWalkBackToCar = () => { if (!walkState.active) return; const ref = window.__getQmapsVehicleRef?.(), ll = ref?.marker ? ref.marker.getLngLat() : { lng: walkState.carLng, lat: walkState.carLat }; walkState.returningToCar = true; walkState.targetLng = ll.lng + 0.000035; walkState.targetLat = ll.lat; window.closeQmapsGhostMenu(); };
 
   function bindWalkEvents() {
     const glMap = window.gojekMap; if (walkState.eventsBound || !glMap) return; walkState.eventsBound = true;
@@ -365,7 +396,9 @@
     if (next) {
       if (window.__QMAPS_HELI_STATE__?.active) window.toggleHelicopterPilotMode?.(false);
       const ref = window.__getQmapsVehicleRef?.(), ll = ref?.marker ? ref.marker.getLngLat() : { lng: st.lng || 114.672270, lat: st.lat || -3.410452 };
-      Object.assign(walkState, { carLat: ll.lat, carLng: ll.lng, lat: ll.lat, lng: ll.lng - 0.000055, heading: glMap.getBearing() || 0, camBearing: glMap.getBearing() || 0, camPitch: 62, camZoom: Math.max(17.5, Math.min(20.5, glMap.getZoom() || 19.0)), jumpHeight: 0, jumpVel: 0, isGrounded: true, isClimbing: false, isWalking: false, returningToCar: false, targetLng: null, targetLat: null, isDraggingCam: false, lastViewDir: '', active: true });
+      const isBjmEast = Math.abs(ll.lat - (-3.410452)) < 0.0005 && Math.abs(ll.lng - 114.672050) < 0.0006;
+      const spawnLng = isBjmEast ? ll.lng + 0.000045 : ll.lng - 0.000055;
+      Object.assign(walkState, { carLat: ll.lat, carLng: ll.lng, lat: ll.lat, lng: spawnLng, heading: glMap.getBearing() || 0, camBearing: glMap.getBearing() || 0, camPitch: 62, camZoom: Math.max(17.5, Math.min(20.5, glMap.getZoom() || 19.0)), jumpHeight: 0, jumpVel: 0, isGrounded: true, isClimbing: false, isWalking: false, returningToCar: false, targetLng: null, targetLat: null, isDraggingCam: false, lastViewDir: '', active: true });
       window.__setQmapsFollowDeviceMode?.(false); window.setParkedVehicleDoorState(true);
       if (!walkState.playerEl) {
         walkState.playerEl = document.createElement('div'); walkState.playerEl.style.cssText = 'cursor:pointer;';

@@ -9,7 +9,7 @@
   const API_URL = '/api/cust_detail';
   const SYNC_URL = '/api/sync/cust_detail';
   const SYNC_TOKEN = 'QMAPS_SYNC_2027';
-  const ALLOWED_UPLOAD_NIK = '20210005';
+  const ACTION_PASSWORD = '20210005';
 
   // 34 Kolom persis sesuai file Cust_Detail.xlsx (A s/d AH)
   const CUST_DETAIL_HEADERS = [
@@ -59,6 +59,22 @@
     'OTP_Balasan': 'otp_balasan'
   };
 
+  // Konfigurasi filter dropdown checklist searchable
+  const MULTI_FILTER_IDS = [
+    'dbFilterAmo',
+    'dbFilterWh',
+    'dbFilterRegion',
+    'dbFilterChannel',
+    'dbFilterKpp',
+    'dbFilterLeader'
+  ];
+  const multiFilterOptions = {};  // id -> [{ key, label }]
+  const multiFilterSelected = {}; // id -> Set<string>
+  MULTI_FILTER_IDS.forEach(id => {
+    multiFilterOptions[id] = [];
+    multiFilterSelected[id] = new Set();
+  });
+
   let dbAllRows = [];
   let dbFilteredRows = [];
   let dbHasQueried = false;
@@ -70,6 +86,12 @@
   let editingRowRef = null;
   let editingOriginalData = {};
   let editingHasChanges = false;
+
+  // State konfirmasi password
+  let pwdModalCallback = null;
+
+  // State floating profile card
+  let activeProfileIdx = null;
 
   function esc(v) {
     return String(v ?? '')
@@ -84,30 +106,10 @@
     return String(h || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   }
 
-  function getActiveUserNik() {
-    const raw =
-      (typeof window.state !== 'undefined' && window.state?.currentUser?.nik) ||
-      (typeof state !== 'undefined' && state?.currentUser?.nik) ||
-      '';
-    return String(raw).trim();
-  }
-
-  function isCustDetailUploadAllowed() {
-    return getActiveUserNik() === ALLOWED_UPLOAD_NIK;
-  }
-
-  function updateCustDetailUploadVisibility() {
-    const btn = document.getElementById('dbUploadBtn');
-    const inp = document.getElementById('dbUploadExcelInput');
-    const allowed = isCustDetailUploadAllowed();
-    if (btn) btn.classList.toggle('hidden', !allowed);
-    if (inp) inp.disabled = !allowed;
-  }
-
   function getColWidth(colName) {
     const k = normHeader(colName);
     if (k === 'ADDRESS') return 210;
-    if (k === 'LATLONG') return 145;
+    if (k === 'LATLONG') return 165;
     if (k === 'COMPANY' || k === 'RTW') return 150;
     if (k === 'PROFILE' || k === 'KTP') return 120;
     if (k === 'WSNAME' || k === 'LEADERNAME' || k === 'SRNAME' || k === 'REPRE') return 125;
@@ -116,6 +118,478 @@
     if (k === 'REGION' || k === 'CITY' || k === 'MDREGION' || k === 'MDAREA' || k === 'CH') return 72;
     return 98;
   }
+
+  // Ekstrak koordinat valid dari kolom Latlong untuk tautan Google Maps
+  function buildMapsUrlFromLatlong(rawVal) {
+    const s = String(rawVal || '').trim();
+    if (!s || s === '-') return '';
+    if (/^https?:\/\//i.test(s)) return s;
+    const m = s.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
+    if (!m) return '';
+    const lat = parseFloat(m[1]);
+    const lng = parseFloat(m[2]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return '';
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return '';
+    return `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lng}`)}`;
+  }
+
+  // SVG ikon lokasi 3D (pin emas di atas peta isometrik)
+  function get3dLocationIconSvg(sizeClass = 'w-4.5 h-4.5', idSuffix = 'tbl') {
+    const pGold = `qmapsPinGold_${idSuffix}`;
+    const pHole = `qmapsPinHole_${idSuffix}`;
+    const mBase = `qmapsMapBase_${idSuffix}`;
+    return `
+      <svg class="${sizeClass} drop-shadow-[0_1px_1px_rgba(0,0,0,0.28)]" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="${pGold}" x1="18" y1="6" x2="46" y2="44" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFF07A"/>
+            <stop offset="45%" stop-color="#F6BE23"/>
+            <stop offset="100%" stop-color="#B87405"/>
+          </linearGradient>
+          <radialGradient id="${pHole}" cx="42%" cy="38%" r="60%">
+            <stop offset="0%" stop-color="#8A6542"/>
+            <stop offset="65%" stop-color="#4A2E14"/>
+            <stop offset="100%" stop-color="#291708"/>
+          </radialGradient>
+          <linearGradient id="${mBase}" x1="8" y1="36" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#A6DA47"/>
+            <stop offset="60%" stop-color="#6BB52D"/>
+            <stop offset="100%" stop-color="#C89E4A"/>
+          </linearGradient>
+        </defs>
+        <path d="M10 47.5 L30.5 59 Q32.5 60 34.5 59 L54 47.5 Q56 46.2 54 44.5 L34.5 34 Q32.5 33 30.5 34 L10 44.5 Q8 46.2 10 47.5 Z" fill="#9CA3AF" stroke="#6B7280" stroke-width="1.5"/>
+        <path d="M11 45.2 L30.5 55.8 Q32 56.6 33.5 55.8 L53 45.2 Q54.5 44.2 53 43.2 L33.5 32.8 Q32 32 30.5 32.8 L11 43.2 Q9.5 44.2 11 45.2 Z" fill="url(#${mBase})" stroke="#E5E7EB" stroke-width="1.8"/>
+        <path d="M17 42.2 L47 48.2 M25 36.2 L39 52.8 M16 47.8 L48 39.2" stroke="#F5E6B8" stroke-width="2.1" stroke-linecap="round"/>
+        <path d="M32 45 C32 45 19 31.8 19 20.5 C19 13 24.8 7 32 7 C39.2 7 45 13 45 20.5 C45 31.8 32 45 32 45 Z" fill="url(#${pGold})" stroke="#9C6002" stroke-width="1.4"/>
+        <path d="M24 17.5 C24.5 13.5 27.6 10.6 31.5 10.2" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="32" cy="20.5" r="6.8" fill="url(#${pHole})" stroke="#C78812" stroke-width="1.2"/>
+      </svg>
+    `;
+  }
+
+  function getInitials(name) {
+    const clean = String(name || '').trim().replace(/^\[.*?\]\s*/, '');
+    if (!clean) return 'CS';
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+
+  // =========================================================================
+  // FLOATING PROFILE CARD (MENGAMBANG SEPERTI KOMENTAR SAAT KLIK 1x ROW)
+  // =========================================================================
+  function ensureFloatingProfileCard() {
+    if (document.getElementById('dbFloatingProfileCard')) return;
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="dbFloatingProfileCard"
+        onclick="event.stopPropagation()"
+        ondblclick="event.stopPropagation()"
+        class="hidden fixed z-[99990] w-[320px] max-w-[calc(100vw-20px)] rounded-xl bg-white border border-slate-300 shadow-[0_14px_38px_rgba(15,23,42,0.24)] overflow-hidden font-sans text-slate-800">
+        <!-- Body dinamis diisi via JS -->
+      </div>
+    `);
+  }
+
+  window.closeCustDetailProfileCard = function () {
+    activeProfileIdx = null;
+    const card = document.getElementById('dbFloatingProfileCard');
+    if (card) card.classList.add('hidden');
+    document.querySelectorAll('#customerDatabaseTableBody tr[data-db-active="1"]').forEach(tr => {
+      tr.removeAttribute('data-db-active');
+      tr.classList.remove('bg-[#DBEAFE]');
+    });
+  };
+
+  window.showCustDetailProfileCard = function (filteredIdx, event) {
+    if (event) event.stopPropagation();
+    const row = dbFilteredRows[filteredIdx];
+    if (!row) return;
+
+    ensureFloatingProfileCard();
+    const card = document.getElementById('dbFloatingProfileCard');
+    if (!card) return;
+
+    // Jika mengklik baris yang sama saat card sudah terbuka, tutup saja
+    if (activeProfileIdx === filteredIdx && !card.classList.contains('hidden')) {
+      window.closeCustDetailProfileCard();
+      return;
+    }
+
+    // Tandai baris aktif
+    document.querySelectorAll('#customerDatabaseTableBody tr[data-db-active="1"]').forEach(tr => {
+      tr.removeAttribute('data-db-active');
+      tr.classList.remove('bg-[#DBEAFE]');
+    });
+    const clickedTr = event?.currentTarget;
+    if (clickedTr) {
+      clickedTr.setAttribute('data-db-active', '1');
+      clickedTr.classList.add('bg-[#DBEAFE]');
+    }
+    activeProfileIdx = filteredIdx;
+
+    const company = String(row.company || '-').trim();
+    const customer = String(row.customer || '-').trim();
+    const repre = String(row.repre || '-').trim();
+    const phone = String(row.phone || '-').trim();
+    const amo = String(row.amo || '-').trim();
+    const wsName = String(row.ws_name || '-').trim();
+    const region = String(row.region || '-').trim();
+    const city = String(row.city || '-').trim();
+    const ch = String(row.ch || '-').trim();
+    const cycle = String(row.cycle || '-').trim();
+    const kpp = String(row.kpp_status || '-').trim();
+    const address = String(row.address || '-').trim();
+    const prov = String(row.prov || '').trim();
+    const kab = String(row.kab || '').trim();
+    const kec = String(row.kec || '').trim();
+    const kel = String(row.kel || '').trim();
+    const leader = String(row.leader_name || '-').trim();
+    const srName = String(row.sr_name || '-').trim();
+    const srNik = String(row.sr_nik || '').trim();
+    const otpStatus = String(row.otp_status || '-').trim();
+    const latlong = String(row.latlong || '').trim();
+    const profileRaw = String(row.profile || '').trim();
+
+    const hasProfileUrl = /^https?:\/\//i.test(profileRaw);
+    const mapsUrl = buildMapsUrlFromLatlong(latlong);
+    const fullArea = [kel, kec, kab, prov].filter(Boolean).join(', ');
+    const otpBadgeCls = /verified/i.test(otpStatus)
+      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+      : 'bg-slate-100 text-slate-600 border-slate-300';
+
+    const avatarHtml = hasProfileUrl
+      ? `<a href="${esc(profileRaw)}" target="_blank" rel="noopener noreferrer" title="Lihat foto profil" class="block w-11 h-11 rounded-full overflow-hidden border-2 border-white/80 shadow-sm shrink-0 bg-slate-200">
+           <img src="${esc(profileRaw)}" alt="${esc(company)}" class="w-full h-full object-cover" onerror="this.style.display='none';this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-sky-700 text-white font-extrabold text-xs\\'>${esc(getInitials(company))}</div>';" />
+         </a>`
+      : `<div class="w-11 h-11 rounded-full bg-gradient-to-br from-sky-400 to-blue-700 border-2 border-white/80 shadow-sm flex items-center justify-center text-white font-extrabold text-xs shrink-0">${esc(getInitials(company))}</div>`;
+
+    const locActionHtml = mapsUrl
+      ? `<a href="${esc(mapsUrl)}" target="_blank" rel="noopener noreferrer"
+           title="Buka lokasi di Google Maps"
+           class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[10px] transition-colors shrink-0">
+           ${get3dLocationIconSvg('w-4.5 h-4.5', 'card')}
+           <span>Maps</span>
+         </a>`
+      : `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-400 text-[10px] shrink-0">No GPS</span>`;
+
+    card.innerHTML = `
+      <!-- Header Komentar / Profile -->
+      <div class="px-3 py-2.5 bg-gradient-to-r from-[#1E3A5F] to-[#2B547E] text-white flex items-center gap-2.5">
+        ${avatarHtml}
+        <div class="min-w-0 flex-1">
+          <div class="font-extrabold text-[11.5px] leading-tight truncate" title="${esc(company)}">${esc(company)}</div>
+          <div class="flex items-center gap-1.5 mt-0.5 text-[10px] text-sky-100 font-mono">
+            <span>${esc(customer)}</span>
+            <span class="px-1.5 py-[1px] rounded-full border text-[9px] font-sans font-bold ${otpBadgeCls}">${esc(otpStatus || '-')}</span>
+          </div>
+        </div>
+        <button type="button" onclick="window.closeCustDetailProfileCard()" title="Tutup"
+          class="w-5 h-5 rounded-full bg-white/15 hover:bg-rose-500 text-white text-[10px] flex items-center justify-center cursor-pointer shrink-0 transition-colors">✕</button>
+      </div>
+
+      <!-- Konten Ringkas Customer -->
+      <div class="p-3 space-y-2 text-[10.5px]">
+        <!-- Badge Channel / Cycle / KPP -->
+        <div class="flex flex-wrap items-center gap-1 text-[9.5px] font-bold">
+          <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">${esc(ch)}</span>
+          <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">${esc(cycle)}</span>
+          <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300">${esc(kpp)}</span>
+        </div>
+
+        <!-- Deskripsi Singkat -->
+        <div class="grid grid-cols-[72px_1fr] gap-y-1 gap-x-2 leading-snug">
+          <span class="text-slate-400 font-semibold">Pemilik</span>
+          <span class="text-slate-800 font-semibold truncate" title="${esc(repre)}">${esc(repre)}</span>
+
+          <span class="text-slate-400 font-semibold">Telepon</span>
+          <span class="text-slate-800 font-mono">${esc(phone)}</span>
+
+          <span class="text-slate-400 font-semibold">Area</span>
+          <span class="text-slate-700 truncate" title="${esc(`${amo} / ${wsName} / ${region} ${city}`)}">${esc(wsName)} • ${esc(region)} (${esc(city)})</span>
+
+          <span class="text-slate-400 font-semibold">Leader</span>
+          <span class="text-slate-700 truncate" title="${esc(leader)}">${esc(leader)}</span>
+
+          <span class="text-slate-400 font-semibold">Salesman</span>
+          <span class="text-slate-700 truncate" title="${esc(`${srName} ${srNik}`)}">${esc(srName)}${srNik ? ` (${esc(srNik)})` : ''}</span>
+
+          <span class="text-slate-400 font-semibold">Alamat</span>
+          <span class="text-slate-600 line-clamp-2 break-words" title="${esc(address)}">${esc(address)}${fullArea ? `<br/><span class="text-[9.5px] text-slate-400">${esc(fullArea)}</span>` : ''}</span>
+        </div>
+
+        <!-- Footer Lokasi 3D & Aksi Edit -->
+        <div class="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            ${locActionHtml}
+            ${latlong && latlong !== '-' ? `<span class="text-[9.5px] font-mono text-slate-400 truncate" title="${esc(latlong)}">${esc(latlong)}</span>` : ''}
+          </div>
+          <button type="button" onclick="window.closeCustDetailProfileCard(); window.openCustDetailEditModal(${filteredIdx});"
+            class="px-2.5 py-1 rounded-md bg-[#24415E] hover:bg-blue-700 text-white font-bold text-[10px] cursor-pointer shrink-0 transition-colors">
+            Edit
+          </button>
+        </div>
+      </div>
+    `;
+
+    card.classList.remove('hidden');
+
+    // Hitung posisi mengambang di dekat posisi klik dengan batas viewport
+    const cardW = card.offsetWidth || 320;
+    const cardH = card.offsetHeight || 270;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pad = 12;
+
+    let left = (event ? event.clientX : vw / 2) + 14;
+    let top = (event ? event.clientY : vh / 2) + 10;
+
+    if (left + cardW > vw - pad) left = Math.max(pad, (event ? event.clientX : vw) - cardW - 14);
+    if (top + cardH > vh - pad) top = Math.max(pad, vh - cardH - pad);
+
+    card.style.left = `${left}px`;
+    card.style.top = `${top}px`;
+  };
+
+  // =========================================================================
+  // KOMPONEN SEARCHABLE MULTI-SELECT CHECKLIST DROPDOWN
+  // =========================================================================
+  function buildMultiFilterHtml(id) {
+    return `
+      <div class="relative w-full" data-ms-wrap="${id}">
+        <button type="button" id="${id}_btn" onclick="window.toggleCustDetailMultiDropdown('${id}', event)"
+          class="w-full px-1.5 py-0.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-xs text-slate-700 text-left flex items-center justify-between gap-1 cursor-pointer focus:outline-none focus:border-blue-500">
+          <span id="${id}_label" class="truncate text-[10.5px]">ALL</span>
+          <span class="text-[9px] text-slate-400 shrink-0">▼</span>
+        </button>
+        <div id="${id}_panel" class="hidden absolute left-0 right-0 top-full mt-0.5 z-40 bg-white border border-slate-300 rounded-xs shadow-lg min-w-[180px]">
+          <div class="p-1.5 border-b border-slate-200 bg-slate-50">
+            <input type="text" id="${id}_search" oninput="window.renderCustDetailMultiOptions('${id}')" placeholder="Cari / ketik manual..."
+              class="w-full px-2 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px] text-slate-700 focus:outline-none focus:border-blue-500" />
+            <div class="flex items-center justify-between mt-1 px-0.5 text-[9.5px] font-bold">
+              <button type="button" onclick="window.setAllCustDetailMultiOptions('${id}', true)" class="text-blue-600 hover:underline cursor-pointer">Pilih Semua</button>
+              <button type="button" onclick="window.setAllCustDetailMultiOptions('${id}', false)" class="text-rose-600 hover:underline cursor-pointer">Reset (ALL)</button>
+            </div>
+          </div>
+          <div id="${id}_list" class="max-h-48 overflow-y-auto py-1 text-[10px] divide-y divide-slate-100"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function closeAllMultiDropdowns(exceptId = '') {
+    MULTI_FILTER_IDS.forEach(id => {
+      if (id === exceptId) return;
+      const panel = document.getElementById(`${id}_panel`);
+      if (panel) panel.classList.add('hidden');
+    });
+  }
+
+  function updateMultiFilterLabel(id) {
+    const labelEl = document.getElementById(`${id}_label`);
+    if (!labelEl) return;
+    const sel = multiFilterSelected[id];
+    const opts = multiFilterOptions[id] || [];
+    if (!sel || sel.size === 0) {
+      labelEl.textContent = 'ALL';
+      labelEl.className = 'truncate text-[10.5px] text-slate-700';
+      return;
+    }
+    if (sel.size === 1) {
+      const onlyKey = [...sel][0];
+      const found = opts.find(o => o.key === onlyKey);
+      labelEl.textContent = found ? found.label : onlyKey;
+      labelEl.className = 'truncate text-[10.5px] font-bold text-blue-700';
+      return;
+    }
+    labelEl.textContent = `${sel.size} dipilih`;
+    labelEl.className = 'truncate text-[10.5px] font-bold text-blue-700';
+  }
+
+  window.toggleCustDetailMultiDropdown = function (id, event) {
+    if (event) event.stopPropagation();
+    const panel = document.getElementById(`${id}_panel`);
+    if (!panel) return;
+    const isOpening = panel.classList.contains('hidden');
+    closeAllMultiDropdowns(id);
+    window.closeCustDetailProfileCard();
+    panel.classList.toggle('hidden', !isOpening);
+    if (isOpening) {
+      window.renderCustDetailMultiOptions(id);
+      const searchEl = document.getElementById(`${id}_search`);
+      if (searchEl) setTimeout(() => searchEl.focus(), 30);
+    }
+  };
+
+  window.renderCustDetailMultiOptions = function (id) {
+    const listEl = document.getElementById(`${id}_list`);
+    if (!listEl) return;
+    const searchVal = (document.getElementById(`${id}_search`)?.value || '').trim().toUpperCase();
+    const opts = multiFilterOptions[id] || [];
+    const sel = multiFilterSelected[id];
+
+    const filtered = searchVal
+      ? opts.filter(o => o.label.toUpperCase().includes(searchVal) || o.key.includes(searchVal))
+      : opts;
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="px-2.5 py-2 text-center text-slate-400">Tidak ditemukan</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(o => {
+      const checked = sel.has(o.key) ? 'checked' : '';
+      return `
+        <label class="flex items-center gap-2 px-2 py-1 hover:bg-sky-50 cursor-pointer select-none">
+          <input type="checkbox" ${checked} onchange="window.toggleCustDetailMultiItem('${id}', '${esc(o.key)}', this.checked)"
+            class="w-3 h-3 rounded-xs border-slate-300 text-blue-600 cursor-pointer shrink-0" />
+          <span class="truncate text-slate-700" title="${esc(o.label)}">${esc(o.label)}</span>
+        </label>
+      `;
+    }).join('');
+  };
+
+  window.toggleCustDetailMultiItem = function (id, key, isChecked) {
+    const sel = multiFilterSelected[id];
+    if (!sel) return;
+    if (isChecked) sel.add(key);
+    else sel.delete(key);
+    updateMultiFilterLabel(id);
+    window.filterCustomerDatabase(true);
+  };
+
+  window.setAllCustDetailMultiOptions = function (id, selectAllVisible) {
+    const sel = multiFilterSelected[id];
+    if (!sel) return;
+    if (!selectAllVisible) {
+      sel.clear();
+    } else {
+      const searchVal = (document.getElementById(`${id}_search`)?.value || '').trim().toUpperCase();
+      const opts = multiFilterOptions[id] || [];
+      opts.forEach(o => {
+        if (!searchVal || o.label.toUpperCase().includes(searchVal) || o.key.includes(searchVal)) {
+          sel.add(o.key);
+        }
+      });
+    }
+    updateMultiFilterLabel(id);
+    window.renderCustDetailMultiOptions(id);
+    window.filterCustomerDatabase(true);
+  };
+
+  // Tutup dropdown checklist & floating profile card saat klik di luar / tekan Esc
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-ms-wrap]')) {
+      closeAllMultiDropdowns('');
+    }
+    if (!e.target.closest('#dbFloatingProfileCard') && !e.target.closest('#customerDatabaseTableBody tr')) {
+      window.closeCustDetailProfileCard();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      window.closeCustDetailProfileCard();
+      closeAllMultiDropdowns('');
+    }
+  });
+
+  // =========================================================================
+  // MODAL KONFIRMASI PASSWORD (UPLOAD & SAVE)
+  // =========================================================================
+  function ensurePwdConfirmModal() {
+    if (document.getElementById('dbAuthPwdModal')) return;
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="dbAuthPwdModal" class="hidden fixed inset-0 z-[100010] bg-slate-950/65 backdrop-blur-[2px] items-center justify-center p-4 font-sans">
+        <div class="w-full max-w-xs rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800">
+          <div class="px-4 py-2.5 bg-[#24415E] text-white flex items-center justify-between">
+            <div class="flex items-center gap-1.5 font-extrabold text-xs">
+              <span>🔒</span>
+              <span id="dbAuthPwdTitle">Konfirmasi Password</span>
+            </div>
+            <button type="button" onclick="window.closeCustDetailPwdModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-[10px] flex items-center justify-center cursor-pointer">✕</button>
+          </div>
+          <form onsubmit="window.submitCustDetailPwdModal(event)" class="p-4 space-y-2.5 text-xs">
+            <p id="dbAuthPwdDesc" class="text-[11px] text-slate-600 leading-snug">Masukkan password otorisasi untuk melanjutkan.</p>
+            <input type="password" id="dbAuthPwdInput" placeholder="Masukkan password..." autocomplete="off"
+              class="w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white focus:bg-[#FFFBEB] focus:border-blue-500 text-[11.5px] font-mono focus:outline-none" />
+            <div id="dbAuthPwdError" class="hidden text-[10px] font-bold text-rose-600">Password salah! Akses ditolak.</div>
+            <div class="pt-1.5 flex items-center justify-end gap-2">
+              <button type="button" onclick="window.closeCustDetailPwdModal()"
+                class="px-3 py-1 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10.5px] cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit"
+                class="px-3.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-[10.5px] cursor-pointer shadow-xs">
+                Confirm
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `);
+  }
+
+  function requestActionPassword(titleText, descText, onSuccess) {
+    ensurePwdConfirmModal();
+    pwdModalCallback = typeof onSuccess === 'function' ? onSuccess : null;
+
+    const titleEl = document.getElementById('dbAuthPwdTitle');
+    const descEl = document.getElementById('dbAuthPwdDesc');
+    const inputEl = document.getElementById('dbAuthPwdInput');
+    const errEl = document.getElementById('dbAuthPwdError');
+    const modal = document.getElementById('dbAuthPwdModal');
+
+    if (titleEl) titleEl.textContent = titleText || 'Konfirmasi Password';
+    if (descEl) descEl.textContent = descText || 'Masukkan password otorisasi untuk melanjutkan.';
+    if (inputEl) inputEl.value = '';
+    if (errEl) errEl.classList.add('hidden');
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+    if (inputEl) setTimeout(() => inputEl.focus(), 50);
+  }
+
+  window.closeCustDetailPwdModal = function () {
+    pwdModalCallback = null;
+    const modal = document.getElementById('dbAuthPwdModal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  };
+
+  window.submitCustDetailPwdModal = function (event) {
+    if (event) event.preventDefault();
+    const inputEl = document.getElementById('dbAuthPwdInput');
+    const errEl = document.getElementById('dbAuthPwdError');
+    const entered = String(inputEl?.value ?? '').trim();
+
+    if (entered !== ACTION_PASSWORD) {
+      if (errEl) errEl.classList.remove('hidden');
+      if (inputEl) {
+        inputEl.select();
+        inputEl.focus();
+      }
+      return;
+    }
+
+    const cb = pwdModalCallback;
+    window.closeCustDetailPwdModal();
+    if (typeof cb === 'function') cb();
+  };
+
+  window.triggerCustDetailUploadWithAuth = function () {
+    window.closeCustDetailProfileCard();
+    requestActionPassword(
+      'Konfirmasi Password Upload',
+      'Masukkan password untuk mengunggah file Excel ke Cust Detail Inquiry.',
+      () => {
+        const inp = document.getElementById('dbUploadExcelInput');
+        if (inp) inp.click();
+      }
+    );
+  };
 
   // =========================================================================
   // HELPER GLOBAL (KOMPATIBILITAS DENGAN MODUL LAIN)
@@ -146,11 +620,7 @@
   };
 
   window.populateDbSelect = function (selectId, values) {
-    const sel = document.getElementById(selectId);
-    if (!sel) return;
-    const currentVal = (sel.value || 'ALL').toUpperCase();
     const isUpper = /REGION/i.test(selectId);
-
     const uniqueMap = new Map();
     (values || []).forEach(v => {
       const clean = String(v || '').trim();
@@ -161,11 +631,30 @@
       }
     });
 
-    const entries = [...uniqueMap.entries()].sort((a, b) => a[1].localeCompare(b[1], 'id', { sensitivity: 'base' }));
-    sel.innerHTML = '<option value="ALL">ALL</option>' +
-      entries.map(([key, label]) => `<option value="${esc(key)}">${esc(label)}</option>`).join('');
+    const entries = [...uniqueMap.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1], 'id', { sensitivity: 'base' }))
+      .map(([key, label]) => ({ key, label }));
 
-    if (entries.some(([key]) => key === currentVal)) sel.value = currentVal;
+    if (multiFilterOptions[selectId] !== undefined) {
+      multiFilterOptions[selectId] = entries;
+      const validKeys = new Set(entries.map(e => e.key));
+      for (const k of [...multiFilterSelected[selectId]]) {
+        if (!validKeys.has(k)) multiFilterSelected[selectId].delete(k);
+      }
+      updateMultiFilterLabel(selectId);
+      const panel = document.getElementById(`${selectId}_panel`);
+      if (panel && !panel.classList.contains('hidden')) {
+        window.renderCustDetailMultiOptions(selectId);
+      }
+      return;
+    }
+
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const currentVal = (sel.value || 'ALL').toUpperCase();
+    sel.innerHTML = '<option value="ALL">ALL</option>' +
+      entries.map(e => `<option value="${esc(e.key)}">${esc(e.label)}</option>`).join('');
+    if (entries.some(e => e.key === currentVal)) sel.value = currentVal;
   };
 
   // =========================================================================
@@ -191,8 +680,8 @@
             <span id="dbInquiryLabel">Inquiry</span>
           </button>
           <input type="file" id="dbUploadExcelInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleCustDetailExcelUpload(this)" />
-          <button type="button" id="dbUploadBtn" onclick="document.getElementById('dbUploadExcelInput').click()"
-            class="hidden px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
+          <button type="button" id="dbUploadBtn" onclick="window.triggerCustDetailUploadWithAuth()"
+            class="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">
             Upload
           </button>
           <button type="button" onclick="exportCustomerDatabaseCsv()"
@@ -207,15 +696,15 @@
       </div>
 
       <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs p-2 grid grid-cols-1 md:grid-cols-4 gap-x-4 gap-y-1.5 text-[10.5px] shrink-0">
-        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">AMO</label><select id="dbFilterAmo" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">REGION</label><select id="dbFilterRegion" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">AMO</label>${buildMultiFilterHtml('dbFilterAmo')}</div>
+        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">REGION</label>${buildMultiFilterHtml('dbFilterRegion')}</div>
         <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">CUSTOMER</label><input type="text" id="dbFilterCustId" onkeyup="if(event.key==='Enter') filterCustomerDatabase(true)" placeholder="Customer / MDM BP..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">KPP STATUS</label><select id="dbFilterKpp" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">KPP STATUS</label>${buildMultiFilterHtml('dbFilterKpp')}</div>
 
-        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">WS. NAME</label><select id="dbFilterWh" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700"><option value="ALL">ALL</option></select></div>
-        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">CH</label><select id="dbFilterChannel" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">WS. NAME</label>${buildMultiFilterHtml('dbFilterWh')}</div>
+        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">CH</label>${buildMultiFilterHtml('dbFilterChannel')}</div>
         <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">COMPANY</label><input type="text" id="dbFilterName" onkeyup="if(event.key==='Enter') filterCustomerDatabase(true)" placeholder="Nama Toko / Company..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">LEADER NAME</label><select id="dbFilterLeader" onchange="filterCustomerDatabase(true)" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-700"><option value="ALL">ALL</option></select></div>
+        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-600 shrink-0">LEADER NAME</label>${buildMultiFilterHtml('dbFilterLeader')}</div>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
@@ -225,7 +714,7 @@
           <span id="dbShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span>
         </div>
         <div class="flex items-center gap-2 ml-auto">
-          <span class="text-[10px] font-semibold text-slate-500">* Klik 2x pada baris untuk edit.</span>
+          <span class="text-[10px] font-semibold text-slate-500">* Klik 1x: Profile • Klik 2x: Edit.</span>
           <span class="text-[10px] font-semibold text-blue-700">※ Data is retrieved upto 10,000 rows. Click "Add Inquiry" if total count is more than 10,000 rows.</span>
           <button type="button" id="dbAddInquiryBtn" disabled onclick="loadMoreCustomerDatabase()" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed transition-colors shrink-0">Additional Inquiry</button>
         </div>
@@ -245,9 +734,9 @@
             </div>
           </div>
         </div>
-        <div id="dbScrollContainer" onscroll="if(typeof renderCustomerDatabaseTable==='function') renderCustomerDatabaseTable()" class="w-full h-full overflow-x-scroll overflow-y-scroll">
+        <div id="dbScrollContainer" onscroll="if(typeof closeCustDetailProfileCard==='function') closeCustDetailProfileCard(); if(typeof renderCustomerDatabaseTable==='function') renderCustomerDatabaseTable();" class="w-full h-full overflow-x-scroll overflow-y-scroll">
           <table id="customerDatabaseTable" class="table-fixed border-collapse text-[10.5px] whitespace-nowrap">
-            <thead id="customerDatabaseTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
+            <thead id="customerDatabaseTableHead" class="sticky top-0 z-20 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead>
             <tbody id="customerDatabaseTableBody" class="divide-y divide-slate-200 text-slate-700">
               <tr><td class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data dari <b>qmaps-server</b>...</td></tr>
             </tbody>
@@ -256,7 +745,6 @@
       </div>
     `;
     mainEl.appendChild(sec);
-    updateCustDetailUploadVisibility();
   }
 
   // =========================================================================
@@ -267,7 +755,6 @@
     document.body.insertAdjacentHTML('beforeend', `
       <div id="dbEditModal" class="hidden fixed inset-0 z-[100000] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4 font-sans">
         <div class="relative w-full max-w-4xl max-h-[88vh] flex flex-col rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800">
-          <!-- Loading Bar Overlay saat proses Save -->
           <div id="dbEditLoadingOverlay" class="hidden absolute inset-0 z-40 bg-white/90 backdrop-blur-[2px] flex-col items-center justify-center gap-3 px-6">
             <div class="w-9 h-9 rounded-full border-4 border-blue-200 border-t-blue-600 animate-spin"></div>
             <div id="dbEditLoadingText" class="text-[11.5px] font-extrabold text-[#2B547E]">Menyimpan perubahan ke qmaps-server...</div>
@@ -276,7 +763,6 @@
             </div>
           </div>
 
-          <!-- Header -->
           <div class="px-4 py-2.5 bg-[#24415E] text-white flex items-center justify-between shrink-0">
             <div class="flex items-center gap-2 font-extrabold text-xs">
               <span>✏️</span>
@@ -285,11 +771,9 @@
             <button type="button" onclick="window.closeCustDetailEditModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs flex items-center justify-center cursor-pointer transition-colors">✕</button>
           </div>
 
-          <!-- Form Fields (34 Kolom) -->
           <form id="dbEditForm" onsubmit="window.saveCustDetailEdit(event)" class="flex flex-col flex-1 min-h-0">
             <div id="dbEditFieldsWrap" class="flex-1 overflow-y-auto p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-3.5 gap-y-2.5 text-[11px]"></div>
 
-            <!-- Footer Buttons -->
             <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
               <span id="dbEditStatusHint" class="text-[10px] font-semibold text-slate-400">Belum ada perubahan data.</span>
               <div class="flex items-center gap-2">
@@ -360,6 +844,7 @@
   }
 
   window.openCustDetailEditModal = function (filteredIdx) {
+    window.closeCustDetailProfileCard();
     const row = dbFilteredRows[filteredIdx];
     if (!row) return;
 
@@ -416,8 +901,7 @@
     }
   };
 
-  window.saveCustDetailEdit = async function (event) {
-    if (event) event.preventDefault();
+  async function executeCustDetailEditSave() {
     if (!editingRowRef || !editingHasChanges) return;
 
     const rowId = editingRowRef.id;
@@ -452,7 +936,6 @@
         throw new Error(res.message || res.error || `HTTP ${resp.status}`);
       }
 
-      // Perbarui objek data di memori agar tabel & filter langsung sinkron
       Object.assign(editingRowRef, payload);
       window.refreshDbFilterDropdowns();
       window.renderCustomerDatabaseTable();
@@ -472,6 +955,19 @@
         showToast('Gagal menyimpan perubahan: ' + err.message, 'error');
       }
     }
+  }
+
+  window.saveCustDetailEdit = function (event) {
+    if (event) event.preventDefault();
+    if (!editingRowRef || !editingHasChanges) return;
+
+    requestActionPassword(
+      'Konfirmasi Password Save',
+      'Masukkan password untuk menyimpan perubahan data customer.',
+      () => {
+        executeCustDetailEditSave();
+      }
+    );
   };
 
   // =========================================================================
@@ -544,6 +1040,7 @@
   }
 
   window.loadMoreCustomerDatabase = async function () {
+    window.closeCustDetailProfileCard();
     const total = dbFilteredRows.length;
     if (dbVisibleLimit >= total) return;
 
@@ -583,7 +1080,7 @@
 
   window.openCustomerDatabase = function () {
     injectCustDetailSection();
-    updateCustDetailUploadVisibility();
+    window.closeCustDetailProfileCard();
     if (typeof window.closeOrgTableModule === 'function') window.closeOrgTableModule();
     if (typeof window.closeOrgChartModule === 'function') window.closeOrgChartModule();
 
@@ -611,10 +1108,10 @@
     if (thead) {
       thead.innerHTML = `
         <tr>
-          <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 z-20 bg-[#CBD5E1]">No</th>
+          <th style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-300 px-2 py-1.5 text-center sticky left-0 top-0 z-30 bg-[#CBD5E1]">No</th>
           ${headers.map(h => {
             const w = getColWidth(h);
-            return `<th style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-300 px-2 py-1.5 text-center whitespace-normal break-words leading-tight align-middle" title="${esc(h)}">${esc(h)}</th>`;
+            return `<th style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-300 px-2 py-1.5 text-center whitespace-normal break-words leading-tight align-middle bg-[#D9E2EC]" title="${esc(h)}">${esc(h)}</th>`;
           }).join('')}
         </tr>
       `;
@@ -628,10 +1125,7 @@
 
     const tbody = document.getElementById('customerDatabaseTableBody');
     if (tbody) {
-      const uploadHint = isCustDetailUploadAllowed()
-        ? ' (atau <b>Upload</b> untuk mengunggah Cust_Detail.xlsx)'
-        : '';
-      tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data dari <b>qmaps-server</b>${uploadHint}...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" class="py-12 text-center text-slate-400 font-semibold">Klik tombol <b>Inquiry</b> untuk menampilkan data dari <b>qmaps-server</b> (atau <b>Upload</b> untuk mengunggah Cust_Detail.xlsx)...</td></tr>`;
     }
   };
 
@@ -639,7 +1133,7 @@
   // INQUIRY LANGSUNG KE qmaps-server (/api/cust_detail)
   // =========================================================================
   window.runCustomerDatabaseInquiry = async function () {
-    updateCustDetailUploadVisibility();
+    window.closeCustDetailProfileCard();
     setDbInquiryState(true);
     updateDbLoadingProgress(0, DB_BATCH_LIMIT, 'Menghubungi qmaps-server...');
 
@@ -665,12 +1159,7 @@
 
       if (typeof showToast === 'function') {
         if (totalCount === 0) {
-          showToast(
-            isCustDetailUploadAllowed()
-              ? 'Data cust_detail di qmaps-server masih kosong. Klik "Upload" untuk mengunggah Cust_Detail.xlsx.'
-              : 'Data cust_detail di qmaps-server masih kosong.',
-            'info'
-          );
+          showToast('Data cust_detail di qmaps-server masih kosong. Klik "Upload" untuk mengunggah Cust_Detail.xlsx.', 'info');
         } else if (totalCount > targetBatch) {
           showToast(`Menampilkan ${targetBatch.toLocaleString('id-ID')} dari ${totalCount.toLocaleString('id-ID')} baris. Klik "Additional Inquiry" untuk menarik 10.000 baris berikutnya.`, 'info');
         } else {
@@ -696,12 +1185,6 @@
   }
 
   window.handleCustDetailExcelUpload = async function (inputEl) {
-    if (!isCustDetailUploadAllowed()) {
-      if (inputEl) inputEl.value = '';
-      if (typeof showToast === 'function') showToast('Akses ditolak: hanya NIK 20210005 yang dapat melakukan Upload.', 'error');
-      return;
-    }
-
     const file = inputEl?.files?.[0];
     if (!file) return;
     inputEl.value = '';
@@ -761,39 +1244,41 @@
   };
 
   // =========================================================================
-  // FILTER & VIRTUAL SCROLL RENDER
+  // FILTER MULTI-CHECKLIST & VIRTUAL SCROLL RENDER
   // =========================================================================
   window.filterCustomerDatabase = function (resetPage = false) {
     if (!dbHasQueried) return;
+    window.closeCustDetailProfileCard();
     if (resetPage) dbVisibleLimit = DB_BATCH_LIMIT;
 
-    const fAmo = (document.getElementById('dbFilterAmo')?.value || 'ALL').toUpperCase();
-    const fWh = (document.getElementById('dbFilterWh')?.value || 'ALL').toUpperCase();
-    const fReg = (document.getElementById('dbFilterRegion')?.value || 'ALL').toUpperCase();
-    const fChn = (document.getElementById('dbFilterChannel')?.value || 'ALL').toUpperCase();
+    const sAmo = multiFilterSelected['dbFilterAmo'];
+    const sWh = multiFilterSelected['dbFilterWh'];
+    const sReg = multiFilterSelected['dbFilterRegion'];
+    const sChn = multiFilterSelected['dbFilterChannel'];
+    const sKpp = multiFilterSelected['dbFilterKpp'];
+    const sLeader = multiFilterSelected['dbFilterLeader'];
+
     const fId = (document.getElementById('dbFilterCustId')?.value || '').trim().toUpperCase();
-    const fLeader = (document.getElementById('dbFilterLeader')?.value || 'ALL').toUpperCase();
     const fName = (document.getElementById('dbFilterName')?.value || '').trim().toUpperCase();
-    const fKpp = (document.getElementById('dbFilterKpp')?.value || 'ALL').toUpperCase();
 
     dbFilteredRows = dbAllRows.filter(o => {
-      const vAmo = String(o.amo || '').toUpperCase();
-      const vWh = String(o.ws_name || '').toUpperCase();
-      const vReg = String(o.region || '').toUpperCase();
-      const vChn = String(o.ch || '').toUpperCase();
+      const vAmo = String(o.amo || '').trim().toUpperCase();
+      const vWh = String(o.ws_name || '').trim().toUpperCase();
+      const vReg = String(o.region || '').trim().toUpperCase();
+      const vChn = String(o.ch || '').trim().toUpperCase();
+      const vKpp = String(o.kpp_status || '').trim().toUpperCase();
+      const vLeader = String(o.leader_name || '').trim().toUpperCase();
       const vId = `${o.customer || ''} ${o.mdm_bp_no || ''}`.toUpperCase();
       const vName = String(o.company || '').toUpperCase();
-      const vLeader = String(o.leader_name || '').toUpperCase();
-      const vKpp = String(o.kpp_status || '').toUpperCase();
 
-      if (fAmo !== 'ALL' && vAmo !== fAmo) return false;
-      if (fWh !== 'ALL' && vWh !== fWh) return false;
-      if (fReg !== 'ALL' && vReg !== fReg) return false;
-      if (fChn !== 'ALL' && vChn !== fChn) return false;
+      if (sAmo.size > 0 && !sAmo.has(vAmo)) return false;
+      if (sWh.size > 0 && !sWh.has(vWh)) return false;
+      if (sReg.size > 0 && !sReg.has(vReg)) return false;
+      if (sChn.size > 0 && !sChn.has(vChn)) return false;
+      if (sKpp.size > 0 && !sKpp.has(vKpp)) return false;
+      if (sLeader.size > 0 && !sLeader.has(vLeader)) return false;
       if (fId && !vId.includes(fId)) return false;
       if (fName && !vName.includes(fName)) return false;
-      if (fLeader !== 'ALL' && vLeader !== fLeader) return false;
-      if (fKpp !== 'ALL' && vKpp !== fKpp) return false;
       return true;
     });
 
@@ -844,14 +1329,42 @@
         const h = headers[cIdx];
         const w = getColWidth(h);
         const val = window.getDbCellValue(o, h, cIdx);
+        const isLatlong = normHeader(h) === 'LATLONG';
         const isUrl = /^https?:\/\//i.test(val.trim());
-        const content = isUrl
-          ? `<a href="${esc(val.trim())}" target="_blank" rel="noopener noreferrer" ondblclick="event.stopPropagation()" class="text-blue-600 underline">Lihat</a>`
-          : esc(val || '-');
+
+        let content;
+        if (isLatlong && val.trim() && val.trim() !== '-') {
+          const mapsUrl = buildMapsUrlFromLatlong(val);
+          if (mapsUrl) {
+            content = `
+              <div class="flex items-center gap-1 min-w-0">
+                <a href="${esc(mapsUrl)}" target="_blank" rel="noopener noreferrer"
+                  onclick="event.stopPropagation()" ondblclick="event.stopPropagation()"
+                  title="Buka lokasi di Google Maps"
+                  class="inline-flex items-center justify-center w-5 h-5 rounded-xs hover:scale-110 transition-transform shrink-0">
+                  ${get3dLocationIconSvg('w-4.5 h-4.5', 'tbl')}
+                </a>
+                <span class="truncate">${esc(val)}</span>
+              </div>
+            `;
+          } else {
+            content = esc(val);
+          }
+        } else if (isUrl) {
+          content = `<a href="${esc(val.trim())}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" ondblclick="event.stopPropagation()" class="text-blue-600 underline">Lihat</a>`;
+        } else {
+          content = esc(val || '-');
+        }
+
         cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-2 py-0.5 truncate" title="${esc(val || '-')}">${content}</td>`;
       }
+      const isActive = activeProfileIdx === i;
       html += `
-        <tr style="height:${DB_ROW_HEIGHT}px;" ondblclick="window.openCustDetailEditModal(${i})" title="Klik 2x untuk edit data customer" class="hover:bg-[#EBF4FF] cursor-pointer select-none">
+        <tr style="height:${DB_ROW_HEIGHT}px;" ${isActive ? 'data-db-active="1"' : ''}
+          onclick="window.showCustDetailProfileCard(${i}, event)"
+          ondblclick="window.openCustDetailEditModal(${i})"
+          title="Klik 1x: lihat Profile • Klik 2x: edit data"
+          class="${isActive ? 'bg-[#DBEAFE]' : 'hover:bg-[#EBF4FF]'} cursor-pointer select-none">
           <td style="width:40px;min-width:40px;max-width:40px;" class="border-r border-slate-200 px-2 py-0.5 text-center sticky left-0 z-10 bg-[#F1F5F9] font-bold text-slate-600">${i + 1}</td>
           ${cells}
         </tr>

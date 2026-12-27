@@ -68,7 +68,7 @@
         return;
       }
       const s = document.createElement('script');
-      s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=202612271506`;
+      s.id = id; s.src = `${BASE_JS_DIR}${fileName}?v=202612271507`;
       s.onload = () => resolve(true); s.onerror = () => resolve(false);
       document.head.appendChild(s);
     });

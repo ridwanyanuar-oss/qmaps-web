@@ -114,7 +114,7 @@
   // State Network Topology & Geospatial Graph (Leaflet Split-View)
   let downlineLeafletMap = null;
   let downlineMapLayerGroup = null;
-  let downlineMarkerMap = new Map(); // cust8 -> Leaflet circleMarker
+  let downlineMarkerMap = new Map(); // cust8 -> Leaflet marker
   let currentDownlineParent = null;
   let lastDownlineBounds = null;
   let isHierarchySidebarOpen = true;
@@ -145,20 +145,120 @@
     return '';
   }
 
-  function formatAvgNum(num) {
+  // Format Freq: dibulatkan ke bilangan bulat
+  function formatFreqNum(num) {
     const n = Number(num) || 0;
     if (n <= 0) return '0';
+    return Math.round(n).toLocaleString('id-ID');
+  }
+
+  // Format Vol: selalu 2 angka desimal di belakang koma
+  function formatVolNum(num) {
+    const n = Number(num) || 0;
+    if (n <= 0) return '0,00';
     return n.toLocaleString('id-ID', {
-      minimumFractionDigits: Number.isInteger(n) ? 0 : 1,
-      maximumFractionDigits: 1
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
     });
+  }
+
+  // Rumus Haversine: jarak lurus (km) antara dua koordinat GPS
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    const R = 6371;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function formatDistanceLabel(km) {
+    if (!Number.isFinite(km) || km < 0) return 'No GPS';
+    if (km < 1) return `${Math.round(km * 1000).toLocaleString('id-ID')} m`;
+    return `${km.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
+  }
+
+  function formatAreaKm2(km2) {
+    if (!Number.isFinite(km2) || km2 <= 0) return '0 km²';
+    if (km2 < 10) return `${km2.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km²`;
+    return `${Math.round(km2).toLocaleString('id-ID')} km²`;
+  }
+
+  // Kurva Bézier kuadratik tipis untuk Linkage Vector seperti jaring lengkung
+  function buildCurvedLatLngs(p1, p2, curvature = 0.22, segments = 16) {
+    const lat1 = p1.lat, lng1 = p1.lng;
+    const lat2 = p2.lat, lng2 = p2.lng;
+    const dLat = lat2 - lat1;
+    const dLng = lng2 - lng1;
+    const dist = Math.sqrt(dLat * dLat + dLng * dLng);
+    if (dist < 0.0001) return [[lat1, lng1], [lat2, lng2]];
+
+    // Titik tengah digeser tegak lurus agar melengkung halus
+    const midLat = (lat1 + lat2) / 2;
+    const midLng = (lng1 + lng2) / 2;
+    const perpLat = -dLng;
+    const perpLng = dLat;
+    // Arah lengkung ditentukan deterministik agar membentuk jaring yang rapi
+    const sign = ((Math.round((lat2 + lng2) * 10000) % 2) === 0) ? 1 : -1;
+    const ctrlLat = midLat + perpLat * curvature * sign;
+    const ctrlLng = midLng + perpLng * curvature * sign;
+
+    const pts = [];
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const omt = 1 - t;
+      const lat = omt * omt * lat1 + 2 * omt * t * ctrlLat + t * t * lat2;
+      const lng = omt * omt * lng1 + 2 * omt * t * ctrlLng + t * t * lng2;
+      pts.push([lat, lng]);
+    }
+    return pts;
+  }
+
+  // Hitung total radius & estimasi luas area coverage downline terhadap induk
+  function computeNetworkCoverage(rootRow) {
+    const rootCoords = parseLatlongCoords(rootRow?.latlong);
+    const visited = new Set();
+    let totalNodes = 0;
+    let geolocatedNodes = 0;
+    let maxDistKm = 0;
+    let sumDistKm = 0;
+
+    const walk = (row, depth) => {
+      const key = row.__cust8 || extractCust8(row.customer) || String(row.company || '');
+      if (visited.has(key) || depth > 3) return;
+      visited.add(key);
+
+      const children = getRowDownlines(row);
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i];
+        const cKey = child.__cust8 || extractCust8(child.customer) || String(child.company || '');
+        if (visited.has(cKey)) continue;
+        totalNodes++;
+        const cCoords = parseLatlongCoords(child.latlong);
+        if (rootCoords && cCoords) {
+          geolocatedNodes++;
+          const d = haversineKm(rootCoords.lat, rootCoords.lng, cCoords.lat, cCoords.lng);
+          if (d > maxDistKm) maxDistKm = d;
+          sumDistKm += d;
+        }
+        walk(child, depth + 1);
+      }
+    };
+
+    walk(rootRow, 0);
+    const areaKm2 = Math.PI * maxDistKm * maxDistKm;
+    const avgDistKm = geolocatedNodes > 0 ? sumDistKm / geolocatedNodes : 0;
+    return { totalNodes, geolocatedNodes, maxDistKm, avgDistKm, areaKm2 };
   }
 
   function getColWidth(colName) {
     const k = normHeader(colName);
     if (k === 'LOC') return 36;
     if (k === 'DOWNLINE') return 64;
-    if (k === 'FREQVOL') return 78;
+    if (k === 'FREQVOL') return 86;
     if (k === 'ADDRESS') return 165;
     if (k === 'COMPANY') return 120;
     if (k === 'RTW') return 115;
@@ -179,7 +279,6 @@
     return ch === 'WS' || ch.includes('WHOLESALE') || /\bWS\b/.test(ch);
   }
 
-  // Ekstrak semua kode induk 8 digit unik dari kolom RTW (exclude diri sendiri)
   function extractRtwParentCodes(rtwVal, selfCode8 = '') {
     const raw = String(rtwVal || '').trim();
     if (!raw || raw === '-' || raw === '0' || /^null|none|nan$/i.test(raw)) return [];
@@ -196,8 +295,6 @@
     return out;
   }
 
-  // REVERSE INDEX DOWNLINE (O(N)):
-  // Jika baris B memiliki kode induk A di kolom RTW, maka B adalah DOWNLINE dari A.
   function buildDownlineReverseIndex() {
     downlineMap = new Map();
     for (let i = 0; i < dbAllRows.length; i++) {
@@ -293,7 +390,6 @@
     return '';
   }
 
-  // Parsing ringkasan L3M langsung dari /api/sales_detail/l3m_summary (instan)
   function indexL3mSummaryRows(rows, windowLabel = '') {
     salesStatsMap = new Map();
     l3mWindowLabel = windowLabel || '';
@@ -326,7 +422,6 @@
     return salesStatsMap.size > 0;
   }
 
-  // Fallback jika endpoint /api/sales_detail/l3m_summary belum tersedia
   function indexSalesDetailRows(rows) {
     salesStatsMap = new Map();
     l3mWindowLabel = '';
@@ -438,7 +533,6 @@
   }
 
   async function loadSalesDetailStatsBackground() {
-    // 1. PRIORITAS UTAMA: endpoint cepat SQL D1 (/api/sales_detail/l3m_summary)
     try {
       const sumResp = await fetch(`${SALES_L3M_SUMMARY_URL}?_t=${Date.now()}`, { cache: 'no-store' });
       if (sumResp.ok) {
@@ -453,11 +547,8 @@
           return;
         }
       }
-    } catch (_) {
-      // Lanjut ke fallback memori / sales_detail mentah
-    }
+    } catch (_) {}
 
-    // 2. Fallback: cache memori global
     const memCandidates = [
       window.salesDetailRows,
       window.sdAllRows,
@@ -476,7 +567,6 @@
       }
     }
 
-    // 3. Fallback terakhir: endpoint /api/sales_detail
     try {
       const resp = await fetch(`${SALES_API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
       if (!resp.ok) {
@@ -599,6 +689,43 @@
     `;
   }
 
+  // Ikon Mercusuar Pemancar tinggi untuk Root / Primary Hub di Leaflet
+  function getPrimaryBeaconDivIcon() {
+    return window.L.divIcon({
+      className: 'qmaps-beacon-icon',
+      html: `
+        <div style="position:relative;width:36px;height:52px;display:flex;align-items:flex-end;justify-content:center;pointer-events:auto;">
+          <style>
+            @keyframes qmapsBeaconPulse {
+              0% { transform: scale(0.45); opacity: 0.9; }
+              100% { transform: scale(2.15); opacity: 0; }
+            }
+          </style>
+          <span style="position:absolute;top:2px;left:50%;width:22px;height:22px;margin-left:-11px;border-radius:999px;border:2px solid #F59E0B;animation:qmapsBeaconPulse 2s ease-out infinite;"></span>
+          <span style="position:absolute;top:2px;left:50%;width:22px;height:22px;margin-left:-11px;border-radius:999px;border:1.5px solid #FBBF24;animation:qmapsBeaconPulse 2s ease-out 0.9s infinite;"></span>
+          <svg width="34" height="50" viewBox="0 0 34 50" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 3px rgba(15,23,42,0.45));">
+            <!-- Antena & gelombang atas -->
+            <path d="M9.5 11.5 C12.5 7 21.5 7 24.5 11.5" stroke="#D97706" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M6 8.5 C10.5 2.5 23.5 2.5 28 8.5" stroke="#F59E0B" stroke-width="1.2" stroke-linecap="round" opacity="0.75"/>
+            <!-- Menara mercusuar / pemancar tinggi -->
+            <path d="M14 14 L20 14 L24.5 46 L9.5 46 Z" fill="#1E293B" stroke="#F59E0B" stroke-width="1.4" stroke-linejoin="round"/>
+            <!-- Garis silang rangka pemancar -->
+            <path d="M13 22 L21.5 22 M12 30 L22.5 30 M10.8 38 L23.5 38" stroke="#FBBF24" stroke-width="1.2"/>
+            <path d="M14 14 L22.5 30 M20 14 L11.5 30 M12.2 30 L24 46 M21.8 30 L10 46" stroke="#94A3B8" stroke-width="0.9" opacity="0.8"/>
+            <!-- Lampu / pemancar puncak -->
+            <circle cx="17" cy="12" r="4.2" fill="#FEF08A" stroke="#D97706" stroke-width="1.8"/>
+            <circle cx="17" cy="12" r="1.8" fill="#FFFFFF"/>
+            <!-- Pondasi bawah -->
+            <rect x="6" y="45" width="22" height="4" rx="2" fill="#D97706" stroke="#78350F" stroke-width="1.1"/>
+          </svg>
+        </div>
+      `,
+      iconSize: [36, 52],
+      iconAnchor: [18, 49],
+      popupAnchor: [0, -46]
+    });
+  }
+
   function getInitials(name) {
     const clean = String(name || '').trim().replace(/^\[.*?\]\s*/, '');
     if (!clean) return 'CS';
@@ -640,7 +767,7 @@
 
   // =========================================================================
   // FULL-SCREEN SPLIT VIEW: NETWORK TOPOLOGY & GEOSPATIAL GRAPH
-  // Kiri: Hierarchy Tree (collapsible swap drawer) | Kanan: Geospatial Graph
+  // Kiri: Hierarchy Tree (collapsible) | Kanan: Geospatial Graph
   // =========================================================================
   function ensureDownlineModal() {
     if (document.getElementById('dbDownlineModal')) return;
@@ -664,8 +791,9 @@
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
-              <span id="dbDlSummaryBadge" class="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-100 text-[10px] font-mono font-bold"></span>
-              <span id="dbDlL3mPill" class="hidden md:inline-flex px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-mono font-bold"></span>
+              <span id="dbDlCoveragePill" class="hidden sm:inline-flex px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-mono font-bold"></span>
+              <span id="dbDlSummaryBadge" class="hidden lg:inline-flex px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-100 text-[10px] font-mono font-bold"></span>
+              <span id="dbDlL3mPill" class="hidden xl:inline-flex px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-mono font-bold"></span>
               <button type="button" onclick="window.closeCustDetailDownlineModal()" title="Tutup (Esc)"
                 class="w-7 h-7 rounded-md bg-white/10 hover:bg-rose-600 border border-white/20 text-white text-xs flex items-center justify-center cursor-pointer transition-colors">✕</button>
             </div>
@@ -700,9 +828,9 @@
               </button>
 
               <div class="absolute bottom-3 left-3 z-[500] px-3 py-1.5 rounded-md bg-white/95 backdrop-blur-xs border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 flex flex-wrap items-center gap-3">
-                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 border border-amber-800 inline-block"></span>Root / Primary Hub</span>
-                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 border border-blue-900 inline-block"></span>Downline Node</span>
-                <span class="flex items-center gap-1.5"><span class="w-4 h-0.5 bg-amber-600 inline-block"></span>Linkage Vector</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-3.5 bg-slate-800 border border-amber-500 rounded-t-sm inline-block"></span>Primary Hub (Beacon)</span>
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-blue-600 border border-blue-900 inline-block"></span>Downline Node</span>
+                <span class="flex items-center gap-1.5"><span class="w-5 border-t border-amber-600 inline-block"></span>Curved Linkage Thread</span>
               </div>
             </section>
           </div>
@@ -740,7 +868,7 @@
     currentDownlineParent = null;
   };
 
-  function buildDownlineTreeHtml(row, depth = 0, visited = new Set()) {
+  function buildDownlineTreeHtml(row, rootCoords, covStats, depth = 0, visited = new Set()) {
     const key = row.__cust8 || extractCust8(row.customer) || String(row.company || '');
     if (visited.has(key) || depth > 3) return '';
     visited.add(key);
@@ -748,19 +876,44 @@
     const children = getRowDownlines(row);
     const st = getCustomerSalesStats(row);
     const isRoot = depth === 0;
-    const tierBadge = isRoot ? 'ROOT' : `TIER-${depth}`;
-    const hasGps = Boolean(parseLatlongCoords(row.latlong));
+    const nodeCoords = parseLatlongCoords(row.latlong);
+    const hasGps = Boolean(nodeCoords);
+
+    let distBadgeText = 'ROOT';
+    if (!isRoot) {
+      if (rootCoords && nodeCoords) {
+        const distKm = haversineKm(rootCoords.lat, rootCoords.lng, nodeCoords.lat, nodeCoords.lng);
+        distBadgeText = formatDistanceLabel(distKm);
+      } else {
+        distBadgeText = 'No GPS';
+      }
+    }
+
+    const rootCoverageHtml = isRoot && covStats
+      ? `
+        <div class="mt-1.5 grid grid-cols-2 gap-1.5 text-[9px] font-mono">
+          <div class="rounded bg-amber-100/80 border border-amber-300 px-2 py-1 text-amber-900">
+            <div class="text-[8px] font-sans font-bold uppercase text-amber-700">Max Radius</div>
+            <div class="font-extrabold">${formatDistanceLabel(covStats.maxDistKm)}</div>
+          </div>
+          <div class="rounded bg-sky-50 border border-sky-200 px-2 py-1 text-sky-900">
+            <div class="text-[8px] font-sans font-bold uppercase text-sky-700">Total Coverage</div>
+            <div class="font-extrabold">${formatAreaKm2(covStats.areaKm2)}</div>
+          </div>
+        </div>
+      `
+      : '';
 
     let html = `
-      <div class="${isRoot ? '' : 'ml-3.5 pl-2.5 border-l-2 border-amber-400/80 relative mt-1.5'}">
-        ${isRoot ? '' : '<span class="absolute left-0 top-3.5 w-2.5 h-0.5 bg-amber-400/80"></span>'}
+      <div class="${isRoot ? '' : 'ml-3.5 pl-2.5 border-l-2 border-amber-400/70 relative mt-1.5'}">
+        ${isRoot ? '' : '<span class="absolute left-0 top-3.5 w-2.5 h-0.5 bg-amber-400/70"></span>'}
         <div onclick="window.focusDownlineNodeOnMap('${esc(key)}')"
           title="${hasGps ? 'Klik untuk fokus ke titik ini pada Geospatial Graph' : 'Node tidak memiliki koordinat GPS'}"
           class="rounded-lg border ${isRoot ? 'border-amber-400 bg-amber-50/90' : 'border-slate-200 bg-white hover:border-blue-400 hover:bg-sky-50/50'} px-2.5 py-2 shadow-2xs cursor-pointer transition-colors">
           <div class="flex items-start justify-between gap-1.5">
             <div class="min-w-0">
               <div class="flex items-center gap-1 flex-wrap">
-                <span class="px-1.5 py-[1px] rounded text-[8.5px] font-extrabold tracking-wide ${isRoot ? 'bg-amber-500 text-white' : 'bg-blue-600 text-white'}">${tierBadge}</span>
+                <span class="px-1.5 py-[1px] rounded text-[8.5px] font-extrabold font-mono tracking-wide ${isRoot ? 'bg-amber-500 text-white' : 'bg-blue-600 text-white'}">${esc(distBadgeText)}</span>
                 <span class="font-extrabold text-[10.5px] text-slate-800 truncate">${esc(row.company || '-')}</span>
               </div>
               <div class="text-[9.5px] font-mono text-slate-500 mt-0.5 truncate">
@@ -769,8 +922,9 @@
             </div>
             <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[8.5px] font-extrabold shrink-0">${children.length} N</span>
           </div>
+          ${rootCoverageHtml}
           <div class="mt-1.5 flex items-center justify-between gap-1.5 text-[9px] font-mono">
-            <span class="px-1.5 py-[1px] rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold">F/V: ${formatAvgNum(st.avgFreqL3m)} / ${formatAvgNum(st.avgVolL3m)}</span>
+            <span class="px-1.5 py-[1px] rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold">F/V: ${formatFreqNum(st.avgFreqL3m)} / ${formatVolNum(st.avgVolL3m)}</span>
             <span class="text-slate-400 truncate">${esc(row.phone || '')}</span>
           </div>
         </div>
@@ -779,7 +933,7 @@
     if (children.length > 0) {
       const cap = Math.min(children.length, 150);
       for (let i = 0; i < cap; i++) {
-        html += buildDownlineTreeHtml(children[i], depth + 1, new Set(visited));
+        html += buildDownlineTreeHtml(children[i], rootCoords, null, depth + 1, new Set(visited));
       }
       if (children.length > cap) {
         html += `<div class="ml-3.5 mt-1.5 px-2.5 py-1 rounded bg-slate-100 text-slate-500 text-[9.5px] italic">+${children.length - cap} node lainnya dirender pada peta kanan.</div>`;
@@ -800,7 +954,7 @@
     }
   };
 
-  async function renderDownlineMap(rootRow) {
+  async function renderDownlineMap(rootRow, covStats) {
     const mapContainer = document.getElementById('dbDlLeafletMap');
     if (!mapContainer) return;
 
@@ -822,6 +976,20 @@
     downlineMapLayerGroup.clearLayers();
     downlineMarkerMap = new Map();
     const bounds = [];
+    const rootCoords = parseLatlongCoords(rootRow.latlong);
+
+    // Lingkaran radius coverage tipis di sekitar Root Primary Hub
+    if (rootCoords && covStats && covStats.maxDistKm > 0) {
+      window.L.circle([rootCoords.lat, rootCoords.lng], {
+        radius: covStats.maxDistKm * 1000,
+        color: '#D97706',
+        weight: 0.9,
+        dashArray: '4,6',
+        fillColor: '#FBBF24',
+        fillOpacity: 0.05,
+        interactive: false
+      }).addTo(downlineMapLayerGroup);
+    }
 
     const drawNodeRecursive = (row, depth = 0, visited = new Set()) => {
       const key = row.__cust8 || extractCust8(row.customer) || String(row.company || '');
@@ -831,25 +999,47 @@
       const parentCoords = parseLatlongCoords(row.latlong);
       if (parentCoords) {
         bounds.push([parentCoords.lat, parentCoords.lng]);
-        const marker = window.L.circleMarker([parentCoords.lat, parentCoords.lng], {
-          radius: depth === 0 ? 10 : 6.5,
-          fillColor: depth === 0 ? '#F59E0B' : '#2563EB',
-          color: depth === 0 ? '#78350F' : '#1E3A8A',
-          weight: 2.2,
-          fillOpacity: 0.92
-        }).addTo(downlineMapLayerGroup);
+        const st = getCustomerSalesStats(row);
+
+        let marker;
+        if (depth === 0) {
+          marker = window.L.marker([parentCoords.lat, parentCoords.lng], {
+            icon: getPrimaryBeaconDivIcon(),
+            zIndexOffset: 1000
+          }).addTo(downlineMapLayerGroup);
+
+          marker.bindPopup(`
+            <div style="font-size:11px;line-height:1.4;">
+              <b>📡 PRIMARY HUB (ROOT)</b><br/>
+              <b>${esc(row.company || '-')}</b> (${esc(row.customer || '-')})<br/>
+              <span>Channel: ${esc(row.ch || '-')} • F/V L3M: <b>${formatFreqNum(st.avgFreqL3m)} / ${formatVolNum(st.avgVolL3m)}</b></span><br/>
+              <span>Coverage: <b>${formatDistanceLabel(covStats?.maxDistKm || 0)}</b> (≈ <b>${formatAreaKm2(covStats?.areaKm2 || 0)}</b>)</span><br/>
+              <span style="color:#64748b;font-size:10px;">${esc(row.address || '')}</span>
+            </div>
+          `);
+        } else {
+          const distFromRoot = rootCoords
+            ? haversineKm(rootCoords.lat, rootCoords.lng, parentCoords.lat, parentCoords.lng)
+            : NaN;
+          marker = window.L.circleMarker([parentCoords.lat, parentCoords.lng], {
+            radius: 3.2,
+            fillColor: '#2563EB',
+            color: '#1E3A8A',
+            weight: 1.1,
+            fillOpacity: 0.9
+          }).addTo(downlineMapLayerGroup);
+
+          marker.bindPopup(`
+            <div style="font-size:11px;line-height:1.4;">
+              <b>● DOWNLINE NODE</b> • <b>${formatDistanceLabel(distFromRoot)}</b> dari induk<br/>
+              <b>${esc(row.company || '-')}</b> (${esc(row.customer || '-')})<br/>
+              <span>Channel: ${esc(row.ch || '-')} • F/V L3M: <b>${formatFreqNum(st.avgFreqL3m)} / ${formatVolNum(st.avgVolL3m)}</b></span><br/>
+              <span style="color:#64748b;font-size:10px;">${esc(row.address || '')}</span>
+            </div>
+          `);
+        }
 
         downlineMarkerMap.set(key, marker);
-
-        const st = getCustomerSalesStats(row);
-        marker.bindPopup(`
-          <div style="font-size:11px;line-height:1.38;">
-            <b>${depth === 0 ? '★ PRIMARY HUB (ROOT)' : `● TIER-${depth} NODE`}</b><br/>
-            <b>${esc(row.company || '-')}</b> (${esc(row.customer || '-')})<br/>
-            <span>Channel: ${esc(row.ch || '-')} • F/V L3M: <b>${formatAvgNum(st.avgFreqL3m)} / ${formatAvgNum(st.avgVolL3m)}</b></span><br/>
-            <span style="color:#64748b;font-size:10px;">${esc(row.address || '')}</span>
-          </div>
-        `);
       }
 
       const children = getRowDownlines(row);
@@ -857,10 +1047,14 @@
         const child = children[i];
         const childCoords = parseLatlongCoords(child.latlong);
         if (parentCoords && childCoords) {
-          window.L.polyline(
-            [[parentCoords.lat, parentCoords.lng], [childCoords.lat, childCoords.lng]],
-            { color: depth === 0 ? '#D97706' : '#0284C7', weight: depth === 0 ? 2.4 : 1.7, opacity: 0.82, dashArray: depth === 0 ? null : '5,5' }
-          ).addTo(downlineMapLayerGroup);
+          const curvedPts = buildCurvedLatLngs(parentCoords, childCoords, depth === 0 ? 0.18 : 0.24, 16);
+          window.L.polyline(curvedPts, {
+            color: depth === 0 ? '#D97706' : '#0284C7',
+            weight: depth === 0 ? 0.95 : 0.75,
+            opacity: depth === 0 ? 0.65 : 0.55,
+            smoothFactor: 1.2,
+            interactive: false
+          }).addTo(downlineMapLayerGroup);
         }
         drawNodeRecursive(child, depth + 1, new Set(visited));
       }
@@ -880,17 +1074,19 @@
   function refreshOpenDownlineModal() {
     if (!currentDownlineParent) return;
     const row = currentDownlineParent;
-    const children = getRowDownlines(row);
-    const mappedCount = children.filter(c => parseLatlongCoords(c.latlong)).length;
+    const rootCoords = parseLatlongCoords(row.latlong);
+    const covStats = computeNetworkCoverage(row);
 
+    const covEl = document.getElementById('dbDlCoveragePill');
     const badgeEl = document.getElementById('dbDlSummaryBadge');
     const l3mEl = document.getElementById('dbDlL3mPill');
     const treePane = document.getElementById('dbDlTreePane');
 
-    if (badgeEl) badgeEl.textContent = `${children.length} Connected Nodes • ${mappedCount} Geolocated`;
+    if (covEl) covEl.textContent = `Coverage: ${formatDistanceLabel(covStats.maxDistKm)} • ${formatAreaKm2(covStats.areaKm2)}`;
+    if (badgeEl) badgeEl.textContent = `${covStats.totalNodes} Nodes • ${covStats.geolocatedNodes} GPS`;
     if (l3mEl) l3mEl.textContent = l3mWindowLabel ? `L3M: ${l3mWindowLabel}` : 'L3M: Syncing...';
-    if (treePane) treePane.innerHTML = buildDownlineTreeHtml(row, 0, new Set());
-    renderDownlineMap(row);
+    if (treePane) treePane.innerHTML = buildDownlineTreeHtml(row, rootCoords, covStats, 0, new Set());
+    renderDownlineMap(row, covStats);
   }
 
   window.openCustDetailDownlineModal = function (filteredIdx, _ignoredTab = 'split', event = null) {
@@ -1165,11 +1361,11 @@
         <div class="grid grid-cols-2 gap-1.5 text-[9.5px]">
           <div class="rounded bg-indigo-50 border border-indigo-200 px-2 py-1">
             <div class="text-indigo-700 font-semibold">Avg Freq / Mo (L3M)</div>
-            <div class="font-extrabold font-mono text-indigo-900">${formatAvgNum(avgFreq)}x</div>
+            <div class="font-extrabold font-mono text-indigo-900">${formatFreqNum(avgFreq)}x</div>
           </div>
           <div class="rounded bg-emerald-50 border border-emerald-200 px-2 py-1">
             <div class="text-emerald-700 font-semibold">Avg Bio Vol / Mo (L3M)</div>
-            <div class="font-extrabold font-mono text-emerald-900">${formatAvgNum(avgVol)}</div>
+            <div class="font-extrabold font-mono text-emerald-900">${formatVolNum(avgVol)}</div>
           </div>
         </div>
 
@@ -2256,9 +2452,9 @@
           const fAvg = o.__avgFreqL3m || 0;
           const vAvg = o.__avgVolL3m || 0;
           const label = (fAvg > 0 || vAvg > 0)
-            ? `${formatAvgNum(fAvg)} / ${formatAvgNum(vAvg)}`
+            ? `${formatFreqNum(fAvg)} / ${formatVolNum(vAvg)}`
             : '-';
-          const tip = `Avg/Bln L3M — Freq: ${formatAvgNum(fAvg)} (${o.__totalDatesL3m || 0} tgl) | Bio Vol: ${formatAvgNum(vAvg)} (${formatAvgNum(o.__totalVolL3m || 0)} total)`;
+          const tip = `Avg/Bln L3M — Freq: ${formatFreqNum(fAvg)} (${o.__totalDatesL3m || 0} tgl) | Bio Vol: ${formatVolNum(vAvg)} (${formatVolNum(o.__totalVolL3m || 0)} total)`;
           cells += `<td style="width:${w}px;min-width:${w}px;max-width:${w}px;" class="border-r border-slate-200 px-1.5 py-0.5 text-center font-mono font-bold ${(fAvg > 0 || vAvg > 0) ? 'text-indigo-700' : 'text-slate-300'} truncate" title="${esc(tip)}">${esc(label)}</td>`;
           continue;
         }
@@ -2330,7 +2526,7 @@
       ...dbFilteredRows.map((o, i) => [
         i + 1,
         o.__downlineCount || 0,
-        Number((o.__avgFreqL3m || 0).toFixed(2)),
+        Math.round(o.__avgFreqL3m || 0),
         Number((o.__avgVolL3m || 0).toFixed(2)),
         ...headers.map((h, cIdx) => window.getDbCellValue(o, h, cIdx))
       ])

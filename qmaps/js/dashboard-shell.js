@@ -575,7 +575,7 @@
 
       <!-- Right Main Workspace -->
       <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-        <main class="flex-1 flex flex-col min-w-0 min-h-0 bg-white overflow-y-auto pb-20 md:pb-0">
+        <main class="flex-1 flex flex-col min-w-0 min-h-0 bg-white overflow-hidden pb-20 md:pb-0">
           <!-- Sub-Tab Bar -->
           <div class="gnis-tab-bar px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
             <div class="flex items-center gap-1.5 min-w-0">
@@ -588,9 +588,10 @@
             </div>
           </div>
 
-          <!-- TAB 1: LIVE MAP -->
-          <section id="tab-utama" class="flex-1 flex flex-col w-full min-w-0 min-h-0 p-2.5 sm:p-3 gap-2">
-            <div class="w-full border border-slate-300 rounded-xs bg-[#F8FAFC] px-2.5 py-1.5 shrink-0 flex items-center justify-between gap-2">
+          <!-- TAB 1: LIVE MAP (FULL LUAS TANPA BAR TELEMETRY & BEBAS SCROLLBAR) -->
+          <section id="tab-utama" class="flex-1 flex flex-col w-full min-w-0 min-h-0 p-0 gap-0 overflow-hidden">
+            <!-- Disembunyikan agar layar map lebih luas (elemen ID tetap dipertahankan agar timer/JS tidak error) -->
+            <div class="hidden w-full border border-slate-300 rounded-xs bg-[#F8FAFC] px-2.5 py-1.5 shrink-0 items-center justify-between gap-2">
               <div class="gnis-section-title min-w-0">
                 <span class="w-3.5 h-3.5 rounded-xs bg-[#3A5F85] text-white inline-flex items-center justify-center text-[9px] shrink-0">▸</span>
                 <span class="truncate">ST.Info &amp; Field Telemetry (<span id="cardRegCode" class="text-blue-700 font-extrabold">-</span>)</span>
@@ -601,9 +602,9 @@
               </div>
             </div>
 
-            <div id="mapContainerBox" class="relative w-full flex-1 min-h-[420px] bg-[#E8ECEF] border border-slate-400 shadow-inner overflow-hidden">
+            <div id="mapContainerBox" class="relative w-full h-full flex-1 min-h-0 bg-[#E8ECEF] overflow-hidden">
               <div id="real3dEarthContainer" class="hidden absolute inset-0 z-20 bg-[#020617] pointer-events-none transition-opacity duration-700"></div>
-              <div id="gojekLiveMap" class="w-full h-full z-10"></div>
+              <div id="gojekLiveMap" class="w-full h-full z-10 overflow-hidden"></div>
 
               <!-- SWIPE MENU DRAWER KIRI -->
               <div id="mapLeftControlDrawer" class="absolute left-0 top-0 bottom-0 h-full z-40 flex items-center transition-transform duration-300 ease-out" style="transform: translateX(0px);">
@@ -1212,7 +1213,7 @@
     window.hideAllWorkspaceSections();
     await window.loadExternalScriptOnce('js/workforce-sim-view.js?v=202612271706');
     if (typeof window.mountWorkforceSimView === 'function') {
-      window.mountWorkforceSimView();
+      await window.mountWorkforceSimView();
     }
   };
 
@@ -1280,8 +1281,13 @@
   window.switchTab = function (tabName) {
     const mainEl = document.querySelector('#appShell main');
     if (mainEl) {
-      mainEl.classList.remove('overflow-hidden');
-      mainEl.classList.add('overflow-y-auto');
+      if (tabName === 'utama') {
+        mainEl.classList.remove('overflow-y-auto');
+        mainEl.classList.add('overflow-hidden');
+      } else {
+        mainEl.classList.remove('overflow-hidden');
+        mainEl.classList.add('overflow-y-auto');
+      }
     }
 
     window.hideAllWorkspaceSections();

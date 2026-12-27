@@ -1,23 +1,26 @@
 // =========================================================================
-// QMAPS MODULE: 3D ICONS, ROBLOX CREW ANIMATIONS, WALK AVATAR & 3D BUILDINGS
+// QMAPS MODULE: 3D ICONS, ROBLOX ANIMATIONS, 4-DIR AVATAR & OCCLUSION
 // File: qmaps/js/live-map-icon.js
-// Berisi: Icon Kendaraan 3D, Pintu Mobil Terbuka, Avatar Pemain Roblox,
-//         Animasi Security/Staf Roblox-Style, Gedung Kantor WH 3 Lantai +
-//         Area Parkir, Toko 3D Beratap + Plang KPP
-// (Helipad dikelola di live-map-game.js)
+// Berisi: Icon Kendaraan 3D, Pintu Mobil Terbuka, Avatar Pemain 4 Arah
+//         (depan/belakang/kiri/kanan), Security/Staf Roblox-Style,
+//         Gedung Kantor WH 3 Lantai + Area Parkir, Toko 3D Beratap + KPP,
+//         dan Deteksi Occlusion agar mobil/security tidak tembus gedung
 // =========================================================================
 (function () {
   window.__QMAPS_ICONS_LOADED__ = true;
 
-  // Lokasi Kantor WH (Global bersama)
   window.QMAPS_WAREHOUSE_LOCATIONS = [
     { code: 'BJM', name: 'Banjarmasin_Wh', label: 'WH BANJARMASIN', lat: -3.410452, lng: 114.672451 },
     { code: 'BTL', name: 'Batulicin_Wh',   label: 'WH BATULICIN',   lat: -3.415696, lng: 115.977721 },
     { code: 'HLS', name: 'Hulu Sungai_Wh', label: 'WH HULU SUNGAI', lat: -2.569187, lng: 115.384557 }
   ];
 
+  // Dimensi footprint gedung WH (dipakai bersama oleh GeoJSON & occlusion)
+  const WH_HALF_W = 0.00016;
+  const WH_HALF_H = 0.00012;
+
   // =======================================================================
-  // 1. CSS ANIMASI SKALA ZOOM & KARAKTER ROBLOX-STYLE
+  // 1. CSS ANIMASI SKALA ZOOM, KARAKTER ROBLOX & MODE IKUTI KURSOR
   // =======================================================================
   window.ensureQmapsIconStyles = function () {
     if (document.getElementById('qmaps-icon-style')) return;
@@ -35,6 +38,13 @@
         transform-origin: bottom center;
         will-change: transform;
         transition: transform 0.08s linear;
+      }
+      .qmaps-occluded {
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+      .qmaps-marker-vis {
+        transition: opacity 0.14s ease-out;
       }
       #gojekLiveMap.qmaps-zoom-far .qmaps-wh-staff-detail { display: none !important; }
       #gojekLiveMap.qmaps-zoom-very-far .qmaps-veh-label,
@@ -57,7 +67,6 @@
         0%, 100% { transform: translateX(0); }
         50% { transform: translateX(10px); }
       }
-
       .qmaps-security-patrol { animation: qmapsSecurityPatrol 6.4s ease-in-out infinite; }
       .qmaps-guard-arm { animation: qmapsGuardWave 2.2s ease-in-out infinite; transform-origin: 22px 24px; }
       .qmaps-staff-walk { animation: qmapsStaffWalk 5.2s ease-in-out infinite; }
@@ -65,21 +74,22 @@
     document.head.appendChild(style);
   };
 
-  // =======================================================================
-  // 2. CSS & SVG MODE JALAN KAKI (ANIMASI PINTU MOBIL & KARAKTER ROBLOX)
-  // =======================================================================
   window.ensureQmapsWalkStyles = function () {
     if (document.getElementById('qmaps-walk-style')) return;
     const style = document.createElement('style');
     style.id = 'qmaps-walk-style';
     style.textContent = `
       @keyframes qmapsLegSwingL {
-        0%, 100% { transform: rotate(-22deg); }
-        50% { transform: rotate(22deg); }
+        0%, 100% { transform: rotate(-24deg); }
+        50% { transform: rotate(24deg); }
       }
       @keyframes qmapsLegSwingR {
-        0%, 100% { transform: rotate(22deg); }
-        50% { transform: rotate(-22deg); }
+        0%, 100% { transform: rotate(24deg); }
+        50% { transform: rotate(-24deg); }
+      }
+      @keyframes qmapsFollowPulse {
+        0%, 100% { transform: translate(-50%, -50%) scale(0.88); opacity: 0.9; }
+        50% { transform: translate(-50%, -50%) scale(1.22); opacity: 0.28; }
       }
       .qmaps-car-door-left {
         transform-origin: 22px 46px;
@@ -89,25 +99,170 @@
         transform: rotate(-58deg);
       }
       .qmaps-player-walking .qmaps-p-leg-l {
-        animation: qmapsLegSwingL 0.42s ease-in-out infinite;
+        animation: qmapsLegSwingL 0.38s ease-in-out infinite;
         transform-origin: 20px 33px;
       }
       .qmaps-player-walking .qmaps-p-leg-r {
-        animation: qmapsLegSwingR 0.42s ease-in-out infinite;
+        animation: qmapsLegSwingR 0.38s ease-in-out infinite;
         transform-origin: 28px 33px;
       }
       .qmaps-player-walking .qmaps-p-arm-l {
-        animation: qmapsLegSwingR 0.42s ease-in-out infinite;
+        animation: qmapsLegSwingR 0.38s ease-in-out infinite;
         transform-origin: 12px 20px;
       }
       .qmaps-player-walking .qmaps-p-arm-r {
-        animation: qmapsLegSwingL 0.42s ease-in-out infinite;
+        animation: qmapsLegSwingL 0.38s ease-in-out infinite;
         transform-origin: 36px 20px;
+      }
+      .qmaps-avatar-follow-ring {
+        position: absolute;
+        left: 50%;
+        bottom: -2px;
+        width: 34px;
+        height: 12px;
+        border-radius: 999px;
+        border: 2.5px solid #38BDF8;
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+        pointer-events: none;
+        animation: qmapsFollowPulse 1.35s ease-in-out infinite;
       }
     `;
     document.head.appendChild(style);
   };
 
+  // =======================================================================
+  // 2. HITUNG ARAH TAMPILAN AVATAR (BACK / FRONT / LEFT / RIGHT) & SVG
+  // =======================================================================
+  window.getRelativeAvatarView = function (avatarHeadingDeg, cameraBearingDeg) {
+    const rel = (((Number(avatarHeadingDeg) || 0) - (Number(cameraBearingDeg) || 0)) % 360 + 360) % 360;
+    if (rel >= 315 || rel < 45)  return 'back';  // membelakangi kamera, menghadap gedung
+    if (rel >= 45 && rel < 135)  return 'right'; // tampak samping kanan
+    if (rel >= 135 && rel < 225) return 'front'; // menghadap kamera
+    return 'left';                               // tampak samping kiri
+  };
+
+  window.getPlayerRobloxSvg = function (w = 34, h = 42, labelText = 'SAYA', viewDir = 'back', isFollowActive = false) {
+    const ringHtml = isFollowActive ? '<div class="qmaps-avatar-follow-ring"></div>' : '';
+    const borderCol = isFollowActive ? '#22D3EE' : '#38BDF8';
+    const badgeHint = isFollowActive ? `${labelText} • IKUTI KURSOR` : `${labelText} (KLIK)`;
+
+    let bodySvg = '';
+    if (viewDir === 'back') {
+      // Tampak BELAKANG (membelakangi kamera, menghadap ke gedung/arah depan)
+      bodySvg = `
+        <rect class="qmaps-p-leg-l" x="15.5" y="33" width="7.2" height="17" rx="1.6" fill="#0F172A" stroke="#020617" stroke-width="1"/>
+        <rect class="qmaps-p-leg-r" x="25.3" y="33" width="7.2" height="17" rx="1.6" fill="#0F172A" stroke="#020617" stroke-width="1"/>
+        <rect x="13" y="17" width="22" height="17" rx="2" fill="#0369A1" stroke="#0F172A" stroke-width="1.2"/>
+        <!-- Ransel / detail punggung -->
+        <rect x="17" y="19.5" width="14" height="11" rx="2" fill="#1E293B" stroke="#0F172A" stroke-width="0.9"/>
+        <rect x="20" y="21.5" width="8" height="2" rx="0.8" fill="#38BDF8"/>
+        <rect class="qmaps-p-arm-l" x="6.5" y="17.5" width="6" height="15" rx="1.6" fill="#0284C7" stroke="#0F172A" stroke-width="1"/>
+        <rect class="qmaps-p-arm-r" x="35.5" y="17.5" width="6" height="15" rx="1.6" fill="#0284C7" stroke="#0F172A" stroke-width="1"/>
+        <!-- Belakang Kepala & Rambut penuh -->
+        <rect x="15.5" y="4" width="17" height="13.5" rx="2.5" fill="#FDE68A" stroke="#78350F" stroke-width="1.1"/>
+        <rect x="15" y="3.8" width="18" height="10.8" rx="2.2" fill="#0F172A"/>
+      `;
+    } else if (viewDir === 'left' || viewDir === 'right') {
+      const flip = viewDir === 'left' ? 'transform="translate(48,0) scale(-1,1)"' : '';
+      // Tampak SAMPING (saat memutari gedung)
+      bodySvg = `
+        <g ${flip}>
+          <rect class="qmaps-p-leg-l" x="19" y="33" width="7.2" height="17" rx="1.6" fill="#0F172A" stroke="#020617" stroke-width="1"/>
+          <rect class="qmaps-p-leg-r" x="22" y="33" width="7.2" height="17" rx="1.6" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
+          <rect x="16" y="17" width="15" height="17" rx="2" fill="#0284C7" stroke="#0F172A" stroke-width="1.2"/>
+          <!-- Ransel di sisi belakang -->
+          <rect x="12.5" y="19.5" width="5" height="10.5" rx="1.4" fill="#1E293B" stroke="#0F172A" stroke-width="0.9"/>
+          <rect class="qmaps-p-arm-r" x="20.5" y="18" width="6.2" height="14.5" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
+          <!-- Kepala Samping -->
+          <rect x="16.5" y="4" width="15" height="13.5" rx="2.5" fill="#FDE68A" stroke="#78350F" stroke-width="1.1"/>
+          <path d="M16 4 H31.5 V9 H23 V12.5 H16 Z" fill="#0F172A"/>
+          <circle cx="28" cy="11.2" r="1.2" fill="#0F172A"/>
+        </g>
+      `;
+    } else {
+      // Tampak DEPAN (menghadap kamera)
+      bodySvg = `
+        <rect class="qmaps-p-leg-l" x="15.5" y="33" width="7.2" height="17" rx="1.6" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
+        <rect class="qmaps-p-leg-r" x="25.3" y="33" width="7.2" height="17" rx="1.6" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
+        <rect x="13" y="17" width="22" height="17" rx="2" fill="#0284C7" stroke="#0F172A" stroke-width="1.2"/>
+        <rect x="21" y="17" width="6" height="17" fill="#38BDF8" opacity="0.45"/>
+        <rect class="qmaps-p-arm-l" x="6.5" y="17.5" width="6" height="15" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
+        <rect class="qmaps-p-arm-r" x="35.5" y="17.5" width="6" height="15" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
+        <rect x="15.5" y="4" width="17" height="13.5" rx="2.5" fill="#FDE68A" stroke="#78350F" stroke-width="1.1"/>
+        <path d="M15 7 Q24 1 33 7 L33 9 L15 9 Z" fill="#0F172A"/>
+        <circle cx="20.5" cy="11" r="1.2" fill="#0F172A"/>
+        <circle cx="27.5" cy="11" r="1.2" fill="#0F172A"/>
+        <path d="M21 14 Q24 16 27 14" fill="none" stroke="#78350F" stroke-width="1.1" stroke-linecap="round"/>
+      `;
+    }
+
+    return `
+      <div style="position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;">
+        <div style="margin-bottom:2px;padding:1px 7px;border-radius:999px;background:rgba(15,23,42,0.9);color:${borderCol};font-size:8px;font-weight:900;border:1px solid ${borderCol};white-space:nowrap;">
+          ${badgeHint}
+        </div>
+        ${ringHtml}
+        <svg viewBox="0 0 48 56" width="${w}" height="${h}"
+             style="width:${w}px;height:${h}px;display:block;overflow:visible;filter:drop-shadow(0 4px 4px rgba(2,6,23,0.45));"
+             xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="24" cy="52" rx="11" ry="3.5" fill="#020617" opacity="0.38"/>
+          ${bodySvg}
+        </svg>
+      </div>
+    `;
+  };
+
+  // =======================================================================
+  // 3. DETEKSI OCCLUSION (MOBIL & SECURITY TIDAK TEMBUS PANDANG DI BALIK GEDUNG)
+  // =======================================================================
+  window.isMarkerOccludedByWhBuilding = function (glMap, mLng, mLat) {
+    if (!glMap || glMap.getZoom() < 13.5 || glMap.getPitch() < 18) return false;
+    const bearingRad = ((glMap.getBearing() || 0) * Math.PI) / 180;
+    // Vektor arah pandang kamera di koordinat peta (timur = sin, utara = cos)
+    const lookX = Math.sin(bearingRad);
+    const lookY = Math.cos(bearingRad);
+
+    const whList = window.QMAPS_WAREHOUSE_LOCATIONS || [];
+    for (let i = 0; i < whList.length; i++) {
+      const wh = whList[i];
+      // Jarak marker relatif terhadap pusat gedung WH
+      const dx = mLng - wh.lng;
+      const dy = mLat - wh.lat;
+      // Lewati jika marker jauh dari area gedung WH
+      if (Math.abs(dx) > 0.00075 || Math.abs(dy) > 0.00075) continue;
+
+      // Dot product terhadap arah pandang kamera: > 0 berarti marker di sisi BELAKANG gedung
+      const depthFromWh = dx * lookX + dy * lookY;
+      if (depthFromWh <= 0.00004) continue;
+
+      // Cek apakah garis proyeksi layar marker jatuh di dalam siluet 3D gedung WH
+      const pt = glMap.project([mLng, mLat]);
+      const corners = [
+        [wh.lng - WH_HALF_W, wh.lat - WH_HALF_H],
+        [wh.lng + WH_HALF_W, wh.lat - WH_HALF_H],
+        [wh.lng + WH_HALF_W, wh.lat + WH_HALF_H],
+        [wh.lng - WH_HALF_W, wh.lat + WH_HALF_H]
+      ];
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const c of corners) {
+        const p = glMap.project(c);
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+      // Tambahkan tinggi siluet gedung 3 lantai di atas titik dasar layar
+      const topShiftPx = Math.max(45, (glMap.getZoom() - 13) * 28);
+      if (pt.x >= minX - 10 && pt.x <= maxX + 10 && pt.y >= minY - topShiftPx && pt.y <= maxY + 6) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // =======================================================================
+  // 4. SVG PINTU MOBIL, KRU ROBLOX & KENDARAAN 3D
+  // =======================================================================
   window.getParkedCarWithDoorSvg = function (w = 50, h = 58, isDoorOpen = false, isPolice = true) {
     const bodyColor = isPolice ? '#1E293B' : '#F1F5F9';
     const roofColor = isPolice ? '#F8FAFC' : '#E2E8F0';
@@ -117,10 +272,8 @@
            style="width:${w}px;height:${h}px;display:block;overflow:visible;filter:drop-shadow(0 6px 6px rgba(2,6,23,0.45));"
            xmlns="http://www.w3.org/2000/svg">
         <ellipse cx="55" cy="96" rx="34" ry="12" fill="#020617" opacity="0.34"/>
-        <!-- Pintu Kiri (berengsel di depan) -->
         <rect class="qmaps-car-door-left" x="15" y="46" width="9" height="28" rx="3"
               fill="${roofColor}" stroke="#0F172A" stroke-width="2"/>
-        <!-- Bodi Mobil -->
         <path d="M22 52 Q24 24 36 20 L74 20 Q86 24 88 52 L90 78 Q90 88 79 88 L31 88 Q20 88 20 78 Z"
               fill="${roofColor}" stroke="#1E293B" stroke-width="2"/>
         ${isPolice ? `
@@ -136,35 +289,6 @@
     `;
   };
 
-  window.getPlayerRobloxSvg = function (w = 34, h = 42, labelText = 'SAYA') {
-    return `
-      <div style="display:flex;flex-direction:column;align-items:center;">
-        <div style="margin-bottom:1px;padding:1px 6px;border-radius:999px;background:rgba(15,23,42,0.88);color:#38BDF8;font-size:8px;font-weight:900;border:1px solid #38BDF8;white-space:nowrap;">
-          ${labelText}
-        </div>
-        <svg viewBox="0 0 48 56" width="${w}" height="${h}"
-             style="width:${w}px;height:${h}px;display:block;overflow:visible;filter:drop-shadow(0 4px 4px rgba(2,6,23,0.45));"
-             xmlns="http://www.w3.org/2000/svg">
-          <ellipse cx="24" cy="52" rx="11" ry="3.5" fill="#020617" opacity="0.38"/>
-          <rect class="qmaps-p-leg-l" x="15.5" y="33" width="7.2" height="17" rx="1.6" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
-          <rect class="qmaps-p-leg-r" x="25.3" y="33" width="7.2" height="17" rx="1.6" fill="#1E293B" stroke="#0F172A" stroke-width="1"/>
-          <rect x="13" y="17" width="22" height="17" rx="2" fill="#0284C7" stroke="#0F172A" stroke-width="1.2"/>
-          <rect x="21" y="17" width="6" height="17" fill="#38BDF8" opacity="0.45"/>
-          <rect class="qmaps-p-arm-l" x="6.5" y="17.5" width="6" height="15" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
-          <rect class="qmaps-p-arm-r" x="35.5" y="17.5" width="6" height="15" rx="1.6" fill="#0369A1" stroke="#0F172A" stroke-width="1"/>
-          <rect x="15.5" y="4" width="17" height="13.5" rx="2.5" fill="#FDE68A" stroke="#78350F" stroke-width="1.1"/>
-          <path d="M15 7 Q24 1 33 7 L33 9 L15 9 Z" fill="#0F172A"/>
-          <circle cx="20.5" cy="11" r="1.2" fill="#0F172A"/>
-          <circle cx="27.5" cy="11" r="1.2" fill="#0F172A"/>
-          <path d="M21 14 Q24 16 27 14" fill="none" stroke="#78350F" stroke-width="1.1" stroke-linecap="round"/>
-        </svg>
-      </div>
-    `;
-  };
-
-  // =======================================================================
-  // 3. KARAKTER SECURITY & STAF ROBLOX-STYLE (PLAZA DEPAN GEDUNG WH)
-  // =======================================================================
   window.getWhPlazaCrewSvg = function () {
     return `
       <svg viewBox="0 0 84 48" width="76" height="44" style="width:76px;height:44px;display:block;overflow:visible;filter:drop-shadow(0 3px 3px rgba(2,6,23,0.4));" xmlns="http://www.w3.org/2000/svg">
@@ -199,9 +323,6 @@
     `;
   };
 
-  // =======================================================================
-  // 4. ICON KENDARAAN 3D DI ATAS PETA
-  // =======================================================================
   window.getGoCarVan3DSvg = function (w = 50, h = 58) {
     return `
       <svg viewBox="0 0 110 120" width="${w}" height="${h}" style="width:${w}px;height:${h}px;display:block;filter:drop-shadow(0 6px 6px rgba(2,6,23,0.42));" xmlns="http://www.w3.org/2000/svg">
@@ -363,12 +484,12 @@
       [-0.000135, -0.000045, 0.000045, 0.000135].forEach(dx => {
         features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng + dx, lat - 0.00027, 0.000005, 0.000075) }, properties: { ...props, color: '#FFFFFF', base: 0.35, height: 0.48 } });
       });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00016, 0.00012) }, properties: { ...props, color: '#F8FAFC', base: 0.7,  height: 8    } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.000165, 0.000125) }, properties: { ...props, color: '#0284C7', base: 8,  height: 10.5 } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.000155, 0.000115) }, properties: { ...props, color: '#F1F5F9', base: 10.5, height: 18 } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00016, 0.00012) }, properties: { ...props, color: '#38BDF8', base: 18,   height: 20.5 } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00015, 0.00011) }, properties: { ...props, color: '#E2E8F0', base: 20.5, height: 28   } });
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00016, 0.00012) }, properties: { ...props, color: '#0F172A', base: 28,   height: 30.5 } });
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W, WH_HALF_H) }, properties: { ...props, color: '#F8FAFC', base: 0.7,  height: 8    } });
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W + 0.000005, WH_HALF_H + 0.000005) }, properties: { ...props, color: '#0284C7', base: 8,  height: 10.5 } });
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W - 0.000005, WH_HALF_H - 0.000005) }, properties: { ...props, color: '#F1F5F9', base: 10.5, height: 18 } });
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W, WH_HALF_H) }, properties: { ...props, color: '#38BDF8', base: 18,   height: 20.5 } });
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W - 0.00001, WH_HALF_H - 0.00001) }, properties: { ...props, color: '#E2E8F0', base: 20.5, height: 28   } });
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, WH_HALF_W, WH_HALF_H) }, properties: { ...props, color: '#0F172A', base: 28,   height: 30.5 } });
       features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: rp(lng, lat, 0.00006, 0.00005) }, properties: { ...props, color: '#334155', base: 30.5, height: 35   } });
     });
     return { type: 'FeatureCollection', features };

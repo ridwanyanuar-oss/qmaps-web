@@ -1,6 +1,7 @@
 // =========================================================================
-// QMAPS MODULE: REROUTE PROJECT — MAP PROJECT GIS + CRUD qmaps-server + EXCEL
+// QMAPS MODULE: REROUTE PROJECT — INTEGRASI PENUH MODUL GIS EXISTING
 // File: qmaps/js/reroute-project.js
+// Memanggil langsung: gis-spatial-table.js, spatial-gis.js, gis-ai-cluster.js
 // =========================================================================
 (function () {
   if (window.__QMAPS_REROUTE_PROJECT_LOADED__) return;
@@ -51,24 +52,19 @@
   let custAllRows = [];
   let custMatchedRows = [];
   let projectList = [];
-  let activeProject = null; // { id, project_name, notes, rows: [] }
+  let activeProject = null;
   let isDirtyProject = false;
-  let checkedRowIndices = new Set();
 
-  // State Map Project GIS
+  // Map & Bridge Backup
   let rrLeafletMap = null;
   let rrBaseTileOsm = null;
   let rrBaseTileSat = null;
   let rrLayerGroup = null;
-  let rrPolyLayerGroup = null;
   let rrLastBounds = [];
-  let rrViewMode = 'split'; // 'split' | 'map' | 'table'
-  let rrColorBy = 'cycle';  // 'cycle' | 'region' | 'ws_name' | 'ch' | 'kpp_status'
-  let rrBaseLayer = 'osm';  // 'osm' | 'sat'
-  let rrShowThreads = true;
-  let rrPolyMode = false;
-  let rrPolyPoints = [];
-  let rrPolyTempShape = null;
+  let rrViewMode = 'map';
+  let rrBaseLayer = 'osm';
+  let gisBridgeActive = false;
+  let liveContextBackup = null;
 
   function esc(v) {
     return String(v ?? '')
@@ -104,16 +100,23 @@
     return { lat, lng };
   }
 
-  function pointInPolygon(lat, lng, polyPts) {
-    let inside = false;
-    for (let i = 0, j = polyPts.length - 1; i < polyPts.length; j = i++) {
-      const xi = polyPts[i][0], yi = polyPts[i][1];
-      const xj = polyPts[j][0], yj = polyPts[j][1];
-      const intersect = ((yi > lng) !== (yj > lng)) &&
-        (lat < ((xj - xi) * (lng - yi)) / (yj - yi) + xi);
-      if (intersect) inside = !inside;
+  function ensureHelperGlobals() {
+    if (typeof window.calcDistanceMeters !== 'function') {
+      window.calcDistanceMeters = function (lat1, lng1, lat2, lng2) {
+        const R = 6371000;
+        const toRad = (d) => (d * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a = Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      };
     }
-    return inside;
+    if (typeof window.formatDistanceText !== 'function') {
+      window.formatDistanceText = function (m) {
+        return m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
+      };
+    }
   }
 
   function buildCurvedLatLngs(p1, p2, curvature = 0.14, segments = 8) {
@@ -163,8 +166,146 @@
     });
   }
 
+  async function loadExistingGisScripts() {
+    const scripts = [
+      'js/gis-spatial-table.js?v=202612270731',
+      'js/spatial-gis.js?v=202612270731',
+      'js/gis-ai-cluster.js?v=202612270731'
+    ];
+    for (const src of scripts) {
+      if (typeof window.loadExternalScriptOnce === 'function') {
+        try { await window.loadExternalScriptOnce(src); } catch (_) {}
+      } else {
+        await new Promise((resolve) => {
+          const s = document.createElement('script');
+          s.src = src;
+          s.onload = resolve;
+          s.onerror = resolve;
+          document.head.appendChild(s);
+        });
+      }
+    }
+  }
+
+  // Konversi activeProject.rows -> format outlet yang dikenali gis-spatial-table & gis-ai-cluster
+  function buildAdapterOutletsFromProject() {
+    if (!activeProject || !Array.isArray(activeProject.rows)) return [];
+    return activeProject.rows.map((r, idx) => {
+      const c = parseLatlong(r.latlong);
+      const idVal = String(r.customer || `RR_${idx + 1}`).trim();
+      return {
+        id: idVal,
+        __rrIdx: idx,
+        customer: r.customer || '',
+        company: r.company || '',
+        name: r.company || r.customer || '',
+        amo: r.amo || '',
+        wh: r.ws_name || '',
+        reg: String(r.region || '').trim().toUpperCase(),
+        channel: r.ch || '',
+        category: r.ch || '',
+        cycle: r.cycle || '',
+        kppStatus: r.kpp_status || '',
+        srName: r.sr_name || '',
+        srNik: r.sr_nik || '',
+        leader: r.leader_name || '',
+        phone: r.phone || '',
+        address: r.address || '',
+        city: r.city || '',
+        lat: c ? c.lat : null,
+        lng: c ? c.lng : null,
+        latlong: r.latlong || ''
+      };
+    });
+  }
+
+  function syncAdapterOutletsBackToProject() {
+    if (!activeProject || !Array.isArray(window.state?.outlets)) return;
+    window.state.outlets.forEach(o => {
+      const idx = o.__rrIdx;
+      if (idx === undefined || !activeProject.rows[idx]) return;
+      const r = activeProject.rows[idx];
+      r.amo = o.amo || r.amo || '';
+      r.ws_name = o.wh || r.ws_name || '';
+      r.region = o.reg || r.region || '';
+      r.ch = o.channel || o.category || r.ch || '';
+      r.cycle = o.cycle || r.cycle || '';
+      r.kpp_status = o.kppStatus || r.kpp_status || '';
+      r.sr_name = o.srName || r.sr_name || '';
+      r.sr_nik = o.srNik || r.sr_nik || '';
+      r.leader_name = o.leader || r.leader_name || '';
+      r.company = o.company || o.name || r.company || '';
+      r.phone = o.phone || r.phone || '';
+    });
+    window.markRerouteDirty();
+  }
+
+  function activateGisBridge() {
+    ensureHelperGlobals();
+    if (!gisBridgeActive) {
+      liveContextBackup = {
+        gojekMap: window.gojekMap,
+        outlets: window.state?.outlets,
+        renderOutletsOnMap: window.renderOutletsOnMap,
+        focusOutletOnMap: window.focusOutletOnMap
+      };
+      gisBridgeActive = true;
+    }
+    window.__QMAPS_ACTIVE_GIS_CONTEXT__ = 'reroute';
+    window.gojekMap = rrLeafletMap;
+    window.state = window.state || {};
+    window.state.outlets = buildAdapterOutletsFromProject();
+    window.renderOutletsOnMap = function () {
+      renderRerouteGisMap(false);
+    };
+    window.focusOutletOnMap = function (idStr) {
+      const found = (window.state.outlets || []).find(o => String(o.id) === String(idStr));
+      if (found && found.lat !== null && found.lng !== null && rrLeafletMap) {
+        rrLeafletMap.flyTo([found.lat, found.lng], Math.max(rrLeafletMap.getZoom(), 16), { animate: true, duration: 0.5 });
+      }
+    };
+  }
+
+  function restoreGisBridge() {
+    if (!gisBridgeActive || !liveContextBackup) return;
+    window.__QMAPS_ACTIVE_GIS_CONTEXT__ = null;
+    if (typeof window.closeQgisLayerStylingPanel === 'function') {
+      window.closeQgisLayerStylingPanel();
+    }
+    if (typeof window.clearSpatialSelection === 'function') {
+      window.clearSpatialSelection();
+    }
+    window.gojekMap = liveContextBackup.gojekMap;
+    if (window.state) window.state.outlets = liveContextBackup.outlets;
+    window.renderOutletsOnMap = liveContextBackup.renderOutletsOnMap;
+    window.focusOutletOnMap = liveContextBackup.focusOutletOnMap;
+    liveContextBackup = null;
+    gisBridgeActive = false;
+  }
+
+  // Dipanggil otomatis oleh gis-spatial-table.js saat klik Save Changes di mode Reroute
+  window.saveRerouteChangesFromGis = async function () {
+    syncAdapterOutletsBackToProject();
+    renderEditorTable();
+    await window.saveActiveRerouteProject();
+    if (window.spatialDirtyOutletIds) window.spatialDirtyOutletIds.clear();
+    if (window.__QGIS_CORE__?.updateSpatialSelectionBadge) {
+      window.__QGIS_CORE__.updateSpatialSelectionBadge();
+    }
+  };
+
+  window.openRerouteGisStylingPanel = async function () {
+    await loadExistingGisScripts();
+    activateGisBridge();
+    if (typeof window.openQgisLayerStylingPanel === 'function') {
+      await window.openQgisLayerStylingPanel();
+    } else if (typeof showToast === 'function') {
+      showToast('Modul spatial-gis.js belum termuat.', 'warning');
+    }
+  };
+
   // =========================================================================
-  // DROPDOWN LIST CHECKLIST SEARCHABLE
+  // DROPDOWN LIST CHECKLIST SEARCHABLE (HOME FILTERING)
   // =========================================================================
   function buildMultiSelectHtml(def) {
     return `
@@ -347,7 +488,7 @@
       <!-- Header -->
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex items-center gap-2">
-          <span class="text-[11px] font-extrabold text-[#2B547E]">🧭 Reroute Project — GIS Map &amp; Route Editor</span>
+          <span class="text-[11px] font-extrabold text-[#2B547E]">🧭 Reroute Project — GIS Map &amp; AI Cluster</span>
           <span id="rrStatusBadge" class="px-2 py-0.5 rounded bg-white border border-slate-300 text-[9.5px] font-bold text-slate-600">Siap</span>
         </div>
         <div class="flex items-center gap-1.5">
@@ -355,7 +496,7 @@
             class="px-2.5 py-0.5 bg-[#4A5568] hover:bg-slate-700 text-white text-[10px] font-bold rounded-xs cursor-pointer">
             ↻ Refresh
           </button>
-          <button type="button" onclick="switchTab('utama')"
+          <button type="button" onclick="window.closeRerouteProject()"
             class="px-2.5 py-0.5 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">
             Close
           </button>
@@ -429,9 +570,8 @@
         </div>
       </div>
 
-      <!-- VIEW 2: MAP PROJECT GIS + PANEL EDITOR (SPLIT / FULL MAP / FULL TABLE) -->
+      <!-- VIEW 2: MAP PROJECT GIS (MENGGUNAKAN spatial-gis.js + gis-spatial-table.js + gis-ai-cluster.js) -->
       <div id="rrEditorView" class="hidden flex-1 flex-col gap-1.5 min-h-0 overflow-hidden">
-        <!-- Toolbar Atas Project GIS -->
         <div class="bg-[#0F172A] text-white border border-slate-700 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div class="flex items-center gap-1.5 flex-wrap flex-1 min-w-[260px]">
             <button type="button" onclick="window.backToRerouteList()"
@@ -446,12 +586,15 @@
           </div>
 
           <div class="flex items-center gap-1.5 flex-wrap shrink-0">
-            <!-- View Mode Toggle -->
             <div class="inline-flex rounded-xs overflow-hidden border border-white/25 text-[9.5px] font-bold">
-              <button type="button" data-rr-view="map" onclick="window.setRerouteViewMode('map')" class="px-2 py-1 cursor-pointer bg-white/10 text-slate-200 hover:bg-white/20">Map GIS</button>
-              <button type="button" data-rr-view="split" onclick="window.setRerouteViewMode('split')" class="px-2 py-1 cursor-pointer bg-sky-600 text-white">Split</button>
+              <button type="button" data-rr-view="map" onclick="window.setRerouteViewMode('map')" class="px-2 py-1 cursor-pointer bg-sky-600 text-white">Map GIS</button>
+              <button type="button" data-rr-view="split" onclick="window.setRerouteViewMode('split')" class="px-2 py-1 cursor-pointer bg-white/10 text-slate-200 hover:bg-white/20">Split</button>
               <button type="button" data-rr-view="table" onclick="window.setRerouteViewMode('table')" class="px-2 py-1 cursor-pointer bg-white/10 text-slate-200 hover:bg-white/20">Table</button>
             </div>
+            <button type="button" id="rrOpenGisPanelBtn" onclick="window.openRerouteGisStylingPanel()"
+              class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 text-[10px] font-extrabold rounded-xs cursor-pointer">
+              🎨 GIS / AI Cluster (<span id="qgisActiveToolLabel">GIS</span>)
+            </button>
             <button type="button" id="rrSaveProjectBtn" onclick="window.saveActiveRerouteProject()"
               class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-extrabold rounded-xs cursor-pointer">
               💾 Save
@@ -467,48 +610,13 @@
           </div>
         </div>
 
-        <!-- Bulk Assign Bar -->
-        <div class="bg-[#F1F5F9] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-[10px] shrink-0">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="font-extrabold text-slate-700">Bulk Edit (<span id="rrCheckedCount" class="text-blue-700">0</span> terpilih):</span>
-            <select id="rrBulkField" class="px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px] font-semibold">
-              <option value="cycle">Cycle</option>
-              <option value="region">Region</option>
-              <option value="ws_name">WH</option>
-              <option value="leader_name">Leader</option>
-              <option value="sr_name">SR Name</option>
-              <option value="sr_nik">SR NIK</option>
-              <option value="ch">CH</option>
-            </select>
-            <input type="text" id="rrBulkValue" placeholder="Nilai baru..."
-              class="w-32 px-2 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px]" />
-            <button type="button" onclick="window.applyRerouteBulkEdit()"
-              class="px-2 py-0.5 bg-[#1E3A5F] hover:bg-slate-800 text-white font-bold rounded-xs cursor-pointer">
-              Terapkan
-            </button>
-            <button type="button" onclick="window.removeCheckedRerouteRows()"
-              class="px-2 py-0.5 bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 font-bold rounded-xs cursor-pointer">
-              Hapus Terpilih
-            </button>
-            <button type="button" onclick="window.clearRerouteSelection()"
-              class="px-2 py-0.5 bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 font-semibold rounded-xs cursor-pointer">
-              Clear
-            </button>
-          </div>
-          <span class="text-[9.5px] text-slate-500 hidden lg:inline">Tips: gunakan <b>Select Polygon</b> di peta untuk memilih outlet berdasarkan area.</span>
-        </div>
-
-        <!-- Workspace Split: Kiri Table Editor | Kanan Dominant Map Project GIS -->
         <div class="flex-1 flex min-h-0 gap-1.5 overflow-hidden">
           <!-- Panel Tabel Outlet -->
-          <div id="rrTablePane" class="w-[400px] lg:w-[430px] max-w-[46%] shrink-0 flex flex-col min-h-0 bg-white border border-slate-400 rounded-xs overflow-hidden">
+          <div id="rrTablePane" class="hidden w-[380px] lg:w-[410px] max-w-[44%] shrink-0 flex-col min-h-0 bg-white border border-slate-400 rounded-xs overflow-hidden">
             <div class="flex-1 overflow-auto">
               <table class="w-full border-collapse text-[9.5px] whitespace-nowrap">
                 <thead class="sticky top-0 z-10 bg-[#1E3A5F] text-white font-bold">
                   <tr>
-                    <th class="border border-slate-500 px-1 py-1 text-center w-7">
-                      <input type="checkbox" id="rrCheckAll" onchange="window.toggleAllRerouteRows(this.checked)" class="w-3 h-3 cursor-pointer" />
-                    </th>
                     <th class="border border-slate-500 px-1 py-1 text-center w-8">No</th>
                     <th class="border border-slate-500 px-1.5 py-1 text-left w-20">Customer</th>
                     <th class="border border-slate-500 px-1.5 py-1 text-left w-36">Company</th>
@@ -524,57 +632,18 @@
           <div id="rrMapPane" class="flex-1 min-w-0 relative bg-slate-200 border border-slate-400 rounded-xs overflow-hidden">
             <div id="rrLeafletMap" class="w-full h-full"></div>
 
-            <!-- Floating GIS Control Bar (Atas Kiri) -->
-            <div class="absolute top-2.5 left-12 right-2.5 z-[500] flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
-              <div class="pointer-events-auto flex flex-wrap items-center gap-1.5 bg-slate-900/85 backdrop-blur-xs text-white px-2.5 py-1 rounded-md shadow-md text-[9.5px]">
-                <span class="font-extrabold text-amber-300 tracking-wide uppercase">GIS</span>
-                <span class="text-slate-400">|</span>
-                <label class="text-slate-300 font-semibold">Color:</label>
-                <select id="rrMapColorBy" onchange="window.setRerouteMapColorBy(this.value)"
-                  class="px-1.5 py-0.5 rounded bg-white text-slate-800 font-bold text-[9.5px] cursor-pointer focus:outline-none">
-                  <option value="cycle">Cycle</option>
-                  <option value="region">Region</option>
-                  <option value="ws_name">WH</option>
-                  <option value="ch">CH</option>
-                  <option value="kpp_status">KPP Status</option>
-                </select>
-                <button type="button" id="rrToggleThreadsBtn" onclick="window.toggleRerouteThreads()"
-                  class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold cursor-pointer">
-                  Jaring: ON
-                </button>
-                <button type="button" id="rrPolySelectBtn" onclick="window.toggleReroutePolygonMode()"
-                  class="px-2 py-0.5 rounded bg-white/15 hover:bg-amber-500 border border-white/25 text-white font-bold cursor-pointer">
-                  ⬠ Select Polygon
-                </button>
-                <button type="button" id="rrPolyFinishBtn" onclick="window.finishReroutePolygon()"
-                  class="hidden px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer">
-                  ✓ Selesai
-                </button>
-                <button type="button" id="rrPolyCancelBtn" onclick="window.cancelReroutePolygon()"
-                  class="hidden px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer">
-                  Batal
-                </button>
-              </div>
-
-              <div class="pointer-events-auto flex items-center gap-1">
-                <button type="button" id="rrBaseLayerBtn" onclick="window.toggleRerouteBaseLayer()"
-                  class="px-2 py-1 rounded bg-white/95 hover:bg-sky-50 border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 cursor-pointer">
-                  Satellite
-                </button>
-                <button type="button" onclick="window.fitRerouteMapBounds()"
-                  class="px-2 py-1 rounded bg-white/95 hover:bg-sky-50 border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 cursor-pointer">
-                  Fit Bounds
-                </button>
-              </div>
+            <div class="absolute top-2.5 left-12 z-[500] flex items-center gap-1">
+              <button type="button" id="rrBaseLayerBtn" onclick="window.toggleRerouteBaseLayer()"
+                class="px-2 py-1 rounded bg-white/95 hover:bg-sky-50 border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 cursor-pointer">
+                Satellite
+              </button>
+              <button type="button" onclick="window.fitRerouteMapBounds()"
+                class="px-2 py-1 rounded bg-white/95 hover:bg-sky-50 border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 cursor-pointer">
+                Fit Bounds
+              </button>
             </div>
 
-            <!-- Banner Mode Gambar Polygon -->
-            <div id="rrPolyHintBanner" class="hidden absolute top-12 left-1/2 -translate-x-1/2 z-[500] px-3 py-1 rounded-full bg-amber-500 text-slate-950 font-extrabold text-[10px] shadow-lg">
-              Klik beberapa titik di peta untuk membentuk area polygon, lalu klik "✓ Selesai"
-            </div>
-
-            <!-- Floating Legend (Bawah Kiri) -->
-            <div id="rrMapLegend" class="absolute bottom-2.5 left-2.5 z-[500] px-2.5 py-1.5 rounded-md bg-white/95 border border-slate-300 shadow text-[9px] font-bold text-slate-700 max-w-[72%] max-h-24 overflow-y-auto flex flex-wrap gap-x-2.5 gap-y-1"></div>
+            <div id="rrMapLegend" class="absolute bottom-2.5 left-2.5 z-[500] px-2.5 py-1.5 rounded-md bg-white/95 border border-slate-300 shadow text-[9px] font-bold text-slate-700 max-w-[56%] max-h-24 overflow-y-auto flex flex-wrap gap-x-2.5 gap-y-1"></div>
           </div>
         </div>
       </div>
@@ -606,7 +675,7 @@
         <td class="border-r border-slate-200 px-2 py-1 text-slate-600 truncate max-w-[240px]" title="${esc(p.notes || '')}">${esc(p.notes || '-')}</td>
         <td class="border-r border-slate-200 px-2 py-1 text-center font-mono text-[9.5px] text-slate-500">${esc(p.updated_at || '-')}</td>
         <td class="px-2 py-1 text-center space-x-1">
-          <button type="button" onclick="window.openRerouteProjectById(${p.id}, 'split')"
+          <button type="button" onclick="window.openRerouteProjectById(${p.id}, 'map')"
             class="px-2 py-0.5 rounded-xs bg-blue-600 hover:bg-blue-700 text-white text-[9.5px] font-bold cursor-pointer">Map GIS / Edit</button>
           <button type="button" onclick="window.downloadRerouteProjectById(${p.id})"
             class="px-2 py-0.5 rounded-xs bg-emerald-600 hover:bg-emerald-700 text-white text-[9.5px] font-bold cursor-pointer">Excel</button>
@@ -688,8 +757,6 @@
         showToast(`Project "${name}" (${fmtNum(copiedRows.length)} outlet) dibuat! Membuka Map Project GIS...`, 'success');
       }
       await loadProjectList();
-
-      // Langsung buka workspace Map Project GIS
       if (res.id) {
         await window.openRerouteProjectById(res.id, 'map');
       }
@@ -701,24 +768,25 @@
   };
 
   // =========================================================================
-  // MAP PROJECT GIS (LEAFLET + COLOR BY + POLYGON SELECT)
+  // MAP RENDERING (TERINTEGRASI DENGAN RESOLVER spatial-gis.js & ai-cluster)
   // =========================================================================
   window.setRerouteViewMode = function (mode) {
-    rrViewMode = mode || 'split';
+    rrViewMode = mode || 'map';
     const tablePane = document.getElementById('rrTablePane');
     const mapPane = document.getElementById('rrMapPane');
 
     if (tablePane && mapPane) {
       if (rrViewMode === 'map') {
         tablePane.classList.add('hidden');
+        tablePane.classList.remove('flex');
         mapPane.classList.remove('hidden');
       } else if (rrViewMode === 'table') {
-        tablePane.classList.remove('hidden', 'w-[400px]', 'lg:w-[430px]', 'max-w-[46%]', 'shrink-0');
-        tablePane.classList.add('flex-1', 'w-full');
+        tablePane.classList.remove('hidden', 'w-[380px]', 'lg:w-[410px]', 'max-w-[44%]', 'shrink-0');
+        tablePane.classList.add('flex', 'flex-1', 'w-full');
         mapPane.classList.add('hidden');
       } else {
         tablePane.classList.remove('hidden', 'flex-1', 'w-full');
-        tablePane.classList.add('w-[400px]', 'lg:w-[430px]', 'max-w-[46%]', 'shrink-0');
+        tablePane.classList.add('flex', 'w-[380px]', 'lg:w-[410px]', 'max-w-[44%]', 'shrink-0');
         mapPane.classList.remove('hidden');
       }
     }
@@ -731,27 +799,8 @@
     });
 
     if (rrViewMode !== 'table') {
-      setTimeout(() => {
-        if (rrLeafletMap) rrLeafletMap.invalidateSize();
-      }, 120);
+      setTimeout(() => { if (rrLeafletMap) rrLeafletMap.invalidateSize(); }, 120);
     }
-  };
-
-  window.setRerouteMapColorBy = function (field) {
-    rrColorBy = field || 'cycle';
-    renderRerouteGisMap(false);
-  };
-
-  window.toggleRerouteThreads = function () {
-    rrShowThreads = !rrShowThreads;
-    const btn = document.getElementById('rrToggleThreadsBtn');
-    if (btn) {
-      btn.textContent = rrShowThreads ? 'Jaring: ON' : 'Jaring: OFF';
-      btn.className = rrShowThreads
-        ? 'px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-700 text-white font-bold cursor-pointer'
-        : 'px-2 py-0.5 rounded bg-slate-600 hover:bg-slate-500 text-slate-200 font-bold cursor-pointer';
-    }
-    renderRerouteGisMap(false);
   };
 
   window.toggleRerouteBaseLayer = function () {
@@ -776,73 +825,6 @@
     }
   };
 
-  window.toggleReroutePolygonMode = function () {
-    rrPolyMode = !rrPolyMode;
-    rrPolyPoints = [];
-    if (rrPolyLayerGroup) rrPolyLayerGroup.clearLayers();
-    rrPolyTempShape = null;
-
-    document.getElementById('rrPolyFinishBtn')?.classList.toggle('hidden', !rrPolyMode);
-    document.getElementById('rrPolyCancelBtn')?.classList.toggle('hidden', !rrPolyMode);
-    document.getElementById('rrPolyHintBanner')?.classList.toggle('hidden', !rrPolyMode);
-    const polyBtn = document.getElementById('rrPolySelectBtn');
-    if (polyBtn) {
-      polyBtn.className = rrPolyMode
-        ? 'px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold cursor-pointer'
-        : 'px-2 py-0.5 rounded bg-white/15 hover:bg-amber-500 border border-white/25 text-white font-bold cursor-pointer';
-    }
-    if (rrLeafletMap) {
-      rrLeafletMap.getContainer().style.cursor = rrPolyMode ? 'crosshair' : '';
-    }
-  };
-
-  window.cancelReroutePolygon = function () {
-    if (rrPolyMode) window.toggleReroutePolygonMode();
-  };
-
-  window.finishReroutePolygon = function () {
-    if (!activeProject || rrPolyPoints.length < 3) {
-      if (typeof showToast === 'function') showToast('Klik minimal 3 titik di peta untuk membentuk polygon.', 'warning');
-      return;
-    }
-
-    let selectedCount = 0;
-    activeProject.rows.forEach((r, idx) => {
-      const c = parseLatlong(r.latlong);
-      if (c && pointInPolygon(c.lat, c.lng, rrPolyPoints)) {
-        checkedRowIndices.add(idx);
-        selectedCount++;
-      }
-    });
-
-    window.toggleReroutePolygonMode(); // Keluar dari mode gambar & bersihkan shape sementara
-    renderEditorTable();
-    renderRerouteGisMap(false);
-    if (typeof showToast === 'function') {
-      showToast(`${fmtNum(selectedCount)} outlet di dalam polygon terpilih! Gunakan Bulk Edit di atas.`, 'success');
-    }
-  };
-
-  function handleRrMapClick(e) {
-    if (!rrPolyMode || !rrPolyLayerGroup) return;
-    rrPolyPoints.push([e.latlng.lat, e.latlng.lng]);
-
-    window.L.circleMarker(e.latlng, {
-      radius: 4,
-      fillColor: '#F59E0B',
-      color: '#78350F',
-      weight: 1.5,
-      fillOpacity: 1
-    }).addTo(rrPolyLayerGroup);
-
-    if (rrPolyTempShape) rrPolyLayerGroup.removeLayer(rrPolyTempShape);
-    if (rrPolyPoints.length >= 2) {
-      rrPolyTempShape = rrPolyPoints.length >= 3
-        ? window.L.polygon(rrPolyPoints, { color: '#D97706', weight: 2, dashArray: '5,5', fillColor: '#FBBF24', fillOpacity: 0.2 }).addTo(rrPolyLayerGroup)
-        : window.L.polyline(rrPolyPoints, { color: '#D97706', weight: 2, dashArray: '5,5' }).addTo(rrPolyLayerGroup);
-    }
-  }
-
   async function renderRerouteGisMap(shouldFit = true) {
     const mapEl = document.getElementById('rrLeafletMap');
     const legendEl = document.getElementById('rrMapLegend');
@@ -865,73 +847,77 @@
         attribution: '&copy; Esri'
       });
       rrLayerGroup = window.L.layerGroup().addTo(rrLeafletMap);
-      rrPolyLayerGroup = window.L.layerGroup().addTo(rrLeafletMap);
-      rrLeafletMap.on('click', handleRrMapClick);
+    }
+
+    if (gisBridgeActive) {
+      window.gojekMap = rrLeafletMap;
     }
 
     rrLayerGroup.clearLayers();
-    const rows = activeProject.rows || [];
+    const outlets = (gisBridgeActive && Array.isArray(window.state?.outlets))
+      ? window.state.outlets
+      : buildAdapterOutletsFromProject();
+
     const groups = new Map();
     const bounds = [];
 
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      const c = parseLatlong(r.latlong);
-      if (!c) continue;
-      const rawKey = String(r[rrColorBy] || '').trim().toUpperCase();
-      const gKey = rawKey || '(KOSONG)';
-      if (!groups.has(gKey)) groups.set(gKey, []);
-      groups.get(gKey).push({ row: r, idx: i, lat: c.lat, lng: c.lng });
-      bounds.push([c.lat, c.lng]);
-    }
+    outlets.forEach(o => {
+      if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
+      if (typeof window.isQgisCategoryVisible === 'function' && !window.isQgisCategoryVisible(o)) return;
 
-    let sortedKeys = [...groups.keys()];
-    if (rrColorBy === 'cycle') {
-      sortedKeys.sort((a, b) => {
-        const ia = CYCLE_ORDER.indexOf(a);
-        const ib = CYCLE_ORDER.indexOf(b);
-        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
-      });
-    } else {
-      sortedKeys.sort((a, b) => a.localeCompare(b));
-    }
+      const isSpatialSel = Boolean(window.spatialSelectedIds && window.spatialSelectedIds.has(String(o.id)));
+      const qgisColor = typeof window.resolveQgisOutletColor === 'function'
+        ? window.resolveQgisOutletColor(o, isSpatialSel)
+        : null;
+
+      const gKey = String(o.cycle || o.reg || '(KOSONG)').trim().toUpperCase();
+      if (!groups.has(gKey)) groups.set(gKey, []);
+      groups.get(gKey).push({ o, isSpatialSel, qgisColor });
+      bounds.push([o.lat, o.lng]);
+    });
+
+    const sortedKeys = [...groups.keys()].sort((a, b) => {
+      const ia = CYCLE_ORDER.indexOf(a);
+      const ib = CYCLE_ORDER.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
+    });
 
     const colorMap = new Map();
     sortedKeys.forEach((k, idx) => colorMap.set(k, PALETTE[idx % PALETTE.length]));
 
     sortedKeys.forEach(gKey => {
       const pts = groups.get(gKey) || [];
-      const col = colorMap.get(gKey);
+      const defaultCol = colorMap.get(gKey);
 
-      if (rrShowThreads && pts.length > 1) {
-        pts.sort((a, b) => a.lat - b.lat || a.lng - b.lng);
+      if (pts.length > 1) {
+        pts.sort((a, b) => a.o.lat - b.o.lat || a.o.lng - b.o.lng);
         for (let i = 0; i < pts.length - 1; i++) {
-          const curved = buildCurvedLatLngs(pts[i], pts[i + 1], 0.14, 8);
+          const curved = buildCurvedLatLngs(pts[i].o, pts[i + 1].o, 0.14, 8);
           window.L.polyline(curved, {
-            color: col,
-            weight: 0.9,
-            opacity: 0.65,
+            color: pts[i].qgisColor || defaultCol,
+            weight: 0.85,
+            opacity: 0.55,
             interactive: false
           }).addTo(rrLayerGroup);
         }
       }
 
-      pts.forEach(p => {
-        const isChecked = checkedRowIndices.has(p.idx);
-        const marker = window.L.circleMarker([p.lat, p.lng], {
-          radius: isChecked ? 6 : 3.6,
-          fillColor: isChecked ? '#FACC15' : col,
-          color: isChecked ? '#78350F' : '#FFFFFF',
-          weight: isChecked ? 2 : 0.8,
+      pts.forEach(({ o, isSpatialSel, qgisColor }) => {
+        const fillCol = qgisColor || defaultCol;
+        const marker = window.L.circleMarker([o.lat, o.lng], {
+          radius: isSpatialSel ? 6 : 3.8,
+          fillColor: fillCol,
+          color: isSpatialSel ? '#78350F' : '#FFFFFF',
+          weight: isSpatialSel ? 2 : 0.8,
           fillOpacity: 0.94
         }).addTo(rrLayerGroup);
 
         marker.bindPopup(`
           <div style="font-size:10.5px;line-height:1.38;">
-            <b>${esc(p.row.company || '-')}</b> (${esc(p.row.customer || '-')})<br/>
-            <span>${esc(p.row.ws_name || '-')} • ${esc(p.row.ch || '-')} • Reg: <b>${esc(p.row.region || '-')}</b></span><br/>
-            <span>Cycle: <b>${esc(p.row.cycle || '-')}</b> • ${esc(p.row.kpp_status || '-')}</span><br/>
-            <span style="color:#64748b;font-size:9.5px;">SR: ${esc(p.row.sr_name || '-')}</span>
+            <b>${esc(o.company || '-')}</b> (${esc(o.customer || '-')})<br/>
+            <span>${esc(o.wh || '-')} • ${esc(o.channel || '-')} • Reg: <b>${esc(o.reg || '-')}</b></span><br/>
+            <span>Cycle: <b>${esc(o.cycle || '-')}</b> • ${esc(o.kppStatus || '-')}</span><br/>
+            <span style="color:#64748b;font-size:9.5px;">SR: ${esc(o.srName || '-')}</span>
           </div>
         `);
       });
@@ -966,12 +952,16 @@
 
   window.backToRerouteList = function () {
     if (isDirtyProject && !confirm('Ada perubahan yang belum disimpan. Yakin kembali ke List Project?')) return;
-    if (rrPolyMode) window.toggleReroutePolygonMode();
+    restoreGisBridge();
     activeProject = null;
     isDirtyProject = false;
-    checkedRowIndices.clear();
     showEditorView(false);
     loadProjectList();
+  };
+
+  window.closeRerouteProject = function () {
+    restoreGisBridge();
+    if (typeof switchTab === 'function') switchTab('utama');
   };
 
   window.markRerouteDirty = function () {
@@ -986,24 +976,30 @@
     if (btn) btn.className = 'px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-extrabold rounded-xs cursor-pointer';
   }
 
-  window.openRerouteProjectById = async function (id, initialMode = 'split') {
+  window.openRerouteProjectById = async function (id, initialMode = 'map') {
     try {
       const resp = await fetch(`${PROJECT_API_URL}/${id}?_t=${Date.now()}`, { cache: 'no-store' });
       const res = await resp.json().catch(() => ({}));
       if (!resp.ok || !res.project) throw new Error(res.message || `HTTP ${resp.status}`);
 
       activeProject = res.project;
-      checkedRowIndices.clear();
       document.getElementById('rrEditProjectName').value = activeProject.project_name || '';
       document.getElementById('rrEditProjectNotes').value = activeProject.notes || '';
-      const colorSel = document.getElementById('rrMapColorBy');
-      if (colorSel) colorSel.value = rrColorBy;
 
       clearDirty();
       showEditorView(true);
       window.setRerouteViewMode(initialMode);
       renderEditorTable();
-      renderRerouteGisMap(true);
+
+      await ensureLeafletLoaded();
+      await loadExistingGisScripts();
+      await renderRerouteGisMap(true);
+      activateGisBridge();
+
+      // Buka otomatis panel GIS Spatial & Layer Styling milik Anda
+      if (typeof window.openQgisLayerStylingPanel === 'function') {
+        await window.openQgisLayerStylingPanel();
+      }
     } catch (err) {
       if (typeof showToast === 'function') showToast('Gagal membuka project: ' + err.message, 'error');
     }
@@ -1012,24 +1008,18 @@
   function renderEditorTable() {
     const tbody = document.getElementById('rrEditorTableBody');
     const cntEl = document.getElementById('rrEditorRowCount');
-    const chkCnt = document.getElementById('rrCheckedCount');
     if (!tbody || !activeProject) return;
 
     const rows = activeProject.rows || [];
     if (cntEl) cntEl.textContent = `${fmtNum(rows.length)} rows`;
-    if (chkCnt) chkCnt.textContent = fmtNum(checkedRowIndices.size);
 
     if (!rows.length) {
-      tbody.innerHTML = `<tr><td colspan="${4 + EDITABLE_COLS.length}" class="py-8 text-center text-slate-400">Tidak ada baris outlet di project ini.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${3 + EDITABLE_COLS.length}" class="py-8 text-center text-slate-400">Tidak ada baris outlet di project ini.</td></tr>`;
       return;
     }
 
     tbody.innerHTML = rows.map((r, idx) => `
-      <tr class="${checkedRowIndices.has(idx) ? 'bg-amber-50' : 'hover:bg-sky-50'}">
-        <td class="border-r border-slate-200 px-1 py-0.5 text-center">
-          <input type="checkbox" ${checkedRowIndices.has(idx) ? 'checked' : ''}
-            onchange="window.toggleRerouteRowCheck(${idx}, this.checked)" class="w-3 h-3 cursor-pointer" />
-        </td>
+      <tr class="hover:bg-sky-50">
         <td class="border-r border-slate-200 px-1 py-0.5 text-center font-mono text-slate-500">${idx + 1}</td>
         <td class="border-r border-slate-200 px-1.5 py-0.5 font-mono text-slate-700">${esc(r.customer || '')}</td>
         <td class="border-r border-slate-200 px-1.5 py-0.5 font-semibold text-slate-800 truncate max-w-[160px]" title="${esc(r.company || '')}">${esc(r.company || '')}</td>
@@ -1047,61 +1037,11 @@
   window.updateRerouteCell = function (rowIdx, key, val) {
     if (!activeProject || !activeProject.rows[rowIdx]) return;
     activeProject.rows[rowIdx][key] = String(val || '').trim();
-    window.markRerouteDirty();
-    renderRerouteGisMap(false);
-  };
-
-  window.toggleRerouteRowCheck = function (idx, checked) {
-    if (checked) checkedRowIndices.add(idx);
-    else checkedRowIndices.delete(idx);
-    const el = document.getElementById('rrCheckedCount');
-    if (el) el.textContent = fmtNum(checkedRowIndices.size);
-    renderRerouteGisMap(false);
-  };
-
-  window.toggleAllRerouteRows = function (checked) {
-    checkedRowIndices.clear();
-    if (checked && activeProject) {
-      activeProject.rows.forEach((_, idx) => checkedRowIndices.add(idx));
+    if (gisBridgeActive) {
+      window.state.outlets = buildAdapterOutletsFromProject();
     }
-    renderEditorTable();
-    renderRerouteGisMap(false);
-  };
-
-  window.clearRerouteSelection = function () {
-    checkedRowIndices.clear();
-    const checkAll = document.getElementById('rrCheckAll');
-    if (checkAll) checkAll.checked = false;
-    renderEditorTable();
-    renderRerouteGisMap(false);
-  };
-
-  window.applyRerouteBulkEdit = function () {
-    if (!activeProject || checkedRowIndices.size === 0) {
-      if (typeof showToast === 'function') showToast('Centang baris atau gunakan Select Polygon di peta terlebih dahulu.', 'warning');
-      return;
-    }
-    const field = document.getElementById('rrBulkField')?.value;
-    const val = (document.getElementById('rrBulkValue')?.value || '').trim();
-    if (!field) return;
-
-    checkedRowIndices.forEach(idx => {
-      if (activeProject.rows[idx]) activeProject.rows[idx][field] = val;
-    });
     window.markRerouteDirty();
-    renderEditorTable();
     renderRerouteGisMap(false);
-    if (typeof showToast === 'function') showToast(`${checkedRowIndices.size} baris diperbarui & peta di-refresh. Klik Save untuk menyimpan.`, 'info');
-  };
-
-  window.removeCheckedRerouteRows = function () {
-    if (!activeProject || checkedRowIndices.size === 0) return;
-    if (!confirm(`Hapus ${checkedRowIndices.size} baris outlet dari project ini?`)) return;
-    activeProject.rows = activeProject.rows.filter((_, idx) => !checkedRowIndices.has(idx));
-    checkedRowIndices.clear();
-    window.markRerouteDirty();
-    renderEditorTable();
-    renderRerouteGisMap(true);
   };
 
   window.saveActiveRerouteProject = async function () {
@@ -1150,6 +1090,7 @@
       if (!resp.ok || res.success === false) throw new Error(res.message || `HTTP ${resp.status}`);
       if (typeof showToast === 'function') showToast(`Project "${name}" telah dihapus.`, 'success');
       if (activeProject && activeProject.id === id) {
+        restoreGisBridge();
         activeProject = null;
         isDirtyProject = false;
         showEditorView(false);
@@ -1217,9 +1158,6 @@
     }
   };
 
-  // =========================================================================
-  // LOAD DATA & BUKA TAB
-  // =========================================================================
   async function loadProjectList() {
     try {
       const resp = await fetch(`${PROJECT_API_URL}?_t=${Date.now()}`, { cache: 'no-store' });
@@ -1272,6 +1210,7 @@
     const bc = document.getElementById('gnisBreadcrumbTitle');
     if (bc) bc.textContent = '[SMSAA002M3] Customer Data MNT. > Reroute Project.';
 
+    restoreGisBridge();
     showEditorView(false);
     window.refreshRerouteModule();
   };

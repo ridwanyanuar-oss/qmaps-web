@@ -8,6 +8,8 @@
 
   const API_URL = '/api/cust_detail';
   const ORG_API_URL = '/api/org-structure';
+  const TARGETS_API_URL = '/api/oplan_targets';
+  const SYNC_TOKEN = 'QMAPS_SYNC_2027';
   const STORAGE_KEY = 'qmaps_oplan_targets_v1';
 
   const CYCLE_GANJIL = [
@@ -29,7 +31,7 @@
   ];
 
   const CYCLE_COLS = [...CYCLE_GANJIL, ...CYCLE_GENAP];
-  const TOTAL_TABLE_COLS = 27; // 25 kolom data + 2 kolom spacer kanan-kiri Kpp/Non Kpp
+  const TOTAL_TABLE_COLS = 28; // 25 kolom data + 3 kolom spacer tipis (0.6%)
 
   // Palet warna kontras tinggi (dipakai berurutan berdasarkan index unik agar tidak bentrok)
   const PALETTE_WH = [
@@ -496,19 +498,20 @@
         </div>
         <table id="oplanTable" class="w-full table-fixed border-collapse text-[8.5px] leading-tight">
           <colgroup>
-            <col style="width:7.8%;" />  <!-- WH (dirapatkan) -->
+            <col style="width:8.8%;" />  <!-- WH (sedikit lebih lega) -->
             <col style="width:3.2%;" />  <!-- CH -->
             <col style="width:3.8%;" />  <!-- Region -->
             <col style="width:4.2%;" />  <!-- In-Out -->
             <col style="width:4.2%;" />  <!-- Unit -->
+            <col style="width:0.6%;" />  <!-- Spacer tipis Unit <-> Tgt Opl -->
             <col style="width:5.0%;" />  <!-- Tgt Oplan -->
             <col style="width:4.8%;" />  <!-- Reg. Outlet (Map) -->
             <col style="width:4.4%;" />  <!-- Oplan vs RO -->
             <col style="width:4.6%;" />  <!-- %Ach -->
-            <col style="width:1.4%;" />  <!-- Spacer kiri Kpp Map -->
+            <col style="width:0.6%;" />  <!-- Spacer tipis %Ach <-> Kpp Map -->
             <col style="width:5.0%;" />  <!-- Kpp (Map) -->
             <col style="width:4.2%;" />  <!-- Non Kpp -->
-            <col style="width:1.4%;" />  <!-- Spacer kanan Non Kpp -->
+            <col style="width:0.6%;" />  <!-- Spacer tipis Non Kpp <-> Sen Gj -->
             <col style="width:3.15%;" /> <!-- Sen Gj -->
             <col style="width:3.15%;" /> <!-- Sel Gj -->
             <col style="width:3.15%;" /> <!-- Rab Gj -->
@@ -531,6 +534,7 @@
               <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">Reg</th>
               <th class="border border-slate-300 bg-[#334155] text-white px-0.5 py-1 text-center">In-<br/>Out</th>
               <th class="border border-slate-300 bg-[#334155] text-white px-0.5 py-1 text-center">Unit</th>
+              <th class="bg-[#F8FAFC] border-0 p-0"></th>
               <th class="border border-slate-300 bg-[#0F766E] text-white px-0.5 py-1 text-center">Tgt<br/>Opl</th>
               <th class="border border-slate-300 bg-[#1D4ED8] text-white px-0.5 py-1 text-center" title="Klik angka Reg Out untuk membuka Coverage Map">Reg<br/>Out</th>
               <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">Opl<br/>vs RO</th>
@@ -623,6 +627,7 @@
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-extrabold text-slate-800 truncate">${esc(item.region)}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-semibold text-slate-600 truncate">${esc(item.in_out)}</td>
             <td class="border border-slate-200 px-0.5 py-0.5 text-center font-semibold text-slate-700 truncate">${esc(item.unit)}</td>
+            ${spacerTd}
             <td class="border border-slate-200 px-1 py-0.5 text-center relative group" data-tgt-key="${esc(item.key)}" data-tgt-val="${item.tgt}">
               <span class="font-mono font-bold text-slate-800 inline-block">${fmtNum(item.tgt)}</span>
               <button type="button" onclick="window.startEditOplanTarget(this)" title="Edit Target Oplan"
@@ -652,6 +657,7 @@
         html += `
           <tr class="bg-[#FEF08A] font-extrabold text-slate-900">
             <td colspan="5" class="border border-slate-400 px-1.5 py-1 text-right truncate">${esc(wt.wh)} TOTAL</td>
+            ${spacerTd}
             <td class="border border-slate-400 px-1 py-1 text-center font-mono">${fmtNum(wt.tgt)}</td>
             <td class="border border-slate-400 px-0.5 py-1 text-center">${renderRegOutMapBtn(wt.ro, 'WH', wt.wh, 'wh')}</td>
             <td class="border border-slate-400 px-1 py-1 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
@@ -672,6 +678,7 @@
       html += `
         <tr class="bg-[#BFDBFE] font-extrabold text-[#0F172A]">
           <td colspan="5" class="border border-slate-500 px-1.5 py-1.5 text-right truncate">TOTAL ${esc(amoTotal.label)}</td>
+          ${spacerTd}
           <td class="border border-slate-500 px-1 py-1.5 text-center font-mono">${fmtNum(amoTotal.tgt)}</td>
           <td class="border border-slate-500 px-0.5 py-1 text-center">${renderRegOutMapBtn(amoTotal.ro, 'AMO', 'ALL', 'amo')}</td>
           <td class="border border-slate-500 px-1 py-1.5 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
@@ -689,6 +696,7 @@
     html += `
       <tr class="bg-[#334155] text-white font-extrabold text-[8px]">
         <td colspan="5" class="border border-slate-400 px-1 py-1 text-center">SUB TOTAL BY CHANNEL</td>
+        ${spacerTd}
         <td class="border border-slate-400 px-0.5 py-1 text-center">Tgt</td>
         <td class="border border-slate-400 px-0.5 py-1 text-center bg-[#1D4ED8]">RO Map</td>
         <td class="border border-slate-400 px-0.5 py-1 text-center">vs RO</td>
@@ -711,6 +719,7 @@
       html += `
         <tr class="bg-[#FEF9C3] font-bold text-slate-900">
           <td colspan="5" class="border border-slate-400 px-1.5 py-1 text-right truncate">CHANNEL ${esc(ct.ch)} TOTAL</td>
+          ${spacerTd}
           <td class="border border-slate-400 px-1 py-1 text-center font-mono">${fmtNum(ct.tgt)}</td>
           <td class="border border-slate-400 px-0.5 py-1 text-center">${renderRegOutMapBtn(ct.ro, 'CH', ct.ch, 'ch', badgeColor)}</td>
           <td class="border border-slate-400 px-1 py-1 text-center font-mono ${diffCls}">${diff > 0 ? '+' : ''}${fmtNum(diff)}</td>
@@ -727,12 +736,35 @@
     tbody.innerHTML = html;
   }
 
-  window.updateOplanTarget = function (key, rawVal) {
+  // Simpan Target Oplan ke Cloudflare D1 (dengan fallback localStorage)
+  window.updateOplanTarget = async function (key, rawVal) {
     const num = Math.max(0, Math.round(Number(rawVal) || 0));
     targetMap[key] = num;
     saveTargets();
     buildSummary();
     renderTable();
+
+    try {
+      const resp = await fetch(TARGETS_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${SYNC_TOKEN}`
+        },
+        body: JSON.stringify({ target_key: key, target_val: num })
+      });
+      const res = await resp.json().catch(() => ({}));
+      if (!resp.ok || res.success === false) {
+        throw new Error(res.message || `HTTP ${resp.status}`);
+      }
+      if (typeof showToast === 'function') {
+        showToast(`Target ${key.split('||').pop()} (${num}) tersimpan ke Cloudflare D1.`, 'success');
+      }
+    } catch (err) {
+      if (typeof showToast === 'function') {
+        showToast('Gagal menyimpan target ke D1: ' + err.message, 'error');
+      }
+    }
   };
 
   window.refreshOperationalPlan = async function () {
@@ -742,9 +774,10 @@
     if (badge) badge.textContent = 'Loading...';
 
     try {
-      const [custResp, orgResp] = await Promise.all([
+      const [custResp, orgResp, tgtResp] = await Promise.all([
         fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
-        fetch(`${ORG_API_URL}?_t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
+        fetch(`${ORG_API_URL}?_t=${Date.now()}`, { cache: 'no-store' }).catch(() => null),
+        fetch(`${TARGETS_API_URL}?_t=${Date.now()}`, { cache: 'no-store' }).catch(() => null)
       ]);
       if (!custResp.ok) throw new Error(`HTTP ${custResp.status}`);
       const json = await custResp.json();
@@ -753,6 +786,14 @@
       if (orgResp && orgResp.ok) {
         const orgJson = await orgResp.json().catch(() => ({}));
         indexOrgUsers(orgJson?.users || []);
+      }
+
+      if (tgtResp && tgtResp.ok) {
+        const tgtJson = await tgtResp.json().catch(() => ({}));
+        if (tgtJson?.targets && typeof tgtJson.targets === 'object') {
+          targetMap = { ...targetMap, ...tgtJson.targets };
+          saveTargets();
+        }
       }
 
       buildSummary();

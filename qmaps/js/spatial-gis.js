@@ -3,6 +3,11 @@
   window.__QMAPS_GIS_LAYER_STYLING_LOADED__ = true;
 
   const core = () => window.__QGIS_CORE__ || {};
+  const getActiveOutlets = () => (
+    window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute' && Array.isArray(window.__RR_ACTIVE_OUTLETS__)
+      ? window.__RR_ACTIVE_OUTLETS__
+      : (typeof state !== 'undefined' && Array.isArray(state.outlets) ? state.outlets : [])
+  );
 
   const QGIS_PALETTE = [
     '#22C55E', '#38BDF8', '#6366F1', '#EAB308', '#EC4899',
@@ -41,7 +46,7 @@
 
     aiScriptLoadingPromise = new Promise((resolve) => {
       const s = document.createElement('script');
-      s.src = 'js/gis-ai-cluster.js?v=202612270838';
+      s.src = 'js/gis-ai-cluster.js?v=202612270731';
       s.async = true;
       s.onload = () => resolve(true);
       s.onerror = () => {
@@ -221,7 +226,7 @@
       : '';
 
     let count = 0;
-    (state.outlets || []).forEach(o => {
+    getActiveOutlets().forEach(o => {
       if (count >= 250) return;
       if (o.lat === null || o.lng === null || isNaN(o.lat) || isNaN(o.lng)) return;
       if (!window.isQgisCategoryVisible(o)) return;
@@ -335,7 +340,7 @@
     const cIdx = getInquiryColIdx ? getInquiryColIdx(headers, activeField) : -1;
     const uniqueSet = new Set();
 
-    (state.outlets || []).forEach(o => {
+    getActiveOutlets().forEach(o => {
       const val = isDefaultIdMode
         ? String(o.id ?? '-').trim()
         : String((getInquiryCellValue ? getInquiryCellValue(o, activeField, cIdx) : '-') || '-').trim();
@@ -418,7 +423,7 @@
     const headers = getInquiryHeaders ? getInquiryHeaders() : [];
     const cIdx = getInquiryColIdx ? getInquiryColIdx(headers, activeField) : -1;
 
-    (state.outlets || []).forEach(o => {
+    getActiveOutlets().forEach(o => {
       const val = isDefaultIdMode
         ? String(o.id ?? '-').trim()
         : String((getInquiryCellValue ? getInquiryCellValue(o, activeField, cIdx) : '-') || '-').trim();

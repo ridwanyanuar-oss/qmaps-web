@@ -79,19 +79,24 @@
   }
 
   function findStudioLayout() {
-    const btn = document.getElementById('btnSpeedMonitorStudio'); if (!btn) return null;
-    let sidebar = btn.closest('aside, nav');
-    if (!sidebar) {
-      let cur = btn.parentElement;
-      while (cur && cur !== document.body && cur.tagName !== 'MAIN') {
-        const w = cur.getBoundingClientRect().width;
-        if (w >= 140 && w <= 300) { sidebar = cur; break; }
-        cur = cur.parentElement;
+    const btn = document.getElementById('btnSpeedMonitorStudio');
+    if (!btn) return null;
+    let node = btn;
+    while (node && node !== document.body && node.tagName !== 'MAIN') {
+      const parent = node.parentElement;
+      if (!parent || parent === document.body) break;
+      const ps = window.getComputedStyle(parent);
+      const isRow = (ps.display === 'flex' && !ps.flexDirection.startsWith('column')) || ps.display === 'grid';
+      if (isRow && parent.children.length >= 2) {
+        const nodeW = node.getBoundingClientRect().width;
+        const sibling = Array.from(parent.children).find(
+          ch => ch !== node && ch.tagName !== 'SCRIPT' && ch.tagName !== 'HEADER' && ch.getBoundingClientRect().width > 250
+        );
+        if (nodeW >= 100 && nodeW <= 340 && sibling) return { sidebar: node, contentPane: sibling };
       }
+      node = parent;
     }
-    if (!sidebar || !sidebar.parentElement) return null;
-    const contentPane = Array.from(sidebar.parentElement.children).find(ch => ch !== sidebar && ch.tagName !== 'SCRIPT' && ch.tagName !== 'HEADER' && ch.getBoundingClientRect().width > 250);
-    return contentPane ? { sidebar, contentPane } : null;
+    return null;
   }
 
   function setSpeedBtnActive(active) {
@@ -122,7 +127,6 @@
       const btn = e.target.closest('button, a');
       if (!btn || btn.id === 'btnSpeedMonitorStudio' || btn.id === 'btnSdvDownloadStudio') return;
       if (btn.closest('#qmsSpeedPane')) return;
-      // Hanya tutup panel Speed jika yang diklik berada di sidebar/nav Studio
       const layout = findStudioLayout();
       if (layout && layout.sidebar.contains(btn)) restoreStudioContentPane(layout.contentPane);
     }, true);

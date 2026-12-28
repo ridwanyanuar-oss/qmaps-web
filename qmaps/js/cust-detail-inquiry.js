@@ -35,121 +35,18 @@
   const isWsChannel = r => { const c = String(r?.ch || '').trim().toUpperCase(); return c === 'WS' || c.includes('WHOLESALE') || /\bWS\b/.test(c); };
   const getColWidth = col => { const k = normHeader(col); return k === 'LOC' ? 36 : k === 'DOWNLINE' ? 64 : k === 'FREQVOL' ? 86 : k === 'ADDRESS' ? 165 : k === 'COMPANY' ? 120 : k === 'RTW' ? 115 : ['WSNAME','LEADERNAME','SRNAME','REPRE'].includes(k) ? 96 : ['PROV','KAB','KEC','KEL'].includes(k) ? 84 : ['PHONE','NIKKTP'].includes(k) ? 88 : k === 'CYCLE' ? 76 : ['CUSTOMER','MDMBPNO'].includes(k) ? 74 : ['PROFILE','KTP'].includes(k) ? 58 : ['REGION','CITY','MDREGION','MDAREA','CH'].includes(k) ? 52 : ['KPPSTATUS','OTPSTATUS','PACKAGE'].includes(k) ? 64 : 72; };
 
-  function ensureEmptyStateStyles() {
-    if (document.getElementById('qmaps-db-plane-style')) return;
-    const st = document.createElement('style');
-    st.id = 'qmaps-db-plane-style';
-    st.textContent = `
-      .qms-sky-stage { perspective: 700px; }
-      @keyframes qmsPlaneFly3D {
-        0%, 100% { transform: translate3d(-12px, 4px, 18px) rotateX(10deg) rotateY(-8deg) rotateZ(-4deg); }
-        50%      { transform: translate3d(14px, -10px, 34px) rotateX(-6deg) rotateY(10deg) rotateZ(3deg); }
-      }
-      @keyframes qmsPlaneShadow {
-        0%, 100% { transform: scaleX(0.95); opacity: 0.22; }
-        50%      { transform: scaleX(0.75); opacity: 0.12; }
-      }
-      @keyframes qmsCloudDriftBack {
-        0%   { transform: translateX(180px); opacity: 0; }
-        15%  { opacity: 0.72; }
-        85%  { opacity: 0.72; }
-        100% { transform: translateX(-180px); opacity: 0; }
-      }
-      @keyframes qmsCloudDriftFront {
-        0%   { transform: translateX(200px); opacity: 0; }
-        15%  { opacity: 0.92; }
-        85%  { opacity: 0.92; }
-        100% { transform: translateX(-200px); opacity: 0; }
-      }
-      @keyframes qmsContrail {
-        0%, 100% { transform: scaleX(0.85); opacity: 0.45; }
-        50%      { transform: scaleX(1.15); opacity: 0.85; }
-      }
-      .qms-plane-3d { animation: qmsPlaneFly3D 4.2s ease-in-out infinite; transform-style: preserve-3d; }
-      .qms-plane-shadow { animation: qmsPlaneShadow 4.2s ease-in-out infinite; }
-      .qms-cloud-b1 { animation: qmsCloudDriftBack 9s linear infinite; }
-      .qms-cloud-b2 { animation: qmsCloudDriftBack 11.5s linear -4.5s infinite; }
-      .qms-cloud-f1 { animation: qmsCloudDriftFront 6.8s linear -1.8s infinite; }
-      .qms-cloud-f2 { animation: qmsCloudDriftFront 8.2s linear -5.2s infinite; }
-      .qms-contrail { animation: qmsContrail 2.1s ease-in-out infinite; transform-origin: right center; }
-    `;
-    document.head.appendChild(st);
-  }
-
   function buildEmptyStatePlaneHtml() {
     return `
-      <div id="dbEmptyStateOverlay" class="absolute inset-x-0 top-[30px] bottom-0 z-10 flex flex-col items-center justify-center bg-gradient-to-b from-sky-50/60 via-white to-slate-50/70 pointer-events-none select-none overflow-hidden px-4">
-        <div class="qms-sky-stage relative w-[320px] h-[150px] flex items-center justify-center overflow-hidden">
-          <!-- Awan lapisan belakang (jauh) -->
-          <svg class="qms-cloud-b1 absolute top-4 left-1/2 -ml-10 w-24 h-12 text-sky-200/80" viewBox="0 0 120 60" fill="currentColor">
-            <path d="M25 50h70a16 16 0 0 0 2-32 24 24 0 0 0-46-6 18 18 0 0 0-26 38z"/>
-          </svg>
-          <svg class="qms-cloud-b2 absolute top-14 left-1/2 -ml-14 w-28 h-14 text-slate-200/85" viewBox="0 0 120 60" fill="currentColor">
-            <path d="M22 50h74a15 15 0 0 0 3-30 22 22 0 0 0-42-8 17 17 0 0 0-35 38z"/>
-          </svg>
-
-          <!-- Bayangan lembut pesawat -->
-          <div class="qms-plane-shadow absolute bottom-6 w-24 h-2.5 rounded-full bg-sky-900/20 blur-[3px]"></div>
-
-          <!-- Pesawat 3D terbang di sela-sela awan -->
-          <div class="qms-plane-3d relative z-20 flex items-center">
-            <span class="qms-contrail -mr-3 w-14 h-[2px] rounded-full bg-gradient-to-l from-white via-sky-200 to-transparent"></span>
-            <svg width="118" height="62" viewBox="0 0 140 72" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-[0_10px_10px_rgba(30,58,95,0.22)]">
-              <defs>
-                <linearGradient id="qmsBodyGrad" x1="18" y1="22" x2="128" y2="44" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#FFFFFF"/>
-                  <stop offset="55%" stop-color="#E2E8F0"/>
-                  <stop offset="100%" stop-color="#94A3B8"/>
-                </linearGradient>
-                <linearGradient id="qmsWingGrad" x1="46" y1="30" x2="90" y2="62" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#0284C7"/>
-                  <stop offset="100%" stop-color="#1E3A5F"/>
-                </linearGradient>
-                <linearGradient id="qmsTailGrad" x1="10" y1="10" x2="36" y2="34" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#38BDF8"/>
-                  <stop offset="100%" stop-color="#1E3A5F"/>
-                </linearGradient>
-              </defs>
-              <!-- Sayap belakang (jauh) -->
-              <path d="M58 31 L76 16 L88 18 L74 31 Z" fill="#0F4C81" opacity="0.85"/>
-              <!-- Ekor vertikal -->
-              <path d="M18 31 L10 10 L23 11 L37 31 Z" fill="url(#qmsTailGrad)"/>
-              <path d="M12 16 L24 17 L28 24 L15 23 Z" fill="#FBBF24" opacity="0.9"/>
-              <!-- Badan pesawat -->
-              <path d="M18 34 C18 29 24 27 36 27 L102 27 C118 27 130 31 131 35 C131 38 119 42 100 42 L34 42 C23 42 18 39 18 34 Z" fill="url(#qmsBodyGrad)" stroke="#CBD5E1" stroke-width="0.8"/>
-              <!-- Garis aksen & jendela -->
-              <path d="M30 35.5 L118 35.5" stroke="#0284C7" stroke-width="1.4" opacity="0.85"/>
-              <path d="M106 30 L118 31 C122 31.6 124 33 124 34 L106 34 Z" fill="#0F172A" opacity="0.82"/>
-              <g fill="#1E3A5F" opacity="0.65">
-                <circle cx="48" cy="31.5" r="1.4"/><circle cx="56" cy="31.5" r="1.4"/><circle cx="64" cy="31.5" r="1.4"/>
-                <circle cx="72" cy="31.5" r="1.4"/><circle cx="80" cy="31.5" r="1.4"/><circle cx="88" cy="31.5" r="1.4"/>
-                <circle cx="96" cy="31.5" r="1.4"/>
-              </g>
-              <!-- Sayap depan utama (dekat/3D) -->
-              <path d="M56 36 L82 36 L58 60 L44 58 Z" fill="url(#qmsWingGrad)"/>
-              <path d="M56 36 L82 36 L68 49 L49 47 Z" fill="#38BDF8" opacity="0.35"/>
-              <!-- Turbin mesin -->
-              <ellipse cx="66" cy="44" rx="8" ry="3.6" fill="#334155"/>
-              <ellipse cx="73" cy="44" rx="2.4" ry="3.2" fill="#94A3B8"/>
-            </svg>
-          </div>
-
-          <!-- Awan lapisan depan (dekat, melintas di depan/bawah pesawat) -->
-          <svg class="qms-cloud-f1 absolute bottom-3 left-1/2 -ml-16 w-32 h-14 text-white drop-shadow-[0_2px_4px_rgba(148,163,184,0.35)] z-30" viewBox="0 0 140 60" fill="currentColor">
-            <path d="M24 52h92a17 17 0 0 0 4-33 25 25 0 0 0-48-7 20 20 0 0 0-48 40z"/>
-          </svg>
-          <svg class="qms-cloud-f2 absolute top-20 left-1/2 -ml-8 w-24 h-11 text-white/95 drop-shadow-[0_2px_3px_rgba(148,163,184,0.28)] z-30" viewBox="0 0 120 52" fill="currentColor">
-            <path d="M20 44h80a13 13 0 0 0 2-26 20 20 0 0 0-38-5 15 15 0 0 0-44 31z"/>
-          </svg>
+      <div id="dbEmptyStateOverlay"
+        style="position:absolute;top:30px;left:0;right:0;bottom:0;z-index:15;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#ffffff;pointer-events:none;user-select:none;text-align:center;padding:16px;">
+        <img src="assets/inquiry.gif" alt="Inquiry"
+          onerror="if(!this.dataset.f){this.dataset.f='1';this.src='/assets/inquiry.gif';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='qmaps/assets/inquiry.gif';}"
+          style="width:150px;max-width:45vw;height:auto;object-fit:contain;margin:0 auto 10px auto;display:block;" />
+        <div style="font-size:12px;font-weight:600;color:#475569;line-height:1.4;">
+          Klik tombol <b style="color:#2B547E;">Inquiry</b> untuk menampilkan data dari <b style="color:#2B547E;">qmaps-server</b>...
         </div>
-
-        <div class="mt-1 text-center space-y-1">
-          <div class="text-[12px] font-semibold text-slate-600">
-            Klik tombol <b class="text-[#2B547E]">Inquiry</b> untuk menampilkan data dari <b class="text-[#2B547E]">qmaps-server</b>...
-          </div>
-          <div class="text-[10px] text-slate-400">
-            Atau klik <b>Upload</b> untuk mengunggah Cust_Detail.xlsx
-          </div>
+        <div style="font-size:10px;color:#94a3b8;margin-top:4px;">
+          Atau klik <b>Upload</b> untuk mengunggah Cust_Detail.xlsx
         </div>
       </div>
     `;
@@ -157,7 +54,7 @@
 
   const toggleEmptyState = show => {
     const ov = document.getElementById('dbEmptyStateOverlay');
-    if (ov) ov.classList.toggle('hidden', !show);
+    if (ov) ov.style.display = show ? 'flex' : 'none';
   };
 
   function buildCurvedLatLngs(p1, p2, cv = 0.22, seg = 16) {
@@ -475,7 +372,6 @@
 
   function injectCustDetailSection() {
     if (document.getElementById('tab-database')) return;
-    ensureEmptyStateStyles();
     const sec = document.createElement('section'); sec.id = 'tab-database'; sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-2 bg-[#F8FAFC]';
     sec.innerHTML = `
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -502,7 +398,7 @@
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span><span>Sales Customer MNT.</span><span id="dbShowingLabel" class="ml-2 font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="dbL3mBadge" class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[9.5px] font-bold">Urutan: Downline ↓ • WS Vol L3M ↓ • Non-WS Freq L3M ↓</span></div>
         <div class="flex items-center gap-2 ml-auto"><span class="text-[10px] font-semibold text-slate-500">* Klik 1x: Profile • Klik 2x: Edit.</span><span class="text-[10px] font-semibold text-blue-700">※ Data is retrieved upto 10,000 rows.</span><button type="button" id="dbAddInquiryBtn" disabled onclick="loadMoreCustomerDatabase()" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0">Additional Inquiry</button></div>
       </div>
-      <div class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+      <div style="position:relative;flex:1;min-height:260px;" class="relative w-full flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="dbLoadingOverlay" class="hidden absolute inset-0 z-30 bg-white/90 backdrop-blur-[2px] flex-col items-center justify-center gap-2.5 px-4">
           <div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span id="dbLoadingText" class="text-[11px] font-extrabold text-[#2B547E]">Retrieving Database...</span>
           <div class="w-56 space-y-1 text-center"><div class="flex justify-between text-[10px] font-mono font-extrabold"><span id="dbLoadingRowCounter" class="text-slate-700">0 / 0 rows</span><span id="dbLoadingPercentText" class="text-[#0284C7]">0%</span></div><div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden"><div id="dbLoadingProgressBar" class="h-full bg-gradient-to-r from-[#0284C7] to-[#22C55E]" style="width:0%;"></div></div></div>

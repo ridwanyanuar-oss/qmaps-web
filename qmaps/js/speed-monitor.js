@@ -24,13 +24,8 @@
     ];
   }
 
-  function injectSpeedSection() {
-    if (document.getElementById('tab-studio-speed')) return;
-    const host = document.querySelector('#appShell main') || document.body;
-    const sec = document.createElement('section');
-    sec.id = 'tab-studio-speed';
-    sec.className = 'hidden flex-1 flex-col min-w-0 overflow-y-auto p-3 gap-2.5 bg-[#F8FAFC] text-slate-800';
-    sec.innerHTML = `
+  function buildSpeedMarkup() {
+    return `
       <!-- Header -->
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
@@ -40,14 +35,14 @@
         <div class="flex flex-wrap items-center gap-1.5">
           <input id="qmSpdGithubUrl" type="text" value="https://api.github.com/zen"
             placeholder="URL GitHub / raw / API..."
-            class="px-2 py-1 w-64 text-[10.5px] bg-white border border-slate-300 rounded-xs focus:outline-none focus:border-[#0284C7]" />
+            class="px-2 py-1 w-60 text-[10.5px] bg-white border border-slate-300 rounded-xs focus:outline-none focus:border-[#0284C7]" />
           <button type="button" id="qmSpdRunBtn" onclick="window.runQmapsSpeedTest()"
             class="px-3 py-1 bg-[#1E3A5F] hover:bg-[#2B547E] text-white text-[10.5px] font-bold rounded-xs cursor-pointer">
             ▶ Test Speed
           </button>
           <button type="button" id="qmSpdAutoBtn" onclick="window.toggleQmapsSpeedAuto()"
             class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer">
-            Auto 10s: OFF
+            Auto 10s: ${speedState.autoTimer ? 'ON' : 'OFF'}
           </button>
           <button type="button" onclick="window.clearQmapsSpeedHistory()"
             class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer">
@@ -121,8 +116,25 @@
         </div>
       </div>
     `;
-    host.appendChild(sec);
-    drawChart();
+  }
+
+  // Cari panel konten kanan di dalam Q-MAPS Master Studio (sebelah sidebar)
+  function findStudioContentPane() {
+    const spdBtn = document.getElementById('btnSpeedMonitorStudio');
+    if (spdBtn) {
+      let node = spdBtn.parentElement;
+      while (node && node !== document.body) {
+        const parent = node.parentElement;
+        if (parent && parent.children.length >= 2) {
+          const sibling = Array.from(parent.children).find(ch => ch !== node && ch.tagName !== 'SCRIPT');
+          if (sibling && (sibling.clientWidth > 250 || sibling.className.includes('flex-1'))) {
+            return { sidebar: node, contentPane: sibling };
+          }
+        }
+        node = parent;
+      }
+    }
+    return null;
   }
 
   async function pingEndpoint(target) {
@@ -151,8 +163,7 @@
       }
       const vals = speedState.history.map(h => h[r.key]).filter(v => typeof v === 'number');
       if (avgEl && vals.length) {
-        const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
-        avgEl.textContent = `avg: ${avg}ms`;
+        avgEl.textContent = `avg: ${Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)}ms`;
       }
     });
   }
@@ -196,7 +207,6 @@
     const allVals = speedState.history.flatMap(h => [h.cfWorker, h.cfD1, h.cfR2, h.github]).filter(v => v != null);
     const maxVal = Math.max(200, Math.ceil((Math.max(0, ...allVals) * 1.15) / 100) * 100);
 
-    // Grid horizontal
     ctx.strokeStyle = '#E2E8F0';
     ctx.fillStyle = '#64748B';
     ctx.font = '10px monospace';
@@ -206,10 +216,7 @@
     for (let i = 0; i <= steps; i++) {
       const val = Math.round((maxVal / steps) * (steps - i));
       const y = pad.top + (ch / steps) * i;
-      ctx.beginPath();
-      ctx.moveTo(pad.left, y);
-      ctx.lineTo(W - pad.right, y);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
       ctx.fillText(`${val}`, pad.left - 8, y);
     }
 
@@ -225,23 +232,18 @@
     const xPos = idx => n === 1 ? pad.left + cw / 2 : pad.left + (cw / (n - 1)) * idx;
     const yPos = val => pad.top + ch - (Math.min(maxVal, val) / maxVal) * ch;
 
-    // Label X (waktu)
     ctx.fillStyle = '#64748B';
     ctx.font = '9.5px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    speedState.history.forEach((h, i) => {
-      ctx.fillText(h.ts, xPos(i), pad.top + ch + 8);
-    });
+    speedState.history.forEach((h, i) => ctx.fillText(h.ts, xPos(i), pad.top + ch + 8));
 
-    // Garis per layanan
-    const series = [
+    [
       { key: 'cfWorker', color: '#0284C7' },
       { key: 'cfD1',     color: '#16A34A' },
       { key: 'cfR2',     color: '#D97706' },
       { key: 'github',   color: '#7C3AED' }
-    ];
-    series.forEach(s => {
+    ].forEach(s => {
       ctx.strokeStyle = s.color;
       ctx.fillStyle = s.color;
       ctx.lineWidth = 2;
@@ -253,9 +255,7 @@
       ctx.stroke();
       speedState.history.forEach((h, i) => {
         const x = xPos(i), y = yPos(h[s.key] ?? 0);
-        ctx.beginPath();
-        ctx.arc(x, y, 3, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
       });
     });
   }
@@ -317,23 +317,40 @@
   };
 
   window.openStudioSpeedView = function () {
-    injectSpeedSection();
-    document.querySelectorAll('#appShell main > section').forEach(s => {
-      s.classList.add('hidden');
-      s.classList.remove('flex');
-    });
-    const sec = document.getElementById('tab-studio-speed');
-    if (sec) {
-      sec.classList.remove('hidden');
-      sec.classList.add('flex');
+    const layout = findStudioContentPane();
+    if (layout) {
+      const { sidebar, contentPane } = layout;
+
+      // Render Speed langsung di dalam panel kanan Master Studio (sidebar tetap tampil)
+      contentPane.innerHTML = `<div id="qmsSpeedPane" class="w-full h-full flex flex-col gap-2.5 p-3 overflow-y-auto bg-[#F8FAFC] text-slate-800">${buildSpeedMarkup()}</div>`;
+
+      // Beri highlight aktif pada tombol Speed di sidebar
+      sidebar.querySelectorAll('button').forEach(b => {
+        if (b.id === 'btnSpeedMonitorStudio') {
+          b.className = 'w-full px-3 py-2 rounded-lg text-left text-[12px] font-bold bg-sky-50 text-sky-700 flex items-center gap-2.5 cursor-pointer transition';
+        } else {
+          b.classList.remove('bg-sky-50', 'bg-blue-50', 'text-sky-700', 'text-blue-700', 'text-blue-600', 'font-bold');
+        }
+      });
     }
+
     const bc = document.getElementById('gnisBreadcrumbTitle');
     if (bc) bc.textContent = '[MASTER STUDIO] System > Speed Monitor';
+
+    renderLogs();
+    if (speedState.history.length) {
+      const latest = speedState.history.at(-1);
+      updateCards([
+        { key: 'cfWorker', ok: true, status: 200, ms: latest.cfWorker },
+        { key: 'cfD1',     ok: true, status: 200, ms: latest.cfD1 },
+        { key: 'cfR2',     ok: true, status: 200, ms: latest.cfR2 },
+        { key: 'github',   ok: true, status: 200, ms: latest.github }
+      ]);
+    }
     setTimeout(drawChart, 50);
   };
 
   window.addEventListener('resize', () => {
-    const sec = document.getElementById('tab-studio-speed');
-    if (sec && !sec.classList.contains('hidden')) drawChart();
+    if (document.getElementById('qmsSpeedPane')) drawChart();
   });
 })();

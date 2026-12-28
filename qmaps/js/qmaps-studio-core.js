@@ -135,6 +135,7 @@
     github: [{ id: 'editor', label: 'Code Editor' }, { id: 'settings', label: 'GitHub Config' }],
     cloudflare: [
       { id: 'd1', label: 'D1 SQL Console' },
+      { id: 'r2', label: 'R2 Storage' },
       { id: 'worker', label: 'Worker.js' },
       { id: 'cache', label: 'Cache & Deploy' },
       { id: 'settings', label: 'CF Config' }
@@ -331,7 +332,7 @@
 
   Q.renderContent = () => {
     const el = document.getElementById('asContent'); if (!el) return;
-    const isIdeFullHeight = (nav === 'github' && subTab === 'editor') || (nav === 'cloudflare' && subTab === 'worker');
+    const isIdeFullHeight = (nav === 'github' && subTab === 'editor') || (nav === 'cloudflare' && ['d1', 'r2', 'worker'].includes(subTab));
     el.className = isIdeFullHeight ? 'flex-1 flex flex-col min-h-0 overflow-hidden p-2.5 bg-white' : 'flex-1 overflow-auto p-2.5 bg-white';
     if (nav === 'github' && typeof Q.renderGithubPanel === 'function') return Q.renderGithubPanel(el, subTab);
     if (nav === 'cloudflare' && typeof Q.renderCloudflarePanel === 'function') return Q.renderCloudflarePanel(el, subTab);

@@ -79,24 +79,17 @@
   }
 
   function findStudioLayout() {
-    const btn = document.getElementById('btnSpeedMonitorStudio');
-    if (!btn) return null;
-    let node = btn;
-    while (node && node !== document.body && node.tagName !== 'MAIN') {
-      const parent = node.parentElement;
-      if (!parent || parent === document.body) break;
-      const ps = window.getComputedStyle(parent);
-      const isRow = (ps.display === 'flex' && !ps.flexDirection.startsWith('column')) || ps.display === 'grid';
-      if (isRow && parent.children.length >= 2) {
-        const nodeW = node.getBoundingClientRect().width;
-        const sibling = Array.from(parent.children).find(
-          ch => ch !== node && ch.tagName !== 'SCRIPT' && ch.tagName !== 'HEADER' && ch.getBoundingClientRect().width > 250
-        );
-        if (nodeW >= 100 && nodeW <= 340 && sibling) return { sidebar: node, contentPane: sibling };
-      }
-      node = parent;
-    }
-    return null;
+    const sideNav = document.getElementById('asSideNav');
+    const studioRoot = document.getElementById('tab-qmaps-studio');
+    const sidebar = sideNav ? (sideNav.closest('aside') || sideNav.parentElement) : null;
+    if (!sidebar || !sidebar.parentElement) return null;
+
+    const rowWrap = sidebar.parentElement;
+    const contentPane = Array.from(rowWrap.children).find(
+      (ch) => ch !== sidebar && ch.tagName !== 'SCRIPT' && ch.tagName !== 'HEADER'
+    ) || (studioRoot ? studioRoot.querySelector('main') : null);
+
+    return contentPane ? { sidebar, contentPane } : null;
   }
 
   function setSpeedBtnActive(active) {
@@ -222,7 +215,8 @@
   };
 
   window.openStudioSpeedView = function () {
-    const layout = findStudioLayout(); if (!layout) return console.warn('[SpeedMonitor] Panel kanan Master Studio tidak ditemukan.');
+    const layout = findStudioLayout();
+    if (!layout) return console.warn('[SpeedMonitor] Panel kanan Master Studio (#asSideNav / #tab-qmaps-studio) tidak ditemukan.');
     const { contentPane } = layout;
     restoreStudioContentPane(contentPane);
     activeContentPane = contentPane;

@@ -680,17 +680,17 @@ ORDER BY wh ASC, position ASC, nik ASC;`
       : '';
 
     el.innerHTML = `
-      <div class="space-y-3 text-[12px]">
-        <div class="p-2.5 rounded bg-slate-50 border border-slate-200 font-mono text-[11px]">${esc(cfStatusMsg)} ${cfLoading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</div>
-        <textarea id="cfSqlTextarea" rows="5" oninput="window.__cfSyncSql(this.value)" class="w-full p-3 rounded border border-slate-300 bg-[#0f172a] text-emerald-300 font-mono text-[12px]">${esc(cfSql)}</textarea>
-        <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-col gap-3 text-[12px]" style="height: calc(100vh - 146px); min-height: 480px;">
+        <div class="p-2.5 rounded bg-slate-50 border border-slate-200 font-mono text-[11px] shrink-0">${esc(cfStatusMsg)} ${cfLoading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</div>
+        <textarea id="cfSqlTextarea" rows="4" oninput="window.__cfSyncSql(this.value)" class="w-full p-3 rounded border border-slate-300 bg-[#0f172a] text-emerald-300 font-mono text-[12px] shrink-0">${esc(cfSql)}</textarea>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
           <button type="button" onclick="window.__cfRunSql()" class="px-4 py-1.5 rounded bg-emerald-600 text-white font-bold cursor-pointer">▶ Run D1 SQL</button>
           <button type="button" onclick="window.__cfListTables()" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 font-bold cursor-pointer">List Tables</button>
           <button type="button" id="d1FormulaBtn" onclick="window.__cfOpenFormulaModal()" class="px-3 py-1.5 rounded bg-white hover:bg-blue-50 text-[#1E3A5F] border border-blue-400 font-bold cursor-pointer">⚡ Formula SQL</button>
           ${isTableList ? '<span class="text-[11px] text-slate-500">Klik nama tabel untuk melihat isinya (LIMIT 50).</span>' : ''}
         </div>
         ${activeTblName && cols.length ? `
-        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#e8f0fe] border border-[#c6dafc] rounded text-[11.5px]">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#e8f0fe] border border-[#c6dafc] rounded text-[11.5px] shrink-0">
           <div class="flex items-center gap-2">
             <span class="font-bold text-slate-800">Tabel: <code class="text-[#1a73e8]">${esc(activeTblName)}</code></span>
             <span class="px-2 py-0.5 rounded-full bg-[#1a73e8] text-white text-[10px] font-bold">Total: ${activeTblTotal ?? cfResult.length} baris</span>
@@ -698,9 +698,9 @@ ORDER BY wh ASC, position ASC, nik ASC;`
           </div>
           <span class="text-[10.5px] font-mono text-slate-600">Source: ${esc(activeTblSource)}</span>
         </div>` : ''}
-        <div class="overflow-auto border border-slate-200 rounded max-h-80">
+        <div class="flex-1 min-h-[240px] overflow-auto border border-slate-200 rounded bg-white">
           ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono">
-            <thead><tr class="bg-slate-100 sticky top-0">
+            <thead><tr class="bg-slate-100 sticky top-0 z-10">
               ${isTableList
                 ? '<th class="p-2 border border-slate-200 text-left">name (Total Data)</th><th class="p-2 border border-slate-200 text-left">Kategori Data</th><th class="p-2 border border-slate-200 text-right">Ukuran (Est.)</th><th class="p-2 border border-slate-200 text-left">Relation dengan QMAPS</th><th class="p-2 border border-slate-200 text-left">Source Data / Endpoint</th>'
                 : cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}

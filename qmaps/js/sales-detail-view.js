@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS: SALES DETAIL VIEW (D1 + R2 ARCHIVE + COMPACT + SUMMARIZE/EXCEL LOCK)
+// QMAPS: SALES DETAIL VIEW (D1 + R2 ARCHIVE + COMPACT + SUMMARIZE/EXCEL LOCK + PRODUCT FALLBACK)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
@@ -23,7 +23,7 @@
       const ex = document.querySelector('script[data-module="analytical-assistant"]');
       if (ex) { ex.addEventListener('load', () => res(true), { once: true }); ex.addEventListener('error', () => res(false), { once: true }); return; }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612281252${Date.now()}`; s.dataset.module = 'analytical-assistant';
+      s.src = `js/analytical-assistant.js?v=202612281211${Date.now()}`; s.dataset.module = 'analytical-assistant';
       s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
@@ -536,24 +536,45 @@
   async function ensureProductMapLoaded() {
     if (__productMapCache && Object.keys(__productMapCache).length > 0) return __productMapCache;
     const map = {};
-    try {
-      const res = await fetch('/api/product_detail');
-      if (res.ok) {
-        const raw = await res.json();
-        const list = Array.isArray(raw) ? raw : (Array.isArray(raw?.rows) ? raw.rows : (Array.isArray(raw?.data) ? raw.data : (Array.isArray(raw?.records) ? raw.records : [])));
+    const ingest = (raw) => {
+      if (!raw || typeof raw !== 'object') return;
+      const list = Array.isArray(raw) ? raw
+        : (Array.isArray(raw.rows) ? raw.rows : (Array.isArray(raw.data) ? raw.data : (Array.isArray(raw.records) ? raw.records : (Array.isArray(raw.items) ? raw.items : null))));
+      if (list) {
         for (let i = 0; i < list.length; i++) {
           const p = list[i] || {}, code = String(p['Prod. Code'] || p.prod_code || '').trim().toUpperCase();
           if (!code) continue;
-          const stickRaw = String(p['Stick'] ?? p.stick ?? '0').replace(/,/g, '').trim();
           map[code] = {
-            brand: String(p['Prod. Name'] || p.prod_name || '').trim(),
-            stick: Number(stickRaw) || 0,
+            brand: String(p['Prod. Name'] || p.prod_name || p.brand || '').trim(),
+            stick: Number(String(p['Stick'] ?? p.stick ?? p.sticks ?? '0').replace(/,/g, '').trim()) || 0,
             factory: String(p['FACTORY'] || p.factory || '').trim(),
             fam: String(p['FAM'] || p.fam || '').trim()
           };
         }
+      } else {
+        Object.entries(raw).forEach(([k, m]) => {
+          if (!m || typeof m !== 'object' || Array.isArray(m)) return;
+          const code = String(k || '').trim().toUpperCase();
+          if (!code || ['RECORDS','DATA','ITEMS','ROWS','COLUMNS','HEADERS','META','UPDATEDAT','VERSION'].includes(code)) return;
+          map[code] = {
+            brand: String(m.brand ?? m['Prod. Name'] ?? m.prod_name ?? '').trim(),
+            stick: Number(String(m.sticks ?? m['Stick'] ?? m.stick ?? '0').replace(/,/g, '').trim()) || 0,
+            factory: String(m.factory ?? m['FACTORY'] ?? '').trim(),
+            fam: String(m.fam ?? m['FAM'] ?? '').trim()
+          };
+        });
       }
-    } catch (e) { console.warn('[SalesDetail] Gagal memuat master product_detail:', e); }
+    };
+    try {
+      const res = await fetch('/api/product_detail');
+      if (res.ok) ingest(await res.json());
+    } catch (e) { console.warn('[SalesDetail] Gagal memuat /api/product_detail:', e); }
+    if (!Object.keys(map).length) {
+      try {
+        const fb = await fetch('/data/mapping-brand.json');
+        if (fb.ok) ingest(await fb.json());
+      } catch (e) { console.warn('[SalesDetail] Gagal memuat fallback mapping-brand.json:', e); }
+    }
     if (Object.keys(map).length > 0) __productMapCache = map;
     return map;
   }

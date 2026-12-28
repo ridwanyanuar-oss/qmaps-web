@@ -284,7 +284,11 @@
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9.5px]">▶</span><span>Sales Detail View</span><span id="srRepShowingLabel" class="ml-1 font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="srRepProgressiveProgress" class="ml-1 font-semibold text-slate-500 text-[10px]"></span></div>
         <div class="flex items-center gap-2 ml-auto"><span id="srRepBatchNoticeText" class="text-[10px] font-semibold text-blue-700 hidden xl:inline">※ Data is retrieved upto 100,000 rows. Click "Add Inquiry" if total count is more than 100,000 rows.</span><button type="button" id="srRepAddInquiryBtn" disabled onclick="runSalesReportInquiry(true)" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0">Additional Inquiry (+100.000)</button></div>
       </div>
-      <div id="srPeriodPromptBox" class="flex-1 min-h-[200px] bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 text-center"><span class="text-[12.5px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</span><span class="text-[11px] max-w-md">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian penjualan.</span></div>
+      <div id="srPeriodPromptBox" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;" class="flex-1 min-h-[200px] bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 text-center select-none">
+        <img src="assets/inquiry.gif" alt="Inquiry" onerror="if(!this.dataset.f){this.dataset.f='1';this.src='/assets/inquiry.gif';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='qmaps/assets/inquiry.gif';}" style="width:150px;max-width:45vw;height:auto;object-fit:contain;margin:0 auto 10px auto;display:block;" />
+        <span class="text-[12.5px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</span>
+        <span class="text-[11px] max-w-md">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian penjualan.</span>
+      </div>
       <div id="srDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[150px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="srRepLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2.5 px-4">
           <div class="relative w-20 h-20 flex items-center justify-center"><div class="absolute inset-0 rounded-full border-4 border-sky-200/70 border-t-[#0284C7] border-r-[#22C55E] animate-spin"></div><svg viewBox="0 0 100 100" class="w-14 h-14 animate-pulse" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="44" fill="#0F172A" stroke="#38BDF8" stroke-width="2" stroke-dasharray="10 4 3 4"/><polygon points="35,20 65,20 80,35 80,65 65,80 35,80 20,65 20,35" fill="none" stroke="#0284C7" stroke-width="7" stroke-linejoin="round"/><polygon points="48,50 58,50 86,78 76,86" fill="#22C55E" stroke="#DCFCE7" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
@@ -445,7 +449,7 @@
     srState.filteredRecords = []; srState.summaryExportRows = []; srState.loadedCount = 0; srState.renderedCount = 0; srState.hasQueried = false; srState.lastMetrics = null;
     showLoadingOverlay(false); setAssistantPlayButtonEnabled(false); window.closeSalesBioSummaryModal(); setSummarizeButtonEnabled(false);
     const dw = document.getElementById('srDetailSectionWrap'); if (dw) { dw.classList.add('hidden'); dw.classList.remove('flex'); }
-    document.getElementById('srPeriodPromptBox')?.classList.remove('hidden');
+    const pb = document.getElementById('srPeriodPromptBox'); if (pb) { pb.classList.remove('hidden'); pb.style.display = 'flex'; }
     Object.keys(srState.multiFilters).forEach(k => { srState.multiFilters[k].clear(); updateSrMultiLabel(k); });
     const maxD = srState.latestDataDateIso || getTodayIsoString(); ['srRepFilterDateFrom','srRepFilterDateTo'].forEach(id => { const el = document.getElementById(id); if (el) { el.value = ''; el.max = maxD; } });
     syncDynamicBatchSizeByDateRange(); const pill = document.getElementById('srRepDashPeriodPill'); if (pill) pill.innerHTML = '<span>📅</span><span>Pilih Start Date / End Date lalu klik Inquiry</span>';
@@ -459,7 +463,8 @@
     if (!rawF && !rawT) return typeof showToast === 'function' && showToast('Pilih filter periode (Start Date / End Date) terlebih dahulu!', 'warning');
     const dateFrom = rawF || rawT, dateTo = rawT || rawF; syncDynamicBatchSizeByDateRange();
     window.closeSalesBioSummaryModal(); document.querySelectorAll('[id^="srMsPanel_"]').forEach(p => { p.classList.add('hidden'); p.classList.remove('flex'); });
-    document.getElementById('srPeriodPromptBox')?.classList.add('hidden'); const dw = document.getElementById('srDetailSectionWrap'); if (dw) { dw.classList.remove('hidden'); dw.classList.add('flex'); }
+    const pb = document.getElementById('srPeriodPromptBox'); if (pb) { pb.classList.add('hidden'); pb.style.display = 'none'; }
+    const dw = document.getElementById('srDetailSectionWrap'); if (dw) { dw.classList.remove('hidden'); dw.classList.add('flex'); }
     const inqLbl = document.getElementById('srRepInquiryLabel'); window.__SR_IS_BUSY__ = true; showLoadingOverlay(true); if (inqLbl) inqLbl.textContent = 'Retrieving...';
     setRetrieveProgress(10, 0, 0, 'Retrieving Sales Detail...'); await new Promise(r => requestAnimationFrame(r));
     try {

@@ -1,6 +1,7 @@
 // =========================================================================
 // QMAPS MODULE: 3D ICONS, 3D VEHICLE, CUSTOM WH (BJM/BTL/HLS),
-//               FAST AUTO-AVOID ROAD/WATER, SECURITY PATROL & ASTEROID
+//               FAST AUTO-AVOID ROAD/WATER, SECURITY PATROL &
+//               SINGLE ASTEROID SIGNAL (TANPA BENANG JALUR)
 // File: qmaps/js/live-map-icon.js
 // =========================================================================
 (function () {
@@ -510,7 +511,6 @@
 
   window.resolveNonOverlappingCoord = (lng, lat, seed, occ, gl = null, avoidLayers = null) => {
     const idKey = String(seed || '').trim();
-    // Jika sudah ada di cache -> 0 query WebGL!
     if (idKey && safeOutletPosCache.has(idKey)) {
       return safeOutletPosCache.get(idKey);
     }
@@ -531,7 +531,6 @@
       return first;
     }
 
-    // Dibatasi 2 ring × 6 sudut (maks 12 cek) agar main thread tidak pernah freeze
     const rings = [0.00024, 0.00042];
     for (const r of rings) {
       for (let d = 0; d < 360; d += 60) {
@@ -641,20 +640,24 @@
   };
 
   // =========================================================================
-  // ASTEROID SIGNAL ANTAR-WH (RINGAN, TANPA CARD / HUD)
+  // ASTEROID SIGNAL ANTAR-WH (1 TEMBAKAN BERGILIRAN, TANPA BENANG JALUR)
   // =========================================================================
   const AST_CORRIDORS = [
     { from: 'BJM', to: 'HLS', color: '#06b6d4', arcHeight: 0.26 },
-    { from: 'HLS', to: 'BJM', color: '#f59e0b', arcHeight: -0.22 },
-    { from: 'BJM', to: 'BTL', color: '#38bdf8', arcHeight: -0.28 },
-    { from: 'BTL', to: 'BJM', color: '#ec4899', arcHeight: 0.24 },
     { from: 'HLS', to: 'BTL', color: '#fbbf24', arcHeight: 0.28 },
-    { from: 'BTL', to: 'HLS', color: '#f472b6', arcHeight: -0.24 }
+    { from: 'BTL', to: 'BJM', color: '#ec4899', arcHeight: 0.24 },
+    { from: 'BJM', to: 'BTL', color: '#38bdf8', arcHeight: -0.28 },
+    { from: 'BTL', to: 'HLS', color: '#f472b6', arcHeight: -0.24 },
+    { from: 'HLS', to: 'BJM', color: '#f59e0b', arcHeight: -0.22 }
   ];
 
   const astState = {
     canvas: null, ctx: null, rafId: null, lastTs: 0, time: 0, resizeObs: null,
-    asteroids: [], ripples: [], sparks: []
+    corridorIdx: 0,
+    activeAsteroid: null, // hanya 1 asteroid aktif setiap kali tembak
+    waitTimer: 0,
+    ripples: [],
+    sparks: []
   };
 
   function getBezierGeoPoint(fromWh, toWh, arcHeight, t) {
@@ -664,8 +667,7 @@
     const u = 1 - t;
     return {
       lng: u * u * fromWh.lng + 2 * u * t * ctrlLng + t * t * toWh.lng,
-      lat: u * u * fromWh.lat + 2 * u * t * ctrlLat + t * t * toWh.lat,
-      ctrlLng, ctrlLat
+      lat: u * u * fromWh.lat + 2 * u * t * ctrlLat + t * t * toWh.lat
     };
   }
 
@@ -675,8 +677,16 @@
     return pt.x > -pad && pt.x < cw + pad && pt.y > -pad && pt.y < ch + pad;
   }
 
-  function spawnAst(link, initialProgress = 0) {
-    astState.asteroids.push({ link, progress: initialProgress, speed: 0.30 + Math.random() * 0.14, size: 4.0, color: link.color });
+  function spawnNextSingleAsteroid() {
+    const link = AST_CORRIDORS[astState.corridorIdx % AST_CORRIDORS.length];
+    astState.corridorIdx = (astState.corridorIdx + 1) % AST_CORRIDORS.length;
+    astState.activeAsteroid = {
+      link,
+      progress: 0,
+      speed: 0.34,
+      size: 4.2,
+      color: link.color
+    };
   }
 
   window.stopWhAsteroidSignals = () => {
@@ -708,7 +718,7 @@
     if (astState.resizeObs) astState.resizeObs.disconnect();
     if (typeof ResizeObserver !== 'undefined') { astState.resizeObs = new ResizeObserver(syncSize); astState.resizeObs.observe(container); }
 
-    if (!astState.asteroids.length) AST_CORRIDORS.forEach((link, idx) => spawnAst(link, (idx * 0.21) % 0.85));
+    if (!astState.activeAsteroid) spawnNextSingleAsteroid();
     if (astState.rafId) return;
     astState.lastTs = performance.now();
 
@@ -723,61 +733,59 @@
       const whs = window.QMAPS_WAREHOUSE_LOCATIONS || [], byCode = Object.fromEntries(whs.map(w => [w.code, w]));
       if (!byCode.BJM || !byCode.HLS || !byCode.BTL) { astState.rafId = requestAnimationFrame(tick); return; }
 
+      // Pulse ring halus di setiap titik asli WH (tanpa benang jalur)
       const pulse = (Math.sin(astState.time * 3.8) + 1) * 0.5;
       [{ wh: byCode.BJM, color: '#06b6d4' }, { wh: byCode.HLS, color: '#f59e0b' }, { wh: byCode.BTL, color: '#ec4899' }].forEach(({ wh, color }) => {
         const pt = map.project([wh.lng, wh.lat]);
         if (!isSafeScreenPt(pt, cw, ch)) return;
         ctx.save(); ctx.beginPath(); ctx.arc(pt.x, pt.y, 7 + pulse * 11, 0, Math.PI * 2);
-        ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.65 - pulse * 0.55; ctx.stroke(); ctx.restore();
+        ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.6 - pulse * 0.5; ctx.stroke(); ctx.restore();
       });
 
-      AST_CORRIDORS.forEach(link => {
-        const fromWh = byCode[link.from], toWh = byCode[link.to]; if (!fromWh || !toWh) return;
-        const p0 = map.project([fromWh.lng, fromWh.lat]), p1 = map.project([toWh.lng, toWh.lat]);
-        const midGeo = getBezierGeoPoint(fromWh, toWh, link.arcHeight, 0.5), cp = map.project([midGeo.ctrlLng, midGeo.ctrlLat]);
-        if (!isSafeScreenPt(p0, cw, ch) || !isSafeScreenPt(p1, cw, ch) || !isSafeScreenPt(cp, cw, ch)) return;
-        if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 12) return;
-        ctx.save(); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
-        ctx.strokeStyle = link.color; ctx.globalAlpha = 0.28; ctx.lineWidth = 1.5;
-        ctx.setLineDash([5, 6]); ctx.lineDashOffset = -astState.time * 24; ctx.stroke(); ctx.restore();
-      });
-
-      if (astState.asteroids.length < AST_CORRIDORS.length * 1.4 && Math.random() < 0.06) {
-        spawnAst(AST_CORRIDORS[Math.floor(Math.random() * AST_CORRIDORS.length)], 0);
-      }
-
-      for (let i = astState.asteroids.length - 1; i >= 0; i--) {
-        const ast = astState.asteroids[i], fromWh = byCode[ast.link.from], toWh = byCode[ast.link.to];
-        if (!fromWh || !toWh) { astState.asteroids.splice(i, 1); continue; }
-        ast.progress += ast.speed * dt;
-        if (ast.progress >= 1) {
-          astState.ripples.push({ lng: toWh.lng, lat: toWh.lat, color: ast.color, radius: 4, alpha: 0.9 });
-          const destPt = map.project([toWh.lng, toWh.lat]);
-          if (isSafeScreenPt(destPt, cw, ch)) {
-            for (let s = 0; s < 6; s++) {
-              const ang = (Math.PI * 2 * s) / 6 + Math.random() * 0.4, spd = 22 + Math.random() * 38;
-              astState.sparks.push({ x: destPt.x, y: destPt.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1, color: ast.color });
+      // Hanya 1 tembakan asteroid yang berjalan dalam satu waktu
+      const ast = astState.activeAsteroid;
+      if (!ast) {
+        astState.waitTimer -= dt;
+        if (astState.waitTimer <= 0) spawnNextSingleAsteroid();
+      } else {
+        const fromWh = byCode[ast.link.from], toWh = byCode[ast.link.to];
+        if (!fromWh || !toWh) {
+          astState.activeAsteroid = null;
+        } else {
+          ast.progress += ast.speed * dt;
+          if (ast.progress >= 1) {
+            astState.ripples.push({ lng: toWh.lng, lat: toWh.lat, color: ast.color, radius: 4, alpha: 0.9 });
+            const destPt = map.project([toWh.lng, toWh.lat]);
+            if (isSafeScreenPt(destPt, cw, ch)) {
+              for (let s = 0; s < 6; s++) {
+                const ang = (Math.PI * 2 * s) / 6 + Math.random() * 0.4, spd = 22 + Math.random() * 38;
+                astState.sparks.push({ x: destPt.x, y: destPt.y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1, color: ast.color });
+              }
+            }
+            astState.activeAsteroid = null;
+            astState.waitTimer = 0.25;
+          } else {
+            const headGeo = getBezierGeoPoint(fromWh, toWh, ast.link.arcHeight, ast.progress);
+            const head = map.project([headGeo.lng, headGeo.lat]);
+            if (isSafeScreenPt(head, cw, ch)) {
+              const trailSpan = 0.22, segments = 7;
+              for (let s = segments; s >= 1; s--) {
+                const ratio = s / segments, tSeg = Math.max(0, ast.progress - ratio * trailSpan);
+                const geoPos = getBezierGeoPoint(fromWh, toWh, ast.link.arcHeight, tSeg);
+                const scr = map.project([geoPos.lng, geoPos.lat]);
+                if (!isSafeScreenPt(scr, cw, ch)) continue;
+                ctx.beginPath(); ctx.arc(scr.x, scr.y, ast.size * (1 - ratio * 0.78), 0, Math.PI * 2);
+                ctx.fillStyle = ast.color; ctx.globalAlpha = (1 - ratio) * 0.7; ctx.fill();
+              }
+              ctx.save(); ctx.globalAlpha = 1;
+              const grad = ctx.createRadialGradient(head.x, head.y, 0.5, head.x, head.y, ast.size * 3.2);
+              grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.35, ast.color); grad.addColorStop(1, 'rgba(0,0,0,0)');
+              ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(head.x, head.y, ast.size * 3.2, 0, Math.PI * 2); ctx.fill();
+              ctx.beginPath(); ctx.arc(head.x, head.y, ast.size * 0.9, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+              ctx.restore();
             }
           }
-          astState.asteroids.splice(i, 1); continue;
         }
-        const headGeo = getBezierGeoPoint(fromWh, toWh, ast.link.arcHeight, ast.progress), head = map.project([headGeo.lng, headGeo.lat]);
-        if (!isSafeScreenPt(head, cw, ch)) continue;
-        // 7 segmen ekor agar tetap halus & ringan saat zoom in/out
-        const trailSpan = 0.22, segments = 7;
-        for (let s = segments; s >= 1; s--) {
-          const ratio = s / segments, tSeg = Math.max(0, ast.progress - ratio * trailSpan);
-          const geoPos = getBezierGeoPoint(fromWh, toWh, ast.link.arcHeight, tSeg), scr = map.project([geoPos.lng, geoPos.lat]);
-          if (!isSafeScreenPt(scr, cw, ch)) continue;
-          ctx.beginPath(); ctx.arc(scr.x, scr.y, ast.size * (1 - ratio * 0.78), 0, Math.PI * 2);
-          ctx.fillStyle = ast.color; ctx.globalAlpha = (1 - ratio) * 0.7; ctx.fill();
-        }
-        ctx.save(); ctx.globalAlpha = 1;
-        const grad = ctx.createRadialGradient(head.x, head.y, 0.5, head.x, head.y, ast.size * 3.2);
-        grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.35, ast.color); grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(head.x, head.y, ast.size * 3.2, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(head.x, head.y, ast.size * 0.9, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
-        ctx.restore();
       }
 
       for (let i = astState.ripples.length - 1; i >= 0; i--) {
@@ -921,7 +929,6 @@
       const dt = Math.min(0.05, (now - whSecState.lastTs) / 1000);
       whSecState.lastTs = now;
 
-      // Hentikan kerja berat security saat zoom out (< 14.2) agar anti-freeze
       const enabled = Boolean(window.__QMAPS_ICONS_ENABLED__) && !document.hidden && map.getZoom() >= 14.2;
 
       whSecState.units.forEach(u => {

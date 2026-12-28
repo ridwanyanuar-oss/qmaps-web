@@ -1163,7 +1163,6 @@ export default {
       try {
         const cfPath = url.pathname.replace("/api/cf-proxy", "") + url.search;
 
-        // Intercept langsung query D1 agar tidak terkena HTTP 429 rate-limit dari api.cloudflare.com
         const isD1Query = /\/d1\/database\/[^/]+\/query$/i.test(url.pathname);
         if (isD1Query && request.method === "POST" && env && env.DB) {
           let payload = {};
@@ -1202,7 +1201,6 @@ export default {
           }
         }
 
-        // Endpoint Cloudflare lain tetap diteruskan ke api.cloudflare.com
         const cfUrl = `https://api.cloudflare.com/client/v4${cfPath}`;
         const authHeader = request.headers.get("Authorization");
         if (!authHeader) {
@@ -2248,60 +2246,8 @@ export default {
     }
 
     // ---------------------------------------------------------------------
-    // AI CHAT & STUDIO CONFIG
+    // STUDIO CONFIG
     // ---------------------------------------------------------------------
-    if (url.pathname === "/api/smallville-chat" && request.method === "POST") {
-      try {
-        const body = await request.json();
-        const prompt = String(body?.prompt || "").trim();
-        if (!prompt) return jsonWithCors({ error: "Prompt kosong" }, 400);
-        const errors = [];
-        if (env && env.GEMINI_API_KEY) {
-          try {
-            const cleanKey = String(env.GEMINI_API_KEY).trim();
-            const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7, maxOutputTokens: 500 } })
-            });
-            if (geminiRes.ok) {
-              const data = await geminiRes.json();
-              const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-              if (reply) return jsonWithCors({ reply, provider: "gemini" }, 200);
-            } else {
-              errors.push(`Gemini HTTP ${geminiRes.status}`);
-            }
-          } catch (e) {
-            errors.push(`Gemini: ${e.message}`);
-          }
-        }
-        if (env && env.AI) {
-          for (const modelId of ["@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-3.1-8b-instruct", "@cf/meta/llama-3-8b-instruct"]) {
-            try {
-              const cfResult = await env.AI.run(modelId, {
-                messages: [
-                  { role: "system", content: "Kamu adalah asisten AI cerdas berbahasa Indonesia. Jawab langsung sesuai instruksi dan format yang diminta tanpa teks pembuka atau penutup tambahan." },
-                  { role: "user", content: prompt }
-                ],
-                temperature: 0.5,
-                max_tokens: 600
-              });
-              const rawCf = cfResult?.response ?? cfResult?.result?.response ?? "";
-              const cfReply = typeof rawCf === "object" && rawCf !== null ? JSON.stringify(rawCf) : String(rawCf).trim();
-              if (cfReply && cfReply !== "{}") return jsonWithCors({ reply: cfReply, provider: modelId }, 200);
-            } catch (e) {
-              errors.push(`${modelId}: ${e.message}`);
-            }
-          }
-        } else {
-          errors.push("Binding env.AI belum terhubung");
-        }
-        return jsonWithCors({ error: errors.join(" | ") || "Layanan AI tidak merespons" }, 502);
-      } catch (err) {
-        return jsonWithCors({ error: err.message }, 500);
-      }
-    }
-
     if (url.pathname === "/api/studio-config" && request.method === "GET") {
       try {
         const row = await env.DB.prepare("SELECT config_json, updated_by, updated_at FROM studio_config WHERE config_key = ?").bind("qmaps_studio_state_v4").first();

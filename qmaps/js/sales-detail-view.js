@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS: SALES DETAIL VIEW (qmaps-server + R2 DIRECT + 7-DAY CHUNK + RETRY 3x)
+// QMAPS: SALES DETAIL VIEW (qmaps-server + R2 DIRECT + 7-DAY CHUNK + SISA ROW)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
@@ -30,7 +30,7 @@
     return new Promise(res => {
       const ex = document.querySelector('script[data-module="analytical-assistant"]');
       if (ex) { ex.addEventListener('load', () => res(true), { once: true }); ex.addEventListener('error', () => res(false), { once: true }); return; }
-      const s = document.createElement('script'); s.src = `js/analytical-assistant.js?v=202612281757${Date.now()}`; s.dataset.module = 'analytical-assistant';
+      const s = document.createElement('script'); s.src = `js/analytical-assistant.js?v=202612281718${Date.now()}`; s.dataset.module = 'analytical-assistant';
       s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
@@ -73,9 +73,21 @@
   function syncAddInquiryBtnState() {
     const btn = document.getElementById('srRepAddInquiryBtn');
     if (btn) {
-      const more = srState.hasQueried && srState.loadedCount < srState.filteredRecords.length;
+      const remaining = Math.max(0, srState.filteredRecords.length - srState.loadedCount);
+      const more = srState.hasQueried && remaining > 0;
+      const nextBatch = Math.min(remaining, srState.pageSize);
       btn.disabled = srState.isBusy || !more;
-      btn.className = (!srState.isBusy && more) ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0' : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
+      btn.textContent = more
+        ? (remaining > srState.pageSize
+            ? `Additional Inquiry (+${nextBatch.toLocaleString('id-ID')} • Sisa ${remaining.toLocaleString('id-ID')})`
+            : `Additional Inquiry (+${remaining.toLocaleString('id-ID')} sisa)`)
+        : `Additional Inquiry (+${srState.pageSize.toLocaleString('id-ID')})`;
+      btn.title = more
+        ? `Masih ada ${remaining.toLocaleString('id-ID')} baris belum dimuat. Klik untuk memuat ${nextBatch.toLocaleString('id-ID')} baris berikutnya.`
+        : 'Seluruh data telah dimuat';
+      btn.className = (!srState.isBusy && more)
+        ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0'
+        : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
     }
     syncExcelBtnState(); setSummarizeButtonEnabled(srState.summaryExportRows?.length > 0);
   }
@@ -138,9 +150,9 @@
   }
   function syncDynamicBatchSizeByDateRange() {
     srState.pageSize = 100000;
-    const info = document.getElementById('srRepBatchNoticeText'), add = document.getElementById('srRepAddInquiryBtn');
+    const info = document.getElementById('srRepBatchNoticeText');
     if (info) info.textContent = '※ Data is retrieved upto 100,000 rows. Click "Add Inquiry" if total count is more than 100,000 rows.';
-    if (add) add.textContent = 'Additional Inquiry (+100,000)';
+    syncAddInquiryBtnState();
     return srState.pageSize;
   }
   function countWorkingDaysMonToSat(y, m1, upTo = null) {
@@ -270,7 +282,7 @@
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9.5px]">▶</span><span>Sales Detail View</span><span id="srRepShowingLabel" class="ml-1 font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="srRepProgressiveProgress" class="ml-1 font-semibold text-slate-500 text-[10px]"></span></div>
-        <div class="flex items-center gap-2 ml-auto"><span id="srRepBatchNoticeText" class="text-[10px] font-semibold text-blue-700 hidden xl:inline">※ Data is retrieved upto 100,000 rows. Click "Add Inquiry" if total count is more than 100,000 rows.</span><button type="button" id="srRepAddInquiryBtn" disabled onclick="runSalesReportInquiry(true)" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0">Additional Inquiry (+100,000)</button></div>
+        <div class="flex items-center gap-2 ml-auto"><span id="srRepBatchNoticeText" class="text-[10px] font-semibold text-blue-700 hidden xl:inline">※ Data is retrieved upto 100,000 rows. Click "Add Inquiry" if total count is more than 100,000 rows.</span><button type="button" id="srRepAddInquiryBtn" disabled onclick="runSalesReportInquiry(true)" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0">Additional Inquiry (+100.000)</button></div>
       </div>
       <div id="srPeriodPromptBox" class="flex-1 min-h-[200px] bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 text-center"><span class="text-[12.5px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</span><span class="text-[11px] max-w-md">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian penjualan.</span></div>
       <div id="srDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[150px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">

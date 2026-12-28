@@ -1,6 +1,5 @@
 // =========================================================================
-// Q-MAPS CLOUDFLARE WORKER
-// (CLEAN + NATIVE D1 + LIGHTWEIGHT L3M CACHE + __tablesReady + ?mode=map)
+// Q-MAPS CLOUDFLARE WORKER (FULL OPTIMIZED + R2 ARCHIVE + L3M CLOSED MONTHS)
 // File: worker.js
 // =========================================================================
 
@@ -36,7 +35,6 @@ var CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Token"
 };
 
-// Penanda tabel yang sudah dipastikan ada selama isolate Worker masih hidup
 const __tablesReady = new Set();
 
 function jsonWithCors(data, status = 200, extraHeaders = {}) {
@@ -79,6 +77,17 @@ function toDirectDriveDownloadUrl(rawUrl) {
     }
   }
   return s;
+}
+
+function getCurrentYmWita() {
+  const nowWita = new Date(Date.now() + 8 * 3600 * 1000);
+  return `${nowWita.getUTCFullYear()}-${String(nowWita.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function getCutoffYmWita(keepMonths = 4) {
+  const nowWita = new Date(Date.now() + 8 * 3600 * 1000);
+  const dt = new Date(Date.UTC(nowWita.getUTCFullYear(), nowWita.getUTCMonth() - Math.max(keepMonths - 1, 0), 1));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
 // =========================================================================
@@ -242,18 +251,20 @@ async function ensureSalesL3mSummaryTable(env) {
   __tablesReady.add("sales_l3m_summary");
 }
 
+// L3M = 3 bulan terakhir yang sudah closing (< bulan sekarang WITA)
 async function rebuildSalesL3mSummary(env) {
   await ensureProductsTable(env);
   await ensureSalesDetailTable(env);
   await ensureSalesL3mSummaryTable(env);
 
+  const currentYm = getCurrentYmWita();
   const maxRow = await env.DB.prepare(`
     SELECT sales_ym AS max_ym
     FROM sales_detail
-    WHERE sales_ym >= '2000-01' AND sales_ym <= '2099-12'
+    WHERE sales_ym >= '2000-01' AND sales_ym < ?
     ORDER BY sales_ym DESC
     LIMIT 1
-  `).first();
+  `).bind(currentYm).first();
 
   const maxYm = String(maxRow?.max_ym || "").trim();
   const l3mMonths = [];
@@ -319,7 +330,87 @@ async function rebuildSalesL3mSummary(env) {
     if (batch.length > 0) await env.DB.batch(batch);
   }
 
-  return { l3mMonths, windowLabel, cachedRows: entries.length };
+  return { currentYm, l3mMonths, windowLabel, cachedRows: entries.length };
+}
+
+// Arsipkan 1 bulan ke Cloudflare R2 lalu hapus opsional dari D1
+async function archiveSalesMonthToR2(env, ym, deleteAfter = false) {
+  if (!env || !env.ARCHIVE_BUCKET) {
+    return { ok: false, skipped: "Binding R2 (env.ARCHIVE_BUCKET) belum terhubung." };
+  }
+  if (!/^\d{4}-\d{2}$/.test(String(ym || "").trim())) {
+    return { ok: false, message: "Parameter ym wajib format YYYY-MM." };
+  }
+
+  const targetYm = String(ym).trim();
+  const cnt = await env.DB.prepare(
+    "SELECT COUNT(*) AS total FROM sales_detail WHERE sales_ym = ?"
+  ).bind(targetYm).first();
+  const totalRows = Number(cnt?.total || 0);
+  if (totalRows === 0) {
+    return { ok: true, ym: targetYm, archived: false, totalRows: 0, message: "Tidak ada data di D1 untuk bulan ini." };
+  }
+
+  const CHUNK = 5000;
+  const allRows = [];
+  for (let offset = 0; offset < totalRows; offset += CHUNK) {
+    const { results } = await env.DB.prepare(
+      "SELECT * FROM sales_detail WHERE sales_ym = ? ORDER BY id ASC LIMIT ? OFFSET ?"
+    ).bind(targetYm, CHUNK, offset).all();
+    if (!results || results.length === 0) break;
+    allRows.push(...results);
+  }
+
+  if (allRows.length !== totalRows) {
+    return {
+      ok: false,
+      ym: targetYm,
+      message: `Jumlah baris tidak cocok (${allRows.length} vs ${totalRows}). Penghapusan dibatalkan.`
+    };
+  }
+
+  const r2Key = `archives/sales_detail/${targetYm}.json`;
+  await env.ARCHIVE_BUCKET.put(
+    r2Key,
+    JSON.stringify({
+      ym: targetYm,
+      archivedAt: new Date().toISOString(),
+      rowCount: allRows.length,
+      rows: allRows
+    }),
+    { httpMetadata: { contentType: "application/json" } }
+  );
+
+  let deletedFromD1 = 0;
+  if (deleteAfter) {
+    const delRes = await env.DB.prepare("DELETE FROM sales_detail WHERE sales_ym = ?").bind(targetYm).run();
+    deletedFromD1 = Number(delRes?.meta?.changes || 0);
+  }
+
+  return { ok: true, ym: targetYm, archived: true, r2Key, archivedRows: allRows.length, deletedFromD1 };
+}
+
+// Cari 1 bulan terlama di luar batas keepMonths (default 4 = bulan berjalan + 3 bulan L3M)
+async function archiveOneOldSalesMonthToR2(env, keepMonths = 4) {
+  if (!env || !env.ARCHIVE_BUCKET) {
+    return { ok: false, skipped: "Binding R2 (env.ARCHIVE_BUCKET) belum terhubung." };
+  }
+  const cutoffYm = getCutoffYmWita(keepMonths);
+  const oldRow = await env.DB.prepare(`
+    SELECT sales_ym
+    FROM sales_detail
+    WHERE sales_ym >= '2000-01' AND sales_ym < ?
+    ORDER BY sales_ym ASC
+    LIMIT 1
+  `).bind(cutoffYm).first();
+
+  const targetYm = String(oldRow?.sales_ym || "").trim();
+  if (!targetYm) {
+    return { ok: true, cutoffYm, archived: false, message: "Tidak ada bulan lama yang perlu dipindah." };
+  }
+
+  const res = await archiveSalesMonthToR2(env, targetYm, true);
+  return { cutoffYm, ...res };
 }
 
 async function ensureProgramDetailTable(env) {
@@ -804,7 +895,7 @@ export default {
     }
 
     // ---------------------------------------------------------------------
-    // CUST DETAIL (DUKUNG ?mode=map RINGAN)
+    // CUST DETAIL (DUKUNG ?mode=map RINGAN + CACHE 60 DETIK)
     // ---------------------------------------------------------------------
     const isSyncCustDetailApi = cleanPath === "/api/sync/cust_detail" || cleanPath === "/api/sync/cust-detail";
     const isCustDetailApi = cleanPath === "/api/cust_detail" || cleanPath === "/api/cust-detail";
@@ -1288,7 +1379,6 @@ export default {
     if (url.pathname.startsWith("/api/cf-proxy/")) {
       try {
         const cfPath = url.pathname.replace("/api/cf-proxy", "") + url.search;
-
         const isD1Query = /\/d1\/database\/[^/]+\/query$/i.test(url.pathname);
         if (isD1Query && request.method === "POST" && env && env.DB) {
           let payload = {};
@@ -1387,7 +1477,7 @@ export default {
     }
 
     // ---------------------------------------------------------------------
-    // SALES DETAIL (OPTIMIZED: LIGHTWEIGHT L3M CACHE + PAGINATION)
+    // SALES DETAIL (L3M CLOSED MONTHS + PAGINATION + AUTO ARCHIVE R2)
     // ---------------------------------------------------------------------
     const isSyncSalesDetailApi = cleanPath === "/api/sync/sales_detail" || cleanPath === "/api/sync/sales-detail";
     const isSalesL3mRebuildApi = [
@@ -1419,10 +1509,14 @@ export default {
             await env.DB.prepare("DELETE FROM sales_detail WHERE sales_date >= ? AND sales_date <= ?").bind(String(replaceRange[0]).trim(), String(replaceRange[1]).trim()).run();
           }
           let l3mRebuild = null;
+          let r2Archive = null;
           if (body.skip_l3m_rebuild !== true) {
             try { l3mRebuild = await rebuildSalesL3mSummary(env); } catch (_) {}
           }
-          return jsonWithCors({ ok: true, success: true, inserted: 0, valid_rows: 0, l3mRebuild }, 200);
+          if (body.skip_r2_archive !== true) {
+            try { r2Archive = await archiveOneOldSalesMonthToR2(env, 4); } catch (_) {}
+          }
+          return jsonWithCors({ ok: true, success: true, inserted: 0, valid_rows: 0, l3mRebuild, r2Archive }, 200);
         }
 
         const firstObj = normalizeSalesRowObj(rows[0]);
@@ -1490,10 +1584,23 @@ export default {
         }
 
         let l3mRebuild = null;
+        let r2Archive = null;
         if (body.skip_l3m_rebuild !== true) {
           try { l3mRebuild = await rebuildSalesL3mSummary(env); } catch (_) {}
         }
-        return jsonWithCors({ ok: true, success: true, inserted, valid_rows: validRows, received_keys: receivedKeys, l3mRebuild }, 200);
+        if (body.skip_r2_archive !== true) {
+          // keepMonths = 4 -> simpan bulan berjalan + 3 bulan L3M yang sudah closing
+          try { r2Archive = await archiveOneOldSalesMonthToR2(env, 4); } catch (_) {}
+        }
+        return jsonWithCors({
+          ok: true,
+          success: true,
+          inserted,
+          valid_rows: validRows,
+          received_keys: receivedKeys,
+          l3mRebuild,
+          r2Archive
+        }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, error: err.message }, 500);
       }
@@ -1631,6 +1738,66 @@ export default {
         }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, error: err.message }, 500);
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // ARSIP SALES DETAIL: D1 <-> CLOUDFLARE R2
+    // ---------------------------------------------------------------------
+    if (cleanPath === "/api/sales_detail/archives" && request.method === "GET") {
+      try {
+        if (!env || !env.ARCHIVE_BUCKET) {
+          return jsonWithCors({ ok: false, message: "Binding R2 (env.ARCHIVE_BUCKET) belum terhubung." }, 500);
+        }
+        const list = await env.ARCHIVE_BUCKET.list({ prefix: "archives/sales_detail/" });
+        const files = (list.objects || []).map((obj) => ({
+          key: obj.key,
+          ym: obj.key.replace(/^archives\/sales_detail\//, "").replace(/\.json$/, ""),
+          sizeBytes: obj.size,
+          uploadedAt: obj.uploaded
+        }));
+        return jsonWithCors({ ok: true, cutoffYm: getCutoffYmWita(4), files }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, message: err.message }, 500);
+      }
+    }
+
+    if (cleanPath === "/api/sales_detail/archive" && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, message: "Unauthorized" }, 401);
+        }
+        const body = await request.json().catch(() => ({}));
+        const ym = String(body.ym || "").trim();
+        const deleteAfter = body.delete_after_archive === true;
+        const result = ym
+          ? await archiveSalesMonthToR2(env, ym, deleteAfter)
+          : await archiveOneOldSalesMonthToR2(env, Number(body.keep_months || 4));
+        return jsonWithCors(result, result.ok ? 200 : 500);
+      } catch (err) {
+        return jsonWithCors({ ok: false, message: err.message }, 500);
+      }
+    }
+
+    if (cleanPath.startsWith("/api/sales_detail/archive/") && request.method === "GET") {
+      try {
+        if (!env || !env.ARCHIVE_BUCKET) {
+          return jsonWithCors({ ok: false, message: "Binding R2 (env.ARCHIVE_BUCKET) belum terhubung." }, 500);
+        }
+        const ym = cleanPath.replace("/api/sales_detail/archive/", "").trim();
+        if (!/^\d{4}-\d{2}$/.test(ym)) {
+          return jsonWithCors({ ok: false, message: "Format ym harus YYYY-MM." }, 400);
+        }
+        const obj = await env.ARCHIVE_BUCKET.get(`archives/sales_detail/${ym}.json`);
+        if (!obj) {
+          return jsonWithCors({ ok: false, message: `Arsip bulan ${ym} tidak ditemukan di R2.` }, 404);
+        }
+        return new Response(obj.body, {
+          status: 200,
+          headers: { ...CORS_HEADERS, "Content-Type": "application/json" }
+        });
+      } catch (err) {
+        return jsonWithCors({ ok: false, message: err.message }, 500);
       }
     }
 

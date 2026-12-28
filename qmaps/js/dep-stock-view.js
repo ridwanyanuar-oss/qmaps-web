@@ -13,7 +13,7 @@
   const dsState = {
     rawRecords:[], allAccessibleEnriched:[], filteredRecords:[], runRateMap:{}, runRatePeriodLabel:'-', intelligence:null,
     productMetaByBrand:{}, productMetaByCode:{}, hasQueried:false, isAssistantOpen:false, vScrollRaf:null, lastVRange:{ start:-1, end:-1, total:-1 },
-    mutationPlans:[], bulkRows:[], bulkSnapshot:'', sumPc:'2026', sumUnit:'BOX',
+    mutationPlans:[], bulkRows:[], bulkSnapshot:'', sumPc:'2026', sumUnit:'BIO',
     multiFilters:{ wh:new Set(), brand:new Set(), pc:new Set(), mutation:new Set(), prodStatus:new Set(), brandStatus:new Set(), brandFocus:new Set() },
     optionsCache:{ wh:[], brand:[], pc:['2026','2027'], mutation:[...REC_MUT_OPTS], prodStatus:[], brandStatus:[], brandFocus:[] }
   };
@@ -239,7 +239,7 @@
   window.toggleDsMultiDropdown = (k, e) => { e?.stopPropagation(); if (k === 'wh') { const a = getUserWarehouseAccess(); if (!a.isTopMgr && a.assignedWh) return; } const p = document.getElementById(`dsMsPanel_${k}`), open = p?.classList.contains('hidden'); document.querySelectorAll('[id^="dsMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); if (open && p) { p.classList.remove('hidden'); p.classList.add('flex'); window.renderDsMultiOptions(k); setTimeout(() => document.getElementById(`dsMsSearch_${k}`)?.focus(), 40); } };
   document.addEventListener('click', e => { if (!e.target.closest('[data-ds-ms-wrap]')) document.querySelectorAll('[id^="dsMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); });
   const updateDsMultiLabel = k => { const l = document.getElementById(`dsMsLabel_${k}`); if (!l) return; const s = [...(dsState.multiFilters[k] || [])]; l.textContent = !s.length ? 'ALL' : s.length === 1 ? (k === 'pc' ? `PC ${s[0]}` : s[0]) : (k === 'pc' ? 'ALL (PC 2026 & 2027)' : `${s.length} dipilih`); };
-  const refreshTableInstant = () => { if (!dsState.hasQueried) return; applyAllFiltersAndRefreshView(); setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0); renderDepStockTableHeader(); const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0; renderVirtualTableWindow(true); updateSummaryBadge(); const sm = document.getElementById('dsSummarizeModal'); if (sm && !sm.classList.contains('hidden')) renderDsSummarizeMatrix(); };
+  const refreshTableInstant = () => { if (!dsState.hasQueried) return; applyAllFiltersAndRefreshView(); setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0); renderDepStockTableHeader(); const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0; renderVirtualTableWindow(true); updateSummaryBadge(); const sm = document.getElementById('dsSummarizeModal'); if (sm && sm.style.display === 'flex') renderDsSummarizeMatrix(); };
   window.toggleDsMultiOption = (k, v, c) => { const s = dsState.multiFilters[k]; if (s) { c ? s.add(v) : s.delete(v); updateDsMultiLabel(k); refreshTableInstant(); } };
   window.selectAllDsMulti = (k, all) => { if (k === 'wh') { const a = getUserWarehouseAccess(); if (!a.isTopMgr && a.assignedWh) return; } const s = dsState.multiFilters[k]; if (s) { s.clear(); if (all) (dsState.optionsCache[k] || []).forEach(v => s.add(v)); updateDsMultiLabel(k); window.renderDsMultiOptions(k); refreshTableInstant(); } };
   window.renderDsMultiOptions = k => {
@@ -252,7 +252,7 @@
   };
 
   // =========================================================================
-  // SUMMARIZE MATRIX MODAL (ACT STOCK | TOTAL STOCK | STOCK COVER DAY | ALLOCATION | REMAINING+ALLOCATION)
+  // SUMMARIZE MATRIX FULLSCREEN (MENUTUPI HEADER SHELL + URUTAN BARU + COMPACT)
   // =========================================================================
   const coverCellStyle = (days, stock) => {
     if (stock <= 0 && days <= 0) return 'background:#F87171;color:#111827;';
@@ -270,49 +270,40 @@
 
   function ensureSummarizeModal() {
     if (document.getElementById('dsSummarizeModal')) return;
-    document.body.insertAdjacentHTML('beforeend', `<div id="dsSummarizeModal" onclick="closeDepStockSummarizeModal()" class="hidden fixed inset-0 z-[130] bg-slate-950/70 backdrop-blur-[2px] items-center justify-center p-2">
-      <div onclick="event.stopPropagation()" class="w-full h-full max-w-[1600px] max-h-[96vh] bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col">
-        <div class="px-3.5 py-2 bg-[#0B2545] text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div class="flex flex-wrap items-center gap-3">
-            <span class="font-extrabold text-[12.5px]">Σ Dep. Stock Summarize</span>
-            <label class="flex items-center gap-1.5 text-[10.5px] font-bold text-sky-200">PC:
-              <select id="dsSumPcSel" onchange="onDsSumFilterChange()" class="px-2 py-0.5 bg-white text-slate-900 rounded-xs font-extrabold cursor-pointer">
-                <option value="2026" selected>2026</option>
-                <option value="2027">2027</option>
-                <option value="ALL">ALL</option>
-              </select>
-            </label>
-            <label class="flex items-center gap-1.5 text-[10.5px] font-bold text-sky-200">UNIT:
-              <select id="dsSumUnitSel" onchange="onDsSumFilterChange()" class="px-2 py-0.5 bg-white text-slate-900 rounded-xs font-extrabold cursor-pointer">
-                <option value="BOX" selected>BOX</option>
-                <option value="BIO">BIO</option>
-                <option value="PACK">PACK</option>
-              </select>
-            </label>
-          </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="openDsBulkMutationModal()" class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">+ Add Mutation</button>
-            <button type="button" onclick="exportDepStockSummaryCsv()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
-            <button type="button" onclick="closeDepStockSummarizeModal()" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
-          </div>
+    document.body.insertAdjacentHTML('beforeend', `<div id="dsSummarizeModal" style="display:none;position:fixed;inset:0;z-index:99999;background:#F8FAFC;flex-direction:column;width:100vw;height:100vh;overflow:hidden;">
+      <div style="background:#0B2545;color:#ffffff;padding:5px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;border-bottom:1px solid #1e3a5f;">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span style="font-weight:800;font-size:12.5px;">Σ Dep. Stock Summarize</span>
+          <label style="display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:#bae6fd;">PC:
+            <select id="dsSumPcSel" onchange="onDsSumFilterChange()" style="padding:1px 6px;background:#fff;color:#0f172a;border-radius:3px;font-weight:800;cursor:pointer;">
+              <option value="2026" selected>2026</option>
+              <option value="2027">2027</option>
+              <option value="ALL">ALL</option>
+            </select>
+          </label>
+          <label style="display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:#bae6fd;">UNIT:
+            <select id="dsSumUnitSel" onchange="onDsSumFilterChange()" style="padding:1px 6px;background:#fff;color:#0f172a;border-radius:3px;font-weight:800;cursor:pointer;">
+              <option value="BIO" selected>BIO</option>
+              <option value="PACK">PACK</option>
+            </select>
+          </label>
         </div>
-        <div id="dsSummarizeBodyWrap" class="flex-1 overflow-auto bg-[#F8FAFC] p-2"></div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" onclick="openDsBulkMutationModal()" style="padding:3px 10px;background:#f59e0b;color:#fff;border:none;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">+ Add Mutation</button>
+          <button type="button" onclick="exportDepStockSummaryCsv()" style="padding:3px 10px;background:#ffffff;color:#1e293b;border:1px solid #cbd5e1;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">Excel</button>
+          <button type="button" onclick="closeDepStockSummarizeModal()" style="padding:3px 10px;background:#d96b6b;color:#fff;border:none;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">Close</button>
+        </div>
       </div>
+      <div id="dsSummarizeBodyWrap" style="flex:1;overflow:auto;padding:4px 6px;background:#f8fafc;"></div>
     </div>`);
   }
 
   function buildBrandMatrixData() {
-    const pc = dsState.sumPc || '2026', unit = dsState.sumUnit || 'BOX';
-    const isPack = unit === 'PACK';
-    const getVal = r => {
-      if (pc === '2026') return isPack ? (+r['Stock Pack PC 2026'] || 0) : (+r['Bio PC 2026'] || 0);
-      if (pc === '2027') return isPack ? (+r['Stock Pack PC 2027'] || 0) : (+r['Bio PC 2027'] || 0);
-      return isPack ? (+r['Total Stock Pack'] || 0) : (+r['Total Bio'] || 0);
-    };
-    const getRate = (whKey, bk) => {
-      const rr = dsState.runRateMap[`${whKey}||${bk}`] || {};
-      return isPack ? (+rr.avgPackPerWd || 0) : (+rr.avgBioPerWd || 0);
-    };
+    const pc = dsState.sumPc || '2026', unit = dsState.sumUnit || 'BIO', isPack = unit === 'PACK';
+    const getVal = r => pc === '2026' ? (isPack ? (+r['Stock Pack PC 2026'] || 0) : (+r['Bio PC 2026'] || 0))
+      : pc === '2027' ? (isPack ? (+r['Stock Pack PC 2027'] || 0) : (+r['Bio PC 2027'] || 0))
+      : (isPack ? (+r['Total Stock Pack'] || 0) : (+r['Total Bio'] || 0));
+    const getRate = (wk, bk) => { const rr = dsState.runRateMap[`${wk}||${bk}`] || {}; return isPack ? (+rr.avgPackPerWd || 0) : (+rr.avgBioPerWd || 0); };
     const map = {};
     const ensure = brand => {
       const bk = normalizeBrandKey(brand);
@@ -324,8 +315,7 @@
     };
     (dsState.allAccessibleEnriched.length ? dsState.allAccessibleEnriched : dsState.rawRecords).forEach(r => {
       const wb = whBucket(r['Wh']); if (!wb) return;
-      const g = ensure(r['Brand']);
-      g.stk[wb] += getVal(r);
+      const g = ensure(r['Brand']); g.stk[wb] += getVal(r);
       if (wb !== 'KA') g.rate[wb] = getRate(normalizeWhKey(r['Wh']), g.bk);
       if (r._packPerBioRatio > 0) g.ratio = r._packPerBioRatio;
     });
@@ -337,37 +327,20 @@
       if (tb && tb !== 'KA') g.allocIn[tb] += qty;
     });
     const rows = Object.values(map).map(g => {
-      const actTot = g.stk.BJM + g.stk.BTL + g.stk.HLS;
-      const allTot = actTot + g.stk.KA;
-      const rateTot = g.rate.BJM + g.rate.BTL + g.rate.HLS;
-      const cov = {
-        BJM: g.rate.BJM > 0 ? g.stk.BJM / g.rate.BJM : 0,
-        BTL: g.rate.BTL > 0 ? g.stk.BTL / g.rate.BTL : 0,
-        HLS: g.rate.HLS > 0 ? g.stk.HLS / g.rate.HLS : 0,
-        TOT: rateTot > 0 ? actTot / rateTot : 0
-      };
+      const actTot = g.stk.BJM + g.stk.BTL + g.stk.HLS, allTot = actTot + g.stk.KA, rateTot = g.rate.BJM + g.rate.BTL + g.rate.HLS;
+      const cov = { BJM:g.rate.BJM>0?g.stk.BJM/g.rate.BJM:0, BTL:g.rate.BTL>0?g.stk.BTL/g.rate.BTL:0, HLS:g.rate.HLS>0?g.stk.HLS/g.rate.HLS:0, TOT:rateTot>0?actTot/rateTot:0 };
       const allocTot = g.allocIn.BJM + g.allocIn.BTL + g.allocIn.HLS;
-      const rem = {
-        BJM: g.stk.BJM + g.allocIn.BJM - g.allocOut.BJM,
-        BTL: g.stk.BTL + g.allocIn.BTL - g.allocOut.BTL,
-        HLS: g.stk.HLS + g.allocIn.HLS - g.allocOut.HLS
-      };
+      const rem = { BJM:g.stk.BJM+g.allocIn.BJM-g.allocOut.BJM, BTL:g.stk.BTL+g.allocIn.BTL-g.allocOut.BTL, HLS:g.stk.HLS+g.allocIn.HLS-g.allocOut.HLS };
       return { ...g, actTot, allTot, rateTot, cov, allocTot, rem };
     }).sort((a, b) => b.allTot - a.allTot || a.brand.localeCompare(b.brand));
-
     const gt = { BJM:0, BTL:0, HLS:0, actTot:0, KA:0, allTot:0, rBJM:0, rBTL:0, rHLS:0, rTot:0, aBJM:0, aBTL:0, aHLS:0, aTot:0, remBJM:0, remBTL:0, remHLS:0 };
     rows.forEach(r => {
-      gt.BJM += r.stk.BJM; gt.BTL += r.stk.BTL; gt.HLS += r.stk.HLS; gt.actTot += r.actTot; gt.KA += r.stk.KA; gt.allTot += r.allTot;
-      gt.rBJM += r.rate.BJM; gt.rBTL += r.rate.BTL; gt.rHLS += r.rate.HLS; gt.rTot += r.rateTot;
-      gt.aBJM += r.allocIn.BJM; gt.aBTL += r.allocIn.BTL; gt.aHLS += r.allocIn.HLS; gt.aTot += r.allocTot;
-      gt.remBJM += r.rem.BJM; gt.remBTL += r.rem.BTL; gt.remHLS += r.rem.HLS;
+      gt.BJM+=r.stk.BJM; gt.BTL+=r.stk.BTL; gt.HLS+=r.stk.HLS; gt.actTot+=r.actTot; gt.KA+=r.stk.KA; gt.allTot+=r.allTot;
+      gt.rBJM+=r.rate.BJM; gt.rBTL+=r.rate.BTL; gt.rHLS+=r.rate.HLS; gt.rTot+=r.rateTot;
+      gt.aBJM+=r.allocIn.BJM; gt.aBTL+=r.allocIn.BTL; gt.aHLS+=r.allocIn.HLS; gt.aTot+=r.allocTot;
+      gt.remBJM+=r.rem.BJM; gt.remBTL+=r.rem.BTL; gt.remHLS+=r.rem.HLS;
     });
-    gt.cov = {
-      BJM: gt.rBJM > 0 ? gt.BJM / gt.rBJM : 0,
-      BTL: gt.rBTL > 0 ? gt.BTL / gt.rBTL : 0,
-      HLS: gt.rHLS > 0 ? gt.HLS / gt.rHLS : 0,
-      TOT: gt.rTot > 0 ? gt.actTot / gt.rTot : 0
-    };
+    gt.cov = { BJM:gt.rBJM>0?gt.BJM/gt.rBJM:0, BTL:gt.rBTL>0?gt.BTL/gt.rBTL:0, HLS:gt.rHLS>0?gt.HLS/gt.rHLS:0, TOT:gt.rTot>0?gt.actTot/gt.rTot:0 };
     return { rows, gt, pc, unit };
   }
 
@@ -376,67 +349,71 @@
     const { rows, gt, pc, unit } = buildBrandMatrixData();
     const pcLbl = pc === 'ALL' ? 'ALL' : pc, f = unit === 'PACK' ? fmtNum : fmtDec1, fRem = unit === 'PACK' ? fmtNum : v => (Number(v) || 0).toFixed(2);
     const fAlloc = v => v > 0 ? (unit === 'PACK' ? fmtNum(v) : (Number.isInteger(v) ? String(v) : v.toFixed(1))) : '';
+    const spTh = '<th style="width:8px;min-width:8px;background:#f8fafc;border:none;padding:0;"></th>';
+    const spTd = '<td style="width:8px;min-width:8px;background:#f8fafc;border:none;padding:0;"></td>';
+    const cTd = 'padding:1px 4px;border:1px solid #cbd5e1;text-align:center;line-height:1.15;white-space:nowrap;font-family:monospace;';
+    const cTh = 'padding:2px 4px;border:1px solid #64748b;text-align:center;line-height:1.15;white-space:nowrap;';
     wrap.innerHTML = `
-      <table class="w-full min-w-[1180px] border-collapse text-[10px] bg-white">
-        <thead class="sticky top-0 z-10 select-none">
-          <tr class="font-extrabold text-white">
-            <th class="px-2 py-1 border border-slate-500 bg-[#0B2545] text-left">Grand Total</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#0B2545] text-right">${fmtNum(gt.BJM)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#0B2545] text-right">${fmtNum(gt.BTL)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#0B2545] text-right">${fmtNum(gt.HLS)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#0B2545] text-right">${fmtNum(gt.actTot)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#0B2545] text-right">${fmtNum(gt.KA)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#0B2545] text-right">${fmtNum(gt.allTot)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#215921] text-center">${Math.round(gt.cov.BJM)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#215921] text-center">${Math.round(gt.cov.BTL)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#215921] text-center">${Math.round(gt.cov.HLS)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#215921] text-center">${Math.round(gt.cov.TOT)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#70AD47] text-center text-slate-950">${fmtNum(gt.aBJM)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#70AD47] text-center text-slate-950">${fmtNum(gt.aBTL)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#70AD47] text-center text-slate-950">${fmtNum(gt.aHLS)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#70AD47] text-center text-slate-950">${fmtNum(gt.aTot)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#7030A0] text-center">${fmtNum(gt.remBJM)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#7030A0] text-center">${fmtNum(gt.remBTL)}</th>
-            <th class="px-1.5 py-1 border border-slate-500 bg-[#7030A0] text-center">${fmtNum(gt.remHLS)}</th>
+      <table style="width:100%;border-collapse:collapse;font-size:9px;background:#fff;">
+        <thead style="position:sticky;top:0;z-index:10;user-select:none;">
+          <tr style="font-weight:800;color:#fff;">
+            <th style="${cTh}background:#0B2545;text-align:left;width:1%;white-space:nowrap;">Grand Total</th>
+            <th style="${cTh}background:#0B2545;">${fmtNum(gt.BJM)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.BTL)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.HLS)}</th>
+            <th style="${cTh}background:#0B2545;">${fmtNum(gt.actTot)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.KA)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.allTot)}</th>
+            ${spTh}
+            <th style="${cTh}background:#70AD47;color:#0f172a;">${fmtNum(gt.aBJM)}</th><th style="${cTh}background:#70AD47;color:#0f172a;">${fmtNum(gt.aBTL)}</th><th style="${cTh}background:#70AD47;color:#0f172a;">${fmtNum(gt.aHLS)}</th><th style="${cTh}background:#70AD47;color:#0f172a;">${fmtNum(gt.aTot)}</th>
+            ${spTh}
+            <th style="${cTh}background:#7030A0;">${fmtNum(gt.remBJM)}</th><th style="${cTh}background:#7030A0;">${fmtNum(gt.remBTL)}</th><th style="${cTh}background:#7030A0;">${fmtNum(gt.remHLS)}</th>
+            ${spTh}
+            <th style="${cTh}background:#215921;">${Math.round(gt.cov.BJM)}</th><th style="${cTh}background:#215921;">${Math.round(gt.cov.BTL)}</th><th style="${cTh}background:#215921;">${Math.round(gt.cov.HLS)}</th><th style="${cTh}background:#215921;">${Math.round(gt.cov.TOT)}</th>
           </tr>
-          <tr class="font-extrabold text-[9.5px] text-white">
-            <th rowspan="2" class="px-2 py-1 border border-slate-500 bg-[#0B2545] text-left align-middle">Brand</th>
-            <th colspan="3" class="px-1 py-0.5 border border-slate-500 bg-[#0B2545] text-center">ACT STOCK ${pcLbl}</th>
-            <th colspan="3" class="px-1 py-0.5 border border-slate-500 bg-[#0B2545] text-center">TOTAL STOCK ${pcLbl}</th>
-            <th colspan="4" class="px-1 py-0.5 border border-slate-500 bg-[#215921] text-center">STOCK COVER DAY</th>
-            <th colspan="4" class="px-1 py-0.5 border border-slate-500 bg-[#70AD47] text-center text-slate-950">ALLOCATION TO DEPO ${pcLbl}</th>
-            <th colspan="3" class="px-1 py-0.5 border border-slate-500 bg-[#7030A0] text-center">REMAINING+ALLOCATION</th>
+          <tr style="font-weight:800;font-size:8.5px;color:#fff;">
+            <th rowspan="2" style="${cTh}background:#0B2545;text-align:left;width:1%;white-space:nowrap;">Brand</th>
+            <th colspan="3" style="${cTh}background:#0B2545;">ACT STOCK ${pcLbl}</th>
+            <th colspan="3" style="${cTh}background:#0B2545;">TOTAL STOCK ${pcLbl}</th>
+            ${spTh}
+            <th colspan="4" style="${cTh}background:#70AD47;color:#0f172a;">MUTATION STOCK PC ${pcLbl}</th>
+            ${spTh}
+            <th colspan="3" style="${cTh}background:#7030A0;">REMAINING + ALLOCATION</th>
+            ${spTh}
+            <th colspan="4" style="${cTh}background:#215921;">STOCK COVER DAY</th>
           </tr>
-          <tr class="font-bold text-[9.5px] text-white">
-            <th class="px-1.5 py-0.5 border border-slate-500 bg-[#0B2545] text-center">BJM</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#0B2545] text-center">BTL</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#0B2545] text-center">HLS</th>
-            <th class="px-1.5 py-0.5 border border-slate-500 bg-[#0B2545] text-center">TOTAL</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#0B2545] text-center">KA</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#0B2545] text-center">TOTAL</th>
-            <th class="px-1.5 py-0.5 border border-slate-500 bg-[#215921] text-center">BJM</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#215921] text-center">BTL</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#215921] text-center">HLS</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#215921] text-center">TOTAL</th>
-            <th class="px-1.5 py-0.5 border border-slate-500 bg-[#70AD47] text-center text-slate-950">BJM</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#70AD47] text-center text-slate-950">BTL</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#70AD47] text-center text-slate-950">HLS</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#70AD47] text-center text-slate-950">TOTAL</th>
-            <th class="px-1.5 py-0.5 border border-slate-500 bg-[#7030A0] text-center">BJM</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#7030A0] text-center">BTL</th><th class="px-1.5 py-0.5 border border-slate-500 bg-[#7030A0] text-center">HLS</th>
+          <tr style="font-weight:700;font-size:8.5px;color:#fff;">
+            <th style="${cTh}background:#0B2545;">BJM</th><th style="${cTh}background:#0B2545;">BTL</th><th style="${cTh}background:#0B2545;">HLS</th>
+            <th style="${cTh}background:#0B2545;">TOTAL GT</th><th style="${cTh}background:#0B2545;">KA</th><th style="${cTh}background:#0B2545;">TOTAL KA</th>
+            ${spTh}
+            <th style="${cTh}background:#70AD47;color:#0f172a;">BJM</th><th style="${cTh}background:#70AD47;color:#0f172a;">BTL</th><th style="${cTh}background:#70AD47;color:#0f172a;">HLS</th><th style="${cTh}background:#70AD47;color:#0f172a;">TOTAL</th>
+            ${spTh}
+            <th style="${cTh}background:#7030A0;">BJM</th><th style="${cTh}background:#7030A0;">BTL</th><th style="${cTh}background:#7030A0;">HLS</th>
+            ${spTh}
+            <th style="${cTh}background:#215921;">BJM</th><th style="${cTh}background:#215921;">BTL</th><th style="${cTh}background:#215921;">HLS</th><th style="${cTh}background:#215921;">TOTAL</th>
           </tr>
         </thead>
         <tbody>
           ${rows.map(r => {
             const isNpl = String(r.prodStatus || '').toUpperCase() === 'NPL';
-            return `<tr class="hover:brightness-95 font-semibold">
-              <td class="px-2 py-0.5 border border-slate-300 font-bold whitespace-nowrap ${isNpl?'bg-[#22C55E] text-slate-950':'bg-white text-slate-900'}">${esc(r.brand)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-right font-mono" style="${stockCellStyle(r.stk.BJM)}">${f(r.stk.BJM)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-right font-mono" style="${stockCellStyle(r.stk.BTL)}">${f(r.stk.BTL)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-right font-mono" style="${stockCellStyle(r.stk.HLS)}">${f(r.stk.HLS)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-right font-mono font-bold" style="${stockCellStyle(r.actTot,true)}">${f(r.actTot)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-right font-mono" style="${r.stk.KA>0?'background:#FEF08A;':'background:#F87171;'}">${r.stk.KA>0?f(r.stk.KA):''}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-right font-mono font-bold" style="${stockCellStyle(r.allTot,true)}">${f(r.allTot)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-center font-mono" style="${coverCellStyle(r.cov.BJM,r.stk.BJM)}">${r.rate.BJM>0?f(r.cov.BJM):''}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-center font-mono" style="${coverCellStyle(r.cov.BTL,r.stk.BTL)}">${r.rate.BTL>0?f(r.cov.BTL):''}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-center font-mono" style="${coverCellStyle(r.cov.HLS,r.stk.HLS)}">${r.rate.HLS>0?f(r.cov.HLS):''}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-center font-mono font-bold" style="${coverCellStyle(r.cov.TOT,r.actTot)}">${r.rateTot>0?f(r.cov.TOT):''}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-center font-mono font-bold bg-[#E2EFDA] text-slate-900">${fAlloc(r.allocIn.BJM)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-center font-mono font-bold bg-[#E2EFDA] text-slate-900">${fAlloc(r.allocIn.BTL)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-center font-mono font-bold bg-[#E2EFDA] text-slate-900">${fAlloc(r.allocIn.HLS)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-center font-mono font-extrabold bg-[#C6E0B4] text-slate-900">${fAlloc(r.allocTot)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-right font-mono bg-[#DDEBF7] text-slate-900">${fRem(r.rem.BJM)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-right font-mono bg-[#DDEBF7] text-slate-900">${fRem(r.rem.BTL)}</td>
-              <td class="px-1.5 py-0.5 border border-slate-300 text-right font-mono bg-[#DDEBF7] text-slate-900">${fRem(r.rem.HLS)}</td>
+            return `<tr style="font-weight:600;">
+              <td style="padding:1px 6px;border:1px solid #cbd5e1;text-align:left;line-height:1.15;white-space:nowrap;width:1%;font-weight:700;${isNpl?'background:#22C55E;color:#0f172a;':'background:#ffffff;color:#0f172a;'}">${esc(r.brand)}</td>
+              <td style="${cTd}${stockCellStyle(r.stk.BJM)}">${f(r.stk.BJM)}</td>
+              <td style="${cTd}${stockCellStyle(r.stk.BTL)}">${f(r.stk.BTL)}</td>
+              <td style="${cTd}${stockCellStyle(r.stk.HLS)}">${f(r.stk.HLS)}</td>
+              <td style="${cTd}font-weight:700;${stockCellStyle(r.actTot,true)}">${f(r.actTot)}</td>
+              <td style="${cTd}${r.stk.KA>0?'background:#FEF08A;color:#111827;':'background:#F87171;color:#111827;'}">${r.stk.KA>0?f(r.stk.KA):''}</td>
+              <td style="${cTd}font-weight:700;${stockCellStyle(r.allTot,true)}">${f(r.allTot)}</td>
+              ${spTd}
+              <td style="${cTd}font-weight:700;background:#E2EFDA;color:#111827;">${fAlloc(r.allocIn.BJM)}</td>
+              <td style="${cTd}font-weight:700;background:#E2EFDA;color:#111827;">${fAlloc(r.allocIn.BTL)}</td>
+              <td style="${cTd}font-weight:700;background:#E2EFDA;color:#111827;">${fAlloc(r.allocIn.HLS)}</td>
+              <td style="${cTd}font-weight:800;background:#C6E0B4;color:#111827;">${fAlloc(r.allocTot)}</td>
+              ${spTd}
+              <td style="${cTd}background:#DDEBF7;color:#111827;">${fRem(r.rem.BJM)}</td>
+              <td style="${cTd}background:#DDEBF7;color:#111827;">${fRem(r.rem.BTL)}</td>
+              <td style="${cTd}background:#DDEBF7;color:#111827;">${fRem(r.rem.HLS)}</td>
+              ${spTd}
+              <td style="${cTd}${coverCellStyle(r.cov.BJM,r.stk.BJM)}">${r.rate.BJM>0?fmtDec1(r.cov.BJM):''}</td>
+              <td style="${cTd}${coverCellStyle(r.cov.BTL,r.stk.BTL)}">${r.rate.BTL>0?fmtDec1(r.cov.BTL):''}</td>
+              <td style="${cTd}${coverCellStyle(r.cov.HLS,r.stk.HLS)}">${r.rate.HLS>0?fmtDec1(r.cov.HLS):''}</td>
+              <td style="${cTd}font-weight:700;${coverCellStyle(r.cov.TOT,r.actTot)}">${r.rateTot>0?fmtDec1(r.cov.TOT):''}</td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -445,7 +422,7 @@
 
   window.onDsSumFilterChange = () => {
     dsState.sumPc = document.getElementById('dsSumPcSel')?.value || '2026';
-    dsState.sumUnit = document.getElementById('dsSumUnitSel')?.value || 'BOX';
+    dsState.sumUnit = document.getElementById('dsSumUnitSel')?.value || 'BIO';
     renderDsSummarizeMatrix();
   };
   window.openDepStockSummarizeModal = () => {
@@ -453,15 +430,15 @@
     ensureSummarizeModal();
     const pcS = document.getElementById('dsSumPcSel'), uS = document.getElementById('dsSumUnitSel');
     if (pcS) pcS.value = dsState.sumPc || '2026';
-    if (uS) uS.value = dsState.sumUnit || 'BOX';
+    if (uS) uS.value = dsState.sumUnit === 'PACK' ? 'PACK' : 'BIO';
     renderDsSummarizeMatrix();
-    const m = document.getElementById('dsSummarizeModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; }
   };
-  window.closeDepStockSummarizeModal = () => { const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
+  window.closeDepStockSummarizeModal = () => { const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.add('hidden'); m.style.display = 'none'; } };
   window.exportDepStockSummaryCsv = () => {
     const { rows, pc, unit } = buildBrandMatrixData();
-    const hdr = `Brand,ACT BJM,ACT BTL,ACT HLS,TOT NON-KA,KA,TOT ALL,COV BJM,COV BTL,COV HLS,COV TOT,ALLOC BJM,ALLOC BTL,ALLOC HLS,ALLOC TOT,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS`;
-    const lines = [hdr, ...rows.map(r => [`"${r.brand}"`,r.stk.BJM.toFixed(2),r.stk.BTL.toFixed(2),r.stk.HLS.toFixed(2),r.actTot.toFixed(2),r.stk.KA.toFixed(2),r.allTot.toFixed(2),r.cov.BJM.toFixed(1),r.cov.BTL.toFixed(1),r.cov.HLS.toFixed(1),r.cov.TOT.toFixed(1),r.allocIn.BJM.toFixed(2),r.allocIn.BTL.toFixed(2),r.allocIn.HLS.toFixed(2),r.allocTot.toFixed(2),r.rem.BJM.toFixed(2),r.rem.BTL.toFixed(2),r.rem.HLS.toFixed(2)].join(','))];
+    const hdr = `Brand,ACT BJM,ACT BTL,ACT HLS,TOTAL GT,KA,TOTAL KA,MUT BJM,MUT BTL,MUT HLS,MUT TOTAL,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS,COV BJM,COV BTL,COV HLS,COV TOT`;
+    const lines = [hdr, ...rows.map(r => [`"${r.brand}"`,r.stk.BJM.toFixed(2),r.stk.BTL.toFixed(2),r.stk.HLS.toFixed(2),r.actTot.toFixed(2),r.stk.KA.toFixed(2),r.allTot.toFixed(2),r.allocIn.BJM.toFixed(2),r.allocIn.BTL.toFixed(2),r.allocIn.HLS.toFixed(2),r.allocTot.toFixed(2),r.rem.BJM.toFixed(2),r.rem.BTL.toFixed(2),r.rem.HLS.toFixed(2),r.cov.BJM.toFixed(1),r.cov.BTL.toFixed(1),r.cov.HLS.toFixed(1),r.cov.TOT.toFixed(1)].join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Dep_Stock_Summarize_PC${pc}_${unit}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
   };
 
@@ -479,7 +456,7 @@
   }
   function ensureBulkMutationModal() {
     if (document.getElementById('dsBulkMutModal')) return;
-    document.body.insertAdjacentHTML('beforeend', `<div id="dsBulkMutModal" onclick="closeDsBulkMutationModal()" class="hidden fixed inset-0 z-[140] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+    document.body.insertAdjacentHTML('beforeend', `<div id="dsBulkMutModal" onclick="closeDsBulkMutationModal()" style="display:none;position:fixed;inset:0;z-index:100000;background:rgba(2,6,23,0.65);align-items:center;justify-content:center;padding:16px;">
       <div onclick="event.stopPropagation()" class="w-full max-w-4xl max-h-[86vh] bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col">
         <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex items-center justify-between shrink-0"><span class="text-[12px] font-extrabold">+ Add Mutation — Form Bulk Plan Mutasi</span><button type="button" onclick="closeDsBulkMutationModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button></div>
         <div class="p-3 bg-[#F8FAFC] flex-1 overflow-auto">
@@ -517,9 +494,9 @@
     document.getElementById('dsBulkMutBody').innerHTML = recList.map((r, i) => `<tr class="${i%2?'bg-slate-50/70':'bg-white'}"><td class="px-1.5 py-1 border-r border-slate-200 text-center"><input type="checkbox" class="dsBulkMutChk" data-idx="${i}" onchange="updateDsBulkMutRow(${i},'checked',this.checked)"/></td><td class="px-2 py-1 border-r border-slate-200 font-semibold">${esc(r.brand)}</td><td class="px-2 py-1 border-r border-slate-200">${whSelect(i,'fromWh',r.fromWh)}</td><td class="px-2 py-1 border-r border-slate-200">${whSelect(i,'toWh',r.toWh)}</td><td class="px-2 py-1"><input type="number" min="0" step="0.01" value="${r.bio}" oninput="updateDsBulkMutRow(${i},'bio',this.value)" class="w-full px-1.5 py-0.5 border border-slate-300 rounded-xs text-right font-mono"/></td></tr>`).join('');
     const ca = document.getElementById('dsBulkMutChkAll'); if (ca) ca.checked = false;
     syncBulkSaveBtnState();
-    const m = document.getElementById('dsBulkMutModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    const m = document.getElementById('dsBulkMutModal'); if (m) m.style.display = 'flex';
   };
-  window.closeDsBulkMutationModal = () => { const m = document.getElementById('dsBulkMutModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
+  window.closeDsBulkMutationModal = () => { const m = document.getElementById('dsBulkMutModal'); if (m) m.style.display = 'none'; };
   window.toggleDsBulkMutAll = chk => { dsState.bulkRows.forEach(r => { r.checked = Boolean(chk); }); document.querySelectorAll('.dsBulkMutChk').forEach(el => { el.checked = Boolean(chk); }); syncBulkSaveBtnState(); };
   window.updateDsBulkMutRow = (idx, field, val) => { const r = dsState.bulkRows[idx]; if (!r) return; r[field] = field === 'checked' ? Boolean(val) : (field === 'bio' ? (parseFloat(val) || 0) : String(val || '')); syncBulkSaveBtnState(); };
   window.saveDsBulkMutation = () => {

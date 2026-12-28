@@ -1,5 +1,6 @@
 // =========================================================================
-// Q-MAPS CLOUDFLARE WORKER (CLEAN + NATIVE D1 + LIGHTWEIGHT L3M CACHE)
+// Q-MAPS CLOUDFLARE WORKER
+// (CLEAN + NATIVE D1 + LIGHTWEIGHT L3M CACHE + __tablesReady + ?mode=map)
 // File: worker.js
 // =========================================================================
 
@@ -35,6 +36,9 @@ var CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Token"
 };
 
+// Penanda tabel yang sudah dipastikan ada selama isolate Worker masih hidup
+const __tablesReady = new Set();
+
 function jsonWithCors(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -44,6 +48,11 @@ function jsonWithCors(data, status = 200, extraHeaders = {}) {
       ...extraHeaders
     }
   });
+}
+
+function getCacheHeader(url, maxAgeSec = 60) {
+  const bypass = url.searchParams.has("_t") || url.searchParams.get("refresh") === "1";
+  return { "Cache-Control": bypass ? "no-store" : `public, max-age=${maxAgeSec}` };
 }
 
 function isAuthorizedAdmin(request, env) {
@@ -73,10 +82,11 @@ function toDirectDriveDownloadUrl(rawUrl) {
 }
 
 // =========================================================================
-// ENSURE TABLES
+// ENSURE TABLES (DENGAN IN-MEMORY CACHE __tablesReady)
 // =========================================================================
 async function ensureCustDetailTable(env) {
   if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  if (__tablesReady.has("cust_detail")) return;
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS cust_detail (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -120,10 +130,12 @@ async function ensureCustDetailTable(env) {
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_cust_detail_amo_wh ON cust_detail(amo, ws_name)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_cust_detail_region ON cust_detail(region)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_cust_detail_customer ON cust_detail(customer)`).run();
+  __tablesReady.add("cust_detail");
 }
 
 async function ensureOplanTargetsTable(env) {
   if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  if (__tablesReady.has("oplan_targets")) return;
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS oplan_targets (
       target_key TEXT PRIMARY KEY,
@@ -131,10 +143,12 @@ async function ensureOplanTargetsTable(env) {
       updated_at TEXT DEFAULT (datetime('now'))
     )
   `).run();
+  __tablesReady.add("oplan_targets");
 }
 
 async function ensureRerouteProjectsTable(env) {
   if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  if (__tablesReady.has("reroute_projects")) return;
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS reroute_projects (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -148,10 +162,12 @@ async function ensureRerouteProjectsTable(env) {
       updated_at TEXT DEFAULT (datetime('now'))
     )
   `).run();
+  __tablesReady.add("reroute_projects");
 }
 
 async function ensureProductsTable(env) {
   if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  if (__tablesReady.has("product_detail")) return;
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS product_detail (
       prod_code TEXT PRIMARY KEY,
@@ -166,10 +182,12 @@ async function ensureProductsTable(env) {
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+  __tablesReady.add("product_detail");
 }
 
 async function ensureSalesDetailTable(env) {
   if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  if (__tablesReady.has("sales_detail")) return;
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS sales_detail (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -205,10 +223,12 @@ async function ensureSalesDetailTable(env) {
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sales_detail_wh_reg ON sales_detail(ws_name, region)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sales_detail_emp ON sales_detail(sales_man)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sales_detail_cust ON sales_detail(customer_code)`).run();
+  __tablesReady.add("sales_detail");
 }
 
 async function ensureSalesL3mSummaryTable(env) {
   if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  if (__tablesReady.has("sales_l3m_summary")) return;
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS sales_l3m_summary (
       customer_code TEXT PRIMARY KEY,
@@ -219,9 +239,9 @@ async function ensureSalesL3mSummaryTable(env) {
       updated_at TEXT DEFAULT (datetime('now'))
     )
   `).run();
+  __tablesReady.add("sales_l3m_summary");
 }
 
-// Versi ringan: pakai index sales_ym langsung, tanpa LEFT JOIN berat di SQL
 async function rebuildSalesL3mSummary(env) {
   await ensureProductsTable(env);
   await ensureSalesDetailTable(env);
@@ -248,7 +268,6 @@ async function rebuildSalesL3mSummary(env) {
   const windowLabel = l3mMonths.length ? `${l3mMonths[0]} s/d ${l3mMonths[l3mMonths.length - 1]}` : "";
   const monthsJson = JSON.stringify(l3mMonths);
 
-  // Muat stick dari product_detail (hanya ~90 baris) ke Map
   const { results: prodRows } = await env.DB.prepare(
     "SELECT prod_code, stick FROM product_detail"
   ).all();
@@ -258,7 +277,6 @@ async function rebuildSalesL3mSummary(env) {
     if (k) stickMap.set(k, Number(String(p.stick || "0").trim()) || 0);
   }
 
-  // Agregasi ringan per bulan memanfaatkan index idx_sales_detail_ym
   const custMap = new Map();
   for (const ym of l3mMonths) {
     const { results } = await env.DB.prepare(`
@@ -306,6 +324,7 @@ async function rebuildSalesL3mSummary(env) {
 
 async function ensureProgramDetailTable(env) {
   if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  if (__tablesReady.has("program_detail")) return;
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS program_detail (
       uniq_id TEXT PRIMARY KEY,
@@ -323,10 +342,12 @@ async function ensureProgramDetailTable(env) {
   `).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_program_detail_tanggal ON program_detail(tanggal)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_program_detail_filter ON program_detail(amo, wh, reg, program, reward)`).run();
+  __tablesReady.add("program_detail");
 }
 
 async function ensureStockReservationTable(env) {
   if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  if (__tablesReady.has("stock_reservation")) return;
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS stock_reservation (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -353,10 +374,12 @@ async function ensureStockReservationTable(env) {
   } catch (_) {}
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_srsv_amo_wh ON stock_reservation(amo, wh)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_srsv_program ON stock_reservation(program_name)`).run();
+  __tablesReady.add("stock_reservation");
 }
 
 async function ensureDepStockWeeklyTable(env) {
   if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  if (__tablesReady.has("dep_stock_weekly")) return;
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS dep_stock_weekly (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -387,10 +410,12 @@ async function ensureDepStockWeeklyTable(env) {
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsw_date ON dep_stock_weekly(date)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsw_ym_week ON dep_stock_weekly(ym, week)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsw_amo_wh ON dep_stock_weekly(amo, wh)`).run();
+  __tablesReady.add("dep_stock_weekly");
 }
 
 async function ensureDepStockDailyTable(env) {
   if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  if (__tablesReady.has("dep_stock_daily")) return;
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS dep_stock_daily (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -416,6 +441,7 @@ async function ensureDepStockDailyTable(env) {
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsd_date ON dep_stock_daily(date)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsd_ym_week ON dep_stock_daily(ym, week)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dsd_amo_wh_reg ON dep_stock_daily(amo, wh, region)`).run();
+  __tablesReady.add("dep_stock_daily");
 }
 
 // =========================================================================
@@ -778,7 +804,7 @@ export default {
     }
 
     // ---------------------------------------------------------------------
-    // CUST DETAIL
+    // CUST DETAIL (DUKUNG ?mode=map RINGAN)
     // ---------------------------------------------------------------------
     const isSyncCustDetailApi = cleanPath === "/api/sync/cust_detail" || cleanPath === "/api/sync/cust-detail";
     const isCustDetailApi = cleanPath === "/api/cust_detail" || cleanPath === "/api/cust-detail";
@@ -839,14 +865,20 @@ export default {
         const wsName = (url.searchParams.get("ws_name") || url.searchParams.get("wh") || "").trim().toUpperCase();
         const region = (url.searchParams.get("region") || "").trim().toUpperCase();
         const ch = (url.searchParams.get("ch") || "").trim().toUpperCase();
+        const mode = (url.searchParams.get("mode") || "").trim().toLowerCase();
+
         const conds = [], binds = [];
         if (amo && amo !== "ALL") { conds.push("UPPER(amo) = ?"); binds.push(amo); }
         if (wsName && wsName !== "ALL") { conds.push("UPPER(ws_name) = ?"); binds.push(wsName); }
         if (region && region !== "ALL") { conds.push("UPPER(region) = ?"); binds.push(region); }
         if (ch && ch !== "ALL") { conds.push("UPPER(ch) = ?"); binds.push(ch); }
+
+        const selectCols = mode === "map"
+          ? "customer, company, region, ch, kpp_status, latlong, profile"
+          : "*";
         const whereSql = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
-        const { results } = await env.DB.prepare(`SELECT * FROM cust_detail ${whereSql} ORDER BY id ASC`).bind(...binds).all();
-        return jsonWithCors({ ok: true, success: true, rows: results || [] }, 200);
+        const { results } = await env.DB.prepare(`SELECT ${selectCols} FROM cust_detail ${whereSql} ORDER BY id ASC`).bind(...binds).all();
+        return jsonWithCors({ ok: true, success: true, mode: mode || "full", rows: results || [] }, 200, getCacheHeader(url, mode === "map" ? 60 : 0));
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
@@ -1115,7 +1147,7 @@ export default {
     }
 
     // ---------------------------------------------------------------------
-    // PRODUCT DETAIL
+    // PRODUCT DETAIL (CACHE 60 DETIK)
     // ---------------------------------------------------------------------
     const isProductApi = cleanPath === "/api/product_detail" || cleanPath === "/api/products";
     const isProductBulkApi = cleanPath === "/api/product_detail/bulk" || cleanPath === "/api/products/bulk";
@@ -1126,7 +1158,7 @@ export default {
       try {
         await ensureProductsTable(env);
         const { results } = await env.DB.prepare("SELECT prod_code, prod_name, pack_box, stick, factory, fam, prod_status, brand_status, brand_focus FROM product_detail ORDER BY rowid ASC").all();
-        return jsonWithCors((results || []).map(mapProductRowToQmaps), 200);
+        return jsonWithCors((results || []).map(mapProductRowToQmaps), 200, getCacheHeader(url, 60));
       } catch (err) {
         return jsonWithCors({ success: false, error: err.message }, 500);
       }
@@ -1511,7 +1543,7 @@ export default {
             total_dates_l3m: r.total_dates_l3m,
             total_vol_l3m: r.total_vol_l3m
           }))
-        }, 200, { "Cache-Control": "no-store" });
+        }, 200, getCacheHeader(url, 60));
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
       }
@@ -2165,7 +2197,7 @@ export default {
     }
 
     // ---------------------------------------------------------------------
-    // ORG STRUCTURE & AUTH
+    // ORG STRUCTURE & AUTH (CACHE 60 DETIK)
     // ---------------------------------------------------------------------
     if (url.pathname === "/api/sync/org-structure" && request.method === "POST") {
       try {
@@ -2212,7 +2244,7 @@ export default {
             if (permRow && permRow.value) permissions = JSON.parse(permRow.value);
           }
         } catch (_) {}
-        return jsonWithCors({ success: true, source, users, permissions }, 200);
+        return jsonWithCors({ success: true, source, users, permissions }, 200, getCacheHeader(url, 60));
       } catch (err) {
         return jsonWithCors({ success: false, source: "D1", users: [], error: err.message }, 500);
       }

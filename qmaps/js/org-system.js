@@ -36,8 +36,8 @@
   async function ensureOrgSubModules() {
     if (typeof window.loadExternalScriptOnce === 'function') {
       await Promise.all([
-        window.loadExternalScriptOnce(`js/org-system-styles.js?v=202612281635${ORG_ASSETS_VER}`),
-        window.loadExternalScriptOnce(`js/org-chart-view.js?v=202612281635${ORG_ASSETS_VER}`)
+        window.loadExternalScriptOnce(`js/org-system-styles.js?v=202612281639${ORG_ASSETS_VER}`),
+        window.loadExternalScriptOnce(`js/org-chart-view.js?v=202612281639${ORG_ASSETS_VER}`)
       ]);
     }
     window.ensureOrgChartStyles?.();

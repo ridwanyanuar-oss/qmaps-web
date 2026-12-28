@@ -6,14 +6,17 @@
   window.__QMAPS_DEP_STOCK_VIEW_LOADED__ = true;
   const DEP_STOCK_SHEET_ID = '10AK6UVfbOCtUwTrOtx81B29RytGv0T06OQAlJ2VSStw', DEP_STOCK_TAB_NAME = 'depstokstatus';
   const R2_ARCHIVES_URL = '/api/sales_detail/archives', R2_ARCHIVE_ITEM_URL = '/api/sales_detail/archive/';
-  const PRODUCT_API_URL = '/api/product_detail', ROW_HEIGHT_PX = 30, MUT_STORE_KEY = 'qmaps_dep_stock_mutation_plans_v1';
+  const PRODUCT_API_URL = '/api/product_detail', MUT_API_URL = '/api/dep_stock_mutation', SYNC_TOKEN = 'QMAPS_SYNC_2027';
+  const ROW_HEIGHT_PX = 30;
   const DEFAULT_HEADERS = ['Wh','Stock Date','Brand','Stock Pack PC 2026','Stock Pack PC 2027','Total Stock Pack','Bio PC 2026','Bio PC 2027','Total Stock Bio'];
   const REC_MUT_OPTS = ['Ada Mutasi (+ / -)','Mutasi Masuk (+ In)','Mutasi Keluar (- Out)','Tanpa Mutasi (-)'];
+  const WH_BUCKETS = ['BJM','BTL','HLS'];
+  const WH_CODE_TO_LABEL = { BJM:'Banjarmasin_WH', BTL:'Batulicin_WH', HLS:'Hulu Sungai_WH' };
 
   const dsState = {
     rawRecords:[], allAccessibleEnriched:[], filteredRecords:[], runRateMap:{}, runRatePeriodLabel:'-', intelligence:null,
     productMetaByBrand:{}, productMetaByCode:{}, hasQueried:false, isAssistantOpen:false, vScrollRaf:null, lastVRange:{ start:-1, end:-1, total:-1 },
-    mutationPlans:[], bulkRows:[], bulkSnapshot:'', sumPc:'2026', sumUnit:'BIO',
+    mutationPlans:[], activePopupCtx:null, sumPc:'2026', sumUnit:'BIO',
     multiFilters:{ wh:new Set(), brand:new Set(), pc:new Set(), mutation:new Set(), prodStatus:new Set(), brandStatus:new Set(), brandFocus:new Set() },
     optionsCache:{ wh:[], brand:[], pc:['2026','2027'], mutation:[...REC_MUT_OPTS], prodStatus:[], brandStatus:[], brandFocus:[] }
   };
@@ -28,7 +31,7 @@
   };
   const getCurrentYmWita = () => { const d = new Date(Date.now() + 8 * 3600 * 1000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
   const normalizeWhKey = w => String(w || '').toUpperCase().replace(/^AMO[\s_-]+/i, '').replace(/[_\s-]+WH$/i, '').replace(/[^A-Z0-9]/g, '').trim();
-  const whBucket = w => { const n = normalizeWhKey(w); return n.includes('BANJARMASIN') ? 'BJM' : n.includes('BATULICIN') ? 'BTL' : n.includes('HULUSUNGAI') ? 'HLS' : (n === 'KA' || n.startsWith('KA')) ? 'KA' : ''; };
+  const whBucket = w => { const n = normalizeWhKey(w); return n.includes('BANJARMASIN') || n === 'BJM' ? 'BJM' : n.includes('BATULICIN') || n === 'BTL' ? 'BTL' : n.includes('HULUSUNGAI') || n === 'HLS' ? 'HLS' : (n === 'KA' || n.startsWith('KA')) ? 'KA' : ''; };
   const isExcludedKaWarehouse = w => whBucket(w) === 'KA';
   const getWhRank = w => { const b = whBucket(w); return b === 'BJM' ? 1 : b === 'BTL' ? 2 : b === 'HLS' ? 3 : b === 'KA' ? 4 : 99; };
   const compareWh = (a, b) => (getWhRank(a) - getWhRank(b)) || String(a || '').localeCompare(String(b || ''));
@@ -37,8 +40,46 @@
   const fmtNum = v => Math.round(Number(v) || 0).toLocaleString('id-ID');
   const fmtBio = v => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 });
   const fmtDec1 = v => (Number(v) || 0).toFixed(1);
-  const loadMutationPlans = () => { try { const p = JSON.parse(localStorage.getItem(MUT_STORE_KEY) || '[]'); dsState.mutationPlans = Array.isArray(p) ? p : []; } catch (_) { dsState.mutationPlans = []; } };
-  const saveMutationPlans = () => { try { localStorage.setItem(MUT_STORE_KEY, JSON.stringify(dsState.mutationPlans || [])); } catch (_) {} };
+
+  async function loadMutationPlansFromCloudflare() {
+    try {
+      const r = await fetch(`${MUT_API_URL}?_t=${Date.now()}`, { cache:'no-store' });
+      if (!r.ok) { dsState.mutationPlans = []; return; }
+      const j = await r.json(), arr = Array.isArray(j?.rows) ? j.rows : (Array.isArray(j) ? j : []);
+      dsState.mutationPlans = arr.map(x => ({
+        pc: String(x.pc || '2026').trim(),
+        brand: String(x.brand || '').trim(),
+        fromWh: String(x.from_wh || x.fromWh || '').trim(),
+        toWh: String(x.to_wh || x.toWh || '').trim(),
+        bio: Number(x.bio) || 0,
+        pack: Math.round(Number(x.pack) || 0)
+      })).filter(x => x.brand && x.fromWh && x.toWh && (x.bio > 0 || x.pack > 0));
+    } catch (_) { dsState.mutationPlans = []; }
+  }
+
+  async function saveMutationPlansToCloudflare(replacePcOnly = null) {
+    const activeBrandKeys = new Set((dsState.rawRecords || []).map(r => normalizeBrandKey(r['Brand'])));
+    const rowsToSave = (dsState.mutationPlans || [])
+      .filter(p => activeBrandKeys.size === 0 || activeBrandKeys.has(normalizeBrandKey(p.brand)))
+      .map(p => ({
+        pc: String(p.pc || dsState.sumPc || '2026'),
+        brand: p.brand,
+        from_wh: p.fromWh,
+        to_wh: p.toWh,
+        bio: Number(p.bio) || 0,
+        pack: Math.round(Number(p.pack) || 0)
+      }));
+    const resp = await fetch(MUT_API_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type':'application/json', Authorization:`Bearer ${SYNC_TOKEN}` },
+      body: JSON.stringify({ replace_all:true, pc:replacePcOnly, rows:rowsToSave })
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || json.success === false) {
+      throw new Error(json.message || json.error || `HTTP ${resp.status}`);
+    }
+    return true;
+  }
 
   function formatDateDisplay(raw) {
     if (raw && typeof raw === 'object') raw = getFieldLoose(raw, ['Stock Date','stock_date','Date'], '');
@@ -252,7 +293,7 @@
   };
 
   // =========================================================================
-  // SUMMARIZE MATRIX FULLSCREEN (SORT BY AVG VOLUME / DAY DESCENDING)
+  // SUMMARIZE MATRIX FULLSCREEN + INLINE CELL "+" MUTATION POPUP (CLOUDFLARE)
   // =========================================================================
   const coverCellStyle = (days, stock) => {
     if (stock <= 0 && days <= 0) return 'background:#FCA5A5;color:#7F1D1D;';
@@ -284,15 +325,50 @@
               <option value="PACK">PACK</option>
             </select>
           </label>
-          <span style="font-size:10px;color:#93c5fd;font-weight:600;">${esc(dsState.runRatePeriodLabel)}</span>
+          <span id="dsSumRunRateLbl" style="font-size:10px;color:#93c5fd;font-weight:600;">${esc(dsState.runRatePeriodLabel)}</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" onclick="openDsBulkMutationModal()" style="padding:3px 10px;background:#f59e0b;color:#fff;border:none;border-radius:3px;font-size:10.5px;font-weight:700;cursor:pointer;">+ Add Mutation</button>
           <button type="button" onclick="exportDepStockSummaryCsv()" style="padding:3px 10px;background:#ffffff;color:#1e293b;border:1px solid #cbd5e1;border-radius:3px;font-size:10.5px;font-weight:700;cursor:pointer;">Excel</button>
           <button type="button" onclick="closeDepStockSummarizeModal()" style="padding:3px 10px;background:#d96b6b;color:#fff;border:none;border-radius:3px;font-size:10.5px;font-weight:700;cursor:pointer;">Close</button>
         </div>
       </div>
       <div id="dsSummarizeBodyWrap" style="flex:1;min-height:0;overflow:auto;padding:4px 6px;background:#f8fafc;display:flex;flex-direction:column;"></div>
+    </div>`);
+  }
+
+  function ensureInlineMutationPopup() {
+    if (document.getElementById('dsInlineMutPopup')) return;
+    document.body.insertAdjacentHTML('beforeend', `<div id="dsInlineMutPopup" onclick="closeDsInlineMutPopup()" style="display:none;position:fixed;inset:0;z-index:100020;background:rgba(2,6,23,0.45);align-items:center;justify-content:center;padding:12px;font-family:'Segoe UI',system-ui,Arial,sans-serif;">
+      <div onclick="event.stopPropagation()" style="width:100%;max-width:340px;background:#fff;border:1px solid #94a3b8;border-radius:8px;box-shadow:0 18px 40px rgba(15,23,42,.3);overflow:hidden;">
+        <div style="background:#0047AB;color:#fff;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;">
+          <span id="dsImpTitle" style="font-weight:800;font-size:12px;">+ Mutasi Stock</span>
+          <button type="button" onclick="closeDsInlineMutPopup()" style="background:rgba(255,255,255,.18);border:none;color:#fff;width:22px;height:22px;border-radius:4px;cursor:pointer;font-weight:700;">✕</button>
+        </div>
+        <div style="padding:12px;display:flex;flex-direction:column;gap:8px;font-size:11px;color:#1e293b;">
+          <div id="dsImpBrandLbl" style="font-weight:800;color:#0B2545;font-size:11.5px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">From Wh (Asal)
+              <select id="dsImpFromWh" onchange="onDsImpFromChange()" style="padding:4px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:700;color:#0f172a;background:#fff;"></select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">To Wh (Tujuan)
+              <input id="dsImpToWh" type="text" readonly style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-weight:700;color:#334155;background:#f1f5f9;"/>
+            </label>
+          </div>
+          <label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">
+            <span id="dsImpQtyLabel">Qty Mutasi</span>
+            <input id="dsImpQty" type="number" min="0" step="any" oninput="validateDsImpQty()" style="padding:5px 8px;border:1px solid #0047AB;border-radius:4px;font-weight:800;font-size:12px;text-align:right;color:#0f172a;"/>
+          </label>
+          <div id="dsImpMaxInfo" style="font-size:10px;font-weight:600;color:#0f766e;"></div>
+          <div id="dsImpErr" style="display:none;font-size:10px;font-weight:700;color:#dc2626;background:#fef2f2;border:1px solid #fecaca;padding:4px 6px;border-radius:4px;"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:6px;border-top:1px solid #e2e8f0;">
+            <button type="button" id="dsImpDelBtn" onclick="deleteDsInlineMutation()" style="display:none;padding:4px 10px;background:#dc2626;color:#fff;border:none;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;">Hapus</button>
+            <div style="display:flex;gap:6px;margin-left:auto;">
+              <button type="button" onclick="closeDsInlineMutPopup()" style="padding:4px 10px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;">Cancel</button>
+              <button type="button" id="dsImpSaveBtn" onclick="saveDsInlineMutation()" style="padding:4px 12px;background:#0047AB;color:#fff;border:none;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;">Save</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>`);
   }
 
@@ -323,8 +399,9 @@
       if (r._packPerBioRatio > 0) g.ratio = r._packPerBioRatio;
     });
     (dsState.mutationPlans || []).forEach(p => {
-      const bio = Number(p.bio) || 0; if (!p.brand || bio <= 0) return;
-      const g = ensure(p.brand), qty = isPack ? (bio * (g.ratio || 500)) : bio;
+      if (pc !== 'ALL' && p.pc && p.pc !== pc) return;
+      const bk = normalizeBrandKey(p.brand); if (!map[bk]) return;
+      const g = map[bk], qty = isPack ? ((+p.pack > 0 ? +p.pack : (+p.bio || 0) * (g.ratio || 500))) : (+p.bio || (+p.pack || 0) / (g.ratio || 500));
       const fb = whBucket(p.fromWh), tb = whBucket(p.toWh);
       if (fb && fb !== 'KA') g.allocOut[fb] += qty;
       if (tb && tb !== 'KA') g.allocIn[tb] += qty;
@@ -361,10 +438,10 @@
 
   function renderDsSummarizeMatrix() {
     const wrap = document.getElementById('dsSummarizeBodyWrap'); if (!wrap) return;
+    const rl = document.getElementById('dsSumRunRateLbl'); if (rl) rl.textContent = dsState.runRatePeriodLabel;
     const { rows, gt, pc, unit } = buildBrandMatrixData();
     const pcLbl = pc === 'ALL' ? 'ALL' : pc, isPack = unit === 'PACK';
-    const f = isPack ? fmtNum : fmtDec1;
-    const fRem = isPack ? fmtNum : v => (Number(v) || 0).toFixed(2);
+    const f = isPack ? fmtNum : fmtDec1, fRem = isPack ? fmtNum : v => (Number(v) || 0).toFixed(2);
     const fAlloc = v => v > 0 ? (isPack ? fmtNum(v) : (Number.isInteger(v) ? String(v) : v.toFixed(1))) : '';
     const fAvg = v => v > 0 ? (isPack ? fmtNum(v) : (Number(v) || 0).toFixed(2)) : '';
     const spTh = '<th style="width:6px;min-width:6px;background:#f8fafc;border:none;padding:0;"></th>';
@@ -372,6 +449,15 @@
     const cTd = 'padding:1px 3px;border:1px solid #cbd5e1;text-align:center;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:9.5px;';
     const cTh = 'padding:2px 3px;border:1px solid #64748b;text-align:center;line-height:1.15;white-space:nowrap;font-size:9px;';
     const numW = 'width:40px;min-width:36px;';
+    const mutCell = (r, wb) => {
+      const val = r.allocIn[wb] || 0, txt = fAlloc(val);
+      return `<td style="${cTd}background:#fff;color:#0f172a;width:48px;min-width:44px;padding:1px 2px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:2px;">
+          <span style="flex:1;text-align:center;font-weight:${val>0?'700':'400'};color:${val>0?'#0047AB':'#94a3b8'};">${txt}</span>
+          <button type="button" data-brand="${esc(r.brand)}" data-to="${wb}" onclick="openDsInlineMutPopup(this.dataset.brand,this.dataset.to)" title="Tambah / Edit Mutasi ke ${wb}" style="width:13px;height:13px;line-height:11px;font-size:10px;font-weight:900;background:#e0ecff;color:#0047AB;border:1px solid #93c5fd;border-radius:2px;cursor:pointer;padding:0;flex-shrink:0;">+</button>
+        </div>
+      </td>`;
+    };
     wrap.innerHTML = `
       <table style="width:100%;height:100%;border-collapse:collapse;background:#fff;font-family:'Segoe UI',system-ui,Arial,sans-serif;">
         <thead style="position:sticky;top:0;z-index:10;user-select:none;">
@@ -430,9 +516,7 @@
               <td style="${cTd}background:#fff;color:#0f172a;">${r.stk.KA>0?f(r.stk.KA):''}</td>
               <td style="${cTd}font-weight:700;${totalSoftStyle(r.allTot)}">${f(r.allTot)}</td>
               ${spTd}
-              <td style="${cTd}background:#fff;color:#0f172a;">${fAlloc(r.allocIn.BJM)}</td>
-              <td style="${cTd}background:#fff;color:#0f172a;">${fAlloc(r.allocIn.BTL)}</td>
-              <td style="${cTd}background:#fff;color:#0f172a;">${fAlloc(r.allocIn.HLS)}</td>
+              ${mutCell(r,'BJM')}${mutCell(r,'BTL')}${mutCell(r,'HLS')}
               <td style="${cTd}font-weight:700;${r.allocTot>0?'background:#DBEAFE;color:#1E3A8A;':'background:#F1F5F9;color:#94A3B8;'}">${fAlloc(r.allocTot)}</td>
               ${spTd}
               <td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.BJM)}</td>
@@ -453,6 +537,84 @@
       </table>`;
   }
 
+  // Inline Popup Actions (Default From Wh = BJM / Banjarmasin_WH)
+  window.openDsInlineMutPopup = (brand, toCode) => {
+    ensureInlineMutationPopup();
+    const { rows, pc, unit } = buildBrandMatrixData(), isPack = unit === 'PACK';
+    const row = rows.find(x => normalizeBrandKey(x.brand) === normalizeBrandKey(brand)); if (!row) return;
+    const fromCandidates = WH_BUCKETS.filter(w => w !== toCode);
+    const ex = dsState.mutationPlans.find(p => normalizeBrandKey(p.brand) === row.bk && (p.pc === pc || pc === 'ALL') && whBucket(p.toWh) === toCode);
+    const defFrom = ex
+      ? whBucket(ex.fromWh)
+      : (fromCandidates.includes('BJM')
+          ? 'BJM'
+          : (fromCandidates.sort((a, b) => row.stk[b] - row.stk[a])[0] || 'BTL'));
+    dsState.activePopupCtx = { brand:row.brand, bk:row.bk, toCode, pc, unit, ratio:row.ratio || 500, stk:row.stk, hasExisting:Boolean(ex) };
+
+    document.getElementById('dsImpTitle').textContent = `${ex ? 'Edit' : '+ Add'} Mutasi Stock (PC ${pc})`;
+    document.getElementById('dsImpBrandLbl').textContent = row.brand;
+    document.getElementById('dsImpToWh').value = `${toCode} (${WH_CODE_TO_LABEL[toCode]})`;
+    document.getElementById('dsImpQtyLabel').textContent = `Qty Mutasi (${isPack ? 'PACK' : 'BIO'})`;
+    const fSel = document.getElementById('dsImpFromWh');
+    fSel.innerHTML = fromCandidates.map(w => `<option value="${w}" ${w===defFrom?'selected':''}>${w} — Stok: ${isPack?fmtNum(row.stk[w]):fmtDec1(row.stk[w])} ${unit}</option>`).join('');
+    const qInp = document.getElementById('dsImpQty');
+    qInp.step = isPack ? '1' : '0.01';
+    qInp.value = ex ? (isPack ? Math.round(ex.pack || ex.bio * row.ratio) : Number(ex.bio).toFixed(2)) : '';
+    document.getElementById('dsImpDelBtn').style.display = ex ? 'inline-block' : 'none';
+    window.onDsImpFromChange();
+    document.getElementById('dsInlineMutPopup').style.display = 'flex';
+    setTimeout(() => qInp.focus(), 40);
+  };
+  window.closeDsInlineMutPopup = () => { const m = document.getElementById('dsInlineMutPopup'); if (m) m.style.display = 'none'; dsState.activePopupCtx = null; };
+  window.onDsImpFromChange = () => {
+    const ctx = dsState.activePopupCtx; if (!ctx) return;
+    const fw = document.getElementById('dsImpFromWh')?.value || '', max = ctx.stk[fw] || 0;
+    document.getElementById('dsImpMaxInfo').textContent = `Maks. dari ${fw}: ${ctx.unit === 'PACK' ? fmtNum(max) : fmtBio(max)} ${ctx.unit}`;
+    window.validateDsImpQty();
+  };
+  window.validateDsImpQty = () => {
+    const ctx = dsState.activePopupCtx; if (!ctx) return false;
+    const fw = document.getElementById('dsImpFromWh')?.value || '', max = ctx.stk[fw] || 0;
+    const val = Number(document.getElementById('dsImpQty')?.value || 0), err = document.getElementById('dsImpErr'), btn = document.getElementById('dsImpSaveBtn');
+    let msg = '';
+    if (val < 0) msg = 'Qty tidak boleh negatif.';
+    else if (val > max + 1e-6) msg = `Melebihi stok ${fw}! Maksimal ${ctx.unit === 'PACK' ? fmtNum(max) : fmtBio(max)} ${ctx.unit}.`;
+    err.style.display = msg ? 'block' : 'none'; err.textContent = msg;
+    const ok = !msg && val > 0; btn.disabled = !ok; btn.style.background = ok ? '#0047AB' : '#cbd5e1'; btn.style.cursor = ok ? 'pointer' : 'not-allowed';
+    return ok;
+  };
+  window.saveDsInlineMutation = async () => {
+    const ctx = dsState.activePopupCtx; if (!ctx || !window.validateDsImpQty()) return;
+    const fw = document.getElementById('dsImpFromWh').value, rawQ = Number(document.getElementById('dsImpQty').value || 0);
+    const bio = ctx.unit === 'PACK' ? (rawQ / (ctx.ratio || 500)) : rawQ;
+    const pack = ctx.unit === 'PACK' ? Math.round(rawQ) : Math.round(rawQ * (ctx.ratio || 500));
+    const btn = document.getElementById('dsImpSaveBtn'); btn.disabled = true; btn.textContent = 'Saving...';
+    const prevPlans = [...dsState.mutationPlans];
+    dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === ctx.toCode));
+    dsState.mutationPlans.push({ pc:ctx.pc, brand:ctx.brand, fromWh:WH_CODE_TO_LABEL[fw], toWh:WH_CODE_TO_LABEL[ctx.toCode], bio:Number(bio.toFixed(4)), pack });
+    try {
+      await saveMutationPlansToCloudflare(ctx.pc);
+      window.closeDsInlineMutPopup(); refreshTableInstant();
+      typeof showToast === 'function' && showToast(`Mutasi ${ctx.brand} (${fw} → ${ctx.toCode}) tersimpan di Cloudflare!`, 'success');
+    } catch (e) {
+      dsState.mutationPlans = prevPlans;
+      typeof showToast === 'function' && showToast('Gagal menyimpan ke Cloudflare: ' + e.message, 'error');
+    } finally { btn.textContent = 'Save'; btn.disabled = false; }
+  };
+  window.deleteDsInlineMutation = async () => {
+    const ctx = dsState.activePopupCtx; if (!ctx) return;
+    const prevPlans = [...dsState.mutationPlans];
+    dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === ctx.toCode));
+    try {
+      await saveMutationPlansToCloudflare(ctx.pc);
+      window.closeDsInlineMutPopup(); refreshTableInstant();
+      typeof showToast === 'function' && showToast(`Mutasi ${ctx.brand} ke ${ctx.toCode} dihapus dari Cloudflare.`, 'info');
+    } catch (e) {
+      dsState.mutationPlans = prevPlans;
+      typeof showToast === 'function' && showToast('Gagal menghapus di Cloudflare: ' + e.message, 'error');
+    }
+  };
+
   window.onDsSumFilterChange = () => {
     dsState.sumPc = document.getElementById('dsSumPcSel')?.value || '2026';
     dsState.sumUnit = document.getElementById('dsSumUnitSel')?.value || 'BIO';
@@ -467,78 +629,13 @@
     renderDsSummarizeMatrix();
     const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; }
   };
-  window.closeDepStockSummarizeModal = () => { const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.add('hidden'); m.style.display = 'none'; } };
+  window.closeDepStockSummarizeModal = () => { window.closeDsInlineMutPopup(); const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.add('hidden'); m.style.display = 'none'; } };
   window.exportDepStockSummaryCsv = () => {
     const { rows, pc, unit } = buildBrandMatrixData(), isP = unit === 'PACK';
     const fx = v => isP ? Math.round(v) : (Number(v) || 0).toFixed(2);
     const hdr = `Prod. Status,Brand Status,Brand Focus,Brand,ACT BJM,ACT BTL,ACT HLS,TOTAL GT,KA,TOTAL KA,MUT BJM,MUT BTL,MUT HLS,MUT TOTAL,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS,COV BJM,COV BTL,COV HLS,COV TOT,AVG/DAY BJM,AVG/DAY BTL,AVG/DAY HLS,AVG/DAY TOT`;
     const lines = [hdr, ...rows.map(r => [`"${r.prodStatus}"`,`"${r.brandStatus}"`,`"${r.brandFocus}"`,`"${r.brand}"`,fx(r.stk.BJM),fx(r.stk.BTL),fx(r.stk.HLS),fx(r.actTot),fx(r.stk.KA),fx(r.allTot),fx(r.allocIn.BJM),fx(r.allocIn.BTL),fx(r.allocIn.HLS),fx(r.allocTot),fx(r.rem.BJM),fx(r.rem.BTL),fx(r.rem.HLS),r.cov.BJM.toFixed(1),r.cov.BTL.toFixed(1),r.cov.HLS.toFixed(1),r.cov.TOT.toFixed(1),fx(r.rate.BJM),fx(r.rate.BTL),fx(r.rate.HLS),fx(r.rateTot)].join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Dep_Stock_Summarize_PC${pc}_${unit}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
-  };
-
-  // =========================================================================
-  // BULK ADD MUTATION MODAL (CHECKLIST + CANCEL & SAVE ABU-ABU JIKA NO CHANGE)
-  // =========================================================================
-  const getBulkSnapshot = () => JSON.stringify(dsState.bulkRows.filter(r => r.checked).map(r => [r.brand, r.fromWh, r.toWh, Number(r.bio) || 0]));
-  function syncBulkSaveBtnState() {
-    const b = document.getElementById('dsBulkMutSaveBtn'); if (!b) return;
-    const valid = dsState.bulkRows.filter(r => r.checked && r.fromWh && r.toWh && r.fromWh !== r.toWh && (Number(r.bio) || 0) > 0);
-    const ok = getBulkSnapshot() !== dsState.bulkSnapshot && valid.length > 0;
-    b.disabled = !ok;
-    b.className = ok ? 'px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer' : 'px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed';
-    const sm = document.getElementById('dsBulkMutSummary'); if (sm) sm.textContent = valid.length ? `${valid.length} mutasi siap disimpan • Total ${fmtBio(valid.reduce((a, x) => a + (+x.bio || 0), 0))} Bio` : 'Centang baris, pilih Wh asal → tujuan, lalu isi Qty Bio.';
-  }
-  function ensureBulkMutationModal() {
-    if (document.getElementById('dsBulkMutModal')) return;
-    document.body.insertAdjacentHTML('beforeend', `<div id="dsBulkMutModal" onclick="closeDsBulkMutationModal()" style="display:none;position:fixed;inset:0;z-index:100000;background:rgba(2,6,23,0.65);align-items:center;justify-content:center;padding:16px;">
-      <div onclick="event.stopPropagation()" class="w-full max-w-4xl max-h-[86vh] bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col">
-        <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex items-center justify-between shrink-0"><span class="text-[12px] font-extrabold">+ Add Mutation — Form Bulk Plan Mutasi</span><button type="button" onclick="closeDsBulkMutationModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button></div>
-        <div class="p-3 bg-[#F8FAFC] flex-1 overflow-auto">
-          <table class="w-full border-collapse text-[10.5px] bg-white border border-slate-300">
-            <thead class="sticky top-0 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold">
-              <tr>
-                <th class="w-8 px-1.5 py-1.5 border-r border-slate-300 text-center"><input type="checkbox" id="dsBulkMutChkAll" onchange="toggleDsBulkMutAll(this.checked)"/></th>
-                <th class="px-2 py-1.5 border-r border-slate-300 text-left">Brand</th>
-                <th class="w-40 px-2 py-1.5 border-r border-slate-300 text-left">From Wh</th>
-                <th class="w-40 px-2 py-1.5 border-r border-slate-300 text-left">To Wh</th>
-                <th class="w-28 px-2 py-1.5 text-right">Plan Mutasi (Bio)</th>
-              </tr>
-            </thead>
-            <tbody id="dsBulkMutBody" class="divide-y divide-slate-200"></tbody>
-          </table>
-        </div>
-        <div class="px-3.5 py-2 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-between gap-2 shrink-0">
-          <span id="dsBulkMutSummary" class="text-[10.5px] font-semibold text-slate-600">Centang baris, pilih Wh asal → tujuan, lalu isi Qty Bio.</span>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="closeDsBulkMutationModal()" class="px-3 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
-            <button type="button" id="dsBulkMutSaveBtn" disabled onclick="saveDsBulkMutation()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed">Save</button>
-          </div>
-        </div>
-      </div>
-    </div>`);
-  }
-  window.openDsBulkMutationModal = () => {
-    ensureBulkMutationModal();
-    const whOpts = (dsState.optionsCache.wh || []).filter(w => !isExcludedKaWarehouse(w));
-    const recList = (dsState.intelligence?.mutations || []).map(m => ({ checked:false, brand:m.brand, fromWh:m.fromWh, toWh:m.toWh, bio:Number(m.transferBio.toFixed(2)) }));
-    const brandSet = new Set(recList.map(r => normalizeBrandKey(r.brand)));
-    (dsState.optionsCache.brand || []).forEach(b => { if (!brandSet.has(normalizeBrandKey(b))) recList.push({ checked:false, brand:b, fromWh:whOpts[0]||'', toWh:whOpts[1]||'', bio:0 }); });
-    dsState.bulkRows = recList; dsState.bulkSnapshot = getBulkSnapshot();
-    const whSelect = (i, f, v) => `<select onchange="updateDsBulkMutRow(${i},'${f}',this.value)" class="w-full px-1.5 py-0.5 border border-slate-300 rounded-xs bg-white text-[10px]">${whOpts.map(w => `<option value="${esc(w)}" ${w===v?'selected':''}>${esc(w)}</option>`).join('')}</select>`;
-    document.getElementById('dsBulkMutBody').innerHTML = recList.map((r, i) => `<tr class="${i%2?'bg-slate-50/70':'bg-white'}"><td class="px-1.5 py-1 border-r border-slate-200 text-center"><input type="checkbox" class="dsBulkMutChk" data-idx="${i}" onchange="updateDsBulkMutRow(${i},'checked',this.checked)"/></td><td class="px-2 py-1 border-r border-slate-200 font-semibold">${esc(r.brand)}</td><td class="px-2 py-1 border-r border-slate-200">${whSelect(i,'fromWh',r.fromWh)}</td><td class="px-2 py-1 border-r border-slate-200">${whSelect(i,'toWh',r.toWh)}</td><td class="px-2 py-1"><input type="number" min="0" step="0.01" value="${r.bio}" oninput="updateDsBulkMutRow(${i},'bio',this.value)" class="w-full px-1.5 py-0.5 border border-slate-300 rounded-xs text-right font-mono"/></td></tr>`).join('');
-    const ca = document.getElementById('dsBulkMutChkAll'); if (ca) ca.checked = false;
-    syncBulkSaveBtnState();
-    const m = document.getElementById('dsBulkMutModal'); if (m) m.style.display = 'flex';
-  };
-  window.closeDsBulkMutationModal = () => { const m = document.getElementById('dsBulkMutModal'); if (m) m.style.display = 'none'; };
-  window.toggleDsBulkMutAll = chk => { dsState.bulkRows.forEach(r => { r.checked = Boolean(chk); }); document.querySelectorAll('.dsBulkMutChk').forEach(el => { el.checked = Boolean(chk); }); syncBulkSaveBtnState(); };
-  window.updateDsBulkMutRow = (idx, field, val) => { const r = dsState.bulkRows[idx]; if (!r) return; r[field] = field === 'checked' ? Boolean(val) : (field === 'bio' ? (parseFloat(val) || 0) : String(val || '')); syncBulkSaveBtnState(); };
-  window.saveDsBulkMutation = () => {
-    const picked = dsState.bulkRows.filter(r => r.checked && r.fromWh && r.toWh && r.fromWh !== r.toWh && (+r.bio || 0) > 0).map(r => ({ brand:r.brand, fromWh:r.fromWh, toWh:r.toWh, bio:+r.bio, createdAt:new Date().toISOString() }));
-    if (!picked.length) return;
-    dsState.mutationPlans = [...dsState.mutationPlans, ...picked]; saveMutationPlans();
-    window.closeDsBulkMutationModal(); refreshTableInstant();
-    typeof showToast === 'function' && showToast(`${picked.length} alokasi mutasi berhasil disimpan & masuk ke Summarize!`, 'success');
   };
 
   // =========================================================================
@@ -652,7 +749,6 @@
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span><span>Dep. Stock Status</span><span id="dsShowingLabel" class="ml-1 font-semibold text-slate-600">(0 rows loaded)</span><span id="dsRunRateBasisInfo" class="ml-2 text-[9.5px] font-semibold text-blue-700 hidden xl:inline">※ Basis Avg/WD: L3M Sales Detail (R2)</span></div>
-        <div class="flex items-center gap-2 ml-auto"><button type="button" onclick="openDsBulkMutationModal()" class="px-2.5 py-0.5 bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs shrink-0">+ Add Mutation</button></div>
       </div>
       <div style="position:relative;flex:1;min-height:220px;" class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="dsLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span class="text-[11px] font-extrabold text-[#2B547E]">Memuat Dep. Stock Status, Product Detail &amp; L3M (R2)...</span></div>
@@ -775,13 +871,13 @@
   }
 
   window.runDepStockInquiry = async () => {
-    injectDepStockSection(); applyRoleWarehouseLockUi(); loadMutationPlans();
+    injectDepStockSection(); applyRoleWarehouseLockUi();
     const ov = document.getElementById('dsLoadingOverlay'), btn = document.getElementById('dsInquiryBtn'), lbl = document.getElementById('dsInquiryLabel');
     if (ov) { ov.classList.remove('hidden'); ov.style.display = 'flex'; } if (btn) btn.disabled = true; if (lbl) lbl.textContent = 'Loading...';
     try {
-      await Promise.all([loadProductMetaFromServer(true), loadDepStockData(true), loadLatestSalesRunRateMap(true)]);
+      await Promise.all([loadProductMetaFromServer(true), loadDepStockData(true), loadLatestSalesRunRateMap(true), loadMutationPlansFromCloudflare()]);
       dsState.hasQueried = true; applyAllFiltersAndRefreshView();
-      const be = document.getElementById('dsRunRateBasisInfo'); if (be) be.textContent = `※ Basis Avg/WD: ${dsState.runRatePeriodLabel} • Sumber: Google Sheet (depstokstatus) + Product Detail`;
+      const be = document.getElementById('dsRunRateBasisInfo'); if (be) be.textContent = `※ Basis Avg/WD: ${dsState.runRatePeriodLabel} • Sumber: Google Sheet + Product Detail + Cloudflare`;
       setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0); renderDepStockTableHeader();
       const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0;
       renderVirtualTableWindow(true); updateSummaryBadge();
@@ -790,7 +886,7 @@
   };
 
   window.resetDepStockViewState = () => {
-    window.closeDepStockAssistantOverlay(); window.closeDepStockSummarizeModal(); window.closeDsBulkMutationModal();
+    window.closeDepStockAssistantOverlay(); window.closeDepStockSummarizeModal();
     dsState.allAccessibleEnriched = []; dsState.filteredRecords = []; dsState.intelligence = null; dsState.hasQueried = false;
     dsState.lastVRange = { start:-1, end:-1, total:-1 }; setStockAssistantPlayEnabled(false);
     Object.keys(dsState.multiFilters).forEach(k => { dsState.multiFilters[k].clear(); updateDsMultiLabel(k); });

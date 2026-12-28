@@ -6,7 +6,7 @@
   if (window.__QMAPS_CUST_INQUIRY_LOADED__) return;
   window.__QMAPS_CUST_INQUIRY_LOADED__ = true;
 
-  const API_URL = '/api/cust_detail', SALES_API_URL = '/api/sales_detail', SALES_L3M_SUMMARY_URL = '/api/sales_detail/l3m_summary';
+  const API_URL = '/api/cust_detail', SALES_L3M_SUMMARY_URL = '/api/sales_detail/l3m_summary';
   const R2_ARCHIVES_URL = '/api/sales_detail/archives', R2_ARCHIVE_ITEM_URL = '/api/sales_detail/archive/';
   const SYNC_URL = '/api/sync/cust_detail', SYNC_TOKEN = 'QMAPS_SYNC_2027', ACTION_PASSWORD = '20210005';
   const DB_BATCH_LIMIT = 10000, DB_ROW_HEIGHT = 23, MAX_VISIBLE_OPTIONS = 150;
@@ -27,35 +27,22 @@
   const getCurrentYmWita = () => { const d = new Date(Date.now() + 8 * 3600 * 1000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
   const extractCust8 = val => { const s = String(val || '').trim(); if (!s) return ''; const m = s.match(/(?<!\d)(\d{8})(?!\d)/); if (m) return m[1]; const d = s.replace(/\D/g, ''); return d.length >= 5 && d.length <= 8 ? d.padStart(8, '0') : ''; };
   const formatFreqNum = n => { const v = Number(n) || 0; return v <= 0 ? '0' : Math.round(v).toLocaleString('id-ID'); };
-  const formatVolNum = n => { const v = Number(n) || 0; return v <= 0 ? '0,00' : v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  const formatVolNum = n => { const v = Number(n) || 0; return v <= 0 ? '0,00' : v.toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 }); };
   const haversineKm = (a1, o1, a2, o2) => { const R = 6371, r = x => x * Math.PI / 180, da = r(a2 - a1), do1 = r(o2 - o1), a = Math.sin(da / 2) ** 2 + Math.cos(r(a1)) * Math.cos(r(a2)) * Math.sin(do1 / 2) ** 2; return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)); };
-  const formatDistanceLabel = km => (!Number.isFinite(km) || km < 0) ? 'No GPS' : km < 1 ? `${Math.round(km * 1000).toLocaleString('id-ID')} m` : `${km.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`;
-  const formatAreaKm2 = k => (!Number.isFinite(k) || k <= 0) ? '0 km²' : k < 10 ? `${k.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km²` : `${Math.round(k).toLocaleString('id-ID')} km²`;
+  const formatDistanceLabel = km => (!Number.isFinite(km) || km < 0) ? 'No GPS' : km < 1 ? `${Math.round(km * 1000).toLocaleString('id-ID')} m` : `${km.toLocaleString('id-ID', { minimumFractionDigits:1, maximumFractionDigits:1 })} km`;
+  const formatAreaKm2 = k => (!Number.isFinite(k) || k <= 0) ? '0 km²' : k < 10 ? `${k.toLocaleString('id-ID', { minimumFractionDigits:1, maximumFractionDigits:1 })} km²` : `${Math.round(k).toLocaleString('id-ID')} km²`;
   const getInitials = n => { const p = String(n || '').trim().replace(/^\[.*?\]\s*/, '').split(/\s+/).filter(Boolean); return !p.length ? 'CS' : p.length === 1 ? p[0].slice(0, 2).toUpperCase() : (p[0][0] + p[1][0]).toUpperCase(); };
   const isWsChannel = r => { const c = String(r?.ch || '').trim().toUpperCase(); return c === 'WS' || c.includes('WHOLESALE') || /\bWS\b/.test(c); };
   const getColWidth = col => { const k = normHeader(col); return k === 'LOC' ? 36 : k === 'DOWNLINE' ? 64 : k === 'FREQVOL' ? 86 : k === 'ADDRESS' ? 165 : k === 'COMPANY' ? 120 : k === 'RTW' ? 115 : ['WSNAME','LEADERNAME','SRNAME','REPRE'].includes(k) ? 96 : ['PROV','KAB','KEC','KEL'].includes(k) ? 84 : ['PHONE','NIKKTP'].includes(k) ? 88 : k === 'CYCLE' ? 76 : ['CUSTOMER','MDMBPNO'].includes(k) ? 74 : ['PROFILE','KTP'].includes(k) ? 58 : ['REGION','CITY','MDREGION','MDAREA','CH'].includes(k) ? 52 : ['KPPSTATUS','OTPSTATUS','PACKAGE'].includes(k) ? 64 : 72; };
 
   function buildEmptyStatePlaneHtml() {
-    return `
-      <div id="dbEmptyStateOverlay"
-        style="position:absolute;top:30px;left:0;right:0;bottom:0;z-index:15;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#ffffff;pointer-events:none;user-select:none;text-align:center;padding:16px;">
-        <img src="assets/inquiry.gif" alt="Inquiry"
-          onerror="if(!this.dataset.f){this.dataset.f='1';this.src='/assets/inquiry.gif';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='qmaps/assets/inquiry.gif';}"
-          style="width:150px;max-width:45vw;height:auto;object-fit:contain;margin:0 auto 10px auto;display:block;" />
-        <div style="font-size:12px;font-weight:600;color:#475569;line-height:1.4;">
-          Klik tombol <b style="color:#2B547E;">Inquiry</b> untuk menampilkan data dari <b style="color:#2B547E;">qmaps-server</b>...
-        </div>
-        <div style="font-size:10px;color:#94a3b8;margin-top:4px;">
-          Atau klik <b>Upload</b> untuk mengunggah Cust_Detail.xlsx
-        </div>
-      </div>
-    `;
+    return `<div id="dbEmptyStateOverlay" style="position:absolute;top:30px;left:0;right:0;bottom:0;z-index:15;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#ffffff;pointer-events:none;user-select:none;text-align:center;padding:16px;">
+      <img src="assets/inquiry.gif" alt="Inquiry" onerror="if(!this.dataset.f){this.dataset.f='1';this.src='/assets/inquiry.gif';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='qmaps/assets/inquiry.gif';}" style="width:150px;max-width:45vw;height:auto;object-fit:contain;margin:0 auto 10px auto;display:block;"/>
+      <div style="font-size:12px;font-weight:600;color:#475569;line-height:1.4;">Klik tombol <b style="color:#2B547E;">Inquiry</b> untuk menampilkan data dari <b style="color:#2B547E;">qmaps-server</b>...</div>
+      <div style="font-size:10px;color:#94a3b8;margin-top:4px;">Atau klik <b>Upload</b> untuk mengunggah Cust_Detail.xlsx</div>
+    </div>`;
   }
-
-  const toggleEmptyState = show => {
-    const ov = document.getElementById('dbEmptyStateOverlay');
-    if (ov) ov.style.display = show ? 'flex' : 'none';
-  };
+  const toggleEmptyState = show => { const ov = document.getElementById('dbEmptyStateOverlay'); if (ov) ov.style.display = show ? 'flex' : 'none'; };
 
   function buildCurvedLatLngs(p1, p2, cv = 0.22, seg = 16) {
     const dl = p2.lat - p1.lat, dg = p2.lng - p1.lng; if (Math.hypot(dl, dg) < 0.0001) return [[p1.lat, p1.lng], [p2.lat, p2.lng]];
@@ -63,7 +50,6 @@
     for (let i = 0; i <= seg; i++) { const t = i / seg, o = 1 - t; pts.push([o * o * p1.lat + 2 * o * t * cl + t * t * p2.lat, o * o * p1.lng + 2 * o * t * cg + t * t * p2.lng]); }
     return pts;
   }
-
   function extractRtwParentCodes(rtw, self8 = '') {
     const raw = String(rtw || '').trim(); if (!raw || raw === '-' || raw === '0' || /^null|none|nan$/i.test(raw)) return [];
     const seen = new Set(), out = []; (raw.match(/(?<!\d)\d{8}(?!\d)/g) || []).forEach(c => { if (c !== self8 && !seen.has(c)) { seen.add(c); out.push(c); } });
@@ -74,7 +60,7 @@
     dbAllRows.forEach(r => { r.__cust8 = extractCust8(r.customer); extractRtwParentCodes(r.rtw, r.__cust8).forEach(p => { if (!downlineMap.has(p)) downlineMap.set(p, []); downlineMap.get(p).push(r); }); });
   }
   const getRowDownlines = r => (!r ? [] : downlineMap.get(r.__cust8 || extractCust8(r.customer)) || []);
-  const getCustomerSalesStats = r => { if (!r) return { avgFreqL3m: 0, avgVolL3m: 0, totalDatesL3m: 0, totalVolL3m: 0 }; const c8 = r.__cust8 || extractCust8(r.customer); return (c8 && salesStatsMap.get(c8)) || (extractCust8(r.mdm_bp_no) && salesStatsMap.get(extractCust8(r.mdm_bp_no))) || { avgFreqL3m: 0, avgVolL3m: 0, totalDatesL3m: 0, totalVolL3m: 0 }; };
+  const getCustomerSalesStats = r => { if (!r) return { avgFreqL3m:0, avgVolL3m:0, totalDatesL3m:0, totalVolL3m:0 }; const c8 = r.__cust8 || extractCust8(r.customer); return (c8 && salesStatsMap.get(c8)) || (extractCust8(r.mdm_bp_no) && salesStatsMap.get(extractCust8(r.mdm_bp_no))) || { avgFreqL3m:0, avgVolL3m:0, totalDatesL3m:0, totalVolL3m:0 }; };
 
   function parseNumeric(val) {
     if (typeof val === 'number' && Number.isFinite(val)) return val;
@@ -94,9 +80,8 @@
     salesStatsMap = new Map(); l3mWindowLabel = label || '';
     (rows || []).forEach(r => {
       const c8 = extractCust8(r?.customer_code ?? r?.customer ?? r?.cust_code ?? ''); if (!c8) return;
-      const d = Number(r.total_dates_l3m ?? r.freq ?? 0) || 0, v = Number(r.total_vol_l3m ?? r.vol ?? 0) || 0;
-      const ex = salesStatsMap.get(c8);
-      if (!ex) salesStatsMap.set(c8, { totalDatesL3m: d, totalVolL3m: v, avgFreqL3m: d / 3, avgVolL3m: v / 3 });
+      const d = Number(r.total_dates_l3m ?? r.freq ?? 0) || 0, v = Number(r.total_vol_l3m ?? r.vol ?? 0) || 0, ex = salesStatsMap.get(c8);
+      if (!ex) salesStatsMap.set(c8, { totalDatesL3m:d, totalVolL3m:v, avgFreqL3m:d / 3, avgVolL3m:v / 3 });
       else { ex.totalDatesL3m += d; ex.totalVolL3m += v; ex.avgFreqL3m = ex.totalDatesL3m / 3; ex.avgVolL3m = ex.totalVolL3m / 3; }
     });
     salesStatsLoaded = true; return salesStatsMap.size > 0;
@@ -108,37 +93,29 @@
       if (Array.isArray(arr)) arr.forEach(p => { const k = String(p?.['Prod. Code'] || p?.prod_code || '').trim().toUpperCase(); if (k) map[k] = Number(String(p?.['Stick'] ?? p?.stick ?? p?.sticks ?? '0').replace(/,/g, '').trim()) || 0; });
       else if (raw && typeof raw === 'object') Object.entries(raw).forEach(([k, m]) => { if (m && typeof m === 'object' && !Array.isArray(m)) map[k.toUpperCase()] = Number(String(m.sticks ?? m['Stick'] ?? m.stick ?? '0').replace(/,/g, '').trim()) || 0; });
     };
-    try { const r = await fetch('/api/product_detail'); if (r.ok) ingest(await r.json()); } catch (_) {}
-    if (!Object.keys(map).length) try { const f = await fetch('/data/mapping-brand.json'); if (f.ok) ingest(await f.json()); } catch (_) {}
+    try { const r = await fetch('/api/product_detail', { cache:'no-store' }); if (r.ok) ingest(await r.json()); } catch (_) {}
     return map;
   }
 
   async function computeL3mFromR2() {
-    const curYm = getCurrentYmWita(), arRes = await fetch(R2_ARCHIVES_URL);
-    if (!arRes.ok) return false;
-    const files = (await arRes.json())?.files || [];
-    const closed = files.map(f => String(f.ym || '').trim()).filter(ym => /^\d{4}-\d{2}$/.test(ym) && ym < curYm).sort();
+    const curYm = getCurrentYmWita(), arRes = await fetch(R2_ARCHIVES_URL, { cache:'no-store' }); if (!arRes.ok) return false;
+    const closed = ((await arRes.json())?.files || []).map(f => String(f.ym || '').trim()).filter(ym => /^\d{4}-\d{2}$/.test(ym) && ym < curYm).sort();
     if (!closed.length) return false;
-    const l3mMonths = closed.slice(-3);
-    const stickMap = await loadStickMap();
-    const tmp = new Map();
+    const l3mMonths = closed.slice(-3), stickMap = await loadStickMap(), tmp = new Map();
     const payloads = await Promise.all(l3mMonths.map(async ym => {
-      try { const r = await fetch(`${R2_ARCHIVE_ITEM_URL}${encodeURIComponent(ym)}`); if (!r.ok) return []; const j = await r.json(); return Array.isArray(j?.rows) ? j.rows : (Array.isArray(j) ? j : []); } catch (_) { return []; }
+      try { const r = await fetch(`${R2_ARCHIVE_ITEM_URL}${encodeURIComponent(ym)}`, { cache:'no-store' }); if (!r.ok) return []; const j = await r.json(); return Array.isArray(j?.rows) ? j.rows : (Array.isArray(j) ? j : []); } catch (_) { return []; }
     }));
     payloads.forEach(rows => rows.forEach(r => {
       const c8 = extractCust8(r.customer_code ?? r['Customer Code'] ?? ''); if (!c8) return;
-      let e = tmp.get(c8); if (!e) { e = { dates: new Set(), vol: 0 }; tmp.set(c8, e); }
+      let e = tmp.get(c8); if (!e) { e = { dates:new Set(), vol:0 }; tmp.set(c8, e); }
       const ymd = normalizeDateYmd(r.sales_date ?? r['Sales Date'] ?? ''); if (ymd) e.dates.add(ymd);
       const qty = parseNumeric(r.sales_qty ?? r['Sales Qty.'] ?? 0);
-      const bio = r.BIO !== undefined ? parseNumeric(r.BIO) : r.Bio !== undefined ? parseNumeric(r.Bio) : ((qty * (stickMap[String(r.prod_code ?? r['Prod. Code'] ?? '').trim().toUpperCase()] || 0)) / 10000);
-      e.vol += bio;
+      e.vol += r.BIO !== undefined ? parseNumeric(r.BIO) : r.Bio !== undefined ? parseNumeric(r.Bio) : ((qty * (stickMap[String(r.prod_code ?? r['Prod. Code'] ?? '').trim().toUpperCase()] || 0)) / 10000);
     }));
     if (!tmp.size) return false;
     salesStatsMap = new Map();
-    tmp.forEach((v, c8) => salesStatsMap.set(c8, { totalDatesL3m: v.dates.size, totalVolL3m: v.vol, avgFreqL3m: v.dates.size / l3mMonths.length, avgVolL3m: v.vol / l3mMonths.length }));
-    l3mWindowLabel = `${l3mMonths[0]} s/d ${l3mMonths[l3mMonths.length - 1]}`;
-    salesStatsLoaded = true;
-    return true;
+    tmp.forEach((v, c8) => salesStatsMap.set(c8, { totalDatesL3m:v.dates.size, totalVolL3m:v.vol, avgFreqL3m:v.dates.size / l3mMonths.length, avgVolL3m:v.vol / l3mMonths.length }));
+    l3mWindowLabel = `${l3mMonths[0]} s/d ${l3mMonths[l3mMonths.length - 1]}`; salesStatsLoaded = true; return true;
   }
 
   function applyMetricsToAllRows() {
@@ -158,16 +135,15 @@
   async function loadSalesDetailStatsBackground() {
     const curYm = getCurrentYmWita(), done = () => { applyMetricsToAllRows(); updateL3mBadge(); if (dbHasQueried) window.filterCustomerDatabase(false); if (currentDownlineParent) refreshOpenDownlineModal(); };
     try {
-      const sumResp = await fetch(`${SALES_L3M_SUMMARY_URL}?_t=${Date.now()}`, { cache: 'no-store' });
+      const sumResp = await fetch(`${SALES_L3M_SUMMARY_URL}?_t=${Date.now()}`, { cache:'no-store' });
       if (sumResp.ok) {
         const sj = await sumResp.json(), sRows = Array.isArray(sj?.rows) ? sj.rows : [], sMonths = Array.isArray(sj?.l3mMonths) ? sj.l3mMonths : [];
-        const isClosedValid = sMonths.length > 0 && sMonths.every(m => m < curYm);
-        if (sj?.success !== false && sRows.length >= 50 && isClosedValid) { indexL3mSummaryRows(sRows, sj.windowLabel || ''); return done(); }
+        if (sj?.success !== false && sRows.length >= 50 && sMonths.length > 0 && sMonths.every(m => m < curYm)) { indexL3mSummaryRows(sRows, sj.windowLabel || ''); return done(); }
       }
     } catch (_) {}
     try { if (await computeL3mFromR2()) return done(); } catch (_) {}
     try {
-      const sumResp = await fetch(`${SALES_L3M_SUMMARY_URL}?_t=${Date.now()}`, { cache: 'no-store' });
+      const sumResp = await fetch(`${SALES_L3M_SUMMARY_URL}?_t=${Date.now()}`, { cache:'no-store' });
       if (sumResp.ok) { const sj = await sumResp.json(); if (sj?.rows?.length) { indexL3mSummaryRows(sj.rows, sj.windowLabel || ''); return done(); } }
     } catch (_) {}
     salesStatsLoaded = true; updateL3mBadge();
@@ -187,12 +163,12 @@
   const buildMapsEmbedUrl = raw => { const c = parseLatlongCoords(raw); return c ? `https://maps.google.com/maps?q=${encodeURIComponent(`${c.lat},${c.lng}`)}&z=16&output=embed` : (/^https?:\/\//i.test(String(raw || '')) && String(raw).includes('output=embed') ? String(raw) : ''); };
   const cleanImageUrl = raw => { const s = String(raw || '').trim(); if (!s || !/^https?:\/\//i.test(s)) return ''; if (/appsheet\.com/i.test(s)) try { const u = new URL(s); u.searchParams.delete('signature'); u.searchParams.delete('appVersion'); return u.toString(); } catch (_) { return s.replace(/[&?](signature|appVersion)=[^&]*/gi, '').replace(/\?&/, '?').replace(/\?$/, ''); } return s; };
   const get3dLocationIconSvg = (sz = 'w-4.5 h-4.5', id = 'tbl') => `<svg class="${sz} drop-shadow-[0_1px_1px_rgba(0,0,0,0.28)]" viewBox="0 0 64 64" fill="none"><defs><linearGradient id="pg_${id}" x1="18" y1="6" x2="46" y2="44" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FFF07A"/><stop offset="45%" stop-color="#F6BE23"/><stop offset="100%" stop-color="#B87405"/></linearGradient><radialGradient id="ph_${id}" cx="42%" cy="38%" r="60%"><stop offset="0%" stop-color="#8A6542"/><stop offset="100%" stop-color="#291708"/></radialGradient><linearGradient id="mb_${id}" x1="8" y1="36" x2="56" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#A6DA47"/><stop offset="60%" stop-color="#6BB52D"/><stop offset="100%" stop-color="#C89E4A"/></linearGradient></defs><path d="M10 47.5L30.5 59Q32.5 60 34.5 59L54 47.5Q56 46.2 54 44.5L34.5 34Q32.5 33 30.5 34L10 44.5Q8 46.2 10 47.5Z" fill="#9CA3AF" stroke="#6B7280" stroke-width="1.5"/><path d="M11 45.2L30.5 55.8Q32 56.6 33.5 55.8L53 45.2Q54.5 44.2 53 43.2L33.5 32.8Q32 32 30.5 32.8L11 43.2Q9.5 44.2 11 45.2Z" fill="url(#mb_${id})" stroke="#E5E7EB" stroke-width="1.8"/><path d="M32 45C32 45 19 31.8 19 20.5C19 13 24.8 7 32 7C39.2 7 45 13 45 20.5C45 31.8 32 45 32 45Z" fill="url(#pg_${id})" stroke="#9C6002" stroke-width="1.4"/><circle cx="32" cy="20.5" r="6.8" fill="url(#ph_${id})" stroke="#C78812" stroke-width="1.2"/></svg>`;
-  const getPrimaryBeaconDivIcon = () => window.L.divIcon({ className: 'qmaps-beacon-icon', html: `<div style="position:relative;width:36px;height:52px;display:flex;align-items:flex-end;justify-content:center;"><style>@keyframes qmbp{0%{transform:scale(.45);opacity:.9}100%{transform:scale(2.15);opacity:0}}</style><span style="position:absolute;top:2px;left:50%;width:22px;height:22px;margin-left:-11px;border-radius:999px;border:2px solid #F59E0B;animation:qmbp 2s ease-out infinite;"></span><svg width="34" height="50" viewBox="0 0 34 50" fill="none"><path d="M14 14L20 14L24.5 46L9.5 46Z" fill="#1E293B" stroke="#F59E0B" stroke-width="1.4"/><path d="M13 22L21.5 22M12 30L22.5 30M10.8 38L23.5 38" stroke="#FBBF24" stroke-width="1.2"/><circle cx="17" cy="12" r="4.2" fill="#FEF08A" stroke="#D97706" stroke-width="1.8"/><rect x="6" y="45" width="22" height="4" rx="2" fill="#D97706" stroke="#78350F"/></svg></div>`, iconSize: [36, 52], iconAnchor: [18, 49], popupAnchor: [0, -46] });
+  const getPrimaryBeaconDivIcon = () => window.L.divIcon({ className:'qmaps-beacon-icon', html:`<div style="position:relative;width:36px;height:52px;display:flex;align-items:flex-end;justify-content:center;"><style>@keyframes qmbp{0%{transform:scale(.45);opacity:.9}100%{transform:scale(2.15);opacity:0}}</style><span style="position:absolute;top:2px;left:50%;width:22px;height:22px;margin-left:-11px;border-radius:999px;border:2px solid #F59E0B;animation:qmbp 2s ease-out infinite;"></span><svg width="34" height="50" viewBox="0 0 34 50" fill="none"><path d="M14 14L20 14L24.5 46L9.5 46Z" fill="#1E293B" stroke="#F59E0B" stroke-width="1.4"/><path d="M13 22L21.5 22M12 30L22.5 30M10.8 38L23.5 38" stroke="#FBBF24" stroke-width="1.2"/><circle cx="17" cy="12" r="4.2" fill="#FEF08A" stroke="#D97706" stroke-width="1.8"/><rect x="6" y="45" width="22" height="4" rx="2" fill="#D97706" stroke="#78350F"/></svg></div>`, iconSize:[36,52], iconAnchor:[18,49], popupAnchor:[0,-46] });
 
   function computeNetworkCoverage(rootRow) {
     const rc = parseLatlongCoords(rootRow?.latlong), vis = new Set(); let totalNodes = 0, geolocatedNodes = 0, maxDistKm = 0, sumDistKm = 0;
     const walk = (r, d) => { const k = r.__cust8 || extractCust8(r.customer) || String(r.company || ''); if (vis.has(k) || d > 3) return; vis.add(k); getRowDownlines(r).forEach(ch => { const ck = ch.__cust8 || extractCust8(ch.customer) || String(ch.company || ''); if (vis.has(ck)) return; totalNodes++; const cc = parseLatlongCoords(ch.latlong); if (rc && cc) { geolocatedNodes++; const dk = haversineKm(rc.lat, rc.lng, cc.lat, cc.lng); if (dk > maxDistKm) maxDistKm = dk; sumDistKm += dk; } walk(ch, d + 1); }); };
-    walk(rootRow, 0); return { totalNodes, geolocatedNodes, maxDistKm, avgDistKm: geolocatedNodes ? sumDistKm / geolocatedNodes : 0, areaKm2: Math.PI * maxDistKm * maxDistKm };
+    walk(rootRow, 0); return { totalNodes, geolocatedNodes, maxDistKm, avgDistKm:geolocatedNodes ? sumDistKm / geolocatedNodes : 0, areaKm2:Math.PI * maxDistKm * maxDistKm };
   }
 
   function ensureLeafletLoaded() {
@@ -234,9 +210,9 @@
   }
 
   window.toggleHierarchySidebar = () => { isHierarchySidebarOpen = !isHierarchySidebarOpen; document.getElementById('dbDlTreeSidebar')?.classList.toggle('hidden', !isHierarchySidebarOpen); const l = document.getElementById('dbDlSidebarToggleLabel'); if (l) l.textContent = isHierarchySidebarOpen ? 'Hide Tree' : 'Show Tree'; setTimeout(() => downlineLeafletMap?.invalidateSize(), 100); };
-  window.focusDownlineNodeOnMap = c8 => { const m = downlineLeafletMap && c8 && downlineMarkerMap.get(c8); if (m) { downlineLeafletMap.flyTo(m.getLatLng(), Math.max(downlineLeafletMap.getZoom(), 14), { duration: 0.45 }); m.openPopup(); } };
+  window.focusDownlineNodeOnMap = c8 => { const m = downlineLeafletMap && c8 && downlineMarkerMap.get(c8); if (m) { downlineLeafletMap.flyTo(m.getLatLng(), Math.max(downlineLeafletMap.getZoom(), 14), { duration:0.45 }); m.openPopup(); } };
   window.closeCustDetailDownlineModal = () => { const m = document.getElementById('dbDownlineModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } currentDownlineParent = null; };
-  window.fitDownlineMapBounds = () => { if (downlineLeafletMap && lastDownlineBounds?.length) try { downlineLeafletMap.fitBounds(lastDownlineBounds, { padding: [45, 45], maxZoom: 16 }); } catch (_) {} };
+  window.fitDownlineMapBounds = () => { if (downlineLeafletMap && lastDownlineBounds?.length) try { downlineLeafletMap.fitBounds(lastDownlineBounds, { padding:[45,45], maxZoom:16 }); } catch (_) {} };
 
   function buildDownlineTreeHtml(row, rc, cov, depth = 0, vis = new Set()) {
     const k = row.__cust8 || extractCust8(row.customer) || String(row.company || ''); if (vis.has(k) || depth > 3) return ''; vis.add(k);
@@ -256,22 +232,22 @@
   async function renderDownlineMap(rootRow, cov) {
     const mc = document.getElementById('dbDlLeafletMap'); if (!mc) return;
     if (!(await ensureLeafletLoaded())) { mc.innerHTML = '<div class="w-full h-full flex items-center justify-center text-rose-600 font-bold text-xs p-4">Gagal memuat peta Leaflet.</div>'; return; }
-    if (!downlineLeafletMap) { downlineLeafletMap = window.L.map('dbDlLeafletMap', { zoomControl: true }).setView([-2.5, 115.5], 8); window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(downlineLeafletMap); downlineMapLayerGroup = window.L.layerGroup().addTo(downlineLeafletMap); }
+    if (!downlineLeafletMap) { downlineLeafletMap = window.L.map('dbDlLeafletMap', { zoomControl:true }).setView([-2.5, 115.5], 8); window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'&copy; OpenStreetMap' }).addTo(downlineLeafletMap); downlineMapLayerGroup = window.L.layerGroup().addTo(downlineLeafletMap); }
     downlineMapLayerGroup.clearLayers(); downlineMarkerMap = new Map(); const bounds = [], rc = parseLatlongCoords(rootRow.latlong);
-    if (rc && cov?.maxDistKm > 0) window.L.circle([rc.lat, rc.lng], { radius: cov.maxDistKm * 1000, color: '#D97706', weight: 0.9, dashArray: '4,6', fillColor: '#FBBF24', fillOpacity: 0.05, interactive: false }).addTo(downlineMapLayerGroup);
+    if (rc && cov?.maxDistKm > 0) window.L.circle([rc.lat, rc.lng], { radius:cov.maxDistKm * 1000, color:'#D97706', weight:0.9, dashArray:'4,6', fillColor:'#FBBF24', fillOpacity:0.05, interactive:false }).addTo(downlineMapLayerGroup);
     const draw = (r, d = 0, vis = new Set()) => {
       const k = r.__cust8 || extractCust8(r.customer) || String(r.company || ''); if (vis.has(k) || d > 3) return; vis.add(k);
       const pc = parseLatlongCoords(r.latlong);
       if (pc) {
         bounds.push([pc.lat, pc.lng]); const st = getCustomerSalesStats(r);
-        const mk = d === 0 ? window.L.marker([pc.lat, pc.lng], { icon: getPrimaryBeaconDivIcon(), zIndexOffset: 1000 }) : window.L.circleMarker([pc.lat, pc.lng], { radius: 3.2, fillColor: '#2563EB', color: '#1E3A8A', weight: 1.1, fillOpacity: 0.9 });
-        mk.addTo(downlineMapLayerGroup).bindPopup(`<div style="font-size:11px;line-height:1.4;"><b>${d === 0 ? '📡 PRIMARY HUB' : '● DOWNLINE NODE'}</b><br/><b>${esc(r.company || '-')}</b> (${esc(r.customer || '-')})<br/>F/V L3M: <b>${formatFreqNum(st.avgFreqL3m)} / ${formatVolNum(st.avgVolL3m)}</b><br/><span style="color:#64748b;font-size:10px;">${esc(r.address || '')}</span></div>`);
+        const mk = d === 0 ? window.L.marker([pc.lat, pc.lng], { icon:getPrimaryBeaconDivIcon(), zIndexOffset:1000 }) : window.L.circleMarker([pc.lat, pc.lng], { radius:3.2, fillColor:'#2563EB', color:'#1E3A8A', weight:1.1, fillOpacity:0.9 });
+        mk.addTo(downlineMapLayerGroup).bindPopup(`<div style="font-size:11px;line-height:1.4;"><b>${d===0?'📡 PRIMARY HUB':'● DOWNLINE NODE'}</b><br/><b>${esc(r.company||'-')}</b> (${esc(r.customer||'-')})<br/>F/V L3M: <b>${formatFreqNum(st.avgFreqL3m)} / ${formatVolNum(st.avgVolL3m)}</b><br/><span style="color:#64748b;font-size:10px;">${esc(r.address||'')}</span></div>`);
         downlineMarkerMap.set(k, mk);
       }
-      getRowDownlines(r).forEach(ch => { const cc = parseLatlongCoords(ch.latlong); if (pc && cc) window.L.polyline(buildCurvedLatLngs(pc, cc, d === 0 ? 0.18 : 0.24, 16), { color: d === 0 ? '#D97706' : '#0284C7', weight: d === 0 ? 0.95 : 0.75, opacity: d === 0 ? 0.65 : 0.55, interactive: false }).addTo(downlineMapLayerGroup); draw(ch, d + 1, new Set(vis)); });
+      getRowDownlines(r).forEach(ch => { const cc = parseLatlongCoords(ch.latlong); if (pc && cc) window.L.polyline(buildCurvedLatLngs(pc, cc, d === 0 ? 0.18 : 0.24, 16), { color:d === 0 ? '#D97706' : '#0284C7', weight:d === 0 ? 0.95 : 0.75, opacity:d === 0 ? 0.65 : 0.55, interactive:false }).addTo(downlineMapLayerGroup); draw(ch, d + 1, new Set(vis)); });
     };
     draw(rootRow, 0, new Set()); lastDownlineBounds = bounds;
-    setTimeout(() => { downlineLeafletMap.invalidateSize(); if (bounds.length) downlineLeafletMap.fitBounds(bounds, { padding: [45, 45], maxZoom: 16 }); }, 120);
+    setTimeout(() => { downlineLeafletMap.invalidateSize(); if (bounds.length) downlineLeafletMap.fitBounds(bounds, { padding:[45,45], maxZoom:16 }); }, 120);
   }
 
   function refreshOpenDownlineModal() {
@@ -301,7 +277,7 @@
   window.openCustDetailImageModal = (url, title = 'Foto Customer', ev = null) => {
     ev?.preventDefault(); ev?.stopPropagation(); const c = cleanImageUrl(url); if (!c) return; ensureInAppMediaModal();
     document.getElementById('dbMediaModalIcon').textContent = '🖼️'; document.getElementById('dbMediaModalTitle').textContent = title;
-    document.getElementById('dbMediaModalBody').innerHTML = `<img src="${esc(c)}" alt="${esc(title)}" class="max-w-full max-h-[70vh] rounded-lg shadow-md object-contain bg-white" onerror="this.parentElement.innerHTML='<div class=\\'p-6 text-center text-rose-600 font-bold text-xs\\'>Foto tidak dapat dimuat.</div>';" />`;
+    document.getElementById('dbMediaModalBody').innerHTML = `<img src="${esc(c)}" alt="${esc(title)}" class="max-w-full max-h-[70vh] rounded-lg shadow-md object-contain bg-white" onerror="this.parentElement.innerHTML='<div class=\\'p-6 text-center text-rose-600 font-bold text-xs\\'>Foto tidak dapat dimuat.</div>';"/>`;
     document.getElementById('dbMediaModalFooter').innerHTML = `<span class="truncate font-mono text-[9.5px] text-slate-400">${esc(c)}</span><button type="button" onclick="window.closeCustDetailMediaModal()" class="px-3 py-1 rounded bg-[#24415E] text-white font-bold text-[10px] cursor-pointer">Tutup</button>`;
     const m = document.getElementById('dbInAppMediaModal'); m.classList.remove('hidden'); m.classList.add('flex');
   };
@@ -321,7 +297,7 @@
     document.querySelectorAll('#customerDatabaseTableBody tr[data-db-active="1"]').forEach(t => { t.removeAttribute('data-db-active'); t.classList.remove('bg-[#DBEAFE]'); });
     ev?.currentTarget?.setAttribute('data-db-active', '1'); ev?.currentTarget?.classList.add('bg-[#DBEAFE]'); activeProfileIdx = idx;
     const company = String(row.company || '-').trim(), pUrl = cleanImageUrl(row.profile), hasMaps = Boolean(buildMapsEmbedUrl(row.latlong)), dl = row.__downlineCount || 0;
-    const av = pUrl ? `<button type="button" data-img-url="${esc(pUrl)}" data-img-title="${esc(company)}" onclick="window.openCustDetailImageModal(this.dataset.imgUrl,this.dataset.imgTitle,event)" class="w-11 h-11 rounded-full overflow-hidden border-2 border-white/80 shrink-0 cursor-pointer"><img src="${esc(pUrl)}" class="w-full h-full object-cover" /></button>` : `<div class="w-11 h-11 rounded-full bg-gradient-to-br from-sky-400 to-blue-700 border-2 border-white/80 flex items-center justify-center text-white font-extrabold text-xs shrink-0">${esc(getInitials(company))}</div>`;
+    const av = pUrl ? `<button type="button" data-img-url="${esc(pUrl)}" data-img-title="${esc(company)}" onclick="window.openCustDetailImageModal(this.dataset.imgUrl,this.dataset.imgTitle,event)" class="w-11 h-11 rounded-full overflow-hidden border-2 border-white/80 shrink-0 cursor-pointer"><img src="${esc(pUrl)}" class="w-full h-full object-cover"/></button>` : `<div class="w-11 h-11 rounded-full bg-gradient-to-br from-sky-400 to-blue-700 border-2 border-white/80 flex items-center justify-center text-white font-extrabold text-xs shrink-0">${esc(getInitials(company))}</div>`;
     const locBtn = hasMaps ? `<button type="button" data-latlong="${esc(row.latlong)}" data-map-title="${esc(company)}" onclick="window.openCustDetailMapModal(this.dataset.latlong,this.dataset.mapTitle,event)" class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-[10px] cursor-pointer">${get3dLocationIconSvg('w-4 h-4','card')}<span>Maps</span></button>` : `<span class="px-2 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-400 text-[10px]">No GPS</span>`;
     card.innerHTML = `<div class="px-3 py-2.5 bg-gradient-to-r from-[#1E3A5F] to-[#2B547E] text-white flex items-center gap-2.5">${av}<div class="min-w-0 flex-1"><div class="font-extrabold text-[11.5px] truncate">${esc(company)}</div><div class="text-[10px] text-sky-100 font-mono">${esc(row.customer || '-')} • ${esc(row.otp_status || '-')}</div></div><button type="button" onclick="window.closeCustDetailProfileCard()" class="w-5 h-5 rounded-full bg-white/15 hover:bg-rose-500 text-white text-[10px] cursor-pointer">✕</button></div>
       <div class="p-3 space-y-2 text-[10.5px]">
@@ -336,7 +312,7 @@
     card.style.top = `${Math.min(Math.max(12, (ev?.clientY || window.innerHeight / 2) + 10), Math.max(12, window.innerHeight - ch - 12))}px`;
   };
 
-  const buildMultiFilterHtml = (id, ph) => `<div class="relative w-full" data-ms-wrap="${id}"><button type="button" id="${id}_btn" onclick="window.toggleCustDetailMultiDropdown('${id}',event)" class="w-full px-1.5 py-0.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-xs text-slate-700 text-left flex items-center justify-between gap-1 cursor-pointer"><span id="${id}_label" class="truncate text-[10.5px]">ALL</span><span class="text-[9px] text-slate-400">▼</span></button><div id="${id}_panel" class="hidden absolute left-0 right-0 top-full mt-0.5 z-40 bg-white border border-slate-300 rounded-xs shadow-lg min-w-[200px]"><div class="p-1.5 border-b border-slate-200 bg-slate-50"><input type="text" id="${id}_search" oninput="window.renderCustDetailMultiOptions('${id}')" placeholder="${esc(ph)}" class="w-full px-2 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px]" /><div class="flex justify-between mt-1 px-0.5 text-[9.5px] font-bold"><button type="button" onclick="window.setAllCustDetailMultiOptions('${id}',true)" class="text-blue-600 cursor-pointer">Pilih Semua</button><button type="button" onclick="window.setAllCustDetailMultiOptions('${id}',false)" class="text-rose-600 cursor-pointer">Reset (ALL)</button></div></div><div id="${id}_list" class="max-h-48 overflow-y-auto py-1 text-[10px] divide-y divide-slate-100"></div></div></div>`;
+  const buildMultiFilterHtml = (id, ph) => `<div class="relative w-full" data-ms-wrap="${id}"><button type="button" id="${id}_btn" onclick="window.toggleCustDetailMultiDropdown('${id}',event)" class="w-full px-1.5 py-0.5 bg-white hover:bg-slate-50 border border-slate-300 rounded-xs text-slate-700 text-left flex items-center justify-between gap-1 cursor-pointer"><span id="${id}_label" class="truncate text-[10.5px]">ALL</span><span class="text-[9px] text-slate-400">▼</span></button><div id="${id}_panel" class="hidden absolute left-0 right-0 top-full mt-0.5 z-40 bg-white border border-slate-300 rounded-xs shadow-lg min-w-[200px]"><div class="p-1.5 border-b border-slate-200 bg-slate-50"><input type="text" id="${id}_search" oninput="window.renderCustDetailMultiOptions('${id}')" placeholder="${esc(ph)}" class="w-full px-2 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px]"/><div class="flex justify-between mt-1 px-0.5 text-[9.5px] font-bold"><button type="button" onclick="window.setAllCustDetailMultiOptions('${id}',true)" class="text-blue-600 cursor-pointer">Pilih Semua</button><button type="button" onclick="window.setAllCustDetailMultiOptions('${id}',false)" class="text-rose-600 cursor-pointer">Reset (ALL)</button></div></div><div id="${id}_list" class="max-h-48 overflow-y-auto py-1 text-[10px] divide-y divide-slate-100"></div></div></div>`;
   const closeAllMultiDropdowns = (ex = '') => MULTI_FILTER_IDS.forEach(id => { if (id !== ex) document.getElementById(`${id}_panel`)?.classList.add('hidden'); });
   const updateMultiFilterLabel = id => { const el = document.getElementById(`${id}_label`); if (!el) return; const sel = multiFilterSelected[id]; if (!sel?.size) { el.textContent = 'ALL'; el.className = 'truncate text-[10.5px] text-slate-700'; } else if (sel.size === 1) { const k = [...sel][0], f = (multiFilterOptions[id] || []).find(o => o.key === k); el.textContent = f ? f.label : k; el.className = 'truncate text-[10.5px] font-bold text-blue-700'; } else { el.textContent = `${sel.size} dipilih`; el.className = 'truncate text-[10.5px] font-bold text-blue-700'; } };
   window.toggleCustDetailMultiDropdown = (id, ev) => { ev?.stopPropagation(); const p = document.getElementById(`${id}_panel`); if (!p) return; const open = p.classList.contains('hidden'); closeAllMultiDropdowns(id); window.closeCustDetailProfileCard(); p.classList.toggle('hidden', !open); if (open) { window.renderCustDetailMultiOptions(id); setTimeout(() => document.getElementById(`${id}_search`)?.focus(), 30); } };
@@ -344,7 +320,7 @@
     const le = document.getElementById(`${id}_list`); if (!le) return; const q = (document.getElementById(`${id}_search`)?.value || '').trim().toUpperCase(), sel = multiFilterSelected[id];
     const fil = (multiFilterOptions[id] || []).filter(o => !q || o.label.toUpperCase().includes(q) || o.key.includes(q));
     if (!fil.length) { le.innerHTML = '<div class="px-2.5 py-2 text-center text-slate-400">Tidak ditemukan</div>'; return; }
-    le.innerHTML = fil.slice(0, MAX_VISIBLE_OPTIONS).map(o => `<label class="flex items-center gap-2 px-2 py-1 hover:bg-sky-50 cursor-pointer"><input type="checkbox" ${sel.has(o.key)?'checked':''} data-ms-id="${esc(id)}" data-ms-key="${esc(o.key)}" onchange="window.toggleCustDetailMultiItem(this.dataset.msId,this.dataset.msKey,this.checked)" class="w-3 h-3" /><span class="truncate">${esc(o.label)}</span></label>`).join('') + (fil.length > MAX_VISIBLE_OPTIONS ? `<div class="px-2 py-1 text-center text-[9.5px] text-slate-500 bg-slate-50">${MAX_VISIBLE_OPTIONS}/${fil.length} item</div>` : '');
+    le.innerHTML = fil.slice(0, MAX_VISIBLE_OPTIONS).map(o => `<label class="flex items-center gap-2 px-2 py-1 hover:bg-sky-50 cursor-pointer"><input type="checkbox" ${sel.has(o.key)?'checked':''} data-ms-id="${esc(id)}" data-ms-key="${esc(o.key)}" onchange="window.toggleCustDetailMultiItem(this.dataset.msId,this.dataset.msKey,this.checked)" class="w-3 h-3"/><span class="truncate">${esc(o.label)}</span></label>`).join('') + (fil.length > MAX_VISIBLE_OPTIONS ? `<div class="px-2 py-1 text-center text-[9.5px] text-slate-500 bg-slate-50">${MAX_VISIBLE_OPTIONS}/${fil.length} item</div>` : '');
   };
   window.toggleCustDetailMultiItem = (id, k, c) => { const s = multiFilterSelected[id]; if (s) { c ? s.add(k) : s.delete(k); updateMultiFilterLabel(id); window.filterCustomerDatabase(true); } };
   window.setAllCustDetailMultiOptions = (id, all) => { const s = multiFilterSelected[id]; if (!s) return; if (!all) s.clear(); else { const q = (document.getElementById(`${id}_search`)?.value || '').trim().toUpperCase(); (multiFilterOptions[id] || []).forEach(o => { if (!q || o.label.toUpperCase().includes(q) || o.key.includes(q)) s.add(o.key); }); } updateMultiFilterLabel(id); window.renderCustDetailMultiOptions(id); window.filterCustomerDatabase(true); };
@@ -353,7 +329,7 @@
 
   function ensurePwdConfirmModal() {
     if (document.getElementById('dbAuthPwdModal')) return;
-    document.body.insertAdjacentHTML('beforeend', `<div id="dbAuthPwdModal" class="hidden fixed inset-0 z-[100030] bg-slate-950/65 items-center justify-center p-4 font-sans"><div class="w-full max-w-xs rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800"><div class="px-4 py-2.5 bg-[#24415E] text-white flex justify-between"><span class="font-extrabold text-xs" id="dbAuthPwdTitle">🔒 Konfirmasi Password</span><button type="button" onclick="window.closeCustDetailPwdModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-[10px] cursor-pointer">✕</button></div><form onsubmit="window.submitCustDetailPwdModal(event)" class="p-4 space-y-2.5 text-xs"><p id="dbAuthPwdDesc" class="text-[11px] text-slate-600">Masukkan password otorisasi.</p><input type="password" id="dbAuthPwdInput" placeholder="Masukkan password..." autocomplete="off" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono text-[11.5px]" /><div id="dbAuthPwdError" class="hidden text-[10px] font-bold text-rose-600">Password salah!</div><div class="pt-1.5 flex justify-end gap-2"><button type="button" onclick="window.closeCustDetailPwdModal()" class="px-3 py-1 rounded border bg-slate-100 text-[10.5px] font-bold cursor-pointer">Cancel</button><button type="submit" class="px-3.5 py-1 rounded bg-blue-600 text-white text-[10.5px] font-extrabold cursor-pointer">Confirm</button></div></form></div></div>`);
+    document.body.insertAdjacentHTML('beforeend', `<div id="dbAuthPwdModal" class="hidden fixed inset-0 z-[100030] bg-slate-950/65 items-center justify-center p-4 font-sans"><div class="w-full max-w-xs rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800"><div class="px-4 py-2.5 bg-[#24415E] text-white flex justify-between"><span class="font-extrabold text-xs" id="dbAuthPwdTitle">🔒 Konfirmasi Password</span><button type="button" onclick="window.closeCustDetailPwdModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-[10px] cursor-pointer">✕</button></div><form onsubmit="window.submitCustDetailPwdModal(event)" class="p-4 space-y-2.5 text-xs"><p id="dbAuthPwdDesc" class="text-[11px] text-slate-600">Masukkan password otorisasi.</p><input type="password" id="dbAuthPwdInput" placeholder="Masukkan password..." autocomplete="off" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono text-[11.5px]"/><div id="dbAuthPwdError" class="hidden text-[10px] font-bold text-rose-600">Password salah!</div><div class="pt-1.5 flex justify-end gap-2"><button type="button" onclick="window.closeCustDetailPwdModal()" class="px-3 py-1 rounded border bg-slate-100 text-[10.5px] font-bold cursor-pointer">Cancel</button><button type="submit" class="px-3.5 py-1 rounded bg-blue-600 text-white text-[10.5px] font-extrabold cursor-pointer">Confirm</button></div></form></div></div>`);
   }
   function requestActionPassword(t, d, cb) { ensurePwdConfirmModal(); pwdModalCallback = cb; document.getElementById('dbAuthPwdTitle').textContent = t; document.getElementById('dbAuthPwdDesc').textContent = d; const inp = document.getElementById('dbAuthPwdInput'); inp.value = ''; document.getElementById('dbAuthPwdError').classList.add('hidden'); const m = document.getElementById('dbAuthPwdModal'); m.classList.remove('hidden'); m.classList.add('flex'); setTimeout(() => inp.focus(), 50); }
   window.closeCustDetailPwdModal = () => { pwdModalCallback = null; const m = document.getElementById('dbAuthPwdModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
@@ -365,7 +341,7 @@
   window.getDbCellValue = (o, col, cIdx) => { if (!o) return ''; const k = HEADER_TO_KEY[col]; if (k && o[k] != null) return String(o[k]); if (o[col] != null) return String(o[col]); return (Array.isArray(o.rawRow) && cIdx >= 0 && o.rawRow[cIdx] != null) ? String(o.rawRow[cIdx]) : ''; };
   window.populateDbSelect = (id, vals) => {
     const isU = /REGION/i.test(id), um = new Map(); (vals || []).forEach(v => { const c = String(v || '').trim(); if (c && c !== '-' && c !== '0') { const k = c.toUpperCase(); if (!um.has(k)) um.set(k, isU ? k : c); } });
-    const entries = [...um.entries()].sort((a, b) => a[1].localeCompare(b[1], 'id', { sensitivity: 'base' })).map(([key, label]) => ({ key, label }));
+    const entries = [...um.entries()].sort((a, b) => a[1].localeCompare(b[1], 'id', { sensitivity:'base' })).map(([key, label]) => ({ key, label }));
     if (multiFilterOptions[id] !== undefined) { multiFilterOptions[id] = entries; const vk = new Set(entries.map(e => e.key)); [...multiFilterSelected[id]].forEach(k => { if (!vk.has(k)) multiFilterSelected[id].delete(k); }); updateMultiFilterLabel(id); if (!document.getElementById(`${id}_panel`)?.classList.contains('hidden')) window.renderCustDetailMultiOptions(id); return; }
     const sel = document.getElementById(id); if (!sel) return; const cur = (sel.value || 'ALL').toUpperCase(); sel.innerHTML = '<option value="ALL">ALL</option>' + entries.map(e => `<option value="${esc(e.key)}">${esc(e.label)}</option>`).join(''); if (entries.some(e => e.key === cur)) sel.value = cur;
   };
@@ -378,7 +354,7 @@
         <span class="text-[11px] font-extrabold text-[#2B547E]">🗄️ Customer Detail Inquiry (qmaps-server)</span>
         <div class="flex items-center gap-1.5 flex-wrap">
           <button type="button" id="dbInquiryBtn" onclick="runCustomerDatabaseInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><span id="dbInquiryLabel">Inquiry</span></button>
-          <input type="file" id="dbUploadExcelInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleCustDetailExcelUpload(this)" />
+          <input type="file" id="dbUploadExcelInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleCustDetailExcelUpload(this)"/>
           <button type="button" id="dbUploadBtn" onclick="window.triggerCustDetailUploadWithAuth()" class="px-2.5 py-1 bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Upload</button>
           <button type="button" onclick="exportCustomerDatabaseCsv()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Excel</button>
           <button type="button" onclick="switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button>
@@ -424,7 +400,7 @@
     window.closeCustDetailProfileCard(); const row = dbFilteredRows[idx]; if (!row) return; ensureCustEditModal(); editingRowRef = row; editingOriginalData = {};
     document.getElementById('dbEditModalTitle').textContent = `✏️ Edit Customer — ${row.customer || ''} (${row.company || ''})`;
     const w = document.getElementById('dbEditFieldsWrap');
-    w.innerHTML = CUST_DETAIL_HEADERS.map((h, i) => { const k = HEADER_TO_KEY[h], v = window.getDbCellValue(row, h, i); editingOriginalData[k] = String(v).trim(); return `<div class="${['ADDRESS','RTW'].includes(normHeader(h)) ? 'sm:col-span-2' : ''}"><label class="block text-[10px] font-bold text-slate-600 mb-0.5">${esc(h)}</label><input type="text" data-edit-key="${esc(k)}" value="${esc(v)}" class="w-full px-2 py-1 rounded border border-slate-300 text-[10.5px]" /></div>`; }).join('');
+    w.innerHTML = CUST_DETAIL_HEADERS.map((h, i) => { const k = HEADER_TO_KEY[h], v = window.getDbCellValue(row, h, i); editingOriginalData[k] = String(v).trim(); return `<div class="${['ADDRESS','RTW'].includes(normHeader(h)) ? 'sm:col-span-2' : ''}"><label class="block text-[10px] font-bold text-slate-600 mb-0.5">${esc(h)}</label><input type="text" data-edit-key="${esc(k)}" value="${esc(v)}" class="w-full px-2 py-1 rounded border border-slate-300 text-[10.5px]"/></div>`; }).join('');
     w.querySelectorAll('[data-edit-key]').forEach(el => el.addEventListener('input', () => setEditSaveState([...document.querySelectorAll('#dbEditForm [data-edit-key]')].some(x => String(x.value).trim() !== String(editingOriginalData[x.getAttribute('data-edit-key')] || '').trim()))));
     setEditLoading(false); setEditSaveState(false); const m = document.getElementById('dbEditModal'); m.classList.remove('hidden'); m.classList.add('flex');
   };
@@ -436,7 +412,7 @@
       const payload = {}; document.querySelectorAll('#dbEditForm [data-edit-key]').forEach(el => { payload[el.getAttribute('data-edit-key')] = String(el.value || '').trim(); });
       setEditLoading(true, 'Menyimpan ke qmaps-server...', 45);
       try {
-        const resp = await fetch(`${API_URL}/${encodeURIComponent(editingRowRef.id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SYNC_TOKEN}` }, body: JSON.stringify(payload) });
+        const resp = await fetch(`${API_URL}/${encodeURIComponent(editingRowRef.id)}`, { method:'PUT', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${SYNC_TOKEN}` }, body:JSON.stringify(payload) });
         const res = await resp.json().catch(() => ({})); if (!resp.ok || res.success === false) throw new Error(res.message || `HTTP ${resp.status}`);
         Object.assign(editingRowRef, payload); buildDownlineReverseIndex(); applyMetricsToAllRows(); window.refreshDbFilterDropdowns(); window.filterCustomerDatabase(false);
         setEditLoading(true, 'Berhasil disimpan!', 100); await new Promise(r => setTimeout(r, 200)); window.closeCustDetailEditModal();
@@ -472,7 +448,7 @@
   window.runCustomerDatabaseInquiry = async () => {
     window.closeCustDetailProfileCard(); toggleEmptyState(false); setDbInquiryState(true); updateDbLoadingProgress(0, DB_BATCH_LIMIT, 'Menghubungi qmaps-server...');
     try {
-      const r = await fetch(`${API_URL}?_t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const r = await fetch(`${API_URL}?_t=${Date.now()}`, { cache:'no-store' }); if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json(); if (!j || j.success === false) throw new Error(j?.message || 'Gagal memuat data.');
       dbAllRows = Array.isArray(j.rows) ? j.rows : []; buildDownlineReverseIndex(); applyMetricsToAllRows(); window.refreshDbFilterDropdowns();
       dbHasQueried = true; dbVisibleLimit = DB_BATCH_LIMIT; window.filterCustomerDatabase(true);
@@ -488,10 +464,10 @@
     const file = inputEl?.files?.[0]; if (!file) return; inputEl.value = ''; toggleEmptyState(false); setDbInquiryState(true); updateDbLoadingProgress(0, 100, `Membaca ${file.name}...`);
     try {
       if (!(await ensureXlsxLoaded())) throw new Error('Library XLSX belum tersedia.');
-      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }), rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
+      const wb = XLSX.read(await file.arrayBuffer(), { type:'array' }), rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'', raw:false });
       if (!rawRows.length) throw new Error('File Excel kosong.');
       for (let i = 0; i < rawRows.length; i += 500) {
-        const chunk = rawRows.slice(i, i + 500), resp = await fetch(SYNC_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SYNC_TOKEN}` }, body: JSON.stringify({ replace_all: i === 0, rows: chunk }) });
+        const chunk = rawRows.slice(i, i + 500), resp = await fetch(SYNC_URL, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${SYNC_TOKEN}` }, body:JSON.stringify({ replace_all:i === 0, rows:chunk }) });
         const res = await resp.json().catch(() => ({})); if (!resp.ok || res.success === false) throw new Error(res.message || `HTTP ${resp.status}`);
         updateDbLoadingProgress(i + chunk.length, rawRows.length, 'Mengunggah ke qmaps-server...');
       }

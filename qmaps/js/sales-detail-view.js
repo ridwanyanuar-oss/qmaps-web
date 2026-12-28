@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS: SALES DETAIL VIEW (qmaps-server + R2 DIRECT + LIMIT 5000 + RETRY 3x)
+// QMAPS: SALES DETAIL VIEW (qmaps-server + R2 DIRECT + 7-DAY CHUNK + RETRY 3x)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
@@ -30,7 +30,7 @@
     return new Promise(res => {
       const ex = document.querySelector('script[data-module="analytical-assistant"]');
       if (ex) { ex.addEventListener('load', () => res(true), { once: true }); ex.addEventListener('error', () => res(false), { once: true }); return; }
-      const s = document.createElement('script'); s.src = `js/analytical-assistant.js?v=202612281748${Date.now()}`; s.dataset.module = 'analytical-assistant';
+      const s = document.createElement('script'); s.src = `js/analytical-assistant.js?v=202612281718${Date.now()}`; s.dataset.module = 'analytical-assistant';
       s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
@@ -359,34 +359,48 @@
     return { ok: true, rows };
   }
 
+  async function fetchRangeChunkFromD1(dateFrom, dateTo, expMo) {
+    const rows = [], limit = 5000; let offset = 0, total = null;
+    while (true) {
+      let res = null, lastErr = '';
+      for (let a = 0; a < 3; a++) {
+        try {
+          res = await fetch(`${SALES_API_URL}?date_from=${encodeURIComponent(dateFrom)}&date_to=${encodeURIComponent(dateTo)}&limit=${limit}&offset=${offset}${offset === 0 ? '&include_total=1' : ''}&_t=${Date.now()}`, { cache: 'no-store' });
+          if (res.ok) break; lastErr = `HTTP ${res.status}`;
+        } catch (e) { lastErr = e.message || 'Network error'; }
+        await new Promise(r => setTimeout(r, 400 * (a + 1)));
+      }
+      if (!res || !res.ok) throw new Error(`Gagal memuat ${dateFrom} s/d ${dateTo} (offset ${offset}): ${lastErr}`);
+      const j = await res.json(), arr = Array.isArray(j.rows) ? j.rows : [];
+      if (offset === 0 && j.total != null) total = Number(j.total);
+      for (let i = 0; i < arr.length; i++) { const n = normalizeRow(arr[i], RAW_HEADERS_12, expMo); if (n) rows.push(n); }
+      offset += arr.length;
+      if (arr.length < limit || (total !== null && offset >= total)) break;
+    }
+    return rows;
+  }
+
   async function fetchSingleMonthFromD1(mk, force = false) {
     if (!force && srState.monthCache[mk]?.length) return srState.monthCache[mk];
     if (!force && __monthInflight[mk]) return __monthInflight[mk];
     const job = (async () => {
-      const expMo = +(mk.split('-')[1] || 0), curYm = getCurrentYmWitaClient(), rows = [];
-      let isComplete = false;
+      const [yy, mm] = mk.split('-').map(Number), expMo = mm || 0, curYm = getCurrentYmWitaClient(), rows = [];
       try {
         if (mk < curYm) { const r2 = await fetchSingleMonthFromR2(mk, expMo); if (r2.ok && r2.rows.length) { srState.monthCache[mk] = r2.rows; return r2.rows; } }
-        const limit = 5000; let offset = 0, total = null, failedMidway = false;
-        while (true) {
-          let res = null;
-          for (let a = 0; a < 3; a++) {
-            try { res = await fetch(`${SALES_API_URL}?months=${encodeURIComponent(mk)}&limit=${limit}&offset=${offset}${offset === 0 ? '&include_total=1' : ''}&_t=${Date.now()}`, { cache: 'no-store' }); if (res.ok) break; } catch (_) {}
-            await new Promise(r => setTimeout(r, 400 * (a + 1)));
-          }
-          if (!res || !res.ok) { failedMidway = true; console.warn(`[SalesDetail] Gagal fetch ${mk} offset=${offset}`); break; }
-          const j = await res.json(), arr = Array.isArray(j.rows) ? j.rows : [];
-          if (offset === 0 && j.total != null) total = Number(j.total);
-          for (let i = 0; i < arr.length; i++) { const n = normalizeRow(arr[i], RAW_HEADERS_12, expMo); if (n) rows.push(n); }
-          offset += arr.length;
-          if (arr.length < limit || (total !== null && offset >= total)) break;
+        const lastDay = new Date(yy, mm, 0).getDate();
+        for (let d = 1; d <= lastDay; d += 7) {
+          const dEnd = Math.min(d + 6, lastDay);
+          const part = await fetchRangeChunkFromD1(`${mk}-${String(d).padStart(2, '0')}`, `${mk}-${String(dEnd).padStart(2, '0')}`, expMo);
+          rows.push(...part);
         }
-        isComplete = !failedMidway && (total === null || offset >= total);
-        if (!rows.length && !failedMidway && mk >= curYm) { const r2 = await fetchSingleMonthFromR2(mk, expMo); if (r2.ok && r2.rows.length) { rows.push(...r2.rows); isComplete = true; } }
-      } catch (e) { isComplete = false; console.warn(`[SalesDetail] Gagal memuat bulan ${mk}:`, e); }
-      if (isComplete && rows.length) srState.monthCache[mk] = rows;
-      else { delete srState.monthCache[mk]; if (!isComplete && rows.length && typeof showToast === 'function') showToast(`Data bulan ${mk} belum lengkap (${rows.length.toLocaleString('id-ID')} baris). Klik Inquiry lagi.`, 'warning'); }
-      return rows;
+        if (!rows.length && mk >= curYm) { const r2 = await fetchSingleMonthFromR2(mk, expMo); if (r2.ok && r2.rows.length) rows.push(...r2.rows); }
+        if (rows.length) srState.monthCache[mk] = rows; else delete srState.monthCache[mk];
+        return rows;
+      } catch (e) {
+        delete srState.monthCache[mk]; console.error(`[SalesDetail] Gagal memuat bulan ${mk}:`, e);
+        if (typeof showToast === 'function') showToast(e.message, 'error');
+        return rows;
+      }
     })();
     __monthInflight[mk] = job; try { return await job; } finally { delete __monthInflight[mk]; }
   }

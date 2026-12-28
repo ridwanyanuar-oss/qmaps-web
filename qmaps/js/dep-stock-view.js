@@ -59,10 +59,11 @@
 
   async function saveMutationPlansToCloudflare(replacePcOnly = null) {
     const activeBrandKeys = new Set((dsState.rawRecords || []).map(r => normalizeBrandKey(r['Brand'])));
+    // Simpan seluruh tahun PC (2026 & 2027) untuk brand yang tampil/aktif; mode replace penuh di Cloudflare
     const rowsToSave = (dsState.mutationPlans || [])
       .filter(p => activeBrandKeys.size === 0 || activeBrandKeys.has(normalizeBrandKey(p.brand)))
       .map(p => ({
-        pc: String(p.pc || dsState.sumPc || '2026'),
+        pc: String(p.pc || '2026'),
         brand: p.brand,
         from_wh: p.fromWh,
         to_wh: p.toWh,
@@ -186,13 +187,13 @@
   const formatMutationPlainText = r => {
     const parts = [];
     (r._mutationEntries || []).forEach(e => parts.push(`${e.dir === 'OUT' ? '-' : '+'}${e.bio.toFixed(2).replace('.', ',')} Bio ${e.dir === 'OUT' ? 'to' : 'from'} ${e.targetWh}`));
-    (r._manualPlans || []).forEach(e => parts.push(`[PLAN] ${e.dir === 'OUT' ? '-' : '+'}${e.bio.toFixed(2).replace('.', ',')} Bio ${e.dir === 'OUT' ? 'to' : 'from'} ${e.targetWh}`));
+    (r._manualPlans || []).forEach(e => parts.push(`[PLAN PC${e.pc || ''}] ${e.dir === 'OUT' ? '-' : '+'}${e.bio.toFixed(2).replace('.', ',')} Bio ${e.dir === 'OUT' ? 'to' : 'from'} ${e.targetWh}`));
     return isExcludedKaWarehouse(r['Wh']) || !parts.length ? '-' : parts.join(' | ');
   };
   const formatMutationBadgeHtml = r => {
     if (isExcludedKaWarehouse(r['Wh'])) return '<span class="text-slate-400 text-[9px]">-</span>';
     const autoH = (r._mutationEntries || []).map(e => e.dir === 'OUT' ? `<div class="text-[8.5px] leading-tight font-extrabold text-amber-800">-${e.bio.toFixed(2).replace('.', ',')} Bio to <span class="underline">${esc(e.targetWh)}</span></div>` : `<div class="text-[8.5px] leading-tight font-extrabold text-emerald-700">+${e.bio.toFixed(2).replace('.', ',')} Bio from <span class="underline">${esc(e.targetWh)}</span></div>`).join('');
-    const manH = (r._manualPlans || []).map(e => `<div class="text-[8px] leading-tight font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded-xs px-1 mt-0.5">[PLAN] ${e.dir === 'OUT' ? '-' : '+'}${e.bio.toFixed(2).replace('.', ',')} Bio ${e.dir === 'OUT' ? '→' : '←'} ${esc(e.targetWh)}</div>`).join('');
+    const manH = (r._manualPlans || []).map(e => `<div class="text-[8px] leading-tight font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded-xs px-1 mt-0.5">[PC${esc(e.pc || '')}] ${e.dir === 'OUT' ? '-' : '+'}${e.bio.toFixed(2).replace('.', ',')} Bio ${e.dir === 'OUT' ? '→' : '←'} ${esc(e.targetWh)}</div>`).join('');
     return (autoH || manH) ? (autoH + manH) : '<span class="text-slate-400 text-[9px]">-</span>';
   };
   const formatCellDisplay = (col, r) => col.type === 'cover' ? formatCoverBadgeHtml(r) : col.type === 'mutation' ? formatMutationBadgeHtml(r) : col.type === 'vpill' ? formatVirtualPillHtml(r[col.key], col.pill) : col.type === 'date' ? formatDateDisplay(r[col.key]) : col.type === 'int' ? fmtNum(r[col.key]) : col.type === 'bio' ? fmtBio(r[col.key]) : (r[col.key] !== undefined && r[col.key] !== null && r[col.key] !== '' ? esc(String(r[col.key])) : '-');
@@ -200,6 +201,9 @@
   function computeStockIntelligence(allRows, filteredRows) {
     const vAll = (allRows?.length ? allRows : filteredRows).filter(r => !isExcludedKaWarehouse(r['Wh'])), vFil = (filteredRows || []).filter(r => !isExcludedKaWarehouse(r['Wh']));
     const byBrand = {}, mutations = [], rowMut = {}, rowMan = {};
+    const selPc = dsState.multiFilters.pc, filterPc26 = selPc.has('2026') && !selPc.has('2027'), filterPc27 = selPc.has('2027') && !selPc.has('2026');
+    const activePcFilter = filterPc26 ? '2026' : (filterPc27 ? '2027' : 'ALL');
+
     vAll.forEach(r => { const bk = normalizeBrandKey(r['Brand']); (byBrand[bk] || (byBrand[bk] = [])).push(r); });
     const pushMut = (w, b, e) => { const k = `${normalizeWhKey(w)}||${normalizeBrandKey(b)}`; (rowMut[k] || (rowMut[k] = [])).push(e); };
     const pushMan = (w, b, e) => { const k = `${normalizeWhKey(w)}||${normalizeBrandKey(b)}`; (rowMan[k] || (rowMan[k] = [])).push(e); };
@@ -219,10 +223,12 @@
         }
       });
     });
+    // Sembunyikan plan tahun pita cukai lain saat terfilter satu tahun PC, tapi tetap tersimpan di dsState.mutationPlans
     (dsState.mutationPlans || []).forEach(p => {
+      if (activePcFilter !== 'ALL' && p.pc && p.pc !== activePcFilter) return;
       const bio = Number(p.bio) || 0; if (!p.brand || !p.fromWh || !p.toWh || bio <= 0) return;
-      pushMan(p.fromWh, p.brand, { dir:'OUT', bio, targetWh:p.toWh });
-      pushMan(p.toWh, p.brand, { dir:'IN', bio, targetWh:p.fromWh });
+      pushMan(p.fromWh, p.brand, { dir:'OUT', bio, targetWh:p.toWh, pc:p.pc });
+      pushMan(p.toWh, p.brand, { dir:'IN', bio, targetWh:p.fromWh, pc:p.pc });
     });
     mutations.sort((a, b) => b.urgencyScore - a.urgencyScore);
     [allRows, filteredRows].forEach(arr => Array.isArray(arr) && arr.forEach(r => {
@@ -345,13 +351,27 @@
           <button type="button" onclick="closeDsInlineMutPopup()" style="background:rgba(255,255,255,.18);border:none;color:#fff;width:22px;height:22px;border-radius:4px;cursor:pointer;font-weight:700;">✕</button>
         </div>
         <div style="padding:12px;display:flex;flex-direction:column;gap:8px;font-size:11px;color:#1e293b;">
-          <div id="dsImpBrandLbl" style="font-weight:800;color:#0B2545;font-size:11.5px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;">
+            <span id="dsImpBrandLbl" style="font-weight:800;color:#0B2545;font-size:11.5px;"></span>
+            <select id="dsImpPcSel" onchange="onDsImpPcChange()" style="display:none;padding:2px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:800;font-size:10px;color:#0B2545;background:#f8fafc;cursor:pointer;">
+              <option value="2026">PC 2026</option>
+              <option value="2027">PC 2027</option>
+            </select>
+          </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">From Wh (Asal)
-              <select id="dsImpFromWh" onchange="onDsImpFromChange()" style="padding:4px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:700;color:#0f172a;background:#fff;"></select>
+              <select id="dsImpFromWh" onchange="onDsImpFromChange()" style="padding:4px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:700;color:#0f172a;background:#fff;cursor:pointer;">
+                <option value="BJM">Banjarmasin_WH</option>
+                <option value="BTL">Batulicin_WH</option>
+                <option value="HLS">Hulu Sungai_WH</option>
+              </select>
             </label>
             <label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">To Wh (Tujuan)
-              <input id="dsImpToWh" type="text" readonly style="padding:4px 6px;border:1px solid #cbd5e1;border-radius:4px;font-weight:700;color:#334155;background:#f1f5f9;"/>
+              <select id="dsImpToWh" onchange="onDsImpToChange()" style="padding:4px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:700;color:#0f172a;background:#fff;cursor:pointer;">
+                <option value="BJM">Banjarmasin_WH</option>
+                <option value="BTL">Batulicin_WH</option>
+                <option value="HLS">Hulu Sungai_WH</option>
+              </select>
             </label>
           </div>
           <label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">
@@ -370,6 +390,19 @@
         </div>
       </div>
     </div>`);
+  }
+
+  function getWhStockForBrandAndPc(bk, pc, unit) {
+    const isPack = unit === 'PACK';
+    const stk = { BJM:0, BTL:0, HLS:0 };
+    (dsState.allAccessibleEnriched.length ? dsState.allAccessibleEnriched : dsState.rawRecords).forEach(r => {
+      if (normalizeBrandKey(r['Brand']) !== bk) return;
+      const wb = whBucket(r['Wh']); if (!wb || wb === 'KA') return;
+      const v = pc === '2026' ? (isPack ? (+r['Stock Pack PC 2026'] || 0) : (+r['Bio PC 2026'] || 0))
+        : (isPack ? (+r['Stock Pack PC 2027'] || 0) : (+r['Bio PC 2027'] || 0));
+      stk[wb] += v;
+    });
+    return stk;
   }
 
   function buildBrandMatrixData() {
@@ -398,6 +431,7 @@
       if (wb !== 'KA') g.rate[wb] = getRate(normalizeWhKey(r['Wh']), g.bk);
       if (r._packPerBioRatio > 0) g.ratio = r._packPerBioRatio;
     });
+    // Data mutasi beda tahun pita cukai tetap tersimpan; saat terfilter satu tahun PC, tahun lain otomatis hidden
     (dsState.mutationPlans || []).forEach(p => {
       if (pc !== 'ALL' && p.pc && p.pc !== pc) return;
       const bk = normalizeBrandKey(p.brand); if (!map[bk]) return;
@@ -537,65 +571,91 @@
       </table>`;
   }
 
-  // Inline Popup Actions (Default From Wh = BJM / Banjarmasin_WH)
+  // Inline Popup Actions (From & To dropdown Nama WH saja, default From = BJM / Banjarmasin_WH)
+  function syncPopupFieldsForTarget() {
+    const ctx = dsState.activePopupCtx; if (!ctx) return;
+    const pcVal = ctx.pc, isPack = ctx.unit === 'PACK';
+    const ex = dsState.mutationPlans.find(p => normalizeBrandKey(p.brand) === ctx.bk && p.pc === pcVal && whBucket(p.toWh) === ctx.toCode);
+    ctx.hasExisting = Boolean(ex);
+    ctx.stk = getWhStockForBrandAndPc(ctx.bk, pcVal, ctx.unit);
+
+    const fromCandidates = WH_BUCKETS.filter(w => w !== ctx.toCode);
+    const defFrom = ex ? whBucket(ex.fromWh) : (fromCandidates.includes('BJM') ? 'BJM' : fromCandidates[0]);
+
+    document.getElementById('dsImpTitle').textContent = `${ex ? 'Edit' : '+ Add'} Mutasi Stock (PC ${pcVal})`;
+    document.getElementById('dsImpFromWh').value = defFrom;
+    document.getElementById('dsImpToWh').value = ctx.toCode;
+    document.getElementById('dsImpQty').step = isPack ? '1' : '0.01';
+    document.getElementById('dsImpQty').value = ex ? (isPack ? Math.round(ex.pack || ex.bio * ctx.ratio) : Number(ex.bio).toFixed(2)) : '';
+    document.getElementById('dsImpDelBtn').style.display = ex ? 'inline-block' : 'none';
+    window.onDsImpFromChange();
+  }
+
   window.openDsInlineMutPopup = (brand, toCode) => {
     ensureInlineMutationPopup();
     const { rows, pc, unit } = buildBrandMatrixData(), isPack = unit === 'PACK';
     const row = rows.find(x => normalizeBrandKey(x.brand) === normalizeBrandKey(brand)); if (!row) return;
-    const fromCandidates = WH_BUCKETS.filter(w => w !== toCode);
-    const ex = dsState.mutationPlans.find(p => normalizeBrandKey(p.brand) === row.bk && (p.pc === pc || pc === 'ALL') && whBucket(p.toWh) === toCode);
-    const defFrom = ex
-      ? whBucket(ex.fromWh)
-      : (fromCandidates.includes('BJM')
-          ? 'BJM'
-          : (fromCandidates.sort((a, b) => row.stk[b] - row.stk[a])[0] || 'BTL'));
-    dsState.activePopupCtx = { brand:row.brand, bk:row.bk, toCode, pc, unit, ratio:row.ratio || 500, stk:row.stk, hasExisting:Boolean(ex) };
+    const targetPc = pc === 'ALL' ? '2026' : pc;
+    dsState.activePopupCtx = { brand:row.brand, bk:row.bk, toCode, pc:targetPc, unit, ratio:row.ratio || 500, stk:getWhStockForBrandAndPc(row.bk, targetPc, unit), hasExisting:false };
 
-    document.getElementById('dsImpTitle').textContent = `${ex ? 'Edit' : '+ Add'} Mutasi Stock (PC ${pc})`;
     document.getElementById('dsImpBrandLbl').textContent = row.brand;
-    document.getElementById('dsImpToWh').value = `${toCode} (${WH_CODE_TO_LABEL[toCode]})`;
+    const pcSel = document.getElementById('dsImpPcSel');
+    pcSel.style.display = pc === 'ALL' ? 'inline-block' : 'none';
+    pcSel.value = targetPc;
     document.getElementById('dsImpQtyLabel').textContent = `Qty Mutasi (${isPack ? 'PACK' : 'BIO'})`;
-    const fSel = document.getElementById('dsImpFromWh');
-    fSel.innerHTML = fromCandidates.map(w => `<option value="${w}" ${w===defFrom?'selected':''}>${w} — Stok: ${isPack?fmtNum(row.stk[w]):fmtDec1(row.stk[w])} ${unit}</option>`).join('');
-    const qInp = document.getElementById('dsImpQty');
-    qInp.step = isPack ? '1' : '0.01';
-    qInp.value = ex ? (isPack ? Math.round(ex.pack || ex.bio * row.ratio) : Number(ex.bio).toFixed(2)) : '';
-    document.getElementById('dsImpDelBtn').style.display = ex ? 'inline-block' : 'none';
-    window.onDsImpFromChange();
+    syncPopupFieldsForTarget();
     document.getElementById('dsInlineMutPopup').style.display = 'flex';
-    setTimeout(() => qInp.focus(), 40);
+    setTimeout(() => document.getElementById('dsImpQty')?.focus(), 40);
   };
   window.closeDsInlineMutPopup = () => { const m = document.getElementById('dsInlineMutPopup'); if (m) m.style.display = 'none'; dsState.activePopupCtx = null; };
+  window.onDsImpPcChange = () => {
+    const ctx = dsState.activePopupCtx; if (!ctx) return;
+    ctx.pc = document.getElementById('dsImpPcSel')?.value || '2026';
+    syncPopupFieldsForTarget();
+  };
+  window.onDsImpToChange = () => {
+    const ctx = dsState.activePopupCtx; if (!ctx) return;
+    ctx.toCode = document.getElementById('dsImpToWh')?.value || 'BTL';
+    const fSel = document.getElementById('dsImpFromWh');
+    if (fSel && fSel.value === ctx.toCode) {
+      fSel.value = ctx.toCode === 'BJM' ? 'BTL' : 'BJM';
+    }
+    syncPopupFieldsForTarget();
+  };
   window.onDsImpFromChange = () => {
     const ctx = dsState.activePopupCtx; if (!ctx) return;
     const fw = document.getElementById('dsImpFromWh')?.value || '', max = ctx.stk[fw] || 0;
-    document.getElementById('dsImpMaxInfo').textContent = `Maks. dari ${fw}: ${ctx.unit === 'PACK' ? fmtNum(max) : fmtBio(max)} ${ctx.unit}`;
+    document.getElementById('dsImpMaxInfo').textContent = `Maks. dari ${WH_CODE_TO_LABEL[fw] || fw}: ${ctx.unit === 'PACK' ? fmtNum(max) : fmtBio(max)} ${ctx.unit}`;
     window.validateDsImpQty();
   };
   window.validateDsImpQty = () => {
     const ctx = dsState.activePopupCtx; if (!ctx) return false;
-    const fw = document.getElementById('dsImpFromWh')?.value || '', max = ctx.stk[fw] || 0;
-    const val = Number(document.getElementById('dsImpQty')?.value || 0), err = document.getElementById('dsImpErr'), btn = document.getElementById('dsImpSaveBtn');
+    const fw = document.getElementById('dsImpFromWh')?.value || '', tw = document.getElementById('dsImpToWh')?.value || '';
+    const max = ctx.stk[fw] || 0, val = Number(document.getElementById('dsImpQty')?.value || 0);
+    const err = document.getElementById('dsImpErr'), btn = document.getElementById('dsImpSaveBtn');
     let msg = '';
-    if (val < 0) msg = 'Qty tidak boleh negatif.';
-    else if (val > max + 1e-6) msg = `Melebihi stok ${fw}! Maksimal ${ctx.unit === 'PACK' ? fmtNum(max) : fmtBio(max)} ${ctx.unit}.`;
+    if (fw === tw) msg = 'From Wh dan To Wh tidak boleh sama.';
+    else if (val < 0) msg = 'Qty tidak boleh negatif.';
+    else if (val > max + 1e-6) msg = `Melebihi stok ${WH_CODE_TO_LABEL[fw] || fw}! Maksimal ${ctx.unit === 'PACK' ? fmtNum(max) : fmtBio(max)} ${ctx.unit}.`;
     err.style.display = msg ? 'block' : 'none'; err.textContent = msg;
     const ok = !msg && val > 0; btn.disabled = !ok; btn.style.background = ok ? '#0047AB' : '#cbd5e1'; btn.style.cursor = ok ? 'pointer' : 'not-allowed';
     return ok;
   };
   window.saveDsInlineMutation = async () => {
     const ctx = dsState.activePopupCtx; if (!ctx || !window.validateDsImpQty()) return;
-    const fw = document.getElementById('dsImpFromWh').value, rawQ = Number(document.getElementById('dsImpQty').value || 0);
+    const fw = document.getElementById('dsImpFromWh').value, tw = document.getElementById('dsImpToWh').value;
+    const rawQ = Number(document.getElementById('dsImpQty').value || 0);
     const bio = ctx.unit === 'PACK' ? (rawQ / (ctx.ratio || 500)) : rawQ;
     const pack = ctx.unit === 'PACK' ? Math.round(rawQ) : Math.round(rawQ * (ctx.ratio || 500));
     const btn = document.getElementById('dsImpSaveBtn'); btn.disabled = true; btn.textContent = 'Saving...';
     const prevPlans = [...dsState.mutationPlans];
-    dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === ctx.toCode));
-    dsState.mutationPlans.push({ pc:ctx.pc, brand:ctx.brand, fromWh:WH_CODE_TO_LABEL[fw], toWh:WH_CODE_TO_LABEL[ctx.toCode], bio:Number(bio.toFixed(4)), pack });
+    // Hanya replace entry dengan PC + Brand + ToWh yang sama; PC tahun berbeda tetap tersimpan aman
+    dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === tw));
+    dsState.mutationPlans.push({ pc:ctx.pc, brand:ctx.brand, fromWh:WH_CODE_TO_LABEL[fw], toWh:WH_CODE_TO_LABEL[tw], bio:Number(bio.toFixed(4)), pack });
     try {
       await saveMutationPlansToCloudflare(ctx.pc);
       window.closeDsInlineMutPopup(); refreshTableInstant();
-      typeof showToast === 'function' && showToast(`Mutasi ${ctx.brand} (${fw} → ${ctx.toCode}) tersimpan di Cloudflare!`, 'success');
+      typeof showToast === 'function' && showToast(`Mutasi ${ctx.brand} [PC ${ctx.pc}] (${fw} → ${tw}) tersimpan di Cloudflare!`, 'success');
     } catch (e) {
       dsState.mutationPlans = prevPlans;
       typeof showToast === 'function' && showToast('Gagal menyimpan ke Cloudflare: ' + e.message, 'error');
@@ -603,12 +663,13 @@
   };
   window.deleteDsInlineMutation = async () => {
     const ctx = dsState.activePopupCtx; if (!ctx) return;
+    const tw = document.getElementById('dsImpToWh')?.value || ctx.toCode;
     const prevPlans = [...dsState.mutationPlans];
-    dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === ctx.toCode));
+    dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === tw));
     try {
       await saveMutationPlansToCloudflare(ctx.pc);
       window.closeDsInlineMutPopup(); refreshTableInstant();
-      typeof showToast === 'function' && showToast(`Mutasi ${ctx.brand} ke ${ctx.toCode} dihapus dari Cloudflare.`, 'info');
+      typeof showToast === 'function' && showToast(`Mutasi ${ctx.brand} [PC ${ctx.pc}] ke ${tw} dihapus dari Cloudflare.`, 'info');
     } catch (e) {
       dsState.mutationPlans = prevPlans;
       typeof showToast === 'function' && showToast('Gagal menghapus di Cloudflare: ' + e.message, 'error');

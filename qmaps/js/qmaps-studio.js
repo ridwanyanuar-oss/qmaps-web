@@ -10,7 +10,8 @@
     'js/qmaps-studio-ux.js',
     'js/qmaps-studio-github.js',
     'js/qmaps-studio-cf.js',
-    'js/sdv-download.js'
+    'js/sdv-download.js',
+    'js/speed-monitor.js'
   ];
 
   function loadOne(src) {
@@ -35,9 +36,10 @@
     box.innerHTML = `<div class="font-bold text-sm">✕ Gagal membuka Q-MAPS Master Studio</div><div>${msg}</div>`;
   }
 
-  function attachSdvDownloadButtonToStudio() {
-    // Hapus tombol lama di header atau floating dock jika masih ada
+  function attachStudioExtraButtons() {
+    // Hapus tombol lama jika masih ada
     document.getElementById('btnSdvDownloadStudio')?.remove();
+    document.getElementById('btnSpeedMonitorStudio')?.remove();
     document.getElementById('qmsSdvFloatingDock')?.remove();
 
     const studioSection = document.querySelector(
@@ -46,14 +48,7 @@
 
     if (!studioSection) return;
 
-    // Cari tombol/item menu samping yang bertuliskan "Cloudflare"
-    const candidates = Array.from(studioSection.querySelectorAll('button, a, [role="button"], li'));
-    const cfItem = candidates.find((el) => {
-      const text = (el.textContent || '').trim().toLowerCase();
-      return text === 'cloudflare' || (text.includes('cloudflare') && el.children.length <= 2);
-    });
-
-    const btnHtml = `
+    const sdvBtnHtml = `
       <button
         id="btnSdvDownloadStudio"
         type="button"
@@ -65,28 +60,41 @@
       </button>
     `;
 
-    if (cfItem) {
-      // Samakan kelas tampilan dengan item menu Cloudflare jika tersedia
-      const targetNode = cfItem.tagName === 'LI' ? cfItem : (cfItem.closest('li') || cfItem);
-      if (targetNode.tagName === 'LI') {
-        targetNode.insertAdjacentHTML('afterend', `<li class="list-none">${btnHtml}</li>`);
-      } else {
-        targetNode.insertAdjacentHTML('afterend', btnHtml);
-      }
-      return;
-    }
+    const speedBtnHtml = `
+      <button
+        id="btnSpeedMonitorStudio"
+        type="button"
+        onclick="window.openStudioSpeedView()"
+        title="Ukur kecepatan Cloudflare (Worker, D1, R2) & GitHub"
+        class="w-full px-3 py-2 rounded-lg text-left text-[12px] font-medium text-slate-700 hover:bg-sky-50 hover:text-sky-700 flex items-center gap-2.5 cursor-pointer transition">
+        <span class="text-sky-600 text-sm leading-none">🚀</span>
+        <span>Speed</span>
+      </button>
+    `;
 
-    // Fallback jika teks "Cloudflare" belum selesai dirender
-    setTimeout(() => {
-      if (!document.getElementById('btnSdvDownloadStudio')) {
-        const retryCandidates = Array.from(studioSection.querySelectorAll('button, a, [role="button"], li'));
-        const retryCf = retryCandidates.find((el) => (el.textContent || '').trim().toLowerCase().includes('cloudflare'));
-        if (retryCf) {
-          const targetNode = retryCf.tagName === 'LI' ? retryCf : (retryCf.closest('li') || retryCf);
-          targetNode.insertAdjacentHTML('afterend', targetNode.tagName === 'LI' ? `<li class="list-none">${btnHtml}</li>` : btnHtml);
+    const insertAfterCloudflare = () => {
+      const candidates = Array.from(studioSection.querySelectorAll('button, a, [role="button"], li'));
+      const cfItem = candidates.find((el) => {
+        const text = (el.textContent || '').trim().toLowerCase();
+        return text === 'cloudflare' || (text.includes('cloudflare') && el.children.length <= 2);
+      });
+      if (!cfItem) return false;
+
+      const targetNode = cfItem.tagName === 'LI' ? cfItem : (cfItem.closest('li') || cfItem);
+      const markup = targetNode.tagName === 'LI'
+        ? `<li class="list-none">${sdvBtnHtml}</li><li class="list-none">${speedBtnHtml}</li>`
+        : `${sdvBtnHtml}${speedBtnHtml}`;
+      targetNode.insertAdjacentHTML('afterend', markup);
+      return true;
+    };
+
+    if (!insertAfterCloudflare()) {
+      setTimeout(() => {
+        if (!document.getElementById('btnSdvDownloadStudio') || !document.getElementById('btnSpeedMonitorStudio')) {
+          insertAfterCloudflare();
         }
-      }
-    }, 250);
+      }, 250);
+    }
   }
 
   window.openQmapsStudioModule = async function () {
@@ -98,8 +106,8 @@
       }
       window.__qmsOpenStudioImpl();
 
-      // Pasang tombol 'SDV Download' tepat di bawah menu Cloudflare
-      setTimeout(attachSdvDownloadButtonToStudio, 80);
+      // Pasang tombol 'SDV Download' dan 'Speed' tepat di bawah menu Cloudflare
+      setTimeout(attachStudioExtraButtons, 80);
     } catch (err) {
       console.error('[QMS LOADER ERROR]', err);
       showLoaderError(err?.message || String(err));

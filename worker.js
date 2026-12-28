@@ -1,5 +1,5 @@
 // =========================================================================
-// Q-MAPS CLOUDFLARE WORKER (CLEAN + NATIVE D1 + SALES L3M CACHE & PAGINATION)
+// Q-MAPS CLOUDFLARE WORKER (CLEAN + NATIVE D1 + LIGHTWEIGHT L3M CACHE)
 // File: worker.js
 // =========================================================================
 
@@ -221,15 +221,18 @@ async function ensureSalesL3mSummaryTable(env) {
   `).run();
 }
 
+// Versi ringan: pakai index sales_ym langsung, tanpa LEFT JOIN berat di SQL
 async function rebuildSalesL3mSummary(env) {
   await ensureProductsTable(env);
   await ensureSalesDetailTable(env);
   await ensureSalesL3mSummaryTable(env);
 
   const maxRow = await env.DB.prepare(`
-    SELECT MAX(sales_ym) AS max_ym
+    SELECT sales_ym AS max_ym
     FROM sales_detail
-    WHERE LENGTH(TRIM(COALESCE(sales_ym, ''))) = 7
+    WHERE sales_ym >= '2000-01' AND sales_ym <= '2099-12'
+    ORDER BY sales_ym DESC
+    LIMIT 1
   `).first();
 
   const maxYm = String(maxRow?.max_ym || "").trim();
@@ -245,22 +248,44 @@ async function rebuildSalesL3mSummary(env) {
   const windowLabel = l3mMonths.length ? `${l3mMonths[0]} s/d ${l3mMonths[l3mMonths.length - 1]}` : "";
   const monthsJson = JSON.stringify(l3mMonths);
 
-  const whereSql = l3mMonths.length
-    ? `WHERE s.sales_ym IN (${l3mMonths.map(() => "?").join(",")}) AND TRIM(COALESCE(s.customer_code, '')) != ''`
-    : `WHERE TRIM(COALESCE(s.customer_code, '')) != ''`;
+  // Muat stick dari product_detail (hanya ~90 baris) ke Map
+  const { results: prodRows } = await env.DB.prepare(
+    "SELECT prod_code, stick FROM product_detail"
+  ).all();
+  const stickMap = new Map();
+  for (const p of prodRows || []) {
+    const k = String(p.prod_code || "").trim().toUpperCase();
+    if (k) stickMap.set(k, Number(String(p.stick || "0").trim()) || 0);
+  }
 
-  const { results } = await env.DB.prepare(`
-    SELECT
-      TRIM(s.customer_code) AS customer_code,
-      COUNT(DISTINCT s.sales_date) AS total_dates_l3m,
-      SUM((COALESCE(s.sales_qty, 0) * CAST(COALESCE(NULLIF(TRIM(p.stick), ''), 0) AS REAL)) / 10000.0) AS total_vol_l3m
-    FROM sales_detail s
-    LEFT JOIN product_detail p ON UPPER(TRIM(s.prod_code)) = UPPER(TRIM(p.prod_code))
-    ${whereSql}
-    GROUP BY TRIM(s.customer_code)
-  `).bind(...l3mMonths).all();
+  // Agregasi ringan per bulan memanfaatkan index idx_sales_detail_ym
+  const custMap = new Map();
+  for (const ym of l3mMonths) {
+    const { results } = await env.DB.prepare(`
+      SELECT
+        TRIM(customer_code) AS cust,
+        UPPER(TRIM(prod_code)) AS prod,
+        sales_date,
+        SUM(COALESCE(sales_qty, 0)) AS qty
+      FROM sales_detail
+      WHERE sales_ym = ? AND customer_code != ''
+      GROUP BY customer_code, prod_code, sales_date
+    `).bind(ym).all();
 
-  const rows = Array.isArray(results) ? results : [];
+    for (const r of results || []) {
+      const cust = String(r.cust || "").trim();
+      if (!cust) continue;
+      let entry = custMap.get(cust);
+      if (!entry) {
+        entry = { vol: 0, dates: new Set() };
+        custMap.set(cust, entry);
+      }
+      if (r.sales_date) entry.dates.add(r.sales_date);
+      const stick = stickMap.get(String(r.prod || "").trim().toUpperCase()) || 0;
+      entry.vol += ((Number(r.qty) || 0) * stick) / 10000.0;
+    }
+  }
+
   await env.DB.prepare("DELETE FROM sales_l3m_summary").run();
 
   const insertStmt = env.DB.prepare(`
@@ -268,20 +293,15 @@ async function rebuildSalesL3mSummary(env) {
     VALUES (?, ?, ?, ?, ?, datetime('now'))
   `);
 
-  for (let i = 0; i < rows.length; i += 100) {
-    const batch = rows.slice(i, i + 100).map((r) =>
-      insertStmt.bind(
-        String(r.customer_code || "").trim(),
-        Number(r.total_dates_l3m || 0),
-        Number(r.total_vol_l3m || 0),
-        monthsJson,
-        windowLabel
-      )
+  const entries = Array.from(custMap.entries());
+  for (let i = 0; i < entries.length; i += 100) {
+    const batch = entries.slice(i, i + 100).map(([cust, v]) =>
+      insertStmt.bind(cust, v.dates.size, v.vol, monthsJson, windowLabel)
     );
     if (batch.length > 0) await env.DB.batch(batch);
   }
 
-  return { l3mMonths, windowLabel, cachedRows: rows.length };
+  return { l3mMonths, windowLabel, cachedRows: entries.length };
 }
 
 async function ensureProgramDetailTable(env) {
@@ -1335,7 +1355,7 @@ export default {
     }
 
     // ---------------------------------------------------------------------
-    // SALES DETAIL (OPTIMIZED: L3M CACHE + PAGINATION RINGAN)
+    // SALES DETAIL (OPTIMIZED: LIGHTWEIGHT L3M CACHE + PAGINATION)
     // ---------------------------------------------------------------------
     const isSyncSalesDetailApi = cleanPath === "/api/sync/sales_detail" || cleanPath === "/api/sync/sales-detail";
     const isSalesL3mRebuildApi = [

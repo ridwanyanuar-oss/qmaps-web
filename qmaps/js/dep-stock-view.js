@@ -252,7 +252,7 @@
   };
 
   // =========================================================================
-  // SUMMARIZE MATRIX FULLSCREEN (PROPORSI JELAS + COBALT + AVG VOL/DAY)
+  // SUMMARIZE MATRIX FULLSCREEN (SORT BY AVG VOLUME / DAY DESCENDING)
   // =========================================================================
   const coverCellStyle = (days, stock) => {
     if (stock <= 0 && days <= 0) return 'background:#FCA5A5;color:#7F1D1D;';
@@ -308,7 +308,7 @@
       if (!map[bk]) {
         const pm = dsState.productMetaByBrand[bk] || {};
         map[bk] = {
-          bk, brand, order:pm.order ?? 999999,
+          bk, brand,
           prodStatus:pm.prodStatus || '-', brandStatus:pm.brandStatus || '-', brandFocus:pm.brandFocus || '-',
           stk:{ BJM:0, BTL:0, HLS:0, KA:0 }, rate:{ BJM:0, BTL:0, HLS:0 },
           allocIn:{ BJM:0, BTL:0, HLS:0 }, allocOut:{ BJM:0, BTL:0, HLS:0 }, ratio:500
@@ -341,7 +341,7 @@
         TOT: rateTot > 0 ? Math.max(0, remTot) / rateTot : 0
       };
       return { ...g, actTot, allTot, rateTot, cov, allocTot, rem, remTot };
-    }).sort((a, b) => (a.order - b.order) || b.allTot - a.allTot || a.brand.localeCompare(b.brand));
+    }).sort((a, b) => (b.rateTot - a.rateTot) || (b.allTot - a.allTot) || a.brand.localeCompare(b.brand));
 
     const gt = { BJM:0, BTL:0, HLS:0, actTot:0, KA:0, allTot:0, rBJM:0, rBTL:0, rHLS:0, rTot:0, aBJM:0, aBTL:0, aHLS:0, aTot:0, remBJM:0, remBTL:0, remHLS:0, remTot:0 };
     rows.forEach(r => {

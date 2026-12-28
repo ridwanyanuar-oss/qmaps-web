@@ -1,16 +1,17 @@
 // =========================================================================
 // QMAPS MASTER STUDIO: SPEED MONITOR (CLOUDFLARE vs GITHUB + HIGH/MID/LOW)
-// File: qmaps/js/speed-monitor.js
+// File: qmaps/js/qmaps-studio-speed-monitor.js
 // =========================================================================
 (function () {
   window.__QMAPS_SPEED_MONITOR_LOADED__ = true;
-  const MAX_HISTORY = 12, state = { isTesting: false, autoTimer: null, history: [], logs: [] };
+  const MAX_HISTORY = 12, DEFAULT_GH_URL = 'https://www.githubstatus.com/api/v2/status.json';
+  const state = { isTesting: false, autoTimer: null, history: [], logs: [] };
   let activeContentPane = null, globalNavBound = false;
   const SERIES = [
     { key: 'cfWorker', label: 'Cloudflare Worker', short: 'Worker', sub: '/api/org-structure', color: '#0284C7', card: 'border-t-sky-600 text-sky-700' },
     { key: 'cfD1',     label: 'Cloudflare D1',     short: 'D1',     sub: '/api/sales_detail?limit=1', color: '#16A34A', card: 'border-t-emerald-600 text-emerald-700' },
     { key: 'cfR2',     label: 'Cloudflare R2',     short: 'R2',     sub: '/api/sales_detail/archives', color: '#D97706', card: 'border-t-amber-500 text-amber-700' },
-    { key: 'github',   label: 'GitHub',            short: 'GitHub', sub: 'Configurable URL', color: '#7C3AED', card: 'border-t-violet-600 text-violet-700' }
+    { key: 'github',   label: 'GitHub',            short: 'GitHub', sub: 'githubstatus.com/api', color: '#7C3AED', card: 'border-t-violet-600 text-violet-700' }
   ];
 
   const getTier = (ms, ok = true) => !ok
@@ -20,7 +21,7 @@
     : { label: 'LOW', cls: 'bg-rose-100 text-rose-700 border border-rose-300' };
 
   function getTargets() {
-    const gh = (document.getElementById('qmSpdGithubUrl')?.value || '').trim() || 'https://api.github.com/zen', t = Date.now();
+    const gh = (document.getElementById('qmSpdGithubUrl')?.value || '').trim() || DEFAULT_GH_URL, t = Date.now();
     return [
       { ...SERIES[0], url: `/api/org-structure?_t=${t}` },
       { ...SERIES[1], url: `/api/sales_detail?limit=1&offset=0&_t=${t}` },
@@ -37,7 +38,7 @@
           <span id="qmSpdBadge" class="px-2 py-0.5 text-[9.5px] font-bold rounded-xs bg-slate-200 text-slate-600">IDLE</span>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
-          <input id="qmSpdGithubUrl" type="text" value="https://api.github.com/zen" placeholder="URL GitHub / raw / API..." class="px-2 py-1 w-60 text-[10.5px] bg-white border border-slate-300 rounded-xs focus:outline-none focus:border-[#0284C7]" />
+          <input id="qmSpdGithubUrl" type="text" value="${DEFAULT_GH_URL}" placeholder="URL GitHub / raw / API..." class="px-2 py-1 w-64 text-[10.5px] bg-white border border-slate-300 rounded-xs focus:outline-none focus:border-[#0284C7]" />
           <button type="button" id="qmSpdRunBtn" onclick="window.runQmapsSpeedTest()" class="px-3 py-1 bg-[#1E3A5F] hover:bg-[#2B547E] text-white text-[10.5px] font-bold rounded-xs cursor-pointer">▶ Test Speed</button>
           <button type="button" id="qmSpdAutoBtn" onclick="window.toggleQmapsSpeedAuto()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer">Auto 10s: ${state.autoTimer ? 'ON' : 'OFF'}</button>
           <button type="button" onclick="window.clearQmapsSpeedHistory()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer">Reset</button>

@@ -11,7 +11,7 @@
     'js/qmaps-studio-github.js',
     'js/qmaps-studio-cf.js',
     'js/sdv-download.js',
-    'js/speed-monitor.js'
+    'js/qmaps-studio-speed-monitor.js'
   ];
 
   let __qmsSidebarObserver = null;

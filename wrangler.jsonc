@@ -11,6 +11,12 @@
   "ai": {
     "binding": "AI"
   },
+  "r2_buckets": [
+    {
+      "binding": "ARCHIVE_BUCKET",
+      "bucket_name": "qmaps-sales-archive"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

@@ -5,6 +5,7 @@
 (function () {
   window.__QMAPS_SPEED_MONITOR_LOADED__ = true;
   const MAX_HISTORY = 12, state = { isTesting: false, autoTimer: null, history: [], logs: [] };
+  let activeContentPane = null, globalNavBound = false;
   const SERIES = [
     { key: 'cfWorker', label: 'Cloudflare Worker', short: 'Worker', sub: '/api/org-structure', color: '#0284C7', card: 'border-t-sky-600 text-sky-700' },
     { key: 'cfD1',     label: 'Cloudflare D1',     short: 'D1',     sub: '/api/sales_detail?limit=1', color: '#16A34A', card: 'border-t-emerald-600 text-emerald-700' },
@@ -93,26 +94,38 @@
     return contentPane ? { sidebar, contentPane } : null;
   }
 
-  function restoreStudioContentPane(pane) {
-    document.getElementById('tab-studio-speed')?.remove();
-    document.getElementById('qmsSpeedPane')?.remove();
-    if (!pane) return;
-    Array.from(pane.children).forEach(ch => {
-      if (ch.hasAttribute('data-qms-spd-hidden')) {
-        ch.style.display = ch.getAttribute('data-qms-spd-prev-display') || '';
-        ch.removeAttribute('data-qms-spd-hidden'); ch.removeAttribute('data-qms-spd-prev-display');
-      }
-    });
+  function setSpeedBtnActive(active) {
+    const b = document.getElementById('btnSpeedMonitorStudio'); if (!b) return;
+    b.className = active
+      ? 'w-full px-3 py-2 rounded-lg text-left text-[12px] font-bold bg-sky-50 text-sky-700 flex items-center gap-2.5 cursor-pointer transition'
+      : 'w-full px-3 py-2 rounded-lg text-left text-[12px] font-medium text-slate-700 hover:bg-sky-50 hover:text-sky-700 flex items-center gap-2.5 cursor-pointer transition';
   }
 
-  function bindSidebarRestore(sidebar, contentPane) {
-    if (!sidebar || sidebar.dataset.qmsSpdNavBound === '1') return;
-    sidebar.dataset.qmsSpdNavBound = '1';
-    sidebar.addEventListener('click', e => {
+  function restoreStudioContentPane(pane) {
+    const target = pane || activeContentPane;
+    document.getElementById('tab-studio-speed')?.remove();
+    document.getElementById('qmsSpeedPane')?.remove();
+    document.querySelectorAll('[data-qms-spd-hidden]').forEach(ch => {
+      ch.style.display = ch.getAttribute('data-qms-spd-prev-display') || '';
+      ch.removeAttribute('data-qms-spd-hidden'); ch.removeAttribute('data-qms-spd-prev-display');
+    });
+    if (target) target.style.display = target.getAttribute('data-qms-spd-prev-display') || target.style.display;
+    setSpeedBtnActive(false);
+    activeContentPane = null;
+  }
+
+  function bindGlobalNavRestore() {
+    if (globalNavBound) return;
+    globalNavBound = true;
+    document.addEventListener('click', e => {
+      if (!document.getElementById('qmsSpeedPane')) return;
       const btn = e.target.closest('button, a');
       if (!btn || btn.id === 'btnSpeedMonitorStudio' || btn.id === 'btnSdvDownloadStudio') return;
-      restoreStudioContentPane(contentPane);
-    });
+      if (btn.closest('#qmsSpeedPane')) return;
+      // Hanya tutup panel Speed jika yang diklik berada di sidebar/nav Studio
+      const layout = findStudioLayout();
+      if (layout && layout.sidebar.contains(btn)) restoreStudioContentPane(layout.contentPane);
+    }, true);
   }
 
   async function pingEndpoint(t) {
@@ -206,8 +219,9 @@
 
   window.openStudioSpeedView = function () {
     const layout = findStudioLayout(); if (!layout) return console.warn('[SpeedMonitor] Panel kanan Master Studio tidak ditemukan.');
-    const { sidebar, contentPane } = layout;
+    const { contentPane } = layout;
     restoreStudioContentPane(contentPane);
+    activeContentPane = contentPane;
     Array.from(contentPane.children).forEach(ch => {
       ch.setAttribute('data-qms-spd-prev-display', ch.style.display || '');
       ch.setAttribute('data-qms-spd-hidden', '1'); ch.style.display = 'none';
@@ -215,7 +229,8 @@
     const pane = document.createElement('div');
     pane.id = 'qmsSpeedPane'; pane.className = 'w-full h-full flex flex-col gap-2.5 p-3 overflow-y-auto bg-[#F8FAFC] text-slate-800 relative z-0';
     pane.innerHTML = buildSpeedMarkup(); contentPane.appendChild(pane);
-    bindSidebarRestore(sidebar, contentPane);
+    setSpeedBtnActive(true);
+    bindGlobalNavRestore();
     const bc = document.getElementById('gnisBreadcrumbTitle'); if (bc) bc.textContent = '[MASTER STUDIO] System > Speed Monitor';
     renderLogs();
     if (state.history.length) {

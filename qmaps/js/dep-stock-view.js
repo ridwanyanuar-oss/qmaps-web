@@ -6,16 +6,19 @@
   window.__QMAPS_DEP_STOCK_VIEW_LOADED__ = true;
   const DEP_STOCK_SHEET_ID = '10AK6UVfbOCtUwTrOtx81B29RytGv0T06OQAlJ2VSStw', DEP_STOCK_TAB_NAME = 'depstokstatus';
   const R2_ARCHIVES_URL = '/api/sales_detail/archives', R2_ARCHIVE_ITEM_URL = '/api/sales_detail/archive/';
-  const PRODUCT_API_URL = '/api/product_detail', ROW_HEIGHT_PX = 30;
+  const PRODUCT_API_URL = '/api/product_detail', ROW_HEIGHT_PX = 30, MUT_STORE_KEY = 'qmaps_dep_stock_mutation_plans_v1';
   const DEFAULT_HEADERS = ['Wh','Stock Date','Brand','Stock Pack PC 2026','Stock Pack PC 2027','Total Stock Pack','Bio PC 2026','Bio PC 2027','Total Stock Bio'];
+  const REC_MUT_OPTS = ['Ada Mutasi (+ / -)','Mutasi Masuk (+ In)','Mutasi Keluar (- Out)','Tanpa Mutasi (-)'];
 
   const dsState = {
     rawRecords:[], allAccessibleEnriched:[], filteredRecords:[], runRateMap:{}, runRatePeriodLabel:'-', intelligence:null,
-    hasQueried:false, isAssistantOpen:false, vScrollRaf:null, lastVRange:{ start:-1, end:-1, total:-1 },
-    multiFilters:{ wh:new Set(), brand:new Set(), pc:new Set(), mutation:'' },
-    optionsCache:{ wh:[], brand:[], pc:['2026','2027'] }
+    productMetaByBrand:{}, productMetaByCode:{}, hasQueried:false, isAssistantOpen:false, vScrollRaf:null, lastVRange:{ start:-1, end:-1, total:-1 },
+    mutationPlans:[], bulkRows:[], bulkSnapshot:'',
+    multiFilters:{ wh:new Set(), brand:new Set(), pc:new Set(), mutation:new Set(), prodStatus:new Set(), brandStatus:new Set(), brandFocus:new Set() },
+    optionsCache:{ wh:[], brand:[], pc:['2026','2027'], mutation:[...REC_MUT_OPTS], prodStatus:[], brandStatus:[], brandFocus:[] }
   };
 
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const getFieldLoose = (obj, cands, fb = '') => {
     if (!obj || typeof obj !== 'object') return fb;
     for (const k of cands) if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k];
@@ -32,6 +35,8 @@
   const parseNumericSafe = v => { if (typeof v === 'number') return Number.isFinite(v) ? v : 0; const s = String(v ?? '').trim(); if (!s) return 0; const n = Number(/,\d{1,4}$/.test(s) && !s.includes('.') ? s.replace(',', '.') : s.replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
   const fmtNum = v => Math.round(Number(v) || 0).toLocaleString('id-ID');
   const fmtBio = v => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 });
+  const loadMutationPlans = () => { try { const p = JSON.parse(localStorage.getItem(MUT_STORE_KEY) || '[]'); dsState.mutationPlans = Array.isArray(p) ? p : []; } catch (_) { dsState.mutationPlans = []; } };
+  const saveMutationPlans = () => { try { localStorage.setItem(MUT_STORE_KEY, JSON.stringify(dsState.mutationPlans || [])); } catch (_) {} };
 
   function formatDateDisplay(raw) {
     if (raw && typeof raw === 'object') raw = getFieldLoose(raw, ['Stock Date','stock_date','Date'], '');
@@ -67,18 +72,21 @@
   }
 
   const ALL_STOCK_COLUMNS = [
-    { key:'Wh', label:'Wh', width:'94px', align:'left', type:'text', pcTag:'BASE' },
-    { key:'Stock Date', label:'Stock Date', width:'66px', align:'center', type:'date', pcTag:'BASE' },
-    { key:'Brand', label:'Brand', width:'142px', align:'left', type:'text', pcTag:'BASE' },
-    { key:'Stock Pack PC 2026', label:'Pack PC 2026', width:'66px', align:'right', type:'int', pcTag:'2026' },
-    { key:'Stock Pack PC 2027', label:'Pack PC 2027', width:'66px', align:'right', type:'int', pcTag:'2027' },
-    { key:'Total Stock Pack', label:'Total Pack', width:'66px', align:'right', type:'int', pcTag:'TOTAL' },
-    { key:'Bio PC 2026', label:'Bio PC 2026', width:'58px', align:'right', type:'bio', pcTag:'2026' },
-    { key:'Bio PC 2027', label:'Bio PC 2027', width:'58px', align:'right', type:'bio', pcTag:'2027' },
-    { key:'Total Bio', label:'Total Bio', width:'58px', align:'right', type:'bio', pcTag:'TOTAL' },
-    { key:'_avgBioWd', label:'Avg Bio/WD (L3M)', width:'64px', align:'right', type:'bio', pcTag:'BASE' },
-    { key:'_coverWd', label:'Stock Cover (WD)', width:'94px', align:'center', type:'cover', pcTag:'BASE' },
-    { key:'_mutationPlan', label:'Recommendation Mutation', width:'152px', align:'left', type:'mutation', wrap:true, pcTag:'BASE' }
+    { key:'Wh', label:'Wh', width:'88px', align:'left', type:'text', pcTag:'BASE' },
+    { key:'Stock Date', label:'Stock Date', width:'62px', align:'center', type:'date', pcTag:'BASE' },
+    { key:'Brand', label:'Brand', width:'136px', align:'left', type:'text', pcTag:'BASE' },
+    { key:'Stock Pack PC 2026', label:'Pack PC 2026', width:'60px', align:'right', type:'int', pcTag:'2026' },
+    { key:'Stock Pack PC 2027', label:'Pack PC 2027', width:'60px', align:'right', type:'int', pcTag:'2027' },
+    { key:'Total Stock Pack', label:'Total Pack', width:'60px', align:'right', type:'int', pcTag:'TOTAL' },
+    { key:'Bio PC 2026', label:'Bio PC 2026', width:'54px', align:'right', type:'bio', pcTag:'2026' },
+    { key:'Bio PC 2027', label:'Bio PC 2027', width:'54px', align:'right', type:'bio', pcTag:'2027' },
+    { key:'Total Bio', label:'Total Bio', width:'54px', align:'right', type:'bio', pcTag:'TOTAL' },
+    { key:'_avgBioWd', label:'Avg Bio/WD (L3M)', width:'58px', align:'right', type:'bio', pcTag:'BASE' },
+    { key:'_coverWd', label:'Stock Cover (WD)', width:'88px', align:'center', type:'cover', pcTag:'BASE' },
+    { key:'_mutationPlan', label:'Recommendation Mutation', width:'148px', align:'left', type:'mutation', wrap:true, pcTag:'BASE' },
+    { key:'_prodStatus', label:'Prod. Status', width:'70px', align:'center', type:'vpill', pill:'prodStatus', pcTag:'BASE' },
+    { key:'_brandStatus', label:'Brand Status', width:'70px', align:'center', type:'vpill', pill:'brandStatus', pcTag:'BASE' },
+    { key:'_brandFocus', label:'Brand Focus', width:'68px', align:'center', type:'vpill', pill:'brandFocus', pcTag:'BASE' }
   ];
 
   const getActiveColumns = () => {
@@ -86,6 +94,16 @@
     return (h26 && !h27) ? ALL_STOCK_COLUMNS.filter(c => c.pcTag === 'BASE' || c.pcTag === '2026')
       : (h27 && !h26) ? ALL_STOCK_COLUMNS.filter(c => c.pcTag === 'BASE' || c.pcTag === '2027') : ALL_STOCK_COLUMNS;
   };
+
+  function formatVirtualPillHtml(val, kind) {
+    const s = String(val || '-').trim(); if (!s || s === '-') return '<span class="text-slate-300 text-[9px]">-</span>';
+    const u = s.toUpperCase();
+    let cls = 'bg-slate-50 text-slate-700 border-slate-300';
+    if (kind === 'prodStatus') cls = u === 'NPL' ? 'bg-amber-50 text-amber-800 border-amber-400' : 'bg-white text-slate-700 border-slate-300';
+    else if (kind === 'brandStatus') cls = u === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border-emerald-400' : 'bg-slate-100 text-slate-600 border-slate-300';
+    else if (kind === 'brandFocus') cls = u === 'HIGH' ? 'bg-rose-50 text-rose-700 border-rose-300' : u === 'MEDIUM' ? 'bg-amber-50 text-amber-700 border-amber-300' : 'bg-sky-50 text-sky-700 border-sky-300';
+    return `<span class="inline-block px-1.5 py-0.5 rounded-xs border font-extrabold text-[8.5px] leading-none whitespace-nowrap ${cls}">${esc(s)}</span>`;
+  }
 
   function sortBrandsByFastMoving(list) {
     const bBio = {}, bPack = {}, bStk = {};
@@ -102,13 +120,14 @@
   function enrichAndSortStockRecords(records) {
     const sp = dsState.multiFilters.pc, o26 = sp.has('2026') && !sp.has('2027'), o27 = sp.has('2027') && !sp.has('2026');
     return records.map(r => {
-      const rr = dsState.runRateMap[`${normalizeWhKey(r['Wh'])}||${normalizeBrandKey(r['Brand'])}`] || { avgBioPerWd:0, avgPackPerWd:0 };
+      const bk = normalizeBrandKey(r['Brand']), pm = dsState.productMetaByBrand[bk] || {};
+      const rr = dsState.runRateMap[`${normalizeWhKey(r['Wh'])}||${bk}`] || { avgBioPerWd:0, avgPackPerWd:0 };
       const b26 = +r['Bio PC 2026'] || 0, b27 = +r['Bio PC 2027'] || 0, totB = (+r['Total Bio'] || 0) > 0 ? +r['Total Bio'] : (b26 + b27);
       const p26 = +r['Stock Pack PC 2026'] || 0, p27 = +r['Stock Pack PC 2027'] || 0, totP = (+r['Total Stock Pack'] || 0) > 0 ? +r['Total Stock Pack'] : (p26 + p27);
       const aB = o26 ? b26 : (o27 ? b27 : totB), aP = o26 ? p26 : (o27 ? p27 : totP), abw = rr.avgBioPerWd || 0, apw = rr.avgPackPerWd || 0;
       const cv = abw > 0 ? (aB / abw) : (aB > 0 ? 999 : 0);
       const st = aB <= 0 ? 'EMPTY' : abw <= 0 ? 'NO SALES' : cv <= 3 ? 'CRITICAL' : cv <= 7 ? 'LOW' : cv >= 18 ? 'OVERSTOCK' : 'SAFE';
-      return { ...r, 'Total Bio':totB, 'Total Stock Pack':totP, _activeBio:aB, _activePack:aP, _packPerBioRatio:aB > 0 ? (aP / aB) : 500, _avgBioWd:abw, _avgPackWd:apw, _coverDays:cv, _riskStatus:st, _mutationEntries:[] };
+      return { ...r, 'Total Bio':totB, 'Total Stock Pack':totP, _activeBio:aB, _activePack:aP, _packPerBioRatio:aB > 0 ? (aP / aB) : 500, _avgBioWd:abw, _avgPackWd:apw, _coverDays:cv, _riskStatus:st, _mutationEntries:[], _manualPlans:[], _prodStatus:pm.prodStatus || '-', _brandStatus:pm.brandStatus || '-', _brandFocus:pm.brandFocus || '-' };
     }).sort((a, b) => compareWh(a['Wh'], b['Wh']) || (Math.abs(b._avgBioWd - a._avgBioWd) > 0.0001 ? b._avgBioWd - a._avgBioWd : (Math.abs(b._avgPackWd - a._avgPackWd) > 0.01 ? b._avgPackWd - a._avgPackWd : b._activeBio - a._activeBio)));
   }
 
@@ -121,15 +140,26 @@
     if (st === 'OVERSTOCK') return `<span class="px-1 py-0.5 rounded-xs bg-indigo-50 text-indigo-700 border border-indigo-300 font-bold text-[8.5px]">${disp} (OVER)</span>`;
     return `<span class="px-1 py-0.5 rounded-xs bg-emerald-50 text-emerald-700 border border-emerald-300 font-bold text-[8.5px]">${disp} (SAFE)</span>`;
   }
-  const formatMutationPlainText = r => isExcludedKaWarehouse(r['Wh']) || !(r._mutationEntries?.length) ? '-' : r._mutationEntries.map(e => `${e.dir === 'OUT' ? '-' : '+'}${e.bio.toFixed(2).replace('.', ',')} Bio ${e.dir === 'OUT' ? 'to' : 'from'} ${e.targetWh}`).join(' | ');
-  const formatMutationBadgeHtml = r => isExcludedKaWarehouse(r['Wh']) || !(r._mutationEntries?.length) ? '<span class="text-slate-400 text-[9px]">-</span>' : r._mutationEntries.map(e => e.dir === 'OUT' ? `<div class="text-[8.5px] leading-tight font-extrabold text-amber-800">-${e.bio.toFixed(2).replace('.', ',')} Bio to <span class="underline">${e.targetWh}</span></div>` : `<div class="text-[8.5px] leading-tight font-extrabold text-emerald-700">+${e.bio.toFixed(2).replace('.', ',')} Bio from <span class="underline">${e.targetWh}</span></div>`).join('');
-  const formatCellDisplay = (col, r) => col.type === 'cover' ? formatCoverBadgeHtml(r) : col.type === 'mutation' ? formatMutationBadgeHtml(r) : col.type === 'date' ? formatDateDisplay(r[col.key]) : col.type === 'int' ? fmtNum(r[col.key]) : col.type === 'bio' ? fmtBio(r[col.key]) : (r[col.key] !== undefined && r[col.key] !== null && r[col.key] !== '' ? String(r[col.key]) : '-');
+  const formatMutationPlainText = r => {
+    const parts = [];
+    (r._mutationEntries || []).forEach(e => parts.push(`${e.dir === 'OUT' ? '-' : '+'}${e.bio.toFixed(2).replace('.', ',')} Bio ${e.dir === 'OUT' ? 'to' : 'from'} ${e.targetWh}`));
+    (r._manualPlans || []).forEach(e => parts.push(`[PLAN] ${e.dir === 'OUT' ? '-' : '+'}${e.bio.toFixed(2).replace('.', ',')} Bio ${e.dir === 'OUT' ? 'to' : 'from'} ${e.targetWh}`));
+    return isExcludedKaWarehouse(r['Wh']) || !parts.length ? '-' : parts.join(' | ');
+  };
+  const formatMutationBadgeHtml = r => {
+    if (isExcludedKaWarehouse(r['Wh'])) return '<span class="text-slate-400 text-[9px]">-</span>';
+    const autoH = (r._mutationEntries || []).map(e => e.dir === 'OUT' ? `<div class="text-[8.5px] leading-tight font-extrabold text-amber-800">-${e.bio.toFixed(2).replace('.', ',')} Bio to <span class="underline">${esc(e.targetWh)}</span></div>` : `<div class="text-[8.5px] leading-tight font-extrabold text-emerald-700">+${e.bio.toFixed(2).replace('.', ',')} Bio from <span class="underline">${esc(e.targetWh)}</span></div>`).join('');
+    const manH = (r._manualPlans || []).map(e => `<div class="text-[8px] leading-tight font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded-xs px-1 mt-0.5">[PLAN] ${e.dir === 'OUT' ? '-' : '+'}${e.bio.toFixed(2).replace('.', ',')} Bio ${e.dir === 'OUT' ? '→' : '←'} ${esc(e.targetWh)}</div>`).join('');
+    return (autoH || manH) ? (autoH + manH) : '<span class="text-slate-400 text-[9px]">-</span>';
+  };
+  const formatCellDisplay = (col, r) => col.type === 'cover' ? formatCoverBadgeHtml(r) : col.type === 'mutation' ? formatMutationBadgeHtml(r) : col.type === 'vpill' ? formatVirtualPillHtml(r[col.key], col.pill) : col.type === 'date' ? formatDateDisplay(r[col.key]) : col.type === 'int' ? fmtNum(r[col.key]) : col.type === 'bio' ? fmtBio(r[col.key]) : (r[col.key] !== undefined && r[col.key] !== null && r[col.key] !== '' ? esc(String(r[col.key])) : '-');
 
   function computeStockIntelligence(allRows, filteredRows) {
     const vAll = (allRows?.length ? allRows : filteredRows).filter(r => !isExcludedKaWarehouse(r['Wh'])), vFil = (filteredRows || []).filter(r => !isExcludedKaWarehouse(r['Wh']));
-    const byBrand = {}, mutations = [], rowMut = {};
+    const byBrand = {}, mutations = [], rowMut = {}, rowMan = {};
     vAll.forEach(r => { const bk = normalizeBrandKey(r['Brand']); (byBrand[bk] || (byBrand[bk] = [])).push(r); });
     const pushMut = (w, b, e) => { const k = `${normalizeWhKey(w)}||${normalizeBrandKey(b)}`; (rowMut[k] || (rowMut[k] = [])).push(e); };
+    const pushMan = (w, b, e) => { const k = `${normalizeWhKey(w)}||${normalizeBrandKey(b)}`; (rowMan[k] || (rowMan[k] = [])).push(e); };
     Object.keys(byBrand).forEach(bk => {
       const items = byBrand[bk];
       const defs = items.filter(x => x._avgBioWd > 0 && x._coverDays <= 7).map(x => ({ row:x, neededBio:Math.max(0.05, x._avgBioWd * 10 - x._activeBio) })).sort((a, b) => a.row._coverDays - b.row._coverDays);
@@ -146,8 +176,17 @@
         }
       });
     });
+    (dsState.mutationPlans || []).forEach(p => {
+      const bio = Number(p.bio) || 0; if (!p.brand || !p.fromWh || !p.toWh || bio <= 0) return;
+      pushMan(p.fromWh, p.brand, { dir:'OUT', bio, targetWh:p.toWh });
+      pushMan(p.toWh, p.brand, { dir:'IN', bio, targetWh:p.fromWh });
+    });
     mutations.sort((a, b) => b.urgencyScore - a.urgencyScore);
-    [allRows, filteredRows].forEach(arr => Array.isArray(arr) && arr.forEach(r => { r._mutationEntries = isExcludedKaWarehouse(r['Wh']) ? [] : (rowMut[`${normalizeWhKey(r['Wh'])}||${normalizeBrandKey(r['Brand'])}`] || []); }));
+    [allRows, filteredRows].forEach(arr => Array.isArray(arr) && arr.forEach(r => {
+      const k = `${normalizeWhKey(r['Wh'])}||${normalizeBrandKey(r['Brand'])}`;
+      r._mutationEntries = isExcludedKaWarehouse(r['Wh']) ? [] : (rowMut[k] || []);
+      r._manualPlans = isExcludedKaWarehouse(r['Wh']) ? [] : (rowMan[k] || []);
+    }));
     const slowFifoAlerts = vFil.filter(r => r._activeBio > 0 && (r._avgBioWd <= 0 || r._coverDays >= 18)).map(r => ({
       wh:r['Wh'], brand:r['Brand'], activeBio:r._activeBio, activePack:r._activePack, avgBioWd:r._avgBioWd, coverDays:r._coverDays, isZeroSell:r._avgBioWd <= 0,
       actionTag:r._avgBioWd <= 0 ? 'ZERO SELL-OUT • Fokus Penjualan Salesman & FIFO' : `OVERSTOCK (${r._coverDays.toFixed(0)} WD) • Percepat Sell-Out & FIFO`,
@@ -156,38 +195,51 @@
     return { mutations, slowFifoAlerts };
   }
 
-  const matchesMutationFilter = r => {
-    const m = dsState.multiFilters.mutation || ''; if (!m) return true;
-    const e = isExcludedKaWarehouse(r['Wh']) ? [] : (r._mutationEntries || []);
-    return m === 'HAS_MUTATION' ? e.length > 0 : m === 'IN' ? e.some(x => x.dir === 'IN') : m === 'OUT' ? e.some(x => x.dir === 'OUT') : m === 'NONE' ? e.length === 0 : true;
-  };
+  function matchesMutationFilter(r) {
+    const sel = dsState.multiFilters.mutation; if (!sel || !sel.size) return true;
+    const e = isExcludedKaWarehouse(r['Wh']) ? [] : [...(r._mutationEntries || []), ...(r._manualPlans || [])];
+    for (const m of sel) {
+      if (m === 'Ada Mutasi (+ / -)' && e.length > 0) return true;
+      if (m === 'Mutasi Masuk (+ In)' && e.some(x => x.dir === 'IN')) return true;
+      if (m === 'Mutasi Keluar (- Out)' && e.some(x => x.dir === 'OUT')) return true;
+      if (m === 'Tanpa Mutasi (-)' && e.length === 0) return true;
+    }
+    return false;
+  }
+
   function applyAllFiltersAndRefreshView() {
-    const acc = getUserWarehouseAccess(), sw = dsState.multiFilters.wh, sb = dsState.multiFilters.brand;
+    const acc = getUserWarehouseAccess(), mf = dsState.multiFilters;
     const base = enrichAndSortStockRecords(dsState.rawRecords.filter(r => acc.isTopMgr || !acc.assignedWh || normalizeWhKey(r['Wh']) === normalizeWhKey(acc.assignedWh)));
     computeStockIntelligence(base, base);
-    const matched = base.filter(r => (!sw.size || sw.has(String(r['Wh'] || '').trim())) && (!sb.size || sb.has(String(r['Brand'] || '').trim())) && matchesMutationFilter(r));
+    const matched = base.filter(r =>
+      (!mf.wh.size || mf.wh.has(String(r['Wh'] || '').trim())) &&
+      (!mf.brand.size || mf.brand.has(String(r['Brand'] || '').trim())) &&
+      (!mf.prodStatus.size || mf.prodStatus.has(String(r._prodStatus || '').trim())) &&
+      (!mf.brandStatus.size || mf.brandStatus.has(String(r._brandStatus || '').trim())) &&
+      (!mf.brandFocus.size || mf.brandFocus.has(String(r._brandFocus || '').trim())) &&
+      matchesMutationFilter(r)
+    );
     dsState.allAccessibleEnriched = base; dsState.filteredRecords = matched; dsState.intelligence = computeStockIntelligence(base, matched);
   }
 
-  const buildMultiSelectHtml = (k, lbl, hi = false) => `<div class="flex items-center gap-1.5 relative" data-ds-ms-wrap="${k}"><label class="w-20 text-right font-semibold text-slate-700 shrink-0 truncate" title="${lbl}">${lbl}</label><div class="relative w-full min-w-0"><button type="button" id="dsMsBtn_${k}" onclick="toggleDsMultiDropdown('${k}',event)" class="w-full px-2 py-1 ${hi?'bg-[#FFF9DB] border-amber-400 font-bold':'bg-white border-slate-300'} border rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate"><span id="dsMsLabel_${k}" class="truncate">ALL</span><span id="dsMsArrow_${k}" class="text-[8px] text-slate-500 shrink-0">▾</span></button><div id="dsMsPanel_${k}" onclick="event.stopPropagation()" class="hidden absolute left-0 mt-0.5 w-60 max-h-64 bg-white border border-slate-400 rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10px]"><div class="p-1.5 bg-[#E9EEF4] border-b border-slate-300 space-y-1"><input type="text" id="dsMsSearch_${k}" oninput="renderDsMultiOptions('${k}')" placeholder="Cari ${lbl}..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px] focus:outline-none focus:border-blue-500"/><div class="flex items-center justify-between gap-1 text-[9.5px] font-bold"><button type="button" onclick="selectAllDsMulti('${k}',true)" class="px-1.5 py-0.5 bg-[#3A5F85] text-white rounded-xs cursor-pointer">Select All</button><button type="button" onclick="selectAllDsMulti('${k}',false)" class="px-1.5 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-xs cursor-pointer">Clear (ALL)</button></div></div><div id="dsMsList_${k}" class="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-44"></div></div></div></div>`;
+  const buildMultiSelectHtml = (k, lbl, hi = false) => `<div class="flex items-center gap-1 relative" data-ds-ms-wrap="${k}"><label class="w-16 text-right font-semibold text-slate-700 shrink-0 truncate text-[10px]" title="${lbl}">${lbl}</label><div class="relative w-full min-w-0"><button type="button" id="dsMsBtn_${k}" onclick="toggleDsMultiDropdown('${k}',event)" class="w-full px-1.5 py-0.5 ${hi?'bg-[#FFF9DB] border-amber-400 font-bold':'bg-white border-slate-300'} border rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate text-[10px]"><span id="dsMsLabel_${k}" class="truncate">ALL</span><span id="dsMsArrow_${k}" class="text-[8px] text-slate-500 shrink-0">▾</span></button><div id="dsMsPanel_${k}" onclick="event.stopPropagation()" class="hidden absolute left-0 mt-0.5 w-56 max-h-64 bg-white border border-slate-400 rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10px]"><div class="p-1.5 bg-[#E9EEF4] border-b border-slate-300 space-y-1"><input type="text" id="dsMsSearch_${k}" oninput="renderDsMultiOptions('${k}')" placeholder="Cari ${lbl}..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px] focus:outline-none focus:border-blue-500"/><div class="flex items-center justify-between gap-1 text-[9.5px] font-bold"><button type="button" onclick="selectAllDsMulti('${k}',true)" class="px-1.5 py-0.5 bg-[#3A5F85] text-white rounded-xs cursor-pointer">Select All</button><button type="button" onclick="selectAllDsMulti('${k}',false)" class="px-1.5 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-xs cursor-pointer">Clear (ALL)</button></div></div><div id="dsMsList_${k}" class="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-44"></div></div></div></div>`;
   function applyRoleWarehouseLockUi() {
     const acc = getUserWarehouseAccess(), btn = document.getElementById('dsMsBtn_wh'), lbl = document.getElementById('dsMsLabel_wh'), arr = document.getElementById('dsMsArrow_wh');
     if (!acc.isTopMgr && acc.assignedWh) {
       dsState.multiFilters.wh.clear(); dsState.multiFilters.wh.add(acc.assignedWh);
-      if (btn) { btn.disabled = true; btn.className = 'w-full px-2 py-1 bg-slate-200 border border-slate-300 rounded-xs text-left text-slate-700 font-extrabold flex items-center justify-between gap-1 cursor-not-allowed truncate'; }
+      if (btn) { btn.disabled = true; btn.className = 'w-full px-1.5 py-0.5 bg-slate-200 border border-slate-300 rounded-xs text-left text-slate-700 font-extrabold flex items-center justify-between gap-1 cursor-not-allowed truncate text-[10px]'; }
       if (lbl) lbl.textContent = `🔒 ${acc.assignedWh}`; if (arr) arr.textContent = '';
     } else {
-      if (btn) { btn.disabled = false; btn.className = 'w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 font-bold rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate'; }
+      if (btn) { btn.disabled = false; btn.className = 'w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 font-bold rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate text-[10px]'; }
       if (arr) arr.textContent = '▾'; updateDsMultiLabel('wh');
     }
   }
   window.toggleDsMultiDropdown = (k, e) => { e?.stopPropagation(); if (k === 'wh') { const a = getUserWarehouseAccess(); if (!a.isTopMgr && a.assignedWh) return; } const p = document.getElementById(`dsMsPanel_${k}`), open = p?.classList.contains('hidden'); document.querySelectorAll('[id^="dsMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); if (open && p) { p.classList.remove('hidden'); p.classList.add('flex'); window.renderDsMultiOptions(k); setTimeout(() => document.getElementById(`dsMsSearch_${k}`)?.focus(), 40); } };
   document.addEventListener('click', e => { if (!e.target.closest('[data-ds-ms-wrap]')) document.querySelectorAll('[id^="dsMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); });
-  const updateDsMultiLabel = k => { const l = document.getElementById(`dsMsLabel_${k}`); if (!l) return; const s = [...(dsState.multiFilters[k] || [])]; l.textContent = !s.length ? 'ALL' : s.length === 1 ? (k === 'pc' ? `PC ${s[0]}` : s[0]) : (k === 'pc' ? 'ALL (PC 2026 & 2027)' : `${s.length} dipilih (${s[0]}...)`); };
+  const updateDsMultiLabel = k => { const l = document.getElementById(`dsMsLabel_${k}`); if (!l) return; const s = [...(dsState.multiFilters[k] || [])]; l.textContent = !s.length ? 'ALL' : s.length === 1 ? (k === 'pc' ? `PC ${s[0]}` : s[0]) : (k === 'pc' ? 'ALL (PC 2026 & 2027)' : `${s.length} dipilih`); };
   const refreshTableInstant = () => { if (!dsState.hasQueried) return; applyAllFiltersAndRefreshView(); setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0); renderDepStockTableHeader(); const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0; renderVirtualTableWindow(true); updateSummaryBadge(); };
   window.toggleDsMultiOption = (k, v, c) => { const s = dsState.multiFilters[k]; if (s) { c ? s.add(v) : s.delete(v); updateDsMultiLabel(k); refreshTableInstant(); } };
   window.selectAllDsMulti = (k, all) => { if (k === 'wh') { const a = getUserWarehouseAccess(); if (!a.isTopMgr && a.assignedWh) return; } const s = dsState.multiFilters[k]; if (s) { s.clear(); if (all) (dsState.optionsCache[k] || []).forEach(v => s.add(v)); updateDsMultiLabel(k); window.renderDsMultiOptions(k); refreshTableInstant(); } };
-  window.onDsMutationFilterChanged = v => { dsState.multiFilters.mutation = String(v || '').trim(); refreshTableInstant(); };
   window.renderDsMultiOptions = k => {
     const el = document.getElementById(`dsMsList_${k}`); if (!el) return;
     const q = (document.getElementById(`dsMsSearch_${k}`)?.value || '').trim().toLowerCase();
@@ -197,6 +249,142 @@
     el.innerHTML = opts.length ? opts.map(v => { const ev = v.replace(/"/g, '&quot;'), dl = k === 'pc' ? `PC ${ev}` : ev; return `<label class="flex items-center gap-1.5 px-1.5 py-1 rounded-xs hover:bg-blue-50 cursor-pointer select-none"><input type="checkbox" ${sel.has(v)?'checked':''} onchange="toggleDsMultiOption('${k}',this.value,this.checked)" value="${ev}" class="rounded-xs accent-[#3A5F85]"/><span class="truncate text-slate-700 font-semibold" title="${dl}">${dl}</span></label>`; }).join('') : '<div class="py-2 text-center text-slate-400">Tidak ada opsi tersedia</div>';
   };
 
+  // =========================================================================
+  // SUMMARIZE MODAL (STOCK SUMMARY PER WH)
+  // =========================================================================
+  function ensureSummarizeModal() {
+    if (document.getElementById('dsSummarizeModal')) return;
+    document.body.insertAdjacentHTML('beforeend', `<div id="dsSummarizeModal" onclick="closeDepStockSummarizeModal()" class="hidden fixed inset-0 z-[130] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+      <div onclick="event.stopPropagation()" class="w-full max-w-[1180px] max-h-[85vh] bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col">
+        <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex items-center justify-between shrink-0">
+          <div class="font-extrabold text-[12px]">Σ Stock Summary per Warehouse</div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="exportDepStockSummaryCsv()" class="px-2.5 py-0.5 bg-white hover:bg-slate-100 text-slate-800 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
+            <button type="button" onclick="closeDepStockSummarizeModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button>
+          </div>
+        </div>
+        <div class="p-3 bg-[#F8FAFC] overflow-auto">
+          <table class="w-full border-collapse text-[10.5px] bg-white border border-slate-300">
+            <thead class="bg-[#2B547E] text-white font-extrabold">
+              <tr>
+                <th class="px-2.5 py-1.5 border-r border-slate-500 text-left">Warehouse</th>
+                <th class="px-2 py-1.5 border-r border-slate-500 text-right">SKU</th>
+                <th class="px-2 py-1.5 border-r border-slate-500 text-right">Pack PC 2026</th>
+                <th class="px-2 py-1.5 border-r border-slate-500 text-right">Pack PC 2027</th>
+                <th class="px-2 py-1.5 border-r border-slate-500 text-right">Total Pack</th>
+                <th class="px-2 py-1.5 border-r border-slate-500 text-right">Bio PC 2026</th>
+                <th class="px-2 py-1.5 border-r border-slate-500 text-right">Bio PC 2027</th>
+                <th class="px-2 py-1.5 border-r border-slate-500 text-right">Total Bio</th>
+                <th class="px-2 py-1.5 border-r border-slate-500 text-right">Avg Bio/WD</th>
+                <th class="px-2 py-1.5 border-r border-slate-500 text-center">Cover (WD)</th>
+                <th class="px-2 py-1.5 text-center">Plan Mutasi</th>
+              </tr>
+            </thead>
+            <tbody id="dsSummarizeBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>`);
+  }
+  function buildWhSummaryRows() {
+    const map = {}, grand = { wh:'★ TOTAL ALL WH', isGrand:true, sku:0, p26:0, p27:0, tp:0, b26:0, b27:0, tb:0, avg:0, planOut:0, planIn:0 };
+    (dsState.filteredRecords || []).forEach(r => {
+      const w = String(r['Wh'] || '-').trim();
+      if (!map[w]) map[w] = { wh:w, isGrand:false, sku:0, p26:0, p27:0, tp:0, b26:0, b27:0, tb:0, avg:0, planOut:0, planIn:0 };
+      const a = map[w];
+      [a, grand].forEach(o => { o.sku += 1; o.p26 += +r['Stock Pack PC 2026']||0; o.p27 += +r['Stock Pack PC 2027']||0; o.tp += +r['Total Stock Pack']||0; o.b26 += +r['Bio PC 2026']||0; o.b27 += +r['Bio PC 2027']||0; o.tb += +r['Total Bio']||0; o.avg += +r._avgBioWd||0; (r._manualPlans||[]).forEach(mp => { if (mp.dir==='OUT') o.planOut += mp.bio; else o.planIn += mp.bio; }); });
+    });
+    return [...Object.values(map).sort((a, b) => compareWh(a.wh, b.wh)), grand];
+  }
+  window.openDepStockSummarizeModal = () => {
+    if (!dsState.filteredRecords.length) return typeof showToast === 'function' && showToast('Tidak ada data stok untuk diringkas.', 'warning');
+    ensureSummarizeModal();
+    const rows = buildWhSummaryRows();
+    document.getElementById('dsSummarizeBody').innerHTML = rows.map(s => {
+      const cv = s.avg > 0 ? (s.tb / s.avg) : 0, cvTxt = s.avg > 0 ? `${cv.toFixed(1).replace('.',',')} WD` : '-', pm = [];
+      if (s.planIn > 0) pm.push(`<span class="text-emerald-700 font-bold">+${fmtBio(s.planIn)}</span>`);
+      if (s.planOut > 0) pm.push(`<span class="text-amber-700 font-bold">-${fmtBio(s.planOut)}</span>`);
+      const cls = s.isGrand ? 'bg-[#0F294A] text-white font-extrabold border-t-2 border-amber-400' : 'hover:bg-blue-50/70 font-semibold', bd = s.isGrand ? 'border-slate-600' : 'border-slate-200';
+      return `<tr class="${cls}"><td class="px-2.5 py-1.5 border-r ${bd} ${s.isGrand?'text-amber-300':'text-[#1E3A5F] font-extrabold'}">${esc(s.wh)}</td><td class="px-2 py-1.5 border-r ${bd} text-right font-mono">${fmtNum(s.sku)}</td><td class="px-2 py-1.5 border-r ${bd} text-right font-mono">${fmtNum(s.p26)}</td><td class="px-2 py-1.5 border-r ${bd} text-right font-mono">${fmtNum(s.p27)}</td><td class="px-2 py-1.5 border-r ${bd} text-right font-mono font-bold">${fmtNum(s.tp)}</td><td class="px-2 py-1.5 border-r ${bd} text-right font-mono">${fmtBio(s.b26)}</td><td class="px-2 py-1.5 border-r ${bd} text-right font-mono">${fmtBio(s.b27)}</td><td class="px-2 py-1.5 border-r ${bd} text-right font-mono font-bold">${fmtBio(s.tb)}</td><td class="px-2 py-1.5 border-r ${bd} text-right font-mono">${fmtBio(s.avg)}</td><td class="px-2 py-1.5 border-r ${bd} text-center font-bold">${cvTxt}</td><td class="px-2 py-1.5 text-center">${pm.length ? pm.join(' / ') : '-'}</td></tr>`;
+    }).join('');
+    const m = document.getElementById('dsSummarizeModal'); m.classList.remove('hidden'); m.classList.add('flex');
+  };
+  window.closeDepStockSummarizeModal = () => { const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
+  window.exportDepStockSummaryCsv = () => {
+    const rows = buildWhSummaryRows(), lines = ['Warehouse,SKU,Pack PC 2026,Pack PC 2027,Total Pack,Bio PC 2026,Bio PC 2027,Total Bio,Avg Bio/WD,Cover (WD),Plan In Bio,Plan Out Bio', ...rows.map(s => [`"${s.wh}"`,s.sku,Math.round(s.p26),Math.round(s.p27),Math.round(s.tp),s.b26.toFixed(2),s.b27.toFixed(2),s.tb.toFixed(2),s.avg.toFixed(2),s.avg>0?(s.tb/s.avg).toFixed(1):'0',s.planIn.toFixed(2),s.planOut.toFixed(2)].join(','))];
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Dep_Stock_Summary_WH_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+  };
+
+  // =========================================================================
+  // BULK ADD MUTATION MODAL (CHECKLIST + CANCEL & SAVE ABU-ABU JIKA NO CHANGE)
+  // =========================================================================
+  const getBulkSnapshot = () => JSON.stringify(dsState.bulkRows.filter(r => r.checked).map(r => [r.brand, r.fromWh, r.toWh, Number(r.bio) || 0]));
+  function syncBulkSaveBtnState() {
+    const b = document.getElementById('dsBulkMutSaveBtn'); if (!b) return;
+    const validChecked = dsState.bulkRows.filter(r => r.checked && r.fromWh && r.toWh && r.fromWh !== r.toWh && (Number(r.bio) || 0) > 0);
+    const dirty = getBulkSnapshot() !== dsState.bulkSnapshot;
+    const ok = dirty && validChecked.length > 0;
+    b.disabled = !ok;
+    b.className = ok ? 'px-3.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white rounded-xs text-[11px] font-bold cursor-pointer' : 'px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed';
+    const sm = document.getElementById('dsBulkMutSummary'); if (sm) sm.textContent = validChecked.length ? `${validChecked.length} mutasi siap disimpan • Total ${fmtBio(validChecked.reduce((a, x) => a + (+x.bio || 0), 0))} Bio` : 'Centang baris, pilih Wh asal → tujuan, lalu isi Qty Bio.';
+  }
+  function ensureBulkMutationModal() {
+    if (document.getElementById('dsBulkMutModal')) return;
+    document.body.insertAdjacentHTML('beforeend', `<div id="dsBulkMutModal" onclick="closeDsBulkMutationModal()" class="hidden fixed inset-0 z-[140] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4">
+      <div onclick="event.stopPropagation()" class="w-full max-w-4xl max-h-[86vh] bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col">
+        <div class="px-3.5 py-2 bg-[#1E3A5F] text-white flex items-center justify-between shrink-0"><span class="text-[12px] font-extrabold">+ Add Mutation — Form Bulk Plan Mutasi</span><button type="button" onclick="closeDsBulkMutationModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button></div>
+        <div class="p-3 bg-[#F8FAFC] flex-1 overflow-auto">
+          <table class="w-full border-collapse text-[10.5px] bg-white border border-slate-300">
+            <thead class="sticky top-0 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold">
+              <tr>
+                <th class="w-8 px-1.5 py-1.5 border-r border-slate-300 text-center"><input type="checkbox" id="dsBulkMutChkAll" onchange="toggleDsBulkMutAll(this.checked)"/></th>
+                <th class="px-2 py-1.5 border-r border-slate-300 text-left">Brand</th>
+                <th class="w-40 px-2 py-1.5 border-r border-slate-300 text-left">From Wh</th>
+                <th class="w-40 px-2 py-1.5 border-r border-slate-300 text-left">To Wh</th>
+                <th class="w-28 px-2 py-1.5 text-right">Plan Mutasi (Bio)</th>
+              </tr>
+            </thead>
+            <tbody id="dsBulkMutBody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+        <div class="px-3.5 py-2 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-between gap-2 shrink-0">
+          <span id="dsBulkMutSummary" class="text-[10.5px] font-semibold text-slate-600">Centang baris, pilih Wh asal → tujuan, lalu isi Qty Bio.</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="closeDsBulkMutationModal()" class="px-3 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
+            <button type="button" id="dsBulkMutSaveBtn" disabled onclick="saveDsBulkMutation()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>`);
+  }
+  window.openDsBulkMutationModal = () => {
+    ensureBulkMutationModal();
+    const whOpts = (dsState.optionsCache.wh || []).filter(w => !isExcludedKaWarehouse(w));
+    const recList = (dsState.intelligence?.mutations || []).map(m => ({ checked:false, brand:m.brand, fromWh:m.fromWh, toWh:m.toWh, bio:Number(m.transferBio.toFixed(2)) }));
+    const brandSet = new Set(recList.map(r => normalizeBrandKey(r.brand)));
+    (dsState.optionsCache.brand || []).forEach(b => { if (!brandSet.has(normalizeBrandKey(b))) recList.push({ checked:false, brand:b, fromWh:whOpts[0]||'', toWh:whOpts[1]||'', bio:0 }); });
+    dsState.bulkRows = recList;
+    dsState.bulkSnapshot = getBulkSnapshot();
+    const whSelect = (idx, field, val) => `<select onchange="updateDsBulkMutRow(${idx},'${field}',this.value)" class="w-full px-1.5 py-0.5 border border-slate-300 rounded-xs bg-white text-[10px]">${whOpts.map(w => `<option value="${esc(w)}" ${w===val?'selected':''}>${esc(w)}</option>`).join('')}</select>`;
+    document.getElementById('dsBulkMutBody').innerHTML = recList.map((r, i) => `<tr class="${i%2?'bg-slate-50/70':'bg-white'}"><td class="px-1.5 py-1 border-r border-slate-200 text-center"><input type="checkbox" class="dsBulkMutChk" data-idx="${i}" onchange="updateDsBulkMutRow(${i},'checked',this.checked)"/></td><td class="px-2 py-1 border-r border-slate-200 font-semibold">${esc(r.brand)}</td><td class="px-2 py-1 border-r border-slate-200">${whSelect(i,'fromWh',r.fromWh)}</td><td class="px-2 py-1 border-r border-slate-200">${whSelect(i,'toWh',r.toWh)}</td><td class="px-2 py-1"><input type="number" min="0" step="0.01" value="${r.bio}" oninput="updateDsBulkMutRow(${i},'bio',this.value)" class="w-full px-1.5 py-0.5 border border-slate-300 rounded-xs text-right font-mono"/></td></tr>`).join('');
+    const ca = document.getElementById('dsBulkMutChkAll'); if (ca) ca.checked = false;
+    syncBulkSaveBtnState();
+    const m = document.getElementById('dsBulkMutModal'); m.classList.remove('hidden'); m.classList.add('flex');
+  };
+  window.closeDsBulkMutationModal = () => { const m = document.getElementById('dsBulkMutModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
+  window.toggleDsBulkMutAll = chk => { dsState.bulkRows.forEach(r => { r.checked = Boolean(chk); }); document.querySelectorAll('.dsBulkMutChk').forEach(el => { el.checked = Boolean(chk); }); syncBulkSaveBtnState(); };
+  window.updateDsBulkMutRow = (idx, field, val) => { const r = dsState.bulkRows[idx]; if (!r) return; r[field] = field === 'checked' ? Boolean(val) : (field === 'bio' ? (parseFloat(val) || 0) : String(val || '')); syncBulkSaveBtnState(); };
+  window.saveDsBulkMutation = () => {
+    const picked = dsState.bulkRows.filter(r => r.checked && r.fromWh && r.toWh && r.fromWh !== r.toWh && (+r.bio || 0) > 0).map(r => ({ brand:r.brand, fromWh:r.fromWh, toWh:r.toWh, bio:+r.bio, createdAt:new Date().toISOString() }));
+    if (!picked.length) return;
+    dsState.mutationPlans = [...dsState.mutationPlans, ...picked]; saveMutationPlans();
+    window.closeDsBulkMutationModal(); refreshTableInstant();
+    typeof showToast === 'function' && showToast(`${picked.length} plan mutasi berhasil disimpan!`, 'success');
+  };
+
+  // =========================================================================
+  // ANALYTICAL ASSISTANT HOLOGRAM + PNG SHARE WA
+  // =========================================================================
   const setStockAssistantPlayEnabled = on => { const b = document.getElementById('dsAssistantPlayBtn'); if (!b) return; b.disabled = !on; b.className = on ? 'px-2.5 py-0.5 bg-gradient-to-r from-[#2B547E] to-[#0284C7] hover:opacity-95 text-white border border-sky-700 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs' : 'px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0'; };
   function ensureStockAssistantOverlay() {
     if (document.getElementById('dsStockHoloOverlay')) return;
@@ -218,7 +406,6 @@
         <div class="lg:col-span-4 bg-slate-950/85 border border-rose-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden"><div class="flex justify-between pb-1 border-b border-rose-400/25 shrink-0"><span class="text-[10.5px] font-extrabold text-rose-300 uppercase">3. FOKUS SALESMAN &amp; FIFO (SLOW)</span><span class="text-[9px] font-bold text-rose-200">Aging / Weak Sell-Out</span></div><div id="dsHoloFifoListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 text-[10px]"></div></div>
       </div></div>`);
   }
-
   function aggregateStockViewData() {
     const rows = dsState.filteredRecords.filter(r => !isExcludedKaWarehouse(r['Wh'])), intel = dsState.intelligence || computeStockIntelligence(dsState.allAccessibleEnriched, rows);
     const sp = dsState.multiFilters.pc, o26 = sp.has('2026') && !sp.has('2027'), o27 = sp.has('2027') && !sp.has('2026'), whMap = {}; let totBio = 0, totPack = 0, latestDate = '-';
@@ -233,7 +420,6 @@
     });
     return { rows, intel, totBio, totPack, latestDate, whList:Object.values(whMap).sort((a, b) => compareWh(a.name, b.name)), pcScopeLabel:o26 ? 'PC 2026 Only (Non-KA_WH)' : (o27 ? 'PC 2027 Only (Non-KA_WH)' : 'PC 2026 & 2027 (Non-KA_WH)') };
   }
-
   function renderStockAssistantPanels() {
     ensureStockAssistantOverlay(); const d = aggregateStockViewData(), safe = d.totBio || 1;
     document.getElementById('dsHoloScopePill').textContent = `Scope: ${d.pcScopeLabel}`;
@@ -246,7 +432,6 @@
     document.getElementById('dsHoloMutationListBox').innerHTML = d.intel.mutations.length ? d.intel.mutations.map(m => `<div class="bg-slate-900/85 border border-amber-500/35 rounded-lg p-2 space-y-1"><div class="flex justify-between gap-1"><span class="font-extrabold text-white truncate">${m.brand}</span><span class="px-1.5 py-0.5 rounded-xs bg-amber-500/20 border border-amber-400/50 text-amber-200 font-extrabold text-[9px] shrink-0">Mutasi ${m.transferBio.toFixed(2)} Bio (~${fmtNum(m.transferPack)} Pk)</span></div><div class="flex justify-between text-[9.5px]"><span class="text-cyan-300 font-bold">Dari: ${m.fromWh} (${m.fromCover})</span><span class="text-rose-300 font-bold">Ke: ${m.toWh} (${m.toCover})</span></div></div>`).join('') : '<div class="text-slate-300 text-center py-6">Tidak ada kebutuhan mutasi mendesak.</div>';
     document.getElementById('dsHoloFifoListBox').innerHTML = d.intel.slowFifoAlerts.length ? d.intel.slowFifoAlerts.map(s => `<div class="bg-slate-900/85 border border-rose-500/30 rounded-lg p-2"><div class="flex justify-between gap-1"><span class="font-extrabold text-white truncate">${s.brand}</span><span class="text-amber-300 font-extrabold shrink-0">${s.activeBio.toFixed(2)} Bio</span></div><div class="flex justify-between text-[9.5px] text-slate-300 mt-0.5"><span class="font-bold text-cyan-200">${s.wh}</span><span>Avg: ${s.avgBioWd.toFixed(2)} Bio/WD</span></div><div class="mt-1 px-1.5 py-0.5 rounded-xs ${s.isZeroSell?'bg-rose-500/25 text-rose-200 border border-rose-400/40':'bg-indigo-500/25 text-indigo-200 border border-indigo-400/40'} font-bold text-[9px]">${s.actionTag}</div></div>`).join('') : '<div class="text-emerald-300 text-center py-6">Seluruh produk bergerak sehat.</div>';
   }
-
   window.stopStockVoiceNarration = () => { try { window.speechSynthesis?.cancel(); } catch (_) {} };
   window.startStockVoiceNarration = () => {
     window.stopStockVoiceNarration(); const rows = dsState.filteredRecords.filter(r => !isExcludedKaWarehouse(r['Wh'])); if (!('speechSynthesis' in window) || !rows.length) return;
@@ -258,32 +443,21 @@
   };
   window.openDepStockAssistantOverlay = () => { if (!dsState.hasQueried || !dsState.filteredRecords.length) return; renderStockAssistantPanels(); const el = document.getElementById('dsStockHoloOverlay'); if (el) { el.classList.remove('hidden'); el.style.display = 'flex'; } dsState.isAssistantOpen = true; window.startStockVoiceNarration(); };
   window.closeDepStockAssistantOverlay = () => { window.stopStockVoiceNarration(); const el = document.getElementById('dsStockHoloOverlay'); if (el) { el.classList.add('hidden'); el.style.display = 'none'; } dsState.isAssistantOpen = false; };
-
   const rr = (c, x, y, w, h, r) => { const rd = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + rd, y); c.arcTo(x + w, y, x + w, y + h, rd); c.arcTo(x + w, y + h, x, y + h, rd); c.arcTo(x, y + h, x, y, rd); c.arcTo(x, y, x + w, y, rd); c.closePath(); };
   const fitTxt = (c, t, mw) => { let s = String(t || ''); if (c.measureText(s).width <= mw) return s; while (s.length > 3 && c.measureText(s + '…').width > mw) s = s.slice(0, -1); return s + '…'; };
   async function renderStockDashboardToPngBlob() {
     const d = aggregateStockViewData(), safe = d.totBio || 1, W = 1600, H = 900, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
     const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#071122'); bg.addColorStop(1, '#0b1c36'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
     rr(c, 24, 20, W - 48, 56, 14); c.fillStyle = 'rgba(2,6,23,.92)'; c.fill(); c.strokeStyle = 'rgba(34,211,238,.45)'; c.stroke();
-    c.fillStyle = '#a5f3fc'; c.font = '800 12px "Segoe UI",Arial'; c.fillText('STOCK INTELLIGENCE', 52, 52);
-    c.fillStyle = '#fff'; c.font = '800 19px "Segoe UI",Arial'; c.fillText('ANALYTICAL ASSISTANT • DEP. STOCK STATUS', 240, 55);
+    c.fillStyle = '#a5f3fc'; c.font = '800 12px "Segoe UI",Arial'; c.fillText('STOCK INTELLIGENCE', 52, 52); c.fillStyle = '#fff'; c.font = '800 19px "Segoe UI",Arial'; c.fillText('ANALYTICAL ASSISTANT • DEP. STOCK STATUS', 240, 55);
     c.fillStyle = '#7dd3fc'; c.font = '700 13px "Segoe UI",Arial'; c.textAlign = 'right'; c.fillText(`Stock Date: ${d.latestDate} • ${dsState.runRatePeriodLabel}`, W - 44, 53); c.textAlign = 'left';
     const kW = (W - 96) / 4;
     [['TOTAL STOCK BIO',`${fmtBio(d.totBio)} Bio`,d.pcScopeLabel,'rgba(34,211,238,.45)','#a5f3fc','#fff'],['TOTAL STOCK PACK',`${fmtNum(d.totPack)} Pack`,`${d.rows.length} SKU • ${d.whList.length} WH`,'rgba(56,189,248,.45)','#bae6fd','#7dd3fc'],['REKOMENDASI MUTASI WH',`${d.intel.mutations.length} Rute`,d.intel.mutations[0]?`${d.intel.mutations[0].brand} (${d.intel.mutations[0].fromWh} → ${d.intel.mutations[0].toWh})`:'Seimbang','rgba(251,191,36,.45)','#fde68a','#fcd34d'],['FOKUS SALESMAN & FIFO',`${d.intel.slowFifoAlerts.length} Item`,d.intel.slowFifoAlerts[0]?`${d.intel.slowFifoAlerts[0].brand} (${d.intel.slowFifoAlerts[0].wh})`:'Semua aktif','rgba(251,113,133,.5)','#fda4af','#fb7185']].forEach((k, i) => {
       const x = 24 + i * (kW + 16); rr(c, x, 92, kW, 104, 14); c.fillStyle = 'rgba(2,6,23,.86)'; c.fill(); c.strokeStyle = k[3]; c.stroke();
       c.fillStyle = k[4]; c.font = '700 12px "Segoe UI",Arial'; c.fillText(k[0], x + 18, 120); c.fillStyle = k[5]; c.font = '800 28px "Segoe UI",Arial'; c.fillText(k[1], x + 18, 156); c.fillStyle = '#cbd5e1'; c.font = '600 12px "Segoe UI",Arial'; c.fillText(fitTxt(c, k[2], kW - 36), x + 18, 180);
     });
-    const cY = 212, cH = H - cY - 22, cW = (W - 80) / 3;
-    const panel = (x, clr, title) => { rr(c, x, cY, cW, cH, 14); c.fillStyle = 'rgba(2,6,23,.86)'; c.fill(); c.strokeStyle = clr; c.stroke(); c.fillStyle = '#e2e8f0'; c.font = '800 13.5px "Segoe UI",Arial'; c.fillText(title, x + 18, cY + 28); };
-    panel(24, 'rgba(34,211,238,.42)', '1. STOCK PER WAREHOUSE (Non-KA_WH)');
-    d.whList.slice(0, 4).forEach((w, i) => { const y = cY + 50 + i * 116, sh = (w.bio / safe) * 100; rr(c, 40, y, cW - 32, 104, 10); c.fillStyle = 'rgba(15,23,42,.88)'; c.fill(); c.fillStyle = '#fff'; c.font = '800 14px "Segoe UI",Arial'; c.fillText(`#${i+1} ${w.name}`, 54, y + 25); c.textAlign = 'right'; c.fillStyle = '#fcd34d'; c.fillText(`${fmtBio(w.bio)} Bio (${sh.toFixed(1)}%)`, 24 + cW - 30, y + 25); c.textAlign = 'left'; c.fillStyle = '#6ee7b7'; c.font = '700 11.5px "Segoe UI",Arial'; c.fillText(fitTxt(c, `Fast: ${w.topFastBrand} (${w.topFastRate.toFixed(2)} Bio/WD)`, cW - 60), 54, y + 84); });
-    const x2 = 40 + cW; panel(x2, 'rgba(251,191,36,.42)', '2. REKOMENDASI MUTASI ANTAR WH');
-    d.intel.mutations.slice(0, 7).forEach((m, i) => { const y = cY + 50 + i * 86; rr(c, x2 + 16, y, cW - 32, 76, 10); c.fillStyle = 'rgba(15,23,42,.88)'; c.fill(); c.fillStyle = '#fff'; c.font = '800 13.5px "Segoe UI",Arial'; c.fillText(fitTxt(c, m.brand, cW - 210), x2 + 28, y + 26); c.fillStyle = '#fde68a'; c.textAlign = 'right'; c.fillText(`${m.transferBio.toFixed(2)} Bio`, x2 + cW - 28, y + 26); c.textAlign = 'left'; c.fillStyle = '#67e8f9'; c.font = '700 12px "Segoe UI",Arial'; c.fillText(`${m.fromWh} → ${m.toWh} (${m.toCover})`, x2 + 28, y + 56); });
-    const x3 = x2 + cW + 16; panel(x3, 'rgba(251,113,133,.42)', '3. FOKUS SALESMAN & FIFO (SLOW)');
-    d.intel.slowFifoAlerts.slice(0, 6).forEach((s, i) => { const y = cY + 50 + i * 101; rr(c, x3 + 16, y, cW - 32, 90, 10); c.fillStyle = 'rgba(15,23,42,.88)'; c.fill(); c.fillStyle = '#fff'; c.font = '800 13.5px "Segoe UI",Arial'; c.fillText(fitTxt(c, s.brand, cW - 140), x3 + 28, y + 26); c.fillStyle = '#fcd34d'; c.textAlign = 'right'; c.fillText(`${s.activeBio.toFixed(2)} Bio`, x3 + cW - 28, y + 26); c.textAlign = 'left'; c.fillStyle = '#fecdd3'; c.font = '700 11px "Segoe UI",Arial'; c.fillText(fitTxt(c, `${s.wh} • ${s.actionTag}`, cW - 56), x3 + 28, y + 66); });
     return new Promise(res => cv.toBlob(res, 'image/png'));
   }
-
   window.shareStockDashboardImageToWa = async () => {
     if (!dsState.filteredRecords.length) return;
     const b = document.getElementById('dsShareWaImgBtn'), l = document.getElementById('dsShareWaImgLabel'); if (b) b.disabled = true; if (l) l.textContent = 'Rendering PNG...';
@@ -292,8 +466,7 @@
       const fn = `Dep_Stock_Intelligence_${new Date().toISOString().slice(0,10)}.png`, file = new File([blob], fn, { type:'image/png' }), cap = 'Analytical Assistant • Dep. Stock Status (Non-KA_WH)';
       if (navigator.canShare?.({ files:[file] })) { try { await navigator.share({ files:[file], title:'Dep. Stock Status', text:cap }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
       try { if (navigator.clipboard && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'image/png':blob })]); } catch (_) {}
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click();
-      window.open(`https://wa.me/?text=${encodeURIComponent(cap)}`, '_blank', 'noopener,noreferrer');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); window.open(`https://wa.me/?text=${encodeURIComponent(cap)}`, '_blank', 'noopener,noreferrer');
     } finally { if (b) b.disabled = false; if (l) l.textContent = 'Share WA (Image)'; }
   };
 
@@ -305,25 +478,25 @@
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <span class="text-[11px] font-extrabold text-[#2B547E]">📦 Dep. Stock Status</span>
         <div class="flex items-center gap-1.5">
-          <button type="button" id="dsInquiryBtn" onclick="runDepStockInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line></svg><span id="dsInquiryLabel">Refresh</span></button>
+          <button type="button" id="dsInquiryBtn" onclick="runDepStockInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><span id="dsInquiryLabel">Refresh</span></button>
+          <button type="button" onclick="openDepStockSummarizeModal()" class="px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs"><span>Σ</span><span>Summarize</span></button>
           <button type="button" onclick="exportDepStockCsv()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Excel</button>
           <button type="button" onclick="resetDepStockViewState();switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button>
         </div>
       </div>
-      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5 text-[10.5px] shrink-0">
-        ${buildMultiSelectHtml('wh','Wh',true)}${buildMultiSelectHtml('brand','Brand',false)}${buildMultiSelectHtml('pc','Pita Cukai / PC',true)}
-        <div class="flex items-center gap-1.5"><label class="w-24 text-right font-semibold text-slate-700 shrink-0 truncate" title="Recommendation Mutation">Rec. Mutation</label><select id="dsMutationFilterSelect" onchange="onDsMutationFilterChanged(this.value)" class="w-full px-2 py-1 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800 cursor-pointer"><option value="">ALL</option><option value="HAS_MUTATION">Ada Mutasi (+ / -)</option><option value="IN">Mutasi Masuk (+ In)</option><option value="OUT">Mutasi Keluar (- Out)</option><option value="NONE">Tanpa Mutasi (-)</option></select></div>
+      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-x-2 gap-y-1 text-[10px] shrink-0">
+        ${buildMultiSelectHtml('wh','Wh',true)}${buildMultiSelectHtml('brand','Brand',false)}${buildMultiSelectHtml('pc','Pita Cukai',true)}${buildMultiSelectHtml('mutation','Rec. Mut',true)}${buildMultiSelectHtml('prodStatus','Prod. St',false)}${buildMultiSelectHtml('brandStatus','Brand St',false)}${buildMultiSelectHtml('brandFocus','Focus',false)}
       </div>
-      <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
+      <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
         <div class="flex items-center gap-2 min-w-0"><button type="button" id="dsAssistantPlayBtn" disabled onclick="openDepStockAssistantOverlay()" class="px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0"><span>▼</span><span>PLAY</span></button><span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">ANALYTICAL ASSISTANT (MUTASI ANTAR WH, STOCK COVER &amp; FIFO • NON-KA_WH)</span></div>
         <div id="dsSummaryPill" class="px-2.5 py-0.5 bg-slate-50 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-700 shrink-0">Stock Date: - • Total Pack: 0 • Total Bio: 0,00</div>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0">
-        <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span><span>Dep. Stock Status</span><span id="dsShowingLabel" class="ml-1.5 font-semibold text-slate-600">(0 rows loaded)</span></div>
-        <span id="dsRunRateBasisInfo" class="text-[10px] font-semibold text-blue-700">※ Basis Avg/WD: L3M Sales Detail (R2) • Urutan: Banjarmasin_WH → Batulicin_WH → Hulu Sungai_WH → KA_WH</span>
+        <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span><span>Dep. Stock Status</span><span id="dsShowingLabel" class="ml-1 font-semibold text-slate-600">(0 rows loaded)</span><span id="dsRunRateBasisInfo" class="ml-2 text-[9.5px] font-semibold text-blue-700 hidden xl:inline">※ Basis Avg/WD: L3M Sales Detail (R2)</span></div>
+        <div class="flex items-center gap-2 ml-auto"><button type="button" onclick="openDsBulkMutationModal()" class="px-2.5 py-0.5 bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs shrink-0">+ Add Mutation</button></div>
       </div>
       <div style="position:relative;flex:1;min-height:220px;" class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-        <div id="dsLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span class="text-[11px] font-extrabold text-[#2B547E]">Memuat Dep. Stock Status &amp; L3M Sales Detail (R2)...</span></div>
+        <div id="dsLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span class="text-[11px] font-extrabold text-[#2B547E]">Memuat Dep. Stock Status, Product Detail &amp; L3M (R2)...</span></div>
         <div id="dsTableScrollWrap" onscroll="onDsVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto"><table class="w-full table-fixed border-collapse text-[10px]"><thead id="dsTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="dsTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div>
       </div>`;
     mainEl.appendChild(sec); renderDepStockTableHeader();
@@ -331,7 +504,7 @@
 
   function renderDepStockTableHeader() {
     const th = document.getElementById('dsTableHead'); if (!th) return;
-    th.innerHTML = `<tr>${getActiveColumns().map(c => `<th style="width:${c.width};min-width:${c.width};text-align:${c.align};" class="px-1 py-1.5 border-r border-slate-300 whitespace-normal leading-tight">${c.label}</th>`).join('')}</tr>`;
+    th.innerHTML = `<tr>${getActiveColumns().map(c => `<th style="width:${c.width};min-width:${c.width};text-align:${c.align};" class="px-1 py-1.5 border-r border-slate-300 whitespace-normal leading-tight ${c.pill==='prodStatus'?'bg-amber-100/80 text-amber-900':c.pill==='brandStatus'?'bg-emerald-100/80 text-emerald-900':c.pill==='brandFocus'?'bg-sky-100/80 text-sky-900':''}">${c.label}</th>`).join('')}</tr>`;
   }
   function renderVirtualTableWindow(reset = false) {
     const tb = document.getElementById('dsTableBody'), sw = document.getElementById('dsTableScrollWrap'); if (!tb || !sw) return;
@@ -359,41 +532,51 @@
     if (pe) pe.textContent = `Stock Date: ${lDate} • [${o26?'PC 2026':o27?'PC 2027':'ALL PC'}] Total Pack: ${fmtNum(sP)} • Total Bio: ${fmtBio(sB)}`;
   }
 
-  async function loadProductMapForL3m() {
-    const map = {}, ingest = raw => {
-      const arr = Array.isArray(raw) ? raw : (raw?.rows || raw?.data || raw?.records || raw?.items || null);
-      if (Array.isArray(arr)) arr.forEach(p => { const k = String(p?.['Prod. Code'] || p?.prod_code || '').trim().toUpperCase(); if (k) map[k] = { brand:String(p['Prod. Name'] || p.prod_name || p.brand || '').trim(), stick:Number(String(p?.['Stick'] ?? p?.stick ?? p?.sticks ?? '0').replace(/,/g, '').trim()) || 0 }; });
-      else if (raw && typeof raw === 'object') Object.entries(raw).forEach(([k, m]) => { if (m && typeof m === 'object' && !Array.isArray(m)) map[k.toUpperCase()] = { brand:String(m.brand ?? m['Prod. Name'] ?? m.prod_name ?? '').trim(), stick:Number(String(m.sticks ?? m['Stick'] ?? m.stick ?? '0').replace(/,/g, '').trim()) || 0 }; });
-    };
-    try { const r = await fetch(PRODUCT_API_URL, { cache:'no-store' }); if (r.ok) ingest(await r.json()); } catch (_) {}
-    return map;
+  async function loadProductMetaFromServer(force = false) {
+    if (!force && Object.keys(dsState.productMetaByBrand).length) return dsState.productMetaByCode;
+    const byCode = {}, byBrand = {}, psS = new Set(), bsS = new Set(), bfS = new Set();
+    try {
+      const r = await fetch(PRODUCT_API_URL, { cache:'no-store' });
+      if (r.ok) {
+        const raw = await r.json(), arr = Array.isArray(raw) ? raw : (raw?.rows || raw?.data || raw?.records || raw?.items || []);
+        arr.forEach(p => {
+          const code = String(getFieldLoose(p, ['Prod. Code','prod_code'], '')).trim().toUpperCase();
+          const brand = String(getFieldLoose(p, ['Prod. Name','prod_name','Brand','brand'], '')).trim();
+          const stick = Number(String(getFieldLoose(p, ['Stick','stick','sticks'], '0')).replace(/,/g, '').trim()) || 0;
+          const prodStatus = String(getFieldLoose(p, ['Prod. Status','prod_status','ProdStatus'], '-')).trim() || '-';
+          const brandStatus = String(getFieldLoose(p, ['Brand Status','brand_status','BrandStatus'], '-')).trim() || '-';
+          const brandFocus = String(getFieldLoose(p, ['Brand Focus','brand_focus','BrandFocus'], '-')).trim() || '-';
+          const meta = { brand, stick, prodStatus, brandStatus, brandFocus };
+          if (code) byCode[code] = meta;
+          if (brand) byBrand[normalizeBrandKey(brand)] = meta;
+          if (prodStatus !== '-') psS.add(prodStatus);
+          if (brandStatus !== '-') bsS.add(brandStatus);
+          if (brandFocus !== '-') bfS.add(brandFocus);
+        });
+      }
+    } catch (_) {}
+    dsState.productMetaByCode = byCode; dsState.productMetaByBrand = byBrand;
+    dsState.optionsCache.prodStatus = [...psS].sort(); dsState.optionsCache.brandStatus = [...bsS].sort(); dsState.optionsCache.brandFocus = [...bfS].sort();
+    return byCode;
   }
 
   async function loadLatestSalesRunRateMap(force = false) {
     if (!force && Object.keys(dsState.runRateMap).length > 0) return dsState.runRateMap;
-    dsState.runRateMap = {};
-    const acc = {};
+    dsState.runRateMap = {}; const acc = {};
     try {
-      const curYm = getCurrentYmWita(), arRes = await fetch(R2_ARCHIVES_URL, { cache:'no-store' });
-      if (!arRes.ok) return dsState.runRateMap;
+      const curYm = getCurrentYmWita(), arRes = await fetch(R2_ARCHIVES_URL, { cache:'no-store' }); if (!arRes.ok) return dsState.runRateMap;
       const closed = ((await arRes.json())?.files || []).map(f => String(f.ym || '').trim()).filter(ym => /^\d{4}-\d{2}$/.test(ym) && ym < curYm).sort();
-      const l3m = closed.slice(-3);
-      if (!l3m.length) return dsState.runRateMap;
-
-      const prodMap = await loadProductMapForL3m();
+      const l3m = closed.slice(-3); if (!l3m.length) return dsState.runRateMap;
+      const prodMap = await loadProductMetaFromServer(false);
       const payloads = await Promise.all(l3m.map(async ym => {
         try { const r = await fetch(`${R2_ARCHIVE_ITEM_URL}${encodeURIComponent(ym)}`, { cache:'no-store' }); if (!r.ok) return []; const j = await r.json(); return Array.isArray(j?.rows) ? j.rows : (Array.isArray(j) ? j : []); } catch (_) { return []; }
       }));
-
       let totalWd = 0;
       l3m.forEach((ym, idx) => {
-        const rows = payloads[idx];
-        if (!rows.length) return;
-        const [y, m] = ym.split('-').map(Number);
-        totalWd += countWorkingDaysMonToSat(y, m, null).wdCount;
+        const rows = payloads[idx]; if (!rows.length) return;
+        const [y, m] = ym.split('-').map(Number); totalWd += countWorkingDaysMonToSat(y, m, null).wdCount;
         for (let i = 0; i < rows.length; i++) {
-          const r = rows[i] || {};
-          const wh = getFieldLoose(r, ['Ws. Name','ws_name','Wh','Warehouse','WH'], '');
+          const r = rows[i] || {}, wh = getFieldLoose(r, ['Ws. Name','ws_name','Wh','Warehouse','WH'], '');
           const pm = prodMap[String(getFieldLoose(r, ['Prod. Code','prod_code'], '')).trim().toUpperCase()] || null;
           const brd = String(pm?.brand || getFieldLoose(r, ['Brand','Prod. Name','prod_name','SKU','Product'], '')).trim();
           const qty = parseNumericSafe(getFieldLoose(r, ['Sales Qty.','sales_qty','Qty'], 0));
@@ -402,7 +585,6 @@
           if (wh && brd) { const k = `${normalizeWhKey(wh)}||${normalizeBrandKey(brd)}`; if (!acc[k]) acc[k] = { bio:0, pack:0 }; acc[k].bio += bio; acc[k].pack += qty; }
         }
       });
-
       if (Object.keys(acc).length && totalWd > 0) {
         Object.keys(acc).forEach(k => { dsState.runRateMap[k] = { avgBioPerWd:acc[k].bio / totalWd, avgPackPerWd:acc[k].pack / totalWd, mtdBio:acc[k].bio, elapsedWd:totalWd }; });
         dsState.runRatePeriodLabel = `L3M: ${l3m[0]} s/d ${l3m.at(-1)} (${totalWd} WD)`;
@@ -426,8 +608,7 @@
 
   async function loadDepStockData(forceRefresh = false) {
     if (!forceRefresh && dsState.rawRecords.length) return dsState.rawRecords;
-    const parsed = await fetchDepStockFromGoogleSheet();
-    dsState.rawRecords = parsed;
+    const parsed = await fetchDepStockFromGoogleSheet(); dsState.rawRecords = parsed;
     const acc = getUserWarehouseAccess(), whS = new Set(), bS = new Set();
     parsed.forEach(r => { const w = String(r['Wh'] || '').trim(), b = String(r['Brand'] || '').trim(); if (w && w !== '-' && (acc.isTopMgr || !acc.assignedWh || normalizeWhKey(w) === normalizeWhKey(acc.assignedWh))) whS.add(w); if (b && b !== '-') bS.add(b); });
     dsState.optionsCache.wh = [...whS].sort(compareWh); dsState.optionsCache.brand = sortBrandsByFastMoving([...bS]);
@@ -435,13 +616,13 @@
   }
 
   window.runDepStockInquiry = async () => {
-    injectDepStockSection(); applyRoleWarehouseLockUi();
+    injectDepStockSection(); applyRoleWarehouseLockUi(); loadMutationPlans();
     const ov = document.getElementById('dsLoadingOverlay'), btn = document.getElementById('dsInquiryBtn'), lbl = document.getElementById('dsInquiryLabel');
     if (ov) { ov.classList.remove('hidden'); ov.style.display = 'flex'; } if (btn) btn.disabled = true; if (lbl) lbl.textContent = 'Loading...';
     try {
-      await Promise.all([loadDepStockData(true), loadLatestSalesRunRateMap(true)]);
+      await Promise.all([loadProductMetaFromServer(true), loadDepStockData(true), loadLatestSalesRunRateMap(true)]);
       dsState.hasQueried = true; applyAllFiltersAndRefreshView();
-      const be = document.getElementById('dsRunRateBasisInfo'); if (be) be.textContent = `※ Basis Avg/WD: ${dsState.runRatePeriodLabel} • Sumber: Google Sheet (depstokstatus) • Urutan: Banjarmasin_WH → Batulicin_WH → Hulu Sungai_WH → KA_WH`;
+      const be = document.getElementById('dsRunRateBasisInfo'); if (be) be.textContent = `※ Basis Avg/WD: ${dsState.runRatePeriodLabel} • Sumber: Google Sheet (depstokstatus) + Product Detail`;
       setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0); renderDepStockTableHeader();
       const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0;
       renderVirtualTableWindow(true); updateSummaryBadge();
@@ -450,17 +631,16 @@
   };
 
   window.resetDepStockViewState = () => {
-    window.closeDepStockAssistantOverlay();
+    window.closeDepStockAssistantOverlay(); window.closeDepStockSummarizeModal(); window.closeDsBulkMutationModal();
     dsState.allAccessibleEnriched = []; dsState.filteredRecords = []; dsState.intelligence = null; dsState.hasQueried = false;
-    dsState.lastVRange = { start:-1, end:-1, total:-1 }; dsState.multiFilters.mutation = ''; setStockAssistantPlayEnabled(false);
-    ['wh','brand','pc'].forEach(k => { dsState.multiFilters[k].clear(); updateDsMultiLabel(k); });
-    const ms = document.getElementById('dsMutationFilterSelect'); if (ms) ms.value = '';
+    dsState.lastVRange = { start:-1, end:-1, total:-1 }; setStockAssistantPlayEnabled(false);
+    Object.keys(dsState.multiFilters).forEach(k => { dsState.multiFilters[k].clear(); updateDsMultiLabel(k); });
     applyRoleWarehouseLockUi(); renderDepStockTableHeader(); renderVirtualTableWindow(true); updateSummaryBadge();
   };
 
   window.exportDepStockCsv = () => {
     if (!dsState.hasQueried || !dsState.filteredRecords.length) return typeof showToast === 'function' && showToast('Tidak ada data untuk di-export.', 'warning');
-    const cols = getActiveColumns(), lines = [cols.map(c => c.label).join(','), ...dsState.filteredRecords.map(r => cols.map(c => c.type === 'cover' ? `"${r._riskStatus === 'NO SALES' ? 'No Sales' : r._coverDays.toFixed(1) + ' WD (' + r._riskStatus + ')'}"` : c.type === 'mutation' ? `"${formatMutationPlainText(r).replace(/"/g, '""')}"` : `"${String(formatCellDisplay(c, r)).replace(/"/g, '""')}"`).join(','))];
+    const cols = getActiveColumns(), lines = [cols.map(c => c.label).join(','), ...dsState.filteredRecords.map(r => cols.map(c => c.type === 'cover' ? `"${r._riskStatus === 'NO SALES' ? 'No Sales' : r._coverDays.toFixed(1) + ' WD (' + r._riskStatus + ')'}"` : c.type === 'mutation' ? `"${formatMutationPlainText(r).replace(/"/g, '""')}"` : c.type === 'vpill' ? `"${String(r[c.key] || '-').replace(/"/g, '""')}"` : `"${String(formatCellDisplay(c, r)).replace(/"/g, '""')}"`).join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Dep_Stock_Status_${new Date().toISOString().slice(0,10)}.csv`; a.click();
   };
 

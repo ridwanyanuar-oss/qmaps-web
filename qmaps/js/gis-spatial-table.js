@@ -112,7 +112,7 @@
     if (window.__QMAPS_ACTIVE_GIS_CONTEXT__ === 'reroute') return;
     if (typeof window.getActiveDbHeaders !== 'function' && typeof window.loadExternalScriptOnce === 'function') {
       try {
-        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612281930');
+        await window.loadExternalScriptOnce('js/cust-detail-inquiry.js?v=202612281947');
       } catch (_) {}
     }
     const list = getActiveOutlets();

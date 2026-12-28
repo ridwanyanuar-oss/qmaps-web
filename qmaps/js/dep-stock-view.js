@@ -97,14 +97,14 @@
       : (h27 && !h26) ? ALL_STOCK_COLUMNS.filter(c => c.pcTag === 'BASE' || c.pcTag === '2027') : ALL_STOCK_COLUMNS;
   };
 
-  function formatVirtualPillHtml(val, kind) {
-    const s = String(val || '-').trim(); if (!s || s === '-') return '<span class="text-slate-300 text-[9px]">-</span>';
+  function formatVirtualPillHtml(val, kind, compact = false) {
+    const s = String(val || '-').trim(); if (!s || s === '-') return '<span style="color:#cbd5e1;font-size:8.5px;">-</span>';
     const u = s.toUpperCase();
     let cls = 'bg-slate-50 text-slate-700 border-slate-300';
     if (kind === 'prodStatus') cls = u === 'NPL' ? 'bg-amber-50 text-amber-800 border-amber-400' : 'bg-white text-slate-700 border-slate-300';
     else if (kind === 'brandStatus') cls = u === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border-emerald-400' : 'bg-slate-100 text-slate-600 border-slate-300';
     else if (kind === 'brandFocus') cls = u === 'HIGH' ? 'bg-rose-50 text-rose-700 border-rose-300' : u === 'MEDIUM' ? 'bg-amber-50 text-amber-700 border-amber-300' : 'bg-sky-50 text-sky-700 border-sky-300';
-    return `<span class="inline-block px-1.5 py-0.5 rounded-xs border font-extrabold text-[8.5px] leading-none whitespace-nowrap ${cls}">${esc(s)}</span>`;
+    return `<span class="inline-block ${compact?'px-1 py-[1px] text-[7.5px]':'px-1.5 py-0.5 text-[8.5px]'} rounded-xs border font-extrabold leading-none whitespace-nowrap ${cls}">${esc(s)}</span>`;
   }
 
   function sortBrandsByFastMoving(list) {
@@ -252,7 +252,7 @@
   };
 
   // =========================================================================
-  // SUMMARIZE MATRIX FULLSCREEN (MENUTUPI HEADER SHELL + URUTAN BARU + COMPACT)
+  // SUMMARIZE MATRIX FULLSCREEN (FULL HEIGHT + URUTAN PRODUCT MNT + 3 KOLOM AWAL)
   // =========================================================================
   const coverCellStyle = (days, stock) => {
     if (stock <= 0 && days <= 0) return 'background:#F87171;color:#111827;';
@@ -263,10 +263,7 @@
     if (days < 30) return 'background:#D9F99D;color:#111827;';
     return 'background:#4ADE80;color:#111827;';
   };
-  const stockCellStyle = (val, isTotal = false) => {
-    if (val <= 0) return isTotal ? 'background:#FCA5A5;color:#111827;' : 'background:#FFFFFF;color:#94A3B8;';
-    return isTotal ? 'background:#BEF264;color:#111827;' : 'background:#ECFCCB;color:#111827;';
-  };
+  const totalStockStyle = val => val <= 0 ? 'background:#FCA5A5;color:#111827;' : 'background:#BEF264;color:#111827;';
 
   function ensureSummarizeModal() {
     if (document.getElementById('dsSummarizeModal')) return;
@@ -294,7 +291,7 @@
           <button type="button" onclick="closeDepStockSummarizeModal()" style="padding:3px 10px;background:#d96b6b;color:#fff;border:none;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">Close</button>
         </div>
       </div>
-      <div id="dsSummarizeBodyWrap" style="flex:1;overflow:auto;padding:4px 6px;background:#f8fafc;"></div>
+      <div id="dsSummarizeBodyWrap" style="flex:1;min-height:0;overflow:auto;padding:4px 6px;background:#f8fafc;display:flex;flex-direction:column;"></div>
     </div>`);
   }
 
@@ -309,7 +306,12 @@
       const bk = normalizeBrandKey(brand);
       if (!map[bk]) {
         const pm = dsState.productMetaByBrand[bk] || {};
-        map[bk] = { bk, brand, prodStatus:pm.prodStatus || '-', stk:{ BJM:0, BTL:0, HLS:0, KA:0 }, rate:{ BJM:0, BTL:0, HLS:0 }, allocIn:{ BJM:0, BTL:0, HLS:0 }, allocOut:{ BJM:0, BTL:0, HLS:0 }, ratio:500 };
+        map[bk] = {
+          bk, brand, order:pm.order ?? 999999,
+          prodStatus:pm.prodStatus || '-', brandStatus:pm.brandStatus || '-', brandFocus:pm.brandFocus || '-',
+          stk:{ BJM:0, BTL:0, HLS:0, KA:0 }, rate:{ BJM:0, BTL:0, HLS:0 },
+          allocIn:{ BJM:0, BTL:0, HLS:0 }, allocOut:{ BJM:0, BTL:0, HLS:0 }, ratio:500
+        };
       }
       return map[bk];
     };
@@ -328,19 +330,31 @@
     });
     const rows = Object.values(map).map(g => {
       const actTot = g.stk.BJM + g.stk.BTL + g.stk.HLS, allTot = actTot + g.stk.KA, rateTot = g.rate.BJM + g.rate.BTL + g.rate.HLS;
-      const cov = { BJM:g.rate.BJM>0?g.stk.BJM/g.rate.BJM:0, BTL:g.rate.BTL>0?g.stk.BTL/g.rate.BTL:0, HLS:g.rate.HLS>0?g.stk.HLS/g.rate.HLS:0, TOT:rateTot>0?actTot/rateTot:0 };
       const allocTot = g.allocIn.BJM + g.allocIn.BTL + g.allocIn.HLS;
       const rem = { BJM:g.stk.BJM+g.allocIn.BJM-g.allocOut.BJM, BTL:g.stk.BTL+g.allocIn.BTL-g.allocOut.BTL, HLS:g.stk.HLS+g.allocIn.HLS-g.allocOut.HLS };
-      return { ...g, actTot, allTot, rateTot, cov, allocTot, rem };
-    }).sort((a, b) => b.allTot - a.allTot || a.brand.localeCompare(b.brand));
-    const gt = { BJM:0, BTL:0, HLS:0, actTot:0, KA:0, allTot:0, rBJM:0, rBTL:0, rHLS:0, rTot:0, aBJM:0, aBTL:0, aHLS:0, aTot:0, remBJM:0, remBTL:0, remHLS:0 };
+      const remTot = rem.BJM + rem.BTL + rem.HLS;
+      const cov = {
+        BJM: g.rate.BJM > 0 ? Math.max(0, rem.BJM) / g.rate.BJM : 0,
+        BTL: g.rate.BTL > 0 ? Math.max(0, rem.BTL) / g.rate.BTL : 0,
+        HLS: g.rate.HLS > 0 ? Math.max(0, rem.HLS) / g.rate.HLS : 0,
+        TOT: rateTot > 0 ? Math.max(0, remTot) / rateTot : 0
+      };
+      return { ...g, actTot, allTot, rateTot, cov, allocTot, rem, remTot };
+    }).sort((a, b) => (a.order - b.order) || b.allTot - a.allTot || a.brand.localeCompare(b.brand));
+
+    const gt = { BJM:0, BTL:0, HLS:0, actTot:0, KA:0, allTot:0, rBJM:0, rBTL:0, rHLS:0, rTot:0, aBJM:0, aBTL:0, aHLS:0, aTot:0, remBJM:0, remBTL:0, remHLS:0, remTot:0 };
     rows.forEach(r => {
       gt.BJM+=r.stk.BJM; gt.BTL+=r.stk.BTL; gt.HLS+=r.stk.HLS; gt.actTot+=r.actTot; gt.KA+=r.stk.KA; gt.allTot+=r.allTot;
       gt.rBJM+=r.rate.BJM; gt.rBTL+=r.rate.BTL; gt.rHLS+=r.rate.HLS; gt.rTot+=r.rateTot;
       gt.aBJM+=r.allocIn.BJM; gt.aBTL+=r.allocIn.BTL; gt.aHLS+=r.allocIn.HLS; gt.aTot+=r.allocTot;
-      gt.remBJM+=r.rem.BJM; gt.remBTL+=r.rem.BTL; gt.remHLS+=r.rem.HLS;
+      gt.remBJM+=r.rem.BJM; gt.remBTL+=r.rem.BTL; gt.remHLS+=r.rem.HLS; gt.remTot+=r.remTot;
     });
-    gt.cov = { BJM:gt.rBJM>0?gt.BJM/gt.rBJM:0, BTL:gt.rBTL>0?gt.BTL/gt.rBTL:0, HLS:gt.rHLS>0?gt.HLS/gt.rHLS:0, TOT:gt.rTot>0?gt.actTot/gt.rTot:0 };
+    gt.cov = {
+      BJM: gt.rBJM > 0 ? Math.max(0, gt.remBJM) / gt.rBJM : 0,
+      BTL: gt.rBTL > 0 ? Math.max(0, gt.remBTL) / gt.rBTL : 0,
+      HLS: gt.rHLS > 0 ? Math.max(0, gt.remHLS) / gt.rHLS : 0,
+      TOT: gt.rTot > 0 ? Math.max(0, gt.remTot) / gt.rTot : 0
+    };
     return { rows, gt, pc, unit };
   }
 
@@ -354,10 +368,10 @@
     const cTd = 'padding:1px 4px;border:1px solid #cbd5e1;text-align:center;line-height:1.15;white-space:nowrap;font-family:monospace;';
     const cTh = 'padding:2px 4px;border:1px solid #64748b;text-align:center;line-height:1.15;white-space:nowrap;';
     wrap.innerHTML = `
-      <table style="width:100%;border-collapse:collapse;font-size:9px;background:#fff;">
+      <table style="width:100%;height:100%;border-collapse:collapse;font-size:9.5px;background:#fff;">
         <thead style="position:sticky;top:0;z-index:10;user-select:none;">
-          <tr style="font-weight:800;color:#fff;">
-            <th style="${cTh}background:#0B2545;text-align:left;width:1%;white-space:nowrap;">Grand Total</th>
+          <tr style="font-weight:800;color:#fff;height:22px;">
+            <th colspan="4" style="${cTh}background:#0B2545;text-align:left;padding-left:6px;">Grand Total</th>
             <th style="${cTh}background:#0B2545;">${fmtNum(gt.BJM)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.BTL)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.HLS)}</th>
             <th style="${cTh}background:#0B2545;">${fmtNum(gt.actTot)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.KA)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.allTot)}</th>
             ${spTh}
@@ -367,8 +381,11 @@
             ${spTh}
             <th style="${cTh}background:#215921;">${Math.round(gt.cov.BJM)}</th><th style="${cTh}background:#215921;">${Math.round(gt.cov.BTL)}</th><th style="${cTh}background:#215921;">${Math.round(gt.cov.HLS)}</th><th style="${cTh}background:#215921;">${Math.round(gt.cov.TOT)}</th>
           </tr>
-          <tr style="font-weight:800;font-size:8.5px;color:#fff;">
-            <th rowspan="2" style="${cTh}background:#0B2545;text-align:left;width:1%;white-space:nowrap;">Brand</th>
+          <tr style="font-weight:800;font-size:8.5px;color:#fff;height:19px;">
+            <th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Prod. St</th>
+            <th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Brand St</th>
+            <th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Focus</th>
+            <th rowspan="2" style="${cTh}background:#0B2545;text-align:left;width:1%;padding-left:6px;">Brand</th>
             <th colspan="3" style="${cTh}background:#0B2545;">ACT STOCK ${pcLbl}</th>
             <th colspan="3" style="${cTh}background:#0B2545;">TOTAL STOCK ${pcLbl}</th>
             ${spTh}
@@ -378,7 +395,7 @@
             ${spTh}
             <th colspan="4" style="${cTh}background:#215921;">STOCK COVER DAY</th>
           </tr>
-          <tr style="font-weight:700;font-size:8.5px;color:#fff;">
+          <tr style="font-weight:700;font-size:8.5px;color:#fff;height:18px;">
             <th style="${cTh}background:#0B2545;">BJM</th><th style="${cTh}background:#0B2545;">BTL</th><th style="${cTh}background:#0B2545;">HLS</th>
             <th style="${cTh}background:#0B2545;">TOTAL GT</th><th style="${cTh}background:#0B2545;">KA</th><th style="${cTh}background:#0B2545;">TOTAL KA</th>
             ${spTh}
@@ -390,32 +407,32 @@
           </tr>
         </thead>
         <tbody>
-          ${rows.map(r => {
-            const isNpl = String(r.prodStatus || '').toUpperCase() === 'NPL';
-            return `<tr style="font-weight:600;">
-              <td style="padding:1px 6px;border:1px solid #cbd5e1;text-align:left;line-height:1.15;white-space:nowrap;width:1%;font-weight:700;${isNpl?'background:#22C55E;color:#0f172a;':'background:#ffffff;color:#0f172a;'}">${esc(r.brand)}</td>
-              <td style="${cTd}${stockCellStyle(r.stk.BJM)}">${f(r.stk.BJM)}</td>
-              <td style="${cTd}${stockCellStyle(r.stk.BTL)}">${f(r.stk.BTL)}</td>
-              <td style="${cTd}${stockCellStyle(r.stk.HLS)}">${f(r.stk.HLS)}</td>
-              <td style="${cTd}font-weight:700;${stockCellStyle(r.actTot,true)}">${f(r.actTot)}</td>
-              <td style="${cTd}${r.stk.KA>0?'background:#FEF08A;color:#111827;':'background:#F87171;color:#111827;'}">${r.stk.KA>0?f(r.stk.KA):''}</td>
-              <td style="${cTd}font-weight:700;${stockCellStyle(r.allTot,true)}">${f(r.allTot)}</td>
+          ${rows.map(r => `<tr style="font-weight:600;">
+              <td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.prodStatus,'prodStatus',true)}</td>
+              <td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.brandStatus,'brandStatus',true)}</td>
+              <td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.brandFocus,'brandFocus',true)}</td>
+              <td style="padding:1px 6px;border:1px solid #cbd5e1;text-align:left;line-height:1.15;white-space:nowrap;width:1%;font-weight:700;background:#ffffff;color:#0f172a;">${esc(r.brand)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.BJM)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.BTL)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.HLS)}</td>
+              <td style="${cTd}font-weight:700;${totalStockStyle(r.actTot)}">${f(r.actTot)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${r.stk.KA>0?f(r.stk.KA):''}</td>
+              <td style="${cTd}font-weight:700;${totalStockStyle(r.allTot)}">${f(r.allTot)}</td>
               ${spTd}
-              <td style="${cTd}font-weight:700;background:#E2EFDA;color:#111827;">${fAlloc(r.allocIn.BJM)}</td>
-              <td style="${cTd}font-weight:700;background:#E2EFDA;color:#111827;">${fAlloc(r.allocIn.BTL)}</td>
-              <td style="${cTd}font-weight:700;background:#E2EFDA;color:#111827;">${fAlloc(r.allocIn.HLS)}</td>
-              <td style="${cTd}font-weight:800;background:#C6E0B4;color:#111827;">${fAlloc(r.allocTot)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${fAlloc(r.allocIn.BJM)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${fAlloc(r.allocIn.BTL)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${fAlloc(r.allocIn.HLS)}</td>
+              <td style="${cTd}font-weight:800;${r.allocTot>0?'background:#C6E0B4;color:#111827;':'background:#f1f5f9;color:#94a3b8;'}">${fAlloc(r.allocTot)}</td>
               ${spTd}
-              <td style="${cTd}background:#DDEBF7;color:#111827;">${fRem(r.rem.BJM)}</td>
-              <td style="${cTd}background:#DDEBF7;color:#111827;">${fRem(r.rem.BTL)}</td>
-              <td style="${cTd}background:#DDEBF7;color:#111827;">${fRem(r.rem.HLS)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.BJM)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.BTL)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.HLS)}</td>
               ${spTd}
-              <td style="${cTd}${coverCellStyle(r.cov.BJM,r.stk.BJM)}">${r.rate.BJM>0?fmtDec1(r.cov.BJM):''}</td>
-              <td style="${cTd}${coverCellStyle(r.cov.BTL,r.stk.BTL)}">${r.rate.BTL>0?fmtDec1(r.cov.BTL):''}</td>
-              <td style="${cTd}${coverCellStyle(r.cov.HLS,r.stk.HLS)}">${r.rate.HLS>0?fmtDec1(r.cov.HLS):''}</td>
-              <td style="${cTd}font-weight:700;${coverCellStyle(r.cov.TOT,r.actTot)}">${r.rateTot>0?fmtDec1(r.cov.TOT):''}</td>
-            </tr>`;
-          }).join('')}
+              <td style="${cTd}${coverCellStyle(r.cov.BJM,r.rem.BJM)}">${r.rate.BJM>0?fmtDec1(r.cov.BJM):''}</td>
+              <td style="${cTd}${coverCellStyle(r.cov.BTL,r.rem.BTL)}">${r.rate.BTL>0?fmtDec1(r.cov.BTL):''}</td>
+              <td style="${cTd}${coverCellStyle(r.cov.HLS,r.rem.HLS)}">${r.rate.HLS>0?fmtDec1(r.cov.HLS):''}</td>
+              <td style="${cTd}font-weight:700;${coverCellStyle(r.cov.TOT,r.remTot)}">${r.rateTot>0?fmtDec1(r.cov.TOT):''}</td>
+            </tr>`).join('')}
         </tbody>
       </table>`;
   }
@@ -437,8 +454,8 @@
   window.closeDepStockSummarizeModal = () => { const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.add('hidden'); m.style.display = 'none'; } };
   window.exportDepStockSummaryCsv = () => {
     const { rows, pc, unit } = buildBrandMatrixData();
-    const hdr = `Brand,ACT BJM,ACT BTL,ACT HLS,TOTAL GT,KA,TOTAL KA,MUT BJM,MUT BTL,MUT HLS,MUT TOTAL,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS,COV BJM,COV BTL,COV HLS,COV TOT`;
-    const lines = [hdr, ...rows.map(r => [`"${r.brand}"`,r.stk.BJM.toFixed(2),r.stk.BTL.toFixed(2),r.stk.HLS.toFixed(2),r.actTot.toFixed(2),r.stk.KA.toFixed(2),r.allTot.toFixed(2),r.allocIn.BJM.toFixed(2),r.allocIn.BTL.toFixed(2),r.allocIn.HLS.toFixed(2),r.allocTot.toFixed(2),r.rem.BJM.toFixed(2),r.rem.BTL.toFixed(2),r.rem.HLS.toFixed(2),r.cov.BJM.toFixed(1),r.cov.BTL.toFixed(1),r.cov.HLS.toFixed(1),r.cov.TOT.toFixed(1)].join(','))];
+    const hdr = `Prod. Status,Brand Status,Brand Focus,Brand,ACT BJM,ACT BTL,ACT HLS,TOTAL GT,KA,TOTAL KA,MUT BJM,MUT BTL,MUT HLS,MUT TOTAL,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS,COV BJM,COV BTL,COV HLS,COV TOT`;
+    const lines = [hdr, ...rows.map(r => [`"${r.prodStatus}"`,`"${r.brandStatus}"`,`"${r.brandFocus}"`,`"${r.brand}"`,r.stk.BJM.toFixed(2),r.stk.BTL.toFixed(2),r.stk.HLS.toFixed(2),r.actTot.toFixed(2),r.stk.KA.toFixed(2),r.allTot.toFixed(2),r.allocIn.BJM.toFixed(2),r.allocIn.BTL.toFixed(2),r.allocIn.HLS.toFixed(2),r.allocTot.toFixed(2),r.rem.BJM.toFixed(2),r.rem.BTL.toFixed(2),r.rem.HLS.toFixed(2),r.cov.BJM.toFixed(1),r.cov.BTL.toFixed(1),r.cov.HLS.toFixed(1),r.cov.TOT.toFixed(1)].join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Dep_Stock_Summarize_PC${pc}_${unit}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
   };
 
@@ -664,16 +681,16 @@
       const r = await fetch(PRODUCT_API_URL, { cache:'no-store' });
       if (r.ok) {
         const raw = await r.json(), arr = Array.isArray(raw) ? raw : (raw?.rows || raw?.data || raw?.records || raw?.items || []);
-        arr.forEach(p => {
+        arr.forEach((p, idx) => {
           const code = String(getFieldLoose(p, ['Prod. Code','prod_code'], '')).trim().toUpperCase();
           const brand = String(getFieldLoose(p, ['Prod. Name','prod_name','Brand','brand'], '')).trim();
           const stick = Number(String(getFieldLoose(p, ['Stick','stick','sticks'], '0')).replace(/,/g, '').trim()) || 0;
           const prodStatus = String(getFieldLoose(p, ['Prod. Status','prod_status','ProdStatus'], '-')).trim() || '-';
           const brandStatus = String(getFieldLoose(p, ['Brand Status','brand_status','BrandStatus'], '-')).trim() || '-';
           const brandFocus = String(getFieldLoose(p, ['Brand Focus','brand_focus','BrandFocus'], '-')).trim() || '-';
-          const meta = { brand, stick, prodStatus, brandStatus, brandFocus };
+          const meta = { brand, stick, prodStatus, brandStatus, brandFocus, order:idx };
           if (code) byCode[code] = meta;
-          if (brand) byBrand[normalizeBrandKey(brand)] = meta;
+          if (brand && !byBrand[normalizeBrandKey(brand)]) byBrand[normalizeBrandKey(brand)] = meta;
           if (prodStatus !== '-') psS.add(prodStatus);
           if (brandStatus !== '-') bsS.add(brandStatus);
           if (brandFocus !== '-') bfS.add(brandFocus);

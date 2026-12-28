@@ -1,19 +1,23 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> DISTRIBUTION DETAIL VIEW (COMPACT + NPL + GIF)
+// QMAPS MODULE: REPORT MNT. -> DISTRIBUTION DETAIL VIEW (qmaps-server + R2)
 // File: qmaps/js/distribution-detail-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_DISTRIBUTION_DETAIL_LOADED__ = true;
+  const R2_ARCHIVES_URL = '/api/sales_detail/archives', R2_ARCHIVE_ITEM_URL = '/api/sales_detail/archive/';
+  const SALES_API_URL = '/api/sales_detail', PRODUCT_API_URL = '/api/product_detail';
   const ROW_H = 28, COL_W = { wh:64, ch:38, region:50, sumWh:102, sumMaster:50, metric:48, brand:54 };
-  const SALES_FALLBACK_HEADERS = ['Ws. Name','CH','Region','Sales Date','Customer Code','Customer Name','Brand','Sales Qty.','Sales Price','Bio','FACTORY','FAM'];
+
   const distState = {
-    masterOutlets:[], masterLoaded:false, manifestMonths:[], salesByMonthCache:{}, brandLaunchMeta:{}, brandLaunchScanned:false,
-    latestRefDate:null, summaryRows:[], tableRows:[], activeBrandCols:[], intelligence:null, hasQueried:false, isAssistantOpen:false,
+    masterOutlets:[], masterLoaded:false, manifestMonths:[], salesByMonthCache:{}, productMapCache:null,
+    brandLaunchMeta:{}, brandLaunchScanned:false, latestRefDate:null, summaryRows:[], tableRows:[],
+    activeBrandCols:[], intelligence:null, hasQueried:false, isAssistantOpen:false,
     vScrollRaf:null, lastVRange:{ start:-1, end:-1, total:-1 },
     multiFilters:{ wh:new Set(), region:new Set(), ch:new Set(), brand:new Set(), month:new Set(), status:'' },
     optionsCache:{ wh:[], region:[], ch:[], brand:[], month:[] }
   };
 
+  const getCurrentYmWita = () => { const d = new Date(Date.now() + 8 * 3600 * 1000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
   const getFieldLoose = (obj, cands, fb = '') => {
     if (!obj || typeof obj !== 'object') return fb;
     for (const k of cands) if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k];
@@ -47,11 +51,37 @@
     return hintYm ? `${hintYm}-01` : '';
   }
 
+  async function ensureProductMapLoaded() {
+    if (distState.productMapCache && Object.keys(distState.productMapCache).length) return distState.productMapCache;
+    const map = {};
+    try {
+      const r = await fetch(PRODUCT_API_URL, { cache:'no-store' });
+      if (r.ok) {
+        const raw = await r.json();
+        const arr = Array.isArray(raw) ? raw : (raw?.rows || raw?.data || raw?.records || raw?.items || null);
+        if (Array.isArray(arr)) arr.forEach(p => {
+          const k = String(p?.['Prod. Code'] || p?.prod_code || '').trim().toUpperCase();
+          if (k) map[k] = {
+            brand: String(p['Prod. Name'] || p.prod_name || p.brand || '').trim(),
+            stick: Number(String(p['Stick'] ?? p.stick ?? p.sticks ?? '0').replace(/,/g, '').trim()) || 0,
+            factory: String(p['FACTORY'] || p.factory || '').trim().toUpperCase()
+          };
+        });
+      }
+    } catch (_) {}
+    if (Object.keys(map).length) distState.productMapCache = map;
+    return map;
+  }
+
   async function ensureMasterCustomersLoaded() {
     if (distState.masterLoaded && distState.masterOutlets.length) return distState.masterOutlets;
     let rawList = [];
-    for (const u of ['https://ktng.asia/api/customers?limit=15000&includeRaw=1&all=1', 'https://ktng.asia/api/customers?limit=10000&includeRaw=1&all=1']) {
-      try { const j = await (await fetch(u)).json(); if (j?.success && Array.isArray(j.customers) && j.customers.length) { rawList = j.customers; break; } } catch (_) {}
+    for (const u of ['/api/cust_detail', 'https://ktng.asia/api/customers?limit=15000&includeRaw=1&all=1']) {
+      try {
+        const j = await (await fetch(u, { cache:'no-store' })).json();
+        const arr = Array.isArray(j?.rows) ? j.rows : (Array.isArray(j?.customers) ? j.customers : []);
+        if (arr.length) { rawList = arr; break; }
+      } catch (_) {}
     }
     if (!rawList.length && typeof state !== 'undefined' && Array.isArray(state.outlets)) rawList = state.outlets;
     const whS = new Set(), regS = new Set(), chS = new Set();
@@ -59,39 +89,93 @@
       let ro = {}; if (c && typeof c.raw === 'string') { try { ro = JSON.parse(c.raw); } catch (_) {} } else if (c?.raw && typeof c.raw === 'object') ro = c.raw;
       const mg = { ...ro, ...c }, whR = getFieldLoose(mg, ['wh','Wh','WH','ws_name','Ws. Name','warehouse','amo','AMO'], '-');
       if (isExcludedKaWarehouse(whR)) return null;
-      const whDisp = whR && whR !== '-' ? formatWhDisplay(whR) : '-', ch = normalizeChKey(getFieldLoose(mg, ['ch','CH','channel','Channel','outlet_type','type'], 'NON WS'));
+      const whDisp = whR && whR !== '-' ? formatWhDisplay(whR) : '-';
+      const ch = normalizeChKey(getFieldLoose(mg, ['ch','CH','channel','Channel','outlet_type','type'], 'NON WS'));
       const region = String(getFieldLoose(mg, ['region','Region','REGION','reg','area'], '-')).trim().toUpperCase() || '-';
       if (whDisp !== '-') whS.add(whDisp); if (region !== '-') regS.add(region); chS.add(ch);
-      return { whKey:normalizeWhKey(whDisp), whDisp, ch, region, custCode:normalizeCodeKey(getFieldLoose(mg, ['cust_code','customer_code','Customer Code','CUST_CODE','code','id','outlet_id'], '')) || `ROW_${idx}` };
+      return { whKey:normalizeWhKey(whDisp), whDisp, ch, region, custCode:normalizeCodeKey(getFieldLoose(mg, ['customer','Customer','cust_code','customer_code','Customer Code','CUST_CODE','code','id','outlet_id'], '')) || `ROW_${idx}` };
     }).filter(x => x && (x.whDisp !== '-' || x.region !== '-'));
     distState.optionsCache.wh = [...whS].sort(compareWh); distState.optionsCache.region = [...regS].sort(); distState.optionsCache.ch = [...chS].sort();
     distState.masterLoaded = true; return distState.masterOutlets;
   }
 
+  function normalizeSalesArray(arr, ym, pMap) {
+    return (arr || []).map(o => {
+      const whR = getFieldLoose(o, ['Ws. Name','ws_name','Wh','Warehouse'], '-'); if (isExcludedKaWarehouse(whR)) return null;
+      const whDisp = formatWhDisplay(whR);
+      const code = String(getFieldLoose(o, ['Prod. Code','prod_code'], '')).trim().toUpperCase();
+      const pm = pMap?.[code] || null;
+      const brandName = String(pm?.brand || getFieldLoose(o, ['Brand','Prod. Name','prod_name','SKU'], '')).trim();
+      const qty = parseNumSafe(getFieldLoose(o, ['Sales Qty.','sales_qty','Qty'], 0));
+      const rawBio = o.BIO !== undefined ? o.BIO : (o.Bio !== undefined ? o.Bio : getFieldLoose(o, ['Total Bio'], ''));
+      const bio = rawBio !== '' ? parseNumSafe(rawBio) : ((qty * (pm?.stick || 0)) / 10000);
+      return {
+        ym, whKey:normalizeWhKey(whDisp), whDisp,
+        ch:normalizeChKey(getFieldLoose(o, ['CH','Ch','channel_mid','Channel(Mid)','Channel'], 'NON WS')),
+        region:String(getFieldLoose(o, ['Region','region','Reg'], '-')).trim().toUpperCase() || '-',
+        isoDate:toIsoDateStr(getFieldLoose(o, ['Sales Date','sales_date','Date'], ''), ym),
+        custCode:normalizeCodeKey(getFieldLoose(o, ['Customer Code','customer_code','cust_code'], '')),
+        brandName, brandKey:normalizeBrandKey(brandName),
+        factory:String(pm?.factory || getFieldLoose(o, ['FACTORY','Factory','factory'], '')).trim().toUpperCase(),
+        qty, bio
+      };
+    }).filter(Boolean);
+  }
+
+  async function fetchCurrentMonthFromD1(ym, pMap) {
+    const [yy, mm] = ym.split('-').map(Number), lastDay = new Date(yy, mm, 0).getDate(), rows = [];
+    for (let d = 1; d <= lastDay; d += 7) {
+      const f = `${ym}-${String(d).padStart(2, '0')}`, t = `${ym}-${String(Math.min(d + 6, lastDay)).padStart(2, '0')}`;
+      let offset = 0, total = null;
+      while (true) {
+        let res = null;
+        for (let a = 0; a < 2; a++) {
+          try {
+            res = await fetch(`${SALES_API_URL}?date_from=${encodeURIComponent(f)}&date_to=${encodeURIComponent(t)}&limit=5000&offset=${offset}${offset === 0 ? '&include_total=1' : ''}&_t=${Date.now()}`, { cache:'no-store' });
+            if (res.ok) break;
+          } catch (_) {}
+          await new Promise(r => setTimeout(r, 300));
+        }
+        if (!res || !res.ok) break;
+        const j = await res.json(), arr = Array.isArray(j.rows) ? j.rows : [];
+        if (offset === 0 && j.total != null) total = Number(j.total);
+        rows.push(...normalizeSalesArray(arr, ym, pMap));
+        offset += arr.length;
+        if (arr.length < 5000 || (total !== null && offset >= total)) break;
+      }
+    }
+    return rows;
+  }
+
   async function loadSingleSalesMonth(ym) {
     if (distState.salesByMonthCache[ym]) return distState.salesByMonthCache[ym];
-    for (const u of [`data/sales_${ym}.json`, `./data/sales_${ym}.json`, `/qmaps/data/sales_${ym}.json`]) {
-      try {
-        const res = await fetch(u); if (!res.ok) continue;
-        const json = await res.json(), hs = Array.isArray(json.headers) ? json.headers : SALES_FALLBACK_HEADERS, arr = Array.isArray(json) ? json : (json.records || json.rows || json.data || []);
-        distState.salesByMonthCache[ym] = arr.map(it => {
-          let o = it; if (Array.isArray(it)) { o = {}; for (let h = 0; h < hs.length; h++) o[hs[h]] = it[h]; }
-          const whR = getFieldLoose(o, ['Ws. Name','Wh','Warehouse'], '-'); if (isExcludedKaWarehouse(whR)) return null;
-          const whDisp = formatWhDisplay(whR), brandName = String(getFieldLoose(o, ['Brand','SKU'], '')).trim();
-          return { ym, whKey:normalizeWhKey(whDisp), whDisp, ch:normalizeChKey(getFieldLoose(o, ['CH','Ch','Channel'], 'NON WS')), region:String(getFieldLoose(o, ['Region','Reg'], '-')).trim().toUpperCase() || '-', isoDate:toIsoDateStr(getFieldLoose(o, ['Sales Date','Date'], ''), ym), custCode:normalizeCodeKey(getFieldLoose(o, ['Customer Code','cust_code'], '')), brandName, brandKey:normalizeBrandKey(brandName), factory:String(getFieldLoose(o, ['FACTORY','Factory','factory'], '')).trim().toUpperCase(), qty:parseNumSafe(getFieldLoose(o, ['Sales Qty.','Qty'], 0)), bio:parseNumSafe(getFieldLoose(o, ['Bio','Total Bio'], 0)) };
-        }).filter(Boolean);
-        return distState.salesByMonthCache[ym];
-      } catch (_) {}
-    }
+    const pMap = await ensureProductMapLoaded(), curYm = getCurrentYmWita();
+    try {
+      if (ym >= curYm) {
+        const d1Rows = await fetchCurrentMonthFromD1(ym, pMap);
+        if (d1Rows.length) return (distState.salesByMonthCache[ym] = d1Rows);
+      }
+      const r = await fetch(`${R2_ARCHIVE_ITEM_URL}${encodeURIComponent(ym)}`, { cache:'no-store' });
+      if (r.ok) {
+        const j = await r.json(), arr = Array.isArray(j?.rows) ? j.rows : (Array.isArray(j) ? j : []);
+        const norm = normalizeSalesArray(arr, ym, pMap);
+        if (norm.length) return (distState.salesByMonthCache[ym] = norm);
+      }
+    } catch (_) {}
     return (distState.salesByMonthCache[ym] = []);
   }
 
   async function ensureSalesManifestAndBrandLaunchHistory() {
     if (!distState.manifestMonths.length) {
-      for (const u of ['data/sales_manifest.json', './data/sales_manifest.json', '/qmaps/data/sales_manifest.json']) {
-        try { const r = await fetch(`${u}?_t=${Date.now()}`, { cache:'no-store' }); if (r.ok) { const ms = (await r.text()).match(/20\d{2}-(?:0[1-9]|1[0-2])/g); if (ms?.length) { distState.manifestMonths = [...new Set(ms)].sort(); break; } } } catch (_) {}
-      }
-      if (!distState.manifestMonths.length) distState.manifestMonths = ['2026-12'];
+      const ymSet = new Set([getCurrentYmWita()]);
+      try {
+        const r = await fetch(R2_ARCHIVES_URL, { cache:'no-store' });
+        if (r.ok) {
+          const files = (await r.json())?.files || [];
+          files.forEach(f => { const ym = String(f.ym || '').trim(); if (/^\d{4}-\d{2}$/.test(ym)) ymSet.add(ym); });
+        }
+      } catch (_) {}
+      distState.manifestMonths = [...ymSet].sort();
       distState.optionsCache.month = [...distState.manifestMonths].reverse();
     }
     if (distState.brandLaunchScanned) return distState.brandLaunchMeta;
@@ -105,7 +189,7 @@
         else { if (cd < ex.firstDate) { ex.firstDate = cd; ex.firstYm = cd.slice(0,7); } if ((!ex.factory || ex.factory === '-') && r.factory) ex.factory = r.factory; }
       }
     }
-    const latestYm = sorted.at(-1) || '2026-12', refIso = maxD || `${latestYm}-28`; distState.latestRefDate = refIso;
+    const latestYm = sorted.at(-1) || getCurrentYmWita(), refIso = maxD || `${latestYm}-28`; distState.latestRefDate = refIso;
     const refMs = Date.parse(`${refIso}T00:00:00`) || Date.now(), [rY, rM] = refIso.split('-').map(Number);
     Object.values(distState.brandLaunchMeta).forEach(m => {
       const [fY, fM] = (m.firstYm || latestYm).split('-').map(Number), span = ((rY - fY) * 12) + (rM - fM), fMs = Date.parse(`${m.firstDate}T00:00:00`);
@@ -241,7 +325,7 @@
     sec.id = 'tab-distdetail'; sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-1.5 bg-[#F8FAFC]';
     sec.innerHTML = `
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <span class="text-[11px] font-extrabold text-[#2B547E]">📊 Distribution Detail View</span>
+        <span class="text-[11px] font-extrabold text-[#2B547E]">📊 Distribution Detail View (qmaps-server)</span>
         <div class="flex items-center gap-1.5">
           <button type="button" id="distInquiryBtn" onclick="runDistributionDetailInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line></svg><span id="distInquiryLabel">Inquiry</span></button>
           <button type="button" onclick="exportDistributionDetailCsv()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Excel</button>

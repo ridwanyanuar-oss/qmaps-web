@@ -104,7 +104,7 @@
     if (kind === 'prodStatus') cls = u === 'NPL' ? 'bg-amber-50 text-amber-800 border-amber-400' : 'bg-white text-slate-700 border-slate-300';
     else if (kind === 'brandStatus') cls = u === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border-emerald-400' : 'bg-slate-100 text-slate-600 border-slate-300';
     else if (kind === 'brandFocus') cls = u === 'HIGH' ? 'bg-rose-50 text-rose-700 border-rose-300' : u === 'MEDIUM' ? 'bg-amber-50 text-amber-700 border-amber-300' : 'bg-sky-50 text-sky-700 border-sky-300';
-    return `<span class="inline-block ${compact?'px-1 py-[1px] text-[7.5px]':'px-1.5 py-0.5 text-[8.5px]'} rounded-xs border font-extrabold leading-none whitespace-nowrap ${cls}">${esc(s)}</span>`;
+    return `<span class="inline-block ${compact?'px-1 py-[1px] text-[8.5px]':'px-1.5 py-0.5 text-[8.5px]'} rounded-xs border font-bold leading-none whitespace-nowrap ${cls}">${esc(s)}</span>`;
   }
 
   function sortBrandsByFastMoving(list) {
@@ -252,43 +252,44 @@
   };
 
   // =========================================================================
-  // SUMMARIZE MATRIX FULLSCREEN (FULL HEIGHT + URUTAN PRODUCT MNT + 3 KOLOM AWAL)
+  // SUMMARIZE MATRIX FULLSCREEN (PROPORSI JELAS + COBALT + AVG VOL/DAY)
   // =========================================================================
   const coverCellStyle = (days, stock) => {
-    if (stock <= 0 && days <= 0) return 'background:#F87171;color:#111827;';
+    if (stock <= 0 && days <= 0) return 'background:#FCA5A5;color:#7F1D1D;';
     if (days <= 0) return 'background:#F8FAFC;color:#94A3B8;';
-    if (days < 3) return 'background:#F87171;color:#111827;';
-    if (days < 7) return 'background:#FBBF24;color:#111827;';
-    if (days < 15) return 'background:#FDE68A;color:#111827;';
-    if (days < 30) return 'background:#D9F99D;color:#111827;';
-    return 'background:#4ADE80;color:#111827;';
+    if (days < 3) return 'background:#FCA5A5;color:#7F1D1D;';
+    if (days < 7) return 'background:#FDE68A;color:#78350F;';
+    if (days < 15) return 'background:#FEF3C7;color:#78350F;';
+    if (days < 30) return 'background:#ECFCCB;color:#365314;';
+    return 'background:#BBF7D0;color:#14532D;';
   };
-  const totalStockStyle = val => val <= 0 ? 'background:#FCA5A5;color:#111827;' : 'background:#BEF264;color:#111827;';
+  const totalSoftStyle = val => val <= 0 ? 'background:#FEE2E2;color:#991B1B;' : 'background:#DCFCE7;color:#166534;';
 
   function ensureSummarizeModal() {
     if (document.getElementById('dsSummarizeModal')) return;
-    document.body.insertAdjacentHTML('beforeend', `<div id="dsSummarizeModal" style="display:none;position:fixed;inset:0;z-index:99999;background:#F8FAFC;flex-direction:column;width:100vw;height:100vh;overflow:hidden;">
+    document.body.insertAdjacentHTML('beforeend', `<div id="dsSummarizeModal" style="display:none;position:fixed;inset:0;z-index:99999;background:#F8FAFC;flex-direction:column;width:100vw;height:100vh;overflow:hidden;font-family:'Segoe UI',system-ui,Arial,sans-serif;">
       <div style="background:#0B2545;color:#ffffff;padding:5px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;border-bottom:1px solid #1e3a5f;">
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
           <span style="font-weight:800;font-size:12.5px;">Σ Dep. Stock Summarize</span>
           <label style="display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:#bae6fd;">PC:
-            <select id="dsSumPcSel" onchange="onDsSumFilterChange()" style="padding:1px 6px;background:#fff;color:#0f172a;border-radius:3px;font-weight:800;cursor:pointer;">
+            <select id="dsSumPcSel" onchange="onDsSumFilterChange()" style="padding:1px 6px;background:#fff;color:#0f172a;border-radius:3px;font-weight:800;cursor:pointer;font-size:10.5px;">
               <option value="2026" selected>2026</option>
               <option value="2027">2027</option>
               <option value="ALL">ALL</option>
             </select>
           </label>
           <label style="display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;color:#bae6fd;">UNIT:
-            <select id="dsSumUnitSel" onchange="onDsSumFilterChange()" style="padding:1px 6px;background:#fff;color:#0f172a;border-radius:3px;font-weight:800;cursor:pointer;">
+            <select id="dsSumUnitSel" onchange="onDsSumFilterChange()" style="padding:1px 6px;background:#fff;color:#0f172a;border-radius:3px;font-weight:800;cursor:pointer;font-size:10.5px;">
               <option value="BIO" selected>BIO</option>
               <option value="PACK">PACK</option>
             </select>
           </label>
+          <span style="font-size:10px;color:#93c5fd;font-weight:600;">${esc(dsState.runRatePeriodLabel)}</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" onclick="openDsBulkMutationModal()" style="padding:3px 10px;background:#f59e0b;color:#fff;border:none;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">+ Add Mutation</button>
-          <button type="button" onclick="exportDepStockSummaryCsv()" style="padding:3px 10px;background:#ffffff;color:#1e293b;border:1px solid #cbd5e1;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">Excel</button>
-          <button type="button" onclick="closeDepStockSummarizeModal()" style="padding:3px 10px;background:#d96b6b;color:#fff;border:none;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">Close</button>
+          <button type="button" onclick="openDsBulkMutationModal()" style="padding:3px 10px;background:#f59e0b;color:#fff;border:none;border-radius:3px;font-size:10.5px;font-weight:700;cursor:pointer;">+ Add Mutation</button>
+          <button type="button" onclick="exportDepStockSummaryCsv()" style="padding:3px 10px;background:#ffffff;color:#1e293b;border:1px solid #cbd5e1;border-radius:3px;font-size:10.5px;font-weight:700;cursor:pointer;">Excel</button>
+          <button type="button" onclick="closeDepStockSummarizeModal()" style="padding:3px 10px;background:#d96b6b;color:#fff;border:none;border-radius:3px;font-size:10.5px;font-weight:700;cursor:pointer;">Close</button>
         </div>
       </div>
       <div id="dsSummarizeBodyWrap" style="flex:1;min-height:0;overflow:auto;padding:4px 6px;background:#f8fafc;display:flex;flex-direction:column;"></div>
@@ -361,27 +362,33 @@
   function renderDsSummarizeMatrix() {
     const wrap = document.getElementById('dsSummarizeBodyWrap'); if (!wrap) return;
     const { rows, gt, pc, unit } = buildBrandMatrixData();
-    const pcLbl = pc === 'ALL' ? 'ALL' : pc, f = unit === 'PACK' ? fmtNum : fmtDec1, fRem = unit === 'PACK' ? fmtNum : v => (Number(v) || 0).toFixed(2);
-    const fAlloc = v => v > 0 ? (unit === 'PACK' ? fmtNum(v) : (Number.isInteger(v) ? String(v) : v.toFixed(1))) : '';
-    const spTh = '<th style="width:8px;min-width:8px;background:#f8fafc;border:none;padding:0;"></th>';
-    const spTd = '<td style="width:8px;min-width:8px;background:#f8fafc;border:none;padding:0;"></td>';
-    const cTd = 'padding:1px 4px;border:1px solid #cbd5e1;text-align:center;line-height:1.15;white-space:nowrap;font-family:monospace;';
-    const cTh = 'padding:2px 4px;border:1px solid #64748b;text-align:center;line-height:1.15;white-space:nowrap;';
+    const pcLbl = pc === 'ALL' ? 'ALL' : pc, isPack = unit === 'PACK';
+    const f = isPack ? fmtNum : fmtDec1;
+    const fRem = isPack ? fmtNum : v => (Number(v) || 0).toFixed(2);
+    const fAlloc = v => v > 0 ? (isPack ? fmtNum(v) : (Number.isInteger(v) ? String(v) : v.toFixed(1))) : '';
+    const fAvg = v => v > 0 ? (isPack ? fmtNum(v) : (Number(v) || 0).toFixed(2)) : '';
+    const spTh = '<th style="width:6px;min-width:6px;background:#f8fafc;border:none;padding:0;"></th>';
+    const spTd = '<td style="width:6px;min-width:6px;background:#f8fafc;border:none;padding:0;"></td>';
+    const cTd = 'padding:1px 3px;border:1px solid #cbd5e1;text-align:center;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:9.5px;';
+    const cTh = 'padding:2px 3px;border:1px solid #64748b;text-align:center;line-height:1.15;white-space:nowrap;font-size:9px;';
+    const numW = 'width:40px;min-width:36px;';
     wrap.innerHTML = `
-      <table style="width:100%;height:100%;border-collapse:collapse;font-size:9.5px;background:#fff;">
+      <table style="width:100%;height:100%;border-collapse:collapse;background:#fff;font-family:'Segoe UI',system-ui,Arial,sans-serif;">
         <thead style="position:sticky;top:0;z-index:10;user-select:none;">
-          <tr style="font-weight:800;color:#fff;height:22px;">
-            <th colspan="4" style="${cTh}background:#0B2545;text-align:left;padding-left:6px;">Grand Total</th>
-            <th style="${cTh}background:#0B2545;">${fmtNum(gt.BJM)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.BTL)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.HLS)}</th>
-            <th style="${cTh}background:#0B2545;">${fmtNum(gt.actTot)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.KA)}</th><th style="${cTh}background:#0B2545;">${fmtNum(gt.allTot)}</th>
+          <tr style="font-weight:800;color:#fff;height:21px;">
+            <th colspan="4" style="${cTh}background:#0B2545;text-align:left;padding-left:6px;font-size:9.5px;">Grand Total</th>
+            <th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.BJM)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.BTL)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.HLS)}</th>
+            <th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.actTot)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.KA)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.allTot)}</th>
             ${spTh}
-            <th style="${cTh}background:#70AD47;color:#0f172a;">${fmtNum(gt.aBJM)}</th><th style="${cTh}background:#70AD47;color:#0f172a;">${fmtNum(gt.aBTL)}</th><th style="${cTh}background:#70AD47;color:#0f172a;">${fmtNum(gt.aHLS)}</th><th style="${cTh}background:#70AD47;color:#0f172a;">${fmtNum(gt.aTot)}</th>
+            <th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aBJM)}</th><th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aBTL)}</th><th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aHLS)}</th><th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aTot)}</th>
             ${spTh}
-            <th style="${cTh}background:#7030A0;">${fmtNum(gt.remBJM)}</th><th style="${cTh}background:#7030A0;">${fmtNum(gt.remBTL)}</th><th style="${cTh}background:#7030A0;">${fmtNum(gt.remHLS)}</th>
+            <th style="${cTh}${numW}background:#7030A0;">${fmtNum(gt.remBJM)}</th><th style="${cTh}${numW}background:#7030A0;">${fmtNum(gt.remBTL)}</th><th style="${cTh}${numW}background:#7030A0;">${fmtNum(gt.remHLS)}</th>
             ${spTh}
-            <th style="${cTh}background:#215921;">${Math.round(gt.cov.BJM)}</th><th style="${cTh}background:#215921;">${Math.round(gt.cov.BTL)}</th><th style="${cTh}background:#215921;">${Math.round(gt.cov.HLS)}</th><th style="${cTh}background:#215921;">${Math.round(gt.cov.TOT)}</th>
+            <th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.BJM)}</th><th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.BTL)}</th><th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.HLS)}</th><th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.TOT)}</th>
+            ${spTh}
+            <th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rBJM)}</th><th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rBTL)}</th><th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rHLS)}</th><th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rTot)}</th>
           </tr>
-          <tr style="font-weight:800;font-size:8.5px;color:#fff;height:19px;">
+          <tr style="font-weight:800;color:#fff;height:18px;">
             <th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Prod. St</th>
             <th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Brand St</th>
             <th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Focus</th>
@@ -389,21 +396,25 @@
             <th colspan="3" style="${cTh}background:#0B2545;">ACT STOCK ${pcLbl}</th>
             <th colspan="3" style="${cTh}background:#0B2545;">TOTAL STOCK ${pcLbl}</th>
             ${spTh}
-            <th colspan="4" style="${cTh}background:#70AD47;color:#0f172a;">MUTATION STOCK PC ${pcLbl}</th>
+            <th colspan="4" style="${cTh}background:#0047AB;color:#fff;">MUTATION STOCK PC ${pcLbl}</th>
             ${spTh}
             <th colspan="3" style="${cTh}background:#7030A0;">REMAINING + ALLOCATION</th>
             ${spTh}
             <th colspan="4" style="${cTh}background:#215921;">STOCK COVER DAY</th>
+            ${spTh}
+            <th colspan="4" style="${cTh}background:#0F766E;">AVERAGE VOLUME / DAY</th>
           </tr>
-          <tr style="font-weight:700;font-size:8.5px;color:#fff;height:18px;">
+          <tr style="font-weight:700;color:#fff;height:17px;">
             <th style="${cTh}background:#0B2545;">BJM</th><th style="${cTh}background:#0B2545;">BTL</th><th style="${cTh}background:#0B2545;">HLS</th>
             <th style="${cTh}background:#0B2545;">TOTAL GT</th><th style="${cTh}background:#0B2545;">KA</th><th style="${cTh}background:#0B2545;">TOTAL KA</th>
             ${spTh}
-            <th style="${cTh}background:#70AD47;color:#0f172a;">BJM</th><th style="${cTh}background:#70AD47;color:#0f172a;">BTL</th><th style="${cTh}background:#70AD47;color:#0f172a;">HLS</th><th style="${cTh}background:#70AD47;color:#0f172a;">TOTAL</th>
+            <th style="${cTh}background:#0047AB;color:#fff;">BJM</th><th style="${cTh}background:#0047AB;color:#fff;">BTL</th><th style="${cTh}background:#0047AB;color:#fff;">HLS</th><th style="${cTh}background:#0047AB;color:#fff;">TOTAL</th>
             ${spTh}
             <th style="${cTh}background:#7030A0;">BJM</th><th style="${cTh}background:#7030A0;">BTL</th><th style="${cTh}background:#7030A0;">HLS</th>
             ${spTh}
             <th style="${cTh}background:#215921;">BJM</th><th style="${cTh}background:#215921;">BTL</th><th style="${cTh}background:#215921;">HLS</th><th style="${cTh}background:#215921;">TOTAL</th>
+            ${spTh}
+            <th style="${cTh}background:#0F766E;">BJM</th><th style="${cTh}background:#0F766E;">BTL</th><th style="${cTh}background:#0F766E;">HLS</th><th style="${cTh}background:#0F766E;">TOTAL</th>
           </tr>
         </thead>
         <tbody>
@@ -411,18 +422,18 @@
               <td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.prodStatus,'prodStatus',true)}</td>
               <td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.brandStatus,'brandStatus',true)}</td>
               <td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.brandFocus,'brandFocus',true)}</td>
-              <td style="padding:1px 6px;border:1px solid #cbd5e1;text-align:left;line-height:1.15;white-space:nowrap;width:1%;font-weight:700;background:#ffffff;color:#0f172a;">${esc(r.brand)}</td>
+              <td style="padding:1px 6px;border:1px solid #cbd5e1;text-align:left;line-height:1.15;white-space:nowrap;width:1%;font-weight:700;font-size:9.5px;background:#ffffff;color:#0f172a;">${esc(r.brand)}</td>
               <td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.BJM)}</td>
               <td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.BTL)}</td>
               <td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.HLS)}</td>
-              <td style="${cTd}font-weight:700;${totalStockStyle(r.actTot)}">${f(r.actTot)}</td>
+              <td style="${cTd}font-weight:700;${totalSoftStyle(r.actTot)}">${f(r.actTot)}</td>
               <td style="${cTd}background:#fff;color:#0f172a;">${r.stk.KA>0?f(r.stk.KA):''}</td>
-              <td style="${cTd}font-weight:700;${totalStockStyle(r.allTot)}">${f(r.allTot)}</td>
+              <td style="${cTd}font-weight:700;${totalSoftStyle(r.allTot)}">${f(r.allTot)}</td>
               ${spTd}
               <td style="${cTd}background:#fff;color:#0f172a;">${fAlloc(r.allocIn.BJM)}</td>
               <td style="${cTd}background:#fff;color:#0f172a;">${fAlloc(r.allocIn.BTL)}</td>
               <td style="${cTd}background:#fff;color:#0f172a;">${fAlloc(r.allocIn.HLS)}</td>
-              <td style="${cTd}font-weight:800;${r.allocTot>0?'background:#C6E0B4;color:#111827;':'background:#f1f5f9;color:#94a3b8;'}">${fAlloc(r.allocTot)}</td>
+              <td style="${cTd}font-weight:700;${r.allocTot>0?'background:#DBEAFE;color:#1E3A8A;':'background:#F1F5F9;color:#94A3B8;'}">${fAlloc(r.allocTot)}</td>
               ${spTd}
               <td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.BJM)}</td>
               <td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.BTL)}</td>
@@ -432,6 +443,11 @@
               <td style="${cTd}${coverCellStyle(r.cov.BTL,r.rem.BTL)}">${r.rate.BTL>0?fmtDec1(r.cov.BTL):''}</td>
               <td style="${cTd}${coverCellStyle(r.cov.HLS,r.rem.HLS)}">${r.rate.HLS>0?fmtDec1(r.cov.HLS):''}</td>
               <td style="${cTd}font-weight:700;${coverCellStyle(r.cov.TOT,r.remTot)}">${r.rateTot>0?fmtDec1(r.cov.TOT):''}</td>
+              ${spTd}
+              <td style="${cTd}background:#fff;color:#0f172a;">${fAvg(r.rate.BJM)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${fAvg(r.rate.BTL)}</td>
+              <td style="${cTd}background:#fff;color:#0f172a;">${fAvg(r.rate.HLS)}</td>
+              <td style="${cTd}font-weight:700;background:#CCFBF1;color:#115E59;">${fAvg(r.rateTot)}</td>
             </tr>`).join('')}
         </tbody>
       </table>`;
@@ -453,9 +469,10 @@
   };
   window.closeDepStockSummarizeModal = () => { const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.add('hidden'); m.style.display = 'none'; } };
   window.exportDepStockSummaryCsv = () => {
-    const { rows, pc, unit } = buildBrandMatrixData();
-    const hdr = `Prod. Status,Brand Status,Brand Focus,Brand,ACT BJM,ACT BTL,ACT HLS,TOTAL GT,KA,TOTAL KA,MUT BJM,MUT BTL,MUT HLS,MUT TOTAL,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS,COV BJM,COV BTL,COV HLS,COV TOT`;
-    const lines = [hdr, ...rows.map(r => [`"${r.prodStatus}"`,`"${r.brandStatus}"`,`"${r.brandFocus}"`,`"${r.brand}"`,r.stk.BJM.toFixed(2),r.stk.BTL.toFixed(2),r.stk.HLS.toFixed(2),r.actTot.toFixed(2),r.stk.KA.toFixed(2),r.allTot.toFixed(2),r.allocIn.BJM.toFixed(2),r.allocIn.BTL.toFixed(2),r.allocIn.HLS.toFixed(2),r.allocTot.toFixed(2),r.rem.BJM.toFixed(2),r.rem.BTL.toFixed(2),r.rem.HLS.toFixed(2),r.cov.BJM.toFixed(1),r.cov.BTL.toFixed(1),r.cov.HLS.toFixed(1),r.cov.TOT.toFixed(1)].join(','))];
+    const { rows, pc, unit } = buildBrandMatrixData(), isP = unit === 'PACK';
+    const fx = v => isP ? Math.round(v) : (Number(v) || 0).toFixed(2);
+    const hdr = `Prod. Status,Brand Status,Brand Focus,Brand,ACT BJM,ACT BTL,ACT HLS,TOTAL GT,KA,TOTAL KA,MUT BJM,MUT BTL,MUT HLS,MUT TOTAL,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS,COV BJM,COV BTL,COV HLS,COV TOT,AVG/DAY BJM,AVG/DAY BTL,AVG/DAY HLS,AVG/DAY TOT`;
+    const lines = [hdr, ...rows.map(r => [`"${r.prodStatus}"`,`"${r.brandStatus}"`,`"${r.brandFocus}"`,`"${r.brand}"`,fx(r.stk.BJM),fx(r.stk.BTL),fx(r.stk.HLS),fx(r.actTot),fx(r.stk.KA),fx(r.allTot),fx(r.allocIn.BJM),fx(r.allocIn.BTL),fx(r.allocIn.HLS),fx(r.allocTot),fx(r.rem.BJM),fx(r.rem.BTL),fx(r.rem.HLS),r.cov.BJM.toFixed(1),r.cov.BTL.toFixed(1),r.cov.HLS.toFixed(1),r.cov.TOT.toFixed(1),fx(r.rate.BJM),fx(r.rate.BTL),fx(r.rate.HLS),fx(r.rateTot)].join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Dep_Stock_Summarize_PC${pc}_${unit}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
   };
 

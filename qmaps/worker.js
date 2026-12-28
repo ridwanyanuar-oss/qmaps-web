@@ -1,5 +1,5 @@
 // =========================================================================
-// Q-MAPS CLOUDFLARE WORKER (OPTIMIZED + R2 ARCHIVE + L3M CLOSED MONTHS)
+// Q-MAPS CLOUDFLARE WORKER (OPTIMIZED + R2 ARCHIVE + L3M FROM R2)
 // File: worker.js
 // =========================================================================
 
@@ -84,7 +84,8 @@ function getCurrentYmWita() {
   return `${nowWita.getUTCFullYear()}-${String(nowWita.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-function getCutoffYmWita(keepMonths = 4) {
+// Default keepMonths = 1 -> D1 hanya menyimpan bulan berjalan yang belum closing
+function getCutoffYmWita(keepMonths = 1) {
   const nowWita = new Date(Date.now() + 8 * 3600 * 1000);
   const dt = new Date(Date.UTC(nowWita.getUTCFullYear(), nowWita.getUTCMonth() - Math.max(keepMonths - 1, 0), 1));
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`;
@@ -251,22 +252,48 @@ async function ensureSalesL3mSummaryTable(env) {
   __tablesReady.add("sales_l3m_summary");
 }
 
-// L3M = 3 bulan terakhir yang sudah closing (< bulan sekarang WITA)
+// =========================================================================
+// L3M SUMMARY — AMBIL 3 BULAN CLOSING DARI R2 (FALLBACK D1 JIKA BELUM ARSIP)
+// =========================================================================
 async function rebuildSalesL3mSummary(env) {
   await ensureProductsTable(env);
   await ensureSalesDetailTable(env);
   await ensureSalesL3mSummaryTable(env);
 
   const currentYm = getCurrentYmWita();
-  const maxRow = await env.DB.prepare(`
-    SELECT sales_ym AS max_ym
+  const closedMonthsSet = new Set();
+
+  // 1. Ambil daftar bulan closing (< currentYm) dari Cloudflare R2
+  if (env && env.ARCHIVE_BUCKET) {
+    try {
+      const list = await env.ARCHIVE_BUCKET.list({ prefix: "archives/sales_detail/" });
+      for (const obj of list.objects || []) {
+        const ym = String(obj.key || "")
+          .replace(/^archives\/sales_detail\//, "")
+          .replace(/\.json$/, "")
+          .trim();
+        if (/^\d{4}-\d{2}$/.test(ym) && ym < currentYm) {
+          closedMonthsSet.add(ym);
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 2. Tambahkan bulan closing yang mungkin masih ada di D1 (fallback migrasi)
+  const { results: d1ClosedRows } = await env.DB.prepare(`
+    SELECT DISTINCT sales_ym
     FROM sales_detail
     WHERE sales_ym >= '2000-01' AND sales_ym < ?
-    ORDER BY sales_ym DESC
-    LIMIT 1
-  `).bind(currentYm).first();
+  `).bind(currentYm).all();
+  for (const r of d1ClosedRows || []) {
+    const ym = String(r.sales_ym || "").trim();
+    if (/^\d{4}-\d{2}$/.test(ym) && ym < currentYm) {
+      closedMonthsSet.add(ym);
+    }
+  }
 
-  const maxYm = String(maxRow?.max_ym || "").trim();
+  const closedSorted = Array.from(closedMonthsSet).sort();
+  const maxYm = closedSorted.length ? closedSorted[closedSorted.length - 1] : "";
   const l3mMonths = [];
   if (/^\d{4}-\d{2}$/.test(maxYm)) {
     const [yy, mm] = maxYm.split("-").map(Number);
@@ -289,29 +316,65 @@ async function rebuildSalesL3mSummary(env) {
   }
 
   const custMap = new Map();
-  for (const ym of l3mMonths) {
-    const { results } = await env.DB.prepare(`
-      SELECT
-        TRIM(customer_code) AS cust,
-        UPPER(TRIM(prod_code)) AS prod,
-        sales_date,
-        SUM(COALESCE(sales_qty, 0)) AS qty
-      FROM sales_detail
-      WHERE sales_ym = ? AND customer_code != ''
-      GROUP BY customer_code, prod_code, sales_date
-    `).bind(ym).all();
+  const sourceByMonth = {};
 
-    for (const r of results || []) {
-      const cust = String(r.cust || "").trim();
-      if (!cust) continue;
-      let entry = custMap.get(cust);
-      if (!entry) {
-        entry = { vol: 0, dates: new Set() };
-        custMap.set(cust, entry);
+  for (const ym of l3mMonths) {
+    let loadedFromR2 = false;
+
+    // Prioritas 1: Baca dari Cloudflare R2
+    if (env && env.ARCHIVE_BUCKET) {
+      try {
+        const obj = await env.ARCHIVE_BUCKET.get(`archives/sales_detail/${ym}.json`);
+        if (obj) {
+          const payload = await obj.json();
+          const rows = Array.isArray(payload) ? payload : (Array.isArray(payload?.rows) ? payload.rows : []);
+          for (const r of rows) {
+            const cust = String(r.customer_code ?? r["Customer Code"] ?? "").trim();
+            if (!cust) continue;
+            let entry = custMap.get(cust);
+            if (!entry) {
+              entry = { vol: 0, dates: new Set() };
+              custMap.set(cust, entry);
+            }
+            const sDate = String(r.sales_date ?? r["Sales Date"] ?? "").trim();
+            if (sDate) entry.dates.add(sDate);
+            const prod = String(r.prod_code ?? r["Prod. Code"] ?? "").trim().toUpperCase();
+            const qty = toSalesNumber(r.sales_qty ?? r["Sales Qty."] ?? 0);
+            const stick = stickMap.get(prod) || 0;
+            entry.vol += (qty * stick) / 10000.0;
+          }
+          sourceByMonth[ym] = "R2";
+          loadedFromR2 = true;
+        }
+      } catch (_) {}
+    }
+
+    // Prioritas 2: Fallback ke D1 jika belum ada di R2
+    if (!loadedFromR2) {
+      const { results } = await env.DB.prepare(`
+        SELECT
+          TRIM(customer_code) AS cust,
+          UPPER(TRIM(prod_code)) AS prod,
+          sales_date,
+          SUM(COALESCE(sales_qty, 0)) AS qty
+        FROM sales_detail
+        WHERE sales_ym = ? AND customer_code != ''
+        GROUP BY customer_code, prod_code, sales_date
+      `).bind(ym).all();
+
+      for (const r of results || []) {
+        const cust = String(r.cust || "").trim();
+        if (!cust) continue;
+        let entry = custMap.get(cust);
+        if (!entry) {
+          entry = { vol: 0, dates: new Set() };
+          custMap.set(cust, entry);
+        }
+        if (r.sales_date) entry.dates.add(r.sales_date);
+        const stick = stickMap.get(String(r.prod || "").trim().toUpperCase()) || 0;
+        entry.vol += ((Number(r.qty) || 0) * stick) / 10000.0;
       }
-      if (r.sales_date) entry.dates.add(r.sales_date);
-      const stick = stickMap.get(String(r.prod || "").trim().toUpperCase()) || 0;
-      entry.vol += ((Number(r.qty) || 0) * stick) / 10000.0;
+      sourceByMonth[ym] = "D1";
     }
   }
 
@@ -330,7 +393,7 @@ async function rebuildSalesL3mSummary(env) {
     if (batch.length > 0) await env.DB.batch(batch);
   }
 
-  return { currentYm, l3mMonths, windowLabel, cachedRows: entries.length };
+  return { currentYm, l3mMonths, windowLabel, sourceByMonth, cachedRows: entries.length };
 }
 
 // Arsipkan 1 bulan ke Cloudflare R2 menggunakan cursor (id > lastId) agar cepat & anti-timeout
@@ -393,8 +456,8 @@ async function archiveSalesMonthToR2(env, ym, deleteAfter = false) {
   return { ok: true, ym: targetYm, archived: true, r2Key, archivedRows: allRows.length, deletedFromD1 };
 }
 
-// Cari 1 bulan terlama di luar batas keepMonths (default 4 = bulan berjalan + 3 bulan L3M)
-async function archiveOneOldSalesMonthToR2(env, keepMonths = 4) {
+// Cari 1 bulan terlama di luar keepMonths (default 1 = hanya sisakan bulan berjalan di D1)
+async function archiveOneOldSalesMonthToR2(env, keepMonths = 1) {
   if (!env || !env.ARCHIVE_BUCKET) {
     return { ok: false, skipped: "Binding R2 (env.ARCHIVE_BUCKET) belum terhubung." };
   }
@@ -409,11 +472,34 @@ async function archiveOneOldSalesMonthToR2(env, keepMonths = 4) {
 
   const targetYm = String(oldRow?.sales_ym || "").trim();
   if (!targetYm) {
-    return { ok: true, cutoffYm, archived: false, message: "Tidak ada bulan lama yang perlu dipindah." };
+    return { ok: true, cutoffYm, archived: false, message: "Tidak ada bulan closing yang perlu dipindah." };
   }
 
   const res = await archiveSalesMonthToR2(env, targetYm, true);
   return { cutoffYm, ...res };
+}
+
+// Pindahkan SEMUA bulan closing (< cutoffYm) ke R2 sekaligus & hapus dari D1
+async function archiveAllClosedSalesMonthsToR2(env, keepMonths = 1, deleteAfter = true) {
+  if (!env || !env.ARCHIVE_BUCKET) {
+    return { ok: false, skipped: "Binding R2 (env.ARCHIVE_BUCKET) belum terhubung." };
+  }
+  const cutoffYm = getCutoffYmWita(keepMonths);
+  const { results } = await env.DB.prepare(`
+    SELECT DISTINCT sales_ym
+    FROM sales_detail
+    WHERE sales_ym >= '2000-01' AND sales_ym < ?
+    ORDER BY sales_ym ASC
+  `).bind(cutoffYm).all();
+
+  const months = (results || []).map((r) => String(r.sales_ym || "").trim()).filter(Boolean);
+  const details = [];
+  for (const ym of months) {
+    details.push(await archiveSalesMonthToR2(env, ym, deleteAfter));
+  }
+  let l3mRebuild = null;
+  try { l3mRebuild = await rebuildSalesL3mSummary(env); } catch (_) {}
+  return { ok: true, cutoffYm, processed: details.length, details, l3mRebuild };
 }
 
 async function ensureProgramDetailTable(env) {
@@ -1477,7 +1563,7 @@ export default {
     }
 
     // ---------------------------------------------------------------------
-    // SALES DETAIL (L3M CLOSED MONTHS + PAGINATION + AUTO ARCHIVE R2)
+    // SALES DETAIL (D1 = BULAN BERJALAN SAJA, L3M = R2)
     // ---------------------------------------------------------------------
     const isSyncSalesDetailApi = cleanPath === "/api/sync/sales_detail" || cleanPath === "/api/sync/sales-detail";
     const isSalesL3mRebuildApi = [
@@ -1508,13 +1594,13 @@ export default {
           else if (replaceRange && replaceRange.length === 2 && replaceRange[0] && replaceRange[1]) {
             await env.DB.prepare("DELETE FROM sales_detail WHERE sales_date >= ? AND sales_date <= ?").bind(String(replaceRange[0]).trim(), String(replaceRange[1]).trim()).run();
           }
-          let l3mRebuild = null;
           let r2Archive = null;
+          let l3mRebuild = null;
+          if (body.skip_r2_archive !== true) {
+            try { r2Archive = await archiveOneOldSalesMonthToR2(env, 1); } catch (_) {}
+          }
           if (body.skip_l3m_rebuild !== true) {
             try { l3mRebuild = await rebuildSalesL3mSummary(env); } catch (_) {}
-          }
-          if (body.skip_r2_archive !== true) {
-            try { r2Archive = await archiveOneOldSalesMonthToR2(env, 4); } catch (_) {}
           }
           return jsonWithCors({ ok: true, success: true, inserted: 0, valid_rows: 0, l3mRebuild, r2Archive }, 200);
         }
@@ -1583,13 +1669,13 @@ export default {
           inserted += chunk.length;
         }
 
-        let l3mRebuild = null;
         let r2Archive = null;
+        let l3mRebuild = null;
+        if (body.skip_r2_archive !== true) {
+          try { r2Archive = await archiveOneOldSalesMonthToR2(env, 1); } catch (_) {}
+        }
         if (body.skip_l3m_rebuild !== true) {
           try { l3mRebuild = await rebuildSalesL3mSummary(env); } catch (_) {}
-        }
-        if (body.skip_r2_archive !== true) {
-          try { r2Archive = await archiveOneOldSalesMonthToR2(env, 4); } catch (_) {}
         }
         return jsonWithCors({
           ok: true,
@@ -1755,7 +1841,7 @@ export default {
           sizeBytes: obj.size,
           uploadedAt: obj.uploaded
         }));
-        return jsonWithCors({ ok: true, cutoffYm: getCutoffYmWita(4), files }, 200);
+        return jsonWithCors({ ok: true, cutoffYm: getCutoffYmWita(1), files }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, message: err.message }, 500);
       }
@@ -1768,10 +1854,23 @@ export default {
         }
         const body = await request.json().catch(() => ({}));
         const ym = String(body.ym || "").trim();
-        const deleteAfter = body.delete_after_archive === true;
-        const result = ym
-          ? await archiveSalesMonthToR2(env, ym, deleteAfter)
-          : await archiveOneOldSalesMonthToR2(env, Number(body.keep_months || 4));
+        const deleteAfter = body.delete_after_archive !== false;
+        const allClosed = body.all_closed === true;
+
+        let result;
+        if (allClosed) {
+          result = await archiveAllClosedSalesMonthsToR2(env, Number(body.keep_months || 1), deleteAfter);
+        } else if (ym) {
+          result = await archiveSalesMonthToR2(env, ym, deleteAfter);
+          if (result.ok) {
+            try { result.l3mRebuild = await rebuildSalesL3mSummary(env); } catch (_) {}
+          }
+        } else {
+          result = await archiveOneOldSalesMonthToR2(env, Number(body.keep_months || 1));
+          if (result.ok) {
+            try { result.l3mRebuild = await rebuildSalesL3mSummary(env); } catch (_) {}
+          }
+        }
         return jsonWithCors(result, result.ok ? 200 : 500);
       } catch (err) {
         return jsonWithCors({ ok: false, message: err.message }, 500);

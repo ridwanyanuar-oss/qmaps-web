@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS: SALES DETAIL VIEW (D1 + R2 ARCHIVE + COMPACT + EXCEL LOCK)
+// QMAPS: SALES DETAIL VIEW (D1 + R2 ARCHIVE + COMPACT + SUMMARIZE/EXCEL LOCK)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
@@ -23,7 +23,7 @@
       const ex = document.querySelector('script[data-module="analytical-assistant"]');
       if (ex) { ex.addEventListener('load', () => res(true), { once: true }); ex.addEventListener('error', () => res(false), { once: true }); return; }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612281244${Date.now()}`; s.dataset.module = 'analytical-assistant';
+      s.src = `js/analytical-assistant.js?v=202612281211${Date.now()}`; s.dataset.module = 'analytical-assistant';
       s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
@@ -63,6 +63,16 @@
       : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-not-allowed';
     btn.title = isReady ? 'Export seluruh data ke Excel (CSV)' : 'Selesaikan seluruh Additional Inquiry terlebih dahulu untuk mengaktifkan Export Excel';
   }
+  function setSummarizeButtonEnabled(enabled) {
+    const btn = document.getElementById('srRepSummarizeBtn'); if (!btn) return;
+    const allLoaded = srState.hasQueried && srState.filteredRecords.length > 0 && srState.loadedCount >= srState.filteredRecords.length;
+    const ok = Boolean(enabled) && allLoaded && !srState.isBusy;
+    btn.disabled = !ok;
+    btn.className = ok
+      ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors'
+      : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed';
+    btn.title = ok ? 'Tampilkan ringkasan Volume Bio by Warehouse & Channel' : 'Selesaikan seluruh Additional Inquiry terlebih dahulu untuk mengaktifkan Summarize';
+  }
   function syncAddInquiryBtnState() {
     const btn = document.getElementById('srRepAddInquiryBtn');
     if (btn) {
@@ -73,6 +83,7 @@
         : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
     }
     syncExcelBtnState();
+    setSummarizeButtonEnabled(srState.summaryExportRows?.length > 0);
   }
   function setAssistantPlayButtonEnabled(enabled) {
     const btn = document.getElementById('srRepDashToggleBtn'); if (!btn) return;
@@ -81,14 +92,6 @@
       ? 'px-2.5 py-0.5 bg-gradient-to-r from-[#2B547E] to-[#0284C7] hover:opacity-95 text-white border border-sky-700 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs transition-all'
       : 'px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0';
     btn.title = ok ? 'Buka Transparent Hologram ANALYTICAL ASSISTANT' : 'Pilih periode dan klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant';
-  }
-  function setSummarizeButtonEnabled(enabled) {
-    const btn = document.getElementById('srRepSummarizeBtn'); if (!btn) return;
-    const ok = Boolean(enabled) && !srState.isBusy; btn.disabled = !ok;
-    btn.className = ok
-      ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors'
-      : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed';
-    btn.title = ok ? 'Tampilkan ringkasan Volume Bio by Warehouse & Channel' : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Summarize';
   }
   function setPageLocked(locked) {
     srState.isBusy = Boolean(locked);
@@ -100,7 +103,6 @@
     });
     if (!locked) {
       syncAddInquiryBtnState();
-      setSummarizeButtonEnabled(srState.hasQueried && srState.summaryExportRows?.length > 0);
       setAssistantPlayButtonEnabled(srState.hasQueried && srState.lastMetrics?.totalRows > 0);
     }
   }
@@ -113,6 +115,10 @@
     if (srState.isBusy) return;
     if (!srState.hasQueried || !srState.summaryExportRows?.length) {
       if (typeof showToast === 'function') showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk melihat Summarize.', 'warning');
+      return;
+    }
+    if (srState.loadedCount < srState.filteredRecords.length) {
+      if (typeof showToast === 'function') showToast('Selesaikan seluruh Additional Inquiry terlebih dahulu sebelum membuka Summarize.', 'warning');
       return;
     }
     const m = document.getElementById('srBioSummaryModal'); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
@@ -385,7 +391,7 @@
             <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line></svg>
             <span id="srRepInquiryLabel">Inquiry</span>
           </button>
-          <button type="button" id="srRepSummarizeBtn" disabled onclick="openSalesBioSummaryModal()" title="Klik Inquiry terlebih dahulu untuk mengaktifkan Summarize" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed"><span>∑</span><span>Summarize</span></button>
+          <button type="button" id="srRepSummarizeBtn" disabled onclick="openSalesBioSummaryModal()" title="Selesaikan seluruh Additional Inquiry terlebih dahulu untuk mengaktifkan Summarize" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed"><span>∑</span><span>Summarize</span></button>
           <button type="button" id="srRepExcelBtn" disabled onclick="exportSalesReportCsv()" title="Selesaikan seluruh Additional Inquiry terlebih dahulu untuk mengaktifkan Export Excel" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-not-allowed">Excel</button>
           <button type="button" onclick="if(!window.__SR_IS_BUSY__){resetSalesDetailViewState();switchTab('utama');}" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button>
         </div>

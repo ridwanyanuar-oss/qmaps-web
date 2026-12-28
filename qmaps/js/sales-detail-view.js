@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS: SALES DETAIL VIEW (D1 CURRENT + R2 ARCHIVE DIRECT + COMPACT + LOCK)
+// QMAPS: SALES DETAIL VIEW (qmaps-server + R2 ARCHIVE DIRECT + COMPACT + LOCK)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
@@ -16,6 +16,7 @@
     optionsCache: { wh: [], ch: [], region: [], factory: [], brand: [], fam: [] }
   };
   let __productMapCache = null;
+  const __monthInflight = {};
 
   function getCurrentYmWitaClient() {
     const nowWita = new Date(Date.now() + 8 * 3600 * 1000);
@@ -28,7 +29,7 @@
       const ex = document.querySelector('script[data-module="analytical-assistant"]');
       if (ex) { ex.addEventListener('load', () => res(true), { once: true }); ex.addEventListener('error', () => res(false), { once: true }); return; }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612281731${Date.now()}`; s.dataset.module = 'analytical-assistant';
+      s.src = `js/analytical-assistant.js?v=202612281718${Date.now()}`; s.dataset.module = 'analytical-assistant';
       s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
@@ -500,7 +501,7 @@
     const tb = document.getElementById('srRepTableBody'); if (!tb) return;
     if (reset) { tb.innerHTML = ''; srState.renderedCount = 0; }
     if (srState.loadedCount <= 0) {
-      if (srState.hasQueried) tb.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data di Cloudflare D1 maupun Arsip R2 pada rentang tanggal/filter yang dipilih.</td></tr>`;
+      if (srState.hasQueried) tb.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data di qmaps-server maupun Arsip R2 pada rentang tanggal/filter yang dipilih.</td></tr>`;
       updateProgressiveRenderLabel(); return;
     }
     if (srState.renderedCount >= srState.loadedCount) { updateProgressiveRenderLabel(); return; }
@@ -623,54 +624,69 @@
 
   async function fetchSingleMonthFromD1(mk, force = false) {
     if (!force && srState.monthCache[mk]?.length) return srState.monthCache[mk];
-    const expMo = +(mk.split('-')[1] || 0);
-    const currentYm = getCurrentYmWitaClient();
-    const rows = [];
-    let ok = false;
+    if (!force && __monthInflight[mk]) return __monthInflight[mk];
 
-    try {
-      // 1. Bulan closing (< bulan berjalan) -> LANGSUNG dari R2 (tanpa query D1)
-      if (mk < currentYm) {
-        const r2 = await fetchSingleMonthFromR2(mk, expMo);
-        ok = r2.ok;
-        if (r2.rows.length) {
-          srState.monthCache[mk] = r2.rows;
-          return r2.rows;
+    const job = (async () => {
+      const expMo = +(mk.split('-')[1] || 0);
+      const currentYm = getCurrentYmWitaClient();
+      const rows = [];
+      let ok = false;
+
+      try {
+        // 1. Bulan closing (< bulan berjalan) -> langsung dari R2
+        if (mk < currentYm) {
+          const r2 = await fetchSingleMonthFromR2(mk, expMo);
+          ok = r2.ok;
+          if (r2.rows.length) {
+            srState.monthCache[mk] = r2.rows;
+            return r2.rows;
+          }
         }
-      }
 
-      // 2. Bulan berjalan (atau fallback jika arsip R2 belum tersedia) -> D1
-      const limit = 10000;
-      let offset = 0, total = null;
-      while (true) {
-        const res = await fetch(`${SALES_API_URL}?months=${encodeURIComponent(mk)}&limit=${limit}&offset=${offset}&_t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) break;
-        ok = true;
-        const j = await res.json(), arr = Array.isArray(j.rows) ? j.rows : [];
-        if (j.total !== null && j.total !== undefined) total = Number(j.total);
-        for (let i = 0; i < arr.length; i++) {
-          const n = normalizeRow(arr[i], RAW_HEADERS_12, expMo);
-          if (n) rows.push(n);
-        }
-        offset += arr.length;
-        if (arr.length < limit || (total !== null && offset >= total)) break;
-      }
-
-      // 3. Fallback ke R2 jika bulan berjalan ternyata kosong di D1
-      if (!rows.length && mk >= currentYm) {
-        const r2 = await fetchSingleMonthFromR2(mk, expMo);
-        if (r2.ok && r2.rows.length) {
+        // 2. Bulan berjalan -> qmaps-server (dengan auto-retry 1x)
+        const limit = 10000;
+        let offset = 0, total = null;
+        while (true) {
+          let res = null;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              res = await fetch(`${SALES_API_URL}?months=${encodeURIComponent(mk)}&limit=${limit}&offset=${offset}&_t=${Date.now()}`, { cache: 'no-store' });
+              if (res.ok) break;
+            } catch (_) {}
+            await new Promise(r => setTimeout(r, 350));
+          }
+          if (!res || !res.ok) break;
           ok = true;
-          rows.push(...r2.rows);
+          const j = await res.json(), arr = Array.isArray(j.rows) ? j.rows : [];
+          if (j.total !== null && j.total !== undefined) total = Number(j.total);
+          for (let i = 0; i < arr.length; i++) {
+            const n = normalizeRow(arr[i], RAW_HEADERS_12, expMo);
+            if (n) rows.push(n);
+          }
+          offset += arr.length;
+          if (arr.length < limit || (total !== null && offset >= total)) break;
         }
-      }
-    } catch (e) {
-      console.warn(`[SalesDetail] Gagal memuat bulan ${mk}:`, e);
-    }
 
-    if (ok && rows.length) srState.monthCache[mk] = rows;
-    else delete srState.monthCache[mk];
-    return rows;
+        // 3. Fallback ke R2 jika bulan berjalan ternyata kosong di qmaps-server
+        if (!rows.length && mk >= currentYm) {
+          const r2 = await fetchSingleMonthFromR2(mk, expMo);
+          if (r2.ok && r2.rows.length) {
+            ok = true;
+            rows.push(...r2.rows);
+          }
+        }
+      } catch (e) {
+        console.warn(`[SalesDetail] Gagal memuat bulan ${mk}:`, e);
+      }
+
+      if (ok && rows.length) srState.monthCache[mk] = rows;
+      else delete srState.monthCache[mk];
+      return rows;
+    })();
+
+    __monthInflight[mk] = job;
+    try { return await job; }
+    finally { delete __monthInflight[mk]; }
   }
 
   async function resolveLatestAvailableDataDate(force = false) {
@@ -688,11 +704,11 @@
   async function fetchMonthlyRecordsForRange(f, t, upd = false, skipOpts = false, force = false) {
     const keys = getMonthKeysInRange(f, t); if (!keys.length) return [];
     const curYm = getCurrentYmWitaClient();
-    if (upd) setRetrieveProgress(25, 0, 0, `Memuat ${keys.length} bulan (D1 / R2 Archive)...`);
+    if (upd) setRetrieveProgress(25, 0, 0, `Memuat ${keys.length} bulan (qmaps-server / R2 Archive)...`);
     let done = 0;
     const chunks = await Promise.all(keys.map(async mk => {
       const r = await fetchSingleMonthFromD1(mk, force); done++;
-      const src = mk < curYm ? 'R2' : 'D1';
+      const src = mk < curYm ? 'R2' : 'qmaps-server';
       if (upd) setRetrieveProgress(Math.round(25 + (done / keys.length) * 45), 0, 0, `Loaded ${done}/${keys.length} bulan (${mk} • ${src})...`);
       return r;
     }));
@@ -847,7 +863,7 @@
       updateTableHeaderStatusAndRender(true, () => { window.__SR_IS_BUSY__ = false; showLoadingOverlay(false); requestAnimationFrame(playRetrieveDoneWakeup); });
     } catch (err) {
       window.__SR_IS_BUSY__ = false; showLoadingOverlay(false);
-      if (typeof showToast === 'function') showToast('Gagal memuat data penjualan (D1/R2): ' + err.message, 'error');
+      if (typeof showToast === 'function') showToast('Gagal memuat data penjualan (qmaps-server): ' + err.message, 'error');
     } finally {
       window.__SR_IS_BUSY__ = false; if (srState.isBusy) showLoadingOverlay(false); if (inqLbl) inqLbl.textContent = 'Inquiry';
     }
@@ -881,9 +897,8 @@
     const sec = document.getElementById('tab-salesreport'); if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
     const bc = document.getElementById('gnisBreadcrumbTitle'); if (bc) bc.textContent = '[RMUM20107A] Report MNT. > Sales Detail View';
     srState.monthCache = {}; srState.comparisonCache = {}; __productMapCache = null;
-    const latest = await resolveLatestAvailableDataDate(true);
+    await resolveLatestAvailableDataDate(true);
     window.resetSalesDetailViewState();
-    await fetchMonthlyRecordsForRange(latest, latest, false, false, true);
   };
   window.openSalesmanSalesDetailView = window.__mountSalesmanDetailViewImpl;
 })();

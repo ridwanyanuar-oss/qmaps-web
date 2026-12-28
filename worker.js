@@ -1,5 +1,5 @@
 // =========================================================================
-// Q-MAPS CLOUDFLARE WORKER (CLEAN + NATIVE D1 PROXY + OPLAN BULK SUPPORT)
+// Q-MAPS CLOUDFLARE WORKER (CLEAN + NATIVE D1 + SALES L3M CACHE & PAGINATION)
 // File: worker.js
 // =========================================================================
 
@@ -205,6 +205,83 @@ async function ensureSalesDetailTable(env) {
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sales_detail_wh_reg ON sales_detail(ws_name, region)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sales_detail_emp ON sales_detail(sales_man)`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sales_detail_cust ON sales_detail(customer_code)`).run();
+}
+
+async function ensureSalesL3mSummaryTable(env) {
+  if (!env || !env.DB) throw new Error("Binding D1 (env.DB) tidak tersedia.");
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS sales_l3m_summary (
+      customer_code TEXT PRIMARY KEY,
+      total_dates_l3m INTEGER DEFAULT 0,
+      total_vol_l3m REAL DEFAULT 0,
+      l3m_months_json TEXT DEFAULT '[]',
+      window_label TEXT DEFAULT '',
+      updated_at TEXT DEFAULT (datetime('now'))
+    )
+  `).run();
+}
+
+async function rebuildSalesL3mSummary(env) {
+  await ensureProductsTable(env);
+  await ensureSalesDetailTable(env);
+  await ensureSalesL3mSummaryTable(env);
+
+  const maxRow = await env.DB.prepare(`
+    SELECT MAX(sales_ym) AS max_ym
+    FROM sales_detail
+    WHERE LENGTH(TRIM(COALESCE(sales_ym, ''))) = 7
+  `).first();
+
+  const maxYm = String(maxRow?.max_ym || "").trim();
+  const l3mMonths = [];
+  if (/^\d{4}-\d{2}$/.test(maxYm)) {
+    const [yy, mm] = maxYm.split("-").map(Number);
+    for (let i = 2; i >= 0; i--) {
+      const dt = new Date(Date.UTC(yy, mm - 1 - i, 1));
+      l3mMonths.push(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`);
+    }
+  }
+
+  const windowLabel = l3mMonths.length ? `${l3mMonths[0]} s/d ${l3mMonths[l3mMonths.length - 1]}` : "";
+  const monthsJson = JSON.stringify(l3mMonths);
+
+  const whereSql = l3mMonths.length
+    ? `WHERE s.sales_ym IN (${l3mMonths.map(() => "?").join(",")}) AND TRIM(COALESCE(s.customer_code, '')) != ''`
+    : `WHERE TRIM(COALESCE(s.customer_code, '')) != ''`;
+
+  const { results } = await env.DB.prepare(`
+    SELECT
+      TRIM(s.customer_code) AS customer_code,
+      COUNT(DISTINCT s.sales_date) AS total_dates_l3m,
+      SUM((COALESCE(s.sales_qty, 0) * CAST(COALESCE(NULLIF(TRIM(p.stick), ''), 0) AS REAL)) / 10000.0) AS total_vol_l3m
+    FROM sales_detail s
+    LEFT JOIN product_detail p ON UPPER(TRIM(s.prod_code)) = UPPER(TRIM(p.prod_code))
+    ${whereSql}
+    GROUP BY TRIM(s.customer_code)
+  `).bind(...l3mMonths).all();
+
+  const rows = Array.isArray(results) ? results : [];
+  await env.DB.prepare("DELETE FROM sales_l3m_summary").run();
+
+  const insertStmt = env.DB.prepare(`
+    INSERT INTO sales_l3m_summary (customer_code, total_dates_l3m, total_vol_l3m, l3m_months_json, window_label, updated_at)
+    VALUES (?, ?, ?, ?, ?, datetime('now'))
+  `);
+
+  for (let i = 0; i < rows.length; i += 100) {
+    const batch = rows.slice(i, i + 100).map((r) =>
+      insertStmt.bind(
+        String(r.customer_code || "").trim(),
+        Number(r.total_dates_l3m || 0),
+        Number(r.total_vol_l3m || 0),
+        monthsJson,
+        windowLabel
+      )
+    );
+    if (batch.length > 0) await env.DB.batch(batch);
+  }
+
+  return { l3mMonths, windowLabel, cachedRows: rows.length };
 }
 
 async function ensureProgramDetailTable(env) {
@@ -872,7 +949,6 @@ export default {
             updated_at = datetime('now')
         `);
 
-        // Mode bulk: { targets: { KEY: val, ... } }
         if (body && body.targets && typeof body.targets === "object" && !Array.isArray(body.targets)) {
           const entries = Object.entries(body.targets)
             .map(([k, v]) => [String(k || "").trim().toUpperCase(), Math.max(0, Math.round(Number(v) || 0))])
@@ -887,7 +963,6 @@ export default {
           return jsonWithCors({ ok: true, success: true, saved: entries.length }, 200);
         }
 
-        // Mode bulk: { rows: [{ target_key, target_val }, ...] }
         if (body && Array.isArray(body.rows)) {
           const entries = body.rows
             .map((r) => [String(r?.target_key || r?.key || "").trim().toUpperCase(), Math.max(0, Math.round(Number(r?.target_val ?? r?.val ?? 0) || 0))])
@@ -902,7 +977,6 @@ export default {
           return jsonWithCors({ ok: true, success: true, saved: entries.length }, 200);
         }
 
-        // Mode satuan: { target_key, target_val }
         const key = String(body.target_key || body.key || "").trim().toUpperCase();
         const val = Math.max(0, Math.round(Number(body.target_val ?? body.val ?? 0) || 0));
         if (!key) {
@@ -1157,7 +1231,7 @@ export default {
     }
 
     // ---------------------------------------------------------------------
-    // CF-PROXY (INTERCEPT D1 /query LANGSUNG KE NATIVE env.DB — ANTI 429!)
+    // CF-PROXY (INTERCEPT D1 /query LANGSUNG KE NATIVE env.DB — ANTI 429)
     // ---------------------------------------------------------------------
     if (url.pathname.startsWith("/api/cf-proxy/")) {
       try {
@@ -1261,10 +1335,21 @@ export default {
     }
 
     // ---------------------------------------------------------------------
-    // SALES DETAIL
+    // SALES DETAIL (OPTIMIZED: L3M CACHE + PAGINATION RINGAN)
     // ---------------------------------------------------------------------
     const isSyncSalesDetailApi = cleanPath === "/api/sync/sales_detail" || cleanPath === "/api/sync/sales-detail";
-    const isSalesDetailL3mSummaryApi = ["/api/sales_detail/l3m_summary", "/api/sales-detail/l3m_summary", "/api/sales_detail/l3m-summary", "/api/sales-detail/l3m-summary"].includes(cleanPath);
+    const isSalesL3mRebuildApi = [
+      "/api/sales_detail/rebuild_l3m_summary",
+      "/api/sales-detail/rebuild_l3m_summary",
+      "/api/sales_detail/rebuild-l3m-summary",
+      "/api/sales-detail/rebuild-l3m-summary"
+    ].includes(cleanPath);
+    const isSalesDetailL3mSummaryApi = [
+      "/api/sales_detail/l3m_summary",
+      "/api/sales-detail/l3m_summary",
+      "/api/sales_detail/l3m-summary",
+      "/api/sales-detail/l3m-summary"
+    ].includes(cleanPath);
     const isSalesDetailApi = cleanPath === "/api/sales_detail" || cleanPath === "/api/sales-detail";
 
     if (isSyncSalesDetailApi && request.method === "POST") {
@@ -1281,7 +1366,11 @@ export default {
           else if (replaceRange && replaceRange.length === 2 && replaceRange[0] && replaceRange[1]) {
             await env.DB.prepare("DELETE FROM sales_detail WHERE sales_date >= ? AND sales_date <= ?").bind(String(replaceRange[0]).trim(), String(replaceRange[1]).trim()).run();
           }
-          return jsonWithCors({ ok: true, success: true, inserted: 0, valid_rows: 0 }, 200);
+          let l3mRebuild = null;
+          if (body.skip_l3m_rebuild !== true) {
+            try { l3mRebuild = await rebuildSalesL3mSummary(env); } catch (_) {}
+          }
+          return jsonWithCors({ ok: true, success: true, inserted: 0, valid_rows: 0, l3mRebuild }, 200);
         }
 
         const firstObj = normalizeSalesRowObj(rows[0]);
@@ -1347,43 +1436,61 @@ export default {
           )));
           inserted += chunk.length;
         }
-        return jsonWithCors({ ok: true, success: true, inserted, valid_rows: validRows, received_keys: receivedKeys }, 200);
+
+        let l3mRebuild = null;
+        if (body.skip_l3m_rebuild !== true) {
+          try { l3mRebuild = await rebuildSalesL3mSummary(env); } catch (_) {}
+        }
+        return jsonWithCors({ ok: true, success: true, inserted, valid_rows: validRows, received_keys: receivedKeys, l3mRebuild }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, error: err.message }, 500);
       }
     }
 
+    if (isSalesL3mRebuildApi && request.method === "POST") {
+      try {
+        if (!isAuthorizedAdmin(request, env)) {
+          return jsonWithCors({ ok: false, success: false, message: "Unauthorized" }, 401);
+        }
+        const summary = await rebuildSalesL3mSummary(env);
+        return jsonWithCors({ ok: true, success: true, ...summary }, 200);
+      } catch (err) {
+        return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
+      }
+    }
+
     if (isSalesDetailL3mSummaryApi && request.method === "GET") {
       try {
-        await ensureProductsTable(env);
-        await ensureSalesDetailTable(env);
-        const maxRow = await env.DB.prepare(`SELECT MAX(sales_ym) AS max_ym FROM sales_detail WHERE LENGTH(TRIM(COALESCE(sales_ym, ''))) = 7`).first();
-        const maxYm = String(maxRow?.max_ym || "").trim();
-        let l3mMonths = [];
-        if (/^\d{4}-\d{2}$/.test(maxYm)) {
-          const [yy, mm] = maxYm.split("-").map(Number);
-          for (let i = 2; i >= 0; i--) {
-            const dt = new Date(Date.UTC(yy, mm - 1 - i, 1));
-            l3mMonths.push(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`);
-          }
+        await ensureSalesL3mSummaryTable(env);
+        let { results } = await env.DB.prepare(`
+          SELECT customer_code, total_dates_l3m, total_vol_l3m, l3m_months_json, window_label, updated_at
+          FROM sales_l3m_summary
+        `).all();
+
+        if (!results || results.length === 0) {
+          await rebuildSalesL3mSummary(env);
+          ({ results } = await env.DB.prepare(`
+            SELECT customer_code, total_dates_l3m, total_vol_l3m, l3m_months_json, window_label, updated_at
+            FROM sales_l3m_summary
+          `).all());
         }
-        const whereSql = l3mMonths.length
-          ? `WHERE s.sales_ym IN (${l3mMonths.map(() => "?").join(",")}) AND TRIM(COALESCE(s.customer_code, '')) != ''`
-          : `WHERE TRIM(COALESCE(s.customer_code, '')) != ''`;
-        const { results } = await env.DB.prepare(`
-          SELECT
-            TRIM(s.customer_code) AS customer_code,
-            COUNT(DISTINCT s.sales_date) AS total_dates_l3m,
-            SUM((COALESCE(s.sales_qty, 0) * CAST(COALESCE(NULLIF(TRIM(p.stick), ''), 0) AS REAL)) / 10000.0) AS total_vol_l3m
-          FROM sales_detail s
-          LEFT JOIN product_detail p ON UPPER(TRIM(s.prod_code)) = UPPER(TRIM(p.prod_code))
-          ${whereSql}
-          GROUP BY TRIM(s.customer_code)
-        `).bind(...l3mMonths).all();
+
+        const first = (results && results[0]) || {};
+        let l3mMonths = [];
+        try { l3mMonths = JSON.parse(first.l3m_months_json || "[]"); } catch (_) {}
+
         return jsonWithCors({
-          ok: true, success: true, l3mMonths,
-          windowLabel: l3mMonths.length ? `${l3mMonths[0]} s/d ${l3mMonths[l3mMonths.length - 1]}` : "",
-          rows: results || []
+          ok: true,
+          success: true,
+          cached: true,
+          l3mMonths,
+          windowLabel: first.window_label || "",
+          updatedAt: first.updated_at || null,
+          rows: (results || []).map((r) => ({
+            customer_code: r.customer_code,
+            total_dates_l3m: r.total_dates_l3m,
+            total_vol_l3m: r.total_vol_l3m
+          }))
         }, 200, { "Cache-Control": "no-store" });
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, message: err.message }, 500);
@@ -1402,12 +1509,18 @@ export default {
         const region = (p.get("region") || "").trim();
         const ch = (p.get("ch") || "").trim().toUpperCase();
         const salesMan = (p.get("sales_man") || p.get("salesMan") || "").trim();
-        const limit = Math.min(Math.max(Number(p.get("limit") || 1e5), 1), 1e5);
+
+        const limit = Math.min(Math.max(Number(p.get("limit") || 2000), 1), 10000);
         const offset = Math.max(Number(p.get("offset") || 0), 0);
+        const includeTotal = offset === 0 || p.get("include_total") === "1";
+
         const where = [], binds = [];
         if (monthsParam) {
           const mList = monthsParam.split(",").map((x) => x.trim()).filter(Boolean);
-          if (mList.length > 0) { where.push(`s.sales_ym IN (${mList.map(() => "?").join(",")})`); binds.push(...mList); }
+          if (mList.length > 0) {
+            where.push(`s.sales_ym IN (${mList.map(() => "?").join(",")})`);
+            binds.push(...mList);
+          }
         }
         if (dateFrom) { where.push("s.sales_date >= ?"); binds.push(dateFrom); }
         if (dateTo) { where.push("s.sales_date <= ?"); binds.push(dateTo); }
@@ -1415,9 +1528,16 @@ export default {
         if (region && region.toUpperCase() !== "ALL") { where.push("s.region = ?"); binds.push(region); }
         if (ch === "WS") where.push("LOWER(TRIM(COALESCE(s.channel_mid, ''))) = 'wholesaler'");
         else if (ch === "NON WS") where.push("LOWER(TRIM(COALESCE(s.channel_mid, ''))) != 'wholesaler'");
-        if (salesMan) { where.push("(s.sales_man LIKE ? OR UPPER(s.sales_man_name) LIKE UPPER(?))"); binds.push(`%${salesMan}%`, `%${salesMan}%`); }
+        if (salesMan) {
+          where.push("(s.sales_man LIKE ? OR UPPER(s.sales_man_name) LIKE UPPER(?))");
+          binds.push(`%${salesMan}%`, `%${salesMan}%`);
+        }
+
         const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-        const countRes = await env.DB.prepare(`SELECT COUNT(*) AS total FROM sales_detail s ${whereSql}`).bind(...binds).first();
+        const countRes = includeTotal
+          ? await env.DB.prepare(`SELECT COUNT(*) AS total FROM sales_detail s ${whereSql}`).bind(...binds).first()
+          : null;
+
         const dataRes = await env.DB.prepare(`
           SELECT
             s.row_no AS "No", s.org_code AS "Org. Code", s.org_name AS "Org. Name",
@@ -1441,8 +1561,22 @@ export default {
           ORDER BY s.sales_date DESC, s.id DESC
           LIMIT ? OFFSET ?
         `).bind(...binds, limit, offset).all();
+
         const rows = dataRes.results || [];
-        return jsonWithCors({ ok: true, success: true, total: Number(countRes?.total || 0), count: rows.length, offset, limit, rows }, 200);
+        const total = countRes ? Number(countRes.total || 0) : null;
+        const hasMore = total !== null ? offset + rows.length < total : rows.length === limit;
+
+        return jsonWithCors({
+          ok: true,
+          success: true,
+          total,
+          count: rows.length,
+          offset,
+          limit,
+          nextOffset: offset + rows.length,
+          hasMore,
+          rows
+        }, 200);
       } catch (err) {
         return jsonWithCors({ ok: false, success: false, error: err.message }, 500);
       }

@@ -23,7 +23,7 @@
       const ex = document.querySelector('script[data-module="analytical-assistant"]');
       if (ex) { ex.addEventListener('load', () => res(true), { once: true }); ex.addEventListener('error', () => res(false), { once: true }); return; }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612281659${Date.now()}`; s.dataset.module = 'analytical-assistant';
+      s.src = `js/analytical-assistant.js?v=202612281705${Date.now()}`; s.dataset.module = 'analytical-assistant';
       s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }

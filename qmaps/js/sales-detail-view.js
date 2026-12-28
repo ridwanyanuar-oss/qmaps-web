@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS: SALES DETAIL VIEW (qmaps-server + R2 DIRECT + 7-DAY CHUNK + SISA ROW)
+// QMAPS: SALES DETAIL VIEW (qmaps-server + R2 + 7-DAY CHUNK + SISA ROW + GIF)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
@@ -8,7 +8,7 @@
   const ALLOWED_WH_LIST = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'], ALLOWED_CH_LIST = ['WS', 'NON WS'];
   const MONTH_NAMES_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
   const RAW_HEADERS_12 = ["Ws. Name","CH","Region","Sales Date","Customer Code","Customer Name","Pita Cukai","Prod. Code","Brand","Sales Qty.","Sales Price","Bio","FACTORY","FAM"];
-  const srState = { monthCache: {}, comparisonCache: {}, latestDataDateIso: null, filteredRecords: [], summaryExportRows: [], loadedCount: 0, renderedCount: 0, pageSize: 100000, hasQueried: false, isBusy: false, lastMetrics: null, multiFilters: { wh: new Set(), ch: new Set(), region: new Set(), factory: new Set(), brand: new Set(), fam: new Set() }, optionsCache: { wh: [], ch: [], region: [], factory: [], brand: [], fam: [] } };
+  const srState = { monthCache:{}, comparisonCache:{}, latestDataDateIso:null, filteredRecords:[], summaryExportRows:[], loadedCount:0, renderedCount:0, pageSize:100000, hasQueried:false, isBusy:false, lastMetrics:null, multiFilters:{ wh:new Set(), ch:new Set(), region:new Set(), factory:new Set(), brand:new Set(), fam:new Set() }, optionsCache:{ wh:[], ch:[], region:[], factory:[], brand:[], fam:[] } };
   let __productMapCache = null;
   const __monthInflight = {};
 
@@ -29,8 +29,8 @@
     if (window.__QMAPS_ANALYTICAL_ASSISTANT_LOADED__ && window.QmapsAnalyticalAssistant) return Promise.resolve(true);
     return new Promise(res => {
       const ex = document.querySelector('script[data-module="analytical-assistant"]');
-      if (ex) { ex.addEventListener('load', () => res(true), { once: true }); ex.addEventListener('error', () => res(false), { once: true }); return; }
-      const s = document.createElement('script'); s.src = `js/analytical-assistant.js?v=202612281919${Date.now()}`; s.dataset.module = 'analytical-assistant';
+      if (ex) { ex.addEventListener('load', () => res(true), { once:true }); ex.addEventListener('error', () => res(false), { once:true }); return; }
+      const s = document.createElement('script'); s.src = `js/analytical-assistant.js?v=20261229${Date.now()}`; s.dataset.module = 'analytical-assistant';
       s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
@@ -61,33 +61,21 @@
     const ok = srState.hasQueried && srState.filteredRecords.length > 0 && srState.loadedCount >= srState.filteredRecords.length && !srState.isBusy;
     btn.disabled = !ok;
     btn.className = ok ? 'px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs transition-colors' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-not-allowed';
-    btn.title = ok ? 'Export seluruh data ke Excel (CSV)' : 'Selesaikan seluruh Additional Inquiry terlebih dahulu untuk mengaktifkan Export Excel';
   }
   function setSummarizeButtonEnabled(enabled) {
     const btn = document.getElementById('srRepSummarizeBtn'); if (!btn) return;
     const ok = Boolean(enabled) && srState.hasQueried && srState.filteredRecords.length > 0 && srState.loadedCount >= srState.filteredRecords.length && !srState.isBusy;
     btn.disabled = !ok;
     btn.className = ok ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed';
-    btn.title = ok ? 'Tampilkan ringkasan Volume Bio by Warehouse & Channel' : 'Selesaikan seluruh Additional Inquiry terlebih dahulu untuk mengaktifkan Summarize';
   }
   function syncAddInquiryBtnState() {
     const btn = document.getElementById('srRepAddInquiryBtn');
     if (btn) {
-      const remaining = Math.max(0, srState.filteredRecords.length - srState.loadedCount);
-      const more = srState.hasQueried && remaining > 0;
-      const nextBatch = Math.min(remaining, srState.pageSize);
+      const rem = Math.max(0, srState.filteredRecords.length - srState.loadedCount), more = srState.hasQueried && rem > 0, next = Math.min(rem, srState.pageSize);
       btn.disabled = srState.isBusy || !more;
-      btn.textContent = more
-        ? (remaining > srState.pageSize
-            ? `Additional Inquiry (+${nextBatch.toLocaleString('id-ID')} • Sisa ${remaining.toLocaleString('id-ID')})`
-            : `Additional Inquiry (+${remaining.toLocaleString('id-ID')} sisa)`)
-        : `Additional Inquiry (+${srState.pageSize.toLocaleString('id-ID')})`;
-      btn.title = more
-        ? `Masih ada ${remaining.toLocaleString('id-ID')} baris belum dimuat. Klik untuk memuat ${nextBatch.toLocaleString('id-ID')} baris berikutnya.`
-        : 'Seluruh data telah dimuat';
-      btn.className = (!srState.isBusy && more)
-        ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0'
-        : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
+      btn.textContent = more ? (rem > srState.pageSize ? `Additional Inquiry (+${next.toLocaleString('id-ID')} • Sisa ${rem.toLocaleString('id-ID')})` : `Additional Inquiry (+${rem.toLocaleString('id-ID')} sisa)`) : `Additional Inquiry (+${srState.pageSize.toLocaleString('id-ID')})`;
+      btn.title = more ? `Masih ada ${rem.toLocaleString('id-ID')} baris belum dimuat.` : 'Seluruh data telah dimuat';
+      btn.className = (!srState.isBusy && more) ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0' : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
     }
     syncExcelBtnState(); setSummarizeButtonEnabled(srState.summaryExportRows?.length > 0);
   }
@@ -95,7 +83,6 @@
     const btn = document.getElementById('srRepDashToggleBtn'); if (!btn) return;
     const ok = Boolean(enabled) && !srState.isBusy; btn.disabled = !ok;
     btn.className = ok ? 'px-2.5 py-0.5 bg-gradient-to-r from-[#2B547E] to-[#0284C7] hover:opacity-95 text-white border border-sky-700 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs transition-all' : 'px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0';
-    btn.title = ok ? 'Buka Transparent Hologram ANALYTICAL ASSISTANT' : 'Pilih periode dan klik Inquiry terlebih dahulu untuk mengaktifkan Analytical Assistant';
   }
   function setPageLocked(locked) {
     srState.isBusy = Boolean(locked); document.getElementById('srPageLockOverlay')?.classList.toggle('hidden', !locked);
@@ -111,7 +98,7 @@
   window.openSalesBioSummaryModal = () => {
     if (srState.isBusy) return;
     if (!srState.hasQueried || !srState.summaryExportRows?.length) return typeof showToast === 'function' && showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk melihat Summarize.', 'warning');
-    if (srState.loadedCount < srState.filteredRecords.length) return typeof showToast === 'function' && showToast('Selesaikan seluruh Additional Inquiry terlebih dahulu sebelum membuka Summarize.', 'warning');
+    if (srState.loadedCount < srState.filteredRecords.length) return typeof showToast === 'function' && showToast('Selesaikan seluruh Additional Inquiry terlebih dahulu.', 'warning');
     const m = document.getElementById('srBioSummaryModal'); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
   };
   window.closeSalesBioSummaryModal = () => { const m = document.getElementById('srBioSummaryModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
@@ -152,13 +139,12 @@
     srState.pageSize = 100000;
     const info = document.getElementById('srRepBatchNoticeText');
     if (info) info.textContent = '※ Data is retrieved upto 100,000 rows. Click "Add Inquiry" if total count is more than 100,000 rows.';
-    syncAddInquiryBtnState();
-    return srState.pageSize;
+    syncAddInquiryBtnState(); return srState.pageSize;
   }
   function countWorkingDaysMonToSat(y, m1, upTo = null) {
     if (window.QmapsPredictiveEngine?.countWorkingDays) return window.QmapsPredictiveEngine.countWorkingDays(y, m1, upTo);
     const dim = new Date(y, m1, 0).getDate(), lim = upTo !== null ? Math.min(dim, Math.max(1, upTo)) : dim; let wdCount = 0;
-    for (let d = 1; d <= lim; d++) if (new Date(y, m1 - 1, d).getDay() !== 0) wdCount++; return { wdCount, daysInMonth: dim };
+    for (let d = 1; d <= lim; d++) if (new Date(y, m1 - 1, d).getDay() !== 0) wdCount++; return { wdCount, daysInMonth:dim };
   }
 
   function computeEntityAnalytics(dailyMap, metaMap, sortedDates) {
@@ -170,16 +156,16 @@
       const dm = dailyMap[name] || {}, mt = metaMap?.[name] || {}; let f1 = 0, f2 = 0;
       Object.keys(dm).forEach(d => { if (s1.has(d)) f1 += dm[d]; else if (s2.has(d)) f2 += dm[d]; });
       const bio = f1 + f2, delta = f2 - f1, lastDayBio = lastD ? (dm[lastD] || 0) : bio, prevDayBio = prevD ? (dm[prevD] || 0) : 0, dodDelta = prevD ? (lastDayBio - prevDayBio) : 0;
-      return { name, bio, pack: mt.pack || 0, amt: mt.amt || 0, trx: mt.trx || 0, factory: mt.factory || '-', fam: mt.fam || '-', whCount: mt.whSet ? mt.whSet.size : 0, firstHalf: f1, secondHalf: f2, delta, growthPct: f1 > 0 ? (delta / f1) * 100 : (f2 > 0 ? 100 : 0), lastDayBio, prevDayBio, dodDelta, dodPct: prevDayBio > 0 ? (dodDelta / prevDayBio) * 100 : (lastDayBio > 0 && prevD ? 100 : 0), hasDod: Boolean(prevD), isSingleDay: single };
+      return { name, bio, pack:mt.pack||0, amt:mt.amt||0, trx:mt.trx||0, factory:mt.factory||'-', fam:mt.fam||'-', whCount:mt.whSet?mt.whSet.size:0, firstHalf:f1, secondHalf:f2, delta, growthPct:f1>0?(delta/f1)*100:(f2>0?100:0), lastDayBio, prevDayBio, dodDelta, dodPct:prevDayBio>0?(dodDelta/prevDayBio)*100:(lastDayBio>0&&prevD?100:0), hasDod:Boolean(prevD), isSingleDay:single };
     }).filter(x => x.bio > 0 || x.pack > 0).sort((a, b) => b.bio - a.bio);
   }
   function computeTop10BrandTrends(list, sortedDates) {
-    if (!Array.isArray(list) || !list.length) return { topRisingBrand: null, topDecliningBrand: null, top10SharePct: 0, familyGrowthMap: {} };
+    if (!Array.isArray(list) || !list.length) return { topRisingBrand:null, topDecliningBrand:null, top10SharePct:0, familyGrowthMap:{} };
     const tot = list.reduce((a, b) => a + b.bio, 0) || 1, single = !sortedDates || sortedDates.length < 2;
-    const t10 = list.slice(0, 10).map((it, i) => ({ ...it, brand: it.name, total: it.bio, rank: i + 1 }));
+    const t10 = list.slice(0, 10).map((it, i) => ({ ...it, brand:it.name, total:it.bio, rank:i+1 }));
     const bks = { ESSE:{f:0,s:0}, JUARA:{f:0,s:0}, 'OTHER TSPM':{f:0,s:0}, WIN:{f:0,s:0}, CLIMAX:{f:0,s:0}, 'OTHER PARTNER':{f:0,s:0} };
-    list.forEach(r => { const u = r.name.toUpperCase(), k = u.includes('ESSE') ? 'ESSE' : u.includes('JUARA') ? 'JUARA' : u.includes('WIN') ? 'WIN' : u.includes('CLIMAX') ? 'CLIMAX' : 'OTHER TSPM'; bks[k].f += r.firstHalf; bks[k].s += r.secondHalf; });
-    const familyGrowthMap = {}; Object.keys(bks).forEach(k => { const d = bks[k].s - bks[k].f; familyGrowthMap[k] = { delta: d, pct: bks[k].f > 0 ? (d / bks[k].f) * 100 : (bks[k].s > 0 ? 100 : 0) }; });
+    list.forEach(r => { const u = r.name.toUpperCase(), k = u.includes('ESSE')?'ESSE':u.includes('JUARA')?'JUARA':u.includes('WIN')?'WIN':u.includes('CLIMAX')?'CLIMAX':'OTHER TSPM'; bks[k].f += r.firstHalf; bks[k].s += r.secondHalf; });
+    const familyGrowthMap = {}; Object.keys(bks).forEach(k => { const d = bks[k].s - bks[k].f; familyGrowthMap[k] = { delta:d, pct:bks[k].f>0?(d/bks[k].f)*100:(bks[k].s>0?100:0) }; });
     return {
       topRisingBrand: single ? (t10[0] || null) : (t10.filter(x => x.delta > 0).sort((a, b) => b.delta - a.delta || b.growthPct - a.growthPct)[0] || null),
       topDecliningBrand: single ? (t10.length > 1 ? t10.at(-1) : null) : (t10.filter(x => x.delta < 0).sort((a, b) => a.delta - b.delta || a.growthPct - b.growthPct)[0] || null),
@@ -192,7 +178,7 @@
     add([...mf.wh],'warehouse','WH'); add([...mf.region],'region','Reg'); add([...mf.ch],'channel','CH'); add([...mf.factory],'pabrik','Factory'); add([...mf.fam],'brand family','FAM'); add([...mf.brand],'merek','Brand');
     const c = (document.getElementById('srRepFilterCust')?.value || '').trim(), co = (document.getElementById('srRepFilterCompany')?.value || '').trim();
     if (c) { p.push(`kode customer ${c}`); l.push(`Cust: ${c}`); } if (co) { p.push(`nama outlet ${co}`); l.push(`Company: ${co}`); }
-    return { hasFilter: p.length > 0, spokenScope: p.length ? `dengan filter ${p.join(', ')}` : 'untuk seluruh wilayah dan kategori', badgeText: l.length ? `Filter Aktif: ${l.join(' • ')}` : 'Scope: ALL Data' };
+    return { hasFilter:p.length>0, spokenScope:p.length?`dengan filter ${p.join(', ')}`:'untuk seluruh wilayah dan kategori', badgeText:l.length?`Filter Aktif: ${l.join(' • ')}`:'Scope: ALL Data' };
   }
 
   function renderSalesBioSummaryTable(whAcc, grandAcc, facTot, famTot) {
@@ -202,28 +188,28 @@
     const facs = Object.keys(facTot || {}).filter(f => facTot[f] > 0).sort((a, b) => getFacOrder(a) - getFacOrder(b) || facTot[b] - facTot[a]);
     const fams = Object.keys(famTot || {}).filter(fm => famTot[fm] > 0).sort((a, b) => getFamOrder(a) - getFamOrder(b) || famTot[b] - famTot[a]);
     const selCh = srState.multiFilters.ch, chShow = selCh?.size ? ALLOWED_CH_LIST.filter(ch => [...selCh].some(x => normalizeChGroup(x) === ch)) : ALLOWED_CH_LIST;
-    thead.innerHTML = `<tr class="bg-[#1E3A5F] text-[10px] uppercase tracking-wider border-b border-slate-500"><th rowspan="2" style="width:16%;" class="px-2 py-1 border-r border-slate-400 text-left align-middle">Warehouse / CH</th><th colspan="${Math.max(1, facs.length)}" class="px-2 py-0.5 border-r border-slate-400 text-center bg-[#264B77] text-amber-200">Volume Bio by Factory</th><th rowspan="2" style="width:10%;" class="px-2 py-1 border-r border-slate-400 text-right align-middle bg-[#173254] text-amber-300">Total Volume<br/>(Bio)</th><th colspan="${Math.max(1, fams.length)}" class="px-2 py-0.5 border-r border-slate-400 text-center bg-[#2B547E] text-sky-200">Volume Bio by Brand FAM</th><th colspan="${Math.max(1, facs.length)}" class="px-2 py-0.5 text-center bg-[#193354] text-emerald-200">% Contribution by Factory</th></tr><tr class="bg-[#2B547E] text-[10px]">${facs.map(f => `<th class="px-1.5 py-0.5 border-r border-slate-500 text-right">${f}</th>`).join('')}${fams.map(fm => `<th class="px-1.5 py-0.5 border-r border-slate-500 text-right">${fm}</th>`).join('')}${facs.map(f => `<th class="px-1.5 py-0.5 border-r border-slate-600 text-right">% ${f}</th>`).join('')}</tr>`;
+    thead.innerHTML = `<tr class="bg-[#1E3A5F] text-[10px] uppercase tracking-wider border-b border-slate-500"><th rowspan="2" style="width:16%;" class="px-2 py-1 border-r border-slate-400 text-left align-middle">Warehouse / CH</th><th colspan="${Math.max(1,facs.length)}" class="px-2 py-0.5 border-r border-slate-400 text-center bg-[#264B77] text-amber-200">Volume Bio by Factory</th><th rowspan="2" style="width:10%;" class="px-2 py-1 border-r border-slate-400 text-right align-middle bg-[#173254] text-amber-300">Total Volume<br/>(Bio)</th><th colspan="${Math.max(1,fams.length)}" class="px-2 py-0.5 border-r border-slate-400 text-center bg-[#2B547E] text-sky-200">Volume Bio by Brand FAM</th><th colspan="${Math.max(1,facs.length)}" class="px-2 py-0.5 text-center bg-[#193354] text-emerald-200">% Contribution by Factory</th></tr><tr class="bg-[#2B547E] text-[10px]">${facs.map(f=>`<th class="px-1.5 py-0.5 border-r border-slate-500 text-right">${f}</th>`).join('')}${fams.map(fm=>`<th class="px-1.5 py-0.5 border-r border-slate-500 text-right">${fm}</th>`).join('')}${facs.map(f=>`<th class="px-1.5 py-0.5 border-r border-slate-600 text-right">% ${f}</th>`).join('')}</tr>`;
     const flat = [];
-    whList.forEach(w => { flat.push({ ...w, rowType: 'WH', csvLabel: w.whDisp }); chShow.forEach(ch => flat.push({ whDisp: ch, csvLabel: `${w.whDisp} - ${ch}`, rowType: 'WH_CH', chName: ch, ...(w.byCh[ch] || { totalBio: 0, byFactory: {}, byFam: {} }) })); });
-    flat.push({ ...grandAcc, rowType: 'GRAND', csvLabel: grandAcc.whDisp });
-    chShow.forEach(ch => flat.push({ whDisp: `Total ${ch}`, csvLabel: `TOTAL ALL WH - ${ch}`, rowType: 'GRAND_CH', chName: ch, ...(grandAcc.byCh[ch] || { totalBio: 0, byFactory: {}, byFam: {} }) }));
-    srState.summaryExportRows = flat.map(r => { const pf = {}; facs.forEach(f => { pf[f] = r.totalBio > 0 ? ((r.byFactory[f] || 0) / r.totalBio) * 100 : 0; }); return { label: r.csvLabel, totalBio: r.totalBio, byFactory: r.byFactory, byFam: r.byFam, pctFactory: pf }; });
+    whList.forEach(w => { flat.push({ ...w, rowType:'WH', csvLabel:w.whDisp }); chShow.forEach(ch => flat.push({ whDisp:ch, csvLabel:`${w.whDisp} - ${ch}`, rowType:'WH_CH', chName:ch, ...(w.byCh[ch] || { totalBio:0, byFactory:{}, byFam:{} }) })); });
+    flat.push({ ...grandAcc, rowType:'GRAND', csvLabel:grandAcc.whDisp });
+    chShow.forEach(ch => flat.push({ whDisp:`Total ${ch}`, csvLabel:`TOTAL ALL WH - ${ch}`, rowType:'GRAND_CH', chName:ch, ...(grandAcc.byCh[ch] || { totalBio:0, byFactory:{}, byFam:{} }) }));
+    srState.summaryExportRows = flat.map(r => { const pf = {}; facs.forEach(f => { pf[f] = r.totalBio > 0 ? ((r.byFactory[f] || 0) / r.totalBio) * 100 : 0; }); return { label:r.csvLabel, totalBio:r.totalBio, byFactory:r.byFactory, byFam:r.byFam, pctFactory:pf }; });
     srState.summaryExportFactories = facs; srState.summaryExportFams = fams;
-    const fmtB = v => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), fmtP = v => `${(Number(v) || 0).toFixed(1).replace('.', ',')}%`;
+    const fmtB = v => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 }), fmtP = v => `${(Number(v) || 0).toFixed(1).replace('.', ',')}%`;
     tbody.innerHTML = flat.map(row => {
       const isG = row.rowType === 'GRAND', isGC = row.rowType === 'GRAND_CH', isWC = row.rowType === 'WH_CH', bCls = (isG || isGC) ? 'border-slate-600' : 'border-slate-300';
       const rCls = isG ? 'bg-[#0F294A] text-white font-extrabold border-t-2 border-amber-400' : isGC ? 'bg-[#163660] text-slate-100 font-semibold' : isWC ? 'bg-white hover:bg-blue-50/50 text-slate-700 font-semibold' : 'bg-[#E6F0FA] hover:bg-sky-100/80 text-[#1E3A5F] font-extrabold border-t border-slate-300';
       let lbl = row.whDisp, lCls = `px-2 py-0.5 border-r ${bCls} text-left` + (isG ? ' text-amber-300' : '');
-      if (isGC || isWC) { const bg = isGC ? (row.chName === 'WS' ? 'bg-sky-400/20 text-sky-200 border-sky-400/40' : 'bg-amber-400/20 text-amber-200 border-amber-400/40') : (row.chName === 'WS' ? 'bg-sky-50 text-sky-800 border-sky-300' : 'bg-slate-100 text-slate-700 border-slate-300'); lCls = `pl-5 pr-2 py-0.5 border-r ${bCls} text-left`; lbl = `<span class="px-1.5 py-0.2 rounded-xs border text-[9.5px] font-bold ${bg}">${row.whDisp}</span>`; }
+      if (isGC || isWC) { const bg = isGC ? (row.chName==='WS'?'bg-sky-400/20 text-sky-200 border-sky-400/40':'bg-amber-400/20 text-amber-200 border-amber-400/40') : (row.chName==='WS'?'bg-sky-50 text-sky-800 border-sky-300':'bg-slate-100 text-slate-700 border-slate-300'); lCls = `pl-5 pr-2 py-0.5 border-r ${bCls} text-left`; lbl = `<span class="px-1.5 py-0.2 rounded-xs border text-[9.5px] font-bold ${bg}">${row.whDisp}</span>`; }
       const totBg = isG ? 'text-amber-300 bg-[#173863]' : isGC ? 'text-amber-200' : isWC ? 'text-[#1E3A5F] bg-slate-50 font-bold' : 'text-slate-900 bg-[#D5E6F7] font-extrabold';
-      return `<tr class="${rCls}"><td class="${lCls}">${lbl}</td>${facs.map(f => `<td class="px-1.5 py-0.5 border-r ${bCls} text-right font-mono">${fmtB(row.byFactory[f])}</td>`).join('')}<td class="px-2 py-0.5 border-r ${bCls} text-right font-mono ${totBg}">${fmtB(row.totalBio)}</td>${fams.map(fm => `<td class="px-1.5 py-0.5 border-r ${bCls} text-right font-mono">${fmtB(row.byFam[fm])}</td>`).join('')}${facs.map(f => `<td class="px-1.5 py-0.5 border-r ${bCls} text-right font-bold ${(isG || isGC) ? 'text-emerald-300' : 'text-emerald-700'}">${fmtP(row.totalBio > 0 ? ((row.byFactory[f] || 0) / row.totalBio) * 100 : 0)}</td>`).join('')}</tr>`;
+      return `<tr class="${rCls}"><td class="${lCls}">${lbl}</td>${facs.map(f=>`<td class="px-1.5 py-0.5 border-r ${bCls} text-right font-mono">${fmtB(row.byFactory[f])}</td>`).join('')}<td class="px-2 py-0.5 border-r ${bCls} text-right font-mono ${totBg}">${fmtB(row.totalBio)}</td>${fams.map(fm=>`<td class="px-1.5 py-0.5 border-r ${bCls} text-right font-mono">${fmtB(row.byFam[fm])}</td>`).join('')}${facs.map(f=>`<td class="px-1.5 py-0.5 border-r ${bCls} text-right font-bold ${(isG||isGC)?'text-emerald-300':'text-emerald-700'}">${fmtP(row.totalBio>0?((row.byFactory[f]||0)/row.totalBio)*100:0)}</td>`).join('')}</tr>`;
     }).join('');
     setSummarizeButtonEnabled(true);
   }
 
   window.toggleBioSalesDashboard = async () => {
     if (srState.isBusy) return;
-    if (!srState.hasQueried || !srState.lastMetrics?.totalRows) return typeof showToast === 'function' && showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk menjalankan Analytical Assistant.', 'warning');
+    if (!srState.hasQueried || !srState.lastMetrics?.totalRows) return typeof showToast === 'function' && showToast('Pilih periode dan klik Inquiry terlebih dahulu.', 'warning');
     if (!(await ensureAnalyticalAssistantLoaded()) || !window.QmapsAnalyticalAssistant) return typeof showToast === 'function' && showToast('File qmaps/js/analytical-assistant.js belum ditemukan di server.', 'error');
     window.QmapsAnalyticalAssistant.init(); window.QmapsAnalyticalAssistant.updateMetrics(srState.lastMetrics); window.QmapsAnalyticalAssistant.setVisible(true, true);
   };
@@ -239,7 +225,7 @@
     { label:'FACTORY', width:'5.6%', align:'center', getVal:r => pickField(r,['FACTORY']) }, { label:'FAM', width:'6.6%', align:'center', wrap:true, getVal:r => pickField(r,['FAM']) }
   ];
 
-  const buildMultiSelectHtml = (k, label, hi = false) => `<div class="flex items-center gap-1.5 relative" data-ms-wrap="${k}"><label class="w-20 text-right font-semibold text-slate-700 shrink-0 truncate" title="${label}">${label}</label><div class="relative w-full"><button type="button" id="srMsBtn_${k}" onclick="toggleSrMultiDropdown('${k}',event)" class="w-full px-1.5 py-0.5 ${hi ? 'bg-[#FFF9DB] border-amber-400 font-bold' : 'bg-white border-slate-300'} border rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate"><span id="srMsLabel_${k}" class="truncate">ALL</span><span class="text-[8px] text-slate-500 shrink-0">▾</span></button><div id="srMsPanel_${k}" onclick="event.stopPropagation()" class="hidden absolute left-0 mt-0.5 w-56 max-h-64 bg-white border border-slate-400 rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10px]"><div class="p-1.5 bg-[#E9EEF4] border-b border-slate-300 space-y-1"><input type="text" id="srMsSearch_${k}" oninput="renderSrMultiOptions('${k}')" placeholder="Cari ${label}..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px] focus:outline-none focus:border-blue-500" /><div class="flex items-center justify-between gap-1 text-[9.5px] font-bold"><button type="button" onclick="selectAllSrMulti('${k}',true)" class="px-1.5 py-0.5 bg-[#3A5F85] text-white rounded-xs cursor-pointer">Select All</button><button type="button" onclick="selectAllSrMulti('${k}',false)" class="px-1.5 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-xs cursor-pointer">Clear (ALL)</button></div></div><div id="srMsList_${k}" class="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-44"></div></div></div></div>`;
+  const buildMultiSelectHtml = (k, label, hi = false) => `<div class="flex items-center gap-1.5 relative" data-ms-wrap="${k}"><label class="w-20 text-right font-semibold text-slate-700 shrink-0 truncate" title="${label}">${label}</label><div class="relative w-full"><button type="button" id="srMsBtn_${k}" onclick="toggleSrMultiDropdown('${k}',event)" class="w-full px-1.5 py-0.5 ${hi?'bg-[#FFF9DB] border-amber-400 font-bold':'bg-white border-slate-300'} border rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate"><span id="srMsLabel_${k}" class="truncate">ALL</span><span class="text-[8px] text-slate-500 shrink-0">▾</span></button><div id="srMsPanel_${k}" onclick="event.stopPropagation()" class="hidden absolute left-0 mt-0.5 w-56 max-h-64 bg-white border border-slate-400 rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10px]"><div class="p-1.5 bg-[#E9EEF4] border-b border-slate-300 space-y-1"><input type="text" id="srMsSearch_${k}" oninput="renderSrMultiOptions('${k}')" placeholder="Cari ${label}..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px] focus:outline-none focus:border-blue-500"/><div class="flex items-center justify-between gap-1 text-[9.5px] font-bold"><button type="button" onclick="selectAllSrMulti('${k}',true)" class="px-1.5 py-0.5 bg-[#3A5F85] text-white rounded-xs cursor-pointer">Select All</button><button type="button" onclick="selectAllSrMulti('${k}',false)" class="px-1.5 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-xs cursor-pointer">Clear (ALL)</button></div></div><div id="srMsList_${k}" class="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-44"></div></div></div></div>`;
   window.toggleSrMultiDropdown = (k, e) => { if (srState.isBusy) return; e?.stopPropagation(); const p = document.getElementById(`srMsPanel_${k}`), open = p?.classList.contains('hidden'); document.querySelectorAll('[id^="srMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); if (open && p) { p.classList.remove('hidden'); p.classList.add('flex'); window.renderSrMultiOptions(k); setTimeout(() => document.getElementById(`srMsSearch_${k}`)?.focus(), 40); } };
   document.addEventListener('click', e => { if (!e.target.closest('[data-ms-wrap]')) document.querySelectorAll('[id^="srMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); });
   const updateSrMultiLabel = k => { const el = document.getElementById(`srMsLabel_${k}`); if (!el) return; const s = [...(srState.multiFilters[k] || [])]; el.textContent = !s.length ? 'ALL' : s.length === 1 ? s[0] : `${s.length} dipilih (${s[0]}...)`; };
@@ -248,7 +234,7 @@
   window.renderSrMultiOptions = k => {
     const el = document.getElementById(`srMsList_${k}`); if (!el) return;
     const q = (document.getElementById(`srMsSearch_${k}`)?.value || '').trim().toLowerCase(), opts = (srState.optionsCache[k] || []).filter(v => !q || v.toLowerCase().includes(q)), sel = srState.multiFilters[k] || new Set();
-    el.innerHTML = opts.length ? opts.map(v => { const ev = v.replace(/"/g, '&quot;'); return `<label class="flex items-center gap-1.5 px-1.5 py-1 rounded-xs hover:bg-blue-50 cursor-pointer select-none"><input type="checkbox" ${sel.has(v)?'checked':''} onchange="toggleSrMultiOption('${k}',this.value,this.checked)" value="${ev}" class="rounded-xs accent-[#3A5F85]" /><span class="truncate text-slate-700" title="${ev}">${ev}</span></label>`; }).join('') : '<div class="py-2 text-center text-slate-400">Tidak ada opsi tersedia</div>';
+    el.innerHTML = opts.length ? opts.map(v => { const ev = v.replace(/"/g, '&quot;'); return `<label class="flex items-center gap-1.5 px-1.5 py-1 rounded-xs hover:bg-blue-50 cursor-pointer select-none"><input type="checkbox" ${sel.has(v)?'checked':''} onchange="toggleSrMultiOption('${k}',this.value,this.checked)" value="${ev}" class="rounded-xs accent-[#3A5F85]"/><span class="truncate text-slate-700" title="${ev}">${ev}</span></label>`; }).join('') : '<div class="py-2 text-center text-slate-400">Tidak ada opsi tersedia</div>';
   };
 
   function injectSalesReportSection() {
@@ -268,13 +254,13 @@
       </div>
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 md:grid-cols-5 gap-x-2.5 gap-y-1 text-[10.5px] shrink-0">
         ${buildMultiSelectHtml('wh','Ws. Name',true)}${buildMultiSelectHtml('region','Region',false)}
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">CUSTOMER</label><input type="text" id="srRepFilterCust" onkeyup="if(event.key==='Enter')runSalesReportInquiry(false)" placeholder="Customer Code..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">CUSTOMER</label><input type="text" id="srRepFilterCust" onkeyup="if(event.key==='Enter')runSalesReportInquiry(false)" placeholder="Customer Code..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"/></div>
         ${buildMultiSelectHtml('factory','FACTORY',false)}
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label><input type="date" id="srRepFilterDateFrom" value="" max="${maxD}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" /></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label><input type="date" id="srRepFilterDateFrom" value="" max="${maxD}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800"/></div>
         ${buildMultiSelectHtml('ch','CH',true)}${buildMultiSelectHtml('brand','Brand',false)}
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">COMPANY</label><input type="text" id="srRepFilterCompany" onkeyup="if(event.key==='Enter')runSalesReportInquiry(false)" placeholder="Customer Name..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">COMPANY</label><input type="text" id="srRepFilterCompany" onkeyup="if(event.key==='Enter')runSalesReportInquiry(false)" placeholder="Customer Name..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"/></div>
         ${buildMultiSelectHtml('fam','FAM',false)}
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label><input type="date" id="srRepFilterDateTo" value="" max="${maxD}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800" /></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label><input type="date" id="srRepFilterDateTo" value="" max="${maxD}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800"/></div>
       </div>
       <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
         <div class="flex items-center gap-2 min-w-0"><button type="button" id="srRepDashToggleBtn" disabled onclick="toggleBioSalesDashboard()" class="px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0"><span>▼</span><span>PLAY</span></button><span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">ANALYTICAL ASSISTANT</span></div>
@@ -284,14 +270,14 @@
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9.5px]">▶</span><span>Sales Detail View</span><span id="srRepShowingLabel" class="ml-1 font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="srRepProgressiveProgress" class="ml-1 font-semibold text-slate-500 text-[10px]"></span></div>
         <div class="flex items-center gap-2 ml-auto"><span id="srRepBatchNoticeText" class="text-[10px] font-semibold text-blue-700 hidden xl:inline">※ Data is retrieved upto 100,000 rows. Click "Add Inquiry" if total count is more than 100,000 rows.</span><button type="button" id="srRepAddInquiryBtn" disabled onclick="runSalesReportInquiry(true)" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0">Additional Inquiry (+100.000)</button></div>
       </div>
-      <div id="srPeriodPromptBox" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;" class="flex-1 min-h-[200px] bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 text-center select-none">
-        <img src="assets/inquiry.gif" alt="Inquiry" onerror="if(!this.dataset.f){this.dataset.f='1';this.src='/assets/inquiry.gif';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='qmaps/assets/inquiry.gif';}" style="width:150px;max-width:45vw;height:auto;object-fit:contain;margin:0 auto 10px auto;display:block;" />
+      <div id="srPeriodPromptBox" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;" class="flex-1 min-h-[200px] bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 select-none">
+        <img src="assets/inquiry.gif" alt="Inquiry" onerror="if(!this.dataset.f){this.dataset.f='1';this.src='/assets/inquiry.gif';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='qmaps/assets/inquiry.gif';}" style="width:150px;max-width:45vw;height:auto;object-fit:contain;margin:0 auto 10px auto;display:block;"/>
         <span class="text-[12.5px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</span>
         <span class="text-[11px] max-w-md">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian penjualan.</span>
       </div>
       <div id="srDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[150px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="srRepLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2.5 px-4">
-          <div class="relative w-20 h-20 flex items-center justify-center"><div class="absolute inset-0 rounded-full border-4 border-sky-200/70 border-t-[#0284C7] border-r-[#22C55E] animate-spin"></div><svg viewBox="0 0 100 100" class="w-14 h-14 animate-pulse" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="44" fill="#0F172A" stroke="#38BDF8" stroke-width="2" stroke-dasharray="10 4 3 4"/><polygon points="35,20 65,20 80,35 80,65 65,80 35,80 20,65 20,35" fill="none" stroke="#0284C7" stroke-width="7" stroke-linejoin="round"/><polygon points="48,50 58,50 86,78 76,86" fill="#22C55E" stroke="#DCFCE7" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+          <div class="relative w-20 h-20 flex items-center justify-center"><div class="absolute inset-0 rounded-full border-4 border-sky-200/70 border-t-[#0284C7] border-r-[#22C55E] animate-spin"></div><svg viewBox="0 0 100 100" class="w-14 h-14 animate-pulse"><circle cx="50" cy="50" r="44" fill="#0F172A" stroke="#38BDF8" stroke-width="2" stroke-dasharray="10 4 3 4"/><polygon points="35,20 65,20 80,35 80,65 65,80 35,80 20,65 20,35" fill="none" stroke="#0284C7" stroke-width="7" stroke-linejoin="round"/><polygon points="48,50 58,50 86,78 76,86" fill="#22C55E" stroke="#DCFCE7" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
           <span id="srRepLoadingText" class="text-[11px] font-extrabold text-[#2B547E] tracking-wide">Retrieving Sales Detail...</span>
           <div class="w-56 space-y-1 text-center"><div class="flex items-center justify-between text-[10px] font-mono font-extrabold"><span id="srRepLoadingRowCounter" class="text-slate-700">0 / 0 rows</span><span id="srRepLoadingPercentText" class="text-[#0284C7]">0%</span></div><div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden border border-slate-300/70"><div id="srRepLoadingProgressBar" class="h-full bg-gradient-to-r from-[#0284C7] to-[#22C55E]" style="width:0%;"></div></div></div>
         </div>
@@ -310,7 +296,7 @@
       const c = TABLE_COLUMNS[i]; let v = c.getVal(r);
       if (c.isCurrency) v = 'Rp ' + (Number(v) || 0).toLocaleString('id-ID');
       else if (c.isNum) v = (Number(v) || 0).toLocaleString('id-ID');
-      else if (c.isBio) v = (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      else if (c.isBio) v = (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 });
       cells += `<td style="width:${c.width};text-align:${c.align};" class="px-1 py-0.5 border-r border-slate-200 ${c.wrap?'whitespace-normal break-words leading-tight':'whitespace-nowrap'} ${c.bold?'font-bold text-slate-900':''}" title="${v}">${v}</td>`;
     }
     return `<tr class="${idx % 2 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/70">${cells}</tr>`;
@@ -336,7 +322,7 @@
     if (b) b.style.width = `${Math.min(100, Math.max(0, pct))}%`; if (p) p.textContent = `${Math.round(pct)}%`; if (c) c.textContent = `${cur.toLocaleString('id-ID')} / ${tot.toLocaleString('id-ID')} rows`; if (t && msg) t.textContent = msg;
   };
   function rebuildChecklistOptions(records) {
-    const s = { wh: new Set(), ch: new Set(ALLOWED_CH_LIST), region: new Set(), factory: new Set(), brand: new Set(), fam: new Set() };
+    const s = { wh:new Set(), ch:new Set(ALLOWED_CH_LIST), region:new Set(), factory:new Set(), brand:new Set(), fam:new Set() };
     for (let i = 0; i < records.length; i++) {
       const r = records[i], w = r._whProper || formatProperWh(r['Ws. Name']);
       if (w && w !== '-' && w !== 'KA_Wh') s.wh.add(w);
@@ -354,25 +340,25 @@
     const map = {}, ingest = raw => {
       if (!raw || typeof raw !== 'object') return;
       const list = Array.isArray(raw) ? raw : (raw.rows || raw.data || raw.records || raw.items || null);
-      if (Array.isArray(list)) list.forEach(p => { const code = String(p?.['Prod. Code'] || p?.prod_code || '').trim().toUpperCase(); if (code) map[code] = { brand: String(p['Prod. Name'] || p.prod_name || p.brand || '').trim(), stick: Number(String(p['Stick'] ?? p.stick ?? p.sticks ?? '0').replace(/,/g, '').trim()) || 0, factory: String(p['FACTORY'] || p.factory || '').trim(), fam: String(p['FAM'] || p.fam || '').trim() }; });
-      else Object.entries(raw).forEach(([k, m]) => { const code = String(k || '').trim().toUpperCase(); if (m && typeof m === 'object' && !Array.isArray(m) && code && !['RECORDS','DATA','ITEMS','ROWS','COLUMNS','HEADERS','META','UPDATEDAT','VERSION'].includes(code)) map[code] = { brand: String(m.brand ?? m['Prod. Name'] ?? m.prod_name ?? '').trim(), stick: Number(String(m.sticks ?? m['Stick'] ?? m.stick ?? '0').replace(/,/g, '').trim()) || 0, factory: String(m.factory ?? m['FACTORY'] ?? '').trim(), fam: String(m.fam ?? m['FAM'] ?? '').trim() }; });
+      if (Array.isArray(list)) list.forEach(p => { const code = String(p?.['Prod. Code'] || p?.prod_code || '').trim().toUpperCase(); if (code) map[code] = { brand:String(p['Prod. Name'] || p.prod_name || p.brand || '').trim(), stick:Number(String(p['Stick'] ?? p.stick ?? p.sticks ?? '0').replace(/,/g, '').trim()) || 0, factory:String(p['FACTORY'] || p.factory || '').trim(), fam:String(p['FAM'] || p.fam || '').trim() }; });
+      else Object.entries(raw).forEach(([k, m]) => { const code = String(k || '').trim().toUpperCase(); if (m && typeof m === 'object' && !Array.isArray(m) && code && !['RECORDS','DATA','ITEMS','ROWS','COLUMNS','HEADERS','META','UPDATEDAT','VERSION'].includes(code)) map[code] = { brand:String(m.brand ?? m['Prod. Name'] ?? m.prod_name ?? '').trim(), stick:Number(String(m.sticks ?? m['Stick'] ?? m.stick ?? '0').replace(/,/g, '').trim()) || 0, factory:String(m.factory ?? m['FACTORY'] ?? '').trim(), fam:String(m.fam ?? m['FAM'] ?? '').trim() }; });
     };
-    try { const r = await fetch('/api/product_detail'); if (r.ok) ingest(await r.json()); } catch (_) {}
-    if (!Object.keys(map).length) try { const f = await fetch('/data/mapping-brand.json'); if (f.ok) ingest(await f.json()); } catch (_) {}
-    if (Object.keys(map).length) __productMapCache = map; return map;
+    try { const r = await fetch('/api/product_detail', { cache:'no-store' }); if (r.ok) ingest(await r.json()); } catch (_) {}
+    if (Object.keys(map).length) __productMapCache = map;
+    return map;
   }
 
   function mapR2RowToUi(raw, pMap) {
     const code = String(raw.prod_code || raw['Prod. Code'] || '').trim(), p = pMap[code.toUpperCase()] || null, qty = Number(raw.sales_qty ?? raw['Sales Qty.'] ?? 0) || 0, stick = p ? p.stick : 0;
     const bio = raw.BIO !== undefined ? (Number(raw.BIO) || 0) : raw.Bio !== undefined ? (Number(raw.Bio) || 0) : ((qty * stick) / 10000), chMid = String(raw.channel_mid || raw['Channel(Mid)'] || '').trim();
-    return { 'No': raw.row_no ?? raw['No'] ?? '', 'Org. Code': raw.org_code ?? raw['Org. Code'] ?? '', 'Org. Name': raw.org_name ?? raw['Org. Name'] ?? '', 'From W/H': raw.from_wh ?? raw['From W/H'] ?? '', 'Ws. Name': raw.ws_name ?? raw['Ws. Name'] ?? '', 'Region': raw.region ?? raw['Region'] ?? '', 'Sales Man': raw.sales_man ?? raw['Sales Man'] ?? '', 'Sales Man Name': raw.sales_man_name ?? raw['Sales Man Name'] ?? '', 'Sales Date': raw.sales_date ?? raw['Sales Date'] ?? '', 'Sales Time': raw.sales_time ?? raw['Sales Time'] ?? '', 'Customer Code': raw.customer_code ?? raw['Customer Code'] ?? '', 'Customer Name': raw.customer_name ?? raw['Customer Name'] ?? '', 'Channel(High)': raw.channel_high ?? raw['Channel(High)'] ?? '', 'Channel(Mid)': chMid, 'Channel(Low)': raw.channel_low ?? raw['Channel(Low)'] ?? '', 'CH': raw.CH || (chMid.toLowerCase() === 'wholesaler' ? 'WS' : 'NON WS'), 'Prod. Code': code, 'Batch No.': raw.batch_no ?? raw['Batch No.'] ?? '', 'Prod. Name': raw.prod_name ?? raw['Prod. Name'] ?? '', 'Brand': p?.brand || raw.prod_name || raw['Brand'] || '-', 'FACTORY': p?.factory || raw['FACTORY'] || '', 'FAM': p?.fam || raw['FAM'] || '', 'Virtual Customer': raw.virtual_customer ?? raw['Virtual Customer'] ?? '', 'Virtual Customer Name': raw.virtual_customer_name ?? raw['Virtual Customer Name'] ?? '', 'Remark': raw.remark ?? raw['Remark'] ?? '', 'Sales Qty.': qty, 'Stick': stick, 'BIO': bio, 'Bio': bio, 'Sales Price': Number(raw.sales_price ?? raw['Sales Price'] ?? 0) || 0 };
+    return { 'No':raw.row_no??raw['No']??'', 'Org. Code':raw.org_code??raw['Org. Code']??'', 'Org. Name':raw.org_name??raw['Org. Name']??'', 'From W/H':raw.from_wh??raw['From W/H']??'', 'Ws. Name':raw.ws_name??raw['Ws. Name']??'', 'Region':raw.region??raw['Region']??'', 'Sales Man':raw.sales_man??raw['Sales Man']??'', 'Sales Man Name':raw.sales_man_name??raw['Sales Man Name']??'', 'Sales Date':raw.sales_date??raw['Sales Date']??'', 'Sales Time':raw.sales_time??raw['Sales Time']??'', 'Customer Code':raw.customer_code??raw['Customer Code']??'', 'Customer Name':raw.customer_name??raw['Customer Name']??'', 'Channel(High)':raw.channel_high??raw['Channel(High)']??'', 'Channel(Mid)':chMid, 'Channel(Low)':raw.channel_low??raw['Channel(Low)']??'', 'CH':raw.CH||(chMid.toLowerCase()==='wholesaler'?'WS':'NON WS'), 'Prod. Code':code, 'Batch No.':raw.batch_no??raw['Batch No.']??'', 'Prod. Name':raw.prod_name??raw['Prod. Name']??'', 'Brand':p?.brand||raw.prod_name||raw['Brand']||'-', 'FACTORY':p?.factory||raw['FACTORY']||'', 'FAM':p?.fam||raw['FAM']||'', 'Virtual Customer':raw.virtual_customer??raw['Virtual Customer']??'', 'Virtual Customer Name':raw.virtual_customer_name??raw['Virtual Customer Name']??'', 'Remark':raw.remark??raw['Remark']??'', 'Sales Qty.':qty, 'Stick':stick, 'BIO':bio, 'Bio':bio, 'Sales Price':Number(raw.sales_price??raw['Sales Price']??0)||0 };
   }
 
   async function fetchSingleMonthFromR2(mk, expMo) {
-    const rows = [], ar = await fetch(`/api/sales_detail/archive/${encodeURIComponent(mk)}`); if (!ar.ok) return { ok: false, rows };
+    const rows = [], ar = await fetch(`/api/sales_detail/archive/${encodeURIComponent(mk)}`); if (!ar.ok) return { ok:false, rows };
     const aj = await ar.json(), aRows = Array.isArray(aj.rows) ? aj.rows : (Array.isArray(aj) ? aj : []);
     if (aRows.length) { const pMap = await ensureProductMapLoaded(); for (let i = 0; i < aRows.length; i++) { const n = normalizeRow(mapR2RowToUi(aRows[i], pMap), RAW_HEADERS_12, expMo); if (n) rows.push(n); } }
-    return { ok: true, rows };
+    return { ok:true, rows };
   }
 
   async function fetchRangeChunkFromD1(dateFrom, dateTo, expMo) {
@@ -381,7 +367,7 @@
       let res = null, lastErr = '';
       for (let a = 0; a < 3; a++) {
         try {
-          res = await fetch(`${SALES_API_URL}?date_from=${encodeURIComponent(dateFrom)}&date_to=${encodeURIComponent(dateTo)}&limit=${limit}&offset=${offset}${offset === 0 ? '&include_total=1' : ''}&_t=${Date.now()}`, { cache: 'no-store' });
+          res = await fetch(`${SALES_API_URL}?date_from=${encodeURIComponent(dateFrom)}&date_to=${encodeURIComponent(dateTo)}&limit=${limit}&offset=${offset}${offset === 0 ? '&include_total=1' : ''}&_t=${Date.now()}`, { cache:'no-store' });
           if (res.ok) break; lastErr = `HTTP ${res.status}`;
         } catch (e) { lastErr = e.message || 'Network error'; }
         await new Promise(r => setTimeout(r, 400 * (a + 1)));
@@ -405,8 +391,7 @@
         if (mk < curYm) { const r2 = await fetchSingleMonthFromR2(mk, expMo); if (r2.ok && r2.rows.length) { srState.monthCache[mk] = r2.rows; return r2.rows; } }
         const lastDay = new Date(yy, mm, 0).getDate();
         for (let d = 1; d <= lastDay; d += 7) {
-          const dEnd = Math.min(d + 6, lastDay);
-          const part = await fetchRangeChunkFromD1(`${mk}-${String(d).padStart(2, '0')}`, `${mk}-${String(dEnd).padStart(2, '0')}`, expMo);
+          const part = await fetchRangeChunkFromD1(`${mk}-${String(d).padStart(2,'0')}`, `${mk}-${String(Math.min(d + 6, lastDay)).padStart(2,'0')}`, expMo);
           rows.push(...part);
         }
         if (!rows.length && mk >= curYm) { const r2 = await fetchSingleMonthFromR2(mk, expMo); if (r2.ok && r2.rows.length) rows.push(...r2.rows); }
@@ -423,7 +408,7 @@
 
   async function resolveLatestAvailableDataDate(force = false) {
     if (!force && srState.latestDataDateIso) return srState.latestDataDateIso;
-    try { const res = await fetch(`${SALES_API_URL}?limit=1&offset=0&_t=${Date.now()}`, { cache: 'no-store' }); if (res.ok) { const rows = (await res.json())?.rows || []; if (rows.length) { const d = toIsoDateComparable(normalizeRow(rows[0], RAW_HEADERS_12, 0)); if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return (srState.latestDataDateIso = d); } } } catch (_) {}
+    try { const res = await fetch(`${SALES_API_URL}?limit=1&offset=0&_t=${Date.now()}`, { cache:'no-store' }); if (res.ok) { const rows = (await res.json())?.rows || []; if (rows.length) { const d = toIsoDateComparable(normalizeRow(rows[0], RAW_HEADERS_12, 0)); if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return (srState.latestDataDateIso = d); } } } catch (_) {}
     return (srState.latestDataDateIso = getTodayIsoString());
   }
 
@@ -476,10 +461,10 @@
       }
       const pool = await fetchMonthlyRecordsForRange(dateFrom, dateTo, true, false, false); srState.hasQueried = true;
       const g = typeof state !== 'undefined' && state, u = g ? (state.currentUser || {}) : {}, pos = String(u.position || '').toUpperCase().trim();
-      const fx = { isTopMgr: !pos || ['AREA MANAGER','CHIEF ADMIN','FMS'].includes(pos), allowedRegs: g && Array.isArray(state.allowedRegions) ? state.allowedRegions.map(x => String(x).toUpperCase().trim()) : [], selWh: srState.multiFilters.wh, selCh: srState.multiFilters.ch, selReg: srState.multiFilters.region, selFactory: srState.multiFilters.factory, selBrand: srState.multiFilters.brand, selFam: srState.multiFilters.fam, custQ: (document.getElementById('srRepFilterCust')?.value || '').trim().toLowerCase(), compQ: (document.getElementById('srRepFilterCompany')?.value || '').trim().toLowerCase() };
-      let sumBio = 0, sumPack = 0, sumAmt = 0, sumTspm = 0, sumPartner = 0, sumEsse = 0, sumJuara = 0, sumOtherTspm = 0, sumWin = 0, sumClimax = 0, sumOtherPartner = 0;
-      const prodSet = new Set(), dailyBioMap = {}, bD = {}, bM = {}, wD = {}, wM = {}, wBF = {}, rD = {}, rM = {}, rwD = {}, rwM = {}, rnD = {}, rnM = {}, cD = {}, cM = {}, fD = {}, fM = {};
-      const whAcc = {}, grandAcc = { whDisp:'★ TOTAL ALL WH', isGrandTotal:true, totalBio:0, byFactory:{}, byFam:{}, byCh:{ WS:{totalBio:0,byFactory:{},byFam:{}}, 'NON WS':{totalBio:0,byFactory:{},byFam:{}} } }, facTot = {}, famTot = {};
+      const fx = { isTopMgr:!pos||['AREA MANAGER','CHIEF ADMIN','FMS'].includes(pos), allowedRegs:g&&Array.isArray(state.allowedRegions)?state.allowedRegions.map(x=>String(x).toUpperCase().trim()):[], selWh:srState.multiFilters.wh, selCh:srState.multiFilters.ch, selReg:srState.multiFilters.region, selFactory:srState.multiFilters.factory, selBrand:srState.multiFilters.brand, selFam:srState.multiFilters.fam, custQ:(document.getElementById('srRepFilterCust')?.value||'').trim().toLowerCase(), compQ:(document.getElementById('srRepFilterCompany')?.value||'').trim().toLowerCase() };
+      let sumBio=0, sumPack=0, sumAmt=0, sumTspm=0, sumPartner=0, sumEsse=0, sumJuara=0, sumOtherTspm=0, sumWin=0, sumClimax=0, sumOtherPartner=0;
+      const prodSet=new Set(), dailyBioMap={}, bD={}, bM={}, wD={}, wM={}, wBF={}, rD={}, rM={}, rwD={}, rwM={}, rnD={}, rnM={}, cD={}, cM={}, fD={}, fM={};
+      const whAcc={}, grandAcc={ whDisp:'★ TOTAL ALL WH', isGrandTotal:true, totalBio:0, byFactory:{}, byFam:{}, byCh:{ WS:{totalBio:0,byFactory:{},byFam:{}}, 'NON WS':{totalBio:0,byFactory:{},byFam:{}} } }, facTot={}, famTot={};
       const addDM = (dm, mm, k, iso, bio, qty, amt, extra) => { if (!dm[k]) dm[k] = {}; if (!mm[k]) mm[k] = { pack:0, amt:0, trx:0, ...(extra||{}) }; if (iso) dm[k][iso] = (dm[k][iso]||0)+bio; mm[k].pack += qty; mm[k].amt += amt; mm[k].trx += 1; };
       srState.filteredRecords = pool.filter(r => {
         if (!matchesAttributeFilters(r, fx)) return false; const iso = toIsoDateComparable(r); if ((dateFrom && iso && iso < dateFrom) || (dateTo && iso && iso > dateTo)) return false;
@@ -487,24 +472,24 @@
         const qty = Number(r['Sales Qty.'])||0, amt = Number(r['Sales Price'])||0, bio = Number(r['Bio'])||0; sumBio += bio; sumPack += qty; sumAmt += amt;
         const facU = fac.toUpperCase(), famU = fam.toUpperCase(), brdU = brd.toUpperCase(), whK = wh && wh !== '-' ? wh : 'OTHER WH', facK = facU && facU !== '-' ? facU : 'OTHER', famK = famU && famU !== '-' ? famU : 'OTHER';
         if (!whAcc[whK]) whAcc[whK] = { whDisp:whK, isGrandTotal:false, totalBio:0, byFactory:{}, byFam:{}, byCh:{ WS:{totalBio:0,byFactory:{},byFam:{}}, 'NON WS':{totalBio:0,byFactory:{},byFam:{}} } };
-        const addAcc = a => { a.totalBio += bio; a.byFactory[facK] = (a.byFactory[facK]||0)+bio; a.byFam[famK] = (a.byFam[famK]||0)+bio; a.byCh[ch].totalBio += bio; a.byCh[ch].byFactory[facK] = (a.byCh[ch].byFactory[facK]||0)+bio; a.byCh[ch].byFam[famK] = (a.byCh[ch].byFam[famK]||0)+bio; };
-        addAcc(whAcc[whK]); addAcc(grandAcc); facTot[facK] = (facTot[facK]||0)+bio; famTot[famK] = (famTot[famK]||0)+bio;
-        const isE = famU.includes('ESSE')||brdU.includes('ESSE'), isJ = famU.includes('JUARA')||brdU.includes('JUARA'), isW = famU.includes('WIN')||brdU.includes('WIN'), isC = famU.includes('CLIMAX')||brdU.includes('CLIMAX'), isOP = famU.includes('OTHER PARTNER');
+        const addAcc = a => { a.totalBio += bio; a.byFactory[facK]=(a.byFactory[facK]||0)+bio; a.byFam[famK]=(a.byFam[famK]||0)+bio; a.byCh[ch].totalBio+=bio; a.byCh[ch].byFactory[facK]=(a.byCh[ch].byFactory[facK]||0)+bio; a.byCh[ch].byFam[famK]=(a.byCh[ch].byFam[famK]||0)+bio; };
+        addAcc(whAcc[whK]); addAcc(grandAcc); facTot[facK]=(facTot[facK]||0)+bio; famTot[famK]=(famTot[famK]||0)+bio;
+        const isE=famU.includes('ESSE')||brdU.includes('ESSE'), isJ=famU.includes('JUARA')||brdU.includes('JUARA'), isW=famU.includes('WIN')||brdU.includes('WIN'), isC=famU.includes('CLIMAX')||brdU.includes('CLIMAX'), isOP=famU.includes('OTHER PARTNER');
         const nf = isE?'ESSE':isJ?'JUARA':isW?'WIN':isC?'CLIMAX':(facU==='PARTNER'||isOP)?'OTHER PARTNER':'OTHER TSPM';
-        if (ch && ch !== '-') addDM(cD, cM, ch, iso, bio, qty, amt); if (fam && fam !== '-') addDM(fD, fM, fam, iso, bio, qty, amt);
-        if (reg && reg !== '-') { addDM(rD, rM, reg, iso, bio, qty, amt, { whSet: new Set() }); if (wh && wh !== '-') rM[reg].whSet.add(wh); addDM(ch==='WS'?rwD:rnD, ch==='WS'?rwM:rnM, reg, iso, bio, qty, amt); }
-        if (wh && wh !== '-') { addDM(wD, wM, wh, iso, bio, qty, amt); if (!wBF[wh]) wBF[wh] = { name:wh, bio:0, fams:{ ESSE:0, WIN:0, CLIMAX:0, JUARA:0, 'OTHER TSPM':0, 'OTHER PARTNER':0 } }; wBF[wh].bio += bio; wBF[wh].fams[nf] = (wBF[wh].fams[nf]||0)+bio; }
-        if (iso) { dailyBioMap[iso] = (dailyBioMap[iso]||0)+bio; if (brd && brd !== '-') addDM(bD, bM, brd, iso, bio, qty, amt, { factory: fac||'-', fam: fam||'-' }); }
-        if (facU === 'TSPM') { sumTspm += bio; isE ? sumEsse += bio : isJ ? sumJuara += bio : sumOtherTspm += bio; } else if (facU === 'PARTNER' || isOP) { sumPartner += bio; isW ? sumWin += bio : isC ? sumClimax += bio : sumOtherPartner += bio; } else { isE ? sumEsse += bio : isJ ? sumJuara += bio : isW ? sumWin += bio : isC ? sumClimax += bio : 0; }
-        if (brd && brd !== '-') prodSet.add(brd); return true;
+        if (ch&&ch!=='-') addDM(cD,cM,ch,iso,bio,qty,amt); if (fam&&fam!=='-') addDM(fD,fM,fam,iso,bio,qty,amt);
+        if (reg&&reg!=='-') { addDM(rD,rM,reg,iso,bio,qty,amt,{whSet:new Set()}); if (wh&&wh!=='-') rM[reg].whSet.add(wh); addDM(ch==='WS'?rwD:rnD,ch==='WS'?rwM:rnM,reg,iso,bio,qty,amt); }
+        if (wh&&wh!=='-') { addDM(wD,wM,wh,iso,bio,qty,amt); if (!wBF[wh]) wBF[wh]={name:wh,bio:0,fams:{ESSE:0,WIN:0,CLIMAX:0,JUARA:0,'OTHER TSPM':0,'OTHER PARTNER':0}}; wBF[wh].bio+=bio; wBF[wh].fams[nf]=(wBF[wh].fams[nf]||0)+bio; }
+        if (iso) { dailyBioMap[iso]=(dailyBioMap[iso]||0)+bio; if (brd&&brd!=='-') addDM(bD,bM,brd,iso,bio,qty,amt,{factory:fac||'-',fam:fam||'-'}); }
+        if (facU==='TSPM') { sumTspm+=bio; isE?sumEsse+=bio:isJ?sumJuara+=bio:sumOtherTspm+=bio; } else if (facU==='PARTNER'||isOP) { sumPartner+=bio; isW?sumWin+=bio:isC?sumClimax+=bio:sumOtherPartner+=bio; } else { isE?sumEsse+=bio:isJ?sumJuara+=bio:isW?sumWin+=bio:isC?sumClimax+=bio:0; }
+        if (brd&&brd!=='-') prodSet.add(brd); return true;
       });
       srState.filteredRecords.sort((a, b) => { const da = toIsoDateComparable(a), db = toIsoDateComparable(b); return da === db ? 0 : !da ? 1 : !db ? -1 : db.localeCompare(da); });
       renderSalesBioSummaryTable(whAcc, grandAcc, facTot, famTot);
       const sortedDates = Object.keys(dailyBioMap).sort(), pill = document.getElementById('srRepDashPeriodPill');
       if (pill) pill.innerHTML = `<span>📅</span><span>${formatIsoToSlash(sortedDates[0]||dateFrom)} - ${formatIsoToSlash(sortedDates.at(-1)||dateTo)} (${sortedDates.length||1}d)</span>`;
-      const chList = computeEntityAnalytics(cD,cM,sortedDates), famList = computeEntityAnalytics(fD,fM,sortedDates), allBrandList = computeEntityAnalytics(bD,bM,sortedDates);
-      const whList = computeEntityAnalytics(wD,wM,sortedDates), regionList = computeEntityAnalytics(rD,rM,sortedDates), regWsList = computeEntityAnalytics(rwD,rwM,sortedDates), regNonWsList = computeEntityAnalytics(rnD,rnM,sortedDates);
-      const whBrandFamList = Object.values(wBF).sort((a,b) => b.bio - a.bio).map(w => ({ name:w.name, bio:w.bio, famShares:['ESSE','WIN','CLIMAX','JUARA','OTHER TSPM','OTHER PARTNER'].map(k => ({ fam:k, bio:w.fams[k]||0, pct:((w.fams[k]||0)/(w.bio||1))*100 })) }));
+      const chList=computeEntityAnalytics(cD,cM,sortedDates), famList=computeEntityAnalytics(fD,fM,sortedDates), allBrandList=computeEntityAnalytics(bD,bM,sortedDates);
+      const whList=computeEntityAnalytics(wD,wM,sortedDates), regionList=computeEntityAnalytics(rD,rM,sortedDates), regWsList=computeEntityAnalytics(rwD,rwM,sortedDates), regNonWsList=computeEntityAnalytics(rnD,rnM,sortedDates);
+      const whBrandFamList = Object.values(wBF).sort((a,b)=>b.bio-a.bio).map(w=>({ name:w.name, bio:w.bio, famShares:['ESSE','WIN','CLIMAX','JUARA','OTHER TSPM','OTHER PARTNER'].map(k=>({ fam:k, bio:w.fams[k]||0, pct:((w.fams[k]||0)/(w.bio||1))*100 })) }));
       const { topRisingBrand, topDecliningBrand, top10SharePct, familyGrowthMap } = computeTop10BrandTrends(allBrandList, sortedDates);
       const [tY, tM, tD] = dateTo.split('-').map(Number), moStart = `${dateTo.slice(0,7)}-01`, ytdYear = dateTo.slice(0,4), ytdPrevYear = String(+ytdYear - 1);
       const ytdStart = `${ytdYear}-01-01`, lyStart = `${ytdPrevYear}-01-01`, lyEnd = `${ytdPrevYear}${dateTo.slice(4)}`, lySameF = `${+dateFrom.slice(0,4)-1}${dateFrom.slice(4)}`;
@@ -518,7 +503,7 @@
         for (let i = 0; i < prvP.length; i++) { const rw = prvP[i]; if (!matchesAttributeFilters(rw, fx)) continue; const ri = toIsoDateComparable(rw), bv = Number(rw['Bio'])||0; if (ri && ri >= lyStart && ri <= lyEnd) ytdLastYearBio += bv; if (ri && ri >= lySameF && ri <= lyEnd) periodSameLyBio += bv; }
         srState.comparisonCache[ck] = { mtdTargetMonthBio, periodSameLyBio, ytdBio, ytdLastYearBio };
       }
-      const eomProj = window.QmapsPredictiveEngine?.calculateEomProjection ? window.QmapsPredictiveEngine.calculateEomProjection(dateTo, mtdTargetMonthBio, dailyBioMap) : (() => { const { wdCount: totalWD } = countWorkingDaysMonToSat(tY, tM, null), { wdCount: elapsedWD } = countWorkingDaysMonToSat(tY, tM, tD), avg = mtdTargetMonthBio / Math.max(1, elapsedWD); return { monthName:`${MONTH_NAMES_ID[tM-1]} ${tY}`, elapsedWD, totalWD, remainingWD:Math.max(0, totalWD - elapsedWD), isFullMonth:elapsedWD >= totalWD, mtdBio:mtdTargetMonthBio, avgPerWd:avg, projectedBio:elapsedWD >= totalWD ? mtdTargetMonthBio : avg * totalWD }; })();
+      const eomProj = window.QmapsPredictiveEngine?.calculateEomProjection ? window.QmapsPredictiveEngine.calculateEomProjection(dateTo, mtdTargetMonthBio, dailyBioMap) : (() => { const { wdCount:totalWD } = countWorkingDaysMonToSat(tY, tM, null), { wdCount:elapsedWD } = countWorkingDaysMonToSat(tY, tM, tD), avg = mtdTargetMonthBio / Math.max(1, elapsedWD); return { monthName:`${MONTH_NAMES_ID[tM-1]} ${tY}`, elapsedWD, totalWD, remainingWD:Math.max(0, totalWD - elapsedWD), isFullMonth:elapsedWD >= totalWD, mtdBio:mtdTargetMonthBio, avgPerWd:avg, projectedBio:elapsedWD >= totalWD ? mtdTargetMonthBio : avg * totalWD }; })();
       const totalMatched = srState.filteredRecords.length, initCount = Math.min(totalMatched, srState.pageSize);
       setRetrieveProgress(100, initCount, totalMatched, 'Data Retrieved!');
       srState.lastMetrics = { sumBio, sumPack, sumAmt, uniqueCount:prodSet.size, sumTspm, sumPartner, sumEsse, sumJuara, sumOtherTspm, sumWin, sumClimax, sumOtherPartner, dailyBioMap, whDailyBioMap:wD, dateFrom, dateTo, totalRows:totalMatched, periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear, eomProj, topRisingBrand, topDecliningBrand, top10SharePct, familyGrowthMap, chList, regionList, whList, allBrandList, famList, regWsList, regNonWsList, whBrandFamList, filterInfo:buildActiveFilterContextSummary() };
@@ -530,11 +515,11 @@
 
   window.exportSalesReportCsv = () => {
     if (srState.isBusy) return;
-    if (!srState.hasQueried || !srState.filteredRecords.length) return typeof showToast === 'function' && showToast('Pilih periode dan klik Inquiry terlebih dahulu sebelum export Excel.', 'warning');
-    if (srState.loadedCount < srState.filteredRecords.length) return typeof showToast === 'function' && showToast('Selesaikan seluruh Additional Inquiry terlebih dahulu sebelum export Excel.', 'warning');
+    if (!srState.hasQueried || !srState.filteredRecords.length) return typeof showToast === 'function' && showToast('Pilih periode dan klik Inquiry terlebih dahulu.', 'warning');
+    if (srState.loadedCount < srState.filteredRecords.length) return typeof showToast === 'function' && showToast('Selesaikan seluruh Additional Inquiry terlebih dahulu.', 'warning');
     const facs = srState.summaryExportFactories || [], fams = srState.summaryExportFams || [];
-    const sLines = [['WAREHOUSE / CH', ...facs, 'TOTAL VOLUME (BIO)', ...fams, ...facs.map(f => `% ${f}`)].join(','), ...(srState.summaryExportRows || []).map(s => [`"${s.label}"`, ...facs.map(f => (s.byFactory[f]||0).toFixed(2)), s.totalBio.toFixed(2), ...fams.map(fm => (s.byFam[fm]||0).toFixed(2)), ...facs.map(f => `"${(s.pctFactory[f]||0).toFixed(1)}%"`)].join(',')), ''];
-    const lines = [TABLE_COLUMNS.map(c => c.label).join(','), ...srState.filteredRecords.map(r => TABLE_COLUMNS.map(c => `"${String(c.getVal(r) ?? '').replace(/"/g,'""')}"`).join(','))];
+    const sLines = [['WAREHOUSE / CH', ...facs, 'TOTAL VOLUME (BIO)', ...fams, ...facs.map(f=>`% ${f}`)].join(','), ...(srState.summaryExportRows||[]).map(s=>[`"${s.label}"`, ...facs.map(f=>(s.byFactory[f]||0).toFixed(2)), s.totalBio.toFixed(2), ...fams.map(fm=>(s.byFam[fm]||0).toFixed(2)), ...facs.map(f=>`"${(s.pctFactory[f]||0).toFixed(1)}%"`)].join(',')), ''];
+    const lines = [TABLE_COLUMNS.map(c=>c.label).join(','), ...srState.filteredRecords.map(r=>TABLE_COLUMNS.map(c=>`"${String(c.getVal(r)??'').replace(/"/g,'""')}"`).join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [...sLines, ...lines].join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Sales_Detail_${srState.latestDataDateIso || getTodayIsoString()}.csv`; a.click();
   };
 

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS: SALES DETAIL VIEW (D1 + R2 ARCHIVE + COMPACT + SUMMARIZE/EXCEL LOCK + PRODUCT FALLBACK)
+// QMAPS: SALES DETAIL VIEW (D1 CURRENT + R2 ARCHIVE DIRECT + COMPACT + LOCK)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
@@ -17,13 +17,18 @@
   };
   let __productMapCache = null;
 
+  function getCurrentYmWitaClient() {
+    const nowWita = new Date(Date.now() + 8 * 3600 * 1000);
+    return `${nowWita.getUTCFullYear()}-${String(nowWita.getUTCMonth() + 1).padStart(2, '0')}`;
+  }
+
   function ensureAnalyticalAssistantLoaded() {
     if (window.__QMAPS_ANALYTICAL_ASSISTANT_LOADED__ && window.QmapsAnalyticalAssistant) return Promise.resolve(true);
     return new Promise((res) => {
       const ex = document.querySelector('script[data-module="analytical-assistant"]');
       if (ex) { ex.addEventListener('load', () => res(true), { once: true }); ex.addEventListener('error', () => res(false), { once: true }); return; }
       const s = document.createElement('script');
-      s.src = `js/analytical-assistant.js?v=202612281726${Date.now()}`; s.dataset.module = 'analytical-assistant';
+      s.src = `js/analytical-assistant.js?v=202612281718${Date.now()}`; s.dataset.module = 'analytical-assistant';
       s.onload = () => res(true); s.onerror = () => res(false); document.head.appendChild(s);
     });
   }
@@ -600,30 +605,71 @@
     };
   }
 
+  async function fetchSingleMonthFromR2(mk, expMo) {
+    const rows = [];
+    const ar = await fetch(`/api/sales_detail/archive/${encodeURIComponent(mk)}`);
+    if (!ar.ok) return { ok: false, rows };
+    const aj = await ar.json();
+    const aRows = Array.isArray(aj.rows) ? aj.rows : (Array.isArray(aj) ? aj : []);
+    if (aRows.length) {
+      const pMap = await ensureProductMapLoaded();
+      for (let i = 0; i < aRows.length; i++) {
+        const n = normalizeRow(mapR2ArchiveRowToUi(aRows[i], pMap), RAW_HEADERS_12, expMo);
+        if (n) rows.push(n);
+      }
+    }
+    return { ok: true, rows };
+  }
+
   async function fetchSingleMonthFromD1(mk, force = false) {
     if (!force && srState.monthCache[mk]?.length) return srState.monthCache[mk];
-    const expMo = +(mk.split('-')[1] || 0), rows = [], limit = 10000; let offset = 0, total = null, ok = false;
+    const expMo = +(mk.split('-')[1] || 0);
+    const currentYm = getCurrentYmWitaClient();
+    const rows = [];
+    let ok = false;
+
     try {
-      while (true) {
-        const res = await fetch(`${SALES_API_URL}?months=${encodeURIComponent(mk)}&limit=${limit}&offset=${offset}&_t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) break; ok = true;
-        const j = await res.json(), arr = Array.isArray(j.rows) ? j.rows : [];
-        if (j.total !== null && j.total !== undefined) total = Number(j.total);
-        for (let i = 0; i < arr.length; i++) { const n = normalizeRow(arr[i], RAW_HEADERS_12, expMo); if (n) rows.push(n); }
-        offset += arr.length; if (arr.length < limit || (total !== null && offset >= total)) break;
-      }
-      if (!rows.length) {
-        const ar = await fetch(`/api/sales_detail/archive/${encodeURIComponent(mk)}`);
-        if (ar.ok) {
-          ok = true; const aj = await ar.json(), aRows = Array.isArray(aj.rows) ? aj.rows : [];
-          if (aRows.length) {
-            const pMap = await ensureProductMapLoaded();
-            for (let i = 0; i < aRows.length; i++) { const n = normalizeRow(mapR2ArchiveRowToUi(aRows[i], pMap), RAW_HEADERS_12, expMo); if (n) rows.push(n); }
-          }
+      // 1. Bulan closing (< bulan berjalan) -> LANGSUNG dari R2 (tanpa query D1)
+      if (mk < currentYm) {
+        const r2 = await fetchSingleMonthFromR2(mk, expMo);
+        ok = r2.ok;
+        if (r2.rows.length) {
+          srState.monthCache[mk] = r2.rows;
+          return r2.rows;
         }
       }
-    } catch (e) { console.warn(`[SalesDetail] Gagal memuat bulan ${mk}:`, e); }
-    if (ok && rows.length) srState.monthCache[mk] = rows; else delete srState.monthCache[mk];
+
+      // 2. Bulan berjalan (atau fallback jika arsip R2 belum tersedia) -> D1
+      const limit = 10000;
+      let offset = 0, total = null;
+      while (true) {
+        const res = await fetch(`${SALES_API_URL}?months=${encodeURIComponent(mk)}&limit=${limit}&offset=${offset}&_t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) break;
+        ok = true;
+        const j = await res.json(), arr = Array.isArray(j.rows) ? j.rows : [];
+        if (j.total !== null && j.total !== undefined) total = Number(j.total);
+        for (let i = 0; i < arr.length; i++) {
+          const n = normalizeRow(arr[i], RAW_HEADERS_12, expMo);
+          if (n) rows.push(n);
+        }
+        offset += arr.length;
+        if (arr.length < limit || (total !== null && offset >= total)) break;
+      }
+
+      // 3. Fallback ke R2 jika bulan berjalan ternyata kosong di D1
+      if (!rows.length && mk >= currentYm) {
+        const r2 = await fetchSingleMonthFromR2(mk, expMo);
+        if (r2.ok && r2.rows.length) {
+          ok = true;
+          rows.push(...r2.rows);
+        }
+      }
+    } catch (e) {
+      console.warn(`[SalesDetail] Gagal memuat bulan ${mk}:`, e);
+    }
+
+    if (ok && rows.length) srState.monthCache[mk] = rows;
+    else delete srState.monthCache[mk];
     return rows;
   }
 
@@ -641,11 +687,13 @@
 
   async function fetchMonthlyRecordsForRange(f, t, upd = false, skipOpts = false, force = false) {
     const keys = getMonthKeysInRange(f, t); if (!keys.length) return [];
+    const curYm = getCurrentYmWitaClient();
     if (upd) setRetrieveProgress(25, 0, 0, `Memuat ${keys.length} bulan (D1 / R2 Archive)...`);
     let done = 0;
     const chunks = await Promise.all(keys.map(async mk => {
       const r = await fetchSingleMonthFromD1(mk, force); done++;
-      if (upd) setRetrieveProgress(Math.round(25 + (done / keys.length) * 45), 0, 0, `Loaded ${done}/${keys.length} bulan (${mk})...`);
+      const src = mk < curYm ? 'R2' : 'D1';
+      if (upd) setRetrieveProgress(Math.round(25 + (done / keys.length) * 45), 0, 0, `Loaded ${done}/${keys.length} bulan (${mk} • ${src})...`);
       return r;
     }));
     const out = []; for (let i = 0; i < chunks.length; i++) for (let j = 0; j < chunks[i].length; j++) out.push(chunks[i][j]);

@@ -64,7 +64,7 @@
   }
 
   async function loadExistingGisScripts() {
-    for (const src of ['js/gis-spatial-table.js?v=202612291735','js/spatial-gis.js?v=202612291735','js/gis-ai-cluster.js?v=202612291735']) {
+    for (const src of ['js/gis-spatial-table.js?v=202612291741','js/spatial-gis.js?v=202612291741','js/gis-ai-cluster.js?v=202612291741']) {
       if (typeof window.loadExternalScriptOnce === 'function') { try { await window.loadExternalScriptOnce(src); } catch (_) {} }
       else await new Promise(r => { const s = document.createElement('script'); s.src = src; s.onload = r; s.onerror = r; document.head.appendChild(s); });
     }

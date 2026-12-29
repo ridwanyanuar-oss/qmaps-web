@@ -223,7 +223,6 @@
         }
       });
     });
-    // Sembunyikan plan tahun pita cukai lain saat terfilter satu tahun PC, tapi tetap tersimpan di dsState.mutationPlans
     (dsState.mutationPlans || []).forEach(p => {
       if (activePcFilter !== 'ALL' && p.pc && p.pc !== activePcFilter) return;
       const bio = Number(p.bio) || 0; if (!p.brand || !p.fromWh || !p.toWh || bio <= 0) return;
@@ -285,6 +284,15 @@
   }
   window.toggleDsMultiDropdown = (k, e) => { e?.stopPropagation(); if (k === 'wh') { const a = getUserWarehouseAccess(); if (!a.isTopMgr && a.assignedWh) return; } const p = document.getElementById(`dsMsPanel_${k}`), open = p?.classList.contains('hidden'); document.querySelectorAll('[id^="dsMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); if (open && p) { p.classList.remove('hidden'); p.classList.add('flex'); window.renderDsMultiOptions(k); setTimeout(() => document.getElementById(`dsMsSearch_${k}`)?.focus(), 40); } };
   document.addEventListener('click', e => { if (!e.target.closest('[data-ds-ms-wrap]')) document.querySelectorAll('[id^="dsMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const pop = document.getElementById('dsInlineMutPopup');
+    if (pop && pop.style.display === 'flex') { window.closeDsInlineMutPopup(); return; }
+    const sum = document.getElementById('dsSummarizeModal');
+    if (sum && sum.style.display === 'flex') { window.closeDepStockSummarizeModal(); return; }
+    const holo = document.getElementById('dsStockHoloOverlay');
+    if (holo && holo.style.display === 'flex') { window.closeDepStockAssistantOverlay(); }
+  });
   const updateDsMultiLabel = k => { const l = document.getElementById(`dsMsLabel_${k}`); if (!l) return; const s = [...(dsState.multiFilters[k] || [])]; l.textContent = !s.length ? 'ALL' : s.length === 1 ? (k === 'pc' ? `PC ${s[0]}` : s[0]) : (k === 'pc' ? 'ALL (PC 2026 & 2027)' : `${s.length} dipilih`); };
   const refreshTableInstant = () => { if (!dsState.hasQueried) return; applyAllFiltersAndRefreshView(); setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0); renderDepStockTableHeader(); const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0; renderVirtualTableWindow(true); updateSummaryBadge(); const sm = document.getElementById('dsSummarizeModal'); if (sm && sm.style.display === 'flex') renderDsSummarizeMatrix(); };
   window.toggleDsMultiOption = (k, v, c) => { const s = dsState.multiFilters[k]; if (s) { c ? s.add(v) : s.delete(v); updateDsMultiLabel(k); refreshTableInstant(); } };
@@ -331,7 +339,6 @@
               <option value="PACK">PACK</option>
             </select>
           </label>
-          <span id="dsSumRunRateLbl" style="font-size:10px;color:#93c5fd;font-weight:600;">${esc(dsState.runRatePeriodLabel)}</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           <button type="button" onclick="exportDepStockSummaryCsv()" style="padding:3px 10px;background:#ffffff;color:#1e293b;border:1px solid #cbd5e1;border-radius:3px;font-size:10.5px;font-weight:700;cursor:pointer;">Excel</button>
@@ -431,7 +438,6 @@
       if (wb !== 'KA') g.rate[wb] = getRate(normalizeWhKey(r['Wh']), g.bk);
       if (r._packPerBioRatio > 0) g.ratio = r._packPerBioRatio;
     });
-    // Data mutasi beda tahun pita cukai tetap tersimpan; saat terfilter satu tahun PC, tahun lain otomatis hidden
     (dsState.mutationPlans || []).forEach(p => {
       if (pc !== 'ALL' && p.pc && p.pc !== pc) return;
       const bk = normalizeBrandKey(p.brand); if (!map[bk]) return;
@@ -472,7 +478,6 @@
 
   function renderDsSummarizeMatrix() {
     const wrap = document.getElementById('dsSummarizeBodyWrap'); if (!wrap) return;
-    const rl = document.getElementById('dsSumRunRateLbl'); if (rl) rl.textContent = dsState.runRatePeriodLabel;
     const { rows, gt, pc, unit } = buildBrandMatrixData();
     const pcLbl = pc === 'ALL' ? 'ALL' : pc, isPack = unit === 'PACK';
     const f = isPack ? fmtNum : fmtDec1, fRem = isPack ? fmtNum : v => (Number(v) || 0).toFixed(2);
@@ -522,7 +527,7 @@
             ${spTh}
             <th colspan="4" style="${cTh}background:#215921;">STOCK COVER DAY</th>
             ${spTh}
-            <th colspan="4" style="${cTh}background:#0F766E;">AVERAGE VOLUME / DAY</th>
+            <th colspan="4" style="${cTh}background:#0F766E;">AVG VOL / DAY (L3M)</th>
           </tr>
           <tr style="font-weight:700;color:#fff;height:17px;">
             <th style="${cTh}background:#0B2545;">BJM</th><th style="${cTh}background:#0B2545;">BTL</th><th style="${cTh}background:#0B2545;">HLS</th>
@@ -649,7 +654,6 @@
     const pack = ctx.unit === 'PACK' ? Math.round(rawQ) : Math.round(rawQ * (ctx.ratio || 500));
     const btn = document.getElementById('dsImpSaveBtn'); btn.disabled = true; btn.textContent = 'Saving...';
     const prevPlans = [...dsState.mutationPlans];
-    // Hanya replace entry dengan PC + Brand + ToWh yang sama; PC tahun berbeda tetap tersimpan aman
     dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === tw));
     dsState.mutationPlans.push({ pc:ctx.pc, brand:ctx.brand, fromWh:WH_CODE_TO_LABEL[fw], toWh:WH_CODE_TO_LABEL[tw], bio:Number(bio.toFixed(4)), pack });
     try {
@@ -694,7 +698,7 @@
   window.exportDepStockSummaryCsv = () => {
     const { rows, pc, unit } = buildBrandMatrixData(), isP = unit === 'PACK';
     const fx = v => isP ? Math.round(v) : (Number(v) || 0).toFixed(2);
-    const hdr = `Prod. Status,Brand Status,Brand Focus,Brand,ACT BJM,ACT BTL,ACT HLS,TOTAL GT,KA,TOTAL KA,MUT BJM,MUT BTL,MUT HLS,MUT TOTAL,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS,COV BJM,COV BTL,COV HLS,COV TOT,AVG/DAY BJM,AVG/DAY BTL,AVG/DAY HLS,AVG/DAY TOT`;
+    const hdr = `Prod. Status,Brand Status,Brand Focus,Brand,ACT BJM,ACT BTL,ACT HLS,TOTAL GT,KA,TOTAL KA,MUT BJM,MUT BTL,MUT HLS,MUT TOTAL,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS,COV BJM,COV BTL,COV HLS,COV TOT,AVG VOL/DAY (L3M) BJM,AVG VOL/DAY (L3M) BTL,AVG VOL/DAY (L3M) HLS,AVG VOL/DAY (L3M) TOT`;
     const lines = [hdr, ...rows.map(r => [`"${r.prodStatus}"`,`"${r.brandStatus}"`,`"${r.brandFocus}"`,`"${r.brand}"`,fx(r.stk.BJM),fx(r.stk.BTL),fx(r.stk.HLS),fx(r.actTot),fx(r.stk.KA),fx(r.allTot),fx(r.allocIn.BJM),fx(r.allocIn.BTL),fx(r.allocIn.HLS),fx(r.allocTot),fx(r.rem.BJM),fx(r.rem.BTL),fx(r.rem.HLS),r.cov.BJM.toFixed(1),r.cov.BTL.toFixed(1),r.cov.HLS.toFixed(1),r.cov.TOT.toFixed(1),fx(r.rate.BJM),fx(r.rate.BTL),fx(r.rate.HLS),fx(r.rateTot)].join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Dep_Stock_Summarize_PC${pc}_${unit}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
   };

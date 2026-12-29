@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: ORG CHART VIEW (GLASS BUBBLE CARDS + BILLIARD + BLOOP)
+// QMAPS MODULE: ORG CHART VIEW (CLEAR GLOSSY GLASS BUBBLES + SINGLE BLOOP)
 // File: qmaps/js/org-chart-view.js
 // =========================================================================
 (function () {
@@ -8,9 +8,8 @@
 
   const IDLE_RESUME_MS = 30000, SLIDE_INTERVAL_MS = 5200;
   let manualZoomMultiplier = 1, currentSlideIdx = 0, presentationDeck = [], orgUsersByNik = new Map();
-  let autoplayDelayTimer = null, autoplaySlideTimer = null, idleResumeTimer = null, bloopTimers = [];
-  let autoplayStoppedByUser = false, autoplayManuallyPaused = false;
-  let corpBgmCtx = null, corpBgmMasterGain = null, corpBgmStepTimer = null, corpBgmStepIdx = 0, isCorpBgmPlaying = false;
+  let autoplayDelayTimer = null, autoplaySlideTimer = null, idleResumeTimer = null, burstTimer = null;
+  let autoplayStoppedByUser = false, autoplayManuallyPaused = false, audioCtx = null;
   let bgPointerRaf = null, bgTargetX = 0, bgTargetY = 0, bgCurrentX = 0, bgCurrentY = 0, bgSpotX = 50, bgSpotY = 35;
   let bblRaf = null, bblList = [], bblSparks = [], bblT = 0;
 
@@ -26,7 +25,7 @@
       100%{opacity:1;transform:translate3d(0,0,0) scale(1) rotate(0deg)}
     }
     @keyframes qorgBallScatter{
-      0%,36%{opacity:.12;transform:translate3d(0,-38px,0) scale(.32);filter:brightness(1.32)}
+      0%,36%{opacity:.12;transform:translate3d(0,-38px,0) scale(.32);filter:brightness(1.22)}
       46%{opacity:1;transform:translate3d(var(--bx,0px),var(--by,0px),0) scale(.93) rotate(var(--br,0deg))}
       72%{transform:translate3d(calc(var(--bx,0px)*-0.14),calc(var(--by,0px)*-0.14),0) scale(1.04) rotate(calc(var(--br,0deg)*-0.15))}
       88%{transform:translate3d(calc(var(--bx,0px)*0.04),calc(var(--by,0px)*0.04),0) scale(.99) rotate(0deg)}
@@ -40,86 +39,79 @@
     .qorg-stem-anim{transform-origin:top center;animation:qorgStemReveal 1.25s ease-out both}
     .qorg-bar-anim{transform-origin:center center;animation:qorgBarReveal 1.25s ease-out both}
 
-    /* === GLASS BUBBLE CARDS (LIGHT MODE) === */
+    /* === CLEAR GLOSSY GLASS BUBBLE CARDS (LIGHT MODE) === */
     #qorgGlassShellRoot .qorg-crystal-card,
     #qorgGlassShellRoot .qorg-member-row-item{
       position:relative!important;overflow:hidden!important;border-radius:9999px!important;
-      backdrop-filter:blur(12px) saturate(135%);-webkit-backdrop-filter:blur(12px) saturate(135%);
+      backdrop-filter:blur(12px) saturate(115%);-webkit-backdrop-filter:blur(12px) saturate(115%);
       background:
-        radial-gradient(circle at 22% 16%,rgba(255,255,255,.88) 0%,rgba(255,255,255,.28) 28%,transparent 52%),
-        radial-gradient(circle at 82% 86%,rgba(52,211,153,.26) 0%,rgba(192,132,252,.18) 38%,transparent 64%),
-        linear-gradient(135deg,rgba(255,255,255,.52) 0%,rgba(224,242,254,.28) 48%,rgba(243,232,255,.32) 100%)!important;
-      border:1.5px solid rgba(255,255,255,.9)!important;
+        radial-gradient(circle at 22% 14%,rgba(255,255,255,.94) 0%,rgba(255,255,255,.32) 30%,transparent 56%),
+        radial-gradient(circle at 82% 88%,rgba(186,230,253,.36) 0%,rgba(224,242,254,.18) 42%,transparent 68%),
+        linear-gradient(135deg,rgba(255,255,255,.68) 0%,rgba(240,249,255,.36) 52%,rgba(255,255,255,.52) 100%)!important;
+      border:1.5px solid rgba(255,255,255,.96)!important;
       box-shadow:
-        0 10px 26px rgba(15,23,42,.14),
-        inset 0 2px 8px rgba(255,255,255,.92),
-        inset -6px -8px 16px rgba(56,189,248,.30),
-        inset 6px 8px 16px rgba(192,132,252,.22),
-        inset 0 -3px 10px rgba(52,211,153,.26),
-        0 0 0 1px rgba(56,189,248,.28)!important;
+        0 10px 24px rgba(15,23,42,.11),
+        inset 0 2px 10px rgba(255,255,255,.98),
+        inset -5px -7px 14px rgba(125,211,252,.28),
+        inset 4px 5px 12px rgba(255,255,255,.65),
+        0 0 0 1px rgba(125,211,252,.35)!important;
       transition:transform .2s ease,box-shadow .2s ease!important;
     }
     #qorgGlassShellRoot .qorg-crystal-card::before,
     #qorgGlassShellRoot .qorg-member-row-item::before{
-      content:'';position:absolute;top:5px;left:16px;right:26%;height:32%;border-radius:9999px;pointer-events:none;
-      background:linear-gradient(180deg,rgba(255,255,255,.82) 0%,rgba(255,255,255,0) 100%);opacity:.85;
+      content:'';position:absolute;top:4px;left:16px;right:24%;height:34%;border-radius:9999px;pointer-events:none;
+      background:linear-gradient(180deg,rgba(255,255,255,.92) 0%,rgba(255,255,255,0) 100%);opacity:.9;
     }
     #qorgGlassShellRoot .qorg-crystal-card::after,
     #qorgGlassShellRoot .qorg-member-row-item::after{
       content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
       background:
-        radial-gradient(circle at 14% 28%,rgba(255,255,255,.95) 0 3px,transparent 6px),
-        radial-gradient(circle at 90% 72%,rgba(253,224,71,.55) 0 18px,transparent 48%),
-        conic-gradient(from 210deg,transparent 0 12%,rgba(56,189,248,.16) 22%,rgba(192,132,252,.16) 36%,rgba(52,211,153,.14) 48%,transparent 62%);
+        radial-gradient(circle at 12% 24%,rgba(255,255,255,.98) 0 3px,transparent 6px),
+        radial-gradient(circle at 88% 76%,rgba(255,255,255,.58) 0 10px,transparent 38%);
     }
     #qorgGlassShellRoot .qorg-crystal-card:hover,
     #qorgGlassShellRoot .qorg-member-row-item:hover{
       transform:translateY(-3px) scale(1.03)!important;
       box-shadow:
-        0 14px 30px rgba(2,132,199,.26),
-        inset 0 2px 10px rgba(255,255,255,.98),
-        inset -6px -8px 18px rgba(56,189,248,.42),
-        inset 6px 8px 18px rgba(192,132,252,.34),
-        0 0 0 2px rgba(56,189,248,.65)!important;
+        0 14px 28px rgba(2,132,199,.2),
+        inset 0 2px 12px rgba(255,255,255,1),
+        inset -5px -7px 16px rgba(56,189,248,.38),
+        0 0 0 1.8px rgba(56,189,248,.68)!important;
     }
     #qorgGlassShellRoot .qorg-crystal-card.is-hero-manager,
     #qorgGlassShellRoot .qorg-crystal-card.is-hero-leader{
       padding-left:18px!important;padding-right:26px!important;
       box-shadow:
-        0 14px 34px rgba(2,132,199,.24),
-        inset 0 3px 12px rgba(255,255,255,.96),
-        inset -8px -10px 22px rgba(56,189,248,.38),
-        inset 8px 10px 22px rgba(192,132,252,.28),
-        inset 0 -4px 14px rgba(250,204,21,.30),
-        0 0 0 2px rgba(250,204,21,.68)!important;
+        0 14px 32px rgba(2,132,199,.18),
+        inset 0 3px 14px rgba(255,255,255,.98),
+        inset -7px -9px 18px rgba(56,189,248,.32),
+        0 0 0 1.8px rgba(56,189,248,.58)!important;
     }
     #qorgGlassShellRoot .qorg-member-row-item{padding:4px 10px!important}
     #qorgGlassShellRoot .qorg-glass-grid-box,
     #qorgGlassShellRoot .qorg-full-members-box{
-      background:rgba(255,255,255,.16)!important;border:1px solid rgba(255,255,255,.42)!important;
-      backdrop-filter:blur(4px);box-shadow:inset 0 1px 10px rgba(255,255,255,.3)!important;
+      background:rgba(255,255,255,.22)!important;border:1px solid rgba(255,255,255,.55)!important;
+      backdrop-filter:blur(5px);box-shadow:inset 0 1px 10px rgba(255,255,255,.45)!important;
     }
 
-    /* === GLASS BUBBLE CARDS (DARK MODE) === */
+    /* === CLEAR GLOSSY GLASS BUBBLE CARDS (DARK MODE) === */
     #qorgGlassShellRoot[data-qorg-theme="dark"] .qorg-crystal-card,
     #qorgGlassShellRoot[data-qorg-theme="dark"] .qorg-member-row-item{
       background:
-        radial-gradient(circle at 22% 16%,rgba(255,255,255,.30) 0%,rgba(56,189,248,.12) 32%,transparent 58%),
-        radial-gradient(circle at 82% 86%,rgba(52,211,153,.24) 0%,rgba(192,132,252,.24) 40%,transparent 68%),
-        linear-gradient(135deg,rgba(15,23,42,.58) 0%,rgba(30,58,138,.32) 50%,rgba(15,23,42,.62) 100%)!important;
-      border:1.5px solid rgba(186,230,253,.52)!important;
+        radial-gradient(circle at 22% 14%,rgba(255,255,255,.32) 0%,rgba(186,230,253,.12) 34%,transparent 58%),
+        radial-gradient(circle at 82% 88%,rgba(56,189,248,.22) 0%,transparent 65%),
+        linear-gradient(135deg,rgba(15,23,42,.52) 0%,rgba(30,58,138,.26) 52%,rgba(15,23,42,.56) 100%)!important;
+      border:1.5px solid rgba(224,242,254,.58)!important;
       box-shadow:
         0 10px 26px rgba(2,6,23,.52),
-        inset 0 2px 10px rgba(255,255,255,.28),
-        inset -6px -8px 18px rgba(56,189,248,.34),
-        inset 6px 8px 18px rgba(192,132,252,.28),
-        inset 0 -3px 12px rgba(52,211,153,.26),
-        0 0 0 1px rgba(56,189,248,.3)!important;
+        inset 0 2px 12px rgba(255,255,255,.34),
+        inset -5px -7px 16px rgba(56,189,248,.28),
+        0 0 0 1px rgba(125,211,252,.3)!important;
     }
     #qorgGlassShellRoot[data-qorg-theme="dark"] .qorg-glass-grid-box,
     #qorgGlassShellRoot[data-qorg-theme="dark"] .qorg-full-members-box{
-      background:rgba(15,23,42,.22)!important;border:1px solid rgba(125,211,252,.24)!important;
-      box-shadow:inset 0 1px 10px rgba(56,189,248,.1)!important;
+      background:rgba(15,23,42,.22)!important;border:1px solid rgba(186,230,253,.24)!important;
+      box-shadow:inset 0 1px 10px rgba(125,211,252,.1)!important;
     }
   `;
 
@@ -131,40 +123,44 @@
 
   function drawGlassBubble(ctx, b, t) {
     const { x, y, r, phase, blur, alpha } = b;
-    const wobX = 1 + Math.sin(t * 1.9 + phase) * 0.032, wobY = 1 - Math.sin(t * 1.9 + phase) * 0.032;
+    const wobX = 1 + Math.sin(t * 1.9 + phase) * 0.03, wobY = 1 - Math.sin(t * 1.9 + phase) * 0.03;
     ctx.save(); ctx.translate(x, y); ctx.scale(wobX, wobY); ctx.globalAlpha = alpha;
     if (blur > 0) ctx.filter = `blur(${blur}px)`;
 
     const body = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.08, 0, 0, r);
-    body.addColorStop(0, 'rgba(255,255,255,0.03)'); body.addColorStop(0.62, 'rgba(56,189,248,0.05)');
-    body.addColorStop(0.84, 'rgba(192,132,252,0.18)'); body.addColorStop(0.93, 'rgba(52,211,153,0.28)');
-    body.addColorStop(0.98, 'rgba(250,204,21,0.34)'); body.addColorStop(1, 'rgba(255,255,255,0.68)');
+    body.addColorStop(0, 'rgba(255,255,255,0.03)');
+    body.addColorStop(0.68, 'rgba(186,230,253,0.06)');
+    body.addColorStop(0.88, 'rgba(125,211,252,0.18)');
+    body.addColorStop(0.97, 'rgba(224,242,254,0.42)');
+    body.addColorStop(1, 'rgba(255,255,255,0.82)');
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill();
 
-    const rim = ctx.createLinearGradient(-r, -r, r, r), sh = (Math.sin(t * 0.7 + phase) + 1) * 0.5;
-    rim.addColorStop(0, `rgba(125,211,252,${0.72 + sh * 0.2})`); rim.addColorStop(0.32, 'rgba(244,114,182,0.68)');
-    rim.addColorStop(0.66, 'rgba(52,211,153,0.72)'); rim.addColorStop(1, 'rgba(253,224,71,0.78)');
-    ctx.lineWidth = Math.max(0.8, r * 0.045); ctx.strokeStyle = rim; ctx.stroke();
+    const rim = ctx.createLinearGradient(-r, -r, r, r);
+    rim.addColorStop(0, 'rgba(255,255,255,0.92)');
+    rim.addColorStop(0.5, 'rgba(125,211,252,0.68)');
+    rim.addColorStop(1, 'rgba(224,242,254,0.88)');
+    ctx.lineWidth = Math.max(0.8, r * 0.042); ctx.strokeStyle = rim; ctx.stroke();
 
     ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2); ctx.clip();
     const arcGlow = ctx.createLinearGradient(0, -r, 0, r * 0.1);
-    arcGlow.addColorStop(0, 'rgba(255,255,255,0.36)'); arcGlow.addColorStop(0.5, 'rgba(56,189,248,0.18)'); arcGlow.addColorStop(1, 'rgba(192,132,252,0)');
+    arcGlow.addColorStop(0, 'rgba(255,255,255,0.48)');
+    arcGlow.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.beginPath(); ctx.ellipse(0, -r * 0.36, r * 0.78, r * 0.42, -0.1, Math.PI, Math.PI * 2); ctx.fillStyle = arcGlow; ctx.fill();
     ctx.rotate(-0.42);
-    ctx.fillStyle = 'rgba(255,255,255,0.76)'; ctx.beginPath(); ctx.ellipse(-r * 0.46, -r * 0.22, r * 0.22, r * 0.1, -0.15, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(167,243,208,0.52)'; ctx.beginPath(); ctx.ellipse(r * 0.56, r * 0.18, r * 0.15, r * 0.26, 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.ellipse(-r * 0.46, -r * 0.22, r * 0.22, r * 0.1, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(224,242,254,0.52)'; ctx.beginPath(); ctx.ellipse(r * 0.56, r * 0.18, r * 0.14, r * 0.24, 0.25, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.beginPath(); ctx.arc(-r * 0.34, -r * 0.4, Math.max(1.2, r * 0.1), 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(224,242,254,0.8)'; ctx.beginPath(); ctx.arc(r * 0.38, r * 0.42, Math.max(0.9, r * 0.058), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.beginPath(); ctx.arc(-r * 0.34, -r * 0.4, Math.max(1.2, r * 0.1), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(224,242,254,0.85)'; ctx.beginPath(); ctx.arc(r * 0.38, r * 0.42, Math.max(0.9, r * 0.055), 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
   function spawnBreakBurst(w, h) {
     const cx = w * 0.5, cy = h * 0.24;
-    for (let i = 0; i < 16; i++) {
-      const ang = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35, spd = 2.4 + Math.random() * 4.2;
-      bblSparks.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 0.8, r: 6 + Math.random() * 18, phase: Math.random() * 6.28, blur: 0, alpha: 0.92, life: 1 });
+    for (let i = 0; i < 14; i++) {
+      const ang = (Math.PI * 2 * i) / 14 + (Math.random() - 0.5) * 0.3, spd = 2.2 + Math.random() * 3.8;
+      bblSparks.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 0.6, r: 5 + Math.random() * 15, phase: Math.random() * 6.28, blur: 0, alpha: 0.9, life: 1 });
     }
   }
 
@@ -181,9 +177,9 @@
     };
     resize();
     const w0 = cv.clientWidth || 1200, h0 = cv.clientHeight || 600;
-    bblList = Array.from({ length: 14 }, (_, i) => {
-      const far = i < 5, r = far ? 16 + Math.random() * 24 : 26 + Math.random() * 44;
-      return { x: Math.random() * w0, y: Math.random() * h0, vx: (Math.random() - 0.5) * (far ? 0.35 : 0.65), vy: -(far ? 0.18 + Math.random() * 0.25 : 0.28 + Math.random() * 0.42), r, phase: Math.random() * 6.28, blur: far ? 2.4 : 0, alpha: far ? 0.42 : 0.72 };
+    bblList = Array.from({ length: 12 }, (_, i) => {
+      const far = i < 4, r = far ? 15 + Math.random() * 22 : 24 + Math.random() * 40;
+      return { x: Math.random() * w0, y: Math.random() * h0, vx: (Math.random() - 0.5) * (far ? 0.32 : 0.6), vy: -(far ? 0.16 + Math.random() * 0.24 : 0.26 + Math.random() * 0.4), r, phase: Math.random() * 6.28, blur: far ? 2.2 : 0, alpha: far ? 0.4 : 0.68 };
     });
 
     const tick = () => {
@@ -194,7 +190,7 @@
       bblT += 0.016; ctx.clearRect(0, 0, w, h);
       for (let i = 0; i < bblList.length; i++) {
         const b = bblList[i];
-        b.x += b.vx + Math.sin(bblT * 0.9 + b.phase) * 0.25; b.y += b.vy;
+        b.x += b.vx + Math.sin(bblT * 0.9 + b.phase) * 0.22; b.y += b.vy;
         if (b.x - b.r < 0) { b.x = b.r; b.vx = Math.abs(b.vx); }
         if (b.x + b.r > w) { b.x = w - b.r; b.vx = -Math.abs(b.vx); }
         if (b.y + b.r < -10) { b.y = h + b.r; b.x = Math.random() * w; }
@@ -212,57 +208,44 @@
         const p = bblSparks[i];
         p.x += p.vx; p.y += p.vy; p.vx *= 0.965; p.vy *= 0.965; p.vy -= 0.04; p.life -= 0.016;
         if (p.life <= 0) { bblSparks.splice(i, 1); continue; }
-        p.alpha = p.life * 0.9; drawGlassBubble(ctx, p, bblT * 1.6);
+        p.alpha = p.life * 0.88; drawGlassBubble(ctx, p, bblT * 1.5);
       }
       bblRaf = requestAnimationFrame(tick);
     };
     bblRaf = requestAnimationFrame(tick);
   }
 
-  function ensureAudioCtx() {
-    const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return null;
-    if (!corpBgmCtx || corpBgmCtx.state === 'closed') corpBgmCtx = new Ctx();
-    if (corpBgmCtx.state === 'suspended') corpBgmCtx.resume().catch(() => {});
-    return corpBgmCtx;
-  }
-
-  function playGlassBloop(baseFreq = 320, vol = 0.14, isClink = false) {
+  function playSingleBloop(freq = 360, vol = 0.16) {
     try {
-      const ctx = ensureAudioCtx(); if (!ctx) return;
-      const now = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(baseFreq * 0.72, now);
-      o.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.065);
-      o.frequency.exponentialRampToValueAtTime(baseFreq * 1.08, now + 0.16);
-      g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(vol, now + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
-      o.connect(g); g.connect(ctx.destination); o.start(now); o.stop(now + 0.22);
-      if (isClink) {
-        const p = ctx.createOscillator(), pg = ctx.createGain();
-        p.type = 'triangle'; p.frequency.setValueAtTime(baseFreq * 3.8, now); p.frequency.exponentialRampToValueAtTime(baseFreq * 2.6, now + 0.09);
-        pg.gain.setValueAtTime(0.0001, now); pg.gain.exponentialRampToValueAtTime(vol * 0.55, now + 0.005); pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-        p.connect(pg); pg.connect(ctx.destination); p.start(now); p.stop(now + 0.12);
-      }
+      const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
+      if (!audioCtx || audioCtx.state === 'closed') audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      const now = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq * 0.7, now);
+      o.frequency.exponentialRampToValueAtTime(freq * 1.6, now + 0.06);
+      o.frequency.exponentialRampToValueAtTime(freq * 1.1, now + 0.16);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(now); o.stop(now + 0.22);
     } catch (_) {}
   }
 
-  function clearBloopTimers() { while (bloopTimers.length) clearTimeout(bloopTimers.pop()); }
-  function playBreakSequence(ballCount = 6) {
-    clearBloopTimers();
-    const seq = [[120, 260, .1, false], [310, 340, .12, false], [460, 520, .2, true], [510, 690, .14, true], [580, 440, .12, false]];
-    const extras = Math.min(7, Math.max(2, ballCount));
-    for (let i = 0; i < extras; i++) seq.push([650 + i * 95, 420 + (i % 4) * 115 + Math.random() * 60, .09, i % 2 === 0]);
-    seq.push([1280, 760, .08, true]);
-    bloopTimers.push(setTimeout(() => {
+  function clearBurstTimer() { if (burstTimer) { clearTimeout(burstTimer); burstTimer = null; } }
+  function triggerBubbleFormation() {
+    clearBurstTimer();
+    playSingleBloop(380, 0.16);
+    burstTimer = setTimeout(() => {
       const cv = document.getElementById('qorgBubbleCanvas');
       if (cv && !document.getElementById('tab-org-chart')?.classList.contains('hidden')) spawnBreakBurst(cv.clientWidth || 1000, cv.clientHeight || 560);
-    }, 450));
-    seq.forEach(([ms, f, v, c]) => bloopTimers.push(setTimeout(() => {
-      if (!document.getElementById('tab-org-chart')?.classList.contains('hidden')) playGlassBloop(f, v, c);
-    }, ms)));
+    }, 440);
   }
 
   window.openOrgUserReadOnly = function (nik) {
     const raw = orgUsersByNik.get(String(nik || '').trim()); if (!raw) return;
-    window.stopOrgTeamAutoplay(true, false); clearBloopTimers(); stopBubbleCanvas(); api().playSound?.();
+    window.stopOrgTeamAutoplay(true, false); clearBurstTimer(); stopBubbleCanvas(); api().playSound?.();
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     const read = api().readColVal;
     window.mountUserInformationView?.({
@@ -274,48 +257,6 @@
       profileUrl: read(raw, ['profile_url','Profile','profileUrl'])
     });
   };
-
-  function startLuxuryCorporateBacksound() {
-    try {
-      const ctx = ensureAudioCtx(); if (!ctx || isCorpBgmPlaying) return;
-      isCorpBgmPlaying = true;
-      corpBgmMasterGain = ctx.createGain();
-      corpBgmMasterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      corpBgmMasterGain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 1.2);
-      corpBgmMasterGain.connect(ctx.destination);
-      const chords = [
-        { pad: [130.81,196,246.94,293.66,329.63], arp: [523.25,659.25,783.99,987.77] },
-        { pad: [110,164.81,220,261.63,329.63], arp: [493.88,659.25,783.99,987.77] },
-        { pad: [174.61,220,261.63,329.63,392], arp: [523.25,659.25,783.99,1046.5] },
-        { pad: [196,246.94,293.66,329.63,440], arp: [587.33,659.25,880,1174.66] }
-      ];
-      const bar = () => {
-        if (!isCorpBgmPlaying || !corpBgmCtx || !corpBgmMasterGain) return;
-        const now = corpBgmCtx.currentTime, entry = chords[corpBgmStepIdx++ % chords.length];
-        const filter = corpBgmCtx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.setValueAtTime(1080, now); filter.Q.setValueAtTime(0.75, now); filter.connect(corpBgmMasterGain);
-        entry.pad.forEach((f, i) => {
-          const o = corpBgmCtx.createOscillator(), g = corpBgmCtx.createGain();
-          o.type = i === 0 ? 'sine' : 'triangle'; o.frequency.setValueAtTime(f, now); o.detune.setValueAtTime((i % 2 === 0 ? 1 : -1) * 3.5, now);
-          const pk = i === 0 ? 0.30 : 0.145; g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(pk, now + 0.8); g.gain.setValueAtTime(pk * 0.92, now + 2.75); g.gain.exponentialRampToValueAtTime(0.0001, now + 3.85);
-          o.connect(g); g.connect(filter); o.start(now); o.stop(now + 3.9);
-        });
-        entry.arp.forEach((f, i) => {
-          const t0 = now + 0.25 + i * 0.78, o = corpBgmCtx.createOscillator(), g = corpBgmCtx.createGain();
-          o.type = 'sine'; o.frequency.setValueAtTime(f, t0); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.11, t0 + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.35);
-          o.connect(g); g.connect(corpBgmMasterGain); o.start(t0); o.stop(t0 + 1.4);
-        });
-      };
-      bar(); corpBgmStepTimer = setInterval(bar, 3600);
-    } catch (_) {}
-  }
-
-  function stopLuxuryCorporateBacksound() {
-    isCorpBgmPlaying = false;
-    if (corpBgmStepTimer) { clearInterval(corpBgmStepTimer); corpBgmStepTimer = null; }
-    if (corpBgmCtx && corpBgmMasterGain) {
-      try { const now = corpBgmCtx.currentTime; corpBgmMasterGain.gain.cancelScheduledValues(now); corpBgmMasterGain.gain.setValueAtTime(Math.max(0.0001, corpBgmMasterGain.gain.value), now); corpBgmMasterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.35); } catch (_) {}
-    }
-  }
 
   const buildBgHtml = () => `
     <div id="qorgInteractiveBg" class="qorg-corporate-motion-bg" aria-hidden="true">
@@ -345,10 +286,10 @@
 
   function avatarHtml(photoUrl, name, size, ring = '#0284C7') {
     if (/^https?:\/\//i.test(photoUrl || '')) {
-      return `<div style="position:relative;z-index:2;width:${size}px;height:${size}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFF,${ring});flex-shrink:0;box-shadow:0 2px 8px rgba(15,23,42,.18);"><img src="${photoUrl}" loading="lazy" referrerpolicy="no-referrer" alt="${name}" style="width:100%;height:100%;border-radius:9999px;object-fit:cover;background:#1E293B;"/></div>`;
+      return `<div style="position:relative;z-index:2;width:${size}px;height:${size}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFF,${ring});flex-shrink:0;box-shadow:0 2px 8px rgba(15,23,42,.16);"><img src="${photoUrl}" loading="lazy" referrerpolicy="no-referrer" alt="${name}" style="width:100%;height:100%;border-radius:9999px;object-fit:cover;background:#1E293B;"/></div>`;
     }
     const init = String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
-    return `<div style="position:relative;z-index:2;width:${size}px;height:${size}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFF,${ring});flex-shrink:0;box-shadow:0 2px 8px rgba(15,23,42,.16);"><div style="width:100%;height:100%;border-radius:9999px;background:linear-gradient(135deg,rgba(255,255,255,.92),rgba(224,242,254,.82));color:#1E3A5F;font-size:${Math.max(9, Math.round(size * 0.35))}px;font-weight:900;display:flex;align-items:center;justify-content:center;">${init}</div></div>`;
+    return `<div style="position:relative;z-index:2;width:${size}px;height:${size}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFF,${ring});flex-shrink:0;box-shadow:0 2px 8px rgba(15,23,42,.14);"><div style="width:100%;height:100%;border-radius:9999px;background:linear-gradient(135deg,rgba(255,255,255,.94),rgba(224,242,254,.84));color:#1E3A5F;font-size:${Math.max(9, Math.round(size * 0.35))}px;font-weight:900;display:flex;align-items:center;justify-content:center;">${init}</div></div>`;
   }
 
   function buildSummaryBar(users) {
@@ -364,13 +305,13 @@
       return (ia !== -1 && ib !== -1) ? ia - ib : (ia !== -1 ? -1 : (ib !== -1 ? 1 : a.localeCompare(b)));
     });
     const pills = sorted.map(p => {
-      const c = p === 'AREA MANAGER' ? '#F59E0B' : ((p === 'HOD' || p.startsWith('SPV') || p === 'FMS' || p === 'CHIEF ADMIN') ? '#3B82F6' : (p === 'DRIVER' ? '#14B8A6' : '#0284C7'));
+      const c = p === 'AREA MANAGER' ? '#0369A1' : ((p === 'HOD' || p.startsWith('SPV') || p === 'FMS' || p === 'CHIEF ADMIN') ? '#2563EB' : (p === 'DRIVER' ? '#0D9488' : '#0284C7'));
       return `<span class="qorg-glass-stat-pill"><span class="pos-lbl">${shortPos(p)}:</span><b style="color:${c};">${posCounts.get(p)}</b></span>`;
     }).join('');
     return `<div style="display:flex;flex-wrap:nowrap;align-items:center;gap:2.5px;width:100%;">
       <span class="qorg-glass-stat-pill" style="border-color:#38BDF8;"><span>🏢 WH:</span><b class="qorg-txt-accent">${whSet.size || 3} WH</b></span>${pills}
-      <span class="qorg-glass-stat-pill" style="background:#0F172A;border-color:rgba(255,255,255,0.35);color:#FFF;"><span>👥 TOTAL:</span><b style="color:#FACC15;">${users.length}</b></span>
-      <div id="qorgLeaderHighlightPill" onclick="toggleOrgAutoplayState()" title="Play / Pause Autoplay & Backsound" class="qorg-leader-highlight-pill is-playing"><span style="color:#FACC15;">★</span><span id="qorgLeaderHighlightText"></span></div>
+      <span class="qorg-glass-stat-pill" style="background:#0F172A;border-color:rgba(255,255,255,0.35);color:#FFF;"><span>👥 TOTAL:</span><b style="color:#7DD3FC;">${users.length}</b></span>
+      <div id="qorgLeaderHighlightPill" onclick="toggleOrgAutoplayState()" title="Play / Pause Autoplay" class="qorg-leader-highlight-pill is-playing"><span style="color:#7DD3FC;">★</span><span id="qorgLeaderHighlightText"></span></div>
     </div>`;
   }
 
@@ -414,7 +355,7 @@
         }).join('');
         return `<div class="qorg-full-branch-col"><div onclick="openOrgUserReadOnly('${escL}')" title="Lihat User Information" class="qorg-crystal-card qorg-billiard-ball" style="width:100%;padding:7px 12px;cursor:pointer;${ballStyle(ci, tot, 0)}">${avatarHtml(l.profileUrl, l.name, 38, '#1E3A8A')}<div style="position:relative;z-index:2;min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:8.8px;font-weight:800;">${shortPos(l.position)}</span><div class="qorg-txt-primary" style="font-size:12px;font-weight:900;margin-top:2px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:9px;font-weight:700;">📍 ${(l.wh || l.amo || '-').replace(/_WH$/i, '')} (${mems.length})</div></div></div>${mems.length ? `<div class="qorg-glass-stem-v qorg-stem-anim" style="height:10px;"></div><div class="qorg-full-members-box qorg-billiard-ball" style="${ballStyle(ci, tot, 1)}">${rows}</div>` : ''}</div>`;
       }).join('');
-      return `<div id="qorgSlideScaler" class="qorg-slide-scaler"><div onclick="openOrgUserReadOnly('${escM}')" title="Lihat User Information" class="qorg-crystal-card is-hero-manager qorg-cue-ball" style="cursor:pointer;">${avatarHtml(m.profileUrl, m.name, 60, '#F59E0B')}<div style="position:relative;z-index:2;"><div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:10.5px;font-weight:900;">👑 ${m.position}</div><div class="qorg-txt-primary" style="font-size:18px;font-weight:900;margin-top:2px;">${m.name}</div><div class="qorg-txt-accent" style="font-size:11px;font-weight:800;">📍 ${(m.wh || m.amo || 'AMO BANJARMASIN').replace(/_WH$/i, '')} • ${tot} Leader & Seluruh Tim</div></div></div><div class="qorg-glass-stem-v qorg-stem-anim" style="height:12px;"></div><div class="qorg-bar-anim" style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(56,189,248,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div><div class="qorg-full-tree-cols">${cols}</div></div>`;
+      return `<div id="qorgSlideScaler" class="qorg-slide-scaler"><div onclick="openOrgUserReadOnly('${escM}')" title="Lihat User Information" class="qorg-crystal-card is-hero-manager qorg-cue-ball" style="cursor:pointer;">${avatarHtml(m.profileUrl, m.name, 60, '#0284C7')}<div style="position:relative;z-index:2;"><div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#0F172A,#0284C7);color:#FFF;font-size:10.5px;font-weight:900;">👑 ${m.position}</div><div class="qorg-txt-primary" style="font-size:18px;font-weight:900;margin-top:2px;">${m.name}</div><div class="qorg-txt-accent" style="font-size:11px;font-weight:800;">📍 ${(m.wh || m.amo || 'AMO BANJARMASIN').replace(/_WH$/i, '')} • ${tot} Leader & Seluruh Tim</div></div></div><div class="qorg-glass-stem-v qorg-stem-anim" style="height:12px;"></div><div class="qorg-bar-anim" style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(56,189,248,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div><div class="qorg-full-tree-cols">${cols}</div></div>`;
     }
     const l = slide.leader, mems = slide.members || [], tot = mems.length;
     const cards = !tot ? `<div class="qorg-txt-secondary" style="padding:28px 60px;font-size:15px;font-weight:800;">Belum ada anggota tim di bawah ${l.name}.</div>` : mems.map((x, mi) => {
@@ -437,9 +378,9 @@
     injectBilliardStyles();
     const fb = document.getElementById('qorgFitBox'); if (fb) fb.innerHTML = renderSlide();
     const s = presentationDeck[currentSlideIdx], ht = document.getElementById('qorgLeaderHighlightText');
-    if (ht && s) ht.innerHTML = `<span style="color:#7DD3FC;">${s.highlightRole}:</span> <span style="color:#FACC15;">${s.highlightName}</span>`;
+    if (ht && s) ht.innerHTML = `<span style="color:#7DD3FC;">${s.highlightRole}:</span> <span style="color:#FFFFFF;">${s.highlightName}</span>`;
     const bg = document.getElementById('qorgInteractiveBg'); if (bg) { bg.classList.add('is-slide-pulse'); setTimeout(() => bg.classList.remove('is-slide-pulse'), 420); }
-    playBreakSequence(s?.type === 'full_hierarchy' ? (s.leaders?.length || 6) : (s?.members?.length || 4));
+    triggerBubbleFormation();
     api().syncTheme?.(); requestAnimationFrame(() => window.fitCurrentSlideToFrame());
   }
 
@@ -472,8 +413,7 @@
   window.stopOrgTeamAutoplay = (byUser = true, allowIdle = true) => {
     if (autoplayDelayTimer) { clearTimeout(autoplayDelayTimer); autoplayDelayTimer = null; }
     if (autoplaySlideTimer) { clearInterval(autoplaySlideTimer); autoplaySlideTimer = null; }
-    if (byUser) { autoplayStoppedByUser = true; clearBloopTimers(); }
-    stopLuxuryCorporateBacksound();
+    if (byUser) { autoplayStoppedByUser = true; clearBurstTimer(); }
     const pill = document.getElementById('qorgLeaderHighlightPill');
     if (pill) { pill.classList.remove('is-playing'); pill.classList.add('is-paused'); }
     if (byUser && allowIdle && !autoplayManuallyPaused) window.scheduleOrgIdleResume(); else if (!allowIdle) clearIdle();
@@ -484,7 +424,6 @@
     clearIdle(); window.stopOrgTeamAutoplay(false, false);
     const pill = document.getElementById('qorgLeaderHighlightPill');
     if (pill) { pill.classList.remove('is-paused'); pill.classList.add('is-playing'); }
-    startLuxuryCorporateBacksound();
     const begin = () => {
       if (autoplayStoppedByUser || autoplayManuallyPaused) return;
       autoplaySlideTimer = setInterval(() => {
@@ -549,8 +488,8 @@
     api().syncTheme?.(); startBubbleCanvas(); updateStage(); bindShellEvents(); window.startOrgTeamAutoplay(true, false);
   };
 
-  window.resetOrgDeckState = function () { currentSlideIdx = 0; manualZoomMultiplier = 1; autoplayStoppedByUser = false; autoplayManuallyPaused = false; clearBloopTimers(); };
-  window.pauseOrgDeck = function () { autoplayManuallyPaused = true; window.stopOrgTeamAutoplay(true, false); clearBloopTimers(); stopBubbleCanvas(); };
+  window.resetOrgDeckState = function () { currentSlideIdx = 0; manualZoomMultiplier = 1; autoplayStoppedByUser = false; autoplayManuallyPaused = false; clearBurstTimer(); };
+  window.pauseOrgDeck = function () { autoplayManuallyPaused = true; window.stopOrgTeamAutoplay(true, false); clearBurstTimer(); stopBubbleCanvas(); };
 
   document.addEventListener('fullscreenchange', () => { if (document.getElementById('qorgScrollViewport')) setTimeout(() => window.fitCurrentSlideToFrame(), 140); });
   window.addEventListener('resize', () => { if (document.getElementById('tab-org-chart')?.classList.contains('flex')) window.fitCurrentSlideToFrame(); });

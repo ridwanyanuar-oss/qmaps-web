@@ -1,5 +1,5 @@
 // ==========================================================================
-// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (AUTO-LOAD + L3M R2)
+// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (LITE + L3M R2)
 // File: qmaps/js/dep-stock-view.js
 // ==========================================================================
 (function () {
@@ -13,7 +13,7 @@
 
   const dsState = {
     rawRecords:[], allAccessibleEnriched:[], filteredRecords:[], runRateMap:{}, runRatePeriodLabel:'-', intelligence:null,
-    productMetaByBrand:{}, productMetaByCode:{}, hasQueried:false, isAssistantOpen:false, vScrollRaf:null, lastVRange:{ start:-1, end:-1, total:-1 },
+    productMetaByBrand:{}, productMetaByCode:{}, hasQueried:false, vScrollRaf:null, lastVRange:{ start:-1, end:-1, total:-1 },
     mutationPlans:[], activePopupCtx:null, sumPc:'2026', sumUnit:'BIO',
     multiFilters:{ wh:new Set(), brand:new Set(), pc:new Set(), mutation:new Set(), prodStatus:new Set(), brandStatus:new Set(), brandFocus:new Set() },
     optionsCache:{ wh:[], brand:[], pc:['2026','2027'], mutation:[...REC_MUT_OPTS], prodStatus:[], brandStatus:[], brandFocus:[] }
@@ -111,7 +111,7 @@
       const p26 = +r['Stock Pack PC 2026'] || 0, p27 = +r['Stock Pack PC 2027'] || 0, totP = (+r['Total Stock Pack'] || 0) > 0 ? +r['Total Stock Pack'] : (p26 + p27);
       const aB = o26 ? b26 : (o27 ? b27 : totB), aP = o26 ? p26 : (o27 ? p27 : totP), abw = rr.avgBioPerWd || 0, apw = rr.avgPackPerWd || 0, cv = abw > 0 ? (aB / abw) : (aB > 0 ? 999 : 0);
       const st = aB <= 0 ? 'EMPTY' : abw <= 0 ? 'NO SALES' : cv <= 3 ? 'CRITICAL' : cv <= 7 ? 'LOW' : cv >= 18 ? 'OVERSTOCK' : 'SAFE';
-      return { ...r, 'Total Bio':totB, 'Total Stock Pack':totP, _activeBio:aB, _activePack:aP, _packPerBioRatio:aB > 0 ? (aP / aB) : 500, _avgBioWd:abw, _avgPackWd:apw, _coverDays:cv, _riskStatus:st, _mutationEntries:[], _manualPlans:[], _prodStatus:pm.prodStatus || '-', _brandStatus:pm.brandStatus || '-', _brandFocus:pm.brandFocus || '-' };
+      return { ...r, 'Total Bio':totB, 'Total Stock Pack':totP, _activeBio:aB, _activePack:aP, _packPerBioRatio:aB > 0 ? (aP / aB) : 500, _avgBioWd:abw, _avgPackWd:apw, _coverDays:cv, _riskStatus:st, _manualPlans:[], _prodStatus:pm.prodStatus || '-', _brandStatus:pm.brandStatus || '-', _brandFocus:pm.brandFocus || '-' };
     }).sort((a, b) => compareWh(a['Wh'], b['Wh']) || (Math.abs(b._avgBioWd - a._avgBioWd) > 0.0001 ? b._avgBioWd - a._avgBioWd : (Math.abs(b._avgPackWd - a._avgPackWd) > 0.01 ? b._avgPackWd - a._avgPackWd : b._activeBio - a._activeBio)));
   }
 
@@ -129,11 +129,10 @@
   const formatCellDisplay = (col, r) => col.type === 'cover' ? formatCoverBadgeHtml(r) : col.type === 'mutation' ? formatMutationBadgeHtml(r) : col.type === 'vpill' ? formatVirtualPillHtml(r[col.key], col.pill) : col.type === 'date' ? formatDateDisplay(r[col.key]) : col.type === 'int' ? fmtNum(r[col.key]) : col.type === 'bio' ? fmtBio(r[col.key]) : (r[col.key] !== undefined && r[col.key] !== null && r[col.key] !== '' ? esc(String(r[col.key])) : '-');
 
   function computeStockIntelligence(allRows, filteredRows) {
-    const vAll = (allRows?.length ? allRows : filteredRows).filter(r => !isExcludedKaWarehouse(r['Wh'])), vFil = (filteredRows || []).filter(r => !isExcludedKaWarehouse(r['Wh']));
-    const byBrand = {}, mutations = [], rowMut = {}, rowMan = {}, selPc = dsState.multiFilters.pc;
+    const vAll = (allRows?.length ? allRows : filteredRows).filter(r => !isExcludedKaWarehouse(r['Wh']));
+    const byBrand = {}, mutations = [], rowMan = {}, selPc = dsState.multiFilters.pc;
     const activePcFilter = (selPc.has('2026') && !selPc.has('2027')) ? '2026' : ((selPc.has('2027') && !selPc.has('2026')) ? '2027' : 'ALL');
     vAll.forEach(r => { const bk = normalizeBrandKey(r['Brand']); (byBrand[bk] || (byBrand[bk] = [])).push(r); });
-    const pushMut = (w, b, e) => { const k = `${normalizeWhKey(w)}||${normalizeBrandKey(b)}`; (rowMut[k] || (rowMut[k] = [])).push(e); };
     const pushMan = (w, b, e) => { const k = `${normalizeWhKey(w)}||${normalizeBrandKey(b)}`; (rowMan[k] || (rowMan[k] = [])).push(e); };
     Object.keys(byBrand).forEach(bk => {
       const items = byBrand[bk];
@@ -143,10 +142,7 @@
         for (const don of dons) {
           if (def.neededBio <= 0.05) break; if (don.excessBio <= 0.05 || normalizeWhKey(don.row['Wh']) === normalizeWhKey(def.row['Wh'])) continue;
           const tb = Math.min(def.neededBio, don.excessBio); if (tb < 0.05) continue;
-          const ep = Math.round(tb * (don.row._packPerBioRatio || 500));
-          mutations.push({ brand:def.row['Brand'], fromWh:don.row['Wh'], fromCover:don.row._avgBioWd > 0 ? `${don.row._coverDays.toFixed(1)} WD` : 'Idle Stock', toWh:def.row['Wh'], toCover:`${def.row._coverDays.toFixed(1)} WD`, toStatus:def.row._riskStatus, transferBio:tb, transferPack:ep, urgencyScore:(10 - Math.min(10, def.row._coverDays)) * (def.row._avgBioWd || 0.1) });
-          pushMut(don.row['Wh'], def.row['Brand'], { dir:'OUT', bio:tb, pack:ep, targetWh:def.row['Wh'] });
-          pushMut(def.row['Wh'], def.row['Brand'], { dir:'IN', bio:tb, pack:ep, targetWh:don.row['Wh'] });
+          mutations.push({ brand:def.row['Brand'], fromWh:don.row['Wh'], toWh:def.row['Wh'], toCover:`${def.row._coverDays.toFixed(1)} WD`, transferBio:tb, transferPack:Math.round(tb * (don.row._packPerBioRatio || 500)), urgencyScore:(10 - Math.min(10, def.row._coverDays)) * (def.row._avgBioWd || 0.1) });
           don.excessBio -= tb; def.neededBio -= tb;
         }
       });
@@ -158,9 +154,8 @@
       pushMan(p.toWh, p.brand, { dir:'IN', bio, targetWh:p.fromWh, pc:p.pc });
     });
     mutations.sort((a, b) => b.urgencyScore - a.urgencyScore);
-    [allRows, filteredRows].forEach(arr => Array.isArray(arr) && arr.forEach(r => { const k = `${normalizeWhKey(r['Wh'])}||${normalizeBrandKey(r['Brand'])}`; r._mutationEntries = isExcludedKaWarehouse(r['Wh']) ? [] : (rowMut[k] || []); r._manualPlans = isExcludedKaWarehouse(r['Wh']) ? [] : (rowMan[k] || []); }));
-    const slowFifoAlerts = vFil.filter(r => r._activeBio > 0 && (r._avgBioWd <= 0 || r._coverDays >= 18)).map(r => ({ wh:r['Wh'], brand:r['Brand'], activeBio:r._activeBio, activePack:r._activePack, avgBioWd:r._avgBioWd, coverDays:r._coverDays, isZeroSell:r._avgBioWd <= 0, actionTag:r._avgBioWd <= 0 ? 'ZERO SELL-OUT • Fokus Penjualan Salesman & FIFO' : `OVERSTOCK (${r._coverDays.toFixed(0)} WD) • Percepat Sell-Out & FIFO`, severityScore:r._avgBioWd <= 0 ? r._activeBio * 100 : r._activeBio * (r._coverDays / 10) })).sort((a, b) => compareWh(a.wh, b.wh) || (b.severityScore - a.severityScore));
-    return { mutations, slowFifoAlerts };
+    [allRows, filteredRows].forEach(arr => Array.isArray(arr) && arr.forEach(r => { r._manualPlans = isExcludedKaWarehouse(r['Wh']) ? [] : (rowMan[`${normalizeWhKey(r['Wh'])}||${normalizeBrandKey(r['Brand'])}`] || []); }));
+    return { mutations };
   }
 
   function matchesMutationFilter(r) {
@@ -199,11 +194,10 @@
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (document.getElementById('dsInlineMutPopup')?.style.display === 'flex') return window.closeDsInlineMutPopup();
-    if (document.getElementById('dsSummarizeModal')?.style.display === 'flex') return window.closeDepStockSummarizeModal();
-    if (document.getElementById('dsStockHoloOverlay')?.style.display === 'flex') window.closeDepStockAssistantOverlay();
+    if (document.getElementById('dsSummarizeModal')?.style.display === 'flex') window.closeDepStockSummarizeModal();
   });
   const updateDsMultiLabel = k => { const l = document.getElementById(`dsMsLabel_${k}`); if (!l) return; const s = [...(dsState.multiFilters[k] || [])]; l.textContent = !s.length ? 'ALL' : s.length === 1 ? (k === 'pc' ? `PC ${s[0]}` : s[0]) : (k === 'pc' ? 'ALL (PC 2026 & 2027)' : `${s.length} dipilih`); };
-  const refreshTableInstant = () => { if (!dsState.hasQueried) return; applyAllFiltersAndRefreshView(); setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0); renderDepStockTableHeader(); const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0; renderVirtualTableWindow(true); updateSummaryBadge(); const sm = document.getElementById('dsSummarizeModal'); if (sm && sm.style.display === 'flex') renderDsSummarizeMatrix(); };
+  const refreshTableInstant = () => { if (!dsState.hasQueried) return; applyAllFiltersAndRefreshView(); renderDepStockTableHeader(); const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0; renderVirtualTableWindow(true); updateSummaryBadge(); const sm = document.getElementById('dsSummarizeModal'); if (sm && sm.style.display === 'flex') renderDsSummarizeMatrix(); };
   window.toggleDsMultiOption = (k, v, c) => { const s = dsState.multiFilters[k]; if (s) { c ? s.add(v) : s.delete(v); updateDsMultiLabel(k); refreshTableInstant(); } };
   window.selectAllDsMulti = (k, all) => { if (k === 'wh') { const a = getUserWarehouseAccess(); if (!a.isTopMgr && a.assignedWh) return; } const s = dsState.multiFilters[k]; if (s) { s.clear(); if (all) (dsState.optionsCache[k] || []).forEach(v => s.add(v)); updateDsMultiLabel(k); window.renderDsMultiOptions(k); refreshTableInstant(); } };
   window.renderDsMultiOptions = k => {
@@ -271,7 +265,6 @@
     });
     return stk;
   }
-
   function buildBrandMatrixData() {
     const pc = dsState.sumPc || '2026', unit = dsState.sumUnit || 'BIO', isPack = unit === 'PACK', map = {};
     const getVal = r => pc === '2026' ? (isPack ? (+r['Stock Pack PC 2026'] || 0) : (+r['Bio PC 2026'] || 0)) : pc === '2027' ? (isPack ? (+r['Stock Pack PC 2027'] || 0) : (+r['Bio PC 2027'] || 0)) : (isPack ? (+r['Total Stock Pack'] || 0) : (+r['Total Bio'] || 0));
@@ -322,10 +315,7 @@
       const recs = (dsState.intelligence?.mutations || []).filter(m => normalizeBrandKey(m.brand) === ctx.bk);
       if (recs.length) {
         recBox.style.display = 'block';
-        recBox.innerHTML = `<div style="font-weight:800;margin-bottom:2px;">💡 Recommendation Mutation:</div>` + recs.map(m => {
-          const val = isPack ? `${fmtNum(m.transferPack)} Pack` : `${fmtBio(m.transferBio)} Bio`;
-          return `<div>• ${esc(m.fromWh)} → <b>${esc(m.toWh)}</b>: <b>${val}</b> <span style="color:#92400e;">(${esc(m.toCover)})</span></div>`;
-        }).join('');
+        recBox.innerHTML = `<div style="font-weight:800;margin-bottom:2px;">💡 Recommendation Mutation:</div>` + recs.map(m => `<div>• ${esc(m.fromWh)} → <b>${esc(m.toWh)}</b>: <b>${isPack ? `${fmtNum(m.transferPack)} Pack` : `${fmtBio(m.transferBio)} Bio`}</b> <span style="color:#92400e;">(${esc(m.toCover)})</span></div>`).join('');
       } else { recBox.style.display = 'none'; recBox.innerHTML = ''; }
     }
     window.onDsImpFromChange();
@@ -382,83 +372,6 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Dep_Stock_Summarize_PC${pc}_${unit}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
   };
 
-  // =========================================================================
-  // ANALYTICAL ASSISTANT HOLOGRAM + PNG SHARE WA
-  // =========================================================================
-  const setStockAssistantPlayEnabled = on => { const b = document.getElementById('dsAssistantPlayBtn'); if (!b) return; b.disabled = !on; b.className = on ? 'px-2.5 py-0.5 bg-gradient-to-r from-[#2B547E] to-[#0284C7] hover:opacity-95 text-white border border-sky-700 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs' : 'px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0'; };
-  function ensureStockAssistantOverlay() {
-    if (document.getElementById('dsStockHoloOverlay')) return;
-    const m = document.querySelector('#appShell main') || document.body; m?.classList.add('relative');
-    m.insertAdjacentHTML('beforeend', `<div id="dsStockHoloOverlay" style="display:none;background:radial-gradient(ellipse 80% 35% at 50% 100%,rgba(56,189,248,.25) 0%,rgba(6,14,28,.9) 100%);backdrop-filter:blur(3px);" class="absolute inset-0 z-50 flex-col justify-between p-2.5 text-slate-100 overflow-hidden">
-      <div class="bg-slate-950/90 border border-cyan-400/45 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0"><div class="flex items-center gap-2"><span class="px-2.5 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-300/60 text-cyan-200 font-extrabold text-[9.5px] uppercase">STOCK INTELLIGENCE</span><span class="text-[12.5px] font-extrabold text-white uppercase">ANALYTICAL ASSISTANT • DEP. STOCK STATUS</span><span id="dsHoloScopePill" class="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 font-semibold text-[9.5px]">Scope: ALL</span></div><div class="flex items-center gap-1.5"><button type="button" onclick="startStockVoiceNarration()" class="px-2.5 py-1 bg-gradient-to-r from-cyan-500 to-blue-600 text-white border border-cyan-300 text-[10px] font-extrabold rounded-full cursor-pointer">▶ Replay Voice</button><button type="button" onclick="stopStockVoiceNarration()" class="px-2.5 py-1 bg-rose-600/90 text-white border border-rose-400 text-[10px] font-bold rounded-full cursor-pointer">⏹ Stop</button><button type="button" id="dsShareWaImgBtn" onclick="shareStockDashboardImageToWa()" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-300/70 text-[10px] font-extrabold rounded-full flex items-center gap-1.5 cursor-pointer"><span>🖼️</span><span id="dsShareWaImgLabel">Share WA (Image)</span></button><button type="button" onclick="closeDepStockAssistantOverlay()" class="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white border border-rose-400 text-[10px] font-extrabold rounded-full cursor-pointer">✕ BACK</button></div></div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 my-1.5 shrink-0"><div class="bg-slate-950/85 border border-cyan-400/40 rounded-xl px-3 py-2"><div class="text-[9.5px] font-bold text-cyan-200 uppercase">TOTAL STOCK BIO</div><div id="dsHoloBioVal" class="text-[19px] font-extrabold text-white mt-0.5">0,00</div><div id="dsHoloBioSub" class="text-[9.5px] text-emerald-300 font-semibold">-</div></div><div class="bg-slate-950/85 border border-sky-400/40 rounded-xl px-3 py-2"><div class="text-[9.5px] font-bold text-sky-200 uppercase">TOTAL STOCK PACK</div><div id="dsHoloPackVal" class="text-[19px] font-extrabold text-sky-300 mt-0.5">0</div><div id="dsHoloSkuSub" class="text-[9.5px] text-slate-300 font-semibold">-</div></div><div class="bg-slate-950/85 border border-amber-400/40 rounded-xl px-3 py-2"><div class="text-[9.5px] font-bold text-amber-200 uppercase">REKOMENDASI MUTASI WH</div><div id="dsHoloMutCountVal" class="text-[19px] font-extrabold text-amber-300 mt-0.5">0 Rute</div><div id="dsHoloMutSub" class="text-[9.5px] text-slate-300 font-semibold truncate">-</div></div><div class="bg-slate-950/85 border border-rose-400/45 rounded-xl px-3 py-2"><div class="text-[9.5px] font-bold text-rose-300 uppercase">FOKUS SALESMAN &amp; FIFO</div><div id="dsHoloFifoCountVal" class="text-[19px] font-extrabold text-rose-400 mt-0.5">0 SKU</div><div id="dsHoloFifoSub" class="text-[9.5px] text-rose-200 font-semibold truncate">-</div></div></div>
-      <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2 min-h-0 overflow-hidden"><div class="lg:col-span-4 bg-slate-950/85 border border-cyan-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden"><div class="flex justify-between pb-1 border-b border-cyan-400/25 shrink-0"><span class="text-[10.5px] font-extrabold text-cyan-200 uppercase">1. STOCK PER WAREHOUSE</span><span class="text-[9px] text-cyan-300 font-semibold">Non-KA_WH</span></div><div id="dsHoloWhListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 text-[10.5px]"></div></div><div class="lg:col-span-4 bg-slate-950/85 border border-amber-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden"><div class="flex justify-between pb-1 border-b border-amber-400/25 shrink-0"><span class="text-[10.5px] font-extrabold text-amber-300 uppercase">2. REKOMENDASI MUTASI ANTAR WH</span><span id="dsHoloRunRateTag" class="text-[9px] font-bold text-cyan-200">L3M</span></div><div id="dsHoloMutationListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 text-[10px]"></div></div><div class="lg:col-span-4 bg-slate-950/85 border border-rose-400/40 rounded-xl p-2.5 flex flex-col min-h-0 overflow-hidden"><div class="flex justify-between pb-1 border-b border-rose-400/25 shrink-0"><span class="text-[10.5px] font-extrabold text-rose-300 uppercase">3. FOKUS SALESMAN &amp; FIFO (SLOW)</span><span class="text-[9px] font-bold text-rose-200">Aging / Weak Sell-Out</span></div><div id="dsHoloFifoListBox" class="flex-1 overflow-y-auto space-y-1.5 mt-1.5 pr-1 text-[10px]"></div></div></div>
-    </div>`);
-  }
-  function aggregateStockViewData() {
-    const rows = dsState.filteredRecords.filter(r => !isExcludedKaWarehouse(r['Wh'])), intel = dsState.intelligence || computeStockIntelligence(dsState.allAccessibleEnriched, rows);
-    const sp = dsState.multiFilters.pc, o26 = sp.has('2026') && !sp.has('2027'), o27 = sp.has('2027') && !sp.has('2026'), whMap = {}; let totBio = 0, totPack = 0, latestDate = '-';
-    rows.forEach(r => {
-      const d = formatDateDisplay(r['Stock Date']); if (d !== '-' && latestDate === '-') latestDate = d;
-      const b26 = +r['Bio PC 2026'] || 0, b27 = +r['Bio PC 2027'] || 0, p26 = +r['Stock Pack PC 2026'] || 0, p27 = +r['Stock Pack PC 2027'] || 0;
-      const rb = o26 ? b26 : (o27 ? b27 : (+r['Total Bio'] || b26 + b27)), rp = o26 ? p26 : (o27 ? p27 : (+r['Total Stock Pack'] || p26 + p27));
-      totBio += rb; totPack += rp; const w = String(r['Wh'] || '-').trim();
-      if (!whMap[w]) whMap[w] = { name:w, bio:0, pack:0, bio26:0, bio27:0, topFastBrand:r['Brand'], topFastRate:r._avgBioWd };
-      whMap[w].bio += rb; whMap[w].pack += rp; whMap[w].bio26 += b26; whMap[w].bio27 += b27;
-      if (r._avgBioWd > whMap[w].topFastRate) { whMap[w].topFastRate = r._avgBioWd; whMap[w].topFastBrand = r['Brand']; }
-    });
-    return { rows, intel, totBio, totPack, latestDate, whList:Object.values(whMap).sort((a, b) => compareWh(a.name, b.name)), pcScopeLabel:o26 ? 'PC 2026 Only (Non-KA_WH)' : (o27 ? 'PC 2027 Only (Non-KA_WH)' : 'PC 2026 & 2027 (Non-KA_WH)') };
-  }
-  function renderStockAssistantPanels() {
-    ensureStockAssistantOverlay(); const d = aggregateStockViewData(), safe = d.totBio || 1;
-    document.getElementById('dsHoloScopePill').textContent = `Scope: ${d.pcScopeLabel}`;
-    document.getElementById('dsHoloBioVal').textContent = `${fmtBio(d.totBio)} Bio`; document.getElementById('dsHoloBioSub').textContent = d.pcScopeLabel;
-    document.getElementById('dsHoloPackVal').textContent = `${fmtNum(d.totPack)} Pack`; document.getElementById('dsHoloSkuSub').textContent = `${d.rows.length} Baris SKU • ${d.whList.length} Gudang Aktif`;
-    document.getElementById('dsHoloMutCountVal').textContent = `${d.intel.mutations.length} Rute Mutasi`; document.getElementById('dsHoloMutSub').textContent = d.intel.mutations.length ? `Prioritas: ${d.intel.mutations[0].brand} (${d.intel.mutations[0].fromWh} → ${d.intel.mutations[0].toWh})` : 'Distribusi seimbang';
-    document.getElementById('dsHoloFifoCountVal').textContent = `${d.intel.slowFifoAlerts.length} Item`; document.getElementById('dsHoloFifoSub').textContent = d.intel.slowFifoAlerts.length ? `Terbesar: ${d.intel.slowFifoAlerts[0].brand} (${d.intel.slowFifoAlerts[0].wh})` : 'Semua SKU bergerak aktif';
-    document.getElementById('dsHoloRunRateTag').textContent = dsState.runRatePeriodLabel;
-    document.getElementById('dsHoloWhListBox').innerHTML = d.whList.map((w, i) => { const s = (w.bio / safe) * 100; return `<div class="bg-slate-900/85 border border-cyan-500/25 rounded-lg p-2"><div class="flex justify-between font-extrabold"><span class="text-white">#${i+1} ${w.name}</span><span class="text-amber-300">${fmtBio(w.bio)} Bio (${s.toFixed(1)}%)</span></div><div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden my-1"><div class="h-full bg-gradient-to-r from-cyan-400 to-amber-300" style="width:${Math.min(100,s).toFixed(1)}%"></div></div><div class="flex justify-between text-[9.5px] text-slate-300"><span>Pack: <b class="text-white">${fmtNum(w.pack)}</b></span><span>PC26: <b class="text-cyan-300">${w.bio26.toFixed(2)}</b> • PC27: <b class="text-amber-300">${w.bio27.toFixed(2)}</b></span></div><div class="text-[9px] text-emerald-300 mt-0.5 truncate">⚡ Fast Moving: <b>${w.topFastBrand}</b> (${w.topFastRate.toFixed(2)} Bio/WD)</div></div>`; }).join('');
-    document.getElementById('dsHoloMutationListBox').innerHTML = d.intel.mutations.length ? d.intel.mutations.map(m => `<div class="bg-slate-900/85 border border-amber-500/35 rounded-lg p-2 space-y-1"><div class="flex justify-between gap-1"><span class="font-extrabold text-white truncate">${m.brand}</span><span class="px-1.5 py-0.5 rounded-xs bg-amber-500/20 border border-amber-400/50 text-amber-200 font-extrabold text-[9px] shrink-0">Mutasi ${m.transferBio.toFixed(2)} Bio (~${fmtNum(m.transferPack)} Pk)</span></div><div class="flex justify-between text-[9.5px]"><span class="text-cyan-300 font-bold">Dari: ${m.fromWh} (${m.fromCover})</span><span class="text-rose-300 font-bold">Ke: ${m.toWh} (${m.toCover})</span></div></div>`).join('') : '<div class="text-slate-300 text-center py-6">Tidak ada kebutuhan mutasi mendesak.</div>';
-    document.getElementById('dsHoloFifoListBox').innerHTML = d.intel.slowFifoAlerts.length ? d.intel.slowFifoAlerts.map(s => `<div class="bg-slate-900/85 border border-rose-500/30 rounded-lg p-2"><div class="flex justify-between gap-1"><span class="font-extrabold text-white truncate">${s.brand}</span><span class="text-amber-300 font-extrabold shrink-0">${s.activeBio.toFixed(2)} Bio</span></div><div class="flex justify-between text-[9.5px] text-slate-300 mt-0.5"><span class="font-bold text-cyan-200">${s.wh}</span><span>Avg: ${s.avgBioWd.toFixed(2)} Bio/WD</span></div><div class="mt-1 px-1.5 py-0.5 rounded-xs ${s.isZeroSell?'bg-rose-500/25 text-rose-200 border border-rose-400/40':'bg-indigo-500/25 text-indigo-200 border border-indigo-400/40'} font-bold text-[9px]">${s.actionTag}</div></div>`).join('') : '<div class="text-emerald-300 text-center py-6">Seluruh produk bergerak sehat.</div>';
-  }
-  window.stopStockVoiceNarration = () => { try { window.speechSynthesis?.cancel(); } catch (_) {} };
-  window.startStockVoiceNarration = () => {
-    window.stopStockVoiceNarration(); const rows = dsState.filteredRecords.filter(r => !isExcludedKaWarehouse(r['Wh'])); if (!('speechSynthesis' in window) || !rows.length) return;
-    const intel = dsState.intelligence || computeStockIntelligence(dsState.allAccessibleEnriched, rows), totBio = rows.reduce((a, b) => a + b._activeBio, 0);
-    let txt = `Analisis status stok gudang menunjukkan total ketersediaan ${totBio.toFixed(2).replace('.', ',')} bio. `;
-    if (intel.mutations.length) { const m = intel.mutations[0]; txt += `Rekomendasi mutasi: ${m.brand} sebanyak ${m.transferBio.toFixed(2).replace('.', ',')} bio dari ${m.fromWh} menuju ${m.toWh}. `; }
-    if (intel.slowFifoAlerts.length) { const s = intel.slowFifoAlerts[0]; txt += `Perhatian F I F O pada ${s.brand} di ${s.wh} sebanyak ${s.activeBio.toFixed(2).replace('.', ',')} bio.`; }
-    const u = new SpeechSynthesisUtterance(txt); u.lang = 'id-ID'; u.rate = 1.1; const v = window.speechSynthesis.getVoices().find(x => /id[-_]ID/i.test(x.lang)); if (v) u.voice = v; window.speechSynthesis.speak(u);
-  };
-  window.openDepStockAssistantOverlay = () => { if (!dsState.hasQueried || !dsState.filteredRecords.length) return; renderStockAssistantPanels(); const el = document.getElementById('dsStockHoloOverlay'); if (el) { el.classList.remove('hidden'); el.style.display = 'flex'; } dsState.isAssistantOpen = true; window.startStockVoiceNarration(); };
-  window.closeDepStockAssistantOverlay = () => { window.stopStockVoiceNarration(); const el = document.getElementById('dsStockHoloOverlay'); if (el) { el.classList.add('hidden'); el.style.display = 'none'; } dsState.isAssistantOpen = false; };
-  const rr = (c, x, y, w, h, r) => { const rd = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + rd, y); c.arcTo(x + w, y, x + w, y + h, rd); c.arcTo(x + w, y + h, x, y + h, rd); c.arcTo(x, y + h, x, y, rd); c.arcTo(x, y, x + w, y, rd); c.closePath(); };
-  const fitTxt = (c, t, mw) => { let s = String(t || ''); if (c.measureText(s).width <= mw) return s; while (s.length > 3 && c.measureText(s + '…').width > mw) s = s.slice(0, -1); return s + '…'; };
-  async function renderStockDashboardToPngBlob() {
-    const d = aggregateStockViewData(), W = 1600, H = 900, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
-    const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#071122'); bg.addColorStop(1, '#0b1c36'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
-    rr(c, 24, 20, W - 48, 56, 14); c.fillStyle = 'rgba(2,6,23,.92)'; c.fill(); c.strokeStyle = 'rgba(34,211,238,.45)'; c.stroke();
-    c.fillStyle = '#a5f3fc'; c.font = '800 12px "Segoe UI",Arial'; c.fillText('STOCK INTELLIGENCE', 52, 52); c.fillStyle = '#fff'; c.font = '800 19px "Segoe UI",Arial'; c.fillText('ANALYTICAL ASSISTANT • DEP. STOCK STATUS', 240, 55);
-    c.fillStyle = '#7dd3fc'; c.font = '700 13px "Segoe UI",Arial'; c.textAlign = 'right'; c.fillText(`Stock Date: ${d.latestDate} • ${dsState.runRatePeriodLabel}`, W - 44, 53); c.textAlign = 'left';
-    const kW = (W - 96) / 4;
-    [['TOTAL STOCK BIO',`${fmtBio(d.totBio)} Bio`,d.pcScopeLabel,'rgba(34,211,238,.45)','#a5f3fc','#fff'],['TOTAL STOCK PACK',`${fmtNum(d.totPack)} Pack`,`${d.rows.length} SKU • ${d.whList.length} WH`,'rgba(56,189,248,.45)','#bae6fd','#7dd3fc'],['REKOMENDASI MUTASI WH',`${d.intel.mutations.length} Rute`,d.intel.mutations[0]?`${d.intel.mutations[0].brand} (${d.intel.mutations[0].fromWh} → ${d.intel.mutations[0].toWh})`:'Seimbang','rgba(251,191,36,.45)','#fde68a','#fcd34d'],['FOKUS SALESMAN & FIFO',`${d.intel.slowFifoAlerts.length} Item`,d.intel.slowFifoAlerts[0]?`${d.intel.slowFifoAlerts[0].brand} (${d.intel.slowFifoAlerts[0].wh})`:'Semua aktif','rgba(251,113,133,.5)','#fda4af','#fb7185']].forEach((k, i) => {
-      const x = 24 + i * (kW + 16); rr(c, x, 92, kW, 104, 14); c.fillStyle = 'rgba(2,6,23,.86)'; c.fill(); c.strokeStyle = k[3]; c.stroke();
-      c.fillStyle = k[4]; c.font = '700 12px "Segoe UI",Arial'; c.fillText(k[0], x + 18, 120); c.fillStyle = k[5]; c.font = '800 28px "Segoe UI",Arial'; c.fillText(k[1], x + 18, 156); c.fillStyle = '#cbd5e1'; c.font = '600 12px "Segoe UI",Arial'; c.fillText(fitTxt(c, k[2], kW - 36), x + 18, 180);
-    });
-    return new Promise(res => cv.toBlob(res, 'image/png'));
-  }
-  window.shareStockDashboardImageToWa = async () => {
-    if (!dsState.filteredRecords.length) return;
-    const b = document.getElementById('dsShareWaImgBtn'), l = document.getElementById('dsShareWaImgLabel'); if (b) b.disabled = true; if (l) l.textContent = 'Rendering PNG...';
-    try {
-      const blob = await renderStockDashboardToPngBlob(); if (!blob) return;
-      const fn = `Dep_Stock_Intelligence_${new Date().toISOString().slice(0,10)}.png`, file = new File([blob], fn, { type:'image/png' }), cap = 'Analytical Assistant • Dep. Stock Status (Non-KA_WH)';
-      if (navigator.canShare?.({ files:[file] })) { try { await navigator.share({ files:[file], title:'Dep. Stock Status', text:cap }); return; } catch (e) { if (e?.name === 'AbortError') return; } }
-      try { if (navigator.clipboard && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'image/png':blob })]); } catch (_) {}
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); window.open(`https://wa.me/?text=${encodeURIComponent(cap)}`, '_blank', 'noopener,noreferrer');
-    } finally { if (b) b.disabled = false; if (l) l.textContent = 'Share WA (Image)'; }
-  };
-
   function injectDepStockSection() {
     if (document.getElementById('tab-depstock')) return;
     const mainEl = document.querySelector('#appShell main') || document.body, sec = document.createElement('section');
@@ -466,8 +379,7 @@
     sec.innerHTML = `
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0"><span class="text-[11px] font-extrabold text-[#2B547E]">📦 Dep. Stock Status</span><div class="flex items-center gap-1.5"><button type="button" id="dsInquiryBtn" onclick="runDepStockInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><span id="dsInquiryLabel">Refresh</span></button><button type="button" onclick="openDepStockSummarizeModal()" class="px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs"><span>Σ</span><span>Summarize</span></button><button type="button" onclick="exportDepStockCsv()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Excel</button><button type="button" onclick="resetDepStockViewState();switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button></div></div>
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-x-2 gap-y-1 text-[10px] shrink-0">${buildMultiSelectHtml('wh','Wh',true)}${buildMultiSelectHtml('brand','Brand',false)}${buildMultiSelectHtml('pc','Pita Cukai',true)}${buildMultiSelectHtml('mutation','Mut. Plan',true)}${buildMultiSelectHtml('prodStatus','Prod. St',false)}${buildMultiSelectHtml('brandStatus','Brand St',false)}${buildMultiSelectHtml('brandFocus','Focus',false)}</div>
-      <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1 flex items-center justify-between gap-2 text-[10.5px] shrink-0"><div class="flex items-center gap-2 min-w-0"><button type="button" id="dsAssistantPlayBtn" disabled onclick="openDepStockAssistantOverlay()" class="px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0"><span>▼</span><span>PLAY</span></button><span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">ANALYTICAL ASSISTANT (MUTASI ANTAR WH, STOCK COVER &amp; FIFO • NON-KA_WH)</span></div><div id="dsSummaryPill" class="px-2.5 py-0.5 bg-slate-50 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-700 shrink-0">Stock Date: - • Total Pack: 0 • Total Bio: 0,00</div></div>
-      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0"><div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span><span>Dep. Stock Status</span><span id="dsShowingLabel" class="ml-1 font-semibold text-slate-600">(0 rows loaded)</span><span id="dsRunRateBasisInfo" class="ml-2 text-[9.5px] font-semibold text-blue-700 hidden xl:inline">※ Basis Avg/WD: L3M Sales Detail (R2)</span></div></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0"><div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span><span>Dep. Stock Status</span><span id="dsShowingLabel" class="ml-1 font-semibold text-slate-600">(0 rows loaded)</span><span id="dsRunRateBasisInfo" class="ml-2 text-[9.5px] font-semibold text-blue-700 hidden xl:inline">※ Basis Avg/WD: L3M Sales Detail (R2)</span></div><div id="dsSummaryPill" class="px-2.5 py-0.5 bg-white border border-slate-300 rounded-xs font-mono font-bold text-[10px] text-slate-700 shrink-0">Stock Date: - • Total Pack: 0 • Total Bio: 0,00</div></div>
       <div style="position:relative;flex:1;min-height:220px;" class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs"><div id="dsLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span class="text-[11px] font-extrabold text-[#2B547E]">Memuat Dep. Stock Status, Product Detail &amp; L3M (R2)...</span></div><div id="dsTableScrollWrap" onscroll="onDsVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto"><table class="w-full table-fixed border-collapse text-[10px]"><thead id="dsTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="dsTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div></div>`;
     mainEl.appendChild(sec); renderDepStockTableHeader();
   }
@@ -562,16 +474,16 @@
       await Promise.all([loadProductMetaFromServer(true), loadDepStockData(true), loadLatestSalesRunRateMap(true), loadMutationPlansFromCloudflare()]);
       dsState.hasQueried = true; applyAllFiltersAndRefreshView();
       const be = document.getElementById('dsRunRateBasisInfo'); if (be) be.textContent = `※ Basis Avg/WD: ${dsState.runRatePeriodLabel} • Sumber: Google Sheet + Product Detail + Cloudflare`;
-      setStockAssistantPlayEnabled(dsState.filteredRecords.length > 0); renderDepStockTableHeader();
+      renderDepStockTableHeader();
       const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0;
       renderVirtualTableWindow(true); updateSummaryBadge();
     } catch (err) { typeof showToast === 'function' && showToast('Gagal memuat Dep. Stock Status: ' + err.message, 'error'); }
     finally { if (ov) { ov.classList.add('hidden'); ov.style.display = 'none'; } if (btn) btn.disabled = false; if (lbl) lbl.textContent = 'Refresh'; }
   };
   window.resetDepStockViewState = () => {
-    window.closeDepStockAssistantOverlay(); window.closeDepStockSummarizeModal();
+    window.closeDepStockSummarizeModal();
     dsState.allAccessibleEnriched = []; dsState.filteredRecords = []; dsState.intelligence = null; dsState.hasQueried = false; dsState.lastVRange = { start:-1, end:-1, total:-1 };
-    setStockAssistantPlayEnabled(false); Object.keys(dsState.multiFilters).forEach(k => { dsState.multiFilters[k].clear(); updateDsMultiLabel(k); });
+    Object.keys(dsState.multiFilters).forEach(k => { dsState.multiFilters[k].clear(); updateDsMultiLabel(k); });
     applyRoleWarehouseLockUi(); renderDepStockTableHeader(); renderVirtualTableWindow(true); updateSummaryBadge();
   };
   window.exportDepStockCsv = () => {

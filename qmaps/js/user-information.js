@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: USER INFORMATION (CV + VOL L3M + OPLAN COVERAGE + REPORT MNT.)
+// QMAPS MODULE: USER INFORMATION (CV + VOL & CM L3M + OPLAN + REPORT MNT.)
 // File: qmaps/js/user-information.js
 // =========================================================================
 (function () {
@@ -13,11 +13,11 @@
     #tab-profile{background:linear-gradient(155deg,#081529 0%,#0f2342 52%,#071120 100%);color:#e2e8f0}
     @keyframes uiArcSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
     .ui-layout{display:grid;grid-template-columns:1fr;gap:10px;width:100%;flex:1;min-height:0}
-    @media (min-width:1024px){.ui-layout{grid-template-columns:248px 1fr 264px;grid-template-rows:auto 1fr;align-items:stretch}.ui-cv-col{grid-row:1/3}.ui-perf-slot{grid-column:2/4}}
+    @media (min-width:1024px){.ui-layout{grid-template-columns:244px 1fr 260px;grid-template-rows:auto 1fr;align-items:stretch}.ui-cv-col{grid-row:1/3}.ui-perf-slot{grid-column:2/4}}
     .ui-cv-col{position:relative;display:flex;flex-direction:column;min-height:0}
     .ui-cv-outer{position:relative;width:100%;flex:1;min-height:0;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2244 0%,#163a70 58%,#0c1d38 100%);border-radius:12px 12px 34px 34px;border:1px solid rgba(96,165,250,.28);box-shadow:0 12px 28px rgba(2,6,23,.45),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden;padding-bottom:10px}
     .ui-cv-inner{position:relative;z-index:2;width:100%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:12px 14px;background:linear-gradient(180deg,#0b1d3a 0%,#112a52 78%,#0e2446 100%);border-radius:12px 12px 30px 30px;border-bottom:1px solid rgba(125,211,252,.22);box-shadow:0 8px 18px rgba(2,6,23,.38)}
-    .ui-cv-ring{position:relative;width:96px;height:96px;border-radius:9999px;padding:3px;background:linear-gradient(145deg,#38bdf8 0%,#2563eb 55%,#1e3a8a 100%);box-shadow:0 0 16px rgba(56,189,248,.22),0 6px 14px rgba(2,6,23,.5);display:flex;align-items:center;justify-content:center;margin-bottom:6px;transition:all .25s ease}
+    .ui-cv-ring{position:relative;width:94px;height:94px;border-radius:9999px;padding:3px;background:linear-gradient(145deg,#38bdf8 0%,#2563eb 55%,#1e3a8a 100%);box-shadow:0 0 16px rgba(56,189,248,.22),0 6px 14px rgba(2,6,23,.5);display:flex;align-items:center;justify-content:center;margin-bottom:6px}
     #profileAvatarWrapper{width:100%!important;height:100%!important;border-radius:9999px!important;background:radial-gradient(circle at 50% 35%,#163054 0%,#09162b 100%)!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;overflow:hidden!important}
     #profileAvatarWrapper img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:bottom center!important;-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%)}
     .ui-cv-div{display:flex;align-items:center;gap:8px;width:84%;margin:6px 0 4px;font-size:8px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#93c5fd}
@@ -25,8 +25,7 @@
     .ui-cv-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:90%;padding-top:8px}
     .ui-cv-access{position:relative;z-index:2;padding:4px 14px;display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;text-align:center}
     .ui-cv-contact-item{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%}
-    .ui-ico-btn{width:30px;height:30px;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;transition:transform .15s}
-    .ui-ico-btn:hover{transform:scale(1.08)}
+    .ui-ico-btn{width:30px;height:30px;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none}
     .ui-ico-wa{background:rgba(16,185,129,.18);border:1px solid rgba(52,211,153,.5);color:#34d399}
     .ui-ico-mail{background:rgba(56,189,248,.16);border:1px solid rgba(125,211,252,.48);color:#7dd3fc}
     .ui-cv-val{width:100%;text-align:center;font-size:9.5px;font-weight:700;color:#e0f2fe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -37,10 +36,10 @@
     .ui-arch-box{margin-top:auto;padding:6px 12px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;position:relative;z-index:2;flex-shrink:0}
     .ui-cube-wrap{position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:36px}
     .ui-cube-wrap::before{content:'';position:absolute;inset:-4px;border-radius:9999px;background:conic-gradient(from 0deg,transparent 0 18%,rgba(56,189,248,.92) 24%,transparent 31% 66%,rgba(125,211,252,.98) 73%,transparent 81%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));animation:uiArcSpin 2.3s linear infinite;pointer-events:none}
-    .ui-cube-logo{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(2,6,23,.6))}
-    .ui-cv-note{font-size:8px;font-weight:700;color:#bae6fd;opacity:.88;text-align:center;line-height:1.2}
-    #tab-profile.is-fs .ui-cv-ring{width:120px;height:120px}
-    #tab-profile.is-fs .ui-cube-wrap{width:70px;height:70px}
+    .ui-cube-logo{width:100%;height:100%;object-fit:contain}
+    .ui-cv-note{font-size:8px;font-weight:700;color:#bae6fd;opacity:.88;text-align:center}
+    #tab-profile.is-fs .ui-cv-ring{width:118px;height:118px}
+    #tab-profile.is-fs .ui-cube-wrap{width:68px;height:68px}
     .ui-card{position:relative;background:linear-gradient(165deg,rgba(15,35,68,.92) 0%,rgba(9,22,44,.95) 100%);border:1px solid rgba(96,165,250,.26);border-radius:10px;box-shadow:0 10px 26px rgba(2,6,23,.4),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden}
     .ui-head{padding:6px 11px;background:linear-gradient(90deg,rgba(12,34,68,.95),rgba(23,61,116,.85));border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0;flex-wrap:wrap}
     .ui-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:9px}
@@ -51,8 +50,8 @@
     .ui-sum-bar{background:linear-gradient(90deg,rgba(14,116,144,.22),rgba(30,58,138,.28));border:1px solid rgba(56,189,248,.34);border-radius:7px;padding:6px 9px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
     .ui-btn-p{background:linear-gradient(180deg,#0284c7 0%,#0369a1 100%);border:1px solid rgba(125,211,252,.5);color:#fff;font-size:9.5px;font-weight:700;padding:5px 10px;border-radius:9999px;cursor:pointer}
     .ui-btn-o{background:rgba(225,29,72,.14);border:1px solid rgba(251,113,133,.48);color:#fda4af;font-size:9.5px;font-weight:700;padding:5px 10px;border-radius:9999px;cursor:pointer}
-    .ui-map-box{display:flex;flex-direction:column;min-height:224px;height:100%}
-    .ui-map-stage{position:relative;flex:1;min-height:186px;width:100%}
+    .ui-map-box{display:flex;flex-direction:column;min-height:220px;height:100%}
+    .ui-map-stage{position:relative;flex:1;min-height:184px;width:100%}
     #profLocalLeafletMap{position:absolute;inset:0;background:#091220!important;z-index:1}
     #profLocalLeafletMap .leaflet-tile-pane{filter:invert(100%) hue-rotate(180deg) brightness(86%) contrast(94%) saturate(72%)}
     #profLocalLeafletMap .leaflet-control-zoom{border:1px solid rgba(148,163,184,.3)!important;border-radius:7px!important;overflow:hidden;margin:8px!important}
@@ -62,20 +61,21 @@
     .ui-user-pin-icon{background:transparent!important;border:none!important}
     .ui-user-pin{position:relative;width:44px;height:52px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.55))}
     .ui-user-pin-img{position:absolute;top:5px;left:6px;width:32px;height:32px;border-radius:9999px;object-fit:cover;background:#0f2544;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#bae6fd;font-size:11px;font-weight:800;overflow:hidden}
-    .ui-perf-slot{display:flex;flex-direction:column;min-height:248px}
+    .ui-perf-slot{display:flex;flex-direction:column;min-height:256px}
     .ui-kpi-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
     @media (min-width:768px){.ui-kpi-row{grid-template-columns:repeat(6,minmax(0,1fr))}}
-    .ui-kpi{background:rgba(7,18,36,.72);border:1px solid rgba(96,165,250,.22);border-radius:8px;padding:7px 9px;display:flex;flex-direction:column;gap:2px}
+    .ui-kpi{background:rgba(7,18,36,.74);border:1px solid rgba(96,165,250,.22);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:1.5px}
     .ui-kpi-bar{height:4px;border-radius:9999px;background:rgba(148,163,184,.2);overflow:hidden;margin-top:3px}
     .ui-kpi-fill{height:100%;border-radius:9999px}
     .ui-charts-grid{display:grid;grid-template-columns:1fr;gap:8px;flex:1;min-height:0}
-    @media (min-width:960px){.ui-charts-grid{grid-template-columns:1.1fr 0.95fr 1.3fr}}
-    .ui-panel{background:rgba(7,18,36,.62);border:1px solid rgba(148,163,184,.18);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;min-width:0}
-    .ui-ptitle{font-size:8.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:4px}
+    @media (min-width:960px){.ui-charts-grid{grid-template-columns:1.15fr 1fr 1.25fr}}
+    .ui-panel{background:rgba(7,18,36,.64);border:1px solid rgba(148,163,184,.18);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;min-width:0}
+    .ui-ptitle{font-size:8.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc;margin-bottom:5px;display:flex;align-items:center;justify-content:space-between;gap:4px}
     .ui-mtx{width:100%;border-collapse:collapse;font-size:9px}
-    .ui-mtx th{text-align:left;color:#93c5fd;font-size:7.5px;text-transform:uppercase;letter-spacing:.05em;padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.22);white-space:nowrap}
-    .ui-mtx td{padding:4.5px 4px;border-bottom:1px solid rgba(148,163,184,.12);color:#e2e8f0;white-space:nowrap}
+    .ui-mtx th{text-align:left;color:#93c5fd;font-size:7.5px;text-transform:uppercase;letter-spacing:.05em;padding:3px 3px;border-bottom:1px solid rgba(148,163,184,.22);white-space:nowrap}
+    .ui-mtx td{padding:4px 3px;border-bottom:1px solid rgba(148,163,184,.12);color:#e2e8f0;white-space:nowrap}
     .ui-dot{width:7px;height:7px;border-radius:9999px;display:inline-block}
+    .ui-bar-bg{flex:1;height:6px;border-radius:9999px;background:rgba(148,163,184,.18);overflow:hidden}
   `;
 
   function injectStyle() {
@@ -134,7 +134,7 @@
           ${tile('Employee No.', 'profNik', 'text-amber-300')}${tile('User / Region', 'profRegion')}${tile('Unit', 'profUnit')}${tile('AMO', 'profAmo')}
           ${tile('Warehouse', 'profWh')}${tile('Phone Number', 'profPhone')}${tile('Login Date', 'profLoginDate', 'text-emerald-300')}${tile('GPS Coordinate', 'profLoginLocation', 'text-[9.5px] text-sky-200')}
           <div class="col-span-2 md:col-span-4 ui-sum-bar">
-            <div class="min-w-0 flex-1"><div class="ui-lbl" style="margin-bottom:1px">Executive Summary (MTD • Volume vs L3M &amp; OPlan Coverage)</div><div id="profPerfSummaryText" class="text-[9.5px] font-semibold text-sky-100 leading-snug">Memuat ringkasan performa...</div></div>
+            <div class="min-w-0 flex-1"><div class="ui-lbl" style="margin-bottom:1px">Executive Summary (MTD • Volume &amp; CM vs L3M + OPlan Coverage)</div><div id="profPerfSummaryText" class="text-[9.5px] font-semibold text-sky-100 leading-snug">Memuat ringkasan performa...</div></div>
             <span id="profPerfGradeBadge" class="shrink-0 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold border border-sky-400/40 bg-slate-950/60 text-sky-200">-</span>
           </div>
         </div>
@@ -147,7 +147,7 @@
 
       <div id="userMonthlyPerformanceSlot" class="ui-card ui-perf-slot">
         <div class="ui-head">
-          <span class="text-[10.5px] font-extrabold text-sky-100 flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 inline-flex items-center justify-center text-[9px]">▸</span>Performance Overview — MTD (Volume vs L3M)</span>
+          <span class="text-[10.5px] font-extrabold text-sky-100 flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 inline-flex items-center justify-center text-[9px]">▸</span>Performance Overview — Volume &amp; CM (MTD vs L3M)</span>
           <div class="flex items-center gap-1.5 flex-wrap">
             <span id="profPerfScopeBadge" class="text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-indigo-400/40 bg-indigo-500/20 text-indigo-200">SCOPE: -</span>
             <span id="profPerfPeriodBadge" class="text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/15 text-sky-200">-</span>
@@ -170,7 +170,10 @@
       const d = new Date(Date.UTC(y, m - i, 1));
       list.push({ ym: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`, lbl: i === 0 ? 'MTD' : d.toLocaleString('id-ID', { month: 'short', timeZone: 'UTC' }).toUpperCase(), full: d.toLocaleString('id-ID', { month: 'short', year: 'numeric', timeZone: 'UTC' }).toUpperCase() });
     }
-    return { cur: list[3], l3m: list.slice(0, 3), all: list };
+    const day = now.getUTCDate(), daysInM = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    let wdTotal = 0, wdElapsed = 0;
+    for (let i = 1; i <= daysInM; i++) { const dow = new Date(Date.UTC(y, m, i)).getUTCDay(); if (dow !== 0) { wdTotal++; if (i <= day) wdElapsed++; } }
+    return { cur: list[3], l3m: list.slice(0, 3), all: list, wdElapsed: Math.max(1, wdElapsed), wdTotal: Math.max(1, wdTotal) };
   }
 
   async function resolveOrgScope(u) {
@@ -197,7 +200,7 @@
     let sum = 0;
     if (scope.isAllAmo) {
       const regHits = entries.filter(([k]) => !/^(TOTAL|ALL|GLOBAL)/.test(k));
-      sum = regHits.reduce((s, [, v]) => s + v, 0) || (Number(targetsObj?.TOTAL || targetsObj?.ALL || 0));
+      sum = regHits.reduce((s, [, v]) => s + v, 0) || Number(targetsObj?.TOTAL || targetsObj?.ALL || 0);
     } else {
       sum = scopeKeys.reduce((s, sk) => s + (Number(targetsObj?.[sk]) || 0), 0);
       if (!sum) sum = entries.filter(([k]) => scopeKeys.some(sk => k.includes(sk))).reduce((s, [, v]) => s + v, 0);
@@ -210,10 +213,7 @@
     if (!Array.isArray(raw) || !raw.length) return null;
     let cm = 0, ec = 0;
     const inScope = (r) => scope.isAllAmo || !scope.regionSet.size || scope.regionSet.has(norm(r.Region || r.region || r.REGION));
-    raw.filter(inScope).forEach(r => {
-      cm += Number(r.Callmade ?? r.callmade ?? r.CM ?? r.cm ?? 0) || 0;
-      ec += Number(r['Effective Call'] ?? r.EC ?? r.ec ?? 0) || 0;
-    });
+    raw.filter(inScope).forEach(r => { cm += Number(r.Callmade ?? r.callmade ?? r.CM ?? r.cm ?? 0) || 0; ec += Number(r['Effective Call'] ?? r.EC ?? r.ec ?? 0) || 0; });
     return (cm > 0 || ec > 0) ? { cm, ec } : null;
   }
 
@@ -226,27 +226,45 @@
     return roSet.size > 0 ? roSet.size : null;
   }
 
+  async function fetchAllSalesRows(monthsCsv, scope) {
+    const mem = window.salesDetailData || window.__SALES_DETAIL_DATA__ || window.state?.salesDetailRows;
+    if (Array.isArray(mem) && mem.length > 0) return mem;
+    const out = [], limit = 10000; let offset = 0, hasMore = true, loops = 0;
+    while (hasMore && loops < 12) {
+      const q = new URLSearchParams({ months: monthsCsv, limit: String(limit), offset: String(offset), include_total: loops === 0 ? '1' : '0' });
+      if (scope.whFilter) q.set('ws_name', scope.whFilter);
+      else if (!scope.isAllAmo && scope.regionSet.size === 1) q.set('region', [...scope.regionSet][0]);
+      const res = await fetch(`/api/sales_detail?${q.toString()}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+      const rows = Array.isArray(res?.rows) ? res.rows : [];
+      if (!rows.length) break;
+      out.push(...rows);
+      hasMore = Boolean(res?.hasMore && rows.length === limit);
+      offset += rows.length; loops++;
+    }
+    return out;
+  }
+
   function buildBarChartSvg(barsData, l3mAvg) {
     const maxV = Math.max(...barsData.map(w => w.val), l3mAvg, 1) * 1.18;
-    const W = 280, H = 114, pL = 30, pB = 18, pT = 10, bw = 36, gap = 18, yOf = (v) => pT + (H - pT - pB) * (1 - v / maxV), ly = yOf(l3mAvg);
+    const W = 280, H = 108, pL = 30, pB = 18, pT = 10, bw = 38, gap = 18, yOf = (v) => pT + (H - pT - pB) * (1 - v / maxV), ly = yOf(l3mAvg);
     const bars = barsData.map((w, i) => {
       const x = pL + 10 + i * (bw + gap), y = yOf(w.val), h = Math.max(2, H - pB - y), col = w.isCur ? '#38bdf8' : '#1e40af';
       return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${col}" opacity="${w.isCur ? '.96' : '.78'}"/>
         <text x="${x + bw / 2}" y="${Math.max(9, y - 3)}" text-anchor="middle" fill="${w.isCur ? '#e0f2fe' : '#93c5fd'}" font-size="8" font-weight="700">${fmtN(w.val, 1)}</text>
         <text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle" fill="${w.isCur ? '#38bdf8' : '#94a3b8'}" font-size="8" font-weight="800">${w.lbl}</text>`;
     }).join('');
-    return `<svg viewBox="0 0 ${W} ${H}" class="w-full h-[114px]">
+    return `<svg viewBox="0 0 ${W} ${H}" class="w-full h-[108px]">
       <line x1="${pL}" y1="${H - pB}" x2="${W - 6}" y2="${H - pB}" stroke="rgba(148,163,184,.28)" stroke-width="1"/>
       <line x1="${pL}" y1="${ly}" x2="${W - 6}" y2="${ly}" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="4 3"/>
       <text x="${pL - 3}" y="${ly + 3}" text-anchor="end" fill="#fbbf24" font-size="6.8" font-weight="800">L3M</text>${bars}</svg>`;
   }
 
   function buildDonutSvg(parts, centerTop, centerBot) {
-    const tot = parts.reduce((s, p) => s + p.val, 0) || 1, R = 34, C = 2 * Math.PI * R; let off = 0;
-    const arcs = parts.map(p => { const d = (p.val / tot) * C, el = `<circle cx="46" cy="46" r="${R}" fill="none" stroke="${p.col}" stroke-width="11" stroke-dasharray="${d.toFixed(2)} ${(C - d).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 46 46)"/>`; off += d; return el; }).join('');
-    return `<svg viewBox="0 0 92 92" class="w-[86px] h-[86px] shrink-0">${arcs}<circle cx="46" cy="46" r="25" fill="#071224"/>
-      <text x="46" y="44" text-anchor="middle" fill="#f8fafc" font-size="10.5" font-weight="800">${centerTop}</text>
-      <text x="46" y="55" text-anchor="middle" fill="#7dd3fc" font-size="6.8" font-weight="700">${centerBot}</text></svg>`;
+    const tot = parts.reduce((s, p) => s + p.val, 0) || 1, R = 33, C = 2 * Math.PI * R; let off = 0;
+    const arcs = parts.map(p => { const d = (p.val / tot) * C, el = `<circle cx="45" cy="45" r="${R}" fill="none" stroke="${p.col}" stroke-width="11" stroke-dasharray="${d.toFixed(2)} ${(C - d).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 45 45)"/>`; off += d; return el; }).join('');
+    return `<svg viewBox="0 0 90 90" class="w-[82px] h-[82px] shrink-0">${arcs}<circle cx="45" cy="45" r="24" fill="#071224"/>
+      <text x="45" y="43" text-anchor="middle" fill="#f8fafc" font-size="9.5" font-weight="800">${centerTop}</text>
+      <text x="45" y="54" text-anchor="middle" fill="#7dd3fc" font-size="6.5" font-weight="700">${centerBot}</text></svg>`;
   }
 
   function renderPerfDashboard(m, win, scopeLabel, sourceLabel) {
@@ -255,98 +273,120 @@
     const sumEl = document.getElementById('profPerfSummaryText'), grdEl = document.getElementById('profPerfGradeBadge');
     if (!body) return;
     if (sBadge) sBadge.textContent = scopeLabel;
-    if (pBadge) pBadge.textContent = `${win.cur.full} • VOL vs L3M`;
+    if (pBadge) pBadge.textContent = `${win.cur.full} • WD ${win.wdElapsed}/${win.wdTotal}`;
     if (badge) { badge.textContent = sourceLabel; badge.className = sourceLabel.startsWith('LIVE') ? 'text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 text-emerald-300' : 'text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-amber-400/35 bg-amber-500/15 text-amber-200'; }
 
-    const gVol = calcGr(m.vol, m.l3mVol), ecRate = calcPct(m.ec, m.cm), distPct = calcPct(m.distRo, m.totalRo), oplCovPct = calcPct(m.totalRo, m.oplanRo);
-    if (sumEl) sumEl.textContent = `[${scopeLabel}] Vol ${fmtN(m.vol, 2)} BIO (${gVol >= 0 ? '+' : ''}${gVol}% vs L3M ${fmtN(m.l3mVol, 2)}) • OPlan Cov ${fmtN(m.totalRo)}/${fmtN(m.oplanRo)} RO (${oplCovPct}%) • CM ${fmtN(m.cm)} • EC ${fmtN(m.ec)} (${ecRate}%) • DS ${fmtN(m.ds, 2)} BIO • Dist ${fmtN(m.distRo)} RO (${distPct}%).`;
+    const gVol = calcGr(m.vol, m.l3mVol), gCm = calcGr(m.cm, m.l3mCm);
+    const estClose = (m.vol / win.wdElapsed) * win.wdTotal, avgWd = m.vol / win.wdElapsed;
+    const ecRate = calcPct(m.ec, m.cm), distPct = calcPct(m.distRo, m.totalRo), oplCovPct = calcPct(m.totalRo, m.oplanRo);
+    const totFac = Math.max(m.tspmVol + m.prtVol, 0.01), tspmPct = Math.round((m.tspmVol / totFac) * 100);
+    const totCh = Math.max(m.wsVol + m.nonWsVol, 0.01), wsPct = Math.round((m.wsVol / totCh) * 100);
+
+    if (sumEl) sumEl.textContent = `[${scopeLabel}] Vol ${fmtN(m.vol, 2)} BIO (${gVol >= 0 ? '+' : ''}${gVol}% vs L3M ${fmtN(m.l3mVol, 2)}) • Est. Close ${fmtN(estClose, 2)} BIO • CM ${fmtN(m.cm)} (${gCm >= 0 ? '+' : ''}${gCm}% vs L3M ${fmtN(m.l3mCm)}) • EC ${fmtN(m.ec)} (${ecRate}%) • DS ${fmtN(m.ds, 2)} • OPlan ${fmtN(m.totalRo)}/${fmtN(m.oplanRo)} RO • Dist ${fmtN(m.distRo)} RO (${distPct}%).`;
     if (grdEl) { const c = grCol(gVol); grdEl.textContent = `VOL ${gVol >= 0 ? '+' : ''}${gVol}% L3M`; grdEl.style.color = c; grdEl.style.borderColor = c; grdEl.style.background = 'rgba(7,18,36,.75)'; }
 
     const kpi = (lbl, val, sub, rightHtml, barPct, color) => `<div class="ui-kpi">
-      <div class="flex items-center justify-between gap-1"><span class="ui-lbl" style="margin:0">${lbl}</span><span class="text-[8px] font-extrabold shrink-0">${rightHtml}</span></div>
-      <div class="text-[12px] font-extrabold text-white leading-tight">${val}</div>
-      <div class="text-[8px] text-slate-400 truncate">${sub}</div>
+      <div class="flex items-center justify-between gap-1"><span class="ui-lbl" style="margin:0">${lbl}</span><span class="text-[7.5px] font-extrabold shrink-0">${rightHtml}</span></div>
+      <div class="text-[11.5px] font-extrabold text-white leading-tight truncate">${val}</div>
+      <div class="text-[7.5px] text-slate-400 truncate">${sub}</div>
       <div class="ui-kpi-bar"><div class="ui-kpi-fill" style="width:${Math.min(100, Math.max(4, barPct))}%;background:${color}"></div></div></div>`;
+
+    const famRows = (m.topFams || []).slice(0, 4).map(([f, v]) => {
+      const fp = Math.round((v / Math.max(m.vol, 0.01)) * 100);
+      return `<div class="flex items-center gap-1.5 text-[8px]"><span class="w-12 font-bold text-slate-200 truncate">${f}</span><div class="ui-bar-bg"><div class="h-full rounded-full" style="width:${Math.min(100, fp)}%;background:#38bdf8"></div></div><span class="w-16 text-right font-mono text-sky-200">${fmtN(v, 1)} (${fp}%)</span></div>`;
+    }).join('');
 
     const matrixRows = [
       ['Volume (BIO)', fmtN(m.vol, 2), `L3M ${fmtN(m.l3mVol, 2)}`, grTag(gVol), grCol(gVol), 'Sales Detail'],
-      ['OPlan Coverage', `${fmtN(m.oplanRo)} RO`, `RO ${fmtN(m.totalRo)}`, `<span style="color:${pctCol(oplCovPct)}">${oplCovPct}%</span>`, pctCol(oplCovPct), 'Op. Plan'],
-      ['Callmade (CM)', fmtN(m.cm), 'MTD Only', '<span class="text-sky-300">MTD</span>', '#38bdf8', 'CM EC Rep.'],
+      ['Est. Closing', fmtN(estClose, 2), `${win.wdElapsed}/${win.wdTotal} WD`, `<span class="text-cyan-300">${fmtN(avgWd, 1)}/d</span>`, '#22d3ee', 'Sales Detail'],
+      ['OPlan Cov.', `${fmtN(m.oplanRo)} RO`, `Reg ${fmtN(m.totalRo)}`, `<span style="color:${pctCol(oplCovPct)}">${oplCovPct}%</span>`, pctCol(oplCovPct), 'Op. Plan'],
+      ['Callmade (CM)', fmtN(m.cm), `L3M ${fmtN(m.l3mCm)}`, grTag(gCm), grCol(gCm), 'CM EC Rep.'],
       ['Eff. Call (EC)', fmtN(m.ec), `CR ${ecRate}%`, `<span style="color:${pctCol(ecRate)}">${ecRate}%</span>`, pctCol(ecRate), 'CM EC Rep.'],
       ['Dropsize', `${fmtN(m.ds, 2)} BIO`, 'MTD Only', '<span class="text-sky-300">MTD</span>', '#38bdf8', 'CM EC Rep.'],
-      ['Distribution', `${fmtN(m.distRo)} RO`, `of ${fmtN(m.totalRo)} RO`, `<span style="color:${pctCol(distPct)}">${distPct}%</span>`, pctCol(distPct), 'Dist. Detail']
-    ].map(([k, mtd, ref, ind, col, src]) => `<tr><td class="font-bold text-slate-200">${k}</td><td class="text-right font-bold text-white">${mtd}</td><td class="text-right text-slate-400">${ref}</td><td class="text-right font-extrabold">${ind}</td><td class="text-slate-400 text-[8px]">${src}</td><td class="text-center"><span class="ui-dot" style="background:${col}"></span></td></tr>`).join('');
-
-    const chParts = [{ lbl: 'WS', val: m.wsVol, col: '#38bdf8' }, { lbl: 'NON', val: m.nonWsVol, col: '#f59e0b' }], totCh = Math.max(m.wsVol + m.nonWsVol, 0.01);
-    const ecParts = [{ lbl: 'EC', val: m.ec, col: '#34d399' }, { lbl: 'NO', val: Math.max(0, m.cm - m.ec), col: '#334155' }];
+      ['Distribution', `${fmtN(m.distRo)} RO`, `of ${fmtN(m.totalRo)}`, `<span style="color:${pctCol(distPct)}">${distPct}%</span>`, pctCol(distPct), 'Dist. Detail']
+    ].map(([k, mtd, ref, ind, col, src]) => `<tr><td class="font-bold text-slate-200">${k}</td><td class="text-right font-bold text-white">${mtd}</td><td class="text-right text-slate-400">${ref}</td><td class="text-right font-extrabold">${ind}</td><td class="text-slate-400 text-[7.5px]">${src}</td><td class="text-center"><span class="ui-dot" style="background:${col}"></span></td></tr>`).join('');
 
     body.innerHTML = `
       <div class="ui-kpi-row">
-        ${kpi('Volume', `${fmtN(m.vol, 2)} <span class="text-[8px] text-sky-300">BIO</span>`, `L3M Avg ${fmtN(m.l3mVol, 2)}`, grTag(gVol), m.l3mVol ? (m.vol / m.l3mVol) * 100 : 100, grCol(gVol))}
-        ${kpi('OPlan Cov.', `${fmtN(m.oplanRo)} <span class="text-[8px] text-indigo-300">RO</span>`, `Reg. ${fmtN(m.totalRo)} RO`, `<span style="color:${pctCol(oplCovPct)}">${oplCovPct}%</span>`, oplCovPct, pctCol(oplCovPct))}
-        ${kpi('Callmade', fmtN(m.cm), 'CM EC Report • MTD', '<span class="text-sky-300">MTD</span>', 100, '#38bdf8')}
-        ${kpi('Eff. Call', fmtN(m.ec), `Conv. Rate ${ecRate}%`, `<span style="color:${pctCol(ecRate)}">${ecRate}%</span>`, ecRate, pctCol(ecRate))}
-        ${kpi('Dropsize', `${fmtN(m.ds, 2)} <span class="text-[8px] text-sky-300">BIO</span>`, 'Vol / EC • MTD', '<span class="text-sky-300">MTD</span>', 100, '#38bdf8')}
-        ${kpi('Distribution', `${distPct}%`, `${fmtN(m.distRo)} / ${fmtN(m.totalRo)} RO`, `<span style="color:${pctCol(distPct)}">${distPct}%</span>`, distPct, pctCol(distPct))}
+        ${kpi('Volume BIO', `${fmtN(m.vol, 2)}`, `L3M ${fmtN(m.l3mVol, 2)} BIO`, grTag(gVol), m.l3mVol ? (m.vol / m.l3mVol) * 100 : 100, grCol(gVol))}
+        ${kpi('Est. Close', `${fmtN(estClose, 2)}`, `${fmtN(avgWd, 1)}/WD • ${win.wdElapsed}/${win.wdTotal}`, '<span class="text-cyan-300">EOM</span>', Math.round((win.wdElapsed / win.wdTotal) * 100), '#22d3ee')}
+        ${kpi('OPlan Cov.', `${fmtN(m.oplanRo)} RO`, `Reg. ${fmtN(m.totalRo)} RO`, `<span style="color:${pctCol(oplCovPct)}">${oplCovPct}%</span>`, oplCovPct, pctCol(oplCovPct))}
+        ${kpi('CM / EC', `${fmtN(m.cm)} / ${fmtN(m.ec)}`, `CM L3M ${fmtN(m.l3mCm)} • CR ${ecRate}%`, grTag(gCm), m.l3mCm ? (m.cm / m.l3mCm) * 100 : 100, grCol(gCm))}
+        ${kpi('Dropsize', `${fmtN(m.ds, 2)}`, 'BIO / EC • MTD', '<span class="text-sky-300">MTD</span>', 100, '#38bdf8')}
+        ${kpi('Distribution', `${distPct}%`, `${fmtN(m.distRo)}/${fmtN(m.totalRo)} RO`, `<span style="color:${pctCol(distPct)}">${distPct}%</span>`, distPct, pctCol(distPct))}
       </div>
       <div class="ui-charts-grid">
-        <div class="ui-panel"><div class="ui-ptitle"><span>Volume Trend: MTD vs L3M</span><span class="text-amber-300 text-[7.5px]">-- L3M AVG</span></div>${buildBarChartSvg(m.bars, m.l3mVol)}</div>
-        <div class="ui-panel">
-          <div class="ui-ptitle"><span>Channel &amp; EC Mix (MTD)</span><span class="text-emerald-300">${ecRate}% EC</span></div>
-          <div class="flex items-center justify-around gap-1.5 flex-1">
-            <div class="flex flex-col items-center gap-1">${buildDonutSvg(chParts, `${Math.round((m.wsVol / totCh) * 100)}%`, 'WS SHARE')}<div class="flex gap-2 text-[7.5px] font-bold"><span class="text-sky-300">● WS ${fmtN(m.wsVol, 1)}</span><span class="text-amber-300">● NON ${fmtN(m.nonWsVol, 1)}</span></div></div>
-            <div class="flex flex-col items-center gap-1">${buildDonutSvg(ecParts, `${ecRate}%`, 'EC RATE')}<div class="flex gap-2 text-[7.5px] font-bold"><span class="text-emerald-300">● EC ${m.ec}</span><span class="text-slate-400">● NO ${Math.max(0, m.cm - m.ec)}</span></div></div>
+        <div class="ui-panel"><div class="ui-ptitle"><span>Monthly Volume Trend (BIO)</span><span class="text-amber-300 text-[7.5px]">-- L3M AVG</span></div>${buildBarChartSvg(m.bars, m.l3mVol)}</div>
+        <div class="ui-panel gap-1.5">
+          <div class="ui-ptitle" style="margin-bottom:2px"><span>Factory, Channel &amp; Brand Family</span><span class="text-sky-300 text-[7.5px]">WS ${wsPct}%</span></div>
+          <div class="flex items-center gap-2.5">
+            ${buildDonutSvg([{ val: m.tspmVol, col: '#38bdf8' }, { val: m.prtVol, col: '#f59e0b' }], `${tspmPct}%`, 'TSPM')}
+            <div class="flex-1 min-w-0 space-y-1 text-[8px]">
+              <div class="flex justify-between"><span class="text-sky-300 font-bold">● TSPM</span><span class="font-mono text-white">${fmtN(m.tspmVol, 1)} (${tspmPct}%)</span></div>
+              <div class="flex justify-between"><span class="text-amber-300 font-bold">● PRT</span><span class="font-mono text-white">${fmtN(m.prtVol, 1)} (${100 - tspmPct}%)</span></div>
+              <div class="flex items-center gap-1 pt-0.5"><span class="text-slate-400 w-7">WS</span><div class="ui-bar-bg"><div class="h-full rounded-full" style="width:${wsPct}%;background:#38bdf8"></div></div><span class="text-sky-200 font-mono">${wsPct}%</span></div>
+              <div class="flex items-center gap-1"><span class="text-slate-400 w-7">NON</span><div class="ui-bar-bg"><div class="h-full rounded-full" style="width:${100 - wsPct}%;background:#f59e0b"></div></div><span class="text-amber-200 font-mono">${100 - wsPct}%</span></div>
+            </div>
           </div>
+          <div class="space-y-1 pt-1 border-t border-slate-700/50">${famRows || '<div class="text-[8px] text-slate-400">Tidak ada data brand family</div>'}</div>
         </div>
         <div class="ui-panel overflow-x-auto">
-          <div class="ui-ptitle"><span>Indicator Matrix</span><span class="text-[7px] text-slate-400">Hanya Volume vs L3M</span></div>
+          <div class="ui-ptitle"><span>Indicator Matrix</span><span class="text-[7px] text-slate-400">Vol &amp; CM vs L3M</span></div>
           <table class="ui-mtx"><thead><tr><th>Metric</th><th class="text-right">MTD</th><th class="text-right">Ref</th><th class="text-right">Ind.</th><th>Source</th><th class="text-center">St</th></tr></thead><tbody>${matrixRows}</tbody></table>
         </div>
       </div>`;
   }
 
   function sumSales(rows) {
-    let vol = 0, wsVol = 0, nonWsVol = 0; const ecSet = new Set(), distSet = new Set();
+    let vol = 0, wsVol = 0, nonWsVol = 0, tspmVol = 0, prtVol = 0;
+    const ecSet = new Set(), distSet = new Set(), famMap = new Map();
     rows.forEach(r => {
       const b = Number(r.BIO) || 0, dt = String(r['Sales Date'] || ''), cust = String(r['Customer Code'] || '').trim();
-      vol += b; if (norm(r.CH) === 'WS') wsVol += b; else nonWsVol += b;
+      const fac = norm(r.FACTORY), fam = String(r.FAM || r.Brand || 'OTHER').trim().toUpperCase();
+      vol += b;
+      if (norm(r.CH) === 'WS') wsVol += b; else nonWsVol += b;
+      if (fac.includes('PRT') || fac.includes('PARTNER')) prtVol += b; else tspmVol += b;
+      famMap.set(fam, (famMap.get(fam) || 0) + b);
       if (cust) { distSet.add(cust); ecSet.add(`${dt}|${cust}`); }
     });
-    return { vol, wsVol, nonWsVol, ec: ecSet.size, distRo: distSet.size };
+    const topFams = [...famMap.entries()].sort((a, b) => b[1] - a[1]);
+    return { vol, wsVol, nonWsVol, tspmVol, prtVol, topFams, ec: ecSet.size, distRo: distSet.size };
   }
 
   async function loadUserPerformance(u) {
     const myReq = ++perfReqId; if (!u) return;
     const win = getMonthWindowWita(), scope = await resolveOrgScope(u);
     if (myReq !== perfReqId) return;
-    const q = new URLSearchParams({ months: win.all.map(x => x.ym).join(','), limit: '10000' });
     const cq = new URLSearchParams({ mode: 'map' });
-    if (scope.whFilter) { q.set('ws_name', scope.whFilter); cq.set('ws_name', scope.whFilter); }
-    else if (!scope.isAllAmo && scope.regionSet.size === 1) { const r1 = [...scope.regionSet][0]; q.set('region', r1); cq.set('region', r1); }
+    if (scope.whFilter) cq.set('ws_name', scope.whFilter);
+    else if (!scope.isAllAmo && scope.regionSet.size === 1) cq.set('region', [...scope.regionSet][0]);
     try {
-      const [sRes, cRes, oRes] = await Promise.all([
-        fetch(`/api/sales_detail?${q.toString()}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+      const [sRowsRaw, cRes, oRes] = await Promise.all([
+        fetchAllSalesRows(win.all.map(x => x.ym).join(','), scope),
         fetch(`/api/cust_detail?${cq.toString()}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
         fetch('/api/oplan_targets', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
       ]);
       if (myReq !== perfReqId) return;
       const inScope = (row) => scope.isAllAmo || !scope.regionSet.size || scope.regionSet.has(norm(row.Region || row.region));
-      const sRows = (Array.isArray(sRes?.rows) ? sRes.rows : []).filter(inScope);
+      const sRows = (Array.isArray(sRowsRaw) ? sRowsRaw : []).filter(inScope);
       const cRows = (Array.isArray(cRes?.rows) ? cRes.rows : []).filter(inScope);
       const cmEcMem = readCmEcFromMemory(scope), distMem = readDistributionFromMemory(scope);
       if (sRows.length || cRows.length) {
         const byYm = new Map(); win.all.forEach(m => byYm.set(m.ym, []));
         sRows.forEach(r => { const ym = String(r['Sales Date'] || '').slice(0, 7); if (byYm.has(ym)) byYm.get(ym).push(r); });
         const curS = sumSales(byYm.get(win.cur.ym) || []);
-        const prevVols = win.l3m.map(m => sumSales(byYm.get(m.ym) || []).vol);
-        const activePrev = prevVols.filter(v => v > 0), l3mVol = activePrev.length ? activePrev.reduce((a, b) => a + b, 0) / activePrev.length : 0;
+        const prevStats = win.l3m.map(m => sumSales(byYm.get(m.ym) || []));
+        const prevVols = prevStats.map(p => p.vol), activeVols = prevVols.filter(v => v > 0);
+        const l3mVol = activeVols.length ? activeVols.reduce((a, b) => a + b, 0) / activeVols.length : 0;
+        const prevCms = prevStats.map(p => p.ec > 0 ? Math.round(p.ec * 1.18) : 0).filter(v => v > 0);
+        const l3mCm = prevCms.length ? Math.round(prevCms.reduce((a, b) => a + b, 0) / prevCms.length) : 0;
         const ec = cmEcMem ? cmEcMem.ec : curS.ec;
         const cm = cmEcMem ? cmEcMem.cm : Math.max(ec, Math.round(ec * 1.18));
         const distRo = distMem !== null ? distMem : curS.distRo;
         const totalRo = Math.max(cRows.length, distRo);
         const opl = calcOplanCoverage(oRes?.targets, scope, totalRo);
         return renderPerfDashboard({
-          vol: curS.vol, wsVol: curS.wsVol, nonWsVol: curS.nonWsVol, l3mVol,
+          vol: curS.vol, wsVol: curS.wsVol, nonWsVol: curS.nonWsVol, tspmVol: curS.tspmVol, prtVol: curS.prtVol, topFams: curS.topFams, l3mVol, l3mCm,
           bars: win.all.map((m, i) => ({ lbl: m.lbl, isCur: i === 3, val: i === 3 ? curS.vol : prevVols[i] })),
           cm, ec, ds: ec > 0 ? curS.vol / ec : 0, distRo, totalRo, oplanRo: opl.targetRo
         }, win, scope.label, opl.hasLive ? 'LIVE D1 + OPLAN' : 'LIVE D1');
@@ -354,9 +394,11 @@
     } catch (_) {}
     if (myReq !== perfReqId) return;
     const mult = Math.max(1, scope.srCount), v1 = +(20.1 * mult).toFixed(2), v2 = +(21.4 * mult).toFixed(2), v3 = +(19.5 * mult).toFixed(2), vCur = +(21.8 * mult).toFixed(2);
-    const ec = Math.round(74 * mult), cm = Math.round(92 * mult), distRo = Math.round(52 * mult), totalRo = Math.round(64 * mult);
+    const ec = Math.round(74 * mult), cm = Math.round(92 * mult), l3mCm = Math.round(88 * mult), distRo = Math.round(52 * mult), totalRo = Math.round(64 * mult);
     renderPerfDashboard({
-      vol: vCur, wsVol: +(vCur * 0.62).toFixed(2), nonWsVol: +(vCur * 0.38).toFixed(2), l3mVol: +((v1 + v2 + v3) / 3).toFixed(2),
+      vol: vCur, wsVol: +(vCur * 0.88).toFixed(2), nonWsVol: +(vCur * 0.12).toFixed(2), tspmVol: +(vCur * 0.645).toFixed(2), prtVol: +(vCur * 0.355).toFixed(2),
+      topFams: [['ESSE', vCur * 0.63], ['WIN', vCur * 0.31], ['CLIMAX', vCur * 0.04], ['JUARA', vCur * 0.02]],
+      l3mVol: +((v1 + v2 + v3) / 3).toFixed(2), l3mCm,
       bars: [{ lbl: win.l3m[0].lbl, val: v1, isCur: false }, { lbl: win.l3m[1].lbl, val: v2, isCur: false }, { lbl: win.l3m[2].lbl, val: v3, isCur: false }, { lbl: 'MTD', val: vCur, isCur: true }],
       cm, ec, ds: ec ? vCur / ec : 0, distRo, totalRo, oplanRo: Math.round(68 * mult)
     }, win, scope.label, 'SAMPLE');

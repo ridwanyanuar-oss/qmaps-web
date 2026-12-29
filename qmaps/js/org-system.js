@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: CORE ORG SYSTEM & USER MANAGEMENT (SLIM)
+// QMAPS MODULE: CORE ORG SYSTEM & USER MANAGEMENT (SLIM + EMAIL)
 // Styles -> js/org-system-styles.js | Org Chart -> js/org-chart-view.js
 // =========================================================================
 (function () {
@@ -25,13 +25,14 @@
     { label: 'In-Out', keys: ['in_out','IN-OUT','inOut','K'], width: 56 },
     { label: 'Unit', keys: ['unit','UNIT','L'], width: 56 },
     { label: 'Contact', keys: ['whatsapp','Whatsapp','sr_whatsapp','O'], width: 98 },
+    { label: 'Email', keys: ['email','Email','EMAIL'], width: 155 },
     { label: 'Login Date', keys: ['login_date','Login Date','loginDate','W'], width: 88 },
     { label: 'UUID', keys: ['device_registration','Device Registration','deviceRegistration','X'], width: 118 },
     { label: 'Login Location', keys: ['login_location','Login Location','loginLocation','Y'], width: 118 },
     { label: 'Profile', keys: ['profile_url','Profile','profileUrl','N'], width: 72 },
     { label: 'Face_Descriptor', keys: ['face_descriptor','Face_Descriptor','Face Descriptor','faceDescriptor'], width: 145 }
   ];
-  const NO_PROPER_COLS = new Set(['Profile','Face_Descriptor','Login Date','UUID','Login Location','Contact','Direct Id','User Id']);
+  const NO_PROPER_COLS = new Set(['Email','Profile','Face_Descriptor','Login Date','UUID','Login Location','Contact','Direct Id','User Id']);
 
   async function ensureOrgSubModules() {
     if (typeof window.loadExternalScriptOnce === 'function') {
@@ -208,6 +209,7 @@
               <div><label class="block font-bold mb-0.5">Direct Id</label><input type="text" id="editOrgNikLeader" class="w-full px-2 py-1 border rounded-xs"/></div>
               <div><label class="block font-bold mb-0.5">Direct Structure</label><input type="text" id="editOrgLeader" class="w-full px-2 py-1 border rounded-xs"/></div>
               <div><label class="block font-bold mb-0.5">Contact</label><input type="text" id="editOrgWhatsapp" class="w-full px-2 py-1 border rounded-xs"/></div>
+              <div><label class="block font-bold mb-0.5">Email</label><input type="email" id="editOrgEmail" placeholder="nama@perusahaan.com" class="w-full px-2 py-1 border rounded-xs"/></div>
               <div><label class="block font-bold mb-0.5">Login Date</label><input type="text" id="editOrgLoginDate" class="w-full px-2 py-1 border rounded-xs"/></div>
               <div><label class="block font-bold mb-0.5">UUID</label><input type="text" id="editOrgDeviceReg" class="w-full px-2 py-1 border rounded-xs font-mono text-[10px]"/></div>
               <div><label class="block font-bold mb-0.5">Login Location</label><input type="text" id="editOrgLoginLocation" class="w-full px-2 py-1 border rounded-xs font-mono text-[10px]"/></div>
@@ -362,7 +364,7 @@
     document.getElementById('orgEditModalTitle').textContent = '✏️ Edit Data Organization Structure';
     const sv = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
     const n = readColVal(r, ['nik','Nik']), pos = readColVal(r, ['position','Position']);
-    sv('editOrgOriginalNik', n); sv('editOrgNik', n); sv('editOrgNameSr', readColVal(r, ['name_sr','name','Name'])); sv('editOrgAmo', readColVal(r, ['amo','Amo'])); sv('editOrgWh', readColVal(r, ['wh','Wh'])); sv('editOrgChanel', readColVal(r, ['chanel','channel','ch','CH']).toUpperCase()); sv('editOrgPosition', pos); sv('editOrgRegion', readColVal(r, ['region','Region'])); sv('editOrgUnit', readColVal(r, ['unit','UNIT']).toUpperCase()); sv('editOrgNikLeader', readColVal(r, ['nik_leader','Nik Leader','nikLeader'])); sv('editOrgLeader', readColVal(r, ['leader','Leader'])); sv('editOrgInOut', readColVal(r, ['in_out','IN-OUT','inOut']).toUpperCase()); sv('editOrgWhatsapp', readColVal(r, ['sr_whatsapp','whatsapp','Whatsapp'])); sv('editOrgLoginDate', readColVal(r, ['login_date','Login Date','loginDate'])); sv('editOrgDeviceReg', readColVal(r, ['device_registration','Device Registration','deviceRegistration'])); sv('editOrgLoginLocation', readColVal(r, ['login_location','Login Location','loginLocation'])); sv('editOrgProfileUrl', readColVal(r, ['profile_url','Profile','profileUrl'])); sv('editOrgFaceDescriptor', readColVal(r, ['face_descriptor','Face_Descriptor','Face Descriptor','faceDescriptor']));
+    sv('editOrgOriginalNik', n); sv('editOrgNik', n); sv('editOrgNameSr', readColVal(r, ['name_sr','name','Name'])); sv('editOrgAmo', readColVal(r, ['amo','Amo'])); sv('editOrgWh', readColVal(r, ['wh','Wh'])); sv('editOrgChanel', readColVal(r, ['chanel','channel','ch','CH']).toUpperCase()); sv('editOrgPosition', pos); sv('editOrgRegion', readColVal(r, ['region','Region'])); sv('editOrgUnit', readColVal(r, ['unit','UNIT']).toUpperCase()); sv('editOrgNikLeader', readColVal(r, ['nik_leader','Nik Leader','nikLeader'])); sv('editOrgLeader', readColVal(r, ['leader','Leader'])); sv('editOrgInOut', readColVal(r, ['in_out','IN-OUT','inOut']).toUpperCase()); sv('editOrgWhatsapp', readColVal(r, ['sr_whatsapp','whatsapp','Whatsapp'])); sv('editOrgEmail', readColVal(r, ['email','Email','EMAIL'])); sv('editOrgLoginDate', readColVal(r, ['login_date','Login Date','loginDate'])); sv('editOrgDeviceReg', readColVal(r, ['device_registration','Device Registration','deviceRegistration'])); sv('editOrgLoginLocation', readColVal(r, ['login_location','Login Location','loginLocation'])); sv('editOrgProfileUrl', readColVal(r, ['profile_url','Profile','profileUrl'])); sv('editOrgFaceDescriptor', readColVal(r, ['face_descriptor','Face_Descriptor','Face Descriptor','faceDescriptor']));
     renderEditAccess(r._perms, pos); document.getElementById('orgEditModal').classList.remove('hidden');
   };
   window.closeOrgEditModal = () => { document.getElementById('orgEditModal')?.classList.add('hidden'); window.scheduleOrgIdleResume?.(); };
@@ -370,7 +372,7 @@
     e.preventDefault(); if (!canEditOrg()) return;
     const btn = document.getElementById('saveOrgEditBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
     const gv = (id) => (document.getElementById(id)?.value || '').trim();
-    const payload = { originalNik: gv('editOrgOriginalNik'), nik: gv('editOrgNik'), name_sr: gv('editOrgNameSr'), amo: gv('editOrgAmo'), wh: gv('editOrgWh'), chanel: gv('editOrgChanel'), position: gv('editOrgPosition'), region: gv('editOrgRegion'), unit: gv('editOrgUnit'), nik_leader: gv('editOrgNikLeader'), leader: gv('editOrgLeader'), in_out: gv('editOrgInOut'), sr_whatsapp: gv('editOrgWhatsapp'), login_date: gv('editOrgLoginDate'), device_registration: gv('editOrgDeviceReg'), login_location: gv('editOrgLoginLocation'), profile_url: gv('editOrgProfileUrl'), face_descriptor: gv('editOrgFaceDescriptor') };
+    const payload = { originalNik: gv('editOrgOriginalNik'), nik: gv('editOrgNik'), name_sr: gv('editOrgNameSr'), amo: gv('editOrgAmo'), wh: gv('editOrgWh'), chanel: gv('editOrgChanel'), position: gv('editOrgPosition'), region: gv('editOrgRegion'), unit: gv('editOrgUnit'), nik_leader: gv('editOrgNikLeader'), leader: gv('editOrgLeader'), in_out: gv('editOrgInOut'), sr_whatsapp: gv('editOrgWhatsapp'), email: gv('editOrgEmail').toLowerCase(), login_date: gv('editOrgLoginDate'), device_registration: gv('editOrgDeviceReg'), login_location: gv('editOrgLoginLocation'), profile_url: gv('editOrgProfileUrl'), face_descriptor: gv('editOrgFaceDescriptor') };
     const updatedPerms = { scope: gv('editOrgScope') || 'OWN REG', status: gv('editOrgStatus') || 'ACTIVE' };
     document.querySelectorAll('#editOrgAccessContainer [data-edit-perm-key]').forEach(cb => { updatedPerms[cb.dataset.editPermKey] = Boolean(cb.checked); });
     const isNew = !payload.originalNik;

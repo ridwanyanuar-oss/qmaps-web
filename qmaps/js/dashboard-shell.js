@@ -5,7 +5,7 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
-  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292328';
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292350';
   const SPEC_ALLOWED_NIK = '20210005';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
   let __clickCombo = 0, __lastComboTs = 0, __activeSyncTasks = 0, __logoSparkTimer = null;
@@ -101,7 +101,7 @@
       else if (isVis('tab-product-mnt') && typeof window.loadProductMntData === 'function') tasks.push(window.loadProductMntData());
       else if (isVis('tab-org-table') && typeof window.runOrgTableInquiry === 'function') tasks.push(window.runOrgTableInquiry(true));
       else if (isVis('tab-org-chart') && typeof window.loadAndRenderOrgChart === 'function') tasks.push(window.loadAndRenderOrgChart());
-      else if (isVis('tab-profile')) { window.loadAndRenderOrgChart?.(); window.updateProfileLocationMap?.(); }
+      else if (isVis('tab-profile')) window.updateProfileLocationMap?.();
       else if (isVis('tab-utama')) {
         window.startLiveGpsTracking?.(true);
         const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) || window.gojekMap;
@@ -201,7 +201,7 @@
           <button type="button" data-tab="utama" data-ribbon-key="utama" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap">${ARROW_ICON}<span>Live Map MNT.</span></button>
           <button type="button" data-ribbon-key="database" onclick="setActiveTopRibbon('database'); openCustomerDatabase()" class="sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap">${ARROW_ICON}<span>Customer Data MNT.</span></button>
           <button type="button" data-ribbon-key="salesreport" onclick="setActiveTopRibbon('salesreport'); openSalesmanSalesDetailView()" class="sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap">${ARROW_ICON}<span>Report MNT.</span></button>
-          <button type="button" data-tab="profile" data-ribbon-key="profile" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap">${ARROW_ICON}<span>Environment</span></button>
+          <button type="button" data-tab="profile" data-ribbon-key="profile" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap">${ARROW_ICON}<span>User Information</span></button>
         </div>
         <div class="flex items-center pr-1 shrink-0">${QMAPS_LOGO_HTML}</div>
       </div>
@@ -366,59 +366,6 @@
             </div>
           </section>
 
-          <!-- TAB: USER INFORMATION (MODERN CARD + PORTRAIT MAP RIGHT) -->
-          <section id="tab-profile" class="hidden flex-1 min-h-0 p-2.5 sm:p-3 bg-[#e6edf6] overflow-y-auto">
-            <div class="grid grid-cols-1 lg:grid-cols-[235px_1fr_300px] gap-2.5 min-h-[calc(100vh-118px)]">
-              <div class="flex flex-col gap-2.5">
-                <div class="bg-white border border-[#b7c7dc] rounded-lg shadow-xs p-4 flex flex-col items-center text-center gap-2">
-                  <div id="profileAvatarWrapper" class="w-24 h-24 rounded-full border-2 border-[#1d4b8a] bg-[#e6edf6] flex items-center justify-center text-blue-600 overflow-hidden shadow-sm"></div>
-                  <div class="space-y-0.5 min-w-0 w-full">
-                    <div id="profFullName" class="text-[13px] font-extrabold text-[#123462] truncate">-</div>
-                    <div id="profileStatusPill" class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700">Foto Profil Belum Dilengkapi</div>
-                  </div>
-                  <div class="grid grid-cols-2 gap-1.5 w-full pt-1">
-                    <button id="openProfileCameraTabBtn" type="button" class="py-1.5 px-2 rounded-full bg-[#1d4b8a] hover:bg-[#14396b] text-white text-[10px] font-bold cursor-pointer transition">📷 Ganti Foto</button>
-                    <button id="logoutBtn" type="button" class="py-1.5 px-2 rounded-full bg-white hover:bg-rose-50 border border-[#d65a5a] text-[#d65a5a] text-[10px] font-bold cursor-pointer transition">Sign-Out</button>
-                  </div>
-                </div>
-                <div class="bg-white border border-[#b7c7dc] rounded-lg shadow-xs overflow-hidden text-[10.5px]">
-                  <div class="px-3 py-1.5 bg-[#eef3f9] border-b border-[#d5e0ee] font-extrabold text-[#16345d]">Verification &amp; URL</div>
-                  <div class="p-3 space-y-2">
-                    <div><div class="text-[9.5px] font-bold text-slate-500">Url Profile</div><div id="profProfileUrlText" class="text-[9.5px] break-all text-[#1d4b8a] mt-0.5">Belum terisi</div></div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-2.5 min-w-0">
-                <div class="bg-white border border-[#b7c7dc] rounded-lg shadow-xs overflow-hidden text-[10.5px]">
-                  <div class="px-3.5 py-2 bg-[#eef3f9] border-b border-[#d5e0ee] font-extrabold text-[#16345d] flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-[#1d4b8a] text-white inline-flex items-center justify-center text-[9px]">▸</span><span>User Information</span></div>
-                  <div class="divide-y divide-slate-100">
-                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Employee No.</span><span id="profNik" class="font-extrabold text-[#10305e]">-</span></div>
-                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Position</span><span id="profPosition" class="font-bold text-slate-800">-</span></div>
-                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">User / Region</span><span id="profRegion" class="font-bold text-[#1d4b8a]">-</span></div>
-                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Unit</span><span id="profUnit" class="font-bold text-slate-800">-</span></div>
-                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">AMO</span><span id="profAmo" class="font-bold text-slate-800">-</span></div>
-                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Warehouse</span><span id="profWh" class="font-bold text-slate-800">-</span></div>
-                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Phone Number</span><span id="profPhone" class="font-bold text-slate-800">-</span></div>
-                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Login Date</span><span id="profLoginDate" class="font-bold text-emerald-700">-</span></div>
-                  </div>
-                </div>
-                <div class="bg-white border border-[#b7c7dc] rounded-lg shadow-xs overflow-hidden text-[10.5px]">
-                  <div class="px-3.5 py-1.5 bg-[#eef3f9] border-b border-[#d5e0ee] font-extrabold text-[#16345d]">GPS Coordinate</div>
-                  <div id="profLoginLocation" class="px-3.5 py-2 text-[10px] text-slate-700 break-all">-</div>
-                </div>
-              </div>
-
-              <div class="bg-white border border-[#b7c7dc] rounded-lg shadow-xs overflow-hidden flex flex-col min-h-[380px] h-full">
-                <div class="px-3 py-2 bg-[#eef3f9] border-b border-[#d5e0ee] flex items-center justify-between gap-2 shrink-0">
-                  <span class="text-[10.5px] font-extrabold text-[#16345d] flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-[#1d4b8a] text-white inline-flex items-center justify-center text-[9px]">▸</span>My Location</span>
-                  <span id="profLocationCoordBadge" class="text-[9.5px] font-bold text-[#35537a] truncate">-</span>
-                </div>
-                <iframe id="profLocationMapFrame" title="Lokasi Saya" class="w-full flex-1 min-h-[340px] border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=-3.410452,114.672451&z=16&output=embed"></iframe>
-              </div>
-            </div>
-          </section>
-
           <section id="tab-org-chart" class="hidden flex-1 flex-col min-w-0 min-h-0 overflow-hidden p-2.5 gap-2 bg-[#eef3f8]">
             <div id="orgChartSection" class="flex-1 flex flex-col bg-white border border-[#a5b7cd] rounded-xs min-h-0 overflow-hidden">
               <div class="bg-[#dce6f2] border-b border-[#a5b7cd] px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"><span class="text-[11px] font-extrabold text-[#16345d]">▸ Organization Structure &amp; Reporting Line</span><div class="flex items-center gap-1.5"><button id="btnOrgExpandAll" type="button" onclick="toggleAllOrgNodes(true)" class="px-2.5 py-0.5 bg-[#1d4b8a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Expand All</button><button id="btnOrgCollapseAll" type="button" onclick="toggleAllOrgNodes(false)" class="sap-btn px-2.5 py-0.5 text-[10px] font-bold rounded-xs cursor-pointer">Collapse</button><button id="btnOrgFullscreen" type="button" onclick="toggleOrgFullscreen()" class="px-2.5 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-xs cursor-pointer">⛶ Full Screen</button><button type="button" onclick="closeOrgChartModule(); switchTab('utama')" class="px-2.5 py-0.5 bg-[#d65a5a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button></div></div>
@@ -462,7 +409,7 @@
       <button type="button" data-tab="utama" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-0.5 text-amber-300"><span class="text-[9px] font-extrabold">MAP</span></button>
       <button type="button" onclick="setActiveTopRibbon('database'); openCustomerDatabase()" class="flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/80"><span class="text-[9px] font-bold">CUSTOMER</span></button>
       <button type="button" onclick="setActiveTopRibbon('salesreport'); openSalesmanSalesDetailView()" class="flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/80"><span class="text-[9px] font-bold">REPORT</span></button>
-      <button type="button" data-tab="profile" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/80"><span class="text-[9px] font-bold">ENV / USER</span></button>
+      <button type="button" data-tab="profile" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/80"><span class="text-[9px] font-bold">USER INFO</span></button>
     </nav>
   </div>`;
 
@@ -492,12 +439,13 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612291551${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=202612291551${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=202612291551${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=202612291551${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
+  window.openUserInformationView = makeLoader('js/user-information.js', 'mountUserInformationView', () => setActiveTopRibbon('profile'));
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView', () => setActiveTopRibbon('database'));
   window.openDepStockStatusView = makeLoader('js/dep-stock-view.js', '__mountDepStockStatusImpl', () => { setActiveTopRibbon(null); document.getElementById('qmapsSubMenuDepStockBtn')?.classList.add('is-active'); });
   window.openProductMntView = makeLoader('js/product-mnt-view.js', 'mountProductMntView', () => setActiveTopRibbon(null));
@@ -508,8 +456,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView', () => setActiveTopRibbon('salesreport'));
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView', () => setActiveTopRibbon(null));
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView', () => setActiveTopRibbon(null));
-  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291551${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291551${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;
@@ -521,23 +469,23 @@
       sub?.classList.toggle('hidden', !expand); if (hb?.classList.contains('gnis-tree-group-bar')) hb.classList.toggle('is-expanded', expand); if (ic) ic.textContent = expand ? '−' : '+';
     });
   };
-  window.updateProfileLocationMap = function (latLngStr) {
-    const fb = (typeof state !== 'undefined' && state.lat != null && state.lng != null) ? `${state.lat}, ${state.lng}` : (localStorage.getItem('qmaps_last_gps') || '-3.410452, 114.672451');
-    const m = String(latLngStr || document.getElementById('profLoginLocation')?.textContent || fb).trim().match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/); if (!m) return;
-    const badge = document.getElementById('profLocationCoordBadge'); if (badge) badge.textContent = `${m[1]}, ${m[2]}`;
-    const fr = document.getElementById('profLocationMapFrame'), src = `https://maps.google.com/maps?q=${encodeURIComponent(m[1] + ',' + m[2])}&z=16&output=embed`;
-    if (fr && fr.getAttribute('src') !== src) fr.setAttribute('src', src);
-  };
+
   window.switchTab = function (tabName) {
     const mainEl = document.querySelector('#appShell main');
-    if (mainEl) { mainEl.classList.toggle('overflow-hidden', tabName === 'utama'); mainEl.classList.toggle('overflow-y-auto', tabName !== 'utama'); }
+    if (tabName === 'profile') {
+      if (mainEl) { mainEl.classList.remove('overflow-hidden'); mainEl.classList.add('overflow-y-auto'); }
+      document.querySelectorAll('.nav-tab').forEach(b => { const a = b.dataset.tab === 'profile'; b.classList.toggle('text-amber-300', a); b.classList.toggle('text-white/80', !a); });
+      return window.openUserInformationView();
+    }
+    if (mainEl) { mainEl.classList.add('overflow-hidden'); mainEl.classList.remove('overflow-y-auto'); }
     window.hideAllWorkspaceSections();
-    ['utama','profile'].forEach(t => { const el = document.getElementById(`tab-${t}`); if (!el) return; el.classList.toggle('hidden', t !== tabName); if (t === 'utama') el.classList.toggle('flex', t === tabName); });
-    setActiveTopRibbon(tabName === 'utama' || tabName === 'profile' ? tabName : null);
-    document.querySelectorAll('.nav-tab').forEach(b => { const active = b.dataset.tab === tabName; b.classList.toggle('text-amber-300', active); b.classList.toggle('text-white/80', !active); });
-    window.setSafeText?.('gnisBreadcrumbTitle', tabName === 'profile' ? '[RMUM20104A] System Manager > User Information' : '[RMUM20101A] Sales-Portal > Live Map & Field Operation');
-    if (tabName === 'utama') { window.updateCustomerCounters?.(); const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) || window.gojekMap; if (mapRef) setTimeout(() => { mapRef.invalidateSize(); window.renderOutletsOnMap?.(false); window.renderSrPointsOnMap?.(); }, 120); }
-    else if (tabName === 'profile') { window.loadAndRenderOrgChart?.(); setTimeout(() => window.updateProfileLocationMap?.(), 150); }
+    const el = document.getElementById('tab-utama'); if (el) { el.classList.remove('hidden'); el.classList.add('flex'); }
+    setActiveTopRibbon('utama');
+    document.querySelectorAll('.nav-tab').forEach(b => { const a = b.dataset.tab === 'utama'; b.classList.toggle('text-amber-300', a); b.classList.toggle('text-white/80', !a); });
+    window.setSafeText?.('gnisBreadcrumbTitle', '[RMUM20101A] Sales-Portal > Live Map & Field Operation');
+    window.updateCustomerCounters?.();
+    const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) || window.gojekMap;
+    if (mapRef) setTimeout(() => { mapRef.invalidateSize(); window.renderOutletsOnMap?.(false); window.renderSrPointsOnMap?.(); }, 120);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -549,7 +497,6 @@
     setTimeout(releaseStuckBootOverlay, 350); setTimeout(releaseStuckBootOverlay, 2400);
 
     document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(btn => btn.addEventListener('click', () => window.switchTab(btn.dataset.tab)));
-    document.getElementById('openProfileCameraTabBtn')?.addEventListener('click', () => window.openProfileCameraModal?.());
     document.getElementById('syncBtn')?.addEventListener('click', executeInPlaceSync);
     document.getElementById('locateGpsBtn')?.addEventListener('click', () => {
       state.selectedTargetOutletId = null; state.hasAutoZoomedToNearest = false; window.startLiveGpsTracking?.(true);
@@ -563,11 +510,6 @@
       const box = document.getElementById('mapContainerBox'); if (!box) return;
       const fs = box.classList.toggle('fixed'); ['inset-0','z-[9990]','w-screen','h-screen'].forEach(c => box.classList.toggle(c, fs));
       setTimeout(() => ((typeof gojekMap !== 'undefined' && gojekMap) || window.gojekMap)?.invalidateSize?.(), 120);
-    });
-    document.getElementById('logoutBtn')?.addEventListener('click', () => {
-      localStorage.removeItem('qmaps_logged_user'); localStorage.removeItem('qmaps_session_token'); state.currentUser = null;
-      document.getElementById('appShell')?.classList.add('hidden'); document.getElementById('loginScreen')?.classList.remove('hidden');
-      window.showToast?.('Anda telah keluar dari sesi.', 'info');
     });
     window.setAppScreenScale?.(localStorage.getItem('qmaps_screen_scale') || '100');
   };

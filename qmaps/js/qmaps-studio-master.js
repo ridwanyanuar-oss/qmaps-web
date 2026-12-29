@@ -36,8 +36,7 @@
     github: [{ id:'editor', label:'Code Editor' }, { id:'settings', label:'GitHub Config' }],
     cloudflare: [
       { id:'d1', label:'D1 SQL Console' }, { id:'r2', label:'R2 Storage' },
-      { id:'worker', label:'Worker.js' }, { id:'cache', label:'Cache & Deploy' },
-      { id:'settings', label:'CF Config' }
+      { id:'cache', label:'Cache & Deploy' }, { id:'settings', label:'CF Config' }
     ],
     action: [], speed: [], storage: [],
     manage: [{ id:'deploy', label:'Deploy / APK' }, { id:'backup', label:'Export / Reset' }]
@@ -371,7 +370,7 @@
 
   Q.renderContent = () => {
     const el = document.getElementById('asContent'); if (!el) return;
-    const isIdeFull = (nav === 'github' && subTab === 'editor') || (nav === 'cloudflare' && ['d1', 'r2', 'worker'].includes(subTab));
+    const isIdeFull = (nav === 'github' && subTab === 'editor') || (nav === 'cloudflare' && ['d1', 'r2'].includes(subTab));
     el.className = isIdeFull ? 'flex-1 flex flex-col min-h-0 overflow-hidden p-2.5 bg-white' : 'flex-1 overflow-auto p-2.5 bg-white';
     const bc = document.getElementById('gnisBreadcrumbTitle');
     if (bc) bc.textContent = `[MASTER STUDIO] System > ${nav.charAt(0).toUpperCase() + nav.slice(1)}`;

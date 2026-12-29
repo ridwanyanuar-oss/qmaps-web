@@ -20,18 +20,21 @@
     #profileAvatarWrapper img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:bottom center!important;filter:brightness(1.01) contrast(1.03) saturate(1.05);-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%)}
     .ui-cv-div{display:flex;align-items:center;gap:8px;width:84%;margin:12px 0 8px;font-size:8.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#93c5fd}
     .ui-cv-div::before,.ui-cv-div::after{content:'';flex:1;height:1px;background:rgba(147,197,253,.28)}
-    .ui-cv-actions{position:relative;z-index:2;padding:6px 18px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;width:100%}
-    .ui-cv-qbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border-radius:8px;font-size:10px;font-weight:700;color:#e0f2fe;background:rgba(7,18,36,.52);border:1px solid rgba(125,211,252,.24);cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s}
-    .ui-cv-qbtn:hover{background:rgba(56,189,248,.16);border-color:rgba(125,211,252,.52);color:#fff}
-    .ui-cv-email{margin-top:auto;padding:8px 18px 4px;width:100%;display:flex;flex-direction:column;align-items:center;gap:5px}
+    .ui-cv-access{position:relative;z-index:2;padding:6px 18px 8px;display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;text-align:center}
+    .ui-cv-contact-item{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
+    .ui-ico-btn{width:38px;height:38px;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;transition:transform .15s,filter .15s}
+    .ui-ico-btn:hover{transform:scale(1.08);filter:brightness(1.12)}
+    .ui-ico-wa{background:rgba(16,185,129,.18);border:1px solid rgba(52,211,153,.5);color:#34d399;box-shadow:0 0 12px rgba(16,185,129,.22)}
+    .ui-ico-mail{background:rgba(56,189,248,.16);border:1px solid rgba(125,211,252,.48);color:#7dd3fc;box-shadow:0 0 12px rgba(56,189,248,.2)}
+    .ui-cv-val{width:100%;text-align:center;font-size:10.5px;font-weight:700;color:#e0f2fe;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .ui-email-row{display:flex;align-items:center;gap:5px;width:100%}
+    .ui-email-row.hidden,.hidden{display:none!important}
     .ui-email-inp{flex:1;min-width:0;background:rgba(7,18,36,.68);border:1px solid rgba(125,211,252,.28);border-radius:6px;padding:4px 7px;font-size:9.5px;font-weight:600;color:#f8fafc;outline:none}
     .ui-email-inp:focus{border-color:#38bdf8;box-shadow:0 0 0 1px rgba(56,189,248,.35)}
-    .ui-email-display{width:100%;text-align:center;font-size:10px;font-weight:700;color:#e0f2fe;letter-spacing:.02em;padding:3px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .ui-save-btn{flex-shrink:0;background:rgba(16,185,129,.2);border:1px solid rgba(52,211,153,.45);color:#6ee7b7;font-size:8.5px;font-weight:700;padding:4px 8px;border-radius:6px;cursor:pointer}
     .ui-save-btn:hover{background:rgba(16,185,129,.35);color:#fff}
     .ui-save-btn:disabled{opacity:.55;cursor:wait}
-    .ui-cv-note{padding:6px 16px 2px;font-size:9px;color:#93c5fd;opacity:.8;text-align:center;letter-spacing:.04em}
+    .ui-cv-note{margin-top:auto;padding:8px 16px 2px;font-size:9px;color:#93c5fd;opacity:.8;text-align:center;letter-spacing:.04em}
     .ui-card{position:relative;background:linear-gradient(165deg,rgba(15,35,68,.92) 0%,rgba(9,22,44,.95) 100%);border:1px solid rgba(96,165,250,.26);border-radius:10px;box-shadow:0 10px 26px rgba(2,6,23,.4),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden}
     .ui-head{padding:7px 12px;background:linear-gradient(90deg,rgba(12,34,68,.95),rgba(23,61,116,.85));border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0}
     .ui-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px}
@@ -68,6 +71,8 @@
   const tile = (lbl, id, cls = '', span = '') =>
     `<div class="ui-tile ${span}"><div class="ui-lbl">${lbl}</div><div id="${id}" class="ui-val ${cls}">-</div></div>`;
   const HERE_SVG = `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7.5" stroke-opacity=".9"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path stroke-linecap="round" d="M12 2v3.2M12 18.8V22M2 12h3.2M18.8 12H22"/></svg>`;
+  const WA_SVG = `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.04 0C5.47 0 .12 5.35.12 11.92c0 2.1.55 4.15 1.59 5.96L0 24l6.28-1.65a11.9 11.9 0 0 0 5.76 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.45-8.42zM12.05 21.8h-.01a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.73.98 1-3.63-.24-.37a9.87 9.87 0 0 1-1.51-5.27c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.91 9.88zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z"/></svg>`;
+  const MAIL_SVG = `<svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`;
 
   const SECTION_HTML = `
   <section id="tab-profile" class="hidden flex-1 flex-col min-h-0 p-2.5 sm:p-3 overflow-y-auto">
@@ -85,19 +90,23 @@
               <button id="logoutBtn" type="button" class="ui-btn-o">Sign-Out</button>
             </div>
           </div>
-          <div class="ui-cv-actions">
-            <div class="ui-cv-div" style="margin:10px 0 2px">QUICK ACTIONS</div>
-            <button id="profCopyNikBtn" type="button" class="ui-cv-qbtn"><span>🪪</span><span>Salin Employee No.</span></button>
-            <a id="profWaLinkBtn" href="#" target="_blank" rel="noopener" class="ui-cv-qbtn"><span>💬</span><span>Chat WhatsApp</span></a>
-          </div>
-          <div class="ui-cv-email">
-            <div class="ui-cv-div" style="margin:2px 0 2px">EMAIL</div>
-            <div id="profEmailEditRow" class="ui-email-row">
-              <input id="profEmailInput" type="email" placeholder="nama@perusahaan.com" class="ui-email-inp" />
-              <button id="profSaveEmailBtn" type="button" class="ui-save-btn">Save</button>
+
+          <div class="ui-cv-access">
+            <div class="ui-cv-div" style="margin:10px 0 2px">QUICK ACCESS</div>
+            <div class="ui-cv-contact-item">
+              <a id="profWaLinkBtn" href="#" target="_blank" rel="noopener" title="Chat WhatsApp" class="ui-ico-btn ui-ico-wa">${WA_SVG}</a>
+              <div id="profCvPhone" class="ui-cv-val">-</div>
             </div>
-            <div id="profEmailDisplay" class="ui-email-display hidden"></div>
+            <div class="ui-cv-contact-item">
+              <a id="profEmailLinkBtn" href="#" title="Kirim Email" class="ui-ico-btn ui-ico-mail hidden">${MAIL_SVG}</a>
+              <div id="profEmailDisplay" class="ui-cv-val hidden"></div>
+              <div id="profEmailEditRow" class="ui-email-row">
+                <input id="profEmailInput" type="email" placeholder="nama@perusahaan.com" class="ui-email-inp" />
+                <button id="profSaveEmailBtn" type="button" class="ui-save-btn">Save</button>
+              </div>
+            </div>
           </div>
+
           <div class="ui-cv-note">Q-MAPS ENTERPRISE PROFILE</div>
         </div>
       </div>
@@ -151,14 +160,16 @@
     const email = String(rawEmail || '').trim();
     const row = document.getElementById('profEmailEditRow');
     const disp = document.getElementById('profEmailDisplay');
+    const link = document.getElementById('profEmailLinkBtn');
     const inp = document.getElementById('profEmailInput');
     if (inp) inp.value = email;
-    if (email) {
-      row?.classList.add('hidden');
-      if (disp) { disp.textContent = email; disp.title = email; disp.classList.remove('hidden'); }
-    } else {
-      row?.classList.remove('hidden');
-      disp?.classList.add('hidden');
+    const filled = Boolean(email);
+    row?.classList.toggle('hidden', filled);
+    disp?.classList.toggle('hidden', !filled);
+    link?.classList.toggle('hidden', !filled);
+    if (filled) {
+      if (disp) { disp.textContent = email; disp.title = email; }
+      if (link) { link.href = `mailto:${email}`; link.title = `Kirim email ke ${email}`; }
     }
   }
 
@@ -228,7 +239,7 @@
     const unitVal = String(u.vehicle || u.unit || 'MOTOR').toUpperCase();
     setT('profFullName', u.name); setT('profNik', u.nik); setT('profPosition', u.position);
     setT('profRegion', regionVal); setT('profUnit', unitVal);
-    setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profLoginDate', u.loginDate);
+    setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profCvPhone', u.whatsapp); setT('profLoginDate', u.loginDate);
     renderEmailView(u.email);
     if (window.state?.lat != null && window.state?.lng != null) setT('profLoginLocation', `${window.state.lat}, ${window.state.lng}`);
     const waBtn = document.getElementById('profWaLinkBtn');
@@ -276,14 +287,12 @@
     document.getElementById('openProfileCameraTabBtn')?.addEventListener('click', () => window.openProfileCameraModal?.());
     document.getElementById('profSaveEmailBtn')?.addEventListener('click', saveUserEmail);
     document.getElementById('profEmailInput')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveUserEmail(); } });
-    const copyTxt = async (id, label) => {
-      const txt = (document.getElementById(id)?.textContent || '').trim();
-      if (!txt || txt === '-' || txt === 'Belum terisi') return window.showToast?.(`${label} belum tersedia.`, 'warning');
-      try { await navigator.clipboard.writeText(txt); window.showToast?.(`${label} disalin!`, 'success'); }
-      catch (_) { window.showToast?.(`Gagal menyalin ${label}.`, 'error'); }
-    };
-    document.getElementById('profCopyUrlBtn')?.addEventListener('click', () => copyTxt('profProfileUrlText', 'URL profil'));
-    document.getElementById('profCopyNikBtn')?.addEventListener('click', () => copyTxt('profNik', 'Employee No.'));
+    document.getElementById('profCopyUrlBtn')?.addEventListener('click', async () => {
+      const txt = (document.getElementById('profProfileUrlText')?.textContent || '').trim();
+      if (!txt || txt === '-' || txt === 'Belum terisi') return window.showToast?.('URL profil belum tersedia.', 'warning');
+      try { await navigator.clipboard.writeText(txt); window.showToast?.('URL profil disalin!', 'success'); }
+      catch (_) { window.showToast?.('Gagal menyalin URL profil.', 'error'); }
+    });
     document.getElementById('profLocateHereBtn')?.addEventListener('click', () => {
       window.startLiveGpsTracking?.(true);
       const lat = window.state?.lat, lng = window.state?.lng;

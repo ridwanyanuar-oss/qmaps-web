@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: USER INFORMATION (DARK SAPPHIRE CV + PERF DASHBOARD + MAP)
+// QMAPS MODULE: USER INFORMATION (DARK SAPPHIRE CV + MTD VS L3M + ORG SCOPE)
 // File: qmaps/js/user-information.js
 // =========================================================================
 (function () {
@@ -42,7 +42,7 @@
     #tab-profile.is-fs .ui-cv-ring{width:120px;height:120px}
     #tab-profile.is-fs .ui-cube-wrap{width:70px;height:70px}
     .ui-card{position:relative;background:linear-gradient(165deg,rgba(15,35,68,.92) 0%,rgba(9,22,44,.95) 100%);border:1px solid rgba(96,165,250,.26);border-radius:10px;box-shadow:0 10px 26px rgba(2,6,23,.4),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden}
-    .ui-head{padding:6px 11px;background:linear-gradient(90deg,rgba(12,34,68,.95),rgba(23,61,116,.85));border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0}
+    .ui-head{padding:6px 11px;background:linear-gradient(90deg,rgba(12,34,68,.95),rgba(23,61,116,.85));border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0;flex-wrap:wrap}
     .ui-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:9px}
     @media (min-width:768px){.ui-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
     .ui-tile{background:rgba(7,18,36,.68);border:1px solid rgba(148,163,184,.18);border-radius:7px;padding:6px 8px;min-width:0;transition:border-color .15s}
@@ -70,7 +70,7 @@
     .ui-kpi-bar{height:4px;border-radius:9999px;background:rgba(148,163,184,.2);overflow:hidden;margin-top:3px}
     .ui-kpi-fill{height:100%;border-radius:9999px}
     .ui-charts-grid{display:grid;grid-template-columns:1fr;gap:8px;flex:1;min-height:0}
-    @media (min-width:960px){.ui-charts-grid{grid-template-columns:1.15fr 0.95fr 1.2fr}}
+    @media (min-width:960px){.ui-charts-grid{grid-template-columns:1.15fr 0.95fr 1.25fr}}
     .ui-panel{background:rgba(7,18,36,.62);border:1px solid rgba(148,163,184,.18);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;min-width:0}
     .ui-ptitle{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between}
     .ui-mtx{width:100%;border-collapse:collapse;font-size:9.5px}
@@ -85,11 +85,9 @@
     s.textContent = STYLE_CSS;
   }
 
-  const syncFsState = () => {
-    const isFs = Boolean(document.fullscreenElement || window.innerHeight >= screen.height - 8);
-    document.getElementById('tab-profile')?.classList.toggle('is-fs', isFs);
-  };
+  const syncFsState = () => document.getElementById('tab-profile')?.classList.toggle('is-fs', Boolean(document.fullscreenElement || window.innerHeight >= screen.height - 8));
   const tile = (lbl, id, cls = '', span = '') => `<div class="ui-tile ${span}"><div class="ui-lbl">${lbl}</div><div id="${id}" class="ui-val ${cls}">-</div></div>`;
+  const norm = (v) => String(v || '').trim().toUpperCase();
   const HERE_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7.5" stroke-opacity=".9"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path stroke-linecap="round" d="M12 2v3.2M12 18.8V22M2 12h3.2M18.8 12H22"/></svg>`;
   const DIR_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11" fill="currentColor" fill-opacity=".22"/></svg>`;
   const WA_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.04 0C5.47 0 .12 5.35.12 11.92c0 2.1.55 4.15 1.59 5.96L0 24l6.28-1.65a11.9 11.9 0 0 0 5.76 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.45-8.42zM12.05 21.8h-.01a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.73.98 1-3.63-.24-.37a9.87 9.87 0 0 1-1.51-5.27c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.91 9.88z"/></svg>`;
@@ -146,7 +144,7 @@
           ${tile('GPS Coordinate', 'profLoginLocation', 'text-[9.5px] text-sky-200')}
           <div class="col-span-2 md:col-span-4 ui-sum-bar">
             <div class="min-w-0 flex-1">
-              <div class="ui-lbl" style="margin-bottom:1px">Executive Summary</div>
+              <div class="ui-lbl" style="margin-bottom:1px">Executive Summary (Bulan Berjalan vs L3M)</div>
               <div id="profPerfSummaryText" class="text-[9.5px] font-semibold text-sky-100 leading-snug">Memuat ringkasan performa...</div>
             </div>
             <span id="profPerfGradeBadge" class="shrink-0 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold border border-sky-400/40 bg-slate-950/60 text-sky-200">-</span>
@@ -164,9 +162,10 @@
 
       <div id="userMonthlyPerformanceSlot" class="ui-card ui-perf-slot">
         <div class="ui-head">
-          <span class="text-[10.5px] font-extrabold text-sky-100 flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 inline-flex items-center justify-center text-[9px]">▸</span>Performance Overview</span>
-          <div class="flex items-center gap-1.5">
-            <select id="profPerfMonthSel" class="bg-slate-950/80 border border-sky-400/35 rounded px-1.5 py-0.5 text-[9px] font-bold text-sky-100 outline-none cursor-pointer"></select>
+          <span class="text-[10.5px] font-extrabold text-sky-100 flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 inline-flex items-center justify-center text-[9px]">▸</span>Performance Overview — MTD vs L3M</span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span id="profPerfScopeBadge" class="text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-indigo-400/40 bg-indigo-500/20 text-indigo-200">SCOPE: -</span>
+            <span id="profPerfPeriodBadge" class="text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/15 text-sky-200">-</span>
             <span id="profPerfSourceBadge" class="text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-amber-400/35 bg-amber-500/15 text-amber-200">LOADING</span>
           </div>
         </div>
@@ -179,196 +178,191 @@
   const getLoggedUser = () => { if (window.state?.currentUser) return window.state.currentUser; try { return JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) { return null; } };
   const parseLatLng = (s) => { const m = String(s || '').trim().match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/); return m ? [parseFloat(m[1]), parseFloat(m[2]), m[1], m[2]] : null; };
   const clearRouteLayers = () => { if (profRouteLayer && profLeafletMap) { profLeafletMap.removeLayer(profRouteLayer); profRouteLayer = null; } if (profOriginMarker && profLeafletMap) { profLeafletMap.removeLayer(profOriginMarker); profOriginMarker = null; } };
-  const statusOf = (pct) => pct >= 95 ? { c: '#34d399', lbl: 'ON TRACK', bg: 'rgba(16,185,129,.18)' } : pct >= 80 ? { c: '#fbbf24', lbl: 'WATCH', bg: 'rgba(245,158,11,.18)' } : { c: '#fb7185', lbl: 'BEHIND', bg: 'rgba(244,63,94,.18)' };
+  const statusOf = (gr) => gr >= 0 ? { c: '#34d399', lbl: 'GROWTH', bg: 'rgba(16,185,129,.18)' } : gr >= -10 ? { c: '#fbbf24', lbl: 'WATCH', bg: 'rgba(245,158,11,.18)' } : { c: '#fb7185', lbl: 'DROP', bg: 'rgba(244,63,94,.18)' };
   const fmtN = (n, d = 0) => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const calcGr = (cur, base) => base > 0 ? Math.round(((cur - base) / base) * 100) : (cur > 0 ? 100 : 0);
+  const grBadge = (gr) => { const s = statusOf(gr); return `<span style="color:${s.c}">${gr >= 0 ? '▲' : '▼'} ${gr >= 0 ? '+' : ''}${gr}%</span>`; };
 
-  function initPerfMonthSelect() {
-    const sel = document.getElementById('profPerfMonthSel'); if (!sel || sel.options.length) return;
-    const now = new Date(Date.now() + 8 * 36e5);
-    for (let i = 0; i < 6; i++) {
-      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
-      const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-      const lbl = d.toLocaleString('id-ID', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-      const opt = document.createElement('option'); opt.value = ym; opt.textContent = lbl; sel.appendChild(opt);
+  function getMonthWindowWita() {
+    const now = new Date(Date.now() + 8 * 36e5), y = now.getUTCFullYear(), m = now.getUTCMonth(), list = [];
+    for (let i = 3; i >= 0; i--) {
+      const d = new Date(Date.UTC(y, m - i, 1));
+      list.push({ ym: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`, lbl: i === 0 ? 'MTD' : d.toLocaleString('id-ID', { month: 'short', timeZone: 'UTC' }).toUpperCase(), full: d.toLocaleString('id-ID', { month: 'short', year: 'numeric', timeZone: 'UTC' }).toUpperCase() });
     }
-    sel.addEventListener('change', () => loadUserPerformance(viewingUser, sel.value));
+    return { cur: list[3], l3m: list.slice(0, 3), all: list };
   }
 
-  function buildBarChartSvg(weeks, tgtLine) {
-    const maxV = Math.max(...weeks.map(w => w.val), tgtLine, 1) * 1.15;
-    const W = 280, H = 112, pL = 26, pB = 18, pT = 10, bw = 34, gap = 22;
-    const yOf = (v) => pT + (H - pT - pB) * (1 - v / maxV);
-    const ty = yOf(tgtLine);
-    const bars = weeks.map((w, i) => {
-      const x = pL + 10 + i * (bw + gap), y = yOf(w.val), h = Math.max(2, H - pB - y);
-      const col = w.val >= tgtLine ? '#38bdf8' : '#2563eb';
-      return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${col}" opacity=".9"/>
-        <text x="${x + bw / 2}" y="${Math.max(9, y - 3)}" text-anchor="middle" fill="#e0f2fe" font-size="8.5" font-weight="700">${fmtN(w.val, 1)}</text>
-        <text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle" fill="#93c5fd" font-size="8.5" font-weight="700">${w.lbl}</text>`;
+  async function resolveOrgScope(u) {
+    const pos = norm(u?.position), nik = norm(u?.nik), name = norm(u?.name), reg = norm(u?.region), wh = norm(u?.wh);
+    if (!window.__qmsOrgCache) {
+      try {
+        const j = await (await fetch('/api/org-structure', { cache: 'no-store' })).json();
+        if (Array.isArray(j?.users)) window.__qmsOrgCache = j.users;
+      } catch (_) {}
+    }
+    const allUsers = Array.isArray(window.__qmsOrgCache) ? window.__qmsOrgCache : [];
+    const allSr = allUsers.filter(x => { const p = norm(x.position); return ['SR-RT', 'SR-WS', 'SR-MO', 'SR'].includes(p) || p.startsWith('SR-'); });
+    let vis = [], label = `REGION: ${reg || '-'}`, whFilter = '';
+    if (['AREA MANAGER', 'CHIEF ADMIN', 'FMS', 'MD'].includes(pos)) {
+      vis = allSr; label = `ALL AMO${vis.length ? ` • ${vis.length} SR` : ''}`;
+    } else if (pos === 'HOD') {
+      vis = allSr.filter(s => norm(s.wh) === wh); whFilter = u?.wh || ''; label = `WH ${u?.wh || '-'}${vis.length ? ` • ${vis.length} SR` : ''}`;
+    } else if (pos === 'SPV-WS' || pos === 'SPV-RT' || pos.startsWith('SPV')) {
+      vis = allSr.filter(s => (nik && norm(s.nik_leader) === nik) || (name && norm(s.leader) === name) || (reg && norm(s.leader) === reg));
+      label = `TIM SPV • ${vis.length} SR`;
+    } else {
+      vis = reg ? [{ region: u.region }] : [];
+      label = `REGION • ${u?.region || '-'}`;
+    }
+    const regionSet = new Set(vis.map(s => norm(s.region)).filter(Boolean));
+    if (!regionSet.size && (pos.startsWith('SR') || !pos) && reg) regionSet.add(reg);
+    const isAllAmo = ['AREA MANAGER', 'CHIEF ADMIN', 'FMS', 'MD'].includes(pos);
+    return { pos, isAllAmo, whFilter, regionSet, srCount: vis.length || (isAllAmo ? 10 : 1), label };
+  }
+
+  function buildBarChartSvg(barsData, l3mAvg) {
+    const maxV = Math.max(...barsData.map(w => w.val), l3mAvg, 1) * 1.18;
+    const W = 280, H = 112, pL = 26, pB = 18, pT = 10, bw = 38, gap = 18, yOf = (v) => pT + (H - pT - pB) * (1 - v / maxV), ty = yOf(l3mAvg);
+    const bars = barsData.map((w, i) => {
+      const x = pL + 10 + i * (bw + gap), y = yOf(w.val), h = Math.max(2, H - pB - y), col = w.isCur ? '#38bdf8' : '#1e40af';
+      return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${col}" opacity="${w.isCur ? '.96' : '.78'}"/>
+        <text x="${x + bw / 2}" y="${Math.max(9, y - 3)}" text-anchor="middle" fill="${w.isCur ? '#e0f2fe' : '#93c5fd'}" font-size="8.5" font-weight="700">${fmtN(w.val, 1)}</text>
+        <text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle" fill="${w.isCur ? '#38bdf8' : '#94a3b8'}" font-size="8.5" font-weight="800">${w.lbl}</text>`;
     }).join('');
     return `<svg viewBox="0 0 ${W} ${H}" class="w-full h-[112px]">
       <line x1="${pL}" y1="${H - pB}" x2="${W - 6}" y2="${H - pB}" stroke="rgba(148,163,184,.28)" stroke-width="1"/>
       <line x1="${pL}" y1="${ty}" x2="${W - 6}" y2="${ty}" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="4 3"/>
-      <text x="${pL - 3}" y="${ty + 3}" text-anchor="end" fill="#fbbf24" font-size="7.5" font-weight="700">TGT</text>
-      ${bars}</svg>`;
+      <text x="${pL - 3}" y="${ty + 3}" text-anchor="end" fill="#fbbf24" font-size="7" font-weight="800">L3M</text>${bars}</svg>`;
   }
 
   function buildDonutSvg(parts, centerTop, centerBot) {
     const tot = parts.reduce((s, p) => s + p.val, 0) || 1, R = 36, C = 2 * Math.PI * R; let off = 0;
-    const arcs = parts.map(p => {
-      const d = (p.val / tot) * C;
-      const el = `<circle cx="48" cy="48" r="${R}" fill="none" stroke="${p.col}" stroke-width="12" stroke-dasharray="${d.toFixed(2)} ${(C - d).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 48 48)"/>`;
-      off += d; return el;
-    }).join('');
+    const arcs = parts.map(p => { const d = (p.val / tot) * C, el = `<circle cx="48" cy="48" r="${R}" fill="none" stroke="${p.col}" stroke-width="12" stroke-dasharray="${d.toFixed(2)} ${(C - d).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 48 48)"/>`; off += d; return el; }).join('');
     return `<svg viewBox="0 0 96 96" class="w-[92px] h-[92px] shrink-0">${arcs}<circle cx="48" cy="48" r="26" fill="#071224"/>
       <text x="48" y="46" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="800">${centerTop}</text>
       <text x="48" y="57" text-anchor="middle" fill="#7dd3fc" font-size="7" font-weight="700">${centerBot}</text></svg>`;
   }
 
-  function renderPerfDashboard(m, sourceLabel) {
+  function renderPerfDashboard(cur, l3m, barsData, win, scopeLabel, sourceLabel) {
     const body = document.getElementById('profPerfBody'), badge = document.getElementById('profPerfSourceBadge');
+    const pBadge = document.getElementById('profPerfPeriodBadge'), sBadge = document.getElementById('profPerfScopeBadge');
     const sumEl = document.getElementById('profPerfSummaryText'), grdEl = document.getElementById('profPerfGradeBadge');
     if (!body) return;
-    if (badge) {
-      badge.textContent = sourceLabel;
-      badge.className = sourceLabel === 'LIVE D1'
-        ? 'text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 text-emerald-300'
-        : 'text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-amber-400/35 bg-amber-500/15 text-amber-200';
-    }
-    const volPct = Math.min(200, Math.round((m.vol / (m.volTgt || 1)) * 100));
-    const cmPct = Math.min(200, Math.round((m.callmade / (m.cmTgt || 1)) * 100));
-    const ecRate = m.callmade ? Math.round((m.ec / m.callmade) * 100) : 0;
-    const dsPct = Math.min(200, Math.round((m.dropsize / (m.dsTgt || 1)) * 100));
-    const distPct = m.outletsTotal ? Math.round((m.distActive / m.outletsTotal) * 100) : 0;
-    const overall = Math.round((volPct + ecRate + distPct) / 3), st = statusOf(overall);
-    const grade = overall >= 95 ? 'GRADE A' : overall >= 85 ? 'GRADE B' : overall >= 70 ? 'GRADE C' : 'NEED FOCUS';
+    if (sBadge) sBadge.textContent = scopeLabel;
+    if (pBadge) pBadge.textContent = `${win.cur.full} vs L3M (${win.l3m[0].lbl}–${win.l3m[2].lbl})`;
+    if (badge) { badge.textContent = sourceLabel; badge.className = sourceLabel === 'LIVE D1' ? 'text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 text-emerald-300' : 'text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-amber-400/35 bg-amber-500/15 text-amber-200'; }
 
-    if (sumEl) sumEl.textContent = `Volume ${fmtN(m.vol, 2)} BIO (${volPct}% tgt) • Callmade ${fmtN(m.callmade)} • EC ${fmtN(m.ec)} (${ecRate}%) • Dropsize ${fmtN(m.dropsize, 2)} BIO • Distribusi ${fmtN(m.distActive)}/${fmtN(m.outletsTotal)} outlet (${distPct}%).`;
-    if (grdEl) { grdEl.textContent = `${grade} • ${overall}%`; grdEl.style.color = st.c; grdEl.style.borderColor = st.c; grdEl.style.background = st.bg; }
+    const grVol = calcGr(cur.vol, l3m.vol), grCm = calcGr(cur.callmade, l3m.callmade), grEc = calcGr(cur.ec, l3m.ec);
+    const grDs = calcGr(cur.dropsize, l3m.dropsize), grDist = calcGr(cur.distActive, l3m.distActive), grSku = calcGr(cur.skuActive, l3m.skuActive);
+    const ecRate = cur.callmade ? Math.round((cur.ec / cur.callmade) * 100) : 0, distPct = cur.outletsTotal ? Math.round((cur.distActive / cur.outletsTotal) * 100) : 0;
+    const avgGr = Math.round((grVol + grEc + grDist) / 3), st = statusOf(avgGr);
 
-    const kpi = (lbl, val, sub, pct) => {
-      const s = statusOf(pct);
-      return `<div class="ui-kpi"><div class="flex items-center justify-between"><span class="ui-lbl" style="margin:0">${lbl}</span><span class="text-[8px] font-extrabold" style="color:${s.c}">${pct}%</span></div>
+    if (sumEl) sumEl.textContent = `[${scopeLabel}] MTD ${fmtN(cur.vol, 2)} BIO (${grVol >= 0 ? '+' : ''}${grVol}% vs L3M ${fmtN(l3m.vol, 2)}) • Callmade ${fmtN(cur.callmade)} (${grCm >= 0 ? '+' : ''}${grCm}%) • EC ${fmtN(cur.ec)} (${ecRate}% CR) • Dropsize ${fmtN(cur.dropsize, 2)} BIO • Dist ${fmtN(cur.distActive)}/${fmtN(cur.outletsTotal)} RO (${distPct}%).`;
+    if (grdEl) { grdEl.textContent = `${avgGr >= 0 ? 'GROWTH' : 'VS L3M'} ${avgGr >= 0 ? '+' : ''}${avgGr}%`; grdEl.style.color = st.c; grdEl.style.borderColor = st.c; grdEl.style.background = st.bg; }
+
+    const kpi = (lbl, val, sub, gr, barPct) => {
+      const s = statusOf(gr);
+      return `<div class="ui-kpi"><div class="flex items-center justify-between"><span class="ui-lbl" style="margin:0">${lbl}</span><span class="text-[8px] font-extrabold">${grBadge(gr)}</span></div>
         <div class="text-[13px] font-extrabold text-white leading-tight">${val}</div>
         <div class="text-[8.5px] text-slate-400 truncate">${sub}</div>
-        <div class="ui-kpi-bar"><div class="ui-kpi-fill" style="width:${Math.min(100, pct)}%;background:${s.c}"></div></div></div>`;
+        <div class="ui-kpi-bar"><div class="ui-kpi-fill" style="width:${Math.min(100, Math.max(8, barPct))}%;background:${s.c}"></div></div></div>`;
     };
     const matrixRows = [
-      ['Volume (BIO)', `${fmtN(m.vol, 2)}`, `${fmtN(m.volTgt, 1)}`, volPct],
-      ['Callmade', `${fmtN(m.callmade)}`, `${fmtN(m.cmTgt)}`, cmPct],
-      ['Effective Call', `${fmtN(m.ec)}`, `${ecRate}% CR`, ecRate],
-      ['Dropsize', `${fmtN(m.dropsize, 2)}`, `${fmtN(m.dsTgt, 2)}`, dsPct],
-      ['Distribution', `${fmtN(m.distActive)}`, `${fmtN(m.outletsTotal)} RO`, distPct],
-      ['Active SKU', `${fmtN(m.skuActive)}`, `${fmtN(m.skuTgt)} SKU`, Math.round((m.skuActive / (m.skuTgt || 1)) * 100)]
-    ].map(([k, act, tgt, p]) => {
-      const s = statusOf(p);
-      return `<tr><td class="font-bold text-slate-200">${k}</td><td class="text-right font-bold text-white">${act}</td><td class="text-right text-slate-400">${tgt}</td><td class="text-right font-extrabold" style="color:${s.c}">${p}%</td><td class="text-center"><span class="ui-dot" style="background:${s.c}" title="${s.lbl}"></span></td></tr>`;
-    }).join('');
+      ['Volume (BIO)', fmtN(cur.vol, 2), fmtN(l3m.vol, 2), grVol],
+      ['Callmade', fmtN(cur.callmade), fmtN(l3m.callmade), grCm],
+      ['Effective Call', fmtN(cur.ec), fmtN(l3m.ec), grEc],
+      ['Dropsize', fmtN(cur.dropsize, 2), fmtN(l3m.dropsize, 2), grDs],
+      ['Distribution', `${fmtN(cur.distActive)} RO`, `${fmtN(l3m.distActive)} RO`, grDist],
+      ['Active SKU', `${fmtN(cur.skuActive)} SKU`, `${fmtN(l3m.skuActive)} SKU`, grSku]
+    ].map(([k, act, base, g]) => `<tr><td class="font-bold text-slate-200">${k}</td><td class="text-right font-bold text-white">${act}</td><td class="text-right text-slate-400">${base}</td><td class="text-right font-extrabold">${grBadge(g)}</td><td class="text-center"><span class="ui-dot" style="background:${statusOf(g).c}" title="${statusOf(g).lbl}"></span></td></tr>`).join('');
 
-    const chParts = [{ lbl: 'WS', val: m.wsVol, col: '#38bdf8' }, { lbl: 'NON WS', val: m.nonWsVol, col: '#f59e0b' }];
-    const totCh = Math.max(m.wsVol + m.nonWsVol, 0.01);
-    const ecParts = [{ lbl: 'EC', val: m.ec, col: '#34d399' }, { lbl: 'No Buy', val: Math.max(0, m.callmade - m.ec), col: '#334155' }];
+    const chParts = [{ lbl: 'WS', val: cur.wsVol, col: '#38bdf8' }, { lbl: 'NON WS', val: cur.nonWsVol, col: '#f59e0b' }], totCh = Math.max(cur.wsVol + cur.nonWsVol, 0.01);
+    const ecParts = [{ lbl: 'EC', val: cur.ec, col: '#34d399' }, { lbl: 'No Buy', val: Math.max(0, cur.callmade - cur.ec), col: '#334155' }];
 
     body.innerHTML = `
       <div class="ui-kpi-row">
-        ${kpi('Volume', `${fmtN(m.vol, 2)} <span class="text-[8.5px] font-bold text-sky-300">BIO</span>`, `Target ${fmtN(m.volTgt, 1)} BIO`, volPct)}
-        ${kpi('Callmade', fmtN(m.callmade), `Target ${fmtN(m.cmTgt)} visit`, cmPct)}
-        ${kpi('Effective Call', fmtN(m.ec), `Conv. Rate ${ecRate}%`, ecRate)}
-        ${kpi('Dropsize', `${fmtN(m.dropsize, 2)} <span class="text-[8.5px] font-bold text-sky-300">BIO</span>`, `Target ${fmtN(m.dsTgt, 2)} / EC`, dsPct)}
-        ${kpi('Distribution', `${distPct}%`, `${fmtN(m.distActive)} / ${fmtN(m.outletsTotal)} outlet`, distPct)}
+        ${kpi('Volume', `${fmtN(cur.vol, 2)} <span class="text-[8.5px] font-bold text-sky-300">BIO</span>`, `L3M Avg ${fmtN(l3m.vol, 2)} BIO`, grVol, l3m.vol ? (cur.vol / l3m.vol) * 100 : 100)}
+        ${kpi('Callmade', fmtN(cur.callmade), `L3M Avg ${fmtN(l3m.callmade)} visit`, grCm, l3m.callmade ? (cur.callmade / l3m.callmade) * 100 : 100)}
+        ${kpi('Effective Call', fmtN(cur.ec), `CR ${ecRate}% • L3M ${fmtN(l3m.ec)}`, grEc, ecRate)}
+        ${kpi('Dropsize', `${fmtN(cur.dropsize, 2)} <span class="text-[8.5px] font-bold text-sky-300">BIO</span>`, `L3M Avg ${fmtN(l3m.dropsize, 2)} BIO`, grDs, l3m.dropsize ? (cur.dropsize / l3m.dropsize) * 100 : 100)}
+        ${kpi('Distribution', `${distPct}%`, `${fmtN(cur.distActive)} RO • L3M ${fmtN(l3m.distActive)}`, grDist, distPct)}
       </div>
       <div class="ui-charts-grid">
+        <div class="ui-panel"><div class="ui-ptitle"><span>Volume Trend: MTD vs L3M</span><span class="text-amber-300 font-bold">--- L3M AVG</span></div>${buildBarChartSvg(barsData, l3m.vol)}</div>
         <div class="ui-panel">
-          <div class="ui-ptitle"><span>Weekly Volume (BIO)</span><span class="text-amber-300 font-bold">--- TGT/WK</span></div>
-          ${buildBarChartSvg(m.weeks, m.volTgt / 4)}
-        </div>
-        <div class="ui-panel">
-          <div class="ui-ptitle"><span>Channel &amp; EC Mix</span><span class="text-emerald-300">${ecRate}% EC</span></div>
+          <div class="ui-ptitle"><span>MTD Channel &amp; EC Mix</span><span class="text-emerald-300">${ecRate}% EC</span></div>
           <div class="flex items-center justify-around gap-2 flex-1">
-            <div class="flex flex-col items-center gap-1">
-              ${buildDonutSvg(chParts, `${Math.round((m.wsVol / totCh) * 100)}%`, 'WS SHARE')}
-              <div class="flex gap-2 text-[8px] font-bold"><span class="text-sky-300">● WS ${fmtN(m.wsVol, 1)}</span><span class="text-amber-300">● NON ${fmtN(m.nonWsVol, 1)}</span></div>
-            </div>
-            <div class="flex flex-col items-center gap-1">
-              ${buildDonutSvg(ecParts, `${ecRate}%`, 'EC RATE')}
-              <div class="flex gap-2 text-[8px] font-bold"><span class="text-emerald-300">● EC ${m.ec}</span><span class="text-slate-400">● NO ${Math.max(0, m.callmade - m.ec)}</span></div>
-            </div>
+            <div class="flex flex-col items-center gap-1">${buildDonutSvg(chParts, `${Math.round((cur.wsVol / totCh) * 100)}%`, 'WS SHARE')}<div class="flex gap-2 text-[8px] font-bold"><span class="text-sky-300">● WS ${fmtN(cur.wsVol, 1)}</span><span class="text-amber-300">● NON ${fmtN(cur.nonWsVol, 1)}</span></div></div>
+            <div class="flex flex-col items-center gap-1">${buildDonutSvg(ecParts, `${ecRate}%`, 'EC RATE')}<div class="flex gap-2 text-[8px] font-bold"><span class="text-emerald-300">● EC ${cur.ec}</span><span class="text-slate-400">● NO ${Math.max(0, cur.callmade - cur.ec)}</span></div></div>
           </div>
         </div>
         <div class="ui-panel">
-          <div class="ui-ptitle"><span>Indicator Matrix</span><span class="flex items-center gap-1.5 text-[7.5px] text-slate-400"><span class="ui-dot" style="background:#34d399"></span>≥95 <span class="ui-dot" style="background:#fbbf24"></span>80+ <span class="ui-dot" style="background:#fb7185"></span>&lt;80</span></div>
-          <table class="ui-mtx"><thead><tr><th>Metric</th><th class="text-right">Act</th><th class="text-right">Target</th><th class="text-right">Ach%</th><th class="text-center">St</th></tr></thead><tbody>${matrixRows}</tbody></table>
+          <div class="ui-ptitle"><span>Indicator Matrix (vs L3M)</span><span class="flex items-center gap-1.5 text-[7.5px] text-slate-400"><span class="ui-dot" style="background:#34d399"></span>≥0% <span class="ui-dot" style="background:#fbbf24"></span>-10% <span class="ui-dot" style="background:#fb7185"></span>&lt;-10%</span></div>
+          <table class="ui-mtx"><thead><tr><th>Metric</th><th class="text-right">MTD</th><th class="text-right">L3M Avg</th><th class="text-right">vs L3M</th><th class="text-center">St</th></tr></thead><tbody>${matrixRows}</tbody></table>
         </div>
       </div>`;
   }
 
-  async function loadUserPerformance(u, ym) {
-    const myReq = ++perfReqId;
-    if (!u) return;
-    const pos = String(u.position || '').toUpperCase();
-    const isSR = pos.startsWith('SR');
-    const q = new URLSearchParams({ ym, limit: '5000' });
-    if (isSR && u.region) q.set('region', u.region);
-    else if (pos === 'HOD' && u.wh) q.set('ws_name', u.wh);
+  function summarizeSalesRows(rows, outletsTotal) {
+    let vol = 0, wsVol = 0, nonWsVol = 0;
+    const ecSet = new Set(), distSet = new Set(), skuSet = new Set();
+    rows.forEach(r => {
+      const b = Number(r.BIO) || 0, dt = String(r['Sales Date'] || ''), cust = String(r['Customer Code'] || '').trim(), sku = String(r['Prod. Code'] || '').trim();
+      vol += b; if (norm(r.CH) === 'WS') wsVol += b; else nonWsVol += b;
+      if (cust) { distSet.add(cust); ecSet.add(`${dt}|${cust}`); }
+      if (sku) skuSet.add(sku);
+    });
+    const ec = ecSet.size, callmade = Math.max(ec, Math.round(ec * 1.18));
+    return { vol, wsVol, nonWsVol, ec, callmade, dropsize: ec ? vol / ec : 0, distActive: distSet.size, outletsTotal: Math.max(outletsTotal, distSet.size), skuActive: skuSet.size };
+  }
+
+  async function loadUserPerformance(u) {
+    const myReq = ++perfReqId; if (!u) return;
+    const win = getMonthWindowWita(), scope = await resolveOrgScope(u);
+    if (myReq !== perfReqId) return;
+    const q = new URLSearchParams({ months: win.all.map(x => x.ym).join(','), limit: '10000' });
+    const cq = new URLSearchParams({ mode: 'map' });
+    if (scope.whFilter) { q.set('ws_name', scope.whFilter); cq.set('ws_name', scope.whFilter); }
+    else if (!scope.isAllAmo && scope.regionSet.size === 1) { const r1 = [...scope.regionSet][0]; q.set('region', r1); cq.set('region', r1); }
     try {
-      const cq = new URLSearchParams({ mode: 'map' });
-      if (isSR && u.region) cq.set('region', u.region);
-      else if (pos === 'HOD' && u.wh) cq.set('ws_name', u.wh);
       const [sRes, cRes] = await Promise.all([
         fetch(`/api/sales_detail?${q.toString()}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
         fetch(`/api/cust_detail?${cq.toString()}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
       ]);
       if (myReq !== perfReqId) return;
-      const sRows = Array.isArray(sRes?.rows) ? sRes.rows : [];
-      const cRows = Array.isArray(cRes?.rows) ? cRes.rows : [];
+      const inScope = (row) => scope.isAllAmo || !scope.regionSet.size || scope.regionSet.has(norm(row.Region || row.region));
+      const sRows = (Array.isArray(sRes?.rows) ? sRes.rows : []).filter(inScope);
+      const cRows = (Array.isArray(cRes?.rows) ? cRes.rows : []).filter(inScope);
       if (sRows.length) {
-        let vol = 0, wsVol = 0, nonWsVol = 0;
-        const ecSet = new Set(), distSet = new Set(), skuSet = new Set(), wkMap = [0, 0, 0, 0];
-        sRows.forEach(r => {
-          const b = Number(r.BIO) || 0, dt = String(r['Sales Date'] || ''), day = Number(dt.slice(8, 10)) || 1;
-          const cust = String(r['Customer Code'] || '').trim(), sku = String(r['Prod. Code'] || '').trim();
-          vol += b; if (String(r.CH || '').toUpperCase() === 'WS') wsVol += b; else nonWsVol += b;
-          if (cust) { distSet.add(cust); ecSet.add(`${dt}|${cust}`); }
-          if (sku) skuSet.add(sku);
-          wkMap[Math.min(3, Math.floor((day - 1) / 7))] += b;
-        });
-        const ec = ecSet.size, callmade = Math.max(ec, Math.round(ec * 1.18)), outletsTotal = Math.max(cRows.length, distSet.size);
-        const volTgt = Math.max(10, Math.ceil((vol * 1.1) / 10) * 10);
-        return renderPerfDashboard({
-          vol, volTgt, callmade, cmTgt: Math.max(100, Math.round(callmade * 1.08)),
-          ec, dropsize: ec ? vol / ec : 0, dsTgt: Math.max(0.5, (vol / (ec || 1)) * 1.05),
-          distActive: distSet.size, outletsTotal, skuActive: skuSet.size, skuTgt: Math.max(skuSet.size, 18),
-          wsVol, nonWsVol, weeks: wkMap.map((v, i) => ({ lbl: `W${i + 1}`, val: v }))
-        }, 'LIVE D1');
+        const byYm = new Map(); win.all.forEach(m => byYm.set(m.ym, []));
+        sRows.forEach(r => { const ym = String(r['Sales Date'] || '').slice(0, 7); if (byYm.has(ym)) byYm.get(ym).push(r); });
+        const cur = summarizeSalesRows(byYm.get(win.cur.ym) || [], cRows.length);
+        const prevStats = win.l3m.map(m => summarizeSalesRows(byYm.get(m.ym) || [], cRows.length));
+        const activePrev = prevStats.filter(p => p.vol > 0 || p.ec > 0), div = activePrev.length || 1;
+        const avg = (k) => activePrev.reduce((s, p) => s + p[k], 0) / div;
+        const l3mAvg = { vol: avg('vol'), callmade: Math.round(avg('callmade')), ec: Math.round(avg('ec')), dropsize: avg('dropsize'), distActive: Math.round(avg('distActive')), skuActive: Math.round(avg('skuActive')) };
+        return renderPerfDashboard(cur, l3mAvg, win.all.map((m, i) => ({ lbl: m.lbl, isCur: i === 3, val: i === 3 ? cur.vol : prevStats[i].vol })), win, scope.label, 'LIVE D1');
       }
     } catch (_) {}
     if (myReq !== perfReqId) return;
-    // Fallback indikator visual agar dashboard tetap informatif saat belum ada transaksi bulan tsb
-    const mult = isSR ? 1 : pos.includes('SPV') ? 3.2 : pos === 'HOD' ? 6 : 10;
-    const vol = +(18.4 * mult).toFixed(2), volTgt = +(22 * mult).toFixed(1), ec = Math.round(68 * mult), callmade = Math.round(86 * mult);
-    renderPerfDashboard({
-      vol, volTgt, callmade, cmTgt: Math.round(96 * mult), ec, dropsize: ec ? vol / ec : 0, dsTgt: 0.3,
-      distActive: Math.round(48 * mult), outletsTotal: Math.round(62 * mult), skuActive: 14, skuTgt: 18,
-      wsVol: +(vol * 0.62).toFixed(2), nonWsVol: +(vol * 0.38).toFixed(2),
-      weeks: [{ lbl: 'W1', val: vol * 0.22 }, { lbl: 'W2', val: vol * 0.28 }, { lbl: 'W3', val: vol * 0.24 }, { lbl: 'W4', val: vol * 0.26 }]
-    }, 'SAMPLE');
+    const mult = Math.max(1, scope.srCount);
+    const v1 = +(20.1 * mult).toFixed(2), v2 = +(21.4 * mult).toFixed(2), v3 = +(19.5 * mult).toFixed(2), vCur = +(21.8 * mult).toFixed(2);
+    const l3mVol = +((v1 + v2 + v3) / 3).toFixed(2), ecCur = Math.round(74 * mult), cmCur = Math.round(92 * mult);
+    const cur = { vol: vCur, wsVol: +(vCur * 0.62).toFixed(2), nonWsVol: +(vCur * 0.38).toFixed(2), ec: ecCur, callmade: cmCur, dropsize: ecCur ? vCur / ecCur : 0, distActive: Math.round(52 * mult), outletsTotal: Math.round(64 * mult), skuActive: 15 };
+    const l3m = { vol: l3mVol, callmade: Math.round(88 * mult), ec: Math.round(69 * mult), dropsize: +(l3mVol / (69 * mult)).toFixed(2), distActive: Math.round(49 * mult), skuActive: 14 };
+    renderPerfDashboard(cur, l3m, [{ lbl: win.l3m[0].lbl, val: v1, isCur: false }, { lbl: win.l3m[1].lbl, val: v2, isCur: false }, { lbl: win.l3m[2].lbl, val: v3, isCur: false }, { lbl: 'MTD', val: vCur, isCur: true }], win, scope.label, 'SAMPLE');
   }
 
   async function drawInMapRoute(origin, dest) {
     if (!profLeafletMap || !origin || !dest) return;
     clearRouteLayers();
     const badge = document.getElementById('profLocationCoordBadge'), me = getLoggedUser();
-    profOriginMarker = L.circleMarker([origin[0], origin[1]], { radius: 7, color: '#fff', weight: 2, fillColor: '#0284c7', fillOpacity: 1 })
-      .addTo(profLeafletMap).bindTooltip(`Anda (${me?.name || 'Origin'})`, { direction: 'top', offset: [0, -6] });
+    profOriginMarker = L.circleMarker([origin[0], origin[1]], { radius: 7, color: '#fff', weight: 2, fillColor: '#0284c7', fillOpacity: 1 }).addTo(profLeafletMap).bindTooltip(`Anda (${me?.name || 'Origin'})`, { direction: 'top', offset: [0, -6] });
     if (badge) badge.textContent = 'Menghitung rute...';
     let latlngs = [[origin[0], origin[1]], [dest[0], dest[1]]], dashed = true, info = '';
     try {
-      const data = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${origin[1]},${origin[0]};${dest[1]},${dest[0]}?overview=full&geometries=geojson`)).json();
-      const rt = data?.routes?.[0];
-      if (rt?.geometry?.coordinates?.length) {
-        latlngs = rt.geometry.coordinates.map(c => [c[1], c[0]]); dashed = false;
-        info = `${(rt.distance / 1000).toFixed(1)} km • ${Math.max(1, Math.round(rt.duration / 60))} mnt`;
-      }
+      const rt = (await (await fetch(`https://router.project-osrm.org/route/v1/driving/${origin[1]},${origin[0]};${dest[1]},${dest[0]}?overview=full&geometries=geojson`)).json())?.routes?.[0];
+      if (rt?.geometry?.coordinates?.length) { latlngs = rt.geometry.coordinates.map(c => [c[1], c[0]]); dashed = false; info = `${(rt.distance / 1000).toFixed(1)} km • ${Math.max(1, Math.round(rt.duration / 60))} mnt`; }
     } catch (_) {}
     profRouteLayer = L.polyline(latlngs, { color: '#38bdf8', weight: dashed ? 3 : 4, opacity: 0.92, dashArray: dashed ? '6, 6' : null }).addTo(profLeafletMap);
     profLeafletMap.fitBounds(profRouteLayer.getBounds(), { padding: [24, 24] });
@@ -377,18 +371,16 @@
 
   function renderEmailView(rawEmail, readOnly = false) {
     const email = String(rawEmail || '').trim(), filled = Boolean(email);
-    const row = document.getElementById('profEmailEditRow'), disp = document.getElementById('profEmailDisplay');
-    const link = document.getElementById('profEmailLinkBtn'), inp = document.getElementById('profEmailInput');
-    if (inp) inp.value = email;
-    row?.classList.toggle('hidden', readOnly || filled);
-    disp?.classList.toggle('hidden', !filled);
-    link?.classList.toggle('hidden', !filled);
-    if (filled) { if (disp) { disp.textContent = email; disp.title = email; } if (link) link.href = `mailto:${email}`; }
+    document.getElementById('profEmailInput')?.setAttribute('value', email);
+    const inp = document.getElementById('profEmailInput'); if (inp) inp.value = email;
+    document.getElementById('profEmailEditRow')?.classList.toggle('hidden', readOnly || filled);
+    document.getElementById('profEmailDisplay')?.classList.toggle('hidden', !filled);
+    document.getElementById('profEmailLinkBtn')?.classList.toggle('hidden', !filled);
+    if (filled) { const disp = document.getElementById('profEmailDisplay'), link = document.getElementById('profEmailLinkBtn'); if (disp) { disp.textContent = email; disp.title = email; } if (link) link.href = `mailto:${email}`; }
   }
 
   function buildUserPinIcon(user) {
-    const url = String(user?.profileUrl || '').trim();
-    const init = String(user?.name || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    const url = String(user?.profileUrl || '').trim(), init = String(user?.name || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
     const inner = /^https?:\/\//i.test(url) ? `<img src="${url}" alt="user" class="ui-user-pin-img" />` : `<div class="ui-user-pin-img">${init || 'U'}</div>`;
     return L.divIcon({ className: 'ui-user-pin-icon', iconSize: [44, 52], iconAnchor: [22, 50], html: `<div class="ui-user-pin"><svg viewBox="0 0 44 52" width="44" height="52"><path d="M22 1C10.95 1 2 9.95 2 21c0 13.4 20 30 20 30s20-16.6 20-30C42 9.95 33.05 1 22 1z" fill="#e6553f" stroke="#fff" stroke-width="1.5"/><circle cx="22" cy="21" r="16" fill="#fff"/></svg>${inner}</div>` });
   }
@@ -407,8 +399,7 @@
     const badge = document.getElementById('profSessionBadge');
     if (badge) { badge.textContent = readOnly ? 'VIEW ONLY' : 'ACTIVE SESSION'; badge.className = readOnly ? 'text-[9px] font-bold text-amber-300 bg-amber-500/15 border border-amber-400/35 px-2 py-0.5 rounded-full' : 'text-[9px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 px-2 py-0.5 rounded-full'; }
     const mapTitle = document.getElementById('profMapTitle'); if (mapTitle) mapTitle.textContent = readOnly ? `▸ ${u?.name || 'User'} Location` : '▸ My Location';
-    const actBtn = document.getElementById('profLocateHereBtn');
-    if (actBtn) { actBtn.innerHTML = readOnly ? DIR_SVG : HERE_SVG; actBtn.classList.toggle('is-dir', readOnly); }
+    const actBtn = document.getElementById('profLocateHereBtn'); if (actBtn) { actBtn.innerHTML = readOnly ? DIR_SVG : HERE_SVG; actBtn.classList.toggle('is-dir', readOnly); }
   }
 
   async function syncEmailFromServer(nik, readOnly, reqId) {
@@ -441,7 +432,7 @@
   function populateUserFields(u, readOnly) {
     if (!u) return;
     const myReq = ++avatarReqId, setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v || '-'; };
-    const regionVal = (u.region && u.region.toUpperCase() !== String(u.name || '').toUpperCase()) ? u.region : (u.amo || u.region);
+    const regionVal = (u.region && norm(u.region) !== norm(u.name)) ? u.region : (u.amo || u.region);
     setT('profFullName', u.name); setT('profNik', u.nik); setT('profPosition', u.position);
     setT('profRegion', regionVal); setT('profUnit', String(u.unit || u.vehicle || '-').toUpperCase());
     setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profCvPhone', u.whatsapp); setT('profLoginDate', u.loginDate);
@@ -501,7 +492,7 @@
   window.mountUserInformationView = function (targetUser = null) {
     injectStyle(); if (mountTimer) { clearTimeout(mountTimer); mountTimer = null; }
     let sec = document.getElementById('tab-profile');
-    if (!sec) { const mainEl = document.querySelector('#appShell main'); if (!mainEl) return; mainEl.insertAdjacentHTML('beforeend', SECTION_HTML); bindEvents(); initPerfMonthSelect(); sec = document.getElementById('tab-profile'); }
+    if (!sec) { const mainEl = document.querySelector('#appShell main'); if (!mainEl) return; mainEl.insertAdjacentHTML('beforeend', SECTION_HTML); bindEvents(); sec = document.getElementById('tab-profile'); }
     const logged = getLoggedUser();
     isReadOnlyView = Boolean(targetUser && String(targetUser.nik || '').trim() !== String(logged?.nik || '').trim());
     viewingUser = targetUser || logged;
@@ -511,9 +502,7 @@
     setBreadcrumb(isReadOnlyView ? `${BC_TEXT.replace(/\.$/, '')} (View Only: ${viewingUser?.name || '-'}).` : BC_TEXT);
     applyModeChrome(viewingUser, isReadOnlyView);
     populateUserFields(viewingUser, isReadOnlyView);
-    initPerfMonthSelect();
-    const selYm = document.getElementById('profPerfMonthSel')?.value || new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 7);
-    loadUserPerformance(viewingUser, selYm);
+    loadUserPerformance(viewingUser);
     syncFsState();
     const locStr = isReadOnlyView ? (viewingUser?.loginLocation || '') : (window.state?.lat != null && window.state?.lng != null ? `${window.state.lat}, ${window.state.lng}` : viewingUser?.loginLocation);
     const uSnap = viewingUser;

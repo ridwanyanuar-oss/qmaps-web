@@ -5,7 +5,7 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
-  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292311';
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292328';
   const SPEC_ALLOWED_NIK = '20210005';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
   let __clickCombo = 0, __lastComboTs = 0, __activeSyncTasks = 0, __logoSparkTimer = null;
@@ -283,7 +283,7 @@
                 <ul id="systemManagerSubmenu" class="gnis-tree-leaf-list">
                   <li><button type="button" data-sidebar-leaf="org-table" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openOrgChartModule()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Organization Structure</span></button></li>
                   <li><button type="button" data-sidebar-leaf="user-mgmt" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openUserManagementModule()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">User Management</span></button></li>
-                  <li><button type="button" data-sidebar-leaf="profile" onclick="selectSidebarLeaf(this); switchTab('profile')" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Setting My Environment</span></button></li>
+                  <li><button type="button" data-sidebar-leaf="profile" onclick="selectSidebarLeaf(this); switchTab('profile')" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">User Information</span></button></li>
                   <li id="sidebarQmapsStudioItem" class="hidden"><button type="button" data-sidebar-leaf="qmaps-studio" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openQmapsStudioModule()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">▤</span><span class="truncate">Studio Editor</span></button></li>
                 </ul>
               </li>
@@ -366,21 +366,57 @@
             </div>
           </section>
 
-          <section id="tab-profile" class="hidden p-2.5 sm:p-3 space-y-3 bg-[#eef3f8] overflow-y-auto flex-1 min-h-0">
-            <div>
-              <div class="flex items-center justify-between mb-1.5"><div class="gnis-section-title"><span class="w-3.5 h-3.5 rounded-xs bg-[#1d4b8a] text-white inline-flex items-center justify-center text-[9px]">▸</span><span class="text-[#16345d]">ST.Info</span></div><button id="logoutBtn" type="button" class="h-5 px-2.5 rounded-xs bg-[#d65a5a] hover:bg-rose-700 text-white font-extrabold text-[10px] tracking-wide shadow-xs cursor-pointer">SIGN-OUT SYSTEM</button></div>
-              <div class="border border-[#a5b7cd] bg-white p-3 flex flex-col sm:flex-row gap-3 items-start rounded-xs shadow-xs">
-                <div class="flex flex-col items-center gap-1.5 shrink-0 mx-auto sm:mx-0"><div id="profileAvatarWrapper" class="w-24 h-28 border border-[#9eb1c8] bg-[#e6edf6] flex items-center justify-center text-blue-600 overflow-hidden"></div><button id="openProfileCameraTabBtn" type="button" class="sap-btn w-full py-1 px-2 text-[10px] font-bold rounded-xs cursor-pointer">📷 Ganti Foto</button></div>
-                <div class="flex-1 w-full grid grid-cols-2 lg:grid-cols-6 border border-[#c3d0e0]">
-                  <div class="gnis-label-cell">Employee No.</div><div class="gnis-value-cell bg-[#e5eef9] text-[#10305e]" id="profNik">-</div><div class="gnis-label-cell">Name</div><div class="gnis-value-cell" id="profFullName">-</div><div class="gnis-label-cell">Position</div><div class="gnis-value-cell" id="profPosition">-</div>
-                  <div class="gnis-label-cell">User/Region</div><div class="gnis-value-cell text-[#1d4b8a]" id="profRegion">-</div><div class="gnis-label-cell">Unit</div><div class="gnis-value-cell" id="profUnit">-</div><div class="gnis-label-cell">Amo</div><div class="gnis-value-cell" id="profAmo">-</div>
-                  <div class="gnis-label-cell">Warehouse</div><div class="gnis-value-cell" id="profWh">-</div><div class="gnis-label-cell">Phone Number</div><div class="gnis-value-cell" id="profPhone">-</div><div class="gnis-label-cell">Login Date</div><div class="gnis-value-cell text-emerald-700" id="profLoginDate">-</div>
-                  <div class="gnis-label-cell">Gps.</div><div class="gnis-value-cell font-mono text-[9.5px] lg:col-span-5" id="profLoginLocation">-</div>
+          <!-- TAB: USER INFORMATION (MODERN CARD + PORTRAIT MAP RIGHT) -->
+          <section id="tab-profile" class="hidden flex-1 min-h-0 p-2.5 sm:p-3 bg-[#e6edf6] overflow-y-auto">
+            <div class="grid grid-cols-1 lg:grid-cols-[235px_1fr_300px] gap-2.5 min-h-[calc(100vh-118px)]">
+              <div class="flex flex-col gap-2.5">
+                <div class="bg-white border border-[#b7c7dc] rounded-lg shadow-xs p-4 flex flex-col items-center text-center gap-2">
+                  <div id="profileAvatarWrapper" class="w-24 h-24 rounded-full border-2 border-[#1d4b8a] bg-[#e6edf6] flex items-center justify-center text-blue-600 overflow-hidden shadow-sm"></div>
+                  <div class="space-y-0.5 min-w-0 w-full">
+                    <div id="profFullName" class="text-[13px] font-extrabold text-[#123462] truncate">-</div>
+                    <div id="profileStatusPill" class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700">Foto Profil Belum Dilengkapi</div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-1.5 w-full pt-1">
+                    <button id="openProfileCameraTabBtn" type="button" class="py-1.5 px-2 rounded-full bg-[#1d4b8a] hover:bg-[#14396b] text-white text-[10px] font-bold cursor-pointer transition">📷 Ganti Foto</button>
+                    <button id="logoutBtn" type="button" class="py-1.5 px-2 rounded-full bg-white hover:bg-rose-50 border border-[#d65a5a] text-[#d65a5a] text-[10px] font-bold cursor-pointer transition">Sign-Out</button>
+                  </div>
+                </div>
+                <div class="bg-white border border-[#b7c7dc] rounded-lg shadow-xs overflow-hidden text-[10.5px]">
+                  <div class="px-3 py-1.5 bg-[#eef3f9] border-b border-[#d5e0ee] font-extrabold text-[#16345d]">Verification &amp; URL</div>
+                  <div class="p-3 space-y-2">
+                    <div><div class="text-[9.5px] font-bold text-slate-500">Url Profile</div><div id="profProfileUrlText" class="text-[9.5px] break-all text-[#1d4b8a] mt-0.5">Belum terisi</div></div>
+                  </div>
                 </div>
               </div>
+
+              <div class="flex flex-col gap-2.5 min-w-0">
+                <div class="bg-white border border-[#b7c7dc] rounded-lg shadow-xs overflow-hidden text-[10.5px]">
+                  <div class="px-3.5 py-2 bg-[#eef3f9] border-b border-[#d5e0ee] font-extrabold text-[#16345d] flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-[#1d4b8a] text-white inline-flex items-center justify-center text-[9px]">▸</span><span>User Information</span></div>
+                  <div class="divide-y divide-slate-100">
+                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Employee No.</span><span id="profNik" class="font-extrabold text-[#10305e]">-</span></div>
+                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Position</span><span id="profPosition" class="font-bold text-slate-800">-</span></div>
+                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">User / Region</span><span id="profRegion" class="font-bold text-[#1d4b8a]">-</span></div>
+                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Unit</span><span id="profUnit" class="font-bold text-slate-800">-</span></div>
+                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">AMO</span><span id="profAmo" class="font-bold text-slate-800">-</span></div>
+                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Warehouse</span><span id="profWh" class="font-bold text-slate-800">-</span></div>
+                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Phone Number</span><span id="profPhone" class="font-bold text-slate-800">-</span></div>
+                    <div class="grid grid-cols-[120px_1fr] px-3.5 py-2 gap-2"><span class="font-bold text-slate-600">Login Date</span><span id="profLoginDate" class="font-bold text-emerald-700">-</span></div>
+                  </div>
+                </div>
+                <div class="bg-white border border-[#b7c7dc] rounded-lg shadow-xs overflow-hidden text-[10.5px]">
+                  <div class="px-3.5 py-1.5 bg-[#eef3f9] border-b border-[#d5e0ee] font-extrabold text-[#16345d]">GPS Coordinate</div>
+                  <div id="profLoginLocation" class="px-3.5 py-2 text-[10px] text-slate-700 break-all">-</div>
+                </div>
+              </div>
+
+              <div class="bg-white border border-[#b7c7dc] rounded-lg shadow-xs overflow-hidden flex flex-col min-h-[380px] h-full">
+                <div class="px-3 py-2 bg-[#eef3f9] border-b border-[#d5e0ee] flex items-center justify-between gap-2 shrink-0">
+                  <span class="text-[10.5px] font-extrabold text-[#16345d] flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-[#1d4b8a] text-white inline-flex items-center justify-center text-[9px]">▸</span>My Location</span>
+                  <span id="profLocationCoordBadge" class="text-[9.5px] font-bold text-[#35537a] truncate">-</span>
+                </div>
+                <iframe id="profLocationMapFrame" title="Lokasi Saya" class="w-full flex-1 min-h-[340px] border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=-3.410452,114.672451&z=16&output=embed"></iframe>
+              </div>
             </div>
-            <div><div class="gnis-section-title mb-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-[#1d4b8a] text-white inline-flex items-center justify-center text-[9px]">▸</span><span class="text-[#16345d]">Personal Information &amp; Verification</span></div><div class="grid grid-cols-1 md:grid-cols-4 border border-[#a5b7cd] bg-white rounded-xs overflow-hidden"><div class="gnis-label-cell">Status Foto Profil</div><div class="gnis-value-cell"><span id="profileStatusPill" class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700">Foto Profil Belum Dilengkapi</span></div><div class="gnis-label-cell">Url Profile</div><div class="gnis-value-cell font-mono text-[9.5px] break-all" id="profProfileUrlText">Belum terisi</div></div></div>
-            <div><div class="flex items-center justify-between mb-1.5"><div class="gnis-section-title"><span class="w-3.5 h-3.5 rounded-xs bg-[#1d4b8a] text-white inline-flex items-center justify-center text-[9px]">▸</span><span class="text-[#16345d]">My Location</span></div><span id="profLocationCoordBadge" class="font-mono text-[10px] font-bold text-[#35537a]">-</span></div><div class="border border-[#a5b7cd] bg-white overflow-hidden rounded-xs shadow-xs"><iframe id="profLocationMapFrame" title="Lokasi Saya" class="w-full h-[320px] border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=-3.410452,114.672451&z=16&output=embed"></iframe></div></div>
           </section>
 
           <section id="tab-org-chart" class="hidden flex-1 flex-col min-w-0 min-h-0 overflow-hidden p-2.5 gap-2 bg-[#eef3f8]">
@@ -456,11 +492,11 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612291516${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=202612291516${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=202612291516${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=202612291516${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView', () => setActiveTopRibbon('database'));
   window.openDepStockStatusView = makeLoader('js/dep-stock-view.js', '__mountDepStockStatusImpl', () => { setActiveTopRibbon(null); document.getElementById('qmapsSubMenuDepStockBtn')?.classList.add('is-active'); });
@@ -472,8 +508,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView', () => setActiveTopRibbon('salesreport'));
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView', () => setActiveTopRibbon(null));
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView', () => setActiveTopRibbon(null));
-  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291516${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291516${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;
@@ -499,7 +535,7 @@
     ['utama','profile'].forEach(t => { const el = document.getElementById(`tab-${t}`); if (!el) return; el.classList.toggle('hidden', t !== tabName); if (t === 'utama') el.classList.toggle('flex', t === tabName); });
     setActiveTopRibbon(tabName === 'utama' || tabName === 'profile' ? tabName : null);
     document.querySelectorAll('.nav-tab').forEach(b => { const active = b.dataset.tab === tabName; b.classList.toggle('text-amber-300', active); b.classList.toggle('text-white/80', !active); });
-    window.setSafeText?.('gnisBreadcrumbTitle', tabName === 'profile' ? '[RMUM20104A] My Environment Information > Setting My Environment' : '[RMUM20101A] Sales-Portal > Live Map & Field Operation');
+    window.setSafeText?.('gnisBreadcrumbTitle', tabName === 'profile' ? '[RMUM20104A] System Manager > User Information' : '[RMUM20101A] Sales-Portal > Live Map & Field Operation');
     if (tabName === 'utama') { window.updateCustomerCounters?.(); const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) || window.gojekMap; if (mapRef) setTimeout(() => { mapRef.invalidateSize(); window.renderOutletsOnMap?.(false); window.renderSrPointsOnMap?.(); }, 120); }
     else if (tabName === 'profile') { window.loadAndRenderOrgChart?.(); setTimeout(() => window.updateProfileLocationMap?.(), 150); }
     window.scrollTo({ top: 0, behavior: 'smooth' });

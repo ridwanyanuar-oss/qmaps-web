@@ -5,7 +5,7 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
-  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292350';
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292354';
   const SPEC_ALLOWED_NIK = '20210005';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
   let __clickCombo = 0, __lastComboTs = 0, __activeSyncTasks = 0, __logoSparkTimer = null;
@@ -132,10 +132,12 @@
 
   const SAP_STYLE_CSS = `
     html,body{margin:0;padding:0;overflow:hidden;width:100%;height:100%;}
+    @keyframes sapBubbleFloat{0%,100%{transform:translateY(0) scale(1);opacity:.48;}50%{transform:translateY(-6px) scale(1.08);opacity:.82;}}
     #appShell.sap-shell{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-height:100dvh;background:#dfe7f1;color:#1b2b44;font-family:Consolas,"Courier New",monospace;overflow:hidden;}
     #appShell .ry-cube-clean-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;cursor:pointer;background:transparent;border:none;box-shadow:none;}
     #appShell .ry-cube-clean-img{height:22px;width:22px;object-fit:contain;display:block;filter:none;box-shadow:none;background:transparent;}
-    #appShell .sap-topbar{background:linear-gradient(90deg,#0c2244 0%,#153c73 48%,#235799 100%)!important;border-bottom:1px solid #3f6fa8;color:#f1f6fd!important;box-shadow:inset 0 -1px 0 rgba(255,255,255,.12),0 1px 3px rgba(9,22,46,.22);padding-top:max(4px,env(safe-area-inset-top));}
+    #appShell .sap-topbar{background:linear-gradient(120deg,rgba(12,34,68,.95) 0%,rgba(23,61,116,.9) 48%,rgba(37,99,235,.82) 100%)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgba(191,219,254,.45);color:#f1f6fd!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 2px 8px rgba(9,22,46,.22);padding-top:max(7px,env(safe-area-inset-top));}
+    #appShell .sap-bubble{position:absolute;border-radius:9999px;pointer-events:none;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.62),rgba(147,197,253,.18) 58%,rgba(59,130,246,.04) 100%);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 2px rgba(255,255,255,.42);animation:sapBubbleFloat 5.5s ease-in-out infinite;}
     #appShell .sap-sync-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.5)!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);border-radius:3px;transition:all .15s;}
     #appShell .sap-sync-btn:hover{background:linear-gradient(180deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.18) 100%)!important;border-color:#93c5fd!important;}
     #appShell .sap-ribbon{background:linear-gradient(180deg,#f3f6fb 0%,#e1e9f4 52%,#ced9e8 100%)!important;border-bottom:1px solid #9eb1c8;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(15,23,42,.08);overflow:hidden;}
@@ -180,14 +182,22 @@
 
   const DASHBOARD_HTML = `
   <div id="appShell" class="sap-shell hidden flex flex-col">
-    <div class="sap-topbar relative px-2.5 sm:px-3 py-1 flex items-center justify-between text-[10.5px] z-[1300] shrink-0">
-      <div class="flex items-center gap-2 min-w-0">
+    <div class="sap-topbar relative min-h-[38px] px-2.5 sm:px-3 py-2 flex items-center justify-between text-[10.5px] z-[1300] shrink-0">
+      <div class="pointer-events-none absolute inset-0 overflow-hidden">
+        <span class="sap-bubble w-9 h-9 -top-3 left-[12%]" style="animation-delay:0s;"></span>
+        <span class="sap-bubble w-5 h-5 bottom-0.5 left-[28%]" style="animation-delay:1.1s;"></span>
+        <span class="sap-bubble w-11 h-11 -bottom-5 left-[47%]" style="animation-delay:2.2s;"></span>
+        <span class="sap-bubble w-4 h-4 top-1 left-[63%]" style="animation-delay:0.7s;"></span>
+        <span class="sap-bubble w-8 h-8 -top-2 right-[18%]" style="animation-delay:1.8s;"></span>
+        <span class="sap-bubble w-6 h-6 bottom-0 right-[6%]" style="animation-delay:2.9s;"></span>
+      </div>
+      <div class="relative z-10 flex items-center gap-2 min-w-0">
         <span class="relative flex h-2 w-2 shrink-0" title="Status Online User"><span id="appOnlinePing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span id="appOnlineCircle" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_6px_#34d399]"></span></span>
         <span class="leading-none text-sky-100 truncate">Welcome, <strong id="headerUserName" class="text-amber-300 uppercase tracking-wide">-</strong></span>
         <span id="headerUserBadge" class="hidden">-</span>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <button id="syncBtn" type="button" title="Refresh Data Langsung (In-Place)" class="sap-sync-btn relative px-2.5 py-0.5 font-bold text-[10px] flex items-center gap-1.5 cursor-pointer overflow-visible">
+      <div class="relative z-10 flex items-center gap-2 shrink-0">
+        <button id="syncBtn" type="button" title="Refresh Data Langsung (In-Place)" class="sap-sync-btn relative px-2.5 py-1 font-bold text-[10px] flex items-center gap-1.5 cursor-pointer overflow-visible">
           <span class="relative inline-flex items-center justify-center"><svg id="syncIcon" class="w-3.5 h-3.5 text-sky-100 transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg><span id="syncTaskBadge" class="hidden absolute -top-2 -left-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-500 text-white text-[8.5px] font-black leading-none items-center justify-center shadow ring-1 ring-white tabular-nums pointer-events-none">0</span></span>
           <span class="hidden sm:inline">Sync</span>
         </button>
@@ -439,11 +449,11 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612291553${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=202612291553${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=202612291553${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=202612291553${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
   window.openUserInformationView = makeLoader('js/user-information.js', 'mountUserInformationView', () => setActiveTopRibbon('profile'));
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView', () => setActiveTopRibbon('database'));
@@ -456,8 +466,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView', () => setActiveTopRibbon('salesreport'));
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView', () => setActiveTopRibbon(null));
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView', () => setActiveTopRibbon(null));
-  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291553${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291553${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;

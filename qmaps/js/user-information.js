@@ -15,9 +15,9 @@
     .ui-card{position:relative;background:linear-gradient(165deg,rgba(15,35,68,.92) 0%,rgba(9,22,44,.95) 100%);border:1px solid rgba(96,165,250,.26);border-radius:10px;box-shadow:0 10px 26px rgba(2,6,23,.4),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden}
     .ui-hero{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px 14px;gap:6px;background:radial-gradient(circle at 50% 22%,rgba(56,189,248,.2) 0%,rgba(15,35,68,.92) 58%,rgba(8,19,38,.96) 100%)}
     .ui-bub{position:absolute;border-radius:9999px;pointer-events:none;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.5),rgba(125,211,252,.14) 60%,transparent);border:1px solid rgba(255,255,255,.18);animation:uiBub 6s ease-in-out infinite}
-    .ui-ava-ring{padding:0;border-radius:0;background:none;box-shadow:none}
-    #profileAvatarWrapper{background:transparent!important;border-radius:0!important;width:110px!important;height:110px!important}
-    #profileAvatarWrapper img{width:100%;height:100%;object-fit:contain!important;filter:drop-shadow(0 8px 16px rgba(2,6,23,.65))}
+    .ui-ava-ring{padding:0;border-radius:0;background:none;box-shadow:none;margin-bottom:-6px}
+    #profileAvatarWrapper{background:transparent!important;border-radius:0!important;width:148px!important;height:126px!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;overflow:hidden!important}
+    #profileAvatarWrapper img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:bottom center!important;filter:brightness(1.06) contrast(1.04) saturate(1.06) drop-shadow(0 6px 16px rgba(56,189,248,.22)) drop-shadow(0 8px 14px rgba(2,6,23,.65));-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 72%,transparent 100%),linear-gradient(to right,transparent 0%,#000 10%,#000 90%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(to bottom,#000 0%,#000 72%,transparent 100%),linear-gradient(to right,transparent 0%,#000 10%,#000 90%,transparent 100%);mask-composite:intersect}
     .ui-head{padding:7px 12px;background:linear-gradient(90deg,rgba(12,34,68,.95),rgba(23,61,116,.85));border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0}
     .ui-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px}
     @media (min-width:768px){.ui-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -59,7 +59,7 @@
         <span class="ui-bub w-10 h-10 -top-2 left-4" style="animation-delay:0s"></span>
         <span class="ui-bub w-6 h-6 top-12 right-5" style="animation-delay:1.4s"></span>
         <span class="ui-bub w-8 h-8 bottom-3 left-6" style="animation-delay:2.6s"></span>
-        <div class="ui-ava-ring relative z-10"><div id="profileAvatarWrapper" class="flex items-center justify-center text-sky-300 overflow-visible"></div></div>
+        <div class="ui-ava-ring relative z-10"><div id="profileAvatarWrapper" class="text-sky-300"></div></div>
         <div class="relative z-10 min-w-0 w-full">
           <div id="profFullName" class="text-[12.5px] font-extrabold text-white tracking-wide truncate">-</div>
           <div id="profPosition" class="text-[9.5px] font-bold text-amber-300 uppercase tracking-wider mt-0.5 truncate">-</div>
@@ -122,16 +122,14 @@
   async function autoTransparentAvatar(url) {
     const img = document.querySelector('#profileAvatarWrapper img');
     if (!img || !url || !url.startsWith('http')) return;
-    const key = 'qmaps_png_avatar_' + url.slice(-24);
+    const key = 'qmaps_png_avatar_v2_' + url.slice(-24);
     const cached = sessionStorage.getItem(key);
     if (cached) { img.src = cached; return; }
     try {
       await window.loadExternalScriptOnce?.('js/bg-remover.js');
-      const png = await window.removeBgToTransparentPng?.(url, 420);
+      const png = await window.removeBgToTransparentPng?.(url, 420, true);
       if (png) { sessionStorage.setItem(key, png); img.src = png; }
-    } catch (_) {
-      img.style.maskImage = img.style.webkitMaskImage = 'radial-gradient(circle at 50% 45%,#000 54%,transparent 98%)';
-    }
+    } catch (_) {}
   }
 
   function populateUserFields(u) {

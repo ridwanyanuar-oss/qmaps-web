@@ -14,29 +14,6 @@
   let bgPointerRaf = null, bgTargetX = 0, bgTargetY = 0, bgCurrentX = 0, bgCurrentY = 0, bgSpotX = 50, bgSpotY = 35;
 
   const api = () => window.__QMAPS_ORG_API__ || {};
-  const setReadOnlyMode = (on) => {
-    const sec = document.getElementById('tab-profile'); if (!sec) return;
-    sec.classList.toggle('is-ro', Boolean(on));
-    ['openProfileCameraTabBtn','logoutBtn','profEmailEditRow','profSaveEmailBtn'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', Boolean(on)));
-    const head = sec.querySelector('.ui-head');
-    if (!head) return;
-    let badge = head.querySelector('span:last-child'), back = document.getElementById('profBackToOrgBtn');
-    if (on) {
-      if (badge && !badge.dataset.orig) badge.dataset.orig = badge.textContent;
-      if (badge) { badge.textContent = 'VIEW ONLY'; badge.className = 'text-[9px] font-bold text-amber-300 bg-amber-500/15 border border-amber-400/35 px-2 py-0.5 rounded-full'; }
-      if (!back) {
-        back = document.createElement('button'); back.id = 'profBackToOrgBtn'; back.type = 'button';
-        back.textContent = '← Kembali';
-        back.className = 'text-[9px] font-bold text-sky-200 bg-sky-500/15 border border-sky-400/40 px-2 py-0.5 rounded-full cursor-pointer hover:bg-sky-500/30';
-        back.onclick = () => { setReadOnlyMode(false); window.openOrgChartModule?.(); };
-        badge?.before(back);
-      }
-      back.classList.remove('hidden');
-    } else {
-      if (badge?.dataset.orig) { badge.textContent = badge.dataset.orig; badge.className = 'text-[9px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 px-2 py-0.5 rounded-full'; }
-      back?.classList.add('hidden');
-    }
-  };
 
   window.openOrgUserReadOnly = function (nik) {
     const raw = orgUsersByNik.get(String(nik || '').trim()); if (!raw) return;
@@ -51,43 +28,8 @@
       loginDate: read(raw, ['login_date','Login Date','loginDate']), loginLocation: read(raw, ['login_location','Login Location','loginLocation']),
       profileUrl: read(raw, ['profile_url','Profile','profileUrl'])
     };
-    window.mountUserInformationView?.();
-    setTimeout(() => {
-      const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v || '-'; };
-      const regVal = (u.region && u.region.toUpperCase() !== String(u.name || '').toUpperCase()) ? u.region : (u.amo || u.region);
-      setT('profFullName', u.name); setT('profNik', u.nik); setT('profPosition', u.position);
-      setT('profRegion', regVal); setT('profUnit', String(u.unit || '-').toUpperCase());
-      setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profCvPhone', u.whatsapp);
-      setT('profLoginDate', u.loginDate); setT('profLoginLocation', u.loginLocation);
-      setT('profProfileUrlText', u.profileUrl);
-      const urlEl = document.getElementById('profProfileUrlText'); if (urlEl) urlEl.title = u.profileUrl || '';
-      const aw = document.getElementById('profileAvatarWrapper');
-      if (aw) {
-        const init = String(u.name || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-        aw.innerHTML = /^https?:\/\//i.test(u.profileUrl) ? `<img src="${u.profileUrl}" alt="${u.name}" />` : `<div class="w-full h-full flex items-center justify-center text-3xl font-extrabold text-sky-200">${init}</div>`;
-      }
-      const waBtn = document.getElementById('profWaLinkBtn'), waDigits = String(u.whatsapp || '').replace(/\D+/g, '');
-      if (waBtn) {
-        const waNum = waDigits.startsWith('0') ? '62' + waDigits.slice(1) : waDigits;
-        waBtn.href = waNum ? `whatsapp://send?phone=${waNum}` : '#';
-        waBtn.classList.toggle('opacity-50', !waNum); waBtn.classList.toggle('pointer-events-none', !waNum);
-      }
-      const em = String(u.email || '').trim(), disp = document.getElementById('profEmailDisplay'), link = document.getElementById('profEmailLinkBtn');
-      if (disp) { disp.textContent = em || '-'; disp.title = em; disp.classList.toggle('hidden', !em); }
-      if (link) { link.href = em ? `mailto:${em}` : '#'; link.title = em ? `Kirim email ke ${em}` : ''; link.classList.toggle('hidden', !em); }
-      setReadOnlyMode(true);
-      const bc = document.getElementById('gnisBreadcrumbTitle'); if (bc) bc.textContent = `[RMUM20104A] System Manager > User Information (View Only: ${u.name}).`;
-      window.updateProfileLocationMap?.(u.loginLocation || '-3.410452, 114.672451');
-    }, 60);
+    window.mountUserInformationView?.(u);
   };
-
-  if (!window.__QMAPS_ORG_RO_RESET_BOUND__) {
-    window.__QMAPS_ORG_RO_RESET_BOUND__ = true;
-    document.addEventListener('click', (e) => {
-      const t = e.target?.closest?.('[data-sidebar-leaf="profile"], [data-top-ribbon="profile"]');
-      if (t) setReadOnlyMode(false);
-    }, true);
-  }
 
   function startLuxuryCorporateBacksound() {
     try {

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: USER INFORMATION (CV PILLAR + NAVY BENTO + DARK MAP)
+// QMAPS MODULE: USER INFORMATION (DARK SAPPHIRE CV + BENTO + DARK MAP)
 // File: qmaps/js/user-information.js
 // =========================================================================
 (function () {
@@ -11,17 +11,18 @@
     #tab-profile{background:linear-gradient(155deg,#081529 0%,#0f2342 52%,#071120 100%);color:#e2e8f0}
     .ui-layout{display:grid;grid-template-columns:1fr;gap:10px;width:100%;flex:1;min-height:0}
     @media (min-width:1024px){.ui-layout{grid-template-columns:256px 1fr 270px;grid-template-rows:auto 1fr;align-items:stretch}.ui-cv-col{grid-row:1/3}.ui-perf-slot{grid-column:2/4}}
-    .ui-cv-col{position:relative;display:flex;flex-direction:column;align-items:center}
-    .ui-cv-outer{position:relative;width:100%;flex:1;display:flex;flex-direction:column;background:linear-gradient(180deg,#1d4ed8 0%,#2563eb 58%,#1e40af 100%);border-radius:0 0 999px 999px;border:1px solid rgba(147,197,253,.4);border-top:0;box-shadow:0 16px 34px rgba(2,6,23,.5),inset 0 -8px 20px rgba(15,23,42,.35);overflow:hidden;padding-bottom:26px}
-    .ui-cv-inner{position:relative;z-index:2;width:100%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:14px 16px 26px;background:linear-gradient(180deg,#0c2244 0%,#142f59 72%,#0f2342 100%);border-radius:0 0 999px 999px;border-bottom:1px solid rgba(147,197,253,.35);box-shadow:0 12px 24px rgba(2,6,23,.48)}
-    .ui-cv-ring{position:relative;width:142px;height:142px;border-radius:9999px;padding:5px;background:linear-gradient(145deg,#93c5fd 0%,#2563eb 45%,#0c2244 100%);box-shadow:0 0 0 4px #1d4ed8,0 0 0 6px #e0f2fe,0 0 0 10px rgba(37,99,235,.55),0 10px 24px rgba(2,6,23,.65);display:flex;align-items:center;justify-content:center;margin-bottom:10px}
-    #profileAvatarWrapper{width:100%!important;height:100%!important;border-radius:9999px!important;background:radial-gradient(circle at 50% 35%,#1e3a5f 0%,#0b1a33 100%)!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;overflow:hidden!important}
+    .ui-cv-col{position:relative;display:flex;flex-direction:column}
+    .ui-cv-outer{position:relative;width:100%;flex:1;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2244 0%,#163a70 58%,#0c1d38 100%);border-radius:12px 12px 44px 44px;border:1px solid rgba(96,165,250,.28);box-shadow:0 12px 28px rgba(2,6,23,.45),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden;padding-bottom:18px}
+    .ui-cv-inner{position:relative;z-index:2;width:100%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 16px 20px;background:linear-gradient(180deg,#0b1d3a 0%,#112a52 78%,#0e2446 100%);border-radius:12px 12px 38px 38px;border-bottom:1px solid rgba(125,211,252,.22);box-shadow:0 10px 20px rgba(2,6,23,.38)}
+    .ui-cv-ring{position:relative;width:128px;height:128px;border-radius:9999px;padding:3px;background:linear-gradient(145deg,#38bdf8 0%,#2563eb 55%,#1e3a8a 100%);box-shadow:0 0 18px rgba(56,189,248,.22),0 8px 18px rgba(2,6,23,.5);display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+    #profileAvatarWrapper{width:100%!important;height:100%!important;border-radius:9999px!important;background:radial-gradient(circle at 50% 35%,#163054 0%,#09162b 100%)!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;overflow:hidden!important}
     #profileAvatarWrapper img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:bottom center!important;filter:brightness(1.01) contrast(1.03) saturate(1.05);-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%)}
-    .ui-cv-div{display:flex;align-items:center;gap:8px;width:86%;margin:10px 0 6px;font-size:9px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#e0f2fe}
-    .ui-cv-div::before,.ui-cv-div::after{content:'';flex:1;height:1px;background:rgba(191,219,254,.45)}
-    .ui-cv-contact{position:relative;z-index:2;padding:4px 20px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;color:#eff6ff;font-size:10px}
-    .ui-cv-crow{display:flex;align-items:center;gap:7px;max-width:100%;min-width:0;font-weight:600}
-    .ui-cv-cico{width:18px;height:18px;border-radius:9999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.32);display:inline-flex;align-items:center;justify-content:center;font-size:9px;flex-shrink:0}
+    .ui-cv-div{display:flex;align-items:center;gap:8px;width:84%;margin:12px 0 8px;font-size:8.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#93c5fd}
+    .ui-cv-div::before,.ui-cv-div::after{content:'';flex:1;height:1px;background:rgba(147,197,253,.28)}
+    .ui-cv-actions{position:relative;z-index:2;padding:6px 18px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;width:100%}
+    .ui-cv-qbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border-radius:8px;font-size:10px;font-weight:700;color:#e0f2fe;background:rgba(7,18,36,.52);border:1px solid rgba(125,211,252,.24);cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s}
+    .ui-cv-qbtn:hover{background:rgba(56,189,248,.16);border-color:rgba(125,211,252,.52);color:#fff}
+    .ui-cv-note{margin-top:auto;padding:8px 16px 2px;font-size:9px;color:#93c5fd;opacity:.8;text-align:center;letter-spacing:.04em}
     .ui-card{position:relative;background:linear-gradient(165deg,rgba(15,35,68,.92) 0%,rgba(9,22,44,.95) 100%);border:1px solid rgba(96,165,250,.26);border-radius:10px;box-shadow:0 10px 26px rgba(2,6,23,.4),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden}
     .ui-head{padding:7px 12px;background:linear-gradient(90deg,rgba(12,34,68,.95),rgba(23,61,116,.85));border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0}
     .ui-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px}
@@ -32,9 +33,10 @@
     .ui-val{font-size:10.5px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .ui-copy-btn{flex-shrink:0;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.35);color:#7dd3fc;font-size:8.5px;font-weight:700;padding:2px 7px;border-radius:4px;cursor:pointer}
     .ui-copy-btn:hover{background:rgba(56,189,248,.28);color:#fff}
-    .ui-btn-p{background:linear-gradient(180deg,#2563eb 0%,#1d4ed8 100%);border:1px solid rgba(147,197,253,.45);color:#fff;font-size:9.5px;font-weight:700;padding:5px 10px;border-radius:9999px;cursor:pointer}
-    .ui-btn-o{background:rgba(225,29,72,.16);border:1px solid rgba(251,113,133,.5);color:#fda4af;font-size:9.5px;font-weight:700;padding:5px 10px;border-radius:9999px;cursor:pointer}
-    .ui-btn-o:hover{background:rgba(225,29,72,.3);color:#fff}
+    .ui-btn-p{background:linear-gradient(180deg,#0284c7 0%,#0369a1 100%);border:1px solid rgba(125,211,252,.5);color:#fff;font-size:9.5px;font-weight:700;padding:6px 10px;border-radius:9999px;cursor:pointer;transition:filter .15s}
+    .ui-btn-p:hover{filter:brightness(1.12)}
+    .ui-btn-o{background:rgba(225,29,72,.14);border:1px solid rgba(251,113,133,.48);color:#fda4af;font-size:9.5px;font-weight:700;padding:6px 10px;border-radius:9999px;cursor:pointer;transition:background .15s,color .15s}
+    .ui-btn-o:hover{background:rgba(225,29,72,.32);color:#fff}
     .ui-map-box{display:flex;flex-direction:column;min-height:236px;height:100%}
     .ui-map-stage{position:relative;flex:1;min-height:200px;width:100%}
     #profLocalLeafletMap{position:absolute;inset:0;background:#091220!important;z-index:1}
@@ -69,17 +71,17 @@
             <div id="profPosition" class="text-[9.5px] font-bold text-amber-300 uppercase tracking-wider mt-0.5 truncate max-w-full">-</div>
             <div class="ui-cv-div">PROFILE</div>
             <div id="profileStatusPill" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900/70 border border-slate-500/40 text-[8.5px] font-bold text-amber-300">Foto Profil Belum Dilengkapi</div>
-            <div class="grid grid-cols-2 gap-1.5 w-[88%] pt-3">
+            <div class="grid grid-cols-2 gap-2 w-[90%] pt-3">
               <button id="openProfileCameraTabBtn" type="button" class="ui-btn-p">Ganti Foto</button>
               <button id="logoutBtn" type="button" class="ui-btn-o">Sign-Out</button>
             </div>
           </div>
-          <div class="ui-cv-contact">
-            <div class="ui-cv-div" style="margin:12px 0 4px">CONTACT</div>
-            <div class="ui-cv-crow"><span class="ui-cv-cico">🏢</span><span id="profCvWh" class="truncate">-</span></div>
-            <div class="ui-cv-crow"><span class="ui-cv-cico">📞</span><span id="profCvPhone" class="truncate">-</span></div>
-            <div class="ui-cv-crow"><span class="ui-cv-cico">📅</span><span id="profCvDate" class="truncate">-</span></div>
+          <div class="ui-cv-actions">
+            <div class="ui-cv-div" style="margin:10px 0 2px">QUICK ACTIONS</div>
+            <button id="profCopyNikBtn" type="button" class="ui-cv-qbtn"><span>🪪</span><span>Salin Employee No.</span></button>
+            <a id="profWaLinkBtn" href="#" target="_blank" rel="noopener" class="ui-cv-qbtn"><span>💬</span><span>Chat WhatsApp</span></a>
           </div>
+          <div class="ui-cv-note">Q-MAPS ENTERPRISE PROFILE</div>
         </div>
       </div>
 
@@ -159,8 +161,15 @@
     setT('profFullName', u.name); setT('profNik', u.nik); setT('profPosition', u.position);
     setT('profRegion', regionVal); setT('profUnit', unitVal);
     setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profLoginDate', u.loginDate);
-    setT('profCvWh', u.wh || u.amo); setT('profCvPhone', u.whatsapp); setT('profCvDate', u.loginDate);
     if (window.state?.lat != null && window.state?.lng != null) setT('profLoginLocation', `${window.state.lat}, ${window.state.lng}`);
+    const waBtn = document.getElementById('profWaLinkBtn');
+    const waDigits = String(u.whatsapp || '').replace(/\D+/g, '');
+    if (waBtn) {
+      const waNum = waDigits.startsWith('0') ? '62' + waDigits.slice(1) : waDigits;
+      waBtn.href = waNum ? `https://wa.me/${waNum}` : '#';
+      waBtn.classList.toggle('opacity-50', !waNum);
+      waBtn.classList.toggle('pointer-events-none', !waNum);
+    }
     if (typeof window.updateProfileUiState === 'function') window.updateProfileUiState(u);
     else {
       const aw = document.getElementById('profileAvatarWrapper'), url = String(u.profileUrl || '').trim();
@@ -195,12 +204,14 @@
 
   function bindEvents() {
     document.getElementById('openProfileCameraTabBtn')?.addEventListener('click', () => window.openProfileCameraModal?.());
-    document.getElementById('profCopyUrlBtn')?.addEventListener('click', async () => {
-      const txt = (document.getElementById('profProfileUrlText')?.textContent || '').trim();
-      if (!txt || txt === '-' || txt === 'Belum terisi') return window.showToast?.('URL profil belum tersedia.', 'warning');
-      try { await navigator.clipboard.writeText(txt); window.showToast?.('URL profil disalin!', 'success'); }
-      catch (_) { window.showToast?.('Gagal menyalin URL.', 'error'); }
-    });
+    const copyTxt = async (id, label) => {
+      const txt = (document.getElementById(id)?.textContent || '').trim();
+      if (!txt || txt === '-' || txt === 'Belum terisi') return window.showToast?.(`${label} belum tersedia.`, 'warning');
+      try { await navigator.clipboard.writeText(txt); window.showToast?.(`${label} disalin!`, 'success'); }
+      catch (_) { window.showToast?.(`Gagal menyalin ${label}.`, 'error'); }
+    };
+    document.getElementById('profCopyUrlBtn')?.addEventListener('click', () => copyTxt('profProfileUrlText', 'URL profil'));
+    document.getElementById('profCopyNikBtn')?.addEventListener('click', () => copyTxt('profNik', 'Employee No.'));
     document.getElementById('profLocateHereBtn')?.addEventListener('click', () => {
       window.startLiveGpsTracking?.(true);
       const lat = window.state?.lat, lng = window.state?.lng;

@@ -1,50 +1,163 @@
 // =========================================================================
-// QMAPS MODULE: ORG CHART PRESENTATION VIEW (BILLIARD GLASS BREAK + BLOOP)
-// Includes: Luxury Corporate BGM, Parallax BG, Hierarchy Deck & Autoplay
+// QMAPS MODULE: ORG CHART VIEW (REALISTIC IRIDESCENT GLASS BUBBLES + BLOOP)
+// File: qmaps/js/org-chart-view.js
 // =========================================================================
 (function () {
   if (window.__QMAPS_ORG_CHART_VIEW_LOADED__) return;
   window.__QMAPS_ORG_CHART_VIEW_LOADED__ = true;
 
   const IDLE_RESUME_MS = 30000, SLIDE_INTERVAL_MS = 5200;
-  let manualZoomMultiplier = 1, currentSlideIdx = 0, slideDirection = 'next', presentationDeck = [], orgUsersByNik = new Map();
+  let manualZoomMultiplier = 1, currentSlideIdx = 0, presentationDeck = [], orgUsersByNik = new Map();
   let autoplayDelayTimer = null, autoplaySlideTimer = null, idleResumeTimer = null, bloopTimers = [];
   let autoplayStoppedByUser = false, autoplayManuallyPaused = false;
   let corpBgmCtx = null, corpBgmMasterGain = null, corpBgmStepTimer = null, corpBgmStepIdx = 0, isCorpBgmPlaying = false;
   let bgPointerRaf = null, bgTargetX = 0, bgTargetY = 0, bgCurrentX = 0, bgCurrentY = 0, bgSpotX = 50, bgSpotY = 35;
+  let bblRaf = null, bblList = [], bblSparks = [], bblT = 0;
 
   const api = () => window.__QMAPS_ORG_API__ || {};
 
   const BILLIARD_CSS = `
-    @keyframes qorgCueBreak {
-      0%{opacity:0;transform:translate3d(-320px,-150px,0) scale(.62) rotate(-28deg);border-radius:9999px;box-shadow:0 0 28px rgba(56,189,248,.65),inset 0 0 18px rgba(255,255,255,.55)}
-      24%{opacity:1;transform:translate3d(-110px,22px,0) scale(.92) rotate(-8deg);border-radius:9999px}
-      40%{transform:translate3d(0,88px,0) scale(1.06,.92) rotate(6deg);box-shadow:0 0 38px rgba(250,204,21,.75),0 0 0 4px rgba(125,211,252,.7)}
-      58%{transform:translate3d(0,-16px,0) scale(.97,1.04) rotate(-2deg)}
-      76%{transform:translate3d(0,5px,0) scale(1.01,.99) rotate(1deg)}
+    @keyframes qorgCueBreak{
+      0%{opacity:0;transform:translate3d(-340px,-155px,0) scale(.56) rotate(-32deg);border-radius:9999px;box-shadow:0 0 0 2px rgba(255,255,255,.72),0 0 28px rgba(56,189,248,.7),inset 6px 6px 18px rgba(192,132,252,.55),inset -6px -6px 18px rgba(52,211,153,.45)}
+      24%{opacity:1;transform:translate3d(-110px,24px,0) scale(.9,1.06) rotate(-8deg);border-radius:9999px}
+      40%{transform:translate3d(0,86px,0) scale(1.12,.86) rotate(5deg);box-shadow:0 0 0 3px rgba(255,255,255,.9),0 0 38px rgba(250,204,21,.75),0 0 22px rgba(56,189,248,.75)}
+      58%{transform:translate3d(0,-16px,0) scale(.95,1.07) rotate(-2deg)}
+      76%{transform:translate3d(0,5px,0) scale(1.02,.98) rotate(1deg)}
       100%{opacity:1;transform:translate3d(0,0,0) scale(1) rotate(0deg)}
     }
-    @keyframes qorgBallScatter {
-      0%,36%{opacity:.15;transform:translate3d(0,-40px,0) scale(.35);filter:brightness(1.35)}
-      46%{opacity:1;transform:translate3d(var(--bx,0px),var(--by,0px),0) scale(.92) rotate(var(--br,0deg));box-shadow:0 0 22px rgba(56,189,248,.55),inset 0 0 12px rgba(255,255,255,.45)}
-      72%{transform:translate3d(calc(var(--bx,0px) * -0.14),calc(var(--by,0px) * -0.14),0) scale(1.03) rotate(calc(var(--br,0deg) * -0.15))}
-      88%{transform:translate3d(calc(var(--bx,0px) * 0.04),calc(var(--by,0px) * 0.04),0) scale(.99) rotate(0deg)}
+    @keyframes qorgBallScatter{
+      0%,36%{opacity:.12;transform:translate3d(0,-38px,0) scale(.32);border-radius:9999px;filter:brightness(1.38)}
+      46%{opacity:1;transform:translate3d(var(--bx,0px),var(--by,0px),0) scale(.93) rotate(var(--br,0deg));box-shadow:0 0 0 1.5px rgba(255,255,255,.7),0 0 24px rgba(56,189,248,.58),inset 5px 5px 14px rgba(192,132,252,.42),inset -5px -5px 14px rgba(52,211,153,.35)}
+      72%{transform:translate3d(calc(var(--bx,0px)*-0.14),calc(var(--by,0px)*-0.14),0) scale(1.04) rotate(calc(var(--br,0deg)*-0.15))}
+      88%{transform:translate3d(calc(var(--bx,0px)*0.04),calc(var(--by,0px)*0.04),0) scale(.99) rotate(0deg)}
       100%{opacity:1;transform:translate3d(0,0,0) scale(1) rotate(0deg);filter:none}
     }
-    @keyframes qorgStemReveal { 0%,60%{opacity:0;transform:scaleY(0)} 100%{opacity:1;transform:scaleY(1)} }
-    @keyframes qorgBarReveal  { 0%,64%{opacity:0;transform:scaleX(0)} 100%{opacity:1;transform:scaleX(1)} }
-    .qorg-cue-ball{position:relative;z-index:20;animation:qorgCueBreak 1.15s cubic-bezier(.22,1,.36,1) both;will-change:transform,opacity}
-    .qorg-billiard-ball{animation:qorgBallScatter 1.35s cubic-bezier(.22,1,.36,1) var(--bd,0ms) both;will-change:transform,opacity}
+    @keyframes qorgStemReveal{0%,60%{opacity:0;transform:scaleY(0)}100%{opacity:1;transform:scaleY(1)}}
+    @keyframes qorgBarReveal{0%,64%{opacity:0;transform:scaleX(0)}100%{opacity:1;transform:scaleX(1)}}
+    @keyframes qorgSheenFade{0%,20%{opacity:.95}70%{opacity:.4}100%{opacity:0}}
+    #qorgBubbleCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
+    .qorg-cue-ball{position:relative;z-index:20;animation:qorgCueBreak 1.18s cubic-bezier(.22,1,.36,1) both;will-change:transform,opacity}
+    .qorg-billiard-ball{position:relative;animation:qorgBallScatter 1.38s cubic-bezier(.22,1,.36,1) var(--bd,0ms) both;will-change:transform,opacity}
     .qorg-stem-anim{transform-origin:top center;animation:qorgStemReveal 1.25s ease-out both}
     .qorg-bar-anim{transform-origin:center center;animation:qorgBarReveal 1.25s ease-out both}
-    .qorg-cue-ball::after,.qorg-billiard-ball::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at 26% 22%,rgba(255,255,255,.42),transparent 46%);opacity:0;animation:qorgSheenFade 1.4s ease-out both}
-    @keyframes qorgSheenFade { 0%,20%{opacity:.95} 75%{opacity:.35} 100%{opacity:0} }
+    .qorg-cue-ball::after,.qorg-billiard-ball::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at 22% 18%,rgba(255,255,255,.72) 0 8%,transparent 28%),conic-gradient(from 40deg,rgba(56,189,248,.22),rgba(192,132,252,.22),rgba(52,211,153,.2),rgba(250,204,21,.18),rgba(56,189,248,.22));opacity:0;animation:qorgSheenFade 1.45s ease-out both}
   `;
 
   function injectBilliardStyles() {
     let s = document.getElementById('qmapsOrgBilliardStyles');
     if (!s) { s = document.createElement('style'); s.id = 'qmapsOrgBilliardStyles'; document.head.appendChild(s); }
     s.textContent = BILLIARD_CSS;
+  }
+
+  function drawGlassBubble(ctx, b, t) {
+    const { x, y, r, phase, blur, alpha } = b;
+    const wobX = 1 + Math.sin(t * 1.9 + phase) * 0.032, wobY = 1 - Math.sin(t * 1.9 + phase) * 0.032;
+    ctx.save(); ctx.translate(x, y); ctx.scale(wobX, wobY); ctx.globalAlpha = alpha;
+    if (blur > 0) ctx.filter = `blur(${blur}px)`;
+
+    // 1. Transparan dalam bola + Fresnel rim pelangi (cyan/violet/emerald/gold)
+    const body = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.08, 0, 0, r);
+    body.addColorStop(0, 'rgba(255,255,255,0.03)');
+    body.addColorStop(0.62, 'rgba(56,189,248,0.05)');
+    body.addColorStop(0.84, 'rgba(192,132,252,0.18)');
+    body.addColorStop(0.93, 'rgba(52,211,153,0.28)');
+    body.addColorStop(0.98, 'rgba(250,204,21,0.34)');
+    body.addColorStop(1, 'rgba(255,255,255,0.68)');
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill();
+
+    // 2. Garis tipis iridescent berputar halus
+    const rim = ctx.createLinearGradient(-r, -r, r, r);
+    const sh = (Math.sin(t * 0.7 + phase) + 1) * 0.5;
+    rim.addColorStop(0, `rgba(125,211,252,${0.72 + sh * 0.2})`);
+    rim.addColorStop(0.32, 'rgba(244,114,182,0.68)');
+    rim.addColorStop(0.66, 'rgba(52,211,153,0.72)');
+    rim.addColorStop(1, 'rgba(253,224,71,0.78)');
+    ctx.lineWidth = Math.max(0.8, r * 0.045); ctx.strokeStyle = rim; ctx.stroke();
+
+    // 3. Pantulan jendela melengkung kiri atas & kanan bawah (ala referensi 1 & 2)
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2); ctx.clip();
+    const arcGlow = ctx.createLinearGradient(0, -r, 0, r * 0.1);
+    arcGlow.addColorStop(0, 'rgba(255,255,255,0.36)');
+    arcGlow.addColorStop(0.5, 'rgba(56,189,248,0.18)');
+    arcGlow.addColorStop(1, 'rgba(192,132,252,0)');
+    ctx.beginPath(); ctx.ellipse(0, -r * 0.36, r * 0.78, r * 0.42, -0.1, Math.PI, Math.PI * 2); ctx.fillStyle = arcGlow; ctx.fill();
+
+    ctx.rotate(-0.42);
+    ctx.fillStyle = 'rgba(255,255,255,0.76)';
+    ctx.beginPath(); ctx.ellipse(-r * 0.46, -r * 0.22, r * 0.22, r * 0.1, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(167,243,208,0.52)';
+    ctx.beginPath(); ctx.ellipse(r * 0.56, r * 0.18, r * 0.15, r * 0.26, 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 4. Twin specular glint putih tajam
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath(); ctx.arc(-r * 0.34, -r * 0.4, Math.max(1.2, r * 0.1), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(224,242,254,0.8)';
+    ctx.beginPath(); ctx.arc(r * 0.38, r * 0.42, Math.max(0.9, r * 0.058), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function spawnBreakBurst(w, h) {
+    const cx = w * 0.5, cy = h * 0.24;
+    for (let i = 0; i < 16; i++) {
+      const ang = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35;
+      const spd = 2.4 + Math.random() * 4.2;
+      bblSparks.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 0.8, r: 6 + Math.random() * 18, phase: Math.random() * 6.28, blur: 0, alpha: 0.92, life: 1 });
+    }
+  }
+
+  function stopBubbleCanvas() { if (bblRaf) { cancelAnimationFrame(bblRaf); bblRaf = null; } }
+  function startBubbleCanvas() {
+    stopBubbleCanvas();
+    const cv = document.getElementById('qorgBubbleCanvas'); if (!cv) return;
+    const ctx = cv.getContext('2d');
+    const resize = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1), r = cv.parentElement?.getBoundingClientRect();
+      if (!r?.width || !r?.height) return;
+      cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    const w0 = cv.clientWidth || 1200, h0 = cv.clientHeight || 600;
+    bblList = Array.from({ length: 14 }, (_, i) => {
+      const far = i < 5, r = far ? 16 + Math.random() * 24 : 26 + Math.random() * 44;
+      return { x: Math.random() * w0, y: Math.random() * h0, vx: (Math.random() - 0.5) * (far ? 0.35 : 0.65), vy: -(far ? 0.18 + Math.random() * 0.25 : 0.28 + Math.random() * 0.42), r, phase: Math.random() * 6.28, blur: far ? 2.4 : 0, alpha: far ? 0.42 : 0.72 };
+    });
+
+    const tick = () => {
+      const sec = document.getElementById('tab-org-chart');
+      if (!cv.isConnected || !sec || sec.classList.contains('hidden')) { stopBubbleCanvas(); return; }
+      const w = cv.clientWidth || 1, h = cv.clientHeight || 1;
+      if (Math.abs(cv.width - w * Math.min(2, window.devicePixelRatio || 1)) > 20) resize();
+      bblT += 0.016; ctx.clearRect(0, 0, w, h);
+
+      // Update & pantulan antar gelembung
+      for (let i = 0; i < bblList.length; i++) {
+        const b = bblList[i];
+        b.x += b.vx + Math.sin(bblT * 0.9 + b.phase) * 0.25; b.y += b.vy;
+        if (b.x - b.r < 0) { b.x = b.r; b.vx = Math.abs(b.vx); }
+        if (b.x + b.r > w) { b.x = w - b.r; b.vx = -Math.abs(b.vx); }
+        if (b.y + b.r < -10) { b.y = h + b.r; b.x = Math.random() * w; }
+        for (let j = i + 1; j < bblList.length; j++) {
+          const o = bblList[j], dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy), md = b.r + o.r;
+          if (d > 0 && d < md) {
+            const nx = dx / d, ny = dy / d, ov = (md - d) * 0.5;
+            b.x -= nx * ov; b.y -= ny * ov; o.x += nx * ov; o.y += ny * ov;
+            const tx = b.vx; b.vx = o.vx; o.vx = tx;
+          }
+        }
+        drawGlassBubble(ctx, b, bblT);
+      }
+      // Partikel gelembung ledakan billiard break
+      for (let i = bblSparks.length - 1; i >= 0; i--) {
+        const p = bblSparks[i];
+        p.x += p.vx; p.y += p.vy; p.vx *= 0.965; p.vy *= 0.965; p.vy -= 0.04; p.life -= 0.016;
+        if (p.life <= 0) { bblSparks.splice(i, 1); continue; }
+        p.alpha = p.life * 0.9; drawGlassBubble(ctx, p, bblT * 1.6);
+      }
+      bblRaf = requestAnimationFrame(tick);
+    };
+    bblRaf = requestAnimationFrame(tick);
   }
 
   function ensureAudioCtx() {
@@ -57,27 +170,17 @@
   function playGlassBloop(baseFreq = 320, vol = 0.14, isClink = false) {
     try {
       const ctx = ensureAudioCtx(); if (!ctx) return;
-      const now = ctx.currentTime;
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(baseFreq * 0.72, now);
+      const now = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(baseFreq * 0.72, now);
       o.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.065);
       o.frequency.exponentialRampToValueAtTime(baseFreq * 1.08, now + 0.16);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime(vol, now + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
-      o.connect(g); g.connect(ctx.destination);
-      o.start(now); o.stop(now + 0.22);
+      g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(vol, now + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+      o.connect(g); g.connect(ctx.destination); o.start(now); o.stop(now + 0.22);
       if (isClink) {
         const p = ctx.createOscillator(), pg = ctx.createGain();
-        p.type = 'triangle';
-        p.frequency.setValueAtTime(baseFreq * 3.8, now);
-        p.frequency.exponentialRampToValueAtTime(baseFreq * 2.6, now + 0.09);
-        pg.gain.setValueAtTime(0.0001, now);
-        pg.gain.exponentialRampToValueAtTime(vol * 0.55, now + 0.005);
-        pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-        p.connect(pg); pg.connect(ctx.destination);
-        p.start(now); p.stop(now + 0.12);
+        p.type = 'triangle'; p.frequency.setValueAtTime(baseFreq * 3.8, now); p.frequency.exponentialRampToValueAtTime(baseFreq * 2.6, now + 0.09);
+        pg.gain.setValueAtTime(0.0001, now); pg.gain.exponentialRampToValueAtTime(vol * 0.55, now + 0.005); pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+        p.connect(pg); pg.connect(ctx.destination); p.start(now); p.stop(now + 0.12);
       }
     } catch (_) {}
   }
@@ -88,7 +191,11 @@
     const seq = [[120, 260, .1, false], [310, 340, .12, false], [460, 520, .2, true], [510, 690, .14, true], [580, 440, .12, false]];
     const extras = Math.min(7, Math.max(2, ballCount));
     for (let i = 0; i < extras; i++) seq.push([650 + i * 95, 420 + (i % 4) * 115 + Math.random() * 60, .09, i % 2 === 0]);
-    seq.push([460 + 820, 760, .08, true]);
+    seq.push([1280, 760, .08, true]);
+    bloopTimers.push(setTimeout(() => {
+      const cv = document.getElementById('qorgBubbleCanvas');
+      if (cv && !document.getElementById('tab-org-chart')?.classList.contains('hidden')) spawnBreakBurst(cv.clientWidth || 1000, cv.clientHeight || 560);
+    }, 450));
     seq.forEach(([ms, f, v, c]) => bloopTimers.push(setTimeout(() => {
       if (!document.getElementById('tab-org-chart')?.classList.contains('hidden')) playGlassBloop(f, v, c);
     }, ms)));
@@ -96,7 +203,7 @@
 
   window.openOrgUserReadOnly = function (nik) {
     const raw = orgUsersByNik.get(String(nik || '').trim()); if (!raw) return;
-    window.stopOrgTeamAutoplay(true, false); clearBloopTimers(); api().playSound?.();
+    window.stopOrgTeamAutoplay(true, false); clearBloopTimers(); stopBubbleCanvas(); api().playSound?.();
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     const read = api().readColVal;
     window.mountUserInformationView?.({
@@ -164,7 +271,7 @@
         <g class="qorg-parallax-layer-4"><g class="qorg-ribbon-track-4"><path d="M -100,295 Q 150,318 390,322 L 390,545 Q 150,540 -100,515 Z" fill="url(#corpRibbonLight)"/><path d="M 1505,310 Q 1630,300 1740,285 L 1740,515 Q 1630,528 1505,535 Z" fill="url(#corpRibbonLight)"/></g></g>
         <g class="qorg-parallax-layer-3"><g class="qorg-ribbon-track-3"><path d="M -140,475 Q 760,445 1740,515 L 1740,745 Q 760,675 -140,715 Z" fill="url(#corpRibbonLight)"/><path d="M -140,705 Q 760,665 1740,735 L 1740,865 Q 760,795 -140,845 Z" fill="url(#corpRibbonSoft)"/></g></g>
       </svg>
-    </div>`;
+    </div><canvas id="qorgBubbleCanvas" aria-hidden="true"></canvas>`;
 
   const shortPos = (p) => String(p || '').toUpperCase().replace(/\s+/g, ' ').trim().replace(/\bADMIN\b/g, 'ADM');
   const normWh = (w) => {
@@ -174,10 +281,7 @@
   };
   const ballStyle = (idx, total, row = 0) => {
     const mid = (total - 1) / 2, spread = total > 1 ? (idx - mid) / Math.max(1, mid) : 0;
-    const bx = Math.round(spread * (150 + row * 28) + (idx % 2 ? 18 : -18));
-    const by = Math.round(52 + Math.abs(spread) * 65 + (row % 3) * 32);
-    const br = Math.round(spread * 22 + (idx % 2 ? 7 : -7));
-    return `--bx:${bx}px;--by:${by}px;--br:${br}deg;--bd:${Math.min(340, idx * 32 + row * 18)}ms;`;
+    return `--bx:${Math.round(spread * (150 + row * 28) + (idx % 2 ? 18 : -18))}px;--by:${Math.round(52 + Math.abs(spread) * 65 + (row % 3) * 32)}px;--br:${Math.round(spread * 22 + (idx % 2 ? 7 : -7))}deg;--bd:${Math.min(340, idx * 32 + row * 18)}ms;`;
   };
 
   function avatarHtml(photoUrl, name, size, ring = '#0284C7') {
@@ -276,8 +380,7 @@
     const s = presentationDeck[currentSlideIdx], ht = document.getElementById('qorgLeaderHighlightText');
     if (ht && s) ht.innerHTML = `<span style="color:#7DD3FC;">${s.highlightRole}:</span> <span style="color:#FACC15;">${s.highlightName}</span>`;
     const bg = document.getElementById('qorgInteractiveBg'); if (bg) { bg.classList.add('is-slide-pulse'); setTimeout(() => bg.classList.remove('is-slide-pulse'), 420); }
-    const count = s?.type === 'full_hierarchy' ? (s.leaders?.length || 6) : (s?.members?.length || 4);
-    playBreakSequence(count);
+    playBreakSequence(s?.type === 'full_hierarchy' ? (s.leaders?.length || 6) : (s?.members?.length || 4));
     api().syncTheme?.(); requestAnimationFrame(() => window.fitCurrentSlideToFrame());
   }
 
@@ -297,9 +400,8 @@
   window.goToOrgPresentationSlide = (idx, isManual = true) => {
     if (isManual) { window.stopOrgTeamAutoplay(true, true); api().playSound?.(); }
     if (!presentationDeck.length) return;
-    const total = presentationDeck.length, next = ((idx % total) + total) % total;
-    slideDirection = (next >= currentSlideIdx || (currentSlideIdx === total - 1 && next === 0)) ? 'next' : 'prev';
-    currentSlideIdx = next; manualZoomMultiplier = 1; updateStage();
+    const total = presentationDeck.length;
+    currentSlideIdx = ((idx % total) + total) % total; manualZoomMultiplier = 1; updateStage();
   };
   window.nextOrgPresentationSlide = () => window.goToOrgPresentationSlide(currentSlideIdx + 1, true);
   window.prevOrgPresentationSlide = () => window.goToOrgPresentationSlide(currentSlideIdx - 1, true);
@@ -382,14 +484,14 @@
       { slideNumber: 1, title: `${shortPos(top.position)} — ${top.name}`, highlightName: top.name, highlightRole: shortPos(top.position), type: 'full_hierarchy', manager: top, leaders: top.children || [] },
       ...(top.children || []).map((l, i) => ({ slideNumber: i + 2, title: `${shortPos(l.position)} — ${l.name}`, highlightName: l.name, highlightRole: shortPos(l.position), type: 'leader_team', manager: top, leader: l, members: l.children || [] }))
     ] : [];
-    if (!presentationDeck.length) { host.innerHTML = `<div class="qorg-glass-shell" data-qorg-theme="${themeAttr}">${buildBgHtml()}<div class="qorg-txt-secondary" style="position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;">Data Structure kosong.</div></div>`; return; }
+    if (!presentationDeck.length) { host.innerHTML = `<div class="qorg-glass-shell" data-qorg-theme="${themeAttr}">${buildBgHtml()}<div class="qorg-txt-secondary" style="position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;">Data Structure kosong.</div></div>`; startBubbleCanvas(); return; }
     if (currentSlideIdx >= presentationDeck.length) currentSlideIdx = 0;
     host.innerHTML = `<div id="qorgGlassShellRoot" class="qorg-glass-shell" data-qorg-theme="${themeAttr}">${buildBgHtml()}<div class="qorg-glass-summary-bar">${buildSummaryBar(users)}</div><div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;"><button type="button" onclick="toggleOrgFullScreen()" title="Full Screen" class="qorg-mini-fs-btn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button><div id="qorgScrollViewport" class="qorg-scroll-viewport"><div id="qorgFitBox" class="qorg-fit-box"></div></div><div class="qorg-bottom-slide-dock"><button type="button" onclick="prevOrgPresentationSlide()" class="qorg-bottom-slide-btn">◀</button><span class="qorg-bottom-slide-sep"></span><button type="button" onclick="nextOrgPresentationSlide()" class="qorg-bottom-slide-btn">▶</button></div></div></div>`;
-    api().syncTheme?.(); updateStage(); bindShellEvents(); window.startOrgTeamAutoplay(true, false);
+    api().syncTheme?.(); startBubbleCanvas(); updateStage(); bindShellEvents(); window.startOrgTeamAutoplay(true, false);
   };
 
   window.resetOrgDeckState = function () { currentSlideIdx = 0; manualZoomMultiplier = 1; autoplayStoppedByUser = false; autoplayManuallyPaused = false; clearBloopTimers(); };
-  window.pauseOrgDeck = function () { autoplayManuallyPaused = true; window.stopOrgTeamAutoplay(true, false); clearBloopTimers(); };
+  window.pauseOrgDeck = function () { autoplayManuallyPaused = true; window.stopOrgTeamAutoplay(true, false); clearBloopTimers(); stopBubbleCanvas(); };
 
   document.addEventListener('fullscreenchange', () => { if (document.getElementById('qorgScrollViewport')) setTimeout(() => window.fitCurrentSlideToFrame(), 140); });
   window.addEventListener('resize', () => { if (document.getElementById('tab-org-chart')?.classList.contains('flex')) window.fitCurrentSlideToFrame(); });

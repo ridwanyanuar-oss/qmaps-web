@@ -64,7 +64,7 @@
   }
 
   async function loadExistingGisScripts() {
-    for (const src of ['js/gis-spatial-table.js?v=202612291120','js/spatial-gis.js?v=202612291120','js/gis-ai-cluster.js?v=202612291120']) {
+    for (const src of ['js/gis-spatial-table.js?v=202612291101','js/spatial-gis.js?v=202612291101','js/gis-ai-cluster.js?v=202612291101']) {
       if (typeof window.loadExternalScriptOnce === 'function') { try { await window.loadExternalScriptOnce(src); } catch (_) {} }
       else await new Promise(r => { const s = document.createElement('script'); s.src = src; s.onload = r; s.onerror = r; document.head.appendChild(s); });
     }
@@ -503,8 +503,13 @@
   };
 
   async function loadProjectList() {
-    try { const r = await fetch(`${PROJECT_API_URL}?_t=${Date.now()}`, { cache:'no-store' }); projectList = Array.isArray((await r.json().catch(() => ({})))?.projects) ? (await r.clone().json().catch(() => ({}))).projects : []; }
-    catch (_) { projectList = []; }
+    try {
+      const r = await fetch(`${PROJECT_API_URL}?_t=${Date.now()}`, { cache:'no-store' });
+      const j = await r.json().catch(() => ({}));
+      projectList = Array.isArray(j?.projects) ? j.projects : [];
+    } catch (_) {
+      projectList = [];
+    }
     window.renderRerouteProjectList();
   }
 
@@ -516,12 +521,21 @@
         fetch(`${PROJECT_API_URL}?_t=${Date.now()}`, { cache:'no-store' }).catch(() => null)
       ]);
       if (!custResp.ok) throw new Error(`HTTP ${custResp.status}`);
-      custAllRows = Array.isArray((await custResp.json())?.rows) ? custAllRows : [];
-      if (projResp?.ok) { const pj = await projResp.json().catch(() => ({})); projectList = Array.isArray(pj?.projects) ? pj.projects : []; } else projectList = [];
+      const custJson = await custResp.json();
+      custAllRows = Array.isArray(custJson?.rows) ? custJson.rows : [];
+      if (projResp?.ok) {
+        const projJson = await projResp.json().catch(() => ({}));
+        projectList = Array.isArray(projJson?.projects) ? projJson.projects : [];
+      } else {
+        projectList = [];
+      }
       window.renderRerouteProjectList();
       populateFilterOptions(); applyCopyFilter();
       setStatusBadgeText(activeProject && gisBridgeActive ? `Project Aktif: ${activeProject.project_name} (${fmtNum(activeProject.rows.length)} Outlet)` : `${fmtNum(custAllRows.length)} Outlet • ${projectList.length} Project`);
-    } catch (err) { setStatusBadgeText('Gagal memuat'); window.showToast?.('Gagal memuat Reroute Project: ' + err.message, 'error'); }
+    } catch (err) {
+      setStatusBadgeText('Gagal memuat');
+      window.showToast?.('Gagal memuat Reroute Project: ' + err.message, 'error');
+    }
   };
 
   window.openRerouteProject = () => {

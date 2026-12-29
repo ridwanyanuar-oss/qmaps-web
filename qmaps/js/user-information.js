@@ -27,6 +27,7 @@
     .ui-email-row{display:flex;align-items:center;gap:5px;width:100%}
     .ui-email-inp{flex:1;min-width:0;background:rgba(7,18,36,.68);border:1px solid rgba(125,211,252,.28);border-radius:6px;padding:4px 7px;font-size:9.5px;font-weight:600;color:#f8fafc;outline:none}
     .ui-email-inp:focus{border-color:#38bdf8;box-shadow:0 0 0 1px rgba(56,189,248,.35)}
+    .ui-email-display{width:100%;text-align:center;font-size:10px;font-weight:700;color:#e0f2fe;letter-spacing:.02em;padding:3px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .ui-save-btn{flex-shrink:0;background:rgba(16,185,129,.2);border:1px solid rgba(52,211,153,.45);color:#6ee7b7;font-size:8.5px;font-weight:700;padding:4px 8px;border-radius:6px;cursor:pointer}
     .ui-save-btn:hover{background:rgba(16,185,129,.35);color:#fff}
     .ui-save-btn:disabled{opacity:.55;cursor:wait}
@@ -91,10 +92,11 @@
           </div>
           <div class="ui-cv-email">
             <div class="ui-cv-div" style="margin:2px 0 2px">EMAIL</div>
-            <div class="ui-email-row">
+            <div id="profEmailEditRow" class="ui-email-row">
               <input id="profEmailInput" type="email" placeholder="nama@perusahaan.com" class="ui-email-inp" />
               <button id="profSaveEmailBtn" type="button" class="ui-save-btn">Save</button>
             </div>
+            <div id="profEmailDisplay" class="ui-email-display hidden"></div>
           </div>
           <div class="ui-cv-note">Q-MAPS ENTERPRISE PROFILE</div>
         </div>
@@ -145,6 +147,21 @@
     try { return JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) { return null; }
   };
 
+  function renderEmailView(rawEmail) {
+    const email = String(rawEmail || '').trim();
+    const row = document.getElementById('profEmailEditRow');
+    const disp = document.getElementById('profEmailDisplay');
+    const inp = document.getElementById('profEmailInput');
+    if (inp) inp.value = email;
+    if (email) {
+      row?.classList.add('hidden');
+      if (disp) { disp.textContent = email; disp.title = email; disp.classList.remove('hidden'); }
+    } else {
+      row?.classList.remove('hidden');
+      disp?.classList.add('hidden');
+    }
+  }
+
   function buildUserPinIcon(user) {
     const url = String(user?.profileUrl || '').trim();
     const init = String(user?.name || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -175,9 +192,9 @@
       const data = await res.json();
       const email = String(data?.user?.email || '').trim();
       const inp = document.getElementById('profEmailInput');
-      if (inp && document.activeElement !== inp && email) inp.value = email;
+      if (document.activeElement !== inp) renderEmailView(email);
       const u = getActiveUser();
-      if (u && email && u.email !== email) { u.email = email; localStorage.setItem('qmaps_logged_user', JSON.stringify(u)); }
+      if (u && u.email !== email) { u.email = email; localStorage.setItem('qmaps_logged_user', JSON.stringify(u)); }
     } catch (_) {}
   }
 
@@ -195,7 +212,7 @@
       const data = await res.json();
       if (!res.ok || !data?.success) throw new Error(data?.message || 'Gagal menyimpan email');
       if (u) { u.email = email; localStorage.setItem('qmaps_logged_user', JSON.stringify(u)); }
-      if (inp) inp.value = email;
+      renderEmailView(email);
       window.showToast?.('Email berhasil disimpan!', 'success');
     } catch (err) {
       window.showToast?.(err?.message || 'Gagal menyimpan email.', 'error');
@@ -212,8 +229,7 @@
     setT('profFullName', u.name); setT('profNik', u.nik); setT('profPosition', u.position);
     setT('profRegion', regionVal); setT('profUnit', unitVal);
     setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profLoginDate', u.loginDate);
-    const emailInp = document.getElementById('profEmailInput');
-    if (emailInp) emailInp.value = String(u.email || '').trim();
+    renderEmailView(u.email);
     if (window.state?.lat != null && window.state?.lng != null) setT('profLoginLocation', `${window.state.lat}, ${window.state.lng}`);
     const waBtn = document.getElementById('profWaLinkBtn');
     const waDigits = String(u.whatsapp || '').replace(/\D+/g, '');

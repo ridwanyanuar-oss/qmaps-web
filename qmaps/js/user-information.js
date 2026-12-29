@@ -10,25 +10,25 @@
 
   const STYLE_CSS = `
     #tab-profile{background:linear-gradient(155deg,#081529 0%,#0f2342 52%,#071120 100%);color:#e2e8f0}
-    @keyframes uiBolt{0%,100%{filter:drop-shadow(0 0 6px #38bdf8) drop-shadow(0 0 12px #2563eb);transform:scale(1)}25%{filter:drop-shadow(0 0 12px #7dd3fc) drop-shadow(0 0 22px #38bdf8) brightness(1.18);transform:scale(1.03)}50%{filter:drop-shadow(0 0 4px #0ea5e9);transform:scale(.99)}75%{filter:drop-shadow(0 0 16px #e0f2fe) drop-shadow(0 0 26px #38bdf8) brightness(1.22);transform:scale(1.02)}}
     @keyframes uiArcSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
     .ui-layout{display:grid;grid-template-columns:1fr;gap:10px;width:100%;flex:1;min-height:0}
     @media (min-width:1024px){.ui-layout{grid-template-columns:256px 1fr 270px;grid-template-rows:auto 1fr;align-items:stretch}.ui-cv-col{grid-row:1/3}.ui-perf-slot{grid-column:2/4}}
-    .ui-cv-col{position:relative;display:flex;flex-direction:column}
-    .ui-cv-outer{position:relative;width:100%;flex:1;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2244 0%,#163a70 58%,#0c1d38 100%);border-radius:12px 12px 44px 44px;border:1px solid rgba(96,165,250,.28);box-shadow:0 12px 28px rgba(2,6,23,.45),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden;padding-bottom:18px}
-    .ui-cv-inner{position:relative;z-index:2;width:100%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 16px 20px;background:linear-gradient(180deg,#0b1d3a 0%,#112a52 78%,#0e2446 100%);border-radius:12px 12px 38px 38px;border-bottom:1px solid rgba(125,211,252,.22);box-shadow:0 10px 20px rgba(2,6,23,.38)}
-    .ui-cv-ring{position:relative;width:128px;height:128px;border-radius:9999px;padding:3px;background:linear-gradient(145deg,#38bdf8 0%,#2563eb 55%,#1e3a8a 100%);box-shadow:0 0 18px rgba(56,189,248,.22),0 8px 18px rgba(2,6,23,.5);display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+    .ui-cv-col{position:relative;display:flex;flex-direction:column;min-height:0}
+    .ui-cv-outer{position:relative;width:100%;flex:1;min-height:0;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2244 0%,#163a70 58%,#0c1d38 100%);border-radius:12px 12px 36px 36px;border:1px solid rgba(96,165,250,.28);box-shadow:0 12px 28px rgba(2,6,23,.45),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden;padding-bottom:10px}
+    .ui-cv-inner{position:relative;z-index:2;width:100%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:12px 14px 12px;background:linear-gradient(180deg,#0b1d3a 0%,#112a52 78%,#0e2446 100%);border-radius:12px 12px 32px 32px;border-bottom:1px solid rgba(125,211,252,.22);box-shadow:0 8px 18px rgba(2,6,23,.38)}
+    .ui-cv-ring{position:relative;width:102px;height:102px;border-radius:9999px;padding:3px;background:linear-gradient(145deg,#38bdf8 0%,#2563eb 55%,#1e3a8a 100%);box-shadow:0 0 16px rgba(56,189,248,.22),0 6px 14px rgba(2,6,23,.5);display:flex;align-items:center;justify-content:center;margin-bottom:6px;transition:all .25s ease}
     #profileAvatarWrapper{width:100%!important;height:100%!important;border-radius:9999px!important;background:radial-gradient(circle at 50% 35%,#163054 0%,#09162b 100%)!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;overflow:hidden!important}
     #profileAvatarWrapper img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:bottom center!important;filter:brightness(1.01) contrast(1.03) saturate(1.05);-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%)}
-    .ui-cv-div{display:flex;align-items:center;gap:8px;width:84%;margin:12px 0 8px;font-size:8.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#93c5fd}
+    .ui-cv-div{display:flex;align-items:center;gap:8px;width:84%;margin:6px 0 4px;font-size:8px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#93c5fd}
     .ui-cv-div::before,.ui-cv-div::after{content:'';flex:1;height:1px;background:rgba(147,197,253,.28)}
-    .ui-cv-access{position:relative;z-index:2;padding:6px 18px 8px;display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;text-align:center}
-    .ui-cv-contact-item{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
-    .ui-ico-btn{width:38px;height:38px;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;transition:transform .15s,filter .15s}
+    .ui-cv-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:90%;padding-top:8px}
+    .ui-cv-access{position:relative;z-index:2;padding:4px 14px 4px;display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;text-align:center}
+    .ui-cv-contact-item{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%}
+    .ui-ico-btn{width:32px;height:32px;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none;transition:transform .15s,filter .15s,width .25s,height .25s}
     .ui-ico-btn:hover{transform:scale(1.08);filter:brightness(1.12)}
-    .ui-ico-wa{background:rgba(16,185,129,.18);border:1px solid rgba(52,211,153,.5);color:#34d399;box-shadow:0 0 12px rgba(16,185,129,.22)}
-    .ui-ico-mail{background:rgba(56,189,248,.16);border:1px solid rgba(125,211,252,.48);color:#7dd3fc;box-shadow:0 0 12px rgba(56,189,248,.2)}
-    .ui-cv-val{width:100%;text-align:center;font-size:10.5px;font-weight:700;color:#e0f2fe;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ui-ico-wa{background:rgba(16,185,129,.18);border:1px solid rgba(52,211,153,.5);color:#34d399;box-shadow:0 0 10px rgba(16,185,129,.22)}
+    .ui-ico-mail{background:rgba(56,189,248,.16);border:1px solid rgba(125,211,252,.48);color:#7dd3fc;box-shadow:0 0 10px rgba(56,189,248,.2)}
+    .ui-cv-val{width:100%;text-align:center;font-size:10px;font-weight:700;color:#e0f2fe;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .ui-email-row{display:flex;align-items:center;gap:5px;width:100%}
     #profEmailEditRow.hidden,#profEmailDisplay.hidden,#profEmailLinkBtn.hidden{display:none!important}
     .ui-email-inp{flex:1;min-width:0;background:rgba(7,18,36,.68);border:1px solid rgba(125,211,252,.28);border-radius:6px;padding:4px 7px;font-size:9.5px;font-weight:600;color:#f8fafc;outline:none}
@@ -36,12 +36,23 @@
     .ui-save-btn{flex-shrink:0;background:rgba(16,185,129,.2);border:1px solid rgba(52,211,153,.45);color:#6ee7b7;font-size:8.5px;font-weight:700;padding:4px 8px;border-radius:6px;cursor:pointer}
     .ui-save-btn:hover{background:rgba(16,185,129,.35);color:#fff}
     .ui-save-btn:disabled{opacity:.55;cursor:wait}
-    .ui-arch-box{margin-top:auto;padding:10px 14px 4px;display:flex;flex-direction:column;align-items:center;gap:7px;width:100%;position:relative;z-index:2}
-    .ui-cube-wrap{position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;transition:width .28s ease,height .28s ease}
+    .ui-arch-box{margin-top:auto;padding:6px 12px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;position:relative;z-index:2;flex-shrink:0}
+    .ui-cube-wrap{position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:36px;transition:width .25s ease,height .25s ease}
     .ui-cube-wrap::before{content:'';position:absolute;inset:-4px;border-radius:9999px;background:conic-gradient(from 0deg,transparent 0 18%,rgba(56,189,248,.92) 24%,transparent 31% 66%,rgba(125,211,252,.98) 73%,transparent 81%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.5px),#000 calc(100% - 2px));animation:uiArcSpin 2.3s linear infinite;pointer-events:none}
-    .ui-cube-logo{width:100%;height:100%;object-fit:contain;animation:uiBolt 1.8s ease-in-out infinite}
+    .ui-cube-logo{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(2,6,23,.6))}
+    .ui-cv-note{font-size:8px;font-weight:700;color:#bae6fd;opacity:.88;text-align:center;letter-spacing:.04em;line-height:1.2}
+    #tab-profile.is-fs .ui-cv-outer{border-radius:12px 12px 44px 44px;padding-bottom:18px}
+    #tab-profile.is-fs .ui-cv-inner{padding:18px 16px 20px;border-radius:12px 12px 38px 38px}
+    #tab-profile.is-fs .ui-cv-ring{width:128px;height:128px;margin-bottom:10px}
+    #tab-profile.is-fs .ui-cv-div{margin:12px 0 8px;font-size:8.5px}
+    #tab-profile.is-fs .ui-cv-btns{gap:8px;padding-top:12px}
+    #tab-profile.is-fs .ui-cv-access{padding:6px 18px 8px;gap:10px}
+    #tab-profile.is-fs .ui-cv-contact-item{gap:4px}
+    #tab-profile.is-fs .ui-ico-btn{width:38px;height:38px}
+    #tab-profile.is-fs .ui-cv-val{font-size:10.5px}
+    #tab-profile.is-fs .ui-arch-box{padding:10px 14px 4px;gap:7px}
     #tab-profile.is-fs .ui-cube-wrap{width:82px;height:82px}
-    .ui-cv-note{font-size:8.5px;font-weight:700;color:#bae6fd;opacity:.88;text-align:center;letter-spacing:.05em}
+    #tab-profile.is-fs .ui-cv-note{font-size:8.5px}
     .ui-card{position:relative;background:linear-gradient(165deg,rgba(15,35,68,.92) 0%,rgba(9,22,44,.95) 100%);border:1px solid rgba(96,165,250,.26);border-radius:10px;box-shadow:0 10px 26px rgba(2,6,23,.4),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden}
     .ui-head{padding:7px 12px;background:linear-gradient(90deg,rgba(12,34,68,.95),rgba(23,61,116,.85));border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0}
     .ui-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px}
@@ -52,9 +63,9 @@
     .ui-val{font-size:10.5px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .ui-copy-btn{flex-shrink:0;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.35);color:#7dd3fc;font-size:8.5px;font-weight:700;padding:2px 7px;border-radius:4px;cursor:pointer}
     .ui-copy-btn:hover{background:rgba(56,189,248,.28);color:#fff}
-    .ui-btn-p{background:linear-gradient(180deg,#0284c7 0%,#0369a1 100%);border:1px solid rgba(125,211,252,.5);color:#fff;font-size:9.5px;font-weight:700;padding:6px 10px;border-radius:9999px;cursor:pointer;transition:filter .15s}
+    .ui-btn-p{background:linear-gradient(180deg,#0284c7 0%,#0369a1 100%);border:1px solid rgba(125,211,252,.5);color:#fff;font-size:9.5px;font-weight:700;padding:5px 10px;border-radius:9999px;cursor:pointer;transition:filter .15s}
     .ui-btn-p:hover{filter:brightness(1.12)}
-    .ui-btn-o{background:rgba(225,29,72,.14);border:1px solid rgba(251,113,133,.48);color:#fda4af;font-size:9.5px;font-weight:700;padding:6px 10px;border-radius:9999px;cursor:pointer;transition:background .15s,color .15s}
+    .ui-btn-o{background:rgba(225,29,72,.14);border:1px solid rgba(251,113,133,.48);color:#fda4af;font-size:9.5px;font-weight:700;padding:5px 10px;border-radius:9999px;cursor:pointer;transition:background .15s,color .15s}
     .ui-btn-o:hover{background:rgba(225,29,72,.32);color:#fff}
     .ui-map-box{display:flex;flex-direction:column;min-height:236px;height:100%}
     .ui-map-stage{position:relative;flex:1;min-height:200px;width:100%}
@@ -83,8 +94,8 @@
   const tile = (lbl, id, cls = '', span = '') =>
     `<div class="ui-tile ${span}"><div class="ui-lbl">${lbl}</div><div id="${id}" class="ui-val ${cls}">-</div></div>`;
   const HERE_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7.5" stroke-opacity=".9"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path stroke-linecap="round" d="M12 2v3.2M12 18.8V22M2 12h3.2M18.8 12H22"/></svg>`;
-  const WA_SVG = `<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.04 0C5.47 0 .12 5.35.12 11.92c0 2.1.55 4.15 1.59 5.96L0 24l6.28-1.65a11.9 11.9 0 0 0 5.76 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.45-8.42zM12.05 21.8h-.01a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.73.98 1-3.63-.24-.37a9.87 9.87 0 0 1-1.51-5.27c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.91 9.88zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z"/></svg>`;
-  const MAIL_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`;
+  const WA_SVG = `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.04 0C5.47 0 .12 5.35.12 11.92c0 2.1.55 4.15 1.59 5.96L0 24l6.28-1.65a11.9 11.9 0 0 0 5.76 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.45-8.42zM12.05 21.8h-.01a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.73.98 1-3.63-.24-.37a9.87 9.87 0 0 1-1.51-5.27c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.91 9.88zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z"/></svg>`;
+  const MAIL_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`;
 
   const SECTION_HTML = `
   <section id="tab-profile" class="hidden flex-1 flex-col min-h-0 p-2.5 sm:p-3 overflow-y-auto">
@@ -93,18 +104,18 @@
         <div class="ui-cv-outer">
           <div class="ui-cv-inner">
             <div class="ui-cv-ring"><div id="profileAvatarWrapper" class="text-sky-300"></div></div>
-            <div id="profFullName" class="text-[13px] font-extrabold text-white tracking-wide truncate max-w-full">-</div>
-            <div id="profPosition" class="text-[9.5px] font-bold text-amber-300 uppercase tracking-wider mt-0.5 truncate max-w-full">-</div>
+            <div id="profFullName" class="text-[12.5px] font-extrabold text-white tracking-wide truncate max-w-full">-</div>
+            <div id="profPosition" class="text-[9px] font-bold text-amber-300 uppercase tracking-wider mt-0.5 truncate max-w-full">-</div>
             <div class="ui-cv-div">PROFILE</div>
             <div id="profileStatusPill" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900/70 border border-slate-500/40 text-[8.5px] font-bold text-amber-300">Foto Profil Belum Dilengkapi</div>
-            <div class="grid grid-cols-2 gap-2 w-[90%] pt-3">
+            <div class="ui-cv-btns">
               <button id="openProfileCameraTabBtn" type="button" class="ui-btn-p">Ganti Foto</button>
               <button id="logoutBtn" type="button" class="ui-btn-o">Sign-Out</button>
             </div>
           </div>
 
           <div class="ui-cv-access">
-            <div class="ui-cv-div" style="margin:10px 0 2px">QUICK ACCESS</div>
+            <div class="ui-cv-div" style="margin:6px 0 2px">QUICK ACCESS</div>
             <div class="ui-cv-contact-item">
               <a id="profWaLinkBtn" href="#" title="Buka WhatsApp Desktop" class="ui-ico-btn ui-ico-wa">${WA_SVG}</a>
               <div id="profCvPhone" class="ui-cv-val">-</div>

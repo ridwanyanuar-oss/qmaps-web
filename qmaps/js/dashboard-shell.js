@@ -5,9 +5,10 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
-  // 0. AUDIO ENGINE (HOLO-CLICK.MP3) + ELECTRIC SPARK CANVAS
+  // 0. AUDIO ENGINE (HOLO-CLICK.MP3) + ELECTRIC SPARK CANVAS (COMBO SCALE)
   const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
+  let __clickCombo = 0, __lastComboTs = 0;
 
   const initPortalHoloAudio = () => { if (!holoBaseAudio) { holoBaseAudio = new Audio(HOLO_SOUND_URL); holoBaseAudio.preload = 'auto'; holoBaseAudio.volume = 0.18; } return holoBaseAudio; };
   function ensurePortalSparkCanvas() {
@@ -19,13 +20,16 @@
     const resize = () => { const dpr = Math.min(window.devicePixelRatio || 1, 2); portalSparkCanvas.width = Math.floor(window.innerWidth * dpr); portalSparkCanvas.height = Math.floor(window.innerHeight * dpr); portalSparkCtx.setTransform(dpr, 0, 0, dpr, 0, 0); };
     resize(); if (!window.__QMAPS_PORTAL_SPARK_RESIZE_BOUND__) { window.__QMAPS_PORTAL_SPARK_RESIZE_BOUND__ = true; window.addEventListener('resize', resize); }
   }
-  function spawnPortalElectricSparks(x, y, intensity = 'click') {
+  function spawnPortalElectricSparks(x, y, intensity = 'click', combo = 1) {
     if (document.hidden) return; ensurePortalSparkCanvas();
-    const isC = intensity === 'click', branches = isC ? 6 : 4, maxL = isC ? 30 : 20, minL = isC ? 12 : 8;
+    const isC = intensity === 'click', lvl = isC ? Math.max(1, Math.min(combo, 8)) : 1;
+    const branches = isC ? (6 + (lvl - 1) * 3) : 4, maxL = isC ? (30 + (lvl - 1) * 24) : 20, minL = isC ? (12 + (lvl - 1) * 10) : 8;
+    const segs = isC ? (4 + Math.min(lvl - 1, 3)) : 3, jitMax = isC ? (8 + (lvl - 1) * 4) : 6;
+    const blur = isC ? (7 + (lvl - 1) * 3) : 7, dotR = isC ? (1.3 + (lvl - 1) * 0.45) : 1.3;
     for (let i = 0; i < branches; i++) {
-      const ang = Math.random() * Math.PI * 2, len = minL + Math.random() * (maxL - minL), segs = isC ? 4 : 3, pts = [{ x, y }];
-      for (let s = 1; s <= segs; s++) { const t = s / segs, jit = (Math.random() - 0.5) * (isC ? 8 : 6), p = ang + Math.PI / 2; pts.push({ x: x + Math.cos(ang) * len * t + Math.cos(p) * jit, y: y + Math.sin(ang) * len * t + Math.sin(p) * jit }); }
-      portalSparks.push({ points: pts, life: 1, decay: isC ? 0.08 : 0.10, width: isC ? (0.9 + Math.random() * 0.7) : (0.7 + Math.random() * 0.5), color: Math.random() > 0.35 ? '#38bdf8' : '#e0f2fe' });
+      const ang = Math.random() * Math.PI * 2, len = minL + Math.random() * (maxL - minL), pts = [{ x, y }];
+      for (let s = 1; s <= segs; s++) { const t = s / segs, jit = (Math.random() - 0.5) * jitMax, p = ang + Math.PI / 2; pts.push({ x: x + Math.cos(ang) * len * t + Math.cos(p) * jit, y: y + Math.sin(ang) * len * t + Math.sin(p) * jit }); }
+      portalSparks.push({ points: pts, life: 1, decay: isC ? Math.max(0.045, 0.08 - (lvl - 1) * 0.005) : 0.10, width: isC ? (0.9 + (lvl - 1) * 0.32 + Math.random() * 0.7) : (0.7 + Math.random() * 0.5), blur, dotR, color: Math.random() > 0.35 ? '#38bdf8' : '#e0f2fe' });
     }
     if (!portalSparkRafId) portalSparkRafId = requestAnimationFrame(renderPortalSparks);
   }
@@ -35,17 +39,23 @@
     if (document.hidden) { portalSparks = []; return (portalSparkRafId = null); }
     for (let i = portalSparks.length - 1; i >= 0; i--) {
       const sp = portalSparks[i]; sp.life -= sp.decay; if (sp.life <= 0) { portalSparks.splice(i, 1); continue; }
-      portalSparkCtx.save(); portalSparkCtx.globalAlpha = Math.max(0, sp.life); portalSparkCtx.strokeStyle = sp.color; portalSparkCtx.lineWidth = sp.width; portalSparkCtx.lineCap = 'round'; portalSparkCtx.lineJoin = 'round'; portalSparkCtx.shadowColor = '#38bdf8'; portalSparkCtx.shadowBlur = 7;
+      portalSparkCtx.save(); portalSparkCtx.globalAlpha = Math.max(0, sp.life); portalSparkCtx.strokeStyle = sp.color; portalSparkCtx.lineWidth = sp.width; portalSparkCtx.lineCap = 'round'; portalSparkCtx.lineJoin = 'round'; portalSparkCtx.shadowColor = '#38bdf8'; portalSparkCtx.shadowBlur = sp.blur || 7;
       portalSparkCtx.beginPath(); sp.points.forEach((pt, idx) => idx === 0 ? portalSparkCtx.moveTo(pt.x, pt.y) : portalSparkCtx.lineTo(pt.x, pt.y)); portalSparkCtx.stroke();
-      portalSparkCtx.fillStyle = '#fff'; portalSparkCtx.beginPath(); portalSparkCtx.arc(sp.points[0].x, sp.points[0].y, 1.3 * sp.life, 0, Math.PI * 2); portalSparkCtx.fill(); portalSparkCtx.restore();
+      portalSparkCtx.fillStyle = '#fff'; portalSparkCtx.beginPath(); portalSparkCtx.arc(sp.points[0].x, sp.points[0].y, (sp.dotR || 1.3) * sp.life, 0, Math.PI * 2); portalSparkCtx.fill(); portalSparkCtx.restore();
     }
     portalSparkRafId = portalSparks.length ? requestAnimationFrame(renderPortalSparks) : null;
   }
   window.playPortalWakeupSound = (force = false, x = null, y = null, intensity = 'click') => {
-    const now = Date.now(); if (!force && now - (window.__QMAPS_LAST_WAKEUP_TS__ || 0) < 80) return; window.__QMAPS_LAST_WAKEUP_TS__ = now;
-    try { const sfx = initPortalHoloAudio().cloneNode(); sfx.volume = intensity === 'click' ? 0.18 : 0.08; sfx.play?.().catch(() => {}); } catch (_) {}
+    const now = Date.now(); if (!force && now - (window.__QMAPS_LAST_WAKEUP_TS__ || 0) < 35) return; window.__QMAPS_LAST_WAKEUP_TS__ = now;
+    let combo = 1, vol = 0.08;
+    if (intensity === 'click') {
+      __clickCombo = (now - __lastComboTs < 550) ? (__clickCombo + 1) : 1;
+      __lastComboTs = now; combo = __clickCombo;
+      vol = Math.min(1, 0.18 + (combo - 1) * 0.16);
+    }
+    try { const sfx = initPortalHoloAudio().cloneNode(); sfx.volume = vol; sfx.play?.().catch(() => {}); } catch (_) {}
     if (x === null || y === null) { const a = document.activeElement; if (a && a !== document.body && a.getBoundingClientRect) { const r = a.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; } else { x = window.innerWidth / 2; y = window.innerHeight / 2; } }
-    spawnPortalElectricSparks(x, y, intensity);
+    spawnPortalElectricSparks(x, y, intensity, combo);
   };
   window.playOrgWakeupSound = window.playPortalWakeupSound;
 
@@ -517,11 +527,11 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612291038`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=202612290938`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612291038'); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/operational-plan.js?v=202612291038'); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/reroute-project.js?v=202612291038'); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612290938'); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/operational-plan.js?v=202612290938'); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/reroute-project.js?v=202612290938'); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView');
   window.openDepStockStatusView = makeLoader('js/dep-stock-view.js', '__mountDepStockStatusImpl', () => document.getElementById('qmapsSubMenuDepStockBtn')?.classList.add('is-active'));
@@ -533,8 +543,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView');
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView');
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView');
-  window.openWarehouseCctvSession = async (forcedWh = '') => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612291038'); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612291038'); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612290938'); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612290938'); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;

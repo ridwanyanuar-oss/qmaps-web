@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin />
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612291442" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612292235" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612291442" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612292235" />
   <style id="qmapsPermGateStyles">
     #qmapsPermGate{position:fixed;inset:0;z-index:2147483640;background:radial-gradient(circle at 50% 38%,rgba(14,165,233,.14) 0%,transparent 55%),radial-gradient(circle at 50% 50%,#0d1b2e 0%,#060d18 65%,#02050a 100%);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;color:#e2e8f0;transition:opacity .6s ease,visibility .6s ease}
     #qmapsPermGate.is-hidden{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
@@ -87,23 +87,15 @@
     <div class="bg-white rounded-2xl w-full max-w-[340px] p-5 shadow-2xl border border-slate-100 space-y-3.5">
       <div class="flex items-center justify-between"><h3 class="text-sm font-extrabold text-slate-800 uppercase">System Configuration</h3><button id="closeSettingsBtn" type="button" class="text-slate-400 hover:text-slate-600 font-bold text-sm cursor-pointer">✕</button></div>
       <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-[11px] space-y-1"><p class="font-bold text-slate-600">GPS Coordinate Status:</p><p id="modalGpsStatus" class="font-mono font-extrabold text-blue-600">Mendeteksi...</p><p class="text-[10px] text-slate-400 pt-1">UUID: <span id="modalDeviceId" class="font-mono font-bold text-slate-600">-</span></p></div>
-      <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 text-[11px] flex items-center justify-between"><div><p class="font-extrabold text-slate-700">Main Server Connection</p><p class="text-[10px] text-slate-500">Cloudflare D1 Enterprise API</p></div><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[9.5px] font-extrabold">✓ CONNECTED</span><input id="customApiUrlInput" type="hidden" value="" /></div>
+      <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 text-[11px] flex items-center justify-between"><div><p class="font-extrabold text-slate-700">Main Server Connection</p><p class="text-[10px] text-slate-500">Cloudflare D1 Enterprise API</p></div><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[9.5px] font-extrabold">✓ CONNECTED</span></div>
       <div class="grid grid-cols-2 gap-2 pt-1"><button id="retryGpsModalBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">Refresh GPS</button><button id="saveSettingsBtn" type="button" class="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs cursor-pointer">Synchronization</button></div>
     </div>
   </div>
 
-  <div id="customModal" class="hidden fixed inset-0 z-[1000] bg-slate-900/60 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl w-full max-w-[330px] p-5 shadow-2xl border border-slate-100">
-      <h3 id="modalTitle" class="text-base font-extrabold text-slate-800">Konfirmasi</h3>
-      <p id="modalDesc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">Apakah Anda yakin?</p>
-      <div class="grid grid-cols-2 gap-2.5 mt-5"><button id="modalCancelBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">Batal</button><button id="modalConfirmBtn" type="button" class="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm cursor-pointer">Ya, Lanjutkan</button></div>
-    </div>
-  </div>
-
-  <audio id="loginIntroAudio" preload="auto"><source src="assets/rise-up.mp3" type="audio/mpeg"><source src="qmaps/assets/rise-up.mp3" type="audio/mpeg"></audio>
+  <audio id="loginIntroAudio" preload="auto"><source src="assets/rise-up.mp3" type="audio/mpeg"></audio>
 
   <div id="loginScreen" class="relative min-h-[100dvh] w-full flex flex-col justify-between bg-[#020817] text-slate-800 font-sans overflow-x-hidden overflow-y-auto">
-    <div class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat" style="background-image:url('rise-up-banner.jpeg?v=202612291442');"></div>
+    <div class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat" style="background-image:url('rise-up-banner.jpeg?v=202612292235');"></div>
     <div class="pointer-events-none fixed inset-0 z-0" style="background:linear-gradient(180deg,rgba(2,8,23,.55) 0%,rgba(2,8,23,.18) 50%,rgba(2,8,23,.45) 100%);"></div>
     <div id="loginCelebrationOverlay" aria-hidden="true"><canvas id="loginCelebrationCanvas" style="width:100%;height:100%;display:block;"></canvas><div id="loginSilhouetteGlow"></div></div>
 
@@ -135,7 +127,6 @@
             <svg id="nikEyeOnIcon" class="w-6 h-6 hidden text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
           </button>
         </div>
-        <input id="loginUserInput" type="hidden" value="" />
         <div id="loginErrorBox" class="hidden text-center font-black text-sm sm:text-base tracking-wider uppercase py-2 px-3 rounded-lg drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"></div>
         <button id="loginSubmitBtn" type="button" onclick="window.runQmapsLoginVerification && window.runQmapsLoginVerification(event)" class="hidden w-full py-4 px-5 rounded-lg bg-sky-500/35 hover:bg-sky-500/55 border-2 border-sky-300 shadow-[0_0_24px_rgba(56,189,248,0.7)] text-white font-extrabold text-sm tracking-widest uppercase transition items-center justify-center gap-2 cursor-pointer drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]"><span id="loginBtnSpinner" class="hidden w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span><span id="loginBtnLabel">USER VERIFICATION</span></button>
       </form>
@@ -157,9 +148,7 @@
   <div id="dashboardMountRoot"></div>
 
   <script>
-    const APP_VER = '202612292215';
-    try { localStorage.removeItem('qmaps_apps_script_url'); } catch (_) {}
-
+    const APP_VER = '202612292235';
     window.loadExternalScriptOnce = function (src) {
       window.__extScripts = window.__extScripts || {};
       if (window.__extScripts[src]) return window.__extScripts[src];
@@ -182,11 +171,10 @@
       deviceId:getOrCreateDeviceId(), currentUser:null, isWorking:true, elapsedSeconds:0,
       nearRadiusMode:false, activeFilter:'ALL', searchQuery:'', todayVisits:[], outlets:[],
       srPoints:[], allowedRegions:[], isSupervisorOrAbove:false, callsheetInfoMessage:'',
-      customApiUrl:'', simDriveTimer:null, cameraStream:null, cameraFacingMode:'user',
+      simDriveTimer:null, cameraStream:null, cameraFacingMode:'user',
       capturedBase64:'', hasAutoZoomedToNearest:false, selectedTargetOutletId:null
     };
     document.getElementById('modalDeviceId').textContent = state.deviceId;
-    document.getElementById('customApiUrlInput').value = '';
 
     let toastTimer = null;
     function showToast(msg, type = 'success') {
@@ -199,7 +187,6 @@
     }
     const setSafeText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
-    // LOGIN INTRO AUDIO & PERCIKAN BIRU-MERAH
     (function setupLoginCelebration() {
       const SLOGAN = 'Rise up, game on! One month, one billion!';
       let rafId = null, volFadeRafId = null, pollTimer = null, burstTimers = [];
@@ -307,7 +294,7 @@
       });
     })();
 
-    window.openProfileCameraModal = async () => { await window.loadExternalScriptOnce(`js/profile-camera.js?v=202612291442${APP_VER}`); window.openProfileCameraModal(); };
+    window.openProfileCameraModal = async () => { await window.loadExternalScriptOnce(`js/profile-camera.js?v=${APP_VER}`); window.openProfileCameraModal(); };
 
     async function syncFaceDescriptorFromSheetIfNeeded(user) {
       if (!user?.nik) return ''; if (user.face_descriptor && String(user.face_descriptor).length > 50) return user.face_descriptor;
@@ -367,7 +354,7 @@
         }
       });
       try {
-        await window.loadExternalScriptOnce(`js/boot-cinematic.js?v=202612291442${APP_VER}`);
+        await window.loadExternalScriptOnce(`js/boot-cinematic.js?v=${APP_VER}`);
         typeof window.startQmapsInitialBootLoader === 'function' ? window.startQmapsInitialBootLoader() : window.onQmapsBootComplete?.(true);
       } catch (_) { window.onQmapsBootComplete?.(true); }
     }
@@ -420,15 +407,14 @@
       window.updateUserStatusListSummary?.();
     }
 
-    const loginUserInput = document.getElementById('loginUserInput'), loginPassInput = document.getElementById('loginPassInput');
-    const loginSubmitBtn = document.getElementById('loginSubmitBtn'), loginBtnLabel = document.getElementById('loginBtnLabel');
-    const loginBtnSpinner = document.getElementById('loginBtnSpinner'), loginErrorBox = document.getElementById('loginErrorBox');
+    const loginPassInput = document.getElementById('loginPassInput'), loginSubmitBtn = document.getElementById('loginSubmitBtn');
+    const loginBtnLabel = document.getElementById('loginBtnLabel'), loginBtnSpinner = document.getElementById('loginBtnSpinner'), loginErrorBox = document.getElementById('loginErrorBox');
     let autoCheckNikTimer = null, lastAutoTriggeredNik = '', lastSpokenInvalidNik = '', cachedOrgUsers = [];
 
     async function loadBiometricModules() {
-      await Promise.all([window.loadExternalScriptOnce(`js/face-auth-styles.js?v=202612291442${APP_VER}`), window.loadExternalScriptOnce(`js/face-auth-fx.js?v=202612291442${APP_VER}`)]);
-      await window.loadExternalScriptOnce(`js/face-auth.js?v=202612291442${APP_VER}`);
-      await window.loadExternalScriptOnce(`js/intelligence-hud.js?v=202612291442${APP_VER}`);
+      await Promise.all([window.loadExternalScriptOnce(`js/face-auth-styles.js?v=${APP_VER}`), window.loadExternalScriptOnce(`js/face-auth-fx.js?v=${APP_VER}`)]);
+      await window.loadExternalScriptOnce(`js/face-auth.js?v=${APP_VER}`);
+      await window.loadExternalScriptOnce(`js/intelligence-hud.js?v=${APP_VER}`);
     }
     function speakCredentialInvalid() {
       if (!('speechSynthesis' in window)) return;
@@ -459,14 +445,14 @@
 
     loginPassInput?.addEventListener('input', () => {
       loginPassInput.value = loginPassInput.value.replace(/\D+/g, '');
-      const cleanNik = loginPassInput.value.trim(); loginUserInput.value = ''; clearTimeout(autoCheckNikTimer); updateFieldHighlights('idle');
+      const cleanNik = loginPassInput.value.trim(); clearTimeout(autoCheckNikTimer); updateFieldHighlights('idle');
       window.fallbackToIpNetworkLocation?.(document.getElementById('loginGpsStatusText'));
       if (cleanNik.length >= 6 && cleanNik !== lastAutoTriggeredNik) {
         autoCheckNikTimer = setTimeout(async () => {
           try {
             await loadBiometricModules(); const u = await window.fetchUserFaceRecordByNik(cleanNik);
             if (loginPassInput.value.trim() !== cleanNik) return;
-            if (u) { lastAutoTriggeredNik = cleanNik; loginUserInput.value = `${u.region || '-'} • ${u.name || ''}`; updateFieldHighlights('valid'); await launchFaceCameraForValidUser(u); }
+            if (u) { lastAutoTriggeredNik = cleanNik; updateFieldHighlights('valid'); await launchFaceCameraForValidUser(u); }
             else updateFieldHighlights('invalid');
           } catch (_) {}
         }, 450);
@@ -482,7 +468,6 @@
       const pending = window._pendingValidSession; window._pendingValidSession = null;
       if (!isValid || !pending) return updateFieldHighlights('invalid');
       const sd = pending.sessionData, u = sd.user;
-      loginUserInput.value = `${u.region || '-'} • ${u.name || ''}`;
       localStorage.setItem('qmaps_logged_user', JSON.stringify(u));
       if (sd.sessionToken) localStorage.setItem('qmaps_session_token', sd.sessionToken);
       state.outlets = []; cachedOrgUsers = sd.orgUsers || []; state.allowedRegions = u.allowedRegions || [u.region]; state.isSupervisorOrAbove = Boolean(u.isSupervisorOrAbove);
@@ -501,13 +486,13 @@
       loginSubmitBtn.disabled = true; loginBtnSpinner.classList.remove('hidden'); loginBtnLabel.textContent = 'CHECKING BIOMETRIC...';
       try {
         await loadBiometricModules(); const u = await window.fetchUserFaceRecordByNik(nik); if (!u) return updateFieldHighlights('invalid');
-        lastAutoTriggeredNik = nik; loginUserInput.value = `${u.region || '-'} • ${u.name || ''}`; updateFieldHighlights('valid'); await launchFaceCameraForValidUser(u);
+        lastAutoTriggeredNik = nik; updateFieldHighlights('valid'); await launchFaceCameraForValidUser(u);
       } catch (err) { updateFieldHighlights('invalid'); loginErrorBox.textContent = 'GAGAL MEMERIKSA DATA: ' + (err?.message || err); }
       finally { loginSubmitBtn.disabled = false; loginBtnSpinner.classList.add('hidden'); loginBtnLabel.textContent = 'USER VERIFICATION'; }
     };
 
     async function completeAuthenticatedSession(vu) {
-      await Promise.all([window.loadExternalScriptOnce(`js/gps-tracker.js?v=202612291442${APP_VER}`), window.loadExternalScriptOnce(`js/boot-cinematic.js?v=202612291442${APP_VER}`)]);
+      await Promise.all([window.loadExternalScriptOnce(`js/gps-tracker.js?v=${APP_VER}`), window.loadExternalScriptOnce(`js/boot-cinematic.js?v=${APP_VER}`)]);
       if (!state.gpsLocked || state.lat === null || state.lng === null) window.fallbackToIpNetworkLocation?.(document.getElementById('loginGpsStatusText'));
       window.startQmapsVerificationOverlay();
       try {
@@ -522,14 +507,14 @@
     async function enterDashboard(user, shouldFetch = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce(`js/gps-tracker.js?v=202612291442${APP_VER}`),
-        window.loadExternalScriptOnce(`js/dashboard-shell.js?v=202612291442${APP_VER}`),
-        window.loadExternalScriptOnce(`js/live-map-tracking.js?v=202612291442${APP_VER}`),
-        window.loadExternalScriptOnce(`js/org-system.js?v=202612291442${APP_VER}`)
+        window.loadExternalScriptOnce(`js/gps-tracker.js?v=${APP_VER}`),
+        window.loadExternalScriptOnce(`js/dashboard-shell.js?v=${APP_VER}`),
+        window.loadExternalScriptOnce(`js/live-map-tracking.js?v=${APP_VER}`),
+        window.loadExternalScriptOnce(`js/org-system.js?v=${APP_VER}`)
       ]);
       window.mountQmapsDashboardShell?.();
-      window.loadExternalScriptOnce(`js/dep-stock-view.js?v=202612291442${APP_VER}`);
-      window.loadExternalScriptOnce(`js/distribution-detail-view.js?v=202612291442${APP_VER}`);
+      window.loadExternalScriptOnce(`js/dep-stock-view.js?v=${APP_VER}`);
+      window.loadExternalScriptOnce(`js/distribution-detail-view.js?v=${APP_VER}`);
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
       document.getElementById('loginScreen')?.classList.add('hidden'); document.getElementById('appShell')?.classList.remove('hidden');
@@ -552,25 +537,21 @@
     const switchLeftSidebarMode = m => { ['select','mymenu','database'].forEach(k => document.getElementById(`leftSidebar${k === 'select' ? 'Select' : k === 'mymenu' ? 'MyMenu' : 'Database'}Panel`)?.classList.toggle('hidden', m !== k)); };
     const toggleSidebarMenuGroup = (lid, iid, bar = null) => { const l = document.getElementById(lid), ic = document.getElementById(iid); if (!l) return; const h = l.classList.toggle('hidden'); if (ic) ic.textContent = h ? '+' : '−'; bar?.classList.toggle('is-expanded', !h); };
     const selectSidebarLeaf = btn => { window.hideAllWorkspaceSections?.(); document.querySelectorAll('[data-sidebar-leaf]').forEach(el => el.classList.remove('is-active')); btn?.classList.add('is-active'); };
-    const setAppThemeMode = m => { document.body.classList.toggle('qmaps-dark', m === 'dark'); localStorage.setItem('qmaps_theme_mode', m); };
-    const toggleQuickDarkLight = () => setAppThemeMode(document.body.classList.contains('qmaps-dark') ? 'light' : 'dark');
-    const setAppThemeColor = c => { document.body.setAttribute('data-theme-color', c); localStorage.setItem('qmaps_theme_color', c); };
     const setAppScreenScale = p => { const v = Math.min(130, Math.max(80, Number(p) || 100)); document.documentElement.style.zoom = `${v}%`; setSafeText('screenScaleLabel', `${v}%`); localStorage.setItem('qmaps_screen_scale', String(v)); };
     const stepAppScreenScale = d => setAppScreenScale(Number(localStorage.getItem('qmaps_screen_scale') || 100) + d);
     const toggleAppFullScreen = async () => !document.fullscreenElement ? await document.documentElement.requestFullscreen?.().catch(() => {}) : await document.exitFullscreen?.().catch(() => {});
     const tryAutoFullscreen = () => { if (!document.fullscreenElement) (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen)?.call(document.documentElement)?.catch(() => {}); };
     ['pointerdown','touchstart','keydown'].forEach(ev => window.addEventListener(ev, function onceFs() { tryAutoFullscreen(); ['pointerdown','touchstart','keydown'].forEach(e => window.removeEventListener(e, onceFs)); }, { passive: true }));
-    const hardReloadApp = async () => { try { sessionStorage.clear(); } catch (_) {} if ('caches' in window) await Promise.all((await caches.keys()).map(k => caches.delete(k))); if ('serviceWorker' in navigator) await Promise.all((await navigator.serviceWorker.getRegistrations()).map(r => r.unregister())); location.reload(); };
 
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce(`js/gps-tracker.js?v=202612291442${APP_VER}`); startLiveGpsTracking(); runInitialBootThenCheckPermissions();
-      setTimeout(() => Promise.all([window.loadExternalScriptOnce(`js/face-auth-styles.js?v=202612291442${APP_VER}`), window.loadExternalScriptOnce(`js/face-auth-fx.js?v=202612291442${APP_VER}`)]).then(() => window.loadExternalScriptOnce(`js/face-auth.js?v=202612291442${APP_VER}`)).then(() => window.loadExternalScriptOnce(`js/intelligence-hud.js?v=202612291442${APP_VER}`)).then(() => window.initQmapsFaceModels?.()).catch(() => {}), 2500);
+      await window.loadExternalScriptOnce(`js/gps-tracker.js?v=${APP_VER}`); startLiveGpsTracking(); runInitialBootThenCheckPermissions();
+      setTimeout(() => Promise.all([window.loadExternalScriptOnce(`js/face-auth-styles.js?v=${APP_VER}`), window.loadExternalScriptOnce(`js/face-auth-fx.js?v=${APP_VER}`)]).then(() => window.loadExternalScriptOnce(`js/face-auth.js?v=${APP_VER}`)).then(() => window.loadExternalScriptOnce(`js/intelligence-hud.js?v=${APP_VER}`)).then(() => window.initQmapsFaceModels?.()).catch(() => {}), 2500);
       document.getElementById('loginGpsBox')?.addEventListener('click', () => { startLiveGpsTracking(); showToast('Updating location...', 'info'); });
       document.getElementById('retryGpsModalBtn')?.addEventListener('click', () => { startLiveGpsTracking(); showToast('Request GPS Access...', 'info'); });
       document.getElementById('openSettingsBtn')?.addEventListener('click', () => document.getElementById('settingsModal')?.classList.remove('hidden'));
       document.getElementById('closeSettingsBtn')?.addEventListener('click', () => document.getElementById('settingsModal')?.classList.add('hidden'));
       document.getElementById('saveSettingsBtn')?.addEventListener('click', () => { document.getElementById('settingsModal')?.classList.add('hidden'); showToast('Saved!', 'success'); });
-      setAppThemeMode(localStorage.getItem('qmaps_theme_mode') || 'light'); setAppThemeColor(localStorage.getItem('qmaps_theme_color') || 'blue'); setAppScreenScale(localStorage.getItem('qmaps_screen_scale') || '100');
+      setAppScreenScale(localStorage.getItem('qmaps_screen_scale') || '100');
       const raw = localStorage.getItem('qmaps_logged_user');
       if (raw) {
         try {
@@ -583,10 +564,9 @@
 
     window.closeOrgChartModule = () => document.getElementById('tab-org-chart')?.classList.add('hidden');
     window.closeOrgTableModule = () => document.getElementById('tab-org-table')?.classList.add('hidden');
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce(`js/org-system.js?v=202612291442${APP_VER}`); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce(`js/org-system.js?v=202612291442${APP_VER}`); window.openUserManagementModule(); };
-    window.openQgisLayerStylingPanel = async () => { await Promise.all([window.loadExternalScriptOnce(`js/gis-spatial-table.js?v=202612291442${APP_VER}`), window.loadExternalScriptOnce(`js/spatial-gis.js?v=202612291442${APP_VER}`)]); window.__spatialOpenStyleImpl?.(); };
-    if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register(`sw.js?v=202612291442${APP_VER}`).catch(() => {}));
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce(`js/org-system.js?v=${APP_VER}`); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce(`js/org-system.js?v=${APP_VER}`); window.openUserManagementModule(); };
+    if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register(`sw.js?v=${APP_VER}`).catch(() => {}));
   </script>
 
   <script>
@@ -601,6 +581,6 @@
       window.addEventListener('online', upd); window.addEventListener('offline', upd); upd();
     })();
   </script>
-  <script src="js/login-fx.js?v=202612291442" defer></script>
+  <script src="js/login-fx.js?v=202612292235" defer></script>
 </body>
 </html>

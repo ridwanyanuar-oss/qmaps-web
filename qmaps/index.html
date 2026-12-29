@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin />
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="css/tailwind.min.css?v=202612291726" />
+  <link rel="stylesheet" href="css/tailwind.min.css?v=202612291730" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612291726" />
+  <link rel="stylesheet" href="css/qmaps-theme.css?v=202612291730" />
   <style id="qmapsPermGateStyles">
     #qmapsPermGate{position:fixed;inset:0;z-index:2147483640;background:radial-gradient(circle at 50% 38%,rgba(14,165,233,.14) 0%,transparent 55%),radial-gradient(circle at 50% 50%,#0d1b2e 0%,#060d18 65%,#02050a 100%);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;color:#e2e8f0;transition:opacity .6s ease,visibility .6s ease}
     #qmapsPermGate.is-hidden{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
@@ -95,7 +95,7 @@
   <audio id="loginIntroAudio" preload="auto"><source src="assets/rise-up.mp3" type="audio/mpeg"></audio>
 
   <div id="loginScreen" class="relative min-h-[100dvh] w-full flex flex-col justify-between bg-[#020817] text-slate-800 font-sans overflow-x-hidden overflow-y-auto">
-    <div class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat" style="background-image:url('rise-up-banner.jpeg?v=202612291726');"></div>
+    <div class="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat" style="background-image:url('rise-up-banner.jpeg?v=202612291730');"></div>
     <div class="pointer-events-none fixed inset-0 z-0" style="background:linear-gradient(180deg,rgba(2,8,23,.55) 0%,rgba(2,8,23,.18) 50%,rgba(2,8,23,.45) 100%);"></div>
     <div id="loginCelebrationOverlay" aria-hidden="true"><canvas id="loginCelebrationCanvas" style="width:100%;height:100%;display:block;"></canvas><div id="loginSilhouetteGlow"></div></div>
 
@@ -297,7 +297,7 @@
       });
     })();
 
-    window.openProfileCameraModal = async () => { await window.loadExternalScriptOnce(`js/profile-camera.js?v=202612291726${APP_VER}`); window.openProfileCameraModal(); };
+    window.openProfileCameraModal = async () => { await window.loadExternalScriptOnce(`js/profile-camera.js?v=202612291730${APP_VER}`); window.openProfileCameraModal(); };
 
     async function syncFaceDescriptorFromSheetIfNeeded(user) {
       if (!user?.nik) return ''; if (user.face_descriptor && String(user.face_descriptor).length > 50) return user.face_descriptor;
@@ -358,7 +358,7 @@
         }
       });
       try {
-        await window.loadExternalScriptOnce(`js/boot-cinematic.js?v=202612291726${APP_VER}`);
+        await window.loadExternalScriptOnce(`js/boot-cinematic.js?v=202612291730${APP_VER}`);
         typeof window.startQmapsInitialBootLoader === 'function' ? window.startQmapsInitialBootLoader() : window.onQmapsBootComplete?.(true);
       } catch (_) { window.onQmapsBootComplete?.(true); }
     }
@@ -416,9 +416,9 @@
     let autoCheckNikTimer = null, lastAutoTriggeredNik = '', lastSpokenInvalidNik = '', cachedOrgUsers = [];
 
     async function loadBiometricModules() {
-      await Promise.all([window.loadExternalScriptOnce(`js/face-auth-styles.js?v=202612291726${APP_VER}`), window.loadExternalScriptOnce(`js/face-auth-fx.js?v=202612291726${APP_VER}`)]);
-      await window.loadExternalScriptOnce(`js/face-auth.js?v=202612291726${APP_VER}`);
-      await window.loadExternalScriptOnce(`js/intelligence-hud.js?v=202612291726${APP_VER}`);
+      await Promise.all([window.loadExternalScriptOnce(`js/face-auth-styles.js?v=202612291730${APP_VER}`), window.loadExternalScriptOnce(`js/face-auth-fx.js?v=202612291730${APP_VER}`)]);
+      await window.loadExternalScriptOnce(`js/face-auth.js?v=202612291730${APP_VER}`);
+      await window.loadExternalScriptOnce(`js/intelligence-hud.js?v=202612291730${APP_VER}`);
     }
     function speakCredentialInvalid() {
       if (!('speechSynthesis' in window)) return;
@@ -502,7 +502,7 @@
     };
 
     async function completeAuthenticatedSession(vu) {
-      await Promise.all([window.loadExternalScriptOnce(`js/gps-tracker.js?v=202612291726${APP_VER}`), window.loadExternalScriptOnce(`js/boot-cinematic.js?v=202612291726${APP_VER}`)]);
+      await Promise.all([window.loadExternalScriptOnce(`js/gps-tracker.js?v=202612291730${APP_VER}`), window.loadExternalScriptOnce(`js/boot-cinematic.js?v=202612291730${APP_VER}`)]);
       if (!state.gpsLocked || state.lat === null || state.lng === null) window.fallbackToIpNetworkLocation?.(document.getElementById('loginGpsStatusText'));
       window.startQmapsVerificationOverlay();
       try {
@@ -517,14 +517,14 @@
     async function enterDashboard(user, shouldFetch = true) {
       window.stopLoginIntroCelebration?.();
       await Promise.all([
-        window.loadExternalScriptOnce(`js/gps-tracker.js?v=202612291726${APP_VER}`),
-        window.loadExternalScriptOnce(`js/dashboard-shell.js?v=202612291726${APP_VER}`),
-        window.loadExternalScriptOnce(`js/live-map-tracking.js?v=202612291726${APP_VER}`),
-        window.loadExternalScriptOnce(`js/org-system.js?v=202612291726${APP_VER}`)
+        window.loadExternalScriptOnce(`js/gps-tracker.js?v=202612291730${APP_VER}`),
+        window.loadExternalScriptOnce(`js/dashboard-shell.js?v=202612291730${APP_VER}`),
+        window.loadExternalScriptOnce(`js/live-map-tracking.js?v=202612291730${APP_VER}`),
+        window.loadExternalScriptOnce(`js/org-system.js?v=202612291730${APP_VER}`)
       ]);
       window.mountQmapsDashboardShell?.();
-      window.loadExternalScriptOnce(`js/dep-stock-view.js?v=202612291726${APP_VER}`);
-      window.loadExternalScriptOnce(`js/distribution-detail-view.js?v=202612291726${APP_VER}`);
+      window.loadExternalScriptOnce(`js/dep-stock-view.js?v=202612291730${APP_VER}`);
+      window.loadExternalScriptOnce(`js/distribution-detail-view.js?v=202612291730${APP_VER}`);
       state.currentUser = user;
       if (typeof window.applyCurrentUserAccessControls === 'function' && !window.applyCurrentUserAccessControls(user)) return;
       document.getElementById('loginScreen')?.classList.add('hidden'); document.getElementById('appShell')?.classList.remove('hidden');
@@ -555,8 +555,8 @@
     ['pointerdown','touchstart','keydown'].forEach(ev => window.addEventListener(ev, function onceFs() { tryAutoFullscreen(); ['pointerdown','touchstart','keydown'].forEach(e => window.removeEventListener(e, onceFs)); }, { passive: true }));
 
     window.addEventListener('DOMContentLoaded', async () => {
-      await window.loadExternalScriptOnce(`js/gps-tracker.js?v=202612291726${APP_VER}`); startLiveGpsTracking(); runInitialBootThenCheckPermissions();
-      setTimeout(() => Promise.all([window.loadExternalScriptOnce(`js/face-auth-styles.js?v=202612291726${APP_VER}`), window.loadExternalScriptOnce(`js/face-auth-fx.js?v=202612291726${APP_VER}`)]).then(() => window.loadExternalScriptOnce(`js/face-auth.js?v=202612291726${APP_VER}`)).then(() => window.loadExternalScriptOnce(`js/intelligence-hud.js?v=202612291726${APP_VER}`)).then(() => window.initQmapsFaceModels?.()).catch(() => {}), 2500);
+      await window.loadExternalScriptOnce(`js/gps-tracker.js?v=202612291730${APP_VER}`); startLiveGpsTracking(); runInitialBootThenCheckPermissions();
+      setTimeout(() => Promise.all([window.loadExternalScriptOnce(`js/face-auth-styles.js?v=202612291730${APP_VER}`), window.loadExternalScriptOnce(`js/face-auth-fx.js?v=202612291730${APP_VER}`)]).then(() => window.loadExternalScriptOnce(`js/face-auth.js?v=202612291730${APP_VER}`)).then(() => window.loadExternalScriptOnce(`js/intelligence-hud.js?v=202612291730${APP_VER}`)).then(() => window.initQmapsFaceModels?.()).catch(() => {}), 2500);
       document.getElementById('loginGpsBox')?.addEventListener('click', () => { startLiveGpsTracking(); showToast('Updating location...', 'info'); });
       document.getElementById('retryGpsModalBtn')?.addEventListener('click', () => { startLiveGpsTracking(); showToast('Request GPS Access...', 'info'); });
       document.getElementById('openSettingsBtn')?.addEventListener('click', () => document.getElementById('settingsModal')?.classList.remove('hidden'));
@@ -575,9 +575,9 @@
 
     window.closeOrgChartModule = () => document.getElementById('tab-org-chart')?.classList.add('hidden');
     window.closeOrgTableModule = () => document.getElementById('tab-org-table')?.classList.add('hidden');
-    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce(`js/org-system.js?v=202612291726${APP_VER}`); window.openOrgChartModule(); };
-    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce(`js/org-system.js?v=202612291726${APP_VER}`); window.openUserManagementModule(); };
-    if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register(`sw.js?v=202612291726${APP_VER}`).catch(() => {}));
+    window.openOrgChartModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce(`js/org-system.js?v=202612291730${APP_VER}`); window.openOrgChartModule(); };
+    window.openUserManagementModule = async () => { window.hideAllWorkspaceSections?.(); await window.loadExternalScriptOnce(`js/org-system.js?v=202612291730${APP_VER}`); window.openUserManagementModule(); };
+    if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register(`sw.js?v=202612291730${APP_VER}`).catch(() => {}));
   </script>
 
   <script>
@@ -592,6 +592,6 @@
       window.addEventListener('online', upd); window.addEventListener('offline', upd); upd();
     })();
   </script>
-  <script src="js/login-fx.js?v=202612291726" defer></script>
+  <script src="js/login-fx.js?v=202612291730" defer></script>
 </body>
 </html>

@@ -1,3 +1,6 @@
+--414f5cbaf06d7108e0c8d9edd7cdd8af108401efef442b702ac94076cb12
+Content-Disposition: form-data; name="worker.js"
+
 // =========================================================================
 // QMAPS CLOUDFLARE WORKER (worker.js) — COMPACT + CF PROXY FIX + EMAIL
 // =========================================================================
@@ -847,3 +850,4 @@ export default {
     return new Response("Not Found", { status:404 });
   }
 };
+--414f5cbaf06d7108e0c8d9edd7cdd8af108401efef442b702ac94076cb12--

@@ -641,20 +641,20 @@
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return;
     window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612290938`); if (typeof window[fnName] === 'function') await window[fnName](); }
+    try { await window.loadExternalScriptOnce(`${src}?v=202612290956`); if (typeof window[fnName] === 'function') await window[fnName](); }
     finally { updateSyncTaskIndicator(-1); }
   };
   const studioShellLoader = async () => {
     if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning');
-    window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612290938');
+    window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612290956');
     if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.();
   };
   const operationalPlanShellLoader = async () => {
-    window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/operational-plan.js?v=202612290938');
+    window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/operational-plan.js?v=202612290956');
     if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.();
   };
   const rerouteProjectShellLoader = async () => {
-    window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/reroute-project.js?v=202612290938');
+    window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/reroute-project.js?v=202612290956');
     if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.();
   };
   window.openQmapsStudioModule = studioShellLoader;
@@ -670,8 +670,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView');
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView');
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView');
-  window.openWarehouseCctvSession = async (forcedWh = '') => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612290938'); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612290938'); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612290956'); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612290956'); window.openMyMenuItem?.(name, rawUrl); };
 
   // SIDEBAR, PROFILE MAP & TAB NAVIGATION
   window.toggleAllSidebarTrees = function (expand) {

@@ -21,11 +21,11 @@
   }
   function spawnPortalElectricSparks(x, y, intensity = 'click') {
     if (document.hidden) return; ensurePortalSparkCanvas();
-    const isC = intensity === 'click', branches = isC ? 6 : 3, maxL = isC ? 30 : 18, minL = isC ? 12 : 7;
+    const isC = intensity === 'click', branches = isC ? 6 : 4, maxL = isC ? 30 : 20, minL = isC ? 12 : 8;
     for (let i = 0; i < branches; i++) {
       const ang = Math.random() * Math.PI * 2, len = minL + Math.random() * (maxL - minL), segs = isC ? 4 : 3, pts = [{ x, y }];
-      for (let s = 1; s <= segs; s++) { const t = s / segs, jit = (Math.random() - 0.5) * (isC ? 8 : 5), p = ang + Math.PI / 2; pts.push({ x: x + Math.cos(ang) * len * t + Math.cos(p) * jit, y: y + Math.sin(ang) * len * t + Math.sin(p) * jit }); }
-      portalSparks.push({ points: pts, life: 1, decay: isC ? 0.08 : 0.11, width: isC ? (0.9 + Math.random() * 0.7) : (0.6 + Math.random() * 0.45), color: Math.random() > 0.35 ? '#7dd3fc' : '#e0f2fe' });
+      for (let s = 1; s <= segs; s++) { const t = s / segs, jit = (Math.random() - 0.5) * (isC ? 8 : 6), p = ang + Math.PI / 2; pts.push({ x: x + Math.cos(ang) * len * t + Math.cos(p) * jit, y: y + Math.sin(ang) * len * t + Math.sin(p) * jit }); }
+      portalSparks.push({ points: pts, life: 1, decay: isC ? 0.08 : 0.10, width: isC ? (0.9 + Math.random() * 0.7) : (0.7 + Math.random() * 0.5), color: Math.random() > 0.35 ? '#38bdf8' : '#e0f2fe' });
     }
     if (!portalSparkRafId) portalSparkRafId = requestAnimationFrame(renderPortalSparks);
   }
@@ -97,28 +97,45 @@
     }
   }
 
-  // SAP CLASSIC THEME + ELEGANT GRADIENT TOPBAR + UNIFORM ARROW ICONS
+  // ACTIVE STRIP MENU SWITCHER (SELECT MENU / MY MENU / DATABASE)
+  function setActiveLeftStrip(mode) {
+    const map = { select:'sideStripSelectBtn', mymenu:'sideStripMyMenuBtn', database:'sideStripDatabaseBtn' };
+    Object.entries(map).forEach(([k, id]) => {
+      const btn = document.getElementById(id); if (!btn) return;
+      const active = k === mode;
+      btn.classList.toggle('is-strip-active', active);
+      btn.classList.toggle('bg-[#527CA3]', active);
+      btn.classList.toggle('text-white', active);
+      btn.classList.toggle('text-slate-200', !active);
+    });
+    const panels = { select:'leftSidebarSelectPanel', mymenu:'leftSidebarMyMenuPanel', database:'leftSidebarDatabasePanel' };
+    Object.entries(panels).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('hidden', k !== mode));
+    const titles = { select:'Sales(TSM)', mymenu:'My menu', database:'Database' };
+    const hdr = document.getElementById('leftSidebarHeaderTitle'); if (hdr && titles[mode]) hdr.textContent = titles[mode];
+    const tb = document.getElementById('selectMenuTreeToolbar'); if (tb) tb.classList.toggle('hidden', mode !== 'select');
+  }
+  window.setActiveLeftStrip = setActiveLeftStrip;
+  window.switchLeftSidebarMode = window.switchLeftSidebarMode || setActiveLeftStrip;
+
+  // SAP CLASSIC THEME + CLEAN HEADER (NO SCROLLBAR) + CLEAN RY-CUBE
   const SAP_STYLE_CSS = `
     html,body{margin:0;padding:0;overflow:hidden;width:100%;height:100%;}
-    @keyframes ryCubeElectric{0%,100%{filter:drop-shadow(0 0 2px #38bdf8) drop-shadow(0 0 5px #0284c7);}22%{filter:drop-shadow(0 0 4px #e0f2fe) drop-shadow(0 0 9px #38bdf8) brightness(1.18);}48%{filter:drop-shadow(0 0 2px #0ea5e9) drop-shadow(0 0 4px #0369a1);}70%{filter:drop-shadow(0 0 5px #bae6fd) drop-shadow(0 0 11px #0ea5e9) brightness(1.22);}}
-    @keyframes ryArcSpin{0%{transform:rotate(0deg);opacity:.75;}50%{opacity:1;}100%{transform:rotate(360deg);opacity:.75;}}
     #appShell.sap-shell{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-height:100dvh;background:#dfe7f1;color:#1b2b44;font-family:Tahoma,"Segoe UI",Arial,sans-serif;overflow:hidden;}
-    #appShell .ry-cube-electric-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;cursor:pointer;}
-    #appShell .ry-cube-electric-wrap::before{content:"";position:absolute;inset:0;border-radius:9999px;border:1.5px dashed rgba(56,189,248,.9);box-shadow:0 0 8px rgba(56,189,248,.7),inset 0 0 6px rgba(14,165,233,.45);animation:ryArcSpin 2.8s linear infinite;}
-    #appShell .ry-cube-electric-img{position:relative;z-index:1;height:22px;width:22px;object-fit:contain;animation:ryCubeElectric 1.6s ease-in-out infinite;}
+    #appShell .ry-cube-clean-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;cursor:pointer;background:transparent;border:none;box-shadow:none;}
+    #appShell .ry-cube-clean-img{height:22px;width:22px;object-fit:contain;display:block;filter:none;box-shadow:none;background:transparent;}
     #appShell .sap-topbar{background:linear-gradient(90deg,#0c2244 0%,#153c73 48%,#235799 100%)!important;border-bottom:1px solid #3f6fa8;color:#f1f6fd!important;box-shadow:inset 0 -1px 0 rgba(255,255,255,.12),0 1px 3px rgba(9,22,46,.22);padding-top:max(4px,env(safe-area-inset-top));}
     #appShell .sap-sync-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.5)!important;color:#ffffff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);border-radius:3px;transition:all .15s;}
     #appShell .sap-sync-btn:hover{background:linear-gradient(180deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.18) 100%)!important;border-color:#93c5fd!important;}
-    #appShell .sap-ribbon{background:linear-gradient(180deg,#f3f6fb 0%,#e1e9f4 52%,#ced9e8 100%)!important;border-bottom:1px solid #9eb1c8;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(15,23,42,.08);}
+    #appShell .sap-ribbon{background:linear-gradient(180deg,#f3f6fb 0%,#e1e9f4 52%,#ced9e8 100%)!important;border-bottom:1px solid #9eb1c8;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(15,23,42,.08);overflow:hidden;}
     #appShell .sap-tile-btn{background:linear-gradient(180deg,#ffffff 0%,#edf2f8 65%,#dbe4f0 100%)!important;border:1px solid #a9b9cd!important;color:#1e3a5f!important;box-shadow:inset 0 1px 0 #fff,0 1px 1px rgba(15,23,42,.06);border-radius:3px;transition:all .15s;}
     #appShell .sap-tile-btn:hover{background:linear-gradient(180deg,#fff9e6 0%,#ffeeb8 100%)!important;border-color:#c99a2e!important;color:#1a2d47!important;}
     #appShell .sap-tile-btn.is-active,#appShell .sap-brand-pill{background:linear-gradient(180deg,#2d64ab 0%,#1d4b8a 55%,#123568 100%)!important;border:1px solid #0e2a54!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);}
     #appShell .sap-tile-btn .sap-arrow{color:#1d4b8a;}
     #appShell .sap-tile-btn.is-active .sap-arrow{color:#bae6fd;}
     #appShell .sap-strip{background:linear-gradient(180deg,#2a5c9e 0%,#173d74 52%,#0f2952 100%);border-right:1px solid #0c2244;}
-    #appShell .sap-strip .gnis-vertical-strip{color:#dbeafe;border:1px solid transparent;border-radius:2px;}
-    #appShell .sap-strip .gnis-vertical-strip:hover{background:rgba(255,255,255,.14);color:#fff;}
-    #appShell .sap-strip .gnis-vertical-strip.is-strip-active,#appShell .sap-strip .bg-\\[\\#527CA3\\]{background:linear-gradient(180deg,#e9f1fb 0%,#cddcf0 100%)!important;color:#123462!important;border-color:#7d9abf;box-shadow:inset 0 1px 0 #fff;}
+    #appShell .sap-strip .gnis-vertical-strip{color:#dbeafe!important;background:transparent!important;border:1px solid transparent;border-radius:2px;}
+    #appShell .sap-strip .gnis-vertical-strip:hover{background:rgba(255,255,255,.14)!important;color:#fff!important;}
+    #appShell .sap-strip .gnis-vertical-strip.is-strip-active{background:linear-gradient(180deg,#e9f1fb 0%,#cddcf0 100%)!important;color:#123462!important;border-color:#7d9abf!important;box-shadow:inset 0 1px 0 #fff;}
     #appShell .sap-sidebar{background:linear-gradient(180deg,#1d5091 0%,#153c73 48%,#0d274d 100%);border-right:1px solid #8ea3bd;color:#eaf2fc;}
     #appShell .sap-sidebar-search{background:linear-gradient(180deg,#255ba1 0%,#1a4680 100%);border-bottom:1px solid rgba(255,255,255,.18);}
     #appShell .sap-sidebar-head{background:linear-gradient(180deg,#133564 0%,#0f2a50 100%);border-bottom:1px solid rgba(255,255,255,.16);color:#f8fafc;}
@@ -147,15 +164,15 @@
     __logoSparkTimer = setInterval(() => {
       if (document.hidden) return; const el = document.getElementById('ryCubeLogoWrap'); if (!el || !el.offsetParent) return;
       const r = el.getBoundingClientRect(); spawnPortalElectricSparks(r.left + r.width / 2, r.top + r.height / 2, 'idle');
-    }, 1700);
+    }, 1400);
   };
 
   const ARROW_ICON = `<svg class="sap-arrow w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" fill="currentColor"><path d="M2 1.2L8.4 5 2 8.8V1.2z"/></svg>`;
-  const QMAPS_LOGO_HTML = `<div id="ryCubeLogoWrap" class="ry-cube-electric-wrap select-none" title="Q-MAPS Portal" onmouseenter="window.playPortalWakeupSound?.(true,null,null,'idle')"><img src="${QMAPS_LOGO_PNG}" alt="RY Cube" class="ry-cube-electric-img" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');" /><span class="hidden text-[10px] font-black text-[#0f2d59]">RY</span></div>`;
+  const QMAPS_LOGO_HTML = `<div id="ryCubeLogoWrap" class="ry-cube-clean-wrap select-none" title="Q-MAPS Portal" onmouseenter="window.playPortalWakeupSound?.(true,null,null,'idle')"><img src="${QMAPS_LOGO_PNG}" alt="RY Cube" class="ry-cube-clean-img" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');" /><span class="hidden text-[10px] font-black text-[#0f2d59]">RY</span></div>`;
 
   const DASHBOARD_HTML = `
   <div id="appShell" class="sap-shell hidden flex flex-col">
-    <!-- 1. SAP Top System Header (Gradient Blue Elegan, Tanpa Text Online) -->
+    <!-- 1. SAP Top System Header -->
     <div class="sap-topbar relative px-2.5 sm:px-3 py-1 flex items-center justify-between text-[10.5px] z-[1300] shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <span class="relative flex h-2 w-2 shrink-0" title="Status Online User"><span id="appOnlinePing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span id="appOnlineCircle" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_6px_#34d399]"></span></span>
@@ -170,26 +187,26 @@
       </div>
     </div>
 
-    <!-- 2. SAP Module Ribbon (Ikon Panah Seragam) -->
-    <header class="sap-ribbon px-2 sm:px-2.5 py-1 z-40 shrink-0">
-      <div class="flex items-center justify-between gap-2 overflow-x-auto">
-        <div class="flex items-center gap-1.5 shrink-0">
-          <span class="sap-brand-pill px-2.5 py-1 rounded-xs text-[10.5px] sm:text-[11px] font-extrabold tracking-wide flex items-center gap-1"><span>▣</span><span>Sales-Portal</span></span>
-          <button type="button" data-tab="utama" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer">${ARROW_ICON}<span>Live Map MNT.</span></button>
-          <button type="button" onclick="openCustomerDatabase()" class="sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer">${ARROW_ICON}<span>Customer Data MNT.</span></button>
-          <button type="button" onclick="openSalesmanSalesDetailView()" class="sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer">${ARROW_ICON}<span>Report MNT.</span></button>
-          <button type="button" data-tab="profile" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer">${ARROW_ICON}<span>Environment</span></button>
+    <!-- 2. SAP Module Ribbon (Tanpa Scrollbar) -->
+    <header class="sap-ribbon px-2 sm:px-2.5 py-1 z-40 shrink-0 overflow-hidden">
+      <div class="flex items-center justify-between gap-2 overflow-hidden">
+        <div class="flex items-center gap-1.5 shrink-0 min-w-0">
+          <span class="sap-brand-pill px-2.5 py-1 rounded-xs text-[10.5px] sm:text-[11px] font-extrabold tracking-wide flex items-center gap-1 whitespace-nowrap"><span>▣</span><span>Sales-Portal</span></span>
+          <button type="button" data-tab="utama" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap">${ARROW_ICON}<span>Live Map MNT.</span></button>
+          <button type="button" onclick="openCustomerDatabase()" class="sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap">${ARROW_ICON}<span>Customer Data MNT.</span></button>
+          <button type="button" onclick="openSalesmanSalesDetailView()" class="sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap">${ARROW_ICON}<span>Report MNT.</span></button>
+          <button type="button" data-tab="profile" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer whitespace-nowrap">${ARROW_ICON}<span>Environment</span></button>
         </div>
-        <div class="flex items-center pr-0.5 shrink-0">${QMAPS_LOGO_HTML}</div>
+        <div class="flex items-center pr-1 shrink-0">${QMAPS_LOGO_HTML}</div>
       </div>
     </header>
 
     <!-- 3. Main ERP Workspace -->
     <div class="flex-1 flex w-full min-h-0 overflow-hidden relative">
       <div class="sap-strip hidden lg:flex w-6 shrink-0 flex-col items-center pt-2 gap-1.5 text-[9.5px] font-bold select-none z-30">
-        <button id="sideStripSelectBtn" type="button" onclick="switchLeftSidebarMode('select'); window.toggleLeftTreeSidebar?.(true);" class="gnis-vertical-strip py-2.5 px-0.5 bg-[#527CA3] text-white rounded-xs cursor-pointer transition">Select menu</button>
-        <button id="sideStripMyMenuBtn" type="button" onclick="switchLeftSidebarMode('mymenu'); window.toggleLeftTreeSidebar?.(true);" class="gnis-vertical-strip py-2.5 px-0.5 text-slate-200 rounded-xs cursor-pointer transition">My menu</button>
-        <button id="sideStripDatabaseBtn" type="button" onclick="switchLeftSidebarMode('database'); window.toggleLeftTreeSidebar?.(true);" class="gnis-vertical-strip py-2.5 px-0.5 text-slate-200 rounded-xs cursor-pointer transition">Database</button>
+        <button id="sideStripSelectBtn" type="button" onclick="setActiveLeftStrip('select'); window.switchLeftSidebarMode?.('select'); window.toggleLeftTreeSidebar?.(true);" class="gnis-vertical-strip is-strip-active py-2.5 px-0.5 rounded-xs cursor-pointer transition">Select menu</button>
+        <button id="sideStripMyMenuBtn" type="button" onclick="setActiveLeftStrip('mymenu'); window.switchLeftSidebarMode?.('mymenu'); window.toggleLeftTreeSidebar?.(true);" class="gnis-vertical-strip py-2.5 px-0.5 rounded-xs cursor-pointer transition">My menu</button>
+        <button id="sideStripDatabaseBtn" type="button" onclick="setActiveLeftStrip('database'); window.switchLeftSidebarMode?.('database'); window.toggleLeftTreeSidebar?.(true);" class="gnis-vertical-strip py-2.5 px-0.5 rounded-xs cursor-pointer transition">Database</button>
       </div>
 
       <div class="hidden md:block relative w-0 h-full z-[45] select-none">
@@ -392,7 +409,7 @@
           </section>
         </main>
 
-        <!-- SAP Bottom Status Bar (Gradient Blue Matching Shell) -->
+        <!-- SAP Bottom Status Bar -->
         <div id="bottomStatusBar" class="sap-statusbar shrink-0 z-30 px-2.5 sm:px-3 py-1 text-[10px] text-white flex items-center justify-between gap-2 select-none">
           <span class="text-white font-semibold truncate">💬 <strong id="unitTypePill" class="text-amber-200">TSPM</strong> • Status Retrieved</span>
           <div class="flex items-center gap-2 shrink-0">
@@ -500,11 +517,11 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612291030`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=202612290938`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612291030'); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/operational-plan.js?v=202612291030'); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/reroute-project.js?v=202612291030'); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612290938'); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/operational-plan.js?v=202612290938'); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/reroute-project.js?v=202612290938'); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView');
   window.openDepStockStatusView = makeLoader('js/dep-stock-view.js', '__mountDepStockStatusImpl', () => document.getElementById('qmapsSubMenuDepStockBtn')?.classList.add('is-active'));
@@ -516,8 +533,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView');
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView');
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView');
-  window.openWarehouseCctvSession = async (forcedWh = '') => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612291030'); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612291030'); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612290938'); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612290938'); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;
@@ -552,7 +569,7 @@
     if (isMounted) return; isMounted = true;
     injectSapThemeStyle(); initPortalHoloAudio(); ensurePortalSparkCanvas(); bindGlobalMenuClickSound(); bindTabVisibilityGuard();
     (document.getElementById('dashboardMountRoot') || document.body).insertAdjacentHTML('beforeend', DASHBOARD_HTML);
-    installLightweightFlowHooks(); window.syncSystemArchMenuVisibility(); window.applyQmapsLiveMenuConfig(); startRyCubeElectricSparks();
+    installLightweightFlowHooks(); window.syncSystemArchMenuVisibility(); window.applyQmapsLiveMenuConfig(); startRyCubeElectricSparks(); setActiveLeftStrip('select');
     setTimeout(releaseStuckBootOverlay, 350); setTimeout(releaseStuckBootOverlay, 2400);
 
     document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(btn => btn.addEventListener('click', () => window.switchTab(btn.dataset.tab)));

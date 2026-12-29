@@ -76,7 +76,7 @@
 
   Q.MENU_CFG_KEY = MENU_CFG_KEY;
   Q.getState = () => st;
-  Q.saveState = () => { Q.saveJson(STATE_KEY, st); if (typeof window.applyQmapsStudioRuntime === 'function') window.applyQmapsStudioRuntime(); };
+  Q.saveState = () => Q.saveJson(STATE_KEY, st);
   Q.getNav = () => nav;
   Q.getSubTab = () => subTab;
   Q.setSubTab = (s) => { subTab = s; };
@@ -332,7 +332,6 @@
       </div>
       <div class="relative z-10 flex items-center gap-1.5 shrink-0">
         <span class="gh-action-badge-slot hidden md:inline-flex"></span>
-        <button type="button" onclick="window.__qmsPublishGlobal()" class="px-2.5 py-1 rounded bg-emerald-500/90 hover:bg-emerald-500 border border-white/30 text-white font-bold cursor-pointer shadow-xs">Publish Global</button>
         <button type="button" onclick="window.__asTogglePrev()" class="px-2.5 py-1 rounded border border-white/35 bg-white/15 hover:bg-white/25 text-white font-bold cursor-pointer">Preview</button>
         <button type="button" onclick="window.switchTab && window.switchTab('utama')" class="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-white font-bold cursor-pointer">R</button>
       </div>
@@ -413,11 +412,6 @@
   };
   window.__asToggleDeploy = () => { st.app.deployed = !(st.app.deployed !== false); Q.saveState(); Q.renderContent(); };
   window.__asResetStudio = () => { if (!confirm('Reset Studio to default?')) return; st = ensureDefaults(DEFAULT_STATE); Q.saveState(); Q.renderAll(); };
-  window.__qmsPublishGlobal = async () => {
-    if (typeof window.pushQmapsStudioToD1 !== 'function') return Q.notify('Runtime bridge not loaded.', 'warning');
-    try { Q.saveState(); await window.pushQmapsStudioToD1(Q.getState()); Q.notify('✓ Studio config published to D1!', 'success'); }
-    catch (e) { Q.notify(`Publish failed: ${e.message}`, 'error'); }
-  };
   window.__dpSetAndroid = (k, v) => { st.deploy.android[k] = v; Q.saveState(); };
   window.__dpSetIos = (k, v) => { st.deploy.ios[k] = v; Q.saveState(); };
   window.__dpDownloadCap = () => Q.downloadTextFile('capacitor.config.json', buildCapacitorConfig(), 'application/json');

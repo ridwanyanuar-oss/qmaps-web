@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: USER INFORMATION (CV + MTD VS L3M & OPLAN + REPORT MNT.)
+// QMAPS MODULE: USER INFORMATION (CV + VOL L3M + OPLAN COVERAGE + REPORT MNT.)
 // File: qmaps/js/user-information.js
 // =========================================================================
 (function () {
@@ -64,17 +64,17 @@
     .ui-user-pin-img{position:absolute;top:5px;left:6px;width:32px;height:32px;border-radius:9999px;object-fit:cover;background:#0f2544;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#bae6fd;font-size:11px;font-weight:800;overflow:hidden}
     .ui-perf-slot{display:flex;flex-direction:column;min-height:248px}
     .ui-kpi-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-    @media (min-width:768px){.ui-kpi-row{grid-template-columns:repeat(5,minmax(0,1fr))}}
+    @media (min-width:768px){.ui-kpi-row{grid-template-columns:repeat(6,minmax(0,1fr))}}
     .ui-kpi{background:rgba(7,18,36,.72);border:1px solid rgba(96,165,250,.22);border-radius:8px;padding:7px 9px;display:flex;flex-direction:column;gap:2px}
     .ui-kpi-bar{height:4px;border-radius:9999px;background:rgba(148,163,184,.2);overflow:hidden;margin-top:3px}
     .ui-kpi-fill{height:100%;border-radius:9999px}
     .ui-charts-grid{display:grid;grid-template-columns:1fr;gap:8px;flex:1;min-height:0}
-    @media (min-width:960px){.ui-charts-grid{grid-template-columns:1.08fr 0.9fr 1.38fr}}
+    @media (min-width:960px){.ui-charts-grid{grid-template-columns:1.1fr 0.95fr 1.3fr}}
     .ui-panel{background:rgba(7,18,36,.62);border:1px solid rgba(148,163,184,.18);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;min-width:0}
     .ui-ptitle{font-size:8.5px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#7dd3fc;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;gap:4px}
     .ui-mtx{width:100%;border-collapse:collapse;font-size:9px}
-    .ui-mtx th{text-align:left;color:#93c5fd;font-size:7.5px;text-transform:uppercase;letter-spacing:.05em;padding:3px 3px;border-bottom:1px solid rgba(148,163,184,.22);white-space:nowrap}
-    .ui-mtx td{padding:4.5px 3px;border-bottom:1px solid rgba(148,163,184,.12);color:#e2e8f0;white-space:nowrap}
+    .ui-mtx th{text-align:left;color:#93c5fd;font-size:7.5px;text-transform:uppercase;letter-spacing:.05em;padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.22);white-space:nowrap}
+    .ui-mtx td{padding:4.5px 4px;border-bottom:1px solid rgba(148,163,184,.12);color:#e2e8f0;white-space:nowrap}
     .ui-dot{width:7px;height:7px;border-radius:9999px;display:inline-block}
   `;
 
@@ -89,10 +89,10 @@
   const norm = (v) => String(v || '').trim().toUpperCase();
   const fmtN = (n, d = 0) => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
   const calcGr = (cur, base) => base > 0 ? Math.round(((cur - base) / base) * 100) : (cur > 0 ? 100 : 0);
-  const calcAch = (cur, tgt) => tgt > 0 ? Math.round((cur / tgt) * 100) : 0;
-  const grCol = (gr) => gr >= 0 ? '#34d399' : gr >= -10 ? '#fbbf24' : '#fb7185';
-  const achCol = (p) => p >= 95 ? '#34d399' : p >= 80 ? '#fbbf24' : '#fb7185';
-  const grTag = (gr) => `<span style="color:${grCol(gr)}">${gr >= 0 ? '▲' : '▼'}${gr >= 0 ? '+' : ''}${gr}%</span>`;
+  const calcPct = (cur, base) => base > 0 ? Math.round((cur / base) * 100) : 0;
+  const pctCol = (p) => p >= 90 ? '#34d399' : p >= 70 ? '#fbbf24' : '#fb7185';
+  const grCol = (g) => g >= 0 ? '#34d399' : g >= -10 ? '#fbbf24' : '#fb7185';
+  const grTag = (g) => `<span style="color:${grCol(g)}">${g >= 0 ? '▲' : '▼'}${g >= 0 ? '+' : ''}${g}%</span>`;
 
   const HERE_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path stroke-linecap="round" d="M12 2v3.2M12 18.8V22M2 12h3.2M18.8 12H22"/></svg>`;
   const DIR_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11" fill="currentColor" fill-opacity=".22"/></svg>`;
@@ -134,7 +134,7 @@
           ${tile('Employee No.', 'profNik', 'text-amber-300')}${tile('User / Region', 'profRegion')}${tile('Unit', 'profUnit')}${tile('AMO', 'profAmo')}
           ${tile('Warehouse', 'profWh')}${tile('Phone Number', 'profPhone')}${tile('Login Date', 'profLoginDate', 'text-emerald-300')}${tile('GPS Coordinate', 'profLoginLocation', 'text-[9.5px] text-sky-200')}
           <div class="col-span-2 md:col-span-4 ui-sum-bar">
-            <div class="min-w-0 flex-1"><div class="ui-lbl" style="margin-bottom:1px">Executive Summary (Report MNT. • MTD vs OPlan &amp; L3M)</div><div id="profPerfSummaryText" class="text-[9.5px] font-semibold text-sky-100 leading-snug">Memuat ringkasan performa...</div></div>
+            <div class="min-w-0 flex-1"><div class="ui-lbl" style="margin-bottom:1px">Executive Summary (MTD • Volume vs L3M &amp; OPlan Coverage)</div><div id="profPerfSummaryText" class="text-[9.5px] font-semibold text-sky-100 leading-snug">Memuat ringkasan performa...</div></div>
             <span id="profPerfGradeBadge" class="shrink-0 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold border border-sky-400/40 bg-slate-950/60 text-sky-200">-</span>
           </div>
         </div>
@@ -147,7 +147,7 @@
 
       <div id="userMonthlyPerformanceSlot" class="ui-card ui-perf-slot">
         <div class="ui-head">
-          <span class="text-[10.5px] font-extrabold text-sky-100 flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 inline-flex items-center justify-center text-[9px]">▸</span>Performance Overview — Report MNT. (MTD vs OPlan &amp; L3M)</span>
+          <span class="text-[10.5px] font-extrabold text-sky-100 flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-emerald-400/20 border border-emerald-300/40 text-emerald-200 inline-flex items-center justify-center text-[9px]">▸</span>Performance Overview — MTD (Volume vs L3M)</span>
           <div class="flex items-center gap-1.5 flex-wrap">
             <span id="profPerfScopeBadge" class="text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-indigo-400/40 bg-indigo-500/20 text-indigo-200">SCOPE: -</span>
             <span id="profPerfPeriodBadge" class="text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-sky-400/35 bg-sky-500/15 text-sky-200">-</span>
@@ -191,28 +191,21 @@
     return { pos, isAllAmo, whFilter, regionSet, srCount: vis.length || (isAllAmo ? 10 : 1), label };
   }
 
-  function pickOplanTargets(targetsObj, scope, cur, l3m) {
-    const entries = Object.entries(targetsObj || {}).map(([k, v]) => [norm(k), Number(v) || 0]);
-    const findVal = (regexList) => {
-      for (const re of regexList) {
-        const hit = entries.find(([k, v]) => v > 0 && re.test(k));
-        if (hit) return hit[1];
-      }
-      return 0;
-    };
+  function calcOplanCoverage(targetsObj, scope, totalRo) {
+    const entries = Object.entries(targetsObj || {}).map(([k, v]) => [norm(k), Number(v) || 0]).filter(([, v]) => v > 0);
     const scopeKeys = [...scope.regionSet, norm(scope.whFilter)].filter(Boolean);
-    const volByKey = scopeKeys.reduce((sum, sk) => sum + (Number(targetsObj?.[sk]) || Number(targetsObj?.[`VOL_${sk}`]) || 0), 0);
-    const vol = volByKey > 0 ? volByKey : (findVal([/VOL|VOLUME|TARGET_BIO|OPLAN_VOL/]) || Math.max(10, Math.round(Math.max(cur.vol, l3m.vol) * 1.12 * 10) / 10));
-    const cm = findVal([/CALLMADE|OPLAN_CM|^CM$/]) || Math.max(20, Math.round(Math.max(cur.callmade, l3m.callmade) * 1.08));
-    const ec = findVal([/EC_TARGET|OPLAN_EC|^EC$/]) || Math.max(10, Math.round(Math.max(cur.ec, l3m.ec) * 1.1));
-    const ds = findVal([/DROPSIZE|OPLAN_DS|^DS$/]) || +(ec > 0 ? vol / ec : Math.max(cur.dropsize, l3m.dropsize)).toFixed(2);
-    const dist = findVal([/DIST|ACTIVE_RO|OPLAN_DIST/]) || Math.min(cur.outletsTotal || 9999, Math.max(cur.distActive, Math.round((cur.outletsTotal || cur.distActive) * 0.85)));
-    const sku = findVal([/SKU|ACTIVE_SKU|OPLAN_SKU/]) || Math.max(cur.skuActive, 18);
-    const hasLive = volByKey > 0 || entries.some(([k, v]) => v > 0 && /OPLAN|VOL|CALLMADE|EC|DIST|DROPSIZE|SKU/.test(k));
-    return { vol, cm, ec, ds, dist, sku, hasLive };
+    let sum = 0;
+    if (scope.isAllAmo) {
+      const regHits = entries.filter(([k]) => !/^(TOTAL|ALL|GLOBAL)/.test(k));
+      sum = regHits.reduce((s, [, v]) => s + v, 0) || (Number(targetsObj?.TOTAL || targetsObj?.ALL || 0));
+    } else {
+      sum = scopeKeys.reduce((s, sk) => s + (Number(targetsObj?.[sk]) || 0), 0);
+      if (!sum) sum = entries.filter(([k]) => scopeKeys.some(sk => k.includes(sk))).reduce((s, [, v]) => s + v, 0);
+    }
+    return { targetRo: sum > 0 ? Math.round(sum) : totalRo, hasLive: sum > 0 };
   }
 
-  function readCmEcReportFromMemory(scope) {
+  function readCmEcFromMemory(scope) {
     const raw = window.cmEcData || window.__CM_EC_DATA__ || window.state?.cmEcRows || null;
     if (!Array.isArray(raw) || !raw.length) return null;
     let cm = 0, ec = 0;
@@ -224,10 +217,18 @@
     return (cm > 0 || ec > 0) ? { cm, ec } : null;
   }
 
-  function buildBarChartSvg(barsData, l3mAvg, oplanVol) {
-    const maxV = Math.max(...barsData.map(w => w.val), l3mAvg, oplanVol, 1) * 1.2;
-    const W = 280, H = 114, pL = 30, pB = 18, pT = 10, bw = 36, gap = 18, yOf = (v) => pT + (H - pT - pB) * (1 - v / maxV);
-    const ly = yOf(l3mAvg), oy = yOf(oplanVol);
+  function readDistributionFromMemory(scope) {
+    const raw = window.distDetailData || window.__DIST_DETAIL_DATA__ || window.state?.distDetailRows || null;
+    if (!Array.isArray(raw) || !raw.length) return null;
+    const roSet = new Set();
+    const inScope = (r) => scope.isAllAmo || !scope.regionSet.size || scope.regionSet.has(norm(r.Region || r.region || r.REGION));
+    raw.filter(inScope).forEach(r => { const c = String(r.Customer || r['Customer Code'] || r.customer || '').trim(); if (c) roSet.add(c); });
+    return roSet.size > 0 ? roSet.size : null;
+  }
+
+  function buildBarChartSvg(barsData, l3mAvg) {
+    const maxV = Math.max(...barsData.map(w => w.val), l3mAvg, 1) * 1.18;
+    const W = 280, H = 114, pL = 30, pB = 18, pT = 10, bw = 36, gap = 18, yOf = (v) => pT + (H - pT - pB) * (1 - v / maxV), ly = yOf(l3mAvg);
     const bars = barsData.map((w, i) => {
       const x = pL + 10 + i * (bw + gap), y = yOf(w.val), h = Math.max(2, H - pB - y), col = w.isCur ? '#38bdf8' : '#1e40af';
       return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${col}" opacity="${w.isCur ? '.96' : '.78'}"/>
@@ -236,8 +237,6 @@
     }).join('');
     return `<svg viewBox="0 0 ${W} ${H}" class="w-full h-[114px]">
       <line x1="${pL}" y1="${H - pB}" x2="${W - 6}" y2="${H - pB}" stroke="rgba(148,163,184,.28)" stroke-width="1"/>
-      <line x1="${pL}" y1="${oy}" x2="${W - 6}" y2="${oy}" stroke="#34d399" stroke-width="1.2" stroke-dasharray="3 2"/>
-      <text x="${pL - 3}" y="${oy + 3}" text-anchor="end" fill="#34d399" font-size="6.8" font-weight="800">OPL</text>
       <line x1="${pL}" y1="${ly}" x2="${W - 6}" y2="${ly}" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="4 3"/>
       <text x="${pL - 3}" y="${ly + 3}" text-anchor="end" fill="#fbbf24" font-size="6.8" font-weight="800">L3M</text>${bars}</svg>`;
   }
@@ -250,77 +249,70 @@
       <text x="46" y="55" text-anchor="middle" fill="#7dd3fc" font-size="6.8" font-weight="700">${centerBot}</text></svg>`;
   }
 
-  function renderPerfDashboard(cur, l3m, opl, barsData, win, scopeLabel, sourceLabel) {
+  function renderPerfDashboard(m, win, scopeLabel, sourceLabel) {
     const body = document.getElementById('profPerfBody'), badge = document.getElementById('profPerfSourceBadge');
     const pBadge = document.getElementById('profPerfPeriodBadge'), sBadge = document.getElementById('profPerfScopeBadge');
     const sumEl = document.getElementById('profPerfSummaryText'), grdEl = document.getElementById('profPerfGradeBadge');
     if (!body) return;
     if (sBadge) sBadge.textContent = scopeLabel;
-    if (pBadge) pBadge.textContent = `${win.cur.full} vs OPlan & L3M`;
+    if (pBadge) pBadge.textContent = `${win.cur.full} • VOL vs L3M`;
     if (badge) { badge.textContent = sourceLabel; badge.className = sourceLabel.startsWith('LIVE') ? 'text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 text-emerald-300' : 'text-[8.5px] font-bold px-2 py-0.5 rounded-full border border-amber-400/35 bg-amber-500/15 text-amber-200'; }
 
-    const aVol = calcAch(cur.vol, opl.vol), aCm = calcAch(cur.callmade, opl.cm), aEc = calcAch(cur.ec, opl.ec), aDs = calcAch(cur.dropsize, opl.ds), aDist = calcAch(cur.distActive, opl.dist), aSku = calcAch(cur.skuActive, opl.sku);
-    const gVol = calcGr(cur.vol, l3m.vol), gCm = calcGr(cur.callmade, l3m.callmade), gEc = calcGr(cur.ec, l3m.ec), gDs = calcGr(cur.dropsize, l3m.dropsize), gDist = calcGr(cur.distActive, l3m.distActive), gSku = calcGr(cur.skuActive, l3m.skuActive);
-    const ecRate = cur.callmade ? Math.round((cur.ec / cur.callmade) * 100) : 0, distPct = cur.outletsTotal ? Math.round((cur.distActive / cur.outletsTotal) * 100) : 0;
-    const avgAch = Math.round((aVol + aCm + aEc + aDist) / 4);
+    const gVol = calcGr(m.vol, m.l3mVol), ecRate = calcPct(m.ec, m.cm), distPct = calcPct(m.distRo, m.totalRo), oplCovPct = calcPct(m.totalRo, m.oplanRo);
+    if (sumEl) sumEl.textContent = `[${scopeLabel}] Vol ${fmtN(m.vol, 2)} BIO (${gVol >= 0 ? '+' : ''}${gVol}% vs L3M ${fmtN(m.l3mVol, 2)}) • OPlan Cov ${fmtN(m.totalRo)}/${fmtN(m.oplanRo)} RO (${oplCovPct}%) • CM ${fmtN(m.cm)} • EC ${fmtN(m.ec)} (${ecRate}%) • DS ${fmtN(m.ds, 2)} BIO • Dist ${fmtN(m.distRo)} RO (${distPct}%).`;
+    if (grdEl) { const c = grCol(gVol); grdEl.textContent = `VOL ${gVol >= 0 ? '+' : ''}${gVol}% L3M`; grdEl.style.color = c; grdEl.style.borderColor = c; grdEl.style.background = 'rgba(7,18,36,.75)'; }
 
-    if (sumEl) sumEl.textContent = `[${scopeLabel}] MTD ${fmtN(cur.vol, 2)}/${fmtN(opl.vol, 1)} BIO (${aVol}% OPlan | ${gVol >= 0 ? '+' : ''}${gVol}% L3M) • CM ${fmtN(cur.callmade)} (${aCm}%) • EC ${fmtN(cur.ec)} (${ecRate}% CR) • Dropsize ${fmtN(cur.dropsize, 2)} BIO • Dist ${fmtN(cur.distActive)}/${fmtN(cur.outletsTotal)} RO (${distPct}%).`;
-    if (grdEl) { const c = achCol(avgAch); grdEl.textContent = `OPLAN ${avgAch}%`; grdEl.style.color = c; grdEl.style.borderColor = c; grdEl.style.background = 'rgba(7,18,36,.75)'; }
+    const kpi = (lbl, val, sub, rightHtml, barPct, color) => `<div class="ui-kpi">
+      <div class="flex items-center justify-between gap-1"><span class="ui-lbl" style="margin:0">${lbl}</span><span class="text-[8px] font-extrabold shrink-0">${rightHtml}</span></div>
+      <div class="text-[12px] font-extrabold text-white leading-tight">${val}</div>
+      <div class="text-[8px] text-slate-400 truncate">${sub}</div>
+      <div class="ui-kpi-bar"><div class="ui-kpi-fill" style="width:${Math.min(100, Math.max(4, barPct))}%;background:${color}"></div></div></div>`;
 
-    const kpi = (lbl, val, sub, ach, gr) => {
-      const c = achCol(ach);
-      return `<div class="ui-kpi"><div class="flex items-center justify-between"><span class="ui-lbl" style="margin:0">${lbl}</span><span class="text-[8px] font-extrabold">${grTag(gr)}</span></div>
-        <div class="text-[12.5px] font-extrabold text-white leading-tight">${val}</div>
-        <div class="flex items-center justify-between text-[8px] text-slate-400 gap-1"><span class="truncate">${sub}</span><span class="font-extrabold shrink-0" style="color:${c}">${ach}%</span></div>
-        <div class="ui-kpi-bar"><div class="ui-kpi-fill" style="width:${Math.min(100, Math.max(4, ach))}%;background:${c}"></div></div></div>`;
-    };
     const matrixRows = [
-      ['Volume', fmtN(cur.vol, 1), fmtN(opl.vol, 1), aVol, fmtN(l3m.vol, 1), gVol],
-      ['Callmade', fmtN(cur.callmade), fmtN(opl.cm), aCm, fmtN(l3m.callmade), gCm],
-      ['Eff. Call', fmtN(cur.ec), fmtN(opl.ec), aEc, fmtN(l3m.ec), gEc],
-      ['Dropsize', fmtN(cur.dropsize, 2), fmtN(opl.ds, 2), aDs, fmtN(l3m.dropsize, 2), gDs],
-      ['Dist. RO', fmtN(cur.distActive), fmtN(opl.dist), aDist, fmtN(l3m.distActive), gDist],
-      ['Active SKU', fmtN(cur.skuActive), fmtN(opl.sku), aSku, fmtN(l3m.skuActive), gSku]
-    ].map(([k, mtd, op, ap, lm, gp]) => `<tr><td class="font-bold text-slate-200">${k}</td><td class="text-right font-bold text-white">${mtd}</td><td class="text-right text-emerald-300">${op}</td><td class="text-right font-extrabold" style="color:${achCol(ap)}">${ap}%</td><td class="text-right text-slate-400">${lm}</td><td class="text-right font-bold">${grTag(gp)}</td><td class="text-center"><span class="ui-dot" style="background:${achCol(ap)}"></span></td></tr>`).join('');
+      ['Volume (BIO)', fmtN(m.vol, 2), `L3M ${fmtN(m.l3mVol, 2)}`, grTag(gVol), grCol(gVol), 'Sales Detail'],
+      ['OPlan Coverage', `${fmtN(m.oplanRo)} RO`, `RO ${fmtN(m.totalRo)}`, `<span style="color:${pctCol(oplCovPct)}">${oplCovPct}%</span>`, pctCol(oplCovPct), 'Op. Plan'],
+      ['Callmade (CM)', fmtN(m.cm), 'MTD Only', '<span class="text-sky-300">MTD</span>', '#38bdf8', 'CM EC Rep.'],
+      ['Eff. Call (EC)', fmtN(m.ec), `CR ${ecRate}%`, `<span style="color:${pctCol(ecRate)}">${ecRate}%</span>`, pctCol(ecRate), 'CM EC Rep.'],
+      ['Dropsize', `${fmtN(m.ds, 2)} BIO`, 'MTD Only', '<span class="text-sky-300">MTD</span>', '#38bdf8', 'CM EC Rep.'],
+      ['Distribution', `${fmtN(m.distRo)} RO`, `of ${fmtN(m.totalRo)} RO`, `<span style="color:${pctCol(distPct)}">${distPct}%</span>`, pctCol(distPct), 'Dist. Detail']
+    ].map(([k, mtd, ref, ind, col, src]) => `<tr><td class="font-bold text-slate-200">${k}</td><td class="text-right font-bold text-white">${mtd}</td><td class="text-right text-slate-400">${ref}</td><td class="text-right font-extrabold">${ind}</td><td class="text-slate-400 text-[8px]">${src}</td><td class="text-center"><span class="ui-dot" style="background:${col}"></span></td></tr>`).join('');
 
-    const chParts = [{ lbl: 'WS', val: cur.wsVol, col: '#38bdf8' }, { lbl: 'NON', val: cur.nonWsVol, col: '#f59e0b' }], totCh = Math.max(cur.wsVol + cur.nonWsVol, 0.01);
-    const ecParts = [{ lbl: 'EC', val: cur.ec, col: '#34d399' }, { lbl: 'NO', val: Math.max(0, cur.callmade - cur.ec), col: '#334155' }];
+    const chParts = [{ lbl: 'WS', val: m.wsVol, col: '#38bdf8' }, { lbl: 'NON', val: m.nonWsVol, col: '#f59e0b' }], totCh = Math.max(m.wsVol + m.nonWsVol, 0.01);
+    const ecParts = [{ lbl: 'EC', val: m.ec, col: '#34d399' }, { lbl: 'NO', val: Math.max(0, m.cm - m.ec), col: '#334155' }];
 
     body.innerHTML = `
       <div class="ui-kpi-row">
-        ${kpi('Volume', `${fmtN(cur.vol, 2)} <span class="text-[8px] text-sky-300">BIO</span>`, `OPlan ${fmtN(opl.vol, 1)}`, aVol, gVol)}
-        ${kpi('Callmade', fmtN(cur.callmade), `OPlan ${fmtN(opl.cm)}`, aCm, gCm)}
-        ${kpi('Effective Call', fmtN(cur.ec), `OPlan ${fmtN(opl.ec)} • CR ${ecRate}%`, aEc, gEc)}
-        ${kpi('Dropsize', `${fmtN(cur.dropsize, 2)} <span class="text-[8px] text-sky-300">BIO</span>`, `OPlan ${fmtN(opl.ds, 2)}`, aDs, gDs)}
-        ${kpi('Distribution', `${distPct}%`, `${fmtN(cur.distActive)}/${fmtN(cur.outletsTotal)} RO`, aDist, gDist)}
+        ${kpi('Volume', `${fmtN(m.vol, 2)} <span class="text-[8px] text-sky-300">BIO</span>`, `L3M Avg ${fmtN(m.l3mVol, 2)}`, grTag(gVol), m.l3mVol ? (m.vol / m.l3mVol) * 100 : 100, grCol(gVol))}
+        ${kpi('OPlan Cov.', `${fmtN(m.oplanRo)} <span class="text-[8px] text-indigo-300">RO</span>`, `Reg. ${fmtN(m.totalRo)} RO`, `<span style="color:${pctCol(oplCovPct)}">${oplCovPct}%</span>`, oplCovPct, pctCol(oplCovPct))}
+        ${kpi('Callmade', fmtN(m.cm), 'CM EC Report • MTD', '<span class="text-sky-300">MTD</span>', 100, '#38bdf8')}
+        ${kpi('Eff. Call', fmtN(m.ec), `Conv. Rate ${ecRate}%`, `<span style="color:${pctCol(ecRate)}">${ecRate}%</span>`, ecRate, pctCol(ecRate))}
+        ${kpi('Dropsize', `${fmtN(m.ds, 2)} <span class="text-[8px] text-sky-300">BIO</span>`, 'Vol / EC • MTD', '<span class="text-sky-300">MTD</span>', 100, '#38bdf8')}
+        ${kpi('Distribution', `${distPct}%`, `${fmtN(m.distRo)} / ${fmtN(m.totalRo)} RO`, `<span style="color:${pctCol(distPct)}">${distPct}%</span>`, distPct, pctCol(distPct))}
       </div>
       <div class="ui-charts-grid">
-        <div class="ui-panel"><div class="ui-ptitle"><span>Volume: MTD vs OPlan &amp; L3M</span><span class="text-[7.5px]"><span class="text-emerald-300">--OPL</span> <span class="text-amber-300">--L3M</span></span></div>${buildBarChartSvg(barsData, l3m.vol, opl.vol)}</div>
+        <div class="ui-panel"><div class="ui-ptitle"><span>Volume Trend: MTD vs L3M</span><span class="text-amber-300 text-[7.5px]">-- L3M AVG</span></div>${buildBarChartSvg(m.bars, m.l3mVol)}</div>
         <div class="ui-panel">
           <div class="ui-ptitle"><span>Channel &amp; EC Mix (MTD)</span><span class="text-emerald-300">${ecRate}% EC</span></div>
           <div class="flex items-center justify-around gap-1.5 flex-1">
-            <div class="flex flex-col items-center gap-1">${buildDonutSvg(chParts, `${Math.round((cur.wsVol / totCh) * 100)}%`, 'WS SHARE')}<div class="flex gap-2 text-[7.5px] font-bold"><span class="text-sky-300">● WS ${fmtN(cur.wsVol, 1)}</span><span class="text-amber-300">● NON ${fmtN(cur.nonWsVol, 1)}</span></div></div>
-            <div class="flex flex-col items-center gap-1">${buildDonutSvg(ecParts, `${ecRate}%`, 'EC RATE')}<div class="flex gap-2 text-[7.5px] font-bold"><span class="text-emerald-300">● EC ${cur.ec}</span><span class="text-slate-400">● NO ${Math.max(0, cur.callmade - cur.ec)}</span></div></div>
+            <div class="flex flex-col items-center gap-1">${buildDonutSvg(chParts, `${Math.round((m.wsVol / totCh) * 100)}%`, 'WS SHARE')}<div class="flex gap-2 text-[7.5px] font-bold"><span class="text-sky-300">● WS ${fmtN(m.wsVol, 1)}</span><span class="text-amber-300">● NON ${fmtN(m.nonWsVol, 1)}</span></div></div>
+            <div class="flex flex-col items-center gap-1">${buildDonutSvg(ecParts, `${ecRate}%`, 'EC RATE')}<div class="flex gap-2 text-[7.5px] font-bold"><span class="text-emerald-300">● EC ${m.ec}</span><span class="text-slate-400">● NO ${Math.max(0, m.cm - m.ec)}</span></div></div>
           </div>
         </div>
         <div class="ui-panel overflow-x-auto">
-          <div class="ui-ptitle"><span>Indicator Matrix (OPlan &amp; L3M)</span><span class="flex items-center gap-1 text-[7px] text-slate-400"><span class="ui-dot" style="background:#34d399"></span>≥95 <span class="ui-dot" style="background:#fbbf24"></span>80+ <span class="ui-dot" style="background:#fb7185"></span>&lt;80</span></div>
-          <table class="ui-mtx"><thead><tr><th>Metric</th><th class="text-right">MTD</th><th class="text-right">OPlan</th><th class="text-right">Ach%</th><th class="text-right">L3M</th><th class="text-right">vs L3M</th><th class="text-center">St</th></tr></thead><tbody>${matrixRows}</tbody></table>
+          <div class="ui-ptitle"><span>Indicator Matrix</span><span class="text-[7px] text-slate-400">Hanya Volume vs L3M</span></div>
+          <table class="ui-mtx"><thead><tr><th>Metric</th><th class="text-right">MTD</th><th class="text-right">Ref</th><th class="text-right">Ind.</th><th>Source</th><th class="text-center">St</th></tr></thead><tbody>${matrixRows}</tbody></table>
         </div>
       </div>`;
   }
 
-  function summarizeSalesRows(rows, outletsTotal) {
-    let vol = 0, wsVol = 0, nonWsVol = 0;
-    const ecSet = new Set(), distSet = new Set(), skuSet = new Set();
+  function sumSales(rows) {
+    let vol = 0, wsVol = 0, nonWsVol = 0; const ecSet = new Set(), distSet = new Set();
     rows.forEach(r => {
-      const b = Number(r.BIO) || 0, dt = String(r['Sales Date'] || ''), cust = String(r['Customer Code'] || '').trim(), sku = String(r['Prod. Code'] || '').trim();
+      const b = Number(r.BIO) || 0, dt = String(r['Sales Date'] || ''), cust = String(r['Customer Code'] || '').trim();
       vol += b; if (norm(r.CH) === 'WS') wsVol += b; else nonWsVol += b;
       if (cust) { distSet.add(cust); ecSet.add(`${dt}|${cust}`); }
-      if (sku) skuSet.add(sku);
     });
-    const ec = ecSet.size, callmade = Math.max(ec, Math.round(ec * 1.18));
-    return { vol, wsVol, nonWsVol, ec, callmade, dropsize: ec ? vol / ec : 0, distActive: distSet.size, outletsTotal: Math.max(outletsTotal, distSet.size), skuActive: skuSet.size };
+    return { vol, wsVol, nonWsVol, ec: ecSet.size, distRo: distSet.size };
   }
 
   async function loadUserPerformance(u) {
@@ -341,28 +333,33 @@
       const inScope = (row) => scope.isAllAmo || !scope.regionSet.size || scope.regionSet.has(norm(row.Region || row.region));
       const sRows = (Array.isArray(sRes?.rows) ? sRes.rows : []).filter(inScope);
       const cRows = (Array.isArray(cRes?.rows) ? cRes.rows : []).filter(inScope);
-      const cmEcMem = readCmEcReportFromMemory(scope);
+      const cmEcMem = readCmEcFromMemory(scope), distMem = readDistributionFromMemory(scope);
       if (sRows.length || cRows.length) {
         const byYm = new Map(); win.all.forEach(m => byYm.set(m.ym, []));
         sRows.forEach(r => { const ym = String(r['Sales Date'] || '').slice(0, 7); if (byYm.has(ym)) byYm.get(ym).push(r); });
-        const cur = summarizeSalesRows(byYm.get(win.cur.ym) || [], cRows.length);
-        if (cmEcMem) { cur.callmade = cmEcMem.cm; cur.ec = cmEcMem.ec; cur.dropsize = cur.ec ? cur.vol / cur.ec : cur.dropsize; }
-        const prevStats = win.l3m.map(m => summarizeSalesRows(byYm.get(m.ym) || [], cRows.length));
-        const activePrev = prevStats.filter(p => p.vol > 0 || p.ec > 0), div = activePrev.length || 1;
-        const avg = (k) => activePrev.reduce((s, p) => s + p[k], 0) / div;
-        const l3mAvg = { vol: avg('vol'), callmade: Math.round(avg('callmade')), ec: Math.round(avg('ec')), dropsize: avg('dropsize'), distActive: Math.round(avg('distActive')), skuActive: Math.round(avg('skuActive')) };
-        const opl = pickOplanTargets(oRes?.targets, scope, cur, l3mAvg);
-        return renderPerfDashboard(cur, l3mAvg, opl, win.all.map((m, i) => ({ lbl: m.lbl, isCur: i === 3, val: i === 3 ? cur.vol : prevStats[i].vol })), win, scope.label, opl.hasLive ? 'LIVE D1 + OPLAN' : 'LIVE D1');
+        const curS = sumSales(byYm.get(win.cur.ym) || []);
+        const prevVols = win.l3m.map(m => sumSales(byYm.get(m.ym) || []).vol);
+        const activePrev = prevVols.filter(v => v > 0), l3mVol = activePrev.length ? activePrev.reduce((a, b) => a + b, 0) / activePrev.length : 0;
+        const ec = cmEcMem ? cmEcMem.ec : curS.ec;
+        const cm = cmEcMem ? cmEcMem.cm : Math.max(ec, Math.round(ec * 1.18));
+        const distRo = distMem !== null ? distMem : curS.distRo;
+        const totalRo = Math.max(cRows.length, distRo);
+        const opl = calcOplanCoverage(oRes?.targets, scope, totalRo);
+        return renderPerfDashboard({
+          vol: curS.vol, wsVol: curS.wsVol, nonWsVol: curS.nonWsVol, l3mVol,
+          bars: win.all.map((m, i) => ({ lbl: m.lbl, isCur: i === 3, val: i === 3 ? curS.vol : prevVols[i] })),
+          cm, ec, ds: ec > 0 ? curS.vol / ec : 0, distRo, totalRo, oplanRo: opl.targetRo
+        }, win, scope.label, opl.hasLive ? 'LIVE D1 + OPLAN' : 'LIVE D1');
       }
     } catch (_) {}
     if (myReq !== perfReqId) return;
-    const mult = Math.max(1, scope.srCount);
-    const v1 = +(20.1 * mult).toFixed(2), v2 = +(21.4 * mult).toFixed(2), v3 = +(19.5 * mult).toFixed(2), vCur = +(21.8 * mult).toFixed(2);
-    const l3mVol = +((v1 + v2 + v3) / 3).toFixed(2), ecCur = Math.round(74 * mult), cmCur = Math.round(92 * mult);
-    const cur = { vol: vCur, wsVol: +(vCur * 0.62).toFixed(2), nonWsVol: +(vCur * 0.38).toFixed(2), ec: ecCur, callmade: cmCur, dropsize: ecCur ? vCur / ecCur : 0, distActive: Math.round(52 * mult), outletsTotal: Math.round(64 * mult), skuActive: 15 };
-    const l3m = { vol: l3mVol, callmade: Math.round(88 * mult), ec: Math.round(69 * mult), dropsize: +(l3mVol / (69 * mult)).toFixed(2), distActive: Math.round(49 * mult), skuActive: 14 };
-    const opl = { vol: +(24 * mult).toFixed(1), cm: Math.round(98 * mult), ec: Math.round(80 * mult), ds: 0.3, dist: Math.round(56 * mult), sku: 18 };
-    renderPerfDashboard(cur, l3m, opl, [{ lbl: win.l3m[0].lbl, val: v1, isCur: false }, { lbl: win.l3m[1].lbl, val: v2, isCur: false }, { lbl: win.l3m[2].lbl, val: v3, isCur: false }, { lbl: 'MTD', val: vCur, isCur: true }], win, scope.label, 'SAMPLE');
+    const mult = Math.max(1, scope.srCount), v1 = +(20.1 * mult).toFixed(2), v2 = +(21.4 * mult).toFixed(2), v3 = +(19.5 * mult).toFixed(2), vCur = +(21.8 * mult).toFixed(2);
+    const ec = Math.round(74 * mult), cm = Math.round(92 * mult), distRo = Math.round(52 * mult), totalRo = Math.round(64 * mult);
+    renderPerfDashboard({
+      vol: vCur, wsVol: +(vCur * 0.62).toFixed(2), nonWsVol: +(vCur * 0.38).toFixed(2), l3mVol: +((v1 + v2 + v3) / 3).toFixed(2),
+      bars: [{ lbl: win.l3m[0].lbl, val: v1, isCur: false }, { lbl: win.l3m[1].lbl, val: v2, isCur: false }, { lbl: win.l3m[2].lbl, val: v3, isCur: false }, { lbl: 'MTD', val: vCur, isCur: true }],
+      cm, ec, ds: ec ? vCur / ec : 0, distRo, totalRo, oplanRo: Math.round(68 * mult)
+    }, win, scope.label, 'SAMPLE');
   }
 
   async function drawInMapRoute(origin, dest) {

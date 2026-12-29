@@ -86,39 +86,43 @@
     const bc = document.getElementById('gnisBreadcrumbTitle'); if (bc) bc.textContent = '[MASTER STUDIO] System > Action';
   };
 
-  // ===================== STORAGE + RINCIAN "OTHER" & STATUS DIPAKAI =====================
+  // ===================== STORAGE + DETAIL MEDIA & OTHER =====================
   function isResourceLikelyUsed(rawUrl, initType) {
-    const clean = (rawUrl || '').split('?')[0].toLowerCase();
-    const fileName = clean.split('/').pop() || '';
-    if (/\.(woff2?|ttf|otf|eot)$/.test(clean)) return { used: true, note: 'Font aktif' };
-    if (clean.includes('favicon')) return { used: true, note: 'Ikon tab browser' };
-    if (clean.endsWith('.webmanifest') || clean.includes('manifest')) return { used: true, note: 'Manifest PWA' };
-    if (initType === 'link' || initType === 'css') return { used: true, note: 'Referensi CSS/Link' };
-    if (fileName && document.documentElement.innerHTML.toLowerCase().includes(fileName)) return { used: true, note: 'Ada di DOM' };
-    return { used: false, note: 'Tidak terdeteksi di DOM' };
+    const clean = (rawUrl || '').split('?')[0].toLowerCase(), fileName = clean.split('/').pop() || '';
+    if (/\.(woff2?|ttf|otf|eot)$/.test(clean)) return { used:true, note:'Font aktif' };
+    if (clean.includes('favicon')) return { used:true, note:'Ikon tab browser' };
+    if (clean.endsWith('.webmanifest') || clean.includes('manifest')) return { used:true, note:'Manifest PWA' };
+    if (initType === 'link' || initType === 'css') return { used:true, note:'Referensi CSS/Link' };
+    if (fileName && document.documentElement.innerHTML.toLowerCase().includes(fileName)) return { used:true, note:'Ada di DOM' };
+    if (initType === 'audio' || /\.(mp3|wav|ogg)$/.test(clean)) return { used:true, note:'Audio sistem' };
+    return { used:false, note:'Tidak terdeteksi di DOM' };
   }
 
   function collectBrowserLangStats() {
-    const map = { JavaScript:0, HTML:0, CSS:0, JSON:0, Media:0, Other:0 }, otherItems = [];
+    const map = { JavaScript:0, HTML:0, CSS:0, JSON:0, Media:0, Other:0 }, mediaItems = [], otherItems = [];
     map.HTML += new Blob([document.documentElement.outerHTML]).size;
     (performance.getEntriesByType?.('resource') || []).forEach((r) => {
       const fullUrl = r.name || '', url = fullUrl.split('?')[0].toLowerCase();
       const sz = r.encodedBodySize || r.transferSize || r.decodedBodySize || 0;
       if (sz <= 0) return;
-      if (url.endsWith('.js') || r.initiatorType === 'script') map.JavaScript += sz;
-      else if (url.endsWith('.css') || r.initiatorType === 'css') map.CSS += sz;
+      const type = r.initiatorType || '-', label = fullUrl.split('?')[0].split('/').pop() || fullUrl;
+      if (url.endsWith('.js') || type === 'script') map.JavaScript += sz;
+      else if (url.endsWith('.css') || type === 'css') map.CSS += sz;
       else if (url.endsWith('.html')) map.HTML += sz;
-      else if (url.endsWith('.json') || r.initiatorType === 'fetch' || r.initiatorType === 'xmlhttprequest') map.JSON += sz;
-      else if (/\.(png|jpe?g|gif|webp|svg|mp3|wav|ogg)$/.test(url)) map.Media += sz;
-      else {
+      else if (url.endsWith('.json') || type === 'fetch' || type === 'xmlhttprequest') map.JSON += sz;
+      else if (/\.(png|jpe?g|gif|webp|svg|mp3|wav|ogg)$/.test(url)) {
+        map.Media += sz;
+        const st = isResourceLikelyUsed(fullUrl, type);
+        mediaItems.push({ name:label, url:fullUrl, type, size:sz, used:st.used, note:st.note });
+      } else {
         map.Other += sz;
-        const st = isResourceLikelyUsed(fullUrl, r.initiatorType || '');
-        const label = fullUrl.split('?')[0].split('/').pop() || fullUrl;
-        otherItems.push({ name: label, url: fullUrl, type: r.initiatorType || '-', size: sz, used: st.used, note: st.note });
+        const st = isResourceLikelyUsed(fullUrl, type);
+        otherItems.push({ name:label, url:fullUrl, type, size:sz, used:st.used, note:st.note });
       }
     });
+    mediaItems.sort((a, b) => b.size - a.size);
     otherItems.sort((a, b) => b.size - a.size);
-    return { map, otherItems };
+    return { map, mediaItems, otherItems };
   }
 
   function collectLocalStorageStats() {
@@ -138,9 +142,13 @@
     return `<svg viewBox="0 0 140 140" class="w-36 h-36 shrink-0">${circles}<circle cx="70" cy="70" r="37" fill="#fff"/><text x="70" y="67" text-anchor="middle" font-size="11" font-weight="800" fill="#1E3A5F">${fmtBytes(total)}</text><text x="70" y="81" text-anchor="middle" font-size="8.5" font-weight="600" fill="#64748B">Total Aset</text></svg>`;
   }
 
+  const renderDetailRows = (items, emptyMsg) => items.length
+    ? items.map((it) => `<tr class="hover:bg-slate-50"><td class="px-2.5 py-1.5 font-mono text-slate-700 truncate max-w-[260px]" title="${esc(it.url)}">${esc(it.name)}</td><td class="px-2 py-1.5 text-slate-500">${esc(it.type)}</td><td class="px-2 py-1.5 text-center">${it.used ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[9.5px]">✓ DIPAKAI</span>' : '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-[9.5px]">✕ CEK/TIDAK</span>'}</td><td class="px-2 py-1.5 text-slate-500 text-[10px]">${esc(it.note)}</td><td class="px-2.5 py-1.5 text-right font-mono font-semibold">${fmtBytes(it.size)}</td></tr>`).join('')
+    : `<tr><td colspan="5" class="px-2.5 py-4 text-center text-slate-400">${emptyMsg}</td></tr>`;
+
   window.refreshStudioStorageView = async () => {
     const status = document.getElementById('qmsStoStatus'); if (status) status.textContent = 'Scanning...';
-    const { map: langMap, otherItems } = collectBrowserLangStats(), ls = collectLocalStorageStats();
+    const { map: langMap, mediaItems, otherItems } = collectBrowserLangStats(), ls = collectLocalStorageStats();
     let r2Files = [], r2Total = 0, r2Err = '';
     try {
       const res = await fetch('/api/sales_detail/archives?_t=' + Date.now(), { cache:'no-store' });
@@ -156,6 +164,8 @@
     setT('qmsStoR2Size', fmtBytes(r2Total)); setT('qmsStoR2Sub', r2Err || `${r2Files.length} file arsip`);
     setT('qmsStoLsSize', fmtBytes(ls.total)); setT('qmsStoLsSub', `${ls.count} key tersimpan`);
     setT('qmsStoTopLang', langEntries[0] ? `${langEntries[0][0]} (${((langEntries[0][1] / (langTotal || 1)) * 100).toFixed(1)}%)` : '-');
+    setT('qmsStoMediaCnt', `${mediaItems.length} item`);
+    setT('qmsStoOtherCnt', `${otherItems.length} item`);
     if (status) status.textContent = `Updated ${new Date().toLocaleTimeString('id-ID')}`;
 
     const chartBox = document.getElementById('qmsStoChartBox');
@@ -167,21 +177,23 @@
       chartBox.innerHTML = `<div class="flex flex-col sm:flex-row items-center gap-4">${renderDonutSvg(langEntries, langTotal)}<div class="flex-1 w-full space-y-2">${bars || '<div class="text-[11px] text-slate-400">Tidak ada resource terdeteksi.</div>'}</div></div>`;
     }
 
-    const otherBody = document.getElementById('qmsStoOtherBody');
-    if (otherBody) otherBody.innerHTML = otherItems.length
-      ? otherItems.map((it) => `<tr class="hover:bg-slate-50"><td class="px-2.5 py-1.5 font-mono text-slate-700 truncate max-w-[260px]" title="${esc(it.url)}">${esc(it.name)}</td><td class="px-2 py-1.5 text-slate-500">${esc(it.type)}</td><td class="px-2 py-1.5 text-center">${it.used ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[9.5px]">✓ DIPAKAI</span>` : `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold text-[9.5px]">✕ CEK/TIDAK</span>`}</td><td class="px-2 py-1.5 text-slate-500 text-[10px]">${esc(it.note)}</td><td class="px-2.5 py-1.5 text-right font-mono font-semibold">${fmtBytes(it.size)}</td></tr>`).join('')
-      : '<tr><td colspan="5" class="px-2.5 py-4 text-center text-slate-400">Tidak ada resource kategori Other.</td></tr>';
-
+    const mb = document.getElementById('qmsStoMediaBody'); if (mb) mb.innerHTML = renderDetailRows(mediaItems, 'Tidak ada resource kategori Media.');
+    const ob = document.getElementById('qmsStoOtherBody'); if (ob) ob.innerHTML = renderDetailRows(otherItems, 'Tidak ada resource kategori Other.');
     const r2Body = document.getElementById('qmsStoR2Body');
     if (r2Body) r2Body.innerHTML = r2Files.length
       ? r2Files.map((f) => `<tr class="hover:bg-slate-50"><td class="px-2.5 py-1.5 font-mono font-bold text-[#1E3A5F]">${esc(f.ym || f.key)}</td><td class="px-2.5 py-1.5 text-right font-mono">${fmtBytes(f.sizeBytes)}</td><td class="px-2.5 py-1.5 text-right text-slate-500">${esc(String(f.uploadedAt || '-').slice(0, 10))}</td></tr>`).join('')
       : `<tr><td colspan="3" class="px-2.5 py-4 text-center text-slate-400">${r2Err ? esc(r2Err) : 'Belum ada file arsip R2.'}</td></tr>`;
-
     const lsBody = document.getElementById('qmsStoLsBody');
     if (lsBody) lsBody.innerHTML = ls.items.length
       ? ls.items.slice(0, 15).map((it) => `<tr class="hover:bg-slate-50"><td class="px-2.5 py-1.5 font-mono text-slate-700 truncate max-w-[200px]" title="${esc(it.key)}">${esc(it.key)}</td><td class="px-2.5 py-1.5 text-right font-mono font-semibold">${fmtBytes(it.size)}</td></tr>`).join('')
       : '<tr><td colspan="2" class="px-2.5 py-4 text-center text-slate-400">LocalStorage kosong.</td></tr>';
   };
+
+  const buildDetailCard = (title, cntId, bodyId) => `
+    <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs shrink-0">
+      <div class="px-2.5 py-1.5 bg-[#D9E2EC] text-[#1E3A5F] text-[10.5px] font-extrabold border-b border-slate-300 flex justify-between"><span>${title}</span><span id="${cntId}" class="font-mono text-slate-600">0 item</span></div>
+      <div class="overflow-x-auto max-h-64 overflow-y-auto"><table class="w-full text-[10.5px] border-collapse"><thead class="sticky top-0 bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th class="px-2.5 py-1 text-left">Resource / File</th><th class="px-2 py-1 text-left">Tipe</th><th class="px-2 py-1 text-center">Status</th><th class="px-2 py-1 text-left">Keterangan</th><th class="px-2.5 py-1 text-right">Ukuran</th></tr></thead><tbody id="${bodyId}" class="divide-y divide-slate-100"></tbody></table></div>
+    </div>`;
 
   window.openStudioStorageView = () => {
     const layout = findStudioLayout(); if (!layout) return; hideBaseContent(layout.contentPane);
@@ -199,10 +211,8 @@
         <div class="bg-white border border-slate-300 border-t-2 border-t-sky-600 rounded-xs px-3 py-2"><div class="text-[9.5px] font-bold text-slate-500 uppercase">LocalStorage</div><div id="qmsStoLsSize" class="text-[16px] font-extrabold text-sky-700 font-mono">--</div><div id="qmsStoLsSub" class="text-[9.5px] text-slate-400">--</div></div>
       </div>
       <div class="bg-white border border-slate-300 rounded-xs p-3 shadow-2xs shrink-0"><div class="text-[11px] font-extrabold text-[#1E3A5F] mb-2 pb-1 border-b border-slate-200">Grafik Komposisi Bahasa Pemrograman & Aset (Browser Runtime)</div><div id="qmsStoChartBox"></div></div>
-      <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs shrink-0">
-        <div class="px-2.5 py-1.5 bg-[#D9E2EC] text-[#1E3A5F] text-[10.5px] font-extrabold border-b border-slate-300">Rincian Resource Kategori "Other" & Status Pemakaian</div>
-        <div class="overflow-x-auto"><table class="w-full text-[10.5px] border-collapse"><thead class="bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th class="px-2.5 py-1 text-left">Resource / File</th><th class="px-2 py-1 text-left">Tipe</th><th class="px-2 py-1 text-center">Status</th><th class="px-2 py-1 text-left">Keterangan</th><th class="px-2.5 py-1 text-right">Ukuran</th></tr></thead><tbody id="qmsStoOtherBody" class="divide-y divide-slate-100"></tbody></table></div>
-      </div>
+      ${buildDetailCard('Rincian Resource Kategori "Media" & Status Pemakaian', 'qmsStoMediaCnt', 'qmsStoMediaBody')}
+      ${buildDetailCard('Rincian Resource Kategori "Other" & Status Pemakaian', 'qmsStoOtherCnt', 'qmsStoOtherBody')}
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5 shrink-0">
         <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs"><div class="px-2.5 py-1.5 bg-[#D9E2EC] text-[#1E3A5F] text-[10.5px] font-extrabold border-b border-slate-300">Arsip Cloudflare R2</div><table class="w-full text-[10.5px] border-collapse"><thead class="bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th class="px-2.5 py-1 text-left">Periode</th><th class="px-2.5 py-1 text-right">Ukuran</th><th class="px-2.5 py-1 text-right">Tanggal</th></tr></thead><tbody id="qmsStoR2Body" class="divide-y divide-slate-100"></tbody></table></div>
         <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs"><div class="px-2.5 py-1.5 bg-[#D9E2EC] text-[#1E3A5F] text-[10.5px] font-extrabold border-b border-slate-300">Top 15 Key LocalStorage</div><table class="w-full text-[10.5px] border-collapse"><thead class="bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th class="px-2.5 py-1 text-left">Key</th><th class="px-2.5 py-1 text-right">Ukuran</th></tr></thead><tbody id="qmsStoLsBody" class="divide-y divide-slate-100"></tbody></table></div>

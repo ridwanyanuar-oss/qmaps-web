@@ -38,6 +38,7 @@
   const fmtNum = v => Math.round(Number(v) || 0).toLocaleString('id-ID');
   const fmtBio = v => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 });
   const fmtDec1 = v => (Number(v) || 0).toFixed(1);
+  const setSyncBadge = (text, cls) => { const el = document.getElementById('dsSyncBadge'); if (el) { el.textContent = text; el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`; } };
 
   function setActionBtnsEnabled(on) {
     const ok = Boolean(on);
@@ -54,10 +55,13 @@
     } catch (_) { dsState.mutationPlans = []; }
   }
   async function saveMutationPlansToCloudflare(replacePcOnly = null) {
+    setSyncBadge('⟳ Menyimpan ke qmaps-server...', 'bg-sky-50 text-sky-700 border-sky-300');
     const activeBrandKeys = new Set((dsState.rawRecords || []).map(r => normalizeBrandKey(r['Brand'])));
     const rowsToSave = (dsState.mutationPlans || []).filter(p => !activeBrandKeys.size || activeBrandKeys.has(normalizeBrandKey(p.brand))).map(p => ({ pc:String(p.pc || '2026'), brand:p.brand, from_wh:p.fromWh, to_wh:p.toWh, bio:Number(p.bio) || 0, pack:Math.round(Number(p.pack) || 0) }));
     const resp = await fetch(MUT_API_URL, { method:'PUT', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${SYNC_TOKEN}` }, body:JSON.stringify({ replace_all:true, pc:replacePcOnly, rows:rowsToSave }) });
-    const json = await resp.json().catch(() => ({})); if (!resp.ok || json.success === false) throw new Error(json.message || json.error || `HTTP ${resp.status}`);
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || json.success === false) { setSyncBadge('! Gagal Simpan qmaps-server', 'bg-rose-50 text-rose-700 border-rose-300'); throw new Error(json.message || json.error || `HTTP ${resp.status}`); }
+    setSyncBadge('✓ Synced qmaps-server (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
     return true;
   }
 
@@ -385,9 +389,9 @@
     const mainEl = document.querySelector('#appShell main') || document.body, sec = document.createElement('section');
     sec.id = 'tab-depstock'; sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-1.5 bg-[#F8FAFC]';
     sec.innerHTML = `
-      <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0"><span class="text-[11px] font-extrabold text-[#2B547E]">📦 Dep. Stock Status</span><div class="flex items-center gap-1.5"><button type="button" id="dsInquiryBtn" onclick="runDepStockInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><span id="dsInquiryLabel">Refresh</span></button><button type="button" id="dsSummarizeBtn" disabled onclick="openDepStockSummarizeModal()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed"><span>Σ</span><span>Summarize</span></button><button type="button" id="dsExcelBtn" disabled onclick="exportDepStockCsv()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed">Excel</button><button type="button" onclick="resetDepStockViewState();switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button></div></div>
+      <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0"><div class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-extrabold text-[#2B547E]">▸ Dep. Stock Status</span><span id="dsShowingLabel" class="text-[10px] font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="dsSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-300">● Connecting qmaps-server...</span></div><div class="flex items-center gap-1.5"><button type="button" id="dsInquiryBtn" onclick="runDepStockInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><span id="dsInquiryLabel">Refresh</span></button><button type="button" id="dsSummarizeBtn" disabled onclick="openDepStockSummarizeModal()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed"><span>Σ</span><span>Summarize</span></button><button type="button" id="dsExcelBtn" disabled onclick="exportDepStockCsv()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed">Excel</button><button type="button" onclick="resetDepStockViewState();switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button></div></div>
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-x-2 gap-y-1 text-[10px] shrink-0">${buildMultiSelectHtml('wh','Wh',true)}${buildMultiSelectHtml('brand','Brand',false)}${buildMultiSelectHtml('pc','Pita Cukai',true)}${buildMultiSelectHtml('mutation','Mut. Plan',true)}${buildMultiSelectHtml('prodStatus','Prod. St',false)}${buildMultiSelectHtml('brandStatus','Brand St',false)}${buildMultiSelectHtml('brandFocus','Focus',false)}</div>
-      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0"><div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9px]">▶</span><span>Dep. Stock Status</span><span id="dsShowingLabel" class="ml-1 font-semibold text-slate-600">(0 rows loaded)</span><span id="dsRunRateBasisInfo" class="ml-2 text-[9.5px] font-semibold text-blue-700 hidden xl:inline">※ Basis Avg/WD: L3M Sales Detail (R2)</span></div><div id="dsSummaryPill" class="px-2.5 py-0.5 bg-white border border-slate-300 rounded-xs font-mono font-bold text-[10px] text-slate-700 shrink-0">Stock Date: - • Total Pack: 0 • Total Bio: 0,00</div></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0"><span id="dsRunRateBasisInfo" class="text-[9.5px] font-semibold text-blue-700">※ Basis Avg/WD: L3M Sales Detail (R2)</span><div id="dsSummaryPill" class="px-2.5 py-0.5 bg-white border border-slate-300 rounded-xs font-mono font-bold text-[10px] text-slate-700 shrink-0">Stock Date: - • Total Pack: 0 • Total Bio: 0,00</div></div>
       <div style="position:relative;flex:1;min-height:220px;" class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs"><div id="dsLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span class="text-[11px] font-extrabold text-[#2B547E]">Memuat Dep. Stock Status, Product Detail &amp; L3M (R2)...</span></div><div id="dsTableScrollWrap" onscroll="onDsVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto"><table class="w-full table-fixed border-collapse text-[9.5px]"><thead id="dsTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="dsTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div></div>`;
     mainEl.appendChild(sec); renderDepStockTableHeader();
   }
@@ -415,7 +419,7 @@
 
   function updateSummaryBadge() {
     const se = document.getElementById('dsShowingLabel'), pe = document.getElementById('dsSummaryPill'), rows = dsState.filteredRecords;
-    if (se) se.textContent = `(${rows.length.toLocaleString('id-ID')} rows loaded)`;
+    if (se) se.textContent = `(${rows.length.toLocaleString('id-ID')} / ${dsState.rawRecords.length.toLocaleString('id-ID')} rows loaded)`;
     const sp = dsState.multiFilters.pc, o26 = sp.has('2026') && !sp.has('2027'), o27 = sp.has('2027') && !sp.has('2026');
     let sP = 0, sB = 0, lDate = '-';
     rows.forEach(r => { const d = formatDateDisplay(r['Stock Date']); if (d !== '-' && lDate === '-') lDate = d; sP += o26 ? (+r['Stock Pack PC 2026'] || 0) : (o27 ? (+r['Stock Pack PC 2027'] || 0) : (+r['Total Stock Pack'] || 0)); sB += o26 ? (+r['Bio PC 2026'] || 0) : (o27 ? (+r['Bio PC 2027'] || 0) : (+r['Total Bio'] || 0)); });
@@ -479,6 +483,7 @@
 
   window.runDepStockInquiry = async () => {
     injectDepStockSection(); applyRoleWarehouseLockUi(); setActionBtnsEnabled(false);
+    setSyncBadge('⟳ Memuat qmaps-server...', 'bg-sky-50 text-sky-700 border-sky-300');
     const ov = document.getElementById('dsLoadingOverlay'), btn = document.getElementById('dsInquiryBtn'), lbl = document.getElementById('dsInquiryLabel');
     if (ov) { ov.classList.remove('hidden'); ov.style.display = 'flex'; } if (btn) btn.disabled = true; if (lbl) lbl.textContent = 'Loading...';
     try {
@@ -488,13 +493,16 @@
       renderDepStockTableHeader();
       const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0;
       renderVirtualTableWindow(true); updateSummaryBadge();
-    } catch (err) { setActionBtnsEnabled(false); typeof showToast === 'function' && showToast('Gagal memuat Dep. Stock Status: ' + err.message, 'error'); }
-    finally { if (ov) { ov.classList.add('hidden'); ov.style.display = 'none'; } if (btn) btn.disabled = false; if (lbl) lbl.textContent = 'Refresh'; }
+      setSyncBadge('✓ Synced qmaps-server (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
+    } catch (err) {
+      setActionBtnsEnabled(false); setSyncBadge('! Gagal Muat qmaps-server', 'bg-rose-50 text-rose-700 border-rose-300');
+      typeof showToast === 'function' && showToast('Gagal memuat Dep. Stock Status: ' + err.message, 'error');
+    } finally { if (ov) { ov.classList.add('hidden'); ov.style.display = 'none'; } if (btn) btn.disabled = false; if (lbl) lbl.textContent = 'Refresh'; }
   };
   window.resetDepStockViewState = () => {
     window.closeDepStockSummarizeModal();
     dsState.allAccessibleEnriched = []; dsState.filteredRecords = []; dsState.intelligence = null; dsState.hasQueried = false; dsState.lastVRange = { start:-1, end:-1, total:-1 };
-    setActionBtnsEnabled(false);
+    setActionBtnsEnabled(false); setSyncBadge('● Connecting qmaps-server...', 'bg-sky-50 text-sky-700 border-sky-300');
     Object.keys(dsState.multiFilters).forEach(k => { dsState.multiFilters[k].clear(); updateDsMultiLabel(k); });
     applyRoleWarehouseLockUi(); renderDepStockTableHeader(); renderVirtualTableWindow(true); updateSummaryBadge();
   };

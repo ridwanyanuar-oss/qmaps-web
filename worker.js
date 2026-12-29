@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS CLOUDFLARE WORKER (worker.js) — COMPACT + CF PROXY FIX + EMAIL
+// QMAPS CLOUDFLARE WORKER (worker.js) — COMPACT + SAFE CF PROXY + EMAIL
 // =========================================================================
 const SALES_DETAIL_HEADERS = ["No","Org. Code","Org. Name","From W/H","Ws. Name","Region","Sales Man","Sales Man Name","Sales Date","Sales Time","Customer Code","Customer Name","Channel(High)","Channel(Mid)","Channel(Low)","Prod. Code","Batch No.","Prod. Name","Virtual Customer","Virtual Customer Name","Remark","Sales Qty.","Sales Price"];
 const CORS_HEADERS = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Methods":"GET, POST, PUT, DELETE, OPTIONS", "Access-Control-Allow-Headers":"Content-Type, Authorization, X-Token" };
@@ -411,7 +411,7 @@ export default {
     if (isProdItem && m === "PUT") { try { await ensureProductsTable(env); const code = decodeURIComponent(p.replace(/^\/api\/(product_detail|products)\//, "")).trim(); if (!code) return jsonWithCors({ ok:false, error:"Prod. Code wajib diisi." }, 400); const i = await request.json(), vals = prodBind(i); await env.DB.prepare(`UPDATE product_detail SET prod_name=?,pack_box=?,stick=?,factory=?,fam=?,prod_status=?,brand_status=?,brand_focus=?,updated_at=datetime('now') WHERE prod_code=?`).bind(...vals.slice(1), code).run(); return jsonWithCors({ ok:true, code }); } catch (e) { return jsonWithCors({ ok:false, error:e.message }, 500); } }
     if (isProdSeed && m === "GET") return jsonWithCors({ ok:false, error:"data/mapping-brand.json sudah dihapus. Gunakan /api/product_detail/bulk." }, 410);
 
-    // CF PROXY (AUTO-DETECT CONTENT-TYPE FOR WORKER UPLOAD + ARRAYBUFFER)
+    // CF PROXY (BLOCK DIRECT WORKER SCRIPT UPLOAD TO PROTECT STATIC ASSETS)
     if (url.pathname.startsWith("/api/cf-proxy/")) {
       try {
         if (/\/d1\/database\/[^/]+\/query$/i.test(url.pathname) && m === "POST" && env?.DB) {
@@ -421,15 +421,13 @@ export default {
           try { const out = await (params.length ? env.DB.prepare(sql).bind(...params) : env.DB.prepare(sql)).all(); return jsonWithCors({ result:[{ results:out?.results||[], success:true, meta:out?.meta||{} }], success:true, errors:[], messages:[] }, 200, { "Cache-Control":"no-store" }); }
           catch (de) { return jsonWithCors({ result:[], success:false, errors:[{ message:de.message }], messages:[] }, 400); }
         }
-        const auth = request.headers.get("Authorization"); if (!auth) return jsonWithCors({ success:false, error:"Missing Authorization header" }, 401);
         const cfPath = url.pathname.replace("/api/cf-proxy", "");
-        let ct = request.headers.get("Content-Type") || "";
-        const rawBody = ["GET", "HEAD"].includes(m) ? undefined : await request.arrayBuffer();
-        if (m === "PUT" && /\/workers\/scripts\/[^/]+$/i.test(cfPath) && !/(javascript|multipart\/form-data)/i.test(ct)) {
-          const preview = rawBody ? new TextDecoder().decode(rawBody.slice(0, 80)) : "";
-          ct = /^--/.test(preview.trimStart()) ? ct : "application/javascript";
+        if (m === "PUT" && /\/workers\/scripts\/[^/]+$/i.test(cfPath)) {
+          return jsonWithCors({ success:false, errors:[{ message:"Deploy langsung ke CF dinonaktifkan agar static assets tidak 404. Commit ke GitHub saja agar GitHub Actions yang deploy." }] }, 403);
         }
-        if (!ct) ct = "application/json";
+        const auth = request.headers.get("Authorization"); if (!auth) return jsonWithCors({ success:false, error:"Missing Authorization header" }, 401);
+        const ct = request.headers.get("Content-Type") || "application/json";
+        const rawBody = ["GET", "HEAD"].includes(m) ? undefined : await request.arrayBuffer();
         const cfRes = await fetch(`https://api.cloudflare.com/client/v4${cfPath}${url.search}`, { method:m, headers:{ Authorization:auth, "Content-Type":ct }, body:rawBody });
         return new Response(await cfRes.text(), { status:cfRes.status, headers:{ ...CORS_HEADERS, "Content-Type":cfRes.headers.get("Content-Type")||"application/json" } });
       } catch (e) { return jsonWithCors({ success:false, error:e.message }, 502); }

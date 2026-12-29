@@ -6,9 +6,9 @@
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
   // 0. AUDIO ENGINE (HOLO-CLICK.MP3) + ELECTRIC SPARK CANVAS (COMBO SCALE)
-  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png';
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292215';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
-  let __clickCombo = 0, __lastComboTs = 0;
+  let __clickCombo = 0, __lastComboTs = 0, __activeSyncTasks = 0, __logoSparkTimer = null;
 
   const initPortalHoloAudio = () => { if (!holoBaseAudio) { holoBaseAudio = new Audio(HOLO_SOUND_URL); holoBaseAudio.preload = 'auto'; holoBaseAudio.volume = 0.18; } return holoBaseAudio; };
   function ensurePortalSparkCanvas() {
@@ -24,8 +24,7 @@
     if (document.hidden) return; ensurePortalSparkCanvas();
     const isC = intensity === 'click', lvl = isC ? Math.max(1, Math.min(combo, 8)) : 1;
     const branches = isC ? (6 + (lvl - 1) * 3) : 4, maxL = isC ? (30 + (lvl - 1) * 24) : 20, minL = isC ? (12 + (lvl - 1) * 10) : 8;
-    const segs = isC ? (4 + Math.min(lvl - 1, 3)) : 3, jitMax = isC ? (8 + (lvl - 1) * 4) : 6;
-    const blur = isC ? (7 + (lvl - 1) * 3) : 7, dotR = isC ? (1.3 + (lvl - 1) * 0.45) : 1.3;
+    const segs = isC ? (4 + Math.min(lvl - 1, 3)) : 3, jitMax = isC ? (8 + (lvl - 1) * 4) : 6, blur = isC ? (7 + (lvl - 1) * 3) : 7, dotR = isC ? (1.3 + (lvl - 1) * 0.45) : 1.3;
     for (let i = 0; i < branches; i++) {
       const ang = Math.random() * Math.PI * 2, len = minL + Math.random() * (maxL - minL), pts = [{ x, y }];
       for (let s = 1; s <= segs; s++) { const t = s / segs, jit = (Math.random() - 0.5) * jitMax, p = ang + Math.PI / 2; pts.push({ x: x + Math.cos(ang) * len * t + Math.cos(p) * jit, y: y + Math.sin(ang) * len * t + Math.sin(p) * jit }); }
@@ -48,11 +47,7 @@
   window.playPortalWakeupSound = (force = false, x = null, y = null, intensity = 'click') => {
     const now = Date.now(); if (!force && now - (window.__QMAPS_LAST_WAKEUP_TS__ || 0) < 35) return; window.__QMAPS_LAST_WAKEUP_TS__ = now;
     let combo = 1, vol = 0.08;
-    if (intensity === 'click') {
-      __clickCombo = (now - __lastComboTs < 550) ? (__clickCombo + 1) : 1;
-      __lastComboTs = now; combo = __clickCombo;
-      vol = Math.min(1, 0.18 + (combo - 1) * 0.16);
-    }
+    if (intensity === 'click') { __clickCombo = (now - __lastComboTs < 550) ? (__clickCombo + 1) : 1; __lastComboTs = now; combo = __clickCombo; vol = Math.min(1, 0.18 + (combo - 1) * 0.16); }
     try { const sfx = initPortalHoloAudio().cloneNode(); sfx.volume = vol; sfx.play?.().catch(() => {}); } catch (_) {}
     if (x === null || y === null) { const a = document.activeElement; if (a && a !== document.body && a.getBoundingClientRect) { const r = a.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; } else { x = window.innerWidth / 2; y = window.innerHeight / 2; } }
     spawnPortalElectricSparks(x, y, intensity, combo);
@@ -69,8 +64,6 @@
     document.querySelectorAll('body > div').forEach(d => { if (!['qmapsPermGate','appShell','loginScreen','dashboardMountRoot'].includes(d.id) && (d.textContent || '').toUpperCase().includes('WELCOME TO THE Q-MAPS SYSTEM')) { d.style.opacity = '0'; d.style.pointerEvents = 'none'; setTimeout(() => d.remove(), 450); } });
   };
 
-  // LIVE SYNC TASK TRACKER (PUTAR IKON + BADGE BULAT ORANYE)
-  let __activeSyncTasks = 0;
   function updateSyncTaskIndicator(delta = 0) {
     __activeSyncTasks = Math.max(0, __activeSyncTasks + delta);
     const icon = document.getElementById('syncIcon'), badge = document.getElementById('syncTaskBadge'), btn = document.getElementById('syncBtn'), busy = __activeSyncTasks > 0;
@@ -80,21 +73,16 @@
   }
   window.__qmapsSyncTaskDelta = updateSyncTaskIndicator;
 
-  // TOP RIBBON ACTIVE STATE (HANYA MUNCUL JIKA DIKLIK, RESET SAAT MENU LAIN AKTIF)
   function setActiveTopRibbon(key = null) {
-    document.querySelectorAll('#topModuleRibbon [data-ribbon-key]').forEach(btn => {
-      btn.classList.toggle('is-active', Boolean(key && btn.dataset.ribbonKey === key));
-    });
+    document.querySelectorAll('#topModuleRibbon [data-ribbon-key]').forEach(btn => btn.classList.toggle('is-active', Boolean(key && btn.dataset.ribbonKey === key)));
   }
   window.setActiveTopRibbon = setActiveTopRibbon;
 
-  // IN-PLACE REFRESH (TANPA RELOAD FRAME / HALAMAN)
   async function executeInPlaceSync() {
     updateSyncTaskIndicator(1);
     try {
       if ('caches' in window) { try { await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch (_) {} }
-      const isVis = id => { const el = document.getElementById(id); return el && !el.classList.contains('hidden'); };
-      const tasks = [];
+      const isVis = id => { const el = document.getElementById(id); return el && !el.classList.contains('hidden'); }, tasks = [];
       if (isVis('tab-depstock') && typeof window.runDepStockInquiry === 'function') tasks.push(window.runDepStockInquiry());
       else if (isVis('tab-product-mnt') && typeof window.loadProductMntData === 'function') tasks.push(window.loadProductMntData());
       else if (isVis('tab-org-table') && typeof window.runOrgTableInquiry === 'function') tasks.push(window.runOrgTableInquiry(true));
@@ -108,34 +96,26 @@
       if (typeof window.manualSyncAll === 'function') tasks.push(Promise.resolve(window.manualSyncAll()));
       await Promise.allSettled(tasks);
       window.showToast?.('Data berhasil disinkronisasi langsung!', 'success');
-    } catch (err) {
-      window.showToast?.('Sinkronisasi gagal: ' + (err?.message || err), 'warning');
-    } finally {
-      setTimeout(() => updateSyncTaskIndicator(-1), 250);
-    }
+    } catch (err) { window.showToast?.('Sinkronisasi gagal: ' + (err?.message || err), 'warning'); }
+    finally { setTimeout(() => updateSyncTaskIndicator(-1), 250); }
   }
 
-  // ACTIVE STRIP MENU SWITCHER (SELECT MENU / MY MENU / DATABASE)
   function setActiveLeftStrip(mode) {
     const map = { select:'sideStripSelectBtn', mymenu:'sideStripMyMenuBtn', database:'sideStripDatabaseBtn' };
     Object.entries(map).forEach(([k, id]) => {
       const btn = document.getElementById(id); if (!btn) return;
       const active = k === mode;
-      btn.classList.toggle('is-strip-active', active);
-      btn.classList.toggle('bg-[#527CA3]', active);
-      btn.classList.toggle('text-white', active);
-      btn.classList.toggle('text-slate-200', !active);
+      btn.classList.toggle('is-strip-active', active); btn.classList.toggle('bg-[#527CA3]', active); btn.classList.toggle('text-white', active); btn.classList.toggle('text-slate-200', !active);
     });
     const panels = { select:'leftSidebarSelectPanel', mymenu:'leftSidebarMyMenuPanel', database:'leftSidebarDatabasePanel' };
     Object.entries(panels).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('hidden', k !== mode));
-    const titles = { select:'Sales(TSM)', mymenu:'My menu', database:'Database' };
-    const hdr = document.getElementById('leftSidebarHeaderTitle'); if (hdr && titles[mode]) hdr.textContent = titles[mode];
-    const tb = document.getElementById('selectMenuTreeToolbar'); if (tb) tb.classList.toggle('hidden', mode !== 'select');
+    const titles = { select:'Sales(TSM)', mymenu:'My menu', database:'Database' }, hdr = document.getElementById('leftSidebarHeaderTitle');
+    if (hdr && titles[mode]) hdr.textContent = titles[mode];
+    document.getElementById('selectMenuTreeToolbar')?.classList.toggle('hidden', mode !== 'select');
   }
   window.setActiveLeftStrip = setActiveLeftStrip;
   window.switchLeftSidebarMode = window.switchLeftSidebarMode || setActiveLeftStrip;
 
-  // SAP CLASSIC THEME + CLEAN HEADER (NO SCROLLBAR) + CLEAN RY-CUBE
   const SAP_STYLE_CSS = `
     html,body{margin:0;padding:0;overflow:hidden;width:100%;height:100%;}
     #appShell.sap-shell{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-height:100dvh;background:#dfe7f1;color:#1b2b44;font-family:Tahoma,"Segoe UI",Arial,sans-serif;overflow:hidden;}
@@ -175,14 +155,9 @@
     @media (max-width:767px){#appShell #bottomStatusBar.sap-statusbar{padding:3px 8px;font-size:9px;}}
   `;
   const injectSapThemeStyle = () => { if (document.getElementById('qmapsSapThemeStyle')) return; const s = document.createElement('style'); s.id = 'qmapsSapThemeStyle'; s.textContent = SAP_STYLE_CSS; document.head.appendChild(s); };
-
-  let __logoSparkTimer = null;
   const startRyCubeElectricSparks = () => {
     if (__logoSparkTimer) return;
-    __logoSparkTimer = setInterval(() => {
-      if (document.hidden) return; const el = document.getElementById('ryCubeLogoWrap'); if (!el || !el.offsetParent) return;
-      const r = el.getBoundingClientRect(); spawnPortalElectricSparks(r.left + r.width / 2, r.top + r.height / 2, 'idle');
-    }, 1400);
+    __logoSparkTimer = setInterval(() => { if (document.hidden) return; const el = document.getElementById('ryCubeLogoWrap'); if (!el || !el.offsetParent) return; const r = el.getBoundingClientRect(); spawnPortalElectricSparks(r.left + r.width / 2, r.top + r.height / 2, 'idle'); }, 1400);
   };
 
   const ARROW_ICON = `<svg class="sap-arrow w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" fill="currentColor"><path d="M2 1.2L8.4 5 2 8.8V1.2z"/></svg>`;
@@ -190,7 +165,6 @@
 
   const DASHBOARD_HTML = `
   <div id="appShell" class="sap-shell hidden flex flex-col">
-    <!-- 1. SAP Top System Header -->
     <div class="sap-topbar relative px-2.5 sm:px-3 py-1 flex items-center justify-between text-[10.5px] z-[1300] shrink-0">
       <div class="flex items-center gap-2 min-w-0">
         <span class="relative flex h-2 w-2 shrink-0" title="Status Online User"><span id="appOnlinePing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span id="appOnlineCircle" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_6px_#34d399]"></span></span>
@@ -205,7 +179,6 @@
       </div>
     </div>
 
-    <!-- 2. SAP Module Ribbon (Tanpa Scrollbar, Active Highlight Hanya Saat Diklik) -->
     <header id="topModuleRibbon" class="sap-ribbon px-2 sm:px-2.5 py-1 z-40 shrink-0 overflow-hidden">
       <div class="flex items-center justify-between gap-2 overflow-hidden">
         <div class="flex items-center gap-1.5 shrink-0 min-w-0">
@@ -219,18 +192,14 @@
       </div>
     </header>
 
-    <!-- 3. Main ERP Workspace -->
     <div class="flex-1 flex w-full min-h-0 overflow-hidden relative">
-      <!-- Vertical Strip Kiri + Swap Hide/Show Sidebar Button Di Dalam Strip -->
       <div class="sap-strip hidden lg:flex w-6 shrink-0 flex-col items-center justify-between py-2 text-[9.5px] font-bold select-none z-30">
         <div class="flex flex-col items-center gap-1.5 w-full px-0.5">
           <button id="sideStripSelectBtn" type="button" onclick="setActiveLeftStrip('select'); window.switchLeftSidebarMode?.('select'); window.toggleLeftTreeSidebar?.(true);" class="gnis-vertical-strip is-strip-active py-2.5 px-0.5 rounded-xs cursor-pointer transition w-full">Select menu</button>
           <button id="sideStripMyMenuBtn" type="button" onclick="setActiveLeftStrip('mymenu'); window.switchLeftSidebarMode?.('mymenu'); window.toggleLeftTreeSidebar?.(true);" class="gnis-vertical-strip py-2.5 px-0.5 rounded-xs cursor-pointer transition w-full">My menu</button>
           <button id="sideStripDatabaseBtn" type="button" onclick="setActiveLeftStrip('database'); window.switchLeftSidebarMode?.('database'); window.toggleLeftTreeSidebar?.(true);" class="gnis-vertical-strip py-2.5 px-0.5 rounded-xs cursor-pointer transition w-full">Database</button>
         </div>
-        <button id="toggleLeftTreeSidebarHandle" type="button" onclick="toggleLeftTreeSidebar()" title="Sembunyikan Menu Submenu" class="w-5 h-7 rounded-xs bg-white/10 hover:bg-white/25 border border-white/25 flex items-center justify-center text-amber-200 cursor-pointer transition-colors">
-          <svg id="leftTreeSidebarChevronIcon" class="w-3 h-3 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
-        </button>
+        <button id="toggleLeftTreeSidebarHandle" type="button" onclick="toggleLeftTreeSidebar()" title="Sembunyikan Menu Submenu" class="w-5 h-7 rounded-xs bg-white/10 hover:bg-white/25 border border-white/25 flex items-center justify-center text-amber-200 cursor-pointer transition-colors"><svg id="leftTreeSidebarChevronIcon" class="w-3 h-3 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg></button>
       </div>
 
       <aside id="leftTreeMenuSidebar" class="sap-sidebar hidden md:flex md:w-56 shrink-0 flex-col justify-between select-none transition-all duration-300 ease-out overflow-hidden">
@@ -246,7 +215,6 @@
               <button type="button" onclick="toggleAllSidebarTrees(false)" title="Collapse All Menu" class="w-5 h-5 bg-white/15 hover:bg-white/25 border border-white/35 rounded-xs text-[10px] font-extrabold text-white flex items-center justify-center cursor-pointer">−</button>
             </div>
           </div>
-
           <div id="leftSidebarSelectPanel" class="sap-tree-wrap py-1.5 pl-2.5 pr-1.5 text-[11px] flex-1 overflow-y-auto select-none">
             <ul class="gnis-tree-root">
               <li>
@@ -306,14 +274,12 @@
               </li>
             </ul>
           </div>
-
           <div id="leftSidebarMyMenuPanel" class="sap-tree-wrap hidden py-1.5 pl-2.5 pr-1.5 text-[11px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('myMenuLinksList','myMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[14px] pl-0"><span id="myMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">📁</span><span class="truncate">Monitoring Links</span></div><div id="myMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[10px] text-sky-200/80 py-1 px-2">Memuat daftar link...</p></div></li></ul></div>
           <div id="leftSidebarDatabasePanel" class="sap-tree-wrap hidden py-1.5 pl-2.5 pr-1.5 text-[11px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('databaseMenuLinksList','dbMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[14px] pl-0"><span id="dbMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">🗄️</span><span class="truncate">Database MNT.</span></div><div id="databaseMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[10px] text-sky-200/80 py-1 px-2">Siap ditambahkan menu...</p></div></li></ul></div>
         </div>
         <div class="w-56 shrink-0 mt-auto p-2 bg-[#0b2144]/90 border-t border-white/15 text-[10px] text-sky-100 space-y-0.5"><p class="font-extrabold text-amber-200 truncate" id="dashboardWelcomeName">User Session</p><p id="dashboardRegionPill" class="text-sky-200/90 truncate">TSPM Enterprise</p></div>
       </aside>
 
-      <!-- Right Main Workspace -->
       <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         <main class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           <div class="sap-tab-bar px-2.5 sm:px-3 py-1 flex items-center justify-between gap-2 text-[10.5px] sm:text-[11px] shrink-0">
@@ -321,7 +287,6 @@
             <div class="hidden items-center gap-1.5 shrink-0"><span id="workStatusBadge" class="px-2 py-0.5 rounded-xs bg-emerald-600 text-white text-[9.5px] font-extrabold">SEDANG BEKERJA</span><button id="endWorkBtn" type="button" class="px-2.5 py-0.5 rounded-xs bg-[#E06666] hover:bg-rose-600 text-white font-bold text-[10px] shadow-xs transition">End Shift</button></div>
           </div>
 
-          <!-- TAB 1: LIVE MAP -->
           <section id="tab-utama" class="flex-1 flex flex-col w-full min-w-0 min-h-0 p-0 gap-0 overflow-hidden">
             <div class="hidden w-full border border-slate-300 rounded-xs bg-[#F8FAFC] px-2.5 py-1.5 shrink-0 items-center justify-between gap-2">
               <div class="gnis-section-title min-w-0"><span class="w-3.5 h-3.5 rounded-xs bg-[#1d4b8a] text-white inline-flex items-center justify-center text-[9px] shrink-0">▸</span><span class="truncate">ST.Info &amp; Field Telemetry (<span id="cardRegCode" class="text-blue-700 font-extrabold">-</span>)</span></div>
@@ -386,7 +351,6 @@
             </div>
           </section>
 
-          <!-- TAB: SETTING MY ENVIRONMENT -->
           <section id="tab-profile" class="hidden p-2.5 sm:p-3 space-y-3 bg-[#eef3f8] overflow-y-auto flex-1 min-h-0">
             <div>
               <div class="flex items-center justify-between mb-1.5"><div class="gnis-section-title"><span class="w-3.5 h-3.5 rounded-xs bg-[#1d4b8a] text-white inline-flex items-center justify-center text-[9px]">▸</span><span class="text-[#16345d]">ST.Info</span></div><button id="logoutBtn" type="button" class="h-5 px-2.5 rounded-xs bg-[#d65a5a] hover:bg-rose-700 text-white font-extrabold text-[10px] tracking-wide shadow-xs cursor-pointer">SIGN-OUT SYSTEM</button></div>
@@ -404,7 +368,6 @@
             <div><div class="flex items-center justify-between mb-1.5"><div class="gnis-section-title"><span class="w-3.5 h-3.5 rounded-xs bg-[#1d4b8a] text-white inline-flex items-center justify-center text-[9px]">▸</span><span class="text-[#16345d]">My Location</span></div><span id="profLocationCoordBadge" class="font-mono text-[10px] font-bold text-[#35537a]">-</span></div><div class="border border-[#a5b7cd] bg-white overflow-hidden rounded-xs shadow-xs"><iframe id="profLocationMapFrame" title="Lokasi Saya" class="w-full h-[320px] border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=-3.410452,114.672451&z=16&output=embed"></iframe></div></div>
           </section>
 
-          <!-- TAB ORG CHART & USER MGMT -->
           <section id="tab-org-chart" class="hidden flex-1 flex-col min-w-0 min-h-0 overflow-hidden p-2.5 gap-2 bg-[#eef3f8]">
             <div id="orgChartSection" class="flex-1 flex flex-col bg-white border border-[#a5b7cd] rounded-xs min-h-0 overflow-hidden">
               <div class="bg-[#dce6f2] border-b border-[#a5b7cd] px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0"><span class="text-[11px] font-extrabold text-[#16345d]">▸ Organization Structure &amp; Reporting Line</span><div class="flex items-center gap-1.5"><button id="btnOrgExpandAll" type="button" onclick="toggleAllOrgNodes(true)" class="px-2.5 py-0.5 bg-[#1d4b8a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Expand All</button><button id="btnOrgCollapseAll" type="button" onclick="toggleAllOrgNodes(false)" class="sap-btn px-2.5 py-0.5 text-[10px] font-bold rounded-xs cursor-pointer">Collapse</button><button id="btnOrgFullscreen" type="button" onclick="toggleOrgFullscreen()" class="px-2.5 py-0.5 bg-slate-700 text-white text-[10px] font-bold rounded-xs cursor-pointer">⛶ Full Screen</button><button type="button" onclick="closeOrgChartModule(); switchTab('utama')" class="px-2.5 py-0.5 bg-[#d65a5a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button></div></div>
@@ -429,7 +392,6 @@
           </section>
         </main>
 
-        <!-- SAP Bottom Status Bar -->
         <div id="bottomStatusBar" class="sap-statusbar shrink-0 z-30 px-2.5 sm:px-3 py-1 text-[10px] text-white flex items-center justify-between gap-2 select-none">
           <span class="text-white font-semibold truncate">💬 <strong id="unitTypePill" class="text-amber-200">TSPM</strong> • Status Retrieved</span>
           <div class="flex items-center gap-2 shrink-0">
@@ -453,7 +415,6 @@
     </nav>
   </div>`;
 
-  // STUDIO HOOKS & MENU CONFIG (KHUSUS NIK 20210005) + FETCH TASK COUNTER
   const SPEC_ALLOWED_NIK = '20210005', SPEC_STORAGE_KEY = 'qmaps_auto_flow_graph_v2', SPEC_MENU_CONFIG_KEY = 'qmaps_live_menu_config_v1';
   let specHooksInstalled = false, isLeftTreeSidebarOpen = true, isMounted = false;
 
@@ -537,11 +498,11 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612291418`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612291418'); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/operational-plan.js?v=202612291418'); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/reroute-project.js?v=202612291418'); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView', () => setActiveTopRibbon('database'));
   window.openDepStockStatusView = makeLoader('js/dep-stock-view.js', '__mountDepStockStatusImpl', () => { setActiveTopRibbon(null); document.getElementById('qmapsSubMenuDepStockBtn')?.classList.add('is-active'); });
@@ -553,8 +514,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView', () => setActiveTopRibbon('salesreport'));
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView', () => setActiveTopRibbon(null));
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView', () => setActiveTopRibbon(null));
-  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612291418'); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612291418'); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;

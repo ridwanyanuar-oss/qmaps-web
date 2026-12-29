@@ -5,10 +5,11 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
-  // 0. AUDIO ENGINE (HOLO-CLICK.MP3) + ELECTRIC SPARK CANVAS (COMBO SCALE)
-  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292215';
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292235';
+  const SPEC_ALLOWED_NIK = '20210005';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
   let __clickCombo = 0, __lastComboTs = 0, __activeSyncTasks = 0, __logoSparkTimer = null;
+  let fetchHookInstalled = false, isLeftTreeSidebarOpen = true, isMounted = false;
 
   const initPortalHoloAudio = () => { if (!holoBaseAudio) { holoBaseAudio = new Audio(HOLO_SOUND_URL); holoBaseAudio.preload = 'auto'; holoBaseAudio.volume = 0.18; } return holoBaseAudio; };
   function ensurePortalSparkCanvas() {
@@ -73,6 +74,19 @@
   }
   window.__qmapsSyncTaskDelta = updateSyncTaskIndicator;
 
+  function installFetchSyncHook() {
+    if (fetchHookInstalled || typeof window.fetch !== 'function' || window.fetch.__qmapsHooked) return;
+    fetchHookInstalled = true;
+    const orig = window.fetch;
+    const wrap = function () {
+      updateSyncTaskIndicator(1);
+      const p = orig.apply(this, arguments);
+      if (p && typeof p.finally === 'function') return p.finally(() => updateSyncTaskIndicator(-1));
+      updateSyncTaskIndicator(-1); return p;
+    };
+    wrap.__qmapsHooked = true; window.fetch = wrap;
+  }
+
   function setActiveTopRibbon(key = null) {
     document.querySelectorAll('#topModuleRibbon [data-ribbon-key]').forEach(btn => btn.classList.toggle('is-active', Boolean(key && btn.dataset.ribbonKey === key)));
   }
@@ -122,10 +136,10 @@
     #appShell .ry-cube-clean-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;cursor:pointer;background:transparent;border:none;box-shadow:none;}
     #appShell .ry-cube-clean-img{height:22px;width:22px;object-fit:contain;display:block;filter:none;box-shadow:none;background:transparent;}
     #appShell .sap-topbar{background:linear-gradient(90deg,#0c2244 0%,#153c73 48%,#235799 100%)!important;border-bottom:1px solid #3f6fa8;color:#f1f6fd!important;box-shadow:inset 0 -1px 0 rgba(255,255,255,.12),0 1px 3px rgba(9,22,46,.22);padding-top:max(4px,env(safe-area-inset-top));}
-    #appShell .sap-sync-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.5)!important;color:#ffffff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);border-radius:3px;transition:all .15s;}
+    #appShell .sap-sync-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.5)!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);border-radius:3px;transition:all .15s;}
     #appShell .sap-sync-btn:hover{background:linear-gradient(180deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.18) 100%)!important;border-color:#93c5fd!important;}
     #appShell .sap-ribbon{background:linear-gradient(180deg,#f3f6fb 0%,#e1e9f4 52%,#ced9e8 100%)!important;border-bottom:1px solid #9eb1c8;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(15,23,42,.08);overflow:hidden;}
-    #appShell .sap-tile-btn{background:linear-gradient(180deg,#ffffff 0%,#edf2f8 65%,#dbe4f0 100%)!important;border:1px solid #a9b9cd!important;color:#1e3a5f!important;box-shadow:inset 0 1px 0 #fff,0 1px 1px rgba(15,23,42,.06);border-radius:3px;transition:all .15s;}
+    #appShell .sap-tile-btn{background:linear-gradient(180deg,#fff 0%,#edf2f8 65%,#dbe4f0 100%)!important;border:1px solid #a9b9cd!important;color:#1e3a5f!important;box-shadow:inset 0 1px 0 #fff,0 1px 1px rgba(15,23,42,.06);border-radius:3px;transition:all .15s;}
     #appShell .sap-tile-btn:hover{background:linear-gradient(180deg,#fff9e6 0%,#ffeeb8 100%)!important;border-color:#c99a2e!important;color:#1a2d47!important;}
     #appShell .sap-tile-btn.is-active,#appShell .sap-brand-pill{background:linear-gradient(180deg,#2d64ab 0%,#1d4b8a 55%,#123568 100%)!important;border:1px solid #0e2a54!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);}
     #appShell .sap-tile-btn .sap-arrow{color:#1d4b8a;}
@@ -140,13 +154,13 @@
     #appShell .sap-tree-wrap{background:transparent!important;color:#eaf2fc!important;}
     #appShell .sap-tree-wrap .gnis-tree-node{color:#dbeafe!important;border-radius:2px;padding:3px 6px;border:1px solid transparent;}
     #appShell .sap-tree-wrap .gnis-tree-node:hover{background:rgba(255,255,255,.14)!important;color:#fff!important;}
-    #appShell .sap-tree-wrap .gnis-tree-node.is-active{background:linear-gradient(180deg,#ffffff 0%,#e5eef9 100%)!important;color:#10305e!important;border-color:#88a4c7!important;font-weight:700;box-shadow:inset 0 1px 0 #fff;}
+    #appShell .sap-tree-wrap .gnis-tree-node.is-active{background:linear-gradient(180deg,#fff 0%,#e5eef9 100%)!important;color:#10305e!important;border-color:#88a4c7!important;font-weight:700;box-shadow:inset 0 1px 0 #fff;}
     #appShell .sap-tree-wrap .gnis-tree-group-bar{background:rgba(255,255,255,.08)!important;color:#f1f6fd!important;border:1px solid rgba(255,255,255,.12);border-radius:2px;padding:3px 5px;margin-bottom:2px;font-weight:700;}
     #appShell .sap-tree-wrap .gnis-tree-group-bar:hover,#appShell .sap-tree-wrap .gnis-tree-group-bar.is-expanded{background:rgba(255,255,255,.16)!important;color:#fff!important;}
     #appShell .sap-tree-wrap .gnis-pm-icon{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;width:13px;height:13px;line-height:11px;display:inline-flex;align-items:center;justify-content:center;border-radius:2px;font-size:10px;margin-right:3px;}
     #appShell .sap-tab-bar{background:linear-gradient(180deg,#eef3f9 0%,#dce6f2 55%,#c9d6e7 100%)!important;border-bottom:1px solid #96abc4;color:#16345d!important;box-shadow:inset 0 1px 0 #fff;}
     #appShell #bottomStatusBar.sap-statusbar{background:linear-gradient(90deg,#0f2952 0%,#173d74 45%,#2a5c9e 100%)!important;border-top:1px solid #4a7db8!important;color:#f1f6fd!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);padding-bottom:max(4px,env(safe-area-inset-bottom));}
-    #appShell #bottomStatusBar .sap-statusbar-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.45)!important;color:#ffffff!important;border-radius:2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:background .15s;}
+    #appShell #bottomStatusBar .sap-statusbar-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.45)!important;color:#fff!important;border-radius:2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:background .15s;}
     #appShell #bottomStatusBar .sap-statusbar-btn:hover{background:linear-gradient(180deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.18) 100%)!important;}
     #appShell .sap-btn{background:linear-gradient(180deg,#fffdf4 0%,#f7f9fc 60%,#dce5f0 100%)!important;border:1px solid #8ea3be!important;color:#16345d!important;box-shadow:inset 0 1px 0 #fff;}
     #appShell .sap-btn:hover{background:linear-gradient(180deg,#fff6d6 0%,#ffe7a3 100%)!important;border-color:#c6982a!important;color:#102a50!important;}
@@ -415,69 +429,12 @@
     </nav>
   </div>`;
 
-  const SPEC_ALLOWED_NIK = '20210005', SPEC_STORAGE_KEY = 'qmaps_auto_flow_graph_v2', SPEC_MENU_CONFIG_KEY = 'qmaps_live_menu_config_v1';
-  let specHooksInstalled = false, isLeftTreeSidebarOpen = true, isMounted = false;
-
   const isCurrentUserAllowedForStudio = () => {
     const nik = String(window.state?.currentUser?.nik || '').trim();
     if (nik) return nik === SPEC_ALLOWED_NIK;
     try { return String(JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null')?.nik || '').trim() === SPEC_ALLOWED_NIK; } catch (_) { return false; }
   };
-  function recordLightweightFlow(nodeId, title, sub, type, edgeFrom, edgeLabel) {
-    try {
-      const store = JSON.parse(localStorage.getItem(SPEC_STORAGE_KEY) || '{}');
-      store.nodes = store.nodes || {}; store.edges = store.edges || {}; store.hits = store.hits || {};
-      store.nodes[nodeId] = { id: nodeId, title, sub, type, updatedAt: Date.now() }; store.hits[nodeId] = (store.hits[nodeId] || 0) + 1;
-      if (edgeFrom && edgeFrom !== nodeId) store.edges[`${edgeFrom}__${nodeId}`] = { from: edgeFrom, to: nodeId, label: edgeLabel || '' };
-      localStorage.setItem(SPEC_STORAGE_KEY, JSON.stringify(store));
-    } catch (_) {}
-  }
-  function installLightweightFlowHooks() {
-    if (specHooksInstalled) return; specHooksInstalled = true;
-    if (typeof window.loadExternalScriptOnce === 'function' && !window.loadExternalScriptOnce.__qmapsHooked) {
-      const orig = window.loadExternalScriptOnce;
-      const wrap = function (src) {
-        try {
-          const clean = String(src || '').split('?')[0].split('/').pop();
-          if (clean.endsWith('.js')) {
-            const f = clean.toLowerCase(), nid = f === 'boot-cinematic.js' ? 'boot_cine' : f === 'dashboard-shell.js' ? 'dash_shell' : 'js_' + f.replace(/[^a-zA-Z0-9_]/g, '_');
-            const ntype = f.includes('boot') || f.includes('index') ? 'entry' : (f.includes('face') || f.includes('auth') || f.includes('perm')) ? 'auth' : (f.includes('dashboard-shell') || f.includes('gps-tracker')) ? 'core' : 'module';
-            recordLightweightFlow(nid, clean, 'Lazy-loaded JS module', ntype, ntype === 'module' ? 'dash_shell' : ntype === 'auth' ? 'nik_check' : 'index_html', 'load');
-          }
-        } catch (_) {}
-        return orig.apply(this, arguments);
-      };
-      wrap.__qmapsHooked = true; window.loadExternalScriptOnce = wrap;
-    }
-    if (typeof window.fetch === 'function' && !window.fetch.__qmapsHooked) {
-      const orig = window.fetch;
-      const wrap = function (input, init) {
-        updateSyncTaskIndicator(1);
-        try {
-          const u = new URL(typeof input === 'string' ? input : (input?.url || ''), window.location.href);
-          if (u.pathname.startsWith('/api/')) {
-            const cp = u.pathname.replace(/\/+$/, ''), mt = (init?.method || 'GET').toUpperCase();
-            recordLightweightFlow(`api_${cp.replace(/[^a-zA-Z0-9]/g, '_')}`, cp, `${mt} • ${u.hostname}`, 'backend', document.getElementById('appShell')?.classList.contains('hidden') ? 'auth_flow' : 'dash_shell', mt);
-          }
-        } catch (_) {}
-        const p = orig.apply(this, arguments);
-        if (p && typeof p.finally === 'function') return p.finally(() => updateSyncTaskIndicator(-1));
-        updateSyncTaskIndicator(-1); return p;
-      };
-      wrap.__qmapsHooked = true; window.fetch = wrap;
-    }
-  }
   window.syncSystemArchMenuVisibility = () => document.getElementById('sidebarQmapsStudioItem')?.classList.toggle('hidden', !isCurrentUserAllowedForStudio());
-  window.applyQmapsLiveMenuConfig = () => {
-    let cfg = {}; try { cfg = JSON.parse(localStorage.getItem(SPEC_MENU_CONFIG_KEY) || '{}') || {}; } catch (_) {}
-    document.querySelectorAll('#leftTreeMenuSidebar [data-sidebar-leaf]').forEach(btn => {
-      const lk = btn.getAttribute('data-sidebar-leaf') || ''; if (!lk || lk === 'qmaps-studio') return;
-      const li = btn.closest('li') || btn, ic = cfg[`menu_${lk.replace(/[^a-zA-Z0-9_]/g, '_')}`], ts = btn.querySelector('span:last-child');
-      if (ts && !ts.dataset.origLabel) ts.dataset.origLabel = ts.textContent.trim();
-      if (ic) { li.classList.toggle('hidden', ic.enabled === false); if (ts) ts.textContent = ic.customLabel?.trim() || ts.dataset.origLabel || ts.textContent; }
-      else { li.classList.remove('hidden'); if (ts?.dataset.origLabel) ts.textContent = ts.dataset.origLabel; }
-    });
-  };
 
   window.toggleLeftTreeSidebar = function (forceShow) {
     window.playPortalWakeupSound();
@@ -498,11 +455,11 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612291429${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=202612291429${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=202612291429${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=202612291429${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView', () => setActiveTopRibbon('database'));
   window.openDepStockStatusView = makeLoader('js/dep-stock-view.js', '__mountDepStockStatusImpl', () => { setActiveTopRibbon(null); document.getElementById('qmapsSubMenuDepStockBtn')?.classList.add('is-active'); });
@@ -514,8 +471,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView', () => setActiveTopRibbon('salesreport'));
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView', () => setActiveTopRibbon(null));
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView', () => setActiveTopRibbon(null));
-  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291429${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291429${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;
@@ -551,7 +508,7 @@
     if (isMounted) return; isMounted = true;
     injectSapThemeStyle(); initPortalHoloAudio(); ensurePortalSparkCanvas(); bindGlobalMenuClickSound(); bindTabVisibilityGuard();
     (document.getElementById('dashboardMountRoot') || document.body).insertAdjacentHTML('beforeend', DASHBOARD_HTML);
-    installLightweightFlowHooks(); window.syncSystemArchMenuVisibility(); window.applyQmapsLiveMenuConfig(); startRyCubeElectricSparks(); setActiveLeftStrip('select'); setActiveTopRibbon(null);
+    installFetchSyncHook(); window.syncSystemArchMenuVisibility(); startRyCubeElectricSparks(); setActiveLeftStrip('select'); setActiveTopRibbon(null);
     setTimeout(releaseStuckBootOverlay, 350); setTimeout(releaseStuckBootOverlay, 2400);
 
     document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(btn => btn.addEventListener('click', () => window.switchTab(btn.dataset.tab)));

@@ -5,6 +5,7 @@
 (function () {
   window.__QMAPS_USER_INFO_LOADED__ = true;
   let profLeafletMap = null, profLeafletMarker = null, lastCoord = [-3.410452, 114.672451];
+  let viewingUser = null, isReadOnlyView = false, avatarReqId = 0, mountTimer = null;
   const BC_TEXT = '[RMUM20104A] System Manager > User Information.';
   const API_BASE = 'https://ktng.asia/api/users';
 
@@ -30,7 +31,7 @@
     .ui-ico-mail{background:rgba(56,189,248,.16);border:1px solid rgba(125,211,252,.48);color:#7dd3fc;box-shadow:0 0 10px rgba(56,189,248,.2)}
     .ui-cv-val{width:100%;text-align:center;font-size:10px;font-weight:700;color:#e0f2fe;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .ui-email-row{display:flex;align-items:center;gap:5px;width:100%}
-    #profEmailEditRow.hidden,#profEmailDisplay.hidden,#profEmailLinkBtn.hidden{display:none!important}
+    #profEmailEditRow.hidden,#profEmailDisplay.hidden,#profEmailLinkBtn.hidden,#profBackToOrgBtn.hidden,#openProfileCameraTabBtn.hidden,#logoutBtn.hidden{display:none!important}
     .ui-email-inp{flex:1;min-width:0;background:rgba(7,18,36,.68);border:1px solid rgba(125,211,252,.28);border-radius:6px;padding:4px 7px;font-size:9.5px;font-weight:600;color:#f8fafc;outline:none}
     .ui-email-inp:focus{border-color:#38bdf8;box-shadow:0 0 0 1px rgba(56,189,248,.35)}
     .ui-save-btn{flex-shrink:0;background:rgba(16,185,129,.2);border:1px solid rgba(52,211,153,.45);color:#6ee7b7;font-size:8.5px;font-weight:700;padding:4px 8px;border-radius:6px;cursor:pointer}
@@ -73,7 +74,9 @@
     #profLocalLeafletMap .leaflet-tile-pane{filter:invert(100%) hue-rotate(180deg) brightness(86%) contrast(94%) saturate(72%)}
     #profLocalLeafletMap .leaflet-control-zoom{border:1px solid rgba(148,163,184,.3)!important;border-radius:7px!important;overflow:hidden;margin:8px!important}
     #profLocalLeafletMap .leaflet-control-zoom a{background:rgba(10,24,48,.9)!important;color:#e2e8f0!important;border-bottom:1px solid rgba(148,163,184,.22)!important;width:24px!important;height:24px!important;line-height:24px!important;font-size:13px!important}
-    #profLocateHereBtn{position:absolute;right:8px;bottom:8px;z-index:450;width:32px;height:32px;border-radius:8px;background:rgba(15,23,42,.72);backdrop-filter:blur(8px);border:1px solid rgba(125,211,252,.55);color:#7dd3fc;display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px rgba(56,189,248,.38);cursor:pointer}
+    #profLocateHereBtn{position:absolute;right:8px;bottom:8px;z-index:450;width:32px;height:32px;border-radius:8px;background:rgba(15,23,42,.72);backdrop-filter:blur(8px);border:1px solid rgba(125,211,252,.55);color:#7dd3fc;display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px rgba(56,189,248,.38);cursor:pointer;transition:transform .15s,background .15s}
+    #profLocateHereBtn.is-dir{background:rgba(2,132,199,.88);border-color:#bae6fd;color:#fff}
+    #profLocateHereBtn:hover{transform:scale(1.06)}
     .ui-user-pin-icon{background:transparent!important;border:none!important}
     .ui-user-pin{position:relative;width:44px;height:52px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.55))}
     .ui-user-pin-img{position:absolute;top:5px;left:6px;width:32px;height:32px;border-radius:9999px;object-fit:cover;background:#0f2544;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#bae6fd;font-size:11px;font-weight:800;overflow:hidden}
@@ -94,6 +97,7 @@
   const tile = (lbl, id, cls = '', span = '') =>
     `<div class="ui-tile ${span}"><div class="ui-lbl">${lbl}</div><div id="${id}" class="ui-val ${cls}">-</div></div>`;
   const HERE_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7.5" stroke-opacity=".9"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path stroke-linecap="round" d="M12 2v3.2M12 18.8V22M2 12h3.2M18.8 12H22"/></svg>`;
+  const DIR_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11" fill="currentColor" fill-opacity=".22"/></svg>`;
   const WA_SVG = `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.04 0C5.47 0 .12 5.35.12 11.92c0 2.1.55 4.15 1.59 5.96L0 24l6.28-1.65a11.9 11.9 0 0 0 5.76 1.47h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.17-3.45-8.42zM12.05 21.8h-.01a9.86 9.86 0 0 1-5.03-1.38l-.36-.21-3.73.98 1-3.63-.24-.37a9.87 9.87 0 0 1-1.51-5.27c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.89 6.99c0 5.45-4.44 9.88-9.91 9.88zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.22 3.08c.15.2 2.1 3.21 5.09 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35z"/></svg>`;
   const MAIL_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`;
 
@@ -140,7 +144,10 @@
       <div class="ui-card flex flex-col">
         <div class="ui-head">
           <span class="text-[10.5px] font-extrabold text-sky-100 flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-xs bg-sky-400/20 border border-sky-300/40 text-sky-200 inline-flex items-center justify-center text-[9px]">▸</span>User Information</span>
-          <span class="text-[9px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 px-2 py-0.5 rounded-full">ACTIVE SESSION</span>
+          <div class="flex items-center gap-1.5">
+            <button id="profBackToOrgBtn" type="button" class="hidden text-[9px] font-bold text-sky-200 bg-sky-500/15 border border-sky-400/40 px-2 py-0.5 rounded-full cursor-pointer hover:bg-sky-500/30">← Kembali</button>
+            <span id="profSessionBadge" class="text-[9px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 px-2 py-0.5 rounded-full">ACTIVE SESSION</span>
+          </div>
         </div>
         <div class="ui-grid flex-1 content-center">
           ${tile('Employee No.', 'profNik', 'text-amber-300')}
@@ -163,7 +170,7 @@
 
       <div class="ui-card ui-map-box">
         <div class="ui-head">
-          <span class="text-[10px] font-extrabold text-sky-100 truncate">▸ My Location</span>
+          <span id="profMapTitle" class="text-[10px] font-extrabold text-sky-100 truncate">▸ My Location</span>
           <span id="profLocationCoordBadge" class="text-[8.5px] font-bold text-amber-300 bg-slate-950/70 border border-sky-400/35 px-1.5 py-0.5 rounded-full truncate max-w-[140px]">-</span>
         </div>
         <div class="ui-map-stage">
@@ -177,18 +184,22 @@
   </section>`;
 
   const setBreadcrumb = (t) => { const el = document.getElementById('gnisBreadcrumbTitle'); if (el) el.textContent = t; };
-  const getActiveUser = () => {
+  const getLoggedUser = () => {
     if (window.state?.currentUser) return window.state.currentUser;
     try { return JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null'); } catch (_) { return null; }
   };
+  const parseLatLng = (s) => {
+    const m = String(s || '').trim().match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+    return m ? [parseFloat(m[1]), parseFloat(m[2]), m[1], m[2]] : null;
+  };
 
-  function renderEmailView(rawEmail) {
+  function renderEmailView(rawEmail, readOnly = false) {
     const email = String(rawEmail || '').trim();
     const row = document.getElementById('profEmailEditRow'), disp = document.getElementById('profEmailDisplay');
     const link = document.getElementById('profEmailLinkBtn'), inp = document.getElementById('profEmailInput');
     if (inp) inp.value = email;
     const filled = Boolean(email);
-    row?.classList.toggle('hidden', filled);
+    row?.classList.toggle('hidden', readOnly || filled);
     disp?.classList.toggle('hidden', !filled);
     link?.classList.toggle('hidden', !filled);
     if (filled) {
@@ -200,39 +211,65 @@
   function buildUserPinIcon(user) {
     const url = String(user?.profileUrl || '').trim();
     const init = String(user?.name || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-    const inner = url.startsWith('http') ? `<img src="${url}" alt="user" class="ui-user-pin-img" />` : `<div class="ui-user-pin-img">${init || 'U'}</div>`;
+    const inner = /^https?:\/\//i.test(url) ? `<img src="${url}" alt="user" class="ui-user-pin-img" />` : `<div class="ui-user-pin-img">${init || 'U'}</div>`;
     return L.divIcon({
       className: 'ui-user-pin-icon', iconSize: [44, 52], iconAnchor: [22, 50],
       html: `<div class="ui-user-pin"><svg viewBox="0 0 44 52" width="44" height="52"><path d="M22 1C10.95 1 2 9.95 2 21c0 13.4 20 30 20 30s20-16.6 20-30C42 9.95 33.05 1 22 1z" fill="#e6553f" stroke="#fff" stroke-width="1.5"/><circle cx="22" cy="21" r="16" fill="#fff"/></svg>${inner}</div>`
     });
   }
 
-  async function autoTransparentAvatar(url) {
+  async function autoTransparentAvatar(url, reqId) {
     const img = document.querySelector('#profileAvatarWrapper img');
-    if (!img || !url || !url.startsWith('http')) return;
+    if (!img || !url || !/^https?:\/\//i.test(url)) return;
     const key = 'qmaps_png_avatar_v2_' + url.slice(-24), cached = sessionStorage.getItem(key);
-    if (cached) { img.src = cached; return; }
+    if (cached) { if (reqId === avatarReqId) img.src = cached; return; }
     try {
       await window.loadExternalScriptOnce?.('js/bg-remover.js');
       const png = await window.removeBgToTransparentPng?.(url, 420, true);
-      if (png) { sessionStorage.setItem(key, png); img.src = png; }
+      if (png && reqId === avatarReqId) { sessionStorage.setItem(key, png); img.src = png; }
     } catch (_) {}
   }
 
-  async function syncEmailFromServer(nik) {
+  function applyModeChrome(u, readOnly) {
+    document.getElementById('openProfileCameraTabBtn')?.classList.toggle('hidden', readOnly);
+    document.getElementById('logoutBtn')?.classList.toggle('hidden', readOnly);
+    document.getElementById('profBackToOrgBtn')?.classList.toggle('hidden', !readOnly);
+    const badge = document.getElementById('profSessionBadge');
+    if (badge) {
+      badge.textContent = readOnly ? 'VIEW ONLY' : 'ACTIVE SESSION';
+      badge.className = readOnly
+        ? 'text-[9px] font-bold text-amber-300 bg-amber-500/15 border border-amber-400/35 px-2 py-0.5 rounded-full'
+        : 'text-[9px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 px-2 py-0.5 rounded-full';
+    }
+    const mapTitle = document.getElementById('profMapTitle');
+    if (mapTitle) mapTitle.textContent = readOnly ? `▸ ${u?.name || 'User'} Location` : '▸ My Location';
+    const actBtn = document.getElementById('profLocateHereBtn');
+    if (actBtn) {
+      actBtn.innerHTML = readOnly ? DIR_SVG : HERE_SVG;
+      actBtn.classList.toggle('is-dir', readOnly);
+      actBtn.title = readOnly ? `Direct To ${u?.name || 'lokasi user'}` : 'Fokus ke Lokasi Saya';
+    }
+  }
+
+  async function syncEmailFromServer(nik, readOnly, reqId) {
     if (!nik) return;
     try {
       const res = await fetch(`${API_BASE}/${encodeURIComponent(nik)}`, { cache: 'no-store' });
-      const data = await res.json(), email = String(data?.user?.email || '').trim();
+      const data = await res.json();
+      if (reqId !== avatarReqId) return;
+      const email = String(data?.user?.email || '').trim();
       const inp = document.getElementById('profEmailInput');
-      if (document.activeElement !== inp) renderEmailView(email);
-      const u = getActiveUser();
-      if (u && u.email !== email) { u.email = email; localStorage.setItem('qmaps_logged_user', JSON.stringify(u)); }
+      if (readOnly || document.activeElement !== inp) renderEmailView(email, readOnly);
+      if (!readOnly) {
+        const u = getLoggedUser();
+        if (u && u.email !== email) { u.email = email; localStorage.setItem('qmaps_logged_user', JSON.stringify(u)); }
+      }
     } catch (_) {}
   }
 
   async function saveUserEmail() {
-    const u = getActiveUser(), nik = String(u?.nik || '').trim();
+    if (isReadOnlyView) return;
+    const u = getLoggedUser(), nik = String(u?.nik || '').trim();
     const inp = document.getElementById('profEmailInput'), btn = document.getElementById('profSaveEmailBtn');
     const email = String(inp?.value || '').trim().toLowerCase();
     if (!nik) return window.showToast?.('NIK user tidak ditemukan.', 'warning');
@@ -243,21 +280,24 @@
       const data = await res.json();
       if (!res.ok || !data?.success) throw new Error(data?.message || 'Gagal menyimpan email');
       if (u) { u.email = email; localStorage.setItem('qmaps_logged_user', JSON.stringify(u)); }
-      renderEmailView(email);
+      renderEmailView(email, false);
       window.showToast?.('Email berhasil disimpan!', 'success');
     } catch (err) { window.showToast?.(err?.message || 'Gagal menyimpan email.', 'error'); }
     finally { if (btn) { btn.disabled = false; btn.textContent = 'Save'; } }
   }
 
-  function populateUserFields(u) {
+  function populateUserFields(u, readOnly) {
     if (!u) return;
+    const myReq = ++avatarReqId;
     const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v || '-'; };
     const regionVal = (u.region && u.region.toUpperCase() !== String(u.name || '').toUpperCase()) ? u.region : (u.amo || u.region);
     setT('profFullName', u.name); setT('profNik', u.nik); setT('profPosition', u.position);
-    setT('profRegion', regionVal); setT('profUnit', String(u.vehicle || u.unit || 'MOTOR').toUpperCase());
-    setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profCvPhone', u.whatsapp); setT('profLoginDate', u.loginDate);
-    renderEmailView(u.email);
-    if (window.state?.lat != null && window.state?.lng != null) setT('profLoginLocation', `${window.state.lat}, ${window.state.lng}`);
+    setT('profRegion', regionVal); setT('profUnit', String(u.unit || u.vehicle || '-').toUpperCase());
+    setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profCvPhone', u.whatsapp);
+    setT('profLoginDate', u.loginDate);
+    const locVal = readOnly ? String(u.loginLocation || '').trim() : (window.state?.lat != null && window.state?.lng != null ? `${window.state.lat}, ${window.state.lng}` : String(u.loginLocation || '').trim());
+    setT('profLoginLocation', locVal);
+    renderEmailView(u.email, readOnly);
     const waBtn = document.getElementById('profWaLinkBtn'), waDigits = String(u.whatsapp || '').replace(/\D+/g, '');
     if (waBtn) {
       const waNum = waDigits.startsWith('0') ? '62' + waDigits.slice(1) : waDigits;
@@ -265,37 +305,55 @@
       waBtn.classList.toggle('opacity-50', !waNum);
       waBtn.classList.toggle('pointer-events-none', !waNum);
     }
-    if (typeof window.updateProfileUiState === 'function') window.updateProfileUiState(u);
-    else {
-      const aw = document.getElementById('profileAvatarWrapper'), url = String(u.profileUrl || '').trim();
-      if (aw && url.startsWith('http')) aw.innerHTML = `<img src="${url}" alt="${u.name || ''}" />`;
-      if (url) setT('profProfileUrlText', url);
+    const url = String(u.profileUrl || '').trim();
+    const aw = document.getElementById('profileAvatarWrapper');
+    if (aw) {
+      const init = String(u.name || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+      aw.innerHTML = /^https?:\/\//i.test(url) ? `<img src="${url}" alt="${u.name || ''}" />` : `<div class="w-full h-full flex items-center justify-center text-3xl font-extrabold text-sky-200">${init}</div>`;
     }
+    const pill = document.getElementById('profileStatusPill');
+    if (pill) {
+      const ok = /^https?:\/\//i.test(url);
+      pill.textContent = ok ? '✓ Verified Profile' : 'Foto Profil Belum Dilengkapi';
+      pill.className = `inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900/70 border border-slate-500/40 text-[8.5px] font-bold ${ok ? 'text-emerald-300' : 'text-amber-300'}`;
+    }
+    setT('profProfileUrlText', url);
     const urlEl = document.getElementById('profProfileUrlText');
-    if (urlEl && u.profileUrl) urlEl.title = String(u.profileUrl).trim();
-    if (u.profileUrl) setTimeout(() => autoTransparentAvatar(String(u.profileUrl).trim()), 150);
-    syncEmailFromServer(u.nik);
+    if (urlEl) urlEl.title = url;
+    if (/^https?:\/\//i.test(url)) setTimeout(() => autoTransparentAvatar(url, myReq), 80);
+    syncEmailFromServer(u.nik, readOnly, myReq);
   }
 
-  window.updateProfileLocationMap = function (latLngStr) {
-    const fb = (typeof state !== 'undefined' && state.lat != null && state.lng != null) ? `${state.lat}, ${state.lng}` : (localStorage.getItem('qmaps_last_gps') || '-3.410452, 114.672451');
-    const m = String(latLngStr || document.getElementById('profLoginLocation')?.textContent || fb).trim().match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
-    if (!m) return;
-    lastCoord = [parseFloat(m[1]), parseFloat(m[2])];
-    const badge = document.getElementById('profLocationCoordBadge'); if (badge) badge.textContent = `${m[1]}, ${m[2]}`;
+  window.updateProfileLocationMap = function (latLngStr, userOverride = null) {
+    const activeU = userOverride || viewingUser || getLoggedUser();
+    const parsed = parseLatLng(latLngStr || activeU?.loginLocation || (!isReadOnlyView ? (localStorage.getItem('qmaps_last_gps') || '-3.410452, 114.672451') : ''));
+    const badge = document.getElementById('profLocationCoordBadge');
     const box = document.getElementById('profLocalLeafletMap');
+    if (!parsed) {
+      lastCoord = null;
+      if (badge) badge.textContent = 'Belum ada GPS';
+      if (profLeafletMarker && profLeafletMap) { profLeafletMap.removeLayer(profLeafletMarker); profLeafletMarker = null; }
+      return;
+    }
+    lastCoord = [parsed[0], parsed[1]];
+    if (badge) badge.textContent = `${parsed[2]}, ${parsed[3]}`;
     if (!box || typeof L === 'undefined') return;
-    const icon = buildUserPinIcon(getActiveUser());
+    const icon = buildUserPinIcon(activeU);
     if (!profLeafletMap) {
       profLeafletMap = L.map(box, { zoomControl: true, attributionControl: false }).setView(lastCoord, 16);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(profLeafletMap);
       profLeafletMarker = L.marker(lastCoord, { icon }).addTo(profLeafletMap);
-    } else { profLeafletMap.setView(lastCoord, 16); profLeafletMarker?.setLatLng(lastCoord)?.setIcon(icon); }
-    setTimeout(() => profLeafletMap?.invalidateSize?.(), 150);
+    } else {
+      profLeafletMap.setView(lastCoord, 16);
+      if (profLeafletMarker) profLeafletMarker.setLatLng(lastCoord).setIcon(icon);
+      else profLeafletMarker = L.marker(lastCoord, { icon }).addTo(profLeafletMap);
+    }
+    setTimeout(() => profLeafletMap?.invalidateSize?.(), 120);
   };
 
   function bindEvents() {
-    document.getElementById('openProfileCameraTabBtn')?.addEventListener('click', () => window.openProfileCameraModal?.());
+    document.getElementById('openProfileCameraTabBtn')?.addEventListener('click', () => { if (!isReadOnlyView) window.openProfileCameraModal?.(); });
+    document.getElementById('profBackToOrgBtn')?.addEventListener('click', () => window.openOrgChartModule?.());
     document.getElementById('profSaveEmailBtn')?.addEventListener('click', saveUserEmail);
     document.getElementById('profEmailInput')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveUserEmail(); } });
     document.getElementById('profEmailLinkBtn')?.addEventListener('click', () => {
@@ -309,10 +367,21 @@
       catch (_) { window.showToast?.('Gagal menyalin URL profil.', 'error'); }
     });
     document.getElementById('profLocateHereBtn')?.addEventListener('click', () => {
+      if (isReadOnlyView) {
+        if (!lastCoord) return window.showToast?.('Lokasi GPS user ini belum tersedia.', 'warning');
+        const me = getLoggedUser();
+        const origin = parseLatLng(window.state?.lat != null && window.state?.lng != null ? `${window.state.lat},${window.state.lng}` : (me?.loginLocation || localStorage.getItem('qmaps_last_gps')));
+        const dest = `${lastCoord[0]},${lastCoord[1]}`;
+        const url = origin
+          ? `https://www.google.com/maps/dir/?api=1&origin=${origin[0]},${origin[1]}&destination=${dest}&travelmode=driving`
+          : `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`;
+        window.open(url, '_blank', 'noopener');
+        return;
+      }
       window.startLiveGpsTracking?.(true);
       const lat = window.state?.lat, lng = window.state?.lng;
-      if (lat != null && lng != null) { lastCoord = [Number(lat), Number(lng)]; window.updateProfileLocationMap(`${lat}, ${lng}`); }
-      profLeafletMap?.flyTo?.(lastCoord, 17, { animate: true, duration: 0.7 });
+      if (lat != null && lng != null) window.updateProfileLocationMap(`${lat}, ${lng}`, viewingUser);
+      if (lastCoord) profLeafletMap?.flyTo?.(lastCoord, 17, { animate: true, duration: 0.7 });
       window.showToast?.('Fokus ke lokasi Anda...', 'info');
     });
     document.getElementById('logoutBtn')?.addEventListener('click', () => {
@@ -326,8 +395,9 @@
     document.addEventListener('fullscreenchange', syncFsState);
   }
 
-  window.mountUserInformationView = function () {
+  window.mountUserInformationView = function (targetUser = null) {
     injectStyle();
+    if (mountTimer) { clearTimeout(mountTimer); mountTimer = null; }
     let sec = document.getElementById('tab-profile');
     if (!sec) {
       const mainEl = document.querySelector('#appShell main'); if (!mainEl) return;
@@ -335,13 +405,19 @@
       bindEvents();
       sec = document.getElementById('tab-profile');
     }
+    const logged = getLoggedUser();
+    isReadOnlyView = Boolean(targetUser && String(targetUser.nik || '').trim() !== String(logged?.nik || '').trim());
+    viewingUser = targetUser || logged;
     window.hideAllWorkspaceSections?.();
     if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
     window.setActiveTopRibbon?.('profile');
-    setBreadcrumb(BC_TEXT);
-    populateUserFields(getActiveUser());
+    setBreadcrumb(isReadOnlyView ? `${BC_TEXT.replace(/\.$/, '')} (View Only: ${viewingUser?.name || '-'}).` : BC_TEXT);
+    applyModeChrome(viewingUser, isReadOnlyView);
+    populateUserFields(viewingUser, isReadOnlyView);
     syncFsState();
-    setTimeout(() => { setBreadcrumb(BC_TEXT); window.updateProfileLocationMap?.(); }, 180);
+    const locStr = isReadOnlyView ? (viewingUser?.loginLocation || '') : (window.state?.lat != null && window.state?.lng != null ? `${window.state.lat}, ${window.state.lng}` : viewingUser?.loginLocation);
+    const uSnap = viewingUser;
+    mountTimer = setTimeout(() => { window.updateProfileLocationMap?.(locStr, uSnap); }, 100);
   };
   window.openUserInformationView = window.mountUserInformationView;
 })();

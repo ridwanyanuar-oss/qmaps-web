@@ -6,7 +6,7 @@
   window.__QMAPS_STUDIO_LOADED__ = true;
   const FILES = [
     'js/qmaps-studio-core.js', 'js/qmaps-studio-github.js',
-    'js/qmaps-studio-cf.js', 'js/sdv-download.js',
+    'js/qmaps-studio-cf.js', 'js/qmaps-studio-action-sdv-download.js',
     'js/qmaps-studio-speed-monitor.js'
   ];
   const LANG_META = { JavaScript:'#F59E0B', HTML:'#EF4444', CSS:'#3B82F6', JSON:'#10B981', Media:'#8B5CF6', Other:'#64748B' };
@@ -62,7 +62,6 @@
     }, true);
   }
 
-  // ===================== CLEANUP HOME/INFO/DATA/UX & UNIFORM ARROW ICONS =====================
   function pruneRemovedMenusAndPanels() {
     const layout = findStudioLayout(); if (!layout) return;
     layout.sidebar.querySelectorAll('button, a, [role="button"], li').forEach((el) => {
@@ -82,7 +81,6 @@
     });
   }
 
-  // ===================== ACTION: SDV DOWNLOAD =====================
   window.closeSdvConfirmModal = () => document.getElementById('qmsSdvConfirmModal')?.remove();
   window.executeSdvDownloadConfirmed = () => { window.closeSdvConfirmModal(); if (typeof window.openSdvDownloadModal === 'function') window.openSdvDownloadModal(); };
   window.confirmSdvDownloadAction = () => {
@@ -108,7 +106,6 @@
     const bc = document.getElementById('gnisBreadcrumbTitle'); if (bc) bc.textContent = '[MASTER STUDIO] System > Action';
   };
 
-  // ===================== STORAGE + MEDIA & OTHER DETAILS =====================
   function isResourceLikelyUsed(rawUrl, initType) {
     const clean = (rawUrl || '').split('?')[0].toLowerCase(), fileName = clean.split('/').pop() || '';
     if (/\.(woff2?|ttf|otf|eot)$/.test(clean)) return { used:true, note:'Active font' };
@@ -235,7 +232,6 @@
     window.refreshStudioStorageView();
   };
 
-  // ===================== SIDEBAR INJECTION =====================
   function attachStudioExtraButtons() {
     document.getElementById('btnSdvDownloadStudio')?.remove(); document.getElementById('qmsSdvFloatingDock')?.remove();
     const root = findStudioRoot(); if (!root) return false;

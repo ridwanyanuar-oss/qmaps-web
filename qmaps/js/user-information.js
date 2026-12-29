@@ -6,6 +6,7 @@
   window.__QMAPS_USER_INFO_LOADED__ = true;
   let profLeafletMap = null, profLeafletMarker = null, lastCoord = [-3.410452, 114.672451];
   const BC_TEXT = '[RMUM20104A] System Manager > User Information.';
+  const API_BASE = 'https://ktng.asia/api/users';
 
   const STYLE_CSS = `
     #tab-profile{background:linear-gradient(155deg,#081529 0%,#0f2342 52%,#071120 100%);color:#e2e8f0}
@@ -19,10 +20,17 @@
     #profileAvatarWrapper img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:bottom center!important;filter:brightness(1.01) contrast(1.03) saturate(1.05);-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%)}
     .ui-cv-div{display:flex;align-items:center;gap:8px;width:84%;margin:12px 0 8px;font-size:8.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#93c5fd}
     .ui-cv-div::before,.ui-cv-div::after{content:'';flex:1;height:1px;background:rgba(147,197,253,.28)}
-    .ui-cv-actions{position:relative;z-index:2;padding:6px 18px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;width:100%}
+    .ui-cv-actions{position:relative;z-index:2;padding:6px 18px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;width:100%}
     .ui-cv-qbtn{width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border-radius:8px;font-size:10px;font-weight:700;color:#e0f2fe;background:rgba(7,18,36,.52);border:1px solid rgba(125,211,252,.24);cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s}
     .ui-cv-qbtn:hover{background:rgba(56,189,248,.16);border-color:rgba(125,211,252,.52);color:#fff}
-    .ui-cv-note{margin-top:auto;padding:8px 16px 2px;font-size:9px;color:#93c5fd;opacity:.8;text-align:center;letter-spacing:.04em}
+    .ui-cv-email{margin-top:auto;padding:8px 18px 4px;width:100%;display:flex;flex-direction:column;align-items:center;gap:5px}
+    .ui-email-row{display:flex;align-items:center;gap:5px;width:100%}
+    .ui-email-inp{flex:1;min-width:0;background:rgba(7,18,36,.68);border:1px solid rgba(125,211,252,.28);border-radius:6px;padding:4px 7px;font-size:9.5px;font-weight:600;color:#f8fafc;outline:none}
+    .ui-email-inp:focus{border-color:#38bdf8;box-shadow:0 0 0 1px rgba(56,189,248,.35)}
+    .ui-save-btn{flex-shrink:0;background:rgba(16,185,129,.2);border:1px solid rgba(52,211,153,.45);color:#6ee7b7;font-size:8.5px;font-weight:700;padding:4px 8px;border-radius:6px;cursor:pointer}
+    .ui-save-btn:hover{background:rgba(16,185,129,.35);color:#fff}
+    .ui-save-btn:disabled{opacity:.55;cursor:wait}
+    .ui-cv-note{padding:6px 16px 2px;font-size:9px;color:#93c5fd;opacity:.8;text-align:center;letter-spacing:.04em}
     .ui-card{position:relative;background:linear-gradient(165deg,rgba(15,35,68,.92) 0%,rgba(9,22,44,.95) 100%);border:1px solid rgba(96,165,250,.26);border-radius:10px;box-shadow:0 10px 26px rgba(2,6,23,.4),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden}
     .ui-head{padding:7px 12px;background:linear-gradient(90deg,rgba(12,34,68,.95),rgba(23,61,116,.85));border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0}
     .ui-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px}
@@ -80,6 +88,13 @@
             <div class="ui-cv-div" style="margin:10px 0 2px">QUICK ACTIONS</div>
             <button id="profCopyNikBtn" type="button" class="ui-cv-qbtn"><span>🪪</span><span>Salin Employee No.</span></button>
             <a id="profWaLinkBtn" href="#" target="_blank" rel="noopener" class="ui-cv-qbtn"><span>💬</span><span>Chat WhatsApp</span></a>
+          </div>
+          <div class="ui-cv-email">
+            <div class="ui-cv-div" style="margin:2px 0 2px">EMAIL</div>
+            <div class="ui-email-row">
+              <input id="profEmailInput" type="email" placeholder="nama@perusahaan.com" class="ui-email-inp" />
+              <button id="profSaveEmailBtn" type="button" class="ui-save-btn">Save</button>
+            </div>
           </div>
           <div class="ui-cv-note">Q-MAPS ENTERPRISE PROFILE</div>
         </div>
@@ -153,6 +168,42 @@
     } catch (_) {}
   }
 
+  async function syncEmailFromServer(nik) {
+    if (!nik) return;
+    try {
+      const res = await fetch(`${API_BASE}/${encodeURIComponent(nik)}`, { cache: 'no-store' });
+      const data = await res.json();
+      const email = String(data?.user?.email || '').trim();
+      const inp = document.getElementById('profEmailInput');
+      if (inp && document.activeElement !== inp && email) inp.value = email;
+      const u = getActiveUser();
+      if (u && email && u.email !== email) { u.email = email; localStorage.setItem('qmaps_logged_user', JSON.stringify(u)); }
+    } catch (_) {}
+  }
+
+  async function saveUserEmail() {
+    const u = getActiveUser(), nik = String(u?.nik || '').trim();
+    const inp = document.getElementById('profEmailInput'), btn = document.getElementById('profSaveEmailBtn');
+    const email = String(inp?.value || '').trim().toLowerCase();
+    if (!nik) return window.showToast?.('NIK user tidak ditemukan.', 'warning');
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return window.showToast?.('Format email tidak valid.', 'warning');
+    if (btn) { btn.disabled = true; btn.textContent = '...'; }
+    try {
+      const res = await fetch(`${API_BASE}/${encodeURIComponent(nik)}/email`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email })
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) throw new Error(data?.message || 'Gagal menyimpan email');
+      if (u) { u.email = email; localStorage.setItem('qmaps_logged_user', JSON.stringify(u)); }
+      if (inp) inp.value = email;
+      window.showToast?.('Email berhasil disimpan!', 'success');
+    } catch (err) {
+      window.showToast?.(err?.message || 'Gagal menyimpan email.', 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Save'; }
+    }
+  }
+
   function populateUserFields(u) {
     if (!u) return;
     const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v || '-'; };
@@ -161,6 +212,8 @@
     setT('profFullName', u.name); setT('profNik', u.nik); setT('profPosition', u.position);
     setT('profRegion', regionVal); setT('profUnit', unitVal);
     setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profLoginDate', u.loginDate);
+    const emailInp = document.getElementById('profEmailInput');
+    if (emailInp) emailInp.value = String(u.email || '').trim();
     if (window.state?.lat != null && window.state?.lng != null) setT('profLoginLocation', `${window.state.lat}, ${window.state.lng}`);
     const waBtn = document.getElementById('profWaLinkBtn');
     const waDigits = String(u.whatsapp || '').replace(/\D+/g, '');
@@ -179,6 +232,7 @@
     const urlEl = document.getElementById('profProfileUrlText');
     if (urlEl && u.profileUrl) urlEl.title = String(u.profileUrl).trim();
     if (u.profileUrl) setTimeout(() => autoTransparentAvatar(String(u.profileUrl).trim()), 150);
+    syncEmailFromServer(u.nik);
   }
 
   window.updateProfileLocationMap = function (latLngStr) {
@@ -204,6 +258,8 @@
 
   function bindEvents() {
     document.getElementById('openProfileCameraTabBtn')?.addEventListener('click', () => window.openProfileCameraModal?.());
+    document.getElementById('profSaveEmailBtn')?.addEventListener('click', saveUserEmail);
+    document.getElementById('profEmailInput')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveUserEmail(); } });
     const copyTxt = async (id, label) => {
       const txt = (document.getElementById(id)?.textContent || '').trim();
       if (!txt || txt === '-' || txt === 'Belum terisi') return window.showToast?.(`${label} belum tersedia.`, 'warning');

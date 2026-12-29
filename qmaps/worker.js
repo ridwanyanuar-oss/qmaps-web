@@ -37,7 +37,7 @@ function normSalesDate(val) {
 function getIsoWeekFromDate(ds) {
   const m = normSalesDate(ds).iso.match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m) return "";
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-  return String(Math.ceil((((d - new Date(Date.UTC(d.getUTCFullYear(), 0, 1))) / 864e5) + 1) / 7));
+  return String(Math.ceil((((d.getTime() - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5) + 1) / 7));
 }
 const normalizeSalesRowObj = raw => Array.isArray(raw) ? Object.fromEntries(SALES_DETAIL_HEADERS.map((h, i) => [h, raw[i] ?? ""])) : (raw && typeof raw === "object" ? raw : {});
 const buildNormalizedKeyMap = obj => { const m = {}; for (const k of Object.keys(obj)) { const nk = normalizeKeyName(k); if (nk && m[nk] === undefined) m[nk] = obj[k]; } return m; };
@@ -411,7 +411,7 @@ export default {
     if (isProdItem && m === "PUT") { try { await ensureProductsTable(env); const code = decodeURIComponent(p.replace(/^\/api\/(product_detail|products)\//, "")).trim(); if (!code) return jsonWithCors({ ok:false, error:"Prod. Code wajib diisi." }, 400); const i = await request.json(), vals = prodBind(i); await env.DB.prepare(`UPDATE product_detail SET prod_name=?,pack_box=?,stick=?,factory=?,fam=?,prod_status=?,brand_status=?,brand_focus=?,updated_at=datetime('now') WHERE prod_code=?`).bind(...vals.slice(1), code).run(); return jsonWithCors({ ok:true, code }); } catch (e) { return jsonWithCors({ ok:false, error:e.message }, 500); } }
     if (isProdSeed && m === "GET") return jsonWithCors({ ok:false, error:"data/mapping-brand.json sudah dihapus. Gunakan /api/product_detail/bulk." }, 410);
 
-    // CF PROXY (PASS-THROUGH CONTENT-TYPE + ARRAYBUFFER)
+    // CF PROXY (AUTO-DETECT CONTENT-TYPE FOR WORKER UPLOAD + ARRAYBUFFER)
     if (url.pathname.startsWith("/api/cf-proxy/")) {
       try {
         if (/\/d1\/database\/[^/]+\/query$/i.test(url.pathname) && m === "POST" && env?.DB) {
@@ -422,12 +422,15 @@ export default {
           catch (de) { return jsonWithCors({ result:[], success:false, errors:[{ message:de.message }], messages:[] }, 400); }
         }
         const auth = request.headers.get("Authorization"); if (!auth) return jsonWithCors({ success:false, error:"Missing Authorization header" }, 401);
-        const ct = request.headers.get("Content-Type") || "application/json";
-        const cfRes = await fetch(`https://api.cloudflare.com/client/v4${url.pathname.replace("/api/cf-proxy","")}${url.search}`, {
-          method: m,
-          headers: { Authorization: auth, "Content-Type": ct },
-          body: ["GET","HEAD"].includes(m) ? undefined : await request.arrayBuffer()
-        });
+        const cfPath = url.pathname.replace("/api/cf-proxy", "");
+        let ct = request.headers.get("Content-Type") || "";
+        const rawBody = ["GET", "HEAD"].includes(m) ? undefined : await request.arrayBuffer();
+        if (m === "PUT" && /\/workers\/scripts\/[^/]+$/i.test(cfPath) && !/(javascript|multipart\/form-data)/i.test(ct)) {
+          const preview = rawBody ? new TextDecoder().decode(rawBody.slice(0, 80)) : "";
+          ct = /^--/.test(preview.trimStart()) ? ct : "application/javascript";
+        }
+        if (!ct) ct = "application/json";
+        const cfRes = await fetch(`https://api.cloudflare.com/client/v4${cfPath}${url.search}`, { method:m, headers:{ Authorization:auth, "Content-Type":ct }, body:rawBody });
         return new Response(await cfRes.text(), { status:cfRes.status, headers:{ ...CORS_HEADERS, "Content-Type":cfRes.headers.get("Content-Type")||"application/json" } });
       } catch (e) { return jsonWithCors({ success:false, error:e.message }, 502); }
     }

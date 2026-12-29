@@ -5,7 +5,7 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
-  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292354';
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612300006';
   const SPEC_ALLOWED_NIK = '20210005';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
   let __clickCombo = 0, __lastComboTs = 0, __activeSyncTasks = 0, __logoSparkTimer = null;
@@ -24,12 +24,12 @@
   function spawnPortalElectricSparks(x, y, intensity = 'click', combo = 1) {
     if (document.hidden) return; ensurePortalSparkCanvas();
     const isC = intensity === 'click', lvl = isC ? Math.max(1, Math.min(combo, 8)) : 1;
-    const branches = isC ? (6 + (lvl - 1) * 3) : 4, maxL = isC ? (30 + (lvl - 1) * 24) : 20, minL = isC ? (12 + (lvl - 1) * 10) : 8;
-    const segs = isC ? (4 + Math.min(lvl - 1, 3)) : 3, jitMax = isC ? (8 + (lvl - 1) * 4) : 6, blur = isC ? (7 + (lvl - 1) * 3) : 7, dotR = isC ? (1.3 + (lvl - 1) * 0.45) : 1.3;
+    const branches = isC ? (6 + (lvl - 1) * 3) : 4, maxL = isC ? (32 + (lvl - 1) * 26) : 20, minL = isC ? (12 + (lvl - 1) * 10) : 8;
+    const segs = isC ? (4 + Math.min(lvl - 1, 3)) : 3, jitMax = isC ? (8 + (lvl - 1) * 4) : 6, blur = isC ? (4 + Math.min(lvl - 1, 2)) : 4, dotR = isC ? 1.05 : 1.0;
     for (let i = 0; i < branches; i++) {
       const ang = Math.random() * Math.PI * 2, len = minL + Math.random() * (maxL - minL), pts = [{ x, y }];
       for (let s = 1; s <= segs; s++) { const t = s / segs, jit = (Math.random() - 0.5) * jitMax, p = ang + Math.PI / 2; pts.push({ x: x + Math.cos(ang) * len * t + Math.cos(p) * jit, y: y + Math.sin(ang) * len * t + Math.sin(p) * jit }); }
-      portalSparks.push({ points: pts, life: 1, decay: isC ? Math.max(0.045, 0.08 - (lvl - 1) * 0.005) : 0.10, width: isC ? (0.9 + (lvl - 1) * 0.32 + Math.random() * 0.7) : (0.7 + Math.random() * 0.5), blur, dotR, color: Math.random() > 0.35 ? '#38bdf8' : '#e0f2fe' });
+      portalSparks.push({ points: pts, life: 1, decay: isC ? Math.max(0.042, 0.075 - (lvl - 1) * 0.004) : 0.10, width: isC ? (0.6 + Math.random() * 0.45) : (0.55 + Math.random() * 0.35), blur, dotR, color: Math.random() > 0.35 ? '#38bdf8' : '#e0f2fe' });
     }
     if (!portalSparkRafId) portalSparkRafId = requestAnimationFrame(renderPortalSparks);
   }
@@ -39,16 +39,16 @@
     if (document.hidden) { portalSparks = []; return (portalSparkRafId = null); }
     for (let i = portalSparks.length - 1; i >= 0; i--) {
       const sp = portalSparks[i]; sp.life -= sp.decay; if (sp.life <= 0) { portalSparks.splice(i, 1); continue; }
-      portalSparkCtx.save(); portalSparkCtx.globalAlpha = Math.max(0, sp.life); portalSparkCtx.strokeStyle = sp.color; portalSparkCtx.lineWidth = sp.width; portalSparkCtx.lineCap = 'round'; portalSparkCtx.lineJoin = 'round'; portalSparkCtx.shadowColor = '#38bdf8'; portalSparkCtx.shadowBlur = sp.blur || 7;
+      portalSparkCtx.save(); portalSparkCtx.globalAlpha = Math.max(0, sp.life); portalSparkCtx.strokeStyle = sp.color; portalSparkCtx.lineWidth = sp.width; portalSparkCtx.lineCap = 'round'; portalSparkCtx.lineJoin = 'round'; portalSparkCtx.shadowColor = '#38bdf8'; portalSparkCtx.shadowBlur = sp.blur || 4;
       portalSparkCtx.beginPath(); sp.points.forEach((pt, idx) => idx === 0 ? portalSparkCtx.moveTo(pt.x, pt.y) : portalSparkCtx.lineTo(pt.x, pt.y)); portalSparkCtx.stroke();
-      portalSparkCtx.fillStyle = '#fff'; portalSparkCtx.beginPath(); portalSparkCtx.arc(sp.points[0].x, sp.points[0].y, (sp.dotR || 1.3) * sp.life, 0, Math.PI * 2); portalSparkCtx.fill(); portalSparkCtx.restore();
+      portalSparkCtx.fillStyle = '#fff'; portalSparkCtx.beginPath(); portalSparkCtx.arc(sp.points[0].x, sp.points[0].y, (sp.dotR || 1.0) * sp.life, 0, Math.PI * 2); portalSparkCtx.fill(); portalSparkCtx.restore();
     }
     portalSparkRafId = portalSparks.length ? requestAnimationFrame(renderPortalSparks) : null;
   }
   window.playPortalWakeupSound = (force = false, x = null, y = null, intensity = 'click') => {
-    const now = Date.now(); if (!force && now - (window.__QMAPS_LAST_WAKEUP_TS__ || 0) < 35) return; window.__QMAPS_LAST_WAKEUP_TS__ = now;
+    const now = Date.now(); if (!force && now - (window.__QMAPS_LAST_WAKEUP_TS__ || 0) < 30) return; window.__QMAPS_LAST_WAKEUP_TS__ = now;
     let combo = 1, vol = 0.08;
-    if (intensity === 'click') { __clickCombo = (now - __lastComboTs < 550) ? (__clickCombo + 1) : 1; __lastComboTs = now; combo = __clickCombo; vol = Math.min(1, 0.18 + (combo - 1) * 0.16); }
+    if (intensity === 'click') { __clickCombo = (now - __lastComboTs < 600) ? (__clickCombo + 1) : 1; __lastComboTs = now; combo = __clickCombo; vol = Math.min(1, 0.16 + (combo - 1) * 0.12); }
     try { const sfx = initPortalHoloAudio().cloneNode(); sfx.volume = vol; sfx.play?.().catch(() => {}); } catch (_) {}
     if (x === null || y === null) { const a = document.activeElement; if (a && a !== document.body && a.getBoundingClientRect) { const r = a.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; } else { x = window.innerWidth / 2; y = window.innerHeight / 2; } }
     spawnPortalElectricSparks(x, y, intensity, combo);
@@ -57,7 +57,7 @@
 
   const bindGlobalMenuClickSound = () => {
     if (window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__) return; window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__ = true;
-    document.addEventListener('pointerdown', e => { const el = e.target?.closest?.('button,a,[role="button"],.gnis-tree-node,.gnis-tree-group-bar,.gnis-vertical-strip,[data-sidebar-leaf],[data-tab],[onclick]'); if (el && !el.disabled && el.closest('#appShell,#orgEditModal,#specNodeConfigModal,#srsvModal')) window.playPortalWakeupSound(false, e.clientX, e.clientY, 'click'); }, true);
+    document.addEventListener('pointerdown', e => window.playPortalWakeupSound(false, e.clientX, e.clientY, 'click'), true);
   };
   const bindTabVisibilityGuard = () => { if (!window.__QMAPS_VISIBILITY_GUARD_BOUND__) { window.__QMAPS_VISIBILITY_GUARD_BOUND__ = true; document.addEventListener('visibilitychange', () => { if (document.hidden) { window.stopOrgTeamAutoplay?.(false, false); window.QmapsFaceFX?.stopHeartbeatAudio?.(); } }); } };
   const releaseStuckBootOverlay = () => {
@@ -449,11 +449,11 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612291605${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=202612291605${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=202612291605${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=202612291605${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
   window.openUserInformationView = makeLoader('js/user-information.js', 'mountUserInformationView', () => setActiveTopRibbon('profile'));
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView', () => setActiveTopRibbon('database'));
@@ -466,8 +466,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView', () => setActiveTopRibbon('salesreport'));
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView', () => setActiveTopRibbon(null));
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView', () => setActiveTopRibbon(null));
-  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291605${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291605${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;

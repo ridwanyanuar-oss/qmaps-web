@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: ORG CHART VIEW (REALISTIC IRIDESCENT GLASS BUBBLES + BLOOP)
+// QMAPS MODULE: ORG CHART VIEW (GLASS BUBBLE CARDS + BILLIARD + BLOOP)
 // File: qmaps/js/org-chart-view.js
 // =========================================================================
 (function () {
@@ -18,29 +18,109 @@
 
   const BILLIARD_CSS = `
     @keyframes qorgCueBreak{
-      0%{opacity:0;transform:translate3d(-340px,-155px,0) scale(.56) rotate(-32deg);border-radius:9999px;box-shadow:0 0 0 2px rgba(255,255,255,.72),0 0 28px rgba(56,189,248,.7),inset 6px 6px 18px rgba(192,132,252,.55),inset -6px -6px 18px rgba(52,211,153,.45)}
-      24%{opacity:1;transform:translate3d(-110px,24px,0) scale(.9,1.06) rotate(-8deg);border-radius:9999px}
-      40%{transform:translate3d(0,86px,0) scale(1.12,.86) rotate(5deg);box-shadow:0 0 0 3px rgba(255,255,255,.9),0 0 38px rgba(250,204,21,.75),0 0 22px rgba(56,189,248,.75)}
+      0%{opacity:0;transform:translate3d(-340px,-155px,0) scale(.56) rotate(-32deg)}
+      24%{opacity:1;transform:translate3d(-110px,24px,0) scale(.9,1.06) rotate(-8deg)}
+      40%{transform:translate3d(0,86px,0) scale(1.12,.86) rotate(5deg)}
       58%{transform:translate3d(0,-16px,0) scale(.95,1.07) rotate(-2deg)}
       76%{transform:translate3d(0,5px,0) scale(1.02,.98) rotate(1deg)}
       100%{opacity:1;transform:translate3d(0,0,0) scale(1) rotate(0deg)}
     }
     @keyframes qorgBallScatter{
-      0%,36%{opacity:.12;transform:translate3d(0,-38px,0) scale(.32);border-radius:9999px;filter:brightness(1.38)}
-      46%{opacity:1;transform:translate3d(var(--bx,0px),var(--by,0px),0) scale(.93) rotate(var(--br,0deg));box-shadow:0 0 0 1.5px rgba(255,255,255,.7),0 0 24px rgba(56,189,248,.58),inset 5px 5px 14px rgba(192,132,252,.42),inset -5px -5px 14px rgba(52,211,153,.35)}
+      0%,36%{opacity:.12;transform:translate3d(0,-38px,0) scale(.32);filter:brightness(1.32)}
+      46%{opacity:1;transform:translate3d(var(--bx,0px),var(--by,0px),0) scale(.93) rotate(var(--br,0deg))}
       72%{transform:translate3d(calc(var(--bx,0px)*-0.14),calc(var(--by,0px)*-0.14),0) scale(1.04) rotate(calc(var(--br,0deg)*-0.15))}
       88%{transform:translate3d(calc(var(--bx,0px)*0.04),calc(var(--by,0px)*0.04),0) scale(.99) rotate(0deg)}
       100%{opacity:1;transform:translate3d(0,0,0) scale(1) rotate(0deg);filter:none}
     }
     @keyframes qorgStemReveal{0%,60%{opacity:0;transform:scaleY(0)}100%{opacity:1;transform:scaleY(1)}}
     @keyframes qorgBarReveal{0%,64%{opacity:0;transform:scaleX(0)}100%{opacity:1;transform:scaleX(1)}}
-    @keyframes qorgSheenFade{0%,20%{opacity:.95}70%{opacity:.4}100%{opacity:0}}
     #qorgBubbleCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
     .qorg-cue-ball{position:relative;z-index:20;animation:qorgCueBreak 1.18s cubic-bezier(.22,1,.36,1) both;will-change:transform,opacity}
     .qorg-billiard-ball{position:relative;animation:qorgBallScatter 1.38s cubic-bezier(.22,1,.36,1) var(--bd,0ms) both;will-change:transform,opacity}
     .qorg-stem-anim{transform-origin:top center;animation:qorgStemReveal 1.25s ease-out both}
     .qorg-bar-anim{transform-origin:center center;animation:qorgBarReveal 1.25s ease-out both}
-    .qorg-cue-ball::after,.qorg-billiard-ball::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at 22% 18%,rgba(255,255,255,.72) 0 8%,transparent 28%),conic-gradient(from 40deg,rgba(56,189,248,.22),rgba(192,132,252,.22),rgba(52,211,153,.2),rgba(250,204,21,.18),rgba(56,189,248,.22));opacity:0;animation:qorgSheenFade 1.45s ease-out both}
+
+    /* === GLASS BUBBLE CARDS (LIGHT MODE) === */
+    #qorgGlassShellRoot .qorg-crystal-card,
+    #qorgGlassShellRoot .qorg-member-row-item{
+      position:relative!important;overflow:hidden!important;border-radius:9999px!important;
+      backdrop-filter:blur(12px) saturate(135%);-webkit-backdrop-filter:blur(12px) saturate(135%);
+      background:
+        radial-gradient(circle at 22% 16%,rgba(255,255,255,.88) 0%,rgba(255,255,255,.28) 28%,transparent 52%),
+        radial-gradient(circle at 82% 86%,rgba(52,211,153,.26) 0%,rgba(192,132,252,.18) 38%,transparent 64%),
+        linear-gradient(135deg,rgba(255,255,255,.52) 0%,rgba(224,242,254,.28) 48%,rgba(243,232,255,.32) 100%)!important;
+      border:1.5px solid rgba(255,255,255,.9)!important;
+      box-shadow:
+        0 10px 26px rgba(15,23,42,.14),
+        inset 0 2px 8px rgba(255,255,255,.92),
+        inset -6px -8px 16px rgba(56,189,248,.30),
+        inset 6px 8px 16px rgba(192,132,252,.22),
+        inset 0 -3px 10px rgba(52,211,153,.26),
+        0 0 0 1px rgba(56,189,248,.28)!important;
+      transition:transform .2s ease,box-shadow .2s ease!important;
+    }
+    #qorgGlassShellRoot .qorg-crystal-card::before,
+    #qorgGlassShellRoot .qorg-member-row-item::before{
+      content:'';position:absolute;top:5px;left:16px;right:26%;height:32%;border-radius:9999px;pointer-events:none;
+      background:linear-gradient(180deg,rgba(255,255,255,.82) 0%,rgba(255,255,255,0) 100%);opacity:.85;
+    }
+    #qorgGlassShellRoot .qorg-crystal-card::after,
+    #qorgGlassShellRoot .qorg-member-row-item::after{
+      content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+      background:
+        radial-gradient(circle at 14% 28%,rgba(255,255,255,.95) 0 3px,transparent 6px),
+        radial-gradient(circle at 90% 72%,rgba(253,224,71,.55) 0 18px,transparent 48%),
+        conic-gradient(from 210deg,transparent 0 12%,rgba(56,189,248,.16) 22%,rgba(192,132,252,.16) 36%,rgba(52,211,153,.14) 48%,transparent 62%);
+    }
+    #qorgGlassShellRoot .qorg-crystal-card:hover,
+    #qorgGlassShellRoot .qorg-member-row-item:hover{
+      transform:translateY(-3px) scale(1.03)!important;
+      box-shadow:
+        0 14px 30px rgba(2,132,199,.26),
+        inset 0 2px 10px rgba(255,255,255,.98),
+        inset -6px -8px 18px rgba(56,189,248,.42),
+        inset 6px 8px 18px rgba(192,132,252,.34),
+        0 0 0 2px rgba(56,189,248,.65)!important;
+    }
+    #qorgGlassShellRoot .qorg-crystal-card.is-hero-manager,
+    #qorgGlassShellRoot .qorg-crystal-card.is-hero-leader{
+      padding-left:18px!important;padding-right:26px!important;
+      box-shadow:
+        0 14px 34px rgba(2,132,199,.24),
+        inset 0 3px 12px rgba(255,255,255,.96),
+        inset -8px -10px 22px rgba(56,189,248,.38),
+        inset 8px 10px 22px rgba(192,132,252,.28),
+        inset 0 -4px 14px rgba(250,204,21,.30),
+        0 0 0 2px rgba(250,204,21,.68)!important;
+    }
+    #qorgGlassShellRoot .qorg-member-row-item{padding:4px 10px!important}
+    #qorgGlassShellRoot .qorg-glass-grid-box,
+    #qorgGlassShellRoot .qorg-full-members-box{
+      background:rgba(255,255,255,.16)!important;border:1px solid rgba(255,255,255,.42)!important;
+      backdrop-filter:blur(4px);box-shadow:inset 0 1px 10px rgba(255,255,255,.3)!important;
+    }
+
+    /* === GLASS BUBBLE CARDS (DARK MODE) === */
+    #qorgGlassShellRoot[data-qorg-theme="dark"] .qorg-crystal-card,
+    #qorgGlassShellRoot[data-qorg-theme="dark"] .qorg-member-row-item{
+      background:
+        radial-gradient(circle at 22% 16%,rgba(255,255,255,.30) 0%,rgba(56,189,248,.12) 32%,transparent 58%),
+        radial-gradient(circle at 82% 86%,rgba(52,211,153,.24) 0%,rgba(192,132,252,.24) 40%,transparent 68%),
+        linear-gradient(135deg,rgba(15,23,42,.58) 0%,rgba(30,58,138,.32) 50%,rgba(15,23,42,.62) 100%)!important;
+      border:1.5px solid rgba(186,230,253,.52)!important;
+      box-shadow:
+        0 10px 26px rgba(2,6,23,.52),
+        inset 0 2px 10px rgba(255,255,255,.28),
+        inset -6px -8px 18px rgba(56,189,248,.34),
+        inset 6px 8px 18px rgba(192,132,252,.28),
+        inset 0 -3px 12px rgba(52,211,153,.26),
+        0 0 0 1px rgba(56,189,248,.3)!important;
+    }
+    #qorgGlassShellRoot[data-qorg-theme="dark"] .qorg-glass-grid-box,
+    #qorgGlassShellRoot[data-qorg-theme="dark"] .qorg-full-members-box{
+      background:rgba(15,23,42,.22)!important;border:1px solid rgba(125,211,252,.24)!important;
+      box-shadow:inset 0 1px 10px rgba(56,189,248,.1)!important;
+    }
   `;
 
   function injectBilliardStyles() {
@@ -55,53 +135,35 @@
     ctx.save(); ctx.translate(x, y); ctx.scale(wobX, wobY); ctx.globalAlpha = alpha;
     if (blur > 0) ctx.filter = `blur(${blur}px)`;
 
-    // 1. Transparan dalam bola + Fresnel rim pelangi (cyan/violet/emerald/gold)
     const body = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.08, 0, 0, r);
-    body.addColorStop(0, 'rgba(255,255,255,0.03)');
-    body.addColorStop(0.62, 'rgba(56,189,248,0.05)');
-    body.addColorStop(0.84, 'rgba(192,132,252,0.18)');
-    body.addColorStop(0.93, 'rgba(52,211,153,0.28)');
-    body.addColorStop(0.98, 'rgba(250,204,21,0.34)');
-    body.addColorStop(1, 'rgba(255,255,255,0.68)');
+    body.addColorStop(0, 'rgba(255,255,255,0.03)'); body.addColorStop(0.62, 'rgba(56,189,248,0.05)');
+    body.addColorStop(0.84, 'rgba(192,132,252,0.18)'); body.addColorStop(0.93, 'rgba(52,211,153,0.28)');
+    body.addColorStop(0.98, 'rgba(250,204,21,0.34)'); body.addColorStop(1, 'rgba(255,255,255,0.68)');
     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill();
 
-    // 2. Garis tipis iridescent berputar halus
-    const rim = ctx.createLinearGradient(-r, -r, r, r);
-    const sh = (Math.sin(t * 0.7 + phase) + 1) * 0.5;
-    rim.addColorStop(0, `rgba(125,211,252,${0.72 + sh * 0.2})`);
-    rim.addColorStop(0.32, 'rgba(244,114,182,0.68)');
-    rim.addColorStop(0.66, 'rgba(52,211,153,0.72)');
-    rim.addColorStop(1, 'rgba(253,224,71,0.78)');
+    const rim = ctx.createLinearGradient(-r, -r, r, r), sh = (Math.sin(t * 0.7 + phase) + 1) * 0.5;
+    rim.addColorStop(0, `rgba(125,211,252,${0.72 + sh * 0.2})`); rim.addColorStop(0.32, 'rgba(244,114,182,0.68)');
+    rim.addColorStop(0.66, 'rgba(52,211,153,0.72)'); rim.addColorStop(1, 'rgba(253,224,71,0.78)');
     ctx.lineWidth = Math.max(0.8, r * 0.045); ctx.strokeStyle = rim; ctx.stroke();
 
-    // 3. Pantulan jendela melengkung kiri atas & kanan bawah (ala referensi 1 & 2)
     ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2); ctx.clip();
     const arcGlow = ctx.createLinearGradient(0, -r, 0, r * 0.1);
-    arcGlow.addColorStop(0, 'rgba(255,255,255,0.36)');
-    arcGlow.addColorStop(0.5, 'rgba(56,189,248,0.18)');
-    arcGlow.addColorStop(1, 'rgba(192,132,252,0)');
+    arcGlow.addColorStop(0, 'rgba(255,255,255,0.36)'); arcGlow.addColorStop(0.5, 'rgba(56,189,248,0.18)'); arcGlow.addColorStop(1, 'rgba(192,132,252,0)');
     ctx.beginPath(); ctx.ellipse(0, -r * 0.36, r * 0.78, r * 0.42, -0.1, Math.PI, Math.PI * 2); ctx.fillStyle = arcGlow; ctx.fill();
-
     ctx.rotate(-0.42);
-    ctx.fillStyle = 'rgba(255,255,255,0.76)';
-    ctx.beginPath(); ctx.ellipse(-r * 0.46, -r * 0.22, r * 0.22, r * 0.1, -0.15, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(167,243,208,0.52)';
-    ctx.beginPath(); ctx.ellipse(r * 0.56, r * 0.18, r * 0.15, r * 0.26, 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.76)'; ctx.beginPath(); ctx.ellipse(-r * 0.46, -r * 0.22, r * 0.22, r * 0.1, -0.15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(167,243,208,0.52)'; ctx.beginPath(); ctx.ellipse(r * 0.56, r * 0.18, r * 0.15, r * 0.26, 0.25, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // 4. Twin specular glint putih tajam
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.beginPath(); ctx.arc(-r * 0.34, -r * 0.4, Math.max(1.2, r * 0.1), 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(224,242,254,0.8)';
-    ctx.beginPath(); ctx.arc(r * 0.38, r * 0.42, Math.max(0.9, r * 0.058), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.beginPath(); ctx.arc(-r * 0.34, -r * 0.4, Math.max(1.2, r * 0.1), 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(224,242,254,0.8)'; ctx.beginPath(); ctx.arc(r * 0.38, r * 0.42, Math.max(0.9, r * 0.058), 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
   function spawnBreakBurst(w, h) {
     const cx = w * 0.5, cy = h * 0.24;
     for (let i = 0; i < 16; i++) {
-      const ang = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35;
-      const spd = 2.4 + Math.random() * 4.2;
+      const ang = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.35, spd = 2.4 + Math.random() * 4.2;
       bblSparks.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 0.8, r: 6 + Math.random() * 18, phase: Math.random() * 6.28, blur: 0, alpha: 0.92, life: 1 });
     }
   }
@@ -130,8 +192,6 @@
       const w = cv.clientWidth || 1, h = cv.clientHeight || 1;
       if (Math.abs(cv.width - w * Math.min(2, window.devicePixelRatio || 1)) > 20) resize();
       bblT += 0.016; ctx.clearRect(0, 0, w, h);
-
-      // Update & pantulan antar gelembung
       for (let i = 0; i < bblList.length; i++) {
         const b = bblList[i];
         b.x += b.vx + Math.sin(bblT * 0.9 + b.phase) * 0.25; b.y += b.vy;
@@ -148,7 +208,6 @@
         }
         drawGlassBubble(ctx, b, bblT);
       }
-      // Partikel gelembung ledakan billiard break
       for (let i = bblSparks.length - 1; i >= 0; i--) {
         const p = bblSparks[i];
         p.x += p.vx; p.y += p.vy; p.vx *= 0.965; p.vy *= 0.965; p.vy -= 0.04; p.life -= 0.016;
@@ -286,10 +345,10 @@
 
   function avatarHtml(photoUrl, name, size, ring = '#0284C7') {
     if (/^https?:\/\//i.test(photoUrl || '')) {
-      return `<div style="width:${size}px;height:${size}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFF,${ring});flex-shrink:0;"><img src="${photoUrl}" loading="lazy" referrerpolicy="no-referrer" alt="${name}" style="width:100%;height:100%;border-radius:9999px;object-fit:cover;background:#1E293B;"/></div>`;
+      return `<div style="position:relative;z-index:2;width:${size}px;height:${size}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFF,${ring});flex-shrink:0;box-shadow:0 2px 8px rgba(15,23,42,.18);"><img src="${photoUrl}" loading="lazy" referrerpolicy="no-referrer" alt="${name}" style="width:100%;height:100%;border-radius:9999px;object-fit:cover;background:#1E293B;"/></div>`;
     }
     const init = String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
-    return `<div style="width:${size}px;height:${size}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFF,${ring});flex-shrink:0;"><div style="width:100%;height:100%;border-radius:9999px;background:linear-gradient(135deg,#F8FAFC,#E0F2FE);color:#1E3A5F;font-size:${Math.max(9, Math.round(size * 0.35))}px;font-weight:900;display:flex;align-items:center;justify-content:center;">${init}</div></div>`;
+    return `<div style="position:relative;z-index:2;width:${size}px;height:${size}px;border-radius:9999px;padding:2px;background:linear-gradient(135deg,#FFF,${ring});flex-shrink:0;box-shadow:0 2px 8px rgba(15,23,42,.16);"><div style="width:100%;height:100%;border-radius:9999px;background:linear-gradient(135deg,rgba(255,255,255,.92),rgba(224,242,254,.82));color:#1E3A5F;font-size:${Math.max(9, Math.round(size * 0.35))}px;font-weight:900;display:flex;align-items:center;justify-content:center;">${init}</div></div>`;
   }
 
   function buildSummaryBar(users) {
@@ -351,18 +410,18 @@
         const escL = l.nik.replace(/'/g, "\\'"), mems = l.children || [];
         const rows = mems.map((x, mi) => {
           const info = resolveMeta(x);
-          return `<div onclick="event.stopPropagation(); openOrgUserReadOnly('${x.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-member-row-item qorg-billiard-ball" style="cursor:pointer;${ballStyle(ci, tot, mi + 1)}">${avatarHtml(x.profileUrl, info.name, 25)}<div style="min-width:0;flex:1;text-align:left;"><div class="qorg-txt-primary" style="font-size:10px;font-weight:900;line-height:1.15;word-break:break-word;">${info.name}</div><div class="qorg-txt-accent" style="font-size:8.8px;font-weight:800;">${shortPos(x.position)}${x.region && !x.region.includes(' ') ? ' • ' + x.region : ''}</div></div></div>`;
+          return `<div onclick="event.stopPropagation(); openOrgUserReadOnly('${x.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-member-row-item qorg-billiard-ball" style="cursor:pointer;${ballStyle(ci, tot, mi + 1)}">${avatarHtml(x.profileUrl, info.name, 25)}<div style="position:relative;z-index:2;min-width:0;flex:1;text-align:left;"><div class="qorg-txt-primary" style="font-size:10px;font-weight:900;line-height:1.15;word-break:break-word;">${info.name}</div><div class="qorg-txt-accent" style="font-size:8.8px;font-weight:800;">${shortPos(x.position)}${x.region && !x.region.includes(' ') ? ' • ' + x.region : ''}</div></div></div>`;
         }).join('');
-        return `<div class="qorg-full-branch-col"><div onclick="openOrgUserReadOnly('${escL}')" title="Lihat User Information" class="qorg-crystal-card qorg-billiard-ball" style="width:100%;padding:7px 9px;cursor:pointer;${ballStyle(ci, tot, 0)}">${avatarHtml(l.profileUrl, l.name, 38, '#1E3A8A')}<div style="min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:8.8px;font-weight:800;">${shortPos(l.position)}</span><div class="qorg-txt-primary" style="font-size:12px;font-weight:900;margin-top:2px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:9px;font-weight:700;">📍 ${(l.wh || l.amo || '-').replace(/_WH$/i, '')} (${mems.length})</div></div></div>${mems.length ? `<div class="qorg-glass-stem-v qorg-stem-anim" style="height:10px;"></div><div class="qorg-full-members-box qorg-billiard-ball" style="${ballStyle(ci, tot, 1)}">${rows}</div>` : ''}</div>`;
+        return `<div class="qorg-full-branch-col"><div onclick="openOrgUserReadOnly('${escL}')" title="Lihat User Information" class="qorg-crystal-card qorg-billiard-ball" style="width:100%;padding:7px 12px;cursor:pointer;${ballStyle(ci, tot, 0)}">${avatarHtml(l.profileUrl, l.name, 38, '#1E3A8A')}<div style="position:relative;z-index:2;min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:8.8px;font-weight:800;">${shortPos(l.position)}</span><div class="qorg-txt-primary" style="font-size:12px;font-weight:900;margin-top:2px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:9px;font-weight:700;">📍 ${(l.wh || l.amo || '-').replace(/_WH$/i, '')} (${mems.length})</div></div></div>${mems.length ? `<div class="qorg-glass-stem-v qorg-stem-anim" style="height:10px;"></div><div class="qorg-full-members-box qorg-billiard-ball" style="${ballStyle(ci, tot, 1)}">${rows}</div>` : ''}</div>`;
       }).join('');
-      return `<div id="qorgSlideScaler" class="qorg-slide-scaler"><div onclick="openOrgUserReadOnly('${escM}')" title="Lihat User Information" class="qorg-crystal-card is-hero-manager qorg-cue-ball" style="cursor:pointer;">${avatarHtml(m.profileUrl, m.name, 60, '#F59E0B')}<div><div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:10.5px;font-weight:900;">👑 ${m.position}</div><div class="qorg-txt-primary" style="font-size:18px;font-weight:900;margin-top:2px;">${m.name}</div><div class="qorg-txt-accent" style="font-size:11px;font-weight:800;">📍 ${(m.wh || m.amo || 'AMO BANJARMASIN').replace(/_WH$/i, '')} • ${tot} Leader & Seluruh Tim</div></div></div><div class="qorg-glass-stem-v qorg-stem-anim" style="height:12px;"></div><div class="qorg-bar-anim" style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(56,189,248,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div><div class="qorg-full-tree-cols">${cols}</div></div>`;
+      return `<div id="qorgSlideScaler" class="qorg-slide-scaler"><div onclick="openOrgUserReadOnly('${escM}')" title="Lihat User Information" class="qorg-crystal-card is-hero-manager qorg-cue-ball" style="cursor:pointer;">${avatarHtml(m.profileUrl, m.name, 60, '#F59E0B')}<div style="position:relative;z-index:2;"><div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:10.5px;font-weight:900;">👑 ${m.position}</div><div class="qorg-txt-primary" style="font-size:18px;font-weight:900;margin-top:2px;">${m.name}</div><div class="qorg-txt-accent" style="font-size:11px;font-weight:800;">📍 ${(m.wh || m.amo || 'AMO BANJARMASIN').replace(/_WH$/i, '')} • ${tot} Leader & Seluruh Tim</div></div></div><div class="qorg-glass-stem-v qorg-stem-anim" style="height:12px;"></div><div class="qorg-bar-anim" style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(56,189,248,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div><div class="qorg-full-tree-cols">${cols}</div></div>`;
     }
     const l = slide.leader, mems = slide.members || [], tot = mems.length;
     const cards = !tot ? `<div class="qorg-txt-secondary" style="padding:28px 60px;font-size:15px;font-weight:800;">Belum ada anggota tim di bawah ${l.name}.</div>` : mems.map((x, mi) => {
       const info = resolveMeta(x);
-      return `<div onclick="openOrgUserReadOnly('${x.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-crystal-card qorg-billiard-ball" style="flex:1;min-width:0;padding:11px 14px;cursor:pointer;${ballStyle(mi, tot, Math.floor(mi / 4))}">${avatarHtml(x.profileUrl, info.name, 52)}<div style="min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:10px;font-weight:800;">${shortPos(x.position)}</span><div class="qorg-txt-primary" style="font-size:14.5px;font-weight:900;margin-top:3px;">${info.name}</div><div class="qorg-txt-secondary" style="font-size:11.5px;font-weight:700;">${info.sub}</div></div></div>`;
+      return `<div onclick="openOrgUserReadOnly('${x.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-crystal-card qorg-billiard-ball" style="flex:1;min-width:0;padding:11px 18px 11px 13px;cursor:pointer;${ballStyle(mi, tot, Math.floor(mi / 4))}">${avatarHtml(x.profileUrl, info.name, 52)}<div style="position:relative;z-index:2;min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:10px;font-weight:800;">${shortPos(x.position)}</span><div class="qorg-txt-primary" style="font-size:14.5px;font-weight:900;margin-top:3px;">${info.name}</div><div class="qorg-txt-secondary" style="font-size:11.5px;font-weight:700;">${info.sub}</div></div></div>`;
     }).join('');
-    return `<div id="qorgSlideScaler" class="qorg-slide-scaler"><div onclick="openOrgUserReadOnly('${l.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-crystal-card is-hero-leader qorg-cue-ball" style="cursor:pointer;">${avatarHtml(l.profileUrl, l.name, 74)}<div style="text-align:left;"><div style="display:flex;align-items:center;gap:8px;"><span style="padding:2.5px 12px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFF;font-size:11px;font-weight:900;">${shortPos(l.position)}</span><span class="qorg-txt-accent" style="font-size:11px;font-weight:800;">Direct Report to ${slide.manager.name}</span></div><div class="qorg-txt-primary" style="font-size:20px;font-weight:900;margin-top:3px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:12.5px;font-weight:800;">📍 Warehouse ${(l.wh || l.amo || 'BANJARMASIN').replace(/_WH$/i, '')} • 👥 ${tot} Anggota Tim</div></div></div><div class="qorg-glass-stem-v qorg-stem-anim"></div><div class="qorg-glass-grid-box qorg-bar-anim"><div style="display:grid;grid-template-columns:repeat(${Math.min(4, Math.max(2, Math.ceil(tot / 2)))}, minmax(275px, 1fr));gap:12px;">${cards}</div></div></div>`;
+    return `<div id="qorgSlideScaler" class="qorg-slide-scaler"><div onclick="openOrgUserReadOnly('${l.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-crystal-card is-hero-leader qorg-cue-ball" style="cursor:pointer;">${avatarHtml(l.profileUrl, l.name, 74)}<div style="position:relative;z-index:2;text-align:left;"><div style="display:flex;align-items:center;gap:8px;"><span style="padding:2.5px 12px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFF;font-size:11px;font-weight:900;">${shortPos(l.position)}</span><span class="qorg-txt-accent" style="font-size:11px;font-weight:800;">Direct Report to ${slide.manager.name}</span></div><div class="qorg-txt-primary" style="font-size:20px;font-weight:900;margin-top:3px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:12.5px;font-weight:800;">📍 Warehouse ${(l.wh || l.amo || 'BANJARMASIN').replace(/_WH$/i, '')} • 👥 ${tot} Anggota Tim</div></div></div><div class="qorg-glass-stem-v qorg-stem-anim"></div><div class="qorg-glass-grid-box qorg-bar-anim"><div style="display:grid;grid-template-columns:repeat(${Math.min(4, Math.max(2, Math.ceil(tot / 2)))}, minmax(275px, 1fr));gap:14px;">${cards}</div></div></div>`;
   }
 
   window.fitCurrentSlideToFrame = function () {

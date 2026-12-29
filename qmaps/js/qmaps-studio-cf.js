@@ -1,15 +1,14 @@
 // =========================================================================
-// QMAPS MASTER STUDIO — CLOUDFLARE (D1 + R2 + FORMULA + CACHE + WORKER SYNC GH/CF)
+// QMAPS MASTER STUDIO — CLOUDFLARE (D1 + R2 + FORMULA + CACHE)
 // File: qmaps/js/qmaps-studio-cf.js
 // =========================================================================
 (function () {
   window.__QMS_CF_READY__ = true;
   const Q = window.QMS || (window.QMS = {});
   const CF_CFG_KEY = 'qmaps_studio_cf_cfg_v1', FORMULA_KEY = 'qmaps_d1_sql_formulas_v2', R2_BUCKET = 'qmaps-sales-archive';
-  let cfCfg = Q.loadJson(CF_CFG_KEY, { accountId: '', zoneId: '', dbId: '', token: '', proxyUrl: '', workerName: 'qmaps-portal', workerUrl: 'https://qmaps-portal.ridwan-yanuar.workers.dev/' });
+  let cfCfg = Q.loadJson(CF_CFG_KEY, { accountId: '', zoneId: '', dbId: '', token: '', proxyUrl: '' });
   let cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;", cfResult = null, cfStatusMsg = 'Masukkan kredensial Cloudflare di tab CF Config.', cfLoading = false, cfTableCounts = {}, cfTableSizes = {};
   let activeFormulaGroup = 'ALL', editingFormulaId = null;
-  let wkCode = '// Klik "Load GitHub" atau "Load CF" untuk membuka worker.js\n', wkOrigCode = wkCode, wkLoading = false, wkStatus = 'Siap', wkRightTab = 'preview', wkLogs = [], wkPreviewUrl = cfCfg.workerUrl || 'https://qmaps-portal.ridwan-yanuar.workers.dev/';
   let r2Files = [], r2CutoffYm = '', r2Loading = false, r2Search = '', r2Status = 'Klik Refresh untuk memuat isi bucket qmaps-sales-archive.', r2Path = 'archives/sales_detail/', r2Initialized = false;
 
   const CF_SOURCES = { customers: 'Cloudflare D1 • /api/customers & /api/sync/customers', program_detail: 'Cloudflare D1 • /api/program_detail & /api/sync/program_detail', product_detail: 'Cloudflare D1 • /api/product_detail', sales_detail: 'Cloudflare D1 • /api/sales-detail (bulan berjalan)', sales_l3m_summary: 'Cloudflare D1 • /api/sales_detail/l3m_summary (from R2)', org_users: 'Cloudflare D1 • /api/org-structure & /api/login', org_settings: 'Cloudflare D1 • /api/org-structure/permissions', studio_config: 'Cloudflare D1 • /api/studio-config', _cf_KV: 'Cloudflare Internal / KV Metadata' };
@@ -40,8 +39,6 @@
   const getAllFormulas = () => [...loadCustomFormulas(), ...DEFAULT_FORMULAS];
   const fmtBytes = (b) => b == null || isNaN(+b) ? '—' : (typeof Q.formatBytes === 'function' ? Q.formatBytes(+b) : (+b < 1024 ? `${+b} B` : (+b < 1048576 ? `${(+b / 1024).toFixed(1)} KB` : `${(+b / 1048576).toFixed(2)} MB`)));
   const cfApiUrl = (p) => { const base = (cfCfg.proxyUrl || '').trim(); return base ? `${base.replace(/\/+$/, '')}${p}` : `https://api.cloudflare.com/client/v4${p}`; };
-  const renderWkLogs = () => wkLogs.length ? wkLogs.map(l => `<div class="px-2 py-0.5 border-b border-slate-100 font-mono text-[10.5px] ${l.type === 'err' ? 'text-rose-600' : l.type === 'ok' ? 'text-emerald-700' : 'text-slate-600'}"><span class="text-slate-400 mr-2">${l.time}</span>${Q.esc(l.msg)}</div>`).join('') : '<div class="text-slate-400 text-[10.5px] p-2">Belum ada log.</div>';
-  const addWkLog = (msg, type = 'info') => { wkLogs.unshift({ time: new Date().toLocaleTimeString('id-ID', { hour12: false }), msg, type }); if (wkLogs.length > 50) wkLogs.pop(); const b = document.getElementById('wkConsoleBody'); if (b) b.innerHTML = renderWkLogs(); };
 
   async function cfFetch(apiPath, method = 'GET', bodyObj = null, rawHeaders = null) {
     const headers = rawHeaders || { 'Content-Type': 'application/json' };
@@ -222,113 +219,15 @@
       </div><pre class="p-2 bg-[#0F172A] text-emerald-300 font-mono text-[10.5px] rounded overflow-x-auto whitespace-pre-wrap">${esc(f.sql)}</pre></div>`).join('') : '<div class="py-8 text-center text-slate-400">Tidak ada formula yang cocok.</div>';
   }
 
-  // WORKER.JS (LOAD GH/CF + DEPLOY SYNC GH & CF)
-  async function wkLoadFromGithub() {
-    const gh = Q.loadJson('qmaps_studio_gh_cfg_v1', {}); if (!gh.owner || !gh.repo) return Q.notify('Isi Owner & Repo di GitHub Config dulu.', 'warning');
-    wkLoading = true; wkStatus = 'Memuat worker.js dari GitHub...'; Q.renderContent();
-    try {
-      const headers = { Accept: 'application/vnd.github+json', ...(gh.token ? { Authorization: `Bearer ${gh.token.trim()}` } : {}) };
-      let loaded = null, usedPath = '';
-      for (const p of ['qmaps/worker.js', 'worker.js']) {
-        const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(gh.owner)}/${encodeURIComponent(gh.repo)}/contents/${p}?ref=${encodeURIComponent(gh.branch || 'main')}`, { headers, cache: 'no-store' });
-        if (res.ok) { loaded = await res.json(); usedPath = p; break; }
-      }
-      if (!loaded) throw new Error('File worker.js tidak ditemukan di repo.');
-      wkCode = loaded.encoding === 'base64' ? Q.base64ToUtf8(loaded.content) : (loaded.content || ''); wkOrigCode = wkCode;
-      wkStatus = `✓ Loaded: ${usedPath}`; addWkLog(`Loaded ${usedPath} (${fmtBytes(loaded.size || wkCode.length)}) dari GitHub`, 'ok');
-    } catch (e) { wkStatus = `✕ Gagal: ${e.message}`; addWkLog(`Error load GitHub: ${e.message}`, 'err'); Q.notify(e.message, 'error'); }
-    finally { wkLoading = false; Q.renderContent(); }
-  }
-
-  async function wkLoadFromCf() {
-    if (!cfCfg.accountId || !cfCfg.workerName) { Q.notify('Isi Account ID & Worker Name di tab CF Config.', 'warning'); Q.setSubTab('settings'); return Q.renderAll(); }
-    wkLoading = true; wkStatus = 'Memuat dari Cloudflare API...'; Q.renderContent();
-    try {
-      const res = await fetch(cfApiUrl(`/accounts/${encodeURIComponent(cfCfg.accountId)}/workers/scripts/${encodeURIComponent(cfCfg.workerName)}`), { headers: cfCfg.token ? { Authorization: `Bearer ${cfCfg.token.trim()}` } : {}, cache: 'no-store' });
-      const text = await res.text(); if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`);
-      wkCode = wkOrigCode = text; wkStatus = `✓ Loaded from CF (${cfCfg.workerName})`; addWkLog(`Loaded worker "${cfCfg.workerName}" (${fmtBytes(text.length)}) dari Cloudflare`, 'ok');
-    } catch (e) { wkStatus = `✕ Gagal: ${e.message}`; addWkLog(`Error load CF: ${e.message}`, 'err'); Q.notify(e.message, 'error'); }
-    finally { wkLoading = false; Q.renderContent(); }
-  }
-
-  async function wkDeployToCf(code) {
-    if (!cfCfg.accountId || !cfCfg.workerName || !cfCfg.token) throw new Error('Account ID, Worker Name, atau API Token CF belum diisi di CF Config.');
-    const isMod = /\bexport\s+default\b/.test(code), headers = { Authorization: `Bearer ${cfCfg.token.trim()}` };
-    let body = code;
-    if (isMod) { const fd = new FormData(); fd.append('metadata', new Blob([JSON.stringify({ main_module: 'worker.js', compatibility_date: '2024-01-01' })], { type: 'application/json' })); fd.append('worker.js', new Blob([code], { type: 'application/javascript+module' }), 'worker.js'); body = fd; }
-    else headers['Content-Type'] = 'application/javascript';
-    const res = await fetch(cfApiUrl(`/accounts/${encodeURIComponent(cfCfg.accountId)}/workers/scripts/${encodeURIComponent(cfCfg.workerName)}`), { method: 'PUT', headers, body });
-    const raw = await res.text(); let json = {}; try { json = raw ? JSON.parse(raw) : {}; } catch (_) {}
-    if (!res.ok || json.success === false) throw new Error(json.errors?.[0]?.message || json.error || `HTTP ${res.status}: ${raw.slice(0, 120)}`);
-    return { isMod };
-  }
-
-  async function wkDeployBoth() {
-    const ta = document.getElementById('wkCodeTextarea'); if (ta) wkCode = ta.value;
-    if (!wkCode.trim()) return Q.notify('Kode worker.js masih kosong.', 'warning');
-    wkLoading = true; wkStatus = 'Deploying ke GitHub & Cloudflare...'; Q.renderContent();
-    const ghTarget = 'qmaps/worker.js';
-    const [ghRes, cfRes] = await Promise.allSettled([
-      (async () => { if (typeof window.__qmsGhPutRawFile !== 'function') throw new Error('Modul GitHub belum siap.'); await window.__qmsGhPutRawFile(ghTarget, wkCode, `Update ${ghTarget} via Master Studio (Sync GH + CF)`); })(),
-      wkDeployToCf(wkCode)
-    ]);
-    const ghOk = ghRes.status === 'fulfilled', cfOk = cfRes.status === 'fulfilled';
-    if (ghOk) { addWkLog(`GitHub OK → ${ghTarget} berhasil di-commit`, 'ok'); window.__qmsStartGhActionPolling?.(); } else addWkLog(`GitHub GAGAL → ${ghRes.reason?.message || ghRes.reason}`, 'err');
-    if (cfOk) addWkLog(`Cloudflare OK → "${cfCfg.workerName}" updated (${cfRes.value.isMod ? 'ES Module' : 'Service Worker'})`, 'ok'); else addWkLog(`Cloudflare GAGAL → ${cfRes.reason?.message || cfRes.reason}`, 'err');
-    if (ghOk && cfOk) { wkOrigCode = wkCode; wkStatus = '✓ Sinkron: GitHub & CF Updated'; Q.notify('worker.js berhasil di-deploy ke GitHub & Cloudflare!', 'success'); }
-    else if (ghOk || cfOk) { wkStatus = `⚠ Parsial (GH: ${ghOk ? 'OK' : 'ERR'} | CF: ${cfOk ? 'OK' : 'ERR'})`; Q.notify('Sebagian gagal. Cek panel Console.', 'warning'); }
-    else { wkStatus = '✕ Gagal deploy ke GitHub & CF'; Q.notify('Deploy gagal ke keduanya. Cek Console.', 'error'); }
-    wkLoading = false; Q.renderContent();
-  }
-
-  function renderWorkerEditorPanel(el) {
-    const esc = Q.esc, lines = Math.max(1, String(wkCode || '').split('\n').length), lnHtml = Array.from({ length: lines }, (_, i) => i + 1).join('<br>');
-    el.innerHTML = `<div class="flex flex-col border border-[#d0d7de] rounded-md overflow-hidden bg-white" style="height: calc(100vh - 146px); min-height: 440px;">
-      <div class="px-3 py-1.5 bg-[#f6f8fa] border-b border-[#d0d7de] flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[10.5px] font-bold font-mono">JS</span>
-          <span class="font-semibold text-[12px] text-[#1f2328] truncate">${esc(cfCfg.workerName || 'qmaps-portal')} / worker.js${wkCode !== wkOrigCode ? ' <span class="text-amber-500">●</span>' : ''}</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 font-semibold hidden md:inline">Sync: GH + CF</span>
-          <span class="text-[10.5px] font-mono text-[#656d76] hidden sm:inline">(${esc(wkStatus)})</span>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button type="button" onclick="window.__wkLoadGh()" class="px-2 py-1 rounded border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[11px] font-semibold cursor-pointer">Load GitHub</button>
-          <button type="button" onclick="window.__wkLoadCf()" class="px-2 py-1 rounded border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[11px] font-semibold cursor-pointer">Load CF</button>
-          <button type="button" onclick="window.__wkVisit()" class="px-2 py-1 rounded border border-[#d0d7de] bg-white hover:bg-[#eaeef2] text-[#0969da] text-[11px] font-semibold cursor-pointer">Visit ↗</button>
-          <button type="button" onclick="window.__wkDeploy()" ${wkLoading ? 'disabled' : ''} class="px-3 py-1 rounded bg-[#0051c3] hover:bg-[#003e96] disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer">${wkLoading ? 'Deploying...' : 'Deploy (GH + CF)'}</button>
-        </div>
-      </div>
-      <div class="flex-1 flex flex-row min-h-0 overflow-hidden">
-        <div class="flex-1 flex flex-col min-w-0 min-h-0 border-r border-[#d0d7de]">
-          <div class="px-2.5 py-1 bg-white border-b border-[#eaeef2] flex items-center justify-between text-[10.5px] text-[#656d76] font-mono shrink-0"><span>worker.js (Template tunggal: GitHub &amp; Cloudflare)</span><span id="wkLineCountLbl">Ln ${lines} • ${fmtBytes(wkCode.length)}</span></div>
-          <div class="flex-1 flex min-h-0 overflow-hidden bg-white">
-            <div id="wkLineNums" class="w-11 shrink-0 py-2 pr-2.5 pl-1 bg-[#f6f8fa] border-r border-[#eaeef2] text-right font-mono text-[11px] leading-[18px] text-[#656d76] select-none overflow-hidden">${lnHtml}</div>
-            <textarea id="wkCodeTextarea" oninput="window.__wkEditBuf(this.value)" onscroll="const ln=document.getElementById('wkLineNums'); if(ln) ln.scrollTop=this.scrollTop;" spellcheck="false" wrap="off" class="flex-1 w-full p-2 bg-white text-[#1f2328] font-mono text-[11px] leading-[18px] focus:outline-none resize-none overflow-auto">${esc(wkCode)}</textarea>
-          </div>
-        </div>
-        <div class="flex flex-col min-h-0 bg-white shrink-0" style="width: 38%;">
-          <div class="px-2 py-1 bg-[#f6f8fa] border-b border-[#d0d7de] flex items-center gap-1 shrink-0">
-            <button type="button" onclick="window.__wkSetRightTab('preview')" class="px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${wkRightTab === 'preview' ? 'bg-white border border-[#d0d7de] text-[#1f2328]' : 'text-[#656d76]'}">Preview</button>
-            <button type="button" onclick="window.__wkSetRightTab('logs')" class="px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer ${wkRightTab === 'logs' ? 'bg-white border border-[#d0d7de] text-[#1f2328]' : 'text-[#656d76]'}">HTTP / Console</button>
-          </div>
-          ${wkRightTab === 'preview' ? `<div class="p-1.5 border-b border-[#eaeef2] flex items-center gap-1 shrink-0 bg-white"><input id="wkPreviewUrlInp" type="text" value="${esc(wkPreviewUrl)}" onchange="window.__wkSetPreviewUrl(this.value)" class="flex-1 px-2 py-0.5 rounded border border-[#d0d7de] text-[10.5px] font-mono focus:outline-none focus:border-[#0969da]" /><button type="button" onclick="window.__wkReloadPreview()" title="Reload Preview" class="px-2 py-0.5 rounded bg-[#0051c3] text-white text-[10.5px] font-bold cursor-pointer">⟳</button></div><iframe id="wkPreviewFrame" src="${esc(wkPreviewUrl)}" class="flex-1 w-full border-0 bg-white" title="Worker Preview"></iframe>` : `<div class="flex-1 overflow-auto p-2 text-[11px] text-[#656d76]">Setiap klik <b>Deploy (GH + CF)</b> akan memperbarui GitHub &amp; Cloudflare Worker sekaligus.</div>`}
-          <div class="h-28 border-t border-[#d0d7de] flex flex-col shrink-0 bg-white"><div class="px-2 py-1 bg-[#f6f8fa] border-b border-[#eaeef2] flex items-center justify-between text-[10px] font-bold text-[#656d76]"><span>CONSOLE</span><button type="button" onclick="window.__wkClearLogs()" class="hover:text-[#1f2328] cursor-pointer">Clear</button></div><div id="wkConsoleBody" class="flex-1 overflow-auto">${renderWkLogs()}</div></div>
-        </div>
-      </div>
-    </div>`;
-  }
-
   // MAIN RENDERER CLOUDFLARE
   Q.renderCloudflarePanel = function (el, subTab) {
     const esc = Q.esc;
-    if (subTab === 'worker') return renderWorkerEditorPanel(el);
     if (subTab === 'r2') { if (!r2Initialized && !r2Loading) r2LoadArchives(); return renderR2Panel(el); }
     if (subTab === 'settings') {
       el.innerHTML = `<div class="max-w-xl space-y-3 text-[12px]">
         <h3 class="text-sm font-bold text-slate-800">Cloudflare API Configuration</h3>
         <div class="grid grid-cols-2 gap-3"><div><label class="block font-semibold mb-1">Account ID</label><input id="cfAccInp" type="text" value="${esc(cfCfg.accountId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div><label class="block font-semibold mb-1">Zone ID</label><input id="cfZoneInp" type="text" value="${esc(cfCfg.zoneId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div></div>
         <div class="grid grid-cols-2 gap-3"><div><label class="block font-semibold mb-1">D1 Database ID</label><input id="cfDbInp" type="text" value="${esc(cfCfg.dbId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div><label class="block font-semibold mb-1">API Token</label><input id="cfTokInp" type="password" value="${esc(cfCfg.token)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div></div>
-        <div class="grid grid-cols-2 gap-3"><div><label class="block font-semibold mb-1">Worker Script Name</label><input id="cfWkNameInp" type="text" value="${esc(cfCfg.workerName || 'qmaps-portal')}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div><label class="block font-semibold mb-1">Worker Preview URL</label><input id="cfWkUrlInp" type="text" value="${esc(cfCfg.workerUrl || 'https://qmaps-portal.ridwan-yanuar.workers.dev/')}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div></div>
         <div><label class="block font-semibold mb-1">Optional CORS Proxy Base URL</label><input id="cfProxyInp" type="text" value="${esc(cfCfg.proxyUrl)}" placeholder="mis. https://ktng.asia/api/cf-proxy" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
         <div class="flex gap-2 pt-2"><button type="button" onclick="window.__cfSaveCfg()" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">Save CF Config</button><button type="button" onclick="window.__cfClearCfg()" class="px-4 py-2 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold cursor-pointer">Clear Token</button></div>
       </div>`; return;
@@ -371,10 +270,10 @@
   // GLOBAL HANDLERS
   window.__cfSyncSql = (v) => { cfSql = v; };
   window.__cfSaveCfg = () => {
-    cfCfg = { accountId: (document.getElementById('cfAccInp')?.value || '').trim(), zoneId: (document.getElementById('cfZoneInp')?.value || '').trim(), dbId: (document.getElementById('cfDbInp')?.value || '').trim(), token: (document.getElementById('cfTokInp')?.value || '').trim(), workerName: (document.getElementById('cfWkNameInp')?.value || 'qmaps-portal').trim(), workerUrl: (document.getElementById('cfWkUrlInp')?.value || '').trim(), proxyUrl: (document.getElementById('cfProxyInp')?.value || '').trim() };
-    wkPreviewUrl = cfCfg.workerUrl || wkPreviewUrl; Q.saveJson(CF_CFG_KEY, cfCfg); Q.notify('Cloudflare config disimpan.'); Q.setSubTab('d1'); Q.renderSubTabs(); Q.renderContent();
+    cfCfg = { accountId: (document.getElementById('cfAccInp')?.value || '').trim(), zoneId: (document.getElementById('cfZoneInp')?.value || '').trim(), dbId: (document.getElementById('cfDbInp')?.value || '').trim(), token: (document.getElementById('cfTokInp')?.value || '').trim(), proxyUrl: (document.getElementById('cfProxyInp')?.value || '').trim() };
+    Q.saveJson(CF_CFG_KEY, cfCfg); Q.notify('Cloudflare config disimpan.'); Q.setSubTab('d1'); Q.renderSubTabs(); Q.renderContent();
   };
-  window.__cfClearCfg = () => { cfCfg = { accountId: '', zoneId: '', dbId: '', token: '', workerName: 'qmaps-portal', workerUrl: '', proxyUrl: '' }; Q.saveJson(CF_CFG_KEY, cfCfg); Q.renderContent(); Q.notify('Token Cloudflare dihapus.', 'info'); };
+  window.__cfClearCfg = () => { cfCfg = { accountId: '', zoneId: '', dbId: '', token: '', proxyUrl: '' }; Q.saveJson(CF_CFG_KEY, cfCfg); Q.renderContent(); Q.notify('Token Cloudflare dihapus.', 'info'); };
   window.__cfListTables = () => { cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;"; const ta = document.getElementById('cfSqlTextarea'); if (ta) ta.value = cfSql; cfRunD1Query(); };
   window.__cfOpenTable = (n) => { if (!n) return; cfSql = `SELECT * FROM "${String(n).replace(/"/g, '""')}" LIMIT 50;`; const ta = document.getElementById('cfSqlTextarea'); if (ta) ta.value = cfSql; cfRunD1Query(); };
   window.__cfRunSql = cfRunD1Query; window.__cfPurgeCache = cfPurgeCache;
@@ -410,11 +309,4 @@
     r.onload = () => { try { const imp = JSON.parse(String(r.result || '[]')); if (!Array.isArray(imp)) throw new Error('Format JSON harus array.'); const v = imp.filter(x => x?.title && x?.sql).map(x => ({ id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, group: String(x.group || 'Kustom').trim(), title: String(x.title).trim(), sql: String(x.sql).trim(), isCustom: true })); saveCustomFormulas([...v, ...loadCustomFormulas()]); renderFormulaList(); Q.notify(`Berhasil impor ${v.length} formula.`, 'success'); } catch (err) { Q.notify('Gagal import JSON: ' + err.message, 'error'); } finally { e.target.value = ''; } };
     r.readAsText(file);
   };
-  window.__wkLoadGh = wkLoadFromGithub; window.__wkLoadCf = wkLoadFromCf; window.__wkDeploy = wkDeployBoth;
-  window.__wkVisit = () => window.open(wkPreviewUrl || cfCfg.workerUrl, '_blank', 'noopener,noreferrer');
-  window.__wkSetRightTab = (t) => { wkRightTab = t; Q.renderContent(); };
-  window.__wkSetPreviewUrl = (u) => { wkPreviewUrl = String(u || '').trim(); };
-  window.__wkReloadPreview = () => { const f = document.getElementById('wkPreviewFrame'); if (f) { f.src = wkPreviewUrl; addWkLog(`GET ${wkPreviewUrl}`); } };
-  window.__wkClearLogs = () => { wkLogs = []; const b = document.getElementById('wkConsoleBody'); if (b) b.innerHTML = renderWkLogs(); };
-  window.__wkEditBuf = (v) => { wkCode = v; const c = Math.max(1, String(v || '').split('\n').length), ln = document.getElementById('wkLineNums'), lbl = document.getElementById('wkLineCountLbl'); if (ln) ln.innerHTML = Array.from({ length: c }, (_, i) => i + 1).join('<br>'); if (lbl) lbl.textContent = `Ln ${c} • ${fmtBytes(v.length)}`; };
 })();

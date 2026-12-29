@@ -1,11 +1,11 @@
 // =========================================================================
-// QMAPS MODULE: USER INFORMATION (DARK SAPPHIRE CV + BENTO + DARK MAP)
+// QMAPS MODULE: USER INFORMATION (DARK SAPPHIRE CV + BENTO + IN-MAP ROUTE)
 // File: qmaps/js/user-information.js
 // =========================================================================
 (function () {
   window.__QMAPS_USER_INFO_LOADED__ = true;
-  let profLeafletMap = null, profLeafletMarker = null, lastCoord = [-3.410452, 114.672451];
-  let viewingUser = null, isReadOnlyView = false, avatarReqId = 0, mountTimer = null;
+  let profLeafletMap = null, profLeafletMarker = null, profOriginMarker = null, profRouteLayer = null;
+  let lastCoord = [-3.410452, 114.672451], viewingUser = null, isReadOnlyView = false, avatarReqId = 0, mountTimer = null;
   const BC_TEXT = '[RMUM20104A] System Manager > User Information.';
   const API_BASE = 'https://ktng.asia/api/users';
 
@@ -117,7 +117,6 @@
               <button id="logoutBtn" type="button" class="ui-btn-o">Sign-Out</button>
             </div>
           </div>
-
           <div class="ui-cv-access">
             <div class="ui-cv-div" style="margin:6px 0 2px">QUICK ACCESS</div>
             <div class="ui-cv-contact-item">
@@ -133,7 +132,6 @@
               </div>
             </div>
           </div>
-
           <div class="ui-arch-box">
             <div class="ui-cube-wrap"><img src="assets/ry-cube.png" alt="RY Cube" class="ui-cube-logo" onerror="this.src='ry-cube.png'" /></div>
             <div class="ui-cv-note">Enterprise Q-Maps Architecture</div>
@@ -192,6 +190,42 @@
     const m = String(s || '').trim().match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
     return m ? [parseFloat(m[1]), parseFloat(m[2]), m[1], m[2]] : null;
   };
+  const clearRouteLayers = () => {
+    if (profRouteLayer && profLeafletMap) { profLeafletMap.removeLayer(profRouteLayer); profRouteLayer = null; }
+    if (profOriginMarker && profLeafletMap) { profLeafletMap.removeLayer(profOriginMarker); profOriginMarker = null; }
+  };
+
+  async function drawInMapRoute(origin, dest) {
+    if (!profLeafletMap || !origin || !dest) return;
+    clearRouteLayers();
+    const badge = document.getElementById('profLocationCoordBadge');
+    const me = getLoggedUser();
+    profOriginMarker = L.circleMarker([origin[0], origin[1]], {
+      radius: 7, color: '#ffffff', weight: 2, fillColor: '#0284c7', fillOpacity: 1
+    }).addTo(profLeafletMap).bindTooltip(`Anda (${me?.name || 'Origin'})`, { direction: 'top', offset: [0, -6] });
+
+    if (badge) badge.textContent = 'Menghitung rute...';
+    let latlngs = [[origin[0], origin[1]], [dest[0], dest[1]]], dashed = true, info = '';
+    try {
+      const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${origin[1]},${origin[0]};${dest[1]},${dest[0]}?overview=full&geometries=geojson`);
+      const data = await res.json();
+      const rt = data?.routes?.[0];
+      if (rt?.geometry?.coordinates?.length) {
+        latlngs = rt.geometry.coordinates.map(c => [c[1], c[0]]);
+        dashed = false;
+        const km = (rt.distance / 1000).toFixed(1), min = Math.max(1, Math.round(rt.duration / 60));
+        info = `${km} km • ${min} mnt`;
+      }
+    } catch (_) {}
+
+    profRouteLayer = L.polyline(latlngs, {
+      color: '#38bdf8', weight: dashed ? 3 : 4, opacity: 0.92,
+      dashArray: dashed ? '6, 6' : null, lineJoin: 'round', lineCap: 'round'
+    }).addTo(profLeafletMap);
+    profLeafletMap.fitBounds(profRouteLayer.getBounds(), { padding: [24, 24] });
+    if (badge) badge.textContent = info || 'Garis lurus';
+    window.showToast?.(info ? `Rute ditampilkan: ${info}` : 'Menampilkan garis arah ke lokasi target.', info ? 'success' : 'info');
+  }
 
   function renderEmailView(rawEmail, readOnly = false) {
     const email = String(rawEmail || '').trim();
@@ -247,7 +281,7 @@
     if (actBtn) {
       actBtn.innerHTML = readOnly ? DIR_SVG : HERE_SVG;
       actBtn.classList.toggle('is-dir', readOnly);
-      actBtn.title = readOnly ? `Direct To ${u?.name || 'lokasi user'}` : 'Fokus ke Lokasi Saya';
+      actBtn.title = readOnly ? `Tampilkan rute ke ${u?.name || 'lokasi user'}` : 'Fokus ke Lokasi Saya';
     }
   }
 
@@ -329,6 +363,7 @@
     const parsed = parseLatLng(latLngStr || activeU?.loginLocation || (!isReadOnlyView ? (localStorage.getItem('qmaps_last_gps') || '-3.410452, 114.672451') : ''));
     const badge = document.getElementById('profLocationCoordBadge');
     const box = document.getElementById('profLocalLeafletMap');
+    clearRouteLayers();
     if (!parsed) {
       lastCoord = null;
       if (badge) badge.textContent = 'Belum ada GPS';
@@ -371,11 +406,8 @@
         if (!lastCoord) return window.showToast?.('Lokasi GPS user ini belum tersedia.', 'warning');
         const me = getLoggedUser();
         const origin = parseLatLng(window.state?.lat != null && window.state?.lng != null ? `${window.state.lat},${window.state.lng}` : (me?.loginLocation || localStorage.getItem('qmaps_last_gps')));
-        const dest = `${lastCoord[0]},${lastCoord[1]}`;
-        const url = origin
-          ? `https://www.google.com/maps/dir/?api=1&origin=${origin[0]},${origin[1]}&destination=${dest}&travelmode=driving`
-          : `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`;
-        window.open(url, '_blank', 'noopener');
+        if (!origin) return window.showToast?.('Lokasi GPS Anda belum terkunci.', 'warning');
+        drawInMapRoute(origin, lastCoord);
         return;
       }
       window.startLiveGpsTracking?.(true);

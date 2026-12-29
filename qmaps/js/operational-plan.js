@@ -292,7 +292,8 @@
         fetch(`${TARGETS_API_URL}?_t=${Date.now()}`, { cache:'no-store' }).catch(() => null)
       ]);
       if (!custResp.ok) throw new Error(`HTTP ${custResp.status}`);
-      allCustRows = Array.isArray((await custResp.json())?.rows) ? allCustRows : [];
+      const custJson = await custResp.json();
+      allCustRows = Array.isArray(custJson?.rows) ? custJson.rows : [];
       if (orgResp?.ok) indexOrgUsers((await orgResp.json().catch(() => ({})))?.users || []);
       if (tgtResp?.ok) { const tj = await tgtResp.json().catch(() => ({})); if (tj?.targets && typeof tj.targets === 'object') { targetMap = { ...targetMap, ...tj.targets }; saveTargets(); } }
       buildSummary(); renderTable();

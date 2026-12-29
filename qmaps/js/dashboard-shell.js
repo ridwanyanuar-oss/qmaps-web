@@ -65,19 +65,39 @@
     __activeSyncTasks = Math.max(0, __activeSyncTasks + delta);
     const icon = document.getElementById('syncIcon'), badge = document.getElementById('syncTaskBadge'), btn = document.getElementById('syncBtn'), busy = __activeSyncTasks > 0;
     if (icon) icon.classList.toggle('animate-spin', busy);
-    if (btn) { btn.classList.toggle('ring-1', busy); btn.classList.toggle('ring-amber-400', busy); }
+    if (btn) { btn.classList.toggle('ring-1', busy); btn.classList.toggle('ring-amber-300', busy); }
     if (badge) { badge.textContent = __activeSyncTasks > 99 ? '99+' : String(__activeSyncTasks); badge.classList.toggle('hidden', !busy); badge.classList.toggle('flex', busy); }
   }
   window.__qmapsSyncTaskDelta = updateSyncTaskIndicator;
 
-  async function executeHardRefresh() {
+  // IN-PLACE REFRESH (TANPA RELOAD FRAME / HALAMAN)
+  async function executeInPlaceSync() {
     updateSyncTaskIndicator(1);
-    if (typeof window.hardReloadApp === 'function') { try { window.hardReloadApp(); return; } catch (_) {} }
-    try { if ('caches' in window) await Promise.all((await caches.keys()).map(k => caches.delete(k))); if ('serviceWorker' in navigator) await Promise.all((await navigator.serviceWorker.getRegistrations()).map(r => r.unregister())); } catch (_) {}
-    const u = new URL(window.location.href); u.searchParams.set('_hr', Date.now()); window.location.replace(u.toString());
+    try {
+      if ('caches' in window) { try { await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch (_) {} }
+      const isVis = id => { const el = document.getElementById(id); return el && !el.classList.contains('hidden'); };
+      const tasks = [];
+      if (isVis('tab-depstock') && typeof window.runDepStockInquiry === 'function') tasks.push(window.runDepStockInquiry());
+      else if (isVis('tab-product-mnt') && typeof window.loadProductMntData === 'function') tasks.push(window.loadProductMntData());
+      else if (isVis('tab-org-table') && typeof window.runOrgTableInquiry === 'function') tasks.push(window.runOrgTableInquiry(true));
+      else if (isVis('tab-org-chart') && typeof window.loadAndRenderOrgChart === 'function') tasks.push(window.loadAndRenderOrgChart());
+      else if (isVis('tab-profile')) { window.loadAndRenderOrgChart?.(); window.updateProfileLocationMap?.(); }
+      else if (isVis('tab-utama')) {
+        window.startLiveGpsTracking?.(true);
+        const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) || window.gojekMap;
+        if (mapRef) { mapRef.invalidateSize(); window.renderOutletsOnMap?.(false); window.renderSrPointsOnMap?.(); }
+      }
+      if (typeof window.manualSyncAll === 'function') tasks.push(Promise.resolve(window.manualSyncAll()));
+      await Promise.allSettled(tasks);
+      window.showToast?.('Data berhasil disinkronisasi langsung!', 'success');
+    } catch (err) {
+      window.showToast?.('Sinkronisasi gagal: ' + (err?.message || err), 'warning');
+    } finally {
+      setTimeout(() => updateSyncTaskIndicator(-1), 250);
+    }
   }
 
-  // SAP CLASSIC THEME + FULLSCREEN RESPONSIVE (HP/TAB/PC) + GRADIENT BLUE FOOTER
+  // SAP CLASSIC THEME + ELEGANT GRADIENT TOPBAR + UNIFORM ARROW ICONS
   const SAP_STYLE_CSS = `
     html,body{margin:0;padding:0;overflow:hidden;width:100%;height:100%;}
     @keyframes ryCubeElectric{0%,100%{filter:drop-shadow(0 0 2px #38bdf8) drop-shadow(0 0 5px #0284c7);}22%{filter:drop-shadow(0 0 4px #e0f2fe) drop-shadow(0 0 9px #38bdf8) brightness(1.18);}48%{filter:drop-shadow(0 0 2px #0ea5e9) drop-shadow(0 0 4px #0369a1);}70%{filter:drop-shadow(0 0 5px #bae6fd) drop-shadow(0 0 11px #0ea5e9) brightness(1.22);}}
@@ -86,11 +106,15 @@
     #appShell .ry-cube-electric-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;cursor:pointer;}
     #appShell .ry-cube-electric-wrap::before{content:"";position:absolute;inset:0;border-radius:9999px;border:1.5px dashed rgba(56,189,248,.9);box-shadow:0 0 8px rgba(56,189,248,.7),inset 0 0 6px rgba(14,165,233,.45);animation:ryArcSpin 2.8s linear infinite;}
     #appShell .ry-cube-electric-img{position:relative;z-index:1;height:22px;width:22px;object-fit:contain;animation:ryCubeElectric 1.6s ease-in-out infinite;}
-    #appShell .sap-topbar{background:linear-gradient(180deg,#f9fbfe 0%,#e9eff7 55%,#d8e1ed 100%)!important;border-bottom:1px solid #aebccf;color:#1c3557!important;box-shadow:inset 0 1px 0 #fff;padding-top:max(4px,env(safe-area-inset-top));}
+    #appShell .sap-topbar{background:linear-gradient(90deg,#0c2244 0%,#153c73 48%,#235799 100%)!important;border-bottom:1px solid #3f6fa8;color:#f1f6fd!important;box-shadow:inset 0 -1px 0 rgba(255,255,255,.12),0 1px 3px rgba(9,22,46,.22);padding-top:max(4px,env(safe-area-inset-top));}
+    #appShell .sap-sync-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.5)!important;color:#ffffff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);border-radius:3px;transition:all .15s;}
+    #appShell .sap-sync-btn:hover{background:linear-gradient(180deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.18) 100%)!important;border-color:#93c5fd!important;}
     #appShell .sap-ribbon{background:linear-gradient(180deg,#f3f6fb 0%,#e1e9f4 52%,#ced9e8 100%)!important;border-bottom:1px solid #9eb1c8;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(15,23,42,.08);}
     #appShell .sap-tile-btn{background:linear-gradient(180deg,#ffffff 0%,#edf2f8 65%,#dbe4f0 100%)!important;border:1px solid #a9b9cd!important;color:#1e3a5f!important;box-shadow:inset 0 1px 0 #fff,0 1px 1px rgba(15,23,42,.06);border-radius:3px;transition:all .15s;}
     #appShell .sap-tile-btn:hover{background:linear-gradient(180deg,#fff9e6 0%,#ffeeb8 100%)!important;border-color:#c99a2e!important;color:#1a2d47!important;}
     #appShell .sap-tile-btn.is-active,#appShell .sap-brand-pill{background:linear-gradient(180deg,#2d64ab 0%,#1d4b8a 55%,#123568 100%)!important;border:1px solid #0e2a54!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);}
+    #appShell .sap-tile-btn .sap-arrow{color:#1d4b8a;}
+    #appShell .sap-tile-btn.is-active .sap-arrow{color:#bae6fd;}
     #appShell .sap-strip{background:linear-gradient(180deg,#2a5c9e 0%,#173d74 52%,#0f2952 100%);border-right:1px solid #0c2244;}
     #appShell .sap-strip .gnis-vertical-strip{color:#dbeafe;border:1px solid transparent;border-radius:2px;}
     #appShell .sap-strip .gnis-vertical-strip:hover{background:rgba(255,255,255,.14);color:#fff;}
@@ -126,35 +150,35 @@
     }, 1700);
   };
 
+  const ARROW_ICON = `<svg class="sap-arrow w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" fill="currentColor"><path d="M2 1.2L8.4 5 2 8.8V1.2z"/></svg>`;
   const QMAPS_LOGO_HTML = `<div id="ryCubeLogoWrap" class="ry-cube-electric-wrap select-none" title="Q-MAPS Portal" onmouseenter="window.playPortalWakeupSound?.(true,null,null,'idle')"><img src="${QMAPS_LOGO_PNG}" alt="RY Cube" class="ry-cube-electric-img" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');" /><span class="hidden text-[10px] font-black text-[#0f2d59]">RY</span></div>`;
 
   const DASHBOARD_HTML = `
   <div id="appShell" class="sap-shell hidden flex flex-col">
-    <!-- 1. SAP Top System Header -->
+    <!-- 1. SAP Top System Header (Gradient Blue Elegan, Tanpa Text Online) -->
     <div class="sap-topbar relative px-2.5 sm:px-3 py-1 flex items-center justify-between text-[10.5px] z-[1300] shrink-0">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="relative flex h-2 w-2 shrink-0" title="Status Online User"><span id="appOnlinePing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-70"></span><span id="appOnlineCircle" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span></span>
-        <span class="leading-none text-[#1c3557] truncate">Welcome, <strong id="headerUserName" class="text-[#0e2f5c] uppercase">-</strong></span>
+        <span class="relative flex h-2 w-2 shrink-0" title="Status Online User"><span id="appOnlinePing" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span id="appOnlineCircle" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_6px_#34d399]"></span></span>
+        <span class="leading-none text-sky-100 truncate">Welcome, <strong id="headerUserName" class="text-amber-300 uppercase tracking-wide">-</strong></span>
         <span id="headerUserBadge" class="hidden">-</span>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <span id="headerLastOnline" class="hidden sm:inline text-[9.5px] text-[#35537a] font-medium">online: -</span>
-        <button id="syncBtn" type="button" title="Hard Refresh (Ctrl+Shift+R)" class="sap-btn relative px-2 py-0.5 rounded-xs font-bold text-[10px] flex items-center gap-1 cursor-pointer overflow-visible">
-          <span class="relative inline-flex items-center justify-center"><svg id="syncIcon" class="w-3.5 h-3.5 text-[#1d4b8a] transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg><span id="syncTaskBadge" class="hidden absolute -top-2 -left-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-500 text-white text-[8.5px] font-black leading-none items-center justify-center shadow ring-1 ring-white tabular-nums pointer-events-none">0</span></span>
+        <button id="syncBtn" type="button" title="Refresh Data Langsung (In-Place)" class="sap-sync-btn relative px-2.5 py-0.5 font-bold text-[10px] flex items-center gap-1.5 cursor-pointer overflow-visible">
+          <span class="relative inline-flex items-center justify-center"><svg id="syncIcon" class="w-3.5 h-3.5 text-sky-100 transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg><span id="syncTaskBadge" class="hidden absolute -top-2 -left-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-500 text-white text-[8.5px] font-black leading-none items-center justify-center shadow ring-1 ring-white tabular-nums pointer-events-none">0</span></span>
           <span class="hidden sm:inline">Sync</span>
         </button>
       </div>
     </div>
 
-    <!-- 2. SAP Module Icon Ribbon -->
+    <!-- 2. SAP Module Ribbon (Ikon Panah Seragam) -->
     <header class="sap-ribbon px-2 sm:px-2.5 py-1 z-40 shrink-0">
       <div class="flex items-center justify-between gap-2 overflow-x-auto">
         <div class="flex items-center gap-1.5 shrink-0">
           <span class="sap-brand-pill px-2.5 py-1 rounded-xs text-[10.5px] sm:text-[11px] font-extrabold tracking-wide flex items-center gap-1"><span>▣</span><span>Sales-Portal</span></span>
-          <button type="button" data-tab="utama" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer"><span>🗺️</span><span>Live Map MNT.</span></button>
-          <button type="button" onclick="openCustomerDatabase()" class="sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer"><span>👥</span><span>Customer Data MNT.</span></button>
-          <button type="button" onclick="openSalesmanSalesDetailView()" class="sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer"><span>📊</span><span>Report MNT.</span></button>
-          <button type="button" data-tab="profile" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer"><span>⚙️</span><span>Environment</span></button>
+          <button type="button" data-tab="utama" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer">${ARROW_ICON}<span>Live Map MNT.</span></button>
+          <button type="button" onclick="openCustomerDatabase()" class="sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer">${ARROW_ICON}<span>Customer Data MNT.</span></button>
+          <button type="button" onclick="openSalesmanSalesDetailView()" class="sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer">${ARROW_ICON}<span>Report MNT.</span></button>
+          <button type="button" data-tab="profile" class="nav-tab-top sap-tile-btn hidden md:flex px-2.5 py-1 text-[10.5px] font-bold items-center gap-1.5 cursor-pointer">${ARROW_ICON}<span>Environment</span></button>
         </div>
         <div class="flex items-center pr-0.5 shrink-0">${QMAPS_LOGO_HTML}</div>
       </div>
@@ -384,7 +408,6 @@
       </div>
     </div>
 
-    <!-- Mobile Bottom 4-Tab Nav (di dalam flex flow agar tidak memotong konten/footer) -->
     <nav class="sap-mobile-nav md:hidden shrink-0 w-full text-white px-1 py-1.5 grid grid-cols-4 z-40 shadow-lg">
       <button type="button" data-tab="utama" class="nav-tab flex flex-col items-center justify-center gap-0.5 py-0.5 text-amber-300"><span class="text-[9px] font-extrabold">MAP</span></button>
       <button type="button" onclick="openCustomerDatabase()" class="flex flex-col items-center justify-center gap-0.5 py-0.5 text-white/80"><span class="text-[9px] font-bold">CUSTOMER</span></button>
@@ -477,11 +500,11 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612291022`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=202612290938`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612291022'); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/operational-plan.js?v=202612291022'); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/reroute-project.js?v=202612291022'); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/qmaps-studio.js?v=202612290938'); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/operational-plan.js?v=202612290938'); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/reroute-project.js?v=202612290938'); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView');
   window.openDepStockStatusView = makeLoader('js/dep-stock-view.js', '__mountDepStockStatusImpl', () => document.getElementById('qmapsSubMenuDepStockBtn')?.classList.add('is-active'));
@@ -493,8 +516,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView');
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView');
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView');
-  window.openWarehouseCctvSession = async (forcedWh = '') => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612291022'); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612291022'); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612290938'); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce('js/live-mess-cctv.js?v=202612290938'); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;
@@ -534,7 +557,7 @@
 
     document.querySelectorAll('.nav-tab, .nav-tab-top').forEach(btn => btn.addEventListener('click', () => window.switchTab(btn.dataset.tab)));
     document.getElementById('openProfileCameraTabBtn')?.addEventListener('click', () => window.openProfileCameraModal?.());
-    document.getElementById('syncBtn')?.addEventListener('click', executeHardRefresh);
+    document.getElementById('syncBtn')?.addEventListener('click', executeInPlaceSync);
     document.getElementById('locateGpsBtn')?.addEventListener('click', () => {
       state.selectedTargetOutletId = null; state.hasAutoZoomedToNearest = false; window.startLiveGpsTracking?.(true);
       const mapRef = (typeof gojekMap !== 'undefined' && gojekMap) || window.gojekMap;

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: ORG CHART PRESENTATION VIEW (SEPARATED FROM org-system.js)
+// QMAPS MODULE: ORG CHART PRESENTATION VIEW (READ-ONLY USER INFO ON CLICK)
 // Includes: Luxury Corporate BGM, Parallax BG, Hierarchy Deck & Autoplay
 // =========================================================================
 (function () {
@@ -7,13 +7,87 @@
   window.__QMAPS_ORG_CHART_VIEW_LOADED__ = true;
 
   const IDLE_RESUME_MS = 30000;
-  let manualZoomMultiplier = 1, currentSlideIdx = 0, slideDirection = 'next', presentationDeck = [];
+  let manualZoomMultiplier = 1, currentSlideIdx = 0, slideDirection = 'next', presentationDeck = [], orgUsersByNik = new Map();
   let autoplayDelayTimer = null, autoplaySlideTimer = null, idleResumeTimer = null;
   let autoplayStoppedByUser = false, autoplayManuallyPaused = false;
   let corpBgmCtx = null, corpBgmMasterGain = null, corpBgmStepTimer = null, corpBgmStepIdx = 0, isCorpBgmPlaying = false;
   let bgPointerRaf = null, bgTargetX = 0, bgTargetY = 0, bgCurrentX = 0, bgCurrentY = 0, bgSpotX = 50, bgSpotY = 35;
 
   const api = () => window.__QMAPS_ORG_API__ || {};
+  const setReadOnlyMode = (on) => {
+    const sec = document.getElementById('tab-profile'); if (!sec) return;
+    sec.classList.toggle('is-ro', Boolean(on));
+    ['openProfileCameraTabBtn','logoutBtn','profEmailEditRow','profSaveEmailBtn'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', Boolean(on)));
+    const head = sec.querySelector('.ui-head');
+    if (!head) return;
+    let badge = head.querySelector('span:last-child'), back = document.getElementById('profBackToOrgBtn');
+    if (on) {
+      if (badge && !badge.dataset.orig) badge.dataset.orig = badge.textContent;
+      if (badge) { badge.textContent = 'VIEW ONLY'; badge.className = 'text-[9px] font-bold text-amber-300 bg-amber-500/15 border border-amber-400/35 px-2 py-0.5 rounded-full'; }
+      if (!back) {
+        back = document.createElement('button'); back.id = 'profBackToOrgBtn'; back.type = 'button';
+        back.textContent = '← Kembali';
+        back.className = 'text-[9px] font-bold text-sky-200 bg-sky-500/15 border border-sky-400/40 px-2 py-0.5 rounded-full cursor-pointer hover:bg-sky-500/30';
+        back.onclick = () => { setReadOnlyMode(false); window.openOrgChartModule?.(); };
+        badge?.before(back);
+      }
+      back.classList.remove('hidden');
+    } else {
+      if (badge?.dataset.orig) { badge.textContent = badge.dataset.orig; badge.className = 'text-[9px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 px-2 py-0.5 rounded-full'; }
+      back?.classList.add('hidden');
+    }
+  };
+
+  window.openOrgUserReadOnly = function (nik) {
+    const raw = orgUsersByNik.get(String(nik || '').trim()); if (!raw) return;
+    window.stopOrgTeamAutoplay(true, false); api().playSound?.();
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    const read = api().readColVal;
+    const u = {
+      nik: read(raw, ['nik','Nik']), name: read(raw, ['name_sr','name','Name']) || read(raw, ['nik','Nik']),
+      position: read(raw, ['position','Position']), region: read(raw, ['region','Region']),
+      amo: read(raw, ['amo','Amo']), wh: read(raw, ['wh','Wh']), unit: read(raw, ['unit','UNIT']),
+      whatsapp: read(raw, ['sr_whatsapp','whatsapp','Whatsapp']), email: read(raw, ['email','Email','EMAIL']),
+      loginDate: read(raw, ['login_date','Login Date','loginDate']), loginLocation: read(raw, ['login_location','Login Location','loginLocation']),
+      profileUrl: read(raw, ['profile_url','Profile','profileUrl'])
+    };
+    window.mountUserInformationView?.();
+    setTimeout(() => {
+      const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v || '-'; };
+      const regVal = (u.region && u.region.toUpperCase() !== String(u.name || '').toUpperCase()) ? u.region : (u.amo || u.region);
+      setT('profFullName', u.name); setT('profNik', u.nik); setT('profPosition', u.position);
+      setT('profRegion', regVal); setT('profUnit', String(u.unit || '-').toUpperCase());
+      setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profCvPhone', u.whatsapp);
+      setT('profLoginDate', u.loginDate); setT('profLoginLocation', u.loginLocation);
+      setT('profProfileUrlText', u.profileUrl);
+      const urlEl = document.getElementById('profProfileUrlText'); if (urlEl) urlEl.title = u.profileUrl || '';
+      const aw = document.getElementById('profileAvatarWrapper');
+      if (aw) {
+        const init = String(u.name || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+        aw.innerHTML = /^https?:\/\//i.test(u.profileUrl) ? `<img src="${u.profileUrl}" alt="${u.name}" />` : `<div class="w-full h-full flex items-center justify-center text-3xl font-extrabold text-sky-200">${init}</div>`;
+      }
+      const waBtn = document.getElementById('profWaLinkBtn'), waDigits = String(u.whatsapp || '').replace(/\D+/g, '');
+      if (waBtn) {
+        const waNum = waDigits.startsWith('0') ? '62' + waDigits.slice(1) : waDigits;
+        waBtn.href = waNum ? `whatsapp://send?phone=${waNum}` : '#';
+        waBtn.classList.toggle('opacity-50', !waNum); waBtn.classList.toggle('pointer-events-none', !waNum);
+      }
+      const em = String(u.email || '').trim(), disp = document.getElementById('profEmailDisplay'), link = document.getElementById('profEmailLinkBtn');
+      if (disp) { disp.textContent = em || '-'; disp.title = em; disp.classList.toggle('hidden', !em); }
+      if (link) { link.href = em ? `mailto:${em}` : '#'; link.title = em ? `Kirim email ke ${em}` : ''; link.classList.toggle('hidden', !em); }
+      setReadOnlyMode(true);
+      const bc = document.getElementById('gnisBreadcrumbTitle'); if (bc) bc.textContent = `[RMUM20104A] System Manager > User Information (View Only: ${u.name}).`;
+      window.updateProfileLocationMap?.(u.loginLocation || '-3.410452, 114.672451');
+    }, 60);
+  };
+
+  if (!window.__QMAPS_ORG_RO_RESET_BOUND__) {
+    window.__QMAPS_ORG_RO_RESET_BOUND__ = true;
+    document.addEventListener('click', (e) => {
+      const t = e.target?.closest?.('[data-sidebar-leaf="profile"], [data-top-ribbon="profile"]');
+      if (t) setReadOnlyMode(false);
+    }, true);
+  }
 
   function startLuxuryCorporateBacksound() {
     try {
@@ -146,22 +220,22 @@
     const anim = slideDirection === 'prev' ? 'anim-prev' : 'anim-next';
     if (slide.type === 'full_hierarchy') {
       const m = slide.manager, escM = m.nik.replace(/'/g, "\\'");
-      const cols = slide.leaders.map((l, idx) => {
+      const cols = slide.leaders.map((l) => {
         const escL = l.nik.replace(/'/g, "\\'"), mems = l.children || [];
         const rows = mems.map(x => {
           const info = resolveMeta(x);
-          return `<div ondblclick="event.stopPropagation(); openOrgEditModal('${x.nik.replace(/'/g, "\\'")}')" class="qorg-member-row-item">${avatarHtml(x.profileUrl, info.name, 25)}<div style="min-width:0;flex:1;text-align:left;"><div class="qorg-txt-primary" style="font-size:10px;font-weight:900;line-height:1.15;word-break:break-word;">${info.name}</div><div class="qorg-txt-accent" style="font-size:8.8px;font-weight:800;">${shortPos(x.position)}${x.region && !x.region.includes(' ') ? ' • ' + x.region : ''}</div></div></div>`;
+          return `<div onclick="event.stopPropagation(); openOrgUserReadOnly('${x.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-member-row-item" style="cursor:pointer;">${avatarHtml(x.profileUrl, info.name, 25)}<div style="min-width:0;flex:1;text-align:left;"><div class="qorg-txt-primary" style="font-size:10px;font-weight:900;line-height:1.15;word-break:break-word;">${info.name}</div><div class="qorg-txt-accent" style="font-size:8.8px;font-weight:800;">${shortPos(x.position)}${x.region && !x.region.includes(' ') ? ' • ' + x.region : ''}</div></div></div>`;
         }).join('');
-        return `<div class="qorg-full-branch-col"><div onclick="goToOrgPresentationSlide(${idx + 1}, true)" ondblclick="event.stopPropagation(); openOrgEditModal('${escL}')" class="qorg-crystal-card" style="width:100%;padding:7px 9px;">${avatarHtml(l.profileUrl, l.name, 38, '#1E3A8A')}<div style="min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:8.8px;font-weight:800;">${shortPos(l.position)}</span><div class="qorg-txt-primary" style="font-size:12px;font-weight:900;margin-top:2px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:9px;font-weight:700;">📍 ${(l.wh || l.amo || '-').replace(/_WH$/i, '')} (${mems.length})</div></div></div>${mems.length ? `<div class="qorg-glass-stem-v" style="height:10px;"></div><div class="qorg-full-members-box">${rows}</div>` : ''}</div>`;
+        return `<div class="qorg-full-branch-col"><div onclick="openOrgUserReadOnly('${escL}')" title="Lihat User Information" class="qorg-crystal-card" style="width:100%;padding:7px 9px;cursor:pointer;">${avatarHtml(l.profileUrl, l.name, 38, '#1E3A8A')}<div style="min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:8.8px;font-weight:800;">${shortPos(l.position)}</span><div class="qorg-txt-primary" style="font-size:12px;font-weight:900;margin-top:2px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:9px;font-weight:700;">📍 ${(l.wh || l.amo || '-').replace(/_WH$/i, '')} (${mems.length})</div></div></div>${mems.length ? `<div class="qorg-glass-stem-v" style="height:10px;"></div><div class="qorg-full-members-box">${rows}</div>` : ''}</div>`;
       }).join('');
-      return `<div id="qorgSlideScaler" class="qorg-slide-scaler ${anim}"><div ondblclick="openOrgEditModal('${escM}')" class="qorg-crystal-card is-hero-manager">${avatarHtml(m.profileUrl, m.name, 60, '#F59E0B')}<div><div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:10.5px;font-weight:900;">👑 ${m.position}</div><div class="qorg-txt-primary" style="font-size:18px;font-weight:900;margin-top:2px;">${m.name}</div><div class="qorg-txt-accent" style="font-size:11px;font-weight:800;">📍 ${(m.wh || m.amo || 'AMO BANJARMASIN').replace(/_WH$/i, '')} • ${slide.leaders.length} Leader & Seluruh Tim</div></div></div><div class="qorg-glass-stem-v" style="height:12px;"></div><div style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(56,189,248,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div><div class="qorg-full-tree-cols">${cols}</div></div>`;
+      return `<div id="qorgSlideScaler" class="qorg-slide-scaler ${anim}"><div onclick="openOrgUserReadOnly('${escM}')" title="Lihat User Information" class="qorg-crystal-card is-hero-manager" style="cursor:pointer;">${avatarHtml(m.profileUrl, m.name, 60, '#F59E0B')}<div><div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:10.5px;font-weight:900;">👑 ${m.position}</div><div class="qorg-txt-primary" style="font-size:18px;font-weight:900;margin-top:2px;">${m.name}</div><div class="qorg-txt-accent" style="font-size:11px;font-weight:800;">📍 ${(m.wh || m.amo || 'AMO BANJARMASIN').replace(/_WH$/i, '')} • ${slide.leaders.length} Leader & Seluruh Tim</div></div></div><div class="qorg-glass-stem-v" style="height:12px;"></div><div style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(56,189,248,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div><div class="qorg-full-tree-cols">${cols}</div></div>`;
     }
     const l = slide.leader, mems = slide.members || [];
     const cards = !mems.length ? `<div class="qorg-txt-secondary" style="padding:28px 60px;font-size:15px;font-weight:800;">Belum ada anggota tim di bawah ${l.name}.</div>` : mems.map(x => {
       const info = resolveMeta(x);
-      return `<div ondblclick="openOrgEditModal('${x.nik.replace(/'/g, "\\'")}')" class="qorg-crystal-card" style="flex:1;min-width:0;padding:11px 14px;">${avatarHtml(x.profileUrl, info.name, 52)}<div style="min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:10px;font-weight:800;">${shortPos(x.position)}</span><div class="qorg-txt-primary" style="font-size:14.5px;font-weight:900;margin-top:3px;">${info.name}</div><div class="qorg-txt-secondary" style="font-size:11.5px;font-weight:700;">${info.sub}</div></div></div>`;
+      return `<div onclick="openOrgUserReadOnly('${x.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-crystal-card" style="flex:1;min-width:0;padding:11px 14px;cursor:pointer;">${avatarHtml(x.profileUrl, info.name, 52)}<div style="min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:10px;font-weight:800;">${shortPos(x.position)}</span><div class="qorg-txt-primary" style="font-size:14.5px;font-weight:900;margin-top:3px;">${info.name}</div><div class="qorg-txt-secondary" style="font-size:11.5px;font-weight:700;">${info.sub}</div></div></div>`;
     }).join('');
-    return `<div id="qorgSlideScaler" class="qorg-slide-scaler ${anim}"><div ondblclick="openOrgEditModal('${l.nik.replace(/'/g, "\\'")}')" class="qorg-crystal-card is-hero-leader">${avatarHtml(l.profileUrl, l.name, 74)}<div style="text-align:left;"><div style="display:flex;align-items:center;gap:8px;"><span style="padding:2.5px 12px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFF;font-size:11px;font-weight:900;">${shortPos(l.position)}</span><span class="qorg-txt-accent" style="font-size:11px;font-weight:800;">Direct Report to ${slide.manager.name}</span></div><div class="qorg-txt-primary" style="font-size:20px;font-weight:900;margin-top:3px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:12.5px;font-weight:800;">📍 Warehouse ${(l.wh || l.amo || 'BANJARMASIN').replace(/_WH$/i, '')} • 👥 ${mems.length} Anggota Tim</div></div></div><div class="qorg-glass-stem-v"></div><div class="qorg-glass-grid-box"><div style="display:grid;grid-template-columns:repeat(${Math.min(4, Math.max(2, Math.ceil(mems.length / 2)))}, minmax(275px, 1fr));gap:12px;">${cards}</div></div></div>`;
+    return `<div id="qorgSlideScaler" class="qorg-slide-scaler ${anim}"><div onclick="openOrgUserReadOnly('${l.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-crystal-card is-hero-leader" style="cursor:pointer;">${avatarHtml(l.profileUrl, l.name, 74)}<div style="text-align:left;"><div style="display:flex;align-items:center;gap:8px;"><span style="padding:2.5px 12px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFF;font-size:11px;font-weight:900;">${shortPos(l.position)}</span><span class="qorg-txt-accent" style="font-size:11px;font-weight:800;">Direct Report to ${slide.manager.name}</span></div><div class="qorg-txt-primary" style="font-size:20px;font-weight:900;margin-top:3px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:12.5px;font-weight:800;">📍 Warehouse ${(l.wh || l.amo || 'BANJARMASIN').replace(/_WH$/i, '')} • 👥 ${mems.length} Anggota Tim</div></div></div><div class="qorg-glass-stem-v"></div><div class="qorg-glass-grid-box"><div style="display:grid;grid-template-columns:repeat(${Math.min(4, Math.max(2, Math.ceil(mems.length / 2)))}, minmax(275px, 1fr));gap:12px;">${cards}</div></div></div>`;
   }
 
   window.fitCurrentSlideToFrame = function () {
@@ -274,6 +348,8 @@
   }
 
   window.renderOrgChartDeck = function (host, users, themeAttr) {
+    orgUsersByNik = new Map();
+    (users || []).forEach(u => { const n = api().readColVal(u, ['nik','Nik']); if (n) orgUsersByNik.set(String(n).trim(), u); });
     const roots = buildHierarchy(users), top = roots.find(r => r.position.toUpperCase().includes('AREA MANAGER')) || roots[0];
     presentationDeck = top ? [
       { slideNumber: 1, title: `${shortPos(top.position)} — ${top.name}`, highlightName: top.name, highlightRole: shortPos(top.position), type: 'full_hierarchy', manager: top, leaders: top.children || [] },

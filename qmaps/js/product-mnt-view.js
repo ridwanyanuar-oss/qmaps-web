@@ -12,10 +12,9 @@
   const FOCUS_RANK = { High:0, Mid:1, Low:2 };
   const PROD_STATUS_RANK = { NPL:0, EXISTING:1 };
 
-  let rows = [], baseColumns = [...DEFAULT_COLUMNS], isSectionMounted = false, editingRowIndex = null;
+  let rows = [], baseColumns = [...DEFAULT_COLUMNS], isSectionMounted = false, editingRowIndex = null, initialFormSnapshot = '';
 
-  const esc = v => String(valSafe(v)).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
-  const valSafe = v => v ?? '';
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const normKey = v => String(v || '').trim().toUpperCase();
   const normFocus = v => { const u = normKey(v); return u === 'HIGH' ? 'High' : u === 'LOW' ? 'Low' : 'Mid'; };
   const getDisplayHeader = col => { const k = normKey(col); return k === 'FACTORY' ? 'Proper Factory' : k === 'FAM' ? 'Brand Fam' : col; };
@@ -28,6 +27,25 @@
     b.className = ok
       ? 'px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs'
       : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed';
+  }
+
+  function getFormSnapshot() {
+    const form = document.getElementById('prodMntAddForm'); if (!form) return '';
+    const snap = {};
+    form.querySelectorAll('[data-add-col]').forEach(el => { snap[el.getAttribute('data-add-col')] = String(el.value ?? '').trim(); });
+    return JSON.stringify(snap);
+  }
+
+  function syncSaveBtnState() {
+    const form = document.getElementById('prodMntAddForm'), btn = document.getElementById('prodMntSaveBtn');
+    if (!form || !btn) return;
+    const isDirty = getFormSnapshot() !== initialFormSnapshot;
+    const reqOk = [...form.querySelectorAll('[data-add-col][required]')].every(el => String(el.value ?? '').trim() !== '');
+    const ok = isDirty && reqOk;
+    btn.disabled = !ok;
+    btn.className = ok
+      ? 'px-4 py-1.5 rounded bg-[#2B547E] hover:bg-[#1E3A5F] text-white font-extrabold text-[11px] cursor-pointer shadow-xs'
+      : 'px-4 py-1.5 rounded bg-slate-300 text-slate-500 font-extrabold text-[11px] cursor-not-allowed';
   }
 
   function normalizePayload(raw) {
@@ -130,7 +148,7 @@
 
   function ensureRowModal() {
     if (document.getElementById('prodMntAddModal')) return;
-    document.body.insertAdjacentHTML('beforeend', `<div id="prodMntAddModal" class="hidden fixed inset-0 z-[100000] bg-slate-950/60 backdrop-blur-xs items-center justify-center p-4 font-sans"><div class="w-full max-w-md rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800"><div class="px-4 py-2.5 bg-[#24415E] text-white flex items-center justify-between"><div class="flex items-center gap-1.5 font-extrabold text-xs"><span id="prodMntModalIcon">➕</span><span id="prodMntModalTitle">Add Product — Product MNT.</span></div><button type="button" onclick="window.closeProductMntAddModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-[10px] cursor-pointer">✕</button></div><form id="prodMntAddForm" onsubmit="window.saveProductMntRowForm(event)" class="p-4 space-y-2.5 text-xs"><div id="prodMntAddFieldsWrap" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div><div class="pt-2 border-t border-slate-200 flex justify-end gap-2"><button type="button" onclick="window.closeProductMntAddModal()" class="px-3 py-1.5 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer">Cancel</button><button type="submit" id="prodMntSaveBtn" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer shadow-xs">💾 Save</button></div></form></div></div>`);
+    document.body.insertAdjacentHTML('beforeend', `<div id="prodMntAddModal" class="hidden fixed inset-0 z-[100000] bg-slate-950/60 backdrop-blur-xs items-center justify-center p-4 font-sans"><div class="w-full max-w-md rounded-xl bg-white border border-slate-300 shadow-2xl overflow-hidden text-slate-800"><div class="px-4 py-2.5 bg-[#24415E] text-white flex items-center justify-between"><div class="flex items-center gap-1.5 font-extrabold text-xs"><span id="prodMntModalIcon">➕</span><span id="prodMntModalTitle">Add Product — Product MNT.</span></div><button type="button" onclick="window.closeProductMntAddModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-[10px] cursor-pointer">✕</button></div><form id="prodMntAddForm" onsubmit="window.saveProductMntRowForm(event)" class="p-4 space-y-2.5 text-xs"><div id="prodMntAddFieldsWrap" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div><div class="pt-2 border-t border-slate-200 flex justify-end gap-2"><button type="button" onclick="window.closeProductMntAddModal()" class="px-3 py-1.5 rounded border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer">Cancel</button><button type="submit" id="prodMntSaveBtn" disabled class="px-4 py-1.5 rounded bg-slate-300 text-slate-500 font-extrabold text-[11px] cursor-not-allowed">💾 Save</button></div></form></div></div>`);
   }
 
   function openRowModalWithData(mode, ri = null) {
@@ -140,7 +158,8 @@
     document.getElementById('prodMntModalTitle').textContent = cur ? 'Edit Product — Product MNT.' : 'Add Product — Product MNT.';
     document.getElementById('prodMntModalIcon').textContent = cur ? '✏️' : '➕';
     const optH = (arr, sel) => arr.map(o => `<option value="${o}" ${sel === o ? 'selected' : ''}>${o}</option>`).join('');
-    document.getElementById('prodMntAddFieldsWrap').innerHTML = baseColumns.map((c, idx) => {
+    const wrap = document.getElementById('prodMntAddFieldsWrap');
+    wrap.innerHTML = baseColumns.map((c, idx) => {
       const lbl = getDisplayHeader(c), wide = c.toLowerCase().includes('name') || c.toLowerCase().includes('brand');
       const num = c.toLowerCase().includes('pack') || c.toLowerCase().includes('stick'), lock = Boolean(cur && idx === 0);
       return `<div class="${wide ? 'sm:col-span-2' : ''}"><label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">${esc(lbl)}${(idx === 0 || wide) ? ' <span class="text-rose-500">*</span>' : ''}</label><input type="${num ? 'number' : 'text'}" name="${esc(c)}" data-add-col="${esc(c)}" value="${esc(cur ? cur[c] : '')}" ${(idx === 0 || wide) ? 'required' : ''} ${lock ? 'readonly' : ''} placeholder="Isi ${esc(lbl)}..." class="w-full px-2.5 py-1.5 rounded border border-slate-300 ${lock ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-[#FFFBEB] focus:bg-white'} text-[11px] focus:outline-none focus:border-sky-500"/></div>`;
@@ -148,16 +167,22 @@
       <div><label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Prod. Status</label><select name="Prod. Status" data-add-col="Prod. Status" class="w-full px-2 py-1.5 rounded border border-amber-300 bg-amber-50 text-[11px] font-bold text-amber-900">${optH(PROD_STATUS_OPTIONS, cur?.['Prod. Status'] ?? 'Existing')}</select></div>
       <div><label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Brand Status</label><select name="Brand Status" data-add-col="Brand Status" class="w-full px-2 py-1.5 rounded border border-emerald-300 bg-emerald-50 text-[11px] font-bold text-emerald-900">${optH(BRAND_STATUS_OPTIONS, cur?.['Brand Status'] ?? 'Active')}</select></div>
       <div class="sm:col-span-2"><label class="block text-[10.5px] font-bold text-slate-700 mb-0.5">Brand Focus</label><select name="Brand Focus" data-add-col="Brand Focus" class="w-full px-2 py-1.5 rounded border border-sky-300 bg-sky-50 text-[11px] font-bold text-sky-900">${optH(BRAND_FOCUS_OPTIONS, normFocus(cur?.['Brand Focus']))}</select></div>`;
+    wrap.querySelectorAll('[data-add-col]').forEach(el => {
+      el.addEventListener('input', syncSaveBtnState);
+      el.addEventListener('change', syncSaveBtnState);
+    });
+    initialFormSnapshot = getFormSnapshot();
+    syncSaveBtnState();
     const m = document.getElementById('prodMntAddModal'); m.classList.remove('hidden'); m.classList.add('flex');
     const first = m.querySelector('input:not([readonly])'); if (first) setTimeout(() => first.focus(), 50);
   }
   window.openProductMntAddModal = () => openRowModalWithData('add', null);
   window.openProductMntEditModal = ri => openRowModalWithData('edit', ri);
-  window.closeProductMntAddModal = () => { editingRowIndex = null; const m = document.getElementById('prodMntAddModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
+  window.closeProductMntAddModal = () => { editingRowIndex = null; initialFormSnapshot = ''; const m = document.getElementById('prodMntAddModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
 
   window.saveProductMntRowForm = async ev => {
     ev?.preventDefault();
-    const form = document.getElementById('prodMntAddForm'), btn = document.getElementById('prodMntSaveBtn'); if (!form) return;
+    const form = document.getElementById('prodMntAddForm'), btn = document.getElementById('prodMntSaveBtn'); if (!form || btn?.disabled) return;
     const data = {}; form.querySelectorAll('[data-add-col]').forEach(el => { data[el.getAttribute('data-add-col')] = String(el.value ?? '').trim(); });
     data['Brand Focus'] = normFocus(data['Brand Focus']);
     const code = data['Prod. Code'] || '';
@@ -168,11 +193,11 @@
       if (await apiUpdateProduct(target, data)) { rows[editingRowIndex] = data; window.closeProductMntAddModal(); renderTable(); notify('Perubahan brand tersimpan permanen di qmaps-server!', 'success'); }
     } else if (await apiCreateProduct(data)) {
       rows.push(data); window.closeProductMntAddModal();
-      ['prodMntSearchInput'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+      const sInp = document.getElementById('prodMntSearchInput'); if (sInp) sInp.value = '';
       ['prodMntFilterProdStatus','prodMntFilterBrandStatus','prodMntFilterBrandFocus'].forEach(id => { const e = document.getElementById(id); if (e) e.value = 'ALL'; });
       renderTable(); notify('Product baru tersimpan permanen di qmaps-server!', 'success');
     }
-    if (btn) { btn.disabled = false; btn.textContent = '💾 Save'; }
+    if (btn) { btn.textContent = '💾 Save'; syncSaveBtnState(); }
   };
 
   window.addProductMntRow = window.openProductMntAddModal;

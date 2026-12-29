@@ -5,7 +5,7 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
-  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292235';
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612292256';
   const SPEC_ALLOWED_NIK = '20210005';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
   let __clickCombo = 0, __lastComboTs = 0, __activeSyncTasks = 0, __logoSparkTimer = null;
@@ -151,13 +151,14 @@
     #appShell .sap-sidebar{background:linear-gradient(180deg,#1d5091 0%,#153c73 48%,#0d274d 100%);border-right:1px solid #8ea3bd;color:#eaf2fc;}
     #appShell .sap-sidebar-search{background:linear-gradient(180deg,#255ba1 0%,#1a4680 100%);border-bottom:1px solid rgba(255,255,255,.18);}
     #appShell .sap-sidebar-head{background:linear-gradient(180deg,#133564 0%,#0f2a50 100%);border-bottom:1px solid rgba(255,255,255,.16);color:#f8fafc;}
-    #appShell .sap-tree-wrap{background:transparent!important;color:#eaf2fc!important;}
-    #appShell .sap-tree-wrap .gnis-tree-node{color:#dbeafe!important;border-radius:2px;padding:3px 6px;border:1px solid transparent;}
+    #appShell .sap-tree-wrap,#appShell .sap-tree-wrap *{font-family:Consolas,"Courier New",monospace!important;}
+    #appShell .sap-tree-wrap{background:transparent!important;color:#eaf2fc!important;font-size:10px!important;line-height:1.25!important;}
+    #appShell .sap-tree-wrap .gnis-tree-node{color:#dbeafe!important;font-size:10px!important;border-radius:2px;padding:2px 5px;border:1px solid transparent;}
     #appShell .sap-tree-wrap .gnis-tree-node:hover{background:rgba(255,255,255,.14)!important;color:#fff!important;}
     #appShell .sap-tree-wrap .gnis-tree-node.is-active{background:linear-gradient(180deg,#fff 0%,#e5eef9 100%)!important;color:#10305e!important;border-color:#88a4c7!important;font-weight:700;box-shadow:inset 0 1px 0 #fff;}
-    #appShell .sap-tree-wrap .gnis-tree-group-bar{background:rgba(255,255,255,.08)!important;color:#f1f6fd!important;border:1px solid rgba(255,255,255,.12);border-radius:2px;padding:3px 5px;margin-bottom:2px;font-weight:700;}
+    #appShell .sap-tree-wrap .gnis-tree-group-bar{background:rgba(255,255,255,.08)!important;color:#f1f6fd!important;font-size:10px!important;border:1px solid rgba(255,255,255,.12);border-radius:2px;padding:2px 5px;margin-bottom:2px;font-weight:700;}
     #appShell .sap-tree-wrap .gnis-tree-group-bar:hover,#appShell .sap-tree-wrap .gnis-tree-group-bar.is-expanded{background:rgba(255,255,255,.16)!important;color:#fff!important;}
-    #appShell .sap-tree-wrap .gnis-pm-icon{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;width:13px;height:13px;line-height:11px;display:inline-flex;align-items:center;justify-content:center;border-radius:2px;font-size:10px;margin-right:3px;}
+    #appShell .sap-tree-wrap .gnis-pm-icon{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;width:12px;height:12px;line-height:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:2px;font-size:9px;margin-right:3px;}
     #appShell .sap-tab-bar{background:linear-gradient(180deg,#eef3f9 0%,#dce6f2 55%,#c9d6e7 100%)!important;border-bottom:1px solid #96abc4;color:#16345d!important;box-shadow:inset 0 1px 0 #fff;}
     #appShell #bottomStatusBar.sap-statusbar{background:linear-gradient(90deg,#0f2952 0%,#173d74 45%,#2a5c9e 100%)!important;border-top:1px solid #4a7db8!important;color:#f1f6fd!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);padding-bottom:max(4px,env(safe-area-inset-bottom));}
     #appShell #bottomStatusBar .sap-statusbar-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.45)!important;color:#fff!important;border-radius:2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:background .15s;}
@@ -229,7 +230,7 @@
               <button type="button" onclick="toggleAllSidebarTrees(false)" title="Collapse All Menu" class="w-5 h-5 bg-white/15 hover:bg-white/25 border border-white/35 rounded-xs text-[10px] font-extrabold text-white flex items-center justify-center cursor-pointer">−</button>
             </div>
           </div>
-          <div id="leftSidebarSelectPanel" class="sap-tree-wrap py-1.5 pl-2.5 pr-1.5 text-[11px] flex-1 overflow-y-auto select-none">
+          <div id="leftSidebarSelectPanel" class="sap-tree-wrap py-1.5 pl-2.5 pr-1.5 text-[10px] flex-1 overflow-y-auto select-none">
             <ul class="gnis-tree-root">
               <li>
                 <div onclick="toggleSidebarMenuGroup('rootPortalSubtree','rootPortalToggleIcon')" class="gnis-tree-node font-bold -ml-[14px] pl-0"><span id="rootPortalToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">🖥️</span><span class="truncate">Sales-Portal MNT.</span></div>
@@ -288,8 +289,8 @@
               </li>
             </ul>
           </div>
-          <div id="leftSidebarMyMenuPanel" class="sap-tree-wrap hidden py-1.5 pl-2.5 pr-1.5 text-[11px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('myMenuLinksList','myMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[14px] pl-0"><span id="myMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">📁</span><span class="truncate">Monitoring Links</span></div><div id="myMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[10px] text-sky-200/80 py-1 px-2">Memuat daftar link...</p></div></li></ul></div>
-          <div id="leftSidebarDatabasePanel" class="sap-tree-wrap hidden py-1.5 pl-2.5 pr-1.5 text-[11px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('databaseMenuLinksList','dbMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[14px] pl-0"><span id="dbMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">🗄️</span><span class="truncate">Database MNT.</span></div><div id="databaseMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[10px] text-sky-200/80 py-1 px-2">Siap ditambahkan menu...</p></div></li></ul></div>
+          <div id="leftSidebarMyMenuPanel" class="sap-tree-wrap hidden py-1.5 pl-2.5 pr-1.5 text-[10px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('myMenuLinksList','myMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[14px] pl-0"><span id="myMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">📁</span><span class="truncate">Monitoring Links</span></div><div id="myMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[9.5px] text-sky-200/80 py-1 px-2">Memuat daftar link...</p></div></li></ul></div>
+          <div id="leftSidebarDatabasePanel" class="sap-tree-wrap hidden py-1.5 pl-2.5 pr-1.5 text-[10px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('databaseMenuLinksList','dbMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[14px] pl-0"><span id="dbMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">🗄️</span><span class="truncate">Database MNT.</span></div><div id="databaseMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[9.5px] text-sky-200/80 py-1 px-2">Siap ditambahkan menu...</p></div></li></ul></div>
         </div>
         <div class="w-56 shrink-0 mt-auto p-2 bg-[#0b2144]/90 border-t border-white/15 text-[10px] text-sky-100 space-y-0.5"><p class="font-extrabold text-amber-200 truncate" id="dashboardWelcomeName">User Session</p><p id="dashboardRegionPill" class="text-sky-200/90 truncate">TSPM Enterprise</p></div>
       </aside>
@@ -455,11 +456,11 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612291445${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=202612291445${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=202612291445${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=202612291445${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView', () => setActiveTopRibbon('database'));
   window.openDepStockStatusView = makeLoader('js/dep-stock-view.js', '__mountDepStockStatusImpl', () => { setActiveTopRibbon(null); document.getElementById('qmapsSubMenuDepStockBtn')?.classList.add('is-active'); });
@@ -471,8 +472,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView', () => setActiveTopRibbon('salesreport'));
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView', () => setActiveTopRibbon(null));
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView', () => setActiveTopRibbon(null));
-  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291445${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612291445${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;

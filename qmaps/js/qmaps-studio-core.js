@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MASTER STUDIO — CORE SHELL, SHARED STATE & DEPLOY APK (BLUE GLASS)
+// QMAPS MASTER STUDIO — CORE SHELL, BLUE GLASS & CONSOLAS MONOSPACE
 // File: qmaps/js/qmaps-studio-core.js
 // =========================================================================
 (function () {
@@ -29,19 +29,16 @@
   const SUB_TABS = {
     github: [{ id: 'editor', label: 'Code Editor' }, { id: 'settings', label: 'GitHub Config' }],
     cloudflare: [
-      { id: 'd1', label: 'D1 SQL Console' },
-      { id: 'r2', label: 'R2 Storage' },
-      { id: 'worker', label: 'Worker.js' },
-      { id: 'cache', label: 'Cache & Deploy' },
+      { id: 'd1', label: 'D1 SQL Console' }, { id: 'r2', label: 'R2 Storage' },
+      { id: 'worker', label: 'Worker.js' }, { id: 'cache', label: 'Cache & Deploy' },
       { id: 'settings', label: 'CF Config' }
     ],
     manage: [{ id: 'deploy', label: 'Deploy / APK' }, { id: 'backup', label: 'Export / Reset' }]
   };
 
-  // Shared Utilities
   Q.loadJson = (k, fb) => { try { const r = localStorage.getItem(k); if (r) return JSON.parse(r); } catch (_) {} return JSON.parse(JSON.stringify(fb)); };
   Q.saveJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
-  Q.esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  Q.esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   Q.notify = (m, t = 'success') => { if (typeof window.showToast === 'function') window.showToast(m, t); };
   Q.utf8ToBase64 = (str) => { const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); };
   Q.base64ToUtf8 = (b64) => { const bin = atob(String(b64 || '').replace(/\s+/g, '')); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return new TextDecoder().decode(b); };
@@ -66,10 +63,7 @@
 
   Q.MENU_CFG_KEY = MENU_CFG_KEY;
   Q.getState = () => st;
-  Q.saveState = () => {
-    Q.saveJson(STATE_KEY, st);
-    if (typeof window.applyQmapsStudioRuntime === 'function') window.applyQmapsStudioRuntime();
-  };
+  Q.saveState = () => { Q.saveJson(STATE_KEY, st); if (typeof window.applyQmapsStudioRuntime === 'function') window.applyQmapsStudioRuntime(); };
   Q.getNav = () => nav;
   Q.getSubTab = () => subTab;
   Q.setSubTab = (s) => { subTab = s; };
@@ -81,19 +75,30 @@
     catch (_) { return false; }
   }
 
-  // Blue Glass + Bubble Glass Header CSS
+  // Blue Glass + Bubble Glass + Global Consolas / Courier New Font
   function injectGlassHeaderStyle() {
-    if (document.getElementById('qmsGlassHeaderStyle')) return;
-    const s = document.createElement('style');
-    s.id = 'qmsGlassHeaderStyle';
+    let s = document.getElementById('qmsGlassHeaderStyle');
+    if (!s) { s = document.createElement('style'); s.id = 'qmsGlassHeaderStyle'; document.head.appendChild(s); }
     s.textContent = `
       @keyframes qmsBubbleFloat{0%,100%{transform:translateY(0) scale(1);opacity:.48;}50%{transform:translateY(-6px) scale(1.08);opacity:.82;}}
+      #tab-qmaps-studio, #tab-qmaps-studio *:not(svg):not(path):not(circle),
+      #qmsActionPane, #qmsActionPane *, #qmsSpeedPane, #qmsSpeedPane *, #qmsStoragePane, #qmsStoragePane * {
+        font-family: Consolas, "Courier New", monospace !important;
+      }
+      #tab-qmaps-studio { font-size: 10.5px !important; }
+      #tab-qmaps-studio #asSideNav button { font-size: 10.5px !important; padding-top: 4px; padding-bottom: 4px; }
+      #tab-qmaps-studio #asSubTabs button { font-size: 10.5px !important; }
+      #tab-qmaps-studio #asContent, #tab-qmaps-studio pre, #tab-qmaps-studio code,
+      #tab-qmaps-studio textarea, #tab-qmaps-studio input, #tab-qmaps-studio select,
+      #tab-qmaps-studio table, #tab-qmaps-studio button {
+        font-size: 10.5px !important;
+        line-height: 1.4;
+      }
       #tab-qmaps-studio .qms-glass-header{position:relative;overflow:hidden;background:linear-gradient(120deg,rgba(12,34,68,.92) 0%,rgba(23,61,116,.86) 45%,rgba(37,99,235,.78) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(191,219,254,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 2px 10px rgba(15,23,42,.18);}
       #tab-qmaps-studio .qms-bubble{position:absolute;border-radius:9999px;pointer-events:none;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.65),rgba(147,197,253,.18) 58%,rgba(59,130,246,.04) 100%);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 2px rgba(255,255,255,.45);animation:qmsBubbleFloat 5.5s ease-in-out infinite;}
       #tab-qmaps-studio .qms-ry-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;cursor:pointer;background:transparent;border:none;box-shadow:none;}
       #tab-qmaps-studio .qms-ry-img{width:24px;height:24px;object-fit:contain;display:block;filter:none;box-shadow:none;background:transparent;}
     `;
-    document.head.appendChild(s);
   }
 
   function startStudioCubeSparks() {
@@ -107,7 +112,6 @@
     }, 1500);
   }
 
-  // APK / Deploy Helpers
   const buildCapacitorConfig = () => { const a = st.deploy.android; return JSON.stringify({ appId: a.appId, appName: st.app.name, webDir: 'www', server: { url: a.webUrl, cleartext: false } }, null, 2); };
   const buildPwaManifest = () => JSON.stringify({ name: st.app.name, short_name: 'Q-MAPS', start_url: '/', display: 'fullscreen' }, null, 2);
   const buildGithubApkWorkflowYaml = () => {
@@ -117,26 +121,26 @@
 
   function renderDeployPanel(el) {
     const esc = Q.esc, a = st.deploy.android, ios = st.deploy.ios, isDep = st.app.deployed !== false;
-    el.innerHTML = `<div class="max-w-4xl space-y-4 text-[12px] pb-6">
+    el.innerHTML = `<div class="max-w-4xl space-y-4 pb-6">
       <div class="border border-slate-200 rounded-md overflow-hidden bg-white">
-        <div class="px-4 py-2.5 bg-slate-50 border-b flex justify-between"><div class="font-bold">Deployment Check</div><span class="gh-action-badge-slot"></span></div>
+        <div class="px-4 py-2 bg-slate-50 border-b flex justify-between"><div class="font-bold">Deployment Check</div><span class="gh-action-badge-slot"></span></div>
         <div class="p-4 flex items-center justify-between"><span>App <strong>${esc(st.app.name)}</strong> is <strong class="${isDep ? 'text-emerald-700' : 'text-amber-700'}">${isDep ? 'deployed' : 'prototype'}</strong>.</span>
-        <button type="button" onclick="window.__asToggleDeploy()" class="px-3.5 py-1.5 rounded border bg-white text-[#1a73e8] font-semibold cursor-pointer">${isDep ? 'Return to prototype' : 'Move to deployed'}</button></div>
+        <button type="button" onclick="window.__asToggleDeploy()" class="px-3 py-1 rounded border bg-white text-[#1a73e8] font-semibold cursor-pointer">${isDep ? 'Return to prototype' : 'Move to deployed'}</button></div>
       </div>
       <div class="border border-slate-200 rounded-md overflow-hidden bg-white">
-        <div class="px-4 py-2.5 bg-slate-50 border-b font-bold">Branded Apps (Android APK / iOS)</div>
-        <div class="p-4 space-y-3">
-          <div class="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-2 items-center"><label class="font-semibold">Application ID</label><input value="${esc(a.appId)}" onchange="window.__dpSetAndroid('appId',this.value)" class="px-2.5 py-1.5 border rounded font-mono"/></div>
-          <div class="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-2 items-center"><label class="font-semibold">Version</label><div class="flex gap-2"><input type="number" value="${esc(a.versionNumber)}" onchange="window.__dpSetAndroid('versionNumber',Number(this.value)||1)" class="w-20 px-2.5 py-1.5 border rounded font-mono"/><input value="${esc(a.versionName)}" onchange="window.__dpSetAndroid('versionName',this.value)" class="w-28 px-2.5 py-1.5 border rounded font-mono"/></div></div>
-          <div class="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-2 items-center"><label class="font-semibold">APK URL</label><input value="${esc(a.apkUrl)}" onchange="window.__dpSetAndroid('apkUrl',this.value)" class="px-2.5 py-1.5 border rounded font-mono"/></div>
-          <div class="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-2 items-center"><label class="font-semibold">iOS Bundle ID</label><input value="${esc(ios.bundleId)}" onchange="window.__dpSetIos('bundleId',this.value)" class="px-2.5 py-1.5 border rounded font-mono"/></div>
+        <div class="px-4 py-2 bg-slate-50 border-b font-bold">Branded Apps (Android APK / iOS)</div>
+        <div class="p-4 space-y-2.5">
+          <div class="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-2 items-center"><label class="font-semibold">Application ID</label><input value="${esc(a.appId)}" onchange="window.__dpSetAndroid('appId',this.value)" class="px-2.5 py-1 border rounded"/></div>
+          <div class="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-2 items-center"><label class="font-semibold">Version</label><div class="flex gap-2"><input type="number" value="${esc(a.versionNumber)}" onchange="window.__dpSetAndroid('versionNumber',Number(this.value)||1)" class="w-20 px-2.5 py-1 border rounded"/><input value="${esc(a.versionName)}" onchange="window.__dpSetAndroid('versionName',this.value)" class="w-28 px-2.5 py-1 border rounded"/></div></div>
+          <div class="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-2 items-center"><label class="font-semibold">APK URL</label><input value="${esc(a.apkUrl)}" onchange="window.__dpSetAndroid('apkUrl',this.value)" class="px-2.5 py-1 border rounded"/></div>
+          <div class="grid grid-cols-1 md:grid-cols-[180px_1fr] gap-2 items-center"><label class="font-semibold">iOS Bundle ID</label><input value="${esc(ios.bundleId)}" onchange="window.__dpSetIos('bundleId',this.value)" class="px-2.5 py-1 border rounded"/></div>
           <div class="pt-2 border-t flex flex-wrap gap-2 justify-between">
             <div class="flex flex-wrap gap-1.5">
-              <button type="button" onclick="window.__dpDownloadCap()" class="px-3 py-1.5 rounded bg-slate-100 border font-bold cursor-pointer">⬇ capacitor.config.json</button>
-              <button type="button" onclick="window.__dpDownloadManifest()" class="px-3 py-1.5 rounded bg-slate-100 border font-bold cursor-pointer">⬇ manifest.json</button>
-              <button type="button" onclick="window.__dpDownloadWorkflow()" class="px-3 py-1.5 rounded bg-slate-100 border font-bold cursor-pointer">⬇ build-apk.yml</button>
+              <button type="button" onclick="window.__dpDownloadCap()" class="px-2.5 py-1 rounded bg-slate-100 border font-bold cursor-pointer">⬇ capacitor.config.json</button>
+              <button type="button" onclick="window.__dpDownloadManifest()" class="px-2.5 py-1 rounded bg-slate-100 border font-bold cursor-pointer">⬇ manifest.json</button>
+              <button type="button" onclick="window.__dpDownloadWorkflow()" class="px-2.5 py-1 rounded bg-slate-100 border font-bold cursor-pointer">⬇ build-apk.yml</button>
             </div>
-            <button type="button" onclick="window.__dpPushWorkflow()" class="px-3.5 py-1.5 rounded bg-emerald-600 text-white font-bold cursor-pointer">Push Build APK to GitHub</button>
+            <button type="button" onclick="window.__dpPushWorkflow()" class="px-3 py-1 rounded bg-emerald-600 text-white font-bold cursor-pointer">Push Build APK to GitHub</button>
           </div>
         </div>
       </div>
@@ -144,7 +148,7 @@
   }
 
   const SHELL_HTML = `
-  <section id="tab-qmaps-studio" class="hidden flex-1 flex-col min-w-0 min-h-0 bg-white overflow-hidden font-sans text-slate-800">
+  <section id="tab-qmaps-studio" class="hidden flex-1 flex-col min-w-0 min-h-0 bg-white overflow-hidden text-slate-800">
     <header class="qms-glass-header h-11 px-3 flex items-center justify-between gap-2 shrink-0 select-none">
       <span class="qms-bubble w-9 h-9 -top-3 left-[14%]" style="animation-delay:0s;"></span>
       <span class="qms-bubble w-5 h-5 bottom-0.5 left-[29%]" style="animation-delay:1.1s;"></span>
@@ -157,22 +161,22 @@
           <img src="${RY_CUBE_PNG}" alt="RY Cube" class="qms-ry-img" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');" />
           <span class="hidden text-xs font-black text-white">RY</span>
         </div>
-        <span class="text-[13.5px] font-bold text-white drop-shadow-xs truncate">Q-MAPS Master Studio</span>
-        <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-950/50 border border-white/25 text-amber-300 text-[9px] font-mono font-bold">GITHUB • CF • APK</span>
+        <span class="text-[12px] font-bold text-white drop-shadow-xs truncate">Q-MAPS Master Studio</span>
+        <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-950/50 border border-white/25 text-amber-300 text-[9px] font-bold">GITHUB • CF • APK</span>
       </div>
       <div class="relative z-10 flex items-center gap-1.5 shrink-0">
         <span class="gh-action-badge-slot hidden md:inline-flex"></span>
-        <button type="button" onclick="window.__qmsPublishGlobal()" class="px-2.5 py-1 rounded bg-emerald-500/90 hover:bg-emerald-500 border border-white/30 text-white text-[10.5px] font-bold cursor-pointer shadow-xs">Publish Global</button>
-        <button type="button" onclick="window.__asTogglePrev()" class="px-2.5 py-1 rounded border border-white/35 bg-white/15 hover:bg-white/25 text-white text-[10.5px] font-bold cursor-pointer">Preview</button>
-        <button type="button" onclick="window.switchTab && window.switchTab('utama')" class="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-white text-xs font-bold cursor-pointer">R</button>
+        <button type="button" onclick="window.__qmsPublishGlobal()" class="px-2.5 py-1 rounded bg-emerald-500/90 hover:bg-emerald-500 border border-white/30 text-white font-bold cursor-pointer shadow-xs">Publish Global</button>
+        <button type="button" onclick="window.__asTogglePrev()" class="px-2.5 py-1 rounded border border-white/35 bg-white/15 hover:bg-white/25 text-white font-bold cursor-pointer">Preview</button>
+        <button type="button" onclick="window.switchTab && window.switchTab('utama')" class="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-white font-bold cursor-pointer">R</button>
       </div>
     </header>
     <div class="flex flex-1 min-h-0 overflow-hidden">
       <aside class="w-40 shrink-0 bg-white border-r border-slate-200 flex flex-col py-2 select-none overflow-y-auto">
-        <nav id="asSideNav" class="space-y-0.5 px-1.5 text-[11.5px] font-medium text-slate-600"></nav>
+        <nav id="asSideNav" class="space-y-0.5 px-1.5 font-medium text-slate-600"></nav>
       </aside>
       <div class="flex-1 flex flex-col min-w-0 bg-white overflow-hidden">
-        <div id="asSubTabs" class="flex items-center gap-1 px-3 border-b border-slate-200 bg-white shrink-0 h-9 text-[11.5px] font-semibold overflow-x-auto"></div>
+        <div id="asSubTabs" class="flex items-center gap-1 px-3 border-b border-slate-200 bg-white shrink-0 h-8 font-semibold overflow-x-auto"></div>
         <div id="asContent" class="flex-1 overflow-auto p-2.5 bg-white"></div>
       </div>
       <aside id="asRightPane" class="hidden shrink-0 border-l border-slate-200 bg-[#f8f9fa] flex flex-col overflow-hidden" style="width:340px;">
@@ -184,14 +188,9 @@
   const ARROW_SVG = `<svg class="qms-arrow w-2.5 h-2.5 shrink-0 text-[#1E3A5F]" viewBox="0 0 10 10" fill="currentColor"><path d="M2 1.2L8.4 5 2 8.8V1.2z"/></svg>`;
   Q.renderSideNav = () => {
     const el = document.getElementById('asSideNav'); if (!el) return;
-    const items = [
-      { id: 'github', label: 'GitHub IDE' },
-      { id: 'cloudflare', label: 'Cloudflare' },
-      { sep: true },
-      { id: 'manage', label: 'Manage (APK)' }
-    ];
+    const items = [{ id: 'github', label: 'GitHub IDE' }, { id: 'cloudflare', label: 'Cloudflare' }, { sep: true }, { id: 'manage', label: 'Manage (APK)' }];
     el.innerHTML = items.map(it => it.sep ? '<div class="my-1.5 border-t border-slate-200"></div>'
-      : `<button type="button" onclick="window.__asNav('${it.id}')" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-full text-left cursor-pointer ${nav === it.id ? 'bg-[#e8f0fe] text-[#1967d2] font-semibold' : 'hover:bg-slate-100 text-slate-600'}">${ARROW_SVG}<span class="truncate">${it.label}</span></button>`).join('');
+      : `<button type="button" onclick="window.__asNav('${it.id}')" class="w-full flex items-center gap-2 px-2.5 py-1 rounded-full text-left cursor-pointer ${nav === it.id ? 'bg-[#e8f0fe] text-[#1967d2] font-semibold' : 'hover:bg-slate-100 text-slate-600'}">${ARROW_SVG}<span class="truncate">${it.label}</span></button>`).join('');
   };
 
   Q.renderSubTabs = () => {
@@ -207,10 +206,10 @@
     if (nav === 'cloudflare' && typeof Q.renderCloudflarePanel === 'function') return Q.renderCloudflarePanel(el, subTab);
     if (nav === 'manage' && subTab === 'deploy') return renderDeployPanel(el);
     if (nav === 'manage' && subTab === 'backup') {
-      el.innerHTML = `<div class="flex gap-2"><button type="button" onclick="QMS.downloadTextFile('qmaps-studio.json', JSON.stringify(JSON.parse(localStorage.getItem('${STATE_KEY}')||'{}'), null, 2), 'application/json')" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold text-xs cursor-pointer">⬇ Export JSON</button><button type="button" onclick="window.__asResetStudio()" class="px-4 py-2 rounded bg-rose-100 text-rose-700 font-bold text-xs cursor-pointer">↺ Reset Default</button></div>`;
+      el.innerHTML = `<div class="flex gap-2"><button type="button" onclick="QMS.downloadTextFile('qmaps-studio.json', JSON.stringify(JSON.parse(localStorage.getItem('${STATE_KEY}')||'{}'), null, 2), 'application/json')" class="px-4 py-1.5 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">⬇ Export JSON</button><button type="button" onclick="window.__asResetStudio()" class="px-4 py-1.5 rounded bg-rose-100 text-rose-700 font-bold cursor-pointer">↺ Reset Default</button></div>`;
       return;
     }
-    el.innerHTML = `<div class="p-4 border rounded text-xs text-slate-500">Panel <b>${Q.esc(nav.toUpperCase())} / ${Q.esc(subTab.toUpperCase())}</b> aktif.</div>`;
+    el.innerHTML = `<div class="p-4 border rounded text-slate-500">Panel <b>${Q.esc(nav.toUpperCase())} / ${Q.esc(subTab.toUpperCase())}</b> aktif.</div>`;
   };
 
   Q.renderAll = () => { Q.renderSideNav(); Q.renderSubTabs(); Q.renderContent(); };

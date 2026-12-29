@@ -5,8 +5,8 @@
 (function () {
   window.__QMAPS_STUDIO_LOADED__ = true;
   const FILES = [
-    'js/qmaps-studio-core.js', 'js/qmaps-studio-data.js', 'js/qmaps-studio-ux.js',
-    'js/qmaps-studio-github.js', 'js/qmaps-studio-cf.js', 'js/sdv-download.js',
+    'js/qmaps-studio-core.js', 'js/qmaps-studio-github.js',
+    'js/qmaps-studio-cf.js', 'js/sdv-download.js',
     'js/qmaps-studio-speed-monitor.js'
   ];
   const LANG_META = { JavaScript:'#F59E0B', HTML:'#EF4444', CSS:'#3B82F6', JSON:'#10B981', Media:'#8B5CF6', Other:'#64748B' };
@@ -67,25 +67,18 @@
     const layout = findStudioLayout(); if (!layout) return;
     layout.sidebar.querySelectorAll('button, a, [role="button"], li').forEach((el) => {
       const txt = (el.textContent || '').trim().toLowerCase();
-      const target = el.tagName === 'LI' ? el : (el.closest('li') || el);
-      if (REMOVED_MENUS.includes(txt)) target.remove();
+      if (REMOVED_MENUS.includes(txt)) (el.tagName === 'LI' ? el : (el.closest('li') || el)).remove();
     });
-    // Hapus panel konten bawaan Home, Info, Data, UX
     ['home', 'info', 'data', 'ux'].forEach((k) => {
       layout.contentPane.querySelectorAll(`[data-as-panel="${k}"], [data-panel="${k}"], [id*="Panel"][id*="${k}" i], [id*="Pane"][id*="${k}" i], [id^="as${k[0].toUpperCase()}${k.slice(1)}"]`).forEach((p) => {
         if (!['qmsActionPane', 'qmsSpeedPane', 'qmsStoragePane'].includes(p.id)) p.remove();
       });
     });
-    // Seragamkan seluruh ikon tombol sidebar menjadi panah biru tua
     layout.sidebar.querySelectorAll('button, a').forEach((btn) => {
       if (btn.querySelector('.qms-arrow')) return;
       const iconEl = btn.querySelector('svg, img, i, span:first-child');
-      if (iconEl && iconEl.nextElementSibling) {
-        iconEl.outerHTML = ARROW_SVG;
-      } else {
-        const label = (btn.textContent || '').replace(/^[^\w]+/, '').trim();
-        if (label) btn.innerHTML = `${ARROW_SVG}<span>${esc(label)}</span>`;
-      }
+      if (iconEl && iconEl.nextElementSibling) iconEl.outerHTML = ARROW_SVG;
+      else { const label = (btn.textContent || '').replace(/^[^\w]+/, '').trim(); if (label) btn.innerHTML = `${ARROW_SVG}<span>${esc(label)}</span>`; }
     });
   }
 

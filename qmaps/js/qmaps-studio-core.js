@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MASTER STUDIO — CORE SHELL, SHARED STATE & DEPLOY APK (SLIM)
+// QMAPS MASTER STUDIO — CORE SHELL, SHARED STATE & DEPLOY APK (BLUE GLASS)
 // File: qmaps/js/qmaps-studio-core.js
 // =========================================================================
 (function () {
@@ -9,6 +9,7 @@
   const ALLOWED_NIK = '20210005';
   const STATE_KEY = 'qmaps_studio_state_v4';
   const MENU_CFG_KEY = 'qmaps_live_menu_config_v1';
+  const RY_CUBE_PNG = 'assets/ry-cube.png';
 
   const DEFAULT_STATE = {
     app: { name: 'qmaps-portal', version: 'v2027.004', deployed: true },
@@ -61,7 +62,7 @@
   }
 
   let st = ensureDefaults(Q.loadJson(STATE_KEY, DEFAULT_STATE));
-  let nav = 'github', subTab = 'editor', previewOpen = false, injected = false;
+  let nav = 'github', subTab = 'editor', previewOpen = false, injected = false, __hdrSparkTimer = null;
 
   Q.MENU_CFG_KEY = MENU_CFG_KEY;
   Q.getState = () => st;
@@ -78,6 +79,32 @@
     if (nik) return nik === ALLOWED_NIK;
     try { return String((JSON.parse(localStorage.getItem('qmaps_logged_user') || 'null') || {}).nik || '').trim() === ALLOWED_NIK; }
     catch (_) { return false; }
+  }
+
+  // Blue Glass + Bubble Glass Header CSS
+  function injectGlassHeaderStyle() {
+    if (document.getElementById('qmsGlassHeaderStyle')) return;
+    const s = document.createElement('style');
+    s.id = 'qmsGlassHeaderStyle';
+    s.textContent = `
+      @keyframes qmsBubbleFloat{0%,100%{transform:translateY(0) scale(1);opacity:.48;}50%{transform:translateY(-6px) scale(1.08);opacity:.82;}}
+      #tab-qmaps-studio .qms-glass-header{position:relative;overflow:hidden;background:linear-gradient(120deg,rgba(12,34,68,.92) 0%,rgba(23,61,116,.86) 45%,rgba(37,99,235,.78) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(191,219,254,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 2px 10px rgba(15,23,42,.18);}
+      #tab-qmaps-studio .qms-bubble{position:absolute;border-radius:9999px;pointer-events:none;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.65),rgba(147,197,253,.18) 58%,rgba(59,130,246,.04) 100%);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 2px rgba(255,255,255,.45);animation:qmsBubbleFloat 5.5s ease-in-out infinite;}
+      #tab-qmaps-studio .qms-ry-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;cursor:pointer;background:transparent;border:none;box-shadow:none;}
+      #tab-qmaps-studio .qms-ry-img{width:24px;height:24px;object-fit:contain;display:block;filter:none;box-shadow:none;background:transparent;}
+    `;
+    document.head.appendChild(s);
+  }
+
+  function startStudioCubeSparks() {
+    if (__hdrSparkTimer) return;
+    __hdrSparkTimer = setInterval(() => {
+      if (document.hidden) return;
+      const el = document.getElementById('qmsRyCubeWrap');
+      if (!el || !el.offsetParent) return;
+      const r = el.getBoundingClientRect();
+      window.playPortalWakeupSound?.(true, r.left + r.width / 2, r.top + r.height / 2, 'idle');
+    }, 1500);
   }
 
   // APK / Deploy Helpers
@@ -118,17 +145,26 @@
 
   const SHELL_HTML = `
   <section id="tab-qmaps-studio" class="hidden flex-1 flex-col min-w-0 min-h-0 bg-white overflow-hidden font-sans text-slate-800">
-    <header class="h-11 px-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 select-none">
-      <div class="flex items-center gap-2 min-w-0">
-        <div class="w-7 h-7 rounded bg-[#1a73e8] text-white flex items-center justify-center font-black text-sm shrink-0">Q</div>
-        <span class="text-[13.5px] font-semibold text-slate-700 truncate">Q-MAPS Master Studio</span>
-        <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-900 text-amber-300 text-[9px] font-mono font-bold">GITHUB • CF • APK</span>
+    <header class="qms-glass-header h-11 px-3 flex items-center justify-between gap-2 shrink-0 select-none">
+      <span class="qms-bubble w-9 h-9 -top-3 left-[14%]" style="animation-delay:0s;"></span>
+      <span class="qms-bubble w-5 h-5 bottom-0.5 left-[29%]" style="animation-delay:1.1s;"></span>
+      <span class="qms-bubble w-11 h-11 -bottom-5 left-[48%]" style="animation-delay:2.2s;"></span>
+      <span class="qms-bubble w-4 h-4 top-1.5 left-[64%]" style="animation-delay:0.7s;"></span>
+      <span class="qms-bubble w-8 h-8 -top-2 right-[18%]" style="animation-delay:1.8s;"></span>
+      <span class="qms-bubble w-6 h-6 bottom-0 right-[6%]" style="animation-delay:2.9s;"></span>
+      <div class="relative z-10 flex items-center gap-2 min-w-0">
+        <div id="qmsRyCubeWrap" class="qms-ry-wrap shrink-0" title="Q-MAPS Master Studio" onmouseenter="window.playPortalWakeupSound?.(true,null,null,'idle')">
+          <img src="${RY_CUBE_PNG}" alt="RY Cube" class="qms-ry-img" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');" />
+          <span class="hidden text-xs font-black text-white">RY</span>
+        </div>
+        <span class="text-[13.5px] font-bold text-white drop-shadow-xs truncate">Q-MAPS Master Studio</span>
+        <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-950/50 border border-white/25 text-amber-300 text-[9px] font-mono font-bold">GITHUB • CF • APK</span>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
+      <div class="relative z-10 flex items-center gap-1.5 shrink-0">
         <span class="gh-action-badge-slot hidden md:inline-flex"></span>
-        <button type="button" onclick="window.__qmsPublishGlobal()" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold cursor-pointer">Publish Global</button>
-        <button type="button" onclick="window.__asTogglePrev()" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-[10.5px] font-bold cursor-pointer">Preview</button>
-        <button type="button" onclick="window.switchTab && window.switchTab('utama')" class="w-7 h-7 rounded-full bg-[#1a73e8] text-white text-xs font-bold cursor-pointer">R</button>
+        <button type="button" onclick="window.__qmsPublishGlobal()" class="px-2.5 py-1 rounded bg-emerald-500/90 hover:bg-emerald-500 border border-white/30 text-white text-[10.5px] font-bold cursor-pointer shadow-xs">Publish Global</button>
+        <button type="button" onclick="window.__asTogglePrev()" class="px-2.5 py-1 rounded border border-white/35 bg-white/15 hover:bg-white/25 text-white text-[10.5px] font-bold cursor-pointer">Preview</button>
+        <button type="button" onclick="window.switchTab && window.switchTab('utama')" class="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-white text-xs font-bold cursor-pointer">R</button>
       </div>
     </header>
     <div class="flex flex-1 min-h-0 overflow-hidden">
@@ -213,6 +249,7 @@
   window.__qmsOpenStudioImpl = function () {
     if (!isAllowed()) return Q.notify('Master Studio access is restricted to NIK 20210005.', 'warning');
     if (typeof window.hideAllWorkspaceSections === 'function') window.hideAllWorkspaceSections();
+    injectGlassHeaderStyle();
     if (!injected) {
       const mainEl = document.querySelector('#appShell main'); if (!mainEl) return;
       mainEl.insertAdjacentHTML('beforeend', SHELL_HTML);
@@ -221,6 +258,7 @@
     const sec = document.getElementById('tab-qmaps-studio');
     if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
     if (typeof window.setSafeText === 'function') window.setSafeText('gnisBreadcrumbTitle', '[MASTER STUDIO] System > Storage');
+    startStudioCubeSparks();
     Q.renderAll();
   };
 })();

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: USER INFORMATION (NAVY BENTO + AUTO BG + SQUARE DARK MAP)
+// QMAPS MODULE: USER INFORMATION (CV PILLAR + NAVY BENTO + DARK MAP)
 // File: qmaps/js/user-information.js
 // =========================================================================
 (function () {
@@ -9,15 +9,20 @@
 
   const STYLE_CSS = `
     #tab-profile{background:linear-gradient(155deg,#081529 0%,#0f2342 52%,#071120 100%);color:#e2e8f0}
-    @keyframes uiBub{0%,100%{transform:translateY(0);opacity:.38}50%{transform:translateY(-6px);opacity:.72}}
-    .ui-wrap{display:grid;grid-template-columns:1fr;gap:10px;width:100%}
-    @media (min-width:1024px){.ui-wrap{grid-template-columns:270px 1fr 270px;align-items:stretch}}
+    .ui-layout{display:grid;grid-template-columns:1fr;gap:10px;width:100%;flex:1;min-height:0}
+    @media (min-width:1024px){.ui-layout{grid-template-columns:256px 1fr 270px;grid-template-rows:auto 1fr;align-items:stretch}.ui-cv-col{grid-row:1/3}.ui-perf-slot{grid-column:2/4}}
+    .ui-cv-col{position:relative;display:flex;flex-direction:column;align-items:center}
+    .ui-cv-outer{position:relative;width:100%;flex:1;display:flex;flex-direction:column;background:linear-gradient(180deg,#1d4ed8 0%,#2563eb 58%,#1e40af 100%);border-radius:0 0 999px 999px;border:1px solid rgba(147,197,253,.4);border-top:0;box-shadow:0 16px 34px rgba(2,6,23,.5),inset 0 -8px 20px rgba(15,23,42,.35);overflow:hidden;padding-bottom:26px}
+    .ui-cv-inner{position:relative;z-index:2;width:100%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:14px 16px 26px;background:linear-gradient(180deg,#0c2244 0%,#142f59 72%,#0f2342 100%);border-radius:0 0 999px 999px;border-bottom:1px solid rgba(147,197,253,.35);box-shadow:0 12px 24px rgba(2,6,23,.48)}
+    .ui-cv-ring{position:relative;width:142px;height:142px;border-radius:9999px;padding:5px;background:linear-gradient(145deg,#93c5fd 0%,#2563eb 45%,#0c2244 100%);box-shadow:0 0 0 4px #1d4ed8,0 0 0 6px #e0f2fe,0 0 0 10px rgba(37,99,235,.55),0 10px 24px rgba(2,6,23,.65);display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+    #profileAvatarWrapper{width:100%!important;height:100%!important;border-radius:9999px!important;background:radial-gradient(circle at 50% 35%,#1e3a5f 0%,#0b1a33 100%)!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;overflow:hidden!important}
+    #profileAvatarWrapper img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:bottom center!important;filter:brightness(1.01) contrast(1.03) saturate(1.05);-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%)}
+    .ui-cv-div{display:flex;align-items:center;gap:8px;width:86%;margin:10px 0 6px;font-size:9px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#e0f2fe}
+    .ui-cv-div::before,.ui-cv-div::after{content:'';flex:1;height:1px;background:rgba(191,219,254,.45)}
+    .ui-cv-contact{position:relative;z-index:2;padding:4px 20px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;color:#eff6ff;font-size:10px}
+    .ui-cv-crow{display:flex;align-items:center;gap:7px;max-width:100%;min-width:0;font-weight:600}
+    .ui-cv-cico{width:18px;height:18px;border-radius:9999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.32);display:inline-flex;align-items:center;justify-content:center;font-size:9px;flex-shrink:0}
     .ui-card{position:relative;background:linear-gradient(165deg,rgba(15,35,68,.92) 0%,rgba(9,22,44,.95) 100%);border:1px solid rgba(96,165,250,.26);border-radius:10px;box-shadow:0 10px 26px rgba(2,6,23,.4),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden}
-    .ui-hero{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px 14px;gap:6px;background:radial-gradient(circle at 50% 22%,rgba(56,189,248,.2) 0%,rgba(15,35,68,.92) 58%,rgba(8,19,38,.96) 100%)}
-    .ui-bub{position:absolute;border-radius:9999px;pointer-events:none;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.5),rgba(125,211,252,.14) 60%,transparent);border:1px solid rgba(255,255,255,.18);animation:uiBub 6s ease-in-out infinite}
-    .ui-ava-ring{padding:0;border-radius:0;background:none;box-shadow:none;margin-bottom:-6px}
-    #profileAvatarWrapper{background:transparent!important;border-radius:0!important;width:148px!important;height:126px!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;overflow:hidden!important}
-    #profileAvatarWrapper img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:bottom center!important;filter:brightness(1.06) contrast(1.04) saturate(1.06) drop-shadow(0 6px 16px rgba(56,189,248,.22)) drop-shadow(0 8px 14px rgba(2,6,23,.65));-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 72%,transparent 100%),linear-gradient(to right,transparent 0%,#000 10%,#000 90%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(to bottom,#000 0%,#000 72%,transparent 100%),linear-gradient(to right,transparent 0%,#000 10%,#000 90%,transparent 100%);mask-composite:intersect}
     .ui-head{padding:7px 12px;background:linear-gradient(90deg,rgba(12,34,68,.95),rgba(23,61,116,.85));border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0}
     .ui-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px}
     @media (min-width:768px){.ui-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -25,21 +30,22 @@
     .ui-tile:hover{border-color:rgba(56,189,248,.48);background:rgba(14,34,66,.82)}
     .ui-lbl{font-size:8.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#7dd3fc;margin-bottom:2px}
     .ui-val{font-size:10.5px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .ui-btn-p{background:linear-gradient(180deg,#2563eb 0%,#1d4ed8 100%);border:1px solid rgba(147,197,253,.45);color:#fff;font-size:9.5px;font-weight:700;padding:5px 10px;border-radius:6px;cursor:pointer}
-    .ui-btn-o{background:rgba(225,29,72,.14);border:1px solid rgba(251,113,133,.45);color:#fda4af;font-size:9.5px;font-weight:700;padding:5px 10px;border-radius:6px;cursor:pointer}
-    .ui-btn-o:hover{background:rgba(225,29,72,.28);color:#fff}
-    .ui-map-box{display:flex;flex-direction:column;min-height:248px;height:100%}
-    .ui-map-stage{position:relative;flex:1;min-height:212px;width:100%}
+    .ui-copy-btn{flex-shrink:0;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.35);color:#7dd3fc;font-size:8.5px;font-weight:700;padding:2px 7px;border-radius:4px;cursor:pointer}
+    .ui-copy-btn:hover{background:rgba(56,189,248,.28);color:#fff}
+    .ui-btn-p{background:linear-gradient(180deg,#2563eb 0%,#1d4ed8 100%);border:1px solid rgba(147,197,253,.45);color:#fff;font-size:9.5px;font-weight:700;padding:5px 10px;border-radius:9999px;cursor:pointer}
+    .ui-btn-o{background:rgba(225,29,72,.16);border:1px solid rgba(251,113,133,.5);color:#fda4af;font-size:9.5px;font-weight:700;padding:5px 10px;border-radius:9999px;cursor:pointer}
+    .ui-btn-o:hover{background:rgba(225,29,72,.3);color:#fff}
+    .ui-map-box{display:flex;flex-direction:column;min-height:236px;height:100%}
+    .ui-map-stage{position:relative;flex:1;min-height:200px;width:100%}
     #profLocalLeafletMap{position:absolute;inset:0;background:#091220!important;z-index:1}
     #profLocalLeafletMap .leaflet-tile-pane{filter:invert(100%) hue-rotate(180deg) brightness(86%) contrast(94%) saturate(72%)}
     #profLocalLeafletMap .leaflet-control-zoom{border:1px solid rgba(148,163,184,.3)!important;border-radius:7px!important;overflow:hidden;margin:8px!important}
     #profLocalLeafletMap .leaflet-control-zoom a{background:rgba(10,24,48,.9)!important;color:#e2e8f0!important;border-bottom:1px solid rgba(148,163,184,.22)!important;width:24px!important;height:24px!important;line-height:24px!important;font-size:13px!important}
-    #profLocateHereBtn{position:absolute;right:8px;bottom:8px;z-index:450;width:32px;height:32px;border-radius:8px;background:rgba(15,23,42,.72);backdrop-filter:blur(8px);border:1px solid rgba(125,211,252,.55);color:#7dd3fc;display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px rgba(56,189,248,.38);cursor:pointer;transition:transform .15s,background .15s}
-    #profLocateHereBtn:hover{background:rgba(14,116,144,.82);transform:scale(1.06)}
+    #profLocateHereBtn{position:absolute;right:8px;bottom:8px;z-index:450;width:32px;height:32px;border-radius:8px;background:rgba(15,23,42,.72);backdrop-filter:blur(8px);border:1px solid rgba(125,211,252,.55);color:#7dd3fc;display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px rgba(56,189,248,.38);cursor:pointer}
     .ui-user-pin-icon{background:transparent!important;border:none!important}
     .ui-user-pin{position:relative;width:44px;height:52px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.55))}
     .ui-user-pin-img{position:absolute;top:5px;left:6px;width:32px;height:32px;border-radius:9999px;object-fit:cover;background:#0f2544;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#bae6fd;font-size:11px;font-weight:800;overflow:hidden}
-    .ui-perf-slot{flex:1;min-height:220px;border:1px dashed rgba(96,165,250,.28);border-radius:10px;background:rgba(9,22,44,.45)}
+    .ui-perf-slot{min-height:190px;border:1px dashed rgba(96,165,250,.28);border-radius:10px;background:rgba(9,22,44,.45)}
   `;
 
   function injectStyle() {
@@ -53,21 +59,27 @@
   const HERE_SVG = `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7.5" stroke-opacity=".9"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path stroke-linecap="round" d="M12 2v3.2M12 18.8V22M2 12h3.2M18.8 12H22"/></svg>`;
 
   const SECTION_HTML = `
-  <section id="tab-profile" class="hidden flex-1 flex-col min-h-0 p-2.5 sm:p-3 gap-2.5 overflow-y-auto">
-    <div class="ui-wrap shrink-0">
-      <div class="ui-card ui-hero">
-        <span class="ui-bub w-10 h-10 -top-2 left-4" style="animation-delay:0s"></span>
-        <span class="ui-bub w-6 h-6 top-12 right-5" style="animation-delay:1.4s"></span>
-        <span class="ui-bub w-8 h-8 bottom-3 left-6" style="animation-delay:2.6s"></span>
-        <div class="ui-ava-ring relative z-10"><div id="profileAvatarWrapper" class="text-sky-300"></div></div>
-        <div class="relative z-10 min-w-0 w-full">
-          <div id="profFullName" class="text-[12.5px] font-extrabold text-white tracking-wide truncate">-</div>
-          <div id="profPosition" class="text-[9.5px] font-bold text-amber-300 uppercase tracking-wider mt-0.5 truncate">-</div>
-        </div>
-        <div id="profileStatusPill" class="relative z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/70 border border-slate-500/40 text-[8.5px] font-bold text-amber-300">Foto Profil Belum Dilengkapi</div>
-        <div class="relative z-10 grid grid-cols-2 gap-1.5 w-full pt-1">
-          <button id="openProfileCameraTabBtn" type="button" class="ui-btn-p">Ganti Foto</button>
-          <button id="logoutBtn" type="button" class="ui-btn-o">Sign-Out</button>
+  <section id="tab-profile" class="hidden flex-1 flex-col min-h-0 p-2.5 sm:p-3 overflow-y-auto">
+    <div class="ui-layout">
+      <div class="ui-cv-col">
+        <div class="ui-cv-outer">
+          <div class="ui-cv-inner">
+            <div class="ui-cv-ring"><div id="profileAvatarWrapper" class="text-sky-300"></div></div>
+            <div id="profFullName" class="text-[13px] font-extrabold text-white tracking-wide truncate max-w-full">-</div>
+            <div id="profPosition" class="text-[9.5px] font-bold text-amber-300 uppercase tracking-wider mt-0.5 truncate max-w-full">-</div>
+            <div class="ui-cv-div">PROFILE</div>
+            <div id="profileStatusPill" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900/70 border border-slate-500/40 text-[8.5px] font-bold text-amber-300">Foto Profil Belum Dilengkapi</div>
+            <div class="grid grid-cols-2 gap-1.5 w-[88%] pt-3">
+              <button id="openProfileCameraTabBtn" type="button" class="ui-btn-p">Ganti Foto</button>
+              <button id="logoutBtn" type="button" class="ui-btn-o">Sign-Out</button>
+            </div>
+          </div>
+          <div class="ui-cv-contact">
+            <div class="ui-cv-div" style="margin:12px 0 4px">CONTACT</div>
+            <div class="ui-cv-crow"><span class="ui-cv-cico">🏢</span><span id="profCvWh" class="truncate">-</span></div>
+            <div class="ui-cv-crow"><span class="ui-cv-cico">📞</span><span id="profCvPhone" class="truncate">-</span></div>
+            <div class="ui-cv-crow"><span class="ui-cv-cico">📅</span><span id="profCvDate" class="truncate">-</span></div>
+          </div>
         </div>
       </div>
 
@@ -85,7 +97,13 @@
           ${tile('Phone Number', 'profPhone')}
           ${tile('Login Date', 'profLoginDate', 'text-emerald-300')}
           ${tile('GPS Coordinate', 'profLoginLocation', 'text-[9.5px] text-sky-200')}
-          ${tile('Url Profile', 'profProfileUrlText', 'text-[9px] text-sky-300 font-normal whitespace-normal break-all', 'col-span-2 md:col-span-4')}
+          <div class="ui-tile col-span-2 md:col-span-4">
+            <div class="ui-lbl">Url Profile</div>
+            <div class="flex items-center justify-between gap-2 min-w-0">
+              <div id="profProfileUrlText" class="ui-val text-[9.5px] text-sky-300 font-normal flex-1 min-w-0">-</div>
+              <button id="profCopyUrlBtn" type="button" class="ui-copy-btn">Copy</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -99,8 +117,9 @@
           <button id="profLocateHereBtn" type="button" title="Fokus ke Lokasi Saya">${HERE_SVG}</button>
         </div>
       </div>
+
+      <div id="userMonthlyPerformanceSlot" class="ui-perf-slot"></div>
     </div>
-    <div id="userMonthlyPerformanceSlot" class="ui-perf-slot"></div>
   </section>`;
 
   const setBreadcrumb = (t) => { const el = document.getElementById('gnisBreadcrumbTitle'); if (el) el.textContent = t; };
@@ -135,9 +154,12 @@
   function populateUserFields(u) {
     if (!u) return;
     const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v || '-'; };
+    const regionVal = (u.region && u.region.toUpperCase() !== String(u.name || '').toUpperCase()) ? u.region : (u.amo || u.region);
+    const unitVal = String(u.vehicle || u.unit || 'MOTOR').toUpperCase();
     setT('profFullName', u.name); setT('profNik', u.nik); setT('profPosition', u.position);
-    setT('profRegion', u.region); setT('profUnit', String(u.unit || 'MOTOR').toUpperCase());
+    setT('profRegion', regionVal); setT('profUnit', unitVal);
     setT('profAmo', u.amo); setT('profWh', u.wh); setT('profPhone', u.whatsapp); setT('profLoginDate', u.loginDate);
+    setT('profCvWh', u.wh || u.amo); setT('profCvPhone', u.whatsapp); setT('profCvDate', u.loginDate);
     if (window.state?.lat != null && window.state?.lng != null) setT('profLoginLocation', `${window.state.lat}, ${window.state.lng}`);
     if (typeof window.updateProfileUiState === 'function') window.updateProfileUiState(u);
     else {
@@ -145,6 +167,8 @@
       if (aw && url.startsWith('http')) aw.innerHTML = `<img src="${url}" alt="${u.name || ''}" />`;
       if (url) setT('profProfileUrlText', url);
     }
+    const urlEl = document.getElementById('profProfileUrlText');
+    if (urlEl && u.profileUrl) urlEl.title = String(u.profileUrl).trim();
     if (u.profileUrl) setTimeout(() => autoTransparentAvatar(String(u.profileUrl).trim()), 150);
   }
 
@@ -171,6 +195,12 @@
 
   function bindEvents() {
     document.getElementById('openProfileCameraTabBtn')?.addEventListener('click', () => window.openProfileCameraModal?.());
+    document.getElementById('profCopyUrlBtn')?.addEventListener('click', async () => {
+      const txt = (document.getElementById('profProfileUrlText')?.textContent || '').trim();
+      if (!txt || txt === '-' || txt === 'Belum terisi') return window.showToast?.('URL profil belum tersedia.', 'warning');
+      try { await navigator.clipboard.writeText(txt); window.showToast?.('URL profil disalin!', 'success'); }
+      catch (_) { window.showToast?.('Gagal menyalin URL.', 'error'); }
+    });
     document.getElementById('profLocateHereBtn')?.addEventListener('click', () => {
       window.startLiveGpsTracking?.(true);
       const lat = window.state?.lat, lng = window.state?.lng;

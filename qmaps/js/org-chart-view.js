@@ -1,47 +1,122 @@
 // =========================================================================
-// QMAPS MODULE: ORG CHART PRESENTATION VIEW (READ-ONLY USER INFO ON CLICK)
+// QMAPS MODULE: ORG CHART PRESENTATION VIEW (BILLIARD GLASS BREAK + BLOOP)
 // Includes: Luxury Corporate BGM, Parallax BG, Hierarchy Deck & Autoplay
 // =========================================================================
 (function () {
   if (window.__QMAPS_ORG_CHART_VIEW_LOADED__) return;
   window.__QMAPS_ORG_CHART_VIEW_LOADED__ = true;
 
-  const IDLE_RESUME_MS = 30000;
+  const IDLE_RESUME_MS = 30000, SLIDE_INTERVAL_MS = 5200;
   let manualZoomMultiplier = 1, currentSlideIdx = 0, slideDirection = 'next', presentationDeck = [], orgUsersByNik = new Map();
-  let autoplayDelayTimer = null, autoplaySlideTimer = null, idleResumeTimer = null;
+  let autoplayDelayTimer = null, autoplaySlideTimer = null, idleResumeTimer = null, bloopTimers = [];
   let autoplayStoppedByUser = false, autoplayManuallyPaused = false;
   let corpBgmCtx = null, corpBgmMasterGain = null, corpBgmStepTimer = null, corpBgmStepIdx = 0, isCorpBgmPlaying = false;
   let bgPointerRaf = null, bgTargetX = 0, bgTargetY = 0, bgCurrentX = 0, bgCurrentY = 0, bgSpotX = 50, bgSpotY = 35;
 
   const api = () => window.__QMAPS_ORG_API__ || {};
 
+  const BILLIARD_CSS = `
+    @keyframes qorgCueBreak {
+      0%{opacity:0;transform:translate3d(-320px,-150px,0) scale(.62) rotate(-28deg);border-radius:9999px;box-shadow:0 0 28px rgba(56,189,248,.65),inset 0 0 18px rgba(255,255,255,.55)}
+      24%{opacity:1;transform:translate3d(-110px,22px,0) scale(.92) rotate(-8deg);border-radius:9999px}
+      40%{transform:translate3d(0,88px,0) scale(1.06,.92) rotate(6deg);box-shadow:0 0 38px rgba(250,204,21,.75),0 0 0 4px rgba(125,211,252,.7)}
+      58%{transform:translate3d(0,-16px,0) scale(.97,1.04) rotate(-2deg)}
+      76%{transform:translate3d(0,5px,0) scale(1.01,.99) rotate(1deg)}
+      100%{opacity:1;transform:translate3d(0,0,0) scale(1) rotate(0deg)}
+    }
+    @keyframes qorgBallScatter {
+      0%,36%{opacity:.15;transform:translate3d(0,-40px,0) scale(.35);filter:brightness(1.35)}
+      46%{opacity:1;transform:translate3d(var(--bx,0px),var(--by,0px),0) scale(.92) rotate(var(--br,0deg));box-shadow:0 0 22px rgba(56,189,248,.55),inset 0 0 12px rgba(255,255,255,.45)}
+      72%{transform:translate3d(calc(var(--bx,0px) * -0.14),calc(var(--by,0px) * -0.14),0) scale(1.03) rotate(calc(var(--br,0deg) * -0.15))}
+      88%{transform:translate3d(calc(var(--bx,0px) * 0.04),calc(var(--by,0px) * 0.04),0) scale(.99) rotate(0deg)}
+      100%{opacity:1;transform:translate3d(0,0,0) scale(1) rotate(0deg);filter:none}
+    }
+    @keyframes qorgStemReveal { 0%,60%{opacity:0;transform:scaleY(0)} 100%{opacity:1;transform:scaleY(1)} }
+    @keyframes qorgBarReveal  { 0%,64%{opacity:0;transform:scaleX(0)} 100%{opacity:1;transform:scaleX(1)} }
+    .qorg-cue-ball{position:relative;z-index:20;animation:qorgCueBreak 1.15s cubic-bezier(.22,1,.36,1) both;will-change:transform,opacity}
+    .qorg-billiard-ball{animation:qorgBallScatter 1.35s cubic-bezier(.22,1,.36,1) var(--bd,0ms) both;will-change:transform,opacity}
+    .qorg-stem-anim{transform-origin:top center;animation:qorgStemReveal 1.25s ease-out both}
+    .qorg-bar-anim{transform-origin:center center;animation:qorgBarReveal 1.25s ease-out both}
+    .qorg-cue-ball::after,.qorg-billiard-ball::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at 26% 22%,rgba(255,255,255,.42),transparent 46%);opacity:0;animation:qorgSheenFade 1.4s ease-out both}
+    @keyframes qorgSheenFade { 0%,20%{opacity:.95} 75%{opacity:.35} 100%{opacity:0} }
+  `;
+
+  function injectBilliardStyles() {
+    let s = document.getElementById('qmapsOrgBilliardStyles');
+    if (!s) { s = document.createElement('style'); s.id = 'qmapsOrgBilliardStyles'; document.head.appendChild(s); }
+    s.textContent = BILLIARD_CSS;
+  }
+
+  function ensureAudioCtx() {
+    const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return null;
+    if (!corpBgmCtx || corpBgmCtx.state === 'closed') corpBgmCtx = new Ctx();
+    if (corpBgmCtx.state === 'suspended') corpBgmCtx.resume().catch(() => {});
+    return corpBgmCtx;
+  }
+
+  function playGlassBloop(baseFreq = 320, vol = 0.14, isClink = false) {
+    try {
+      const ctx = ensureAudioCtx(); if (!ctx) return;
+      const now = ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(baseFreq * 0.72, now);
+      o.frequency.exponentialRampToValueAtTime(baseFreq * 1.65, now + 0.065);
+      o.frequency.exponentialRampToValueAtTime(baseFreq * 1.08, now + 0.16);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(vol, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(now); o.stop(now + 0.22);
+      if (isClink) {
+        const p = ctx.createOscillator(), pg = ctx.createGain();
+        p.type = 'triangle';
+        p.frequency.setValueAtTime(baseFreq * 3.8, now);
+        p.frequency.exponentialRampToValueAtTime(baseFreq * 2.6, now + 0.09);
+        pg.gain.setValueAtTime(0.0001, now);
+        pg.gain.exponentialRampToValueAtTime(vol * 0.55, now + 0.005);
+        pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+        p.connect(pg); pg.connect(ctx.destination);
+        p.start(now); p.stop(now + 0.12);
+      }
+    } catch (_) {}
+  }
+
+  function clearBloopTimers() { while (bloopTimers.length) clearTimeout(bloopTimers.pop()); }
+  function playBreakSequence(ballCount = 6) {
+    clearBloopTimers();
+    const seq = [[120, 260, .1, false], [310, 340, .12, false], [460, 520, .2, true], [510, 690, .14, true], [580, 440, .12, false]];
+    const extras = Math.min(7, Math.max(2, ballCount));
+    for (let i = 0; i < extras; i++) seq.push([650 + i * 95, 420 + (i % 4) * 115 + Math.random() * 60, .09, i % 2 === 0]);
+    seq.push([460 + 820, 760, .08, true]);
+    seq.forEach(([ms, f, v, c]) => bloopTimers.push(setTimeout(() => {
+      if (!document.getElementById('tab-org-chart')?.classList.contains('hidden')) playGlassBloop(f, v, c);
+    }, ms)));
+  }
+
   window.openOrgUserReadOnly = function (nik) {
     const raw = orgUsersByNik.get(String(nik || '').trim()); if (!raw) return;
-    window.stopOrgTeamAutoplay(true, false); api().playSound?.();
+    window.stopOrgTeamAutoplay(true, false); clearBloopTimers(); api().playSound?.();
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     const read = api().readColVal;
-    const u = {
+    window.mountUserInformationView?.({
       nik: read(raw, ['nik','Nik']), name: read(raw, ['name_sr','name','Name']) || read(raw, ['nik','Nik']),
       position: read(raw, ['position','Position']), region: read(raw, ['region','Region']),
       amo: read(raw, ['amo','Amo']), wh: read(raw, ['wh','Wh']), unit: read(raw, ['unit','UNIT']),
       whatsapp: read(raw, ['sr_whatsapp','whatsapp','Whatsapp']), email: read(raw, ['email','Email','EMAIL']),
       loginDate: read(raw, ['login_date','Login Date','loginDate']), loginLocation: read(raw, ['login_location','Login Location','loginLocation']),
       profileUrl: read(raw, ['profile_url','Profile','profileUrl'])
-    };
-    window.mountUserInformationView?.(u);
+    });
   };
 
   function startLuxuryCorporateBacksound() {
     try {
-      const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
-      if (!corpBgmCtx || corpBgmCtx.state === 'closed') corpBgmCtx = new Ctx();
-      if (corpBgmCtx.state === 'suspended') corpBgmCtx.resume().catch(() => {});
-      if (isCorpBgmPlaying) return;
+      const ctx = ensureAudioCtx(); if (!ctx || isCorpBgmPlaying) return;
       isCorpBgmPlaying = true;
-      corpBgmMasterGain = corpBgmCtx.createGain();
-      corpBgmMasterGain.gain.setValueAtTime(0.0001, corpBgmCtx.currentTime);
-      corpBgmMasterGain.gain.exponentialRampToValueAtTime(0.175, corpBgmCtx.currentTime + 1.2);
-      corpBgmMasterGain.connect(corpBgmCtx.destination);
+      corpBgmMasterGain = ctx.createGain();
+      corpBgmMasterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      corpBgmMasterGain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + 1.2);
+      corpBgmMasterGain.connect(ctx.destination);
       const chords = [
         { pad: [130.81,196,246.94,293.66,329.63], arp: [523.25,659.25,783.99,987.77] },
         { pad: [110,164.81,220,261.63,329.63], arp: [493.88,659.25,783.99,987.77] },
@@ -96,6 +171,13 @@
     const s = String(w || '').toUpperCase().replace(/_WH$/i, '').replace(/\s+/g, ' ').trim();
     if (!s || s === '-' || s === 'ALL' || s === 'ALL REGION' || s.startsWith('AMO')) return '';
     return s.includes('BANJARMASIN') ? 'BANJARMASIN' : (s.includes('BATULICIN') ? 'BATULICIN' : ((s.includes('HULU SUNGAI') || s.includes('HULUSUNGAI')) ? 'HULU SUNGAI' : s));
+  };
+  const ballStyle = (idx, total, row = 0) => {
+    const mid = (total - 1) / 2, spread = total > 1 ? (idx - mid) / Math.max(1, mid) : 0;
+    const bx = Math.round(spread * (150 + row * 28) + (idx % 2 ? 18 : -18));
+    const by = Math.round(52 + Math.abs(spread) * 65 + (row % 3) * 32);
+    const br = Math.round(spread * 22 + (idx % 2 ? 7 : -7));
+    return `--bx:${bx}px;--by:${by}px;--br:${br}deg;--bd:${Math.min(340, idx * 32 + row * 18)}ms;`;
   };
 
   function avatarHtml(photoUrl, name, size, ring = '#0284C7') {
@@ -159,25 +241,24 @@
 
   function renderSlide() {
     const slide = presentationDeck[currentSlideIdx]; if (!slide) return '';
-    const anim = slideDirection === 'prev' ? 'anim-prev' : 'anim-next';
     if (slide.type === 'full_hierarchy') {
-      const m = slide.manager, escM = m.nik.replace(/'/g, "\\'");
-      const cols = slide.leaders.map((l) => {
+      const m = slide.manager, escM = m.nik.replace(/'/g, "\\'"), tot = slide.leaders.length;
+      const cols = slide.leaders.map((l, ci) => {
         const escL = l.nik.replace(/'/g, "\\'"), mems = l.children || [];
-        const rows = mems.map(x => {
+        const rows = mems.map((x, mi) => {
           const info = resolveMeta(x);
-          return `<div onclick="event.stopPropagation(); openOrgUserReadOnly('${x.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-member-row-item" style="cursor:pointer;">${avatarHtml(x.profileUrl, info.name, 25)}<div style="min-width:0;flex:1;text-align:left;"><div class="qorg-txt-primary" style="font-size:10px;font-weight:900;line-height:1.15;word-break:break-word;">${info.name}</div><div class="qorg-txt-accent" style="font-size:8.8px;font-weight:800;">${shortPos(x.position)}${x.region && !x.region.includes(' ') ? ' • ' + x.region : ''}</div></div></div>`;
+          return `<div onclick="event.stopPropagation(); openOrgUserReadOnly('${x.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-member-row-item qorg-billiard-ball" style="cursor:pointer;${ballStyle(ci, tot, mi + 1)}">${avatarHtml(x.profileUrl, info.name, 25)}<div style="min-width:0;flex:1;text-align:left;"><div class="qorg-txt-primary" style="font-size:10px;font-weight:900;line-height:1.15;word-break:break-word;">${info.name}</div><div class="qorg-txt-accent" style="font-size:8.8px;font-weight:800;">${shortPos(x.position)}${x.region && !x.region.includes(' ') ? ' • ' + x.region : ''}</div></div></div>`;
         }).join('');
-        return `<div class="qorg-full-branch-col"><div onclick="openOrgUserReadOnly('${escL}')" title="Lihat User Information" class="qorg-crystal-card" style="width:100%;padding:7px 9px;cursor:pointer;">${avatarHtml(l.profileUrl, l.name, 38, '#1E3A8A')}<div style="min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:8.8px;font-weight:800;">${shortPos(l.position)}</span><div class="qorg-txt-primary" style="font-size:12px;font-weight:900;margin-top:2px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:9px;font-weight:700;">📍 ${(l.wh || l.amo || '-').replace(/_WH$/i, '')} (${mems.length})</div></div></div>${mems.length ? `<div class="qorg-glass-stem-v" style="height:10px;"></div><div class="qorg-full-members-box">${rows}</div>` : ''}</div>`;
+        return `<div class="qorg-full-branch-col"><div onclick="openOrgUserReadOnly('${escL}')" title="Lihat User Information" class="qorg-crystal-card qorg-billiard-ball" style="width:100%;padding:7px 9px;cursor:pointer;${ballStyle(ci, tot, 0)}">${avatarHtml(l.profileUrl, l.name, 38, '#1E3A8A')}<div style="min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:1px 7px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:8.8px;font-weight:800;">${shortPos(l.position)}</span><div class="qorg-txt-primary" style="font-size:12px;font-weight:900;margin-top:2px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:9px;font-weight:700;">📍 ${(l.wh || l.amo || '-').replace(/_WH$/i, '')} (${mems.length})</div></div></div>${mems.length ? `<div class="qorg-glass-stem-v qorg-stem-anim" style="height:10px;"></div><div class="qorg-full-members-box qorg-billiard-ball" style="${ballStyle(ci, tot, 1)}">${rows}</div>` : ''}</div>`;
       }).join('');
-      return `<div id="qorgSlideScaler" class="qorg-slide-scaler ${anim}"><div onclick="openOrgUserReadOnly('${escM}')" title="Lihat User Information" class="qorg-crystal-card is-hero-manager" style="cursor:pointer;">${avatarHtml(m.profileUrl, m.name, 60, '#F59E0B')}<div><div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:10.5px;font-weight:900;">👑 ${m.position}</div><div class="qorg-txt-primary" style="font-size:18px;font-weight:900;margin-top:2px;">${m.name}</div><div class="qorg-txt-accent" style="font-size:11px;font-weight:800;">📍 ${(m.wh || m.amo || 'AMO BANJARMASIN').replace(/_WH$/i, '')} • ${slide.leaders.length} Leader & Seluruh Tim</div></div></div><div class="qorg-glass-stem-v" style="height:12px;"></div><div style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(56,189,248,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div><div class="qorg-full-tree-cols">${cols}</div></div>`;
+      return `<div id="qorgSlideScaler" class="qorg-slide-scaler"><div onclick="openOrgUserReadOnly('${escM}')" title="Lihat User Information" class="qorg-crystal-card is-hero-manager qorg-cue-ball" style="cursor:pointer;">${avatarHtml(m.profileUrl, m.name, 60, '#F59E0B')}<div><div style="display:inline-flex;align-items:center;gap:5px;padding:2px 12px;border-radius:9999px;background:linear-gradient(90deg,#F59E0B,#FACC15);color:#0F172A;font-size:10.5px;font-weight:900;">👑 ${m.position}</div><div class="qorg-txt-primary" style="font-size:18px;font-weight:900;margin-top:2px;">${m.name}</div><div class="qorg-txt-accent" style="font-size:11px;font-weight:800;">📍 ${(m.wh || m.amo || 'AMO BANJARMASIN').replace(/_WH$/i, '')} • ${tot} Leader & Seluruh Tim</div></div></div><div class="qorg-glass-stem-v qorg-stem-anim" style="height:12px;"></div><div class="qorg-bar-anim" style="width:calc(100% - 224px);height:2.5px;background:linear-gradient(90deg,rgba(2,132,199,0.35),rgba(56,189,248,0.85),rgba(2,132,199,0.35));border-radius:9999px;margin-bottom:8px;"></div><div class="qorg-full-tree-cols">${cols}</div></div>`;
     }
-    const l = slide.leader, mems = slide.members || [];
-    const cards = !mems.length ? `<div class="qorg-txt-secondary" style="padding:28px 60px;font-size:15px;font-weight:800;">Belum ada anggota tim di bawah ${l.name}.</div>` : mems.map(x => {
+    const l = slide.leader, mems = slide.members || [], tot = mems.length;
+    const cards = !tot ? `<div class="qorg-txt-secondary" style="padding:28px 60px;font-size:15px;font-weight:800;">Belum ada anggota tim di bawah ${l.name}.</div>` : mems.map((x, mi) => {
       const info = resolveMeta(x);
-      return `<div onclick="openOrgUserReadOnly('${x.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-crystal-card" style="flex:1;min-width:0;padding:11px 14px;cursor:pointer;">${avatarHtml(x.profileUrl, info.name, 52)}<div style="min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:10px;font-weight:800;">${shortPos(x.position)}</span><div class="qorg-txt-primary" style="font-size:14.5px;font-weight:900;margin-top:3px;">${info.name}</div><div class="qorg-txt-secondary" style="font-size:11.5px;font-weight:700;">${info.sub}</div></div></div>`;
+      return `<div onclick="openOrgUserReadOnly('${x.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-crystal-card qorg-billiard-ball" style="flex:1;min-width:0;padding:11px 14px;cursor:pointer;${ballStyle(mi, tot, Math.floor(mi / 4))}">${avatarHtml(x.profileUrl, info.name, 52)}<div style="min-width:0;flex:1;text-align:left;"><span style="display:inline-block;padding:2px 10px;border-radius:9999px;background:#1E3A8A;color:#FFF;font-size:10px;font-weight:800;">${shortPos(x.position)}</span><div class="qorg-txt-primary" style="font-size:14.5px;font-weight:900;margin-top:3px;">${info.name}</div><div class="qorg-txt-secondary" style="font-size:11.5px;font-weight:700;">${info.sub}</div></div></div>`;
     }).join('');
-    return `<div id="qorgSlideScaler" class="qorg-slide-scaler ${anim}"><div onclick="openOrgUserReadOnly('${l.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-crystal-card is-hero-leader" style="cursor:pointer;">${avatarHtml(l.profileUrl, l.name, 74)}<div style="text-align:left;"><div style="display:flex;align-items:center;gap:8px;"><span style="padding:2.5px 12px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFF;font-size:11px;font-weight:900;">${shortPos(l.position)}</span><span class="qorg-txt-accent" style="font-size:11px;font-weight:800;">Direct Report to ${slide.manager.name}</span></div><div class="qorg-txt-primary" style="font-size:20px;font-weight:900;margin-top:3px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:12.5px;font-weight:800;">📍 Warehouse ${(l.wh || l.amo || 'BANJARMASIN').replace(/_WH$/i, '')} • 👥 ${mems.length} Anggota Tim</div></div></div><div class="qorg-glass-stem-v"></div><div class="qorg-glass-grid-box"><div style="display:grid;grid-template-columns:repeat(${Math.min(4, Math.max(2, Math.ceil(mems.length / 2)))}, minmax(275px, 1fr));gap:12px;">${cards}</div></div></div>`;
+    return `<div id="qorgSlideScaler" class="qorg-slide-scaler"><div onclick="openOrgUserReadOnly('${l.nik.replace(/'/g, "\\'")}')" title="Lihat User Information" class="qorg-crystal-card is-hero-leader qorg-cue-ball" style="cursor:pointer;">${avatarHtml(l.profileUrl, l.name, 74)}<div style="text-align:left;"><div style="display:flex;align-items:center;gap:8px;"><span style="padding:2.5px 12px;border-radius:9999px;background:linear-gradient(90deg,#1E3A8A,#0284C7);color:#FFF;font-size:11px;font-weight:900;">${shortPos(l.position)}</span><span class="qorg-txt-accent" style="font-size:11px;font-weight:800;">Direct Report to ${slide.manager.name}</span></div><div class="qorg-txt-primary" style="font-size:20px;font-weight:900;margin-top:3px;">${l.name}</div><div class="qorg-txt-secondary" style="font-size:12.5px;font-weight:800;">📍 Warehouse ${(l.wh || l.amo || 'BANJARMASIN').replace(/_WH$/i, '')} • 👥 ${tot} Anggota Tim</div></div></div><div class="qorg-glass-stem-v qorg-stem-anim"></div><div class="qorg-glass-grid-box qorg-bar-anim"><div style="display:grid;grid-template-columns:repeat(${Math.min(4, Math.max(2, Math.ceil(tot / 2)))}, minmax(275px, 1fr));gap:12px;">${cards}</div></div></div>`;
   }
 
   window.fitCurrentSlideToFrame = function () {
@@ -190,10 +271,13 @@
   };
 
   function updateStage() {
+    injectBilliardStyles();
     const fb = document.getElementById('qorgFitBox'); if (fb) fb.innerHTML = renderSlide();
     const s = presentationDeck[currentSlideIdx], ht = document.getElementById('qorgLeaderHighlightText');
     if (ht && s) ht.innerHTML = `<span style="color:#7DD3FC;">${s.highlightRole}:</span> <span style="color:#FACC15;">${s.highlightName}</span>`;
-    const bg = document.getElementById('qorgInteractiveBg'); if (bg) { bg.classList.add('is-slide-pulse'); setTimeout(() => bg.classList.remove('is-slide-pulse'), 380); }
+    const bg = document.getElementById('qorgInteractiveBg'); if (bg) { bg.classList.add('is-slide-pulse'); setTimeout(() => bg.classList.remove('is-slide-pulse'), 420); }
+    const count = s?.type === 'full_hierarchy' ? (s.leaders?.length || 6) : (s?.members?.length || 4);
+    playBreakSequence(count);
     api().syncTheme?.(); requestAnimationFrame(() => window.fitCurrentSlideToFrame());
   }
 
@@ -227,7 +311,7 @@
   window.stopOrgTeamAutoplay = (byUser = true, allowIdle = true) => {
     if (autoplayDelayTimer) { clearTimeout(autoplayDelayTimer); autoplayDelayTimer = null; }
     if (autoplaySlideTimer) { clearInterval(autoplaySlideTimer); autoplaySlideTimer = null; }
-    if (byUser) autoplayStoppedByUser = true;
+    if (byUser) { autoplayStoppedByUser = true; clearBloopTimers(); }
     stopLuxuryCorporateBacksound();
     const pill = document.getElementById('qorgLeaderHighlightPill');
     if (pill) { pill.classList.remove('is-playing'); pill.classList.add('is-paused'); }
@@ -245,7 +329,7 @@
       autoplaySlideTimer = setInterval(() => {
         if (autoplayStoppedByUser || autoplayManuallyPaused || document.getElementById('tab-org-chart')?.classList.contains('hidden')) return window.stopOrgTeamAutoplay(false, false);
         window.goToOrgPresentationSlide(currentSlideIdx + 1, false);
-      }, 3600);
+      }, SLIDE_INTERVAL_MS);
     };
     immediate ? begin() : (autoplayDelayTimer = setTimeout(begin, 3000));
   };
@@ -290,6 +374,7 @@
   }
 
   window.renderOrgChartDeck = function (host, users, themeAttr) {
+    injectBilliardStyles();
     orgUsersByNik = new Map();
     (users || []).forEach(u => { const n = api().readColVal(u, ['nik','Nik']); if (n) orgUsersByNik.set(String(n).trim(), u); });
     const roots = buildHierarchy(users), top = roots.find(r => r.position.toUpperCase().includes('AREA MANAGER')) || roots[0];
@@ -303,8 +388,8 @@
     api().syncTheme?.(); updateStage(); bindShellEvents(); window.startOrgTeamAutoplay(true, false);
   };
 
-  window.resetOrgDeckState = function () { currentSlideIdx = 0; manualZoomMultiplier = 1; autoplayStoppedByUser = false; autoplayManuallyPaused = false; };
-  window.pauseOrgDeck = function () { autoplayManuallyPaused = true; window.stopOrgTeamAutoplay(true, false); };
+  window.resetOrgDeckState = function () { currentSlideIdx = 0; manualZoomMultiplier = 1; autoplayStoppedByUser = false; autoplayManuallyPaused = false; clearBloopTimers(); };
+  window.pauseOrgDeck = function () { autoplayManuallyPaused = true; window.stopOrgTeamAutoplay(true, false); clearBloopTimers(); };
 
   document.addEventListener('fullscreenchange', () => { if (document.getElementById('qorgScrollViewport')) setTimeout(() => window.fitCurrentSlideToFrame(), 140); });
   window.addEventListener('resize', () => { if (document.getElementById('tab-org-chart')?.classList.contains('flex')) window.fitCurrentSlideToFrame(); });

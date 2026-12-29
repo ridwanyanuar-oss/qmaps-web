@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS CLOUDFLARE WORKER (worker.js) — COMPACT + DEP_STOCK_MUTATION + EMAIL
+// QMAPS CLOUDFLARE WORKER (worker.js) — COMPACT + CF PROXY FIX + EMAIL
 // =========================================================================
 const SALES_DETAIL_HEADERS = ["No","Org. Code","Org. Name","From W/H","Ws. Name","Region","Sales Man","Sales Man Name","Sales Date","Sales Time","Customer Code","Customer Name","Channel(High)","Channel(Mid)","Channel(Low)","Prod. Code","Batch No.","Prod. Name","Virtual Customer","Virtual Customer Name","Remark","Sales Qty.","Sales Price"];
 const CORS_HEADERS = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Methods":"GET, POST, PUT, DELETE, OPTIONS", "Access-Control-Allow-Headers":"Content-Type, Authorization, X-Token" };
@@ -411,7 +411,7 @@ export default {
     if (isProdItem && m === "PUT") { try { await ensureProductsTable(env); const code = decodeURIComponent(p.replace(/^\/api\/(product_detail|products)\//, "")).trim(); if (!code) return jsonWithCors({ ok:false, error:"Prod. Code wajib diisi." }, 400); const i = await request.json(), vals = prodBind(i); await env.DB.prepare(`UPDATE product_detail SET prod_name=?,pack_box=?,stick=?,factory=?,fam=?,prod_status=?,brand_status=?,brand_focus=?,updated_at=datetime('now') WHERE prod_code=?`).bind(...vals.slice(1), code).run(); return jsonWithCors({ ok:true, code }); } catch (e) { return jsonWithCors({ ok:false, error:e.message }, 500); } }
     if (isProdSeed && m === "GET") return jsonWithCors({ ok:false, error:"data/mapping-brand.json sudah dihapus. Gunakan /api/product_detail/bulk." }, 410);
 
-    // CF PROXY
+    // CF PROXY (PASS-THROUGH CONTENT-TYPE + ARRAYBUFFER)
     if (url.pathname.startsWith("/api/cf-proxy/")) {
       try {
         if (/\/d1\/database\/[^/]+\/query$/i.test(url.pathname) && m === "POST" && env?.DB) {
@@ -422,8 +422,13 @@ export default {
           catch (de) { return jsonWithCors({ result:[], success:false, errors:[{ message:de.message }], messages:[] }, 400); }
         }
         const auth = request.headers.get("Authorization"); if (!auth) return jsonWithCors({ success:false, error:"Missing Authorization header" }, 401);
-        const cfRes = await fetch(`https://api.cloudflare.com/client/v4${url.pathname.replace("/api/cf-proxy","")}${url.search}`, { method:m, headers:{ Authorization:auth, "Content-Type":"application/json" }, body:["GET","HEAD"].includes(m) ? undefined : await request.text() });
-        return new Response(await cfRes.text(), { status:cfRes.status, headers:{ ...CORS_HEADERS, "Content-Type":"application/json" } });
+        const ct = request.headers.get("Content-Type") || "application/json";
+        const cfRes = await fetch(`https://api.cloudflare.com/client/v4${url.pathname.replace("/api/cf-proxy","")}${url.search}`, {
+          method: m,
+          headers: { Authorization: auth, "Content-Type": ct },
+          body: ["GET","HEAD"].includes(m) ? undefined : await request.arrayBuffer()
+        });
+        return new Response(await cfRes.text(), { status:cfRes.status, headers:{ ...CORS_HEADERS, "Content-Type":cfRes.headers.get("Content-Type")||"application/json" } });
       } catch (e) { return jsonWithCors({ success:false, error:e.message }, 502); }
     }
 

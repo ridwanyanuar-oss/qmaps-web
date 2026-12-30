@@ -13,34 +13,36 @@
     #tab-profile{background:linear-gradient(155deg,#081529 0%,#0f2342 52%,#071120 100%);color:#e2e8f0}
     @keyframes uiArcSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
     .ui-layout{display:grid;grid-template-columns:1fr;gap:10px;width:100%;flex:1;min-height:0}
-    @media (min-width:1024px){.ui-layout{grid-template-columns:278px 1fr;align-items:stretch}}
+    @media (min-width:1024px){.ui-layout{grid-template-columns:296px 1fr;align-items:stretch}}
     .ui-cv-col{position:relative;display:flex;flex-direction:column;min-height:0}
-    .ui-cv-outer{position:relative;width:100%;flex:1;min-height:0;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2244 0%,#143566 58%,#0b1b34 100%);border-radius:12px;border:1px solid rgba(96,165,250,.28);box-shadow:0 12px 28px rgba(2,6,23,.45),inset 0 1px 0 rgba(255,255,255,.08);overflow-y:auto;overflow-x:hidden;padding:8px 8px 12px;gap:6px}
-    .ui-cv-inner{display:flex;flex-direction:column;align-items:center;text-align:center;padding:8px 10px 9px;background:linear-gradient(180deg,#0b1d3a 0%,#112a52 100%);border-radius:9px;border:1px solid rgba(125,211,252,.18);box-shadow:0 6px 14px rgba(2,6,23,.32)}
-    .ui-cv-toprow{width:100%;display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:4px}
-    .ui-cv-ring{position:relative;width:74px;height:74px;border-radius:9999px;padding:2.5px;background:linear-gradient(145deg,#38bdf8 0%,#2563eb 55%,#1e3a8a 100%);box-shadow:0 0 14px rgba(56,189,248,.22),0 4px 12px rgba(2,6,23,.5);display:flex;align-items:center;justify-content:center;margin-bottom:4px}
+    .ui-cv-outer{position:relative;width:100%;flex:1;min-height:0;display:flex;flex-direction:column;background:linear-gradient(180deg,#0d2244 0%,#143566 58%,#0b1b34 100%);border-radius:12px;border:1px solid rgba(96,165,250,.28);box-shadow:0 12px 28px rgba(2,6,23,.45),inset 0 1px 0 rgba(255,255,255,.08);overflow-y:auto;overflow-x:hidden;padding:7px 8px 10px;gap:5px}
+    .ui-cv-outer,.ui-cv-outer *:not(svg):not(path):not(circle):not(polygon):not(rect){font-size:11px!important;line-height:1.25!important}
+    .ui-cv-inner{display:flex;flex-direction:column;align-items:center;text-align:center;padding:8px 10px;background:linear-gradient(180deg,#0b1d3a 0%,#112a52 100%);border-radius:9px;border:1px solid rgba(125,211,252,.18);box-shadow:0 6px 14px rgba(2,6,23,.32)}
+    .ui-cv-toprow{width:100%;display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:3px}
+    .ui-cv-ring{position:relative;width:68px;height:68px;border-radius:9999px;padding:2.5px;background:linear-gradient(145deg,#38bdf8 0%,#2563eb 55%,#1e3a8a 100%);box-shadow:0 0 14px rgba(56,189,248,.22),0 4px 12px rgba(2,6,23,.5);display:flex;align-items:center;justify-content:center;margin-bottom:4px}
     #profileAvatarWrapper{width:100%!important;height:100%!important;border-radius:9999px!important;background:radial-gradient(circle at 50% 35%,#163054 0%,#09162b 100%)!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;overflow:hidden!important}
     #profileAvatarWrapper img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:bottom center!important;-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 84%,transparent 100%)}
     .ui-cv-btns{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%;margin-top:6px}
-    .ui-btn-p{background:linear-gradient(180deg,#0284c7 0%,#0369a1 100%);border:1px solid rgba(125,211,252,.5);color:#fff;font-size:9px;font-weight:700;padding:4px 8px;border-radius:9999px;cursor:pointer}
-    .ui-btn-o{background:rgba(225,29,72,.14);border:1px solid rgba(251,113,133,.48);color:#fda4af;font-size:9px;font-weight:700;padding:4px 8px;border-radius:9999px;cursor:pointer}
+    .ui-btn-p{background:linear-gradient(180deg,#0284c7 0%,#0369a1 100%);border:1px solid rgba(125,211,252,.5);color:#fff;font-weight:700;padding:4px 8px;border-radius:9999px;cursor:pointer}
+    .ui-btn-o{background:rgba(225,29,72,.14);border:1px solid rgba(251,113,133,.48);color:#fda4af;font-weight:700;padding:4px 8px;border-radius:9999px;cursor:pointer}
     .ui-cv-access{display:flex;flex-direction:column;gap:4px;padding:6px 8px;background:rgba(7,18,36,.52);border:1px solid rgba(148,163,184,.18);border-radius:8px}
     .ui-qa-row{display:flex;align-items:center;gap:6px;min-width:0}
     .ui-ico-btn{width:24px;height:24px;flex-shrink:0;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;text-decoration:none}
     .ui-ico-wa{background:rgba(16,185,129,.18);border:1px solid rgba(52,211,153,.5);color:#34d399}
     .ui-ico-mail{background:rgba(56,189,248,.16);border:1px solid rgba(125,211,252,.48);color:#7dd3fc}
-    .ui-cv-val{flex:1;min-width:0;font-size:9px;font-weight:700;color:#e0f2fe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+    .ui-cv-val{flex:1;min-width:0;font-weight:700;color:#e0f2fe;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
     .ui-email-row{display:flex;align-items:center;gap:4px;flex:1;min-width:0}
     #profEmailEditRow.hidden,#profEmailDisplay.hidden,#profEmailLinkBtn.hidden,#profBackToOrgBtn.hidden,#openProfileCameraTabBtn.hidden,#logoutBtn.hidden{display:none!important}
-    .ui-email-inp{flex:1;min-width:0;background:rgba(7,18,36,.75);border:1px solid rgba(125,211,252,.28);border-radius:5px;padding:3px 6px;font-size:8.5px;font-weight:600;color:#f8fafc;outline:none}
-    .ui-save-btn{flex-shrink:0;background:rgba(16,185,129,.22);border:1px solid rgba(52,211,153,.45);color:#6ee7b7;font-size:8px;font-weight:700;padding:3px 6px;border-radius:5px;cursor:pointer}
+    .ui-email-inp{flex:1;min-width:0;background:rgba(7,18,36,.75);border:1px solid rgba(125,211,252,.28);border-radius:5px;padding:3px 6px;font-weight:600;color:#f8fafc;outline:none}
+    .ui-save-btn{flex-shrink:0;background:rgba(16,185,129,.22);border:1px solid rgba(52,211,153,.45);color:#6ee7b7;font-weight:700;padding:3px 6px;border-radius:5px;cursor:pointer}
     .ui-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
     .ui-tile{background:rgba(7,18,36,.68);border:1px solid rgba(148,163,184,.18);border-radius:6px;padding:4px 6px;min-width:0}
-    .ui-lbl{font-size:7.2px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7dd3fc;line-height:1.1;margin-bottom:1px}
-    .ui-val{font-size:9px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
-    .ui-mini-map{display:flex;flex-direction:column;flex:1 1 110px;min-height:110px;border-radius:8px;border:1px solid rgba(96,165,250,.26);overflow:hidden;background:#091220}
+    .ui-lbl{font-size:7.2px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#7dd3fc;line-height:1.1;margin-bottom:1px}
+    .ui-val{font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ui-mini-map{display:flex;flex-direction:column;flex:1 1 95px;min-height:95px;border-radius:8px;border:1px solid rgba(96,165,250,.26);overflow:hidden;background:#091220}
     .ui-mini-map-h{padding:4px 7px;background:rgba(12,34,68,.95);border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:4px;flex-shrink:0}
-    .ui-map-stage{position:relative;flex:1;min-height:84px;width:100%}
+    #profLocationCoordBadge{max-width:165px!important}
+    .ui-map-stage{position:relative;flex:1;min-height:70px;width:100%}
     #profLocalLeafletMap{position:absolute;inset:0;background:#091220!important;z-index:1}
     #profLocalLeafletMap .leaflet-tile-pane{filter:invert(100%) hue-rotate(180deg) brightness(86%) contrast(94%) saturate(72%)}
     #profLocalLeafletMap .leaflet-control-zoom{border:1px solid rgba(148,163,184,.3)!important;border-radius:6px!important;overflow:hidden;margin:6px!important}
@@ -50,11 +52,11 @@
     .ui-user-pin-icon{background:transparent!important;border:none!important}
     .ui-user-pin{position:relative;width:44px;height:52px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.55))}
     .ui-user-pin-img{position:absolute;top:5px;left:6px;width:32px;height:32px;border-radius:9999px;object-fit:cover;background:#0f2544;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#bae6fd;font-size:11px;font-weight:800;overflow:hidden}
-    .ui-arch-box{display:flex;align-items:center;justify-content:center;gap:7px;padding:4px 0 3px;flex-shrink:0}
+    .ui-arch-box{display:flex;align-items:center;justify-content:center;gap:7px;padding:3px 0 2px;flex-shrink:0}
     .ui-cube-wrap{position:relative;display:flex;align-items:center;justify-content:center;width:24px;height:24px;flex-shrink:0}
     .ui-cube-wrap::before{content:'';position:absolute;inset:-2.5px;border-radius:9999px;background:conic-gradient(from 0deg,transparent 0 18%,rgba(56,189,248,.92) 24%,transparent 31% 66%,rgba(125,211,252,.98) 73%,transparent 81%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));animation:uiArcSpin 2.3s linear infinite;pointer-events:none}
     .ui-cube-logo{width:100%;height:100%;object-fit:contain}
-    .ui-cv-note{font-size:7.5px;font-weight:700;color:#bae6fd;opacity:.88;letter-spacing:.04em}
+    .ui-cv-note{font-weight:700;color:#bae6fd;opacity:.9;white-space:nowrap}
     .ui-card{position:relative;background:linear-gradient(165deg,rgba(15,35,68,.92) 0%,rgba(9,22,44,.95) 100%);border:1px solid rgba(96,165,250,.26);border-radius:12px;box-shadow:0 10px 26px rgba(2,6,23,.4),inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden}
     .ui-head{padding:7px 12px;background:linear-gradient(90deg,rgba(12,34,68,.95),rgba(23,61,116,.85));border-bottom:1px solid rgba(96,165,250,.22);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-shrink:0;flex-wrap:wrap}
     .ui-sum-bar{background:linear-gradient(90deg,rgba(14,116,144,.22),rgba(30,58,138,.28));border:1px solid rgba(56,189,248,.34);border-radius:8px;padding:6px 10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
@@ -105,13 +107,13 @@
         <div class="ui-cv-outer">
           <div class="ui-cv-inner">
             <div class="ui-cv-toprow">
-              <button id="profBackToOrgBtn" type="button" class="hidden text-[8px] font-bold text-sky-200 bg-sky-500/15 border border-sky-400/40 px-1.5 py-0.5 rounded-full cursor-pointer">← Kembali</button>
-              <span id="profSessionBadge" class="ml-auto text-[7.5px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 px-1.5 py-0.5 rounded-full">ACTIVE</span>
+              <button id="profBackToOrgBtn" type="button" class="hidden font-bold text-sky-200 bg-sky-500/15 border border-sky-400/40 px-1.5 py-0.5 rounded-full cursor-pointer">← Kembali</button>
+              <span id="profSessionBadge" class="ml-auto font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 px-1.5 py-0.5 rounded-full">ACTIVE</span>
             </div>
             <div class="ui-cv-ring"><div id="profileAvatarWrapper" class="text-sky-300"></div></div>
-            <div id="profFullName" class="text-[11px] font-extrabold text-white tracking-wide truncate max-w-full">-</div>
-            <div id="profPosition" class="text-[8.5px] font-bold text-amber-300 uppercase tracking-wider truncate max-w-full">-</div>
-            <div id="profileStatusPill" class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/70 border border-slate-500/40 text-[7.5px] font-bold text-amber-300">Foto Belum Lengkap</div>
+            <div id="profFullName" class="font-extrabold text-white tracking-wide truncate max-w-full">-</div>
+            <div id="profPosition" class="font-bold text-amber-300 uppercase tracking-wider truncate max-w-full">-</div>
+            <div id="profileStatusPill" class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/70 border border-slate-500/40 font-bold text-amber-300">Foto Belum Lengkap</div>
             <div class="ui-cv-btns"><button id="openProfileCameraTabBtn" type="button" class="ui-btn-p">Ganti Foto</button><button id="logoutBtn" type="button" class="ui-btn-o">Sign-Out</button></div>
           </div>
 
@@ -131,7 +133,7 @@
           </div>
 
           <div class="ui-mini-map">
-            <div class="ui-mini-map-h"><span id="profMapTitle" class="text-[8.5px] font-extrabold text-sky-100 truncate">▸ My Location</span><span id="profLocationCoordBadge" class="text-[7.5px] font-bold text-amber-300 bg-slate-950/75 border border-sky-400/35 px-1.5 py-0.5 rounded-full truncate max-w-[128px]">-</span></div>
+            <div class="ui-mini-map-h"><span id="profMapTitle" class="font-extrabold text-sky-100 truncate">▸ My Location</span><span id="profLocationCoordBadge" class="font-bold text-amber-300 bg-slate-950/75 border border-sky-400/35 px-1.5 py-0.5 rounded-full truncate">-</span></div>
             <div class="ui-map-stage"><div id="profLocalLeafletMap"></div><button id="profLocateHereBtn" type="button" title="Fokus ke Lokasi Saya">${HERE_SVG}</button></div>
           </div>
 
@@ -446,7 +448,7 @@
     document.getElementById('logoutBtn')?.classList.toggle('hidden', readOnly);
     document.getElementById('profBackToOrgBtn')?.classList.toggle('hidden', !readOnly);
     const badge = document.getElementById('profSessionBadge');
-    if (badge) { badge.textContent = readOnly ? 'VIEW ONLY' : 'ACTIVE'; badge.className = readOnly ? 'ml-auto text-[7.5px] font-bold text-amber-300 bg-amber-500/15 border border-amber-400/35 px-1.5 py-0.5 rounded-full' : 'ml-auto text-[7.5px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 px-1.5 py-0.5 rounded-full'; }
+    if (badge) { badge.textContent = readOnly ? 'VIEW ONLY' : 'ACTIVE'; badge.className = readOnly ? 'ml-auto font-bold text-amber-300 bg-amber-500/15 border border-amber-400/35 px-1.5 py-0.5 rounded-full' : 'ml-auto font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/35 px-1.5 py-0.5 rounded-full'; }
     const mapTitle = document.getElementById('profMapTitle'); if (mapTitle) mapTitle.textContent = readOnly ? `▸ ${u?.name || 'User'} Location` : '▸ My Location';
     const actBtn = document.getElementById('profLocateHereBtn'); if (actBtn) { actBtn.innerHTML = readOnly ? DIR_SVG : HERE_SVG; actBtn.classList.toggle('is-dir', readOnly); actBtn.title = readOnly ? 'Tampilkan rute ke user ini' : 'Fokus ke Lokasi Saya'; }
   }
@@ -491,7 +493,7 @@
     const url = String(u.profileUrl || '').trim(), aw = document.getElementById('profileAvatarWrapper');
     if (aw) { const init = String(u.name || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase(); aw.innerHTML = /^https?:\/\//i.test(url) ? `<img src="${url}" alt="${u.name || ''}" />` : `<div class="w-full h-full flex items-center justify-center text-2xl font-extrabold text-sky-200">${init}</div>`; }
     const pill = document.getElementById('profileStatusPill');
-    if (pill) { const ok = /^https?:\/\//i.test(url); pill.textContent = ok ? '✓ Verified Profile' : 'Foto Belum Lengkap'; pill.className = `mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/70 border border-slate-500/40 text-[7.5px] font-bold ${ok ? 'text-emerald-300' : 'text-amber-300'}`; }
+    if (pill) { const ok = /^https?:\/\//i.test(url); pill.textContent = ok ? '✓ Verified Profile' : 'Foto Belum Lengkap'; pill.className = `mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/70 border border-slate-500/40 font-bold ${ok ? 'text-emerald-300' : 'text-amber-300'}`; }
     if (/^https?:\/\//i.test(url)) setTimeout(() => autoTransparentAvatar(url, myReq), 80);
     syncEmailFromServer(u.nik, readOnly, myReq);
   }

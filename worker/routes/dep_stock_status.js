@@ -10,8 +10,8 @@ export async function handleDepStockStatus(request, env, url, p, m) {
       if (!isAuthorizedAdmin(request, env)) return jsonWithCors({ ok:false, success:false, message:"Unauthorized" }, 401);
       await ensureDepStockStatusTable(env);
       const body = await request.json().catch(() => ({})), rows = Array.isArray(body.rows) ? body.rows : [];
-      if (body.replace_all === true && rows.length) await env.DB.prepare("DELETE FROM dep_stock_status").run();
-      if (!rows.length) return jsonWithCors({ ok:true, success:true, inserted:0 });
+      if (!rows.length) return jsonWithCors({ ok:true, success:true, inserted:0, replaced:false });
+      await env.DB.prepare("DELETE FROM dep_stock_status").run();
       const stmt = env.DB.prepare(`INSERT INTO dep_stock_status (ws_code,wh,prod_code,batch_no,prod_name,packs_per_box,ret_prod,sales_qty,stock_out_trans,ws_stock,box_qty,pack_qty,total_pack_num,avail_qty,disuse_qty,date,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))`);
       let inserted = 0;
       for (let i = 0; i < rows.length; i += 100) {
@@ -24,7 +24,7 @@ export async function handleDepStockStatus(request, env, url, p, m) {
         });
         if (batch.length) { await env.DB.batch(batch); inserted += batch.length; }
       }
-      return jsonWithCors({ ok:true, success:true, inserted });
+      return jsonWithCors({ ok:true, success:true, inserted, replaced:true });
     } catch (e) { return jsonWithCors({ ok:false, success:false, message:e.message, error:e.message }, 500); }
   }
 

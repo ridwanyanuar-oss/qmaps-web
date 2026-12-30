@@ -5,6 +5,8 @@ on:
     branches: [ main ]
     paths:
       - 'qmaps/**'
+      - 'worker/**'
+      - 'wrangler.jsonc'
       - 'worker.js'
   workflow_dispatch:
 
@@ -53,7 +55,7 @@ jobs:
         run: |
           rm -rf _dist && mkdir -p _dist
           cp -r qmaps _dist/
-          for f in worker.js wrangler.toml wrangler.jsonc wrangler.json src package.json; do
+          for f in worker worker.js wrangler.toml wrangler.jsonc wrangler.json src package.json; do
             [ -e "$f" ] && cp -r "$f" _dist/
           done
 

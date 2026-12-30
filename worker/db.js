@@ -1,4 +1,3 @@
-
 import { cleanProfileUrl, normKey, normSalesDate, toSalesNumber, getCurrentYmWita } from "./utils.js";
 
 const __tablesReady = new Set();
@@ -17,10 +16,17 @@ export const ensureOrgEmailCol = async env => {
   __tablesReady.add("org_users_email");
 };
 
-export const ensureDepStockStatusTable = env => ensureTable(env, "dep_stock_status",
-  `CREATE TABLE IF NOT EXISTS dep_stock_status (id INTEGER PRIMARY KEY AUTOINCREMENT, ws_code TEXT DEFAULT '', wh TEXT DEFAULT '', prod_code TEXT DEFAULT '', batch_no TEXT DEFAULT '', prod_name TEXT DEFAULT '', packs_per_box REAL DEFAULT 0, ret_prod REAL DEFAULT 0, sales_qty REAL DEFAULT 0, stock_out_trans REAL DEFAULT 0, ws_stock REAL DEFAULT 0, box_qty REAL DEFAULT 0, pack_qty REAL DEFAULT 0, total_pack_num REAL DEFAULT 0, avail_qty REAL DEFAULT 0, disuse_qty REAL DEFAULT 0, updated_at TEXT DEFAULT (datetime('now')))`,
-  [`CREATE INDEX IF NOT EXISTS idx_dss_wh ON dep_stock_status(wh)`,`CREATE INDEX IF NOT EXISTS idx_dss_ws ON dep_stock_status(ws_code)`,`CREATE INDEX IF NOT EXISTS idx_dss_prod ON dep_stock_status(prod_code)`]
-);
+export const ensureDepStockStatusTable = async env => {
+  await ensureTable(env, "dep_stock_status",
+    `CREATE TABLE IF NOT EXISTS dep_stock_status (id INTEGER PRIMARY KEY AUTOINCREMENT, ws_code TEXT DEFAULT '', wh TEXT DEFAULT '', prod_code TEXT DEFAULT '', batch_no TEXT DEFAULT '', prod_name TEXT DEFAULT '', packs_per_box REAL DEFAULT 0, ret_prod REAL DEFAULT 0, sales_qty REAL DEFAULT 0, stock_out_trans REAL DEFAULT 0, ws_stock REAL DEFAULT 0, box_qty REAL DEFAULT 0, pack_qty REAL DEFAULT 0, total_pack_num REAL DEFAULT 0, avail_qty REAL DEFAULT 0, disuse_qty REAL DEFAULT 0, date TEXT DEFAULT '', updated_at TEXT DEFAULT (datetime('now')))`,
+    [`CREATE INDEX IF NOT EXISTS idx_dss_wh ON dep_stock_status(wh)`,`CREATE INDEX IF NOT EXISTS idx_dss_ws ON dep_stock_status(ws_code)`,`CREATE INDEX IF NOT EXISTS idx_dss_prod ON dep_stock_status(prod_code)`]
+  );
+  if (!__tablesReady.has("dep_stock_status_date")) {
+    try { await env.DB.prepare(`ALTER TABLE dep_stock_status ADD COLUMN date TEXT DEFAULT ''`).run(); } catch (_) {}
+    try { await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_dss_date ON dep_stock_status(date)`).run(); } catch (_) {}
+    __tablesReady.add("dep_stock_status_date");
+  }
+};
 
 export const ensureCmEcTable = env => ensureTable(env, "cm_ec",
   `CREATE TABLE IF NOT EXISTS cm_ec (id INTEGER PRIMARY KEY AUTOINCREMENT, sales_date TEXT DEFAULT '', sales_ym TEXT DEFAULT '', org_code TEXT DEFAULT '', org_name TEXT DEFAULT '', region_code TEXT DEFAULT '', employee_id TEXT DEFAULT '', employee_name TEXT DEFAULT '', tetap_outlet REAL DEFAULT 0, cm_tetap REAL DEFAULT 0, ec_tetap REAL DEFAULT 0, cm_dummy REAL DEFAULT 0, ec_dummy REAL DEFAULT 0, cm_total REAL DEFAULT 0, ec_total REAL DEFAULT 0, channel_high TEXT DEFAULT '', channel_mid TEXT DEFAULT '', channel_low TEXT DEFAULT '', sales_qty REAL DEFAULT 0, sales_price REAL DEFAULT 0, updated_at TEXT DEFAULT (datetime('now')))`,

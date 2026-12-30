@@ -1,4 +1,3 @@
-
 import { jsonWithCors, getCacheHeader, isAuthorizedAdmin, buildNormalizedKeyMap, pickSalesField } from "../utils.js";
 import { ensureCustDetailTable } from "../db.js";
 
@@ -36,7 +35,7 @@ export async function handleCustDetail(request, env, url, p, m) {
       const add = (col, v) => { const x = (v || "").trim().toUpperCase(); if (x && x !== "ALL") { conds.push(`UPPER(${col})=?`); binds.push(x); } };
       add("amo", q.get("amo")); add("ws_name", q.get("ws_name") || q.get("wh")); add("region", q.get("region")); add("ch", q.get("ch"));
       const mode = (q.get("mode") || "").trim().toLowerCase(), cols = mode === "map" ? "customer,company,region,ch,kpp_status,latlong,profile" : "*";
-      const { results } = await env.DB.prepare(`SELECT ${cols} FROM cust_detail${conds.length ? "WHERE " + conds.join(" AND ") : ""} ORDER BY id ASC`).bind(...binds).all();
+      const { results } = await env.DB.prepare(`SELECT ${cols} FROM cust_detail${conds.length ? " WHERE " + conds.join(" AND ") : ""} ORDER BY id ASC`).bind(...binds).all();
       return jsonWithCors({ ok:true, success:true, mode:mode||"full", rows:results||[] }, 200, getCacheHeader(url, mode === "map" ? 60 : 0));
     } catch (e) { return jsonWithCors({ ok:false, success:false, message:e.message }, 500); }
   }
@@ -46,4 +45,10 @@ export async function handleCustDetail(request, env, url, p, m) {
       if (!isAuthorizedAdmin(request, env)) return jsonWithCors({ ok:false, success:false, message:"Unauthorized" }, 401);
       await ensureCustDetailTable(env);
       const r = await request.json();
-      const res = await env.DB.prepare(`INSERT INTO cust_detail (amo,ws_name,region,city,md_region,md_area,customer,company,repre,mdm_bp_no,address,phone,ch,cycle,kpp_status,package,prov,kab,kec,kel,latlong,leader_name,sr_nik,sr_name,rtw,profile,virtual_otp,salesman_otp,otp_status,ktp,nik_
+      const res = await env.DB.prepare(`INSERT INTO cust_detail (amo,ws_name,region,city,md_region,md_area,customer,company,repre,mdm_bp_no,address,phone,ch,cycle,kpp_status,package,prov,kab,kec,kel,latlong,leader_name,sr_nik,sr_name,rtw,profile,virtual_otp,salesman_otp,otp_status,ktp,nik_ktp,trigger_wa,otp_kirim,otp_balasan,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))`).bind(...custBind(r || {}, buildNormalizedKeyMap(r || {}))).run();
+      return jsonWithCors({ ok:true, success:true, id: res?.meta?.last_row_id || null });
+    } catch (e) { return jsonWithCors({ ok:false, success:false, message:e.message }, 500); }
+  }
+
+  return null;
+}

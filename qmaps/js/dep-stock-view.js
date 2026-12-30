@@ -1,13 +1,12 @@
 // ==========================================================================
-// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (LITE + L3M R2)
+// QMAPS MODULE: DEP. SALES MNT. -> DEP. STOCK STATUS (CLOUDFLARE D1 + L3M R2)
 // File: qmaps/js/dep-stock-view.js
 // ==========================================================================
 (function () {
   window.__QMAPS_DEP_STOCK_VIEW_LOADED__ = true;
-  const DEP_STOCK_SHEET_ID = '10AK6UVfbOCtUwTrOtx81B29RytGv0T06OQAlJ2VSStw', DEP_STOCK_TAB_NAME = 'depstokstatus';
+  const DEP_STOCK_API_URL = '/api/dep_stock_status';
   const R2_ARCHIVES_URL = '/api/sales_detail/archives', R2_ARCHIVE_ITEM_URL = '/api/sales_detail/archive/';
   const PRODUCT_API_URL = '/api/product_detail', MUT_API_URL = '/api/dep_stock_mutation', SYNC_TOKEN = 'QMAPS_SYNC_2027', ROW_HEIGHT_PX = 28;
-  const DEFAULT_HEADERS = ['Wh','Stock Date','Brand','Stock Pack PC 2026','Stock Pack PC 2027','Total Stock Pack','Bio PC 2026','Bio PC 2027','Total Stock Bio'];
   const REC_MUT_OPTS = ['Ada Plan (+ / -)','Plan Masuk (+ In)','Plan Keluar (- Out)','Tanpa Plan (-)'];
   const WH_BUCKETS = ['BJM','BTL','HLS'], WH_CODE_TO_LABEL = { BJM:'Banjarmasin_WH', BTL:'Batulicin_WH', HLS:'Hulu Sungai_WH' };
 
@@ -27,7 +26,9 @@
     for (const k of Object.keys(obj)) if (norm.includes(k.toLowerCase().replace(/[^a-z0-9]/g, '')) && obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k];
     return fb;
   };
-  const getCurrentYmWita = () => { const d = new Date(Date.now() + 8 * 3600 * 1000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+  const getTodayIsoWita = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const getCurrentYmWita = () => getTodayIsoWita().slice(0, 7);
+  const mapDepStockWh = w => { const s = String(w || ''); return s.includes('Banjarmasin') ? 'Banjarmasin_Wh' : s.includes('Batulicin') ? 'Batulicin_Wh' : s.includes('Hulu Sungai') ? 'Hulu Sungai_Wh' : s.includes('KA') ? 'KA_Wh' : ''; };
   const normalizeWhKey = w => String(w || '').toUpperCase().replace(/^AMO[\s_-]+/i, '').replace(/[_\s-]+WH$/i, '').replace(/[^A-Z0-9]/g, '').trim();
   const whBucket = w => { const n = normalizeWhKey(w); return n.includes('BANJARMASIN') || n === 'BJM' ? 'BJM' : n.includes('BATULICIN') || n === 'BTL' ? 'BTL' : n.includes('HULUSUNGAI') || n === 'HLS' ? 'HLS' : (n === 'KA' || n.startsWith('KA')) ? 'KA' : ''; };
   const isExcludedKaWarehouse = w => whBucket(w) === 'KA';
@@ -41,8 +42,7 @@
   const setSyncBadge = (text, cls) => { const el = document.getElementById('dsSyncBadge'); if (el) { el.textContent = text; el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`; } };
 
   function setActionBtnsEnabled(on) {
-    const ok = Boolean(on);
-    const sb = document.getElementById('dsSummarizeBtn'), eb = document.getElementById('dsExcelBtn');
+    const ok = Boolean(on), sb = document.getElementById('dsSummarizeBtn'), eb = document.getElementById('dsExcelBtn');
     if (sb) { sb.disabled = !ok; sb.className = ok ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed'; }
     if (eb) { eb.disabled = !ok; eb.className = ok ? 'px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed'; }
   }
@@ -66,20 +66,11 @@
   }
 
   function formatDateDisplay(raw) {
-    if (raw && typeof raw === 'object') raw = getFieldLoose(raw, ['Stock Date','stock_date','Date'], '');
+    if (raw && typeof raw === 'object') raw = getFieldLoose(raw, ['Stock Date','stock_date','updated_at','Date'], '');
     const s = String(raw || '').trim(); if (!s) return '-';
-    let m = s.match(/^Date\((\d{4}),\s*(\d{1,2}),\s*(\d{1,2})\)/i); if (m) return `${String(+m[3]).padStart(2,'0')}/${String(+m[2] + 1).padStart(2,'0')}/${m[1]}`;
-    m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/); if (m) return `${m[3].padStart(2,'0')}/${m[2].padStart(2,'0')}/${m[1]}`;
+    let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/); if (m) return `${m[3].padStart(2,'0')}/${m[2].padStart(2,'0')}/${m[1]}`;
     m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) { const p1 = +m[1], p2 = +m[2]; return p1 <= 12 && p2 > 12 ? `${String(p2).padStart(2,'0')}/${String(p1).padStart(2,'0')}/${m[3]}` : `${String(p1).padStart(2,'0')}/${String(p2).padStart(2,'0')}/${m[3]}`; }
     return s;
-  }
-  function normalizeStockRow(raw, headersRef = DEFAULT_HEADERS) {
-    if (!raw) return null; let src = raw; if (Array.isArray(raw)) { src = {}; for (let i = 0; i < headersRef.length; i++) src[headersRef[i]] = raw[i]; }
-    const wh = String(getFieldLoose(src, ['Wh','Ws. Name','Warehouse','WH'], '-')).trim(); if (!wh || wh === '-' || wh.toUpperCase() === 'WH') return null;
-    const p26 = parseNumericSafe(getFieldLoose(src, ['Stock Pack PC 2026','Pack PC 2026'], 0)), p27 = parseNumericSafe(getFieldLoose(src, ['Stock Pack PC 2027','Pack PC 2027'], 0));
-    const b26 = parseNumericSafe(getFieldLoose(src, ['Bio PC 2026'], 0)), b27 = parseNumericSafe(getFieldLoose(src, ['Bio PC 2027'], 0));
-    const tp = parseNumericSafe(getFieldLoose(src, ['Total Stock Pack','Total Pack'], 0)), tb = parseNumericSafe(getFieldLoose(src, ['Total Stock Bio','Total Bio','Total_Bio','Bio'], 0));
-    return { 'Wh':wh, 'Stock Date':getFieldLoose(src, ['Stock Date','Date','Sales Date'], '-'), 'Brand':String(getFieldLoose(src, ['Brand','SKU','Product'], '-')).trim(), 'Stock Pack PC 2026':p26, 'Stock Pack PC 2027':p27, 'Total Stock Pack':tp > 0 ? tp : (p26 + p27), 'Bio PC 2026':b26, 'Bio PC 2027':b27, 'Total Bio':tb > 0 ? tb : (b26 + b27) };
   }
   const getUserWarehouseAccess = () => { const u = (typeof state !== 'undefined' && state.currentUser) ? state.currentUser : {}, pos = String(u.position || '').toUpperCase().trim(), aw = String(u.wh || '').trim(); return { isTopMgr:['AREA MANAGER','CHIEF ADMIN','FMS'].includes(pos), assignedWh:aw && aw !== '-' ? aw : '', position:pos }; };
   const countWorkingDaysMonToSat = (y, m1, upTo = null) => { const dim = new Date(y, m1, 0).getDate(), lim = upTo !== null ? Math.min(dim, Math.max(1, upTo)) : dim; let wd = 0; for (let d = 1; d <= lim; d++) if (new Date(y, m1 - 1, d).getDay() !== 0) wd++; return { wdCount:wd, daysInMonth:dim }; };
@@ -392,7 +383,7 @@
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0"><div class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-extrabold text-[#2B547E]">▸ Dep. Stock Status</span><span id="dsShowingLabel" class="text-[10px] font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="dsSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-300">● Connecting qmaps-server...</span></div><div class="flex items-center gap-1.5"><button type="button" id="dsInquiryBtn" onclick="runDepStockInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><span id="dsInquiryLabel">Refresh</span></button><button type="button" id="dsSummarizeBtn" disabled onclick="openDepStockSummarizeModal()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed"><span>Σ</span><span>Summarize</span></button><button type="button" id="dsExcelBtn" disabled onclick="exportDepStockCsv()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed">Excel</button><button type="button" onclick="resetDepStockViewState();switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button></div></div>
       <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-x-2 gap-y-1 text-[10px] shrink-0">${buildMultiSelectHtml('wh','Wh',true)}${buildMultiSelectHtml('brand','Brand',false)}${buildMultiSelectHtml('pc','Pita Cukai',true)}${buildMultiSelectHtml('mutation','Mut. Plan',true)}${buildMultiSelectHtml('prodStatus','Prod. St',false)}${buildMultiSelectHtml('brandStatus','Brand St',false)}${buildMultiSelectHtml('brandFocus','Focus',false)}</div>
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0"><span id="dsRunRateBasisInfo" class="text-[9.5px] font-semibold text-blue-700">※ Basis Avg/WD: L3M Sales Detail (R2)</span><div id="dsSummaryPill" class="px-2.5 py-0.5 bg-white border border-slate-300 rounded-xs font-mono font-bold text-[10px] text-slate-700 shrink-0">Stock Date: - • Total Pack: 0 • Total Bio: 0,00</div></div>
-      <div style="position:relative;flex:1;min-height:220px;" class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs"><div id="dsLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span class="text-[11px] font-extrabold text-[#2B547E]">Memuat Dep. Stock Status, Product Detail &amp; L3M (R2)...</span></div><div id="dsTableScrollWrap" onscroll="onDsVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto"><table class="w-full table-fixed border-collapse text-[9.5px]"><thead id="dsTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="dsTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div></div>`;
+      <div style="position:relative;flex:1;min-height:220px;" class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs"><div id="dsLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span class="text-[11px] font-extrabold text-[#2B547E]">Memuat Dep. Stock Status (D1), Product Detail &amp; L3M (R2)...</span></div><div id="dsTableScrollWrap" onscroll="onDsVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto"><table class="w-full table-fixed border-collapse text-[9.5px]"><thead id="dsTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="dsTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div></div>`;
     mainEl.appendChild(sec); renderDepStockTableHeader();
   }
 
@@ -427,10 +418,10 @@
   }
 
   async function loadProductMetaFromServer(force = false) {
-    if (!force && Object.keys(dsState.productMetaByBrand).length) return dsState.productMetaByCode;
+    if (!force && Object.keys(dsState.productMetaByCode).length) return dsState.productMetaByCode;
     const byCode = {}, byBrand = {}, psS = new Set(), bsS = new Set(), bfS = new Set();
     try {
-      const r = await fetch(PRODUCT_API_URL, { cache:'no-store' });
+      const r = await fetch(`${PRODUCT_API_URL}?_t=${Date.now()}`, { cache:'no-store' });
       if (r.ok) {
         const raw = await r.json(), arr = Array.isArray(raw) ? raw : (raw?.rows || raw?.data || raw?.records || raw?.items || []);
         arr.forEach((p, idx) => {
@@ -466,16 +457,40 @@
     return dsState.runRateMap;
   }
 
-  async function fetchDepStockFromGoogleSheet() {
-    const res = await fetch(`https://docs.google.com/spreadsheets/d/${DEP_STOCK_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(DEP_STOCK_TAB_NAME)}&headers=1&_t=${Date.now()}`, { cache:'no-store' }); if (!res.ok) throw new Error('HTTP ' + res.status);
-    const match = (await res.text()).match(/google\.visualization\.Query\.setResponse\(([\s\S]+?)\);?\s*$/); if (!match) throw new Error('Spreadsheet belum dibuka akses Viewer (Anyone with the link).');
-    const parsed = JSON.parse(match[1]); if (parsed.status === 'error') throw new Error(parsed.errors?.[0]?.detailed_message || 'Gagal membaca tab depstokstatus');
-    const headersRef = (parsed.table?.cols || []).map((c, i) => String(c.label || '').trim() || DEFAULT_HEADERS[i] || `Col_${i}`);
-    return (parsed.table?.rows || []).map(r => { const o = {}; for (let j = 0; j < headersRef.length; j++) { const cell = (r.c || [])[j]; o[headersRef[j]] = !cell ? '' : (j === 1 ? (cell.f || cell.v || '') : (typeof cell.v === 'number' ? cell.v : (cell.f ?? cell.v ?? ''))); } return normalizeStockRow(o, headersRef); }).filter(Boolean);
+  async function fetchDepStockFromD1() {
+    const res = await fetch(`${DEP_STOCK_API_URL}?limit=100000&_t=${Date.now()}`, { cache:'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    if (!json?.ok && !json?.success) throw new Error(json?.error || json?.message || 'Gagal membaca /api/dep_stock_status');
+    const rawRows = Array.isArray(json?.rows) ? json.rows : [];
+    const prodMap = dsState.productMetaByCode || {}, todayIso = getTodayIsoWita(), aggMap = new Map();
+    let latestDate = '';
+    for (const r of rawRows) {
+      const wh = mapDepStockWh(getFieldLoose(r, ['Wh','wh','Warehouse'], ''));
+      if (!wh) continue;
+      const prodCode = String(getFieldLoose(r, ['Prod. Code','prod_code'], '')).trim().toUpperCase();
+      const brand = String(prodMap[prodCode]?.brand || '').trim();
+      if (!brand) continue;
+      const batch = String(getFieldLoose(r, ['Batch','batch_no'], '')).trim();
+      const avail = parseNumericSafe(getFieldLoose(r, ['Avail Qty.','avail_qty'], 0));
+      const ppb = parseNumericSafe(getFieldLoose(r, ['Packs per Box','packs_per_box'], 0));
+      const p26 = batch.startsWith('26') ? avail : 0, p27 = batch.startsWith('27') ? avail : 0;
+      const b26 = ppb > 0 ? (p26 / ppb) : 0, b27 = ppb > 0 ? (p27 / ppb) : 0;
+      const upd = String(getFieldLoose(r, ['updated_at','Stock Date','stock_date'], '')).trim().slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(upd) && upd > latestDate) latestDate = upd;
+      const key = `${wh}||${normalizeBrandKey(brand)}`;
+      let g = aggMap.get(key);
+      if (!g) { g = { 'Wh':wh, 'Stock Date':upd || todayIso, 'Brand':brand, 'Stock Pack PC 2026':0, 'Stock Pack PC 2027':0, 'Total Stock Pack':0, 'Bio PC 2026':0, 'Bio PC 2027':0, 'Total Bio':0 }; aggMap.set(key, g); }
+      g['Stock Pack PC 2026'] += p26; g['Stock Pack PC 2027'] += p27; g['Total Stock Pack'] += (p26 + p27);
+      g['Bio PC 2026'] += b26; g['Bio PC 2027'] += b27; g['Total Bio'] += (b26 + b27);
+    }
+    const finalDate = latestDate || todayIso;
+    return [...aggMap.values()].map(g => ({ ...g, 'Stock Date': finalDate }));
   }
+
   async function loadDepStockData(forceRefresh = false) {
     if (!forceRefresh && dsState.rawRecords.length) return dsState.rawRecords;
-    const parsed = await fetchDepStockFromGoogleSheet(); dsState.rawRecords = parsed;
+    const parsed = await fetchDepStockFromD1(); dsState.rawRecords = parsed;
     const acc = getUserWarehouseAccess(), whS = new Set(), bS = new Set();
     parsed.forEach(r => { const w = String(r['Wh'] || '').trim(), b = String(r['Brand'] || '').trim(); if (w && w !== '-' && (acc.isTopMgr || !acc.assignedWh || normalizeWhKey(w) === normalizeWhKey(acc.assignedWh))) whS.add(w); if (b && b !== '-') bS.add(b); });
     dsState.optionsCache.wh = [...whS].sort(compareWh); dsState.optionsCache.brand = sortBrandsByFastMoving([...bS]); return parsed;
@@ -487,9 +502,10 @@
     const ov = document.getElementById('dsLoadingOverlay'), btn = document.getElementById('dsInquiryBtn'), lbl = document.getElementById('dsInquiryLabel');
     if (ov) { ov.classList.remove('hidden'); ov.style.display = 'flex'; } if (btn) btn.disabled = true; if (lbl) lbl.textContent = 'Loading...';
     try {
-      await Promise.all([loadProductMetaFromServer(true), loadDepStockData(true), loadLatestSalesRunRateMap(true), loadMutationPlansFromCloudflare()]);
+      await loadProductMetaFromServer(true);
+      await Promise.all([loadDepStockData(true), loadLatestSalesRunRateMap(true), loadMutationPlansFromCloudflare()]);
       dsState.hasQueried = true; applyAllFiltersAndRefreshView();
-      const be = document.getElementById('dsRunRateBasisInfo'); if (be) be.textContent = `※ Basis Avg/WD: ${dsState.runRatePeriodLabel} • Sumber: Google Sheet + Product Detail + Cloudflare`;
+      const be = document.getElementById('dsRunRateBasisInfo'); if (be) be.textContent = `※ Basis Avg/WD: ${dsState.runRatePeriodLabel} • Sumber: Cloudflare D1 (dep_stock_status) + Product Detail`;
       renderDepStockTableHeader();
       const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0;
       renderVirtualTableWindow(true); updateSummaryBadge();

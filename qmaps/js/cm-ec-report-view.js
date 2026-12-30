@@ -31,7 +31,7 @@
   const normalizeAllowedWh = w => { const r = String(w || '').trim(); if (!r || r === '-') return ''; const u = r.toUpperCase(); if (u.startsWith('AMO ') || u.startsWith('AMO_')) return ''; const c = u.replace(/[^A-Z0-9]/g, ''); return c.includes('BANJARMASIN') ? 'Banjarmasin_Wh' : c.includes('BATULICIN') ? 'Batulicin_Wh' : c.includes('HULUSUNGAI') ? 'Hulu Sungai_Wh' : ''; };
   const normalizeChannelWsGroup = (chRaw, fb = '') => {
     const chk = v => { const c = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!c || c === '-' || c === 'ALL') return ''; return (c === 'WS' || c.includes('WHOLESALER')) ? 'WS' : (c === 'NONWS' || c.includes('RETAIL') || c.includes('HORECA') || c === 'MT' || c === 'GT') ? 'NON WS' : ''; };
-    const p = chk(chRaw); if (p) return { group: p, isUnreg: false }; const s = chk(fb); return s ? { group: s, isUnreg: false } : { group: 'NON WS', isUnreg: true };
+    const p = chk(chRaw); if (p) return { group:p, isUnreg:false }; const s = chk(fb); return s ? { group:s, isUnreg:false } : { group:'NON WS', isUnreg:true };
   };
   const formatProperAmo = a => { const r = String(a || '').trim(); return (!r || r === '-') ? 'Banjarmasin' : toTitleCaseWords(r); };
   const parseNum = v => { if (typeof v === 'number') return Number.isFinite(v) ? v : 0; const s = String(v ?? '').trim(); if (!s) return 0; const n = Number(/,\d{1,4}$/.test(s) && !s.includes('.') ? s.replace(',', '.') : s.replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
@@ -88,7 +88,7 @@
       users.forEach(u => {
         const nik = String(u.nik || '').trim(), regC = String(u.region || '').trim().toUpperCase(), rawWh = String(u.wh || '').trim();
         const isKa = isExcludedKaWarehouse(rawWh), whV = isKa ? 'KA_Wh' : normalizeAllowedWh(rawWh), emp = String(u.name_sr || u.name || '').trim().toUpperCase();
-        if (!whV) return; const info = { wh: whV, amo: formatProperAmo(u.amo), channel: String(u.channel || u.chanel || '').trim(), isKa };
+        if (!whV) return; const info = { wh:whV, amo:formatProperAmo(u.amo), channel:String(u.channel || u.chanel || '').trim(), isKa };
         if (regC && regC !== '-') cmState.orgByRegionMap[regC] = info;
         if (nik && nik !== '-') { cmState.orgByNikMap[nik] = info; if (/^\d+$/.test(nik)) cmState.orgByNikMap[String(+nik)] = info; }
         if (emp && emp !== '-' && !emp.includes('BACKUP') && !emp.includes('VACANT')) cmState.orgByNameMap[emp] = info;
@@ -150,10 +150,10 @@
   function resolveOrgAndChannel(empId, regCode, empName, d1Amo, d1Wh, chH, chM, chL) {
     const nk = String(empName || '').trim().toUpperCase(), oN = empId ? cmState.orgByNikMap[empId] : null, oR = regCode ? cmState.orgByRegionMap[regCode] : null;
     const oNm = (nk && !nk.includes('BACKUP')) ? cmState.orgByNameMap[nk] : null, m = oN || oR || oNm || null;
-    if (isExcludedKaWarehouse(d1Wh) || (m && m.isKa)) return { skipKa: true };
+    if (isExcludedKaWarehouse(d1Wh) || (m && m.isKa)) return { skipKa:true };
     const wh = normalizeAllowedWh(d1Wh) || (m && ALLOWED_WH_LIST.includes(m.wh) ? m.wh : 'Unregistered');
     const ch = normalizeChannelWsGroup(chM || chH || chL, (m && m.channel) || '');
-    return { skipKa: false, wh, amo: formatProperAmo(d1Amo || m?.amo), chGroup: ch.group, isUnregEntity: wh === 'Unregistered', isUnregChannel: ch.isUnreg };
+    return { skipKa:false, wh, amo:formatProperAmo(d1Amo || m?.amo), chGroup:ch.group, isUnregEntity:wh === 'Unregistered', isUnregChannel:ch.isUnreg };
   }
 
   function mapCmEcRows(rawRows) {
@@ -163,53 +163,51 @@
       const regC = String(r['Reg'] || r['Region Code'] || r['Region'] || r.region_code || '').trim().toUpperCase();
       const empId = String(r['Emp. ID'] || r['Employee ID'] || r.employee_id || '').trim();
       const empNm = String(r['Employee Name'] || r.employee_name || '').trim();
-      const chH = String(r['Channel(High)'] || r.channel_high || '').trim();
-      const chM = String(r['Channel(Mid)'] || r.channel_mid || r['Ch'] || '').trim();
-      const chL = String(r['Ch. Low'] || r['Channel(Low)'] || r.channel_low || '').trim();
+      const chH = String(r['Channel(High)'] || r.channel_high || '').trim(), chM = String(r['Channel(Mid)'] || r.channel_mid || r['Ch'] || '').trim(), chL = String(r['Ch. Low'] || r['Channel(Low)'] || r.channel_low || '').trim();
       const rv = resolveOrgAndChannel(empId, regC, empNm, r['Amo'] || r['Org. Name'] || r.org_name, r['Wh'] || r.wh, chH, chM, chL);
       if (rv.skipKa) continue;
       const cmT = parseNum(r['CM Total'] ?? r['CM Total (1+3)'] ?? r.cm_total), ecT = parseNum(r['EC Total'] ?? r['EC Total (2+4)'] ?? r.ec_total);
       out.push({
         'Sales Date':dt.display, '_isoDate':dt.iso, '_ym':dt.ym, '_chGroup':rv.chGroup, '_isUnregEntity':rv.isUnregEntity, '_isUnregChannel':rv.isUnregChannel,
         'Amo':rv.amo, 'Wh':rv.wh, 'Region Code':regC||'-', 'Employee ID':empId||'-', 'Employee Name':empNm||'-',
-        'Tetap outlet':parseNum(r['Outlet Tetap'] ?? r['Tetap outlet'] ?? r.tetap_outlet),
-        'CM(Tetap)(1)':parseNum(r['CM Tetap(1)'] ?? r['CM(Tetap)(1)'] ?? r.cm_tetap),
-        'EC(Tetap)(2)':parseNum(r['EC Tetap(2)'] ?? r['EC(Tetap)(2)'] ?? r.ec_tetap),
-        'CM(Dummy)(3)':parseNum(r['CM Dum(3)'] ?? r['CM(Dummy)(3)'] ?? r.cm_dummy),
-        'EC(Dummy)(4)':parseNum(r['EC Dum(4)'] ?? r['EC(Dummy)(4)'] ?? r.ec_dummy),
-        'CM Total (1+3)':cmT, 'EC Total (2+4)':ecT, '_strikeRate':cmT>0?Math.round((ecT/cmT)*100):0,
-        'Channel(High)':chH, 'Channel(Mid)':chM, 'Channel(Low)':chL,
-        'Sales Qty.':parseNum(r['Vol Pack'] ?? r['Sales Qty.'] ?? r.sales_qty), 'Sales Price':parseNum(r['Sales Price'] ?? r.sales_price)
+        'Tetap outlet':parseNum(r['Outlet Tetap'] ?? r['Tetap outlet'] ?? r.tetap_outlet), 'CM(Tetap)(1)':parseNum(r['CM Tetap(1)'] ?? r['CM(Tetap)(1)'] ?? r.cm_tetap),
+        'EC(Tetap)(2)':parseNum(r['EC Tetap(2)'] ?? r['EC(Tetap)(2)'] ?? r.ec_tetap), 'CM(Dummy)(3)':parseNum(r['CM Dum(3)'] ?? r['CM(Dummy)(3)'] ?? r.cm_dummy),
+        'EC(Dummy)(4)':parseNum(r['EC Dum(4)'] ?? r['EC(Dummy)(4)'] ?? r.ec_dummy), 'CM Total (1+3)':cmT, 'EC Total (2+4)':ecT, '_strikeRate':cmT>0?Math.round((ecT/cmT)*100):0,
+        'Channel(High)':chH, 'Channel(Mid)':chM, 'Channel(Low)':chL, 'Sales Qty.':parseNum(r['Vol Pack'] ?? r['Sales Qty.'] ?? r.sales_qty), 'Sales Price':parseNum(r['Sales Price'] ?? r.sales_price)
       });
     }
     return out;
   }
 
+  async function loadD1Rows() {
+    const res = await fetch(`${CM_EC_API}?limit=${FIXED_PAGE_SIZE}&_t=${Date.now()}`, { cache:'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json(); if (!j?.ok && !j?.success) throw new Error(j?.error || j?.message || 'Gagal membaca /api/cm_ec');
+    cmState.d1Cache = mapCmEcRows(j.rows || []); return cmState.d1Cache;
+  }
+
   async function ensureMonthMeta(force = false) {
     await ensureOrgWhMappingLoaded();
-    if (cmState.metaLoaded && !force) return;
+    const yms = new Set(cmState.monthOptions);
     const [archRes, d1Res] = await Promise.allSettled([
-      fetch(`${CM_EC_ARCH_API}?_t=${Date.now()}`, { cache:'no-store' }).then(r => r.json()),
-      !cmState.d1Cache ? fetch(`${CM_EC_API}?limit=${FIXED_PAGE_SIZE}&_t=${Date.now()}`, { cache:'no-store' }).then(r => r.json()) : Promise.resolve(null)
+      (!cmState.metaLoaded || force) ? fetch(`${CM_EC_ARCH_API}?_t=${Date.now()}`, { cache:'no-store' }).then(r => r.json()) : Promise.resolve(null),
+      (cmState.d1Cache === null || force) ? loadD1Rows() : Promise.resolve(cmState.d1Cache)
     ]);
-    const yms = new Set();
     if (archRes.status === 'fulfilled' && archRes.value?.ok) {
       cmState.cutoffYm = String(archRes.value.cutoffYm || '').trim();
       if (cmState.cutoffYm) yms.add(cmState.cutoffYm);
       cmState.r2Months = new Set((archRes.value.files || []).map(f => String(f.ym || '').trim()).filter(Boolean));
       cmState.r2Months.forEach(m => yms.add(m));
+      cmState.metaLoaded = true;
     }
-    if (d1Res.status === 'fulfilled' && d1Res.value && (d1Res.value.ok || d1Res.value.success)) {
-      cmState.d1Cache = mapCmEcRows(d1Res.value.rows || []);
-    }
-    (cmState.d1Cache || []).forEach(r => { if (r._ym) yms.add(r._ym); });
+    if (d1Res.status === 'fulfilled' && Array.isArray(d1Res.value)) d1Res.value.forEach(r => { if (r._ym) yms.add(r._ym); });
     cmState.monthOptions = [...yms].sort().reverse();
-    cmState.metaLoaded = true;
     populateCmEcFilters(cmState.d1Cache || []);
   }
 
   async function fetchCmEcHybrid(targetYms) {
     await ensureMonthMeta(false);
+    if (cmState.d1Cache === null) await loadD1Rows();
     const needR2 = targetYms.filter(ym => cmState.r2Months.has(ym) && !cmState.r2Cache[ym]);
     if (needR2.length) {
       await Promise.all(needR2.map(async ym => {
@@ -220,13 +218,9 @@
       }));
     }
     const merged = [], seenR2 = new Set();
-    for (const ym of targetYms) {
-      if (cmState.r2Cache[ym]?.length) { merged.push(...cmState.r2Cache[ym]); seenR2.add(ym); }
-    }
+    for (const ym of targetYms) { if (cmState.r2Cache[ym]?.length) { merged.push(...cmState.r2Cache[ym]); seenR2.add(ym); } }
     for (const r of (cmState.d1Cache || [])) { if (!seenR2.has(r._ym)) merged.push(r); }
-    cmState.rawRecords = merged;
-    populateCmEcFilters(merged);
-    return merged;
+    cmState.rawRecords = merged; populateCmEcFilters(merged); return merged;
   }
 
   function populateCmEcFilters(rows) {
@@ -237,7 +231,7 @@
     renderCmEcMonthOptions();
   }
 
-  const finalizeSum = it => ({ ...it, pctCm: it.tetap > 0 ? (it.cm / it.tetap) * 100 : 0, pctEc: it.cm > 0 ? (it.ec / it.cm) * 100 : 0, dropsize: it.ec > 0 ? (it.volPack / it.ec) : 0 });
+  const finalizeSum = it => ({ ...it, pctCm:it.tetap>0?(it.cm/it.tetap)*100:0, pctEc:it.cm>0?(it.ec/it.cm)*100:0, dropsize:it.ec>0?(it.volPack/it.ec):0 });
   function buildAndRenderSummaryTable(rows) {
     const tbody = document.getElementById('cmEcSummaryTableBody'); if (!tbody) return;
     if (!cmState.hasQueried || !rows.length) { tbody.innerHTML = ''; cmState.summaryRows = []; return setCmEcSummarizeButtonEnabled(false); }
@@ -258,7 +252,7 @@
       const isG = s.rowType === 'GRAND', isGC = s.rowType === 'GRAND_CH', isWC = s.rowType === 'WH_CH', bd = (isG || isGC) ? 'border-slate-600' : 'border-slate-300';
       const rc = isG ? 'bg-[#0F294A] text-white font-extrabold border-t-2 border-amber-400' : isGC ? 'bg-[#163660] text-slate-100 font-semibold' : isWC ? 'bg-white hover:bg-blue-50/50 text-slate-700 font-semibold' : 'bg-[#E6F0FA] hover:bg-sky-100/80 text-[#1E3A5F] font-extrabold border-t border-slate-300';
       const ecC = (isG || isGC) ? 'text-emerald-300' : (s.pctEc >= 85 ? 'text-emerald-700' : (s.pctEc >= 65 ? 'text-amber-700' : 'text-rose-600'));
-      const lbl = (isGC || isWC) ? `<span class="px-1.5 py-0.2 rounded-xs border text-[9.5px] font-bold ${isGC ? (s.chName==='WS'?'bg-sky-400/20 text-sky-200 border-sky-400/40':'bg-amber-400/20 text-amber-200 border-amber-400/40') : (s.chName==='WS'?'bg-sky-50 text-sky-800 border-sky-300':'bg-slate-100 text-slate-700 border-slate-300')}">${s.label}</span>` : s.label;
+      const lbl = (isGC || isWC) ? `<span class="px-1.5 py-0.2 rounded-xs border text-[9.5px] font-bold ${isGC?(s.chName==='WS'?'bg-sky-400/20 text-sky-200 border-sky-400/40':'bg-amber-400/20 text-amber-200 border-amber-400/40'):(s.chName==='WS'?'bg-sky-50 text-sky-800 border-sky-300':'bg-slate-100 text-slate-700 border-slate-300')}">${s.label}</span>` : s.label;
       return `<tr class="${rc}"><td class="${(isGC||isWC)?'pl-5 pr-2':'px-2'} py-0.5 border-r ${bd} text-left ${isG?'text-amber-300':(s.label==='Unregistered'?'text-rose-600':'')}">${lbl}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.tetap)}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.cm)}</td><td class="px-2 py-0.5 border-r ${bd} text-right">${fmtPct(s.pctCm)}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.ec)}</td><td class="px-2 py-0.5 border-r ${bd} text-right ${ecC}">${fmtPct(s.pctEc)}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.volPack)}</td><td class="px-2 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1})}</td></tr>`;
     }).join('');
     setCmEcSummarizeButtonEnabled(true);

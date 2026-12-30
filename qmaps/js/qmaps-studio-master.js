@@ -52,7 +52,7 @@
 
   let st = ensureDefaults(Q.loadJson(STATE_KEY, DEFAULT_STATE));
   let nav = 'storage', subTab = '', previewOpen = false, injected = false, __filesReady = false, __hdrSparkTimer = null;
-  let stoAutoTimer = null, stoBusy = false;
+  let stoAutoTimer = null, stoInitTimer = null, stoBusy = false;
   let stoAutoSec = (() => { const v = Number(localStorage.getItem(STO_AUTO_KEY)); return [0, 15, 30, 60].includes(v) ? v : 30; })();
 
   Q.MENU_CFG_KEY = MENU_CFG_KEY; Q.getState = () => st; Q.saveState = () => Q.saveJson(STATE_KEY, st);
@@ -111,9 +111,12 @@
   }
 
   // ===================== STORAGE & LANGUAGE COMPOSITION =====================
-  function stopStoAuto() { if (stoAutoTimer) { clearInterval(stoAutoTimer); stoAutoTimer = null; } }
+  function stopStoAuto() {
+    if (stoAutoTimer) { clearInterval(stoAutoTimer); stoAutoTimer = null; }
+    if (stoInitTimer) { clearTimeout(stoInitTimer); stoInitTimer = null; }
+  }
   function startStoAuto() {
-    stopStoAuto();
+    if (stoAutoTimer) { clearInterval(stoAutoTimer); stoAutoTimer = null; }
     if (!stoAutoSec || nav !== 'storage') return;
     stoAutoTimer = setInterval(() => {
       if (document.hidden || nav !== 'storage') return;
@@ -227,7 +230,7 @@
         <div class="flex items-center gap-2"><span class="font-extrabold text-[#1E3A5F]">Storage & Language Composition</span><span id="qmsStoStatus" class="px-2 py-0.5 rounded bg-white border border-slate-300 text-[9px] font-bold text-slate-500">Ready</span></div>
         <div class="flex items-center gap-1.5">
           <label class="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-slate-300 rounded-xs text-[9.5px] font-bold text-slate-700"><span id="qmsStoAutoDot" class="w-2 h-2 rounded-full inline-block ${stoAutoSec ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}"></span><span>Auto:</span><select onchange="window.__qmsSetStoAuto(this.value)" class="bg-transparent font-bold focus:outline-none cursor-pointer">${opt(0, 'Off')}${opt(15, '15s')}${opt(30, '30s')}${opt(60, '60s')}</select></label>
-          <button type="button" onclick="window.refreshStudioStorageView(false)" class="px-2.5 py-1 bg-[#1E3A5F] hover:bg-[#2B547E] text-white font-bold rounded-xs cursor-pointer">Refresh</button>
+          <button id="qmsStoRefreshBtn" type="button" onclick="window.refreshStudioStorageView(false)" class="px-2.5 py-1 bg-[#1E3A5F] hover:bg-[#2B547E] text-white font-bold rounded-xs cursor-pointer">Refresh</button>
         </div>
       </div>
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 shrink-0">
@@ -244,7 +247,9 @@
         <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs"><div class="px-2.5 py-1.5 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">Top 15 LocalStorage Keys</div><table class="w-full border-collapse"><thead class="bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th class="px-2.5 py-1 text-left">Key</th><th class="px-2.5 py-1 text-right">Size</th></tr></thead><tbody id="qmsStoLsBody" class="divide-y divide-slate-100"></tbody></table></div>
       </div>
     </div>`;
-    window.refreshStudioStorageView(false);
+    stopStoAuto();
+    document.getElementById('qmsStoRefreshBtn')?.click();
+    stoInitTimer = setTimeout(() => { if (nav === 'storage') document.getElementById('qmsStoRefreshBtn')?.click(); }, 1200);
     startStoAuto();
   }
 

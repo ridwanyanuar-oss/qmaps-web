@@ -1,6 +1,6 @@
-/* QMAPS THEME — COMPACT + GLOBAL CONSOLAS MONOSPACE */
+/* QMAPS THEME — COMPACT + GLOBAL CONSOLAS MONOSPACE (11px) */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body,button,input,select,textarea,body *:not(svg):not(path):not(circle):not(rect):not(polygon):not(polyline):not(line),.leaflet-container,.leaflet-popup-content,.font-sans,[style*="Plus Jakarta Sans"],[style*="Inter"]{font-family:Consolas,"Courier New",monospace!important}
+html,body,button,input,select,textarea,body *:not(svg):not(path):not(circle):not(rect):not(polygon):not(polyline):not(line),.leaflet-container,.leaflet-popup-content,.font-sans,[style*="Plus Jakarta Sans"],[style*="Inter"]{font-family:Consolas,"Courier New",monospace!important;font-size:11px}
 html,body{width:100%;max-width:100%;overflow-x:hidden;margin:0;padding:0;background:#F8FAFC}
 
 /* Leaflet & Map */
@@ -68,7 +68,7 @@ html,body{width:100%;max-width:100%;overflow-x:hidden;margin:0;padding:0;backgro
 .gnis-menubar{background:linear-gradient(180deg,var(--qmaps-primary-light) 0%,var(--qmaps-primary) 100%)!important}
 .gnis-tab-bar{background:linear-gradient(180deg,#E6ECF2 0%,#CFD9E3 100%);border-bottom:1px solid #A8B7C7}
 .gnis-section-title{color:var(--qmaps-primary-dark)!important;font-weight:800;font-size:11px;display:flex;align-items:center;gap:5px}
-.gnis-label-cell,.gnis-value-cell{border:1px solid #CBD5E1;font-size:10.5px;padding:5px 8px}
+.gnis-label-cell,.gnis-value-cell{border:1px solid #CBD5E1;font-size:11px;padding:5px 8px}
 .gnis-label-cell{background:#EDF2F7;color:#334155;font-weight:600}
 .gnis-value-cell{background:#fff;color:#0F172A;font-weight:700}
 .gnis-vertical-strip{writing-mode:vertical-rl;transform:rotate(180deg)}
@@ -145,7 +145,7 @@ body.qmaps-dark .gnis-tree-node{color:#CBD5E1!important}
 body.qmaps-dark .gnis-tree-node:hover{background:rgba(255,255,255,.05)!important;color:#fff!important}
 body.qmaps-dark .gnis-tree-node.is-active{background:linear-gradient(90deg,var(--qmaps-accent-glow) 0%,rgba(15,23,42,.4) 100%)!important;border-left:2.5px solid #F59E0B!important;color:#FDE68A!important;font-weight:800!important}
 body.qmaps-dark .gnis-pm-icon,body.qmaps-dark .gnis-doc-icon,body.qmaps-dark #quickThemeSwitchBtn,body.qmaps-dark #selectMenuTreeToolbar button{background:#1E293B!important;border-color:#334155!important;color:#F8FAFC!important}
-body.qmaps-dark .bg-white,body.qmaps-dark .bg-\[\#F8FAFC\],body.qmaps-dark .bg-\[\#F1F5F9\],body.qmaps-dark .bg-\[\#EDF2F7\],body.qmaps-dark .gnis-value-cell{background:#111827!important;color:#F1F5F9!important;border-color:#1F2937!important}
+body.qmaps-dark .bg-white,body.qmaps-dark .bg-\[\#F8FAFC\],body.qmaps-dark .bg-\[\#F1F5F9\],body.qmaps-dark .bg-\[\#EDF2F7\],body.qmaps-dark .gnis-value-cell{background:#111827!important;color:#F8FAFC!important;border-color:#1F2937!important}
 body.qmaps-dark .gnis-label-cell{background:#0B111E!important;color:#94A3B8!important;border-color:#1F2937!important;font-weight:700!important}
 body.qmaps-dark .gnis-section-title{color:#FBBF24!important}
 body.qmaps-dark #liveStopwatch{background:#0B111E!important;border-color:#334155!important;color:#38BDF8!important}

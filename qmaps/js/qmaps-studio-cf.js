@@ -7,7 +7,7 @@
   let cfCfg = Q.loadJson(CF_CFG_KEY, { accountId: '', zoneId: '', dbId: '', token: '', proxyUrl: '' });
   let cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;", cfResult = null, cfStatusMsg = 'Masukkan kredensial Cloudflare di tab CF Config.', cfLoading = false, cfTableCounts = {}, cfTableSizes = {};
   let activeFormulaGroup = 'ALL', editingFormulaId = null;
-  let r2Files = [], r2CutoffYm = '', r2Loading = false, r2Search = '', r2Status = 'Klik Refresh untuk memuat isi bucket qmaps-sales-archive.', r2Path = 'archives/sales_detail/', r2Initialized = false;
+  let r2Files = [], r2CutoffYm = '', r2Loading = false, r2Search = '', r2Status = 'Klik Refresh untuk memuat isi bucket qmaps-sales-archive.', r2Path = 'archives/sales_detail/', r2LoadedKey = '';
 
   const CF_SOURCES = { customers: 'Cloudflare D1 • /api/customers & /api/sync/customers', program_detail: 'Cloudflare D1 • /api/program_detail & /api/sync/program_detail', product_detail: 'Cloudflare D1 • /api/product_detail', sales_detail: 'Cloudflare D1 • /api/sales-detail (bulan berjalan)', sales_l3m_summary: 'Cloudflare D1 • /api/sales_detail/l3m_summary (from R2)', cm_ec: 'Cloudflare D1 • /api/cm_ec (bulan berjalan, arsip di R2)', org_users: 'Cloudflare D1 • /api/org-structure & /api/login', org_settings: 'Cloudflare D1 • /api/org-structure/permissions', studio_config: 'Cloudflare D1 • /api/studio-config', _cf_KV: 'Cloudflare Internal / KV Metadata' };
   const CF_CATS = { customers: { label: 'Master Data', cls: 'bg-sky-100 text-sky-800 border-sky-200' }, product_detail: { label: 'Master Produk', cls: 'bg-indigo-100 text-indigo-800 border-indigo-200' }, program_detail: { label: 'Transaksi / Program', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' }, sales_detail: { label: 'Transaksi / Sales', cls: 'bg-teal-100 text-teal-800 border-teal-200' }, sales_l3m_summary: { label: 'Summary / L3M', cls: 'bg-cyan-100 text-cyan-800 border-cyan-200' }, cm_ec: { label: 'Report / CM EC', cls: 'bg-teal-100 text-teal-800 border-teal-200' }, org_users: { label: 'User & Auth', cls: 'bg-amber-100 text-amber-800 border-amber-200' }, org_settings: { label: 'Config / Akses', cls: 'bg-purple-100 text-purple-800 border-purple-200' }, studio_config: { label: 'Config / Studio', cls: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200' }, _cf_KV: { label: 'Sistem / Metadata', cls: 'bg-slate-200 text-slate-700 border-slate-300' } };
@@ -38,6 +38,7 @@
   const getAllFormulas = () => [...loadCustomFormulas(), ...DEFAULT_FORMULAS];
   const fmtBytes = (b) => b == null || isNaN(+b) ? '—' : (typeof Q.formatBytes === 'function' ? Q.formatBytes(+b) : (+b < 1024 ? `${+b} B` : (+b < 1048576 ? `${(+b / 1024).toFixed(1)} KB` : `${(+b / 1048576).toFixed(2)} MB`)));
   const cfApiUrl = (p) => { const base = (cfCfg.proxyUrl || '').trim(); return base ? `${base.replace(/\/+$/, '')}${p}` : `https://api.cloudflare.com/client/v4${p}`; };
+  const r2Key = () => r2Path.includes('cm_ec') ? 'cm_ec' : 'sales_detail';
 
   async function cfFetch(apiPath, method = 'GET', bodyObj = null, rawHeaders = null) {
     const headers = rawHeaders || { 'Content-Type': 'application/json' };
@@ -92,24 +93,26 @@
   }
 
   async function r2LoadArchives() {
-    r2Initialized = true; r2Loading = true; r2Status = 'Memuat isi bucket R2...'; Q.renderContent();
+    const k = r2Key(); r2LoadedKey = k; r2Loading = true; r2Status = `Memuat arsip ${k}...`; Q.renderContent();
     try {
-      const res = await fetch('/api/sales_detail/archives?_t=' + Date.now(), { cache: 'no-store' });
+      const res = await fetch(`/api/${k}/archives?_t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json(); if (!res.ok || !data.ok) throw new Error(data.message || `HTTP ${res.status}`);
       r2Files = Array.isArray(data.files) ? data.files : []; r2CutoffYm = data.cutoffYm || '';
-      r2Status = `✓ ${r2Files.length} file arsip ditemukan di ${R2_BUCKET}`;
-    } catch (e) { r2Status = `✕ Gagal memuat R2: ${e.message}`; Q.notify(e.message, 'error'); }
+      r2Status = `✓ ${r2Files.length} file arsip ${k} ditemukan di ${R2_BUCKET}`;
+    } catch (e) { r2Files = []; r2Status = `✕ Gagal memuat R2 (${k}): ${e.message}`; Q.notify(e.message, 'error'); }
     finally { r2Loading = false; Q.renderContent(); }
   }
 
   async function r2ArchiveClosed() {
-    if (!confirm('Pindahkan semua bulan closing (< bulan berjalan) dari D1 ke R2 lalu hapus dari D1?')) return;
-    r2Loading = true; r2Status = 'Mengarsipkan bulan closing ke R2...'; Q.renderContent();
+    const k = r2Key();
+    if (!confirm(`Pindahkan bulan closing ${k} (< bulan berjalan) dari D1 ke R2 lalu hapus dari D1?`)) return;
+    r2Loading = true; r2Status = `Mengarsipkan bulan closing ${k} ke R2...`; Q.renderContent();
     try {
-      const res = await fetch('/api/sales_detail/archive', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer QMAPS_SYNC_2027' }, body: JSON.stringify({ all_closed: true, keep_months: 1, delete_after_archive: true }) });
+      const body = k === 'cm_ec' ? { keep_months: 1, delete_after_archive: true } : { all_closed: true, keep_months: 1, delete_after_archive: true };
+      const res = await fetch(`/api/${k}/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer QMAPS_SYNC_2027' }, body: JSON.stringify(body) });
       const data = await res.json(); if (!res.ok || !data.ok) throw new Error(data.message || data.skipped || `HTTP ${res.status}`);
-      Q.notify(`Arsip selesai (${data.processed || 0} bulan diproses).`, 'success'); await r2LoadArchives();
-    } catch (e) { r2Status = `✕ Gagal arsip: ${e.message}`; Q.notify(e.message, 'error'); r2Loading = false; Q.renderContent(); }
+      Q.notify(`Arsip ${k} selesai.`, 'success'); await r2LoadArchives();
+    } catch (e) { r2Status = `✕ Gagal arsip (${k}): ${e.message}`; Q.notify(e.message, 'error'); r2Loading = false; Q.renderContent(); }
   }
 
   async function r2RebuildL3m() {
@@ -123,22 +126,23 @@
   }
 
   function renderR2Panel(el) {
-    const esc = Q.esc, totalBytes = r2Files.reduce((a, f) => a + (Number(f.sizeBytes) || 0), 0), q = r2Search.trim().toLowerCase();
+    const esc = Q.esc, k = r2Key(), totalBytes = r2Files.reduce((a, f) => a + (Number(f.sizeBytes) || 0), 0), q = r2Search.trim().toLowerCase();
     const filtered = r2Files.filter(f => !q || String(f.ym || f.key || '').toLowerCase().includes(q));
     const crumbs = ['R2', R2_BUCKET, ...r2Path.split('/').filter(Boolean)];
     const folderRow = (name, next) => `<tr class="hover:bg-slate-50 cursor-pointer" onclick="window.__r2Nav('${next}')"><td class="p-2.5 border-b border-slate-200 font-bold text-[#0969da]">📁 ${name}</td><td class="p-2.5 border-b border-slate-200">Folder</td><td class="p-2.5 border-b border-slate-200">—</td><td class="p-2.5 border-b border-slate-200 text-right">—</td><td class="p-2.5 border-b border-slate-200">—</td><td class="p-2.5 border-b border-slate-200"></td></tr>`;
-    const rowsHtml = r2Path === '' ? folderRow('archives/', 'archives/') : r2Path === 'archives/' ? folderRow('sales_detail/', 'archives/sales_detail/') :
-      (filtered.length ? filtered.map(f => `<tr class="hover:bg-[#e8f0fe]/50"><td class="p-2 border-b border-slate-200 font-mono font-bold text-[#0969da] whitespace-nowrap">${esc(f.ym)}.json</td><td class="p-2 border-b border-slate-200 text-slate-600">application/json</td><td class="p-2 border-b border-slate-200 text-slate-600">Standard</td><td class="p-2 border-b border-slate-200 text-right font-mono whitespace-nowrap">${esc(fmtBytes(f.sizeBytes))}</td><td class="p-2 border-b border-slate-200 text-slate-500 whitespace-nowrap">${esc(f.uploadedAt ? new Date(f.uploadedAt).toLocaleString('id-ID', { timeZone: 'Asia/Makassar' }) : '—')}</td><td class="p-2 border-b border-slate-200 text-right whitespace-nowrap"><a href="/api/sales_detail/archive/${encodeURIComponent(f.ym)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[#0969da] text-[10.5px] font-bold">Lihat ↗</a></td></tr>`).join('') : `<tr><td colspan="6" class="py-8 text-center text-slate-400">${r2Loading ? 'Memuat...' : 'Belum ada file arsip — klik Refresh.'}</td></tr>`);
+    const rowsHtml = r2Path === '' ? folderRow('archives/', 'archives/') : r2Path === 'archives/' ? `${folderRow('sales_detail/', 'archives/sales_detail/')}${folderRow('cm_ec/', 'archives/cm_ec/')}` :
+      (filtered.length ? filtered.map(f => `<tr class="hover:bg-[#e8f0fe]/50"><td class="p-2 border-b border-slate-200 font-mono font-bold text-[#0969da] whitespace-nowrap">${esc(f.ym)}.json</td><td class="p-2 border-b border-slate-200 text-slate-600">application/json</td><td class="p-2 border-b border-slate-200 text-slate-600">Standard</td><td class="p-2 border-b border-slate-200 text-right font-mono whitespace-nowrap">${esc(fmtBytes(f.sizeBytes))}</td><td class="p-2 border-b border-slate-200 text-slate-500 whitespace-nowrap">${esc(f.uploadedAt ? new Date(f.uploadedAt).toLocaleString('id-ID', { timeZone: 'Asia/Makassar' }) : '—')}</td><td class="p-2 border-b border-slate-200 text-right whitespace-nowrap"><a href="/api/${k}/archive/${encodeURIComponent(f.ym)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[#0969da] text-[10.5px] font-bold">Lihat ↗</a></td></tr>`).join('') : `<tr><td colspan="6" class="py-8 text-center text-slate-400">${r2Loading ? 'Memuat...' : 'Belum ada file arsip — klik Refresh.'}</td></tr>`);
+    const dsBtn = (name) => `<button type="button" onclick="window.__r2Nav('archives/${name}/')" class="px-2.5 py-1 rounded text-[11px] font-bold border cursor-pointer ${r2Path === `archives/${name}/` ? 'bg-[#1a73e8] text-white border-[#1a73e8]' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'}">${name}</button>`;
 
     el.innerHTML = `<div class="flex flex-col gap-3 text-[12px]" style="height: calc(100vh - 146px); min-height: 480px;">
-      <div class="p-2.5 rounded bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0"><div class="flex items-center gap-1.5 font-mono text-[11px] flex-wrap">${crumbs.map((c, i) => `${i ? '<span class="text-slate-400">&gt;</span>' : ''}<button type="button" onclick="window.__r2Nav('${i <= 1 ? '' : (i === 2 ? 'archives/' : 'archives/sales_detail/')}')" class="hover:underline font-bold ${i === crumbs.length - 1 ? 'text-slate-900' : 'text-[#0969da]'} cursor-pointer">${esc(c)}</button>`).join('')}</div><span class="text-[10.5px] font-mono text-slate-500">${esc(r2Status)} ${r2Loading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-sky-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</span></div>
+      <div class="p-2.5 rounded bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0"><div class="flex items-center gap-1.5 font-mono text-[11px] flex-wrap">${crumbs.map((c, i) => `${i ? '<span class="text-slate-400">&gt;</span>' : ''}<button type="button" onclick="window.__r2Nav('${i <= 1 ? '' : (i === 2 ? 'archives/' : `archives/${k}/`)}')" class="hover:underline font-bold ${i === crumbs.length - 1 ? 'text-slate-900' : 'text-[#0969da]'} cursor-pointer">${esc(c)}</button>`).join('')}</div><span class="text-[10.5px] font-mono text-slate-500">${esc(r2Status)} ${r2Loading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-sky-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</span></div>
       <div class="flex-1 flex flex-col lg:flex-row gap-3 min-h-0">
         <div class="flex-1 flex flex-col gap-2 min-w-0 min-h-0">
-          <div class="flex flex-wrap items-center gap-2 shrink-0"><input type="text" value="${esc(r2Search)}" oninput="window.__r2Search(this.value)" placeholder="Cari bulan (mis. 2026-09)..." class="flex-1 min-w-[180px] px-2.5 py-1.5 bg-white border border-slate-300 rounded text-[11px] focus:outline-none focus:border-[#0969da]" /><button type="button" onclick="window.__r2Refresh()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-[11px] font-bold cursor-pointer">⟳ Refresh</button><button type="button" onclick="window.__r2ArchiveClosed()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-[#0051c3] hover:bg-[#003e96] text-white rounded text-[11px] font-bold cursor-pointer">Arsipkan Bulan Closing → R2</button><button type="button" onclick="window.__r2RebuildL3m()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold cursor-pointer">Rebuild L3M</button></div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">${dsBtn('sales_detail')}${dsBtn('cm_ec')}<input type="text" value="${esc(r2Search)}" oninput="window.__r2Search(this.value)" placeholder="Cari bulan (mis. 2026-09)..." class="flex-1 min-w-[160px] px-2.5 py-1.5 bg-white border border-slate-300 rounded text-[11px] focus:outline-none focus:border-[#0969da]" /><button type="button" onclick="window.__r2Refresh()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-[11px] font-bold cursor-pointer">⟳ Refresh</button><button type="button" onclick="window.__r2ArchiveClosed()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-[#0051c3] hover:bg-[#003e96] text-white rounded text-[11px] font-bold cursor-pointer">Arsipkan Bulan Closing → R2</button>${k === 'sales_detail' ? `<button type="button" onclick="window.__r2RebuildL3m()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold cursor-pointer">Rebuild L3M</button>` : ''}</div>
           <div class="flex-1 min-h-[240px] overflow-auto border border-slate-200 rounded bg-white"><table class="w-full border-collapse text-[11px]"><thead class="bg-[#f6f8fa] sticky top-0 z-10 text-slate-700 font-bold border-b border-slate-200"><tr><th class="p-2 text-left">Objects</th><th class="p-2 text-left">Type</th><th class="p-2 text-left">Storage Class</th><th class="p-2 text-right">Size</th><th class="p-2 text-left">Modified (WITA)</th><th class="p-2 text-right">Aksi</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
         </div>
         <div class="w-full lg:w-64 shrink-0 space-y-2.5 overflow-y-auto">
-          <div class="bg-white border border-slate-200 rounded p-3 space-y-2 text-[11px]"><div class="font-extrabold text-slate-800 border-b border-slate-100 pb-1">Configuration</div><div class="flex justify-between"><span class="text-slate-500">Bucket</span><span class="font-mono font-bold">${R2_BUCKET}</span></div><div class="flex justify-between"><span class="text-slate-500">Storage Class</span><span class="font-semibold">Standard</span></div><div class="flex justify-between"><span class="text-slate-500">Public Access</span><span class="font-semibold text-slate-700">Disabled</span></div></div>
+          <div class="bg-white border border-slate-200 rounded p-3 space-y-2 text-[11px]"><div class="font-extrabold text-slate-800 border-b border-slate-100 pb-1">Configuration</div><div class="flex justify-between"><span class="text-slate-500">Bucket</span><span class="font-mono font-bold">${R2_BUCKET}</span></div><div class="flex justify-between"><span class="text-slate-500">Folder</span><span class="font-mono font-bold text-[#0969da]">${k}</span></div><div class="flex justify-between"><span class="text-slate-500">Storage Class</span><span class="font-semibold">Standard</span></div><div class="flex justify-between"><span class="text-slate-500">Public Access</span><span class="font-semibold text-slate-700">Disabled</span></div></div>
           <div class="bg-white border border-slate-200 rounded p-3 space-y-2 text-[11px]"><div class="font-extrabold text-slate-800 border-b border-slate-100 pb-1">Usage</div><div class="flex justify-between"><span class="text-slate-500">Total Objects</span><span class="font-mono font-bold">${r2Files.length}</span></div><div class="flex justify-between"><span class="text-slate-500">Total Size</span><span class="font-mono font-bold">${esc(fmtBytes(totalBytes))}</span></div><div class="flex justify-between"><span class="text-slate-500">Cutoff D1</span><span class="font-mono font-bold text-[#0051c3]">${esc(r2CutoffYm || '—')}</span></div></div>
         </div>
       </div>
@@ -171,7 +175,7 @@
 
   Q.renderCloudflarePanel = function (el, subTab) {
     const esc = Q.esc;
-    if (subTab === 'r2') { if (!r2Initialized && !r2Loading) r2LoadArchives(); return renderR2Panel(el); }
+    if (subTab === 'r2') { if (r2LoadedKey !== r2Key() && !r2Loading && (r2Path === 'archives/sales_detail/' || r2Path === 'archives/cm_ec/')) r2LoadArchives(); return renderR2Panel(el); }
     if (subTab === 'settings') {
       el.innerHTML = `<div class="max-w-xl space-y-3 text-[12px]"><h3 class="text-sm font-bold text-slate-800">Cloudflare API Configuration</h3><div class="grid grid-cols-2 gap-3"><div><label class="block font-semibold mb-1">Account ID</label><input id="cfAccInp" type="text" value="${esc(cfCfg.accountId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div><label class="block font-semibold mb-1">Zone ID</label><input id="cfZoneInp" type="text" value="${esc(cfCfg.zoneId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div></div><div class="grid grid-cols-2 gap-3"><div><label class="block font-semibold mb-1">D1 Database ID</label><input id="cfDbInp" type="text" value="${esc(cfCfg.dbId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div><label class="block font-semibold mb-1">API Token</label><input id="cfTokInp" type="password" value="${esc(cfCfg.token)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div></div><div><label class="block font-semibold mb-1">Optional CORS Proxy Base URL</label><input id="cfProxyInp" type="text" value="${esc(cfCfg.proxyUrl)}" placeholder="mis. https://ktng.asia/api/cf-proxy" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div class="flex gap-2 pt-2"><button type="button" onclick="window.__cfSaveCfg()" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">Save CF Config</button><button type="button" onclick="window.__cfClearCfg()" class="px-4 py-2 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold cursor-pointer">Clear Token</button></div></div>`;
       return;
@@ -200,7 +204,8 @@
   window.__cfOpenTable = (n) => { if (!n) return; cfSql = `SELECT * FROM "${String(n).replace(/"/g, '""')}" LIMIT 50;`; const ta = document.getElementById('cfSqlTextarea'); if (ta) ta.value = cfSql; cfRunD1Query(); };
   window.__cfRunSql = cfRunD1Query; window.__cfPurgeCache = cfPurgeCache;
   window.__r2Refresh = r2LoadArchives; window.__r2ArchiveClosed = r2ArchiveClosed; window.__r2RebuildL3m = r2RebuildL3m;
-  window.__r2Nav = (p) => { r2Path = p || ''; Q.renderContent(); }; window.__r2Search = (v) => { r2Search = v || ''; Q.renderContent(); };
+  window.__r2Nav = (p) => { r2Path = p || ''; r2Search = ''; if (r2Path === 'archives/sales_detail/' || r2Path === 'archives/cm_ec/') { if (r2LoadedKey !== r2Key()) return r2LoadArchives(); } Q.renderContent(); };
+  window.__r2Search = (v) => { r2Search = v || ''; Q.renderContent(); };
   window.__cfOpenFormulaModal = () => { ensureFormulaModal(); renderFormulaList(); const m = document.getElementById('d1FormulaModal'); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); } };
   window.__cfCloseFormulaModal = () => { const m = document.getElementById('d1FormulaModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
   window.__cfRenderFormulaList = renderFormulaList; window.__cfSetFormulaGroup = (g) => { activeFormulaGroup = g || 'ALL'; renderFormulaList(); };

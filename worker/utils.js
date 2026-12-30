@@ -1,9 +1,9 @@
-
 export const SALES_DETAIL_HEADERS = ["No","Org. Code","Org. Name","From W/H","Ws. Name","Region","Sales Man","Sales Man Name","Sales Date","Sales Time","Customer Code","Customer Name","Channel(High)","Channel(Mid)","Channel(Low)","Prod. Code","Batch No.","Prod. Name","Virtual Customer","Virtual Customer Name","Remark","Sales Qty.","Sales Price"];
 export const CORS_HEADERS = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Methods":"GET, POST, PUT, DELETE, OPTIONS", "Access-Control-Allow-Headers":"Content-Type, Authorization, X-Token" };
 
 export const jsonWithCors = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), { status, headers:{ ...CORS_HEADERS, "Content-Type":"application/json", ...extra } });
-export const getCacheHeader = (url, sec = 60) => ({ "Cache-Control":(url.searchParams.has("_t") || url.searchParams.get("refresh") === "1") ? "no-store" : `public, max-age=${sec}` }); export const isAuthorizedAdmin = (req, env) => (req.headers.get("Authorization") \vert{}\vert{} "").trim() === `Bearer ${env?.ADMIN_API_TOKEN ? String(env.ADMIN_API_TOKEN).trim() : "QMAPS_SYNC_2027"}`;
+export const getCacheHeader = (url, sec = 60) => ({ "Cache-Control":(url.searchParams.has("_t") || url.searchParams.get("refresh") === "1") ? "no-store" : `public, max-age=${sec}` });
+export const isAuthorizedAdmin = (req, env) => (req.headers.get("Authorization") || "").trim() === `Bearer ${env?.ADMIN_API_TOKEN ? String(env.ADMIN_API_TOKEN).trim() : "QMAPS_SYNC_2027"}`;
 export const normKey = v => String(v || "").trim().toUpperCase();
 export const normalizeKeyName = k => String(k || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -11,7 +11,32 @@ export const cleanProfileUrl = raw => {
   const s = String(raw ?? "").trim();
   if (!s || /^https?:\/\/lh3\.googleusercontent\.com\/d\/?$/i.test(s)) return "";
   const m = s.match(/\/d\/([a-zA-Z0-9_-]+)/) || s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  return m ? `https://lh3.googleusercontent.com/d/${m[1]}` : s; };  export const toSalesNumber = v => { if (v === undefined \vert{}\vert{} v === null \vert{}\vert{} v === "") return 0; if (typeof v === "number") return Number.isFinite(v) ? v : 0; const n = Number(String(v).trim().replace(/,/g, "")); return Number.isFinite(n) ? n : 0; };  export const getCurrentYmWita = () => { const d = new Date(Date.now() + 8 * 3600 * 1e3); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; };  export const getCutoffYmWita = (keep = 4) => { const n = new Date(Date.now() + 8 * 3600 * 1e3); const d = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() - Math.max(keep - 1, 0), 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; };  export function toDirectDriveDownloadUrl(raw) { const s = String(raw \vert{}\vert{} "").trim(); if (/drive\.google\.com/i.test(s)) { const id = (s.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) \vert{}\vert{} s.match(/[?&]id=([a-zA-Z0-9_-]+)/) \vert{}\vert{} [])[1] \vert{}\vert{} ""; if (id) return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`;
+  return m ? `https://lh3.googleusercontent.com/d/${m[1]}` : s;
+};
+
+export const toSalesNumber = v => {
+  if (v === undefined || v === null || v === "") return 0;
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  const n = Number(String(v).trim().replace(/,/g, ""));
+  return Number.isFinite(n) ? n : 0;
+};
+
+export const getCurrentYmWita = () => {
+  const d = new Date(Date.now() + 8 * 3600 * 1e3);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+
+export const getCutoffYmWita = (keep = 4) => {
+  const n = new Date(Date.now() + 8 * 3600 * 1e3);
+  const d = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() - Math.max(keep - 1, 0), 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+
+export function toDirectDriveDownloadUrl(raw) {
+  const s = String(raw || "").trim();
+  if (/drive\.google\.com/i.test(s)) {
+    const id = (s.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || s.match(/[?&]id=([a-zA-Z0-9_-]+)/) || [])[1] || "";
+    if (id) return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`;
   }
   return s;
 }
@@ -19,7 +44,9 @@ export const cleanProfileUrl = raw => {
 export function normSalesDate(val) {
   const s = String(val || "").trim().split(" ")[0];
   let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
-  if (m) { const iso = `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`; return { iso, ym:iso.slice(0,7) }; } m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/); if (m) { const iso = `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`; return { iso, ym:iso.slice(0,7) }; }
+  if (m) { const iso = `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`; return { iso, ym:iso.slice(0,7) }; }
+  m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (m) { const iso = `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`; return { iso, ym:iso.slice(0,7) }; }
   return { iso:s, ym:s.slice(0,7) };
 }
 

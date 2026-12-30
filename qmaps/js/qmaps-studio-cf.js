@@ -1,7 +1,5 @@
-// =========================================================================
 // QMAPS MASTER STUDIO — CLOUDFLARE (D1 + R2 + FORMULA + CACHE)
 // File: qmaps/js/qmaps-studio-cf.js
-// =========================================================================
 (function () {
   window.__QMS_CF_READY__ = true;
   const Q = window.QMS || (window.QMS = {});
@@ -11,13 +9,14 @@
   let activeFormulaGroup = 'ALL', editingFormulaId = null;
   let r2Files = [], r2CutoffYm = '', r2Loading = false, r2Search = '', r2Status = 'Klik Refresh untuk memuat isi bucket qmaps-sales-archive.', r2Path = 'archives/sales_detail/', r2Initialized = false;
 
-  const CF_SOURCES = { customers: 'Cloudflare D1 • /api/customers & /api/sync/customers', program_detail: 'Cloudflare D1 • /api/program_detail & /api/sync/program_detail', product_detail: 'Cloudflare D1 • /api/product_detail', sales_detail: 'Cloudflare D1 • /api/sales-detail (bulan berjalan)', sales_l3m_summary: 'Cloudflare D1 • /api/sales_detail/l3m_summary (from R2)', org_users: 'Cloudflare D1 • /api/org-structure & /api/login', org_settings: 'Cloudflare D1 • /api/org-structure/permissions', studio_config: 'Cloudflare D1 • /api/studio-config', _cf_KV: 'Cloudflare Internal / KV Metadata' };
-  const CF_CATS = { customers: { label: 'Master Data', cls: 'bg-sky-100 text-sky-800 border-sky-200' }, product_detail: { label: 'Master Produk', cls: 'bg-indigo-100 text-indigo-800 border-indigo-200' }, program_detail: { label: 'Transaksi / Program', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' }, sales_detail: { label: 'Transaksi / Sales', cls: 'bg-teal-100 text-teal-800 border-teal-200' }, sales_l3m_summary: { label: 'Summary / L3M', cls: 'bg-cyan-100 text-cyan-800 border-cyan-200' }, org_users: { label: 'User & Auth', cls: 'bg-amber-100 text-amber-800 border-amber-200' }, org_settings: { label: 'Config / Akses', cls: 'bg-purple-100 text-purple-800 border-purple-200' }, studio_config: { label: 'Config / Studio', cls: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200' }, _cf_KV: { label: 'Sistem / Metadata', cls: 'bg-slate-200 text-slate-700 border-slate-300' } };
-  const CF_RELS = { customers: 'Q-Maps Map Outlet, Check-in, Callsheet 81 Kolom, Bulk Update', product_detail: 'Product Mnt., Mapping Brand, Sales Detail View (FACTORY / FAM)', program_detail: 'Report MNT. > Program Detail View ([SMSRA003M1])', sales_detail: 'Report MNT. > Sales Detail View (bulan berjalan, closing di R2)', sales_l3m_summary: 'Cache agregat L3M yang dihitung dari file arsip R2', org_users: 'Login, Face Descriptor, GPS Tracking SR, Org Chart & Tabel User', org_settings: 'Manajemen Hak Akses / Permissions Map per Jabatan & User', studio_config: 'Global State Q-Maps Master Studio (hanya NIK 20210005)', _cf_KV: 'Internal Cloudflare D1 (tidak direferensikan langsung oleh UI)' };
+  const CF_SOURCES = { customers: 'Cloudflare D1 • /api/customers & /api/sync/customers', program_detail: 'Cloudflare D1 • /api/program_detail & /api/sync/program_detail', product_detail: 'Cloudflare D1 • /api/product_detail', sales_detail: 'Cloudflare D1 • /api/sales-detail (bulan berjalan)', sales_l3m_summary: 'Cloudflare D1 • /api/sales_detail/l3m_summary (from R2)', cm_ec: 'Cloudflare D1 • /api/cm_ec (bulan berjalan, arsip di R2)', org_users: 'Cloudflare D1 • /api/org-structure & /api/login', org_settings: 'Cloudflare D1 • /api/org-structure/permissions', studio_config: 'Cloudflare D1 • /api/studio-config', _cf_KV: 'Cloudflare Internal / KV Metadata' };
+  const CF_CATS = { customers: { label: 'Master Data', cls: 'bg-sky-100 text-sky-800 border-sky-200' }, product_detail: { label: 'Master Produk', cls: 'bg-indigo-100 text-indigo-800 border-indigo-200' }, program_detail: { label: 'Transaksi / Program', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' }, sales_detail: { label: 'Transaksi / Sales', cls: 'bg-teal-100 text-teal-800 border-teal-200' }, sales_l3m_summary: { label: 'Summary / L3M', cls: 'bg-cyan-100 text-cyan-800 border-cyan-200' }, cm_ec: { label: 'Report / CM EC', cls: 'bg-teal-100 text-teal-800 border-teal-200' }, org_users: { label: 'User & Auth', cls: 'bg-amber-100 text-amber-800 border-amber-200' }, org_settings: { label: 'Config / Akses', cls: 'bg-purple-100 text-purple-800 border-purple-200' }, studio_config: { label: 'Config / Studio', cls: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-200' }, _cf_KV: { label: 'Sistem / Metadata', cls: 'bg-slate-200 text-slate-700 border-slate-300' } };
+  const CF_RELS = { customers: 'Q-Maps Map Outlet, Check-in, Callsheet 81 Kolom, Bulk Update', product_detail: 'Product Mnt., Mapping Brand, Sales Detail View (FACTORY / FAM)', program_detail: 'Report MNT. > Program Detail View ([SMSRA003M1])', sales_detail: 'Report MNT. > Sales Detail View (bulan berjalan, closing di R2)', sales_l3m_summary: 'Cache agregat L3M yang dihitung dari file arsip R2', cm_ec: 'Report MNT. > CM/EC Report View (bulan berjalan, closing di R2)', org_users: 'Login, Face Descriptor, GPS Tracking SR, Org Chart & Tabel User', org_settings: 'Manajemen Hak Akses / Permissions Map per Jabatan & User', studio_config: 'Global State Q-Maps Master Studio (hanya NIK 20210005)', _cf_KV: 'Internal Cloudflare D1 (tidak direferensikan langsung oleh UI)' };
   const DEFAULT_FORMULAS = [
     { id: 'def_tables', group: 'Umum', title: 'Daftar Semua Tabel D1', sql: "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;" },
-    { id: 'def_counts', group: 'Umum', title: 'Cek Jumlah Baris Semua Tabel Utama', sql: "SELECT 'customers' AS tabel, COUNT(*) AS total FROM customers\nUNION ALL SELECT 'program_detail', COUNT(*) FROM program_detail\nUNION ALL SELECT 'product_detail', COUNT(*) FROM product_detail\nUNION ALL SELECT 'sales_detail', COUNT(*) FROM sales_detail\nUNION ALL SELECT 'sales_l3m_summary', COUNT(*) FROM sales_l3m_summary\nUNION ALL SELECT 'org_users', COUNT(*) FROM org_users\nUNION ALL SELECT 'org_settings', COUNT(*) FROM org_settings\nUNION ALL SELECT 'studio_config', COUNT(*) FROM studio_config;" },
+    { id: 'def_counts', group: 'Umum', title: 'Cek Jumlah Baris Semua Tabel Utama', sql: "SELECT 'customers' AS tabel, COUNT(*) AS total FROM customers UNION ALL SELECT 'program_detail', COUNT(*) FROM program_detail UNION ALL SELECT 'product_detail', COUNT(*) FROM product_detail UNION ALL SELECT 'sales_detail', COUNT(*) FROM sales_detail UNION ALL SELECT 'cm_ec', COUNT(*) FROM cm_ec UNION ALL SELECT 'sales_l3m_summary', COUNT(*) FROM sales_l3m_summary UNION ALL SELECT 'org_users', COUNT(*) FROM org_users UNION ALL SELECT 'org_settings', COUNT(*) FROM org_settings UNION ALL SELECT 'studio_config', COUNT(*) FROM studio_config;" },
     { id: 'def_sales_ym', group: 'sales_detail', title: 'Cek Jumlah Baris sales_detail per Bulan', sql: 'SELECT sales_ym, COUNT(*) AS total_baris FROM sales_detail GROUP BY sales_ym ORDER BY sales_ym DESC;' },
+    { id: 'def_cm_ec_ym', group: 'cm_ec', title: 'Cek Jumlah Baris cm_ec per Bulan', sql: 'SELECT sales_ym, COUNT(*) AS total_baris FROM cm_ec GROUP BY sales_ym ORDER BY sales_ym DESC;' },
     { id: 'def_prog_schema', group: 'program_detail', title: 'Cek Struktur Kolom program_detail', sql: 'PRAGMA table_info(program_detail);' },
     { id: 'def_prog_recent', group: 'program_detail', title: 'Lihat 50 Data Terbaru program_detail', sql: "SELECT uniq_id, tanggal, amo, wh, reg, salesman, program, reward, cust_id, cust_name FROM program_detail WHERE uniq_id != '__META_HEADERS__' ORDER BY tanggal DESC LIMIT 50;" },
     { id: 'def_prog_check_nyasar', group: 'program_detail', title: 'Cek Data Nyasar (Kode 910512)', sql: "SELECT COUNT(*) AS total_nyasar FROM program_detail WHERE uniq_id != '__META_HEADERS__' AND json_extract(raw_json, '$[1]') = '910512';" },
@@ -49,6 +48,8 @@
     if (!res.ok || json.success === false) throw new Error(json.errors?.[0]?.message || json.error || `HTTP ${res.status}`);
     return json;
   }
+  Q.getCfCfg = () => cfCfg;
+  Q.cfFetch = cfFetch;
 
   async function cfFetchMeta(names) {
     if (!cfCfg.accountId || !cfCfg.dbId || !names?.length) return;
@@ -90,13 +91,11 @@
     finally { cfLoading = false; Q.renderContent(); }
   }
 
-  // R2 OBJECT STORAGE
   async function r2LoadArchives() {
     r2Initialized = true; r2Loading = true; r2Status = 'Memuat isi bucket R2...'; Q.renderContent();
     try {
       const res = await fetch('/api/sales_detail/archives?_t=' + Date.now(), { cache: 'no-store' });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.message || `HTTP ${res.status}`);
+      const data = await res.json(); if (!res.ok || !data.ok) throw new Error(data.message || `HTTP ${res.status}`);
       r2Files = Array.isArray(data.files) ? data.files : []; r2CutoffYm = data.cutoffYm || '';
       r2Status = `✓ ${r2Files.length} file arsip ditemukan di ${R2_BUCKET}`;
     } catch (e) { r2Status = `✕ Gagal memuat R2: ${e.message}`; Q.notify(e.message, 'error'); }
@@ -108,8 +107,7 @@
     r2Loading = true; r2Status = 'Mengarsipkan bulan closing ke R2...'; Q.renderContent();
     try {
       const res = await fetch('/api/sales_detail/archive', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer QMAPS_SYNC_2027' }, body: JSON.stringify({ all_closed: true, keep_months: 1, delete_after_archive: true }) });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.message || data.skipped || `HTTP ${res.status}`);
+      const data = await res.json(); if (!res.ok || !data.ok) throw new Error(data.message || data.skipped || `HTTP ${res.status}`);
       Q.notify(`Arsip selesai (${data.processed || 0} bulan diproses).`, 'success'); await r2LoadArchives();
     } catch (e) { r2Status = `✕ Gagal arsip: ${e.message}`; Q.notify(e.message, 'error'); r2Loading = false; Q.renderContent(); }
   }
@@ -118,8 +116,7 @@
     r2Loading = true; r2Status = 'Rebuild L3M Summary dari R2...'; Q.renderContent();
     try {
       const res = await fetch('/api/sales_detail/rebuild_l3m_summary', { method: 'POST', headers: { Authorization: 'Bearer QMAPS_SYNC_2027' } });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.message || `HTTP ${res.status}`);
+      const data = await res.json(); if (!res.ok || !data.ok) throw new Error(data.message || `HTTP ${res.status}`);
       r2Status = `✓ L3M rebuilt (${data.windowLabel || '-'}) • ${data.cachedRows || 0} customer`; Q.notify(r2Status, 'success');
     } catch (e) { r2Status = `✕ Gagal rebuild L3M: ${e.message}`; Q.notify(e.message, 'error'); }
     finally { r2Loading = false; Q.renderContent(); }
@@ -131,27 +128,14 @@
     const crumbs = ['R2', R2_BUCKET, ...r2Path.split('/').filter(Boolean)];
     const folderRow = (name, next) => `<tr class="hover:bg-slate-50 cursor-pointer" onclick="window.__r2Nav('${next}')"><td class="p-2.5 border-b border-slate-200 font-bold text-[#0969da]">📁 ${name}</td><td class="p-2.5 border-b border-slate-200">Folder</td><td class="p-2.5 border-b border-slate-200">—</td><td class="p-2.5 border-b border-slate-200 text-right">—</td><td class="p-2.5 border-b border-slate-200">—</td><td class="p-2.5 border-b border-slate-200"></td></tr>`;
     const rowsHtml = r2Path === '' ? folderRow('archives/', 'archives/') : r2Path === 'archives/' ? folderRow('sales_detail/', 'archives/sales_detail/') :
-      (filtered.length ? filtered.map(f => {
-        const dt = f.uploadedAt ? new Date(f.uploadedAt).toLocaleString('id-ID', { timeZone: 'Asia/Makassar' }) : '—';
-        return `<tr class="hover:bg-[#e8f0fe]/50"><td class="p-2 border-b border-slate-200 font-mono font-bold text-[#0969da] whitespace-nowrap">${esc(f.ym)}.json</td><td class="p-2 border-b border-slate-200 text-slate-600">application/json</td><td class="p-2 border-b border-slate-200 text-slate-600">Standard</td><td class="p-2 border-b border-slate-200 text-right font-mono whitespace-nowrap">${esc(fmtBytes(f.sizeBytes))}</td><td class="p-2 border-b border-slate-200 text-slate-500 whitespace-nowrap">${esc(dt)}</td><td class="p-2 border-b border-slate-200 text-right whitespace-nowrap"><a href="/api/sales_detail/archive/${encodeURIComponent(f.ym)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[#0969da] text-[10.5px] font-bold">Lihat ↗</a></td></tr>`;
-      }).join('') : `<tr><td colspan="6" class="py-8 text-center text-slate-400">${r2Loading ? 'Memuat...' : 'Belum ada file arsip — klik Refresh.'}</td></tr>`);
+      (filtered.length ? filtered.map(f => `<tr class="hover:bg-[#e8f0fe]/50"><td class="p-2 border-b border-slate-200 font-mono font-bold text-[#0969da] whitespace-nowrap">${esc(f.ym)}.json</td><td class="p-2 border-b border-slate-200 text-slate-600">application/json</td><td class="p-2 border-b border-slate-200 text-slate-600">Standard</td><td class="p-2 border-b border-slate-200 text-right font-mono whitespace-nowrap">${esc(fmtBytes(f.sizeBytes))}</td><td class="p-2 border-b border-slate-200 text-slate-500 whitespace-nowrap">${esc(f.uploadedAt ? new Date(f.uploadedAt).toLocaleString('id-ID', { timeZone: 'Asia/Makassar' }) : '—')}</td><td class="p-2 border-b border-slate-200 text-right whitespace-nowrap"><a href="/api/sales_detail/archive/${encodeURIComponent(f.ym)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-[#0969da] text-[10.5px] font-bold">Lihat ↗</a></td></tr>`).join('') : `<tr><td colspan="6" class="py-8 text-center text-slate-400">${r2Loading ? 'Memuat...' : 'Belum ada file arsip — klik Refresh.'}</td></tr>`);
 
     el.innerHTML = `<div class="flex flex-col gap-3 text-[12px]" style="height: calc(100vh - 146px); min-height: 480px;">
-      <div class="p-2.5 rounded bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div class="flex items-center gap-1.5 font-mono text-[11px] flex-wrap">${crumbs.map((c, i) => `${i ? '<span class="text-slate-400">&gt;</span>' : ''}<button type="button" onclick="window.__r2Nav('${i <= 1 ? '' : (i === 2 ? 'archives/' : 'archives/sales_detail/')}')" class="hover:underline font-bold ${i === crumbs.length - 1 ? 'text-slate-900' : 'text-[#0969da]'} cursor-pointer">${esc(c)}</button>`).join('')}</div>
-        <span class="text-[10.5px] font-mono text-slate-500">${esc(r2Status)} ${r2Loading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-sky-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</span>
-      </div>
+      <div class="p-2.5 rounded bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0"><div class="flex items-center gap-1.5 font-mono text-[11px] flex-wrap">${crumbs.map((c, i) => `${i ? '<span class="text-slate-400">&gt;</span>' : ''}<button type="button" onclick="window.__r2Nav('${i <= 1 ? '' : (i === 2 ? 'archives/' : 'archives/sales_detail/')}')" class="hover:underline font-bold ${i === crumbs.length - 1 ? 'text-slate-900' : 'text-[#0969da]'} cursor-pointer">${esc(c)}</button>`).join('')}</div><span class="text-[10.5px] font-mono text-slate-500">${esc(r2Status)} ${r2Loading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-sky-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</span></div>
       <div class="flex-1 flex flex-col lg:flex-row gap-3 min-h-0">
         <div class="flex-1 flex flex-col gap-2 min-w-0 min-h-0">
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <input type="text" value="${esc(r2Search)}" oninput="window.__r2Search(this.value)" placeholder="Cari bulan (mis. 2026-09)..." class="flex-1 min-w-[180px] px-2.5 py-1.5 bg-white border border-slate-300 rounded text-[11px] focus:outline-none focus:border-[#0969da]" />
-            <button type="button" onclick="window.__r2Refresh()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-[11px] font-bold cursor-pointer">⟳ Refresh</button>
-            <button type="button" onclick="window.__r2ArchiveClosed()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-[#0051c3] hover:bg-[#003e96] text-white rounded text-[11px] font-bold cursor-pointer">Arsipkan Bulan Closing → R2</button>
-            <button type="button" onclick="window.__r2RebuildL3m()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold cursor-pointer">Rebuild L3M</button>
-          </div>
-          <div class="flex-1 min-h-[240px] overflow-auto border border-slate-200 rounded bg-white">
-            <table class="w-full border-collapse text-[11px]"><thead class="bg-[#f6f8fa] sticky top-0 z-10 text-slate-700 font-bold border-b border-slate-200"><tr><th class="p-2 text-left">Objects</th><th class="p-2 text-left">Type</th><th class="p-2 text-left">Storage Class</th><th class="p-2 text-right">Size</th><th class="p-2 text-left">Modified (WITA)</th><th class="p-2 text-right">Aksi</th></tr></thead><tbody>${rowsHtml}</tbody></table>
-          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0"><input type="text" value="${esc(r2Search)}" oninput="window.__r2Search(this.value)" placeholder="Cari bulan (mis. 2026-09)..." class="flex-1 min-w-[180px] px-2.5 py-1.5 bg-white border border-slate-300 rounded text-[11px] focus:outline-none focus:border-[#0969da]" /><button type="button" onclick="window.__r2Refresh()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 rounded text-[11px] font-bold cursor-pointer">⟳ Refresh</button><button type="button" onclick="window.__r2ArchiveClosed()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-[#0051c3] hover:bg-[#003e96] text-white rounded text-[11px] font-bold cursor-pointer">Arsipkan Bulan Closing → R2</button><button type="button" onclick="window.__r2RebuildL3m()" ${r2Loading ? 'disabled' : ''} class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold cursor-pointer">Rebuild L3M</button></div>
+          <div class="flex-1 min-h-[240px] overflow-auto border border-slate-200 rounded bg-white"><table class="w-full border-collapse text-[11px]"><thead class="bg-[#f6f8fa] sticky top-0 z-10 text-slate-700 font-bold border-b border-slate-200"><tr><th class="p-2 text-left">Objects</th><th class="p-2 text-left">Type</th><th class="p-2 text-left">Storage Class</th><th class="p-2 text-right">Size</th><th class="p-2 text-left">Modified (WITA)</th><th class="p-2 text-right">Aksi</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
         </div>
         <div class="w-full lg:w-64 shrink-0 space-y-2.5 overflow-y-auto">
           <div class="bg-white border border-slate-200 rounded p-3 space-y-2 text-[11px]"><div class="font-extrabold text-slate-800 border-b border-slate-100 pb-1">Configuration</div><div class="flex justify-between"><span class="text-slate-500">Bucket</span><span class="font-mono font-bold">${R2_BUCKET}</span></div><div class="flex justify-between"><span class="text-slate-500">Storage Class</span><span class="font-semibold">Standard</span></div><div class="flex justify-between"><span class="text-slate-500">Public Access</span><span class="font-semibold text-slate-700">Disabled</span></div></div>
@@ -161,40 +145,14 @@
     </div>`;
   }
 
-  // FORMULA SQL MODAL
   function ensureFormulaModal() {
     if (document.getElementById('d1FormulaModal')) return;
     const m = document.createElement('div'); m.id = 'd1FormulaModal';
     m.className = 'hidden fixed inset-0 z-[220] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4';
     m.onclick = () => window.__cfCloseFormulaModal();
     m.innerHTML = `<div onclick="event.stopPropagation()" class="w-full max-w-4xl max-h-[88vh] bg-white border border-slate-300 rounded-md shadow-2xl flex flex-col overflow-hidden text-[12px]">
-      <div class="px-4 py-2.5 bg-[#0F172A] text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div class="font-extrabold flex items-center gap-2"><span>⚡</span><span>Kumpulan Formula SQL Cloudflare D1</span><span id="d1FormulaCountBadge" class="px-2 py-0.5 text-[10px] rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">0</span></div>
-        <div class="flex items-center gap-1.5">
-          <button type="button" onclick="window.__cfExportFormulas()" class="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold rounded cursor-pointer">Export JSON</button>
-          <label class="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold rounded cursor-pointer">Import JSON<input type="file" accept="application/json" onchange="window.__cfImportFormulas(event)" class="hidden" /></label>
-          <button type="button" onclick="window.__cfCloseFormulaModal()" class="w-6 h-6 rounded bg-white/10 hover:bg-rose-500 text-white font-bold cursor-pointer">✕</button>
-        </div>
-      </div>
-      <div class="p-3 bg-slate-50 border-b border-slate-200 flex flex-col gap-2 shrink-0">
-        <div class="flex flex-wrap gap-2">
-          <input type="text" id="d1FormulaSearch" oninput="window.__cfRenderFormulaList()" placeholder="Cari judul, kategori, atau isi SQL..." class="flex-1 min-w-[180px] px-2.5 py-1.5 bg-white border border-slate-300 rounded text-[11px] focus:outline-none focus:border-blue-500" />
-          <button type="button" onclick="window.__cfOpenAddFormula()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-[11px] cursor-pointer">+ Simpan Formula Baru</button>
-        </div>
-        <div id="d1FormulaGroupTabs" class="flex flex-wrap gap-1.5"></div>
-        <div id="d1AddFormulaBox" class="hidden p-2.5 bg-white border border-emerald-300 rounded flex-col gap-2">
-          <div class="text-[11px] font-extrabold text-emerald-800" id="d1FormBoxTitle">Tambah Formula SQL Baru</div>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-            <input type="text" id="d1NewFormulaTitle" placeholder="Judul formula..." class="md:col-span-2 px-2 py-1 border border-slate-300 rounded text-[11px]" />
-            <input type="text" id="d1NewFormulaGroup" placeholder="Kategori (mis: program_detail)" class="px-2 py-1 border border-slate-300 rounded text-[11px]" />
-          </div>
-          <textarea id="d1NewFormulaSql" rows="4" placeholder="Tempel query SQL di sini..." class="w-full p-2 bg-[#0F172A] text-emerald-300 font-mono text-[11px] rounded"></textarea>
-          <div class="flex justify-end gap-2">
-            <button type="button" onclick="window.__cfCloseAddFormula()" class="px-2.5 py-1 bg-slate-200 text-slate-700 rounded text-[11px] font-bold cursor-pointer">Batal</button>
-            <button type="button" onclick="window.__cfSaveFormula()" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[11px] font-bold cursor-pointer">Simpan Formula</button>
-          </div>
-        </div>
-      </div>
+      <div class="px-4 py-2.5 bg-[#0F172A] text-white flex flex-wrap items-center justify-between gap-2 shrink-0"><div class="font-extrabold flex items-center gap-2"><span>⚡</span><span>Kumpulan Formula SQL Cloudflare D1</span><span id="d1FormulaCountBadge" class="px-2 py-0.5 text-[10px] rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">0</span></div><div class="flex items-center gap-1.5"><button type="button" onclick="window.__cfExportFormulas()" class="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold rounded cursor-pointer">Export JSON</button><label class="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold rounded cursor-pointer">Import JSON<input type="file" accept="application/json" onchange="window.__cfImportFormulas(event)" class="hidden" /></label><button type="button" onclick="window.__cfCloseFormulaModal()" class="w-6 h-6 rounded bg-white/10 hover:bg-rose-500 text-white font-bold cursor-pointer">✕</button></div></div>
+      <div class="p-3 bg-slate-50 border-b border-slate-200 flex flex-col gap-2 shrink-0"><div class="flex flex-wrap gap-2"><input type="text" id="d1FormulaSearch" oninput="window.__cfRenderFormulaList()" placeholder="Cari judul, kategori, atau isi SQL..." class="flex-1 min-w-[180px] px-2.5 py-1.5 bg-white border border-slate-300 rounded text-[11px] focus:outline-none focus:border-blue-500" /><button type="button" onclick="window.__cfOpenAddFormula()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded text-[11px] cursor-pointer">+ Simpan Formula Baru</button></div><div id="d1FormulaGroupTabs" class="flex flex-wrap gap-1.5"></div><div id="d1AddFormulaBox" class="hidden p-2.5 bg-white border border-emerald-300 rounded flex-col gap-2"><div class="text-[11px] font-extrabold text-emerald-800" id="d1FormBoxTitle">Tambah Formula SQL Baru</div><div class="grid grid-cols-1 md:grid-cols-3 gap-2"><input type="text" id="d1NewFormulaTitle" placeholder="Judul formula..." class="md:col-span-2 px-2 py-1 border border-slate-300 rounded text-[11px]" /><input type="text" id="d1NewFormulaGroup" placeholder="Kategori (mis: program_detail)" class="px-2 py-1 border border-slate-300 rounded text-[11px]" /></div><textarea id="d1NewFormulaSql" rows="4" placeholder="Tempel query SQL di sini..." class="w-full p-2 bg-[#0F172A] text-emerald-300 font-mono text-[11px] rounded"></textarea><div class="flex justify-end gap-2"><button type="button" onclick="window.__cfCloseAddFormula()" class="px-2.5 py-1 bg-slate-200 text-slate-700 rounded text-[11px] font-bold cursor-pointer">Batal</button><button type="button" onclick="window.__cfSaveFormula()" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-[11px] font-bold cursor-pointer">Simpan Formula</button></div></div></div>
       <div id="d1FormulaList" class="flex-1 overflow-y-auto p-3 space-y-2 bg-white"></div>
     </div>`;
     document.body.appendChild(m);
@@ -208,29 +166,15 @@
     if (tabsEl) tabsEl.innerHTML = groups.map(g => `<button type="button" data-group="${esc(g)}" onclick="window.__cfSetFormulaGroup(this.dataset.group)" class="px-2 py-0.5 text-[10.5px] font-bold border rounded cursor-pointer ${g === activeFormulaGroup ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]' : 'bg-white text-slate-700 border-slate-300 hover:bg-blue-50'}">${esc(g)}</button>`).join('');
     const q = (document.getElementById('d1FormulaSearch')?.value || '').trim().toLowerCase();
     const fil = all.filter(f => (activeFormulaGroup === 'ALL' || f.group === activeFormulaGroup) && (!q || f.title.toLowerCase().includes(q) || f.group.toLowerCase().includes(q) || f.sql.toLowerCase().includes(q)));
-    listEl.innerHTML = fil.length ? fil.map(f => `<div class="p-2.5 border border-slate-200 rounded bg-slate-50/60 flex flex-col gap-1.5">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0"><span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-100 text-blue-800 shrink-0">${esc(f.group)}</span><span class="font-bold text-slate-800 truncate">${esc(f.title)}</span>${f.isCustom ? '<span class="px-1.5 py-0.5 text-[9.5px] font-bold rounded bg-emerald-100 text-emerald-700">Kustom</span>' : ''}</div>
-        <div class="flex items-center gap-1 shrink-0">
-          <button type="button" data-id="${esc(f.id)}" onclick="window.__cfUseFormula(this.dataset.id)" class="px-2.5 py-1 bg-[#0F766E] hover:bg-teal-800 text-white text-[10px] font-bold rounded cursor-pointer">Pakai</button>
-          <button type="button" data-id="${esc(f.id)}" onclick="window.__cfCopyFormula(this.dataset.id)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold rounded cursor-pointer">Salin</button>
-          ${f.isCustom ? `<button type="button" data-id="${esc(f.id)}" onclick="window.__cfOpenAddFormula(this.dataset.id)" class="px-2 py-1 bg-amber-100 hover:bg-amber-500 hover:text-white text-amber-800 text-[10px] font-bold rounded cursor-pointer">Edit</button><button type="button" data-id="${esc(f.id)}" onclick="window.__cfDeleteFormula(this.dataset.id)" class="px-2 py-1 bg-rose-100 hover:bg-rose-600 hover:text-white text-rose-700 text-[10px] font-bold rounded cursor-pointer">Hapus</button>` : ''}
-        </div>
-      </div><pre class="p-2 bg-[#0F172A] text-emerald-300 font-mono text-[10.5px] rounded overflow-x-auto whitespace-pre-wrap">${esc(f.sql)}</pre></div>`).join('') : '<div class="py-8 text-center text-slate-400">Tidak ada formula yang cocok.</div>';
+    listEl.innerHTML = fil.length ? fil.map(f => `<div class="p-2.5 border border-slate-200 rounded bg-slate-50/60 flex flex-col gap-1.5"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><span class="px-1.5 py-0.5 text-[10px] font-bold rounded bg-blue-100 text-blue-800 shrink-0">${esc(f.group)}</span><span class="font-bold text-slate-800 truncate">${esc(f.title)}</span>${f.isCustom ? '<span class="px-1.5 py-0.5 text-[9.5px] font-bold rounded bg-emerald-100 text-emerald-700">Kustom</span>' : ''}</div><div class="flex items-center gap-1 shrink-0"><button type="button" data-id="${esc(f.id)}" onclick="window.__cfUseFormula(this.dataset.id)" class="px-2.5 py-1 bg-[#0F766E] hover:bg-teal-800 text-white text-[10px] font-bold rounded cursor-pointer">Pakai</button><button type="button" data-id="${esc(f.id)}" onclick="window.__cfCopyFormula(this.dataset.id)" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-bold rounded cursor-pointer">Salin</button>${f.isCustom ? `<button type="button" data-id="${esc(f.id)}" onclick="window.__cfOpenAddFormula(this.dataset.id)" class="px-2 py-1 bg-amber-100 hover:bg-amber-500 hover:text-white text-amber-800 text-[10px] font-bold rounded cursor-pointer">Edit</button><button type="button" data-id="${esc(f.id)}" onclick="window.__cfDeleteFormula(this.dataset.id)" class="px-2 py-1 bg-rose-100 hover:bg-rose-600 hover:text-white text-rose-700 text-[10px] font-bold rounded cursor-pointer">Hapus</button>` : ''}</div></div><pre class="p-2 bg-[#0F172A] text-emerald-300 font-mono text-[10.5px] rounded overflow-x-auto whitespace-pre-wrap">${esc(f.sql)}</pre></div>`).join('') : '<div class="py-8 text-center text-slate-400">Tidak ada formula yang cocok.</div>';
   }
 
-  // MAIN RENDERER CLOUDFLARE
   Q.renderCloudflarePanel = function (el, subTab) {
     const esc = Q.esc;
     if (subTab === 'r2') { if (!r2Initialized && !r2Loading) r2LoadArchives(); return renderR2Panel(el); }
     if (subTab === 'settings') {
-      el.innerHTML = `<div class="max-w-xl space-y-3 text-[12px]">
-        <h3 class="text-sm font-bold text-slate-800">Cloudflare API Configuration</h3>
-        <div class="grid grid-cols-2 gap-3"><div><label class="block font-semibold mb-1">Account ID</label><input id="cfAccInp" type="text" value="${esc(cfCfg.accountId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div><label class="block font-semibold mb-1">Zone ID</label><input id="cfZoneInp" type="text" value="${esc(cfCfg.zoneId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div></div>
-        <div class="grid grid-cols-2 gap-3"><div><label class="block font-semibold mb-1">D1 Database ID</label><input id="cfDbInp" type="text" value="${esc(cfCfg.dbId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div><label class="block font-semibold mb-1">API Token</label><input id="cfTokInp" type="password" value="${esc(cfCfg.token)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div></div>
-        <div><label class="block font-semibold mb-1">Optional CORS Proxy Base URL</label><input id="cfProxyInp" type="text" value="${esc(cfCfg.proxyUrl)}" placeholder="mis. https://ktng.asia/api/cf-proxy" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div>
-        <div class="flex gap-2 pt-2"><button type="button" onclick="window.__cfSaveCfg()" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">Save CF Config</button><button type="button" onclick="window.__cfClearCfg()" class="px-4 py-2 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold cursor-pointer">Clear Token</button></div>
-      </div>`; return;
+      el.innerHTML = `<div class="max-w-xl space-y-3 text-[12px]"><h3 class="text-sm font-bold text-slate-800">Cloudflare API Configuration</h3><div class="grid grid-cols-2 gap-3"><div><label class="block font-semibold mb-1">Account ID</label><input id="cfAccInp" type="text" value="${esc(cfCfg.accountId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div><label class="block font-semibold mb-1">Zone ID</label><input id="cfZoneInp" type="text" value="${esc(cfCfg.zoneId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div></div><div class="grid grid-cols-2 gap-3"><div><label class="block font-semibold mb-1">D1 Database ID</label><input id="cfDbInp" type="text" value="${esc(cfCfg.dbId)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div><label class="block font-semibold mb-1">API Token</label><input id="cfTokInp" type="password" value="${esc(cfCfg.token)}" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div></div><div><label class="block font-semibold mb-1">Optional CORS Proxy Base URL</label><input id="cfProxyInp" type="text" value="${esc(cfCfg.proxyUrl)}" placeholder="mis. https://ktng.asia/api/cf-proxy" class="w-full px-3 py-1.5 border border-slate-300 rounded font-mono" /></div><div class="flex gap-2 pt-2"><button type="button" onclick="window.__cfSaveCfg()" class="px-4 py-2 rounded bg-[#1a73e8] text-white font-bold cursor-pointer">Save CF Config</button><button type="button" onclick="window.__cfClearCfg()" class="px-4 py-2 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold cursor-pointer">Clear Token</button></div></div>`;
+      return;
     }
     if (subTab === 'cache') { el.innerHTML = `<div class="max-w-xl space-y-3 text-[12px]"><div class="p-3 rounded bg-slate-50 border border-slate-200 font-mono text-[11px]">${esc(cfStatusMsg)}</div><button type="button" onclick="window.__cfPurgeCache()" class="px-4 py-2 rounded bg-amber-600 text-white font-bold cursor-pointer">🧹 Purge Everything</button></div>`; return; }
 
@@ -243,47 +187,23 @@
     el.innerHTML = `<div class="flex flex-col gap-3 text-[12px]" style="height: calc(100vh - 146px); min-height: 480px;">
       <div class="p-2.5 rounded bg-slate-50 border border-slate-200 font-mono text-[11px] shrink-0">${esc(cfStatusMsg)} ${cfLoading ? '<span class="inline-block w-3 h-3 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin align-middle ml-1"></span>' : ''}</div>
       <textarea id="cfSqlTextarea" rows="4" oninput="window.__cfSyncSql(this.value)" class="w-full p-3 rounded border border-slate-300 bg-[#0f172a] text-emerald-300 font-mono text-[12px] shrink-0">${esc(cfSql)}</textarea>
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <button type="button" onclick="window.__cfRunSql()" class="px-4 py-1.5 rounded bg-emerald-600 text-white font-bold cursor-pointer">▶ Run D1 SQL</button>
-        <button type="button" onclick="window.__cfListTables()" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 font-bold cursor-pointer">List Tables</button>
-        <button type="button" id="d1FormulaBtn" onclick="window.__cfOpenFormulaModal()" class="px-3 py-1.5 rounded bg-white hover:bg-blue-50 text-[#1E3A5F] border border-blue-400 font-bold cursor-pointer">⚡ Formula SQL</button>
-        ${isTblList ? '<span class="text-[11px] text-slate-500">Klik nama tabel untuk melihat isinya (LIMIT 50).</span>' : ''}
-      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0"><button type="button" onclick="window.__cfRunSql()" class="px-4 py-1.5 rounded bg-emerald-600 text-white font-bold cursor-pointer">▶ Run D1 SQL</button><button type="button" onclick="window.__cfListTables()" class="px-3 py-1.5 rounded bg-slate-100 border border-slate-300 font-bold cursor-pointer">List Tables</button><button type="button" id="d1FormulaBtn" onclick="window.__cfOpenFormulaModal()" class="px-3 py-1.5 rounded bg-white hover:bg-blue-50 text-[#1E3A5F] border border-blue-400 font-bold cursor-pointer">⚡ Formula SQL</button>${isTblList ? '<span class="text-[11px] text-slate-500">Klik nama tabel untuk melihat isinya (LIMIT 50).</span>' : ''}</div>
       ${tblName && cols.length ? `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#e8f0fe] border border-[#c6dafc] rounded text-[11.5px] shrink-0"><div class="flex items-center gap-2"><span class="font-bold text-slate-800">Tabel: <code class="text-[#1a73e8]">${esc(tblName)}</code></span><span class="px-2 py-0.5 rounded-full bg-[#1a73e8] text-white text-[10px] font-bold">Total: ${tblTotal ?? cfResult.length} baris</span>${tblSize ? `<span class="px-2 py-0.5 rounded-full bg-slate-700 text-white text-[10px] font-bold">Est: ${esc(tblSize)}</span>` : ''}</div><span class="text-[10.5px] font-mono text-slate-600">Source: ${esc(CF_SOURCES[tblName] || `Cloudflare D1 • DB ${String(cfCfg.dbId || '').slice(0, 8)}...`)}</span></div>` : ''}
-      <div class="flex-1 min-h-[240px] overflow-auto border border-slate-200 rounded bg-white">
-        ${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono"><thead><tr class="bg-slate-100 sticky top-0 z-10">${isTblList ? '<th class="p-2 border border-slate-200 text-left">name (Total Data)</th><th class="p-2 border border-slate-200 text-left">Kategori Data</th><th class="p-2 border border-slate-200 text-right">Ukuran (Est.)</th><th class="p-2 border border-slate-200 text-left">Relation dengan QMAPS</th><th class="p-2 border border-slate-200 text-left">Source Data / Endpoint</th>' : cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}</tr></thead><tbody>
-        ${cfResult.map(r => {
-          if (!isTblList) return `<tr>${cols.map(c => `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`).join('')}</tr>`;
-          const cat = CF_CATS[r.name] || { label: 'Lainnya', cls: 'bg-slate-100 text-slate-600 border-slate-200' }, sv = cfTableSizes[r.name];
-          return `<tr class="hover:bg-[#e8f0fe]/60">
-            <td class="p-1.5 border border-slate-200 whitespace-nowrap"><button type="button" data-table="${esc(r.name)}" onclick="window.__cfOpenTable(this.dataset.table)" class="w-full text-left px-1.5 py-0.5 rounded text-[#1a73e8] hover:underline font-bold cursor-pointer flex items-center justify-between gap-2"><span class="flex items-center gap-2"><span>${esc(r.name)}</span><span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">${cfTableCounts[r.name] !== undefined ? `${cfTableCounts[r.name].toLocaleString('id-ID')} rows` : 'menghitung...'}</span></span><span class="text-[10px] font-normal text-slate-400">Lihat isi →</span></button></td>
-            <td class="p-2 border border-slate-200 whitespace-nowrap"><span class="px-2 py-0.5 rounded border text-[10px] font-bold ${cat.cls}">${esc(cat.label)}</span></td>
-            <td class="p-2 border border-slate-200 text-right whitespace-nowrap text-[10.5px] font-semibold text-slate-700">${esc(sv === undefined ? 'menghitung...' : (sv === null ? '—' : fmtBytes(sv)))}</td>
-            <td class="p-2 border border-slate-200 text-[10.5px] font-sans text-slate-700">${esc(CF_RELS[r.name] || '—')}</td>
-            <td class="p-2 border border-slate-200 text-[10.5px] text-slate-500 whitespace-nowrap">${esc(CF_SOURCES[r.name] || `Cloudflare D1 • DB ${String(cfCfg.dbId || '').slice(0, 8)}...`)}</td>
-          </tr>`;
-        }).join('')}</tbody></table>` : '<div class="p-4 text-xs text-slate-400">Belum ada hasil query.</div>'}
-      </div>
+      <div class="flex-1 min-h-[240px] overflow-auto border border-slate-200 rounded bg-white">${cols.length ? `<table class="w-full border-collapse text-[11px] font-mono"><thead><tr class="bg-slate-100 sticky top-0 z-10">${isTblList ? '<th class="p-2 border border-slate-200 text-left">name (Total Data)</th><th class="p-2 border border-slate-200 text-left">Kategori Data</th><th class="p-2 border border-slate-200 text-right">Ukuran (Est.)</th><th class="p-2 border border-slate-200 text-left">Relation dengan QMAPS</th><th class="p-2 border border-slate-200 text-left">Source Data / Endpoint</th>' : cols.map(c => `<th class="p-2 border border-slate-200 text-left">${esc(c)}</th>`).join('')}</tr></thead><tbody>${cfResult.map(r => { if (!isTblList) return `<tr>${cols.map(c => `<td class="p-2 border border-slate-200">${esc(r[c])}</td>`).join('')}</tr>`; const cat = CF_CATS[r.name] || { label: 'Lainnya', cls: 'bg-slate-100 text-slate-600 border-slate-200' }, sv = cfTableSizes[r.name]; return `<tr class="hover:bg-[#e8f0fe]/60"><td class="p-1.5 border border-slate-200 whitespace-nowrap"><button type="button" data-table="${esc(r.name)}" onclick="window.__cfOpenTable(this.dataset.table)" class="w-full text-left px-1.5 py-0.5 rounded text-[#1a73e8] hover:underline font-bold cursor-pointer flex items-center justify-between gap-2"><span class="flex items-center gap-2"><span>${esc(r.name)}</span><span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9.5px] font-bold">${cfTableCounts[r.name] !== undefined ? `${cfTableCounts[r.name].toLocaleString('id-ID')} rows` : 'menghitung...'}</span></span><span class="text-[10px] font-normal text-slate-400">Lihat isi →</span></button></td><td class="p-2 border border-slate-200 whitespace-nowrap"><span class="px-2 py-0.5 rounded border text-[10px] font-bold ${cat.cls}">${esc(cat.label)}</span></td><td class="p-2 border border-slate-200 text-right whitespace-nowrap text-[10.5px] font-semibold text-slate-700">${esc(sv === undefined ? 'menghitung...' : (sv === null ? '—' : fmtBytes(sv)))}</td><td class="p-2 border border-slate-200 text-[10.5px] font-sans text-slate-700">${esc(CF_RELS[r.name] || '—')}</td><td class="p-2 border border-slate-200 text-[10px] text-slate-500 whitespace-nowrap">${esc(CF_SOURCES[r.name] || `Cloudflare D1 • DB ${String(cfCfg.dbId || '').slice(0, 8)}...`)}</td></tr>`; }).join('')}</tbody></table>` : '<div class="p-4 text-xs text-slate-400">Belum ada hasil query.</div>'}</div>
     </div>`;
   };
 
-  // GLOBAL HANDLERS
   window.__cfSyncSql = (v) => { cfSql = v; };
-  window.__cfSaveCfg = () => {
-    cfCfg = { accountId: (document.getElementById('cfAccInp')?.value || '').trim(), zoneId: (document.getElementById('cfZoneInp')?.value || '').trim(), dbId: (document.getElementById('cfDbInp')?.value || '').trim(), token: (document.getElementById('cfTokInp')?.value || '').trim(), proxyUrl: (document.getElementById('cfProxyInp')?.value || '').trim() };
-    Q.saveJson(CF_CFG_KEY, cfCfg); Q.notify('Cloudflare config disimpan.'); Q.setSubTab('d1'); Q.renderSubTabs(); Q.renderContent();
-  };
+  window.__cfSaveCfg = () => { cfCfg = { accountId: (document.getElementById('cfAccInp')?.value || '').trim(), zoneId: (document.getElementById('cfZoneInp')?.value || '').trim(), dbId: (document.getElementById('cfDbInp')?.value || '').trim(), token: (document.getElementById('cfTokInp')?.value || '').trim(), proxyUrl: (document.getElementById('cfProxyInp')?.value || '').trim() }; Q.saveJson(CF_CFG_KEY, cfCfg); Q.notify('Cloudflare config disimpan.'); Q.setSubTab('d1'); Q.renderSubTabs(); Q.renderContent(); };
   window.__cfClearCfg = () => { cfCfg = { accountId: '', zoneId: '', dbId: '', token: '', proxyUrl: '' }; Q.saveJson(CF_CFG_KEY, cfCfg); Q.renderContent(); Q.notify('Token Cloudflare dihapus.', 'info'); };
   window.__cfListTables = () => { cfSql = "SELECT name FROM sqlite_master WHERE type = 'table' LIMIT 50;"; const ta = document.getElementById('cfSqlTextarea'); if (ta) ta.value = cfSql; cfRunD1Query(); };
   window.__cfOpenTable = (n) => { if (!n) return; cfSql = `SELECT * FROM "${String(n).replace(/"/g, '""')}" LIMIT 50;`; const ta = document.getElementById('cfSqlTextarea'); if (ta) ta.value = cfSql; cfRunD1Query(); };
   window.__cfRunSql = cfRunD1Query; window.__cfPurgeCache = cfPurgeCache;
   window.__r2Refresh = r2LoadArchives; window.__r2ArchiveClosed = r2ArchiveClosed; window.__r2RebuildL3m = r2RebuildL3m;
-  window.__r2Nav = (p) => { r2Path = p || ''; Q.renderContent(); };
-  window.__r2Search = (v) => { r2Search = v || ''; Q.renderContent(); };
+  window.__r2Nav = (p) => { r2Path = p || ''; Q.renderContent(); }; window.__r2Search = (v) => { r2Search = v || ''; Q.renderContent(); };
   window.__cfOpenFormulaModal = () => { ensureFormulaModal(); renderFormulaList(); const m = document.getElementById('d1FormulaModal'); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); } };
   window.__cfCloseFormulaModal = () => { const m = document.getElementById('d1FormulaModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
-  window.__cfRenderFormulaList = renderFormulaList;
-  window.__cfSetFormulaGroup = (g) => { activeFormulaGroup = g || 'ALL'; renderFormulaList(); };
+  window.__cfRenderFormulaList = renderFormulaList; window.__cfSetFormulaGroup = (g) => { activeFormulaGroup = g || 'ALL'; renderFormulaList(); };
   window.__cfOpenAddFormula = (id = null) => {
     const box = document.getElementById('d1AddFormulaBox'), hdr = document.getElementById('d1FormBoxTitle'), tEl = document.getElementById('d1NewFormulaTitle'), gEl = document.getElementById('d1NewFormulaGroup'), sEl = document.getElementById('d1NewFormulaSql');
     if (!box || !tEl || !gEl || !sEl) return; editingFormulaId = id;

@@ -1,13 +1,17 @@
 // =========================================================================
-// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (CLOUDFLARE D1 ONLY)
+// QMAPS MODULE: REPORT MNT. -> CM EC REPORT (CLOUDFLARE D1 + R2 HYBRID)
 // File: qmaps/js/cm-ec-report-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_CM_EC_REPORT_LOADED__ = true;
-  const CM_EC_API = '/api/cm_ec', ORG_API = '/api/org-structure';
+  const CM_EC_API = '/api/cm_ec', CM_EC_ARCH_API = '/api/cm_ec/archives', CM_EC_ARCH_GET = '/api/cm_ec/archive/', ORG_API = '/api/org-structure';
   const BATCH_RENDER_SIZE = 40, FIXED_PAGE_SIZE = 100000;
   const ALLOWED_WH_LIST = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'], ALLOWED_CH_LIST = ['WS', 'NON WS'];
-  const cmState = { rawRecords: [], filteredRecords: [], summaryRows: [], loadedCount: 0, renderedCount: 0, pageSize: FIXED_PAGE_SIZE, orgByRegionMap: {}, orgByNikMap: {}, orgByNameMap: {}, orgLoaded: false, hasQueried: false, isBusy: false, selectedMonths: new Set(), monthOptions: [] };
+  const cmState = {
+    rawRecords: [], filteredRecords: [], summaryRows: [], loadedCount: 0, renderedCount: 0, pageSize: FIXED_PAGE_SIZE,
+    orgByRegionMap: {}, orgByNikMap: {}, orgByNameMap: {}, orgLoaded: false, hasQueried: false, isBusy: false,
+    selectedMonths: new Set(), monthOptions: [], r2Months: new Set(), r2Cache: {}, d1Cache: null, cutoffYm: '', metaLoaded: false
+  };
   const CM_EC_COLUMNS = [
     { key:'Sales Date', label:'Sales Date', width:'5.5%', align:'center', type:'date', wrap:true }, { key:'Amo', label:'Amo', width:'6.3%', align:'left', type:'text', bold:true, wrap:true },
     { key:'Wh', label:'Wh', width:'7.5%', align:'left', type:'text', bold:true, wrap:true }, { key:'Region Code', label:'Reg', width:'3.2%', align:'center', type:'reg' },
@@ -39,6 +43,15 @@
     m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
     if (m) { const mo = m[1].padStart(2,'0'), d = m[2].padStart(2,'0'); return { display:`${d}/${mo}/${m[3]}`, iso:`${m[3]}-${mo}-${d}`, ym:`${m[3]}-${mo}` }; }
     return { display:s, iso:'', ym:'' };
+  }
+  function getMonthsInRange(fromIso, toIso) {
+    const out = [], startYm = fromIso ? fromIso.slice(0, 7) : '', endYm = toIso ? toIso.slice(0, 7) : '';
+    if (!startYm && !endYm) return out;
+    if (startYm && !endYm) return cmState.monthOptions.filter(m => m >= startYm);
+    if (!startYm && endYm) return cmState.monthOptions.filter(m => m <= endYm);
+    let [y, m] = startYm.split('-').map(Number); const [ey, em] = endYm.split('-').map(Number);
+    for (let i = 0; i < 120 && (y < ey || (y === ey && m <= em)); i++) { out.push(`${y}-${String(m).padStart(2,'0')}`); if (++m > 12) { m = 1; y++; } }
+    return out;
   }
 
   function syncCmEcAddInquiryBtnState() {
@@ -90,7 +103,7 @@
     sec.id = 'tab-cmecreport'; sec.className = 'hidden relative flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#F8FAFC]';
     sec.innerHTML = `
       <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <span class="text-[11.5px] font-extrabold text-[#2B547E]">📊 CM EC Report</span>
+        <span class="text-[11.5px] font-extrabold text-[#2B547E]">📊 CM EC Report <span class="text-[9.5px] font-semibold text-slate-500 ml-1">(D1 + R2)</span></span>
         <div class="flex items-center gap-1.5">
           <button type="button" id="cmEcInquiryBtn" onclick="runCmEcReportInquiry(false)" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10.5px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line></svg><span id="cmEcInquiryLabel">Inquiry</span></button>
           <button type="button" id="cmEcSummarizeBtn" disabled onclick="openCmEcSummaryModal()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed"><span>∑</span><span>Summarize</span></button>
@@ -118,7 +131,7 @@
         <span class="text-[11px] max-w-md">Silakan pilih minimal satu <b>Month</b> atau tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian call made.</span>
       </div>
       <div id="cmEcDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[150px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-        <div id="cmEcLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span id="cmEcLoadingText" class="text-[11.5px] font-extrabold text-[#2B547E]">Loading CM EC Report from Cloudflare D1...</span></div>
+        <div id="cmEcLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span id="cmEcLoadingText" class="text-[11.5px] font-extrabold text-[#2B547E]">Loading CM EC Report from Cloudflare D1 & R2...</span></div>
         <div id="cmEcTableScrollWrap" onscroll="onCmEcProgressiveScroll()" class="w-full h-full overflow-x-auto lg:overflow-x-hidden overflow-y-auto"><table class="w-full table-fixed border-collapse text-[10px]"><thead id="cmEcTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="cmEcTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div>
       </div>
       <div id="cmEcSummaryModal" onclick="closeCmEcSummaryModal()" class="hidden fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4"><div onclick="event.stopPropagation()" class="w-full max-w-[1280px] max-h-[85vh] bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col"><div class="px-3 py-2 bg-[#1E3A5F] text-white flex items-center justify-between gap-2 shrink-0"><div class="flex items-center gap-2 font-extrabold text-[11.5px]"><span>∑</span><span>Summarize — CM EC by Warehouse & Channel</span></div><button type="button" onclick="closeCmEcSummaryModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center cursor-pointer">✕</button></div><div class="p-2.5 overflow-auto bg-[#F8FAFC]"><div class="w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs"><div class="w-full overflow-x-auto"><table class="w-full table-fixed border-collapse text-[10.5px]"><thead class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none"><tr><th style="width:22%;" class="px-2 py-1 border-r border-slate-500 text-left">Summary Wh / Ch / Total Amo</th><th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">Outlet Tetap</th><th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">CM</th><th style="width:10%;" class="px-2 py-1 border-r border-slate-500 text-right">%CM</th><th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">EC</th><th style="width:10%;" class="px-2 py-1 border-r border-slate-500 text-right">%EC</th><th style="width:13%;" class="px-2 py-1 border-r border-slate-500 text-right">Vol Pack</th><th style="width:12%;" class="px-2 py-1 text-right">Dropsize</th></tr></thead><tbody id="cmEcSummaryTableBody" class="divide-y divide-slate-200 text-slate-800"></tbody></table></div></div></div></div></div>
@@ -132,27 +145,20 @@
   const updateCmEcMonthButtonLabel = () => { const l = document.getElementById('cmEcMonthLabel'); if (!l) return; const a = [...cmState.selectedMonths].sort(); l.textContent = !a.length ? 'Pilih Month...' : a.length === 1 ? a[0] : `${a.length} dipilih (${a[0]}...)`; };
   window.toggleCmEcMonthOption = (ym, c) => { if (cmState.isBusy) return; c ? cmState.selectedMonths.add(ym) : cmState.selectedMonths.delete(ym); updateCmEcMonthButtonLabel(); };
   window.selectAllCmEcMonths = all => { if (cmState.isBusy) return; cmState.selectedMonths.clear(); if (all) cmState.monthOptions.forEach(m => cmState.selectedMonths.add(m)); updateCmEcMonthButtonLabel(); renderCmEcMonthOptions(); };
-  const renderCmEcMonthOptions = () => { const el = document.getElementById('cmEcMonthList'); if (el) el.innerHTML = cmState.monthOptions.length ? cmState.monthOptions.map(ym => `<label class="flex items-center gap-1.5 px-1.5 py-1 rounded-xs hover:bg-blue-50 cursor-pointer select-none"><input type="checkbox" ${cmState.selectedMonths.has(ym)?'checked':''} onchange="toggleCmEcMonthOption('${ym}',this.checked)" class="rounded-xs accent-[#3A5F85]" /><span class="font-semibold text-slate-700">${ym}</span></label>`).join('') : '<div class="py-2 text-center text-slate-400">Memuat bulan...</div>'; };
+  const renderCmEcMonthOptions = () => { const el = document.getElementById('cmEcMonthList'); if (el) el.innerHTML = cmState.monthOptions.length ? cmState.monthOptions.map(ym => `<label class="flex items-center justify-between gap-1.5 px-1.5 py-1 rounded-xs hover:bg-blue-50 cursor-pointer select-none"><span class="flex items-center gap-1.5"><input type="checkbox" ${cmState.selectedMonths.has(ym)?'checked':''} onchange="toggleCmEcMonthOption('${ym}',this.checked)" class="rounded-xs accent-[#3A5F85]" /><span class="font-semibold text-slate-700">${ym}</span></span><span class="px-1 rounded text-[8.5px] font-bold ${cmState.r2Months.has(ym)?'bg-teal-100 text-teal-800':'bg-sky-100 text-sky-800'}">${cmState.r2Months.has(ym)?'R2':'D1'}</span></label>`).join('') : '<div class="py-2 text-center text-slate-400">Memuat bulan...</div>'; };
 
   function resolveOrgAndChannel(empId, regCode, empName, d1Amo, d1Wh, chH, chM, chL) {
     const nk = String(empName || '').trim().toUpperCase(), oN = empId ? cmState.orgByNikMap[empId] : null, oR = regCode ? cmState.orgByRegionMap[regCode] : null;
     const oNm = (nk && !nk.includes('BACKUP')) ? cmState.orgByNameMap[nk] : null, m = oN || oR || oNm || null;
     if (isExcludedKaWarehouse(d1Wh) || (m && m.isKa)) return { skipKa: true };
-    const normD1Wh = normalizeAllowedWh(d1Wh);
-    const wh = normD1Wh || (m && ALLOWED_WH_LIST.includes(m.wh) ? m.wh : 'Unregistered');
-    const isUnregEntity = wh === 'Unregistered';
+    const wh = normalizeAllowedWh(d1Wh) || (m && ALLOWED_WH_LIST.includes(m.wh) ? m.wh : 'Unregistered');
     const ch = normalizeChannelWsGroup(chM || chH || chL, (m && m.channel) || '');
-    return { skipKa: false, wh, amo: formatProperAmo(d1Amo || m?.amo), chGroup: ch.group, isUnregEntity, isUnregChannel: ch.isUnreg };
+    return { skipKa: false, wh, amo: formatProperAmo(d1Amo || m?.amo), chGroup: ch.group, isUnregEntity: wh === 'Unregistered', isUnregChannel: ch.isUnreg };
   }
 
-  async function fetchCmEcFromD1(force = false) {
-    await ensureOrgWhMappingLoaded();
-    if (!force && cmState.rawRecords.length) { populateCmEcFilters(cmState.rawRecords); return cmState.rawRecords; }
-    const res = await fetch(`${CM_EC_API}?limit=${FIXED_PAGE_SIZE}&_t=${Date.now()}`, { cache:'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const j = await res.json(); if (!j?.ok && !j?.success) throw new Error(j?.error || j?.message || 'Gagal membaca /api/cm_ec');
+  function mapCmEcRows(rawRows) {
     const out = [];
-    for (const r of (j.rows || [])) {
+    for (const r of (rawRows || [])) {
       const dt = normalizeDateParts(r['Sales Date'] || r.sales_date);
       const regC = String(r['Reg'] || r['Region Code'] || r['Region'] || r.region_code || '').trim().toUpperCase();
       const empId = String(r['Emp. ID'] || r['Employee ID'] || r.employee_id || '').trim();
@@ -162,8 +168,7 @@
       const chL = String(r['Ch. Low'] || r['Channel(Low)'] || r.channel_low || '').trim();
       const rv = resolveOrgAndChannel(empId, regC, empNm, r['Amo'] || r['Org. Name'] || r.org_name, r['Wh'] || r.wh, chH, chM, chL);
       if (rv.skipKa) continue;
-      const cmT = parseNum(r['CM Total'] ?? r['CM Total (1+3)'] ?? r.cm_total);
-      const ecT = parseNum(r['EC Total'] ?? r['EC Total (2+4)'] ?? r.ec_total);
+      const cmT = parseNum(r['CM Total'] ?? r['CM Total (1+3)'] ?? r.cm_total), ecT = parseNum(r['EC Total'] ?? r['EC Total (2+4)'] ?? r.ec_total);
       out.push({
         'Sales Date':dt.display, '_isoDate':dt.iso, '_ym':dt.ym, '_chGroup':rv.chGroup, '_isUnregEntity':rv.isUnregEntity, '_isUnregChannel':rv.isUnregChannel,
         'Amo':rv.amo, 'Wh':rv.wh, 'Region Code':regC||'-', 'Employee ID':empId||'-', 'Employee Name':empNm||'-',
@@ -174,19 +179,62 @@
         'EC(Dummy)(4)':parseNum(r['EC Dum(4)'] ?? r['EC(Dummy)(4)'] ?? r.ec_dummy),
         'CM Total (1+3)':cmT, 'EC Total (2+4)':ecT, '_strikeRate':cmT>0?Math.round((ecT/cmT)*100):0,
         'Channel(High)':chH, 'Channel(Mid)':chM, 'Channel(Low)':chL,
-        'Sales Qty.':parseNum(r['Vol Pack'] ?? r['Sales Qty.'] ?? r.sales_qty),
-        'Sales Price':parseNum(r['Sales Price'] ?? r.sales_price)
+        'Sales Qty.':parseNum(r['Vol Pack'] ?? r['Sales Qty.'] ?? r.sales_qty), 'Sales Price':parseNum(r['Sales Price'] ?? r.sales_price)
       });
     }
-    cmState.rawRecords = out; populateCmEcFilters(out); return out;
+    return out;
+  }
+
+  async function ensureMonthMeta(force = false) {
+    await ensureOrgWhMappingLoaded();
+    if (cmState.metaLoaded && !force) return;
+    const [archRes, d1Res] = await Promise.allSettled([
+      fetch(`${CM_EC_ARCH_API}?_t=${Date.now()}`, { cache:'no-store' }).then(r => r.json()),
+      !cmState.d1Cache ? fetch(`${CM_EC_API}?limit=${FIXED_PAGE_SIZE}&_t=${Date.now()}`, { cache:'no-store' }).then(r => r.json()) : Promise.resolve(null)
+    ]);
+    const yms = new Set();
+    if (archRes.status === 'fulfilled' && archRes.value?.ok) {
+      cmState.cutoffYm = String(archRes.value.cutoffYm || '').trim();
+      if (cmState.cutoffYm) yms.add(cmState.cutoffYm);
+      cmState.r2Months = new Set((archRes.value.files || []).map(f => String(f.ym || '').trim()).filter(Boolean));
+      cmState.r2Months.forEach(m => yms.add(m));
+    }
+    if (d1Res.status === 'fulfilled' && d1Res.value && (d1Res.value.ok || d1Res.value.success)) {
+      cmState.d1Cache = mapCmEcRows(d1Res.value.rows || []);
+    }
+    (cmState.d1Cache || []).forEach(r => { if (r._ym) yms.add(r._ym); });
+    cmState.monthOptions = [...yms].sort().reverse();
+    cmState.metaLoaded = true;
+    populateCmEcFilters(cmState.d1Cache || []);
+  }
+
+  async function fetchCmEcHybrid(targetYms) {
+    await ensureMonthMeta(false);
+    const needR2 = targetYms.filter(ym => cmState.r2Months.has(ym) && !cmState.r2Cache[ym]);
+    if (needR2.length) {
+      await Promise.all(needR2.map(async ym => {
+        const res = await fetch(`${CM_EC_ARCH_GET}${encodeURIComponent(ym)}?_t=${Date.now()}`, { cache:'no-store' });
+        if (!res.ok) return;
+        const j = await res.json();
+        cmState.r2Cache[ym] = mapCmEcRows(Array.isArray(j) ? j : (j?.rows || j?.data || []));
+      }));
+    }
+    const merged = [], seenR2 = new Set();
+    for (const ym of targetYms) {
+      if (cmState.r2Cache[ym]?.length) { merged.push(...cmState.r2Cache[ym]); seenR2.add(ym); }
+    }
+    for (const r of (cmState.d1Cache || [])) { if (!seenR2.has(r._ym)) merged.push(r); }
+    cmState.rawRecords = merged;
+    populateCmEcFilters(merged);
+    return merged;
   }
 
   function populateCmEcFilters(rows) {
-    const amos = new Set(), regs = new Set(), yms = new Set();
-    rows.forEach(r => { if (r['Amo'] && r['Amo'] !== '-') amos.add(r['Amo']); if (r['Region Code'] && r['Region Code'] !== '-') regs.add(r['Region Code']); if (r._ym) yms.add(r._ym); });
+    const amos = new Set(), regs = new Set();
+    rows.forEach(r => { if (r['Amo'] && r['Amo'] !== '-') amos.add(r['Amo']); if (r['Region Code'] && r['Region Code'] !== '-') regs.add(r['Region Code']); });
     const fill = (id, arr) => { const el = document.getElementById(id); if (!el) return; const cur = el.value; el.innerHTML = '<option value="ALL">ALL</option>' + arr.map(v => `<option value="${v}">${v}</option>`).join(''); if (arr.includes(cur)) el.value = cur; };
     fill('cmEcFilterAmo', [...amos].sort()); fill('cmEcFilterWh', ALLOWED_WH_LIST); fill('cmEcFilterCh', ALLOWED_CH_LIST); fill('cmEcFilterReg', [...regs].sort());
-    cmState.monthOptions = [...yms].sort().reverse(); renderCmEcMonthOptions();
+    renderCmEcMonthOptions();
   }
 
   const finalizeSum = it => ({ ...it, pctCm: it.tetap > 0 ? (it.cm / it.tetap) * 100 : 0, pctEc: it.cm > 0 ? (it.ec / it.cm) * 100 : 0, dropsize: it.ec > 0 ? (it.volPack / it.ec) : 0 });
@@ -248,11 +296,12 @@
     const pb = document.getElementById('cmEcPeriodPromptBox'); if (pb) { pb.classList.add('hidden'); pb.style.display = 'none'; }
     const dw = document.getElementById('cmEcDetailSectionWrap'); if (dw) { dw.classList.remove('hidden'); dw.classList.add('flex'); }
     const lbl = document.getElementById('cmEcInquiryLabel'), lt = document.getElementById('cmEcLoadingText');
-    showCmEcLoadingOverlay(true); if (lbl) lbl.textContent = 'Retrieving...'; if (lt) lt.textContent = appendMore ? 'Loading Additional Rows...' : 'Loading CM EC Report from Cloudflare D1...';
+    showCmEcLoadingOverlay(true); if (lbl) lbl.textContent = 'Retrieving...'; if (lt) lt.textContent = appendMore ? 'Loading Additional Rows...' : 'Loading CM EC Report from Cloudflare D1 & R2...';
     await new Promise(r => requestAnimationFrame(r));
     try {
       if (appendMore) { cmState.loadedCount = Math.min(cmState.filteredRecords.length, cmState.loadedCount + cmState.pageSize); await new Promise(r => requestAnimationFrame(r)); return updateTableAndRender(false, () => showCmEcLoadingOverlay(false)); }
-      await fetchCmEcFromD1(false);
+      const targetYms = cmState.selectedMonths.size ? [...cmState.selectedMonths] : getMonthsInRange(fFrom, fTo);
+      await fetchCmEcHybrid(targetYms);
       const fAmo = document.getElementById('cmEcFilterAmo')?.value || 'ALL', fWh = document.getElementById('cmEcFilterWh')?.value || 'ALL', fReg = document.getElementById('cmEcFilterReg')?.value || 'ALL', fCh = document.getElementById('cmEcFilterCh')?.value || 'ALL', fEmp = (document.getElementById('cmEcFilterEmp')?.value || '').trim().toUpperCase();
       cmState.filteredRecords = cmState.rawRecords.filter(r =>
         (fAmo === 'ALL' || r['Amo'] === fAmo) && (fWh === 'ALL' || r['Wh'] === fWh) && (fReg === 'ALL' || r['Region Code'] === fReg) && (fCh === 'ALL' || r._chGroup === fCh) &&
@@ -290,6 +339,6 @@
     document.querySelectorAll('#appShell main > section').forEach(s => { s.classList.add('hidden'); s.classList.remove('flex'); });
     const sec = document.getElementById('tab-cmecreport'); if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
     const bc = document.getElementById('gnisBreadcrumbTitle'); if (bc) bc.textContent = 'Report MNT. > CM EC Report';
-    window.resetCmEcReportState(); fetchCmEcFromD1(false).catch(() => {});
+    window.resetCmEcReportState(); ensureMonthMeta(false).catch(() => {});
   };
 })();

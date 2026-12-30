@@ -1,0 +1,19 @@
+name: Cleanup Old Workflow Runs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Hapus history lama (sisakan 5 terbaru)
+        run: |
+          gh run list --repo "${{ github.repository }}" --limit 1000 --json databaseId,status \
+            --jq '[.[] | select(.status == "completed")][5:][].databaseId' \
+          | xargs -r -n1 -I{} gh run delete {} --repo "${{ github.repository }}"
